@@ -20,6 +20,7 @@ import { rutasDepartamentos } from './rutas-departamentos.js'
 import { modulosRegistrados, type Servicios } from './servicios.js'
 import { Store } from './store.js'
 import type { HostWhatsApp } from './whatsapp.js'
+import type { HostSecretos } from './secretos.js'
 
 export type OpcionesBackend = {
   config: Config
@@ -29,6 +30,8 @@ export type OpcionesBackend = {
   env?: NodeJS.ProcessEnv
   /** Lo que pone la carcasa para WhatsApp: dónde está la captura empaquetada y la clave del llavero (whatsapp.ts). */
   whatsapp?: HostWhatsApp
+  /** Lo que pone la carcasa para los secretos: la clave del llavero (secretos.ts). */
+  secretos?: HostSecretos
 }
 
 export interface Backend {
@@ -45,7 +48,7 @@ export interface Backend {
   shutdown(): Promise<void>
 }
 
-export function createBackend({ config, claudePath, env = process.env, whatsapp }: OpcionesBackend): Backend {
+export function createBackend({ config, claudePath, env = process.env, whatsapp, secretos }: OpcionesBackend): Backend {
   const log = new HQLog(config.datosDir)
   const store = new Store(path.join(config.datosDir, 'hq.db'))
   const oficinas = new Oficinas(config, log)
@@ -59,7 +62,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp 
   const s: Servicios = {
     config, store, runner, oficinas, avisos, entregas, log, env, canal,
     router: undefined as unknown as Router,
-    huecos: whatsapp ? { whatsappHost: whatsapp } : {}, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
+    huecos: { ...(whatsapp ? { whatsappHost: whatsapp } : {}), ...(secretos ? { secretosHost: secretos } : {}) }, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
   }
   const router = new Router(() => s.listo?.() ?? Promise.resolve())
   ;(s as { router: Router }).router = router

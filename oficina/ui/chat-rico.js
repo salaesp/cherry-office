@@ -276,10 +276,13 @@
   var GERUNDIOS = {
     Read: 'Leyendo', Write: 'Escribiendo', Edit: 'Editando', MultiEdit: 'Editando', NotebookEdit: 'Editando', Glob: 'Buscando archivos',
     Grep: 'Buscando', Bash: 'Ejecutando un comando', WebFetch: 'Abriendo', WebSearch: 'Buscando en la web', Task: 'Delegando una tarea',
-    Agent: 'Delegando una tarea', LS: 'Mirando la carpeta', Skill: 'Usando la skill'
+    Agent: 'Delegando una tarea', LS: 'Mirando la carpeta', Skill: 'Usando la skill', mcp__hq__api: 'Usando el secreto'
   };
   function verbo(nombre) {
     if (VERBOS[nombre]) return VERBOS[nombre];
+    /* un secreto (secretos.js): el objetivo ya dice cuál y qué llamó */
+    if (nombre === 'mcp__hq__api') return 'Usó el secreto';
+    if (nombre === 'mcp__hq__secretos') return 'Miró sus secretos';
     var m = /^mcp__(.+?)__(.+)$/.exec(nombre || '');
     /* «Usó Google Calendar: list events» en vez del nombre interno de la herramienta */
     if (m) return /consult|colega/i.test(m[2]) ? 'Consultó a un colega' : 'Usó ' + App.humano.herramienta(nombre);
@@ -293,7 +296,7 @@
     return DE_ARCHIVO.test(p.nombre) || (/\//.test(o) && !/\s/.test(o)) ? App.humano.ruta(o).corta : o;
   }
   /* qué se le pidió a la herramienta (el comando de Bash, la búsqueda, la URL), para verlo desplegando la línea */
-  var ETIQUETA_DETALLE = { Bash: 'Comando', Grep: 'Búsqueda', Glob: 'Búsqueda', WebFetch: 'Dirección', Task: 'Encargo', Agent: 'Encargo' };
+  var ETIQUETA_DETALLE = { mcp__hq__api: 'Llamada', Bash: 'Comando', Grep: 'Búsqueda', Glob: 'Búsqueda', WebFetch: 'Dirección', Task: 'Encargo', Agent: 'Encargo' };
   function lineaHerramienta(p) {
     var o = objetivoCorto(p);
     var partes = [h('span.paso-punto'), h('span', verbo(p.nombre)), o ? h('span.paso-obj', { title: p.objetivo !== o ? App.humano.ruta(p.objetivo).completa : '' }, o) : null];

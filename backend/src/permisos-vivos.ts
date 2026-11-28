@@ -35,7 +35,9 @@ export const pedidoJSON = (p: PedidoPermiso): Obj => {
 export type DecisionPermiso = 'una_vez' | 'siempre' | 'rechazar'
 export const decisionesPermiso: DecisionPermiso[] = ['una_vez', 'siempre', 'rechazar']
 
-type Entrada = { pedido: PedidoPermiso; token: string; resolver: (d: DecisionPermiso | undefined) => void; timer?: NodeJS.Timeout }
+type Entrada = { pedido: PedidoPermiso; token: string; resolver: (d: DecisionPermiso | undefined) => void; timer?: NodeJS.Timeout
+  /** Guarda «Siempre» por su cuenta (un pedido de una herramienta propia, p. ej. los secretos): sus reglas no van al agente. */
+  alSiempre?: () => void }
 
 /** Programas en los que el permiso «siempre» incluye el subcomando (`git pull`, `npm install`). */
 const conSubcomando = new Set(['git', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'swift', 'cargo', 'go', 'docker', 'brew', 'pip', 'pip3', 'uv', 'gh', 'kubectl', 'make'])
@@ -64,18 +66,20 @@ export class PermisosVivos {
   private avisar() { this.alCambiarFn?.() }
 
   /** Crea el pedido y espera la decisión. undefined = nadie respondió a tiempo, el chat terminó o hay demasiados pendientes. */
-  async pedir(p: { token: string; identidad: IdentidadMCP; herramienta: string; input: Obj }): Promise<DecisionPermiso | undefined> {
+  /** `detalle`, `descripcion` y `reglas` pisan lo que se deduce del input; con `alSiempre`, «Siempre» lo guarda esa función
+   *  (ver `guardarPropio`) y no las reglas del agente. */
+  async pedir(p: { token: string; identidad: IdentidadMCP; herramienta: string; input: Obj; detalle?: string; descripcion?: string; reglas?: string[]; alSiempre?: () => void }): Promise<DecisionPermiso | undefined> {
     const id = randomUUID().toLowerCase()
-    const desc = p.input.description
+    const desc = p.descripcion ?? p.input.description
     const pedido: PedidoPermiso = {
       id, oficina: p.identidad.oficina, agente: p.identidad.agente, sid: p.identidad.sid, herramienta: p.herramienta,
-      detalle: PermisosVivos.detalle(p.herramienta, p.input),
-      reglas: PermisosVivos.reglasSugeridas(p.herramienta, p.input), ts: Date.now() / 1000,
+      detalle: p.detalle !== undefined ? prefijo(sanear(p.detalle), PermisosVivos.maxDetalle) : PermisosVivos.detalle(p.herramienta, p.input),
+      reglas: p.reglas ?? PermisosVivos.reglasSugeridas(p.herramienta, p.input), ts: Date.now() / 1000,
     }
     if (typeof desc === 'string') pedido.descripcion = prefijo(sanear(desc), 300)
     if (this.entradas.size >= PermisosVivos.maxPendientes) return undefined
     const espera = new Promise<DecisionPermiso | undefined>((resolve) => {
-      const e: Entrada = { pedido, token: p.token, resolver: resolve }
+      const e: Entrada = { pedido, token: p.token, resolver: resolve, alSiempre: p.alSiempre }
       e.timer = setTimeout(() => this.terminar(id, undefined), Math.max(0, this.timeout) * 1000)
       e.timer.unref?.()
       this.entradas.set(id, e)
@@ -100,6 +104,14 @@ export class PermisosVivos {
     if (!p) return undefined
     this.terminar(id, decision)
     return p
+  }
+
+  /** Si el pedido guarda «Siempre» por su cuenta, lo guarda y devuelve true; si no, false (van las reglas al agente). */
+  guardarPropio(oficina: string, id: string): boolean {
+    const e = this.entradas.get(id)
+    if (!e || e.pedido.oficina !== oficina || !e.alSiempre) return false
+    e.alSiempre()
+    return true
   }
 
   /** Un pedido pendiente de `oficina`. */

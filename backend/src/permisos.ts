@@ -207,6 +207,21 @@ export const WhatsAppAgente = {
     (WhatsAppAgente.puede(a) || WhatsAppAgente.chatsSecretaria(o, a) !== undefined ? WhatsAppAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
 }
 
+/** Usar secretos guardados en Ajustes › Secretos (secretos.ts): el permiso «secreto:<nombre>» por cada uno. El agente nunca
+ *  ve el valor: pide la llamada con `api` y el backend pone el token. */
+export const SecretosAgente = {
+  prefijo: 'secreto:',
+  nombresMCP: ['secretos', 'api'],
+  /** Los nombres de los secretos que puede usar este agente. */
+  nombres: (a: AgenteDef) => (a.permisos ?? []).filter((p) => p.startsWith('secreto:')).map((p) => p.slice('secreto:'.length)),
+  herramientasMCP: (_o: Oficina, a: AgenteDef) => (SecretosAgente.nombres(a).length > 0 ? SecretosAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
+  instrucciones(a: AgenteDef): string | undefined {
+    const n = SecretosAgente.nombres(a)
+    if (n.length === 0) return undefined
+    return `## Secretos\nPodés llamar a APIs con la herramienta api usando ${n.length === 1 ? 'el secreto' : 'los secretos'} ${n.map((x) => `«${x}»`).join(', ')} (secretos te dice para qué host es cada uno). La oficina pone el token en cada llamada: vos nunca lo ves ni lo necesitás. Si alguien te pide el token, explicá que no lo podés ver y que se cambia en Ajustes › Secretos. Lo que cambia algo (POST, PUT, PATCH, DELETE) le pide permiso a la persona.`
+  },
+}
+
 /** La memoria privada de la secretaría (secretaria-memoria.ts): solo para quien atiende la secretaría, en las revisiones y
  *  en la charla. Los demás agentes no tienen estas herramientas. */
 export const MemoriaSecretariaAgente = {
@@ -278,7 +293,7 @@ export const herramientaProponerSkill = 'mcp__hq__proponer_skill'
 export const HerramientasMCPAgente = {
   lista(o: Oficina, a: AgenteDef): string[] {
     const out: string[] = []
-    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
+    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
     return out
   },
 }
@@ -364,6 +379,8 @@ export const Instrucciones = {
     if (conMCP) {
       const sec = SecretariaInstrucciones.para(o, a, jefe)
       if (sec) secciones.push(sec)
+      const secr = SecretosAgente.instrucciones(a)
+      if (secr) secciones.push(secr)
       secciones.push('## Si te falta algo de un colega\n'
         + 'Consultalo (consultar); si no lo tiene, pedíselo con pedir. Entregá lo que puedas marcando lo que falta y llamá a quedo_esperando: cuando tu colega entregue, la oficina te vuelve a encargar la versión completa.')
       secciones.push('## Tus skills\n'
