@@ -299,14 +299,14 @@
       App.menu(ancla, [
         { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
         { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-        { texto: 'Correr un flujo…', icono: 'flujo', accion: function () { App.Nav.ir('#/trabajo/flujos'); App.Flujos.nueva(); } }]);
+        { texto: 'Correr un flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } }]);
       return;
     }
     App.menu(ancla, [
       { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
       { texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } },
       { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-      { texto: 'Nueva corrida de flujo…', icono: 'flujo', accion: function () { App.Flujos.abrir(); App.Flujos.nueva(); } },
+      { texto: 'Nueva corrida de flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } },
       '-',
       { texto: App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre + '…' : 'Armar con el Creador…', icono: 'chispa', accion: function () { App.pedirleASecretaria(); } },
       { texto: 'Contratar un agente…', icono: 'personas', accion: function () { App.Nav.ir('#/equipo/contratar'); } },
@@ -379,7 +379,7 @@
         else if (t === 'entrega') App.Entregables.abrir(id);
         else if (t === 'creador') App.pedirleASecretaria();
         else if (t === 'secretaria' && App.Ajustes) App.Ajustes.abrir('secretaria');
-        else if (t === 'flujos') App.Flujos.abrir();
+        else if (t === 'flujos') App.Trabajo.abrir('todo');
       });
       if (App.Oficina.alPasar && App.Paleta) App.Oficina.alPasar(App.Paleta.pista);
     }
@@ -522,7 +522,7 @@
     if (m === 'agente') App.Agente.alCerrar(); else if (m === 'reunion') App.Reunion.alCerrarPanel();
     else if (m === 'entregables' && App.Entregables) App.Entregables.alCerrarPanel();
     else if (m === 'parte' && App.Parte && App.Parte.alCerrarPanel) App.Parte.alCerrarPanel();
-    else if (m === 'tareas' && App.Tareas) App.Tareas.alCerrarPanel();
+    else if (m === 'trabajo' && App.Trabajo) App.Trabajo.alCerrarPanel();
     else if (m === 'flujos' && App.Flujos && App.Flujos.alCerrarPanel) App.Flujos.alCerrarPanel();
   };
   /* La × de cada ventana (Biblioteca, una charla, Tareas…): el riel abre ventanas de a una y la × la cierra. En la compu
@@ -582,6 +582,7 @@
     var sec = App.Nav.nombreSeccion();
     var m = App.modoDerecho(), h2 = m && m !== 'vacio' ? dom.derecho.querySelector('.der-cab h2') : null;
     var tit = h2 ? h2.textContent.trim() : '';
+    if (tit === sec) tit = '';   // la vista de la sección misma (Trabajo): no repite «Trabajo › Trabajo»
     var clave = sec + '\u0000' + tit;
     if (dom.ruta.getAttribute('data-clave') === clave) return;
     dom.ruta.setAttribute('data-clave', clave);

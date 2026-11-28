@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trabajo: agenda y lista</title>
+<style>
+/* Boceto: una sola vista de Trabajo (tareas + flujos) sin el paso intermedio del menú Tareas / Flujos.
+   Tres variantes, cada una en la compu y en el celular. Colores de oficina/ui/estilo.css. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --peligro: #b3362c; --ok: #3b7a4b; --aviso: #a46a12; --aviso-suave: #fbf2e2; --cal: #2f6db5; --cal-suave: #e8f0fa;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta: 0 2px 6px rgba(20,18,15,.08), 0 24px 60px rgba(20,18,15,.18);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #352a18; --cal: #7fb0ea; --cal-suave: #1f2b3a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 24px 60px rgba(0,0,0,.5);
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #352a18; --cal: #7fb0ea; --cal-suave: #1f2b3a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 24px 60px rgba(0,0,0,.5);
+  color-scheme: dark }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--fondo); color: var(--texto); font: 13.5px/1.45 var(--f-texto); -webkit-font-smoothing: antialiased; }
+.pagina { max-width: 1260px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 80ch; margin: 0 0 30px; }
+.variante { margin: 0 0 56px; }
+.variante > h2 { font-size: 18px; margin: 0 0 2px; display: flex; gap: 10px; align-items: baseline; }
+.variante > h2 .letra { font-size: 12px; font-weight: 700; color: var(--sobre-acento); background: var(--acento); border-radius: 5px; padding: 1px 7px; }
+.variante > .que { color: var(--suave); max-width: 80ch; margin: 0 0 16px; }
+.fila { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.pros { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 24px; margin-top: 16px; font-size: 12.5px; color: var(--suave); max-width: 1000px; }
+.pros b { color: var(--texto); }
+.pros ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* ---------- la compu ---------- */
+.web { flex: 1 1 760px; min-width: 0; max-width: 900px; height: 600px; border: 1px solid var(--linea-fuerte); border-radius: 12px; background: var(--panel-2); box-shadow: var(--sombra); display: flex; overflow: hidden; }
+.barra { width: 58px; flex: none; border-right: 1px solid var(--linea); background: var(--panel-2); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; }
+.barra .b { width: 42px; height: 42px; border-radius: 9px; display: grid; place-items: center; color: var(--suave); font-size: 10px; text-align: center; line-height: 1.1; }
+.barra .b svg { width: 18px; height: 18px; display: block; margin: 0 auto 2px; }
+.barra .b.on { background: var(--panel); color: var(--texto); box-shadow: 0 0 0 1px var(--linea); }
+.zona { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
+.zcab { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+.zcab h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+.zcab .bajada { color: var(--suave); font-size: 12px; }
+.zcab .esp { flex: 1; }
+.zcuerpo { flex: 1; overflow: hidden; padding: 6px 18px 18px; position: relative; }
+
+.btn { font: inherit; font-size: 12.5px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); border-radius: 7px; padding: 5px 10px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.btn.prim { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.btn.chico { padding: 3px 8px; font-size: 12px; }
+.btn.fant { border-color: transparent; background: transparent; color: var(--suave); }
+.btn svg { width: 14px; height: 14px; }
+.buscar { border: 1px solid var(--linea); border-radius: 7px; padding: 5px 10px; color: var(--tenue); font-size: 12.5px; min-width: 150px; background: var(--panel-2); }
+.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--linea); border-radius: 8px; padding: 2px; }
+.seg span { padding: 3px 10px; border-radius: 6px; font-size: 12.5px; color: var(--suave); white-space: nowrap; }
+.seg span.on { background: var(--panel); color: var(--texto); box-shadow: 0 0 0 1px var(--linea-fuerte); font-weight: 550; }
+.seg span i { font-style: normal; color: var(--tenue); margin-left: 3px; font-size: 11.5px; }
+
+.sec { font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; margin: 14px 2px 6px; display: flex; align-items: center; gap: 8px; }
+.sec .n { font-weight: 500; }
+.sec .linea { flex: 1; height: 1px; background: var(--linea); }
+
+/* una fila (tarea o flujo) */
+.it { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; position: relative; }
+.it + .it { border-top: 1px solid var(--linea); }
+.it.hover { background: var(--panel-2); border-top-color: transparent; }
+.it.hover + .it { border-top-color: transparent; }
+.it.atencion { background: var(--aviso-suave); border-top-color: transparent; margin-bottom: 4px; }
+.it.atencion + .it { border-top-color: transparent; }
+.tipo { width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); }
+.tipo svg { width: 15px; height: 15px; }
+.tipo.flujo { color: var(--cal); background: var(--cal-suave); border-color: transparent; }
+.ret { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: #fff; }
+.rets { display: flex; flex: none; }
+.rets .ret { box-shadow: 0 0 0 2px var(--panel); }
+.rets .ret + .ret { margin-left: -6px; }
+.txt { flex: 1; min-width: 0; }
+.tit { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cuando { font-size: 12px; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ins { font-size: 11px; font-weight: 600; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.ins.aviso { color: var(--aviso); background: var(--aviso-suave); border: 1px solid color-mix(in srgb, var(--aviso) 35%, transparent); }
+.ins.error { color: var(--peligro); border: 1px solid color-mix(in srgb, var(--peligro) 35%, transparent); }
+.ins.cal { color: var(--cal); background: var(--cal-suave); }
+.ins.gris { color: var(--tenue); border: 1px solid var(--linea); }
+.acc { display: flex; gap: 2px; flex: none; }
+.acc .ic { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--suave); }
+.acc .ic:hover, .acc .ic.on { background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte); }
+.acc .ic svg { width: 14px; height: 14px; }
+.acc .ic.borrar { color: var(--peligro); }
+.giro { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; display: inline-block; animation: g 1s linear infinite; vertical-align: -1px; margin-right: 3px; }
+@keyframes g { to { transform: rotate(360deg); } }
+
+/* menú desplegable */
+.menu { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--linea-fuerte); border-radius: 9px; box-shadow: var(--sombra-alta); padding: 5px; min-width: 210px; font-size: 13px; }
+.menu .op { display: flex; gap: 9px; align-items: flex-start; padding: 7px 9px; border-radius: 6px; }
+.menu .op:first-child { background: var(--panel-2); }
+.menu .op svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--suave); }
+.menu .op small { display: block; color: var(--suave); font-size: 11.5px; }
+.menu .sep { height: 1px; background: var(--linea); margin: 4px 2px; }
+.menu .op.peligro, .menu .op.peligro svg { color: var(--peligro); }
+
+/* corridas anidadas bajo un flujo */
+.corr { margin: -2px 0 6px 40px; display: flex; flex-direction: column; gap: 3px; }
+.corr .c { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); padding: 3px 8px; border-left: 2px solid var(--linea-fuerte); }
+.corr .c b { color: var(--texto); font-weight: 550; }
+.corr .c.toca { border-left-color: var(--aviso); }
+.pasitos { display: inline-flex; gap: 2px; }
+.pasitos i { width: 10px; height: 4px; border-radius: 2px; background: var(--linea-fuerte); }
+.pasitos i.h { background: var(--ok); }
+.pasitos i.a { background: var(--aviso); }
+
+/* variante B: columnas */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 100%; padding-top: 8px; }
+.col { border: 1px solid var(--linea); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.col-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--linea); }
+.col-cab h4 { margin: 0; font-size: 14px; }
+.col-cab .n { color: var(--tenue); font-size: 12px; }
+.col-cab .esp { flex: 1; }
+.col-cuerpo { padding: 2px 8px 8px; overflow: hidden; position: relative; flex: 1; }
+.col-cuerpo .sec { margin-top: 10px; }
+
+/* variante C: agenda */
+.agenda-web { display: grid; grid-template-columns: 1fr 260px; gap: 16px; height: 100%; padding-top: 8px; }
+.dias { display: flex; gap: 4px; margin-bottom: 8px; }
+.dias span { flex: 1; text-align: center; font-size: 11.5px; color: var(--suave); padding: 4px 0; border-radius: 7px; }
+.dias span b { display: block; font-size: 15px; color: var(--texto); }
+.dias span.on { background: var(--acento); color: var(--sobre-acento); }
+.dias span.on b { color: var(--sobre-acento); }
+.dias span .pt { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--tenue); margin: 2px auto 0; }
+.dias span.on .pt { background: var(--sobre-acento); }
+.tl { position: relative; }
+.hora { display: flex; gap: 10px; min-height: 46px; }
+.hora .h { width: 38px; flex: none; font-size: 11px; color: var(--tenue); text-align: right; padding-top: 1px; font-variant-numeric: tabular-nums; }
+.hora .slot { flex: 1; border-top: 1px solid var(--linea); padding: 4px 0 6px; display: flex; flex-direction: column; gap: 4px; }
+.blq { border-radius: 7px; padding: 5px 9px; display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--linea); border-left: 3px solid var(--linea-fuerte); }
+.blq.flujo { background: var(--cal-suave); border-color: transparent; border-left-color: var(--cal); }
+.blq.err { border-left-color: var(--peligro); }
+.blq.ya { opacity: .6; }
+.blq .tit { font-size: 12.5px; }
+.blq .sub { font-size: 11.5px; }
+.ahora { position: absolute; left: 44px; right: 0; height: 0; border-top: 2px solid var(--peligro); }
+.ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
+.lado { border-left: 1px solid var(--linea); padding-left: 14px; overflow: hidden; }
+.lado .it { padding: 6px 4px; }
+.crear-rapido { display: flex; align-items: center; gap: 8px; border: 1px solid var(--linea-fuerte); border-radius: 10px; padding: 7px 8px 7px 12px; background: var(--panel); color: var(--tenue); font-size: 13px; box-shadow: var(--sombra); }
+.crear-rapido .esp { flex: 1; }
+
+/* ---------- el teléfono ---------- */
+.tel { width: 300px; height: 620px; flex: none; border-radius: 38px; padding: 9px; background: #111; box-shadow: var(--sombra-alta); }
+.pant { position: relative; width: 100%; height: 100%; border-radius: 30px; overflow: hidden; background: var(--fondo); display: flex; flex-direction: column; font-size: 13px; }
+.estado { height: 30px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; font-weight: 600; }
+.estado i { width: 70px; height: 20px; border-radius: 12px; background: #111; display: block; }
+.tcab { flex: none; padding: 4px 16px 8px; display: flex; align-items: center; gap: 8px; }
+.tcab h3 { font-size: 22px; margin: 0; letter-spacing: -.02em; flex: 1; }
+.tcuerpo { flex: 1; overflow: hidden; padding: 0 12px; position: relative; }
+.tcuerpo .sec { margin: 12px 4px 6px; }
+.tarj { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.tarj .it { padding: 9px 10px; border-radius: 0; }
+.tarj .it.atencion { margin: 0; }
+.tel .seg { display: flex; margin: 0 16px 4px; }
+.tel .seg span { flex: 1; text-align: center; }
+.tabbar { flex: none; height: 62px; border-top: 1px solid var(--linea); background: var(--panel); display: flex; justify-content: space-around; align-items: flex-start; padding-top: 7px; }
+.tabbar .t { font-size: 10px; color: var(--tenue); text-align: center; width: 64px; }
+.tabbar .t svg { width: 20px; height: 20px; display: block; margin: 0 auto 2px; }
+.tabbar .t.on { color: var(--texto); font-weight: 600; }
+.fab { position: absolute; right: 16px; bottom: 76px; width: 50px; height: 50px; border-radius: 16px; background: var(--acento); color: var(--sobre-acento); display: grid; place-items: center; box-shadow: var(--sombra-alta); z-index: 3; }
+.fab svg { width: 22px; height: 22px; }
+.fab-menu { position: absolute; right: 16px; bottom: 134px; z-index: 3; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.fab-menu .o { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--linea-fuerte); border-radius: 22px; padding: 7px 14px 7px 10px; box-shadow: var(--sombra); font-weight: 550; font-size: 13px; }
+.fab-menu .o svg { width: 16px; height: 16px; color: var(--suave); }
+.velo { position: absolute; inset: 0; background: rgba(0,0,0,.28); z-index: 2; }
+
+/* deslizar para editar/borrar */
+.desliz { position: relative; overflow: hidden; }
+.desliz .detras { position: absolute; inset: 0; display: flex; justify-content: flex-end; }
+.desliz .detras span { width: 66px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; text-align: center; }
+.desliz .detras span svg { width: 16px; height: 16px; display: block; margin: 0 auto 2px; }
+.desliz .detras .ed { background: #6d6962; }
+.desliz .detras .bo { background: var(--peligro); }
+.desliz .it { background: var(--panel); transform: translateX(-132px); border-top: 1px solid var(--linea); }
+
+/* hoja de abajo */
+.hoja { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--panel); border-radius: 18px 18px 0 0; padding: 8px 14px 18px; box-shadow: var(--sombra-alta); }
+.hoja .asa { width: 36px; height: 4px; border-radius: 2px; background: var(--linea-fuerte); margin: 0 auto 10px; }
+.hoja .htit { display: flex; gap: 10px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--linea); margin-bottom: 4px; }
+.hoja .op { display: flex; gap: 12px; align-items: center; padding: 11px 4px; font-size: 14px; }
+.hoja .op + .op { border-top: 1px solid var(--linea); }
+.hoja .op svg { width: 18px; height: 18px; color: var(--suave); }
+.hoja .op.peligro, .hoja .op.peligro svg { color: var(--peligro); }
+
+.plegada { display: flex; align-items: center; gap: 8px; }
+.plegada .flecha { color: var(--tenue); font-size: 11px; }
+.mas-sec { margin-left: auto; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--linea-fuerte); color: var(--texto); }
+.mas-sec svg { width: 13px; height: 13px; }
+
+.tel .dias { margin: 0 12px 6px; }
+.tel .hora .h { width: 34px; }
+.tel .ahora { left: 40px; }
+.tel .crear-rapido { position: absolute; left: 10px; right: 10px; bottom: 72px; z-index: 3; font-size: 12.5px; }
+.chips { display: flex; gap: 6px; overflow: hidden; padding: 2px 0 0; }
+.chip { border: 1px solid var(--linea-fuerte); border-radius: 14px; padding: 3px 10px; font-size: 12px; background: var(--panel); white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
+.chip svg { width: 13px; height: 13px; color: var(--suave); }
+
+.anot { font-size: 11.5px; color: var(--aviso); font-weight: 600; }
+.mano { position: absolute; z-index: 6; font-size: 18px; pointer-events: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-reloj" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-flujo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="14" width="6" height="6" rx="1.5"/><path d="M9 7h4a2 2 0 0 1 2 2v5"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-lapiz" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-tacho" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
+  <symbol id="i-puntos" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></symbol>
+  <symbol id="i-copia" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-bandeja" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/></symbol>
+  <symbol id="i-charla" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-equipo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></symbol>
+  <symbol id="i-archivo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-oficina" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 21V8l8-5 8 5v13z"/><path d="M9 21v-6h6v6"/></symbol>
+  <symbol id="i-mas-h" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+  <symbol id="i-chispa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+</svg>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<style>
+.tt { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; border-radius: 4px; padding: 0 5px; line-height: 17px; flex: none; }
+.tt svg { width: 11px; height: 11px; }
+.tt.tarea { color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea-fuerte); }
+.tt.flujo { color: var(--cal); background: var(--cal-suave); border: 1px solid color-mix(in srgb, var(--cal) 30%, transparent); }
+.blq .tipo { width: 26px; height: 26px; border-radius: 7px; }
+.blq .tipo svg { width: 13px; height: 13px; }
+.blq { background: var(--panel); }
+.blq .linea2 { display: flex; align-items: center; gap: 6px; margin-top: 1px; min-width: 0; }
+.blq.toca { border-left-color: var(--aviso); background: var(--aviso-suave); }
+.hueco { border: 1.5px dashed var(--linea-fuerte); border-radius: 7px; padding: 5px 9px; color: var(--suave); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.hueco svg { width: 13px; height: 13px; }
+.hueco.on { border-color: var(--acento); color: var(--texto); background: var(--panel); }
+.leyenda { display: flex; gap: 14px; align-items: center; font-size: 12px; color: var(--suave); flex-wrap: wrap; }
+.leyenda span { display: inline-flex; gap: 6px; align-items: center; }
+.leyenda .tipo { width: 22px; height: 22px; border-radius: 6px; }
+.leyenda .tipo svg { width: 12px; height: 12px; }
+.leyenda .toca-m { width: 14px; height: 14px; border-radius: 4px; background: var(--aviso-suave); border: 1px solid var(--aviso); }
+.aviso-barra { display: flex; align-items: center; gap: 8px; background: var(--aviso-suave); border: 1px solid color-mix(in srgb, var(--aviso) 35%, transparent); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; }
+.aviso-barra b { color: var(--aviso); }
+.aviso-barra .esp { flex: 1; }
+.tcab .ib { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--acento); color: var(--sobre-acento); }
+.tcab .ib svg { width: 18px; height: 18px; }
+.tel .seg span { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.tel .seg span svg { width: 13px; height: 13px; }
+.opcion { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--linea-fuerte); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.opcion .tipo { width: 38px; height: 38px; border-radius: 10px; }
+.opcion .tipo svg { width: 19px; height: 19px; }
+.opcion .t1 { font-weight: 650; font-size: 14.5px; }
+.opcion .t2 { font-size: 12px; color: var(--suave); }
+.opcion .ej { font-size: 11.5px; color: var(--tenue); margin-top: 3px; font-style: italic; }
+.o-chico { display: flex; gap: 10px; align-items: center; padding: 10px 4px; font-size: 13.5px; border-top: 1px solid var(--linea); }
+.o-chico svg { width: 16px; height: 16px; color: var(--suave); }
+.campo { margin-bottom: 11px; }
+.campo label { display: block; font-size: 11px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.campo .caja { border: 1px solid var(--linea-fuerte); border-radius: 9px; padding: 8px 10px; background: var(--panel); font-size: 13px; }
+.campo .caja.alto { min-height: 56px; }
+.campo .gente { display: flex; gap: 6px; }
+.campo .gente .ret { width: 32px; height: 32px; border-radius: 9px; font-size: 11px; }
+.campo .gente .ret.sel { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--acento); }
+.campo .gente .ret.tenue { opacity: .45; }
+.pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.pills span { border: 1px solid var(--linea-fuerte); border-radius: 14px; padding: 3px 10px; font-size: 12px; background: var(--panel); }
+.pills span.on { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.hcab { display: flex; align-items: center; gap: 10px; padding: 4px 14px 10px; border-bottom: 1px solid var(--linea); background: var(--panel); }
+.hcab .x { width: 28px; height: 28px; display: grid; place-items: center; color: var(--suave); }
+.hcab .x svg { width: 16px; height: 16px; }
+.hcab h3 { flex: 1; margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.pie-btn { position: absolute; left: 12px; right: 12px; bottom: 16px; }
+.pie-btn .btn { width: 100%; justify-content: center; padding: 10px; font-size: 14px; border-radius: 11px; }
+.paso-mini { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 6px 2px; }
+.paso-mini .n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; background: var(--panel-2); border: 1px solid var(--linea-fuerte); color: var(--suave); flex: none; }
+.paso-mini.h .n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.paso-mini.a .n { background: var(--aviso); border-color: var(--aviso); color: #fff; }
+.pieza { width: 300px; flex: none; }
+.pieza h4 { margin: 0 0 2px; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.pieza h4 .num { width: 20px; height: 20px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); display: grid; place-items: center; font-size: 11px; }
+.pieza p { margin: 0 0 10px; font-size: 12px; color: var(--suave); min-height: 52px; }
+.tels { display: flex; flex-wrap: wrap; gap: 26px 22px; }
+.lado-cab { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
+.lado-cab h5 { margin: 0; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.lado-cab .esp { flex: 1; }
+.lado .it .tipo { width: 26px; height: 26px; border-radius: 7px; }
+.lado .it .tipo svg { width: 13px; height: 13px; }
+.leyenda-grande { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; max-width: 1000px; margin: 0 0 26px; }
+.leyenda-grande .lg { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; }
+.leyenda-grande .lg .cab { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.leyenda-grande .lg .cab b { font-size: 14px; }
+.leyenda-grande ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--suave); }
+</style>
+
+<div class="pagina">
+<h1>Trabajo: agenda y lista en una misma pantalla</h1>
+<p class="intro">Junta lo que te gustó de las dos: la <b>agenda</b> de la C para ver qué pasa hoy y la <b>lista</b> del celu de la B para ver todo lo que tenés. Se cambia entre las dos con un selector arriba, sin salir de Trabajo. Este boceto se centra en lo que no quedaba claro en la C: cómo se distingue una tarea de un flujo y cómo se crea cada una.</p>
+
+<h2 style="font-size:16px; margin:0 0 10px">Cómo se distinguen</h2>
+<div class="leyenda-grande">
+  <div class="lg">
+    <div class="cab"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><b>Tarea</b><span class="tt tarea"><svg><use href="#i-reloj"/></svg>Tarea</span></div>
+    <ul><li>Un agente, una cosa, a una hora.</li><li>Gris, con un reloj.</li><li>Abajo del título dice cuándo se repite: «todos los días 9:00», «una vez».</li></ul>
+  </div>
+  <div class="lg">
+    <div class="cab"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><b>Flujo</b><span class="tt flujo"><svg><use href="#i-flujo"/></svg>Flujo</span></div>
+    <ul><li>Varios pasos que van de un agente a otro.</li><li>Azul, con dos cajitas unidas.</li><li>Siempre muestra la barrita de pasos <span class="pasitos"><i class="h"></i><i class="a"></i><i></i></span> y «paso 2 de 3».</li></ul>
+  </div>
+  <div class="lg">
+    <div class="cab"><div class="tipo" style="background:var(--aviso-suave); border-color:var(--aviso); color:var(--aviso)">!</div><b>Te toca / con error</b></div>
+    <ul><li>Amarillo si espera algo tuyo, con borde rojo si falló, sea tarea o flujo.</li><li>Siempre arriba de todo, en una franja «Te necesita».</li></ul>
+  </div>
+</div>
+
+<!-- ======================= CELU ======================= -->
+<section class="variante">
+  <h2>En el celular</h2>
+  <p class="que">Hay tres maneras de crear y las tres llevan al mismo formulario: el «+» de arriba (te pregunta si es tarea o flujo), el «+» de cada sección en la lista y tocar una hora libre de la agenda (crea una tarea a esa hora). Para editar o borrar, tocás el bloque o la fila.</p>
+  <div class="tels">
+
+    <!-- 1 agenda -->
+    <div class="pieza">
+      <h4><span class="num">1</span>Agenda</h4>
+      <p>Lo que pasa hoy, hora por hora. Cada bloque lleva su ícono y su etiqueta, TAREA o FLUJO. Las horas libres tienen un «+».</p>
+      <div class="tel"><div class="pant">
+        <div class="estado"><span>8:35</span><i></i><span>●●●</span></div>
+        <div class="tcab"><h3>Trabajo</h3><span class="ib"><svg><use href="#i-mas"/></svg></span></div>
+        <div class="seg"><span class="on"><svg><use href="#i-cal"/></svg>Agenda</span><span><svg><use href="#i-lista"/></svg>Todo</span></div>
+        <div class="dias" style="margin-top:6px"><span>vie<b>27</b></span><span class="on">sáb<b>28</b></span><span>dom<b>29</b></span><span>lun<b>30</b></span><span>mar<b>1</b></span></div>
+        <div class="tcuerpo">
+          <div class="aviso-barra"><b>Te necesita · 2</b><span class="esp"></span><span style="color:var(--suave)">Ver ›</span></div>
+          <div class="tl" style="margin-top:6px">
+            <div class="hora"><div class="h">8:00</div><div class="slot">
+              <div class="blq ya"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Resumen de mails</div><div class="linea2"><span class="tt tarea">Tarea</span><span class="sub">Bruno · hecha</span></div></div></div>
+            </div></div>
+            <div class="hora"><div class="h">9:00</div><div class="slot">
+              <div class="blq"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Informe de ventas</div><div class="linea2"><span class="tt tarea">Tarea</span><span class="sub">Ana · cada día</span></div></div></div>
+            </div></div>
+            <div class="hora"><div class="h">10:00</div><div class="slot">
+              <div class="blq flujo"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Propuesta · Kiosco 24</div><div class="linea2"><span class="tt flujo">Flujo</span><span class="pasitos"><i class="h"></i><i class="a"></i><i></i></span><span class="sub">Bruno</span></div></div></div>
+            </div></div>
+            <div class="hora"><div class="h">11:00</div><div class="slot">
+              <div class="hueco"><svg><use href="#i-mas"/></svg>Agregar a las 11:00</div>
+            </div></div>
+            <div class="ahora" style="top:44px"></div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="t"><svg><use href="#i-bandeja"/></svg>Bandeja</div>
+          <div class="t"><svg><use href="#i-charla"/></svg>Charlas</div>
+          <div class="t on"><svg><use href="#i-reloj"/></svg>Trabajo</div>
+          <div class="t"><svg><use href="#i-mas-h"/></svg>Más</div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 2 todo -->
+    <div class="pieza">
+      <h4><span class="num">2</span>Todo</h4>
+      <p>La lista del celu de la B: dos secciones que se pliegan, cada una con su «+» que crea directo una tarea o un flujo.</p>
+      <div class="tel"><div class="pant">
+        <div class="estado"><span>8:35</span><i></i><span>●●●</span></div>
+        <div class="tcab"><h3>Trabajo</h3><span class="ib"><svg><use href="#i-mas"/></svg></span></div>
+        <div class="seg"><span><svg><use href="#i-cal"/></svg>Agenda</span><span class="on"><svg><use href="#i-lista"/></svg>Todo</span></div>
+        <div class="tcuerpo">
+          <div class="sec plegada"><span class="flecha">▾</span>Te necesita · 2</div>
+          <div class="tarj">
+            <div class="it atencion"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Alta · Panadería Sol</div><div class="sub">Flujo · te toca revisar</div></div><span class="ins aviso">Te toca</span></div>
+            <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Copia de las notas</div><div class="sub">Tarea · falló anoche</div></div><span class="ins error">Error</span></div>
+          </div>
+          <div class="sec plegada"><span class="flecha">▾</span><svg width="12" height="12"><use href="#i-reloj"/></svg>Tareas · 5<span class="mas-sec"><svg><use href="#i-mas"/></svg></span></div>
+          <div class="tarj">
+            <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Informe de ventas</div><div class="sub">Ana · todos los días 9:00</div></div><div class="acc"><span class="ic"><svg><use href="#i-puntos"/></svg></span></div></div>
+            <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Resumen de mails</div><div class="sub">Bruno · lun a vie 8:30</div></div><div class="acc"><span class="ic"><svg><use href="#i-puntos"/></svg></span></div></div>
+          </div>
+          <div class="sec plegada"><span class="flecha">▾</span><svg width="12" height="12" style="color:var(--cal)"><use href="#i-flujo"/></svg>Flujos · 3<span class="mas-sec"><svg><use href="#i-mas"/></svg></span></div>
+          <div class="tarj">
+            <div class="it"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Propuesta comercial</div><div class="sub">3 pasos · 2 corridas en curso</div></div><div class="acc"><span class="ic"><svg><use href="#i-puntos"/></svg></span></div></div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <div class="t"><svg><use href="#i-bandeja"/></svg>Bandeja</div>
+          <div class="t"><svg><use href="#i-charla"/></svg>Charlas</div>
+          <div class="t on"><svg><use href="#i-reloj"/></svg>Trabajo</div>
+          <div class="t"><svg><use href="#i-mas-h"/></svg>Más</div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 3 nuevo -->
+    <div class="pieza">
+      <h4><span class="num">3</span>Tocaste «+» arriba</h4>
+      <p>Se abre una hoja que te pregunta qué querés crear, con una línea que explica cada opción y un ejemplo. También podés pedirlo con tus palabras.</p>
+      <div class="tel"><div class="pant">
+        <div class="estado"><span>8:35</span><i></i><span>●●●</span></div>
+        <div class="tcab"><h3>Trabajo</h3><span class="ib"><svg><use href="#i-mas"/></svg></span></div>
+        <div class="seg"><span class="on"><svg><use href="#i-cal"/></svg>Agenda</span><span><svg><use href="#i-lista"/></svg>Todo</span></div>
+        <div class="tcuerpo"></div>
+        <div class="velo"></div>
+        <div class="hoja" style="padding-bottom:22px">
+          <div class="asa"></div>
+          <div style="font-weight:650; font-size:15px; margin:0 2px 10px">¿Qué querés crear?</div>
+          <div class="opcion"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div><div class="t1">Tarea</div><div class="t2">Un agente hace algo solo, una vez o cada tanto.</div><div class="ej">«Ana, el informe de ventas cada mañana»</div></div></div>
+          <div class="opcion"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div><div class="t1">Flujo</div><div class="t2">Pasos que van de un agente a otro, con tu visto bueno donde haga falta.</div><div class="ej">«Ana arma la propuesta → Bruno el precio → vos aprobás»</div></div></div>
+          <div class="o-chico"><svg><use href="#i-play"/></svg>Correr un flujo que ya tenés…</div>
+          <div class="crear-rapido" style="position:static; margin-top:6px; box-shadow:none"><svg width="15" height="15" style="color:var(--suave)"><use href="#i-chispa"/></svg><span class="esp">O pedilo con tus palabras…</span><svg width="15" height="15"><use href="#i-mic"/></svg></div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 4 nueva tarea -->
+    <div class="pieza">
+      <h4><span class="num">4</span>Nueva tarea</h4>
+      <p>El mismo formulario venga de donde venga. Si tocaste «Agregar a las 11:00», la hora ya viene puesta. «Nuevo flujo» abre el editor de pasos que ya existe.</p>
+      <div class="tel"><div class="pant" style="background:var(--panel)">
+        <div class="estado"><span>8:35</span><i></i><span>●●●</span></div>
+        <div class="hcab"><span class="x"><svg><use href="#i-x"/></svg></span><h3><span class="tt tarea"><svg><use href="#i-reloj"/></svg>Tarea</span>Nueva tarea</h3></div>
+        <div class="tcuerpo" style="padding-top:12px">
+          <div class="campo"><label>Qué tiene que hacer</label><div class="caja alto">Juntar los pedidos de la semana y pasarme un resumen<span style="color:var(--tenue)">|</span></div></div>
+          <div class="campo"><label>Quién</label><div class="gente"><div class="ret tenue" style="background:#c0632b">AN</div><div class="ret sel" style="background:#7b5bb5">BR</div><div class="ret tenue" style="background:#2b8a7b">CA</div><div class="ret tenue" style="background:#3f6fb0">DA</div><div class="ret tenue" style="background:#8a8a3a">EZ</div></div></div>
+          <div class="campo"><label>Cuándo</label><div class="caja" style="display:flex; justify-content:space-between"><span>Hoy, sáb 28</span><b>11:00</b></div></div>
+          <div class="campo"><label>Se repite</label><div class="pills"><span>Una vez</span><span>Cada día</span><span class="on">Cada semana</span><span>Lun a vie</span><span>Otro…</span></div></div>
+        </div>
+        <div class="pie-btn"><span class="btn prim">Crear tarea</span></div>
+      </div></div>
+    </div>
+
+    <!-- 5 tocar un flujo -->
+    <div class="pieza">
+      <h4><span class="num">5</span>Tocaste un flujo</h4>
+      <p>Se ven sus pasos y en cuál va. Abajo: editar el flujo, ver la corrida o borrarlo. Con una tarea pasa lo mismo: correr, editar, pausar o borrar.</p>
+      <div class="tel"><div class="pant">
+        <div class="estado"><span>8:35</span><i></i><span>●●●</span></div>
+        <div class="tcab"><h3>Trabajo</h3><span class="ib"><svg><use href="#i-mas"/></svg></span></div>
+        <div class="tcuerpo"></div>
+        <div class="velo"></div>
+        <div class="hoja">
+          <div class="asa"></div>
+          <div class="htit"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Propuesta comercial</div><div class="linea2" style="display:flex; gap:6px; align-items:center"><span class="tt flujo">Flujo</span><span class="sub">corrida de Kiosco 24</span></div></div></div>
+          <div class="paso-mini h"><span class="n">✓</span>Ana arma la propuesta</div>
+          <div class="paso-mini a"><span class="n">2</span><b>Bruno pone el precio</b> <span class="giro" style="color:var(--aviso)"></span></div>
+          <div class="paso-mini"><span class="n">3</span>Ana la manda al cliente</div>
+          <div class="op" style="border-top:1px solid var(--linea); margin-top:6px"><svg><use href="#i-ojo"/></svg>Ver la corrida</div>
+          <div class="op"><svg><use href="#i-lapiz"/></svg>Editar el flujo</div>
+          <div class="op peligro"><svg><use href="#i-tacho"/></svg>Borrar el flujo</div>
+        </div>
+      </div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ======================= WEB ======================= -->
+<section class="variante">
+  <h2>En la compu</h2>
+  <p class="que">Hay lugar para las dos cosas a la vez: la agenda a la izquierda y, a la derecha, tus tareas y tus flujos como en la lista de la B, cada grupo con su «+». Arriba hay un «Nuevo» que pregunta qué crear, y la leyenda de colores queda siempre a la vista. Al pasar el mouse por una hora libre aparece «+ Nueva tarea a las 11:00».</p>
+  <div class="fila">
+    <div class="web" style="max-width:1000px; flex-basis:1000px; height:640px">
+      <div class="barra">
+        <div class="b"><svg><use href="#i-bandeja"/></svg>Bandeja</div>
+        <div class="b"><svg><use href="#i-equipo"/></svg>Equipo</div>
+        <div class="b"><svg><use href="#i-archivo"/></svg>Archivos</div>
+        <div class="b on"><svg><use href="#i-reloj"/></svg>Trabajo</div>
+      </div>
+      <div class="zona">
+        <div class="zcab">
+          <h3>Trabajo</h3>
+          <div class="leyenda" style="margin-left:6px">
+            <span><span class="tipo"><svg><use href="#i-reloj"/></svg></span>Tarea</span>
+            <span><span class="tipo flujo"><svg><use href="#i-flujo"/></svg></span>Flujo</span>
+            <span><span class="toca-m"></span>Te toca</span>
+          </div>
+          <div class="esp"></div>
+          <span class="btn prim"><svg><use href="#i-mas"/></svg>Nuevo ▾</span>
+        </div>
+        <div class="zcuerpo">
+          <div class="menu" style="right:18px; top:2px; min-width:250px">
+            <div class="op"><svg><use href="#i-reloj"/></svg><div>Tarea<small>Un agente hace algo solo, una vez o cada tanto</small></div></div>
+            <div class="op"><svg style="color:var(--cal)"><use href="#i-flujo"/></svg><div>Flujo<small>Pasos que van de un agente a otro</small></div></div>
+            <div class="sep"></div>
+            <div class="op"><svg><use href="#i-chispa"/></svg><div>Pedilo con tus palabras…</div></div>
+          </div>
+          <div class="agenda-web" style="grid-template-columns: 1fr 300px">
+            <div style="min-width:0">
+              <div class="aviso-barra" style="margin-bottom:8px"><b>Te necesita · 2</b><span>Alta de cliente · Panadería Sol espera tu revisión · Copia de las notas falló anoche</span><span class="esp"></span></div>
+              <div class="dias"><span>vie<b>27</b><span class="pt"></span></span><span class="on">sáb<b>28</b><span class="pt"></span></span><span>dom<b>29</b></span><span>lun<b>30</b><span class="pt"></span></span><span>mar<b>1</b><span class="pt"></span></span><span>mié<b>2</b><span class="pt"></span></span><span>jue<b>3</b><span class="pt"></span></span></div>
+              <div class="tl">
+                <div class="hora"><div class="h">8:00</div><div class="slot">
+                  <div class="blq ya"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Resumen de mails</div><div class="linea2"><span class="tt tarea">Tarea</span><span class="sub">Bruno · lun a vie · hecha 8:31</span></div></div></div>
+                </div></div>
+                <div class="hora"><div class="h">9:00</div><div class="slot">
+                  <div class="blq"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="ret" style="background:#c0632b">AN</div><div class="txt"><div class="tit">Informe de ventas</div><div class="linea2"><span class="tt tarea">Tarea</span><span class="sub">Ana · todos los días · en 25 min</span></div></div>
+                    <div class="acc"><span class="ic"><svg><use href="#i-play"/></svg></span><span class="ic"><svg><use href="#i-lapiz"/></svg></span><span class="ic borrar"><svg><use href="#i-tacho"/></svg></span></div></div>
+                </div></div>
+                <div class="hora"><div class="h">10:00</div><div class="slot">
+                  <div class="blq flujo"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="ret" style="background:#7b5bb5">BR</div><div class="txt"><div class="tit">Propuesta comercial · Kiosco 24</div><div class="linea2"><span class="tt flujo">Flujo</span><span class="pasitos"><i class="h"></i><i class="a"></i><i></i></span><span class="sub"><span class="giro"></span>paso 2 de 3 · Bruno pone el precio</span></div></div></div>
+                  <div class="blq flujo toca"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="ret" style="background:#555">VOS</div><div class="txt"><div class="tit">Alta de cliente · Panadería Sol</div><div class="linea2"><span class="tt flujo">Flujo</span><span class="pasitos"><i class="h"></i><i class="h"></i><i class="a"></i><i></i></span><span class="sub">paso 3 de 4 · te toca revisar</span></div></div><span class="btn chico">Abrir</span></div>
+                </div></div>
+                <div class="hora"><div class="h">11:00</div><div class="slot">
+                  <div class="hueco on"><svg><use href="#i-mas"/></svg>Nueva tarea a las 11:00</div>
+                </div></div>
+                <div class="hora"><div class="h">15:00</div><div class="slot">
+                  <div class="blq flujo"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="ret" style="background:#c0632b">AN</div><div class="txt"><div class="tit">Propuesta comercial · Ferretería Luz</div><div class="linea2"><span class="tt flujo">Flujo</span><span class="pasitos"><i class="a"></i><i></i><i></i></span><span class="sub">paso 1 de 3</span></div></div></div>
+                </div></div>
+                <div class="ahora" style="top:44px"></div>
+              </div>
+            </div>
+            <div class="lado">
+              <div class="lado-cab"><h5><svg width="14" height="14" style="color:var(--suave)"><use href="#i-reloj"/></svg>Tareas <span style="color:var(--tenue); font-weight:500">5</span></h5><span class="esp"></span><span class="btn chico"><svg><use href="#i-mas"/></svg>Nueva</span></div>
+              <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Informe de ventas</div><div class="sub">Ana · todos los días 9:00</div></div></div>
+              <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Resumen de mails</div><div class="sub">Bruno · lun a vie 8:30</div></div></div>
+              <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Copia de las notas</div><div class="sub">Caro · cada día 23:00</div></div><span class="ins error">Error</span></div>
+              <div class="it"><div class="tipo"><svg><use href="#i-reloj"/></svg></div><div class="txt"><div class="tit">Newsletter semanal</div><div class="sub">Eze · viernes 10:00</div></div><span class="ins gris">Pausa</span></div>
+              <div class="lado-cab" style="margin-top:14px"><h5><svg width="14" height="14" style="color:var(--cal)"><use href="#i-flujo"/></svg>Flujos <span style="color:var(--tenue); font-weight:500">3</span></h5><span class="esp"></span><span class="btn chico"><svg><use href="#i-mas"/></svg>Nuevo</span></div>
+              <div class="it"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Alta de cliente</div><div class="sub">4 pasos · 1 abierta</div></div><span class="ins aviso">Te toca</span></div>
+              <div class="it"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Propuesta comercial</div><div class="sub">3 pasos · 2 abiertas</div></div></div>
+              <div class="it"><div class="tipo flujo"><svg><use href="#i-flujo"/></svg></div><div class="txt"><div class="tit">Cierre de mes</div><div class="sub">5 pasos</div></div><span class="btn chico"><svg><use href="#i-play"/></svg>Correr</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="pros">
+  <div><b>Lo que cambia respecto de la C</b><ul><li>Cada tarea y cada flujo lleva ícono, color y etiqueta (TAREA / FLUJO), en la agenda y en la lista.</li><li>Crear ya no depende de escribir: hay botones claros y el texto queda como opción extra.</li><li>Se puede pasar a la lista completa sin salir de Trabajo.</li></ul></div>
+  <div><b>Para decidir</b><ul><li>¿Trabajo abre por defecto en Agenda o en Todo? Yo pondría Agenda y que recuerde la última que usaste.</li><li>¿La agenda muestra también los flujos sin nada corriendo? Acá no: esos quedan en la lista.</li></ul></div>
+</div>
+
+</div>
+</body>
+</html>

@@ -1375,7 +1375,9 @@
   }
 
   /* hoja para crear (t = null) o editar una tarea. `a` puede ser null al crear: arriba se elige para quién es. */
-  /* `pre` (solo al crear): {nombre, consigna, origen, unica} precargados, p. ej. desde un pendiente de reunión */
+  /* `pre` (solo al crear): {nombre, consigna, origen, unica, fecha, hora} precargados, p. ej. desde un pendiente de reunión.
+     Con `fecha` (una hora libre de la agenda de Trabajo) viene como «Una sola vez» en esa fecha y hora, y si se pasa a «Se
+     repite», con ese día de la semana elegido. */
   function hojaTarea(a, t, alGuardar, pre) {
     pre = pre || {};
     var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
@@ -1387,11 +1389,13 @@
     var nombre = h('input.campo', { value: t ? t.nombre : (pre.nombre || ''), maxlength: 80, placeholder: 'Por ejemplo: Informe de la mañana', autofocus: true });
     var consigna = h('textarea.campo', { rows: 6, maxlength: 4000 });
     consigna.value = t ? t.consigna : (pre.consigna || '');
-    var unica = t ? t.tipo === 'unica' : !!pre.unica;
+    var unica = t ? t.tipo === 'unica' : !!(pre.unica || pre.fecha);
     var hecha = !!(t && t.hecha);
-    var ahora = !t;   // al crear una de una sola vez, por defecto «Ahora»
+    var ahora = !t && !pre.fecha;   // al crear una de una sola vez, por defecto «Ahora» (salvo que venga con fecha)
 
     function hoyISO() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    /* día ISO (1 = lunes … 7 = domingo) de una fecha AAAA-MM-DD */
+    function diaISO(f) { var p = f.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]).getDay(); return d === 0 ? 7 : d; }
     function campo(etq, ayuda, control) { return h('div.fila-campo', h('label.etiqueta-campo', etq), ayuda || null, control); }
 
     var agenteEl = a ? null : App.elegir({ etiqueta: 'Para quién', valor: elegido ? elegido.id : null,
@@ -1411,10 +1415,10 @@
       alCambiar: function (v) { unica = v; pintarTipo(); } });
     var cuandoEl = t ? null : App.elegir({ etiqueta: 'Cuándo', valor: ahora, opciones: [{ valor: true, titulo: 'Ahora' }, { valor: false, titulo: 'En una fecha' }],
       alCambiar: function (v) { ahora = v; pintarTipo(); } });
-    var diasEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días', valor: (t ? t.dias : [1, 2, 3, 4, 5]),
+    var diasEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días', valor: (t ? t.dias : pre.fecha ? [diaISO(pre.fecha)] : [1, 2, 3, 4, 5]),
       opciones: DIAS.map(function (d) { return { valor: d[0], titulo: DIAS_CORTO[d[0]].charAt(0).toUpperCase() + DIAS_CORTO[d[0]].slice(1), sub: d[2] }; }) });
-    var hora = h('input.campo', { type: 'time', value: t ? t.hora : '08:00', step: 60, style: { width: '130px' } });
-    var fecha = h('input.campo', { type: 'date', value: t && t.fecha ? t.fecha : hoyISO(), style: { width: '170px' } });
+    var hora = h('input.campo', { type: 'time', value: t ? t.hora : (pre.hora || '08:00'), step: 60, style: { width: '130px' } });
+    var fecha = h('input.campo', { type: 'date', value: t && t.fecha ? t.fecha : (pre.fecha || hoyISO()), style: { width: '170px' } });
     var zona = h('input.campo', { value: t ? t.zona : zonaSistema(), placeholder: 'America/Argentina/Buenos_Aires', list: 'hq-zonas', autocomplete: 'off', spellcheck: 'false' });
     var lista = h('datalist', { id: 'hq-zonas' });
     try { (Intl.supportedValuesOf('timeZone') || []).forEach(function (z) { lista.appendChild(h('option', { value: z })); }); } catch (e) { /* sin lista: se escribe a mano */ }

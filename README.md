@@ -43,6 +43,10 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
   cada corrida en vivo y una pieza viaja por la maqueta. Un flujo puede **seguir con otro** al terminar («Al terminar,
   seguir con…»): arranca solo una corrida del segundo con lo último que se entregó, y los cambios del segundo valen
   también cuando se corre solo.
+- **Trabajo:** las tareas programadas y los flujos en una sola vista, en la compu y en el celular. La **Agenda** muestra lo
+  que pasa cada día hora por hora (tocar una hora libre crea una tarea a esa hora) y **Todo** lista tus tareas y tus flujos,
+  cada grupo con su «+». Arriba de todo, lo que te necesita. Cada tarea lleva un reloj gris y cada flujo dos cajitas azules.
+  Los flujos se crean y se editan también desde el celular.
 - **Tareas programadas, Parte del día y Biblioteca:** tareas repetidas o de una sola vez, un resumen de lo que pasó y
   qué está trabado, y una biblioteca de documentos con fichas que los agentes pueden consultar.
   La memoria de la oficina se guarda por tema y por fecha: los agentes leen al empezar solo lo corto (`oficina.md`, un índice

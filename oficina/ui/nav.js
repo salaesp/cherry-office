@@ -33,9 +33,9 @@ App.Nav = (function () {
     reunion: ['equipo', 'reuniones'],
     entregables: ['bandeja', 'revisar'], permisos: ['bandeja', 'permisos'], parte: ['bandeja', 'hoy'],
     departamentos: ['equipo', 'departamentos'], contratar: ['equipo', 'contratar'], creador: ['equipo', 'creador'],
-    'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'],
+    'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'], trabajo: ['trabajo'],
     biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'conocimiento'], carpeta: ['archivos', 'carpeta'],
-    tareas: ['trabajo', 'tareas'], flujos: ['trabajo', 'flujos']
+    flujos: ['trabajo', 'flujos']
   };
   function lugarDe(modo) {
     if (modo === 'agente') return ['equipo'];
@@ -98,7 +98,7 @@ App.Nav = (function () {
       { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
     App.menu(ancla, items);
   }
-  /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, editar flujos, Creador) es de la compu */
+  /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, Creador) es de la compu */
   function menuMasMovil(ancla) {
     var items = [
       { texto: 'Archivos', icono: 'carpeta', accion: function () { ir('#/archivos'); } },
@@ -113,12 +113,12 @@ App.Nav = (function () {
   function deLaCompu(r) {
     if (r.sec === 'oficina') return true;
     if (r.sec === 'equipo' && ['departamentos', 'contratar', 'creador', 'nueva-reunion'].indexOf(r.a) >= 0) return true;
-    if (r.sec === 'trabajo' && r.a === 'flujos' && r.b === 'editar') return true;
     return false;
   }
 
-  /* la última subsección que miraste de cada sección (Archivos › Biblioteca, Trabajo › Flujos…) */
-  var ultimaSub = { bandeja: 'hoy', archivos: 'biblioteca', trabajo: 'tareas' };
+  /* la última subsección que miraste de cada sección (Archivos › Biblioteca…). Trabajo no tiene: es una sola vista
+     (trabajo.js) que recuerda sola si estabas en Agenda o en Todo */
+  var ultimaSub = { bandeja: 'hoy', archivos: 'biblioteca' };
   function rutaSeccion(id) {
     if (ultimaSub[id]) return '#/' + id + (esMovil() ? '' : '/' + ultimaSub[id]);
     return '#/' + id;
@@ -177,6 +177,7 @@ App.Nav = (function () {
 
   /* El panel vacío de una sección (nada elegido todavía). Cierra lo que hubiera con su limpieza de siempre. */
   function vacio() {
+    if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // Trabajo no tiene lista ni panel vacío: es su vista
     if (App.modoDerecho() && App.modoDerecho() !== 'vacio') App.cerrarDerecho(true);
     var der = App.dom.derecho;
     der.classList.remove('con-relacionado', 'lado-movil');
@@ -198,6 +199,17 @@ App.Nav = (function () {
   /* `traer`: la ruta llegó de afuera o se volvió a pedir (un aviso, tocar Hoy estando en Hoy): lo ya abierto se pone al día */
   function aplicar(traer) {
     var r = leer(), m = App.modoDerecho();
+    /* salir del editor de flujos con cambios sin guardar (la barra, el riel, Atrás): primero se pregunta */
+    if (m === 'flujos-editor' && App.Flujos.hayCambios() && !(r.sec === 'trabajo' && r.a === 'flujos' && r.b === 'editar')) {
+      var destino = location.hash;
+      empujar(rutaDe('flujos-editor'));
+      App.confirmar('Descartar los cambios', 'Tenés cambios sin guardar en este flujo.', 'Descartar').then(function (si) {
+        if (!si) return;
+        App.Flujos.descartarCambios();
+        ir(destino);
+      });
+      return;
+    }
     aplicando = true;
     try {
       /* #/compartir: lo que llegó desde «Compartir» de otra app (sw.js); se elige qué hacer en una hoja, sobre la Bandeja */
@@ -268,17 +280,22 @@ App.Nav = (function () {
         else if (r.a === 'carpeta') { if (!(m === 'carpeta' && App.Carpeta.ruta() === (r.resto || ''))) App.Carpeta.abrir(r.resto || ''); }
         else vacio();
       } else if (r.sec === 'trabajo') {
-        ponerSeccion('trabajo', r.a);
-        if (r.a === 'flujos' && r.b === 'editar') {
+        /* rutas viejas: Trabajo › Tareas y la lista de Flujos son ahora la vista «Todo» */
+        if (r.a === 'tareas' || (r.a === 'flujos' && !r.b)) { empujar('#/trabajo/todo', true); r = leer(); }
+        ponerSeccion('trabajo', r.a === 'flujos' || r.a === 'corridas' ? 'flujos' : null);
+        if (!r.a || r.a === 'agenda' || r.a === 'todo') {
+          var vt = r.a || null;
+          if (m !== 'trabajo' || (vt && App.Trabajo.vista() !== vt)) App.Trabajo.abrir(vt);
+          else if (traer === true) App.Trabajo.abrir(vt);
+        } else if (r.a === 'corridas') { if (m !== 'flujos' || App.Flujos.corridaAbierta()) App.Flujos.abrir(); }
+        else if (r.a === 'flujos' && r.b === 'editar') {
           var ed = m === 'flujos-editor' && App.Flujos.editando ? App.Flujos.editando() : undefined;
           if (m !== 'flujos-editor' || String(ed || '') !== (r.resto.split('/')[1] || '')) App.Flujos.editor(r.resto.split('/')[1] || null);
         } else if (r.a === 'flujos') {
           var co = m === 'flujos' && App.Flujos.corridaAbierta ? App.Flujos.corridaAbierta() : undefined;
-          if (r.b) { if (co !== +r.b) App.Flujos.verCorrida(r.b); }
-          else if (m !== 'flujos' || co) App.Flujos.abrir();
+          if (co !== +r.b) App.Flujos.verCorrida(r.b);
         }
-        else if (r.a === 'tareas') { if (m !== 'tareas') App.Tareas.abrir(); }
-        else vacio();
+        else App.Trabajo.abrir();
       }
     } finally { aplicando = false; }
     marcarDetalle();
@@ -304,8 +321,8 @@ App.Nav = (function () {
     if (modo === 'biblioteca') return '#/archivos/biblioteca';
     if (modo === 'conocimiento') return '#/archivos/conocimiento';
     if (modo === 'carpeta') { var c = App.Carpeta.ruta(); return '#/archivos/carpeta' + (c ? '/' + c.split('/').map(encodeURIComponent).join('/') : ''); }
-    if (modo === 'tareas') return '#/trabajo/tareas';
-    if (modo === 'flujos') { var co = App.Flujos.corridaAbierta && App.Flujos.corridaAbierta(); return '#/trabajo/flujos' + (co ? '/' + co : ''); }
+    if (modo === 'trabajo') return App.Trabajo.ruta();
+    if (modo === 'flujos') { var co = App.Flujos.corridaAbierta && App.Flujos.corridaAbierta(); return co ? '#/trabajo/flujos/' + co : '#/trabajo/corridas'; }
     return '#/oficina';
   }
   /* App.abrirDerecho avisa acá: si el módulo se abrió desde otro lado, la sección y la ruta lo siguen */
@@ -324,6 +341,7 @@ App.Nav = (function () {
   function alCerrar(silencioso) {
     if (seccion === 'oficina' || silencioso) { marcarDetalle(); return; }
     if (!aplicando && history.state && history.state.volver) { history.back(); return; }
+    if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // cerrar una corrida o el editor vuelve a Trabajo
     vacio();
     if (!aplicando) empujar('#/' + seccion);
     pintarLista();
@@ -543,13 +561,8 @@ App.Nav = (function () {
       filtroFila('bombilla', 'Conocimiento', sub === 'conocimiento', function () { ir('#/archivos/conocimiento'); }, d.navCon)));
   }
 
-  /* --- Trabajo: tareas y flujos (los botones de «nuevo» viven en cada panel) --- */
-  function pintarTrabajo(col) {
-    var d = App.dom;
-    App.add(App.vaciar(col), cabecera('Trabajo'), h('div.lista-cuerpo',
-      filtroFila('reloj', 'Tareas', sub === 'tareas', function () { ir('#/trabajo/tareas'); }, d.navTar && d.navTar.textContent ? h('span.insignia', d.navTar.textContent) : null),
-      filtroFila('flujo', 'Flujos', sub === 'flujos', function () { ir('#/trabajo/flujos'); }, d.navFlu)));
-  }
+  /* --- Trabajo: no tiene columna de lista (la esconde el CSS); tareas y flujos van juntos en su vista (trabajo.js) --- */
+  function pintarTrabajo(col) { App.vaciar(col); }
 
   /* --- «Detalles»: la columna a la derecha de la charla (en la compu). Sus charlas arriba de todo, y sus tareas,
      archivos y notas: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna

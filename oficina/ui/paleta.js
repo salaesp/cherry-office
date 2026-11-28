@@ -55,8 +55,8 @@ App.Paleta = (function () {
     ag('Lugares', 'Archivos', 'carpeta', 'Carpeta de la oficina', '', 'carpeta oficina archivos', function () { App.Nav.ir('#/archivos/carpeta'); });
     ag('Lugares', 'Archivos', 'bombilla', 'Conocimiento de la oficina', 'Lo que ya se sabe', 'conocimiento preguntas frecuentes sabe', function () { App.Nav.ir('#/archivos/conocimiento'); });
 
-    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida nueva correr editar', function () { App.Flujos.abrir(); }],
-     ['Tareas programadas y pendientes', 'reloj', '', 'tareas programadas pendientes', function () { App.Tareas.abrir(); }],
+    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida nueva correr editar', function () { App.Trabajo.abrir('todo'); }],
+     ['Tareas programadas y pendientes', 'reloj', '', 'tareas programadas pendientes', function () { App.Trabajo.abrir(); }],
      [App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre : 'Armar con el Creador', 'chispa', App.secretaria() ? 'Contratar, armar flujos, programar tareas: lo propone y vos aprobás' : 'Armá la oficina charlando',
        'creador armar oficina secretaria pedir crear contratar', function () { App.pedirleASecretaria(); }],
      ['Propuestas', 'chispa', 'Lo que te propusieron para la oficina', 'propuestas tarjetas borrador aprobar', function () { App.Nav.ir('#/equipo/creador'); }],
