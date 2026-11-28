@@ -41,7 +41,11 @@ App.Parte = (function () {
     if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', App.cargando('Trayendo lo que te espera…')));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
-      if (n === pedido && abiertoPanel()) pintar(r[0], r[1]);
+      if (n !== pedido || !abiertoPanel()) return;
+      /* al recargar sin giro (volviste a la app, tocaste un aviso) se queda donde estabas leyendo */
+      var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
+      pintar(r[0], r[1]);
+      if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
     }).catch(function (e) {
       if (n !== pedido || !abiertoPanel()) return;
       App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.vacio', e.message)));
@@ -305,6 +309,9 @@ App.Parte = (function () {
       }).catch(function () { vigilar(); });
     }, 4000);
   }
+
+  /* volver a la app (al tocar un aviso, la app de Android trae la oficina al frente sin recargarla): Hoy se pone al día */
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && abiertoPanel()) cargar(false); });
 
   return { abrir: abrir, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId, recargar: function () { cargar(false); } };
 })();
