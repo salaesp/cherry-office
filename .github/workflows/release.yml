@@ -3,6 +3,7 @@
 # - Al subir una etiqueta vX.Y.Z: corre los tests, arma el .dmg (Mac), el instalador .exe (Windows) y el APK de Android y los adjunta
 #   a la release de esa etiqueta.
 #   Si la release ya existe (notas escritas a mano), solo sube o reemplaza el instalador, sin tocar las notas.
+#   Si ya está publicada, no reemplaza nada: solo sube los archivos que le falten.
 #   Si no existe, la crea como borrador con las notas de docs/releases/vX.Y.Z.md (o un texto para completar a mano) y
 #   queda para revisarla y publicarla.
 # - A mano (Actions → Release → Run workflow): arma los instaladores y los deja como artefactos del run. Si se le pone
@@ -196,10 +197,15 @@ jobs:
                 --notes "Borrador generado por el build automático. Completar las notas antes de publicar." || true
             fi
           elif [ -n "$MANUAL" ]; then
-            # relanzada a mano: una release ya publicada no se toca (sus archivos ya los bajó la gente); para eso, otra versión
+            # relanzada a mano sobre una release ya publicada: no se reemplaza nada (sus archivos ya los bajó la gente;
+            # para cambiarlos, otra versión). Solo se suben los que falten, p. ej. si se publicó antes de que terminara este job.
             if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" != "true" ]; then
-              echo "::error::La release $TAG ya está publicada: no se reemplazan sus archivos. Subí la versión en desktop/package.json."
-              exit 1
+              YA="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+              for f in "$FILE" "$ZIP" desktop/release/appcast.xml; do
+                if printf '%s\n' "$YA" | grep -qxF "$(basename "$f")"; then echo "Ya está en la release: $(basename "$f")"
+                else gh release upload "$TAG" "$f"; fi
+              done
+              exit 0
             fi
             # sobre un borrador que ya existía: que apunte a este commit (la etiqueta se crea al publicar)
             gh release edit "$TAG" --target "$GITHUB_SHA" || true
@@ -299,10 +305,15 @@ jobs:
                 --notes "Borrador generado por el build automático. Completar las notas antes de publicar." || true
             fi
           elif [ -n "$MANUAL" ]; then
-            # relanzada a mano: una release ya publicada no se toca (sus archivos ya los bajó la gente); para eso, otra versión
+            # relanzada a mano sobre una release ya publicada: no se reemplaza nada (sus archivos ya los bajó la gente;
+            # para cambiarlos, otra versión). Solo se suben los que falten, p. ej. si se publicó antes de que terminara este job.
             if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" != "true" ]; then
-              echo "::error::La release $TAG ya está publicada: no se reemplazan sus archivos. Subí la versión en desktop/package.json."
-              exit 1
+              YA="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+              for f in "$FILE" "$FILE.blockmap" desktop/release/latest.yml; do
+                if printf '%s\n' "$YA" | grep -qxF "$(basename "$f")"; then echo "Ya está en la release: $(basename "$f")"
+                else gh release upload "$TAG" "$f"; fi
+              done
+              exit 0
             fi
             # sobre un borrador que ya existía: que apunte a este commit (la etiqueta se crea al publicar)
             gh release edit "$TAG" --target "$GITHUB_SHA" || true
@@ -363,10 +374,15 @@ jobs:
                 --notes "Borrador generado por el build automático. Completar las notas antes de publicar." || true
             fi
           elif [ -n "$MANUAL" ]; then
-            # relanzada a mano: una release ya publicada no se toca (sus archivos ya los bajó la gente); para eso, otra versión
+            # relanzada a mano sobre una release ya publicada: no se reemplaza nada (sus archivos ya los bajó la gente;
+            # para cambiarlos, otra versión). Solo se suben los que falten, p. ej. si se publicó antes de que terminara este job.
             if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" != "true" ]; then
-              echo "::error::La release $TAG ya está publicada: no se reemplazan sus archivos. Subí la versión en desktop/package.json."
-              exit 1
+              YA="$(gh release view "$TAG" --json assets -q '.assets[].name')"
+              for f in "$FILE"; do
+                if printf '%s\n' "$YA" | grep -qxF "$(basename "$f")"; then echo "Ya está en la release: $(basename "$f")"
+                else gh release upload "$TAG" "$f"; fi
+              done
+              exit 0
             fi
             # sobre un borrador que ya existía: que apunte a este commit (la etiqueta se crea al publicar)
             gh release edit "$TAG" --target "$GITHUB_SHA" || true
