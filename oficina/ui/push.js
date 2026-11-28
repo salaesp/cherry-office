@@ -265,7 +265,7 @@ App.Push = (function () {
     navigator.serviceWorker.addEventListener('message', function (ev) {
       var d = ev.data || {};
       if (d.tipo !== 'ir' || typeof d.url !== 'string') return;
-      try { var u = new URL(d.url, location.href); if (u.origin === location.origin && u.hash) location.hash = u.hash; } catch (e) {}
+      try { var u = new URL(d.url, location.href); if (u.origin === location.origin && u.hash) App.Nav.ir(u.hash); } catch (e) {}   // ir: si ya estabas ahí, igual se pone al día
     });
   }
   if (App.movil && soportado()) setTimeout(estado, 0);

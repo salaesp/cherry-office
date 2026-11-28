@@ -195,7 +195,8 @@ App.Nav = (function () {
   }
 
   /* ---------------- rutas -> módulos ---------------- */
-  function aplicar() {
+  /* `traer`: la ruta llegó de afuera o se volvió a pedir (un aviso, tocar Hoy estando en Hoy): lo ya abierto se pone al día */
+  function aplicar(traer) {
     var r = leer(), m = App.modoDerecho();
     aplicando = true;
     try {
@@ -238,7 +239,7 @@ App.Nav = (function () {
           if (r.b) { if (ab !== +r.b) App.Entregables.abrir(+r.b); }
           else if (m !== 'entregables' || ab) App.Entregables.abrir();
         } else if (r.a === 'permisos') { if (m !== 'permisos') App.Permisos.abrirPanel(); }
-        else if (r.a === 'hoy' || r.a === 'parte') { if (m !== 'parte') App.Parte.abrir(); }
+        else if (r.a === 'hoy' || r.a === 'parte') { if (m !== 'parte') App.Parte.abrir(); else if (traer === true) App.Parte.recargar(); }
         else vacio();
       } else if (r.sec === 'equipo') {
         ponerSeccion('equipo', ['departamentos', 'contratar', 'creador', 'reuniones', 'nueva-reunion'].indexOf(r.a) >= 0 ? (r.a === 'nueva-reunion' ? 'reuniones' : r.a) : null);
@@ -356,7 +357,7 @@ App.Nav = (function () {
     App.aviso('Tocá el micrófono para grabar.');
   }
 
-  function ir(ruta) { if (App.dom && App.dom.app) App.dom.app.classList.remove('lista-ver'); if (location.hash === ruta) aplicar(); else location.hash = ruta; }
+  function ir(ruta) { if (App.dom && App.dom.app) App.dom.app.classList.remove('lista-ver'); if (location.hash === ruta) aplicar(true); else location.hash = ruta; }
 
   /* ---------------- columna de lista ---------------- */
   function lista() { return App.dom.lista; }
@@ -714,7 +715,7 @@ App.Nav = (function () {
   }
 
   /* ---------------- arranque ---------------- */
-  window.addEventListener('hashchange', function () { if (App.dom && App.dom.app) aplicar(); });
+  window.addEventListener('hashchange', function () { if (App.dom && App.dom.app) aplicar(true); });
   /* la lista desplegada sobre el panel se pliega al tocar fuera de ella */
   document.addEventListener('pointerdown', function (e) {
     var app = App.dom && App.dom.app;
