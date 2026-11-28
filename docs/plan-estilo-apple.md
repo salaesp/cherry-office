@@ -69,6 +69,14 @@ Revisados con el usuario en tres vueltas. Lo implementado:
    para crear una tarea; lo demás de la Agenda queda igual (`trabajo.js`).
 4. **Charlas con lo último.** Debajo del nombre de cada persona, lo último que se dijeron y cuándo (en lugar del rol) y
    «Te pregunta» si hay una pregunta abierta (`nav.js` `pintarUltimos`).
+5. **Nueva tarea.** Mismo orden arriba (para quién, nombre, consigna); tipo, días y hora juntos en «Cuándo», y archivos,
+   modelo y esfuerzo plegados en «Más opciones» (`agente.js` `hojaTarea`).
+6. **Flujo nuevo.** «✦ Proponer pasos» arma los pasos desde la descripción (`POST /api/flujos/borrador`,
+   `backend/src/borrador-flujo.ts`); los pasos van primero y las palabras y los datos son fichas (`flujos.js`).
+7. **Permisos.** La hoja de la primera vez es corta: dos opciones con «Automático» elegido y las advertencias detrás de
+   «Más información» (`permisos.js`).
+8. **Llamar a reunión.** Mismo orden (título, descripción, quiénes); participantes como fichas y tipo, rondas, líder y
+   bandos como filas que se despliegan. Ahora también desde el celular (`reunion.js`).
 
 ## Lo que falta (siguiente pasada)
 - **Reglas** todavía tiene «Guardar»: pasarla a guardado solo por regla, con «Deshacer».
