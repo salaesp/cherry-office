@@ -319,7 +319,7 @@
     var latCab = function () {
       var c = App.add(h('div.lat-cab'), Array.prototype.slice.call(arguments));
       c.appendChild(esCompu() ? h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar'))
-        : h('button.btn.fantasma.icono.lat-cerrar', { title: 'Volver a la charla', onclick: function () { cerrarLadoMovil(); } }, App.icono('cerrar')));
+        : h('button.atras-ios.lat-cerrar', { title: 'Volver a la charla', 'aria-label': 'Volver a la charla', onclick: function () { cerrarLadoMovil(); } }, App.icono('atras'), h('span', 'Charla')));
       return c;
     };
     if (lado === 'detalles') {
@@ -466,8 +466,12 @@
          abre su lista. Debajo, el título de la charla: tocándolo, «Nueva charla» y las otras charlas. */
       var verDet = function () { verLado('detalles'); };
       var pista = pistaDetalles() ? h('div.agente-pista', 'Tocá para ver sus charlas, archivos y notas') : null;
+      /* «‹ Charlas» arriba a la izquierda, como en Mensajes; la × queda escondida (la aprieta la barra de la ventana) */
+      var atrasIOS = App.botonAtrasMovil ? App.botonAtrasMovil(App.cerrarVentana) : null;
+      if (atrasIOS) cerrarBtn.classList.add('con-atras');
       App.add(App.vaciar(der),
         h('div.der-cab.agente-cab',
+          atrasIOS,
           h('button.agente-toque', { title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos', onclick: verDet },
             App.retratoImg(a, 'retrato', 120),
             h('span.der-tit', h('span.agente-nombre', h('h2', a.nombre), App.icono('flecha')), sub, pista)),

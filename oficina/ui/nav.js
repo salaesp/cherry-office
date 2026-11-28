@@ -531,11 +531,13 @@ App.Nav = (function () {
     }
     inp.addEventListener('input', function () { buscarEq = inp.value; llenar(); });
     llenar();
+    /* celular: título grande con el botón de redactar arriba a la derecha (como Mensajes); «+» del riel ya no está */
+    var cabMovil = App.movil ? cabecera('Charlas', h('button.btn-redactar', { title: 'Nueva charla', 'aria-label': 'Nueva charla', onclick: function (ev) { menuNueva(ev.currentTarget); } }, App.icono('redactar'))) : null;
     var accion = App.movil ? null : eqTab === 'reuniones'
       ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva reunión')
       : h('button.btn.chico', { title: 'Contratar un agente', onclick: function () { ir('#/equipo/contratar'); } }, App.icono('mas'), 'Contratar');
-    App.add(App.vaciar(col),
-      h('div.eq-tabs.eq-tabs-tope', { role: 'tablist' },
+    App.add(App.vaciar(col), cabMovil,
+      h('div.eq-tabs' + (cabMovil ? '' : '.eq-tabs-tope'), { role: 'tablist' },
         pest('personas', 'Personas', h('em', String((App.E.oficina.agentes || []).length))),
         pest('reuniones', 'Reuniones', vivas ? h('span.en-curso', { title: vivas === 1 ? 'Una en curso' : vivas + ' en curso' }, h('i.vivo-p'), String(vivas)) : h('em', String((reuniones || []).length || '')))),
       h('div.eq-fila', h('div.lista-buscar', App.icono('buscar'), inp), accion), cuerpo);
@@ -747,6 +749,12 @@ App.Nav = (function () {
     riel: riel, aplicar: aplicar, ir: ir, alAbrir: alAbrir, alCerrar: alCerrar, refrescar: refrescar, anotarCharla: anotarCharla,
     seccion: function () { return seccion; }, enSeccion: function () { return !!seccion && seccion !== 'oficina'; },
     nombreSeccion: function () { var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : ''; },
+    /* el nombre de la lista a la que vuelve «‹» en el celular, o null si la sección no tiene lista (Trabajo; la Bandeja
+       del modo celular, que es Hoy) */
+    listaPadre: function () {
+      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || (App.movil && seccion === 'bandeja')) return null;
+      var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
+    },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva,
     todasLasCharlas: todasLasCharlas, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar, cuentas: cuentas
   };

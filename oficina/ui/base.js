@@ -152,6 +152,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     escudo: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4',
     parte: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
     lapiz: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+    redactar: 'M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8 8.5 15.5l.7-3.5z',
     pin: 'M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21zM12 12.3a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
     candado: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
     ok: 'M5 12.5l4.5 4.5L19 7',
@@ -219,10 +220,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   window.addEventListener('hashchange', function () {
     for (var i = pila.length - 1; i >= 0; i--) if (pila[i].ruta !== location.hash) pila[i].cerrar(true);
   });
+  /* Plataforma: en Windows los controles de las ventanas van a la derecha (como en Windows); en el resto, a la izquierda
+     y redondos, como en macOS (apple.css). */
+  document.documentElement.classList.add(/Win/.test(navigator.platform || navigator.userAgent) ? 'so-win' : 'so-mac');
+
   App.hoja = function (op) {
     var cuerpo = h('div.hoja-cuerpo'), pie = h('div.hoja-pie');
-    var cab = h('div.hoja-cab', h('h2', op.titulo || ''), h('button.btn.fantasma.icono', { title: 'Cerrar', onclick: function () { cerrar(); } }, App.icono('cerrar')));
-    var caja = h('div.hoja', { style: { width: (op.ancho || 560) + 'px', height: op.alto || null } }, cab, cuerpo, op.sinPie ? null : pie);
+    /* la cruz va primero: en macOS queda a la izquierda (el CSS la pasa a la derecha en Windows) */
+    var cab = h('div.hoja-cab', h('h2', op.titulo || ''), h('button.btn.fantasma.icono.hoja-cerrar', { title: 'Cerrar', onclick: function () { cerrar(); } }, App.icono('cerrar')));
+    /* la agarradera de arriba de las hojas que suben desde abajo (celular): solo se ve ahí */
+    var caja = h('div.hoja' + (op.clase ? '.' + op.clase : ''), { style: { width: (op.ancho || 560) + 'px', height: op.alto || null } }, h('div.hoja-agarradera', { 'aria-hidden': 'true' }), cab, cuerpo, op.sinPie ? null : pie);
     var velo = h('div.velo', caja);
     var ajuste = moverYAgrandar(caja, cab, op);
     velo.addEventListener('mousedown', function (e) { if (e.target === velo && !op.modal) cerrar(); });
@@ -353,12 +360,23 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      (App.cerrarVentana). `cerrar` la reemplaza. */
   App.cabPanel = function (op) {
     var ico = op.icono ? (typeof op.icono === 'string' ? h('div.der-ico', App.icono(op.icono)) : op.icono) : null;
+    var atrasIOS = !op.volver && App.botonAtrasMovil ? App.botonAtrasMovil(op.cerrar || App.cerrarVentana) : null;
     return h('div.der-cab' + (op.clase ? '.' + op.clase : ''),
       op.volver ? h('button.btn.fantasma.chico.volver', { title: op.volver.titulo || op.volver.texto, 'aria-label': op.volver.titulo || op.volver.texto, onclick: op.volver.accion }, App.icono('atras'), h('span.volver-txt', op.volver.texto)) : null,
+      atrasIOS,
       ico,
       h('div.der-tit', h('h2', { title: op.titulo }, op.titulo || ''), op.sub ? h('div.sub', op.sub) : null),
       op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
-      h('button.btn.fantasma.icono.cerrar-panel', { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+      h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+  };
+  /* Celular: lo que se abre desde una lista (una charla, una entrega, la biblioteca) vuelve con «‹ Lista», arriba a la
+     izquierda, como en iOS. La × sigue en el DOM (escondida: otros la aprietan para cerrar limpio). Sin lista a la que
+     volver (Trabajo, la Bandeja del celular) no hay botón. */
+  App.botonAtrasMovil = function (accion) {
+    if (!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches) || !App.Nav || !App.Nav.listaPadre) return null;
+    var padre = App.Nav.listaPadre();
+    if (!padre) return null;
+    return h('button.atras-ios', { title: 'Volver a ' + padre, 'aria-label': 'Volver a ' + padre, onclick: accion }, App.icono('atras'), h('span', padre));
   };
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
@@ -409,6 +427,14 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return h('div.ajuste', h('div', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.ajuste-control', control));
   };
 
+  /* Grupo de filas de formulario (como Ajustes del Sistema / Ajustes de iOS): una caja redondeada con una fila por
+     dato, la etiqueta a la izquierda y el control o valor a la derecha. `filas`: [[etiqueta, control], …]; `nota`:
+     la ayuda, debajo de la caja. */
+  App.grupoForm = function (filas, nota) {
+    return h('div.grupo-form-caja',
+      h('div.grupo-form', filas.map(function (f) { return h('div.gf-fila', h('div.gf-etq', f[0]), h('div.gf-ctl', f[1])); })),
+      nota ? h('div.grupo-form-nota', nota) : null);
+  };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
 
@@ -702,8 +728,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.confirmar = function (titulo, texto, boton, peligro) {
     return new Promise(function (ok) {
       var res = false;
-      var hj = App.hoja({ titulo: titulo, ancho: 420, alCerrar: function () { ok(res); } });
-      hj.cuerpo.appendChild(h('p', { style: { color: 'var(--suave)' } }, texto));
+      /* una alerta (como las de macOS e iOS): sin barra, el título adentro y los botones abajo */
+      var hj = App.hoja({ titulo: titulo, ancho: 420, clase: 'alerta', alCerrar: function () { ok(res); } });
+      hj.cuerpo.appendChild(h('div.alerta-tit', titulo));
+      if (texto) hj.cuerpo.appendChild(h('p.alerta-txt', texto));
       hj.pie.appendChild(h('button.btn', { onclick: function () { hj.cerrar(); } }, 'Cancelar'));
       hj.pie.appendChild(h('button.btn.primario' + (peligro ? '.peligro' : ''), {
         autofocus: true,
@@ -715,21 +743,41 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.preguntar = function (titulo, etiqueta, valor) {
     return new Promise(function (ok) {
       var res = null, inp = h('input.campo', { value: valor || '', autofocus: true });
-      var hj = App.hoja({ titulo: titulo, ancho: 400, alCerrar: function () { ok(res); } });
+      var hj = App.hoja({ titulo: titulo, ancho: 400, clase: 'alerta', alCerrar: function () { ok(res); } });
       function listo() { res = inp.value.trim() || null; hj.cerrar(); }
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') listo(); });
-      App.add(hj.cuerpo, h('label.etiqueta-campo', etiqueta || ''), inp);
+      App.add(hj.cuerpo, h('div.alerta-tit', titulo), etiqueta ? h('p.alerta-txt', etiqueta) : null, inp);
       App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), h('button.btn.primario', { onclick: listo }, 'Aceptar'));
     });
   };
 
   /* ---------------- menús emergentes ---------------- */
-  var emergente = null;
-  function cerrarEmergente() { if (emergente) { emergente.remove(); emergente = null; } }
+  var emergente = null, veloEmergente = null;
+  function cerrarEmergente() {
+    if (emergente) { emergente.remove(); emergente = null; }
+    if (veloEmergente) { veloEmergente.remove(); veloEmergente = null; }
+  }
+  /* En el celular los menús son hojas de acciones (como en iOS): suben desde abajo sobre un velo, con «Cancelar» aparte.
+     En la compu, un menú pegado a lo que se tocó. */
+  function comoHojaDeAcciones() { return window.matchMedia && window.matchMedia('(max-width: 720px)').matches; }
   App.emergente = function (ancla, contenido, clase) {
     cerrarEmergente();
     var r = ancla.getBoundingClientRect();
     emergente = h('div.emergente' + (clase ? '.' + clase : ''), contenido);
+    if (comoHojaDeAcciones()) {
+      emergente.classList.add('acciones-hoja');
+      veloEmergente = h('div.velo-acciones', { onclick: cerrarEmergente });
+      document.body.appendChild(veloEmergente);
+      if (/(^|\.)menu($|\.)/.test(clase || '')) emergente.appendChild(h('button.acciones-cancelar', { onclick: cerrarEmergente }, 'Cancelar'));
+      document.body.appendChild(emergente);
+      setTimeout(function () {
+        document.addEventListener('mousedown', function fuera(e) {
+          if (emergente && !emergente.contains(e.target)) { cerrarEmergente(); }
+          document.removeEventListener('mousedown', fuera, true);
+        }, true);
+      }, 0);
+      return { cerrar: cerrarEmergente };
+    }
     document.body.appendChild(emergente);
     var w = emergente.offsetWidth, hh = emergente.offsetHeight;
     var x = Math.min(r.left, window.innerWidth - w - 8), y = r.bottom + 6;

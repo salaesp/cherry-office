@@ -643,19 +643,23 @@ App.Ajustes = (function () {
     hj.cuerpo.appendChild(caja);
 
     var visibles = SECCIONES.filter(function (s) { return !s.visible || s.visible(); });
+    /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
+    var COLORES = { general: '#8e8e93', reglas: '#5e5ce6', secretaria: '#ff9f0a', conectores: '#30b0c7', habilitados: '#af52de',
+      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a' };
     function grupo(g, titulo) {
       var ss = visibles.filter(function (s) { return s.grupo === g; });
       if (!ss.length) return;
       nav.appendChild(h('div.aj-grupo', titulo));
       ss.forEach(function (s) {
         var nota = s.nota ? s.nota() : '';
-        nav.appendChild(h('button.aj-item', { 'data-id': s.id, title: s.texto, onclick: function () { ir(s.id); } }, App.icono(s.icono), h('span', s.texto),
+        nav.appendChild(h('button.aj-item', { 'data-id': s.id, title: s.texto, onclick: function () { ir(s.id); } },
+          h('span.aj-ico', { style: { background: COLORES[s.id] || '#8e8e93' } }, App.icono(s.icono)), h('span', s.texto),
           s.nota ? h('small', nota) : null, h('span.aj-flecha', App.icono('flecha'))));
       });
     }
     grupo('oficina', App.E.oficina.nombre);
     grupo('app', 'Toda la app');
-    if (App.nativo.hay) App.add(nav, h('div', { style: { flex: 1 } }), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, App.icono('chispa'), h('span', 'Acerca de')));
+    if (App.nativo.hay) App.add(nav, h('div', { style: { flex: 1 } }), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
 
     function soltar() { if (actual && actual.alCerrar) actual.alCerrar(); actual = null; }
     /* reemplazo de App.hoja para las secciones */

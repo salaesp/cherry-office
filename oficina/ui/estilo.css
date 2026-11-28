@@ -330,7 +330,7 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .aj-item:hover { background: var(--panel-2); }
 .aj-item.sel { background: var(--panel); box-shadow: inset 0 0 0 1px var(--linea); font-weight: 500; }
 .aj-item svg { width: 16px; height: 16px; flex: none; color: var(--suave); }
-.aj-item > span:first-of-type { flex: 1; min-width: 0; }
+.aj-item > span:not(.aj-ico):not(.aj-flecha) { flex: 1; min-width: 0; }
 .aj-item small { color: var(--tenue); font-size: 11px; white-space: nowrap; }
 .aj-item.aj-tenue { color: var(--suave); }
 .aj-flecha { display: none; }
@@ -1388,7 +1388,7 @@ button.adjunto:hover { background: var(--panel-2); }
     /* Ajustes angosto: la lista de secciones queda en íconos (el nombre sale al pasar el mouse) */
     .aj { grid-template-columns: 52px minmax(0, 1fr); }
     .aj-nav { padding: 10px 6px; }
-    .aj-grupo, .aj-item > span, .aj-item > small { display: none; }
+    .aj-grupo, .aj-item > span:not(.aj-ico), .aj-item > small { display: none; }
     .aj-item { justify-content: center; padding: 0; }
     .ajuste { grid-template-columns: minmax(0, 1fr); }
     .hoja-pie, .aj-pie { flex-wrap: wrap; }

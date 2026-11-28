@@ -341,8 +341,14 @@
       /* la ventana que abre el riel: la lista de la sección y el panel, juntos y sobre la oficina. En la compu la cruza
          una barra fina (sección › lo abierto) con la única ×, arriba a la derecha de todo: cierra la ventana entera. */
       dom.ruta = h('div.ventana-ruta');
-      dom.barra = h('div.ventana-barra', dom.ruta,
-        h('button.btn.fantasma.icono.ventana-cerrar', { title: 'Cerrar', onclick: cerrarDesdeBarra }, App.icono('cerrar')));
+      /* como una ventana de macOS (Ajustes del Sistema, Finder): cerrar redondo a la izquierda, ‹ › para volver e ir
+         (el historial de la app) y el título. En Windows la × pasa a la derecha (apple.css). */
+      dom.barra = h('div.ventana-barra',
+        h('button.btn.fantasma.icono.ventana-cerrar', { title: 'Cerrar', onclick: cerrarDesdeBarra }, App.icono('cerrar')),
+        h('div.ventana-nav',
+          h('button.btn.fantasma.icono', { title: 'Atrás', 'aria-label': 'Atrás', onclick: function () { history.back(); } }, App.icono('atras')),
+          h('button.btn.fantasma.icono', { title: 'Adelante', 'aria-label': 'Adelante', onclick: function () { history.forward(); } }, App.icono('flecha'))),
+        dom.ruta);
       dom.ventana = h('div.ventana', dom.barra, dom.lista, dom.derecho);
       moverVentana(dom.ventana, dom.barra);
       var rutaPend = false, refrescarRuta = function () {
@@ -480,25 +486,37 @@
   }
 
   /* sección «General» de Ajustes: nombre, quién dirige y carpeta. `crear` (opcional) reemplaza a App.hoja. */
+  /* Ajustes › General, como en Ajustes del Sistema: filas agrupadas (etiqueta a la izquierda, valor a la derecha) y el
+     nombre se guarda solo al terminar de escribir, con «Deshacer». */
   function editarOficina(crear) {
-    var hj = (crear || App.hoja)({ titulo: 'General', ancho: 440 });
-    var n = h('input.campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana });
+    var hj = (crear || App.hoja)({ titulo: 'General', ancho: 480 });
+    var n = h('input.campo.gf-campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana, 'aria-label': 'Nombre de la oficina' });
     var err = h('div.error-txt');
-    var quien = h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.Yo.retrato('retrato', 96), h('b', App.Yo.nombre() || 'Sin nombre todavía'),
-      h('button.btn.chico', { style: { marginLeft: 'auto' }, onclick: function () { if (!hj.enVentana) hj.cerrar(); App.Yo.abrir(); } }, 'Cambiar…'));
-    var carpeta = h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 } }, App.icono('carpeta'),
-      h('span', { style: { color: 'var(--suave)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }, title: E.carpeta }, E.carpeta),
-      h('button.btn.chico', { style: { marginLeft: 'auto', flex: 'none' }, onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
+    var guardado = E.oficina.nombre;
+    function guardarNombre() {
+      var v = n.value.trim();
+      if (!v) { n.value = guardado; return Promise.resolve(); }
+      if (v === guardado) return Promise.resolve();
+      var antes = guardado;
+      err.textContent = '';
+      return api.patch('/api/oficina', { nombre: v }).then(function (r) {
+        guardado = v; actualizar(r.oficina);
+        App.guardado('Nombre guardado.', function () {
+          api.patch('/api/oficina', { nombre: antes }).then(function (r2) { guardado = antes; n.value = antes; actualizar(r2.oficina); }).catch(App.fallo);
+        });
+      }).catch(function (e) { err.textContent = e.message; });
+    }
+    n.addEventListener('change', guardarNombre);
+    n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } });
+    var quien = h('div.gf-valor', App.Yo.retrato('retrato-mini', 48), h('span', App.Yo.nombre() || 'Sin nombre todavía'),
+      h('button.btn.chico', { onclick: function () { if (!hj.enVentana) hj.cerrar(); App.Yo.abrir(); } }, 'Cambiar…'));
+    var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
+      h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
         App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
-    App.add(hj.cuerpo, h('div.fila-campo', h('label.etiqueta-campo', 'Nombre'), n),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Quién la dirige'), quien, h('div.ayuda', 'Cada oficina tiene su propio director.')),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Carpeta'), carpeta, h('div.ayuda', 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.')), err);
-    App.add(hj.pie, hj.enVentana ? null : h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), h('button.btn.primario', {
-      onclick: function () {
-        err.textContent = '';
-        api.patch('/api/oficina', { nombre: n.value.trim() }).then(function (r) { actualizar(r.oficina); hj.cerrar(); if (hj.enVentana) App.aviso('Guardado.'); }).catch(function (e) { err.textContent = e.message; });
-      }
-    }, 'Guardar'));
+    App.add(hj.cuerpo,
+      App.grupoForm([['Nombre', n], ['Quién la dirige', quien]], 'Cada oficina tiene su propio director.'),
+      App.grupoForm([['Carpeta', carpeta]], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
+    if (!hj.enVentana) hj.pie.appendChild(h('button.btn.primario', { onclick: function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); } }, 'Listo'));
   }
 
   /* Esc hace lo mismo que la × de la ventana abierta (la del panel, que sabe limpiar lo suyo; en una sección, volver a la
