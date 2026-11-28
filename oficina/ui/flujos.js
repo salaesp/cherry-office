@@ -47,6 +47,15 @@ App.Flujos = (function () {
   }
 
   /* ---------------- panel: cabecera ---------------- */
+  /* «‹ Trabajo»: las pantallas de flujos (una corrida, la lista de corridas) vuelven a la vista de Trabajo */
+  function volverTrabajo() { return { texto: 'Trabajo', titulo: 'Volver a Trabajo', accion: function () { App.Trabajo.abrir(); } }; }
+  /* borrar un flujo (desde el «⋯» de Trabajo); las corridas en marcha siguen hasta terminar */
+  function borrarFlujo(f, listo) {
+    App.confirmar('¿Borrar el flujo «' + f.nombre + '»?', 'Se borra de la oficina. Las corridas que ya están en marcha siguen hasta terminar.', 'Borrar', true).then(function (si) {
+      if (!si) return;
+      api().del('/api/flujos/' + encodeURIComponent(f.id)).then(function () { App.aviso('Flujo borrado.'); if (listo) listo(); }).catch(App.fallo);
+    });
+  }
   function cabecera(titulo, sub, volver) {
     return App.cabPanel({ icono: 'flujo', titulo: titulo, sub: sub, volver: volver });
   }
@@ -57,7 +66,9 @@ App.Flujos = (function () {
   }
 
   /* ---------------- panel: lista de corridas ---------------- */
-  function abrir() {
+  /* la lista de corridas (con su filtro) y los flujos; se llega desde Trabajo («Ver todas las corridas») */
+  function abrir(filtroInicial) {
+    if (filtroInicial) filtro = filtroInicial;
     abierta = null; clearTimeout(relojDetalle);
     prepararPanel();
     pintarLista();
@@ -72,7 +83,7 @@ App.Flujos = (function () {
     function chip(est, txt) {
       return h('button.chip' + (filtro === est ? '.sel' : ''), { onclick: function () { filtro = est; pintarLista(); } }, txt);
     }
-    App.add(App.vaciar(der), cabecera('Flujos', 'Lo que está en marcha y los flujos de la oficina'), cuerpo, pie);
+    App.add(App.vaciar(der), cabecera('Corridas de flujos', 'Las que están en marcha y las que ya terminaron', volverTrabajo()), cuerpo, pie);
     App.add(cuerpo, zona);
     App.add(pie, App.acciones(null, h('button.btn.primario', { onclick: function () { nuevaCorrida(); } }, App.icono('mas'), 'Nueva corrida')));
     Promise.all([
@@ -181,7 +192,7 @@ App.Flujos = (function () {
   function pintarDetalle(r) {
     var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho;
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    var volverLista = { texto: 'Flujos', titulo: 'Volver a la lista', accion: function () { pintarLista(); } };
+    var volverLista = volverTrabajo();
     var sub = (c.flujoNombre || c.flujo) + ' · ' + App.hace(c.creada);
     App.add(App.vaciar(der), cabecera(c.nombre, sub, volverLista), cuerpo, pie);
     var abiertaC = c.estado !== 'terminada' && c.estado !== 'cancelada';
@@ -476,7 +487,7 @@ App.Flujos = (function () {
 
     /* «Volver» a la lista de corridas (la pantalla es una sección: se sale por acá o por el riel) */
     if (hj.enPanel) {
-      var volver = h('button.btn.fantasma.chico.volver', { title: 'Volver a la lista de flujos', onclick: function () { cambiarA(function () { abrir(); }); } }, App.icono('atras'), 'Flujos');
+      var volver = h('button.btn.fantasma.chico.volver', { title: 'Volver a Trabajo', onclick: function () { cambiarA(function () { App.Trabajo.abrir('todo'); }); } }, App.icono('atras'), 'Trabajo');
       hj.cab.insertBefore(volver, hj.cab.firstChild);
     }
 
@@ -785,6 +796,7 @@ App.Flujos = (function () {
     var toca = cs.filter(function (c) { return c.estado === 'esperando_persona' || c.estado === 'trabada'; }).length;
     var b = App.dom && App.dom.navFlu;
     if (b) { b.textContent = toca; b.classList.toggle('oculto', !toca); }
+    if (App.Tareas && App.Tareas.flujosTocan) App.Tareas.flujosTocan(toca);
 
     var f = cs.map(function (c) { return c.id + ':' + c.paso + ':' + c.estado; }).join('|');
     var cambio = f !== firmaAbiertas;
@@ -799,6 +811,10 @@ App.Flujos = (function () {
   return {
     abrir: abrir,
     verCorrida: verCorrida,
+    borrar: borrarFlujo,
+    marca: marca,
+    insigniaCorrida: insigniaCorrida,
+    estadoPaso: function (e) { return ESTADO_PASO[e] || e; },
     corridaAbierta: function () { return abierta; },
     editando: function () { return idDelFlujoAbierto || null; },
     definiciones: function () { editor(); },
