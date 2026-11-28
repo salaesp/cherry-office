@@ -126,11 +126,19 @@
 .trab-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .trab-ahora span { position: absolute; right: 0; top: -9px; font-size: 10.5px; font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
 
-.trab-hueco { display: flex; align-items: center; gap: 6px; width: 100%; border: 1.5px dashed transparent; background: none; border-radius: 7px; padding: 4px 9px; color: var(--tenue); font-size: 12px; cursor: pointer; text-align: left; }
-.trab-hueco svg { width: 13px; height: 13px; }
-.trab-hueco span { opacity: 0; transition: opacity .12s; }
-.trab-hueco:hover, .trab-hueco:focus-visible { border-color: var(--linea-fuerte); color: var(--texto); }
-.trab-hueco:hover span, .trab-hueco:focus-visible span { opacity: 1; }
+/* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» (tocarlo crea una tarea a esa hora) */
+.trab-hora.tramo { min-height: 0; }
+.trab-hora.tramo .trab-slot { padding: 5px 0; border-top: 0; }
+.trab-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 30px; border: 1.5px dashed var(--linea-fuerte); background: none; border-radius: 8px; padding: 4px 6px 4px 11px; color: var(--suave); font-size: 12px; text-align: left; font-variant-numeric: tabular-nums; }
+button.trab-libre { cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
+button.trab-libre:hover, button.trab-libre:focus-visible { background: var(--panel-2); border-color: var(--tenue); color: var(--texto); }
+.trab-libre-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trab-libre-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 6px; border-radius: 6px; color: var(--texto); font-weight: 550; }
+.trab-libre-mas svg { width: 14px; height: 14px; }
+.trab-libre-mas-txt { display: none; }
+button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .trab-libre-mas-txt { display: inline; }
+/* lo que ya pasó hoy: sin «+», más apagado */
+.trab-libre.pasado { border-color: transparent; background: var(--panel-2); color: var(--tenue); min-height: 24px; padding: 2px 11px; font-size: 11.5px; }
 
 /* el menú de «+ Nuevo» y de una tarea de la agenda: en el celular sube desde abajo */
 .menu-trabajo { min-width: 300px; }
@@ -144,8 +152,8 @@
   .trab-leyenda { display: none; }
   .trab-seg { flex: 1; }
   .trab-seg-op { flex: 1; justify-content: center; }
-  .trab-hueco span { opacity: 1; }
-  .trab-hueco { border-color: var(--linea); }
+  .trab-libre { min-height: 40px; font-size: 13px; }
+  .trab-libre.pasado { min-height: 28px; font-size: 12px; }
   .trab-hora-n { width: 34px; }
   .trab-corridas { margin-left: 20px; }
   .trab-blq-sub .trab-pasitos { display: none; }
