@@ -47,10 +47,15 @@ App.Entregables = (function () {
     }).catch(function () { /* se reintenta con la próxima actividad */ });
   }
 
-  function pintarContador() {
+  /* un solo número en el riel para todo lo que te espera: entregas, preguntas, avisos y permisos (docs/plan-estilo-apple.md) */
+  function pintarNumero() {
     var b = App.dom && App.dom.navEnt;
-    var total = sinRevisar + teEsperan;
-    if (b) { b.textContent = total; b.classList.toggle('oculto', !total); }
+    var total = sinRevisar + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
+    if (b && b.textContent !== String(total)) b.textContent = total;
+    if (b) b.classList.toggle('oculto', !total);
+  }
+  function pintarContador() {
+    pintarNumero();
     if (App.Oficina && App.Oficina.muro) App.Oficina.muro(ultimas, sinRevisar);
     if (App.Avisos && App.Avisos.insignia) App.Avisos.insignia();
     if (App.Yo && App.Yo.refrescar) App.Yo.refrescar();
@@ -99,7 +104,9 @@ App.Entregables = (function () {
         .concat(o.agentes.map(function (a) { return { valor: a.id, titulo: a.nombre, retrato: a }; })),
       alCambiar: function (v) { filtro.agente = v; pintarLista(); } });
     App.add(App.vaciar(der),
-      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? (sinRevisar === 1 ? '1 sin revisar' : sinRevisar + ' sin revisar') : 'Todo revisado'),
+      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? (sinRevisar === 1 ? '1 sin revisar' : sinRevisar + ' sin revisar') : 'Todo revisado',
+        /* la Bandeja es una sola lista (parte.js): el historial de entregas se abre desde ahí y vuelve ahí */
+        { texto: 'Bandeja', accion: function () { App.Nav.ir('#/bandeja/hoy'); } }),
       cuerpo);
     App.add(cuerpo,
       h('div.entregas-filtros', porEstado, botonOrigen),
@@ -169,6 +176,15 @@ App.Entregables = (function () {
       titulo: tituloLista(e), sub: propia ? nombreDe(e) : nombreDe(e) + ' · ' + origenTxt(e.origen), cuando: App.fecha(e.creada),
       retrato: marcaAgente(e), accion: ac,
       abrir: function () { App.Entregables.abrir(e.id); },
+      /* resolverla sin abrirla: «Listo» (la marca revisada; si es un paso de flujo, el flujo sigue) o «Pedir cambios» */
+      listo: e.estado === 'sin_revisar' && !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando')) ? function (b) {
+        b.disabled = true;
+        api().post('/api/entregas/' + e.id + '/revisada').then(function (r) { sinRevisar = r.sinRevisar | 0; despues('Listo: «' + tituloLista(e) + '» quedó revisada.'); })
+          .catch(function (x) { App.fallo(x); b.disabled = false; });
+      } : null,
+      cambios: e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !(ac && ac.estado === 'pendiente') ? function () {
+        pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); });
+      } : null,
       aprobar: function (b) {
         b.disabled = true;
         api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
@@ -627,7 +643,8 @@ App.Entregables = (function () {
   }
 
   /* ---------------- pedir cambios (E4) ---------------- */
-  function pedirCambios(e) {
+  /* `alListo`: qué hacer al mandarlo (desde la Bandeja se queda en la lista); sin él, se abre la entrega */
+  function pedirCambios(e, alListo) {
     var hj = App.hoja({ titulo: 'Pedir cambios a ' + nombre(e.agente), ancho: 520 });
     var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
     var err = h('div.error-txt');
@@ -640,7 +657,7 @@ App.Entregables = (function () {
         hj.cerrar();
         App.aviso(nombre(e.agente) + ' se puso a hacer los cambios.');
         if (App.Actividad) App.Actividad.ya();
-        verEntrega(e.id);
+        if (alListo) alListo(); else verEntrega(e.id);
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
     } }, 'Pedir cambios');
     App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
@@ -702,6 +719,9 @@ App.Entregables = (function () {
     abrir: abrir, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
     abierta: function () { return abierta; },
     sinRevisar: function () { return sinRevisar; },
+    teEsperan: function () { return teEsperan; },
+    /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
+    contador: function () { setTimeout(pintarNumero, 0); },
     refrescar: refrescarUltimas,
     alCerrarPanel: function () { abierta = null; clearTimeout(relojAccion); },
     _verEntrega: verEntrega

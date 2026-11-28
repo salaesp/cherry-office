@@ -504,6 +504,11 @@ App.Propuestas = (function () {
       cuerpo.push(h('div.tl-txt', e.resumen));
     }
     if (e.archivos && e.archivos.length) cuerpo.push(h('div.tl-chips', h('span.prop-tag', App.icono('clip'), e.archivos.length === 1 ? '1 archivo' : e.archivos.length + ' archivos')));
+    /* se resuelve en la misma fila (la Bandeja): «Pedir cambios» y «Listo» */
+    if (!pie && (op.listo || op.cambios)) {
+      var bListo = op.listo ? h('button.btn.chico.primario', { onclick: function (ev) { ev.stopPropagation(); op.listo(bListo); } }, 'Listo') : null;
+      pie = h('div.tl-pie', op.cambios ? h('button.btn.chico', { onclick: function (ev) { ev.stopPropagation(); op.cambios(); } }, 'Pedir cambios') : null, bListo);
+    }
     if (e.estado === 'cambios') estado = h('span.insignia', 'Reemplazada');
     return h('div.tl' + (nueva ? '.nueva' : '.leida') + (urgente ? '.urg' : ''), { role: 'button', tabindex: '0', title: 'Abrir', onclick: op.abrir,
       onkeydown: function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); op.abrir(); } } },

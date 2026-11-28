@@ -183,7 +183,7 @@ App.Nav = (function () {
     der.classList.remove('con-relacionado', 'lado-movil');
     der.classList.add('abierto'); der.setAttribute('data-modo', 'vacio');
     var txt = {
-      bandeja: ['bandeja', 'Lo que te espera', 'Hoy junta lo que te entregaron, los permisos que te piden y lo que pasó.'],
+      bandeja: ['bandeja', 'Lo que te espera', 'La Bandeja junta lo que te entregaron, los permisos que te piden y lo que te preguntan.'],
       equipo: ['personas', 'Tu equipo', 'Tocá a alguien, acá o en la oficina, para charlar. Al costado de la charla vas a ver sus otras charlas, sus tareas, sus archivos y sus notas.'],
       archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca y lo que sabe la oficina.'],
       trabajo: ['reloj', 'Lo que los agentes hacen solos', 'Tareas programadas y flujos que pasan de un agente a otro.']
@@ -244,7 +244,8 @@ App.Nav = (function () {
         ponerSeccion('oficina');
         if (m) App.cerrarDerecho(true);
       } else if (r.sec === 'bandeja') {
-        if (!r.a && (!esMovil() || App.movil)) { empujar('#/bandeja/hoy', true); r.a = 'hoy'; }   // en la compu (y en el modo celular), la Bandeja abre en Hoy
+        /* la Bandeja es una sola lista (parte.js): «Te piden permiso» ya está adentro y sin subsección se abre ella */
+        if (!r.a || r.a === 'permisos') { empujar('#/bandeja/hoy', true); r.a = 'hoy'; }
         ponerSeccion('bandeja', r.a === 'parte' ? 'hoy' : r.a);
         if (r.a === 'revisar') {
           var ab = m === 'entregables' ? App.Entregables.abierta() : undefined;
@@ -416,8 +417,40 @@ App.Nav = (function () {
   function cargarSesiones() {
     return api().get('/api/sesiones').then(function (r) {
       sesiones = conPendientes(r.sesiones || []);
+      pintarUltimos();
       return sesiones;
     }).catch(function () { sesiones = sesiones || conPendientes([]); });
+  }
+  /* Charlas, como Mensajes: debajo del nombre de cada persona va lo último que se dijeron y cuándo (en lugar del rol, que
+     se ve al abrir su charla), y «Te pregunta» si tiene una pregunta abierta para vos. El punto de «sin leer» es el aviso
+     de que respondió (avisos.js lo marca con .con-aviso). */
+  var preguntan = {};
+  function pintarUltimos() {
+    var eq = App.dom && App.dom.equipo; if (!eq || !sesiones) return;
+    var ultima = {};
+    sesiones.forEach(function (s) { if (!ultima[s.agente] || s.ts > ultima[s.agente].ts) ultima[s.agente] = s; });
+    eq.querySelectorAll('.persona[data-id]').forEach(function (el) {
+      var id = el.getAttribute('data-id'), a = App.agente(id), s = ultima[id];
+      var rol = el.querySelector('.persona-rol'), nom = el.querySelector('.persona-nombre');
+      if (!a || !rol || !nom) return;
+      var txt = s ? ((s.de === 'u' ? 'Vos: ' : '') + titulo({ titulo: s.ultimo || s.titulo })) : (a.rol || '');
+      if (rol.textContent !== txt) rol.textContent = txt;
+      rol.title = a.rol || '';
+      el.classList.toggle('con-charla', !!s);
+      var hora = nom.querySelector('.persona-hora'), cuando = s ? corto(s.ts) : '';
+      if (cuando && !hora) { hora = h('small.persona-hora'); nom.appendChild(hora); }
+      if (hora) hora.textContent = cuando;
+      var pill = nom.querySelector('.persona-pregunta');
+      if (preguntan[id] && !pill) nom.insertBefore(h('span.persona-pregunta', 'Te pregunta'), hora || null);
+      else if (!preguntan[id] && pill) pill.remove();
+    });
+  }
+  function cargarPreguntas() {
+    return api().get('/api/charlas/pendientes').then(function (r) {
+      preguntan = {};
+      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; });
+      pintarUltimos();
+    }).catch(function () {});
   }
   /* mandaste un mensaje: si es la primera de esa charla, va a la lista ya (con tu mensaje de título) */
   function anotarCharla(agente, sid, texto) {
@@ -483,16 +516,9 @@ App.Nav = (function () {
     App.menu(ancla, items);
   }
 
-  /* --- Bandeja: lo que te espera --- */
-  function pintarBandeja(col) {
-    var n = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0;
-    var np = App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0;
-    App.add(App.vaciar(col), cabecera('Bandeja'), h('div.lista-cuerpo',
-      filtroFila('parte', 'Hoy', sub === 'hoy', function () { ir('#/bandeja/hoy'); }, n + np ? h('span.insignia.aviso', n + np) : null),
-      h('div.lista-grupo', 'Por tipo'),
-      filtroFila('bandeja', 'Para revisar', sub === 'revisar', function () { ir('#/bandeja/revisar'); }, n ? h('span.insignia', n) : null),
-      filtroFila('escudo', 'Te piden permiso', sub === 'permisos', function () { ir('#/bandeja/permisos'); }, np ? h('span.insignia', np) : null)));
-  }
+  /* --- Bandeja: no tiene columna de lista (la esconde el CSS); es una sola lista con todo lo que tenés que revisar
+     (parte.js). --- */
+  function pintarBandeja(col) { App.vaciar(col); }
 
   /* --- Equipo: como un chat. Pestaña «Personas» (vos, los agentes por departamento y los departamentos: tocar a alguien
      abre su charla) y pestaña «Reuniones». Separadas para que con mucha gente las reuniones no queden al fondo. --- */
@@ -542,6 +568,8 @@ App.Nav = (function () {
         pest('reuniones', 'Reuniones', vivas ? h('span.en-curso', { title: vivas === 1 ? 'Una en curso' : vivas + ' en curso' }, h('i.vivo-p'), String(vivas)) : h('em', String((reuniones || []).length || '')))),
       h('div.eq-fila', h('div.lista-buscar', App.icono('buscar'), inp), accion), cuerpo);
     if (App.marcarEstados) App.marcarEstados();
+    if (sesiones) pintarUltimos(); else cargarSesiones();
+    cargarPreguntas();
   }
   /* Departamentos como pantalla (la misma sección de Ajustes): al guardar se vuelve a pintar */
   function abrirDepartamentos() {
@@ -752,7 +780,7 @@ App.Nav = (function () {
     /* el nombre de la lista a la que vuelve «‹» en el celular, o null si la sección no tiene lista (Trabajo; la Bandeja
        del modo celular, que es Hoy) */
     listaPadre: function () {
-      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || (App.movil && seccion === 'bandeja')) return null;
+      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva,

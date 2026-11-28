@@ -18,7 +18,7 @@ App.Oficina = (function () {
   var BIB_ID = '__bibliotecario', bibDatos = { corriendo: false, pendientes: 0 };
   var BIB_AVATAR = { semilla: 'bibliotecario', pxPelo: 'rodete', colorPelo: '#9a9a9a', pxArriba: 'traje', colorTorso: '#5b4a3a' };
   var trabajo = {}, faroDe = {}, ocupados = {}, elegido = null, reunionActual = { ids: [], quien: null }, muroDatos = { entregas: [], sinRevisar: 0 };
-  var piezas = [], etiquetas = [], etqSalas = [], etqBandeja = null, hover = null, pausado = false, oficinaNombre = '', deptoColor = {};
+  var piezas = [], etiquetas = [], etqSalas = [], etqBandeja = null, etqReunion = null, reunionEspera = false, hover = null, pausado = false, oficinaNombre = '', deptoColor = {};
   var FASE = null, LUZ = 0, T = 0, ultimoTick = 0, ultimoRevisar = 0, ultimo = 0, raf = 0, dormido = 0, sucio = true;
 
   /* ---------- luz según la hora ---------- */
@@ -621,6 +621,10 @@ App.Oficina = (function () {
         f.etqFaro = etiqueta('faro', '', null); var df = f.etqFaro.el.firstChild; while (df.firstChild) df.removeChild(df.firstChild); df.appendChild(document.createElement('b')); f.etqFaro.fig = f;
       }
     });
+    /* la sala de reuniones avisa cuando una reunión te espera (como el escritorio avisa lo que hay para revisar) */
+    var salaReu = salas.filter(function (s) { return s.tipo === 'reunion'; })[0]; etqReunion = null;
+    if (salaReu) { etqReunion = etiqueta('bandeja', 'Te esperan', null); var ir = document.createElement('i'); etqReunion.el.firstChild.insertBefore(ir, etqReunion.el.firstChild.firstChild);
+      etqReunion.el.classList.add('etq-reunion-espera'); etqReunion.wx = (salaReu.r[0] + salaReu.r[2]) / 2; etqReunion.wy = salaReu.r[1] + 1.2; etqReunion.z = 24; }
     if (bandeja) { etqBandeja = etiqueta('bandeja', '', null); var ib = document.createElement('i'); etqBandeja.el.firstChild.insertBefore(ib, etqBandeja.el.firstChild.firstChild); etqBandeja.wx = bandeja.x; etqBandeja.wy = bandeja.y; etqBandeja.z = 22; }
     pintarEtiquetas();
   }
@@ -634,6 +638,7 @@ App.Oficina = (function () {
         if (t) { f.etqTarea.titulo.textContent = t.tarea || (t.origen === 'reunion' ? 'En reunión' : 'Trabajando'); f.etqTarea.detalle.textContent = t.detalle || ((VERBO[t.estado] || t.estado) + (t.objetivo ? ' ' + t.objetivo : '')); f.etqTarea.el.dataset.estado = t.estado; } }
       if (f.etqFaro) { f.etqFaro.oculta = !faro; f.etqFaro.el.firstChild.firstChild.textContent = faro === 'error' ? '!' : '•'; f.etqFaro.el.dataset.tipo = faro || ''; }
     });
+    if (etqReunion) etqReunion.oculta = !reunionEspera;
     if (etqBandeja) { var n = muroDatos.sinRevisar || 0; etqBandeja.el.querySelector('span').textContent = n ? n + ' para revisar' : 'Bandeja al día'; etqBandeja.el.classList.toggle('al-dia', !n); }
     etqSalas.forEach(function (e) { e.el.classList.toggle('hover', !!(hover && e.sala && hover.sala === e.sala)); });
   }
@@ -889,6 +894,8 @@ App.Oficina = (function () {
   function elegir(id) { if ((id || null) !== elegido) elegidoDesde = performance.now(); elegido = id || null; pintarEtiquetas(); revisar(performance.now()); pedir(); }
   function reunion(ids, quien) { reunionActual = { ids: (ids || []).slice(0, 10), quien: quien || null }; pintarEtiquetas(); revisar(performance.now()); pedir(); }
   function finReunion() { reunion([], null); }
+  /* `si`: hay una reunión esperándote (avisos.js). Muestra «Te esperan» sobre la sala */
+  function salaEspera(si) { if (reunionEspera === !!si) return; reunionEspera = !!si; pintarEtiquetas(); revisar(performance.now()); pedir(); }
   function muro(entregas, sinRevisar) { muroDatos = { entregas: entregas || [], sinRevisar: sinRevisar || 0 }; pintarEtiquetas(); pedir(); }
   /* lo que sabe la Biblioteca de la memoria: {corriendo, propuesta, choques} (lo mismo que devuelve /api/memoria) */
   function bibliotecario(st) {
@@ -902,7 +909,7 @@ App.Oficina = (function () {
   return {
     iniciar: iniciar, construir: construir, alElegirAgente: function (fn) { cbAgente = fn || function () {}; }, alElegirLugar: function (fn) { cbLugar = fn || function () {}; },
     alPasar: function (fn) { cbPasar = fn; }, elegir: elegir, ocupado: ocupado, reunion: reunion, finReunion: finReunion, encuadrar: encuadrar, actividad: actividad,
-    faros: faros, enfocar: function (x, z) { return enfocar(x, z); }, enfocarAgente: enfocarAgente, margen: margen, marcar: marcar, enfocarLugar: enfocarLugar, muro: muro, pieza: pieza, pedir: pedir, pausar: pausar, bibliotecario: bibliotecario,
+    faros: faros, salaEspera: salaEspera, enfocar: function (x, z) { return enfocar(x, z); }, enfocarAgente: enfocarAgente, margen: margen, marcar: marcar, enfocarLugar: enfocarLugar, muro: muro, pieza: pieza, pedir: pedir, pausar: pausar, bibliotecario: bibliotecario,
     pixel: true, _estado: function () { return { salas: salas.length, figuras: Object.keys(figs).length, items: items.length, W: W, H: H, cam: cam, fase: FASE && FASE.k,
       caminando: Object.keys(figs).filter(function (id) { return figs[id].ruta; }).length, dormido: !!dormido, piezas: piezas.length }; }
   };

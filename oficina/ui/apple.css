@@ -97,6 +97,25 @@
 .redactar-caja { border-color: var(--separador); }
 .tostada { border-radius: 12px; }
 
+/* ---------------- avisos en un solo lugar (propuesta 1): la Bandeja y su número ----------------
+   Se van la pastilla de reunión sobre la oficina, el punto verde de Equipo y la ayuda de teclado; la sala de reuniones
+   avisa con «Te esperan» (oficina-pixel.js, salaEspera) y el número de Bandeja suma todo (entregables.js). */
+.aviso-reunion, .vista > .pista { display: none !important; }
+.riel-item .insignia.ok { display: none; }
+
+/* ---------------- Bandeja: una sola lista (propuesta 2) ---------------- */
+.app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
+.bandeja-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 16px 10px; margin-top: 6px; font-size: 12.5px; }
+.bandeja-pie .enlace { color: var(--suave); }
+.bandeja-pie .enlace:hover { color: var(--texto); }
+
+/* ---------------- Charlas: lo último de cada persona (propuesta 4) ---------------- */
+.persona-nombre { display: flex; align-items: baseline; gap: 6px; }
+.persona-hora { margin-left: auto; flex: none; color: var(--tenue); font-size: 11px; font-weight: 400; }
+.persona-pregunta { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--aviso) 16%, transparent); color: var(--aviso); }
+.persona.con-aviso .persona-rol { color: var(--texto); }
+
 /* ---------------- alertas (App.confirmar, App.preguntar): como las de macOS e iOS ---------------- */
 .hoja.alerta { width: 300px !important; height: auto !important; border-radius: 14px; }
 .hoja.alerta .hoja-cab, .hoja.alerta .hoja-borde { display: none; }
