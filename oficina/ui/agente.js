@@ -72,6 +72,54 @@
   /* ---- enviar, cola y «Detener» ---- */
   function repintar(id) { if (repintarChat && repintarChat.id === id && actual === id && pestana === 'chat') repintarChat.fn(); }
 
+  /* ---- poner al día una charla que puede haber quedado vieja ----
+     Lo que se ve de una charla vive en memoria (chats[id]). Si la app quedó en segundo plano mientras el agente respondía
+     (el celular bloqueado, Chrome congeló la página), el POST /api/chat se corta con «Failed to fetch» aunque la oficina
+     siga y termine la respuesta; y al volver (por ejemplo, tocando el aviso «Clara te respondió») se veía ese error en vez de
+     la respuesta. Por eso: se trae de nuevo el historial al abrir una charla, al volver a la app y cuando se corta la red. */
+  function msgsDe(r) { return (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); }
+  /* ¿lo que hay en memoria es lo mismo que lo guardado? (cantidad y último mensaje; en memoria hay datos extra, como los pasos) */
+  function igualA(viejos, nuevos) {
+    if (!viejos || viejos.length !== nuevos.length) return false;
+    var a = viejos[viejos.length - 1], b = nuevos[nuevos.length - 1];
+    return !a || (a.r === b.r && !!a.e === !!b.e && (a.t === b.t || a.r === 'u'));
+  }
+  var trayendo = {};
+  function ponerAlDia(id) {
+    var sid = sesiones[id];
+    if (!sid || !chats[id] || enCurso[id] || trayendo[id]) return;
+    trayendo[id] = true;
+    api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
+      if (sesiones[id] !== sid || enCurso[id] || igualA(chats[id], msgsDe(r))) return;
+      chats[id] = msgsDe(r);
+      var ult = chats[id][chats[id].length - 1];
+      if (ult && !ult.e) delete pausadas[id];   // si el «error» era solo la conexión, la cola puede seguir
+      if (r.contexto) App.ChipContexto.fijar(id, r.contexto);
+      return cargarConsultas(id).then(function () { repintar(id); if (App.Nav) App.Nav.refrescar(); });
+    }).catch(function () { /* sin red: queda lo que había */ }).then(function () { delete trayendo[id]; });
+  }
+  /* Se cortó la conexión mientras el agente respondía: la oficina sigue. Se espera a que termine (/api/chat/vivo) y se trae la
+     charla guardada. Devuelve la respuesta (o el error) que quedó guardado; si la red no vuelve en ~2 minutos, o el mensaje
+     nunca llegó (la charla guardada no tiene al menos `minimo` mensajes: lo de antes, el tuyo y la respuesta), falla. */
+  function esperarRespuesta(id, sid, minimo) {
+    var fallos = 0;
+    function dormir(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    function paso() {
+      return dormir(fallos ? 3000 : 1500).then(function () { return api.get('/api/chat/vivo', { agent: id }); }).then(function (r) {
+        fallos = 0;
+        return r.activo && r.session === sid ? paso() : null;
+      }, function (e) { if (++fallos > 40) throw e; return paso(); });
+    }
+    return paso().then(function () { return api.get('/api/historial', { agent: id, session: sid }); }).then(function (r) {
+      var msgs = msgsDe(r), ult = msgs[msgs.length - 1];
+      if (!ult || ult.r !== 'a' || msgs.length < minimo) throw new Error('se cortó la conexión con la oficina');
+      return msgs;
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && actual && pestana === 'chat') ponerAlDia(actual);
+  });
+
   /* Manda un mensaje ya leído (con sus archivos) y, al terminar, sigue con el primero de la cola. Vive afuera de la charla
      pintada: la cola sigue andando aunque la persona cambie de pestaña o de agente. */
   function enviarMensaje(id, m) {
@@ -79,6 +127,7 @@
     ocupado(id, true);
     delete vivos[id]; delete cancelando[id]; delete pausadas[id];
     seguirVivo(id);
+    var antes = (chats[id] || []).length;
     (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres });
     // la charla entra a la lista ya, no cuando responda: si te vas a otra antes, sigue ahí
     if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t); if (actual === id) repintarLado('charlas'); }
@@ -93,8 +142,14 @@
       if (r.contexto && sesiones[id] === m.sesion) App.ChipContexto.fijar(id, r.contexto);
       if (m.guardar) m.guardar(m.archivos);
     }).catch(function (e) {
-      pausadas[id] = true;                    // falló: no mandarle más cosas encima sin que la persona lo vea
-      (chats[id] = chats[id] || []).push({ r: 'a', t: 'No pude responder: ' + e.message, e: true });
+      // sin e.status es la red (p. ej. la app quedó en segundo plano): la oficina sigue respondiendo, se espera y se trae
+      return (e.status ? Promise.reject(e) : esperarRespuesta(id, m.sesion, antes + 2).then(function (msgs) {
+        if (sesiones[id] === m.sesion) chats[id] = msgs;
+        if (msgs[msgs.length - 1].e) pausadas[id] = true;
+      }, function (e2) { e2.message = e.message + ' (' + e2.message + ')'; throw e2; })).catch(function (e) {
+        pausadas[id] = true;                    // falló: no mandarle más cosas encima sin que la persona lo vea
+        (chats[id] = chats[id] || []).push({ r: 'a', t: 'No pude responder: ' + e.message, e: true });
+      });
     }).then(function () { return cargarConsultas(id); }).then(function () {
       delete vivos[id]; delete cancelando[id];
       ocupado(id, false);
@@ -681,7 +736,7 @@
     }
 
     repintarChat = { id: a.id, fn: function () { if (lista.isConnected) render(); } };
-    if (chats[a.id]) render();
+    if (chats[a.id]) { render(); ponerAlDia(a.id); }   // se ve lo que había y, si cambió algo mientras tanto, se repinta
     else {
       lista.appendChild(h('div.vacio', h('span.giro')));
       api.get('/api/historial', { agent: a.id }).then(function (r) {
