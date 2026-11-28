@@ -178,6 +178,7 @@ App.Nav = (function () {
   /* El panel vacío de una sección (nada elegido todavía). Cierra lo que hubiera con su limpieza de siempre. */
   function vacio() {
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // Trabajo no tiene lista ni panel vacío: es su vista
+    if (seccion === 'bandeja') { if (App.modoDerecho() !== 'parte') App.Parte.abrir(); return; }   // la Bandeja tampoco: es su lista (parte.js)
     if (App.modoDerecho() && App.modoDerecho() !== 'vacio') App.cerrarDerecho(true);
     var der = App.dom.derecho;
     der.classList.remove('con-relacionado', 'lado-movil');
@@ -343,6 +344,8 @@ App.Nav = (function () {
     if (seccion === 'oficina' || silencioso) { marcarDetalle(); return; }
     if (!aplicando && history.state && history.state.volver) { history.back(); return; }
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // cerrar una corrida o el editor vuelve a Trabajo
+    /* cerrar una entrega o el historial vuelve a la Bandeja (no tiene columna de lista a la que volver) */
+    if (seccion === 'bandeja') { if (!aplicando) empujar('#/bandeja/hoy', true); App.Parte.abrir(); return; }
     vacio();
     if (!aplicando) empujar('#/' + seccion);
     pintarLista();

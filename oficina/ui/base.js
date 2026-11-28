@@ -358,6 +358,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* Cabecera única de los paneles: [volver] icono · título y bajada · acciones · [×].
      `volver`: {texto, accion} (siempre a la izquierda, con flecha). La × cierra la ventana y vuelve a la oficina
      (App.cerrarVentana). `cerrar` la reemplaza. */
+  function esAngosto() { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }
   App.cabPanel = function (op) {
     var ico = op.icono ? (typeof op.icono === 'string' ? h('div.der-ico', App.icono(op.icono)) : op.icono) : null;
     var atrasIOS = !op.volver && App.botonAtrasMovil ? App.botonAtrasMovil(op.cerrar || App.cerrarVentana) : null;
@@ -367,7 +368,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       ico,
       h('div.der-tit', h('h2', { title: op.titulo }, op.titulo || ''), op.sub ? h('div.sub', op.sub) : null),
       op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
-      h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+      /* en el celular, con un «‹» a la izquierda no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
+      h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS || (op.volver && esAngosto()) ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
   };
   /* Celular: lo que se abre desde una lista (una charla, una entrega, la biblioteca) vuelve con «‹ Lista», arriba a la
      izquierda, como en iOS. La × sigue en el DOM (escondida: otros la aprietan para cerrar limpio). Sin lista a la que
