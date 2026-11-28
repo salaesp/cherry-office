@@ -73,7 +73,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 | Agentes (contratar, editar, despedir) | `backend/src/agentes.ts`, UI en `oficina/ui/contratar.js` y `oficina/ui/agente.js` |
 | Skills propias de cada agente (ficha, «Convertir en skill», `proponer_skill`) | `backend/src/skills-propias.ts`, `backend/src/rutas-skills.ts`, UI en `oficina/ui/skills-propias.js` · API: [backend/API.md#skills-propias](backend/API.md#skills-propias) |
 | Armar la oficina con tarjetas (la secretaría en la charla; el Creador en las oficinas sin secretaría) | `backend/src/secretaria-creadora.ts`, `backend/src/creador.ts`, `backend/src/rutas-creador.ts`, `oficina/ui/creador.js` |
-| Flujos | `backend/src/flujos.ts`, `backend/src/motor-flujos.ts`, `oficina/ui/flujos.js` |
+| Flujos (y «Proponer pasos» con Claude) | `backend/src/flujos.ts`, `backend/src/motor-flujos.ts`, `backend/src/borrador-flujo.ts`, `oficina/ui/flujos.js` · API: [backend/API.md#flujos](backend/API.md#flujos) |
 | Biblioteca | `backend/src/biblioteca.ts`, `oficina/ui/biblioteca.js` |
 | Reuniones | `backend/src/reuniones.ts`, `oficina/ui/reunion.js` |
 | Tareas programadas | `backend/src/programador.ts`, `backend/src/tareas.ts`, `oficina/ui/tareas.js` |

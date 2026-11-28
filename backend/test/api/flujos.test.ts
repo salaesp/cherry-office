@@ -379,5 +379,87 @@ describe('Flujos: motor, corridas y API', () => {
   // MARK: consigna
 
   // interno: llama a FlujoTexto.consigna con structs Swift (recorte a 3000, saneo, carpeta de entrega); unit test del port.
+  // MARK: «Proponer pasos» (borrador con Claude)
+
+  test('borrador: Claude aparte arma nombre, frases, datos y pasos con agentes reales; no guarda nada y registra el costo', async () => {
+    const f = await fix()
+    const antes = f.leer('oficina.json')
+    const r = await f.post('/api/flujos/borrador', { descripcion: 'Cuando entra un pedido, Sofía junta los datos, Armando calcula y yo lo apruebo.' })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const b = dict(r.obj.borrador)
+    expect(b.nombre).toBe('Presupuesto')
+    expect(str(b.descripcion)).toContain('Cuando entra un pedido')
+    expect(b.disparadores).toEqual(['presupuesto', 'cotización'])
+    expect(b.datos).toEqual([{ nombre: 'cliente', obligatorio: true }, { nombre: 'pedido', obligatorio: true }, { nombre: 'plazo' }])
+    const ps = lista(b.pasos)
+    expect(ps.map((p) => p.quien)).toEqual(['sofia', 'armando', 'sofia'])
+    expect(ps.map((p) => p.aprobacion)).toEqual([false, true, false])
+    expect(ps.every((p) => str(p.id) !== '' && str(p.entrega) !== '')).toBe(true)
+    // no se guardó nada
+    expect(f.leer('oficina.json')).toBe(antes)
+    // corre sin agente ni herramientas, con los agentes de la oficina en el prompt
+    const l = f.sb.llamadas.at(-1)!
+    expect(l).not.toContain('--agent')
+    expect(Sandbox.valor(l, '--tools')).toBe('')
+    const prompt = prompts(f).at(-1)!
+    expect(prompt).toContain('(id: sofia), Directora académica')
+    expect(prompt).toContain('(id: armando), Editor')
+    expect(prompt).toContain('Sofía junta los datos')
+    expect(dict((await f.get('/api/costos')).obj.origenes)['borrador-flujo']).toBeGreaterThan(0)
+    // y lo que devuelve se puede guardar tal cual
+    const g = await f.post('/api/flujos', { ...b, id: undefined })
+    expect(g.status, JSON.stringify(g.obj)).toBe(200)
+  })
+
+  test('borrador: quién por nombre o «vos»; un agente que no está queda sin elegir; sin entrega se completa', async () => {
+    const f = await fix()
+    f.sb.responder('borradorflujo', JSON.stringify({
+      nombre: 'Clase', disparadores: ['clase', 'Clase', 'x'.repeat(61)], datos: ['tema*', 'tema', 'fecha'],
+      pasos: [
+        { nombre: 'Diseñar', quien: 'Sofía', entrega: 'Guion', aprobacion: true },
+        { nombre: 'Grabar', quien: 'vos', entrega: 'Video crudo', aprobacion: true },
+        { nombre: 'Editar', quien: 'Ramiro' },
+        { quien: 'sofia' },
+      ],
+    }))
+    const r = await f.post('/api/flujos/borrador', { descripcion: 'Producción de una clase' })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const b = dict(r.obj.borrador)
+    expect(b.disparadores).toEqual(['clase'])
+    expect(b.datos).toEqual([{ nombre: 'tema', obligatorio: true }, { nombre: 'fecha' }])
+    const ps = lista(b.pasos)
+    expect(ps.map((p) => p.nombre)).toEqual(['Diseñar', 'Grabar', 'Editar'])
+    expect(ps.map((p) => p.quien)).toEqual(['sofia', 'persona', ''])
+    // la aprobación es de los pasos de un agente: el de la persona no la lleva
+    expect(ps.map((p) => p.aprobacion)).toEqual([true, false, false])
+    expect(str(ps[2]!.entrega)).not.toBe('')
+  })
+
+  test('borrador: errores (400 sin descripción o muy larga, 502 si Claude falla o no hay JSON usable, 409 sin oficina)', async () => {
+    const f = await fix()
+    const n = f.sb.llamadas.length
+    expect((await f.post('/api/flujos/borrador', {})).status).toBe(400)
+    expect((await f.post('/api/flujos/borrador', { descripcion: '   ' })).status).toBe(400)
+    expect((await f.post('/api/flujos/borrador', { descripcion: 'x'.repeat(2001) })).status).toBe(400)
+    expect((await f.post('/api/flujos/borrador', 'no')).status).toBe(400)
+    expect(f.sb.llamadas.length).toBe(n) // no se llamó a claude
+    expect((await llamar(f.b, 'GET', '/api/flujos/borrador')).status).toBe(404) // es un id de flujo que no existe
+    const nojson = await f.post('/api/flujos/borrador', { descripcion: 'un proceso NOJSON' })
+    expect(nojson.status).toBe(502)
+    f.sb.modo('borradorflujo', 'error')
+    expect((await f.post('/api/flujos/borrador', { descripcion: 'un proceso' })).status).toBe(502)
+    f.sb.modo('borradorflujo', null)
+    f.sb.responder('borradorflujo', JSON.stringify({ nombre: 'Sin pasos', pasos: [] }))
+    const vacio = await f.post('/api/flujos/borrador', { descripcion: 'un proceso' })
+    expect(vacio.status).toBe(502)
+    expect(str(vacio.obj.error)).toContain('Claude no devolvió pasos')
+    // «borrador» no sirve de id para un flujo nuevo
+    const c = await f.post('/api/flujos', { nombre: 'Borrador', pasos: [{ nombre: 'Uno', quien: 'sofia', entrega: 'x' }] })
+    expect(str(dict(c.obj.flujo).id)).not.toBe('borrador')
+
+    const sin = await new Sandbox().backend({ env: { HQ_PROGRAMADOR: '0' }, oficina: false })
+    expect((await llamar(sin, 'POST', '/api/flujos/borrador', { body: { descripcion: 'algo' } })).status).toBe(409)
+  })
+
   test.skip('consigna: recorta cada entrega a 3000 caracteres, la sanea y termina con la carpeta de entrega', () => {})
 })
