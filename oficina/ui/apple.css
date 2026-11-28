@@ -431,3 +431,24 @@
   .reunion-form textarea.campo { min-height: 60px; height: 60px; }
   .rn-fila { font-size: 15px; }
 }
+
+/* ---------------- gestos del celular (gestos.js) ---------------- */
+@media (max-width: 720px) {
+  /* el navegador no recarga la página al tirar hacia abajo: lo hace la app (y sin rebote de la página entera) */
+  .modo-movil body { overscroll-behavior-y: contain; }
+  /* volver deslizando: mientras arrastrás, la lista queda debajo del panel abierto */
+  .app.gesto-atras .ventana > .lista-col { display: flex !important; position: absolute; inset: 0; z-index: 0; }
+  .app.gesto-atras .ventana > .derecho { position: relative; z-index: 1; box-shadow: -8px 0 24px rgba(0, 0, 0, .18); }
+  .derecho.lado-movil > .relacionado { box-shadow: -8px 0 24px rgba(0, 0, 0, .14); }
+  /* en Ajustes: la lista de secciones debajo de la sección */
+  .aj.aj-arrastre { position: relative; }
+  .aj.aj-arrastre .aj-nav { display: flex !important; position: absolute; inset: 0; z-index: 0; }
+  .aj.aj-arrastre .aj-sec { position: relative; z-index: 1; box-shadow: -8px 0 24px rgba(0, 0, 0, .14); }
+  /* tirar para actualizar */
+  .tirar-ind { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 90; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--panel); box-shadow: var(--sombra); pointer-events: none; transform: translate(-50%, 0); transition: opacity .2s; }
+  .tirar-ind .giro { animation: none; border-top-color: var(--tenue); }
+  .tirar-ind.listo .giro { border-top-color: var(--texto); }
+  .tirar-ind.girando .giro { animation: girar .8s linear infinite; }
+  .tirar-ind.sale { opacity: 0 !important; }
+}

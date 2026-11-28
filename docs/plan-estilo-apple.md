@@ -78,6 +78,16 @@ Revisados con el usuario en tres vueltas. Lo implementado:
 8. **Llamar a reunión.** Mismo orden (título, descripción, quiénes); participantes como fichas y tipo, rondas, líder y
    bandos como filas que se despliegan. Ahora también desde el celular (`reunion.js`).
 
+## Gestos del celular (`oficina/ui/gestos.js`)
+Los de iOS, que en la app instalada no da el navegador. Cada gesto aprieta el mismo botón que se tocaría a mano.
+- **Volver:** deslizar a la derecha (desde el borde o desde cualquier parte de una pantalla con «‹»). La pantalla sigue
+  al dedo y deja ver la de atrás: la lista debajo de una charla, la charla debajo de sus detalles, la lista de Ajustes.
+- **Cambiar de costado:** el día de la Agenda, Agenda | Todo, Personas | Reuniones y, pasado el borde, la sección vecina
+  de la barra de abajo (Bandeja · Charlas · Trabajo).
+- **Cerrar:** deslizar hacia abajo una hoja (desde su barra, o desde el contenido si está arriba de todo) o un menú.
+- **Actualizar:** tirar hacia abajo una lista que está arriba de todo.
+No hay acciones al deslizar una fila (aprobar, archivar): el usuario las descartó.
+
 ## Lo que falta (siguiente pasada)
 - **Reglas** todavía tiene «Guardar»: pasarla a guardado solo por regla, con «Deshacer».
 - Los detalles de la charla en el celular y las pantallas de contenido (Biblioteca, Trabajo › Todo) todavía no usan
