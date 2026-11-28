@@ -104,10 +104,10 @@ class AvisosNativos : Service() {
 
     private fun dormir(ms: Long): Boolean = try { Thread.sleep(ms); corriendo } catch (_: InterruptedException) { false }
 
+    /** El aviso fijo que Android exige: una sola línea, en el canal silencioso. */
     private fun fijo(texto: String) = NotificationCompat.Builder(this, CANAL_FIJO)
         .setSmallIcon(R.drawable.ic_aviso)
-        .setContentTitle("Avisos de la oficina")
-        .setContentText(texto)
+        .setContentTitle(texto)
         .setOngoing(true)
         .setSilent(true)
         .setOnlyAlertOnce(true)
@@ -121,25 +121,12 @@ class AvisosNativos : Service() {
         notificar(this, null, ID_FIJO, fijo(texto))
     }
 
-    private fun mostrar(m: JSONObject) {
-        val tag = m.optString("tag").ifBlank { "oficina" }
-        val ruta = m.optString("url").substringAfter('#', "").let { if (it.startsWith("/")) "#$it" else "#/bandeja/hoy" }
-        val b = NotificationCompat.Builder(this, CANAL_AVISOS)
-            .setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle(m.optString("titulo").ifBlank { "Oficina" })
-            .setContentText(m.optString("texto"))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(m.optString("texto")))
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setContentIntent(abrirApp(this, ruta, tag.hashCode()))
-        val permiso = m.optString("permiso")
-        if (permiso.isNotBlank() && m.optBoolean("acciones")) {
-            b.addAction(0, "Permitir", AccionAviso.intento(this, permiso, "una_vez", tag))
-            b.addAction(0, "No", AccionAviso.intento(this, permiso, "rechazar", tag))
-        }
-        notificar(this, tag, ID_AVISO, b.build())
-    }
+    /**
+     * Dibuja el aviso tal como lo armó la oficina (backend/src/push.ts), sin saber de qué se trata: título, texto, `detalle`
+     * aparte, la cara del `agente`, la `lista` de varias cosas y hasta tres `botones`. Un botón con `escribir` abre un campo
+     * para escribir. Cada toque vuelve a la oficina por AccionAviso (POST /api/push/accion).
+     */
+    private fun mostrar(m: JSONObject) = mostrarAviso(this, m)
 
     companion object {
         const val CANAL_FIJO = "conexion"
@@ -170,6 +157,69 @@ class AvisosNativos : Service() {
                 .apply { description = "El aviso fijo que Android pide mientras la app espera avisos. Se puede silenciar." })
         }
 
+        fun mostrarAviso(ctx: Context, m: JSONObject, error: String? = null) {
+            val tag = m.optString("tag").ifBlank { "oficina" }
+            val ruta = m.optString("url").substringAfter('#', "").let { if (it.startsWith("/")) "#$it" else "#/bandeja/hoy" }
+            val titulo = m.optString("titulo").ifBlank { "Oficina" }
+            val detalle = m.optString("detalle")
+            val texto = listOf(m.optString("texto"), detalle).filter { it.isNotBlank() }.joinToString("\n")
+            val b = NotificationCompat.Builder(ctx, CANAL_AVISOS)
+                .setSmallIcon(R.drawable.ic_aviso)
+                .setContentTitle(titulo)
+                .setContentText(error ?: texto)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(error != null)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setContentIntent(abrirApp(ctx, ruta, tag.hashCode()))
+            m.optJSONObject("agente")?.let { a -> cara(a.optString("nombre"), a.optString("color"))?.let { b.setLargeIcon(it) } }
+            val lista = m.optJSONArray("lista")
+            if (lista != null && lista.length() > 0 && error == null) {
+                val estilo = NotificationCompat.InboxStyle()
+                for (i in 0 until lista.length()) {
+                    val x = lista.getJSONObject(i)
+                    val quien = x.optString("quien")
+                    val linea = android.text.SpannableStringBuilder()
+                    if (quien.isNotBlank()) {
+                        linea.append(quien, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0)
+                        linea.append(" ")
+                    }
+                    linea.append(x.optString("que"))
+                    estilo.addLine(linea)
+                }
+                b.setStyle(estilo)
+            } else {
+                val largo = android.text.SpannableStringBuilder(error?.let { "$it\n\n" } ?: "").append(m.optString("texto"))
+                if (detalle.isNotBlank()) {
+                    if (largo.isNotEmpty()) largo.append("\n")
+                    largo.append(detalle, android.text.style.TypefaceSpan("monospace"), 0)
+                }
+                b.setStyle(NotificationCompat.BigTextStyle().bigText(largo))
+            }
+            val botones = m.optJSONArray("botones")
+            for (i in 0 until minOf(botones?.length() ?: 0, 3)) {
+                val bt = botones!!.getJSONObject(i)
+                b.addAction(AccionAviso.boton(ctx, m, bt.optString("id"), bt.optString("titulo"), bt.optString("escribir").ifBlank { null }))
+            }
+            notificar(ctx, tag, ID_AVISO, b.build())
+        }
+
+        /** Círculo con la inicial del agente, en su color (el de su ropa); si no viene color, el gris de la oficina. */
+        private fun cara(nombre: String, color: String): android.graphics.Bitmap? {
+            if (nombre.isBlank()) return null
+            val t = 128
+            val bmp = android.graphics.Bitmap.createBitmap(t, t, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val fondo = try { android.graphics.Color.parseColor(color) } catch (_: Exception) { 0xFF6D6962.toInt() }
+            c.drawCircle(t / 2f, t / 2f, t / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = fondo })
+            val letra = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = android.graphics.Color.WHITE; textSize = t * 0.46f; textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            c.drawText(nombre.trim().take(1).uppercase(), t / 2f, t / 2f - (letra.descent() + letra.ascent()) / 2, letra)
+            return bmp
+        }
+
         fun abrirApp(ctx: Context, ruta: String, codigo: Int): PendingIntent = PendingIntent.getActivity(
             ctx, codigo,
             Intent(ctx, MainActivity::class.java).setAction(MainActivity.ABRIR).putExtra(MainActivity.RUTA, ruta),
@@ -184,29 +234,45 @@ class AvisosNativos : Service() {
     }
 }
 
-/** «Permitir» / «No» desde el aviso de un permiso: lo contesta sin abrir la app (como sw.js). */
+/**
+ * Un botón tocado en un aviso: le cuenta a la oficina cuál (POST /api/push/accion {aviso, accion, texto?}) y la oficina hace
+ * lo que corresponde. Si sale bien, el aviso se va; si no, queda con el error para volver a intentar.
+ */
 class AccionAviso : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val permiso = intent.getStringExtra("permiso") ?: return
-        val decision = intent.getStringExtra("decision") ?: return
-        val tag = intent.getStringExtra("tag")
+        val aviso = intent.getStringExtra("aviso") ?: return
+        val accion = intent.getStringExtra("accion") ?: return
+        val m = try { JSONObject(intent.getStringExtra("mensaje") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val texto = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXTO)?.toString()?.trim()
         val base = Prefs(ctx).base ?: return
         val fin = goAsync()
         thread {
             try {
-                Api(base).post("/api/permisos/" + java.net.URLEncoder.encode(permiso, "UTF-8"), JSONObject().put("decision", decision))
-                NotificationManagerCompat.from(ctx).cancel(tag, AvisosNativos.ID_AVISO)
+                val cuerpo = JSONObject().put("aviso", aviso).put("accion", accion)
+                if (!texto.isNullOrEmpty()) cuerpo.put("texto", texto)
+                Api(base).post("/api/push/accion", cuerpo)
+                NotificationManagerCompat.from(ctx).cancel(aviso, AvisosNativos.ID_AVISO)
+            } catch (e: ErrorOficina) {
+                if (m.length() > 0) AvisosNativos.mostrarAviso(ctx, m, "No se pudo: ${e.message}")
             } catch (_: Exception) {
             } finally { fin.finish() }
         }
     }
 
     companion object {
-        fun intento(ctx: Context, permiso: String, decision: String, tag: String): PendingIntent = PendingIntent.getBroadcast(
-            ctx, (tag + decision).hashCode(),
-            Intent(ctx, AccionAviso::class.java).putExtra("permiso", permiso).putExtra("decision", decision).putExtra("tag", tag),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        const val TEXTO = "texto"
+
+        fun boton(ctx: Context, m: JSONObject, id: String, titulo: String, escribir: String?): NotificationCompat.Action {
+            val aviso = m.optString("tag")
+            val i = Intent(ctx, AccionAviso::class.java).putExtra("aviso", aviso).putExtra("accion", id).putExtra("mensaje", m.toString())
+            // con campo para escribir, Android le agrega lo escrito al intent: tiene que poder cambiarlo (MUTABLE)
+            val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (escribir != null) mutable else PendingIntent.FLAG_IMMUTABLE)
+            val pi = PendingIntent.getBroadcast(ctx, (aviso + id).hashCode(), i, flags)
+            val b = NotificationCompat.Action.Builder(0, titulo, pi)
+            if (escribir != null) b.addRemoteInput(androidx.core.app.RemoteInput.Builder(TEXTO).setLabel(escribir).build())
+            return b.build()
+        }
     }
 }
 

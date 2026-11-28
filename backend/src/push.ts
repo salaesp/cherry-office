@@ -8,8 +8,12 @@
 // - La app de Android no usa Web Push (Chrome no la reconoce como dueña de la dirección de Tailscale y los avisos salían
 //   como de Chrome): se anota como `nativo:<id>` y espera los avisos con GET /api/push/nativo/esperar, que queda abierto
 //   hasta que hay algo o pasan ~45 s (android/…/AvisosNativos.kt). El resto (no molestar, prueba, borrar) es igual.
+// - Cada aviso viene armado de acá (título, texto, detalle, agente, lista, botones): la app de Android y el service worker
+//   lo dibujan sin saber de qué se trata, y un botón vuelve con POST /api/push/accion {aviso, accion, texto?}, que acá se
+//   traduce a lo que ya existe (permitir, marcar una entrega como vista, pedir cambios, responder una pregunta). Así un aviso
+//   o un botón nuevo se agrega solo acá (bocetos/avisos-android/index.html, «Un solo formato»).
 // API: GET /api/push · POST /api/push/suscribir · POST /api/push/desuscribir · POST /api/push/probar · PUT /api/push/silencio
-//      GET /api/push/nativo/esperar?id=&desde=&epoca=&ms=
+//      GET /api/push/nativo/esperar?id=&desde=&epoca=&ms= · POST /api/push/accion
 import { createCipheriv, createECDH, createHash, createHmac, createPrivateKey, randomBytes, sign, type ECDH, type KeyObject } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -73,8 +77,24 @@ export class ClavesVapid {
   }
 }
 
-/** Lo que se le manda al celular (el service worker lo muestra como notificación). */
-export type Mensaje = { titulo: string; texto: string; url: string; tag: string; permiso?: string; acciones?: boolean }
+/** Un botón del aviso. `escribir`: en vez de mandar el toque solo, abre un campo para escribir (con ese texto de ayuda) y lo
+ *  escrito va como `texto`. Donde no se puede escribir en el aviso (la web), ese botón abre `url`. */
+export type Boton = { id: string; titulo: string; fuerte?: boolean; escribir?: string }
+/** Lo que se le manda al celular, ya armado: la app y el service worker lo dibujan tal cual.
+ *  `tag` identifica el aviso (y es el `aviso` de POST /api/push/accion). `permiso`/`acciones` quedan por los service workers
+ *  viejos, que dibujaban sus propios botones de permiso. */
+export type Mensaje = {
+  titulo: string; texto: string; url: string; tag: string
+  /** algo para mostrar aparte, en letra de código (el comando de un permiso) */
+  detalle?: string
+  agente?: { nombre: string; color?: string }
+  /** varias cosas juntas: un renglón por cada una */
+  lista?: { quien: string; que: string }[]
+  botones?: Boton[]
+  permiso?: string; acciones?: boolean
+}
+/** Lo que hace falta además de la actividad para armar avisos de a uno. */
+export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined }
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>
 
@@ -102,9 +122,10 @@ export function enSilencio(s: { desde: number; hasta: number } | undefined, ahor
 }
 
 /** Actividad (lo que devuelve /api/actividad) → lo que merece aviso, con una clave estable para no repetirlo. */
-export function queAvisar(act: Obj, nombre: (id: string) => string): Map<string, Mensaje> {
+export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras = {}): Map<string, Mensaje> {
   const out = new Map<string, Mensaje>()
   const base = '/?movil=1#'
+  const agente = (id: string) => id ? { nombre: nombre(id), ...(ex.color?.(id) ? { color: ex.color(id) } : {}) } : undefined
   for (const a of (Array.isArray(act.avisos) ? act.avisos : []) as Obj[]) {
     const id = String(a.id ?? ''), tipo = String(a.tipo ?? ''), ag = String(a.agente ?? ''), texto = String(a.texto ?? '').slice(0, 300)
     const quien = ag ? nombre(ag) : 'Un agente'
@@ -117,18 +138,42 @@ export function queAvisar(act: Obj, nombre: (id: string) => string): Map<string,
     else if (tipo === 'skill') m = { titulo: `${quien} propone una skill`, texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'propuestas' || tipo === 'pendiente') m = { titulo: 'Pendientes para vos', texto, url: `${base}/bandeja/hoy` }
     // «espera» (entre agentes) no se avisa al celular: no te toca a vos
-    if (m) out.set(`aviso:${id}:${texto}`, { ...m, tag: `aviso-${id}` })
+    if (m) out.set(`aviso:${id}:${texto}`, { ...m, tag: `aviso-${id}`, ...(ag ? { agente: agente(ag) } : {}) })
   }
   for (const p of (Array.isArray(act.permisos) ? act.permisos : []) as Obj[]) {
     const id = String(p.id ?? '')
     if (!id) continue
-    const que = String(p.descripcion ?? '') || [p.herramienta, p.detalle].filter((x) => typeof x === 'string' && x).join(' · ')
-    out.set(`permiso:${id}`, { titulo: `${p.agente ? nombre(String(p.agente)) : 'Un agente'} necesita tu permiso`, texto: que.slice(0, 300),
-      url: `${base}/bandeja/hoy`, tag: `permiso-${id}`, permiso: id, acciones: true })
+    const ag = String(p.agente ?? '')
+    const str = (x: unknown) => typeof x === 'string' ? x.trim() : ''
+    const detalle = str(p.detalle).slice(0, 300)
+    // en palabras lo que quiere hacer; el comando o la ruta, aparte
+    const texto = (str(p.descripcion) || str(p.herramienta)).slice(0, 300)
+    out.set(`permiso:${id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} necesita tu permiso`, texto, ...(detalle ? { detalle } : {}),
+      url: `${base}/bandeja/hoy`, tag: `permiso-${id}`, ...(ag ? { agente: agente(ag) } : {}),
+      botones: [{ id: 'una_vez', titulo: 'Una vez', fuerte: true }, { id: 'siempre', titulo: 'Siempre' }, { id: 'rechazar', titulo: 'No' }],
+      permiso: id, acciones: true })
   }
-  const esperan = Number(act.teEsperan) || 0
+  // preguntas con opciones, de a una: se contestan desde el aviso
+  const preguntas = (ex.preguntas ?? []).filter((t) => t.tipo === 'pregunta' && t.estado === 'abierta')
+  for (const t of preguntas) {
+    const ag = String(t.agente ?? ''), ops = (Array.isArray(t.opciones) ? t.opciones : []) as Obj[]
+    // hasta tres botones (lo que deja Android); con más opciones, las primeras dos y el resto tocando el aviso
+    const visibles = ops.length <= 3 ? ops : ops.slice(0, 2)
+    out.set(`pregunta:${t.id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} te pregunta`, texto: String(t.texto ?? '').slice(0, 300),
+      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, ...(ag ? { agente: agente(ag) } : {}),
+      botones: visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })) })
+  }
+  const esperan = (Number(act.teEsperan) || 0) - preguntas.length
   if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan' })
-  const entregas = Number(act.entregasSinRevisar) || 0
+  // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
+  const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
+  for (const e of lista) {
+    const ag = String(e.agente ?? '')
+    out.set(`entrega:${e.id}`, { titulo: `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
+      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: `entrega-${e.id}`, ...(ag ? { agente: agente(ag) } : {}),
+      botones: [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }] })
+  }
+  const entregas = (Number(act.entregasSinRevisar) || 0) - lista.length
   if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega para revisar' : `${entregas} entregas para revisar`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas' })
   return out
 }
@@ -151,6 +196,8 @@ export class AvisosPush {
     dir: string
     router: () => APIHandler
     nombre: (id: string) => string
+    /** color del agente (el de su ropa), para la cara en el aviso */
+    color?: (id: string) => string | undefined
     log?: { info(m: string): void; error(m: string): void }
     fetch?: Fetch
     cadaMs?: number
@@ -240,7 +287,8 @@ export class AvisosPush {
     try {
       const r = await this.op.router().handle('GET', '/api/actividad', {})
       if (r.status !== 200) return 0
-      const items = queAvisar(JSON.parse(r.json.toString('utf8')) as Obj, this.op.nombre)
+      const act = JSON.parse(r.json.toString('utf8')) as Obj
+      const items = queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color })
       const antes = this.visto
       this.visto = new Set(items.keys())
       if (!antes) return 0
@@ -250,7 +298,7 @@ export class AvisosPush {
       for (const s of [...this.subs]) {
         if (enSilencio(s.silencio, ahora)) continue
         // de a uno; varios juntos se agrupan en uno solo para no llenar la pantalla
-        const lista = nuevos.length > 3 ? [{ titulo: `${nuevos.length} cosas te esperan`, texto: nuevos.map((m) => m.titulo).slice(0, 4).join(' · '), url: '/?movil=1#/bandeja/hoy', tag: 'varios' }] : nuevos
+        const lista = nuevos.length > 3 ? [varios(nuevos)] : nuevos
         for (const m of lista) await this.enviar(s, m)
       }
       return nuevos.length
@@ -260,6 +308,58 @@ export class AvisosPush {
     } finally {
       this.mirando = false
     }
+  }
+
+  /** Entregas sin revisar y preguntas abiertas, solo si la actividad dice que hay (para no pedirlas cada 8 s de balde). */
+  private async extras(act: Obj): Promise<Extras> {
+    const leer = async (ruta: string, q: Record<string, string> = {}) => {
+      const r = await this.op.router().handle('GET', ruta, q)
+      return r.status === 200 ? JSON.parse(r.json.toString('utf8')) as Obj : {}
+    }
+    const ex: Extras = {}
+    if ((Number(act.entregasSinRevisar) || 0) > 0) ex.entregas = ((await leer('/api/entregas', { estado: 'sin_revisar', limite: '10' })).entregas ?? []) as Obj[]
+    if ((Number(act.teEsperan) || 0) > 0) ex.preguntas = ((await leer('/api/charlas/pendientes')).tarjetas ?? []) as Obj[]
+    return ex
+  }
+
+  /** Un botón tocado en un aviso: `aviso` es su tag (permiso-…, entrega-…, pregunta-…). Lo hace por la misma API que la
+   *  interfaz, así que valen las mismas reglas y errores. */
+  async accion(b: Obj): Promise<Obj> {
+    const aviso = typeof b.aviso === 'string' ? b.aviso : '', accion = typeof b.accion === 'string' ? b.accion : ''
+    const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 4000) : ''
+    const m = /^(permiso|entrega|pregunta)-(.+)$/.exec(aviso)
+    if (!m || !accion) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
+    const [, tipo, id] = m as unknown as [string, string, string]
+    const r = this.op.router()
+    const pedir = async (ruta: string, cuerpo: Obj) => {
+      const x = await r.handle('POST', ruta, {}, Buffer.from(JSON.stringify(cuerpo)))
+      const j = JSON.parse(x.json.toString('utf8') || '{}') as Obj
+      if (x.status >= 400) throw new ErrorAPI(x.status, typeof j.error === 'string' ? j.error : 'No se pudo.')
+      return j
+    }
+    if (tipo === 'permiso') {
+      if (!['una_vez', 'siempre', 'rechazar'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
+      await pedir(`/api/permisos/${encodeURIComponent(id)}`, { decision: accion })
+    } else if (tipo === 'entrega') {
+      if (!/^\d+$/.test(id)) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
+      if (accion === 'visto') await pedir(`/api/entregas/${id}/revisada`, {})
+      else if (accion === 'cambios') {
+        if (!texto) throw new ErrorAPI(400, 'Escribí qué cambiarías.')
+        await pedir(`/api/entregas/${id}/cambios`, { texto })
+      } else throw new ErrorAPI(400, 'Esa acción no existe.')
+    } else {
+      const o = /^opcion-(\d+)$/.exec(accion)
+      if (!o || !/^\d+$/.test(id)) throw new ErrorAPI(400, 'Esa opción no existe.')
+      const j = await pedir(`/api/charlas/tarjetas/${id}`, { accion: 'responder', opcion: Number(o[1]) })
+      const msj = (j.mensaje && typeof j.mensaje === 'object' ? j.mensaje : {}) as Obj
+      // como la interfaz: la elección se le escribe al agente en esa charla. Se manda sin esperar la respuesta del agente
+      if (typeof msj.agente === 'string' && typeof msj.session === 'string' && typeof msj.texto === 'string') {
+        void r.handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify({ agent: msj.agente, session: msj.session, message: msj.texto })))
+          .then((x) => { if (x.status >= 400) this.op.log?.error(`push: no pude mandar la respuesta en la charla (${x.status})`) })
+          .catch((e) => this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`))
+      }
+    }
+    return { ok: true }
   }
 
   /** La app de Android espera lo nuevo después de `desde` (de esta `epoca`) hasta `ms`; 404 si no está anotada. */
@@ -349,6 +449,17 @@ export class AvisosPush {
   }
 }
 
+/** Más de tres cosas juntas: un solo aviso, con un renglón por cada una (quién y qué). */
+export function varios(ms: Mensaje[]): Mensaje {
+  const lista = ms.slice(0, 6).map((m) => {
+    const quien = m.agente?.nombre ?? ''
+    const que = quien && m.titulo.startsWith(quien + ' ') ? m.titulo.slice(quien.length + 1) : m.titulo
+    return { quien, que }
+  })
+  return { titulo: `${ms.length} cosas te esperan`, texto: ms.map((m) => m.titulo).slice(0, 4).join(' · '), lista,
+    url: '/?movil=1#/bandeja/hoy', tag: 'varios', botones: [] }
+}
+
 export class PushRouter implements SubRouter {
   constructor(private readonly push: AvisosPush) {}
 
@@ -361,6 +472,7 @@ export class PushRouter implements SubRouter {
       if (ruta === '/api/push/desuscribir') return method === 'POST' ? [200, this.push.desuscribir(b.endpoint)] : no405
       if (ruta === '/api/push/probar') return method === 'POST' ? [200, await this.push.probar(b.endpoint)] : no405
       if (ruta === '/api/push/silencio') return method === 'PUT' ? [200, this.push.silencio(b)] : no405
+      if (ruta === '/api/push/accion') return method === 'POST' ? [200, await this.push.accion(b)] : no405
       if (ruta === '/api/push/nativo/esperar') {
         // ms: cuánto esperar como mucho (0 = contestar ya; la app lo usa para confirmar que llega a la oficina)
         const ms = /^\d+$/.test(q.ms ?? '') ? Math.min(Number(q.ms), 45_000) : 45_000
@@ -375,6 +487,10 @@ registrarModulo('push', 90, (s: Servicios) => {
   const push = new AvisosPush({
     dir: s.config.datosDir, router: () => s.router, log: s.log,
     nombre: (id) => s.oficinas.activa()?.oficina.agentes.find((a) => a.id === id)?.nombre ?? id,
+    color: (id) => {
+      const c = s.oficinas.activa()?.oficina.agentes.find((a) => a.id === id)?.avatar?.colorTorso
+      return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined
+    },
   })
   if (s.env.HQ_PUSH_SUJETO) push.sujeto = s.env.HQ_PUSH_SUJETO
   s.huecos.push = push

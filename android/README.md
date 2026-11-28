@@ -14,7 +14,9 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   como `nativo:<id>` y un servicio deja abierto `GET /api/push/nativo/esperar` (`backend/src/push.ts`), que vuelve en
   cuanto hay algo para avisar. Android pide un aviso fijo mientras corre (canal «Conexión con la oficina», silencioso).
   Al prenderlos la app pide que Android no la frene para ahorrar batería; vuelve a arrancar al reiniciar el teléfono.
-  Los avisos de permisos traen «Permitir» / «No».
+  Cada aviso viene armado de la oficina (título, texto, detalle, agente, lista y hasta tres botones, alguno con campo para
+  escribir) y la app lo dibuja sin saber de qué se trata; un botón vuelve con `POST /api/push/accion`. Un aviso o un botón
+  nuevo se agrega en `push.ts`, sin APK nuevo (`bocetos/avisos-android/index.html`, «Un solo formato»).
 - **Vincular con el QR** de Ajustes › Celular (o escribiendo la dirección). Los atajos del ícono: «Dejarle un audio»,
   «Escribirle a la secretaría» y «Cambiar de oficina».
 
@@ -47,7 +49,7 @@ es la de `desktop/package.json`.
 | Archivo | Qué hace |
 |---|---|
 | `MainActivity.kt` | Abre la oficina en Chrome (TWA) en la ruta que toca; sin oficina vinculada, la pantalla de vincular |
-| `AvisosNativos.kt` | Espera los avisos de la oficina y los muestra; «Permitir» / «No» (`AccionAviso`); arranque con el teléfono |
+| `AvisosNativos.kt` | Espera los avisos de la oficina y los dibuja; los botones (`AccionAviso`); arranque con el teléfono |
 | `AjustesAvisos.kt` | Lo que pide la web: abrir los ajustes de avisos de la app, prender los avisos |
 | `Delegacion.kt` | El DelegationService de la TWA, con un diagnóstico de lo que pregunta el navegador |
 | `Vincular.kt` | Vincular con el QR o la dirección; desvincular |
