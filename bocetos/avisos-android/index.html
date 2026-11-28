@@ -1,0 +1,512 @@
+<title>Avisos de la Oficina</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: una sección por tipo de aviso, tres bocetos lado a lado (uno por columna; en el teléfono, uno abajo del otro).
+     Cada boceto es un pedazo de la cortina de avisos de Android con el aviso de la Oficina adentro. */
+  :root {
+    --fondo: #f2f0ec; --texto: #1d1d1f; --suave: #6d6962; --linea: #dcd7ce;
+    --cortina: #e6e2dc; --aviso: #ffffff; --aviso-2: #f3f1ed; --boton: #ebe7e0; --acento: #1d1d1f; --sobre-acento: #ffffff;
+    --codigo: #f1eee8; --barra: #d3cec5; --progreso: #3a6fc4; --peligro: #b3412f; --ok: #3f8f5b;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336;
+    --cortina: #111113; --aviso: #26262a; --aviso-2: #2f2f34; --boton: #36363b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+    --codigo: #1c1c1f; --barra: #46464c; --progreso: #7aa5f0; --peligro: #ef8a78; --ok: #7cc995; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336;
+    --cortina: #111113; --aviso: #26262a; --aviso-2: #2f2f34; --boton: #36363b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+    --codigo: #1c1c1f; --barra: #46464c; --progreso: #7aa5f0; --peligro: #ef8a78; --ok: #7cc995; color-scheme: dark }
+
+  * { box-sizing: border-box; }
+  body { background: var(--fondo); color: var(--texto); font: 14px/1.45 var(--sans);
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; }
+  .ancho { max-width: 1180px; margin: 0 auto; }
+  header.pag { padding-block: 28px 4px; display: grid; gap: 6px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; text-wrap: balance; }
+  header.pag p { margin: 0; color: var(--suave); max-width: 68ch; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--linea); color: var(--suave); }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .chip .app { background: var(--ok); } .chip .ofi { background: var(--progreso); }
+
+  section { padding-top: 34px; display: grid; gap: 4px; }
+  section > h2 { margin: 0; font-size: 18px; text-wrap: balance; }
+  section > p { margin: 0 0 10px; color: var(--suave); max-width: 72ch; }
+  .tres { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px 20px; }
+  .boceto { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .boceto h3 { margin: 4px 0 0; font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+  .boceto h3 b { font-size: 12px; color: var(--suave); letter-spacing: .06em; }
+  .boceto p { margin: 0; color: var(--suave); font-size: 13px; }
+  .pide { font-size: 12px; display: flex; align-items: center; gap: 6px; color: var(--suave); }
+  .pide i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* cortina de avisos */
+  .cortina { background: var(--cortina); border-radius: 26px; padding: 12px; display: grid; gap: 6px; position: relative; overflow: hidden; }
+  .n { background: var(--aviso); border-radius: 22px; padding: 12px 14px 12px; display: grid; gap: 4px; color: var(--texto); }
+  .n.chico { border-radius: 8px; }
+  .n.chico:first-child { border-radius: 22px 22px 8px 8px; } .n.chico:last-child { border-radius: 8px 8px 22px 22px; }
+  .cab { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); min-width: 0; }
+  .cab .ico { width: 22px; height: 22px; border-radius: 50%; background: var(--acento); display: grid; place-items: center; flex: none; }
+  .cab .ico svg { width: 13px; height: 13px; fill: var(--sobre-acento); }
+  .cab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cab .flecha { margin-left: auto; width: 22px; height: 16px; border-radius: 999px; background: var(--boton); display: grid; place-items: center; flex: none; }
+  .cab .flecha svg { width: 10px; height: 10px; stroke: var(--texto); fill: none; stroke-width: 2.4; }
+  .cuerpo { display: flex; gap: 10px; align-items: flex-start; }
+  .cuerpo > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .tit { font-weight: 650; font-size: 15px; line-height: 1.25; }
+  .txt { color: var(--suave); font-size: 13.5px; }
+  .ava { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; }
+  .ava.ch { width: 26px; height: 26px; font-size: 11px; }
+  .cod { font: 12.5px/1.4 var(--mono); background: var(--codigo); border-radius: 10px; padding: 7px 9px; color: var(--texto); overflow-x: auto; white-space: pre; margin-top: 4px; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .acc { font: 600 13px var(--sans); color: var(--texto); background: var(--boton); border-radius: 999px; padding: 7px 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .acc.fuerte { background: var(--acento); color: var(--sobre-acento); }
+  .acc.peligro { color: var(--peligro); }
+  .acc svg { width: 14px; height: 14px; fill: currentColor; }
+  .responder { margin-top: 8px; display: flex; align-items: center; gap: 8px; background: var(--aviso-2); border-radius: 999px; padding: 6px 6px 6px 14px; color: var(--suave); font-size: 13.5px; }
+  .responder span { flex: 1; min-width: 0; }
+  .responder .env { width: 30px; height: 30px; border-radius: 50%; background: var(--acento); display: grid; place-items: center; flex: none; }
+  .responder .env svg { width: 15px; height: 15px; fill: var(--sobre-acento); }
+  .responder.escrito { color: var(--texto); }
+  .barra { height: 6px; border-radius: 999px; background: var(--barra); overflow: hidden; margin-top: 6px; display: flex; gap: 3px; }
+  .barra i { display: block; height: 100%; background: var(--progreso); border-radius: 999px; }
+  .pasos { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--suave); margin-top: 3px; }
+  .msj { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+  .msj > div { min-width: 0; }
+  .msj b { font-size: 13px; } .msj .txt { display: block; }
+  .msj.yo b { color: var(--suave); }
+  .lista { display: grid; gap: 3px; margin-top: 2px; }
+  .lista div { font-size: 13.5px; display: flex; gap: 6px; min-width: 0; }
+  .lista div b { flex: none; } .lista div span { color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .imagen { margin-top: 6px; border-radius: 14px; aspect-ratio: 16 / 8; max-width: 100%;
+    background: linear-gradient(135deg, #e9b384 0%, #c4473a 55%, #5a2b3a 100%); display: grid; place-items: end start; padding: 10px; }
+  .imagen span { background: rgba(255,255,255,.9); color: #1d1d1f; font: 700 13px var(--sans); padding: 4px 8px; border-radius: 8px; }
+  .huella { margin-top: 8px; display: flex; align-items: center; gap: 10px; background: var(--aviso-2); border-radius: 16px; padding: 10px 12px; font-size: 13px; }
+  .huella svg { width: 26px; height: 26px; stroke: var(--texto); fill: none; stroke-width: 1.6; flex: none; }
+  .opciones { display: grid; gap: 6px; margin-top: 8px; }
+  .opciones .acc { justify-content: center; }
+  .grupo-tit { font-size: 12px; color: var(--suave); padding: 2px 6px 0; }
+  .burbuja-escena { position: relative; height: 172px; border-radius: 18px; background: var(--aviso-2); overflow: hidden; }
+  .burbuja-escena .app-detras { position: absolute; inset: 12px 12px auto 12px; display: grid; gap: 6px; }
+  .burbuja-escena .app-detras i { display: block; height: 10px; border-radius: 6px; background: var(--barra); }
+  .burbuja { position: absolute; right: 14px; top: 46px; width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 6px 16px rgba(0,0,0,.25); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; }
+  .burbuja::after { content: "2"; position: absolute; top: -3px; right: -3px; width: 20px; height: 20px; border-radius: 50%; background: var(--peligro); color: #fff; font-size: 11px; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--aviso-2); }
+  .burbuja-globo { position: absolute; right: 76px; top: 52px; max-width: 62%; background: var(--aviso); border-radius: 16px 16px 4px 16px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+  .silencio { font-size: 12px; color: var(--suave); padding: 4px 6px 0; }
+  footer { padding-top: 36px; color: var(--suave); font-size: 13px; max-width: 72ch; }
+  @media (max-width: 420px) { .tres { grid-template-columns: 1fr; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="edificio" viewBox="0 0 24 24"><path d="M5,21V4l9,-2v4l5,1v14h-5v-4h-4v4zM8,7v2h2V7zM12,7v2h2V7zM8,11v2h2v-2zM12,11v2h2v-2zM16,10v2h1v-2zM16,14v2h1v-2zM8,15v2h2v-2z"/></symbol>
+  <symbol id="arriba" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4"/></symbol>
+  <symbol id="enviar" viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5v6.6l12.4 1.9L3 13.9z"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></symbol>
+</svg>
+
+<div class="ancho">
+  <header class="pag">
+    <h1>Avisos de la Oficina en Android</h1>
+    <p>Tres bocetos por cada tipo de aviso que manda la oficina, para elegir cómo se ven y qué se puede hacer desde el aviso sin abrir la app. Los nombres y los textos son de ejemplo.</p>
+    <div class="leyenda">
+      <span class="chip"><i class="app"></i>Solo cambia la app</span>
+      <span class="chip"><i class="ofi"></i>También hay que tocar la oficina</span>
+    </div>
+  </header>
+
+  <!-- ============ 1. PERMISOS ============ -->
+  <section>
+    <h2>Un agente necesita tu permiso</h2>
+    <p>Hoy: «Marce necesita tu permiso», el detalle en texto corrido y los botones Permitir / No.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Permisos · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Marce quiere subir cambios a GitHub</div>
+              <div class="txt">En la carpeta «sitio-prospera»</div>
+              <div class="cod">git push origin main</div>
+            </div><span class="ava" style="background:#c4473a">M</span></div>
+            <div class="acciones"><span class="acc fuerte">Permitir</span><span class="acc">No</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Lo de hoy, más claro</h3>
+        <p>Qué quiere hacer en palabras, el comando aparte y la cara del agente. Los mismos dos botones.</p>
+        <div class="pide"><i style="background:var(--ok)"></i>Solo la app: el detalle ya llega</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Permisos · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Nicolás quiere leer tu calendario</div>
+              <div class="txt">Google Calendar · eventos de esta semana</div>
+            </div><span class="ava" style="background:#c98a2b">N</span></div>
+            <div class="acciones"><span class="acc fuerte">Una vez</span><span class="acc">Siempre</span><span class="acc">No</span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Tres respuestas</h3>
+        <p>Suma «Siempre», como en la Bandeja: le deja a Nicolás ese permiso para la próxima y no vuelve a preguntar.</p>
+        <div class="pide"><i style="background:var(--ok)"></i>Solo la app: la oficina ya acepta «Siempre»</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Permisos · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Betty quiere mandar un mail</div>
+              <div class="txt">A clientes@prospera.com.ar · «Factura de noviembre»</div>
+            </div><span class="ava" style="background:#3a6fc4">B</span></div>
+            <div class="acciones"><span class="acc fuerte">Permitir</span><span class="acc">No</span></div>
+            <div class="huella">
+              <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 0-8 8M12 7a5 5 0 0 0-5 5v2M12 10a2 2 0 0 0-2 2v4M12 10a2 2 0 0 1 2 2v1M17 12a5 5 0 0 0-5-5M14 16v2M17 14v1M20 12a8 8 0 0 0-8-8"/></svg>
+              <span>Para permitir, desbloqueá el teléfono</span>
+            </div>
+          </div>
+        </div>
+        <h3><b>C</b>Con desbloqueo para lo delicado</h3>
+        <p>Mandar mails, pagar o borrar archivos piden huella o PIN antes de permitir. Así nadie lo aprueba desde el teléfono bloqueado.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: que la oficina marque qué es delicado</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. PREGUNTAS ============ -->
+  <section>
+    <h2>Un agente te pregunta algo</h2>
+    <p>Hoy: «Te esperan en la Bandeja» con cuántas preguntas hay, y al tocarlo se abre la Bandeja.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Preguntas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Patricia te pregunta</div>
+              <div class="txt">¿Qué tono uso para el posteo de lanzamiento en Instagram?</div>
+            </div><span class="ava" style="background:#8a5fbf">P</span></div>
+            <div class="acciones"><span class="acc">Formal</span><span class="acc">Cercano</span><span class="acc">Otro…</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Las opciones como botones</h3>
+        <p>Cuando la pregunta trae opciones, se contesta con un toque. Android deja hasta tres botones: «Otro…» abre para escribir.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: mandar cada pregunta con sus opciones</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Preguntas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Sofía te pregunta</div>
+              <div class="txt">¿A partir de qué fecha tomo los gastos para el informe?</div>
+            </div><span class="ava" style="background:#2f8f83">S</span></div>
+            <div class="responder escrito"><span>Desde el 1 de octubre</span><span class="env"><svg><use href="#enviar"/></svg></span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Contestar escribiendo</h3>
+        <p>Un campo para escribir dentro del aviso, como en WhatsApp. La respuesta le llega a Sofía y el aviso se cierra.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: contestar una pregunta puntual</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Preguntas · 2 min</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">3 preguntas te esperan</div>
+              <div class="lista">
+                <div><b>Patricia</b><span>¿Qué tono uso para el posteo…</span></div>
+                <div><b>Sofía</b><span>¿Desde qué fecha tomo los gastos…</span></div>
+                <div><b>Don Armando</b><span>¿Confirmo la reunión del jueves?</span></div>
+              </div>
+            </div></div>
+            <div class="acciones"><span class="acc fuerte">Contestar</span><span class="acc"><svg><use href="#mic"/></svg>Con un audio</span><span class="acc">Más tarde</span></div>
+          </div>
+        </div>
+        <h3><b>C</b>Juntas, para contestar de corrido</h3>
+        <p>Qué te pregunta cada uno. «Contestar» las abre una atrás de otra; «Con un audio» abre la app grabando; «Más tarde» lo calla una hora.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: mandar quién pregunta qué</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. ENTREGAS ============ -->
+  <section>
+    <h2>Una entrega para revisar</h2>
+    <p>Hoy: «Una entrega para revisar · Tocá para verla en la Bandeja».</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Entregas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Sofía terminó «Informe de gastos de octubre»</div>
+              <div class="txt">Los gastos subieron un 12 % contra septiembre, sobre todo en servicios. Tres facturas no tienen comprobante…</div>
+            </div><span class="ava" style="background:#2f8f83">S</span></div>
+            <div class="acciones"><span class="acc fuerte">Ver</span><span class="acc">Marcar como visto</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>El principio y listo</h3>
+        <p>Las primeras líneas de la entrega para saber de qué va, y «Marcar como visto», el mismo botón del Parte del día.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: mandar el título y el principio</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Entregas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Patricia armó el flyer del evento</div>
+            </div><span class="ava" style="background:#8a5fbf">P</span></div>
+            <div class="imagen"><span>Sábado 6 · 19 h</span></div>
+            <div class="acciones"><span class="acc fuerte">Ver</span><span class="acc">Pedir cambios</span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Con la imagen</h3>
+        <p>Si la entrega es una imagen (un flyer, un gráfico), se ve en el aviso al desplegarlo. Sirve para las de Redes.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: servir una miniatura</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Entregas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Nicolás dejó «Propuesta para Ferretería Sur»</div>
+              <div class="txt">3 páginas · presupuesto y plazos</div>
+            </div><span class="ava" style="background:#c98a2b">N</span></div>
+            <div class="responder"><span>¿Qué cambiarías?</span><span class="env"><svg><use href="#enviar"/></svg></span></div>
+            <div class="acciones"><span class="acc fuerte">Aprobar</span><span class="acc">Ver</span></div>
+          </div>
+        </div>
+        <h3><b>C</b>Aprobar o devolver</h3>
+        <p>«Aprobar» la da por buena. Si escribís qué cambiar, vuelve a Nicolás con tu pedido, sin abrir la app.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: aprobar y devolver una entrega</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. RESPUESTAS EN UNA CHARLA ============ -->
+  <section>
+    <h2>Te respondieron en una charla</h2>
+    <p>Hoy: «Nicolás te respondió» con el principio del mensaje; al tocarlo se abre la charla.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Nicolás · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="msj yo"><span class="ava ch" style="background:var(--barra);color:var(--texto)">Vos</span><div><b>Vos</b><span class="txt">¿Cuánto nos sale el hosting nuevo?</span></div></div>
+            <div class="msj"><span class="ava ch" style="background:#c98a2b">N</span><div><b>Nicolás</b><span class="txt">USD 24 por mes con el plan anual. Te dejé la comparación con el actual en la carpeta.</span></div></div>
+            <div class="responder"><span>Responder a Nicolás</span><span class="env"><svg><use href="#enviar"/></svg></span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Como una conversación</h3>
+        <p>Los últimos mensajes con la cara de cada uno, y responder desde ahí. Android la pone arriba, en «Conversaciones».</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: los últimos mensajes y escribir en la charla</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="burbuja-escena">
+            <div class="app-detras"><i style="width:70%"></i><i style="width:90%"></i><i style="width:55%"></i><i style="width:80%"></i></div>
+            <div class="burbuja-globo">USD 24 por mes con el plan anual…</div>
+            <div class="burbuja" style="background:#c98a2b">N</div>
+          </div>
+        </div>
+        <h3><b>B</b>Burbuja flotante</h3>
+        <p>La charla con Nicolás queda como una burbuja sobre cualquier app. Al tocarla se abre chica, sin salir de lo que estabas haciendo.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: la de A, más una pantalla de charla chica</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Marce · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Marce te respondió</div>
+              <div class="txt">Ya subí los cambios al sitio. ¿Querés que avise en el grupo de clientes?</div>
+            </div><span class="ava" style="background:#c4473a">M</span></div>
+            <div class="acciones"><span class="acc fuerte"><svg><use href="#mic"/></svg>Contestar con un audio</span><span class="acc">Abrir charla</span></div>
+          </div>
+        </div>
+        <h3><b>C</b>Contestar hablando</h3>
+        <p>Como el botón «Hablar» del widget: abre la charla grabando, para contestar sin escribir (manejando, caminando).</p>
+        <div class="pide"><i style="background:var(--ok)"></i>Solo la app: la web ya graba</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. TAREAS ============ -->
+  <section>
+    <h2>Tareas: en curso, terminadas y con error</h2>
+    <p>Hoy: solo «Betty terminó una tarea» cuando termina, y «No pudo responder» si falla.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Tareas · en curso</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Betty está armando el informe mensual</div>
+              <div class="txt">Junta las ventas de la planilla</div>
+            </div><span class="ava" style="background:#3a6fc4">B</span></div>
+            <div class="barra"><i style="flex:1"></i><i style="flex:1"></i><i style="flex:1;background:var(--barra)"></i><i style="flex:1;background:var(--barra)"></i></div>
+            <div class="pasos"><span>Paso 2 de 4</span><span>~3 min</span></div>
+            <div class="acciones"><span class="acc">Detener</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Mientras trabaja</h3>
+        <p>Un aviso que se va llenando paso a paso y desaparece al terminar. En Android 16 también se ve como chip en la barra de arriba.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: avisar el avance de cada paso</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Tareas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Betty terminó «Informe mensual de ventas»</div>
+              <div class="txt">Tardó 6 min · la próxima vez es el lunes 1 a las 9</div>
+            </div><span class="ava" style="background:#3a6fc4">B</span></div>
+            <div class="acciones"><span class="acc fuerte">Ver entrega</span><span class="acc">Repetir ahora</span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Terminada, con qué sigue</h3>
+        <p>Cuánto tardó y cuándo vuelve a correr si es programada. «Ver entrega» va directo a lo que dejó.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: mandar la entrega y la próxima corrida</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Tareas · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Don Armando no pudo terminar «Conciliación»</div>
+              <div class="txt">No encontró la planilla «Banco Nación 2026.xlsx» en la carpeta de Administración.</div>
+            </div><span class="ava" style="background:#6b7a3a">A</span></div>
+            <div class="acciones"><span class="acc fuerte">Reintentar</span><span class="acc">Ver qué pasó</span></div>
+          </div>
+        </div>
+        <h3><b>C</b>Error que se arregla desde el aviso</h3>
+        <p>Qué le faltó, en palabras, y «Reintentar» por si fue algo pasajero (la compu se durmió, se cortó la red).</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: reintentar una tarea</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. VARIAS COSAS A LA VEZ ============ -->
+  <section>
+    <h2>Varias cosas a la vez</h2>
+    <p>Hoy: con más de tres juntas llega uno solo, «5 cosas te esperan», con los títulos seguidos.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="tit">5 cosas te esperan</div>
+            <div class="lista">
+              <div><b>Marce</b><span>necesita tu permiso · git push</span></div>
+              <div><b>Patricia</b><span>te pregunta por el tono del posteo</span></div>
+              <div><b>Sofía</b><span>dejó «Informe de gastos de octubre»</span></div>
+              <div><b>Nicolás</b><span>te respondió sobre el hosting</span></div>
+              <div><b>Betty</b><span>terminó «Informe mensual de ventas»</span></div>
+            </div>
+            <div class="acciones"><span class="acc fuerte">Abrir Bandeja</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Una lista legible</h3>
+        <p>Un renglón por cosa, con quién y qué, en vez de los títulos pegados con puntos.</p>
+        <div class="pide"><i style="background:var(--ok)"></i>Solo la app</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="grupo-tit">Oficina · 3 agentes</div>
+          <div class="n chico">
+            <div class="cuerpo"><div><div class="tit">Marce necesita tu permiso</div><div class="txt">git push origin main</div></div><span class="ava ch" style="background:#c4473a">M</span></div>
+            <div class="acciones" style="margin-top:4px"><span class="acc fuerte">Permitir</span><span class="acc">No</span></div>
+          </div>
+          <div class="n chico">
+            <div class="cuerpo"><div><div class="tit">Patricia te pregunta</div><div class="txt">¿Qué tono uso para el posteo?</div></div><span class="ava ch" style="background:#8a5fbf">P</span></div>
+          </div>
+          <div class="n chico">
+            <div class="cuerpo"><div><div class="tit">Sofía dejó una entrega</div><div class="txt">Informe de gastos de octubre</div></div><span class="ava ch" style="background:#2f8f83">S</span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Agrupadas, cada una con lo suyo</h3>
+        <p>Android las junta bajo «Oficina» pero cada una mantiene sus botones: el permiso se contesta sin abrir nada.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: dejar de juntarlas en uno solo</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · 8:30</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="tit">Tu mañana en la oficina</div>
+            <div class="txt">Mientras dormías: 2 entregas, 1 pregunta y 1 tarea con error. Nada urgente.</div>
+            <div class="acciones"><span class="acc fuerte">Ver el parte</span><span class="acc">Después</span></div>
+          </div>
+          <div class="silencio">Los permisos siguen llegando en el momento.</div>
+        </div>
+        <h3><b>C</b>Un resumen a la hora que elijas</h3>
+        <p>Fuera de horario, todo menos los permisos se guarda para un solo aviso a la mañana que abre el Parte del día.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: juntar lo de la noche y elegir la hora</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7. AVISO FIJO ============ -->
+  <section>
+    <h2>El aviso fijo de la conexión</h2>
+    <p>Hoy: «Avisos de la oficina · Conectada a la oficina», que Android pide mientras la app espera avisos.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="grupo-tit">Silenciadas</div>
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Conectada a alfred</span></div>
+          </div>
+        </div>
+        <h3><b>A</b>Una sola línea</h3>
+        <p>Solo dice que está conectada y a qué compu, en lo más bajo de la cortina. Ocupa lo mínimo.</p>
+        <div class="pide"><i style="background:var(--ok)"></i>Solo la app</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Conectada</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="tit">3 cosas te esperan</div>
+            <div class="txt">1 permiso · 1 pregunta · 1 entrega</div>
+            <div class="acciones"><span class="acc fuerte">Abrir Bandeja</span></div>
+          </div>
+        </div>
+        <h3><b>B</b>Que sirva de mini Bandeja</h3>
+        <p>Ya que tiene que estar, que muestre cuánto hay pendiente y se actualice solo. Sin nada pendiente, vuelve a la línea de A.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: mandar lo pendiente en cada vuelta</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Conectada</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="tit">Avisos prendidos</div>
+            <div class="txt">No molestar de 23 a 8</div>
+            <div class="acciones"><span class="acc">Pausar 1 hora</span><span class="acc">Hasta mañana</span><span class="acc">Ajustes</span></div>
+          </div>
+        </div>
+        <h3><b>C</b>Con pausa a mano</h3>
+        <p>Para una reunión o una salida: pausar sin entrar a la app. Muestra el horario de no molestar que tengas.</p>
+        <div class="pide"><i style="background:var(--progreso)"></i>App y oficina: pausar por un rato</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Los botones de cada aviso son como mucho tres: es el límite de Android. Lo marcado «solo la app» sale con un APK nuevo; lo demás necesita también que la oficina mande más datos o acepte esa respuesta.
+  </footer>
+</div>
