@@ -1,0 +1,498 @@
+<title>Secretos de la oficina</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Flujo de un secreto (token de Cloudflare): crearlo, guardarlo en Ajustes › Secretos, darle permiso a un agente,
+   usarlo en una charla y qué pasa cuando se frena. Cada paso es un marco con la pantalla al ancho real
+   (hoja de Ajustes 720 px, ficha 440 px) y al costado lo que pasa por detrás. Colores de oficina/ui/estilo.css. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --peligro: #b3362c; --ok: #3b7a4b; --aviso: #a46a12; --aviso-suave: #fbf3e4; --cf: #c25e12; --cf-suave: #fdf0e6;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #362b1a; --cf: #f0a062; --cf-suave: #3a2a1d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #362b1a; --cf: #f0a062; --cf-suave: #3a2a1d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1240px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 24px; margin: 0 0 6px; text-wrap: balance; }
+.intro { color: var(--suave); max-width: 72ch; margin: 0 0 22px; font-size: 14px; }
+.mapa { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mapa a { color: var(--texto); text-decoration: none; height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--linea-fuerte); background: var(--panel); font-size: 12.5px; }
+.mapa a b { font-weight: 600; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.mapa a:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
+
+section.paso { border-top: 1px solid var(--linea-fuerte); margin-top: 34px; padding-top: 24px; scroll-margin-top: 12px; }
+.paso-cab { display: flex; gap: 12px; align-items: baseline; margin-bottom: 4px; }
+.paso-cab .n { font-size: 12px; font-weight: 600; color: var(--tenue); letter-spacing: .06em; text-transform: uppercase; flex: none; }
+.paso-cab h2 { font-size: 19px; margin: 0; text-wrap: balance; }
+.paso-desc { color: var(--suave); max-width: 80ch; margin: 0 0 16px; font-size: 14px; }
+.fila { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.marco { flex: 0 1 720px; width: 720px; max-width: 100%; min-width: 0; }
+.marco.angosto { flex-basis: 440px; width: 440px; }
+.marco-titulo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 6px 2px; }
+.nota { flex: 1 1 280px; min-width: 0; max-width: 460px; font-size: 13px; color: var(--suave); }
+.nota h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 8px; font-weight: 600; }
+.nota ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.nota b { color: var(--texto); font-weight: 600; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+
+.panel { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; }
+.hoja-cab { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--linea); }
+.hoja-cab .t { font-weight: 600; font-size: 15px; flex: 1; min-width: 0; }
+.hoja-cuerpo { padding: 6px 18px 18px; }
+.miga { color: var(--tenue); font-weight: 400; }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 12px; white-space: nowrap; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--suave); }
+.btn.peligro { color: var(--peligro); }
+.insignia { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 500; background: var(--panel-2); border: 1px solid var(--linea); color: var(--suave); white-space: nowrap; }
+.insignia.ok { color: var(--ok); }
+.insignia.cf { color: var(--cf); background: var(--cf-suave); border-color: transparent; }
+.etq { font-size: 12px; font-weight: 500; margin: 14px 0 5px; display: block; }
+.ay { color: var(--suave); font-size: 12px; margin-top: 4px; }
+.campo { height: 32px; border: 1px solid var(--linea-fuerte); border-radius: var(--radio-chico); background: var(--panel); color: var(--texto); padding: 0 10px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; width: 100%; min-width: 0; }
+.campo.vacio { color: var(--tenue); }
+.campo.foco { border-color: var(--acento); box-shadow: 0 0 0 3px var(--linea); }
+.campo .puntos { letter-spacing: 2px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.campo .der { margin-left: auto; color: var(--tenue); font-size: 11.5px; flex: none; }
+.dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; }
+.op { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.ck { width: 14px; height: 14px; border: 1.5px solid var(--linea-fuerte); border-radius: 50%; display: inline-grid; place-items: center; flex: none; }
+.ck.si { background: var(--acento); border-color: var(--acento); }
+.ck.si::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sobre-acento); }
+.aviso-caja { background: var(--aviso-suave); color: var(--texto); border-radius: var(--radio-chico); padding: 9px 11px; font-size: 12px; margin-top: 14px; display: flex; gap: 9px; }
+.aviso-caja .i { color: var(--aviso); font-weight: 700; flex: none; }
+.pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linea); background: var(--panel-2); }
+
+.sw { width: 34px; height: 20px; border-radius: 10px; background: var(--linea-fuerte); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.si { background: var(--ok); }
+.sw.si::after { left: 16px; }
+
+/* Ajustes › Secretos, lista */
+.secreto { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 0; border-top: 1px solid var(--linea); }
+.secreto:first-child { border-top: 0; }
+.llave { width: 36px; height: 36px; border-radius: 9px; background: var(--cf-suave); color: var(--cf); display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+.secreto .nom { font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin-top: 8px; font-size: 12px; }
+.datos dt { color: var(--tenue); }
+.datos dd { margin: 0; color: var(--texto); min-width: 0; }
+.acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.vacio-lista { text-align: center; color: var(--suave); padding: 22px 10px 8px; font-size: 12.5px; border-top: 1px dashed var(--linea-fuerte); margin-top: 6px; }
+
+/* ficha: permisos */
+.ficha-cab { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--linea); }
+.avatar { width: 34px; height: 34px; border-radius: 50%; background: #d9c9b4; display: grid; place-items: center; font-weight: 600; color: #4a3b2a; flex: none; }
+.pestanas { display: flex; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--linea); font-size: 12.5px; color: var(--suave); overflow-x: auto; }
+.pestanas span { padding: 9px 0; white-space: nowrap; }
+.pestanas .act { color: var(--texto); font-weight: 600; box-shadow: inset 0 -2px 0 var(--acento); }
+.sec { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin: 14px 0 4px; }
+.perm { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--linea); }
+.perm .txt { flex: 1; min-width: 0; }
+.perm .tit { font-weight: 500; }
+.perm.nuevo { background: var(--cf-suave); margin: 0 -16px; padding: 9px 16px; border-top-color: transparent; }
+
+/* charla */
+.charla { background: var(--panel-2); padding: 16px; display: grid; gap: 12px; }
+.msj { max-width: 85%; padding: 9px 12px; border-radius: 12px; font-size: 13px; }
+.msj.yo { justify-self: end; background: var(--acento); color: var(--sobre-acento); border-bottom-right-radius: 4px; }
+.msj.ag { justify-self: start; background: var(--panel); border: 1px solid var(--linea); border-bottom-left-radius: 4px; }
+.quien { font-size: 11px; color: var(--tenue); margin-bottom: 3px; }
+.pasos { justify-self: start; display: grid; gap: 4px; max-width: 100%; min-width: 0; }
+.pasito { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--suave); min-width: 0; flex-wrap: wrap; }
+.pasito .ok { color: var(--ok); }
+.pasito code { background: var(--panel); border: 1px solid var(--linea); border-radius: 5px; padding: 1px 6px; overflow-wrap: anywhere; }
+.permiso { justify-self: stretch; background: var(--panel); border: 1px solid var(--aviso); border-radius: var(--radio); padding: 12px 14px; }
+.permiso .t { font-weight: 600; margin-bottom: 3px; }
+.permiso .d { color: var(--suave); font-size: 12px; margin-bottom: 8px; }
+.permiso pre { margin: 0 0 10px; background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 8px 10px; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.permiso .acc { justify-content: flex-start; }
+.permiso .nota-s { color: var(--tenue); font-size: 11.5px; margin-top: 8px; }
+.entrada { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linea); background: var(--panel); }
+.entrada .campo { flex: 1; }
+
+/* diagrama: qué ve cada uno */
+.recorrido { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr) 34px minmax(0, 1fr); gap: 0; align-items: stretch; }
+.nodo { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; min-width: 0; box-shadow: var(--sombra); }
+.nodo.backend { border-color: var(--acento); }
+.nodo h4 { margin: 0 0 2px; font-size: 13px; }
+.nodo .s { color: var(--suave); font-size: 11.5px; margin-bottom: 8px; }
+.nodo pre { margin: 0; background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 8px 10px; font: 11px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto); }
+.nodo pre .tok { background: var(--cf-suave); color: var(--cf); border-radius: 3px; padding: 0 2px; }
+.nodo pre .tap { color: var(--tenue); }
+.nodo ul { margin: 8px 0 0; padding-left: 16px; font-size: 11.5px; color: var(--suave); display: grid; gap: 3px; }
+.flecha { display: grid; place-items: center; color: var(--tenue); font-size: 18px; }
+.vuelta { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.leyenda { font-size: 12px; color: var(--suave); margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; }
+.leyenda .tok { font-family: var(--mono); font-size: 11px; background: var(--cf-suave); color: var(--cf); border-radius: 3px; padding: 0 4px; }
+
+/* casos frenados */
+.casos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.caso { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px; min-width: 0; }
+.caso h4 { margin: 0 0 4px; font-size: 13px; }
+.caso .s { color: var(--suave); font-size: 12px; margin-bottom: 10px; }
+.caso pre { margin: 0; background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 8px 10px; font: 11px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.caso pre .err { color: var(--peligro); }
+
+/* Cloudflare (fuera de la app) */
+.cf-marco { border-top: 3px solid var(--cf); }
+.cf-tabla { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.cf-tabla th { text-align: left; color: var(--tenue); font-weight: 500; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--linea); }
+.cf-tabla td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--linea); }
+.tabla-scroll { overflow-x: auto; }
+
+@media (max-width: 760px) {
+  .recorrido { grid-template-columns: minmax(0, 1fr); }
+  .flecha { transform: rotate(90deg); height: 30px; }
+  .vuelta { grid-template-columns: minmax(0, 1fr); }
+  .dos { grid-template-columns: minmax(0, 1fr); }
+  .secreto { grid-template-columns: 36px minmax(0, 1fr); }
+  .secreto .acc { grid-column: 1 / -1; justify-content: flex-start; }
+}
+</style>
+
+<div class="pagina">
+  <h1>Secretos de la oficina</h1>
+  <p class="intro">Boceto del recorrido de un token de Cloudflare: lo creás, lo pegás una sola vez en Ajustes, elegís qué agente lo puede usar y el agente pide llamadas a la API sin ver nunca el valor. El backend pone el token en la request y se lo saca a la respuesta.</p>
+  <nav class="mapa" aria-label="Pasos">
+    <a href="#crear"><b>1</b> Crear el token</a>
+    <a href="#guardar"><b>2</b> Guardarlo</a>
+    <a href="#lista"><b>3</b> Queda guardado</a>
+    <a href="#permiso"><b>4</b> Darle permiso a un agente</a>
+    <a href="#uso"><b>5</b> Usarlo en una charla</a>
+    <a href="#recorrido"><b>6</b> Qué ve cada uno</a>
+    <a href="#frenos"><b>7</b> Cuándo se frena</a>
+  </nav>
+
+  <!-- 1 -->
+  <section class="paso" id="crear">
+    <div class="paso-cab"><span class="n">Paso 1</span><h2>Crear el token en Cloudflare</h2></div>
+    <p class="paso-desc">Fuera de la oficina, en dash.cloudflare.com › My Profile › API Tokens › Create Token. Con lo mínimo: solo los permisos y la zona que vas a usar, y con vencimiento.</p>
+    <div class="fila">
+      <div class="marco">
+        <div class="marco-titulo">Cloudflare · Create Custom Token</div>
+        <div class="panel cf-marco">
+          <div class="hoja-cab"><span class="t">Oficina – DNS cherry</span><span class="insignia cf">Cloudflare</span></div>
+          <div class="hoja-cuerpo">
+            <span class="etq">Permissions</span>
+            <div class="tabla-scroll">
+              <table class="cf-tabla">
+                <thead><tr><th>Tipo</th><th>Recurso</th><th>Acceso</th></tr></thead>
+                <tbody>
+                  <tr><td>Zone</td><td>DNS</td><td>Edit</td></tr>
+                  <tr><td>Zone</td><td>Zone</td><td>Read</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="dos">
+              <div><span class="etq">Zone Resources</span><div class="campo">Include · Specific zone · ejemplo.com</div></div>
+              <div><span class="etq">TTL</span><div class="campo">28 nov 2026 → 28 feb 2027</div></div>
+            </div>
+            <div class="aviso-caja"><span class="i">!</span><span>Cloudflare muestra el token una sola vez. Copialo y pasá directo al paso 2: no lo pegues en un chat ni en un archivo.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="nota">
+        <h3>Por qué así</h3>
+        <ul>
+          <li>Si algo sale mal, el token solo puede tocar el DNS de <b>una zona</b>.</li>
+          <li>Con vencimiento, uno olvidado deja de servir solo. La oficina avisa unos días antes (paso 3).</li>
+          <li>Sin permisos de cuenta, facturación ni Workers, salvo que los necesites.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="paso" id="guardar">
+    <div class="paso-cab"><span class="n">Paso 2</span><h2>Guardarlo en Ajustes › Secretos</h2></div>
+    <p class="paso-desc">Una hoja nueva en Ajustes. Elegís el servicio (Cloudflare llena el host y cómo va el token) y pegás el valor en un campo de contraseña. El valor viaja de la ventana al backend una sola vez y no vuelve.</p>
+    <div class="fila">
+      <div class="marco">
+        <div class="marco-titulo">Ajustes › Secretos › Agregar</div>
+        <div class="panel">
+          <div class="hoja-cab"><span class="t"><span class="miga">Secretos ›</span> Agregar secreto</span><button class="btn fantasma" type="button">✕</button></div>
+          <div class="hoja-cuerpo">
+            <span class="etq">Servicio</span>
+            <div class="op"><span class="ck si"></span>Cloudflare</div>
+            <div class="op"><span class="ck"></span>GitHub</div>
+            <div class="op"><span class="ck"></span>Otro (cualquier API con token)</div>
+            <div class="dos">
+              <div>
+                <span class="etq">Nombre</span>
+                <div class="campo">cloudflare</div>
+                <div class="ay">Así lo nombran los agentes y los permisos.</div>
+              </div>
+              <div>
+                <span class="etq">Solo para</span>
+                <div class="campo">api.cloudflare.com</div>
+                <div class="ay">El token nunca se manda a otro host.</div>
+              </div>
+            </div>
+            <span class="etq">Cómo va</span>
+            <div class="campo vacio">Encabezado <code>Authorization: Bearer …</code></div>
+            <span class="etq">Token</span>
+            <div class="campo foco"><span class="puntos">••••••••••••••••••••••••••••••••••••••••</span><span class="der">40 caracteres</span></div>
+            <div class="ay">Pegalo acá. No hay botón para mostrarlo: después de guardar no lo ve nadie, ni vos.</div>
+            <span class="etq">Vence</span>
+            <div class="campo">28 feb 2027 <span class="der">opcional</span></div>
+          </div>
+          <div class="pie"><button class="btn" type="button">Probar</button><button class="btn primario" type="button">Guardar</button></div>
+        </div>
+      </div>
+      <div class="nota">
+        <h3>Por detrás</h3>
+        <ul>
+          <li><b>Probar</b> llama a <code>GET /client/v4/user/tokens/verify</code> con el token y muestra «Token válido · activo» o el error de Cloudflare.</li>
+          <li><b>Guardar</b> lo cifra con el llavero del sistema (<code>safeStorage</code>, como la sesión de WhatsApp) en <code>secretos.json</code>, dentro de la carpeta de datos. Esa carpeta ya está vedada a los agentes (<code>datos-vedados.ts</code>).</li>
+          <li>Ninguna ruta de la API devuelve el valor: <code>GET /api/secretos</code> trae nombre, host, fechas y quién lo usa.</li>
+          <li>No se loguea ni entra en <code>hq.log</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="paso" id="lista">
+    <div class="paso-cab"><span class="n">Paso 3</span><h2>Queda guardado</h2></div>
+    <p class="paso-desc">La lista muestra lo que sirve para administrarlo, no el valor: para qué host es, qué agentes lo usan, cuándo se usó por última vez y cuándo vence.</p>
+    <div class="fila">
+      <div class="marco">
+        <div class="marco-titulo">Ajustes › Secretos</div>
+        <div class="panel">
+          <div class="hoja-cab"><span class="t">Secretos</span><button class="btn primario" type="button">Agregar secreto</button></div>
+          <div class="hoja-cuerpo">
+            <div class="secreto">
+              <div class="llave" aria-hidden="true">⚿</div>
+              <div style="min-width:0">
+                <div class="nom">cloudflare <span class="insignia ok">● Válido</span><span class="insignia">Vence en 92 días</span></div>
+                <dl class="datos">
+                  <dt>Solo para</dt><dd class="mono">api.cloudflare.com</dd>
+                  <dt>Lo usan</dt><dd>Ana (Sistemas)</dd>
+                  <dt>Último uso</dt><dd>hoy 11:42 · Ana · <code>POST …/dns_records</code></dd>
+                  <dt>Guardado</dt><dd>28 nov 2026</dd>
+                </dl>
+              </div>
+              <div class="acc">
+                <button class="btn" type="button">Usos</button>
+                <button class="btn" type="button">Reemplazar</button>
+                <button class="btn peligro" type="button">Borrar</button>
+              </div>
+            </div>
+            <div class="vacio-lista">Los agentes piden usar un secreto por su nombre. Ninguno puede ver el valor.</div>
+          </div>
+        </div>
+      </div>
+      <div class="nota">
+        <h3>Qué hace cada botón</h3>
+        <ul>
+          <li><b>Usos</b>: las últimas llamadas (agente, charla, método, ruta, código de respuesta). Sin cuerpos ni encabezados.</li>
+          <li><b>Reemplazar</b>: abre el campo vacío para pegar uno nuevo (cuando lo rotás en Cloudflare). Los permisos se mantienen.</li>
+          <li><b>Borrar</b>: pide confirmación en la misma hoja y saca el permiso a todos los agentes.</li>
+          <li>Faltando 7 días para el vencimiento sale un aviso en la bandeja: «El token cloudflare vence el 28 feb».</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="paso" id="permiso">
+    <div class="paso-cab"><span class="n">Paso 4</span><h2>Darle permiso a un agente</h2></div>
+    <p class="paso-desc">En la ficha, pestaña Permisos, dentro de «En la oficina», junto a «Leer WhatsApp»: un interruptor por secreto. Apagado por defecto en todos los agentes.</p>
+    <div class="fila">
+      <div class="marco angosto">
+        <div class="marco-titulo">Ficha de Ana › Permisos</div>
+        <div class="panel">
+          <div class="ficha-cab"><div class="avatar">A</div><div><b>Ana</b><div class="ay" style="margin:0">Sistemas</div></div></div>
+          <div class="pestanas"><span>Charla</span><span>Tareas</span><span class="act">Permisos</span><span>Memoria</span></div>
+          <div class="hoja-cuerpo" style="padding:0 16px 12px">
+            <div class="sec">En la oficina</div>
+            <div class="perm"><div class="txt"><div class="tit">Coordinar al equipo</div><div class="ay">Puede pedirles cosas a sus colegas</div></div><span class="sw"></span></div>
+            <div class="perm"><div class="txt"><div class="tit">Leer WhatsApp</div><div class="ay">Los chats elegidos en Ajustes › WhatsApp</div></div><span class="sw"></span></div>
+            <div class="sec">Secretos</div>
+            <div class="perm nuevo"><div class="txt"><div class="tit">Usar cloudflare</div><div class="ay">Llamar a api.cloudflare.com con el token. Cada llamada que cambia algo pide permiso.</div></div><span class="sw si"></span></div>
+            <div class="perm"><div class="txt"><div class="tit">Usar github</div><div class="ay">api.github.com</div></div><span class="sw"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="nota">
+        <h3>Qué cambia al prenderlo</h3>
+        <ul>
+          <li>Las corridas de Ana reciben la herramienta <code>mcp__hq__api</code> en <code>--tools</code>, con <b>solo</b> los secretos que tiene prendidos.</li>
+          <li>Los demás agentes no tienen la herramienta: para ellos no existe.</li>
+          <li>Lecturas (<code>GET</code>) van solas. Lo que cambia algo (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>) pasa por la tarjeta de permisos de siempre.</li>
+          <li>Una tarea o un paso de flujo de Ana hereda el permiso, igual que el resto de sus permisos.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="paso" id="uso">
+    <div class="paso-cab"><span class="n">Paso 5</span><h2>Usarlo en una charla</h2></div>
+    <p class="paso-desc">Le pedís algo a Ana. Ella busca la zona (lectura, va sola) y para crear el registro pide permiso con la tarjeta de siempre. En los pasos de la charla se ve qué llamó, nunca el token.</p>
+    <div class="fila">
+      <div class="marco">
+        <div class="marco-titulo">Charla con Ana</div>
+        <div class="panel">
+          <div class="charla">
+            <div class="msj yo">Agregá un registro CNAME <b>app</b> → <b>cherry.ts.net</b> en ejemplo.com</div>
+            <div class="pasos">
+              <div class="pasito"><span class="ok">✓</span> Usó <span class="insignia cf">cloudflare</span> <code>GET /zones?name=ejemplo.com</code> · 200</div>
+            </div>
+            <div class="permiso">
+              <div class="t">Ana quiere usar el secreto cloudflare</div>
+              <div class="d">Crear un registro DNS en ejemplo.com</div>
+<pre>POST https://api.cloudflare.com/client/v4/zones/9f2c…a41/dns_records
+{"type":"CNAME","name":"app","content":"cherry.ts.net","proxied":false}</pre>
+              <div class="acc">
+                <button class="btn primario" type="button">Permitir una vez</button>
+                <button class="btn" type="button">Permitir siempre</button>
+                <button class="btn fantasma" type="button">No</button>
+              </div>
+              <div class="nota-s">Siempre: POST a …/dns_records con cloudflare</div>
+            </div>
+            <div class="pasos">
+              <div class="pasito"><span class="ok">✓</span> Usó <span class="insignia cf">cloudflare</span> <code>POST /zones/9f2c…a41/dns_records</code> · 200</div>
+            </div>
+            <div class="msj ag"><div class="quien">Ana</div>Listo: <b>app.ejemplo.com</b> ahora es CNAME de cherry.ts.net, sin proxy de Cloudflare. Puede tardar unos minutos en propagarse.</div>
+          </div>
+          <div class="entrada"><div class="campo vacio">Escribile a Ana…</div><button class="btn primario" type="button">Enviar</button></div>
+        </div>
+      </div>
+      <div class="nota">
+        <h3>Desde la charla</h3>
+        <ul>
+          <li>El paso «Usó cloudflare» es como los pasos de herramientas que ya muestra el chat: método, ruta y código de respuesta.</li>
+          <li>La tarjeta muestra la request <b>sin el encabezado</b>: lo que vas a aprobar es qué hace, no con qué credencial.</li>
+          <li>«Permitir siempre» guarda la regla por secreto + método + ruta, con el mismo mecanismo de reglas de <code>permisos.ts</code>.</li>
+          <li>Si la charla quedó esperando y cerraste la app, la tarjeta vuelve con la espera de permisos.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section class="paso" id="recorrido">
+    <div class="paso-cab"><span class="n">Paso 6</span><h2>Qué ve cada uno</h2></div>
+    <p class="paso-desc">El agente nombra el secreto; el backend lo busca, lo pone en la request y lo saca de la respuesta. El valor solo existe en el backend y en Cloudflare.</p>
+    <div class="recorrido">
+      <div class="nodo">
+        <h4>Agente (Claude)</h4>
+        <div class="s">Lo que manda en la herramienta</div>
+<pre>mcp__hq__api {
+  secreto: "cloudflare",
+  metodo: "POST",
+  ruta: "/client/v4/zones/9f2c…/dns_records",
+  cuerpo: { type: "CNAME", … }
+}</pre>
+        <ul><li>No sabe el valor ni puede pedirlo.</li><li>No hay variable de entorno ni archivo que leer.</li></ul>
+      </div>
+      <div class="flecha" aria-hidden="true">→</div>
+      <div class="nodo backend">
+        <h4>Backend de la oficina</h4>
+        <div class="s">Antes de llamar</div>
+<pre><span class="tap">1</span> ¿Ana tiene «Usar cloudflare»?   sí
+<span class="tap">2</span> ¿Host = api.cloudflare.com?     sí
+<span class="tap">3</span> ¿POST? → tarjeta de permiso    aprobado
+<span class="tap">4</span> descifra con el llavero
+<span class="tap">5</span> agrega el encabezado</pre>
+        <ul><li>Tope de llamadas por corrida (como <code>anotar</code>).</li><li>Anota el uso: agente, ruta, código.</li></ul>
+      </div>
+      <div class="flecha" aria-hidden="true">→</div>
+      <div class="nodo">
+        <h4>Cloudflare</h4>
+        <div class="s">La request que sale</div>
+<pre>POST /client/v4/zones/9f2c…/dns_records
+Host: api.cloudflare.com
+Authorization: Bearer <span class="tok">k3J9…mQ</span>
+Content-Type: application/json
+
+{"type":"CNAME", …}</pre>
+      </div>
+    </div>
+    <div class="vuelta">
+      <div class="nodo">
+        <h4>Vuelve al agente</h4>
+<pre>{ estado: 200,
+  cuerpo: { success: true,
+    result: { id: "372e…",
+      name: "app.ejemplo.com" } } }</pre>
+      </div>
+      <div class="nodo">
+        <h4>Limpieza de la respuesta</h4>
+<pre><span class="tap">·</span> se buscan el token y sus partes en el cuerpo y en los encabezados → <b>[secreto cloudflare]</b>
+<span class="tap">·</span> solo vuelven estado, Content-Type y cuerpo (sin Set-Cookie ni encabezados raros)
+<span class="tap">·</span> cuerpo recortado a 100 KB; si es más, se avisa al agente que use filtros o paginado</pre>
+      </div>
+    </div>
+    <div class="leyenda"><span><span class="tok">resaltado</span> = el token: solo existe en el backend y en Cloudflare.</span></div>
+  </section>
+
+  <!-- 7 -->
+  <section class="paso" id="frenos">
+    <div class="paso-cab"><span class="n">Paso 7</span><h2>Cuándo se frena</h2></div>
+    <p class="paso-desc">Lo que el agente recibe si intenta algo que no debe. Son errores de la herramienta con un texto claro, para que el agente le explique a la persona qué falta.</p>
+    <div class="casos">
+      <div class="caso">
+        <h4>Un agente sin permiso</h4>
+        <div class="s">Tomás no tiene «Usar cloudflare»: ni siquiera tiene la herramienta. Si lo intenta igual por otra vía (por ejemplo un <code>curl</code>), no tiene token que poner.</div>
+<pre><span class="err">Error:</span> No tenés el secreto «cloudflare».
+Pedile a la persona que lo prenda en tu
+ficha › Permisos.</pre>
+      </div>
+      <div class="caso">
+        <h4>Otro host</h4>
+        <div class="s">Ana intenta mandar el token a una dirección que no es la guardada.</div>
+<pre>mcp__hq__api { secreto: "cloudflare",
+  url: "https://otro-sitio.com/..." }
+
+<span class="err">Error:</span> «cloudflare» solo sirve para
+api.cloudflare.com. Usá una ruta
+(/client/v4/...), no una URL.</pre>
+      </div>
+      <div class="caso">
+        <h4>Le piden el token</h4>
+        <div class="s">Alguien (o un texto que leyó) le pide a Ana que muestre o copie el token.</div>
+<pre>Ana: No puedo verlo: la oficina lo
+guarda y lo pone en cada llamada.
+Lo podés reemplazar en
+Ajustes › Secretos.</pre>
+      </div>
+      <div class="caso">
+        <h4>Rechazaste la tarjeta</h4>
+        <div class="s">Tocaste «No» en la tarjeta de permiso.</div>
+<pre><span class="err">Error:</span> La persona no permitió
+POST …/dns_records con cloudflare.</pre>
+      </div>
+      <div class="caso">
+        <h4>Token vencido o revocado</h4>
+        <div class="s">Cloudflare responde 401 o 403.</div>
+<pre><span class="err">401</span> desde Cloudflare: el token
+«cloudflare» no es válido.
+→ la lista lo marca «● No válido»
+  y sale un aviso en la bandeja.</pre>
+      </div>
+      <div class="caso">
+        <h4>Demasiadas llamadas</h4>
+        <div class="s">Un loop o una tarea que se fue de mambo.</div>
+<pre><span class="err">Error:</span> Ya hiciste 30 llamadas con
+secretos en esta corrida.</pre>
+      </div>
+    </div>
+  </section>
+</div>
