@@ -84,7 +84,7 @@ ol.pasos b { font-weight: inherit; }
 .flu-selector-fila > .btn { flex: none; }
 .flu-selector-fila > .btn.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
 .flu-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-bottom: 4px; }
-.flu-pasos-ed { gap: 10px; }
+.flu-pasos-ed { gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .flu-paso-ed { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); padding: 6px; }
 .flu-paso-cab { border-color: transparent; background: transparent; padding: 2px; flex-wrap: nowrap; }
 .flu-paso-cab { align-items: center; gap: 6px; cursor: pointer; border-radius: var(--radio-chico); }
@@ -119,10 +119,26 @@ ol.pasos b { font-weight: inherit; }
 .flu-paso-form .fila-campo { margin-bottom: 0; }
 .flu-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .flu-previos { display: flex; flex-wrap: wrap; gap: 6px; }
+.flu-paso-acc { display: none; gap: 6px; flex-wrap: wrap; }
 
 /* ---------- ancho angosto ---------- */
 @media (max-width: 640px) {
   .flu-dos { grid-template-columns: 1fr; }
+}
+/* ---------- celular: el editor de flujos ---------- */
+@media (max-width: 720px) {
+  .flu-selector { display: none; }   /* se entra desde un flujo de Trabajo: la cabecera dice cuál */
+  .derecho[data-modo="flujos-editor"] .der-cab .der-ico,
+  .derecho[data-modo="flujos-editor"] .der-cab .cerrar-panel { display: none; }   /* «‹ Trabajo» alcanza */
+  .flu-linea { margin-left: 6px; padding-left: 18px; }
+  .flu-linea .flu-paso-ed::before { left: -26px; }
+  .flu-mas-c { left: -29px; }
+  .flu-mas { min-height: 36px; }
+  .flu-paso-cab { min-height: 44px; }
+  .flu-paso-cab .btn.icono { display: none; }   /* subir, bajar y quitar van dentro del paso abierto */
+  .flu-paso-acc { display: flex; }
+  .flu-paso-acc .btn { height: 34px; }
+  .flu-paso-tag { display: none; }
 }
 
 /* intento: acciones, en vivo y consultas a colegas */

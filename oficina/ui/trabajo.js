@@ -126,7 +126,7 @@ App.Trabajo = (function () {
     var sa = App.secretaria && App.secretaria();
     var items = [
       { texto: 'Nueva tarea', icono: 'reloj', nota: 'Un agente hace algo solo, una vez o cada tanto', accion: function () { nuevaTarea(); } },
-      { texto: 'Nuevo flujo', icono: 'flujo', nota: App.movil ? (sa ? 'Se lo pedís a ' + sa.nombre + ' y lo aprobás' : 'Se arman desde la compu') : 'Pasos que van de un agente a otro', accion: nuevoFlujo },
+      { texto: 'Nuevo flujo', icono: 'flujo', nota: 'Pasos que van de un agente a otro', accion: nuevoFlujo },
       '-',
       { texto: 'Correr un flujo…', icono: 'enviar', accion: function () { App.Flujos.nueva(); } }
     ];
@@ -134,12 +134,8 @@ App.Trabajo = (function () {
     App.menu(ancla, items, 'menu-trabajo');
   }
   function nuevaTarea(pre) { App.Tareas.nueva(pre || {}, recargar); }
-  /* en la compu, el editor de flujos; en el celular el editor no está: se le pide a la secretaría (lo propone y lo aprobás) */
-  function nuevoFlujo() {
-    if (!App.movil) { App.Flujos.editor(null); return; }
-    if (App.secretaria && App.secretaria()) App.pedirleASecretaria();
-    else App.aviso('Los flujos se arman desde la compu.');
-  }
+  /* el editor de flujos (en la compu y en el celular), con un flujo vacío */
+  function nuevoFlujo() { App.Flujos.editor(null); }
 
   /* ---------------- pintar ---------------- */
   function pintar() {
@@ -260,8 +256,7 @@ App.Trabajo = (function () {
     var sub = n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.descripcion ? ' · ' + f.descripcion : '');
     return App.filaDecision({
       marca: marcaFlujo(), titulo: f.nombre, sub: sub, clase: 'flu-def trab-flujo',
-      /* en el celular los flujos se corren; editarlos es cosa de la compu */
-      alTocar: function () { if (App.movil) { if (activo) App.Flujos.nueva(f.id); } else App.Flujos.editor(f.id); },
+      alTocar: function () { App.Flujos.editor(f.id); },
       estado: activo ? null : h('span.insignia', 'Pausado'),
       principal: activo ? h('button.btn.chico', { onclick: function () { App.Flujos.nueva(f.id); } }, App.icono('enviar'), 'Correr') : null,
       mas: accionesFlujo(f)
@@ -270,7 +265,7 @@ App.Trabajo = (function () {
   function accionesFlujo(f) {
     var activo = f.activo !== false, mas = [];
     if (activo) mas.push({ texto: 'Correr…', icono: 'enviar', accion: function () { App.Flujos.nueva(f.id); } });
-    if (!App.movil) mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Flujos.editor(f.id); } });
+    mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Flujos.editor(f.id); } });
     mas.push({ texto: 'Ver sus corridas', icono: 'flujo', accion: function () { App.Flujos.abrir('todas'); } });
     mas.push('-', { texto: 'Borrar…', icono: 'papelera', peligro: true, accion: function () { App.Flujos.borrar(f, recargar); } });
     return mas;

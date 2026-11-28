@@ -98,7 +98,7 @@ App.Nav = (function () {
       { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
     App.menu(ancla, items);
   }
-  /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, editar flujos, Creador) es de la compu */
+  /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, Creador) es de la compu */
   function menuMasMovil(ancla) {
     var items = [
       { texto: 'Archivos', icono: 'carpeta', accion: function () { ir('#/archivos'); } },
@@ -113,7 +113,6 @@ App.Nav = (function () {
   function deLaCompu(r) {
     if (r.sec === 'oficina') return true;
     if (r.sec === 'equipo' && ['departamentos', 'contratar', 'creador', 'nueva-reunion'].indexOf(r.a) >= 0) return true;
-    if (r.sec === 'trabajo' && r.a === 'flujos' && r.b === 'editar') return true;
     return false;
   }
 
@@ -200,6 +199,17 @@ App.Nav = (function () {
   /* `traer`: la ruta llegó de afuera o se volvió a pedir (un aviso, tocar Hoy estando en Hoy): lo ya abierto se pone al día */
   function aplicar(traer) {
     var r = leer(), m = App.modoDerecho();
+    /* salir del editor de flujos con cambios sin guardar (la barra, el riel, Atrás): primero se pregunta */
+    if (m === 'flujos-editor' && App.Flujos.hayCambios() && !(r.sec === 'trabajo' && r.a === 'flujos' && r.b === 'editar')) {
+      var destino = location.hash;
+      empujar(rutaDe('flujos-editor'));
+      App.confirmar('Descartar los cambios', 'Tenés cambios sin guardar en este flujo.', 'Descartar').then(function (si) {
+        if (!si) return;
+        App.Flujos.descartarCambios();
+        ir(destino);
+      });
+      return;
+    }
     aplicando = true;
     try {
       /* #/compartir: lo que llegó desde «Compartir» de otra app (sw.js); se elige qué hacer en una hoja, sobre la Bandeja */
