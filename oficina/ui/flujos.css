@@ -114,12 +114,43 @@ ol.pasos b { font-weight: inherit; }
 .flu-paso-final.elegido::before { background: var(--acento); border-color: var(--acento); }
 .flu-paso-final.sin-flujo { border-style: dashed; background: transparent; }
 .flu-paso-tag { flex: none; font-size: 11px; color: var(--suave); background: var(--panel); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
-.flu-num { flex: none; width: 22px; text-align: right; color: var(--suave); }
+.flu-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--relleno, var(--panel)); color: var(--texto);
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; }
 .flu-paso-form { padding: 8px 6px 6px; display: grid; gap: 10px; }
 .flu-paso-form .fila-campo { margin-bottom: 0; }
 .flu-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .flu-previos { display: flex; flex-wrap: wrap; gap: 6px; }
 .flu-paso-acc { display: none; gap: 6px; flex-wrap: wrap; }
+
+/* «Descripción del proceso» y «Proponer pasos» (arriba de todo) */
+.flu-proceso-zona { margin-bottom: 18px; }
+.flu-proceso-zona .ayuda { margin-bottom: 6px; }
+textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; resize: vertical; }
+.flu-proceso-acc { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.flu-proceso-acc .vacio.cargando { display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; font-size: 12px; }
+.flu-proceso-zona > .error-txt { margin-top: 6px; }
+.flu-tit-pasos { margin-top: 6px; }
+.flu-linea + .flu-tit-pasos { margin-top: 18px; }
+.flu-propuesto { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 8px 12px; border-radius: var(--radio);
+  background: var(--panel-2); color: var(--suave); font-size: 12px; }
+.flu-propuesto svg { width: 14px; height: 14px; flex: none; color: var(--texto); }
+/* lo que te toca: un paso tuyo y uno que espera tu OK */
+.flu-paso-quien.vos { color: var(--aviso); font-weight: 500; }
+.flu-paso-quien.vos svg { width: 13px; height: 13px; }
+.flu-paso-ed.vos .flu-num, .flu-paso-ed.aprueba .flu-num { background: color-mix(in srgb, var(--aviso) 18%, transparent); color: var(--aviso); }
+.flu-linea .flu-paso-ed.vos::before, .flu-linea .flu-paso-ed.aprueba::before { border-color: var(--aviso); }
+.flu-paso-ok { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--aviso); }
+.flu-paso-ok svg { width: 12px; height: 12px; }
+/* detalles en cajas agrupadas */
+.flu-grupo { margin-top: 8px; }
+.flu-grupo .grupo-form-caja { margin-bottom: 10px; }
+.flu-grupo .gf-campo { width: 100%; }
+.flu-grupo-chips .gf-fila { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.flu-grupo-chips .gf-etq { padding-top: 4px; }
+.flu-grupo .chips-ed { justify-content: flex-end; }
+.flu-datos .chip-txt { cursor: pointer; }
+.flu-datos .chip-txt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: 4px; }
+.flu-datos .chip.oblig { font-weight: 600; }
 
 /* ---------- ancho angosto ---------- */
 @media (max-width: 640px) {
@@ -139,6 +170,11 @@ ol.pasos b { font-weight: inherit; }
   .flu-paso-acc { display: flex; }
   .flu-paso-acc .btn { height: 34px; }
   .flu-paso-tag { display: none; }
+  .flu-paso-entrega { display: none; }   /* número, nombre y quién: el resto, adentro del paso */
+  .flu-grupo-chips .gf-fila { flex-direction: column; align-items: stretch; gap: 6px; }
+  .flu-grupo-chips .gf-etq { padding-top: 0; }
+  .flu-grupo .chips-ed { justify-content: flex-start; }
+  textarea.flu-proceso { font-size: 16px; }   /* iOS no hace zoom al escribir */
 }
 
 /* intento: acciones, en vivo y consultas a colegas */
