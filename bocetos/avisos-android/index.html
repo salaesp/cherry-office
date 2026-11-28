@@ -95,6 +95,27 @@
   .burbuja::after { content: "2"; position: absolute; top: -3px; right: -3px; width: 20px; height: 20px; border-radius: 50%; background: var(--peligro); color: #fff; font-size: 11px; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--aviso-2); }
   .burbuja-globo { position: absolute; right: 76px; top: 52px; max-width: 62%; background: var(--aviso); border-radius: 16px 16px 4px 16px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
   .silencio { font-size: 12px; color: var(--suave); padding: 4px 6px 0; }
+  /* un solo formato: lo que manda la oficina → cómo se ve en Android y en la web */
+  .formato { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; padding-top: 18px; border-top: 1px solid var(--linea); margin-top: 6px; }
+  .formato:first-of-type { border-top: 0; }
+  .col { display: grid; gap: 8px; min-width: 0; }
+  .col > b { font-size: 12px; letter-spacing: .06em; color: var(--suave); text-transform: uppercase; }
+  .json { font: 12px/1.5 var(--mono); background: var(--aviso); border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; margin: 0; overflow-x: auto; white-space: pre; color: var(--texto); }
+  .json .k { color: var(--progreso); } .json .s { color: var(--ok); } .json .c { color: var(--suave); }
+  .flujo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--suave); grid-column: 1 / -1; }
+  .flujo .paso { background: var(--aviso); border: 1px solid var(--linea); border-radius: 12px; padding: 7px 10px; color: var(--texto); min-width: 0; }
+  .flujo .paso code { font: 12px var(--mono); }
+  .flujo .sig { color: var(--suave); }
+  .chrome-ico { width: 22px; height: 22px; border-radius: 50%; flex: none; background: conic-gradient(#db4437 0 33%, #f4b400 0 66%, #0f9d58 0); position: relative; }
+  .chrome-ico::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #4285f4; box-shadow: 0 0 0 2px #fff; }
+  .logo-grande { width: 40px; height: 40px; border-radius: 10px; background: var(--acento); display: grid; place-items: center; flex: none; }
+  .logo-grande svg { width: 24px; height: 24px; fill: var(--sobre-acento); }
+  .nota { font-size: 12.5px; color: var(--suave); }
+  .tabla { overflow-x: auto; }
+  .tabla table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 13.5px; }
+  .tabla th, .tabla td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  .tabla th { font-size: 12px; color: var(--suave); font-weight: 600; letter-spacing: .04em; }
+  @media (max-width: 860px) { .formato { grid-template-columns: 1fr; } }
   footer { padding-top: 36px; color: var(--suave); font-size: 13px; max-width: 72ch; }
   @media (max-width: 420px) { .tres { grid-template-columns: 1fr; } }
 </style>
@@ -115,6 +136,186 @@
       <span class="chip"><i class="ofi"></i>También hay que tocar la oficina</span>
     </div>
   </header>
+
+  <!-- ============ 0. UN SOLO FORMATO ============ -->
+  <section id="formato">
+    <h2>Un solo formato: la oficina arma el aviso, la app solo lo dibuja</h2>
+    <p>La oficina manda el aviso completo, con sus botones. La app de Android y la web lo dibujan sin saber de qué se trata, y cada toque vuelve a la oficina, que hace lo que corresponde. Un aviso o un botón nuevo se agrega solo en la oficina.</p>
+
+    <!-- permiso -->
+    <div class="formato">
+      <div class="col">
+        <b>Lo que manda la oficina</b>
+<pre class="json">{
+  <span class="k">"id"</span>: <span class="s">"permiso-p91"</span>,
+  <span class="k">"titulo"</span>: <span class="s">"Marce quiere subir cambios a GitHub"</span>,
+  <span class="k">"texto"</span>: <span class="s">"En la carpeta «sitio-prospera»"</span>,
+  <span class="k">"detalle"</span>: <span class="s">"git push origin main"</span>,
+  <span class="k">"agente"</span>: { <span class="k">"nombre"</span>: <span class="s">"Marce"</span>, <span class="k">"color"</span>: <span class="s">"#c4473a"</span> },
+  <span class="k">"abrir"</span>: <span class="s">"#/bandeja/hoy"</span>,
+  <span class="k">"acciones"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"una_vez"</span>, <span class="k">"titulo"</span>: <span class="s">"Una vez"</span>, <span class="k">"fuerte"</span>: true },
+    { <span class="k">"id"</span>: <span class="s">"siempre"</span>, <span class="k">"titulo"</span>: <span class="s">"Siempre"</span> },
+    { <span class="k">"id"</span>: <span class="s">"rechazar"</span>, <span class="k">"titulo"</span>: <span class="s">"No"</span> }
+  ]
+}</pre>
+      </div>
+      <div class="col">
+        <b>En la app de Android</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Marce · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Marce quiere subir cambios a GitHub</div>
+              <div class="txt">En la carpeta «sitio-prospera»</div>
+              <div class="cod">git push origin main</div>
+            </div><span class="ava" style="background:#c4473a">M</span></div>
+            <div class="acciones"><span class="acc fuerte">Una vez</span><span class="acc">Siempre</span><span class="acc">No</span></div>
+          </div>
+        </div>
+        <div class="nota">Los tres botones, el detalle en letra de código y el color del agente.</div>
+      </div>
+      <div class="col">
+        <b>En la web (Chrome, iPhone)</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="chrome-ico"></span><span>Chrome · alfred… · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Marce quiere subir cambios a GitHub</div>
+              <div class="txt">En la carpeta «sitio-prospera» · git push origin main</div>
+            </div><span class="logo-grande"><svg><use href="#edificio"/></svg></span></div>
+            <div class="acciones"><span class="acc">Una vez</span><span class="acc">Siempre</span></div>
+          </div>
+        </div>
+        <div class="nota">Chrome muestra solo los dos primeros botones; para decir que no, se toca el aviso y se abre la Bandeja.</div>
+      </div>
+      <div class="flujo">
+        <span class="paso">Tocás <b>Siempre</b></span><span class="sig">→</span>
+        <span class="paso">La app manda <code>POST /api/push/accion {"aviso":"permiso-p91","accion":"siempre"}</code></span><span class="sig">→</span>
+        <span class="paso">La oficina contesta el permiso p91 con «siempre», como la Bandeja</span><span class="sig">→</span>
+        <span class="paso">El aviso se cierra</span>
+      </div>
+    </div>
+
+    <!-- entrega -->
+    <div class="formato">
+      <div class="col">
+        <b>Lo que manda la oficina</b>
+<pre class="json">{
+  <span class="k">"id"</span>: <span class="s">"entrega-e17"</span>,
+  <span class="k">"titulo"</span>: <span class="s">"Sofía terminó «Informe de gastos de octubre»"</span>,
+  <span class="k">"texto"</span>: <span class="s">"Los gastos subieron un 12 % contra septiembre…"</span>,
+  <span class="k">"agente"</span>: { <span class="k">"nombre"</span>: <span class="s">"Sofía"</span>, <span class="k">"color"</span>: <span class="s">"#2f8f83"</span> },
+  <span class="k">"abrir"</span>: <span class="s">"#/bandeja/hoy"</span>,
+  <span class="k">"acciones"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"visto"</span>, <span class="k">"titulo"</span>: <span class="s">"Marcar como visto"</span> },
+    { <span class="k">"id"</span>: <span class="s">"cambios"</span>, <span class="k">"titulo"</span>: <span class="s">"Pedir cambios"</span>,
+      <span class="k">"escribir"</span>: <span class="s">"¿Qué cambiarías?"</span> }
+  ]
+}</pre>
+      </div>
+      <div class="col">
+        <b>En la app de Android</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Sofía · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Sofía terminó «Informe de gastos de octubre»</div>
+              <div class="txt">Los gastos subieron un 12 % contra septiembre…</div>
+            </div><span class="ava" style="background:#2f8f83">S</span></div>
+            <div class="responder escrito"><span>Sumá noviembre también</span><span class="env"><svg><use href="#enviar"/></svg></span></div>
+          </div>
+        </div>
+        <div class="nota">Al tocar «Pedir cambios» aparece el campo con «¿Qué cambiarías?»; acá ya se escribió.</div>
+      </div>
+      <div class="col">
+        <b>En la web (Chrome, iPhone)</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="chrome-ico"></span><span>Chrome · alfred… · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Sofía terminó «Informe de gastos de octubre»</div>
+              <div class="txt">Los gastos subieron un 12 % contra septiembre…</div>
+            </div><span class="logo-grande"><svg><use href="#edificio"/></svg></span></div>
+            <div class="acciones"><span class="acc">Marcar como visto</span><span class="acc">Pedir cambios</span></div>
+          </div>
+        </div>
+        <div class="nota">En la web no se puede escribir en el aviso: «Pedir cambios» abre la entrega en la Bandeja.</div>
+      </div>
+      <div class="flujo">
+        <span class="paso">Escribís y mandás</span><span class="sig">→</span>
+        <span class="paso"><code>{"aviso":"entrega-e17","accion":"cambios","texto":"Sumá noviembre también"}</code></span><span class="sig">→</span>
+        <span class="paso">La oficina le devuelve la entrega a Sofía con ese pedido (ya existe)</span>
+      </div>
+    </div>
+
+    <!-- pregunta -->
+    <div class="formato">
+      <div class="col">
+        <b>Lo que manda la oficina</b>
+<pre class="json">{
+  <span class="k">"id"</span>: <span class="s">"pregunta-t42"</span>,
+  <span class="k">"titulo"</span>: <span class="s">"Patricia te pregunta"</span>,
+  <span class="k">"texto"</span>: <span class="s">"¿Qué tono uso para el posteo de lanzamiento?"</span>,
+  <span class="k">"agente"</span>: { <span class="k">"nombre"</span>: <span class="s">"Patricia"</span>, <span class="k">"color"</span>: <span class="s">"#8a5fbf"</span> },
+  <span class="k">"abrir"</span>: <span class="s">"#/equipo/patricia"</span>,
+  <span class="k">"acciones"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"opcion-0"</span>, <span class="k">"titulo"</span>: <span class="s">"Formal"</span> },
+    { <span class="k">"id"</span>: <span class="s">"opcion-1"</span>, <span class="k">"titulo"</span>: <span class="s">"Cercano"</span> },
+    { <span class="k">"id"</span>: <span class="s">"opcion-2"</span>, <span class="k">"titulo"</span>: <span class="s">"Divertido"</span> }
+  ]
+}</pre>
+      </div>
+      <div class="col">
+        <b>En la app de Android</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Patricia · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Patricia te pregunta</div>
+              <div class="txt">¿Qué tono uso para el posteo de lanzamiento?</div>
+            </div><span class="ava" style="background:#8a5fbf">P</span></div>
+            <div class="acciones"><span class="acc">Formal</span><span class="acc">Cercano</span><span class="acc">Divertido</span></div>
+          </div>
+        </div>
+        <div class="nota">Si la pregunta tiene más de tres opciones, van las primeras dos y «Ver todas».</div>
+      </div>
+      <div class="col">
+        <b>En la web (Chrome, iPhone)</b>
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="chrome-ico"></span><span>Chrome · alfred… · ahora</span><span class="flecha"><svg><use href="#arriba"/></svg></span></div>
+            <div class="cuerpo"><div>
+              <div class="tit">Patricia te pregunta</div>
+              <div class="txt">¿Qué tono uso para el posteo de lanzamiento?</div>
+            </div><span class="logo-grande"><svg><use href="#edificio"/></svg></span></div>
+            <div class="acciones"><span class="acc">Formal</span><span class="acc">Cercano</span></div>
+          </div>
+        </div>
+        <div class="nota">Las otras opciones, tocando el aviso: abre la charla con Patricia.</div>
+      </div>
+      <div class="flujo">
+        <span class="paso">Tocás <b>Cercano</b></span><span class="sig">→</span>
+        <span class="paso"><code>{"aviso":"pregunta-t42","accion":"opcion-1"}</code></span><span class="sig">→</span>
+        <span class="paso">La oficina anota la respuesta y le escribe «Elijo: Cercano» a Patricia en la charla</span>
+      </div>
+    </div>
+
+    <div class="formato" style="grid-template-columns:1fr">
+      <div class="col">
+        <b>Qué queda en cada lado</b>
+        <div class="tabla"><table>
+          <thead><tr><th>Dónde</th><th>Qué tiene</th><th>Cuándo cambia</th></tr></thead>
+          <tbody>
+            <tr><td><b>Oficina</b> (push.ts)</td><td>Arma cada tipo de aviso y traduce cada toque a lo que ya existe (permisos, entregas, preguntas)</td><td>Cada vez que querés un aviso o un botón nuevo</td></tr>
+            <tr><td><b>App de Android</b></td><td>Dibuja título, texto, detalle, agente, hasta tres botones y el campo para escribir; manda el toque</td><td>Una vez</td></tr>
+            <tr><td><b>Web</b> (sw.js)</td><td>El mismo dibujo, con dos botones y sin campo para escribir</td><td>Una vez</td></tr>
+            <tr><td><b>Interfaz de la oficina</b></td><td>Nada</td><td>No cambia</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
 
   <!-- ============ 1. PERMISOS ============ -->
   <section>
