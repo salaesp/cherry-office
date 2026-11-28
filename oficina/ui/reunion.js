@@ -282,7 +282,7 @@
       var txt = h('textarea.campo.reunion-txt', { rows: 1, maxlength: 5000,
         placeholder: r.estado === 'en_curso' ? 'Escribile a la reunión: lo van a tener en cuenta en lo que sigue…' : 'Escribile a la reunión: responden en una ronda más…' });
       txt.value = borrador[r.id] || '';
-      var mandar = h('button.btn.primario.icono', { title: 'Enviar (Enter)', disabled: cerrando, onclick: enviar }, App.icono('enviar'));
+      var mandar = h('button.btn.primario.icono', { title: 'Enviar (Enter)', disabled: cerrando, onmousedown: function (e) { e.preventDefault(); }, onclick: enviar }, App.icono('enviar'));
       function alto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
       txt.addEventListener('input', function () { borrador[r.id] = txt.value; alto(); });
       txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); enviar(); } });

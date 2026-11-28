@@ -524,8 +524,10 @@
     var invitacion = (esSecretaria ? 'Pedile algo a ' : 'Escribile a ') + a.nombre + '…';
     var txt = h('textarea.campo', { rows: 1, placeholder: invitacion, maxlength: esSecretaria ? 60000 : 20000 });
     /* un solo botón grande (como WhatsApp): con la caja vacía graba un audio; con algo escrito o adjunto, envía */
-    var enviar = h('button.btn.primario.icono.redactar-accion', { title: 'Enviar (Enter)', onclick: function () { if (modoMic()) grabar(); else mandar(); } });
-    var parar = h('button.btn.peligro.icono.redactar-parar', { style: { display: 'none' }, onclick: function () { detener(a.id); } }, App.icono('parar'));
+    /* onmousedown sin default: tocarlo no le saca el foco al campo. Si no, en el celular el primer toque solo baja el
+       teclado, la pantalla se acomoda, el botón se corre bajo el dedo y el «click» se pierde (había que tocar dos veces) */
+    var enviar = h('button.btn.primario.icono.redactar-accion', { title: 'Enviar (Enter)', onmousedown: function (e) { e.preventDefault(); }, onclick: function () { if (modoMic()) grabar(); else mandar(); } });
+    var parar = h('button.btn.peligro.icono.redactar-parar', { style: { display: 'none' }, onmousedown: function (e) { e.preventDefault(); }, onclick: function () { detener(a.id); } }, App.icono('parar'));
     var adj = App.Adjuntos({ alCambiar: function () { accion(); } });
     adj.zona(cuerpo); adj.zona(pie, txt);
     /* Enter manda; en el celular no (el teclado no tiene Shift+Enter): ahí Enter es un renglón nuevo y se manda con el botón */
