@@ -112,7 +112,7 @@ App.Nav = (function () {
   /* rutas que en el celular no se abren (pantallas de la compu): van a la Bandeja */
   function deLaCompu(r) {
     if (r.sec === 'oficina') return true;
-    if (r.sec === 'equipo' && ['departamentos', 'contratar', 'creador', 'nueva-reunion'].indexOf(r.a) >= 0) return true;
+    if (r.sec === 'equipo' && ['departamentos', 'contratar', 'creador'].indexOf(r.a) >= 0) return true;
     return false;
   }
 
@@ -478,7 +478,7 @@ App.Nav = (function () {
     var items = [{ titulo: 'Charlar con' }];
     (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
     items.push('-');
-    if (!App.movil) items.push({ texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } });
+    items.push({ texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } });
     if ((App.E.oficina.agentes || []).length === 0) items = [{ texto: 'Contratar un agente…', icono: 'mas', accion: function () { ir('#/equipo/contratar'); } }];
     App.menu(ancla, items);
   }
@@ -533,7 +533,7 @@ App.Nav = (function () {
     llenar();
     /* celular: título grande con el botón de redactar arriba a la derecha (como Mensajes); «+» del riel ya no está */
     var cabMovil = App.movil ? cabecera('Charlas', h('button.btn-redactar', { title: 'Nueva charla', 'aria-label': 'Nueva charla', onclick: function (ev) { menuNueva(ev.currentTarget); } }, App.icono('redactar'))) : null;
-    var accion = App.movil ? null : eqTab === 'reuniones'
+    var accion = App.movil ? (eqTab === 'reuniones' ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva') : null) : eqTab === 'reuniones'
       ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva reunión')
       : h('button.btn.chico', { title: 'Contratar un agente', onclick: function () { ir('#/equipo/contratar'); } }, App.icono('mas'), 'Contratar');
     App.add(App.vaciar(col), cabMovil,
