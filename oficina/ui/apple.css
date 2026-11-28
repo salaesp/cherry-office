@@ -325,3 +325,109 @@
 }
 @keyframes subir-hoja { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .emergente.acciones-hoja { animation: none; } }
+
+/* ---------------- formularios: tarea, permisos y reunión (propuestas 5, 7, 8) ---------------- */
+/* piezas comunes: etiqueta corta en las cajas agrupadas, valores con relleno (hora, fecha) y chips con cara más grandes */
+.ft-cuando .gf-etq, .rn-como .gf-etq { min-width: 76px; }
+.ft-valor { width: auto; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--relleno); color: var(--texto); font-variant-numeric: tabular-nums; }
+.ft-valor:focus { box-shadow: 0 0 0 2px var(--foco); }
+.ft-zona { max-width: 260px; height: 30px; }
+.chips-caras .chip { height: 30px; padding: 0 12px 0 4px; border-radius: 15px; }
+.chips-caras .chip .retrato-mini { width: 22px; height: 22px; border-radius: 50%; margin-left: 0; object-fit: cover; image-rendering: pixelated; background: var(--panel); }
+
+/* 5 · Nueva tarea: «Cuándo» junto y a la vista; días como letras redondas */
+.hoja-tarea .elegir-chips:not(.ft-dias) { gap: 6px; }
+.ft-cuando .grupo-form-caja, .ft-cuando { margin-bottom: 0; }
+.ft-cuando-campo { margin-bottom: 12px; }
+.ft-dias { gap: 4px; flex-wrap: nowrap; }
+.ft-dias .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-zona-link .enlace { color: var(--suave); }
+/* «Más opciones»: una fila de caja agrupada que se despliega en el lugar */
+.ft-mas { margin-bottom: 8px; }
+.ft-mas-fila { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px 6px 14px; border: 0; border-radius: 10px;
+  background: var(--panel); box-shadow: 0 0 0 .5px var(--separador); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.ft-mas-fila:hover { background: var(--hover-fila); }
+.ft-mas-tit { font-weight: 500; flex: none; }
+.ft-mas-sub { flex: 1; min-width: 0; text-align: right; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ft-mas-fila svg { width: 15px; height: 15px; color: var(--tenue); flex: none; transition: transform .15s ease; }
+.ft-mas-fila[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ft-mas-fila[aria-expanded="true"] .ft-mas-sub { visibility: hidden; }
+.ft-mas-cuerpo { padding: 12px 2px 0; }
+.ft-mas-cuerpo .grupo-form-caja { margin-bottom: 4px; }
+/* sobre gris, como Ajustes: las cajas blancas se destacan */
+.hoja-tarea .hoja-cuerpo { background: var(--fondo); }
+@media (max-width: 720px) {
+  .hoja-tarea .hoja-cuerpo { padding-top: 10px; }
+  .hoja-tarea .fila-campo { margin-bottom: 10px; }
+  .hoja-tarea textarea.campo { min-height: 64px; height: 64px; }
+  .hoja-tarea .hoja-cuerpo > .fila-campo > .ayuda { display: none; }
+  .ft-cuando .gf-fila { min-height: 42px; padding: 4px 10px 4px 12px; gap: 8px; }
+  .ft-cuando .gf-etq { min-width: 52px; }
+  .ft-dias { gap: 3px; }
+  .ft-dias .chip { width: 30px; height: 30px; }
+  .ft-cuando .elegir-segmento { flex: 1; max-width: 230px; }
+  .ft-cuando .seg-op { flex: 1; }
+}
+
+/* 7 · Permisos: la pregunta, dos opciones de una línea en una caja agrupada y el detalle detrás de «Más información»
+   (la hoja de la primera vez y Ajustes › Permisos de los agentes) */
+.hoja-modo .hoja-cuerpo { background: var(--fondo); padding-top: 18px; }
+.modo-preg { font-size: 15px; font-weight: 700; line-height: 1.3; margin: 0 0 12px; text-wrap: balance; }
+.modo-caja { background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 .5px var(--separador); overflow: hidden; }
+.modo-op { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 14px 10px 12px; border: 0; background: none; color: var(--texto);
+  font: inherit; text-align: left; cursor: pointer; }
+.modo-op + .modo-op { border-top: 1px solid var(--separador); }
+.modo-op:hover { background: var(--hover-fila); }
+.modo-ck { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--texto); }
+.modo-ck svg { width: 18px; height: 18px; stroke-width: 2.4; visibility: hidden; }
+.modo-op.sel .modo-ck svg { visibility: visible; }
+.modo-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.modo-txt b { font-weight: 600; }
+.modo-txt small { font-size: 12.5px; color: var(--suave); line-height: 1.35; }
+.modo-pie { margin: 8px 0 4px; }
+.modo-ayuda { margin: 0; padding: 0 14px; font-size: 12px; color: var(--tenue); line-height: 1.45; }
+.modo-ayuda .enlace { color: var(--suave); }
+.modo-detalle { margin-top: 10px; padding: 0 2px; font-size: 12.5px; color: var(--suave); }
+.modo-detalle > p { margin: 0 0 8px; padding: 0 12px; }
+.modo-detalle .modo-aviso { margin: 0 0 8px; background: var(--relleno); }
+@media (max-width: 720px) {
+  .modo-preg { font-size: 17px; }
+  .hoja-modo .modo-preg { font-size: 19px; text-align: center; margin: 4px 8px 14px; }
+  .modo-op { padding: 12px 14px 12px 12px; font-size: 15px; }
+  .modo-txt small { font-size: 13.5px; }
+  .modo-ayuda { font-size: 13px; }
+}
+
+/* 8 · Llamar a reunión: participantes como chips con cara y «Cómo se habla» como filas que muestran lo elegido y
+   despliegan sus opciones en el lugar; lo demás, en «Más opciones», para que «Empezar reunión» quede a la vista */
+.reunion-form .hoja-panel-cuerpo { background: var(--fondo); padding-top: 14px; }
+.reunion-form .der-pie { background: var(--fondo); }
+.rn-opcional { font-weight: 400; color: var(--tenue); }
+.reunion-form .chips-caras { gap: 6px; }
+.rn-como-campo { margin-bottom: 12px; }
+.rn-como { margin-bottom: 0; }
+.rn-fila { width: 100%; border: 0; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.rn-fila:hover:not(:disabled) { background: var(--hover-fila); }
+.rn-fila:disabled { cursor: default; }
+.rn-fila[hidden], .rn-panel[hidden] { display: none; }
+.rn-como .grupo-form > * + * { border-top: 1px solid var(--separador); }
+.rn-como .grupo-form > :first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.rn-como .grupo-form > .rn-fila:last-of-type:not([aria-expanded="true"]) { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.rn-fila .gf-ctl { align-items: center; gap: 6px; color: var(--suave); }
+.rn-fila .gf-ctl > svg { width: 15px; height: 15px; color: var(--tenue); flex: none; transition: transform .15s ease; }
+.rn-fila[aria-expanded="true"] .gf-ctl > svg { transform: rotate(90deg); }
+.rn-valor { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-valor .retrato-mini { width: 20px; height: 20px; border-radius: 50%; flex: none; object-fit: cover; image-rendering: pixelated; }
+.rn-panel { padding: 4px 0 8px; background: var(--panel-2); }
+.rn-panel .modo-op { padding-left: 14px; }
+.rn-panel .modo-op + .modo-op { border-top-color: transparent; }
+.rn-panel-nota { padding: 6px 14px 4px; font-size: 12px; color: var(--tenue); }
+.rn-panel-chips, .rn-bandos { padding: 4px 14px 2px; }
+.rn-bandos { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 720px) {
+  .reunion-form .hoja-panel-cuerpo { padding-top: 10px; }
+  .reunion-form .der-cab .sub { display: none; }
+  .reunion-form .fila-campo { margin-bottom: 10px; }
+  .reunion-form textarea.campo { min-height: 60px; height: 60px; }
+  .rn-fila { font-size: 15px; }
+}
