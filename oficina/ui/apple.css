@@ -372,7 +372,8 @@
 .modo-detalle > p { margin: 0 0 8px; padding: 0 12px; }
 .modo-detalle .modo-aviso { margin: 0 0 8px; background: var(--relleno); }
 @media (max-width: 720px) {
-  .modo-preg { font-size: 19px; text-align: center; margin: 4px 8px 14px; }
+  .modo-preg { font-size: 17px; }
+  .hoja-modo .modo-preg { font-size: 19px; text-align: center; margin: 4px 8px 14px; }
   .modo-op { padding: 12px 14px 12px 12px; font-size: 15px; }
   .modo-txt small { font-size: 13.5px; }
   .modo-ayuda { font-size: 13px; }
