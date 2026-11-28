@@ -55,6 +55,21 @@ la Oficina.
 - `oficina/ui/agente.js`: «‹» en la cabecera de la charla y «‹ Charla» en sus detalles (celular).
 - `oficina/ui/ajustes.js`: colores de cada sección.
 
+## Segunda etapa: cambios de UX (bocetos en `bocetos/ux-antes-despues.html`)
+Revisados con el usuario en tres vueltas. Lo implementado:
+1. **Avisos en un solo lugar.** Se fueron la pastilla de reunión, el banner de avisos, el punto verde de Equipo y la ayuda
+   de teclado sobre la oficina. Queda un solo número en Bandeja (entregas + preguntas + avisos + permisos,
+   `entregables.js` `pintarNumero`) y las señales de la oficina: el faro sobre el agente, el cartel del escritorio y
+   «Te esperan» sobre la sala de reuniones (`App.Oficina.salaEspera`). «Contratá una secretaría» ya no flota: es una
+   fila de «Primeros pasos» en la Bandeja que se puede cerrar.
+2. **Bandeja unificada.** «Hoy», «Para revisar» y «Te piden permiso» son una sola lista, sin columna (`parte.js`).
+   Cada entrega se resuelve en su fila: «Pedir cambios» o «Listo» (`propuestas.js` `tarjetaLista`). El informe del día
+   pasó a «Actividad» (una línea al pie lleva ahí) y el historial de entregas vuelve con «‹ Bandeja».
+3. **Agenda sin horas vacías.** Las horas vacías seguidas se juntan en un renglón «08:00 a 14:00 · libre» que se toca
+   para crear una tarea; lo demás de la Agenda queda igual (`trabajo.js`).
+4. **Charlas con lo último.** Debajo del nombre de cada persona, lo último que se dijeron y cuándo (en lugar del rol) y
+   «Te pregunta» si hay una pregunta abierta (`nav.js` `pintarUltimos`).
+
 ## Lo que falta (siguiente pasada)
 - **Reglas** todavía tiene «Guardar»: pasarla a guardado solo por regla, con «Deshacer».
 - Los detalles de la charla en el celular y las pantallas de contenido (Biblioteca, Trabajo › Todo) todavía no usan
