@@ -80,26 +80,36 @@ self.addEventListener('fetch', function (ev) {
   }));
 });
 
-/* ---------------- avisos push ---------------- */
+/* ---------------- avisos push ----------------
+   El aviso viene armado de la oficina (backend/src/push.ts): título, texto, detalle, lista y botones. Acá se dibuja tal cual,
+   con los dos primeros botones (Chrome no muestra más) y sin campos para escribir: un botón que pide escribir abre la app.
+   Un botón tocado vuelve a la oficina con POST /api/push/accion {aviso, accion}, que hace lo que corresponde. */
 self.addEventListener('push', function (ev) {
   var m = {};
   try { m = ev.data ? ev.data.json() : {}; } catch (e) { m = { titulo: 'Oficina', texto: ev.data ? ev.data.text() : '' }; }
+  var cuerpo = m.texto || '';
+  if (m.detalle) cuerpo += (cuerpo ? ' · ' : '') + m.detalle;
+  if (m.lista && m.lista.length) cuerpo = m.lista.map(function (x) { return (x.quien ? x.quien + ' ' : '') + x.que; }).join('\n');
+  var botones = Array.isArray(m.botones) ? m.botones : [];
+  /* un service worker viejo dibujaba él los botones del permiso; la oficina ahora los manda armados */
+  if (!botones.length && m.permiso && m.acciones) botones = [{ id: 'una_vez', titulo: 'Permitir' }, { id: 'rechazar', titulo: 'No' }];
   var op = {
-    body: m.texto || '', icon: 'iconos/icono-192.png', lang: 'es',
+    body: cuerpo, icon: 'iconos/icono-192.png', lang: 'es',
     tag: m.tag || undefined, renotify: !!m.tag,
-    data: { url: m.url || '/?movil=1#/bandeja/hoy', permiso: m.permiso || null }
+    data: { url: m.url || '/?movil=1#/bandeja/hoy', aviso: m.tag || '', botones: botones, permiso: m.permiso || null }
   };
-  if (m.permiso && m.acciones) op.actions = [{ action: 'una_vez', title: 'Permitir' }, { action: 'rechazar', title: 'No' }];
+  if (botones.length) op.actions = botones.slice(0, 2).map(function (b) { return { action: b.id, title: b.titulo }; });
   ev.waitUntil(self.registration.showNotification(m.titulo || 'Oficina', op));
 });
 
 self.addEventListener('notificationclick', function (ev) {
   var n = ev.notification, d = n.data || {};
   n.close();
-  /* Permitir / No desde el aviso: se contesta sin abrir la app */
-  if (d.permiso && (ev.action === 'una_vez' || ev.action === 'rechazar')) {
-    ev.waitUntil(fetch('/api/permisos/' + encodeURIComponent(d.permiso), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: ev.action })
+  var boton = ev.action ? (d.botones || []).filter(function (b) { return b.id === ev.action; })[0] : null;
+  /* un botón que no pide escribir se contesta sin abrir la app */
+  if (boton && !boton.escribir && d.aviso) {
+    ev.waitUntil(fetch('/api/push/accion', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aviso: d.aviso, accion: boton.id })
     }).catch(function () {}));
     return;
   }

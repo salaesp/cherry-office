@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { AvisosPush, ClavesVapid, cifrar, enSilencio, queAvisar } from '../../src/push.js'
+import { AvisosPush, ClavesVapid, cifrar, enSilencio, queAvisar, varios } from '../../src/push.js'
 
 const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, n: number) =>
   createHmac('sha256', createHmac('sha256', sal).update(ikm).digest()).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, n)
@@ -65,7 +65,8 @@ describe('push', () => {
     }, nombre)
     const t = [...m.values()].map((x) => x.titulo)
     expect(t).toEqual(['Marce te respondió', 'Te toca en un flujo', 'Nicolás necesita tu permiso', 'Te esperan en la Bandeja'])
-    expect(m.get('permiso:p9')).toMatchObject({ texto: 'Bash · curl x', permiso: 'p9', acciones: true })
+    expect(m.get('permiso:p9')).toMatchObject({ texto: 'Bash', detalle: 'curl x', permiso: 'p9', acciones: true, agente: { nombre: 'Nicolás' } })
+    expect(m.get('permiso:p9')!.botones!.map((b) => b.id)).toEqual(['una_vez', 'siempre', 'rechazar'])
     expect(m.get('aviso:a1:Listo')!.url).toBe('/?movil=1#/equipo/marce')
   })
 
@@ -145,6 +146,67 @@ describe('push', () => {
     const otra = push.esperar('abcd1234-ef', '999', push.epoca, 5000)
     push.desuscribir('nativo:abcd1234-ef')
     await expect(otra).rejects.toThrow(/anotado/)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  test('avisos armados: preguntas y entregas de a una, con sus botones; lo que queda, contado', () => {
+    const nombre = (id: string) => ({ pato: 'Patricia', sofi: 'Sofía' } as Record<string, string>)[id] ?? id
+    const m = queAvisar({ avisos: [], permisos: [], teEsperan: 2, entregasSinRevisar: 3 }, nombre, {
+      color: (id) => id === 'pato' ? '#8a5fbf' : undefined,
+      preguntas: [{ id: 42, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '¿Qué tono uso?', opciones: [{ texto: 'Formal' }, { texto: 'Cercano' }, { texto: 'Divertido' }] },
+        { id: 43, tipo: 'delegacion', estado: 'propuesta', agente: 'pato' }],
+      entregas: [{ id: 17, estado: 'sin_revisar', agente: 'sofi', titulo: 'Informe de gastos', resumen: 'Subieron un 12 %' }],
+    })
+    expect(m.get('pregunta:42')).toMatchObject({ titulo: 'Patricia te pregunta', tag: 'pregunta-42', agente: { nombre: 'Patricia', color: '#8a5fbf' },
+      botones: [{ id: 'opcion-0', titulo: 'Formal' }, { id: 'opcion-1', titulo: 'Cercano' }, { id: 'opcion-2', titulo: 'Divertido' }] })
+    expect(m.get('esperan:1')!.titulo).toBe('Te esperan en la Bandeja') // la delegación propuesta
+    expect(m.get('entrega:17')).toMatchObject({ titulo: 'Sofía dejó «Informe de gastos»', texto: 'Subieron un 12 %', tag: 'entrega-17' })
+    expect(m.get('entrega:17')!.botones).toEqual([{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }])
+    expect(m.get('entregas:2')!.titulo).toBe('2 entregas para revisar')
+    // con más de tres opciones, las primeras dos
+    const otra = queAvisar({ teEsperan: 1 }, nombre, { preguntas: [{ id: 1, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '?', opciones: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }] }] })
+    expect(otra.get('pregunta:1')!.botones!.map((b) => b.titulo)).toEqual(['a', 'b'])
+    expect(otra.has('esperan:0')).toBe(false)
+  })
+
+  test('varios juntos: un renglón por cada uno, con quién y qué', () => {
+    const v = varios([
+      { titulo: 'Marce necesita tu permiso', texto: '', url: '', tag: 'a', agente: { nombre: 'Marce' } },
+      { titulo: 'Patricia te pregunta', texto: '', url: '', tag: 'b', agente: { nombre: 'Patricia' } },
+      { titulo: 'Te esperan en la Bandeja', texto: '', url: '', tag: 'c' },
+      { titulo: 'Sofía dejó «X»', texto: '', url: '', tag: 'd', agente: { nombre: 'Sofía' } },
+    ])
+    expect(v.titulo).toBe('4 cosas te esperan')
+    expect(v.lista).toEqual([{ quien: 'Marce', que: 'necesita tu permiso' }, { quien: 'Patricia', que: 'te pregunta' },
+      { quien: '', que: 'Te esperan en la Bandeja' }, { quien: 'Sofía', que: 'dejó «X»' }])
+  })
+
+  test('los botones de un aviso van por la API de siempre', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    const pedidos: [string, string, string][] = []
+    let estado = 200
+    const router = { handle: async (metodo: string, ruta: string, _q: object, cuerpo?: Buffer) => {
+      pedidos.push([metodo, ruta, cuerpo ? cuerpo.toString() : ''])
+      if (ruta.startsWith('/api/charlas/tarjetas/')) return { status: estado, json: Buffer.from(JSON.stringify(estado === 200 ? { mensaje: { agente: 'pato', session: 's1', texto: 'Elijo: Cercano' } } : { error: 'Esa pregunta ya tuvo respuesta.' })) }
+      return { status: 200, json: Buffer.from('{}') }
+    } }
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id })
+    await push.accion({ aviso: 'permiso-p91', accion: 'siempre' })
+    await push.accion({ aviso: 'entrega-17', accion: 'visto' })
+    await push.accion({ aviso: 'entrega-17', accion: 'cambios', texto: 'Sumá noviembre' })
+    await push.accion({ aviso: 'pregunta-42', accion: 'opcion-1' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(pedidos).toEqual([
+      ['POST', '/api/permisos/p91', '{"decision":"siempre"}'],
+      ['POST', '/api/entregas/17/revisada', '{}'],
+      ['POST', '/api/entregas/17/cambios', '{"texto":"Sumá noviembre"}'],
+      ['POST', '/api/charlas/tarjetas/42', '{"accion":"responder","opcion":1}'],
+      ['POST', '/api/chat', '{"agent":"pato","session":"s1","message":"Elijo: Cercano"}'],
+    ])
+    await expect(push.accion({ aviso: 'entrega-17', accion: 'cambios' })).rejects.toThrow(/Escribí/)
+    await expect(push.accion({ aviso: 'permiso-p1', accion: 'borrar_todo' })).rejects.toThrow(/no existe/)
+    await expect(push.accion({ aviso: 'varios', accion: 'x' })).rejects.toThrow(/no tiene acciones/)
+    estado = 409
+    await expect(push.accion({ aviso: 'pregunta-42', accion: 'opcion-0' })).rejects.toThrow(/ya tuvo respuesta/)
     fs.rmSync(dir, { recursive: true, force: true })
   })
 })

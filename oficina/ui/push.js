@@ -184,7 +184,7 @@ App.Push = (function () {
       App.add(c,
         h('p.ayuda', { style: { marginTop: 0 } }, 'Te aviso cuando algo te espera: un permiso, una pregunta, te toca en un flujo o hay algo para revisar. ' +
           'Llegan desde la compu de la oficina: si está apagada o dormida, no hay avisos.' +
-          (e.app ? ' Mientras estén prendidos, Android muestra un aviso fijo de la app («Avisos de la oficina»): lo podés silenciar desde el mismo aviso.' : '')),
+          (e.app ? ' Mientras estén prendidos, Android muestra un aviso fijo de una línea («Conectada a la oficina»): lo podés silenciar desde el mismo aviso.' : '')),
         App.ajuste('Avisos', null, llave), espera, err);
       if (!e.suscripto) return;
       var sil = !!e.silencio, desde = (e.silencio && e.silencio.desde) || '23:00', hasta = (e.silencio && e.silencio.hasta) || '08:00';
