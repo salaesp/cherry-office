@@ -1,7 +1,8 @@
 /* Trabajo (bocetos/trabajo-agenda-lista.html): una sola vista con las tareas programadas y los flujos, sin el paso intermedio
    de elegir «Tareas» o «Flujos». Panel derecho en modo «trabajo», con dos vistas que se cambian arriba:
-   - Agenda: lo que pasa cada día, hora por hora (las tareas a su hora y las corridas de flujos en marcha en «ahora»). Una hora
-     libre tiene «+» para crear una tarea a esa hora. En la compu ancha, al costado van tus tareas y tus flujos.
+   - Agenda: lo que pasa cada día, hora por hora (las tareas a su hora y las corridas de flujos en marcha en «ahora»). Las
+     horas libres seguidas van juntas en un renglón («08:00 a 13:00 · libre», «Resto del día · libre») que se toca para crear
+     una tarea a esa hora. En la compu ancha, al costado van tus tareas y tus flujos.
    - Todo: dos secciones que se pliegan, Tareas y Flujos, cada una con su «+»; bajo cada flujo, sus corridas abiertas.
    Arriba de las dos, «Te necesita»: tareas con error o esperando tu permiso y corridas que esperan algo tuyo.
    Cada tarea lleva un reloj gris y cada flujo dos cajitas azules (y la etiqueta TAREA o FLUJO en la agenda).
@@ -328,15 +329,28 @@ App.Trabajo = (function () {
 
     var fecha = fechaDia(dia), hoy = dia === 0, items = delDia(fecha);
     var ahora = new Date(), ahoraMin = ahora.getHours() * 60 + ahora.getMinutes(), horaAhora = ahora.getHours();
-    /* las horas que se ven: de 8 a 20 como mínimo, más las que tengan algo (y la de ahora) */
-    var desde = 8, hasta = 20;
+    /* las horas con algo (y la de ahora) van una por una; las vacías seguidas se juntan en un renglón «libre».
+       El día arranca a las 8 (o antes, si hay algo antes) y lo que queda después de lo último es «Resto del día». */
+    var desde = 8, hasta = -1;
     items.forEach(function (it) { var hr = Math.floor(it.min / 60); if (hr < desde) desde = hr; if (hr > hasta) hasta = hr; });
     if (hoy) { if (horaAhora < desde) desde = horaAhora; if (horaAhora > hasta) hasta = horaAhora; }
-    var linea = h('div.trab-linea');
+    var linea = h('div.trab-linea'), libreDesde = null;
+    /* cierra el tramo libre abierto, que termina justo antes de la hora `fin` (24 = hasta el final del día) */
+    function cerrarLibre(fin) {
+      if (libreDesde === null) return;
+      linea.appendChild(tramoLibre(fecha, libreDesde, fin, hoy && libreDesde < horaAhora, hasta < 0 ? 'todo' : fin === 24 ? 'resto' : ''));
+      libreDesde = null;
+    }
     for (var hr = desde; hr <= hasta; hr++) {
       var deLaHora = items.filter(function (it) { return Math.floor(it.min / 60) === hr; });
-      var slot = h('div.trab-slot');
       var esAhora = hoy && hr === horaAhora;
+      if (!deLaHora.length && !esAhora) {
+        /* lo que ya pasó hoy y lo que viene no van en el mismo tramo (la hora de ahora los separa siempre) */
+        if (libreDesde === null) libreDesde = hr;
+        continue;
+      }
+      cerrarLibre(hr);
+      var slot = h('div.trab-slot');
       var antes = esAhora ? deLaHora.filter(function (it) { return it.min <= ahoraMin; }) : deLaHora;
       var despues = esAhora ? deLaHora.filter(function (it) { return it.min > ahoraMin; }) : [];
       antes.forEach(function (it) { slot.appendChild(bloqueTarea(it)); });
@@ -345,19 +359,25 @@ App.Trabajo = (function () {
         datos.corridas.forEach(function (c) { slot.appendChild(bloqueCorrida(c)); });
       }
       despues.forEach(function (it) { slot.appendChild(bloqueTarea(it)); });
-      var pasada = hoy && hr < horaAhora;
-      if (!slot.childNodes.length && !pasada) slot.appendChild(hueco(fecha, hr));
-      linea.appendChild(h('div.trab-hora' + (slot.childNodes.length && !(slot.firstChild.classList.contains('trab-hueco')) ? '' : '.libre') + (pasada ? '.pasada' : ''),
-        h('div.trab-hora-n', hhmm(hr * 60)), slot));
+      var soloAhora = esAhora && !deLaHora.length && !datos.corridas.length;
+      linea.appendChild(h('div.trab-hora' + (soloAhora ? '.libre' : ''), h('div.trab-hora-n', hhmm(hr * 60)), slot));
     }
+    /* después de lo último (o el día entero, si no hay nada) */
+    if (hasta < 23) { libreDesde = Math.max(desde, hasta + 1); cerrarLibre(24); }
     caja.appendChild(linea);
-    if (!items.length && !(hoy && datos.corridas.length)) caja.appendChild(h('div.trab-vacio.centro', hoy ? 'Hoy no hay nada programado.' : 'Ese día no hay nada programado.'));
     return caja;
   }
-  function hueco(fecha, hr) {
-    var hora = hhmm(hr * 60);
-    return h('button.trab-hueco', { type: 'button', title: 'Nueva tarea a las ' + hora, onclick: function () { nuevaTarea({ fecha: ymd(fecha), hora: hora }); } },
-      App.icono('mas'), h('span', 'Nueva tarea a las ' + hora));
+  /* un rato sin nada, de la hora `ini` hasta justo antes de `fin`. Si ya pasó, solo se muestra; si no, tocarlo crea una
+     tarea a la primera hora del rato. `tipo`: '' (un rato entre cosas), 'resto' (hasta el final del día) o 'todo' */
+  function tramoLibre(fecha, ini, fin, pasado, tipo) {
+    var hora = hhmm(ini * 60);
+    var txt = tipo === 'todo' ? 'Todo el día · libre' : tipo === 'resto' ? 'Resto del día · libre' : hora + ' a ' + hhmm(fin * 60) + ' · libre';
+    var pastilla = pasado
+      ? h('div.trab-libre.pasado', h('span.trab-libre-txt', txt))
+      : h('button.trab-libre', { type: 'button', title: 'Nueva tarea a las ' + hora, onclick: function () { nuevaTarea({ fecha: ymd(fecha), hora: hora }); } },
+        h('span.trab-libre-txt', txt),
+        h('span.trab-libre-mas', App.icono('mas'), tipo ? h('span', 'Nueva tarea') : h('span.trab-libre-mas-txt', 'Nueva tarea')));
+    return h('div.trab-hora.tramo' + (pasado ? '.pasada' : ''), h('div.trab-hora-n'), h('div.trab-slot', pastilla));
   }
   var TXT_ESTADO = { hecha: 'hecha', error: 'falló', permiso: 'espera tu permiso', corriendo: 'corriendo', pasada: 'no corrió' };
   function bloqueTarea(it) {
