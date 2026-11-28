@@ -631,7 +631,11 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
         mas.addEventListener('click', function () {
           var inp = h('input.campo.chico.chip-campo', { placeholder: op.placeholder || '', maxlength: op.largo || 160 });
           caja.replaceChild(inp, mas); inp.focus();
+          var cerrado = false;
           function listo(guardar) {
+            /* Enter repinta y saca el campo, y eso dispara su blur: la segunda vuelta no hace nada */
+            if (cerrado) return;
+            cerrado = true;
             var v = inp.value.trim();
             if (guardar && v && items.indexOf(v) < 0) { items.push(v); if (op.alCambiar) op.alCambiar(items, { agregado: v }); }
             pintar();

@@ -58,6 +58,7 @@ async function main() {
     if (m.includes('Ordenás la memoria de la oficina')) kind = 'memoria'
     else if (m.includes('Te consultan sobre la memoria de la oficina')) kind = 'preguntale'
     else if (m.includes('ador de equipos')) kind = 'borrador'
+    else if (m.includes('Sos quien arma flujos de trabajo')) kind = 'borradorflujo'
     else if (m.includes('secretario de actas')) kind = 'acta'
     else if (m.includes('Sos quien ordena el trabajo')) kind = 'tareaschat'
     else if (m.includes('Sos quien convierte una charla en una skill')) kind = 'chatskill'
@@ -122,6 +123,22 @@ async function main() {
     if (fs.existsSync(p(`resp.${kind}.json`))) { process.stdout.write(fs.readFileSync(p(`resp.${kind}.json`))); fin(); return 0 }
     switch (kind) {
       case 'borrador': salida(String.raw`{"type":"result","result":"Acá va el borrador:\n` + '```' + String.raw`json\n{\"id\":\"valentina\",\"nombre\":\"Valentina\",\"rol\":\"Analista de datos\",\"description\":\"Analista de datos. Usala cuando haga falta medir resultados.\",\"prompt\":\"Sos Valentina, analista de datos.\",\"chips\":[\"¿Cómo vamos?\",\"Armame un informe\",\"¿Qué medimos?\"],\"modelo\":\"sonnet\"}\n` + '```' + '","is_error":false}'); break
+      case 'borradorflujo': {
+        // «Proponer pasos»: usa los agentes que vienen en el prompt («- Nombre (id: x), rol»); el 2.º pide aprobación
+        const ids = [...m.matchAll(/^- .+? \(id: ([a-z0-9-]+)\)/gm)].map((x) => x[1])
+        const q = (i) => ids.length === 0 ? 'persona' : ids[i % ids.length]
+        const flujo = {
+          nombre: 'Presupuesto', disparadores: ['presupuesto', 'cotización'],
+          datos: [{ nombre: 'cliente', obligatorio: true }, { nombre: 'pedido', obligatorio: true }, { nombre: 'plazo' }],
+          pasos: [
+            { nombre: 'Juntar los datos', quien: q(0), consigna: 'Juntá los datos del cliente y del pedido.', recibe: 'El pedido', entrega: 'Ficha del pedido', aprobacion: false },
+            { nombre: 'Calcular costos', quien: q(1), consigna: 'Calculá los costos del pedido.', entrega: 'Presupuesto con costos', aprobacion: true },
+            { nombre: 'Escribirle al cliente', quien: q(2), consigna: 'Escribile al cliente con el presupuesto aprobado.', entrega: 'Mensaje para el cliente', aprobacion: false },
+          ],
+        }
+        salida(JSON.stringify({ type: 'result', result: 'Acá va el flujo:\n```json\n' + JSON.stringify(flujo) + '\n```', is_error: false, total_cost_usd: 0.02 }))
+        break
+      }
       case 'acta': salida(String.raw`{"type":"result","result":"{\"resumen\":\"Se acordó avanzar con el plan.\",\"decisiones\":[\"Lanzar en diciembre\",\"Priorizar los reels\"],\"pendientes\":[{\"quien\":\"Marce\",\"que\":\"Armar el calendario\"}]}","is_error":false}`); break
       case 'memoria': salida(String.raw`{"type":"result","result":"{\"temas\":[],\"no_vigentes\":[],\"agentes\":[],\"choques\":[],\"oficina\":null,\"resumen\":\"Nada para ordenar.\"}","is_error":false,"total_cost_usd":0.05}`); break
       case 'preguntale': salida(String.raw`{"type":"result","result":"{\"respuesta\":\"Según lo escrito, no hay más datos. [1]\",\"citas\":[1]}","is_error":false,"total_cost_usd":0.04}`); break

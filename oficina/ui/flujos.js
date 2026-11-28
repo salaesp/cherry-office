@@ -481,6 +481,7 @@ App.Flujos = (function () {
     App.add(hj.cuerpo, selector, formulario, err);
     App.add(hj.cuerpo, App.cargando('Trayendo los flujos…'));
     var carga = hj.cuerpo.lastChild;
+    if (idInicial === 'nuevo') idInicial = null;   // #/trabajo/flujos/editar/nuevo: uno nuevo aunque ya haya flujos
     idDelFlujoAbierto = idInicial || null;
     editorAbierto = { sucio: function () { return sucio; }, descartar: function () { sucio = false; } };
     /* celular (o ventana angosta): sin la lista de flujos arriba; la cabecera dice qué flujo es */
@@ -493,22 +494,25 @@ App.Flujos = (function () {
     }
 
     function vacioEd() {
-      return { id: null, nombre: '', descripcion: '', activo: true, siguiente: '', disparadores: '', datos: '', cierreAbierto: false, pasos: [pasoNuevo()] };
+      return { id: null, nombre: '', descripcion: '', activo: true, siguiente: '', disparadores: [], datos: [], cierreAbierto: false, pasos: [pasoNuevo()] };
     }
     function pasoNuevo() {
       return { id: null, nombre: '', quien: '', consigna: '', recibe: '', entrega: '', aprobacion: false, plazoDias: '', esperaDias: '', recibeDe: [], recibeNada: false, abierto: true };
     }
     function desdeFlujo(f) {
       return { id: f.id, nombre: f.nombre || '', descripcion: f.descripcion || '', activo: f.activo !== false, origen: f.origen, siguiente: f.siguiente || '', cierreAbierto: false,
-        /* cómo se nombra en una charla y qué necesita para arrancar: se editan como texto separado por comas (* = obligatorio) */
-        disparadores: (f.disparadores || []).join(', '),
-        datos: (f.datos || []).map(function (d) { return d.nombre + (d.obligatorio ? '*' : ''); }).join(', '),
-        pasos: (f.pasos || []).map(function (p) {
+        /* cómo se nombra en una charla y qué necesita para arrancar: chips; un dato obligatorio lleva «*» al final */
+        disparadores: (f.disparadores || []).slice(),
+        datos: (f.datos || []).map(function (d) { return d.nombre + (d.obligatorio ? '*' : ''); }),
+        pasos: pasosDesde(f) };
+    }
+    function pasosDesde(f) {
+      return (f.pasos || []).map(function (p) {
           return { id: p.id, nombre: p.nombre || '', quien: p.quien || '', consigna: p.consigna || '', recibe: p.recibe || '', entrega: p.entrega || '',
             aprobacion: !!p.aprobacion, plazoDias: p.plazoDias || '', esperaDias: p.esperaDias || '', recibeDe: (p.recibeDe || []).slice(),
             /* `recibeDe: []` explícito = no recibe nada (sin él, recibe del paso anterior): hay que mandarlo tal cual al guardar */
             recibeNada: Array.isArray(p.recibeDe) && p.recibeDe.length === 0, abierto: false };
-        }) };
+        });
     }
     /* la ruta lleva el flujo que se está editando */
     function marcarRuta() {
@@ -559,28 +563,20 @@ App.Flujos = (function () {
       App.add(selector, h('div.flu-selector-fila', flujos.length ? elegirFlujo : h('div.ayuda', 'Todavía no hay flujos.'),
         h('button.btn.chico' + (ed.id ? '' : '.sel'), { type: 'button', onclick: function () { cambiarA(function () { irA(null); }); } }, App.icono('mas'), 'Flujo nuevo')));
 
-      var nombre = h('input.campo', { value: ed.nombre, maxlength: 80, placeholder: 'Producción de una clase', oninput: function () { ed.nombre = nombre.value; sucio = true; } });
-      var desc = h('textarea.campo', { rows: 2, maxlength: 600, placeholder: 'Para qué sirve este flujo (opcional)', oninput: function () { ed.descripcion = desc.value; sucio = true; } });
-      desc.value = ed.descripcion;
-      var disp = h('input.campo', { value: ed.disparadores, maxlength: 800, placeholder: 'presupuesto, cotización', oninput: function () { ed.disparadores = disp.value; sucio = true; } });
-      var datosIn = h('input.campo', { value: ed.datos, maxlength: 800, placeholder: 'cliente*, pedido*, plazo', oninput: function () { ed.datos = datosIn.value; sucio = true; } });
-      var estado = App.elegir({ forma: 'interruptor', etiqueta: 'Estado', valor: ed.activo,
-        opciones: [{ valor: true, titulo: 'Activo' }, { valor: false, titulo: 'Pausado' }],
-        alCambiar: function (v) { ed.activo = v; sucio = true; } });
       /* «Al terminar, seguir con…»: otro flujo de la oficina (no este) que arranca solo con la última entrega como contexto */
       var otros = flujos.filter(function (x) { return x.id !== ed.id; });
       var siguiente = App.elegir({ forma: 'chips', etiqueta: 'Al terminar, seguir con', valor: ed.siguiente || '',
         opciones: [{ valor: '', titulo: 'Ninguno' }].concat(otros.map(function (x) { return { valor: x.id, titulo: x.nombre + (x.activo === false ? ' · pausado' : ''), icono: 'flujo' }; })),
         alCambiar: function (v) { ed.siguiente = v; sucio = true; pintar(); } });
+
+      /* 1. el proceso con tus palabras y «Proponer pasos» (Claude arma los pasos y quién hace cada uno) */
+      formulario.appendChild(zonaProceso());
+
+      /* 2. los pasos: línea de tiempo con un «+» para agregar y, al final, el cierre (seguir con otro flujo), que no se mueve */
       App.add(formulario,
-        campo('Nombre', null, nombre),
-        campo('Descripción', null, desc),
-        campo('Cómo lo nombrás', 'Palabras que usás para pedirlo en una charla, separadas por comas. Si las usás, el agente lo arranca sin preguntarte (con unos segundos para deshacer).', disp),
-        campo('Qué necesita para arrancar', 'Datos que el agente tiene que juntar antes de arrancarlo, separados por comas. Con * es obligatorio: si falta, te lo pregunta.', datosIn),
-        campo('Estado', 'Un flujo pausado queda guardado pero no se puede correr.', estado),
-        h('div.etiqueta-campo', { style: { marginTop: '12px' } }, 'Pasos'),
+        h('div.etiqueta-campo.flu-tit-pasos', 'Pasos'),
+        ed.propuesto ? h('div.flu-propuesto', App.icono('chispa'), h('span', 'Pasos propuestos desde la descripción. Revisalos y tocá uno para cambiarlo.')) : null,
         h('div.ayuda', 'Tocá un paso para ver o cambiar sus detalles.'));
-      /* línea de tiempo: los pasos, un «+» para agregar y, al final, el cierre (seguir con otro flujo), que no se mueve */
       var linea = h('div.flu-linea');
       var lista = h('div.lista-ed.flu-pasos-ed');
       ed.pasos.forEach(function (p, i) { lista.appendChild(filaPaso(p, i)); });
@@ -600,9 +596,127 @@ App.Flujos = (function () {
       linea.appendChild(filaCierre(otros, siguiente));
       formulario.appendChild(linea);
 
+      /* 3. lo secundario, en cajas agrupadas: nombre, cómo lo pedís, qué necesita y (si ya está guardado) si está activo */
+      var nombre = h('input.campo.gf-campo', { value: ed.nombre, maxlength: 80, placeholder: 'Producción de una clase', 'aria-label': 'Nombre del flujo',
+        oninput: function () { ed.nombre = nombre.value; sucio = true; } });
+      var disp = App.chipsEditables(ed.disparadores, { placeholder: 'presupuesto', max: 12, largo: 60, textoAgregar: 'Agregar',
+        alCambiar: function () { sucio = true; } });
+      App.add(formulario,
+        h('div.etiqueta-campo.flu-tit-pasos', 'Detalles'),
+        h('div.flu-grupo', App.grupoForm([['Nombre', nombre]])),
+        h('div.flu-grupo.flu-grupo-chips', App.grupoForm([['Lo pedís con', disp], ['Necesita', chipsDatos()]],
+          'Si en una charla usás una de esas palabras, el agente lo arranca sin preguntarte (con unos segundos para deshacer). Antes junta lo que necesita: tocá un dato para marcarlo obligatorio (*) y, si falta, te lo pregunta.')));
+      if (ed.id) {
+        var estado = App.elegir({ forma: 'interruptor', etiqueta: 'Estado', valor: ed.activo,
+          opciones: [{ valor: true, titulo: 'Activo' }, { valor: false, titulo: 'Pausado' }],
+          alCambiar: function (v) { ed.activo = v; sucio = true; } });
+        formulario.appendChild(h('div.flu-grupo', App.grupoForm([['Estado', estado]], 'Un flujo pausado queda guardado pero no se puede correr.')));
+      }
+
       var izq = ed.id ? [h('button.btn.peligro-suave', { onclick: borrar }, App.icono('papelera'), 'Borrar el flujo')] : null;
       var guardarBtn = h('button.btn.primario', { onclick: function () { guardar(guardarBtn); } }, 'Guardar');
       App.add(pie, App.acciones(izq, [hj.enPanel ? null : h('button.btn', { onclick: hj.cerrar }, 'Cerrar'), guardarBtn]));
+    }
+
+    /* «Descripción del proceso» y «✦ Proponer pasos»: como «Proponer con Claude» en Contratar, pero acá llena el editor */
+    var proponiendo = false, errProponer = '';
+    function zonaProceso() {
+      var desc = h('textarea.campo.flu-proceso', { rows: 4, maxlength: 600,
+        placeholder: 'Por ejemplo: cuando entra un pedido de presupuesto, Dani junta los datos del cliente, Beto calcula los costos, yo lo apruebo y Ana le escribe al cliente.',
+        oninput: function () { ed.descripcion = desc.value; sucio = true; } });
+      desc.value = ed.descripcion;
+      var boton = h('button.btn.primario', { type: 'button', disabled: proponiendo, onclick: function () { proponer(desc); } },
+        App.icono('chispa'), proponiendo ? 'Proponiendo…' : 'Proponer pasos');
+      return h('div.flu-proceso-zona',
+        h('label.etiqueta-campo', 'Descripción del proceso'),
+        h('div.ayuda', 'Contá con tus palabras cómo es: quién hace qué y dónde querés revisar. Claude arma los pasos y quién hace cada uno; después los ajustás.'),
+        desc,
+        h('div.flu-proceso-acc', boton,
+          proponiendo ? App.cargando('Claude está armando los pasos… puede tardar unos segundos.') : null),
+        errProponer ? h('div.error-txt', errProponer) : null);
+    }
+    /* algún paso ya tiene algo cargado (el paso vacío de un flujo nuevo no cuenta) */
+    function hayPasos() {
+      return ed.pasos.some(function (p) { return p.nombre.trim() || p.quien || p.entrega.trim() || p.consigna.trim(); });
+    }
+    function proponer(desc) {
+      var texto = desc.value.trim();
+      errProponer = '';
+      if (texto.length < 12) { errProponer = 'Contá un poco más cómo es el proceso: quién hace qué.'; pintar(); enfocarProceso(); return; }
+      var seguir = hayPasos()
+        ? App.confirmar('Reemplazar los pasos', 'Los pasos que ya armaste se reemplazan por los que proponga Claude. El nombre y lo demás quedan como están.', 'Reemplazar')
+        : Promise.resolve(true);
+      seguir.then(function (si) {
+        if (!si) return;
+        var mio = ed;
+        proponiendo = true; pintar();
+        api().post('/api/flujos/borrador', { descripcion: texto }).then(function (r) {
+          proponiendo = false;
+          if (ed !== mio) return;   // mientras pensaba, se cambió de flujo
+          aplicarBorrador(r.borrador || {});
+          pintar();
+          var t = formulario.querySelector('.flu-tit-pasos');
+          if (t && angosto()) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }).catch(function (e) {
+          proponiendo = false;
+          if (ed !== mio) return;
+          errProponer = e.message; pintar();
+        });
+      });
+    }
+    function enfocarProceso() { var t = formulario.querySelector('.flu-proceso'); if (t) t.focus(); }
+    /* lo que vuelve: nombre (solo si estaba vacío), palabras y datos (se suman a los que había) y los pasos (reemplazan) */
+    function aplicarBorrador(b) {
+      if (!ed.nombre.trim() && b.nombre) ed.nombre = b.nombre;
+      (b.disparadores || []).forEach(function (t) {
+        if (!ed.disparadores.some(function (x) { return x.toLowerCase() === t.toLowerCase(); })) ed.disparadores.push(t);
+      });
+      (b.datos || []).forEach(function (d) {
+        var i = posDato(d.nombre);
+        if (i < 0) ed.datos.push(d.nombre + (d.obligatorio ? '*' : ''));
+      });
+      var ps = pasosDesde(b);
+      if (ps.length) ed.pasos = ps;
+      ed.propuesto = true;
+      sucio = true;
+    }
+
+    /* «Necesita»: chips; tocar uno lo marca o desmarca obligatorio («*» al final) */
+    function baseDato(t) { return String(t).replace(/\s*\*$/, '').trim(); }
+    function posDato(nombre, salvo) {
+      var n = baseDato(nombre).toLowerCase();
+      for (var i = 0; i < ed.datos.length; i++) if (i !== salvo && baseDato(ed.datos[i]).toLowerCase() === n) return i;
+      return -1;
+    }
+    function chipsDatos() {
+      var caja = App.chipsEditables(ed.datos, { placeholder: 'cliente', max: 12, largo: 61, textoAgregar: 'Agregar',
+        mostrar: function (t) { return baseDato(t) + (/\*$/.test(t) ? ' *' : ''); },
+        titulo: function (t) { return /\*$/.test(t) ? 'Obligatorio: si falta, el agente te lo pregunta. Tocalo para que sea opcional.' : 'Opcional. Tocalo para que sea obligatorio.'; },
+        alCambiar: function (l, c) {
+          /* «cliente» y «cliente*» son el mismo dato: el que se acaba de agregar no se repite */
+          if (c && c.agregado && posDato(c.agregado, l.length - 1) >= 0) { l.pop(); caja.repintar(); }
+          sucio = true;
+          setTimeout(tocables, 0);   // chipsEditables repinta después de avisar
+        } });
+      caja.classList.add('flu-datos');
+      function tocables() {
+        var chips = caja.querySelectorAll('.chip:not(.agregar):not(.fijo)');
+        Array.prototype.forEach.call(chips, function (chip, i) {
+          var t = ed.datos[i];
+          chip.classList.toggle('oblig', /\*$/.test(t));
+          var txt = chip.querySelector('.chip-txt');
+          if (!txt) return;
+          txt.setAttribute('role', 'button'); txt.tabIndex = 0;
+          var alternar = function () {
+            ed.datos[i] = /\*$/.test(t) ? baseDato(t) : baseDato(t) + '*';
+            sucio = true; caja.repintar(); tocables();
+          };
+          txt.onclick = alternar;
+          txt.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternar(); } };
+        });
+      }
+      tocables();
+      return caja;
     }
 
     /* el cierre de la línea: «Seguir con otro flujo». Se ve como un paso más pero va siempre al final (no tiene flechas ni se quita) */
@@ -639,17 +753,20 @@ App.Flujos = (function () {
         alCambiar: function (v) { p.quien = v; sucio = true; pintar(); } });
     }
 
-    /* la fila plegada: número · nombre · quién · qué entrega, y las flechas y el tacho */
+    /* la fila plegada: número · nombre · quién · qué entrega, y las flechas y el tacho. Lo que te toca a vos se distingue:
+       un paso tuyo («Vos · te llega a la Bandeja») y uno que espera tu OK antes de seguir */
     function resumenPaso(p, i, n) {
       var a = p.quien && p.quien !== 'persona' && App.agente(p.quien);
-      var quien = p.quien ? h('span.flu-paso-quien', a ? App.retratoImg(a, 'retrato-mini', 48) : null, App.humano.quien(p.quien)) : h('span.flu-paso-quien.sin', 'Sin elegir quién');
+      var quien = esPersona(p.quien) ? h('span.flu-paso-quien.vos', App.icono('personas'), 'Vos · te llega a la Bandeja')
+        : p.quien ? h('span.flu-paso-quien', a ? App.retratoImg(a, 'retrato-mini', 48) : null, App.humano.quien(p.quien)) : h('span.flu-paso-quien.sin', 'Sin elegir quién');
+      var ok = !esPersona(p.quien) && p.aprobacion ? h('span.flu-paso-ok', { title: 'El flujo se frena hasta que lo apruebes en la Bandeja' }, App.icono('escudo'), 'espera tu OK') : null;
       var alternar = function () { p.abierto = !p.abierto; pintar(); };
       var parar = function (fn) { return function (ev) { ev.stopPropagation(); fn(); }; };
       return h('div.fila-ed.flu-paso-cab.tocable', { role: 'button', tabindex: 0, 'aria-expanded': p.abierto ? 'true' : 'false', onclick: alternar,
           onkeydown: function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) { ev.preventDefault(); alternar(); } } },
-        h('b.flu-num', (i + 1) + '.'),
+        h('span.flu-num', String(i + 1)),
         h('div.flu-paso-res', h('div.flu-paso-nom', p.nombre || 'Paso sin nombre'),
-          h('div.flu-paso-sub', quien, p.entrega ? h('span.flu-paso-entrega', { title: p.entrega }, 'entrega: ' + p.entrega) : null)),
+          h('div.flu-paso-sub', quien, ok, p.entrega ? h('span.flu-paso-entrega', { title: p.entrega }, 'entrega: ' + p.entrega) : null)),
         h('button.btn.fantasma.icono.chico', { type: 'button', title: 'Subir', disabled: i === 0, onclick: parar(function () { mover(i, -1); }) }, '↑'),
         h('button.btn.fantasma.icono.chico', { type: 'button', title: 'Bajar', disabled: i === n - 1, onclick: parar(function () { mover(i, 1); }) }, '↓'),
         h('button.btn.fantasma.icono.chico', { type: 'button', title: 'Quitar el paso', disabled: n === 1, onclick: parar(function () { quitarPaso(i); }) }, App.icono('cerrar')),
@@ -657,7 +774,7 @@ App.Flujos = (function () {
     }
     function filaPaso(p, i) {
       var n = ed.pasos.length;
-      var caja = h('div.flu-paso-ed' + (p.abierto ? '.abierto' : ''), resumenPaso(p, i, n));
+      var caja = h('div.flu-paso-ed' + (p.abierto ? '.abierto' : '') + (esPersona(p.quien) ? '.vos' : !p.quien ? '' : p.aprobacion ? '.aprueba' : ''), resumenPaso(p, i, n));
       if (!p.abierto) return caja;
       var nom = h('input.campo', { value: p.nombre, maxlength: 80, placeholder: 'Por ejemplo: Armar el guion', oninput: function () { p.nombre = nom.value; sucio = true; } });
       var consigna = h('textarea.campo', { rows: 3, maxlength: 4000, placeholder: 'Qué tiene que hacer, con tus palabras', oninput: function () { p.consigna = consigna.value; sucio = true; } });
@@ -666,7 +783,7 @@ App.Flujos = (function () {
       var entrega = h('input.campo', { value: p.entrega, maxlength: 600, placeholder: 'Por ejemplo: ficha, guion y ejercicios', oninput: function () { p.entrega = entrega.value; sucio = true; } });
       var aprob = App.elegir({ forma: 'interruptor', etiqueta: 'Aprobación', valor: !!p.aprobacion,
         opciones: [{ valor: true, titulo: 'Espera tu OK' }, { valor: false, titulo: 'Sigue solo' }],
-        alCambiar: function (v) { p.aprobacion = v; sucio = true; } });
+        alCambiar: function (v) { p.aprobacion = v; sucio = true; pintar(); } });
       var plazo = h('input.campo', { type: 'number', min: 1, max: 60, value: p.plazoDias, placeholder: '2', oninput: function () { p.plazoDias = plazo.value; sucio = true; } });
       var espera = h('input.campo', { type: 'number', min: 1, max: 90, value: p.esperaDias, placeholder: 'Enseguida', oninput: function () { p.esperaDias = espera.value; sucio = true; } });
       /* celular: mover y quitar van acá adentro (en la fila plegada no entran cómodos para el dedo) */
@@ -746,9 +863,8 @@ App.Flujos = (function () {
       var cuerpo = { nombre: ed.nombre.trim(), pasos: pasos, activo: !!ed.activo };
       cuerpo.descripcion = ed.descripcion.trim();
       cuerpo.siguiente = ed.siguiente || null;
-      var lista = function (t) { return String(t || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); };
-      cuerpo.disparadores = lista(ed.disparadores);
-      cuerpo.datos = lista(ed.datos);
+      cuerpo.disparadores = ed.disparadores.slice();
+      cuerpo.datos = ed.datos.slice();   // «cliente*» = obligatorio (el servidor lo entiende así)
       if (!ed.id && ed.origen) cuerpo.origen = ed.origen;   // un flujo nuevo armado desde una reunión o desde esperas recuerda de dónde salió
       return cuerpo;
     }
