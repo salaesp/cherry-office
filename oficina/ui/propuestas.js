@@ -241,7 +241,9 @@ App.Propuestas = (function () {
   }
   function filaHacer(it, op) {
     var c = controlesHacer(it, op);
-    return h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : ''), App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto)), c.estado, c.principal, c.menu);
+    /* los botones van abajo del texto: al costado lo dejaban en una columna angosta en el celular */
+    var acc = c.estado || c.principal || c.menu ? h('div.rep-prop-acc', c.estado, c.principal, c.menu) : null;
+    return h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : ''), App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), acc));
   }
   /* lo urgente: el mismo seguimiento que un «Para hacer» (Ya lo hice, No hace falta, dárselo a un agente…), con los
      botones abajo del texto para que no quede como un cartel sin salida */

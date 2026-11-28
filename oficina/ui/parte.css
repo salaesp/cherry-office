@@ -127,6 +127,10 @@
 .rep-prop > svg { flex: none; color: var(--tenue); }
 .rep-prop.evento > svg { color: var(--cal); } .rep-prop.mail > svg { color: var(--mail); }
 .rep-prop .sub { color: var(--suave); font-size: 12px; }
+.rep-prop.hacer { align-items: flex-start; }
+.rep-prop.hacer > svg { margin-top: 2px; }
+.rep-prop-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rep-prop-acc > .btn.fantasma.icono { margin-left: auto; }
 .rep-prop.hacer.cerrado { opacity: .62; }
 .rep-prop.hacer.cerrado > svg { color: var(--ok); }
 .rep-item { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; }
