@@ -1409,7 +1409,7 @@
     if (d.est.verPedido) return h(cls + '.primario', { onclick: function () { App.Nav.ir('#/bandeja/permisos'); } }, 'Ver pedido');
     if (t.corriendo) return h(cls + '.primario', { onclick: function () { verCorriendo(t.id, antesDeIr); } }, 'Mirar en vivo');
     var texto = d.unica ? (d.hecha ? 'Hacer de nuevo' : d.est.reintentar ? 'Reintentar' : 'Hacer ahora') : (d.est.reintentar ? 'Reintentar' : 'Probar ahora');
-    return h(cls, { disabled: !!t.corriendo, onclick: function (ev) {
+    return h(cls + (grande ? '.primario' : ''), { disabled: !!t.corriendo, onclick: function (ev) {
       var btn = ev.currentTarget; btn.disabled = true;
       api.post('/api/tareas/' + encodeURIComponent(t.id) + '/correr').then(function () {
         App.aviso('Probando «' + t.nombre + '»…');
@@ -1419,8 +1419,7 @@
     } }, texto);
   }
   /* Las corridas de una tarea, cada una un renglón que abre su charla (App.Tareas.renglonCorrida).
-     alAbrirChat: antes de saltar al chat de una corrida (p. ej. cerrar la hoja de la tarea).
-     op: {tarjeta: la última arriba, con lo que respondió y «Seguir la charla» (la hoja de la tarea); pie: un nodo para el final} */
+     alAbrirChat: antes de saltar al chat de una corrida. op: {pie: un nodo para el final (p. ej. «Ver menos»)} */
   function cargarHistorial(a, t, caja, alAbrirChat, op) {
     op = op || {};
     App.vaciar(caja).appendChild(App.cargando('Trayendo las corridas…'));
@@ -1428,29 +1427,12 @@
       App.vaciar(caja);
       var es = r.ejecuciones || [];
       if (!es.length) { caja.appendChild(h('div.ayuda', 'Todavía no se ejecutó.')); return; }
-      if (op.tarjeta) {
-        caja.appendChild(tarjetaUltima(a, t, es[0], alAbrirChat));
-        es = es.slice(1);
-        if (es.length) caja.appendChild(h('h4.seccion-tit', h('span', 'Corridas anteriores')));
-      }
       var lista = h('div.corr-lista');
       es.forEach(function (e) { lista.appendChild(App.Tareas.renglonCorrida(a.id, e, { tid: t.id, antes: alAbrirChat, unica: t.tipo === 'unica' })); });
-      if (es.length) caja.appendChild(lista);
+      caja.appendChild(lista);
       if (op.pie) caja.appendChild(op.pie);
     }).catch(function (e) { App.vaciar(caja).appendChild(h('div.ayuda', e.message)); });
   }
-  /* la última corrida, arriba de la hoja de la tarea: cómo salió, lo que respondió y el botón para seguir esa charla */
-  function tarjetaUltima(a, t, e, antes) {
-    var corre = e.estado === 'corriendo', permiso = e.estado === 'esperando_permiso';
-    var txt = permiso ? 'Frenó: necesita tu permiso para seguir.' : corre ? 'Todavía está trabajando…' : (App.Tareas.resumenDe(e) || '(sin respuesta)');
-    var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
-    var btn = App.Tareas.sePuedeIr(e) ? h('button.btn.primario', { type: 'button', onclick: function () { App.Tareas.irACorrida(a.id, e, t.id, antes); } },
-      App.icono(permiso ? 'escudo' : 'charla'), permiso ? 'Ver pedido' : corre ? 'Mirar en vivo' : 'Seguir la charla') : null;
-    return h('div.corr-tarjeta' + (e.estado === 'error' ? '.error' : ''),
-      h('div.corr-tarjeta-cab', App.Tareas.puntoEstado(e.estado), h('span', 'Última corrida · ' + App.Tareas.cuando(e.inicio) + (e.manual ? (t.tipo === 'unica' ? ' · a mano' : ' · prueba') : '') + costo)),
-      h('div.corr-tarjeta-txt', txt), btn);
-  }
-
   var tareaFoco = null;   // la tarea a destacar al abrir la pestaña Tareas (se llegó tocándola en otro lado)
   function pintarTareas(a, cuerpo, pie) {
     var cont = h('div', { style: { padding: '14px' } }, App.cargando('Trayendo las tareas…'));
@@ -1540,45 +1522,198 @@
     App.add(pie, App.acciones(null, h('button.btn.primario.solo-compu', { onclick: function () { hojaTarea(a, null, cargar); } }, 'Nueva tarea')));
   }
 
-  /* Una tarea sola, en una hoja (docs: bocetos «Ficha de tarea», propuesta A). Es lo que abre tocar una tarea desde la
-     Bandeja (Hoy, una entrega, lo que falló): se ve en qué anda y se actúa sin dejar la Bandeja; cerrar la hoja vuelve
-     ahí. Desde la hoja se puede ir a la ficha de su agente, con la tarea destacada. */
+  /* Una tarea sola, en una hoja (bocetos/ficha-tarea.html, propuesta B). Es lo que abre tocar una tarea desde la Bandeja
+     o Hoy: quién la hace y cuándo, cómo salió la última y cuándo es la próxima, lo que le pide y lo último que entregó.
+     Se actúa sin dejar la Bandeja; cerrar la hoja vuelve ahí. Desde la hoja se va a la ficha de su agente, con la tarea
+     destacada. */
+  var DIAS_PLURAL = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+  function listaY(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]; }
+  /* «los lunes y jueves a las 08:00» */
+  function fraseCuando(t) {
+    if (t.tipo === 'unica') return 'una sola vez';
+    var hora = ' a las ' + t.hora;
+    if (t.diasMes) return App.textoDiasMes(t.diasMes, t.meses) + hora;
+    var dias = (t.dias || []).slice().sort(), d = dias.join(',');
+    if (d === '1,2,3,4,5,6,7') return 'todos los días' + hora;
+    if (d === '1,2,3,4,5') return 'de lunes a viernes' + hora;
+    if (d === '6,7') return 'los fines de semana' + hora;
+    return 'los ' + listaY(dias.map(function (n) { return DIAS_PLURAL[n]; })) + hora;
+  }
+  /* partes de una fecha en la zona de la tarea (si la zona no sirve, en la del sistema) */
+  function enZona(iso, zona, op, fn) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    if (zona) op.timeZone = zona;
+    try { return d[fn]('es', op); } catch (e) { delete op.timeZone; return d[fn]('es', op); }
+  }
+  function diaMes(iso, zona) { return enZona(iso, zona, { day: 'numeric', month: 'short' }, 'toLocaleDateString'); }
+  function horaDe(iso, zona) { return enZona(iso, zona, { hour: '2-digit', minute: '2-digit' }, 'toLocaleTimeString'); }
+  /* «Hoy», «Mañana» o «lun 30» */
+  function diaRelativo(iso, zona) {
+    function clave(x) { return enZona(x, zona, { year: 'numeric', month: '2-digit', day: '2-digit' }, 'toLocaleDateString'); }
+    var k = clave(iso);
+    if (k === clave(new Date())) return 'Hoy';
+    if (k === clave(new Date(Date.now() + 864e5))) return 'Mañana';
+    var s = enZona(iso, zona, { weekday: 'short', day: 'numeric' }, 'toLocaleDateString');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function claseEstado(e) { return e.estado === 'ok' ? '.ok' : e.estado === 'error' ? '.error' : '.aviso'; }
+  function textoEstado(e) { return e.estado === 'ok' ? 'Funcionó' : e.estado === 'error' ? 'Falló' : e.estado === 'corriendo' ? 'Corriendo' : 'Esperó tu permiso'; }
+
   function verTarea(tid) {
     if (!tid) return;
     api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r) {
       var t = r.tarea, a = t && App.agente(t.agente);
       if (!a) { App.aviso('Esa tarea ya no está.', true); return; }
-      var sondeo = null;
+      var sondeo = null, verTodas = false;
       var hj = App.hoja({ titulo: t.nombre, ancho: 520, clave: 'ver-tarea', alCerrar: function () { clearTimeout(sondeo); } });
-      hj.el.classList.add('hoja-tarea');
+      hj.el.classList.add('hoja-tarea', 'hoja-ver-tarea');
       function abierta() { return hj.el.isConnected; }
       function recargar() {
         api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r2) { if (abierta() && r2.tarea) { t = r2.tarea; pintarHoja(); } })
           .catch(function () { /* se queda con lo que mostraba */ });
       }
+      function seccion(tit, extra, contenido) {
+        return h('div.vt-seccion', h('div.vt-tit', h('span', tit), extra ? h('small', extra) : null), contenido);
+      }
+      function casilla(tit, valor, sub, cls) {
+        return h('div.vt-casilla' + (cls || ''), h('small', tit), h('b', valor), h('span', sub || ''));
+      }
+      /* un texto recortado que se abre con «Ver todo» (el botón se va si el texto entra entero) */
+      function plegable(el, boton) {
+        boton.addEventListener('click', function () {
+          var ab = el.classList.toggle('abierto');
+          boton.textContent = ab ? 'Ver menos' : 'Ver todo';
+        });
+        requestAnimationFrame(function () { if (el.scrollHeight <= el.clientHeight + 2) { boton.remove(); el.classList.add('entero'); } });
+      }
+
       function pintarHoja() {
         clearTimeout(sondeo);
-        var d = datosTarea(t), dep = App.depto(a.departamento);
+        var d = datosTarea(t), dep = App.depto(a.departamento), u = t.ultima;
+        var zonaTarea = t.zona || null;
         hj.titulo(t.nombre);
-        var irFicha = h('button.ver-tarea-quien', { title: 'Ver la ficha de ' + a.nombre + ', con esta tarea', onclick: function () {
-          hj.cerrar(); tareaFoco = t.id; abrir(a.id, 'tareas');
-        } }, App.retratoImg(a, 'retrato', 48), h('span', a.nombre + (dep ? ' · ' + dep.nombre : '')), App.icono('flecha'));
-        var estado = d.est.texto ? h('div.ver-tarea-estado' + (t.corriendo || d.est.verPedido ? '.aviso' : d.est.reintentar ? '.error' : ''), d.est.texto)
-          : h('div.ver-tarea-estado.calmo', d.est.ins);
-        var datos = h('dl.ver-tarea-datos',
-          h('dt', 'Cuándo'), h('dd', d.cuando),
-          h('dt', d.unica ? 'Estado' : 'Próxima'), h('dd', d.unica ? d.proxima : d.proxima.replace(/^Próxima: /, '')),
-          d.ultima ? h('dt', 'Última') : null, d.ultima ? h('dd', d.ultima.replace(/^Última: /, '')) : null,
-          d.modelo ? h('dt', 'Modelo') : null, d.modelo ? h('dd', d.modelo) : null);
-        var hist = h('div.tarea-historial');
-        App.add(App.vaciar(hj.cuerpo), h('div.ver-tarea', irFicha, estado, datos,
-          t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null,
-          hist));
-        cargarHistorial(a, t, hist, hj.cerrar, { tarjeta: true });
-        App.add(App.vaciar(hj.pie), App.acciones(null, [
+
+        /* quién y cuándo */
+        var otraZona = t.zona && t.zona !== zonaSistema() ? ' (hora de ' + t.zona.split('/').pop().replace(/_/g, ' ') + ')' : '';
+        var cab = h('div.vt-cab', App.retratoImg(a, 'retrato', 80),
+          h('div.vt-cab-txt', h('b', a.nombre), h('span', (dep ? dep.nombre + ' · ' : '') + 'la hace ' + fraseCuando(t) + otraZona)),
+          h('button.vt-ficha', { type: 'button', title: 'Ver la ficha de ' + a.nombre + ', con esta tarea', onclick: function () {
+            hj.cerrar(); tareaFoco = t.id; abrir(a.id, 'tareas');
+          } }, 'Ver ficha', App.icono('flecha')));
+
+        /* tres casillas: la última, la próxima y el modelo (con lo que cuesta cada vez, cuando llegan las corridas) */
+        var ult;
+        if (t.corriendo) ult = casilla('Última', 'Corriendo…', 'ahora', '.aviso');
+        else if (u && u.estado === 'esperando_permiso') ult = casilla('Última', 'Espera tu permiso', diaMes(u.inicio, zonaTarea), '.aviso');
+        else if (d.hecha) ult = casilla('Última', 'Hecha', diaMes(t.hecha, zonaTarea), '.ok');
+        else if (u && u.estado === 'error') ult = casilla('Última', 'Falló', diaMes(u.inicio, zonaTarea) + (u.manual ? ' · prueba' : ''), '.error');
+        else if (u) ult = casilla('Última', 'Funcionó', diaMes(u.inicio, zonaTarea) + (u.manual ? (d.unica ? ' · a mano' : ' · prueba') : ''), '.ok');
+        else ult = casilla('Última', 'Todavía no', 'no corrió nunca');
+        var prox;
+        if (d.unica) {
+          var cuandoU = t.cuando ? diaRelativo(t.cuando, zonaTarea) + ' ' + horaDe(t.cuando, zonaTarea) : (t.fecha + ' ' + t.hora);
+          prox = casilla(d.hecha ? 'Era' : 'Cuándo', cuandoU, d.hecha ? 'una sola vez' : !d.activa ? 'en pausa' : 'una sola vez');
+        } else if (!d.activa) prox = casilla('Próxima', 'En pausa', 'no corre');
+        else if (t.proxima) prox = casilla('Próxima', diaRelativo(t.proxima, zonaTarea) + ' ' + horaDe(t.proxima, zonaTarea), diaMes(t.proxima, zonaTarea));
+        else prox = casilla('Próxima', 'Sin fecha', '');
+        var mod = casilla('Modelo', d.modelo || App.tituloModelo(a.modelo), '');
+        var costoVez = mod.lastChild;
+
+        /* el pedido de permiso, a la vista (un error se ve en «La última vez», con su texto) */
+        var aviso = d.est.verPedido ? h('div.ver-tarea-estado.aviso', d.est.texto) : null;
+
+        /* lo que le pide */
+        var consigna = null;
+        if (t.consigna || (t.archivos && t.archivos.length)) {
+          var cTxt = h('p.vt-consigna-txt', t.consigna || ''), cMas = h('button.vt-mas', { type: 'button' }, 'Ver todo');
+          consigna = seccion('Lo que le pide', null, h('div.vt-caja.vt-consigna', t.consigna ? [cTxt, cMas] : null,
+            t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null));
+          if (t.consigna) plegable(cTxt, cMas);
+        }
+
+        var entrega = h('div.vt-seccion', App.cargando('Trayendo lo último que entregó…'));
+        var corridas = h('div.vt-corridas');
+        App.add(App.vaciar(hj.cuerpo), h('div.ver-tarea', cab, h('div.vt-resumen', ult, prox, mod), aviso, consigna, entrega, corridas));
+
+        api.get('/api/tareas/' + encodeURIComponent(t.id) + '/ejecuciones').then(function (r3) {
+          if (!abierta()) return;
+          var es = r3.ejecuciones || [];
+          var costos = es.map(function (e) { return e.costo; }).filter(function (c) { return typeof c === 'number' && c > 0; });
+          if (costos.length) costoVez.textContent = '≈ US$ ' + (costos.reduce(function (x, y) { return x + y; }, 0) / costos.length).toFixed(2) + ' / vez';
+          pintarEntrega(entrega, es[0]);
+          pintarCorridas(corridas, es);
+        }).catch(function (e) { if (abierta()) App.vaciar(entrega).appendChild(h('div.ayuda', e.message)); });
+
+        var activa = d.activa;
+        var mas = h('button.btn.fantasma.icono', { type: 'button', title: 'Más opciones', 'aria-label': 'Más opciones', onclick: function (ev) {
+          App.menu(ev.currentTarget, [
+            d.hecha ? null : { texto: activa ? 'Pausar' : 'Reanudar', accion: function () {
+              api.patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
+                App.guardado(activa ? 'Tarea en pausa.' : 'Tarea reanudada.', function () {
+                  api.patch('/api/tareas/' + encodeURIComponent(t.id), { activa: activa }).then(recargar).catch(App.fallo);
+                });
+                recargar();
+              }).catch(App.fallo);
+            } },
+            { texto: 'Ver en la ficha de ' + a.nombre, accion: function () { hj.cerrar(); tareaFoco = t.id; abrir(a.id, 'tareas'); } },
+            '-',
+            { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
+              App.confirmar('¿Borrar «' + t.nombre + '»?', 'Deja de correr y se borra su historial de ejecuciones. Las conversaciones que ya generó quedan en el chat de ' + a.nombre + '.', 'Borrar', true).then(function (si) {
+                if (!si) return;
+                api.del('/api/tareas/' + encodeURIComponent(t.id)).then(function () { App.aviso('Tarea borrada.'); hj.cerrar(); }).catch(App.fallo);
+              });
+            } }].filter(Boolean));
+        } }, App.icono('puntos'));
+        App.add(App.vaciar(hj.pie), App.acciones([mas], [
           h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
           botonPrincipal(t, d, recargar, true, hj.cerrar)]));
         if (t.corriendo) sondeo = setTimeout(function () { if (abierta()) recargar(); }, 3000);
+      }
+
+      /* lo último que entregó: el comienzo de la respuesta, ya formateado */
+      function pintarEntrega(caja, e) {
+        App.vaciar(caja);
+        if (!e) {
+          App.add(caja, h('div.vt-tit', h('span', 'Lo último que entregó')),
+            h('div.vt-caja.vt-vacia', 'Todavía no corrió. ' + (t.tipo === 'unica' ? '«Hacer ahora» la hace' : '«Probar ahora» la hace una vez') + ' para ver qué entrega.'));
+          return;
+        }
+        var cuando = fechaCorta(e.inicio, t.zona, false);
+        var cuerpo, plegar = null;
+        if (e.estado === 'corriendo') cuerpo = h('div.vt-entrega-aviso', 'Está trabajando en esto ahora. La respuesta aparece acá cuando termine.');
+        else if (e.estado === 'esperando_permiso') cuerpo = h('div.vt-entrega-aviso', 'Frenó: necesita tu permiso para seguir.');
+        else if (e.estado === 'error') cuerpo = h('div.error-txt', e.error || 'Falló.');
+        else {
+          cuerpo = App.htmlSeguro(h('div.md-doc.vt-entrega-txt'), App.markdown(e.resultado || '(sin respuesta)'));
+          plegar = h('button.vt-mas', { type: 'button' }, 'Ver todo');
+        }
+        var irChat = e.sid ? h('button.btn.chico' + (e.estado === 'corriendo' ? '.primario' : ''), { type: 'button', onclick: function () {
+          hj.cerrar(); App.Agente.abrirSesion(a.id, e.sid);
+        } }, e.estado === 'corriendo' ? 'Mirar en vivo' : 'Abrir en el chat') : null;
+        var pedido = e.estado === 'esperando_permiso' ? h('button.btn.chico', { type: 'button', onclick: function () { App.Nav.ir('#/bandeja/permisos'); } }, 'Ver pedido') : null;
+        var nota = e.manual ? (t.tipo === 'unica' ? 'Hecha a mano' : 'Prueba a mano') : 'A su hora';
+        var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
+        App.add(caja, h('div.vt-tit', h('span', e.estado === 'ok' ? 'Lo último que entregó' : 'La última vez'), h('small', cuando)),
+          h('div.vt-caja.vt-entrega', cuerpo, h('div.vt-entrega-acc', h('span', nota + costo), plegar, pedido, irChat)));
+        if (plegar) plegable(cuerpo, plegar);
+      }
+
+      /* las corridas: una tira de cuadraditos (de la más vieja a la más nueva) y la lista entera al pedirla */
+      function pintarCorridas(caja, es) {
+        App.vaciar(caja);
+        if (!es.length) return;
+        var lista = h('div.tarea-historial.corr-lista' + (verTodas ? '' : '.oculto'));
+        es.forEach(function (e) { lista.appendChild(App.Tareas.renglonCorrida(a.id, e, { tid: t.id, antes: hj.cerrar, unica: t.tipo === 'unica' })); });
+        var cuadros = es.slice(0, 14).reverse().map(function (e) {
+          return h('i.vt-cuadro' + claseEstado(e), { title: fechaCorta(e.inicio, t.zona, false) + ' · ' + textoEstado(e) + (e.manual ? ' (a mano)' : '') });
+        });
+        var ver = h('button.vt-mas', { type: 'button', 'aria-expanded': String(verTodas), onclick: function () {
+          verTodas = !verTodas; lista.classList.toggle('oculto', !verTodas);
+          ver.setAttribute('aria-expanded', String(verTodas)); ver.textContent = verTodas ? 'ocultar' : 'ver todas';
+        } }, verTodas ? 'ocultar' : 'ver todas');
+        var n = es.length + (es.length >= 20 ? ' o más' : '');
+        App.add(caja, h('div.vt-racha', h('span.vt-cuadros', { 'aria-hidden': 'true' }, cuadros),
+          h('span', n + (es.length === 1 ? ' corrida' : ' corridas') + ' ·'), ver), lista);
       }
       pintarHoja();
     }).catch(App.fallo);
