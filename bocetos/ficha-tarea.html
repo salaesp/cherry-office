@@ -1,0 +1,331 @@
+<title>Ficha de tarea</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* La hoja que abre tocar una tarea en Hoy (verTarea en oficina/ui/agente.js). Tokens de oficina/ui/estilo.css y apple.css; hojas a 520 px como en la app. */
+:root{
+  --fondo:#f2f0ec;--panel:#ffffff;--panel-2:#f8f7f4;--linea:#e4e1db;--linea-fuerte:#d3cfc7;
+  --texto:#1d1d1f;--suave:#6d6962;--tenue:#9a958d;--acento:#1d1d1f;--sobre-acento:#ffffff;
+  --ok:#3b7a4b;--aviso:#a46a12;--peligro:#b3362c;--info:#2f6fb5;--marca:#c2410c;
+  --relleno:rgba(118,112,102,.12);--hover-fila:rgba(118,112,102,.08);--separador:rgba(60,54,46,.12);
+  --piso:#e7e2d8;--piso-2:#ded8cc;
+  --sombra:0 1px 2px rgba(20,18,15,.06),0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta:0 2px 6px rgba(20,18,15,.08),0 18px 40px rgba(20,18,15,.18);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--peligro:#e0675d;--info:#6aa6e8;--marca:#f08a4b;
+  --relleno:rgba(235,235,245,.10);--hover-fila:rgba(235,235,245,.06);--separador:rgba(255,255,255,.10);
+  --piso:#2a2926;--piso-2:#312f2b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--peligro:#e0675d;--info:#6aa6e8;--marca:#f08a4b;
+  --relleno:rgba(235,235,245,.10);--hover-fila:rgba(235,235,245,.06);--separador:rgba(255,255,255,.10);
+  --piso:#2a2926;--piso-2:#312f2b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.pag{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1{font-size:26px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:19px;letter-spacing:-.01em;margin:0;text-wrap:balance}
+p{margin:0;max-width:72ch}
+.suave{color:var(--suave)}
+section{display:flex;flex-direction:column;gap:14px}
+ul.reglas{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;max-width:72ch}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);font-weight:600}
+
+.escena{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;padding:24px;border-radius:14px;border:1px solid var(--linea);
+  background:repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso)}
+.notas{flex:1;min-width:240px;max-width:380px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--suave)}
+.notas b{color:var(--texto)}
+.notas ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
+
+/* la hoja, como .hoja de estilo.css */
+.hoja{width:520px;max-width:100%;flex:none;background:var(--panel);border-radius:14px;border:1px solid var(--linea);box-shadow:var(--sombra-alta);display:flex;flex-direction:column;overflow:hidden}
+.hoja-cab{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;background:var(--fondo);border-bottom:1px solid var(--linea)}
+.hoja-cab .cerrar{width:12px;height:12px;border-radius:50%;background:#ec6a5e;flex:none}
+.hoja-cab h3{flex:1;margin:0;font-size:12px;font-weight:600;text-align:center;padding-right:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hoja-cuerpo{padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.hoja-cuerpo.gris{background:var(--fondo)}
+.hoja-pie{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--linea);background:var(--panel)}
+.hoja-pie .esp{flex:1}
+
+.btn{height:30px;padding:0 12px;border-radius:7px;border:1px solid var(--linea-fuerte);background:var(--panel);font:inherit;font-size:13px;font-weight:500;cursor:pointer;color:var(--texto);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--panel-2)}
+.btn.pri{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.btn.pri:hover{opacity:.88}
+.btn.fan{border-color:transparent;background:none;color:var(--suave)}
+.btn.fan:hover{background:var(--hover-fila)}
+.btn.chico{height:26px;padding:0 9px;font-size:12px}
+.btn.ico{width:30px;padding:0;justify-content:center}
+.btn svg{width:14px;height:14px}
+.btn:focus-visible,.fila-t:focus-visible,.quien:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.insignia{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:500;background:var(--panel-2);border:1px solid var(--linea);color:var(--suave);white-space:nowrap;flex:none}
+.insignia.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--panel));border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.cara{width:26px;height:26px;border-radius:6px;flex:none;image-rendering:pixelated;background:var(--fondo)}
+.cara.g{width:40px;height:40px;border-radius:9px}
+.chev{width:14px;height:14px;color:var(--tenue);flex:none}
+
+/* ANTES: lo que hay hoy */
+.antes .quien{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;height:36px;padding:4px 12px 4px 4px;border:1px solid var(--linea);border-radius:999px;background:none;font:inherit;font-size:13px;color:var(--texto)}
+.antes dl{display:grid;grid-template-columns:84px minmax(0,1fr);row-gap:10px;column-gap:12px;margin:0;font-size:14px}
+.antes dt{color:var(--suave)} .antes dd{margin:0}
+.antes h4{margin:6px 0 0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--tenue)}
+.antes .corr{display:flex;align-items:center;gap:8px;border-top:1px solid var(--linea);padding:7px 0;font-size:12.5px}
+.antes .corr .meta{flex:1;color:var(--tenue)}
+
+/* cajas agrupadas (como Ajustes y Nueva tarea en apple.css) */
+.caja-tit{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 6px;font-size:12px;font-weight:600;color:var(--suave)}
+.caja-tit small{font-weight:400;color:var(--tenue)}
+.caja{background:var(--panel);border-radius:10px;box-shadow:0 0 0 .5px var(--separador),0 1px 2px rgba(20,18,15,.04);overflow:hidden}
+.fila-t{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px 8px 14px;width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left}
+button.fila-t{cursor:pointer}
+button.fila-t:hover{background:var(--hover-fila)}
+.fila-t + .fila-t,.fila-t + .desp,.desp + .fila-t{border-top:1px solid var(--separador)}
+.fila-t .et{color:var(--suave);flex:none;min-width:76px}
+.fila-t .val{flex:1;min-width:0;text-align:right}
+.fila-t .val small{display:block;color:var(--tenue);font-size:12px}
+.fila-t .txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.fila-t .txt small{color:var(--tenue);font-size:12px}
+.punto{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok)}
+.punto.err{background:var(--peligro)} .punto.av{background:var(--aviso)}
+
+/* A: estado en una línea arriba */
+.estado{display:flex;align-items:center;gap:10px;padding:0 4px;font-size:13px;color:var(--suave)}
+.estado b{color:var(--ok);font-weight:600}
+.desp{padding:4px 14px 12px 34px;display:flex;flex-direction:column;gap:8px}
+.extracto{font-size:13px;line-height:1.5;color:var(--texto);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.desp .acc{display:flex;gap:6px}
+.fila-t[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s ease}
+
+/* B: cabecera con quién y el resumen */
+.cabB{display:flex;align-items:center;gap:12px}
+.cabB .txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.cabB .txt b{font-size:16px;letter-spacing:-.01em}
+.cabB .txt span{color:var(--suave);font-size:13px}
+.cabB a{font-size:12.5px;color:var(--suave);text-decoration:none;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.cabB a:hover{color:var(--texto)}
+.resumen{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--separador);border-radius:10px;overflow:hidden;box-shadow:0 0 0 .5px var(--separador)}
+.resumen div{background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.resumen small{font-size:11px;color:var(--tenue);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.resumen b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resumen span{font-size:12px;color:var(--suave)}
+.resumen .ok b{color:var(--ok)}
+.consigna{padding:12px 14px;font-size:13px;line-height:1.5;color:var(--texto);position:relative}
+.consigna p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.consigna .mas{margin-top:4px;font-size:12.5px;color:var(--suave);background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.entrega{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.entrega h5{margin:0;font-size:14px}
+.entrega ul{margin:0;padding-left:18px;font-size:13px;color:var(--texto);display:flex;flex-direction:column;gap:2px}
+.entrega .acc{display:flex;gap:6px;align-items:center}
+.entrega .acc .meta{flex:1;font-size:12px;color:var(--tenue)}
+.racha{display:flex;gap:4px;align-items:center;padding:0 4px;font-size:12px;color:var(--tenue)}
+.racha i{width:10px;height:10px;border-radius:3px;background:var(--ok);display:block}
+.racha i.err{background:var(--peligro)} .racha i.vacio{background:var(--relleno)}
+.racha span{margin-left:6px}
+
+.mesa{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.mesa div{padding:12px 14px;border:1px solid var(--linea);border-radius:10px;background:var(--panel);font-size:13px}
+.mesa b{font-size:13px;display:block;margin-bottom:4px}
+@media (max-width:600px){.escena{padding:12px}.resumen{grid-template-columns:1fr}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="lapiz" viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13H3v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="mas" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="play" viewBox="0 0 16 16"><path d="M5 3.2v9.6L12.8 8z" fill="currentColor"/></symbol>
+  <!-- cara de Lucía en pixel (marcador del retrato real) -->
+  <symbol id="lucia" viewBox="0 0 12 12" shape-rendering="crispEdges">
+    <rect width="12" height="12" fill="#ece6da"/>
+    <rect x="3" y="1" width="6" height="2" fill="#1f1a17"/><rect x="2" y="2" width="2" height="6" fill="#1f1a17"/><rect x="8" y="2" width="2" height="6" fill="#1f1a17"/>
+    <rect x="4" y="3" width="4" height="4" fill="#8a5a3c"/><rect x="4" y="4" width="1" height="1" fill="#1f1a17"/><rect x="7" y="4" width="1" height="1" fill="#1f1a17"/>
+    <rect x="3" y="8" width="6" height="4" fill="#e07b1f"/><rect x="5" y="8" width="2" height="2" fill="#f4efe6"/>
+  </symbol>
+</svg>
+
+<div class="pag">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <span class="cap">Boceto · hoja de una tarea (se abre desde Hoy)</span>
+    <h1>Ficha de tarea con más forma</h1>
+    <p class="suave">Hoy la hoja es una lista de datos sobre gris, con dos estados que dicen lo mismo («Funcionó» y «Hecha»), la zona horaria entera y ningún botón principal. Lo que más importa (qué hace la tarea y qué entregó la última vez) no aparece. Dos propuestas: A ordena lo que ya hay; B suma la consigna y la última entrega.</p>
+  </header>
+
+  <!-- ANTES -->
+  <section>
+    <h2>Antes</h2>
+    <div class="escena">
+      <div class="hoja antes">
+        <div class="hoja-cab"><span class="cerrar"></span><h3>Tendencias de mercado para la Oficina</h3></div>
+        <div class="hoja-cuerpo gris">
+          <span class="quien"><svg class="cara"><use href="#lucia"/></svg>Lucía · Producto <svg class="chev"><use href="#chev"/></svg></span>
+          <span><span class="insignia ok">Funcionó</span></span>
+          <dl>
+            <dt>Cuándo</dt><dd>lun, jue · 08:00 (America/Argentina/Buenos_Aires)</dd>
+            <dt>Próxima</dt><dd>lun, 30 nov, 08:00</dd>
+            <dt>Última</dt><dd>27 nov, 18:37 (prueba)</dd>
+            <dt>Modelo</dt><dd>Opus</dd>
+          </dl>
+          <h4>Corridas</h4>
+          <div class="corr"><span class="insignia ok">Hecha</span><span class="meta">27 nov, 18:37 · prueba · ≈ US$ 1.64</span><button class="btn chico fan">Ver texto</button><button class="btn chico fan">Abrir en el chat</button></div>
+        </div>
+        <div class="hoja-pie"><span class="esp"></span><button class="btn"><svg><use href="#lapiz"/></svg>Editar</button><button class="btn">Probar ahora</button></div>
+      </div>
+      <div class="notas">
+        <b>Qué se nota</b>
+        <ol>
+          <li>El cuerpo es gris (<code>.hoja-tarea</code> lo pinta para que resalten cajas blancas), pero acá no hay cajas: todo flota.</li>
+          <li>«Funcionó» suelto arriba y «Hecha» abajo repiten lo mismo; «Última» repite la corrida de abajo.</li>
+          <li>La zona entera ocupa media línea aunque sea la tuya.</li>
+          <li>No dice <b>qué hace</b> la tarea ni muestra lo que entregó sin abrir «Ver texto».</li>
+          <li>Pie con dos botones grises: no se ve cuál es la acción. Pausar o borrar no están.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- A -->
+  <section>
+    <h2>A · Ordenada en cajas</h2>
+    <p class="suave">Mismo contenido, con la forma de Ajustes y de «Nueva tarea»: cajas blancas sobre el gris. Cambio chico en <code>verTarea</code> y CSS.</p>
+    <div class="escena">
+      <div class="hoja">
+        <div class="hoja-cab"><span class="cerrar"></span><h3>Tendencias de mercado para la Oficina</h3></div>
+        <div class="hoja-cuerpo gris">
+          <div class="caja">
+            <button class="fila-t" title="Ver la ficha de Lucía, con esta tarea">
+              <svg class="cara g"><use href="#lucia"/></svg>
+              <span class="txt"><b>Lucía</b><small>Producto</small></span>
+              <svg class="chev"><use href="#chev"/></svg>
+            </button>
+          </div>
+          <div class="estado"><span class="punto"></span><span><b>Funcionó</b> la última vez · hace 2 días</span></div>
+          <div>
+            <div class="caja-tit">Cuándo</div>
+            <div class="caja">
+              <div class="fila-t"><span class="et">Se repite</span><span class="val">Lunes y jueves a las 08:00</span></div>
+              <div class="fila-t"><span class="et">Próxima</span><span class="val">Mañana, lun 30 nov · 08:00</span></div>
+              <div class="fila-t"><span class="et">Modelo</span><span class="val">Opus</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="caja-tit">Corridas <small>1 · gastó ≈ US$ 1,64</small></div>
+            <div class="caja">
+              <button class="fila-t" aria-expanded="true" data-alterna>
+                <span class="punto"></span>
+                <span class="txt">27 nov · 18:37<small>Prueba a mano · ≈ US$ 1,64</small></span>
+                <svg class="chev"><use href="#chev"/></svg>
+              </button>
+              <div class="desp">
+                <div class="extracto"><b>Tendencias de la semana.</b> Tres apps nuevas de «oficina con agentes» salieron en Product Hunt; dos usan avatares en pixel. Los clientes piden más automatización de informes y menos chat…</div>
+                <div class="acc"><button class="btn chico">Abrir en el chat</button><button class="btn chico fan">Ver todo</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hoja-pie">
+          <button class="btn fan ico" title="Más: pausar, duplicar, borrar" aria-label="Más"><svg><use href="#mas"/></svg></button>
+          <span class="esp"></span>
+          <button class="btn"><svg><use href="#lapiz"/></svg>Editar</button>
+          <button class="btn pri"><svg><use href="#play"/></svg>Probar ahora</button>
+        </div>
+      </div>
+      <div class="notas">
+        <b>Qué cambia</b>
+        <ol>
+          <li>Quién la hace pasa a ser una fila con cara grande (se toca para ir a su ficha).</li>
+          <li>Un solo estado, en palabras y con cuándo: «Funcionó la última vez · hace 2 días». Se va la fila «Última».</li>
+          <li>Días escritos («Lunes y jueves»), «Mañana» cuando toca. La zona solo si es distinta a la tuya, y en chico.</li>
+          <li>Cada corrida es una fila con su punto de color; al tocarla se despliega un extracto de lo que entregó y «Abrir en el chat».</li>
+          <li>«Probar ahora» es el botón principal; «⋯» junta Pausar y Borrar, como en la fila de la ficha.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section>
+    <h2>B · Qué hace y qué entregó</h2>
+    <p class="suave">Además de ordenar, responde las dos preguntas con que uno la abre desde Hoy: ¿de qué era esto? y ¿qué me dejó la última vez?</p>
+    <div class="escena">
+      <div class="hoja">
+        <div class="hoja-cab"><span class="cerrar"></span><h3>Tendencias de mercado para la Oficina</h3></div>
+        <div class="hoja-cuerpo gris">
+          <div class="cabB">
+            <svg class="cara g"><use href="#lucia"/></svg>
+            <span class="txt"><b>Lucía</b><span>Producto · la hace los lunes y jueves</span></span>
+            <a href="#" onclick="return false">Ver ficha<svg class="chev"><use href="#chev"/></svg></a>
+          </div>
+          <div class="resumen">
+            <div class="ok"><small>Última</small><b>Funcionó</b><span>27 nov · prueba</span></div>
+            <div><small>Próxima</small><b>Mañana 08:00</b><span>lun 30 nov</span></div>
+            <div><small>Modelo</small><b>Opus</b><span>≈ US$ 1,64 / vez</span></div>
+          </div>
+          <div>
+            <div class="caja-tit">Lo que le pide</div>
+            <div class="caja consigna">
+              <p>Buscá novedades de la semana sobre apps de agentes y oficinas virtuales: lanzamientos, precios y lo que piden los usuarios en foros. Armá un resumen corto con las tres cosas que más nos sirven para la Oficina y una idea concreta para probar.</p>
+              <button class="mas">Ver todo</button>
+            </div>
+          </div>
+          <div>
+            <div class="caja-tit">Lo último que entregó <small>27 nov, 18:37</small></div>
+            <div class="caja entrega">
+              <h5>Tendencias de la semana</h5>
+              <ul>
+                <li>Tres apps nuevas de «oficina con agentes»; dos usan pixel.</li>
+                <li>Piden automatizar informes, no más chat.</li>
+                <li>Idea: plantilla de informe semanal lista para usar.</li>
+              </ul>
+              <div class="acc"><span class="meta">Prueba a mano</span><button class="btn chico fan">Ver todo</button><button class="btn chico">Abrir en el chat</button></div>
+            </div>
+          </div>
+          <div class="racha" title="Últimas corridas, de la más vieja a la más nueva">
+            <i class="vacio"></i><i class="vacio"></i><i class="vacio"></i><i class="vacio"></i><i class="vacio"></i><i class="vacio"></i><i class="vacio"></i><i></i>
+            <span>1 corrida · <a href="#" onclick="return false" style="color:inherit">ver todas</a></span>
+          </div>
+        </div>
+        <div class="hoja-pie">
+          <button class="btn fan ico" title="Más: pausar, duplicar, borrar" aria-label="Más"><svg><use href="#mas"/></svg></button>
+          <span class="esp"></span>
+          <button class="btn"><svg><use href="#lapiz"/></svg>Editar</button>
+          <button class="btn pri"><svg><use href="#play"/></svg>Probar ahora</button>
+        </div>
+      </div>
+      <div class="notas">
+        <b>Qué cambia</b>
+        <ol>
+          <li>Cabecera con quién y cuándo en una frase: «la hace los lunes y jueves».</li>
+          <li>Tres casillas de un vistazo: cómo salió la última, cuándo es la próxima y cuánto cuesta cada vez.</li>
+          <li><b>Lo que le pide</b>: la consigna, recortada a tres líneas.</li>
+          <li><b>Lo último que entregó</b>: el comienzo de la respuesta ya formateado, sin tocar «Ver texto».</li>
+          <li>Las corridas anteriores quedan como una tira de cuadraditos (verde bien, rojo falló); «ver todas» despliega la lista de A.</li>
+          <li>Si está corriendo, la casilla «Última» pasa a «Corriendo…» y el botón principal a «Mirar en vivo»; si falló, va en rojo con «Reintentar».</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Igual en las dos</h2>
+    <div class="mesa">
+      <div><b>Usa datos que ya están</b>La consigna, el resultado y el costo de cada corrida ya llegan a la hoja (<code>/api/tareas/:id</code> y <code>/ejecuciones</code>). No hace falta tocar el backend.</div>
+      <div><b>Una sola vez</b>En una tarea única, «Próxima» pasa a «Estado» («Pendiente», «Hecha el 27 nov») y el botón a «Hacer ahora» / «Hacer de nuevo», como hoy.</div>
+      <div><b>Celular</b>La hoja ocupa la pantalla; las cajas ya tienen el alto táctil de 44 px. En B las tres casillas se apilan.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+document.querySelectorAll('[data-alterna]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var abierto = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', String(!abierto));
+    var d = b.nextElementSibling; if (d) d.style.display = abierto ? 'none' : '';
+  });
+});
+</script>

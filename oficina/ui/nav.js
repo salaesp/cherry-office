@@ -547,6 +547,30 @@ App.Nav = (function () {
       onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
       h('span', h('b', pt.voz && App.Grabadora ? App.Grabadora.icono() : null, h('span', pt.texto)), conResumen && ult ? h('small', resumen) : null), lado);
   }
+  /* --- charlas de tareas: las conversaciones de las corridas no van en la lista de charlas; se ven con el filtro «De tareas»
+     de «Ver todas» y con el enlace de los detalles (bocetos/charla-de-tarea.html, 5) --- */
+  var deTareas = null;      // el agente para el que «Ver todas» muestra las de tareas (con otro, vuelve a Charlas)
+  var sesTareas = {};       // agente -> /api/sesiones?tareas=1
+  var pidiendoTareas = {};  // agente -> {p: promesa, t: cuándo}: la lista se repinta seguido; se pide de nuevo a los 15 s
+  function cargarDeTareas(id) {
+    var ya = pidiendoTareas[id];
+    if (ya && Date.now() - ya.t < 15000) return ya.p;
+    var p = api().get('/api/sesiones', { agent: id, tareas: '1' }).then(function (r) { sesTareas[id] = r.sesiones || []; return sesTareas[id]; })
+      .catch(function () { return (sesTareas[id] = sesTareas[id] || []); });
+    pidiendoTareas[id] = { p: p, t: Date.now() };
+    return p;
+  }
+  function deTareaPorSid(id, sid) { return sid ? (sesTareas[id] || []).filter(function (s) { return s.session === sid; })[0] : null; }
+  /* una charla de tarea: lo que respondió de título, y abajo el reloj con el nombre de la tarea (y si falló) */
+  function filaDeTarea(id, s, activa) {
+    var res = String(s.titulo || '').replace(/[*#`|>]/g, '').replace(/\s+/g, ' ').trim() || '(sin respuesta)';
+    var nota = s.estado === 'error' ? ' · falló' : s.estado === 'esperando_permiso' ? ' · espera tu permiso' : s.estado === 'corriendo' ? ' · corriendo' : '';
+    return h('button.lat-fila.charla.lc.lc-tarea' + (activa ? '.act' : ''), { title: s.tarea.nombre + ': ' + res,
+      onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
+      h('span', h('b', h('span', res)), h('small.lc-de-tarea' + (s.estado === 'error' ? '.error' : ''), App.icono('reloj'), h('span', s.tarea.nombre + nota))),
+      h('em.meta', s.ts ? cuandoCharla(s.ts) : ''));
+  }
+  function verDeTareas(id) { deTareas = id; App.Agente.verLado('charlas'); }
   function corto(ts) {
     var d = Date.now() / 1000 - ts;
     if (d < 60) return 'recién';
@@ -702,15 +726,21 @@ App.Nav = (function () {
       var actualSid = App.Agente.sesion(id), ss = charlasDe(id);
       charlasN.textContent = sesiones ? String(ss.length) : '';
       var actual = ss.filter(function (s) { return s.session === actualSid; })[0];
-      if (!actual && App.Agente.actual() === id) charlas.appendChild(h('button.lat-fila.charla.lc.act', { onclick: function () { App.Agente.alElegirCharla(); } }, h('span', h('b', h('span', 'Charla nueva'))), h('em.meta', 'ahora')));
+      var deTarea = !actual && deTareaPorSid(id, actualSid);   // la abierta es la de una corrida: va ella, no «Charla nueva»
+      if (deTarea && App.Agente.actual() === id) charlas.appendChild(filaDeTarea(id, deTarea, true));
+      else if (!actual && App.Agente.actual() === id) charlas.appendChild(h('button.lat-fila.charla.lc.act', { onclick: function () { App.Agente.alElegirCharla(); } }, h('span', h('b', h('span', 'Charla nueva'))), h('em.meta', 'ahora')));
       var vis = ss.slice(0, MAX_LADO + 1);
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { charlas.appendChild(filaCharla(id, s, s === actual)); });
       if (!ss.length && !charlas.children.length) charlas.appendChild(h('div.lat-vacio', sesiones ? 'Todavía no charlaron.' : '…'));
-      var v = ss.length > MAX_LADO + 1 ? h('button.lat-mas', { onclick: function () { App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')', App.icono('flecha')) : null;
+      var v = ss.length > MAX_LADO + 1 ? h('button.lat-mas', { onclick: function () { deTareas = null; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')', App.icono('flecha')) : null;
       if (v) charlasVer.appendChild(v);
+      var nt = (sesTareas[id] || []).length;
+      if (nt) charlasVer.appendChild(h('button.lat-mas', { title: 'Las charlas de las corridas de sus tareas', onclick: function () { verDeTareas(id); } }, App.icono('reloj'), 'De sus tareas (' + nt + ')', App.icono('flecha')));
     }
     if (sesiones) pintarCharlas_(); else cargarSesiones().then(pintarCharlas_);
+    var antesN = sesTareas[id] ? sesTareas[id].length : -1;
+    cargarDeTareas(id).then(function (l) { if (charlas.isConnected && l.length !== antesN) pintarCharlas_(); });
     caja.appendChild(seccion_('Charlas', charlasN, botonMas('Nueva charla', 'Empezar de cero con ' + a.nombre + '. Esta charla queda guardada en la lista.', function () { App.Agente.nueva(id); }), charlas, charlasVer));
 
     /* carpetas de trabajo: dónde trabaja además de la oficina (solo si tiene alguna); llevan a Ajustes */
@@ -791,6 +821,16 @@ App.Nav = (function () {
   /* todas sus charlas, para «Ver todas» (con buscador) */
   function todasLasCharlas(id, q) {
     var caja = h('div'), actualSid = App.Agente.sesion(id);
+    /* «Charlas» o «De tareas»: el filtro aparece si tiene charlas de tareas */
+    var conTareas = deTareas === id;
+    if (sesTareas[id] === undefined) cargarDeTareas(id).then(function (l) { if (l.length) App.Agente.repintarLado('charlas'); });
+    if (conTareas || (sesTareas[id] || []).length) {
+      caja.appendChild(h('div.lc-filtros', [['Charlas', false], ['De tareas', true]].map(function (f) {
+        return h('button.chip' + (f[1] === conTareas ? '.activo' : ''), { type: 'button', 'aria-pressed': String(f[1] === conTareas),
+          onclick: function () { if (f[1] === conTareas) return; deTareas = f[1] ? id : null; App.Agente.repintarLado('charlas'); } }, f[1] ? App.icono('reloj') : null, f[0]);
+      })));
+    }
+    if (conTareas) return listaDeTareas(caja, id, q, actualSid);
     var ss = charlasDe(id).filter(function (s) { return !q || (titulo(s) + ' ' + (s.ultimo || '')).toLowerCase().indexOf(q) >= 0; });
     if (!sesiones) { cargarSesiones().then(function () { App.Agente.repintarLado('charlas'); }); caja.appendChild(h('div.lat-vacio', '…')); return caja; }
     /* agrupadas por día (Hoy, Ayer, Esta semana, Antes) */
@@ -803,13 +843,37 @@ App.Nav = (function () {
     if (!ss.length) caja.appendChild(h('div.lat-vacio', q ? 'Nada con «' + q + '».' : 'Todavía no charlaron.'));
     return caja;
   }
+  /* las de tareas, también agrupadas por día; se pide la lista de nuevo cada vez (las corridas siguen llegando) */
+  function listaDeTareas(caja, id, q, actualSid) {
+    var lista = h('div');
+    caja.appendChild(lista);
+    function llenar(todas) {
+      App.vaciar(lista);
+      var ss = todas.filter(function (s) { return !q || ((s.titulo || '') + ' ' + s.tarea.nombre).toLowerCase().indexOf(q) >= 0; });
+      var grupo = null;
+      ss.forEach(function (s) {
+        var g = s.ts ? grupoCharla(s.ts) : 'Antes';
+        if (g !== grupo) { grupo = g; lista.appendChild(h('div.lc-grupo', g)); }
+        lista.appendChild(filaDeTarea(id, s, s.session === actualSid));
+      });
+      if (!ss.length) lista.appendChild(h('div.lat-vacio', q ? 'Nada con «' + q + '».' : 'Sus tareas todavía no corrieron.'));
+    }
+    if (sesTareas[id]) llenar(sesTareas[id]); else lista.appendChild(h('div.lat-vacio', '…'));
+    cargarDeTareas(id).then(function (l) { if (lista.isConnected) llenar(l); });
+    return caja;
+  }
+  /* la charla abierta: la de la lista, o la de una corrida (con el nombre de su tarea) */
+  function abierta(id) {
+    var sid = App.Agente.sesion(id);
+    return { s: charlasDe(id).filter(function (x) { return x.session === sid; })[0], t: deTareaPorSid(id, sid) };
+  }
   function tituloCharla(id) {
-    var sid = App.Agente.sesion(id), s = charlasDe(id).filter(function (x) { return x.session === sid; })[0];
-    return s ? titulo(s) : 'Charla nueva';
+    var x = abierta(id);
+    return x.s ? titulo(x.s) : x.t ? x.t.tarea.nombre : 'Charla nueva';
   }
   /* cuándo fue lo último de la charla abierta (segundos epoch), o null si es nueva o todavía no se sabe */
   function tsCharla(id) {
-    var sid = App.Agente.sesion(id), s = charlasDe(id).filter(function (x) { return x.session === sid; })[0];
+    var x = abierta(id), s = x.s || x.t;
     return s && s.ts ? s.ts : null;
   }
   /* el título de la charla es el menú (bocetos/nueva-charla.html, B): primero «Nueva charla» y después las últimas
