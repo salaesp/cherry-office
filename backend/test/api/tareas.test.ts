@@ -420,6 +420,33 @@ describe('Tareas programadas (API y programador)', () => {
     expect(dict((await f.get('/api/actividad')).obj.agentes)).toEqual({})
   })
 
+  test('mirar una tarea mientras corre: la actividad trae su sesión y /api/chat/vivo?session= muestra los pasos', async () => {
+    const f = await fix()
+    await nueva(f, { consigna: 'STREAM PAUSA informe' })
+    expect((await f.post('/api/tareas/informe-diario/correr')).status).toBe(202)
+    let sid = ''
+    await esperar(async () => { sid = str(dict(dict((await f.get('/api/actividad')).obj.agentes).marce).sid); return sid !== '' })
+    expect(sid).not.toBe('')
+    const ok = await esperar(async () => {
+      const v = await f.get('/api/chat/vivo', { agent: 'marce', session: sid })
+      return Array.isArray(v.obj.pasos) && (v.obj.pasos as unknown[]).length >= 2
+    })
+    expect(ok).toBe(true)
+    const v = await f.get('/api/chat/vivo', { agent: 'marce', session: sid })
+    expect(v.obj.activo).toBe(true)
+    expect(v.obj.origen).toBe('tarea')
+    expect(v.obj.pasos).toEqual([{ t: 'texto', c: 'Voy a mirar el plan.' }, { t: 'herramienta', nombre: 'Read', objetivo: 'oficina.md' }])
+    // la consigna ya está en la charla mientras corre
+    expect(msgs(await f.get('/api/historial', { agent: 'marce', session: sid })).length).toBe(1)
+    // otro agente u otra sesión: nada
+    expect((await f.get('/api/chat/vivo', { agent: 'marce', session: 'otra' })).obj).toEqual({ activo: false })
+    // la vista de siempre (sin sesión) es solo la del chat
+    expect((await f.get('/api/chat/vivo', { agent: 'marce' })).obj).toEqual({ activo: false })
+    f.sb.abrirPuerta()
+    await terminada(f, 'informe-diario')
+    expect((await f.get('/api/chat/vivo', { agent: 'marce', session: sid })).obj).toEqual({ activo: false })
+  })
+
   test('una corrida que falla queda en error con el motivo, y el chat guarda el error', async () => {
     const f = await fix()
     await nueva(f, { consigna: 'ISERR por favor' })
