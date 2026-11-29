@@ -154,6 +154,9 @@ async function transcribir(audio) {
 
 // MARK: - ficha
 
+// Días entre la publicación y la lectura de la cuenta (cuánto tiempo tuvo para sumar reproducciones).
+const leido = fs.statSync(ultimo).mtime
+const diasDesde = (fecha) => (fecha ? Math.max(0, Math.floor((leido - new Date(fecha)) / 86400000)) : null)
 const seg = (x) => (x === null || x === undefined ? 'fin' : `${x.toFixed(1)} s`)
 function cuando(fecha) {
   if (!fecha) return '?'
@@ -176,7 +179,10 @@ function ficha(p, m, dur, sueltos, trans) {
   l.push(`| Duración | ${seg(dur)} |`)
   l.push(`| Publicado | ${cuando(p.fecha)} (${zona}) |`)
   l.push(`| Audio | ${p.musica ?? 'sin dato (suele ser audio original)'} |`)
-  l.push(`| Fijado | ${p.fijada ? 'sí' : 'no'} |`)
+  l.push(`| Fijado | ${p.fijada ? 'sí (sigue sumando por las visitas al perfil)' : 'no'} |`)
+  l.push(`| Días publicado (al leer la cuenta) | ${diasDesde(p.fecha) ?? '?'} |`)
+  if (p.colaboradores?.length) l.push(`| Colaboración con | ${p.colaboradores.map((c) => '@' + c).join(', ')} (lo ven los seguidores de todas: no se compara con los propios) |`)
+  else if (p.musica && !p.musica.toLowerCase().includes(cuenta)) l.push(`| Ojo | el audio es de otra cuenta: si fue una colaboración, sus números no se comparan con los propios |`)
   if (p.colaboracionPaga) l.push('| Colaboración paga | sí |')
   l.push('', '## Texto de la publicación', '', p.texto ? p.texto.split('\n').map((x) => `> ${x}`).join('\n') : '_(sin texto)_', '')
   l.push('## Imágenes', '')
@@ -246,8 +252,13 @@ for (const p of elegidos) {
 const hechos = fs.readdirSync(base).filter((d) => fs.existsSync(path.join(base, d, 'datos.json')))
   .map((d) => JSON.parse(fs.readFileSync(path.join(base, d, 'datos.json'), 'utf8')))
   .sort((a, b) => (b.metricas.reproducciones ?? 0) - (a.metricas.reproducciones ?? 0))
-const idx = [`# Reels desarmados de @${cuenta}`, '', `${perfil.seguidores} seguidores. Cada carpeta tiene \`ficha.md\`, \`gancho.jpg\`, \`reel.jpg\` y las imágenes sueltas.`, '',
-  '| Reel | Reprod. | Alcance aprox. | Interacción s/ vistas | Duración | Arranca diciendo |', '|---|---|---|---|---|---|',
-  ...hechos.map((h) => `| [${h.codigo}](${h.codigo}/ficha.md) | ${h.metricas.reproducciones ?? '?'} | ${h.metricas.alcanceAproxPct ?? '?'} % | ${h.metricas.interaccionVistasPct ?? '?'} % | ${seg(h.duracionVideo)} | ${(h.transcripcion?.trozos?.[0]?.texto ?? h.texto.split('\n')[0]).replace(/\|/g, '/').slice(0, 70)} |`), '']
+const notas = (h) => [
+  h.fijada ? 'fijado' : '',
+  h.colaboradores?.length ? `colab con ${h.colaboradores.map((c) => '@' + c).join(', ')}` : h.musica && !h.musica.toLowerCase().includes(cuenta) ? 'audio de otra cuenta' : '',
+  h.transcripcion?.pocaVoz || h.transcripcion?.trabada ? 'música, sin voz' : '',
+].filter(Boolean)
+const idx = [`# Reels desarmados de @${cuenta}`, '', `${perfil.seguidores} seguidores. Cada carpeta tiene \`ficha.md\`, \`gancho.jpg\`, \`reel.jpg\` y las imágenes sueltas. Al comparar, ojo con los de pocos **días** (todavía suman reproducciones), los **fijados** (siguen sumando por las visitas al perfil) y las **colaboraciones** (las ven los seguidores de todas las cuentas).`, '',
+  '| Reel | Reprod. | Alcance aprox. | Interacción s/ vistas | Días | Duración | Notas | Arranca diciendo |', '|---|---|---|---|---|---|---|---|',
+  ...hechos.map((h) => `| [${h.codigo}](${h.codigo}/ficha.md) | ${h.metricas.reproducciones ?? '?'} | ${h.metricas.alcanceAproxPct ?? '?'} % | ${h.metricas.interaccionVistasPct ?? '?'} % | ${diasDesde(h.fecha) ?? '?'} | ${seg(h.duracionVideo)} | ${notas(h).join(' · ')} | ${(h.transcripcion?.trozos?.[0]?.texto ?? h.texto.split('\n')[0]).replace(/\|/g, '/').slice(0, 70)} |`), '']
 fs.writeFileSync(path.join(base, 'indice.md'), idx.join('\n'))
 console.log(`\n${filas.length} reels desarmados · índice en ${path.relative(process.cwd(), path.join(base, 'indice.md'))}`)

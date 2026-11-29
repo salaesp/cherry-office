@@ -159,6 +159,9 @@ export function mapearPublicacionApify(p) {
     // Lo que solo trae Apify.
     musica: p.musicInfo ? [p.musicInfo.song_name, p.musicInfo.artist_name].filter(Boolean).join(' — ') || null : null,
     colaboracionPaga: !!p.paidPartnership,
+    // Publicación en colaboración: Instagram la muestra a los seguidores de todas las cuentas, así que sus números no se
+    // comparan con los de una propia.
+    colaboradores: [...new Set((p.coauthorProducers ?? []).map((c) => c?.username).filter(Boolean))],
     ultimosComentarios: (p.latestComments ?? []).slice(0, 5).map((c) => ({ de: c.ownerUsername ?? null, texto: c.text ?? '' })),
   }
 }
