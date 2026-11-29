@@ -94,8 +94,9 @@ export const ArchivosEntrega = {
   /** Notas internas que los agentes tocan seguido: no son trabajo para revisar. */
   ignorados: ['.claude/', 'conocimiento/agentes/'],
 
-  /** Rutas relativas a `carpeta` (con `/`), sin repetir, de las que caen dentro de la oficina. */
-  relativos(rutas: string[], carpeta: string): string[] {
+  /** Rutas relativas a `carpeta` (con `/`), sin repetir, de las que caen dentro de la oficina. Con `conIgnorados`, también
+   *  las de `ignorados` (para saber que un archivo es una nota interna y no tratarlo como si estuviera afuera). */
+  relativos(rutas: string[], carpeta: string, conIgnorados = false): string[] {
     const real = (p: string) => { try { return fs.realpathSync.native(p) } catch { return p } }
     const bases = [...new Set([path.resolve(carpeta), real(carpeta)])].map((b) => (b.endsWith(path.sep) ? b : b + path.sep))
     const out: string[] = []
@@ -107,11 +108,14 @@ export const ArchivosEntrega = {
         const b = bases.find((x) => c.startsWith(x))
         if (b) { rel = c.slice(b.length).split(path.sep).join('/'); break }
       }
-      if (!rel || rel.split('/').includes('..') || this.ignorados.some((i) => rel!.startsWith(i)) || out.includes(rel)) continue
+      if (!rel || rel.split('/').includes('..') || (!conIgnorados && this.esIgnorado(rel)) || out.includes(rel)) continue
       out.push(rel)
     }
     return out
   },
+
+  /** ¿Es una nota interna (las notas del agente, su configuración)? No va como archivo para la persona. */
+  esIgnorado(rel: string) { return this.ignorados.some((i) => rel.startsWith(i)) },
 
   enEntregables(rels: string[]) { return rels.filter((r) => r.startsWith(this.carpetaEntregables)) },
 }

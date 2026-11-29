@@ -208,6 +208,9 @@
   /* las tarjetas de lo que hizo el agente en la charla (delegaciones, preguntas, propuestas): cada una va debajo de la
      respuesta de su turno; las que todavía no tienen respuesta (o se pasan del historial) van al final */
   var sueltas = {};         // id -> tarjetas sin respuesta todavía
+  /* lo que espera a la persona queda fijo sobre el cuadro de texto (no se va para arriba al seguir hablando) hasta que lo
+     aprueba, lo descarta o lo responde; se puede plegar. id -> {plegado, vistas: claves ya mostradas} */
+  var fijas = {};
   var sondeoTj = null;
   function cargarTarjetas(id) {
     var sid = sesiones[id];
@@ -230,11 +233,40 @@
       sueltas[id] = resto;
     }).catch(function () { /* sin tarjetas: el chat se ve igual */ });
   }
-  function tarjetasEl(lista, id) {
+  function tarjetasEl(lista, id, enFijas) {
     return lista.map(function (x) {
+      if (!enFijas && App.Tarjetas.esperaTuya(x)) return marcaFija(x, id);
       var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); } };
       return x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
     });
+  }
+  /* en el historial, en el lugar de una tarjeta que está fija abajo: una marca que la despliega */
+  function marcaFija(x, id) {
+    return h('button.tj-marca', { title: 'Está abajo, sobre el cuadro de texto, hasta que la resuelvas',
+      onclick: function () { (fijas[id] = fijas[id] || { vistas: {} }).plegado = false; repintar(id); } },
+      App.icono('chispa'), h('span.tj-marca-tit', App.Tarjetas.titulo(x)), h('span.tj-marca-est', 'Abajo · te espera'));
+  }
+  function todasLasTarjetas(id) {
+    var todas = [];
+    (chats[id] || []).forEach(function (m) { if (m.tarjetas) todas = todas.concat(m.tarjetas); });
+    return todas.concat(sueltas[id] || []);
+  }
+  /* el bloque fijo: un renglón con cuántas esperan y, desplegado, las tarjetas enteras (con su propio scroll) */
+  function pintarFijas(caja, id) {
+    App.vaciar(caja);
+    var pend = todasLasTarjetas(id).filter(function (x) { return App.Tarjetas.esperaTuya(x); });
+    caja.style.display = pend.length ? '' : 'none';
+    if (!pend.length) return;
+    var f = fijas[id] = fijas[id] || { vistas: {} };
+    /* una propuesta nueva se muestra desplegada aunque antes la hayas plegado */
+    var nueva = pend.some(function (x) { return !f.vistas[App.Tarjetas.clave(x)]; });
+    if (nueva) f.plegado = false;
+    pend.forEach(function (x) { f.vistas[App.Tarjetas.clave(x)] = true; });
+    var resumen = pend.length === 1 ? App.Tarjetas.titulo(pend[0]) : pend.length + ' cosas';
+    var cab = h('button.tj-fijas-cab', { 'aria-expanded': String(!f.plegado), onclick: function () { f.plegado = !f.plegado; pintarFijas(caja, id); } },
+      h('span.tj-fijas-etq', 'Te espera'), h('span.tj-fijas-tit', resumen), h('span.tj-fijas-chev', App.icono('abajo')));
+    caja.classList.toggle('plegado', !!f.plegado);
+    App.add(caja, cab, f.plegado ? null : h('div.tj-fijas-cuerpo', tarjetasEl(pend, id, true)));
   }
   function hayVivas(id) {
     var todas = [].concat(sueltas[id] || []);
@@ -636,7 +668,8 @@
       franja = App.Grabadora.franja({ para: 'Para ' + a.nombre, grabacion: g, alCancelar: function () { g.cancelar(); volver(); }, alMandar: terminar });
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
-    App.add(pie, adj.lista, adj.error, adj.input, redactar,
+    var cajaFijas = h('div.tj-fijas', { style: { display: 'none' } });
+    App.add(pie, cajaFijas, adj.lista, adj.error, adj.input, redactar,
       h('div.pie-charla.solo-compu', selector, h('div.ayuda', 'Enter para enviar (con ' + a.nombre + ' trabajando, queda en cola) · Mayús+Enter para otra línea · arrastrá o pegá archivos')));
 
     function render() {
@@ -671,6 +704,7 @@
         }
       });
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id));
+      pintarFijas(cajaFijas, a.id);
       clearTimeout(sondeoTj);
       if (hayVivas(a.id)) sondeoTj = setTimeout(function () { if (lista.isConnected && actual === a.id) cargarTarjetas(a.id).then(function () { repintar(a.id); }); }, 3000);
       refrescarVivo = null;
