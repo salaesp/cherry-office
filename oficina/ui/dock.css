@@ -82,6 +82,9 @@
   html:not(.modo-movil) .app.con-hoy .hoy-col { display: flex; flex-direction: column; position: absolute; z-index: 32; top: 14px; right: 14px; bottom: 14px;
     width: 340px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra-alta); overflow: hidden; }
   html:not(.modo-movil) .app.con-hoy .hoy-col.plegada { width: 48px; bottom: auto; max-height: calc(100% - 28px); }
+  /* con Hoy abierta, el botón Bandeja del dock sobra: Hoy muestra lo mismo y sus «Ver todos» llevan a la Bandeja.
+     Vuelve con Hoy plegada, con la pantalla angosta o si estás en la Bandeja. */
+  html:not(.modo-movil) .app.con-hoy:not(.hoy-plegada) .riel-item[data-globo="bandeja"]:not(.activo) { display: none; }
   .hoy-cab { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--linea); flex: none; }
   .hoy-cab h3 { flex: 1; margin: 0; font-size: 15px; }
   .hoy-cab small { color: var(--tenue); font-size: 12px; }
@@ -116,6 +119,9 @@
   .hoy-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 14px; text-align: center; color: var(--suave); font-size: 12.5px; }
   .hoy-vacio svg { width: 22px; height: 22px; color: var(--ok); margin-bottom: 4px; }
   .hoy-vacio b { color: var(--texto); font-size: 13.5px; }
+  .hoy-enlaces { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 8px 4px; font-size: 12px; }
+  .hoy-enlaces .enlace { color: var(--suave); text-align: left; white-space: normal; max-width: 100%; }
+  .hoy-enlaces .enlace:hover { color: var(--texto); }
   .hoy-pie { flex: none; border-top: 1px solid var(--linea); }
   .hoy-uso { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 16px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--suave); cursor: pointer; font-variant-numeric: tabular-nums; }
   .hoy-uso:hover { background: var(--panel-2); }

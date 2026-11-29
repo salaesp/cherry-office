@@ -31,8 +31,11 @@ de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](doc
 - **Dock y Hoy (compu):** las secciones, la cara de la secretaría (tocala para grabarle), el uso, la búsqueda y Ajustes van
   en un dock abajo al centro; al pasar el mouse cada botón muestra un globo con su nombre, su atajo y lo que tiene pendiente.
   En pantallas muy anchas aparece a la derecha la columna **Hoy**: lo que te espera (con «Permitir», «Responder» o «Revisar»
-  ahí mismo), quién está trabajando y lo que viene más tarde. Se pliega a una tira fina con la flecha. Con Hoy a la vista,
-  los pedidos de permiso van arriba de todo ahí (no flotan sobre la oficina); plegada, late un escudo en la tira.
+  ahí mismo), quién está trabajando (con los flujos en curso, las esperas y los bloqueos) y lo que viene más tarde, y al pie
+  el resumen del día y las entregas anteriores. Es la Bandeja en chico: las dos muestran las mismas secciones en el mismo
+  orden, y en la Bandeja cada cosa se resuelve en su tarjeta. Se pliega a una tira fina con la flecha. Con Hoy a la vista,
+  los pedidos de permiso van arriba de todo ahí (no flotan sobre la oficina); plegada, late un escudo en la tira. Con Hoy
+  abierta, el dock no muestra el botón Bandeja (vuelve al plegarla o con la pantalla angosta).
 - **Equipo, chat y reuniones:** Equipo funciona como un chat: cada agente es un contacto y tocarlo (en la lista o en la oficina)
   abre su charla pegada a la lista, con la oficina a la vista y la persona centrada. Al costado van sus charlas, tareas,
   archivos y notas (el lápiz abre su perfil y permisos; el pin muestra dónde está). Las reuniones tienen su pestaña en Equipo,

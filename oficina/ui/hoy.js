@@ -1,6 +1,6 @@
 /* Columna «Hoy» (bocetos/menu-dock-y-hoy.html): en pantallas muy anchas, una columna fija a la derecha con lo que te
    espera, quién está trabajando, lo que viene más tarde y el uso. Es lo mismo que la Bandeja (parte.js: /api/parte y
-   /api/charlas/pendientes), resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
+   /api/charlas/pendientes), con las mismas secciones en el mismo orden, resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
    Aparece sola desde ANCHO px de vista; se pliega a una tira fina (se recuerda en localStorage). En el celular no está.
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
 window.App = window.App || {};
@@ -179,7 +179,33 @@ App.Hoy = (function () {
       /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no (una reunión), la del agente */
       out.push(fila({ agente: id, titulo: nombre(id), sub: frenado ? 'Esperando tu permiso' : t.tarea || 'Trabajando', abrir: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
+    /* lo que está en marcha o frenado, igual que en la Bandeja: flujos en curso, esperas entre agentes y bloqueos */
+    var p = datos.parte || {}, P = App.Parte || {}, dias = P.diasTxt || function (d) { return Math.round(d) + ' d'; };
+    var esperas = p.esperas || [], porId = {};
+    esperas.forEach(function (x) { porId[String(x.id)] = x; });
+    (p.flujos || []).forEach(function (f) {
+      var ver = function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); };
+      out.push(fila({ agente: f.quien, marca: App.agente(f.quien) ? null : h('span.hoy-cara.hoy-ico', App.icono('flujo')), titulo: f.nombre || f.flujoNombre,
+        sub: 'Paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '') + (f.dias > 1 ? ' · trabado hace ' + dias(f.dias) : ''), abrir: ver }));
+    });
+    esperas.forEach(function (x) {
+      var estado = x.estado === 'lista' ? 'ya llegó, falta relanzar' : x.estado === 'relanzada' ? 'haciendo la versión completa' : (x.vencida ? 'vencida hace ' + dias(x.dias) : App.hace(x.creada));
+      out.push(fila({ agente: x.agente, marca: App.agente(x.agente) ? null : h('span.hoy-cara.hoy-ico', App.icono('reloj')),
+        titulo: (x.agenteNombre || nombre(x.agente)) + ' espera a ' + (x.esperaANombre || nombre(x.esperaA)), sub: x.que + ' · ' + estado,
+        abrir: function () { if (P.abrirEsperaDe) P.abrirEsperaDe(x); } }));
+    });
+    (p.bloqueos || []).forEach(function (b) {
+      out.push(fila({ marca: h('span.hoy-cara.hoy-ico', App.icono(b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : 'cerrar')), titulo: b.texto,
+        sub: typeof b.dias === 'number' ? 'Frenado hace ' + dias(b.dias) : null, abrir: function () { if (P.abrirBloqueo) P.abrirBloqueo(b, porId); } }));
+    });
     return out;
+  }
+  /* el pie de la Bandeja, igual acá: el informe del día (lleva a Actividad) y el historial de entregas */
+  function enlaces() {
+    var P = App.Parte || {};
+    return h('div.hoy-enlaces',
+      h('button.enlace', { type: 'button', onclick: function () { if (P.irActividad) P.irActividad(); } }, P.resumenPaso ? P.resumenPaso((datos.parte || {}).paso) : 'Ver actividad'),
+      h('button.enlace', { type: 'button', onclick: function () { if (P.verEntregas) P.verEntregas(''); } }, 'Entregas anteriores'));
   }
   function pintarTrabajando() {
     if (!visible() || plegada || !trabajando) return;
@@ -237,7 +263,8 @@ App.Hoy = (function () {
       App.add(cuerpo,
         gE || (bp ? null : h('div.hoy-vacio', App.icono('ok'), h('b', datos.parte ? 'Todo al día' : 'Trayendo lo de hoy…'), datos.parte ? h('span', 'Cuando alguien te entregue algo o te pida permiso, aparece acá.') : null)),
         trabajando,
-        grupo('Más tarde', 0, filasMasTarde()));
+        grupo('Más tarde', 0, filasMasTarde()),
+        datos.parte ? enlaces() : null);
     } else {
       /* plegada: el escudo si alguien pide permiso, y las caras de quienes esperan algo de vos, para tocar y desplegar */
       if (perms().length) cuerpo.appendChild(h('button.hoy-escudo', { type: 'button', title: plural(perms().length, 'pedido de permiso', 'pedidos de permiso'), onclick: function () { plegar(false); } }, App.icono('escudo')));
