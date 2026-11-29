@@ -457,6 +457,12 @@ App.Nav = (function () {
       else if (!preguntan[id] && pill) pill.remove();
     });
   }
+  /* la charla abierta sabe al momento si algo espera a la persona (agente.js): la lista no espera a recargar */
+  function marcarEspera(sid, si) {
+    if (!sid || !!esperanEn[sid] === !!si) return;
+    if (si) esperanEn[sid] = true; else delete esperanEn[sid];
+    if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
+  }
   function cargarPreguntas() {
     return api().get('/api/charlas/pendientes').then(function (r) {
       preguntan = {}; esperanEn = {};
@@ -831,6 +837,6 @@ App.Nav = (function () {
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva,
-    todasLasCharlas: todasLasCharlas, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar, cuentas: cuentas
+    todasLasCharlas: todasLasCharlas, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar, cuentas: cuentas
   };
 })();

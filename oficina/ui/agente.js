@@ -272,10 +272,17 @@
   }
   /* con la columna abierta al lado de la charla, en la charla queda el renglón; si no, la tarjeta entera */
   function plegarEnCharla(id) {
-    if (id !== actual) return;
+    if (!id || id !== actual) return;
     var e = esperas[id], on = !!(e && esperaVisible(e) && e.esVisor);
     var ch = App.dom.derecho.querySelector('.chat');
-    if (ch) ch.classList.toggle('con-esperas', on);
+    if (ch && ch.classList.contains('con-esperas') !== on) {
+      /* al volver la tarjeta entera, si estabas abajo de todo, la charla baja para que no quede tapada por el campo */
+      var sc = ch.closest('.der-cuerpo'), abajo = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+      ch.classList.toggle('con-esperas', on);
+      if (!on && abajo) sc.scrollTop = sc.scrollHeight;
+    }
+    /* la lista de charlas marca «Te espera» en esta charla sin esperar a que se recargue */
+    if (App.Nav && App.Nav.marcarEspera && sesiones[id]) App.Nav.marcarEspera(sesiones[id], quePendientes(id).length > 0);
   }
   /* el renglón: marca la tarjeta en la columna (si se cerró mientras tanto, la vuelve a abrir) */
   function verEnColumna(id, clave) {
@@ -491,6 +498,9 @@
     if (visor) der.setAttribute('data-visor', junto ? 'junto' : 'solo'); else der.removeAttribute('data-visor');
     der.toggleAttribute('data-visor-angosto', !!(visor && visor.angosto));
     der.classList.toggle('lado-movil', !esCompu());
+    /* si otra cosa ocupó el lugar de la columna «te espera», la tarjeta vuelve a la charla */
+    plegarEnCharla(actual);
+    actualizarAvisos(actual);
   }
   /* celular: Atrás y Adelante entre la charla, los detalles y sus listas */
   window.addEventListener('popstate', function (e) {
