@@ -12,7 +12,7 @@ import { ArchivosEntrega, iso, type Entrega } from './entregas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import type { AgenteDef } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
-import { argumentos, contexto, entorno, variableTokenMCP } from './permisos.js'
+import { contexto } from './permisos.js'
 import {
   PermisosTareasDB, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, type EsperaPermiso, type PedidoTarea,
 } from './permisos-tareas.js'
@@ -229,8 +229,18 @@ export class Programador implements ProgramadorEntregas {
   static readonly prefijoSecretaria = 'secretaria:'
   /** Una tanda de la importación de notas a la memoria de la secretaría: `secretaria-importar:<importación>:<tanda>`. */
   static readonly prefijoImportar = 'secretaria-importar:'
+  /** La pasada diaria que ordena la memoria de la secretaría (secretaria-orden.ts): `secretaria-orden:<orden>`. */
+  static readonly prefijoOrden = 'secretaria-orden:'
   /** Algo que un agente le pasó a un colega desde una charla (o el coordinador en una corrida): `delegar:<tarjeta>` (delegar.ts). */
   static readonly prefijoDelegar = 'delegar:'
+  /** Una delegación con fecha («mañana a las 9»): queda como tarea programada `delegar-<tarjeta>` (delegar.ts). */
+  static readonly prefijoDelegarProgramada = 'delegar-'
+
+  /** ¿La conversación de esta corrida es una charla? Las delegaciones entre agentes sí (se listan en las charlas del que
+   *  la recibe); el resto (tareas, encargos, flujos, la secretaría…) no. */
+  static esCharla(id: string): boolean {
+    return id.startsWith(Programador.prefijoDelegar) || id.startsWith(Programador.prefijoDelegarProgramada)
+  }
 
   readonly ejecuciones: Ejecuciones
   /** Pedidos de permiso de las corridas que esperan a la persona (permisos-tareas.ts). */
@@ -397,7 +407,7 @@ export class Programador implements ProgramadorEntregas {
 
   private verificar(carpeta: string) {
     try {
-      this.s.runner.verificar(carpeta)
+      this.s.motor.verificar(carpeta)
     } catch (e) {
       if (e instanceof ClaudeError) throw new ErrorAPI(500, e.mensaje)
       throw e
@@ -472,7 +482,7 @@ export class Programador implements ProgramadorEntregas {
   /** Retoma la conversación `p.sid` (la de la entrega `e`, si hay) con `p.pedido`. Al terminar bien registra la entrega
    *  nueva (`padre` = `e`); si falla deja un aviso de error. */
   async retomar(act: OficinaActiva, def: AgenteDef, e: Entrega | undefined, p: ParamsRetomar): Promise<{ entrega?: Entrega; error?: string }> {
-    const { store, runner, config, avisos, entregas } = this.s
+    const { store, motor, config, avisos, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, catalogo: this.s.catalogo?.(), config })
     const mcp = this.s.mcp?.()
     const mcpUrl = mcp ? await mcp.url() : undefined
@@ -480,15 +490,14 @@ export class Programador implements ProgramadorEntregas {
     const carpeta = act.carpeta, agente = def.id, sid = p.sid
     const caja = new CajaCosto(), escritos = new CajaArchivos()
     const pedido = p.pedido
-    const r = await runner.conCarrilDe(carpeta, agente, async (): Promise<{ texto?: string; error?: string }> => {
-      const envExtra: Record<string, string> = { ...entorno(ctx) }
-      if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP })
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto?: string; error?: string }> => {
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
       try {
-        store.asegurarSesion(sid, agente, carpeta)
+        store.asegurarSesion(sid, agente, carpeta, true)
         store.agregar(sid, 'u', pedido)
         const activa = store.estaActiva(sid)
-        const t = await runner.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, extra: caja.observador(escritos.observador()) },
-          (obs) => runner.ejecutarChat({ agente, mensaje: pedido, sid, activa, carpeta, obs, envExtra, armar: (x) => argumentos(config, ctx, x) }))
+        const t = await motor.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, extra: caja.observador(escritos.observador()) },
+          async (obs) => (await motor.chat({ agente, mensaje: pedido, sid, activa, carpeta, obs, ctx, tokenMCP })).texto)
         store.marcarActiva(sid)
         const guardado = t === '' ? '(sin respuesta)' : t
         store.agregar(sid, 'a', guardado)
@@ -500,8 +509,7 @@ export class Programador implements ProgramadorEntregas {
         }
         return { error: 'No pude guardar la conversación.' }
       } finally {
-        const tok = envExtra[variableTokenMCP]
-        if (tok !== undefined) mcp?.revocar(tok)
+        if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
     store.registrarCosto({ oficina: carpeta, agente, origen: p.origen, ref: p.origen === 'cambios' && e ? String(e.id) : p.ref, costo: caja.valor })
@@ -538,6 +546,7 @@ export class Programador implements ProgramadorEntregas {
     if (id.startsWith(Programador.prefijoEspera)) return 'espera'
     if (id.startsWith(Programador.prefijoSecretaria)) return 'secretaria'
     if (id.startsWith(Programador.prefijoImportar)) return 'importacion'
+    if (id.startsWith(Programador.prefijoOrden)) return 'secretaria'
     return 'tarea'
   }
 
@@ -617,7 +626,7 @@ export class Programador implements ProgramadorEntregas {
    *  Write), la ejecución queda «esperando_permiso» con los pedidos guardados y sin entrega; si no, termina como siempre. */
   private async vuelta(ej: Ejecucion, act: OficinaActiva, t: TareaProgramada, def: AgenteDef, actuar: string[],
     v: { mensaje: string; activa: boolean; reglasExtra: string[]; previo?: EsperaPermiso }) {
-    const { store, runner, config, entregas } = this.s
+    const { store, motor, config, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, actuar, catalogo: this.s.catalogo?.(), config })
     ctx.anotarRechazos = true
     // modelo, esfuerzo y ahorro propios de la tarea: pisan los del agente solo en esta corrida
@@ -632,14 +641,13 @@ export class Programador implements ProgramadorEntregas {
     const carpeta = act.carpeta, agente = def.id, sid = ej.sid, nombre = t.nombre
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
-    const r = await runner.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[] }> => {
-      const envExtra: Record<string, string> = { ...entorno(ctx) }
-      if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP })
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[] }> => {
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
       try {
-        store.asegurarSesion(sid, agente, carpeta)
+        store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
         store.agregar(sid, 'u', v.mensaje)
-        const res = await runner.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, extra: caja.observador(escritos.observador()) },
-          (obs) => runner.ejecutarChatDetalle({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, envExtra, armar: (p) => argumentos(config, ctx, p) }))
+        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, extra: caja.observador(escritos.observador()) },
+          (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         const guardado = res.texto === '' ? '(sin respuesta)' : res.texto
         store.agregar(sid, 'a', guardado)
@@ -649,8 +657,7 @@ export class Programador implements ProgramadorEntregas {
         try { store.agregar(sid, 'a', 'No pude responder: ' + m, true) } catch {}
         return { texto: '', error: m, denegados: [] }
       } finally {
-        const tok = envExtra[variableTokenMCP]
-        if (tok !== undefined) mcp?.revocar(tok)
+        if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
     store.registrarCosto({ oficina: carpeta, agente, origen, ref: ej.tarea, costo: caja.valor })
@@ -697,7 +704,7 @@ export class Programador implements ProgramadorEntregas {
       return
     }
     this.s.log.info(`tarea ejecucion=${e.ejecucion} agente=${def.id} estado=esperando_permiso pedidos=${pedidos.length}`)
-    this.s.runner.actividad.tocar()
+    this.s.motor.actividad.tocar()
     const n = pedidos.length
     const texto = `«${e.tarea.nombre}» necesita tu permiso para seguir (${n === 1 ? '1 pedido' : `${n} pedidos`}).`
     const av = this.s.avisos.crear({ oficina: e.oficina, tipo: 'permiso', agente: def.id, texto, ref: String(e.ejecucion) })
@@ -728,7 +735,7 @@ export class Programador implements ProgramadorEntregas {
     }
     this.permisos.decidir(p.id, decision)
     this.s.log.info(`permiso tarea ejecucion=${p.ejecucion} agente=${p.agente} herramienta=${p.herramienta} respuesta=${decision}`)
-    this.s.runner.actividad.tocar()
+    this.s.motor.actividad.tocar()
     let retoma = false
     if (this.permisos.pedidosDe(p.ejecucion).every((x) => x.decision !== undefined)) {
       try { retoma = this.continuar(p.ejecucion) } catch (e) { this.s.log.error(`tarea ejecucion=${p.ejecucion}: no pude retomar: ${e instanceof Error ? e.message : e}`) }
@@ -794,6 +801,7 @@ export function nombreCorrida(id: string): string {
   if (/^secretaria:r\d+$/.test(id)) return 'Reporte de la secretaría'
   if (id.startsWith(Programador.prefijoSecretaria)) return 'Revisión de la secretaría'
   if (id.startsWith(Programador.prefijoImportar)) return 'Importación a la memoria de la secretaría'
+  if (id.startsWith(Programador.prefijoOrden)) return 'Orden de la memoria de la secretaría'
   if (id.startsWith(Programador.prefijoDelegar)) return 'Encargo desde una charla'
   return id
 }
@@ -888,6 +896,18 @@ export class TareasRouter implements SubRouter {
     for (const x of v) {
       if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 7 || out.includes(x)) {
         throw new ErrorAPI(400, 'Los días tienen que ser números del 1 (lunes) al 7 (domingo), sin repetir.')
+      }
+      out.push(x)
+    }
+    return out.sort((a, b) => a - b)
+  }
+
+  private static diasMes(v: unknown): number[] {
+    if (!Array.isArray(v) || v.length === 0) throw new ErrorAPI(400, 'Elegí al menos un día del mes (números del 1 al 31).')
+    const out: number[] = []
+    for (const x of v) {
+      if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 31 || out.includes(x)) {
+        throw new ErrorAPI(400, 'Los días del mes tienen que ser números del 1 al 31, sin repetir.')
       }
       out.push(x)
     }
@@ -991,14 +1011,16 @@ export class TareasRouter implements SubRouter {
     const agente = Validar.texto(d.agente, 'agente', 41)!
     const nombre = Validar.texto(d.nombre, 'nombre', ValidarTareas.maxNombre)!
     const consigna = Validar.texto(d.consigna, 'consigna', ValidarTareas.maxConsigna)!
-    // única: {tipo: "unica", fecha, hora} o {tipo: "unica", ahora: true}; repetida (por defecto): {dias, hora}
-    if (d.fecha !== undefined && d.dias !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    // única: {tipo: "unica", fecha, hora} o {tipo: "unica", ahora: true}; repetida (por defecto): {dias, hora} o {diasMes, hora}
+    if (d.fecha !== undefined && (d.dias !== undefined || d.diasMes !== undefined)) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    if (d.dias !== undefined && d.diasMes !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana o días del mes, no las dos cosas.')
     const ahoraPedido = TareasRouter.booleano(d.ahora, 'ahora') ?? false
     const unica = TareasRouter.tipo(d.tipo) ?? (d.fecha !== undefined || ahoraPedido)
     if (ahoraPedido && !unica) throw new ErrorAPI(400, '«ahora» es solo para tareas de una sola vez.')
     const zona = TareasRouter.zona(d.zona) ?? this.sistema
-    let dias: number[], hora: string, fecha: string | undefined
+    let dias: number[], hora: string, fecha: string | undefined, diasMes: number[] | undefined
     if (unica) {
+      if (d.diasMes !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días del mes.')
       dias = []
       if (ahoraPedido) {
         fecha = Programacion.textoDia(this.reloj(), zona)
@@ -1007,6 +1029,10 @@ export class TareasRouter implements SubRouter {
         fecha = TareasRouter.fecha(d.fecha)
         hora = TareasRouter.hora(d.hora)
       }
+    } else if (d.diasMes !== undefined) {
+      dias = []
+      diasMes = TareasRouter.diasMes(d.diasMes)
+      hora = TareasRouter.hora(d.hora)
     } else {
       dias = TareasRouter.dias(d.dias)
       hora = TareasRouter.hora(d.hora)
@@ -1028,6 +1054,7 @@ export class TareasRouter implements SubRouter {
       const t: TareaProgramada = { id, agente, nombre, consigna, dias, hora, zona, activa, creada: ahora, desde: ahora }
       if (origen) t.origen = origen
       if (fecha !== undefined) t.fecha = fecha
+      if (diasMes !== undefined) t.diasMes = diasMes
       if (adjuntos.length > 0) t.archivos = adjuntos
       if (ia) t.ia = ia
       ts.push(t)
@@ -1050,11 +1077,13 @@ export class TareasRouter implements SubRouter {
     const nombre = Validar.texto(d.nombre, 'nombre', ValidarTareas.maxNombre, false)
     const consigna = Validar.texto(d.consigna, 'consigna', ValidarTareas.maxConsigna, false)
     const dias = d.dias === undefined ? undefined : TareasRouter.dias(d.dias)
+    const diasMes = d.diasMes === undefined ? undefined : TareasRouter.diasMes(d.diasMes)
+    if (dias !== undefined && diasMes !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana o días del mes, no las dos cosas.')
     const hora = d.hora === undefined ? undefined : TareasRouter.hora(d.hora)
     const zona = TareasRouter.zona(d.zona)
     const activa = TareasRouter.booleano(d.activa, 'activa')
     const tipo = TareasRouter.tipo(d.tipo)
-    if (d.fecha !== undefined && d.dias !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    if (d.fecha !== undefined && (dias !== undefined || diasMes !== undefined)) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
     const fecha = d.fecha === undefined ? undefined : TareasRouter.fecha(d.fecha)
     const ia = TareasRouter.ia(d.ia)
     const quitar = TareasRouter.quitar(d.quitarArchivos)
@@ -1083,28 +1112,35 @@ export class TareasRouter implements SubRouter {
       if (ia === null) delete t.ia
       else if (ia !== undefined) t.ia = ia
       // pasar de un tipo al otro
-      const unica = tipo ?? (fecha !== undefined ? true : dias !== undefined ? false : esUnica(t))
+      const unica = tipo ?? (fecha !== undefined ? true : dias !== undefined || diasMes !== undefined ? false : esUnica(t))
       if (unica && !esUnica(t)) {
         if (fecha === undefined) throw new ErrorAPI(400, 'Para que se haga una sola vez, elegí la fecha.')
         t.fecha = fecha
         t.dias = []
+        delete t.diasMes
         cambioHorario = true
       } else if (!unica && esUnica(t)) {
-        if (dias === undefined) throw new ErrorAPI(400, 'Para que se repita, elegí los días.')
+        if (dias === undefined && diasMes === undefined) throw new ErrorAPI(400, 'Para que se repita, elegí los días.')
         delete t.fecha
         delete t.hecha
-        t.dias = dias
+        if (diasMes !== undefined) { t.dias = []; t.diasMes = diasMes } else t.dias = dias!
         cambioHorario = true
       } else if (unica) {
-        if (dias !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días: cambiale la fecha.')
+        if (dias !== undefined || diasMes !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días: cambiale la fecha.')
         if (fecha !== undefined && fecha !== t.fecha) {
           t.fecha = fecha
           cambioHorario = true
         }
       } else {
         if (fecha !== undefined) throw new ErrorAPI(400, 'Una tarea que se repite no lleva fecha: cambiale los días.')
-        if (dias !== undefined && JSON.stringify(dias) !== JSON.stringify(t.dias)) {
+        if (dias !== undefined && (t.diasMes !== undefined || JSON.stringify(dias) !== JSON.stringify(t.dias))) {
           t.dias = dias
+          delete t.diasMes
+          cambioHorario = true
+        }
+        if (diasMes !== undefined && JSON.stringify(diasMes) !== JSON.stringify(t.diasMes)) {
+          t.dias = []
+          t.diasMes = diasMes
           cambioHorario = true
         }
       }

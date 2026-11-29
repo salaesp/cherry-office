@@ -21,7 +21,7 @@ App.ChatTareas = (function () {
     var cerrada = false;
     leyendo[sid] = true;
     hj.cuerpo.appendChild(App.cargando('Leyendo la charla con ' + a.nombre + '…'));
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'));
+    App.add(hj.pie, App.boton.cancelar(hj));
     api.post('/api/chat/tareas', { agent: a.id, session: sid }).then(function (r) {
       if (!cerrada) pintar(hj, a, sid, r.pendientes || []);
     }).catch(function (e) {
@@ -37,7 +37,7 @@ App.ChatTareas = (function () {
     pendientes.forEach(function (p, i) { (p.usuario || !p.agente ? deVos : propias).push({ p: p, i: i }); });
     if (!propias.length && !deVos.length) {
       hj.cuerpo.appendChild(App.vacio('reloj', 'No encontré trabajo pendiente', 'En esta charla no quedó nada por hacer. Si falta algo, pedíselo a ' + a.nombre + ' y volvé a probar.'));
-      App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+      App.add(hj.pie, App.boton.listo(hj));
       return;
     }
     var nombreDe = function (i) { return pendientes[i] ? '«' + pendientes[i].nombre + '»' : 'la ' + (i + 1); };
@@ -130,7 +130,7 @@ App.ChatTareas = (function () {
         contar();
       });
     };
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), crear);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(crear));
     contar();
   }
 

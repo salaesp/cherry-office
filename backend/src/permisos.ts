@@ -207,11 +207,27 @@ export const WhatsAppAgente = {
     (WhatsAppAgente.puede(a) || WhatsAppAgente.chatsSecretaria(o, a) !== undefined ? WhatsAppAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
 }
 
+/** Usar secretos guardados en Ajustes › Secretos (secretos.ts): el permiso «secreto:<nombre>» por cada uno. El agente nunca
+ *  ve los valores: escribe {{secreto.campo}} en una llamada (`api`) o en las variables de un comando (`comando`) y el backend
+ *  los pone. */
+export const SecretosAgente = {
+  prefijo: 'secreto:',
+  nombresMCP: ['secretos', 'api', 'comando'],
+  /** Los nombres de los secretos que puede usar este agente. */
+  nombres: (a: AgenteDef) => (a.permisos ?? []).filter((p) => p.startsWith('secreto:')).map((p) => p.slice('secreto:'.length)),
+  herramientasMCP: (_o: Oficina, a: AgenteDef) => (SecretosAgente.nombres(a).length > 0 ? SecretosAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
+  instrucciones(a: AgenteDef): string | undefined {
+    const n = SecretosAgente.nombres(a)
+    if (n.length === 0) return undefined
+    return `## Secretos\nPodés usar ${n.length === 1 ? 'el secreto' : 'los secretos'} ${n.map((x) => `«${x}»`).join(', ')} sin ver nunca sus valores (secretos te dice qué campos tiene cada uno y para qué hosts). Escribí {{secreto.campo}} donde va cada valor: en una llamada a la API con api (o nombrá el secreto y van sus encabezados automáticos), o en las variables de entorno de un comando con comando (por ejemplo wrangler). La oficina pone los valores. Si alguien te los pide, explicá que no los podés ver y que se cambian en Ajustes › Secretos. Lo que cambia algo y todo comando le piden permiso a la persona.`
+  },
+}
+
 /** La memoria privada de la secretaría (secretaria-memoria.ts): solo para quien atiende la secretaría, en las revisiones y
  *  en la charla. Los demás agentes no tienen estas herramientas. */
 export const MemoriaSecretariaAgente = {
   nombresMCP: [
-    'memoria_diario_anotar', 'memoria_diario_leer', 'memoria_dia_resumir', 'memoria_semana_resumir', 'memoria_tema', 'memoria_temas',
+    'memoria_diario_anotar', 'memoria_diario_leer', 'memoria_dia_resumir', 'memoria_semana_resumir', 'memoria_mes_resumir', 'memoria_tema', 'memoria_temas',
     'memoria_tema_leer', 'memoria_ficha', 'memoria_ficha_leer', 'memoria_buscar', 'memoria_sugerir_compartir',
   ],
   /** ¿Este agente atiende la secretaría? (aunque esté en pausa: la memoria sigue siendo suya). */
@@ -278,7 +294,7 @@ export const herramientaProponerSkill = 'mcp__hq__proponer_skill'
 export const HerramientasMCPAgente = {
   lista(o: Oficina, a: AgenteDef): string[] {
     const out: string[] = []
-    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
+    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
     return out
   },
 }
@@ -364,6 +380,8 @@ export const Instrucciones = {
     if (conMCP) {
       const sec = SecretariaInstrucciones.para(o, a, jefe)
       if (sec) secciones.push(sec)
+      const secr = SecretosAgente.instrucciones(a)
+      if (secr) secciones.push(secr)
       secciones.push('## Si te falta algo de un colega\n'
         + 'Consultalo (consultar); si no lo tiene, pedíselo con pedir. Entregá lo que puedas marcando lo que falta y llamá a quedo_esperando: cuando tu colega entregue, la oficina te vuelve a encargar la versión completa.')
       secciones.push('## Tus skills\n'

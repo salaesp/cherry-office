@@ -6,6 +6,8 @@ import { Avisos } from './avisos.js'
 import { ClaudePathResolver } from './claude-locator.js'
 import { ClaudeRunner } from './claude-runner.js'
 import { Config } from './config.js'
+import type { Motor } from './motor.js'
+import { MotorClaude } from './motor-claude.js'
 import { Entregas } from './entregas.js'
 import { ExploradorRouter } from './explorador.js'
 import { TrabajoRouter } from './trabajo.js'
@@ -20,6 +22,7 @@ import { rutasDepartamentos } from './rutas-departamentos.js'
 import { modulosRegistrados, type Servicios } from './servicios.js'
 import { Store } from './store.js'
 import type { HostWhatsApp } from './whatsapp.js'
+import type { HostSecretos } from './secretos.js'
 
 export type OpcionesBackend = {
   config: Config
@@ -29,6 +32,8 @@ export type OpcionesBackend = {
   env?: NodeJS.ProcessEnv
   /** Lo que pone la carcasa para WhatsApp: dónde está la captura empaquetada y la clave del llavero (whatsapp.ts). */
   whatsapp?: HostWhatsApp
+  /** Lo que pone la carcasa para los secretos: la clave del llavero (secretos.ts). */
+  secretos?: HostSecretos
 }
 
 export interface Backend {
@@ -37,6 +42,7 @@ export interface Backend {
   readonly store: Store
   readonly oficinas: Oficinas
   readonly runner: ClaudeRunner
+  readonly motor: Motor
   readonly servicios: Servicios
   readonly router: APIHandler
   /** Avisos nuevos (`'aviso'`, {aviso, nombre}): notificaciones nativas e insignia en la etapa 2. */
@@ -45,7 +51,7 @@ export interface Backend {
   shutdown(): Promise<void>
 }
 
-export function createBackend({ config, claudePath, env = process.env, whatsapp }: OpcionesBackend): Backend {
+export function createBackend({ config, claudePath, env = process.env, whatsapp, secretos }: OpcionesBackend): Backend {
   const log = new HQLog(config.datosDir)
   const store = new Store(path.join(config.datosDir, 'hq.db'))
   const oficinas = new Oficinas(config, log)
@@ -53,23 +59,24 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp 
   const canal = new EventEmitter()
   const resolver = new ClaudePathResolver({ fijo: claudePath, explicito: config.claudeBin, env, home: config.home })
   const runner = new ClaudeRunner(config, resolver, log, { env })
+  const motor: Motor = new MotorClaude(runner)
   const avisos = new Avisos(store, canal)
   const entregas = new Entregas(store, avisos)
 
   const s: Servicios = {
-    config, store, runner, oficinas, avisos, entregas, log, env, canal,
+    config, store, motor, runner, oficinas, avisos, entregas, log, env, canal,
     router: undefined as unknown as Router,
-    huecos: whatsapp ? { whatsappHost: whatsapp } : {}, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
+    huecos: { ...(whatsapp ? { whatsappHost: whatsapp } : {}), ...(secretos ? { secretosHost: secretos } : {}) }, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
   }
   const router = new Router(() => s.listo?.() ?? Promise.resolve())
   ;(s as { router: Router }).router = router
 
   router.explorador = new ExploradorRouter(config, oficinas, log)
   router.registrarExtra(new TrabajoRouter(oficinas, log))
-  router.nucleo.push(rutasOficinas({ config, oficinas, claude: infoClaude(runner), alAbrir: s.alAbrir, alCrear: s.alCrear, ocupada: (c) => runner.actividad.vista(c).size > 0 }))
+  router.nucleo.push(rutasOficinas({ config, oficinas, claude: infoClaude(runner), alAbrir: s.alAbrir, alCrear: s.alCrear, ocupada: (c) => motor.actividad.vista(c).size > 0 }))
   router.nucleo.push(rutasDepartamentos({ oficinas }))
   router.nucleo.push(rutasChat({
-    config, store, runner, oficinas, avisos, entregas, log,
+    config, store, runner, motor, oficinas, avisos, entregas, log,
     mcp: () => s.mcp?.(), permisosTareas: () => s.permisosTareas?.(), catalogo: () => s.catalogo?.(),
     corridas: (o) => s.corridas?.(o) ?? [], creadorVersion: (o) => s.creadorVersion?.(o) ?? 0,
     charla: () => s.charla?.(),
@@ -96,12 +103,12 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp 
 
   let cerrado = false
   return {
-    config, log, store, oficinas, runner, servicios: s, router, avisos: canal,
+    config, log, store, oficinas, runner, motor, servicios: s, router, avisos: canal,
     async shutdown() {
       if (cerrado) return
       cerrado = true
       for (const f of s.alCerrar) await f()
-      await runner.shutdown()
+      await motor.shutdown()
       for (const f of s.despuesDeProcesos) await f()
       store.close()
       log.info('shutdown')

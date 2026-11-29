@@ -143,7 +143,7 @@ export class Sandbox {
     return Number.isFinite(n) ? n : undefined
   }
 
-  /** Pisa la respuesta del claude falso para `clave` (borrador|acta|ficha|imagen|turno|lectura, o `turno.<agente>`). */
+  /** Pisa la respuesta del claude falso para `clave` (borrador|borradorflujo|acta|ficha|imagen|turno|lectura, o `turno.<agente>`). */
   responder(clave: string, texto: string) {
     fs.writeFileSync(path.join(this.binDir, `resp.${clave}.json`), JSON.stringify({ type: 'result', result: texto, is_error: false }))
   }

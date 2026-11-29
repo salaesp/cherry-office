@@ -1111,7 +1111,7 @@ export class ReunionesRouter implements SubRouter {
     try {
       let t: string
       try {
-        t = await this.s.runner.correrSinAgente(promptSintesis({ oficina: of, tema: temaReunion(f), participantes: parts, turnos, patron, lider, bandoA, bandoB, parcial: true }),
+        t = await this.s.motor.sinAgente(promptSintesis({ oficina: of, tema: temaReunion(f), participantes: parts, turnos, patron, lider, bandoA, bandoB, parcial: true }),
           { timeout: this.timeoutSintesis, cwd: a.carpeta, obs: caja.observador() })
       } catch (e) {
         throw new ErrorAPI(500, e instanceof ClaudeError ? e.mensaje : 'No pude armar el resumen.')
@@ -1130,7 +1130,7 @@ export class ReunionesRouter implements SubRouter {
   }
 
   private async cerrarReunion(id: string, a: OficinaActiva, f: ReunionFila): Promise<Obj> {
-    const { store, runner, log } = this.s
+    const { store, motor, log } = this.s
     const turnos = this.db.turnosDe(id)
     const of = a.oficina
     const parts = f.agentes.map((x) => agenteDe(of, x)).filter((x): x is AgenteDef => x !== undefined)
@@ -1143,7 +1143,7 @@ export class ReunionesRouter implements SubRouter {
     } else {
       const caja = new CajaCosto()
       try {
-        const t = await runner.correrSinAgente(promptSintesis({ oficina: of, tema: temaReunion(f), participantes: parts, turnos, patron, lider, bandoA, bandoB }),
+        const t = await motor.sinAgente(promptSintesis({ oficina: of, tema: temaReunion(f), participantes: parts, turnos, patron, lider, bandoA, bandoB }),
           { timeout: this.timeoutSintesis, cwd: a.carpeta, obs: caja.observador() })
         const s = parsearSintesis(t, 1, (m) => log.info(`reuniones: dependencia descartada: ${m}`))
         if (s) sintesis = s
@@ -1316,7 +1316,7 @@ export class ReunionesRouter implements SubRouter {
 
   /** Un turno: arma el prompt, corre `turnoSoloLectura` en el carril del agente (con actividad y costo) y guarda el resultado. */
   private async hacerTurno(id: string, carpeta: string, of: Oficina, f: ReunionFila, ronda: number, participantes: AgenteDef[], paso: PasoTurno): Promise<ResultadoTurno> {
-    const { runner, store, log } = this.s
+    const { motor, store, log } = this.s
     const ag = agenteDe(of, paso.agente)
     if (!ag) return { agente: paso.agente, texto: 'No encontré al agente.', fallo: true, abortada: false }
     const patron: PatronReunion = esPatron(f.patron) ? f.patron : 'debate'
@@ -1362,10 +1362,10 @@ export class ReunionesRouter implements SubRouter {
     } catch {}
     try {
       const dirs = [...dirsVinculos(of, ag), ...dirsTrabajo(of, ag)]
-      texto = await runner.conCarrilDe(carpeta, ag.id, () => runner.actividad.seguir(
+      texto = await motor.conCarrilDe(carpeta, ag.id, () => motor.actividad.seguir(
         { oficina: carpeta, agente: ag.id, origen: 'reunion', tarea: 'Reunión: ' + f.titulo, extra: caja.observador() },
         async (obs) => {
-          const turno = (pr: string, ses: { sid: string; retomar: boolean }) => runner.turnoSoloLectura({ agente: ag.id, prompt: pr, cwd: carpeta, timeout, dirsExtra: dirs, obs,
+          const turno = (pr: string, ses: { sid: string; retomar: boolean }) => motor.turnoSoloLectura({ agente: ag.id, prompt: pr, cwd: carpeta, timeout, dirsExtra: dirs, obs,
             instrucciones: conMemoria(Instrucciones.para(of, ag, { enApp: true }), esMemoriaIA(f.memoria) ? f.memoria : this.s.config.iaEfectiva.memoria), preguntar,
             modelo: f.modelo, esfuerzo: f.esfuerzo ?? esfuerzoDe(ag), sesion: ses })
           try {

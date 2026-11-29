@@ -1,6 +1,7 @@
 // Flujos (FlujosRouter.swift + el cableado de Backend.swift): rutas /api/flujos*, motor de corridas, avisos «te necesita»
 // y resumen para /api/actividad.
 //   GET/POST   /api/flujos                                 → {flujos:[… + sinAsignar]} · {flujo}
+//   POST       /api/flujos/borrador                        → {borrador} («Proponer pasos»: Claude aparte, no guarda nada)
 //   GET/PATCH/DELETE /api/flujos/:id                       → {flujo} · {flujo} · {ok}
 //   POST       /api/flujos/:id/correr                      → {corrida}
 //   GET        /api/flujos/corridas?estado=&flujo=&entrega=&limite=
@@ -15,7 +16,10 @@ import {
   CorridasStore, corridaJSON, corridasAbiertas, pasoJSON, resumenPaso, type Corrida,
 } from './corridas-store.js'
 import { Adjuntos } from './adjuntos.js'
+import { BorradorFlujo } from './borrador-flujo.js'
+import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
+import { CajaCosto } from './stream.js'
 import { entregasRouterDe } from './rutas-entregas.js'
 import { esObjeto, type Obj } from './json.js'
 import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
@@ -32,7 +36,7 @@ export const maxBody = 200_000
 export const maxArchivos = 10
 /** Un archivo de 25 MB en base64 pesa 4/3; el resto es la nota y el armazón. */
 export const maxBodyHecho = (Math.floor((MotorFlujos.maxArchivo * 4) / 3) + 1000) * maxArchivos + 100_000
-const ocupados = new Set(['corridas'])
+const ocupados = new Set(['corridas', 'borrador'])
 
 /** Como `Int64(String)` de Swift: signo opcional y solo dígitos. */
 function entero(t: string): number | undefined {
@@ -110,6 +114,8 @@ export class FlujosRouter implements SubRouter {
       }
     }
     const id = partes[2]!
+    // un flujo viejo con id «borrador» se sigue leyendo, editando y borrando: solo POST es la propuesta
+    if (partes.length === 3 && id === 'borrador' && method === 'POST') return this.borrador(act, body)
     if (partes.length === 3) {
       switch (method) {
         case 'GET': {
@@ -228,6 +234,33 @@ export class FlujosRouter implements SubRouter {
       return f
     })
     return [200, { flujo: flujoJSON(f) }]
+  }
+
+  /** «Proponer pasos»: Claude arma el flujo desde cómo la persona cuenta el proceso. No guarda nada. */
+  private async borrador(act: OficinaActiva, body?: Buffer): Promise<Resp> {
+    const [desc, prompt] = BorradorFlujo.preparar(act.oficina, objeto(body).descripcion)
+    const caja = new CajaCosto()
+    let texto: string
+    try {
+      texto = await this.s.motor.sinAgente(prompt, { cwd: act.carpeta, obs: caja.observador() })
+    } catch (e) {
+      if (e instanceof ClaudeError) {
+        this.s.log.error(`borrador de flujo tipo=${e.tipo}`)
+        return [502, { error: `No pude proponer los pasos: ${e.mensaje}` }]
+      }
+      throw e
+    }
+    this.s.store.registrarCosto({ oficina: act.carpeta, origen: 'borrador-flujo', costo: caja.valor })
+    // la oficina se vuelve a leer por si cambió mientras Claude pensaba (agentes nuevos o despedidos)
+    const ahora = this.s.oficinas.activa()
+    const o = ahora && ahora.carpeta === act.carpeta ? ahora.oficina : act.oficina
+    const usados = new Set([...(o.flujos ?? []).map((x) => x.id), ...ocupados])
+    const b = BorradorFlujo.parsear(texto, o, desc, usados)
+    if (!b) {
+      this.s.log.error('borrador de flujo: respuesta sin JSON válido')
+      return [502, { error: 'Claude no devolvió pasos que pueda usar. Probá de nuevo contando el proceso con otras palabras.' }]
+    }
+    return [200, { borrador: b }]
   }
 
   private editar(id: string, body?: Buffer): Resp {

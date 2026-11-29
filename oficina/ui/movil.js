@@ -21,6 +21,25 @@ App.movil = (function () {
   return mm('(display-mode: standalone)') || navigator.standalone === true || (mm('(pointer: coarse)') && mm('(max-width: 720px)'));
 })();
 
+/* El alto de la app en pantallas angostas (estilo.css usa --alto-app): el que de verdad se ve, no 100dvh. En la app de
+   Android (Chrome con la barra de la URL), después de un location.reload() 100dvh puede quedar más alto que la pantalla y
+   la barra de abajo queda tapada hasta cerrar la app. Se mide al arrancar, un rato después (la barra de Chrome se acomoda
+   tarde) y cada vez que cambia el tamaño. innerHeight no cambia con el teclado (Chrome solo achica el viewport visual). */
+(function () {
+  'use strict';
+  var raiz = document.documentElement;
+  function medir() {
+    var alto = window.innerHeight;
+    if (alto > 0) raiz.style.setProperty('--alto-app', alto + 'px');
+  }
+  medir();
+  window.addEventListener('resize', medir);
+  window.addEventListener('orientationchange', function () { setTimeout(medir, 250); });
+  window.addEventListener('pageshow', medir);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) medir(); });
+  window.addEventListener('load', function () { medir(); setTimeout(medir, 300); setTimeout(medir, 1200); });
+})();
+
 if (App.movil) {
   document.documentElement.classList.add('modo-movil');
   /* La oficina pixel no se arma en el celular. Todos los que la usan pasan por estas funciones. */
@@ -30,7 +49,7 @@ if (App.movil) {
       movil: true, pixel: false,
       iniciar: nada, construir: function () { return Promise.resolve(); },
       alElegirAgente: nada, alElegirLugar: nada, alPasar: nada,
-      elegir: nada, ocupado: nada, reunion: nada, finReunion: nada, encuadrar: nada, actividad: nada, faros: nada,
+      elegir: nada, ocupado: nada, reunion: nada, finReunion: nada, encuadrar: nada, actividad: nada, faros: nada, salaEspera: nada,
       enfocar: nada, enfocarAgente: nada, margen: nada, marcar: nada, enfocarLugar: nada, muro: nada, pieza: nada,
       pedir: nada, pausar: nada, bibliotecario: nada
     };

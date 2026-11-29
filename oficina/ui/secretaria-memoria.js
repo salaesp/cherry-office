@@ -1,7 +1,8 @@
 /* Memoria privada de la secretaría (docs/plan-secretaria.md, «Memoria de la secretaría»): en Ajustes › Secretaría, el bloque
    «Memoria» y la hoja con tres vistas: Seguimiento (temas por estado y fecha: cambiar el estado, ver el historial, editar,
-   compartir con la oficina, borrar), Días (el diario y los resúmenes semanales) y Personas y cosas (fichas). Editar es
-   escribir el .md tal cual. Es privada: no pasa por la Biblioteca ni por la memoria de la oficina salvo que se comparta acá.
+   compartir con la oficina, borrar), Días (el diario, los resúmenes por semana y por mes, el archivo y el estado de la
+   pasada diaria de orden, con «Ordenar ahora») y Personas y cosas (fichas). Editar es escribir el .md tal cual. Es privada:
+   no pasa por la Biblioteca ni por la memoria de la oficina salvo que se comparta acá.
    «Importar notas…»: pasa una carpeta de notas de la compu (Obsidian, etc.) a esta memoria, en segundo plano y con progreso.
    API: /api/secretaria/memoria (ver backend/API.md). */
 (function () {
@@ -33,12 +34,13 @@
   }
 
   /* Hoja con el .md en un textarea; guarda con PUT (reindexa). */
-  function editar(ruta, titulo, alGuardar) {
+  /* `padre` (opcional): la hoja desde donde se abre; en el celular, esto es una pantalla de adentro suya (App.empujar) */
+  function editar(ruta, titulo, alGuardar, padre) {
     api().get(base + '/archivo', { ruta: ruta }).then(function (r) {
       var area = h('textarea.campo', { rows: 18, spellcheck: 'false', style: { width: '100%', fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12.5px', lineHeight: '1.5' } });
       area.value = r.texto;
       var err = h('div.error-txt');
-      var hj = App.hoja({ titulo: 'Editar · ' + titulo, ancho: 640, clave: 'secretaria-memoria-editar' });
+      var hj = App.empujar(padre, { titulo: 'Editar · ' + titulo, ancho: 640, clave: 'secretaria-memoria-editar' });
       App.add(hj.cuerpo,
         h('div.ajuste-ayuda', { style: { marginBottom: '8px' } }, 'Es el archivo tal cual: un título («# …»), campos «Clave: valor» y secciones «## …» con una línea «- fecha · [origen] texto» por cada cosa. Si te equivocás en el formato, te lo digo al guardar.'),
         area, err);
@@ -48,7 +50,7 @@
           hj.cerrar(); App.guardado('Guardado.'); if (alGuardar) alGuardar();
         }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
-      App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), guardar);
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar));
     }).catch(App.fallo);
   }
 
@@ -71,13 +73,14 @@
   function ver(ruta, titulo, op, alCambiar) {
     op = op || {};
     api().get(base + '/archivo', { ruta: ruta }).then(function (r) {
-      var hj = App.hoja({ titulo: titulo, ancho: 600, clave: 'secretaria-memoria-ver' });
+      var hj = App.empujar(op.padre, { titulo: titulo, ancho: 600, clave: 'secretaria-memoria-ver' });
       App.add(hj.cuerpo, h('pre', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0, fontFamily: 'inherit', lineHeight: '1.55', fontSize: '13.5px' } }, r.texto));
       App.add(hj.pie,
         h('button.btn.fantasma', { onclick: function () { hj.cerrar(); borrar(ruta, titulo, op.borrar || 'Se borra de la memoria de la secretaría. No se puede deshacer.', alCambiar); } }, App.icono('papelera'), 'Borrar'),
         op.compartir ? h('button.btn', { onclick: function () { hj.cerrar(); compartir(ruta, titulo, alCambiar); } }, 'Compartir con la oficina') : null,
-        h('button.btn', { onclick: function () { hj.cerrar(); editar(ruta, titulo, alCambiar); } }, App.icono('lapiz'), 'Editar'),
-        h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+        op.recuperar ? h('button.btn', { onclick: function () { hj.cerrar(); op.recuperar(); } }, 'Recuperar') : null,
+        op.recuperar ? null : h('button.btn', { onclick: function () { hj.cerrar(); editar(ruta, titulo, alCambiar, op.padre); } }, App.icono('lapiz'), 'Editar'),
+        App.boton.listo(hj, 'Cerrar'));
     }).catch(App.fallo);
   }
 
@@ -85,7 +88,7 @@
   function abrir(opciones) {
     opciones = opciones || {};
     var vivo = true, datos = null, vista = opciones.vista || 'seguimiento', filtro = 'abiertos';
-    var hj = App.hoja({ titulo: 'Memoria de la secretaría', ancho: 780, alto: '82vh', clave: 'secretaria-memoria', alCerrar: function () { vivo = false; if (opciones.alCerrar) opciones.alCerrar(); } });
+    var hj = App.empujar(opciones.padre, { titulo: 'Memoria de la secretaría', ancho: 780, alto: '82vh', clave: 'secretaria-memoria', alCerrar: function () { vivo = false; if (opciones.alCerrar) opciones.alCerrar(); } });
     var pestanas = h('div.pestanas', { style: { padding: 0, marginBottom: '10px' } });
     var caja = h('div', App.cargando('Abriendo la memoria…'));
     App.add(hj.cuerpo, h('div.ajuste-ayuda', { style: { marginBottom: '10px' } },
@@ -99,7 +102,7 @@
       App.vaciar(pestanas);
       var sinMov = datos.temas.filter(function (t) { return t.trabado; }).length;
       [['seguimiento', 'Seguimiento', datos.temas.filter(function (t) { return t.estado === 'abierto' || t.estado === 'esperando'; }).length],
-        ['dias', 'Días', datos.dias.length + datos.semanas.length], ['fichas', 'Personas y cosas', datos.fichas.length]].forEach(function (p) {
+        ['dias', 'Días', datos.dias.length + datos.semanas.length + (datos.meses || []).length], ['fichas', 'Personas y cosas', datos.fichas.length]].forEach(function (p) {
         pestanas.appendChild(h('button.pestana' + (vista === p[0] ? '.activa' : ''), { onclick: function () { vista = p[0]; dibujar(); } },
           p[1] + (p[2] ? ' (' + p[2] + ')' : ''), p[0] === 'seguimiento' && sinMov ? h('span.insignia.aviso', { style: { marginLeft: '6px' }, title: 'Trabados o con la fecha pasada' }, sinMov) : null));
       });
@@ -179,35 +182,104 @@
           ' · se movió ' + haceDias(t.diasSinMovimiento)])),
         historial,
       ], [ver_,
-        iconoBtn('lapiz', 'Editar', function () { editar(ruta, t.titulo, cargar); }),
+        iconoBtn('lapiz', 'Editar', function () { editar(ruta, t.titulo, cargar, hj); }),
         iconoBtn('abrir', 'Compartir con la oficina', function () { compartir(ruta, t.titulo, cargar); }),
         iconoBtn('papelera', 'Borrar', function () { borrar(ruta, t.titulo, 'Se borra el tema y su historial de la memoria de la secretaría. No se puede deshacer.', cargar); })]);
     }
     function hoy() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
     /* ---- Días ---- */
+    /* La pasada diaria de orden: cómo terminó la última, qué falta y el botón «Ordenar ahora». */
+    function estadoOrden() {
+      var pend = datos.pendientes || {}, orden = datos.orden || {}, u = orden.ultima;
+      var faltan = [];
+      if (pend.dias && pend.dias.length) faltan.push(pend.dias.length + (pend.dias.length === 1 ? ' día por resumir' : ' días por resumir'));
+      if (pend.semanas && pend.semanas.length) faltan.push(pend.semanas.length + (pend.semanas.length === 1 ? ' semana por condensar' : ' semanas por condensar'));
+      if (pend.meses && pend.meses.length) faltan.push(pend.meses.length + (pend.meses.length === 1 ? ' mes por juntar' : ' meses por juntar'));
+      var linea;
+      if (orden.corriendo) linea = 'Ordenando la memoria ahora…';
+      else if (!u) linea = 'Todavía no se ordenó.';
+      else {
+        var cuando = u.terminada ? new Date(u.terminada * 1000) : new Date(u.creada * 1000);
+        var hechos = [];
+        if (u.hechos.dias) hechos.push(u.hechos.dias + (u.hechos.dias === 1 ? ' día resumido' : ' días resumidos'));
+        if (u.hechos.semanas) hechos.push(u.hechos.semanas + (u.hechos.semanas === 1 ? ' semana condensada' : ' semanas condensadas'));
+        if (u.hechos.meses) hechos.push(u.hechos.meses + (u.hechos.meses === 1 ? ' mes juntado' : ' meses juntados'));
+        var temas = u.temasNuevos.length + u.temasActualizados.length;
+        if (temas) hechos.push(temas + (temas === 1 ? ' tema puesto al día' : ' temas puestos al día'));
+        var como = { ok: 'terminó bien', incompleta: 'quedó a medias (se reintenta en un rato)', error: 'falló (se reintenta en un rato)', incierta: 'se cortó al cerrar la app' }[u.estado] || u.estado;
+        linea = 'Última vez: ' + fechaCorta(u.dia) + ' a las ' + ('0' + cuando.getHours()).slice(-2) + ':' + ('0' + cuando.getMinutes()).slice(-2) + ', ' + como + (hechos.length ? ' · ' + hechos.join(', ') : '') + '.';
+      }
+      var boton = h('button.btn.chico', { disabled: !!orden.corriendo, onclick: function () {
+        boton.disabled = true;
+        api().post(base + '/ordenar', {}).then(function (r) {
+          App.guardado(r.orden ? 'La secretaría está ordenando su memoria.' : r.motivo);
+          return cargar();
+        }).catch(function (e) { App.fallo(e); boton.disabled = false; });
+      } }, 'Ordenar ahora');
+      return h('div', { style: { border: '1px solid var(--linea)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px', display: 'flex', gap: '10px', alignItems: 'center' } },
+        h('div', { style: { flex: 1, minWidth: 0 } },
+          h('div', { style: { fontWeight: 500 } }, 'Orden de la memoria'),
+          h('div.ajuste-ayuda', linea + (faltan.length ? ' Falta: ' + faltan.join(', ') + '.' : ' No falta nada.'))),
+        boton);
+    }
+    /* mientras ordena, refresca cada tanto hasta que termine */
+    var siguiendo = false;
+    function seguir() {
+      if (siguiendo || !vivo || !datos.orden || !datos.orden.corriendo) return;
+      siguiendo = true;
+      setTimeout(function () { siguiendo = false; if (vivo) cargar(); }, 4000);
+    }
+
     function dias() {
-      var pend = datos.pendientes || {};
-      caja.appendChild(h('div.ajuste-ayuda', { style: { marginBottom: '6px' } },
-        'Cada revisión anota en el diario lo relevante de cada fuente, con su origen. En la primera revisión del día resume el día anterior, y los días de más de ' + datos.limites.diasCondensar + ' días se juntan en un resumen por semana (y se borran).'
-        + (pend.dia ? ' Falta resumir el ' + fechaCorta(pend.dia) + '.' : '') + (pend.semana ? ' Falta condensar la semana ' + pend.semana.semana + '.' : '')));
-      if (!datos.dias.length && !datos.semanas.length) caja.appendChild(h('div.vacio', 'Todavía no hay nada anotado.'));
+      caja.appendChild(h('div.ajuste-ayuda', { style: { marginBottom: '8px' } },
+        'Cada revisión anota en el diario lo relevante de cada fuente, con su origen. Una vez por día la secretaría ordena su memoria: resume los días, junta los de más de '
+        + datos.limites.diasCondensar + ' días en un resumen por semana y, pasados ' + Math.round(datos.limites.diasMeses / 30) + ' meses, las semanas en un resumen por mes. Con lo que lee pone al día los temas. Lo que condensa queda '
+        + datos.limites.diasArchivo + ' días en el archivo, por si hace falta recuperarlo.'));
+      caja.appendChild(estadoOrden());
+      var meses = datos.meses || [], archivo = datos.archivo || [];
+      if (!datos.dias.length && !datos.semanas.length && !meses.length) caja.appendChild(h('div.vacio', 'Todavía no hay nada anotado.'));
       datos.dias.forEach(function (d) {
         var ruta = 'diario/' + d.dia + '.md';
         caja.appendChild(fila([h('span', { style: { fontWeight: 500 } }, fechaCorta(d.dia)),
           h('span.ajuste-ayuda', { style: { marginLeft: '8px' } }, d.entradas + (d.entradas === 1 ? ' anotación' : ' anotaciones') + (d.resumen ? ' · con resumen' : ''))],
-        [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, 'Diario del ' + fechaCorta(d.dia), { borrar: 'Se borra este día del diario. No se puede deshacer.' }, cargar); } }, 'Ver'),
-          iconoBtn('lapiz', 'Editar', function () { editar(ruta, 'Diario del ' + fechaCorta(d.dia), cargar); }),
+        [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, 'Diario del ' + fechaCorta(d.dia), { padre: hj, borrar: 'Se borra este día del diario. No se puede deshacer.' }, cargar); } }, 'Ver'),
+          iconoBtn('lapiz', 'Editar', function () { editar(ruta, 'Diario del ' + fechaCorta(d.dia), cargar, hj); }),
           iconoBtn('papelera', 'Borrar', function () { borrar(ruta, 'Diario del ' + fechaCorta(d.dia), 'Se borra este día del diario. No se puede deshacer.', cargar); })]));
       });
       if (datos.semanas.length) caja.appendChild(h('h4.seccion-tit', { style: { marginTop: '14px' } }, h('span', 'Semanas resumidas')));
       datos.semanas.forEach(function (s) {
         var ruta = 'semanas/' + s.semana + '.md', t = 'Semana del ' + fechaCorta(s.desde) + ' al ' + fechaCorta(s.hasta);
         caja.appendChild(fila([h('span', { style: { fontWeight: 500 } }, t), h('span.ajuste-ayuda', { style: { marginLeft: '8px' } }, s.semana)],
-          [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, t, { borrar: 'Se borra el resumen de esa semana (los días ya no están). No se puede deshacer.' }, cargar); } }, 'Ver'),
-            iconoBtn('lapiz', 'Editar', function () { editar(ruta, t, cargar); }),
-            iconoBtn('papelera', 'Borrar', function () { borrar(ruta, t, 'Se borra el resumen de esa semana (los días ya no están). No se puede deshacer.', cargar); })]));
+          [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, t, { padre: hj, borrar: 'Se borra el resumen de esa semana. Sus días, si siguen en el archivo, se pueden recuperar. No se puede deshacer.' }, cargar); } }, 'Ver'),
+            iconoBtn('lapiz', 'Editar', function () { editar(ruta, t, cargar, hj); }),
+            iconoBtn('papelera', 'Borrar', function () { borrar(ruta, t, 'Se borra el resumen de esa semana. Sus días, si siguen en el archivo, se pueden recuperar. No se puede deshacer.', cargar); })]));
       });
+      if (meses.length) caja.appendChild(h('h4.seccion-tit', { style: { marginTop: '14px' } }, h('span', 'Meses resumidos')));
+      meses.forEach(function (m) {
+        var ruta = 'meses/' + m.mes + '.md';
+        var nombre = new Date(Number(m.mes.slice(0, 4)), Number(m.mes.slice(5, 7)) - 1, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+        var t = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+        caja.appendChild(fila([h('span', { style: { fontWeight: 500 } }, t)],
+          [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, t, { padre: hj, borrar: 'Se borra el resumen de ese mes. No se puede deshacer.' }, cargar); } }, 'Ver'),
+            iconoBtn('lapiz', 'Editar', function () { editar(ruta, t, cargar, hj); }),
+            iconoBtn('papelera', 'Borrar', function () { borrar(ruta, t, 'Se borra el resumen de ese mes. No se puede deshacer.', cargar); })]));
+      });
+      if (archivo.length) {
+        caja.appendChild(h('h4.seccion-tit', { style: { marginTop: '14px' } }, h('span', 'Archivo')));
+        caja.appendChild(h('div.ajuste-ayuda', { style: { marginBottom: '4px' } }, 'Lo que ya quedó en un resumen. Se borra solo; si un resumen salió mal, recuperalo y la próxima pasada lo vuelve a condensar.'));
+      }
+      archivo.forEach(function (x) {
+        var ruta = 'archivo/' + x.nombre + '.md';
+        var t = x.tipo === 'dia' ? 'Diario del ' + fechaCorta(x.nombre) : 'Semana ' + x.nombre;
+        var recuperar = function () {
+          api().post(base + '/recuperar', { nombre: x.nombre }).then(function () { App.guardado('Recuperado: «' + t + '» volvió a la memoria.'); return cargar(); }).catch(App.fallo);
+        };
+        caja.appendChild(fila([h('span', t), h('span.ajuste-ayuda', { style: { marginLeft: '8px' } }, x.borra ? 'se borra el ' + fechaCorta(x.borra) : '')],
+          [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, t, { padre: hj, recuperar: recuperar, borrar: 'Se borra ya del archivo. No se puede deshacer.' }, cargar); } }, 'Ver'),
+            h('button.btn.chico.fantasma', { onclick: recuperar }, 'Recuperar')]));
+      });
+      seguir();
     }
 
     /* ---- Personas y cosas ---- */
@@ -218,8 +290,8 @@
         var ruta = 'fichas/' + f.slug + '.md';
         caja.appendChild(fila([h('span', { style: { fontWeight: 500 } }, f.nombre), h('span.insignia', { style: { marginLeft: '8px' } }, f.tipo),
           h('span.ajuste-ayuda', { style: { marginLeft: '8px' } }, f.datos + (f.datos === 1 ? ' dato' : ' datos') + ' · ' + fechaCorta(f.actualizado))],
-        [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, f.nombre, { compartir: true, borrar: 'Se borra la ficha de la memoria de la secretaría. No se puede deshacer.' }, cargar); } }, 'Ver'),
-          iconoBtn('lapiz', 'Editar', function () { editar(ruta, f.nombre, cargar); }),
+        [h('button.btn.chico.fantasma', { onclick: function () { ver(ruta, f.nombre, { padre: hj, compartir: true, borrar: 'Se borra la ficha de la memoria de la secretaría. No se puede deshacer.' }, cargar); } }, 'Ver'),
+          iconoBtn('lapiz', 'Editar', function () { editar(ruta, f.nombre, cargar, hj); }),
           iconoBtn('abrir', 'Compartir con la oficina', function () { compartir(ruta, f.nombre, cargar); }),
           iconoBtn('papelera', 'Borrar', function () { borrar(ruta, f.nombre, 'Se borra la ficha de la memoria de la secretaría. No se puede deshacer.', cargar); })]));
       });
@@ -233,8 +305,8 @@
     }
     App.add(hj.pie,
       h('button.btn.fantasma.peligro', { style: { marginRight: 'auto' }, onclick: function () { borrarTodo(cargar); } }, 'Borrar la memoria'),
-      h('button.btn', { onclick: function () { importar(cargar); } }, App.icono('abrir'), 'Importar notas…'),
-      h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+      h('button.btn', { onclick: function () { importar(cargar, hj); } }, App.icono('abrir'), 'Importar notas…'),
+      App.boton.listo(hj));
     cargar();
   }
 
@@ -247,12 +319,12 @@
   function plural(n, uno, varios) { return num(n) + ' ' + (n === 1 ? uno : varios); }
   var ESTADO_IMP = { pendiente: 'Por empezar', corriendo: 'Importando', terminada: 'Terminada', fallida: 'Falló', cancelada: 'Cancelada', cortada: 'Se cortó' };
 
-  function importar(alCerrar) {
+  function importar(alCerrar, padre) {
     var vivo = true, timer = null, analisis = null, ruta = '';
-    var hj = App.hoja({ titulo: 'Importar notas a la memoria', ancho: 640, clave: 'secretaria-memoria-importar', alCerrar: function () { vivo = false; if (timer) clearTimeout(timer); if (alCerrar) alCerrar(); } });
+    var hj = App.empujar(padre, { titulo: 'Importar notas a la memoria', ancho: 640, clave: 'secretaria-memoria-importar', alCerrar: function () { vivo = false; if (timer) clearTimeout(timer); if (alCerrar) alCerrar(); } });
     var caja = h('div'), err = h('div.error-txt');
     App.add(hj.cuerpo, caja, err);
-    App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+    App.add(hj.pie, App.boton.listo(hj, 'Cerrar'));
 
     function cargar() {
       return api().get(base + imp).then(function (r) { if (vivo) dibujar(r); })
@@ -394,7 +466,8 @@
   /* ---------------- bloque para Ajustes › Secretaría ---------------- */
   /* `siempre`: mostrarlo aunque todavía no haya nada (con secretaría). Sin eso, solo si hay memoria guardada. */
   /* `compacto`: un renglón (Ajustes › Secretaría con secretaría): el resumen como bajada, «Ver» e «Importar notas…» en «⋯» */
-  function bloque(siempre, compacto) {
+  /* `padre`: la sección de Ajustes donde está (en el celular, la memoria y la importación se abren como pantallas suyas) */
+  function bloque(siempre, compacto, padre) {
     var caja = h('div'), estadoImp = h('div.ajuste-ayuda', { style: { marginTop: '6px' } });
     function cargar() {
       api().get(base).then(function (r) {
@@ -408,10 +481,10 @@
           + (r.sugerencias.length ? ' · ' + r.sugerencias.length + (r.sugerencias.length === 1 ? ' sugerencia para compartir' : ' sugerencias para compartir') : '');
         if (compacto) {
           caja.appendChild(App.seccion('Memoria', [App.renglon({ marca: h('div.renglon-marca', App.icono('libro')), titulo: 'Lo que fue sabiendo', sub: resumen,
-            alTocar: function () { abrir({ alCerrar: cargar }); },
-            control: [h('button.btn.chico', { onclick: function () { abrir({ alCerrar: cargar }); } }, 'Ver'),
+            alTocar: function () { abrir({ alCerrar: cargar, padre: padre }); },
+            control: [h('button.btn.chico', { onclick: function () { abrir({ alCerrar: cargar, padre: padre }); } }, 'Ver'),
               h('button.btn.chico.fantasma.icono', { title: 'Más opciones', onclick: function (ev) {
-                App.menu(ev.currentTarget, [{ texto: 'Importar notas…', icono: 'abrir', accion: function () { importar(cargar); } }]);
+                App.menu(ev.currentTarget, [{ texto: 'Importar notas…', icono: 'abrir', accion: function () { importar(cargar, padre); } }]);
               } }, App.icono('puntos'))] }), estadoImp]));
           return;
         }
@@ -419,8 +492,8 @@
           h('div.ajuste-tit', 'Memoria'),
           h('div.ajuste-ayuda', { style: { margin: '2px 0 8px' } }, 'Lo que la secretaría va sabiendo de vos, de WhatsApp, Gmail, el calendario y lo que charlan: un diario, los temas en seguimiento y fichas de personas y cosas. Es privada: no la ven los demás agentes ni pasa por la Biblioteca.'),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } },
-            h('button.btn', { onclick: function () { abrir({ alCerrar: cargar }); } }, App.icono('carpeta'), 'Ver la memoria'),
-            h('button.btn', { onclick: function () { importar(cargar); } }, App.icono('abrir'), 'Importar notas…'),
+            h('button.btn', { onclick: function () { abrir({ alCerrar: cargar, padre: padre }); } }, App.icono('carpeta'), 'Ver la memoria'),
+            h('button.btn', { onclick: function () { importar(cargar, padre); } }, App.icono('abrir'), 'Importar notas…'),
             h('span.ajuste-ayuda', { style: { flex: 1 } }, resumen)),
           estadoImp));
       }).catch(function () {});

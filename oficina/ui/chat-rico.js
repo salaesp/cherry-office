@@ -125,7 +125,7 @@
       h('button.btn', { onclick: function () { copiar(codigo); } }, 'Copiar'),
       App.botonDescargar({ nombre: op.nombre || nombreDe(tipo, op.titulo || tituloDe(tipo, codigo)), rel: op.rel, texto: codigo, mime: MIME[tipo] }),
       App.nativo.hay && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
-      h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+      App.boton.listo(hj, 'Cerrar'));
     pintar();
     return hj;
   }
@@ -135,7 +135,7 @@
     var hj = App.visor({ titulo: titulo || 'Imagen', ancho: 1000, alto: '88vh' });
     hj.el.classList.add('hoja-imagen');
     hj.cuerpo.appendChild(h('img.imagen-grande', { src: src, alt: titulo || '' }));
-    App.add(hj.pie, App.botonDescargar({ nombre: titulo || 'imagen', rel: rel, url: src }), h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+    App.add(hj.pie, App.botonDescargar({ nombre: titulo || 'imagen', rel: rel, url: src }), App.boton.listo(hj, 'Cerrar'));
   }
 
   /* ---------------- archivos de la oficina ---------------- */
@@ -276,10 +276,14 @@
   var GERUNDIOS = {
     Read: 'Leyendo', Write: 'Escribiendo', Edit: 'Editando', MultiEdit: 'Editando', NotebookEdit: 'Editando', Glob: 'Buscando archivos',
     Grep: 'Buscando', Bash: 'Ejecutando un comando', WebFetch: 'Abriendo', WebSearch: 'Buscando en la web', Task: 'Delegando una tarea',
-    Agent: 'Delegando una tarea', LS: 'Mirando la carpeta', Skill: 'Usando la skill'
+    Agent: 'Delegando una tarea', LS: 'Mirando la carpeta', Skill: 'Usando la skill', mcp__hq__api: 'Usando el secreto', mcp__hq__comando: 'Corriendo con secretos'
   };
   function verbo(nombre) {
     if (VERBOS[nombre]) return VERBOS[nombre];
+    /* un secreto (secretos.js): el objetivo ya dice cuál y qué llamó */
+    if (nombre === 'mcp__hq__api') return 'Usó el secreto';
+    if (nombre === 'mcp__hq__secretos') return 'Miró sus secretos';
+    if (nombre === 'mcp__hq__comando') return 'Corrió con secretos';
     var m = /^mcp__(.+?)__(.+)$/.exec(nombre || '');
     /* «Usó Google Calendar: list events» en vez del nombre interno de la herramienta */
     if (m) return /consult|colega/i.test(m[2]) ? 'Consultó a un colega' : 'Usó ' + App.humano.herramienta(nombre);
@@ -293,7 +297,7 @@
     return DE_ARCHIVO.test(p.nombre) || (/\//.test(o) && !/\s/.test(o)) ? App.humano.ruta(o).corta : o;
   }
   /* qué se le pidió a la herramienta (el comando de Bash, la búsqueda, la URL), para verlo desplegando la línea */
-  var ETIQUETA_DETALLE = { Bash: 'Comando', Grep: 'Búsqueda', Glob: 'Búsqueda', WebFetch: 'Dirección', Task: 'Encargo', Agent: 'Encargo' };
+  var ETIQUETA_DETALLE = { mcp__hq__api: 'Llamada', mcp__hq__comando: 'Comando', Bash: 'Comando', Grep: 'Búsqueda', Glob: 'Búsqueda', WebFetch: 'Dirección', Task: 'Encargo', Agent: 'Encargo' };
   function lineaHerramienta(p) {
     var o = objetivoCorto(p);
     var partes = [h('span.paso-punto'), h('span', verbo(p.nombre)), o ? h('span.paso-obj', { title: p.objetivo !== o ? App.humano.ruta(p.objetivo).completa : '' }, o) : null];

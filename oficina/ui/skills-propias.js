@@ -93,7 +93,7 @@ App.SkillsPropias = (function () {
     var guardar = h('button.btn.primario', { onclick: enviar }, op.existente ? 'Guardar' : p ? (p.cambio ? 'Aceptar el cambio' : 'Aceptar y guardar') : 'Guardar skill');
     App.add(hj.pie,
       p ? h('button.btn.fantasma', { style: { marginRight: 'auto' }, onclick: function () { descartar(a, p).then(function (r) { if (r) { hj.cerrar(); if (op.alGuardar) op.alGuardar(r); } }); } }, 'Descartar') : null,
-      h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), guardar);
+      App.boton.cancelar(hj), App.boton.principal(guardar));
 
     function enviar() {
       err.textContent = '';
@@ -132,12 +132,12 @@ App.SkillsPropias = (function () {
     var hj = App.hoja({ titulo: 'Convertir en skill', ancho: 460, alCerrar: function () { cerrada = true; } });
     leyendo[sid] = true;
     hj.cuerpo.appendChild(App.cargando('Leyendo la charla con ' + a.nombre + '…'));
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'));
+    App.add(hj.pie, App.boton.cancelar(hj));
     api.post('/api/chat/skill', { agent: a.id, session: sid }).then(function (r) {
       if (cerrada) return;
       if (!r.borrador) {
         App.vaciar(hj.cuerpo).appendChild(App.vacio('chispa', 'No encontré nada para guardar', r.motivo || 'En esta charla no hay un procedimiento que valga la pena repetir.'));
-        App.vaciar(hj.pie).appendChild(h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+        App.vaciar(hj.pie).appendChild(App.boton.listo(hj));
         return;
       }
       hj.cerrar();

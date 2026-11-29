@@ -1,0 +1,490 @@
+/* Capa Apple (docs/plan-estilo-apple.md): la estructura y los flujos de macOS e iOS sobre la interfaz de siempre.
+   Va última: retoca piezas de estilo.css y de los CSS de cada sección sin cambiarles la forma.
+   Lo que queda de la identidad: los tonos cálidos, el acento grafito (negro en claro, blanco en oscuro: es el «Grafito» de
+   macOS), la letra del sistema y la oficina pixel. Lo que se toma de Apple:
+   - relleno en vez de borde: botones, buscadores y controles segmentados son grises rellenos, sin contorno;
+   - lo elegido se marca con un relleno suave, nunca con un contorno;
+   - ventanas como las de macOS: cerrar redondo a la izquierda (en Windows, a la derecha), ‹ › y el título;
+   - Ajustes como Ajustes del Sistema: íconos en cuadraditos de color y las opciones en cajas agrupadas;
+   - en el celular, iOS: títulos grandes, «‹ Lista» para volver, listas agrupadas, barra de pestañas traslúcida, hojas con
+     una sola barra (Cancelar · título · Listo/Guardar, o «‹ Anterior» en una pantalla de adentro), menús como hojas de
+     acciones y alertas centradas. */
+
+:root {
+  --relleno: rgba(118, 112, 102, .12);
+  --relleno-hover: rgba(118, 112, 102, .19);
+  --seleccion: rgba(118, 112, 102, .17);
+  --hover-fila: rgba(118, 112, 102, .08);
+  --separador: rgba(60, 54, 46, .12);
+  --pulgar: #ffffff;
+  --burbuja: #ebe9e4;
+  --switch-on: #34c759;
+  --mac-cerrar: #ff5f57;
+  --radio: 12px;
+  --radio-chico: 8px;
+  --barra-v: 38px;
+  --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --relleno: rgba(235, 235, 245, .10);
+    --relleno-hover: rgba(235, 235, 245, .16);
+    --seleccion: rgba(235, 235, 245, .13);
+    --hover-fila: rgba(235, 235, 245, .06);
+    --separador: rgba(255, 255, 255, .10);
+    --pulgar: #5a5a5f;
+    --burbuja: #2e2e32;
+    --switch-on: #30d158;
+  }
+}
+
+/* ---------------- controles: relleno, no borde ---------------- */
+.btn { border-color: transparent; background: var(--relleno); }
+.btn:hover { background: var(--relleno-hover); }
+.btn.fantasma { background: transparent; }
+.btn.fantasma:hover { background: var(--relleno); }
+.btn.primario, .btn.primario:hover { border-color: var(--acento); background: var(--acento); }
+.chip { border-color: transparent; background: var(--relleno); }
+.chip:hover { background: var(--relleno-hover); }
+.chip.sel, .chip.activo { background: var(--acento); color: var(--sobre-acento); }
+.chips-ed .chip.agregar { border-color: var(--linea-fuerte); background: transparent; }
+.insignia { border-color: transparent; background: var(--relleno); }
+.campo { border-color: var(--separador); }
+.campo:focus { border-color: var(--linea-fuerte); }
+
+/* switches como los de iOS: verde cuando están prendidos */
+.interruptor { width: 42px; height: 26px; border-radius: 13px; background: var(--relleno-hover); }
+.interruptor-bola { width: 22px; height: 22px; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .04); }
+.interruptor[aria-checked="true"] { background: var(--switch-on); }
+.interruptor[aria-checked="true"] .interruptor-bola { transform: translateX(16px); background: #fff; }
+
+/* controles segmentados: canal gris y un pulgar que sobresale (Personas/Reuniones, Agenda/Todo, las elecciones cortas) */
+.eq-tabs, .trab-seg, .elegir-segmento { background: var(--relleno); border: 0; border-radius: 9px; padding: 2px; gap: 0; }
+.eq-tabs button, .trab-seg-op, .seg-op { border: 0; border-radius: 7px; background: transparent; color: var(--texto); }
+.seg-op { height: 26px; }
+.seg-op:hover, .trab-seg-op:hover { background: transparent; color: var(--texto); }
+.eq-tabs button[aria-selected="true"], .trab-seg-op.on, .seg-op.sel {
+  background: var(--pulgar); color: var(--texto); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .05); }
+.eq-tabs button:not([aria-selected="true"]), .trab-seg-op:not(.on), .seg-op:not(.sel) { color: var(--suave); }
+
+/* buscadores rellenos, sin borde */
+.lista-buscar .campo, .wa-buscar, .biblio-barra > input.campo { background: var(--relleno); border-color: transparent; border-radius: 9px; }
+.lista-buscar .campo:focus, .wa-buscar:focus, .biblio-barra > input.campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
+
+/* ---------------- lo elegido: relleno suave, sin contorno ---------------- */
+.lista-item:hover, .lista-filtro:hover, .persona:hover, .nav-item:hover, .lat-fila:hover, .rel-fila:hover, .aj-item:hover, .riel-item:hover { background: var(--hover-fila); }
+.lista-item.activo, .lista-filtro.activo, .persona.activa, .aj-item.sel, .cmdk-item.sel, .lat-fila.act, .riel-item.activo,
+.agente-herr .btn[aria-pressed="true"], .menu-item:focus-visible {
+  background: var(--seleccion); box-shadow: none; }
+.aj-item.sel { font-weight: 500; }
+.riel-nuevo { border-color: transparent; background: var(--relleno); }
+.riel-nuevo:hover { background: var(--relleno-hover); }
+.der-ico, .lista-icono, .fila-ico, .renglon-marca { border-color: transparent; background: var(--relleno); }
+
+/* menús como los de macOS: vidrio, esquinas suaves, filas bajas */
+.emergente { border-color: var(--separador); background: color-mix(in srgb, var(--panel) 88%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
+.menu { padding: 5px; border-radius: 10px; }
+.menu-item { height: 28px; border-radius: 5px; }
+.menu-item:hover { background: var(--seleccion); }
+.menu-sep { background: var(--separador); margin: 4px 8px; }
+.menu-tit { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: var(--suave); }
+
+/* ---------------- charla como Mensajes ---------------- */
+.msg { border-radius: 18px; padding: 8px 13px; }
+.msg.u { border-bottom-right-radius: 6px; }
+.msg.a { background: var(--burbuja); border-color: transparent; border-bottom-left-radius: 6px; }
+.msg.e { border: 1px solid var(--peligro); background: transparent; }
+.redactar-caja { border-color: var(--separador); }
+.tostada { border-radius: 12px; }
+
+/* ---------------- avisos en un solo lugar (propuesta 1): la Bandeja y su número ----------------
+   Se van la pastilla de reunión sobre la oficina, el punto verde de Equipo y la ayuda de teclado; la sala de reuniones
+   avisa con «Te esperan» (oficina-pixel.js, salaEspera) y el número de Bandeja suma todo (entregables.js). */
+.aviso-reunion, .vista > .pista { display: none !important; }
+.riel-item .insignia.ok { display: none; }
+
+/* ---------------- Bandeja: una sola lista (propuesta 2) ---------------- */
+.app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
+.bandeja-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 16px 10px; margin-top: 6px; font-size: 12.5px; }
+.bandeja-pie .enlace { color: var(--suave); }
+.bandeja-pie .enlace:hover { color: var(--texto); }
+
+/* ---------------- Charlas: lo último de cada persona (propuesta 4) ---------------- */
+.persona-nombre { display: flex; align-items: baseline; gap: 6px; }
+.persona-hora { margin-left: auto; flex: none; color: var(--tenue); font-size: 11px; font-weight: 400; }
+.persona-pregunta { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--aviso) 16%, transparent); color: var(--aviso); }
+.persona.con-aviso .persona-rol { color: var(--texto); }
+
+/* ---------------- alertas (App.confirmar, App.preguntar): como las de macOS e iOS ---------------- */
+.hoja.alerta { width: 300px !important; height: auto !important; border-radius: 14px; }
+.hoja.alerta .hoja-cab, .hoja.alerta .hoja-borde { display: none; }
+.hoja.alerta .hoja-cuerpo { padding: 22px 20px 6px; text-align: center; }
+.alerta-tit { font-weight: 700; font-size: 14px; line-height: 1.3; }
+.alerta-txt { color: var(--suave); margin-top: 6px; line-height: 1.4; }
+.hoja.alerta .hoja-cuerpo .campo { margin-top: 12px; text-align: left; }
+.hoja.alerta .hoja-pie { border-top: 0; padding: 12px 16px 16px; flex-direction: column-reverse; gap: 8px; }
+.hoja.alerta .hoja-pie .btn { width: 100%; height: 30px; }
+
+/* ---------------- hojas: en la compu, la barra de la ventana; la de iOS (izquierda · título · derecha) solo en el celular ---------------- */
+.hoja-izq, .hoja-der { display: none; }
+.hoja-ajustes .hoja-cuerpo:not(.empujada) { border-radius: 0 0 13px 13px; overflow: hidden; }   /* la barra lateral llega a la esquina redondeada */
+.hoja-cab { background: var(--panel-2); border-bottom-color: var(--separador); }
+
+/* ---------------- compu: ventanas de macOS ---------------- */
+@media (min-width: 721px) {
+  /* la barra de la ventana: [cerrar] [‹ ›] título (macOS); en Windows: [‹ ›] título … [×] */
+  .app.en-seccion .ventana-barra { gap: 6px; padding: 0 10px; background: var(--vidrio);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); border-bottom-color: var(--separador); font-size: 13px; }
+  .ventana-nav { display: flex; gap: 2px; flex: none; }
+  .ventana-nav .btn.icono { width: 28px; height: 26px; color: var(--suave); }
+  .ventana-nav .btn.icono svg { width: 17px; height: 17px; stroke-width: 2; }
+  .ventana-ruta { margin-left: 4px; }
+  .ventana-ruta b { font-weight: 700; }
+  .so-win .ventana-barra .ventana-cerrar { order: 9; margin-left: auto; }
+
+  /* la columna de la lista, traslúcida sobre la oficina (como la barra lateral de macOS) */
+  .app.en-seccion .ventana > .lista-col { background: var(--vidrio); border-right-color: var(--separador);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
+  .lista-cab h2 { font-size: 15px; font-weight: 700; }
+  .lista-grupo, .grupo-tit { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 700; color: var(--tenue); }
+  .app.en-seccion.panel-flotante .ventana { border-color: var(--separador); border-radius: 12px;
+    box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 22px 70px rgba(20, 18, 15, .28); }
+
+  /* cerrar de macOS: el botón rojo, con la × al pasar el mouse (barra de la ventana y hojas) */
+  .so-mac .ventana-cerrar, .so-mac .hoja-cerrar { position: relative; width: 13px !important; height: 13px !important; min-width: 0; padding: 0; margin: 0 6px 0 2px;
+    border-radius: 50%; border: .5px solid rgba(0, 0, 0, .16); background: var(--mac-cerrar); color: rgba(77, 0, 0, .8); flex: none; }
+  .so-mac .ventana-cerrar::before, .so-mac .hoja-cerrar::before { content: ''; position: absolute; inset: -7px; }
+  .so-mac .ventana-cerrar svg, .so-mac .hoja-cerrar svg { width: 9px !important; height: 9px !important; stroke-width: 3; opacity: 0; }
+  .so-mac .ventana-cerrar:hover, .so-mac .hoja-cerrar:hover { background: var(--mac-cerrar); }
+  .so-mac .ventana-barra:hover .ventana-cerrar svg, .so-mac .hoja-cab:hover .hoja-cerrar svg,
+  .so-mac .ventana-cerrar:focus-visible svg, .so-mac .hoja-cerrar:focus-visible svg { opacity: 1; }
+  /* hojas: el cerrar a la izquierda y el título centrado, como una ventana de macOS */
+  .so-mac .hoja-cab { padding: 0 12px; }
+  .so-mac .hoja-cab .hoja-cerrar { order: -1; }
+  .so-mac .hoja-cab h2 { text-align: center; padding-right: 21px; font-size: 13px; font-weight: 700; }
+  .hoja { border-color: var(--separador); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 22px 70px rgba(20, 18, 15, .3); }
+  .hoja-pie { border-top-color: var(--separador); }
+
+  /* Ajustes como Ajustes del Sistema: barra lateral con íconos de color y el contenido en cajas sobre gris */
+  .hoja-ajustes .aj-nav { background: var(--panel-2); border-right-color: var(--separador); padding: 10px 10px; }
+  .hoja-ajustes .aj-sec { background: var(--fondo); }
+  .aj-cab { padding: 16px 24px 8px; }
+  .aj-tit { font-size: 17px; font-weight: 700; }
+  .aj-cuerpo { padding: 6px 24px 24px; }
+  .aj-pie { background: var(--fondo); border-top-color: var(--separador); }
+}
+.aj-item { gap: 9px; min-height: 30px; border-radius: 7px; }
+.aj-grupo { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 700; padding: 12px 10px 4px; }
+.aj-ico { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; color: #fff; }
+.aj-item .aj-ico svg { width: 14px; height: 14px; color: #fff; stroke-width: 2; }
+/* el número rojo de una fila de Ajustes (p. ej. «Actualizar» con cambios nuevos), como el de Ajustes de iOS */
+.aj-item small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 10px; background: var(--peligro); color: #fff; font-size: 12px; font-weight: 600; }
+/* Ajustes › Actualizar, como «Actualización de software»: una caja con la versión (y los cambios), el botón ancho abajo */
+.act-ico { background: #0a84ff; }
+.act-ico svg { width: 16px; height: 16px; color: #fff; stroke-width: 2; }
+.act-boton { width: 100%; justify-content: center; height: 40px; margin-top: 12px; }
+.act-nota { margin: 8px 4px 0; }
+.act-pie { margin: 14px 4px 0; }
+.act-aviso { background: var(--panel); margin: 0 0 12px; }
+.act-salida summary { margin-top: 6px; cursor: pointer; color: var(--suave); }
+.act-salida pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 12px ui-monospace, Menlo, monospace; background: var(--panel-2); border-radius: 8px; }
+
+/* grupos de filas (App.grupoForm) y filas de ajustes seguidas: cajas redondeadas con separadores finos */
+.grupo-form-caja { margin: 0 0 18px; }
+.grupo-form { background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 .5px var(--separador); }
+.gf-fila { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px 6px 14px; }
+.gf-fila + .gf-fila { border-top: 1px solid var(--separador); }
+.gf-etq { flex: none; min-width: 120px; font-weight: 500; }
+.gf-ctl { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
+.gf-valor { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--suave); }
+.gf-valor .retrato-mini { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+.gf-valor > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-valor .btn { flex: none; }
+.gf-ruta { direction: rtl; text-align: left; }
+.gf-campo { border: 0; background: transparent; text-align: right; height: 30px; padding: 0 2px; color: var(--suave); }
+.gf-campo:focus { box-shadow: none; color: var(--texto); }
+.grupo-form-nota { color: var(--tenue); font-size: 12px; padding: 6px 14px 0; }
+.aj-cuerpo .ajuste { background: var(--panel); padding: 12px 14px; border-top: 1px solid var(--separador); }
+.aj-cuerpo .ajuste:first-child, .aj-cuerpo :not(.ajuste) + .ajuste { border-top: 0; border-top-left-radius: 10px; border-top-right-radius: 10px; margin-top: 4px; }
+.aj-cuerpo .ajuste:last-child, .aj-cuerpo .ajuste:has(+ :not(.ajuste)) { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; margin-bottom: 14px; }
+.aj-cuerpo :has(> .renglon) { background: var(--panel); border-radius: 10px; padding: 0 14px; box-shadow: 0 0 0 .5px var(--separador); }
+.aj-cuerpo .renglon { border-top-color: var(--separador); }
+
+/* ---------------- celular: iOS ---------------- */
+@media (max-width: 720px) {
+  /* barra de pestañas: traslúcida, sin cajita alrededor de la elegida; la elegida se marca con el color del texto */
+  .riel { background: var(--vidrio); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+    border-top: 1px solid var(--separador); padding-top: 6px; }
+  .riel-item { color: var(--tenue); font-size: 10.5px; gap: 2px; min-height: 48px; }
+  .riel-item svg { width: 25px; height: 25px; stroke-width: 1.6; }
+  .riel-item.activo { background: none; color: var(--texto); }
+  .riel-item.activo svg { stroke-width: 2.1; }
+  .riel-item:hover { background: none; }
+  .modo-movil .riel-nuevo { display: none; }
+
+  /* listas: título grande y filas agrupadas en cajas redondeadas sobre gris (insetGrouped) */
+  .ventana > .lista-col, .modo-movil .ventana > .lista-col { background: var(--fondo); }
+  .lista-cab { padding: 10px 16px 8px; align-items: flex-end; }
+  .lista-cab h2 { font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .btn-redactar { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 -6px 2px 0; border: 0; border-radius: 50%; background: none; color: var(--texto); cursor: pointer; }
+  .btn-redactar svg { width: 25px; height: 25px; }
+  .btn-redactar:active { background: var(--relleno); }
+  .eq-tabs { margin: 0 16px 10px; }
+  .eq-fila, .lista-buscar { margin-left: 16px; margin-right: 16px; }
+  .lista-buscar .campo { height: 38px; border-radius: 10px; }
+  .lista-buscar > svg { top: 11px; left: 10px; }
+  .lista-cuerpo { padding: 0 16px 20px; }
+  .lista-grupo, .grupo-tit { padding: 18px 16px 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: uppercase; color: var(--tenue); }
+  .lista-col .equipo .persona, .lista-cuerpo > .lista-filtro, .lista-cuerpo .lista-item {
+    position: relative; background: var(--panel); border-radius: 0; margin: 0; padding: 10px 14px; min-height: 52px; }
+  .lista-col .equipo .persona:hover, .lista-cuerpo > .lista-filtro:hover, .lista-cuerpo .lista-item:hover { background: var(--panel); }
+  .lista-col .equipo .persona:active, .lista-cuerpo > .lista-filtro:active, .lista-cuerpo .lista-item:active { background: var(--seleccion); }
+  /* separador fino que arranca después de la cara, como en iOS */
+  .lista-col .equipo .persona + .persona::before, .lista-cuerpo > .lista-filtro + .lista-filtro::before, .lista-cuerpo .lista-item + .lista-item::before {
+    content: ''; position: absolute; top: 0; right: 0; left: 62px; border-top: 1px solid var(--separador); }
+  .lista-cuerpo > .lista-filtro + .lista-filtro::before { left: 46px; }
+  /* esquinas: la primera y la última de cada grupo */
+  .lista-col .equipo .grupo-tit + .persona, .lista-col .equipo > .persona:first-child,
+  .lista-cuerpo > .lista-filtro:first-child, .lista-cuerpo > :not(.lista-filtro) + .lista-filtro,
+  .lista-cuerpo .lista-grupo + .lista-item { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+  .lista-col .equipo .persona:has(+ :not(.persona)), .lista-col .equipo .persona:last-child,
+  .lista-cuerpo > .lista-filtro:last-child, .lista-cuerpo > .lista-filtro:has(+ :not(.lista-filtro)),
+  .lista-cuerpo .lista-item:last-child, .lista-cuerpo .lista-item:has(+ :not(.lista-item)) { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+  .persona-nombre, .lista-filtro > span:not(.insignia), .lista-item-tit b { font-size: 16px; font-weight: 500; }
+  .persona-rol, .lista-item-sub { font-size: 14px; }
+  .lista-col .retrato { width: 40px; height: 40px; border-radius: 10px; }
+  /* las filas que llevan a otra pantalla, con su flechita */
+  .lista-cuerpo > .lista-filtro::after, .lista-col .equipo .persona::after { content: ''; width: 8px; height: 8px; flex: none; margin-left: 4px;
+    border: solid var(--linea-fuerte); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+  .lista-col .equipo .persona .estado-dot { margin-left: auto; }
+
+  /* barra de navegación de lo abierto: «‹ Lista» a la izquierda (la × queda escondida) */
+  .atras-ios { order: -1; flex: none; display: inline-flex; align-items: center; gap: 0; height: 40px; margin: 0 2px 0 -8px; padding: 0 6px 0 0;
+    border: 0; background: none; color: var(--texto); font: inherit; font-size: 16px; cursor: pointer; max-width: 40%; }
+  .atras-ios svg { width: 26px; height: 26px; stroke-width: 2.2; flex: none; }
+  .atras-ios span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .atras-ios:active { opacity: .5; }
+  .cerrar-panel.con-atras { display: none; }
+  .der-cab:has(.atras-ios) .der-ico { display: none; }
+  .der-cab:has(.atras-ios) .der-tit h2 { font-size: 17px; }
+  .agente-cab .atras-ios span { display: none; }
+  /* pantallas de primer nivel (Trabajo, Hoy): título grande */
+  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-tit h2 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-ico { display: none; }
+  .lat-cab .atras-ios { margin-left: -6px; }
+
+  /* hojas que suben desde abajo, como las de iOS: una sola barra [Cancelar/‹ Anterior] título [Listo/Guardar]. Sin
+     agarradera ni ×: se cierran con esos botones o bajándolas con el dedo (App.hoja en base.js). */
+  .hoja { border-radius: 14px 14px 0 0; border: 0; }
+  .hoja-cab { position: relative; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 4px;
+    height: 52px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--separador); border-radius: 14px 14px 0 0; }
+  .hoja-cab h2 { grid-column: 2; min-width: 0; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hoja-izq, .hoja-der { display: flex; align-items: center; min-width: 0; }
+  .hoja-izq { grid-column: 1; justify-self: start; }
+  .hoja-der { grid-column: 3; justify-self: end; }
+  .hoja.hoja-ios .hoja-cab .hoja-cerrar { display: none; }
+  .btn-barra { display: inline-flex; align-items: center; height: 44px; max-width: 42vw; padding: 0 8px; border: 0; background: none; color: var(--texto);
+    font: inherit; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn-barra.fuerte { font-weight: 600; }
+  .btn-barra.peligro { color: var(--peligro); }
+  .btn-barra:disabled { opacity: .3; cursor: default; }
+  .btn-barra:active:not(:disabled) { opacity: .5; }
+  .btn-barra.hoja-atras { padding-left: 0; }
+  .btn-barra.hoja-atras svg { width: 26px; height: 26px; stroke-width: 2.2; flex: none; }
+  .btn-barra.hoja-atras span { overflow: hidden; text-overflow: ellipsis; }
+  /* los botones con rol están en la barra: en el pie se esconden (y el pie, si no le queda nada) */
+  .hoja.hoja-ios .hoja-pie :is(.hoja-cancelar, .hoja-principal, .hoja-listo) { display: none !important; }
+  .hoja.hoja-ios .hoja-pie.solo-roles { display: none; }
+  /* pantallas de adentro de una hoja (hj.empujar): entran desde la derecha; con el dedo se ve la de atrás */
+  .hoja-pila { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .hoja-pantalla { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+  .hoja-pantalla.debajo { display: none; }
+  .hoja-pantalla.entra { animation: hoja-entra .28s cubic-bezier(.2, .8, .2, 1); }
+  .hoja-pantalla.sale { position: absolute; inset: 0; z-index: 2; animation: hoja-sale .23s ease-in forwards; box-shadow: -8px 0 24px rgba(0, 0, 0, .14); }
+  .hoja-pila.revelando > .hoja-pantalla.debajo:nth-last-child(2) { display: flex; position: absolute; inset: 0; z-index: 0; }
+  .hoja-pila.revelando > .hoja-pantalla:last-child { position: relative; z-index: 1; box-shadow: -8px 0 24px rgba(0, 0, 0, .14); }
+  .hoja-ajustes .hoja-pantalla, .hoja-ajustes .hoja-cuerpo.empujada { background: var(--fondo); }
+  .hoja-pie { border-top-color: var(--separador); }
+  .hoja-pie .btn { flex: 1 1 auto; height: 48px; border-radius: 13px; font-size: 16px; font-weight: 600; }
+  .hoja-pie .btn.fantasma { flex: 0 1 auto; }
+  /* Ajustes en el celular: la lista como la de Ajustes de iOS */
+  .hoja-ajustes .aj-nav { background: var(--fondo); padding: 4px 16px 16px; gap: 0; }
+  .hoja-ajustes .aj-grupo { padding: 18px 16px 6px; text-transform: uppercase; font-weight: 400; font-size: 13px; }
+  .hoja-ajustes .aj-item { position: relative; background: var(--panel); border-radius: 0; min-height: 46px; padding: 0 14px; font-size: 16px; }
+  .hoja-ajustes .aj-item + .aj-item::before { content: ''; position: absolute; top: 0; right: 0; left: 50px; border-top: 1px solid var(--separador); }
+  .hoja-ajustes .aj-grupo + .aj-item { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+  .hoja-ajustes .aj-item:has(+ :not(.aj-item)), .hoja-ajustes .aj-item:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+  .hoja-ajustes .aj-ico { width: 29px; height: 29px; border-radius: 7px; }
+  .hoja-ajustes .aj-item .aj-ico svg { width: 17px; height: 17px; }
+  .hoja-ajustes .aj-sec { background: var(--fondo); }
+
+  /* el «+» de Trabajo: un ícono suelto en la barra, como las acciones de una barra de navegación de iOS */
+  .der-cab .der-acciones .btn.primario.trab-nuevo { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: none; border-color: transparent; color: var(--texto); }
+  .der-cab .der-acciones .btn.primario.trab-nuevo svg { width: 26px; height: 26px; stroke-width: 2; }
+  .der-cab .der-acciones .btn.primario.trab-nuevo:active { background: var(--relleno); }
+  /* avisos sueltos en una pantalla: una caja agrupada más, sin sombra */
+  .push-tarjeta { margin: 8px 16px; border: 0; box-shadow: none; background: var(--relleno); border-radius: 12px; }
+  .hoja-ajustes .aj-nav > * { flex-shrink: 0; }
+
+  /* hojas de acciones (menús en el celular) */
+  .velo-acciones { position: fixed; inset: 0; z-index: 69; background: rgba(20, 18, 15, .32); animation: aparecer .15s ease; }
+  .emergente.acciones-hoja { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none;
+    padding: 0; border: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: subir-hoja .22s ease; }
+  .emergente.acciones-hoja > div:first-child { background: color-mix(in srgb, var(--panel) 92%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+    border-radius: 14px; padding: 6px; max-height: 65vh; overflow-y: auto; }
+  .emergente.acciones-hoja:not(.menu) { background: var(--panel); border-radius: 14px; padding: 14px; }
+  .acciones-hoja .menu-item { height: 50px; font-size: 16px; justify-content: flex-start; border-radius: 9px; }
+  .acciones-hoja .menu-cuerpo { max-height: none; }
+  .acciones-hoja .menu-tit { text-align: center; font-size: 13px; font-weight: 400; padding: 8px 10px; }
+  .acciones-hoja .menu-sep:last-child, .acciones-hoja .menu-sep:first-child { display: none; }
+  .acciones-cancelar { display: block; width: 100%; height: 54px; margin-top: 8px; border: 0; border-radius: 14px; background: var(--panel); color: var(--texto);
+    font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+  .acciones-cancelar:active { background: var(--seleccion); }
+
+  /* alertas centradas, con los botones como renglones separados por líneas finas */
+  .velo:has(> .hoja.alerta) { align-items: center; padding: 24px; }
+  .hoja.alerta { width: 280px !important; border-radius: 14px; overflow: hidden; }
+  .hoja.alerta .hoja-cuerpo { padding: 20px 16px 16px; }
+  .alerta-tit { font-size: 17px; font-weight: 600; }
+  .alerta-txt { font-size: 14px; }
+  .hoja.alerta .hoja-pie { flex-direction: row; gap: 0; padding: 0; border-top: 1px solid var(--separador); }
+  .hoja.alerta .hoja-pie .btn { flex: 1; height: 46px; border: 0; border-radius: 0; background: none; color: var(--texto); font-weight: 400; font-size: 17px; }
+  .hoja.alerta .hoja-pie .btn + .btn { border-left: 1px solid var(--separador); }
+  .hoja.alerta .hoja-pie .btn.primario { font-weight: 600; color: var(--texto); }
+  .hoja.alerta .hoja-pie .btn.primario.peligro { color: var(--peligro); }
+}
+@keyframes subir-hoja { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .emergente.acciones-hoja, .hoja-pantalla.entra { animation: none; } }
+@keyframes hoja-entra { from { transform: translateX(100%); } }
+@keyframes hoja-sale { to { transform: translateX(100%); } }
+
+/* ---------------- formularios: tarea, permisos y reunión (propuestas 5, 7, 8) ---------------- */
+/* piezas comunes: etiqueta corta en las cajas agrupadas, valores con relleno (hora, fecha) y chips con cara más grandes */
+.ft-cuando .gf-etq, .rn-como .gf-etq { min-width: 76px; }
+.ft-valor { width: auto; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--relleno); color: var(--texto); font-variant-numeric: tabular-nums; }
+.ft-valor:focus { box-shadow: 0 0 0 2px var(--foco); }
+.ft-zona { max-width: 260px; height: 30px; }
+.chips-caras .chip { height: 30px; padding: 0 12px 0 4px; border-radius: 15px; }
+.chips-caras .chip .retrato-mini { width: 22px; height: 22px; border-radius: 50%; margin-left: 0; object-fit: cover; image-rendering: pixelated; background: var(--panel); }
+
+/* 5 · Nueva tarea: «Cuándo» junto y a la vista; días como letras redondas */
+.hoja-tarea .elegir-chips:not(.ft-dias) { gap: 6px; }
+.ft-cuando .grupo-form-caja, .ft-cuando { margin-bottom: 0; }
+.ft-cuando-campo { margin-bottom: 12px; }
+.ft-dias { gap: 4px; flex-wrap: nowrap; }
+.ft-dias .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-zona-link .enlace { color: var(--suave); }
+/* «Más opciones»: una fila de caja agrupada que se despliega en el lugar */
+.ft-mas { margin-bottom: 8px; }
+.ft-mas-fila { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px 6px 14px; border: 0; border-radius: 10px;
+  background: var(--panel); box-shadow: 0 0 0 .5px var(--separador); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.ft-mas-fila:hover { background: var(--hover-fila); }
+.ft-mas-tit { font-weight: 500; flex: none; }
+.ft-mas-sub { flex: 1; min-width: 0; text-align: right; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ft-mas-fila svg { width: 15px; height: 15px; color: var(--tenue); flex: none; transition: transform .15s ease; }
+.ft-mas-fila[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ft-mas-fila[aria-expanded="true"] .ft-mas-sub { visibility: hidden; }
+.ft-mas-cuerpo { padding: 12px 2px 0; }
+.ft-mas-cuerpo .grupo-form-caja { margin-bottom: 4px; }
+/* sobre gris, como Ajustes: las cajas blancas se destacan */
+.hoja-tarea .hoja-cuerpo { background: var(--fondo); }
+@media (max-width: 720px) {
+  .hoja-tarea .hoja-cuerpo { padding-top: 10px; }
+  .hoja-tarea .fila-campo { margin-bottom: 10px; }
+  .hoja-tarea textarea.campo { min-height: 64px; height: 64px; }
+  .hoja-tarea .hoja-cuerpo > .fila-campo > .ayuda { display: none; }
+  .ft-cuando .gf-fila { min-height: 42px; padding: 4px 10px 4px 12px; gap: 8px; }
+  .ft-cuando .gf-etq { min-width: 52px; }
+  .ft-dias { gap: 3px; }
+  .ft-dias .chip { width: 30px; height: 30px; }
+  .ft-cuando .elegir-segmento { flex: 1; max-width: 230px; }
+  .ft-cuando .seg-op { flex: 1; }
+}
+
+/* 7 · Permisos: la pregunta, dos opciones de una línea en una caja agrupada y el detalle detrás de «Más información»
+   (la hoja de la primera vez y Ajustes › Permisos de los agentes) */
+.hoja-modo .hoja-cuerpo { background: var(--fondo); padding-top: 18px; }
+.modo-preg { font-size: 15px; font-weight: 700; line-height: 1.3; margin: 0 0 12px; text-wrap: balance; }
+.modo-caja { background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 .5px var(--separador); overflow: hidden; }
+.modo-op { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 14px 10px 12px; border: 0; background: none; color: var(--texto);
+  font: inherit; text-align: left; cursor: pointer; }
+.modo-op + .modo-op { border-top: 1px solid var(--separador); }
+.modo-op:hover { background: var(--hover-fila); }
+.modo-ck { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--texto); }
+.modo-ck svg { width: 18px; height: 18px; stroke-width: 2.4; visibility: hidden; }
+.modo-op.sel .modo-ck svg { visibility: visible; }
+.modo-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.modo-txt b { font-weight: 600; }
+.modo-txt small { font-size: 12.5px; color: var(--suave); line-height: 1.35; }
+.modo-pie { margin: 8px 0 4px; }
+.modo-ayuda { margin: 0; padding: 0 14px; font-size: 12px; color: var(--tenue); line-height: 1.45; }
+.modo-ayuda .enlace { color: var(--suave); }
+.modo-detalle { margin-top: 10px; padding: 0 2px; font-size: 12.5px; color: var(--suave); }
+.modo-detalle > p { margin: 0 0 8px; padding: 0 12px; }
+.modo-detalle .modo-aviso { margin: 0 0 8px; background: var(--relleno); }
+@media (max-width: 720px) {
+  .modo-preg { font-size: 17px; }
+  .hoja-modo .modo-preg { font-size: 19px; text-align: center; margin: 4px 8px 14px; }
+  .modo-op { padding: 12px 14px 12px 12px; font-size: 15px; }
+  .modo-txt small { font-size: 13.5px; }
+  .modo-ayuda { font-size: 13px; }
+}
+
+/* 8 · Llamar a reunión: participantes como chips con cara y «Cómo se habla» como filas que muestran lo elegido y
+   despliegan sus opciones en el lugar; lo demás, en «Más opciones», para que «Empezar reunión» quede a la vista */
+.reunion-form .hoja-panel-cuerpo { background: var(--fondo); padding-top: 14px; }
+.reunion-form .der-pie { background: var(--fondo); }
+.rn-opcional { font-weight: 400; color: var(--tenue); }
+.reunion-form .chips-caras { gap: 6px; }
+.rn-como-campo { margin-bottom: 12px; }
+.rn-como { margin-bottom: 0; }
+.rn-fila { width: 100%; border: 0; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.rn-fila:hover:not(:disabled) { background: var(--hover-fila); }
+.rn-fila:disabled { cursor: default; }
+.rn-fila[hidden], .rn-panel[hidden] { display: none; }
+.rn-como .grupo-form > * + * { border-top: 1px solid var(--separador); }
+.rn-como .grupo-form > :first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.rn-como .grupo-form > .rn-fila:last-of-type:not([aria-expanded="true"]) { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.rn-fila .gf-ctl { align-items: center; gap: 6px; color: var(--suave); }
+.rn-fila .gf-ctl > svg { width: 15px; height: 15px; color: var(--tenue); flex: none; transition: transform .15s ease; }
+.rn-fila[aria-expanded="true"] .gf-ctl > svg { transform: rotate(90deg); }
+.rn-valor { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-valor .retrato-mini { width: 20px; height: 20px; border-radius: 50%; flex: none; object-fit: cover; image-rendering: pixelated; }
+.rn-panel { padding: 4px 0 8px; background: var(--panel-2); }
+.rn-panel .modo-op { padding-left: 14px; }
+.rn-panel .modo-op + .modo-op { border-top-color: transparent; }
+.rn-panel-nota { padding: 6px 14px 4px; font-size: 12px; color: var(--tenue); }
+.rn-panel-chips, .rn-bandos { padding: 4px 14px 2px; }
+.rn-bandos { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 720px) {
+  .reunion-form .hoja-panel-cuerpo { padding-top: 10px; }
+  .reunion-form .der-cab .sub { display: none; }
+  .reunion-form .fila-campo { margin-bottom: 10px; }
+  .reunion-form textarea.campo { min-height: 60px; height: 60px; }
+  .rn-fila { font-size: 15px; }
+}
+
+/* ---------------- gestos del celular (gestos.js) ---------------- */
+@media (max-width: 720px) {
+  /* el navegador no recarga la página al tirar hacia abajo: lo hace la app (y sin rebote de la página entera) */
+  .modo-movil body { overscroll-behavior-y: contain; }
+  /* volver deslizando: mientras arrastrás, la lista queda debajo del panel abierto */
+  .app.gesto-atras .ventana > .lista-col { display: flex !important; position: absolute; inset: 0; z-index: 0; }
+  .app.gesto-atras .ventana > .derecho { position: relative; z-index: 1; box-shadow: -8px 0 24px rgba(0, 0, 0, .18); }
+  .derecho.lado-movil > .relacionado { box-shadow: -8px 0 24px rgba(0, 0, 0, .14); }
+  /* en Ajustes: la lista de secciones debajo de la sección */
+  /* tirar para actualizar */
+  .tirar-ind { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 90; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--panel); box-shadow: var(--sombra); pointer-events: none; transform: translate(-50%, 0); transition: opacity .2s; }
+  .tirar-ind .giro { animation: none; border-top-color: var(--tenue); }
+  .tirar-ind.listo .giro { border-top-color: var(--texto); }
+  .tirar-ind.girando .giro { animation: girar .8s linear infinite; }
+  .tirar-ind.sale { opacity: 0 !important; }
+}
+/* días del mes (1…31): círculos chicos que se acomodan en filas */
+.ft-dias-mes { gap: 4px; flex-wrap: wrap; max-width: 260px; }
+.ft-dias-mes .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }

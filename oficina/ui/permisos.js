@@ -56,6 +56,8 @@ App.Permisos = (function () {
   }
   function queQuiere(p) {
     if (QUE[p.herramienta]) return QUE[p.herramienta];
+    if (p.herramienta === 'mcp__hq__api') return 'Quiere usar un secreto';
+    if (p.herramienta === 'mcp__hq__comando') return 'Quiere correr un comando con un secreto';
     return 'Quiere usar ' + App.humano.herramienta(p.herramienta);
   }
 
@@ -105,16 +107,31 @@ App.Permisos = (function () {
      Ajustes › Permisos de los agentes. Se guarda con PUT /api/preferencias y vale desde la próxima corrida de cada agente. */
   var MODOS = [
     { id: 'auto', titulo: 'Automático', nota: 'recomendado',
-      bajada: 'Claude revisa cada acción y deja pasar lo razonable. Solo te pregunta lo dudoso.' },
+      bajada: 'Claude deja pasar lo razonable y te pregunta lo dudoso.' },
     { id: 'preguntar', titulo: 'Preguntarme siempre',
-      bajada: 'Cada comando o archivo que el agente no tenga permitido te llega como tarjeta para aprobar.' },
+      bajada: 'Cada comando o archivo te llega para aprobar. Las tareas programadas te esperan.' },
   ];
+  var PREGUNTA = '¿Cuánto querés que te pregunten los agentes?';
 
-  /* Las dos opciones a la vista (App.elegir en lista). `alElegir(id)` se llama al tocar una. */
+  /* Las dos opciones en una caja agrupada, una línea cada una y una marca en la elegida (como una lista de iOS).
+     `alElegir(id)` se llama al tocar la que no estaba elegida. Devuelve el nodo con .valor() y .poner(id). */
   function opcionesModo(actual, alElegir) {
-    return App.elegir({ forma: 'lista', etiqueta: 'Modo de permisos', valor: actual,
-      opciones: MODOS.map(function (m) { return { valor: m.id, titulo: m.titulo + (m.nota ? ' · ' + m.nota : ''), sub: m.bajada }; }),
-      alCambiar: alElegir });
+    var valor = actual;
+    var filas = MODOS.map(function (m) {
+      return h('button.modo-op', { type: 'button', role: 'radio', onclick: function () {
+        if (valor === m.id) return;
+        valor = m.id; pintar();
+        if (alElegir) alElegir(valor);
+      } }, h('span.modo-ck', App.icono('ok')), h('span.modo-txt', h('b', m.titulo + (m.nota ? ' · ' + m.nota : '')), h('small', m.bajada)));
+    });
+    function pintar() {
+      filas.forEach(function (b, i) { var si = MODOS[i].id === valor; b.classList.toggle('sel', si); b.setAttribute('aria-checked', si ? 'true' : 'false'); });
+    }
+    pintar();
+    var el = h('div.modo-caja', { role: 'radiogroup', 'aria-label': 'Modo de permisos' }, filas);
+    el.valor = function () { return valor; };
+    el.poner = function (v) { valor = v; pintar(); };
+    return el;
   }
   function avisoAutomatico() {
     return h('div.modo-aviso',
@@ -125,20 +142,32 @@ App.Permisos = (function () {
         h('li', 'Cada acción pasa por una revisión extra de Claude: suma un poco de costo y de tiempo.'),
         h('li', 'Lo que sale de la oficina (mandar un mail, publicar, gastar) sigue siendo una propuesta que aprobás vos.')));
   }
+  /* La nota corta de abajo de las opciones, con «Más información» que despliega en el lugar el detalle de siempre: qué
+     hacen los agentes en tu compu y las advertencias del modo automático. `antes`: texto que va adelante (Ajustes). */
+  function notaModo(antes, despues) {
+    var abierta = false;
+    var detalle = h('div.modo-detalle', { hidden: true },
+      h('p', 'Los agentes corren comandos y escriben archivos en tu compu para hacer su trabajo. Con «Preguntarme siempre», lo que no tengan permitido te llega como tarjeta (o se rechaza si nadie mira).'),
+      avisoAutomatico(),
+      despues ? h('p', despues) : null);
+    var boton = h('button.enlace', { type: 'button', 'aria-expanded': 'false', onclick: function () {
+      abierta = !abierta; detalle.hidden = !abierta;
+      boton.textContent = abierta ? 'Menos información' : 'Más información';
+      boton.setAttribute('aria-expanded', abierta ? 'true' : 'false');
+    } }, 'Más información');
+    return h('div.modo-pie', h('p.modo-ayuda', antes ? antes + ' ' : null, 'Lo que sale de la oficina (mandar un mail, publicar, gastar) siempre lo aprobás vos. ', boton), detalle);
+  }
 
   /* `alGuardar(modo)` (opcional): avisa a quien la abrió. Es la ventana de la primera vez (con «Empezar»);
      después se cambia desde Ajustes, adentro de la sección (pintarModo). */
   function elegirModo(actual, primeraVez, alGuardar) {
     var elegido = actual || 'auto';
-    var hj = App.hoja({ titulo: primeraVez ? 'Antes de empezar: los permisos' : 'Permisos de los agentes', ancho: 520, modal: !!primeraVez });
-    var err = h('div.error-txt'), aviso = h('div');
-    function marcarAviso() { App.vaciar(aviso); if (elegido === 'auto') aviso.appendChild(avisoAutomatico()); }
-    marcarAviso();
+    var hj = App.hoja({ titulo: primeraVez ? 'Antes de empezar' : 'Permisos de los agentes', ancho: 440, modal: !!primeraVez, clase: 'hoja-modo' });
+    var err = h('div.error-txt');
     App.add(hj.cuerpo,
-      h('p', { style: { marginTop: 0, color: 'var(--suave)' } }, 'Los agentes corren comandos y escriben archivos en tu compu para hacer su trabajo. Elegí cuánto querés que te pregunten.'),
-      opcionesModo(elegido, function (id) { elegido = id; marcarAviso(); }),
-      aviso,
-      h('div.ayuda', 'Lo podés cambiar cuando quieras desde Ajustes › Permisos de los agentes.'),
+      h('div.modo-preg', PREGUNTA),
+      opcionesModo(elegido, function (id) { elegido = id; }),
+      notaModo(null, 'Lo podés cambiar cuando quieras desde Ajustes › Permisos de los agentes.'),
       err);
     var guardar = h('button.btn.primario', { autofocus: true, onclick: function () {
       guardar.disabled = true; err.textContent = '';
@@ -149,34 +178,31 @@ App.Permisos = (function () {
         if (alGuardar) alGuardar(elegido);
       }).catch(function (e) { guardar.disabled = false; err.textContent = e.message; });
     } }, primeraVez ? 'Empezar' : 'Guardar');
-    if (!primeraVez) hj.pie.appendChild(h('button.btn', { onclick: hj.cerrar }, 'Cancelar'));
-    hj.pie.appendChild(guardar);
+    App.add(hj.pie, primeraVez ? null : App.boton.cancelar(hj), App.boton.principal(guardar));
   }
 
-  /** Ajustes › Permisos de los agentes: las dos opciones adentro de la sección, que se guardan al tocarlas (con «Deshacer»).
+  /** Ajustes › Permisos de los agentes: la misma pregunta y las dos opciones, que se guardan al tocarlas (con «Deshacer»).
       `crear` es el de la ventana de Ajustes (App.hoja si no se pasa). */
   function pintarModo(crear) {
     var hj = (crear || App.hoja)({ titulo: 'Permisos de los agentes' });
-    var err = h('div.error-txt'), aviso = h('div'), elegir = null;
+    var err = h('div.error-txt'), elegir = null;
     var actual = (App.E.estado && App.E.estado.modo_permisos) || null;
-    function marcarAviso() { App.vaciar(aviso); if (actual === 'auto') aviso.appendChild(avisoAutomatico()); }
     function guardarModo(id, silencioso) {
       err.textContent = '';
       var antes = actual;
       return App.api.put('/api/preferencias', { modo_permisos: id }).then(function () {
         if (App.E && App.E.estado) App.E.estado.modo_permisos = id;
-        actual = id; marcarAviso();
+        actual = id;
         if (!silencioso) App.guardado(id === 'auto' ? 'Modo automático.' : 'Te voy a preguntar cada permiso.', antes ? function () { elegir.poner(antes); guardarModo(antes, true); } : null);
       }).catch(function (e) { err.textContent = e.message; elegir.poner(actual); });
     }
     elegir = opcionesModo(actual, function (id) { guardarModo(id); });
     App.add(hj.cuerpo,
-      h('p', { style: { marginTop: 0, color: 'var(--suave)' } }, 'Vale para todas tus oficinas. Los agentes corren comandos y escriben archivos en tu compu: elegí cuánto querés que te pregunten.'),
-      elegir, aviso, err);
-    marcarAviso();
+      h('div.modo-preg', PREGUNTA),
+      elegir, notaModo('Vale para todas tus oficinas.'), err);
     /* por si cambió desde otro lado, se vuelve a leer */
     App.api.get('/api/preferencias').then(function (r) {
-      if (r.modo_permisos && r.modo_permisos !== actual) { actual = r.modo_permisos; elegir.poner(actual); marcarAviso(); }
+      if (r.modo_permisos && r.modo_permisos !== actual) { actual = r.modo_permisos; elegir.poner(actual); }
     }).catch(function () {});
   }
 

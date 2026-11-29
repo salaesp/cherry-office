@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { ClaudeError, ClaudeRunner } from './claude-runner.js'
+import { ClaudeError } from './claude-runner.js'
 import { iso, type Entrega } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import { dentro, realAunqueFalte } from './explorador.js'
@@ -18,15 +18,14 @@ import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { Config } from './config.js'
 import { escribirAtomico, OficinaStore, type AgenteDef, type AlcanceVinculo, type BibliotecaCfg, type Oficina, type Vinculo } from './oficina.js'
 import { OficinaActiva } from './oficinas.js'
-import { alcanceIncluye, argumentos, dirsVinculos, type ContextoOficina } from './permisos.js'
+import { alcanceIncluye, dirsVinculos, type ContextoOficina } from './permisos.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
-import { CajaCosto, type Observador } from './stream.js'
+import { CajaCosto } from './stream.js'
 import { Slug, Validar, largo, plegar, prefijo, uuidValido } from './validar.js'
 import { dia, decisiones, palabras, plano } from './reuniones.js'
 import * as Extraccion from './extraccion.js'
-import { vedadasDatos } from './datos-vedados.js'
 import { TipoArchivo } from './extraccion.js'
 
 // MARK: - modelo
@@ -591,15 +590,6 @@ export function anexarActualizacion(carpeta: string, sugerencia: string, titulo:
   escribirAtomico(actual, p)
 }
 
-/** Un `claude -p` SIN agente con la herramienta `Read` y carpetas extra (`--add-dir`): para describir imágenes. */
-export async function correrConLectura(runner: ClaudeRunner, p: { prompt: string; cwd: string; dirs: string[]; timeout: number; obs?: Observador }): Promise<string> {
-  runner.verificar(p.cwd)
-  const a = ['-p', ...ClaudeRunner.formatoSalida, '--tools', 'Read', ...ClaudeRunner.argsModelo(runner.config.modelo('internos'))]
-  for (const d of p.dirs) a.push('--add-dir', d)
-  a.push('--allowedTools', 'Read', ...ClaudeRunner.sinConectores, ...vedadasDatos(runner.config.datosDir, [p.cwd], false))
-  return runner.resultado([...a, '--', p.prompt], { timeout: p.timeout, cwd: p.cwd, obs: p.obs })
-}
-
 // MARK: - servicio
 
 const maxBodyChico = 200_000
@@ -752,7 +742,7 @@ export class Biblioteca {
       const caja = new CajaCosto()
       try {
         const p = `Describí la imagen que está en «${ruta}» (usá la herramienta Read para verla). Incluí todo el texto visible tal cual, números, objetos, personas (sin identificarlas), colores y contexto. Respondé en español, en texto plano, sin inventar lo que no se ve.`
-        const t = await correrConLectura(s.runner, { prompt: p, cwd: carpeta, dirs: [path.dirname(ruta)], timeout: this.timeoutImagen, obs: caja.observador() })
+        const t = await s.motor.conLectura({ prompt: p, cwd: carpeta, dirs: [path.dirname(ruta)], timeout: this.timeoutImagen, obs: caja.observador() })
         const limpio = soloEspacios(t)
         if (limpio === '') r.aviso = 'Claude no devolvió una descripción de la imagen.'
         else r.texto = limpio
@@ -783,7 +773,7 @@ export class Biblioteca {
     const caja = new CajaCosto()
     try {
       const p = promptFicha({ oficina: a.oficina, carpeta, nombre: f.nombre, tipo: f.tipo, departamento: f.departamento, departamentos: f.departamentos, texto })
-      const t = await s.runner.correrSinAgente(p, { timeout: this.timeoutFicha, cwd: carpeta, obs: caja.observador() })
+      const t = await s.motor.sinAgente(p, { timeout: this.timeoutFicha, cwd: carpeta, obs: caja.observador() })
       const parsed = parsearFicha(t, f.nombre, a.oficina)
       if (parsed) [ficha, contradicciones] = parsed
       else errorFicha = 'El bibliotecario no devolvió la ficha en el formato esperado.'
@@ -856,9 +846,9 @@ export class Biblioteca {
         }
         const caja = new CajaCosto()
         try {
-          await s.runner.conCarrilDe(carpeta, id, () => s.runner.actividad.seguir(
+          await s.motor.conCarrilDe(carpeta, id, () => s.motor.actividad.seguir(
             { oficina: carpeta, agente: id, origen: 'biblioteca', tarea: 'Leyendo ' + f.nombre, extra: caja.observador() },
-            (obs) => s.runner.ejecutarChat({ agente: id, mensaje: prompt, sid: randomUUID().toLowerCase(), activa: false, carpeta, obs, armar: (p) => argumentos(s.config, ctx, p) })))
+            (obs) => s.motor.chat({ agente: id, mensaje: prompt, sid: randomUUID().toLowerCase(), activa: false, carpeta, obs, ctx })))
           resultados[id] = 'ok'
         } catch (e) {
           if (e instanceof ClaudeError) {

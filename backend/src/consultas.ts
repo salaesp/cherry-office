@@ -14,7 +14,7 @@ import {
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { Instrucciones, conMemoria, dirsTrabajo, dirsVinculos, esfuerzoDe } from './permisos.js'
 import { PermisosVivos } from './permisos-vivos.js'
-import type { ClaudeRunner } from './claude-runner.js'
+import type { Motor } from './motor.js'
 import { no405, type Resp } from './router.js'
 import type { MCPChat } from './rutas-chat.js'
 import { registrarModulo, type Servicios } from './servicios.js'
@@ -139,7 +139,7 @@ export class ConsultasMCP {
   constructor(private readonly s: Servicios, readonly tokens: MCPTokens, readonly timeout = 120, readonly permisos: PermisosVivos = new PermisosVivos()) {}
 
   private get store() { return this.s.store }
-  private get runner(): ClaudeRunner { return this.s.runner }
+  private get motor(): Motor { return this.s.motor }
   private get log(): HQLog { return this.s.log }
 
   /** Agrega herramientas al servidor MCP. `para: 'resto'` (por defecto) las suma a las de `hq` en los perfiles agente y
@@ -225,13 +225,13 @@ export class ConsultasMCP {
       }
       const mia = ses!
       mia.ocupada = true
-      const turno = (sesion: { sid: string; retomar: boolean }, obs: Parameters<typeof this.runner.turnoSoloLectura>[0]['obs']) => this.runner.turnoSoloLectura({
-        agente: b.id, prompt, cwd: ident.oficina, timeout: this.timeout, dirsExtra: dirs, obs, instrucciones: conMemoria(Instrucciones.para(o, b), this.runner.config.iaEfectiva.memoria), esfuerzo: esfuerzoDe(b),
+      const turno = (sesion: { sid: string; retomar: boolean }, obs: Parameters<typeof this.motor.turnoSoloLectura>[0]['obs']) => this.motor.turnoSoloLectura({
+        agente: b.id, prompt, cwd: ident.oficina, timeout: this.timeout, dirsExtra: dirs, obs, instrucciones: conMemoria(Instrucciones.para(o, b), this.s.config.iaEfectiva.memoria), esfuerzo: esfuerzoDe(b),
         sesion,
       })
       let texto: string
       try {
-        texto = await this.runner.actividad.seguir({ oficina: ident.oficina, agente: b.id, origen: 'consulta', tarea: `Consulta de ${yo.nombre}`, extra: caja.observador() },
+        texto = await this.motor.actividad.seguir({ oficina: ident.oficina, agente: b.id, origen: 'consulta', tarea: `Consulta de ${yo.nombre}`, extra: caja.observador() },
           async (obs) => {
             try {
               return await turno({ sid: mia.sid, retomar }, obs)
@@ -325,7 +325,7 @@ export class ServicioMCP implements MCPChat {
     const t = Number((s.env.HQ_CONSULTA_TIMEOUT ?? '').trim())
     const timeout = (s.env.HQ_CONSULTA_TIMEOUT ?? '').trim() !== '' && Number.isFinite(t) ? t : 120
     this.permisos = new PermisosVivos({ env: s.env })
-    this.permisos.alCambiar(() => s.runner.actividad.tocar())
+    this.permisos.alCambiar(() => s.motor.actividad.tocar())
     this.consultas = new ConsultasMCP(s, this.tokens, timeout, this.permisos)
     this.servidor = new MCPServidor(this.tokens, (token, id) => this.consultas.herramientas(token, id), s.log)
   }

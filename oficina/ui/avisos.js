@@ -1,5 +1,6 @@
-/* «Te necesita»: avisos que llegan con /api/actividad. Faro sobre el agente en la oficina, banner abajo al centro,
-   tecla N para ir al siguiente, insignia del Dock (app nativa). Los de tipo reunión y propuestas se calculan en el
+/* «Te necesita»: avisos que llegan con /api/actividad. Se avisan en un solo lugar (docs/plan-estilo-apple.md): la lista
+   de la Bandeja y su número en el riel. En la oficina, solo la señal sobre el lugar (el faro sobre el agente, «Te esperan»
+   sobre la sala de reuniones). Tecla N para ir al siguiente, insignia del Dock (app nativa). Los de tipo reunión y propuestas se calculan en el
    servidor y desaparecen solos al resolverse (la reunión, también al abrirla); los demás se marcan como vistos al abrirlos. */
 window.App = window.App || {};
 App.Avisos = (function () {
@@ -46,6 +47,8 @@ App.Avisos = (function () {
     var faros = {};
     lista.forEach(function (a) { if (a.agente) faros[a.agente] = a.tipo; });
     if (App.Oficina && App.Oficina.faros) App.Oficina.faros(faros);
+    if (App.Oficina && App.Oficina.salaEspera) App.Oficina.salaEspera(lista.some(function (a) { return a.tipo === 'reunion'; }));
+    if (App.Entregables && App.Entregables.contador) App.Entregables.contador();   // el número de la Bandeja los suma
     insignia();
     marcarLateral(faros);
     pintarBanner();
@@ -53,7 +56,7 @@ App.Avisos = (function () {
 
   /* Dock: avisos «te necesita» + entregas sin revisar (las tareas terminadas ya no dejan aviso: no se cuenta dos veces) */
   function insignia() {
-    var n = lista.length + (App.Entregables ? App.Entregables.sinRevisar() : 0);
+    var n = lista.length + (App.Entregables ? App.Entregables.sinRevisar() : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
     if (App.nativo && App.nativo.insignia) App.nativo.insignia(n);
   }
 
@@ -62,25 +65,9 @@ App.Avisos = (function () {
     eq.querySelectorAll('.persona[data-id]').forEach(function (el) { el.classList.toggle('con-aviso', !!faros[el.getAttribute('data-id')]); });
   }
 
-  function pintarBanner() {
-    var vista = App.dom && App.dom.lienzo && App.dom.lienzo.parentNode; if (!vista) return;
-    if (!banner || !vista.contains(banner)) { banner = h('div.avisos-banner.oculto'); vista.appendChild(banner); }
-    App.vaciar(banner);
-    if (!lista.length) { banner.classList.add('oculto'); return; }
-    banner.classList.remove('oculto');
-    if (lista.length > 1) {
-      /* varios: un resumen que lleva a Bandeja › Hoy, donde se ven todos juntos */
-      banner.appendChild(h('span.avisos-faro'));
-      banner.appendChild(h('div.avisos-txt', h('b', lista.length + ' te necesitan'), h('small', 'El más reciente: ' + (App.hace(lista.reduce(function (m, x) { return Math.max(m, x.creado || 0); }, 0)) || 'ahora'))));
-      banner.appendChild(h('button.btn.chico.primario', { onclick: function () { if (App.Nav && App.Nav.ir) App.Nav.ir('#/bandeja/hoy'); } }, 'Ver'));
-      return;
-    }
-    var a = lista[0];
-    banner.appendChild(h('span.avisos-faro'));
-    banner.appendChild(h('div.avisos-txt', h('b', titulo(a)), h('span', a.texto), h('small', App.hace(a.creado))));
-    banner.appendChild(h('button.btn.chico.primario', { onclick: function () { abrir(a.id); } }, 'Ver'));
-    if (guardado(a) || a.tipo === 'espera') banner.appendChild(h('button.btn.fantasma.icono', { title: 'Descartar', onclick: function () { visto({ id: a.id }); } }, App.icono('cerrar')));
-  }
+  /* El banner sobre la oficina se fue: lo que te necesita está en la Bandeja (y su número en el riel). Queda la función
+     para no romper a quien la llama; solo limpia un banner viejo si quedó montado. */
+  function pintarBanner() { if (banner) { banner.remove(); banner = null; } }
 
   function visto(d) {
     lista = lista.filter(function (a) { return d.id ? a.id !== d.id : !(d.agente && a.agente === d.agente && guardado(a)); });
@@ -129,11 +116,10 @@ App.Avisos = (function () {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
     if (App.hojaAbierta && App.hojaAbierta()) return;
     e.preventDefault();
-    if (lista.length && banner && !banner.classList.contains('oculto') && lista.length === 1) abrir(lista[0].id); else siguiente();
+    if (lista.length === 1) abrir(lista[0].id); else siguiente();
   });
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.avisos || []); });
-  setInterval(function () { if (lista.length) pintarBanner(); }, 30000);
 
   return { abrir: abrir, siguiente: siguiente, insignia: insignia, vistoAgente: function (id) { return visto({ agente: id }); },
     // si el aviso todavía no llegó, lo apaga filtrar() cuando llegue (el panel sigue abierto)

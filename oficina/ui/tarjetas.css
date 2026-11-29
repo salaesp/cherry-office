@@ -75,11 +75,24 @@
 .grab-franja { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; }
 .grab-vum { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--suave); }
 .grab-tiempo { font-variant-numeric: tabular-nums; color: var(--texto); font-weight: 600; }
-.grab-estado { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grab-trans { display: inline-flex; align-items: center; gap: 8px; }
-.grab-punto { width: 10px; height: 10px; border-radius: 50%; background: var(--peligro); animation: grab-latido 1.2s ease-in-out infinite; flex: none; }
+.grab-tiempo { flex: none; }
+.grab-mic { color: var(--peligro); display: grid; place-items: center; flex: none; animation: grab-latido 1.2s ease-in-out infinite; }
+.grab-mic svg { width: 18px; height: 18px; }
+.grab-onda { flex: 1; min-width: 30px; height: 28px; display: block; }
+.grab-cancelar svg { display: none; }
+/* en el micrófono flotante y en el celular: ✕ y mandar redondos, como WhatsApp */
+.mic-sec-grabando .grab-franja .btn { width: 38px; height: 38px; padding: 0; border-radius: 50%; }
+.mic-sec-grabando .grab-lbl { display: none; }
+.mic-sec-grabando .grab-cancelar svg { display: block; width: 18px; height: 18px; }
+@media (max-width: 720px) {
+  .grab-franja .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .grab-franja .btn svg { width: 19px; height: 19px; }
+  .grab-lbl { display: none; }
+  .grab-cancelar svg { display: block; }
+}
 @keyframes grab-latido { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .grab-punto { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .grab-mic { animation: none; } }
 .redactar .btn-mic { flex: none; }
 
 /* micrófono flotante de la secretaría */
@@ -109,3 +122,21 @@
   /* con un aviso abajo («Sofía te respondió»), el botón sube para no taparlo */
   .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* lo que espera a la persona, fijo sobre el cuadro de texto de la charla hasta resolverlo (agente.js, pintarFijas) */
+.tj-fijas { margin-bottom: 8px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); overflow: hidden; }
+.tj-fijas-cab { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; font-size: 13px; min-width: 0; }
+.tj-fijas-cab:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.tj-fijas-etq { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tj-crea); }
+.tj-fijas-tit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tj-fijas-chev { flex: none; display: flex; color: var(--suave); transition: transform .15s; transform: rotate(180deg); }
+.tj-fijas.plegado .tj-fijas-chev { transform: none; }
+.tj-fijas-chev svg { width: 14px; height: 14px; }
+.tj-fijas-cuerpo { max-height: min(45vh, 420px); overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+/* en el historial, el lugar de la que está fija abajo */
+.tj-marca { all: unset; box-sizing: border-box; align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px dashed var(--linea-fuerte); border-radius: 999px; font-size: 12.5px; color: var(--suave); cursor: pointer; min-width: 0; }
+.tj-marca:hover { color: var(--texto); border-color: var(--texto); }
+.tj-marca svg { width: 13px; height: 13px; flex: none; color: var(--tj-crea); }
+.tj-marca-tit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--texto); }
+.tj-marca-est { flex: none; }
+@media (max-width: 720px) { .tj-fijas-cuerpo { max-height: 38vh; } }

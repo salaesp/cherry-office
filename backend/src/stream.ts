@@ -49,7 +49,7 @@ export function parsearEvento(linea: string): EventoClaude[] {
         if (b.type === 'text') return [typeof b.text === 'string' && b.text !== '' ? { tipo: 'texto', contenido: b.text } : { tipo: 'texto' }]
         if (b.type !== 'tool_use' || typeof b.name !== 'string') return []
         const input = esObjeto(b.input) ? b.input : {}
-        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: objetivo(input) }
+        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: b.name === 'mcp__hq__api' ? objetivoAPI(input) : b.name === 'mcp__hq__comando' ? objetivoComando(input) : objetivo(input) }
         const det = detalle(b.name, input)
         if (det !== undefined) her.detalle = det
         const out: EventoClaude[] = [her]
@@ -92,6 +92,22 @@ export function objetivo(input: Record<string, unknown>): string | undefined {
   return undefined
 }
 
+/** `cloudflare · POST /client/v4/zones/…/dns_records`: el secreto y la llamada de la herramienta `api`. */
+function objetivoAPI(input: Record<string, unknown>): string | undefined {
+  const ruta = typeof input.ruta === 'string' ? input.ruta.trim().split('?')[0]! : ''
+  if (ruta === '') return undefined
+  const sec = typeof input.secreto === 'string' && input.secreto.trim() !== '' ? input.secreto.trim()
+    : (/\{\{\s*([a-z0-9_-]+)\./.exec(JSON.stringify(input)) ?? [])[1]
+  const t = `${sec ? sec + ' · ' : ''}${(typeof input.metodo === 'string' ? input.metodo : 'GET').toUpperCase()} ${ruta}`
+  return largo(t) > 60 ? prefijo(t, 59) + '…' : t
+}
+
+/** El comando que corrió con secretos (`comando`), corto. */
+function objetivoComando(input: Record<string, unknown>): string | undefined {
+  const c = typeof input.comando === 'string' ? input.comando.trim() : ''
+  return c === '' ? undefined : largo(c) > 60 ? prefijo(c, 59) + '…' : c
+}
+
 /** Lo que se le pidió a una herramienta, para verlo en el chat: el comando de Bash, el patrón de Grep con su carpeta, la
  *  URL completa o el encargo a un subagente. Sin contenido de archivos; recortado a 600 caracteres. */
 export function detalle(nombre: string, input: Record<string, unknown>): string | undefined {
@@ -112,6 +128,20 @@ export function detalle(nombre: string, input: Record<string, unknown>): string 
     case 'Task':
     case 'Agent':
       return corto(s(input.prompt))
+    case 'mcp__hq__api': {
+      // un secreto (secretos.ts): la llamada que pidió, sin el token (nunca pasa por acá)
+      const r = s(input.ruta)
+      if (r === undefined) return undefined
+      const c = input.cuerpo === undefined || input.cuerpo === null ? '' : '\n' + (typeof input.cuerpo === 'string' ? input.cuerpo : JSON.stringify(input.cuerpo))
+      return corto(`${(s(input.metodo) ?? 'GET').toUpperCase()} ${input.host ? s(input.host) ?? '' : ''}${r}${c}`)
+    }
+    case 'mcp__hq__comando': {
+      // las variables se ven con sus {{secreto.campo}}, nunca con los valores
+      const c = s(input.comando)
+      if (c === undefined) return undefined
+      const v = esObjeto(input.variables) ? Object.entries(input.variables).map(([k, x]) => `${k}=${String(x)}`).join('\n') : ''
+      return corto(v ? `${c}\n\n${v}` : c)
+    }
     default:
       return undefined
   }

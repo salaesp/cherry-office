@@ -138,7 +138,7 @@ export class SkillsRouter implements SubRouter {
 
   /** `POST /api/chat/skill` {agent, session} → {borrador: {nombre, descripcion, contenido}} o {borrador: null, motivo}. */
   private async desdeCharla(body?: Buffer): Promise<[number, Obj]> {
-    const { store, runner, oficinas, log } = this.s
+    const { store, motor, oficinas, log } = this.s
     const act = oficinas.requerirActiva()
     const b = objeto(body)
     const def = typeof b.agent === 'string' ? act.oficina.agentes.find((a) => a.id === b.agent) : undefined
@@ -155,7 +155,7 @@ export class SkillsRouter implements SubRouter {
       const existentes = SkillsPropias.delAgente(act.carpeta, def.id).map((x) => x.nombre)
       let t: string
       try {
-        t = await runner.correrSinAgente(ChatSkill.prompt({ oficina: act.oficina, agente: def, mensajes, existentes }), { timeout: this.timeout, cwd: act.carpeta, obs: caja.observador() })
+        t = await motor.sinAgente(ChatSkill.prompt({ oficina: act.oficina, agente: def, mensajes, existentes }), { timeout: this.timeout, cwd: act.carpeta, obs: caja.observador() })
       } catch (e) {
         if (e instanceof ClaudeError) return [502, { error: e.mensaje }]
         throw e

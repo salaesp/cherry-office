@@ -116,7 +116,7 @@
       pintarNav();
       biblio.classList.remove('sin-det');
       if (vista === 'propuestas') { cargarPropuestas(); return; }
-      if (vista === 'memoria') { biblio.classList.remove('con-sel'); App.Memoria.pintar(lista, { det: det, biblio: biblio, alCambiar: function () { var n = App.Memoria.contar(estadoMemoria); vigilarEstado(); return n; } }); return; }
+      if (vista === 'memoria') { biblio.classList.remove('con-sel'); App.quitarVolverEnBarra(det); App.Memoria.pintar(lista, { det: det, biblio: biblio, alCambiar: function () { var n = App.Memoria.contar(estadoMemoria); vigilarEstado(); return n; } }); return; }
       det.style.display = '';
       pintarLista();
       pintarDetalle();
@@ -167,6 +167,7 @@
           h('p.ayuda', (App.tactil() ? 'Tocá' : 'Arrastrá documentos acá o tocá') + ' «Subir a ' + textoDestino() + '». También podés cambiarle el dueño a uno que ya esté desde su etiqueta.'))));
       }
       biblio.classList.toggle('con-sel', !!sel);
+      if (!sel) App.quitarVolverEnBarra(det);
     }
 
     function etiqueta(duenos, alCambiar, deCarpeta) {
@@ -264,7 +265,12 @@
       }).catch(function (e) { App.vaciar(det).appendChild(h('div.vacio', e.message)); });
     }
 
-    function volver() { return h('button.btn.chico.fantasma.solo-angosto', { style: { marginBottom: '8px' }, onclick: function () { sel = null; pintar(); } }, App.icono('atras'), 'Volver'); }
+    /* celular: el detalle de un archivo o carpeta vuelve a la lista con «‹ Biblioteca» en la barra del panel */
+    function volver() {
+      var atras = function () { sel = null; pintar(); };
+      return App.volverEnBarra(det, 'Biblioteca', atras) ? null
+        : h('button.btn.chico.fantasma.solo-angosto', { style: { marginBottom: '8px' }, onclick: atras }, App.icono('atras'), 'Biblioteca');
+    }
 
     /* agentes de cada dueño: los que ya lo leyeron, en color; los que faltan, en gris */
     function gente(f, duenos) {

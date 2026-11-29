@@ -122,8 +122,10 @@ Guardar en IndexedDB el último Parte del día y las últimas charlas abiertas p
 - **Modo celular** (`oficina/ui/movil.js`): se prende con `?movil=1` (el `start_url`), con la app instalada o en una pantalla
   táctil angosta; `?movil=0` lo apaga. Pone `<html class="modo-movil">` y cambia `App.Oficina` por un reemplazo que no hace
   nada (la oficina pixel no se arma). `nav.js` arma Bandeja · Charlas · Trabajo · Más y manda a la Bandeja las rutas de la
-  compu (oficina, contratar, departamentos, Creador, nueva reunión, ficha del agente, editor de flujos). Lo que es de la compu
-  lleva `.solo-compu` (o `App.movil` en el código, en flujos y en la lista de Equipo). El sondeo de `/api/actividad` se frena
+  compu (oficina, contratar, departamentos, Creador, nueva reunión, ficha del agente). Lo que es de la compu
+  lleva `.solo-compu` (o `App.movil` en el código, en la lista de Equipo). El editor de flujos sí anda en el celular
+  (desde Trabajo, al tocar un flujo o con «+ Nuevo»): sin la lista de flujos arriba, la cabecera dice cuál es, y subir, bajar
+  y quitar un paso van dentro del paso abierto. Salir con cambios sin guardar (la barra, Atrás) pregunta antes. El sondeo de `/api/actividad` se frena
   con la app en segundo plano (también en la compu).
 - **Avisos** (`backend/src/push.ts`, `oficina/ui/push.js`, `oficina/sw.js`): ver [backend/API.md](../backend/API.md#avisos-push-al-celular).
   En Bandeja › Hoy, una tarjeta ofrece prender los avisos (o, en iPhone sin instalar, cómo instalarla); en «Más», «Avisos en

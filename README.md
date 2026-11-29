@@ -43,11 +43,19 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
   cada corrida en vivo y una pieza viaja por la maqueta. Un flujo puede **seguir con otro** al terminar («Al terminar,
   seguir con…»): arranca solo una corrida del segundo con lo último que se entregó, y los cambios del segundo valen
   también cuando se corre solo.
+- **Trabajo:** las tareas programadas y los flujos en una sola vista, en la compu y en el celular. La **Agenda** muestra lo
+  que pasa cada día hora por hora (tocar una hora libre crea una tarea a esa hora) y **Todo** lista tus tareas y tus flujos,
+  cada grupo con su «+». Arriba de todo, lo que te necesita. Cada tarea lleva un reloj gris y cada flujo dos cajitas azules.
+  Los flujos se crean y se editan también desde el celular.
 - **Tareas programadas, Parte del día y Biblioteca:** tareas repetidas o de una sola vez, un resumen de lo que pasó y
   qué está trabado, y una biblioteca de documentos con fichas que los agentes pueden consultar.
   La memoria de la oficina se guarda por tema y por fecha: los agentes leen al empezar solo lo corto (`oficina.md`, un índice
   de temas, las decisiones vigentes y sus notas) y el resto, el histórico incluido, se busca. Los agentes dejan lo que
   aprenden con `anotar` y un bibliotecario interno lo ordena por tema (la primera vez, con una propuesta que revisás vos).
+- **Secretos:** pegás una sola vez en Ajustes › Secretos lo que pida cada app (un token, un email y una clave, los campos
+  que quieras) y elegís en la ficha de cada agente quién lo puede usar. Queda cifrado con el llavero del sistema. El agente
+  escribe `{{secreto.campo}}` en una llamada a una API o en las variables de un comando (wrangler, un script) y la oficina
+  pone los valores, así que nunca los ve. Lo que cambia algo y todo comando te piden permiso con la tarjeta de siempre.
 - **Tiempo libre:** cuando no tienen trabajo, los agentes van a la sala de juegos y café.
 
 ## Estructura del repo
@@ -55,6 +63,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 |---|---|
 | `oficina/` | El front (HTML y JS, con `vendor/` offline): la oficina pixel (`ui/pixel/`) y todas las pantallas. |
 | `backend/` | El backend en TypeScript (Node): oficinas, agentes, chat, flujos, tareas, biblioteca. La API está en [backend/API.md](backend/API.md). |
+| `android/` | App de Android: la oficina web del celular en Chrome (Trusted Web Activity), con widget de la secretaría y avisos como app. Ver [android/README.md](android/README.md). |
 | `desktop/` | La app de escritorio: carcasa Electron alrededor de `backend/` y `oficina/`. De acá salen el `.dmg` y el `.exe` de las releases. Ver [desktop/README.md](desktop/README.md). |
 | `docs/` | Planes de diseño, `aprendizajes.md` (cómo se comporta el `claude` real) y `caso-prospera/` (el texto con el que se prueba armar una oficina con el Creador). |
 | `tools/` | Utilidades sueltas (pruebas de concepto, como `whatsapp-spike/` e `instagram-spike/`). |
@@ -68,12 +77,13 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 | Agentes (contratar, editar, despedir) | `backend/src/agentes.ts`, UI en `oficina/ui/contratar.js` y `oficina/ui/agente.js` |
 | Skills propias de cada agente (ficha, «Convertir en skill», `proponer_skill`) | `backend/src/skills-propias.ts`, `backend/src/rutas-skills.ts`, UI en `oficina/ui/skills-propias.js` · API: [backend/API.md#skills-propias](backend/API.md#skills-propias) |
 | Armar la oficina con tarjetas (la secretaría en la charla; el Creador en las oficinas sin secretaría) | `backend/src/secretaria-creadora.ts`, `backend/src/creador.ts`, `backend/src/rutas-creador.ts`, `oficina/ui/creador.js` |
-| Flujos | `backend/src/flujos.ts`, `backend/src/motor-flujos.ts`, `oficina/ui/flujos.js` |
+| Flujos (y «Proponer pasos» con Claude) | `backend/src/flujos.ts`, `backend/src/motor-flujos.ts`, `backend/src/borrador-flujo.ts`, `oficina/ui/flujos.js` · API: [backend/API.md#flujos](backend/API.md#flujos) |
 | Biblioteca | `backend/src/biblioteca.ts`, `oficina/ui/biblioteca.js` |
 | Reuniones | `backend/src/reuniones.ts`, `oficina/ui/reunion.js` |
 | Tareas programadas | `backend/src/programador.ts`, `backend/src/tareas.ts`, `oficina/ui/tareas.js` |
 | Pasar trabajo, preguntar y audio en la charla (`delegar`, `preguntar`, micrófonos); flujos desde la charla y citas de WhatsApp | `backend/src/delegar.ts`, `backend/src/charla-flujos.ts`, `backend/src/citas-whatsapp.ts`, `backend/src/audio.ts`, `oficina/ui/tarjetas.js`, `oficina/ui/grabadora.js`, `oficina/ui/microfono.js` · API: [backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla](backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla) · plan: [docs/plan-recados.md](docs/plan-recados.md) |
 | Navegación y rutas `#/…` de la UI | `oficina/ui/nav.js` |
+| Cómo se corre un agente (el motor: hoy Claude Code; plan de sumar OpenCode) | `backend/src/motor.ts`, `backend/src/motor-claude.ts`, `backend/src/claude-runner.ts`, argumentos en `backend/src/permisos.ts` · [docs/plan-motores.md](docs/plan-motores.md) |
 
 Hasta la 0.7 la app de Mac era nativa en Swift, con su propio backend; se retiró al pasar las dos plataformas a
 Electron (queda en el historial de git, antes de borrar `app/`).
@@ -101,6 +111,9 @@ la compu y en el celular (misma cuenta), la app levanta el servidor local, lo pu
 Desde el navegador del celular se instala como app (manifest y service worker en `oficina/`): en el celular
 queda una versión reducida (Bandeja, Charlas, Trabajo), con avisos push y, en Android, «Compartir › Oficina» desde otras apps. La compu tiene que estar
 prendida y con Oficina abierta; mientras el acceso está prendido, no se suspende. Plan completo: [docs/plan-celular.md](docs/plan-celular.md).
+En Android también hay una **app** (la misma oficina, abierta en Chrome a pantalla completa) con un widget para hablarle a
+la secretaría (Escribir / Hablar abren una charla nueva con ella) y los avisos como avisos de la app: ver
+[android/README.md](android/README.md).
 
 **Actualizar la versión web:** `bash actualizar.sh` en la máquina trae lo último de la rama del clon (normalmente `main`),
 recompila y reinicia el servidor (con systemd o sin él). Lo mismo se puede hacer desde el navegador, en Ajustes › Actualizar:

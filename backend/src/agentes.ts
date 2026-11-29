@@ -529,7 +529,7 @@ export function prepararBorrador(oficinas: Oficinas, descripcion: string, depart
 // MARK: - rutas
 
 export function instalar(s: Servicios) {
-  const { oficinas, runner, store, log } = s
+  const { oficinas, motor, store, log } = s
 
   async function borrador(body?: Buffer): Promise<Resp> {
     const d = objeto(body)
@@ -538,7 +538,7 @@ export function instalar(s: Servicios) {
     const caja = new CajaCosto()
     let texto: string
     try {
-      texto = await runner.correrSinAgente(prompt, { cwd: a.carpeta, obs: caja.observador() })
+      texto = await motor.sinAgente(prompt, { cwd: a.carpeta, obs: caja.observador() })
     } catch (e) {
       if (e instanceof ClaudeError) {
         log.error(`borrador tipo=${e.tipo}`)

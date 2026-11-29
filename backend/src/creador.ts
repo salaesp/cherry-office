@@ -463,13 +463,14 @@ export const Creador = {
           if (vacio('nombre')) falta('nombre', '¿Cómo se llama la tarea?')
           if (vacio('consigna')) falta('consigna', '¿Qué tiene que hacer cada vez?')
           if (vacio('hora')) falta('hora', '¿A qué hora (HH:MM)?')
-          if (d.dias === undefined && vacio('fecha')) falta('dias', '¿Qué días de la semana se repite?')
+          if (d.dias === undefined && d.diasMes === undefined && vacio('fecha')) falta('dias', '¿Qué días se repite (de la semana o del mes)?')
         }
         const per = texto(d.periodicidad)
         if (per !== undefined) {
-          const ok = new Set(['semanal', 'semanales', 'cada semana', 'diaria', 'diario', 'todos los dias', 'unica', 'una vez', 'unico'])
+          const ok = new Set(['semanal', 'semanales', 'cada semana', 'diaria', 'diario', 'todos los dias', 'unica', 'una vez', 'unico',
+            'mensual', 'mensuales', 'cada mes', 'todos los meses', 'quincenal', 'cada quince dias'])
           if (!ok.has(normalizar(per))) {
-            falta('periodicidad', `Por ahora las tareas se repiten por días de la semana, no ${per}: ¿la hacemos cada semana o la dejás como recordatorio tuyo?`)
+            falta('periodicidad', `Las tareas se repiten por días de la semana o por días del mes, no ${per}: ¿la hacemos cada semana, ciertos días del mes, o la dejás como recordatorio tuyo?`)
           }
         }
         const n = texto(d.nombre)
@@ -485,6 +486,11 @@ export const Creador = {
         if (d.dias !== undefined) {
           if (d.fecha !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
           Creador.diasValidos(d.dias)
+        }
+        if (d.diasMes !== undefined) {
+          if (d.fecha !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+          if (d.dias !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana (dias) o días del mes (diasMes), no las dos cosas.')
+          Creador.diasMesValidos(d.diasMes)
         }
         const id = texto(d.id)
         if (id !== undefined && !Slug.valido(id)) throw new ErrorAPI(400, 'Id de tarea inválido (usá minúsculas, números y guiones).')
@@ -506,6 +512,18 @@ export const Creador = {
     for (const x of v) {
       if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 7 || out.includes(x)) {
         throw new ErrorAPI(400, 'Los días tienen que ser números del 1 (lunes) al 7 (domingo), sin repetir.')
+      }
+      out.push(x)
+    }
+    return out.sort((a, b) => a - b)
+  },
+
+  diasMesValidos(v: unknown): number[] {
+    if (!Array.isArray(v) || v.length === 0) throw new ErrorAPI(400, 'Elegí al menos un día del mes (números del 1 al 31).')
+    const out: number[] = []
+    for (const x of v) {
+      if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 31 || out.includes(x)) {
+        throw new ErrorAPI(400, 'Los días del mes tienen que ser números del 1 al 31, sin repetir.')
       }
       out.push(x)
     }
@@ -819,7 +837,8 @@ export const Creador = {
         const nombre = texto(d.nombre), consigna = texto(d.consigna), hora = texto(d.hora)
         if (agente === '' || nombre === undefined || consigna === undefined || hora === undefined) throw new ErrorAPI(400, 'A la tarea le faltan datos.')
         const fecha = texto(d.fecha)
-        const dias = fecha !== undefined ? [] : Creador.diasValidos(d.dias)
+        const diasMes = fecha === undefined && d.diasMes !== undefined ? Creador.diasMesValidos(d.diasMes) : undefined
+        const dias = fecha !== undefined || diasMes !== undefined ? [] : Creador.diasValidos(d.dias)
         const zona = texto(d.zona) ?? zonaDelSistema()
         const ahora = Programacion.iso(new Date())
         const [tarea] = of.modificar((o) => {
@@ -832,6 +851,7 @@ export const Creador = {
           const id = pedido ?? Slug.unico(nombre, usados, 'tarea')
           const nueva: TareaProgramada = { id, agente, nombre, consigna, dias, hora, zona, activa: true, creada: ahora, desde: ahora }
           if (fecha !== undefined) nueva.fecha = fecha
+          if (diasMes !== undefined) nueva.diasMes = diasMes
           ts.push(nueva)
           o.tareas = ts
           return nueva
@@ -850,8 +870,9 @@ export const Creador = {
           if (typeof agente === 'string') x.agente = agente
           const n = texto(d.nombre); if (n !== undefined) x.nombre = n
           const c = texto(d.consigna); if (c !== undefined) x.consigna = c
-          if (d.dias !== undefined) { x.dias = Creador.diasValidos(d.dias); delete x.fecha; delete x.hecha; cambioHorario = true }
-          const fe = texto(d.fecha); if (fe !== undefined) { x.fecha = fe; x.dias = []; delete x.hecha; cambioHorario = true }
+          if (d.dias !== undefined) { x.dias = Creador.diasValidos(d.dias); delete x.diasMes; delete x.fecha; delete x.hecha; cambioHorario = true }
+          if (d.diasMes !== undefined) { x.diasMes = Creador.diasMesValidos(d.diasMes); x.dias = []; delete x.fecha; delete x.hecha; cambioHorario = true }
+          const fe = texto(d.fecha); if (fe !== undefined) { x.fecha = fe; x.dias = []; delete x.diasMes; delete x.hecha; cambioHorario = true }
           const h = texto(d.hora); if (h !== undefined && h !== x.hora) { x.hora = h; cambioHorario = true }
           const z = texto(d.zona); if (z !== undefined && z !== x.zona) { x.zona = z; cambioHorario = true }
           if (cambioHorario) x.desde = ahora
@@ -916,6 +937,7 @@ export const Creador = {
     r.tareas = (o.tareas ?? []).map((t) => {
       const x: Obj = { id: t.id, agente: t.agente, nombre: t.nombre, hora: t.hora, activa: t.activa }
       if (t.fecha !== undefined) x.fecha = t.fecha
+      else if (t.diasMes !== undefined && t.diasMes.length > 0) x.diasMes = t.diasMes
       else x.dias = t.dias
       return x
     })
@@ -1068,7 +1090,7 @@ export class HerramientasCreador implements MCPHerramientas {
       defProponer('flujo', 'flujo de trabajo', `{id?, nombre*, descripcion?, pasos*:[{id?, nombre*, quien* (id de agente, tarjeta:x o persona), consigna?, recibe?, recibeDe?, entrega*, aprobacion* (true o false, tiene que venir explícita), plazoDias?, esperaDias?}]}. ${ref}`),
       defProponer('regla', 'regla de la oficina', '{id?, texto*}'),
       defProponer('conector', 'conector para un agente', `{agente* (id o tarjeta:x), servidor*, leer?, actuar?} con nombres completos de herramientas (ver listar_conectores). ${ref}`),
-      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o fecha (AAAA-MM-DD), hora* (HH:MM), zona?, periodicidad? (solo semanal)}. ${ref}`),
+      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o diasMes ([1…31], días del mes: por ejemplo [1, 15] para el 1 y el 15 de cada mes; un día que el mes no tiene corre el último) o fecha (AAAA-MM-DD), hora* (HH:MM), zona?, periodicidad? (semanal o mensual)}. ${ref}`),
       {
         name: 'marcar_faltante',
         description: 'Anota una pregunta pendiente en una tarjeta: lo que el texto no dice. La tarjeta pasa a borrador hasta que se complete ese campo.',

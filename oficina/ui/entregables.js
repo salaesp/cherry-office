@@ -47,10 +47,15 @@ App.Entregables = (function () {
     }).catch(function () { /* se reintenta con la próxima actividad */ });
   }
 
-  function pintarContador() {
+  /* un solo número en el riel para todo lo que te espera: entregas, preguntas, avisos y permisos (docs/plan-estilo-apple.md) */
+  function pintarNumero() {
     var b = App.dom && App.dom.navEnt;
-    var total = sinRevisar + teEsperan;
-    if (b) { b.textContent = total; b.classList.toggle('oculto', !total); }
+    var total = sinRevisar + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
+    if (b && b.textContent !== String(total)) b.textContent = total;
+    if (b) b.classList.toggle('oculto', !total);
+  }
+  function pintarContador() {
+    pintarNumero();
     if (App.Oficina && App.Oficina.muro) App.Oficina.muro(ultimas, sinRevisar);
     if (App.Avisos && App.Avisos.insignia) App.Avisos.insignia();
     if (App.Yo && App.Yo.refrescar) App.Yo.refrescar();
@@ -77,22 +82,35 @@ App.Entregables = (function () {
     var porEstado = App.elegir({ forma: 'chips', etiqueta: 'Estado', valor: filtro.estado,
       opciones: [{ valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: '', titulo: 'Todas' }],
       alCambiar: function (v) { filtro.estado = v; pintarLista(); } });
-    /* origen: un menú «Filtrar» (son once y no hacen falta a la vista) */
-    var botonOrigen = h('button.chip' + (filtro.origen ? '.sel' : ''), { type: 'button', onclick: function (ev) {
-      App.menu(ev.currentTarget, [{ texto: 'Cualquier origen', accion: function () { filtro.origen = ''; pintarLista(); } }]
+    /* origen (y en el celular, también de quién): un menú «Filtrar»; en el celular los chips de cada agente ocupaban tres
+       renglones y empujaban la lista para abajo */
+    var angosto = window.matchMedia('(max-width: 720px)').matches;
+    var agenteTxt = filtro.agente === '__reunion' ? 'Actas de reunión' : filtro.agente ? nombre(filtro.agente) : '';
+    var etiquetaFiltro = [angosto ? agenteTxt : '', filtro.origen ? origenTxt(filtro.origen) : ''].filter(Boolean).join(' · ');
+    var botonOrigen = h('button.chip' + (filtro.origen || (angosto && filtro.agente) ? '.sel' : ''), { type: 'button', onclick: function (ev) {
+      var items = [];
+      if (angosto) {
+        items.push({ titulo: 'De quién' }, { texto: 'De todos', accion: function () { filtro.agente = ''; pintarLista(); } },
+          { texto: 'Actas de reunión', icono: 'reunion', accion: function () { filtro.agente = '__reunion'; pintarLista(); } });
+        o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: function () { filtro.agente = a.id; pintarLista(); } }); });
+        items.push('-', { titulo: 'Origen' });
+      }
+      App.menu(ev.currentTarget, items.concat([{ texto: 'Cualquier origen', accion: function () { filtro.origen = ''; pintarLista(); } }])
         .concat(Object.keys(ORIGEN).map(function (k) { return { texto: ORIGEN[k], accion: function () { filtro.origen = k; pintarLista(); } }; })));
-    } }, App.icono('deslizadores'), filtro.origen ? origenTxt(filtro.origen) : 'Filtrar');
-    /* de quién: chips con el retrato de cada agente */
-    var porAgente = App.elegir({ forma: 'chips', etiqueta: 'De quién', valor: filtro.agente,
+    } }, App.icono('deslizadores'), etiquetaFiltro || 'Filtrar');
+    /* de quién: chips con el retrato de cada agente (en la compu) */
+    var porAgente = angosto ? null : App.elegir({ forma: 'chips', etiqueta: 'De quién', valor: filtro.agente,
       opciones: [{ valor: '', titulo: 'De todos' }, { valor: '__reunion', titulo: 'Actas de reunión', icono: 'reunion' }]
         .concat(o.agentes.map(function (a) { return { valor: a.id, titulo: a.nombre, retrato: a }; })),
       alCambiar: function (v) { filtro.agente = v; pintarLista(); } });
     App.add(App.vaciar(der),
-      cabecera('Para revisar', sinRevisar ? (sinRevisar === 1 ? '1 sin revisar' : sinRevisar + ' sin revisar') : 'Todo revisado'),
+      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? (sinRevisar === 1 ? '1 sin revisar' : sinRevisar + ' sin revisar') : 'Todo revisado',
+        /* la Bandeja es una sola lista (parte.js): el historial de entregas se abre desde ahí y vuelve ahí */
+        { texto: 'Bandeja', accion: function () { App.Nav.ir('#/bandeja/hoy'); } }),
       cuerpo);
     App.add(cuerpo,
       h('div.entregas-filtros', porEstado, botonOrigen),
-      h('div.entregas-filtros', porAgente),
+      porAgente ? h('div.entregas-filtros', porAgente) : null,
       lista);
     var q = { limite: 100 };
     if (filtro.estado) q.estado = filtro.estado;
@@ -104,7 +122,7 @@ App.Entregables = (function () {
       if (!es.length) {
         lista.appendChild(filtro.estado === 'sin_revisar'
           ? App.vacio('ok', 'Nada para revisar', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
-            [h('button.btn', { onclick: function () { filtro.estado = 'todas'; pintarLista(); } }, 'Ver lo ya revisado')])
+            [h('button.btn', { onclick: function () { filtro.estado = ''; pintarLista(); } }, 'Ver lo ya revisado')])
           : h('div.vacio', 'Todavía no hay entregas con ese filtro.'));
         return;
       }
@@ -118,6 +136,15 @@ App.Entregables = (function () {
       return h('div.retrato', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--panel-2)', color: 'var(--suave)', border: '1px solid var(--linea)' } }, App.icono(e.origen === 'flujo' ? 'flujo' : 'libro'));
     }
     return a ? App.retratoImg(a, 'retrato', 64) : h('div.retrato', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', background: d ? d.color : '#0a5fb4' } }, App.icono('reunion'));
+  }
+
+  /* la lista con un estado elegido: «Hoy» la abre en «Sin revisar» (el número de entregas nuevas) o en «Todas» (el
+     historial, que en el celular no tiene otra entrada) */
+  function lista(estado) {
+    filtro.estado = estado || '';
+    abierta = null;
+    if (abiertoPanel()) pintarLista();
+    App.Nav.ir('#/bandeja/revisar');
   }
 
   /* ---------------- tarjetas (lista y «Hoy») ---------------- */
@@ -149,6 +176,15 @@ App.Entregables = (function () {
       titulo: tituloLista(e), sub: propia ? nombreDe(e) : nombreDe(e) + ' · ' + origenTxt(e.origen), cuando: App.fecha(e.creada),
       retrato: marcaAgente(e), accion: ac,
       abrir: function () { App.Entregables.abrir(e.id); },
+      /* resolverla sin abrirla: «Listo» (la marca revisada; si es un paso de flujo, el flujo sigue) o «Pedir cambios» */
+      listo: e.estado === 'sin_revisar' && !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando')) ? function (b) {
+        b.disabled = true;
+        api().post('/api/entregas/' + e.id + '/revisada').then(function (r) { sinRevisar = r.sinRevisar | 0; despues('Listo: «' + tituloLista(e) + '» quedó revisada.'); })
+          .catch(function (x) { App.fallo(x); b.disabled = false; });
+      } : null,
+      cambios: e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !(ac && ac.estado === 'pendiente') ? function () {
+        pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); });
+      } : null,
       aprobar: function (b) {
         b.disabled = true;
         api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
@@ -285,7 +321,9 @@ App.Entregables = (function () {
       var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
           temas: memoriaSec.temas, verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
-      App.add(textoCaja, armado ? h('div.entrega-texto', armado) : App.htmlSeguro(h('div.md-doc.doc-panel.entrega-texto.entrega-doc'), App.markdown(e.texto || '(sin texto)')));
+      if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
+      var doc = App.htmlSeguro(h('div.md-doc.doc-panel.entrega-texto.entrega-doc'), App.markdown(e.texto || '(sin texto)'));
+      App.add(textoCaja, conPregunta(e, doc) || doc);
     };
     /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
     var memoriaSec = { temas: null };
@@ -298,6 +336,16 @@ App.Entregables = (function () {
     /* una importación: con los temas y fichas que dejó, para abrirlos desde acá */
     var importacion = { ver: verMemoria, abrirMemoria: App.SecretariaMemoria ? function () { App.SecretariaMemoria.abrir(); } : null };
     if (e.origen !== 'propuesta' && e.origen !== 'secretaria') pintarTexto(null, []);
+    /* una «Acción aprobada»: la acción que ejecutó con la forma de la propuesta (ticket, tabla…) y lo que contó como resultado */
+    var idAcc = e.origen === 'accion' && /^accion:(\d+)$/.exec(e.ref || '');
+    if (idAcc) api().get('/api/acciones', { id: idAcc[1] }).then(function (r) {
+      var ac = r.accion;
+      if (!ac || !abiertoPanel() || abierta !== e.id) return;
+      var estado = ac.estado === 'hecha' ? h('span.insignia.ok', 'Hecha') : ac.estado === 'error' ? h('span.insignia.error', 'Con error')
+        : ac.estado === 'ejecutando' ? h('span.insignia.aviso', h('span.giro'), ' Ejecutando…') : null;
+      var ver = ac.entrega ? h('button.btn.chico.fantasma', { onclick: function () { verEntrega(ac.entrega); } }, 'Ver la propuesta') : null;
+      App.add(App.vaciar(textoCaja), cajaAccion(ac, estado, e.texto || ac.resultado || '', ver));
+    }).catch(function () { /* sin la acción: queda el texto */ });
     var idImp = e.origen === 'importacion' && /^importar:(\d+)$/.exec(e.ref || '');
     if (idImp) Promise.all([
       api().get('/api/secretaria/memoria/importar/' + idImp[1]),
@@ -329,6 +377,56 @@ App.Entregables = (function () {
       pintarPie(e, extra, pie);
       if (extra.accion && extra.accion.estado === 'ejecutando') vigilarAccion(e.id);
     });
+  }
+
+  /* una entrega en texto que termina preguntando qué hacer («¿Qué hago?» + opciones numeradas): con la forma de las
+     propuestas (etiqueta, contexto, opciones como tarjetas y las aclaraciones chicas abajo), en vez del texto suelto.
+     Elegir una opción se la contesta al agente en la misma conversación (como «Pedir cambios»). */
+  function conPregunta(e, doc) {
+    var hijos = Array.prototype.slice.call(doc.children), iLista = -1;
+    for (var i = 1; i < hijos.length; i++) {
+      var prev = hijos[i - 1];
+      if (hijos[i].tagName === 'OL' && prev.tagName === 'P' && /\?\s*$/.test(prev.textContent || '') && hijos[i].children.length >= 2) { iLista = i; break; }
+    }
+    if (iLista < 0) return null;
+    var pregunta = hijos[iLista - 1], lista = hijos[iLista];
+    var md = function (nodos) {
+      if (!nodos.length) return null;
+      var d = h('div.md-doc.md.preg-md');
+      nodos.forEach(function (n) { d.appendChild(n); });
+      return d;
+    };
+    var antes = hijos.slice(0, iLista - 1), despues = hijos.slice(iLista + 1);
+    var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
+    var elegir = function (n, li, btn) {
+      var txt = (li.textContent || '').replace(/\s+/g, ' ').trim();
+      App.confirmar('¿Le contestás a ' + nombre(e.agente) + ' con la opción ' + n + '?', txt, 'Contestar').then(function (si) {
+      if (!si) return;
+      btn.disabled = true;
+      api().post('/api/entregas/' + e.id + '/cambios', { texto: 'Elijo la opción ' + n + ': ' + txt }).then(function () {
+        App.aviso('Le contestaste a ' + nombre(e.agente) + ': opción ' + n + '.');
+        refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
+        verEntrega(e.id);
+      }).catch(function (x) { App.fallo(x); btn.disabled = false; });
+      });
+    };
+    var opciones = Array.prototype.slice.call(lista.children).map(function (li, k) {
+      var n = k + 1, cuerpo = h('div.md-doc.md.preg-op-txt');
+      while (li.firstChild) cuerpo.appendChild(li.firstChild);
+      var fila = h(puede ? 'button.preg-op.elegible' : 'div.preg-op', puede ? { title: 'Contestarle con esta opción' } : null, h('span.preg-num', String(n)), cuerpo);
+      if (puede) fila.onclick = function () { elegir(n, cuerpo, fila); };
+      return fila;
+    });
+    var notas = despues.map(function (n) {
+      return n.tagName === 'P' ? h('div.prop-nota', App.icono('alerta'), h('span', Array.prototype.slice.call(n.childNodes))) : md([n]);
+    });
+    return h('div.entrega-accion.prop-caja.preg-caja',
+      h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Pregunta'),
+        e.estado === 'sin_revisar' ? h('span.insignia.aviso', 'Esperando tu respuesta') : null),
+      antes.length ? h('div.preg-contexto', md(antes)) : null,
+      h('div.preg-titulo', Array.prototype.slice.call(pregunta.childNodes)),
+      h('div.preg-ops', opciones),
+      notas.length ? h('div.preg-notas', notas) : null);
   }
 
   /* ---------------- esperas entre agentes (docs/plan-dependencias.md) ---------------- */
@@ -424,11 +522,14 @@ App.Entregables = (function () {
       error: h('span.insignia.error', 'Con error'),
       descartada: h('span.insignia', 'Descartada')
     }[ac.estado] || h('span.insignia', ac.estado);
-    App.add(caja, h('div.entrega-accion.prop-caja',
-      h('div.prop-cab', App.Propuestas.etiqueta(App.Propuestas.tipo(ac)), estado),
+    App.add(caja, cajaAccion(ac, estado, ac.resultado));
+  }
+  function cajaAccion(ac, estado, resultado, extra) {
+    return h('div.entrega-accion.prop-caja',
+      h('div.prop-cab', App.Propuestas.etiqueta(App.Propuestas.tipo(ac)), estado, extra || null),
       App.Propuestas.tarjeta(ac),
-      ac.resultado && ac.estado !== 'pendiente' ? h('div.prop-resultado', h('div.etiqueta-campo', ac.estado === 'error' ? 'Qué pasó' : 'Resultado'),
-        App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(ac.resultado))) : null));
+      resultado && ac.estado !== 'pendiente' ? h('div.prop-resultado', h('div.etiqueta-campo', ac.estado === 'error' ? 'Qué pasó' : 'Resultado'),
+        App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(resultado))) : null);
   }
 
   function vigilarAccion(id) {
@@ -538,11 +639,12 @@ App.Entregables = (function () {
         else { App.aviso(msg); verEntrega(e.id); }
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
     } }, yListo ? 'Guardar y marcar listo' : 'Guardar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* ---------------- pedir cambios (E4) ---------------- */
-  function pedirCambios(e) {
+  /* `alListo`: qué hacer al mandarlo (desde la Bandeja se queda en la lista); sin él, se abre la entrega */
+  function pedirCambios(e, alListo) {
     var hj = App.hoja({ titulo: 'Pedir cambios a ' + nombre(e.agente), ancho: 520 });
     var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
     var err = h('div.error-txt');
@@ -555,10 +657,10 @@ App.Entregables = (function () {
         hj.cerrar();
         App.aviso(nombre(e.agente) + ' se puso a hacer los cambios.');
         if (App.Actividad) App.Actividad.ya();
-        verEntrega(e.id);
+        if (alListo) alListo(); else verEntrega(e.id);
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
     } }, 'Pedir cambios');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* mientras el agente hace los cambios, se vuelve a leer la entrega cada 3 s; al terminar se muestra la versión nueva */
@@ -614,9 +716,12 @@ App.Entregables = (function () {
   if (App.on) App.on('actividad', alActividad);
 
   return {
-    abrir: abrir, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
+    abrir: abrir, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
     abierta: function () { return abierta; },
     sinRevisar: function () { return sinRevisar; },
+    teEsperan: function () { return teEsperan; },
+    /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
+    contador: function () { setTimeout(pintarNumero, 0); },
     refrescar: refrescarUltimas,
     alCerrarPanel: function () { abierta = null; clearTimeout(relojAccion); },
     _verEntrega: verEntrega

@@ -322,7 +322,7 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .hoja-cuerpo { padding: 14px 18px 18px; overflow-y: auto; min-height: 0; flex: 1; }
 .hoja-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linea); }
 .hoja-pie .izq { margin-right: auto; }
-.hoja-ajustes .hoja-cuerpo { padding: 0; display: flex; overflow: hidden; }
+.hoja-ajustes .hoja-cuerpo:not(.empujada) { padding: 0; display: flex; overflow: hidden; }
 .aj { display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0; }
 .aj-nav { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--linea); background: var(--fondo); overflow-y: auto; }
 .aj-grupo { font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 10px 10px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -330,14 +330,13 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .aj-item:hover { background: var(--panel-2); }
 .aj-item.sel { background: var(--panel); box-shadow: inset 0 0 0 1px var(--linea); font-weight: 500; }
 .aj-item svg { width: 16px; height: 16px; flex: none; color: var(--suave); }
-.aj-item > span:first-of-type { flex: 1; min-width: 0; }
+.aj-item > span:not(.aj-ico):not(.aj-flecha) { flex: 1; min-width: 0; }
 .aj-item small { color: var(--tenue); font-size: 11px; white-space: nowrap; }
 .aj-item.aj-tenue { color: var(--suave); }
 .aj-flecha { display: none; }
 .aj-sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .aj-cab { display: flex; align-items: center; gap: 8px; padding: 14px 20px 6px; }
 .aj-tit { font-size: 15px; margin: 0; }
-.aj-atras { display: none; }
 .aj-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 20px 20px; }
 .aj-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--linea); }
 .aj-pie .izq { margin-right: auto; }
@@ -569,6 +568,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 720px) {
   :root { --derecho: 100%; }
   html, body, #raiz { height: 100dvh; }
+  /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
+     «Actualizar»), Chrome puede dejar 100dvh más alto que lo que se ve y la barra de abajo quedaba fuera de la pantalla */
+  #raiz { position: fixed; top: 0; left: 0; right: 0; height: var(--alto-app, 100dvh); }
   /* iOS hace zoom al enfocar un campo con letra de menos de 16px */
   input.campo, select.campo, textarea.campo, .cmdk-buscar { font-size: 16px; }
   .btn { height: 36px; }
@@ -618,19 +620,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .hoja-cuerpo { padding: 12px 16px 16px; }
   .hoja-pie { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .hoja-doc .hoja-cuerpo { padding: 14px 16px 20px; }
-  /* Ajustes en el celular: la lista ocupa todo; al entrar a una sección, la sección ocupa todo con «‹ Ajustes» */
+  /* Ajustes en el celular: la lista ocupa todo; cada sección es una pantalla de adentro de la hoja (hj.empujar), con
+     «‹ Ajustes» y su título en la barra de la hoja */
   .aj { grid-template-columns: minmax(0, 1fr); }
   .aj-nav { border-right: 0; background: none; }
   .aj-item { min-height: 44px; }
   .aj-item.sel { background: none; box-shadow: none; font-weight: inherit; }
   .aj-flecha { display: inline-flex; }
   .aj-sec { display: none; }
-  .aj.aj-dentro .aj-nav { display: none; }
-  .aj.aj-dentro .aj-sec { display: flex; }
-  .aj-atras { display: inline-flex; margin-left: -8px; }
-  .aj-cab { flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px 4px; }
   .aj-cuerpo { padding: 6px 16px 16px; }
-  .aj-pie { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .cmdk-velo { padding: 12px; align-items: flex-start; }
   .tostadas { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
   .tostada { max-width: 100%; }
@@ -650,6 +648,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .archivo { padding: 9px 16px; }
   .inicio { padding: 24px 16px; align-items: flex-start; }
   .menu { min-width: 0; max-width: calc(100vw - 16px); }
+  .emergente.menu-charlas { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; border-radius: 16px; padding: 8px; }
+  .menu-charlas .menu-cuerpo { max-height: 65vh; }
   .menu-item { height: 40px; }
 }
 
@@ -1162,6 +1162,27 @@ button.adjunto:hover { background: var(--panel-2); }
 .sec-puntos i.corre { background: var(--acento); animation: latido 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sec-puntos i.corre { animation: none; } }
 @media (max-width: 560px) { .renglon-abierto { margin-left: 0; } }
+/* hoja angosta (el celular): los controles anchos bajan abajo del título y las opciones ocupan el ancho */
+@container hoja (max-width: 560px) {
+  /* el control se desarma: el interruptor queda junto al título y el resto baja a su propia línea */
+  .renglon.apilado { flex-wrap: wrap; row-gap: 8px; column-gap: 8px; }
+  .renglon.apilado .renglon-ctl { display: contents; }
+  .renglon.apilado .renglon-txt { order: -2; }
+  .renglon.apilado .renglon-ctl > .elegir-interruptor { order: -1; }
+  .renglon.apilado::after { content: ''; order: 0; flex-basis: 100%; }
+  .renglon.apilado .renglon-ctl > * { order: 1; }
+  .renglon.apilado .renglon-ctl > .chips-ed { flex: 1 1 100%; }
+  .renglon.apilado .renglon-ctl > input.campo { flex: 1 1 0; min-width: 0; width: auto !important; }
+  .renglon.apilado .renglon-sub, .sec .renglon-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .renglon-abierto { margin-left: 0; }
+  .renglon-abierto .renglon-par { gap: 6px; }
+  .renglon-abierto .renglon-par > .renglon-etq { width: 100%; }
+  .renglon-abierto .renglon-par > .elegir-segmento { display: flex; width: 100%; }
+  .renglon-abierto .elegir-segmento .seg-op { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; padding: 4px 6px; height: auto; min-height: 32px; white-space: normal; line-height: 1.2; }
+  .renglon-abierto .renglon-par > .nota-chica { width: 100%; }
+  .renglon-abierto .renglon-par > div[style] { min-width: 0 !important; width: 100%; }
+  .sec-cabeza .renglon-txt { min-width: 0; flex: 1 1 120px; }
+}
 .opcion-ui { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); cursor: pointer; font: inherit; color: inherit; }
 .opcion-ui:hover { border-color: var(--linea-fuerte); }
 .opcion-ui.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
@@ -1288,6 +1309,22 @@ button.adjunto:hover { background: var(--panel-2); }
 .agente-herr .btn[aria-pressed="true"] { background: var(--panel-2); color: var(--texto); box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
 .charla-barra { display: flex; align-items: center; gap: 8px; padding: 6px 16px 8px; border-bottom: 1px solid var(--linea); min-height: 38px; }
 .charla-tit { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* el título es el menú de charlas (nueva y las anteriores): un botón que se lee como título, con su flechita */
+.charla-menu { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; max-width: 100%; height: 28px; margin-left: -8px; padding: 0 8px;
+  border: 0; border-radius: var(--radio-chico); background: none; color: var(--texto); font-family: inherit; cursor: pointer; text-align: left; }
+.charla-menu:hover, .charla-menu[aria-expanded="true"] { background: var(--panel-2); }
+.charla-menu:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.charla-menu .charla-tit-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.charla-menu svg { width: 14px; height: 14px; flex: none; color: var(--suave); }
+.charla-barra .charla-menu + * { margin-left: auto; }
+.menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
+.menu-charlas .menu-item:first-child { font-weight: 600; }
+/* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
+.aviso-vieja { align-self: stretch; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2);
+  display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.aviso-vieja p { margin: 0; color: var(--suave); }
+.aviso-vieja p b { color: var(--texto); font-weight: 600; }
+.aviso-vieja-acc { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* columna de detalles */
 .lat-cab { display: flex; align-items: center; gap: 6px; padding: 14px 10px 8px 14px; min-height: 52px; flex: none; }
@@ -1349,7 +1386,7 @@ button.adjunto:hover { background: var(--panel-2); }
     /* Ajustes angosto: la lista de secciones queda en íconos (el nombre sale al pasar el mouse) */
     .aj { grid-template-columns: 52px minmax(0, 1fr); }
     .aj-nav { padding: 10px 6px; }
-    .aj-grupo, .aj-item > span, .aj-item > small { display: none; }
+    .aj-grupo, .aj-item > span:not(.aj-ico), .aj-item > small { display: none; }
     .aj-item { justify-content: center; padding: 0; }
     .ajuste { grid-template-columns: minmax(0, 1fr); }
     .hoja-pie, .aj-pie { flex-wrap: wrap; }
@@ -1449,9 +1486,8 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .carpeta { min-height: 44px; }
   .menu-item { height: 44px; }
-  /* «‹ Para revisar» y otros «volver»: solo la flecha, así el título entra */
-  .der-cab .volver .volver-txt { display: none; }
-  .der-cab .volver { padding: 0 6px; }
+  /* el detalle de un panel (Biblioteca, memoria) pone su «‹» en la barra: el «‹ Lista» de la sección se esconde mientras */
+  .der-cab.con-det-atras > .atras-ios:not(.det-atras) { display: none; }
   /* Revisar una entrega: sube desde abajo como las demás hojas */
   .hoja-revisar { max-width: none; }
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */
@@ -1460,3 +1496,30 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .app:has(.redactar textarea:focus) .agente-pista,
   .app:has(.redactar textarea:focus) .agente-cab .sub { display: none; }
 }
+
+/* el widget de Android abrió «Hablar» pero el navegador pide un toque para grabar (nav.js, arrancarSecretaria) */
+.redactar-accion.llamar { animation: llamar-mic 1.1s ease-in-out infinite; }
+@keyframes llamar-mic { 0%, 100% { box-shadow: 0 0 0 0 rgba(210, 58, 51, .55); } 50% { box-shadow: 0 0 0 10px rgba(210, 58, 51, 0); } }
+@media (prefers-reduced-motion: reduce) { .redactar-accion.llamar { animation: none; outline: 3px solid #d23a33; outline-offset: 2px; } }
+
+/* Ajustes › Secretos (secretos.js) */
+.secreto-fila { padding: 12px 0; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
+.secreto-fila:first-of-type { border-top: 0; }
+.secreto-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.secreto-llave { width: 26px; height: 26px; border-radius: 7px; display: inline-grid; place-items: center; background: var(--fondo); color: var(--suave); flex: none; }
+.secreto-llave svg { width: 15px; height: 15px; }
+.secreto-acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.secreto-extra { padding: 10px 12px; border-radius: var(--radio); background: var(--fondo); display: grid; gap: 8px; }
+.secreto-usos { display: grid; gap: 4px; font-size: 12px; }
+.secreto-uso { display: grid; grid-template-columns: 90px minmax(60px, auto) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.secreto-uso code { overflow-wrap: anywhere; min-width: 0; }
+.secreto-fila .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.secreto-fila .chip .x { border: 0; background: none; color: var(--tenue); cursor: pointer; font-size: 14px; padding: 0 0 0 4px; line-height: 1; }
+.tenue { color: var(--tenue); }
+.ok-txt { color: var(--ok, #3b7a4b); }
+.secreto-campos { display: grid; gap: 6px; }
+.secreto-campo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px; gap: 6px; align-items: center; }
+.secreto-campo.sacado input { text-decoration: line-through; opacity: .5; }
+.secreto-campos > .btn { justify-self: start; }
+.secreto-fijo { display: inline-grid; place-items: center; color: var(--tenue); }
+.secreto-fijo svg { width: 13px; height: 13px; }

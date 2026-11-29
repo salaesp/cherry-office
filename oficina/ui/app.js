@@ -104,7 +104,7 @@
       h('div.fila-campo', h('label.etiqueta-campo', 'Cómo sigue'), h('div.ayuda', 'Se abre la charla con tu secretaría: le contás cómo trabajás, de a poco o pegando un texto, y te propone departamentos, agentes y flujos. No se crea nada hasta que lo apruebes.')),
       c.donde, err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Empezar a charlar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = '';
       if (!c.nombre.value.trim()) { err.textContent = 'Ponele un nombre a la oficina.'; c.nombre.focus(); return; }
@@ -141,7 +141,7 @@
       h('div.fila-campo', h('label.etiqueta-campo', 'Departamentos'), lista, sug, h('div.ayuda', 'Cada departamento es una sala del edificio. Podés cambiarlos después.')),
       c.campoSecretaria, c.donde, err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Crear oficina');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = '';
       if (!c.nombre.value.trim()) { err.textContent = 'Ponele un nombre a la oficina.'; c.nombre.focus(); return; }
@@ -199,7 +199,7 @@
       h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.'),
       err);
     var btn = h('button.btn.primario', { onclick: enviar }, 'Exportar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = ''; btn.disabled = true; btn.textContent = 'Exportando…';
       api.post('/api/oficina/exportar', { destino: destino || undefined }).then(function (r) {
@@ -219,7 +219,7 @@
       omitidos.length ? h('div.ayuda', { style: { marginTop: '10px' } }, omitidos.join(' ')) : null,
       avisosLista(r.avisos));
     if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
-    App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    App.add(hj.pie, App.boton.listo(hj));
   }
 
   function avisosLista(avisos) {
@@ -241,7 +241,7 @@
         if (r.avisos && r.avisos.length) {
           var hj = App.hoja({ titulo: 'Oficina importada', ancho: 520 });
           App.add(hj.cuerpo, h('p', { style: { marginTop: 0 } }, '«' + r.oficina.nombre + '» quedó en ' + r.carpeta + '.'), avisosLista(r.avisos));
-          App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+          App.add(hj.pie, App.boton.listo(hj));
         } else {
           App.aviso('Oficina importada: «' + r.oficina.nombre + '».');
         }
@@ -294,19 +294,20 @@
 
   /* «+»: todo lo que empieza algo nuevo, en un solo botón (arriba del riel) */
   function menuNuevo(ancla) {
-    /* en el celular, solo empezar algo: charlar, programar una tarea o correr un flujo (armar la oficina es cosa de la compu) */
+    /* en el celular, solo empezar algo: charlar, llamar a reunión, programar una tarea o correr un flujo (armar la oficina es cosa de la compu) */
     if (App.movil) {
       App.menu(ancla, [
         { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
+        { texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } },
         { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-        { texto: 'Correr un flujo…', icono: 'flujo', accion: function () { App.Nav.ir('#/trabajo/flujos'); App.Flujos.nueva(); } }]);
+        { texto: 'Correr un flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } }]);
       return;
     }
     App.menu(ancla, [
       { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
       { texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } },
       { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-      { texto: 'Nueva corrida de flujo…', icono: 'flujo', accion: function () { App.Flujos.abrir(); App.Flujos.nueva(); } },
+      { texto: 'Nueva corrida de flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } },
       '-',
       { texto: App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre + '…' : 'Armar con el Creador…', icono: 'chispa', accion: function () { App.pedirleASecretaria(); } },
       { texto: 'Contratar un agente…', icono: 'personas', accion: function () { App.Nav.ir('#/equipo/contratar'); } },
@@ -341,8 +342,14 @@
       /* la ventana que abre el riel: la lista de la sección y el panel, juntos y sobre la oficina. En la compu la cruza
          una barra fina (sección › lo abierto) con la única ×, arriba a la derecha de todo: cierra la ventana entera. */
       dom.ruta = h('div.ventana-ruta');
-      dom.barra = h('div.ventana-barra', dom.ruta,
-        h('button.btn.fantasma.icono.ventana-cerrar', { title: 'Cerrar', onclick: cerrarDesdeBarra }, App.icono('cerrar')));
+      /* como una ventana de macOS (Ajustes del Sistema, Finder): cerrar redondo a la izquierda, ‹ › para volver e ir
+         (el historial de la app) y el título. En Windows la × pasa a la derecha (apple.css). */
+      dom.barra = h('div.ventana-barra',
+        h('button.btn.fantasma.icono.ventana-cerrar', { title: 'Cerrar', onclick: cerrarDesdeBarra }, App.icono('cerrar')),
+        h('div.ventana-nav',
+          h('button.btn.fantasma.icono', { title: 'Atrás', 'aria-label': 'Atrás', onclick: function () { history.back(); } }, App.icono('atras')),
+          h('button.btn.fantasma.icono', { title: 'Adelante', 'aria-label': 'Adelante', onclick: function () { history.forward(); } }, App.icono('flecha'))),
+        dom.ruta);
       dom.ventana = h('div.ventana', dom.barra, dom.lista, dom.derecho);
       moverVentana(dom.ventana, dom.barra);
       var rutaPend = false, refrescarRuta = function () {
@@ -358,7 +365,8 @@
         extra: [
           App.Uso ? App.Uso.boton() : null,
           h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
-          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'))
+          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
+            App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
       });
       dom.app = h('div.app.en-oficina', riel,
@@ -379,7 +387,7 @@
         else if (t === 'entrega') App.Entregables.abrir(id);
         else if (t === 'creador') App.pedirleASecretaria();
         else if (t === 'secretaria' && App.Ajustes) App.Ajustes.abrir('secretaria');
-        else if (t === 'flujos') App.Flujos.abrir();
+        else if (t === 'flujos') App.Trabajo.abrir('todo');
       });
       if (App.Oficina.alPasar && App.Paleta) App.Oficina.alPasar(App.Paleta.pista);
     }
@@ -473,32 +481,49 @@
 
   /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, en una hoja */
   function otraOficina() {
-    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true });
+    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true, salida: 'cancelar' });
     App.add(hj.cuerpo, opcionesOficina().map(function (o) {
       return h('button.opcion', { onclick: function () { hj.cerrar(); o.accion(); } }, App.icono(o.icono), h('div', h('b', o.texto), h('span', o.bajada)));
     }));
   }
 
   /* sección «General» de Ajustes: nombre, quién dirige y carpeta. `crear` (opcional) reemplaza a App.hoja. */
+  /* Ajustes › General, como en Ajustes del Sistema: filas agrupadas (etiqueta a la izquierda, valor a la derecha) y el
+     nombre se guarda solo al terminar de escribir, con «Deshacer». */
   function editarOficina(crear) {
-    var hj = (crear || App.hoja)({ titulo: 'General', ancho: 440 });
-    var n = h('input.campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana });
+    var hj = (crear || App.hoja)({ titulo: 'General', ancho: 480 });
+    var n = h('input.campo.gf-campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana, 'aria-label': 'Nombre de la oficina' });
     var err = h('div.error-txt');
-    var quien = h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.Yo.retrato('retrato', 96), h('b', App.Yo.nombre() || 'Sin nombre todavía'),
-      h('button.btn.chico', { style: { marginLeft: 'auto' }, onclick: function () { if (!hj.enVentana) hj.cerrar(); App.Yo.abrir(); } }, 'Cambiar…'));
-    var carpeta = h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 } }, App.icono('carpeta'),
-      h('span', { style: { color: 'var(--suave)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }, title: E.carpeta }, E.carpeta),
-      h('button.btn.chico', { style: { marginLeft: 'auto', flex: 'none' }, onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
+    var guardado = E.oficina.nombre;
+    function guardarNombre() {
+      var v = n.value.trim();
+      if (!v) { n.value = guardado; return Promise.resolve(); }
+      if (v === guardado) return Promise.resolve();
+      var antes = guardado;
+      err.textContent = '';
+      return api.patch('/api/oficina', { nombre: v }).then(function (r) {
+        guardado = v; actualizar(r.oficina);
+        App.guardado('Nombre guardado.', function () {
+          api.patch('/api/oficina', { nombre: antes }).then(function (r2) { guardado = antes; n.value = antes; actualizar(r2.oficina); }).catch(App.fallo);
+        });
+      }).catch(function (e) { err.textContent = e.message; });
+    }
+    n.addEventListener('change', guardarNombre);
+    n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } });
+    /* «Cambiar…» abre «Tu perfil» encima (en el celular, como pantalla de adentro con «‹ General») y al guardar se actualiza */
+    var quien = h('div.gf-valor');
+    function pintarQuien() {
+      App.add(App.vaciar(quien), App.Yo.retrato('retrato-mini', 48), h('span', App.Yo.nombre() || 'Sin nombre todavía'),
+        h('button.btn.chico', { onclick: function () { App.Yo.abrir(hj, pintarQuien); } }, 'Cambiar…'));
+    }
+    pintarQuien();
+    var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
+      h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
         App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
-    App.add(hj.cuerpo, h('div.fila-campo', h('label.etiqueta-campo', 'Nombre'), n),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Quién la dirige'), quien, h('div.ayuda', 'Cada oficina tiene su propio director.')),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Carpeta'), carpeta, h('div.ayuda', 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.')), err);
-    App.add(hj.pie, hj.enVentana ? null : h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), h('button.btn.primario', {
-      onclick: function () {
-        err.textContent = '';
-        api.patch('/api/oficina', { nombre: n.value.trim() }).then(function (r) { actualizar(r.oficina); hj.cerrar(); if (hj.enVentana) App.aviso('Guardado.'); }).catch(function (e) { err.textContent = e.message; });
-      }
-    }, 'Guardar'));
+    App.add(hj.cuerpo,
+      App.grupoForm([['Nombre', n], ['Quién la dirige', quien]], 'Cada oficina tiene su propio director.'),
+      App.grupoForm([['Carpeta', carpeta]], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
+    if (!hj.enVentana) hj.pie.appendChild(App.boton.listo(hj, 'Listo', function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); }));
   }
 
   /* Esc hace lo mismo que la × de la ventana abierta (la del panel, que sabe limpiar lo suyo; en una sección, volver a la
@@ -522,7 +547,7 @@
     if (m === 'agente') App.Agente.alCerrar(); else if (m === 'reunion') App.Reunion.alCerrarPanel();
     else if (m === 'entregables' && App.Entregables) App.Entregables.alCerrarPanel();
     else if (m === 'parte' && App.Parte && App.Parte.alCerrarPanel) App.Parte.alCerrarPanel();
-    else if (m === 'tareas' && App.Tareas) App.Tareas.alCerrarPanel();
+    else if (m === 'trabajo' && App.Trabajo) App.Trabajo.alCerrarPanel();
     else if (m === 'flujos' && App.Flujos && App.Flujos.alCerrarPanel) App.Flujos.alCerrarPanel();
   };
   /* La × de cada ventana (Biblioteca, una charla, Tareas…): el riel abre ventanas de a una y la × la cierra. En la compu
@@ -582,6 +607,7 @@
     var sec = App.Nav.nombreSeccion();
     var m = App.modoDerecho(), h2 = m && m !== 'vacio' ? dom.derecho.querySelector('.der-cab h2') : null;
     var tit = h2 ? h2.textContent.trim() : '';
+    if (tit === sec) tit = '';   // la vista de la sección misma (Trabajo): no repite «Trabajo › Trabajo»
     var clave = sec + '\u0000' + tit;
     if (dom.ruta.getAttribute('data-clave') === clave) return;
     dom.ruta.setAttribute('data-clave', clave);

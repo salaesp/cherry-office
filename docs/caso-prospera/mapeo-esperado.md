@@ -267,7 +267,7 @@ Se desprenden de responsabilidades y entregables con frecuencia. El texto da la 
 | T1 | A1 Chief of Staff | Agenda diaria | Diaria; hoy L a S 08:00, domingo solo saludo (prompt de Betty) | «agenda diaria» | lista (cambia: pasa del prompt a tarea) |
 | T2 | A1 | Planificación semanal | Semanal; falta día | «planificación semanal» | borrador |
 | T3 | A1 | Revisión semanal de objetivos | Semanal; falta día | «Preparar revisiones semanales y mensuales de objetivos.» | borrador |
-| T4 | A1 | Revisión mensual de objetivos | Mensual; falta día del mes | ídem | borrador (K13: las tareas hoy son solo semanales) |
+| T4 | A1 | Revisión mensual de objetivos | Mensual; falta día del mes | ídem | borrador (falta el día del mes: `diasMes`) |
 | T5 | A1 | Reporte de bloqueos | Falta: ¿semanal o junto con el parte de llegada? | «reporte de bloqueos» | borrador (P8) |
 | T6 | A2 | Planificación educativa mensual y trimestral | Mensual y trimestral | «planificación educativa mensual y trimestral» | borrador (K13) |
 | T7 | A5 | Estrategia mensual y trimestral de contenido | Mensual y trimestral | «estrategia mensual y trimestral de contenido» | borrador (K13) |
@@ -350,7 +350,7 @@ Para que todo el texto entre. «Ya está» quiere decir que existe hoy en la app
 | K10 | **Entregas que van a otros agentes** fuera de un flujo («compartir aprendizajes con…») | A7, A11, A8 → A9 | Ya está a medias: memoria compartida y consultas MCP. Falta poder decir «las entregas de A7 las leen A5 y A6». |
 | K11 | **Reglas de la oficina** inyectadas | R1 a R6 | Visión (punto 3). |
 | K12 | **Skills por agente** (`cherry-glow-voz`, `prospera-clases`, `ads`…) | R3 y los agentes actuales | Falta en la visión: los agentes actuales dependen de skills de la cuenta de Juli; habría que listarlas y asignarlas como los conectores. |
-| K13 | **Tareas mensuales y trimestrales** | T4, T6, T7, T10 | Falta: `tareas` hoy solo tiene `dias:[1-7]` y `hora`. Hace falta frecuencia mensual (día del mes) y trimestral. |
+| K13 | **Tareas mensuales y trimestrales** | T4, T6, T7, T10 | Parcial: desde 2026-11-29 una tarea puede repetirse por días del mes (`diasMes: [1…31]`, p. ej. el 1 y el 15). Sigue faltando la frecuencia trimestral. |
 | K14 | **Rol coordinador** | A1 | Visión (punto 4). |
 | K15 | **Conectores por agente**, leer vs actuar, no disponibles marcados | C1 a C4 | Visión (punto 5). Falta un estado «pedido pero no disponible» para que la tarjeta quede con falta en lugar de desaparecer. |
 | K16 | **Herramientas locales** (ffmpeg, whisper, Python, generar `.pptx`) | A3, A4, H5, H6 | Falta como concepto propio: no son conectores de claude.ai sino herramientas del sistema (`Bash`). Hoy entra solo por el prompt y los permisos. |

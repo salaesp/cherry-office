@@ -7,6 +7,7 @@ import type { EventEmitter } from 'node:events'
 import type { Avisos } from './avisos.js'
 import type { ClaudeRunner } from './claude-runner.js'
 import type { Config } from './config.js'
+import type { Motor } from './motor.js'
 import type { GanchosCharla } from './delegar.js'
 import type { Entregas } from './entregas.js'
 import type { Obj } from './json.js'
@@ -21,6 +22,9 @@ import type { Store } from './store.js'
 export interface Servicios {
   readonly config: Config
   readonly store: Store
+  /** El motor de agentes (motor.ts): todo lo que corre un agente o una tarea interna pasa por acá. */
+  readonly motor: Motor
+  /** Lo propio de Claude Code que no está en `Motor` (skills y MCP instalados, conectores de claude.ai, medidor del plan). */
   readonly runner: ClaudeRunner
   readonly oficinas: Oficinas
   readonly avisos: Avisos
@@ -71,7 +75,7 @@ const registro: { nombre: string; orden: number; instalar: Instalador }[] = []
 
 /** Registra un módulo. `orden` define el orden de instalación (y por lo tanto el de sus rutas «extra»):
  *  10 consultas/MCP · 20 agentes · 30 entregas · 40 tareas/programador · 50 reuniones · 60 biblioteca · 65 conocimiento · 70 flujos ·
- *  71 creador · 72 gobierno · 73 parte · 74 uso-claude · 77 whatsapp · 78 secretaria · 79 audio, delegar · 80 paquete · 90 importar/migración. */
+ *  71 creador · 72 gobierno · 73 parte · 74 uso-claude · 75 secretos · 77 whatsapp · 78 secretaria · 79 audio, delegar · 80 paquete · 90 importar/migración. */
 export function registrarModulo(nombre: string, orden: number, instalar: Instalador) {
   if (registro.some((m) => m.nombre === nombre)) return
   registro.push({ nombre, orden, instalar })

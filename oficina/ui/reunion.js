@@ -45,43 +45,84 @@
     var hj = App.hojaEnPanel({ titulo: 'Llamar a reunión', icono: 'reunion', sub: 'Ponele un título, elegí quiénes participan y cómo se habla' }, 'reunion-nueva');
     function cancelar() { if (App.Nav && App.Nav.ir) App.Nav.ir('#/equipo/reuniones'); else hj.cerrar(); }
     var titulo = h('input.campo', { type: 'text', maxlength: 120, autofocus: true, placeholder: 'Ej.: Lanzamiento de la colección de verano' });
-    var tema = h('textarea.campo', { rows: 4, maxlength: 1000, placeholder: 'Opcional: contexto, objetivos y lo que haga falta. Ej.: presupuesto, canales, fechas y qué queremos decidir hoy.' });
-    var elegidos = [], grilla = h('div.elegir-agentes');
+    var tema = h('textarea.campo', { rows: 3, maxlength: 1000, placeholder: 'Contexto, objetivos y lo que haga falta. Ej.: presupuesto, canales, fechas y qué queremos decidir hoy.' });
+    /* participantes: chips con cara que se prenden y apagan (entre 2 y 10) */
+    var elegidos = [], grilla = h('div.elegir.elegir-chips.chips-caras', { role: 'group', 'aria-label': 'Quiénes participan' });
     o.agentes.forEach(function (a) {
-      var b = h('button.elegible', { type: 'button', onclick: function () {
+      var b = h('button.chip', { type: 'button', title: a.rol || '', 'aria-pressed': 'false', onclick: function () {
         var i = elegidos.indexOf(a.id);
         if (i >= 0) elegidos.splice(i, 1); else if (elegidos.length < 10) elegidos.push(a.id); else App.aviso('Hasta 10 por reunión.');
-        b.classList.toggle('sel', elegidos.indexOf(a.id) >= 0);
+        marcar();
         extras();
-      } }, App.retratoImg(a, 'retrato', 72), h('div', { style: { minWidth: 0 } }, h('div.persona-nombre', a.nombre), h('div.persona-rol', a.rol)));
+      } }, App.retratoImg(a, 'retrato-mini', 48), a.nombre);
+      function marcar() { var si = elegidos.indexOf(a.id) >= 0; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); }
       grilla.appendChild(b);
-      if (Array.isArray(con) && con.indexOf(a.id) >= 0) { elegidos.push(a.id); b.classList.add('sel'); }
+      if (Array.isArray(con) && con.indexOf(a.id) >= 0) elegidos.push(a.id);
+      marcar();
     });
-    var rondas = App.elegir({ etiqueta: 'Rondas', valor: 1, forma: 'deslizador',
-      opciones: [1, 2, 3].map(function (n) { return { valor: n, titulo: n === 1 ? 'Una ronda' : n + ' rondas' }; }) });
     var docs = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } }), docsSel = [];
     var err = h('div.error-txt');
-    /* patrón, líder o bandos según el patrón, y archivo de salida */
-    var bando = {}, editoSalida = false, lider = null;
-    var patron = App.elegir({ etiqueta: 'Tipo de reunión', forma: 'lista', valor: PATRONES[0].id, alCambiar: function () { extras(); },
-      opciones: PATRONES.filter(function (p) { return p.id !== 'revision'; }).map(function (p) { return { valor: p.id, titulo: p.nombre, sub: p.txt }; }) });
-    var liderCaja = h('div'), liderFila = h('div.fila-campo.oculto', h('label.etiqueta-campo', 'Líder'), h('div.ayuda', 'Abre y encuadra la reunión, y la cierra con su posición.'), liderCaja);
-    var bandosCaja = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } });
-    var bandosFila = h('div.fila-campo.oculto', h('label.etiqueta-campo', 'Bandos'),
-      h('div.ayuda', 'A defiende la propuesta del tema; B la critica. Tiene que haber al menos uno en cada bando.'), bandosCaja);
+    /* patrón, rondas, líder o bandos según el patrón, y archivo de salida */
+    var bando = {}, editoSalida = false, lider = null, patronSel = PATRONES[0].id, rondasSel = 1;
+
+    /* «Cómo se habla»: filas de una caja agrupada que muestran lo elegido y, al tocarlas, despliegan sus opciones en el
+       lugar (una a la vez), con la explicación de cada una */
+    var filasComo = [], abierta = null;
+    function filaComo(etq, panel) {
+      var f = { valor: h('span.rn-valor') };
+      f.fila = h('button.gf-fila.rn-fila', { type: 'button', 'aria-expanded': 'false', onclick: function () { abrirFila(abierta === f ? null : f); } },
+        h('span.gf-etq', etq), h('span.gf-ctl', f.valor, App.icono('flecha')));
+      f.caja = h('div.rn-panel', { hidden: true }, panel);
+      filasComo.push(f);
+      return f;
+    }
+    function abrirFila(x) {
+      abierta = x;
+      filasComo.forEach(function (f) { var si = f === x; f.caja.hidden = !si; f.fila.setAttribute('aria-expanded', si ? 'true' : 'false'); });
+      /* que se vean las opciones recién abiertas (en el celular suelen quedar abajo del borde) */
+      if (x && x.caja.scrollIntoView) x.caja.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    /* lista de opciones con una marca en la elegida (la misma pieza que los permisos) */
+    function opcionesComo(ops, actual, alElegir) {
+      var bs = ops.map(function (op) {
+        return h('button.modo-op', { type: 'button', role: 'radio', onclick: function () { actual = op.valor; pintar(); alElegir(op.valor); } },
+          h('span.modo-ck', App.icono('ok')), h('span.modo-txt', h('b', op.titulo), op.sub ? h('small', op.sub) : null));
+      });
+      function pintar() { bs.forEach(function (b, i) { var si = ops[i].valor === actual; b.classList.toggle('sel', si); b.setAttribute('aria-checked', si ? 'true' : 'false'); }); }
+      pintar();
+      return h('div', { role: 'radiogroup' }, bs);
+    }
+    var tiposOps = PATRONES.filter(function (p) { return p.id !== 'revision'; }).map(function (p) { return { valor: p.id, titulo: p.nombre, sub: p.txt }; });
+    var fTipo = filaComo('Tipo', opcionesComo(tiposOps, patronSel, function (v) { patronSel = v; abrirFila(null); extras(); }));
+    var liderCaja = h('div.rn-panel-chips');
+    var fLider = filaComo('Líder', [h('div.rn-panel-nota', 'Abre y encuadra la reunión, y la cierra con su posición.'), liderCaja]);
+    var bandosCaja = h('div.rn-bandos');
+    var fBandos = filaComo('Bandos', [h('div.rn-panel-nota', 'A defiende la propuesta del tema; B la critica. Tiene que haber al menos uno en cada bando.'), bandosCaja]);
+    var rondasOps = [1, 2, 3].map(function (n) { return { valor: n, titulo: n === 1 ? 'Una ronda' : n + ' rondas' }; });
+    var fRondas = filaComo('Rondas', [opcionesComo(rondasOps, rondasSel, function (v) { rondasSel = v; abrirFila(null); extras(); }),
+      h('div.rn-panel-nota', 'En cada ronda habla cada uno una vez. Después podés pedir otra.')]);
+    var cajaComo = h('div.grupo-form-caja.rn-como', h('div.grupo-form', filasComo.map(function (f) { return [f.fila, f.caja]; })));
     var salida = h('input.campo', { type: 'text', maxlength: 200, value: salidaSugerida(''), oninput: function () { editoSalida = true; } });
     function extras() {
       var rev = revisar.valor();
-      tipoFila.classList.toggle('atenuado', rev);
-      var p = rev ? '' : patron.valor();
-      liderFila.classList.toggle('oculto', p !== 'lider');
-      bandosFila.classList.toggle('oculto', p !== 'redblue');
+      var p = rev ? '' : patronSel;
+      fTipo.fila.disabled = rev;
+      fTipo.fila.classList.toggle('atenuado', rev);
+      if (rev && abierta === fTipo) abrirFila(null);
+      fTipo.valor.textContent = rev ? 'Panel de revisión' : patronDe(patronSel).nombre;
+      fRondas.valor.textContent = String(rondasSel);
+      fLider.fila.hidden = p !== 'lider';
+      fBandos.fila.hidden = p !== 'redblue';
+      if ((fLider.fila.hidden && abierta === fLider) || (fBandos.fila.hidden && abierta === fBandos)) abrirFila(null);
       if (lider && elegidos.indexOf(lider) < 0) lider = null;
       if (!lider && elegidos.length) lider = elegidos[0];
       App.vaciar(liderCaja);
       if (!elegidos.length) liderCaja.appendChild(h('span.ayuda', 'Elegí primero a los participantes.'));
-      else liderCaja.appendChild(App.elegir({ etiqueta: 'Líder', forma: 'chips', valor: lider, alCambiar: function (v) { lider = v; },
+      else liderCaja.appendChild(App.elegir({ etiqueta: 'Líder', forma: 'chips', valor: lider, alCambiar: function (v) { lider = v; extras(); },
         opciones: elegidos.map(function (id) { var a = App.agente(id); return { valor: id, titulo: nombre(id), retrato: a }; }) }));
+      App.vaciar(fLider.valor);
+      if (lider && App.agente(lider)) App.add(fLider.valor, App.retratoImg(App.agente(lider), 'retrato-mini', 48), h('span', nombre(lider)));
+      else fLider.valor.textContent = lider ? nombre(lider) : 'Sin elegir';
       App.vaciar(bandosCaja);
       elegidos.forEach(function (id, i) {
         if (!bando[id]) bando[id] = i % 2 === 0 ? 'a' : 'b';
@@ -92,6 +133,8 @@
         });
         bandosCaja.appendChild(fila);
       });
+      var ba = elegidos.filter(function (id) { return bando[id] === 'a'; }).map(nombre), bb = elegidos.filter(function (id) { return bando[id] === 'b'; }).map(nombre);
+      fBandos.valor.textContent = elegidos.length ? 'A: ' + (ba.join(', ') || '—') + ' · B: ' + (bb.join(', ') || '—') : 'Elegí primero a los participantes';
     }
     titulo.addEventListener('input', function () { if (!editoSalida) salida.value = salidaSugerida(titulo.value); });
     var docsAviso = h('div.ayuda.oculto');
@@ -107,14 +150,9 @@
        adjuntos (manda patron 'revision') y deja de lado el tipo de reunión. */
     var revisar = App.elegir({ etiqueta: 'Panel de revisión', forma: 'interruptor', valor: false,
       opciones: [{ valor: true, titulo: 'Cada uno revisa los documentos' }, { valor: false, titulo: 'Reunión normal' }], alCambiar: function () { extras(); } });
-    var tipoFila = h('div.fila-campo', h('label.etiqueta-campo', 'Tipo de reunión'), patron);
-    App.add(hj.cuerpo,
-      h('div.fila-campo', h('label.etiqueta-campo', 'Título'), h('div.ayuda', 'Un nombre corto para la reunión.'), titulo),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Descripción'), h('div.ayuda', 'Opcional. Acá va el detalle: lo leen todos antes de opinar.'), tema),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Quiénes participan'), h('div.ayuda', 'Entre 2 y 10.'), grilla),
-      h('div.aj-subtit', 'Cómo se habla'),
-      tipoFila, liderFila, bandosFila,
-      h('div.fila-campo', h('label.etiqueta-campo', 'Rondas'), h('div.ayuda', 'En cada ronda habla cada uno una vez. Después podés pedir otra.'), rondas),
+    /* lo que se toca poco (cuánto gasta, documentos, panel de revisión y dónde queda el acta) va plegado en «Más opciones»,
+       para que «Empezar reunión» quede a la vista */
+    var masCuerpo = h('div.ft-mas-cuerpo', { hidden: true },
       h('div.aj-subtit', 'Cuánto gasta'),
       h('div.fila-campo', h('label.etiqueta-campo', 'Modelo'), modeloReu),
       h('div.fila-campo', h('label.etiqueta-campo', 'Esfuerzo'), h('div.ayuda', 'Cuánto piensa cada uno antes de hablar. Más esfuerzo, más tokens.'), esfuerzoReu),
@@ -126,7 +164,18 @@
       h('div.fila-campo', h('label.etiqueta-campo', 'Dónde queda el acta'),
         h('div.ayuda', 'Al cerrar se guarda un resumen en Entregables › Reuniones.'),
         h('details.avanzado', h('summary', 'Opciones avanzadas'),
-          h('div.ayuda', 'Ruta del archivo (dentro de archivos/). Si ya existe, se agrega -2, -3…'), salida)),
+          h('div.ayuda', 'Ruta del archivo (dentro de archivos/). Si ya existe, se agrega -2, -3…'), salida)));
+    var masFila = h('button.ft-mas-fila', { type: 'button', 'aria-expanded': 'false', onclick: function () {
+      masCuerpo.hidden = !masCuerpo.hidden;
+      masFila.setAttribute('aria-expanded', masCuerpo.hidden ? 'false' : 'true');
+    } }, h('span.ft-mas-tit', 'Más opciones'), h('span.ft-mas-sub', 'Modelo, documentos y acta'), App.icono('flecha'));
+    hj.el.classList.add('reunion-form');
+    App.add(hj.cuerpo,
+      h('div.fila-campo', h('label.etiqueta-campo', 'Título'), titulo),
+      h('div.fila-campo', h('label.etiqueta-campo', 'Descripción ', h('span.rn-opcional', '· opcional')), tema),
+      h('div.fila-campo', h('label.etiqueta-campo', 'Quiénes participan ', h('span.rn-opcional', '· entre 2 y 10')), grilla),
+      h('div.fila-campo.rn-como-campo', h('label.etiqueta-campo', 'Cómo se habla'), cajaComo),
+      h('div.ft-mas', masFila, masCuerpo),
       err);
     api.get('/api/archivos').then(function (r) {
       var listos = (r.archivos || []).filter(function (f) { return f.estado === 'listo'; });
@@ -145,8 +194,8 @@
         err.textContent = '';
         if (!titulo.value.trim()) { err.textContent = 'Escribí un título.'; return; }
         if (elegidos.length < 2) { err.textContent = 'Elegí al menos dos participantes.'; return; }
-        var pat = revisar.valor() ? 'revision' : patron.valor();
-        var cuerpo = { titulo: titulo.value.trim(), tema: tema.value.trim() || undefined, agentes: elegidos, rondas: +rondas.valor(), documentos: docsSel.length ? docsSel : undefined, patron: pat };
+        var pat = revisar.valor() ? 'revision' : patronSel;
+        var cuerpo = { titulo: titulo.value.trim(), tema: tema.value.trim() || undefined, agentes: elegidos, rondas: rondasSel, documentos: docsSel.length ? docsSel : undefined, patron: pat };
         if (pat === 'lider') {
           if (!lider) { err.textContent = 'Elegí quién lidera.'; return; }
           cuerpo.lider = lider;
@@ -282,7 +331,7 @@
       var txt = h('textarea.campo.reunion-txt', { rows: 1, maxlength: 5000,
         placeholder: r.estado === 'en_curso' ? 'Escribile a la reunión: lo van a tener en cuenta en lo que sigue…' : 'Escribile a la reunión: responden en una ronda más…' });
       txt.value = borrador[r.id] || '';
-      var mandar = h('button.btn.primario.icono', { title: 'Enviar (Enter)', disabled: cerrando, onclick: enviar }, App.icono('enviar'));
+      var mandar = h('button.btn.primario.icono', { title: 'Enviar (Enter)', disabled: cerrando, onmousedown: function (e) { e.preventDefault(); }, onclick: enviar }, App.icono('enviar'));
       function alto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
       txt.addEventListener('input', function () { borrador[r.id] = txt.value; alto(); });
       txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); enviar(); } });
@@ -423,7 +472,7 @@
         App.aviso('Anotado: quien lo esperaba ya puede seguir.');
       }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
     } }, 'Ya lo hice');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* una fila por pendiente: el qué como título, de quién depende y en qué quedó como bajada, UN botón principal y el resto en «⋯» */
