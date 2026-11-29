@@ -1298,7 +1298,7 @@
     var unica = t.tipo === 'unica', hecha = unica && !!t.hecha;
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
     var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + t.hora)) + zonaTxt
-      : (t.diasMes ? App.textoDiasMes(t.diasMes).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + t.hora + zonaTxt;
+      : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + t.hora + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
     var proxima = unica ? estadoUnica(t, activa, hecha)
@@ -1592,9 +1592,17 @@
       opciones: DIAS.map(function (d) { return { valor: d[0], titulo: d[1], sub: d[2] }; }) });
     diasEl.classList.add('ft-dias');
     /* se repite cada semana (días de la semana) o cada mes (días del mes: el 1 y el 15, por ejemplo) */
-    var porMes = !!(t && t.diasMes && t.diasMes.length);
-    var repiteEl = App.elegir({ forma: 'segmento', etiqueta: 'Se repite', valor: porMes, opciones: [{ valor: false, titulo: 'Cada semana' }, { valor: true, titulo: 'Cada mes' }],
-      alCambiar: function (v) { porMes = v; pintarTipo(); } });
+    /* «Trimestral»: días del mes y en qué meses (arranca con el trimestre del mes de hoy; se pueden tocar los meses,
+       así también sirve para semestral o anual) */
+    var frec = t && t.diasMes && t.diasMes.length ? (t.meses && t.meses.length ? 'meses' : 'mes') : 'semana';
+    var porMes = frec !== 'semana';
+    var mesHoy = new Date().getMonth() + 1, base = ((mesHoy - 1) % 3) + 1;
+    var mesesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Meses', valor: (t && t.meses ? t.meses : [base, base + 3, base + 6, base + 9]),
+      opciones: App.MESES_CORTO.slice(1).map(function (m, i) { return { valor: i + 1, titulo: m }; }) });
+    mesesEl.classList.add('ft-meses');
+    var repiteEl = App.elegir({ forma: 'segmento', etiqueta: 'Se repite', valor: frec,
+      opciones: [{ valor: 'semana', titulo: 'Semanal' }, { valor: 'mes', titulo: 'Mensual' }, { valor: 'meses', titulo: 'Trimestral' }],
+      alCambiar: function (v) { frec = v; porMes = v !== 'semana'; pintarTipo(); } });
     var diasMesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días del mes',
       valor: (t && t.diasMes ? t.diasMes : pre.fecha ? [+pre.fecha.split('-')[2]] : [1]),
       opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
@@ -1625,7 +1633,7 @@
       h('button.enlace', { type: 'button', onclick: function () { zonaAbierta = true; pintarTipo(); zona.focus(); } }, 'Otra zona horaria'));
     var notaHecha = h('span', 'Esta tarea ya se hizo. Si le cambiás la fecha o la hora, se vuelve a hacer (y deja otra entrega).');
     /* las filas de «Cuándo»: [etiqueta, control]; las que no corresponden al tipo elegido se esconden */
-    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
+    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], meses: ['Meses', mesesEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
       zona: ['Zona horaria', [zona, lista]], activa: t ? ['Activa', activa] : null };
     var claves = Object.keys(F).filter(function (k) { return F[k]; });
     var cajaCuando = App.grupoForm(claves.map(function (k) { return F[k]; }), [ayudaTipo, zonaLink, ' ', notaHecha]);
@@ -1653,10 +1661,11 @@
     function ver(el, si) { if (el) el.style.display = si ? '' : 'none'; }
     function pintarTipo() {
       var unaYa = unica && !t && ahora;
-      ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
+      ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.meses, !unica && frec === 'meses'); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
       ver(filas.hora, !unaYa); ver(zonaLink, !unaYa && !zonaAbierta); ver(filas.zona, !unaYa && zonaAbierta);
       ver(filaActiva, !unaYa && !hecha); ver(notaHecha, unica && hecha);
-      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : porMes ? 'Corre esos días de cada mes, a la hora que elijas. Si un mes no tiene ese día (29, 30 o 31), corre el último día del mes.'
+      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : frec === 'meses' ? 'Corre esos días solo en los meses marcados (para cada tres meses, uno sí y dos no). Podés marcar otros meses: dos para semestral, uno para anual. Si un mes no tiene ese día, corre el último.'
+        : porMes ? 'Corre esos días de cada mes, a la hora que elijas. Si un mes no tiene ese día (29, 30 o 31), corre el último día del mes.'
         : 'Corre los días y a la hora que elijas, todas las semanas.';
       consigna.placeholder = unica ? 'Lo que ' + nom() + ' tiene que hacer y entregar, como si se lo escribieras en el chat.'
         : 'Lo que ' + nom() + ' tiene que hacer cada vez, como si se lo escribieras en el chat.';
@@ -1703,6 +1712,11 @@
             var dm = diasMesEl.valor().map(Number).sort(function (x, y) { return x - y; });
             if (!dm.length) { err.textContent = 'Elegí al menos un día del mes.'; return; }
             cuerpo.diasMes = dm;
+            if (frec === 'meses') {
+              var ms = mesesEl.valor().map(Number).sort(function (x, y) { return x - y; });
+              if (!ms.length) { err.textContent = 'Elegí al menos un mes.'; return; }
+              cuerpo.meses = ms;
+            } else if (t && t.meses) cuerpo.meses = null;
           } else {
             cuerpo.dias = d;
             if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }

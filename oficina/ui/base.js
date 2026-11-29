@@ -653,6 +653,27 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
 
+  /* días del mes de una tarea que se repite por mes, y sus meses si no son todos: «el 1 y 15 de cada mes»,
+     «el 1, cada 3 meses (ene, abr, jul y oct)», «el 10 de mar y sep» */
+  var MESES_CORTO = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function ordenados(l) { return (l || []).map(Number).sort(function (a, b) { return a - b; }); }
+  function yLista(l) { return l.length === 1 ? String(l[0]) : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  App.MESES_CORTO = MESES_CORTO;
+  /* ¿son cuatro meses separados por tres (trimestral)? */
+  App.esTrimestral = function (meses) {
+    var m = ordenados(meses);
+    return m.length === 4 && m[1] - m[0] === 3 && m[2] - m[1] === 3 && m[3] - m[2] === 3;
+  };
+  App.textoDiasMes = function (l, meses) {
+    l = ordenados(l);
+    if (!l.length) return '';
+    var dias = 'el ' + yLista(l);
+    var m = ordenados(meses);
+    if (!m.length || m.length === 12) return dias + ' de cada mes';
+    var nombres = yLista(m.map(function (x) { return MESES_CORTO[x]; }));
+    return App.esTrimestral(m) ? dias + ', cada 3 meses (' + nombres + ')' : dias + ' de ' + nombres;
+  };
+
   /* Opciones a la vista (en vez de <select> o de una hoja para elegir).
      op: {opciones: [{valor, titulo, sub?, icono?, retrato?: agente, color?}], valor, alCambiar(valor), forma: 'chips'|'lista',
           multiple?: bool (valor = array), etiqueta?: texto para lectores}. Devuelve el elemento con .valor() y .poner(v).
@@ -661,13 +682,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      forma 'interruptor': para dos opciones, una pastilla que se prende o apaga (como en el celular). La primera opción es
      «prendido» y la segunda «apagado»; al lado se lee el nombre de la elegida (con `sinTexto`, solo la pastilla).
      forma 'segmento': pocas opciones cortas pegadas en una barra (una sola elegida), p. ej. «No · Leer · Actuar». */
-  /* días del mes de una tarea que se repite por mes: «el 1 y 15 de cada mes» */
-  App.textoDiasMes = function (l) {
-    l = (l || []).map(Number).sort(function (a, b) { return a - b; });
-    if (!l.length) return '';
-    return 'el ' + (l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]) + ' de cada mes';
-  };
-
   App.elegir = function (op) {
     if (op.forma === 'deslizador') return deslizador(op);
     if (op.forma === 'interruptor') return interruptor(op);

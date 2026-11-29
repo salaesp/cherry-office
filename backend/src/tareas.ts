@@ -53,6 +53,9 @@ export type TareaProgramada = {
   /** Días del mes (1…31) en que se repite, en vez de días de la semana. Un día que ese mes no tiene (29, 30, 31) corre el
    *  último día del mes. undefined = se repite por días de la semana. */
   diasMes?: number[]
+  /** Solo con `diasMes`: los meses (1 = enero … 12 = diciembre) en que corre. Así se arman la trimestral ([1, 4, 7, 10]),
+   *  la semestral o la anual. undefined = todos los meses. */
+  meses?: number[]
   /** "HH:MM" (24 h). */
   hora: string
   /** Zona IANA. undefined = la del sistema. */
@@ -122,6 +125,11 @@ export function decodificarTarea(v: unknown): TareaProgramada {
     const dm = (o.diasMes as unknown[]).map(entero)
     if (dm.length > 0) t.diasMes = dm
   }
+  if (o.meses !== undefined && o.meses !== null) {
+    if (!Array.isArray(o.meses)) falla()
+    const ms = (o.meses as unknown[]).map(entero)
+    if (ms.length > 0) t.meses = ms
+  }
   if (o.archivos !== undefined && o.archivos !== null) t.archivos = Array.isArray(o.archivos) ? o.archivos.map(str) : falla()
   const ia = decodificarIA(o.ia)
   if (ia) t.ia = ia
@@ -148,6 +156,7 @@ export function tareaJSON(t: TareaProgramada, sistema: string = zonaDelSistema()
   o.tipo = esUnica(t) ? 'unica' : 'repetida'
   if (t.fecha !== undefined) o.fecha = t.fecha
   if (esMensual(t)) o.diasMes = t.diasMes
+  if (esMensual(t) && t.meses !== undefined) o.meses = t.meses
   if (esUnica(t)) o.hecha = t.hecha ?? null
   if (t.archivos !== undefined && t.archivos.length > 0) o.archivos = t.archivos
   if (t.ia !== undefined && Object.keys(t.ia).length > 0) o.ia = { ...t.ia }
@@ -180,6 +189,10 @@ export const ValidarTareas = {
 
   diasMesValidos(v: number[]): boolean {
     return v.length > 0 && v.every((d) => Number.isInteger(d) && d >= 1 && d <= 31) && new Set(v).size === v.length
+  },
+
+  mesesValidos(v: number[]): boolean {
+    return v.length > 0 && v.every((m) => Number.isInteger(m) && m >= 1 && m <= 12) && new Set(v).size === v.length
   },
 
   origenValido(o: OrigenTarea): boolean {
@@ -221,13 +234,18 @@ export const ValidarTareas = {
         if (Programacion.diaCalendario(t.fecha) === undefined) throw new ErrorAPI(400, `La fecha de la tarea ${t.id} tiene que ser AAAA-MM-DD (por ejemplo 2026-11-20).`)
         if (t.hecha !== undefined && Programacion.fecha(t.hecha) === undefined) throw new ErrorAPI(400, `La tarea ${t.id} tiene una marca de hecha inválida.`)
         if (t.diasMes !== undefined) throw new ErrorAPI(400, `Una tarea de una sola vez no lleva días del mes (${t.id}).`)
+        if (t.meses !== undefined) throw new ErrorAPI(400, `Una tarea de una sola vez no lleva meses (${t.id}).`)
       } else if (t.diasMes !== undefined) {
         if (!ValidarTareas.diasMesValidos(t.diasMes)) {
           throw new ErrorAPI(400, `Los días del mes de la tarea ${t.id} tienen que ser números del 1 al 31, sin repetir y al menos uno.`)
         }
         if (t.dias.length > 0) throw new ErrorAPI(400, `La tarea ${t.id} se repite por días de la semana o por días del mes, no las dos cosas.`)
         if (t.hecha !== undefined) throw new ErrorAPI(400, `Solo una tarea de una sola vez puede estar hecha (${t.id}).`)
+        if (t.meses !== undefined && !ValidarTareas.mesesValidos(t.meses)) {
+          throw new ErrorAPI(400, `Los meses de la tarea ${t.id} tienen que ser números del 1 (enero) al 12 (diciembre), sin repetir y al menos uno.`)
+        }
       } else {
+        if (t.meses !== undefined) throw new ErrorAPI(400, `Los meses van solo en una tarea que se repite por días del mes (${t.id}).`)
         if (t.dias.length === 0 || !t.dias.every((d) => d >= 1 && d <= 7) || new Set(t.dias).size !== t.dias.length) {
           throw new ErrorAPI(400, `Los días de la tarea ${t.id} tienen que ser números del 1 (lunes) al 7 (domingo), sin repetir y al menos uno.`)
         }
@@ -361,6 +379,7 @@ export const Programacion = {
    *  no tiene (31 en abril, 30 en febrero) cae el último día del mes, sin correr dos veces ese día. */
   toca(t: TareaProgramada, [a, m, d]: [number, number, number]): boolean {
     if (esMensual(t)) {
+      if (t.meses !== undefined && !t.meses.includes(m)) return false
       if (t.diasMes!.includes(d)) return true
       const ultimo = Programacion.diasDelMes(a, m)
       return d === ultimo && t.diasMes!.some((x) => x > ultimo)
@@ -368,8 +387,9 @@ export const Programacion = {
     return t.dias.includes(Programacion.diaISO(a, m, d))
   },
 
-  /** Hasta cuántos días adelante o atrás buscar un día marcado: una semana y algo, o dos meses si se repite por mes. */
-  alcance(t: TareaProgramada): number { return esMensual(t) ? 62 : 8 },
+  /** Hasta cuántos días adelante o atrás buscar un día marcado: una semana y algo, dos meses si se repite por mes, o un año
+   *  y algo si además tiene meses (trimestral, anual…). */
+  alcance(t: TareaProgramada): number { return !esMensual(t) ? 8 : t.meses !== undefined ? 400 : 62 },
 
   /** El horario de la tarea en el día calendario dado, sin mirar si ese día está marcado. */
   horario(t: TareaProgramada, [a, m, d]: [number, number, number], zona: string): Date | undefined {
