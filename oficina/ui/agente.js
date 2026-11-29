@@ -14,15 +14,10 @@
   /* un archivo abierto al costado de la charla, en vez de en una hoja flotante: {caja, obj}. Si entra va como tercera
      columna (charla · detalles · archivo); si no, ocupa el lugar de la columna de detalles */
   var visor = null;
-  var VISOR_MIN_ARCH = 680, VISOR_ANGOSTO = 360, OFICINA_MIN = 360;   // ancho mínimo del archivo (o de una columna de tarjetas, `angosto`) y franja de oficina que tiene que quedar a la vista
   function attrLado() { return lado === 'detalles' ? 'detalles' : 'ancho'; }
-  function pxVar(nombre, def) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(nombre)) || def; }
-  function visorJunto() {
-    var charla = pxVar('--charla', 440), det = lado === 'detalles' ? 290 : 400;
-    var VISOR_MIN = visor && visor.angosto ? VISOR_ANGOSTO : VISOR_MIN_ARCH;
-    var riel = App.dom.riel ? App.dom.riel.offsetWidth : 68, lista = pxVar('--lista', 284);
-    return window.innerWidth - riel - lista - (charla + det + VISOR_MIN) >= OFICINA_MIN;
-  }
+  /* un archivo (o la columna «te espera») va siempre en lugar de los detalles, nunca como tercera columna: así la ventana
+     crece poco y no salta (bocetos/archivo-al-costado.html). Al cerrarlo vuelven los detalles. */
+  function visorJunto() { return false; }
   function esCompu() { return !window.matchMedia('(max-width: 720px)').matches; }
   /* ¿se está mostrando esa parte de la ficha? (como pantalla en el celular, o en la columna del costado en la compu) */
   function viendo(p) { return pestana === p || (pestana === 'chat' && lado === p && (esCompu() || ladoMovil)); }
@@ -507,7 +502,20 @@
       if (op.alCerrar) op.alCerrar();
       plegarEnCharla(actual);
     }
-    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit,
+    /* agrandar: el archivo usa casi toda la pantalla y la charla queda angosta al costado (la lista de personas se pliega) */
+    var grandeBtn = op.angosto ? null : h('button.btn.fantasma.icono.visor-grande', { title: 'Agrandar el archivo', 'aria-pressed': 'false', onclick: function () {
+      if (!visor || visor.obj !== obj) return;
+      visor.grande = !visor.grande;
+      grandeBtn.setAttribute('aria-pressed', String(visor.grande));
+      grandeBtn.title = visor.grande ? 'Achicar el archivo' : 'Agrandar el archivo';
+      App.vaciar(grandeBtn).appendChild(App.icono(visor.grande ? 'achicar' : 'agrandar'));
+      App.dom.derecho.toggleAttribute('data-visor-grande', visor.grande);
+      /* al achicarlo vuelve a como estaba antes de agrandarlo (flotando o pegada al riel) */
+      if (visor.grande) visor.pegadaAntes = !App.dom.app.classList.contains('panel-flotante');
+      else if (visor.pegadaAntes) App.dom.app.classList.remove('panel-flotante');
+      if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
+    } }, App.icono('agrandar'));
+    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit, grandeBtn,
       h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar')));
     var caja = h('aside.relacionado.lado-visor', cab, cuerpo, op.sinPie ? null : pie);
     var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: cerrarVisor, titulo: function (t) { tit.textContent = t; tit.title = t; } };
@@ -543,6 +551,7 @@
     der.setAttribute('data-lado', attrLado());
     if (visor) der.setAttribute('data-visor', junto ? 'junto' : 'solo'); else der.removeAttribute('data-visor');
     der.toggleAttribute('data-visor-angosto', !!(visor && visor.angosto));
+    der.toggleAttribute('data-visor-grande', !!(visor && visor.grande));
     der.classList.toggle('lado-movil', !esCompu());
     /* si otra cosa ocupó el lugar de la columna «te espera», la tarjeta vuelve a la charla */
     plegarEnCharla(actual);
@@ -689,7 +698,7 @@
       d ? h('span.insignia', h('span.punto', { style: { background: d.color, marginRight: '5px' } }), d.nombre) : null);
     var cerrarBtn = h('button.btn.fantasma.icono.cerrar-panel', { title: 'Cerrar', onclick: App.cerrarVentana }, App.icono('cerrar'));
     var der = App.dom.derecho;
-    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.classList.remove('lado-movil');
+    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
     if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
       /* compu: la charla con tres botones (lápiz: su ficha al costado · pin: dónde está en la oficina · cerrar) y, al
          costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */

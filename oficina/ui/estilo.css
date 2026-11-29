@@ -1276,13 +1276,17 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .derecho.con-relacionado .relacionado { display: flex; flex-direction: column; min-height: 0; grid-column: 2; grid-row: 1 / -1; border-left: 1px solid var(--linea); background: var(--panel-2); overflow: hidden; padding: 0; }
   .app.en-seccion .derecho.con-relacionado[data-lado="ancho"] .relacionado { background: var(--panel); }
   /* un archivo abierto al costado de la charla: como tercera columna si entra (agente.js visorJunto) o en lugar de los detalles */
-  .app.en-seccion .derecho.con-relacionado[data-visor="solo"] { width: calc(var(--charla) + 640px); grid-template-columns: minmax(340px, var(--charla)) minmax(0, 1fr); }
+  .app.en-seccion .derecho.con-relacionado[data-visor="solo"] { width: calc(var(--charla) + 560px); grid-template-columns: minmax(340px, var(--charla)) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] { width: calc(var(--charla) + var(--det) + 680px); grid-template-columns: minmax(340px, var(--charla)) var(--det) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .lado-visor { grid-column: 3; }
   /* la columna de lo que te espera (agente.js, abrirEsperas) es de tarjetas: alcanza con 360 px */
   .app.en-seccion .derecho.con-relacionado[data-visor="solo"][data-visor-angosto] { width: calc(var(--charla) + 360px); grid-template-columns: minmax(340px, var(--charla)) 360px; }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"][data-visor-angosto] { width: calc(var(--charla) + var(--det) + 360px); grid-template-columns: minmax(340px, var(--charla)) var(--det) 360px; }
   .app.en-seccion .derecho.con-relacionado .lado-visor { background: var(--panel); }
+  /* el archivo agrandado: la ventana usa todo el ancho (nav.js pliega la lista) y la charla queda angosta */
+  .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: var(--panel-max); grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
+  .lado-visor .lat-cab .visor-grande { margin-left: auto; flex: none; }
+  .lado-visor .lat-cab .visor-grande + .lat-cerrar { margin-left: 0; }
   /* con tres columnas la cruz de la charla queda solo arriba a la derecha del todo (en el visor) */
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .relacionado:not(.lado-visor) .lat-cerrar { display: none; }
   .app.en-seccion .derecho .der-cab, .app.en-seccion .derecho .pestanas, .app.en-seccion .derecho .der-cuerpo > *, .app.en-seccion .derecho .der-pie > * { max-width: none; }

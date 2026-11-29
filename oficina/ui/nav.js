@@ -162,21 +162,38 @@ App.Nav = (function () {
   /* En la compu, la forma de la ventana (lista + panel) según cuánta oficina deja libre:
      - LIBRE px o más: flota centrada como una tarjeta, con la oficina a los costados;
      - menos: va pegada al riel, de arriba abajo, y la lista se pliega (tocar la sección en el riel la muestra encima).
+     Con un archivo (o la columna «te espera») abierto en la charla, la ventana no cambia de forma por eso: si flotaba, sigue
+     flotando mientras entre, y si no entra con la lista, la pliega pero sigue flotando; solo se pega al riel si ni así
+     entra. Si estaba pegada al riel, sigue pegada.
+     Con el archivo agrandado, la lista se pliega y la ventana usa todo el ancho (bocetos/archivo-al-costado.html).
+     Después, la ventana se acomoda para que su barra (con la ×) quede entera a la vista.
      La cámara de la oficina centra en el hueco a la derecha de la ventana. */
+  var MARGEN = 28;
   var LIBRE = 360;
   function acomodar() {
     var app = App.dom && App.dom.app; if (!app) return;
     requestAnimationFrame(function () {
       var ven = App.dom.ventana, vista = ven.parentNode, enSec = seccion && seccion !== 'oficina' && !esMovil();
       var lista = app.classList.contains('lista-ver');
+      var flotaba = app.classList.contains('panel-flotante');
       app.classList.remove('lista-plegada', 'panel-flotante');   // se mide la ventana entera, pegada al riel
       var hoy = App.Hoy ? App.Hoy.ancho() : 0;   // la columna Hoy (hoy.js), a la derecha en pantallas muy anchas
       var libre = vista.offsetWidth - hoy - (enSec ? ven.offsetWidth : 0);
       var flota = enSec && libre >= LIBRE;
       var plegar = enSec && !flota && app.classList.contains('con-detalle');
+      var der = App.dom.derecho, conVisor = !!(der && der.hasAttribute('data-visor'));
+      /* solo si ya flotaba: si estaba pegada al riel, abrir un archivo tampoco la cambia (salvo agrandarlo) */
+      if (enSec && conVisor && !flota && (flotaba || der.hasAttribute('data-visor-grande'))) {
+        var listaCol = ven.querySelector(':scope > .lista-col'), listaW = listaCol ? listaCol.offsetWidth : 0;
+        if (der.hasAttribute('data-visor-grande')) { flota = true; plegar = true; }
+        else if (libre >= MARGEN) { flota = true; plegar = false; }
+        else if (libre + listaW >= MARGEN) { flota = true; plegar = true; }
+      }
       app.classList.toggle('lista-plegada', plegar);
       app.classList.toggle('lista-ver', plegar && lista);
       app.classList.toggle('panel-flotante', flota);
+      /* la barra de arriba siempre entera a la vista: pegada al riel no se corre; flotando, se corrige el corrimiento */
+      if (App.ajustarVentana) requestAnimationFrame(function () { App.ajustarVentana(!flota); });
       /* la cámara centra en el hueco entre la ventana (a la izquierda) y Hoy (a la derecha) */
       if (App.Oficina && App.Oficina.margen) App.Oficina.margen((enSec ? ven.offsetLeft + ven.offsetWidth : 0) - hoy);
     });
