@@ -61,9 +61,9 @@ describe('Modelos de los procesos internos', () => {
     expect((await llamar(b3, 'GET', '/api/preferencias')).obj.modelos).toEqual({ creador: 'rapido', internos: 'defecto' })
   })
 
-  test('el .md del Creador lleva el modelo elegido', () => {
+  test('el .md del Creador no lleva modelo: el nivel elegido va como --model en cada corrida', () => {
     const of = { version: 1, nombre: 'Taller', duenio: 'Ana', departamentos: [], agentes: [] }
-    expect(creadorMD(of)).toContain('\nmodel: sonnet\n')
-    expect(creadorMD(of, 'opus')).toContain('\nmodel: opus\n')
+    expect(creadorMD(of)).not.toContain('\nmodel:')
+    expect(creadorMD(of)).toContain('\nname: creador\n')
   })
 })

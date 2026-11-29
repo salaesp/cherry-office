@@ -24,7 +24,7 @@ describe('yamlLinea / valorFrontmatter', () => {
   })
 
   test('N cambios seguidos del frontmatter son idempotentes y no duplican líneas', () => {
-    let md = agenteMD('marce', 'Inicial', 'sonnet', 'Sos marce.')
+    let md = agenteMD('marce', 'Inicial', 'Sos marce.')
     for (let i = 0; i < 8; i++) {
       const p = partes(md)
       let fm = p.frontmatter

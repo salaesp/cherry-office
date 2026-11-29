@@ -175,11 +175,12 @@ function esDoubleSwift(s: string): boolean {
   return /^[+-]?(\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?|0[xX][0-9a-fA-F]+(\.[0-9a-fA-F]*)?([pP][+-]?\d+)?|inf|infinity|nan)$/i.test(s)
 }
 
-export function agenteMD(id: string, description: string, modelo: string, prompt: string): string {
+/** El .md de un agente, sin `model:`: el modelo es un nivel guardado en oficina.json y cada motor lo traduce en cada
+ *  corrida (`--model`). Sin la línea, si se abre el agente en Claude Code a mano usa el modelo que tenga elegido. */
+export function agenteMD(id: string, description: string, prompt: string): string {
   return `---
 name: ${id}
 description: ${yamlLinea(description)}
-model: ${modelo}
 ---
 
 ${prompt.trim()}
@@ -243,6 +244,19 @@ export function valorFrontmatter(fm: string[], clave: string): string | undefine
 }
 
 /** Reemplaza (o agrega) `clave: valor` en el frontmatter, descartando líneas de continuación del valor viejo. */
+/** El frontmatter sin la clave `clave` (ni sus líneas de continuación). */
+export function quitarFrontmatter(fm: string[], clave: string): string[] {
+  const out: string[] = []
+  let saltando = false
+  for (const l of fm) {
+    if (l.startsWith(clave + ':')) { saltando = true; continue }
+    if (saltando && (l[0] === ' ' || l[0] === '\t')) continue
+    saltando = false
+    out.push(l)
+  }
+  return out
+}
+
 export function fijarFrontmatter(fm: string[], clave: string, valor: string): string[] {
   const out: string[] = []
   let puesto = false
@@ -299,13 +313,12 @@ export function anexarDecisiones(carpeta: string, decisiones: string[], fecha = 
 
 /** `.claude/agents/creador.md`: el agente especial de la recepción (plan §11). Se regenera antes de cada corrida.
  *  Es genérico: no nombra departamentos, agentes ni flujos concretos. */
-/** `modelo`: el de Claude Code (ya traducido del nivel; `inherit` = el que tenga Claude Code). */
-export function creadorMD(oficina: Oficina, modelo = 'sonnet'): string {
+/** Sin `model:`: el nivel del Creador (Ajustes › Modelos) va como `--model` en cada corrida. */
+export function creadorMD(oficina: Oficina): string {
   const nombre = oficina.nombre.split(/\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/).filter((x) => x !== '').join(' ')
   return `---
 name: creador
 description: ${yamlLinea('Arma y cambia la oficina charlando: propone departamentos, agentes, flujos, reglas, conectores y tareas como tarjetas que la persona aprueba.')}
-model: ${modelo}
 ---
 
 Sos el Creador de la oficina «${nombre}». Ayudás a la persona dueña a armar y cambiar su oficina charlando: ella te cuenta cómo trabaja (un texto largo o una frase) y vos lo convertís en tarjetas de propuesta. Hablás en español rioplatense, con voseo, claro y breve.

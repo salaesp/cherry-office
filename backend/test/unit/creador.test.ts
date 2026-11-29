@@ -173,7 +173,7 @@ describe('El Creador (en proceso)', () => {
   test('el prompt del Creador es genérico y pide proponer, citar y preguntar', () => {
     const md = creadorMD({ version: 1, nombre: 'Taller', duenio: 'Ana', departamentos: [], agentes: [] })
     expect(md.startsWith('---\nname: creador\n')).toBe(true)
-    expect(md).toContain('model: sonnet')
+    expect(md).not.toContain('model:')
     for (const clave of ['ver_oficina', 'marcar_faltante', 'tarjeta:<id>', 'TEXTUAL', '3 preguntas', 'nunca creás']) expect(md, clave).toContain(clave)
     expect(md).not.toContain('Betty')
     expect(md).not.toContain('Próspera')

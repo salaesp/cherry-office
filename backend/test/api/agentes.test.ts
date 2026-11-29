@@ -203,7 +203,7 @@ describe('Agentes', () => {
     expect(creado, `creado=${creado}`).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:?\d{2})$/)
 
     const md = f.leer('.claude/agents/dona-pepa.md')
-    expect(md.startsWith('---\nname: dona-pepa\ndescription: Contadora\nmodel: sonnet\n---\n')).toBe(true)
+    expect(md.startsWith('---\nname: dona-pepa\ndescription: Contadora\n---\n')).toBe(true)   // sin model: (va en oficina.json)
     expect(md).toContain('Sos Doña Pepa, la contadora.')
     expect(md).toContain('## Memoria de la oficina')
     expect(md).toContain('conocimiento/oficina.md')
@@ -246,7 +246,7 @@ describe('Agentes', () => {
     expect(av2.sombrero).toBe('boina')
     expect(av2.cuello).toBe('mono')
     expect((await f.post('/api/agentes', { nombre: 'X', rol: 'r', prompt: 'p', departamento: 'redes', avatar: { colorPiel: 'piel' } })).status).toBe(400)
-    expect(f.leer('.claude/agents/mi-id.md')).toContain('description: Hace cosas\nmodel: opus')
+    expect(f.leer('.claude/agents/mi-id.md')).toContain('description: Hace cosas\n---')
     // sin id: nombre repetido -> -2 -> -3
     const generados: string[] = []
     for (let i = 0; i < 3; i++) {
@@ -406,7 +406,7 @@ describe('Agentes', () => {
     const r = await f.patch('/api/agentes/marce', { prompt: 'Prompt nuevo, otro tono.' })
     expect(r.status).toBe(200)
     const md = f.leer('.claude/agents/marce.md')
-    expect(md.startsWith('---\nname: marce\ndescription: Descripción propia\nmodel: opus\n---\n')).toBe(true)
+    expect(md.startsWith('---\nname: marce\ndescription: Descripción propia\n---\n')).toBe(true)
     expect(md).toContain('Prompt nuevo, otro tono.')
     expect(md).not.toContain('EDITADO A MANO') // reescrito
     expect(md).toContain('## Memoria de la oficina')
@@ -422,7 +422,7 @@ describe('Agentes', () => {
     const md = f.leer('.claude/agents/marce.md')
     expect(md).toContain('description: Otra descripción\n')
     expect(md).toContain('EDITADO A MANO')
-    expect(md).toContain('model: sonnet\n')
+    expect(md).not.toContain('model:')   // el de antes, que era un nivel, se saca al reescribir el frontmatter
     expect(md.startsWith('---\nname: marce\n')).toBe(true)
     expect(md).toContain('## Memoria de la oficina')
     const g = await f.get('/api/agentes/marce')
@@ -437,8 +437,7 @@ describe('Agentes', () => {
     const m = await f.patch('/api/agentes/marce', { modelo: 'haiku' })
     expect(dict(m.obj.agente).modelo).toBe('rapido')
     const md = f.leer('.claude/agents/marce.md')
-    expect(md).toContain('model: haiku\n')
-    expect(md).not.toContain('model: sonnet')
+    expect(md).not.toContain('model:')   // el nivel va en oficina.json
     expect(md).toContain('EDITADO A MANO')
     expect(md).toContain('description: Directora\n')
     expect(agentesEnDisco(f)[0]!.modelo).toBe('rapido')   // en oficina.json el nivel; en el .md, el modelo de Claude Code

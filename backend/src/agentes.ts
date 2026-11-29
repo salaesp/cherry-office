@@ -12,7 +12,7 @@ import {
   type AgenteDef, type Avatar, type ConectorAsignado, type LimitesAgente, type Oficina,
 } from './oficina.js'
 import { Oficinas, OficinaActiva, avatarValido } from './oficinas.js'
-import { agenteMD, fijarFrontmatter, notasAgenteMD, partes, promptDe, valorFrontmatter, yamlLinea, escribirSiFalta } from './plantillas.js'
+import { agenteMD, fijarFrontmatter, quitarFrontmatter, notasAgenteMD, partes, promptDe, valorFrontmatter, yamlLinea, escribirSiFalta } from './plantillas.js'
 import { ClaudeError } from './claude-runner.js'
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
@@ -90,9 +90,6 @@ export function sabeDeValido(v: unknown): string[] | undefined {
 }
 
 /** Un modelo pedido → su nivel (config.ts): rapido, equilibrado, potente o defecto. Acepta los nombres viejos de Claude. */
-/** Lo que va en el `model:` del .md de un agente: el modelo de Claude Code de su nivel, o `inherit` con `defecto`. */
-export function modeloMD(cfg: Config, modelo: string): string { return cfg.modeloClaude(modelo) ?? 'inherit' }
-
 export function modeloValido(v: unknown): string {
   if (v === undefined || v === null) return 'equilibrado'
   const n = normalizarModelo(v)
@@ -386,7 +383,7 @@ export function contratar(oficinas: Oficinas, n: NuevoAgente, log?: { info(m: st
   const notasNuevas = !fs.existsSync(notas)
   try {
     fs.mkdirSync(a.ruta(path.join('.claude', 'agents')), { recursive: true })
-    fs.writeFileSync(md, agenteMD(id, n.description, modeloMD(oficinas.config, n.modelo), n.prompt))
+    fs.writeFileSync(md, agenteMD(id, n.description, n.prompt))
     escribirSiFalta(a.carpeta, `conocimiento/agentes/${id}.md`, notasAgenteMD(n.nombre, n.rol))
     const nueva: Oficina = { ...o, agentes: [...o.agentes, def] }
     OficinaStore.escribir(nueva, a.carpeta)
@@ -432,18 +429,16 @@ export function editarAgente(oficinas: Oficinas, id: string, c: CambiosAgente): 
       const act = oficinas.requerirActiva()
       const md = rutaMD(act, id)
       const p = partes(leerTexto(md))
-      // el nivel se guarda en oficina.json; en el .md va el modelo de Claude Code de ese nivel (para que ande igual si se
-      // abre el agente en Claude Code a mano: un nivel ahí sería «unrecognized_model»)
-      const modelo = modeloMD(oficinas.config, c.modelo ?? ag.modelo ?? valorFrontmatter(p.frontmatter, 'model') ?? 'equilibrado')
       const desc = c.description ?? valorFrontmatter(p.frontmatter, 'description') ?? ag.rol
       let texto: string
       if (c.prompt !== undefined) {
-        texto = agenteMD(id, desc, modelo, c.prompt)
+        texto = agenteMD(id, desc, c.prompt)
       } else {
         let fm = p.frontmatter
         if (fm.length === 0) fm = [`name: ${id}`]
         if (c.description !== undefined) fm = fijarFrontmatter(fm, 'description', yamlLinea(c.description))
-        if (c.modelo !== undefined) fm = fijarFrontmatter(fm, 'model', modelo)
+        // el modelo vive en oficina.json: un `model:` de antes que sea un nivel se saca (uno puesto a mano, no)
+        if (normalizarModelo(valorFrontmatter(fm, 'model')) !== undefined) fm = quitarFrontmatter(fm, 'model')
         texto = '---\n' + fm.join('\n') + '\n---\n' + p.cuerpo
       }
       try {
@@ -533,43 +528,48 @@ export function prepararBorrador(oficinas: Oficinas, descripcion: string, depart
   return [a, Borrador.metaPrompt(a.oficina, dep, desc)]
 }
 
-/** Pone al día el `model:` del .md de cada agente con la tabla de Claude Code (Ajustes › Motor de agentes): al cambiar
- *  la tabla y al abrir una oficina. Dentro de la app no hace falta (cada corrida lleva su `--model`), pero así el .md
- *  dice lo mismo si se abre el agente en Claude Code a mano. Solo toca esa línea; devuelve los agentes que cambió. */
-export function sincronizarModelosMD(a: OficinaActiva, cfg: Config): string[] {
-  const cambiados: string[] = []
+/** Oficinas de antes del 30/11/2026: el modelo de cada agente estaba en el `model:` de su .md. Pasa el nivel a
+ *  oficina.json (si no lo tenía) y saca la línea del .md; los nombres viejos de oficina.json (sonnet…) pasan a su nivel.
+ *  Un `model:` puesto a mano que no es un nivel (un id de Claude) se respeta. Corre al abrir la oficina y al arrancar.
+ *  Devuelve los agentes que cambió. */
+export function migrarModelos(oficinas: Oficinas): string[] {
+  const a = oficinas.activa()
+  if (!a) return []
+  const niveles = new Map<string, string>()
+  const quitar: { md: string; fm: string[]; cuerpo: string }[] = []
   for (const ag of a.oficina.agentes) {
+    const guardado = normalizarModelo(ag.modelo)
+    let p: { frontmatter: string[]; cuerpo: string } | undefined
     const md = rutaMD(a, ag.id)
-    let texto: string
-    try { texto = fs.readFileSync(md, 'utf8') } catch { continue }
-    const p = partes(texto)
-    if (p.frontmatter.length === 0) continue
-    const actual = valorFrontmatter(p.frontmatter, 'model')
-    const nivel = normalizarModelo(ag.modelo) ?? normalizarModelo(actual)
-    if (nivel === undefined) continue   // un modelo puesto a mano que no es un nivel: se respeta
-    const nuevo = modeloMD(cfg, nivel)
-    if (actual === nuevo) continue
-    try {
-      fs.writeFileSync(md, '---\n' + fijarFrontmatter(p.frontmatter, 'model', nuevo).join('\n') + '\n---\n' + p.cuerpo)
-      cambiados.push(ag.id)
-    } catch {}
+    try { p = partes(fs.readFileSync(md, 'utf8')) } catch {}
+    const enMD = p ? normalizarModelo(valorFrontmatter(p.frontmatter, 'model')) : undefined
+    const nivel = guardado ?? enMD
+    if (nivel !== undefined && nivel !== ag.modelo) niveles.set(ag.id, nivel)
+    if (p && enMD !== undefined) quitar.push({ md, fm: quitarFrontmatter(p.frontmatter, 'model'), cuerpo: p.cuerpo })
   }
-  return cambiados
+  if (niveles.size > 0) {
+    oficinas.modificar((o) => { for (const ag of o.agentes) { const n = niveles.get(ag.id); if (n) ag.modelo = n } })
+  }
+  // recién con el nivel guardado se saca la línea del .md
+  for (const q of quitar) {
+    try { fs.writeFileSync(q.md, '---\n' + q.fm.join('\n') + '\n---\n' + q.cuerpo) } catch {}
+  }
+  return [...new Set([...niveles.keys(), ...quitar.map((q) => path.basename(q.md, '.md'))])]
 }
 
 // MARK: - rutas
 
 export function instalar(s: Servicios) {
   const { oficinas, motor, store, log } = s
-  // el `model:` de los .md, al día con la tabla de Claude Code
-  const sincronizar = (a: OficinaActiva | undefined) => {
-    if (!a) return
-    const c = sincronizarModelosMD(a, s.config)
-    if (c.length > 0) log.info(`modelos de los .md al día con la tabla de Claude Code: ${c.join(', ')}`)
+  // oficinas viejas: el modelo pasa del .md a oficina.json
+  const migrar = () => {
+    try {
+      const c = migrarModelos(oficinas)
+      if (c.length > 0) log.info(`modelos de los agentes pasados a oficina.json: ${c.join(', ')}`)
+    } catch (e) { log.warn(`modelos: no pude pasarlos a oficina.json (${e instanceof Error ? e.message : String(e)})`) }
   }
-  s.alAbrir.push(async (a) => sincronizar(a))
-  s.alArrancar.push(() => sincronizar(oficinas.activa()))
-  oficinas.alGuardarMotor.push((m) => { if (m.claude) sincronizar(oficinas.activa()) })
+  s.alAbrir.unshift(async () => migrar())
+  s.alArrancar.unshift(() => migrar())   // antes que lo que corre agentes al arrancar (backend.ts pone prepararActiva primero)
 
   async function borrador(body?: Buffer): Promise<Resp> {
     const d = objeto(body)

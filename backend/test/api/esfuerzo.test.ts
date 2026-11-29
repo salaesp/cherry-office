@@ -25,26 +25,28 @@ describe('Modelo y esfuerzo', () => {
     expect(Sandbox.valor(a, '--model')).toBe('sonnet')   // equilibrado = sonnet (por defecto)
   })
 
-  test('el model: de los .md se pone al día al cambiar la tabla de Claude Code y al abrir la oficina', async () => {
+  test('oficinas viejas: el modelo pasa del .md a oficina.json al abrir; un modelo puesto a mano se respeta', async () => {
     const f = await fix()
-    expect(f.leer('.claude/agents/sofia.md')).toContain('\nmodel: sonnet\n')
     const md = (id: string) => f.leer(`.claude/agents/${id}.md`)
-    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'claude-sonnet-5-5' } } })).status).toBe(200)
-    for (const id of ['sofia', 'marce']) {
-      expect(md(id)).toContain('\nmodel: claude-sonnet-5-5\n')
-      expect(md(id)).toContain('## Memoria de la oficina')   // el resto del .md queda igual
-    }
-    // cambiar otra cosa del motor no toca nada; un modelo puesto a mano que no es un nivel se respeta
-    fs.writeFileSync(f.ruta('.claude/agents/marce.md'), md('marce').replace('model: claude-sonnet-5-5', 'model: algo-propio'))
+    const nivelDe = (id: string) => JSON.parse(fs.readFileSync(f.ruta('oficina.json'), 'utf8')).agentes.find((a: Obj) => a.id === id).modelo
+    // como quedaba antes: sin nivel en oficina.json y el modelo en el .md
+    oficinaSinModelo(f, 'sofia')
     oficinaSinModelo(f, 'marce')
-    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'sonnet' } } })).status).toBe(200)
-    expect(md('sofia')).toContain('\nmodel: sonnet\n')
-    expect(md('marce')).toContain('\nmodel: algo-propio\n')
-    // editado a mano con el nombre viejo: al abrir la oficina queda como dice la tabla
-    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'claude-sonnet-5-5' } } })).status).toBe(200)
-    fs.writeFileSync(f.ruta('.claude/agents/sofia.md'), md('sofia').replace('model: claude-sonnet-5-5', 'model: sonnet'))
+    fs.writeFileSync(f.ruta('.claude/agents/sofia.md'), '---\nname: sofia\ndescription: Directora\nmodel: opus\n---\n\nSos Sofía.\n')
+    fs.writeFileSync(f.ruta('.claude/agents/marce.md'), '---\nname: marce\ndescription: Analista\nmodel: claude-fable-5-2\n---\n\nSos Marce.\n')
     expect((await f.post('/api/oficinas/abrir', { carpeta: f.carpeta })).status).toBe(200)
-    expect(md('sofia')).toContain('\nmodel: claude-sonnet-5-5\n')
+    expect(nivelDe('sofia')).toBe('potente')
+    expect(md('sofia')).toBe('---\nname: sofia\ndescription: Directora\n---\n\nSos Sofía.\n')
+    expect(nivelDe('marce')).toBeUndefined()
+    expect(md('marce')).toContain('\nmodel: claude-fable-5-2\n')
+    await chatear(f)
+    expect(Sandbox.valor(corridaDe(f, 'sofia'), '--model')).toBe('opus')
+    await f.post('/api/chat', { agent: 'marce', session: '22222222-2222-4222-8222-222222222222', message: 'hola' })
+    expect(corridaDe(f, 'marce').includes('--model')).toBe(false)   // manda el del .md
+    // abrirla de nuevo no cambia nada
+    const antes = fs.readFileSync(f.ruta('oficina.json'), 'utf8')
+    expect((await f.post('/api/oficinas/abrir', { carpeta: f.carpeta })).status).toBe(200)
+    expect(fs.readFileSync(f.ruta('oficina.json'), 'utf8')).toBe(antes)
   })
 
   test('los niveles se reasignan en Ajustes › Motor de agentes (motor.claude); «defecto» no pasa --model', async () => {
@@ -60,14 +62,11 @@ describe('Modelo y esfuerzo', () => {
     // el nombre viejo sigue valiendo: opus es el potente
     await chatear(f, { message: 'viejo', modelo: 'opus' })
     expect(Sandbox.valor(corridaDe(f, 'sofia'), '--model')).toBe('claude-fable-5-2')
-    // el agente en «defecto»: queda el que tenga Claude Code (y el .md dice inherit)
+    // el agente en «defecto»: queda el que tenga Claude Code; el .md no lleva modelo
     expect((await f.patch('/api/agentes/sofia', { modelo: 'defecto' })).status).toBe(200)
-    expect(f.leer('.claude/agents/sofia.md')).toContain('model: inherit\n')
+    expect(f.leer('.claude/agents/sofia.md')).not.toContain('model:')
     await chatear(f, { message: 'por defecto' })
     expect(corridaDe(f, 'sofia').includes('--model')).toBe(false)
-    // la ficha guarda el modelo de Claude de su nivel en el .md (para abrirlo en Claude Code a mano)
-    expect((await f.patch('/api/agentes/sofia', { modelo: 'potente' })).status).toBe(200)
-    expect(f.leer('.claude/agents/sofia.md')).toContain('model: claude-fable-5-2\n')
   })
 
   test('la charla elige modelo y esfuerzo: llegan a claude solo en ese mensaje', async () => {

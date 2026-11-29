@@ -316,11 +316,8 @@ export class Oficinas {
   }
 
   /** El motor de agentes (Claude Code u OpenCode) y su proveedor. Vale desde la próxima corrida. */
-  /** Ganchos después de guardar el motor (agentes.ts pone al día los .md con la tabla de Claude Code). */
-  readonly alGuardarMotor: ((m: MotorGuardado) => void)[] = []
   guardarMotor(m: MotorGuardado) {
     this.config.motor = unirMotor(this.config.motor, m)
-    for (const f of this.alGuardarMotor) { try { f(m) } catch {} }
     this.guardarEstado()
     this.log.info(`motor: ${JSON.stringify(this.config.motor)}`)
   }

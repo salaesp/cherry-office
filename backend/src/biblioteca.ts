@@ -15,7 +15,7 @@ import { iso, type Entrega } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import { dentro, realAunqueFalte } from './explorador.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
-import { Config } from './config.js'
+import { Config, normalizarModelo } from './config.js'
 import { escribirAtomico, OficinaStore, type AgenteDef, type AlcanceVinculo, type BibliotecaCfg, type Oficina, type Vinculo } from './oficina.js'
 import { OficinaActiva } from './oficinas.js'
 import { alcanceIncluye, dirsVinculos, type ContextoOficina } from './permisos.js'
@@ -843,6 +843,7 @@ export class Biblioteca {
           carpeta, escritura: [a.ruta(`conocimiento/agentes/${id}.md`)], dirsExtra: dirsVinculos(a.oficina, ag), permitidas: [],
           vedadas: ['mcp__claude_ai_*'], // leer una ficha no usa conectores de claude.ai (plan §3)
           perfilMCP: 'agente',
+          ...(normalizarModelo(ag.modelo) !== undefined ? { modeloAgente: normalizarModelo(ag.modelo) } : {}),
         }
         const caja = new CajaCosto()
         try {
