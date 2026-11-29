@@ -163,3 +163,27 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .chat.con-esperas > .tj-renglon { display: inline-flex; }
 .tj { transition: box-shadow .3s; }
 .tj.tj-brilla { box-shadow: 0 0 0 3px var(--acento); }
+
+/* celular: la secretaría es un botón más de la barra de abajo (microfono.js botonBarra; bocetos/movil/secretaria-y-hoy.html),
+   con su cara del tamaño de un ícono y un micrófono chiquito en la esquina. El flotante se va; arriba de la barra quedan
+   la franja de grabación y el aviso «Le llegó a…», a lo ancho. */
+.riel-sec-movil { display: contents; }
+.modo-movil .mic-sec-boton { display: none; }
+.riel-sec-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.riel-sec-anillo { position: relative; display: block; width: 22px; height: 22px; flex: none; border-radius: 50%; }
+.riel-sec-anillo .mic-sec-cara { display: block; width: 22px; height: 22px; box-shadow: none; }
+.riel-sec-insignia { position: absolute; right: -6px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento);
+  display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--panel); }
+.riel-item .riel-sec-insignia svg { width: 8px; height: 8px; stroke-width: 2.6; }
+.riel-sec-item.grabando { color: var(--peligro); font-weight: 600; }
+.riel-sec-item.grabando .mic-sec-cara { box-shadow: 0 0 0 2px var(--peligro); }
+.riel-sec-item.grabando .riel-sec-insignia { background: var(--peligro); color: #fff; }
+.riel-sec-item.grabando .riel-sec-anillo::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--peligro); animation: sec-latir 1.4s ease-out infinite; pointer-events: none; }
+@keyframes sec-latir { from { transform: scale(.9); opacity: .5; } to { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .riel-sec-item.grabando .riel-sec-anillo::after { animation: none; opacity: .35; } }
+@media (max-width: 720px) {
+  .modo-movil .mic-sec { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); align-items: stretch; }
+  .modo-movil .mic-sec-grabando, .modo-movil .mic-sec-tostada { width: auto; max-width: none; }
+  /* con una charla abierta también se puede grabar desde la barra: la franja se tiene que ver */
+  .modo-movil .app.con-detalle .mic-sec { display: flex; }
+}
