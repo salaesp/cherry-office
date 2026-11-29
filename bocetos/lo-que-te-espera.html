@@ -1,0 +1,402 @@
+<title>Lo que te espera en la charla</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: qué hacer de ahora en más con todo lo que un agente deja en la charla esperando tu decisión (preguntas,
+   cambios en la oficina que propone la secretaría, propuestas de acción, flujos, delegaciones). Hoy casi todo eso se
+   muda a una columna a la derecha (oficina/ui/agente.js, bocetos/propuestas-al-costado.html), que tenía sentido para los
+   lotes del creador y queda raro para lo demás. Primero el relevamiento de qué va hoy al costado; después siete
+   maneras de tenerlo, varias rescatadas de bocetos descartados el 2026-11-29 (propuestas-en-la-charla.html,
+   propuestas-b-con-aviso.html). Las siete usan la misma charla para poder compararlas. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --marca: #c2410c; --marca-suave: #fdebe1; --foco: rgba(29,29,31,.07);
+  --crea: #2d7f86; --crea-suave: #e3f1f2; --preg: #a46a12; --preg-suave: #fbf2e2; --deleg: #5b5bb0; --deleg-suave: #ecebf8;
+  --mas: #3b7a4b; --menos: #b3362c;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta: 0 2px 6px rgba(20,18,15,.08), 0 18px 44px rgba(20,18,15,.18);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.08);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --preg: #e0a84a; --preg-suave: #352a18; --deleg: #a3a3f0; --deleg-suave: #26263d;
+  --mas: #6cbf80; --menos: #e0675d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.55); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.08);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --preg: #e0a84a; --preg-suave: #352a18; --deleg: #a3a3f0; --deleg-suave: #26263d;
+  --mas: #6cbf80; --menos: #e0675d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.55); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1120px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 24px; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0; text-wrap: balance; }
+h3 { font-size: 15px; margin: 22px 0 8px; }
+.intro { color: var(--suave); max-width: 74ch; margin: 0 0 14px; }
+.barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 22px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--fondo); padding: 8px 0; }
+.barra a, .barra button { font: inherit; font-size: 12.5px; height: 30px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: 15px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; text-decoration: none; }
+.barra .sep { flex: 1; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+
+/* relevamiento */
+.tabla-env { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 640px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); font-weight: 600; background: var(--panel-2); }
+tr:last-child td { border-bottom: 0; }
+td small { color: var(--tenue); display: block; font-size: 11.5px; }
+.chip { display: inline-block; font-size: 11px; border-radius: 10px; padding: 0 7px; border: 1px solid var(--linea-fuerte); white-space: nowrap; }
+.chip.si { border-color: transparent; background: var(--crea-suave); color: var(--crea); }
+.chip.no { border-color: transparent; background: var(--marca-suave); color: var(--marca); }
+.chip.ya { border-color: transparent; background: var(--preg-suave); color: var(--preg); }
+.nota-pie { font-size: 12.5px; color: var(--suave); max-width: 80ch; margin: 6px 0 30px; }
+
+/* alternativas */
+.alt { margin: 0 0 34px; padding: 0 0 30px; border-bottom: 1px dashed var(--linea-fuerte); scroll-margin-top: 56px; }
+.alt:last-of-type { border-bottom: 0; }
+.alt-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 4px; }
+.num { font-weight: 700; font-size: 13px; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--acento); color: var(--sobre-acento); flex: none; }
+.rescata { font-size: 11.5px; color: var(--suave); border: 1px dashed var(--linea-fuerte); border-radius: 10px; padding: 0 8px; }
+.que { color: var(--suave); max-width: 80ch; margin: 0 0 8px; font-size: 13.5px; }
+.reparto { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; font-size: 12px; }
+.reparto span { border-radius: 10px; padding: 1px 8px; background: var(--panel); border: 1px solid var(--linea); }
+.reparto b { font-weight: 600; }
+.pros { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; font-size: 13px; max-width: 920px; }
+.pros span { display: flex; gap: 6px; min-width: 0; flex: 1 1 300px; }
+.pros b { flex: none; }
+.pros .mas b { color: var(--mas); } .pros .menos b { color: var(--menos); }
+.cel-nota { font-size: 12.5px; color: var(--suave); margin: 8px 0 0 2px; max-width: 80ch; }
+.cel-nota b { color: var(--texto); font-weight: 600; }
+
+/* ---------- la app ---------- */
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.chico { width: 13px; height: 13px; }
+.app { background: var(--panel); border: 1px solid var(--linea); box-shadow: var(--sombra); overflow: hidden; position: relative; display: flex; flex-direction: column; border-radius: var(--radio); height: 560px; max-width: 980px; }
+.cab { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--linea); flex: none; min-width: 0; }
+.cara { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #f0cf78, #b9822f); box-shadow: 0 0 0 1px var(--linea); flex: none; }
+.cab .nom { min-width: 0; flex: 1; }
+.cab .nom b { display: block; font-size: 13.5px; line-height: 1.2; }
+.cab .nom small { display: block; font-size: 11.5px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra-ch { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--linea); min-height: 40px; flex: none; min-width: 0; }
+.barra-ch .tit { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.aviso { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1.5px solid var(--preg); color: var(--preg); background: var(--preg-suave); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; flex: none; white-space: nowrap; }
+.aviso.crea { border-color: var(--crea); color: var(--crea); background: var(--crea-suave); }
+.cuerpo { flex: 1; min-height: 0; display: flex; min-width: 0; }
+.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.msgs { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+.msgs > * { flex: none; }
+.burbuja { max-width: 80%; padding: 7px 11px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 12.8px; line-height: 1.42; align-self: flex-start; }
+.burbuja.mia { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.pasos { font-size: 11px; color: var(--tenue); margin: 2px 0 -3px 2px; }
+.redactar { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--linea); flex: none; position: relative; }
+.redactar .fila-campo { display: flex; align-items: flex-end; gap: 6px; }
+.campo { flex: 1; min-width: 0; min-height: 34px; border: 1px solid var(--linea-fuerte); border-radius: 17px; padding: 7px 12px; font-size: 12.8px; color: var(--tenue); background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.redondo { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--acento); color: var(--sobre-acento); display: inline-grid; place-items: center; flex: none; }
+.redondo.claro { background: transparent; color: var(--suave); border: 1px solid var(--linea-fuerte); }
+.redondo.num-esp { width: auto; padding: 0 11px; border-radius: 17px; background: var(--preg-suave); color: var(--preg); border: 1.5px solid var(--preg); font-size: 12px; font-weight: 600; gap: 5px; display: inline-flex; align-items: center; cursor: pointer; }
+
+/* columna derecha */
+.lado { flex: 0 0 236px; border-left: 1px solid var(--linea); background: var(--panel-2); padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; min-width: 0; }
+.lado.ancho { flex-basis: 290px; background: var(--panel); }
+.lado-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 6px; font-weight: 600; font-size: 13px; }
+.lado-cab .x { color: var(--tenue); display: inline-grid; }
+.lado h4 { margin: 8px 0 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; display: flex; justify-content: space-between; }
+.fila-l { display: flex; flex-direction: column; padding: 5px 7px; border-radius: 6px; min-width: 0; }
+.fila-l b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila-l small { color: var(--tenue); font-size: 11px; }
+.fila-l.act { background: var(--foco); }
+.esp-sec { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 6px; display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; }
+.esp-sec h4 { margin: 2px 4px 4px; color: var(--preg); }
+.esp-f { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: 7px; min-width: 0; cursor: pointer; }
+.esp-f:hover { background: var(--foco); }
+.esp-f .t { min-width: 0; flex: 1; }
+.esp-f .t b { display: block; font-weight: 500; font-size: 12.3px; line-height: 1.3; }
+.esp-f .t small { color: var(--tenue); font-size: 11px; }
+.punto { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; }
+.punto.crea { background: var(--crea-suave); color: var(--crea); }
+.punto.preg { background: var(--preg-suave); color: var(--preg); }
+.punto.deleg { background: var(--deleg-suave); color: var(--deleg); }
+
+/* tarjetas (como .tj de oficina/ui/tarjetas.css) */
+.tj { align-self: stretch; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; max-width: 560px; }
+.tj.apagada { opacity: .55; }
+.tj.brilla { box-shadow: 0 0 0 3px var(--marca); }
+.tj-cab { display: flex; align-items: center; gap: 6px; padding: 8px 11px 0; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.tj-cab .est { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--tenue); }
+.tj.crea .tj-cab { color: var(--crea); } .tj.preg .tj-cab { color: var(--preg); } .tj.deleg .tj-cab { color: var(--deleg); }
+.tj-cuerpo { padding: 4px 11px 9px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.tj-tit { font-weight: 600; font-size: 13px; line-height: 1.35; }
+.tj-fila { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 5px 7px; border-radius: 7px; background: var(--panel-2); }
+.tj-fila .t { min-width: 0; flex: 1; }
+.tj-fila b { font-weight: 600; display: block; }
+.tj-fila small { color: var(--suave); font-size: 11.5px; display: block; }
+.tj-fila input { margin: 3px 0 0; accent-color: var(--crea); }
+.tj-op { display: block; text-align: left; width: 100%; border: 1px solid var(--linea-fuerte); background: var(--panel); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12.5px; color: var(--texto); cursor: pointer; }
+.tj-op small { display: block; color: var(--suave); font-size: 11.5px; }
+.tj-op:hover { border-color: var(--preg); }
+.tj-nota { font-size: 11.5px; color: var(--tenue); }
+.tj-pie { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; align-items: center; padding: 6px 11px; border-top: 1px solid var(--linea); background: var(--panel-2); }
+.tj-pie .izq { margin-right: auto; font-size: 12px; color: var(--suave); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--suave); }
+.lado .tj-pie .btn.primario { flex: 1; }
+
+/* renglón en la charla (lo que hoy reemplaza a la tarjeta mientras está al costado) */
+.renglon { display: flex; align-items: center; gap: 7px; max-width: 560px; border: 1px solid var(--linea); border-radius: 18px; padding: 6px 12px; font-size: 12.5px; background: var(--panel); color: var(--texto); }
+.renglon span { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon small { color: var(--preg); font-weight: 600; font-size: 11.5px; flex: none; }
+.renglon.crea svg { color: var(--crea); } .renglon.preg svg { color: var(--preg); }
+
+/* resumen compacto de una tarjeta grande (alternativa 5) */
+.resumen { display: flex; align-items: center; gap: 9px; max-width: 560px; border: 1px solid var(--linea); border-radius: var(--radio); padding: 8px 10px; background: var(--panel); }
+.resumen .t { min-width: 0; flex: 1; }
+.resumen .t b { display: block; font-size: 12.8px; }
+.resumen .t small { color: var(--suave); font-size: 11.5px; }
+
+/* píldora para volver (alternativa 2) */
+.pildora { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 8px); display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--acento); color: var(--sobre-acento); font-size: 12px; font-weight: 500; box-shadow: var(--sombra-alta); white-space: nowrap; border: 0; cursor: pointer; }
+.chat .difuso { opacity: .35; }
+
+/* respuestas rápidas sobre el campo (alternativa 4) */
+.rapidas { display: flex; flex-direction: column; gap: 5px; }
+.rapidas .p { font-size: 12px; color: var(--preg); font-weight: 600; display: flex; align-items: center; gap: 5px; }
+.rapidas .ops { display: flex; flex-wrap: wrap; gap: 5px; }
+.rapidas .ops button { font: inherit; font-size: 12.3px; border: 1.5px solid var(--preg); background: var(--preg-suave); color: var(--texto); border-radius: 15px; padding: 3px 11px; cursor: pointer; }
+.marca-preg { font-size: 11.5px; color: var(--tenue); display: inline-flex; gap: 5px; align-items: center; margin-left: 2px; }
+
+/* desplegable / hoja sobre la charla (alternativas 3 y 6) */
+.pop { position: absolute; z-index: 4; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; box-shadow: var(--sombra-alta); padding: 8px; display: flex; flex-direction: column; gap: 6px; width: min(380px, calc(100% - 24px)); max-height: 72%; overflow: auto; }
+.pop .pop-tit { font-size: 12px; font-weight: 600; color: var(--suave); padding: 2px 4px; display: flex; justify-content: space-between; }
+.pop.arriba { top: 84px; right: 12px; }
+.pop.abajo { bottom: 62px; right: 12px; }
+.pop .tj { max-width: none; }
+
+/* bloque «Para decidir» al final de la respuesta (alternativa 7) */
+.decidir { align-self: stretch; max-width: 560px; border: 1.5px solid var(--linea-fuerte); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.decidir-cab { display: flex; align-items: center; gap: 6px; padding: 8px 11px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--linea); }
+.decidir-cab small { margin-left: auto; color: var(--tenue); font-weight: 500; }
+.decidir-f { display: flex; gap: 9px; padding: 8px 11px; border-bottom: 1px solid var(--linea); align-items: flex-start; }
+.decidir-f input { margin: 3px 0 0; accent-color: var(--acento); }
+.decidir-f .t { flex: 1; min-width: 0; }
+.decidir-f .t b { display: block; font-size: 12.8px; font-weight: 500; }
+.decidir-f .t small { color: var(--suave); font-size: 11.5px; display: block; }
+.decidir-f .tipo { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.decidir-f .tipo.crea { color: var(--crea); } .decidir-f .tipo.deleg { color: var(--deleg); }
+.decidir-pie { display: flex; gap: 5px; justify-content: flex-end; padding: 7px 11px; background: var(--panel-2); align-items: center; }
+.decidir-pie .izq { margin-right: auto; font-size: 11.5px; color: var(--tenue); }
+
+@media (max-width: 720px) {
+  .app { height: 600px; }
+  .lado { display: none; }
+  .alt[data-lado-movil] .lado { display: flex; position: absolute; inset: 88px 0 0 auto; width: 86%; box-shadow: var(--sombra-alta); z-index: 3; }
+}
+</style>
+
+<div class="pagina">
+  <h1>Lo que te espera en la charla: cómo tenerlo de ahora en más</h1>
+  <p class="intro">La columna de la derecha se pensó para los lotes de cambios que propone la secretaría. Hoy se lleva todo lo que espera tu decisión, y para una pregunta o una cuenta regresiva queda raro. Primero, qué se muda hoy al costado. Después, siete maneras de tenerlo, todas con la misma charla para poder compararlas.</p>
+
+  <nav class="barra" aria-label="Ir a">
+    <a href="#hoy">Qué va hoy al costado</a>
+    <a href="#a1">1</a><a href="#a2">2</a><a href="#a3">3</a><a href="#a4">4</a><a href="#a5">5</a><a href="#a6">6</a><a href="#a7">7</a>
+    <span class="sep"></span>
+    <button type="button" id="tema">Claro / oscuro</button>
+  </nav>
+
+  <section id="hoy" class="alt">
+    <h2>Qué va hoy al costado</h2>
+    <p class="que">Todo lo que «te espera» se abre solo en la columna de la derecha y en la charla queda un renglón. Hay cinco tipos, y algunos tienen varios estados que esperan:</p>
+    <div class="tabla-env"><table>
+      <thead><tr><th>Qué es</th><th>Cuándo espera</th><th>Qué hacés</th><th>¿Tiene sentido al costado?</th></tr></thead>
+      <tbody>
+        <tr><td><b>Cambios en la oficina</b><small>la secretaría propone agentes, tareas, flujos, permisos (el creador)</small></td><td>en lista, en borrador o con error</td><td>Aprobar las N · Descartar · Propuestas ›</td><td><span class="chip si">Sí</span><small>son lotes largos, con diferencias para revisar</small></td></tr>
+        <tr><td><b>Pregunta</b><small>el agente te da opciones</small></td><td>abierta</td><td>Tocar una opción o escribir</td><td><span class="chip ya">Ya volvió a la charla</span><small>se contesta en la charla (cambio de recién)</small></td></tr>
+        <tr><td><b>Propuesta de acción</b><small>mandar un mail, crear un evento, cambiar una planilla</small></td><td>pendiente</td><td>Descartar · Corregir · «Mandar el mail»</td><td><span class="chip">Depende</span><small>«Corregir» escribe en el campo de la charla; la planilla con antes y después es grande</small></td></tr>
+        <tr><td><b>Delegación</b><small>pasarle algo a un colega</small></td><td>propuesta<br>«Empieza en 10 s»</td><td>Pasárselo · Descartar<br>Deshacer · Empezar ya</td><td><span class="chip no">No</span><small>la cuenta regresiva es para deshacer al toque: que se vaya al costado es lo peor</small></td></tr>
+        <tr><td><b>Flujo</b><small>arrancar un flujo o un paso tuyo en una corrida</small></td><td>propuesta<br>«Empieza en 10 s»<br>te toca un paso</td><td>Arrancarlo · Descartar<br>Deshacer · Empezar ya<br>Aprobar · Pedir cambios · Hecho</td><td><span class="chip">Depende</span><small>arrancarlo: chico. Te toca un paso: puede llegar días después, cuando ya no mirás esa charla</small></td></tr>
+      </tbody>
+    </table></div>
+    <p class="nota-pie">Además: la columna se abre sola con cada propuesta nueva y tapa los detalles (charlas, tareas, archivos). Si se cierra, en la charla queda solo el renglón, que te manda a volver a abrirla. Las propuestas que descartaste hoy (algunas sí sirven): <i>la tarjeta baja con la charla</i>, <i>un botón con número junto al campo</i>, <i>una píldora para volver</i> y <i>el aviso arriba que despliega</i>.</p>
+  </section>
+
+  <div id="alts"></div>
+</div>
+
+<script>
+(function () {
+  var P = {
+    chispa: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+    bombilla: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
+    flecha: 'M5 12h14M13 6l6 6-6 6', enviar: 'M12 19V5M6 11l6-6 6 6', clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1',
+    cerrar: 'M6 6l12 12M18 6L6 18', abajo: 'M7 10l5 5 5-5', arriba: 'M7 14l5-5 5 5', reloj: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+    persona: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', llave: 'M15 7a3 3 0 1 1-2.1 5.1L6 19H4v-2l6.9-6.9A3 3 0 0 1 15 7z',
+    ok: 'M5 12l5 5 9-10', mas: 'M12 5v14M5 12h14'
+  };
+  function ic(n, c) { return '<svg class="i' + (c ? ' ' + c : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; }
+  var esc = function (s) { return s; };
+
+  /* ---- la misma charla en las siete ---- */
+  var M1 = '<div class="burbuja mia">Quiero hacer cosas en OpenSCAD: sumá a alguien que modele, y que Sofía me haga un boceto del soporte del monitor.</div>' +
+    '<div class="pasos">2 pasos · Usó Hq: proponer cambios, delegar</div>' +
+    '<div class="burbuja">Te propongo sumar a Tomás para modelar piezas en OpenSCAD. OpenSCAD no está instalado en esta máquina: va en la misma propuesta. Y le paso el boceto a Sofía.</div>';
+  var M2 = '<div class="burbuja">Una cosa más para arrancar:</div>';
+
+  function cambios(o) {
+    o = o || {};
+    return '<div class="tj crea' + (o.apagada ? ' apagada' : '') + '"><div class="tj-cab">' + ic('chispa', 'chico') + 'Cambios en la oficina · 2<span class="est">' + (o.est || '') + '</span></div>' +
+      '<div class="tj-cuerpo">' +
+      '<div class="tj-fila">' + (o.casillas ? '<input type="checkbox" checked>' : '') + ic('persona', 'chico') + '<div class="t"><b>Nuevo agente: Tomás</b><small>Diseño 3D · modela piezas para imprimir en OpenSCAD y entrega el STL</small></div></div>' +
+      '<div class="tj-fila">' + (o.casillas ? '<input type="checkbox" checked>' : '') + ic('llave', 'chico') + '<div class="t"><b>Instalar OpenSCAD 2021.01</b><small>para que Tomás pueda renderizar y exportar</small></div></div>' +
+      '</div><div class="tj-pie"><button class="btn fantasma">Propuestas ›</button><button class="btn fantasma">Descartar</button><button class="btn primario">Aprobar las 2</button></div></div>';
+  }
+  function deleg(o) {
+    o = o || {};
+    return '<div class="tj deleg"><div class="tj-cab">' + ic('flecha', 'chico') + 'Le pasó a Sofía<span class="est">' + ic('reloj', 'chico') + ' Empieza en 8 s</span></div>' +
+      '<div class="tj-cuerpo"><div class="tj-tit">Boceto del soporte para el monitor</div></div>' +
+      '<div class="tj-pie"><button class="btn">Deshacer</button><button class="btn primario">Empezar ya</button></div></div>';
+  }
+  function pregunta(o) {
+    o = o || {};
+    return '<div class="tj preg"><div class="tj-cab">' + ic('bombilla', 'chico') + 'Te pregunta</div>' +
+      '<div class="tj-cuerpo"><div class="tj-tit">¿Qué pieza hacemos primero?</div>' +
+      '<button class="tj-op">Soporte del monitor<small>la que va a bocetar Sofía</small></button>' +
+      '<button class="tj-op">Caja para el router</button>' +
+      '<button class="tj-op">Te la describo</button>' +
+      '<div class="tj-nota">Tocá una opción o contestale con tus palabras.</div></div></div>';
+  }
+  function renglon(cls, icono, txt, est) {
+    return '<div class="renglon ' + cls + '">' + ic(icono, 'chico') + '<span>' + txt + '</span><small>' + (est || 'Te espera') + '</small></div>';
+  }
+  function campo(extra, boton) {
+    return '<div class="redactar">' + (extra || '') + '<div class="fila-campo"><span class="redondo claro">' + ic('clip') + '</span><span class="campo">Escribile a Secretaría…</span>' + (boton || '') + '<span class="redondo">' + ic('enviar') + '</span></div></div>';
+  }
+  function detalles(arriba) {
+    return '<aside class="lado"><div class="lado-cab">Detalles <span class="x">' + ic('cerrar') + '</span></div>' + (arriba || '') +
+      '<h4>Charlas <span>Ver todas</span></h4><div class="fila-l act"><b>Diseño en 3D para imprimir</b><small>ahora</small></div><div class="fila-l"><b>Agenda de la semana</b><small>ayer</small></div>' +
+      '<h4>Tareas</h4><div class="fila-l"><b>Resumen de mails a la mañana</b><small>todos los días · 8:30</small></div>' +
+      '<h4>Archivos</h4><div class="fila-l"><b>pendientes-diciembre.md</b><small>hace 2 días</small></div></aside>';
+  }
+  function columna(titulo, cont) {
+    return '<aside class="lado ancho"><div class="lado-cab">' + titulo + ' <span class="x">' + ic('cerrar') + '</span></div>' + cont + '</aside>';
+  }
+  function app(o) {
+    return '<div class="app">' +
+      '<div class="cab"><span class="cara"></span><div class="nom"><b>Secretaría</b><small>Secretaria personal de agenda y mensajes</small></div></div>' +
+      '<div class="barra-ch"><span class="tit">Diseño en 3D para imprimir</span>' + (o.aviso || '') + '</div>' +
+      '<div class="cuerpo"><div class="chat"><div class="msgs">' + o.msgs + '</div>' + (o.campo || campo()) + (o.pop || '') + '</div>' + (o.lado === undefined ? detalles() : o.lado) + '</div></div>';
+  }
+
+  var ALTS = [
+    { titulo: 'Por tipo: al costado solo los lotes del creador',
+      que: 'La regla de hoy, completa. En la charla, entero, todo lo que se resuelve al toque o se contesta escribiendo: preguntas, cuentas regresivas, delegaciones, flujos y acciones chicas. A la columna van solo los cambios en la oficina, que son lotes largos con diferencias. Se abre sola, como hoy, pero solo para eso.',
+      reparto: [['Charla', 'preguntas, delegaciones, flujos, acciones'], ['Costado', 'cambios del creador']],
+      mas: 'Es el menor cambio: ajustar la lista de lo que se muda. La cuenta regresiva deja de esconderse.',
+      menos: 'Siguen conviviendo dos lugares, y hay que acordarse de cuál va dónde. Una planilla grande queda en la charla.',
+      cel: 'Igual que hoy: los cambios del creador salen en una hoja desde abajo y el resto queda en la charla.',
+      app: function () { return app({ aviso: '<button class="aviso crea">' + ic('chispa', 'chico') + '2 cambios</button>',
+        msgs: M1 + renglon('crea', 'chispa', 'Nuevo agente: Tomás y 1 más', 'En la columna') + deleg() + M2 + pregunta(),
+        lado: columna('2 cambios en la oficina', cambios()) }); } },
+
+    { titulo: 'Todo en la charla, y una píldora para volver',
+      que: 'No hay columna: cada tarjeta queda entera donde la dejó el agente, como cualquier mensaje. Si seguís hablando y lo que espera se va para arriba, aparece una píldora sobre el campo («3 te esperan más arriba») que te lleva hasta ahí. Los detalles nunca se tapan.',
+      rescata: 'Rescata «una píldora para volver» (propuestas-en-la-charla)',
+      reparto: [['Charla', 'todo'], ['Costado', 'solo detalles']],
+      mas: 'Un solo lugar y una sola regla. Lo que propuso el agente queda con el contexto de por qué lo propuso.',
+      menos: 'Un lote largo del creador ocupa mucha charla. La píldora solo ayuda si mirás esa charla.',
+      cel: 'Igual que en la compu: la píldora queda sobre el campo y no hay hojas.',
+      app: function () { return app({
+        msgs: '<div class="difuso">' + M1 + cambios() + deleg() + M2 + pregunta() + '</div>' +
+          '<div class="burbuja mia">¿Tomás también puede hacer piezas con medidas que le paso en una foto?</div>' +
+          '<div class="burbuja">Sí, si en la foto se ven las medidas. Si no, te pregunta las que falten antes de modelar.</div>',
+        campo: campo('<button class="pildora">' + ic('arriba', 'chico') + '3 te esperan más arriba</button>') }); } },
+
+    { titulo: 'Todo en la charla, con un botón con número junto al campo',
+      que: 'Las tarjetas quedan enteras en la charla. Junto al campo hay un botón «3» con todo lo que espera en esta charla. Al tocarlo se despliega una lista encima del campo, con las tarjetas para resolverlas sin ir a buscarlas. Nada se abre solo.',
+      rescata: 'Rescata «un botón con número junto al campo» (propuestas-en-la-charla y propuestas-b)',
+      reparto: [['Charla', 'todo'], ['Junto al campo', 'el número y la lista a pedido']],
+      mas: 'Lo pendiente está siempre a mano, justo donde escribís. La columna de detalles nunca cambia.',
+      menos: 'Un botón más junto al campo. El desplegable repite tarjetas que también están en la charla.',
+      cel: 'El número va junto al campo y la lista sale como hoja desde abajo.',
+      app: function () { return app({
+        msgs: M1 + cambios() + deleg() + M2 + pregunta(),
+        campo: campo('', '<button class="redondo num-esp">' + ic('chispa', 'chico') + '3</button>'),
+        pop: '<div class="pop abajo"><div class="pop-tit">3 te esperan en esta charla <span>' + ic('cerrar', 'chico') + '</span></div>' + deleg() + renglon('preg', 'bombilla', '¿Qué pieza hacemos primero?') + renglon('crea', 'chispa', 'Nuevo agente: Tomás y 1 más') + '</div>' }); } },
+
+    { titulo: 'La pregunta va en el campo',
+      que: 'Una pregunta abierta no es una tarjeta: sus opciones salen como respuestas rápidas arriba del campo, porque contestarla es escribir. Tocás una o escribís lo tuyo. En la charla queda la pregunta como texto del agente. Las propuestas (cambios, delegaciones, flujos, acciones) quedan enteras en la charla.',
+      reparto: [['Arriba del campo', 'la pregunta abierta'], ['Charla', 'propuestas'], ['Costado', 'solo detalles']],
+      mas: 'Lo que hay que contestar está justo donde contestás, aunque la charla siga. Se lee como una conversación.',
+      menos: 'Con varias preguntas a la vez hay que elegir cuál va en el campo. Las opciones largas no entran como botones.',
+      cel: 'Las respuestas rápidas se deslizan de costado arriba del teclado, como en WhatsApp Business.',
+      app: function () { return app({
+        msgs: M1 + cambios() + deleg() + '<div class="burbuja">Una cosa más para arrancar: ¿qué pieza hacemos primero?</div><span class="marca-preg">' + ic('bombilla', 'chico') + 'Te espera la respuesta: abajo, en el campo</span>',
+        campo: campo('<div class="rapidas"><span class="p">' + ic('bombilla', 'chico') + '¿Qué pieza hacemos primero?</span><div class="ops"><button>Soporte del monitor</button><button>Caja para el router</button><button>Te la describo…</button></div></div>') }); } },
+
+    { titulo: 'Corto en la charla, el detalle al costado solo si lo pedís',
+      que: 'Cada cosa queda en la charla. Lo chico va entero (pregunta, cuenta regresiva, delegación). Lo grande, un lote del creador o una planilla con antes y después, va como un resumen con los botones principales y «Ver detalle». El detalle se abre al costado como un archivo, nunca solo.',
+      reparto: [['Charla', 'todo, lo grande resumido'], ['Costado', 'el detalle, a pedido']],
+      mas: 'La columna se usa para lo que sirve (leer algo largo) y no salta sola. Se puede aprobar sin abrir el detalle.',
+      menos: 'Aprobar sin ver el detalle es más fácil, y eso es bueno y malo. El resumen tiene que estar bien escrito.',
+      cel: 'El resumen queda en la charla y «Ver detalle» abre una hoja.',
+      app: function () { return app({
+        msgs: M1 + '<div class="resumen brilla-no"><span class="punto crea">' + ic('chispa', 'chico') + '</span><div class="t"><b>2 cambios en la oficina</b><small>Nuevo agente: Tomás · Instalar OpenSCAD</small></div><button class="btn">Ver detalle</button><button class="btn primario">Aprobar las 2</button></div>' + deleg() + M2 + pregunta(),
+        lado: columna('Detalle · 2 cambios', cambios()) }); } },
+
+    { titulo: '«Te espera» arriba de los detalles',
+      que: 'La columna de la derecha no se reemplaza nunca. Arriba de Detalles aparece una sección «Te espera», con una fila por cosa pendiente de esta charla, sin importar cuándo llegó. Tocar una fila te lleva a su tarjeta, que está entera en la charla. Sirve sobre todo para el paso de un flujo que llega días después.',
+      rescata: 'Rescata «el aviso arriba» (propuestas-b), pero como lista fija y no desplegable',
+      reparto: [['Charla', 'todo'], ['Costado', 'índice de lo que espera, arriba de detalles']],
+      mas: 'De un vistazo ves todo lo pendiente de la charla, también lo viejo. No se tapan los detalles.',
+      menos: 'Repite: la fila y la tarjeta dicen lo mismo. Con la columna cerrada, no lo ves.',
+      cel: 'En «Detalles» la sección sale primero, y el botón Detalles lleva el número.',
+      app: function () { return app({
+        msgs: M1 + cambios() + deleg() + M2 + pregunta(),
+        lado: detalles('<div class="esp-sec"><h4>Te espera · 3</h4>' +
+          '<div class="esp-f"><span class="punto deleg">' + ic('flecha', 'chico') + '</span><div class="t"><b>Boceto del soporte → Sofía</b><small>empieza en 8 s</small></div></div>' +
+          '<div class="esp-f"><span class="punto preg">' + ic('bombilla', 'chico') + '</span><div class="t"><b>¿Qué pieza hacemos primero?</b><small>pregunta</small></div></div>' +
+          '<div class="esp-f"><span class="punto crea">' + ic('chispa', 'chico') + '</span><div class="t"><b>Nuevo agente: Tomás y 1 más</b><small>cambios en la oficina</small></div></div></div>') }); } },
+
+    { titulo: 'Un solo bloque «Para decidir» al final de la respuesta',
+      que: 'Lo que propone el agente en un turno no queda repartido en tarjetas: va en un bloque al final de su respuesta, con una casilla por cosa y un botón para aprobar lo marcado. Las preguntas van aparte, como texto con opciones. La cuenta regresiva queda fuera del bloque, porque se hace sola.',
+      reparto: [['Charla', 'un bloque por turno + la pregunta'], ['Costado', 'solo detalles']],
+      mas: 'Decidís todo de una, y con las casillas aprobás una parte sin descartar el resto. Ocupa poco.',
+      menos: 'Las acciones con mucho detalle (un mail, una planilla) necesitan desplegarse dentro del bloque. Es la forma más nueva y hay que construirla.',
+      cel: 'El bloque va igual en la charla y el botón ocupa todo el ancho.',
+      app: function () { return app({
+        msgs: M1 + deleg() +
+          '<div class="decidir"><div class="decidir-cab">' + ic('chispa', 'chico') + 'Para decidir<small>2 de 2 marcadas</small></div>' +
+          '<div class="decidir-f"><input type="checkbox" checked><div class="t"><span class="tipo crea">Nuevo agente</span><b>Tomás · diseño 3D</b><small>modela piezas en OpenSCAD y entrega el STL</small></div></div>' +
+          '<div class="decidir-f"><input type="checkbox" checked><div class="t"><span class="tipo crea">Permiso</span><b>Instalar OpenSCAD 2021.01</b><small>para renderizar y exportar</small></div></div>' +
+          '<div class="decidir-pie"><span class="izq">o decile qué cambiar</span><button class="btn fantasma">Descartar todo</button><button class="btn primario">Aprobar las 2</button></div></div>' +
+          M2 + pregunta() }); } }
+  ];
+
+  var cont = document.getElementById('alts');
+  cont.innerHTML = ALTS.map(function (a, i) {
+    return '<section class="alt" id="a' + (i + 1) + '">' +
+      '<div class="alt-cab"><span class="num">' + (i + 1) + '</span><h2>' + a.titulo + '</h2>' + (a.rescata ? '<span class="rescata">' + a.rescata + '</span>' : '') + '</div>' +
+      '<p class="que">' + a.que + '</p>' +
+      '<div class="reparto">' + a.reparto.map(function (r) { return '<span><b>' + r[0] + ':</b> ' + r[1] + '</span>'; }).join('') + '</div>' +
+      '<div class="pros"><span class="mas"><b>+</b>' + a.mas + '</span><span class="menos"><b>−</b>' + a.menos + '</span></div>' +
+      a.app() +
+      '<p class="cel-nota"><b>En el celular:</b> ' + a.cel + '</p></section>';
+  }).join('');
+
+  /* cada charla arranca abajo de todo, como en la app */
+  [].forEach.call(document.querySelectorAll('.msgs'), function (m) { m.scrollTop = m.scrollHeight; });
+
+  var tema = document.getElementById('tema');
+  tema.addEventListener('click', function () {
+    var r = document.documentElement, osc = r.getAttribute('data-theme') ? r.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    r.setAttribute('data-theme', osc ? 'light' : 'dark');
+  });
+})();
+</script>
