@@ -941,6 +941,8 @@
         sug.appendChild(h('button.chip.sug-tareas', { title: 'Repasar la charla y convertir lo pendiente en tareas (para ' + a.nombre + ' o para otros)',
           onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('reloj'), '¿Sacamos tareas de esta charla?'));
       }
+      /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
+      cuerpo.scrollTop = cuerpo.scrollHeight;
     }
 
     var leyendo = false;
