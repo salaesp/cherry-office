@@ -57,6 +57,16 @@ describe('Programacion: lógica pura de horarios', () => {
     expect(iso(p)).toBe(iso(f('2026-11-15T08:00:00-03:00')))
   })
 
+  test('trimestral: días del mes solo en ciertos meses (y el último día si el mes no lo tiene)', () => {
+    const t = tarea({ dias: [], diasMes: [1], meses: [1, 4, 7, 10] })
+    expect(iso(Programacion.proxima(t, f('2026-11-29T10:00:00-03:00'), 'UTC'))).toBe(iso(f('2027-01-01T08:00:00-03:00')))
+    expect(iso(Programacion.proxima(t, f('2027-01-01T08:00:00-03:00'), 'UTC'))).toBe(iso(f('2027-04-01T08:00:00-03:00')))
+    expect(iso(Programacion.anterior(t, f('2026-11-29T10:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-10-01T08:00:00-03:00')))
+    const anual = tarea({ dias: [], diasMes: [31], meses: [2] })
+    expect(iso(Programacion.proxima(anual, f('2026-11-29T10:00:00-03:00'), 'UTC'))).toBe(iso(f('2027-02-28T08:00:00-03:00')))
+    expect(iso(Programacion.proxima(anual, f('2027-02-28T08:00:00-03:00'), 'UTC'))).toBe(iso(f('2028-02-29T08:00:00-03:00')))
+  })
+
   test('sin zona usa la del sistema', () => {
     const t = tarea({ zona: undefined })
     const desde = f('2026-11-13T00:00:00Z')
@@ -216,6 +226,9 @@ describe('Tareas: validación y formato del modelo', () => {
     expect(valida(tarea({ dias: [], diasMes: [1, 15] }))).toBe(true)
     for (const diasMes of [[0], [32], [1, 1]]) expect(valida(tarea({ dias: [], diasMes })), JSON.stringify(diasMes)).toBe(false)
     expect(valida(tarea({ dias: [1], diasMes: [1] })), 'semana y mes a la vez').toBe(false)
+    expect(valida(tarea({ dias: [], diasMes: [1], meses: [1, 4, 7, 10] }))).toBe(true)
+    for (const meses of [[], [0], [13], [4, 4]]) expect(valida(tarea({ dias: [], diasMes: [1], meses })), JSON.stringify(meses)).toBe(false)
+    expect(valida(tarea({ meses: [1] })), 'meses con días de la semana').toBe(false)
     expect(valida(tarea({ dias: [], diasMes: [1], fecha: '2026-11-20' })), 'única con días del mes').toBe(false)
     // una sola vez
     expect(valida(tarea({ dias: [], fecha: '2026-11-20' }))).toBe(true)
