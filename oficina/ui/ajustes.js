@@ -465,8 +465,9 @@ App.Ajustes = (function () {
       { valor: 'claude-code', titulo: 'Claude Code', sub: 'Con tu suscripción de Claude. Tiene todo: conectores de claude.ai, tus skills y MCP, el medidor del plan.' },
       { valor: 'opencode', titulo: 'OpenCode', sub: 'Con la clave de un proveedor (OpenRouter, OpenAI…) y el modelo que elijas. Sin conectores de claude.ai ni medidor del plan.' },
     ], alCambiar: function (v) { guardar({ tipo: v }, v === 'opencode' ? 'Los agentes van a correr con OpenCode' : 'Los agentes van a correr con Claude Code').then(pintarDetalle); } });
-    /* un modelo por nivel: lo que la app llama haiku, sonnet y opus (en la ficha de cada agente, en cada charla y en
-       Ajustes › Modelos) usa el de su nivel. Sugerencias de la lista de OpenRouter (los que usan herramientas). */
+    /* un modelo por nivel y por motor: lo que se elige en la app (en la ficha de cada agente, en cada charla y en
+       Ajustes › Modelos) es Rápido, Equilibrado, Potente o Por defecto, y cada motor lo traduce con su tabla. Con OpenCode,
+       sugerencias de la lista de OpenRouter (los que usan herramientas). */
     var notasNivel = {};
     var lista = h('datalist', { id: 'motor-modelos' });
     var listaCargada = false;
@@ -482,10 +483,22 @@ App.Ajustes = (function () {
       }).catch(function () { listaCargada = false; });
     }
     var NIVELES_MOTOR = [
-      { nivel: 'haiku', titulo: 'Rápido', bajada: 'Donde la app dice Haiku: cosas simples y procesos de fondo baratos.' },
-      { nivel: 'sonnet', titulo: 'Equilibrado', bajada: 'Donde dice Sonnet (y «por defecto»): el de casi todo.' },
-      { nivel: 'opus', titulo: 'Potente', bajada: 'Donde dice Opus: trabajos difíciles. El que más gasta.' },
+      { nivel: 'rapido', titulo: 'Rápido', bajada: 'Cosas simples y procesos de fondo baratos.' },
+      { nivel: 'equilibrado', titulo: 'Equilibrado', bajada: 'El de casi todo (y «por defecto» con OpenCode).' },
+      { nivel: 'potente', titulo: 'Potente', bajada: 'Trabajos difíciles. El que más gasta.' },
     ];
+    /* con Claude Code: qué modelo de Claude es cada nivel (un alias como haiku, sonnet u opus, o un id completo) */
+    var CLAUDE_POR_DEFECTO = { rapido: 'haiku', equilibrado: 'sonnet', potente: 'opus' };
+    var listaClaude = h('datalist', { id: 'motor-modelos-claude' }, ['haiku', 'sonnet', 'opus', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'].map(function (x) { return h('option', { value: x }); }));
+    function campoNivelClaude(n) {
+      var actual = (m.claude || {})[n.nivel] || CLAUDE_POR_DEFECTO[n.nivel];
+      var i = h('input.campo', { value: actual, placeholder: CLAUDE_POR_DEFECTO[n.nivel], spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos-claude' });
+      i.addEventListener('change', function () {
+        var c = { claude: {} }; c.claude[n.nivel] = i.value.trim() || CLAUDE_POR_DEFECTO[n.nivel];
+        guardar(c, n.titulo + ': ' + c.claude[n.nivel]);
+      });
+      return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), i);
+    }
     function campoNivel(n) {
       var i = h('input.campo', { value: (m.modelos || {})[n.nivel] || '', placeholder: 'proveedor/modelo', spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos' });
       i.addEventListener('focus', cargarLista);
@@ -506,7 +519,12 @@ App.Ajustes = (function () {
     }
     function pintarDetalle() {
       detalle.textContent = '';
-      if (m.tipo !== 'opencode') return;
+      if (m.tipo !== 'opencode') {
+        App.add(detalle, h('div.aj-subtit', 'Modelos'), listaClaude,
+          h('div.ayuda', { style: { marginTop: 0 } }, 'Qué modelo de Claude usa cada nivel. «Por defecto» es el que tengas elegido en tu Claude Code.'));
+        NIVELES_MOTOR.forEach(function (n) { App.add(detalle, campoNivelClaude(n)); });
+        return;
+      }
       var prov = App.elegir({ forma: 'segmento', etiqueta: 'Proveedor', valor: m.proveedor, opciones: [
         { valor: 'openrouter', titulo: 'OpenRouter' }, { valor: 'openai', titulo: 'Compatible con OpenAI' }],
         alCambiar: function (v) { guardar({ proveedor: v }, 'Proveedor: ' + (v === 'openrouter' ? 'OpenRouter' : 'compatible con OpenAI')).then(pintarDetalle); } });
@@ -519,8 +537,7 @@ App.Ajustes = (function () {
         campo('bin', 'el de la app', ['Dónde está OpenCode', 'Vacío: el que instaló la app y, si no hay, el de tu compu. Solo para usar otro.']));
       var resultado = h('div.ayuda');
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
-        probar.disabled = true; resultado.textContent = 'Probando…';
-        resultado.textContent = 'Probando los tres modelos…';
+        probar.disabled = true; resultado.textContent = 'Probando los tres modelos…';
         api().post('/api/motor/probar', {}).then(function (r) {
           App.vaciar(resultado);
           (r.niveles || []).forEach(function (x) {

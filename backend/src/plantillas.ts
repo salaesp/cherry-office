@@ -299,6 +299,7 @@ export function anexarDecisiones(carpeta: string, decisiones: string[], fecha = 
 
 /** `.claude/agents/creador.md`: el agente especial de la recepción (plan §11). Se regenera antes de cada corrida.
  *  Es genérico: no nombra departamentos, agentes ni flujos concretos. */
+/** `modelo`: el de Claude Code (ya traducido del nivel; `inherit` = el que tenga Claude Code). */
 export function creadorMD(oficina: Oficina, modelo = 'sonnet'): string {
   const nombre = oficina.nombre.split(/\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/).filter((x) => x !== '').join(' ')
   return `---

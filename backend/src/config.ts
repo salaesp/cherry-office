@@ -26,11 +26,36 @@ export const esModoPermisos = (v: unknown): v is ModoPermisos => v === 'auto' ||
 export type ConectoresAgentes = 'todos' | 'por_agente'
 export const esConectoresAgentes = (v: unknown): v is ConectoresAgentes => v === 'todos' || v === 'por_agente'
 
+/** Los modelos de la app son NIVELES, no nombres de un proveedor: `rapido`, `equilibrado`, `potente` y `defecto` (el que
+ *  tenga el motor por su cuenta). Cada motor tiene su tabla (Ajustes › Motor de agentes): con Claude Code, por defecto,
+ *  rápido = haiku, equilibrado = sonnet y potente = opus (`motor.claude`); con OpenCode, un modelo del proveedor por nivel
+ *  (`motor.modelos`). Así se guarda lo mismo con los dos motores y cambiar de motor no rompe ningún agente.
+ *  Hasta el 30/11/2026 se guardaban los nombres de Claude (haiku, sonnet, opus, inherit): se siguen leyendo. */
+export type NivelModelo = 'rapido' | 'equilibrado' | 'potente'
+export type ModeloApp = NivelModelo | 'defecto'
+export const nivelesModelo: NivelModelo[] = ['rapido', 'equilibrado', 'potente']
+const nombresViejos: Record<string, ModeloApp> = { haiku: 'rapido', sonnet: 'equilibrado', opus: 'potente', inherit: 'defecto' }
+/** Un modelo de la app (nivel, `defecto` o un nombre viejo de Claude) → nivel o `defecto`; undefined si no es ninguno. */
+export function normalizarModelo(v: unknown): ModeloApp | undefined {
+  if (typeof v !== 'string') return undefined
+  const m = v.trim().toLowerCase()
+  if (m === 'rapido' || m === 'equilibrado' || m === 'potente' || m === 'defecto') return m
+  return nombresViejos[m]
+}
+/** El nivel de un modelo de la app (`defecto`, desconocido o undefined → equilibrado). Un id completo de Claude
+ *  (`claude-haiku-…`) cae en su nivel por el nombre. */
+export function nivelDe(modelo?: string): NivelModelo {
+  const n = normalizarModelo(modelo)
+  if (n && n !== 'defecto') return n
+  const m = (modelo ?? '').toLowerCase()
+  return m.includes('haiku') ? 'rapido' : m.includes('opus') ? 'potente' : 'equilibrado'
+}
+
 /** Modelos de los procesos que no son un agente de la oficina (clave `modelos` de config.json, toda la app).
  *  `creador`: el Creador de la recepción; `internos`: borradores de agente, fichas e imágenes de la biblioteca y síntesis
- *  de reuniones. `inherit` = el de Claude Code. (Hasta la 1.4 había `resumenes`, para los carteles: ya no usan IA.) */
+ *  de reuniones. (Hasta la 1.4 había `resumenes`, para los carteles: ya no usan IA.) */
 export type ClaveModelo = 'creador' | 'internos'
-export const modelosPorDefecto: Record<ClaveModelo, string> = { creador: 'sonnet', internos: 'sonnet' }
+export const modelosPorDefecto: Record<ClaveModelo, ModeloApp> = { creador: 'equilibrado', internos: 'equilibrado' }
 export const clavesModelo = Object.keys(modelosPorDefecto) as ClaveModelo[]
 export const modelosValidos = Validar.modelos
 
@@ -47,24 +72,22 @@ export const iaPorDefecto: PreferenciasIA = { esfuerzo: '', skills: 'resumidas',
 
 /** Quién corre los agentes (clave `motor` de config.json, toda la app; docs/plan-motores.md). `claude-code` = la
  *  suscripción de la persona; `opencode` = OpenCode con la clave de un proveedor (`secreto`: el nombre del secreto de
- *  Ajustes › Secretos que la tiene) y tres modelos del proveedor (`modelos`), uno por nivel: lo que en la app se elige
- *  como haiku (rápido y barato), sonnet (equilibrado) u opus (el más capaz) usa el modelo de ese nivel. */
+ *  Ajustes › Secretos que la tiene). Cada motor, un modelo por nivel: `claude` (alias o id de Claude) y `modelos` (ids
+ *  del proveedor de OpenCode). */
 export type TipoMotor = 'claude-code' | 'opencode'
 export type ProveedorMotor = 'openrouter' | 'openai'
-export type NivelModelo = 'haiku' | 'sonnet' | 'opus'
-export const nivelesModelo: NivelModelo[] = ['haiku', 'sonnet', 'opus']
-export type PreferenciasMotor = { tipo: TipoMotor; proveedor: ProveedorMotor; url: string; modelos: Record<NivelModelo, string>; secreto: string; bin: string }
-/** Lo que se guarda (solo lo que la persona cambió); `modelos` por nivel, también parcial. */
-export type MotorGuardado = Partial<Omit<PreferenciasMotor, 'modelos'>> & { modelos?: Partial<Record<NivelModelo, string>> }
+export type PreferenciasMotor = { tipo: TipoMotor; proveedor: ProveedorMotor; url: string; modelos: Record<NivelModelo, string>; claude: Record<NivelModelo, string>; secreto: string; bin: string }
+/** Lo que se guarda (solo lo que la persona cambió); las tablas por nivel, también parciales. */
+export type MotorGuardado = Partial<Omit<PreferenciasMotor, 'modelos' | 'claude'>> & { modelos?: Partial<Record<NivelModelo, string>>; claude?: Partial<Record<NivelModelo, string>> }
 export const motorPorDefecto: PreferenciasMotor = {
   tipo: 'claude-code', proveedor: 'openrouter', url: 'https://api.openai.com/v1', secreto: 'openrouter', bin: '',
   // precios parecidos a los de Haiku, Sonnet y Opus (por millón de tokens: 0,10/0,50 · 2/10 · 8/40)
-  modelos: { haiku: 'openai/gpt-6-luna', sonnet: 'openai/gpt-6.2-sol', opus: 'openai/gpt-6.2-astra' },
+  modelos: { rapido: 'openai/gpt-6-luna', equilibrado: 'openai/gpt-6.2-sol', potente: 'openai/gpt-6.2-astra' },
+  claude: { rapido: 'haiku', equilibrado: 'sonnet', potente: 'opus' },
 }
-/** El nivel de un modelo de la app (`haiku`, `sonnet`, `opus`, `inherit` o un id completo de Claude). */
-export function nivelDe(modelo?: string): NivelModelo {
-  const m = (modelo ?? '').toLowerCase()
-  return m.includes('haiku') ? 'haiku' : m.includes('opus') ? 'opus' : 'sonnet'
+/** Une lo guardado de un motor con lo nuevo (las tablas por nivel se completan, no se pisan enteras). */
+export function unirMotor(base: MotorGuardado, m: MotorGuardado): MotorGuardado {
+  return { ...base, ...m, ...(m.modelos ? { modelos: { ...base.modelos, ...m.modelos } } : {}), ...(m.claude ? { claude: { ...base.claude, ...m.claude } } : {}) }
 }
 export const tiposMotor: TipoMotor[] = ['claude-code', 'opencode']
 export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
@@ -105,14 +128,25 @@ export class Config {
   get iaEfectiva(): PreferenciasIA { return { ...iaPorDefecto, ...this.ia } }
   /** Solo lo que la persona cambió; lo demás sale de `motorPorDefecto`. */
   motor: MotorGuardado = {}
-  get motorEfectivo(): PreferenciasMotor { return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos } } }
+  get motorEfectivo(): PreferenciasMotor {
+    return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos }, claude: { ...motorPorDefecto.claude, ...this.motor.claude } }
+  }
+  /** `--model` de Claude Code para un modelo de la app: el de su nivel en `motor.claude`; undefined con `defecto` (no se
+   *  pasa: queda el que tenga Claude Code). Un id que no es un nivel (de tests o config vieja) pasa tal cual. */
+  modeloClaude(modelo?: string): string | undefined {
+    if (modelo === undefined || modelo === '') return undefined
+    const n = normalizarModelo(modelo)
+    if (n === 'defecto') return undefined
+    if (n) return this.motorEfectivo.claude[n]
+    return modelo
+  }
   /** Skills instaladas que vio la última corrida (las pone el runner): para apagar las que un agente no eligió. */
   skillsInstaladas: () => string[] | undefined = () => undefined
   /** Servidores MCP del Claude Code de la persona que vio la última corrida sin `--strict-mcp-config` (los pone el runner). */
   mcpInstalados: () => string[] | undefined = () => undefined
 
   /** Modelo elegido para `clave`, o el de por defecto. */
-  modelo(clave: ClaveModelo): string { return this.modelos[clave] ?? modelosPorDefecto[clave] }
+  modelo(clave: ClaveModelo): string { return normalizarModelo(this.modelos[clave]) ?? modelosPorDefecto[clave] }
   /** Todos los modelos, con los de por defecto completados. */
   get modelosEfectivos(): Record<ClaveModelo, string> {
     return Object.fromEntries(clavesModelo.map((k) => [k, this.modelo(k)])) as Record<ClaveModelo, string>
@@ -193,7 +227,8 @@ export class Config {
     if (esObjeto(o.modelos)) {
       for (const k of clavesModelo) {
         const v = o.modelos[k]
-        if (typeof v === 'string' && modelosValidos.has(v)) this.modelos[k] = v
+        const n = normalizarModelo(v)
+        if (n) this.modelos[k] = n
       }
     }
     if (esObjeto(o.ia)) {
@@ -206,8 +241,7 @@ export class Config {
       if (typeof v.colegas === 'boolean') this.ia.colegas = v.colegas
     }
     if (esObjeto(o.motor)) {
-      const m = motorPedido(o.motor)
-      Object.assign(this.motor, { ...m, ...(m.modelos ? { modelos: { ...this.motor.modelos, ...m.modelos } } : {}) })
+      this.motor = unirMotor(this.motor, motorPedido(o.motor))
     }
     if (lista(o.legacy_dirs)) this.legacyDirs = [...o.legacy_dirs.map((d) => Config.ruta(d, home)), ...this.legacyDirs]
   }
@@ -239,14 +273,24 @@ export function motorPedido(o: Record<string, unknown>): MotorGuardado {
   const url = txt(o.url, 300)
   if (url !== undefined && /^https?:\/\/[^\s]+$/.test(url)) r.url = url.replace(/\/+$/, '')
   const idModelo = (v: unknown) => { const t = txt(v, 120); return t && /^[A-Za-z0-9._:/@-]+$/.test(t) ? t : undefined }
-  if (esObjeto(o.modelos)) {
+  // una tabla por nivel; las claves viejas (haiku, sonnet, opus) son las de su nivel
+  const tabla = (v: unknown): Partial<Record<NivelModelo, string>> | undefined => {
+    if (!esObjeto(v)) return undefined
     const ms: Partial<Record<NivelModelo, string>> = {}
-    for (const n of nivelesModelo) { const v = idModelo(o.modelos[n]); if (v) ms[n] = v }
-    if (Object.keys(ms).length > 0) r.modelos = ms
+    for (const [k, x] of Object.entries(v)) {
+      const n = normalizarModelo(k)
+      const id = idModelo(x)
+      if (n && n !== 'defecto' && id && (ms[n] === undefined || nivelesModelo.includes(k as NivelModelo))) ms[n] = id
+    }
+    return Object.keys(ms).length > 0 ? ms : undefined
   }
+  const ms = tabla(o.modelos)
+  if (ms) r.modelos = ms
+  const cl = tabla(o.claude)
+  if (cl) r.claude = cl
   // la versión anterior tenía un solo `modelo`: es el del nivel equilibrado
   const uno = idModelo(o.modelo)
-  if (uno && !r.modelos?.sonnet) r.modelos = { ...r.modelos, sonnet: uno }
+  if (uno && !r.modelos?.equilibrado) r.modelos = { ...r.modelos, equilibrado: uno }
   const secreto = txt(o.secreto, 40)
   if (secreto && /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto)) r.secreto = secreto
   const bin = txt(o.bin, 1024)

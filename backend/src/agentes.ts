@@ -1,5 +1,5 @@
 // Agentes de la oficina: contratar, borrador, editar, despedir y notas (Agentes.swift + rutas de /api/agentes).
-import { esMemoriaIA, type MemoriaIA } from './config.js'
+import { esMemoriaIA, normalizarModelo, type Config, type MemoriaIA } from './config.js'
 import { modoSkillsDe, type ModoSkills } from './skills.js'
 import { SkillsPropias } from './skills-propias.js'
 import { Habilitados } from './habilitados.js'
@@ -89,11 +89,15 @@ export function sabeDeValido(v: unknown): string[] | undefined {
   return out
 }
 
+/** Un modelo pedido → su nivel (config.ts): rapido, equilibrado, potente o defecto. Acepta los nombres viejos de Claude. */
+/** Lo que va en el `model:` del .md de un agente: el modelo de Claude Code de su nivel, o `inherit` con `defecto`. */
+export function modeloMD(cfg: Config, modelo: string): string { return cfg.modeloClaude(modelo) ?? 'inherit' }
+
 export function modeloValido(v: unknown): string {
-  if (v === undefined || v === null) return 'sonnet'
-  const s = typeof v === 'string' ? v.trim().toLowerCase() : undefined
-  if (s === undefined || !Validar.modelos.has(s)) throw new ErrorAPI(400, 'Modelo inválido (sonnet, opus, haiku o inherit).')
-  return s
+  if (v === undefined || v === null) return 'equilibrado'
+  const n = normalizarModelo(v)
+  if (n === undefined) throw new ErrorAPI(400, 'Modelo inválido (rapido, equilibrado, potente o defecto).')
+  return n
 }
 
 /** Esfuerzo de un agente o de una charla: '' (o null) = el de Claude Code; si no, uno de `Validar.esfuerzos`. */
@@ -258,7 +262,7 @@ Inventá a la persona que mejor cumple ese pedido y devolvé SOLO un objeto JSON
   "prompt": "...",
   "chips": ["...", "...", "..."],
   "sabeDe": ["...", "...", "..."],
-  "modelo": "sonnet"
+  "modelo": "equilibrado"
 }
 
 REGLAS DE CADA CLAVE
@@ -269,7 +273,7 @@ REGLAS DE CADA CLAVE
 - prompt: las instrucciones del agente, en segunda persona ("Sos ..."), en el mismo idioma en que escribió el usuario (español rioplatense por defecto). Estructura: quién es y para quién trabaja; "Tu trabajo" (qué hace y qué entrega); "Cómo respondés" (formato, extensión, tono); "Reglas" (propone y el usuario aprueba; no inventa datos, cifras ni promesas; si falta información pregunta lo mínimo). Entre 150 y 400 palabras. No incluyas rutas de archivos ni una sección de memoria: el sistema la agrega solo.
 - chips: exactamente 3 frases cortas (máximo 60 caracteres) que el usuario podría escribirle al agente para empezar a trabajar.
 - sabeDe: de 3 a 6 temas concretos sobre los que este agente sabe (máximo 4 palabras cada uno, por ejemplo "métricas de Instagram"). Los colegas los usan para saber a quién preguntarle.
-- modelo: "sonnet" salvo que el trabajo exija razonamiento muy profundo ("opus") o sea muy simple y repetitivo ("haiku").
+- modelo: "equilibrado" salvo que el trabajo exija razonamiento muy profundo ("potente") o sea muy simple y repetitivo ("rapido").
 
 Devolvé únicamente el JSON.`
   },
@@ -304,7 +308,7 @@ Devolvé únicamente el JSON.`
       }
       const b: BorradorAgente = {
         id, nombre: prefijo(nombre, 80), rol: prefijo(rol, 160), description: prefijo(desc, 1000), prompt: prefijo(prompt, 20_000),
-        chips: chips.slice(0, 3), modelo: Validar.modelos.has(m) ? m : 'sonnet',
+        chips: chips.slice(0, 3), modelo: normalizarModelo(m) ?? 'equilibrado',
       }
       if (temas.length > 0) b.sabeDe = temas.slice(0, 6)
       return b
@@ -382,7 +386,7 @@ export function contratar(oficinas: Oficinas, n: NuevoAgente, log?: { info(m: st
   const notasNuevas = !fs.existsSync(notas)
   try {
     fs.mkdirSync(a.ruta(path.join('.claude', 'agents')), { recursive: true })
-    fs.writeFileSync(md, agenteMD(id, n.description, n.modelo, n.prompt))
+    fs.writeFileSync(md, agenteMD(id, n.description, modeloMD(oficinas.config, n.modelo), n.prompt))
     escribirSiFalta(a.carpeta, `conocimiento/agentes/${id}.md`, notasAgenteMD(n.nombre, n.rol))
     const nueva: Oficina = { ...o, agentes: [...o.agentes, def] }
     OficinaStore.escribir(nueva, a.carpeta)
@@ -428,7 +432,9 @@ export function editarAgente(oficinas: Oficinas, id: string, c: CambiosAgente): 
       const act = oficinas.requerirActiva()
       const md = rutaMD(act, id)
       const p = partes(leerTexto(md))
-      const modelo = c.modelo ?? valorFrontmatter(p.frontmatter, 'model') ?? ag.modelo ?? 'sonnet'
+      // el nivel se guarda en oficina.json; en el .md va el modelo de Claude Code de ese nivel (para que ande igual si se
+      // abre el agente en Claude Code a mano: un nivel ahí sería «unrecognized_model»)
+      const modelo = modeloMD(oficinas.config, c.modelo ?? ag.modelo ?? valorFrontmatter(p.frontmatter, 'model') ?? 'equilibrado')
       const desc = c.description ?? valorFrontmatter(p.frontmatter, 'description') ?? ag.rol
       let texto: string
       if (c.prompt !== undefined) {
@@ -437,7 +443,7 @@ export function editarAgente(oficinas: Oficinas, id: string, c: CambiosAgente): 
         let fm = p.frontmatter
         if (fm.length === 0) fm = [`name: ${id}`]
         if (c.description !== undefined) fm = fijarFrontmatter(fm, 'description', yamlLinea(c.description))
-        if (c.modelo !== undefined) fm = fijarFrontmatter(fm, 'model', c.modelo)
+        if (c.modelo !== undefined) fm = fijarFrontmatter(fm, 'model', modelo)
         texto = '---\n' + fm.join('\n') + '\n---\n' + p.cuerpo
       }
       try {
@@ -459,7 +465,8 @@ export function detalleAgente(oficinas: Oficinas, id: string): Obj {
   if (!def) throw new ErrorAPI(404, 'No existe ese agente.')
   const p = partes(leerTexto(rutaMD(a, id)))
   const r: Obj = { agente: agenteJSON(def), prompt: promptDe(p.cuerpo), description: valorFrontmatter(p.frontmatter, 'description') ?? '' }
-  const m = valorFrontmatter(p.frontmatter, 'model')
+  // el nivel de oficina.json; si no está (oficinas viejas), el del `model:` del .md
+  const m = normalizarModelo(def.modelo) ?? normalizarModelo(valorFrontmatter(p.frontmatter, 'model'))
   if (m !== undefined) r.modelo = m
   return r
 }

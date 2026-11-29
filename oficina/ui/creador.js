@@ -15,7 +15,7 @@ window.App = window.App || {};
   var ACCION_TXT = { crear: 'Nuevo', modificar: 'Cambio', quitar: 'Quitar' };
   var ESTADO_TXT = { borrador: 'Borrador', lista: 'Lista', creada: 'Creada', error: 'Error' };
   var DIAS = [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [7, 'Dom']];
-  var MODELOS = [['', 'El de siempre'], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', 'Haiku']];
+  var MODELOS = [['', 'El de siempre'], ['equilibrado', 'Equilibrado'], ['potente', 'Potente'], ['rapido', 'Rápido'], ['defecto', 'El del motor']];
   var ZONA_BASE = 'America/Argentina/Buenos_Aires';
   var INTRO = 'Contame qué hace tu negocio y cómo querés organizar el equipo. Voy armando tarjetas a la derecha: nada se crea hasta que lo apruebes.';
   var abierta = null;   // la pantalla abierta (una sola a la vez)
@@ -194,7 +194,7 @@ window.App = window.App || {};
     var txt = h('textarea.campo', { rows: 2, maxlength: 60000, placeholder: 'Pegá el texto completo de cómo querés tu oficina, o contame de a poco' });
     var enviar = h('button.btn.primario.icono', { title: 'Enviar (Cmd/Ctrl+Enter)', onclick: mandar }, App.icono('enviar'));
     /* modelo y esfuerzo de esta charla con el Creador (por defecto, el de Ajustes › Modelos) */
-    var selector = App.SelectorCharla({ soloModelo: true, modelo: (App.E.estado && App.E.estado.modelos && App.E.estado.modelos.creador) || 'sonnet' });
+    var selector = App.SelectorCharla({ soloModelo: true, modelo: (App.E.estado && App.E.estado.modelos && App.E.estado.modelos.creador) || 'equilibrado' });
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); mandar(); } });
     txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(180, txt.scrollHeight + 2) + 'px'; });
     var colChat;
@@ -509,7 +509,7 @@ window.App = window.App || {};
           sel('departamento', 'Departamento', opcionesRef('departamento'), d.departamento, { obl: true, tipo: 'departamento' }),
           texto('prompt', 'Instrucciones', { area: true, filas: 6, obl: true, ayuda: 'Cómo trabaja, qué sabe y qué entrega.' }),
           texto('description', 'Descripción corta', {}),
-          sel('modelo', 'Modelo', MODELOS.map(function (m) { return { valor: m[0], titulo: m[1] }; }), d.modelo || ''),
+          sel('modelo', 'Modelo', MODELOS.map(function (m) { return { valor: m[0], titulo: m[1] }; }), App.normModelo(d.modelo) || ''),
           atajos.campo, solo.campo, prop.campo,
           h('label.tb-check', coord, 'Es coordinador/a de la oficina'));
         if ((d.conectores || []).length) cont.appendChild(h('div.ayuda', 'Conectores: ' + valorTxt('conectores', d.conectores) + '. Se cambian desde una tarjeta de conector.'));

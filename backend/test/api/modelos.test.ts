@@ -1,5 +1,6 @@
 // Modelos de los procesos que no son un agente (`modelos` en config.json, toda la app): el Creador, los internos
-// (borradores, fichas, imágenes, síntesis) y los resúmenes. `inherit` no pasa `--model` (queda el de Claude Code).
+// (borradores, fichas, imágenes, síntesis) y los resúmenes. Se guardan niveles (rapido, equilibrado, potente, defecto); los
+// nombres viejos de Claude se aceptan. `defecto` no pasa `--model` (queda el de Claude Code).
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -10,10 +11,10 @@ const fix = () => Fix.crear({ deps: ['Dirección'], agentes: [{ id: 'marce', dep
 const borrador = (f: Fix) => f.post('/api/agentes/borrador', { descripcion: 'alguien que mida', departamento: 'direccion' })
 
 describe('Modelos de los procesos internos', () => {
-  test('por defecto: sonnet y sonnet; el borrador corre con sonnet', async () => {
+  test('por defecto: equilibrado y equilibrado; el borrador corre con sonnet', async () => {
     const f = await fix()
-    expect((await llamar(f.b, 'GET', '/api/preferencias')).obj.modelos).toEqual({ creador: 'sonnet', internos: 'sonnet' })
-    expect((await llamar(f.b, 'GET', '/api/estado')).obj.modelos).toEqual({ creador: 'sonnet', internos: 'sonnet' })
+    expect((await llamar(f.b, 'GET', '/api/preferencias')).obj.modelos).toEqual({ creador: 'equilibrado', internos: 'equilibrado' })
+    expect((await llamar(f.b, 'GET', '/api/estado')).obj.modelos).toEqual({ creador: 'equilibrado', internos: 'equilibrado' })
     f.sb.modo('borrador', 'vacio')
     await borrador(f)
     expect(Sandbox.valor(f.sb.llamadas.at(-1)!, '--model')).toBe('sonnet')
@@ -30,7 +31,7 @@ describe('Modelos de los procesos internos', () => {
     const f = await fix()
     const r = await llamar(f.b, 'PUT', '/api/preferencias', { body: { modelos: { internos: 'opus' } } })
     expect(r.status).toBe(200)
-    expect(r.obj.modelos).toEqual({ creador: 'sonnet', internos: 'opus' })
+    expect(r.obj.modelos).toEqual({ creador: 'equilibrado', internos: 'potente' })
     f.sb.modo('borrador', 'vacio')
     await borrador(f)
     expect(Sandbox.valor(f.sb.llamadas.at(-1)!, '--model')).toBe('opus')
@@ -38,6 +39,10 @@ describe('Modelos de los procesos internos', () => {
     await llamar(f.b, 'PUT', '/api/preferencias', { body: { modelos: { internos: 'inherit' } } })
     await borrador(f)
     expect(f.sb.llamadas.at(-1)!.includes('--model')).toBe(false)
+
+    await llamar(f.b, 'PUT', '/api/preferencias', { body: { modelos: { internos: 'rapido' } } })
+    await borrador(f)
+    expect(Sandbox.valor(f.sb.llamadas.at(-1)!, '--model')).toBe('haiku')
   })
 
   test('se guarda en config.json (solo lo cambiado) y sobrevive al reinicio', async () => {
@@ -45,10 +50,15 @@ describe('Modelos de los procesos internos', () => {
     const b = await sb.backend()
     await llamar(b, 'PUT', '/api/preferencias', { body: { modelos: { creador: 'opus' } } })
     const cfg = JSON.parse(fs.readFileSync(path.join(sb.datos, 'config.json'), 'utf8'))
-    expect(cfg.modelos).toEqual({ creador: 'opus' })
+    expect(cfg.modelos).toEqual({ creador: 'potente' })
     await b.cerrar()
     const b2 = await sb.backend({ oficina: false })
-    expect((await llamar(b2, 'GET', '/api/preferencias')).obj.modelos.creador).toBe('opus')
+    expect((await llamar(b2, 'GET', '/api/preferencias')).obj.modelos.creador).toBe('potente')
+    // un config.json viejo, con los nombres de Claude, se lee como niveles
+    await b2.cerrar()
+    fs.writeFileSync(path.join(sb.datos, 'config.json'), JSON.stringify({ ...cfg, modelos: { creador: 'haiku', internos: 'inherit' } }))
+    const b3 = await sb.backend({ oficina: false })
+    expect((await llamar(b3, 'GET', '/api/preferencias')).obj.modelos).toEqual({ creador: 'rapido', internos: 'defecto' })
   })
 
   test('el .md del Creador lleva el modelo elegido', () => {

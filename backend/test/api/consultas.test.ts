@@ -194,7 +194,7 @@ describe('Consultas entre agentes (MCP)', () => {
     expect(Sandbox.valor(b, '--tools')).toBe('Read,Glob,Grep')
     expect(b.includes('--mcp-config')).toBe(false)
     expect(Sandbox.valor(b, '--permission-mode')).toBe('dontAsk')
-    expect(Sandbox.reglas(b)).toEqual(['Read', 'Glob', 'Grep', '--disallowedTools', 'mcp__claude_ai_*'])
+    expect(Sandbox.reglas(b)).toEqual(['Read', 'Glob', 'Grep', '--disallowedTools', 'mcp__claude_ai_*', '--model', 'sonnet'])   // el nivel de B
     const sidB = Sandbox.valor(b, '--session-id')!
     expect(sidB).toBeDefined()
     expect(sidB !== U.a && uuidValido(sidB)).toBe(true)

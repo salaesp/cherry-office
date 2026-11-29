@@ -15,7 +15,7 @@ import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { escribirAtomico, OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { conMemoria, dirsTrabajo, dirsVinculos, esfuerzoDe, Instrucciones, turnoConPermiso } from './permisos.js'
-import { esMemoriaIA } from './config.js'
+import { esMemoriaIA, normalizarModelo } from './config.js'
 import type { TurnoConPermiso } from './claude-runner.js'
 import { anotarEnDiario } from './memoria-estructura.js'
 import { anexarDecisiones } from './plantillas.js'
@@ -1367,7 +1367,7 @@ export class ReunionesRouter implements SubRouter {
         async (obs) => {
           const turno = (pr: string, ses: { sid: string; retomar: boolean }) => motor.turnoSoloLectura({ agente: ag.id, prompt: pr, cwd: carpeta, timeout, dirsExtra: dirs, obs,
             instrucciones: conMemoria(Instrucciones.para(of, ag, { enApp: true }), esMemoriaIA(f.memoria) ? f.memoria : this.s.config.iaEfectiva.memoria), preguntar,
-            modelo: f.modelo, esfuerzo: f.esfuerzo ?? esfuerzoDe(ag), sesion: ses })
+            modelo: f.modelo ?? normalizarModelo(ag.modelo), esfuerzo: f.esfuerzo ?? esfuerzoDe(ag), sesion: ses })
           try {
             return await turno(prompt, sesion)
           } catch (e) {

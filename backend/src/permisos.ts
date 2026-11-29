@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ClaudeRunner, type TurnoConPermiso } from './claude-runner.js'
-import { Config, type MemoriaIA } from './config.js'
+import { Config, normalizarModelo, type MemoriaIA } from './config.js'
 import { jsonCompacto } from './json-swift.js'
 import { settingsSkills, type ModoSkills } from './skills.js'
 import { SkillsPropias } from './skills-propias.js'
@@ -42,8 +42,11 @@ export type ContextoOficina = {
   anotarRechazos?: boolean
   /** Modo «todos los conectores» (preferencia de la app): el hijo espera a que se conecten aunque todavía no haya catálogo. */
   todosConectores?: boolean
-  /** Modelo de esta corrida (`--model`): pisa el del `.md` del agente. undefined = el del `.md`. */
+  /** Modelo de esta corrida (`--model`), un nivel de la app (config.ts): pisa el del agente. undefined = el del agente. */
   modelo?: string
+  /** El nivel guardado del agente (oficina.json). Va como `--model` cuando la charla no elige otro: así cada motor lo
+   *  traduce con su tabla de Ajustes › Motor de agentes y no depende del `model:` del `.md`. */
+  modeloAgente?: string
   /** Esfuerzo de esta corrida (`--effort`). undefined = el de la app (Ajustes › Consumo de IA) o el de Claude Code. */
   esfuerzo?: string
   /** Lo elegido en la charla o reunión; undefined = lo de Ajustes › Consumo de IA (`Config.ia`). */
@@ -463,6 +466,7 @@ export function contexto(a: OficinaActiva, def: AgenteDef, { dirsExtra = [], act
     herramientasMCP: HerramientasMCPAgente.lista(a.oficina, agente), perfilMCP: Coordinador.perfil(a.oficina, agente),
     reglas: agente.reglas ?? [], preguntar: false, ...(todos ? { todosConectores: true } : {}),
     ...(esfuerzoDe(agente) !== undefined ? { esfuerzo: esfuerzoDe(agente) } : {}),
+    ...(normalizarModelo(agente.modelo) !== undefined ? { modeloAgente: normalizarModelo(agente.modelo) } : {}),
     ...(skillsElegidas !== undefined ? { skillsElegidas } : {}),
     ...(skillsPropias.length > 0 ? { skillsPropias } : {}),
     ...(skillsAjenas.length > 0 ? { skillsAjenas } : {}),
@@ -590,7 +594,9 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
   if (ajustes) a.push('--settings', jsonCompacto(ajustes))
   const instrucciones = conMemoria(ctx.instrucciones, op.memoria)
   if (instrucciones) a.push('--append-system-prompt', instrucciones)
-  if (ctx.modelo !== undefined) a.push(...ClaudeRunner.argsModelo(ctx.modelo))
+  // el nivel de la app tal cual: cada motor lo traduce (MotorClaude con `motor.claude`, OpenCode con `motor.modelos`)
+  const modelo = ctx.modelo ?? ctx.modeloAgente
+  if (modelo !== undefined) a.push('--model', modelo)
   a.push(...ClaudeRunner.argsEsfuerzo(op.esfuerzo))
   return [...a, '--', p.mensaje]
 }

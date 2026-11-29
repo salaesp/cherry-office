@@ -4,7 +4,7 @@
 // Zonas horarias con `Intl` (sin Temporal): misma regla que Calendar de Swift: una hora que no existe ese día
 // (salto de DST hacia adelante) se corre hacia adelante; una que existe dos veces toma la primera.
 import { Adjuntos } from './adjuntos.js'
-import { esMemoriaIA, type MemoriaIA } from './config.js'
+import { esMemoriaIA, normalizarModelo, type MemoriaIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import type { Oficina } from './oficina.js'
@@ -30,7 +30,8 @@ export type IATarea = { modelo?: string; esfuerzo?: string; skills?: ModoSkills;
 export function decodificarIA(v: unknown): IATarea | undefined {
   if (!esObjeto(v)) return undefined
   const r: IATarea = {}
-  if (typeof v.modelo === 'string' && Validar.modelos.has(v.modelo)) r.modelo = v.modelo
+  const m = normalizarModelo(v.modelo)
+  if (m) r.modelo = m
   if (typeof v.esfuerzo === 'string' && Validar.esfuerzos.has(v.esfuerzo)) r.esfuerzo = v.esfuerzo
   const sk = modoSkillsDe(v.skills)
   if (sk) r.skills = sk

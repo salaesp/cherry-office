@@ -512,7 +512,7 @@ export class MotorOpenCode implements Motor {
     return {
       autoupdate: false, share: 'disabled', snapshot: false, lsp: false, formatter: false,
       provider: { hq: { ...proveedor, models } },
-      model: `hq/${pref.modelos[t.nivel]}`, small_model: `hq/${pref.modelos.haiku}`,
+      model: `hq/${pref.modelos[t.nivel]}`, small_model: `hq/${pref.modelos.rapido}`,
       compaction: { auto: true },
       // las skills de la oficina (las propias de cada agente): OpenCode lee `.claude/skills` del proyecto
       skills: { paths: ['.claude/skills'] },

@@ -316,8 +316,9 @@ describe('Tareas programadas (API y programador)', () => {
     const f = await fix()
     const r = await nueva(f, { consigna: 'Armá el informe', ia: { modelo: 'opus', esfuerzo: 'max', memoria: 'liviana' } })
     expect(r.status, JSON.stringify(r.obj)).toBe(200)
-    expect(dict(r.obj.tarea).ia).toEqual({ modelo: 'opus', esfuerzo: 'max', memoria: 'liviana' })
-    expect(dict(lista(f.oficinaJSON().tareas)[0]).ia).toEqual({ modelo: 'opus', esfuerzo: 'max', memoria: 'liviana' })
+    // se guarda el nivel (opus es el nombre viejo del potente)
+    expect(dict(r.obj.tarea).ia).toEqual({ modelo: 'potente', esfuerzo: 'max', memoria: 'liviana' })
+    expect(dict(lista(f.oficinaJSON().tareas)[0]).ia).toEqual({ modelo: 'potente', esfuerzo: 'max', memoria: 'liviana' })
 
     expect((await f.post('/api/tareas/informe-diario/correr')).status).toBe(202)
     await terminada(f, 'informe-diario')
@@ -338,7 +339,7 @@ describe('Tareas programadas (API y programador)', () => {
     expect((await f.post('/api/tareas/informe-diario/correr')).status).toBe(202)
     await terminada(f, 'informe-diario', 2)
     const l2 = f.sb.llamadas.at(-1)!
-    expect(Sandbox.valor(l2, '--model')).toBeUndefined()
+    expect(Sandbox.valor(l2, '--model')).toBe('sonnet')   // el nivel del agente (equilibrado)
     expect(Sandbox.valor(l2, '--effort')).not.toBe('max')
   })
 

@@ -1,6 +1,6 @@
 // Rutas del núcleo para oficinas (Router.despachar de Swift): estado, oficinas, oficina, perfil y la lista de agentes
 // (los departamentos viven en rutas-departamentos.ts). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
-import { clavesModelo, esConectoresAgentes, esMemoriaIA, esModoPermisos, modelosValidos, motorPedido, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
+import { clavesModelo, esConectoresAgentes, esMemoriaIA, esModoPermisos, motorPedido, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { ValidarAgenteExtra, agenteJSON, departamentoJSON, oficinaJSON } from './oficina.js'
@@ -21,14 +21,15 @@ export interface InfoClaude {
 
 export const sobreOficina = (a: OficinaActiva): Obj => ({ carpeta: a.carpeta, oficina: oficinaJSON(a.oficina) })
 
-/** `modelos` de PUT /api/preferencias: `{creador?, internos?}` con sonnet, opus, haiku o inherit. */
+/** `modelos` de PUT /api/preferencias: `{creador?, internos?}` con rapido, equilibrado, potente o defecto (o los nombres viejos). */
 function modelosPedidos(v: unknown): Partial<Record<ClaveModelo, string>> {
   if (!esObjeto(v)) throw new ErrorAPI(400, '«modelos» tiene que ser un objeto.')
   const r: Partial<Record<ClaveModelo, string>> = {}
   for (const [k, m] of Object.entries(v)) {
     if (!(clavesModelo as string[]).includes(k)) throw new ErrorAPI(400, `«modelos.${k}» no existe (${clavesModelo.join(', ')}).`)
-    if (typeof m !== 'string' || !modelosValidos.has(m)) throw new ErrorAPI(400, `«modelos.${k}» tiene que ser sonnet, opus, haiku o inherit.`)
-    r[k as ClaveModelo] = m
+    const n = normalizarModelo(m)
+    if (n === undefined) throw new ErrorAPI(400, `«modelos.${k}» tiene que ser rapido, equilibrado, potente o defecto.`)
+    r[k as ClaveModelo] = n
   }
   return r
 }
@@ -129,8 +130,14 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
           const pedido = motorPedido(d.motor)
           motor = pedido
           for (const [k, v] of Object.entries(d.motor)) {
-            const ok = k === 'modelo' ? pedido.modelos?.sonnet !== undefined
-              : k === 'modelos' ? esObjeto(v) && Object.keys(v).every((n) => pedido.modelos?.[n as keyof typeof pedido.modelos] !== undefined)
+            // las tablas por nivel: cada clave tiene que ser un nivel (o su nombre viejo) con un id válido
+            const tablaOk = (t: Partial<Record<string, string>> | undefined) => esObjeto(v) && Object.keys(v).every((n) => {
+              const nv = normalizarModelo(n)
+              return nv !== undefined && nv !== 'defecto' && t?.[nv] !== undefined
+            })
+            const ok = k === 'modelo' ? pedido.modelos?.equilibrado !== undefined
+              : k === 'modelos' ? tablaOk(pedido.modelos)
+              : k === 'claude' ? tablaOk(pedido.claude)
               : k in pedido
             if (!ok) throw new ErrorAPI(400, `«motor.${k}» no es válido.`)
           }

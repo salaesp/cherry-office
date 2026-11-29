@@ -1,7 +1,7 @@
 // Ajustes › Motor de agentes: qué motor corre los agentes (Claude Code u OpenCode) y si OpenCode está listo.
 // Lo que se elige se guarda con `PUT /api/preferencias` {motor}; acá solo el estado y la prueba.
 //   GET  /api/motor          → {motor, actual, capacidades, niveles, opencode: {binario?, clave, listo, falta?}, claude: {instalado}}
-//                              `niveles`: [{nivel: haiku|sonnet|opus, modelo, precio?: {entrada, salida} (US$ por millón), contexto?}]
+//                              `niveles`: [{nivel: rapido|equilibrado|potente, modelo, precio?: {entrada, salida} (US$ por millón), contexto?}]
 //   GET  /api/motor/modelos  → {modelos: [{id, nombre?, precio?, contexto?}]}: los de OpenRouter que usan herramientas
 //   POST /api/motor/probar   → {ok, niveles: [{nivel, modelo, ok, ms?, error?}]}: una corrida mínima con cada modelo
 //   POST /api/motor/instalar → el estado: baja e instala la versión probada de OpenCode en segundo plano

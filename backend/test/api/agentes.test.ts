@@ -45,7 +45,7 @@ describe('Agentes', () => {
     expect(r.obj.id).toBe('valentina')
     expect(r.obj.nombre).toBe('Valentina')
     expect(r.obj.rol).toBe('Analista de datos')
-    expect(r.obj.modelo).toBe('sonnet')
+    expect(r.obj.modelo).toBe('equilibrado')
     expect(r.obj.departamento).toBe('direccion')
     expect(r.obj.chips.length).toBe(3)
     expect(str(r.obj.prompt)).toContain('Sos Valentina')
@@ -91,7 +91,7 @@ describe('Agentes', () => {
       expect(r.obj.id).toBe('pepa')
       expect(r.obj.description).toBe('Pepa, Contadora.') // sin description: «Nombre, rol.»
       expect(r.obj.chips).toEqual([])
-      expect(r.obj.modelo).toBe('sonnet')
+      expect(r.obj.modelo).toBe('equilibrado')
     }
   })
 
@@ -122,11 +122,12 @@ describe('Agentes', () => {
       f.sb.responder('borrador', borradorJSON({ nombre: 'N', rol: 'R', prompt: 'P', ...c }))
       return borrador(f)
     }
-    expect((await con({ modelo: 'GPT-5' })).obj.modelo).toBe('sonnet')
-    expect((await con({ modelo: 'OPUS' })).obj.modelo).toBe('opus')
-    expect((await con({ modelo: ' Haiku ' })).obj.modelo).toBe('haiku')
-    expect((await con({ modelo: 'inherit' })).obj.modelo).toBe('inherit')
-    expect((await con({ modelo: 5 })).obj.modelo).toBe('sonnet')
+    expect((await con({ modelo: 'GPT-5' })).obj.modelo).toBe('equilibrado')
+    expect((await con({ modelo: 'OPUS' })).obj.modelo).toBe('potente')
+    expect((await con({ modelo: ' Haiku ' })).obj.modelo).toBe('rapido')
+    expect((await con({ modelo: 'inherit' })).obj.modelo).toBe('defecto')
+    expect((await con({ modelo: 'potente' })).obj.modelo).toBe('potente')
+    expect((await con({ modelo: 5 })).obj.modelo).toBe('equilibrado')
     const chips = (await con({ chips: ['a', '', '  ', 'b', 'x'.repeat(201), 'c', 'd', 'e'] })).obj.chips
     expect(chips).toEqual(['a', 'b', 'c'])
     expect((await con({ description: 'Primera línea.\nSegunda línea.\r\nTercera.' })).obj.description).toBe('Primera línea. Segunda línea. Tercera.')
@@ -193,7 +194,7 @@ describe('Agentes', () => {
     expect(a.id).toBe('dona-pepa')
     expect(a.nombre).toBe('Doña Pepa')
     expect(a.departamento).toBe('redes')
-    expect(a.modelo).toBe('sonnet')
+    expect(a.modelo).toBe('equilibrado')
     expect(a.brief).toBe('llevar las cuentas')
     expect(a.chips).toEqual(['¿Cuánto debo?'])
     expect(dict(a.avatar).semilla).toBe('dona-pepa')
@@ -230,7 +231,7 @@ describe('Agentes', () => {
     })
     expect(r.status).toBe(200)
     const a = dict(r.obj.agente)
-    expect(a.modelo).toBe('opus')
+    expect(a.modelo).toBe('potente')
     expect(dict(a.avatar).semilla).toBe('otra')
     expect(dict(a.avatar).colorPelo).toBe('#aabbcc')
     // piel, mangas, piernas y accesorios se guardan (colores en minúsculas)
@@ -337,16 +338,16 @@ describe('Agentes', () => {
     expect(claves(r.obj)).toEqual(['agente', 'description', 'modelo', 'prompt'])
     expect(r.obj.prompt).toBe('Sos marce.')
     expect(r.obj.description).toBe('Directora')
-    expect(r.obj.modelo).toBe('sonnet')
+    expect(r.obj.modelo).toBe('equilibrado')
     expect(dict(r.obj.agente).id).toBe('marce')
     expect(str(r.obj.prompt)).not.toContain('Memoria de la oficina')
     expect((await f.get('/api/agentes/nadie')).status).toBe(404)
-    // sin .md: devuelve lo que hay (vacío) en vez de fallar
+    // sin .md: devuelve lo que hay (vacío) en vez de fallar; el nivel de modelo vive en oficina.json
     fs.rmSync(f.ruta('.claude/agents/marce.md'))
     const sin = await f.get('/api/agentes/marce')
     expect(sin.status).toBe(200)
     expect(sin.obj.prompt).toBe('')
-    expect(sin.obj.modelo).toBeUndefined()
+    expect(sin.obj.modelo).toBe('equilibrado')
   })
 
   test('GET conocimiento: notas del agente, vacío si todavía no existen, 404 si no es de la oficina', async () => {
@@ -426,7 +427,7 @@ describe('Agentes', () => {
     expect(md).toContain('## Memoria de la oficina')
     const g = await f.get('/api/agentes/marce')
     expect(g.obj.description).toBe('Otra descripción')
-    expect(g.obj.modelo).toBe('sonnet')
+    expect(g.obj.modelo).toBe('equilibrado')
     expect(str(g.obj.prompt).startsWith('Sos marce.')).toBe(true)
   })
 
@@ -434,15 +435,15 @@ describe('Agentes', () => {
     const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'redes', rol: 'Directora' }] })
     marcar(f, 'marce')
     const m = await f.patch('/api/agentes/marce', { modelo: 'haiku' })
-    expect(dict(m.obj.agente).modelo).toBe('haiku')
+    expect(dict(m.obj.agente).modelo).toBe('rapido')
     const md = f.leer('.claude/agents/marce.md')
     expect(md).toContain('model: haiku\n')
     expect(md).not.toContain('model: sonnet')
     expect(md).toContain('EDITADO A MANO')
     expect(md).toContain('description: Directora\n')
-    expect(agentesEnDisco(f)[0]!.modelo).toBe('haiku')
+    expect(agentesEnDisco(f)[0]!.modelo).toBe('rapido')   // en oficina.json el nivel; en el .md, el modelo de Claude Code
     const g = await f.get('/api/agentes/marce')
-    expect(g.obj.modelo).toBe('haiku')
+    expect(g.obj.modelo).toBe('rapido')
     expect(g.obj.description).toBe('Directora')
   })
 
@@ -457,7 +458,7 @@ describe('Agentes', () => {
     expect(md, `md=${md}`).toContain('\n---\n')
     expect(md, `md=${md}`).not.toContain('---Sos')
     const g = await f.get('/api/agentes/marce')
-    expect(g.obj.modelo).toBe('haiku')
+    expect(g.obj.modelo).toBe('rapido')
     expect(g.obj.description).toBe('Primera')
   })
 
@@ -472,7 +473,7 @@ describe('Agentes', () => {
     expect(md.split('\n---\n').length, `md=${md}`).toBe(2)
     const g = await f.get('/api/agentes/marce')
     expect(g.obj.description).toBe('Desc 4: x')
-    expect(g.obj.modelo).toBe('haiku')
+    expect(g.obj.modelo).toBe('rapido')
     expect(g.obj.prompt).toBe('Sos marce.')
   })
 
@@ -596,7 +597,7 @@ describe('Agentes', () => {
     const notas = ruta(f.carpeta, 'conocimiento/agentes/marce.md')
     const entreg = ruta(f.carpeta, 'archivos/entregables/marce') + '/**'
     expect(Sandbox.reglas(l)).toEqual(['Read', 'Glob', 'Grep', 'Skill', 'WebFetch', 'WebSearch', regla('Edit', notas), regla('Write', notas), regla('Edit', entreg), regla('Write', entreg),
-      'mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__hq__quien_sabe', 'mcp__hq__buscar', 'mcp__hq__marcar_obsoleto', 'mcp__hq__anotar', 'mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__pedir', 'mcp__hq__quedo_esperando', 'mcp__hq__cancelar_espera', 'mcp__hq__seguimiento', 'mcp__hq__seguimientos', 'mcp__hq__seguimiento_leer', 'mcp__hq__ficha_anotar', 'mcp__hq__ficha_leer', 'mcp__hq__ver_oficina', 'mcp__hq__ver_detalle', 'mcp__hq__proponer_tarea', 'mcp__hq__marcar_faltante', 'mcp__hq__descartar_tarjeta', 'mcp__hq__proponer_skill', 'mcp__hq__pedir_permiso', '--disallowedTools', 'mcp__claude_ai_*', '--settings', '{"skillListingMaxDescChars":150}', '--append-system-prompt', Sandbox.valor(l, '--append-system-prompt')])
+      'mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__hq__quien_sabe', 'mcp__hq__buscar', 'mcp__hq__marcar_obsoleto', 'mcp__hq__anotar', 'mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__pedir', 'mcp__hq__quedo_esperando', 'mcp__hq__cancelar_espera', 'mcp__hq__seguimiento', 'mcp__hq__seguimientos', 'mcp__hq__seguimiento_leer', 'mcp__hq__ficha_anotar', 'mcp__hq__ficha_leer', 'mcp__hq__ver_oficina', 'mcp__hq__ver_detalle', 'mcp__hq__proponer_tarea', 'mcp__hq__marcar_faltante', 'mcp__hq__descartar_tarjeta', 'mcp__hq__proponer_skill', 'mcp__hq__pedir_permiso', '--disallowedTools', 'mcp__claude_ai_*', '--settings', '{"skillListingMaxDescChars":150}', '--append-system-prompt', Sandbox.valor(l, '--append-system-prompt'), '--model', 'sonnet'])
     // con la persona presente, lo no permitido se le pregunta (no se rechaza solo)
     expect(Sandbox.valor(l, '--permission-mode')).toBe('default')
     expect(Sandbox.valor(l, '--permission-prompt-tool')).toBe('mcp__hq__pedir_permiso')
@@ -611,7 +612,7 @@ describe('Agentes', () => {
     await chat(f.b, { agent: 'marce', session: U.a })
     const l = f.sb.llamadas.at(-1)!
     const notas = ruta(f.carpeta, 'conocimiento/agentes/marce.md')
-    expect(Sandbox.reglas(l)).toEqual(['Read', 'Glob', 'Grep', 'Skill', 'WebFetch', 'WebSearch', regla('Edit', notas), regla('Write', notas), 'mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__hq__quien_sabe', 'mcp__hq__buscar', 'mcp__hq__marcar_obsoleto', 'mcp__hq__anotar', 'mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__pedir', 'mcp__hq__quedo_esperando', 'mcp__hq__cancelar_espera', 'mcp__hq__seguimiento', 'mcp__hq__seguimientos', 'mcp__hq__seguimiento_leer', 'mcp__hq__ficha_anotar', 'mcp__hq__ficha_leer', 'mcp__hq__ver_oficina', 'mcp__hq__ver_detalle', 'mcp__hq__proponer_tarea', 'mcp__hq__marcar_faltante', 'mcp__hq__descartar_tarjeta', 'mcp__hq__proponer_skill', 'mcp__hq__pedir_permiso', '--disallowedTools', 'mcp__claude_ai_*', '--settings', '{"skillListingMaxDescChars":150}', '--append-system-prompt', Sandbox.valor(l, '--append-system-prompt')])
+    expect(Sandbox.reglas(l)).toEqual(['Read', 'Glob', 'Grep', 'Skill', 'WebFetch', 'WebSearch', regla('Edit', notas), regla('Write', notas), 'mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__hq__quien_sabe', 'mcp__hq__buscar', 'mcp__hq__marcar_obsoleto', 'mcp__hq__anotar', 'mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__pedir', 'mcp__hq__quedo_esperando', 'mcp__hq__cancelar_espera', 'mcp__hq__seguimiento', 'mcp__hq__seguimientos', 'mcp__hq__seguimiento_leer', 'mcp__hq__ficha_anotar', 'mcp__hq__ficha_leer', 'mcp__hq__ver_oficina', 'mcp__hq__ver_detalle', 'mcp__hq__proponer_tarea', 'mcp__hq__marcar_faltante', 'mcp__hq__descartar_tarjeta', 'mcp__hq__proponer_skill', 'mcp__hq__pedir_permiso', '--disallowedTools', 'mcp__claude_ai_*', '--settings', '{"skillListingMaxDescChars":150}', '--append-system-prompt', Sandbox.valor(l, '--append-system-prompt'), '--model', 'sonnet'])
     expect(f.existe('archivos/entregables')).toBe(false)
   })
 

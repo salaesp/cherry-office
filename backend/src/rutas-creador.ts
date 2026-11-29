@@ -98,7 +98,7 @@ export class CreadorRouter implements SubRouter {
     // (las herramientas comprueban las citas contra él)
     try {
       fs.mkdirSync(act.ruta('.claude/agents'), { recursive: true })
-      escribirAtomico(creadorMD(act.oficina, s.config.modelo('creador')), act.ruta(`.claude/agents/${Creador.idAgente}.md`))
+      escribirAtomico(creadorMD(act.oficina, s.config.modeloClaude(s.config.modelo('creador')) ?? 'inherit'), act.ruta(`.claude/agents/${Creador.idAgente}.md`))
       s.store.asegurarSesion(sid, Creador.idAgente, carpeta)
       s.store.agregar(sid, 'u', msg)
     } catch {
@@ -107,6 +107,8 @@ export class CreadorRouter implements SubRouter {
     }
     const mcpUrl = await s.mcp?.()?.url()
     const ctx = contextoCreador(carpeta, mcpUrl)
+    // el nivel elegido para el Creador (Ajustes › Modelos) va como `--model`: cada motor lo traduce
+    ctx.modeloAgente = s.config.modelo('creador')
     aplicarEleccion(ctx, { modelo: eleccion.modelo, esfuerzo: eleccion.esfuerzo })
     const p: Promise<void> = this.correr(carpeta, sid, msg, ctx).catch(() => {}).finally(() => this.enCurso.delete(p))
     this.enCurso.add(p)

@@ -48,7 +48,7 @@ describe('Borrador.parsear', () => {
     expect(b.id).toBe('dona-pepa')
     expect(b.description).toBe('Línea 1 línea 2')
     expect(b.chips).toEqual(['a', 'b', 'c'])
-    expect(b.modelo).toBe('opus')
+    expect(b.modelo).toBe('potente')   // el nombre viejo de Claude pasa a su nivel
   })
 
   test('dentro de bloque de código o rodeado de texto', () => {
@@ -62,11 +62,11 @@ describe('Borrador.parsear', () => {
     expect(Borrador.parsear('{"nombre":"Don Armando","rol":"r","prompt":"p"}', new Set())!.id).toBe('don-armando')
   })
 
-  test('sin description usa «nombre, rol.»; modelo inválido cae a sonnet; límites de largo', () => {
+  test('sin description usa «nombre, rol.»; modelo inválido cae al equilibrado; límites de largo', () => {
     const b = Borrador.parsear(JSON.stringify({ nombre: 'N'.repeat(100), rol: 'r', prompt: 'p', modelo: 'gpt' }), new Set())!
     expect(b.nombre.length).toBe(80)
     expect(b.description).toBe(`${'N'.repeat(100)}, r.`)
-    expect(b.modelo).toBe('sonnet')
+    expect(b.modelo).toBe('equilibrado')
   })
 
   test('respuestas inválidas dan undefined', () => {
@@ -78,8 +78,10 @@ describe('Borrador.parsear', () => {
 
 describe('validaciones del cuerpo', () => {
   test('modelo y chips', () => {
-    expect(modeloValido(undefined)).toBe('sonnet')
-    expect(modeloValido(' Opus ')).toBe('opus')
+    expect(modeloValido(undefined)).toBe('equilibrado')
+    expect(modeloValido(' Opus ')).toBe('potente')
+    expect(modeloValido('rapido')).toBe('rapido')
+    expect(modeloValido('inherit')).toBe('defecto')
     expect(() => modeloValido('gpt')).toThrow()
     expect(() => chipsValidos(['x'.repeat(201)])).toThrow()
     expect(() => chipsValidos(['1', '2', '3', '4', '5', '6', '7'])).toThrow()
@@ -89,7 +91,7 @@ describe('validaciones del cuerpo', () => {
   test('nuevoAgenteDesde: description por defecto es el rol', () => {
     const n = nuevoAgenteDesde({ nombre: 'N', rol: 'Rol', prompt: 'p', departamento: 'd' })
     expect(n.description).toBe('Rol')
-    expect(n.modelo).toBe('sonnet')
+    expect(n.modelo).toBe('equilibrado')
     expect(n.chips).toEqual([])
   })
 })

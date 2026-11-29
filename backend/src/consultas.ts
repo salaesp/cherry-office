@@ -5,6 +5,7 @@
 // `mcpDe(s)?.registrarHerramientas(...)` desde su `instalar`.
 import { randomUUID } from 'node:crypto'
 import { ClaudeError } from './claude-runner.js'
+import { normalizarModelo } from './config.js'
 import { esObjeto, type Obj } from './json.js'
 import type { HQLog } from './log.js'
 import { MCPServidor } from './mcp-servidor.js'
@@ -227,7 +228,7 @@ export class ConsultasMCP {
       mia.ocupada = true
       const turno = (sesion: { sid: string; retomar: boolean }, obs: Parameters<typeof this.motor.turnoSoloLectura>[0]['obs']) => this.motor.turnoSoloLectura({
         agente: b.id, prompt, cwd: ident.oficina, timeout: this.timeout, dirsExtra: dirs, obs, instrucciones: conMemoria(Instrucciones.para(o, b), this.s.config.iaEfectiva.memoria), esfuerzo: esfuerzoDe(b),
-        sesion,
+        ...(normalizarModelo(b.modelo) !== undefined ? { modelo: normalizarModelo(b.modelo) } : {}), sesion,
       })
       let texto: string
       try {

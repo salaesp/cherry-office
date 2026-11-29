@@ -165,14 +165,21 @@ Probado con la app entera (backend de desarrollo + API, GPT-6 Luna por OpenRoute
 Para probarlo en la compu: elegir OpenCode en Ajustes › Motor de agentes, tocar «Instalar OpenCode», guardar la clave de
 OpenRouter en Ajustes › Secretos («Otro», nombre `openrouter`, host `openrouter.ai`, un campo con la clave) y «Probar».
 
-**Tres niveles de modelo** (como Haiku, Sonnet y Opus). La app guarda y elige modelos con los nombres de Claude (en la
-ficha de cada agente, en cada charla, en reuniones y tareas, y para el Creador y las tareas de fondo en Ajustes › Modelos).
-Con OpenCode cada uno es un nivel que apunta a un modelo del proveedor, elegido en Ajustes › Motor de agentes
-(`motor.modelos` en config.json): **Rápido** (haiku, por defecto `openai/gpt-6-luna`, US$0,10/0,50 por millón),
-**Equilibrado** (sonnet e «inherit», `openai/gpt-6.2-sol`, 2/10) y **Potente** (opus, `openai/gpt-6.2-astra`, 8/40),
-precios parecidos a los de Claude. Lo que se guarda sigue siendo haiku/sonnet/opus: cambiar de motor no rompe ningún
-agente. Cada corrida usa el nivel elegido en la charla, si no el del `.md` del agente, si no el del proceso interno
-(`nivelDe`). El esfuerzo (`--effort`) va aparte y llega al proveedor como `reasoning_effort`. La configuración vieja de un
+**Niveles de modelo, con una tabla por motor** (30/11/2026). La app guarda y elige NIVELES, no nombres de un proveedor:
+`rapido`, `equilibrado`, `potente` y `defecto` (en la ficha de cada agente, en cada charla, en reuniones y tareas, y para
+el Creador y las tareas de fondo en Ajustes › Modelos). Cada motor tiene su tabla en Ajustes › Motor de agentes:
+- **Claude Code** (`motor.claude`): por defecto Rápido = `haiku`, Equilibrado = `sonnet`, Potente = `opus`; cada uno se
+  puede cambiar por otro alias o un id completo (`claude-fable-5-2`). `defecto` no pasa `--model` (queda el de Claude Code).
+- **OpenCode** (`motor.modelos`): Rápido (por defecto `openai/gpt-6-luna`, US$0,10/0,50 por millón), Equilibrado
+  (`openai/gpt-6.2-sol`, 2/10, también «defecto») y Potente (`openai/gpt-6.2-astra`, 8/40).
+
+Cómo se traduce: `permisos.ts` pone el nivel tal cual en `--model` (el de la charla o, si no, el del agente en
+oficina.json, `modeloAgente`); `MotorClaude` lo cambia por el de su tabla (`modeloDeClaude`, `Config.modeloClaude`) y
+`MotorOpenCode` por el modelo del proveedor (`nivelDe`). El `model:` del `.md` del agente guarda el modelo de Claude Code
+de su nivel (o `inherit`): Claude Code rechaza un nivel ahí («unrecognized_model», probado), y así el agente sigue
+andando si se abre a mano. Lo guardado antes (haiku, sonnet, opus, inherit en oficina.json, tareas, reuniones, charlas y
+config.json, y `motor.modelos` con esas claves) se sigue leyendo como su nivel (`normalizarModelo`, y `App.normModelo`
+en la interfaz); los archivos de oficina no se reescriben por esto. El esfuerzo (`--effort`) va aparte y llega al proveedor como `reasoning_effort`. La configuración vieja de un
 solo `modelo` pasa al nivel equilibrado. «Probar los modelos» hace una corrida con cada uno.
 
 **La interfaz según el motor.** Con OpenCode:

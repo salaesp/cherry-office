@@ -3,9 +3,10 @@
 (function () {
   'use strict';
   var h = App.h, api = App.api;
-  /* El motor que corre a los agentes (Ajustes › Motor de agentes). Con OpenCode, los nombres de Claude no corresponden:
-     haiku, sonnet y opus son tres niveles (Rápido, Equilibrado, Potente) que apuntan a los modelos elegidos del proveedor.
-     Lo que se guarda sigue siendo haiku/sonnet/opus, así cambiar de motor no rompe ningún agente ni ninguna charla. */
+  /* El motor que corre a los agentes (Ajustes › Motor de agentes). Los modelos de la app son NIVELES (rapido, equilibrado,
+     potente y defecto): cada motor tiene su tabla en Ajustes › Motor de agentes (con Claude Code, por defecto haiku,
+     sonnet y opus; con OpenCode, un modelo del proveedor por nivel). Se guarda el nivel, así cambiar de motor o reasignar
+     un nivel no rompe ningún agente ni ninguna charla. */
   function motorOC() { var m = App.E && App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? m : null; }
   App.esOpenCode = function () { return !!motorOC(); };
   /* Aviso para lo que solo existe con Claude Code (conectores de claude.ai, skills y MCP instalados, el modo automático):
@@ -24,22 +25,30 @@
     return n && n.precio ? 'US$' + plata(n.precio.entrada) + ' / ' + plata(n.precio.salida) + ' por millón' : '';
   };
   /* Los modelos para elegir, una sola lista para toda la app (Ajustes › Modelos, la ficha de cada agente, cada charla) */
-  var MODELOS_CLAUDE = [
-    { valor: 'sonnet', titulo: 'Sonnet', sub: 'Equilibrado: la mejor opción para casi todo.' },
-    { valor: 'opus', titulo: 'Opus', sub: 'El más capaz, para trabajos difíciles. Gasta más.' },
-    { valor: 'haiku', titulo: 'Haiku', sub: 'Rápido y barato, para cosas simples.' },
-    { valor: 'inherit', titulo: 'El de Claude Code', sub: 'El que tengas elegido en tu Claude Code.' },
-  ];
-  App.NIVELES = { haiku: 'Rápido', sonnet: 'Equilibrado', opus: 'Potente' };
-  function modelosOC(m) {
-    function uno(valor, base) {
-      var p = App.precioModelo(valor);
-      return { valor: valor, titulo: App.NIVELES[valor], sub: App.modeloCorto(m.modelos[valor]) + (p ? ' · ' + p : '') + '. ' + base, modelo: m.modelos[valor] };
-    }
-    return [uno('sonnet', 'La mejor opción para casi todo.'), uno('opus', 'Para trabajos difíciles. Gasta más.'), uno('haiku', 'Para cosas simples. Gasta poco.'),
-      { valor: 'inherit', titulo: 'Por defecto', sub: 'El equilibrado (' + App.modeloCorto(m.modelos.sonnet) + ').' }];
+  App.NIVELES = { rapido: 'Rápido', equilibrado: 'Equilibrado', potente: 'Potente' };
+  /* lo guardado antes del 30/11/2026 (agentes, tareas, charlas) tiene los nombres de Claude: son estos niveles */
+  var VIEJOS = { haiku: 'rapido', sonnet: 'equilibrado', opus: 'potente', inherit: 'defecto' };
+  App.normModelo = function (v) { if (!v) return v; var m = String(v).toLowerCase(); return VIEJOS[m] || m; };
+  var BAJADAS = { equilibrado: 'La mejor opción para casi todo.', potente: 'Para trabajos difíciles. Gasta más.', rapido: 'Para cosas simples. Gasta poco.' };
+  /* la tabla de Claude Code (motor.claude): qué modelo de Claude es cada nivel */
+  function tablaClaude() { var m = App.E && App.E.estado && App.E.estado.motor; return Object.assign({ rapido: 'haiku', equilibrado: 'sonnet', potente: 'opus' }, (m && m.claude) || {}); }
+  /* `haiku` → `Haiku`; un id (`claude-opus-5-5`) queda como está */
+  App.nombreClaude = function (id) { id = String(id || ''); return /^[a-z]+$/.test(id) ? id.charAt(0).toUpperCase() + id.slice(1) : id; };
+  function modelosClaude() {
+    var t = tablaClaude();
+    function uno(v) { return { valor: v, titulo: App.NIVELES[v], sub: App.nombreClaude(t[v]) + '. ' + BAJADAS[v], modelo: t[v] }; }
+    return [uno('equilibrado'), uno('potente'), uno('rapido'),
+      { valor: 'defecto', titulo: 'El de Claude Code', sub: 'El que tengas elegido en tu Claude Code.' }];
   }
-  Object.defineProperty(App, 'MODELOS', { configurable: true, get: function () { var m = motorOC(); return m ? modelosOC(m) : MODELOS_CLAUDE; } });
+  function modelosOC(m) {
+    function uno(valor) {
+      var p = App.precioModelo(valor);
+      return { valor: valor, titulo: App.NIVELES[valor], sub: App.modeloCorto(m.modelos[valor]) + (p ? ' · ' + p : '') + '. ' + BAJADAS[valor], modelo: m.modelos[valor] };
+    }
+    return [uno('equilibrado'), uno('potente'), uno('rapido'),
+      { valor: 'defecto', titulo: 'Por defecto', sub: 'El equilibrado (' + App.modeloCorto(m.modelos.equilibrado) + ').' }];
+  }
+  Object.defineProperty(App, 'MODELOS', { configurable: true, get: function () { var m = motorOC(); return m ? modelosOC(m) : modelosClaude(); } });
   /* Cuánto piensa antes de responder (`--effort`). Lo que piensa se cobra como texto escrito: más esfuerzo, más tokens.
      '' = el que tengas en tu Claude Code (con OpenCode, lo que haga el modelo por su cuenta). Una sola lista: la ficha del
      agente, el selector de cada charla y las reuniones. */
@@ -56,15 +65,15 @@
     return [{ valor: '', titulo: 'El del modelo', sub: 'Lo que haga el modelo por su cuenta.' }].concat(ESFUERZOS.slice(1));
   } });
   /* orden del deslizador de modelo, de menos a más capaz y caro; el de Claude Code va como chip aparte */
-  App.MODELO_ESCALA = ['haiku', 'sonnet', 'opus'];
+  App.MODELO_ESCALA = ['rapido', 'equilibrado', 'potente'];
   App.modeloOpciones = function () {
     var ord = App.MODELO_ESCALA.map(function (v) { return App.MODELOS.filter(function (m) { return m.valor === v; })[0]; });
     var resto = App.MODELOS.filter(function (m) { return App.MODELO_ESCALA.indexOf(m.valor) < 0; });
     return ord.concat(resto).map(function (m) {
-      return { valor: m.valor, titulo: m.valor === 'inherit' && !motorOC() ? 'Claude Code' : m.titulo, sub: m.sub, aparte: App.MODELO_ESCALA.indexOf(m.valor) < 0 };
+      return { valor: m.valor, titulo: m.valor === 'defecto' && !motorOC() ? 'Claude Code' : m.titulo, sub: m.sub, aparte: App.MODELO_ESCALA.indexOf(m.valor) < 0 };
     });
   };
-  App.tituloModelo = function (v) { var l = App.MODELOS, m = l.filter(function (x) { return x.valor === v; })[0]; return m ? m.titulo : l[0].titulo; };
+  App.tituloModelo = function (v) { v = App.normModelo(v); var l = App.MODELOS, m = l.filter(function (x) { return x.valor === v; })[0]; return m ? m.titulo : l[0].titulo; };
   App.tituloEsfuerzo = function (v) { var m = App.ESFUERZOS.filter(function (x) { return x.valor === (v || ''); })[0]; return m ? m.titulo : ''; };
 
   /* Opciones de consumo que se pueden prender o apagar (Ajustes › Consumo de IA, cada charla y cada reunión nueva).
@@ -154,10 +163,11 @@
      .valor() devuelve solo lo que difiere de lo de por defecto. */
   App.SelectorCharla = function (op) {
     var v = Object.assign({}, op.valor || {});
+    if (v.modelo) v.modelo = App.normModelo(v.modelo);
     var b = h('button.btn.chico.fantasma.selector-charla', { type: 'button', title: op.titulo || 'Modelo, esfuerzo y ahorro de esta charla' });
     function defecto() {
       var ia = App.iaApp();
-      return { modelo: op.modelo || 'sonnet', esfuerzo: op.esfuerzo || ia.esfuerzo || '', skills: ia.skills, memoria: ia.memoria, colegas: ia.colegas, mcpLocales: ia.mcpLocales };
+      return { modelo: App.normModelo(op.modelo) || 'equilibrado', esfuerzo: op.esfuerzo || ia.esfuerzo || '', skills: ia.skills, memoria: ia.memoria, colegas: ia.colegas, mcpLocales: ia.mcpLocales };
     }
     function efectivo() { return Object.assign(defecto(), v); }
     function pintar() {
@@ -295,7 +305,7 @@
     var dep = App.elegir({ etiqueta: 'Departamento', valor: d.departamento || (deptos[0] && deptos[0].id),
       opciones: deptos.map(function (x) { return { valor: x.id, titulo: x.nombre, color: x.color }; }) });
     /* mismos deslizadores que en el selector de cada charla */
-    var modelo = App.elegir({ etiqueta: 'Modelo', forma: 'deslizador', valor: d.modelo || 'sonnet',
+    var modelo = App.elegir({ etiqueta: 'Modelo', forma: 'deslizador', valor: App.normModelo(d.modelo) || 'equilibrado',
       opciones: App.modeloOpciones() });
     var esfuerzo = App.elegir({ etiqueta: 'Esfuerzo', forma: 'deslizador', valor: d.esfuerzo || '',
       opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.titulo, sub: m.sub, aparte: m.valor === '' }; }) });

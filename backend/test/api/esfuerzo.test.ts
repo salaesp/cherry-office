@@ -10,12 +10,35 @@ const chatear = (f: Fix, body: Obj = {}) => f.post('/api/chat', { agent: 'sofia'
 const corridaDe = (f: Fix, agente: string) => f.sb.llamadas.filter((a) => Sandbox.valor(a, '--agent') === agente).at(-1)!
 
 describe('Modelo y esfuerzo', () => {
-  test('sin elegir nada: ni --effort ni --model (manda el .md del agente)', async () => {
+  test('sin elegir nada: sin --effort; --model es el nivel del agente traducido con la tabla de Claude Code', async () => {
     const f = await fix()
     expect((await chatear(f)).status).toBe(200)
     const a = corridaDe(f, 'sofia')
     expect(a.includes('--effort')).toBe(false)
-    expect(a.includes('--model')).toBe(false)
+    expect(Sandbox.valor(a, '--model')).toBe('sonnet')   // equilibrado = sonnet (por defecto)
+  })
+
+  test('los niveles se reasignan en Ajustes › Motor de agentes (motor.claude); «defecto» no pasa --model', async () => {
+    const f = await fix()
+    const p = await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'claude-sonnet-5-5', potente: 'claude-fable-5-2' } } })
+    expect(p.status, JSON.stringify(p.obj)).toBe(200)
+    expect(p.obj.motor.claude).toEqual({ rapido: 'haiku', equilibrado: 'claude-sonnet-5-5', potente: 'claude-fable-5-2' })
+    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'con espacios' } } })).status).toBe(400)
+    await chatear(f)
+    expect(Sandbox.valor(corridaDe(f, 'sofia'), '--model')).toBe('claude-sonnet-5-5')
+    await chatear(f, { message: 'difícil', modelo: 'potente' })
+    expect(Sandbox.valor(corridaDe(f, 'sofia'), '--model')).toBe('claude-fable-5-2')
+    // el nombre viejo sigue valiendo: opus es el potente
+    await chatear(f, { message: 'viejo', modelo: 'opus' })
+    expect(Sandbox.valor(corridaDe(f, 'sofia'), '--model')).toBe('claude-fable-5-2')
+    // el agente en «defecto»: queda el que tenga Claude Code (y el .md dice inherit)
+    expect((await f.patch('/api/agentes/sofia', { modelo: 'defecto' })).status).toBe(200)
+    expect(f.leer('.claude/agents/sofia.md')).toContain('model: inherit\n')
+    await chatear(f, { message: 'por defecto' })
+    expect(corridaDe(f, 'sofia').includes('--model')).toBe(false)
+    // la ficha guarda el modelo de Claude de su nivel en el .md (para abrirlo en Claude Code a mano)
+    expect((await f.patch('/api/agentes/sofia', { modelo: 'potente' })).status).toBe(200)
+    expect(f.leer('.claude/agents/sofia.md')).toContain('model: claude-fable-5-2\n')
   })
 
   test('la charla elige modelo y esfuerzo: llegan a claude solo en ese mensaje', async () => {
@@ -27,7 +50,7 @@ describe('Modelo y esfuerzo', () => {
     expect((await chatear(f, { message: 'otra' })).status).toBe(200)
     a = corridaDe(f, 'sofia')
     expect(a.includes('--effort')).toBe(false)
-    expect(a.includes('--model')).toBe(false)
+    expect(Sandbox.valor(a, '--model')).toBe('sonnet')   // vuelve al del agente
   })
 
   test('valores inválidos: 400', async () => {
@@ -54,7 +77,7 @@ describe('Modelo y esfuerzo', () => {
     const f = await fix()
     const r = await f.post('/api/reuniones', { tema: 'Plan', agentes: ['sofia', 'marce'], modelo: 'haiku', esfuerzo: 'low' })
     expect(r.status, JSON.stringify(r.obj)).toBe(200)
-    expect(r.obj.modelo).toBe('haiku')
+    expect(r.obj.modelo).toBe('rapido')
     expect(r.obj.esfuerzo).toBe('low')
     await esperar(() => f.sb.llamadas.some((a) => Sandbox.valor(a, '--agent') === 'marce'))
     for (const ag of ['sofia', 'marce']) {

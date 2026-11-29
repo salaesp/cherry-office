@@ -294,8 +294,8 @@ export class ClaudeRunner {
   /** Prompt de sistema de las corridas sin agente: reemplaza el de Claude Code (pensado para programar, con herramientas
    *  que acá no hay). Medido en el cartel: de 3.912 a 1.601 tokens con el mismo resultado. */
   static readonly promptInterno = 'Sos un asistente de una oficina de trabajo. Hacé exactamente lo que pide el mensaje, en español, y respondé solo con lo que se pide, en el formato indicado.'
-  /** `--model` para un modelo de `Config.modelos`; `inherit` no pasa nada (queda el de Claude Code). */
-  static argsModelo(m: string): string[] { return m === 'inherit' ? [] : ['--model', m] }
+  /** `--model` para un modelo de Claude ya traducido (`Config.modeloClaude`); undefined no pasa nada (queda el de Claude Code). */
+  static argsModelo(m: string | undefined): string[] { return m === undefined || m === 'inherit' ? [] : ['--model', m] }
   /** `--effort` (low…max); sin esfuerzo no pasa nada (queda el de Claude Code de la persona). */
   static argsEsfuerzo(e?: string): string[] { return e !== undefined && e !== '' ? ['--effort', e] : [] }
   /** El esfuerzo pedido o, si no hay, el de la app (Ajustes › Consumo de IA). */
@@ -363,7 +363,7 @@ export class ClaudeRunner {
     this.verificar(cwd)
     // sin herramientas ni MCP (ni los de la persona) ni sesión guardada: es un texto que entra y otro que sale
     const args = ['-p', ...ClaudeRunner.formatoSalida, '--tools', '', ...ClaudeRunner.sinConectores, '--system-prompt', ClaudeRunner.promptInterno, '--strict-mcp-config', '--no-session-persistence']
-    args.push(...ClaudeRunner.argsModelo(modelo ?? this.config.modelo('internos')), ...ClaudeRunner.argsEsfuerzo(this.esfuerzoO(esfuerzo)))
+    args.push(...ClaudeRunner.argsModelo(this.config.modeloClaude(modelo ?? this.config.modelo('internos'))), ...ClaudeRunner.argsEsfuerzo(this.esfuerzoO(esfuerzo)))
     return this.resultado([...args, '--', prompt], { timeout: timeout ?? this.config.timeout, cwd, obs })
   }
 
@@ -399,7 +399,7 @@ export class ClaudeRunner {
     a.push('--disallowedTools', 'mcp__claude_ai_*', ...vedadasDatos(this.config.datosDir, [p.cwd], herramientas.includes('Bash')))
     if (p.instrucciones) a.push('--append-system-prompt', p.instrucciones)
     // sin modelo manda el del `.md` del agente
-    if (p.modelo !== undefined) a.push(...ClaudeRunner.argsModelo(p.modelo))
+    if (p.modelo !== undefined) a.push(...ClaudeRunner.argsModelo(this.config.modeloClaude(p.modelo)))
     a.push(...ClaudeRunner.argsEsfuerzo(this.esfuerzoO(p.esfuerzo)))
     return this.resultado([...a, '--', p.prompt], { timeout: p.timeout ?? this.config.timeout, cwd: p.cwd, obs: p.obs, envExtra: q?.env })
   }

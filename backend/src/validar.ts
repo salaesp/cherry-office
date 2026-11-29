@@ -101,7 +101,8 @@ export function esIdValido(s: string): boolean {
 
 export const Validar = {
   reservados: new Set(['general-purpose', 'explore', 'plan', 'statusline-setup', 'claude-code-guide', 'claude', 'persona', 'creador']),
-  modelos: new Set(['sonnet', 'opus', 'haiku', 'inherit']),
+  /** Niveles de modelo (config.ts, `normalizarModelo`) y los nombres viejos de Claude, que se siguen aceptando. */
+  modelos: new Set(['rapido', 'equilibrado', 'potente', 'defecto', 'sonnet', 'opus', 'haiku', 'inherit']),
   /** `--effort` de Claude Code: cuánto piensa antes de responder. Más esfuerzo = más tokens (los de pensar se cobran como salida). */
   esfuerzos: new Set(['low', 'medium', 'high', 'xhigh', 'max']),
 
