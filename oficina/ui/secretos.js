@@ -30,7 +30,7 @@ App.Secretos = (function () {
     var hj = crear({ titulo: 'Secretos', ancho: 720, alCerrar: function () { vivo = false; } });
     var cont = h('div'), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
-    if (!hj.enVentana) App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
     App.add(cont, App.cargando('Trayendo los secretos…'));
 
     function recargar(r) {
@@ -41,8 +41,7 @@ App.Secretos = (function () {
 
     function dibujar() {
       App.vaciar(cont);
-      if (modo.tipo === 'agregar') return dibujarAgregar();
-      var agregar = h('button.btn.primario.chico', { onclick: function () { modo = { tipo: 'agregar' }; dibujar(); } }, App.icono('mas'), 'Agregar secreto');
+      var agregar = h('button.btn.primario.chico', { onclick: function () { abrirAgregar(); } }, App.icono('mas'), 'Agregar secreto');
       App.add(cont, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
         'Un token que pegás acá queda guardado en tu compu. Los agentes que elijas lo usan para llamar a esa API, pero no lo ven nunca: la oficina lo pone en cada llamada. Lo que cambia algo te pide permiso.'));
       if (!datos.cifrado) {
@@ -154,8 +153,11 @@ App.Secretos = (function () {
         App.acciones([], [h('button.btn.chico', { onclick: function () { modo = { tipo: 'lista' }; dibujar(); } }, 'Cancelar'), guardar]));
     }
 
-    /* ---- agregar ---- */
-    function dibujarAgregar() {
+    /* ---- agregar ----
+       Una pantalla de adentro de Ajustes (en el celular, con «‹ Secretos» y Guardar en la barra, anotada en el historial);
+       en la compu, una hoja encima. */
+    function abrirAgregar() {
+      var hp = App.empujar(hj, { titulo: 'Agregar secreto', ancho: 560 });
       var servicio = 'cloudflare';
       var nombre = h('input.campo', { value: 'cloudflare', maxlength: 40, spellcheck: 'false', autocomplete: 'off' });
       var nombreTocado = false;
@@ -193,17 +195,17 @@ App.Secretos = (function () {
         api().post('/api/secretos', c).then(function (r) {
           valor.value = '';
           App.aviso('Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí en la ficha de cada agente quién lo puede usar.');
-          modo = { tipo: 'lista' }; recargar(r);
+          hp.cerrar(); recargar(r);
         }).catch(function (e) { e2.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
-      App.add(cont,
+      App.add(hp.cuerpo,
         h('div.etiqueta-campo', 'Servicio'), h('div', { style: { marginBottom: '14px' } }, elegir),
         otro,
         App.grupoForm([['Nombre', nombre], ['Token', valor], ['Vence', vence]],
           'El nombre es como lo llaman los agentes y los permisos. El token no se vuelve a mostrar: ni a vos, ni a los agentes. El vencimiento es opcional; la oficina te avisa unos días antes.'),
         h('div.modo-aviso', 'Pegalo solo acá: no lo escribas en un chat ni en un archivo. Si lo creás para esto, dale los permisos mínimos que necesites (por ejemplo, en Cloudflare: DNS de una sola zona).'),
-        resultado, e2,
-        App.acciones([probar], [h('button.btn', { onclick: function () { valor.value = ''; modo = { tipo: 'lista' }; dibujar(); } }, 'Cancelar'), guardar]));
+        resultado, e2);
+      App.add(hp.pie, App.acciones([probar], [App.boton.cancelar(hp, 'Cancelar', function () { valor.value = ''; hp.cerrar(); }), App.boton.principal(guardar)]));
       setTimeout(function () { try { valor.focus({ preventScroll: true }); } catch (e) {} }, 0);
     }
   }
