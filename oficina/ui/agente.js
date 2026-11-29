@@ -254,6 +254,8 @@
   }
   function quePendientes(id) { return todasLasTarjetas(id).filter(function (x) { return App.Tarjetas.esperaTuya(x); }); }
   function txtEspera(n) { return n === 1 ? '1 te espera' : n + ' te esperan'; }
+  /* el número del aviso: cada propuesta por separado (un grupo de cambios de la oficina cuenta cada uno) */
+  function cuantasEsperan(pend) { return pend.reduce(function (s, x) { return s + App.Tarjetas.cuantas(x); }, 0); }
   /* el aviso de la cabecera (se actualiza con actualizarAvisos en cada repintado de la charla) */
   function avisoEspera(a) {
     return h('button.aviso-espera', { type: 'button', style: { display: 'none' }, onclick: function () { alternarEsperas(a.id); } },
@@ -261,7 +263,7 @@
   }
   function actualizarAvisos(id) {
     if (id !== actual) return;
-    var pend = quePendientes(id), n = pend.length, e = esperas[id], abierta = !!(e && e.obj);
+    var pend = quePendientes(id), n = cuantasEsperan(pend), e = esperas[id], abierta = !!(e && e.obj);
     App.dom.derecho.querySelectorAll('.aviso-espera').forEach(function (b) {
       b.style.display = n ? '' : 'none';
       b.lastChild.textContent = txtEspera(n);
@@ -290,7 +292,7 @@
     var e = esperaDe(id);
     if (esperaVisible(e) || !quePendientes(id).length) return;
     var o = null;
-    var op = { titulo: txtEspera(quePendientes(id).length), sinPie: true, angosto: true, tituloCerrar: 'Cerrar la columna',
+    var op = { titulo: txtEspera(cuantasEsperan(quePendientes(id))), sinPie: true, angosto: true, tituloCerrar: 'Cerrar la columna',
       alCerrar: function () { if (e.obj === o) { e.obj = null; actualizarAvisos(id); } } };
     o = abrirVisor(op);
     e.esVisor = !!o;
@@ -302,7 +304,7 @@
   function llenarEsperas(id) {
     var e = esperaDe(id), pend = quePendientes(id);
     if (!e.obj) return;
-    e.obj.titulo(txtEspera(pend.length));
+    e.obj.titulo(txtEspera(cuantasEsperan(pend)));
     var cuerpo = App.vaciar(e.obj.cuerpo);
     cuerpo.classList.add('esperas-col');
     App.add(cuerpo, h('div.ayuda.esperas-nota', 'Las propuestas de esta charla que esperan que decidas. También quedan en la charla, donde se propusieron.'));

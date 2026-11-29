@@ -284,11 +284,16 @@ App.Tarjetas = (function () {
     if (x.a) return x.a.resumen || 'Propuesta';
     return x.t.tipo === 'pregunta' ? x.t.texto : x.t.nombre || x.t.flujoNombre || 'Propuesta';
   }
+  /* cuántas propuestas cuenta (un grupo de cambios de la oficina cuenta cada uno) */
+  function cuantas(x) {
+    if (x.c) return x.c.filter(function (t) { return PENDIENTE[t.estado]; }).length;
+    return esperaTuya(x) ? 1 : 0;
+  }
   function clave(x) {
     if (x.c) return 'c:' + x.c.map(function (t) { return t.id; }).join(',');
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
   return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
-    esperaTuya: esperaTuya, titulo: titulo, clave: clave };
+    esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas };
 })();
