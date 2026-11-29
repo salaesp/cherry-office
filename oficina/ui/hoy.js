@@ -8,7 +8,7 @@ App.Hoy = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var ANCHO = 1800;                 // px de vista desde donde aparece
-  var ABIERTA = 300, FINA = 48, AIRE = 16;
+  var ABIERTA = 340, FINA = 48, AIRE = 16;
   var CLAVE = 'oficina.hoy.plegada';
   var col = null, cuerpo = null, pie = null, cab = null;
   var plegada = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
@@ -157,18 +157,18 @@ App.Hoy = (function () {
     pintarCab();
   }
 
+  /* la hora, y arriba en chico el día si no es hoy («mañana», «mar») */
   function hora(iso) {
-    var d = new Date(iso); if (isNaN(d)) return '';
+    var d = new Date(iso); if (isNaN(d)) return h('span.hoy-hora');
     var hoy = new Date(), hh = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-    if (d.toDateString() === hoy.toDateString()) return hh;
     var man = new Date(hoy.getTime() + 86400000);
-    if (d.toDateString() === man.toDateString()) return 'mañana ' + hh;
-    return d.toLocaleDateString('es', { weekday: 'short' }) + ' ' + hh;
+    var dia = d.toDateString() === hoy.toDateString() ? null : d.toDateString() === man.toDateString() ? 'mañana' : d.toLocaleDateString('es', { weekday: 'short' });
+    return h('span.hoy-hora', dia ? h('small', dia) : null, h('b', hh));
   }
   function filasMasTarde() {
     var prox = ((datos.parte || {}).proximas || []).slice(0, 4);
     return prox.map(function (t) {
-      return fila({ agente: t.agente, marca: h('span.hoy-hora', hora(t.cuando)), titulo: t.nombre || t.tarea, sub: t.agente ? nombre(t.agente) : null,
+      return fila({ agente: t.agente, marca: hora(t.cuando), titulo: t.nombre || t.tarea, sub: t.agente ? nombre(t.agente) : null,
         abrir: t.agente ? function () { App.Agente.verTarea(t.tarea); } : null });
     });
   }
