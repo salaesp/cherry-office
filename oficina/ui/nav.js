@@ -668,7 +668,7 @@ App.Nav = (function () {
       tareasN.textContent = String(ts.length);
       if (!ts.length) tareas.appendChild(h('div.lat-vacio', 'Sin tareas programadas.'));
       ts.slice(0, MAX_LADO).forEach(function (t) {
-        tareas.appendChild(h('button.lat-fila', { onclick: function () { if (App.movil || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } }, App.icono('reloj'),
+        tareas.appendChild(h('button.lat-fila', { onclick: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } }, App.icono('reloj'),
           h('span', h('b', t.nombre), h('small', t.corriendo ? 'corriendo' : t.activa === false ? 'en pausa' : (t.unica ? 'una vez' : 'programada')))));
       });
       var v = verTodas('tareas', ts.length); if (v) tareasVer.appendChild(v);

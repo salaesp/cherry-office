@@ -176,7 +176,8 @@ App.Hoy = (function () {
       if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en la fila de la reunión
       var t = act[id] || {};
       var frenado = perms().some(function (x) { return x.agente === id; });
-      out.push(fila({ agente: id, titulo: nombre(id), sub: frenado ? 'Esperando tu permiso' : t.tarea || 'Trabajando', abrir: function () { App.Agente.abrir(id); } }));
+      /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no (una reunión), la del agente */
+      out.push(fila({ agente: id, titulo: nombre(id), sub: frenado ? 'Esperando tu permiso' : t.tarea || 'Trabajando', abrir: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
     return out;
   }

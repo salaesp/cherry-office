@@ -63,6 +63,52 @@
     setTimeout(paso, 300);
   }
 
+  /* Mirar una corrida que no lanzó esta charla (una tarea, un encargo, un chat desde otro aparato): si la conversación
+     abierta es la que el agente está trabajando ahora (/api/actividad trae su `sid`), se ve en vivo lo que va haciendo
+     (/api/chat/vivo?session=) y, al terminar, se trae la charla guardada con la respuesta. */
+  var mirando = {};       // id -> sid de la corrida ajena que se está mirando
+  function sidCorriendo(id) { var t = (App.E.actividad || {})[id]; return t && t.sid ? t.sid : null; }
+  function ajena(id) { return !enCurso[id] && !!sesiones[id] && sidCorriendo(id) === sesiones[id]; }
+  function mirar(id, sid) {
+    if (mirando[id] === sid) return;
+    mirando[id] = sid; delete vivos[id];
+    var version = -1;
+    function fin() {
+      if (mirando[id] !== sid) return;
+      delete mirando[id]; delete vivos[id];
+      repintar(id); ponerAlDia(id);
+    }
+    function paso() {
+      if (mirando[id] !== sid) return;
+      if (sesiones[id] !== sid || enCurso[id]) { delete mirando[id]; return; }   // se fue a otra charla
+      api.get('/api/chat/vivo', { agent: id, session: sid }).then(function (r) {
+        if (mirando[id] !== sid) return;
+        if (!r.activo) { fin(); return; }
+        if (r.version !== version) {
+          version = r.version; vivos[id] = r.pasos || [];
+          if (refrescarVivo && refrescarVivo.id === id && actual === id && pestana === 'chat') refrescarVivo.fn();
+        }
+        setTimeout(paso, 900);
+      }).catch(function () { setTimeout(paso, 3000); });
+    }
+    paso();
+  }
+  /* la actividad cambió: si la charla abierta empezó o dejó de ser la corrida en curso, se repinta */
+  if (App.on) App.on('actividad', function () {
+    var id = actual; if (!id || pestana !== 'chat') return;
+    if (ajena(id) && mirando[id] !== sesiones[id]) repintar(id);
+  });
+
+  /* Abre la charla de la corrida en curso de una tarea, para mirarla en vivo. Si ya terminó, la hoja de la tarea. */
+  function verCorriendo(tid, antes) {
+    api.get('/api/tareas/' + encodeURIComponent(tid) + '/ejecuciones').then(function (r) {
+      var e = (r.ejecuciones || []).filter(function (x) { return x.estado === 'corriendo' && x.sid; })[0];
+      if (!e || !App.agente(e.agente)) { verTarea(tid); return; }
+      if (antes) antes();
+      App.Agente.abrirSesion(e.agente, e.sid);
+    }).catch(App.fallo);
+  }
+
   /* «Convertir en skill»: guarda lo que sirve de esta charla como skill propia del agente (skills-propias.js) */
   function botonSkill(a, fantasma) {
     if (!App.SkillsPropias) return null;
@@ -785,7 +831,14 @@
       clearTimeout(sondeoTj);
       if (hayVivas(a.id)) sondeoTj = setTimeout(function () { if (lista.isConnected && actual === a.id) cargarTarjetas(a.id).then(function () { repintar(a.id); }); }, 3000);
       refrescarVivo = null;
-      if (enCurso[a.id]) {
+      var mira = ajena(a.id);
+      if (mira) {
+        mirar(a.id, sesiones[a.id]);
+        var tAct = (App.E.actividad || {})[a.id] || {};
+        lista.appendChild(h('div.ayuda.mirando-corrida', h('span.giro'),
+          (tAct.origen === 'chat' ? a.nombre + ' está respondiendo esta charla' : a.nombre + ' está trabajando en esto') + ': lo ves en vivo. Podés escribir cuando termine.'));
+      }
+      if (enCurso[a.id] || mira) {
         var vivoEl = lista.appendChild(App.ChatRico.burbujaVivo(vivos[a.id], a.nombre));
         refrescarVivo = { id: a.id, fn: function () {
           if (!vivoEl.isConnected) return;
@@ -804,13 +857,13 @@
       cuerpo.scrollTop = cuerpo.scrollHeight;
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
       var ocup = !!enCurso[a.id];
-      if (!modoMic()) enviar.title = ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter)';
-      txt.placeholder = ocup ? 'Dejalo en cola…' : invitacion;
+      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter)';
+      txt.placeholder = mira ? 'Esperá a que termine…' : ocup ? 'Dejalo en cola…' : invitacion;
       parar.style.display = ocup ? '' : 'none';
       parar.disabled = !!cancelando[a.id];
       parar.title = cancelando[a.id] ? 'Deteniendo…' : 'Detener lo que está haciendo ' + a.nombre;
       /* «Convertir en skill»: solo con una charla que tenga algo tuyo y sin respuesta en curso */
-      var sinCharla = !!enCurso[a.id] || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
+      var sinCharla = !!enCurso[a.id] || mira || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
       App.dom.derecho.querySelectorAll('.convertir-skill').forEach(function (b) { b.disabled = sinCharla; });
       /* «Sacar tareas» ya no es un botón fijo: los agentes proponen tareas en la charla (proponer_tarea, delegar). Queda
          como sugerencia debajo de la última respuesta, para el repaso del final, cuando la charla ya tiene sustancia
@@ -826,6 +879,7 @@
     function mandar() {
       var t = txt.value.trim();
       if ((!t && !adj.hay()) || leyendo) return;
+      if (ajena(a.id)) { App.aviso(a.nombre + ' todavía está trabajando en esto: escribí cuando termine.'); return; }
       if (!sesiones[a.id]) {
         sesiones[a.id] = App.uuid();
         guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);
@@ -897,7 +951,7 @@
     }).catch(function (e) { App.vaciar(cont).appendChild(h('div.vacio', e.message)); });
   }
 
-  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp). Cada uno conserva los demás permisos
+  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
      y se guarda al tocarlo, con «Deshacer». */
   function seccionOficina(a) {
     var id = a.id;
@@ -913,7 +967,8 @@
     }
     return App.seccion('En la oficina', [
       fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.')]);
+      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › Redes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
+      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]);
   }
 
   /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que
@@ -1309,9 +1364,10 @@
     return { activa: activa, unica: unica, hecha: hecha, cuando: cuando, modelo: modelo, proxima: proxima, ultima: ultima, est: estadoTarea(t, activa, hecha) };
   }
   /* el botón que importa ahora: ver el pedido de permiso, reintentar, probar o hacer ahora */
-  function botonPrincipal(t, d, alCorrer, grande) {
+  function botonPrincipal(t, d, alCorrer, grande, antesDeIr) {
     var cls = grande ? 'button.btn' : 'button.btn.chico';
     if (d.est.verPedido) return h(cls + '.primario', { onclick: function () { App.Nav.ir('#/bandeja/permisos'); } }, 'Ver pedido');
+    if (t.corriendo) return h(cls + '.primario', { onclick: function () { verCorriendo(t.id, antesDeIr); } }, 'Mirar en vivo');
     var texto = d.unica ? (d.hecha ? 'Hacer de nuevo' : d.est.reintentar ? 'Reintentar' : 'Hacer ahora') : (d.est.reintentar ? 'Reintentar' : 'Probar ahora');
     return h(cls, { disabled: !!t.corriendo, onclick: function (ev) {
       var btn = ev.currentTarget; btn.disabled = true;
@@ -1340,15 +1396,17 @@
       var detalle = e.estado === 'error' ? (e.error || 'Falló.') : (e.resultado || (e.estado === 'corriendo' ? 'Todavía está corriendo…' : '(sin respuesta)'));
       App.add(texto, e.estado === 'error' ? h('div.error-txt', detalle) : App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(detalle)));
     }
-    var ver = h('button.btn.chico.fantasma', { onclick: function () {
+    var ver;
+    ver = h('button.btn.chico.fantasma', { onclick: function () {
       var abierto = texto.style.display !== 'none';
       texto.style.display = abierto ? 'none' : 'block';
       ver.textContent = abierto ? 'Ver texto' : 'Ocultar';
     } }, 'Ver texto');
-    var chatBtn = e.sid && e.estado !== 'corriendo' ? h('button.btn.chico.fantasma', { onclick: function () {
+    var chatBtn = e.sid ? h('button.btn.chico' + (e.estado === 'corriendo' ? '.primario' : '.fantasma'), { onclick: function () {
       if (alAbrirChat) alAbrirChat();
       App.Agente.abrirSesion(a.id, e.sid);
-    } }, 'Abrir en el chat') : null;
+    } }, e.estado === 'corriendo' ? 'Mirar en vivo' : 'Abrir en el chat') : null;
+    if (e.estado === 'corriendo') ver = null;   // el texto llega al terminar: mientras, se mira en el chat
     var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
     return h('div', { style: { borderTop: '1px solid var(--linea)', padding: '7px 0' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
@@ -1475,7 +1533,7 @@
         cargarHistorial(a, t, hist, hj.cerrar);
         App.add(App.vaciar(hj.pie), App.acciones(null, [
           h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
-          botonPrincipal(t, d, recargar, true)]));
+          botonPrincipal(t, d, recargar, true, hj.cerrar)]));
         if (t.corriendo) sondeo = setTimeout(function () { if (abierta()) recargar(); }, 3000);
       }
       pintarHoja();
@@ -1775,7 +1833,7 @@
     sesionFija: function () { return sesionFija; },
     pestana: function () { return actual ? pestana : 'chat'; },
     lado: function () { return pestana === 'chat' ? lado : pestana; }, verLado: verLado, repintarLado: repintarLado, PESTANAS: PESTANAS,
-    verTarea: verTarea,
+    verTarea: verTarea, verCorriendo: verCorriendo,
     /* elegiste una charla en la columna de detalles: en la compu la columna vuelve a «Detalles»; en el celular se cierra
        (estaba encima de la charla) y queda la charla a la vista */
     alElegirCharla: function () { if (esCompu()) verLado('detalles'); else if (ladoMovil) cerrarLadoMovil(); } };
