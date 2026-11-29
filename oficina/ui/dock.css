@@ -83,13 +83,15 @@
     width: 340px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra-alta); overflow: hidden; }
   /* plegada: una píldora horizontal arriba a la derecha (hoy.js FINA = su ancho); se despliega hacia abajo */
   html:not(.modo-movil) .app.con-hoy .hoy-col.plegada { width: 150px; bottom: auto; border-radius: 22px; }
+  /* desplegada en una pantalla más angosta que hoy.js ANCHO: flota encima de la ventana, más alta que ella */
+  html:not(.modo-movil) .app.con-hoy .hoy-col.flota { z-index: 37; max-height: min(720px, calc(100% - 28px)); bottom: auto; }
   .hoy-col.abriendo { animation: hoy-abrir .24s cubic-bezier(.2, .8, .2, 1); }
   .hoy-col.cerrando { animation: hoy-cerrar .17s ease-in forwards; }
   .hoy-col.abriendo > *, .hoy-col.cerrando > * { pointer-events: none; }
   @keyframes hoy-abrir { from { clip-path: inset(0 0 calc(100% - 44px) calc(100% - 150px) round 22px); } to { clip-path: inset(0 0 0 0 round 14px); } }
   @keyframes hoy-cerrar { from { clip-path: inset(0 0 0 0 round 14px); } to { clip-path: inset(0 0 calc(100% - 44px) calc(100% - 150px) round 22px); } }
   /* con Hoy abierta, el botón Bandeja del dock sobra: Hoy muestra lo mismo y sus «Ver todos» llevan a la Bandeja.
-     Vuelve con Hoy plegada, con la pantalla angosta o si estás en la Bandeja. */
+     Vuelve con Hoy plegada, con la pantalla angosta (sin Hoy) o si estás en la Bandeja. */
   html:not(.modo-movil) .app.con-hoy:not(.hoy-plegada) .riel-item[data-globo="bandeja"]:not(.activo) { display: none; }
   .hoy-cab { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--linea); flex: none; }
   .hoy-cab h3 { flex: 1; margin: 0; font-size: 15px; }

@@ -1,24 +1,30 @@
 /* Columna «Hoy» (bocetos/menu-dock-y-hoy.html): en pantallas muy anchas, una columna fija a la derecha con lo que te
    espera, quién está trabajando y lo que viene más tarde. Es lo mismo que la Bandeja (parte.js: /api/parte y
    /api/charlas/pendientes), con las mismas secciones en el mismo orden, resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
-   Aparece sola desde ANCHO px de vista; se pliega a una píldora horizontal arriba a la derecha («Hoy», lo que espera y una
-   flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). En el celular no está.
+   Desde ANCHO px de vista aparece abierta (o como la dejaste); se pliega a una píldora horizontal arriba a la derecha («Hoy», lo que espera y una
+   flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). Entre MINIMO y ANCHO queda
+   siempre la píldora (así «Hoy» no desaparece de arriba a la derecha): al tocarla se despliega encima, sin correr la
+   ventana, y se vuelve a plegar al tocar afuera o con Esc. En el celular no está.
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
 window.App = window.App || {};
 App.Hoy = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
-  var ANCHO = 1800;                 // px de vista desde donde aparece
+  var ANCHO = 1800;                 // px de vista desde donde puede quedar abierta al costado
+  var MINIMO = 1024;                // px de vista desde donde está (más chico: solo el botón Bandeja del dock)
   var ABIERTA = 340, FINA = 150, AIRE = 16;   // FINA: el ancho de la píldora plegada (dock.css .hoy-col.plegada)
   var CLAVE = 'oficina.hoy.plegada';
   var col = null, cuerpo = null, cab = null;
-  var plegada = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
-  try { plegada = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
+  var plegada = false, preferida = false, abiertaChica = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
+  try { preferida = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
 
-  function cabe() { return !App.movil && window.matchMedia('(min-width: ' + ANCHO + 'px)').matches; }
+  function mide(px) { return window.matchMedia('(min-width: ' + px + 'px)').matches; }
+  function cabe() { return !App.movil && mide(MINIMO); }
+  function amplia() { return mide(ANCHO); }      // abierta, va al costado; más angosta, abierta flota encima
   function visible() { return !!col && cabe(); }
-  /* lo que tapa a la derecha (con su aire): lo usan nav.js (acomodar) y dock.css (--hoy-v) */
-  function ancho() { return visible() ? (plegada ? FINA : ABIERTA) + AIRE : 0; }
+  /* lo que tapa a la derecha (con su aire): lo usan nav.js (acomodar) y dock.css (--hoy-v).
+     Más angosta que ANCHO solo se reserva la píldora: desplegada flota encima de la ventana. */
+  function ancho() { return visible() ? (plegada || !amplia() ? FINA : ABIERTA) + AIRE : 0; }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
   function nombre(id) { var a = App.agente && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
 
@@ -30,6 +36,13 @@ App.Hoy = (function () {
     vista.appendChild(col);
     aplicar();
     window.addEventListener('resize', aplicar);
+    /* desplegada encima (pantalla angosta): se pliega al tocar afuera o con Esc */
+    document.addEventListener('pointerdown', function (ev) {
+      if (abiertaChica && !plegada && !col.contains(ev.target)) plegar(true);
+    }, true);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && abiertaChica && !plegada) plegar(true);
+    });
     if (App.on) App.on('actividad', function () { traer(); pintarTrabajando(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
     clearInterval(vigia);
@@ -40,12 +53,15 @@ App.Hoy = (function () {
   function aplicar() {
     if (!col) return;
     var app = App.dom && App.dom.app, ver = cabe();
+    if (!ver || amplia()) abiertaChica = false;
+    plegada = amplia() ? preferida : !abiertaChica;
     if (app) {
       app.classList.toggle('con-hoy', ver);
       app.classList.toggle('hoy-plegada', ver && plegada);
       app.style.setProperty('--hoy-v', ancho() + 'px');
     }
     col.classList.toggle('plegada', plegada);
+    col.classList.toggle('flota', ver && !plegada && !amplia());
     if (ver) { pintar(); traer(); }
     if (App.Permisos && App.Permisos.repintar) App.Permisos.repintar();   // flotan o van en Hoy según se vea
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
@@ -54,17 +70,20 @@ App.Hoy = (function () {
   var relojAnim = null;
   function plegar(si) {
     if (globo) { globo.remove(); globo = null; }
-    try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {}
     clearTimeout(relojAnim);
     col.classList.remove('abriendo', 'cerrando');
     var animar = visible() && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function guardar() {
+      if (amplia()) { preferida = si; try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {} }
+      else abiertaChica = !si;
+      aplicar();
+    }
     if (si && animar && !plegada) {
       col.classList.add('cerrando');
-      relojAnim = setTimeout(function () { col.classList.remove('cerrando'); plegada = true; aplicar(); }, 170);
+      relojAnim = setTimeout(function () { col.classList.remove('cerrando'); guardar(); }, 170);
       return;
     }
-    plegada = si;
-    aplicar();
+    guardar();
     if (!si && animar) { col.classList.add('abriendo'); relojAnim = setTimeout(function () { col.classList.remove('abriendo'); }, 260); }
   }
 
