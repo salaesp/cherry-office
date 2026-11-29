@@ -104,7 +104,7 @@ export const lineaSeguimiento = 'Lo que estás siguiendo (un encargo en curso, a
 /** Formato de los entregables: lo que se ve en la app es HTML (se dibuja al costado de la charla); los archivos de Office
  *  (.pptx, .docx, .xlsx) son binarios que la app no sabe mostrar, así que solo se hacen si la persona los pide. Su presencia
  *  también marca una sección al día. */
-export const lineaFormato = 'Formato de lo que entregues: para presentaciones, informes, tableros o cualquier cosa que la persona vaya a mirar, hacé un archivo .html autocontenido (si lleva JS, dentro del mismo archivo; las diapositivas, como secciones del HTML): la app lo dibuja al costado de la charla. NO uses .pptx, .docx ni .xlsx (ni sus skills) salvo que la persona pida expresamente ese archivo de Office, por ejemplo para editarlo o mandarlo. Sin estilos: HTML semántico simple (títulos, párrafos, listas, tablas), sin <style>, sin atributos style ni class para dar formato, sin colores, fuentes ni tarjetas; que se vea con lo que el navegador trae por defecto.'
+export const lineaFormato = 'Formato de lo que entregues: para presentaciones, informes, tableros o cualquier cosa que la persona vaya a mirar, hacé un archivo .html autocontenido (CSS y JS dentro del mismo archivo; las diapositivas, como secciones del HTML): la app lo dibuja al costado de la charla. NO uses .pptx, .docx ni .xlsx (ni sus skills) salvo que la persona pida expresamente ese archivo de Office, por ejemplo para editarlo o mandarlo.'
 
 /** Sección fija con las rutas de memoria (relativas a la oficina). Sin salto de línea final. */
 export function seccionMemoria(id: string): string {
