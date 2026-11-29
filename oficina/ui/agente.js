@@ -723,15 +723,17 @@
     var der = App.dom.derecho;
     der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
     if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
-      /* compu: la charla con tres botones (lápiz: su ficha al costado · pin: dónde está en la oficina · cerrar) y, al
+      /* compu: la charla con su foto (tocándola, su ficha al costado), el pin (dónde está en la oficina) y, al
          costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */
       App.add(App.vaciar(der),
         h('div.der-cab.agente-cab',
-          App.retratoImg(a, 'retrato', 120),
+          /* la foto es el botón para editarlo: perfil, apariencia y permisos al costado (el lapicito aparece encima) */
+          h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
+              'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
+              onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
+            App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz'))),
           h('div.der-tit', h('h2', a.nombre), sub),
           h('div.der-acciones.agente-herr',
-            h('button.btn.fantasma.icono.agente-lapiz-btn.solo-compu', { title: 'Perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
-              onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } }, App.icono('lapiz')),
             h('button.btn.fantasma.icono.solo-compu', { title: 'Ver dónde está ' + a.nombre + ' en la oficina', onclick: function () {
               if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } }, App.icono('pin')),
             /* cerrar no va acá: queda arriba a la derecha del todo, en la cabecera de la columna del costado */)),
@@ -1531,7 +1533,7 @@
               cargar();
             }).catch(App.fallo);
           } },
-          t.corridas > 0 ? { texto: 'Todas las corridas', icono: 'reloj', nota: String(t.corridas), accion: verHistorial } : null,
+          t.corridas > 0 ? { texto: 'Todas las corridas', icono: 'dReloj', nota: String(t.corridas), accion: verHistorial } : null,
           '-',
           { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
             App.confirmar('¿Borrar «' + t.nombre + '»?', 'Deja de correr y se borra su historial de ejecuciones. Las conversaciones que ya generó quedan en el chat de ' + a.nombre + '.', 'Borrar', true).then(function (si) {

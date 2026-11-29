@@ -1,23 +1,30 @@
 /* Columna «Hoy» (bocetos/menu-dock-y-hoy.html): en pantallas muy anchas, una columna fija a la derecha con lo que te
    espera, quién está trabajando y lo que viene más tarde. Es lo mismo que la Bandeja (parte.js: /api/parte y
    /api/charlas/pendientes), con las mismas secciones en el mismo orden, resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
-   Aparece sola desde ANCHO px de vista; se pliega a una tira fina (se recuerda en localStorage). En el celular no está.
+   Desde ANCHO px de vista aparece abierta (o como la dejaste); se pliega a una píldora horizontal arriba a la derecha («Hoy», lo que espera y una
+   flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). Más angosta que ANCHO
+   (hasta la versión de celular, 720 px) queda siempre la píldora (así «Hoy» no desaparece de arriba a la derecha): al tocarla se despliega encima, sin correr la
+   ventana, y se vuelve a plegar al tocar afuera o con Esc. En el celular no está.
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
 window.App = window.App || {};
 App.Hoy = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
-  var ANCHO = 1800;                 // px de vista desde donde aparece
-  var ABIERTA = 340, FINA = 48, AIRE = 16;
+  var ANCHO = 1800;                 // px de vista desde donde puede quedar abierta al costado
+  var MINIMO = 721;                 // px de vista desde donde está: el mismo corte que el dock (dock.css); más chico es la versión de celular
+  var ABIERTA = 340, FINA = 150, AIRE = 16;   // FINA: el ancho de la píldora plegada (dock.css .hoy-col.plegada)
   var CLAVE = 'oficina.hoy.plegada';
   var col = null, cuerpo = null, cab = null;
-  var plegada = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
-  try { plegada = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
+  var plegada = false, preferida = false, abiertaChica = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
+  try { preferida = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
 
-  function cabe() { return !App.movil && window.matchMedia('(min-width: ' + ANCHO + 'px)').matches; }
+  function mide(px) { return window.matchMedia('(min-width: ' + px + 'px)').matches; }
+  function cabe() { return !App.movil && mide(MINIMO); }
+  function amplia() { return mide(ANCHO); }      // abierta, va al costado; más angosta, abierta flota encima
   function visible() { return !!col && cabe(); }
-  /* lo que tapa a la derecha (con su aire): lo usan nav.js (acomodar) y dock.css (--hoy-v) */
-  function ancho() { return visible() ? (plegada ? FINA : ABIERTA) + AIRE : 0; }
+  /* lo que tapa a la derecha (con su aire): lo usan nav.js (acomodar) y dock.css (--hoy-v).
+     Más angosta que ANCHO solo se reserva la píldora: desplegada flota encima de la ventana. */
+  function ancho() { return visible() ? (plegada || !amplia() ? FINA : ABIERTA) + AIRE : 0; }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
   function nombre(id) { var a = App.agente && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
 
@@ -29,6 +36,13 @@ App.Hoy = (function () {
     vista.appendChild(col);
     aplicar();
     window.addEventListener('resize', aplicar);
+    /* desplegada encima (pantalla angosta): se pliega al tocar afuera o con Esc */
+    document.addEventListener('pointerdown', function (ev) {
+      if (abiertaChica && !plegada && !col.contains(ev.target)) plegar(true);
+    }, true);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && abiertaChica && !plegada) plegar(true);
+    });
     if (App.on) App.on('actividad', function () { traer(); pintarTrabajando(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
     clearInterval(vigia);
@@ -39,21 +53,38 @@ App.Hoy = (function () {
   function aplicar() {
     if (!col) return;
     var app = App.dom && App.dom.app, ver = cabe();
+    if (!ver || amplia()) abiertaChica = false;
+    plegada = amplia() ? preferida : !abiertaChica;
     if (app) {
       app.classList.toggle('con-hoy', ver);
       app.classList.toggle('hoy-plegada', ver && plegada);
       app.style.setProperty('--hoy-v', ancho() + 'px');
     }
     col.classList.toggle('plegada', plegada);
+    col.classList.toggle('flota', ver && !plegada && !amplia());
     if (ver) { pintar(); traer(); }
     if (App.Permisos && App.Permisos.repintar) App.Permisos.repintar();   // flotan o van en Hoy según se vea
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
   }
+  /* se despliega hacia abajo desde la píldora y se repliega hacia ella (dock.css: hoy-abrir / hoy-cerrar) */
+  var relojAnim = null;
   function plegar(si) {
-    plegada = si;
     if (globo) { globo.remove(); globo = null; }
-    try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {}
-    aplicar();
+    clearTimeout(relojAnim);
+    col.classList.remove('abriendo', 'cerrando');
+    var animar = visible() && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function guardar() {
+      if (amplia()) { preferida = si; try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {} }
+      else abiertaChica = !si;
+      aplicar();
+    }
+    if (si && animar && !plegada) {
+      col.classList.add('cerrando');
+      relojAnim = setTimeout(function () { col.classList.remove('cerrando'); guardar(); }, 170);
+      return;
+    }
+    guardar();
+    if (!si && animar) { col.classList.add('abriendo'); relojAnim = setTimeout(function () { col.classList.remove('abriendo'); }, 260); }
   }
 
   /* pide lo mismo que la Bandeja; con mucha actividad, a lo sumo cada 5 s */
@@ -119,7 +150,7 @@ App.Hoy = (function () {
   function avisar(x) {
     if (!col) return;
     if (globo) globo.remove();
-    globo = h('div.hoy-globo', { role: 'status' }, h('b', nombre(x.agente) + ' pide permiso'), h('small', App.humano.herramienta(x.herramienta) + ' · tocá el escudo'));
+    globo = h('div.hoy-globo', { role: 'status' }, h('b', nombre(x.agente) + ' pide permiso'), h('small', App.humano.herramienta(x.herramienta) + ' · tocá Hoy'));
     col.parentNode.appendChild(globo);
     clearTimeout(relojGlobo);
     relojGlobo = setTimeout(function () { if (globo) { globo.remove(); globo = null; } }, 6000);
@@ -231,10 +262,22 @@ App.Hoy = (function () {
   function pintarCab() {
     var n = nEsperan, act = Object.keys(App.E.actividad || {}).length;
     var fecha = new Date().toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
+    var np = perms().length, resumen = [];
+    if (np) resumen.push(plural(np, 'pedido de permiso', 'pedidos de permiso'));
+    if (n - np > 0) resumen.push(plural(n - np, 'cosa te espera', 'cosas te esperan'));
+    if (act) resumen.push(plural(act, 'trabajando', 'trabajando'));
     App.add(App.vaciar(cab), plegada
-      ? h('button.hoy-desplegar', { type: 'button', title: 'Mostrar Hoy', onclick: function () { plegar(false); } },
-          App.icono('atras'), n ? h('span.insignia.aviso', String(n)) : null, act ? h('span.hoy-vivo', { title: plural(act, 'trabajando', 'trabajando') }) : null)
-      : [h('h3', 'Hoy'), h('small', fecha), h('button.btn.fantasma.icono', { type: 'button', title: 'Plegar', onclick: function () { plegar(true); } }, App.icono('flecha'))]);
+      /* plegada: una píldora horizontal; toda ella despliega. Sin nada pendiente ni nadie trabajando, un tilde */
+      ? h('button.hoy-desplegar', { type: 'button', title: 'Mostrar Hoy' + (resumen.length ? ' · ' + resumen.join(' · ') : datos.parte ? ' · todo al día' : ''),
+          'aria-expanded': 'false', onclick: function () { plegar(false); } },
+          h('span.hoy-etiqueta', 'Hoy'),
+          h('span.hoy-estado',
+            np ? h('span.hoy-escudo', App.icono('escudo')) : null,
+            n - np > 0 ? h('span.insignia.aviso', String(n - np)) : null,
+            act ? h('span.hoy-vivo') : null,
+            !n && !act && datos.parte ? h('span.hoy-al-dia', App.icono('ok')) : null),
+          h('span.hoy-chevron', App.icono('flecha')))
+      : [h('h3', 'Hoy'), h('small', fecha), h('button.btn.fantasma.icono.hoy-plegar', { type: 'button', title: 'Plegar', 'aria-expanded': 'true', onclick: function () { plegar(true); } }, App.icono('flecha'))]);
   }
   function pintar() {
     if (!visible()) return;
@@ -253,16 +296,6 @@ App.Hoy = (function () {
         trabajando,
         grupo('Más tarde', 0, filasMasTarde()),
         datos.parte ? enlaces() : null);
-    } else {
-      /* plegada: el escudo si alguien pide permiso, y las caras de quienes esperan algo de vos, para tocar y desplegar */
-      if (perms().length) cuerpo.appendChild(h('button.hoy-escudo', { type: 'button', title: plural(perms().length, 'pedido de permiso', 'pedidos de permiso'), onclick: function () { plegar(false); } }, App.icono('escudo')));
-      var vistos = {};
-      esperan.forEach(function (f) {
-        var img = f.querySelector && f.querySelector('.hoy-cara');
-        if (!img || cuerpo.children.length >= 6) return;
-        var k = f.title; if (vistos[k]) return; vistos[k] = true;
-        cuerpo.appendChild(h('button.hoy-mini', { type: 'button', title: f.title, onclick: function () { plegar(false); } }, img));
-      });
     }
     pintarCab();
   }

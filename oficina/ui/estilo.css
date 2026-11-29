@@ -1318,8 +1318,17 @@ button.adjunto:hover { background: var(--panel-2); }
 .ventana-barra { display: none; }
 @media (min-width: 721px) and (max-width: 1180px) { :root { --lista: 248px; } }
 
-/* cabecera de la charla: lápiz, pin y cerrar; debajo, el título de la charla abierta */
+/* cabecera de la charla: la foto (abre su ficha para editarlo) y el pin; debajo, el título de la charla abierta */
 .agente-herr { gap: 2px; flex-wrap: nowrap; }
+.agente-foto-btn { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; color: inherit; }
+.agente-foto-btn .retrato { transition: filter .15s; }
+.agente-foto-lapiz { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--panel); color: var(--texto); box-shadow: 0 0 0 1px var(--linea-fuerte), 0 1px 3px rgba(0,0,0,.18); opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s; }
+.agente-foto-lapiz svg { width: 12px; height: 12px; }
+.agente-foto-btn:hover .retrato, .agente-foto-btn:focus-visible .retrato { filter: brightness(.88); }
+.agente-foto-btn:hover .agente-foto-lapiz, .agente-foto-btn:focus-visible .agente-foto-lapiz, .agente-foto-btn[aria-pressed="true"] .agente-foto-lapiz { opacity: 1; transform: none; }
+.agente-foto-btn[aria-pressed="true"] .retrato { box-shadow: 0 0 0 2px var(--acento, var(--linea-fuerte)); }
+.agente-foto-btn:focus-visible { outline: 2px solid var(--acento, var(--linea-fuerte)); outline-offset: 2px; }
 .agente-herr .btn[aria-pressed="true"] { background: var(--panel-2); color: var(--texto); box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
 .charla-barra { display: flex; align-items: center; gap: 8px; padding: 6px 16px 8px; border-bottom: 1px solid var(--linea); min-height: 38px; }
 .charla-tit { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
