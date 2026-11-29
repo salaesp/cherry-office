@@ -212,5 +212,5 @@ App.Permisos = (function () {
   }
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.permisos || []); });
-  return { pendientes: function () { return lista.slice(); }, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
+  return { pendientes: function () { return lista.slice(); }, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, responder: responder, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
 })();

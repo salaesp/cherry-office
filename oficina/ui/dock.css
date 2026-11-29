@@ -1,0 +1,123 @@
+/* Dock y columna Hoy (dock.js, hoy.js; boceto en bocetos/menu-dock-y-hoy.html). Solo en la compu: en el celular
+   el riel sigue siendo la barra de abajo de siempre (estilo.css, apple.css) y no hay Hoy.
+   - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Los nombres
+     salen en un globo al pasar el mouse (dock.js); los textos debajo de los íconos se esconden.
+   - La ventana termina arriba del dock (--dock-v) y, con Hoy, a su izquierda (--hoy-v, que pone hoy.js). */
+.riel-sec, .riel-div, .hoy-col, .globo-dock { display: none; }
+
+@media (min-width: 721px) {
+  html:not(.modo-movil) .app { --dock-v: 82px; position: relative; }
+  html:not(.modo-movil) .app, html:not(.modo-movil) .app.en-oficina { grid-template-columns: minmax(0, 1fr); }
+  html:not(.modo-movil) .vista { grid-column: 1; grid-row: 1; }
+
+  /* ---------------- el dock ---------------- */
+  html:not(.modo-movil) .riel { position: absolute; z-index: 36; left: 50%; bottom: 14px; transform: translateX(-50%); grid-column: auto;
+    flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; min-height: 0; max-width: calc(100% - 24px); overflow: visible;
+    background: var(--panel); border: 1px solid var(--linea); border-radius: 20px; box-shadow: var(--sombra-alta); }
+  html:not(.modo-movil) .riel-logo { margin: 0; padding: 0; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; }
+  html:not(.modo-movil) .riel-logo img, html:not(.modo-movil) .riel-logo svg { width: 26px; height: 26px; }
+  html:not(.modo-movil) .riel-nuevo { width: 42px; height: 42px; margin: 0; border: 0; border-radius: 12px; background: none; }
+  html:not(.modo-movil) .riel-nuevo:hover { background: var(--panel-2); }
+  html:not(.modo-movil) .riel-div, html:not(.modo-movil) .riel-sep { display: block; flex: none; width: 1px; min-height: 0; height: 30px; margin: 0 4px; background: var(--linea); }
+  html:not(.modo-movil) .riel-item { width: auto; min-width: 42px; min-height: 0; height: 42px; padding: 0 9px; gap: 0; border-radius: 12px; }
+  html:not(.modo-movil) .riel-item > span:not(.insignia) { display: none; }
+  html:not(.modo-movil) .riel-item svg, html:not(.modo-movil) .riel-nuevo svg { width: 19px; height: 19px; stroke-width: 1.8; }
+  html:not(.modo-movil) .riel-item.activo { background: none; box-shadow: none; color: var(--texto); }
+  html:not(.modo-movil) .riel-item.activo::after { content: ''; position: absolute; bottom: -2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--texto); }
+  html:not(.modo-movil) .riel-item:hover, html:not(.modo-movil) .riel-item.activo:hover { background: var(--panel-2); color: var(--texto); }
+  html:not(.modo-movil) .riel-item .insignia { top: 1px; right: 1px; }
+  /* la reunión vuelve a verse en Equipo como un punto verde (el globo dice qué es) */
+  html:not(.modo-movil) .riel-item .insignia.ok:not(.oculto) { display: block; top: 6px; right: 9px; }
+  html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info, #2f6fb5); border-color: transparent; }
+  html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 42px; padding: 0 10px; gap: 6px; font-size: 12px; border-radius: 12px; }
+  html:not(.modo-movil) .riel .btn.uso:hover { background: var(--panel-2); }
+  html:not(.modo-movil) .riel .btn.uso .uso-txt { flex-direction: row; gap: 5px; line-height: 1; }
+  html:not(.modo-movil) .riel .btn.uso .uso-sep { display: inline; }
+
+  /* la secretaría, al medio y más grande; al pasar el mouse aparece el micrófono sobre su cara */
+  html:not(.modo-movil) .riel-sec { display: flex; flex: none; margin: 0 6px; }
+  html:not(.modo-movil) .riel-sec.oculto { display: none; }
+  .riel-sec-btn { position: relative; display: grid; place-items: center; width: 54px; height: 54px; margin: -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .riel-sec-btn .mic-sec-cara { width: 46px; height: 46px; box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--linea); }
+  .riel-sec-mic { position: absolute; inset: 4px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 18, 15, .55); color: #fff; opacity: 0; transition: opacity .12s; }
+  .riel-sec-mic svg { width: 18px; height: 18px; }
+  .riel-sec-btn:hover .riel-sec-mic, .riel-sec-btn:focus-visible .riel-sec-mic, .riel-sec-btn.grabando .riel-sec-mic { opacity: 1; }
+  .riel-sec-btn.grabando .riel-sec-mic { background: color-mix(in srgb, var(--peligro, #b3362c) 80%, transparent); }
+  .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+
+  /* el micrófono flotante: su botón se va (está en el dock); la franja de grabación y su aviso flotan arriba del dock */
+  html:not(.modo-movil) .mic-sec { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--dock-v) + 6px); align-items: center; }
+  html:not(.modo-movil) .mic-sec-boton { display: none; }
+
+  /* lo que flotaba abajo al centro sube arriba del dock */
+  html:not(.modo-movil) .tostadas { bottom: calc(var(--dock-v) + 8px); }
+  html:not(.modo-movil) .avisos-banner { bottom: calc(var(--dock-v) + 12px); }
+  html:not(.modo-movil) .app.en-seccion .avisos-banner { bottom: calc(var(--dock-v) + 12px); right: calc(20px + var(--hoy-v, 0px)); }
+
+  /* ---------------- la ventana le deja lugar al dock y a Hoy ---------------- */
+  html:not(.modo-movil) .app.en-seccion .ventana { bottom: var(--dock-v); max-width: calc(100% - var(--hoy-v, 0px)); }
+  html:not(.modo-movil) .app.en-seccion .ventana { --panel-max: calc(100cqw - var(--lista-v) - var(--hoy-v, 0px)); }
+  html:not(.modo-movil) .app.en-seccion.panel-flotante .ventana { bottom: var(--dock-v); right: calc(14px + var(--hoy-v, 0px));
+    max-width: calc(100% - 28px - var(--hoy-v, 0px)); height: min(calc(100% - 14px - var(--dock-v)), 1000px);
+    --panel-max: calc(100cqw - 28px - var(--lista-v) - var(--hoy-v, 0px)); }
+  html:not(.modo-movil) .app.lista-plegada.lista-ver .ventana > .lista-col { bottom: 0; }
+
+  /* ---------------- globo ---------------- */
+  .globo-dock { display: block; position: fixed; z-index: 90; left: 0; top: 0; max-width: 320px; padding: 8px 11px; border-radius: 9px;
+    background: var(--texto); color: var(--fondo); font-size: 13px; line-height: 1.35; box-shadow: var(--sombra-alta);
+    pointer-events: none; opacity: 0; translate: 0 4px; transition: opacity .12s, translate .12s; visibility: hidden; }
+  .globo-dock.visible { opacity: 1; translate: 0 0; visibility: visible; }
+  .globo-dock::after { content: ''; position: absolute; top: 100%; left: var(--flecha, 50%); margin-left: -6px; border: 6px solid transparent; border-top-color: var(--texto); }
+  .globo-dock b { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; white-space: nowrap; }
+  .globo-dock kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px;
+    border: 1px solid color-mix(in srgb, var(--fondo) 35%, transparent); color: inherit; opacity: .85; }
+  .globo-dock small { display: block; margin-top: 2px; font-size: 12px; color: color-mix(in srgb, var(--fondo) 62%, var(--texto)); }
+  .globo-dock small em { font-style: normal; color: var(--fondo); }
+
+  /* ---------------- columna Hoy ---------------- */
+  html:not(.modo-movil) .app.con-hoy .hoy-col { display: flex; flex-direction: column; position: absolute; z-index: 32; top: 14px; right: 14px; bottom: 14px;
+    width: 340px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra-alta); overflow: hidden; }
+  html:not(.modo-movil) .app.con-hoy .hoy-col.plegada { width: 48px; bottom: auto; max-height: calc(100% - 28px); }
+  .hoy-cab { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--linea); flex: none; }
+  .hoy-cab h3 { flex: 1; margin: 0; font-size: 15px; }
+  .hoy-cab small { color: var(--tenue); font-size: 12px; }
+  .hoy-col.plegada .hoy-cab { padding: 6px; border-bottom: 0; justify-content: center; }
+  .hoy-desplegar { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 36px; padding: 8px 0; border: 0; border-radius: 10px; background: none; color: var(--suave); cursor: pointer; }
+  .hoy-desplegar:hover { background: var(--panel-2); color: var(--texto); }
+  .hoy-desplegar svg { width: 16px; height: 16px; }
+  .hoy-desplegar .insignia { position: static; }
+  .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 14px; }
+  .hoy-col.plegada .hoy-cuerpo { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 0 10px; flex: none; }
+  .hoy-mini { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .hoy-mini .hoy-cara { width: 30px; height: 30px; }
+  .hoy-grupo-tit { display: flex; justify-content: space-between; padding: 18px 8px 6px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
+  .hoy-fila { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 9px; min-width: 0; }
+  .hoy-fila.tocable { cursor: pointer; }
+  .hoy-fila.tocable:hover { background: var(--panel-2); }
+  .hoy-fila.tocable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+  .hoy-cara { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); }
+  .hoy-ico { display: grid; place-items: center; color: var(--suave); }
+  .hoy-ico svg { width: 15px; height: 15px; }
+  .hoy-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.35; }
+  .hoy-tit { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .hoy-txt small { color: var(--tenue); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hoy-fila .btn { flex: none; }
+  .hoy-vivo { width: 8px; height: 8px; flex: none; margin: 0 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .hoy-desplegar .hoy-vivo { margin: 2px 0; }
+  .hoy-hora { width: 48px; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .hoy-hora b { font-size: 12.5px; font-weight: 600; color: var(--texto); }
+  .hoy-hora small { font-size: 10.5px; font-weight: 500; color: var(--tenue); }
+  .hoy-mas { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; background: none; color: var(--suave); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; border-radius: 8px; }
+  .hoy-mas:hover { background: var(--panel-2); color: var(--texto); }
+  .hoy-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 14px; text-align: center; color: var(--suave); font-size: 12.5px; }
+  .hoy-vacio svg { width: 22px; height: 22px; color: var(--ok); margin-bottom: 4px; }
+  .hoy-vacio b { color: var(--texto); font-size: 13.5px; }
+  .hoy-pie { flex: none; border-top: 1px solid var(--linea); }
+  .hoy-uso { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 16px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--suave); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .hoy-uso:hover { background: var(--panel-2); }
+  .hoy-medidor { flex: 1; height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
+  .hoy-medidor i { display: block; height: 100%; background: var(--info, #2f6fb5); }
+  .hoy-medidor.cerca i { background: var(--aviso); }
+  .hoy-medidor.limite i { background: var(--peligro); }
+}
+@media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } }
