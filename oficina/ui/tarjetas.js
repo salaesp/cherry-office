@@ -265,5 +265,30 @@ App.Tarjetas = (function () {
     return caja('cambio' + (pend.length ? '' : '.apagada'), 'chispa', cab, estado, cuerpo, bs);
   }
 
-  return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios };
+  /* ¿la tarjeta (como la arma la charla: {t}, {a} o {c}) espera algo de la persona? Mientras espere, la charla la deja
+     fija sobre el cuadro de texto aunque se siga hablando (agente.js); al resolverla vuelve a su lugar en el historial */
+  var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 } };
+  function esperaTuya(x) {
+    if (x.c) return x.c.some(function (t) { return PENDIENTE[t.estado]; });
+    if (x.a) return x.a.estado === 'pendiente';
+    if (x.t) return !!(ESPERA_T[x.t.tipo === 'pregunta' || x.t.tipo === 'flujo' ? x.t.tipo : 'delegacion'] || {})[x.t.estado];
+    return false;
+  }
+  /* una línea para nombrarla (el resumen fijo y la marca en el historial) */
+  function titulo(x) {
+    if (x.c) {
+      var vivas = x.c.filter(function (t) { return PENDIENTE[t.estado]; });
+      var r = vivas.length ? resumenDe(vivas[0], x.c) : null;
+      return r ? r.titulo + (vivas.length > 1 ? ' y ' + (vivas.length - 1) + ' más' : '') : 'Propuesta';
+    }
+    if (x.a) return x.a.resumen || 'Propuesta';
+    return x.t.tipo === 'pregunta' ? x.t.texto : x.t.nombre || x.t.flujoNombre || 'Propuesta';
+  }
+  function clave(x) {
+    if (x.c) return 'c:' + x.c.map(function (t) { return t.id; }).join(',');
+    return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
+  }
+
+  return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
+    esperaTuya: esperaTuya, titulo: titulo, clave: clave };
 })();
