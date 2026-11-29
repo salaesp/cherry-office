@@ -978,6 +978,7 @@
 
     App.add(cont,
       seccionOficina(a),
+      App.Secretos ? App.Secretos.seccionAgente(a) : null,
       App.seccion('Sin preguntarte', [zonaReglas, grupoPerm('Hace', chipsSolo)]),
       App.seccion('Te consulta antes', chipsProponer),
       zonaConectores);

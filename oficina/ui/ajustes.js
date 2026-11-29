@@ -273,6 +273,7 @@ App.Ajustes = (function () {
       nota: function () { return App.Celular.nota(); }, pintar: function (c) { App.Celular.pintar(c); } },
     /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
     { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb },
+    { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
     { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
   ];
 
@@ -648,7 +649,7 @@ App.Ajustes = (function () {
     var visibles = SECCIONES.filter(function (s) { return !s.visible || s.visible(); });
     /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
     var COLORES = { general: '#8e8e93', reglas: '#5e5ce6', secretaria: '#ff9f0a', conectores: '#30b0c7', habilitados: '#af52de',
-      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a' };
+      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a', secretos: '#ff9500' };
     function grupo(g, titulo) {
       var ss = visibles.filter(function (s) { return s.grupo === g; });
       if (!ss.length) return;

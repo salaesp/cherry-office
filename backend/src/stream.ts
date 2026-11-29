@@ -49,7 +49,7 @@ export function parsearEvento(linea: string): EventoClaude[] {
         if (b.type === 'text') return [typeof b.text === 'string' && b.text !== '' ? { tipo: 'texto', contenido: b.text } : { tipo: 'texto' }]
         if (b.type !== 'tool_use' || typeof b.name !== 'string') return []
         const input = esObjeto(b.input) ? b.input : {}
-        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: objetivo(input) }
+        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: b.name === 'mcp__hq__api' ? objetivoAPI(input) : objetivo(input) }
         const det = detalle(b.name, input)
         if (det !== undefined) her.detalle = det
         const out: EventoClaude[] = [her]
@@ -92,6 +92,15 @@ export function objetivo(input: Record<string, unknown>): string | undefined {
   return undefined
 }
 
+/** `cloudflare · POST /client/v4/zones/…/dns_records`: el secreto y la llamada de la herramienta `api`. */
+function objetivoAPI(input: Record<string, unknown>): string | undefined {
+  const sec = typeof input.secreto === 'string' ? input.secreto.trim() : ''
+  const ruta = typeof input.ruta === 'string' ? input.ruta.trim().split('?')[0]! : ''
+  if (sec === '' || ruta === '') return undefined
+  const t = `${sec} · ${(typeof input.metodo === 'string' ? input.metodo : 'GET').toUpperCase()} ${ruta}`
+  return largo(t) > 60 ? prefijo(t, 59) + '…' : t
+}
+
 /** Lo que se le pidió a una herramienta, para verlo en el chat: el comando de Bash, el patrón de Grep con su carpeta, la
  *  URL completa o el encargo a un subagente. Sin contenido de archivos; recortado a 600 caracteres. */
 export function detalle(nombre: string, input: Record<string, unknown>): string | undefined {
@@ -112,6 +121,13 @@ export function detalle(nombre: string, input: Record<string, unknown>): string 
     case 'Task':
     case 'Agent':
       return corto(s(input.prompt))
+    case 'mcp__hq__api': {
+      // un secreto (secretos.ts): la llamada que pidió, sin el token (nunca pasa por acá)
+      const r = s(input.ruta)
+      if (r === undefined) return undefined
+      const c = input.cuerpo === undefined || input.cuerpo === null ? '' : '\n' + (typeof input.cuerpo === 'string' ? input.cuerpo : JSON.stringify(input.cuerpo))
+      return corto(`${(s(input.metodo) ?? 'GET').toUpperCase()} ${r}${c}`)
+    }
     default:
       return undefined
   }

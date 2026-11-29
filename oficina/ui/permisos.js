@@ -56,6 +56,7 @@ App.Permisos = (function () {
   }
   function queQuiere(p) {
     if (QUE[p.herramienta]) return QUE[p.herramienta];
+    if (p.herramienta === 'mcp__hq__api') return 'Quiere usar un secreto';
     return 'Quiere usar ' + App.humano.herramienta(p.herramienta);
   }
 

@@ -155,6 +155,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     redactar: 'M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8 8.5 15.5l.7-3.5z',
     pin: 'M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21zM12 12.3a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
     candado: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
+    llave: 'M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 11h10M18 11v3M15 11v2',
     ok: 'M5 12.5l4.5 4.5L19 7',
     bandeja: 'M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6z',
     calendario: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4',
@@ -883,6 +884,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
         if (/^mcp__/.test(r)) return { tipo: 'conector', texto: herramienta(r), crudo: r };
         return { tipo: 'otro', texto: VERBOS[r] ? 'Puede ' + VERBOS[r] : 'Otro permiso', crudo: r };
       }
+      /* «Secreto(cloudflare POST /client/v4/zones/…/dns_records)»: lo que guarda «Siempre» en un secreto (secretos.js) */
+      if (m[1] === 'Secreto') return { tipo: 'secreto', texto: m[2], crudo: r };
       if (m[1] === 'Bash') { var cmd = m[2].replace(/:\*$/, ''); return { tipo: 'correr', texto: cmd.length > 40 ? cmd.slice(0, 39) + '…' : cmd, crudo: r }; }
       if (m[1] === 'Edit' || m[1] === 'Write' || m[1] === 'MultiEdit') return { tipo: 'escribir', texto: carpeta(m[2]), crudo: r };
       return { tipo: 'otro', texto: (VERBOS[m[1]] ? 'Puede ' + VERBOS[m[1]] : m[1]) + ' ' + carpeta(m[2]), crudo: r };
