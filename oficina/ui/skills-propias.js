@@ -103,13 +103,23 @@ App.SkillsPropias = (function () {
     var ops = diferencia(palabras(antes), palabras(ahora)), igual = 0, total = 0;
     ops.forEach(function (o) { var x = o.t === '+' ? o.b : o.a; if (/\S/.test(x)) { total++; if (o.t === '=') igual++; } });
     if (!total || igual / total < 0.4) return null;
-    var de = h('span.dif-txt'), a = h('span.dif-txt');
+    // cada lado como tramos {txt, marca}; un espacio entre dos palabras marcadas se marca también, así una frase
+    // cambiada se ve de corrido y no como palabras sueltas
+    var izq = [], der = [];
     ops.forEach(function (o) {
-      if (o.t === '=') { de.appendChild(document.createTextNode(o.a)); a.appendChild(document.createTextNode(o.b)); }
-      else if (o.t === '-') de.appendChild(h('del', o.a));
-      else a.appendChild(h('ins', o.b));
+      if (o.t !== '+') izq.push({ txt: o.a, marca: o.t === '-' });
+      if (o.t !== '-') der.push({ txt: o.b, marca: o.t === '+' });
     });
-    return [de, a];
+    function lado(ts, etiqueta) {
+      ts.forEach(function (t, i) { if (!t.marca && !/\S/.test(t.txt) && ts[i - 1] && ts[i - 1].marca && ts[i + 1] && ts[i + 1].marca) t.unir = true; });
+      var el = h('span.dif-txt'), marca = null;
+      ts.forEach(function (t) {
+        if (t.marca || t.unir) { if (!marca) { marca = h(etiqueta); el.appendChild(marca); } marca.appendChild(document.createTextNode(t.txt)); }
+        else { marca = null; el.appendChild(document.createTextNode(t.txt)); }
+      });
+      return el;
+    }
+    return [lado(izq, 'del'), lado(der, 'ins')];
   }
 
   function fila(tipo, contenido) {

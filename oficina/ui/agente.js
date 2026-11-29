@@ -116,7 +116,7 @@
           f();
         }; };
         App.menu(ev.currentTarget, [
-          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
+          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'dReloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
           App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sid); }) } : null
         ].filter(Boolean));
       } }, App.icono('puntos'));
@@ -941,8 +941,10 @@
       var idas = msgs.filter(function (m) { return m.r === 'u'; }).length;
       if (!sinCharla && idas >= 3 && !(colas[a.id] || []).length) {
         sug.appendChild(h('button.chip.sug-tareas', { title: 'Repasar la charla y convertir lo pendiente en tareas (para ' + a.nombre + ' o para otros)',
-          onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('reloj'), '¿Sacamos tareas de esta charla?'));
+          onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('dReloj'), '¿Sacamos tareas de esta charla?'));
       }
+      /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
+      cuerpo.scrollTop = cuerpo.scrollHeight;
     }
 
     var leyendo = false;
