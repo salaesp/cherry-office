@@ -569,6 +569,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 720px) {
   :root { --derecho: 100%; }
   html, body, #raiz { height: 100dvh; }
+  /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
+     «Actualizar»), Chrome puede dejar 100dvh más alto que lo que se ve y la barra de abajo quedaba fuera de la pantalla */
+  #raiz { position: fixed; top: 0; left: 0; right: 0; height: var(--alto-app, 100dvh); }
   /* iOS hace zoom al enfocar un campo con letra de menos de 16px */
   input.campo, select.campo, textarea.campo, .cmdk-buscar { font-size: 16px; }
   .btn { height: 36px; }
