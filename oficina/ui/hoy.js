@@ -233,7 +233,10 @@ App.Hoy = (function () {
     var fecha = new Date().toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
     App.add(App.vaciar(cab), plegada
       ? h('button.hoy-desplegar', { type: 'button', title: 'Mostrar Hoy', onclick: function () { plegar(false); } },
-          App.icono('atras'), n ? h('span.insignia.aviso', String(n)) : null, act ? h('span.hoy-vivo', { title: plural(act, 'trabajando', 'trabajando') }) : null)
+          App.icono('atras'), h('span.hoy-etiqueta', 'Hoy'),
+          n ? h('span.insignia.aviso', String(n)) : null, act ? h('span.hoy-vivo', { title: plural(act, 'trabajando', 'trabajando') }) : null,
+          /* sin nada pendiente ni nadie trabajando: un tilde, para que la tira no quede vacía */
+          !n && !act && !perms().length && datos.parte ? h('span.hoy-al-dia', { title: 'Todo al día' }, App.icono('ok')) : null)
       : [h('h3', 'Hoy'), h('small', fecha), h('button.btn.fantasma.icono', { type: 'button', title: 'Plegar', onclick: function () { plegar(true); } }, App.icono('flecha'))]);
   }
   function pintar() {
