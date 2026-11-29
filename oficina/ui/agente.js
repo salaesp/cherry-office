@@ -1223,7 +1223,7 @@
     var unica = t.tipo === 'unica', hecha = unica && !!t.hecha;
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
     var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + t.hora)) + zonaTxt
-      : textoDias(t.dias) + ' · ' + t.hora + zonaTxt;
+      : (t.diasMes ? App.textoDiasMes(t.diasMes).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + t.hora + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
     var proxima = unica ? estadoUnica(t, activa, hecha)
@@ -1516,6 +1516,14 @@
     var diasEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días', valor: (t ? t.dias : pre.fecha ? [diaISO(pre.fecha)] : [1, 2, 3, 4, 5]),
       opciones: DIAS.map(function (d) { return { valor: d[0], titulo: d[1], sub: d[2] }; }) });
     diasEl.classList.add('ft-dias');
+    /* se repite cada semana (días de la semana) o cada mes (días del mes: el 1 y el 15, por ejemplo) */
+    var porMes = !!(t && t.diasMes && t.diasMes.length);
+    var repiteEl = App.elegir({ forma: 'segmento', etiqueta: 'Se repite', valor: porMes, opciones: [{ valor: false, titulo: 'Cada semana' }, { valor: true, titulo: 'Cada mes' }],
+      alCambiar: function (v) { porMes = v; pintarTipo(); } });
+    var diasMesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días del mes',
+      valor: (t && t.diasMes ? t.diasMes : pre.fecha ? [+pre.fecha.split('-')[2]] : [1]),
+      opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
+    diasMesEl.classList.add('ft-dias-mes');
     var hora = h('input.campo.ft-valor', { type: 'time', value: t ? t.hora : (pre.hora || '08:00'), step: 60, 'aria-label': 'Hora' });
     var fecha = h('input.campo.ft-valor', { type: 'date', value: t && t.fecha ? t.fecha : (pre.fecha || hoyISO()), 'aria-label': 'Fecha' });
     var zona = h('input.campo.ft-zona', { value: t ? t.zona : zonaSistema(), placeholder: 'America/Argentina/Buenos_Aires', list: 'hq-zonas', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zona horaria' });
@@ -1542,7 +1550,7 @@
       h('button.enlace', { type: 'button', onclick: function () { zonaAbierta = true; pintarTipo(); zona.focus(); } }, 'Otra zona horaria'));
     var notaHecha = h('span', 'Esta tarea ya se hizo. Si le cambiás la fecha o la hora, se vuelve a hacer (y deja otra entrega).');
     /* las filas de «Cuándo»: [etiqueta, control]; las que no corresponden al tipo elegido se esconden */
-    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, dias: ['Días', diasEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
+    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
       zona: ['Zona horaria', [zona, lista]], activa: t ? ['Activa', activa] : null };
     var claves = Object.keys(F).filter(function (k) { return F[k]; });
     var cajaCuando = App.grupoForm(claves.map(function (k) { return F[k]; }), [ayudaTipo, zonaLink, ' ', notaHecha]);
@@ -1570,10 +1578,11 @@
     function ver(el, si) { if (el) el.style.display = si ? '' : 'none'; }
     function pintarTipo() {
       var unaYa = unica && !t && ahora;
-      ver(filas.dias, !unica); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
+      ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
       ver(filas.hora, !unaYa); ver(zonaLink, !unaYa && !zonaAbierta); ver(filas.zona, !unaYa && zonaAbierta);
       ver(filaActiva, !unaYa && !hecha); ver(notaHecha, unica && hecha);
-      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : 'Corre los días y a la hora que elijas, todas las semanas.';
+      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : porMes ? 'Corre esos días de cada mes, a la hora que elijas. Si un mes no tiene ese día (29, 30 o 31), corre el último día del mes.'
+        : 'Corre los días y a la hora que elijas, todas las semanas.';
       consigna.placeholder = unica ? 'Lo que ' + nom() + ' tiene que hacer y entregar, como si se lo escribieras en el chat.'
         : 'Lo que ' + nom() + ' tiene que hacer cada vez, como si se lo escribieras en el chat.';
       ayudaConsigna.textContent = unica
@@ -1614,8 +1623,15 @@
           cuerpo.tipo = 'unica'; cuerpo.fecha = fecha.value;
           if (!/^\d{4}-\d\d-\d\d$/.test(cuerpo.fecha)) { err.textContent = 'Elegí la fecha.'; return; }
         } else {
-          cuerpo.tipo = 'repetida'; cuerpo.dias = d;
-          if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }
+          cuerpo.tipo = 'repetida';
+          if (porMes) {
+            var dm = diasMesEl.valor().map(Number).sort(function (x, y) { return x - y; });
+            if (!dm.length) { err.textContent = 'Elegí al menos un día del mes.'; return; }
+            cuerpo.diasMes = dm;
+          } else {
+            cuerpo.dias = d;
+            if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }
+          }
         }
       }
       guardar.disabled = true; err.textContent = '';

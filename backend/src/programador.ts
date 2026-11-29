@@ -902,6 +902,18 @@ export class TareasRouter implements SubRouter {
     return out.sort((a, b) => a - b)
   }
 
+  private static diasMes(v: unknown): number[] {
+    if (!Array.isArray(v) || v.length === 0) throw new ErrorAPI(400, 'Elegí al menos un día del mes (números del 1 al 31).')
+    const out: number[] = []
+    for (const x of v) {
+      if (typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 31 || out.includes(x)) {
+        throw new ErrorAPI(400, 'Los días del mes tienen que ser números del 1 al 31, sin repetir.')
+      }
+      out.push(x)
+    }
+    return out.sort((a, b) => a - b)
+  }
+
   private static hora(v: unknown): string {
     const h = Validar.texto(v, 'hora', 5)!
     if (ValidarTareas.hora(h) === undefined) throw new ErrorAPI(400, 'La hora tiene que ser HH:MM (por ejemplo 08:00).')
@@ -999,14 +1011,16 @@ export class TareasRouter implements SubRouter {
     const agente = Validar.texto(d.agente, 'agente', 41)!
     const nombre = Validar.texto(d.nombre, 'nombre', ValidarTareas.maxNombre)!
     const consigna = Validar.texto(d.consigna, 'consigna', ValidarTareas.maxConsigna)!
-    // única: {tipo: "unica", fecha, hora} o {tipo: "unica", ahora: true}; repetida (por defecto): {dias, hora}
-    if (d.fecha !== undefined && d.dias !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    // única: {tipo: "unica", fecha, hora} o {tipo: "unica", ahora: true}; repetida (por defecto): {dias, hora} o {diasMes, hora}
+    if (d.fecha !== undefined && (d.dias !== undefined || d.diasMes !== undefined)) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    if (d.dias !== undefined && d.diasMes !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana o días del mes, no las dos cosas.')
     const ahoraPedido = TareasRouter.booleano(d.ahora, 'ahora') ?? false
     const unica = TareasRouter.tipo(d.tipo) ?? (d.fecha !== undefined || ahoraPedido)
     if (ahoraPedido && !unica) throw new ErrorAPI(400, '«ahora» es solo para tareas de una sola vez.')
     const zona = TareasRouter.zona(d.zona) ?? this.sistema
-    let dias: number[], hora: string, fecha: string | undefined
+    let dias: number[], hora: string, fecha: string | undefined, diasMes: number[] | undefined
     if (unica) {
+      if (d.diasMes !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días del mes.')
       dias = []
       if (ahoraPedido) {
         fecha = Programacion.textoDia(this.reloj(), zona)
@@ -1015,6 +1029,10 @@ export class TareasRouter implements SubRouter {
         fecha = TareasRouter.fecha(d.fecha)
         hora = TareasRouter.hora(d.hora)
       }
+    } else if (d.diasMes !== undefined) {
+      dias = []
+      diasMes = TareasRouter.diasMes(d.diasMes)
+      hora = TareasRouter.hora(d.hora)
     } else {
       dias = TareasRouter.dias(d.dias)
       hora = TareasRouter.hora(d.hora)
@@ -1036,6 +1054,7 @@ export class TareasRouter implements SubRouter {
       const t: TareaProgramada = { id, agente, nombre, consigna, dias, hora, zona, activa, creada: ahora, desde: ahora }
       if (origen) t.origen = origen
       if (fecha !== undefined) t.fecha = fecha
+      if (diasMes !== undefined) t.diasMes = diasMes
       if (adjuntos.length > 0) t.archivos = adjuntos
       if (ia) t.ia = ia
       ts.push(t)
@@ -1058,11 +1077,13 @@ export class TareasRouter implements SubRouter {
     const nombre = Validar.texto(d.nombre, 'nombre', ValidarTareas.maxNombre, false)
     const consigna = Validar.texto(d.consigna, 'consigna', ValidarTareas.maxConsigna, false)
     const dias = d.dias === undefined ? undefined : TareasRouter.dias(d.dias)
+    const diasMes = d.diasMes === undefined ? undefined : TareasRouter.diasMes(d.diasMes)
+    if (dias !== undefined && diasMes !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana o días del mes, no las dos cosas.')
     const hora = d.hora === undefined ? undefined : TareasRouter.hora(d.hora)
     const zona = TareasRouter.zona(d.zona)
     const activa = TareasRouter.booleano(d.activa, 'activa')
     const tipo = TareasRouter.tipo(d.tipo)
-    if (d.fecha !== undefined && d.dias !== undefined) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
+    if (d.fecha !== undefined && (dias !== undefined || diasMes !== undefined)) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
     const fecha = d.fecha === undefined ? undefined : TareasRouter.fecha(d.fecha)
     const ia = TareasRouter.ia(d.ia)
     const quitar = TareasRouter.quitar(d.quitarArchivos)
@@ -1091,28 +1112,35 @@ export class TareasRouter implements SubRouter {
       if (ia === null) delete t.ia
       else if (ia !== undefined) t.ia = ia
       // pasar de un tipo al otro
-      const unica = tipo ?? (fecha !== undefined ? true : dias !== undefined ? false : esUnica(t))
+      const unica = tipo ?? (fecha !== undefined ? true : dias !== undefined || diasMes !== undefined ? false : esUnica(t))
       if (unica && !esUnica(t)) {
         if (fecha === undefined) throw new ErrorAPI(400, 'Para que se haga una sola vez, elegí la fecha.')
         t.fecha = fecha
         t.dias = []
+        delete t.diasMes
         cambioHorario = true
       } else if (!unica && esUnica(t)) {
-        if (dias === undefined) throw new ErrorAPI(400, 'Para que se repita, elegí los días.')
+        if (dias === undefined && diasMes === undefined) throw new ErrorAPI(400, 'Para que se repita, elegí los días.')
         delete t.fecha
         delete t.hecha
-        t.dias = dias
+        if (diasMes !== undefined) { t.dias = []; t.diasMes = diasMes } else t.dias = dias!
         cambioHorario = true
       } else if (unica) {
-        if (dias !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días: cambiale la fecha.')
+        if (dias !== undefined || diasMes !== undefined) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días: cambiale la fecha.')
         if (fecha !== undefined && fecha !== t.fecha) {
           t.fecha = fecha
           cambioHorario = true
         }
       } else {
         if (fecha !== undefined) throw new ErrorAPI(400, 'Una tarea que se repite no lleva fecha: cambiale los días.')
-        if (dias !== undefined && JSON.stringify(dias) !== JSON.stringify(t.dias)) {
+        if (dias !== undefined && (t.diasMes !== undefined || JSON.stringify(dias) !== JSON.stringify(t.dias))) {
           t.dias = dias
+          delete t.diasMes
+          cambioHorario = true
+        }
+        if (diasMes !== undefined && JSON.stringify(diasMes) !== JSON.stringify(t.diasMes)) {
+          t.dias = []
+          t.diasMes = diasMes
           cambioHorario = true
         }
       }

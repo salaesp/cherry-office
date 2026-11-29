@@ -661,6 +661,13 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      forma 'interruptor': para dos opciones, una pastilla que se prende o apaga (como en el celular). La primera opción es
      «prendido» y la segunda «apagado»; al lado se lee el nombre de la elegida (con `sinTexto`, solo la pastilla).
      forma 'segmento': pocas opciones cortas pegadas en una barra (una sola elegida), p. ej. «No · Leer · Actuar». */
+  /* días del mes de una tarea que se repite por mes: «el 1 y 15 de cada mes» */
+  App.textoDiasMes = function (l) {
+    l = (l || []).map(Number).sort(function (a, b) { return a - b; });
+    if (!l.length) return '';
+    return 'el ' + (l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]) + ' de cada mes';
+  };
+
   App.elegir = function (op) {
     if (op.forma === 'deslizador') return deslizador(op);
     if (op.forma === 'interruptor') return interruptor(op);
