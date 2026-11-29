@@ -27,16 +27,19 @@ import { argumentos, variableTokenMCP } from './permisos.js'
 import type { PermisosVivos } from './permisos-vivos.js'
 import { detalle as detalleHerramienta, objetivo, type EventoClaude, type Observador } from './stream.js'
 import { vedadasDatos } from './datos-vedados.js'
+import { InstaladorOpenCode, binarioInstalado } from './opencode-instalar.js'
 
 const esWindows = process.platform === 'win32'
 
 // MARK: - dónde está opencode
 
-/** El binario de OpenCode: el elegido en Ajustes, `OPENCODE_BIN`, el PATH o los lugares de instalación conocidos. */
-export function ubicarOpenCode(pref: string, env: NodeJS.ProcessEnv, home: string): string | undefined {
+/** El binario de OpenCode: el elegido en Ajustes, `OPENCODE_BIN`, el que instaló la app (versión probada), el PATH o los
+ *  lugares de instalación conocidos. */
+export function ubicarOpenCode(pref: string, env: NodeJS.ProcessEnv, home: string, deLaApp?: string): string | undefined {
   const existe = (p: string) => { try { return fs.statSync(p).isFile() } catch { return false } }
   if (pref !== '') return existe(pref) ? pref : undefined
   if (env.OPENCODE_BIN && existe(env.OPENCODE_BIN)) return env.OPENCODE_BIN
+  if (deLaApp && existe(deLaApp)) return deLaApp
   const nombres = esWindows ? ['opencode.exe', 'opencode.cmd'] : ['opencode']
   for (const d of (env.PATH ?? '').split(path.delimiter)) for (const n of nombres) if (d !== '' && existe(path.join(d, n))) return path.join(d, n)
   const candidatos = esWindows
@@ -315,19 +318,21 @@ export class MotorOpenCode implements Motor {
   private arranque: Promise<unknown> = Promise.resolve()
   private sesiones?: Record<string, string>
 
-  constructor(private readonly d: DepsOpenCode) {}
+  constructor(private readonly d: DepsOpenCode) { this.instalador = new InstaladorOpenCode(d.config.datosDir) }
 
   get actividad() { return this.d.runner.actividad }
   conCarrilDe<T>(oficina: string, agente: string, body: () => Promise<T>): Promise<T> { return this.d.runner.conCarrilDe(oficina, agente, body) }
   private get pref(): PreferenciasMotor { return this.d.config.motorEfectivo }
   private get dir() { return path.join(this.d.config.datosDir, 'opencode') }
-  get binario(): string | undefined { return ubicarOpenCode(this.pref.bin, this.d.env ?? process.env, this.d.config.home) }
+  get binario(): string | undefined { return ubicarOpenCode(this.pref.bin, this.d.env ?? process.env, this.d.config.home, binarioInstalado(this.d.config.datosDir)) }
+  /** Bajar e instalar la versión probada de OpenCode (Ajustes › Motor de agentes). */
+  readonly instalador: InstaladorOpenCode
 
   /** Qué falta para poder correr (para Ajustes y para los errores). */
   estado(): { binario?: string; clave: boolean; listo: boolean; falta?: string } {
     const binario = this.binario
     const clave = (this.d.clave() ?? '') !== ''
-    const falta = !binario ? 'No encontré OpenCode en esta compu. Instalalo (npm i -g opencode-ai) o elegí dónde está en Ajustes › Motor de agentes.'
+    const falta = !binario ? 'Falta OpenCode: instalalo desde Ajustes › Motor de agentes («Instalar OpenCode»).'
       : !clave ? `Falta la clave del proveedor: guardala en Ajustes › Secretos con el nombre «${this.pref.secreto}».` : undefined
     return { ...(binario ? { binario } : {}), clave, listo: falta === undefined, ...(falta ? { falta } : {}) }
   }

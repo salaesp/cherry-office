@@ -2,6 +2,8 @@
 // Lo que se elige se guarda con `PUT /api/preferencias` {motor}; acá solo el estado y la prueba.
 //   GET  /api/motor          → {motor, actual, capacidades, opencode: {binario?, clave, listo, falta?}, claude: {instalado}}
 //   POST /api/motor/probar   → {ok, texto, ms} | {ok: false, error}: una corrida mínima con OpenCode y la clave elegida
+//   POST /api/motor/instalar → el estado: baja e instala la versión probada de OpenCode en segundo plano
+//                              (`instalacion: {version, soportada, instalado, instalando, progreso?, error?}`)
 import { ClaudeError } from './claude-runner.js'
 import type { Obj } from './json.js'
 import { MotorElegible } from './motor-elegible.js'
@@ -30,15 +32,26 @@ export class MotorRouter implements SubRouter {
     const m = this.elegible
     return {
       motor: this.s.config.motorEfectivo, actual: this.s.motor.id, capacidades: this.s.motor.capacidades,
-      opencode: m ? m.opencode.estado() : { clave: false, listo: false, falta: 'OpenCode no está disponible en esta instalación.' },
+      opencode: m ? { ...m.opencode.estado(), instalacion: m.opencode.instalador.estado() } : { clave: false, listo: false, falta: 'OpenCode no está disponible en esta instalación.' },
       claude: { instalado: this.s.runner.claudePath !== undefined },
     }
   }
 
   async handle(method: string, p: string, _q: Query) {
-    if (p !== '/api/motor' && p !== '/api/motor/probar') return null
+    if (p !== '/api/motor' && p !== '/api/motor/probar' && p !== '/api/motor/instalar') return null
     return atrapar(async (): Promise<Resp> => {
       if (p === '/api/motor') return method === 'GET' ? [200, this.estado()] : no405
+      if (p === '/api/motor/instalar') {
+        if (method !== 'POST') return no405
+        const m = this.elegible
+        if (!m) return [409, { error: 'OpenCode no está disponible en esta instalación.' }]
+        if (!m.opencode.instalador.estado().soportada) return [409, { error: 'OpenCode no tiene versión para esta compu.' }]
+        void m.opencode.instalador.instalar().then(() => {
+          const e = m.opencode.instalador.estado()
+          this.s.log.info(e.error ? `opencode: no se instaló (${e.error})` : `opencode: instalado ${e.version}`)
+        })
+        return [200, this.estado()]
+      }
       if (method !== 'POST') return no405
       const m = this.elegible
       if (!m) return [200, { ok: false, error: 'OpenCode no está disponible en esta instalación.' }]

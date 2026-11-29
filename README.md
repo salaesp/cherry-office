@@ -15,7 +15,7 @@ Bajá el instalador de la última release en GitHub:
 
 En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada. Si falta, la app te avisa al abrir.
 También se puede usar **OpenCode** con la clave de un proveedor (OpenRouter, OpenAI…) en vez de Claude Code: Ajustes › Motor
-de agentes (ver [docs/plan-motores.md](docs/plan-motores.md)).
+de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](docs/plan-motores.md)).
 
 ## Qué se puede hacer
 - **Oficinas:** cada oficina es una carpeta (por defecto `~/Oficinas/<Nombre>/`) con su `oficina.json`, sus agentes,
@@ -92,7 +92,7 @@ de agentes (ver [docs/plan-motores.md](docs/plan-motores.md)).
 | Pasar trabajo, preguntar y audio en la charla (`delegar`, `preguntar`, micrófonos); flujos desde la charla y citas de WhatsApp | `backend/src/delegar.ts`, `backend/src/charla-flujos.ts`, `backend/src/citas-whatsapp.ts`, `backend/src/audio.ts`, `oficina/ui/tarjetas.js`, `oficina/ui/grabadora.js`, `oficina/ui/microfono.js` · API: [backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla](backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla) · plan: [docs/plan-recados.md](docs/plan-recados.md) |
 | Instagram (Apify, `instagram_perfil`, `instagram_reels`) | `backend/src/instagram.ts`, `backend/src/instagram-puro.ts`, UI en `oficina/ui/instagram.js` · API: [backend/API.md#instagram](backend/API.md#instagram) · prueba de concepto: `tools/instagram-spike/` |
 | Navegación y rutas `#/…` de la UI | `oficina/ui/nav.js` |
-| Cómo se corre un agente (el motor: Claude Code u OpenCode, Ajustes › Motor de agentes) | `backend/src/motor.ts`, `backend/src/motor-elegible.ts`, `backend/src/motor-claude.ts` + `backend/src/claude-runner.ts`, `backend/src/motor-opencode.ts`, `backend/src/rutas-motor.ts`, argumentos en `backend/src/permisos.ts`, UI en `oficina/ui/ajustes.js` · [docs/plan-motores.md](docs/plan-motores.md) |
+| Cómo se corre un agente (el motor: Claude Code u OpenCode, Ajustes › Motor de agentes) | `backend/src/motor.ts`, `backend/src/motor-elegible.ts`, `backend/src/motor-claude.ts` + `backend/src/claude-runner.ts`, `backend/src/motor-opencode.ts`, `backend/src/opencode-instalar.ts`, `backend/src/rutas-motor.ts`, argumentos en `backend/src/permisos.ts`, UI en `oficina/ui/ajustes.js` · [docs/plan-motores.md](docs/plan-motores.md) |
 
 Hasta la 0.7 la app de Mac era nativa en Swift, con su propio backend; se retiró al pasar las dos plataformas a
 Electron (queda en el historial de git, antes de borrar `app/`).

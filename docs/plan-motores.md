@@ -162,10 +162,18 @@ Probado con la app entera (backend de desarrollo + API, GPT-6 Luna por OpenRoute
 - Reunión de dos agentes y su síntesis con decisiones y pendientes; «Sacar tareas»; costo registrado por corrida.
 - `POST /api/chat/contexto` responde 501 con un mensaje claro.
 
-Para probarlo en la compu: instalar OpenCode (`npm i -g opencode-ai`; la app lo busca en el PATH, `~/.opencode/bin`,
-Homebrew y el npm global, o se le dice dónde está en Ajustes), guardar la clave de OpenRouter en Ajustes › Secretos
-(«Otro», nombre `openrouter`, host `openrouter.ai`, un campo con la clave) y elegir OpenCode en Ajustes › Motor de
-agentes. «Probar» hace una corrida mínima.
+Para probarlo en la compu: elegir OpenCode en Ajustes › Motor de agentes, tocar «Instalar OpenCode», guardar la clave de
+OpenRouter en Ajustes › Secretos («Otro», nombre `openrouter`, host `openrouter.ai`, un campo con la clave) y «Probar».
+
+**OpenCode autocontenido** (`backend/src/opencode-instalar.ts`): la app baja la versión probada (`versionOpenCode`,
+1.19.6) del paquete oficial de npm de la plataforma (~80 MB; Mac Apple Silicon e Intel, Windows x64 y ARM, Linux x64 y
+ARM), verifica su huella sha512 (la `integrity` de npm, fija en el código) antes de usarla y la deja en
+`<datosDir>/opencode/bin/<versión>/`. El motor la prefiere al OpenCode de la compu (el campo «Dónde está OpenCode» y
+`OPENCODE_BIN` la pisan). No va adentro del instalador de la app porque lo duplicaría (~200 MB por sistema).
+Subir de versión: cambiar `versionOpenCode` y las huellas (`npm view opencode-<plataforma>@<versión> dist.integrity`) y
+volver a correr `tools/opencode-spike/a-fondo.mjs`. Probado en Linux: instalación desde Ajustes en ~3 s y «Probar» con
+ese binario. En Mac el binario lo baja la app (no el navegador), así que no queda en cuarentena; falta confirmarlo en una
+Mac de verdad.
 
 Sin probar todavía: Windows y Mac (todo fue en Linux), la app de escritorio empaquetada (el binario de OpenCode no va
 adentro: hay que instalarlo aparte) y el flujo del Creador con OpenCode.

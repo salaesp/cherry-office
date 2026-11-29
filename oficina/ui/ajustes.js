@@ -403,7 +403,9 @@ App.Ajustes = (function () {
     var err = h('div.error-txt');
     var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelo: 'openai/gpt-6-luna', secreto: 'openrouter', url: '' });
     var estado = h('div.ayuda');
+    var instalar = h('div');
     var detalle = h('div');
+    var sondeo = null;
     function guardar(cambios, texto) {
       err.textContent = '';
       return api().put('/api/preferencias', { motor: cambios }).then(function (r) {
@@ -417,10 +419,33 @@ App.Ajustes = (function () {
       api().get('/api/motor').then(function (r) {
         var oc = r.opencode || {};
         estado.textContent = m.tipo !== 'opencode' ? (r.claude && r.claude.instalado ? 'Los agentes corren con Claude Code y tu suscripción.' : 'No encontré Claude Code en esta compu.')
-          : oc.listo ? 'OpenCode listo' + (oc.binario ? ' (' + oc.binario + ')' : '') + '. Usá «Probar» para ver que la clave y el modelo andan.'
+          : oc.listo ? (oc.instalacion && oc.instalacion.instalado && /[\\/]opencode[\\/]bin[\\/]/.test(oc.binario || '') ? 'OpenCode ' + oc.instalacion.version + ' (el de la app) listo.' : 'OpenCode listo (' + oc.binario + ').') + ' Usá «Probar» para ver que la clave y el modelo andan.'
           : (oc.falta || 'Falta configurar OpenCode.');
         estado.classList.toggle('error-txt', m.tipo === 'opencode' && !oc.listo);
+        pintarInstalar(oc);
       }).catch(function () {});
+    }
+    /* «Instalar OpenCode»: la app baja la versión probada (verificada) a su carpeta; mientras baja, se consulta cada segundo */
+    function pintarInstalar(oc) {
+      instalar.textContent = '';
+      var ins = oc.instalacion;
+      if (m.tipo !== 'opencode' || !ins) return;
+      clearTimeout(sondeo);
+      if (ins.instalando) {
+        App.add(instalar, h('div.ayuda', 'Bajando OpenCode ' + ins.version + '… ' + Math.round((ins.progreso || 0) * 100) + '%'));
+        sondeo = setTimeout(refrescar, 1000);
+        return;
+      }
+      if (ins.error) App.add(instalar, h('div.error-txt', 'No se pudo instalar: ' + ins.error));
+      if (ins.instalado) return;
+      if (!ins.soportada) { if (!oc.binario) App.add(instalar, h('div.ayuda', 'OpenCode no tiene versión para esta compu: instalalo a mano y decile a la app dónde está.')); return; }
+      var b = h('button.btn.primario.chico', { type: 'button', onclick: function () {
+        b.disabled = true;
+        api().post('/api/motor/instalar', {}).then(function (r) { pintarInstalar(r.opencode || {}); }).catch(function (e) { err.textContent = e.message; b.disabled = false; });
+      } }, 'Instalar OpenCode ' + ins.version);
+      App.add(instalar, App.ajuste(oc.binario ? 'OpenCode de la app' : 'Instalar OpenCode',
+        oc.binario ? 'Usás el OpenCode de tu compu. La app puede instalar el suyo (la versión probada con la oficina, ~80 MB), que queda aparte y se usa en su lugar.'
+          : 'La app baja la versión probada con la oficina (~80 MB, una sola vez) y la guarda en su carpeta. No hace falta la terminal.', b));
     }
     var tipo = App.elegir({ forma: 'lista', etiqueta: 'Motor', valor: m.tipo, opciones: [
       { valor: 'claude-code', titulo: 'Claude Code', sub: 'Con tu suscripción de Claude. Tiene todo: conectores de claude.ai, tus skills y MCP, el medidor del plan.' },
@@ -442,7 +467,7 @@ App.Ajustes = (function () {
       App.add(detalle,
         campo('modelo', 'openai/gpt-6-luna', ['Modelo', m.proveedor === 'openrouter' ? 'El id del modelo en OpenRouter (por ejemplo openai/gpt-6-luna o anthropic/claude-sonnet-5-5).' : 'El id del modelo en ese proveedor.']),
         campo('secreto', 'openrouter', ['Clave', 'El nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo). La clave nunca se muestra ni la ven los agentes.']),
-        campo('bin', 'se busca solo', ['Dónde está OpenCode', 'Vacío: lo busca en tu compu. Se instala con «npm i -g opencode-ai».']));
+        campo('bin', 'el de la app', ['Dónde está OpenCode', 'Vacío: el que instaló la app y, si no hay, el de tu compu. Solo para usar otro.']));
       var resultado = h('div.ayuda');
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
         probar.disabled = true; resultado.textContent = 'Probando…';
@@ -455,7 +480,7 @@ App.Ajustes = (function () {
     }
     App.add(hj.cuerpo,
       h('div.ayuda', { style: { marginTop: 0 } }, 'Quién corre a tus agentes. Vale para todas tus oficinas desde la próxima corrida; lo que ya está corriendo termina con el de antes.'),
-      tipo, estado, detalle, err);
+      tipo, estado, instalar, detalle, err);
     pintarDetalle();
     refrescar();
   }
