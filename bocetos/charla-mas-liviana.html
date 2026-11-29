@@ -134,6 +134,11 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .resumen.hecho { cursor: default; color: var(--suave); }
 .resumen.hecho svg.i { color: var(--ok); }
 .resumen.hecho:hover { background: none; }
+/* sugerencias debajo de la última respuesta (como «¿Sacamos tareas de esta charla?») */
+.sugs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.sug { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 14px; border: 1px dashed var(--linea-fuerte); background: none; color: var(--suave); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.sug:hover { color: var(--texto); border-color: var(--texto); }
+.sug svg.i { width: 14px; height: 14px; }
 </style>
 
 <div class="pagina">
@@ -159,7 +164,8 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
     <li><b>El detalle, en un solo lugar</b>Con la columna abierta, en la charla queda un renglón que dice qué se propuso. Con la columna cerrada, la tarjeta se ve en la charla. Nunca las dos.</li>
     <li><b>Cada cambio es un renglón</b>Nombre y una línea que lo resume. La consigna, el horario y lo que pediste aparecen al tocarlo.</li>
     <li><b>Dos botones, no cuatro</b>Aprobar y Descartar. «Ver en Propuestas» pasa a ser un enlace chico («Propuestas ›»); «Ver en la charla» se va, porque el renglón ya está ahí.</li>
-    <li><b>Menos carteles</b>Sin título en mayúsculas, sin «Te espera» repetido en cada tarjeta y sin el texto que explica la columna. «Convertir en skill» entra en el menú de la charla.</li>
+    <li><b>Menos carteles</b>Sin título en mayúsculas, sin «Te espera» repetido en cada tarjeta y sin el texto que explica la columna.</li>
+    <li><b>«Convertir en skill» pasa a ser una sugerencia</b>Sale de la barra y aparece debajo de la última respuesta, al lado de «¿Sacamos tareas de esta charla?», cuando la charla ya tiene sustancia. Así también está en el celular.</li>
     <li><b>La charla no se estira</b>Los mensajes tienen un ancho máximo y quedan centrados, así una tarjeta no ocupa todo el ancho de la ventana.</li>
   </ul>
 </div>
@@ -218,7 +224,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
     app.innerHTML = gente() + '<div class="centro">' + cab() +
       '<div class="cbarra"><span class="tit">Charla nueva ' + ic('abajo') + '</span><span style="flex:1"></span>' +
       (espera ? '<button class="aviso' + (col ? ' on' : '') + '" type="button" data-aviso aria-expanded="' + col + '">' + ic('chispa') + '2 te esperan</button>' : '') + '</div>' +
-      '<div class="msgs"><div class="hilo">' + burbujas() + enCharla + '</div></div><div class="redactar"><div>Escribile a Clara…</div></div></div>' +
+      '<div class="msgs"><div class="hilo">' + burbujas() + enCharla +
+      '<div class="sugs"><button class="sug" type="button">' + ic('tarea') + '¿Sacamos tareas de esta charla?</button><button class="sug" type="button">' + ic('libro') + '¿Guardamos esto como skill?</button></div>' +
+      '</div></div><div class="redactar"><div>Escribile a Clara…</div></div></div>' +
       (col ? '<aside class="col"><div class="col-cab"><span>Te esperan 2</span><button class="ib" type="button" data-aviso aria-label="Cerrar la columna">' + ic('cerrar') + '</button></div><div class="col-cuerpo">' + tjNueva() + '</div></aside>' : '');
   }
   function reiniciar() { st = { estado: 'espera', abierta: true, exp: {} }; pintar(); }
