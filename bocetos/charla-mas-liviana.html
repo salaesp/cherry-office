@@ -1,0 +1,240 @@
+<title>Charla más liviana</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: la charla en la compu, con menos cosas a la vez. Arriba, cómo se ve hoy (la misma tarjeta entera dos veces);
+   abajo, la propuesta: el detalle vive en un solo lugar y cada cambio es un renglón que se abre. Mismos colores que la app
+   (oficina/ui/estilo.css y tarjetas.css). */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --marca: #c2410c; --marca-suave: #fdebe1; --foco: rgba(29,29,31,.08);
+  --crea: #2d7f86; --crea-suave: #e3f1f2; --aviso: #a46a12; --aviso-suave: #fbf2e2; --ok: #3b7a4b;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.1);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.1);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1180px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 24px; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.intro { color: var(--suave); max-width: 68ch; }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.barra button { font: inherit; font-size: 13px; height: 32px; padding: 0 13px; border-radius: 16px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.barra button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.alt { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.alt-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.etq { font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 12px; background: var(--linea-fuerte); color: var(--texto); }
+.alt.nueva .etq { background: var(--acento); color: var(--sobre-acento); }
+.que { color: var(--suave); max-width: 80ch; font-size: 13.5px; }
+.rueda { overflow-x: auto; padding-bottom: 6px; }
+.cambios { margin: 18px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; max-width: 1000px; }
+.cambios li { min-width: 0; font-size: 13.5px; color: var(--suave); border-top: 1px solid var(--linea-fuerte); padding-top: 10px; }
+.cambios b { display: block; color: var(--texto); font-size: 14px; }
+
+/* --------- la app --------- */
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app { width: 1140px; height: 560px; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; display: flex; }
+.gente { flex: 0 0 200px; background: var(--panel-2); border-right: 1px solid var(--linea); padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.gente small { font-size: 11px; color: var(--tenue); padding: 6px 6px 0; }
+.per { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 8px; min-width: 0; }
+.per.act { background: var(--foco); }
+.per div { min-width: 0; line-height: 1.25; }
+.per b { display: block; font-weight: 500; }
+.per span { display: block; font-size: 11.5px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cara { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #e9b48a, #c77f59); flex: none; }
+.cara.vos { background: linear-gradient(135deg, #8aa6c9, #4b6a94); }
+.centro { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cab { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+.cab .cara { width: 38px; height: 38px; }
+.cab b { display: block; font-size: 15px; line-height: 1.2; }
+.cab span { font-size: 12px; color: var(--suave); }
+.cbarra { display: flex; align-items: center; gap: 10px; padding: 4px 14px 8px; border-bottom: 1px solid var(--linea); min-height: 40px; }
+.cbarra .tit { font-weight: 600; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+.cbarra .tit svg.i { width: 14px; height: 14px; color: var(--suave); }
+.cbarra .skill { font-size: 12.5px; font-weight: 500; display: inline-flex; gap: 5px; align-items: center; }
+.aviso { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--aviso-suave); color: var(--aviso); border: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.aviso svg.i { width: 13px; height: 13px; }
+.aviso.on { box-shadow: inset 0 0 0 1.5px var(--aviso); }
+.msgs { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.hilo { display: flex; flex-direction: column; gap: 8px; }
+.nueva .hilo { max-width: 620px; margin: 0 auto; }
+.burbuja { max-width: 82%; align-self: flex-start; padding: 7px 12px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 13.5px; line-height: 1.4; }
+.burbuja.mia { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.redactar { padding: 8px 14px 12px; }
+.redactar div { border: 1px solid var(--linea-fuerte); border-radius: 18px; padding: 8px 14px; font-size: 13px; color: var(--tenue); }
+.nueva .redactar div { max-width: 620px; margin: 0 auto; }
+.col { flex: 0 0 340px; border-left: 1px solid var(--linea); display: flex; flex-direction: column; min-width: 0; }
+.col-cab { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 14px; font-size: 14px; font-weight: 600; }
+.col-cab span { flex: 1; }
+.ib { width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; color: var(--suave); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.ib:hover { background: var(--foco); color: var(--texto); }
+.col-cuerpo { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.col-nota { font-size: 12px; color: var(--tenue); }
+.btn { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--suave); }
+
+/* tarjeta de hoy (.tj de tarjetas.css) */
+.tj { align-self: stretch; background: var(--panel); border: 1px solid var(--linea); border-left: 3px solid var(--crea); border-radius: var(--radio); overflow: hidden; flex: none; }
+.tj-cab { white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 9px 12px 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--crea); }
+.tj-cab .est { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.tj-cuerpo { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; }
+.tj-cambio { display: flex; flex-direction: column; gap: 4px; }
+.tj-cambio + .tj-cambio { border-top: 1px solid var(--linea); padding-top: 9px; }
+.tj-tipo { font-size: 11.5px; color: var(--suave); display: flex; gap: 5px; align-items: center; }
+.tj-tipo svg.i { width: 13px; height: 13px; }
+.tj-tit { font-weight: 600; font-size: 14px; }
+.campos { font-size: 13px; background: var(--panel-2); border-radius: var(--radio-chico); padding: 5px 9px; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 8px; margin: 0; }
+.campos dt { color: var(--suave); } .campos dd { margin: 0; }
+.cita { font-size: 12.5px; color: var(--suave); border-left: 2px solid var(--linea-fuerte); padding-left: 8px; font-style: italic; margin: 2px 0 0; }
+.tj-ver { font: inherit; font-size: 12px; color: var(--suave); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; align-self: flex-start; }
+.tj-pie { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; padding: 8px 12px; border-top: 1px solid var(--linea); background: var(--panel-2); }
+
+/* propuesta: la tarjeta liviana */
+.pr { align-self: stretch; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; flex: none; }
+.pr-cab { display: flex; align-items: center; gap: 7px; padding: 10px 12px 4px; font-size: 13.5px; font-weight: 600; }
+.pr-cab svg.i { color: var(--crea); }
+.pr-fila { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; cursor: pointer; }
+.pr-fila:hover { background: var(--foco); }
+.pr-fila:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.pr-ico { width: 30px; height: 30px; border-radius: 8px; background: var(--crea-suave); color: var(--crea); display: grid; place-items: center; flex: none; }
+.pr-txt { flex: 1; min-width: 0; line-height: 1.3; }
+.pr-txt b { display: block; font-size: 13.5px; font-weight: 600; }
+.pr-txt span { display: block; font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-fila > svg.i { color: var(--tenue); transition: transform .15s; }
+.pr-fila[aria-expanded="true"] > svg.i { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .pr-fila > svg.i { transition: none; } }
+.pr-det { padding: 0 12px 8px 52px; display: flex; flex-direction: column; gap: 5px; }
+.pr-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; padding: 8px 12px 10px; }
+.pr-pie .mas { white-space: nowrap; margin-right: auto; font: inherit; font-size: 12px; color: var(--suave); background: none; border: 0; padding: 0; cursor: pointer; }
+.pr-pie .mas:hover { color: var(--texto); text-decoration: underline; }
+/* en la charla, mientras el detalle está al costado: un renglón */
+.resumen { all: unset; box-sizing: border-box; align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 16px; border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; }
+.resumen:hover { background: var(--foco); }
+.resumen:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.resumen svg.i { color: var(--crea); }
+.resumen span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resumen small { color: var(--aviso); font-weight: 600; font-size: 12px; flex: none; }
+.resumen.hecho { cursor: default; color: var(--suave); }
+.resumen.hecho svg.i { color: var(--ok); }
+.resumen.hecho:hover { background: none; }
+</style>
+
+<div class="pagina">
+  <h1>La charla, con menos cosas a la vez</h1>
+  <p class="intro">En la compu, hoy la misma propuesta se lee entera dos veces: en la charla y en la columna. Y cada tarjeta trae título en mayúsculas, estado, tipo, tabla, cita y tres botones. Abajo está la misma charla con el detalle en un solo lugar.</p>
+  <div class="barra">
+    <button type="button" id="reiniciar">Empezar de nuevo</button>
+    <button type="button" id="tema" aria-pressed="false">Oscuro</button>
+  </div>
+
+  <section class="alt hoy">
+    <div class="alt-cab"><span class="etq">Hoy</span><h2>Todo abierto, dos veces</h2></div>
+    <div class="rueda"><div class="app" id="hoy"></div></div>
+  </section>
+
+  <section class="alt nueva">
+    <div class="alt-cab"><span class="etq">Propuesta</span><h2>Un renglón en la charla, el detalle al costado</h2></div>
+    <p class="que">Se puede probar: tocá un cambio para ver su detalle, cerrá la columna con la ✕ (la tarjeta vuelve a la charla), aprobá o descartá.</p>
+    <div class="rueda"><div class="app" id="nueva"></div></div>
+  </section>
+
+  <ul class="cambios">
+    <li><b>El detalle, en un solo lugar</b>Con la columna abierta, en la charla queda un renglón que dice qué se propuso. Con la columna cerrada, la tarjeta se ve en la charla. Nunca las dos.</li>
+    <li><b>Cada cambio es un renglón</b>Nombre y una línea que lo resume. La consigna, el horario y lo que pediste aparecen al tocarlo.</li>
+    <li><b>Dos botones, no cuatro</b>Aprobar y Descartar. «Ver en Propuestas» pasa a ser un enlace chico («Propuestas ›»); «Ver en la charla» se va, porque el renglón ya está ahí.</li>
+    <li><b>Menos carteles</b>Sin título en mayúsculas, sin «Te espera» repetido en cada tarjeta y sin el texto que explica la columna. «Convertir en skill» entra en el menú de la charla.</li>
+    <li><b>La charla no se estira</b>Los mensajes tienen un ancho máximo y quedan centrados, así una tarjeta no ocupa todo el ancho de la ventana.</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+  var P = {
+    chispa: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+    cerrar: 'M6 6l12 12M18 6L6 18', abajo: 'M6 9l6 6 6-6', sig: 'M9 6l6 6-6 6', ok: 'M5 12.5l4.5 4.5L19 7.5',
+    agente: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0', tarea: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    libro: 'M6 4h12v16H6zM9 8h6'
+  };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; }
+  var CAMBIOS = [
+    { id: 'juli', ico: 'agente', tipo: 'Nuevo · Agente', tit: 'Juli', linea: 'Agente nuevo · Revisa Cloudflare', campos: [['Rol', 'Revisa Cloudflare']], cita: 'quiero que se llame Juli' },
+    { id: 'informe', ico: 'tarea', tipo: 'Nuevo · Tarea', tit: 'Informe quincenal de Cloudflare', linea: 'Tarea nueva · Lun, Mar, Mié a las 08:00', campos: [['Consigna', 'Revisar límites'], ['Cuándo', 'Lun, Mar, Mié · 08:00']] }
+  ];
+  var MSGS = [['u', 'quiero alguien que revise Cloudflare'], ['a', 'Te propongo a Juli.'], ['u', 'Que se llame Juli'], ['a', 'Listo, actualicé las tarjetas.']];
+  function campos(c) { return '<dl class="campos">' + c.campos.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl>' + (c.cita ? '<blockquote class="cita">' + c.cita + '</blockquote>' : ''); }
+  function burbujas() { return MSGS.map(function (m) { return '<div class="burbuja' + (m[0] === 'u' ? ' mia' : '') + '">' + m[1] + '</div>'; }).join(''); }
+  function gente() {
+    return '<aside class="gente"><small>Vos</small><div class="per"><span class="cara vos"></span><div><b>Vos</b><span>Tu bandeja está al día</span></div></div>' +
+      '<small>Dirección</small><div class="per act"><span class="cara"></span><div><b>Clara</b><span>Secretaria personal</span></div></div></aside>';
+  }
+  function cab() { return '<div class="cab"><span class="cara"></span><div><b>Clara</b><span>Secretaria personal · Dirección</span></div></div>'; }
+
+  /* ---- hoy ---- */
+  function tjHoy(enCol) {
+    return '<div class="tj"><div class="tj-cab">' + ic('chispa') + 'Propuestas para la oficina · 2<span class="est">Te espera</span></div><div class="tj-cuerpo">' +
+      CAMBIOS.map(function (c) { return '<div class="tj-cambio"><div class="tj-tipo">' + ic(c.ico) + c.tipo + '</div><div class="tj-tit">' + c.tit + '</div>' + campos(c) + '</div>'; }).join('') +
+      (enCol ? '<button class="tj-ver" type="button">Ver en la charla</button>' : '') + '</div>' +
+      '<div class="tj-pie"><button class="btn fantasma" type="button">Ver en Propuestas</button><button class="btn fantasma" type="button">Descartar</button><button class="btn primario" type="button">Aprobar las 2</button></div></div>';
+  }
+  document.getElementById('hoy').innerHTML = gente() + '<div class="centro">' + cab() +
+    '<div class="cbarra"><span class="tit">Charla nueva ' + ic('abajo') + '</span><span style="flex:1"></span><span class="aviso on">' + ic('chispa') + '2 te esperan</span><span class="skill">' + ic('libro') + 'Convertir en skill</span></div>' +
+    '<div class="msgs"><div class="hilo">' + burbujas() + tjHoy(false) + '</div></div><div class="redactar"><div>Escribile a Clara…</div></div></div>' +
+    '<aside class="col"><div class="col-cab"><span>2 te esperan</span><span class="ib">' + ic('cerrar') + '</span></div><div class="col-cuerpo"><p class="col-nota">Las propuestas de esta charla que esperan que decidas. También quedan en la charla, donde se propusieron.</p>' + tjHoy(true) + '</div></aside>';
+
+  /* ---- propuesta ---- */
+  var app = document.getElementById('nueva'), st;
+  function tjNueva() {
+    return '<div class="pr"><div class="pr-cab">' + ic('chispa') + 'Clara propone 2 cambios</div>' +
+      CAMBIOS.map(function (c) {
+        var ab = !!st.exp[c.id];
+        return '<button class="pr-fila" type="button" data-exp="' + c.id + '" aria-expanded="' + ab + '"><span class="pr-ico">' + ic(c.ico) + '</span><span class="pr-txt"><b>' + c.tit + '</b><span>' + c.linea + '</span></span>' + ic('sig') + '</button>' +
+          (ab ? '<div class="pr-det">' + campos(c) + '</div>' : '');
+      }).join('') +
+      '<div class="pr-pie"><button class="mas" type="button">Propuestas ›</button><button class="btn fantasma" type="button" data-fin="no">Descartar</button><button class="btn primario" type="button" data-fin="ok">Aprobar las 2</button></div></div>';
+  }
+  function pintar() {
+    var espera = st.estado === 'espera', col = espera && st.abierta;
+    var enCharla = !espera
+      ? '<span class="resumen hecho">' + ic(st.estado === 'ok' ? 'ok' : 'cerrar') + '<span>' + (st.estado === 'ok' ? 'Creados: Juli y el informe quincenal de Cloudflare' : 'Descartaste los 2 cambios') + '</span></span>'
+      : col ? '<button class="resumen" type="button" data-aviso>' + ic('chispa') + '<span>2 cambios: Juli y el informe quincenal de Cloudflare</span><small>Te esperan</small></button>'
+      : tjNueva();
+    app.innerHTML = gente() + '<div class="centro">' + cab() +
+      '<div class="cbarra"><span class="tit">Charla nueva ' + ic('abajo') + '</span><span style="flex:1"></span>' +
+      (espera ? '<button class="aviso' + (col ? ' on' : '') + '" type="button" data-aviso aria-expanded="' + col + '">' + ic('chispa') + '2 te esperan</button>' : '') + '</div>' +
+      '<div class="msgs"><div class="hilo">' + burbujas() + enCharla + '</div></div><div class="redactar"><div>Escribile a Clara…</div></div></div>' +
+      (col ? '<aside class="col"><div class="col-cab"><span>Te esperan 2</span><button class="ib" type="button" data-aviso aria-label="Cerrar la columna">' + ic('cerrar') + '</button></div><div class="col-cuerpo">' + tjNueva() + '</div></aside>' : '');
+  }
+  function reiniciar() { st = { estado: 'espera', abierta: true, exp: {} }; pintar(); }
+  reiniciar();
+  app.addEventListener('click', function (e) {
+    var t;
+    if ((t = e.target.closest('[data-exp]'))) { var k = t.getAttribute('data-exp'); st.exp[k] = !st.exp[k]; pintar(); return; }
+    if ((t = e.target.closest('[data-fin]'))) { st.estado = t.getAttribute('data-fin'); pintar(); return; }
+    if (e.target.closest('[data-aviso]')) { st.abierta = !st.abierta; pintar(); }
+  });
+  document.getElementById('reiniciar').addEventListener('click', reiniciar);
+  var tema = document.getElementById('tema');
+  tema.addEventListener('click', function () {
+    var osc = tema.getAttribute('aria-pressed') !== 'true';
+    tema.setAttribute('aria-pressed', String(osc));
+    document.documentElement.setAttribute('data-theme', osc ? 'dark' : 'light');
+  });
+})();
+</script>
