@@ -1505,7 +1505,7 @@
               cargar();
             }).catch(App.fallo);
           } },
-          t.corridas > 0 ? { texto: 'Todas las corridas', icono: 'reloj', nota: String(t.corridas), accion: verHistorial } : null,
+          t.corridas > 0 ? { texto: 'Todas las corridas', icono: 'dReloj', nota: String(t.corridas), accion: verHistorial } : null,
           '-',
           { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
             App.confirmar('¿Borrar «' + t.nombre + '»?', 'Deja de correr y se borra su historial de ejecuciones. Las conversaciones que ya generó quedan en el chat de ' + a.nombre + '.', 'Borrar', true).then(function (si) {
