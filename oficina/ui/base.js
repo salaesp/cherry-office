@@ -1005,10 +1005,20 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   };
 
   /* ---------------- menús emergentes ---------------- */
-  var emergente = null, veloEmergente = null;
+  var emergente = null, veloEmergente = null, fueraEmergente = null;
   function cerrarEmergente() {
     if (emergente) { emergente.remove(); emergente = null; }
     if (veloEmergente) { veloEmergente.remove(); veloEmergente = null; }
+    if (fueraEmergente) { document.removeEventListener('mousedown', fueraEmergente, true); fueraEmergente = null; }
+  }
+  /* Un clic afuera lo cierra. El escucha sigue puesto mientras esté abierto: los clics de adentro (deslizadores, botones) no lo apagan */
+  function escucharFuera() {
+    var mio = emergente;
+    setTimeout(function () {
+      if (emergente !== mio || !mio) return;
+      fueraEmergente = function (e) { if (emergente && !emergente.contains(e.target)) cerrarEmergente(); };
+      document.addEventListener('mousedown', fueraEmergente, true);
+    }, 0);
   }
   /* En el celular los menús son hojas de acciones (como en iOS): suben desde abajo sobre un velo, con «Cancelar» aparte.
      En la compu, un menú pegado a lo que se tocó. */
@@ -1023,12 +1033,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       document.body.appendChild(veloEmergente);
       if (/(^|\.)menu($|\.)/.test(clase || '')) emergente.appendChild(h('button.acciones-cancelar', { onclick: cerrarEmergente }, 'Cancelar'));
       document.body.appendChild(emergente);
-      setTimeout(function () {
-        document.addEventListener('mousedown', function fuera(e) {
-          if (emergente && !emergente.contains(e.target)) { cerrarEmergente(); }
-          document.removeEventListener('mousedown', fuera, true);
-        }, true);
-      }, 0);
+      escucharFuera();
       return { cerrar: cerrarEmergente };
     }
     document.body.appendChild(emergente);
@@ -1036,12 +1041,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var x = Math.min(r.left, window.innerWidth - w - 8), y = r.bottom + 6;
     if (y + hh > window.innerHeight - 8) y = Math.max(8, r.top - hh - 6);
     emergente.style.left = Math.max(8, x) + 'px'; emergente.style.top = y + 'px';
-    setTimeout(function () {
-      document.addEventListener('mousedown', function fuera(e) {
-        if (emergente && !emergente.contains(e.target)) { cerrarEmergente(); }
-        document.removeEventListener('mousedown', fuera, true);
-      }, true);
-    }, 0);
+    escucharFuera();
     return { cerrar: cerrarEmergente };
   };
   /* Menú: con tope de alto y scroll, ↑↓ y Enter, y un filtro arriba cuando pasa de 8 opciones.
