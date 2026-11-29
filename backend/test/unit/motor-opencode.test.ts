@@ -72,3 +72,36 @@ describe('pedidoClaude', () => {
     expect(pedidoClaude({ permission: 'edit', patterns: ['of/x.md'], metadata: {} }, '/of', '/')).toEqual({ herramienta: 'Edit', input: { file_path: '/of/x.md' } })
   })
 })
+
+describe('niveles de modelo', () => {
+  test('haiku, sonnet y opus (o un id de Claude) son los tres niveles; inherit y lo desconocido, el equilibrado', async () => {
+    const { nivelDe } = await import('../../src/config.js')
+    expect(nivelDe('haiku')).toBe('haiku')
+    expect(nivelDe('claude-opus-5-5')).toBe('opus')
+    expect(nivelDe('inherit')).toBe('sonnet')
+    expect(nivelDe(undefined)).toBe('sonnet')
+  })
+
+  test('motor: modelos por nivel, parciales; el `modelo` de antes es el equilibrado', async () => {
+    const { Config, motorPedido, motorPorDefecto } = await import('../../src/config.js')
+    expect(motorPedido({ modelos: { opus: 'anthropic/claude-opus-5.5', otro: 'x', haiku: 'mal espacio' } })).toEqual({ modelos: { opus: 'anthropic/claude-opus-5.5' } })
+    expect(motorPedido({ modelo: 'openai/gpt-6-luna' })).toEqual({ modelos: { sonnet: 'openai/gpt-6-luna' } })
+    const c = new Config('/tmp/nadie')
+    c.aplicar(JSON.stringify({ motor: { tipo: 'opencode', modelo: 'openai/gpt-6-luna' } }), '/tmp/nadie')
+    expect(c.motorEfectivo.modelos).toEqual({ ...motorPorDefecto.modelos, sonnet: 'openai/gpt-6-luna' })
+    expect(c.motorEfectivo.tipo).toBe('opencode')
+  })
+})
+
+describe('definicionAgente', () => {
+  test('el prompt sin frontmatter y su model:', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path')
+    const { definicionAgente } = await import('../../src/motor-opencode.js')
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-def-'))
+    fs.mkdirSync(path.join(d, '.claude/agents'), { recursive: true })
+    fs.writeFileSync(path.join(d, '.claude/agents/ana.md'), '---\nname: ana\nmodel: opus\ntools: Read\n---\nSos Ana.\n')
+    expect(definicionAgente(d, 'ana')).toEqual({ prompt: 'Sos Ana.', modelo: 'opus' })
+    expect(definicionAgente(d, 'nadie')).toBeUndefined()
+    fs.rmSync(d, { recursive: true, force: true })
+  })
+})

@@ -1130,6 +1130,7 @@
     }
     function pintarConectores() {
       App.vaciar(zonaConectores);
+      App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
       var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
       if (global) {
         App.add(zonaConectores, App.seccion('Conectores', App.renglon({ marca: h('div.renglon-marca', App.icono('enchufe')), titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' }), { accion: todosBtn }));
@@ -1207,6 +1208,7 @@
      Claude Code recibe: hereda lo que habilita la oficina o elige dentro de eso (PATCH skills/mcp; null = hereda). */
   function pintarHabilidades(a, cuerpo) {
     var id = a.id, cont = h('div.perm');
+    App.add(cuerpo, App.notaSoloClaude('Con OpenCode usa sus skills propias; las skills y MCP de tu Claude Code, no.'));
     cuerpo.appendChild(cont);
     function vigente() { return actual === id && viendo('habilidades') && cont.isConnected; }
     function ag() { return App.agente(id) || a; }

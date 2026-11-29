@@ -124,6 +124,8 @@ select.campo { padding-right: 26px; }
 .herramientas .btn { box-shadow: var(--sombra); }
 /* medidor de uso de Claude (uso.js): chip en la barra y popover */
 .btn.uso { gap: 7px; font-variant-numeric: tabular-nums; }
+/* con OpenCode no se usa el plan de Claude (uso.js) */
+.btn.uso[hidden] { display: none; }
 .btn.uso .uso-txt { display: inline-flex; align-items: center; gap: 6px; }
 .btn.uso .uso-sep, .btn.uso .uso-nada, .uso-val .btn-txt { color: var(--tenue); }
 .btn.uso.cerca svg, .uso-val.cerca, .uso-cab b.cerca { color: var(--aviso); }

@@ -165,6 +165,27 @@ Probado con la app entera (backend de desarrollo + API, GPT-6 Luna por OpenRoute
 Para probarlo en la compu: elegir OpenCode en Ajustes › Motor de agentes, tocar «Instalar OpenCode», guardar la clave de
 OpenRouter en Ajustes › Secretos («Otro», nombre `openrouter`, host `openrouter.ai`, un campo con la clave) y «Probar».
 
+**Tres niveles de modelo** (como Haiku, Sonnet y Opus). La app guarda y elige modelos con los nombres de Claude (en la
+ficha de cada agente, en cada charla, en reuniones y tareas, y para el Creador y las tareas de fondo en Ajustes › Modelos).
+Con OpenCode cada uno es un nivel que apunta a un modelo del proveedor, elegido en Ajustes › Motor de agentes
+(`motor.modelos` en config.json): **Rápido** (haiku, por defecto `openai/gpt-6-luna`, US$0,10/0,50 por millón),
+**Equilibrado** (sonnet e «inherit», `openai/gpt-6.2-sol`, 2/10) y **Potente** (opus, `openai/gpt-6.2-astra`, 8/40),
+precios parecidos a los de Claude. Lo que se guarda sigue siendo haiku/sonnet/opus: cambiar de motor no rompe ningún
+agente. Cada corrida usa el nivel elegido en la charla, si no el del `.md` del agente, si no el del proceso interno
+(`nivelDe`). El esfuerzo (`--effort`) va aparte y llega al proveedor como `reasoning_effort`. La configuración vieja de un
+solo `modelo` pasa al nivel equilibrado. «Probar los modelos» hace una corrida con cada uno.
+
+**La interfaz según el motor.** Con OpenCode:
+- Modelo (ficha, contratar, selector de cada charla, reuniones, tareas, Ajustes › Modelos): «Rápido / Equilibrado /
+  Potente» con el modelo y su precio (`App.MODELOS` se calcula con el motor, `oficina/ui/contratar.js`); «El de Claude
+  Code» pasa a «Por defecto».
+- Esfuerzo: «El de Claude Code» pasa a «El del modelo».
+- Consumo: «Skills de tu Claude Code» pasa a «Skills de la oficina» y desaparece «Servidores MCP de tu Claude Code».
+- El medidor del plan de Claude se oculta. El chip de contexto se queda, con la ventana del modelo (de OpenRouter).
+- Conectores, Skills y MCP, el modo automático de permisos, los conectores de la ficha del agente y Gmail/Calendario de
+  la secretaría muestran «Con OpenCode no se usa…» (no se esconden, para que no desaparezcan de golpe).
+- Todo cambia al momento al elegir el motor, sin recargar.
+
 **OpenCode autocontenido** (`backend/src/opencode-instalar.ts`): la app baja la versión probada (`versionOpenCode`,
 1.19.6) del paquete oficial de npm de la plataforma (~80 MB; Mac Apple Silicon e Intel, Windows x64 y ARM, Linux x64 y
 ARM), verifica su huella sha512 (la `integrity` de npm, fija en el código) antes de usarla y la deja en

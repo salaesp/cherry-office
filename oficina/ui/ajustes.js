@@ -133,6 +133,7 @@ App.Ajustes = (function () {
     var vivo = true, reloj = null;
     var actualizar = h('button.btn.chico', { onclick: refrescar }, App.icono('recargar'), 'Actualizar');
     var hj = crear({ titulo: 'Conectores', ancho: 760, acciones: [actualizar], alCerrar: function () { vivo = false; clearTimeout(reloj); } });
+    App.add(hj.cuerpo, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude. Lo que elijas acá vale cuando vuelvas a Claude Code.'));
     var cont = h('div'), err = h('div.error-txt');
     var datos = null;
     var cola = Promise.resolve();   // los guardados de a uno: cada uno parte de lo que quedó guardado
@@ -401,7 +402,8 @@ App.Ajustes = (function () {
   function motorAjustes(crear) {
     var hj = crear({ titulo: 'Motor de agentes' });
     var err = h('div.error-txt');
-    var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelo: 'openai/gpt-6-luna', secreto: 'openrouter', url: '' });
+    var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelos: {}, secreto: 'openrouter', url: '' });
+    var precios = {};
     var estado = h('div.ayuda');
     var instalar = h('div');
     var detalle = h('div');
@@ -413,11 +415,17 @@ App.Ajustes = (function () {
         m = Object.assign({}, r.motor);
         if (texto) App.guardado(texto + '.');
         refrescar();
+        // las etiquetas de modelo de toda la app (ficha, charla, reuniones) dicen el modelo de cada nivel
+        if (App.cargarNiveles) App.cargarNiveles();
       }).catch(function (e) { err.textContent = e.message; });
     }
     function refrescar() {
       api().get('/api/motor').then(function (r) {
         var oc = r.opencode || {};
+        precios = {};
+        (r.niveles || []).forEach(function (n) { precios[n.nivel] = n; });
+        if (App.E) App.E.motorNiveles = r.niveles || [];
+        Object.keys(notasNivel).forEach(function (k) { notasNivel[k](); });
         estado.textContent = m.tipo !== 'opencode' ? (r.claude && r.claude.instalado ? 'Los agentes corren con Claude Code y tu suscripción.' : 'No encontré Claude Code en esta compu.')
           : oc.listo ? (oc.instalacion && oc.instalacion.instalado && /[\\/]opencode[\\/]bin[\\/]/.test(oc.binario || '') ? 'OpenCode ' + oc.instalacion.version + ' (el de la app) listo.' : 'OpenCode listo (' + oc.binario + ').') + ' Usá «Probar» para ver que la clave y el modelo andan.'
           : (oc.falta || 'Falta configurar OpenCode.');
@@ -451,6 +459,40 @@ App.Ajustes = (function () {
       { valor: 'claude-code', titulo: 'Claude Code', sub: 'Con tu suscripción de Claude. Tiene todo: conectores de claude.ai, tus skills y MCP, el medidor del plan.' },
       { valor: 'opencode', titulo: 'OpenCode', sub: 'Con la clave de un proveedor (OpenRouter, OpenAI…) y el modelo que elijas. Sin conectores de claude.ai ni medidor del plan.' },
     ], alCambiar: function (v) { guardar({ tipo: v }, v === 'opencode' ? 'Los agentes van a correr con OpenCode' : 'Los agentes van a correr con Claude Code').then(pintarDetalle); } });
+    /* un modelo por nivel: lo que la app llama haiku, sonnet y opus (en la ficha de cada agente, en cada charla y en
+       Ajustes › Modelos) usa el de su nivel. Sugerencias de la lista de OpenRouter (los que usan herramientas). */
+    var notasNivel = {};
+    var lista = h('datalist', { id: 'motor-modelos' });
+    var listaCargada = false;
+    function cargarLista() {
+      if (listaCargada || m.proveedor !== 'openrouter') return;
+      listaCargada = true;
+      api().get('/api/motor/modelos').then(function (r) {
+        App.vaciar(lista);
+        (r.modelos || []).slice(0, 300).forEach(function (x) {
+          var p = x.precio ? ' · US$' + x.precio.entrada.toFixed(2) + ' / ' + x.precio.salida.toFixed(2) : '';
+          lista.appendChild(h('option', { value: x.id }, (x.nombre || x.id) + p));
+        });
+      }).catch(function () { listaCargada = false; });
+    }
+    var NIVELES_MOTOR = [
+      { nivel: 'haiku', titulo: 'Rápido', bajada: 'Donde la app dice Haiku: cosas simples y procesos de fondo baratos.' },
+      { nivel: 'sonnet', titulo: 'Equilibrado', bajada: 'Donde dice Sonnet (y «por defecto»): el de casi todo.' },
+      { nivel: 'opus', titulo: 'Potente', bajada: 'Donde dice Opus: trabajos difíciles. El que más gasta.' },
+    ];
+    function campoNivel(n) {
+      var i = h('input.campo', { value: (m.modelos || {})[n.nivel] || '', placeholder: 'proveedor/modelo', spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos' });
+      i.addEventListener('focus', cargarLista);
+      i.addEventListener('change', function () { var c = { modelos: {} }; c.modelos[n.nivel] = i.value.trim(); guardar(c, n.titulo + ': ' + (App.modeloCorto ? App.modeloCorto(i.value.trim()) : i.value.trim())); });
+      var nota = h('div.ajuste-ayuda');
+      notasNivel[n.nivel] = function () {
+        var x = precios[n.nivel];
+        nota.textContent = x && x.precio ? 'US$' + x.precio.entrada.toFixed(2) + ' entrada · US$' + x.precio.salida.toFixed(2) + ' salida, por millón de tokens' + (x.contexto ? ' · ventana de ' + Math.round(x.contexto / 1000) + ' mil' : '') + '.'
+          : m.proveedor === 'openrouter' ? 'No encontré ese modelo en OpenRouter.' : '';
+      };
+      notasNivel[n.nivel]();
+      return App.ajuste(n.titulo, h('span', n.bajada, nota), i);
+    }
     function campo(clave, ph, ayuda) {
       var i = h('input.campo', { value: m[clave] || '', placeholder: ph, spellcheck: 'false', autocomplete: 'off' });
       i.addEventListener('change', function () { var c = {}; c[clave] = i.value.trim(); guardar(c, 'Guardado'); });
@@ -464,18 +506,23 @@ App.Ajustes = (function () {
         alCambiar: function (v) { guardar({ proveedor: v }, 'Proveedor: ' + (v === 'openrouter' ? 'OpenRouter' : 'compatible con OpenAI')).then(pintarDetalle); } });
       App.add(detalle, App.ajuste('Proveedor', 'OpenRouter da cientos de modelos con una sola clave. «Compatible con OpenAI» sirve para OpenAI, Groq, un Ollama local y cualquiera que hable igual.', prov));
       if (m.proveedor === 'openai') App.add(detalle, campo('url', 'https://api.openai.com/v1', ['Dirección', 'La URL base de la API (termina en /v1).']));
-      App.add(detalle,
-        campo('modelo', 'openai/gpt-6-luna', ['Modelo', m.proveedor === 'openrouter' ? 'El id del modelo en OpenRouter (por ejemplo openai/gpt-6-luna o anthropic/claude-sonnet-5-5).' : 'El id del modelo en ese proveedor.']),
+      App.add(detalle, h('div.aj-subtit', 'Modelos'), lista);
+      NIVELES_MOTOR.forEach(function (n) { App.add(detalle, campoNivel(n)); });
+      App.add(detalle, h('div.aj-subtit', 'Conexión'),
         campo('secreto', 'openrouter', ['Clave', 'El nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo). La clave nunca se muestra ni la ven los agentes.']),
         campo('bin', 'el de la app', ['Dónde está OpenCode', 'Vacío: el que instaló la app y, si no hay, el de tu compu. Solo para usar otro.']));
       var resultado = h('div.ayuda');
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
         probar.disabled = true; resultado.textContent = 'Probando…';
+        resultado.textContent = 'Probando los tres modelos…';
         api().post('/api/motor/probar', {}).then(function (r) {
-          resultado.textContent = r.ok ? 'Anduvo: respondió «' + r.texto + '» en ' + (r.ms / 1000).toFixed(1) + ' s.' : 'No anduvo: ' + r.error;
-          resultado.classList.toggle('error-txt', !r.ok);
+          App.vaciar(resultado);
+          (r.niveles || []).forEach(function (x) {
+            var t = (App.NIVELES[x.nivel] || x.nivel) + ' (' + App.modeloCorto(x.modelo) + '): ' + (x.ok ? 'anduvo en ' + (x.ms / 1000).toFixed(1) + ' s.' : 'no anduvo: ' + x.error);
+            resultado.appendChild(h('div' + (x.ok ? '' : '.error-txt'), t));
+          });
         }).catch(function (e) { resultado.textContent = e.message; }).then(function () { probar.disabled = false; });
-      } }, 'Probar');
+      } }, 'Probar los modelos');
       App.add(detalle, h('div', { style: { marginTop: '8px' } }, probar), resultado);
     }
     App.add(hj.cuerpo,
@@ -529,6 +576,7 @@ App.Ajustes = (function () {
   };
   function habilitados(crear) {
     var hj = crear({ titulo: 'Skills y MCP' });
+    App.add(hj.cuerpo, App.notaSoloClaude('Son las skills y los MCP instalados en tu Claude Code. Con OpenCode los agentes usan solo las skills propias de la oficina.'));
     var err = h('div.error-txt');
     var zona = h('div', App.cargando('Trayendo lo que tenés en Claude Code…'));
     App.add(hj.cuerpo,
