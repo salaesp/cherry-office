@@ -15,12 +15,13 @@ App.Nav = (function () {
   var api = function () { return App.api; };
 
   /* `movil`: en el celular la barra de abajo muestra solo estas; el resto va en «Más».
-     En el modo celular (movil.js) no hay oficina pixel: la barra es Bandeja · Charlas · Trabajo y Archivos va en «Más». */
+     En el modo celular (movil.js) no hay oficina pixel: la barra es Bandeja · Charlas · Trabajo y Archivos va en «Más».
+     Los íconos son los del dock de la compu (dBandeja, dReloj…), así el celular y la compu se reconocen igual. */
   var SECCIONES = App.movil ? [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
+    { id: 'bandeja', texto: 'Bandeja', icono: 'dBandeja', ruta: '#/bandeja', movil: true },
     { id: 'equipo', texto: 'Charlas', icono: 'charla', ruta: '#/equipo', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos' }
+    { id: 'trabajo', texto: 'Trabajo', icono: 'dReloj', ruta: '#/trabajo', movil: true },
+    { id: 'archivos', texto: 'Archivos', icono: 'dCarpeta', ruta: '#/archivos' }
   ] : [
     { id: 'bandeja', texto: 'Bandeja', icono: 'dBandeja', ruta: '#/bandeja', movil: true },
     { id: 'oficina', texto: 'Oficina', icono: 'dEdificio', ruta: '#/oficina' },
@@ -441,7 +442,10 @@ App.Nav = (function () {
     else if (seccion === 'trabajo') pintarTrabajo(col);
     else App.vaciar(col);
   }
-  function cabecera(titulo, boton) { return h('div.lista-cab', h('h2', titulo), boton || null); }
+  /* la cabecera de una lista: en el celular lleva la cajita con el ícono de la sección, como las de la compu (App.cabPanel) */
+  function cabecera(titulo, boton, icono) {
+    return h('div.lista-cab', icono ? h('div.der-ico.lista-cab-ico', App.icono(icono)) : null, h('h2', titulo), boton || null);
+  }
   function filtroFila(icono, texto, activo, accion, extra) {
     return h('button.lista-filtro' + (activo ? '.activo' : ''), { onclick: accion }, typeof icono === 'string' ? App.icono(icono) : icono, h('span', texto), extra || null);
   }
@@ -678,7 +682,7 @@ App.Nav = (function () {
     inp.addEventListener('input', function () { buscarEq = inp.value; llenar(); });
     llenar();
     /* celular: título grande con el botón de redactar arriba a la derecha (como Mensajes); «+» del riel ya no está */
-    var cabMovil = App.movil ? cabecera('Charlas', h('button.btn-redactar', { title: 'Nueva charla', 'aria-label': 'Nueva charla', onclick: function (ev) { menuNueva(ev.currentTarget); } }, App.icono('redactar'))) : null;
+    var cabMovil = App.movil ? cabecera('Charlas', h('button.btn.primario.chico.btn-redactar', { title: 'Nueva charla', 'aria-label': 'Nueva charla', onclick: function (ev) { menuNueva(ev.currentTarget); } }, App.icono('mas'), h('span.btn-txt', 'Nueva')), 'charla') : null;
     var accion = App.movil ? (eqTab === 'reuniones' ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva') : null) : eqTab === 'reuniones'
       ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva reunión')
       : h('button.btn.chico', { title: 'Contratar un agente', onclick: function () { ir('#/equipo/contratar'); } }, App.icono('mas'), 'Contratar');
@@ -705,7 +709,7 @@ App.Nav = (function () {
   /* --- Archivos: la carpeta, la biblioteca, todo lo que entregaron los agentes y el conocimiento --- */
   function pintarArchivos(col) {
     var d = App.dom;
-    App.add(App.vaciar(col), cabecera('Archivos'), h('div.lista-cuerpo',
+    App.add(App.vaciar(col), cabecera('Archivos', null, App.movil ? 'carpeta' : null), h('div.lista-cuerpo',
       filtroFila('carpeta', 'Carpeta de la oficina', sub === 'carpeta', function () { ir('#/archivos/carpeta'); }),
       filtroFila('libro', 'Biblioteca', sub === 'biblioteca', function () { ir('#/archivos/biblioteca'); }, d.navBib),
       filtroFila('bandeja', 'Entregables', sub === 'entregables', function () { ir('#/archivos/entregables'); }),
