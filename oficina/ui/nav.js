@@ -83,6 +83,8 @@ App.Nav = (function () {
     });
     /* en la compu el riel es un dock abajo al centro (dock.css) y la secretaría va al medio: microfono.js pinta su botón acá */
     if (!App.movil) { dom.sec = h('div.riel-sec'); items.splice(Math.ceil(items.length / 2), 0, dom.sec); }
+    /* en el celular también va al medio, entre Charlas y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
+    else { dom.sec = h('div.riel-sec-movil'); items.splice(2, 0, dom.sec); }
     dom.riel = h('nav.riel',
       h('button.riel-logo', { title: 'Cambiar de oficina', 'data-globo': 'logo', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
       h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),

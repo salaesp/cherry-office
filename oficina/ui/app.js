@@ -385,7 +385,7 @@
       App.vaciar(raiz).appendChild(dom.app);
       App.dom = dom;
       if (App.Microfono) App.Microfono.montar(dom.app);
-      if (App.Hoy) App.Hoy.montar(dom.app.querySelector('.vista'));
+      if (App.Hoy) { App.Hoy.montar(dom.app.querySelector('.vista')); App.Hoy.montarMovil(dom.app); }
       App.Oficina.iniciar(dom.lienzo);
       App.Oficina.alElegirAgente(function (id) { App.Agente.abrir(id); });
       App.Oficina.alElegirLugar(function (t, id) {
