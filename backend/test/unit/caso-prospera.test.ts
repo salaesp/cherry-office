@@ -224,7 +224,7 @@ describe('Caso Próspera de punta a punta (en proceso)', () => {
       datos: { agente: 'betty', nombre: 'Revisión mensual de objetivos', consigna: 'Preparar la revisión mensual de objetivos.', hora: '09:00', periodicidad: 'mensual' },
     })
     expect(mensual.t.estado, `T4: ${mensual.texto}`).toBe('borrador')
-    expect(faltantes(mensual.t)).toContain('periodicidad')
+    expect(faltantes(mensual.t)).toContain('dias')
 
     // --- conectores: Calendar está sembrado como disponible, Notion no
     const orC = 'Revisar Google Calendar y Notion para organizar tu agenda diaria y semanal.'

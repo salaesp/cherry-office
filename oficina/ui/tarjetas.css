@@ -123,20 +123,14 @@
   .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* lo que espera a la persona, fijo sobre el cuadro de texto de la charla hasta resolverlo (agente.js, pintarFijas) */
-.tj-fijas { margin-bottom: 8px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); overflow: hidden; }
-.tj-fijas-cab { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; font-size: 13px; min-width: 0; }
-.tj-fijas-cab:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
-.tj-fijas-etq { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tj-crea); }
-.tj-fijas-tit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.tj-fijas-chev { flex: none; display: flex; color: var(--suave); transition: transform .15s; transform: rotate(180deg); }
-.tj-fijas.plegado .tj-fijas-chev { transform: none; }
-.tj-fijas-chev svg { width: 14px; height: 14px; }
-.tj-fijas-cuerpo { max-height: min(45vh, 420px); overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
-/* en el historial, el lugar de la que está fija abajo */
-.tj-marca { all: unset; box-sizing: border-box; align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px dashed var(--linea-fuerte); border-radius: 999px; font-size: 12.5px; color: var(--suave); cursor: pointer; min-width: 0; }
-.tj-marca:hover { color: var(--texto); border-color: var(--texto); }
-.tj-marca svg { width: 13px; height: 13px; flex: none; color: var(--tj-crea); }
-.tj-marca-tit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--texto); }
-.tj-marca-est { flex: none; }
-@media (max-width: 720px) { .tj-fijas-cuerpo { max-height: 38vh; } }
+/* lo que espera a la persona en una charla (agente.js, pintarEsperas): el aviso «N te espera» de la cabecera y la columna
+   (o la hoja, en el celular) con las tarjetas */
+.aviso-espera { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--tj-deleg-suave); color: var(--tj-deleg); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex: none; }
+.aviso-espera svg { width: 13px; height: 13px; }
+.aviso-espera.activo { box-shadow: inset 0 0 0 1.5px var(--tj-deleg); }
+.aviso-espera:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.esperas-col { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 14px; }
+.esperas-nota { margin: 0; font-size: 12px; }
+.esperas-ir { margin-right: 0; align-self: flex-start; }
+.tj { transition: box-shadow .3s; }
+.tj.tj-brilla { box-shadow: 0 0 0 3px var(--acento); }
