@@ -323,7 +323,7 @@ App.Entregables = (function () {
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
       var doc = App.htmlSeguro(h('div.md-doc.doc-panel.entrega-texto.entrega-doc'), App.markdown(e.texto || '(sin texto)'));
-      App.add(textoCaja, conPregunta(e, doc) || doc);
+      App.add(textoCaja, conPregunta(e, doc) || vistaArmada(e, doc) || doc);
     };
     /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
     var memoriaSec = { temas: null };
@@ -427,6 +427,80 @@ App.Entregables = (function () {
       h('div.preg-titulo', Array.prototype.slice.call(pregunta.childNodes)),
       h('div.preg-ops', opciones),
       notas.length ? h('div.preg-notas', notas) : null);
+  }
+
+  /* una entrega en texto con secciones y listas (los informes de las tareas programadas: «## Mamá, dom 29/11»,
+     «### Urgente: …», viñetas con «**Valsartán:** …» y una pregunta al final): con la forma de los reportes de la
+     secretaría (secciones con su tono, cada viñeta como tarjeta y la pregunta en su caja con «Contestar»), en vez del
+     markdown suelto. Si el texto no tiene secciones con listas, null (queda el markdown de siempre). */
+  var TONOS = [['urg', /urgente|ya mismo|sin falta|vencid|se termin|se acaba/i, 'alerta'],
+    ['aviso', /confirmar|revisar|atenci[oó]n|\bojo\b|pendiente|a tener en cuenta|pr[oó]ximo/i, 'reloj'],
+    ['ok', /listo|en orden|sin novedad|al d[ií]a|todo bien|resuelto|hecho/i, 'ok']];
+  function tonoDe(txt) {
+    for (var i = 0; i < TONOS.length; i++) if (TONOS[i][1].test(txt)) return TONOS[i];
+    return null;
+  }
+  function vistaArmada(e, doc) {
+    var hijos = Array.prototype.slice.call(doc.children);
+    var esLista = function (n) { return n.tagName === 'UL' || n.tagName === 'OL'; };
+    var esTitulo = function (n) {
+      if (/^H[1-6]$/.test(n.tagName)) return true;
+      var t = (n.textContent || '').trim();   /* un renglón todo en negrita: «**Urgente: …**» */
+      return n.tagName === 'P' && n.children.length === 1 && /^(B|STRONG)$/.test(n.firstElementChild.tagName) && t === n.firstElementChild.textContent.trim() && t.length < 90 && !/\?$/.test(t);
+    };
+    if (!hijos.some(esTitulo) || !hijos.some(esLista)) return null;
+    var nodos = function (n) { return Array.prototype.slice.call(n.childNodes); };
+    var caja = h('div.rep.vis'), i = 0;
+    /* el título del informe: un encabezado arriba de otro encabezado («## Mamá, dom 29/11» y después «### Urgente») */
+    if (/^H[1-6]$/.test(hijos[0].tagName) && hijos[1] && esTitulo(hijos[1])) { caja.appendChild(h('div.vis-titulo', nodos(hijos[0]))); i = 1; }
+    /* la pregunta del final («¿Qué fecha es…? Si ya sabés…»): en su caja, para contestarle desde acá */
+    var ult = hijos[hijos.length - 1], pregunta = null;
+    if (ult.tagName === 'P' && /\?/.test(ult.textContent || '')) { pregunta = ult; hijos = hijos.slice(0, -1); }
+    var destino = caja, tono = null;
+    var tarjeta = function (li) {
+      var subs = Array.prototype.slice.call(li.children).filter(esLista);
+      subs.forEach(function (s) { li.removeChild(s); });
+      var cuerpo = h('div.md-doc.md.vis-txt'), tit = null;
+      nodos(li).forEach(function (n) { cuerpo.appendChild(n); });
+      /* «**Valsartán:** alcanza hasta…» → «Valsartán» de título y el resto abajo */
+      var f = cuerpo.firstChild;
+      if (f && f.nodeType === 1 && /^(B|STRONG)$/.test(f.tagName)) {
+        var t = f.textContent.trim(), sig = f.nextSibling;
+        if (/:$/.test(t)) { tit = t.replace(/\s*:$/, ''); cuerpo.removeChild(f); }
+        else if (sig && sig.nodeType === 3 && /^\s*:/.test(sig.nodeValue)) { tit = t; cuerpo.removeChild(f); sig.nodeValue = sig.nodeValue.replace(/^\s*:/, ''); }
+        if (tit && cuerpo.firstChild && cuerpo.firstChild.nodeType === 3) cuerpo.firstChild.nodeValue = cuerpo.firstChild.nodeValue.replace(/^\s+/, '');
+      }
+      var notas = [];
+      subs.forEach(function (s) { Array.prototype.slice.call(s.children).forEach(function (x) {
+        notas.push(h('div.vis-nota', h('span.rep-punto'), h('div.md-doc.md.min', nodos(x))));
+      }); });
+      var sub = notas.length ? h('div.vis-notas', notas) : null;
+      /* una viñeta sin título es un comentario: va suelta, sin tarjeta */
+      if (!tit) return h('div.rep-item.vis-suelto', h('span.rep-punto'), h('div.min', cuerpo, sub), h('span'));
+      return h('div.vis-item' + (tono ? '.' + tono[0] : ''), h('div.vis-item-tit', tit), cuerpo, sub);
+    };
+    for (; i < hijos.length; i++) {
+      var n = hijos[i];
+      if (esTitulo(n)) {
+        tono = tonoDe(n.textContent || '');
+        destino = h('div.rep-lista');
+        caja.appendChild(h('section.rep-sec.vis-sec' + (tono ? '.' + tono[0] : ''),
+          h('h3', tono ? App.icono(tono[2]) : null, h('span', nodos(n))), destino));
+      } else if (esLista(n)) {
+        Array.prototype.slice.call(n.children).forEach(function (li) { destino.appendChild(tarjeta(li)); });
+      } else {
+        var d = h('div.md-doc.md' + (destino === caja ? '.rep-resumen' : '.vis-txt'));
+        d.appendChild(n); destino.appendChild(d);
+      }
+    }
+    if (pregunta) {
+      var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
+      caja.appendChild(h('div.vis-pregunta',
+        h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Te pregunta'),
+          puede ? h('button.btn.chico.primario', { onclick: function () { pedirCambios(e, null, true); } }, 'Contestar') : null),
+        h('div.md-doc.md.vis-txt', nodos(pregunta))));
+    }
+    return h('div.entrega-texto', caja);
   }
 
   /* ---------------- esperas entre agentes (docs/plan-dependencias.md) ---------------- */
@@ -644,22 +718,22 @@ App.Entregables = (function () {
 
   /* ---------------- pedir cambios (E4) ---------------- */
   /* `alListo`: qué hacer al mandarlo (desde la Bandeja se queda en la lista); sin él, se abre la entrega */
-  function pedirCambios(e, alListo) {
-    var hj = App.hoja({ titulo: 'Pedir cambios a ' + nombre(e.agente), ancho: 520 });
-    var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
+  function pedirCambios(e, alListo, contestar) {
+    var hj = App.hoja({ titulo: (contestar ? 'Contestarle a ' : 'Pedir cambios a ') + nombre(e.agente), ancho: 520 });
+    var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: contestar ? 'Tu respuesta. Por ejemplo: el turno es el 15/12 a las 10; la caja es de 30.' : 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
     var err = h('div.error-txt');
     App.add(hj.cuerpo, h('div.fila-campo', h('label.etiqueta-campo', '«' + e.titulo + '»'), txt,
-      h('div.ayuda', 'Se lo pide en la misma conversación. La versión nueva aparece como otra entrega sin revisar y esta queda reemplazada.')), err);
+      h('div.ayuda', (contestar ? 'Se lo contesta' : 'Se lo pide') + ' en la misma conversación. La versión nueva aparece como otra entrega sin revisar y esta queda reemplazada.')), err);
     var ok = h('button.btn.primario', { onclick: function () {
-      var v = txt.value.trim(); if (!v) { err.textContent = 'Escribí qué querés que cambie.'; txt.focus(); return; }
+      var v = txt.value.trim(); if (!v) { err.textContent = contestar ? 'Escribí tu respuesta.' : 'Escribí qué querés que cambie.'; txt.focus(); return; }
       ok.disabled = true; err.textContent = '';
       api().post('/api/entregas/' + e.id + '/cambios', { texto: v }).then(function () {
         hj.cerrar();
-        App.aviso(nombre(e.agente) + ' se puso a hacer los cambios.');
+        App.aviso(contestar ? 'Le contestaste a ' + nombre(e.agente) + '.' : nombre(e.agente) + ' se puso a hacer los cambios.');
         if (App.Actividad) App.Actividad.ya();
         if (alListo) alListo(); else verEntrega(e.id);
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
-    } }, 'Pedir cambios');
+    } }, contestar ? 'Contestar' : 'Pedir cambios');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
