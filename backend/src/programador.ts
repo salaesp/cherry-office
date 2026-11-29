@@ -12,7 +12,7 @@ import { ArchivosEntrega, iso, type Entrega } from './entregas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import type { AgenteDef } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
-import { argumentos, contexto, entorno, variableTokenMCP } from './permisos.js'
+import { contexto } from './permisos.js'
 import {
   PermisosTareasDB, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, type EsperaPermiso, type PedidoTarea,
 } from './permisos-tareas.js'
@@ -407,7 +407,7 @@ export class Programador implements ProgramadorEntregas {
 
   private verificar(carpeta: string) {
     try {
-      this.s.runner.verificar(carpeta)
+      this.s.motor.verificar(carpeta)
     } catch (e) {
       if (e instanceof ClaudeError) throw new ErrorAPI(500, e.mensaje)
       throw e
@@ -482,7 +482,7 @@ export class Programador implements ProgramadorEntregas {
   /** Retoma la conversación `p.sid` (la de la entrega `e`, si hay) con `p.pedido`. Al terminar bien registra la entrega
    *  nueva (`padre` = `e`); si falla deja un aviso de error. */
   async retomar(act: OficinaActiva, def: AgenteDef, e: Entrega | undefined, p: ParamsRetomar): Promise<{ entrega?: Entrega; error?: string }> {
-    const { store, runner, config, avisos, entregas } = this.s
+    const { store, motor, config, avisos, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, catalogo: this.s.catalogo?.(), config })
     const mcp = this.s.mcp?.()
     const mcpUrl = mcp ? await mcp.url() : undefined
@@ -490,15 +490,14 @@ export class Programador implements ProgramadorEntregas {
     const carpeta = act.carpeta, agente = def.id, sid = p.sid
     const caja = new CajaCosto(), escritos = new CajaArchivos()
     const pedido = p.pedido
-    const r = await runner.conCarrilDe(carpeta, agente, async (): Promise<{ texto?: string; error?: string }> => {
-      const envExtra: Record<string, string> = { ...entorno(ctx) }
-      if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP })
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto?: string; error?: string }> => {
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, true)
         store.agregar(sid, 'u', pedido)
         const activa = store.estaActiva(sid)
-        const t = await runner.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, extra: caja.observador(escritos.observador()) },
-          (obs) => runner.ejecutarChat({ agente, mensaje: pedido, sid, activa, carpeta, obs, envExtra, armar: (x) => argumentos(config, ctx, x) }))
+        const t = await motor.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, extra: caja.observador(escritos.observador()) },
+          async (obs) => (await motor.chat({ agente, mensaje: pedido, sid, activa, carpeta, obs, ctx, tokenMCP })).texto)
         store.marcarActiva(sid)
         const guardado = t === '' ? '(sin respuesta)' : t
         store.agregar(sid, 'a', guardado)
@@ -510,8 +509,7 @@ export class Programador implements ProgramadorEntregas {
         }
         return { error: 'No pude guardar la conversación.' }
       } finally {
-        const tok = envExtra[variableTokenMCP]
-        if (tok !== undefined) mcp?.revocar(tok)
+        if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
     store.registrarCosto({ oficina: carpeta, agente, origen: p.origen, ref: p.origen === 'cambios' && e ? String(e.id) : p.ref, costo: caja.valor })
@@ -628,7 +626,7 @@ export class Programador implements ProgramadorEntregas {
    *  Write), la ejecución queda «esperando_permiso» con los pedidos guardados y sin entrega; si no, termina como siempre. */
   private async vuelta(ej: Ejecucion, act: OficinaActiva, t: TareaProgramada, def: AgenteDef, actuar: string[],
     v: { mensaje: string; activa: boolean; reglasExtra: string[]; previo?: EsperaPermiso }) {
-    const { store, runner, config, entregas } = this.s
+    const { store, motor, config, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, actuar, catalogo: this.s.catalogo?.(), config })
     ctx.anotarRechazos = true
     // modelo, esfuerzo y ahorro propios de la tarea: pisan los del agente solo en esta corrida
@@ -643,14 +641,13 @@ export class Programador implements ProgramadorEntregas {
     const carpeta = act.carpeta, agente = def.id, sid = ej.sid, nombre = t.nombre
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
-    const r = await runner.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[] }> => {
-      const envExtra: Record<string, string> = { ...entorno(ctx) }
-      if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP })
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[] }> => {
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
         store.agregar(sid, 'u', v.mensaje)
-        const res = await runner.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, extra: caja.observador(escritos.observador()) },
-          (obs) => runner.ejecutarChatDetalle({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, envExtra, armar: (p) => argumentos(config, ctx, p) }))
+        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, extra: caja.observador(escritos.observador()) },
+          (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         const guardado = res.texto === '' ? '(sin respuesta)' : res.texto
         store.agregar(sid, 'a', guardado)
@@ -660,8 +657,7 @@ export class Programador implements ProgramadorEntregas {
         try { store.agregar(sid, 'a', 'No pude responder: ' + m, true) } catch {}
         return { texto: '', error: m, denegados: [] }
       } finally {
-        const tok = envExtra[variableTokenMCP]
-        if (tok !== undefined) mcp?.revocar(tok)
+        if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
     store.registrarCosto({ oficina: carpeta, agente, origen, ref: ej.tarea, costo: caja.valor })
@@ -708,7 +704,7 @@ export class Programador implements ProgramadorEntregas {
       return
     }
     this.s.log.info(`tarea ejecucion=${e.ejecucion} agente=${def.id} estado=esperando_permiso pedidos=${pedidos.length}`)
-    this.s.runner.actividad.tocar()
+    this.s.motor.actividad.tocar()
     const n = pedidos.length
     const texto = `«${e.tarea.nombre}» necesita tu permiso para seguir (${n === 1 ? '1 pedido' : `${n} pedidos`}).`
     const av = this.s.avisos.crear({ oficina: e.oficina, tipo: 'permiso', agente: def.id, texto, ref: String(e.ejecucion) })
@@ -739,7 +735,7 @@ export class Programador implements ProgramadorEntregas {
     }
     this.permisos.decidir(p.id, decision)
     this.s.log.info(`permiso tarea ejecucion=${p.ejecucion} agente=${p.agente} herramienta=${p.herramienta} respuesta=${decision}`)
-    this.s.runner.actividad.tocar()
+    this.s.motor.actividad.tocar()
     let retoma = false
     if (this.permisos.pedidosDe(p.ejecucion).every((x) => x.decision !== undefined)) {
       try { retoma = this.continuar(p.ejecucion) } catch (e) { this.s.log.error(`tarea ejecucion=${p.ejecucion}: no pude retomar: ${e instanceof Error ? e.message : e}`) }

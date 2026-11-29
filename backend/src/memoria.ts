@@ -743,7 +743,7 @@ export class Memoria {
       ahora,
       corriendo: this.enCurso.has(a.carpeta) || this.datos.abierta(a.carpeta, 'corriendo') !== undefined,
       propuesta: this.datos.abierta(a.carpeta, 'propuesta') !== undefined,
-      agentesTrabajando: this.s.runner.actividad.vista(a.carpeta).size > 0,
+      agentesTrabajando: this.s.motor.actividad.vista(a.carpeta).size > 0,
       ultimaAplicada: aplicada?.fin,
       primeraVista: this.vistas.get(a.carpeta)!,
       ultimoError: ultima?.estado === 'error' ? ultima.fin : undefined,
@@ -777,7 +777,7 @@ export class Memoria {
       const { texto, base } = Bibliotecario.material(carpeta, oficina, motivo, aplicada?.fin === undefined ? undefined : new Date(aplicada.fin * 1000))
       let t: string
       try {
-        t = await this.s.runner.correrSinAgente(Bibliotecario.promptConsolidar(oficina, texto), { timeout: this.timeout, cwd: carpeta, obs: caja.observador() })
+        t = await this.s.motor.sinAgente(Bibliotecario.promptConsolidar(oficina, texto), { timeout: this.timeout, cwd: carpeta, obs: caja.observador() })
       } catch (e) {
         this.datos.terminar(id, { estado: 'error', error: e instanceof ClaudeError ? e.mensaje : 'No pude ordenar la memoria.' })
         return
@@ -1054,7 +1054,7 @@ export class Memoria {
       const { texto, fuentes } = this.materialPregunta(carpeta, oficina, pregunta, con)
       let t: string
       try {
-        t = await this.s.runner.correrSinAgente(Bibliotecario.promptPreguntar({ oficina, pregunta, material: texto }), { timeout: this.timeoutPregunta, cwd: carpeta, obs: caja.observador() })
+        t = await this.s.motor.sinAgente(Bibliotecario.promptPreguntar({ oficina, pregunta, material: texto }), { timeout: this.timeoutPregunta, cwd: carpeta, obs: caja.observador() })
       } catch (e) {
         if (e instanceof ClaudeError) throw new ErrorAPI(502, e.mensaje)
         throw e

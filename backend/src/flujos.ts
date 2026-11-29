@@ -242,7 +242,7 @@ export class FlujosRouter implements SubRouter {
     const caja = new CajaCosto()
     let texto: string
     try {
-      texto = await this.s.runner.correrSinAgente(prompt, { cwd: act.carpeta, obs: caja.observador() })
+      texto = await this.s.motor.sinAgente(prompt, { cwd: act.carpeta, obs: caja.observador() })
     } catch (e) {
       if (e instanceof ClaudeError) {
         this.s.log.error(`borrador de flujo tipo=${e.tipo}`)

@@ -13,7 +13,8 @@ import type { HQLog } from './log.js'
 import type { Oficinas } from './oficinas.js'
 import type { PermisosVivos } from './permisos-vivos.js'
 import { pedidoJSON, decisionesPermiso, type DecisionPermiso } from './permisos-vivos.js'
-import { argumentos, contexto, entorno, variableTokenMCP, type FuenteCatalogo } from './permisos.js'
+import { contexto, type FuenteCatalogo } from './permisos.js'
+import type { Motor } from './motor.js'
 import { aplicarEleccion, eleccionCharla, type EleccionCharla } from './agentes.js'
 import { no405, type Resp, type RutaNucleo } from './router.js'
 import type { InfoClaude } from './rutas-oficinas.js'
@@ -48,7 +49,9 @@ export interface PermisosTareasChat {
 export type DepsChat = {
   config: Config
   store: Store
+  /** Lo propio de Claude Code (skills y MCP instalados, sesión iniciada). */
   runner: ClaudeRunner
+  motor: Motor
   oficinas: Oficinas
   avisos: Avisos
   entregas: Entregas
@@ -101,7 +104,7 @@ export function pasoJSON(p: PasoVivo, carpeta: string, oficina?: Oficina): Obj {
 }
 
 export function rutasChat(d: DepsChat): RutaNucleo {
-  const { config, store, runner, oficinas, avisos, entregas, log } = d
+  const { config, store, runner, motor, oficinas, avisos, entregas, log } = d
   const invalido: Resp = [400, { error: 'pedido inválido' }]
   /** Chats en curso (oficina + agente): lo que el agente va escribiendo y haciendo, para `GET /api/chat/vivo`. */
   const vivos = new Map<string, { sid: string; caja: CajaVivo; cancelacion: Cancelacion }>()
@@ -248,18 +251,17 @@ export function rutasChat(d: DepsChat): RutaNucleo {
 
     let resultado: Resp
     try {
-      resultado = await runner.conCarrilDe(carpeta, agente, async (): Promise<Resp> => {
+      resultado = await motor.conCarrilDe(carpeta, agente, async (): Promise<Resp> => {
         vivos.set(claveVivo(carpeta, agente), { sid, caja: enVivo, cancelacion })
-        const envExtra: Record<string, string> = { ...entorno(ctx) }
-        if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, interactivo: true })
+        const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, interactivo: true }) : undefined
         try {
           store.asegurarSesion(sid, agente, carpeta)
           store.agregar(sid, 'u', mensaje)
           ganchos?.empezar(carpeta, agente, sid)
           const activa = store.estaActiva(sid)
           // el cartel: fijo arriba («Respondiéndote») y abajo lo que va haciendo en vivo (sin IA)
-          let texto = await runner.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
-            (obs) => runner.ejecutarChat({ agente, mensaje, sid, activa, carpeta, obs, envExtra, cancelacion, armar: (p) => argumentos(config, ctx, p) }))
+          let texto = await motor.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
+            async (obs) => (await motor.chat({ agente, mensaje, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
           store.marcarActiva(sid)
           // las citas ([wa:N] → el mensaje real) y lo que sumen otros módulos, antes de guardar y mostrar
           if (ganchos?.respuesta && texto !== '') texto = ganchos.respuesta(act.oficina, def, texto)
@@ -314,8 +316,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           ganchos?.terminar(carpeta, agente, sid)
           const k = claveVivo(carpeta, agente)
           if (vivos.get(k)?.caja === enVivo) vivos.delete(k)
-          const tok = envExtra[variableTokenMCP]
-          if (tok !== undefined) { mcp?.revocar(tok); mcp?.cancelarPermisos?.(tok) }
+          if (tokenMCP !== undefined) { mcp?.revocar(tokenMCP); mcp?.cancelarPermisos?.(tokenMCP) }
         }
       })
     } finally {
@@ -353,10 +354,10 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (mcpUrl !== undefined) ctx.mcpUrl = mcpUrl
     ctx.preguntar = true
     aplicarEleccion(ctx, eleccion)
-    const envExtra: Record<string, string> = { ...entorno(ctx) }
-    if (mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, interactivo: true })
+    if (!motor.contexto) return [501, { error: 'El motor de agentes de esta instalación no informa el contexto de las charlas.' }]
+    const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, interactivo: true }) : undefined
     try {
-      const md = await runner.contextoChat({ agente, sid, carpeta, envExtra, armar: (p) => argumentos(config, ctx, p) })
+      const md = await motor.contexto({ agente, sid, carpeta, ctx, tokenMCP })
       const r = parsearContexto(md)
       if (!r) {
         log.warn(`contexto agente=${agente} sid=${sid.slice(0, 8)}: no se pudo leer el informe`)
@@ -367,8 +368,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       if (e instanceof ClaudeError) return [e.status, { error: e.mensaje }]
       throw e
     } finally {
-      const tok = envExtra[variableTokenMCP]
-      if (tok !== undefined) mcp?.revocar(tok)
+      if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
     }
   }
 
