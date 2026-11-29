@@ -17,6 +17,9 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   Cada aviso viene armado de la oficina (título, texto, detalle, agente, lista y hasta tres botones, alguno con campo para
   escribir) y la app lo dibuja sin saber de qué se trata; un botón vuelve con `POST /api/push/accion`. Un aviso o un botón
   nuevo se agrega en `push.ts`, sin APK nuevo (`bocetos/avisos-android/index.html`, «Un solo formato»).
+  Cada aviso va en el canal que dice su `canal` (Te necesitan, Entregas, Respuestas, Avance), para silenciarlos o apagarlos
+  aparte desde Ajustes › Apps › Oficina › Notificaciones (o «Qué avisos suenan» en «Avisos en este teléfono»). Uno que
+  llega con `actualiza` reemplaza al que sigue en pantalla sin sonar, y si ya lo sacaste no vuelve.
 - **Vincular con el QR** de Ajustes › Celular (o escribiendo la dirección). Los atajos del ícono: «Dejarle un audio»,
   «Escribirle a la secretaría» y «Cambiar de oficina».
 

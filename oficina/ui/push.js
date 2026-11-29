@@ -206,6 +206,9 @@ App.Push = (function () {
           App.elegir({ forma: 'interruptor', etiqueta: 'No molestar', valor: sil, opciones: [{ valor: true, titulo: 'Sí' }, { valor: false, titulo: 'No' }],
             alCambiar: function (v) { sil = v; rango.classList.toggle('oculto', !v); guardar(); } })),
         rango,
+        /* en la app de Android cada clase de aviso va en su canal (AvisosNativos.kt): se silencian o apagan en los ajustes del teléfono */
+        e.app ? App.ajuste('Qué avisos suenan', 'Te necesitan, Entregas, Respuestas y Avance (tareas terminadas, sin sonido): cada uno se silencia o se apaga aparte.',
+          h('button.btn.chico', { onclick: function () { location.href = URL_AJUSTES; } }, 'Elegir')) : null,
         h('div', { style: { marginTop: '14px' } }, h('button.btn.chico', { onclick: function () {
           api().post('/api/push/probar', { endpoint: e.endpoint }).then(function () { App.aviso('Te mandé un aviso de prueba.'); }).catch(function (x) { err.textContent = x.message; });
         } }, App.icono('campana'), 'Mandar uno de prueba')));

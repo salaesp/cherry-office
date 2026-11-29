@@ -95,7 +95,8 @@ self.addEventListener('push', function (ev) {
   if (!botones.length && m.permiso && m.acciones) botones = [{ id: 'una_vez', titulo: 'Permitir' }, { id: 'rechazar', titulo: 'No' }];
   var op = {
     body: cuerpo, icon: 'iconos/icono-192.png', lang: 'es',
-    tag: m.tag || undefined, renotify: !!m.tag,
+    /* `actualiza`: lo mismo que ya se avisó, cambiado (backend/src/push.ts, cambios): se reemplaza sin volver a sonar */
+    tag: m.tag || undefined, renotify: !!m.tag && !m.actualiza, silent: !!m.actualiza,
     data: { url: m.url || '/?movil=1#/bandeja/hoy', aviso: m.tag || '', botones: botones, permiso: m.permiso || null }
   };
   if (botones.length) op.actions = botones.slice(0, 2).map(function (b) { return { action: b.id, title: b.titulo }; });
