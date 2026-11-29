@@ -1,0 +1,207 @@
+<title>Permisos en Hoy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Los permisos dentro de la columna Hoy, en vez de flotar. Tokens de oficina/ui/estilo.css; Hoy a tamaño real (340 px). */
+:root{
+  --fondo:#f2f0ec;--panel:#ffffff;--panel-2:#f8f7f4;--linea:#e4e1db;--linea-fuerte:#d3cfc7;
+  --texto:#1d1d1f;--suave:#6d6962;--tenue:#9a958d;--acento:#1d1d1f;--sobre-acento:#ffffff;
+  --ok:#3b7a4b;--aviso:#a46a12;--info:#2f6fb5;--marca:#c2410c;--codigo:#f4f2ee;
+  --piso:#e7e2d8;--piso-2:#ded8cc;--mueble:#cfc6b6;
+  --sombra:0 1px 2px rgba(20,18,15,.06),0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta:0 2px 6px rgba(20,18,15,.08),0 18px 40px rgba(20,18,15,.18);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;--codigo:#1b1b1e;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;--codigo:#1b1b1e;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.hoja{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1{font-size:26px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:19px;letter-spacing:-.01em;margin:0;text-wrap:balance}
+p{margin:0;max-width:72ch}
+.suave{color:var(--suave)}
+section{display:flex;flex-direction:column;gap:14px}
+ul.reglas{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;max-width:72ch}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);font-weight:600}
+
+/* escenario: un pedazo de oficina con Hoy a la derecha */
+.escena{position:relative;display:flex;justify-content:flex-end;gap:24px;padding:16px;border-radius:14px;border:1px solid var(--linea);overflow-x:auto;
+  background:repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso)}
+.lado{display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:220px;max-width:340px;flex:1;color:var(--suave);font-size:13px}
+.lado b{color:var(--texto)}
+
+/* columna Hoy (como dock.css) */
+.hoy{width:340px;flex:none;background:var(--panel);border:1px solid var(--linea);border-radius:14px;box-shadow:var(--sombra-alta);display:flex;flex-direction:column;overflow:hidden;max-width:100%}
+.hoy-cab{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-bottom:1px solid var(--linea)}
+.hoy-cab h3{flex:1;margin:0;font-size:15px}
+.hoy-cab small{color:var(--tenue);font-size:12px}
+.ib{width:28px;height:28px;border-radius:7px;border:0;background:none;color:var(--suave);display:grid;place-items:center;cursor:pointer}
+.ib svg{width:16px;height:16px}
+.hoy-cuerpo{padding:4px 10px 14px}
+.grupo-tit{display:flex;justify-content:space-between;padding:18px 8px 6px;font-size:11px;font-weight:600;color:var(--tenue);text-transform:uppercase;letter-spacing:.05em}
+.fila{display:flex;align-items:center;gap:12px;padding:9px 8px;border-radius:9px}
+.fila:hover{background:var(--panel-2)}
+.cara{width:30px;height:30px;flex:none;border-radius:50%;background:var(--marca);box-shadow:0 0 0 1px var(--linea)}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.35}
+.txt small{color:var(--tenue);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--linea-fuerte);background:var(--panel);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--texto);flex:none;white-space:nowrap}
+.btn:hover{background:var(--panel-2)}
+.btn.pri{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.btn.pri:hover{opacity:.88}
+.btn.fan{border-color:transparent;background:none;color:var(--suave)}
+.btn:focus-visible,.ib:focus-visible,.enlace:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.hora{width:48px;flex:none;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums;line-height:1.2}
+.hora b{font-size:12.5px}
+.hora small{font-size:10.5px;color:var(--tenue)}
+.vivo{width:8px;height:8px;flex:none;margin:0 11px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.hoy-pie{border-top:1px solid var(--linea);padding:10px 16px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--suave);font-variant-numeric:tabular-nums}
+.med{flex:1;height:6px;border-radius:3px;background:var(--linea);overflow:hidden}
+.med i{display:block;height:100%;width:48%;background:var(--info)}
+
+/* la tarjeta de permiso, abierta, arriba de todo */
+.permiso{margin:10px 0 4px;border:1px solid var(--linea);border-left:3px solid var(--aviso);border-radius:12px;background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--sombra)}
+.permiso.nuevo{animation:llega .5s ease-out}
+@keyframes llega{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
+.p-cab{display:flex;align-items:center;gap:10px}
+.p-cab .txt b{font-size:13.5px}
+.p-cab .hace{font-size:11.5px;color:var(--tenue);flex:none;align-self:flex-start}
+.p-desc{font-size:12.5px;color:var(--suave)}
+.p-cod{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--codigo);border:1px solid var(--linea);border-radius:8px;padding:8px 10px;max-height:84px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:var(--texto)}
+.p-acc{display:flex;gap:6px;flex-wrap:wrap}
+.p-regla{font-size:11.5px;color:var(--tenue)}
+.p-mas{display:flex;align-items:center;gap:10px;margin:2px 0 4px;padding:9px 10px;border:1px dashed var(--linea-fuerte);border-radius:10px;font-size:12.5px;color:var(--suave)}
+.p-mas .cara{width:22px;height:22px}
+.p-mas .caras{display:flex}
+.p-mas .caras .cara+.cara{margin-left:-7px;box-shadow:0 0 0 2px var(--panel)}
+.enlace{border:0;background:none;padding:0;font:inherit;color:var(--texto);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+
+/* plegada */
+.fina{width:48px;flex:none;align-self:flex-start;background:var(--panel);border:1px solid var(--linea);border-radius:14px;box-shadow:var(--sombra-alta);display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0 10px}
+.fina .ib{flex-direction:column;height:auto;gap:6px;padding:6px 0;width:36px}
+.cnt{font-size:11px;font-weight:700;border-radius:9px;padding:0 6px;line-height:17px;background:var(--aviso);color:#1d1d1f;font-variant-numeric:tabular-nums}
+.escudo{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--aviso) 18%,var(--panel));color:var(--aviso);box-shadow:0 0 0 2px var(--aviso);animation:late 1.6s ease-in-out 3}
+.escudo svg{width:16px;height:16px}
+@keyframes late{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--aviso) 30%,transparent)}}
+.globo{position:relative;align-self:flex-start;margin-top:52px;background:var(--texto);color:var(--fondo);border-radius:9px;padding:8px 11px;font-size:13px;line-height:1.35;box-shadow:var(--sombra-alta);max-width:240px}
+.globo::after{content:"";position:absolute;left:100%;top:12px;border:6px solid transparent;border-left-color:var(--texto)}
+.globo small{display:block;color:color-mix(in srgb,var(--fondo) 62%,var(--texto));font-size:12px}
+
+.dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.dos > div{display:flex;flex-direction:column;gap:10px;min-width:0}
+@media (prefers-reduced-motion:reduce){.permiso.nuevo,.escudo{animation:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-der" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-izq" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></symbol>
+</svg>
+
+<main class="hoja">
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>Los permisos, adentro de Hoy</h1>
+  <p class="suave">Cuando la columna Hoy está a la vista, un pedido de permiso deja de flotar sobre la oficina. Aparece como la primera tarjeta de Hoy, abierta y con todo lo necesario para decidir ahí mismo. Sin Hoy (notebook, ventana angosta), sigue flotando como siempre.</p>
+</header>
+
+<section aria-labelledby="t1">
+  <h2 id="t1">Llega un pedido</h2>
+  <div class="escena">
+    <div class="lado">
+      <p><b>Arriba de todo, antes que lo demás.</b> Es lo único que frena a un agente: mientras no respondés, Juli está parada.</p>
+      <p>Tiene lo mismo que la tarjeta flotante de hoy: quién pide, qué quiere hacer, el comando completo y los tres botones.</p>
+      <p>Al responder, la tarjeta se va y queda el resto de la lista.</p>
+    </div>
+    <div class="hoy" aria-label="Columna Hoy con un permiso">
+      <div class="hoy-cab"><h3>Hoy</h3><small>dom, 29 nov</small><button class="ib" type="button" title="Plegar"><svg><use href="#i-der"/></svg></button></div>
+      <div class="hoy-cuerpo">
+        <div class="permiso nuevo">
+          <div class="p-cab"><span class="cara"></span><div class="txt"><b>Juli pide permiso</b><small>Quiere usar la API de Cloudflare</small></div><span class="hace">recién</span></div>
+          <div class="p-desc">Tarea «Informe quincenal de Cloudflare»: sigue cuando respondas.</div>
+          <div class="p-cod">POST https://api.cloudflare.com/client/v4/graphql
+{"query":"{ viewer { zones(filter: {zoneTag: …}) { httpRequests1dGroups(limit: 15, filter: {date_geq: \"2026-11-14\"}) { sum { requests bytes } } } } }"}</div>
+          <div class="p-acc"><button class="btn pri" type="button">Permitir una vez</button><button class="btn" type="button">Permitir siempre</button><button class="btn fan" type="button">No</button></div>
+          <div class="p-regla">Siempre: llamar a api.cloudflare.com</div>
+        </div>
+        <div class="grupo-tit"><span>Te esperan</span><span>1</span></div>
+        <div class="fila"><span class="cara"></span><div class="txt">Informe quincenal de Cloudflare<small>Juli · para revisar · hace 4 min</small></div><button class="btn" type="button">Revisar</button></div>
+        <div class="grupo-tit"><span>Trabajando ahora</span></div>
+        <div class="fila"><span class="cara" style="opacity:.75"></span><div class="txt">Juli<small>Esperando tu permiso</small></div></div>
+        <div class="grupo-tit"><span>Más tarde</span></div>
+        <div class="fila"><span class="hora"><b>08:00</b></span><div class="txt">Pastillas de Mamá: turnos y recetas<small>Clara</small></div></div>
+        <div class="fila"><span class="hora"><small>mañana</small><b>08:00</b></span><div class="txt">Tendencias de mercado para la Oficina<small>Lucía</small></div></div>
+      </div>
+      <div class="hoy-pie"><span>Uso</span><span class="med"><i></i></span><span>48% semana</span></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="t2">
+  <h2 id="t2">Varios a la vez</h2>
+  <div class="escena">
+    <div class="lado">
+      <p><b>El primero abierto, los demás en una línea.</b> Así Hoy no se llena de comandos. Al responder el primero, se abre el siguiente.</p>
+      <p>«Ver todos» lleva a la Bandeja, donde están todos abiertos.</p>
+    </div>
+    <div class="hoy" aria-label="Columna Hoy con tres permisos">
+      <div class="hoy-cab"><h3>Hoy</h3><small>dom, 29 nov</small><button class="ib" type="button" title="Plegar"><svg><use href="#i-der"/></svg></button></div>
+      <div class="hoy-cuerpo">
+        <div class="permiso">
+          <div class="p-cab"><span class="cara"></span><div class="txt"><b>Juli pide permiso</b><small>Quiere usar la API de Cloudflare</small></div><span class="hace">recién</span></div>
+          <div class="p-cod">POST https://api.cloudflare.com/client/v4/graphql</div>
+          <div class="p-acc"><button class="btn pri" type="button">Permitir una vez</button><button class="btn" type="button">Permitir siempre</button><button class="btn fan" type="button">No</button></div>
+        </div>
+        <div class="p-mas"><span class="caras"><span class="cara" style="opacity:.6"></span><span class="cara" style="opacity:.4"></span></span><span style="flex:1">2 permisos más · Tomás, Ana</span><button class="enlace" type="button">Ver todos</button></div>
+        <div class="grupo-tit"><span>Te esperan</span><span>1</span></div>
+        <div class="fila"><span class="cara"></span><div class="txt">Informe quincenal de Cloudflare<small>Juli · para revisar · hace 4 min</small></div><button class="btn" type="button">Revisar</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="t3">
+  <h2 id="t3">Con Hoy plegada</h2>
+  <div class="escena" style="justify-content:flex-end">
+    <div class="lado">
+      <p><b>No se despliega sola</b>, para no moverte la pantalla. En la tira aparece un escudo naranja que late tres veces, y al lado un globo durante unos segundos.</p>
+      <p>Tocar el escudo despliega Hoy con el permiso abierto.</p>
+    </div>
+    <div class="globo" role="status"><b>Juli pide permiso</b><small>API de Cloudflare · tocá el escudo</small></div>
+    <div class="fina" aria-label="Hoy plegada con un permiso">
+      <button class="ib" type="button" title="Mostrar Hoy"><svg><use href="#i-izq"/></svg><span class="cnt">2</span></button>
+      <button class="ib" type="button" title="Juli pide permiso" style="height:auto"><span class="escudo"><svg><use href="#i-escudo"/></svg></span></button>
+      <span class="cara" style="width:26px;height:26px"></span>
+      <span class="vivo" style="margin:2px 0"></span>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="t4">
+  <h2 id="t4">Qué cambia y qué no</h2>
+  <div class="dos">
+    <div><span class="cap">Cambia</span>
+      <ul class="reglas">
+        <li>Con Hoy a la vista, la tarjeta flotante de arriba a la derecha no aparece más.</li>
+        <li>El permiso deja de estar dos veces (flotando y en la fila de Hoy): queda una sola tarjeta.</li>
+        <li>«Trabajando ahora» dice «Esperando tu permiso» en quien está frenado.</li>
+      </ul>
+    </div>
+    <div><span class="cap">No cambia</span>
+      <ul class="reglas">
+        <li>En la notebook y en el celular, el permiso sigue flotando como hoy.</li>
+        <li>La Bandeja sigue mostrando todos los permisos, abiertos.</li>
+        <li>El número del dock en Bandeja los sigue contando.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
