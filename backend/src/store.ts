@@ -206,6 +206,30 @@ export class Store {
       .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), primero: txt(f.primero), ultimo: txt(f.ultimo), rol: txt(f.rol), ts: num(f.ts), n: num(f.n) }))
   }
 
+  /** Conversaciones de las corridas de tareas programadas (las que `sesiones` deja afuera), la más reciente primero: una
+   *  por sesión, con la tarea y cómo terminó su última corrida. Solo las de `oficina.json` (sin «:» en el id: los
+   *  encargos, flujos, partes y demás llevan prefijo). Sin la tabla de ejecuciones (todavía no corrió nada), ninguna. */
+  sesionesDeTareas(oficina: string, agente?: string, limite = 200): SesionDeTarea[] {
+    const p: (string | number)[] = [oficina]
+    if (agente !== undefined) p.push(agente)
+    p.push(limite)
+    try {
+      return this.db.query(`
+        SELECT e.sid, e.agente, e.tarea, e.estado, e.inicio,
+          (SELECT texto FROM mensajes m WHERE m.sid=e.sid ORDER BY m.id DESC LIMIT 1) AS ultimo,
+          (SELECT rol FROM mensajes m WHERE m.sid=e.sid ORDER BY m.id DESC LIMIT 1) AS rol,
+          (SELECT MAX(ts) FROM mensajes m WHERE m.sid=e.sid) AS ts,
+          (SELECT COUNT(*) FROM mensajes m WHERE m.sid=e.sid) AS n
+        FROM ejecuciones e
+        WHERE e.id IN (SELECT MAX(id) FROM ejecuciones WHERE oficina=? ${agente !== undefined ? 'AND agente=?' : ''} AND sid<>'' AND instr(tarea, ':')=0 GROUP BY sid)
+        ORDER BY e.id DESC LIMIT ?`, p)
+        .map((f) => ({ sid: txt(f.sid), agente: txt(f.agente), tarea: txt(f.tarea), estado: txt(f.estado), ultimo: txt(f.ultimo), rol: txt(f.rol),
+          ts: num(f.ts) || num(f.inicio), n: num(f.n) }))
+    } catch {
+      return []
+    }
+  }
+
   // MARK: mensajes
 
   agregar(sid: string, rol: 'u' | 'a', texto: string, error = false) {
@@ -226,3 +250,4 @@ export class Store {
 
 export type Mensaje = { r: string; t: string; e: boolean }
 export type ResumenSesion = { sid: string; agente: string; primero: string; ultimo: string; rol: string; ts: number; n: number }
+export type SesionDeTarea = { sid: string; agente: string; tarea: string; estado: string; ultimo: string; rol: string; ts: number; n: number }

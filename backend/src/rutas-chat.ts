@@ -178,6 +178,17 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (agente !== undefined && !act.oficina.agentes.some((a) => a.id === agente)) return invalido
     const ids = new Set(act.oficina.agentes.map((a) => a.id))
     const recortar = (t: string, n: number) => { const s = t.replace(/\s+/g, ' ').trim(); return largo(s) > n ? Array.from(s).slice(0, n).join('') + '…' : s }
+    // ?tareas=1: las conversaciones de las corridas de tareas (no son charlas, pero se pueden retomar), con el nombre de su
+    // tarea; las de una tarea borrada siguen, como «Tarea borrada»
+    if (q.tareas === '1') {
+      const nombres = new Map((act.oficina.tareas ?? []).map((t) => [t.id, t.nombre]))
+      return [200, {
+        sesiones: store.sesionesDeTareas(act.carpeta, agente).filter((s) => ids.has(s.agente) && s.n > 0).map((s) => ({
+          session: s.sid, agente: s.agente, titulo: recortar(s.ultimo, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
+          tarea: { id: s.tarea, nombre: nombres.get(s.tarea) ?? 'Tarea borrada', existe: nombres.has(s.tarea) }, estado: s.estado,
+        })),
+      }]
+    }
     return [200, {
       sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente)).map((s) => ({
         session: s.sid, agente: s.agente, titulo: recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,

@@ -1367,13 +1367,6 @@
     if (zona) op.timeZone = zona;
     try { return d.toLocaleString('es', op); } catch (e) { delete op.timeZone; return d.toLocaleString('es', op); }
   }
-  function estadoEjecucion(e) {
-    if (!e) return h('span.insignia', 'Todavía no corrió');
-    if (e.estado === 'corriendo') return h('span.insignia.aviso', 'Corriendo…');
-    if (e.estado === 'esperando_permiso') return h('span.insignia.aviso', 'Esperando tu permiso');
-    return h('span.insignia' + (e.estado === 'ok' ? '.ok' : '.error'), e.estado === 'ok' ? 'Hecha' : 'Con error');
-  }
-
   var CUANDO_CORREN = 'Corren mientras Oficina está abierta (aunque cierres la ventana). Si la app estuvo cerrada, una que se repite se pone al día al abrirla, hasta 12 horas después de su hora; una de una sola vez se hace igual, aunque sea tarde.';
   /* estado en una insignia, y qué es lo que hay que hacer: reintentar, ver el pedido de permiso o nada */
   function estadoTarea(t, activa, hecha) {
@@ -1425,42 +1418,37 @@
       }).catch(function (e) { App.fallo(e); btn.disabled = false; });
     } }, texto);
   }
-  /* alAbrirChat: antes de saltar al chat de una corrida (p. ej. cerrar la hoja de la tarea) */
-  function cargarHistorial(a, t, caja, alAbrirChat) {
-    App.vaciar(caja).appendChild(App.cargando('Trayendo el historial…'));
+  /* Las corridas de una tarea, cada una un renglón que abre su charla (App.Tareas.renglonCorrida).
+     alAbrirChat: antes de saltar al chat de una corrida (p. ej. cerrar la hoja de la tarea).
+     op: {tarjeta: la última arriba, con lo que respondió y «Seguir la charla» (la hoja de la tarea); pie: un nodo para el final} */
+  function cargarHistorial(a, t, caja, alAbrirChat, op) {
+    op = op || {};
+    App.vaciar(caja).appendChild(App.cargando('Trayendo las corridas…'));
     api.get('/api/tareas/' + encodeURIComponent(t.id) + '/ejecuciones').then(function (r) {
       App.vaciar(caja);
       var es = r.ejecuciones || [];
       if (!es.length) { caja.appendChild(h('div.ayuda', 'Todavía no se ejecutó.')); return; }
-      es.forEach(function (e) { caja.appendChild(filaEjecucion(a, e, t, alAbrirChat)); });
+      if (op.tarjeta) {
+        caja.appendChild(tarjetaUltima(a, t, es[0], alAbrirChat));
+        es = es.slice(1);
+        if (es.length) caja.appendChild(h('h4.seccion-tit', h('span', 'Corridas anteriores')));
+      }
+      var lista = h('div.corr-lista');
+      es.forEach(function (e) { lista.appendChild(App.Tareas.renglonCorrida(a.id, e, { tid: t.id, antes: alAbrirChat, unica: t.tipo === 'unica' })); });
+      if (es.length) caja.appendChild(lista);
+      if (op.pie) caja.appendChild(op.pie);
     }).catch(function (e) { App.vaciar(caja).appendChild(h('div.ayuda', e.message)); });
   }
-  function filaEjecucion(a, e, t, alAbrirChat) {
-    var texto = h('div', { style: { display: 'none', marginTop: '6px' } });
-    if (e.estado === 'esperando_permiso') {
-      App.add(texto, h('div', 'Frenó: necesita tu permiso para seguir. ', h('button.btn.chico', { onclick: function () { App.Nav.ir('#/bandeja/permisos'); } }, 'Ver pedido')));
-    } else {
-      var detalle = e.estado === 'error' ? (e.error || 'Falló.') : (e.resultado || (e.estado === 'corriendo' ? 'Todavía está corriendo…' : '(sin respuesta)'));
-      App.add(texto, e.estado === 'error' ? h('div.error-txt', detalle) : App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(detalle)));
-    }
-    var ver;
-    ver = h('button.btn.chico.fantasma', { onclick: function () {
-      var abierto = texto.style.display !== 'none';
-      texto.style.display = abierto ? 'none' : 'block';
-      ver.textContent = abierto ? 'Ver texto' : 'Ocultar';
-    } }, 'Ver texto');
-    var chatBtn = e.sid ? h('button.btn.chico' + (e.estado === 'corriendo' ? '.primario' : '.fantasma'), { onclick: function () {
-      if (alAbrirChat) alAbrirChat();
-      App.Agente.abrirSesion(a.id, e.sid);
-    } }, e.estado === 'corriendo' ? 'Mirar en vivo' : 'Abrir en el chat') : null;
-    if (e.estado === 'corriendo') ver = null;   // el texto llega al terminar: mientras, se mira en el chat
+  /* la última corrida, arriba de la hoja de la tarea: cómo salió, lo que respondió y el botón para seguir esa charla */
+  function tarjetaUltima(a, t, e, antes) {
+    var corre = e.estado === 'corriendo', permiso = e.estado === 'esperando_permiso';
+    var txt = permiso ? 'Frenó: necesita tu permiso para seguir.' : corre ? 'Todavía está trabajando…' : (App.Tareas.resumenDe(e) || '(sin respuesta)');
     var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
-    return h('div', { style: { borderTop: '1px solid var(--linea)', padding: '7px 0' } },
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-        estadoEjecucion(e),
-        h('span.ayuda', { style: { margin: 0, flex: 1 } }, fechaCorta(e.inicio, null, false) + (e.manual ? (t && t.tipo === 'unica' ? ' · a mano' : ' · prueba') : '') + costo),
-        ver, chatBtn),
-      texto);
+    var btn = App.Tareas.sePuedeIr(e) ? h('button.btn.primario', { type: 'button', onclick: function () { App.Tareas.irACorrida(a.id, e, t.id, antes); } },
+      App.icono(permiso ? 'escudo' : 'charla'), permiso ? 'Ver pedido' : corre ? 'Mirar en vivo' : 'Seguir la charla') : null;
+    return h('div.corr-tarjeta' + (e.estado === 'error' ? '.error' : ''),
+      h('div.corr-tarjeta-cab', App.Tareas.puntoEstado(e.estado), h('span', 'Última corrida · ' + App.Tareas.cuando(e.inicio) + (e.manual ? (t.tipo === 'unica' ? ' · a mano' : ' · prueba') : '') + costo)),
+      h('div.corr-tarjeta-txt', txt), btn);
   }
 
   var tareaFoco = null;   // la tarea a destacar al abrir la pestaña Tareas (se llegó tocándola en otro lado)
@@ -1505,11 +1493,20 @@
 
     function fila(t) {
       var d = datosTarea(t), activa = d.activa, hecha = d.hecha;
-      var historial = h('div.tarea-historial.oculto'), abiertoHist = false;
+      /* sus últimas 3 corridas a la vista, cada una abre su charla; «Ver las N» despliega todas en su lugar */
+      var recientes = t.recientes || [], historial = h('div.tarea-historial.oculto'), abiertoHist = false;
+      var corridas = h('div.tarea-historial.tarea-corridas' + (recientes.length ? '' : '.oculto'));
+      if (recientes.length) {
+        var lista3 = h('div.corr-lista');
+        recientes.forEach(function (e) { lista3.appendChild(App.Tareas.renglonCorrida(a.id, e, { tid: t.id, unica: t.tipo === 'unica' })); });
+        corridas.appendChild(lista3);
+        if ((t.corridas || 0) > recientes.length) corridas.appendChild(h('button.corr-todas', { type: 'button', onclick: verHistorial }, 'Ver las ' + t.corridas));
+      }
       function verHistorial() {
         abiertoHist = !abiertoHist;
         historial.classList.toggle('oculto', !abiertoHist);
-        if (abiertoHist) cargarHistorial(a, t, historial);
+        corridas.classList.toggle('oculto', abiertoHist || !recientes.length);
+        if (abiertoHist) cargarHistorial(a, t, historial, null, { pie: h('button.corr-todas', { type: 'button', onclick: verHistorial }, 'Ver menos') });
       }
       function editar() { hojaTarea(a, t, cargar); }
       var linea1 = d.cuando + (d.modelo ? ' · ' + d.modelo : '');
@@ -1526,7 +1523,7 @@
               cargar();
             }).catch(App.fallo);
           } },
-          { texto: 'Historial', accion: verHistorial },
+          t.corridas > 0 ? { texto: 'Todas las corridas', icono: 'reloj', nota: String(t.corridas), accion: verHistorial } : null,
           '-',
           { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
             App.confirmar('¿Borrar «' + t.nombre + '»?', 'Deja de correr y se borra su historial de ejecuciones. Las conversaciones que ya generó quedan en el chat de ' + a.nombre + '.', 'Borrar', true).then(function (si) {
@@ -1536,7 +1533,7 @@
           } }]
       });
       return h('div.tarea-item' + (activa ? '' : '.pausada'), { 'data-tarea': t.id }, filaDec,
-        t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null, historial);
+        t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null, corridas, historial);
     }
 
     cargar();
@@ -1576,8 +1573,8 @@
         var hist = h('div.tarea-historial');
         App.add(App.vaciar(hj.cuerpo), h('div.ver-tarea', irFicha, estado, datos,
           t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null,
-          h('h4.seccion-tit', h('span', 'Corridas')), hist));
-        cargarHistorial(a, t, hist, hj.cerrar);
+          hist));
+        cargarHistorial(a, t, hist, hj.cerrar, { tarjeta: true });
         App.add(App.vaciar(hj.pie), App.acciones(null, [
           h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
           botonPrincipal(t, d, recargar, true, hj.cerrar)]));
