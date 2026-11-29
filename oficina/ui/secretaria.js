@@ -166,7 +166,7 @@
     /* Próximo reporte, cuántas revisiones esperan y las últimas revisiones como puntos (el detalle, en «Historial») */
     function lineaEstado() {
       var prox = datos.proximoReporte ? new Date(datos.proximoReporte * 1000) : null;
-      var proxTxt = prox ? (prox.toDateString() === new Date().toDateString() ? 'hoy' : 'mañana') + ' ' + prox.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+      var proxTxt = prox ? (prox.toDateString() === new Date().toDateString() ? 'hoy' : 'mañana') + ' ' + App.hora(prox) : '';
       var espera = datos.sinReportar ? ' · ' + datos.sinReportar + (datos.sinReportar === 1 ? ' revisión esperando' : ' revisiones esperando') : '';
       var revs = (datos.revisiones || []).slice(0, 12).reverse();
       var puntos = revs.map(function (r) {
@@ -305,18 +305,19 @@
     function renglonHoras(cfg) {
       var horas = ((cfg.reporte && cfg.reporte.horas) || ['09:00', '19:00']).slice();
       var guardarHoras = function (nuevas, texto) { return guardar({ reporte: { horas: nuevas } }, texto); };
+      horas.sort();
       var chips = horas.map(function (hm) {
-        return h('span.chip.chip-quitar', hm, horas.length > 1 ? h('button.chip-x', { title: 'Sacar las ' + hm, onclick: function () {
-          guardarHoras(horas.filter(function (x) { return x !== hm; }), 'Ya no te deja el reporte a las ' + hm + '.');
+        return h('span.chip.chip-quitar', App.hora(hm), horas.length > 1 ? h('button.chip-x', { title: 'Sacar las ' + App.hora(hm), onclick: function () {
+          guardarHoras(horas.filter(function (x) { return x !== hm; }), 'Ya no te deja el reporte a las ' + App.hora(hm) + '.');
         } }, '×') : null);
       });
       if (horas.length < 8) {
         var mas = h('button.chip.agregar', { title: 'Agregar una hora', onclick: function () {
-          var hora = h('input.campo', { type: 'time', value: '13:00', style: { width: 'auto' } });
+          var hora = App.campoHora({ valor: '13:00', etiqueta: 'Hora del reporte' });
           var e = App.emergente(mas, h('div', { style: { display: 'flex', gap: '6px', padding: '8px' } }, hora,
             h('button.btn.chico.primario', { onclick: function () {
               if (!hora.value || horas.indexOf(hora.value) >= 0) { e.cerrar(); return; }
-              e.cerrar(); guardarHoras(horas.concat([hora.value]), 'También te deja el reporte a las ' + hora.value + '.');
+              e.cerrar(); guardarHoras(horas.concat([hora.value]).sort(), 'También te deja el reporte a las ' + App.hora(hora.value) + '.');
             } }, 'Agregar')));
           setTimeout(function () { hora.focus(); }, 0);
         } }, App.icono('mas'));
@@ -327,12 +328,12 @@
 
     /* Franja para revisar: desde, hasta y un interruptor */
     function renglonFranja(cfg) {
-      var desde = h('input.campo', { type: 'time', value: (cfg.franja && cfg.franja.desde) || '08:00', style: { width: 'auto' }, disabled: !cfg.franja });
-      var hasta = h('input.campo', { type: 'time', value: (cfg.franja && cfg.franja.hasta) || '22:00', style: { width: 'auto' }, disabled: !cfg.franja });
+      var desde = App.campoHora({ valor: (cfg.franja && cfg.franja.desde) || '08:00', etiqueta: 'Desde', desactivado: !cfg.franja });
+      var hasta = App.campoHora({ valor: (cfg.franja && cfg.franja.hasta) || '22:00', etiqueta: 'Hasta', desactivado: !cfg.franja });
       var prendida = !!cfg.franja;
       var poner = function () {
         guardar({ franja: prendida ? { desde: desde.value, hasta: hasta.value } : null },
-          prendida ? 'Revisa solo entre las ' + desde.value + ' y las ' + hasta.value + '.' : 'Revisa a cualquier hora.');
+          prendida ? 'Revisa solo entre las ' + App.hora(desde.value) + ' y las ' + App.hora(hasta.value) + '.' : 'Revisa a cualquier hora.');
       };
       desde.addEventListener('change', poner); hasta.addEventListener('change', poner);
       return App.renglon({ titulo: 'Revisar solo entre', sub: prendida ? 'Lo de afuera lo ve en la primera vuelta del día' : 'A cualquier hora', apilar: true,

@@ -302,6 +302,8 @@ App.Ajustes = (function () {
     /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
     { id: 'permisos', grupo: 'app', texto: 'Permisos de los agentes', icono: 'escudo', nota: modoPermisos,
       visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
+    { id: 'hora', grupo: 'app', texto: 'Fecha y hora', icono: 'reloj', pintar: fechaHora,
+      nota: function () { return App.formatoHora() === '12' ? '12 h' : '24 h'; } },
     { id: 'ia', grupo: 'app', texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
     { id: 'motor', grupo: 'app', texto: 'Motor de agentes', icono: 'chispa', pintar: motorAjustes,
       nota: function () { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; } },
@@ -811,6 +813,33 @@ App.Ajustes = (function () {
       if (cerrar && App.Obra) App.Ajustes.cerrar();
     }
     cargar();
+  }
+
+  /* Sección «Fecha y hora» (toda la app, PUT /api/preferencias {formato_hora}): cómo se ven las horas en toda la
+     interfaz, en la compu y en el celular (App.hora y App.campoHora, base.js). Se guarda al elegir. */
+  function fechaHora(crear) {
+    var hj = crear({ titulo: 'Fecha y hora' });
+    var err = h('div.error-txt');
+    var ejemplo = h('span');
+    function pintarEjemplo() {
+      ejemplo.textContent = 'Así se ven: ' + ['09:00', '13:30', '20:30'].map(function (x) { return App.hora(x); }).join(' · ');
+      // la nota de la fila en la lista de secciones («24 h» / «12 h»)
+      document.querySelectorAll('.aj-item[data-id="hora"] small').forEach(function (n) { n.textContent = App.formatoHora() === '12' ? '12 h' : '24 h'; });
+    }
+    var sel = App.elegir({ forma: 'segmento', etiqueta: 'Formato de hora', valor: App.formatoHora(),
+      opciones: [{ valor: '24', titulo: '24 horas' }, { valor: '12', titulo: '12 horas' }],
+      alCambiar: function (v) {
+        var antes = App.formatoHora();
+        err.textContent = '';
+        App.ponerFormatoHora(v); pintarEjemplo();
+        api().put('/api/preferencias', { formato_hora: v }).then(function () {
+          App.guardado(v === '12' ? 'Las horas se ven en 12 horas.' : 'Las horas se ven en 24 horas.');
+        }).catch(function (e) { App.ponerFormatoHora(antes); pintarEjemplo(); if (sel.poner) sel.poner(antes); err.textContent = e.message; });
+      } });
+    pintarEjemplo();
+    App.add(hj.cuerpo,
+      h('div.ayuda', { style: { marginTop: 0 } }, 'Vale para todas tus oficinas, en la compu y en el celular.'),
+      App.ajuste('Formato de hora', ejemplo, sel), err);
   }
 
   function permisos(crear) {

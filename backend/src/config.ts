@@ -25,6 +25,9 @@ export type ModoPermisos = 'auto' | 'preguntar'
 export const esModoPermisos = (v: unknown): v is ModoPermisos => v === 'auto' || v === 'preguntar'
 export type ConectoresAgentes = 'todos' | 'por_agente'
 export const esConectoresAgentes = (v: unknown): v is ConectoresAgentes => v === 'todos' || v === 'por_agente'
+/** Cómo se muestran las horas en la interfaz (clave `formato_hora`, toda la app): `24` (20:30) o `12` (8:30 p. m.). */
+export type FormatoHora = '24' | '12'
+export const esFormatoHora = (v: unknown): v is FormatoHora => v === '24' || v === '12'
 
 /** Los modelos de la app son NIVELES, no nombres de un proveedor: `rapido`, `equilibrado`, `potente` y `defecto` (el que
  *  tenga el motor por su cuenta). Cada motor tiene su tabla (Ajustes › Motor de agentes): con Claude Code, por defecto,
@@ -121,6 +124,8 @@ export class Config {
    *  todos los conectores conectados y lo que actúa (enviar, publicar...) se pide como cualquier permiso; `por_agente` = solo
    *  los asignados a cada agente (Ajustes › Conectores). undefined se comporta como `por_agente`. */
   conectoresAgentes?: ConectoresAgentes
+  /** Cómo se muestran las horas (clave `formato_hora`). undefined se comporta como `24`. */
+  formatoHora?: FormatoHora
   /** Solo lo que la persona cambió; lo demás sale de `modelosPorDefecto` (ver `modelo()`). */
   modelos: Partial<Record<ClaveModelo, string>> = {}
   /** Solo lo que la persona cambió; lo demás sale de `iaPorDefecto`. */
@@ -224,6 +229,7 @@ export class Config {
     if (lista(o.oficina_dirs_extra)) this.oficinaDirsExtra = o.oficina_dirs_extra.map((d) => Config.ruta(d, home))
     if (esModoPermisos(o.modo_permisos)) this.modoPermisos = o.modo_permisos
     if (esConectoresAgentes(o.conectores_agentes)) this.conectoresAgentes = o.conectores_agentes
+    if (esFormatoHora(o.formato_hora)) this.formatoHora = o.formato_hora
     if (esObjeto(o.modelos)) {
       for (const k of clavesModelo) {
         const v = o.modelos[k]

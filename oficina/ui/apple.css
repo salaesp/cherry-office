@@ -498,3 +498,5 @@
 .ft-dias-mes .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
 .ft-meses { gap: 4px; flex-wrap: wrap; max-width: 260px; }
 .ft-meses .chip { height: 28px; padding: 0 9px; font-size: 12px; }
+/* la hora de la hoja de tarea es un App.campoHora: mismo relleno que la fecha */
+.campo.campo-hora.ft-valor { height: 30px; border: 0; background: var(--relleno); padding: 0 4px; }

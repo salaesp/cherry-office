@@ -61,7 +61,7 @@ App.Propuestas = (function () {
     var t = Date.parse(v);
     return isNaN(t) ? null : { d: new Date(t), dia: false };
   }
-  function horaTxt(d) { return d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+  function horaTxt(d) { return App.hora(d); }
   function mismoDia(a, b) { return a.toDateString() === b.toDateString(); }
 
   function tipo(ac) {
@@ -236,7 +236,7 @@ App.Propuestas = (function () {
     else if (/^\s*:/.test(resto)) { cab = ''; que = resto.replace(/^\s*:\s*/, ''); }
     var partes = cab.split('·').map(function (x) { return x.trim(); }).filter(Boolean);
     var hora = '', fuente = '';
-    partes.forEach(function (p) { if (/^\d{1,2}[:.]\d{2}$/.test(p) || /^(hoy|ayer)\b/i.test(p)) hora = p; else if (!fuente) fuente = p; });
+    partes.forEach(function (p) { if (/^\d{1,2}[:.]\d{2}$/.test(p)) hora = App.hora(p.replace('.', ':')); else if (/^(hoy|ayer)\b/i.test(p)) hora = p; else if (!fuente) fuente = p; });
     return { quien: m[1].trim(), fuente: fuente, hora: hora, que: que };
   }
   /* «… — desde 21/11» o «… — 6 días» → [texto, cuánto] */

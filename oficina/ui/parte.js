@@ -223,7 +223,7 @@ App.Parte = (function () {
   }
   function cuando(iso) {
     var d = new Date(iso); if (isNaN(d)) return '';
-    return d.toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + App.hora(d);
   }
 
   /* «Qué pasó»: cifras grandes (entregas, tareas hechas, con error, gasto), lo que falló con su motivo y quién trabajó */

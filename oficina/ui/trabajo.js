@@ -284,6 +284,10 @@ App.Trabajo = (function () {
   function fechaDia(n) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d; }
   function minutos(hhmm) { var p = /^(\d\d):(\d\d)$/.exec(hhmm || ''); return p ? +p[1] * 60 + +p[2] : null; }
   function hhmm(min) { return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
+  /* lo mismo, para mostrar: en el formato de Ajustes › General (24 h o 12 h) */
+  function verHora(min) { return App.hora(hhmm(min)); }
+  /* la etiqueta de cada hora de la agenda: «08:00» o, en 12 h, «8 a. m.» */
+  function etiquetaHora(hr) { return App.formatoHora() === '12' ? App.horaSola(hr) : hhmm(hr * 60); }
 
   /* ¿una tarea por días del mes corre esa fecha (y en ese mes, si tiene meses)? Un día que el mes no tiene (29, 30, 31) cae el último */
   function tocaDelMes(diasMes, meses, fecha) {
@@ -322,7 +326,7 @@ App.Trabajo = (function () {
   }
 
   function agenda() {
-    var caja = h('div.trab-agenda');
+    var caja = h('div.trab-agenda' + (App.formatoHora() === '12' ? '.h12' : ''));
     /* los 7 días, con un puntito si ese día tiene algo */
     var dias = h('div.trab-dias', { role: 'tablist', 'aria-label': 'Día' });
     for (var i = 0; i < DIAS_AGENDA; i++) (function (n) {
@@ -362,12 +366,12 @@ App.Trabajo = (function () {
       var despues = esAhora ? deLaHora.filter(function (it) { return it.min > ahoraMin; }) : [];
       antes.forEach(function (it) { slot.appendChild(bloqueTarea(it)); });
       if (esAhora) {
-        slot.appendChild(h('div.trab-ahora', { 'aria-label': 'Ahora' }, h('span', 'ahora · ' + hhmm(ahoraMin))));
+        slot.appendChild(h('div.trab-ahora', { 'aria-label': 'Ahora' }, h('span', 'ahora · ' + verHora(ahoraMin))));
         datos.corridas.forEach(function (c) { slot.appendChild(bloqueCorrida(c)); });
       }
       despues.forEach(function (it) { slot.appendChild(bloqueTarea(it)); });
       var soloAhora = esAhora && !deLaHora.length && !datos.corridas.length;
-      linea.appendChild(h('div.trab-hora' + (soloAhora ? '.libre' : ''), h('div.trab-hora-n', hhmm(hr * 60)), slot));
+      linea.appendChild(h('div.trab-hora' + (soloAhora ? '.libre' : ''), h('div.trab-hora-n', etiquetaHora(hr)), slot));
     }
     /* después de lo último (o el día entero, si no hay nada) */
     if (hasta < 23) { libreDesde = Math.max(desde, hasta + 1); cerrarLibre(24); }
@@ -378,10 +382,10 @@ App.Trabajo = (function () {
      tarea a la primera hora del rato. `tipo`: '' (un rato entre cosas), 'resto' (hasta el final del día) o 'todo' */
   function tramoLibre(fecha, ini, fin, pasado, tipo) {
     var hora = hhmm(ini * 60);
-    var txt = tipo === 'todo' ? 'Todo el día · libre' : tipo === 'resto' ? 'Resto del día · libre' : hora + ' a ' + hhmm(fin * 60) + ' · libre';
+    var txt = tipo === 'todo' ? 'Todo el día · libre' : tipo === 'resto' ? 'Resto del día · libre' : verHora(ini * 60) + ' a ' + verHora(fin * 60) + ' · libre';
     var pastilla = pasado
       ? h('div.trab-libre.pasado', h('span.trab-libre-txt', txt))
-      : h('button.trab-libre', { type: 'button', title: 'Nueva tarea a las ' + hora, onclick: function () { nuevaTarea({ fecha: ymd(fecha), hora: hora }); } },
+      : h('button.trab-libre', { type: 'button', title: 'Nueva tarea a las ' + verHora(ini * 60), onclick: function () { nuevaTarea({ fecha: ymd(fecha), hora: hora }); } },
         h('span.trab-libre-txt', txt),
         h('span.trab-libre-mas', App.icono('mas'), tipo ? h('span', 'Nueva tarea') : h('span.trab-libre-mas-txt', 'Nueva tarea')));
     return h('div.trab-hora.tramo' + (pasado ? '.pasada' : ''), h('div.trab-hora-n'), h('div.trab-slot', pastilla));
@@ -396,10 +400,10 @@ App.Trabajo = (function () {
       : it.estado === 'error' ? h('span.insignia.error', 'Falló') : it.estado === 'permiso' ? h('span.insignia.aviso', 'Tu permiso') : null;
     return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre, onclick: function (ev) {
       if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
-      App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + hhmm(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
+      App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     } },
       App.Tareas.marca(ag),
-      h('span.trab-blq-txt', h('span.trab-blq-tit', t.nombre), h('span.trab-blq-sub', etiqueta('tarea'), h('span', hhmm(it.min) + ' · ' + bajada.join(' · ')))),
+      h('span.trab-blq-txt', h('span.trab-blq-tit', t.nombre), h('span.trab-blq-sub', etiqueta('tarea'), h('span', verHora(it.min) + ' · ' + bajada.join(' · ')))),
       est);
   }
   function bloqueCorrida(c) {

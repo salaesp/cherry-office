@@ -3,7 +3,7 @@
 // en el actor. Si un método necesita esperar algo en el medio (claude), tiene que releer la oficina después.
 import fs from 'node:fs'
 import path from 'node:path'
-import { Config, unirMotor, type ClaveModelo, type PreferenciasIA, type MotorGuardado, type ConectoresAgentes, type ModoPermisos } from './config.js'
+import { Config, unirMotor, type ClaveModelo, type PreferenciasIA, type MotorGuardado, type ConectoresAgentes, type FormatoHora, type ModoPermisos } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { jsonSwift } from './json-swift.js'
@@ -302,6 +302,12 @@ export class Oficinas {
     this.log.info(`conectores de los agentes: ${modo}`)
   }
 
+  /** Guarda en config.json cómo se muestran las horas en la interfaz (toda la app). */
+  guardarFormatoHora(f: FormatoHora) {
+    this.config.formatoHora = f
+    this.guardarEstado()
+  }
+
   /** Guarda en config.json los modelos de los procesos internos que cambian (validados). Vale desde la próxima corrida. */
   guardarModelos(m: Partial<Record<ClaveModelo, string>>) {
     Object.assign(this.config.modelos, m)
@@ -338,6 +344,7 @@ export class Oficinas {
     o.oficina_activa = this.activaCarpeta ?? null
     if (this.config.modoPermisos !== undefined) o.modo_permisos = this.config.modoPermisos
     if (this.config.conectoresAgentes !== undefined) o.conectores_agentes = this.config.conectoresAgentes
+    if (this.config.formatoHora !== undefined) o.formato_hora = this.config.formatoHora
     if (Object.keys(this.config.modelos).length) o.modelos = { ...this.config.modelos }
     if (Object.keys(this.config.ia).length) o.ia = { ...this.config.ia }
     if (Object.keys(this.config.motor).length) o.motor = { ...this.config.motor }
