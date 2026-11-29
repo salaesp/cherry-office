@@ -12,7 +12,7 @@ import { iso } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, maxBody, objeto, type Obj } from './json.js'
 import { oficinaJSON, escribirAtomico } from './oficina.js'
-import { argumentos, variableTokenMCP, type ContextoOficina } from './permisos.js'
+import type { ContextoOficina } from './permisos.js'
 import { creadorMD } from './plantillas.js'
 import { aplicarEleccion, eleccionCharla } from './agentes.js'
 import { atrapar, no405, type Query, type Resp, type SubRouter } from './router.js'
@@ -79,7 +79,7 @@ export class CreadorRouter implements SubRouter {
     const eleccion = eleccionCharla(d)
 
     try {
-      s.runner.verificar(carpeta)
+      s.motor.verificar(carpeta)
     } catch (e) {
       if (e instanceof ClaudeError) {
         s.log.error(`creador tipo=${e.tipo}`)
@@ -118,19 +118,18 @@ export class CreadorRouter implements SubRouter {
   private async correr(carpeta: string, sid: string, msg: string, ctx: ContextoOficina): Promise<void> {
     const s = this.s
     const { corridas, version } = creadorDe(s)
-    const { store, runner, config } = s
+    const { store, motor } = s
     const mcp = s.mcp?.()
     const caja = new CajaCosto()
     try {
-      const resultado = await runner.conCarrilDe(carpeta, Creador.idAgente, async (): Promise<{ texto?: string; error?: string }> => {
-        const envExtra: Record<string, string> = {}
-        if (ctx.mcpUrl !== undefined && mcp) envExtra[variableTokenMCP] = mcp.emitir({ oficina: carpeta, agente: Creador.idAgente, sid, perfil: 'creador' })
+      const resultado = await motor.conCarrilDe(carpeta, Creador.idAgente, async (): Promise<{ texto?: string; error?: string }> => {
+        const tokenMCP = ctx.mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente: Creador.idAgente, sid, perfil: 'creador' }) : undefined
         try {
           if (ctx.mcpUrl === undefined) return { error: 'El servidor interno de la oficina no está disponible: el Creador no puede armar tarjetas.' }
           try {
             const activa = store.estaActiva(sid)
-            const texto = await runner.actividad.seguir({ oficina: carpeta, agente: Creador.idAgente, origen: 'creador', tarea: 'Armando la oficina', extra: caja.observador() },
-              (obs) => runner.ejecutarChat({ agente: Creador.idAgente, mensaje: msg, sid, activa, carpeta, obs, envExtra, armar: (p) => argumentos(config, ctx, p) }))
+            const texto = await motor.actividad.seguir({ oficina: carpeta, agente: Creador.idAgente, origen: 'creador', tarea: 'Armando la oficina', extra: caja.observador() },
+              async (obs) => (await motor.chat({ agente: Creador.idAgente, mensaje: msg, sid, activa, carpeta, obs, ctx, tokenMCP })).texto)
             try { store.marcarActiva(sid) } catch {}
             return { texto: texto === '' ? '(sin respuesta)' : texto }
           } catch (e) {
@@ -138,8 +137,7 @@ export class CreadorRouter implements SubRouter {
             return { error: 'No pude responder.' }
           }
         } finally {
-          const t = envExtra[variableTokenMCP]
-          if (t !== undefined) mcp?.revocar(t)
+          if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
         }
       })
       try {

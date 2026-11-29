@@ -83,6 +83,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 | Tareas programadas | `backend/src/programador.ts`, `backend/src/tareas.ts`, `oficina/ui/tareas.js` |
 | Pasar trabajo, preguntar y audio en la charla (`delegar`, `preguntar`, micrófonos); flujos desde la charla y citas de WhatsApp | `backend/src/delegar.ts`, `backend/src/charla-flujos.ts`, `backend/src/citas-whatsapp.ts`, `backend/src/audio.ts`, `oficina/ui/tarjetas.js`, `oficina/ui/grabadora.js`, `oficina/ui/microfono.js` · API: [backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla](backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla) · plan: [docs/plan-recados.md](docs/plan-recados.md) |
 | Navegación y rutas `#/…` de la UI | `oficina/ui/nav.js` |
+| Cómo se corre un agente (el motor: hoy Claude Code; plan de sumar OpenCode) | `backend/src/motor.ts`, `backend/src/motor-claude.ts`, `backend/src/claude-runner.ts`, argumentos en `backend/src/permisos.ts` · [docs/plan-motores.md](docs/plan-motores.md) |
 
 Hasta la 0.7 la app de Mac era nativa en Swift, con su propio backend; se retiró al pasar las dos plataformas a
 Electron (queda en el historial de git, antes de borrar `app/`).
