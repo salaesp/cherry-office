@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { crearActualizador } from '../../src/actualizar-web.js'
+import { crearActualizador, etapaDelLog } from '../../src/actualizar-web.js'
 
 const tmps: string[] = []
 afterEach(() => { for (const d of tmps.splice(0)) fs.rmSync(d, { recursive: true, force: true }) })
@@ -77,5 +77,28 @@ describe('actualizar la versión web', () => {
     expect(r.json.ultima.ok).toBe(false)
     expect(r.json.ultima.salida).toContain('paso uno')
     expect(r.json.ultima.salida).toContain('se rompió')
+  })
+
+  test('la etapa sale de la última línea conocida del log', () => {
+    expect(etapaDelLog('Actualización pedida desde la web\n')).toBe('planos')
+    expect(etapaDelLog('Buscando cambios…\nCambios nuevos:\nabc algo\n')).toBe('planos')
+    expect(etapaDelLog('Buscando cambios…\nInstalando dependencias del backend…\nadded 3 packages\n')).toBe('materiales')
+    expect(etapaDelLog('Buscando cambios…\nInstalando dependencias del backend…\nCompilando…\n')).toBe('construyendo')
+    expect(etapaDelLog('Compilando…\nReiniciando cherry-office.service…\n')).toBe('reinicio')
+    expect(etapaDelLog('Compilando…\nApagando el backend (pid 12)…\nArrancando el backend…\n')).toBe('reinicio')
+  })
+
+  test('mientras corre dice la etapa y no busca cambios', async () => {
+    const { repo, datos, env } = armar('echo "Buscando cambios…"; echo "Compilando…"; sleep 1')
+    const a = crearActualizador({ repo, datosDir: datos, env })!
+    expect((await pedir(a, 'POST')).status).toBe(202)
+    let r = await pedir(a, 'GET')
+    for (let i = 0; i < 30 && r.json.etapa !== 'construyendo'; i++) { await new Promise((ok) => setTimeout(ok, 50)); r = await pedir(a, 'GET') }
+    expect(r.json.corriendo).toBe(true)
+    expect(r.json.etapa).toBe('construyendo')
+    expect(r.json.remoto).toBeNull()
+    for (let i = 0; i < 50 && r.json.corriendo; i++) { await new Promise((ok) => setTimeout(ok, 100)); r = await pedir(a, 'GET') }
+    expect(r.json.corriendo).toBe(false)
+    expect(r.json.etapa).toBeNull()
   })
 })

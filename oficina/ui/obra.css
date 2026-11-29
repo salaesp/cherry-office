@@ -1,0 +1,90 @@
+/* La oficina en obra mientras se actualiza la versión web (obra.js; bocetos/obra-actualizando.html, versión liviana):
+   una cinta de obra cruza la oficina por el medio, un cartel abajo a la izquierda dice la etapa y al final aparece la
+   inauguración. Los colores son de cartel de obra, fijos en los dos temas. */
+@font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 400; font-display: swap; src: url(../vendor/silkscreen-400-latin.woff2) format('woff2'); }
+@font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 700; font-display: swap; src: url(../vendor/silkscreen-700-latin.woff2) format('woff2'); }
+
+.obra { --obra: #f4c21f; --obra-osc: #1f1b16; --obra-papel: #fff7dc; --obra-rojo: #d6402f; --obra-tinta: #5a4e3a;
+  --obra-pixel: 'Silkscreen', ui-monospace, 'SF Mono', Menlo, monospace;
+  position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+
+/* cuando reinicia el servidor, la oficina se atenúa */
+.obra-velo { position: absolute; inset: 0; background: rgba(12, 14, 34, .38); opacity: 0; transition: opacity 1.2s ease; }
+.obra[data-etapa="reinicio"] .obra-velo { opacity: 1; }
+
+/* la cinta, por el medio */
+.obra-cinta { position: absolute; left: -4%; right: -4%; top: 46%; height: 40px; margin-top: -20px; transform-origin: 0 50%; transform: rotate(-4deg) scaleX(0); opacity: 0;
+  background: repeating-linear-gradient(-45deg, var(--obra) 0 22px, var(--obra-osc) 22px 44px); box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
+  transition: transform .7s cubic-bezier(.3, .8, .3, 1), opacity .3s; overflow: hidden; }
+.obra.ver .obra-cinta { transform: rotate(-4deg) scaleX(1); opacity: 1; }
+.obra.ver .obra-cinta.suelta { opacity: 0; transform: rotate(-4deg) translateY(30px); transition-duration: .6s; }
+.obra-cinta-txt { position: absolute; top: 5px; left: 0; height: 30px; display: flex; width: max-content; animation: obra-correr 60s linear infinite; }
+.obra-cinta-txt span { font: 700 14px/30px var(--obra-pixel); letter-spacing: .08em; color: var(--obra-osc); background: var(--obra); padding: 0 18px; margin-right: 46px; white-space: nowrap; }
+.obra[data-etapa="falla"] .obra-cinta { background: repeating-linear-gradient(-45deg, #f2efe9 0 22px, var(--obra-rojo) 22px 44px); }
+.obra[data-etapa="falla"] .obra-cinta-txt span { background: #f2efe9; color: var(--obra-rojo); }
+@keyframes obra-correr { to { transform: translateX(-50%); } }
+
+/* el cartel de obra */
+.obra-cartel { position: absolute; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: min(310px, calc(100% - 28px)); pointer-events: auto;
+  background: var(--obra-papel); border: 3px solid var(--obra-osc); box-shadow: 4px 4px 0 var(--obra-osc); color: var(--obra-osc);
+  transform: translateY(calc(100% + 40px)); transition: transform .5s cubic-bezier(.2, .9, .3, 1.1) .15s; }
+.obra.ver .obra-cartel { transform: none; }
+.obra-cab { display: flex; align-items: center; gap: 8px; background: var(--obra); border-bottom: 3px solid var(--obra-osc); padding: 4px 6px 4px 10px; font: 700 11px/1.4 var(--obra-pixel); letter-spacing: .1em; }
+.obra-cab b { flex: 1; font-weight: 700; }
+.obra-cab span { font-variant-numeric: tabular-nums; }
+.obra-cab button { display: none; border: 0; background: none; color: inherit; padding: 0 2px; cursor: pointer; line-height: 0; }
+.obra-cab button svg { width: 14px; height: 14px; }
+.obra[data-etapa="falla"] .obra-cab { background: var(--obra-rojo); color: #fff; }
+.obra[data-etapa="falla"] .obra-cab button { display: inline-block; }
+.obra-cuerpo { padding: 10px 12px 11px; display: grid; gap: 8px; }
+.obra-etapa { font: 700 19px/1.15 var(--obra-pixel); }
+.obra-sub { font-size: 12.5px; line-height: 1.4; color: var(--obra-tinta); margin-top: -4px; }
+.obra-pasos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.obra-pasos li { font: 400 9.5px/1 var(--obra-pixel); letter-spacing: .04em; text-align: center; padding-top: 9px; position: relative; color: #8a7d64; }
+.obra-pasos li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: rgba(31, 27, 22, .14); }
+.obra-pasos li.hecho, .obra-pasos li.ahora { color: var(--obra-osc); }
+.obra-pasos li.hecho::before { background: var(--obra-osc); }
+.obra-pasos li.ahora::before { background: repeating-linear-gradient(90deg, var(--obra-osc) 0 4px, var(--obra) 4px 8px); background-size: 16px 5px; animation: obra-avanzar .5s linear infinite; }
+.obra[data-etapa="falla"] .obra-pasos li.ahora::before { background: var(--obra-rojo); animation: none; }
+@keyframes obra-avanzar { to { background-position: 16px 0; } }
+.obra-log { font: 500 11.5px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #4b4232; background: rgba(31, 27, 22, .06); padding: 5px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obra-acc { display: none; gap: 8px; flex-wrap: wrap; }
+.obra[data-etapa="falla"] .obra-acc { display: flex; }
+.obra-acc button { cursor: pointer; border: 2px solid var(--obra-osc); background: #fff; color: var(--obra-osc); padding: 4px 10px; font: 600 12.5px/1.3 inherit; font-family: inherit; box-shadow: 2px 2px 0 var(--obra-osc); }
+.obra-acc button.prim { background: var(--obra-osc); color: #fff; }
+.obra-acc button:active { transform: translate(2px, 2px); box-shadow: none; }
+.obra-acc button:disabled { opacity: .6; cursor: default; }
+
+/* la inauguración */
+.obra-inaug { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%) scale(.6); opacity: 0; transition: transform .45s cubic-bezier(.2, .9, .3, 1.4), opacity .3s;
+  text-align: center; background: var(--obra-papel); border: 3px solid var(--obra-osc); box-shadow: 5px 5px 0 var(--obra-osc); padding: 18px 26px 16px; width: max-content; max-width: calc(100% - 32px); }
+.obra-inaug.ver { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.obra-inaug-chico { font: 700 11px var(--obra-pixel); letter-spacing: .12em; color: #8a6a10; }
+.obra-inaug-grande { font: 700 clamp(22px, 4vw, 38px)/1.1 var(--obra-pixel); color: var(--obra-osc); margin: 4px 0 6px; overflow-wrap: anywhere; }
+.obra-inaug-sub { font-size: 13px; color: var(--obra-tinta); }
+.obra-roja { position: absolute; left: -40px; right: -40px; top: 50%; height: 14px; margin-top: -7px; display: flex; }
+.obra-roja i { flex: 1; background: linear-gradient(#e2574c, #b23a30); box-shadow: 0 2px 0 rgba(0, 0, 0, .2); transition: transform 1s cubic-bezier(.5, -.2, .7, .5), opacity 1s; }
+.obra-roja i:first-child { transform-origin: 0 50%; }
+.obra-roja i:last-child { transform-origin: 100% 50%; }
+.obra-roja.cortada i:first-child { transform: rotate(70deg) translateX(10px); opacity: 0; }
+.obra-roja.cortada i:last-child { transform: rotate(-70deg) translateX(-10px); opacity: 0; }
+.obra-roja b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #e2574c; box-shadow: inset 0 0 0 4px #b23a30; transition: opacity .3s; }
+.obra-roja.cortada b { opacity: 0; }
+
+/* mientras está la obra, los rótulos de las salas se apagan un poco */
+.vista.en-obra .etq-sala .etq-in { opacity: .55; transition: opacity .4s; }
+
+/* en el celular no se ve la oficina: solo el cartel, fijo arriba de la barra de abajo y a lo ancho (obra.js) */
+.obra.obra-fija { position: fixed; z-index: 60; }
+.obra-fija .obra-velo, .obra-fija .obra-cinta { display: none; }
+.obra-fija .obra-cartel { left: 10px; bottom: calc(var(--obra-abajo, 0px) + 10px); width: calc(100% - 20px); }
+@media (max-width: 520px) {
+  .obra-cinta { height: 30px; margin-top: -15px; }
+  .obra-cinta-txt { top: 4px; height: 22px; }
+  .obra-cinta-txt span { font-size: 11px; line-height: 22px; }
+  .obra-etapa { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obra-cinta-txt, .obra-pasos li.ahora::before { animation: none; }
+  .obra *, .obra-velo { transition-duration: .01s !important; transition-delay: 0s !important; }
+}
