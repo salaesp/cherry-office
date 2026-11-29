@@ -113,30 +113,6 @@
   .hoy-plegar svg { transform: rotate(-90deg); }
   .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 14px; }
   .hoy-col.plegada .hoy-cuerpo { display: none; }
-  .hoy-grupo-tit { display: flex; justify-content: space-between; padding: 18px 8px 6px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
-  .hoy-fila { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 9px; min-width: 0; }
-  .hoy-fila.tocable { cursor: pointer; }
-  .hoy-fila.tocable:hover { background: var(--panel-2); }
-  .hoy-fila.tocable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
-  .hoy-cara { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); }
-  .hoy-ico { display: grid; place-items: center; color: var(--suave); }
-  .hoy-ico svg { width: 15px; height: 15px; }
-  .hoy-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.35; }
-  .hoy-tit { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-  .hoy-txt small { color: var(--tenue); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hoy-fila .btn { flex: none; }
-  .hoy-vivo { width: 8px; height: 8px; flex: none; margin: 0 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
-  .hoy-hora { width: 48px; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; line-height: 1.2; }
-  .hoy-hora b { font-size: 12.5px; font-weight: 600; color: var(--texto); }
-  .hoy-hora small { font-size: 10.5px; font-weight: 500; color: var(--tenue); }
-  .hoy-mas { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; background: none; color: var(--suave); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; border-radius: 8px; }
-  .hoy-mas:hover { background: var(--panel-2); color: var(--texto); }
-  .hoy-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 14px; text-align: center; color: var(--suave); font-size: 12.5px; }
-  .hoy-vacio svg { width: 22px; height: 22px; color: var(--ok); margin-bottom: 4px; }
-  .hoy-vacio b { color: var(--texto); font-size: 13.5px; }
-  .hoy-enlaces { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 8px 4px; font-size: 12px; }
-  .hoy-enlaces .enlace { color: var(--suave); text-align: left; white-space: normal; max-width: 100%; }
-  .hoy-enlaces .enlace:hover { color: var(--texto); }
 
   /* los permisos, arriba de todo en Hoy (hoy.js bloquePermisos): la tarjeta de siempre, sin sombra de flotante */
   .hoy-permisos { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 2px; }
@@ -159,4 +135,64 @@
   .hoy-globo::after { content: ''; position: absolute; bottom: 100%; right: 24px; border: 6px solid transparent; border-bottom-color: var(--texto); }
   .hoy-globo small { display: block; font-size: 12px; color: color-mix(in srgb, var(--fondo) 62%, var(--texto)); }
 }
+/* las filas de Hoy: las usan la columna de la compu y la hoja del celular (hoy.js) */
+.hoy-grupo-tit { display: flex; justify-content: space-between; padding: 18px 8px 6px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
+.hoy-fila { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 9px; min-width: 0; }
+.hoy-fila.tocable { cursor: pointer; }
+.hoy-fila.tocable:hover { background: var(--panel-2); }
+.hoy-fila.tocable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.hoy-cara { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); }
+.hoy-ico { display: grid; place-items: center; color: var(--suave); }
+.hoy-ico svg { width: 15px; height: 15px; }
+.hoy-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.35; }
+.hoy-tit { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.hoy-txt small { color: var(--tenue); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hoy-fila .btn { flex: none; }
+.hoy-vivo { width: 8px; height: 8px; flex: none; margin: 0 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.hoy-hora { width: 48px; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.hoy-hora b { font-size: 12.5px; font-weight: 600; color: var(--texto); }
+.hoy-hora small { font-size: 10.5px; font-weight: 500; color: var(--tenue); }
+.hoy-mas { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; background: none; color: var(--suave); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; border-radius: 8px; }
+.hoy-mas:hover { background: var(--panel-2); color: var(--texto); }
+.hoy-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 14px; text-align: center; color: var(--suave); font-size: 12.5px; }
+.hoy-vacio svg { width: 22px; height: 22px; color: var(--ok); margin-bottom: 4px; }
+.hoy-vacio b { color: var(--texto); font-size: 13.5px; }
+.hoy-enlaces { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 8px 4px; font-size: 12px; }
+.hoy-enlaces .enlace { color: var(--suave); text-align: left; white-space: normal; max-width: 100%; }
+.hoy-enlaces .enlace:hover { color: var(--texto); }
+
+/* celular (hoy.js montarMovil; bocetos/movil/secretaria-y-hoy.html): la píldora arriba de la barra, solo cuando hay algo en
+   marcha, y su hoja con los mismos grupos en cajas redondeadas como las listas del celular */
+.hoy-pildora { display: none; }
+@media (max-width: 720px) {
+  .modo-movil .hoy-pildora:not(.oculto) { display: flex; align-items: center; gap: 7px; position: absolute; z-index: 35; left: 50%; transform: translateX(-50%);
+    bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); height: 36px; padding: 0 11px 0 9px; border: 1px solid var(--linea); border-radius: 18px;
+    background: var(--panel); color: var(--texto); box-shadow: var(--sombra-alta); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; animation: hoy-pil-subir .18s ease; }
+  .modo-movil .hoy-pildora:active { background: var(--panel-2); }
+  /* con algo abierto (una charla, una entrega) o escribiendo, no tapa */
+  .modo-movil .app.con-detalle .hoy-pildora, .modo-movil .app:has(.redactar textarea:focus) .hoy-pildora { display: none; }
+  .hoy-pildora .hoy-vivo { margin: 0; animation: hoy-titila 1.6s ease-in-out infinite; }
+  .hoy-pil-caras { display: flex; flex: none; }
+  .hoy-pil-caras .hoy-cara { width: 22px; height: 22px; box-shadow: 0 0 0 2px var(--panel); }
+  .hoy-pil-caras .hoy-cara + .hoy-cara { margin-left: -7px; }
+  .hoy-pil-sep { color: var(--tenue); }
+  .hoy-pil-espera { color: var(--aviso); font-weight: 600; }
+  .hoy-pil-flecha { display: grid; place-items: center; color: var(--tenue); }
+  .hoy-pil-flecha svg { width: 13px; height: 13px; }
+  .hoja-hoy .hoja-cuerpo { background: var(--fondo); padding: 0 16px 20px; }
+  .hoja-hoy .hoy-grupo-tit { padding: 18px 4px 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; }
+  .hoja-hoy .hoy-grupo { display: flex; flex-direction: column; }
+  .hoja-hoy .hoy-fila { position: relative; background: var(--panel); border-radius: 0; padding: 10px 12px; min-height: 56px; }
+  .hoja-hoy .hoy-fila + .hoy-fila::before { content: ''; position: absolute; top: 0; left: 54px; right: 0; border-top: 1px solid var(--separador); }
+  .hoja-hoy .hoy-grupo-tit + .hoy-fila { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+  .hoja-hoy .hoy-fila:last-child, .hoja-hoy .hoy-fila:has(+ :not(.hoy-fila)) { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+  .hoja-hoy .hoy-fila.tocable:hover { background: var(--panel); }
+  .hoja-hoy .hoy-fila.tocable:active { background: var(--seleccion, var(--panel-2)); }
+  .hoja-hoy .hoy-txt { font-size: 15px; }
+  .hoja-hoy .hoy-txt small { font-size: 13px; }
+  .hoja-hoy .hoy-enlaces { flex-direction: row; justify-content: space-between; padding: 16px 4px 4px; font-size: 13px; }
+}
+@keyframes hoy-titila { 50% { opacity: .35; } }
+@keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } .hoy-escudo, .hoy-col.abriendo, .hoy-col.cerrando { animation: none; } }

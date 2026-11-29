@@ -4,7 +4,10 @@
    Desde ANCHO px de vista aparece abierta (o como la dejaste); se pliega a una píldora horizontal arriba a la derecha («Hoy», lo que espera y una
    flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). Más angosta que ANCHO
    (hasta la versión de celular, 720 px) queda siempre la píldora (así «Hoy» no desaparece de arriba a la derecha): al tocarla se despliega encima, sin correr la
-   ventana, y se vuelve a plegar al tocar afuera o con Esc. En el celular no está.
+   ventana, y se vuelve a plegar al tocar afuera o con Esc.
+   En el celular (bocetos/movil/secretaria-y-hoy.html) la Bandeja ya es esto, así que no hay columna: arriba de la barra
+   aparece una píldora solo cuando hay alguien trabajando o algo te espera (y nunca en la Bandeja ni con algo abierto);
+   tocarla abre una hoja con los mismos grupos (montarMovil).
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
 window.App = window.App || {};
 App.Hoy = (function () {
@@ -89,7 +92,7 @@ App.Hoy = (function () {
 
   /* pide lo mismo que la Bandeja; con mucha actividad, a lo sumo cada 5 s */
   function traer(ya) {
-    if (!visible()) return;
+    if (!visible() && !pil) return;
     var falta = 5000 - (Date.now() - ultimo);
     if (!ya && falta > 0) { if (!espera) espera = setTimeout(function () { espera = null; traer(true); }, falta); return; }
     ultimo = Date.now();
@@ -101,6 +104,7 @@ App.Hoy = (function () {
       if (n !== pedido) return;
       datos.parte = r[0] || datos.parte; datos.pend = r[1] || datos.pend;
       pintar();
+      pintarMovil();
     });
   }
 
@@ -300,5 +304,67 @@ App.Hoy = (function () {
     pintarCab();
   }
 
-  return { montar: montar, ancho: ancho, recargar: function () { traer(true); }, muestraPermisos: visible, permisos: permisos };
+  /* ---------------- celular: la píldora y su hoja ---------------- */
+  var pil = null, hojaM = null;
+  function montarMovil(app) {
+    if (!App.movil || pil) return;
+    pil = h('button.hoy-pildora.oculto', { type: 'button', onclick: abrirHoja });
+    app.appendChild(pil);
+    if (App.on) {
+      App.on('actividad', function () { traer(); pintarMovil(); });
+    }
+    window.addEventListener('hashchange', function () { setTimeout(pintarMovil, 0); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
+    setInterval(function () { if (!document.hidden) traer(true); }, 60000);
+    traer(true);
+  }
+  /* cuántas cosas te esperan (permisos incluidos), con las mismas cuentas que la columna */
+  function cuantosEsperan() {
+    return filasEsperan().filter(function (x) { return x.classList.contains('hoy-fila'); }).length + perms().length;
+  }
+  function pintarMovil() {
+    if (!pil) return;
+    var app = App.dom && App.dom.app;
+    var act = Object.keys(App.E.actividad || {}), n = datos.parte || datos.pend ? cuantosEsperan() : perms().length;
+    var enBandeja = app && app.getAttribute('data-seccion') === 'bandeja';
+    pil.classList.toggle('oculto', enBandeja || (!act.length && !n));
+    if (hojaM) pintarHoja();
+    if (pil.classList.contains('oculto')) return;
+    var partes = [];
+    if (act.length) partes.push(h('span', plural(act.length, 'trabajando', 'trabajando')));
+    if (act.length && n) partes.push(h('span.hoy-pil-sep', '·'));
+    if (n) partes.push(h('span.hoy-pil-espera', plural(n, 'te espera', 'te esperan')));
+    App.add(App.vaciar(pil),
+      act.length ? h('span.hoy-vivo') : null,
+      act.length ? h('span.hoy-pil-caras', act.slice(0, 3).map(function (id) { return cara(id); })) : null,
+      partes, h('span.hoy-pil-flecha', App.icono('flechaArriba')));
+    pil.title = 'Hoy · ' + pil.textContent;
+  }
+  function abrirHoja() {
+    if (hojaM) return;
+    hojaM = App.hoja({ titulo: 'Hoy', ancho: 420, sinPie: true, clase: 'hoja-hoy', alCerrar: function () { hojaM = null; } });
+    pintarHoja();
+    traer(true);
+  }
+  function pintarHoja() {
+    var c = hojaM.cuerpo, np = perms().length;
+    var esperan = filasEsperan();
+    if (np) esperan.unshift(fila({ marca: h('span.hoy-cara.hoy-ico', App.icono('escudo')), titulo: plural(np, 'pedido de permiso', 'pedidos de permiso'),
+      sub: perms().map(function (x) { return nombre(x.agente); }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', '),
+      abrir: irBandeja, boton: { texto: 'Ver', primario: true, accion: irBandeja } }));
+    var n = esperan.filter(function (x) { return x.classList.contains('hoy-fila'); }).length;
+    var gE = grupo('Te esperan', n, esperan), gT = grupo('Trabajando ahora', 0, filasTrabajando());
+    App.add(App.vaciar(c),
+      gE || (gT ? null : h('div.hoy-vacio', App.icono('ok'), h('b', datos.parte ? 'Todo al día' : 'Trayendo lo de hoy…'))),
+      gT,
+      grupo('Más tarde', 0, filasMasTarde()),
+      datos.parte ? enlaces() : null);
+    /* tocar una fila te lleva a otra pantalla: la hoja se cierra para que se vea */
+    c.querySelectorAll('.hoy-fila.tocable, .hoy-fila .btn, .hoy-enlaces .enlace, .hoy-mas').forEach(function (el) {
+      el.addEventListener('click', function () { if (hojaM) hojaM.cerrar(); });
+    });
+  }
+  function irBandeja() { if (hojaM) hojaM.cerrar(); aBandeja(); }
+
+  return { montar: montar, montarMovil: montarMovil, ancho: ancho, recargar: function () { traer(true); }, muestraPermisos: visible, permisos: permisos };
 })();
