@@ -1,0 +1,523 @@
+<title>Barrido de la charla</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: barrido de todo lo que hay en la charla (compu), con lo que queda, cambia, se mueve o se va. Cuatro partes:
+   el inventario, dónde poner «Convertir en skill» (4 opciones), la lista de charlas, y la rayita del costado en toda la
+   app. Mismos colores que oficina/ui/estilo.css y tarjetas.css. Sigue a bocetos/charla-mas-liviana.html. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --marca: #c2410c; --foco: rgba(29,29,31,.07);
+  --crea: #2d7f86; --crea-suave: #e3f1f2; --aviso: #a46a12; --aviso-suave: #fbf2e2; --ok: #3b7a4b; --ok-suave: #e6f2e9;
+  --peligro: #b3362c; --peligro-suave: #f8e4e1; --cal: #2f6db5; --cal-suave: #e8f0fa; --flujo: #3d8a5a; --flujo-suave: #e4f2ea;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --foco: rgba(255,255,255,.09);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80; --ok-suave: #1d3022;
+  --peligro: #e0675d; --peligro-suave: #3a1f1c; --cal: #7fb0ea; --cal-suave: #1f2b3a; --flujo: #7cc79a; --flujo-suave: #1c3025;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --foco: rgba(255,255,255,.09);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80; --ok-suave: #1d3022;
+  --peligro: #e0675d; --peligro-suave: #3a1f1c; --cal: #7fb0ea; --cal-suave: #1f2b3a; --flujo: #7cc79a; --flujo-suave: #1c3025;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1120px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 24px; margin: 0; text-wrap: balance; }
+h2 { font-size: 19px; margin: 0; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.intro { color: var(--suave); max-width: 70ch; }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--fondo); padding: 8px 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--fondo); }
+.barra a, .barra button { font: inherit; font-size: 13px; height: 32px; display: inline-flex; align-items: center; padding: 0 13px; border-radius: 16px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; text-decoration: none; }
+.barra button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.barra .sep { flex: 1; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.parte { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; padding-top: 22px; border-top: 1px dashed var(--linea-fuerte); scroll-margin-top: 56px; }
+.parte > .que { color: var(--suave); max-width: 76ch; font-size: 13.5px; }
+.fila { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.fila > * { min-width: 0; }
+.opcion { flex: 1 1 480px; display: flex; flex-direction: column; gap: 8px; }
+.opcion .que { color: var(--suave); font-size: 13px; }
+.opcion .pc { font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+.pc .mas b { color: var(--ok); } .pc .menos b { color: var(--peligro); }
+.letra { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); font-size: 12px; font-weight: 700; flex: none; }
+.opcion-cab { display: flex; gap: 8px; align-items: center; }
+.recom { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; font-size: 13.5px; max-width: 900px; }
+.recom b { font-weight: 600; }
+
+/* ---- inventario ---- */
+.inv { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+.zona { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.zona h3 { margin-bottom: 4px; }
+.it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 0; border-top: 1px solid var(--linea); align-items: baseline; }
+.it:first-of-type { border-top: 0; }
+.it b { font-weight: 500; font-size: 13.5px; }
+.it small { grid-column: 1 / -1; color: var(--suave); font-size: 12.5px; }
+.v { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; white-space: nowrap; }
+.v.queda { background: var(--panel-2); color: var(--suave); box-shadow: inset 0 0 0 1px var(--linea); }
+.v.cambia { background: var(--cal-suave); color: var(--cal); }
+.v.mueve { background: var(--aviso-suave); color: var(--aviso); }
+.v.va { background: var(--peligro-suave); color: var(--peligro); }
+.v.app { background: var(--crea-suave); color: var(--crea); }
+.leyenda { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12.5px; color: var(--suave); align-items: center; }
+
+/* ---- piezas de app ---- */
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.marco { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.m-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--linea); min-height: 46px; }
+.m-cab .tit { font-weight: 600; font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+.m-cab .tit svg.i { width: 14px; height: 14px; color: var(--suave); }
+.m-cab .esp { flex: 1; }
+.m-cuerpo { padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.cara { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #e9b48a, #c77f59); flex: none; }
+.burbuja { max-width: 84%; align-self: flex-start; padding: 7px 12px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 13px; line-height: 1.4; }
+.burbuja.mia { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.campo { border: 1px solid var(--linea-fuerte); border-radius: 18px; padding: 7px 14px; font-size: 13px; color: var(--tenue); margin: 0 12px 12px; }
+.ib { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--suave); display: inline-grid; place-items: center; cursor: pointer; padding: 0; flex: none; }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--foco); color: var(--texto); }
+.btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn svg.i { width: 14px; height: 14px; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--suave); }
+.aviso { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--aviso-suave); color: var(--aviso); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.aviso svg.i { width: 12px; height: 12px; }
+.sugs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sug { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 14px; border: 1px dashed var(--linea-fuerte); background: none; color: var(--suave); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.sug:hover { color: var(--texto); border-color: var(--texto); }
+.sug svg.i { width: 14px; height: 14px; }
+.marca-nuevo { position: relative; }
+.marca-nuevo::after { content: ""; position: absolute; inset: -4px; border-radius: 18px; border: 2px solid var(--marca); pointer-events: none; }
+/* menú ⋯ */
+.menu { position: absolute; right: 10px; top: 44px; width: 250px; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); padding: 5px; z-index: 2; }
+.menu[hidden] { display: none; }
+.op { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--texto); border-radius: 7px; cursor: pointer; text-align: left; }
+.op:hover { background: var(--foco); }
+.op svg.i { color: var(--suave); }
+.op.peligro { color: var(--peligro); } .op.peligro svg.i { color: var(--peligro); }
+.op small { margin-left: auto; color: var(--tenue); font-size: 11.5px; }
+.sep-op { height: 1px; background: var(--linea); margin: 4px 2px; }
+/* ficha: sección de skills */
+.pest { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--linea); }
+.pest span { font-size: 12.5px; padding: 6px 10px; color: var(--suave); border-bottom: 2px solid transparent; }
+.pest span.act { color: var(--texto); font-weight: 600; border-color: var(--texto); }
+.sec-tit { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
+.sec-tit small { color: var(--tenue); font-weight: 400; }
+.sec-ayuda { font-size: 12px; color: var(--suave); }
+.fila-skill { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linea); min-width: 0; }
+.fila-skill .t { flex: 1; min-width: 0; line-height: 1.3; }
+.fila-skill .t b { display: block; font-size: 13px; font-weight: 600; }
+.fila-skill .t span { display: block; font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ico { width: 30px; height: 30px; border-radius: 8px; background: var(--panel-2); color: var(--suave); display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px var(--linea); }
+.ico.crea { background: var(--crea-suave); color: var(--crea); box-shadow: none; }
+.ico.aviso { background: var(--aviso-suave); color: var(--aviso); box-shadow: none; }
+.ico.ok { background: var(--ok-suave); color: var(--ok); box-shadow: none; }
+.ico.peligro { background: var(--peligro-suave); color: var(--peligro); box-shadow: none; }
+.ico.cal { background: var(--cal-suave); color: var(--cal); box-shadow: none; }
+.ico.flujo { background: var(--flujo-suave); color: var(--flujo); box-shadow: none; }
+.acc-sec { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.elegir { border: 1px solid var(--linea); border-radius: var(--radio); padding: 8px; display: flex; flex-direction: column; gap: 2px; background: var(--panel-2); }
+.elegir[hidden] { display: none; }
+.elegir > small { font-size: 11.5px; color: var(--tenue); padding: 0 4px 3px; }
+.elegir button { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+.elegir button:hover { background: var(--foco); }
+.elegir button span { color: var(--tenue); flex: none; }
+/* tarjeta liviana (como en charla-mas-liviana.html) */
+.pr { align-self: stretch; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.pr-cab { display: flex; align-items: center; gap: 7px; padding: 10px 12px 4px; font-size: 13px; font-weight: 600; }
+.pr-cab svg.i { color: var(--crea); }
+.pr-fila { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
+.pr-txt { flex: 1; min-width: 0; line-height: 1.3; }
+.pr-txt b { display: block; font-size: 13px; font-weight: 600; }
+.pr-txt span { display: block; font-size: 12px; color: var(--suave); }
+.pr-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; padding: 6px 12px 10px; }
+.pr-pie .mas { margin-right: auto; font: inherit; font-size: 12px; color: var(--suave); background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; }
+
+/* ---- lista de charlas ---- */
+.lista { width: 100%; height: 600px; }
+.lista .m-cuerpo { padding: 6px 8px 12px; gap: 0; overflow: auto; flex: 1; }
+.buscar { display: flex; align-items: center; gap: 7px; margin: 10px 12px 4px; border: 1px solid var(--linea-fuerte); border-radius: 9px; padding: 6px 10px; color: var(--tenue); font-size: 13px; }
+/* hoy */
+.lf { display: flex; gap: 9px; padding: 9px 8px; border-radius: 8px; align-items: flex-start; min-width: 0; }
+.lf.act { background: var(--foco); }
+.lf > svg.i { color: var(--tenue); margin-top: 2px; }
+.lf .t { flex: 1; min-width: 0; line-height: 1.3; }
+.lf .t b { display: block; font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf .t small { display: block; color: var(--suave); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf em { font-style: normal; color: var(--tenue); font-size: 12px; flex: none; }
+/* propuesta */
+.grupo { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 12px 8px 4px; }
+.lp { all: unset; box-sizing: border-box; display: flex; gap: 8px; padding: 7px 8px; border-radius: 8px; align-items: center; min-width: 0; width: 100%; cursor: pointer; }
+.lp:hover { background: var(--foco); }
+.lp.act { background: var(--foco); }
+.lp:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.lp .t { flex: 1; min-width: 0; line-height: 1.3; }
+.lp .t b { display: flex; align-items: center; gap: 5px; font-weight: 500; font-size: 13.5px; min-width: 0; }
+.lp .t b span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp .t b svg.i { width: 13px; height: 13px; color: var(--tenue); }
+.lp .t small { display: block; color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp em { font-style: normal; color: var(--tenue); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.lp .est { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; flex: none; }
+.lp .est.espera { background: var(--aviso-suave); color: var(--aviso); }
+.lp .est.trab { background: var(--cal-suave); color: var(--cal); }
+.lista.compacta .lp .t small { display: none; }
+.lista.compacta .lp { padding: 6px 8px; }
+.ver-mas { font: inherit; font-size: 12.5px; color: var(--suave); background: none; border: 0; padding: 8px; cursor: pointer; text-align: left; }
+
+/* ---- la rayita: antes y después ---- */
+.par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .par { grid-template-columns: minmax(0, 1fr); } }
+.par > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.par > div > small { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); }
+.caso { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.caso h3 small { font-weight: 400; color: var(--tenue); font-size: 12px; margin-left: 6px; }
+.raya { border-left: 3px solid var(--r, var(--linea-fuerte)); }
+.c-permiso { border: 1px solid var(--linea); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+.c-permiso.raya { border-left: 3px solid var(--aviso); }
+.c-permiso .cab { display: flex; align-items: center; gap: 10px; }
+.c-permiso .cab .t { flex: 1; min-width: 0; line-height: 1.3; }
+.c-permiso .cab b { display: block; font-size: 13px; }
+.c-permiso .cab span { display: block; font-size: 12px; color: var(--suave); }
+.c-permiso .acc { display: flex; justify-content: flex-end; gap: 6px; }
+.blq { display: flex; align-items: center; gap: 9px; border-radius: 8px; padding: 6px 9px; background: var(--panel); border: 1px solid var(--linea); font-size: 12.5px; min-width: 0; }
+.blq .h { color: var(--tenue); font-variant-numeric: tabular-nums; flex: none; width: 38px; }
+.blq .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blq.raya { border-left: 3px solid var(--r); }
+.blq.toca.raya { background: var(--aviso-suave); }
+.blq.flujo.raya { background: var(--flujo-suave); border-color: transparent; border-left-color: var(--flujo); }
+.blq .pto { width: 8px; height: 8px; border-radius: 50%; background: var(--r); flex: none; }
+.blq .pill { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; flex: none; }
+.lista-blq { display: flex; flex-direction: column; gap: 5px; }
+.tj-v { border: 1px solid var(--linea); border-left: 3px solid var(--crea); border-radius: var(--radio); overflow: hidden; }
+.tj-v .cab { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--crea); padding: 8px 10px 0; display: flex; }
+.tj-v .cab span { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.tj-v .cu { padding: 4px 10px 8px; font-size: 13px; font-weight: 600; }
+.tj-v .pie { background: var(--panel-2); border-top: 1px solid var(--linea); padding: 6px 10px; display: flex; justify-content: flex-end; gap: 6px; }
+.borr { border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 12px; display: flex; align-items: center; gap: 10px; background: var(--panel); }
+.borr.raya { border-left: 3px solid var(--r); }
+.borr .t { flex: 1; min-width: 0; line-height: 1.3; }
+.borr .t b { display: block; font-size: 13px; }
+.borr .t span { display: block; font-size: 12px; color: var(--suave); }
+.estado { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9px; flex: none; }
+.estado.aviso { background: var(--aviso-suave); color: var(--aviso); }
+.estado.ok { background: var(--ok-suave); color: var(--ok); }
+.cita { font-size: 12.5px; color: var(--suave); border-left: 2px solid var(--linea-fuerte); padding-left: 8px; font-style: italic; }
+.regla { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; font-size: 13px; color: var(--suave); max-width: 1000px; }
+.regla b { display: block; color: var(--texto); font-size: 13.5px; }
+</style>
+
+<div class="pagina">
+  <h1>Barrido de la charla</h1>
+  <p class="intro">Todo lo que hay hoy en la charla de la compu, con qué hacer con cada cosa. Después, las cuatro opciones para «Convertir en skill», la lista de charlas y la rayita del costado, que se cambia en toda la app. La tarjeta de propuestas y la columna «te espera» están en el boceto anterior, «La charla, con menos cosas a la vez».</p>
+  <nav class="barra" aria-label="Ir a">
+    <a href="#inventario">Inventario</a><a href="#skill">Convertir en skill</a><a href="#charlas">Lista de charlas</a><a href="#rayita">La rayita</a>
+    <span class="sep"></span>
+    <button type="button" id="tema" aria-pressed="false">Oscuro</button>
+  </nav>
+
+  <!-- ============ 1. inventario ============ -->
+  <section class="parte" id="inventario">
+    <h2>Lo que hay en la charla, una cosa por vez</h2>
+    <div class="leyenda"><span class="v queda">Queda</span><span class="v cambia">Cambia</span><span class="v mueve">Se mueve</span><span class="v va">Se va</span><span class="v app">En toda la app</span></div>
+    <div class="inv">
+      <div class="zona"><h3>Cabecera</h3>
+        <div class="it"><b>Retrato, nombre y rol</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>Departamento (y «Coordinador/a»)</b><span class="v queda">Queda</span><small>Ayuda a saber con quién hablás. Una sola insignia: si es coordinador, se suma al texto del rol.</small></div>
+        <div class="it"><b>Lápiz: perfil y permisos</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>Pin: dónde está en la oficina</b><span class="v queda">Queda</span></div>
+      </div>
+      <div class="zona"><h3>Barra de la charla</h3>
+        <div class="it"><b>Título que abre la lista de charlas</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>«N te espera»</b><span class="v queda">Queda</span><small>Es lo único que pide atención en la barra.</small></div>
+        <div class="it"><b>Medidor de contexto (18%)</b><span class="v cambia">Cambia</span><small>Hoy se ve siempre. Que aparezca recién cuando la charla se está llenando (desde 60%), que es cuando importa.</small></div>
+        <div class="it"><b>«Convertir en skill»</b><span class="v mueve">Se mueve</span><small>Sale de la barra. Ver las cuatro opciones abajo.</small></div>
+      </div>
+      <div class="zona"><h3>Dentro de la charla</h3>
+        <div class="it"><b>Mensajes</b><span class="v cambia">Cambia</span><small>Ancho máximo y centrados, para que una tarjeta no cruce toda la ventana.</small></div>
+        <div class="it"><b>Tarjetas de propuestas, preguntas y flujos</b><span class="v cambia">Cambia</span><small>Un renglón por cambio, dos botones, sin título en mayúsculas.</small></div>
+        <div class="it"><b>Rayita de color a la izquierda de cada tarjeta</b><span class="v app">En toda la app</span><small>El color pasa al ícono. Ver abajo.</small></div>
+        <div class="it"><b>Pedido de permiso</b><span class="v app">En toda la app</span><small>Igual que las tarjetas: sin rayita, con ícono de aviso.</small></div>
+        <div class="it"><b>«Consultó a…» y los pasos</b><span class="v queda">Queda</span><small>Ya vienen cerrados. Su línea a la izquierda es la de una lista anidada, no una marca de color.</small></div>
+        <div class="it"><b>Aviso de charla vieja</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>Sugerencias al final</b><span class="v cambia">Cambia</span><small>«¿Sacamos tareas?» se queda, y puede sumarse «¿Guardamos esto como skill?».</small></div>
+      </div>
+      <div class="zona"><h3>Abajo</h3>
+        <div class="it"><b>Clip, campo, micrófono o enviar, Detener</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>Modelo (Sonnet)</b><span class="v queda">Queda</span><small>Chico, a la izquierda, debajo del campo.</small></div>
+        <div class="it"><b>«Enter para enviar… Mayús+Enter… arrastrá o pegá archivos»</b><span class="v va">Se va</span><small>Dos renglones fijos que se leen una vez. Lo de Enter queda en el texto que aparece al pasar el mouse sobre enviar; lo de arrastrar ya se ve cuando arrastrás algo.</small></div>
+      </div>
+      <div class="zona"><h3>Columna de la derecha</h3>
+        <div class="it"><b>Detalles: charlas, tareas, archivos, notas</b><span class="v queda">Queda</span></div>
+        <div class="it"><b>Lista completa de charlas</b><span class="v cambia">Cambia</span><small>Agrupada por día, sin el ícono repetido, con estado. Ver abajo.</small></div>
+        <div class="it"><b>Columna «te espera»</b><span class="v cambia">Cambia</span><small>Sin el texto que la explica; en la charla queda un renglón mientras está abierta.</small></div>
+        <div class="it"><b>Archivos abiertos</b><span class="v queda">Queda</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. convertir en skill ============ -->
+  <section class="parte" id="skill">
+    <h2>Dónde va «Convertir en skill»</h2>
+    <p class="que">Lee la charla abierta y arma el borrador de una skill para ese agente: lo que va a leer la próxima vez que le pidan algo parecido. No guarda nada solo: abre el editor y vos decidís. Hoy es un botón fijo en la barra, solo en la compu. Lo nuevo de cada opción está marcado en naranja.</p>
+    <div class="fila">
+
+      <div class="opcion">
+        <div class="opcion-cab"><span class="letra">A</span><h3>Sugerencia al final de la charla</h3></div>
+        <div class="marco">
+          <div class="m-cab"><span class="tit">Informe de Cloudflare <svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span><span class="esp"></span></div>
+          <div class="m-cuerpo">
+            <div class="burbuja mia">Armame el informe como la vez pasada, con el semáforo arriba.</div>
+            <div class="burbuja">Listo: semáforo, hasta 3 cosas para mirar y una barra por variable.</div>
+            <div class="burbuja mia">Perfecto, siempre así.</div>
+            <div class="burbuja">Anotado.</div>
+            <div class="sugs"><button class="sug" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg>¿Sacamos tareas de esta charla?</button><button class="sug marca-nuevo" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg>¿Guardamos esto como skill?</button></div>
+          </div>
+          <div class="campo">Escribile a Clara…</div>
+        </div>
+        <div class="pc"><span class="mas"><b>+</b> Aparece cuando sirve y también en el celular.</span><span class="menos"><b>−</b> En una charla corta no aparece, y no se puede pedir a mano.</span></div>
+      </div>
+
+      <div class="opcion">
+        <div class="opcion-cab"><span class="letra">B</span><h3>En la ficha: «Crear desde una charla»</h3></div>
+        <div class="marco">
+          <div class="pest"><span>Perfil</span><span>Permisos</span><span class="act">Habilidades</span></div>
+          <div class="m-cuerpo">
+            <div class="sec-tit">Skills propias <small>2</small></div>
+            <div class="sec-ayuda">Lo que Clara lee cuando le piden algo parecido.</div>
+            <div class="fila-skill"><span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg></span><span class="t"><b>Informe de Cloudflare</b><span>Semáforo, 3 cosas para mirar, una barra por variable</span></span><button class="btn" type="button">Editar</button></div>
+            <div class="fila-skill"><span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg></span><span class="t"><b>Turnos de mamá</b><span>Cómo pedir y confirmar turnos</span></span><button class="btn" type="button">Editar</button></div>
+            <div class="acc-sec"><button class="btn fantasma" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva skill</button><button class="btn marca-nuevo" type="button" id="desde-charla" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>Crear desde una charla</button></div>
+            <div class="elegir" id="elegir-charla" hidden><small>¿De qué charla?</small>
+              <button type="button">Informe de Cloudflare<span>hace 33 min</span></button>
+              <button type="button">Tareas de Google<span>ayer</span></button>
+              <button type="button">Turnos de mamá<span>hace 2 días</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="pc"><span class="mas"><b>+</b> Está donde se manejan las skills, y se puede pedir cuando quieras.</span><span class="menos"><b>−</b> Hay que salir de la charla e ir a la ficha.</span></div>
+      </div>
+
+      <div class="opcion">
+        <div class="opcion-cab"><span class="letra">C</span><h3>La propone Clara, como tarjeta en la charla</h3></div>
+        <div class="marco">
+          <div class="m-cab"><span class="tit">Informe de Cloudflare <svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span><span class="esp"></span><span class="aviso"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>1 te espera</span></div>
+          <div class="m-cuerpo">
+            <div class="burbuja mia">Perfecto, siempre así.</div>
+            <div class="burbuja">Anotado. Para no olvidarme, te propongo guardarlo como skill.</div>
+            <div class="pr marca-nuevo">
+              <div class="pr-cab"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg>Clara quiere aprender esto</div>
+              <div class="pr-fila"><span class="ico crea"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg></span><span class="pr-txt"><b>Informe de Cloudflare</b><span>Semáforo arriba, hasta 3 cosas para mirar, una barra por variable</span></span></div>
+              <div class="pr-pie"><button class="mas" type="button">Ver y editar</button><button class="btn fantasma" type="button">Descartar</button><button class="btn primario" type="button">Guardar</button></div>
+            </div>
+          </div>
+          <div class="campo">Escribile a Clara…</div>
+        </div>
+        <div class="pc"><span class="mas"><b>+</b> No hay botón que buscar: Clara ya propone skills, hoy te llegan solo como aviso «te necesita».</span><span class="menos"><b>−</b> Depende de que Clara se dé cuenta. Es el cambio más grande: mostrar sus propuestas de skill dentro de la charla.</span></div>
+      </div>
+
+      <div class="opcion">
+        <div class="opcion-cab"><span class="letra">D</span><h3>En un menú «⋯» de la charla</h3></div>
+        <div class="marco">
+          <div class="m-cab"><span class="tit">Informe de Cloudflare <svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span><span class="esp"></span><button class="ib marca-nuevo" type="button" id="mas-menu" aria-expanded="true" aria-label="Más acciones de esta charla"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" style="stroke-width:3"/></svg></button></div>
+          <div class="menu" id="menu-charla">
+            <button class="op" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Cambiarle el nombre</button>
+            <button class="op" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg>Sacar tareas</button>
+            <button class="op" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6"/></svg>Convertir en skill</button>
+            <div class="sep-op"></div>
+            <button class="op" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Charla nueva</button>
+          </div>
+          <div class="m-cuerpo" style="min-height:240px">
+            <div class="burbuja mia">Perfecto, siempre así.</div>
+            <div class="burbuja">Anotado.</div>
+          </div>
+          <div class="campo">Escribile a Clara…</div>
+        </div>
+        <div class="pc"><span class="mas"><b>+</b> Siempre a mano, sin ocupar lugar. Junta las acciones sobre la charla actual.</span><span class="menos"><b>−</b> Es lo más escondido. Hoy no existe ese menú; renombrar y borrar no están en la app, así que quedaría con pocas cosas.</span></div>
+      </div>
+    </div>
+    <div class="recom"><b>Lo que haría:</b> A más B. La sugerencia la ofrece en el momento justo y la ficha deja pedirla cuando quieras. C sirve como paso siguiente, cuando las propuestas de Clara pasen a la charla. D solo si aparecen más acciones sobre la charla.</div>
+  </section>
+
+  <!-- ============ 3. lista de charlas ============ -->
+  <section class="parte" id="charlas">
+    <h2>La lista de charlas</h2>
+    <p class="que">Hoy cada fila repite el mismo ícono, «Nota de voz:» se come la mitad del título, la segunda línea corta una respuesta por la mitad y no hay forma de ver de un vistazo cuál te espera. La propuesta agrupa por día, saca el ícono, marca la nota de voz con un micrófono chico y muestra el estado. La segunda versión es más corta: un renglón por charla.</p>
+    <div class="fila">
+      <div class="opcion" style="flex:1 1 300px">
+        <div class="opcion-cab"><span class="v queda">Hoy</span></div>
+        <div class="marco lista">
+          <div class="m-cab"><span class="tit">Charlas</span></div>
+          <div class="buscar"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Buscar en sus charlas</div>
+          <div class="m-cuerpo" id="hoy-lista"></div>
+        </div>
+      </div>
+      <div class="opcion" style="flex:1 1 300px">
+        <div class="opcion-cab"><span class="letra">1</span><h3>Por día, con estado</h3></div>
+        <div class="marco lista">
+          <div class="m-cab"><span class="tit">Charlas</span><span class="esp"></span><button class="btn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva</button></div>
+          <div class="buscar"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Buscar en sus charlas</div>
+          <div class="m-cuerpo" data-lista></div>
+        </div>
+      </div>
+      <div class="opcion" style="flex:1 1 300px">
+        <div class="opcion-cab"><span class="letra">2</span><h3>Igual, un renglón por charla</h3></div>
+        <div class="marco lista compacta">
+          <div class="m-cab"><span class="tit">Charlas</span><span class="esp"></span><button class="btn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva</button></div>
+          <div class="buscar"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Buscar en sus charlas</div>
+          <div class="m-cuerpo" data-lista></div>
+        </div>
+      </div>
+    </div>
+    <div class="regla">
+      <p><b>Grupos por día</b>Hoy, Ayer, Esta semana, Antes. La hora va solo en las de hoy; en las demás, el día.</p>
+      <p><b>Estado a la vista</b>«Te espera» si tiene propuestas sin decidir; «Trabajando» si Clara está respondiendo ahí. Es lo mismo que ya sabe la charla.</p>
+      <p><b>Nota de voz como ícono</b>El micrófono reemplaza al texto «Nota de voz:», así el título entra.</p>
+      <p><b>Títulos mejores, aparte</b>Hoy el título es tu primer mensaje, con errores de tipeo incluidos. Que Clara le ponga un nombre corto a cada charla es un cambio del lado del servidor; se puede hacer después y la lista ya queda preparada.</p>
+    </div>
+  </section>
+
+  <!-- ============ 4. la rayita ============ -->
+  <section class="parte" id="rayita">
+    <h2>La rayita del costado, en toda la app</h2>
+    <p class="que">La raya de color a la izquierda aparece en cuatro lugares y en todos dice de qué tipo es la cosa o en qué estado está. Se va de los cuatro, y ese dato pasa a un ícono con fondo de color o a una etiqueta de estado, que se leen sin tener que aprender qué significa cada color.</p>
+
+    <div class="caso"><h3>Tarjetas en la charla y en Bandeja <small>tarjetas.css</small></h3>
+      <div class="par">
+        <div><small>Hoy</small>
+          <div class="tj-v"><div class="cab">Propuestas para la oficina · 2<span>Te espera</span></div><div class="cu">Juli · Informe quincenal de Cloudflare</div><div class="pie"><button class="btn fantasma" type="button">Descartar</button><button class="btn primario" type="button">Aprobar las 2</button></div></div>
+        </div>
+        <div><small>Propuesta</small>
+          <div class="pr"><div class="pr-cab"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg>Clara propone 2 cambios</div>
+            <div class="pr-fila"><span class="ico crea"><svg class="i" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span><span class="pr-txt"><b>Juli</b><span>Agente nuevo · Revisa Cloudflare</span></span></div>
+            <div class="pr-pie"><button class="btn fantasma" type="button">Descartar</button><button class="btn primario" type="button">Aprobar las 2</button></div></div>
+        </div>
+      </div>
+      <p class="que" style="font-size:12.5px;color:var(--suave)">Cada tipo conserva su color en el ícono: delegación en ocre, calendario en azul, flujo en verde, cambios en la oficina en turquesa, pregunta en gris.</p>
+    </div>
+
+    <div class="caso"><h3>Pedido de permiso <small>estilo.css · .permiso</small></h3>
+      <div class="par">
+        <div><small>Hoy</small>
+          <div class="c-permiso raya"><div class="cab"><span class="cara"></span><span class="t"><b>Juli necesita tu permiso</b><span>Leer la configuración de tu cuenta de Cloudflare</span></span></div><div class="acc"><button class="btn fantasma" type="button">No</button><button class="btn primario" type="button">Permitir</button></div></div>
+        </div>
+        <div><small>Propuesta</small>
+          <div class="c-permiso"><div class="cab"><span class="ico aviso"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/></svg></span><span class="t"><b>Juli necesita tu permiso</b><span>Leer la configuración de tu cuenta de Cloudflare</span></span></div><div class="acc"><button class="btn fantasma" type="button">No</button><button class="btn primario" type="button">Permitir</button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="caso"><h3>Bloques de la agenda en Trabajo <small>trabajo.css · .trab-blq</small></h3>
+      <div class="par">
+        <div><small>Hoy</small>
+          <div class="lista-blq">
+            <div class="blq raya" style="--r:var(--linea-fuerte)"><span class="h">08:00</span><span class="t">Informe quincenal de Cloudflare</span></div>
+            <div class="blq raya toca" style="--r:var(--aviso)"><span class="h">10:00</span><span class="t">Aprobar el pago del contador</span></div>
+            <div class="blq raya flujo"><span class="h">11:30</span><span class="t">Alta de proveedor · paso 2 de 3</span></div>
+            <div class="blq raya" style="--r:var(--peligro)"><span class="h">14:00</span><span class="t">Resumen de WhatsApp</span></div>
+          </div>
+        </div>
+        <div><small>Propuesta</small>
+          <div class="lista-blq">
+            <div class="blq"><span class="h">08:00</span><span class="t">Informe quincenal de Cloudflare</span></div>
+            <div class="blq"><span class="h">10:00</span><span class="t">Aprobar el pago del contador</span><span class="pill" style="background:var(--aviso-suave);color:var(--aviso)">Te toca</span></div>
+            <div class="blq"><span class="h">11:30</span><span class="t">Alta de proveedor · paso 2 de 3</span><span class="pill" style="background:var(--flujo-suave);color:var(--flujo)">Flujo</span></div>
+            <div class="blq"><span class="h">14:00</span><span class="t">Resumen de WhatsApp</span><span class="pill" style="background:var(--peligro-suave);color:var(--peligro)">Falló</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="que" style="font-size:12.5px;color:var(--suave)">El estado se lee en palabras. El fondo amarillo de «te toca» también se va: con la etiqueta alcanza.</p>
+    </div>
+
+    <div class="caso"><h3>Borradores del creador <small>creador.css · .tarjeta-borrador</small></h3>
+      <div class="par">
+        <div><small>Hoy</small>
+          <div class="borr raya" style="--r:var(--aviso)"><span class="t"><b>Tarea: Informe quincenal</b><span>Falta elegir el horario</span></span></div>
+          <div class="borr raya" style="--r:var(--ok)"><span class="t"><b>Agente: Juli</b><span>Lista para crear</span></span></div>
+        </div>
+        <div><small>Propuesta</small>
+          <div class="borr"><span class="t"><b>Tarea: Informe quincenal</b><span>Falta elegir el horario</span></span><span class="estado aviso">Borrador</span></div>
+          <div class="borr"><span class="t"><b>Agente: Juli</b><span>Lista para crear</span></span><span class="estado ok">Lista</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="caso"><h3>Lo que no es la rayita y se queda</h3>
+      <p class="que" style="font-size:13px;color:var(--suave)">Citas («quiero que se llame Juli»), «Consultó a…», los pasos de un flujo y las citas de texto llevan una línea fina y gris a la izquierda. Esa línea dice «esto es una cita» o «esto va adentro de lo de arriba», como en cualquier app de mensajes. No tiene color ni marca tipos, así que se queda.</p>
+      <div class="cita">quiero que se llame Juli</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var P = { charla: 'M4 5h16v11H8l-4 4z', mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4' };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; }
+  /* las charlas de la captura */
+  var HOY = [
+    ['quiero tener una persoan que revise y me de infor…', 'Listo, las dos tarjetas (Juli y su informe) están para que …', '33 min', 1],
+    ['Nota de voz: ¿Hay alguna acción que crees que pue…', 'Te dejé tres tarjetas para aprobar: 1. Tarea diaria a las 8:00…', '14 h'],
+    ['Podés leer tareas de Google tasks?', 'Sí, hay servidores MCP locales: corren en tu máquina y ha…', '18 h'],
+    ['Nota de voz: pedí que no ten un gasto de pollo comp…', 'Entonces te lo podés imprimir. Miré solo los resultados de …', '22 h'],
+    ['Podés hacer una tarea para mañana para buscar alter…', 'Listo, descartado. No quedó nada creado ni delegado.', '1 d'],
+    ['todas las cosas de plata, gastos y finanzas, derivalas …', 'Dejé propuesto el cambio en el perfil de Martín: ahora figur…', '1 d'],
+    ['Nota de voz: ¿Cómo encuentro dónde están las social…', 'Listo, le paso a Alberto los dos cambios: que las imágenes …', '1 d'],
+    ['Nota de voz: Podés crear tareas que se repiten en ca…', 'Desde esta charla no puedo programar un trabajo diario. S…', '2 d'],
+    ['Nota de voz: Quiero revisar si puedo hacer algún nive…', 'Sí, hay uno: «Desarrollo de una idea». Lucía (idea) → Marc…', '2 d'],
+    ['copie este skill de otro lugar, de una instalación de he…', 'Perfecto. Aprobala en la app y la skill queda activa desde el…', '2 d']
+  ];
+  document.getElementById('hoy-lista').innerHTML = HOY.map(function (c) {
+    return '<div class="lf' + (c[3] ? ' act' : '') + '">' + ic('charla') + '<span class="t"><b>' + c[0] + '</b><small>' + c[1] + '</small></span><em>' + c[2] + '</em></div>';
+  }).join('');
+  /* propuesta: [título, voz, resumen, cuándo, estado, activa] */
+  var NUEVA = [
+    ['Hoy', [
+      ['Quiero una persona que revise Cloudflare', 0, 'Clara: las dos tarjetas están para que decidas', '10:42', 'espera', 1],
+      ['¿Hay alguna acción que creas que puede servir?', 1, 'Clara: te dejé tres tarjetas para aprobar', '05:10', 'espera'],
+      ['¿Podés leer tareas de Google Tasks?', 0, 'Clara: sí, con un servidor MCP local', '01:30']
+    ]],
+    ['Ayer', [
+      ['Pedí que no carguen un gasto de pollo', 1, 'Clara: miré solo los resultados de …', 'ayer', 'trab'],
+      ['Tarea para mañana: buscar alternativas', 0, 'Clara: listo, descartado', 'ayer'],
+      ['Las cosas de plata, derivalas a Martín', 0, 'Clara: dejé propuesto el cambio en su perfil', 'ayer'],
+      ['¿Dónde están las redes sociales?', 1, 'Clara: le paso a Alberto los dos cambios', 'ayer']
+    ]],
+    ['Esta semana', [
+      ['¿Podés crear tareas que se repiten?', 1, 'Clara: desde acá no puedo programar un trabajo diario', 'vie'],
+      ['¿Puedo hacer algún nivel de revisión?', 1, 'Clara: sí, «Desarrollo de una idea»', 'vie'],
+      ['Copié esta skill de otra instalación', 0, 'Clara: aprobala y queda activa', 'jue']
+    ]]
+  ];
+  var ETQ = { espera: 'Te espera', trab: 'Trabajando' };
+  var html = NUEVA.map(function (g) {
+    return '<div class="grupo">' + g[0] + '</div>' + g[1].map(function (c) {
+      return '<button class="lp' + (c[5] ? ' act' : '') + '" type="button"><span class="t"><b>' + (c[1] ? ic('mic') : '') + '<span>' + c[0] + '</span></b><small>' + c[2] + '</small></span>' +
+        (c[4] ? '<span class="est ' + c[4] + '">' + ETQ[c[4]] + '</span>' : '<em>' + c[3] + '</em>') + '</button>';
+    }).join('');
+  }).join('') + '<button class="ver-mas" type="button">Ver las anteriores</button>';
+  document.querySelectorAll('[data-lista]').forEach(function (el) { el.innerHTML = html; });
+
+  /* B: elegir la charla */
+  var b = document.getElementById('desde-charla'), el = document.getElementById('elegir-charla');
+  b.addEventListener('click', function () { el.hidden = !el.hidden; b.setAttribute('aria-expanded', String(!el.hidden)); });
+  /* D: menú */
+  var m = document.getElementById('mas-menu'), menu = document.getElementById('menu-charla');
+  m.addEventListener('click', function () { menu.hidden = !menu.hidden; m.setAttribute('aria-expanded', String(!menu.hidden)); });
+
+  var tema = document.getElementById('tema');
+  tema.addEventListener('click', function () {
+    var osc = tema.getAttribute('aria-pressed') !== 'true';
+    tema.setAttribute('aria-pressed', String(osc));
+    document.documentElement.setAttribute('data-theme', osc ? 'dark' : 'light');
+  });
+})();
+</script>

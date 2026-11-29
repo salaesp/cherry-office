@@ -1,0 +1,223 @@
+<title>Archivo al costado</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: qué pasa con la charla cuando abrís un archivo (o la columna «te espera») en la compu. Hoy la ventana crece a
+   charla + detalles + archivo; si no entra al lado de la lista de personas, la lista se esconde y la ventana se pega a la
+   izquierda (nav.js acomodar, estilo.css [data-visor="junto"]). Propuesta: el archivo reemplaza a los detalles, la
+   ventana no salta y el archivo se puede agrandar. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --marca: #c2410c; --foco: rgba(29,29,31,.07); --piso: #e7c9a3; --piso-2: #d9b58a; --alfombra: #e58aa6;
+  --peligro: #b3362c; --peligro-suave: #f8e4e1; --aviso: #a46a12; --aviso-suave: #fbf2e2;
+  --sombra: 0 1px 2px rgba(20,18,15,.08), 0 10px 30px rgba(20,18,15,.16);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --foco: rgba(255,255,255,.09); --piso: #5a4632; --piso-2: #4c3a29; --alfombra: #7a3a50;
+  --peligro: #e0675d; --peligro-suave: #3a1f1c; --aviso: #e0a84a; --aviso-suave: #352a18;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --foco: rgba(255,255,255,.09); --piso: #5a4632; --piso-2: #4c3a29; --alfombra: #7a3a50;
+  --peligro: #e0675d; --peligro-suave: #3a1f1c; --aviso: #e0a84a; --aviso-suave: #352a18;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1180px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 24px; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.intro { color: var(--suave); max-width: 72ch; }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.barra button { font: inherit; font-size: 13px; height: 32px; padding: 0 13px; border-radius: 16px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.barra button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.barra .sep { flex: 1; }
+button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.alt { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.alt-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.etq { font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 12px; background: var(--linea-fuerte); color: var(--texto); }
+.alt.nueva .etq { background: var(--acento); color: var(--sobre-acento); }
+.que { color: var(--suave); max-width: 82ch; font-size: 13.5px; }
+.rueda { overflow-x: auto; padding-bottom: 6px; }
+.estado { font-size: 12.5px; color: var(--suave); }
+.estado b { color: var(--texto); }
+
+/* ---- la pantalla (1440 x 800 a escala .75) ---- */
+.pantalla { position: relative; width: 1080px; height: 600px; border-radius: 12px; overflow: hidden; border: 1px solid var(--linea);
+  background: repeating-linear-gradient(135deg, var(--piso) 0 18px, var(--piso-2) 18px 36px); }
+.pantalla::after { content: ""; position: absolute; right: 60px; bottom: 70px; width: 300px; height: 200px; background: var(--alfombra); transform: skewX(-30deg); opacity: .7; border-radius: 8px; }
+.ventana { position: absolute; top: 14px; bottom: 60px; display: flex; background: var(--panel); border-radius: 10px; box-shadow: var(--sombra); overflow: hidden; z-index: 1;
+  transition: left .28s ease, width .28s ease; }
+@media (prefers-reduced-motion: reduce) { .ventana { transition: none; } }
+.dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 330px; height: 38px; border-radius: 19px; background: var(--panel); box-shadow: var(--sombra); z-index: 2; }
+.col { min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--linea); }
+.col:first-child { border-left: 0; }
+.col-cab { display: flex; align-items: center; gap: 6px; padding: 10px 12px 8px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--linea); min-height: 40px; min-width: 0; }
+.col-cab span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.col-cuerpo { flex: 1; min-height: 0; overflow: hidden; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.gente { flex: 0 0 190px; background: var(--panel-2); }
+.per { display: flex; gap: 7px; align-items: center; padding: 5px; border-radius: 7px; font-size: 11.5px; min-width: 0; }
+.per.act { background: var(--foco); }
+.per i { width: 24px; height: 24px; border-radius: 6px; background: linear-gradient(135deg, #e9b48a, #c77f59); flex: none; }
+.per span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.charla { flex: 1 1 330px; }
+.charla.compacta { flex: 0 0 300px; }
+.burb { max-width: 85%; padding: 6px 10px; border-radius: 13px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 11.5px; line-height: 1.35; align-self: flex-start; }
+.burb.mia { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.chip-arch { align-self: flex-start; display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; font-family: inherit; }
+.chip-arch:hover { border-color: var(--texto); }
+.campo { margin: 0 10px 10px; border: 1px solid var(--linea-fuerte); border-radius: 16px; padding: 6px 12px; font-size: 11.5px; color: var(--tenue); }
+.det { flex: 0 0 220px; background: var(--panel-2); }
+.det small { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); font-weight: 600; margin-top: 4px; }
+.det .f { font-size: 11.5px; padding: 4px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.det .f.act { background: var(--foco); }
+.arch { flex: 1 1 420px; }
+.ib { width: 26px; height: 26px; border-radius: 50%; border: 0; background: transparent; color: var(--suave); display: inline-grid; place-items: center; cursor: pointer; padding: 0; flex: none; }
+.ib:hover { background: var(--foco); color: var(--texto); }
+.ib svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ib.marca-nuevo { box-shadow: 0 0 0 2px var(--marca); }
+.doc { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.doc h3 { margin: 0; font-size: 15px; }
+.doc .sub { font-size: 10.5px; color: var(--suave); }
+.doc .prob { display: flex; gap: 10px; border: 1px solid var(--linea); border-radius: 10px; padding: 10px; }
+.doc .sem { width: 20px; flex: none; display: flex; flex-direction: column; gap: 3px; background: var(--texto); border-radius: 10px; padding: 3px; }
+.doc .sem i { width: 14px; height: 14px; border-radius: 50%; background: #555; }
+.doc .sem i:first-child { background: #e0483e; }
+.doc .prob b { color: var(--peligro); font-size: 13px; display: block; }
+.doc .prob p { font-size: 11px; line-height: 1.4; }
+.doc .lin { height: 8px; border-radius: 4px; background: var(--linea); }
+.doc .lin.c { width: 70%; } .doc .lin.m { width: 85%; }
+.doc .caja { border: 1px solid var(--linea); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.doc .caja b { font-size: 12px; }
+.pie-arch { display: flex; gap: 6px; justify-content: flex-end; padding: 8px 10px; border-top: 1px solid var(--linea); }
+.pie-arch span { font-size: 11px; padding: 4px 9px; border: 1px solid var(--linea-fuerte); border-radius: 7px; }
+.pie-arch span:first-child { margin-right: auto; }
+.nota-salto { position: absolute; z-index: 3; left: 16px; bottom: 14px; max-width: 250px; background: var(--aviso-suave); color: var(--aviso); font-size: 12px; font-weight: 600; padding: 7px 10px; border-radius: 9px; box-shadow: var(--sombra); }
+.nota-salto[hidden] { display: none; }
+
+.cambios { margin: 20px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; max-width: 1000px; }
+.cambios li { min-width: 0; font-size: 13.5px; color: var(--suave); border-top: 1px solid var(--linea-fuerte); padding-top: 10px; }
+.cambios b { display: block; color: var(--texto); font-size: 14px; }
+</style>
+
+<div class="pagina">
+  <h1>Abrir un archivo sin que la charla cambie de lugar</h1>
+  <p class="intro">Las tres pantallas muestran el mismo momento: con el informe de Cloudflare abierto. Arriba, cómo queda hoy (la ventana salta y desaparece la lista de personas). Abajo, la propuesta y la propuesta con el archivo agrandado. Con «Cerrarlo» ves cómo estaba antes de abrirlo; en la charla, el archivo se vuelve a abrir tocándolo.</p>
+  <div class="barra">
+    <button type="button" id="abrir-todo">Abrir el archivo en las dos</button>
+    <button type="button" id="cerrar-todo">Cerrarlo en las dos</button>
+    <span class="sep"></span>
+    <button type="button" id="tema" aria-pressed="false">Oscuro</button>
+  </div>
+
+  <section class="alt hoy">
+    <div class="alt-cab"><span class="etq">Hoy</span><h2>Tres columnas y la ventana salta</h2></div>
+    <p class="estado" id="estado-hoy"></p>
+    <div class="rueda"><div class="pantalla" id="hoy"></div></div>
+  </section>
+
+  <section class="alt nueva">
+    <div class="alt-cab"><span class="etq">Propuesta</span><h2>El archivo toma el lugar de los detalles</h2></div>
+    <p class="que">La ventana crece solo hacia la derecha, desde donde estaba, y la lista de personas sigue ahí. Con el botón de agrandar, el archivo ocupa casi todo y la charla queda angosta al costado, para seguir escribiendo. Lo mismo vale para la columna «te espera».</p>
+    <p class="estado" id="estado-nueva"></p>
+    <div class="rueda"><div class="pantalla" id="nueva"></div></div>
+  </section>
+
+  <section class="alt nueva">
+    <div class="alt-cab"><span class="etq">Propuesta</span><h2>Con el archivo agrandado</h2></div>
+    <p class="que">Lo mismo después de tocar el botón de agrandar (arriba a la derecha del archivo). La charla queda angosta para seguir escribiendo; otro toque vuelve a la pantalla de arriba.</p>
+    <div class="rueda"><div class="pantalla" id="grande"></div></div>
+  </section>
+
+  <ul class="cambios">
+    <li><b>Nunca tres columnas</b>El archivo reemplaza a los detalles. Al cerrarlo, los detalles vuelven. Hoy eso pasa solo cuando no entra; sería siempre.</li>
+    <li><b>La ventana no salta</b>Crece hacia la derecha sin moverse ni esconder la lista de personas. Si la pantalla es muy chica y no entra, la lista se pliega como hoy, pero la ventana queda en su lugar.</li>
+    <li><b>Agrandar el archivo</b>Un botón en la cabecera del archivo. La ventana usa toda la pantalla, la lista de personas se pliega, la charla queda angosta y el archivo usa el resto. Otro toque lo devuelve. Es el único caso en que la ventana se mueve, y lo pedís vos.</li>
+    <li><b>La barra de arriba siempre a la vista</b>Hoy, si moviste la ventana arrastrándola y después abrís un archivo, el corrimiento sigue aplicado cuando la ventana se pega a la izquierda: queda corrida fuera de la pantalla y se pierden la barra y el botón de cerrar. Al cambiar de tamaño, la ventana se vuelve a acomodar para que la barra entre entera.</li>
+    <li><b>La charla se sigue viendo igual</b>Mismo ancho de charla con o sin archivo, salvo cuando lo agrandás vos.</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+  var I = {
+    atras: 'M15 6l-6 6 6 6', cerrar: 'M6 6l12 12M18 6L6 18',
+    agrandar: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7', doc: 'M7 3h7l4 4v14H7zM14 3v4h4', achicar: 'M4 10h6V4M20 14h-6v6M10 10L3 3M14 14l7 7'
+  };
+  function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + I[n] + '"/></svg>'; }
+  function gente() {
+    return '<div class="col gente"><div class="col-cab"><span>Personas</span></div><div class="col-cuerpo">' +
+      ['Vos', 'Clara', 'Juli', 'Martín', 'Sofía'].map(function (n) { return '<div class="per' + (n === 'Juli' ? ' act' : '') + '"><i></i><span>' + n + '</span></div>'; }).join('') + '</div></div>';
+  }
+  function charla(compacta) {
+    return '<div class="col charla' + (compacta ? ' compacta' : '') + '"><div class="col-cab"><span>Juli · Revisar Cloudflare</span></div><div class="col-cuerpo">' +
+      '<div class="burb mia">Fijate que te acabo de dar acceso a Cloudflare</div>' +
+      '<div class="burb">El acceso funciona. Semáforo: problema, por una sola app que se pasa de un límite.</div>' +
+      '<button class="chip-arch" type="button" data-abrir><span class="ib" style="width:16px;height:16px">' + ic('doc') + '</span>cloudflare-informe-2026-11-29.html</button>' +
+      '<div class="burb mia">¿Podrías armarme un informe de qué es lo que tarda más en finanzas-cherry?</div>' +
+      '<div class="burb">Voy a buscar qué datos hay por pedido.</div>' +
+      '</div><div class="campo">Escribile a Juli…</div></div>';
+  }
+  function detalles() {
+    return '<div class="col det"><div class="col-cab"><span>Detalles</span></div><div class="col-cuerpo">' +
+      '<small>Charlas</small><div class="f act">Revisar Cloudflare</div><small>Tareas</small><div class="f">Informe quincenal</div>' +
+      '<small>Archivos</small><div class="f">cloudflare-informe-…-con-datos.html</div><div class="f">cloudflare-informe-2026-11-29.html</div><small>Notas</small><div class="f">Último informe: n.º 2</div></div></div>';
+  }
+  function archivo(conAgrandar, grande) {
+    return '<div class="col arch"><div class="col-cab"><button class="ib" type="button" data-cerrar aria-label="Cerrar el archivo">' + ic('atras') + '</button><span>cloudflare-informe-2026-11-29-con-datos.html</span>' +
+      (conAgrandar ? '<button class="ib marca-nuevo" type="button" data-grande aria-label="' + (grande ? 'Achicar' : 'Agrandar') + ' el archivo">' + ic(grande ? 'achicar' : 'agrandar') + '</button>' : '') + '</div>' +
+      '<div class="col-cuerpo doc"><h3>Cloudflare: ¿seguimos dentro del plan gratis?</h3><div class="sub">Informe n.º 2 · 29/11/2026 · Solo lectura</div>' +
+      '<div class="prob"><div class="sem"><i></i><i></i><i></i></div><div><b>PROBLEMA</b><p>Una app (finanzas-cherry) se pasa del límite de tiempo de procesador. El resto está dentro del plan gratis.</p></div></div>' +
+      '<div class="caja"><b>Período que cubren los datos</b><div class="lin m"></div><div class="lin c"></div></div>' +
+      '<div class="caja"><b>3 cosas para mirar</b><div class="lin m"></div><div class="lin"></div><div class="lin c"></div></div></div>' +
+      '<div class="pie-arch"><span>Ver código</span><span>Recargar</span><span>Copiar</span><span>Descargar</span></div></div>';
+  }
+  /* medidas en px de la pantalla a escala (1080 de ancho) */
+  var W = 1080, GENTE = 190, CHARLA = 330, DET = 220, ARCH = 420;
+  function pintarHoy(st) {
+    var el = document.getElementById('hoy'), abierta = st.abierto;
+    var w = abierta ? CHARLA + DET + ARCH : GENTE + CHARLA + DET;
+    var left = abierta ? 8 : Math.round((W - w) / 2) - 60;
+    el.innerHTML = '<div class="ventana" style="left:' + left + 'px;width:' + w + 'px">' + (abierta ? '' : gente()) + charla() + detalles() + (abierta ? archivo(false) : '') + '</div>' +
+      '<div class="nota-salto"' + (abierta ? '' : ' hidden') + '>La lista de personas se escondió y la ventana se pegó a la izquierda</div><div class="dock"></div>';
+    document.getElementById('estado-hoy').innerHTML = abierta ? '<b>Con el archivo:</b> charla, detalles y archivo; sin la lista de personas.' : '<b>Sin archivo:</b> personas, charla y detalles, centrado.';
+  }
+  function pintarNueva(st, donde) {
+    var el = document.getElementById(donde || 'nueva'), abierta = st.abierto, grande = abierta && st.grande;
+    var left = Math.round((W - (GENTE + CHARLA + DET)) / 2) - 60;
+    var w = !abierta ? GENTE + CHARLA + DET : GENTE + CHARLA + ARCH;
+    if (abierta && left + w > W - 8) w = W - 8 - left;
+    /* agrandado (lo pidió la persona): toda la pantalla, la lista de personas plegada y la charla angosta */
+    if (grande) { left = 8; w = W - 16; }
+    el.innerHTML = '<div class="ventana" style="left:' + left + 'px;width:' + w + 'px">' + (grande ? '' : gente()) + charla(grande) + (abierta ? archivo(true, grande) : detalles()) + '</div><div class="dock"></div>';
+    if (donde) return;
+    document.getElementById('estado-nueva').innerHTML = !abierta ? '<b>Sin archivo:</b> igual que hoy.' : grande ? '<b>Agrandado:</b> lo pediste vos. La ventana usa toda la pantalla, la lista de personas se pliega, la charla queda angosta y el archivo usa el resto.' : '<b>Con el archivo:</b> la ventana no se movió; el archivo está donde estaban los detalles.';
+  }
+  var hoy = { abierto: true }, nueva = { abierto: true, grande: false };
+  function todo() { pintarHoy(hoy); pintarNueva(nueva); }
+  pintarNueva({ abierto: true, grande: true }, 'grande');
+  todo();
+  document.getElementById('hoy').addEventListener('click', function (e) {
+    if (e.target.closest('[data-abrir]')) { hoy.abierto = true; pintarHoy(hoy); }
+    else if (e.target.closest('[data-cerrar]')) { hoy.abierto = false; pintarHoy(hoy); }
+  });
+  document.getElementById('nueva').addEventListener('click', function (e) {
+    if (e.target.closest('[data-abrir]')) { nueva.abierto = true; pintarNueva(nueva); }
+    else if (e.target.closest('[data-cerrar]')) { nueva.abierto = false; nueva.grande = false; pintarNueva(nueva); }
+    else if (e.target.closest('[data-grande]')) { nueva.grande = !nueva.grande; pintarNueva(nueva); }
+  });
+  document.getElementById('abrir-todo').addEventListener('click', function () { hoy.abierto = nueva.abierto = true; todo(); });
+  document.getElementById('cerrar-todo').addEventListener('click', function () { hoy.abierto = nueva.abierto = false; nueva.grande = false; todo(); });
+  var tema = document.getElementById('tema');
+  tema.addEventListener('click', function () {
+    var osc = tema.getAttribute('aria-pressed') !== 'true';
+    tema.setAttribute('aria-pressed', String(osc));
+    document.documentElement.setAttribute('data-theme', osc ? 'dark' : 'light');
+  });
+})();
+</script>

@@ -15,6 +15,7 @@ repiten o se apartan, y cómo se arreglan. Al final, la propuesta para reestruct
 | Archivos | `App.Adjuntos.chips(rutas)`: nombre + miniatura, ruta en el title | base.js:600 |
 | Estado vacío con acción | `.nav-vacio` (icono, título, texto, botón) | nav.js:100 |
 | Modal | `App.hoja` + `.hoja-cab/.hoja-cuerpo/.hoja-pie` | base.js:184 |
+| Tipo o estado de una tarjeta o bloque | ícono con el fondo del color del tipo (`.tj-ico`, `.tb-icono`, `App.Tareas.marca`) y una insignia con palabras para el estado. **Sin raya de color al costado** (`border-left`): se sacó de toda la app en noviembre 2026 (bocetos/barrido-charla.html). La línea gris fina de una cita o de algo anidado (`.tb-origen`, `.consulta`, pasos) no es esto y queda | tarjetas.css, trabajo.css, creador.css |
 
 ## 2. Dónde se repiten o se apartan
 

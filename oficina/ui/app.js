@@ -582,6 +582,17 @@
       if (nl !== r.left || nt !== r.top) poner(ox + nl - r.left, oy + nt - r.top);
     }
     window.addEventListener('resize', limitar);
+    /* nav.js acomodar, cada vez que la ventana cambia de forma: pegada al riel vuelve a su lugar; flotando, queda a la vista */
+    App.ajustarVentana = function (pegada) {
+      if (pegada) { if (ox || oy) poner(0, 0); return; }
+      if (!ox && !oy) return;
+      /* flotando: entera adentro de la vista (no solo un pedazo, como al arrastrar), así la barra y la × se ven */
+      var r = ven.getBoundingClientRect(), v = ven.parentNode.getBoundingClientRect();
+      if (!r.width) return;
+      var nl = r.width >= v.width ? v.left : Math.max(v.left, Math.min(v.right - r.width, r.left));
+      var nt = Math.max(v.top, Math.min(v.bottom - barra.offsetHeight, r.top));
+      if (nl !== r.left || nt !== r.top) poner(ox + nl - r.left, oy + nt - r.top);
+    };
     barra.addEventListener('dblclick', function (e) { if (!e.target.closest('button, a, input')) poner(0, 0); });
     barra.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || e.target.closest('button, a, input')) return;

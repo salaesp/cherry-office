@@ -106,7 +106,7 @@
 .trab-hora.pasada .trab-hora-n { opacity: .55; }
 .trab-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 5px 0 6px; display: flex; flex-direction: column; gap: 5px; }
 
-.trab-blq { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; text-align: left; cursor: pointer; border-radius: 8px; padding: 6px 9px; background: var(--panel); border: 1px solid var(--linea); border-left: 3px solid var(--linea-fuerte); color: var(--texto); }
+.trab-blq { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; text-align: left; cursor: pointer; border-radius: 8px; padding: 6px 9px; background: var(--panel); border: 1px solid var(--linea); color: var(--texto); }
 .trab-blq:hover { border-color: var(--linea-fuerte); }
 .trab-blq .trab-tipo { width: 28px; height: 28px; border-radius: 7px; }
 .trab-blq .trab-tipo svg { width: 14px; height: 14px; }
@@ -115,12 +115,8 @@
 .trab-blq-tit { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trab-blq-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--suave); }
 .trab-blq-sub > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.trab-blq.flujo { background: var(--flujo-suave); border-color: transparent; border-left-color: var(--flujo); }
-.trab-blq.toca { background: var(--aviso-suave); border-left-color: var(--aviso); }
-.trab-blq.error { border-left-color: var(--peligro); }
-.trab-blq.permiso { border-left-color: var(--aviso); }
+/* el tipo y el estado van en el ícono y en la insignia (sin raya de color al costado: es así en toda la app) */
 .trab-blq.hecha, .trab-blq.pasada { opacity: .6; }
-.trab-blq.corriendo { border-left-color: var(--aviso); }
 
 .trab-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 6px 0 4px; }
 .trab-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }

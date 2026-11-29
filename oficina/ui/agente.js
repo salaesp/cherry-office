@@ -14,15 +14,10 @@
   /* un archivo abierto al costado de la charla, en vez de en una hoja flotante: {caja, obj}. Si entra va como tercera
      columna (charla · detalles · archivo); si no, ocupa el lugar de la columna de detalles */
   var visor = null;
-  var VISOR_MIN_ARCH = 680, VISOR_ANGOSTO = 360, OFICINA_MIN = 360;   // ancho mínimo del archivo (o de una columna de tarjetas, `angosto`) y franja de oficina que tiene que quedar a la vista
   function attrLado() { return lado === 'detalles' ? 'detalles' : 'ancho'; }
-  function pxVar(nombre, def) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(nombre)) || def; }
-  function visorJunto() {
-    var charla = pxVar('--charla', 440), det = lado === 'detalles' ? 290 : 400;
-    var VISOR_MIN = visor && visor.angosto ? VISOR_ANGOSTO : VISOR_MIN_ARCH;
-    var riel = App.dom.riel ? App.dom.riel.offsetWidth : 68, lista = pxVar('--lista', 284);
-    return window.innerWidth - riel - lista - (charla + det + VISOR_MIN) >= OFICINA_MIN;
-  }
+  /* un archivo (o la columna «te espera») va siempre en lugar de los detalles, nunca como tercera columna: así la ventana
+     crece poco y no salta (bocetos/archivo-al-costado.html). Al cerrarlo vuelven los detalles. */
+  function visorJunto() { return false; }
   function esCompu() { return !window.matchMedia('(max-width: 720px)').matches; }
   /* ¿se está mostrando esa parte de la ficha? (como pantalla en el celular, o en la columna del costado en la compu) */
   function viendo(p) { return pestana === p || (pestana === 'chat' && lado === p && (esCompu() || ladoMovil)); }
@@ -109,11 +104,22 @@
     }).catch(App.fallo);
   }
 
-  /* «Convertir en skill»: guarda lo que sirve de esta charla como skill propia del agente (skills-propias.js) */
-  function botonSkill(a, fantasma) {
-    if (!App.SkillsPropias) return null;
-    return h('button.btn.chico.convertir-skill.solo-compu' + (fantasma ? '.fantasma' : ''), { title: 'Guardar lo que sirve de esta charla como skill de ' + a.nombre + ', para la próxima vez',
-      onclick: function () { App.SkillsPropias.desdeCharla(a, sesiones[a.id]); } }, App.icono('libro'), 'Convertir en skill');
+  /* «⋯» de la barra de la charla: lo que se hace con la charla abierta (bocetos/barrido-charla.html, D). «Convertir en skill»
+     guarda lo que sirve como skill propia del agente (skills-propias.js); «Sacar tareas» repasa la charla (chat-tareas.js) */
+  function menuCharla(a) {
+    return h('button.btn.fantasma.icono.charla-mas', { type: 'button', title: 'Más acciones de esta charla', 'aria-label': 'Más acciones de esta charla', 'aria-haspopup': 'menu',
+      onclick: function (ev) {
+        var sid = sesiones[a.id], hay = !!sid && (chats[a.id] || []).some(function (m) { return m.r === 'u'; });
+        var antes = function (f) { return function () {
+          if (enCurso[a.id] || ajena(a.id)) { App.aviso('Esperá a que ' + a.nombre + ' termine de responder.'); return; }
+          if (!hay) { App.aviso('Charlá primero con ' + a.nombre + ': después se puede usar esto.'); return; }
+          f();
+        }; };
+        App.menu(ev.currentTarget, [
+          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
+          App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sid); }) } : null
+        ].filter(Boolean));
+      } }, App.icono('puntos'));
   }
 
   /* ---- enviar, cola y «Detener» ---- */
@@ -285,13 +291,48 @@
       cargadas[id] = sid;
     }).catch(function () { /* sin tarjetas: el chat se ve igual */ });
   }
-  function tarjetasEl(lista, id) {
-    return lista.map(function (x) {
+  /* `enCharla`: las que esperan llevan al lado un renglón que las reemplaza mientras la columna está abierta (el detalle va
+     en un solo lugar; bocetos/charla-mas-liviana.html). Lo cambia la clase .con-esperas de la charla (plegarEnCharla) */
+  function tarjetasEl(lista, id, enCharla) {
+    var out = [];
+    lista.forEach(function (x) {
       var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); } };
       var el = x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
-      if (el) el.setAttribute('data-clave', App.Tarjetas.clave(x));
-      return el;
+      if (!el) return;
+      var clave = App.Tarjetas.clave(x);
+      el.setAttribute('data-clave', clave);
+      out.push(el);
+      if (enCharla && App.Tarjetas.esperaTuya(x)) {
+        el.classList.add('tj-espera');
+        var n = App.Tarjetas.cuantas(x);
+        out.push(h('button.tj-renglon', { type: 'button', 'data-clave-renglon': clave, title: 'Está en la columna de la derecha', onclick: function () { verEnColumna(id, clave); } },
+          App.icono('chispa'), h('span', (n > 1 ? n + ' propuestas: ' : '') + App.Tarjetas.titulo(x)), h('small', n > 1 ? 'Te esperan' : 'Te espera')));
+      }
     });
+    return out;
+  }
+  /* con la columna abierta al lado de la charla, en la charla queda el renglón; si no, la tarjeta entera */
+  function plegarEnCharla(id) {
+    if (!id || id !== actual) return;
+    var e = esperas[id], on = !!(e && esperaVisible(e) && e.esVisor);
+    var ch = App.dom.derecho.querySelector('.chat');
+    if (ch && ch.classList.contains('con-esperas') !== on) {
+      /* al volver la tarjeta entera, si estabas abajo de todo, la charla baja para que no quede tapada por el campo */
+      var sc = ch.closest('.der-cuerpo'), abajo = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+      ch.classList.toggle('con-esperas', on);
+      if (!on && abajo) sc.scrollTop = sc.scrollHeight;
+    }
+    /* la lista de charlas marca «Te espera» en esta charla sin esperar a que se recargue */
+    if (App.Nav && App.Nav.marcarEspera && sesiones[id]) App.Nav.marcarEspera(sesiones[id], quePendientes(id).length > 0);
+  }
+  /* el renglón: marca la tarjeta en la columna (si se cerró mientras tanto, la vuelve a abrir) */
+  function verEnColumna(id, clave) {
+    var e = esperaDe(id);
+    if (!esperaVisible(e)) { abrirEsperas(id); if (!e.obj) return; }
+    var t = [].filter.call(e.obj.cuerpo.querySelectorAll('[data-clave]'), function (x) { return x.getAttribute('data-clave') === clave; })[0];
+    if (!t) return;
+    t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    t.classList.add('tj-brilla'); setTimeout(function () { t.classList.remove('tj-brilla'); }, 1400);
   }
   function todasLasTarjetas(id) {
     var todas = [];
@@ -329,6 +370,7 @@
     e.obj = null;
     if (o) o.cerrar();
     actualizarAvisos(id);
+    plegarEnCharla(id);
   }
   function alternarEsperas(id) {
     var e = esperaDe(id);
@@ -339,13 +381,14 @@
     if (esperaVisible(e) || !quePendientes(id).length) return;
     var o = null;
     var op = { titulo: txtEspera(cuantasEsperan(quePendientes(id))), sinPie: true, angosto: true, tituloCerrar: 'Cerrar la columna',
-      alCerrar: function () { if (e.obj === o) { e.obj = null; actualizarAvisos(id); } } };
+      alCerrar: function () { if (e.obj === o) { e.obj = null; actualizarAvisos(id); plegarEnCharla(id); } } };
     o = abrirVisor(op);
     e.esVisor = !!o;
     if (!o) o = App.hoja(op);
     e.obj = o;
     llenarEsperas(id);
     actualizarAvisos(id);
+    plegarEnCharla(id);
   }
   function llenarEsperas(id) {
     var e = esperaDe(id), pend = quePendientes(id);
@@ -353,23 +396,7 @@
     e.obj.titulo(txtEspera(cuantasEsperan(pend)));
     var cuerpo = App.vaciar(e.obj.cuerpo);
     cuerpo.classList.add('esperas-col');
-    App.add(cuerpo, h('div.ayuda.esperas-nota', 'Las propuestas de esta charla que esperan que decidas. También quedan en la charla, donde se propusieron.'));
-    pend.forEach(function (x) {
-      var el = tarjetasEl([x], id)[0];
-      if (!el) return;
-      var clave = App.Tarjetas.clave(x);
-      el.querySelector('.tj-cuerpo').appendChild(h('button.tj-ver.esperas-ir', { type: 'button', onclick: function () { irATarjeta(id, clave); } }, 'Ver en la charla'));
-      cuerpo.appendChild(el);
-    });
-  }
-  /* sube la charla hasta donde se propuso y la marca un momento */
-  function irATarjeta(id, clave) {
-    var e = esperaDe(id);
-    if (e.obj && !e.esVisor) cerrarEsperas(id);   // la hoja del celular tapa la charla
-    var t = [].filter.call(App.dom.derecho.querySelectorAll('.chat [data-clave]'), function (x) { return x.getAttribute('data-clave') === clave; })[0];
-    if (!t) return;
-    t.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    t.classList.add('tj-brilla'); setTimeout(function () { t.classList.remove('tj-brilla'); }, 1400);
+    App.add(cuerpo, tarjetasEl(pend, id));
   }
   /* en cada repintado: se abre sola con una propuesta nueva, se actualiza si está abierta y se cierra si no queda nada.
      Al abrir una charla, lo que ya esperaba no la abre, salvo lo que vino con la última respuesta */
@@ -390,6 +417,7 @@
     if (e.obj) llenarEsperas(id);
     else if (nueva) { abrirEsperas(id); return; }
     actualizarAvisos(id);
+    plegarEnCharla(id);
   }
   function hayVivas(id) {
     var todas = [].concat(sueltas[id] || []);
@@ -472,13 +500,28 @@
       if (cerrada) return; cerrada = true;
       if (visor && visor.obj === obj) { visor = null; pintarSoloLado(); }
       if (op.alCerrar) op.alCerrar();
+      plegarEnCharla(actual);
     }
-    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit,
+    /* agrandar: el archivo usa casi toda la pantalla y la charla queda angosta al costado (la lista de personas se pliega) */
+    var grandeBtn = op.angosto ? null : h('button.btn.fantasma.icono.visor-grande', { title: 'Agrandar el archivo', 'aria-pressed': 'false', onclick: function () {
+      if (!visor || visor.obj !== obj) return;
+      visor.grande = !visor.grande;
+      grandeBtn.setAttribute('aria-pressed', String(visor.grande));
+      grandeBtn.title = visor.grande ? 'Achicar el archivo' : 'Agrandar el archivo';
+      App.vaciar(grandeBtn).appendChild(App.icono(visor.grande ? 'achicar' : 'agrandar'));
+      App.dom.derecho.toggleAttribute('data-visor-grande', visor.grande);
+      /* al achicarlo vuelve a como estaba antes de agrandarlo (flotando o pegada al riel) */
+      if (visor.grande) visor.pegadaAntes = !App.dom.app.classList.contains('panel-flotante');
+      else if (visor.pegadaAntes) App.dom.app.classList.remove('panel-flotante');
+      if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
+    } }, App.icono('agrandar'));
+    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit, grandeBtn,
       h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar')));
     var caja = h('aside.relacionado.lado-visor', cab, cuerpo, op.sinPie ? null : pie);
     var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: cerrarVisor, titulo: function (t) { tit.textContent = t; tit.title = t; } };
     visor = { caja: caja, obj: obj, angosto: !!op.angosto };
     pintarSoloLado();
+    plegarEnCharla(actual);
     return obj;
   }
   /* celular: cierra la columna de detalles y vuelve a la charla. Con la ✕ (no por Atrás) saca también sus entradas del
@@ -508,7 +551,11 @@
     der.setAttribute('data-lado', attrLado());
     if (visor) der.setAttribute('data-visor', junto ? 'junto' : 'solo'); else der.removeAttribute('data-visor');
     der.toggleAttribute('data-visor-angosto', !!(visor && visor.angosto));
+    der.toggleAttribute('data-visor-grande', !!(visor && visor.grande));
     der.classList.toggle('lado-movil', !esCompu());
+    /* si otra cosa ocupó el lugar de la columna «te espera», la tarjeta vuelve a la charla */
+    plegarEnCharla(actual);
+    actualizarAvisos(actual);
   }
   /* celular: Atrás y Adelante entre la charla, los detalles y sus listas */
   window.addEventListener('popstate', function (e) {
@@ -645,11 +692,13 @@
     var a = App.agente(actual); if (!a) { cerrar(); return; }
     var d = App.depto(a.departamento);
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    var sub = h('div.sub', a.rol, d ? h('span.insignia', h('span.punto', { style: { background: d.color, marginRight: '5px' } }), d.nombre) : null,
-      (a.permisos || []).indexOf('coordinador') >= 0 ? h('span.insignia.coord', 'Coordinador/a') : null);
+    /* una sola insignia (el departamento); si coordina, va en el texto del rol */
+    var coord = (a.permisos || []).indexOf('coordinador') >= 0;
+    var sub = h('div.sub', (a.rol || '') + (coord ? (a.rol ? ' · ' : '') + 'Coordinador/a' : ''),
+      d ? h('span.insignia', h('span.punto', { style: { background: d.color, marginRight: '5px' } }), d.nombre) : null);
     var cerrarBtn = h('button.btn.fantasma.icono.cerrar-panel', { title: 'Cerrar', onclick: App.cerrarVentana }, App.icono('cerrar'));
     var der = App.dom.derecho;
-    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.classList.remove('lado-movil');
+    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
     if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
       /* compu: la charla con tres botones (lápiz: su ficha al costado · pin: dónde está en la oficina · cerrar) y, al
          costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */
@@ -663,8 +712,7 @@
             h('button.btn.fantasma.icono.solo-compu', { title: 'Ver dónde está ' + a.nombre + ' en la oficina', onclick: function () {
               if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } }, App.icono('pin')),
             /* cerrar no va acá: queda arriba a la derecha del todo, en la cabecera de la columna del costado */)),
-        h('div.charla-barra', tituloMenu(a), avisoEspera(a), chipContexto(a),
-          botonSkill(a, true)),
+        h('div.charla-barra', tituloMenu(a), avisoEspera(a), chipContexto(a), menuCharla(a)),
         cuerpo, pie);
       der.classList.add('con-relacionado');
       ponerColumnas(a);
@@ -686,11 +734,10 @@
           h('button.agente-toque', { title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos', onclick: verDet },
             App.retratoImg(a, 'retrato', 120),
             h('span.der-tit', h('span.agente-nombre', h('h2', a.nombre), App.icono('flecha')), sub, pista)),
-          h('div.der-acciones', avisoEspera(a), chipContexto(a),
-            botonSkill(a)),
+          h('div.der-acciones', avisoEspera(a), chipContexto(a)),
           cerrarBtn),
         filaCuentas(a),
-        h('div.charla-barra', tituloMenu(a)),
+        h('div.charla-barra', tituloMenu(a), menuCharla(a)),
         cuerpo, pie);
     } else if (pestana === 'chat') {
       App.add(App.vaciar(App.dom.derecho),
@@ -698,11 +745,10 @@
           h('button.agente-cara', { title: 'Ver la ficha de ' + a.nombre + ' (perfil, permisos, notas, tareas, archivos)', onclick: function () { irPestana('perfil'); } },
             App.retratoImg(a, 'retrato', 120), h('span.agente-lapiz', App.icono('lapiz'))),
           h('div.der-tit', h('h2', a.nombre), sub),
-          h('div.der-acciones', avisoEspera(a), chipContexto(a),
-            botonSkill(a)),
+          h('div.der-acciones', avisoEspera(a), chipContexto(a)),
           cerrarBtn),
         /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
-        h('div.charla-barra', tituloMenu(a)),
+        h('div.charla-barra', tituloMenu(a), menuCharla(a)),
         cuerpo, pie);
     } else {
       App.add(App.vaciar(App.dom.derecho),
@@ -741,7 +787,7 @@
     /* un solo botón grande (como WhatsApp): con la caja vacía graba un audio; con algo escrito o adjunto, envía */
     /* onmousedown sin default: tocarlo no le saca el foco al campo. Si no, en el celular el primer toque solo baja el
        teclado, la pantalla se acomoda, el botón se corre bajo el dedo y el «click» se pierde (había que tocar dos veces) */
-    var enviar = h('button.btn.primario.icono.redactar-accion', { title: 'Enviar (Enter)', onmousedown: function (e) { e.preventDefault(); }, onclick: function () { if (modoMic()) grabar(); else mandar(); } });
+    var enviar = h('button.btn.primario.icono.redactar-accion', { title: 'Enviar (Enter · Mayús+Enter para otra línea)', onmousedown: function (e) { e.preventDefault(); }, onclick: function () { if (modoMic()) grabar(); else mandar(); } });
     var parar = h('button.btn.peligro.icono.redactar-parar', { style: { display: 'none' }, onmousedown: function (e) { e.preventDefault(); }, onclick: function () { detener(a.id); } }, App.icono('parar'));
     var adj = App.Adjuntos({ alCambiar: function () { accion(); } });
     adj.zona(cuerpo); adj.zona(pie, txt);
@@ -769,7 +815,7 @@
       App.vaciar(enviar).appendChild(mic ? App.Grabadora.icono() : App.icono('flechaArriba'));
       enviar.classList.toggle('es-mic', mic);
       enviar.setAttribute('aria-label', mic ? 'Grabar un audio para ' + a.nombre : 'Enviar');
-      if (mic) enviar.title = 'Grabar un audio para ' + a.nombre; else if (enviar.title.indexOf('Grabar') === 0) enviar.title = 'Enviar (Enter)';
+      if (mic) enviar.title = 'Grabar un audio para ' + a.nombre; else if (enviar.title.indexOf('Grabar') === 0) enviar.title = 'Enviar (Enter · Mayús+Enter para otra línea)';
     }
     adj.boton.classList.add('fantasma');
     /* la píldora con el clip y el texto; al costado, Detener (si está trabajando) y el botón grande */
@@ -793,7 +839,8 @@
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
     App.add(pie, adj.lista, adj.error, adj.input, redactar,
-      h('div.pie-charla.solo-compu', selector, h('div.ayuda', 'Enter para enviar (con ' + a.nombre + ' trabajando, queda en cola) · Mayús+Enter para otra línea · arrastrá o pegá archivos')));
+      h('div.pie-charla.solo-compu', selector));
+    pie.classList.add('pie-chat');
 
     function render() {
       App.vaciar(lista); App.vaciar(sug);
@@ -823,10 +870,10 @@
           if (arch) burbuja.appendChild(arch);
           lista.appendChild(burbuja);
           if (m.consultas && m.consultas.length) lista.appendChild(bloqueConsultas(m.consultas));
-          if (m.tarjetas && m.tarjetas.length) App.add(lista, tarjetasEl(m.tarjetas, a.id));
+          if (m.tarjetas && m.tarjetas.length) App.add(lista, tarjetasEl(m.tarjetas, a.id, true));
         }
       });
-      if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id));
+      if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
       clearTimeout(sondeoTj);
       if (hayVivas(a.id)) sondeoTj = setTimeout(function () { if (lista.isConnected && actual === a.id) cargarTarjetas(a.id).then(function () { repintar(a.id); }); }, 3000);
@@ -857,14 +904,12 @@
       cuerpo.scrollTop = cuerpo.scrollHeight;
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
       var ocup = !!enCurso[a.id];
-      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter)';
+      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter · Mayús+Enter para otra línea)';
       txt.placeholder = mira ? 'Esperá a que termine…' : ocup ? 'Dejalo en cola…' : invitacion;
       parar.style.display = ocup ? '' : 'none';
       parar.disabled = !!cancelando[a.id];
       parar.title = cancelando[a.id] ? 'Deteniendo…' : 'Detener lo que está haciendo ' + a.nombre;
-      /* «Convertir en skill»: solo con una charla que tenga algo tuyo y sin respuesta en curso */
       var sinCharla = !!enCurso[a.id] || mira || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
-      App.dom.derecho.querySelectorAll('.convertir-skill').forEach(function (b) { b.disabled = sinCharla; });
       /* «Sacar tareas» ya no es un botón fijo: los agentes proponen tareas en la charla (proponer_tarea, delegar). Queda
          como sugerencia debajo de la última respuesta, para el repaso del final, cuando la charla ya tiene sustancia
          (3 idas y vueltas) y no hay nada en curso ni en cola. */
