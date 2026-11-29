@@ -24,9 +24,11 @@ App.Tarjetas = (function () {
   }
   function vigilarReloj() { if (!reloj) reloj = setInterval(tictac, 1000); setTimeout(tictac, 0); }
 
+  /* la cabecera: el ícono lleva el color del tipo (no hay raya al costado) y el estado va solo si no es «Te espera», que
+     ya lo dicen los botones y el aviso de la charla */
   function caja(clase, icono, cab, estado, cuerpo, botones) {
     return h('div.tj.' + clase,
-      h('div.tj-cab', App.icono(icono), h('span', cab), estado ? h('span.tj-est', estado) : null),
+      h('div.tj-cab', h('span.tj-ico', App.icono(icono)), h('span.tj-cab-txt', cab), estado && estado !== 'Te espera' ? h('span.tj-est', estado) : null),
       h('div.tj-cuerpo', cuerpo),
       botones && botones.length ? h('div.tj-pie', botones) : null);
   }
@@ -210,6 +212,15 @@ App.Tarjetas = (function () {
       .catch(function (e) { App.aviso(e.message, true); })
       .then(function () { if (op.alCambiar) op.alCambiar(); if (App.Actividad) setTimeout(App.Actividad.ya, 200); });
   }
+  /* «Agente nuevo · Revisa Cloudflare»: el tipo con la acción y el primer dato clave, en una línea */
+  function lineaCambio(r) {
+    var primero = r.campos[0], dato = '';
+    if (primero && primero.lastChild && primero.childNodes.length > 1) dato = primero.lastChild.textContent;
+    else if (primero) dato = primero.textContent;
+    dato = String(dato || '').replace(/\s+/g, ' ').trim();
+    if (dato.length > 90) dato = dato.slice(0, 89) + '…';
+    return [r.tipo + ' · ' + String(r.accion || '').toLowerCase(), dato].filter(Boolean).join(' · ');
+  }
   function cambios(lista, op) {
     op = op || {};
     var vivas = (lista || []).filter(function (t) { return t.estado !== 'descartada'; });
@@ -222,9 +233,9 @@ App.Tarjetas = (function () {
     var soloTareas = vivas.every(function (t) { return t.tipo === 'tarea'; });
     var cab = soloTareas
       ? (op.enBandeja ? nombre(op.agente) + (vivas.length === 1 ? ' te propone una tarea programada' : ' te propone tareas programadas')
-        : vivas.length === 1 ? 'Tarea programada' : 'Tareas programadas · ' + vivas.length)
+        : vivas.length === 1 ? 'Propone una tarea programada' : 'Propone ' + vivas.length + ' tareas programadas')
       : op.enBandeja ? nombre(op.agente) + ' te propone cambios en la oficina'
-      : vivas.length === 1 ? 'Propuesta para la oficina' : 'Propuestas para la oficina · ' + vivas.length;
+      : vivas.length === 1 ? 'Propone un cambio en la oficina' : 'Propone ' + vivas.length + ' cambios en la oficina';
     var estado = !pend.length ? (vivas.every(function (t) { return t.estado === 'creada'; }) ? 'Creado' : '')
       : borr.length ? (borr.length === 1 ? '1 con dudas' : borr.length + ' con dudas') : 'Te espera';
     var cuerpo = [];
@@ -239,24 +250,28 @@ App.Tarjetas = (function () {
       });
       vivas.forEach(function (t) { var q = quitaEl(t, resumenDe(t, vivas).titulo); if (q) cuerpo.push(q); });
     } else {
+      /* cada cambio es un renglón (nombre y una línea que lo resume); el detalle se abre al tocarlo. Un «modificar» viene
+         abierto, para ver antes de aprobar si se pierde algo; los avisos (se quita algo, error) se ven siempre */
       vivas.forEach(function (t) {
         var r = resumenDe(t, vivas);
-        cuerpo.push(h('div.tj-cambio',
-          h('div.tj-cambio-cab', App.icono(r.icono), h('span', r.accion + ' · ' + r.tipo), h('span.tj-cambio-est.' + t.estado, t.estado === 'lista' ? '' : r.estado)),
-          h('div.tj-tit', r.titulo),
-          /* un cambio muestra qué cambia (antes → ahora), para ver antes de aprobar si se pierde algo */
-          r.dif && r.dif.length ? h('div.tj-dif', h('b', 'Qué cambia'), r.dif.map(function (x) {
-            return h('div.tj-dif-fila', h('span.tj-dif-etq', x.etq), h('span.tj-dif-antes', recorte(x.antes)), h('span.tj-dif-flecha', '→'), h('span.tj-dif-ahora', recorte(x.ahora)));
-          })) : r.campos.length ? h('div.tj-cambio-campos', r.campos) : null,
-          quitaEl(t),
-          t.estado === 'error' && t.error ? h('div.tj-nota.error', t.error) : null,
-          t.origen ? h('blockquote.tb-origen', t.origen) : null));
+        var dif = r.dif && r.dif.length ? h('div.tj-dif', h('b', 'Qué cambia'), r.dif.map(function (x) {
+          return h('div.tj-dif-fila', h('span.tj-dif-etq', x.etq), h('span.tj-dif-antes', recorte(x.antes)), h('span.tj-dif-flecha', '→'), h('span.tj-dif-ahora', recorte(x.ahora)));
+        })) : null;
+        var det = dif || r.campos.length || t.origen ? h('div.tj-cambio-det', dif || (r.campos.length ? h('div.tj-cambio-campos', r.campos) : null),
+          t.origen ? h('blockquote.tb-origen', t.origen) : null) : null;
+        var fila = h('summary.tj-cambio-fila', h('span.tj-cambio-ico', App.icono(r.icono)),
+          h('span.tj-cambio-txt', h('b', r.titulo), h('span', lineaCambio(r))),
+          t.estado !== 'lista' ? h('span.tj-cambio-est.' + t.estado, r.estado) : null,
+          det ? App.icono('flecha') : null);
+        cuerpo.push(det ? h('details.tj-cambio', dif ? { open: true } : {}, fila, det) : h('div.tj-cambio.sin-det', fila),
+          quitaEl(t), t.estado === 'error' && t.error ? h('div.tj-nota.error', t.error) : null);
       });
     }
     var bs = [];
     if (op.enBandeja && op.session) bs.push(enlaceCharla({ agente: op.agente, session: op.session }));
-    if (pend.length) bs.push(boton(compacto ? 'Revisarlas en Propuestas' : 'Ver en Propuestas', compacto ? 'primario' : 'fantasma', abrirCreador));
-    else bs.push(boton('Ver en Propuestas', 'fantasma', abrirCreador));
+    /* a Propuestas se llega con un enlace chico; con dudas o muchas, revisarlas allá es lo principal */
+    if (pend.length && compacto) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
+    else bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
     if (pend.length && !compacto) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
     if (listas.length) {
       var txt = !compacto ? (listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length) : listas.length === 1 ? 'Aprobar la lista' : 'Aprobar las ' + listas.length + ' listas';

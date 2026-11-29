@@ -436,6 +436,7 @@ App.Nav = (function () {
      se ve al abrir su charla), y «Te pregunta» si tiene una pregunta abierta para vos. El punto de «sin leer» es el aviso
      de que respondió (avisos.js lo marca con .con-aviso). */
   var preguntan = {};
+  var esperanEn = {};   // sesión -> true si tiene algo que espera a la persona (para la lista de charlas)
   function pintarUltimos() {
     var eq = App.dom && App.dom.equipo; if (!eq || !sesiones) return;
     var ultima = {};
@@ -458,9 +459,12 @@ App.Nav = (function () {
   }
   function cargarPreguntas() {
     return api().get('/api/charlas/pendientes').then(function (r) {
-      preguntan = {};
-      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; });
+      preguntan = {}; esperanEn = {};
+      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; });
+      (r.acciones || []).forEach(function (x) { if (x.sid) esperanEn[x.sid] = true; });
+      (r.cambios || []).forEach(function (g) { if (g.session) esperanEn[g.session] = true; });
       pintarUltimos();
+      if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
     }).catch(function () {});
   }
   /* mandaste un mensaje: si es la primera de esa charla, va a la lista ya (con tu mensaje de título) */
@@ -476,6 +480,39 @@ App.Nav = (function () {
     var vz = App.Grabadora ? App.Grabadora.partir(t) : { voz: false, texto: t };
     if (vz.voz) return 'Nota de voz: ' + vz.texto.trim();
     return (t || '').trim() || 'Charla con archivos';
+  }
+  /* el título sin «Nota de voz:» (la nota de voz va como un micrófono chico al lado) */
+  function partesTitulo(s) {
+    var t = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(s.titulo || '').texto : s.titulo;
+    var vz = App.Grabadora ? App.Grabadora.partir(t) : { voz: false, texto: t };
+    return { voz: !!vz.voz, texto: String(vz.texto || '').trim() || 'Charla con archivos' };
+  }
+  /* cuándo, para la lista de charlas: la hora si es de hoy; si no, «ayer», el día de la semana o la fecha */
+  function cuandoCharla(ts) {
+    var d = new Date(ts * 1000), hoy = new Date();
+    var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
+    if (dias <= 0) return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    if (dias === 1) return 'ayer';
+    if (dias < 7) return d.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '');
+    var opc = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== hoy.getFullYear()) opc.year = 'numeric';
+    return d.toLocaleDateString('es-AR', opc).replace('.', '');
+  }
+  function grupoCharla(ts) {
+    var d = new Date(ts * 1000), hoy = new Date();
+    var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
+    return dias <= 0 ? 'Hoy' : dias === 1 ? 'Ayer' : dias < 7 ? 'Esta semana' : 'Antes';
+  }
+  /* una charla en la lista (bocetos/barrido-charla.html, 1): sin ícono, con el estado a la vista si lo tiene */
+  function filaLista(id, s, activa, conResumen) {
+    var a = App.agente(id), pt = partesTitulo(s);
+    var ult = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(s.ultimo || '').texto : s.ultimo;
+    var resumen = (s.de === 'u' ? 'Vos: ' : (a ? a.nombre + ': ' : '')) + String(ult || '').replace(/[*#`|>]/g, '').replace(/\s+/g, ' ').trim();
+    var trabajando = activa && App.Agente.ocupado && App.Agente.ocupado(id);
+    var lado = esperanEn[s.session] ? h('span.lc-est.espera', 'Te espera') : trabajando ? h('span.lc-est.trab', 'Trabajando')
+      : h('em.meta', s.ts ? cuandoCharla(s.ts) : '');
+    return h('button.lat-fila.charla.lc' + (activa ? '.act' : ''), { title: (pt.voz ? 'Nota de voz: ' : '') + pt.texto,
+      onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
+      h('span', h('b', pt.voz && App.Grabadora ? App.Grabadora.icono() : null, h('span', pt.texto)), conResumen && ult ? h('small', resumen) : null), lado);
   }
   function corto(ts) {
     var d = Date.now() / 1000 - ts;
@@ -610,10 +647,7 @@ App.Nav = (function () {
      (App.Agente.verLado), así la columna mide lo mismo con 3 cosas o con 300. --- */
   var MAX_LADO = 3;
   function charlasDe(id) { return (sesiones || []).filter(function (s) { return s.agente === id; }); }
-  function filaCharla(id, s, activa) {
-    return h('button.lat-fila.charla' + (activa ? '.act' : ''), { onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
-      App.icono('charla'), h('span', h('b', titulo(s)), h('small', activa ? 'abierta ahora' : corto(s.ts))));
-  }
+  function filaCharla(id, s, activa) { return filaLista(id, s, activa, false); }
   function relacionado(id) {
     var a = App.agente(id);
     var caja = h('div.lat-cuerpo');
@@ -634,7 +668,7 @@ App.Nav = (function () {
       var actualSid = App.Agente.sesion(id), ss = charlasDe(id);
       charlasN.textContent = sesiones ? String(ss.length) : '';
       var actual = ss.filter(function (s) { return s.session === actualSid; })[0];
-      if (!actual && App.Agente.actual() === id) charlas.appendChild(h('button.lat-fila.charla.act', { onclick: function () { App.Agente.alElegirCharla(); } }, App.icono('charla'), h('span', h('b', 'Charla nueva'), h('small', 'abierta ahora'))));
+      if (!actual && App.Agente.actual() === id) charlas.appendChild(h('button.lat-fila.charla.lc.act', { onclick: function () { App.Agente.alElegirCharla(); } }, h('span', h('b', h('span', 'Charla nueva'))), h('em.meta', 'ahora')));
       var vis = ss.slice(0, MAX_LADO + 1);
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { charlas.appendChild(filaCharla(id, s, s === actual)); });
@@ -725,10 +759,12 @@ App.Nav = (function () {
     var caja = h('div'), actualSid = App.Agente.sesion(id);
     var ss = charlasDe(id).filter(function (s) { return !q || (titulo(s) + ' ' + (s.ultimo || '')).toLowerCase().indexOf(q) >= 0; });
     if (!sesiones) { cargarSesiones().then(function () { App.Agente.repintarLado('charlas'); }); caja.appendChild(h('div.lat-vacio', '…')); return caja; }
+    /* agrupadas por día (Hoy, Ayer, Esta semana, Antes) */
+    var grupo = null;
     ss.forEach(function (s) {
-      var ult = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(s.ultimo || '').texto : s.ultimo;
-      caja.appendChild(h('button.lat-fila.charla' + (s.session === actualSid ? '.act' : ''), { onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
-        App.icono('charla'), h('span', h('b', titulo(s)), h('small', (s.de === 'u' ? 'Vos: ' : '') + (ult || '').replace(/[*#`|>]/g, ''))), h('em.meta', corto(s.ts))));
+      var g = s.ts ? grupoCharla(s.ts) : 'Antes';
+      if (g !== grupo) { grupo = g; caja.appendChild(h('div.lc-grupo', g)); }
+      caja.appendChild(filaLista(id, s, s.session === actualSid, true));
     });
     if (!ss.length) caja.appendChild(h('div.lat-vacio', q ? 'Nada con «' + q + '».' : 'Todavía no charlaron.'));
     return caja;

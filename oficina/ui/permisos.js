@@ -71,7 +71,7 @@ App.Permisos = (function () {
     }
     return h('div.permiso',
       h('div.permiso-cab', App.agente(p.agente) ? App.retratoImg(a, 'retrato-mini', 48) : null,
-        h('div', h('b', a.nombre), h('span', queQuiere(p)))),
+        h('div', h('b', a.nombre), h('span', queQuiere(p))), h('span.insignia.aviso', 'Espera tu permiso')),
       p.tarea ? h('div.permiso-desc', 'Tarea «' + p.tarea + '»: sigue cuando respondas.') : null,
       p.descripcion ? h('div.permiso-desc', p.descripcion) : null,
       h('code.permiso-det', p.detalle),
