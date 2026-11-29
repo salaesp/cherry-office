@@ -951,7 +951,7 @@
     }).catch(function (e) { App.vaciar(cont).appendChild(h('div.vacio', e.message)); });
   }
 
-  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp). Cada uno conserva los demás permisos
+  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
      y se guarda al tocarlo, con «Deshacer». */
   function seccionOficina(a) {
     var id = a.id;
@@ -967,7 +967,8 @@
     }
     return App.seccion('En la oficina', [
       fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.')]);
+      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › Redes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
+      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]);
   }
 
   /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que

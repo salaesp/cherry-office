@@ -43,6 +43,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
   si lo nombraste) y la tarjeta lo sigue: aprobás o pedís cambios ahí mismo, o se lo decís («aprobale el boceto»). Lo que
   cita de WhatsApp se ve tal cual es, y si se lo pasa a otro, la tarjeta muestra exactamente qué compartió. El micrófono
   flotante, con la cara de la secretaría, le habla siempre a ella: también anda en el celular.
+- **Instagram:** en Ajustes › Redes › Instagram pegás tu clave de [Apify](https://apify.com) (un servicio que lee Instagram por vos y cobra por uso: leer una cuenta con 12 publicaciones sale unos 3,5 centavos de dólar). El agente al que le prendas «Leer Instagram» lee cuentas públicas con sus métricas (reproducciones, alcance aproximado, interacción) y desarma reels: imágenes del arranque y de todo el reel y lo que se dice, para entender por qué uno funcionó más que otro. Para las imágenes hace falta ffmpeg instalado.
 - **Flujos:** procesos de varios pasos que pasan de agente en agente, con aprobaciones tuyas donde haga falta. Ves
   cada corrida en vivo y una pieza viaja por la maqueta. Un flujo puede **seguir con otro** al terminar («Al terminar,
   seguir con…»): arranca solo una corrida del segundo con lo último que se entregó, y los cambios del segundo valen
@@ -70,7 +71,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 | `android/` | App de Android: la oficina web del celular en Chrome (Trusted Web Activity), con widget de la secretaría y avisos como app. Ver [android/README.md](android/README.md). |
 | `desktop/` | La app de escritorio: carcasa Electron alrededor de `backend/` y `oficina/`. De acá salen el `.dmg` y el `.exe` de las releases. Ver [desktop/README.md](desktop/README.md). |
 | `docs/` | Planes de diseño, `aprendizajes.md` (cómo se comporta el `claude` real) y `caso-prospera/` (el texto con el que se prueba armar una oficina con el Creador). |
-| `tools/` | Utilidades sueltas (pruebas de concepto, como `whatsapp-spike/`). |
+| `tools/` | Utilidades sueltas (pruebas de concepto, como `whatsapp-spike/` e `instagram-spike/`). |
 | `bocetos/` | Pruebas de diseño que no forman parte de la app. `bocetos/pixel/` es el boceto del que salió la oficina pixel, con su renderizador de sprites a PNG. Ver [bocetos/pixel/README.md](bocetos/pixel/README.md). |
 
 ## Dónde está qué
@@ -86,6 +87,7 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 | Reuniones | `backend/src/reuniones.ts`, `oficina/ui/reunion.js` |
 | Tareas programadas | `backend/src/programador.ts`, `backend/src/tareas.ts`, `oficina/ui/tareas.js` |
 | Pasar trabajo, preguntar y audio en la charla (`delegar`, `preguntar`, micrófonos); flujos desde la charla y citas de WhatsApp | `backend/src/delegar.ts`, `backend/src/charla-flujos.ts`, `backend/src/citas-whatsapp.ts`, `backend/src/audio.ts`, `oficina/ui/tarjetas.js`, `oficina/ui/grabadora.js`, `oficina/ui/microfono.js` · API: [backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla](backend/API.md#pasar-trabajo-preguntar-y-hablar-por-audio-en-la-charla) · plan: [docs/plan-recados.md](docs/plan-recados.md) |
+| Instagram (Apify, `instagram_perfil`, `instagram_reels`) | `backend/src/instagram.ts`, `backend/src/instagram-puro.ts`, UI en `oficina/ui/instagram.js` · API: [backend/API.md#instagram](backend/API.md#instagram) · prueba de concepto: `tools/instagram-spike/` |
 | Navegación y rutas `#/…` de la UI | `oficina/ui/nav.js` |
 | Cómo se corre un agente (el motor: hoy Claude Code; plan de sumar OpenCode) | `backend/src/motor.ts`, `backend/src/motor-claude.ts`, `backend/src/claude-runner.ts`, argumentos en `backend/src/permisos.ts` · [docs/plan-motores.md](docs/plan-motores.md) |
 
