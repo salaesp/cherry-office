@@ -2,8 +2,8 @@
    espera, quién está trabajando y lo que viene más tarde. Es lo mismo que la Bandeja (parte.js: /api/parte y
    /api/charlas/pendientes), con las mismas secciones en el mismo orden, resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
    Desde ANCHO px de vista aparece abierta (o como la dejaste); se pliega a una píldora horizontal arriba a la derecha («Hoy», lo que espera y una
-   flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). Entre MINIMO y ANCHO queda
-   siempre la píldora (así «Hoy» no desaparece de arriba a la derecha): al tocarla se despliega encima, sin correr la
+   flechita para abajo) que al tocarla se despliega hacia abajo (se recuerda en localStorage). Más angosta que ANCHO
+   (hasta la versión de celular, 720 px) queda siempre la píldora (así «Hoy» no desaparece de arriba a la derecha): al tocarla se despliega encima, sin correr la
    ventana, y se vuelve a plegar al tocar afuera o con Esc. En el celular no está.
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
 window.App = window.App || {};
@@ -11,7 +11,7 @@ App.Hoy = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var ANCHO = 1800;                 // px de vista desde donde puede quedar abierta al costado
-  var MINIMO = 1024;                // px de vista desde donde está (más chico: solo el botón Bandeja del dock)
+  var MINIMO = 721;                 // px de vista desde donde está: el mismo corte que el dock (dock.css); más chico es la versión de celular
   var ABIERTA = 340, FINA = 150, AIRE = 16;   // FINA: el ancho de la píldora plegada (dock.css .hoy-col.plegada)
   var CLAVE = 'oficina.hoy.plegada';
   var col = null, cuerpo = null, cab = null;
