@@ -116,7 +116,7 @@
           f();
         }; };
         App.menu(ev.currentTarget, [
-          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
+          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'dReloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
           App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sid); }) } : null
         ].filter(Boolean));
       } }, App.icono('puntos'));
@@ -296,7 +296,7 @@
   function tarjetasEl(lista, id, enCharla) {
     var out = [];
     lista.forEach(function (x) {
-      var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); } };
+      var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); }, corregir: function (ac) { corregir(id, ac); } };
       var el = x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
       if (!el) return;
       var clave = App.Tarjetas.clave(x);
@@ -310,6 +310,29 @@
       }
     });
     return out;
+  }
+  /* «Corregir» en una propuesta de acción: el campo queda con «Corregí la propuesta «…»: » para decir qué cambiar. Al
+     mandarlo (si el comienzo sigue ahí) la propuesta vieja se descarta: la rehace con lo que le dijiste */
+  var corrigiendo = {};
+  function corregir(id, ac) {
+    var txt = App.dom.derecho.querySelector('.redactar textarea.campo');
+    if (!txt || id !== actual) return;
+    var prefijo = 'Corregí la propuesta «' + ac.resumen + '»: ';
+    corrigiendo[id] = { ac: ac, prefijo: prefijo };
+    txt.value = prefijo;
+    txt.dispatchEvent(new Event('input'));
+    txt.focus();
+    txt.setSelectionRange(prefijo.length, prefijo.length);
+  }
+  function alMandarCorreccion(id, t) {
+    var c = corrigiendo[id];
+    if (!c) return;
+    delete corrigiendo[id];
+    if (t.indexOf(c.prefijo.trim()) !== 0 || t.length <= c.prefijo.trim().length || !c.ac.entrega) return;
+    api.post('/api/entregas/' + c.ac.entrega + '/descartar-accion').then(function () {
+      if (App.Actividad) App.Actividad.ya();
+      cargarTarjetas(id).then(function () { repintar(id); });
+    }).catch(function () { /* queda pendiente: se descarta a mano */ });
   }
   /* con la columna abierta al lado de la charla, en la charla queda el renglón; si no, la tarjeta entera */
   function plegarEnCharla(id) {
@@ -700,15 +723,17 @@
     var der = App.dom.derecho;
     der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
     if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
-      /* compu: la charla con tres botones (lápiz: su ficha al costado · pin: dónde está en la oficina · cerrar) y, al
+      /* compu: la charla con su foto (tocándola, su ficha al costado), el pin (dónde está en la oficina) y, al
          costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */
       App.add(App.vaciar(der),
         h('div.der-cab.agente-cab',
-          App.retratoImg(a, 'retrato', 120),
+          /* la foto es el botón para editarlo: perfil, apariencia y permisos al costado (el lapicito aparece encima) */
+          h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
+              'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
+              onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
+            App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz'))),
           h('div.der-tit', h('h2', a.nombre), sub),
           h('div.der-acciones.agente-herr',
-            h('button.btn.fantasma.icono.agente-lapiz-btn.solo-compu', { title: 'Perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
-              onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } }, App.icono('lapiz')),
             h('button.btn.fantasma.icono.solo-compu', { title: 'Ver dónde está ' + a.nombre + ' en la oficina', onclick: function () {
               if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } }, App.icono('pin')),
             /* cerrar no va acá: queda arriba a la derecha del todo, en la cabecera de la columna del costado */)),
@@ -916,8 +941,10 @@
       var idas = msgs.filter(function (m) { return m.r === 'u'; }).length;
       if (!sinCharla && idas >= 3 && !(colas[a.id] || []).length) {
         sug.appendChild(h('button.chip.sug-tareas', { title: 'Repasar la charla y convertir lo pendiente en tareas (para ' + a.nombre + ' o para otros)',
-          onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('reloj'), '¿Sacamos tareas de esta charla?'));
+          onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('dReloj'), '¿Sacamos tareas de esta charla?'));
       }
+      /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
+      cuerpo.scrollTop = cuerpo.scrollHeight;
     }
 
     var leyendo = false;
@@ -930,6 +957,7 @@
         guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);
       }
       var id = a.id, nombres = adj.nombres(), eleccion = selector.valor(), sesion = sesiones[a.id];
+      alMandarCorreccion(id, t);
       avisoVisto[sesion] = true;   // seguiste en esta charla: el aviso de «charla vieja» no vuelve
       leyendo = true;
       adj.leer().then(function (archivos) {

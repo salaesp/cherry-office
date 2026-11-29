@@ -27,9 +27,9 @@ App.SkillsPropias = (function () {
           marca: 'chispa', clase: 'skill-propuesta',
           titulo: (p.cambio ? 'Propone mejorar «' : 'Propone «') + p.nombre + '»',
           sub: p.motivo || p.descripcion,
-          principal: h('button.btn.chico.primario', { onclick: function () { editor(a, p, { propuesta: p, alGuardar: pintar }); } }, 'Revisar'),
+          principal: h('button.btn.chico.primario', { onclick: function () { editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: pintar }); } }, 'Revisar'),
           mas: [{ texto: 'Descartar', icono: 'cerrar', peligro: true, accion: function () { descartar(a, p).then(function (r2) { if (r2) pintar(r2); }); } }],
-          alTocar: function () { editor(a, p, { propuesta: p, alGuardar: pintar }); },
+          alTocar: function () { editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: pintar }); },
         }));
       });
       skills.forEach(function (s) {
@@ -66,6 +66,135 @@ App.SkillsPropias = (function () {
     return api.del(url(a.id, 'propuestas-skill/' + encodeURIComponent(p.id))).then(function (r) { App.aviso('Propuesta descartada.'); return r; }).catch(function (e) { App.fallo(e); return null; });
   }
 
+  /* La skill que una propuesta de cambio reescribe (del listado de la ficha). */
+  function actualDe(r, p) {
+    return p && p.cambio ? ((r && r.skills) || []).filter(function (x) { return x.nombre === p.nombre; })[0] || null : null;
+  }
+
+  /* ---------- Comparar la skill de hoy con la propuesta ----------
+     Como un PR pero para leer sin saber de código: en rojo lo que sale, en verde lo que entra, y lo que queda igual
+     plegado. Una línea retocada se muestra como «antes / ahora» con las palabras que cambian marcadas. */
+
+  /* Diferencia mínima (LCS) entre dos listas: [{t:'=',a,b} | {t:'-',a} | {t:'+',b}] */
+  function diferencia(A, B) {
+    var ini = 0, finA = A.length, finB = B.length;
+    while (ini < finA && ini < finB && A[ini] === B[ini]) ini++;
+    while (finA > ini && finB > ini && A[finA - 1] === B[finB - 1]) { finA--; finB--; }
+    var n = finA - ini, m = finB - ini, i, j, ops = [];
+    for (i = 0; i < ini; i++) ops.push({ t: '=', a: A[i], b: B[i] });
+    var L = new Array(n + 1);
+    for (i = 0; i <= n; i++) L[i] = new Uint32Array(m + 1);
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--)
+      L[i][j] = A[ini + i] === B[ini + j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    i = 0; j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && A[ini + i] === B[ini + j]) { ops.push({ t: '=', a: A[ini + i], b: B[ini + j] }); i++; j++; }
+      else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { ops.push({ t: '+', b: B[ini + j] }); j++; }
+      else { ops.push({ t: '-', a: A[ini + i] }); i++; }
+    }
+    for (i = finA; i < A.length; i++) ops.push({ t: '=', a: A[i], b: B[i - finA + finB] });
+    return ops;
+  }
+  function lineas(t) { t = String(t || '').replace(/\r\n?/g, '\n').replace(/\s+$/, ''); return t ? t.split('\n') : []; }
+  function palabras(t) { return String(t || '').split(/(\s+)/).filter(function (x) { return x !== ''; }); }
+
+  /* Las dos versiones de una línea retocada, con las palabras que salen y entran marcadas; null si casi no se parecen */
+  function retoque(antes, ahora) {
+    var ops = diferencia(palabras(antes), palabras(ahora)), igual = 0, total = 0;
+    ops.forEach(function (o) { var x = o.t === '+' ? o.b : o.a; if (/\S/.test(x)) { total++; if (o.t === '=') igual++; } });
+    if (!total || igual / total < 0.4) return null;
+    // cada lado como tramos {txt, marca}; un espacio entre dos palabras marcadas se marca también, así una frase
+    // cambiada se ve de corrido y no como palabras sueltas
+    var izq = [], der = [];
+    ops.forEach(function (o) {
+      if (o.t !== '+') izq.push({ txt: o.a, marca: o.t === '-' });
+      if (o.t !== '-') der.push({ txt: o.b, marca: o.t === '+' });
+    });
+    function lado(ts, etiqueta) {
+      ts.forEach(function (t, i) { if (!t.marca && !/\S/.test(t.txt) && ts[i - 1] && ts[i - 1].marca && ts[i + 1] && ts[i + 1].marca) t.unir = true; });
+      var el = h('span.dif-txt'), marca = null;
+      ts.forEach(function (t) {
+        if (t.marca || t.unir) { if (!marca) { marca = h(etiqueta); el.appendChild(marca); } marca.appendChild(document.createTextNode(t.txt)); }
+        else { marca = null; el.appendChild(document.createTextNode(t.txt)); }
+      });
+      return el;
+    }
+    return [lado(izq, 'del'), lado(der, 'ins')];
+  }
+
+  function fila(tipo, contenido) {
+    return h('div.dif-fila.' + tipo, h('span.dif-marca', { 'aria-label': tipo === 'sale' ? 'sale' : tipo === 'entra' ? 'entra' : '' }, tipo === 'sale' ? '−' : tipo === 'entra' ? '+' : ''),
+      typeof contenido === 'string' ? h('span.dif-txt', contenido || ' ') : contenido);
+  }
+
+  /* Bloque de diferencias de un texto. Devuelve {el, entran, salen, cambian} (sin contar renglones vacíos). */
+  function bloqueDif(antes, ahora) {
+    var ops = diferencia(lineas(antes), lineas(ahora));
+    var cuenta = { entran: 0, salen: 0, cambian: 0 }, el = h('div.dif');
+    var lleno = function (x) { return /\S/.test(x); };
+    var i = 0, filas = [];
+    while (i < ops.length) {
+      if (ops[i].t === '=') { filas.push({ igual: ops[i].a }); i++; continue; }
+      var sal = [], ent = [];
+      while (i < ops.length && ops[i].t !== '=') { if (ops[i].t === '-') sal.push(ops[i].a); else ent.push(ops[i].b); i++; }
+      var k = 0, par;
+      for (; k < Math.min(sal.length, ent.length); k++) {
+        if (lleno(sal[k]) && lleno(ent[k]) && (par = retoque(sal[k], ent[k]))) {
+          cuenta.cambian++;
+          filas.push({ el: fila('sale', par[0]) }, { el: fila('entra', par[1]) });
+        } else break;
+      }
+      sal.slice(k).forEach(function (x) { if (lleno(x)) cuenta.salen++; filas.push({ el: fila('sale', x) }); });
+      ent.slice(k).forEach(function (x) { if (lleno(x)) cuenta.entran++; filas.push({ el: fila('entra', x) }); });
+    }
+    // lo que queda igual: se ve una línea alrededor de cada cambio y el resto se pliega
+    var cerca = filas.map(function (f, n) { return !f.el && !!((filas[n - 1] && filas[n - 1].el) || (filas[n + 1] && filas[n + 1].el)); });
+    var n = 0;
+    while (n < filas.length) {
+      if (filas[n].el) { el.appendChild(filas[n].el); n++; continue; }
+      if (cerca[n]) { el.appendChild(fila('igual', filas[n].igual)); n++; continue; }
+      var desde = n;
+      while (n < filas.length && !filas[n].el && !cerca[n]) n++;
+      var tramo = filas.slice(desde, n).map(function (f) { return fila('igual', f.igual); });
+      if (tramo.length === 1) { el.appendChild(tramo[0]); continue; }
+      (function (tramo) {
+        var b = h('button.dif-plegado', { type: 'button' }, tramo.length + ' líneas iguales · ver');
+        b.addEventListener('click', function () { tramo.forEach(function (f) { el.insertBefore(f, b); }); b.remove(); });
+        el.appendChild(b);
+      })(tramo);
+    }
+    cuenta.el = el;
+    return cuenta;
+  }
+
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+  /* Toda la comparación: resumen arriba, después «Cuándo usarla» (si cambió) e «Instrucciones». */
+  function comparacion(antes, ahora) {
+    var descCambia = String(antes.descripcion || '').trim() !== String(ahora.descripcion || '').trim();
+    var ins = bloqueDif(antes.contenido, ahora.contenido);
+    var partes = [];
+    if (descCambia) partes.push('cambia cuándo usarla');
+    if (ins.entran) partes.push('agrega ' + plural(ins.entran, 'línea', 'líneas'));
+    if (ins.salen) partes.push('saca ' + plural(ins.salen, 'línea', 'líneas'));
+    if (ins.cambian) partes.push('retoca ' + plural(ins.cambian, 'línea', 'líneas'));
+    if (!partes.length) return h('div.dif-resumen', 'No cambia nada: queda igual a la que ya tiene.');
+    var texto = partes.join(', ');
+    var desc = null;
+    if (descCambia) {
+      var par = retoque(antes.descripcion, ahora.descripcion);
+      desc = h('div.dif-seccion', h('div.etiqueta-campo', 'Cuándo usarla'),
+        h('div.dif', par ? [fila('sale', par[0]), fila('entra', par[1])] : [fila('sale', antes.descripcion || ''), fila('entra', ahora.descripcion || '')]));
+    }
+    return [
+      h('div.dif-resumen', h('b', texto.charAt(0).toUpperCase() + texto.slice(1) + '.'),
+        h('span.dif-leyenda', h('span.dif-chip.sale', '− sale'), h('span.dif-chip.entra', '+ entra'))),
+      desc,
+      ins.entran || ins.salen || ins.cambian ? h('div.dif-seccion', h('div.etiqueta-campo', 'Instrucciones'), ins.el)
+        : h('div.dif-seccion', h('div.etiqueta-campo', 'Instrucciones'), h('div.ayuda', 'Quedan iguales.'))
+    ];
+  }
+
   /* Editor de una skill. `s`: {nombre, descripcion, contenido} o null (nueva).
      op: {existente?: true (se edita, el nombre queda), propuesta?: la propuesta que se revisa, deCharla?: true, alGuardar?(listado)} */
   function editor(a, s, op) {
@@ -82,14 +211,24 @@ App.SkillsPropias = (function () {
     var err = h('div.error-txt');
     function campo(etq, ayuda, control) { return h('div.fila-campo', h('label.etiqueta-campo', etq), ayuda ? h('div.ayuda', ayuda) : null, control); }
     var p = op.propuesta;
+    // una propuesta que mejora una skill que ya tiene: primero se ve qué entra y qué sale; «Texto completo» la edita
+    var actual = p && p.cambio ? op.actual : null;
+    var campos = h('div', campo('Nombre', op.existente ? null : 'En minúsculas, con guiones. No se puede cambiar después.', nombre),
+      campo('Cuándo usarla', a.nombre + ' ve esta frase en una lista y por ella decide si la abre: decí qué hace y cuándo.', desc),
+      campo('Instrucciones', 'Lo que tiene que saber o hacer, en markdown. Escribilas para alguien que no vio la charla.', cont));
+    var cambios = actual ? h('div.skill-cambios') : null;
+    function pintarCambios() { App.vaciar(cambios); App.add(cambios, comparacion(actual, { descripcion: desc.value, contenido: cont.value })); }
+    var vista = actual ? App.elegir({ forma: 'segmento', etiqueta: 'Cómo verla', valor: 'cambios',
+      opciones: [{ valor: 'cambios', titulo: 'Qué cambia' }, { valor: 'todo', titulo: 'Texto completo' }],
+      alCambiar: function (v) { if (v === 'cambios') pintarCambios(); cambios.hidden = v !== 'cambios'; campos.hidden = v === 'cambios'; } }) : null;
+    if (actual) { pintarCambios(); campos.hidden = true; }
     App.add(hj.cuerpo,
       p ? h('div.skill-aviso', h('b', a.nombre + (p.cambio ? ' propone mejorar una skill que ya tiene.' : ' propone guardar esta skill.')), p.motivo ? h('div', p.motivo) : null,
-        h('div.ayuda', 'Revisala y corregila si hace falta: recién al guardarla la va a tener.')) : null,
+        h('div.ayuda', actual ? 'Mirá qué entra y qué sale. Si querés corregir algo, tocá «Texto completo»: recién al aceptarla la va a tener.'
+          : 'Revisala y corregila si hace falta: recién al guardarla la va a tener.')) : null,
       op.deCharla ? h('div.skill-aviso', 'Borrador armado con la charla. Revisalo: recién al guardarlo ' + a.nombre + ' lo va a tener.') : null,
-      campo('Nombre', op.existente ? null : 'En minúsculas, con guiones. No se puede cambiar después.', nombre),
-      campo('Cuándo usarla', a.nombre + ' ve esta frase en una lista y por ella decide si la abre: decí qué hace y cuándo.', desc),
-      campo('Instrucciones', 'Lo que tiene que saber o hacer, en markdown. Escribilas para alguien que no vio la charla.', cont),
-      err);
+      vista ? h('div.skill-vista', vista) : null,
+      cambios, campos, err);
     var guardar = h('button.btn.primario', { onclick: enviar }, op.existente ? 'Guardar' : p ? (p.cambio ? 'Aceptar el cambio' : 'Aceptar y guardar') : 'Guardar skill');
     App.add(hj.pie,
       p ? h('button.btn.fantasma', { style: { marginRight: 'auto' }, onclick: function () { descartar(a, p).then(function (r) { if (r) { hj.cerrar(); if (op.alGuardar) op.alGuardar(r); } }); } }, 'Descartar') : null,
@@ -120,7 +259,7 @@ App.SkillsPropias = (function () {
     api.get(url(a.id)).then(function (r) {
       var p = (r.propuestas || []).filter(function (x) { return x.id === pid; })[0];
       if (!p) { App.aviso('Esa propuesta ya no está.'); return; }
-      editor(a, p, { propuesta: p, alGuardar: function () { refrescarFicha(a.id); } });
+      editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: function () { refrescarFicha(a.id); } });
     }).catch(App.fallo);
   }
 

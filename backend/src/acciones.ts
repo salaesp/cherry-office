@@ -36,6 +36,8 @@ export type AccionPropuesta = {
   origen?: string
   /** Lo que ya comprobó el agente («miré tu calendario: ese horario está libre»), si lo contó. */
   nota?: string
+  /** Cómo leer un cambio en una planilla (objeto JSON como texto: nombre, hoja, fila, columnas, antes), si el agente lo contó. */
+  planilla?: string
   creada: number
   actualizada: number
 }
@@ -47,15 +49,17 @@ export function accionJSON(a: AccionPropuesta): Obj {
   try { const d = JSON.parse(a.detalle); if (esObjeto(d)) detalle = d } catch {}
   let origen: unknown = null
   try { const d = a.origen ? JSON.parse(a.origen) : null; if (esObjeto(d)) origen = d } catch {}
+  let planilla: unknown = null
+  try { const d = a.planilla ? JSON.parse(a.planilla) : null; if (esObjeto(d)) planilla = d } catch {}
   return {
     id: a.id, agente: a.agente, sid: a.sid, herramienta: a.herramienta, resumen: a.resumen, detalle, estado: a.estado,
     creada: iso(a.creada), actualizada: iso(a.actualizada),
     entrega: a.entrega ?? null, resultado: a.resultado ?? null, ejecucion: a.ejecucion ?? null,
-    origen, nota: a.nota ?? null,
+    origen, nota: a.nota ?? null, planilla,
   }
 }
 
-const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,creada,actualizada'
+const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,creada,actualizada'
 
 function deFila(f: Fila): AccionPropuesta {
   const a: AccionPropuesta = {
@@ -67,6 +71,7 @@ function deFila(f: Fila): AccionPropuesta {
   if (f.ejecucion !== null && f.ejecucion !== undefined) a.ejecucion = num(f.ejecucion)
   if (f.origen !== null && f.origen !== undefined && txt(f.origen) !== '') a.origen = txt(f.origen)
   if (f.nota !== null && f.nota !== undefined && txt(f.nota) !== '') a.nota = txt(f.nota)
+  if (f.planilla !== null && f.planilla !== undefined && txt(f.planilla) !== '') a.planilla = txt(f.planilla)
   return a
 }
 
@@ -89,20 +94,20 @@ export class AccionesStore {
     CREATE INDEX IF NOT EXISTS acciones_entrega ON acciones(entrega);
     `)
     if (this.columnasListas) return
-    // origen y nota llegaron después: las bases viejas no las tienen
+    // origen, nota y planilla llegaron después: las bases viejas no las tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('acciones')").map((f) => txt(f.name))
-    for (const c of ['origen', 'nota']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
+    for (const c of ['origen', 'nota', 'planilla']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
     this.columnasListas = true
   }
 
-  crear(p: { oficina: string; agente: string; sid: string; herramienta: string; resumen: string; detalle: string; entrega?: number; origen?: string; nota?: string }): AccionPropuesta | undefined {
+  crear(p: { oficina: string; agente: string; sid: string; herramienta: string; resumen: string; detalle: string; entrega?: number; origen?: string; nota?: string; planilla?: string }): AccionPropuesta | undefined {
     try {
       this.preparar()
       const ahora = Date.now() / 1000
       this.store.db.run(`
-        INSERT INTO acciones(oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,origen,nota,creada,actualizada)
-        VALUES(?,?,?,?,?,?,?,'pendiente',?,?,?,?)`,
-      [p.oficina, p.agente, p.sid, p.entrega ?? null, p.herramienta, p.resumen, p.detalle, p.origen ?? null, p.nota ?? null, ahora, ahora])
+        INSERT INTO acciones(oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,origen,nota,planilla,creada,actualizada)
+        VALUES(?,?,?,?,?,?,?,'pendiente',?,?,?,?,?)`,
+      [p.oficina, p.agente, p.sid, p.entrega ?? null, p.herramienta, p.resumen, p.detalle, p.origen ?? null, p.nota ?? null, p.planilla ?? null, ahora, ahora])
       const id = num(this.store.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
       return this.una(p.oficina, id)
     } catch {
@@ -197,6 +202,26 @@ export const Acciones = {
     for (const [k, max] of [['de', 80], ['por', 40], ['cuando', 40], ['cita', Acciones.maxCita]] as const) {
       const x = typeof v[k] === 'string' ? sanear(v[k]).trim().replace(/\s+/g, ' ') : ''
       if (x !== '') o[k] = largo(x) > max ? prefijo(x, max) : x
+    }
+    return Object.keys(o).length ? jsonCompacto(o) : undefined
+  },
+
+  /** Cómo leer un cambio en una planilla ({nombre, hoja, fila, columnas, antes}) como JSON compacto, solo con lo que
+   *  vino bien (textos cortos; columnas y antes, listas de hasta 26 textos); undefined si no vino nada. */
+  planillaJSON(v: unknown): string | undefined {
+    if (!esObjeto(v)) return undefined
+    const corto = (x: unknown, max: number) => {
+      const t = typeof x === 'number' && Number.isFinite(x) ? String(x) : typeof x === 'string' ? sanear(x).trim().replace(/\s+/g, ' ') : ''
+      return largo(t) > max ? prefijo(t, max) : t
+    }
+    const o: Obj = {}
+    for (const [k, max] of [['nombre', 80], ['hoja', 60], ['fila', 80]] as const) {
+      const x = corto(v[k], max)
+      if (x !== '') o[k] = x
+    }
+    for (const k of ['columnas', 'antes'] as const) {
+      const l = v[k]
+      if (Array.isArray(l) && l.length > 0) o[k] = l.slice(0, 26).map((x) => corto(x, 80))
     }
     return Object.keys(o).length ? jsonCompacto(o) : undefined
   },
@@ -321,6 +346,17 @@ export class HerramientasAcciones implements MCPHerramientas {
             },
           },
           nota: { type: 'string', description: 'lo que ya comprobaste, en una frase corta (por ejemplo «Miré tu calendario: ese horario está libre.»)' },
+          planilla: {
+            type: 'object',
+            description: 'si la acción escribe en una planilla (Google Sheets): cómo leer el cambio, para que la persona lo revise sin ver rangos ni ids. Las fechas, como se leen (29/11/2026), no como número de serie',
+            properties: {
+              nombre: { type: 'string', description: 'el nombre de la planilla («Pastillas mamá»)' },
+              hoja: { type: 'string', description: 'la pestaña («Estado»)' },
+              fila: { type: 'string', description: 'qué fila es, en palabras («fila 7 · Atorvastatina» o «fila nueva»)' },
+              columnas: { type: 'array', items: { type: 'string' }, description: 'el título de cada columna que se escribe, en el orden de los valores' },
+              antes: { type: 'array', items: { type: 'string' }, description: 'lo que dice hoy cada una de esas celdas, si lo leíste (vacío si es una fila nueva)' },
+            },
+          },
         },
         required: ['herramienta', 'resumen'],
       },
@@ -357,6 +393,7 @@ export class HerramientasAcciones implements MCPHerramientas {
     const origen = Acciones.origenJSON(args.origen)
     let nota = typeof args.nota === 'string' ? sanear(args.nota).trim() : ''
     if (largo(nota) > Acciones.maxNota) nota = prefijo(nota, Acciones.maxNota)
+    const planilla = Acciones.planillaJSON(args.planilla)
     const jefe = o.duenio.trim()
     const texto = resumen + `\n\nHerramienta: ${cortoHerramienta(h)}\n` + Acciones.legible(detalle)
     const e = s.entregas.registrar({
@@ -364,7 +401,7 @@ export class HerramientasAcciones implements MCPHerramientas {
       titulo: 'Propuesta: ' + resumen, texto, sid: this.identidad.sid,
     })
     if (!e) return MCPResultados.error('No pude guardar la propuesta.')
-    const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}) })
+    const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}), ...(planilla ? { planilla } : {}) })
     if (!ac) return MCPResultados.error('No pude guardar la acción.')
     return MCPResultados.ok(`Propuesta #${ac.id} guardada: ${jefe === '' ? 'la persona' : jefe} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.`)
   }

@@ -11,6 +11,11 @@
 .tj.flujo { --tj-tinta: var(--tj-flujo); }
 .tj.cambio { --tj-tinta: var(--tj-crea); }
 .tj.apagada { opacity: .62; }
+.tj.accion.hecha .tj-est { color: var(--ok); }
+.tj-est .giro { width: 10px; height: 10px; vertical-align: -1px; }
+.tj-resultado { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: var(--radio-chico, 7px); font-size: 13px; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); overflow-wrap: anywhere; }
+.tj-resultado svg { flex: none; margin-top: 2px; }
+.tj-resultado.error { color: var(--peligro); background: color-mix(in srgb, var(--peligro) 10%, transparent); }
 /* el tipo se lee en el ícono (con el color del tipo), no en una raya al costado ni en un título en mayúsculas */
 .tj-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px 2px; font-size: 13.5px; font-weight: 600; color: var(--texto); min-width: 0; }
 .tj-ico { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none; color: var(--tj-tinta, var(--suave)); background: color-mix(in srgb, var(--tj-tinta, var(--suave)) 14%, transparent); }

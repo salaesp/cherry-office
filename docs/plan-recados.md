@@ -278,8 +278,8 @@ planeado:
   tiene su insignia con lo que te espera. Los filtros van en la lista de la sección (y arriba del hilo en el celular).
 - **La grabación** usa Web Audio (`ScriptProcessor`) y manda WAV 16 kHz mono; probado de punta a punta con el Whisper real
   (micrófono simulado de Chromium). En la app de Mac hace falta `NSMicrophoneUsageDescription` (agregado).
-- **Las propuestas** del recado se ven como tarjeta con «Revisar y aprobar», que abre la entrega en la bandeja: se aprueba
-  donde siempre.
+- **Las propuestas** del recado se ven como tarjeta y se aprueban, corrigen o descartan ahí mismo, sin salir de la charla
+  (antes «Revisar y aprobar» abría la bandeja y cerraba la charla).
 - **Elegir una opción** de una pregunta manda un recado nuevo «Elijo: …» (así ella lo lee con todo el contexto).
 - **Sin avisos al terminar todavía** (R1): el estado de lo delegado se actualiza y la entrega llega a la bandeja; el
   próximo recado le cuenta a la secretaría lo que terminó.
