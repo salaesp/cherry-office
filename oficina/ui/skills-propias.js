@@ -1,6 +1,6 @@
 /* Skills propias de cada agente (backend/src/skills-propias.ts): instrucciones que el agente lee cuando le piden algo
    parecido, guardadas en la carpeta de la oficina. Acá: la sección de la ficha (Permisos), el editor, las propuestas que
-   hace el agente (proponer_skill, llegan como aviso «te necesita») y «Convertir en skill» desde una charla. */
+   hace el agente (proponer_skill, llegan como aviso «te necesita») y «Convertir en skill» desde el menú «⋯» de una charla. */
 App.SkillsPropias = (function () {
   'use strict';
   var h = App.h, api = App.api;
@@ -44,7 +44,7 @@ App.SkillsPropias = (function () {
         filas.length ? filas : h('div.ayuda', a.nombre + ' todavía no tiene skills propias.'),
         h('button.btn.chico.fantasma', { onclick: function () { editor(a, null, { alGuardar: pintar }); } }, App.icono('mas'), 'Nueva skill')],
         { cuenta: skills.length ? String(skills.length) : null,
-          ayuda: 'Lo que ' + a.nombre + ' lee cuando le piden algo parecido. También salen de una charla con «Convertir en skill».' }));
+          ayuda: 'Lo que ' + a.nombre + ' lee cuando le piden algo parecido. También salen de una charla con «Convertir en skill», en el menú «⋯» de la charla.' }));
     }
     function oyente(id) {
       if (!zona.isConnected) { oyentes.splice(oyentes.indexOf(oyente), 1); return; }

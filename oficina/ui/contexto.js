@@ -34,8 +34,10 @@
   function pintarChip(el, c) {
     App.vaciar(el);
     el.classList.remove('cerca', 'limite');
-    el.hidden = !c;
-    if (!c) return;
+    /* se ve recién cuando la charla se está llenando (desde «cerca»), que es cuando importa (bocetos/barrido-charla.html) */
+    var p0 = c && c.ventana ? c.usados / c.ventana * 100 : 0;
+    el.hidden = !c || !nivel(p0);
+    if (el.hidden) return;
     if (!c.ventana) {
       el.appendChild(h('span.ctx-num', corto(c.usados)));
       el.title = 'Contexto de la charla: ' + corto(c.usados) + ' tokens';

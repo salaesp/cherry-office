@@ -227,6 +227,10 @@ select.campo { padding-right: 26px; }
 
 /* chat */
 .chat { padding: 14px 14px 6px; display: flex; flex-direction: column; gap: 10px; }
+/* la charla no se estira con la ventana: ancho máximo y centrada (también las sugerencias y el campo de escribir) */
+.chat, .sugerencias { max-width: 780px; margin-left: auto; margin-right: auto; width: 100%; box-sizing: border-box; }
+.der-pie.pie-chat > * { max-width: 752px; margin-left: auto; margin-right: auto; }
+.charla-barra .charla-mas { flex: none; }
 .msg { max-width: 88%; padding: 8px 11px; border-radius: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .msg.u { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-bottom-right-radius: 4px; white-space: pre-wrap; }
 /* la selección global (--foco) no se ve sobre el fondo de acento: acá se resalta con el color del texto de la burbuja */
@@ -676,13 +680,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* con el panel derecho abierto (chat, reunión…) y lugar de sobra, la pila se corre a su izquierda; si no entra entre la
    barra lateral y el panel, queda arriba del panel (z-index mayor), que es urgente */
 @media (min-width: 1180px) { .derecho.abierto ~ .permisos-pila { right: calc(var(--derecho) + 14px); } }
-.permiso { background: var(--panel); border: 1px solid var(--linea); border-left: 3px solid var(--aviso); border-radius: 12px;
+.permiso { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px;
   box-shadow: var(--sombra-alta); padding: 12px; display: flex; flex-direction: column; gap: 8px; animation: subir .15s ease; }
 .permiso-cab { display: flex; align-items: center; gap: 10px; }
 .permiso-cab .retrato-mini { width: 32px; height: 32px; border-radius: 50%; flex: none; }
-.permiso-cab div { display: flex; flex-direction: column; min-width: 0; }
+.permiso-cab div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.permiso-cab .insignia { flex: none; align-self: flex-start; }
 .permiso-cab b { font-weight: 600; }
-.permiso-cab span { color: var(--suave); font-size: 13px; }
+.permiso-cab div span { color: var(--suave); font-size: 13px; }
 .permiso-desc { color: var(--suave); font-size: 13px; }
 .permiso-det { display: block; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2);
   border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 6px 8px; white-space: pre-wrap; word-break: break-all;
@@ -1271,13 +1276,17 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .derecho.con-relacionado .relacionado { display: flex; flex-direction: column; min-height: 0; grid-column: 2; grid-row: 1 / -1; border-left: 1px solid var(--linea); background: var(--panel-2); overflow: hidden; padding: 0; }
   .app.en-seccion .derecho.con-relacionado[data-lado="ancho"] .relacionado { background: var(--panel); }
   /* un archivo abierto al costado de la charla: como tercera columna si entra (agente.js visorJunto) o en lugar de los detalles */
-  .app.en-seccion .derecho.con-relacionado[data-visor="solo"] { width: calc(var(--charla) + 640px); grid-template-columns: minmax(340px, var(--charla)) minmax(0, 1fr); }
+  .app.en-seccion .derecho.con-relacionado[data-visor="solo"] { width: calc(var(--charla) + 560px); grid-template-columns: minmax(340px, var(--charla)) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] { width: calc(var(--charla) + var(--det) + 680px); grid-template-columns: minmax(340px, var(--charla)) var(--det) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .lado-visor { grid-column: 3; }
   /* la columna de lo que te espera (agente.js, abrirEsperas) es de tarjetas: alcanza con 360 px */
   .app.en-seccion .derecho.con-relacionado[data-visor="solo"][data-visor-angosto] { width: calc(var(--charla) + 360px); grid-template-columns: minmax(340px, var(--charla)) 360px; }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"][data-visor-angosto] { width: calc(var(--charla) + var(--det) + 360px); grid-template-columns: minmax(340px, var(--charla)) var(--det) 360px; }
   .app.en-seccion .derecho.con-relacionado .lado-visor { background: var(--panel); }
+  /* el archivo agrandado: la ventana usa todo el ancho (nav.js pliega la lista) y la charla queda angosta */
+  .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: var(--panel-max); grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
+  .lado-visor .lat-cab .visor-grande { margin-left: auto; flex: none; }
+  .lado-visor .lat-cab .visor-grande + .lat-cerrar { margin-left: 0; }
   /* con tres columnas la cruz de la charla queda solo arriba a la derecha del todo (en el visor) */
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .relacionado:not(.lado-visor) .lat-cerrar { display: none; }
   .app.en-seccion .derecho .der-cab, .app.en-seccion .derecho .pestanas, .app.en-seccion .derecho .der-cuerpo > *, .app.en-seccion .derecho .der-pie > * { max-width: none; }
@@ -1319,7 +1328,7 @@ button.adjunto:hover { background: var(--panel-2); }
 .charla-menu:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 .charla-menu .charla-tit-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .charla-menu svg { width: 14px; height: 14px; flex: none; color: var(--suave); }
-.charla-barra .charla-menu + * { margin-left: auto; }
+.charla-barra .charla-menu { margin-right: auto; }   /* lo demás (aviso, medidor, «⋯») va a la derecha, aunque falte alguno */
 .menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
 .menu-charlas .menu-item:first-child { font-weight: 600; }
 /* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
@@ -1351,6 +1360,18 @@ button.adjunto:hover { background: var(--panel-2); }
 .lat-fila small { color: var(--tenue); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lat-fila .meta { margin-left: auto; flex: none; padding-left: 6px; font-style: normal; color: var(--tenue); font-size: 11px; }
 .lat-fila.act { background: var(--panel); box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
+/* lista de charlas (nav.js, filaLista): por día, sin ícono, con el estado si lo tiene */
+.lat-fila.lc { align-items: center; padding: 7px 8px; }
+.lat-fila.lc b { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 500; font-size: 13px; }
+.lat-fila.lc b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lat-fila.lc b > svg { width: 13px; height: 13px; color: var(--tenue); flex: none; }
+.lat-fila.lc small { color: var(--suave); font-size: 12px; }
+.lat-fila.lc .meta { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.lat-fila > .lc-est { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
+.lc-est.espera { background: var(--aviso-suave); color: var(--aviso); }
+.lc-est.trab { background: var(--cal-suave, var(--panel-2)); color: var(--cal, var(--suave)); }
+.lc-grupo { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 12px 8px 3px; }
+.lc-grupo:first-child { padding-top: 4px; }
 .lat-nota { font-size: 12.5px; color: var(--suave); background: var(--panel); border: 1px solid var(--linea); border-radius: 7px; padding: 6px 8px; margin: 4px 0; }
 .lat-vacio { color: var(--tenue); font-size: 12px; padding: 4px 6px; }
 .lat-mas { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--suave); font-size: 12px; padding: 5px 6px; border-radius: 6px; cursor: pointer; margin-top: 2px; }

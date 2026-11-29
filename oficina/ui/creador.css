@@ -20,10 +20,8 @@
 
 /* tarjeta del borrador */
 .tarjeta-borrador { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); margin-bottom: 10px; overflow: hidden; }
-.tarjeta-borrador[data-estado="borrador"] { border-left: 3px solid var(--aviso); }
-.tarjeta-borrador[data-estado="lista"] { border-left: 3px solid var(--ok); }
-.tarjeta-borrador[data-estado="creada"] { border-left: 3px solid var(--ok); opacity: .72; }
-.tarjeta-borrador[data-estado="error"] { border-left: 3px solid var(--peligro); }
+/* el estado va en la insignia de la cabecera (sin raya de color al costado: es así en toda la app) */
+.tarjeta-borrador[data-estado="creada"] { opacity: .72; }
 .tarjeta-borrador[data-accion="quitar"] { background: var(--panel-2); }
 .tb-cab { display: flex; align-items: center; gap: 9px; padding: 10px 12px 6px; }
 .tb-cab input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--acento); }

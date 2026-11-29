@@ -134,6 +134,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     enviar: 'M5 12h13M13 6l6 6-6 6',
     parar: 'M7 7h10v10H7z',
     flecha: 'M9 6l6 6-6 6',
+    agrandar: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
+    achicar: 'M4 10h6V4M20 14h-6v6M10 10L3 3M14 14l7 7',
     atras: 'M15 6l-6 6 6 6',
     abrir: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
     edificio: 'M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18',
