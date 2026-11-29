@@ -187,6 +187,7 @@ App.Permisos = (function () {
       `crear` es el de la ventana de Ajustes (App.hoja si no se pasa). */
   function pintarModo(crear) {
     var hj = (crear || App.hoja)({ titulo: 'Permisos de los agentes' });
+    if (App.notaSoloClaude) App.add(hj.cuerpo, App.notaSoloClaude('El modo automático es de Claude Code: con OpenCode, lo que no está permitido se te pregunta siempre.'));
     var err = h('div.error-txt'), elegir = null;
     var actual = (App.E.estado && App.E.estado.modo_permisos) || null;
     function guardarModo(id, silencioso) {

@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ClaudeError, ClaudeRunner, type Cancelacion, type Denegacion } from './claude-runner.js'
-import type { Config, PreferenciasMotor } from './config.js'
+import { nivelDe, nivelesModelo, type Config, type NivelModelo, type PreferenciasMotor } from './config.js'
 import { esObjeto, type Obj } from './json.js'
 import type { HQLog } from './log.js'
 import type { IdentidadMCP } from './mcp-protocolo.js'
@@ -123,6 +123,8 @@ export type ArgumentosLeidos = {
   instrucciones?: string
   sistema?: string
   esfuerzo?: string
+  /** `--model` (lo elegido en la charla); sin él, el del `.md` del agente. */
+  modelo?: string
   skillsApagadas: string[]
   mensaje: string
 }
@@ -170,6 +172,7 @@ export function leerArgumentos(args: string[]): ArgumentosLeidos {
       case '--append-system-prompt': r.instrucciones = a; flag = undefined; break
       case '--system-prompt': r.sistema = a; flag = undefined; break
       case '--effort': r.esfuerzo = a; flag = undefined; break
+      case '--model': r.modelo = a; flag = undefined; break
       default: flag = undefined
     }
   }
@@ -238,13 +241,15 @@ export function raizProyecto(carpeta: string): string {
   }
 }
 
-/** El prompt del agente: el cuerpo de `.claude/agents/<id>.md` (sin el frontmatter). */
-export function promptAgente(carpeta: string, agente: string): string | undefined {
+/** El prompt del agente (el cuerpo de `.claude/agents/<id>.md`, sin el frontmatter) y su `model:`. */
+export function definicionAgente(carpeta: string, agente: string): { prompt: string; modelo?: string } | undefined {
   let t: string
   try { t = fs.readFileSync(path.join(carpeta, '.claude', 'agents', `${agente}.md`), 'utf8') } catch { return undefined }
-  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(t)
-  return (m ? t.slice(m[0].length) : t).trim()
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(t)
+  const modelo = m ? /^model:\s*(\S+)\s*$/m.exec(m[1]!)?.[1] : undefined
+  return { prompt: (m ? t.slice(m[0].length) : t).trim(), ...(modelo ? { modelo } : {}) }
 }
+export const promptAgente = (carpeta: string, agente: string) => definicionAgente(carpeta, agente)?.prompt
 
 /** Pedido de permiso de OpenCode → herramienta e input como los de Claude Code (para la tarjeta y «Siempre»). */
 export function pedidoClaude(p: { permission: string; patterns?: string[]; metadata?: Obj }, carpeta: string, raiz: string): { herramienta: string; input: Obj } {
@@ -274,7 +279,7 @@ function rutasParche(texto: unknown): string[] {
 // MARK: - el motor
 
 /** Precio por millón de tokens (como lo pide OpenCode) y ventana de contexto. */
-type InfoModelo = { costo?: { input: number; output: number; cache_read?: number; cache_write?: number }; contexto?: number }
+export type InfoModelo = { costo?: { input: number; output: number; cache_read?: number; cache_write?: number }; contexto?: number; nombre?: string; creado?: number; herramientas?: boolean }
 
 type Turno = {
   /** Agente de OpenCode (nombre y definición). */
@@ -295,6 +300,8 @@ type Turno = {
   cancelacion?: Cancelacion
   /** Sin herramientas en absoluto (`tools: {"*": false}`). */
   sinHerramientas?: boolean
+  /** Qué modelo del proveedor usa: el de este nivel (Ajustes › Motor de agentes). */
+  nivel: NivelModelo
 }
 
 export type DepsOpenCode = {
@@ -356,9 +363,10 @@ export class MotorOpenCode implements Motor {
     const a = leerArgumentos(argumentos(this.d.config, p.ctx, { agente: p.agente, mensaje: p.mensaje, sid: p.sid, flag: p.activa ? '--resume' : '--session-id' }))
     const raiz = raizProyecto(carpeta)
     const permiso = traducirPermisos({ ...a, carpeta, raiz })
-    const prompt = promptAgente(carpeta, p.agente) ?? `Sos ${p.agente}, un agente de la oficina.`
+    const def = definicionAgente(carpeta, p.agente)
+    const prompt = def?.prompt ?? `Sos ${p.agente}, un agente de la oficina.`
     const r = await this.turno({
-      agente: 'oficina', prompt, permiso, mensaje: p.mensaje, instrucciones: a.instrucciones, carpeta, dirs: a.dirs,
+      agente: 'oficina', prompt, permiso, nivel: nivelDe(a.modelo ?? def?.modelo), mensaje: p.mensaje, instrucciones: a.instrucciones, carpeta, dirs: a.dirs,
       ...(a.mcpUrl && p.tokenMCP ? { mcp: { url: a.mcpUrl, token: p.tokenMCP } } : {}),
       ...(a.preguntar && p.tokenMCP ? { preguntar: { token: p.tokenMCP } } : {}),
       sesion: { sid: p.sid, retomar: p.activa }, esfuerzo: a.esfuerzo, timeout: this.d.config.timeout, obs: p.obs, cancelacion: p.cancelacion,
@@ -372,6 +380,7 @@ export class MotorOpenCode implements Motor {
     fs.mkdirSync(carpeta, { recursive: true })
     const r = await this.turno({
       agente: 'interno', prompt: ClaudeRunner.promptInterno, permiso: { '*': 'deny' }, sinHerramientas: true, mensaje: prompt, carpeta,
+      nivel: nivelDe(op.modelo ?? this.d.config.modelo('internos')),
       esfuerzo: op.esfuerzo ?? (this.d.config.iaEfectiva.esfuerzo || undefined), timeout: op.timeout ?? this.d.config.timeout, obs: op.obs,
     })
     return r.texto
@@ -381,7 +390,7 @@ export class MotorOpenCode implements Motor {
     this.verificar(p.cwd)
     const raiz = raizProyecto(p.cwd)
     const permiso = traducirPermisos({ herramientas: ['Read'], permitidas: ['Read'], vedadas: vedadasDatos(this.d.config.datosDir, [p.cwd], false), dirs: p.dirs, skillsApagadas: [], carpeta: p.cwd, raiz })
-    const r = await this.turno({ agente: 'lectura', prompt: ClaudeRunner.promptInterno, permiso, mensaje: p.prompt, carpeta: p.cwd, dirs: p.dirs, timeout: p.timeout, obs: p.obs })
+    const r = await this.turno({ agente: 'lectura', prompt: ClaudeRunner.promptInterno, permiso, mensaje: p.prompt, carpeta: p.cwd, dirs: p.dirs, timeout: p.timeout, obs: p.obs, nivel: nivelDe(this.d.config.modelo('internos')) })
     return r.texto
   }
 
@@ -401,8 +410,9 @@ export class MotorOpenCode implements Motor {
         if (url) mcp = { url, token }
       } catch {}
     }
+    const def = definicionAgente(p.cwd, p.agente)
     const r = await this.turno({
-      agente: 'oficina', prompt: promptAgente(p.cwd, p.agente) ?? `Sos ${p.agente}, un agente de la oficina.`, permiso, mensaje: p.prompt,
+      agente: 'oficina', prompt: def?.prompt ?? `Sos ${p.agente}, un agente de la oficina.`, permiso, mensaje: p.prompt, nivel: nivelDe(p.modelo ?? def?.modelo),
       instrucciones: p.instrucciones, carpeta: p.cwd, dirs, ...(mcp ? { mcp } : {}), ...(mcp && token ? { preguntar: { token } } : {}),
       ...(p.sesion ? { sesion: p.sesion } : {}), esfuerzo: p.esfuerzo, timeout: p.timeout ?? this.d.config.timeout, obs: p.obs,
     })
@@ -443,21 +453,22 @@ export class MotorOpenCode implements Motor {
 
   private catalogo?: { t: number; modelos: Map<string, InfoModelo> }
 
-  /** Precio y ventana del modelo en OpenRouter (su lista pública de modelos, en caché 12 h): sin esto OpenCode no sabe
-   *  cuánto cuesta cada corrida (el costo de la oficina queda en 0) ni cuándo compactar. Con otro proveedor, nada. */
-  async infoModelo(): Promise<InfoModelo | undefined> {
+  /** Los modelos de OpenRouter con su precio y ventana (su lista pública, en caché 12 h): sin esto OpenCode no sabe cuánto
+   *  cuesta cada corrida (el costo de la oficina queda en 0) ni cuándo compactar. Con otro proveedor, undefined. */
+  async catalogoModelos(): Promise<Map<string, InfoModelo> | undefined> {
     const pref = this.pref
     if (pref.proveedor !== 'openrouter') return undefined
     if (!this.catalogo || Date.now() - this.catalogo.t > 12 * 3600_000) {
       try {
         const r = await fetch('https://openrouter.ai/api/v1/models', { signal: AbortSignal.timeout(8000) })
-        const o = await r.json() as { data?: { id: string; context_length?: number; pricing?: Record<string, string> }[] }
+        const o = await r.json() as { data?: { id: string; name?: string; created?: number; context_length?: number; pricing?: Record<string, string>; supported_parameters?: string[] }[] }
         const modelos = new Map<string, InfoModelo>()
         const m = (v: string | undefined) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n * 1e6 : undefined }
         for (const x of o.data ?? []) {
           const p = x.pricing ?? {}
           const input = m(p.prompt), output = m(p.completion)
           modelos.set(x.id, {
+            ...(x.name ? { nombre: x.name } : {}), ...(x.created ? { creado: x.created } : {}), herramientas: (x.supported_parameters ?? []).includes('tools'),
             ...(input !== undefined && output !== undefined ? { costo: { input, output, ...(m(p.input_cache_read) !== undefined ? { cache_read: m(p.input_cache_read)! } : {}), ...(m(p.input_cache_write) !== undefined ? { cache_write: m(p.input_cache_write)! } : {}) } } : {}),
             ...(x.context_length ? { contexto: x.context_length } : {}),
           })
@@ -468,25 +479,40 @@ export class MotorOpenCode implements Motor {
         return undefined
       }
     }
-    return this.catalogo.modelos.get(pref.modelo)
+    return this.catalogo.modelos
+  }
+
+  /** Los tres niveles con su modelo, precio y ventana (para Ajustes y las etiquetas de la app). */
+  async niveles(): Promise<{ nivel: NivelModelo; modelo: string; precio?: { entrada: number; salida: number }; contexto?: number; nombre?: string }[]> {
+    const cat = await this.catalogoModelos()
+    return nivelesModelo.map((nivel) => {
+      const modelo = this.pref.modelos[nivel]
+      const i = cat?.get(modelo)
+      return { nivel, modelo, ...(i?.costo ? { precio: { entrada: i.costo.input, salida: i.costo.output } } : {}), ...(i?.contexto ? { contexto: i.contexto } : {}), ...(i?.nombre ? { nombre: i.nombre } : {}) }
+    })
   }
 
   /** Configuración de OpenCode para una corrida. */
-  configuracion(t: Turno, info?: InfoModelo): Obj {
+  configuracion(t: Turno, cat?: Map<string, InfoModelo>): Obj {
     const pref = this.pref
     const proveedor = pref.proveedor === 'openrouter'
       ? { npm: '@ai-sdk/openai-compatible', name: 'OpenRouter', options: { baseURL: 'https://openrouter.ai/api/v1', apiKey: '{env:HQ_CLAVE_PROVEEDOR}' } }
       : { npm: '@ai-sdk/openai-compatible', name: 'Proveedor', options: { baseURL: pref.url, apiKey: '{env:HQ_CLAVE_PROVEEDOR}' } }
-    const modelo = {
-      name: pref.modelo, tool_call: true, reasoning: true, attachment: true, modalities: { input: ['text', 'image'], output: ['text'] },
-      limit: { context: info?.contexto ?? 200000, output: 16000 }, ...(info?.costo ? { cost: info.costo } : {}),
+    // los tres niveles van declarados; la corrida usa el suyo (y los títulos de OpenCode, el más barato)
+    const models: Obj = {}
+    for (const id of new Set(Object.values(pref.modelos))) {
+      const info = cat?.get(id)
+      models[id] = {
+        name: id, tool_call: true, reasoning: true, attachment: true, modalities: { input: ['text', 'image'], output: ['text'] },
+        limit: { context: info?.contexto ?? 200000, output: 16000 }, ...(info?.costo ? { cost: info.costo } : {}),
+      }
     }
     const agente: Obj = { mode: 'primary', prompt: t.prompt, permission: t.permiso }
     if (t.sinHerramientas) agente.tools = { '*': false }
     return {
       autoupdate: false, share: 'disabled', snapshot: false, lsp: false, formatter: false,
-      provider: { hq: { ...proveedor, models: { [pref.modelo]: modelo } } },
-      model: `hq/${pref.modelo}`, small_model: `hq/${pref.modelo}`,
+      provider: { hq: { ...proveedor, models } },
+      model: `hq/${pref.modelos[t.nivel]}`, small_model: `hq/${pref.modelos.haiku}`,
       compaction: { auto: true },
       // las skills de la oficina (las propias de cada agente): OpenCode lee `.claude/skills` del proyecto
       skills: { paths: ['.claude/skills'] },
@@ -510,7 +536,7 @@ export class MotorOpenCode implements Motor {
       XDG_CONFIG_HOME: path.join(casa, 'config'), XDG_CACHE_HOME: path.join(casa, 'cache'),
       // las sesiones quedan acá: se retoman desde otro proceso
       XDG_DATA_HOME: path.join(this.dir, 'datos'), XDG_STATE_HOME: path.join(this.dir, 'estado'),
-      OPENCODE_CONFIG_CONTENT: JSON.stringify(this.configuracion(t, await this.infoModelo())),
+      OPENCODE_CONFIG_CONTENT: JSON.stringify(this.configuracion(t, await this.catalogoModelos())),
       OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_MODELS_FETCH: '1', OPENCODE_DISABLE_AUTOUPDATE: '1',
       OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_DEFAULT_PLUGINS: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1',
       HQ_CLAVE_PROVEEDOR: this.d.clave() ?? '',
@@ -564,6 +590,7 @@ export class MotorOpenCode implements Motor {
         if (t.sesion) this.anotarSesion(t.sesion.sid, id)
       }
       const sesionId = id
+      this.d.log.info(`opencode: corrida agente=${t.agente} nivel=${t.nivel} modelo=${this.pref.modelos[t.nivel]}`)
       t.obs?.({ tipo: 'inicio', sesion: t.sesion?.sid ?? sesionId })
       const denegados: Denegacion[] = []
       const raiz = raizProyecto(t.carpeta)
@@ -575,7 +602,7 @@ export class MotorOpenCode implements Motor {
       timer = setTimeout(() => { vencido = true; cortar() }, t.timeout * 1000)
       timer.unref?.()
       const r = await api('POST', `/session/${sesionId}/message`, {
-        agent: t.agente, model: { providerID: 'hq', modelID: this.pref.modelo },
+        agent: t.agente, model: { providerID: 'hq', modelID: this.pref.modelos[t.nivel] },
         ...(t.instrucciones ? { system: t.instrucciones } : {}), ...(t.esfuerzo ? { variant: t.esfuerzo } : {}),
         parts: [{ type: 'text', text: t.mensaje }],
       }) as { info: { error?: { name?: string; data?: { message?: string } }; cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }; parts: { type: string; text?: string }[] }
@@ -583,7 +610,10 @@ export class MotorOpenCode implements Motor {
       if (t.cancelacion?.cancelado) throw new ClaudeError('cancelado')
       if (vencido) throw new ClaudeError('timeout')
       const tk = r.info.tokens
-      t.obs?.({ tipo: 'resultado', costo: r.info.cost, error: r.info.error !== undefined, ...(tk ? { tokens: { entrada: tk.input, cacheLeida: tk.cache.read, cacheEscrita: tk.cache.write, salida: tk.output } } : {}) })
+      // la ventana del modelo (para el chip de contexto de la charla): la de OpenRouter, si se sabe
+      const idModelo = this.pref.modelos[t.nivel]
+      const ventana = (await this.catalogoModelos())?.get(idModelo)?.contexto
+      t.obs?.({ tipo: 'resultado', costo: r.info.cost, error: r.info.error !== undefined, ...(tk ? { tokens: { entrada: tk.input, cacheLeida: tk.cache.read, cacheEscrita: tk.cache.write, salida: tk.output } } : {}), ...(ventana ? { ventanas: { [idModelo]: ventana } } : {}) })
       const texto = r.parts.filter((x) => x.type === 'text').map((x) => x.text ?? '').join('').trim()
       if (r.info.error && r.info.error.name !== 'MessageAbortedError') {
         const m = r.info.error.data?.message ?? r.info.error.name ?? 'error'

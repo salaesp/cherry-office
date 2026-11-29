@@ -47,12 +47,24 @@ export const iaPorDefecto: PreferenciasIA = { esfuerzo: '', skills: 'resumidas',
 
 /** Quién corre los agentes (clave `motor` de config.json, toda la app; docs/plan-motores.md). `claude-code` = la
  *  suscripción de la persona; `opencode` = OpenCode con la clave de un proveedor (`secreto`: el nombre del secreto de
- *  Ajustes › Secretos que la tiene) y un modelo (`modelo`, el id del proveedor: `openai/gpt-6-luna` en OpenRouter). */
+ *  Ajustes › Secretos que la tiene) y tres modelos del proveedor (`modelos`), uno por nivel: lo que en la app se elige
+ *  como haiku (rápido y barato), sonnet (equilibrado) u opus (el más capaz) usa el modelo de ese nivel. */
 export type TipoMotor = 'claude-code' | 'opencode'
 export type ProveedorMotor = 'openrouter' | 'openai'
-export type PreferenciasMotor = { tipo: TipoMotor; proveedor: ProveedorMotor; url: string; modelo: string; secreto: string; bin: string }
+export type NivelModelo = 'haiku' | 'sonnet' | 'opus'
+export const nivelesModelo: NivelModelo[] = ['haiku', 'sonnet', 'opus']
+export type PreferenciasMotor = { tipo: TipoMotor; proveedor: ProveedorMotor; url: string; modelos: Record<NivelModelo, string>; secreto: string; bin: string }
+/** Lo que se guarda (solo lo que la persona cambió); `modelos` por nivel, también parcial. */
+export type MotorGuardado = Partial<Omit<PreferenciasMotor, 'modelos'>> & { modelos?: Partial<Record<NivelModelo, string>> }
 export const motorPorDefecto: PreferenciasMotor = {
-  tipo: 'claude-code', proveedor: 'openrouter', url: 'https://api.openai.com/v1', modelo: 'openai/gpt-6-luna', secreto: 'openrouter', bin: '',
+  tipo: 'claude-code', proveedor: 'openrouter', url: 'https://api.openai.com/v1', secreto: 'openrouter', bin: '',
+  // precios parecidos a los de Haiku, Sonnet y Opus (por millón de tokens: 0,10/0,50 · 2/10 · 8/40)
+  modelos: { haiku: 'openai/gpt-6-luna', sonnet: 'openai/gpt-6.2-sol', opus: 'openai/gpt-6.2-astra' },
+}
+/** El nivel de un modelo de la app (`haiku`, `sonnet`, `opus`, `inherit` o un id completo de Claude). */
+export function nivelDe(modelo?: string): NivelModelo {
+  const m = (modelo ?? '').toLowerCase()
+  return m.includes('haiku') ? 'haiku' : m.includes('opus') ? 'opus' : 'sonnet'
 }
 export const tiposMotor: TipoMotor[] = ['claude-code', 'opencode']
 export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
@@ -92,8 +104,8 @@ export class Config {
   ia: Partial<PreferenciasIA> = {}
   get iaEfectiva(): PreferenciasIA { return { ...iaPorDefecto, ...this.ia } }
   /** Solo lo que la persona cambió; lo demás sale de `motorPorDefecto`. */
-  motor: Partial<PreferenciasMotor> = {}
-  get motorEfectivo(): PreferenciasMotor { return { ...motorPorDefecto, ...this.motor } }
+  motor: MotorGuardado = {}
+  get motorEfectivo(): PreferenciasMotor { return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos } } }
   /** Skills instaladas que vio la última corrida (las pone el runner): para apagar las que un agente no eligió. */
   skillsInstaladas: () => string[] | undefined = () => undefined
   /** Servidores MCP del Claude Code de la persona que vio la última corrida sin `--strict-mcp-config` (los pone el runner). */
@@ -193,7 +205,10 @@ export class Config {
       if (esMemoriaIA(v.memoria)) this.ia.memoria = v.memoria
       if (typeof v.colegas === 'boolean') this.ia.colegas = v.colegas
     }
-    if (esObjeto(o.motor)) Object.assign(this.motor, motorPedido(o.motor))
+    if (esObjeto(o.motor)) {
+      const m = motorPedido(o.motor)
+      Object.assign(this.motor, { ...m, ...(m.modelos ? { modelos: { ...this.motor.modelos, ...m.modelos } } : {}) })
+    }
     if (lista(o.legacy_dirs)) this.legacyDirs = [...o.legacy_dirs.map((d) => Config.ruta(d, home)), ...this.legacyDirs]
   }
 
@@ -216,15 +231,22 @@ export class Config {
 }
 
 /** Lo válido de un `motor` (de config.json o de `PUT /api/preferencias`); lo que no vale se ignora. */
-export function motorPedido(o: Record<string, unknown>): Partial<PreferenciasMotor> {
-  const r: Partial<PreferenciasMotor> = {}
+export function motorPedido(o: Record<string, unknown>): MotorGuardado {
+  const r: MotorGuardado = {}
   const txt = (v: unknown, max: number) => typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined
   if (tiposMotor.includes(o.tipo as TipoMotor)) r.tipo = o.tipo as TipoMotor
   if (proveedoresMotor.includes(o.proveedor as ProveedorMotor)) r.proveedor = o.proveedor as ProveedorMotor
   const url = txt(o.url, 300)
   if (url !== undefined && /^https?:\/\/[^\s]+$/.test(url)) r.url = url.replace(/\/+$/, '')
-  const modelo = txt(o.modelo, 120)
-  if (modelo && /^[A-Za-z0-9._:/@-]+$/.test(modelo)) r.modelo = modelo
+  const idModelo = (v: unknown) => { const t = txt(v, 120); return t && /^[A-Za-z0-9._:/@-]+$/.test(t) ? t : undefined }
+  if (esObjeto(o.modelos)) {
+    const ms: Partial<Record<NivelModelo, string>> = {}
+    for (const n of nivelesModelo) { const v = idModelo(o.modelos[n]); if (v) ms[n] = v }
+    if (Object.keys(ms).length > 0) r.modelos = ms
+  }
+  // la versión anterior tenía un solo `modelo`: es el del nivel equilibrado
+  const uno = idModelo(o.modelo)
+  if (uno && !r.modelos?.sonnet) r.modelos = { ...r.modelos, sonnet: uno }
   const secreto = txt(o.secreto, 40)
   if (secreto && /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto)) r.secreto = secreto
   const bin = txt(o.bin, 1024)

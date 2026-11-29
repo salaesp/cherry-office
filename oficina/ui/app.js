@@ -7,9 +7,17 @@
   var dom = {};
 
   /* ---------------- arranque ---------------- */
+  /* Con OpenCode, los modelos y precios de cada nivel (Rápido, Equilibrado, Potente) para las etiquetas de toda la app */
+  App.cargarNiveles = function () {
+    // el medidor del plan de Claude se ve solo con Claude Code (uso.js): que se entere del cambio de motor
+    if (App.Uso && App.Uso.repintar) App.Uso.repintar();
+    if (!App.esOpenCode || !App.esOpenCode()) { E.motorNiveles = []; return Promise.resolve(); }
+    return api.get('/api/motor').then(function (r) { E.motorNiveles = r.niveles || []; if (App.emit) App.emit('motor'); }).catch(function () {});
+  };
   function arrancar() {
     api.get('/api/estado').then(function (st) {
       E.estado = st;
+      App.cargarNiveles();
       // primera vez que se abre la app: elegir cómo piden permiso los agentes (se ve encima de lo que se monte)
       if (st.modo_permisos === null && !arrancar.modoPreguntado) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }
       if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); });

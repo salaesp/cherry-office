@@ -3,16 +3,47 @@
 (function () {
   'use strict';
   var h = App.h, api = App.api;
-  /* Los modelos para elegir, una sola lista para toda la app (Ajustes › Modelos y la ficha de cada agente) */
-  App.MODELOS = [
+  /* El motor que corre a los agentes (Ajustes › Motor de agentes). Con OpenCode, los nombres de Claude no corresponden:
+     haiku, sonnet y opus son tres niveles (Rápido, Equilibrado, Potente) que apuntan a los modelos elegidos del proveedor.
+     Lo que se guarda sigue siendo haiku/sonnet/opus, así cambiar de motor no rompe ningún agente ni ninguna charla. */
+  function motorOC() { var m = App.E && App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? m : null; }
+  App.esOpenCode = function () { return !!motorOC(); };
+  /* Aviso para lo que solo existe con Claude Code (conectores de claude.ai, skills y MCP instalados, el modo automático):
+     no se esconde, para que no desaparezca de golpe, pero se dice que con OpenCode no se usa. null con Claude Code. */
+  App.notaSoloClaude = function (texto) {
+    if (!motorOC()) return null;
+    return h('div.ayuda.nota-motor', { style: { margin: '0 0 12px', padding: '8px 10px', borderRadius: '8px', background: 'var(--fondo-suave, rgba(127,127,127,.12))' } },
+      h('b', 'Con OpenCode no se usa. '), texto, ' ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); App.Ajustes.abrir('motor'); } }, 'Motor de agentes'));
+  };
+  /* `openai/gpt-6.2-sol` → `gpt-6.2-sol` */
+  App.modeloCorto = function (id) { return String(id || '').replace(/^[^/]+\//, ''); };
+  function plata(n) { return n >= 10 ? String(Math.round(n)) : n >= 1 ? String(Math.round(n * 10) / 10).replace('.', ',') : n.toFixed(2).replace('.', ','); }
+  /* «US$2 / 10 por millón» (entrada / salida), si se sabe */
+  App.precioModelo = function (nivel) {
+    var n = ((App.E && App.E.motorNiveles) || []).filter(function (x) { return x.nivel === nivel; })[0];
+    return n && n.precio ? 'US$' + plata(n.precio.entrada) + ' / ' + plata(n.precio.salida) + ' por millón' : '';
+  };
+  /* Los modelos para elegir, una sola lista para toda la app (Ajustes › Modelos, la ficha de cada agente, cada charla) */
+  var MODELOS_CLAUDE = [
     { valor: 'sonnet', titulo: 'Sonnet', sub: 'Equilibrado: la mejor opción para casi todo.' },
     { valor: 'opus', titulo: 'Opus', sub: 'El más capaz, para trabajos difíciles. Gasta más.' },
     { valor: 'haiku', titulo: 'Haiku', sub: 'Rápido y barato, para cosas simples.' },
     { valor: 'inherit', titulo: 'El de Claude Code', sub: 'El que tengas elegido en tu Claude Code.' },
   ];
+  App.NIVELES = { haiku: 'Rápido', sonnet: 'Equilibrado', opus: 'Potente' };
+  function modelosOC(m) {
+    function uno(valor, base) {
+      var p = App.precioModelo(valor);
+      return { valor: valor, titulo: App.NIVELES[valor], sub: App.modeloCorto(m.modelos[valor]) + (p ? ' · ' + p : '') + '. ' + base, modelo: m.modelos[valor] };
+    }
+    return [uno('sonnet', 'La mejor opción para casi todo.'), uno('opus', 'Para trabajos difíciles. Gasta más.'), uno('haiku', 'Para cosas simples. Gasta poco.'),
+      { valor: 'inherit', titulo: 'Por defecto', sub: 'El equilibrado (' + App.modeloCorto(m.modelos.sonnet) + ').' }];
+  }
+  Object.defineProperty(App, 'MODELOS', { configurable: true, get: function () { var m = motorOC(); return m ? modelosOC(m) : MODELOS_CLAUDE; } });
   /* Cuánto piensa antes de responder (`--effort`). Lo que piensa se cobra como texto escrito: más esfuerzo, más tokens.
-     '' = el que tengas en tu Claude Code. Una sola lista: la ficha del agente, el selector de cada charla y las reuniones. */
-  App.ESFUERZOS = [
+     '' = el que tengas en tu Claude Code (con OpenCode, lo que haga el modelo por su cuenta). Una sola lista: la ficha del
+     agente, el selector de cada charla y las reuniones. */
+  var ESFUERZOS = [
     { valor: '', titulo: 'El de Claude Code', sub: 'El que tengas elegido en tu Claude Code.' },
     { valor: 'low', titulo: 'Bajo', sub: 'Responde rápido y gasta poco. Para charlas y pedidos simples.' },
     { valor: 'medium', titulo: 'Medio', sub: 'Piensa un poco. Buen equilibrio para el día a día.' },
@@ -20,21 +51,25 @@
     { valor: 'xhigh', titulo: 'Muy alto', sub: 'Para problemas difíciles. Gasta bastante más.' },
     { valor: 'max', titulo: 'Máximo', sub: 'Todo lo que pueda pensar. El que más gasta.' },
   ];
+  Object.defineProperty(App, 'ESFUERZOS', { configurable: true, get: function () {
+    if (!motorOC()) return ESFUERZOS;
+    return [{ valor: '', titulo: 'El del modelo', sub: 'Lo que haga el modelo por su cuenta.' }].concat(ESFUERZOS.slice(1));
+  } });
   /* orden del deslizador de modelo, de menos a más capaz y caro; el de Claude Code va como chip aparte */
   App.MODELO_ESCALA = ['haiku', 'sonnet', 'opus'];
   App.modeloOpciones = function () {
     var ord = App.MODELO_ESCALA.map(function (v) { return App.MODELOS.filter(function (m) { return m.valor === v; })[0]; });
     var resto = App.MODELOS.filter(function (m) { return App.MODELO_ESCALA.indexOf(m.valor) < 0; });
     return ord.concat(resto).map(function (m) {
-      return { valor: m.valor, titulo: m.valor === 'inherit' ? 'Claude Code' : m.titulo, sub: m.sub, aparte: App.MODELO_ESCALA.indexOf(m.valor) < 0 };
+      return { valor: m.valor, titulo: m.valor === 'inherit' && !motorOC() ? 'Claude Code' : m.titulo, sub: m.sub, aparte: App.MODELO_ESCALA.indexOf(m.valor) < 0 };
     });
   };
-  App.tituloModelo = function (v) { var m = App.MODELOS.filter(function (x) { return x.valor === v; })[0]; return m ? m.titulo : 'Sonnet'; };
+  App.tituloModelo = function (v) { var l = App.MODELOS, m = l.filter(function (x) { return x.valor === v; })[0]; return m ? m.titulo : l[0].titulo; };
   App.tituloEsfuerzo = function (v) { var m = App.ESFUERZOS.filter(function (x) { return x.valor === (v || ''); })[0]; return m ? m.titulo : ''; };
 
   /* Opciones de consumo que se pueden prender o apagar (Ajustes › Consumo de IA, cada charla y cada reunión nueva).
      Una sola lista, con lo que cuesta cada una, para que se entienda qué se gana al apagarla. */
-  App.OPCIONES_IA = [
+  var OPCIONES_IA = [
     { clave: 'skills', titulo: 'Skills de tu Claude Code', completo: 'completas',
       sub: 'Las skills y plugins que tenés instalados. En cada paso el agente recibe la lista: completa pesa varios miles de tokens. Cuáles puede usar cada oficina y cada agente se elige en Ajustes › Skills y MCP y en su ficha.',
       opciones: [
@@ -52,6 +87,14 @@
       sub: 'Los MCP que instalaste en Claude Code (no los conectores de claude.ai, que se asignan por agente). Cada uno suma sus herramientas en cada paso. Prendido, cada oficina y cada agente usan los que tengan habilitados.',
       opciones: [{ valor: true, titulo: 'Usarlos' }, { valor: false, titulo: 'Solo los de la oficina' }] },
   ];
+  /* con OpenCode no están las skills ni los MCP instalados en tu Claude Code: solo las skills de la oficina */
+  Object.defineProperty(App, 'OPCIONES_IA', { configurable: true, get: function () {
+    if (!motorOC()) return OPCIONES_IA;
+    return OPCIONES_IA.filter(function (o) { return o.clave !== 'mcpLocales'; }).map(function (o) {
+      return o.clave !== 'skills' ? o : Object.assign({}, o, { titulo: 'Skills de la oficina',
+        sub: 'Las skills propias de los agentes de esta oficina (con OpenCode no están las de tu Claude Code). En cada paso el agente recibe la lista.' });
+    });
+  } });
   /* lo de Ajustes › Consumo de IA, con los valores de siempre si todavía no llegó el estado */
   App.iaApp = function () { return Object.assign({ esfuerzo: '', skills: 'resumidas', memoria: 'completa', colegas: true, mcpLocales: true }, (App.E.estado && App.E.estado.ia) || {}); };
   App.opcionIA = function (clave) { return App.OPCIONES_IA.filter(function (o) { return o.clave === clave; })[0]; };
@@ -69,7 +112,7 @@
 
   /* Ahorro de tokens en un solo control: tres niveles que fijan todas las opciones de consumo juntas. Si se eligió cada
      una por separado y no coincide con ningún nivel, es «A medida». Lo usan Ajustes › Consumo de IA y cada charla. */
-  App.AHORROS = [
+  var AHORROS = [
     { valor: 'nada', titulo: 'Nada', sub: 'Skills completas, lee la memoria, consulta a colegas y usa tus MCP. El que más gasta.',
       ia: { skills: 'completas', memoria: 'completa', colegas: true, mcpLocales: true } },
     { valor: 'algo', titulo: 'Algo', sub: 'Igual que «Nada», pero la lista de skills va resumida. Gasta bastante menos y casi no se nota.',
@@ -77,6 +120,11 @@
     { valor: 'mucho', titulo: 'Mucho', sub: 'Solo las skills de cada agente, la memoria si hace falta, sin colegas ni tus MCP. Responde con lo suyo.',
       ia: { skills: 'agente', memoria: 'liviana', colegas: false, mcpLocales: false } },
   ];
+  /* con OpenCode no hay MCP de tu Claude Code: los textos no los nombran */
+  Object.defineProperty(App, 'AHORROS', { configurable: true, get: function () {
+    if (!motorOC()) return AHORROS;
+    return AHORROS.map(function (a) { return Object.assign({}, a, { sub: a.sub.replace(' y usa tus MCP', '').replace(', sin colegas ni tus MCP', ', sin colegas') }); });
+  } });
   App.AHORRO_MEDIDA = { valor: 'medida', titulo: 'A medida', sub: 'Elegiste cada opción por separado.', aparte: true };
   App.ahorroDe = function (e) {
     var n = App.AHORROS.filter(function (a) { return Object.keys(a.ia).every(function (k) { return e[k] === a.ia[k]; }); })[0];
@@ -129,7 +177,7 @@
         alCambiar: function (m) { uno('modelo', m); notaModelo(m); pintarPie(); } });
       notaModelo(e.modelo);
       var esfuerzo = App.elegir({ forma: 'deslizador', etiqueta: 'Esfuerzo', valor: e.esfuerzo,
-        opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.valor ? m.titulo : 'El de Claude Code', sub: m.sub, aparte: m.valor === '' }; }),
+        opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.titulo, sub: m.sub, aparte: m.valor === '' }; }),
         alCambiar: function (x) { uno('esfuerzo', x); pintarPie(); } });
       App.add(caja,
         h('div.pc-sec', h('div.pc-tit', 'Modelo'), modelo, subModelo),
@@ -240,7 +288,7 @@
     var modelo = App.elegir({ etiqueta: 'Modelo', forma: 'deslizador', valor: d.modelo || 'sonnet',
       opciones: App.modeloOpciones() });
     var esfuerzo = App.elegir({ etiqueta: 'Esfuerzo', forma: 'deslizador', valor: d.esfuerzo || '',
-      opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.valor ? m.titulo : 'El de Claude Code', sub: m.sub, aparte: m.valor === '' }; }) });
+      opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.titulo, sub: m.sub, aparte: m.valor === '' }; }) });
     var desc = h('input.campo', { value: d.description || '', maxlength: 1000, placeholder: 'En una línea, para qué sirve' });
     var prompt = h('textarea.campo', { rows: 9, maxlength: 20000 }); prompt.value = d.prompt || '';
     var sabeItems = temas((d.sabeDe || []).join(', '));

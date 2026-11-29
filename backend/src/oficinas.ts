@@ -3,7 +3,7 @@
 // en el actor. Si un método necesita esperar algo en el medio (claude), tiene que releer la oficina después.
 import fs from 'node:fs'
 import path from 'node:path'
-import { Config, type ClaveModelo, type PreferenciasIA, type PreferenciasMotor, type ConectoresAgentes, type ModoPermisos } from './config.js'
+import { Config, type ClaveModelo, type PreferenciasIA, type MotorGuardado, type ConectoresAgentes, type ModoPermisos } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { jsonSwift } from './json-swift.js'
@@ -316,8 +316,8 @@ export class Oficinas {
   }
 
   /** El motor de agentes (Claude Code u OpenCode) y su proveedor. Vale desde la próxima corrida. */
-  guardarMotor(m: Partial<PreferenciasMotor>) {
-    Object.assign(this.config.motor, m)
+  guardarMotor(m: MotorGuardado) {
+    Object.assign(this.config.motor, { ...m, ...(m.modelos ? { modelos: { ...this.config.motor.modelos, ...m.modelos } } : {}) })
     this.guardarEstado()
     this.log.info(`motor: ${JSON.stringify(this.config.motor)}`)
   }

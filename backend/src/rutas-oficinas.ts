@@ -126,8 +126,14 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         let motor: ReturnType<typeof motorPedido> | undefined
         if (hayMotor) {
           if (!esObjeto(d.motor)) throw new ErrorAPI(400, '«motor» tiene que ser un objeto.')
-          motor = motorPedido(d.motor)
-          for (const k of Object.keys(d.motor)) if (!(k in motor)) throw new ErrorAPI(400, `«motor.${k}» no es válido.`)
+          const pedido = motorPedido(d.motor)
+          motor = pedido
+          for (const [k, v] of Object.entries(d.motor)) {
+            const ok = k === 'modelo' ? pedido.modelos?.sonnet !== undefined
+              : k === 'modelos' ? esObjeto(v) && Object.keys(v).every((n) => pedido.modelos?.[n as keyof typeof pedido.modelos] !== undefined)
+              : k in pedido
+            if (!ok) throw new ErrorAPI(400, `«motor.${k}» no es válido.`)
+          }
         }
         const modelos = hayModelos ? modelosPedidos(d.modelos) : undefined
         const ia = hayIA ? iaPedida(d.ia) : undefined

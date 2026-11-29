@@ -1,10 +1,13 @@
 // Ajustes › Motor de agentes: qué motor corre los agentes (Claude Code u OpenCode) y si OpenCode está listo.
 // Lo que se elige se guarda con `PUT /api/preferencias` {motor}; acá solo el estado y la prueba.
-//   GET  /api/motor          → {motor, actual, capacidades, opencode: {binario?, clave, listo, falta?}, claude: {instalado}}
-//   POST /api/motor/probar   → {ok, texto, ms} | {ok: false, error}: una corrida mínima con OpenCode y la clave elegida
+//   GET  /api/motor          → {motor, actual, capacidades, niveles, opencode: {binario?, clave, listo, falta?}, claude: {instalado}}
+//                              `niveles`: [{nivel: haiku|sonnet|opus, modelo, precio?: {entrada, salida} (US$ por millón), contexto?}]
+//   GET  /api/motor/modelos  → {modelos: [{id, nombre?, precio?, contexto?}]}: los de OpenRouter que usan herramientas
+//   POST /api/motor/probar   → {ok, niveles: [{nivel, modelo, ok, ms?, error?}]}: una corrida mínima con cada modelo
 //   POST /api/motor/instalar → el estado: baja e instala la versión probada de OpenCode en segundo plano
 //                              (`instalacion: {version, soportada, instalado, instalando, progreso?, error?}`)
 import { ClaudeError } from './claude-runner.js'
+import { nivelesModelo } from './config.js'
 import type { Obj } from './json.js'
 import { MotorElegible } from './motor-elegible.js'
 import { atrapar, no405, type Query, type Resp, type SubRouter } from './router.js'
@@ -28,19 +31,27 @@ export class MotorRouter implements SubRouter {
 
   private get elegible(): MotorElegible | undefined { return this.s.motor instanceof MotorElegible ? this.s.motor : undefined }
 
-  estado(): Obj {
+  async estado(): Promise<Obj> {
     const m = this.elegible
     return {
       motor: this.s.config.motorEfectivo, actual: this.s.motor.id, capacidades: this.s.motor.capacidades,
+      niveles: m ? await m.opencode.niveles() : [],
       opencode: m ? { ...m.opencode.estado(), instalacion: m.opencode.instalador.estado() } : { clave: false, listo: false, falta: 'OpenCode no está disponible en esta instalación.' },
       claude: { instalado: this.s.runner.claudePath !== undefined },
     }
   }
 
   async handle(method: string, p: string, _q: Query) {
-    if (p !== '/api/motor' && p !== '/api/motor/probar' && p !== '/api/motor/instalar') return null
+    if (p !== '/api/motor' && p !== '/api/motor/probar' && p !== '/api/motor/instalar' && p !== '/api/motor/modelos') return null
     return atrapar(async (): Promise<Resp> => {
-      if (p === '/api/motor') return method === 'GET' ? [200, this.estado()] : no405
+      if (p === '/api/motor') return method === 'GET' ? [200, await this.estado()] : no405
+      if (p === '/api/motor/modelos') {
+        if (method !== 'GET') return no405
+        const cat = await this.elegible?.opencode.catalogoModelos()
+        const modelos = [...(cat ?? new Map()).entries()].filter(([, i]) => i.herramientas).sort((a, b) => (b[1].creado ?? 0) - (a[1].creado ?? 0))
+          .map(([id, i]) => ({ id, ...(i.nombre ? { nombre: i.nombre } : {}), ...(i.costo ? { precio: { entrada: i.costo.input, salida: i.costo.output } } : {}), ...(i.contexto ? { contexto: i.contexto } : {}) }))
+        return [200, { modelos }]
+      }
       if (p === '/api/motor/instalar') {
         if (method !== 'POST') return no405
         const m = this.elegible
@@ -50,18 +61,31 @@ export class MotorRouter implements SubRouter {
           const e = m.opencode.instalador.estado()
           this.s.log.info(e.error ? `opencode: no se instaló (${e.error})` : `opencode: instalado ${e.version}`)
         })
-        return [200, this.estado()]
+        return [200, await this.estado()]
       }
       if (method !== 'POST') return no405
       const m = this.elegible
       if (!m) return [200, { ok: false, error: 'OpenCode no está disponible en esta instalación.' }]
-      const t0 = Date.now()
-      try {
-        const texto = await m.opencode.sinAgente('Respondé solo: ok', { timeout: 90 })
-        return [200, { ok: true, texto: texto.slice(0, 200), ms: Date.now() - t0 }]
-      } catch (e) {
-        return [200, { ok: false, error: e instanceof ClaudeError ? e.mensaje : e instanceof Error ? e.message : String(e) }]
+      // cada modelo distinto, de a uno (el mismo modelo en dos niveles se prueba una vez)
+      const pref = this.s.config.motorEfectivo
+      const vistos = new Map<string, Obj>()
+      const niveles: Obj[] = []
+      for (const nivel of nivelesModelo) {
+        const modelo = pref.modelos[nivel]
+        let r = vistos.get(modelo)
+        if (!r) {
+          const t0 = Date.now()
+          try {
+            const texto = await m.opencode.sinAgente('Respondé solo: ok', { timeout: 90, modelo: nivel })
+            r = { ok: true, texto: texto.slice(0, 200), ms: Date.now() - t0 }
+          } catch (e) {
+            r = { ok: false, error: e instanceof ClaudeError ? e.mensaje : e instanceof Error ? e.message : String(e) }
+          }
+          vistos.set(modelo, r)
+        }
+        niveles.push({ nivel, modelo, ...r })
       }
+      return [200, { ok: niveles.every((x) => x.ok === true), niveles }]
     })
   }
 }
