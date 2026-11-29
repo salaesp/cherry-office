@@ -1,0 +1,395 @@
+<title>Una charla con todo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: las alternativas 3 y 5 de bocetos/lo-que-te-espera.html juntas, recorridas en una charla con la secretaría
+   creadora. En la charla aparecen una pregunta, una tarea, una delegación, un permiso y una propuesta del creador que se
+   va modificando mientras se conversa (el problema original: la propuesta cambia y no se sabe dónde quedó). Un paso a
+   paso arriba y, abajo, la regla de cada tipo. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --marca: #c2410c; --marca-suave: #fdebe1; --foco: rgba(29,29,31,.07);
+  --crea: #2d7f86; --crea-suave: #e3f1f2; --preg: #a46a12; --preg-suave: #fbf2e2; --deleg: #5b5bb0; --deleg-suave: #ecebf8;
+  --mas: #3b7a4b; --menos: #b3362c;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta: 0 2px 6px rgba(20,18,15,.08), 0 18px 44px rgba(20,18,15,.18);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.08);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --preg: #e0a84a; --preg-suave: #352a18; --deleg: #a3a3f0; --deleg-suave: #26263d;
+  --mas: #6cbf80; --menos: #e0675d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.55); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --marca: #fb8a50; --marca-suave: #3a2519; --foco: rgba(255,255,255,.08);
+  --crea: #6cc3ca; --crea-suave: #1c3133; --preg: #e0a84a; --preg-suave: #352a18; --deleg: #a3a3f0; --deleg-suave: #26263d;
+  --mas: #6cbf80; --menos: #e0675d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 18px 44px rgba(0,0,0,.55); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1120px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 24px; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0; text-wrap: balance; }
+h3 { font-size: 15px; margin: 22px 0 8px; }
+.intro { color: var(--suave); max-width: 74ch; margin: 0 0 14px; }
+.barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 22px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--fondo); padding: 8px 0; }
+.barra a, .barra button { font: inherit; font-size: 12.5px; height: 30px; display: inline-flex; align-items: center; padding: 0 11px; border-radius: 15px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; text-decoration: none; }
+.barra .sep { flex: 1; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+
+/* relevamiento */
+.tabla-env { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 640px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); font-weight: 600; background: var(--panel-2); }
+tr:last-child td { border-bottom: 0; }
+td small { color: var(--tenue); display: block; font-size: 11.5px; }
+.chip { display: inline-block; font-size: 11px; border-radius: 10px; padding: 0 7px; border: 1px solid var(--linea-fuerte); white-space: nowrap; }
+.chip.si { border-color: transparent; background: var(--crea-suave); color: var(--crea); }
+.chip.no { border-color: transparent; background: var(--marca-suave); color: var(--marca); }
+.chip.ya { border-color: transparent; background: var(--preg-suave); color: var(--preg); }
+.nota-pie { font-size: 12.5px; color: var(--suave); max-width: 80ch; margin: 6px 0 30px; }
+
+/* alternativas */
+.alt { margin: 0 0 34px; padding: 0 0 30px; border-bottom: 1px dashed var(--linea-fuerte); scroll-margin-top: 56px; }
+.alt:last-of-type { border-bottom: 0; }
+.alt-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 4px; }
+.num { font-weight: 700; font-size: 13px; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--acento); color: var(--sobre-acento); flex: none; }
+.rescata { font-size: 11.5px; color: var(--suave); border: 1px dashed var(--linea-fuerte); border-radius: 10px; padding: 0 8px; }
+.que { color: var(--suave); max-width: 80ch; margin: 0 0 8px; font-size: 13.5px; }
+.reparto { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; font-size: 12px; }
+.reparto span { border-radius: 10px; padding: 1px 8px; background: var(--panel); border: 1px solid var(--linea); }
+.reparto b { font-weight: 600; }
+.pros { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 14px; font-size: 13px; max-width: 920px; }
+.pros span { display: flex; gap: 6px; min-width: 0; flex: 1 1 300px; }
+.pros b { flex: none; }
+.pros .mas b { color: var(--mas); } .pros .menos b { color: var(--menos); }
+.cel-nota { font-size: 12.5px; color: var(--suave); margin: 8px 0 0 2px; max-width: 80ch; }
+.cel-nota b { color: var(--texto); font-weight: 600; }
+
+/* ---------- la app ---------- */
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.chico { width: 13px; height: 13px; }
+.app { background: var(--panel); border: 1px solid var(--linea); box-shadow: var(--sombra); overflow: hidden; position: relative; display: flex; flex-direction: column; border-radius: var(--radio); height: 560px; max-width: 980px; }
+.cab { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--linea); flex: none; min-width: 0; }
+.cara { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #f0cf78, #b9822f); box-shadow: 0 0 0 1px var(--linea); flex: none; }
+.cab .nom { min-width: 0; flex: 1; }
+.cab .nom b { display: block; font-size: 13.5px; line-height: 1.2; }
+.cab .nom small { display: block; font-size: 11.5px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra-ch { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--linea); min-height: 40px; flex: none; min-width: 0; }
+.barra-ch .tit { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.aviso { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1.5px solid var(--preg); color: var(--preg); background: var(--preg-suave); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; flex: none; white-space: nowrap; }
+.aviso.crea { border-color: var(--crea); color: var(--crea); background: var(--crea-suave); }
+.cuerpo { flex: 1; min-height: 0; display: flex; min-width: 0; }
+.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.msgs { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+.msgs > * { flex: none; }
+.burbuja { max-width: 80%; padding: 7px 11px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 12.8px; line-height: 1.42; align-self: flex-start; }
+.burbuja.mia { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.pasos { font-size: 11px; color: var(--tenue); margin: 2px 0 -3px 2px; }
+.redactar { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--linea); flex: none; position: relative; }
+.redactar .fila-campo { display: flex; align-items: flex-end; gap: 6px; }
+.campo { flex: 1; min-width: 0; min-height: 34px; border: 1px solid var(--linea-fuerte); border-radius: 17px; padding: 7px 12px; font-size: 12.8px; color: var(--tenue); background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.redondo { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--acento); color: var(--sobre-acento); display: inline-grid; place-items: center; flex: none; }
+.redondo.claro { background: transparent; color: var(--suave); border: 1px solid var(--linea-fuerte); }
+.redondo.num-esp { width: auto; padding: 0 11px; border-radius: 17px; background: var(--preg-suave); color: var(--preg); border: 1.5px solid var(--preg); font-size: 12px; font-weight: 600; gap: 5px; display: inline-flex; align-items: center; cursor: pointer; }
+
+/* columna derecha */
+.lado { flex: 0 0 236px; border-left: 1px solid var(--linea); background: var(--panel-2); padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; min-width: 0; }
+.lado.ancho { flex-basis: 290px; background: var(--panel); }
+.lado-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 6px; font-weight: 600; font-size: 13px; }
+.lado-cab .x { color: var(--tenue); display: inline-grid; }
+.lado h4 { margin: 8px 0 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; display: flex; justify-content: space-between; }
+.fila-l { display: flex; flex-direction: column; padding: 5px 7px; border-radius: 6px; min-width: 0; }
+.fila-l b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila-l small { color: var(--tenue); font-size: 11px; }
+.fila-l.act { background: var(--foco); }
+.esp-sec { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 6px; display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; }
+.esp-sec h4 { margin: 2px 4px 4px; color: var(--preg); }
+.esp-f { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: 7px; min-width: 0; cursor: pointer; }
+.esp-f:hover { background: var(--foco); }
+.esp-f .t { min-width: 0; flex: 1; }
+.esp-f .t b { display: block; font-weight: 500; font-size: 12.3px; line-height: 1.3; }
+.esp-f .t small { color: var(--tenue); font-size: 11px; }
+.punto { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; }
+.punto.crea { background: var(--crea-suave); color: var(--crea); }
+.punto.preg { background: var(--preg-suave); color: var(--preg); }
+.punto.deleg { background: var(--deleg-suave); color: var(--deleg); }
+
+/* tarjetas (como .tj de oficina/ui/tarjetas.css) */
+.tj { align-self: stretch; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; max-width: 560px; }
+.tj.apagada { opacity: .55; }
+.tj.brilla { box-shadow: 0 0 0 3px var(--marca); }
+.tj-cab { display: flex; align-items: center; gap: 6px; padding: 8px 11px 0; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.tj-cab .est { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--tenue); }
+.tj.crea .tj-cab { color: var(--crea); } .tj.preg .tj-cab { color: var(--preg); } .tj.deleg .tj-cab { color: var(--deleg); }
+.tj-cuerpo { padding: 4px 11px 9px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.tj-tit { font-weight: 600; font-size: 13px; line-height: 1.35; }
+.tj-fila { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 5px 7px; border-radius: 7px; background: var(--panel-2); }
+.tj-fila .t { min-width: 0; flex: 1; }
+.tj-fila b { font-weight: 600; display: block; }
+.tj-fila small { color: var(--suave); font-size: 11.5px; display: block; }
+.tj-fila input { margin: 3px 0 0; accent-color: var(--crea); }
+.tj-op { display: block; text-align: left; width: 100%; border: 1px solid var(--linea-fuerte); background: var(--panel); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12.5px; color: var(--texto); cursor: pointer; }
+.tj-op small { display: block; color: var(--suave); font-size: 11.5px; }
+.tj-op:hover { border-color: var(--preg); }
+.tj-nota { font-size: 11.5px; color: var(--tenue); }
+.tj-pie { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; align-items: center; padding: 6px 11px; border-top: 1px solid var(--linea); background: var(--panel-2); }
+.tj-pie .izq { margin-right: auto; font-size: 12px; color: var(--suave); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--suave); }
+.lado .tj-pie .btn.primario { flex: 1; }
+
+/* renglón en la charla (lo que hoy reemplaza a la tarjeta mientras está al costado) */
+.renglon { display: flex; align-items: center; gap: 7px; max-width: 560px; border: 1px solid var(--linea); border-radius: 18px; padding: 6px 12px; font-size: 12.5px; background: var(--panel); color: var(--texto); }
+.renglon span { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon small { color: var(--preg); font-weight: 600; font-size: 11.5px; flex: none; }
+.renglon.crea svg { color: var(--crea); } .renglon.preg svg { color: var(--preg); }
+
+/* resumen compacto de una tarjeta grande (alternativa 5) */
+.resumen { display: flex; align-items: center; gap: 9px; max-width: 560px; border: 1px solid var(--linea); border-radius: var(--radio); padding: 8px 10px; background: var(--panel); }
+.resumen .t { min-width: 0; flex: 1; }
+.resumen .t b { display: block; font-size: 12.8px; }
+.resumen .t small { color: var(--suave); font-size: 11.5px; }
+
+/* píldora para volver (alternativa 2) */
+.pildora { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 8px); display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--acento); color: var(--sobre-acento); font-size: 12px; font-weight: 500; box-shadow: var(--sombra-alta); white-space: nowrap; border: 0; cursor: pointer; }
+.chat .difuso { opacity: .35; }
+
+/* respuestas rápidas sobre el campo (alternativa 4) */
+.rapidas { display: flex; flex-direction: column; gap: 5px; }
+.rapidas .p { font-size: 12px; color: var(--preg); font-weight: 600; display: flex; align-items: center; gap: 5px; }
+.rapidas .ops { display: flex; flex-wrap: wrap; gap: 5px; }
+.rapidas .ops button { font: inherit; font-size: 12.3px; border: 1.5px solid var(--preg); background: var(--preg-suave); color: var(--texto); border-radius: 15px; padding: 3px 11px; cursor: pointer; }
+.marca-preg { font-size: 11.5px; color: var(--tenue); display: inline-flex; gap: 5px; align-items: center; margin-left: 2px; }
+
+/* desplegable / hoja sobre la charla (alternativas 3 y 6) */
+.pop { position: absolute; z-index: 4; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; box-shadow: var(--sombra-alta); padding: 8px; display: flex; flex-direction: column; gap: 6px; width: min(380px, calc(100% - 24px)); max-height: 72%; overflow: auto; }
+.pop .pop-tit { font-size: 12px; font-weight: 600; color: var(--suave); padding: 2px 4px; display: flex; justify-content: space-between; }
+.pop.arriba { top: 84px; right: 12px; }
+.pop.abajo { bottom: 62px; right: 12px; }
+.pop .tj { max-width: none; }
+
+/* bloque «Para decidir» al final de la respuesta (alternativa 7) */
+.decidir { align-self: stretch; max-width: 560px; border: 1.5px solid var(--linea-fuerte); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.decidir-cab { display: flex; align-items: center; gap: 6px; padding: 8px 11px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--linea); }
+.decidir-cab small { margin-left: auto; color: var(--tenue); font-weight: 500; }
+.decidir-f { display: flex; gap: 9px; padding: 8px 11px; border-bottom: 1px solid var(--linea); align-items: flex-start; }
+.decidir-f input { margin: 3px 0 0; accent-color: var(--acento); }
+.decidir-f .t { flex: 1; min-width: 0; }
+.decidir-f .t b { display: block; font-size: 12.8px; font-weight: 500; }
+.decidir-f .t small { color: var(--suave); font-size: 11.5px; display: block; }
+.decidir-f .tipo { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.decidir-f .tipo.crea { color: var(--crea); } .decidir-f .tipo.deleg { color: var(--deleg); }
+.decidir-pie { display: flex; gap: 5px; justify-content: flex-end; padding: 7px 11px; background: var(--panel-2); align-items: center; }
+.decidir-pie .izq { margin-right: auto; font-size: 11.5px; color: var(--tenue); }
+
+@media (max-width: 720px) {
+  .app { height: 600px; }
+  .lado { display: none; }
+  .alt[data-lado-movil] .lado { display: flex; position: absolute; inset: 88px 0 0 auto; width: 86%; box-shadow: var(--sombra-alta); z-index: 3; }
+}
+
+/* ---- este boceto ---- */
+.pasos-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.pasos-nav button { font: inherit; font-size: 12.5px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.pasos-nav button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.paso-txt { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 12px; margin: 0 0 12px; max-width: 980px; font-size: 13.2px; }
+.paso-txt b.n { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--marca-suave); color: var(--marca); font-size: 13px; }
+.paso-txt .t1 { font-weight: 600; }
+.paso-txt .t2 { color: var(--suave); }
+.app { height: 600px; }
+.nuevo-m { animation: llega .5s ease; }
+@keyframes llega { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .nuevo-m { animation: none; } }
+/* la propuesta viva */
+.viva { border: 1.5px solid var(--crea); border-radius: 12px; background: var(--panel); max-width: 560px; overflow: hidden; }
+.viva-cab { display: flex; align-items: center; gap: 8px; padding: 8px 11px; }
+.viva-cab .t { min-width: 0; flex: 1; }
+.viva-cab .t b { display: block; font-size: 13px; }
+.viva-cab .t small { color: var(--suave); font-size: 11.5px; display: block; }
+.viva-cambio { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--crea); background: var(--crea-suave); padding: 4px 11px; }
+.viva-pie { display: flex; gap: 5px; justify-content: flex-end; padding: 6px 11px; border-top: 1px solid var(--linea); background: var(--panel-2); }
+.version { font-size: 10.5px; font-weight: 600; color: var(--crea); border: 1px solid var(--crea); border-radius: 8px; padding: 0 6px; flex: none; }
+.rastro { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--tenue); border: 1px dashed var(--linea-fuerte); border-radius: 14px; padding: 3px 10px; align-self: flex-start; }
+.rastro svg { color: var(--crea); }
+/* el permiso dentro de la burbuja que lo pide */
+.burbuja.con-perm { max-width: 90%; }
+.perm { margin-top: 7px; border: 1.5px solid var(--marca); border-radius: 10px; background: var(--panel); padding: 7px 9px; color: var(--texto); }
+.perm .q { font-size: 11px; font-weight: 600; color: var(--marca); text-transform: uppercase; letter-spacing: .04em; display: flex; gap: 5px; align-items: center; }
+.perm code { display: block; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); border-radius: 6px; padding: 4px 7px; margin: 4px 0 6px; }
+.perm .bs { display: flex; gap: 5px; justify-content: flex-end; }
+.escribiendo { font-size: 11.5px; color: var(--tenue); display: inline-flex; gap: 6px; align-items: center; }
+/* detalle al costado con lo que cambió */
+.det-f { display: flex; gap: 8px; padding: 7px 8px; border-radius: 8px; background: var(--panel-2); margin: 0 0 6px; font-size: 12.3px; }
+.det-f .t { flex: 1; min-width: 0; }
+.det-f .t b { display: block; font-weight: 600; }
+.det-f .t small { color: var(--suave); font-size: 11.5px; display: block; }
+.det-f.cambio { box-shadow: inset 3px 0 0 var(--crea); background: var(--crea-suave); }
+.det-f del { color: var(--tenue); } .det-f ins { text-decoration: none; font-weight: 600; color: var(--crea); }
+.det-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--crea); }
+.det-hist { font-size: 11.5px; color: var(--tenue); margin: 6px 2px; }
+.lado .viva-pie { margin: 6px -10px -10px; position: sticky; bottom: -10px; }
+.lado .viva-pie .btn.primario { flex: 1; }
+.pop .viva { max-width: none; }
+.pop .tj { max-width: none; }
+.pop-f { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 8px; border: 1px solid var(--linea); font-size: 12.3px; }
+.pop-f .t { flex: 1; min-width: 0; } .pop-f .t b { display: block; font-weight: 500; } .pop-f .t small { color: var(--tenue); font-size: 11px; }
+/* reglas */
+.reglas td:first-child { white-space: nowrap; }
+</style>
+
+<div class="pagina">
+  <h1>Una charla con todo: el número junto al campo y el detalle a pedido</h1>
+  <p class="intro">Las alternativas 3 y 5 juntas. La regla: <b>lo chico va entero en la charla y lo grande va resumido, con el detalle al costado solo si lo pedís</b>. Junto al campo, un número con todo lo que espera en la charla. Y la propuesta del creador es <b>una sola</b> mientras charlás: cada cambio la baja a la última respuesta, en vez de dejar una tarjeta nueva por turno.</p>
+  <nav class="barra" aria-label="Ir a"><a href="#charla">La charla, paso a paso</a><a href="#reglas">La regla de cada tipo</a><span class="sep"></span><button type="button" id="tema">Claro / oscuro</button></nav>
+
+  <section id="charla" class="alt">
+    <div class="pasos-nav" id="pasos"></div>
+    <div class="paso-txt" id="paso-txt"></div>
+    <div id="mock"></div>
+    <p class="cel-nota"><b>En el celular:</b> lo mismo en la charla. El número va junto al campo y abre una hoja desde abajo; «Ver detalle» también abre una hoja.</p>
+  </section>
+
+  <section id="reglas" class="alt">
+    <h2>La regla de cada tipo</h2>
+    <p class="que">Todo lo que espera cuenta en el número junto al campo. Nada se abre solo.</p>
+    <div class="tabla-env"><table class="reglas">
+      <thead><tr><th>Qué</th><th>En la charla</th><th>Si cambia</th><th>Al costado</th></tr></thead>
+      <tbody>
+        <tr><td><b>Pregunta</b></td><td>Entera, debajo de la respuesta que la hace</td><td>No cambia: se contesta o se reemplaza por otra</td><td>Nunca</td></tr>
+        <tr><td><b>Delegación / flujo</b><small>con «Empieza en 8 s»</small></td><td>Entera: Deshacer · Empezar ya</td><td>Cuando empieza, pasa a una línea («Sofía está en eso»)</td><td>Nunca</td></tr>
+        <tr><td><b>Permiso</b><small>un comando, un archivo</small></td><td>Entero, adentro de la respuesta que se trabó. Sigue también en Hoy y en la Bandeja</td><td>Vence: queda «No lo dejaste»</td><td>Nunca</td></tr>
+        <tr><td><b>Propuesta del creador</b><small>agentes, tareas, flujos, permisos de la oficina</small></td><td>Una sola por charla: resumen con lo que cambió y «Aprobar las N»</td><td><b>Baja</b> a la última respuesta que la cambió, con versión (v2, v3). Donde estaba queda un rastro chico</td><td>A pedido: «Ver detalle», con lo último que cambió marcado. Si está abierto, se actualiza solo</td></tr>
+        <tr><td><b>Tarea</b><small>proponer_tarea</small></td><td>Es parte de la propuesta del creador: se suma como una fila más</td><td>Igual que la propuesta</td><td>En el detalle</td></tr>
+        <tr><td><b>Acción</b><small>mail, evento, planilla</small></td><td>Entera si es corta. Un mail largo o una planilla con antes y después, resumida</td><td>«Corregir» la rehace y baja como la propuesta</td><td>A pedido, si está resumida</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var P = {
+    chispa: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+    bombilla: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
+    flecha: 'M5 12h14M13 6l6 6-6 6', enviar: 'M12 19V5M6 11l6-6 6 6', clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1',
+    cerrar: 'M6 6l12 12M18 6L6 18', abajo: 'M7 10l5 5 5-5', arriba: 'M7 14l5-5 5 5', reloj: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+    persona: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', llave: 'M15 7a3 3 0 1 1-2.1 5.1L6 19H4v-2l6.9-6.9A3 3 0 0 1 15 7z',
+    ok: 'M5 12l5 5 9-10', terminal: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h3', cal: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4'
+  };
+  function ic(n, c) { return '<svg class="i' + (c ? ' ' + c : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>'; }
+  function yo(t) { return '<div class="burbuja mia">' + t + '</div>'; }
+  function ella(t, pasos) { return (pasos ? '<div class="pasos">' + pasos + '</div>' : '') + '<div class="burbuja">' + t + '</div>'; }
+
+  /* la propuesta viva, en cada versión */
+  var V = {
+    1: { n: 2, sub: 'Nuevo agente: Tomás · Instalar OpenSCAD', cambio: null },
+    2: { n: 2, sub: 'Nuevo agente: Rulo · Instalar OpenSCAD', cambio: 'Cambió: Tomás → Rulo; ahora también hace cajas' },
+    3: { n: 3, sub: 'Nuevo agente: Rulo · Instalar OpenSCAD · Tarea los lunes', cambio: 'Se sumó: tarea «Revisar la cola de impresión» los lunes' }
+  };
+  function viva(v, extra) {
+    var d = V[v];
+    return '<div class="viva' + (extra || '') + '"><div class="viva-cab"><span class="punto crea">' + ic('chispa', 'chico') + '</span><div class="t"><b>Propuesta para la oficina · ' + d.n + ' cambios</b><small>' + d.sub + '</small></div>' + (v > 1 ? '<span class="version">v' + v + '</span>' : '') + '</div>' +
+      (d.cambio ? '<div class="viva-cambio">' + ic('chispa', 'chico') + d.cambio + '</div>' : '') +
+      '<div class="viva-pie"><button class="btn fantasma">Descartar</button><button class="btn">Ver detalle</button><button class="btn primario">Aprobar las ' + d.n + '</button></div></div>';
+  }
+  function rastro(v) { return '<div class="rastro">' + ic('abajo', 'chico') + 'La propuesta siguió más abajo · ahora v' + v + '</div>'; }
+  function pregunta(abierta, elegida) {
+    var ops = ['Uso PLA, piezas chicas', 'PETG, piezas que aguantan calor', 'No sé, que me recomiende'];
+    return '<div class="tj preg' + (abierta ? '' : ' apagada') + '"><div class="tj-cab">' + ic('bombilla', 'chico') + 'Te pregunta<span class="est">' + (abierta ? '' : 'Respondida') + '</span></div>' +
+      '<div class="tj-cuerpo"><div class="tj-tit">¿Con qué material imprimís casi siempre?</div>' +
+      ops.map(function (o, i) { return '<button class="tj-op"' + (elegida === i ? ' style="border-color:var(--preg);font-weight:600"' : '') + '>' + o + '</button>'; }).join('') +
+      (abierta ? '<div class="tj-nota">Tocá una opción o contestale con tus palabras.</div>' : '') + '</div></div>';
+  }
+  function deleg(corriendo) {
+    if (corriendo) return '<div class="rastro" style="border-style:solid">' + ic('flecha', 'chico') + 'Sofía está con «Boceto del soporte del monitor»</div>';
+    return '<div class="tj deleg"><div class="tj-cab">' + ic('flecha', 'chico') + 'Le pasó a Sofía<span class="est">' + ic('reloj', 'chico') + ' Empieza en 8 s</span></div>' +
+      '<div class="tj-cuerpo"><div class="tj-tit">Boceto del soporte del monitor</div></div>' +
+      '<div class="tj-pie"><button class="btn">Deshacer</button><button class="btn primario">Empezar ya</button></div></div>';
+  }
+  function permiso() {
+    return '<div class="pasos">Instalando OpenSCAD…</div><div class="burbuja con-perm">Para probar que Rulo pueda exportar, instalo OpenSCAD.' +
+      '<div class="perm"><div class="q">' + ic('terminal', 'chico') + 'Quiere correr un comando</div><code>sudo apt install openscad</code>' +
+      '<div class="bs"><button class="btn fantasma">No</button><button class="btn">Siempre</button><button class="btn primario">Una vez</button></div></div></div>';
+  }
+  function campo(n, abierto) {
+    var b = n ? '<button class="redondo num-esp"' + (abierto ? ' style="background:var(--preg);color:var(--panel)"' : '') + '>' + ic('chispa', 'chico') + n + '</button>' : '';
+    return '<div class="redactar"><div class="fila-campo"><span class="redondo claro">' + ic('clip') + '</span><span class="campo">Escribile a Secretaría…</span>' + b + '<span class="redondo">' + ic('enviar') + '</span></div></div>';
+  }
+  function detalles() {
+    return '<aside class="lado"><div class="lado-cab">Detalles <span class="x">' + ic('cerrar') + '</span></div>' +
+      '<h4>Charlas <span>Ver todas</span></h4><div class="fila-l act"><b>Alguien que modele en 3D</b><small>ahora</small></div><div class="fila-l"><b>Agenda de la semana</b><small>ayer</small></div>' +
+      '<h4>Tareas</h4><div class="fila-l"><b>Resumen de mails a la mañana</b><small>todos los días · 8:30</small></div>' +
+      '<h4>Archivos</h4><div class="fila-l"><b>pendientes-diciembre.md</b><small>hace 2 días</small></div></aside>';
+  }
+  function detalleProp(v) {
+    var f = function (cls, ico, tag, b, s) { return '<div class="det-f' + cls + '">' + ic(ico, 'chico') + '<div class="t">' + (tag ? '<span class="det-tag">' + tag + '</span>' : '') + '<b>' + b + '</b><small>' + s + '</small></div></div>'; };
+    var c = f(v === 2 ? ' cambio' : '', 'persona', v === 2 ? 'Cambió en v2' : '', 'Nuevo agente: ' + (v === 2 ? '<del>Tomás</del> <ins>Rulo</ins>' : 'Rulo'), 'Diseño 3D · modela piezas para imprimir en OpenSCAD' + (v === 2 ? ' <ins>y cajas a medida</ins>' : ' y cajas a medida') + '; entrega el STL') +
+      f('', 'llave', '', 'Instalar OpenSCAD 2021.01', 'para renderizar y exportar');
+    if (v >= 3) c += f(' cambio', 'cal', 'Nueva en v3', 'Tarea: Revisar la cola de impresión', 'Rulo · los lunes a las 9:00 · te avisa qué falta imprimir');
+    return '<aside class="lado ancho"><div class="lado-cab">Propuesta · v' + v + ' <span class="x">' + ic('cerrar') + '</span></div>' + c +
+      '<div class="det-hist">v1 hace 4 min · v2 hace 1 min' + (v >= 3 ? ' · v3 ahora' : '') + ' · <u>ver versiones</u></div>' +
+      '<div class="viva-pie"><button class="btn fantasma">Descartar</button><button class="btn primario">Aprobar las ' + V[v].n + '</button></div></aside>';
+  }
+  function app(msgs, n, lado, pop, abierto) {
+    return '<div class="app"><div class="cab"><span class="cara"></span><div class="nom"><b>Secretaría</b><small>Secretaria personal de agenda y mensajes</small></div></div>' +
+      '<div class="barra-ch"><span class="tit">Alguien que modele en 3D</span></div>' +
+      '<div class="cuerpo"><div class="chat"><div class="msgs">' + msgs + '</div>' + campo(n, abierto) + (pop || '') + '</div>' + (lado || detalles()) + '</div></div>';
+  }
+
+  var T1 = yo('Quiero alguien que modele piezas en OpenSCAD para imprimir.') +
+    ella('Te propongo sumar a Tomás, que modela por código en OpenSCAD. Hay que instalar OpenSCAD: va en la misma propuesta.', '2 pasos · Usó Hq: proponer cambios');
+  var T2 = yo('Que se llame Rulo, y que también haga cajas a medida.') + ella('Listo, la cambié: ahora es Rulo y hace cajas.', 'Usó Hq: cambiar propuesta');
+  var T3 = ella('Para que Rulo arranque bien:');
+  var T4y = yo('PLA. Y sumale una tarea los lunes para revisar qué falta imprimir. Ah, y que Sofía me bocete el soporte del monitor.');
+  var T4e = ella('Sumé la tarea a la propuesta y le pasé el boceto a Sofía.', 'Usó Hq: cambiar propuesta, delegar');
+  var T6 = yo('¿Rulo puede sacar medidas de una foto?') + ella('Si en la foto se ve una regla o algo de medida conocida, sí. Si no, te pide las medidas que falten.') +
+    yo('¿Y le puedo pasar un STL que bajé para que lo ajuste?') + ella('Sí: le pasás el archivo y le decís qué cambiar. OpenSCAD puede importar STL y sumarle o restarle partes.');
+
+  var PASOS = [
+    { t: 'La secretaría propone', d: 'La propuesta del creador llega como un resumen debajo de la respuesta: qué es, cuántos cambios tiene y «Aprobar las 2». No abre ninguna columna. Junto al campo aparece el número 1.',
+      html: function () { return app(T1 + viva(1, ' nuevo-m'), 1); } },
+    { t: 'Le pedís un cambio', d: 'La propuesta no se duplica: baja a la última respuesta como v2, con una franja que dice qué cambió. Donde estaba queda un rastro chico. Siempre la encontrás abajo, donde estás leyendo.',
+      html: function () { return app(T1 + rastro(2) + T2 + viva(2, ' nuevo-m'), 1); } },
+    { t: 'Abrís «Ver detalle»', d: 'Solo si lo pedís, el detalle se abre al costado como un archivo, con lo que cambió en v2 marcado. Si mientras tanto seguís charlando y ella la cambia de nuevo, el detalle se actualiza solo.',
+      html: function () { return app(T1 + rastro(2) + T2 + viva(2), 1, detalleProp(2)); } },
+    { t: 'Te pregunta algo', d: 'La pregunta es chica: va entera en la charla y se contesta tocando una opción o escribiendo. El número pasa a 2.',
+      html: function () { return app(T1 + rastro(2) + T2 + viva(2) + T3 + pregunta(true), 2); } },
+    { t: 'Una tarea y una delegación', d: 'La tarea es parte de la propuesta: la propuesta baja otra vez como v3 con «Se sumó: tarea…». La delegación a Sofía va entera con su cuenta regresiva, porque es para deshacer al toque. La pregunta quedó respondida en su lugar.',
+      html: function () { return app(T1 + rastro(3) + T2 + rastro(3) + T3 + pregunta(false, 0) + T4y + T4e + viva(3, ' nuevo-m') + deleg(false), 2); } },
+    { t: 'Un permiso en el medio', d: 'Mientras trabaja, la secretaría necesita correr un comando. El permiso va adentro de la respuesta que se trabó, porque es lo que la tiene parada. También sigue en Hoy y en la Bandeja, como ahora. La delegación ya arrancó y quedó en una línea.',
+      html: function () { return app(T2.replace(/^/, '') + rastro(3) + T3 + pregunta(false, 0) + T4y + T4e + viva(3) + deleg(true) + permiso(), 2); } },
+    { t: 'Seguís charlando y tocás el número', d: 'Hablaste de otras cosas y lo pendiente quedó arriba. El número junto al campo lista lo que espera en esta charla: la propuesta en su versión de ahora y el permiso. Tocás una fila y la charla baja hasta ahí, o la resolvés desde la lista.',
+      html: function () {
+        var pop = '<div class="pop abajo"><div class="pop-tit">2 te esperan en esta charla <span>' + ic('cerrar', 'chico') + '</span></div>' + viva(3) +
+          '<div class="pop-f"><span class="punto" style="background:var(--marca-suave);color:var(--marca)">' + ic('terminal', 'chico') + '</span><div class="t"><b>Permiso: sudo apt install openscad</b><small>vence en 4 min</small></div><button class="btn primario">Una vez</button></div></div>';
+        return app('<div class="difuso">' + T4e + viva(3) + deleg(true) + permiso() + '</div>' + T6, 2, null, pop, true);
+      } }
+  ];
+
+  var nav = document.getElementById('pasos'), txt = document.getElementById('paso-txt'), mock = document.getElementById('mock'), actual = 0;
+  nav.innerHTML = PASOS.map(function (p, i) { return '<button type="button" data-i="' + i + '">' + (i + 1) + '. ' + p.t + '</button>'; }).join('');
+  function ir(i) {
+    actual = i;
+    [].forEach.call(nav.children, function (b, j) { b.setAttribute('aria-pressed', String(j === i)); });
+    txt.innerHTML = '<b class="n">' + (i + 1) + '</b><span class="t1">' + PASOS[i].t + '</span><span class="t2">' + PASOS[i].d + '</span>';
+    mock.innerHTML = PASOS[i].html();
+    var m = mock.querySelector('.msgs'); m.scrollTop = m.scrollHeight;
+  }
+  nav.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) ir(+b.getAttribute('data-i')); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' && actual < PASOS.length - 1) ir(actual + 1); if (e.key === 'ArrowLeft' && actual > 0) ir(actual - 1); });
+  ir(0);
+  document.getElementById('tema').addEventListener('click', function () {
+    var r = document.documentElement, osc = r.getAttribute('data-theme') ? r.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    r.setAttribute('data-theme', osc ? 'light' : 'dark');
+  });
+})();
+</script>
