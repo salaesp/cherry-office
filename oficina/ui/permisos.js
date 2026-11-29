@@ -27,7 +27,9 @@ App.Permisos = (function () {
     var modo = App.modoDerecho && App.modoDerecho();
     if (modo === 'permisos') pintarPanel();
     else if (modo === 'parte') { if (!soloPila && App.Parte && App.Parte.recargar) App.Parte.recargar(); }
-    else lista.forEach(function (p) { pila.appendChild(tarjeta(p)); });
+    /* con la columna Hoy a la vista (hoy.js), van ahí arriba de todo y no flotan */
+    else if (!(App.Hoy && App.Hoy.muestraPermisos())) lista.forEach(function (p) { pila.appendChild(tarjeta(p)); });
+    if (App.Hoy && App.Hoy.permisos) App.Hoy.permisos(lista);
     if (App.Nav && App.Nav.seccion && App.Nav.seccion() === 'bandeja') App.Nav.pintarLista();
   }
 

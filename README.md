@@ -29,7 +29,8 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 - **Dock y Hoy (compu):** las secciones, la cara de la secretaría (tocala para grabarle), el uso, la búsqueda y Ajustes van
   en un dock abajo al centro; al pasar el mouse cada botón muestra un globo con su nombre, su atajo y lo que tiene pendiente.
   En pantallas muy anchas aparece a la derecha la columna **Hoy**: lo que te espera (con «Permitir», «Responder» o «Revisar»
-  ahí mismo), quién está trabajando y lo que viene más tarde. Se pliega a una tira fina con la flecha.
+  ahí mismo), quién está trabajando y lo que viene más tarde. Se pliega a una tira fina con la flecha. Con Hoy a la vista,
+  los pedidos de permiso van arriba de todo ahí (no flotan sobre la oficina); plegada, late un escudo en la tira.
 - **Equipo, chat y reuniones:** Equipo funciona como un chat: cada agente es un contacto y tocarlo (en la lista o en la oficina)
   abre su charla pegada a la lista, con la oficina a la vista y la persona centrada. Al costado van sus charlas, tareas,
   archivos y notas (el lápiz abre su perfil y permisos; el pin muestra dónde está). Las reuniones tienen su pestaña en Equipo,
