@@ -5,14 +5,14 @@ falso (sin clave) o uno real por OpenRouter. Resultados y conclusiones en [docs/
 
 ```sh
 # 1. el backend compilado (para usar su servidor MCP real)
-cd backend && npx tsc --outDir /tmp/hq-build && cd ..
+cd backend && npx tsc && cd ..   # deja backend/dist (con sus node_modules al lado)
 # 2. OpenCode, en una carpeta aparte
 mkdir -p /tmp/oc && (cd /tmp/oc && npm i opencode-ai@1.19.6)
 OC=$(find /tmp/oc/node_modules -path '*bin/opencode' -type f | grep -v baseline | head -1)
 # 3. con el modelo falso (prueba la mecánica: MCP, permisos, reglas, sesión)
-node tools/opencode-spike/spike.mjs /tmp/hq-build "$OC"
+node tools/opencode-spike/spike.mjs backend/dist "$OC"
 # 4. con un modelo real de OpenRouter
-OPENROUTER_API_KEY=… SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/spike.mjs /tmp/hq-build "$OC"
+OPENROUTER_API_KEY=… SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/spike.mjs backend/dist "$OC"
 ```
 
 Imprime un JSON con lo que pasó: herramientas que usó el agente y con qué estado, permisos que pidió y qué se le
@@ -24,7 +24,7 @@ Un filtro como tercer argumento corre solo los casos que lo contienen (`… "$OC
 conector de Notion (necesita salir a internet).
 
 ```sh
-SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/a-fondo.mjs /tmp/hq-build "$OC"
+SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/a-fondo.mjs backend/dist "$OC"
 ```
 
 `sesion-mcp.mjs` muestra qué le llega al servidor MCP: sin plugin, nada que identifique la sesión; con

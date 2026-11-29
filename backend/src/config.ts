@@ -45,6 +45,18 @@ export const esMemoriaIA = (v: unknown): v is MemoriaIA => v === 'completa' || v
 export type PreferenciasIA = { esfuerzo: string; skills: ModoSkills; memoria: MemoriaIA; colegas: boolean; mcpLocales: boolean }
 export const iaPorDefecto: PreferenciasIA = { esfuerzo: '', skills: 'resumidas', memoria: 'completa', colegas: true, mcpLocales: true }
 
+/** Quién corre los agentes (clave `motor` de config.json, toda la app; docs/plan-motores.md). `claude-code` = la
+ *  suscripción de la persona; `opencode` = OpenCode con la clave de un proveedor (`secreto`: el nombre del secreto de
+ *  Ajustes › Secretos que la tiene) y un modelo (`modelo`, el id del proveedor: `openai/gpt-6-luna` en OpenRouter). */
+export type TipoMotor = 'claude-code' | 'opencode'
+export type ProveedorMotor = 'openrouter' | 'openai'
+export type PreferenciasMotor = { tipo: TipoMotor; proveedor: ProveedorMotor; url: string; modelo: string; secreto: string; bin: string }
+export const motorPorDefecto: PreferenciasMotor = {
+  tipo: 'claude-code', proveedor: 'openrouter', url: 'https://api.openai.com/v1', modelo: 'openai/gpt-6-luna', secreto: 'openrouter', bin: '',
+}
+export const tiposMotor: TipoMotor[] = ['claude-code', 'opencode']
+export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
+
 export class Config {
   proyecto: string
   dirsExtra: string[]
@@ -79,6 +91,9 @@ export class Config {
   /** Solo lo que la persona cambió; lo demás sale de `iaPorDefecto`. */
   ia: Partial<PreferenciasIA> = {}
   get iaEfectiva(): PreferenciasIA { return { ...iaPorDefecto, ...this.ia } }
+  /** Solo lo que la persona cambió; lo demás sale de `motorPorDefecto`. */
+  motor: Partial<PreferenciasMotor> = {}
+  get motorEfectivo(): PreferenciasMotor { return { ...motorPorDefecto, ...this.motor } }
   /** Skills instaladas que vio la última corrida (las pone el runner): para apagar las que un agente no eligió. */
   skillsInstaladas: () => string[] | undefined = () => undefined
   /** Servidores MCP del Claude Code de la persona que vio la última corrida sin `--strict-mcp-config` (los pone el runner). */
@@ -178,6 +193,7 @@ export class Config {
       if (esMemoriaIA(v.memoria)) this.ia.memoria = v.memoria
       if (typeof v.colegas === 'boolean') this.ia.colegas = v.colegas
     }
+    if (esObjeto(o.motor)) Object.assign(this.motor, motorPedido(o.motor))
     if (lista(o.legacy_dirs)) this.legacyDirs = [...o.legacy_dirs.map((d) => Config.ruta(d, home)), ...this.legacyDirs]
   }
 
@@ -197,4 +213,21 @@ export class Config {
     } catch {}
     return archivos.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)).sort().filter(esIdValido)
   }
+}
+
+/** Lo válido de un `motor` (de config.json o de `PUT /api/preferencias`); lo que no vale se ignora. */
+export function motorPedido(o: Record<string, unknown>): Partial<PreferenciasMotor> {
+  const r: Partial<PreferenciasMotor> = {}
+  const txt = (v: unknown, max: number) => typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined
+  if (tiposMotor.includes(o.tipo as TipoMotor)) r.tipo = o.tipo as TipoMotor
+  if (proveedoresMotor.includes(o.proveedor as ProveedorMotor)) r.proveedor = o.proveedor as ProveedorMotor
+  const url = txt(o.url, 300)
+  if (url !== undefined && /^https?:\/\/[^\s]+$/.test(url)) r.url = url.replace(/\/+$/, '')
+  const modelo = txt(o.modelo, 120)
+  if (modelo && /^[A-Za-z0-9._:/@-]+$/.test(modelo)) r.modelo = modelo
+  const secreto = txt(o.secreto, 40)
+  if (secreto && /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto)) r.secreto = secreto
+  const bin = txt(o.bin, 1024)
+  if (bin !== undefined) r.bin = bin
+  return r
 }

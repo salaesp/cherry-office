@@ -130,11 +130,49 @@ integraciones (`/api/integration/{id}/connect/oauth|key`). Camino propuesto:
   motores (turno, retomar, pedir permiso, rechazo, regla de escritura, herramienta de `hq`). Antes de subir de versión se
   corre; si algo se rompe, se ve ahí.
 
+## Paso 3 — los dos motores conviviendo (hecho, 29/11/2026)
+Ajustes › Motor de agentes elige **Claude Code** u **OpenCode**; vale desde la próxima corrida, sin reiniciar.
+- `backend/src/motor-opencode.ts` (`MotorOpenCode`): un `opencode serve` por corrida, como un `claude -p`, con la
+  configuración por `OPENCODE_CONFIG_CONTENT` (proveedor, modelo, agente con sus permisos, servidor `hq` con el token de
+  la corrida). Así cada corrida conserva su token y sus permisos sin el plugin de sesión, que queda para cuando haya un
+  servidor compartido (la web). Los procesos arrancan de a uno (dos a la vez chocan al crear la base) y las sesiones
+  quedan en `<datosDir>/opencode/`, con un mapa sid de la app → sesión de OpenCode (`sesiones.json`).
+- Los permisos salen de **los mismos argumentos** que tendría `claude` (`permisos.ts`, `argumentos`), traducidos por
+  `traducirPermisos`: lo que no está en `--tools` se niega, lo de `--allowedTools` pasa, lo demás se pregunta y lo de
+  `--disallowedTools` gana; `--add-dir` y las carpetas de escritura fuera de la oficina van como `external_directory`;
+  las skills apagadas, como `skill` negada en el agente (así tampoco aparecen en la lista). Los comandos que solo leen
+  (`ls`, `git status`…) pasan sin preguntar como en Claude Code, pero cualquiera con `>` se pregunta (sin eso,
+  `ls > x` escribía sin permiso: probado).
+- Permisos: con la persona presente, la tarjeta de siempre (`PermisosVivos`; «Siempre» guarda la regla de Claude en el
+  agente, que la próxima corrida se traduce); sin ella, se rechaza y vuelve en `denegados` (la tarea queda
+  «esperando permiso» y retoma al aprobar).
+- `backend/src/motor-elegible.ts` (`MotorElegible`): cada pedido va al motor elegido; los dos comparten la oficina en vivo
+  y los carriles. `backend/src/rutas-motor.ts`: `GET /api/motor` y `POST /api/motor/probar`.
+- Proveedores: **OpenRouter** (precios y ventana del modelo leídos de su lista pública de modelos, en caché 12 h, para que
+  el costo de cada corrida no quede en 0) o **compatible con OpenAI** (URL base: OpenAI, Groq, un Ollama local…). La
+  clave es el primer campo de un secreto de Ajustes › Secretos (por defecto `openrouter`).
+
+Probado con la app entera (backend de desarrollo + API, GPT-6 Luna por OpenRouter):
+- Chat: Ana leyó la memoria, usó `seguimientos`, `buscar` y `quien_sabe`, le **consultó a Beto** (otro turno de OpenCode
+  adentro de la herramienta) y anotó el resultado en sus notas (21 s). Retomar la charla: se acordó del dato.
+- Tarjeta de permiso: rechazar (el agente lo respeta) y «Siempre» (la regla `Bash(uname:*)` quedó en el agente y la
+  charla siguiente corrió sin preguntar).
+- Tarea programada: dejó su entregable. Con un modelo simulado que intenta un comando prohibido: la ejecución quedó
+  «esperando permiso», el pedido apareció en la app, al aprobarlo retomó, corrió y terminó bien.
+- Reunión de dos agentes y su síntesis con decisiones y pendientes; «Sacar tareas»; costo registrado por corrida.
+- `POST /api/chat/contexto` responde 501 con un mensaje claro.
+
+Para probarlo en la compu: instalar OpenCode (`npm i -g opencode-ai`; la app lo busca en el PATH, `~/.opencode/bin`,
+Homebrew y el npm global, o se le dice dónde está en Ajustes), guardar la clave de OpenRouter en Ajustes › Secretos
+(«Otro», nombre `openrouter`, host `openrouter.ai`, un campo con la clave) y elegir OpenCode en Ajustes › Motor de
+agentes. «Probar» hace una corrida mínima.
+
+Sin probar todavía: Windows y Mac (todo fue en Linux), la app de escritorio empaquetada (el binario de OpenCode no va
+adentro: hay que instalarlo aparte) y el flujo del Creador con OpenCode.
+
 ## Próximos pasos
-3. **`MotorOpenCode`** en `backend/src/`: un `opencode serve` por backend con el plugin de sesión, agentes en
-   `.opencode/agents/`, mapa sid → sesión de OpenCode, traducción de `ContextoOficina` a
-   reglas de sesión (herramientas base, `Edit(//ruta)` → `edit` relativo al worktree, `Bash(x:*)` → `bash` con patrón,
-   vedadas → `deny`), eventos → `Observador`, permisos → la tarjeta que ya existe (`mcp.permisos`), rechazos de tareas →
-   `denegados`. Elegir motor en la config (`motor: "claude-code" | "opencode"`) y la clave en Ajustes.
+3. Probarlo en Mac y Windows, y decidir si el binario de OpenCode va adentro de la app de escritorio.
+   Para la web: un `opencode serve` compartido con el plugin de sesión (`tools/opencode-spike/plugin-sesion-hq.js`) en vez
+   de un proceso por corrida.
 4. Conectores generalizados y el primero por OAuth.
 5. Lo propio de la web: cuentas, custodia de claves, una carpeta y un sandbox por oficina (los agentes corren Bash).

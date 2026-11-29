@@ -8,6 +8,9 @@ import { ClaudeRunner } from './claude-runner.js'
 import { Config } from './config.js'
 import type { Motor } from './motor.js'
 import { MotorClaude } from './motor-claude.js'
+import { MotorElegible } from './motor-elegible.js'
+import { MotorOpenCode } from './motor-opencode.js'
+import { claveProveedor } from './rutas-motor.js'
 import { Entregas } from './entregas.js'
 import { ExploradorRouter } from './explorador.js'
 import { TrabajoRouter } from './trabajo.js'
@@ -59,7 +62,14 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
   const canal = new EventEmitter()
   const resolver = new ClaudePathResolver({ fijo: claudePath, explicito: config.claudeBin, env, home: config.home })
   const runner = new ClaudeRunner(config, resolver, log, { env })
-  const motor: Motor = new MotorClaude(runner)
+  // los dos motores conviven: Ajustes › Motor de agentes elige cuál corre (motor-elegible.ts)
+  let sv: Servicios | undefined
+  const opencode = new MotorOpenCode({
+    config, log, runner, env,
+    clave: () => (env.HQ_CLAVE_PROVEEDOR ?? '') !== '' ? env.HQ_CLAVE_PROVEEDOR : sv ? claveProveedor(sv) : undefined,
+    permisos: () => { const m = sv?.mcp?.(); return m ? { vivos: m.permisos, identidad: (t) => m.identidad?.(t) } : undefined },
+  })
+  const motor = new MotorElegible(config, new MotorClaude(runner), opencode)
   const avisos = new Avisos(store, canal)
   const entregas = new Entregas(store, avisos)
 
@@ -68,6 +78,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
     router: undefined as unknown as Router,
     huecos: { ...(whatsapp ? { whatsappHost: whatsapp } : {}), ...(secretos ? { secretosHost: secretos } : {}) }, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
   }
+  sv = s
   const router = new Router(() => s.listo?.() ?? Promise.resolve())
   ;(s as { router: Router }).router = router
 

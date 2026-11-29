@@ -87,6 +87,9 @@ const guiones = {
   skill: [{ tool: 'skill', args: { name: 'saludo-de-la-casa' } }, { texto: '¡Bienvenido a la casa de la mermelada!' }],
   skill_ajena: [{ tool: 'skill', args: { name: 'skill-ajena' } }, { texto: 'ok' }],
   sin_agente: [{ texto: '{"ok":true}' }],
+  redir_ls: [{ tool: 'bash', args: { command: 'ls > lista.txt', description: 'Lista' } }, { texto: 'ok' }],
+  redir_cadena: [{ tool: 'bash', args: { command: 'ls && touch cadena.txt', description: 'Lista y crea' } }, { texto: 'ok' }],
+  lectura_ls: [{ tool: 'bash', args: { command: 'ls -la', description: 'Lista' } }, { texto: 'ok' }],
   charla: [{ texto: 'Anotado.' }],
 }
 const sustituir = (v, ctx) => typeof v === 'string'
@@ -441,6 +444,20 @@ caso('esfuerzo', '--effort: la variante elegida llega al proveedor como reasonin
   }
   const r = { sin_variantes_high: await ver('pensador', 'high'), con_variantes_low: await ver('pensador_variantes', 'low'), con_variantes_high: await ver('pensador_variantes', 'high') }
   return { ok: r.con_variantes_low === 'low' && r.con_variantes_high === 'high', ...r }
+})
+
+caso('lectura_y_redireccion', 'los permisos que arma el motor (traducirPermisos): ls pasa; ls > x y ls && touch x se preguntan', async () => {
+  const { traducirPermisos } = await import(path.resolve(build, 'src/motor-opencode.js'))
+  const p = traducirPermisos({ herramientas: ['Read', 'Bash'], permitidas: ['Read'], vedadas: [], dirs: [], skillsApagadas: [], carpeta: oficinaA, raiz: await raizDe(oficinaA) })
+  const reglas = Object.entries(p).flatMap(([k, v]) => typeof v === 'string' ? [{ permission: k, pattern: '*', action: v }] : Object.entries(v).map(([pat, a]) => ({ permission: k, pattern: pat, action: a })))
+  const correr = async (g) => {
+    const s = await sesion(oficinaA, reglas)
+    responderPermiso.set(s.id, () => 'reject')
+    await turno(oficinaA, s, { texto: `[guion:${g}]` })
+    return { pidio: pedidosPermiso.filter((x) => x.sesion === s.id).map((x) => x.patrones.join(' | ')), herramientas: (await herramientasDe(oficinaA, s)).map((h) => h.estado) }
+  }
+  const ls = await correr('lectura_ls'), redir = await correr('redir_ls'), cadena = await correr('redir_cadena')
+  return { ok: ls.pidio.length === 0 && redir.pidio.length > 0 && cadena.pidio.length > 0 && !fs.existsSync(path.join(oficinaA, 'lista.txt')) && !fs.existsSync(path.join(oficinaA, 'cadena.txt')), ls, redir, cadena }
 })
 
 caso('sesion_propia', 'ids de sesión: la app usa UUID propios (--session-id) y retoma (--resume)', async () => {

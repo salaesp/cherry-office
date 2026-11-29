@@ -3,7 +3,7 @@
 // en el actor. Si un método necesita esperar algo en el medio (claude), tiene que releer la oficina después.
 import fs from 'node:fs'
 import path from 'node:path'
-import { Config, type ClaveModelo, type PreferenciasIA, type ConectoresAgentes, type ModoPermisos } from './config.js'
+import { Config, type ClaveModelo, type PreferenciasIA, type PreferenciasMotor, type ConectoresAgentes, type ModoPermisos } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { jsonSwift } from './json-swift.js'
@@ -315,6 +315,13 @@ export class Oficinas {
     this.log.info(`ia: ${JSON.stringify(this.config.ia)}`)
   }
 
+  /** El motor de agentes (Claude Code u OpenCode) y su proveedor. Vale desde la próxima corrida. */
+  guardarMotor(m: Partial<PreferenciasMotor>) {
+    Object.assign(this.config.motor, m)
+    this.guardarEstado()
+    this.log.info(`motor: ${JSON.stringify(this.config.motor)}`)
+  }
+
   private guardarEstado() {
     let o: Obj = {}
     if (fs.existsSync(this.estadoPath)) {
@@ -333,6 +340,7 @@ export class Oficinas {
     if (this.config.conectoresAgentes !== undefined) o.conectores_agentes = this.config.conectoresAgentes
     if (Object.keys(this.config.modelos).length) o.modelos = { ...this.config.modelos }
     if (Object.keys(this.config.ia).length) o.ia = { ...this.config.ia }
+    if (Object.keys(this.config.motor).length) o.motor = { ...this.config.motor }
     o.oficinas_recientes = this.recientes.map((r) => ({ carpeta: r.carpeta, nombre: r.nombre, abierta: r.abierta }))
     try {
       fs.mkdirSync(this.config.datosDir, { recursive: true })

@@ -15,6 +15,7 @@ import type { PermisosVivos } from './permisos-vivos.js'
 import { pedidoJSON, decisionesPermiso, type DecisionPermiso } from './permisos-vivos.js'
 import { contexto, type FuenteCatalogo } from './permisos.js'
 import type { Motor } from './motor.js'
+import type { IdentidadMCP } from './mcp-protocolo.js'
 import { aplicarEleccion, eleccionCharla, type EleccionCharla } from './agentes.js'
 import { no405, type Resp, type RutaNucleo } from './router.js'
 import type { InfoClaude } from './rutas-oficinas.js'
@@ -37,6 +38,8 @@ export interface MCPChat {
   cancelarPermisos?(token: string): void
   /** Pedidos de permiso pendientes de una oficina. */
   permisos?: PermisosVivos
+  /** Quién es el dueño de un token (el motor OpenCode lo usa para la tarjeta de permiso). */
+  identidad?(token: string): IdentidadMCP | undefined
 }
 
 /** Pedidos de permiso de las corridas sin la persona (tareas): los pone el módulo de tareas (permisos-tareas.ts). */

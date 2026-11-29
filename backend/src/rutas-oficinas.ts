@@ -1,6 +1,6 @@
 // Rutas del núcleo para oficinas (Router.despachar de Swift): estado, oficinas, oficina, perfil y la lista de agentes
 // (los departamentos viven en rutas-departamentos.ts). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
-import { clavesModelo, esConectoresAgentes, esMemoriaIA, esModoPermisos, modelosValidos, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
+import { clavesModelo, esConectoresAgentes, esMemoriaIA, esModoPermisos, modelosValidos, motorPedido, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { ValidarAgenteExtra, agenteJSON, departamentoJSON, oficinaJSON } from './oficina.js'
@@ -73,7 +73,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       claudePath: bin ?? null, oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,
       conectores_agentes: config.conectoresAgentes ?? 'por_agente',
-      modelos: config.modelosEfectivos, ia: config.iaEfectiva,
+      modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo,
     }
   }
 
@@ -113,7 +113,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       return no405
     }
     if (seccion === 'preferencias' && n === 2) {
-      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', modelos: config.modelosEfectivos, ia: config.iaEfectiva })
+      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo })
       if (method === 'GET') return [200, prefs()]
       if (method === 'PUT') {
         const d = objeto(body)
@@ -121,7 +121,14 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         const hayConectores = d.conectores_agentes !== undefined
         const hayModelos = d.modelos !== undefined
         const hayIA = d.ia !== undefined
-        if (!hayModo && !hayConectores && !hayModelos && !hayIA) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «modelos» o «ia».')
+        const hayMotor = d.motor !== undefined
+        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «modelos», «ia» o «motor».')
+        let motor: ReturnType<typeof motorPedido> | undefined
+        if (hayMotor) {
+          if (!esObjeto(d.motor)) throw new ErrorAPI(400, '«motor» tiene que ser un objeto.')
+          motor = motorPedido(d.motor)
+          for (const k of Object.keys(d.motor)) if (!(k in motor)) throw new ErrorAPI(400, `«motor.${k}» no es válido.`)
+        }
         const modelos = hayModelos ? modelosPedidos(d.modelos) : undefined
         const ia = hayIA ? iaPedida(d.ia) : undefined
         if (hayModo && !esModoPermisos(d.modo_permisos)) throw new ErrorAPI(400, '«modo_permisos» tiene que ser "auto" o "preguntar".')
@@ -130,6 +137,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         if (esConectoresAgentes(d.conectores_agentes)) oficinas.guardarConectoresAgentes(d.conectores_agentes)
         if (modelos) oficinas.guardarModelos(modelos)
         if (ia) oficinas.guardarIA(ia)
+        if (motor) oficinas.guardarMotor(motor)
         return [200, prefs()]
       }
       return no405

@@ -336,6 +336,7 @@ export class ServicioMCP implements MCPChat {
   url() { return this.servidor.url() }
   emitir(p: { oficina: string; agente: string; sid: string; perfil: string; interactivo?: boolean }) { return this.tokens.emitir(p) }
   revocar(token: string) { this.tokens.revocar(token) }
+  identidad(token: string) { return this.tokens.identidad(token) }
   cancelarPermisos(token: string) { this.permisos.cancelar(token) }
 }
 

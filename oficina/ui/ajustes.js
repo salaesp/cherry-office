@@ -296,6 +296,8 @@ App.Ajustes = (function () {
     { id: 'permisos', grupo: 'app', texto: 'Permisos de los agentes', icono: 'escudo', nota: modoPermisos,
       visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
     { id: 'ia', grupo: 'app', texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
+    { id: 'motor', grupo: 'app', texto: 'Motor de agentes', icono: 'chispa', pintar: motorAjustes,
+      nota: function () { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; } },
     { id: 'celular', grupo: 'app', texto: 'Celular', icono: 'telefono', visible: function () { return !!(App.Celular && App.nativo.hay); },
       nota: function () { return App.Celular.nota(); }, pintar: function (c) { App.Celular.pintar(c); } },
     /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
@@ -388,6 +390,72 @@ App.Ajustes = (function () {
     App.add(hj.cuerpo, h('div.aj-subtit', 'Consumo'));
     cuerpoConsumo(hj, err);
     hj.cuerpo.appendChild(err);
+  }
+
+  /* ---------------- motor de agentes (docs/plan-motores.md) ----------------
+     Quién corre a los agentes: Claude Code (la suscripción de la persona) u OpenCode con la clave de un proveedor. Se
+     guarda con PUT /api/preferencias {motor} y vale desde la próxima corrida; GET /api/motor dice si OpenCode está listo
+     y POST /api/motor/probar hace una corrida mínima. La clave no pasa por acá: va en Ajustes › Secretos. */
+  function motorAjustes(crear) {
+    var hj = crear({ titulo: 'Motor de agentes' });
+    var err = h('div.error-txt');
+    var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelo: 'openai/gpt-6-luna', secreto: 'openrouter', url: '' });
+    var estado = h('div.ayuda');
+    var detalle = h('div');
+    function guardar(cambios, texto) {
+      err.textContent = '';
+      return api().put('/api/preferencias', { motor: cambios }).then(function (r) {
+        if (App.E && App.E.estado) App.E.estado.motor = r.motor;
+        m = Object.assign({}, r.motor);
+        if (texto) App.guardado(texto + '.');
+        refrescar();
+      }).catch(function (e) { err.textContent = e.message; });
+    }
+    function refrescar() {
+      api().get('/api/motor').then(function (r) {
+        var oc = r.opencode || {};
+        estado.textContent = m.tipo !== 'opencode' ? (r.claude && r.claude.instalado ? 'Los agentes corren con Claude Code y tu suscripción.' : 'No encontré Claude Code en esta compu.')
+          : oc.listo ? 'OpenCode listo' + (oc.binario ? ' (' + oc.binario + ')' : '') + '. Usá «Probar» para ver que la clave y el modelo andan.'
+          : (oc.falta || 'Falta configurar OpenCode.');
+        estado.classList.toggle('error-txt', m.tipo === 'opencode' && !oc.listo);
+      }).catch(function () {});
+    }
+    var tipo = App.elegir({ forma: 'lista', etiqueta: 'Motor', valor: m.tipo, opciones: [
+      { valor: 'claude-code', titulo: 'Claude Code', sub: 'Con tu suscripción de Claude. Tiene todo: conectores de claude.ai, tus skills y MCP, el medidor del plan.' },
+      { valor: 'opencode', titulo: 'OpenCode', sub: 'Con la clave de un proveedor (OpenRouter, OpenAI…) y el modelo que elijas. Sin conectores de claude.ai ni medidor del plan.' },
+    ], alCambiar: function (v) { guardar({ tipo: v }, v === 'opencode' ? 'Los agentes van a correr con OpenCode' : 'Los agentes van a correr con Claude Code').then(pintarDetalle); } });
+    function campo(clave, ph, ayuda) {
+      var i = h('input.campo', { value: m[clave] || '', placeholder: ph, spellcheck: 'false', autocomplete: 'off' });
+      i.addEventListener('change', function () { var c = {}; c[clave] = i.value.trim(); guardar(c, 'Guardado'); });
+      return App.ajuste(ayuda[0], ayuda[1], i);
+    }
+    function pintarDetalle() {
+      detalle.textContent = '';
+      if (m.tipo !== 'opencode') return;
+      var prov = App.elegir({ forma: 'segmento', etiqueta: 'Proveedor', valor: m.proveedor, opciones: [
+        { valor: 'openrouter', titulo: 'OpenRouter' }, { valor: 'openai', titulo: 'Compatible con OpenAI' }],
+        alCambiar: function (v) { guardar({ proveedor: v }, 'Proveedor: ' + (v === 'openrouter' ? 'OpenRouter' : 'compatible con OpenAI')).then(pintarDetalle); } });
+      App.add(detalle, App.ajuste('Proveedor', 'OpenRouter da cientos de modelos con una sola clave. «Compatible con OpenAI» sirve para OpenAI, Groq, un Ollama local y cualquiera que hable igual.', prov));
+      if (m.proveedor === 'openai') App.add(detalle, campo('url', 'https://api.openai.com/v1', ['Dirección', 'La URL base de la API (termina en /v1).']));
+      App.add(detalle,
+        campo('modelo', 'openai/gpt-6-luna', ['Modelo', m.proveedor === 'openrouter' ? 'El id del modelo en OpenRouter (por ejemplo openai/gpt-6-luna o anthropic/claude-sonnet-5-5).' : 'El id del modelo en ese proveedor.']),
+        campo('secreto', 'openrouter', ['Clave', 'El nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo). La clave nunca se muestra ni la ven los agentes.']),
+        campo('bin', 'se busca solo', ['Dónde está OpenCode', 'Vacío: lo busca en tu compu. Se instala con «npm i -g opencode-ai».']));
+      var resultado = h('div.ayuda');
+      var probar = h('button.btn.chico', { type: 'button', onclick: function () {
+        probar.disabled = true; resultado.textContent = 'Probando…';
+        api().post('/api/motor/probar', {}).then(function (r) {
+          resultado.textContent = r.ok ? 'Anduvo: respondió «' + r.texto + '» en ' + (r.ms / 1000).toFixed(1) + ' s.' : 'No anduvo: ' + r.error;
+          resultado.classList.toggle('error-txt', !r.ok);
+        }).catch(function (e) { resultado.textContent = e.message; }).then(function () { probar.disabled = false; });
+      } }, 'Probar');
+      App.add(detalle, h('div', { style: { marginTop: '8px' } }, probar), resultado);
+    }
+    App.add(hj.cuerpo,
+      h('div.ayuda', { style: { marginTop: 0 } }, 'Quién corre a tus agentes. Vale para todas tus oficinas desde la próxima corrida; lo que ya está corriendo termina con el de antes.'),
+      tipo, estado, detalle, err);
+    pintarDetalle();
+    refrescar();
   }
 
   /* ---------------- skills, MCP y conectores habilitados (habilitados.ts) ----------------

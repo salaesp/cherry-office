@@ -1,0 +1,74 @@
+// Motor OpenCode: la traducción de los argumentos de `claude` (permisos.ts) a los permisos de OpenCode, lógica pura.
+// Que OpenCode los aplique se probó con el binario real en tools/opencode-spike/ (docs/plan-motores.md).
+import { describe, expect, test } from 'vitest'
+import { comandosDeLectura, leerArgumentos, nombreClaude, patronRuta, pedidoClaude, permisoDe, reglaOC, traducirPermisos } from '../../src/motor-opencode.js'
+
+describe('leerArgumentos', () => {
+  test('lee los argumentos de un chat de oficina', () => {
+    const a = leerArgumentos(['-p', '--agent', 'ana', '--resume', 'sid-1', '--output-format', 'stream-json', '--verbose',
+      '--tools', 'Read,Glob,Edit,Write,mcp__hq__colegas', '--permission-mode', 'default', '--permission-prompt-tool', 'mcp__hq__pedir_permiso',
+      '--mcp-config', '{"mcpServers":{"hq":{"type":"http","url":"http://127.0.0.1:9/mcp"}}}', '--add-dir', '/vinc',
+      '--allowedTools', 'Read', 'Glob', 'Edit(//of/conocimiento/agentes/ana.md)', 'mcp__hq__colegas',
+      '--disallowedTools', 'Read(//datos/**)', 'mcp__claude_ai_*',
+      '--settings', '{"skillOverrides":{"ajena":"off","propia":"on"}}', '--append-system-prompt', 'INSTR', '--effort', 'low', '--', 'hola', 'che'])
+    expect(a).toMatchObject({
+      agente: 'ana', sesion: { sid: 'sid-1', retomar: true }, herramientas: ['Read', 'Glob', 'Edit', 'Write', 'mcp__hq__colegas'], preguntar: true,
+      mcpUrl: 'http://127.0.0.1:9/mcp', dirs: ['/vinc'], permitidas: ['Read', 'Glob', 'Edit(//of/conocimiento/agentes/ana.md)', 'mcp__hq__colegas'],
+      vedadas: ['Read(//datos/**)', 'mcp__claude_ai_*'], skillsApagadas: ['ajena'], instrucciones: 'INSTR', esfuerzo: 'low', mensaje: 'hola che',
+    })
+  })
+})
+
+describe('reglas', () => {
+  test('herramientas de Claude Code ↔ OpenCode', () => {
+    expect(permisoDe('Write')).toBe('edit')
+    expect(permisoDe('mcp__hq__consultar')).toBe('hq_consultar')
+    expect(permisoDe('mcp__claude_ai_Gmail__send')).toBeUndefined()
+    expect(nombreClaude('apply_patch')).toBe('Edit')
+    expect(nombreClaude('hq_colegas')).toBe('mcp__hq__colegas')
+  })
+
+  test('las rutas van relativas a la raíz del proyecto (sin git, /)', () => {
+    expect(patronRuta('/', '/home/a/of/notas.md', false)).toBe('home/a/of/notas.md')
+    expect(patronRuta('/home/a', '/home/a/of/ent', true)).toBe('of/ent/*')
+    expect(reglaOC('Edit(//home/a/of/ent/**)', '/')).toEqual({ permiso: 'edit', patron: 'home/a/of/ent/*', dir: '/home/a/of/ent' })
+    expect(reglaOC('Bash(git status:*)', '/')).toEqual({ permiso: 'bash', patron: 'git status*' })
+    expect(reglaOC('Bash(npm test)', '/')).toEqual({ permiso: 'bash', patron: 'npm test' })
+    expect(reglaOC('Read', '/')).toEqual({ permiso: 'read' })
+    expect(reglaOC('mcp__claude_ai_*', '/')).toBeUndefined()
+  })
+
+  test('traducirPermisos: lo que no está se niega, lo permitido pasa, lo demás se pregunta y lo vedado gana', () => {
+    const p = traducirPermisos({
+      herramientas: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'Skill', 'mcp__hq__colegas'],
+      permitidas: ['Read', 'Glob', 'Grep', 'Skill', 'Edit(//of/conocimiento/agentes/ana.md)', 'Write(//of/conocimiento/agentes/ana.md)', 'Edit(//trabajo/repo/**)', 'Bash(git status:*)', 'mcp__hq__colegas'],
+      vedadas: ['Read(//datos/**)', 'Edit(//datos/**)', 'Bash(*/datos*)'],
+      dirs: ['/vinc'], skillsApagadas: ['ajena'], carpeta: '/of', raiz: '/',
+    })
+    expect(p['*']).toBe('deny')
+    expect(p.read).toEqual({ '*': 'allow', 'datos/*': 'deny' })
+    expect(p.list).toBe('allow')
+    expect(p.glob).toBe('allow')
+    expect(p.edit).toEqual({ '*': 'ask', 'of/conocimiento/agentes/ana.md': 'allow', 'trabajo/repo/*': 'allow', 'datos/*': 'deny' })
+    const lectura = Object.fromEntries(comandosDeLectura.filter((c) => c !== 'git status*').map((c) => [c, 'allow']))
+    expect(p.bash).toEqual({ '*': 'ask', 'git status*': 'allow', ...lectura, '*>*': 'ask', '*/datos*': 'deny' })
+    expect(p.skill).toEqual({ '*': 'allow', ajena: 'deny' })
+    expect(p.hq_colegas).toBe('allow')
+    // la carpeta de trabajo (fuera de la oficina) y la vinculada se habilitan como directorios externos
+    expect(p.external_directory).toEqual({ '*': 'deny', '/trabajo/repo/*': 'allow', '/vinc/*': 'allow' })
+    expect(p.webfetch).toBeUndefined()
+  })
+
+  test('una corrida sin la persona con solo lectura: Bash ni aparece', () => {
+    const p = traducirPermisos({ herramientas: ['Read', 'Glob', 'Grep'], permitidas: ['Read', 'Glob', 'Grep'], vedadas: [], dirs: [], skillsApagadas: [], carpeta: '/of', raiz: '/' })
+    expect(p).toEqual({ '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', external_directory: 'deny' })
+  })
+})
+
+describe('pedidoClaude', () => {
+  test('un pedido de OpenCode se muestra y se guarda como uno de Claude Code (tarjeta y «Siempre»)', () => {
+    expect(pedidoClaude({ permission: 'bash', patterns: ['touch a'], metadata: { command: 'touch a', description: 'Crea' } }, '/of', '/'))
+      .toEqual({ herramienta: 'Bash', input: { command: 'touch a', description: 'Crea' } })
+    expect(pedidoClaude({ permission: 'edit', patterns: ['of/x.md'], metadata: {} }, '/of', '/')).toEqual({ herramienta: 'Edit', input: { file_path: '/of/x.md' } })
+  })
+})
