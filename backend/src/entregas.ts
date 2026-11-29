@@ -226,13 +226,18 @@ export class Entregas {
     return f ? deFila(f) : undefined
   }
 
-  /** De la más nueva a la más vieja. Filtros opcionales. */
-  lista(oficina: string, { estado, agente, origen, limite = 100 }: { estado?: string; agente?: string; origen?: string; limite?: number } = {}): Entrega[] {
+  /** De la más nueva a la más vieja. Filtros opcionales; `q` busca en el título, el texto y los archivos (sin distinguir mayúsculas). */
+  lista(oficina: string, { estado, agente, origen, q, limite = 100 }: { estado?: string; agente?: string; origen?: string; q?: string; limite?: number } = {}): Entrega[] {
     let sql = `SELECT ${columnas} FROM entregas WHERE oficina=?`
     const p: SQLValor[] = [oficina]
     if (estado !== undefined) { sql += ' AND estado=?'; p.push(estado) }
     if (agente !== undefined) { sql += ' AND agente=?'; p.push(agente) }
     if (origen !== undefined) { sql += ' AND origen=?'; p.push(origen) }
+    for (const palabra of (q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
+      const patron = '%' + palabra.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
+      sql += " AND (titulo LIKE ? ESCAPE '\\' OR texto LIKE ? ESCAPE '\\' OR archivos LIKE ? ESCAPE '\\')"
+      p.push(patron, patron, patron)
+    }
     sql += ' ORDER BY id DESC LIMIT ?'
     p.push(Math.max(1, Math.min(limite, 500)))
     return this.store.db.query(sql, p).map(deFila)

@@ -57,6 +57,18 @@ describe('Entregas (API)', () => {
     expect((await entregas(f, { origen: 'chat' })).length).toBe(2)
   })
 
+  test('q busca en el título, el texto y los archivos, palabra por palabra; % y _ se toman literal', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+    await chat(f.b, { agent: 'marce', message: 'Armá el informe de ventas ENTREGA:archivos/entregables/ventas.md', session: U.a })
+    await chat(f.b, { agent: 'marce', message: 'Hacé el presupuesto ENTREGA:archivos/entregables/presupuesto.md', session: U.b })
+    expect((await entregas(f, { q: 'INFORME' })).map((e) => str(e.titulo))).toEqual([expect.stringContaining('informe de ventas')])
+    expect((await entregas(f, { q: 'presupuesto.md' })).length).toBe(1)
+    expect((await entregas(f, { q: 'informe presupuesto' })).length).toBe(0)
+    expect((await entregas(f, { q: 'Listo' })).length).toBe(2)
+    expect((await entregas(f, { q: '%' })).length).toBe(0)
+    expect((await entregas(f, { q: '  ' })).length).toBe(2)
+  })
+
   test('el acta de una reunión cerrada queda como entrega sin agente', async () => {
     const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }, { id: 'pato', depto: 'direccion' }] })
     const r = await f.post('/api/reuniones', { tema: 'lanzamiento', agentes: ['marce', 'pato'] })

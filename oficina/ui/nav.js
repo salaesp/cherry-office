@@ -39,6 +39,8 @@ App.Nav = (function () {
   };
   function lugarDe(modo) {
     if (modo === 'agente') return ['equipo'];
+    /* el panel de entregas vive en dos lugares: la Bandeja (lo que falta revisar) y Archivos › Entregables (todo) */
+    if (modo === 'entregables' && App.Entregables.donde() === 'archivos') return ['archivos', 'entregables'];
     return LUGAR[modo];
   }
   var seccion = null, sub = null;
@@ -211,7 +213,7 @@ App.Nav = (function () {
     var txt = {
       bandeja: ['bandeja', 'Lo que te espera', 'La Bandeja junta lo que te entregaron, los permisos que te piden y lo que te preguntan.'],
       equipo: ['personas', 'Tu equipo', 'Tocá a alguien, acá o en la oficina, para charlar. Al costado de la charla vas a ver sus otras charlas, sus tareas, sus archivos y sus notas.'],
-      archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca y lo que sabe la oficina.'],
+      archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca, todo lo que entregaron los agentes y lo que sabe la oficina.'],
       trabajo: ['reloj', 'Lo que los agentes hacen solos', 'Tareas programadas y flujos que pasan de un agente a otro.']
     }[seccion] || ['edificio', '', ''];
     var accion = App.movil ? null : seccion === 'equipo' && eqTab === 'reuniones' ? h('button.btn.primario', { onclick: function () { App.Reunion.nueva(); } }, App.icono('reunion'), 'Llamar a reunión')
@@ -274,9 +276,9 @@ App.Nav = (function () {
         if (!r.a || r.a === 'permisos') { empujar('#/bandeja/hoy', true); r.a = 'hoy'; }
         ponerSeccion('bandeja', r.a === 'parte' ? 'hoy' : r.a);
         if (r.a === 'revisar') {
-          var ab = m === 'entregables' ? App.Entregables.abierta() : undefined;
+          var ab = m === 'entregables' && App.Entregables.donde() === 'bandeja' ? App.Entregables.abierta() : undefined;
           if (r.b) { if (ab !== +r.b) App.Entregables.abrir(+r.b); }
-          else if (m !== 'entregables' || ab) App.Entregables.abrir();
+          else if (ab !== null) App.Entregables.abrir();
         } else if (r.a === 'permisos') { if (m !== 'permisos') App.Permisos.abrirPanel(); }
         else if (r.a === 'hoy' || r.a === 'parte') { if (m !== 'parte') App.Parte.abrir(); else if (traer === true) App.Parte.recargar(); }
         else vacio();
@@ -304,6 +306,11 @@ App.Nav = (function () {
         ponerSeccion('archivos', r.a);
         if (r.a === 'biblioteca') { if (m !== 'biblioteca') App.Biblioteca.abrir(); }
         else if (r.a === 'conocimiento') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
+        else if (r.a === 'entregables') {
+          var ea = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
+          if (r.b) { if (ea !== +r.b) App.Entregables.archivo(+r.b); }
+          else if (ea !== null) App.Entregables.archivo();
+        }
         else if (r.a === 'carpeta') { if (!(m === 'carpeta' && App.Carpeta.ruta() === (r.resto || ''))) App.Carpeta.abrir(r.resto || ''); }
         else vacio();
       } else if (r.sec === 'trabajo') {
@@ -337,7 +344,10 @@ App.Nav = (function () {
       return '#/equipo/' + encodeURIComponent(id || '') + (sid ? '/' + sid : '');
     }
     if (modo === 'reunion') return '#/reuniones/' + encodeURIComponent((App.Reunion.abierta && App.Reunion.abierta()) || '');
-    if (modo === 'entregables') { var e = App.Entregables.abierta(); return '#/bandeja/revisar' + (e ? '/' + e : ''); }
+    if (modo === 'entregables') {
+      var e = App.Entregables.abierta();
+      return (App.Entregables.donde() === 'archivos' ? '#/archivos/entregables' : '#/bandeja/revisar') + (e ? '/' + e : '');
+    }
     if (modo === 'permisos') return '#/bandeja/permisos';
     if (modo === 'parte') return '#/bandeja/hoy';
     if (modo === 'departamentos') return '#/equipo/departamentos';
@@ -653,12 +663,13 @@ App.Nav = (function () {
     });
   }
 
-  /* --- Archivos: la carpeta, la biblioteca y el conocimiento --- */
+  /* --- Archivos: la carpeta, la biblioteca, todo lo que entregaron los agentes y el conocimiento --- */
   function pintarArchivos(col) {
     var d = App.dom;
     App.add(App.vaciar(col), cabecera('Archivos'), h('div.lista-cuerpo',
       filtroFila('carpeta', 'Carpeta de la oficina', sub === 'carpeta', function () { ir('#/archivos/carpeta'); }),
       filtroFila('libro', 'Biblioteca', sub === 'biblioteca', function () { ir('#/archivos/biblioteca'); }, d.navBib),
+      filtroFila('bandeja', 'Entregables', sub === 'entregables', function () { ir('#/archivos/entregables'); }),
       filtroFila('bombilla', 'Conocimiento', sub === 'conocimiento', function () { ir('#/archivos/conocimiento'); }, d.navCon)));
   }
 

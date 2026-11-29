@@ -205,7 +205,7 @@ App.Hoy = (function () {
     var P = App.Parte || {};
     return h('div.hoy-enlaces',
       h('button.enlace', { type: 'button', onclick: function () { if (P.irActividad) P.irActividad(); } }, P.resumenPaso ? P.resumenPaso((datos.parte || {}).paso) : 'Ver actividad'),
-      h('button.enlace', { type: 'button', onclick: function () { if (P.verEntregas) P.verEntregas(''); } }, 'Entregas anteriores'));
+      h('button.enlace', { type: 'button', onclick: function () { if (P.verEntregas) P.verEntregas(''); } }, 'Todos los entregables'));
   }
   function pintarTrabajando() {
     if (!visible() || plegada || !trabajando) return;

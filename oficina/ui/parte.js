@@ -273,8 +273,9 @@ App.Parte = (function () {
     return out;
   }
 
-  /* la lista de entregas en un estado: '' = todas (el historial), 'sin_revisar' = lo que falta */
+  /* la lista de entregas en un estado: '' = todas (el historial, en Archivos › Entregables), 'sin_revisar' = lo que falta */
   function verEntregas(estado) {
+    if (!estado) { App.Nav.ir('#/archivos/entregables'); return; }
     if (App.Entregables && App.Entregables.lista) App.Entregables.lista(estado); else App.Nav.ir('#/bandeja/revisar');
   }
 
@@ -337,7 +338,7 @@ App.Parte = (function () {
     App.add(cuerpo, h('div.bandeja-pie',
       h('button.enlace', { type: 'button', onclick: verActividad }, resumenPaso(p.paso)),
       h('span', { style: { flex: 1 } }),
-      h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Entregas anteriores')));
+      h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Todos los entregables')));
     if (tjPush) App.add(cuerpo, tjPush);
   }
 

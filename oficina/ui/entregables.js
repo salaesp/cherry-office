@@ -1,14 +1,19 @@
 /* Entregables (docs/plan-entregables.md, E2): lo que los agentes terminaron y te falta revisar.
    Panel derecho con la lista (filtro «sin revisar» por defecto, por agente y por origen) y el detalle de cada entrega
    (texto, archivos, «Listo», «Pedir cambios», «Abrir en el chat»). El contador llega con /api/actividad y se reparte a la
-   barra lateral, al muro de la oficina, al Dock (junto con los avisos) y a la tecla N. Abrir una entrega NO la marca revisada. */
+   barra lateral, al muro de la oficina, al Dock (junto con los avisos) y a la tecla N. Abrir una entrega NO la marca revisada.
+   Dos lugares para el mismo panel (`donde`): la Bandeja (#/bandeja/revisar, lo que falta revisar) y Archivos › Entregables
+   (#/archivos/entregables, todo lo que entregaron, revisado o no, con búsqueda y por día). Cada uno guarda su filtro. */
 window.App = window.App || {};
 App.Entregables = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
   var sinRevisar = 0, ultimas = [], firma = null;
-  var filtro = { estado: 'sin_revisar', agente: '', origen: '' };
+  var filtros = { bandeja: { estado: 'sin_revisar', agente: '', origen: '' }, archivos: { estado: '', agente: '', origen: '', q: '' } };
+  var donde = 'bandeja', filtro = filtros.bandeja;
+  var recargarArchivo = null;  // con el archivo abierto: vuelve a traer la lista sin rearmar el buscador
+  function ponerDonde(d) { donde = d; filtro = filtros[d]; }
   var abierta = null;          // id de la entrega que muestra el panel (null = lista)
   var ORIGEN = { tarea: 'Tarea programada', encargo: 'Pendiente de reunión', reunion: 'Acta de reunión', chat: 'Chat', cambios: 'Con cambios',
     flujo: 'Paso de un flujo', persona: 'Hecho por vos', propuesta: 'Propuesta', accion: 'Acción aprobada', parte: 'Parte del día',
@@ -36,7 +41,7 @@ App.Entregables = (function () {
     if (n === sinRevisar && firma !== null) return;
     sinRevisar = n;
     refrescarUltimas();
-    if (abiertoPanel() && abierta === null) pintarLista();
+    if (abiertoPanel() && abierta === null) { if (donde === 'archivos') { if (recargarArchivo) recargarArchivo(); } else pintarLista(); }
   }
 
   function refrescarUltimas() {
@@ -63,8 +68,12 @@ App.Entregables = (function () {
   }
 
   /* ---------------- panel: lista ---------------- */
-  function abrir(id) {
+  function abrir(id) { abrirEn('bandeja', id); }
+  /* Archivos › Entregables: el historial completo */
+  function archivo(id) { abrirEn('archivos', id); }
+  function abrirEn(d, id) {
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
+    ponerDonde(d);               // antes de abrir: la sección y la ruta dependen de dónde se abre
     abierta = id ? +id : null;   // antes de abrir: la ruta lleva la entrega
     App.abrirDerecho('entregables');
     if (id) verEntrega(+id); else pintarLista();
@@ -77,6 +86,8 @@ App.Entregables = (function () {
   function pintarLista() {
     if (!abiertoPanel()) return;
     if (abierta !== null) { abierta = null; App.Nav.alAbrir('entregables'); }
+    if (donde === 'archivos') { pintarArchivo(); return; }
+    recargarArchivo = null;
     var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), lista = h('div.entregas', App.cargando('Trayendo las entregas…'));
     var o = App.E.oficina || { agentes: [] };
     var porEstado = App.elegir({ forma: 'chips', etiqueta: 'Estado', valor: filtro.estado,
@@ -122,7 +133,7 @@ App.Entregables = (function () {
       if (!es.length) {
         lista.appendChild(filtro.estado === 'sin_revisar'
           ? App.vacio('ok', 'Nada para revisar', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
-            [h('button.btn', { onclick: function () { filtro.estado = ''; pintarLista(); } }, 'Ver lo ya revisado')])
+            [h('button.btn', { onclick: function () { App.Nav.ir('#/archivos/entregables'); } }, 'Ver todos los entregables')])
           : h('div.vacio', 'Todavía no hay entregas con ese filtro.'));
         return;
       }
@@ -141,16 +152,94 @@ App.Entregables = (function () {
   /* la lista con un estado elegido: «Hoy» la abre en «Sin revisar» (el número de entregas nuevas) o en «Todas» (el
      historial, que en el celular no tiene otra entrada) */
   function lista(estado) {
+    ponerDonde('bandeja');
     filtro.estado = estado || '';
     abierta = null;
     if (abiertoPanel()) pintarLista();
     App.Nav.ir('#/bandeja/revisar');
   }
 
+  /* ---------------- Archivos › Entregables: todo lo entregado ---------------- */
+  /* como la biblioteca: buscador arriba, filtros chicos y la lista por día, de lo más nuevo a lo más viejo. El buscador
+     no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
+  function pintarArchivo() {
+    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), lista = h('div.entregas'), mas = h('div.entregas-mas');
+    var o = App.E.oficina || { agentes: [] };
+    var sub = h('span', '…'), filtrosCaja = h('div.entregas-filtros'), limite = 100, pedido = 0;
+    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por título, texto o archivo…', value: filtro.q || '', 'aria-label': 'Buscar en los entregables' });
+    buscar.addEventListener('input', App.debounce(function () {
+      var v = buscar.value.trim();
+      if (v === filtro.q) return;
+      filtro.q = v; limite = 100; cargar();
+    }, 200));
+    function pintarFiltros() {
+      var etiqueta = [filtro.agente === '__reunion' ? 'Actas de reunión' : filtro.agente ? nombre(filtro.agente) : '', filtro.origen ? origenTxt(filtro.origen) : '']
+        .filter(Boolean).join(' · ');
+      var cambiar = function (k, v) { return function () { filtro[k] = v; limite = 100; pintarFiltros(); cargar(); }; };
+      App.add(App.vaciar(filtrosCaja),
+        App.elegir({ forma: 'chips', etiqueta: 'Estado', valor: filtro.estado,
+          opciones: [{ valor: '', titulo: 'Todos' }, { valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: 'revisada', titulo: 'Revisados' }],
+          alCambiar: function (v) { filtro.estado = v; limite = 100; cargar(); } }),
+        h('button.chip' + (etiqueta ? '.sel' : ''), { type: 'button', onclick: function (ev) {
+          var items = [{ titulo: 'De quién' }, { texto: 'De todos', accion: cambiar('agente', '') },
+            { texto: 'Actas de reunión', icono: 'reunion', accion: cambiar('agente', '__reunion') }];
+          o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: cambiar('agente', a.id) }); });
+          items.push('-', { titulo: 'Origen' }, { texto: 'Cualquier origen', accion: cambiar('origen', '') });
+          Object.keys(ORIGEN).forEach(function (k) { items.push({ texto: ORIGEN[k], accion: cambiar('origen', k) }); });
+          App.menu(ev.currentTarget, items);
+        } }, App.icono('deslizadores'), etiqueta || 'Filtrar'),
+        etiqueta ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.origen = ''; limite = 100; pintarFiltros(); cargar(); } }, 'Quitar filtros') : null);
+    }
+    function cargar() {
+      var n = ++pedido, q = { limite: limite };
+      if (filtro.estado) q.estado = filtro.estado;
+      if (filtro.origen) q.origen = filtro.origen;
+      if (filtro.agente && filtro.agente !== '__reunion') q.agente = filtro.agente;
+      if (filtro.q) q.q = filtro.q;
+      if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo los entregables…'));
+      api().get('/api/entregas', q).then(function (r) {
+        if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
+        var todas = r.entregas || [], es = todas.filter(function (e) { return filtro.agente !== '__reunion' || !e.agente; });
+        var hayMas = todas.length >= limite && limite < 500;
+        sub.textContent = !es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
+          : (es.length === 1 ? '1 entregable' : es.length + (hayMas ? '+' : '') + ' entregables') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : '');
+        App.vaciar(mas);
+        if (!es.length) {
+          App.vaciar(lista).classList.remove('tarjetas');
+          lista.appendChild(filtro.q ? h('div.vacio', 'No encontré entregables con «' + filtro.q + '».')
+            : filtro.estado || filtro.agente || filtro.origen ? h('div.vacio', 'Todavía no hay entregables con ese filtro.')
+              : App.vacio('bandeja', 'Todavía no hay entregables', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
+          return;
+        }
+        pintarTarjetas(lista, es, cargar, { porDia: true });
+        if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limite = Math.min(500, limite + 100); cargar(); } }, 'Ver más'));
+      }).catch(function (e) { if (n === pedido) App.vaciar(lista).appendChild(h('div.error-txt', e.message)); });
+    }
+    recargarArchivo = function () { pintarFiltros(); cargar(); };
+    App.add(App.vaciar(der), cabecera('Entregables', sub, null, 'bandeja'), cuerpo);
+    App.add(cuerpo, h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja, lista, mas);
+    pintarFiltros();
+    cargar();
+  }
+
+  /* el título del día para la lista por día: Hoy, Ayer, el día de la semana (esta semana) o la fecha */
+  function tituloDia(iso) {
+    var d = new Date(iso), hoy = new Date();
+    var cero = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var dias = Math.round((cero(hoy) - cero(d)) / 86400000);
+    if (dias <= 0) return 'Hoy';
+    if (dias === 1) return 'Ayer';
+    var t = dias < 7 ? d.toLocaleDateString('es', { weekday: 'long' })
+      : d.toLocaleDateString('es', d.getFullYear() === hoy.getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
   /* ---------------- tarjetas (lista y «Hoy») ---------------- */
   /* las entregas como tarjetas (App.Propuestas.tarjetaLista); las propuestas traen su acción para aprobarla desde acá.
-     `alCambiar`: qué repintar después de aprobar o descartar */
-  function pintarTarjetas(cont, es, alCambiar) {
+     `alCambiar`: qué repintar después de aprobar o descartar. `op.porDia`: en orden de fecha, con el título de cada día
+     (el archivo de entregables) en vez de lo urgente primero */
+  function pintarTarjetas(cont, es, alCambiar, op) {
+    var porDia = !!(op && op.porDia);
     App.vaciar(cont).classList.add('tarjetas');
     var hayPropuestas = es.some(function (e) { return e.origen === 'propuesta'; });
     (hayPropuestas ? api().get('/api/acciones').then(function (r) { return r.acciones || []; }).catch(function () { return []; }) : Promise.resolve([])).then(function (acs) {
@@ -163,9 +252,13 @@ App.Entregables = (function () {
         var a = porEntrega[e.id];
         return a && a.estado === 'pendiente' ? 1 : 2;
       };
-      var orden = es.map(function (e, i) { return [peso(e), i, e]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-      App.vaciar(cont);
-      orden.forEach(function (x) { cont.appendChild(tarjeta(x[2], porEntrega[x[2].id], alCambiar)); });
+      var orden = es.map(function (e, i) { return [porDia ? 0 : peso(e), i, e]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+      App.vaciar(cont).classList.add('tarjetas');
+      var dia = null;
+      orden.forEach(function (x) {
+        if (porDia) { var t = tituloDia(x[2].creada); if (t !== dia) { dia = t; cont.appendChild(h('div.grupo-tit.entregas-dia', t)); } }
+        cont.appendChild(tarjeta(x[2], porEntrega[x[2].id], alCambiar));
+      });
     });
   }
 
@@ -175,7 +268,8 @@ App.Entregables = (function () {
     return App.Propuestas.tarjetaLista(e, {
       titulo: tituloLista(e), sub: propia ? nombreDe(e) : nombreDe(e) + ' · ' + origenTxt(e.origen), cuando: App.fecha(e.creada),
       retrato: marcaAgente(e), accion: ac,
-      abrir: function () { App.Entregables.abrir(e.id); },
+      /* desde el mismo panel (Bandeja o Archivos) se queda en ese lugar; desde «Hoy», abre la de la Bandeja */
+      abrir: function () { if (abiertoPanel()) verEntrega(e.id); else abrir(e.id); },
       /* resolverla sin abrirla: «Listo» (la marca revisada; si es un paso de flujo, el flujo sigue) o «Pedir cambios» */
       listo: e.estado === 'sin_revisar' && !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando')) ? function (b) {
         b.disabled = true;
@@ -245,7 +339,8 @@ App.Entregables = (function () {
     if (!abiertoPanel() || abierta !== e.id) return;
     var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
     var bloqueAccion = h('div'), bloqueEspera = h('div');
-    var volver = { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
+    var volver = donde === 'archivos' ? { texto: 'Entregables', titulo: 'Volver a todos los entregables', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
+      : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
     var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
     var sub = nombreDe(e) + ' · ' + origenTxt(e.origen) + ' · ' + hace(e.creada) + costo;
     var titulo = e.titulo, ico = e.origen === 'reunion' ? 'reunion' : 'libro';
@@ -771,6 +866,7 @@ App.Entregables = (function () {
 
   /* después de «Listo»: la próxima sin revisar, o la lista si no queda ninguna */
   function siguienteOLista(actual) {
+    if (donde === 'archivos') { pintarLista(); return; }   // en el archivo no hay «la próxima»: vuelve a la lista
     api().get('/api/entregas', { estado: 'sin_revisar', limite: 1 }).then(function (r) {
       var sig = (r.entregas || [])[0];
       if (sig && sig.id !== actual) verEntrega(sig.id); else pintarLista();
@@ -790,8 +886,9 @@ App.Entregables = (function () {
   if (App.on) App.on('actividad', alActividad);
 
   return {
-    abrir: abrir, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
+    abrir: abrir, archivo: archivo, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
     abierta: function () { return abierta; },
+    donde: function () { return donde; },
     sinRevisar: function () { return sinRevisar; },
     teEsperan: function () { return teEsperan; },
     /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */

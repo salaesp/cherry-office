@@ -175,6 +175,14 @@
 /* tarjetas de la lista de la bandeja (propuestas.js › tarjetaLista) */
 /* ojo: no usar la clase «vista» acá (es la del lienzo de la app: overflow hidden + container-type size aplasta la tarjeta) */
 .entregas.tarjetas { gap: 8px; padding: 6px 10px 14px; }
+/* Archivos › Entregables: buscador arriba, título de cada día y «Ver más» al final */
+.entregas-buscar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--tenue); }
+.entregas-buscar .campo { flex: 1; min-width: 0; background: var(--relleno); border-color: transparent; border-radius: 9px; }
+.entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
+.entregas.tarjetas > .entregas-dia { padding: 10px 2px 0; }
+.entregas.tarjetas > .entregas-dia:first-child { padding-top: 2px; }
+.entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
+.entregas-mas:empty { display: none; }
 .tl { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); cursor: pointer; text-align: left; transition: border-color .12s, box-shadow .12s; }
 .tl:hover { border-color: var(--linea-fuerte); box-shadow: 0 1px 2px rgba(20, 18, 15, .06), 0 4px 12px rgba(20, 18, 15, .06); }
 .tl:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }

@@ -189,7 +189,7 @@ export class EntregasRouter implements SubRouter {
     const estado = filtro('estado')
     if (estado !== undefined && !estadosEntrega.includes(estado)) throw new ErrorAPI(400, '«estado» tiene que ser sin_revisar, revisada o cambios.')
     const limite = q.limite === undefined ? 100 : (entero(q.limite) ?? 100)
-    const lista = this.s.entregas.lista(a.carpeta, { estado, agente: filtro('agente'), origen: filtro('origen'), limite })
+    const lista = this.s.entregas.lista(a.carpeta, { estado, agente: filtro('agente'), origen: filtro('origen'), q: typeof q.q === 'string' ? q.q.slice(0, 200) : undefined, limite })
     return [200, { entregas: lista.map(entregaJSON), sinRevisar: this.s.entregas.sinRevisar(a.carpeta) }]
   }
 }

@@ -102,6 +102,8 @@ Objetivo: cerrar el ciclo **reunión → pendiente → tarea o encargo → entre
 - Paleta ⌘K: «Entregables» y «Entregas sin revisar».
 - Tecla **N**: recorre los avisos y después las entregas sin revisar.
 
+**Archivo de entregables** (2026-11-29): además de la Bandeja (lo que falta revisar), Archivos › Entregables (`#/archivos/entregables`) muestra todo lo entregado, revisado o no, agrupado por día, con buscador (`q` en `/api/entregas`), filtro por estado, agente y origen, y «Ver más». Es el mismo panel (`App.Entregables.archivo()`, `donde = 'archivos'`) con su propio filtro; abrir una entrega desde ahí se queda en Archivos. «Todos los entregables» al pie de la Bandeja y de Hoy lleva ahí.
+
 ## Fase E3: muro en el 3D
 > **Reemplazado:** el corcho de la recepción ya no existe. Ahora las entregas sin revisar son una pila de hojas en la bandeja de tu escritorio, en el despacho de quien dirige (`oficina/ui/bandeja3d.js`, perfil global en `/api/perfil`). Lo de abajo queda como historia.
 
