@@ -22,11 +22,11 @@ App.Nav = (function () {
     { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', movil: true },
     { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos' }
   ] : [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
-    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina' },
-    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo' }
+    { id: 'bandeja', texto: 'Bandeja', icono: 'dBandeja', ruta: '#/bandeja', movil: true },
+    { id: 'oficina', texto: 'Oficina', icono: 'dEdificio', ruta: '#/oficina' },
+    { id: 'equipo', texto: 'Equipo', icono: 'dPersonas', ruta: '#/equipo', movil: true },
+    { id: 'archivos', texto: 'Archivos', icono: 'dCarpeta', ruta: '#/archivos', movil: true },
+    { id: 'trabajo', texto: 'Trabajo', icono: 'dReloj', ruta: '#/trabajo' }
   ];
   /* modo del panel -> sección y subsección (el agente depende de la pestaña: la charla en Charlas, la ficha en Equipo) */
   var LUGAR = {
