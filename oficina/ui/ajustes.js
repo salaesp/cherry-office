@@ -8,7 +8,11 @@ App.Actualizacion = (function () {
   'use strict';
   var estado = null, pidiendo = null, oyentes = [], apagado = false;
   function nuevos() { return !estado || estado.corriendo ? 0 : ((estado.nuevos || []).length || estado.pendientes || 0); }
-  function poner(r) { estado = r; oyentes.slice().forEach(function (fn) { try { fn(nuevos()); } catch (e) { /* nada */ } }); }
+  function poner(r) {
+    estado = r;
+    /* una actualización en curso (p. ej. se recargó la página a la mitad): la oficina se pone en obra */
+    if (r && r.corriendo && r.actual && App.Obra && !App.Obra.activa()) App.Obra.vigilar(r.actual.commit);
+    oyentes.slice().forEach(function (fn) { try { fn(nuevos()); } catch (e) { /* nada */ } }); }
   function activo() { return !apagado && !(App.nativo && App.nativo.hay); }
   function consultar() {
     if (pidiendo) return pidiendo;
@@ -34,6 +38,7 @@ App.Ajustes = (function () {
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
   var MAX_REGLAS = 40;
+  var hojaAjustes = null;   // la hoja de Ajustes abierta, para cerrarla al arrancar una actualización
 
   /* App.api no tiene PUT (base.js no es de este módulo): mismo contrato de errores que App.api */
   function put(ruta, cuerpo) {
@@ -712,15 +717,15 @@ App.Ajustes = (function () {
   }
 
   /* Sección «Actualizar» (solo la versión web, GET/POST /api/actualizacion): trae lo último de la rama del clon
-     (normalmente main), recompila y reinicia el servidor con actualizar.sh. Mientras tanto se pregunta cada 2 s; cuando
-     vuelve con otro commit, se recarga la página. */
+     (normalmente main), recompila y reinicia el servidor con actualizar.sh. Mientras tanto la oficina queda en obra
+     (App.Obra, obra.js), que pregunta cada 2 s y recarga la página cuando vuelve con otro commit. */
   /* Ajustes › Actualizar (solo la versión web, servida desde un clon con actualizar.sh), como «Actualización de software»
      de iOS: una sola caja con la versión que tenés y, si hay, los cambios nuevos con «Actualizar ahora» debajo. Abajo,
      cuándo se buscó y «Buscar de nuevo». Que hay cambios se ve también afuera: el número en la fila «Actualizar» de
      Ajustes, en el botón de Ajustes del riel y en «Más» del celular (App.Actualizacion). */
   function actualizarWeb(crear) {
-    var vigilando = null, vivo = true;
-    var hj = crear({ titulo: 'Actualizar', alCerrar: function () { vivo = false; clearTimeout(vigilando); vigilando = null; } });
+    var vivo = true;
+    var hj = crear({ titulo: 'Actualizar', alCerrar: function () { vivo = false; } });
     var err = h('div.error-txt');
     function aviso(titulo, texto, extra) { return h('div.modo-aviso.act-aviso', h('b', titulo), texto ? ' ' + texto : null, extra || null); }
     function salida(txt) { return h('details.act-salida', h('summary', 'Ver lo que pasó'), h('pre', txt)); }
@@ -738,7 +743,7 @@ App.Ajustes = (function () {
     /* «Buscado recién · Buscar de nuevo» */
     function pie(r) {
       return h('div.ayuda.act-pie', r && r.buscado ? 'Buscado ' + App.hace(r.buscado) + ' · ' : null,
-        h('button.enlace', { type: 'button', onclick: function () { if (!vigilando) cargar(); } }, 'Buscar de nuevo'));
+        h('button.enlace', { type: 'button', onclick: function () { cargar(); } }, 'Buscar de nuevo'));
     }
     function pintar(r) {
       App.vaciar(hj.cuerpo);
@@ -776,29 +781,16 @@ App.Ajustes = (function () {
         'El servidor se reinicia y la página se recarga sola cuando vuelve (tarda un par de minutos).', 'Actualizar').then(function (si) {
         if (!si) return;
         err.textContent = '';
-        api().post('/api/actualizacion').then(function () { esperar(r.actual.commit); }).catch(function (e) { err.textContent = e.message; });
+        api().post('/api/actualizacion').then(function () { esperar(r.actual.commit, (r.nuevos || []).length || r.pendientes || 0, true); }).catch(function (e) { err.textContent = e.message; });
       });
     }
-    /* se pregunta hasta que el servidor vuelve con otro commit (recarga), o el script termina sin cambiarlo (se muestra cómo) */
-    function esperar(antes) {
-      var desde = Date.now();
+    /* la espera la lleva la oficina en obra (obra.js): pregunta cada 2 s, muestra la etapa y recarga cuando vuelve el
+       servidor con otro commit. Acá solo queda dicho, por si se vuelve a abrir Ajustes a la mitad. */
+    function esperar(antes, n, cerrar) {
       App.vaciar(hj.cuerpo);
-      var estado = h('div.ayuda', 'Bajando los cambios y compilando. Mientras se reinicia la página puede no responder un momento.');
-      App.add(hj.cuerpo, App.cargando('Actualizando…'), estado);
-      function otraVez() {
-        if (!vivo || (!vigilando && vigilando !== 0)) return;
-        api().get('/api/actualizacion').then(function (r) {
-          if (r.actual.commit !== antes) { estado.textContent = 'Listo: ' + r.actual.version + '. Recargando…'; location.reload(); return; }
-          if (!r.corriendo) { vigilando = null; App.Actualizacion.poner(r); pintar(r); if (r.ultima && r.ultima.ok) App.aviso('El servidor se reinició.'); return; }
-          seguir();
-        }).catch(function () { estado.textContent = 'Reiniciando el servidor…'; seguir(); });
-      }
-      function seguir() {
-        if (Date.now() - desde > 600000) { vigilando = null; cargar(); return; }
-        vigilando = setTimeout(otraVez, 2000);
-      }
-      vigilando = 0;
-      seguir();
+      hj.cuerpo.appendChild(aviso('Se está actualizando.', 'El cartel de obra en la oficina dice por dónde va. La página se recarga sola cuando termina.'));
+      if (App.Obra) App.Obra.vigilar(antes, n);
+      if (cerrar && App.Obra) App.Ajustes.cerrar();
     }
     cargar();
   }
@@ -820,7 +812,8 @@ App.Ajustes = (function () {
     var angosto = !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
     var actual = null, idActual = null;
     var quitarAviso = null;
-    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); if (quitarAviso) quitarAviso(); } });
+    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); if (quitarAviso) quitarAviso(); if (hojaAjustes === hj) hojaAjustes = null; } });
+    hojaAjustes = hj;
     hj.el.classList.add('hoja-ajustes');
     var nav = h('nav.aj-nav');
     var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie'), acc = h('div.aj-cab-acc');
@@ -909,5 +902,5 @@ App.Ajustes = (function () {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && App.E.oficina && !(App.hojaAbierta && App.hojaAbierta())) { e.preventDefault(); abrir(); }
   });
 
-  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, abrir: abrir, atajo: atajo };
+  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, abrir: abrir, atajo: atajo, cerrar: function () { if (hojaAjustes) hojaAjustes.cerrar(); } };
 })();

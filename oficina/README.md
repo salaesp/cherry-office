@@ -8,9 +8,9 @@ La interfaz de Oficina: la oficina en pixel art y todas las pantallas. La app de
   reuniones), Archivos y Trabajo—, la columna de lista y las rutas con `#` (`#/equipo/<agente>/<sesión>`, `#/archivos/biblioteca`…;
   `#/charlas/…` redirige a Equipo): los módulos siguen pintando en el panel `App.dom.derecho`, que sobre la oficina flota y en
   las secciones va pegado a la lista, con la oficina viva a la derecha (en el celular ocupa todo); `pixel/` la oficina (`oficina-pixel.js`, con muebles, personajes y
-  el editor de apariencia en `avatar.js`); `contratar.js` el editor de agentes; `flujos.js`, `reunion.js`, `biblioteca.js`, `parte.js`, `entregables.js`, `creador.js`…) y los
+  el editor de apariencia en `avatar.js`); `contratar.js` el editor de agentes; `flujos.js`, `reunion.js`, `biblioteca.js`, `parte.js`, `entregables.js`, `creador.js`; `obra.js` la cinta y el cartel de obra mientras se actualiza…) y los
   estilos (`estilo.css` y uno por módulo grande).
-- `vendor/`: la fuente Poppins, offline (con su licencia).
+- `vendor/`: las fuentes Poppins y Silkscreen (la de la obra al actualizar), offline (con sus licencias).
 - `personajes/`, `Agentes imagenes/`: retratos de los agentes de Próspera.
 
 Para probarla en el navegador: `npm run dev --prefix backend` y abrir http://localhost:8765 (ver el README de la raíz).

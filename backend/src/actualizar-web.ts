@@ -4,7 +4,8 @@
 // el backend corre desde un clon git con `actualizar.sh`. `HQ_SIN_ACTUALIZACIONES=1` lo apaga.
 //
 //   GET  /api/actualizacion → versión actual, commits nuevos en el remoto (sin los de merge: `nuevos`; todos: `pendientes`),
-//                            si hay cambios locales y cómo terminó la última
+//                            si hay cambios locales, cómo terminó la última y, mientras corre, en qué `etapa` va
+//                            (planos · materiales · construyendo · reinicio, sacada del log; la oficina la muestra en obra)
 //   POST /api/actualizacion → arranca `actualizar.sh` (202). El script reinicia el backend, así que corre desacoplado:
 //                             con systemd, en una unidad aparte (`systemd-run`); si no, en su propia sesión (setsid).
 //
@@ -22,6 +23,24 @@ export type OpcionesActualizador = {
   env?: NodeJS.ProcessEnv
   /** Procesos de claude corriendo ahora (se cortan al reiniciar). */
   procesosVivos?: () => number
+}
+
+/** Etapas de una corrida, según la última línea conocida que escribió `actualizar.sh` en el log. */
+export type EtapaActualizacion = 'planos' | 'materiales' | 'construyendo' | 'reinicio'
+const ETAPAS: [RegExp, EtapaActualizacion][] = [
+  [/^Buscando cambios/, 'planos'],
+  [/^Instalando dependencias/, 'materiales'],
+  [/^Compilando/, 'construyendo'],
+  [/^(Reiniciando|Apagando el backend|No había un backend|Arrancando el backend)/, 'reinicio'],
+]
+/** La etapa de un log de `actualizar.sh`: la de su última línea reconocible (al principio, `planos`). */
+export function etapaDelLog(log: string): EtapaActualizacion {
+  let etapa: EtapaActualizacion = 'planos'
+  for (const l of log.split('\n')) {
+    const hit = ETAPAS.find(([re]) => re.test(l.trim()))
+    if (hit) etapa = hit[1]
+  }
+  return etapa
 }
 
 /** Pasado este tiempo sin `.fin`, una corrida se da por perdida (el script se cayó sin escribirlo). */
@@ -97,6 +116,14 @@ export class ActualizadorWeb implements SubRouter {
     return { codigo, ok: codigo === 0, terminada, salida: lineas.slice(-40).join('\n') }
   }
 
+  private etapa(): EtapaActualizacion {
+    try {
+      return etapaDelLog(fs.readFileSync(this.log, 'utf8'))
+    } catch {
+      return 'planos'
+    }
+  }
+
   async estado() {
     const commit = this.arranque
     const [version, fecha, rama] = await Promise.all([
@@ -109,7 +136,9 @@ export class ActualizadorWeb implements SubRouter {
     let pendientes = 0
     let error: string | null = null
     let remoto: string | null = null
-    try {
+    const corriendo = this.corriendo()
+    // mientras corre no se busca: un `git fetch` a la par del `git pull` del script puede trabar el lock del repo
+    if (!corriendo) try {
       remoto = await this.git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
       const [origen, ...resto] = remoto.split('/')
       await this.git(['fetch', '--quiet', origen!, resto.join('/')], 30_000)
@@ -125,7 +154,7 @@ export class ActualizadorWeb implements SubRouter {
     }
     return {
       actual: { commit, version, fecha, rama }, remoto, nuevos, pendientes, buscado: Date.now(), error, cambiosLocales: locales,
-      corriendo: this.corriendo(), procesosVivos: this.op.procesosVivos?.() ?? 0, ultima: this.ultima(),
+      corriendo, etapa: corriendo ? this.etapa() : null, procesosVivos: this.op.procesosVivos?.() ?? 0, ultima: this.ultima(),
     }
   }
 
