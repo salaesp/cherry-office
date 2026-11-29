@@ -107,7 +107,7 @@ button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 
 <div class="pagina">
   <h1>Abrir un archivo sin que la charla cambie de lugar</h1>
-  <p class="intro">Hoy, cuando abrís un archivo, la ventana crece para que entren la charla, los detalles y el archivo. Si no entra al lado de la lista de personas, la lista se esconde y la ventana salta a la izquierda. Abajo está lo mismo con la propuesta. En las dos pantallas se puede tocar el archivo de la charla para abrirlo.</p>
+  <p class="intro">Las tres pantallas muestran el mismo momento: con el informe de Cloudflare abierto. Arriba, cómo queda hoy (la ventana salta y desaparece la lista de personas). Abajo, la propuesta y la propuesta con el archivo agrandado. Con «Cerrarlo» ves cómo estaba antes de abrirlo; en la charla, el archivo se vuelve a abrir tocándolo.</p>
   <div class="barra">
     <button type="button" id="abrir-todo">Abrir el archivo en las dos</button>
     <button type="button" id="cerrar-todo">Cerrarlo en las dos</button>
@@ -126,6 +126,12 @@ button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
     <p class="que">La ventana crece solo hacia la derecha, desde donde estaba, y la lista de personas sigue ahí. Con el botón de agrandar, el archivo ocupa casi todo y la charla queda angosta al costado, para seguir escribiendo. Lo mismo vale para la columna «te espera».</p>
     <p class="estado" id="estado-nueva"></p>
     <div class="rueda"><div class="pantalla" id="nueva"></div></div>
+  </section>
+
+  <section class="alt nueva">
+    <div class="alt-cab"><span class="etq">Propuesta</span><h2>Con el archivo agrandado</h2></div>
+    <p class="que">Lo mismo después de tocar el botón de agrandar (arriba a la derecha del archivo). La charla queda angosta para seguir escribiendo; otro toque vuelve a la pantalla de arriba.</p>
+    <div class="rueda"><div class="pantalla" id="grande"></div></div>
   </section>
 
   <ul class="cambios">
@@ -180,18 +186,20 @@ button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
       '<div class="nota-salto"' + (abierta ? '' : ' hidden') + '>La lista de personas se escondió y la ventana se pegó a la izquierda</div><div class="dock"></div>';
     document.getElementById('estado-hoy').innerHTML = abierta ? '<b>Con el archivo:</b> charla, detalles y archivo; sin la lista de personas.' : '<b>Sin archivo:</b> personas, charla y detalles, centrado.';
   }
-  function pintarNueva(st) {
-    var el = document.getElementById('nueva'), abierta = st.abierto, grande = abierta && st.grande;
+  function pintarNueva(st, donde) {
+    var el = document.getElementById(donde || 'nueva'), abierta = st.abierto, grande = abierta && st.grande;
     var left = Math.round((W - (GENTE + CHARLA + DET)) / 2) - 60;
     var w = !abierta ? GENTE + CHARLA + DET : GENTE + CHARLA + ARCH;
     if (abierta && left + w > W - 8) w = W - 8 - left;
     /* agrandado (lo pidió la persona): toda la pantalla, la lista de personas plegada y la charla angosta */
     if (grande) { left = 8; w = W - 16; }
     el.innerHTML = '<div class="ventana" style="left:' + left + 'px;width:' + w + 'px">' + (grande ? '' : gente()) + charla(grande) + (abierta ? archivo(true, grande) : detalles()) + '</div><div class="dock"></div>';
+    if (donde) return;
     document.getElementById('estado-nueva').innerHTML = !abierta ? '<b>Sin archivo:</b> igual que hoy.' : grande ? '<b>Agrandado:</b> lo pediste vos. La ventana usa toda la pantalla, la lista de personas se pliega, la charla queda angosta y el archivo usa el resto.' : '<b>Con el archivo:</b> la ventana no se movió; el archivo está donde estaban los detalles.';
   }
-  var hoy = { abierto: false }, nueva = { abierto: false, grande: false };
+  var hoy = { abierto: true }, nueva = { abierto: true, grande: false };
   function todo() { pintarHoy(hoy); pintarNueva(nueva); }
+  pintarNueva({ abierto: true, grande: true }, 'grande');
   todo();
   document.getElementById('hoy').addEventListener('click', function (e) {
     if (e.target.closest('[data-abrir]')) { hoy.abierto = true; pintarHoy(hoy); }
