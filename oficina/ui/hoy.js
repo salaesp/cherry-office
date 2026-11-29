@@ -50,10 +50,12 @@ App.Hoy = (function () {
     }
     col.classList.toggle('plegada', plegada);
     if (ver) { pintar(); traer(); }
+    if (App.Permisos && App.Permisos.repintar) App.Permisos.repintar();   // flotan o van en Hoy según se vea
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
   }
   function plegar(si) {
     plegada = si;
+    if (globo) { globo.remove(); globo = null; }
     try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {}
     aplicar();
   }
@@ -93,17 +95,44 @@ App.Hoy = (function () {
     return h('section.hoy-grupo', h('div.hoy-grupo-tit', h('span', titulo), n ? h('span', String(n)) : null), filas);
   }
   function aBandeja() { App.Nav.ir('#/bandeja'); }
+  function perms() { return App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : []; }
+
+  /* ---------------- permisos: arriba de todo ----------------
+     El primero abierto (la misma tarjeta que flotaba: permisos.js, con sus tres botones); los demás en una línea que lleva
+     a la Bandeja, donde están todos abiertos. Al responder el primero se abre el siguiente. */
+  function bloquePermisos() {
+    var ps = perms();
+    if (!ps.length || !App.Permisos.tarjeta) return null;
+    var resto = ps.slice(1), quienes = [];
+    resto.forEach(function (x) { var n = nombre(x.agente); if (quienes.indexOf(n) < 0) quienes.push(n); });
+    return h('div.hoy-permisos', App.Permisos.tarjeta(ps[0]),
+      resto.length ? h('div.hoy-permisos-mas', h('span.hoy-caras', resto.slice(0, 3).map(function (x) { return cara(x.agente); })),
+        h('span', plural(resto.length, 'permiso más', 'permisos más') + ' · ' + quienes.join(', ')),
+        h('button.enlace', { type: 'button', onclick: aBandeja }, 'Ver todos')) : null);
+  }
+  /* plegada: un permiso nuevo no despliega Hoy (no te mueve la pantalla): late el escudo y sale un globo unos segundos */
+  var vistos = null, globo = null, relojGlobo = null;
+  function permisos(lista) {
+    var ids = (lista || []).map(function (x) { return x.id; });
+    var nuevos = vistos ? (lista || []).filter(function (x) { return vistos.indexOf(x.id) < 0; }) : [];
+    vistos = ids;
+    if (!visible()) return;
+    pintar();
+    if (plegada && nuevos.length) avisar(nuevos[0]);
+  }
+  function avisar(x) {
+    if (!col) return;
+    if (globo) globo.remove();
+    globo = h('div.hoy-globo', { role: 'status' }, h('b', nombre(x.agente) + ' pide permiso'), h('small', App.humano.herramienta(x.herramienta) + ' · tocá el escudo'));
+    col.parentNode.appendChild(globo);
+    clearTimeout(relojGlobo);
+    relojGlobo = setTimeout(function () { if (globo) { globo.remove(); globo = null; } }, 6000);
+  }
   function aCharla(agente, session) { if (agente && session) App.Agente.abrirSesion(agente, session); else aBandeja(); }
 
   /* lo que te espera, en el orden de la Bandeja: permisos, preguntas y propuestas, avisos, entregas */
   function filasEsperan() {
     var p = datos.parte || {}, pend = datos.pend || {}, out = [];
-    var perms = App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : [];
-    perms.forEach(function (x) {
-      out.push(fila({ agente: x.agente, titulo: 'Quiere usar ' + App.humano.herramienta(x.herramienta), sub: nombre(x.agente) + (x.detalle ? ' · ' + x.detalle : ''),
-        abrir: aBandeja, primario: true,
-        boton: App.Permisos.responder ? { texto: 'Permitir', accion: function (b) { b.disabled = true; App.Permisos.responder(x, 'una_vez'); setTimeout(pintar, 400); } } : null }));
-    });
     (pend.tarjetas || []).forEach(function (t) {
       var preg = t.tipo === 'pregunta';
       out.push(fila({ agente: t.agente, titulo: preg ? t.texto : (t.nombre || t.texto || 'Propuesta'),
@@ -146,8 +175,9 @@ App.Hoy = (function () {
     Object.keys(act).forEach(function (id) {
       if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en la fila de la reunión
       var t = act[id] || {};
+      var frenado = perms().some(function (x) { return x.agente === id; });
       /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no (una reunión), la del agente */
-      out.push(fila({ agente: id, titulo: nombre(id), sub: t.tarea || 'Trabajando', abrir: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
+      out.push(fila({ agente: id, titulo: nombre(id), sub: frenado ? 'Esperando tu permiso' : t.tarea || 'Trabajando', abrir: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
     return out;
   }
@@ -197,17 +227,20 @@ App.Hoy = (function () {
     App.vaciar(cuerpo);
     trabajando = null;
     var esperan = filasEsperan();
-    nEsperan = esperan.filter(function (x) { return x.classList.contains('hoy-fila'); }).length;
+    nEsperan = esperan.filter(function (x) { return x.classList.contains('hoy-fila'); }).length + perms().length;
     if (!plegada) {
-      var gE = grupo('Te esperan', nEsperan, esperan);
+      var gE = grupo('Te esperan', nEsperan - perms().length, esperan);
       if (gE) gE.classList.add('esperan');
+      var bp = bloquePermisos();
+      if (bp) App.add(cuerpo, bp);
       trabajando = grupo('Trabajando ahora', 0, filasTrabajando()) || h('section.hoy-grupo.oculto');
       App.add(cuerpo,
-        gE || h('div.hoy-vacio', App.icono('ok'), h('b', datos.parte ? 'Todo al día' : 'Trayendo lo de hoy…'), datos.parte ? h('span', 'Cuando alguien te entregue algo o te pida permiso, aparece acá.') : null),
+        gE || (bp ? null : h('div.hoy-vacio', App.icono('ok'), h('b', datos.parte ? 'Todo al día' : 'Trayendo lo de hoy…'), datos.parte ? h('span', 'Cuando alguien te entregue algo o te pida permiso, aparece acá.') : null)),
         trabajando,
         grupo('Más tarde', 0, filasMasTarde()));
     } else {
-      /* plegada: solo las caras de quienes esperan algo de vos, para tocar y desplegar */
+      /* plegada: el escudo si alguien pide permiso, y las caras de quienes esperan algo de vos, para tocar y desplegar */
+      if (perms().length) cuerpo.appendChild(h('button.hoy-escudo', { type: 'button', title: plural(perms().length, 'pedido de permiso', 'pedidos de permiso'), onclick: function () { plegar(false); } }, App.icono('escudo')));
       var vistos = {};
       esperan.forEach(function (f) {
         var img = f.querySelector && f.querySelector('.hoy-cara');
@@ -220,5 +253,5 @@ App.Hoy = (function () {
     pintarPie();
   }
 
-  return { montar: montar, ancho: ancho, recargar: function () { traer(true); } };
+  return { montar: montar, ancho: ancho, recargar: function () { traer(true); }, muestraPermisos: visible, permisos: permisos };
 })();

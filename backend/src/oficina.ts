@@ -193,6 +193,8 @@ export const ValidarAgenteExtra = {
   permisoCoordinador: 'coordinador',
   /** Puede leer los chats de WhatsApp elegidos (whatsapp.ts). */
   permisoWhatsapp: 'whatsapp',
+  /** Leer cuentas públicas de Instagram por Apify (instagram.ts). */
+  permisoInstagram: 'instagram',
   maxItemsLimites: 12,
   maxLargoLimite: 300,
   maxServidores: 12,
@@ -233,8 +235,8 @@ export const ValidarAgenteExtra = {
   permisos(ps: string[]) {
     const vistos = new Set<string>()
     for (const p of ps) {
-      if (p !== this.permisoCoordinador && p !== this.permisoWhatsapp && !/^secreto:[a-z0-9][a-z0-9_-]{0,39}$/.test(p)) {
-        throw new ErrorAPI(400, `Permiso inválido: «${p}» (los permisos son «coordinador», «whatsapp» y «secreto:<nombre>»).`)
+      if (p !== this.permisoCoordinador && p !== this.permisoWhatsapp && p !== this.permisoInstagram && !/^secreto:[a-z0-9][a-z0-9_-]{0,39}$/.test(p)) {
+        throw new ErrorAPI(400, `Permiso inválido: «${p}» (los permisos son «coordinador», «whatsapp», «instagram» y «secreto:<nombre>»).`)
       }
       if (vistos.has(p)) throw new ErrorAPI(400, `Permiso repetido: «${p}».`)
       vistos.add(p)

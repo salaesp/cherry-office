@@ -1,0 +1,25 @@
+{
+  "name": "instagram-spike",
+  "private": true,
+  "type": "module",
+  "description": "Prueba suelta: leer un perfil público de Instagram sin iniciar sesión ni registrar una app. No es parte de la app.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node spike.mjs",
+    "aguante": "node spike.mjs --cada 30",
+    "diagnostico": "node diagnostico.mjs",
+    "diagnostico:electron": "node lanzar-electron.mjs",
+    "resumen": "node resumen.mjs",
+    "test": "node --test mapeo.test.mjs",
+    "borrar": "node -e \"require('node:fs').rmSync('datos',{recursive:true,force:true});console.log('datos/ borrado')\"",
+    "diagnostico:navegador": "node diagnostico-navegador.mjs",
+    "apify": "node apify.mjs",
+    "reels": "node reels.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.50.0",
+    "@huggingface/transformers": "4.3.2"
+  }
+}
