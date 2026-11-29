@@ -112,7 +112,7 @@ App.Secretos = (function () {
 
     function dibujar() {
       App.vaciar(cont);
-      var agregar = h('button.btn.primario.chico', { onclick: function () { abrirAgregar(); } }, App.icono('mas'), 'Agregar secreto');
+      var agregar = h('button.btn.primario.chico', { onclick: function () { abrirFormulario(); } }, App.icono('mas'), 'Agregar secreto');
       App.add(cont, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
         'Lo que pegás acá (un token, un usuario y una clave…) queda guardado en tu compu. Los agentes que elijas lo usan en llamadas a una API o en comandos, pero no ven los valores: la oficina los pone. Lo que cambia algo te pide permiso.'));
       if (!datos.cifrado) {
@@ -160,10 +160,10 @@ App.Secretos = (function () {
       var botones = [
         h('button.btn.chico', { onclick: function () { modo = abierto === 'usos' ? { tipo: 'lista' } : { tipo: 'usos', nombre: s.nombre }; dibujar(); } }, 'Usos'),
         s.prueba ? h('button.btn.chico', { onclick: function (ev) { probarGuardado(s, ev.currentTarget); } }, 'Probar') : null,
-        h('button.btn.chico', { onclick: function () { modo = abierto === 'editar' ? { tipo: 'lista' } : { tipo: 'editar', nombre: s.nombre }; dibujar(); } }, 'Editar'),
+        h('button.btn.chico', { onclick: function () { abrirFormulario(s); } }, 'Editar'),
         h('button.btn.chico.peligro', { onclick: function () { borrar(s); } }, 'Borrar')];
 
-      var extra = abierto === 'usos' ? vistaUsos(s) : abierto === 'editar' ? vistaEditar(s) : null;
+      var extra = abierto === 'usos' ? vistaUsos(s) : null;
       return h('div.secreto-fila',
         h('div.secreto-cab', h('span.secreto-llave', App.icono('llave')), h('b', s.nombre), insignias(s)),
         App.grupoForm(datosFila),
@@ -205,54 +205,22 @@ App.Secretos = (function () {
       return caja;
     }
 
-    /* editar: cambiar valores (vacío = sin cambios), agregar o sacar campos y, en «Otro», hosts, encabezados y prueba */
-    function vistaEditar(s) {
-      var conocido = servicios().filter(function (x) { return x.id === s.servicio && x.id !== 'otro'; })[0];
-      var campos = editorCampos(s.campos.map(function (c) { return { nombre: c, guardado: true, fijo: !!(conocido && conocido.campos.indexOf(c) >= 0) }; }));
-      var otro = s.servicio === 'otro';
-      var hosts = h('input.campo', { value: (s.hosts || []).join(', '), placeholder: 'api.ejemplo.com (vacío = solo comandos)', spellcheck: 'false', autocomplete: 'off' });
-      var encab = editorEncabezados(s.encabezados);
-      var prueba = h('input.campo', { value: s.prueba || '', placeholder: '/v1/me (opcional, solo lectura)', spellcheck: 'false', autocomplete: 'off' });
-      var comandos = h('input', { type: 'checkbox', checked: !!s.comandos });
-      var vence = h('input.campo', { type: 'date', value: s.vence || '', style: { width: 'auto' } });
-      var e2 = h('div.error-txt');
-      var guardar = h('button.btn.primario.chico', { onclick: function () {
-        var cuerpo;
-        try { cuerpo = { campos: campos.valores(), vence: vence.value || null, comandos: comandos.checked }; } catch (ex) { e2.textContent = ex.message; return; }
-        if (otro) { cuerpo.hosts = hosts.value; cuerpo.encabezados = encab.valor(); cuerpo.prueba = prueba.value.trim() || null; }
-        var cambianValores = Object.keys(cuerpo.campos).some(function (k) { return cuerpo.campos[k] !== null; });
-        guardar.disabled = true; e2.textContent = '';
-        api().put('/api/secretos/' + encodeURIComponent(s.nombre), cuerpo).then(function (r) {
-          campos.vaciar();
-          App.aviso(cambianValores ? 'Cambiado «' + s.nombre + '». Los permisos siguen igual.' : 'Guardado.');
-          modo = { tipo: 'lista' }; recargar(r);
-        }).catch(function (e) { e2.textContent = e.message; guardar.disabled = false; });
-      } }, 'Guardar');
-      return h('div.secreto-extra',
-        h('div.etiqueta-campo', 'Campos'), campos,
-        h('div.ayuda', 'Dejá vacío lo que no cambia. Para cuando rotás un valor donde lo creaste.'),
-        otro ? App.grupoForm([['Hosts', hosts], ['Ruta de prueba', prueba]], 'Adónde se pueden mandar sus valores en una llamada a la API.') : null,
-        otro ? h('div', h('div.etiqueta-campo', 'Encabezados automáticos'), encab) : null,
-        h('label.ajuste-check', comandos, h('span', 'También en comandos')), comandos.checked || otro ? avisoComandos() : null,
-        App.grupoForm([['Vence', vence]]),
-        e2,
-        App.acciones([], [h('button.btn.chico', { onclick: function () { campos.vaciar(); modo = { tipo: 'lista' }; dibujar(); } }, 'Cancelar'), guardar]));
-    }
-
-    /* ---- agregar ----
-       Una pantalla de adentro de Ajustes (en el celular, con «‹ Secretos» y Guardar en la barra, anotada en el historial);
-       en la compu, una hoja encima. */
-    function abrirAgregar() {
-      var hp = App.empujar(hj, { titulo: 'Agregar secreto', ancho: 600 });
-      var servicio = 'cloudflare';
-      var nombre = h('input.campo', { value: 'cloudflare', maxlength: 40, spellcheck: 'false', autocomplete: 'off' });
+    /* ---- agregar y editar ----
+       La misma pantalla de adentro de Ajustes (en el celular, con «‹ Secretos» y Guardar en la barra, anotada en el
+       historial; en la compu, una hoja encima). Sin `s`, agrega uno nuevo; con `s`, lo edita: el servicio y el nombre
+       quedan fijos, los valores vacíos no cambian y los campos se pueden sumar o sacar (menos los del servicio). */
+    function abrirFormulario(s) {
+      var editando = !!s;
+      var hp = App.empujar(hj, { titulo: editando ? 'Editar «' + s.nombre + '»' : 'Agregar secreto', ancho: 600 });
+      var servicio = editando ? s.servicio : 'cloudflare';
+      var nombre = h('input.campo', { value: editando ? s.nombre : 'cloudflare', maxlength: 40, spellcheck: 'false', autocomplete: 'off', disabled: editando });
       var nombreTocado = false;
       nombre.addEventListener('input', function () { nombreTocado = true; });
-      var hosts = h('input.campo', { placeholder: 'api.ejemplo.com (vacío = solo comandos)', spellcheck: 'false', autocomplete: 'off' });
-      var encab = editorEncabezados([]);
-      var prueba = h('input.campo', { placeholder: '/v1/me (opcional, solo lectura)', spellcheck: 'false', autocomplete: 'off' });
-      var comandos = h('input', { type: 'checkbox' });
-      var vence = h('input.campo', { type: 'date', style: { width: 'auto' } });
+      var hosts = h('input.campo', { value: editando ? (s.hosts || []).join(', ') : '', placeholder: 'api.ejemplo.com (vacío = solo comandos)', spellcheck: 'false', autocomplete: 'off' });
+      var encab = editorEncabezados(editando && s.servicio === 'otro' ? s.encabezados : []);
+      var prueba = h('input.campo', { value: editando ? s.prueba || '' : '', placeholder: '/v1/me (opcional, solo lectura)', spellcheck: 'false', autocomplete: 'off' });
+      var comandos = h('input', { type: 'checkbox', checked: editando && !!s.comandos });
+      var vence = h('input.campo', { type: 'date', value: editando ? s.vence || '' : '', style: { width: 'auto' } });
       var e2 = h('div.error-txt'), resultado = h('div.ayuda');
       var zonaCampos = h('div'), campos = null;
       var otro = h('div', { style: { marginBottom: '14px' } },
@@ -260,55 +228,77 @@ App.Secretos = (function () {
         h('div.etiqueta-campo', 'Encabezados automáticos (opcional)'), encab,
         h('div.ayuda', 'Van solos cuando un agente nombra el secreto en una llamada. Usá {{campo}} donde va cada valor, por ejemplo Bearer {{token}}.'));
       var zonaAviso = h('div');
-      comandos.addEventListener('change', function () { App.vaciar(zonaAviso); if (comandos.checked) zonaAviso.appendChild(avisoComandos()); });
-      var elegir = App.elegir({ forma: 'lista', opciones: servicios().map(function (x) { return { valor: x.id, titulo: x.titulo, sub: x.sub + (x.hosts.length ? ' · ' + x.hosts.join(', ') : '') }; }),
-        valor: servicio, etiqueta: 'Servicio', alCambiar: function (v) {
-          servicio = v;
-          if (!nombreTocado) nombre.value = v === 'otro' ? '' : v;
-          pintarServicio();
-        } });
+      function pintarAviso() { App.vaciar(zonaAviso); if (comandos.checked) zonaAviso.appendChild(avisoComandos()); }
+      comandos.addEventListener('change', pintarAviso);
+      pintarAviso();
+      function deServicio(id) { return servicios().filter(function (y) { return y.id === id; })[0] || { id: id, titulo: id, sub: '', campos: [], hosts: [] }; }
+      var zonaServicio;
+      if (editando) {
+        var sv = deServicio(servicio);
+        zonaServicio = App.grupoForm([['Servicio', h('span', sv.titulo + (sv.sub ? ' · ' + sv.sub : ''))]]);
+      } else {
+        zonaServicio = h('div', h('div.etiqueta-campo', 'Servicio'), App.elegir({ forma: 'lista',
+          opciones: servicios().map(function (x) { return { valor: x.id, titulo: x.titulo, sub: x.sub + (x.hosts.length ? ' · ' + x.hosts.join(', ') : '') }; }),
+          valor: servicio, etiqueta: 'Servicio', alCambiar: function (v) {
+            servicio = v;
+            if (!nombreTocado) nombre.value = v === 'otro' ? '' : v;
+            pintarServicio();
+          } }));
+      }
       function pintarServicio() {
-        var x = servicios().filter(function (y) { return y.id === servicio; })[0] || { campos: [] };
+        var x = deServicio(servicio);
         otro.classList.toggle('oculto', servicio !== 'otro');
         App.vaciar(zonaCampos);
-        campos = editorCampos(servicio === 'otro' ? [{ nombre: '' }] : x.campos.map(function (c) { return { nombre: c, fijo: true }; }));
+        campos = editorCampos(editando
+          ? s.campos.map(function (c) { return { nombre: c, guardado: true, fijo: x.campos.indexOf(c) >= 0 }; })
+          : servicio === 'otro' ? [{ nombre: '' }] : x.campos.map(function (c) { return { nombre: c, fijo: true }; }));
         App.add(zonaCampos, h('div.etiqueta-campo', 'Campos'), campos,
-          h('div.ayuda', servicio === 'otro' ? 'Los que pida la app: token, usuario, clave, account_id… Los agentes los nombran como {{nombre.campo}}.' : 'Podés sumar otros campos (por ejemplo account_id).'));
+          h('div.ayuda', editando ? 'Dejá vacío lo que no cambia. Un valor nuevo reemplaza al guardado (por ejemplo, cuando lo rotás donde lo creaste).'
+            : servicio === 'otro' ? 'Los que pida la app: token, usuario, clave, account_id… Los agentes los nombran como {{nombre.campo}}.' : 'Podés sumar otros campos (por ejemplo account_id).'));
       }
       pintarServicio();
       function cuerpo() {
-        var c = { servicio: servicio, campos: campos.valores(), comandos: comandos.checked };
-        if (servicio === 'otro') { c.hosts = hosts.value; c.encabezados = encab.valor(); if (prueba.value.trim()) c.prueba = prueba.value; }
+        var c = { campos: campos.valores(), comandos: comandos.checked };
+        if (!editando) c.servicio = servicio;
+        if (servicio === 'otro') { c.hosts = hosts.value; c.encabezados = encab.valor(); c.prueba = prueba.value.trim() || (editando ? null : undefined); }
         return c;
       }
-      var probar = h('button.btn', { onclick: function () {
-        var c; try { c = cuerpo(); } catch (ex) { e2.textContent = ex.message; return; }
+      var hayPrueba = !editando || !!s.prueba || servicio === 'otro';
+      var probar = hayPrueba ? h('button.btn', { title: editando ? 'Prueba lo guardado' : '', onclick: function () {
+        var pedido;
+        if (editando) pedido = api().post('/api/secretos/' + encodeURIComponent(s.nombre) + '/probar');
+        else { var c; try { c = cuerpo(); } catch (ex) { e2.textContent = ex.message; return; } pedido = api().post('/api/secretos/probar', c); }
         e2.textContent = ''; resultado.textContent = 'Probando…'; resultado.className = 'ayuda'; probar.disabled = true;
-        api().post('/api/secretos/probar', c).then(function (r) {
-          resultado.textContent = r.mensaje; resultado.className = r.ok ? 'ayuda ok-txt' : 'error-txt';
+        pedido.then(function (r) {
+          resultado.textContent = r.mensaje + (editando ? ' (lo guardado)' : ''); resultado.className = r.ok ? 'ayuda ok-txt' : 'error-txt';
+          if (editando && r.secretos) { cache = r; datos = r; }
         }).catch(function (e) { resultado.textContent = ''; e2.textContent = e.message; }).then(function () { probar.disabled = false; });
-      } }, 'Probar');
+      } }, 'Probar') : null;
       var guardar = h('button.btn.primario', { onclick: function () {
         var c; try { c = cuerpo(); } catch (ex) { e2.textContent = ex.message; return; }
-        c.nombre = nombre.value; if (vence.value) c.vence = vence.value;
+        if (editando) c.vence = vence.value || null;
+        else { c.nombre = nombre.value; if (vence.value) c.vence = vence.value; }
+        var cambianValores = editando && Object.keys(c.campos).some(function (k) { return c.campos[k] !== null; });
         e2.textContent = ''; guardar.disabled = true;
-        api().post('/api/secretos', c).then(function (r) {
+        var pedido = editando ? api().put('/api/secretos/' + encodeURIComponent(s.nombre), c) : api().post('/api/secretos', c);
+        pedido.then(function (r) {
           campos.vaciar();
-          App.aviso('Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí en la ficha de cada agente quién lo puede usar.');
-          hp.cerrar(); recargar(r);
+          App.aviso(editando ? (cambianValores ? 'Cambiado «' + s.nombre + '». Los permisos siguen igual.' : 'Guardado.')
+            : 'Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí en la ficha de cada agente quién lo puede usar.');
+          hp.cerrar(); modo = { tipo: 'lista' }; recargar(r);
         }).catch(function (e) { e2.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
       App.add(hp.cuerpo,
-        h('div.etiqueta-campo', 'Servicio'), h('div', { style: { marginBottom: '14px' } }, elegir),
-        App.grupoForm([['Nombre', nombre]], 'Como lo llaman los agentes y los permisos.'),
+        h('div', { style: { marginBottom: '14px' } }, zonaServicio),
+        App.grupoForm([['Nombre', nombre]], editando ? 'El nombre no cambia: es como lo llaman los agentes y los permisos.' : 'Como lo llaman los agentes y los permisos.'),
         h('div', { style: { margin: '14px 0' } }, zonaCampos),
         otro,
         h('label.ajuste-check', comandos, h('span', 'También en comandos (wrangler, scripts…)')), zonaAviso,
         App.grupoForm([['Vence', vence]], 'Opcional: la oficina te avisa unos días antes.'),
         h('div.modo-aviso', 'Los valores no se vuelven a mostrar: ni a vos, ni a los agentes. Pegalos solo acá, no en un chat ni en un archivo. Si creás un token para esto, dale los permisos mínimos (por ejemplo, en Cloudflare: DNS de una sola zona).'),
         resultado, e2);
-      App.add(hp.pie, App.acciones([probar], [App.boton.cancelar(hp, 'Cancelar', function () { campos.vaciar(); hp.cerrar(); }), App.boton.principal(guardar)]));
-      setTimeout(function () { try { var f = zonaCampos.querySelector('input:not([disabled])[type=password]'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 0);
+      App.add(hp.pie, App.acciones(probar ? [probar] : [], [App.boton.cancelar(hp, 'Cancelar', function () { campos.vaciar(); hp.cerrar(); }), App.boton.principal(guardar)]));
+      if (!editando) setTimeout(function () { try { var f = zonaCampos.querySelector('input:not([disabled])[type=password]'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 0);
     }
   }
 
