@@ -67,15 +67,29 @@
 
 
 /* propuestas y reporte de la secretaría (propuestas.js): cada tipo de acción con su forma y el reporte por secciones */
-:root { --cal: #2f6db5; --cal-suave: #e8f0fa; --mail: #b3542c; --mail-suave: #fbeee7; --wa: #2e8a57; --wa-suave: #e6f4ec; --urg-suave: #fbecea; }
+:root { --hoja: #1f7a45; --hoja-suave: #e2f2e8; --cal: #2f6db5; --cal-suave: #e8f0fa; --mail: #b3542c; --mail-suave: #fbeee7; --wa: #2e8a57; --wa-suave: #e6f4ec; --urg-suave: #fbecea; }
 @media (prefers-color-scheme: dark) {
-  :root { --cal: #7fb0ea; --cal-suave: #1f2b3a; --mail: #e79a74; --mail-suave: #3a2720; --wa: #6cc495; --wa-suave: #1c3127; --urg-suave: #3a2220; }
+  :root { --hoja: #6cc78f; --hoja-suave: #19301f; --cal: #7fb0ea; --cal-suave: #1f2b3a; --mail: #e79a74; --mail-suave: #3a2720; --wa: #6cc495; --wa-suave: #1c3127; --urg-suave: #3a2220; }
 }
 .entrega-accion.prop-caja { background: none; border: 0; padding: 0; display: grid; gap: 10px; }
 .prop-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .prop-tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); background: var(--panel-2); }
 .prop-tag svg { width: 13px; height: 13px; }
 .prop-tag.evento { color: var(--cal); background: var(--cal-suave); }
+.prop-tag.planilla { color: var(--hoja); background: var(--hoja-suave); }
+/* un cambio en una planilla: nombre › pestaña · fila, los títulos de las columnas, lo que había (tachado) y lo nuevo */
+.prop-hoja { border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; background: var(--panel); }
+.prop-hoja-cab { padding: 7px 12px; background: var(--hoja-suave); color: var(--hoja); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.prop-hoja-cab span { color: var(--suave); font-weight: 400; }
+.prop-hoja-tabla { overflow-x: auto; }
+.prop-hoja table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.prop-hoja th { text-align: left; font-weight: 500; color: var(--tenue); font-size: 11.5px; padding: 6px 10px 2px; white-space: nowrap; }
+.prop-hoja td { padding: 0 10px 8px; vertical-align: top; overflow-wrap: anywhere; }
+.prop-hoja td.nuevo { font-weight: 700; font-size: 15px; }
+.prop-hoja td.igual { color: var(--suave); font-size: 15px; }
+.prop-hoja tr.antes td { color: var(--tenue); text-decoration: line-through; font-size: 12px; padding-bottom: 0; }
+.prop-hoja tr.antes td.igual { text-decoration: none; }
+.prop-hoja-pie { font-size: 12px; color: var(--tenue); padding: 0 10px 8px; }
 .prop-tag.mail { color: var(--mail); background: var(--mail-suave); }
 .prop-tag.wa { color: var(--wa); background: var(--wa-suave); }
 .prop { display: grid; gap: 10px; }

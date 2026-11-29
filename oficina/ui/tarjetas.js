@@ -102,13 +102,54 @@ App.Tarjetas = (function () {
   }
 
   var EST_ACCION = { pendiente: 'Te espera', aprobada: 'Aprobada', ejecutando: 'Haciéndolo', hecha: 'Hecha', ejecutada: 'Hecha', descartada: 'Descartada', fallida: 'Falló', error: 'Falló' };
+  var ICONO_TIPO = { evento: 'calendario', mail: 'mail', planilla: 'planilla' };
+  /* después de aprobar: se mira cada 2,5 s hasta que deja de ejecutarse (hasta 5 min) y se repinta con el resultado */
+  var vigiladas = {};
+  function vigilarAccion(ac, alCambiar) {
+    if (vigiladas[ac.id]) return;
+    var vueltas = 0;
+    vigiladas[ac.id] = true;
+    (function mirar() {
+      setTimeout(function () {
+        App.api.get('/api/acciones', { id: String(ac.id) }).then(function (r) {
+          var a = r.accion;
+          if (a && a.estado === 'ejecutando' && ++vueltas < 120) { mirar(); return; }
+          delete vigiladas[ac.id];
+          if (App.Actividad) App.Actividad.ya();
+          if (alCambiar) alCambiar();
+        }).catch(function () { if (++vueltas < 120) mirar(); else delete vigiladas[ac.id]; });
+      }, 2500);
+    })();
+  }
+  /* una propuesta de acción (mail, evento, planilla…): se aprueba, se corrige o se descarta ahí mismo, sin ir a la bandeja.
+     `op.corregir(ac)`: en la charla, deja el campo listo para decir qué cambiar (agente.js) */
   function accion(ac, op) {
     op = op || {};
+    var P = App.Propuestas, t = P ? P.tipo(ac) : 'otro', pendiente = ac.estado === 'pendiente';
+    var despues = function () { if (App.Actividad) App.Actividad.ya(); if (op.alCambiar) op.alCambiar(); };
     var bs = [];
     if (op.enBandeja && ac.sid) bs.push(enlaceCharla({ agente: ac.agente, session: ac.sid }));
-    if (ac.entrega) bs.push(boton(ac.estado === 'pendiente' ? 'Revisar y aprobar' : 'Ver', ac.estado === 'pendiente' ? 'primario' : '', function () { App.Entregables.abrir(ac.entrega); }));
-    return caja('accion' + (ac.estado === 'descartada' ? '.apagada' : ''), 'calendario', op.enBandeja ? nombre(ac.agente) + ' propone' : 'Propuesta', EST_ACCION[ac.estado] || ac.estado,
-      [h('div.tj-tit', ac.resumen), App.Propuestas ? App.Propuestas.tarjeta(ac) : null], bs);
+    else if (ac.entrega) bs.push(h('button.tj-ver', { onclick: function () { App.Entregables.abrir(ac.entrega); } }, pendiente ? 'Abrir en la bandeja' : 'Ver en la bandeja'));
+    if (pendiente && ac.entrega) {
+      bs.push(boton('Descartar', 'fantasma', function () {
+        return App.api.post('/api/entregas/' + ac.entrega + '/descartar-accion').then(despues).catch(App.fallo);
+      }));
+      if (op.corregir) bs.push(boton('Corregir', '', function () { op.corregir(ac); }));
+      bs.push(boton(P ? P.textoAprobar(ac) : 'Aprobar y ejecutar', 'primario', function () {
+        return App.api.post('/api/entregas/' + ac.entrega + '/ejecutar').then(function () {
+          vigilarAccion(ac, op.alCambiar);
+          despues();
+        }).catch(App.fallo);
+      }));
+    }
+    if (ac.estado === 'ejecutando') vigilarAccion(ac, op.alCambiar);
+    var estado = ac.estado === 'ejecutando' ? h('span', h('span.giro'), ' Haciéndolo…') : EST_ACCION[ac.estado] || ac.estado;
+    var res = (ac.estado === 'hecha' || ac.estado === 'error') && ac.resultado ? String(ac.resultado).replace(/[*_`#>]/g, '').trim() : '';
+    if (res.length > 280) res = res.slice(0, 279) + '…';
+    return caja('accion' + (ac.estado === 'descartada' ? '.apagada' : '') + (ac.estado === 'hecha' ? '.hecha' : ''), ICONO_TIPO[t] || 'flecha',
+      op.enBandeja ? nombre(ac.agente) + ' propone' : 'Propuesta', estado,
+      [h('div.tj-tit', ac.resumen), P ? P.tarjeta(ac) : null,
+        res ? h('div.tj-resultado' + (ac.estado === 'error' ? '.error' : ''), App.icono(ac.estado === 'error' ? 'alerta' : 'ok'), h('span', res)) : null], bs);
   }
 
   /* un flujo que arrancó el agente: propuesta, ventana para deshacer o programado, después sigue la corrida (en qué paso

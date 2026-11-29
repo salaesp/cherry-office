@@ -10,7 +10,8 @@ App.Propuestas = (function () {
 
   /* ---------------- datos de la acción ---------------- */
   var TEXTO_ACCION = { send_message: 'Mandar el mail', send_email: 'Mandar el mail', create_draft: 'Guardar el borrador',
-    create_event: 'Crear el evento', update_event: 'Cambiar el evento', delete_event: 'Borrar el evento' };
+    create_event: 'Crear el evento', update_event: 'Cambiar el evento', delete_event: 'Borrar el evento',
+    update_values: 'Actualizar la planilla', batch_update_values: 'Actualizar la planilla', append_values: 'Agregar a la planilla' };
   function corto(herr) { return String(herr || '').replace(/^mcp__.*__/, ''); }
   function textoAprobar(ac) { return TEXTO_ACCION[corto(ac.herramienta)] || 'Aprobar y ejecutar'; }
 
@@ -65,11 +66,12 @@ App.Propuestas = (function () {
 
   function tipo(ac) {
     var n = corto(ac.herramienta).toLowerCase(), d = ac.detalle || {};
+    if (ac.planilla || (/sheet/i.test(ac.herramienta) && d.values !== undefined)) return 'planilla';
     if (/event/.test(n) || (primero(d, ['start', 'startTime']) !== undefined && /calendar|cal/.test(String(ac.herramienta).toLowerCase()))) return 'evento';
     if (/mail|message|draft/.test(n) && (d.to !== undefined || d.subject !== undefined)) return 'mail';
     return 'otro';
   }
-  var ETIQUETA = { evento: ['calendario', 'Evento'], mail: ['mail', 'Mail'], otro: ['flecha', 'Acción'] };
+  var ETIQUETA = { evento: ['calendario', 'Evento'], mail: ['mail', 'Mail'], planilla: ['planilla', 'Planilla'], otro: ['flecha', 'Acción'] };
   function etiqueta(t) { var e = ETIQUETA[t] || ETIQUETA.otro; return h('span.prop-tag.' + t, App.icono(e[0]), e[1]); }
 
   /* ---------------- formas por tipo ---------------- */
@@ -91,6 +93,51 @@ App.Propuestas = (function () {
       h('div.prop-dia', h('span.m', ini.d.toLocaleDateString('es', { month: 'short' }).replace('.', '')), h('span.n', String(ini.d.getDate())),
         h('span.d', ini.d.toLocaleDateString('es', { weekday: 'long' }))),
       h('div.prop-info', h('div.prop-titulo', titulo), linea('hora', cuando), linea('pin', lugar), linea('personas', invitados), detalle));
+  }
+
+  /* ---------------- planilla ---------------- */
+  /* «'Estado'!F7:H7» → {hoja, col: 'F', fila: 7} */
+  function rango(v) {
+    var m = /^(?:'?([^'!]*)'?!)?\$?([A-Z]{1,3})\$?(\d+)?/i.exec(String(v || ''));
+    return m ? { hoja: m[1] || '', col: m[2].toUpperCase(), fila: m[3] ? +m[3] : null } : { hoja: '', col: '', fila: null };
+  }
+  function letra(n) { var s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }
+  function numCol(l) { var n = 0; for (var i = 0; i < l.length; i++) n = n * 26 + l.charCodeAt(i) - 64; return n - 1; }
+  /* en una columna de fecha, el número de serie de Sheets (46355) se lee como fecha (29/11/2026) */
+  var ES_FECHA = /fecha|actualiz|vence|vencim|d[ií]a\b|desde|hasta|cu[aá]ndo/i;
+  function celda(v, titulo) {
+    if (v === null || v === undefined) return '';
+    var n = typeof v === 'number' ? v : /^\d{5}(\.\d+)?$/.test(String(v).trim()) ? +v : NaN;
+    if (ES_FECHA.test(titulo || '') && n >= 20000 && n <= 80000) {
+      var d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
+      return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + d.getUTCFullYear();
+    }
+    return valorHumano(v);
+  }
+  function hoja(ac) {
+    var d = ac.detalle || {}, p = ac.planilla || {};
+    var vals = d.values;
+    if (typeof vals === 'string') { try { vals = JSON.parse(vals); } catch (e) { vals = [[vals]]; } }
+    if (!Array.isArray(vals) || !vals.length) return null;
+    var filas = Array.isArray(vals[0]) ? vals : [vals];
+    var ancho = filas.reduce(function (m, f) { return Math.max(m, f.length); }, 0);
+    if (!ancho) return null;
+    var r = rango(primero(d, ['range', 'rango', 'a1Notation']));
+    var titulos = [];
+    for (var i = 0; i < ancho; i++) titulos.push((p.columnas && p.columnas[i]) || (r.col ? 'Columna ' + letra(numCol(r.col) + i) : 'Columna ' + (i + 1)));
+    var anexa = /append/.test(corto(ac.herramienta).toLowerCase());
+    var donde = p.fila || (anexa ? 'fila nueva' : r.fila ? 'fila ' + r.fila + (filas.length > 1 ? ' a ' + (r.fila + filas.length - 1) : '') : '');
+    var antes = filas.length === 1 && Array.isArray(p.antes) && p.antes.length ? p.antes : null;
+    var nuevos = filas.map(function (f) { return titulos.map(function (t, i) { return celda(f[i], t); }); });
+    var igual = function (i) { return antes && String(antes[i] == null ? '' : antes[i]).trim() === nuevos[0][i]; };
+    var tabla = h('table',
+      h('tr', titulos.map(function (t) { return h('th', t); })),
+      antes ? h('tr.antes', titulos.map(function (t, i) { return h('td' + (igual(i) ? '.igual' : ''), igual(i) ? '' : String(antes[i] == null ? '' : antes[i])); })) : null,
+      nuevos.map(function (f) { return h('tr', f.map(function (v, i) { return h('td' + (igual(i) ? '.igual' : '.nuevo'), v || '—'); })); }));
+    return h('div.prop-hoja',
+      h('div.prop-hoja-cab', (p.nombre || 'Planilla') + ((p.hoja || r.hoja) ? ' › ' + (p.hoja || r.hoja) : ''), donde ? h('span', ' · ' + donde) : null),
+      h('div.prop-hoja-tabla', tabla),
+      antes ? h('div.prop-hoja-pie', 'Tachado: lo que dice hoy la planilla.') : null);
   }
 
   function textoMail(d) {
@@ -125,6 +172,7 @@ App.Propuestas = (function () {
     var d = ac.detalle || {}, t = tipo(ac), forma = null, resto = null;
     if (t === 'evento') { forma = ticket(d); resto = forma ? tabla(d, CLAVES_EVENTO) : null; }
     if (t === 'mail') { forma = mail(d); resto = tabla(d, CLAVES_MAIL); }
+    if (t === 'planilla') forma = hoja(ac);
     if (!forma) { forma = tabla(d); resto = null; }
     var tiene = Object.keys(d).length > 0;
     return h('div.prop',

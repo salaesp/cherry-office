@@ -296,7 +296,7 @@
   function tarjetasEl(lista, id, enCharla) {
     var out = [];
     lista.forEach(function (x) {
-      var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); } };
+      var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); }, corregir: function (ac) { corregir(id, ac); } };
       var el = x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
       if (!el) return;
       var clave = App.Tarjetas.clave(x);
@@ -310,6 +310,29 @@
       }
     });
     return out;
+  }
+  /* «Corregir» en una propuesta de acción: el campo queda con «Corregí la propuesta «…»: » para decir qué cambiar. Al
+     mandarlo (si el comienzo sigue ahí) la propuesta vieja se descarta: la rehace con lo que le dijiste */
+  var corrigiendo = {};
+  function corregir(id, ac) {
+    var txt = App.dom.derecho.querySelector('.redactar textarea.campo');
+    if (!txt || id !== actual) return;
+    var prefijo = 'Corregí la propuesta «' + ac.resumen + '»: ';
+    corrigiendo[id] = { ac: ac, prefijo: prefijo };
+    txt.value = prefijo;
+    txt.dispatchEvent(new Event('input'));
+    txt.focus();
+    txt.setSelectionRange(prefijo.length, prefijo.length);
+  }
+  function alMandarCorreccion(id, t) {
+    var c = corrigiendo[id];
+    if (!c) return;
+    delete corrigiendo[id];
+    if (t.indexOf(c.prefijo.trim()) !== 0 || t.length <= c.prefijo.trim().length || !c.ac.entrega) return;
+    api.post('/api/entregas/' + c.ac.entrega + '/descartar-accion').then(function () {
+      if (App.Actividad) App.Actividad.ya();
+      cargarTarjetas(id).then(function () { repintar(id); });
+    }).catch(function () { /* queda pendiente: se descarta a mano */ });
   }
   /* con la columna abierta al lado de la charla, en la charla queda el renglón; si no, la tarjeta entera */
   function plegarEnCharla(id) {
@@ -930,6 +953,7 @@
         guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);
       }
       var id = a.id, nombres = adj.nombres(), eleccion = selector.valor(), sesion = sesiones[a.id];
+      alMandarCorreccion(id, t);
       avisoVisto[sesion] = true;   // seguiste en esta charla: el aviso de «charla vieja» no vuelve
       leyendo = true;
       adj.leer().then(function (archivos) {
