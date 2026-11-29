@@ -1,0 +1,98 @@
+# Plan: dos motores de agentes (Claude Code y OpenCode)
+
+## Contexto
+Hoy cada agente corre como un proceso `claude -p`, con la suscripción de la persona. La idea es poder instalar la
+Oficina como **aplicación web** donde cada persona trae su propia clave (OpenAI, Anthropic, OpenRouter, Google…), sin
+perder lo que ya anda en la app de escritorio. Por eso no se reemplaza Claude Code: se suma un segundo motor.
+
+- **Claude Code** sigue siendo el motor de la app de escritorio: suscripción de la persona, sus skills y servidores MCP
+  instalados, conectores de claude.ai, medidor del plan, `/context`, modo automático de permisos.
+- **OpenCode** (abierto, multi-proveedor, con servidor HTTP) para la web y para quien quiera otro proveedor con su clave.
+
+Hasta donde sabemos (sin verificar), los proveedores no permiten usar el login de la suscripción (ChatGPT Plus, Claude
+Pro) en un producto de terceros alojado: la web va con **claves de API**. OpenRouter da muchos modelos con una sola clave.
+
+## Paso 1 — la interfaz del motor (hecho)
+`backend/src/motor.ts` define `Motor`: lo que el backend le pide a quien corre los agentes, sin flags ni variables de
+entorno. Se describe QUÉ correr (agente, mensaje, sesión, `ContextoOficina` con los permisos, token del servidor `hq`) y
+cada motor lo traduce.
+
+| Método | Qué es | Quién lo usa |
+|---|---|---|
+| `chat` | un mensaje de chat de un agente, con lo que rechazó por permisos | chat, tareas, encargos, Creador, biblioteca |
+| `turnoSoloLectura` | turno que solo lee (con o sin sesión con nombre) | reuniones, consultas |
+| `sinAgente` | corrida sin agente ni herramientas | síntesis, borradores, bibliotecario, sacar tareas |
+| `conLectura` | sin agente, solo `Read` | describir imágenes de la biblioteca |
+| `contexto?` | informe del contexto de una charla | chip de contexto (solo Claude Code) |
+| `conCarrilDe`, `actividad`, `verificar`, `shutdown` | carriles, la oficina en vivo, comprobaciones, cierre | todos |
+
+- `backend/src/motor-claude.ts` (`MotorClaude`) es el único adaptador: arma los argumentos con `permisos.ts`, las
+  variables del hijo (`entorno` + `HQ_MCP_TOKEN`) y corre con `ClaudeRunner`.
+- `Servicios.motor` es lo que usan los módulos. `Servicios.runner` queda solo para lo propio de Claude Code: skills y MCP
+  instalados (`rutas-chat`, `rutas-skills`), detección de conectores de claude.ai (`conectores.ts`), medidor del plan
+  (`uso-claude.ts`), sesión iniciada y binario (`infoClaude`, `desktop/src/main.ts`). `Motor.capacidades` dice cuáles tiene.
+- Sin cambio de comportamiento: los mismos 920 tests pasan. Única diferencia: el chat de la biblioteca y el del Creador
+  reciben ahora las mismas variables que el resto de los chats (`entorno(ctx)`), que solo agregan algo si el agente usa
+  conectores de claude.ai o pide permiso en vivo.
+
+Queda con forma de Claude Code (a resolver cuando entre el segundo motor): `TurnoConPermiso` (lleva el JSON de
+`--mcp-config` y variables), `ClaudeError` (debería llamarse `ErrorMotor`) y las reglas de permiso, que son strings de
+Claude Code (`Edit(//ruta/**)`, `Bash(git:*)`, `mcp__claude_ai_X__y`). Las reglas sirven igual como idioma común: el
+adaptador de OpenCode las traduce (ver abajo).
+
+## Paso 2 — spike de OpenCode (hecho)
+`tools/opencode-spike/` corre un turno de chat de punta a punta con `opencode serve` 1.19.6, el servidor MCP **real** de
+la Oficina y un modelo: uno falso que sigue un guion (sin clave, para probar la mecánica) y GPT-6 Luna por OpenRouter.
+
+Resultado (29/11/2026), todo CONFIRMADO con el modelo falso y con `openai/gpt-6-luna`:
+- **Servidor `hq`:** conecta por HTTP con el token Bearer de la corrida (config `mcp.hq`, `type: remote`, `headers`). Las
+  herramientas llegan como `hq_<nombre>` (en Claude Code, `mcp__hq__<nombre>`). El servidor de la Oficina no cambia.
+- **Agente:** el prompt del agente va en `agent.<id>.prompt` y las instrucciones de la oficina en `system` de cada
+  mensaje (equivale a `--append-system-prompt`); llegan las dos al modelo.
+- **Pedir permiso en vivo:** con `bash: 'ask'` llega el evento `permission.asked` (`permission`, `patterns` con el
+  comando exacto) y se responde con `POST /permission/{id}/reply` `{reply: once|always|reject, message?}`. Con `once` el
+  comando corre; con `reject` no, el agente recibe el mensaje y sigue. Es la tarjeta de permiso de la app sin
+  `--permission-prompt-tool` ni el truco de `MCP_TOOL_TIMEOUT`: no hay timeout de herramienta MCP en el medio.
+- **Escritura por regla:** `edit: 'deny'` en el agente + una regla `allow` para sus notas en la **sesión**
+  (`POST /session` acepta `permission: [{permission, pattern, action}]`). Escribe sus notas y no puede escribir otro
+  archivo, sin preguntar. Ojo: las rutas de `edit` se comparan **relativas a la raíz del proyecto** (`GET /path` →
+  `worktree`; en una carpeta sin git es `/`, así que el patrón es `tmp/…/ana.md`, sin la barra inicial). Con la ruta
+  absoluta la regla no aplica. GPT usa `apply_patch` en vez de `write`: el permiso `edit` cubre los dos.
+- **Sesiones:** un segundo mensaje en la misma sesión ve el historial (equivale a `--resume`).
+- **Eventos:** `message.part.updated` (texto, herramientas con estado), `permission.asked/replied`, `session.idle`,
+  `session.error`: alcanza para la oficina en vivo y la caja del chat.
+- **Costo y caché:** la respuesta trae `tokens` (entrada, salida, caché leída y escrita). Con GPT-6 Luna el turno costó
+  ~3.600 tokens, 3.450 leídos de caché, y tardó 15 s.
+- **Aislamiento:** toda la configuración va por `OPENCODE_CONFIG_CONTENT`; con `HOME`/`XDG_*` propios,
+  `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_PROJECT_CONFIG` y `--pure` no lee nada de la compu ni del proyecto.
+  Arranca en ~1 s.
+- **Un servidor, muchas oficinas:** cada pedido lleva `?directory=<carpeta>`, así que alcanza un `opencode serve` por
+  backend. `--port 0` igual escuchó en 4096: hay que elegir un puerto libre a mano o leerlo de la salida.
+
+No se probó: subagentes (`task`), skills, compactación de charlas largas, cancelar un turno a mitad
+(`/session/{id}/abort`), varios turnos en paralelo y Windows.
+
+## Conectores
+Es lo único que no se traslada solo: los de claude.ai dependen del login de claude.ai y solo existen con Claude Code.
+OpenCode trae **OAuth para servidores MCP remotos** (`/mcp/{name}/auth`, `oauth` en la config) y una API de
+integraciones (`/api/integration/{id}/connect/oauth|key`). Camino propuesto:
+1. Generalizar los permisos de conectores, hoy atados al prefijo `mcp__claude_ai_*` (`ConectoresAgente`,
+   `TodosConectores`, `entorno`), a «cualquier servidor de conectores», con el mismo leer/escribir por agente.
+2. En el motor OpenCode, los conectores son servidores MCP remotos oficiales de cada servicio con el OAuth de OpenCode
+   por persona. Empezar por los 3 o 4 más usados.
+3. Un agregador (tipo Composio o Pipedream) solo si la lista crece; conectores propios solo para lo que no cubran (como
+   WhatsApp, que ya es propio).
+
+## Mantener OpenCode al día
+- **Versión fijada** en el backend (no la que tenga cada persona, como pasa con Claude Code) y se sube a mano.
+- **Pruebas de contrato:** el spike con el modelo falso es la base de un juego de pruebas que corre igual contra los dos
+  motores (turno, retomar, pedir permiso, rechazo, regla de escritura, herramienta de `hq`). Antes de subir de versión se
+  corre; si algo se rompe, se ve ahí.
+
+## Próximos pasos
+3. **`MotorOpenCode`** en `backend/src/`: proceso `opencode serve` por backend, traducción de `ContextoOficina` a
+   reglas de sesión (herramientas base, `Edit(//ruta)` → `edit` relativo al worktree, `Bash(x:*)` → `bash` con patrón,
+   vedadas → `deny`), eventos → `Observador`, permisos → la tarjeta que ya existe (`mcp.permisos`), rechazos de tareas →
+   `denegados`. Elegir motor en la config (`motor: "claude-code" | "opencode"`) y la clave en Ajustes.
+4. Conectores generalizados y el primero por OAuth.
+5. Lo propio de la web: cuentas, custodia de claves, una carpeta y un sandbox por oficina (los agentes corren Bash).
