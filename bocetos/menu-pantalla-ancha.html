@@ -1,0 +1,408 @@
+<title>Menú en pantalla ancha</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Bocetos con los tokens de oficina/ui/estilo.css. Cada cuadro es un monitor 21:9 (3440×1440) a escala. */
+:root{
+  --fondo:#f2f0ec;--panel:#ffffff;--panel-2:#f8f7f4;--linea:#e4e1db;--linea-fuerte:#d3cfc7;
+  --texto:#1d1d1f;--suave:#6d6962;--tenue:#9a958d;--acento:#1d1d1f;--sobre-acento:#ffffff;
+  --ok:#3b7a4b;--aviso:#a46a12;--info:#2f6fb5;--marca:#c2410c;
+  --piso:#e7e2d8;--piso-2:#ded8cc;--mueble:#cfc6b6;
+  --sombra:0 1px 2px rgba(20,18,15,.06),0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta:0 2px 6px rgba(20,18,15,.08),0 18px 40px rgba(20,18,15,.18);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.hoja{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1{font-size:26px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:19px;letter-spacing:-.01em;margin:0;text-wrap:balance;display:flex;align-items:baseline;gap:10px}
+h2 .letra{font-size:12px;font-weight:700;color:var(--sobre-acento);background:var(--acento);border-radius:6px;padding:1px 7px;letter-spacing:.04em}
+p{margin:0;max-width:72ch}
+.suave{color:var(--suave)}
+.intro{display:flex;flex-direction:column;gap:10px}
+.opcion{display:flex;flex-direction:column;gap:14px}
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px}
+.pros > div{min-width:0}
+.pros b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);margin-bottom:4px}
+.pros ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+@media (max-width:640px){.pros{grid-template-columns:1fr}}
+
+/* ---------- monitor 21:9 ---------- */
+.monitor{position:relative;width:100%;aspect-ratio:3440/1440;max-width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--linea-fuerte);box-shadow:var(--sombra);
+  container-type:inline-size;background:var(--piso)}
+/* la maqueta: piso a rombos, salas y escritorios */
+.of{position:absolute;inset:0;background:
+  repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),
+  repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso)}
+.sala{position:absolute;border:2px solid var(--mueble);border-radius:3px;opacity:.9}
+.esc{position:absolute;width:2.2cqw;height:1.2cqw;background:var(--mueble);border-radius:2px}
+.pj{position:absolute;width:.7cqw;height:1.3cqw;border-radius:40% 40% 20% 20%;background:var(--marca);opacity:.75}
+.rotulo{position:absolute;top:2.2cqw;font-size:1.05cqw;font-weight:600;color:var(--suave);background:color-mix(in srgb,var(--panel) 70%,transparent);padding:.2cqw .7cqw;border-radius:.5cqw}
+
+/* piezas de la app */
+.riel{position:absolute;top:0;bottom:0;left:0;width:2cqw;background:var(--panel-2);border-right:1px solid var(--linea);display:flex;flex-direction:column;align-items:center;gap:.55cqw;padding:.7cqw 0}
+.ic{width:1.05cqw;height:1.05cqw;border-radius:.3cqw;background:var(--linea-fuerte);position:relative;flex:none}
+.ic.on{background:var(--acento)}
+.ic.logo{background:var(--marca);border-radius:50%}
+.ic .pt{position:absolute;top:-.3cqw;right:-.35cqw;width:.6cqw;height:.6cqw;border-radius:50%;background:var(--aviso)}
+.ic .pt.ok{background:var(--ok)}
+.riel .sep{flex:1}
+.ven{position:absolute;background:var(--panel);border:1px solid var(--linea);border-radius:.6cqw;box-shadow:var(--sombra-alta);display:flex;overflow:hidden}
+.ven .barra{position:absolute;top:0;left:0;right:0;height:1.3cqw;border-bottom:1px solid var(--linea);background:var(--panel)}
+.ven .barra::before{content:"";position:absolute;left:.5cqw;top:.4cqw;width:.5cqw;height:.5cqw;border-radius:50%;background:#ec6a5e}
+.ven .lista{width:26%;background:var(--panel-2);border-right:1px solid var(--linea);padding:1.8cqw .6cqw .6cqw;display:flex;flex-direction:column;gap:.45cqw}
+.ven .panel{flex:1;padding:1.9cqw 1.2cqw 1cqw;display:flex;flex-direction:column;gap:.55cqw}
+.ln{height:.45cqw;border-radius:.2cqw;background:var(--linea)}
+.ln.f{background:var(--linea-fuerte)}
+.ln.t{height:.7cqw;width:45%;background:var(--linea-fuerte)}
+.mic{position:absolute;right:.6cqw;bottom:.6cqw;height:1.6cqw;width:5.2cqw;border-radius:1cqw;background:var(--panel);border:1px solid var(--linea);box-shadow:var(--sombra);display:flex;align-items:center;gap:.4cqw;padding:0 .25cqw}
+.mic i{width:1.15cqw;height:1.15cqw;border-radius:50%;background:var(--marca);opacity:.8;flex:none}
+.mic s{height:.35cqw;flex:1;background:var(--linea);border-radius:.2cqw;text-decoration:none}
+/* recorrido del mouse */
+.viaje{position:absolute;height:0;border-top:.18cqw dashed var(--marca);display:flex;justify-content:center}
+.viaje span{position:absolute;top:-1.6cqw;font-size:.95cqw;font-weight:700;color:var(--marca);white-space:nowrap;background:color-mix(in srgb,var(--panel) 85%,transparent);padding:0 .4cqw;border-radius:.3cqw}
+.viaje.corto{border-color:var(--ok)}
+.viaje.corto span{color:var(--ok)}
+.foco{position:absolute;border:.18cqw solid var(--marca);border-radius:.8cqw;pointer-events:none}
+.etq{position:absolute;font-size:.9cqw;font-weight:600;color:var(--marca);white-space:nowrap}
+
+/* barras / docks */
+.isla{position:absolute;display:flex;align-items:center;gap:.55cqw;background:var(--panel);border:1px solid var(--linea);box-shadow:var(--sombra-alta);border-radius:1cqw;padding:.35cqw .6cqw}
+.isla .div{width:1px;align-self:stretch;background:var(--linea)}
+.isla .tx{font-size:.8cqw;font-weight:600;color:var(--suave);white-space:nowrap;display:flex;align-items:center;gap:.25cqw}
+.isla .tx.on{color:var(--texto)}
+.isla .num{font-size:.7cqw;background:var(--aviso);color:#1d1d1f;border-radius:1cqw;padding:0 .35cqw;font-weight:700}
+.isla .num.ok{background:var(--ok);color:#fff}
+.medidor{width:3cqw;height:.45cqw;border-radius:.3cqw;background:var(--linea);overflow:hidden}
+.medidor b{display:block;height:100%;width:42%;background:var(--info)}
+
+/* ---------- acercamientos (tamaño real) ---------- */
+.zoom{border:1px solid var(--linea);border-radius:12px;background:var(--panel-2);padding:22px 18px;overflow-x:auto}
+.zoom-cap{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);margin-bottom:12px;font-weight:600}
+.barra-real{display:inline-flex;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--linea);border-radius:14px;box-shadow:var(--sombra-alta);padding:5px 6px;white-space:nowrap}
+.br-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:9px;border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--suave);cursor:pointer}
+.br-btn:hover{background:var(--panel-2);color:var(--texto)}
+.br-btn.on{background:var(--panel-2);color:var(--texto);box-shadow:inset 0 0 0 1px var(--linea-fuerte)}
+.br-btn svg{width:16px;height:16px;flex:none}
+.br-btn:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.br-sep{width:1px;height:22px;background:var(--linea);margin:0 4px}
+.cnt{font-size:11px;font-weight:700;border-radius:9px;padding:0 6px;line-height:17px;background:var(--aviso);color:#1d1d1f;font-variant-numeric:tabular-nums}
+.cnt.ok{background:var(--ok);color:#fff}
+.cnt.gris{background:var(--linea);color:var(--suave)}
+.logo-o{width:22px;height:22px;border-radius:50%;background:var(--marca)}
+.uso{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--suave);padding:0 8px;font-variant-numeric:tabular-nums}
+.uso .m{width:54px;height:6px;border-radius:3px;background:var(--linea);overflow:hidden}
+.uso .m b{display:block;height:100%;width:42%;background:var(--info)}
+.cara{width:30px;height:30px;border-radius:50%;background:var(--marca);opacity:.85;box-shadow:0 0 0 1px var(--linea)}
+.notas{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:12.5px;color:var(--suave)}
+.notas span::before{content:"→ ";color:var(--marca);font-weight:700}
+
+/* ventana con riel adentro (opción A) */
+.ven-real{display:flex;width:640px;max-width:100%;height:300px;background:var(--panel);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra-alta);overflow:hidden}
+.vr-riel{width:58px;background:var(--panel-2);border-right:1px solid var(--linea);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;flex:none}
+.vr-riel .br-btn{flex-direction:column;height:auto;width:48px;padding:6px 0;gap:2px;font-size:10px;position:relative}
+.vr-riel .cnt{position:absolute;top:0;right:2px;font-size:9.5px;line-height:15px;padding:0 4px}
+.vr-lista{width:170px;background:var(--panel-2);border-right:1px solid var(--linea);padding:14px 10px;display:flex;flex-direction:column;gap:8px;flex:none}
+.vr-panel{flex:1;padding:16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.vr-panel .ln,.vr-lista .ln{height:8px;border-radius:4px}
+.vr-panel .ln.t,.vr-lista .ln.t{height:12px}
+
+/* tablero lateral (opción D) */
+.tablero{width:300px;max-width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra-alta);padding:14px;display:flex;flex-direction:column;gap:12px}
+.tb-cap{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);font-weight:600;display:flex;justify-content:space-between}
+.tb-fila{display:flex;align-items:center;gap:10px;font-size:13px}
+.tb-fila .cara{width:26px;height:26px}
+.tb-fila .txt{flex:1;min-width:0}
+.tb-fila .txt small{display:block;color:var(--tenue);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-fila .btn{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--linea-fuerte);background:var(--panel);font:inherit;font-size:12px;cursor:pointer;color:var(--texto)}
+.tb-fila .btn.pri{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+
+/* tabla */
+.tabla-c{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:13px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--linea);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--tenue);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+.bien{color:var(--ok);font-weight:600}.mal{color:var(--aviso);font-weight:600}
+.reco{border:1px solid var(--linea-fuerte);border-radius:12px;background:var(--panel);padding:20px;display:flex;flex-direction:column;gap:10px}
+.reco ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bandeja" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z"/></symbol>
+  <symbol id="i-edificio" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></symbol>
+  <symbol id="i-personas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.6 2.4 3 5.2"/></g></symbol>
+  <symbol id="i-carpeta" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></g></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m8 10 4 4 4-4"/></symbol>
+</svg>
+
+<main class="hoja">
+
+<header class="intro">
+  <h1>¿Dónde va el menú en una pantalla ancha?</h1>
+  <p class="suave">Hoy el riel (Bandeja, Oficina, Equipo, Archivos, Trabajo, uso, ⌘K y Ajustes) vive pegado al borde izquierdo. En un monitor 21:9 la ventana que abre se centra, así que cada vez que cambiás de sección el mouse cruza media pantalla. Además, lo que te espera (para revisar, reunión en curso, tareas) se reduce a puntitos sobre íconos, lejos de donde estás mirando.</p>
+  <p class="suave">Cada cuadro es un monitor de 3440×1440 a escala. La línea punteada es el recorrido del mouse entre la ventana y el menú.</p>
+</header>
+
+<!-- ============ HOY ============ -->
+<section class="opcion" aria-labelledby="o0">
+  <h2 id="o0"><span class="letra" style="background:var(--tenue)">HOY</span>Riel a la izquierda, ventana centrada</h2>
+  <div class="monitor" role="img" aria-label="Riel en el borde izquierdo, ventana centrada, recorrido de unos 1150 px">
+    <div class="of">
+      <div class="sala" style="left:6%;top:14%;width:22%;height:36%"></div>
+      <div class="sala" style="left:70%;top:12%;width:24%;height:40%"></div>
+      <div class="sala" style="left:8%;top:58%;width:20%;height:32%"></div>
+      <div class="sala" style="left:72%;top:58%;width:22%;height:32%"></div>
+      <div class="esc" style="left:10%;top:24%"></div><div class="esc" style="left:18%;top:30%"></div><div class="esc" style="left:76%;top:22%"></div><div class="esc" style="left:84%;top:34%"></div><div class="esc" style="left:78%;top:70%"></div>
+      <div class="pj" style="left:12%;top:22%"></div><div class="pj" style="left:79%;top:20%"></div><div class="pj" style="left:14%;top:68%"></div>
+    </div>
+    <div class="rotulo" style="left:3%">Prospera</div>
+    <div class="riel"><i class="ic logo"></i><i class="ic"></i><i class="ic on"><b class="pt"></b></i><i class="ic"></i><i class="ic"><b class="pt ok"></b></i><i class="ic"></i><i class="ic"><b class="pt"></b></i><span class="sep"></span><i class="ic"></i><i class="ic"></i><i class="ic"></i></div>
+    <div class="ven" style="left:34%;width:32%;top:3%;bottom:3%"><span class="barra"></span>
+      <div class="lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="panel"><span class="ln t"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span><span class="ln" style="width:55%"></span></div>
+    </div>
+    <div class="viaje" style="left:2.3%;width:31.5%;top:30%"><span>≈ 1150 px</span></div>
+    <div class="mic"><i></i><s></s></div>
+    <div class="foco" style="left:.15%;top:1%;width:2.4%;height:98%"></div>
+    <div class="foco" style="left:89.6%;bottom:.6%;width:10%;height:9%"></div>
+    <div class="etq" style="left:86%;bottom:11%">micrófono, en la otra punta</div>
+  </div>
+</section>
+
+<!-- ============ A ============ -->
+<section class="opcion" aria-labelledby="oa">
+  <h2 id="oa"><span class="letra">A</span>Barra arriba, centrada, con números a la vista</h2>
+  <p>El riel pasa a ser una barra horizontal que flota arriba al centro, sobre la oficina. Cada sección muestra su número en texto («Bandeja 3», «Trabajo 2», «Equipo · reunión») y a la derecha quedan el uso, ⌘K y Ajustes. La ventana se abre justo debajo, así que la barra hace de pestañas de la ventana.</p>
+  <div class="monitor" role="img" aria-label="Barra horizontal centrada arriba, ventana debajo, recorrido corto">
+    <div class="of">
+      <div class="sala" style="left:6%;top:14%;width:22%;height:36%"></div>
+      <div class="sala" style="left:70%;top:12%;width:24%;height:40%"></div>
+      <div class="sala" style="left:8%;top:58%;width:20%;height:32%"></div>
+      <div class="sala" style="left:72%;top:58%;width:22%;height:32%"></div>
+      <div class="esc" style="left:10%;top:24%"></div><div class="esc" style="left:18%;top:30%"></div><div class="esc" style="left:76%;top:22%"></div><div class="esc" style="left:84%;top:34%"></div><div class="esc" style="left:78%;top:70%"></div>
+      <div class="pj" style="left:12%;top:22%"></div><div class="pj" style="left:79%;top:20%"></div><div class="pj" style="left:14%;top:68%"></div>
+    </div>
+    <div class="isla" style="left:50%;transform:translateX(-50%);top:1.2%">
+      <i class="ic logo"></i><span class="tx">Prospera</span><span class="div"></span><i class="ic"></i>
+      <span class="tx on">Bandeja <span class="num">3</span></span><span class="tx">Oficina</span><span class="tx">Equipo <span class="num ok">●</span></span><span class="tx">Archivos</span><span class="tx">Trabajo <span class="num">2</span></span>
+      <span class="div"></span><span class="medidor"><b></b></span><i class="ic"></i><i class="ic"></i>
+    </div>
+    <div class="ven" style="left:34%;width:32%;top:10%;bottom:3%"><span class="barra"></span>
+      <div class="lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="panel"><span class="ln t"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span><span class="ln" style="width:55%"></span></div>
+    </div>
+    <div class="viaje corto" style="left:41%;width:0;height:3.5%;border-top:0;border-left:.18cqw dashed var(--ok);top:6%"><span style="left:.6cqw;top:0">≈ 100 px</span></div>
+    <div class="mic"><i></i><s></s></div>
+  </div>
+  <div class="zoom">
+    <div class="zoom-cap">La barra, a tamaño real</div>
+    <div class="barra-real">
+      <button class="br-btn" title="Cambiar de oficina"><span class="logo-o"></span>Prospera<svg><use href="#i-flecha"/></svg></button>
+      <button class="br-btn" title="Nuevo…"><svg><use href="#i-mas"/></svg></button>
+      <span class="br-sep"></span>
+      <button class="br-btn on"><svg><use href="#i-bandeja"/></svg>Bandeja <span class="cnt">3</span></button>
+      <button class="br-btn"><svg><use href="#i-edificio"/></svg>Oficina</button>
+      <button class="br-btn"><svg><use href="#i-personas"/></svg>Equipo <span class="cnt ok">reunión</span></button>
+      <button class="br-btn"><svg><use href="#i-carpeta"/></svg>Archivos</button>
+      <button class="br-btn"><svg><use href="#i-reloj"/></svg>Trabajo <span class="cnt gris">2 hoy</span></button>
+      <span class="br-sep"></span>
+      <span class="uso" title="Uso de Claude"><span class="m"><b></b></span>42 %</span>
+      <button class="br-btn" title="Buscar o ir a…"><svg><use href="#i-buscar"/></svg>⌘K</button>
+      <button class="br-btn" title="Ajustes"><svg><use href="#i-ajustes"/></svg></button>
+    </div>
+    <div class="notas"><span>el nombre de la oficina se mueve del rótulo a la barra</span><span>con la ventana cerrada, la barra queda sola sobre la maqueta</span><span>en pantallas angostas vuelve al riel de siempre</span></div>
+  </div>
+  <div class="pros">
+    <div><b>A favor</b><ul><li>El recorrido baja de ~1150 px a ~100 px: el menú queda pegado a la ventana.</li><li>Entra texto: los pendientes se leen («3», «reunión», «2 hoy») en vez de adivinarse por un punto.</li><li>La oficina gana todo el ancho que ocupaba el riel.</li></ul></div>
+    <div><b>En contra</b><ul><li>Le quita ~50 px de alto a la ventana.</li><li>Si se suman secciones, la barra crece a lo ancho (en 21:9 sobra lugar, en una notebook no).</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ B ============ -->
+<section class="opcion" aria-labelledby="ob">
+  <h2 id="ob"><span class="letra">B</span>Dock abajo, con la secretaría al medio</h2>
+  <p>Un dock flotante abajo al centro, como el de macOS. Junta las secciones y el micrófono de la secretaría, que hoy está solo en la esquina derecha. La ventana flota arriba del dock.</p>
+  <div class="monitor" role="img" aria-label="Dock abajo al centro con el micrófono de la secretaría al medio">
+    <div class="of">
+      <div class="sala" style="left:6%;top:14%;width:22%;height:36%"></div>
+      <div class="sala" style="left:70%;top:12%;width:24%;height:40%"></div>
+      <div class="sala" style="left:8%;top:58%;width:20%;height:32%"></div>
+      <div class="sala" style="left:72%;top:58%;width:22%;height:32%"></div>
+      <div class="esc" style="left:10%;top:24%"></div><div class="esc" style="left:18%;top:30%"></div><div class="esc" style="left:76%;top:22%"></div><div class="esc" style="left:84%;top:34%"></div><div class="esc" style="left:78%;top:70%"></div>
+      <div class="pj" style="left:12%;top:22%"></div><div class="pj" style="left:79%;top:20%"></div><div class="pj" style="left:14%;top:68%"></div>
+    </div>
+    <div class="rotulo" style="left:3%">Prospera</div>
+    <div class="ven" style="left:34%;width:32%;top:3%;bottom:13%"><span class="barra"></span>
+      <div class="lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="panel"><span class="ln t"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span><span class="ln" style="width:55%"></span></div>
+    </div>
+    <div class="isla" style="left:50%;transform:translateX(-50%);bottom:2%;padding:.4cqw .7cqw;gap:.8cqw">
+      <i class="ic logo"></i><i class="ic"></i><span class="div"></span>
+      <i class="ic on"><b class="pt"></b></i><i class="ic"></i><i class="ic"><b class="pt ok"></b></i>
+      <span style="width:1.9cqw;height:1.9cqw;border-radius:50%;background:var(--marca);opacity:.85;box-shadow:0 0 0 .2cqw var(--panel),0 0 0 .3cqw var(--linea)"></span>
+      <i class="ic"></i><i class="ic"><b class="pt"></b></i><span class="div"></span><span class="medidor"><b></b></span><i class="ic"></i><i class="ic"></i>
+    </div>
+    <div class="etq" style="left:52.5%;bottom:7.5%">secretaría</div>
+  </div>
+  <div class="zoom">
+    <div class="zoom-cap">El dock, a tamaño real</div>
+    <div class="barra-real" style="border-radius:20px;padding:6px 8px;gap:6px">
+      <button class="br-btn" title="Cambiar de oficina"><span class="logo-o"></span></button>
+      <button class="br-btn" title="Nuevo…"><svg><use href="#i-mas"/></svg></button>
+      <span class="br-sep"></span>
+      <button class="br-btn on"><svg><use href="#i-bandeja"/></svg><span class="cnt">3</span></button>
+      <button class="br-btn"><svg><use href="#i-edificio"/></svg></button>
+      <button class="br-btn"><svg><use href="#i-personas"/></svg><span class="cnt ok">●</span></button>
+      <button class="br-btn" title="Hablarle a la secretaría" style="padding:0 4px"><span class="cara" style="width:40px;height:40px"></span></button>
+      <button class="br-btn"><svg><use href="#i-carpeta"/></svg></button>
+      <button class="br-btn"><svg><use href="#i-reloj"/></svg><span class="cnt">2</span></button>
+      <span class="br-sep"></span>
+      <span class="uso"><span class="m"><b></b></span>42 %</span>
+      <button class="br-btn"><svg><use href="#i-buscar"/></svg></button>
+      <button class="br-btn"><svg><use href="#i-ajustes"/></svg></button>
+    </div>
+    <div class="notas"><span>solo íconos: el nombre aparece al pasar el mouse</span><span>el micrófono deja de tapar la esquina de la oficina</span></div>
+  </div>
+  <div class="pros">
+    <div><b>A favor</b><ul><li>Todo lo que tocás seguido (secciones y secretaría) queda en un solo lugar, al centro.</li><li>Se siente familiar para quien usa Mac.</li></ul></div>
+    <div><b>En contra</b><ul><li>Abajo choca con el cuadro de texto de las charlas, que también vive abajo.</li><li>Solo íconos: los números siguen siendo chicos.</li><li>Mover el micrófono cambia algo que hoy funciona.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ C ============ -->
+<section class="opcion" aria-labelledby="oc">
+  <h2 id="oc"><span class="letra">C</span>El riel viaja con la ventana</h2>
+  <p>El riel se mete adentro de la ventana, como la primera columna de Slack o Discord. Donde se abra la ventana, el menú está al lado. Con la ventana cerrada, el riel queda como una pastilla vertical a la izquierda del centro.</p>
+  <div class="monitor" role="img" aria-label="Ventana centrada con el riel como su primera columna">
+    <div class="of">
+      <div class="sala" style="left:6%;top:14%;width:22%;height:36%"></div>
+      <div class="sala" style="left:70%;top:12%;width:24%;height:40%"></div>
+      <div class="sala" style="left:8%;top:58%;width:20%;height:32%"></div>
+      <div class="sala" style="left:72%;top:58%;width:22%;height:32%"></div>
+      <div class="esc" style="left:10%;top:24%"></div><div class="esc" style="left:18%;top:30%"></div><div class="esc" style="left:76%;top:22%"></div><div class="esc" style="left:84%;top:34%"></div><div class="esc" style="left:78%;top:70%"></div>
+      <div class="pj" style="left:12%;top:22%"></div><div class="pj" style="left:79%;top:20%"></div><div class="pj" style="left:14%;top:68%"></div>
+    </div>
+    <div class="rotulo" style="left:3%">Prospera</div>
+    <div class="ven" style="left:33%;width:34%;top:3%;bottom:3%"><span class="barra"></span>
+      <div style="width:6%;background:var(--panel-2);border-right:1px solid var(--linea);display:flex;flex-direction:column;align-items:center;gap:.55cqw;padding:1.8cqw 0 .7cqw"><i class="ic logo"></i><i class="ic"></i><i class="ic on"><b class="pt"></b></i><i class="ic"></i><i class="ic"><b class="pt ok"></b></i><i class="ic"></i><i class="ic"><b class="pt"></b></i><span style="flex:1"></span><i class="ic"></i><i class="ic"></i></div>
+      <div class="lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="panel"><span class="ln t"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span><span class="ln" style="width:55%"></span></div>
+    </div>
+    <div class="etq" style="left:24.5%;top:22%;color:var(--ok)">menú al lado →</div>
+    <div class="mic"><i></i><s></s></div>
+  </div>
+  <div class="zoom">
+    <div class="zoom-cap">La ventana con su riel, a tamaño reducido</div>
+    <div class="ven-real">
+      <div class="vr-riel">
+        <span class="logo-o" style="margin-bottom:4px"></span>
+        <button class="br-btn on"><svg><use href="#i-bandeja"/></svg>Bandeja<span class="cnt">3</span></button>
+        <button class="br-btn"><svg><use href="#i-edificio"/></svg>Oficina</button>
+        <button class="br-btn"><svg><use href="#i-personas"/></svg>Equipo<span class="cnt ok">●</span></button>
+        <button class="br-btn"><svg><use href="#i-carpeta"/></svg>Archivos</button>
+        <button class="br-btn"><svg><use href="#i-reloj"/></svg>Trabajo<span class="cnt">2</span></button>
+      </div>
+      <div class="vr-lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="vr-panel"><span class="ln t" style="width:40%"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span></div>
+    </div>
+    <div class="notas"><span>es el riel de hoy, cambiado de lugar</span><span>la ventana se puede arrastrar y el menú va con ella</span></div>
+  </div>
+  <div class="pros">
+    <div><b>A favor</b><ul><li>El cambio más chico: mismo riel, mismos íconos, solo se muda.</li><li>Funciona igual en cualquier ancho de pantalla.</li></ul></div>
+    <div><b>En contra</b><ul><li>Con la ventana cerrada hay que decidir dónde queda el riel (pastilla suelta).</li><li>No mejora cómo se ven los pendientes: siguen siendo puntitos.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ D ============ -->
+<section class="opcion" aria-labelledby="od">
+  <h2 id="od"><span class="letra">D</span>Usar el ancho que sobra: tablero de «Hoy» a la derecha</h2>
+  <p>Este no reemplaza al menú, se suma a cualquiera de los anteriores. Cuando la pantalla es muy ancha (más de 2400 px), aparece una columna fija a la derecha con lo que te espera: para revisar, permisos, quién está trabajando y el uso. Se aprueba desde ahí sin abrir la Bandeja.</p>
+  <div class="monitor" role="img" aria-label="Barra arriba, ventana centrada y columna de Hoy a la derecha">
+    <div class="of">
+      <div class="sala" style="left:6%;top:14%;width:22%;height:36%"></div>
+      <div class="sala" style="left:8%;top:58%;width:20%;height:32%"></div>
+      <div class="esc" style="left:10%;top:24%"></div><div class="esc" style="left:18%;top:30%"></div>
+      <div class="pj" style="left:12%;top:22%"></div><div class="pj" style="left:14%;top:68%"></div>
+    </div>
+    <div class="isla" style="left:44%;transform:translateX(-50%);top:1.2%">
+      <i class="ic logo"></i><span class="tx">Prospera</span><span class="div"></span>
+      <span class="tx">Bandeja <span class="num">3</span></span><span class="tx on">Equipo</span><span class="tx">Archivos</span><span class="tx">Trabajo</span><span class="div"></span><i class="ic"></i><i class="ic"></i>
+    </div>
+    <div class="ven" style="left:30%;width:28%;top:10%;bottom:3%"><span class="barra"></span>
+      <div class="lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="panel"><span class="ln t"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:70%"></span><span class="ln"></span></div>
+    </div>
+    <div class="ven" style="right:.8%;width:15%;top:3%;bottom:11%;flex-direction:column;padding:.8cqw;gap:.6cqw">
+      <span class="ln t" style="width:35%"></span>
+      <span style="display:flex;gap:.4cqw;align-items:center"><i class="ic" style="border-radius:50%;background:var(--marca);opacity:.7"></i><span class="ln f" style="flex:1"></span><i class="ic on" style="width:2cqw"></i></span>
+      <span style="display:flex;gap:.4cqw;align-items:center"><i class="ic" style="border-radius:50%;background:var(--marca);opacity:.7"></i><span class="ln f" style="flex:1"></span><i class="ic on" style="width:2cqw"></i></span>
+      <span style="display:flex;gap:.4cqw;align-items:center"><i class="ic" style="border-radius:50%;background:var(--marca);opacity:.7"></i><span class="ln f" style="flex:1"></span><i class="ic" style="width:2cqw"></i></span>
+      <span class="ln t" style="width:45%;margin-top:.6cqw"></span><span class="ln"></span><span class="ln"></span><span class="ln" style="width:60%"></span>
+      <span style="flex:1"></span><span class="medidor" style="width:100%"><b></b></span>
+    </div>
+    <div class="mic"><i></i><s></s></div>
+  </div>
+  <div class="zoom">
+    <div class="zoom-cap">La columna, a tamaño real</div>
+    <div class="tablero">
+      <div class="tb-cap"><span>Te esperan</span><span>3</span></div>
+      <div class="tb-fila"><span class="cara"></span><div class="txt">Boceto de la home<small>Diseño · para revisar</small></div><button class="btn pri">Ver</button></div>
+      <div class="tb-fila"><span class="cara" style="opacity:.55"></span><div class="txt">Correr wrangler deploy<small>Dev · pide permiso</small></div><button class="btn">Permitir</button></div>
+      <div class="tb-fila"><span class="cara" style="opacity:.7"></span><div class="txt">¿Mando el mail hoy o el lunes?<small>Secretaría · pregunta</small></div><button class="btn">Responder</button></div>
+      <div class="tb-cap" style="margin-top:4px"><span>Trabajando ahora</span><span>2</span></div>
+      <div class="tb-fila"><span class="cara" style="opacity:.6"></span><div class="txt">Ana · redactando newsletter<small>hace 4 min</small></div></div>
+      <div class="tb-fila"><span class="cara" style="opacity:.4"></span><div class="txt">Reunión de lanzamiento<small>3 personas · en curso</small></div></div>
+      <div class="uso" style="padding:0;margin-top:4px"><span class="m" style="width:100%"><b></b></span>42 %</div>
+    </div>
+  </div>
+  <div class="pros">
+    <div><b>A favor</b><ul><li>Es lo que más acerca «la data»: lo pendiente se ve siempre, sin entrar a ningún lado.</li><li>Aprovecha justo el lugar que sobra en 21:9.</li></ul></div>
+    <div><b>En contra</b><ul><li>Tapa un pedazo de oficina (la cámara se corre para compensar).</li><li>Repite lo que ya está en Bandeja › Hoy.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============ comparación ============ -->
+<section class="opcion" aria-labelledby="ocmp">
+  <h2 id="ocmp">Comparación</h2>
+  <div class="tabla-c">
+    <table>
+      <thead><tr><th>Opción</th><th>Recorrido del mouse</th><th>Pendientes a la vista</th><th>Cuánto cambia</th><th>Notebook / celular</th></tr></thead>
+      <tbody>
+        <tr><td>Hoy</td><td class="mal">≈ 1150 px</td><td>Puntitos</td><td>—</td><td>Bien</td></tr>
+        <tr><td>A · Barra arriba</td><td class="bien">≈ 100 px</td><td class="bien">Números en texto</td><td>Medio</td><td>Vuelve al riel si no entra</td></tr>
+        <tr><td>B · Dock abajo</td><td class="bien">≈ 100 px</td><td>Puntitos</td><td>Medio (mueve el micrófono)</td><td>Choca con el cuadro de texto</td></tr>
+        <tr><td>C · Riel en la ventana</td><td class="bien">≈ 60 px</td><td>Puntitos</td><td class="bien">Chico</td><td>Bien</td></tr>
+        <tr><td>D · Tablero de Hoy</td><td>Se suma a otra</td><td class="bien">Lista completa</td><td>Medio</td><td>Solo en pantallas muy anchas</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="reco" aria-labelledby="oreco">
+  <h2 id="oreco">Lo que haría</h2>
+  <ol>
+    <li><b>A (barra arriba)</b> como forma principal en la compu cuando la pantalla tiene más de ~1600 px de ancho. Es la única que acerca los botones y además deja leer los pendientes. Debajo de ese ancho queda el riel de hoy, así que en una notebook no cambia nada.</li>
+    <li><b>D (tablero de Hoy)</b> como segundo paso, solo si después de usar A seguís sintiendo que tenés que entrar a la Bandeja para ver qué te espera.</li>
+    <li>Opcional: un ajuste «Menú: a la izquierda / arriba» en Ajustes › Apariencia, por si en algún momento preferís volver al riel.</li>
+  </ol>
+  <p class="suave">Si preferís tocar lo mínimo, C resuelve la distancia con muy poco trabajo, pero deja los pendientes como están.</p>
+</section>
+
+</main>
