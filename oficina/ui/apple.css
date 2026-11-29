@@ -179,6 +179,19 @@
 .aj-grupo { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 700; padding: 12px 10px 4px; }
 .aj-ico { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; color: #fff; }
 .aj-item .aj-ico svg { width: 14px; height: 14px; color: #fff; stroke-width: 2; }
+/* el número rojo de una fila de Ajustes (p. ej. «Actualizar» con cambios nuevos), como el de Ajustes de iOS */
+.aj-item small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 10px; background: var(--peligro); color: #fff; font-size: 12px; font-weight: 600; }
+/* Ajustes › Actualizar, como «Actualización de software»: una caja con la versión (y los cambios), el botón ancho abajo */
+.act-ico { background: #0a84ff; }
+.act-ico svg { width: 16px; height: 16px; color: #fff; stroke-width: 2; }
+.act-boton { width: 100%; justify-content: center; height: 40px; margin-top: 12px; }
+.act-nota { margin: 8px 4px 0; }
+.act-pie { margin: 14px 4px 0; }
+.act-aviso { background: var(--panel); margin: 0 0 12px; }
+.act-salida summary { margin-top: 6px; cursor: pointer; color: var(--suave); }
+.act-salida pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 12px ui-monospace, Menlo, monospace; background: var(--panel-2); border-radius: 8px; }
 
 /* grupos de filas (App.grupoForm) y filas de ajustes seguidas: cajas redondeadas con separadores finos */
 .grupo-form-caja { margin: 0 0 18px; }

@@ -47,9 +47,23 @@ describe('actualizar la versión web', () => {
     fs.writeFileSync(path.join(otro, 'x.txt'), 'x'); git(otro, 'add', '.'); git(otro, 'commit', '-qm', 'algo nuevo'); git(otro, 'push', '-q')
     r = await pedir(a, 'GET')
     expect(r.json.nuevos.map((c: { titulo: string }) => c.titulo)).toEqual(['algo nuevo'])
+    expect(r.json.pendientes).toBe(1)
     expect(r.json.cambiosLocales).toBe(false)
     expect((await a.handle('PUT', '/api/actualizacion', {}))!.status).toBe(405)
     expect(await a.handle('GET', '/api/otra', {})).toBeNull()
+  })
+
+  test('los commits de merge no se cuentan como cambios, pero sí como algo que traer', async () => {
+    const { repo, otro, datos, env } = armar()
+    const a = crearActualizador({ repo, datosDir: datos, env })!
+    git(otro, 'checkout', '-q', '-b', 'rama')
+    fs.writeFileSync(path.join(otro, 'y.txt'), 'y'); git(otro, 'add', '.'); git(otro, 'commit', '-qm', 'en la rama')
+    git(otro, 'checkout', '-q', 'main')
+    fs.writeFileSync(path.join(otro, 'z.txt'), 'z'); git(otro, 'add', '.'); git(otro, 'commit', '-qm', 'en main')
+    git(otro, 'merge', '-q', '--no-edit', 'rama'); git(otro, 'push', '-q')
+    const r = await pedir(a, 'GET')
+    expect(r.json.nuevos.map((c: { titulo: string }) => c.titulo).sort()).toEqual(['en la rama', 'en main'])
+    expect(r.json.pendientes).toBe(3)
   })
 
   test('corre actualizar.sh y deja la salida y el código', async () => {

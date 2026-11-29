@@ -2,6 +2,33 @@
    Reglas: lista editable que se guarda entera con PUT /api/reglas. Conectores: lo que detectó claude en claude.ai y la tabla
    agente × servidor con Leer y Actuar (cada check asigna todas las herramientas de ese tipo). */
 window.App = window.App || {};
+/* ¿Hay una versión nueva? (solo la versión web: GET /api/actualizacion, que corre `git fetch`). Se pregunta al arrancar,
+   cada media hora y al abrir Ajustes. Lo usan la sección Actualizar y los números que avisan afuera (`insignia()`). */
+App.Actualizacion = (function () {
+  'use strict';
+  var estado = null, pidiendo = null, oyentes = [], apagado = false;
+  function nuevos() { return !estado || estado.corriendo ? 0 : ((estado.nuevos || []).length || estado.pendientes || 0); }
+  function poner(r) { estado = r; oyentes.slice().forEach(function (fn) { try { fn(nuevos()); } catch (e) { /* nada */ } }); }
+  function activo() { return !apagado && !(App.nativo && App.nativo.hay); }
+  function consultar() {
+    if (pidiendo) return pidiendo;
+    pidiendo = App.api.get('/api/actualizacion').then(function (r) { pidiendo = null; poner(r); return r; },
+      function (e) { pidiendo = null; if (e.status === 404) { apagado = true; poner(null); } throw e; });
+    return pidiendo;
+  }
+  function alCambiar(fn) { oyentes.push(fn); return function () { var i = oyentes.indexOf(fn); if (i >= 0) oyentes.splice(i, 1); }; }
+  /* el número que avisa (riel, «Más»): se esconde solo si no hay nada */
+  function insignia() {
+    var el = App.h('span.insignia.aviso.oculto', { title: 'Hay una versión nueva' });
+    function pintar(n) { el.textContent = n ? String(n) : ''; el.classList.toggle('oculto', !n); }
+    alCambiar(pintar); pintar(nuevos());
+    return el;
+  }
+  function revisar() { if (activo() && App.E && App.E.oficina) consultar().catch(function () {}); }
+  setTimeout(revisar, 5000);
+  setInterval(revisar, 30 * 60000);
+  return { consultar: consultar, poner: poner, nuevos: nuevos, alCambiar: alCambiar, insignia: insignia, activo: activo };
+})();
 App.Ajustes = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
@@ -272,7 +299,8 @@ App.Ajustes = (function () {
     { id: 'celular', grupo: 'app', texto: 'Celular', icono: 'telefono', visible: function () { return !!(App.Celular && App.nativo.hay); },
       nota: function () { return App.Celular.nota(); }, pintar: function (c) { App.Celular.pintar(c); } },
     /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
-    { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb },
+    { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
+      insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
     { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
   ];
@@ -543,51 +571,61 @@ App.Ajustes = (function () {
   /* Sección «Actualizar» (solo la versión web, GET/POST /api/actualizacion): trae lo último de la rama del clon
      (normalmente main), recompila y reinicia el servidor con actualizar.sh. Mientras tanto se pregunta cada 2 s; cuando
      vuelve con otro commit, se recarga la página. */
+  /* Ajustes › Actualizar (solo la versión web, servida desde un clon con actualizar.sh), como «Actualización de software»
+     de iOS: una sola caja con la versión que tenés y, si hay, los cambios nuevos con «Actualizar ahora» debajo. Abajo,
+     cuándo se buscó y «Buscar de nuevo». Que hay cambios se ve también afuera: el número en la fila «Actualizar» de
+     Ajustes, en el botón de Ajustes del riel y en «Más» del celular (App.Actualizacion). */
   function actualizarWeb(crear) {
-    var vigilando = null;
-    var hj = crear({ titulo: 'Actualizar', alCerrar: function () { clearTimeout(vigilando); vigilando = null; },
-      acciones: h('button.btn.chico', { onclick: function () { if (!vigilando) cargar(); } }, App.icono('recargar'), 'Buscar de nuevo') });
-    var err = h('div.error');
-    function salida(txt) {
-      return h('pre', { style: { font: '12px ui-monospace, Menlo, monospace', background: 'var(--panel-2)', border: '1px solid var(--linea)',
-        borderRadius: 'var(--radio-chico)', padding: '8px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '240px', overflow: 'auto', margin: '6px 0 0' } }, txt);
-    }
+    var vigilando = null, vivo = true;
+    var hj = crear({ titulo: 'Actualizar', alCerrar: function () { vivo = false; clearTimeout(vigilando); vigilando = null; } });
+    var err = h('div.error-txt');
+    function aviso(titulo, texto, extra) { return h('div.modo-aviso.act-aviso', h('b', titulo), texto ? ' ' + texto : null, extra || null); }
+    function salida(txt) { return h('details.act-salida', h('summary', 'Ver lo que pasó'), h('pre', txt)); }
+    function marca() { return h('span.aj-ico.act-ico', App.icono('recargar')); }
     function cargar() {
-      App.vaciar(hj.cuerpo);
-      hj.cuerpo.appendChild(App.cargando('Buscando cambios…'));
-      api().get('/api/actualizacion').then(pintar).catch(function (e) {
-        App.vaciar(hj.cuerpo);
-        hj.cuerpo.appendChild(e.status === 404
-          ? h('div.ayuda', { style: { marginTop: 0 } }, 'Esta instalación no se actualiza desde acá: el servidor no corre desde un clon del repo con actualizar.sh.')
-          : h('div.error', e.message));
+      if (!vivo) return;
+      App.add(App.vaciar(hj.cuerpo), App.cargando('Buscando cambios…'));
+      App.Actualizacion.consultar().then(function (r) { if (vivo) pintar(r); }).catch(function (e) {
+        if (!vivo) return;
+        App.add(App.vaciar(hj.cuerpo), e.status === 404
+          ? aviso('Esta instalación no se actualiza desde acá.', 'El servidor no corre desde un clon del repo con actualizar.sh.')
+          : aviso('No pude buscar cambios.', e.message, pie(null)));
       });
+    }
+    /* «Buscado recién · Buscar de nuevo» */
+    function pie(r) {
+      return h('div.ayuda.act-pie', r && r.buscado ? 'Buscado ' + App.hace(r.buscado) + ' · ' : null,
+        h('button.enlace', { type: 'button', onclick: function () { if (!vigilando) cargar(); } }, 'Buscar de nuevo'));
     }
     function pintar(r) {
       App.vaciar(hj.cuerpo);
-      var a = r.actual, nuevos = r.nuevos || [];
-      App.add(hj.cuerpo,
-        h('div.ayuda', { style: { marginTop: 0 } }, 'Trae lo último de la rama ' + (r.remoto || a.rama) + ', recompila y reinicia el servidor. La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
-        App.ajuste('Versión actual', a.version + ' · ' + a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : ''), null));
+      var a = r.actual, nuevos = r.nuevos || [], hay = nuevos.length || r.pendientes || 0;
+      var de = r.remoto || a.rama;
       if (r.corriendo) { esperar(a.commit); return; }
-      if (r.error) hj.cuerpo.appendChild(h('div.error', r.error));
       var u = r.ultima;
-      if (u && u.terminada && !u.ok) {
-        App.add(hj.cuerpo, h('div.ajuste-tit', { style: { marginTop: '14px' } }, 'La última actualización falló (' + App.hace(u.terminada) + ')'), salida(u.salida));
-      }
-      if (r.cambiosLocales) {
-        hj.cuerpo.appendChild(h('div.error', 'Hay cambios sin guardar en los archivos del repo de esta máquina: hay que guardarlos o descartarlos ahí antes de actualizar.'));
-      }
-      if (!nuevos.length) {
-        if (!r.error) hj.cuerpo.appendChild(App.ajuste('Estás al día', 'No hay cambios nuevos en ' + (r.remoto || a.rama) + '.', null));
+      if (u && u.terminada && !u.ok) hj.cuerpo.appendChild(aviso('La última actualización falló', '(' + App.hace(u.terminada) + ').', salida(u.salida)));
+      if (r.cambiosLocales) hj.cuerpo.appendChild(aviso('Hay cambios sin guardar en el repo de esta máquina.', 'Hay que guardarlos o descartarlos ahí antes de actualizar.'));
+      if (r.error) hj.cuerpo.appendChild(aviso('No pude buscar cambios.', String(r.error).replace(/^No pude buscar cambios:\s*/, '')));
+      var version = 'Oficina ' + a.version;
+      if (!hay) {
+        App.add(hj.cuerpo,
+          h('div', App.renglon({ marca: marca(), titulo: version, sub: r.error ? a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : '') : 'Estás al día' })),
+          h('div.ayuda.act-nota', r.error ? 'No se pudo comparar con ' + de + '.' : 'Es lo último de ' + de + (a.fecha ? ' (' + App.hace(a.fecha) + ').' : '.')),
+          pie(r));
         return;
       }
-      var lista = h('ul', { style: { margin: '6px 0 0', paddingLeft: '18px' } }, nuevos.slice(0, 30).map(function (c) {
-        return h('li', { style: { margin: '3px 0' } }, c.titulo, ' ', h('small', { style: { color: 'var(--suave)' } }, App.hace(c.fecha)));
-      }));
-      var boton = h('button.btn.primario', { disabled: !!r.cambiosLocales, onclick: function () { actualizar(r); } }, App.icono('bajar'), 'Actualizar ahora');
+      var filas = nuevos.slice(0, 30).map(function (c) { return App.renglon({ titulo: c.titulo, sub: App.hace(c.fecha) }); });
+      if (nuevos.length > 30) filas.push(App.renglon({ titulo: 'y ' + (nuevos.length - 30) + ' más' }));
+      var n = nuevos.length;
+      var boton = h('button.btn.primario.act-boton', { disabled: !!r.cambiosLocales, onclick: function () { actualizar(r); } }, App.icono('bajar'), 'Actualizar ahora');
       App.add(hj.cuerpo,
-        App.ajuste(nuevos.length === 1 ? '1 cambio nuevo' : nuevos.length + ' cambios nuevos', null, boton),
-        lista, nuevos.length > 30 ? h('div.ayuda', 'y ' + (nuevos.length - 30) + ' más.') : null, err);
+        h('div.act-caja',
+          App.renglon({ marca: marca(), titulo: n ? (n === 1 ? '1 cambio nuevo' : n + ' cambios nuevos') : 'Hay cambios nuevos',
+            sub: 'Tenés ' + version + ' · ' + de }),
+          filas),
+        boton, err,
+        h('div.ayuda.act-nota', 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola. La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
+        pie(r));
     }
     function actualizar(r) {
       var n = r.procesosVivos || 0;
@@ -605,10 +643,10 @@ App.Ajustes = (function () {
       var estado = h('div.ayuda', 'Bajando los cambios y compilando. Mientras se reinicia la página puede no responder un momento.');
       App.add(hj.cuerpo, App.cargando('Actualizando…'), estado);
       function otraVez() {
-        if (!vigilando && vigilando !== 0) return;
+        if (!vivo || (!vigilando && vigilando !== 0)) return;
         api().get('/api/actualizacion').then(function (r) {
           if (r.actual.commit !== antes) { estado.textContent = 'Listo: ' + r.actual.version + '. Recargando…'; location.reload(); return; }
-          if (!r.corriendo) { vigilando = null; pintar(r); if (r.ultima && r.ultima.ok) App.aviso('El servidor se reinició.'); return; }
+          if (!r.corriendo) { vigilando = null; App.Actualizacion.poner(r); pintar(r); if (r.ultima && r.ultima.ok) App.aviso('El servidor se reinició.'); return; }
           seguir();
         }).catch(function () { estado.textContent = 'Reiniciando el servidor…'; seguir(); });
       }
@@ -638,7 +676,8 @@ App.Ajustes = (function () {
     if (!App.E.oficina) return;
     var angosto = !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
     var actual = null, idActual = null;
-    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); } });
+    var quitarAviso = null;
+    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); if (quitarAviso) quitarAviso(); } });
     hj.el.classList.add('hoja-ajustes');
     var nav = h('nav.aj-nav');
     var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie'), acc = h('div.aj-cab-acc');
@@ -658,7 +697,7 @@ App.Ajustes = (function () {
         var nota = s.nota ? s.nota() : '';
         nav.appendChild(h('button.aj-item', { 'data-id': s.id, title: s.texto, onclick: function () { ir(s.id); } },
           h('span.aj-ico', { style: { background: COLORES[s.id] || '#8e8e93' } }, App.icono(s.icono)), h('span', s.texto),
-          s.nota ? h('small', nota) : null, h('span.aj-flecha', App.icono('flecha'))));
+          s.nota ? h('small' + (s.insignia ? '.aj-insignia' : ''), nota) : null, h('span.aj-flecha', App.icono('flecha'))));
       });
     }
     grupo('oficina', App.E.oficina.nombre);
@@ -714,6 +753,9 @@ App.Ajustes = (function () {
       s.pintar(crear);
       pie.classList.toggle('oculto', !pie.children.length);
     }
+    /* el número de «Actualizar»: se busca de nuevo al abrir Ajustes y la fila se actualiza cuando llega */
+    quitarAviso = App.Actualizacion.alCambiar(function () { notas(); });
+    if (App.Actualizacion.activo()) App.Actualizacion.consultar().catch(function () {});
     /* en el celular se arranca por la lista; con una sección pedida, se entra (y «‹ Ajustes» vuelve a la lista) */
     if (!angosto) ir(id || 'general');
     else if (id) ir(id);

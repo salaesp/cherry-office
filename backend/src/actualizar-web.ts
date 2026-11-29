@@ -3,7 +3,8 @@
 // La app de escritorio no lo usa (se actualiza desde las releases): solo lo registra el servidor web (dev.ts), y solo si
 // el backend corre desde un clon git con `actualizar.sh`. `HQ_SIN_ACTUALIZACIONES=1` lo apaga.
 //
-//   GET  /api/actualizacion → versión actual, commits nuevos en el remoto, si hay cambios locales y cómo terminó la última
+//   GET  /api/actualizacion → versión actual, commits nuevos en el remoto (sin los de merge: `nuevos`; todos: `pendientes`),
+//                            si hay cambios locales y cómo terminó la última
 //   POST /api/actualizacion → arranca `actualizar.sh` (202). El script reinicia el backend, así que corre desacoplado:
 //                             con systemd, en una unidad aparte (`systemd-run`); si no, en su propia sesión (setsid).
 //
@@ -105,13 +106,16 @@ export class ActualizadorWeb implements SubRouter {
     ])
     const locales = (await this.git(['status', '--porcelain', '--untracked-files=no'])) !== ''
     let nuevos: { commit: string; titulo: string; fecha: string }[] = []
+    let pendientes = 0
     let error: string | null = null
     let remoto: string | null = null
     try {
       remoto = await this.git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
       const [origen, ...resto] = remoto.split('/')
       await this.git(['fetch', '--quiet', origen!, resto.join('/')], 30_000)
-      const log = await this.git(['log', '--format=%h%x09%cI%x09%s', `${commit}..@{u}`])
+      // los merges no son cambios para contar ni leer; `pendientes` dice si hay algo que traer aunque sean solo merges
+      pendientes = Number(await this.git(['rev-list', '--count', `${commit}..@{u}`])) || 0
+      const log = await this.git(['log', '--no-merges', '--format=%h%x09%cI%x09%s', `${commit}..@{u}`])
       nuevos = log === '' ? [] : log.split('\n').map((l) => {
         const [c, f, ...t] = l.split('\t')
         return { commit: c!, fecha: f!, titulo: t.join('\t') }
@@ -120,7 +124,7 @@ export class ActualizadorWeb implements SubRouter {
       error = remoto ? `No pude buscar cambios: ${(e as Error).message}` : `La rama ${rama} no sigue a ninguna rama remota.`
     }
     return {
-      actual: { commit, version, fecha, rama }, remoto, nuevos, error, cambiosLocales: locales,
+      actual: { commit, version, fecha, rama }, remoto, nuevos, pendientes, buscado: Date.now(), error, cambiosLocales: locales,
       corriendo: this.corriendo(), procesosVivos: this.op.procesosVivos?.() ?? 0, ultima: this.ultima(),
     }
   }
