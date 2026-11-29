@@ -1517,3 +1517,9 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .secreto-fila .chip .x { border: 0; background: none; color: var(--tenue); cursor: pointer; font-size: 14px; padding: 0 0 0 4px; line-height: 1; }
 .tenue { color: var(--tenue); }
 .ok-txt { color: var(--ok, #3b7a4b); }
+.secreto-campos { display: grid; gap: 6px; }
+.secreto-campo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px; gap: 6px; align-items: center; }
+.secreto-campo.sacado input { text-decoration: line-through; opacity: .5; }
+.secreto-campos > .btn { justify-self: start; }
+.secreto-fijo { display: inline-grid; place-items: center; color: var(--tenue); }
+.secreto-fijo svg { width: 13px; height: 13px; }

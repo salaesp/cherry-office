@@ -52,9 +52,10 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
   La memoria de la oficina se guarda por tema y por fecha: los agentes leen al empezar solo lo corto (`oficina.md`, un índice
   de temas, las decisiones vigentes y sus notas) y el resto, el histórico incluido, se busca. Los agentes dejan lo que
   aprenden con `anotar` y un bibliotecario interno lo ordena por tema (la primera vez, con una propuesta que revisás vos).
-- **Secretos:** pegás un token de API (Cloudflare, GitHub u otra) una sola vez en Ajustes › Secretos y elegís en la ficha
-  de cada agente quién lo puede usar. Queda cifrado con el llavero del sistema; el agente pide la llamada y la oficina pone el
-  token, así que nunca lo ve. Lo que cambia algo te pide permiso con la tarjeta de siempre.
+- **Secretos:** pegás una sola vez en Ajustes › Secretos lo que pida cada app (un token, un email y una clave, los campos
+  que quieras) y elegís en la ficha de cada agente quién lo puede usar. Queda cifrado con el llavero del sistema. El agente
+  escribe `{{secreto.campo}}` en una llamada a una API o en las variables de un comando (wrangler, un script) y la oficina
+  pone los valores, así que nunca los ve. Lo que cambia algo y todo comando te piden permiso con la tarjeta de siempre.
 - **Tiempo libre:** cuando no tienen trabajo, los agentes van a la sala de juegos y café.
 
 ## Estructura del repo

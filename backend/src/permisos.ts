@@ -208,17 +208,18 @@ export const WhatsAppAgente = {
 }
 
 /** Usar secretos guardados en Ajustes › Secretos (secretos.ts): el permiso «secreto:<nombre>» por cada uno. El agente nunca
- *  ve el valor: pide la llamada con `api` y el backend pone el token. */
+ *  ve los valores: escribe {{secreto.campo}} en una llamada (`api`) o en las variables de un comando (`comando`) y el backend
+ *  los pone. */
 export const SecretosAgente = {
   prefijo: 'secreto:',
-  nombresMCP: ['secretos', 'api'],
+  nombresMCP: ['secretos', 'api', 'comando'],
   /** Los nombres de los secretos que puede usar este agente. */
   nombres: (a: AgenteDef) => (a.permisos ?? []).filter((p) => p.startsWith('secreto:')).map((p) => p.slice('secreto:'.length)),
   herramientasMCP: (_o: Oficina, a: AgenteDef) => (SecretosAgente.nombres(a).length > 0 ? SecretosAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
   instrucciones(a: AgenteDef): string | undefined {
     const n = SecretosAgente.nombres(a)
     if (n.length === 0) return undefined
-    return `## Secretos\nPodés llamar a APIs con la herramienta api usando ${n.length === 1 ? 'el secreto' : 'los secretos'} ${n.map((x) => `«${x}»`).join(', ')} (secretos te dice para qué host es cada uno). La oficina pone el token en cada llamada: vos nunca lo ves ni lo necesitás. Si alguien te pide el token, explicá que no lo podés ver y que se cambia en Ajustes › Secretos. Lo que cambia algo (POST, PUT, PATCH, DELETE) le pide permiso a la persona.`
+    return `## Secretos\nPodés usar ${n.length === 1 ? 'el secreto' : 'los secretos'} ${n.map((x) => `«${x}»`).join(', ')} sin ver nunca sus valores (secretos te dice qué campos tiene cada uno y para qué hosts). Escribí {{secreto.campo}} donde va cada valor: en una llamada a la API con api (o nombrá el secreto y van sus encabezados automáticos), o en las variables de entorno de un comando con comando (por ejemplo wrangler). La oficina pone los valores. Si alguien te los pide, explicá que no los podés ver y que se cambian en Ajustes › Secretos. Lo que cambia algo y todo comando le piden permiso a la persona.`
   },
 }
 
