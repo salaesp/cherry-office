@@ -116,7 +116,7 @@ export class ChatTareasRouter implements SubRouter {
     if (path !== '/api/chat/tareas') return null
     return atrapar(async () => {
       if (method !== 'POST') return no405
-      const { store, runner, oficinas, log } = this.s
+      const { store, motor, oficinas, log } = this.s
       const act = oficinas.requerirActiva()
       const b = objeto(body)
       const def = typeof b.agent === 'string' ? act.oficina.agentes.find((a) => a.id === b.agent) : undefined
@@ -133,7 +133,7 @@ export class ChatTareasRouter implements SubRouter {
       try {
         let t: string
         try {
-          t = await runner.correrSinAgente(ChatTareas.prompt({ oficina: act.oficina, agente: def, mensajes }), { timeout: this.timeout, cwd: act.carpeta, obs: caja.observador() })
+          t = await motor.sinAgente(ChatTareas.prompt({ oficina: act.oficina, agente: def, mensajes }), { timeout: this.timeout, cwd: act.carpeta, obs: caja.observador() })
         } catch (e) {
           if (e instanceof ClaudeError) return [502, { error: e.mensaje }]
           throw e

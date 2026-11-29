@@ -7,6 +7,7 @@ import type { EventEmitter } from 'node:events'
 import type { Avisos } from './avisos.js'
 import type { ClaudeRunner } from './claude-runner.js'
 import type { Config } from './config.js'
+import type { Motor } from './motor.js'
 import type { GanchosCharla } from './delegar.js'
 import type { Entregas } from './entregas.js'
 import type { Obj } from './json.js'
@@ -21,6 +22,9 @@ import type { Store } from './store.js'
 export interface Servicios {
   readonly config: Config
   readonly store: Store
+  /** El motor de agentes (motor.ts): todo lo que corre un agente o una tarea interna pasa por acá. */
+  readonly motor: Motor
+  /** Lo propio de Claude Code que no está en `Motor` (skills y MCP instalados, conectores de claude.ai, medidor del plan). */
   readonly runner: ClaudeRunner
   readonly oficinas: Oficinas
   readonly avisos: Avisos

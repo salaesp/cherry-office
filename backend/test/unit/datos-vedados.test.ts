@@ -86,8 +86,7 @@ describe('las corridas llevan las reglas vedadas', () => {
     expect(vedadasEn(turno)).toContain('mcp__claude_ai_*')
 
     // corrida con Read para describir imágenes
-    const { correrConLectura } = await import('../../src/biblioteca.js')
-    await correrConLectura(b.servicios.runner, { prompt: 'IMAGEN', cwd: carpeta, dirs: [carpeta], timeout: 30 })
+    await b.servicios.motor.conLectura({ prompt: 'IMAGEN', cwd: carpeta, dirs: [carpeta], timeout: 30 })
     const img = sb.llamadasCrudas.find((a) => (a[a.length - 1] ?? '') === 'IMAGEN')!
     expect(vedadasEn(img)).toEqual(expect.arrayContaining(esperadas))
   })
