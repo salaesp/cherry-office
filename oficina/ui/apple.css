@@ -216,23 +216,33 @@
 
 /* ---------------- celular: iOS ---------------- */
 @media (max-width: 720px) {
-  /* barra de pestañas: traslúcida, sin cajita alrededor de la elegida; la elegida se marca con el color del texto */
-  .riel { background: var(--vidrio); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
-    border-top: 1px solid var(--separador); padding-top: 6px; }
-  .riel-item { color: var(--tenue); font-size: 10.5px; gap: 2px; min-height: 48px; }
-  .riel-item svg { width: 25px; height: 25px; stroke-width: 1.6; }
-  .riel-item.activo { background: none; color: var(--texto); }
-  .riel-item.activo svg { stroke-width: 2.1; }
+  /* barra de pestañas: el dock de la compu (dock.css) hecho barra: una cápsula flotante con borde, sombra y los mismos
+     íconos; la elegida se marca con el color del texto y el puntito debajo, como en el dock */
+  .riel { margin: 0 10px calc(8px + env(safe-area-inset-bottom)); padding: 4px 6px; background: var(--panel);
+    border: 1px solid var(--linea); border-radius: 22px; box-shadow: var(--sombra-alta); overflow: visible; }
+  /* flota sobre la pantalla (no ocupa una fila propia) y la lista y el panel le dejan su alto abajo con relleno: así
+     detrás de la cápsula se ve el mismo fondo que arriba, sin franja. Mientras se escribe la barra se va (estilo.css) */
+  .app, .app.en-oficina { --barra-v: calc(72px + env(safe-area-inset-bottom)); grid-template-rows: minmax(0, 1fr); }
+  .app:has(.redactar textarea:focus) { --barra-v: 0px; }
+  .riel { position: absolute; z-index: 36; left: 0; right: 0; bottom: 0; }
+  .app.en-seccion .ventana > .lista-col, .app.en-seccion .ventana > .derecho { padding-bottom: var(--barra-v); }
+  .riel-item { color: var(--suave); font-size: 10.5px; font-weight: 500; gap: 3px; min-height: 52px; padding-bottom: 6px; border-radius: 16px; }
+  .riel-item svg { width: 22px; height: 22px; stroke-width: 1.8; }
+  .riel-item.activo { background: none; box-shadow: none; color: var(--texto); }
+  .riel-item.activo::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--texto); }
   .riel-item:hover { background: none; }
+  .riel-item:active { background: var(--panel-2); }
   .modo-movil .riel-nuevo { display: none; }
 
   /* listas: título grande y filas agrupadas en cajas redondeadas sobre gris (insetGrouped) */
   .ventana > .lista-col, .modo-movil .ventana > .lista-col { background: var(--fondo); }
-  .lista-cab { padding: 10px 16px 8px; align-items: flex-end; }
-  .lista-cab h2 { font-size: 32px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
-  .btn-redactar { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 -6px 2px 0; border: 0; border-radius: 50%; background: none; color: var(--texto); cursor: pointer; }
-  .btn-redactar svg { width: 25px; height: 25px; }
-  .btn-redactar:active { background: var(--relleno); }
+  /* cabeceras de primer nivel (listas y Trabajo/Bandeja): como las de la compu, la cajita con el ícono de la sección, el
+     título al lado y el botón negro «+ Nuevo» a la derecha */
+  .lista-cab { padding: 14px 16px 10px; align-items: center; gap: 12px; }
+  .lista-cab h2 { flex: 1; min-width: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+  .der-ico, .lista-cab-ico { width: 44px; height: 44px; border-radius: 12px; }
+  .der-ico svg, .lista-cab-ico svg { width: 21px; height: 21px; stroke-width: 1.8; }
+  .btn-redactar svg { width: 15px; height: 15px; }
   .eq-tabs { margin: 0 16px 10px; }
   .eq-fila, .lista-buscar { margin-left: 16px; margin-right: 16px; }
   .lista-buscar .campo { height: 38px; border-radius: 10px; }
@@ -273,8 +283,8 @@
   .der-cab:has(.atras-ios) .der-tit h2 { font-size: 17px; }
   .agente-cab .atras-ios span { display: none; }
   /* pantallas de primer nivel (Trabajo, Hoy): título grande */
-  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-tit h2 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
-  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-ico { display: none; }
+  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) { align-items: center; gap: 12px; }
+  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-tit h2 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
   .lat-cab .atras-ios { margin-left: -6px; }
 
   /* hojas que suben desde abajo, como las de iOS: una sola barra [Cancelar/‹ Anterior] título [Listo/Guardar]. Sin
@@ -322,10 +332,8 @@
   .hoja-ajustes .aj-item .aj-ico svg { width: 17px; height: 17px; }
   .hoja-ajustes .aj-sec { background: var(--fondo); }
 
-  /* el «+» de Trabajo: un ícono suelto en la barra, como las acciones de una barra de navegación de iOS */
-  .der-cab .der-acciones .btn.primario.trab-nuevo { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: none; border-color: transparent; color: var(--texto); }
-  .der-cab .der-acciones .btn.primario.trab-nuevo svg { width: 26px; height: 26px; stroke-width: 2; }
-  .der-cab .der-acciones .btn.primario.trab-nuevo:active { background: var(--relleno); }
+  /* el «+ Nuevo» de Trabajo y el «+ Nueva» de Charlas: el botón negro de la compu, un poco más alto para el dedo */
+  .der-cab .der-acciones .btn.primario.trab-nuevo, .lista-cab .btn.primario.btn-redactar { height: 36px; padding: 0 14px; gap: 6px; border-radius: 10px; flex: none; }
   /* avisos sueltos en una pantalla: una caja agrupada más, sin sombra */
   .push-tarjeta { margin: 8px 16px; border: 0; box-shadow: none; background: var(--relleno); border-radius: 12px; }
   .hoja-ajustes .aj-nav > * { flex-shrink: 0; }

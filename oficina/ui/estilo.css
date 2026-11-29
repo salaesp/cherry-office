@@ -636,7 +636,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .aj-sec { display: none; }
   .aj-cuerpo { padding: 6px 16px 16px; }
   .cmdk-velo { padding: 12px; align-items: flex-start; }
-  .tostadas { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
+  .tostadas { bottom: calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
   .tostada { max-width: 100%; }
 
   /* contenido de las hojas */
@@ -696,7 +696,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   max-height: 140px; overflow: auto; color: var(--texto); }
 .permiso-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
 .permiso-regla { font-size: 11px; color: var(--tenue); word-break: break-all; }
-@media (max-width: 720px) { .permisos-pila, .derecho.abierto ~ .permisos-pila { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); right: 12px; width: calc(100% - 24px); } }
+@media (max-width: 720px) { .permisos-pila, .derecho.abierto ~ .permisos-pila { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: 12px; width: calc(100% - 24px); } }
 
 /* paleta ⌘K (clase propia: .cmdk es la fila de colores de contratar/perfil) */
 .cmdk-velo { align-items: flex-start; padding-top: 12vh; }
@@ -969,7 +969,7 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion.con-detalle .ventana > .lista-col { display: none; }
   .app.en-seccion:not(.con-detalle) .ventana > .derecho { display: none; }
   .vista > .marca { top: 12px; left: 12px; max-width: calc(100% - 140px); }
-  .app.en-seccion .avisos-banner { left: 12px; right: 12px; bottom: 90px; max-width: none; }
+  .app.en-seccion .avisos-banner { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); max-width: none; }
   .app.en-seccion .msg { max-width: 92%; }
 }
 

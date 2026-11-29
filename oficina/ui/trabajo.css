@@ -153,12 +153,8 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
   .trab-hora-n { width: 34px; }
   .trab-corridas { margin-left: 20px; }
   .trab-blq-sub .trab-pasitos { display: none; }
-  /* el «+ Nuevo» queda arriba a la derecha, solo el «+» (la fila de acciones de la cabecera no baja) */
+  /* el «+ Nuevo» queda arriba a la derecha, igual que en la compu (la fila de acciones de la cabecera no baja) */
   .derecho[data-modo="trabajo"] .der-cab > .der-acciones { order: 0; width: auto; }
-  .trab-nuevo { width: 38px; height: 38px; padding: 0; border-radius: 12px; }
-  .trab-nuevo svg { width: 18px; height: 18px; }
-  .trab-nuevo .btn-txt { display: none; }
-  .derecho[data-modo="trabajo"] .der-cab .der-ico { display: none; }
   /* en las listas el botón principal no entra: «Correr ahora» va en el «⋯» */
   .trab-cuerpo .trab-sec-cuerpo .fila-acc { display: none; }
 }
