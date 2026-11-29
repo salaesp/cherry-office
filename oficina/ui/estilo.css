@@ -1432,6 +1432,27 @@ button.adjunto:hover { background: var(--panel-2); }
 .skill-aviso b { display: block; margin-bottom: 2px; }
 .skill-aviso .ayuda { margin-top: 4px; }
 textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-height: 260px; }
+/* comparar la skill de hoy con la propuesta: en rojo lo que sale, en verde lo que entra */
+.skill-vista { margin-bottom: 14px; }
+.dif-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin-bottom: 14px; }
+.dif-leyenda { display: inline-flex; gap: 6px; margin-left: auto; }
+.dif-chip { font-size: 11.5px; padding: 1px 7px; border-radius: 6px; }
+.dif-chip.sale, .dif-fila.sale { background: color-mix(in srgb, var(--peligro) 11%, transparent); }
+.dif-chip.entra, .dif-fila.entra { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.dif-chip.sale, .dif-fila.sale .dif-marca { color: var(--peligro); }
+.dif-chip.entra, .dif-fila.entra .dif-marca { color: var(--ok); }
+.dif-seccion { margin-bottom: 16px; }
+.dif-seccion > .etiqueta-campo { display: block; margin-bottom: 6px; }
+.dif { border: 1px solid var(--linea); border-radius: var(--radio-chico); overflow: hidden; font-size: 13px; line-height: 1.5; }
+.dif-fila { display: flex; gap: 8px; padding: 2px 10px 2px 6px; }
+.dif-fila.igual { color: var(--suave); }
+.dif-marca { flex: none; width: 12px; text-align: center; font-weight: 600; user-select: none; }
+.dif-txt { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dif-fila del { background: color-mix(in srgb, var(--peligro) 26%, transparent); text-decoration: line-through; border-radius: 3px; }
+.dif-fila ins { background: color-mix(in srgb, var(--ok) 30%, transparent); text-decoration: none; border-radius: 3px; }
+.dif-plegado { display: block; width: 100%; border: 0; border-top: 1px dashed var(--linea); border-bottom: 1px dashed var(--linea); background: var(--panel-2); color: inherit; opacity: .8; font: inherit; font-size: 12px; padding: 3px 10px; text-align: left; cursor: pointer; }
+.dif-plegado:first-child { border-top: 0; }
+.dif-plegado:last-child { border-bottom: 0; }
 
 /* ---------- Ajustes › Celular (ui/celular.js) ---------- */
 .cel-falta { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: var(--radio); background: var(--panel-2); border: 1px solid var(--linea); }
