@@ -533,10 +533,43 @@ export function prepararBorrador(oficinas: Oficinas, descripcion: string, depart
   return [a, Borrador.metaPrompt(a.oficina, dep, desc)]
 }
 
+/** Pone al día el `model:` del .md de cada agente con la tabla de Claude Code (Ajustes › Motor de agentes): al cambiar
+ *  la tabla y al abrir una oficina. Dentro de la app no hace falta (cada corrida lleva su `--model`), pero así el .md
+ *  dice lo mismo si se abre el agente en Claude Code a mano. Solo toca esa línea; devuelve los agentes que cambió. */
+export function sincronizarModelosMD(a: OficinaActiva, cfg: Config): string[] {
+  const cambiados: string[] = []
+  for (const ag of a.oficina.agentes) {
+    const md = rutaMD(a, ag.id)
+    let texto: string
+    try { texto = fs.readFileSync(md, 'utf8') } catch { continue }
+    const p = partes(texto)
+    if (p.frontmatter.length === 0) continue
+    const actual = valorFrontmatter(p.frontmatter, 'model')
+    const nivel = normalizarModelo(ag.modelo) ?? normalizarModelo(actual)
+    if (nivel === undefined) continue   // un modelo puesto a mano que no es un nivel: se respeta
+    const nuevo = modeloMD(cfg, nivel)
+    if (actual === nuevo) continue
+    try {
+      fs.writeFileSync(md, '---\n' + fijarFrontmatter(p.frontmatter, 'model', nuevo).join('\n') + '\n---\n' + p.cuerpo)
+      cambiados.push(ag.id)
+    } catch {}
+  }
+  return cambiados
+}
+
 // MARK: - rutas
 
 export function instalar(s: Servicios) {
   const { oficinas, motor, store, log } = s
+  // el `model:` de los .md, al día con la tabla de Claude Code
+  const sincronizar = (a: OficinaActiva | undefined) => {
+    if (!a) return
+    const c = sincronizarModelosMD(a, s.config)
+    if (c.length > 0) log.info(`modelos de los .md al día con la tabla de Claude Code: ${c.join(', ')}`)
+  }
+  s.alAbrir.push(async (a) => sincronizar(a))
+  s.alArrancar.push(() => sincronizar(oficinas.activa()))
+  oficinas.alGuardarMotor.push((m) => { if (m.claude) sincronizar(oficinas.activa()) })
 
   async function borrador(body?: Buffer): Promise<Resp> {
     const d = objeto(body)

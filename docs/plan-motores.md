@@ -177,7 +177,9 @@ Cómo se traduce: `permisos.ts` pone el nivel tal cual en `--model` (el de la ch
 oficina.json, `modeloAgente`); `MotorClaude` lo cambia por el de su tabla (`modeloDeClaude`, `Config.modeloClaude`) y
 `MotorOpenCode` por el modelo del proveedor (`nivelDe`). El `model:` del `.md` del agente guarda el modelo de Claude Code
 de su nivel (o `inherit`): Claude Code rechaza un nivel ahí («unrecognized_model», probado), y así el agente sigue
-andando si se abre a mano. Lo guardado antes (haiku, sonnet, opus, inherit en oficina.json, tareas, reuniones, charlas y
+andando si se abre a mano. Ese `model:` se pone al día solo (`sincronizarModelosMD`, agentes.ts) al guardar la tabla de
+Claude Code (la oficina abierta) y al abrir cada oficina o arrancar la app (las demás); un `model:` puesto a mano que no es
+un nivel se respeta. Lo guardado antes (haiku, sonnet, opus, inherit en oficina.json, tareas, reuniones, charlas y
 config.json, y `motor.modelos` con esas claves) se sigue leyendo como su nivel (`normalizarModelo`, y `App.normModelo`
 en la interfaz); los archivos de oficina no se reescriben por esto. El esfuerzo (`--effort`) va aparte y llega al proveedor como `reasoning_effort`. La configuración vieja de un
 solo `modelo` pasa al nivel equilibrado. «Probar los modelos» hace una corrida con cada uno.

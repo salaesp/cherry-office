@@ -1,5 +1,6 @@
 // Modelo y esfuerzo: el esfuerzo por defecto de cada agente (oficina.json) y la elección de una charla (chat, reunión),
 // que pisa los del agente solo en esa corrida. Sin nada elegido no se pasa `--effort` (queda el de Claude Code).
+import fs from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { Fix, Sandbox, esperar, llamar, type Obj } from '../support/sandbox.js'
 
@@ -7,6 +8,12 @@ const U1 = '11111111-1111-4111-8111-111111111111'
 const fix = () => Fix.crear({ deps: ['Dirección'], agentes: [{ id: 'sofia', depto: 'direccion', rol: 'Directora' }, { id: 'marce', depto: 'direccion', rol: 'Analista' }], env: { HQ_PROGRAMADOR: '0' } })
 const chatear = (f: Fix, body: Obj = {}) => f.post('/api/chat', { agent: 'sofia', session: U1, message: 'hola', ...body })
 /** La última corrida de `agente` (descarta los resúmenes, que corren sin agente). */
+/** Saca el `modelo` de un agente de oficina.json (oficinas viejas): el nivel sale del .md. */
+const oficinaSinModelo = (f: Fix, id: string) => {
+  const p = f.ruta('oficina.json'), o = JSON.parse(fs.readFileSync(p, 'utf8'))
+  for (const a of o.agentes) if (a.id === id) delete a.modelo
+  fs.writeFileSync(p, JSON.stringify(o, null, 2))
+}
 const corridaDe = (f: Fix, agente: string) => f.sb.llamadas.filter((a) => Sandbox.valor(a, '--agent') === agente).at(-1)!
 
 describe('Modelo y esfuerzo', () => {
@@ -16,6 +23,28 @@ describe('Modelo y esfuerzo', () => {
     const a = corridaDe(f, 'sofia')
     expect(a.includes('--effort')).toBe(false)
     expect(Sandbox.valor(a, '--model')).toBe('sonnet')   // equilibrado = sonnet (por defecto)
+  })
+
+  test('el model: de los .md se pone al día al cambiar la tabla de Claude Code y al abrir la oficina', async () => {
+    const f = await fix()
+    expect(f.leer('.claude/agents/sofia.md')).toContain('\nmodel: sonnet\n')
+    const md = (id: string) => f.leer(`.claude/agents/${id}.md`)
+    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'claude-sonnet-5-5' } } })).status).toBe(200)
+    for (const id of ['sofia', 'marce']) {
+      expect(md(id)).toContain('\nmodel: claude-sonnet-5-5\n')
+      expect(md(id)).toContain('## Memoria de la oficina')   // el resto del .md queda igual
+    }
+    // cambiar otra cosa del motor no toca nada; un modelo puesto a mano que no es un nivel se respeta
+    fs.writeFileSync(f.ruta('.claude/agents/marce.md'), md('marce').replace('model: claude-sonnet-5-5', 'model: algo-propio'))
+    oficinaSinModelo(f, 'marce')
+    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'sonnet' } } })).status).toBe(200)
+    expect(md('sofia')).toContain('\nmodel: sonnet\n')
+    expect(md('marce')).toContain('\nmodel: algo-propio\n')
+    // editado a mano con el nombre viejo: al abrir la oficina queda como dice la tabla
+    expect((await f.put('/api/preferencias', { motor: { claude: { equilibrado: 'claude-sonnet-5-5' } } })).status).toBe(200)
+    fs.writeFileSync(f.ruta('.claude/agents/sofia.md'), md('sofia').replace('model: claude-sonnet-5-5', 'model: sonnet'))
+    expect((await f.post('/api/oficinas/abrir', { carpeta: f.carpeta })).status).toBe(200)
+    expect(md('sofia')).toContain('\nmodel: claude-sonnet-5-5\n')
   })
 
   test('los niveles se reasignan en Ajustes › Motor de agentes (motor.claude); «defecto» no pasa --model', async () => {
