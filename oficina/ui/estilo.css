@@ -1372,6 +1372,12 @@ button.adjunto:hover { background: var(--panel-2); }
 .lat-fila > .lc-est { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
 .lc-est.espera { background: var(--aviso-suave); color: var(--aviso); }
 .lc-est.trab { background: var(--cal-suave, var(--panel-2)); color: var(--cal, var(--suave)); }
+/* las charlas de las corridas de tareas: el reloj y el nombre de la tarea abajo; «Charlas» / «De tareas» arriba de la lista */
+.lat-fila small.lc-de-tarea { display: flex; align-items: center; gap: 4px; }
+.lc-de-tarea svg { width: 11px; height: 11px; flex: none; }
+.lc-de-tarea > span { overflow: hidden; text-overflow: ellipsis; }
+.lc-de-tarea.error { color: var(--peligro); }
+.lc-filtros { display: flex; gap: 6px; padding: 8px 6px 2px; }
 .lc-grupo { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 12px 8px 3px; }
 .lc-grupo:first-child { padding-top: 4px; }
 .lat-nota { font-size: 12.5px; color: var(--suave); background: var(--panel); border: 1px solid var(--linea); border-radius: 7px; padding: 6px 8px; margin: 4px 0; }

@@ -101,10 +101,11 @@ async function proponerVarias(f: Fix, llamadas: Obj[], agente = 'marce'): Promis
 
 async function proponer(f: Fix, {
   agente = 'marce', herramienta = crearCal, resumen = 'Crear la reunión del lunes',
-  detalle = { titulo: 'Reunión', fecha: '2026-11-16' } as unknown,
-}: { agente?: string; herramienta?: string; resumen?: string; detalle?: unknown } = {}): Promise<Propuesta> {
+  detalle = { titulo: 'Reunión', fecha: '2026-11-16' } as unknown, planilla = undefined as unknown,
+}: { agente?: string; herramienta?: string; resumen?: string; detalle?: unknown; planilla?: unknown } = {}): Promise<Propuesta> {
   const args: Obj = { herramienta, resumen }
   if (detalle !== undefined) args.detalle = detalle
+  if (planilla !== undefined) args.planilla = planilla
   return (await proponerVarias(f, [args], agente))[0]!
 }
 
@@ -313,6 +314,19 @@ describe('Gobierno: instrucciones, conectores y acciones', () => {
     expect((await proponer(f, { resumen: '  ' })).esError).toBe(true)
     expect((await proponer(f, { detalle: 'no es un objeto' })).esError).toBe(true)
     expect((await entregas(f)).length, 'los rechazos no dejan entregas').toBe(1)
+  })
+
+  test('proponer_accion guarda cómo leer un cambio en una planilla (solo lo que vino bien)', async () => {
+    const f = await fix()
+    await asignar(f, [conectoresCalendar()])
+    const r = await proponer(f, { planilla: { nombre: 'Pastillas mamá', hoja: 'Estado', fila: 7, columnas: ['Cajas', 'Sueltas', 'Actualizado'], antes: ['1', 4, '12/11/2026'], otra: 'x' } })
+    expect(r.esError, r.texto).toBe(false)
+    const a = await accionDe(f, (await entregas(f))[0]!.id)
+    expect(a.planilla).toEqual({ nombre: 'Pastillas mamá', hoja: 'Estado', fila: '7', columnas: ['Cajas', 'Sueltas', 'Actualizado'], antes: ['1', '4', '12/11/2026'] })
+    // sin planilla (o con algo que no es un objeto): null
+    await proponer(f, { planilla: 'no' })
+    const sin = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)[0]
+    expect(dict(sin).planilla).toBe(null)
   })
 
   test('proponer_accion: cupo de 5 por corrida', async () => {

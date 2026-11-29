@@ -239,6 +239,35 @@ describe('Tareas programadas (API y programador)', () => {
 
   // MARK: ejecución
 
+  test('la vista trae las últimas corridas con su charla, y /api/sesiones?tareas=1 lista esas charlas con su tarea', async () => {
+    const f = await fix()
+    await nueva(f, { consigna: 'Armá el informe' })
+    const sinCorrer = dict((await f.get('/api/tareas/informe-diario')).obj.tarea)
+    expect(sinCorrer.recientes).toEqual([])
+    expect(sinCorrer.corridas).toBe(0)
+
+    const sid = str(dict((await f.post('/api/tareas/informe-diario/correr')).obj.ejecucion).sid)
+    await terminada(f, 'informe-diario')
+    const t = dict((await f.get('/api/tareas/informe-diario')).obj.tarea)
+    expect(t.corridas).toBe(1)
+    const rec = lista(t.recientes)
+    expect(rec.length).toBe(1)
+    expect(str(rec[0]!.sid)).toBe(sid)
+    expect(str(rec[0]!.estado)).toBe('ok')
+    expect(str(rec[0]!.resumen)).toBe('hola marce')
+    expect(fecha(str(rec[0]!.inicio))).not.toBeNull()
+
+    // no es una charla, pero se lista aparte, con el nombre de su tarea
+    expect(lista((await f.get('/api/sesiones')).obj.sesiones).some((s) => str(s.session) === sid)).toBe(false)
+    const deTareas = lista((await llamar(f.b, 'GET', '/api/sesiones', { query: { agent: 'marce', tareas: '1' } })).obj.sesiones)
+    expect(deTareas.length).toBe(1)
+    expect(str(deTareas[0]!.session)).toBe(sid)
+    expect(str(deTareas[0]!.titulo)).toBe('hola marce')
+    expect(str(deTareas[0]!.estado)).toBe('ok')
+    expect(deTareas[0]!.tarea).toEqual({ id: 'informe-diario', nombre: 'Informe diario', existe: true })
+    expect(lista((await llamar(f.b, 'GET', '/api/sesiones', { query: { agent: 'nico', tareas: '1' } })).obj.sesiones)).toEqual([])
+  })
+
   test('probar ahora: 202 con la ejecución; corre al agente con sus permisos en una sesión nueva; queda ok con costo', async () => {
     const f = await fix()
     await nueva(f, { consigna: 'Armá el informe' })

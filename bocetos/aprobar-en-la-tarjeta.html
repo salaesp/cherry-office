@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprobar en la tarjeta</title>
+<style>
+/* Boceto: aprobar una propuesta de acción sin salir de la charla. Arriba, cómo es hoy («Revisar y aprobar» cierra la charla
+   y abre la bandeja); abajo, la propuesta: los botones en la tarjeta, la planilla en palabras y la tarjeta que cambia de
+   estado ahí mismo. Mismos colores que la app (oficina/ui/estilo.css, tarjetas.css, parte.css). */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --crea: #2d7f86; --crea-suave: #e3f1f2; --aviso: #a46a12; --aviso-suave: #fbf2e2; --ok: #3b7a4b; --ok-suave: #e5f1e8;
+  --hoja: #1f7a45; --hoja-suave: #e2f2e8; --error: #b3261e;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80; --ok-suave: #1d3022;
+  --hoja: #6cc78f; --hoja-suave: #19301f; --error: #f2867e;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --crea: #6cc3ca; --crea-suave: #1c3133; --aviso: #e0a84a; --aviso-suave: #352a18; --ok: #6cbf80; --ok-suave: #1d3022;
+  --hoja: #6cc78f; --hoja-suave: #19301f; --error: #f2867e;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f-texto); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1180px; margin: 0 auto; padding: 28px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 24px; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; margin: 18px 0 0; text-wrap: balance; }
+p { margin: 0; }
+.intro { color: var(--suave); max-width: 70ch; }
+.etq { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; background: var(--panel-2); color: var(--suave); border: 1px solid var(--linea); margin-right: 6px; vertical-align: 2px; }
+.etq.nueva { background: var(--crea-suave); color: var(--crea); border-color: transparent; }
+
+/* la ventana: charla + columna */
+.ventana { display: grid; grid-template-columns: minmax(0, 1fr) 360px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra); overflow: hidden; min-height: 520px; }
+.ventana.sola { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 860px) { .ventana { grid-template-columns: minmax(0, 1fr); } .col { border-left: 0; border-top: 1px solid var(--linea); } }
+.charla { display: flex; flex-direction: column; min-width: 0; }
+.cab { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--linea); }
+.retrato { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(#e9c86a 0 45%, #f3d9b8 45% 70%, #2b2b2b 70%); flex: none; }
+.cab b { display: block; font-size: 16px; }
+.cab small { color: var(--suave); }
+.cab .esp { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; border: 1.5px solid var(--aviso); color: var(--aviso); background: var(--aviso-suave); font-size: 13px; font-weight: 600; }
+.cab .esp.no { display: none; }
+.msgs { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.yo { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); padding: 8px 14px; border-radius: 16px; max-width: 80%; }
+.ella { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); padding: 10px 14px; border-radius: 14px; max-width: 88%; }
+.ella p + p { margin-top: 6px; }
+.pasos { font-size: 12px; color: var(--tenue); }
+.campo { margin: 0 18px 16px; border: 1px solid var(--linea-fuerte); border-radius: 12px; padding: 10px 12px; color: var(--tenue); font-size: 14px; min-height: 42px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.campo.foco { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(128,128,128,.15); color: var(--texto); }
+.cita { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; background: var(--panel-2); border: 1px solid var(--linea); border-radius: 8px; padding: 2px 8px; color: var(--suave); }
+.cursor { width: 1.5px; height: 18px; background: var(--texto); animation: tit 1s steps(1) infinite; }
+@keyframes tit { 50% { opacity: 0; } }
+
+.renglon { align-self: flex-start; display: flex; gap: 8px; align-items: center; border: 1px solid var(--linea); border-radius: 12px; padding: 8px 12px; font-size: 13.5px; background: var(--panel); max-width: 100%; }
+.renglon small { color: var(--aviso); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.renglon.ok small { color: var(--ok); }
+.renglon .ch { color: var(--crea); }
+
+.col { border-left: 1px solid var(--linea); background: var(--panel-2); padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.col-cab { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 15px; }
+.col-cab .vol { color: var(--suave); font-weight: 400; }
+
+/* la tarjeta */
+.tj { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 12px; display: grid; gap: 10px; transition: border-color .3s; }
+.tj.brilla { border-color: var(--ok); }
+.tj-cab { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.tj-cab .ico { width: 26px; height: 26px; border-radius: 7px; background: var(--hoja-suave); color: var(--hoja); display: grid; place-items: center; font-size: 14px; }
+.tj-cab .estado { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--aviso); display: inline-flex; gap: 6px; align-items: center; }
+.tj-cab .estado.ok { color: var(--ok); }
+.tj-cab .estado.no { color: var(--tenue); }
+.tj-tit { font-weight: 600; font-size: 15px; line-height: 1.35; }
+.tabla-cruda { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 10px 12px; }
+.tabla-cruda div:nth-child(odd) { color: var(--suave); }
+.tabla-cruda div { overflow-wrap: anywhere; }
+
+/* la planilla en palabras */
+.hoja { border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; background: var(--panel); }
+.hoja-cab { display: block;padding: 8px 12px; background: var(--hoja-suave); color: var(--hoja); font-size: 13px; font-weight: 600; }
+.hoja-cab span { color: var(--suave); font-weight: 400; }
+.hoja table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hoja th { text-align: left; font-weight: 500; color: var(--tenue); font-size: 11.5px; padding: 6px 10px 2px; }
+.hoja td { padding: 2px 10px 8px; }
+.hoja td.antes { color: var(--tenue); text-decoration: line-through; font-size: 12px; padding-bottom: 0; }
+.hoja td.nuevo { font-weight: 700; font-size: 15px; }
+.hoja td.igual { color: var(--suave); font-size: 15px; }
+.hoja .fila-antes td { padding-top: 0; }
+.hoja-pie { font-size: 12px; color: var(--tenue); padding: 0 10px 8px; }
+
+.origen { display: flex; gap: 8px; font-size: 13px; color: var(--suave); background: var(--panel-2); border-radius: var(--radio-chico); padding: 8px 10px; }
+.origen q { color: var(--texto); font-style: italic; quotes: "«" "»"; }
+.nota { display: flex; gap: 8px; font-size: 13px; color: var(--suave); }
+.nota .v { color: var(--ok); }
+.tecnico { font-size: 12px; color: var(--tenue); }
+.resultado { font-size: 13px; background: var(--ok-suave); color: var(--ok); border-radius: var(--radio-chico); padding: 8px 10px; display: flex; gap: 8px; align-items: center; }
+.resultado a { color: inherit; margin-left: auto; font-weight: 600; white-space: nowrap; }
+
+.botones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+.botones .izq { margin-right: auto; font-size: 12.5px; color: var(--suave); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-family: inherit; }
+.btn { font: inherit; font-size: 13px; font-weight: 600; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.btn.primario { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.btn.fantasma { border-color: transparent; background: none; color: var(--suave); }
+.btn:disabled { opacity: .5; cursor: default; }
+.giro { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: giro .8s linear infinite; display: inline-block; }
+@keyframes giro { to { transform: rotate(360deg); } }
+
+/* la bandeja de hoy */
+.bandeja-hoy { padding: 18px; display: grid; gap: 12px; align-content: start; }
+.bandeja-hoy .ruta { font-size: 13px; color: var(--suave); }
+.aviso-perdida { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--aviso); background: var(--aviso-suave); border-radius: 8px; padding: 8px 12px; }
+
+.notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.notas div { background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--suave); }
+.notas b { color: var(--texto); display: block; margin-bottom: 2px; }
+.reset { align-self: flex-start; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>Aprobar sin salir de la charla</h1>
+  <p class="intro">Arriba, lo que pasa hoy con una propuesta de Sofía. Abajo, la propuesta: probá los botones de la tarjeta, que cambia de estado ahí mismo.</p>
+
+  <h2><span class="etq">Hoy</span>«Revisar y aprobar» te saca de la charla</h2>
+  <p class="intro">La tarjeta ya muestra todo, pero para aprobar tenés que ir a la bandeja, que ocupa el lugar de la charla. Los datos de la planilla se ven crudos: id, rango y 46355, que es una fecha en el formato interno de Sheets.</p>
+  <div class="ventana">
+    <div class="charla">
+      <div class="cab"><div class="retrato"></div><div><b>Sofía</b><small>Secretaria personal de agenda y mensajes</small></div><span class="esp">✦ 1 te espera</span></div>
+      <div class="msgs">
+        <div class="yo">19 dijo Tornillos M4</div>
+        <div class="pasos">4 pasos · Usó Hq: memoria tema</div>
+        <div class="ella"><p>Listo, dejé para aprobar la carga de <b>Tornillos M4: 0 cajas, 19 sueltas, al 29/11</b>. Si además hay una caja, avisame y lo corrijo.</p></div>
+        <div class="renglon"><span class="ch">✦</span><span>Cargar Tornillos M4 en «Inventario»: 19 sueltas al 29/11</span><small>Te espera</small></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="col-cab"><span class="vol">‹</span>1 te espera</div>
+      <div class="tj">
+        <div class="tj-cab"><span class="ico">▦</span>Propuesta</div>
+        <div class="tj-tit">Cargar Tornillos M4 en «Inventario»: 19 sueltas al 29/11</div>
+        <div class="tabla-cruda"><div>Range</div><div>Estado!F7:H7</div><div>Spreadsheet id</div><div>1AbC…(id de la planilla)</div><div>Values</div><div>0, 19, 46355</div></div>
+        <div class="origen">💬 <div>Ana por Charla, hoy: <q>19 dijo Tornillos M4</q></div></div>
+        <div class="nota"><span class="v">✓</span><span>Fila 7 verificada. Queda 0 cajas y 19 sueltas: tira hasta 18/12/26.</span></div>
+        <div class="tecnico">▸ Google Sheets: update values · detalle técnico</div>
+        <div class="botones"><button class="btn primario" type="button">Revisar y aprobar</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="ventana sola">
+    <div class="bandeja-hoy">
+      <div class="ruta">Bandeja › Cargar Tornillos M4 en «Inventario»</div>
+      <div class="aviso-perdida">⚠ La charla con Sofía se cerró. Para volver: «Abrir en el chat».</div>
+      <div class="tj">
+        <div class="tj-cab"><span class="ico">▦</span>Esperando tu aprobación</div>
+        <div class="tabla-cruda"><div>Range</div><div>Estado!F7:H7</div><div>Spreadsheet id</div><div>1AbC…(id de la planilla)</div><div>Values</div><div>0, 19, 46355</div></div>
+        <div class="botones"><button class="btn" type="button" style="margin-right:auto">Abrir en el chat</button><button class="btn" type="button">Descartar</button><button class="btn primario" type="button">Aprobar y ejecutar</button></div>
+      </div>
+    </div>
+  </div>
+
+  <h2><span class="etq nueva">Propuesta</span>Se aprueba en la tarjeta, y la planilla se lee</h2>
+  <p class="intro">Los botones están en la tarjeta. La tarjeta muestra qué fila cambia, con los nombres de las columnas y lo que había antes. Al aprobar, cambia a «Haciéndolo…» y después a «Hecho», y la charla sigue abierta.</p>
+  <div class="ventana" id="nueva">
+    <div class="charla">
+      <div class="cab"><div class="retrato"></div><div><b>Sofía</b><small>Secretaria personal de agenda y mensajes</small></div><span class="esp" id="esp">✦ 1 te espera</span></div>
+      <div class="msgs" id="msgs">
+        <div class="yo">19 dijo Tornillos M4</div>
+        <div class="pasos">4 pasos · Usó Hq: memoria tema</div>
+        <div class="ella"><p>Listo, dejé para aprobar la carga de <b>Tornillos M4: 0 cajas, 19 sueltas, al 29/11</b>. Si además hay una caja, avisame y lo corrijo.</p>
+          <p><b>Urgente:</b> con 19 alcanza hasta el <b>18/12</b>. Conviene hacer el pedido ya, junto con el de arandelas.</p></div>
+        <div class="renglon" id="renglon"><span class="ch">✦</span><span>Cargar Tornillos M4 en «Inventario»: 19 sueltas al 29/11</span><small id="renglon-est">Te espera</small></div>
+      </div>
+      <div class="campo" id="campo">Escribile a Sofía…</div>
+    </div>
+    <div class="col">
+      <div class="col-cab"><span class="vol">‹</span><span id="col-tit">1 te espera</span></div>
+      <div class="tj" id="tj">
+        <div class="tj-cab"><span class="ico">▦</span>Propuesta · Planilla<span class="estado" id="estado">Te espera</span></div>
+        <div class="tj-tit">Cargar Tornillos M4 en «Inventario»: 19 sueltas al 29/11</div>
+        <div class="hoja">
+          <div class="hoja-cab">▦ Inventario › Estado <span>· fila 7 · Tornillos M4</span></div>
+          <table>
+            <tr><th>Cajas</th><th>Sueltas</th><th>Actualizado</th></tr>
+            <tr class="fila-antes"><td class="antes">1</td><td class="antes">4</td><td class="antes">12/11/2026</td></tr>
+            <tr><td class="nuevo">0</td><td class="nuevo">19</td><td class="nuevo">29/11/2026</td></tr>
+          </table>
+          <div class="hoja-pie">Tachado: lo que dice hoy la planilla.</div>
+        </div>
+        <div class="origen">💬 <div>Ana por Charla, hoy: <q>19 dijo Tornillos M4</q></div></div>
+        <div class="nota"><span class="v">✓</span><span>Fila 7 verificada. Con 19 sueltas alcanza hasta el 18/12/26.</span></div>
+        <div class="tecnico">▸ Google Sheets: update values · detalle técnico (Estado!F7:H7)</div>
+        <div id="resultado"></div>
+        <div class="botones" id="botones">
+          <button class="izq" type="button">Abrir en la bandeja</button>
+          <button class="btn fantasma" type="button" id="b-desc">Descartar</button>
+          <button class="btn" type="button" id="b-corr">Corregir</button>
+          <button class="btn primario" type="button" id="b-ok">Actualizar la planilla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button class="btn reset" type="button" id="reset">Volver a empezar</button>
+
+  <div class="notas">
+    <div><b>Actualizar la planilla</b>Ejecuta lo mismo que «Aprobar» en la bandeja. La tarjeta pasa a «Haciéndolo…» y después a «Hecho», con un enlace a la planilla. El renglón de la charla también queda «Hecho».</div>
+    <div><b>Corregir</b>Te pone en el campo de texto con la propuesta citada, para escribir solo «tiene una caja también». Sofía rehace la propuesta y la vieja queda descartada.</div>
+    <div><b>Descartar</b>Igual que en la bandeja, sin moverte. «Abrir en la bandeja» queda como enlace chico por si querés verla ahí.</div>
+    <div><b>La planilla en palabras</b>Nombre de la planilla y la pestaña, la fila y las columnas con su título. Las fechas de Sheets se ven como fechas. Lo que había antes, si Sofía lo leyó al verificar. El id y el rango, abajo en el detalle técnico.</div>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var inicial = $('nueva').innerHTML;
+  function armar() {
+    $('b-ok').onclick = aprobar;
+    $('b-desc').onclick = descartar;
+    $('b-corr').onclick = corregir;
+  }
+  function cerrarEspera(txt, cls) {
+    $('esp').classList.add('no');
+    $('col-tit').textContent = 'Nada te espera';
+    $('renglon-est').textContent = txt;
+    if (cls) $('renglon').classList.add(cls);
+  }
+  function aprobar() {
+    $('estado').innerHTML = '<span class="giro"></span> Haciéndolo…';
+    $('botones').innerHTML = '';
+    setTimeout(function () {
+      $('estado').textContent = '✓ Hecho'; $('estado').className = 'estado ok';
+      $('tj').classList.add('brilla');
+      $('resultado').innerHTML = '<div class="resultado">✓ Fila 7 actualizada: 0 cajas, 19 sueltas, 29/11/2026.<a href="#" onclick="return false">Abrir la planilla ↗</a></div>';
+      cerrarEspera('Hecho', 'ok');
+    }, 1400);
+  }
+  function descartar() {
+    $('estado').textContent = 'Descartada'; $('estado').className = 'estado no';
+    $('botones').innerHTML = '';
+    $('tj').style.opacity = '.6';
+    cerrarEspera('Descartada');
+  }
+  function corregir() {
+    var c = $('campo');
+    c.className = 'campo foco';
+    c.innerHTML = '<span class="cita">✦ Sobre: Cargar Tornillos M4… ✕</span><span>tiene una caja también</span><span class="cursor"></span>';
+  }
+  $('reset').onclick = function () { $('nueva').innerHTML = inicial; armar(); };
+  armar();
+})();
+</script>
+</body>
+</html>

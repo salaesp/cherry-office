@@ -274,6 +274,16 @@ La lista para `--tools` y `--allowedTools` sale de `HerramientasMCPAgente.lista(
    - Lanza `encargarLibre(id: "accion:<id>", actuar: [herramienta], consigna: "<dueño> aprobó… ejecutá exactamente esto con <herramienta> y estos argumentos… no hagas nada más").
 3. Al terminar: con `alEntregar` de `accion:` la acción pasa a `hecha` (resultado = texto); con `alTerminar` en error, a `error`.
 4. `POST /api/entregas/:id/descartar-accion` deja la acción `descartada` y la entrega `revisada`.
+5. En la charla (y en «Te esperan») la tarjeta de la propuesta (`App.Tarjetas.accion`) se aprueba, se corrige o se descarta
+   ahí mismo, con esas mismas rutas: no hace falta ir a la bandeja (queda el enlace «Abrir en la bandeja»). Después de
+   aprobar, la tarjeta pasa a «Haciéndolo…» y mira `GET /api/acciones?id=` hasta que queda hecha o con error, y muestra el
+   resultado. «Corregir» deja el campo de la charla con «Corregí la propuesta «…»: »; al mandarlo, la propuesta vieja se
+   descarta y el agente la rehace.
+6. Una acción que escribe en una planilla puede traer `planilla: {nombre, hoja, fila, columnas, antes}` en
+   `proponer_accion` (se guarda en la columna `planilla` y viaja en la acción). La tarjeta la muestra como la fila que
+   cambia: «Pastillas mamá › Estado · fila 7», el título de cada columna, lo que dice hoy (tachado) y lo nuevo; en una
+   columna de fecha, el número de serie de Sheets se lee como fecha. Sin `planilla`, usa el rango y los valores del
+   detalle (Columna F, G, H).
 
 ## Conectores (§9, `Conectores.swift`)
 - **Catálogo**: `CatalogoConectores.compartido` guarda en memoria la última detección `[ServidorConector{nombre, prefijo, estado, herramientas}]` y la fecha.

@@ -59,6 +59,13 @@ export type Ejecucion = {
   manual: boolean
 }
 
+/** Una corrida en corto, para las listas (las últimas de cada tarea): cómo salió, cuándo, su charla y el comienzo de lo que
+ *  respondió (o del error). */
+export function ejecucionCorta(e: Ejecucion): Obj {
+  const txt = (e.estado === 'error' ? (e.error ?? '') : e.resultado).replace(/[*#`|>_]/g, '').replace(/\s+/g, ' ').trim()
+  return { id: e.id, estado: e.estado, inicio: iso(e.inicio), sid: e.sid, manual: e.manual, resumen: largo(txt) > 140 ? Array.from(txt).slice(0, 140).join('') + '…' : txt }
+}
+
 export function ejecucionJSON(e: Ejecucion): Obj {
   return {
     id: e.id, tarea: e.tarea, agente: e.agente, programada: iso(e.programada), inicio: iso(e.inicio), estado: e.estado, sid: e.sid,
@@ -150,6 +157,15 @@ export class Ejecuciones {
   }
 
   ultima(oficina: string, tarea: string): Ejecucion | undefined { return this.lista(oficina, tarea, 1)[0] }
+
+  /** Cuántas veces corrió la tarea. */
+  cuenta(oficina: string, tarea: string): number {
+    try {
+      return num(this.db.query('SELECT COUNT(*) AS n FROM ejecuciones WHERE oficina=? AND tarea=?', [oficina, tarea])[0]?.n)
+    } catch {
+      return 0
+    }
+  }
 
   /** La corrida que usa (o usó) esa sesión. */
   porSid(sid: string): Ejecucion | undefined {
@@ -854,11 +870,15 @@ export class TareasRouter implements SubRouter {
 
   private vista(t: TareaProgramada, a: OficinaActiva, ahora: Date): Obj {
     const o = tareaJSON(t, this.sistema)
-    const ult = this.programador.ejecuciones.ultima(a.carpeta, t.id)
+    // las últimas 3 corridas (la primera es la última) y cuántas hubo: la fila de la tarea las muestra con su charla
+    const recientes = this.programador.ejecuciones.lista(a.carpeta, t.id, 3)
+    const ult = recientes[0]
     const sigue = t.activa && a.oficina.agentes.some((x) => x.id === t.agente)
     const prox = sigue ? Programacion.proxima(t, ahora, this.sistema) : undefined
     o.proxima = prox ? Programacion.iso(prox) : null
     o.ultima = ult ? ejecucionJSON(ult) : null
+    o.recientes = recientes.map(ejecucionCorta)
+    o.corridas = recientes.length < 3 ? recientes.length : this.programador.ejecuciones.cuenta(a.carpeta, t.id)
     o.corriendo = this.programador.estaCorriendo(a.carpeta, t.id)
     // única: el instante en que le toca (aunque ya haya pasado), para mostrarlo en la zona que sea
     if (esUnica(t)) {
