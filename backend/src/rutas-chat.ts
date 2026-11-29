@@ -112,11 +112,20 @@ export function rutasChat(d: DepsChat): RutaNucleo {
   const vivos = new Map<string, { sid: string; caja: CajaVivo; cancelacion: Cancelacion }>()
   const claveVivo = (oficina: string, agente: string) => oficina + '\u001f' + agente
 
-  /** `GET /api/chat/vivo?agent=<id>`: la respuesta que se está escribiendo. `{activo:false}` si no hay chat en curso. */
+  /** `GET /api/chat/vivo?agent=<id>`: la respuesta que se está escribiendo. `{activo:false}` si no hay chat en curso.
+   *  Con `&session=<sid>`: lo que va haciendo la corrida de esa conversación, sea un chat, una tarea o un encargo
+   *  (así se mira una tarea mientras corre). */
   function vivo(q: Record<string, string>): Resp {
     const act = oficinas.requerirActiva()
     const agente = q.agent
     if (agente === undefined || !act.oficina.agentes.some((a) => a.id === agente)) return invalido
+    if (q.session !== undefined && q.session !== '') {
+      const c = motor.actividad.porSesion(act.carpeta, q.session)
+      if (!c || c.agente !== agente || !c.estado.vivo) return [200, { activo: false }]
+      const caja = c.estado.vivo
+      return [200, { activo: true, session: q.session, origen: c.estado.origen, version: caja.version,
+        pasos: caja.valor.flatMap((p) => pasoJSON(p, act.carpeta, act.oficina) ?? []) }]
+    }
     const v = vivos.get(claveVivo(act.carpeta, agente))
     if (!v) return [200, { activo: false }]
     return [200, { activo: true, session: v.sid, version: v.caja.version, pasos: v.caja.valor.flatMap((p) => pasoJSON(p, act.carpeta, act.oficina) ?? []) }]
@@ -262,7 +271,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           ganchos?.empezar(carpeta, agente, sid)
           const activa = store.estaActiva(sid)
           // el cartel: fijo arriba («Respondiéndote») y abajo lo que va haciendo en vivo (sin IA)
-          let texto = await motor.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
+          let texto = await motor.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', sid, vivo: enVivo, extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
             async (obs) => (await motor.chat({ agente, mensaje, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
           store.marcarActiva(sid)
           // las citas ([wa:N] → el mensaje real) y lo que sumen otros módulos, antes de guardar y mostrar

@@ -496,7 +496,7 @@ export class Programador implements ProgramadorEntregas {
         store.asegurarSesion(sid, agente, carpeta, true)
         store.agregar(sid, 'u', pedido)
         const activa = store.estaActiva(sid)
-        const t = await motor.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, extra: caja.observador(escritos.observador()) },
+        const t = await motor.actividad.seguir({ oficina: carpeta, agente, origen: p.origen, tarea: p.actividad, sid, extra: caja.observador(escritos.observador()) },
           async (obs) => (await motor.chat({ agente, mensaje: pedido, sid, activa, carpeta, obs, ctx, tokenMCP })).texto)
         store.marcarActiva(sid)
         const guardado = t === '' ? '(sin respuesta)' : t
@@ -646,7 +646,7 @@ export class Programador implements ProgramadorEntregas {
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
         store.agregar(sid, 'u', v.mensaje)
-        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, extra: caja.observador(escritos.observador()) },
+        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, sid, extra: caja.observador(escritos.observador()) },
           (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         const guardado = res.texto === '' ? '(sin respuesta)' : res.texto
