@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { AvisosPush, ClavesVapid, cifrar, enSilencio, queAvisar, varios } from '../../src/push.js'
+import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, queAvisar, varios, type Mensaje } from '../../src/push.js'
 
 const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, n: number) =>
   createHmac('sha256', createHmac('sha256', sal).update(ikm).digest()).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, n)
@@ -166,6 +166,55 @@ describe('push', () => {
     const otra = queAvisar({ teEsperan: 1 }, nombre, { preguntas: [{ id: 1, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '?', opciones: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }] }] })
     expect(otra.get('pregunta:1')!.botones!.map((b) => b.titulo)).toEqual(['a', 'b'])
     expect(otra.has('esperan:0')).toBe(false)
+  })
+
+  test('cada aviso va en su canal (los de Android): te necesitan, entregas, respuestas, avance', () => {
+    const m = queAvisar({
+      avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'marce', texto: 'Listo' }, { id: 'a2', tipo: 'tarea', agente: 'marce', texto: 'Hecho' },
+        { id: 'propuestas', tipo: 'propuestas', agente: '', texto: 'Hay 3 propuestas de la biblioteca para revisar' }],
+      permisos: [{ id: 'p9', agente: 'nico', herramienta: 'Bash' }], teEsperan: 1, entregasSinRevisar: 2,
+    }, (id) => id)
+    expect(Object.fromEntries([...m].map(([k, x]) => [k, x.canal]))).toEqual({
+      'aviso:a1:Listo': 'respuestas', 'aviso:a2:Hecho': 'avance', 'aviso:propuestas:Hay 3 propuestas de la biblioteca para revisar': 'avance',
+      'permiso:p9': 'necesitan', 'esperan:1': 'necesitan', 'entregas:2': 'entregas' })
+    expect(m.get('aviso:propuestas:Hay 3 propuestas de la biblioteca para revisar')!.cuenta).toBe(3)
+    // varios juntos: en el canal del más urgente
+    expect(varios([...m.values()]).canal).toBe('necesitan')
+    expect(varios([m.get('aviso:a1:Listo')!, m.get('aviso:a2:Hecho')!]).canal).toBe('respuestas')
+  })
+
+  test('un resumen que cuenta suena solo si sube; lo que cambió sin contar se reemplaza callado', () => {
+    const msj = (tag: string, extra: Partial<Mensaje> = {}): Mensaje => ({ titulo: tag, texto: '', url: '', tag, ...extra })
+    const mapa = (xs: [string, Mensaje][]) => new Map(xs)
+    const antes = mapa([['esperan:3', msj('esperan', { cuenta: 3 })], ['aviso:a1:viejo', msj('aviso-a1')]])
+    // baja: nada; el texto de a1 cambió: callado; algo nuevo: suena
+    expect(cambios(antes, mapa([['esperan:2', msj('esperan', { cuenta: 2 })], ['aviso:a1:nuevo', msj('aviso-a1')], ['permiso:p1', msj('permiso-p1')]])))
+      .toEqual([msj('aviso-a1', { actualiza: true }), msj('permiso-p1')])
+    // sube: suena
+    expect(cambios(antes, mapa([['esperan:4', msj('esperan', { cuenta: 4 })]]))).toEqual([msj('esperan', { cuenta: 4 })])
+    // se había ido y vuelve: suena
+    expect(cambios(mapa([]), mapa([['esperan:1', msj('esperan', { cuenta: 1 })]]))).toHaveLength(1)
+  })
+
+  test('al mirar: la cuenta que baja no se manda, y la cuenta no viaja al teléfono', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    let act: object = { avisos: [], permisos: [], teEsperan: 0 }
+    const router = { handle: async () => ({ status: 200, json: Buffer.from(JSON.stringify(act)) }) }
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, fetch: async () => { throw new Error('no va por la red') } })
+    push.suscribir({ nativo: { id: 'abcd1234-ef' } })
+    push.parar()
+    await push.mirar()
+    await push.mirar()
+    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 2 }
+    expect(await push.mirar()).toBe(1)
+    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 1 }
+    expect(await push.mirar()).toBe(0)
+    const r = await push.esperar('abcd1234-ef', '0', push.epoca, 0) as { mensajes: Mensaje[] }
+    expect(r.mensajes).toHaveLength(1)
+    expect(r.mensajes[0]).toMatchObject({ tag: 'entregas', canal: 'entregas' })
+    expect(r.mensajes[0]!.cuenta).toBeUndefined()
+    push.desuscribir('nativo:abcd1234-ef')
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 
   test('varios juntos: un renglón por cada uno, con quién y qué', () => {

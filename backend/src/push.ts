@@ -92,6 +92,20 @@ export type Mensaje = {
   lista?: { quien: string; que: string }[]
   botones?: Boton[]
   permiso?: string; acciones?: boolean
+  /** de qué clase es: la app de Android lo pone en ese canal, que se filtra desde los ajustes del teléfono */
+  canal?: Canal
+  /** lo mismo que ya se avisó (mismo `tag`), cambiado: se reemplaza sin volver a sonar */
+  actualiza?: boolean
+  /** cuántas cosas cuenta un resumen («3 entregas para revisar»): si baja, no se vuelve a avisar. No se manda. */
+  cuenta?: number
+}
+/** Los canales de avisos de la app de Android (AvisosNativos.kt), de más a menos urgente. */
+export const canales = ['necesitan', 'entregas', 'respuestas', 'avance'] as const
+export type Canal = typeof canales[number]
+/** El canal de cada tipo de aviso guardado o calculado (avisos.ts). */
+const canalDe: Record<string, Canal> = {
+  respuesta: 'respuestas', error: 'respuestas', tarea: 'avance', reunion: 'necesitan', flujo: 'necesitan',
+  skill: 'avance', propuestas: 'avance', pendiente: 'avance',
 }
 /** Lo que hace falta además de la actividad para armar avisos de a uno. */
 export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined }
@@ -138,7 +152,10 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     else if (tipo === 'skill') m = { titulo: `${quien} propone una skill`, texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'propuestas' || tipo === 'pendiente') m = { titulo: 'Pendientes para vos', texto, url: `${base}/bandeja/hoy` }
     // «espera» (entre agentes) no se avisa al celular: no te toca a vos
-    if (m) out.set(`aviso:${id}:${texto}`, { ...m, tag: `aviso-${id}`, ...(ag ? { agente: agente(ag) } : {}) })
+    // un aviso calculado que cuenta («Hay 3 propuestas…») lleva la cuenta, para no volver a sonar cuando baja
+    const n = tipo === 'propuestas' ? /\d+/.exec(texto) : null
+    if (m) out.set(`aviso:${id}:${texto}`, { ...m, tag: `aviso-${id}`, canal: canalDe[tipo] ?? 'avance', ...(n ? { cuenta: Number(n[0]) } : {}),
+      ...(ag ? { agente: agente(ag) } : {}) })
   }
   for (const p of (Array.isArray(act.permisos) ? act.permisos : []) as Obj[]) {
     const id = String(p.id ?? '')
@@ -149,7 +166,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     // en palabras lo que quiere hacer; el comando o la ruta, aparte
     const texto = (str(p.descripcion) || str(p.herramienta)).slice(0, 300)
     out.set(`permiso:${id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} necesita tu permiso`, texto, ...(detalle ? { detalle } : {}),
-      url: `${base}/bandeja/hoy`, tag: `permiso-${id}`, ...(ag ? { agente: agente(ag) } : {}),
+      url: `${base}/bandeja/hoy`, tag: `permiso-${id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
       botones: [{ id: 'una_vez', titulo: 'Una vez', fuerte: true }, { id: 'siempre', titulo: 'Siempre' }, { id: 'rechazar', titulo: 'No' }],
       permiso: id, acciones: true })
   }
@@ -160,28 +177,28 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     // hasta tres botones (lo que deja Android); con más opciones, las primeras dos y el resto tocando el aviso
     const visibles = ops.length <= 3 ? ops : ops.slice(0, 2)
     out.set(`pregunta:${t.id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} te pregunta`, texto: String(t.texto ?? '').slice(0, 300),
-      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, ...(ag ? { agente: agente(ag) } : {}),
+      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
       botones: visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })) })
   }
   const esperan = (Number(act.teEsperan) || 0) - preguntas.length
-  if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan' })
+  if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan', canal: 'necesitan', cuenta: esperan })
   // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
   for (const e of lista) {
     const ag = String(e.agente ?? '')
     out.set(`entrega:${e.id}`, { titulo: `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
-      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: `entrega-${e.id}`, ...(ag ? { agente: agente(ag) } : {}),
+      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: `entrega-${e.id}`, canal: 'entregas', ...(ag ? { agente: agente(ag) } : {}),
       botones: [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }] })
   }
   const entregas = (Number(act.entregasSinRevisar) || 0) - lista.length
-  if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega para revisar' : `${entregas} entregas para revisar`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas' })
+  if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega para revisar' : `${entregas} entregas para revisar`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas', canal: 'entregas', cuenta: entregas })
   return out
 }
 
 export class AvisosPush {
   private claves?: ClavesVapid
   private subs: Guardada[] = []
-  private visto?: Set<string>
+  private visto?: Map<string, Mensaje>
   private timer?: NodeJS.Timeout
   private mirando = false
   private colas = new Map<string, Cola>()
@@ -261,7 +278,7 @@ export class AvisosPush {
   async probar(endpoint: unknown): Promise<Obj> {
     const s = this.subs.find((x) => x.endpoint === endpoint)
     if (!s) throw new ErrorAPI(404, 'Este teléfono no está anotado para avisos.')
-    const r = await this.enviar(s, { titulo: 'Avisos prendidos', texto: 'Así te va a avisar la Oficina cuando algo te espere.', url: '/?movil=1#/bandeja/hoy', tag: 'prueba' })
+    const r = await this.enviar(s, { titulo: 'Avisos prendidos', texto: 'Así te va a avisar la Oficina cuando algo te espere.', url: '/?movil=1#/bandeja/hoy', tag: 'prueba', canal: 'necesitan' })
     if (r !== true) throw new ErrorAPI(502, `El servicio de avisos del teléfono no lo aceptó (${r}).`)
     return { ok: true }
   }
@@ -290,15 +307,16 @@ export class AvisosPush {
       const act = JSON.parse(r.json.toString('utf8')) as Obj
       const items = queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color })
       const antes = this.visto
-      this.visto = new Set(items.keys())
+      this.visto = items
       if (!antes) return 0
-      const nuevos = [...items].filter(([k]) => !antes.has(k)).map(([, m]) => m)
+      const nuevos = cambios(antes, items)
       if (!nuevos.length) return 0
       const ahora = new Date()
+      // de a uno; varios que suenan juntos se agrupan en uno solo para no llenar la pantalla
+      const suenan = nuevos.filter((m) => !m.actualiza), callados = nuevos.filter((m) => m.actualiza)
+      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _, ...m }) => m)
       for (const s of [...this.subs]) {
         if (enSilencio(s.silencio, ahora)) continue
-        // de a uno; varios juntos se agrupan en uno solo para no llenar la pantalla
-        const lista = nuevos.length > 3 ? [varios(nuevos)] : nuevos
         for (const m of lista) await this.enviar(s, m)
       }
       return nuevos.length
@@ -449,6 +467,24 @@ export class AvisosPush {
   }
 }
 
+/**
+ * Lo que hay que mandar entre una mirada y la siguiente. Lo nuevo suena. Lo que ya se había avisado y cambió (mismo `tag`)
+ * se reemplaza sin sonar; un resumen que cuenta («Te esperan en la Bandeja», «3 entregas para revisar») suena solo si la
+ * cuenta sube, y si baja no se manda (antes cada cambio de número era un aviso nuevo que volvía a sonar).
+ */
+export function cambios(antes: Map<string, Mensaje>, ahora: Map<string, Mensaje>): Mensaje[] {
+  const porTag = new Map([...antes.values()].map((m) => [m.tag, m]))
+  const out: Mensaje[] = []
+  for (const [k, m] of ahora) {
+    if (antes.has(k)) continue
+    const previo = porTag.get(m.tag)
+    if (!previo) out.push(m)
+    else if (m.cuenta !== undefined && previo.cuenta !== undefined) { if (m.cuenta > previo.cuenta) out.push(m) }
+    else out.push({ ...m, actualiza: true })
+  }
+  return out
+}
+
 /** Más de tres cosas juntas: un solo aviso, con un renglón por cada una (quién y qué). */
 export function varios(ms: Mensaje[]): Mensaje {
   const lista = ms.slice(0, 6).map((m) => {
@@ -456,8 +492,10 @@ export function varios(ms: Mensaje[]): Mensaje {
     const que = quien && m.titulo.startsWith(quien + ' ') ? m.titulo.slice(quien.length + 1) : m.titulo
     return { quien, que }
   })
+  // en el canal del más urgente de los que junta
+  const canal = canales.find((c) => ms.some((m) => (m.canal ?? 'necesitan') === c)) ?? 'necesitan'
   return { titulo: `${ms.length} cosas te esperan`, texto: ms.map((m) => m.titulo).slice(0, 4).join(' · '), lista,
-    url: '/?movil=1#/bandeja/hoy', tag: 'varios', botones: [] }
+    url: '/?movil=1#/bandeja/hoy', tag: 'varios', canal, botones: [] }
 }
 
 export class PushRouter implements SubRouter {

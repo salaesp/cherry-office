@@ -130,7 +130,23 @@ class AvisosNativos : Service() {
 
     companion object {
         const val CANAL_FIJO = "conexion"
-        const val CANAL_AVISOS = "avisos"
+        /** el canal único de antes: se borra al crear los de ahora */
+        private const val CANAL_VIEJO = "avisos"
+
+        /**
+         * Un canal por clase de aviso, con el mismo id que el `canal` que manda la oficina (backend/src/push.ts, `canales`), para
+         * que cada uno se silencie o se apague desde los ajustes de avisos de la app. La importancia de acá es la de arranque:
+         * después la decide la persona en Ajustes, y Android ya no deja que la app la cambie.
+         */
+        private data class Canal(val id: String, val nombre: String, val descripcion: String, val importancia: Int)
+        private val CANALES = listOf(
+            Canal("necesitan", "Te necesitan", "Permisos, preguntas, reuniones y flujos que esperan tu respuesta", NotificationManager.IMPORTANCE_HIGH),
+            Canal("entregas", "Entregas", "Trabajos que te dejaron para revisar", NotificationManager.IMPORTANCE_DEFAULT),
+            Canal("respuestas", "Respuestas", "Cuando un agente te responde o no pudo responder", NotificationManager.IMPORTANCE_DEFAULT),
+            Canal("avance", "Avance", "Tareas terminadas, skills y propuestas: sin sonido", NotificationManager.IMPORTANCE_LOW),
+        )
+        /** sin canal (una oficina sin actualizar) o con uno que esta app no conoce: como antes, en el más urgente */
+        private const val CANAL_POR_DEFECTO = "necesitan"
         const val ID_FIJO = 1
         const val ID_AVISO = 2
         private const val GRACIA = 120_000L
@@ -151,8 +167,8 @@ class AvisosNativos : Service() {
         fun crearCanales(ctx: Context) {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CANAL_AVISOS, "Avisos de la oficina", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "Permisos, preguntas, entregas y respuestas que te esperan" })
+            nm.deleteNotificationChannel(CANAL_VIEJO)
+            for (c in CANALES) nm.createNotificationChannel(NotificationChannel(c.id, c.nombre, c.importancia).apply { description = c.descripcion })
             nm.createNotificationChannel(NotificationChannel(CANAL_FIJO, "Conexión con la oficina", NotificationManager.IMPORTANCE_MIN)
                 .apply { description = "El aviso fijo que Android pide mientras la app espera avisos. Se puede silenciar." })
         }
@@ -163,12 +179,17 @@ class AvisosNativos : Service() {
             val titulo = m.optString("titulo").ifBlank { "Oficina" }
             val detalle = m.optString("detalle")
             val texto = listOf(m.optString("texto"), detalle).filter { it.isNotBlank() }.joinToString("\n")
-            val b = NotificationCompat.Builder(ctx, CANAL_AVISOS)
+            // lo mismo que ya se avisó, cambiado: si sigue en pantalla se reemplaza sin sonar; si ya lo sacaste, no vuelve
+            val actualiza = error == null && m.optBoolean("actualiza")
+            if (actualiza && !visible(ctx, tag)) return
+            val canal = m.optString("canal").takeIf { id -> CANALES.any { it.id == id } } ?: CANAL_POR_DEFECTO
+            val b = NotificationCompat.Builder(ctx, canal)
                 .setSmallIcon(R.drawable.ic_aviso)
                 .setContentTitle(titulo)
                 .setContentText(error ?: texto)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(error != null)
+                .setOnlyAlertOnce(error != null || actualiza)
+                .setSilent(actualiza)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setContentIntent(abrirApp(ctx, ruta, tag.hashCode()))
@@ -203,6 +224,10 @@ class AvisosNativos : Service() {
             }
             notificar(ctx, tag, ID_AVISO, b.build())
         }
+
+        private fun visible(ctx: Context, tag: String): Boolean = try {
+            ctx.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && it.id == ID_AVISO }
+        } catch (_: Exception) { false }
 
         /** Círculo con la inicial del agente, en su color (el de su ropa); si no viene color, el gris de la oficina. */
         private fun cara(nombre: String, color: String): android.graphics.Bitmap? {
