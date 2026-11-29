@@ -472,7 +472,7 @@
         App.aviso('Anotado: quien lo esperaba ya puede seguir.');
       }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
     } }, 'Ya lo hice');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* una fila por pendiente: el qué como título, de quién depende y en qué quedó como bajada, UN botón principal y el resto en «⋯» */

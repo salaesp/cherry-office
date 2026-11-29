@@ -56,6 +56,8 @@ App.Permisos = (function () {
   }
   function queQuiere(p) {
     if (QUE[p.herramienta]) return QUE[p.herramienta];
+    if (p.herramienta === 'mcp__hq__api') return 'Quiere usar un secreto';
+    if (p.herramienta === 'mcp__hq__comando') return 'Quiere correr un comando con un secreto';
     return 'Quiere usar ' + App.humano.herramienta(p.herramienta);
   }
 
@@ -176,8 +178,7 @@ App.Permisos = (function () {
         if (alGuardar) alGuardar(elegido);
       }).catch(function (e) { guardar.disabled = false; err.textContent = e.message; });
     } }, primeraVez ? 'Empezar' : 'Guardar');
-    if (!primeraVez) hj.pie.appendChild(h('button.btn', { onclick: hj.cerrar }, 'Cancelar'));
-    hj.pie.appendChild(guardar);
+    App.add(hj.pie, primeraVez ? null : App.boton.cancelar(hj), App.boton.principal(guardar));
   }
 
   /** Ajustes › Permisos de los agentes: la misma pregunta y las dos opciones, que se guardan al tocarlas (con «Deshacer»).

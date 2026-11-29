@@ -394,7 +394,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     let reglas: string[] | undefined
     if (dec === 'siempre') {
       if (p.reglas.length === 0) return [400, { error: 'Esto solo se puede permitir una vez.' }]
-      reglas = oficinas.agregarReglas(p.agente, p.reglas)
+      if (!vivos.guardarPropio(act.carpeta, p.id)) reglas = oficinas.agregarReglas(p.agente, p.reglas)
     }
     if (!vivos.responder(act.carpeta, p.id, dec)) return [404, { error: 'Ese pedido de permiso ya no está (venció o el chat terminó).' }]
     log.info(`permiso agente=${p.agente} herramienta=${p.herramienta} respuesta=${dec}`)

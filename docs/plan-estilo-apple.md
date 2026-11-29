@@ -38,18 +38,40 @@ la Oficina.
 - **Títulos grandes** en las pantallas de primer nivel (Charlas, Archivos, Trabajo, Hoy) y en Ajustes.
 - **«‹ Lista» para volver:** lo que se abre desde una lista (una charla, la biblioteca, una entrega) tiene arriba a la
   izquierda la flecha con el nombre de la lista, en lugar de la × a la derecha (`App.botonAtrasMovil`,
-  `App.Nav.listaPadre`). En la charla es solo la flecha, como en Mensajes; en sus detalles, «‹ Charla».
+  `App.Nav.listaPadre`). En la charla es solo la flecha, como en Mensajes; en sus detalles, «‹ Charla». Es un solo
+  botón en toda la app: los «‹ Algo» dentro de un panel (`App.botonVolver`: Actividad → «‹ Bandeja», una corrida →
+  «‹ Trabajo», una carpeta → «‹ carpeta de arriba») y el detalle de la Biblioteca o de un tema de la memoria
+  (`App.volverEnBarra`, en la barra del panel, no dentro del contenido) se ven igual.
+- **El Atrás del sistema hace lo mismo que «‹»:** las pantallas de adentro de una hoja (`hj.empujar`) y de un panel sin
+  ruta propia (`App.subvista`, p. ej. Actividad) se anotan en el historial. Nunca cierra todo ni sale de la app desde
+  una pantalla que tiene «‹».
 - **Listas agrupadas** (insetGrouped): filas blancas en cajas redondeadas sobre gris, separadores finos que empiezan
   después de la cara y flechita en lo que lleva a otra pantalla. Charlas, Archivos, Reuniones y la lista de Ajustes.
-- **Hojas que suben desde abajo** con agarradera, título centrado, × en un círculo gris y botones grandes.
+- **Hojas que suben desde abajo** con una sola barra, como en iOS: [izquierda] título [derecha]. Sin agarradera ni ×
+  (sobraban: hacían lo mismo que el gesto y que el botón del pie). Cada hoja marca sus botones con rol y `App.hoja` los
+  pone en la barra en el celular y en el pie en la compu:
+  - `App.boton.cancelar(hj)` → izquierda («Cancelar»);
+  - `App.boton.principal(btn)` → derecha, en negrita (Guardar, Crear, Empezar…);
+  - `App.boton.listo(hj)` / `App.boton.cerrar(hj)` → derecha como «Listo» si está solo, o izquierda como «Cerrar» si
+    hay una acción principal;
+  - sin ninguno, «Listo» a la derecha (`op.salida: 'cancelar'` pone «Cancelar» a la izquierda, para hojas de elegir).
+  Lo demás del pie (Copiar, Descargar, «Nueva regla») queda abajo. Bajar con el dedo un formulario con algo escrito
+  pregunta «¿Descartar los cambios?».
+- **Pantallas de adentro de una hoja** (`hj.empujar({titulo})`, o `App.empujar(padre, op)` cuando no se sabe si el padre
+  es una hoja): entran desde la derecha con «‹ Anterior» en la misma barra, y se anotan en el historial. Ajustes usa esto
+  para cada sección; también Tu perfil (desde General), el historial de la secretaría, WhatsApp (leer un número, un
+  chat), la memoria de la secretaría, borrar un departamento, editar una tarea y «Pedir cambios» en Revisar. En una
+  pantalla de adentro no hay Cancelar ni Listo propio: «‹» es la salida, y a la derecha va su acción o el «Listo» de la
+  hoja. En la compu `empujar` abre una hoja encima, como siempre.
 - **Menús como hojas de acciones:** suben desde abajo sobre un velo, con «Cancelar» aparte (`App.emergente`).
 - **Alertas centradas** con los botones como renglones separados por líneas finas (Cancelar a la izquierda).
 
 ## Dónde está
 - `oficina/ui/apple.css`: toda la capa visual. Va última en `index.html` y retoca piezas de los otros CSS sin cambiarles
   la forma; si algo se ve raro, empezar por acá.
-- `oficina/ui/base.js`: clase de plataforma (`so-mac`/`so-win`), hojas con agarradera y `op.clase`, alertas,
-  hojas de acciones, `App.botonAtrasMovil`, `App.grupoForm` y el ícono `redactar`.
+- `oficina/ui/base.js`: clase de plataforma (`so-mac`/`so-win`), hojas (barra de iOS, `App.boton`, `hj.empujar`,
+  `App.empujar`) y `op.clase`, alertas, hojas de acciones, `App.botonAtrasMovil`, `App.botonVolver`,
+  `App.volverEnBarra`, `App.subvista`, `App.grupoForm` y el ícono `redactar`.
 - `oficina/ui/app.js`: barra de la ventana con cerrar y ‹ ›; Ajustes › General con guardado solo.
 - `oficina/ui/nav.js`: `listaPadre()` y el título grande con «redactar» de Charlas en el celular.
 - `oficina/ui/agente.js`: «‹» en la cabecera de la charla y «‹ Charla» en sus detalles (celular).
@@ -81,7 +103,8 @@ Revisados con el usuario en tres vueltas. Lo implementado:
 ## Gestos del celular (`oficina/ui/gestos.js`)
 Los de iOS, que en la app instalada no da el navegador. Cada gesto aprieta el mismo botón que se tocaría a mano.
 - **Volver:** deslizar a la derecha (desde el borde o desde cualquier parte de una pantalla con «‹»). La pantalla sigue
-  al dedo y deja ver la de atrás: la lista debajo de una charla, la charla debajo de sus detalles, la lista de Ajustes.
+  al dedo y deja ver la de atrás: la lista debajo de una charla, la charla debajo de sus detalles, la pantalla anterior
+  de una hoja (la lista de Ajustes debajo de una sección).
 - **Cambiar de costado:** el día de la Agenda, Agenda | Todo, Personas | Reuniones y, pasado el borde, la sección vecina
   de la barra de abajo (Bandeja · Charlas · Trabajo).
 - **Cerrar:** deslizar hacia abajo una hoja (desde su barra, o desde el contenido si está arriba de todo) o un menú.

@@ -107,7 +107,7 @@ App.Compartir = (function () {
       campo,
       agentes.length ? h('div.etiqueta-campo', { style: { marginTop: '14px' } }, 'Mandárselo a…') : h('p.ayuda', 'Todavía no hay nadie en la oficina.'),
       personas, err);
-    App.add(hj.pie, h('button.btn.fantasma', { onclick: function () { borrar(); hj.cerrar(); } }, 'Descartar'), h('span', { style: { flex: 1 } }), btnBib);
+    App.add(hj.pie, App.boton.cancelar(hj, 'Descartar', function () { borrar(); hj.cerrar(); }), h('span', { style: { flex: 1 } }), btnBib);
   }
 
   return { abrir: abrir };

@@ -322,7 +322,7 @@
         h('div.fila-campo', h('label.etiqueta-campo', 'Departamento'), h('div.ayuda', 'Dónde se sienta en la oficina.'), dep), estado, err);
       App.add(hj.pie, App.acciones(
         [h('button.btn.fantasma', { onclick: function () { paso2({ departamento: dep.valor(), brief: desc.value.trim() }); } }, 'Completar a mano')],
-        [h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), pedir]));
+        [App.boton.cancelar(hj), App.boton.principal(pedir)]));
       function borrador() {
         err.textContent = '';
         if (desc.value.trim().length < 8) { err.textContent = 'Contá un poco más qué necesitás.'; desc.focus(); return; }
@@ -348,7 +348,7 @@
             }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; ok.textContent = 'Contratar'; });
           }
         }, 'Contratar');
-        App.add(App.vaciar(hj.pie), App.acciones(null, [h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok]));
+        App.add(App.vaciar(hj.pie), App.acciones(null, [App.boton.cancelar(hj), App.boton.principal(ok)]));
       }
     }
   };

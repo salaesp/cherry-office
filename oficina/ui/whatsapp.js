@@ -22,7 +22,7 @@
     var hj = crear({ titulo: 'WhatsApp', ancho: 720, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
     var cont = h('div'), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
-    if (!hj.enVentana) App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
     App.add(cont, App.cargando('Mirando la conexión con WhatsApp…'));
 
     function cargar() {
@@ -259,7 +259,7 @@
 
     /* Agregar por número a alguien que todavía no aparece en la lista */
     function agregarNumero(numero) {
-      var hj2 = App.hoja({ titulo: 'Leer un número', ancho: 420 });
+      var hj2 = App.empujar(hj, { titulo: 'Leer un número', ancho: 420 });
       var num = h('input.campo', { value: numero, inputmode: 'tel', placeholder: '+54 9 11 5555-1234' });
       var nom = h('input.campo', { placeholder: 'Nombre (p. ej. Mamá)' });
       var err2 = h('div.error-txt');
@@ -273,7 +273,7 @@
       App.add(hj2.cuerpo, h('label.etiqueta-campo', 'Número, con el código de país'), num,
         h('label.etiqueta-campo', { style: { marginTop: '12px' } }, 'Nombre'), nom,
         h('div.ajuste-ayuda', { style: { marginTop: '4px' } }, 'Es el que ven los agentes.'), err2);
-      App.add(hj2.pie, h('button.btn', { onclick: hj2.cerrar }, 'Cancelar'), ok);
+      App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
       setTimeout(function () { nom.focus(); }, 0);
     }
 
@@ -371,7 +371,7 @@
     }
 
     function hojaChat(titulo, c, boton, alGuardar) {
-      var hj2 = App.hoja({ titulo: titulo, ancho: 440 });
+      var hj2 = App.empujar(hj, { titulo: titulo, ancho: 440 });
       var personas = c.grupo && c.elegido ? selectorPersonas(c) : null;
       var nom = h('input.campo', { value: c.nombreElegido || c.agenda || '', placeholder: c.pista || 'Mamá' });
       var nota = h('textarea.campo', { rows: 3, placeholder: 'Opcional. Por ejemplo: es mi mamá, tiene turnos médicos seguido y me avisa por acá.' });
@@ -390,7 +390,7 @@
         c.grupo && !c.elegido ? h('div.ajuste-ayuda', { style: { marginTop: '8px' } }, 'Es un grupo: se leen los mensajes de todos los que escriban ahí. Después de elegirlo, podés quedarte solo con algunas personas.') : null,
         personas ? personas.el : null,
         err2);
-      App.add(hj2.pie, h('button.btn', { onclick: hj2.cerrar }, 'Cancelar'), ok);
+      App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
     }
     function ruta(c) { return '/api/whatsapp/chats/' + encodeURIComponent(c.jid); }
     function elegir(c) {

@@ -360,7 +360,8 @@ App.Revisar = (function () {
       else if (t === 'imagen') pintarVista();
     }
     function mandar() {
-      var h2 = App.hoja({ titulo: 'Pedir cambios a ' + (op.nombreAgente || 'el agente'), ancho: 520 });
+      /* en el celular, una pantalla de adentro de Revisar (con «‹»); en la compu, una hoja encima */
+      var h2 = App.empujar(hj, { titulo: 'Pedir cambios a ' + (op.nombreAgente || 'el agente'), ancho: 520 });
       var txt = h('textarea.campo', { rows: 3, maxlength: 4000, placeholder: 'Algo más, en general (opcional).' });
       var err = h('div.error-txt');
       App.add(h2.cuerpo,
@@ -378,7 +379,7 @@ App.Revisar = (function () {
           if (op.alCambios) op.alCambios();
         }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
       } }, 'Pedir cambios');
-      App.add(h2.pie, h('button.btn', { onclick: h2.cerrar }, 'Volver'), ok);
+      App.add(h2.pie, App.boton.cancelar(h2, 'Volver'), App.boton.principal(ok));
       setTimeout(function () { txt.focus(); }, 30);
     }
 
@@ -387,13 +388,13 @@ App.Revisar = (function () {
       var v = estado.vista, izq = [], der = [];
       if (App.nativo.hay && v && v.ruta) izq.push(h('button.btn', { onclick: function () { App.nativo.abrir(v.ruta); } }, App.icono('abrir'), 'Abrir con otra app'));
       if (estado.retoques && puedeRetocar) izq.push(h('button.btn.fantasma', { title: 'Vuelve el archivo a como estaba antes del último retoque', onclick: deshacer }, 'Deshacer retoque'));
-      der.push(h('button.btn', { onclick: hj.cerrar }, 'Cerrar'));
+      der.push(App.boton.cerrar(hj));
       if (puedeCambiar) {
         var n = estado.notas.length;
         der.push(h('button.btn' + (n ? '.primario' : ''), { onclick: mandar }, n ? 'Pedir cambios (' + n + ')' : 'Pedir cambios'));
       }
       var listo = op.listo && op.listo();
-      if (listo && !estado.notas.length) der.push(h('button.btn.primario', { onclick: function () { hj.cerrar(); listo(); } }, 'Listo'));
+      if (listo && !estado.notas.length) der.push(App.boton.principal(h('button.btn.primario', { onclick: function () { hj.cerrar(); listo(); } }, 'Listo')));
       App.add(App.vaciar(hj.pie), App.acciones(izq, der));
     }
 

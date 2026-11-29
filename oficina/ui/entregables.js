@@ -639,7 +639,7 @@ App.Entregables = (function () {
         else { App.aviso(msg); verEntrega(e.id); }
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
     } }, yListo ? 'Guardar y marcar listo' : 'Guardar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* ---------------- pedir cambios (E4) ---------------- */
@@ -660,7 +660,7 @@ App.Entregables = (function () {
         if (alListo) alListo(); else verEntrega(e.id);
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
     } }, 'Pedir cambios');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* mientras el agente hace los cambios, se vuelve a leer la entrega cada 3 s; al terminar se muestra la versión nueva */

@@ -104,7 +104,7 @@
       h('div.fila-campo', h('label.etiqueta-campo', 'Cómo sigue'), h('div.ayuda', 'Se abre la charla con tu secretaría: le contás cómo trabajás, de a poco o pegando un texto, y te propone departamentos, agentes y flujos. No se crea nada hasta que lo apruebes.')),
       c.donde, err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Empezar a charlar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = '';
       if (!c.nombre.value.trim()) { err.textContent = 'Ponele un nombre a la oficina.'; c.nombre.focus(); return; }
@@ -141,7 +141,7 @@
       h('div.fila-campo', h('label.etiqueta-campo', 'Departamentos'), lista, sug, h('div.ayuda', 'Cada departamento es una sala del edificio. Podés cambiarlos después.')),
       c.campoSecretaria, c.donde, err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Crear oficina');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = '';
       if (!c.nombre.value.trim()) { err.textContent = 'Ponele un nombre a la oficina.'; c.nombre.focus(); return; }
@@ -199,7 +199,7 @@
       h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.'),
       err);
     var btn = h('button.btn.primario', { onclick: enviar }, 'Exportar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
       err.textContent = ''; btn.disabled = true; btn.textContent = 'Exportando…';
       api.post('/api/oficina/exportar', { destino: destino || undefined }).then(function (r) {
@@ -219,7 +219,7 @@
       omitidos.length ? h('div.ayuda', { style: { marginTop: '10px' } }, omitidos.join(' ')) : null,
       avisosLista(r.avisos));
     if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
-    App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    App.add(hj.pie, App.boton.listo(hj));
   }
 
   function avisosLista(avisos) {
@@ -241,7 +241,7 @@
         if (r.avisos && r.avisos.length) {
           var hj = App.hoja({ titulo: 'Oficina importada', ancho: 520 });
           App.add(hj.cuerpo, h('p', { style: { marginTop: 0 } }, '«' + r.oficina.nombre + '» quedó en ' + r.carpeta + '.'), avisosLista(r.avisos));
-          App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+          App.add(hj.pie, App.boton.listo(hj));
         } else {
           App.aviso('Oficina importada: «' + r.oficina.nombre + '».');
         }
@@ -365,7 +365,8 @@
         extra: [
           App.Uso ? App.Uso.boton() : null,
           h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
-          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'))
+          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
+            App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
       });
       dom.app = h('div.app.en-oficina', riel,
@@ -480,7 +481,7 @@
 
   /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, en una hoja */
   function otraOficina() {
-    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true });
+    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true, salida: 'cancelar' });
     App.add(hj.cuerpo, opcionesOficina().map(function (o) {
       return h('button.opcion', { onclick: function () { hj.cerrar(); o.accion(); } }, App.icono(o.icono), h('div', h('b', o.texto), h('span', o.bajada)));
     }));
@@ -509,15 +510,20 @@
     }
     n.addEventListener('change', guardarNombre);
     n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } });
-    var quien = h('div.gf-valor', App.Yo.retrato('retrato-mini', 48), h('span', App.Yo.nombre() || 'Sin nombre todavía'),
-      h('button.btn.chico', { onclick: function () { if (!hj.enVentana) hj.cerrar(); App.Yo.abrir(); } }, 'Cambiar…'));
+    /* «Cambiar…» abre «Tu perfil» encima (en el celular, como pantalla de adentro con «‹ General») y al guardar se actualiza */
+    var quien = h('div.gf-valor');
+    function pintarQuien() {
+      App.add(App.vaciar(quien), App.Yo.retrato('retrato-mini', 48), h('span', App.Yo.nombre() || 'Sin nombre todavía'),
+        h('button.btn.chico', { onclick: function () { App.Yo.abrir(hj, pintarQuien); } }, 'Cambiar…'));
+    }
+    pintarQuien();
     var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
       h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
         App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
     App.add(hj.cuerpo,
       App.grupoForm([['Nombre', n], ['Quién la dirige', quien]], 'Cada oficina tiene su propio director.'),
       App.grupoForm([['Carpeta', carpeta]], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
-    if (!hj.enVentana) hj.pie.appendChild(h('button.btn.primario', { onclick: function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); } }, 'Listo'));
+    if (!hj.enVentana) hj.pie.appendChild(App.boton.listo(hj, 'Listo', function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); }));
   }
 
   /* Esc hace lo mismo que la × de la ventana abierta (la del panel, que sabe limpiar lo suyo; en una sección, volver a la

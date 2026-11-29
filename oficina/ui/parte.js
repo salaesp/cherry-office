@@ -34,11 +34,15 @@ App.Parte = (function () {
     cargar(true);
   }
 
+  /* Actividad es una pantalla de adentro de la Bandeja: se anota en el historial (el Atrás del celular vuelve acá) */
+  function verActividad() { vista = 'actividad'; cargar(true); App.subvista(alaBandeja); }
+  function alaBandeja() { if (vista !== 'actividad') return; vista = 'pendientes'; cargar(true); }
+
   function cerrarPanel() { clearTimeout(reloj); reloj = null; redactando = false; intentos = 0; pedido++; }
 
   function cabecera(sub) {
     if (vista === 'actividad') return App.cabPanel({ icono: 'parte', titulo: 'Actividad', sub: sub,
-      volver: { texto: 'Bandeja', accion: function () { vista = 'pendientes'; cargar(true); } } });
+      volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
     return App.cabPanel({ icono: 'bandeja', titulo: 'Bandeja', sub: sub });
   }
 
@@ -282,7 +286,7 @@ App.Parte = (function () {
     if (paso.ejecucionesError) partes.push(paso.ejecucionesError === 1 ? '1 con error' : paso.ejecucionesError + ' con error');
     if (typeof paso.costo === 'number' && paso.costo > 0) partes.push('US$ ' + paso.costo.toFixed(2).replace('.', ','));
     App.add(cuerpo, h('div.bandeja-pie',
-      h('button.enlace', { type: 'button', onclick: function () { vista = 'actividad'; cargar(true); } }, partes.length ? 'Hoy: ' + partes.join(' · ') + ' · Ver actividad' : 'Ver actividad'),
+      h('button.enlace', { type: 'button', onclick: verActividad }, partes.length ? 'Hoy: ' + partes.join(' · ') + ' · Ver actividad' : 'Ver actividad'),
       h('span', { style: { flex: 1 } }),
       h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Entregas anteriores')));
     if (tjPush) App.add(cuerpo, tjPush);

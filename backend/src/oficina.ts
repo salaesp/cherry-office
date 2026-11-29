@@ -233,7 +233,9 @@ export const ValidarAgenteExtra = {
   permisos(ps: string[]) {
     const vistos = new Set<string>()
     for (const p of ps) {
-      if (p !== this.permisoCoordinador && p !== this.permisoWhatsapp) throw new ErrorAPI(400, `Permiso inválido: «${p}» (los permisos son «coordinador» y «whatsapp»).`)
+      if (p !== this.permisoCoordinador && p !== this.permisoWhatsapp && !/^secreto:[a-z0-9][a-z0-9_-]{0,39}$/.test(p)) {
+        throw new ErrorAPI(400, `Permiso inválido: «${p}» (los permisos son «coordinador», «whatsapp» y «secreto:<nombre>»).`)
+      }
       if (vistos.has(p)) throw new ErrorAPI(400, `Permiso repetido: «${p}».`)
       vistos.add(p)
     }

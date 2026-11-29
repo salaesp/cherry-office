@@ -401,7 +401,7 @@ App.Flujos = (function () {
         cargarDetalle(c.id, true);
       }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
     } }, 'Volver a este paso');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   /* ---------------- hoja: nueva corrida ---------------- */
@@ -414,9 +414,9 @@ App.Flujos = (function () {
       if (!fs.length) {
         App.add(hj.cuerpo, App.vacio('flujo', 'Todavía no hay flujos para correr', App.secretaria() ? 'Pedíselos a ' + App.secretaria().nombre + ' o armalos a mano.' : 'Armalos con el Creador o a mano.'));
         /* celular: el Creador es de la compu; a la secretaría sí se le puede pedir, y el editor anda en los dos */
-        App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cerrar'),
+        App.add(hj.pie, App.boton.cerrar(hj),
           App.movil && !App.secretaria() ? null : h('button.btn', { onclick: function () { hj.cerrar(); App.pedirleASecretaria(); } }, App.icono('chispa'), App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre : 'Armar con el Creador'),
-          h('button.btn.primario', { onclick: function () { hj.cerrar(); editor(null); } }, 'Crear un flujo'));
+          App.boton.principal(h('button.btn.primario', { onclick: function () { hj.cerrar(); editor(null); } }, 'Crear un flujo')));
         return;
       }
       /* el flujo: si ya viene elegido, un resumen con «Cambiar»; si no, la lista para elegir (sin <select>) */
@@ -467,7 +467,7 @@ App.Flujos = (function () {
         }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
       }
       nombre.addEventListener('keydown', function (e) { if (e.key === 'Enter') empezar(); });
-      App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
     }).catch(function (e) { App.vaciar(hj.cuerpo).appendChild(h('div.error-txt', e.message)); });
   }
 
@@ -489,7 +489,7 @@ App.Flujos = (function () {
 
     /* «Volver» a la lista de corridas (la pantalla es una sección: se sale por acá o por el riel) */
     if (hj.enPanel) {
-      var volver = h('button.btn.fantasma.chico.volver', { title: 'Volver a Trabajo', onclick: function () { cambiarA(function () { App.Trabajo.abrir('todo'); }); } }, App.icono('atras'), 'Trabajo');
+      var volver = App.botonVolver('Trabajo', 'Volver a Trabajo', function () { cambiarA(function () { App.Trabajo.abrir('todo'); }); });
       hj.cab.insertBefore(volver, hj.cab.firstChild);
     }
 
@@ -615,7 +615,7 @@ App.Flujos = (function () {
 
       var izq = ed.id ? [h('button.btn.peligro-suave', { onclick: borrar }, App.icono('papelera'), 'Borrar el flujo')] : null;
       var guardarBtn = h('button.btn.primario', { onclick: function () { guardar(guardarBtn); } }, 'Guardar');
-      App.add(pie, App.acciones(izq, [hj.enPanel ? null : h('button.btn', { onclick: hj.cerrar }, 'Cerrar'), guardarBtn]));
+      App.add(pie, App.acciones(izq, [hj.enPanel ? null : App.boton.cerrar(hj), App.boton.principal(guardarBtn)]));
     }
 
     /* «Descripción del proceso» y «✦ Proponer pasos»: como «Proponer con Claude» en Contratar, pero acá llena el editor */

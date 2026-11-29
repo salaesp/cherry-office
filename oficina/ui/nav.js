@@ -82,10 +82,13 @@ App.Nav = (function () {
       h('button.riel-logo', { title: 'Cambiar de oficina', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
       h('button.riel-nuevo', { title: 'Nuevo…', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),
       items,
-      h('button.riel-item.riel-mas', { title: 'Más', onclick: function (ev) { menuMas(ev.currentTarget); } }, App.icono('menu'), h('span', 'Más')),
+      h('button.riel-item.riel-mas', { title: 'Más', onclick: function (ev) { menuMas(ev.currentTarget); } }, App.icono('menu'), h('span', 'Más'),
+        App.Actualizacion ? App.Actualizacion.insignia() : null),
       h('div.riel-sep'), op.extra || null);
     return dom.riel;
   }
+  /* «Hay una versión nueva» al lado de Ajustes (App.Actualizacion, en ajustes.js) */
+  function notaAjustes() { var n = App.Actualizacion ? App.Actualizacion.nuevos() : 0; return n ? 'Hay una versión nueva' : ''; }
   /* celular: lo que no entra en la barra de abajo */
   function menuMas(ancla) {
     if (App.movil) return menuMasMovil(ancla);
@@ -94,7 +97,7 @@ App.Nav = (function () {
     });
     items.push('-',
       { texto: 'Buscar o ir a…', icono: 'buscar', accion: function () { App.Paleta.abrir(); } },
-      { texto: 'Ajustes', icono: 'ajustes', accion: function () { App.Ajustes.abrir(); } },
+      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), accion: function () { App.Ajustes.abrir(); } },
       { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
     App.menu(ancla, items);
   }
@@ -103,7 +106,7 @@ App.Nav = (function () {
     var items = [
       { texto: 'Archivos', icono: 'carpeta', accion: function () { ir('#/archivos'); } },
       { texto: 'Reuniones', icono: 'reunion', accion: function () { ir('#/equipo/reuniones'); } },
-      { texto: 'Ajustes', icono: 'ajustes', accion: function () { App.Ajustes.abrir(); } }];
+      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), accion: function () { App.Ajustes.abrir(); } }];
     if (App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push('-', p); }
     items.push('-', { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } },
       { titulo: 'Lo demás, en la compu' });

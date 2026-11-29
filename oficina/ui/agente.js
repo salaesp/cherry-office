@@ -978,6 +978,7 @@
 
     App.add(cont,
       seccionOficina(a),
+      App.Secretos ? App.Secretos.seccionAgente(a) : null,
       App.seccion('Sin preguntarte', [zonaReglas, grupoPerm('Hace', chipsSolo)]),
       App.seccion('Te consulta antes', chipsProponer),
       zonaConectores);
@@ -1074,7 +1075,7 @@
               api.del(base + '/archivo?ruta=' + encodeURIComponent(ruta)).then(function () { App.guardado('Borrado.'); cargar(); }).catch(App.fallo);
             });
           } }, App.icono('papelera'), 'Borrar'),
-          h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+          App.boton.listo(hj, 'Cerrar'));
       }).catch(App.fallo);
     }
     function filaBtn(contenido, onclick) {
@@ -1362,7 +1363,7 @@
           h('h4.seccion-tit', h('span', 'Corridas')), hist));
         cargarHistorial(a, t, hist, hj.cerrar);
         App.add(App.vaciar(hj.pie), App.acciones(null, [
-          h('button.btn', { onclick: function () { hojaTarea(a, t, recargar); } }, App.icono('lapiz'), 'Editar'),
+          h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
           botonPrincipal(t, d, recargar, true)]));
         if (t.corriendo) sondeo = setTimeout(function () { if (abierta()) recargar(); }, 3000);
       }
@@ -1437,14 +1438,15 @@
   /* `pre` (solo al crear): {nombre, consigna, origen, unica, fecha, hora} precargados, p. ej. desde un pendiente de reunión.
      Con `fecha` (una hora libre de la agenda de Trabajo) viene como «Una sola vez» en esa fecha y hora, y si se pasa a «Se
      repite», con ese día de la semana elegido. */
-  function hojaTarea(a, t, alGuardar, pre) {
+  /* `padre` (opcional): la hoja desde donde se edita (la vista de la tarea); en el celular, una pantalla de adentro suya */
+  function hojaTarea(a, t, alGuardar, pre, padre) {
     pre = pre || {};
     var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
     if (!a && t) a = App.agente(t.agente);
     var elegido = a || (agentes.length === 1 ? agentes[0] : null);
     function nom() { return elegido ? elegido.nombre : 'el agente'; }
     function tituloHoja() { return t ? 'Editar tarea' : (elegido ? 'Nueva tarea de ' + elegido.nombre : 'Nueva tarea'); }
-    var hj = App.hoja({ titulo: tituloHoja(), ancho: 540 });
+    var hj = App.empujar(padre, { titulo: tituloHoja(), ancho: 540 });
     var nombre = h('input.campo', { value: t ? t.nombre : (pre.nombre || ''), maxlength: 80, placeholder: 'Por ejemplo: Informe de la mañana', autofocus: true });
     var consigna = h('textarea.campo', { rows: 4, maxlength: 4000 });
     consigna.value = t ? t.consigna : (pre.consigna || '');
@@ -1601,7 +1603,7 @@
         if (alGuardar) alGuardar();
       }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
     } }, t ? 'Guardar cambios' : 'Crear tarea');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), guardar);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar));
     pintarTipo();
   }
 

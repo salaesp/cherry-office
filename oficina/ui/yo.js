@@ -31,10 +31,11 @@ App.Yo = (function () {
 
   function irAlDespacho() { if (App.Oficina && App.Oficina.enfocarLugar) App.Oficina.enfocarLugar('direccion'); }
 
-  /* hoja «Quién dirige»: nombre y apariencia */
-  function abrir() {
+  /* hoja «Quién dirige»: nombre y apariencia. `padre` (opcional): la hoja desde donde se abre (Ajustes › General); en el
+     celular es una pantalla de adentro suya. `alGuardar` avisa para que actualice lo que muestra. */
+  function abrir(padre, alGuardar) {
     var p = perfil();
-    var hj = App.hoja({ titulo: 'Tu perfil', ancho: 760 });
+    var hj = App.empujar(padre, { titulo: 'Tu perfil', ancho: 760 });
     var n = h('input.campo', { value: p.nombre || '', maxlength: 80, placeholder: 'Tu nombre', autofocus: true });
     var ava = App.EditorAvatar(p.avatar || { semilla: 'yo' }, function () { return 'yo'; });
     var err = h('div.error-txt');
@@ -51,10 +52,11 @@ App.Yo = (function () {
           if (App.E.estado) App.E.estado.perfil = r.perfil;
           App.actualizar(r.oficina);
           App.aviso('Listo, ' + r.perfil.nombre + '.');
+          if (alGuardar) alGuardar();
         }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
       }
     }, 'Guardar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), ok);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
   return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, fila: fila, refrescar: refrescar, abrir: abrir, irAlDespacho: irAlDespacho };

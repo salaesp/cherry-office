@@ -75,7 +75,7 @@
       pedido.then(function () { hj.cerrar(); App.aviso('Guardado.'); listo(); vigilarEstado(); })
         .catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
     } }, 'Guardar');
-    App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), guardar);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar));
   }
 
   function historial(p) {

@@ -238,8 +238,10 @@
       api.get('/api/memoria/temas/' + encodeURIComponent(t.slug)).then(function (r) {
         var cuerpo = h('div.memoria-texto');
         App.htmlSeguro(cuerpo, App.markdown(String(r.texto).replace(/^<!--.*-->[ \t]*$/m, '')));
+        /* celular: «‹ Biblioteca» en la barra del panel; compu: el detalle está al costado y se cierra con «Cerrar» */
+        var enBarra = App.volverEnBarra(det, 'Biblioteca', cerrarTema);
         App.add(App.vaciar(det),
-          h('button.btn.chico.fantasma', { onclick: function () { cerrarTema(); } }, App.icono('atras'), 'Cerrar'),
+          enBarra ? null : h('button.btn.chico.fantasma', { onclick: function () { cerrarTema(); } }, App.icono('cerrar'), 'Cerrar'),
           h('div.ayuda', 'Tema · ' + t.slug), cuerpo,
           App.acciones(null, [h('button.btn.chico.fantasma', { onclick: function () { abrirArchivo('conocimiento/temas/' + t.slug + '.md'); } }, App.icono('abrir'), 'Abrir el archivo')]));
         pintarTemasMarca();
@@ -249,7 +251,7 @@
     function sinDetalle() {
       ver = null;
       if (op.biblio) { op.biblio.classList.remove('con-sel'); op.biblio.classList.add('sin-det'); }
-      if (op.det) { App.vaciar(op.det); op.det.style.display = 'none'; }
+      if (op.det) { App.quitarVolverEnBarra(op.det); App.vaciar(op.det); op.det.style.display = 'none'; }
     }
     function cerrarTema() { sinDetalle(); pintarTemasMarca(); }
     function pintarTemasMarca() {

@@ -18,6 +18,7 @@ import * as actualizaciones from './actualizaciones.js'
 import { AccesoCelular } from './celular.js'
 import { archivo, mime, raices } from './estaticos.js'
 import { hostWhatsApp } from './whatsapp.js'
+import { hostSecretos } from './secretos.js'
 import onboardingHTML from './onboarding.html'
 
 const esMac = process.platform === 'darwin'
@@ -50,7 +51,7 @@ async function arrancar() {
   const env = process.env
   const config = Config.load(os.homedir(), env)
   config.version = app.getVersion()
-  backend = createBackend({ config, env, whatsapp: hostWhatsApp(config.datosDir, __dirname, app.isPackaged, process.resourcesPath) })
+  backend = createBackend({ config, env, whatsapp: hostWhatsApp(config.datosDir, __dirname, app.isPackaged, process.resourcesPath), secretos: hostSecretos(config.datosDir) })
   const r = raices(app.isPackaged, process.resourcesPath, path.resolve(__dirname, '../..'))
 
   protocol.handle('hq', async (req) => {
