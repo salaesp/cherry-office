@@ -17,3 +17,15 @@ OPENROUTER_API_KEY=… SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/
 
 Imprime un JSON con lo que pasó: herramientas que usó el agente y con qué estado, permisos que pidió y qué se le
 respondió, archivos que quedaron, tokens y si el servidor `hq` se conectó. `SPIKE_LOG=1` agrega la salida de OpenCode.
+
+## Prueba a fondo
+`a-fondo.mjs` recorre todo lo que la app le pide a Claude Code (21 casos; con `SPIKE_MODELO` suma los de modelo real).
+Un filtro como tercer argumento corre solo los casos que lo contienen (`… "$OC" real:`). `SPIKE_SIN_CONECTOR=1` saltea el
+conector de Notion (necesita salir a internet).
+
+```sh
+SPIKE_MODELO=openai/gpt-6-luna node tools/opencode-spike/a-fondo.mjs /tmp/hq-build "$OC"
+```
+
+`sesion-mcp.mjs` muestra qué le llega al servidor MCP: sin plugin, nada que identifique la sesión; con
+`plugin-sesion-hq.js`, `_sesion` en cada llamada (`node tools/opencode-spike/sesion-mcp.mjs "$OC" [--sin-plugin]`).

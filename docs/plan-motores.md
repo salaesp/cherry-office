@@ -72,6 +72,47 @@ Resultado (29/11/2026), todo CONFIRMADO con el modelo falso y con `openai/gpt-6-
 No se probó: subagentes (`task`), skills, compactación de charlas largas, cancelar un turno a mitad
 (`/session/{id}/abort`), varios turnos en paralelo y Windows.
 
+## Prueba a fondo (29/11/2026)
+`tools/opencode-spike/a-fondo.mjs`: 21 casos, todo lo que la app le pide hoy a Claude Code, con un solo
+`opencode serve` 1.19.6 para dos oficinas, el servidor MCP real y dos modelos (el falso para lo exacto y GPT-6 Luna por
+OpenRouter para el trabajo real). **Pasan los 21**, dos corridas seguidas. `sesion-mcp.mjs` prueba la identidad en el MCP.
+
+| Lo que hace la app (Claude Code) | Con OpenCode | Resultado |
+|---|---|---|
+| `correrSinAgente` (`--tools ""` + `--system-prompt`) | agente con `tools: {"*": false}` y su `prompt` | sin herramientas, el prompt del agente reemplaza el de OpenCode (420 caracteres de sistema) |
+| Reglas guardadas (`Bash(git status:*)`) | regla de sesión `bash` `git status*` → `allow` | pasa sin preguntar |
+| «Siempre» en la tarjeta | `reply: always` | anda, pero **vale para todo el proyecto** (otras sesiones y agentes de esa oficina) y con un patrón más ancho (`echo *`). El adaptador tiene que responder `once` y guardar la regla en el agente, como hoy |
+| Tareas sin la persona (`dontAsk` + `permission_denials`) | `ask` y el adaptador rechaza solo | lo rechazado llega con herramienta y comando exactos: es `denegados` |
+| `--add-dir` (carpetas vinculadas) y carpeta de datos vedada | `external_directory` con la carpeta → `allow`; `read` de `.datos/*` → `deny` | lee la vinculada; otra carpeta y la base de datos, rechazadas sin preguntar |
+| «Detener» (`Cancelacion`) | `POST /session/{id}/abort` | corta en el acto, también la conexión al proveedor (`MessageAbortedError`) |
+| Varios agentes a la vez, varias oficinas | `?directory=` por pedido | dos turnos de 3 s en paralelo tardan 4 s y no se mezclan |
+| `consultar` (un turno de un colega adentro de una herramienta) | otra sesión en el mismo servidor | anda: el servidor atiende turnos anidados |
+| Herramienta MCP que devuelve imágenes | — | le llegan al modelo como imagen |
+| Oficina en vivo (`Observador`) | eventos `message.part.updated`, `session.idle` | herramientas con estado, archivos escritos, texto, tokens y costo |
+| Skills de la oficina (`.claude/skills`) | `skills.paths` o `.claude/skills` (OpenCode las lee) | el agente usa la suya. Apagar las de otros: negada **por sesión** no se puede usar pero el modelo la sigue viendo en la lista; negada **en el agente** desaparece de la lista |
+| Charlas largas | compactación automática y `/summarize` | compacta sola al llenarse la ventana; tras compactar a mano, GPT-6 Luna recordó el pedido de la charla |
+| `--effort` | `variant` del mensaje | llega al proveedor como `reasoning_effort` (low/high) |
+| `--session-id` con UUID de la app | — | **no acepta id propio**: el adaptador guarda sid de la app → id de OpenCode |
+| Conectores | servidor MCP remoto con OAuth (probado con Notion) | queda en `needs_auth` y da la URL de autorización (`/mcp/{name}/auth`). El retorno va a `127.0.0.1:19876`: en la web hay que configurar `oauth.redirectUri` |
+| Trabajo real (GPT-6 Luna) | — | consultó a `colegas`, leyó la memoria y dejó el entregable con los nombres justos (10 s, US$0,00007); describió una imagen; leyó una página con `webfetch`; devolvió JSON exacto para la síntesis de una reunión |
+
+Lo que obliga a cambiar el diseño del adaptador:
+- **Identidad en el servidor `hq`.** OpenCode no le manda al MCP nada que identifique la sesión, y con un servidor
+  compartido el token es uno solo. Solución probada: `plugin-sesion-hq.js` (8 líneas) agrega `_sesion` a cada llamada a
+  `hq_*` y el modelo no la puede falsificar. El backend registra sesión → identidad (oficina, agente, perfil,
+  interactivo, cupos) al crear la sesión, en lugar de emitir un token por corrida. La otra salida es un `opencode serve`
+  por corrida, como hoy con `claude` (arranca en ~1 s), que conserva el token por corrida pero pesa más en la web.
+- **Agentes como archivos.** Lo que tiene que filtrar la lista que ve el modelo (skills ajenas) va en el agente, no en la
+  sesión. La configuración global no se cambia con el servidor andando (`PATCH /config` no agregó el agente), pero
+  OpenCode lee `.opencode/agents/<id>.md` de la oficina (sin `OPENCODE_DISABLE_PROJECT_CONFIG`) y los recarga con
+  `POST /instance/dispose`. No lee `.claude/agents`: el adaptador escribe los suyos al lado, como ya escribe los de Claude.
+- **Una skill con órdenes absolutas manda.** En dos corridas, una skill de prueba que decía «saludá así y nada más» le
+  ganó al pedido. No es un error de OpenCode (Claude haría lo mismo), pero las skills propias tienen que acotar en la
+  descripción cuándo se usan.
+
+Sigue sin probar: Windows, subagentes (`task`, la app no los usa) y el modo automático de permisos (no existe en
+OpenCode: queda solo para Claude Code).
+
 ## Conectores
 Es lo único que no se traslada solo: los de claude.ai dependen del login de claude.ai y solo existen con Claude Code.
 OpenCode trae **OAuth para servidores MCP remotos** (`/mcp/{name}/auth`, `oauth` en la config) y una API de
@@ -90,7 +131,8 @@ integraciones (`/api/integration/{id}/connect/oauth|key`). Camino propuesto:
   corre; si algo se rompe, se ve ahí.
 
 ## Próximos pasos
-3. **`MotorOpenCode`** en `backend/src/`: proceso `opencode serve` por backend, traducción de `ContextoOficina` a
+3. **`MotorOpenCode`** en `backend/src/`: un `opencode serve` por backend con el plugin de sesión, agentes en
+   `.opencode/agents/`, mapa sid → sesión de OpenCode, traducción de `ContextoOficina` a
    reglas de sesión (herramientas base, `Edit(//ruta)` → `edit` relativo al worktree, `Bash(x:*)` → `bash` con patrón,
    vedadas → `deny`), eventos → `Observador`, permisos → la tarjeta que ya existe (`mcp.permisos`), rechazos de tareas →
    `denegados`. Elegir motor en la config (`motor: "claude-code" | "opencode"`) y la clave en Ajustes.
