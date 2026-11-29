@@ -69,7 +69,7 @@ App.Nav = (function () {
   function riel(op) {
     dom.items = {};
     var items = SECCIONES.map(function (s, i) {
-      var b = h('button.riel-item' + (s.movil ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', onclick: function () {
+      var b = h('button.riel-item' + (s.movil ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
         if (s.id === seccion && app.classList.contains('lista-plegada')) { app.classList.toggle('lista-ver'); return; }
         ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));
@@ -78,9 +78,12 @@ App.Nav = (function () {
       dom.items[s.id] = b;
       return b;
     });
+    /* en la compu el riel es un dock abajo al centro (dock.css) y la secretaría va al medio: microfono.js pinta su botón acá */
+    if (!App.movil) { dom.sec = h('div.riel-sec'); items.splice(Math.ceil(items.length / 2), 0, dom.sec); }
     dom.riel = h('nav.riel',
-      h('button.riel-logo', { title: 'Cambiar de oficina', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
-      h('button.riel-nuevo', { title: 'Nuevo…', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),
+      h('button.riel-logo', { title: 'Cambiar de oficina', 'data-globo': 'logo', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
+      h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),
+      h('span.riel-div'),
       items,
       h('button.riel-item.riel-mas', { title: 'Más', onclick: function (ev) { menuMas(ev.currentTarget); } }, App.icono('menu'), h('span', 'Más'),
         App.Actualizacion ? App.Actualizacion.insignia() : null),
@@ -167,13 +170,15 @@ App.Nav = (function () {
       var ven = App.dom.ventana, vista = ven.parentNode, enSec = seccion && seccion !== 'oficina' && !esMovil();
       var lista = app.classList.contains('lista-ver');
       app.classList.remove('lista-plegada', 'panel-flotante');   // se mide la ventana entera, pegada al riel
-      var libre = vista.offsetWidth - (enSec ? ven.offsetWidth : 0);
+      var hoy = App.Hoy ? App.Hoy.ancho() : 0;   // la columna Hoy (hoy.js), a la derecha en pantallas muy anchas
+      var libre = vista.offsetWidth - hoy - (enSec ? ven.offsetWidth : 0);
       var flota = enSec && libre >= LIBRE;
       var plegar = enSec && !flota && app.classList.contains('con-detalle');
       app.classList.toggle('lista-plegada', plegar);
       app.classList.toggle('lista-ver', plegar && lista);
       app.classList.toggle('panel-flotante', flota);
-      if (App.Oficina && App.Oficina.margen) App.Oficina.margen(enSec ? ven.offsetLeft + ven.offsetWidth : 0);
+      /* la cámara centra en el hueco entre la ventana (a la izquierda) y Hoy (a la derecha) */
+      if (App.Oficina && App.Oficina.margen) App.Oficina.margen((enSec ? ven.offsetLeft + ven.offsetWidth : 0) - hoy);
     });
   }
   window.addEventListener('resize', function () { if (App.dom && App.dom.app) acomodar(); });
@@ -780,7 +785,7 @@ App.Nav = (function () {
   });
 
   return {
-    riel: riel, aplicar: aplicar, ir: ir, alAbrir: alAbrir, alCerrar: alCerrar, refrescar: refrescar, anotarCharla: anotarCharla,
+    riel: riel, slotSecretaria: function () { return dom.sec || null; }, acomodar: acomodar, aplicar: aplicar, ir: ir, alAbrir: alAbrir, alCerrar: alCerrar, refrescar: refrescar, anotarCharla: anotarCharla,
     seccion: function () { return seccion; }, enSeccion: function () { return !!seccion && seccion !== 'oficina'; },
     nombreSeccion: function () { var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : ''; },
     /* el nombre de la lista a la que vuelve «‹» en el celular, o null si la sección no tiene lista (Trabajo; la Bandeja

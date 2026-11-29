@@ -364,8 +364,8 @@
         insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
-          h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
-          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
+          h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
+          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
             App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
       });
@@ -377,6 +377,7 @@
       App.vaciar(raiz).appendChild(dom.app);
       App.dom = dom;
       if (App.Microfono) App.Microfono.montar(dom.app);
+      if (App.Hoy) App.Hoy.montar(dom.app.querySelector('.vista'));
       App.Oficina.iniciar(dom.lienzo);
       App.Oficina.alElegirAgente(function (id) { App.Agente.abrir(id); });
       App.Oficina.alElegirLugar(function (t, id) {

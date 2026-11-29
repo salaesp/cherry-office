@@ -26,6 +26,10 @@ En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada.
 - **Agentes y departamentos:** cada departamento es una sala del edificio. A los agentes los vestís con el editor de
   apariencia (piel, peinado, ropa, colores y accesorios) y les ajustás modelo, permisos y conectores. Los agentes sin
   trabajo caminan a la sala de juegos y café, y la luz de la oficina sigue la hora del día.
+- **Dock y Hoy (compu):** las secciones, la cara de la secretaría (tocala para grabarle), el uso, la búsqueda y Ajustes van
+  en un dock abajo al centro; al pasar el mouse cada botón muestra un globo con su nombre, su atajo y lo que tiene pendiente.
+  En pantallas muy anchas aparece a la derecha la columna **Hoy**: lo que te espera (con «Permitir», «Responder» o «Revisar»
+  ahí mismo), quién está trabajando y lo que viene más tarde. Se pliega a una tira fina con la flecha.
 - **Equipo, chat y reuniones:** Equipo funciona como un chat: cada agente es un contacto y tocarlo (en la lista o en la oficina)
   abre su charla pegada a la lista, con la oficina a la vista y la persona centrada. Al costado van sus charlas, tareas,
   archivos y notas (el lápiz abre su perfil y permisos; el pin muestra dónde está). Las reuniones tienen su pestaña en Equipo,
