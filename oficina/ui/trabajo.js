@@ -285,6 +285,13 @@ App.Trabajo = (function () {
   function minutos(hhmm) { var p = /^(\d\d):(\d\d)$/.exec(hhmm || ''); return p ? +p[1] * 60 + +p[2] : null; }
   function hhmm(min) { return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
 
+  /* ¿una tarea por días del mes corre esa fecha (y en ese mes, si tiene meses)? Un día que el mes no tiene (29, 30, 31) cae el último */
+  function tocaDelMes(diasMes, meses, fecha) {
+    if (meses && meses.map(Number).indexOf(fecha.getMonth() + 1) < 0) return false;
+    var d = fecha.getDate(), ultimo = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate();
+    return diasMes.some(function (x) { x = +x; return x === d || (d === ultimo && x > ultimo); });
+  }
+
   /* las tareas de un día, cada una con su minuto del día y cómo le fue (si ya pasó) */
   function delDia(fecha) {
     var clave = ymd(fecha), iso = diaISO(fecha), hoy = ymd(new Date()) === clave, ahora = new Date();
@@ -297,7 +304,7 @@ App.Trabajo = (function () {
         min = c.getHours() * 60 + c.getMinutes();
       } else {
         if (t.activa === false) return;                            // en pausa: queda en la lista, no en la agenda
-        if ((t.dias || []).map(Number).indexOf(iso) < 0) return;
+        if (t.diasMes ? !tocaDelMes(t.diasMes, t.meses, fecha) : (t.dias || []).map(Number).indexOf(iso) < 0) return;
         var p = t.proxima ? new Date(t.proxima) : null;
         min = p && !isNaN(p) && ymd(p) === clave ? p.getHours() * 60 + p.getMinutes() : minutos(t.hora);
         if (min === null) return;
@@ -387,7 +394,8 @@ App.Trabajo = (function () {
     if (TXT_ESTADO[it.estado]) bajada.push(TXT_ESTADO[it.estado]);
     var est = it.estado === 'corriendo' ? h('span.insignia.aviso', h('span.giro'), 'Corriendo')
       : it.estado === 'error' ? h('span.insignia.error', 'Falló') : it.estado === 'permiso' ? h('span.insignia.aviso', 'Tu permiso') : null;
-    return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: t.nombre, onclick: function (ev) {
+    return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre, onclick: function (ev) {
+      if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
       App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + hhmm(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     } },
       App.Tareas.marca(ag),

@@ -101,3 +101,6 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 .archivo-chat.fuera { flex-wrap: wrap; max-width: 320px; }
 .archivo-chat.fuera .md-trabajo { margin-left: 42px; opacity: 1; }
 .archivo-chat.fuera:hover { border-color: var(--linea); background: var(--panel); }
+
+/* mirando una corrida que no lanzó esta charla (una tarea, un encargo): aviso arriba de lo que va haciendo */
+.mirando-corrida { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 12.5px; }

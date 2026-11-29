@@ -56,7 +56,7 @@ App.Tareas = (function () {
     if (ia.esfuerzo) p.push(App.tituloEsfuerzo(ia.esfuerzo));
     return p.length ? ' · ' + p.join(' · ') : '';
   }
-  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : textoDias(t.dias) + ' · ' + t.hora; }
+  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + t.hora; }
 
   function detalle(t, g) {
     switch (g) {
@@ -80,6 +80,10 @@ App.Tareas = (function () {
   /* celular: la tarea sola en su hoja (como desde la Bandeja); en la compu, la ficha del agente con la tarea destacada */
   function abrirFicha(t) {
     var ag = App.agente(t.agente); if (!ag) return;
+    if (t.corriendo) { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
+    if (App.tactil() || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
+  }
+  function fichaDe(t) {
     if (App.tactil() || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
   }
   function correr(t, alCambiar, boton) {
@@ -101,9 +105,10 @@ App.Tareas = (function () {
     var ag = App.agente(t.agente), activa = t.activa !== false;
     var mas = [];
     if (conCorrer && g !== 'corriendo' && g !== 'permiso') mas.push({ texto: textoCorrer(t, g), icono: 'enviar', accion: function () { correr(t, alCambiar); } });
+    if (g === 'corriendo' && ag) mas.push({ texto: 'Mirar en vivo', icono: 'charla', accion: function () { App.Agente.verCorriendo(t.id); } });
     if (conCorrer && g === 'permiso' && ag) mas.push({ texto: 'Revisar el permiso', icono: 'escudo', accion: function () { abrirFicha(t); } });
     if (ag) mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Agente.editarTarea(t, cargar); } });
-    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { abrirFicha(t); } });
+    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { fichaDe(t); } });
     if (g !== 'hechas') mas.push({ texto: activa ? 'Pausar' : 'Reanudar', icono: 'reloj', accion: function () {
       api().patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
         App.aviso(activa ? 'Tarea en pausa.' : 'Tarea reanudada.'); cargar();
@@ -131,7 +136,7 @@ App.Tareas = (function () {
     if (g !== 'corriendo' && g !== 'permiso') {
       principal = h('button.btn.chico', { title: t.tipo === 'unica' ? 'Hacerla ahora' : 'Correrla ahora, fuera de horario', onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g));
     } else if (ag) {
-      principal = h('button.btn.chico', { onclick: function () { abrirFicha(t); } }, g === 'permiso' ? 'Revisar' : 'Ver');
+      principal = h('button.btn.chico' + (g === 'corriendo' ? '.primario' : ''), { onclick: function () { abrirFicha(t); } }, g === 'permiso' ? 'Revisar' : 'Mirar en vivo');
     }
     var el = App.filaDecision({ marca: marcaTarea(ag), titulo: t.nombre, clase: 'tarea-fila', alTocar: ag ? function () { abrirFicha(t); } : null,
       sub: (ag ? ag.nombre : App.humano.quien(t.agente)) + ' · ' + detalle(t, g) + textoIA(t), estado: insigniaEstado(g), principal: principal, mas: acciones(t, g, alCambiar, angosto()) });

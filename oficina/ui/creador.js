@@ -89,13 +89,15 @@ window.App = window.App || {};
     if (clave === 'limites') return limitesTxt(v) || '—';
     if (clave === 'conectores') return v.map(function (c) { return c.servidor; }).join(', ');
     if (clave === 'pasos') return v.map(function (p) { return p.nombre + (p.quien ? ' (' + nombreDe('agente', p.quien) + ')' : ''); }).join(' → ');
+    if (clave === 'diasMes') return App.textoDiasMes(v);
+    if (clave === 'meses') return v.map(function (n) { return App.MESES_CORTO[n] || n; }).join(', ');
     if (clave === 'dias') return v.map(function (n) { return (buscar(DIAS, function (d) { return d[0] === n; }) || [0, n])[1]; }).join(', ');
     if (Array.isArray(v)) return listaTxt(v);
     return suelto(v);
   }
   var ETIQUETAS = { nombre: 'Nombre', mision: 'Misión', color: 'Color', rol: 'Rol', departamento: 'Departamento', prompt: 'Instrucciones', description: 'Descripción',
     modelo: 'Modelo', chips: 'Atajos', limites: 'Límites', conectores: 'Conectores', permisos: 'Coordinación', descripcion: 'Descripción', pasos: 'Pasos',
-    texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', hora: 'Hora', zona: 'Zona', fecha: 'Fecha' };
+    texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', diasMes: 'Días del mes', meses: 'Meses', hora: 'Hora', zona: 'Zona', fecha: 'Fecha' };
 
   /* lo que hay hoy en oficina.json para la tarjeta de modificar */
   function actualDe(t) {
@@ -162,7 +164,7 @@ window.App = window.App || {};
     if (t.tipo === 'regla') return [];
     if (t.tipo === 'conector') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Puede leer', itemsCortos(d.leer, 4)), fila('Puede hacer', itemsCortos(d.actuar, 4))];
     if (t.tipo === 'tarea') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Consigna', d.consigna),
-      fila('Cuándo', [d.dias ? valorTxt('dias', d.dias) : '', d.hora || '', d.zona || ''].filter(Boolean).join(' · '))];
+      fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora || '', d.zona || ''].filter(Boolean).join(' · '))];
     return [];
   }
 
@@ -529,7 +531,17 @@ window.App = window.App || {};
           if (dias[x[0]]) b.classList.add('activo');
           return b;
         }));
-        reg('dias', chipsDias, function () { var l = DIAS.map(function (x) { return x[0]; }).filter(function (n) { return dias[n]; }); return l.length ? l : null; });
+        /* por días del mes (el 1 y el 15…) si la propuesta vino así; si no, por días de la semana */
+        var mensual = !!(d.diasMes && d.diasMes.length);
+        var chipsMes = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días del mes', valor: d.diasMes || [],
+          opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
+        chipsMes.classList.add('creador-dias');
+        if (mensual) reg('diasMes', chipsMes, function () { var l = chipsMes.valor().map(Number).sort(function (a, b) { return a - b; }); return l.length ? l : null; });
+        /* los meses (trimestral, semestral, anual) solo si la propuesta los trae */
+        var chipsMeses = d.meses ? App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Meses', valor: d.meses,
+          opciones: App.MESES_CORTO.slice(1).map(function (m, i) { return { valor: i + 1, titulo: m }; }) }) : null;
+        if (chipsMeses && mensual) { chipsMeses.classList.add('creador-dias'); reg('meses', chipsMeses, function () { var l = chipsMeses.valor().map(Number).sort(function (a, b) { return a - b; }); return l.length ? l : null; }); }
+        else reg('dias', chipsDias, function () { var l = DIAS.map(function (x) { return x[0]; }).filter(function (n) { return dias[n]; }); return l.length ? l : null; });
         /* la zona IANA queda escondida: por defecto se usa la de siempre */
         var zona = d.zona || '';
         var zonaCaja = h('div.zona-caja');
@@ -551,7 +563,8 @@ window.App = window.App || {};
           sel('agente', 'Agente', opcionesRef('agente'), d.agente, { obl: true }),
           texto('nombre', 'Nombre', { obl: true }),
           texto('consigna', 'Consigna', { area: true, filas: 4, obl: true }),
-          d.fecha ? null : fc('Días', chipsDias),
+          d.fecha ? null : mensual ? fc('Días del mes', chipsMes, 'Si un mes no tiene ese día, corre el último.') : fc('Días', chipsDias),
+          !d.fecha && mensual && chipsMeses ? fc('Meses', chipsMeses) : null,
           texto('hora', 'Hora', { tipo: 'time', obl: true }),
           zonaCaja);
       } else if (t.tipo === 'flujo') {

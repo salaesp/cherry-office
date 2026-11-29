@@ -304,7 +304,9 @@ App.Ajustes = (function () {
     { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
       insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
-    { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
+    /* redes: las cuentas que la oficina lee (WhatsApp por QR; Instagram por Apify) */
+    { id: 'whatsapp', grupo: 'redes', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
+    { id: 'instagram', grupo: 'redes', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
   ];
 
   /* Sección «Modelos y consumo» (toda la app, PUT /api/preferencias): qué modelo usa cada proceso que no es un agente y
@@ -756,7 +758,7 @@ App.Ajustes = (function () {
     var visibles = SECCIONES.filter(function (s) { return !s.visible || s.visible(); });
     /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
     var COLORES = { general: '#8e8e93', reglas: '#5e5ce6', secretaria: '#ff9f0a', conectores: '#30b0c7', habilitados: '#af52de',
-      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a', secretos: '#ff9500' };
+      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a', instagram: '#d6336c', secretos: '#ff9500' };
     function grupo(g, titulo) {
       var ss = visibles.filter(function (s) { return s.grupo === g; });
       if (!ss.length) return;
@@ -769,6 +771,7 @@ App.Ajustes = (function () {
       });
     }
     grupo('oficina', App.E.oficina.nombre);
+    grupo('redes', 'Redes');
     grupo('app', 'Toda la app');
     if (App.nativo.hay) App.add(nav, h('div', { style: { flex: 1 } }), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
 

@@ -109,6 +109,46 @@ describe('Tareas programadas (API y programador)', () => {
     expect((await f.patch(`/api/tareas/${id}`, { fecha: '2099-01-01' })).status).toBe(400)
   })
 
+  test('días del mes: crear, ver, pasar a días de la semana y validar', async () => {
+    const f = await fix()
+    const r = await nueva(f, { dias: undefined, diasMes: [15, 1] })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const t = dict(r.obj.tarea)
+    expect(t.diasMes).toEqual([1, 15])
+    expect(t.dias).toEqual([])
+    expect(str(t.tipo)).toBe('repetida')
+    const prox = new Date(str(t.proxima))
+    expect([1, 15]).toContain(Number(new Intl.DateTimeFormat('en', { timeZone: ba, day: 'numeric' }).format(prox)))
+    expect(lista(f.oficinaJSON().tareas)[0]!.diasMes).toEqual([1, 15])
+    for (const malo of [{ diasMes: [] }, { diasMes: [0] }, { diasMes: [32] }, { diasMes: [2, 2] }, { diasMes: [1], dias: [1] }, { diasMes: [1], fecha: '2099-01-01' }]) {
+      expect((await f.post('/api/tareas', { agente: 'marce', nombre: 'Mal', consigna: 'x', hora: '08:00', ...malo })).status, JSON.stringify(malo)).toBe(400)
+    }
+    const sem = await f.patch('/api/tareas/informe-diario', { dias: [2] })
+    expect(sem.status).toBe(200)
+    expect(dict(sem.obj.tarea).diasMes).toBeUndefined()
+    expect(dict(sem.obj.tarea).dias).toEqual([2])
+    const mes = await f.patch('/api/tareas/informe-diario', { diasMes: [31] })
+    expect(mes.status).toBe(200)
+    expect(dict(mes.obj.tarea).diasMes).toEqual([31])
+    expect(dict(mes.obj.tarea).dias).toEqual([])
+    expect((await f.patch('/api/tareas/informe-diario', { diasMes: [1], dias: [1] })).status).toBe(400)
+    // trimestral: meses
+    const tri = await f.patch('/api/tareas/informe-diario', { diasMes: [1], meses: [10, 1, 7, 4] })
+    expect(tri.status, JSON.stringify(tri.obj)).toBe(200)
+    expect(dict(tri.obj.tarea).meses).toEqual([1, 4, 7, 10])
+    expect(lista(f.oficinaJSON().tareas)[0]!.meses).toEqual([1, 4, 7, 10])
+    const sinMeses = await f.patch('/api/tareas/informe-diario', { meses: null })
+    expect(dict(sinMeses.obj.tarea).meses).toBeUndefined()
+    expect((await f.patch('/api/tareas/informe-diario', { meses: [13] })).status).toBe(400)
+    expect((await f.patch('/api/tareas/informe-diario', { dias: [1], meses: [1] })).status).toBe(400)
+    const semana = await f.patch('/api/tareas/informe-diario', { meses: [3] })
+    expect(semana.status).toBe(200)
+    expect(dict((await f.patch('/api/tareas/informe-diario', { dias: [1] })).obj.tarea).meses, 'volver a semanal borra los meses').toBeUndefined()
+    expect((await f.post('/api/tareas', { agente: 'marce', nombre: 'Tri', consigna: 'x', hora: '08:00', dias: [1], meses: [1] })).status).toBe(400)
+    const nueva2 = await f.post('/api/tareas', { agente: 'marce', nombre: 'Tri', consigna: 'x', hora: '08:00', diasMes: [1], meses: [1, 4, 7, 10] })
+    expect(dict(nueva2.obj.tarea).meses).toEqual([1, 4, 7, 10])
+  })
+
   test('editar: parcial, valida igual, 404 si no existe; el horario o reactivar fijan «desde»', async () => {
     const f = await fix()
     await nueva(f)
@@ -378,6 +418,33 @@ describe('Tareas programadas (API y programador)', () => {
     expect(str(fin.resultado)).toBe('stream marce')
     expect(Math.abs(((fin.costo as number) ?? 0) - 0.25)).toBeLessThan(1e-9)
     expect(dict((await f.get('/api/actividad')).obj.agentes)).toEqual({})
+  })
+
+  test('mirar una tarea mientras corre: la actividad trae su sesión y /api/chat/vivo?session= muestra los pasos', async () => {
+    const f = await fix()
+    await nueva(f, { consigna: 'STREAM PAUSA informe' })
+    expect((await f.post('/api/tareas/informe-diario/correr')).status).toBe(202)
+    let sid = ''
+    await esperar(async () => { sid = str(dict(dict((await f.get('/api/actividad')).obj.agentes).marce).sid); return sid !== '' })
+    expect(sid).not.toBe('')
+    const ok = await esperar(async () => {
+      const v = await f.get('/api/chat/vivo', { agent: 'marce', session: sid })
+      return Array.isArray(v.obj.pasos) && (v.obj.pasos as unknown[]).length >= 2
+    })
+    expect(ok).toBe(true)
+    const v = await f.get('/api/chat/vivo', { agent: 'marce', session: sid })
+    expect(v.obj.activo).toBe(true)
+    expect(v.obj.origen).toBe('tarea')
+    expect(v.obj.pasos).toEqual([{ t: 'texto', c: 'Voy a mirar el plan.' }, { t: 'herramienta', nombre: 'Read', objetivo: 'oficina.md' }])
+    // la consigna ya está en la charla mientras corre
+    expect(msgs(await f.get('/api/historial', { agent: 'marce', session: sid })).length).toBe(1)
+    // otro agente u otra sesión: nada
+    expect((await f.get('/api/chat/vivo', { agent: 'marce', session: 'otra' })).obj).toEqual({ activo: false })
+    // la vista de siempre (sin sesión) es solo la del chat
+    expect((await f.get('/api/chat/vivo', { agent: 'marce' })).obj).toEqual({ activo: false })
+    f.sb.abrirPuerta()
+    await terminada(f, 'informe-diario')
+    expect((await f.get('/api/chat/vivo', { agent: 'marce', session: sid })).obj).toEqual({ activo: false })
   })
 
   test('una corrida que falla queda en error con el motivo, y el chat guarda el error', async () => {

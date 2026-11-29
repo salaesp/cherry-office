@@ -94,7 +94,7 @@
 
   function refrescar(forzar) {
     return api.get('/api/uso-claude' + (forzar ? '?forzar=1' : '')).then(function (r) {
-      uso = r; pintarChip(); repintarPop();
+      uso = r; pintarChip(); repintarPop(); if (App.emit) App.emit('uso');
     }).catch(function () {});
   }
 
@@ -102,7 +102,7 @@
   function boton() {
     if (!chip) {
       txt = h('span.uso-txt');
-      chip = h('button.btn.uso', { title: 'Uso de Claude', onclick: abrir }, App.icono('medidor'), txt);
+      chip = h('button.btn.uso', { title: 'Uso de Claude', 'data-globo': 'uso', onclick: abrir }, App.icono('medidor'), txt);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) refrescar(); });
       window.addEventListener('focus', function () { refrescar(); });
       setInterval(function () { if (!document.hidden) refrescar(); }, CADA_MS);
@@ -112,5 +112,11 @@
     return chip;
   }
 
-  App.Uso = { boton: boton, refrescar: refrescar };
+  /* para la columna Hoy (hoy.js): el porcentaje de la semana y el texto de todas las ventanas */
+  function resumen() {
+    var partes = VENTANAS.filter(function (w) { return w.corto && uso && pct(uso[w.clave]) !== null; });
+    return { semana: uso ? pct(uso.semana) : null, clase: uso ? clase(uso.semana) : '',
+      texto: partes.map(function (w) { return w.corto + ' ' + pct(uso[w.clave]) + '%'; }).join(' · ') };
+  }
+  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, resumen: resumen };
 })();

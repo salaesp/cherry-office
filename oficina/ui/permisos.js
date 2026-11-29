@@ -27,7 +27,9 @@ App.Permisos = (function () {
     var modo = App.modoDerecho && App.modoDerecho();
     if (modo === 'permisos') pintarPanel();
     else if (modo === 'parte') { if (!soloPila && App.Parte && App.Parte.recargar) App.Parte.recargar(); }
-    else lista.forEach(function (p) { pila.appendChild(tarjeta(p)); });
+    /* con la columna Hoy a la vista (hoy.js), van ahí arriba de todo y no flotan */
+    else if (!(App.Hoy && App.Hoy.muestraPermisos())) lista.forEach(function (p) { pila.appendChild(tarjeta(p)); });
+    if (App.Hoy && App.Hoy.permisos) App.Hoy.permisos(lista);
     if (App.Nav && App.Nav.seccion && App.Nav.seccion() === 'bandeja') App.Nav.pintarLista();
   }
 
@@ -212,5 +214,5 @@ App.Permisos = (function () {
   }
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.permisos || []); });
-  return { pendientes: function () { return lista.slice(); }, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
+  return { pendientes: function () { return lista.slice(); }, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, responder: responder, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
 })();

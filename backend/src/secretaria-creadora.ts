@@ -29,7 +29,7 @@ export function instruccionesCreadora(o: Oficina, a: AgenteDef): string | undefi
   if (!CambiosCharla.estructura(o, a.id)) {
     return [
       '## Tareas programadas',
-      `Cuando ${persona} te pide algo que se repite («todos los lunes…», «cada mañana…»), podés proponer una tarea programada con proponer_tarea, para vos o para un colega. No se crea sola: queda como tarjeta debajo de tu respuesta y ${persona} la aprueba.`,
+      `Cuando ${persona} te pide algo que se repite («todos los lunes…», «cada mañana…», «el 1 y el 15 de cada mes…»), podés proponer una tarea programada con proponer_tarea, para vos o para un colega. No se crea sola: queda como tarjeta debajo de tu respuesta y ${persona} la aprueba.`,
       `- En «origen» citá textual lo que dijo ${persona} en esta charla.`,
       '- Si falta un dato (días u hora), no lo inventes: proponé igual, marcalo con marcar_faltante y preguntáselo en tu respuesta.',
       '- Para cambiar una tarea que ya existe, mirala con ver_detalle y proponé «modificar» con su id.',

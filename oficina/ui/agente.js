@@ -14,11 +14,12 @@
   /* un archivo abierto al costado de la charla, en vez de en una hoja flotante: {caja, obj}. Si entra va como tercera
      columna (charla · detalles · archivo); si no, ocupa el lugar de la columna de detalles */
   var visor = null;
-  var VISOR_MIN = 680, OFICINA_MIN = 360;   // ancho mínimo del archivo y franja de oficina que tiene que quedar a la vista
+  var VISOR_MIN_ARCH = 680, VISOR_ANGOSTO = 360, OFICINA_MIN = 360;   // ancho mínimo del archivo (o de una columna de tarjetas, `angosto`) y franja de oficina que tiene que quedar a la vista
   function attrLado() { return lado === 'detalles' ? 'detalles' : 'ancho'; }
   function pxVar(nombre, def) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(nombre)) || def; }
   function visorJunto() {
     var charla = pxVar('--charla', 440), det = lado === 'detalles' ? 290 : 400;
+    var VISOR_MIN = visor && visor.angosto ? VISOR_ANGOSTO : VISOR_MIN_ARCH;
     var riel = App.dom.riel ? App.dom.riel.offsetWidth : 68, lista = pxVar('--lista', 284);
     return window.innerWidth - riel - lista - (charla + det + VISOR_MIN) >= OFICINA_MIN;
   }
@@ -60,6 +61,52 @@
       }).catch(function () {}).then(function () { if (enCurso[id]) setTimeout(paso, 700); });
     }
     setTimeout(paso, 300);
+  }
+
+  /* Mirar una corrida que no lanzó esta charla (una tarea, un encargo, un chat desde otro aparato): si la conversación
+     abierta es la que el agente está trabajando ahora (/api/actividad trae su `sid`), se ve en vivo lo que va haciendo
+     (/api/chat/vivo?session=) y, al terminar, se trae la charla guardada con la respuesta. */
+  var mirando = {};       // id -> sid de la corrida ajena que se está mirando
+  function sidCorriendo(id) { var t = (App.E.actividad || {})[id]; return t && t.sid ? t.sid : null; }
+  function ajena(id) { return !enCurso[id] && !!sesiones[id] && sidCorriendo(id) === sesiones[id]; }
+  function mirar(id, sid) {
+    if (mirando[id] === sid) return;
+    mirando[id] = sid; delete vivos[id];
+    var version = -1;
+    function fin() {
+      if (mirando[id] !== sid) return;
+      delete mirando[id]; delete vivos[id];
+      repintar(id); ponerAlDia(id);
+    }
+    function paso() {
+      if (mirando[id] !== sid) return;
+      if (sesiones[id] !== sid || enCurso[id]) { delete mirando[id]; return; }   // se fue a otra charla
+      api.get('/api/chat/vivo', { agent: id, session: sid }).then(function (r) {
+        if (mirando[id] !== sid) return;
+        if (!r.activo) { fin(); return; }
+        if (r.version !== version) {
+          version = r.version; vivos[id] = r.pasos || [];
+          if (refrescarVivo && refrescarVivo.id === id && actual === id && pestana === 'chat') refrescarVivo.fn();
+        }
+        setTimeout(paso, 900);
+      }).catch(function () { setTimeout(paso, 3000); });
+    }
+    paso();
+  }
+  /* la actividad cambió: si la charla abierta empezó o dejó de ser la corrida en curso, se repinta */
+  if (App.on) App.on('actividad', function () {
+    var id = actual; if (!id || pestana !== 'chat') return;
+    if (ajena(id) && mirando[id] !== sesiones[id]) repintar(id);
+  });
+
+  /* Abre la charla de la corrida en curso de una tarea, para mirarla en vivo. Si ya terminó, la hoja de la tarea. */
+  function verCorriendo(tid, antes) {
+    api.get('/api/tareas/' + encodeURIComponent(tid) + '/ejecuciones').then(function (r) {
+      var e = (r.ejecuciones || []).filter(function (x) { return x.estado === 'corriendo' && x.sid; })[0];
+      if (!e || !App.agente(e.agente)) { verTarea(tid); return; }
+      if (antes) antes();
+      App.Agente.abrirSesion(e.agente, e.sid);
+    }).catch(App.fallo);
   }
 
   /* «Convertir en skill»: guarda lo que sirve de esta charla como skill propia del agente (skills-propias.js) */
@@ -208,9 +255,13 @@
   /* las tarjetas de lo que hizo el agente en la charla (delegaciones, preguntas, propuestas): cada una va debajo de la
      respuesta de su turno; las que todavía no tienen respuesta (o se pasan del historial) van al final */
   var sueltas = {};         // id -> tarjetas sin respuesta todavía
-  /* lo que espera a la persona queda fijo sobre el cuadro de texto (no se va para arriba al seguir hablando) hasta que lo
-     aprueba, lo descarta o lo responde; se puede plegar. id -> {plegado, vistas: claves ya mostradas} */
-  var fijas = {};
+  var cargadas = {};        // id -> la charla de la que ya se trajeron las tarjetas
+  /* lo que espera a la persona (propuestas, preguntas, flujos…) queda en su lugar en la charla y, además, en una columna
+     propia a la derecha, como un archivo (abrirVisor: al lado de los detalles si entra, si no en su lugar; en el celular,
+     una hoja). La abre y la cierra el aviso «N te espera» de la cabecera; se abre sola cuando llega una propuesta nueva y se
+     cierra sola cuando no queda nada (bocetos/propuestas-al-costado.html).
+     id -> {obj: la columna u hoja abierta, esVisor, vistas: claves ya mostradas, sid: charla de esas vistas} */
+  var esperas = {};
   var sondeoTj = null;
   function cargarTarjetas(id) {
     var sid = sesiones[id];
@@ -231,42 +282,114 @@
         if (m && m.r === 'a') (m.tarjetas = m.tarjetas || []).push(x); else resto.push(x);
       });
       sueltas[id] = resto;
+      cargadas[id] = sid;
     }).catch(function () { /* sin tarjetas: el chat se ve igual */ });
   }
-  function tarjetasEl(lista, id, enFijas) {
+  function tarjetasEl(lista, id) {
     return lista.map(function (x) {
-      if (!enFijas && App.Tarjetas.esperaTuya(x)) return marcaFija(x, id);
       var op = { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); } };
-      return x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
+      var el = x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
+      if (el) el.setAttribute('data-clave', App.Tarjetas.clave(x));
+      return el;
     });
-  }
-  /* en el historial, en el lugar de una tarjeta que está fija abajo: una marca que la despliega */
-  function marcaFija(x, id) {
-    return h('button.tj-marca', { title: 'Está abajo, sobre el cuadro de texto, hasta que la resuelvas',
-      onclick: function () { (fijas[id] = fijas[id] || { vistas: {} }).plegado = false; repintar(id); } },
-      App.icono('chispa'), h('span.tj-marca-tit', App.Tarjetas.titulo(x)), h('span.tj-marca-est', 'Abajo · te espera'));
   }
   function todasLasTarjetas(id) {
     var todas = [];
     (chats[id] || []).forEach(function (m) { if (m.tarjetas) todas = todas.concat(m.tarjetas); });
     return todas.concat(sueltas[id] || []);
   }
-  /* el bloque fijo: un renglón con cuántas esperan y, desplegado, las tarjetas enteras (con su propio scroll) */
-  function pintarFijas(caja, id) {
-    App.vaciar(caja);
-    var pend = todasLasTarjetas(id).filter(function (x) { return App.Tarjetas.esperaTuya(x); });
-    caja.style.display = pend.length ? '' : 'none';
-    if (!pend.length) return;
-    var f = fijas[id] = fijas[id] || { vistas: {} };
-    /* una propuesta nueva se muestra desplegada aunque antes la hayas plegado */
-    var nueva = pend.some(function (x) { return !f.vistas[App.Tarjetas.clave(x)]; });
-    if (nueva) f.plegado = false;
-    pend.forEach(function (x) { f.vistas[App.Tarjetas.clave(x)] = true; });
-    var resumen = pend.length === 1 ? App.Tarjetas.titulo(pend[0]) : pend.length + ' cosas';
-    var cab = h('button.tj-fijas-cab', { 'aria-expanded': String(!f.plegado), onclick: function () { f.plegado = !f.plegado; pintarFijas(caja, id); } },
-      h('span.tj-fijas-etq', 'Te espera'), h('span.tj-fijas-tit', resumen), h('span.tj-fijas-chev', App.icono('abajo')));
-    caja.classList.toggle('plegado', !!f.plegado);
-    App.add(caja, cab, f.plegado ? null : h('div.tj-fijas-cuerpo', tarjetasEl(pend, id, true)));
+  function quePendientes(id) { return todasLasTarjetas(id).filter(function (x) { return App.Tarjetas.esperaTuya(x); }); }
+  function txtEspera(n) { return n === 1 ? '1 te espera' : n + ' te esperan'; }
+  /* el número del aviso: cada propuesta por separado (un grupo de cambios de la oficina cuenta cada uno) */
+  function cuantasEsperan(pend) { return pend.reduce(function (s, x) { return s + App.Tarjetas.cuantas(x); }, 0); }
+  /* el aviso de la cabecera (se actualiza con actualizarAvisos en cada repintado de la charla) */
+  function avisoEspera(a) {
+    return h('button.aviso-espera', { type: 'button', style: { display: 'none' }, onclick: function () { alternarEsperas(a.id); } },
+      App.icono('chispa'), h('span'));
+  }
+  function actualizarAvisos(id) {
+    if (id !== actual) return;
+    var pend = quePendientes(id), n = cuantasEsperan(pend), e = esperas[id], abierta = !!(e && e.obj);
+    App.dom.derecho.querySelectorAll('.aviso-espera').forEach(function (b) {
+      b.style.display = n ? '' : 'none';
+      b.lastChild.textContent = txtEspera(n);
+      b.classList.toggle('activo', abierta);
+      b.setAttribute('aria-expanded', String(abierta));
+      b.title = n ? (abierta ? 'Cerrar la columna' : 'Ver lo que te espera') + ': ' + pend.map(App.Tarjetas.titulo).join(' · ') : '';
+    });
+  }
+  function esperaDe(id) { return esperas[id] = esperas[id] || { obj: null, vistas: {}, sid: null }; }
+  /* ¿la columna sigue a la vista? (un archivo abierto después la reemplaza; cambiar de agente cierra el visor) */
+  function esperaVisible(e) {
+    if (e.obj && e.esVisor && !(visor && visor.obj === e.obj)) e.obj = null;
+    return !!e.obj;
+  }
+  function cerrarEsperas(id) {
+    var e = esperaDe(id), o = e.obj;
+    e.obj = null;
+    if (o) o.cerrar();
+    actualizarAvisos(id);
+  }
+  function alternarEsperas(id) {
+    var e = esperaDe(id);
+    if (esperaVisible(e)) cerrarEsperas(id); else abrirEsperas(id);
+  }
+  function abrirEsperas(id) {
+    var e = esperaDe(id);
+    if (esperaVisible(e) || !quePendientes(id).length) return;
+    var o = null;
+    var op = { titulo: txtEspera(cuantasEsperan(quePendientes(id))), sinPie: true, angosto: true, tituloCerrar: 'Cerrar la columna',
+      alCerrar: function () { if (e.obj === o) { e.obj = null; actualizarAvisos(id); } } };
+    o = abrirVisor(op);
+    e.esVisor = !!o;
+    if (!o) o = App.hoja(op);
+    e.obj = o;
+    llenarEsperas(id);
+    actualizarAvisos(id);
+  }
+  function llenarEsperas(id) {
+    var e = esperaDe(id), pend = quePendientes(id);
+    if (!e.obj) return;
+    e.obj.titulo(txtEspera(cuantasEsperan(pend)));
+    var cuerpo = App.vaciar(e.obj.cuerpo);
+    cuerpo.classList.add('esperas-col');
+    App.add(cuerpo, h('div.ayuda.esperas-nota', 'Las propuestas de esta charla que esperan que decidas. También quedan en la charla, donde se propusieron.'));
+    pend.forEach(function (x) {
+      var el = tarjetasEl([x], id)[0];
+      if (!el) return;
+      var clave = App.Tarjetas.clave(x);
+      el.querySelector('.tj-cuerpo').appendChild(h('button.tj-ver.esperas-ir', { type: 'button', onclick: function () { irATarjeta(id, clave); } }, 'Ver en la charla'));
+      cuerpo.appendChild(el);
+    });
+  }
+  /* sube la charla hasta donde se propuso y la marca un momento */
+  function irATarjeta(id, clave) {
+    var e = esperaDe(id);
+    if (e.obj && !e.esVisor) cerrarEsperas(id);   // la hoja del celular tapa la charla
+    var t = [].filter.call(App.dom.derecho.querySelectorAll('.chat [data-clave]'), function (x) { return x.getAttribute('data-clave') === clave; })[0];
+    if (!t) return;
+    t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    t.classList.add('tj-brilla'); setTimeout(function () { t.classList.remove('tj-brilla'); }, 1400);
+  }
+  /* en cada repintado: se abre sola con una propuesta nueva, se actualiza si está abierta y se cierra si no queda nada.
+     Al abrir una charla, lo que ya esperaba no la abre, salvo lo que vino con la última respuesta */
+  function pintarEsperas(id) {
+    var e = esperaDe(id), pend = quePendientes(id), sid = sesiones[id] || null;
+    esperaVisible(e);
+    if (e.sid !== sid && sid && cargadas[id] === sid) {
+      e.sid = sid; e.vistas = {};
+      var msgs = chats[id] || [], ult = null;
+      for (var i = msgs.length - 1; i >= 0 && !ult; i--) if (msgs[i].r === 'a') ult = msgs[i];
+      var recientes = {};
+      ((ult && ult.tarjetas) || []).forEach(function (x) { recientes[App.Tarjetas.clave(x)] = true; });
+      pend.forEach(function (x) { var k = App.Tarjetas.clave(x); if (!recientes[k]) e.vistas[k] = true; });
+    }
+    var nueva = false;
+    if (e.sid === sid) pend.forEach(function (x) { var k = App.Tarjetas.clave(x); if (!e.vistas[k]) { e.vistas[k] = true; nueva = true; } });
+    if (!pend.length) { if (e.obj) cerrarEsperas(id); else actualizarAvisos(id); return; }
+    if (e.obj) llenarEsperas(id);
+    else if (nueva) { abrirEsperas(id); return; }
+    actualizarAvisos(id);
   }
   function hayVivas(id) {
     var todas = [].concat(sueltas[id] || []);
@@ -350,11 +473,11 @@
       if (visor && visor.obj === obj) { visor = null; pintarSoloLado(); }
       if (op.alCerrar) op.alCerrar();
     }
-    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit,
+    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit,
       h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar')));
     var caja = h('aside.relacionado.lado-visor', cab, cuerpo, op.sinPie ? null : pie);
     var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: cerrarVisor, titulo: function (t) { tit.textContent = t; tit.title = t; } };
-    visor = { caja: caja, obj: obj };
+    visor = { caja: caja, obj: obj, angosto: !!op.angosto };
     pintarSoloLado();
     return obj;
   }
@@ -384,6 +507,7 @@
     if (visor) der.appendChild(visor.caja);
     der.setAttribute('data-lado', attrLado());
     if (visor) der.setAttribute('data-visor', junto ? 'junto' : 'solo'); else der.removeAttribute('data-visor');
+    der.toggleAttribute('data-visor-angosto', !!(visor && visor.angosto));
     der.classList.toggle('lado-movil', !esCompu());
   }
   /* celular: Atrás y Adelante entre la charla, los detalles y sus listas */
@@ -525,7 +649,7 @@
       (a.permisos || []).indexOf('coordinador') >= 0 ? h('span.insignia.coord', 'Coordinador/a') : null);
     var cerrarBtn = h('button.btn.fantasma.icono.cerrar-panel', { title: 'Cerrar', onclick: App.cerrarVentana }, App.icono('cerrar'));
     var der = App.dom.derecho;
-    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.classList.remove('lado-movil');
+    der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.classList.remove('lado-movil');
     if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
       /* compu: la charla con tres botones (lápiz: su ficha al costado · pin: dónde está en la oficina · cerrar) y, al
          costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */
@@ -539,7 +663,7 @@
             h('button.btn.fantasma.icono.solo-compu', { title: 'Ver dónde está ' + a.nombre + ' en la oficina', onclick: function () {
               if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } }, App.icono('pin')),
             /* cerrar no va acá: queda arriba a la derecha del todo, en la cabecera de la columna del costado */)),
-        h('div.charla-barra', tituloMenu(a), chipContexto(a),
+        h('div.charla-barra', tituloMenu(a), avisoEspera(a), chipContexto(a),
           botonSkill(a, true)),
         cuerpo, pie);
       der.classList.add('con-relacionado');
@@ -562,7 +686,7 @@
           h('button.agente-toque', { title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos', onclick: verDet },
             App.retratoImg(a, 'retrato', 120),
             h('span.der-tit', h('span.agente-nombre', h('h2', a.nombre), App.icono('flecha')), sub, pista)),
-          h('div.der-acciones', chipContexto(a),
+          h('div.der-acciones', avisoEspera(a), chipContexto(a),
             botonSkill(a)),
           cerrarBtn),
         filaCuentas(a),
@@ -574,7 +698,7 @@
           h('button.agente-cara', { title: 'Ver la ficha de ' + a.nombre + ' (perfil, permisos, notas, tareas, archivos)', onclick: function () { irPestana('perfil'); } },
             App.retratoImg(a, 'retrato', 120), h('span.agente-lapiz', App.icono('lapiz'))),
           h('div.der-tit', h('h2', a.nombre), sub),
-          h('div.der-acciones', chipContexto(a),
+          h('div.der-acciones', avisoEspera(a), chipContexto(a),
             botonSkill(a)),
           cerrarBtn),
         /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
@@ -668,8 +792,7 @@
       franja = App.Grabadora.franja({ para: 'Para ' + a.nombre, grabacion: g, alCancelar: function () { g.cancelar(); volver(); }, alMandar: terminar });
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
-    var cajaFijas = h('div.tj-fijas', { style: { display: 'none' } });
-    App.add(pie, cajaFijas, adj.lista, adj.error, adj.input, redactar,
+    App.add(pie, adj.lista, adj.error, adj.input, redactar,
       h('div.pie-charla.solo-compu', selector, h('div.ayuda', 'Enter para enviar (con ' + a.nombre + ' trabajando, queda en cola) · Mayús+Enter para otra línea · arrastrá o pegá archivos')));
 
     function render() {
@@ -704,11 +827,18 @@
         }
       });
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id));
-      pintarFijas(cajaFijas, a.id);
+      pintarEsperas(a.id);
       clearTimeout(sondeoTj);
       if (hayVivas(a.id)) sondeoTj = setTimeout(function () { if (lista.isConnected && actual === a.id) cargarTarjetas(a.id).then(function () { repintar(a.id); }); }, 3000);
       refrescarVivo = null;
-      if (enCurso[a.id]) {
+      var mira = ajena(a.id);
+      if (mira) {
+        mirar(a.id, sesiones[a.id]);
+        var tAct = (App.E.actividad || {})[a.id] || {};
+        lista.appendChild(h('div.ayuda.mirando-corrida', h('span.giro'),
+          (tAct.origen === 'chat' ? a.nombre + ' está respondiendo esta charla' : a.nombre + ' está trabajando en esto') + ': lo ves en vivo. Podés escribir cuando termine.'));
+      }
+      if (enCurso[a.id] || mira) {
         var vivoEl = lista.appendChild(App.ChatRico.burbujaVivo(vivos[a.id], a.nombre));
         refrescarVivo = { id: a.id, fn: function () {
           if (!vivoEl.isConnected) return;
@@ -727,13 +857,13 @@
       cuerpo.scrollTop = cuerpo.scrollHeight;
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
       var ocup = !!enCurso[a.id];
-      if (!modoMic()) enviar.title = ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter)';
-      txt.placeholder = ocup ? 'Dejalo en cola…' : invitacion;
+      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter)';
+      txt.placeholder = mira ? 'Esperá a que termine…' : ocup ? 'Dejalo en cola…' : invitacion;
       parar.style.display = ocup ? '' : 'none';
       parar.disabled = !!cancelando[a.id];
       parar.title = cancelando[a.id] ? 'Deteniendo…' : 'Detener lo que está haciendo ' + a.nombre;
       /* «Convertir en skill»: solo con una charla que tenga algo tuyo y sin respuesta en curso */
-      var sinCharla = !!enCurso[a.id] || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
+      var sinCharla = !!enCurso[a.id] || mira || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
       App.dom.derecho.querySelectorAll('.convertir-skill').forEach(function (b) { b.disabled = sinCharla; });
       /* «Sacar tareas» ya no es un botón fijo: los agentes proponen tareas en la charla (proponer_tarea, delegar). Queda
          como sugerencia debajo de la última respuesta, para el repaso del final, cuando la charla ya tiene sustancia
@@ -749,6 +879,7 @@
     function mandar() {
       var t = txt.value.trim();
       if ((!t && !adj.hay()) || leyendo) return;
+      if (ajena(a.id)) { App.aviso(a.nombre + ' todavía está trabajando en esto: escribí cuando termine.'); return; }
       if (!sesiones[a.id]) {
         sesiones[a.id] = App.uuid();
         guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);
@@ -820,7 +951,7 @@
     }).catch(function (e) { App.vaciar(cont).appendChild(h('div.vacio', e.message)); });
   }
 
-  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp). Cada uno conserva los demás permisos
+  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
      y se guarda al tocarlo, con «Deshacer». */
   function seccionOficina(a) {
     var id = a.id;
@@ -836,7 +967,8 @@
     }
     return App.seccion('En la oficina', [
       fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.')]);
+      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › Redes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
+      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]);
   }
 
   /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que
@@ -1223,7 +1355,7 @@
     var unica = t.tipo === 'unica', hecha = unica && !!t.hecha;
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
     var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + t.hora)) + zonaTxt
-      : textoDias(t.dias) + ' · ' + t.hora + zonaTxt;
+      : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + t.hora + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
     var proxima = unica ? estadoUnica(t, activa, hecha)
@@ -1232,9 +1364,10 @@
     return { activa: activa, unica: unica, hecha: hecha, cuando: cuando, modelo: modelo, proxima: proxima, ultima: ultima, est: estadoTarea(t, activa, hecha) };
   }
   /* el botón que importa ahora: ver el pedido de permiso, reintentar, probar o hacer ahora */
-  function botonPrincipal(t, d, alCorrer, grande) {
+  function botonPrincipal(t, d, alCorrer, grande, antesDeIr) {
     var cls = grande ? 'button.btn' : 'button.btn.chico';
     if (d.est.verPedido) return h(cls + '.primario', { onclick: function () { App.Nav.ir('#/bandeja/permisos'); } }, 'Ver pedido');
+    if (t.corriendo) return h(cls + '.primario', { onclick: function () { verCorriendo(t.id, antesDeIr); } }, 'Mirar en vivo');
     var texto = d.unica ? (d.hecha ? 'Hacer de nuevo' : d.est.reintentar ? 'Reintentar' : 'Hacer ahora') : (d.est.reintentar ? 'Reintentar' : 'Probar ahora');
     return h(cls, { disabled: !!t.corriendo, onclick: function (ev) {
       var btn = ev.currentTarget; btn.disabled = true;
@@ -1263,15 +1396,17 @@
       var detalle = e.estado === 'error' ? (e.error || 'Falló.') : (e.resultado || (e.estado === 'corriendo' ? 'Todavía está corriendo…' : '(sin respuesta)'));
       App.add(texto, e.estado === 'error' ? h('div.error-txt', detalle) : App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(detalle)));
     }
-    var ver = h('button.btn.chico.fantasma', { onclick: function () {
+    var ver;
+    ver = h('button.btn.chico.fantasma', { onclick: function () {
       var abierto = texto.style.display !== 'none';
       texto.style.display = abierto ? 'none' : 'block';
       ver.textContent = abierto ? 'Ver texto' : 'Ocultar';
     } }, 'Ver texto');
-    var chatBtn = e.sid && e.estado !== 'corriendo' ? h('button.btn.chico.fantasma', { onclick: function () {
+    var chatBtn = e.sid ? h('button.btn.chico' + (e.estado === 'corriendo' ? '.primario' : '.fantasma'), { onclick: function () {
       if (alAbrirChat) alAbrirChat();
       App.Agente.abrirSesion(a.id, e.sid);
-    } }, 'Abrir en el chat') : null;
+    } }, e.estado === 'corriendo' ? 'Mirar en vivo' : 'Abrir en el chat') : null;
+    if (e.estado === 'corriendo') ver = null;   // el texto llega al terminar: mientras, se mira en el chat
     var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
     return h('div', { style: { borderTop: '1px solid var(--linea)', padding: '7px 0' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
@@ -1398,7 +1533,7 @@
         cargarHistorial(a, t, hist, hj.cerrar);
         App.add(App.vaciar(hj.pie), App.acciones(null, [
           h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
-          botonPrincipal(t, d, recargar, true)]));
+          botonPrincipal(t, d, recargar, true, hj.cerrar)]));
         if (t.corriendo) sondeo = setTimeout(function () { if (abierta()) recargar(); }, 3000);
       }
       pintarHoja();
@@ -1516,6 +1651,22 @@
     var diasEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días', valor: (t ? t.dias : pre.fecha ? [diaISO(pre.fecha)] : [1, 2, 3, 4, 5]),
       opciones: DIAS.map(function (d) { return { valor: d[0], titulo: d[1], sub: d[2] }; }) });
     diasEl.classList.add('ft-dias');
+    /* se repite cada semana (días de la semana) o cada mes (días del mes: el 1 y el 15, por ejemplo) */
+    /* «Trimestral»: días del mes y en qué meses (arranca con el trimestre del mes de hoy; se pueden tocar los meses,
+       así también sirve para semestral o anual) */
+    var frec = t && t.diasMes && t.diasMes.length ? (t.meses && t.meses.length ? 'meses' : 'mes') : 'semana';
+    var porMes = frec !== 'semana';
+    var mesHoy = new Date().getMonth() + 1, base = ((mesHoy - 1) % 3) + 1;
+    var mesesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Meses', valor: (t && t.meses ? t.meses : [base, base + 3, base + 6, base + 9]),
+      opciones: App.MESES_CORTO.slice(1).map(function (m, i) { return { valor: i + 1, titulo: m }; }) });
+    mesesEl.classList.add('ft-meses');
+    var repiteEl = App.elegir({ forma: 'segmento', etiqueta: 'Se repite', valor: frec,
+      opciones: [{ valor: 'semana', titulo: 'Semanal' }, { valor: 'mes', titulo: 'Mensual' }, { valor: 'meses', titulo: 'Trimestral' }],
+      alCambiar: function (v) { frec = v; porMes = v !== 'semana'; pintarTipo(); } });
+    var diasMesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días del mes',
+      valor: (t && t.diasMes ? t.diasMes : pre.fecha ? [+pre.fecha.split('-')[2]] : [1]),
+      opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
+    diasMesEl.classList.add('ft-dias-mes');
     var hora = h('input.campo.ft-valor', { type: 'time', value: t ? t.hora : (pre.hora || '08:00'), step: 60, 'aria-label': 'Hora' });
     var fecha = h('input.campo.ft-valor', { type: 'date', value: t && t.fecha ? t.fecha : (pre.fecha || hoyISO()), 'aria-label': 'Fecha' });
     var zona = h('input.campo.ft-zona', { value: t ? t.zona : zonaSistema(), placeholder: 'America/Argentina/Buenos_Aires', list: 'hq-zonas', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zona horaria' });
@@ -1542,7 +1693,7 @@
       h('button.enlace', { type: 'button', onclick: function () { zonaAbierta = true; pintarTipo(); zona.focus(); } }, 'Otra zona horaria'));
     var notaHecha = h('span', 'Esta tarea ya se hizo. Si le cambiás la fecha o la hora, se vuelve a hacer (y deja otra entrega).');
     /* las filas de «Cuándo»: [etiqueta, control]; las que no corresponden al tipo elegido se esconden */
-    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, dias: ['Días', diasEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
+    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], meses: ['Meses', mesesEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
       zona: ['Zona horaria', [zona, lista]], activa: t ? ['Activa', activa] : null };
     var claves = Object.keys(F).filter(function (k) { return F[k]; });
     var cajaCuando = App.grupoForm(claves.map(function (k) { return F[k]; }), [ayudaTipo, zonaLink, ' ', notaHecha]);
@@ -1570,10 +1721,12 @@
     function ver(el, si) { if (el) el.style.display = si ? '' : 'none'; }
     function pintarTipo() {
       var unaYa = unica && !t && ahora;
-      ver(filas.dias, !unica); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
+      ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.meses, !unica && frec === 'meses'); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
       ver(filas.hora, !unaYa); ver(zonaLink, !unaYa && !zonaAbierta); ver(filas.zona, !unaYa && zonaAbierta);
       ver(filaActiva, !unaYa && !hecha); ver(notaHecha, unica && hecha);
-      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : 'Corre los días y a la hora que elijas, todas las semanas.';
+      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : frec === 'meses' ? 'Corre esos días solo en los meses marcados (para cada tres meses, uno sí y dos no). Podés marcar otros meses: dos para semestral, uno para anual. Si un mes no tiene ese día, corre el último.'
+        : porMes ? 'Corre esos días de cada mes, a la hora que elijas. Si un mes no tiene ese día (29, 30 o 31), corre el último día del mes.'
+        : 'Corre los días y a la hora que elijas, todas las semanas.';
       consigna.placeholder = unica ? 'Lo que ' + nom() + ' tiene que hacer y entregar, como si se lo escribieras en el chat.'
         : 'Lo que ' + nom() + ' tiene que hacer cada vez, como si se lo escribieras en el chat.';
       ayudaConsigna.textContent = unica
@@ -1614,8 +1767,20 @@
           cuerpo.tipo = 'unica'; cuerpo.fecha = fecha.value;
           if (!/^\d{4}-\d\d-\d\d$/.test(cuerpo.fecha)) { err.textContent = 'Elegí la fecha.'; return; }
         } else {
-          cuerpo.tipo = 'repetida'; cuerpo.dias = d;
-          if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }
+          cuerpo.tipo = 'repetida';
+          if (porMes) {
+            var dm = diasMesEl.valor().map(Number).sort(function (x, y) { return x - y; });
+            if (!dm.length) { err.textContent = 'Elegí al menos un día del mes.'; return; }
+            cuerpo.diasMes = dm;
+            if (frec === 'meses') {
+              var ms = mesesEl.valor().map(Number).sort(function (x, y) { return x - y; });
+              if (!ms.length) { err.textContent = 'Elegí al menos un mes.'; return; }
+              cuerpo.meses = ms;
+            } else if (t && t.meses) cuerpo.meses = null;
+          } else {
+            cuerpo.dias = d;
+            if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }
+          }
         }
       }
       guardar.disabled = true; err.textContent = '';
@@ -1668,7 +1833,7 @@
     sesionFija: function () { return sesionFija; },
     pestana: function () { return actual ? pestana : 'chat'; },
     lado: function () { return pestana === 'chat' ? lado : pestana; }, verLado: verLado, repintarLado: repintarLado, PESTANAS: PESTANAS,
-    verTarea: verTarea,
+    verTarea: verTarea, verCorriendo: verCorriendo,
     /* elegiste una charla en la columna de detalles: en la compu la columna vuelve a «Detalles»; en el celular se cierra
        (estaba encima de la charla) y queda la charla a la vista */
     alElegirCharla: function () { if (esCompu()) verLado('detalles'); else if (ladoMovil) cerrarLadoMovil(); } };
