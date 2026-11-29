@@ -91,8 +91,15 @@
   Object.defineProperty(App, 'OPCIONES_IA', { configurable: true, get: function () {
     if (!motorOC()) return OPCIONES_IA;
     return OPCIONES_IA.filter(function (o) { return o.clave !== 'mcpLocales'; }).map(function (o) {
+      /* OpenCode no tiene cómo acortar las descripciones de la lista (`skillListingMaxDescChars` es de Claude Code):
+         «resumidas» y «completas» quedan iguales, y se dice */
       return o.clave !== 'skills' ? o : Object.assign({}, o, { titulo: 'Skills de la oficina',
-        sub: 'Las skills propias de los agentes de esta oficina (con OpenCode no están las de tu Claude Code). En cada paso el agente recibe la lista.' });
+        sub: 'Las skills propias de los agentes de esta oficina (con OpenCode no están las de tu Claude Code). En cada paso el agente recibe la lista.',
+        opciones: o.opciones.map(function (x) {
+          if (x.valor === 'resumidas') return Object.assign({}, x, { sub: 'Puede usar cualquiera. Con OpenCode la lista no se puede resumir: es igual que «Todas, completas».' });
+          if (x.valor === 'completas') return Object.assign({}, x, { sub: 'Puede usar cualquiera, con la lista entera.' });
+          return x;
+        }) });
     });
   } });
   /* lo de Ajustes › Consumo de IA, con los valores de siempre si todavía no llegó el estado */
@@ -123,7 +130,10 @@
   /* con OpenCode no hay MCP de tu Claude Code: los textos no los nombran */
   Object.defineProperty(App, 'AHORROS', { configurable: true, get: function () {
     if (!motorOC()) return AHORROS;
-    return AHORROS.map(function (a) { return Object.assign({}, a, { sub: a.sub.replace(' y usa tus MCP', '').replace(', sin colegas ni tus MCP', ', sin colegas') }); });
+    return AHORROS.map(function (a) {
+      if (a.valor === 'algo') return Object.assign({}, a, { sub: 'Con OpenCode es igual que «Nada»: la lista de skills no se puede resumir.' });
+      return Object.assign({}, a, { sub: a.sub.replace(' y usa tus MCP', '').replace(', sin colegas ni tus MCP', ', sin colegas') });
+    });
   } });
   App.AHORRO_MEDIDA = { valor: 'medida', titulo: 'A medida', sub: 'Elegiste cada opción por separado.', aparte: true };
   App.ahorroDe = function (e) {
@@ -301,7 +311,7 @@
     /* el identificador es un dato técnico: texto chico y secundario (editable solo al contratar) */
     var idFila = op.editar
       ? h('div.ficha-id', 'Identificador: ', h('code', d.id || ''), ' · no se puede cambiar')
-      : h('div.ficha-id', h('label', 'Identificador'), id, h('span', 'Así se llama el agente en Claude Code.'));
+      : h('div.ficha-id', h('label', 'Identificador'), id, h('span', 'Así se llama el agente por dentro (su archivo).'));
 
     var el = h('div.editor',
       ava.el,
@@ -312,7 +322,7 @@
           campo('Departamento', dep, 'La sala de la oficina donde trabaja.'),
           campo('Descripción corta', desc)]),
         grupo('Cómo trabaja', [
-          campo('Instrucciones', prompt, 'Cómo trabaja, qué entrega y cómo habla. Es el texto que recibe Claude.'),
+          campo('Instrucciones', prompt, 'Cómo trabaja, qué entrega y cómo habla. Es el texto que recibe el modelo.'),
           campo('Modelo', modelo, 'Cambia cuánto gasta y qué tan bien resuelve. Vale desde la próxima vez que trabaje.'),
           campo('Esfuerzo', esfuerzo, 'Cuánto piensa antes de responder. Pensar también gasta tokens: para charlar, Bajo o Medio alcanza. En cada charla lo podés cambiar.'),
           campo('Sabe de', sabe, 'Hasta 12 temas. Sus colegas los usan para saber a quién preguntarle.'),
@@ -361,11 +371,11 @@
       var dep = App.elegir({ etiqueta: 'Departamento', valor: op.departamento || deptos[0].id,
         opciones: deptos.map(function (x) { return { valor: x.id, titulo: x.nombre, color: x.color }; }) });
       var err = h('div.error-txt'), estado = h('div');
-      var pedir = h('button.btn.primario', { onclick: borrador }, App.icono('chispa'), 'Proponer con Claude');
+      var pedir = h('button.btn.primario', { onclick: borrador }, App.icono('chispa'), 'Proponer perfil');
       App.add(hj.cuerpo,
         /* contratar también se le puede pedir a la secretaría (docs/plan-secretaria-creadora.md) */
         App.pistaSecretaria ? App.pistaSecretaria('Contale qué necesitás y te propone a quién sumar.') : null,
-        h('p', { style: { color: 'var(--suave)', marginTop: '4px', marginBottom: '14px' } }, 'Contá con tus palabras qué necesitás. Claude arma el perfil del agente y lo revisás antes de contratarlo.'),
+        h('p', { style: { color: 'var(--suave)', marginTop: '4px', marginBottom: '14px' } }, 'Contá con tus palabras qué necesitás. La IA arma el perfil del agente y lo revisás antes de contratarlo.'),
         h('div.fila-campo', h('label.etiqueta-campo', '¿Qué tiene que hacer?'), desc),
         h('div.fila-campo', h('label.etiqueta-campo', 'Departamento'), h('div.ayuda', 'Dónde se sienta en la oficina.'), dep), estado, err);
       App.add(hj.pie, App.acciones(
@@ -374,7 +384,7 @@
       function borrador() {
         err.textContent = '';
         if (desc.value.trim().length < 8) { err.textContent = 'Contá un poco más qué necesitás.'; desc.focus(); return; }
-        pedir.disabled = true; App.add(App.vaciar(estado), App.cargando('Claude está armando el perfil… puede tardar unos segundos.'));
+        pedir.disabled = true; App.add(App.vaciar(estado), App.cargando('Armando el perfil… puede tardar unos segundos.'));
         api.post('/api/agentes/borrador', { descripcion: desc.value.trim(), departamento: dep.valor() })
           .then(function (b) { b.brief = desc.value.trim(); b.departamento = b.departamento || dep.valor(); paso2(b); })
           .catch(function (e) { err.textContent = e.message; pedir.disabled = false; App.vaciar(estado); });

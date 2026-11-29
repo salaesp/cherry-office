@@ -552,7 +552,7 @@ export function instalar(s: Servicios) {
     const b = Borrador.parsear(texto, ocupados)
     if (!b) {
       log.error('borrador: respuesta sin JSON válido')
-      return [502, { error: 'Claude no devolvió un borrador que pueda usar. Probá de nuevo con otra descripción.' }]
+      return [502, { error: 'El modelo no devolvió un borrador que pueda usar. Probá de nuevo con otra descripción.' }]
     }
     return [200, { ...b, departamento: str(d.departamento) }]
   }

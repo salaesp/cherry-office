@@ -49,7 +49,7 @@
     App.vaciar(raiz).appendChild(h('div.inicio', h('div.inicio-caja', foto, h('div',
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' } }, App.logo(), h('b', 'Oficina')),
       h('h1', 'Armá tu oficina'),
-      h('p.bajada', 'Un equipo de agentes de Claude que trabaja para vos: los contratás contándoles qué necesitás, les hablás y los juntás a debatir.'),
+      h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: los contratás contándoles qué necesitás, les hablás y los juntás a debatir.'),
       E.estado && !E.estado.claude && !(E.estado.motor && E.estado.motor.tipo === 'opencode') ? h('p.error-txt', { style: { marginBottom: '14px' } }, 'No encontré Claude Code en esta compu. Vas a poder armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
       recientes,
       opcionesOficina().map(function (o) {

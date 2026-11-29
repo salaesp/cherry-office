@@ -1061,7 +1061,7 @@
   }
 
   function despedir(a) {
-    App.confirmar('¿Despedir a ' + a.nombre + '?', 'Deja de estar en la oficina. Su archivo de Claude Code se archiva (no se borra) y sus notas quedan en la carpeta de conocimiento.', 'Despedir', true).then(function (si) {
+    App.confirmar('¿Despedir a ' + a.nombre + '?', 'Deja de estar en la oficina. Su archivo de agente se archiva (no se borra) y sus notas quedan en la carpeta de conocimiento.', 'Despedir', true).then(function (si) {
       if (!si) return;
       api.del('/api/agentes/' + encodeURIComponent(a.id)).then(function (r) {
         App.cerrarDerecho();

@@ -31,6 +31,7 @@ async function revisar(){
   let e=null;
   try{e=await (await fetch('/api/estado')).json()}catch(x){}
   if(!e){vista('<h1>Oficina</h1><p>No pude hablar con el motor de la oficina.</p><div class="acciones"><button class="primario" id="r">Reintentar</button></div>');r.onclick=revisar;return}
+  if(e.motor&&e.motor.tipo==='opencode'){location.replace('index.html');return}
   if(!e.claude){
     vista('<h1>Falta Claude Code</h1><p>Oficina necesita Claude Code instalado en esta compu para que los agentes respondan.</p><div class="acciones"><button class="primario" id="i">Cómo instalar Claude Code</button><button id="r">Ya lo instalé</button></div><div class="msg" id="m"></div>');
     i.onclick=()=>nativo({action:'open',url:'https://docs.claude.com/en/docs/claude-code/setup'});

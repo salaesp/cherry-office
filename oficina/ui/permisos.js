@@ -168,6 +168,8 @@ App.Permisos = (function () {
     var err = h('div.error-txt');
     App.add(hj.cuerpo,
       h('div.modo-preg', PREGUNTA),
+      /* con OpenCode el automático no existe: se elige igual (vale al volver a Claude Code) y se avisa */
+      App.notaSoloClaude ? App.notaSoloClaude('El modo automático es de Claude Code: con OpenCode, lo que no está permitido se te pregunta siempre.') : null,
       opcionesModo(elegido, function (id) { elegido = id; }),
       notaModo(null, 'Lo podés cambiar cuando quieras desde Ajustes › Permisos de los agentes.'),
       err);

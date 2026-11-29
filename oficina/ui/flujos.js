@@ -618,7 +618,7 @@ App.Flujos = (function () {
       App.add(pie, App.acciones(izq, [hj.enPanel ? null : App.boton.cerrar(hj), App.boton.principal(guardarBtn)]));
     }
 
-    /* «Descripción del proceso» y «✦ Proponer pasos»: como «Proponer con Claude» en Contratar, pero acá llena el editor */
+    /* «Descripción del proceso» y «✦ Proponer pasos»: como «Proponer perfil» en Contratar, pero acá llena el editor */
     var proponiendo = false, errProponer = '';
     function zonaProceso() {
       var desc = h('textarea.campo.flu-proceso', { rows: 4, maxlength: 600,
@@ -629,10 +629,10 @@ App.Flujos = (function () {
         App.icono('chispa'), proponiendo ? 'Proponiendo…' : 'Proponer pasos');
       return h('div.flu-proceso-zona',
         h('label.etiqueta-campo', 'Descripción del proceso'),
-        h('div.ayuda', 'Contá con tus palabras cómo es: quién hace qué y dónde querés revisar. Claude arma los pasos y quién hace cada uno; después los ajustás.'),
+        h('div.ayuda', 'Contá con tus palabras cómo es: quién hace qué y dónde querés revisar. La IA arma los pasos y quién hace cada uno; después los ajustás.'),
         desc,
         h('div.flu-proceso-acc', boton,
-          proponiendo ? App.cargando('Claude está armando los pasos… puede tardar unos segundos.') : null),
+          proponiendo ? App.cargando('Armando los pasos… puede tardar unos segundos.') : null),
         errProponer ? h('div.error-txt', errProponer) : null);
     }
     /* algún paso ya tiene algo cargado (el paso vacío de un flujo nuevo no cuenta) */
@@ -644,7 +644,7 @@ App.Flujos = (function () {
       errProponer = '';
       if (texto.length < 12) { errProponer = 'Contá un poco más cómo es el proceso: quién hace qué.'; pintar(); enfocarProceso(); return; }
       var seguir = hayPasos()
-        ? App.confirmar('Reemplazar los pasos', 'Los pasos que ya armaste se reemplazan por los que proponga Claude. El nombre y lo demás quedan como están.', 'Reemplazar')
+        ? App.confirmar('Reemplazar los pasos', 'Los pasos que ya armaste se reemplazan por los que se propongan. El nombre y lo demás quedan como están.', 'Reemplazar')
         : Promise.resolve(true);
       seguir.then(function (si) {
         if (!si) return;

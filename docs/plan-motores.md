@@ -185,6 +185,12 @@ solo `modelo` pasa al nivel equilibrado. «Probar los modelos» hace una corrida
 - Conectores, Skills y MCP, el modo automático de permisos, los conectores de la ficha del agente y Gmail/Calendario de
   la secretaría muestran «Con OpenCode no se usa…» (no se esconden, para que no desaparezcan de golpe).
 - Todo cambia al momento al elegir el motor, sin recargar.
+- Barrido del 29/11/2026: el chat ya no exige Claude Code instalado con OpenCode elegido (`rutas-chat` verificaba con el
+  runner de Claude); la app de escritorio no frena en «Falta Claude Code» ni pide iniciar sesión en Claude; el chip de
+  contexto no pide el informe de `/context` (muestra solo lo usado y la ventana); con OpenCode, «Todas, resumidas» y el
+  ahorro «Algo» dicen que son iguales a «completas»/«Nada» (OpenCode no acorta la lista de skills); la ventana de permisos
+  de la primera vez y Ajustes avisan que el automático es de Claude Code. Los textos que valen para los dos motores
+  dejaron de nombrar a Claude («Proponer perfil», «la charla se resume», «agentes de IA»).
 
 **OpenCode autocontenido** (`backend/src/opencode-instalar.ts`): la app baja la versión probada (`versionOpenCode`,
 1.19.6) del paquete oficial de npm de la plataforma (~80 MB; Mac Apple Silicon e Intel, Windows x64 y ARM, Linux x64 y

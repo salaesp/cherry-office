@@ -287,6 +287,7 @@ App.Ajustes = (function () {
 
   function modoPermisos() {
     var m = App.E.estado && App.E.estado.modo_permisos;
+    if (m === 'auto' && App.esOpenCode && App.esOpenCode()) return 'Preguntarme siempre';   // el automático es de Claude Code
     return m === 'auto' ? 'Automático' : m === 'preguntar' ? 'Preguntarme siempre' : '';
   }
   var SECCIONES = [

@@ -167,7 +167,8 @@ async function crearVentana() {
   w.once('ready-to-show', () => w.show())
 
   const e = await api('/api/estado')
-  const listo = e.claude === true && e.auth !== false
+  // con OpenCode (Ajustes › Motor de agentes) no hace falta Claude Code ni su sesión
+  const listo = (e.claude === true && e.auth !== false) || e.motor?.tipo === 'opencode'
   await w.loadURL(`${ORIGEN}/${listo ? 'index.html' : '__onboarding.html'}`)
 }
 
@@ -285,7 +286,7 @@ async function abrirRuta(accion: 'abrir' | 'revelar', ruta?: string) {
 
 function acercaDe() {
   const creditos = [
-    'Tu oficina de agentes de Claude.',
+    'Tu oficina de agentes de IA.',
     '',
     'Poppins: SIL Open Font License 1.1.',
   ].join('\n')

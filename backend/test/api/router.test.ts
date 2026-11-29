@@ -321,6 +321,19 @@ describe('Router', () => {
     expect(msgs(await historial(b, { session: U.a }))).toEqual([])
   })
 
+  test('chat: con OpenCode elegido no pide Claude Code (el error es el del motor elegido)', async () => {
+    const sb = new Sandbox()
+    const b = await sb.backend({ claudePath: '', config: { motor: { tipo: 'opencode', bin: sb.root + '/no-existe/opencode' } } })
+    if ((await llamar(b, 'GET', '/api/estado')).obj.claudePath != null) {
+      console.warn('omitido: hay un claude real localizable; el caso sin claude no se pudo simular')
+      return
+    }
+    const r = await chat(b)
+    expect(r.status).toBe(500)
+    expect(r.obj.error).toContain('OpenCode')
+    expect(r.obj.error).not.toContain('Claude Code')
+  })
+
   // Cambio de contrato (oficinas): sin carpeta de oficina no hay oficina activa, así que el chat responde 409.
   test("chat: sin oficina abierta (carpeta inexistente) -> 409 'No hay una oficina abierta'", async () => {
     const sb = new Sandbox({ proyecto: false })

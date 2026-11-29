@@ -50,7 +50,8 @@
     el.title = 'Contexto de la charla: ' + corto(c.usados) + ' de ' + corto(c.ventana) + ' tokens';
   }
 
-  function contenido(c, d, error) {
+  /* `sinDesglose`: con OpenCode no hay informe (es /context de Claude Code): solo la barra con lo usado y la ventana */
+  function contenido(c, d, error, sinDesglose) {
     var ventana = (d && d.ventana) || c.ventana, usados = d ? d.usados : c.usados;
     var cab = h('div.ctx-tit', h('b', 'Contexto'), h('span', corto(usados) + (ventana ? ' / ' + corto(ventana) : '')));
     var barra = h('div.ctx-apilada');
@@ -68,16 +69,17 @@
       barra.appendChild(h('i', { style: { width: (usados / ventana * 100) + '%', background: 'var(--tenue)' } }));
     }
     var pie = d && d.reserva
-      ? 'Al llenarse, Claude resume la charla y pierde detalle. Aparta ' + corto(d.reserva) + ' para ese resumen.'
-      : 'Al llenarse, Claude resume la charla y pierde detalle.';
+      ? 'Al llenarse, la charla se resume y pierde detalle. Aparta ' + corto(d.reserva) + ' para ese resumen.'
+      : 'Al llenarse, la charla se resume y pierde detalle.';
     return h('div',
       cab, barra,
-      d ? h('div.ctx-filas', filas) : error ? h('div.ctx-error', error) : App.cargando('Midiendo…'),
+      d ? h('div.ctx-filas', filas) : error ? h('div.ctx-error', error) : sinDesglose ? null : App.cargando('Midiendo…'),
       h('div.ctx-pie', pie));
   }
 
   function abrir(id, el, pedido) {
     var c = datos[id]; if (!c) return;
+    if (App.esOpenCode && App.esOpenCode()) return App.emergente(el, contenido(c, null, null, true), 'ctx-pop');
     var pop = App.emergente(el, contenido(c), 'ctx-pop');
     var cuerpo = pedido();
     if (!cuerpo) return;

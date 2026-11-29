@@ -233,7 +233,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     }
 
     try {
-      runner.verificar(act.carpeta)
+      // el motor elegido (con OpenCode no hace falta tener Claude Code)
+      motor.verificar(act.carpeta)
     } catch (e) {
       if (e instanceof ClaudeError) {
         log.error(`chat agente=${agente} tipo=${e.tipo}`)
