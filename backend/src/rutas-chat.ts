@@ -88,10 +88,12 @@ export function infoClaude(runner: ClaudeRunner): InfoClaude {
 }
 
 /** Un paso en vivo para el front: los archivos van relativos a la oficina (`rel`), absolutos si caen en una carpeta de
- *  trabajo (trabajo.ts; el front los pide igual) o, si caen afuera, con su nombre y su `ruta` absoluta (sin `rel`). */
-export function pasoJSON(p: PasoVivo, carpeta: string, oficina?: Oficina): Obj {
+ *  trabajo (trabajo.ts; el front los pide igual) o, si caen afuera, con su nombre y su `ruta` absoluta (sin `rel`).
+ *  Las notas internas (`ArchivosEntrega.ignorados`, como las notas del propio agente) no van: undefined. */
+export function pasoJSON(p: PasoVivo, carpeta: string, oficina?: Oficina): Obj | undefined {
   if (p.t !== 'archivo') return { ...p }
-  const rel = ArchivosEntrega.relativos([p.ruta], carpeta)[0]
+  const rel = ArchivosEntrega.relativos([p.ruta], carpeta, true)[0]
+  if (rel !== undefined && ArchivosEntrega.esIgnorado(rel)) return undefined
   if (rel !== undefined) return { t: 'archivo', rel, nombre: path.posix.basename(rel) }
   const t = path.isAbsolute(p.ruta) ? enCarpetaTrabajo(oficina, p.ruta) : undefined
   if (t && t.partes.length > 0) return { t: 'archivo', rel: path.join(t.base, ...t.partes).split(path.sep).join('/'), nombre: t.partes[t.partes.length - 1]! }
@@ -114,7 +116,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (agente === undefined || !act.oficina.agentes.some((a) => a.id === agente)) return invalido
     const v = vivos.get(claveVivo(act.carpeta, agente))
     if (!v) return [200, { activo: false }]
-    return [200, { activo: true, session: v.sid, version: v.caja.version, pasos: v.caja.valor.map((p) => pasoJSON(p, act.carpeta, act.oficina)) }]
+    return [200, { activo: true, session: v.sid, version: v.caja.version, pasos: v.caja.valor.flatMap((p) => pasoJSON(p, act.carpeta, act.oficina) ?? []) }]
   }
 
   /** `POST /api/chat/cancelar` `{agent}`: corta lo que el agente está haciendo en su chat (termina el proceso de claude y,
@@ -281,7 +283,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           const todos = enVivo.valor
           let fin = todos.length
           while (fin > 0 && todos[fin - 1]!.t === 'texto') fin--
-          const pasos = todos.slice(0, fin).map((p) => pasoJSON(p, carpeta, act.oficina))
+          const pasos = todos.slice(0, fin).flatMap((p) => pasoJSON(p, carpeta, act.oficina) ?? [])
           if (pasos.length > 0) r.pasos = pasos
           if (archivos.length > 0) {
             const e = entregas.registrar({ oficina: carpeta, agente, nombre: def.nombre, origen: 'chat', ref: sid, titulo: TextoEntrega.titulo(msg),
@@ -297,7 +299,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
             let fin = todos.length
             while (fin > 0 && todos[fin - 1]!.t === 'texto') fin--
             const r: Obj = { cancelado: true, reply: e.mensaje }
-            const pasos = todos.slice(0, fin).map((p) => pasoJSON(p, carpeta, act.oficina))
+            const pasos = todos.slice(0, fin).flatMap((p) => pasoJSON(p, carpeta, act.oficina) ?? [])
             if (pasos.length > 0) r.pasos = pasos
             return [200, r]
           }
