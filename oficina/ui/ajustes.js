@@ -58,7 +58,7 @@ App.Ajustes = (function () {
     var guardar = h('button.btn.primario', { disabled: true, onclick: enviar }, 'Guardar');
     var mas = h('button.btn.izq', { onclick: function () { agregar({ texto: '' }, true); } }, App.icono('mas'), 'Nueva regla');
     App.add(hj.cuerpo, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } }, 'Valen para todos los agentes: se suman a sus instrucciones.'), lista, err);
-    App.add(hj.pie, mas, hj.enVentana ? null : h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), guardar);
+    App.add(hj.pie, mas, hj.enVentana ? null : App.boton.cancelar(hj), App.boton.principal(guardar));
     App.add(lista, App.cargando('Trayendo las reglas…'));
 
     function vacia() {
@@ -111,7 +111,7 @@ App.Ajustes = (function () {
     var cola = Promise.resolve();   // los guardados de a uno: cada uno parte de lo que quedó guardado
     App.add(hj.cuerpo, cont, err);
     /* en una ventana suelta (no en Ajustes) no hay cabecera de sección: «Actualizar» va en el pie */
-    if (!hj.enVentana) App.add(hj.pie, actualizar, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    if (!hj.enVentana) App.add(hj.pie, actualizar, App.boton.listo(hj));
     App.add(cont, App.cargando('Trayendo los conectores…'));
 
     function cargar() {
@@ -630,15 +630,18 @@ App.Ajustes = (function () {
         h('button.btn.chico', { onclick: function () { App.Permisos.abrirModo(function () { hj.cerrar(); }); } }, 'Cambiar…')));
   }
 
+  /* Ajustes. En la compu, como Ajustes del Sistema: la lista a la izquierda y la sección a la derecha. En el celular, como
+     Ajustes de iOS: la lista ocupa la hoja y cada sección es una pantalla de adentro (hj.empujar) con «‹ Ajustes» y su
+     título en la barra de la hoja, anotada en el historial (el Atrás del sistema vuelve a la lista). */
   function abrir(id) {
     if (!App.E.oficina) return;
+    var angosto = !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
     var actual = null, idActual = null;
     var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); } });
     hj.el.classList.add('hoja-ajustes');
     var nav = h('nav.aj-nav');
     var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie'), acc = h('div.aj-cab-acc');
-    var atras = h('button.btn.fantasma.chico.aj-atras', { onclick: function () { caja.classList.remove('aj-dentro'); } }, App.icono('atras'), 'Ajustes');
-    var sec = h('section.aj-sec', h('div.aj-cab', atras, tit, acc), cuerpo, pie);
+    var sec = h('section.aj-sec', h('div.aj-cab', tit, acc), cuerpo, pie);
     var caja = h('div.aj', nav, sec);
     hj.cuerpo.appendChild(caja);
 
@@ -662,7 +665,15 @@ App.Ajustes = (function () {
     if (App.nativo.hay) App.add(nav, h('div', { style: { flex: 1 } }), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
 
     function soltar() { if (actual && actual.alCerrar) actual.alCerrar(); actual = null; }
-    /* reemplazo de App.hoja para las secciones */
+    /* las notas de la lista (p. ej. el modo de permisos) pueden haber cambiado desde otra hoja */
+    function notas(sel) {
+      nav.querySelectorAll('.aj-item[data-id]').forEach(function (b) {
+        if (sel !== undefined) b.classList.toggle('sel', b.getAttribute('data-id') === sel);
+        var x = visibles.filter(function (y) { return y.id === b.getAttribute('data-id'); })[0], small = b.querySelector('small');
+        if (x && x.nota && small) small.textContent = x.nota();
+      });
+    }
+    /* compu: reemplazo de App.hoja para las secciones, dibujadas en la columna de la derecha */
     function crear(op) {
       soltar();
       App.vaciar(cuerpo); App.vaciar(pie); App.vaciar(acc); cuerpo.scrollTop = 0;
@@ -670,27 +681,41 @@ App.Ajustes = (function () {
       if (op.acciones) App.add(acc, op.acciones);   // botones de la sección en su cabecera (p. ej. «Actualizar»)
       var obj = { enVentana: true, el: sec, cuerpo: cuerpo, pie: pie, alCerrar: op.alCerrar,
         titulo: function (t) { tit.textContent = t; },
-        cerrar: function () { if (actual === obj) ir(idActual); } };
+        cerrar: function () { if (actual === obj) ir(idActual); },
+        /* una pantalla más (Historial, un número de WhatsApp…): en la compu, una hoja encima */
+        empujar: function (o) { return App.hoja(o); } };
       actual = obj;
       return obj;
+    }
+    /* celular: la sección es una pantalla de adentro de la hoja; sus acciones (p. ej. «Actualizar») van a la derecha de
+       la barra. Cerrarla (p. ej. después de guardar) vuelve a la lista, como en iOS. */
+    function crearEn(p, s) {
+      return function (op) {
+        soltar();
+        p.titulo(op.titulo || s.texto);
+        App.vaciar(p.cuerpo); App.vaciar(p.pie); p.cuerpo.scrollTop = 0;
+        if (op.acciones) App.add(p.pie, [].concat(op.acciones).map(App.boton.principal));
+        var obj = { enVentana: true, el: p.el, cuerpo: p.cuerpo, pie: p.pie, alCerrar: op.alCerrar, titulo: p.titulo, cerrar: p.cerrar, empujar: p.empujar };
+        actual = obj;
+        return obj;
+      };
     }
     function ir(sid) {
       var s = visibles.filter(function (x) { return x.id === sid; })[0] || visibles[0];
       idActual = s.id;
-      nav.querySelectorAll('.aj-item[data-id]').forEach(function (b) {
-        b.classList.toggle('sel', b.getAttribute('data-id') === s.id);
-        /* la nota (p. ej. el modo de permisos) puede haber cambiado desde otra hoja */
-        var x = visibles.filter(function (y) { return y.id === b.getAttribute('data-id'); })[0], small = b.querySelector('small');
-        if (x && x.nota && small) small.textContent = x.nota();
-      });
-      caja.classList.add('aj-dentro');
+      if (angosto) {
+        notas();
+        var p = hj.empujar({ titulo: s.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () { soltar(); notas(); } });
+        s.pintar(crearEn(p, s));
+        return;
+      }
+      notas(s.id);
       s.pintar(crear);
       pie.classList.toggle('oculto', !pie.children.length);
     }
-    /* en el celular, sin sección pedida, se arranca por la lista */
-    var angosto = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
-    ir(id || 'general');
-    if (angosto && !id) caja.classList.remove('aj-dentro');
+    /* en el celular se arranca por la lista; con una sección pedida, se entra (y «‹ Ajustes» vuelve a la lista) */
+    if (!angosto) ir(id || 'general');
+    else if (id) ir(id);
   }
 
   document.addEventListener('keydown', function (e) {

@@ -1,6 +1,6 @@
 /* Gestos del celular (docs/plan-estilo-apple.md): los de iOS, que en la app instalada no da el navegador.
    - Deslizar a la derecha vuelve atrás (desde el borde o desde cualquier parte de una pantalla con «‹»): la pantalla sigue
-     al dedo y deja ver la de atrás (la lista, la charla debajo de sus detalles, la lista de Ajustes).
+     al dedo y deja ver la de atrás (la lista, la charla debajo de sus detalles, la pantalla anterior de una hoja).
    - Deslizar a los costados cambia lo que está al lado: el día de la Agenda, Agenda/Todo, Personas/Reuniones y, en las
      pantallas de primer nivel, la sección de la barra de abajo (Bandeja · Charlas · Trabajo).
    - Deslizar hacia abajo cierra una hoja (desde su barra, o desde el contenido si está arriba de todo) y los menús.
@@ -42,9 +42,9 @@ App.Gestos = (function () {
     var app = App.dom && App.dom.app;
     var hoja = t.closest('.hoja');
     if (hoja) {
-      /* en Ajustes, dentro de una sección: vuelve a la lista de secciones */
-      var aj = hoja.querySelector('.aj.aj-dentro'), atras = aj && q('.aj-atras', aj);
-      return atras ? { boton: atras, capa: aj.querySelector('.aj-sec'), revelar: function (si) { aj.classList.toggle('aj-arrastre', si); } } : null;
+      /* en una pantalla de adentro de la hoja (una sección de Ajustes, el historial…): vuelve a la anterior, que se ve debajo */
+      var atras = q('.hoja-cab .hoja-atras', hoja), pilaH = hoja.querySelector('.hoja-pila');
+      return atras && pilaH ? { boton: atras, capa: pilaH.lastElementChild, revelar: function (si) { pilaH.classList.toggle('revelando', si); } } : null;
     }
     if (!app || t.closest('.riel, .emergente')) return null;
     var der = App.dom.derecho;
@@ -128,8 +128,9 @@ App.Gestos = (function () {
     if (menu) g.abajo = { capa: menu, cerrar: function () { var v = document.querySelector('.velo-acciones'); if (v) v.click(); }, desdeContenido: true, scroll: menu.querySelector('.menu-cuerpo') || menu.firstChild };
     else if (hoja) {
       var cuerpo = t.closest('.hoja-cuerpo, .aj-cuerpo, .aj-nav');
-      g.abajo = { capa: hoja, cerrar: function () { var x = hoja.querySelector('.hoja-cerrar'); if (x) x.click(); },
-        desdeContenido: !!cuerpo && !t.closest('input, textarea, select, [contenteditable="true"]'), scroll: cuerpo, barra: !!t.closest('.hoja-cab, .hoja-agarradera') };
+      /* si hay algo escrito en un formulario, la hoja pregunta antes de descartarlo (pedirCerrar) */
+      g.abajo = { capa: hoja, cerrar: function () { if (hoja._hoja && hoja._hoja.pedirCerrar) hoja._hoja.pedirCerrar(); else { var x = hoja.querySelector('.hoja-cerrar'); if (x) x.click(); } },
+        desdeContenido: !!cuerpo && !t.closest('input, textarea, select, [contenteditable="true"]'), scroll: cuerpo, barra: !!t.closest('.hoja-cab') };
     }
     /* tirar para actualizar: una lista o panel de primer nivel, arriba de todo */
     if (!hoja && !menu) {

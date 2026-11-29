@@ -214,7 +214,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   var pila = [], nHojas = 0;
   function alVolverHistorial(e) {
     var marca = e.state && e.state.hoja;
-    for (var i = pila.length - 1; i >= 0; i--) { if (pila[i].marca === marca) break; pila[i].cerrar(true); }
+    /* la hoja de esa entrada se queda, y vuelve a la pantalla de esa entrada (las de más arriba se sacan) */
+    for (var i = pila.length - 1; i >= 0; i--) { if (pila[i].marca === marca) { if (pila[i].aPaso) pila[i].aPaso((e.state && e.state.n) || 0); break; } pila[i].cerrar(true); }
   }
   window.addEventListener('popstate', alVolverHistorial);
   window.addEventListener('hashchange', function () {
@@ -224,35 +225,199 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      y redondos, como en macOS (apple.css). */
   document.documentElement.classList.add(/Win/.test(navigator.platform || navigator.userAgent) ? 'so-win' : 'so-mac');
 
+  /* Hojas. En la compu, una ventana de macOS (o Windows) con su cerrar y los botones en el pie. En el celular, como en
+     iOS, una sola barra arriba con tres lugares: [izquierda] título [derecha]. Ahí van los botones con rol del pie (que
+     en el celular se esconden del pie):
+       App.boton.cancelar(hj)   → izquierda («Cancelar»)
+       App.boton.principal(btn) → derecha, en negrita (Guardar, Crear…)
+       App.boton.listo(hj)      → derecha («Listo»: cierra)
+     Sin ninguno va «Listo» a la derecha (`op.salida: 'cancelar'` pone «Cancelar» a la
+     izquierda). No hay × ni agarradera: se cierra con esos botones o bajándola con el dedo.
+     `hj.empujar({titulo})` abre una pantalla nueva dentro de la misma hoja con «‹ Anterior» a la izquierda, y se anota
+     en el historial: el Atrás del sistema, el gesto desde el borde y «‹» hacen lo mismo. En la compu abre una hoja
+     encima, como siempre. Devuelve lo mismo que una hoja ({cuerpo, pie, titulo, cerrar, empujar}). */
+  var ROLES = '.hoja-cancelar, .hoja-principal, .hoja-listo';
+  App.boton = {
+    cancelar: function (hj, texto, accion) { return h('button.btn.hoja-cancelar', { type: 'button', onclick: accion || function () { hj.cerrar(); } }, texto || 'Cancelar'); },
+    listo: function (hj, texto, accion) { return h('button.btn.primario.hoja-listo', { type: 'button', onclick: accion || function () { hj.cerrar(); } }, texto || 'Listo'); },
+    /* como «listo», pero sin destacar (p. ej. «Cerrar» al lado de otras acciones en el pie de la compu) */
+    cerrar: function (hj, texto) { return h('button.btn.hoja-listo', { type: 'button', onclick: function () { hj.cerrar(); } }, texto || 'Cerrar'); },
+    principal: function (b) { if (b) b.classList.add('hoja-principal'); return b; }
+  };
+  /* una pantalla más dentro de `hj` si sabe (hoja del celular, Ajustes); si no, una hoja encima */
+  App.empujar = function (hj, op) { return hj && hj.empujar ? hj.empujar(op) : App.hoja(op); };
+  /* ¿el pie tiene algo además de los botones con rol? (texto, otros botones, campos) */
+  function pieConOtraCosa(pie) {
+    var w = document.createTreeWalker(pie, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
+      if (n.nodeType === 3) return /\S/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      if (n.matches(ROLES) || n.classList.contains('oculto') || n.hidden || n.style.display === 'none') return NodeFilter.FILTER_REJECT;
+      return n.matches('button, a, input, select, textarea, img') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    } });
+    return !!w.nextNode();
+  }
+  function conRol(pie, sel) {
+    if (!pie) return null;
+    var xs = [].filter.call(pie.querySelectorAll(sel), function (b) { return !b.closest('.oculto') && !b.hidden && b.style.display !== 'none'; });
+    return xs[xs.length - 1] || null;
+  }
+  var nPantallas = 0;
+
   App.hoja = function (op) {
+    /* en el celular, la barra de iOS (las alertas no tienen barra) */
+    var movil = !COMPU.matches && !(op.clase && /(^|\s|\.)alerta(\s|\.|$)/.test(op.clase));
     var cuerpo = h('div.hoja-cuerpo'), pie = h('div.hoja-pie');
-    /* la cruz va primero: en macOS queda a la izquierda (el CSS la pasa a la derecha en Windows) */
-    var cab = h('div.hoja-cab', h('h2', op.titulo || ''), h('button.btn.fantasma.icono.hoja-cerrar', { title: 'Cerrar', onclick: function () { cerrar(); } }, App.icono('cerrar')));
-    /* la agarradera de arriba de las hojas que suben desde abajo (celular): solo se ve ahí */
-    var caja = h('div.hoja' + (op.clase ? '.' + op.clase : ''), { style: { width: (op.ancho || 560) + 'px', height: op.alto || null } }, h('div.hoja-agarradera', { 'aria-hidden': 'true' }), cab, cuerpo, op.sinPie ? null : pie);
+    var tit = h('h2', op.titulo || ''), izq = h('div.hoja-izq'), der = h('div.hoja-der');
+    /* la cruz va primero: en macOS queda a la izquierda (el CSS la pasa a la derecha en Windows). En el celular está
+       escondida (los gestos la aprietan para cerrar limpio). */
+    var cab = h('div.hoja-cab', izq, tit, der, h('button.btn.fantasma.icono.hoja-cerrar', { title: 'Cerrar', onclick: function () { pedirCerrar(); } }, App.icono('cerrar')));
+    var caja = h('div.hoja' + (op.clase ? '.' + op.clase : '') + (movil ? '.hoja-ios' : ''), { style: { width: (op.ancho || 560) + 'px', height: op.alto || null } }, cab, cuerpo, op.sinPie ? null : pie);
     var velo = h('div.velo', caja);
     var ajuste = moverYAgrandar(caja, cab, op);
     velo.addEventListener('mousedown', function (e) { if (e.target === velo && !op.modal) cerrar(); });
     document.body.appendChild(velo);
     var marca = 'h' + (++nHojas);
-    var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: function () { cerrar(); }, titulo: function (t) { cab.firstChild.textContent = t; },
-      restaurar: ajuste.restaurar, marca: marca, ruta: location.hash };
+    var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: function () { cerrar(); },
+      titulo: function (t) { pantallas[0].titulo = t; tit.textContent = pantallas.length > 1 ? arriba().titulo : t; pintarBarra(); },
+      restaurar: ajuste.restaurar, marca: marca, ruta: location.hash, empujar: empujar, aPaso: aPaso, pedirCerrar: pedirCerrar };
+    caja._hoja = obj;
     try { history.pushState({ hoja: marca }, '', location.href); } catch (e) { obj.marca = null; }
     pila.push(obj);
-    var cerrada = false;
+    var cerrada = false, sucio = false, pendiente = null;
+    var pantallas = [{ cuerpo: cuerpo, pie: op.sinPie ? null : pie, titulo: op.titulo || '', el: null }];
+    var pilaEl = null;
+    function arriba() { return pantallas[pantallas.length - 1]; }
+
+    /* ---- la barra del celular: se arma de nuevo cada vez que cambia el pie de la pantalla de arriba ---- */
+    function espejo(b, clase, txt) {
+      var e = h('button.btn-barra' + (clase || ''), { type: 'button', onclick: function () { if (!b.disabled) b.click(); } }, txt || b.textContent.trim() || b.title || '');
+      e.disabled = !!b.disabled;
+      if (b.classList.contains('peligro')) e.classList.add('peligro');
+      return e;
+    }
+    function pintarBarra() {
+      if (!movil || cerrada) return;
+      var p = arriba(), adentro = pantallas.length > 1;
+      var principal = conRol(p.pie, '.hoja-principal'), cierre = conRol(p.pie, '.hoja-listo');
+      /* la acción va a la derecha; un botón que solo cierra, a la derecha si está solo («Listo») o a la izquierda si hay
+         acción («Cerrar», como «Cancelar»). En una pantalla de adentro, «‹» ya es la salida: ni Cancelar ni Listo. */
+      var cancelar = adentro ? null : (conRol(p.pie, '.hoja-cancelar') || (principal ? cierre : null));
+      var derecha = principal || (adentro ? null : cierre);
+      App.vaciar(izq); App.vaciar(der);
+      if (adentro) izq.appendChild(h('button.btn-barra.hoja-atras', { type: 'button', title: 'Volver', onclick: function () { sacar(arriba()); } },
+        App.icono('atras'), h('span', pantallas[pantallas.length - 2].titulo || 'Atrás')));
+      else if (cancelar) izq.appendChild(espejo(cancelar, '', cancelar === cierre ? 'Cerrar' : ''));
+      if (derecha) der.appendChild(espejo(derecha, '.fuerte', derecha === cierre ? 'Listo' : ''));
+      else if (!cancelar && !(adentro && conRol(pantallas[0].pie, '.hoja-cancelar'))) {
+        if (op.salida === 'cancelar' && !adentro) izq.appendChild(h('button.btn-barra', { type: 'button', onclick: function () { cerrar(); } }, 'Cancelar'));
+        else der.appendChild(h('button.btn-barra.fuerte', { type: 'button', onclick: function () { cerrar(); } }, 'Listo'));
+      }
+      pantallas.forEach(function (s) {
+        if (!s.pie) return;
+        var solo = !pieConOtraCosa(s.pie);
+        if (s.pie.classList.contains('solo-roles') !== solo) s.pie.classList.toggle('solo-roles', solo);
+      });
+    }
+    function observar(s) {
+      if (!movil || !s.pie || !window.MutationObserver) return;
+      s.obs = new MutationObserver(function () { pintarBarra(); });
+      s.obs.observe(s.pie, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'class', 'style', 'hidden'] });
+    }
+    if (movil) {
+      observar(pantallas[0]);
+      pintarBarra();
+      /* lo que se escribe en un formulario no se pierde por bajarla sin querer */
+      caja.addEventListener('input', function (e) { if (!e.target.closest('input[type=search]')) sucio = true; });
+    }
+
+    /* ---- pantallas de adentro (solo en el celular) ---- */
+    function envolver() {
+      var raiz = h('div.hoja-pantalla');
+      pilaEl = h('div.hoja-pila', raiz);
+      caja.insertBefore(pilaEl, cuerpo);
+      raiz.appendChild(cuerpo);
+      if (!op.sinPie) raiz.appendChild(pie);
+      pantallas[0].el = raiz;
+    }
+    function empujar(o) {
+      o = o || {};
+      if (!movil || cerrada) return App.hoja(o);
+      if (!pilaEl) envolver();
+      var c = h('div.hoja-cuerpo.empujada' + (o.claseCuerpo ? '.' + o.claseCuerpo : '')), pi = h('div.hoja-pie');
+      var el = h('div.hoja-pantalla.entra', c, pi);
+      el.addEventListener('animationend', function () { el.classList.remove('entra'); });
+      var s = { cuerpo: c, pie: pi, titulo: o.titulo || '', el: el, alCerrar: o.alCerrar, id: ++nPantallas };
+      arriba().el.classList.add('debajo');
+      pilaEl.appendChild(el);
+      pantallas.push(s);
+      tit.textContent = s.titulo;
+      observar(s);
+      var st = { hoja: obj.marca, pant: s.id, n: pantallas.length - 1 };
+      if (obj.marca) try {
+        /* si recién se sacó una pantalla y su entrada todavía no se borró, esta la reemplaza */
+        if (pendiente && history.state && history.state.pant === pendiente) history.replaceState(st, '', location.href);
+        else history.pushState(st, '', location.href);
+      } catch (e) { /* sin historial */ }
+      pendiente = null;
+      pintarBarra();
+      return { el: el, cuerpo: c, pie: pi, enVentana: !!o.enVentana, empujada: true, empujar: empujar,
+        titulo: function (t) { s.titulo = t; if (arriba() === s) tit.textContent = t; pintarBarra(); },
+        cerrar: function () { sacar(s); } };
+    }
+    /* saca la pantalla `s` (y las que tenga encima). `porHistorial`: ya lo hizo el Atrás (no hay entrada que borrar) */
+    function sacar(s, porHistorial) {
+      var i = pantallas.indexOf(s);
+      if (i < 1 || cerrada) return;
+      var tope = arriba();
+      while (pantallas.length > i) {
+        var t = pantallas.pop();
+        if (t.obs) t.obs.disconnect();
+        /* con el dedo ya se fue de costado; con el botón se va animada */
+        if (t === tope && !t.el.style.transform && !porHistorial && suaveHoja()) { t.el.classList.add('sale'); setTimeout(function (x) { return function () { x.remove(); }; }(t.el), 230); }
+        else t.el.remove();
+        if (t.alCerrar) t.alCerrar();
+      }
+      arriba().el.classList.remove('debajo');
+      tit.textContent = arriba().titulo;
+      pintarBarra();
+      if (!porHistorial && obj.marca) {
+        var objetivo = pantallas.length - 1;
+        pendiente = tope.id;
+        setTimeout(function () {
+          var st = history.state;
+          if (pendiente === tope.id && st && st.hoja === obj.marca && st.pant === tope.id && st.n > objetivo) history.go(objetivo - st.n);
+          if (pendiente === tope.id) pendiente = null;
+        }, 0);
+      }
+    }
+    function aPaso(n) { while (!cerrada && pantallas.length - 1 > n) sacar(arriba(), true); }
+    /* bajarla con el dedo: si hay algo escrito en un formulario, pregunta antes */
+    function pedirCerrar() {
+      var formulario = pantallas.some(function (s) { return s.pie && conRol(s.pie, '.hoja-cancelar'); });
+      if (movil && sucio && formulario && App.confirmar) {
+        App.confirmar('¿Descartar los cambios?', 'Lo que escribiste en «' + (pantallas[0].titulo || 'esta hoja') + '» se pierde.', 'Descartar', true).then(function (si) { if (si) cerrar(); });
+        return;
+      }
+      cerrar();
+    }
+
     /* porHistorial: la cerró Atrás o un cambio de ruta (su entrada ya no está arriba: no hay que sacarla) */
     function cerrar(porHistorial) {
       if (cerrada) return; cerrada = true;
+      pendiente = null;   // si recién se sacó una pantalla, se borran todas sus entradas juntas (abajo)
       velo.remove();
       pila.splice(pila.indexOf(obj), 1);
-      /* si nadie navegó justo después (al cerrar se suele abrir otra cosa), se saca su entrada del historial */
-      if (porHistorial !== true && obj.marca) setTimeout(function () { if (history.state && history.state.hoja === obj.marca) history.back(); }, 0);
+      pantallas.slice(1).reverse().forEach(function (s) { if (s.obs) s.obs.disconnect(); if (s.alCerrar) s.alCerrar(); });
+      if (pantallas[0].obs) pantallas[0].obs.disconnect();
+      /* si nadie navegó justo después (al cerrar se suele abrir otra cosa), se sacan sus entradas del historial (la de la
+         hoja y las de sus pantallas de adentro) */
+      if (porHistorial !== true && obj.marca) setTimeout(function () { var st = history.state; if (st && st.hoja === obj.marca) history.go(-((st.n || 0) + 1)); }, 0);
       if (op.alCerrar) op.alCerrar();
     }
     /* el primer campo para escribir (no una hora ni un buscador de una lista larga, que se llevarían la vista hacia abajo) */
     if (!App.tactil()) setTimeout(function () { var f = caja.querySelector('[autofocus]') || caja.querySelector('input:not([type=time]):not([type=search]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select'); if (f) f.focus({ preventScroll: true }); }, 30);
     return obj;
   };
+  function suaveHoja() { return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
   App.hojaAbierta = function () { return pila.length > 0; };
   /* pantalla táctil sin mouse (el celular): ahí Enter no manda y las hojas no enfocan solas */
   App.tactil = function () { return !!App.movil || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); };
@@ -363,13 +528,60 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var ico = op.icono ? (typeof op.icono === 'string' ? h('div.der-ico', App.icono(op.icono)) : op.icono) : null;
     var atrasIOS = !op.volver && App.botonAtrasMovil ? App.botonAtrasMovil(op.cerrar || App.cerrarVentana) : null;
     return h('div.der-cab' + (op.clase ? '.' + op.clase : ''),
-      op.volver ? h('button.btn.fantasma.chico.volver', { title: op.volver.titulo || op.volver.texto, 'aria-label': op.volver.titulo || op.volver.texto, onclick: op.volver.accion }, App.icono('atras'), h('span.volver-txt', op.volver.texto)) : null,
+      op.volver ? App.botonVolver(op.volver.texto, op.volver.titulo, op.volver.accion) : null,
       atrasIOS,
       ico,
       h('div.der-tit', h('h2', { title: op.titulo }, op.titulo || ''), op.sub ? h('div.sub', op.sub) : null),
       op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
       /* en el celular, con un «‹» a la izquierda no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
       h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS || (op.volver && esAngosto()) ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+  };
+  /* Una pantalla de adentro de un panel que no tiene ruta propia (Actividad dentro de la Bandeja): se anota en el historial
+     con la misma ruta, así el Atrás del sistema y el gesto vuelven con su «‹» en lugar de salir de la sección (o de la
+     app). `App.subvista(volver)` al entrar; el «‹» llama a `App.salirSubvista(volver)`. */
+  var subvista = null, nSub = 0;
+  App.subvista = function (volver) {
+    subvista = { id: 'sv' + (++nSub), volver: volver, ruta: location.hash };
+    try { history.pushState({ subvista: subvista.id }, '', location.href); } catch (e) { subvista = null; }
+  };
+  App.salirSubvista = function (volver) {
+    if (subvista && history.state && history.state.subvista === subvista.id) { history.back(); return; }   // vuelve el popstate
+    subvista = null;
+    volver();
+  };
+  window.addEventListener('popstate', function (e) {
+    if (!subvista || (e.state && e.state.subvista === subvista.id)) return;
+    var s = subvista; subvista = null;
+    if (location.hash === s.ruta) s.volver();
+  });
+  /* si se fue a otra sección, la entrada que quedó ya no vuelve a nada */
+  window.addEventListener('hashchange', function () { if (subvista && location.hash !== subvista.ruta) subvista = null; });
+  /* «‹ Algo» dentro del mismo panel (una entrega → la lista, una corrida → Trabajo): en el celular, igual que «‹ Lista»
+     (flecha y nombre, como en iOS); en la compu, el botón chico de siempre. */
+  App.botonVolver = function (texto, titulo, accion) {
+    var t = titulo || texto;
+    if (esAngosto()) return h('button.atras-ios.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span', texto));
+    return h('button.btn.fantasma.chico.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
+  };
+  /* Celular: el detalle de algo dentro de un panel (un archivo de la Biblioteca, un tema de la memoria) vuelve con
+     «‹ texto» en la barra del panel, en lugar de un botón dentro del contenido. Devuelve true si lo puso (en la compu no:
+     ahí el detalle se ve al costado de la lista). `App.quitarVolverEnBarra(el)` lo saca al cerrar el detalle. */
+  function cabDe(el) { var p = el && el.closest && el.closest('.hoja-panel, .derecho'); return p ? p.querySelector('.der-cab') : null; }
+  App.volverEnBarra = function (el, texto, accion) {
+    var cab = esAngosto() ? cabDe(el) : null;
+    if (!cab) return false;
+    App.quitarVolverEnBarra(el);
+    cab.insertBefore(h('button.atras-ios.det-atras', { title: 'Volver a ' + texto, 'aria-label': 'Volver a ' + texto, onclick: function () { App.quitarVolverEnBarra(el); accion(); } },
+      App.icono('atras'), h('span', texto)), cab.firstChild);
+    cab.classList.add('con-det-atras');
+    return true;
+  };
+  App.quitarVolverEnBarra = function (el) {
+    var cab = cabDe(el);
+    if (!cab) return;
+    var b = cab.querySelector(':scope > .det-atras');
+    if (b) b.remove();
+    cab.classList.remove('con-det-atras');
   };
   /* Celular: lo que se abre desde una lista (una charla, una entrega, la biblioteca) vuelve con «‹ Lista», arriba a la
      izquierda, como en iOS. La × sigue en el DOM (escondida: otros la aprietan para cerrar limpio). Sin lista a la que
@@ -1042,7 +1254,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       } }, 'Copiar'),
       App.botonDescargar({ nombre: op.nombre || op.titulo, rel: op.rel, texto: op.texto, truncado: op.truncado, mime: md ? 'text/markdown' : null }),
       App.nativo.hay && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
-      h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+      App.boton.listo(hj, 'Cerrar'));
     pintar();
     return hj;
   };

@@ -19,7 +19,7 @@
     var hj = crear({ titulo: 'Secretaría', ancho: 720, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
     var caja = h('div.sec', App.cargando('Mirando la secretaría…'));
     App.add(hj.cuerpo, caja);
-    if (!hj.enVentana) App.add(hj.pie, h('button.btn.primario', { onclick: hj.cerrar }, 'Listo'));
+    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
 
     function cargar() {
       return api().get('/api/secretaria').then(function (r) { if (vivo) { datos = r; dibujar(); } })
@@ -67,7 +67,7 @@
         h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', marginTop: '12px', flexWrap: 'wrap' } }, h('span', 'Nombre'), nombre, btn),
         err,
         h('div.ajuste-ayuda', { style: { marginTop: '8px' } }, 'Tiene su escritorio al lado de tu despacho. Solo lee: nunca manda mensajes ni hace nada sin que lo apruebes.'),
-        App.SecretariaMemoria ? App.SecretariaMemoria.bloque(false) : null);
+        App.SecretariaMemoria ? App.SecretariaMemoria.bloque(false, false, hj) : null);
     }
 
     /* ---- con secretaría ----
@@ -160,7 +160,7 @@
         }, 'Dejar el reporte aunque no haya novedades') })]));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
-      if (App.SecretariaMemoria) caja.appendChild(App.SecretariaMemoria.bloque(true, true));
+      if (App.SecretariaMemoria) caja.appendChild(App.SecretariaMemoria.bloque(true, true, hj));
     }
 
     /* Próximo reporte, cuántas revisiones esperan y las últimas revisiones como puntos (el detalle, en «Historial») */
@@ -181,9 +181,9 @@
         h('button.btn.chico.fantasma', { onclick: verHistorial }, 'Historial'));
     }
 
-    /* Hoja con los últimos reportes y revisiones (lo que antes ocupaba la pantalla) */
+    /* Los últimos reportes y revisiones: una pantalla de adentro de Ajustes en el celular, una hoja encima en la compu */
     function verHistorial() {
-      var hj2 = App.hoja({ titulo: 'Historial de la secretaría', ancho: 560 });
+      var hj2 = App.empujar(hj, { titulo: 'Historial de la secretaría', ancho: 560 });
       var verEntrega = function (id) { return id ? h('button.btn.chico.fantasma', { onclick: function () { hj2.cerrar(); if (App.Entregables && App.Entregables.abrir) App.Entregables.abrir(id); } }, 'Ver') : null; };
       var ESTADO_REP = { corriendo: 'Armándolo…', ok: 'Listo', fallida: 'Falló', incierta: 'Se cortó', salteado: 'Sin nada nuevo: no te dejó nada' };
       var linea = function (txt, boton) { return h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', borderTop: '1px solid var(--linea)' } }, h('span', { style: { flex: 1 } }, txt), boton); };
@@ -199,7 +199,7 @@
       App.add(hj2.cuerpo,
         App.seccion('Reportes', reps.length ? reps : h('div.ajuste-ayuda', 'Todavía no dejó ninguno.')),
         App.seccion('Revisiones', revs.length ? revs : h('div.ajuste-ayuda', 'Todavía no revisó nada.')));
-      App.add(hj2.pie, h('button.btn.primario', { onclick: hj2.cerrar }, 'Listo'));
+      App.add(hj2.pie, App.boton.listo(hj2));
     }
 
     /* WhatsApp: un renglón con el resumen; abierto, qué chats (chips) y cada cuánto */

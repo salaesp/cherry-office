@@ -32,7 +32,7 @@
       var nueva = op.crear ? h('button.btn.izq', { onclick: crearCarpeta }, App.icono('mas'), 'Nueva carpeta') : null;
       App.add(hj.cuerpo, ruta, h('div.explorador', accesos, carpetas));
       if (nueva) App.add(hj.pie, nueva);
-      App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), btn);
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
 
       function ir(r) {
         App.vaciar(carpetas).appendChild(App.cargando('Trayendo las carpetas…'));
@@ -99,7 +99,7 @@
       App.icono('abrir'), 'Mostrar ' + App.nativo.enExplorador) : null;
     App.add(App.vaciar(App.dom.derecho),
       App.cabPanel({ icono: 'carpeta', titulo: 'Carpeta de la oficina', acciones: mostrar ? [mostrar] : null,
-        volver: partes.length ? { texto: 'Subir', titulo: 'Carpeta de arriba', accion: function () { App.Carpeta.abrir(partes.slice(0, -1).join('/')); } } : null }),
+        volver: partes.length ? { texto: partes.length > 1 ? partes[partes.length - 2] : 'Archivos', titulo: 'Carpeta de arriba', accion: function () { App.Carpeta.abrir(partes.slice(0, -1).join('/')); } } : null }),
       h('div.der-cuerpo', migas, lista));
     var pedida = rutaActual;
     api.get('/api/oficina/archivos', { ruta: rutaActual }).then(function (d) {

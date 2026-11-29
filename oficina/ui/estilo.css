@@ -322,7 +322,7 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .hoja-cuerpo { padding: 14px 18px 18px; overflow-y: auto; min-height: 0; flex: 1; }
 .hoja-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linea); }
 .hoja-pie .izq { margin-right: auto; }
-.hoja-ajustes .hoja-cuerpo { padding: 0; display: flex; overflow: hidden; }
+.hoja-ajustes .hoja-cuerpo:not(.empujada) { padding: 0; display: flex; overflow: hidden; }
 .aj { display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0; }
 .aj-nav { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--linea); background: var(--fondo); overflow-y: auto; }
 .aj-grupo { font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 10px 10px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -337,7 +337,6 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .aj-sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .aj-cab { display: flex; align-items: center; gap: 8px; padding: 14px 20px 6px; }
 .aj-tit { font-size: 15px; margin: 0; }
-.aj-atras { display: none; }
 .aj-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 20px 20px; }
 .aj-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--linea); }
 .aj-pie .izq { margin-right: auto; }
@@ -618,19 +617,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .hoja-cuerpo { padding: 12px 16px 16px; }
   .hoja-pie { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .hoja-doc .hoja-cuerpo { padding: 14px 16px 20px; }
-  /* Ajustes en el celular: la lista ocupa todo; al entrar a una sección, la sección ocupa todo con «‹ Ajustes» */
+  /* Ajustes en el celular: la lista ocupa todo; cada sección es una pantalla de adentro de la hoja (hj.empujar), con
+     «‹ Ajustes» y su título en la barra de la hoja */
   .aj { grid-template-columns: minmax(0, 1fr); }
   .aj-nav { border-right: 0; background: none; }
   .aj-item { min-height: 44px; }
   .aj-item.sel { background: none; box-shadow: none; font-weight: inherit; }
   .aj-flecha { display: inline-flex; }
   .aj-sec { display: none; }
-  .aj.aj-dentro .aj-nav { display: none; }
-  .aj.aj-dentro .aj-sec { display: flex; }
-  .aj-atras { display: inline-flex; margin-left: -8px; }
-  .aj-cab { flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px 4px; }
   .aj-cuerpo { padding: 6px 16px 16px; }
-  .aj-pie { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .cmdk-velo { padding: 12px; align-items: flex-start; }
   .tostadas { bottom: calc(12px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
   .tostada { max-width: 100%; }
@@ -1488,9 +1483,8 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .carpeta { min-height: 44px; }
   .menu-item { height: 44px; }
-  /* «‹ Para revisar» y otros «volver»: solo la flecha, así el título entra */
-  .der-cab .volver .volver-txt { display: none; }
-  .der-cab .volver { padding: 0 6px; }
+  /* el detalle de un panel (Biblioteca, memoria) pone su «‹» en la barra: el «‹ Lista» de la sección se esconde mientras */
+  .der-cab.con-det-atras > .atras-ios:not(.det-atras) { display: none; }
   /* Revisar una entrega: sube desde abajo como las demás hojas */
   .hoja-revisar { max-width: none; }
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */

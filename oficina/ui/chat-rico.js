@@ -125,7 +125,7 @@
       h('button.btn', { onclick: function () { copiar(codigo); } }, 'Copiar'),
       App.botonDescargar({ nombre: op.nombre || nombreDe(tipo, op.titulo || tituloDe(tipo, codigo)), rel: op.rel, texto: codigo, mime: MIME[tipo] }),
       App.nativo.hay && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
-      h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+      App.boton.listo(hj, 'Cerrar'));
     pintar();
     return hj;
   }
@@ -135,7 +135,7 @@
     var hj = App.visor({ titulo: titulo || 'Imagen', ancho: 1000, alto: '88vh' });
     hj.el.classList.add('hoja-imagen');
     hj.cuerpo.appendChild(h('img.imagen-grande', { src: src, alt: titulo || '' }));
-    App.add(hj.pie, App.botonDescargar({ nombre: titulo || 'imagen', rel: rel, url: src }), h('button.btn.primario', { onclick: hj.cerrar }, 'Cerrar'));
+    App.add(hj.pie, App.botonDescargar({ nombre: titulo || 'imagen', rel: rel, url: src }), App.boton.listo(hj, 'Cerrar'));
   }
 
   /* ---------------- archivos de la oficina ---------------- */
