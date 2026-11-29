@@ -302,7 +302,7 @@
       var clave = App.Tarjetas.clave(x);
       el.setAttribute('data-clave', clave);
       out.push(el);
-      if (enCharla && App.Tarjetas.esperaTuya(x)) {
+      if (enCharla && alCostado(x)) {
         el.classList.add('tj-espera');
         var n = App.Tarjetas.cuantas(x);
         out.push(h('button.tj-renglon', { type: 'button', 'data-clave-renglon': clave, title: 'Está en la columna de la derecha', onclick: function () { verEnColumna(id, clave); } },
@@ -346,7 +346,7 @@
       if (!on && abajo) sc.scrollTop = sc.scrollHeight;
     }
     /* la lista de charlas marca «Te espera» en esta charla sin esperar a que se recargue */
-    if (App.Nav && App.Nav.marcarEspera && sesiones[id]) App.Nav.marcarEspera(sesiones[id], quePendientes(id).length > 0);
+    if (App.Nav && App.Nav.marcarEspera && sesiones[id]) App.Nav.marcarEspera(sesiones[id], todasLasTarjetas(id).some(App.Tarjetas.esperaTuya));
   }
   /* el renglón: marca la tarjeta en la columna (si se cerró mientras tanto, la vuelve a abrir) */
   function verEnColumna(id, clave) {
@@ -362,7 +362,10 @@
     (chats[id] || []).forEach(function (m) { if (m.tarjetas) todas = todas.concat(m.tarjetas); });
     return todas.concat(sueltas[id] || []);
   }
-  function quePendientes(id) { return todasLasTarjetas(id).filter(function (x) { return App.Tarjetas.esperaTuya(x); }); }
+  /* a la columna van las propuestas (del creador, acciones, flujos, delegaciones); una pregunta se contesta en la charla,
+     así que queda entera en su lugar y no abre la columna */
+  function alCostado(x) { return App.Tarjetas.esperaTuya(x) && !(x.t && x.t.tipo === 'pregunta'); }
+  function quePendientes(id) { return todasLasTarjetas(id).filter(alCostado); }
   function txtEspera(n) { return n === 1 ? '1 te espera' : n + ' te esperan'; }
   /* el número del aviso: cada propuesta por separado (un grupo de cambios de la oficina cuenta cada uno) */
   function cuantasEsperan(pend) { return pend.reduce(function (s, x) { return s + App.Tarjetas.cuantas(x); }, 0); }
