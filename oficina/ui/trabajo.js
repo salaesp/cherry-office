@@ -394,7 +394,8 @@ App.Trabajo = (function () {
     if (TXT_ESTADO[it.estado]) bajada.push(TXT_ESTADO[it.estado]);
     var est = it.estado === 'corriendo' ? h('span.insignia.aviso', h('span.giro'), 'Corriendo')
       : it.estado === 'error' ? h('span.insignia.error', 'Falló') : it.estado === 'permiso' ? h('span.insignia.aviso', 'Tu permiso') : null;
-    return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: t.nombre, onclick: function (ev) {
+    return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre, onclick: function (ev) {
+      if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
       App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + hhmm(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     } },
       App.Tareas.marca(ag),

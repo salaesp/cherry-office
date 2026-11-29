@@ -2,7 +2,7 @@
 // lee el front por GET /api/actividad (Actividad.swift).
 import { randomUUID } from 'node:crypto'
 import type { Obj } from './json.js'
-import type { EventoClaude, Observador } from './stream.js'
+import { CajaVivo, type EventoClaude, type Observador } from './stream.js'
 import { largo, prefijo } from './validar.js'
 
 export type EstadoAgente = {
@@ -15,6 +15,10 @@ export type EstadoAgente = {
   /** chat | reunion | biblioteca | tarea | consulta | creador */
   origen: string
   desde: number
+  /** La conversación de la corrida (si tiene): el front la abre para mirarla mientras trabaja. */
+  sid?: string
+  /** Lo que va escribiendo y haciendo, para mirarlo en vivo (GET /api/chat/vivo?session=…). */
+  vivo?: CajaVivo
 }
 
 /** Tipos de tarjeta del Creador (TarjetasStore.swift). */
@@ -54,13 +58,13 @@ export class ActividadRegistro {
   }
 
   /** Empieza una corrida. Devuelve un token para `terminar`. */
-  empezar(oficina: string, agente: string, origen: string, tarea?: string): string {
+  empezar(oficina: string, agente: string, origen: string, tarea?: string, sid?: string, vivo?: CajaVivo): string {
     const token = randomUUID()
     const k = ActividadRegistro.clave(oficina, agente)
     if (!this.corridas.has(k)) this.corridas.set(k, new Map())
-    this.corridas.get(k)!.set(token, {
-      estado: 'pensando', tarea: tarea === undefined ? undefined : ActividadRegistro.recortar(tarea), origen, desde: this.reloj(),
-    })
+    const e: EstadoAgente = { estado: 'pensando', tarea: tarea === undefined ? undefined : ActividadRegistro.recortar(tarea), origen, desde: this.reloj() }
+    if (sid !== undefined && sid !== '') { e.sid = sid; e.vivo = vivo ?? new CajaVivo() }
+    this.corridas.get(k)!.set(token, e)
     this.orden.set(k, [...(this.orden.get(k) ?? []), token])
     this.version++
     return token
@@ -107,6 +111,16 @@ export class ActividadRegistro {
     return (e) => this.aplicar(oficina, agente, token, e)
   }
 
+  /** La corrida en curso de la conversación `sid` (de cualquier agente de la oficina), con lo que va haciendo. */
+  porSesion(oficina: string, sid: string): { agente: string; estado: EstadoAgente } | undefined {
+    const pref = oficina + '\u001f'
+    for (const [k, m] of this.corridas) {
+      if (!k.startsWith(pref)) continue
+      for (const e of m.values()) if (e.sid === sid) return { agente: k.slice(pref.length), estado: e }
+    }
+    return undefined
+  }
+
   /** Estado actual de cada agente de una oficina (la corrida más reciente gana). */
   vista(oficina: string): Map<string, EstadoAgente> {
     const out = new Map<string, EstadoAgente>()
@@ -128,17 +142,23 @@ export class ActividadRegistro {
       if (e.herramienta !== undefined) d.herramienta = e.herramienta
       if (e.objetivo !== undefined) d.objetivo = e.objetivo
       if (e.tarea !== undefined) d.tarea = e.tarea
+      if (e.sid !== undefined) d.sid = e.sid
       ags[id] = d
     }
     return { agentes: ags, version: this.version }
   }
 
-  /** Envuelve una corrida: empieza, pasa el observador (más `extra`) y termina pase lo que pase. */
-  async seguir<T>(p: { oficina: string; agente: string; origen: string; tarea?: string; extra?: Observador },
+  /** Envuelve una corrida: empieza, pasa el observador (más `extra`) y termina pase lo que pase.
+   *  Con `sid`, la corrida guarda lo que va haciendo para mirarlo en vivo (en `vivo`, si ya hay una caja; si no, una nueva). */
+  async seguir<T>(p: { oficina: string; agente: string; origen: string; tarea?: string; extra?: Observador; sid?: string; vivo?: CajaVivo },
     body: (obs: Observador, token: string) => Promise<T>): Promise<T> {
-    const token = this.empezar(p.oficina, p.agente, p.origen, p.tarea)
+    const token = this.empezar(p.oficina, p.agente, p.origen, p.tarea, p.sid, p.vivo)
     try {
-      const mio = this.observador(p.oficina, p.agente, token)
+      const est = this.corridas.get(ActividadRegistro.clave(p.oficina, p.agente))?.get(token)
+      // la caja que trae el que llama ya la alimenta él (el chat); una nueva, este observador
+      const caja = est?.vivo !== undefined && est.vivo !== p.vivo ? est.vivo.observador() : undefined
+      const base = this.observador(p.oficina, p.agente, token)
+      const mio: Observador = caja ? (e) => { base(e); caja(e) } : base
       const obs: Observador = p.extra ? (e) => { mio(e); p.extra!(e) } : mio
       return await body(obs, token)
     } finally {
