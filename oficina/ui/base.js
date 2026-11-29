@@ -1046,14 +1046,15 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return { cerrar: cerrarEmergente };
   };
   /* Menú: con tope de alto y scroll, ↑↓ y Enter, y un filtro arriba cuando pasa de 8 opciones.
-     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, retrato?: agente}. `clase`: otra clase más */
+     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente}. `clase`: otra clase más */
   App.menu = function (ancla, items, clase) {
     var botones = [];
     var cuerpo = h('div.menu-cuerpo', items.map(function (it) {
       if (it === '-') return h('div.menu-sep');
       if (it.titulo) return h('div.menu-tit', it.titulo);
-      var b = h('button.menu-item' + (it.peligro ? '.peligro' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
-        it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto), it.nota ? h('small', it.nota) : null);
+      var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
+        it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto),
+        it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : null);
       b._buscar = ((it.texto || '') + ' ' + (it.nota || '')).toLowerCase();
       botones.push(b);
       return b;

@@ -92,26 +92,34 @@ App.Nav = (function () {
       h('div.riel-sep'), op.extra || null);
     return dom.riel;
   }
-  /* «Hay una versión nueva» al lado de Ajustes (App.Actualizacion, en ajustes.js) */
-  function notaAjustes() { var n = App.Actualizacion ? App.Actualizacion.nuevos() : 0; return n ? 'Hay una versión nueva' : ''; }
+  /* «Hay una versión nueva» (App.Actualizacion, en ajustes.js): el número rojo de «Más» se explica arriba de todo en el
+     menú, con una fila que lleva derecho a Ajustes › Actualizar; Ajustes lleva el mismo número */
+  function hayVersion() { return App.Actualizacion ? App.Actualizacion.nuevos() : 0; }
+  function notaAjustes() { var n = hayVersion(); return n ? String(n) : ''; }
+  function itemsVersion() {
+    if (!hayVersion()) return [];
+    return [{ texto: 'Hay una versión nueva', icono: 'recargar', nota: 'Actualizar', aviso: true,
+      accion: function () { App.Ajustes.abrir('actualizar'); } }, '-'];
+  }
   /* celular: lo que no entra en la barra de abajo */
   function menuMas(ancla) {
     if (App.movil) return menuMasMovil(ancla);
     var items = SECCIONES.filter(function (s) { return !s.movil; }).map(function (s) {
       return { texto: s.texto, icono: s.icono, accion: function () { ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id)); } };
     });
+    items = itemsVersion().concat(items);
     items.push('-',
       { texto: 'Buscar o ir a…', icono: 'buscar', accion: function () { App.Paleta.abrir(); } },
-      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), accion: function () { App.Ajustes.abrir(); } },
+      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } },
       { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
     App.menu(ancla, items);
   }
   /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, Creador) es de la compu */
   function menuMasMovil(ancla) {
-    var items = [
+    var items = itemsVersion().concat([
       { texto: 'Archivos', icono: 'carpeta', accion: function () { ir('#/archivos'); } },
       { texto: 'Reuniones', icono: 'reunion', accion: function () { ir('#/equipo/reuniones'); } },
-      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), accion: function () { App.Ajustes.abrir(); } }];
+      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } }]);
     if (App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push('-', p); }
     items.push('-', { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } },
       { titulo: 'Lo demás, en la compu' });

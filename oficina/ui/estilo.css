@@ -1585,3 +1585,10 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .secreto-campos > .btn { justify-self: start; }
 .secreto-fijo { display: inline-grid; place-items: center; color: var(--tenue); }
 .secreto-fijo svg { width: 13px; height: 13px; }
+
+/* menú: una fila que avisa algo (p. ej. «Hay una versión nueva» arriba de «Más») y la nota como número rojo */
+.menu-item.aviso { color: var(--aviso); font-weight: 600; }
+.menu-item.aviso svg { color: var(--aviso); }
+.menu-item.aviso small { color: var(--aviso); }
+.menu-item small.menu-insignia { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 10px; background: var(--peligro); color: #fff; font-size: 12px; font-weight: 600; max-width: none; }
