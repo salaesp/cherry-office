@@ -164,6 +164,7 @@ App.Nav = (function () {
   /* En la compu, la forma de la ventana (lista + panel) según cuánta oficina deja libre:
      - LIBRE px o más: flota centrada como una tarjeta, con la oficina a los costados;
      - menos: va pegada al riel, de arriba abajo, y la lista se pliega (tocar la sección en el riel la muestra encima).
+     Con el dock abajo (lo normal en la compu) no hay riel al costado: flota centrada siempre y solo se pliega la lista.
      Con un archivo (o la columna «te espera») abierto en la charla, la ventana no cambia de forma por eso: si flotaba, sigue
      flotando mientras entre, y si no entra con la lista, la pliega pero sigue flotando; solo se pega al riel si ni así
      entra. Si estaba pegada al riel, sigue pegada.
@@ -190,6 +191,12 @@ App.Nav = (function () {
         if (der.hasAttribute('data-visor-grande')) { flota = true; plegar = true; }
         else if (libre >= MARGEN) { flota = true; plegar = false; }
         else if (libre + listaW >= MARGEN) { flota = true; plegar = true; }
+      }
+      /* con el dock (dock.css) no hay riel a la izquierda: «pegada» la dejaba contra el borde. Flota siempre centrada
+         (sus anchos se achican a lo que entra) y, si no sobra oficina, igual pliega la lista con algo abierto. */
+      if (enSec && !document.documentElement.classList.contains('modo-movil')) {
+        flota = true;
+        if (!der || !der.hasAttribute('data-visor-grande')) plegar = libre < LIBRE && app.classList.contains('con-detalle');
       }
       app.classList.toggle('lista-plegada', plegar);
       app.classList.toggle('lista-ver', plegar && lista);
