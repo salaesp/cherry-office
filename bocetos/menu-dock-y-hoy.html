@@ -1,0 +1,416 @@
+<title>Dock y columna Hoy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* B + D: dock abajo al centro con la secretaría, columna «Hoy» a la derecha. Tokens de oficina/ui/estilo.css. */
+:root{
+  --fondo:#f2f0ec;--panel:#ffffff;--panel-2:#f8f7f4;--linea:#e4e1db;--linea-fuerte:#d3cfc7;
+  --texto:#1d1d1f;--suave:#6d6962;--tenue:#9a958d;--acento:#1d1d1f;--sobre-acento:#ffffff;
+  --ok:#3b7a4b;--aviso:#a46a12;--info:#2f6fb5;--marca:#c2410c;--globo:#1d1d1f;--sobre-globo:#f4f3f0;--globo-2:#a9a59d;
+  --piso:#e7e2d8;--piso-2:#ded8cc;--mueble:#cfc6b6;
+  --sombra:0 1px 2px rgba(20,18,15,.06),0 8px 24px rgba(20,18,15,.08);
+  --sombra-alta:0 2px 6px rgba(20,18,15,.08),0 18px 40px rgba(20,18,15,.18);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;--globo:#f1f1f2;--sobre-globo:#1b1b1d;--globo-2:#5d5d63;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fondo:#19191b;--panel:#232326;--panel-2:#1e1e21;--linea:#333337;--linea-fuerte:#45454a;
+  --texto:#f1f1f2;--suave:#a3a3a8;--tenue:#75757b;--acento:#f1f1f2;--sobre-acento:#1b1b1d;
+  --ok:#6cbf80;--aviso:#e0a84a;--info:#6aa6e8;--marca:#f08a4b;--globo:#f1f1f2;--sobre-globo:#1b1b1d;--globo-2:#5d5d63;
+  --piso:#2a2926;--piso-2:#312f2b;--mueble:#46423b;
+  --sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);--sombra-alta:0 2px 6px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.hoja{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:52px}
+h1{font-size:26px;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:19px;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h3{font-size:14px;margin:0}
+p{margin:0;max-width:74ch}
+.suave{color:var(--suave)}
+section{display:flex;flex-direction:column;gap:14px}
+.caja{border:1px solid var(--linea);border-radius:12px;background:var(--panel-2);padding:22px 18px}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue);font-weight:600}
+kbd{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 5px;border-radius:4px;border:1px solid var(--globo-2);color:inherit;opacity:.85}
+
+/* ================= monitor 21:9 ================= */
+.monitor{position:relative;width:100%;aspect-ratio:3440/1440;max-width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--linea-fuerte);box-shadow:var(--sombra);container-type:inline-size;background:var(--piso)}
+.of{position:absolute;inset:0;background:repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso)}
+.sala{position:absolute;border:2px solid var(--mueble);border-radius:3px}
+.esc{position:absolute;width:2.2cqw;height:1.2cqw;background:var(--mueble);border-radius:2px}
+.pj{position:absolute;width:.7cqw;height:1.3cqw;border-radius:40% 40% 20% 20%;background:var(--marca);opacity:.75}
+.rotulo{position:absolute;top:1.2cqw;left:1.2cqw;font-size:1.05cqw;font-weight:600;color:var(--suave);background:color-mix(in srgb,var(--panel) 70%,transparent);padding:.2cqw .7cqw;border-radius:.5cqw}
+.ic{width:1.05cqw;height:1.05cqw;border-radius:.3cqw;background:var(--linea-fuerte);position:relative;flex:none}
+.ic.on{background:var(--acento)}
+.ic.logo{background:var(--marca);border-radius:50%}
+.ic .pt{position:absolute;top:-.3cqw;right:-.35cqw;width:.6cqw;height:.6cqw;border-radius:50%;background:var(--aviso)}
+.ic .pt.ok{background:var(--ok)}
+.ln{display:block;height:.45cqw;border-radius:.2cqw;background:var(--linea)}
+.ln.f{background:var(--linea-fuerte)}
+.ln.t{height:.7cqw;width:45%;background:var(--linea-fuerte)}
+.m-ven{position:absolute;background:var(--panel);border:1px solid var(--linea);border-radius:.6cqw;box-shadow:var(--sombra-alta);display:flex;overflow:hidden}
+.m-ven .barra{position:absolute;top:0;left:0;right:0;height:1.3cqw;border-bottom:1px solid var(--linea)}
+.m-ven .barra::before{content:"";position:absolute;left:.5cqw;top:.4cqw;width:.5cqw;height:.5cqw;border-radius:50%;background:#ec6a5e}
+.m-lista{width:26%;background:var(--panel-2);border-right:1px solid var(--linea);padding:1.8cqw .6cqw .6cqw;display:flex;flex-direction:column;gap:.45cqw}
+.m-panel{flex:1;padding:1.9cqw 1.1cqw .8cqw;display:flex;flex-direction:column;gap:.55cqw}
+.m-msg{align-self:flex-start;width:62%;padding:.45cqw;border-radius:.5cqw;background:var(--panel-2);display:flex;flex-direction:column;gap:.3cqw}
+.m-msg.yo{align-self:flex-end;background:var(--linea)}
+.m-campo{margin-top:auto;height:1.9cqw;border:1px solid var(--linea-fuerte);border-radius:.6cqw;background:var(--panel)}
+.m-dock{position:absolute;left:50%;transform:translateX(-50%);bottom:1.1%;display:flex;align-items:center;gap:.75cqw;background:var(--panel);border:1px solid var(--linea);border-radius:1.1cqw;box-shadow:var(--sombra-alta);padding:.45cqw .75cqw}
+.m-dock .div{width:1px;align-self:stretch;background:var(--linea)}
+.m-cara{width:1.9cqw;height:1.9cqw;border-radius:50%;background:var(--marca);opacity:.85;box-shadow:0 0 0 .2cqw var(--panel),0 0 0 .3cqw var(--linea);flex:none}
+.m-med{width:2.6cqw;height:.45cqw;border-radius:.3cqw;background:var(--linea);overflow:hidden}
+.m-med b{display:block;height:100%;width:42%;background:var(--info)}
+.m-glob{position:absolute;background:var(--globo);color:var(--sobre-globo);font-size:.8cqw;border-radius:.45cqw;padding:.35cqw .6cqw;white-space:nowrap;line-height:1.3;box-shadow:var(--sombra-alta)}
+.m-glob small{display:block;color:var(--globo-2);font-size:.7cqw}
+.m-hoy{position:absolute;right:.8%;top:2.4%;bottom:2.4%;width:14.5%;background:var(--panel);border:1px solid var(--linea);border-radius:.6cqw;box-shadow:var(--sombra-alta);padding:.8cqw;display:flex;flex-direction:column;gap:.55cqw}
+.m-fila{display:flex;gap:.4cqw;align-items:center}
+.m-fila .c{width:1.05cqw;height:1.05cqw;border-radius:50%;background:var(--marca);opacity:.7;flex:none}
+.m-fila .b{width:1.9cqw;height:.95cqw;border-radius:.3cqw;background:var(--acento);flex:none}
+.m-fila .b.g{background:var(--linea-fuerte)}
+.m-etq{position:absolute;font-size:.9cqw;font-weight:600;color:var(--marca);white-space:nowrap}
+.m-cota{position:absolute;border-left:.15cqw dashed var(--marca)}
+
+/* ================= dock real ================= */
+.escenario{position:relative;display:flex;justify-content:center;padding:96px 8px 18px;overflow-x:auto;
+  background:repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso);border-radius:12px;border:1px solid var(--linea)}
+.dock{display:inline-flex;align-items:flex-end;gap:4px;background:var(--panel);border:1px solid var(--linea);border-radius:20px;box-shadow:var(--sombra-alta);padding:6px 8px;white-space:nowrap}
+.dsep{width:1px;height:30px;background:var(--linea);margin:0 4px 6px;flex:none}
+.db{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:42px;height:42px;padding:0 9px;border-radius:12px;border:0;background:none;font:inherit;color:var(--suave);cursor:pointer;flex:none;transition:background .12s,color .12s}
+.db svg{width:19px;height:19px;flex:none}
+.db:hover,.db:focus-visible{background:var(--panel-2);color:var(--texto)}
+.db:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.db.on{color:var(--texto)}
+.db.on::after{content:"";position:absolute;bottom:-3px;width:4px;height:4px;border-radius:50%;background:var(--texto)}
+.db .cnt{position:absolute;top:1px;right:1px}
+.cnt{font-size:10.5px;font-weight:700;border-radius:9px;padding:0 5px;line-height:16px;min-width:16px;text-align:center;background:var(--aviso);color:#1d1d1f;font-variant-numeric:tabular-nums}
+.cnt.ok{background:var(--ok);color:#fff;min-width:9px;width:9px;height:9px;padding:0;top:6px;right:8px}
+.logo-o{width:24px;height:24px;border-radius:50%;background:var(--marca)}
+.db.sec{height:54px;min-width:54px;padding:0 4px;margin:0 6px}
+.db.sec .cara{width:46px;height:46px;border-radius:50%;background:var(--marca);opacity:.88;box-shadow:0 0 0 3px var(--panel),0 0 0 4px var(--linea);display:grid;place-items:center}
+.db.sec .cara svg{width:18px;height:18px;color:#fff;opacity:0;transition:opacity .12s}
+.db.sec:hover .cara svg,.db.sec:focus-visible .cara svg{opacity:1}
+.db.sec:hover,.db.sec:focus-visible{background:none}
+.db.uso{flex-direction:row;gap:7px;font-size:12px;font-variant-numeric:tabular-nums;padding:0 10px}
+.db.uso .m{width:46px;height:6px;border-radius:3px;background:var(--linea);overflow:hidden}
+.db.uso .m b{display:block;height:100%;width:42%;background:var(--info)}
+.db .nombre{display:none;font-size:10.5px;font-weight:500;line-height:1}
+
+/* globo */
+.globo{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translate(-50%,4px);background:var(--globo);color:var(--sobre-globo);border-radius:9px;padding:8px 11px;font-size:13px;line-height:1.35;text-align:left;white-space:nowrap;box-shadow:var(--sombra-alta);
+  opacity:0;pointer-events:none;transition:opacity .12s,transform .12s;z-index:5}
+.globo::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--globo)}
+.globo b{font-weight:600;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.globo small{display:block;color:var(--globo-2);font-size:12px;margin-top:2px}
+.globo small em{font-style:normal;color:var(--sobre-globo)}
+.db:hover .globo,.db:focus-visible .globo,.db.fijo .globo{opacity:1;transform:translate(-50%,0)}
+.globo.izq{left:0;transform:translate(0,4px)}
+.globo.izq::after{left:22px}
+.db:hover .globo.izq,.db:focus-visible .globo.izq,.db.fijo .globo.izq{transform:translate(0,0)}
+.globo.der{left:auto;right:0;transform:translate(0,4px)}
+.globo.der::after{left:auto;right:16px}
+.db:hover .globo.der,.db:focus-visible .globo.der,.db.fijo .globo.der{transform:translate(0,0)}
+
+/* modo «nombres»: al entrar al dock aparecen todos los nombres debajo de los íconos, sin globo */
+.modo-nombres .dock{align-items:center}
+.modo-nombres .db .globo{display:none}
+.modo-nombres .db:not(.sec):not(.uso){transition:height .14s}
+.modo-nombres .dock:hover .db:not(.sec):not(.uso),.modo-nombres .dock:focus-within .db:not(.sec):not(.uso),.modo-nombres.fijo .db:not(.sec):not(.uso){height:52px}
+.modo-nombres .dock:hover .nombre,.modo-nombres .dock:focus-within .nombre,.modo-nombres.fijo .nombre{display:block}
+
+.selector{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--panel);border:1px solid var(--linea)}
+.selector button{border:0;background:none;font:inherit;font-size:13px;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--suave)}
+.selector button[aria-pressed="true"]{background:var(--acento);color:var(--sobre-acento)}
+.selector button:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.fila-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+
+/* galería estática de globos */
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.ficha{background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ficha .muestra{display:flex;flex-direction:column;align-items:center;gap:10px}
+.ficha .globo{position:relative;bottom:auto;left:auto;transform:none;opacity:1;white-space:normal;max-width:100%}
+.ficha .db{pointer-events:none}
+.ficha p{font-size:12.5px;color:var(--suave)}
+
+/* columna Hoy real */
+.par{display:grid;grid-template-columns:320px 1fr;gap:28px;align-items:start}
+@media (max-width:760px){.par{grid-template-columns:1fr}}
+.par > *{min-width:0}
+.hoy{background:var(--panel);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra-alta);display:flex;flex-direction:column;overflow:hidden;max-width:100%}
+.hoy-cab{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--linea)}
+.hoy-cab h3{flex:1;font-size:14px}
+.hoy-cab small{color:var(--tenue);font-size:12px}
+.ib{width:28px;height:28px;border-radius:7px;border:0;background:none;color:var(--suave);display:grid;place-items:center;cursor:pointer}
+.ib:hover{background:var(--panel-2);color:var(--texto)}
+.ib svg{width:16px;height:16px}
+.hoy-cuerpo{padding:6px 10px 12px;display:flex;flex-direction:column;gap:2px}
+.hoy-grupo{display:flex;justify-content:space-between;font-size:11px;font-weight:600;color:var(--tenue);text-transform:uppercase;letter-spacing:.05em;padding:12px 4px 6px}
+.hf{display:flex;align-items:center;gap:10px;padding:7px 4px;border-radius:8px}
+.hf:hover{background:var(--panel-2)}
+.hf .cara{width:28px;height:28px;border-radius:50%;background:var(--marca);flex:none}
+.hf .txt{flex:1;min-width:0;font-size:13px;line-height:1.3}
+.hf .txt small{display:block;color:var(--tenue);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--linea-fuerte);background:var(--panel);font:inherit;font-size:12px;cursor:pointer;color:var(--texto);flex:none}
+.btn.pri{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.vivo{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent);flex:none;margin:0 10px}
+.hoy-pie{border-top:1px solid var(--linea);padding:10px 14px;font-size:12px;color:var(--suave);display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.hoy-pie .m{flex:1;height:6px;border-radius:3px;background:var(--linea);overflow:hidden}
+.hoy-pie .m b{display:block;height:100%;width:42%;background:var(--info)}
+.hoy-fina{width:44px;background:var(--panel);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra-alta);display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0}
+.hoy-fina .cnt{font-size:11px}
+.hoy-fina .cara{width:24px;height:24px;border-radius:50%;background:var(--marca)}
+.lista-reglas{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.estados{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+.estados > div{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+
+/* recorte: charla + dock */
+.recorte{position:relative;height:260px;border-radius:12px;overflow:hidden;border:1px solid var(--linea);
+  background:repeating-linear-gradient(30deg,transparent 0 22px,var(--piso-2) 22px 23px),repeating-linear-gradient(-30deg,transparent 0 22px,var(--piso-2) 22px 23px),var(--piso)}
+.rc-ven{position:absolute;left:50%;transform:translateX(-50%);width:min(700px,92%);top:-12px;bottom:86px;background:var(--panel);border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra-alta);padding:16px;display:flex;flex-direction:column;gap:10px}
+.rc-msg{align-self:flex-start;max-width:70%;background:var(--panel-2);border-radius:12px;padding:8px 12px;font-size:13px}
+.rc-campo{margin-top:auto;display:flex;align-items:center;gap:8px;height:40px;border:1px solid var(--linea-fuerte);border-radius:10px;padding:0 6px 0 12px;color:var(--tenue);font-size:13px}
+.rc-campo span{flex:1}
+.rc-campo .btn{height:28px}
+.rc-dock{position:absolute;left:50%;transform:translateX(-50%);bottom:14px}
+.rc-cota{position:absolute;left:calc(50% + min(350px,46%) + 10px);bottom:62px;height:28px;border-left:2px dashed var(--marca);font-size:11.5px;font-weight:600;color:var(--marca);padding-left:6px;display:flex;align-items:center;white-space:nowrap}
+.rc-dock .dock{transform:scale(.82);transform-origin:bottom center}
+@media (max-width:760px){.rc-cota{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bandeja" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z"/></symbol>
+  <symbol id="i-edificio" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></symbol>
+  <symbol id="i-personas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.6 2.4 3 5.2"/></g></symbol>
+  <symbol id="i-carpeta" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></g></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g></symbol>
+  <symbol id="i-plegar" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m10 7 5 5-5 5"/></symbol>
+</svg>
+
+<main class="hoja">
+
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>Dock abajo y columna Hoy</h1>
+  <p class="suave">La B y la D juntas, más armadas. El dock reemplaza al riel y al micrófono suelto. La columna Hoy ocupa el costado derecho, que en un monitor 21:9 hoy es solo oficina. Abajo está cómo se ven los nombres al pasar el mouse por el dock, en dos variantes para comparar.</p>
+  <p class="suave">Sigue el boceto anterior, <a href="https://claude.ai/artifact/S8reTBwmGnqhb4L6v7xbws" style="color:inherit">Menú en pantalla ancha</a>.</p>
+</header>
+
+<!-- ============ pantalla entera ============ -->
+<section aria-labelledby="t1">
+  <h2 id="t1">La pantalla entera, con una charla abierta</h2>
+  <div class="monitor" role="img" aria-label="Oficina con la ventana centrada, el dock abajo al centro y la columna Hoy a la derecha. Sobre Bandeja se ve un globo con el nombre.">
+    <div class="of">
+      <div class="sala" style="left:5%;top:12%;width:22%;height:38%"></div>
+      <div class="sala" style="left:5%;top:58%;width:22%;height:32%"></div>
+      <div class="sala" style="left:64%;top:10%;width:16%;height:36%"></div>
+      <div class="sala" style="left:64%;top:56%;width:16%;height:30%"></div>
+      <div class="esc" style="left:9%;top:24%"></div><div class="esc" style="left:17%;top:32%"></div><div class="esc" style="left:68%;top:20%"></div><div class="esc" style="left:72%;top:66%"></div>
+      <div class="pj" style="left:11%;top:22%"></div><div class="pj" style="left:69%;top:18%"></div><div class="pj" style="left:13%;top:70%"></div><div class="pj" style="left:75%;top:64%"></div>
+    </div>
+    <div class="rotulo">Prospera</div>
+
+    <div class="m-ven" style="left:30%;width:31%;top:2.4%;bottom:14%"><span class="barra"></span>
+      <div class="m-lista"><span class="ln t"></span><span class="ln f"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span><span class="ln"></span></div>
+      <div class="m-panel">
+        <div class="m-msg"><span class="ln f"></span><span class="ln" style="width:70%"></span></div>
+        <div class="m-msg yo"><span class="ln f" style="width:80%"></span></div>
+        <div class="m-msg"><span class="ln f"></span><span class="ln"></span><span class="ln" style="width:50%"></span></div>
+        <div class="m-campo"></div>
+      </div>
+    </div>
+
+    <div class="m-dock">
+      <i class="ic logo"></i><i class="ic"></i><span class="div"></span>
+      <i class="ic"><b class="pt"></b></i><i class="ic"></i><i class="ic on"><b class="pt ok"></b></i>
+      <span class="m-cara"></span>
+      <i class="ic"></i><i class="ic"><b class="pt"></b></i><span class="div"></span><span class="m-med"><b></b></span><i class="ic"></i><i class="ic"></i>
+    </div>
+    <div class="m-glob" style="left:39.4%;bottom:7.6%">Bandeja <small>3 para revisar · 1 permiso</small></div>
+
+    <div class="m-hoy">
+      <span class="ln t" style="width:30%"></span>
+      <div class="m-fila"><span class="c"></span><span class="ln f" style="flex:1"></span><span class="b"></span></div>
+      <div class="m-fila"><span class="c"></span><span class="ln f" style="flex:1"></span><span class="b g"></span></div>
+      <div class="m-fila"><span class="c"></span><span class="ln f" style="flex:1"></span><span class="b g"></span></div>
+      <span class="ln t" style="width:45%;margin-top:.8cqw"></span>
+      <div class="m-fila"><span class="c" style="opacity:.4"></span><span class="ln" style="flex:1"></span></div>
+      <div class="m-fila"><span class="c" style="opacity:.4"></span><span class="ln" style="flex:1"></span></div>
+      <span class="ln t" style="width:40%;margin-top:.8cqw"></span>
+      <div class="m-fila"><span class="ln" style="flex:1"></span></div>
+      <div class="m-fila"><span class="ln" style="flex:1;max-width:70%"></span></div>
+      <span style="flex:1"></span>
+      <span class="m-med" style="width:100%"><b></b></span>
+    </div>
+    <div class="m-etq" style="right:16%;top:3.4%">Hoy →</div>
+    <div class="m-etq" style="left:62%;bottom:4%">dock: secciones, secretaría, uso</div>
+  </div>
+  <ul class="lista-reglas suave">
+    <li>La ventana termina arriba del dock, así que el cuadro de texto de la charla nunca queda tapado.</li>
+    <li>La cámara de la oficina se centra en el hueco que queda entre la ventana y Hoy.</li>
+    <li>Con la ventana cerrada solo quedan el dock, Hoy y la maqueta.</li>
+  </ul>
+</section>
+
+<!-- ============ dock interactivo ============ -->
+<section aria-labelledby="t2">
+  <h2 id="t2">Los nombres al pasar el mouse</h2>
+  <p>Pasá el mouse por el dock (o recorrelo con Tab). Hay dos formas de mostrar los nombres; elegí cuál probar.</p>
+  <div class="fila-ctrl">
+    <div class="selector" role="group" aria-label="Cómo se muestran los nombres">
+      <button type="button" id="m-globo" aria-pressed="true">Un globo por botón</button>
+      <button type="button" id="m-nombres" aria-pressed="false">Todos los nombres juntos</button>
+    </div>
+    <span class="suave" id="m-desc" style="font-size:13px">Aparece un globo arriba del botón, con el nombre, lo que tiene pendiente y su atajo.</span>
+  </div>
+  <div class="escenario" id="escenario">
+    <div class="dock" role="toolbar" aria-label="Dock">
+      <button class="db" type="button"><span class="logo-o"></span><span class="nombre">Prospera</span>
+        <span class="globo izq"><b>Prospera</b><small>Cambiar de oficina</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-mas"/></svg><span class="nombre">Nuevo</span>
+        <span class="globo izq"><b>Nuevo <kbd>⌘N</kbd></b><small>Charla, reunión, tarea o flujo</small></span></button>
+      <span class="dsep"></span>
+      <button class="db" type="button"><svg><use href="#i-bandeja"/></svg><span class="nombre">Bandeja</span><span class="cnt">3</span>
+        <span class="globo"><b>Bandeja <kbd>⌘1</kbd></b><small><em>3 para revisar</em> · 1 permiso</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-edificio"/></svg><span class="nombre">Oficina</span>
+        <span class="globo"><b>Oficina <kbd>⌘2</kbd></b><small>Cierra la ventana y deja la maqueta</small></span></button>
+      <button class="db on" type="button"><svg><use href="#i-personas"/></svg><span class="nombre">Equipo</span><span class="cnt ok"></span>
+        <span class="globo"><b>Equipo <kbd>⌘3</kbd></b><small><em>Reunión en curso</em> · 2 trabajando</small></span></button>
+      <button class="db sec" type="button"><span class="cara"><svg><use href="#i-mic"/></svg></span>
+        <span class="globo"><b>Hablale a Lucía</b><small>Secretaría · tocá para grabar</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-carpeta"/></svg><span class="nombre">Archivos</span>
+        <span class="globo"><b>Archivos <kbd>⌘4</kbd></b><small>Carpeta, biblioteca y lo que sabe la oficina</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-reloj"/></svg><span class="nombre">Trabajo</span><span class="cnt">2</span>
+        <span class="globo"><b>Trabajo <kbd>⌘5</kbd></b><small><em>2 tareas hoy</em> · la próxima a las 15:00</small></span></button>
+      <span class="dsep"></span>
+      <button class="db uso" type="button"><span class="m"><b></b></span>42 %
+        <span class="globo der"><b>Uso de Claude</b><small><em>42 % de la semana</em> · se renueva el jueves</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-buscar"/></svg><span class="nombre">Buscar</span>
+        <span class="globo der"><b>Buscar o ir a… <kbd>⌘K</kbd></b><small>Personas, charlas, archivos, acciones</small></span></button>
+      <button class="db" type="button"><svg><use href="#i-ajustes"/></svg><span class="nombre">Ajustes</span>
+        <span class="globo der"><b>Ajustes <kbd>⌘,</kbd></b><small><em>Hay una versión nueva</em></small></span></button>
+    </div>
+  </div>
+  <ul class="lista-reglas suave">
+    <li>El globo aparece a los 300 ms de apoyar el mouse; si ya hay uno abierto, pasar al botón de al lado lo cambia al instante.</li>
+    <li>La segunda línea dice lo que hay, no solo el nombre: es lo que hoy no ves en el riel.</li>
+    <li>El punto debajo de un ícono marca la sección abierta (acá, Equipo).</li>
+    <li>Los globos de las puntas se corren hacia adentro para no salirse de la pantalla.</li>
+  </ul>
+</section>
+
+<!-- ============ galería ============ -->
+<section aria-labelledby="t3">
+  <h2 id="t3">Cada globo, uno por uno</h2>
+  <p class="suave">Lo mismo de arriba, quieto, para verlo sin mouse.</p>
+  <div class="galeria">
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Bandeja <kbd>⌘1</kbd></b><small><em>3 para revisar</em> · 1 permiso</small></span><span class="db"><svg><use href="#i-bandeja"/></svg><span class="cnt">3</span></span></div><p>Con pendientes, el número va primero y resaltado. Sin pendientes dice «Al día».</p></div>
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Equipo <kbd>⌘3</kbd></b><small><em>Reunión en curso</em> · 2 trabajando</small></span><span class="db on"><svg><use href="#i-personas"/></svg><span class="cnt ok" style="position:absolute;top:6px;right:8px"></span></span></div><p>El punto verde es la reunión; el globo dice qué es.</p></div>
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Hablale a Lucía</b><small>Secretaría · tocá para grabar</small></span><span class="db sec"><span class="cara"><svg style="opacity:1"><use href="#i-mic"/></svg></span></span></div><p>Al pasar el mouse, aparece el micrófono sobre la cara: así se entiende que graba.</p></div>
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Trabajo <kbd>⌘5</kbd></b><small><em>2 tareas hoy</em> · la próxima a las 15:00</small></span><span class="db"><svg><use href="#i-reloj"/></svg><span class="cnt">2</span></span></div><p>La próxima tarea con hora, para no tener que abrir la Agenda.</p></div>
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Uso de Claude</b><small><em>42 % de la semana</em> · se renueva el jueves</small></span><span class="db uso"><span class="m"><b></b></span>42 %</span></div><p>El medidor queda siempre visible; el globo agrega cuándo se renueva.</p></div>
+    <div class="ficha"><div class="muestra"><span class="globo"><b>Ajustes <kbd>⌘,</kbd></b><small><em>Hay una versión nueva</em></small></span><span class="db"><svg><use href="#i-ajustes"/></svg></span></div><p>Sin novedades, el globo dice solo «Ajustes».</p></div>
+  </div>
+</section>
+
+<!-- ============ charla + dock ============ -->
+<section aria-labelledby="t4">
+  <h2 id="t4">El dock y el cuadro de texto</h2>
+  <p>En el boceto anterior el dock chocaba con el cuadro de texto de las charlas. Acá la ventana deja libre la franja del dock, así que los dos quedan a la vista, uno arriba del otro.</p>
+  <div class="recorte" role="img" aria-label="Recorte de la parte de abajo: la charla con su cuadro de texto y el dock debajo, separados">
+    <div class="rc-ven">
+      <div class="rc-msg">Listo el boceto de la home, te lo dejé en la Bandeja.</div>
+      <div class="rc-campo"><span>Escribile a Ana…</span><button class="btn pri" type="button">Enviar</button></div>
+    </div>
+    <div class="rc-cota">franja del dock: 76 px</div>
+    <div class="rc-dock">
+      <div class="dock" aria-hidden="true">
+        <span class="db"><span class="logo-o"></span></span><span class="db"><svg><use href="#i-mas"/></svg></span><span class="dsep"></span>
+        <span class="db"><svg><use href="#i-bandeja"/></svg><span class="cnt">3</span></span><span class="db"><svg><use href="#i-edificio"/></svg></span><span class="db on"><svg><use href="#i-personas"/></svg><span class="cnt ok"></span></span>
+        <span class="db sec"><span class="cara"></span></span>
+        <span class="db"><svg><use href="#i-carpeta"/></svg></span><span class="db"><svg><use href="#i-reloj"/></svg><span class="cnt">2</span></span><span class="dsep"></span>
+        <span class="db uso"><span class="m"><b></b></span>42 %</span><span class="db"><svg><use href="#i-buscar"/></svg></span><span class="db"><svg><use href="#i-ajustes"/></svg></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Hoy ============ -->
+<section aria-labelledby="t5">
+  <h2 id="t5">La columna Hoy, a tamaño real</h2>
+  <div class="par">
+    <div class="hoy" aria-label="Columna Hoy">
+      <div class="hoy-cab"><h3>Hoy</h3><small>vie 29 nov</small><button class="ib" type="button" title="Plegar"><svg><use href="#i-plegar"/></svg></button></div>
+      <div class="hoy-cuerpo">
+        <div class="hoy-grupo"><span>Te esperan</span><span>4</span></div>
+        <div class="hf"><span class="cara"></span><div class="txt">Boceto de la home<small>Ana · Diseño · para revisar</small></div><button class="btn pri" type="button">Ver</button></div>
+        <div class="hf"><span class="cara" style="opacity:.55"></span><div class="txt">Correr wrangler deploy<small>Tomás · Dev · pide permiso</small></div><button class="btn" type="button">Permitir</button></div>
+        <div class="hf"><span class="cara" style="opacity:.75"></span><div class="txt">¿Mando el mail hoy o el lunes?<small>Lucía · Secretaría · pregunta</small></div><button class="btn" type="button">Responder</button></div>
+        <div class="hf"><span class="cara" style="opacity:.4"></span><div class="txt">Propuesta: 3 tareas de la charla<small>Ana · propuesta</small></div><button class="btn" type="button">Ver</button></div>
+        <div class="hoy-grupo"><span>Trabajando ahora</span><span>2</span></div>
+        <div class="hf"><span class="vivo"></span><div class="txt">Reunión de lanzamiento<small>Ana, Tomás y Lucía · 12 min</small></div></div>
+        <div class="hf"><span class="cara" style="opacity:.6"></span><div class="txt">Martín · redactando newsletter<small>Flujo «Newsletter» · paso 2 de 4</small></div></div>
+        <div class="hoy-grupo"><span>Más tarde</span><span>2</span></div>
+        <div class="hf"><div class="txt" style="padding-left:38px">15:00 · Parte del día<small>Tarea programada · Lucía</small></div></div>
+        <div class="hf"><div class="txt" style="padding-left:38px">18:30 · Revisar métricas<small>Tarea programada · Martín</small></div></div>
+      </div>
+      <div class="hoy-pie"><span>Uso</span><span class="m"><b></b></span><span>42 %</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <h3>Cómo funciona</h3>
+      <ul class="lista-reglas">
+        <li>Se aprueba, se permite o se responde ahí mismo. «Ver» abre la ventana en esa cosa.</li>
+        <li>Es la misma información que Bandeja › Hoy, siempre a la vista. La Bandeja sigue existiendo para el historial y los filtros.</li>
+        <li>Aparece sola cuando sobra lugar (pantalla de más de ~2400 px). En pantallas más chicas no está y queda el dock solo.</li>
+        <li>Se pliega con la flecha a una tira fina que solo muestra cuántas cosas te esperan.</li>
+      </ul>
+      <div class="estados">
+        <div><span class="cap">Plegada</span>
+          <div class="hoy-fina" aria-label="Columna Hoy plegada"><span class="cnt">4</span><span class="cara"></span><span class="cara" style="opacity:.55"></span><span class="cara" style="opacity:.75"></span><span class="vivo" style="margin:4px 0"></span></div>
+        </div>
+        <div style="flex:1;min-width:200px"><span class="cap">Si no hay nada</span>
+          <p class="suave" style="font-size:13px">«Todo al día» y, debajo, quién está trabajando y lo que viene más tarde. No se esconde, para que no cambie de lugar a cada rato.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="t6" class="caja">
+  <h2 id="t6">Para decidir</h2>
+  <ul class="lista-reglas">
+    <li><b>Globo por botón o todos los nombres juntos.</b> El globo da más información (pendientes, atajo); los nombres juntos son más rápidos de leer la primera semana.</li>
+    <li><b>Si con Hoy alcanza con el dock en íconos solos.</b> Hoy ya muestra los pendientes en texto, así que el dock puede quedar chico.</li>
+    <li><b>Qué pasa en la notebook:</b> mi propuesta es dock sin Hoy, y en el celular la barra de abajo de siempre.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+(function () {
+  var esc = document.getElementById('escenario');
+  var bG = document.getElementById('m-globo'), bN = document.getElementById('m-nombres'), desc = document.getElementById('m-desc');
+  var textos = {
+    globo: 'Aparece un globo arriba del botón, con el nombre, lo que tiene pendiente y su atajo.',
+    nombres: 'Al entrar al dock, todos los botones muestran su nombre debajo del ícono. Más simple, pero sin los pendientes.'
+  };
+  function poner(modo) {
+    esc.classList.toggle('modo-nombres', modo === 'nombres');
+    bG.setAttribute('aria-pressed', modo === 'globo');
+    bN.setAttribute('aria-pressed', modo === 'nombres');
+    desc.textContent = textos[modo];
+    try { localStorage.setItem('boceto.dock.modo', modo); } catch (e) {}
+  }
+  bG.addEventListener('click', function () { poner('globo'); });
+  bN.addEventListener('click', function () { poner('nombres'); });
+  var guardado = null; try { guardado = localStorage.getItem('boceto.dock.modo'); } catch (e) {}
+  if (guardado === 'nombres') poner('nombres');
+})();
+</script>
