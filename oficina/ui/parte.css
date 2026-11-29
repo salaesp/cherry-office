@@ -308,10 +308,9 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .vis-sec.urg h3, .vis-sec.urg h3 > span { color: var(--peligro); }
 .vis-sec.aviso h3, .vis-sec.aviso h3 > span { color: var(--aviso); }
 .vis-sec.ok h3, .vis-sec.ok h3 > span { color: var(--ok); }
-.vis-item { display: grid; gap: 3px; border: 1px solid var(--linea); border-left: 3px solid var(--linea-fuerte); border-radius: var(--radio-chico); background: var(--panel); padding: 9px 12px; min-width: 0; overflow-wrap: anywhere; }
-.vis-item.urg { background: var(--urg-suave); border-color: transparent; border-left-color: var(--peligro); }
-.vis-item.aviso { border-left-color: var(--aviso); }
-.vis-item.ok { border-left-color: var(--ok); }
+.vis-item { display: grid; gap: 3px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel); padding: 9px 12px; min-width: 0; overflow-wrap: anywhere; }
+/* sin raya de color al costado (docs/plan-coherencia-ui.md): el tono va en el título de la sección; lo urgente, con el fondo de .rep-urg */
+.vis-item.urg { background: var(--urg-suave); border-color: transparent; }
 .vis-item-tit { font-weight: 600; font-size: 14px; }
 .vis-txt { font-size: 14px; line-height: 1.5; }
 .vis-txt p { margin: 0; }
