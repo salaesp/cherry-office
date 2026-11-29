@@ -162,8 +162,9 @@
 
 /* cualquier entrega en texto: un poco más de aire y jerarquía */
 .entrega-doc.md > p:first-child { font-size: 15px; line-height: 1.5; }
-.entrega-doc.md h1, .entrega-doc.md h2 { font-size: 17px; margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--linea); }
-.entrega-doc.md h3 { font-size: 15px; margin: 16px 0 4px; }
+/* App.markdown corre un nivel: «#» → h2, «##» → h3, «###» → h4 */
+.entrega-doc.md h2, .entrega-doc.md h3 { font-size: 17px; margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--linea); }
+.entrega-doc.md h4, .entrega-doc.md h5 { font-size: 15px; margin: 16px 0 4px; }
 .entrega-doc.md > :first-child { margin-top: 2px; }
 .entrega-doc.md li + li { margin-top: 3px; }
 .entrega-doc.md li::marker { color: var(--tenue); }
@@ -296,3 +297,28 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .rep-agenda { grid-template-columns: fit-content(40%) 1fr; }
 .rep-agenda .h { white-space: normal; }
 .prop-cab > .btn { margin-left: auto; }
+
+/* informes de tareas armados (entregables.js › vistaArmada): la forma de los reportes de la secretaría */
+.rep.vis { font-size: 14px; gap: 16px; }
+.vis-titulo { font-size: 17px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.vis-titulo b, .vis-titulo strong { font-weight: inherit; }
+.vis-sec h3 > svg { flex: none; width: 14px; height: 14px; }
+.vis-sec h3 > span { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--texto); }
+.vis-sec h3 b, .vis-sec h3 strong { font-weight: inherit; }
+.vis-sec.urg h3, .vis-sec.urg h3 > span { color: var(--peligro); }
+.vis-sec.aviso h3, .vis-sec.aviso h3 > span { color: var(--aviso); }
+.vis-sec.ok h3, .vis-sec.ok h3 > span { color: var(--ok); }
+.vis-item { display: grid; gap: 3px; border: 1px solid var(--linea); border-left: 3px solid var(--linea-fuerte); border-radius: var(--radio-chico); background: var(--panel); padding: 9px 12px; min-width: 0; overflow-wrap: anywhere; }
+.vis-item.urg { background: var(--urg-suave); border-color: transparent; border-left-color: var(--peligro); }
+.vis-item.aviso { border-left-color: var(--aviso); }
+.vis-item.ok { border-left-color: var(--ok); }
+.vis-item-tit { font-weight: 600; font-size: 14px; }
+.vis-txt { font-size: 14px; line-height: 1.5; }
+.vis-txt p { margin: 0; }
+.vis-txt b, .vis-txt strong, .vis-nota b, .vis-nota strong { font-weight: 600; }
+.vis-notas { display: grid; gap: 4px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--linea-fuerte); }
+.vis-nota { display: grid; grid-template-columns: 10px 1fr; gap: 6px; color: var(--suave); line-height: 1.45; }
+.vis-nota .md-doc { font-size: 13px; }
+.vis-suelto { color: var(--suave); }
+.vis-pregunta { display: grid; gap: 8px; border: 1px solid var(--linea-fuerte); border-radius: var(--radio); background: var(--panel-2); padding: 10px 12px; }
+.vis-pregunta .prop-cab > .btn { margin-left: auto; }
