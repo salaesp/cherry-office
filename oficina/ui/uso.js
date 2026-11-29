@@ -97,7 +97,7 @@
 
   function refrescar(forzar) {
     return api.get('/api/uso-claude' + (forzar ? '?forzar=1' : '')).then(function (r) {
-      uso = r; pintarChip(); repintarPop(); if (App.emit) App.emit('uso');
+      uso = r; pintarChip(); repintarPop();
     }).catch(function () {});
   }
 
@@ -114,13 +114,5 @@
     refrescar();
     return chip;
   }
-
-  /* para la columna Hoy (hoy.js): el porcentaje de la semana y el texto de todas las ventanas */
-  function resumen() {
-    if (App.esOpenCode && App.esOpenCode()) return { semana: null, clase: '', texto: '' };
-    var partes = VENTANAS.filter(function (w) { return w.corto && uso && pct(uso[w.clave]) !== null; });
-    return { semana: uso ? pct(uso.semana) : null, clase: uso ? clase(uso.semana) : '',
-      texto: partes.map(function (w) { return w.corto + ' ' + pct(uso[w.clave]) + '%'; }).join(' · ') };
-  }
-  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, resumen: resumen, repintar: function () { pintarChip(); } };
+  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); } };
 })();

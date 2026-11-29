@@ -1,5 +1,5 @@
 /* Columna «Hoy» (bocetos/menu-dock-y-hoy.html): en pantallas muy anchas, una columna fija a la derecha con lo que te
-   espera, quién está trabajando, lo que viene más tarde y el uso. Es lo mismo que la Bandeja (parte.js: /api/parte y
+   espera, quién está trabajando y lo que viene más tarde. Es lo mismo que la Bandeja (parte.js: /api/parte y
    /api/charlas/pendientes), con las mismas secciones en el mismo orden, resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
    Aparece sola desde ANCHO px de vista; se pliega a una tira fina (se recuerda en localStorage). En el celular no está.
    La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
@@ -10,7 +10,7 @@ App.Hoy = (function () {
   var ANCHO = 1800;                 // px de vista desde donde aparece
   var ABIERTA = 340, FINA = 48, AIRE = 16;
   var CLAVE = 'oficina.hoy.plegada';
-  var col = null, cuerpo = null, pie = null, cab = null;
+  var col = null, cuerpo = null, cab = null;
   var plegada = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
   try { plegada = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
 
@@ -25,15 +25,11 @@ App.Hoy = (function () {
     if (App.movil || col) return;
     cab = h('div.hoy-cab');
     cuerpo = h('div.hoy-cuerpo');
-    pie = h('div.hoy-pie');
-    col = h('aside.hoy-col', { 'aria-label': 'Hoy' }, cab, cuerpo, pie);
+    col = h('aside.hoy-col', { 'aria-label': 'Hoy' }, cab, cuerpo);
     vista.appendChild(col);
     aplicar();
     window.addEventListener('resize', aplicar);
-    if (App.on) {
-      App.on('actividad', function () { traer(); pintarTrabajando(); });
-      App.on('uso', pintarPie);
-    }
+    if (App.on) App.on('actividad', function () { traer(); pintarTrabajando(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
     clearInterval(vigia);
     vigia = setInterval(function () { if (!document.hidden && visible()) traer(true); }, 60000);   // «hace 5 min» y lo que viene
@@ -240,14 +236,6 @@ App.Hoy = (function () {
           App.icono('atras'), n ? h('span.insignia.aviso', String(n)) : null, act ? h('span.hoy-vivo', { title: plural(act, 'trabajando', 'trabajando') }) : null)
       : [h('h3', 'Hoy'), h('small', fecha), h('button.btn.fantasma.icono', { type: 'button', title: 'Plegar', onclick: function () { plegar(true); } }, App.icono('flecha'))]);
   }
-  function pintarPie() {
-    if (!pie) return;
-    var u = App.Uso && App.Uso.resumen ? App.Uso.resumen() : null;
-    if (!u || u.semana === null || plegada) { App.vaciar(pie); pie.classList.add('oculto'); return; }
-    pie.classList.remove('oculto');
-    App.add(App.vaciar(pie), h('button.hoy-uso', { type: 'button', title: 'Uso de Claude: ' + u.texto, onclick: function () { if (App.Uso.abrir) App.Uso.abrir(); } },
-      h('span', 'Uso'), h('span.hoy-medidor' + (u.clase ? '.' + u.clase : ''), h('i', { style: { width: Math.min(100, u.semana) + '%' } })), h('span', u.semana + '% semana')));
-  }
   function pintar() {
     if (!visible()) return;
     App.vaciar(cuerpo);
@@ -277,7 +265,6 @@ App.Hoy = (function () {
       });
     }
     pintarCab();
-    pintarPie();
   }
 
   return { montar: montar, ancho: ancho, recargar: function () { traer(true); }, muestraPermisos: visible, permisos: permisos };
