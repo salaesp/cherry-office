@@ -158,6 +158,14 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     llave: 'M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 11h10M18 11v3M15 11v2',
     ok: 'M5 12.5l4.5 4.5L19 7',
     bandeja: 'M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6z',
+    /* los del dock de la compu (bocetos/menu-dock-y-hoy.html): más simples y redondos */
+    dBandeja: 'M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z',
+    dEdificio: 'M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2',
+    dPersonas: 'M12.2 8a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0zM3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.6 2.4 3 5.2',
+    dCarpeta: 'M3 6h6l2 2h10v11H3z',
+    dReloj: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 7v5l3 2',
+    dBuscar: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0zM16 16l4.5 4.5',
+    dAjustes: 'M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8',
     calendario: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4',
     hora: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     campana: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
@@ -654,6 +662,27 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
 
+  /* días del mes de una tarea que se repite por mes, y sus meses si no son todos: «el 1 y 15 de cada mes»,
+     «el 1, cada 3 meses (ene, abr, jul y oct)», «el 10 de mar y sep» */
+  var MESES_CORTO = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function ordenados(l) { return (l || []).map(Number).sort(function (a, b) { return a - b; }); }
+  function yLista(l) { return l.length === 1 ? String(l[0]) : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  App.MESES_CORTO = MESES_CORTO;
+  /* ¿son cuatro meses separados por tres (trimestral)? */
+  App.esTrimestral = function (meses) {
+    var m = ordenados(meses);
+    return m.length === 4 && m[1] - m[0] === 3 && m[2] - m[1] === 3 && m[3] - m[2] === 3;
+  };
+  App.textoDiasMes = function (l, meses) {
+    l = ordenados(l);
+    if (!l.length) return '';
+    var dias = 'el ' + yLista(l);
+    var m = ordenados(meses);
+    if (!m.length || m.length === 12) return dias + ' de cada mes';
+    var nombres = yLista(m.map(function (x) { return MESES_CORTO[x]; }));
+    return App.esTrimestral(m) ? dias + ', cada 3 meses (' + nombres + ')' : dias + ' de ' + nombres;
+  };
+
   /* Opciones a la vista (en vez de <select> o de una hoja para elegir).
      op: {opciones: [{valor, titulo, sub?, icono?, retrato?: agente, color?}], valor, alCambiar(valor), forma: 'chips'|'lista',
           multiple?: bool (valor = array), etiqueta?: texto para lectores}. Devuelve el elemento con .valor() y .poner(v).
@@ -662,13 +691,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      forma 'interruptor': para dos opciones, una pastilla que se prende o apaga (como en el celular). La primera opción es
      «prendido» y la segunda «apagado»; al lado se lee el nombre de la elegida (con `sinTexto`, solo la pastilla).
      forma 'segmento': pocas opciones cortas pegadas en una barra (una sola elegida), p. ej. «No · Leer · Actuar». */
-  /* días del mes de una tarea que se repite por mes: «el 1 y 15 de cada mes» */
-  App.textoDiasMes = function (l) {
-    l = (l || []).map(Number).sort(function (a, b) { return a - b; });
-    if (!l.length) return '';
-    return 'el ' + (l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]) + ' de cada mes';
-  };
-
   App.elegir = function (op) {
     if (op.forma === 'deslizador') return deslizador(op);
     if (op.forma === 'interruptor') return interruptor(op);

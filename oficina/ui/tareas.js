@@ -56,7 +56,7 @@ App.Tareas = (function () {
     if (ia.esfuerzo) p.push(App.tituloEsfuerzo(ia.esfuerzo));
     return p.length ? ' · ' + p.join(' · ') : '';
   }
-  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes) : textoDias(t.dias)) + ' · ' + t.hora; }
+  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + t.hora; }
 
   function detalle(t, g) {
     switch (g) {

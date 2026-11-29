@@ -132,6 +132,21 @@ describe('Tareas programadas (API y programador)', () => {
     expect(dict(mes.obj.tarea).diasMes).toEqual([31])
     expect(dict(mes.obj.tarea).dias).toEqual([])
     expect((await f.patch('/api/tareas/informe-diario', { diasMes: [1], dias: [1] })).status).toBe(400)
+    // trimestral: meses
+    const tri = await f.patch('/api/tareas/informe-diario', { diasMes: [1], meses: [10, 1, 7, 4] })
+    expect(tri.status, JSON.stringify(tri.obj)).toBe(200)
+    expect(dict(tri.obj.tarea).meses).toEqual([1, 4, 7, 10])
+    expect(lista(f.oficinaJSON().tareas)[0]!.meses).toEqual([1, 4, 7, 10])
+    const sinMeses = await f.patch('/api/tareas/informe-diario', { meses: null })
+    expect(dict(sinMeses.obj.tarea).meses).toBeUndefined()
+    expect((await f.patch('/api/tareas/informe-diario', { meses: [13] })).status).toBe(400)
+    expect((await f.patch('/api/tareas/informe-diario', { dias: [1], meses: [1] })).status).toBe(400)
+    const semana = await f.patch('/api/tareas/informe-diario', { meses: [3] })
+    expect(semana.status).toBe(200)
+    expect(dict((await f.patch('/api/tareas/informe-diario', { dias: [1] })).obj.tarea).meses, 'volver a semanal borra los meses').toBeUndefined()
+    expect((await f.post('/api/tareas', { agente: 'marce', nombre: 'Tri', consigna: 'x', hora: '08:00', dias: [1], meses: [1] })).status).toBe(400)
+    const nueva2 = await f.post('/api/tareas', { agente: 'marce', nombre: 'Tri', consigna: 'x', hora: '08:00', diasMes: [1], meses: [1, 4, 7, 10] })
+    expect(dict(nueva2.obj.tarea).meses).toEqual([1, 4, 7, 10])
   })
 
   test('editar: parcial, valida igual, 404 si no existe; el horario o reactivar fijan «desde»', async () => {

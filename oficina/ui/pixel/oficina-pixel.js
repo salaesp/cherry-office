@@ -671,7 +671,7 @@ App.Oficina = (function () {
   }
   /* el panel de la izquierda cambió de ancho: si había alguien enfocado, se vuelve a centrar en el hueco nuevo */
   function margen(px) {
-    px = Math.max(0, Math.round(px || 0)); if (px === margenIzq) return;
+    px = Math.round(px || 0); if (px === margenIzq) return;   // negativo: lo tapado está a la derecha (la columna Hoy)
     margenIzq = px;
     if (elegido && figs[elegido]) enfocarAgente(elegido); else if (enGeneral()) irCamara(encuadreGeneral());
   }

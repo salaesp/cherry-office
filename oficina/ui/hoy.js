@@ -1,0 +1,223 @@
+/* Columna «Hoy» (bocetos/menu-dock-y-hoy.html): en pantallas muy anchas, una columna fija a la derecha con lo que te
+   espera, quién está trabajando, lo que viene más tarde y el uso. Es lo mismo que la Bandeja (parte.js: /api/parte y
+   /api/charlas/pendientes), resumido en filas cortas: «Ver» abre la ventana en esa cosa y los permisos se dan ahí mismo.
+   Aparece sola desde ANCHO px de vista; se pliega a una tira fina (se recuerda en localStorage). En el celular no está.
+   La ventana y la cámara de la oficina le dejan lugar: dock.css usa --hoy-v y nav.js acomodar() pide App.Hoy.ancho(). */
+window.App = window.App || {};
+App.Hoy = (function () {
+  'use strict';
+  var h = function () { return App.h.apply(null, arguments); };
+  var ANCHO = 1800;                 // px de vista desde donde aparece
+  var ABIERTA = 340, FINA = 48, AIRE = 16;
+  var CLAVE = 'oficina.hoy.plegada';
+  var col = null, cuerpo = null, pie = null, cab = null;
+  var plegada = false, datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null, vigia = null;
+  try { plegada = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
+
+  function cabe() { return !App.movil && window.matchMedia('(min-width: ' + ANCHO + 'px)').matches; }
+  function visible() { return !!col && cabe(); }
+  /* lo que tapa a la derecha (con su aire): lo usan nav.js (acomodar) y dock.css (--hoy-v) */
+  function ancho() { return visible() ? (plegada ? FINA : ABIERTA) + AIRE : 0; }
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function nombre(id) { var a = App.agente && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
+
+  function montar(vista) {
+    if (App.movil || col) return;
+    cab = h('div.hoy-cab');
+    cuerpo = h('div.hoy-cuerpo');
+    pie = h('div.hoy-pie');
+    col = h('aside.hoy-col', { 'aria-label': 'Hoy' }, cab, cuerpo, pie);
+    vista.appendChild(col);
+    aplicar();
+    window.addEventListener('resize', aplicar);
+    if (App.on) {
+      App.on('actividad', function () { traer(); pintarTrabajando(); });
+      App.on('uso', pintarPie);
+    }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
+    clearInterval(vigia);
+    vigia = setInterval(function () { if (!document.hidden && visible()) traer(true); }, 60000);   // «hace 5 min» y lo que viene
+  }
+
+  /* muestra u oculta según el ancho y avisa a la ventana para que se acomode */
+  function aplicar() {
+    if (!col) return;
+    var app = App.dom && App.dom.app, ver = cabe();
+    if (app) {
+      app.classList.toggle('con-hoy', ver);
+      app.classList.toggle('hoy-plegada', ver && plegada);
+      app.style.setProperty('--hoy-v', ancho() + 'px');
+    }
+    col.classList.toggle('plegada', plegada);
+    if (ver) { pintar(); traer(); }
+    if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
+  }
+  function plegar(si) {
+    plegada = si;
+    try { localStorage.setItem(CLAVE, si ? '1' : '0'); } catch (e) {}
+    aplicar();
+  }
+
+  /* pide lo mismo que la Bandeja; con mucha actividad, a lo sumo cada 5 s */
+  function traer(ya) {
+    if (!visible()) return;
+    var falta = 5000 - (Date.now() - ultimo);
+    if (!ya && falta > 0) { if (!espera) espera = setTimeout(function () { espera = null; traer(true); }, falta); return; }
+    ultimo = Date.now();
+    var n = ++pedido;
+    Promise.all([
+      App.api.get('/api/parte').catch(function () { return null; }),
+      App.api.get('/api/charlas/pendientes').catch(function () { return null; })
+    ]).then(function (r) {
+      if (n !== pedido) return;
+      datos.parte = r[0] || datos.parte; datos.pend = r[1] || datos.pend;
+      pintar();
+    });
+  }
+
+  /* ---------------- filas ---------------- */
+  function cara(id) {
+    var a = id && App.agente ? App.agente(id) : null;
+    return a ? App.retratoImg(a, 'hoy-cara', 48) : h('span.hoy-cara.hoy-ico', App.icono('bandeja'));
+  }
+  function fila(o) {
+    var accion = o.boton ? h('button.btn.chico' + (o.primario ? '.primario' : ''), { type: 'button', onclick: function (ev) { ev.stopPropagation(); o.boton.accion(ev.currentTarget); } }, o.boton.texto) : null;
+    return h('div.hoy-fila' + (o.abrir ? '.tocable' : ''), o.abrir ? { role: 'button', tabindex: 0, title: o.titulo, onclick: o.abrir,
+      onkeydown: function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); o.abrir(); } } } : { title: o.titulo },
+      o.marca || cara(o.agente),
+      h('div.hoy-txt', h('span.hoy-tit', o.titulo), o.sub ? h('small', o.sub) : null),
+      accion);
+  }
+  function grupo(titulo, n, filas) {
+    if (!filas.length) return null;
+    return h('section.hoy-grupo', h('div.hoy-grupo-tit', h('span', titulo), n ? h('span', String(n)) : null), filas);
+  }
+  function aBandeja() { App.Nav.ir('#/bandeja'); }
+  function aCharla(agente, session) { if (agente && session) App.Agente.abrirSesion(agente, session); else aBandeja(); }
+
+  /* lo que te espera, en el orden de la Bandeja: permisos, preguntas y propuestas, avisos, entregas */
+  function filasEsperan() {
+    var p = datos.parte || {}, pend = datos.pend || {}, out = [];
+    var perms = App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : [];
+    perms.forEach(function (x) {
+      out.push(fila({ agente: x.agente, titulo: 'Quiere usar ' + App.humano.herramienta(x.herramienta), sub: nombre(x.agente) + (x.detalle ? ' · ' + x.detalle : ''),
+        abrir: aBandeja, primario: true,
+        boton: App.Permisos.responder ? { texto: 'Permitir', accion: function (b) { b.disabled = true; App.Permisos.responder(x, 'una_vez'); setTimeout(pintar, 400); } } : null }));
+    });
+    (pend.tarjetas || []).forEach(function (t) {
+      var preg = t.tipo === 'pregunta';
+      out.push(fila({ agente: t.agente, titulo: preg ? t.texto : (t.nombre || t.texto || 'Propuesta'),
+        sub: nombre(t.agente) + (preg ? ' · te pregunta' : t.tipo === 'flujo' ? ' · propone un flujo' : ' · propone pasárselo a ' + nombre(t.para)),
+        abrir: function () { aCharla(t.agente, t.session); }, boton: { texto: preg ? 'Responder' : 'Ver', accion: function () { aCharla(t.agente, t.session); } } }));
+    });
+    var enAcciones = {};
+    (pend.acciones || []).forEach(function (a) {
+      if (a.entrega) enAcciones[a.entrega] = true;
+      var ver = function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); };
+      out.push(fila({ agente: a.agente, titulo: a.resumen || 'Propuesta', sub: nombre(a.agente) + ' · propone', abrir: ver, boton: { texto: 'Revisar', accion: ver } }));
+    });
+    (pend.cambios || []).forEach(function (g) {
+      var n = (g.tarjetas || []).filter(function (t) { return t.estado !== 'descartada'; }).length;
+      if (!n) return;
+      out.push(fila({ agente: g.agente, titulo: plural(n, 'cambio en la oficina', 'cambios en la oficina'), sub: nombre(g.agente) + ' · propone', abrir: aBandeja, boton: { texto: 'Ver', accion: aBandeja } }));
+    });
+    (p.teNecesita || []).forEach(function (a) {
+      out.push(fila({ agente: a.agente, marca: a.agente ? null : h('span.hoy-cara.hoy-ico', App.icono(a.tipo === 'flujo' ? 'flujo' : 'parte')),
+        titulo: a.texto, sub: a.creado ? App.hace(a.creado) : null, abrir: aBandeja, boton: { texto: 'Ver', accion: aBandeja } }));
+    });
+    var rev = p.paraRevisar || {};
+    (rev.entregas || []).filter(function (e) { return !enAcciones[e.id]; }).forEach(function (e) {
+      out.push(fila({ agente: e.agente, titulo: e.titulo, sub: (e.agente ? nombre(e.agente) + ' · ' : '') + 'para revisar · ' + App.hace(e.creada),
+        abrir: function () { App.Entregables.abrir(e.id); }, boton: { texto: 'Revisar', accion: function () { App.Entregables.abrir(e.id); } } }));
+    });
+    var faltan = Math.max(0, (rev.total || 0) - (rev.entregas || []).length);
+    if (faltan) out.push(h('button.hoy-mas', { type: 'button', onclick: aBandeja }, 'Ver ' + plural(faltan, 'entrega más', 'entregas más') + ' en la Bandeja'));
+    return out;
+  }
+
+  var trabajando = null;
+  function filasTrabajando() {
+    var out = [], r = App.E.reunion;
+    if (r && (r.estado === 'en_curso' || r.estado === 'esperando')) {
+      out.push(fila({ marca: h('span.hoy-vivo'), titulo: r.estado === 'en_curso' ? 'Reunión en curso' : 'Reunión: te esperan',
+        sub: (r.agentes || []).map(nombre).join(', '), abrir: function () { App.Reunion.ver(r.id); } }));
+    }
+    var act = App.E.actividad || {};
+    Object.keys(act).forEach(function (id) {
+      if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en la fila de la reunión
+      var t = act[id] || {};
+      out.push(fila({ agente: id, titulo: nombre(id), sub: t.tarea || 'Trabajando', abrir: function () { App.Agente.abrir(id); } }));
+    });
+    return out;
+  }
+  function pintarTrabajando() {
+    if (!visible() || plegada || !trabajando) return;
+    var nuevo = grupo('Trabajando ahora', 0, filasTrabajando()) || h('section.hoy-grupo.oculto');
+    trabajando.replaceWith(nuevo); trabajando = nuevo;
+    pintarCab();
+  }
+
+  /* la hora, y arriba en chico el día si no es hoy («mañana», «mar») */
+  function hora(iso) {
+    var d = new Date(iso); if (isNaN(d)) return h('span.hoy-hora');
+    var hoy = new Date(), hh = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    var man = new Date(hoy.getTime() + 86400000);
+    var dia = d.toDateString() === hoy.toDateString() ? null : d.toDateString() === man.toDateString() ? 'mañana' : d.toLocaleDateString('es', { weekday: 'short' });
+    return h('span.hoy-hora', dia ? h('small', dia) : null, h('b', hh));
+  }
+  function filasMasTarde() {
+    var prox = ((datos.parte || {}).proximas || []).slice(0, 4);
+    return prox.map(function (t) {
+      return fila({ agente: t.agente, marca: hora(t.cuando), titulo: t.nombre || t.tarea, sub: t.agente ? nombre(t.agente) : null,
+        abrir: t.agente ? function () { App.Agente.verTarea(t.tarea); } : null });
+    });
+  }
+
+  /* ---------------- pintar ---------------- */
+  var nEsperan = 0;
+  function pintarCab() {
+    var n = nEsperan, act = Object.keys(App.E.actividad || {}).length;
+    var fecha = new Date().toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
+    App.add(App.vaciar(cab), plegada
+      ? h('button.hoy-desplegar', { type: 'button', title: 'Mostrar Hoy', onclick: function () { plegar(false); } },
+          App.icono('atras'), n ? h('span.insignia.aviso', String(n)) : null, act ? h('span.hoy-vivo', { title: plural(act, 'trabajando', 'trabajando') }) : null)
+      : [h('h3', 'Hoy'), h('small', fecha), h('button.btn.fantasma.icono', { type: 'button', title: 'Plegar', onclick: function () { plegar(true); } }, App.icono('flecha'))]);
+  }
+  function pintarPie() {
+    if (!pie) return;
+    var u = App.Uso && App.Uso.resumen ? App.Uso.resumen() : null;
+    if (!u || u.semana === null || plegada) { App.vaciar(pie); pie.classList.add('oculto'); return; }
+    pie.classList.remove('oculto');
+    App.add(App.vaciar(pie), h('button.hoy-uso', { type: 'button', title: 'Uso de Claude: ' + u.texto, onclick: function () { if (App.Uso.abrir) App.Uso.abrir(); } },
+      h('span', 'Uso'), h('span.hoy-medidor' + (u.clase ? '.' + u.clase : ''), h('i', { style: { width: Math.min(100, u.semana) + '%' } })), h('span', u.semana + '% semana')));
+  }
+  function pintar() {
+    if (!visible()) return;
+    App.vaciar(cuerpo);
+    trabajando = null;
+    var esperan = filasEsperan();
+    nEsperan = esperan.filter(function (x) { return x.classList.contains('hoy-fila'); }).length;
+    if (!plegada) {
+      var gE = grupo('Te esperan', nEsperan, esperan);
+      if (gE) gE.classList.add('esperan');
+      trabajando = grupo('Trabajando ahora', 0, filasTrabajando()) || h('section.hoy-grupo.oculto');
+      App.add(cuerpo,
+        gE || h('div.hoy-vacio', App.icono('ok'), h('b', datos.parte ? 'Todo al día' : 'Trayendo lo de hoy…'), datos.parte ? h('span', 'Cuando alguien te entregue algo o te pida permiso, aparece acá.') : null),
+        trabajando,
+        grupo('Más tarde', 0, filasMasTarde()));
+    } else {
+      /* plegada: solo las caras de quienes esperan algo de vos, para tocar y desplegar */
+      var vistos = {};
+      esperan.forEach(function (f) {
+        var img = f.querySelector && f.querySelector('.hoy-cara');
+        if (!img || cuerpo.children.length >= 6) return;
+        var k = f.title; if (vistos[k]) return; vistos[k] = true;
+        cuerpo.appendChild(h('button.hoy-mini', { type: 'button', title: f.title, onclick: function () { plegar(false); } }, img));
+      });
+    }
+    pintarCab();
+    pintarPie();
+  }
+
+  return { montar: montar, ancho: ancho, recargar: function () { traer(true); } };
+})();

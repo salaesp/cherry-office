@@ -488,3 +488,5 @@
 /* días del mes (1…31): círculos chicos que se acomodan en filas */
 .ft-dias-mes { gap: 4px; flex-wrap: wrap; max-width: 260px; }
 .ft-dias-mes .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-meses { gap: 4px; flex-wrap: wrap; max-width: 260px; }
+.ft-meses .chip { height: 28px; padding: 0 9px; font-size: 12px; }

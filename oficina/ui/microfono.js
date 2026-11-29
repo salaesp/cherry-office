@@ -33,6 +33,7 @@ App.Microfono = (function () {
     var f = estado + '|' + (a ? a.id + ':' + a.nombre + ':' + JSON.stringify(a.avatar || '') : '-') + '|' + !!tostada;
     if (!forzar && f === firma) return;
     firma = f;
+    pintarDock(a);
     App.vaciar(raiz);
     if (tostada) raiz.appendChild(tostada);
     if (estado === 'grabando' && franja) { raiz.appendChild(h('div.mic-sec-grabando', cara(a), franja.el)); return; }
@@ -41,6 +42,19 @@ App.Microfono = (function () {
     if (!a) return;
     raiz.appendChild(h('button.mic-sec-boton', { title: 'Hablale a ' + a.nombre + ' (secretaría)', 'aria-label': 'Hablale a ' + a.nombre + ', secretaría', onclick: grabar },
       cara(a), h('span.mic-sec-txt', h('b', 'Hablale a ' + a.nombre), h('small', 'Secretaría')), h('span.mic-sec-ico', App.Grabadora.icono())));
+  }
+
+  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): la cara, y al
+     pasar el mouse el micrófono encima. Grabando, la franja sigue flotando arriba del dock. */
+  function pintarDock(a) {
+    var slot = App.Nav && App.Nav.slotSecretaria ? App.Nav.slotSecretaria() : null;
+    if (!slot) return;
+    App.vaciar(slot);
+    slot.classList.toggle('oculto', !a || !App.Grabadora.puede());
+    if (!a || !App.Grabadora.puede()) return;
+    slot.appendChild(h('button.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), {
+      type: 'button', title: 'Hablale a ' + a.nombre, 'data-globo': 'secretaria', 'aria-label': 'Hablale a ' + a.nombre + ', secretaría', onclick: grabar },
+      cara(a), h('span.riel-sec-mic', App.Grabadora.icono())));
   }
 
   function grabar() {

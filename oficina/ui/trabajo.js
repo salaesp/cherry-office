@@ -285,8 +285,9 @@ App.Trabajo = (function () {
   function minutos(hhmm) { var p = /^(\d\d):(\d\d)$/.exec(hhmm || ''); return p ? +p[1] * 60 + +p[2] : null; }
   function hhmm(min) { return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
 
-  /* ¿una tarea por días del mes corre esa fecha? Un día que el mes no tiene (29, 30, 31) cae el último */
-  function tocaDelMes(diasMes, fecha) {
+  /* ¿una tarea por días del mes corre esa fecha (y en ese mes, si tiene meses)? Un día que el mes no tiene (29, 30, 31) cae el último */
+  function tocaDelMes(diasMes, meses, fecha) {
+    if (meses && meses.map(Number).indexOf(fecha.getMonth() + 1) < 0) return false;
     var d = fecha.getDate(), ultimo = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate();
     return diasMes.some(function (x) { x = +x; return x === d || (d === ultimo && x > ultimo); });
   }
@@ -303,7 +304,7 @@ App.Trabajo = (function () {
         min = c.getHours() * 60 + c.getMinutes();
       } else {
         if (t.activa === false) return;                            // en pausa: queda en la lista, no en la agenda
-        if (t.diasMes ? !tocaDelMes(t.diasMes, fecha) : (t.dias || []).map(Number).indexOf(iso) < 0) return;
+        if (t.diasMes ? !tocaDelMes(t.diasMes, t.meses, fecha) : (t.dias || []).map(Number).indexOf(iso) < 0) return;
         var p = t.proxima ? new Date(t.proxima) : null;
         min = p && !isNaN(p) && ymd(p) === clave ? p.getHours() * 60 + p.getMinutes() : minutos(t.hora);
         if (min === null) return;
