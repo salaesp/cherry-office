@@ -1274,6 +1274,9 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .derecho.con-relacionado[data-visor="solo"] { width: calc(var(--charla) + 640px); grid-template-columns: minmax(340px, var(--charla)) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] { width: calc(var(--charla) + var(--det) + 680px); grid-template-columns: minmax(340px, var(--charla)) var(--det) minmax(0, 1fr); }
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .lado-visor { grid-column: 3; }
+  /* la columna de lo que te espera (agente.js, abrirEsperas) es de tarjetas: alcanza con 360 px */
+  .app.en-seccion .derecho.con-relacionado[data-visor="solo"][data-visor-angosto] { width: calc(var(--charla) + 360px); grid-template-columns: minmax(340px, var(--charla)) 360px; }
+  .app.en-seccion .derecho.con-relacionado[data-visor="junto"][data-visor-angosto] { width: calc(var(--charla) + var(--det) + 360px); grid-template-columns: minmax(340px, var(--charla)) var(--det) 360px; }
   .app.en-seccion .derecho.con-relacionado .lado-visor { background: var(--panel); }
   /* con tres columnas la cruz de la charla queda solo arriba a la derecha del todo (en el visor) */
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .relacionado:not(.lado-visor) .lat-cerrar { display: none; }
