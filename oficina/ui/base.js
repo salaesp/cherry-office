@@ -702,11 +702,18 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.ajuste = function (titulo, ayuda, control) {
     return h('div.ajuste.gf-fila', h('div.gf-etq.ajuste-etq', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.gf-ctl.ajuste-control', control));
   };
-  /* App.grupoForm(filas, nota?) → la caja con una fila por dato. `filas`: [[etiqueta, control], …] (la etiqueta puede
-     ser un nodo: título + ayuda); `nota`: la ayuda, debajo de la caja (.ayuda). */
+  /* App.grupoForm(filas, nota?) → la caja con una fila por dato. `filas`: [[etiqueta, control, op?], …] (la etiqueta puede
+     ser un nodo: título + ayuda); `nota`: la ayuda, debajo de la caja (.ayuda).
+     op (opcional, para los formularios): {ayuda?: texto entre la etiqueta y el control, opcional?: bool (« (opcional)»
+     tenue al lado de la etiqueta), ancho?: bool (la etiqueta arriba y el control abajo, a lo ancho: un texto largo, chips,
+     un deslizador), clase?: para encontrar la fila (mostrarla u ocultarla)} */
   App.grupoForm = function (filas, nota) {
     return h('div.grupo-form-caja',
-      h('div.grupo-form', filas.map(function (f) { return h('div.gf-fila', h('div.gf-etq', f[0]), h('div.gf-ctl', f[1])); })),
+      h('div.grupo-form', filas.map(function (f) {
+        var o = f[2] || {}, etq = f[0];
+        if (o.ayuda || o.opcional) etq = [h('span.gf-tit', f[0], o.opcional ? h('span.opcional', ' (opcional)') : null), o.ayuda ? h('div.ayuda.antes', o.ayuda) : null];
+        return h('div.gf-fila' + (o.ancho ? '.ancha' : '') + (o.clase ? '.' + o.clase : ''), h('div.gf-etq', etq), h('div.gf-ctl', f[1]));
+      })),
       nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
