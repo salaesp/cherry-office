@@ -467,7 +467,7 @@ App.Flujos = (function () {
         }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
       }
       nombre.addEventListener('keydown', function (e) { if (e.key === 'Enter') empezar(); });
-      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok, { abajo: true }));
     }).catch(function (e) { App.vaciar(hj.cuerpo).appendChild(h('div.error-txt', e.message)); });
   }
 
@@ -615,7 +615,7 @@ App.Flujos = (function () {
 
       var izq = ed.id ? [h('button.btn.peligro-suave', { onclick: borrar }, App.icono('papelera'), 'Borrar el flujo')] : null;
       var guardarBtn = h('button.btn.primario', { onclick: function () { guardar(guardarBtn); } }, 'Guardar');
-      App.add(pie, App.acciones(izq, [hj.enPanel ? null : App.boton.cerrar(hj), App.boton.principal(guardarBtn)]));
+      App.add(pie, App.acciones(izq, [hj.enPanel ? null : App.boton.cerrar(hj), App.boton.principal(guardarBtn, { abajo: true })]));
     }
 
     /* «Descripción del proceso» y «✦ Proponer pasos»: como «Proponer perfil» en Contratar, pero acá llena el editor */
