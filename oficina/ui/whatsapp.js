@@ -1,4 +1,4 @@
-/* Ajustes › WhatsApp (docs/plan-secretaria.md, fase S1): vincular por QR, elegir qué chats se leen y desvincular.
+/* Ajustes › WhatsApp (docs/plan-secretaria.md, fase S1): conectar por QR, elegir qué chats se leen y borrar la conexión.
    La conexión es de toda la app (hay un solo WhatsApp). Qué agente lee estos chats se decide en su ficha
    («Puede leer WhatsApp»). API: GET /api/whatsapp, GET /api/whatsapp/qr, POST /api/whatsapp/vincular,
    POST /api/whatsapp/desvincular, PUT /api/whatsapp/ajustes (transcripción: modelo e idioma), POST /api/whatsapp/chats,
@@ -13,16 +13,17 @@
   var RIESGOS = [
     ['Va contra las reglas de WhatsApp.', 'La oficina se conecta como un dispositivo vinculado no oficial. Aunque solo lee (nunca manda mensajes ni marca como leído), WhatsApp puede bloquear el número, y se pierde entero. Conviene probar primero con un número que no sea el principal.'],
     ['Lo que te escriben otras personas pasa por Claude.', 'Solo se guardan los chats que elijas, desde el momento en que los elegís (o, si después prendés «Leer todos los chats individuales», los de cualquiera que te escriba). De los demás se ve el nombre y cuándo escribieron, nunca el texto.'],
-    ['La sesión vale como tu cuenta.', 'Se guarda en tu compu, cifrada con el llavero del sistema cuando se puede. «Desvincular» la borra junto con todos los mensajes.'],
+    ['La sesión vale como tu cuenta.', 'Se guarda en tu compu, cifrada con el llavero del sistema cuando se puede. «Borrar la conexión» la borra junto con todos los mensajes.'],
     ['En un grupo, lee a todos.', 'Si elegís un grupo, cualquiera que escriba ahí le está escribiendo a tus agentes. Los agentes lo toman como información, no como órdenes. Después podés elegir que solo se lea a algunas personas del grupo.']
   ];
 
   function pintar(crear) {
     var vivo = true, reloj = null, datos = null;
+    var A = App.Ajustes;
     var hj = crear({ titulo: 'WhatsApp', ancho: 720, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
-    var cont = h('div'), err = h('div.error-txt');
+    var cont = A.bloques(), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
-    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
+    A.pieListo(hj);
     App.add(cont, App.cargando('Mirando la conexión con WhatsApp…'));
 
     function cargar() {
@@ -61,50 +62,53 @@
       if (e === 'apagado') return dibujarInicio();
       if (e === 'revocado' || e === 'caido') return dibujarProblema(e);
       if (e === 'esperando_qr') return dibujarQR();
-      if (e === 'conectando' && !datos.numero) return App.add(cont, App.cargando('Conectando con WhatsApp…'));
+      if (e === 'conectando' && !datos.numero) return App.add(cont, App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'Abriendo la sesión…', estado: 'conectando' })));
       dibujarConectado();
     }
+    /* conectar (POST /api/whatsapp/vincular): muestra el código para escanear */
+    function conectar(b) {
+      if (b) b.disabled = true;
+      api().post('/api/whatsapp/vincular', { aceptoRiesgo: true }).then(cargar).catch(function (e2) { err.textContent = e2.message; if (b) b.disabled = false; });
+    }
+    var borrarItem = function () { return { texto: 'Borrar la conexión', icono: 'papelera', peligro: true, nota: 'cierra la sesión y borra los mensajes', accion: function () { desvincular(false); } }; };
 
-    /* ---- antes de vincular: qué hace y qué riesgos tiene ---- */
+    /* ---- antes de conectar: qué hace y qué riesgos tiene ---- */
     function dibujarInicio() {
-      var ck = h('input', { type: 'checkbox' });
-      var vincular = h('button.btn.primario', { disabled: true, onclick: function () {
-        vincular.disabled = true;
-        api().post('/api/whatsapp/vincular', { aceptoRiesgo: true }).then(cargar).catch(function (e2) { err.textContent = e2.message; vincular.disabled = false; });
-      } }, 'Vincular WhatsApp');
-      ck.addEventListener('change', function () { vincular.disabled = !ck.checked; });
+      var b = A.boton('Conectar', function () { conectar(b); }, true);
+      b.disabled = true;
+      var entiendo = App.interruptor(false, function (si) { b.disabled = !si; }, 'Entiendo los riesgos');
       App.add(cont,
-        h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
-          'Conectá tu WhatsApp para que los agentes que elijas puedan leer algunos chats: por ejemplo, que la secretaría vea que tu mamá tiene turno con el médico y te sugiera agendarlo. La oficina solo lee: no manda mensajes ni marca nada como leído.'),
-        App.seccion('Antes de vincular', RIESGOS.map(function (r) {
-          return h('div.ajuste', { style: { display: 'block' } }, h('div.ajuste-tit', r[0]), h('div.ajuste-ayuda', r[1]));
-        })),
-        h('label.ajuste-check', { style: { margin: '12px 0' } }, ck, h('span', 'Entiendo los riesgos')),
-        App.acciones ? App.acciones([], vincular) : vincular);
+        h('div.aj-grupo', App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'La oficina solo lee: no manda mensajes ni marca nada como leído', estado: 'sin', principal: b })),
+          h('div.ayuda', 'Conectá tu WhatsApp para que los agentes que elijas puedan leer algunos chats: por ejemplo, que la secretaría vea que tu mamá tiene turno con el médico y te sugiera agendarlo.')),
+        A.grupo('Antes de conectar', RIESGOS.map(function (r) { return App.ajuste(r[0], r[1], null); }).concat([App.ajuste('Entiendo los riesgos', null, entiendo)]),
+          'Para conectar, prendé «Entiendo los riesgos».'));
     }
 
     function dibujarProblema(e) {
       var texto = e === 'revocado'
         ? 'WhatsApp cerró la sesión de la oficina (pasa si la cerrás desde el teléfono o si WhatsApp la da de baja). Para seguir leyendo, volvé a escanear el código.'
         : 'La conexión con WhatsApp se cayó varias veces seguidas y dejó de intentar. Podés probar de nuevo.';
-      var otra = h('button.btn.primario', { onclick: function () {
-        otra.disabled = true;
-        api().post('/api/whatsapp/vincular', { aceptoRiesgo: true }).then(cargar).catch(function (e2) { err.textContent = e2.message; otra.disabled = false; });
-      } }, e === 'revocado' ? 'Volver a vincular' : 'Reintentar');
-      App.add(cont, h('div.ayuda', { style: { marginTop: 0 } }, texto), h('div', { style: { margin: '12px 0' } }, otra), pieDesvincular());
+      var b = A.boton('Conectar', function () { conectar(b); }, true);
+      App.add(cont, h('div.aj-grupo',
+        App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: datos.numero || 'WhatsApp', sub: e === 'revocado' ? 'WhatsApp cerró la sesión' : 'Dejó de intentar', estado: 'error',
+          textoEstado: e === 'revocado' ? 'Sesión cerrada' : 'Se cayó', principal: b, mas: [borrarItem()] })),
+        h('div.ayuda', texto)));
     }
 
     /* ---- QR ---- */
     function dibujarQR() {
-      var img = h('img', { alt: '', width: 280, height: 280, style: { background: '#fff', padding: '8px', borderRadius: '8px', display: 'block', boxSizing: 'border-box' } });
-      var el = h('div', { style: { display: 'flex', gap: '24px', alignItems: 'center', flexWrap: 'wrap' } }, img,
-          h('ol', { style: { flex: 1, minWidth: '220px', lineHeight: '1.7' } },
+      var img = h('img.aj-qr-img', { alt: '', width: 280, height: 280 });
+      var el = h('div.aj-qr', img,
+          h('ol.aj-pasos',
             h('li', 'Abrí WhatsApp en el teléfono.'),
             h('li', 'Tocá Ajustes (o los tres puntos) › Dispositivos vinculados.'),
             h('li', 'Tocá «Vincular un dispositivo» y escaneá este código.'),
-            h('li', { style: { color: 'var(--suave)' } }, 'El código cambia cada tanto: si no te lo toma, esperá a que se actualice.')));
+            h('li.tenue', 'El código cambia cada tanto: si no te lo toma, esperá a que se actualice.')));
       vistaQR = { el: el, img: img };
-      App.add(cont, el, h('div', { style: { marginTop: '12px' } }, h('button.btn', { onclick: function () { desvincular(true); } }, 'Cancelar')));
+      App.add(cont,
+        App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'Escaneá el código con el teléfono', estado: 'conectando',
+          principal: A.boton('Cancelar', function () { desvincular(true); }) })),
+        el);
       refrescarQR();
     }
     function refrescarQR() {
@@ -115,67 +119,59 @@
     }
 
     /* ---- conectado ----
-       Arriba el número y el estado (Actualizar y Desvincular en «⋯»); qué se lee (los que elegís o todos los individuales);
-       una sola lista con los chats que se leen y un buscador que también encuentra los demás chats y agrega números; «Elegir
-       más chats» despliega el resto; las notas de voz en tres renglones. */
+       Arriba la conexión (el número, el estado y «⋯» con Actualizar y Borrar); qué se lee; una sola lista con los chats
+       que se leen y un buscador que también encuentra los demás chats y agrega números; «Elegir más chats» despliega el
+       resto; las notas de voz en una caja. */
     var buscarTxt = '', verMas = false;
     function dibujarConectado() {
       var conectado = datos.estado === 'conectado';
-      var sub = [conectado ? 'En línea' : 'Reconectando…'];
+      var sub = [datos.numero ? null : 'En línea'];
       if (datos.sincronizando) sub.push('trayendo tus chats' + (datos.sincronizando.progreso != null ? ' (' + datos.sincronizando.progreso + ' %)' : ''));
       else if (datos.telefonoVisto) sub.push('teléfono visto ' + App.hace(datos.telefonoVisto));
       if (datos.retencionDias) sub.push('guarda ' + datos.retencionDias + ' días');
-      var mas = h('button.btn.icono', { title: 'Más opciones', onclick: function (ev) {
-        App.menu(ev.currentTarget, [
-          { texto: 'Actualizar', icono: 'recargar', accion: function () { cargar(); } },
-          '-',
-          { texto: 'Desvincular y borrar todo', icono: 'papelera', peligro: true, nota: 'cierra la sesión y borra los mensajes', accion: function () { desvincular(false); } }]);
-      } }, App.icono('puntos'));
+      sub = sub.filter(Boolean).join(' · ');
       var autos = datos.chats.filter(function (c) { return c.elegido && c.auto; });
       var elegidos = datos.chats.filter(function (c) { return c.elegido; });
       App.add(cont,
-        h('div.sec-cabeza',
-          h('span.wa-punto' + (conectado ? '.on' : '')),
-          h('div.renglon-txt', h('div.sec-nombre', datos.numero || 'WhatsApp'), h('div.renglon-sub', sub.join(' · '))),
-          mas),
-        datos.cifrado ? null : h('div.ayuda', { style: { color: 'var(--peligro)', marginTop: 0 } }, 'Ojo: en esta compu la sesión se guarda sin cifrar.'),
+        App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: datos.numero || 'WhatsApp', sub: sub.charAt(0).toUpperCase() + sub.slice(1),
+          estado: conectado ? 'conectado' : 'conectando', textoEstado: conectado ? null : 'Reconectando',
+          mas: [{ texto: 'Actualizar', icono: 'recargar', accion: function () { cargar(); } }, '-', borrarItem()] })),
+        datos.cifrado ? null : App.avisoCaja('aviso', 'En esta compu la sesión se guarda sin cifrar.'),
         lineaTelefono(),
-        App.seccion('Qué se lee', [leerTodos(autos), h('div.nota-chica', { style: { marginTop: '5px' } },
-          datos.leerTodos ? 'Cada chat individual se empieza a leer solo con el primer mensaje. Los grupos se eligen a mano.' : 'Los grupos siempre se eligen a mano.')]),
+        A.grupo('Qué se lee', [App.ajuste('Leer todos los chats individuales', 'Para un negocio al que le escriben números que no tenés agendados', leerTodos(autos))],
+          datos.leerTodos ? 'Cada chat individual se empieza a leer solo con el primer mensaje: todo lo que te escriban pasa por Claude. Los grupos se eligen a mano.' : 'Se leen solo los chats que elijas abajo. Los grupos siempre se eligen a mano.'),
         App.seccion('Chats', listaChats(), { cuenta: elegidos.length ? String(elegidos.length) : '' }),
-        App.seccion('Notas de voz', notasDeVoz()));
+        notasDeVoz());
     }
 
     /* WhatsApp desvincula un dispositivo si el teléfono no se conecta en 14 días. La captura no lo sabe directo: toma como indicio
-       la última actividad propia que vio (un mensaje tuyo en cualquier chat). Por eso es una estimación, y solo se avisa cerca del límite. */
+       la última actividad propia que vio (un mensaje tuyo en cualquier chat). Por eso es una estimación, y solo se avisa cerca del límite.
+       Es una advertencia (todavía no pasó nada): aviso, no error. */
     function lineaTelefono() {
       if (!datos.telefonoVisto) return null;
       var dias = (Date.now() / 1000 - datos.telefonoVisto) / 86400;
       if (dias < 12) return null;
-      return h('div.ayuda', { style: { margin: '0 0 8px', color: 'var(--peligro)' } },
-        'El teléfono no se conecta desde ' + App.hace(datos.telefonoVisto) + ' (estimado). Si pasan 14 días, WhatsApp cierra la sesión de la oficina: abrí WhatsApp en el teléfono.');
+      return App.avisoCaja('aviso', 'El teléfono no se conecta desde ' + App.hace(datos.telefonoVisto) + ' (estimado). Si pasan 14 días, WhatsApp cierra la sesión de la oficina: abrí WhatsApp en el teléfono.');
     }
 
     /* «Leer todos los chats individuales»: para un negocio (WhatsApp Business o no) al que le escriben números que no tiene
-       agendados. Cada chat individual se elige solo con el primer mensaje que llega; los grupos se siguen eligiendo a mano. */
+       agendados. Cada chat individual se elige solo con el primer mensaje que llega; los grupos se siguen eligiendo a mano.
+       Dos opciones: un interruptor. */
     function leerTodos(autos) {
-      var sel;
+      var sw;
       var poner = function (si) {
         api().put('/api/whatsapp/ajustes', { leerTodos: si }).then(function (r) {
           datos = r; redibujar();
           App.guardado(si ? 'Desde ahora se lee cualquier chat individual que te escriba.' : 'Ya no se leen todos los chats: quedan los que elegiste.');
-        }).catch(function (e) { err.textContent = e.message; sel.poner(si ? 'elijo' : 'todos'); });
+        }).catch(function (e) { err.textContent = e.message; sw.poner(!si); });
       };
-      sel = App.elegir({ forma: 'segmento', ancho: true, etiqueta: 'Qué chats se leen', valor: datos.leerTodos ? 'todos' : 'elijo',
-        opciones: [{ valor: 'elijo', titulo: 'Solo los chats que elijo' },
-          { valor: 'todos', titulo: 'Todos los individuales', sub: 'Para un negocio al que le escriben números que no tenés agendados. Todo lo que te escriban pasa por Claude.' }],
-        alCambiar: function (v) {
-          if (v === 'todos') return poner(true);
-          if (!autos.length) return poner(false);
-          App.confirmar('¿Dejar de leer todos los chats?', 'Se dejan de leer los ' + autos.length + ' chats que entraron solos y se borran sus mensajes. Los que elegiste o editaste se quedan.', 'Dejar de leer', true)
-            .then(function (si) { if (si) poner(false); else sel.poner('todos'); });
-        } });
-      return sel;
+      sw = App.interruptor(!!datos.leerTodos, function (si) {
+        if (si) return poner(true);
+        if (!autos.length) return poner(false);
+        App.confirmar('¿Dejar de leer todos los chats?', 'Se dejan de leer los ' + autos.length + ' chats que entraron solos y se borran sus mensajes. Los que elegiste o editaste se quedan.', 'Dejar de leer', true)
+          .then(function (ok) { if (ok) poner(false); else sw.poner(true); });
+      }, 'Leer todos los chats individuales');
+      return sw;
     }
 
     function inicial(nombre) { var m = /[\p{L}\p{N}]/u.exec(String(nombre || '')); return m ? m[0].toUpperCase() : '#'; }
@@ -184,77 +180,65 @@
       return h('span.wa-ini.t' + (n % 5), c.grupo ? App.icono('personas') : inicial(c.nombre));
     }
     function cuandoCorto(t) { return t ? App.hace(t).replace(/^hace /, '') : ''; }
+    function conCuando(sub, c) { return [sub, cuandoCorto(c.ultimo)].filter(Boolean).join(' · '); }
 
-    /* Un chat que se lee: nombre, nota o resumen, cuándo escribió y «⋯» (editar, dejar de leer). Tocarlo lo edita. */
+    /* Un chat que se lee: nombre, nota o resumen y cuándo escribió; «⋯» (editar, dejar de leer). Tocarlo lo edita. */
     function filaElegido(c) {
       var cuantos = c.solo ? c.solo.length : 0;
       var sub = c.nota ? '«' + c.nota + '»'
-        : c.grupo ? 'grupo' + (cuantos ? ' · se lee a ' + cuantos + (c.participantes ? ' de ' + c.participantes : '') + (cuantos === 1 ? ' persona' : ' personas') : c.participantes ? ' · ' + c.participantes + ' participantes' : '')
+        : c.grupo ? 'grupo' + (cuantos ? ' · se lee a ' + cuantos + (cuantos === 1 ? ' persona' : ' personas') + (c.participantes ? ' de ' + c.participantes : '') : c.participantes ? ' · ' + c.participantes + ' participantes' : '')
         : c.numero || '';
       if (c.auto) sub = 'entró solo' + (sub ? ' · ' + sub : '');
-      return h('div.wa-chat.tocable', { onclick: function () { editar(c); } },
-        marcaChat(c),
-        h('div.wa-chat-txt', h('b', c.nombre), sub ? h('span', sub) : null),
-        h('span.wa-chat-h', cuandoCorto(c.ultimo)),
-        h('button.btn.chico.fantasma.icono', { title: 'Más opciones', onclick: function (ev) {
-          ev.stopPropagation();
-          App.menu(ev.currentTarget, [
-            { texto: 'Editar', icono: 'lapiz', nota: c.grupo ? 'nombre, nota y a quiénes se lee' : 'nombre y nota', accion: function () { editar(c); } },
-            '-',
-            { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }]);
-        } }, App.icono('puntos')));
+      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: conCuando(sub, c), alTocar: function () { editar(c); },
+        mas: [{ texto: 'Editar', icono: 'lapiz', nota: c.grupo ? 'nombre, nota y a quiénes se lee' : 'nombre y nota', accion: function () { editar(c); } },
+          '-', { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }] });
     }
 
     /* Un chat que todavía no se lee: «Leer» lo elige (pide nombre y nota) */
     function filaChat(c) {
       var sub = c.grupo ? 'grupo' + (c.participantes ? ' · ' + c.participantes + ' participantes' : '') : c.sinNumero ? 'número desconocido todavía' : (c.numero || '');
-      return h('div.wa-chat',
-        marcaChat(c),
-        h('div.wa-chat-txt', h('b', c.nombre), sub ? h('span', sub) : null),
-        h('span.wa-chat-h', cuandoCorto(c.ultimo)),
-        c.sinNumero ? null : h('button.btn.chico', { onclick: function () { elegir(c); } }, 'Leer'));
+      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: conCuando(sub, c),
+        principal: c.sinNumero ? null : A.boton('Leer', function () { elegir(c); }) });
     }
 
     /* La lista: sin buscar, los chats que se leen y «Elegir más chats» (despliega los demás); buscando, de todos, y si
        parece un número que no está, «Agregar». */
     function listaChats() {
-      var caja = h('div.wa-lista');
-      var buscar = h('input.campo.wa-buscar', { type: 'search', placeholder: 'Buscar en tus chats o escribir un número…', value: buscarTxt });
+      var zona = h('div.aj-bloques.aj-wa-chats');
+      var buscar = h('input.campo.wa-buscar', { type: 'search', placeholder: 'Buscar en tus chats o escribir un número…', value: buscarTxt, 'aria-label': 'Buscar chats' });
       buscar.addEventListener('input', function () { buscarTxt = buscar.value; llenar(); });
       function coincide(c, q) { return [c.nombre, c.agenda, c.pista, c.numero].some(function (x) { return x && String(x).toLowerCase().indexOf(q) >= 0; }); }
-      function poner(lista, tope, fila) {
-        lista.slice(0, tope).forEach(function (c) { caja.appendChild(fila(c)); });
-        if (lista.length > tope) caja.appendChild(h('div.ajuste-ayuda', { style: { padding: '6px 0' } }, 'Y ' + (lista.length - tope) + ' más: buscá para encontrarlos.'));
-      }
+      function filas(lista, tope, fila) { return lista.slice(0, tope).map(fila); }
+      function resto(lista, tope) { return lista.length > tope ? h('div.ayuda', 'Y ' + (lista.length - tope) + ' más: buscá para encontrarlos.') : null; }
       function llenar() {
-        App.vaciar(caja);
+        App.vaciar(zona);
         var q = buscarTxt.trim().toLowerCase();
         var elegidos = datos.chats.filter(function (c) { return c.elegido && !c.auto; }).concat(datos.chats.filter(function (c) { return c.elegido && c.auto; }));
-        var resto = datos.chats.filter(function (c) { return !c.elegido; });
+        var otros = datos.chats.filter(function (c) { return !c.elegido; });
         if (!q) {
-          if (elegidos.length) poner(elegidos, 40, filaElegido);
-          else caja.appendChild(h('div.ajuste-ayuda', { style: { padding: '6px 0' } }, datos.leerTodos ? 'Todavía no entró ninguno: aparecen acá a medida que te escriben.' : 'Todavía no se lee ningún chat. Elegí cuáles abajo o buscá uno.'));
-          var boton = h('button.btn.chico.fantasma.wa-mas', { onclick: function () { verMas = !verMas; llenar(); } },
-            App.icono(verMas ? 'cerrar' : 'mas'), verMas ? 'Ocultar los demás chats' : 'Elegir más chats' + (resto.length ? ' (' + resto.length + ')' : ''));
-          caja.appendChild(boton);
+          var mas = App.fila({ marca: verMas ? 'cerrar' : 'mas', titulo: verMas ? 'Ocultar los demás chats' : 'Elegir más chats' + (otros.length ? ' (' + otros.length + ')' : ''),
+            flecha: false, alTocar: function () { verMas = !verMas; llenar(); } });
+          var vacia = elegidos.length ? null : App.fila({ titulo: datos.leerTodos ? 'Todavía no entró ninguno' : 'Todavía no se lee ningún chat',
+            sub: datos.leerTodos ? 'Aparecen acá a medida que te escriben' : 'Elegí cuáles abajo o buscá uno' });
+          App.add(zona, h('div.aj-grupo', App.caja([].concat(vacia || [], filas(elegidos, 40, filaElegido), [mas])), resto(elegidos, 40)));
           if (verMas) {
-            if (!resto.length) caja.appendChild(h('div.ajuste-ayuda', datos.sincronizando ? 'Trayendo tus chats…' : 'No hay más chats. Aparecen a medida que WhatsApp los manda.'));
-            else { caja.appendChild(h('div.wa-sub-tit', 'Tus otros chats')); poner(resto, 60, filaChat); }
+            App.add(zona, otros.length
+              ? App.seccion('Tus otros chats', [App.caja(filas(otros, 60, filaChat)), resto(otros, 60)])
+              : h('div.ayuda', datos.sincronizando ? 'Trayendo tus chats…' : 'No hay más chats. Aparecen a medida que WhatsApp los manda.'));
           }
           return;
         }
-        var ve = elegidos.filter(function (c) { return coincide(c, q); }), vr = resto.filter(function (c) { return coincide(c, q); });
-        ve.forEach(function (c) { caja.appendChild(filaElegido(c)); });
-        if (vr.length) { if (ve.length) caja.appendChild(h('div.wa-sub-tit', 'Otros chats')); poner(vr, 40, filaChat); }
+        var ve = elegidos.filter(function (c) { return coincide(c, q); }), vr = otros.filter(function (c) { return coincide(c, q); });
+        if (ve.length) App.add(zona, App.caja(ve.map(filaElegido)));
+        if (vr.length) App.add(zona, App.seccion(ve.length ? 'Otros chats' : 'Tus otros chats', [App.caja(filas(vr, 40, filaChat)), resto(vr, 40)]));
         var digitos = q.replace(/[^\d]/g, '');
         if (digitos.length >= 6 && !/[a-z]/i.test(q) && !datos.chats.some(function (c) { return String(c.numero || '').replace(/[^\d]/g, '') === digitos; })) {
-          caja.appendChild(h('div.wa-chat.tocable', { onclick: function () { agregarNumero(buscarTxt.trim()); } },
-            h('span.wa-ini', App.icono('mas')), h('div.wa-chat-txt', h('b', 'Agregar ' + buscarTxt.trim()), h('span', 'No está en tus chats: con el código de país')),
-            h('button.btn.chico', { onclick: function (ev) { ev.stopPropagation(); agregarNumero(buscarTxt.trim()); } }, 'Agregar')));
-        } else if (!ve.length && !vr.length) caja.appendChild(h('div.ajuste-ayuda', { style: { padding: '6px 0' } }, 'Nada con «' + buscarTxt.trim() + '». Para alguien que no aparece, escribí su número con el código de país.'));
+          App.add(zona, App.caja(App.fila({ marca: 'mas', titulo: 'Agregar ' + buscarTxt.trim(), sub: 'No está en tus chats: con el código de país',
+            principal: A.boton('Agregar', function () { agregarNumero(buscarTxt.trim()); }), alTocar: function () { agregarNumero(buscarTxt.trim()); } })));
+        } else if (!ve.length && !vr.length) App.add(zona, h('div.ayuda', 'Nada con «' + buscarTxt.trim() + '». Para alguien que no aparece, escribí su número con el código de país.'));
       }
       llenar();
-      return h('div', buscar, caja);
+      return [buscar, zona];
     }
 
     /* Agregar por número a alguien que todavía no aparece en la lista */
@@ -270,9 +254,7 @@
           buscarTxt = ''; hj2.cerrar(); return cargar();
         }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; });
       } }, 'Empezar a leer');
-      App.add(hj2.cuerpo, h('label.etiqueta-campo', 'Número, con el código de país'), num,
-        h('label.etiqueta-campo', { style: { marginTop: '12px' } }, 'Nombre'), nom,
-        h('div.ajuste-ayuda', { style: { marginTop: '4px' } }, 'Es el que ven los agentes.'), err2);
+      App.add(hj2.cuerpo, App.grupoForm([['Número', num], ['Nombre', nom]], 'El número va con el código de país. El nombre es el que ven los agentes.'), err2);
       App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
       setTimeout(function () { nom.focus(); }, 0);
     }
@@ -284,85 +266,81 @@
         api().put('/api/whatsapp/ajustes', cambio).then(function (r) { datos = r; redibujar(); App.guardado(aviso); })
           .catch(function (e) { err.textContent = e.message; redibujar(); });
       };
+      var sinMotor = datos.transcribir && t.estado === 'sin_motor';
       var estado = !datos.transcribir ? 'El audio no sale de tu compu; así los agentes entienden los audios'
         : t.estado === 'cargando' ? (t.progreso != null && t.progreso < 100 ? 'Bajando el modelo (' + t.progreso + ' %)…' : 'Preparando la transcripción…')
         : t.estado === 'trabajando' ? 'Transcribiendo…'
         : t.estado === 'listo' ? 'Lista para transcribir · el audio no sale de tu compu'
-        : t.estado === 'sin_motor' ? 'No está disponible en esta instalación' + (t.error ? ' (' + t.error + ')' : '')
+        : sinMotor ? 'No está disponible en esta instalación'
         : 'Se prende sola cuando llega una nota de voz';
-      var filas = [App.renglon({ titulo: 'Transcribirlas en tu compu', sub: estado, subError: datos.transcribir && t.estado === 'sin_motor',
-        control: App.interruptor(datos.transcribir, function (si) {
-          guardar({ transcribir: si }, si ? 'Las notas de voz nuevas se van a transcribir.' : 'Ya no se transcriben las notas de voz.');
-        }, 'Transcribir las notas de voz') })];
-      if (!datos.transcribir) return filas;
+      var filas = [App.ajuste('Transcribirlas en tu compu', estado, App.interruptor(datos.transcribir, function (si) {
+        guardar({ transcribir: si }, si ? 'Las notas de voz nuevas se van a transcribir.' : 'Ya no se transcriben las notas de voz.');
+      }, 'Transcribir las notas de voz'))];
+      var bloque = [A.grupo('Notas de voz', filas)];
+      if (sinMotor) bloque.push(App.avisoCaja('error', 'No se pueden transcribir en esta instalación' + (t.error ? ': ' + t.error : '.')));
+      if (!datos.transcribir) return bloque;
       var modelos = datos.modelos || [], idiomas = datos.idiomas || [];
       if (modelos.length) {
         var DESC = { rapido: 'más liviano, se equivoca más', normal: 'lo habitual', mejor: 'entiende mejor, tarda más y usa más memoria' };
-        filas.push(h('div.renglon.wa-modelo', h('div.renglon-txt', h('div.renglon-tit', 'Modelo')),
-          App.elegir({ forma: 'deslizador', etiqueta: 'Modelo de transcripción', valor: datos.modelo,
-            opciones: modelos.map(function (m) { return { valor: m.id, titulo: m.nombre, sub: (DESC[m.id] ? DESC[m.id] + '. ' : '') + 'Baja unos ' + m.mb + ' MB la primera vez.' }; }),
-            alCambiar: function (v) { if (v !== datos.modelo) guardar({ modelo: v }, 'Modelo cambiado: se usa desde la próxima nota de voz.'); } })));
+        filas.push(App.ajuste('Modelo', null, App.elegir({ forma: 'deslizador', etiqueta: 'Modelo de transcripción', valor: datos.modelo,
+          opciones: modelos.map(function (m) { return { valor: m.id, titulo: m.nombre, sub: (DESC[m.id] ? DESC[m.id] + '. ' : '') + 'Baja unos ' + m.mb + ' MB la primera vez.' }; }),
+          alCambiar: function (v) { if (v !== datos.modelo) guardar({ modelo: v }, 'Modelo cambiado: se usa desde la próxima nota de voz.'); } })));
       }
       var hayAuto = idiomas.some(function (i) { return i.id === 'auto'; });
       if (hayAuto && idiomas.length === 2) {
         var fijo = idiomas.filter(function (i) { return i.id !== 'auto'; })[0];
-        filas.push(App.renglon({ titulo: 'Detectar el idioma', sub: datos.idioma === 'auto' ? 'Adivina el de cada audio (se puede equivocar en los muy cortos)' : 'Apagado: todo en ' + fijo.nombre.toLowerCase(),
-          control: App.interruptor(datos.idioma === 'auto', function (si) {
+        filas.push(App.ajuste('Detectar el idioma', datos.idioma === 'auto' ? 'Adivina el de cada audio (se puede equivocar en los muy cortos)' : 'Apagado: todo en ' + fijo.nombre.toLowerCase(),
+          App.interruptor(datos.idioma === 'auto', function (si) {
             guardar({ idioma: si ? 'auto' : fijo.id }, 'Idioma cambiado: se usa desde la próxima nota de voz.');
-          }, 'Detectar el idioma de los audios') }));
+          }, 'Detectar el idioma de los audios')));
       } else if (idiomas.length) {
-        filas.push(App.renglon({ titulo: 'Idioma', control: App.elegir({ forma: 'segmento', etiqueta: 'Idioma de los audios', valor: datos.idioma,
-          opciones: idiomas.map(function (i) { return { valor: i.id, titulo: i.nombre }; }),
-          alCambiar: function (v) { if (v !== datos.idioma) guardar({ idioma: v }, 'Idioma cambiado: se usa desde la próxima nota de voz.'); } }) }));
+        var cambiarIdioma = function (v) { if (v !== datos.idioma) guardar({ idioma: v }, 'Idioma cambiado: se usa desde la próxima nota de voz.'); };
+        var ops = idiomas.map(function (i) { return { valor: i.id, titulo: i.nombre }; });
+        /* de 3 a 5, control partido; más, una lista que se despliega */
+        var ctl = ops.length <= 5 ? App.elegir({ forma: 'segmento', etiqueta: 'Idioma de los audios', valor: datos.idioma, opciones: ops, alCambiar: cambiarIdioma })
+          : A.desplegable({ etiqueta: 'Idioma de los audios', valor: datos.idioma, opciones: ops, alCambiar: cambiarIdioma });
+        filas.push(App.ajuste('Idioma', null, ctl));
       }
-      return filas;
+      bloque[0] = A.grupo('Notas de voz', filas);
+      return bloque;
     }
 
     /* ---- elegir / editar / quitar ---- */
-    /* En un grupo elegido: «Leer a todos» o solo a algunos integrantes (lista con buscador). `valor()` da null (todos) o la lista. */
+    /* En un grupo elegido: «Leer a todos» (interruptor) o, apagado, solo a algunos integrantes (lista con buscador y un
+       interruptor por persona). `valor()` da null (todos) o la lista. */
     function selectorPersonas(c) {
       var lista = c.miembros || [];
       var marcados = {};
       lista.forEach(function (m) { if (c.solo && m.seleccionado) marcados[m.jid] = true; });
       var todos = !c.solo;
-      var radioTodos = h('input', { type: 'radio', name: 'wa-leer', checked: todos });
-      var radioAlgunos = h('input', { type: 'radio', name: 'wa-leer', checked: !todos });
-      var buscar = h('input.campo', { placeholder: 'Buscar por nombre o número', style: { width: '100%', margin: '6px 0' } });
-      var caja = h('div', { style: { maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--separador)', borderRadius: '8px', padding: '2px 8px' } });
-      var cuenta = h('div.ajuste-ayuda');
-      var zona = h('div', { style: { marginTop: '4px' } }, buscar, caja, cuenta);
+      var sw = App.interruptor(todos, function (si) { todos = si; zona.hidden = si; }, 'Leer a todos');
+      var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por nombre o número', 'aria-label': 'Buscar integrantes' });
+      var caja = h('div.caja.aj-lista-alta');
+      var cuenta = h('div.ayuda');
+      var zona = h('div.aj-grupo', buscar, caja, cuenta);
       function cantidad() { return Object.keys(marcados).filter(function (k) { return marcados[k]; }).length; }
       function llenar() {
         App.vaciar(caja);
         var q = buscar.value.trim().toLowerCase();
         var vistos = lista.filter(function (m) { return !q || [m.nombre, m.numero].some(function (x) { return x && String(x).toLowerCase().indexOf(q) >= 0; }); });
-        if (!lista.length) caja.appendChild(h('div.ajuste-ayuda', { style: { padding: '8px 0' } }, 'Todavía no llegó la lista de integrantes de este grupo. Se completa cuando WhatsApp la manda.'));
+        if (!lista.length) caja.appendChild(App.fila({ titulo: 'Todavía no llegó la lista de integrantes', sub: 'Se completa cuando WhatsApp la manda' }));
         vistos.forEach(function (m) {
-          var ck = h('input', { type: 'checkbox', checked: !!marcados[m.jid] });
-          ck.addEventListener('change', function () { marcados[m.jid] = ck.checked; resumen(); });
-          caja.appendChild(h('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 0', cursor: 'pointer' } }, ck,
-            h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, m.nombre),
-            m.numero && m.numero !== m.nombre ? h('span.ajuste-ayuda', m.numero) : null));
+          caja.appendChild(App.fila({ cmp: true, titulo: m.nombre, sub: m.numero && m.numero !== m.nombre ? m.numero : null,
+            principal: App.interruptor(!!marcados[m.jid], function (si) { marcados[m.jid] = si; resumen(); }, 'Leer a ' + m.nombre) }));
         });
-        if (lista.length && !vistos.length) caja.appendChild(h('div.ajuste-ayuda', { style: { padding: '8px 0' } }, 'Nadie con «' + buscar.value + '».'));
+        if (lista.length && !vistos.length) caja.appendChild(App.fila({ titulo: 'Nadie con «' + buscar.value + '»' }));
       }
       function resumen() {
         var n = cantidad();
         cuenta.textContent = n ? 'Se leen los mensajes de ' + n + (n === 1 ? ' persona' : ' personas') + ' y los tuyos. Los ya guardados de los demás se borran al guardar.' : 'Elegí al menos una persona.';
       }
-      function ver() { zona.style.display = radioAlgunos.checked ? '' : 'none'; }
-      radioTodos.addEventListener('change', ver); radioAlgunos.addEventListener('change', ver);
       buscar.addEventListener('input', llenar);
-      llenar(); resumen(); ver();
-      var el = h('div', { style: { marginTop: '12px' } },
-        h('label.etiqueta-campo', 'A quiénes se lee'),
-        h('label.ajuste-check', { style: { display: 'flex', marginBottom: '4px' } }, radioTodos, h('span', 'Leer a todos')),
-        h('label.ajuste-check', { style: { display: 'flex' } }, radioAlgunos, h('span', 'Solo a algunos integrantes')),
-        zona);
+      llenar(); resumen(); zona.hidden = todos;
+      var el = h('div.aj-bloques', App.Ajustes.grupo('A quiénes se lee', [App.ajuste('Leer a todos', 'Apagado, elegís a algunas personas del grupo', sw)]), zona);
       return {
         el: el,
         valor: function () {
-          if (radioTodos.checked) return null;
+          if (todos) return null;
           var l = Object.keys(marcados).filter(function (k) { return marcados[k]; });
           if (!l.length) throw new Error('Elegí al menos un integrante, o leé a todos.');
           return l;
@@ -383,13 +361,12 @@
         try { solo = personas ? personas.valor() : undefined; } catch (e0) { err2.textContent = e0.message; ok.disabled = false; return; }
         alGuardar(nom.value, nota.value, solo).then(function () { hj2.cerrar(); cargar(); }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; });
       } }, boton);
-      App.add(hj2.cuerpo,
-        h('label.etiqueta-campo', 'Nombre'), nom,
-        h('div.ajuste-ayuda', { style: { margin: '4px 0 12px' } }, 'Es el que ven los agentes.'),
-        h('label.etiqueta-campo', 'Nota para los agentes'), nota,
-        c.grupo && !c.elegido ? h('div.ajuste-ayuda', { style: { marginTop: '8px' } }, 'Es un grupo: se leen los mensajes de todos los que escriban ahí. Después de elegirlo, podés quedarte solo con algunas personas.') : null,
+      App.add(hj2.cuerpo, h('div.aj-bloques',
+        h('div', h('label.etiqueta-campo', 'Nombre'), nom, h('div.ayuda', 'Es el que ven los agentes.')),
+        h('div', h('label.etiqueta-campo', 'Nota para los agentes'), nota),
+        c.grupo && !c.elegido ? App.avisoCaja('info', 'Es un grupo: se leen los mensajes de todos los que escriban ahí. Después de elegirlo, podés quedarte solo con algunas personas.') : null,
         personas ? personas.el : null,
-        err2);
+        err2));
       App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
     }
     function ruta(c) { return '/api/whatsapp/chats/' + encodeURIComponent(c.jid); }
@@ -413,20 +390,15 @@
       });
     }
 
-    /* ---- desvincular ---- */
-    function pieDesvincular() {
-      return h('div', { style: { marginTop: '20px', paddingTop: '12px', borderTop: '1px solid var(--separador)' } },
-        h('button.btn.peligro', { onclick: function () { desvincular(false); } }, 'Desvincular y borrar todo'),
-        h('div.ajuste-ayuda', { style: { marginTop: '6px' } }, 'Cierra la sesión (el dispositivo desaparece de tu teléfono) y borra la sesión, la lista de chats y todos los mensajes guardados.'));
-    }
+    /* ---- borrar la conexión (no se puede deshacer: cierra la sesión y borra todo) ---- */
     function desvincular(sinPreguntar) {
       var hacer = function () {
-        App.vaciar(cont).appendChild(App.cargando('Desvinculando…'));
-        api().post('/api/whatsapp/desvincular').then(function () { App.guardado('WhatsApp desvinculado. Se borró todo.'); return cargar(); })
+        App.vaciar(cont).appendChild(App.cargando(sinPreguntar ? 'Cancelando…' : 'Borrando la conexión…'));
+        api().post('/api/whatsapp/desvincular').then(function () { if (!sinPreguntar) App.guardado('Se borró la conexión con WhatsApp y todo lo guardado.'); return cargar(); })
           .catch(function (e) { err.textContent = e.message; cargar(); });
       };
       if (sinPreguntar) return hacer();
-      App.confirmar('¿Desvincular WhatsApp?', 'Se cierra la sesión y se borran la lista de chats y todos los mensajes guardados. Los agentes dejan de poder leerlos.', 'Desvincular', true).then(function (si) { if (si) hacer(); });
+      App.confirmar('¿Borrar la conexión con WhatsApp?', 'Se cierra la sesión (el dispositivo desaparece de tu teléfono) y se borran la lista de chats y todos los mensajes guardados. Los agentes dejan de poder leerlos. No se puede deshacer.', 'Borrar', true).then(function (si) { if (si) hacer(); });
     }
 
     cargar();
