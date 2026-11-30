@@ -15,6 +15,18 @@
     error: 'Tu cuenta de Claude no respondió. Pruebo de nuevo en un rato.',
   };
   var uso = null, chip = null, txt = null;
+  var gasto = {};   // US$ que gastó esta oficina en cada ventana (de /api/costos)
+  var ORIGEN = {
+    chat: 'Chats', tarea: 'Tareas', reunion: 'Reuniones', sintesis: 'Actas de reuniones', flujo: 'Flujos', consulta: 'Consultas entre agentes',
+    memoria: 'Memoria', 'memoria-preguntar': 'Preguntas a la memoria', biblioteca: 'Biblioteca', creador: 'Creador', borrador: 'Borradores',
+    'borrador-flujo': 'Borradores de flujos', 'chat-tareas': 'Chats de tareas', 'chat-skill': 'Skills propias', cambios: 'Cambios',
+  };
+  function usd(n) { return 'US$ ' + (n >= 10 ? n.toFixed(0) : n.toFixed(2)).replace('.', ','); }
+  /* desde cuándo corre una ventana (epoch en segundos): el reinicio menos su largo; sin reinicio, hace `largo` */
+  function desdeDe(w, v) {
+    var t = v && Date.parse(v.reinicia);
+    return (t && !isNaN(t) ? t / 1000 - w.largo : Date.now() / 1000 - w.largo);
+  }
 
   function pct(v) { return v && typeof v.pct === 'number' ? Math.round(v.pct) : null; }
   function clase(v) { return !v ? '' : v.estado === 'limite' ? 'limite' : v.estado === 'cerca' ? 'cerca' : ''; }
@@ -72,6 +84,7 @@
         h('div.uso-cab', h('span', w.nombre), h('b' + (c ? '.' + c : ''), p + '%')),
         h('div.uso-barra' + (c ? '.' + c : ''), h('i', { style: { width: Math.min(100, p) + '%' } })),
         v.reinicia ? h('div.uso-nota', 'Vuelve a cero ' + cuando(v.reinicia)) : null,
+        typeof gasto[w.clave] === 'number' ? h('div.uso-nota', 'De esta oficina: ' + (gasto[w.clave] > 0 ? '≈ ' + usd(gasto[w.clave]) : 'nada todavía')) : null,
         r ? h('div.uso-nota' + (r.mal ? '.mal' : ''), r.txt) : null));
     });
     var pie = [];
@@ -82,11 +95,46 @@
     return h('div',
       h('div.uso-tit', h('b', 'Uso de Claude'), recargar),
       filas.length ? filas : h('div.uso-nota', uso ? '' : App.cargando('Trayendo tu uso…')),
+      filas.length ? h('button.btn.chico.uso-desglose', { onclick: desglose }, 'En qué gasta la oficina') : null,
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
+  /* Hoja con lo que gastó esta oficina: por agente y por tipo de trabajo, en la semana o en el mes. */
+  function desglose() {
+    if (cierre) cierre.cerrar();
+    var hj = App.hoja({ titulo: 'En qué gasta la oficina', ancho: 480 });
+    var cont = h('div'), rango = 7;
+    App.add(hj.cuerpo, cont);
+    function nombre(id) { var a = null; try { a = App.agente(id); } catch (e) { /* sin oficina cargada */ } return a ? a.nombre : id; }
+    function lista(obj, nom) {
+      var ks = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
+      if (!ks.length) return h('div.uso-nota', 'Nada todavía.');
+      var max = obj[ks[0]] || 1;
+      return h('div', ks.map(function (k) {
+        return h('div.uso-fila',
+          h('div.uso-cab', h('span', nom(k)), h('b', '≈ ' + usd(obj[k]))),
+          h('div.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })));
+      }));
+    }
+    function cargar() {
+      App.vaciar(cont).appendChild(App.cargando('Sumando…'));
+      api.get('/api/costos?desde=' + Math.floor(Date.now() / 1000 - rango * 86400)).then(function (r) {
+        var tabs = h('div.uso-tabs', [[7, 'Últimos 7 días'], [30, 'Últimos 30 días']].map(function (o) {
+          return h('button.btn.chico' + (o[0] === rango ? '.primario' : ''), { onclick: function () { rango = o[0]; cargar(); } }, o[1]);
+        }));
+        App.vaciar(cont);
+        App.add(cont, tabs, h('div.uso-total', h('b', '≈ ' + usd(r.total || 0)), h('span', ' en total')),
+          App.seccion('Por agente', lista(r.agentes || {}, nombre)),
+          App.seccion('Por tipo de trabajo', lista(r.origenes || {}, function (k) { return ORIGEN[k] || k; })),
+          h('div.uso-pie', 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));
+      }).catch(function (e) { App.vaciar(cont).appendChild(h('div.error-txt', e.message)); });
+    }
+    cargar();
+  }
+
+  var cierre = null;
   function abrir() {
-    App.emergente(chip, contenido(), 'uso-pop');
+    cierre = App.emergente(chip, contenido(), 'uso-pop');
     refrescar();
   }
 
@@ -98,7 +146,10 @@
   function refrescar(forzar) {
     return api.get('/api/uso-claude' + (forzar ? '?forzar=1' : '')).then(function (r) {
       uso = r; pintarChip(); repintarPop();
-    }).catch(function () {});
+      return Promise.all(VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; }).map(function (w) {
+        return api.get('/api/costos?desde=' + Math.floor(desdeDe(w, uso[w.clave]))).then(function (c) { gasto[w.clave] = c.total || 0; }, function () {});
+      }));
+    }).then(repintarPop).catch(function () {});
   }
 
   /* El chip para la barra de herramientas. Se pide de nuevo cada 2 min con la ventana visible y al volver a ella. */

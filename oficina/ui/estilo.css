@@ -153,6 +153,11 @@ select.campo { padding-right: 26px; }
 .uso-barra.limite i { background: var(--peligro); }
 .uso-nota { font-size: 12px; color: var(--tenue); margin-top: 4px; }
 .uso-nota.mal { color: var(--aviso); }
+.uso-desglose { margin-top: 12px; width: 100%; }
+.uso-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.uso-total { font-size: 15px; margin-bottom: 16px; }
+.uso-total b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.uso-total span { color: var(--tenue); font-size: 13px; }
 .uso-pie { font-size: 11.5px; color: var(--tenue); margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--linea); }
 /* chip de contexto de la charla (contexto.js) */
 .ctx-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid var(--linea); border-radius: 999px;
