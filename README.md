@@ -14,6 +14,9 @@ Bajá el instalador de la última release en GitHub:
   «Más información» → «Ejecutar de todas formas».
 
 En los dos casos hace falta **Claude Code** instalado y con la sesión iniciada. Si falta, la app te avisa al abrir.
+
+**En Docker** (una oficina por persona, con voz compartida y acceso por Tailscale desde el celular): ver [docs/docker.md](docs/docker.md);
+se administra con el [panel](panel/README.md) (`node panel/server.mjs`). No cambia nada de lo anterior.
 También se puede usar **OpenCode** con la clave de un proveedor (OpenRouter, OpenAI…) en vez de Claude Code: Ajustes › Motor
 de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](docs/plan-motores.md)).
 

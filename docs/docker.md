@@ -1,43 +1,97 @@
 # Oficina en Docker
 
-> Para crear y administrar oficinas sin tocar la terminal (voz compartida y Tailscale incluidos), usá el [panel](../panel/README.md): `node panel/server.mjs`.
+Para tener oficinas corriendo en una compu (por ejemplo una Mac) y entrar desde el navegador, el celular u otra compu, con **una
+oficina por persona** (cada una con su cuenta de Claude, sus datos y su propia conexión de Tailscale) y **un solo modelo de voz**
+compartido por todas.
 
-Un contenedor por persona: cada una inicia sesión en Claude con **su** cuenta, desde el navegador, y sus datos no se mezclan.
-El `docker-compose.yml` trae dos oficinas (`oficina` en el 8765 y `oficina-2` en el 8766); para más, se copia el bloque.
+Esto es solo para Docker. Instalar el `.dmg`/`.exe` o levantar la app con `node` sigue siendo igual que siempre.
 
-## Levantar
+## Qué hace falta (una vez)
+| Qué | Para qué | Cómo |
+|---|---|---|
+| **Docker Desktop** | correr las oficinas | https://www.docker.com/products/docker-desktop — abrilo antes de empezar |
+| **Node 22 o más** | correr el panel | `brew install node` o https://nodejs.org |
+| **Este repositorio** | el panel y la imagen de la oficina | `git clone https://github.com/salaesp/cherry-office` |
+| **Homebrew** | instalar la voz desde el panel | https://brew.sh (solo si querés voz compartida) |
+
+## Levantar todo con el panel (recomendado)
+```bash
+cd cherry-office
+node panel/server.mjs
+```
+Abrí **http://localhost:8800**. Es una página local (no se ve desde afuera de tu compu) y no hay nada que instalar con `npm`.
+Se hace de arriba hacia abajo:
+
+1. **Preparar la imagen.** La primera vez la página dice «Falta preparar la imagen»: tocá **Preparar imagen**. Tarda unos minutos
+   (construye la oficina dentro de Docker) y no hay que repetirlo, salvo cuando actualices el repositorio.
+2. **Voz compartida** (opcional, pero conviene antes de crear oficinas).
+   - Si falta, tocá **Instalar whisper.cpp** (corre `brew install` por vos). Si querés que también entienda las notas de voz de
+     WhatsApp, **Instalar ffmpeg**.
+   - Elegí un modelo y tocá **Descargar**. «Excelente» (574 MB) es un buen punto de partida; «Normal» (148 MB) para algo liviano.
+   - Tocá **Usar este**. Cuando diga «Funcionando», probá **Probar desde una oficina**: confirma que las oficinas llegan a la voz.
+3. **Nueva oficina.** Tocá **Nueva oficina**, ponele nombre y elegí desde dónde se entra:
+   - **Solo desde esta compu**: lo más simple, `http://localhost:<puerto>`.
+   - **Desde cualquier lado, con su propia cuenta de Tailscale**: para que la persona entre desde su celular o su compu (ver abajo).
+   - **Desde esta red**: la IP de la compu en el wifi de casa (http: el celular no deja usar el micrófono).
+   Marcá **Usar la voz compartida** si hiciste el paso 2.
+4. **Abrir la oficina** con el botón **Abrir**. La primera vez pide **iniciar sesión en Claude**: se abre la página de Claude, se aprueba
+   con la cuenta de la persona que la va a usar y se pega el código. Se hace una vez por oficina y queda guardado.
+
+Para sumar otra persona, repetí el paso 3: cada oficina tiene su volumen, así que sus sesiones, archivos e historial no se mezclan.
+
+### Conectar a Tailscale (la oficina de otra persona)
+Cada oficina con acceso Tailscale lleva su propio contenedor de Tailscale, que se une a la red de **quien lo autorice**: la
+oficina de tu novia entra en la red de ella, no en la tuya.
+
+1. Al crearla, la tarjeta de la oficina muestra **«Falta conectar esta oficina a Tailscale»** con el botón **Autorizar en Tailscale**.
+2. Ese enlace lo abre **ella** con su cuenta de Tailscale (mandáselo con **Copiar**). Si ya tiene Tailscale en el celular o la compu, es
+   la misma cuenta.
+3. Si la tarjeta pide **Habilitar HTTPS**, es un paso único en la consola de Tailscale de ella (sin eso el micrófono no anda en el celular).
+4. Cuando termina, la tarjeta muestra la dirección `https://oficina-….ts.net`. Ella la abre desde su celular o su compu (con Tailscale
+   prendido), inicia sesión en Claude y listo. Se puede instalar como app desde el navegador del celular.
+
+Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede pegar una clave de autenticación que ella genere en su consola.
+
+### Día a día
+- **Abrir el panel**: `node panel/server.mjs`. Las oficinas siguen corriendo aunque cierres el panel (Docker las reinicia solas);
+  el panel solo hace falta para crear, cambiar o ver su estado. La **voz** sí es parte del panel: si lo cerrás, se apaga y vuelve a
+  arrancar sola al abrirlo (con el último modelo elegido).
+- **La compu tiene que estar prendida y despierta** para que entren desde afuera.
+- **Parar, arrancar, reiniciar o borrar** una oficina: botones de su tarjeta. Al borrar pregunta si también borra sus datos
+  (su sesión de Claude, sus archivos e historial; no se puede deshacer). Si tenía Tailscale, sacá la máquina `oficina-…` de la
+  consola de Tailscale de esa cuenta.
+- **Actualizar**: `git pull` en el repositorio, y en el panel **Preparar imagen** otra vez; después **Reiniciar** cada oficina.
+  El panel no cambia las oficinas que ya existen hasta que las reinicies.
+
+## Seguridad
+- La oficina **no tiene usuario ni clave**: quien llegue a su dirección usa la sesión de Claude de esa oficina. Por eso el acceso
+  recomendado es Tailscale (solo entran los dispositivos de esa red) o solo desde la compu. «Desde esta red» sirve en un wifi de confianza.
+- El panel escucha solo en `127.0.0.1` y rechaza pedidos de otras páginas. Maneja Docker con el comando `docker`, sin exponer el socket.
+
+## Si algo no anda
+| Síntoma | Qué probar |
+|---|---|
+| «Docker no responde» | Abrí Docker Desktop y esperá a que diga que está corriendo. |
+| «Probar desde una oficina» falla | La voz escucha solo en tu compu y el contenedor no llega. En `~/.cherry-office-panel/config.json` poné `"vozHost": "0.0.0.0"` y reiniciá el panel. |
+| La oficina dice 403 al abrirla | Entrás por un nombre que el servidor no conoce. Usá el botón **Abrir** de la tarjeta, o agregá el nombre en `hostsExtra` del `config.json` y reiniciá la oficina. |
+| «Falta iniciar sesión en Claude» no se va | Abrí la oficina y completá el inicio de sesión (se pega el código que muestra Claude). |
+| La tarjeta de Tailscale queda en «Conectando…» | Mirá `docker logs oficina-<id>-ts`. Lo más común es que falte autorizar con el enlace. |
+| La voz no arranca | Mirá el error en la tarjeta de voz; el modelo tiene que estar descargado y whisper.cpp instalado. |
+
+## Sin el panel (compose)
+Para dos oficinas fijas, sin página de administración, hay un `docker-compose.yml` (`oficina` en el 8765 y `oficina-2` en el 8766):
 ```bash
 docker compose up -d --build
 ```
-Abrí http://localhost:8765 (la primera) y http://localhost:8766 (la segunda). Si Claude no tiene sesión, la app abre «Iniciar sesión en
-Claude»: se abre la página de Claude, se aprueba con la cuenta y se pega el código. Se hace una vez por oficina; queda en su volumen.
+Cada una tiene su volumen y se entra por `http://localhost:8765` y `http://localhost:8766`. Variables útiles:
+`OFICINA_PUERTO`, `OFICINA_PUERTO_2`, `OFICINA_BIND` (publicar en otra IP en vez de solo `127.0.0.1`),
+`HQ_HOSTS` (nombres extra por los que se entra) y, para la voz compartida,
+`HQ_VOZ_URL=http://host.docker.internal:<puerto>` hacia un servidor con la API de OpenAI (`/v1/audio/transcriptions`:
+whisper.cpp, mlx-whisper, LM Studio…), más `HQ_VOZ_MODELO` y `HQ_VOZ_CLAVE` si lo pide. Sin `HQ_VOZ_URL`, cada oficina baja y carga su
+propio Whisper (~80 MB en su volumen) y corre solo en CPU.
 
-## Voz compartida (un solo modelo para todas las oficinas)
-Docker en Mac no puede usar la GPU del Mac: un modelo de voz **dentro** del contenedor corre solo en CPU y se carga una vez por oficina.
-Lo mejor es correr el modelo **nativo en la Mac** y que los contenedores lo usen:
-
-1. En la Mac, levantá un servidor de transcripción con la API de OpenAI (`/v1/audio/transcriptions`): por ejemplo
-   `whisper-server` de whisper.cpp, mlx-whisper, LM Studio o faster-whisper-server. Tiene que escuchar en todas las interfaces
-   o al menos donde llegue Docker (no solo en `127.0.0.1` de la Mac).
-2. Levantá las oficinas diciéndoles dónde está:
-   ```bash
-   HQ_VOZ_URL=http://host.docker.internal:8080 docker compose up -d --build
-   ```
-   `host.docker.internal` es la Mac vista desde un contenedor. Si el servidor pide el nombre del modelo o una clave:
-   `HQ_VOZ_MODELO` y `HQ_VOZ_CLAVE`.
-
-Las dos oficinas le mandan sus audios al mismo servidor (de a uno por oficina; el servidor decide cómo los encola). Con `HQ_VOZ_URL`, el
-modelo y el idioma que se elijan en Ajustes › WhatsApp no cuentan: vale el modelo que tenga cargado el servidor (el idioma sí se manda;
-«detectar automáticamente» lo deja al servidor). Sin `HQ_VOZ_URL`, cada oficina baja y carga su propio Whisper (~80 MB en su volumen).
-
-## Entrar desde otra compu o el celular
-- `OFICINA_BIND=<ip de la máquina>` publica los puertos en esa IP (por defecto solo `127.0.0.1`).
-- `HQ_HOSTS=<nombre o ip>` lista los nombres por los que se entra (el servidor rechaza cualquier otro `Host`). Con Tailscale,
-  `tailscale serve` da https y el navegador deja usar el micrófono.
-- No hay usuario ni clave en la app: quien llegue al puerto usa la sesión de Claude de esa oficina. Publicala solo en una red de
-  confianza (Tailscale, LAN).
-
-## Sin probar todavía
-El `Dockerfile` no se construyó en la sesión donde se escribió (no había daemon de Docker). El login web y la voz remota sí se probaron
-con simuladores (un `claude` falso y un servidor de transcripción falso), pero la imagen, los volúmenes, los permisos de `/datos` y
-la conexión real a `host.docker.internal` hay que verificarlos al levantarla por primera vez.
+## Qué falta verificar en una compu real
+Se escribió y probó con simuladores (Docker, `claude`, `whisper-server`, `brew` y Tailscale falsos; el modelo `tiny` sí se bajó de
+verdad), no contra el Docker de la Mac. Al levantar por primera vez conviene comprobar: que la imagen se construye, que las oficinas
+llegan a la voz (`host.docker.internal`), los argumentos de `whisper-server` con tu versión, y el contenedor de Tailscale.
+La lista está en [panel/README.md](../panel/README.md).
