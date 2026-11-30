@@ -195,7 +195,10 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
    llenan casi toda su caja). El círculo va de 28px pero ocupa el lugar de un ícono de 22 (márgenes de -3px): la cara
    queda del alto visual de los demás y el nombre en la misma línea que Bandeja, Charlas, Trabajo y Más. */
 .riel-sec-anillo { position: relative; display: block; width: 28px; height: 28px; margin: -3px; flex: none; border-radius: 50%; }
-.riel-sec-anillo .mic-sec-cara { display: block; width: 28px; height: 28px; box-shadow: 0 0 0 1px var(--linea); }
+/* el fondo de .mic-sec-cara (--panel-2) es casi el de la barra: sin un tono propio y un borde marcado no se ve el círculo,
+   solo un muñequito suelto que parece más chico que los íconos */
+.riel-sec-anillo .mic-sec-cara { display: block; width: 28px; height: 28px; background: color-mix(in srgb, var(--texto) 8%, var(--panel));
+  box-shadow: 0 0 0 1px var(--linea-fuerte); }
 .riel-sec-insignia { position: absolute; right: -4px; bottom: -2px; width: 13px; height: 13px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento);
   display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--panel); }
 .riel-item .riel-sec-insignia svg { width: 8px; height: 8px; stroke-width: 2.6; }
