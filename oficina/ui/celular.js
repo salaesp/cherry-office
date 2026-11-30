@@ -84,9 +84,8 @@ App.Celular = (function () {
     else if (ultimo.estado === 'listo') { op.estado = 'conectado'; op.sub = ultimo.url; op.mas = [{ texto: 'Copiar la dirección', icono: 'copiar', accion: copiar }, { texto: 'Probar', icono: 'recargar', accion: function () { probar(hj); } }, '-', desconectar]; }
     else { op.estado = 'sin'; op.mas = [desconectar]; }
     /* lo que falta es un paso tuyo (ámbar, «te espera»), no un error */
-    var fila = op.estado === 'falta'
-      ? App.fila({ marca: op.icono, tono: op.tono, titulo: op.titulo, sub: op.sub, estado: App.estado('te_espera', { texto: 'Falta un paso' }), principal: op.principal, mas: op.mas })
-      : A.conexion(op);
+    if (op.estado === 'falta') op.insignia = App.estado('te_espera', { texto: 'Falta un paso' });
+    var fila = A.conexion(op);
     App.add(c, A.bloques([
       h('div.aj-grupo', App.caja(fila),
         h('div.ayuda', 'Contestar, aprobar, charlar y hablarle a la secretaría desde el celular. La conexión va por Tailscale, así que solo entran tus dispositivos. Esta compu tiene que estar prendida y con Oficina abierta' +

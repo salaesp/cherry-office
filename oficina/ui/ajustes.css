@@ -238,3 +238,4 @@
 /* en el celular, una conexión con su estado y su acción a la derecha deja poco lugar: la bajada (el número, el motivo de un
    error) puede ir en dos renglones en vez de cortarse */
 @media (max-width: 720px) { .fila.aj-conexion > .fila-txt > .fila-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
+.aj-sub-estado > .insignia { margin-right: 2px; vertical-align: 1px; height: 18px; }
