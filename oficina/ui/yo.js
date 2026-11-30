@@ -56,7 +56,7 @@ App.Yo = (function () {
         }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
       }
     }, 'Guardar');
-    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok, { abajo: true }));
   }
 
   return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, fila: fila, refrescar: refrescar, abrir: abrir, irAlDespacho: irAlDespacho };

@@ -232,7 +232,7 @@ App.SkillsPropias = (function () {
     var guardar = h('button.btn.primario', { onclick: enviar }, op.existente ? 'Guardar' : p ? (p.cambio ? 'Aceptar el cambio' : 'Aceptar y guardar') : 'Guardar skill');
     App.add(hj.pie,
       p ? h('button.btn.fantasma', { style: { marginRight: 'auto' }, onclick: function () { descartar(a, p).then(function (r) { if (r) { hj.cerrar(); if (op.alGuardar) op.alGuardar(r); } }); } }, 'Descartar') : null,
-      App.boton.cancelar(hj), App.boton.principal(guardar));
+      App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
 
     function enviar() {
       err.textContent = '';

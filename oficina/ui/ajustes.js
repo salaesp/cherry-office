@@ -90,7 +90,7 @@ App.Ajustes = (function () {
     var guardar = h('button.btn.primario', { disabled: true, onclick: enviar }, 'Guardar');
     var mas = h('button.btn.izq', { onclick: function () { agregar({ texto: '' }, true); } }, App.icono('mas'), 'Nueva regla');
     App.add(hj.cuerpo, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } }, 'Valen para todos los agentes: se suman a sus instrucciones.'), lista, err);
-    App.add(hj.pie, mas, hj.enVentana ? null : App.boton.cancelar(hj), App.boton.principal(guardar));
+    App.add(hj.pie, mas, hj.enVentana ? null : App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
     App.add(lista, App.cargando('Trayendo las reglas…'));
 
     function vacia() {
