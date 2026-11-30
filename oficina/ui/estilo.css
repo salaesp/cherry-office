@@ -866,48 +866,11 @@ button.adjunto:hover { background: var(--panel-2); }
 .interruptor-txt { font-size: 13px; cursor: pointer; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .interruptor, .interruptor-bola { transition: none; } }
 .interruptor:disabled { opacity: .45; cursor: default; }
-/* renglón: marca · título y resumen de una línea · control */
-.renglon { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linea); min-height: 48px; }
-.renglon:first-child { border-top: 0; }
-.renglon.tocable { cursor: pointer; }
-.renglon.tocable:hover .renglon-tit { text-decoration: underline; text-decoration-color: var(--linea-fuerte); text-underline-offset: 3px; }
-.renglon-txt { flex: 1; min-width: 0; }
-.renglon-tit { font-weight: 500; }
-.renglon-sub { color: var(--suave); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.renglon-sub.error { color: var(--peligro); white-space: normal; }
-.renglon-ctl { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
-.renglon-chev { color: var(--tenue); display: inline-flex; transition: transform var(--t-rapida) ease; }
-.renglon.abierto .renglon-chev { transform: rotate(180deg); }
-.renglon-marca { width: 30px; height: 30px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; background: var(--relleno); border: 1px solid transparent; color: var(--suave); }
-.renglon-marca svg { width: 15px; height: 15px; }
-.renglon-abierto { margin: 0 0 8px 42px; padding: 10px 12px; border-radius: var(--r-control); background: var(--panel-2); border: 1px solid var(--linea); display: grid; gap: 10px; }
 .nota-chica { color: var(--tenue); font-size: 12px; }
 .chip.chip-quitar { cursor: default; height: 28px; }
 /* ficha › Permisos y Habilidades */
-.perm .renglon-sub { white-space: normal; }
 .perm-grupo { margin: 4px 0 10px; }
 .perm-grupo-tit { font-size: 12px; color: var(--suave); margin: 0 0 5px; }
-.renglon-marca.chica { width: 26px; height: 26px; border-radius: var(--r-control); }
-.renglon-marca.chica svg { width: 13px; height: 13px; }
-.renglon-chev.girado { transform: rotate(180deg); }
-.btn .renglon-chev svg { width: 13px; height: 13px; }
-/* Ajustes › WhatsApp: el punto de conexión, la lista de chats y el buscador */
-/* Ajustes › Secretaría: cabeza (quién atiende) y la línea de estado con las últimas revisiones como puntos */
-@media (max-width: 560px) { .renglon-abierto { margin-left: 0; } }
-/* hoja angosta (el celular): los controles anchos bajan abajo del título y las opciones ocupan el ancho */
-@container hoja (max-width: 560px) {
-  /* el control se desarma: el interruptor queda junto al título y el resto baja a su propia línea */
-  .renglon.apilado { flex-wrap: wrap; row-gap: 8px; column-gap: 8px; }
-  .renglon.apilado .renglon-ctl { display: contents; }
-  .renglon.apilado .renglon-txt { order: -2; }
-  .renglon.apilado .renglon-ctl > .elegir-interruptor { order: -1; }
-  .renglon.apilado::after { content: ''; order: 0; flex-basis: 100%; }
-  .renglon.apilado .renglon-ctl > * { order: 1; }
-  .renglon.apilado .renglon-ctl > .chips-ed { flex: 1 1 100%; }
-  .renglon.apilado .renglon-ctl > input.campo { flex: 1 1 0; min-width: 0; width: auto !important; }
-  .renglon.apilado .renglon-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .renglon-abierto { margin-left: 0; }
-}
 .opcion-ui { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); cursor: pointer; font: inherit; color: inherit; }
 .opcion-ui:hover { border-color: var(--linea-fuerte); }
 .opcion-ui.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
@@ -917,20 +880,9 @@ button.adjunto:hover { background: var(--panel-2); }
 .opcion-txt b { font-weight: 600; }
 .opcion-txt span { color: var(--suave); font-size: 12px; }
 
-/* fila de decisión */
-.fila-dec { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--linea); }
-.fila-dec:first-child { border-top: 0; }
-.fila-dec.tocable { cursor: pointer; border-radius: var(--r-control); }
-.fila-dec.tocable:hover { background: var(--panel-2); }
-.fila-dec > .retrato { width: 32px; height: 32px; border-radius: var(--r-control); flex: none; }
-.fila-ico { width: 32px; height: 32px; border-radius: var(--r-control); background: var(--relleno); border: 1px solid transparent; display: flex; align-items: center; justify-content: center; color: var(--suave); flex: none; }
-.fila-ico svg { width: 16px; height: 16px; }
 .fila-txt { flex: 1; min-width: 0; }
 .fila-tit { font-weight: 500; overflow-wrap: anywhere; }
 .fila-sub { color: var(--suave); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
-.fila-acc { display: flex; gap: 6px; flex: none; }
-.fila-dec > .btn.icono svg { stroke-width: 3; color: var(--suave); }
-.fila-dec > .insignia { flex: none; }
 
 /* sección con título, cuenta y acción */
 .seccion-ui { margin: 14px 0 4px; }
@@ -1358,7 +1310,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .cab-panel .cab-estado .insignia { height: 22px; font-size: 12px; }
   .cab-panel > .cab-der .btn.icono { width: 32px; height: 32px; border-radius: 50%; background: var(--relleno); }
   .cab-panel > .cab-der .btn.icono.cerrar-panel:not(.con-atras) { background: none; }
-  .cab-panel.con-det-atras > .volver:not(.det-atras) { display: none; }
 }
 
 /* ---- cuerpo de un panel migrado: bloques separados 24, relleno 16 ---- */

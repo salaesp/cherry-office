@@ -336,8 +336,9 @@
     var caja = h('div');
     api().get('/api/secretaria').then(function (r) {
       if (!r.config || r.config.agente !== a.id) return;
-      caja.appendChild(App.seccion('Secretaría', App.ajuste('Atiende la secretaría', 'Revisa ' + r.config.fuentes.map(function (f) { return { whatsapp: 'WhatsApp', gmail: 'los mails', calendario: 'el calendario' }[f.id] || f.id; }).join(', ') + ' y te deja reportes en la bandeja.',
-        h('button.btn', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Configurar'))));
+      var fuentes = r.config.fuentes.map(function (f) { return { whatsapp: 'WhatsApp', gmail: 'los mails', calendario: 'el calendario' }[f.id] || f.id; }).join(', ');
+      caja.appendChild(App.seccion('Secretaría', App.caja(App.fila({ marca: 'bandeja', titulo: 'Atiende la secretaría', sub: 'Revisa ' + fuentes + ' y te deja reportes en la bandeja.', sub2: true,
+        principal: h('button.btn.chico', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Configurar') }))));
     }).catch(function () {});
     return caja;
   }

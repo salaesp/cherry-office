@@ -324,7 +324,7 @@ App.Secretos = (function () {
      Un interruptor «Usar <nombre>» por secreto guardado (permiso «secreto:<nombre>»). Se guarda al tocarlo, con «Deshacer». */
   function seccionAgente(a) {
     var id = a.id;
-    var cont = h('div');
+    var cont = h('div');   // la caja (App.caja) con una fila por secreto
     var el = App.seccion('Secretos', cont);
     function fila(s) {
       var permiso = 'secreto:' + s.nombre;
@@ -339,7 +339,7 @@ App.Secretos = (function () {
       var uso = textoUso(s);
       var sub = (uso ? uso.charAt(0).toUpperCase() + uso.slice(1) + ', sin ver los valores.' : 'Sin ver los valores.') + ' Lo que cambia algo te pide permiso.';
       if (s.estado === 'invalido') sub = s.hosts && s.hosts.length ? 'La API lo rechazó: revisalo en Ajustes › Secretos.' : 'Ya no existe.';
-      return App.renglon({ titulo: 'Usar ' + s.nombre, sub: sub, subError: s.estado === 'invalido', control: sw });
+      return App.fila({ marca: 'llave', tono: s.estado === 'invalido' ? 'error' : null, titulo: 'Usar ' + s.nombre, sub: sub, sub2: true, principal: sw });
     }
     function dibujar(r) {
       App.vaciar(cont);
@@ -347,12 +347,11 @@ App.Secretos = (function () {
       /* un permiso de un secreto que ya no existe: se ve para poder sacarlo */
       var huerfanos = ((App.agente(id) || a).permisos || []).filter(function (p) { return p.indexOf('secreto:') === 0 && !lista.some(function (s) { return 'secreto:' + s.nombre === p; }); });
       if (!lista.length && !huerfanos.length) {
-        cont.appendChild(App.renglon({ titulo: 'Todavía no hay secretos', sub: 'Tokens, usuarios y claves (Cloudflare, GitHub…) que el agente usa sin verlos',
-          control: h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('secretos'); } }, 'Agregar') }));
+        cont.appendChild(App.caja(App.fila({ marca: 'llave', titulo: 'Todavía no hay secretos', sub: 'Tokens, usuarios y claves (Cloudflare, GitHub…) que el agente usa sin verlos', sub2: true,
+          principal: h('button.btn.chico', { type: 'button', onclick: function () { App.Ajustes.abrir('secretos'); } }, 'Agregar') })));
         return;
       }
-      lista.forEach(function (s) { cont.appendChild(fila(s)); });
-      huerfanos.forEach(function (p) { cont.appendChild(fila({ nombre: p.slice(8), hosts: [], estado: 'invalido' })); });
+      cont.appendChild(App.caja(lista.map(fila).concat(huerfanos.map(function (p) { return fila({ nombre: p.slice(8), hosts: [], estado: 'invalido' }); }))));
     }
     if (cache) dibujar(cache); else cont.appendChild(App.cargando(''));
     cargar().then(dibujar).catch(function () { if (!cache) App.vaciar(cont); });

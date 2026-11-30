@@ -624,26 +624,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   });
   /* si se fue a otra sección, la entrada que quedó ya no vuelve a nada */
   window.addEventListener('hashchange', function () { if (subvista && location.hash !== subvista.ruta) subvista = null; });
-  /* Celular: el detalle de algo dentro de un panel (un archivo de la Biblioteca, un tema de la memoria) vuelve con
-     «‹ texto» en la barra del panel, en lugar de un botón dentro del contenido. Devuelve true si lo puso (en la compu no:
-     ahí el detalle se ve al costado de la lista). `App.quitarVolverEnBarra(el)` lo saca al cerrar el detalle. */
-  function cabDe(el) { var p = el && el.closest && el.closest('.hoja-panel, .derecho'); return p ? p.querySelector('.der-cab') : null; }
-  App.volverEnBarra = function (el, texto, accion) {
-    var cab = App.angosto() ? cabDe(el) : null;
-    if (!cab) return false;
-    App.quitarVolverEnBarra(el);
-    cab.insertBefore(App.volver(texto, function () { App.quitarVolverEnBarra(el); accion(); }, { clase: 'det-atras' }), cab.firstChild);
-    cab.classList.add('con-det-atras', 'con-volver');
-    return true;
-  };
-  App.quitarVolverEnBarra = function (el) {
-    var cab = cabDe(el);
-    if (!cab) return;
-    var b = cab.querySelector(':scope > .det-atras');
-    if (b) b.remove();
-    cab.classList.remove('con-det-atras');
-    if (!cab.querySelector(':scope > .volver')) cab.classList.remove('con-volver');
-  };
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
   var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara, .fila.tocable';
@@ -795,18 +775,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (desactivado) el.querySelector('button').disabled = true;
     return el;
   };
-  /* Renglón de ajuste compacto: marca opcional · título y una línea de resumen · control a la derecha.
-     op: {marca?: nodo, titulo, sub?: texto o nodo, subError?: bool, control?: nodo o lista, alTocar?, abierto?: bool (muestra el chevrón),
-          apilar?: bool (control ancho: en una hoja angosta, como el celular, baja abajo del título en vez de apretarlo)} */
-  App.renglon = function (op) {
-    var chev = op.abierto === undefined ? null : h('span.renglon-chev', App.icono('abajo'));
-    var el = h('div.renglon' + (op.alTocar ? '.tocable' : '') + (op.abierto ? '.abierto' : '') + (op.apilar ? '.apilado' : ''), op.alTocar ? { onclick: op.alTocar } : null,
-      op.marca || null,
-      h('div.renglon-txt', h('div.renglon-tit', op.titulo), op.sub ? h('div.renglon-sub' + (op.subError ? '.error' : ''), op.sub) : null),
-      op.control ? h('div.renglon-ctl', { onclick: function (ev) { ev.stopPropagation(); } }, op.control) : null,
-      chev);
-    return el;
-  };
   function interruptor(op) {
     var si = op.opciones[0], no = op.opciones[1];
     var valor = op.valor;
@@ -883,27 +851,11 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return el;
   }
 
-  /* ALIAS VIVO (lo nuevo usa App.fila dentro de una caja): fila de algo que espera una decisión, con su forma vieja
-     (.fila-dec, sin caja). marca (agente, icono o nodo) · título · bajada · estado · UN botón principal · «⋯».
-     op: {marca, titulo, sub?, estado?: nodo, principal?: nodo, mas?: [ítems de App.menu], alTocar?, clase?} */
-  App.filaDecision = function (op) {
-    var marca = op.marca && op.marca.nodeType ? op.marca
-      : op.marca && typeof op.marca === 'object' ? App.retratoImg(op.marca, 'retrato', 64)
-      : h('div.fila-ico', App.icono(op.marca || 'chispa'));
-    var mas = op.mas && op.mas.filter(Boolean).length ? h('button.btn.fantasma.icono.chico', { title: 'Más opciones', onclick: function (ev) { ev.stopPropagation(); App.menu(ev.currentTarget, op.mas.filter(Boolean)); } }, App.icono('puntos')) : null;
-    return h('div.fila-dec' + (op.clase ? '.' + op.clase : '') + (op.alTocar ? '.tocable' : ''), op.alTocar ? { onclick: op.alTocar } : null,
-      marca,
-      h('div.fila-txt', h('div.fila-tit', op.titulo), op.sub ? h('div.fila-sub', op.sub) : null),
-      op.estado || null,
-      op.principal ? h('div.fila-acc', { onclick: function (ev) { ev.stopPropagation(); } }, op.principal) : null,
-      mas);
-  };
   /* ---------------- PIEZA: fila (la única de las listas) ----------------
      App.fila(op) → div.fila. Va SIEMPRE dentro de una caja: App.caja(filas) o h('div.caja', …). Marca de 32 (cara o
      ícono en un cuadradito), título de una línea, bajada de UNA línea y a la derecha UNA sola cosa: el botón si hay algo
      para hacer, la insignia si hay algo para saber o la flecha si solo se abre (+ «⋯» opcional). 48 de alto (56 en el
-     celular). Es la evolución de App.filaDecision: acepta las mismas opciones, así migrar es cambiar el nombre y meterla
-     en una caja.
+     celular).
      op: {marca?: agente ({id, avatar}) | nombre de ícono | nodo, tono?: 'info'|'aviso'|'ok'|'error' (color del ícono),
           titulo, sub?: texto o nodo, principal?: botón (.btn.chico), estado?: insignia (App.estado), flecha?: bool (por
           defecto, sí cuando se toca y no hay botón ni insignia), mas?: ítems de App.menu (o función), notaMas?,

@@ -3,9 +3,6 @@
 /* nada importante solo con el mouse encima: el lápiz de la cara del chat, el de tu fila y el tacho de los departamentos */
 .persona.yo .yo-editar { opacity: 1; }
 
-/* pestaña Permisos: el panel es angosto, así que cada ajuste va con el control debajo del título */
-.perm .ajuste { grid-template-columns: minmax(0, 1fr); }
-
 /* App.grupoForm en los formularios del equipo (perfil, contratar, reunión, departamentos, skills, tarea): cómo se apilan */
 .grupo-form-caja + .grupo-form-caja { margin-top: 0; }
 .seccion-ui > .grupo-form-caja { margin-bottom: 0; }
@@ -107,7 +104,6 @@
 .editor.editor-angosto { grid-template-columns: minmax(0, 1fr); }
 .editor.editor-angosto .editor-avatar .grande { width: 160px; height: 160px; }
 .texto-plano { white-space: pre-wrap; overflow-wrap: anywhere; }
-.renglon-abierto.sin-sangria { margin-left: 0; }
 /* tu fila en la lista del equipo (yo.js): el punto de «Vos» */
 .punto.yo-punto { background: var(--acento); }
 
@@ -130,3 +126,9 @@
 .ficha-vista { flex: none; padding: 0 16px 12px; }
 .ficha-vista-btn { width: 100%; justify-content: space-between; height: 36px; }
 .ficha-vista-btn svg { width: 16px; height: 16px; color: var(--suave); }
+/* ficha › Habilidades: la fila que se abre (Skills, Servidores MCP) y lo de adentro, en la misma caja */
+.abre-chev { color: var(--tenue); display: inline-flex; transition: transform var(--t-rapida) ease; }
+.abre-chev.girado { transform: rotate(180deg); }
+.btn .abre-chev svg { width: 13px; height: 13px; }
+.ficha-abierto { display: grid; gap: 10px; padding: 0 12px 12px; }
+.ficha-abierto + .fila::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; height: 1px; background: var(--separador); }

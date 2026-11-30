@@ -198,7 +198,6 @@ button.qp-error:hover { border-color: var(--linea-fuerte); }
 .chips-preguntas .chip.pregunta { white-space: normal; height: auto; min-height: 26px; padding: 4px 10px; text-align: left; line-height: 1.35; }
 .pendientes .seccion-ui { margin-top: 12px; }
 .pend-hechos > summary { cursor: pointer; color: var(--suave); font-size: 12px; padding: 4px 0; }
-.pend-hechos .fila-dec { opacity: .75; }
 details.avanzado > summary { cursor: pointer; color: var(--suave); font-size: 12px; padding: 4px 0; }
 details.avanzado[open] > summary { margin-bottom: 6px; }
 

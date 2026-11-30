@@ -1179,7 +1179,7 @@
       App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
       var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
       if (global) {
-        App.add(zonaConectores, App.seccion('Conectores', App.renglon({ marca: h('div.renglon-marca', App.icono('enchufe')), titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' }), { accion: todosBtn }));
+        App.add(zonaConectores, App.seccion('Conectores', App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
         return;
       }
       if (!catalogo) { zonaConectores.appendChild(App.seccion('Conectores', App.cargando('Trayendo tus conectores…'))); return; }
@@ -1203,14 +1203,14 @@
           if (hayActuar) ops.push({ valor: 'actuar', titulo: 'Actuar', sub: hayLeer ? 'Leer y actuar. Actuar siempre pide tu aprobación' : 'Actuar siempre pide tu aprobación' });
           control = App.elegir({ forma: 'segmento', etiqueta: nombreServ(s.nombre), opciones: ops, valor: nivelActual(s), alCambiar: function (v) { cambiarConector(s, v); } });
         }
-        return App.renglon({ marca: h('div.renglon-marca.chica', App.icono('enchufe')), titulo: nombreServ(s.nombre), sub: sub, control: control });
+        return App.fila({ marca: 'enchufe', titulo: nombreServ(s.nombre), sub: sub, principal: control });
       });
       App.add(zonaConectores, App.seccion('Conectores', [
-        catalogo.detectando ? h('div.nota-chica', 'Mirando tus conectores de claude.ai… puede tardar un minuto.') : null,
-        todos.length ? filas : h('div.nota-chica', catalogo.detectando ? '' : fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
+        catalogo.detectando ? App.avisoCaja('info', 'Mirando tus conectores de claude.ai… puede tardar un minuto.', { giro: true }) : null,
+        todos.length ? App.caja(filas) : catalogo.detectando ? null : h('div.ayuda', fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
         todos.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
-        fuera ? h('div.nota-chica', (fuera === 1 ? 'Hay 1 conector que la oficina no habilita. ' : 'Hay ' + fuera + ' conectores que la oficina no habilita. '),
-          h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo')) : null],
+        fuera ? h('div.ayuda', (fuera === 1 ? 'Hay 1 conector que la oficina no habilita. ' : 'Hay ' + fuera + ' conectores que la oficina no habilita. '),
+          h('button.enlace', { type: 'button', onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo')) : null],
         { accion: todosBtn }));
     }
 
@@ -1274,8 +1274,8 @@
         var resumen = v ? (v.length ? (v.length === 1 ? '1 elegido' : v.length + ' elegidos') : 'Ninguno')
           : deOficina ? (deOficina.length === 1 ? 'El de la oficina' : 'Los ' + deOficina.length + ' de la oficina') : 'Todos los instalados';
         var boton = h('button.btn.chico', { 'aria-expanded': String(!!abiertos[clave]), onclick: function () { abiertos[clave] = !abiertos[clave]; pintarHabilitados(); } },
-          resumen, h('span.renglon-chev' + (abiertos[clave] ? '.girado' : ''), App.icono('abajo')));
-        var renglon = App.renglon({ titulo: titulo, sub: sub, control: boton });
+          resumen, h('span.abre-chev' + (abiertos[clave] ? '.girado' : ''), App.icono('abajo')));
+        var renglon = App.fila({ titulo: titulo, sub: sub, principal: boton });
         if (!abiertos[clave]) return renglon;
         var el = App.Ajustes.selector({ etiqueta: titulo, opciones: ops, valor: v,
           vacio: deOficina ? 'La oficina no habilita ninguno.' : 'No hay nada instalado en tu Claude Code.',
@@ -1287,13 +1287,13 @@
             guardar(function () { var c = {}; c[clave] = nv; return c; },
               titulo + ': ' + (nv ? (nv.length ? 'solo ' + nv.length + ' de la lista' : 'nada') : 'hereda de la oficina') + '.', previo);
           } });
-        return [renglon, h('div.renglon-abierto.sin-sangria', el)];
+        return [renglon, h('div.ficha-abierto', el)];
       }
       App.add(zonaHab, App.seccion('De Claude Code', [
-        fila('skills', 'Skills', cat.skills, 'Menos skills, menos tokens'),
-        fila('mcp', 'Servidores MCP', cat.mcp, null, function (o) { o.titulo = nombreServ(o.sub.replace(/^plugin:[^:]+:/, '')); }),
+        App.caja([].concat(fila('skills', 'Skills', cat.skills, 'Menos skills, menos tokens'),
+          fila('mcp', 'Servidores MCP', cat.mcp, null, function (o) { o.titulo = nombreServ(o.sub.replace(/^plugin:[^:]+:/, '')); }))),
         h('div.ayuda', 'Lo que la oficina no habilita no aparece. ',
-          h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo'))]));
+          h('button.enlace', { type: 'button', onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo'))]));
     }
     App.add(cont, App.SkillsPropias ? App.SkillsPropias.seccion(ag()) : null, zonaHab);
     zonaHab.appendChild(App.seccion('De Claude Code', App.cargando('Trayendo lo que tenés en Claude Code…')));
