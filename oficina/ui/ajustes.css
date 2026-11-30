@@ -1,0 +1,241 @@
+/* Ajustes (ajustes.js) y lo que cuelga de ahí: WhatsApp, Instagram, secretos, la secretaría y su memoria, el celular y
+   los avisos (whatsapp.js, instagram.js, secretos.js, secretaria.js, secretaria-memoria.js, celular.js, push.js).
+   Todas las secciones con el mismo molde: una columna de bloques separados 24 (.aj-cuerpo / .aj-bloques), cajas de filas
+   «título + bajada | control» (App.ajuste dentro de .aj-filas), listas y conexiones con App.caja + App.fila, avisos con
+   App.avisoCaja, y la ayuda debajo de la caja (.ayuda). Las piezas (estilo.css, PIEZAS) no se retocan acá: solo cómo se
+   acomodan en la sección. */
+
+/* ---------------- la ventana: la lista de secciones a la izquierda y la sección a la derecha ---------------- */
+.hoja-ajustes .hoja-cuerpo:not(.empujada) { padding: 0; display: flex; overflow: hidden; border-radius: 0 0 calc(var(--r-hoja) - 1px) calc(var(--r-hoja) - 1px); }   /* la barra lateral llega a la esquina redondeada */
+.aj { display: grid; grid-template-columns: 264px minmax(0, 1fr); flex: 1; min-height: 0; }
+/* como Ajustes del Sistema: barra lateral con íconos de color y el contenido en cajas sobre gris */
+.aj-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-right: 1px solid var(--separador); background: var(--panel-2); overflow-y: auto; }
+/* sin esto, con la ventana baja las filas se achican por debajo de su alto y los títulos se pisan (la lista ya tiene scroll) */
+.aj-nav > * { flex-shrink: 0; }
+.aj-grupo-nav { font-size: var(--letra-bajada); font-weight: 600; color: var(--tenue); padding: 12px 8px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aj-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.aj-item:hover { background: var(--hover-fila); }
+.aj-item.sel { background: var(--seleccion); font-weight: 500; }
+.aj-item svg { width: 16px; height: 16px; flex: none; color: var(--suave); }
+.aj-item > span:not(.aj-ico):not(.aj-flecha) { flex: 1; min-width: 0; padding: 4px 0; line-height: 1.25; }
+.aj-item small { color: var(--tenue); font-size: var(--letra-rotulo); white-space: nowrap; }
+.aj-item.aj-tenue { color: var(--suave); }
+.aj-espacio { flex: 1 !important; }
+/* cada sección con su ícono en un cuadradito de color (ajustes.js, COLORES) */
+.aj-ico { width: 22px; height: 22px; border-radius: var(--r-chico); display: inline-grid; place-items: center; flex: none; color: #fff; }
+.aj-item .aj-ico svg { width: 14px; height: 14px; color: #fff; stroke-width: 2; }
+/* el número rojo de una fila (p. ej. «Actualizar» con cambios nuevos), como el de Ajustes de iOS */
+.aj-item small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; background: var(--peligro); color: #fff; font-size: var(--letra-bajada); font-weight: 600; }
+.aj-flecha { display: none; }
+.aj-sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fondo); }
+.aj-cab { display: flex; align-items: center; gap: 8px; padding: 16px 24px 8px; }
+.aj-tit { font-size: var(--letra-titulo); font-weight: 600; margin: 0; }
+.aj-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--separador); background: var(--fondo); }
+.aj-pie .izq { margin-right: auto; }
+
+/* ---------------- el molde de una sección: una columna de bloques separados 24 ---------------- */
+.aj-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 32px; }
+.aj-cuerpo, .aj-bloques { display: flex; flex-direction: column; gap: 24px; }
+.aj-cuerpo > *, .aj-bloques > * { flex: none; min-width: 0; }
+/* un bloque vacío (un error que todavía no hay, una zona que se llena después) no deja hueco */
+.aj-cuerpo > :empty, .aj-bloques > :empty, .aj-grupo > :empty { display: none; }
+.aj-cuerpo > .seccion-ui, .aj-bloques > .seccion-ui { margin: 0; padding: 0; }
+.aj-cuerpo .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.aj-cuerpo .error-txt { margin-top: 0; }
+.aj-cuerpo > .vacio.cargando { padding: 24px 0; }
+/* dentro de un bloque, 8 */
+.aj-grupo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.aj-grupo > .ayuda, .seccion-ui > .ayuda { margin-top: 0; padding: 0 4px; }
+.seccion-ui > .ayuda { margin-top: 8px; }
+.aj-grupo > .ayuda:not(:first-child) { margin-top: 0; }
+/* las filas de ajustes (App.ajuste): seguidas se ven como una sola caja; los márgenes los pone el bloque */
+.aj-filas > .ajuste { margin: 0; }
+.aj-filas > .ajuste:last-child { margin-bottom: 0; }
+.aj-filas + .ayuda { margin-top: 8px; padding: 0 4px; }
+.aj-grupo > .aj-filas + .ayuda { margin-top: 0; }
+/* una fila sin control (los riesgos de WhatsApp): el texto ocupa todo */
+.aj-filas > .ajuste > .gf-ctl:empty { display: none; }
+.aj-bloques > .grupo-form-caja, .aj-cuerpo > .grupo-form-caja { margin: 0; }
+/* los avisos en caja de una sección: el texto de lectura un poco más chico que el cuerpo, como la bajada de una fila */
+.aj-cuerpo .aviso-caja b { font-weight: 600; }
+.aj-cuerpo .aviso-caja p { margin: 0; }
+
+/* «Elegir cada opción por separado» (Modelos y consumo): lo plegado, sin raya al costado */
+.aj-detalle > summary { cursor: pointer; color: var(--suave); font-size: var(--letra-bajada); padding: 0 4px; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.aj-detalle > summary::-webkit-details-marker { display: none; }
+.aj-detalle > summary::before { content: '›'; display: inline-block; transition: transform var(--t-rapida) ease; }
+.aj-detalle[open] > summary::before { transform: rotate(90deg); }
+.aj-detalle[open] > summary { margin-bottom: 8px; }
+
+/* el desplegable de verdad (más de cinco opciones): un botón con lo elegido y la flecha */
+.aj-desplegable { gap: 6px; max-width: 100%; }
+.aj-desplegable-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aj-desplegable svg { width: 13px; height: 13px; color: var(--suave); flex: none; }
+.aj-modelo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
+.aj-modelo-otro { width: 220px; max-width: 100%; }
+.aj-nota-nivel:empty { display: none; }
+.aj-motor-estado:empty { display: none; }
+.aj-probar-res:empty { display: none; }
+
+/* una lista larga dentro de una caja (los integrantes de un grupo de WhatsApp) con su propio scroll */
+.aj-lista-alta { max-height: 260px; overflow-y: auto; }
+
+/* ---------------- Reglas: cada regla una fila de la caja, el texto se escribe en el lugar ---------------- */
+.aj-regla { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 12px; }
+.aj-regla + .aj-regla::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; height: 1px; background: var(--separador); }
+.aj-regla-cuerpo { flex: 1; min-width: 0; }
+.aj-regla-txt.campo { display: block; width: 100%; min-height: 32px; resize: none; overflow: hidden; border-color: transparent; background: transparent; padding: 6px 0; line-height: 1.4; box-shadow: none; }
+.aj-regla-txt.campo:focus { border-color: transparent; box-shadow: none; }
+.aj-regla:focus-within { background: var(--hover-fila); }
+.aj-regla-cita { white-space: normal; padding-bottom: 4px; }
+.aj-regla > .boton-mas { margin-top: 2px; }
+.aj-regla-vacia .nav-vacio { padding: 24px 16px; }
+
+/* ---------------- Conectores: cada conector una fila que se abre para ver sus herramientas ---------------- */
+.aj-cx { position: relative; }
+.aj-cx + .aj-cx::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); }
+.aj-cx > summary.fila { cursor: pointer; list-style: none; }
+.aj-cx > summary.fila::-webkit-details-marker { display: none; }
+.aj-cx > summary.fila:hover { background: var(--hover-fila); }
+.aj-cx[open] > summary .fila-flecha { transform: rotate(180deg); }
+.aj-cx-herr { padding: 0 12px 12px 56px; margin-top: 0; }
+@media (max-width: 720px) { .aj-cx + .aj-cx::before { left: 60px; } .aj-cx-herr { padding-left: 60px; } }
+
+/* ---------------- Actualizar ---------------- */
+.act-salida summary { margin-top: 8px; cursor: pointer; color: var(--suave); }
+.act-salida pre { margin: 8px 0 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: var(--letra-bajada); background: var(--panel-2); border-radius: var(--r-control); }
+
+/* ---------------- WhatsApp ---------------- */
+.wa-buscar { width: 100%; height: 36px; margin-bottom: 8px; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
+.wa-buscar:focus { background: var(--panel); border-color: var(--linea-fuerte); }
+/* la marca de un chat: la inicial en un cuadradito de color (el color sale del chat: .t0–.t4) */
+.fila > .wa-ini { display: grid; place-items: center; font-weight: 600; font-size: var(--letra-bajada); color: var(--suave); background: var(--relleno); }
+.fila > .wa-ini svg { width: 16px; height: 16px; }
+.fila > .wa-ini.t0, .fila > .wa-ini.t1, .fila > .wa-ini.t2, .fila > .wa-ini.t3, .fila > .wa-ini.t4 { color: #fff; }
+.fila > .wa-ini.t0 { background: #5b8fcf; } .fila > .wa-ini.t1 { background: #4f9a66; } .fila > .wa-ini.t2 { background: #9277bd; }
+.fila > .wa-ini.t3 { background: #c18a3a; } .fila > .wa-ini.t4 { background: #c0675d; }
+/* el código para escanear y los pasos al lado (abajo en el celular) */
+.aj-qr { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+.aj-qr-img { display: block; width: 280px; height: 280px; padding: 8px; box-sizing: border-box; background: #fff; border-radius: var(--r-caja); box-shadow: var(--anillo); }
+.aj-pasos { flex: 1; min-width: 220px; margin: 0; padding-left: 20px; line-height: 1.7; }
+.aj-pasos li.tenue { color: var(--suave); }
+.aj-deslizador .elegir-desliz { flex: 1 1 280px; max-width: 380px; }
+@media (max-width: 720px) { .aj-qr { justify-content: center; } .aj-qr-img { width: 240px; height: 240px; } }
+
+/* ---------------- celular angosto: la lista como la de Ajustes de iOS; cada sección, una pantalla de adentro ---------------- */
+@media (max-width: 720px) {
+  .aj { grid-template-columns: minmax(0, 1fr); }
+  .aj-nav { border-right: 0; background: var(--fondo); padding: 4px 16px 16px; gap: 0; }
+  .aj-grupo-nav { padding: 16px 16px 8px; text-transform: uppercase; font-weight: 400; font-size: var(--letra-bajada); }
+  .hoja-ajustes .aj-item { position: relative; background: var(--panel); border-radius: 0; min-height: 48px; padding: 0 16px; font-size: var(--letra-cuerpo); }
+  .hoja-ajustes .aj-item + .aj-item::before { content: ''; position: absolute; top: 0; right: 0; left: 53px; border-top: 1px solid var(--separador); }
+  .hoja-ajustes .aj-grupo-nav + .aj-item { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); }
+  .hoja-ajustes .aj-item:has(+ :not(.aj-item)), .hoja-ajustes .aj-item:last-child { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); }
+  .aj-ico { width: 29px; height: 29px; border-radius: var(--r-control); }
+  .aj-item .aj-ico svg { width: 16px; height: 16px; }
+  .aj-flecha { display: inline-flex; }
+  .aj-sec { display: none; }
+  .hoja-ajustes .hoja-cuerpo.aj-cuerpo { padding: 8px 16px 32px; }
+  .hoja-ajustes .hoja-pantalla, .hoja-ajustes .hoja-cuerpo.empujada { background: var(--fondo); }
+  .aj-modelo { align-items: stretch; }
+  .aj-modelo-otro { width: 100%; }
+}
+
+/* lo de adentro según el ancho de la hoja (solo en la compu: en el celular la hoja ya ocupa todo) */
+@media (min-width: 721px) {
+  @container hoja (max-width: 640px) {
+    /* Ajustes angosto: la lista de secciones queda en íconos (el nombre sale al pasar el mouse) */
+    .aj { grid-template-columns: 52px minmax(0, 1fr); }
+    .aj-grupo-nav, .aj-item > span:not(.aj-ico), .aj-item > small { display: none; }
+    .aj-item { justify-content: center; padding: 0; }
+    .aj-pie { flex-wrap: wrap; }
+    .aj-cuerpo { padding: 8px 16px 24px; }
+    .aj-cab { padding: 16px 16px 8px; }
+  }
+  @container hoja (max-width: 420px) { .aj-pie { padding: 8px 16px; } }
+}
+
+/* ---------------- detalles que comparten varias secciones ---------------- */
+.aj-filas > [hidden] { display: none; }
+.seccion-ui > .seccion-tit + .ayuda { margin-top: 0; }
+.aj-valor { color: var(--suave); min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.aj-valor code { font-size: var(--letra-bajada); }
+.aj-numero { width: 90px; }
+.aj-fecha { width: auto; }
+/* un campo con sus botones al lado (la clave de Apify, la carpeta de notas) */
+.aj-form-clave { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.aj-form-clave > .campo { flex: 1; min-width: 0; }
+@media (max-width: 720px) { .aj-form-clave { flex-wrap: wrap; } .aj-form-clave > .campo { flex-basis: 100%; } .aj-form-clave > .btn { flex: 1; } }
+
+/* ---------------- Secretaría: las fuentes que se abren, el reporte ---------------- */
+/* la fila de una fuente que se abre: la flecha apunta abajo, y arriba si está abierta */
+.fila.aj-abre .fila-flecha { transform: rotate(90deg); transition: transform var(--t-rapida) ease; }
+.fila.aj-abre.abierta .fila-flecha { transform: rotate(-90deg); }
+/* lo de adentro de una fuente abierta: renglones «etiqueta | control» en la misma caja, debajo de su fila */
+.aj-abierto { display: grid; gap: 12px; padding: 4px 12px 12px 56px; }
+.aj-abierto + .fila::before, .aj-abierto + .aj-abierto::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); }
+.aj-par { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.aj-par-etq { flex: none; width: 72px; padding-top: 6px; color: var(--suave); font-size: var(--letra-bajada); }
+.aj-par-ctl { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aj-par-ctl > .ayuda { margin: 0; }
+.aj-par-ctl > textarea.campo { width: 100%; }
+.aj-franja { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.aj-emergente-hora { display: flex; gap: 8px; padding: 8px; }
+.chips-ed .chip { height: 28px; max-width: 100%; }
+@media (max-width: 720px) {
+  .aj-abierto { padding-left: 14px; }
+  .aj-abierto + .fila::before { left: 60px; }
+  .aj-par { flex-direction: column; gap: 6px; }
+  .aj-par-etq { width: auto; padding-top: 0; }
+  .aj-par-ctl > .seg { display: flex; width: 100%; }
+  .aj-par-ctl > .seg .seg-op { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; }
+  .aj-franja { justify-content: flex-start; }
+}
+
+/* ---------------- la memoria de la secretaría ---------------- */
+.aj-md.campo { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--letra-bajada); line-height: 1.5; }
+.aj-md-ver { white-space: pre-wrap; word-break: break-word; margin: 0; font-family: inherit; }
+/* el avance de una importación: el ancho de la barra es el avance */
+.aj-barra-fila { padding: 0 12px 12px 56px; }
+.aj-barra { height: 6px; border-radius: 999px; background: var(--relleno); overflow: hidden; }
+.aj-barra > i { display: block; height: 100%; background: var(--info); transition: width .3s; }
+
+/* ---------------- Secretos: el formulario de un secreto ---------------- */
+.secreto-campos { display: grid; gap: 8px; }
+.secreto-campo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px; gap: 8px; align-items: center; }
+.secreto-campo.sacado input { text-decoration: line-through; opacity: .5; }
+.secreto-campos > .btn { justify-self: start; }
+.secreto-fijo { display: inline-grid; place-items: center; color: var(--tenue); }
+.secreto-fijo svg { width: 13px; height: 13px; }
+
+/* ---------------- Celular: el código, cómo instalarla y la dirección ---------------- */
+.aj-qr-svg { width: 184px; height: 184px; padding: 8px; }
+.aj-qr-svg svg { display: block; width: 100%; height: 100%; }
+.aj-qr-txt { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 8px; }
+.aj-qr-txt p { color: var(--suave); margin: 0; }
+.aj-qr-txt .aj-pasos { line-height: 1.6; color: var(--suave); }
+.aj-qr-txt .aj-pasos b { color: var(--texto); font-weight: 600; }
+.aj-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aj-url code { font-size: var(--letra-bajada); padding: 4px 8px; border-radius: var(--r-control); background: var(--panel-2); word-break: break-all; }
+
+/* ---------------- Avisos (push.js): la tarjeta de la Bandeja y cómo instalar la app ---------------- */
+.push-tarjeta { margin: 12px 16px 4px; padding: 12px 16px; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); }
+.push-tarjeta-cab { display: flex; gap: 12px; align-items: flex-start; }
+.push-tarjeta-cab > svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--suave); }
+.push-tarjeta p { color: var(--suave); margin: 2px 0 0; }
+.push-tarjeta > div:empty { display: none; }
+.push-tarjeta > .aviso-caja, .push-tarjeta > div > .aviso-caja { margin-top: 8px; }
+.push-tarjeta .acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.push-instalar { display: flex; flex-direction: column; gap: 8px; }
+.push-instalar p { color: var(--suave); margin: 0; }
+.push-instalar .aj-pasos { color: var(--suave); }
+.push-diag { font-size: var(--letra-bajada); color: var(--suave); user-select: text; word-break: break-all; margin-top: 4px !important; }
+@media (max-width: 720px) { .push-tarjeta { margin: 8px 16px; box-shadow: none; background: var(--relleno); } }
+/* los vínculos de una sección (los pasos de Apify, un aviso): del color del texto, subrayados */
+.aj-cuerpo a, .hoja-ajustes a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* en el celular, una conexión con su estado y su acción a la derecha deja poco lugar: la bajada (el número, el motivo de un
+   error) puede ir en dos renglones en vez de cortarse */
+@media (max-width: 720px) { .fila.aj-conexion > .fila-txt > .fila-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
+.aj-sub-estado > .insignia { margin-right: 2px; vertical-align: 1px; height: 18px; }

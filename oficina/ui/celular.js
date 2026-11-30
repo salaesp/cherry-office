@@ -1,4 +1,4 @@
-/* Ajustes › Celular (solo en la app de escritorio; docs/plan-celular.md, opción A): prender el acceso desde el celular.
+/* Ajustes › Celular (solo en la app de escritorio; docs/plan-celular.md, opción A): conectar el acceso desde el celular.
    La app publica la oficina en la red de Tailscale (https, solo para los dispositivos de esa red) y muestra la dirección y
    un QR para abrirla en el celular e instalarla. Cada estado dice qué falta y cómo seguir. La app avisa cuando el estado
    cambia (App.Celular.refrescar). */
@@ -12,13 +12,13 @@ App.Celular = (function () {
 
   function nota() {
     if (!ultimo || !ultimo.prendido) return '';
-    return ultimo.estado === 'listo' ? 'Prendido' : 'Falta algo';
+    return ultimo.estado === 'listo' ? 'Conectado' : 'Falta algo';
   }
 
   /* lo que falta, según el estado que devuelve la app */
   function queFalta(e) {
     switch (e.estado) {
-      case 'probando': return { texto: 'Revisando Tailscale…', giro: true };
+      case 'probando': return { conectando: true };
       case 'sin-tailscale': return {
         texto: 'Esta compu no tiene Tailscale. Instalalo acá y en el celular, y entrá con la misma cuenta en los dos.',
         boton: ['Bajar Tailscale', function () { abrirLink(DESCARGA); }] };
@@ -56,64 +56,66 @@ App.Celular = (function () {
     hoja = hj;
     App.add(App.vaciar(hj.cuerpo), App.cargando('Revisando…'));
     App.nativo.celular('estado').then(function (e) { if (hoja === hj) dibujar(hj, e); })
-      .catch(function () { if (hoja === hj) App.add(App.vaciar(hj.cuerpo), h('div.error-txt', 'Esta versión de la app no tiene acceso desde el celular.')); });
+      .catch(function () { if (hoja === hj) App.add(App.vaciar(hj.cuerpo), App.avisoCaja('error', 'Esta versión de la app no tiene acceso desde el celular.')); });
   }
 
+  /* Una conexión como las demás: la fila con el estado («Sin conectar», «Conectando», «Conectado», «Falta un paso» o el
+     error), una acción a la vista (Conectar, Probar) y en «⋯» Copiar la dirección y Desconectar (se puede volver a prender) */
   function dibujar(hj, e) {
     ultimo = e || { prendido: false, estado: 'apagado' };
+    var A = App.Ajustes;
     var c = App.vaciar(hj.cuerpo), err = h('div.error-txt');
-    var llave = App.elegir({ forma: 'interruptor', etiqueta: 'Acceso desde el celular', valor: !!ultimo.prendido,
-      opciones: [{ valor: true, titulo: 'Prendido' }, { valor: false, titulo: 'Apagado' }],
-      alCambiar: function (v) {
-        err.textContent = '';
-        if (v) dibujar(hj, { prendido: true, estado: 'probando' });
-        App.nativo.celular(v ? 'prender' : 'apagar').then(function (r) { if (hoja === hj) dibujar(hj, r); })
-          .catch(function (x) { err.textContent = x.message || String(x); llave.poner(!v); });
-      } });
-    App.add(c,
-      h('div.ayuda', { style: { marginTop: 0 } }, 'Abrí esta oficina desde el celular, como una app: contestar, aprobar, charlar y hablarle a la secretaría. ' +
-        'La conexión va por Tailscale, así que solo entran tus dispositivos. Esta compu tiene que estar prendida y con Oficina abierta.'),
-      App.ajuste('Acceso desde el celular', ultimo.prendido ? 'Mientras esté prendido, la compu no se suspende sola.' : null, llave),
-      err);
-    if (!ultimo.prendido) {
-      App.add(c, pasos());
-      return;
+    function cambiar(v) {
+      err.textContent = '';
+      if (v) dibujar(hj, { prendido: true, estado: 'probando' });
+      App.nativo.celular(v ? 'prender' : 'apagar').then(function (r) {
+        if (hoja === hj) dibujar(hj, r);
+        if (!v) App.guardado('Se desconectó el acceso desde el celular.', function () { cambiar(true); });
+      }).catch(function (x) { err.textContent = x.message || String(x); if (hoja === hj) dibujar(hj, ultimo); });
     }
-    var falta = queFalta(ultimo);
-    if (falta) {
-      App.add(c, h('div.cel-falta' + (falta.error ? '.cel-error' : ''),
-        falta.giro ? h('span.giro') : App.icono(falta.error ? 'alerta' : 'telefono'),
-        h('div', h('p', falta.texto),
-          h('div.cel-acc',
-            falta.boton ? h('button.btn.primario.chico', { onclick: falta.boton[1] }, falta.boton[0]) : null,
-            falta.giro ? null : h('button.btn.chico', { onclick: function () { probar(hj); } }, App.icono('recargar'), 'Volver a probar')))));
-      if (ultimo.estado !== 'probando') App.add(c, pasos());
-      return;
-    }
-    if (ultimo.estado === 'listo') {
-      var qr = ultimo.qr ? svg(ultimo.qr) : null;
-      App.add(c, h('div.cel-listo',
-        qr ? h('div.cel-qr', qr) : null,
-        h('div.cel-texto',
-          h('b', 'Escanealo con la cámara del celular'),
-          h('p', 'Con Tailscale prendido en el celular, se abre la oficina. Después:'),
-          h('ul',
-            h('li', h('b', 'iPhone:'), ' en Safari, Compartir › Agregar a inicio.'),
-            h('li', h('b', 'Android:'), ' en Chrome, menú ⋮ › Instalar app.')),
-          h('div.cel-url', h('code', ultimo.url),
-            h('button.btn.chico', { onclick: function () {
-              App.nativo.copiar(ultimo.url).then(function (ok) { App.aviso(ok === true ? 'Dirección copiada.' : 'No pude copiarla.', ok !== true); });
-            } }, App.icono('copiar'), 'Copiar')))));
-    }
+    var desconectar = { texto: 'Desconectar', icono: 'cerrar', nota: 'se puede volver a conectar', accion: function () { cambiar(false); } };
+    var copiar = function () { App.nativo.copiar(ultimo.url).then(function (ok) { if (ok === true) App.guardado('Dirección copiada.'); else App.aviso('No pude copiarla.', true); }); };
+    var op = { icono: 'telefono', tono: 'info', titulo: 'Acceso desde el celular' };
+    var falta = ultimo.prendido ? queFalta(ultimo) : null;
+    if (!ultimo.prendido) { op.estado = 'sin'; op.sub = 'Abrí esta oficina desde el celular, como una app'; op.principal = A.boton('Conectar', function () { cambiar(true); }, true); }
+    else if (falta && falta.conectando) { op.estado = 'conectando'; op.sub = 'Revisando Tailscale…'; op.mas = [desconectar]; }
+    else if (falta && falta.error) { op.estado = 'error'; op.sub = falta.texto; op.principal = A.boton('Probar', function () { probar(hj); }); op.mas = [desconectar]; }
+    else if (falta) { op.estado = 'falta'; op.sub = 'Falta un paso en Tailscale'; op.principal = A.boton('Probar', function () { probar(hj); }); op.mas = [desconectar]; }
+    else if (ultimo.estado === 'listo') { op.estado = 'conectado'; op.sub = ultimo.url; op.mas = [{ texto: 'Copiar la dirección', icono: 'copiar', accion: copiar }, { texto: 'Probar', icono: 'recargar', accion: function () { probar(hj); } }, '-', desconectar]; }
+    else { op.estado = 'sin'; op.mas = [desconectar]; }
+    /* lo que falta es un paso tuyo (ámbar, «te espera»), no un error */
+    if (op.estado === 'falta') op.insignia = App.estado('te_espera', { texto: 'Falta un paso' });
+    var fila = A.conexion(op);
+    App.add(c, A.bloques([
+      h('div.aj-grupo', App.caja(fila),
+        h('div.ayuda', 'Contestar, aprobar, charlar y hablarle a la secretaría desde el celular. La conexión va por Tailscale, así que solo entran tus dispositivos. Esta compu tiene que estar prendida y con Oficina abierta' +
+          (ultimo.prendido ? '; mientras esté conectado, no se suspende sola.' : '.'))),
+      falta && falta.texto && !falta.error ? App.avisoCaja('aviso', falta.texto,
+        { acciones: falta.boton ? [h('button.btn.chico', { type: 'button', onclick: falta.boton[1] }, falta.boton[0])] : null }) : null,
+      err,
+      !ultimo.prendido || (falta && !falta.conectando) ? pasos() : null,
+      ultimo.prendido && ultimo.estado === 'listo' ? listo(copiar) : null]));
+  }
+
+  /* conectado: el código para escanear, cómo instalarla y la dirección */
+  function listo(copiar) {
+    var qr = ultimo.qr ? svg(ultimo.qr) : null;
+    return h('div.aj-qr',
+      qr ? h('div.aj-qr-img.aj-qr-svg', qr) : null,
+      h('div.aj-qr-txt',
+        h('b', 'Escanealo con la cámara del celular'),
+        h('p', 'Con Tailscale prendido en el celular, se abre la oficina. Después:'),
+        h('ul.aj-pasos',
+          h('li', h('b', 'iPhone:'), ' en Safari, Compartir › Agregar a inicio.'),
+          h('li', h('b', 'Android:'), ' en Chrome, menú ⋮ › Instalar app.')),
+        h('div.aj-url', h('code', ultimo.url), h('button.btn.chico', { type: 'button', onclick: copiar }, App.icono('copiar'), 'Copiar'))));
   }
 
   function pasos() {
-    return h('div.cel-pasos',
-      h('b', 'Qué hace falta'),
-      h('ol',
-        h('li', 'Tailscale instalado en esta compu y en el celular, con la misma cuenta. ', h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); abrirLink(DESCARGA); } }, 'Bajar Tailscale')),
-        h('li', 'Prender el acceso acá. La primera vez, Tailscale puede pedir que habilites HTTPS en tu red: la app te lleva.'),
-        h('li', 'Escanear el QR con el celular e instalar la app desde el navegador.')));
+    return App.seccion('Qué hace falta', h('ol.aj-pasos',
+      h('li', 'Tailscale instalado en esta compu y en el celular, con la misma cuenta. ', h('button.enlace', { type: 'button', onclick: function () { abrirLink(DESCARGA); } }, 'Bajar Tailscale')),
+      h('li', 'Conectar el acceso acá. La primera vez, Tailscale puede pedir que habilites HTTPS en tu red: la app te lleva.'),
+      h('li', 'Escanear el QR con el celular e instalar la app desde el navegador.')));
   }
 
   function probar(hj) {
