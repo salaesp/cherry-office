@@ -574,7 +574,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      op: {titulo, sub?: texto o nodo (quién · hace cuánto), estado?: insignia (App.estado), icono?: nombre de ícono, un
           agente ({id, avatar}) o un nodo, volver?: {texto, accion, titulo?}, mas?: ítems de App.menu (o función),
           notaMas?: texto (o función) al pie del «⋯», acciones?: [botones] (pocos: el «+ Nuevo» de una lista), cerrar?,
-          clase?}
+          sinVolver?: bool (primer nivel, como la cabecera de una lista: sin «‹ Volver» ni ×), clase?}
      Sin `volver`, en el celular vuelve a la lista de la sección si la hay (App.Nav.listaPadre). Devuelve el nodo con
      .ponerEstado(insignia) y .ponerSub(texto|nodo) para cuando el estado llega después. */
   App.cabPanel = function (op) {
@@ -583,8 +583,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     else if (op.icono && typeof op.icono === 'object') marca = App.retratoImg(op.icono, 'retrato', 96);
     else if (op.icono) marca = h('div.der-ico', App.icono(op.icono));
     if (marca) marca.classList.add('cab-marca');
-    var volver = op.volver ? App.volver(op.volver.texto, op.volver.accion, { titulo: op.volver.titulo }) : null;
-    if (!volver && App.angosto() && App.Nav && App.Nav.listaPadre) {
+    var volver = op.volver && !op.sinVolver ? App.volver(op.volver.texto, op.volver.accion, { titulo: op.volver.titulo }) : null;
+    if (!volver && !op.sinVolver && App.angosto() && App.Nav && App.Nav.listaPadre) {
       var padre = App.Nav.listaPadre();
       if (padre) volver = App.volver(padre, op.cerrar || App.cerrarVentana);
     }
@@ -600,7 +600,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
         op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
         op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null,
         /* en el celular, con «‹» no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
-        h('button.btn.fantasma.icono.cerrar-panel' + (volver ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar'))));
+        op.sinVolver ? null : h('button.btn.fantasma.icono.cerrar-panel' + (volver ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar'))));
     cab.ponerSub = ponerSub; cab.ponerEstado = ponerEstado;
     return cab;
   };
@@ -908,22 +908,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
           titulo, sub?: texto o nodo, principal?: botón (.btn.chico), estado?: insignia (App.estado), flecha?: bool (por
           defecto, sí cuando se toca y no hay botón ni insignia), mas?: ítems de App.menu (o función), notaMas?,
           alTocar?: fn (toda la fila se toca; Tab + Enter/Espacio también), cmp?: bool (la compacta, 36 de alto, para lo
-          anidado), clase?: una o varias ('a.b'), etiqueta?: aria-label de la fila, title?} */
+          anidado), sub2?: true (la bajada en hasta dos renglones: un fragmento de búsqueda) | 'angosto' (solo en el
+          celular, cuando la bajada no entra), clase?: una o varias ('a.b'), etiqueta?: aria-label de la fila, title?}
+     En el celular, con insignia Y botón a la derecha no entra el título: la insignia baja al principio de la bajada (como
+     en la cabecera de un panel) y la bajada puede ir en dos renglones. */
   App.fila = function (op) {
-    var marca = null;
+    var marca = null, sub = op.sub, estado = op.estado, sub2 = op.sub2;
+    if (estado && op.principal && App.angosto()) { sub = h('span.fila-sub-estado', estado, sub ? ' ' : null, sub || null); estado = null; sub2 = sub2 || 'angosto'; }
     if (op.marca && op.marca.nodeType) { marca = op.marca; marca.classList.add('fila-marca'); }
     else if (op.marca && typeof op.marca === 'object') marca = App.retratoImg(op.marca, 'fila-marca', 64);
     else if (op.marca) marca = h('span.fila-marca.ico' + (op.tono ? '.' + op.tono : ''), App.icono(op.marca));
     var mas = op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null;
     var flecha = op.flecha !== undefined ? op.flecha : !!op.alTocar && !op.principal && !op.estado && !mas;
-    var der = op.principal || op.estado || flecha || mas
+    var der = op.principal || estado || flecha || mas
       ? h('div.fila-der', { onclick: function (ev) { if (ev.target.closest('button, a, input, select, label')) ev.stopPropagation(); } },
-        op.estado || null, op.principal || null, flecha ? h('span.fila-flecha', App.icono('flecha')) : null, mas)
+        estado || null, op.principal || null, flecha ? h('span.fila-flecha', App.icono('flecha')) : null, mas)
       : null;
-    var el = h('div.fila' + (op.cmp ? '.cmp' : '') + (marca ? '' : '.sin-marca') + (op.alTocar ? '.tocable' : '') + (op.clase ? '.' + op.clase : ''),
+    var el = h('div.fila' + (op.cmp ? '.cmp' : '') + (marca ? '' : '.sin-marca') + (op.alTocar ? '.tocable' : '') + (sub2 === true ? '.sub2' : sub2 ? '.sub2-angosto' : '') + (op.clase ? '.' + op.clase : ''),
       { onclick: op.alTocar || null, role: op.alTocar ? 'button' : null, tabindex: op.alTocar ? '0' : null, 'aria-label': op.alTocar && op.etiqueta || null, title: op.title || null },
       marca,
-      h('div.fila-txt', h('div.fila-tit', op.titulo), op.sub ? h('div.fila-sub', op.sub) : null),
+      h('div.fila-txt', h('div.fila-tit', op.titulo), sub ? h('div.fila-sub', sub) : null),
       der);
     return el;
   };
@@ -953,7 +957,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   var ALIAS_ESTADO = {
     corriendo: 'trabajando', en_curso: 'trabajando', en_marcha: 'trabajando', ejecutando: 'trabajando', haciendolo: 'trabajando',
     tu_permiso: 'te_espera', espera_tu_ok: 'te_espera', espera_tu_aprobacion: 'te_espera', esperando_tu_aprobacion: 'te_espera', esperando_aprobacion: 'te_espera',
-    te_toca: 'te_espera', esperando_tu_respuesta: 'te_espera', sin_revisar: 'te_espera', pendiente: 'te_espera',
+    te_toca: 'te_espera', esperando_tu_respuesta: 'te_espera', sin_revisar: 'te_espera', pendiente: 'te_espera', esperando_persona: 'te_espera', esperando_permiso: 'te_espera',
     con_error: 'fallo', trabada: 'fallo', se_trabo: 'fallo', error: 'fallo', fallida: 'fallo', fallido: 'fallo',
     termino: 'listo', hecha: 'listo', hecho: 'listo', creada: 'listo', terminada: 'listo', ok: 'listo',
     pausada: 'en_pausa', pausa: 'en_pausa', cancelado: 'cancelada', saltada: 'saltado', cambios: 'reemplazada'

@@ -6,15 +6,7 @@
 /* pestaña Permisos: el panel es angosto, así que cada ajuste va con el control debajo del título */
 .perm .ajuste { grid-template-columns: minmax(0, 1fr); }
 
-/* App.grupoForm en los formularios del equipo (perfil, contratar, reunión, departamentos, skills, tarea): la etiqueta con su
-   ayuda ANTES del control y «(opcional)» tenue; la fila «ancha» pone el control abajo, a lo ancho (texto largo, chips,
-   deslizadores). Pedido para la pieza: estas reglas van en la sección PIEZAS de estilo.css. */
-.gf-etq .gf-tit { display: block; }
-.gf-etq .ayuda.antes { margin: 2px 0 0; font-weight: 400; }
-.opcional { font-weight: 400; color: var(--tenue); }
-.gf-fila.ancha { flex-direction: column; align-items: stretch; row-gap: 8px; padding-top: 10px; padding-bottom: 12px; }
-.gf-fila.ancha > .gf-etq { min-width: 0; }
-.gf-fila.ancha > .gf-ctl { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+/* App.grupoForm en los formularios del equipo (perfil, contratar, reunión, departamentos, skills, tarea): cómo se apilan */
 .grupo-form-caja + .grupo-form-caja { margin-top: 0; }
 .seccion-ui > .grupo-form-caja { margin-bottom: 0; }
 

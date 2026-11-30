@@ -443,12 +443,9 @@ App.Nav = (function () {
   }
   /* La cabecera de una lista (Equipo, Archivos): la misma pieza que la de un panel (App.cabPanel), con el nombre de la
      sección y su botón «+» (sin marca: en la columna angosta no entra con el botón). Es el primer nivel: sin «‹ Volver»
-     (cabPanel lo pone solo en el celular) ni × (dock.css). */
+     ni × (sinVolver). */
   function cabecera(titulo, acciones) {
-    var cab = App.cabPanel({ titulo: titulo, acciones: acciones, clase: 'lista-cab-panel' });
-    var v = cab.querySelector(':scope > .volver');
-    if (v) { v.remove(); cab.classList.remove('con-volver'); }
-    return cab;
+    return App.cabPanel({ titulo: titulo, acciones: acciones, clase: 'lista-cab-panel', sinVolver: true });
   }
   /* una acción de la lista única de «Nuevo…» (app.js App.accionesNuevo), por su id */
   function accionNueva(id) { return (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === id; })[0] || null; }

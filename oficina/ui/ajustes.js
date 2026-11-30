@@ -103,12 +103,10 @@ App.Ajustes = (function () {
      estado, UNA acción a la vista (Conectar, Probar…) y lo demás en «⋯» (Cambiar, Desconectar, Borrar).
      op: {icono, tono?, titulo, sub?, estado: clave de estadoConexion, textoEstado?, principal?: botón, mas?: ítems} */
   function conexion(op) {
-    var estado = op.insignia || estadoConexion(op.estado, op.textoEstado), sub = op.sub || null;
-    /* en el celular, con una acción a la vista no entran el nombre, la insignia y el botón en un renglón: la insignia baja
-       al principio de la bajada (como en la cabecera de un panel en el celular) */
-    if (App.angosto() && op.principal) { sub = h('span.aj-sub-estado', estado, sub ? ' ' : null, sub); estado = null; }
-    return App.fila({ marca: op.icono || 'enchufe', tono: op.tono, titulo: op.titulo, sub: sub, clase: 'aj-conexion',
-      estado: estado, principal: op.principal || null, mas: op.mas && op.mas.filter(Boolean).length ? op.mas : null });
+    /* en el celular la bajada (el número, el motivo de un error) puede ir en dos renglones; con una acción a la vista, la
+       insignia baja a la bajada (App.fila) */
+    return App.fila({ marca: op.icono || 'enchufe', tono: op.tono, titulo: op.titulo, sub: op.sub || null, sub2: 'angosto', clase: 'aj-conexion',
+      estado: op.insignia || estadoConexion(op.estado, op.textoEstado), principal: op.principal || null, mas: op.mas && op.mas.filter(Boolean).length ? op.mas : null });
   }
   /* un botón chico de la fila; `relleno` para el verbo que hace falta («Conectar») */
   function boton(texto, accion, relleno) { return h('button.btn.chico' + (relleno ? '.primario' : ''), { type: 'button', onclick: accion }, texto); }

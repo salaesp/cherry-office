@@ -215,7 +215,7 @@
     function filaArchivo(f, alTocar) {
       var sub = q() && f.snippet ? f.snippet.replace(/[\[\]]/g, '')
         : [tipoDe(f), App.tam(f.tam || 0), f.estado === 'error' ? 'no se pudo leer' : deQuien(duenosDe(f))].join(' · ');
-      return App.fila({ marca: iconoDe(f), titulo: f.titulo || f.nombre, sub: sub, estado: estadoArchivo(f), alTocar: alTocar, title: f.nombre });
+      return App.fila({ marca: iconoDe(f), titulo: f.titulo || f.nombre, sub: sub, sub2: !!(q() && f.snippet), estado: estadoArchivo(f), alTocar: alTocar, title: f.nombre });
     }
     function filaCarpeta(v) {
       var sub = [plural(v.archivos || 0, 'archivo', 'archivos'), v.existe === false ? 'no se encuentra' : deQuien(duenosVinculo(v))].join(' · ');

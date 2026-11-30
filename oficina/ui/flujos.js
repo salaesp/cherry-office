@@ -16,10 +16,9 @@ App.Flujos = (function () {
   var borrador = { corrida: null, nota: '', adj: null };   // lo que la persona va cargando en «Te toca» (sobrevive a repintar)
   var editorAbierto = null;          // {sucio(), descartar()} del editor en pantalla: nav.js pregunta antes de salir con cambios
 
-  /* los estados de una corrida y de un paso, con las cinco palabras de App.estado */
-  var ESTADO_CORRIDA = { en_curso: 'trabajando', esperando_aprobacion: 'te_espera', esperando_persona: 'te_espera', trabada: 'fallo', terminada: 'listo', cancelada: 'cancelada' };
-  var ESTADO_PASO = { pendiente: 'por_empezar', corriendo: 'trabajando', esperando_aprobacion: 'te_espera', esperando_persona: 'te_espera',
-    listo: 'listo', error: 'fallo', saltado: 'saltado', cancelado: 'cancelada' };
+  /* los estados de una corrida y de un paso, con las cinco palabras de App.estado (sus claves son alias de la tabla); lo
+     único distinto: un paso «pendiente» todavía no empezó (no te espera a vos) */
+  var ESTADO_PASO = { pendiente: 'por_empezar' };
   function palabraPaso(e) { return App.estado.de(ESTADO_PASO[e] || e).palabra; }
 
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'flujos'; }
@@ -38,7 +37,7 @@ App.Flujos = (function () {
     if (a) return App.retratoImg(a, 'retrato', tam || 64);
     return h('div.retrato.sin-asignar', { title: 'Sin asignar' }, '?');
   }
-  function insigniaCorrida(estado) { return App.estado(ESTADO_CORRIDA[estado] || estado); }
+  function insigniaCorrida(estado) { return App.estado(estado); }
 
   /* ---------------- panel: cabecera ---------------- */
   /* «‹ Trabajo»: las pantallas de flujos (una corrida, la lista de corridas) vuelven a la vista de Trabajo */

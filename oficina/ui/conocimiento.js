@@ -178,7 +178,7 @@
               } }];
           var nota = [TIPOS[x.tipo] || x.tipo, x.autorNombre, x.fecha, x.historico ? 'histórico' : null].filter(Boolean).join(' · ')
             + (x.obsoleto ? ' · desactualizado' + (x.obsoleto.motivo ? ': ' + x.obsoleto.motivo : '') + ' (marcado por ' + x.obsoleto.por + ', ' + x.obsoleto.fecha + ')' : '');
-          return App.fila({ marca: ICONOS[x.tipo] || 'libro', titulo: x.titulo || App.humano.ruta(x.ruta).corta, sub: fragmento(x.fragmento), title: plano(x.fragmento),
+          return App.fila({ marca: ICONOS[x.tipo] || 'libro', titulo: x.titulo || App.humano.ruta(x.ruta).corta, sub: fragmento(x.fragmento), sub2: true, title: plano(x.fragmento),
             estado: x.obsoleto ? App.estado('desactualizado', { texto: 'Desactualizado', title: x.obsoleto.motivo || '' }) : x.vencida ? App.estado('vencida', { texto: 'Vencida' }) : null,
             mas: mas.filter(Boolean), notaMas: nota, alTocar: abrir, clase: x.obsoleto ? 'con-obsoleto' : null });
         })));

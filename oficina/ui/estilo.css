@@ -1225,7 +1225,12 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .fila.cmp > .fila-marca { width: 24px; height: 24px; border-radius: var(--r-chico); }
 .fila.cmp > .fila-marca.ico svg { width: 14px; height: 14px; }
 .fila.cmp + .fila.cmp::before { left: 46px; }
+/* la bajada en hasta dos renglones (op.sub2): siempre (.sub2) o solo en el celular (.sub2-angosto) */
+.fila.sub2 > .fila-txt > .fila-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* en el celular, la insignia que bajó a la bajada (insignia + botón no entran a la derecha) */
+.fila-sub-estado > .insignia { margin-right: 2px; vertical-align: 1px; height: 18px; }
 @media (max-width: 720px) {
+  .fila.sub2-angosto > .fila-txt > .fila-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .fila { min-height: 56px; padding: 8px 14px; }
   .fila + .fila::before { left: 60px; }
   .fila.sin-marca + .fila::before, .fila + .fila.sin-marca::before { left: 14px; }
@@ -1253,13 +1258,23 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .gf-etq { flex: 0 1 auto; min-width: min(120px, 100%); font-weight: 500; }
 .gf-ctl { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .grupo-form-nota { padding: 0 14px; margin-top: 6px; }
-/* App.ajuste: la misma fila, suelta; las seguidas se ven como una sola caja (la primera y la última redondeadas) */
+/* op de cada fila (formularios): la etiqueta con su ayuda ANTES del control y «(opcional)» tenue; la fila «ancha» pone el
+   control abajo, a lo ancho (texto largo, chips, deslizadores) */
+.gf-etq .gf-tit { display: block; }
+.gf-etq .ayuda.antes { margin: 2px 0 0; font-weight: 400; }
+.opcional { font-weight: 400; color: var(--tenue); }
+.gf-fila.ancha { flex-direction: column; align-items: stretch; row-gap: 8px; padding-top: 10px; padding-bottom: 12px; }
+.gf-fila.ancha > .gf-etq { min-width: 0; }
+.gf-fila.ancha > .gf-ctl { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+/* App.ajuste: la misma fila, suelta; las seguidas se ven como una sola caja (la primera y la última redondeadas). Sin
+   márgenes propios: los pone el bloque donde va (App.Ajustes.grupo) */
 .ajuste { background: var(--panel); box-shadow: var(--anillo); padding-top: 8px; padding-bottom: 8px; }
 .ajuste + .ajuste { border-top: 1px solid var(--separador); }
-.ajuste:not(.ajuste + .ajuste) { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); margin-top: 4px; }
-.ajuste:not(:has(+ .ajuste)) { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); margin-bottom: 14px; }
-.ajuste > .gf-etq { flex: 1 1 220px; min-width: 0; }
-.ajuste > .gf-ctl { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
+.ajuste:not(.ajuste + .ajuste) { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); }
+.ajuste:not(:has(+ .ajuste)) { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); }
+/* una etiqueta con ayuda (App.ajuste, o una fila de App.grupoForm con su ayuda) crece y el control queda a la derecha */
+.ajuste > .gf-etq, .gf-fila:not(.ancha):has(> .gf-etq .ayuda, > .gf-etq .ajuste-ayuda) > .gf-etq { flex: 1 1 220px; min-width: 0; }
+.ajuste > .gf-ctl, .gf-fila:not(.ancha):has(> .gf-etq .ayuda, > .gf-etq .ajuste-ayuda) > .gf-ctl { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
 .ajuste-tit { font-weight: 500; }
 .ajuste-ayuda { color: var(--suave); font-size: var(--letra-bajada); font-weight: 400; margin-top: 2px; }
 @media (max-width: 720px) { .gf-fila { min-height: 48px; padding-left: 16px; } .ajuste > .gf-ctl { flex-basis: 100%; justify-content: flex-start; } }
@@ -1272,6 +1287,13 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .aviso-caja.error { background: var(--peligro-suave); } .aviso-caja.error > svg { color: var(--peligro); }
 .aviso-caja-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .aviso-caja-acc { flex: none; display: flex; gap: 6px; align-items: center; align-self: center; }
+.aviso-caja ul { margin: 4px 0 0; padding-left: 18px; color: var(--texto); }
+.aviso-caja li { margin: 2px 0; }
+/* en el celular, las acciones debajo del texto (alineadas a la derecha) */
+@media (max-width: 720px) {
+  .aviso-caja:has(> .aviso-caja-acc) { flex-wrap: wrap; }
+  .aviso-caja > .aviso-caja-acc { flex: 1 0 100%; justify-content: flex-end; }
+}
 
 /* ---- estado vacío (App.vacio) ---- */
 .nav-vacio > .vacio-acciones { justify-content: center; flex-wrap: wrap; }

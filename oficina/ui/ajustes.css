@@ -50,8 +50,6 @@
 .seccion-ui > .ayuda { margin-top: 8px; }
 .aj-grupo > .ayuda:not(:first-child) { margin-top: 0; }
 /* las filas de ajustes (App.ajuste): seguidas se ven como una sola caja; los márgenes los pone el bloque */
-.aj-filas > .ajuste { margin: 0; }
-.aj-filas > .ajuste:last-child { margin-bottom: 0; }
 .aj-filas + .ayuda { margin-top: 8px; padding: 0 4px; }
 .aj-grupo > .aj-filas + .ayuda { margin-top: 0; }
 /* una fila sin control (los riesgos de WhatsApp): el texto ocupa todo */
@@ -235,7 +233,3 @@
 @media (max-width: 720px) { .push-tarjeta { margin: 8px 16px; box-shadow: none; background: var(--relleno); } }
 /* los vínculos de una sección (los pasos de Apify, un aviso): del color del texto, subrayados */
 .aj-cuerpo a, .hoja-ajustes a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-/* en el celular, una conexión con su estado y su acción a la derecha deja poco lugar: la bajada (el número, el motivo de un
-   error) puede ir en dos renglones en vez de cortarse */
-@media (max-width: 720px) { .fila.aj-conexion > .fila-txt > .fila-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
-.aj-sub-estado > .insignia { margin-right: 2px; vertical-align: 1px; height: 18px; }
