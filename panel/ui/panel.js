@@ -1,0 +1,157 @@
+/* Página del panel: pinta lo que dice /api/panel y manda las acciones. Todo el texto entra con textContent (los nombres de las
+   oficinas vienen de Docker: nunca innerHTML). */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    var hijos = Array.prototype.slice.call(arguments, 2);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') el.className = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    });
+    (function poner(lista) {
+      lista.forEach(function (c) {
+        if (c == null || c === false) return;
+        if (Array.isArray(c)) return poner(c);
+        el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+      });
+    })(hijos);
+    return el;
+  }
+  function api(metodo, ruta, cuerpo) {
+    return fetch(ruta, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: metodo === 'GET' || metodo === 'DELETE' ? undefined : JSON.stringify(cuerpo || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Algo falló'); return j; }); });
+  }
+  function accion(btn, f) {
+    return function () { btn.disabled = true; f().then(refrescar).catch(function (e) { alert(e.message); }).then(function () { btn.disabled = false; }); };
+  }
+  function boton(texto, clase, f) { var b = h('button', { class: 'btn ' + (clase || ''), type: 'button' }, texto); b.addEventListener('click', accion(b, f)); return b; }
+  function enlace(texto, url, clase) { return h('a', { class: 'btn ' + (clase || ''), href: url, target: '_blank', rel: 'noopener' }, texto); }
+  function copiar(texto) { return boton('Copiar', '', function () { return (navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject(new Error('No pude copiar'))); }); }
+  function aviso(tono, parrafos, acciones) {
+    return h('div', { class: 'aviso-caja ' + tono }, parrafos.map(function (t) { return h('p', {}, t); }), acciones && acciones.length ? h('div', { class: 'acciones izq' }, acciones) : null);
+  }
+  function mb(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' GB' : n + ' MB'; }
+
+  var ultimo = '', ultimoEstado = null;
+
+  function refrescar() {
+    return api('GET', '/api/panel').then(function (e) {
+      ultimoEstado = e;
+      var firma = JSON.stringify(e);
+      if (firma === ultimo) return;
+      ultimo = firma;
+      pintar(e);
+    }).catch(function (err) {
+      var a = $('avisos'); a.textContent = '';
+      a.appendChild(aviso('error', ['No me puedo conectar con el panel.', err.message], [boton('Reintentar', '', refrescar)]));
+    });
+  }
+
+  function pintar(e) {
+    var av = $('avisos'); av.textContent = '';
+    if (!e.docker.ok) av.appendChild(aviso('error', [e.docker.error], [boton('Volver a probar', '', refrescar)]));
+    else if (e.imagen.construyendo) av.appendChild(aviso('aviso', ['Preparando la imagen de la oficina (la primera vez tarda unos minutos).'].concat(e.imagen.lineas.slice(-1))));
+    else if (!e.imagen.existe) av.appendChild(aviso('aviso', ['Falta preparar la imagen de la oficina. Se hace una sola vez.'].concat(e.imagen.error ? ['Última vez falló: ' + e.imagen.error] : []),
+      [boton('Preparar imagen', 'primario', function () { return api('POST', '/api/imagen/construir'); })]));
+    pintarOficinas(e);
+    pintarVoz(e.voz);
+    var hay = e.voz.activo !== null, voz = $('n-voz');
+    voz.disabled = !hay;
+    if (!hay) voz.checked = false;
+    $('n-voz-nota').textContent = hay ? 'Usa el modelo «' + nombreModelo(e.voz) + '» que corre en esta compu.' : 'Primero elegí un modelo en «Voz compartida».';
+  }
+
+  function nombreModelo(v) { var m = v.modelos.filter(function (x) { return x.id === v.activo; })[0]; return m ? m.nombre : ''; }
+
+  function pintarOficinas(e) {
+    var c = $('oficinas'); c.textContent = '';
+    if (!e.docker.ok) return;
+    if (e.oficinas.length === 0) { c.appendChild(h('p', { class: 'vacio' }, 'Todavía no hay oficinas. Creá la primera con «Nueva oficina».')); return; }
+    var lista = h('div', { class: 'lista' });
+    e.oficinas.forEach(function (o) { lista.appendChild(tarjetaOficina(o)); });
+    c.appendChild(lista);
+  }
+
+  function tarjetaOficina(o) {
+    var corriendo = o.estado === 'running';
+    var chips = h('div', { class: 'chips' },
+      h('span', { class: 'chip ' + (corriendo ? 'ok' : '') }, corriendo ? 'Corriendo' : 'Parada'),
+      corriendo ? (o.sesionClaude === true ? h('span', { class: 'chip ok' }, 'Claude conectado') : o.sesionClaude === false ? h('span', { class: 'chip aviso' }, 'Falta iniciar sesión en Claude') : h('span', { class: 'chip' }, 'Arrancando…')) : null,
+      o.voz ? h('span', { class: 'chip' }, 'Voz compartida') : null);
+    var cuerpo = [];
+    if (corriendo && o.sesionClaude === false) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'Abrí la oficina e iniciá sesión con la cuenta de Claude de quien la va a usar.')));
+    if (o.acceso === 'tailscale') cuerpo.push(bloqueTailscale(o));
+    if (o.acceso === 'red' && o.urlRed) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'En la red de casa: '), h('p', { class: 'dir' }, o.urlRed), h('div', { class: 'acciones izq' }, copiar(o.urlRed))));
+    var acciones = h('div', { class: 'acciones izq' },
+      corriendo ? enlace('Abrir', o.url, 'primario') : null,
+      corriendo ? boton('Reiniciar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/reiniciar'); }) : null,
+      corriendo ? boton('Parar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/parar'); }) : boton('Arrancar', 'primario', function () { return api('POST', '/api/oficinas/' + o.id + '/arrancar'); }),
+      boton('Borrar…', 'peligro', function () { return borrar(o); }));
+    return h('div', { class: 'tarjeta' }, h('div', { class: 'fila-t' }, h('div', {}, h('p', { class: 'titulo' }, o.nombre), h('p', { class: 'sub' }, 'localhost:' + o.puerto)), chips), cuerpo, acciones);
+  }
+
+  function bloqueTailscale(o) {
+    var t = o.tailscale || { estado: 'sin-contenedor' };
+    if (t.estado === 'listo') return h('div', { class: 'bloque' }, h('p', {}, 'Desde su celular o su compu (con Tailscale):'), h('p', { class: 'dir' }, t.direccion), h('div', { class: 'acciones izq' }, copiar(t.direccion), enlace('Abrir', t.direccion)));
+    if (t.estado === 'autorizar') return aviso('aviso', ['Falta conectar esta oficina a Tailscale.', 'Abrí el enlace con la cuenta de Tailscale de quien la va a usar (si es tu novia, que lo abra ella o mandáselo).'], [enlace('Autorizar en Tailscale', t.url, 'primario'), copiar(t.url)]);
+    if (t.estado === 'falta-https') return aviso('aviso', ['Falta habilitar HTTPS en esa red de Tailscale (una sola vez). Sin eso el celular no deja usar el micrófono.'], [enlace('Habilitar HTTPS', t.url, 'primario')]);
+    if (t.estado === 'sin-nombre') return aviso('aviso', ['La red de Tailscale no tiene MagicDNS. Hay que prenderlo en su consola (DNS › MagicDNS).'], [enlace('Abrir la consola', 'https://login.tailscale.com/admin/dns')]);
+    if (t.estado === 'parado') return h('div', { class: 'bloque' }, h('p', {}, 'Tailscale está parado con la oficina.'));
+    return h('div', { class: 'bloque' }, h('p', {}, 'Conectando con Tailscale…'));
+  }
+
+  function borrar(o) {
+    if (!confirm('¿Borrar la oficina «' + o.nombre + '»?')) return Promise.resolve();
+    var datos = confirm('¿Borrar también sus datos? Incluye su sesión de Claude, sus oficinas y su historial, y no se puede deshacer.\n\nAceptar = borrar todo · Cancelar = dejar los datos guardados');
+    return api('DELETE', '/api/oficinas/' + o.id + (datos ? '?datos=1' : '')).then(function () {
+      if (o.acceso === 'tailscale') alert('Listo. Para que no quede colgada, sacá la máquina «oficina-' + o.id + '» de la consola de Tailscale de esa cuenta.');
+    });
+  }
+
+  function pintarVoz(v) {
+    var c = $('voz'); c.textContent = '';
+    var t = h('div', { class: 'tarjeta' });
+    if (!v.binario) t.appendChild(aviso('aviso', ['Falta whisper.cpp, el programa que transcribe en esta compu (con su GPU).', 'Instalalo una vez con Homebrew y volvé:'], [h('code', {}, v.instalar), copiar(v.instalar)]));
+    else if (v.activo === null) t.appendChild(h('p', { class: 'sub' }, 'Elegí un modelo y usalo: todas las oficinas que creen con «voz compartida» lo van a compartir.'));
+    var s = v.servidor;
+    if (v.activo !== null) {
+      var texto = s.estado === 'listo' ? 'Funcionando con el modelo «' + nombreModelo(v) + '».' : s.estado === 'arrancando' ? 'Arrancando el modelo…' : s.estado === 'error' ? 'No pudo arrancar: ' + s.error : 'Apagada.';
+      t.appendChild(h('div', { class: 'bloque' }, h('p', {}, texto), h('div', { class: 'acciones izq' },
+        s.estado === 'listo' ? boton('Probar desde una oficina', '', function () { return api('POST', '/api/voz/probar').then(function (r) { alert(r.ok ? 'Las oficinas llegan a la voz.' : r.error); }); }) : null,
+        boton('Apagar la voz', '', function () { return api('POST', '/api/voz/apagar'); }))));
+    }
+    if (v.binario && !v.ffmpeg) t.appendChild(h('p', { class: 'sub' }, 'Tip: con ffmpeg instalado (brew install ffmpeg) también se entienden las notas de voz de WhatsApp.'));
+    var lista = h('div', {});
+    v.modelos.forEach(function (m) {
+      var der;
+      if (m.estado === 'descargando') der = h('div', { style: 'min-width:160px' }, h('div', { class: 'barra' }, h('i', { style: 'width:' + Math.min(100, Math.round(m.bajado / m.total * 100)) + '%' })), h('small', {}, Math.round(m.bajado / m.total * 100) + '% de ' + mb(m.mb)));
+      else if (m.estado === 'listo') der = h('div', { class: 'acciones' }, m.activo ? h('span', { class: 'chip ok' }, 'En uso') : [boton('Usar este', 'primario', function () { return api('POST', '/api/voz/activar', { id: m.id }); }), boton('Borrar', '', function () { return api('POST', '/api/voz/borrar', { id: m.id }); })]);
+      else der = h('div', { class: 'acciones' }, m.estado === 'error' ? h('small', { class: 'error' }, m.error) : null, boton('Descargar (' + mb(m.mb) + ')', '', function () { return api('POST', '/api/voz/descargar', { id: m.id }); }));
+      lista.appendChild(h('div', { class: 'modelo' }, h('div', {}, h('p', { class: 'titulo' }, m.nombre), h('p', { class: 'sub' }, m.nota)), der));
+    });
+    t.appendChild(lista);
+    c.appendChild(t);
+  }
+
+  /* ---- nueva oficina ---- */
+  var form = $('nueva');
+  function acceso() { return form.querySelector('input[name=acceso]:checked').value; }
+  function mostrarForm(si) { form.hidden = !si; if (si) { $('n-nombre').focus(); } }
+  $('nueva-abrir').addEventListener('click', function () { mostrarForm(form.hidden); });
+  $('nueva-cancelar').addEventListener('click', function () { mostrarForm(false); form.reset(); $('n-error').textContent = ''; });
+  form.addEventListener('change', function () { $('n-avanzado').hidden = acceso() !== 'tailscale'; });
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = $('n-crear'); b.disabled = true; b.textContent = 'Creando…'; $('n-error').textContent = '';
+    api('POST', '/api/oficinas', { nombre: $('n-nombre').value, acceso: acceso(), voz: $('n-voz').checked, claveAuth: $('n-clave').value })
+      .then(function () { form.reset(); $('n-avanzado').hidden = true; mostrarForm(false); return refrescar(); })
+      .catch(function (e) { $('n-error').textContent = e.message; })
+      .then(function () { b.disabled = false; b.textContent = 'Crear oficina'; });
+  });
+
+  refrescar();
+  setInterval(refrescar, 3000);
+})();

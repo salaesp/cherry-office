@@ -1,5 +1,7 @@
 # Oficina en Docker
 
+> Para crear y administrar oficinas sin tocar la terminal (voz compartida y Tailscale incluidos), usá el [panel](../panel/README.md): `node panel/server.mjs`.
+
 Un contenedor por persona: cada una inicia sesión en Claude con **su** cuenta, desde el navegador, y sus datos no se mezclan.
 El `docker-compose.yml` trae dos oficinas (`oficina` en el 8765 y `oficina-2` en el 8766); para más, se copia el bloque.
 

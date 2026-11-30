@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficinas en Docker</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Oficinas</h1>
+    <p class="bajada">Creá oficinas en Docker, compartí un modelo de voz y conectalas con Tailscale.</p>
+  </header>
+  <div id="avisos"></div>
+
+  <section>
+    <div class="cab"><h2>Oficinas</h2><button class="btn primario" id="nueva-abrir" type="button">Nueva oficina</button></div>
+    <form id="nueva" class="tarjeta" hidden>
+      <label class="campo"><span>Nombre</span><input id="n-nombre" maxlength="60" placeholder="Ej.: Oficina de Ana" autocomplete="off" required></label>
+      <fieldset class="campo">
+        <legend>¿Desde dónde se entra?</legend>
+        <label class="opcion"><input type="radio" name="acceso" value="local" checked><span><b>Solo desde esta compu</b><small>La más simple. Se abre en el navegador de acá.</small></span></label>
+        <label class="opcion"><input type="radio" name="acceso" value="tailscale"><span><b>Desde cualquier lado, con su propia cuenta de Tailscale</b><small>Se conecta a la red de Tailscale de quien la va a usar, no a la tuya. Entra desde su celular o su compu con https.</small></span></label>
+        <label class="opcion"><input type="radio" name="acceso" value="red"><span><b>Desde esta red (wifi de casa)</b><small>Sin cuenta, pero solo con http y en la misma red: el celular no deja usar el micrófono.</small></span></label>
+      </fieldset>
+      <label class="opcion suelta"><input type="checkbox" id="n-voz"><span><b>Usar la voz compartida</b><small id="n-voz-nota"></small></span></label>
+      <details id="n-avanzado" hidden>
+        <summary>Ya tengo una clave de Tailscale</summary>
+        <label class="campo"><span>Clave de autenticación (opcional)</span><input id="n-clave" type="password" autocomplete="off" placeholder="tskey-auth-…"><small>Si no la ponés, al crearla te doy un enlace para autorizarla con la cuenta de la persona.</small></label>
+      </details>
+      <div class="error" id="n-error"></div>
+      <div class="acciones"><button class="btn" type="button" id="nueva-cancelar">Cancelar</button><button class="btn primario" type="submit" id="n-crear">Crear oficina</button></div>
+    </form>
+    <div id="oficinas"></div>
+  </section>
+
+  <section>
+    <div class="cab"><h2>Voz compartida</h2></div>
+    <div id="voz"></div>
+  </section>
+</main>
+<script src="panel.js"></script>
+</body>
+</html>
