@@ -491,15 +491,34 @@ App.Ajustes = (function () {
     ];
     /* con Claude Code: qué modelo de Claude es cada nivel (un alias como haiku, sonnet u opus, o un id completo) */
     var CLAUDE_POR_DEFECTO = { rapido: 'haiku', equilibrado: 'sonnet', potente: 'opus' };
-    var listaClaude = h('datalist', { id: 'motor-modelos-claude' }, ['haiku', 'sonnet', 'opus', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'].map(function (x) { return h('option', { value: x }); }));
+    /* un desplegable de verdad (no un campo con sugerencias, que solo muestra lo que coincide con lo escrito): los alias,
+       los ids completos y «Otro…» para escribir uno a mano (lo que no está en la lista se muestra así) */
+    var MODELOS_CLAUDE = [
+      { valor: 'haiku', titulo: 'Haiku (el último)' }, { valor: 'sonnet', titulo: 'Sonnet (el último)' }, { valor: 'opus', titulo: 'Opus (el último)' },
+      { valor: 'claude-haiku-5-5', titulo: 'Haiku 5.5' }, { valor: 'claude-sonnet-5-5', titulo: 'Sonnet 5.5' },
+      { valor: 'claude-opus-5-5', titulo: 'Opus 5.5' }, { valor: 'claude-fable-5-2', titulo: 'Fable 5.2' },
+    ];
+    var OTRO = '__otro__';
     function campoNivelClaude(n) {
       var actual = (m.claude || {})[n.nivel] || CLAUDE_POR_DEFECTO[n.nivel];
-      var i = h('input.campo', { value: actual, placeholder: CLAUDE_POR_DEFECTO[n.nivel], spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos-claude' });
-      i.addEventListener('change', function () {
-        var c = { claude: {} }; c.claude[n.nivel] = i.value.trim() || CLAUDE_POR_DEFECTO[n.nivel];
+      var conocido = MODELOS_CLAUDE.some(function (x) { return x.valor === actual; });
+      var sel = h('select.campo', { 'aria-label': n.titulo + ': modelo de Claude' },
+        MODELOS_CLAUDE.map(function (x) { return h('option', { value: x.valor, selected: x.valor === actual }, x.titulo); }),
+        h('option', { value: OTRO, selected: !conocido }, 'Otro…'));
+      var otro = h('input.campo', { value: conocido ? '' : actual, placeholder: 'claude-…', spellcheck: 'false', autocomplete: 'off',
+        'aria-label': n.titulo + ': id del modelo', style: { marginTop: '6px' } });
+      otro.hidden = conocido;
+      function guardarValor(v) {
+        var c = { claude: {} }; c.claude[n.nivel] = v || CLAUDE_POR_DEFECTO[n.nivel];
         guardar(c, n.titulo + ': ' + c.claude[n.nivel]);
+      }
+      sel.addEventListener('change', function () {
+        otro.hidden = sel.value !== OTRO;
+        if (sel.value === OTRO) { otro.focus(); if (otro.value.trim()) guardarValor(otro.value.trim()); return; }
+        guardarValor(sel.value);
       });
-      return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), i);
+      otro.addEventListener('change', function () { if (otro.value.trim()) guardarValor(otro.value.trim()); });
+      return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), h('div', sel, otro));
     }
     function campoNivel(n) {
       var i = h('input.campo', { value: (m.modelos || {})[n.nivel] || '', placeholder: 'proveedor/modelo', spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos' });
@@ -522,7 +541,7 @@ App.Ajustes = (function () {
     function pintarDetalle() {
       detalle.textContent = '';
       if (m.tipo !== 'opencode') {
-        App.add(detalle, h('div.aj-subtit', 'Modelos'), listaClaude,
+        App.add(detalle, h('div.aj-subtit', 'Modelos'),
           h('div.ayuda', { style: { marginTop: 0 } }, 'Qué modelo de Claude usa cada nivel. «Por defecto» es el que tengas elegido en tu Claude Code.'));
         NIVELES_MOTOR.forEach(function (n) { App.add(detalle, campoNivelClaude(n)); });
         return;
