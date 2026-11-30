@@ -293,10 +293,13 @@
     var sec = App.E && App.E.oficina && App.E.oficina.secretaria;
     return sec && sec.agente && App.agente ? App.agente(sec.agente) || null : null;
   };
-  /* abre la charla con ella; sin secretaría (oficinas de antes), la pantalla de armar la oficina con el Creador */
+  /* abre la charla con ella; sin secretaría (oficinas de antes), la pantalla de armar la oficina con el Creador, que es de
+     la compu (en la app del celular su ruta cae en la Bandeja: ahí se avisa) */
   App.pedirleASecretaria = function () {
     var a = App.secretaria();
-    if (a) App.Agente.abrir(a.id); else App.Nav.ir('#/equipo/creador');
+    if (a) App.Agente.abrir(a.id);
+    else if (App.movil) App.aviso('El Creador se abre en la compu.');
+    else App.Nav.ir('#/equipo/creador');
   };
   /* la línea «¿Preferís pedírselo a Sofía?» arriba de lo que se crea a mano (contratar, departamento, tarea) */
   App.pistaSecretaria = function (que, alIr) {
@@ -481,7 +484,9 @@
     c.appendChild(App.seccion('Vos', App.caja(filaYo())));
     if (App.Yo.refrescar) App.Yo.refrescar();
     if (!o.agentes.length) {
-      c.appendChild(App.vacio('personas', 'Todavía no hay nadie en la oficina', null, [h('button.btn.primario', { onclick: function () { App.Contratar.abrir(); } }, App.icono('mas'), 'Contratar agente')]));
+      /* contratar es de la compu: en la app del celular solo se dice dónde */
+      c.appendChild(App.movil ? App.vacio('personas', 'Todavía no hay nadie en la oficina', 'Contratá agentes desde la compu.')
+        : App.vacio('personas', 'Todavía no hay nadie en la oficina', null, [h('button.btn.primario', { onclick: function () { App.Contratar.abrir(); } }, App.icono('mas'), 'Contratar agente')]));
     }
     var deps = o.departamentos.slice();
     if (!deps.some(function (d) { return d.id === 'recepcion'; }) && o.agentes.some(function (a) { return a.departamento === 'recepcion'; })) deps.unshift(App.RECEPCION);

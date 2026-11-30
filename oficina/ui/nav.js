@@ -594,7 +594,7 @@ App.Nav = (function () {
   function elegirAgente(ancla, alElegir, titulo) {
     var items = [{ titulo: titulo || 'Nueva charla con' }];
     (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { alElegir(a.id); } }); });
-    if (items.length === 1) { ir('#/equipo/contratar'); return; }
+    if (items.length === 1) { if (App.movil) App.aviso('Todavía no hay nadie: contratá agentes desde la compu.'); else ir('#/equipo/contratar'); return; }
     App.menu(ancla, items);
   }
   function nuevaCharla(id) { App.Agente.nueva(id); }
@@ -628,7 +628,11 @@ App.Nav = (function () {
   /* el «+» de Equipo en el celular: una charla nueva con alguien, o una reunión (los nombres, de App.accionesNuevo) */
   function menuNueva(ancla) {
     var ags = App.E.oficina.agentes || [], reu = accionNueva('reunion');
-    if (!ags.length) { var c = accionNueva('contratar'); App.menu(ancla, [{ texto: c ? c.texto : 'Contratar agente', icono: 'personas', accion: function () { ir('#/equipo/contratar'); } }]); return; }
+    /* sin nadie todavía: contratar, que es de la compu (en la app del celular, solo se avisa) */
+    if (!ags.length) {
+      if (App.movil) { App.aviso('Todavía no hay nadie: contratá agentes desde la compu.'); return; }
+      var c = accionNueva('contratar'); App.menu(ancla, [{ texto: c ? c.texto : 'Contratar agente', icono: 'personas', accion: function () { ir('#/equipo/contratar'); } }]); return;
+    }
     var items = [{ titulo: 'Nueva charla con' }];
     ags.forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
     if (reu) items.push('-', { texto: reu.texto, icono: reu.icono, accion: function () { reu.accion(ancla); } });

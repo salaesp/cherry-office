@@ -232,6 +232,8 @@ App.Tarjetas = (function () {
     return { titulo: d.nombre || d.texto || t.id, tipo: t.tipo, icono: 'chispa', accion: t.accion, estado: t.estado, campos: [] };
   }
   function abrirCreador() { App.Nav.ir('#/equipo/creador'); }
+  /* el Creador (Propuestas) es de la compu: en la app del celular su ruta cae en la Bandeja, así que no se ofrece */
+  function hayCreador() { return !App.movil; }
   /* un cambio que quita algo que hoy está (las listas se reemplazan enteras): se avisa en rojo antes de aprobar */
   var CAMPO_TXT = { limites: 'Límites', 'limites.solo': 'Hace solo', 'limites.proponer': 'Propone y espera', conectores: 'Conectores', pasos: 'Pasos', chips: 'Atajos',
     sabeDe: 'Sabe de', leer: 'Puede leer', actuar: 'Puede hacer', dias: 'Días', permisos: 'Coordinación' };
@@ -336,20 +338,20 @@ App.Tarjetas = (function () {
       if (pend.length) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
       if (op.verDetalle) bs.push(boton('Ver detalle', '', op.verDetalle));
       if (listas.length) bs.push(boton(listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length, 'primario', function () { return aplicar(listas, op); }));
-      else if (borr.length) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
+      else if (borr.length && hayCreador()) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
       var el = caja('cambio.tj-viva', 'chispa', cab, estado, cuerpo, bs);
       if (v.version > 1) el.querySelector('.tj-cab').appendChild(h('span.tj-version', { title: 'La armaron ' + v.version + ' respuestas: siempre queda debajo de la última que la cambió' }, 'v' + v.version));
       return el;
     }
     /* a Propuestas se llega con un enlace chico; con dudas o muchas, revisarlas allá es lo principal */
     /* el principal va al final: con dudas o muchas, revisarlas en Propuestas; si no, aprobar */
-    if (!(pend.length && compacto)) bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
+    if (!(pend.length && compacto) && hayCreador()) bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
     if (pend.length && !compacto) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
     if (listas.length) {
       var txt = !compacto ? (listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length) : listas.length === 1 ? 'Aprobar la lista' : 'Aprobar las ' + listas.length + ' listas';
       bs.push(boton(txt, compacto ? '' : 'primario', function () { return aplicar(listas, op); }));
     }
-    if (pend.length && compacto) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
+    if (pend.length && compacto && hayCreador()) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
     return caja('cambio' + (pend.length ? '' : '.apagada'), 'chispa', cab, estado, cuerpo, bs);
   }
 

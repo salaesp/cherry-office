@@ -88,8 +88,7 @@
     borrar: function (d, alListo) {
       var n = App.E.oficina.agentes.filter(function (a) { return a.departamento === d.id; }).length;
       borrar(d, n, alListo);
-    },
-    menu: menuDepto
+    }
   };
   /* `antes` (opcional): los valores de antes; con eso el aviso «Guardado» ofrece «Deshacer» */
   function guardar(id, cambios, alListo, antes) {
@@ -129,18 +128,5 @@
     }, 'Mover y borrar')));
   }
 
-  /* menú del título de un departamento en la barra lateral */
-  function menuDepto(ancla, d) {
-    App.menu(ancla, [
-      { texto: 'Contratar en ' + d.nombre + '…', icono: 'mas', accion: function () { App.Contratar.abrir({ departamento: d.id }); } },
-      '-',
-      { texto: 'Cambiar nombre…', icono: 'lapiz', accion: function () {
-        App.preguntar('Cambiar nombre', 'Nombre del departamento', d.nombre).then(function (v) { if (v && v !== d.nombre) guardar(d.id, { nombre: v }, null, { nombre: d.nombre }); });
-      } },
-      { texto: 'Cambiar color…', icono: 'chispa', accion: function () { App.elegirColor(ancla, d.color, function (c) { guardar(d.id, { color: c }, null, { color: d.color }); }); } },
-      { texto: 'Misión y más…', icono: 'capas', accion: function () { App.Nav.ir('#/equipo/departamentos'); } },
-      '-',
-      { texto: 'Borrar departamento…', icono: 'papelera', peligro: true, accion: function () { App.Departamentos.borrar(d); } }
-    ]);
-  }
+
 })();
