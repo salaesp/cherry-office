@@ -1,160 +1,98 @@
-/* Trabajo (trabajo.js, bocetos/trabajo-agenda-lista.html): tareas y flujos en una sola vista, con Agenda y Todo.
-   Tarea = reloj gris; flujo = dos cajitas azules; te toca = amarillo; con error = rojo. */
+/* Trabajo (trabajo.js): tareas y flujos en una sola vista, con Agenda y Todo. Las listas son la fila de siempre
+   (App.fila en App.caja); acá queda lo propio: la barra, la agenda por horas y el costado de la compu ancha.
+   El ancho de la ventana lo decide la navegación (anchos «lectura» y «trabajo»): esto está pensado para ~960. */
 
 /* Trabajo no tiene columna de lista: la vista es una sola */
 .app[data-seccion="trabajo"] .ventana > .lista-col { display: none !important; }
-.app.en-seccion .derecho[data-modo="trabajo"] .der-cab,
-.app.en-seccion .derecho[data-modo="trabajo"] .der-cuerpo > * { max-width: 1040px !important; }
 @media (min-width: 721px) {
   .app.en-seccion[data-seccion="trabajo"] .ventana { --lista-v: 0px; }
-  .app.en-seccion[data-seccion] .derecho.abierto[data-modo="trabajo"] { width: min(max(640px, calc(var(--panel-max) - 300px)), 1100px); max-width: var(--panel-max); }
 }
 
-.trab-cuerpo { padding: 0 14px 24px; container-type: inline-size; }
+.trab-cuerpo { container-type: inline-size; }
 .trab-nuevo svg { width: 14px; height: 14px; }
 
-/* barra: Agenda | Todo y la leyenda */
-.trab-barra { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 2px 0 10px; position: sticky; top: 0; z-index: 2; background: var(--panel); }
-.trab-seg { display: inline-flex; gap: 0; background: var(--relleno); border: 0; border-radius: var(--r-control); padding: 2px; }
-.trab-seg-op { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 14px; border-radius: var(--r-control); color: var(--suave); cursor: pointer; font-size: 13px; }
-.trab-seg-op svg { width: 14px; height: 14px; }
-.trab-seg-op.on { background: var(--pulgar); color: var(--texto); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .05); }
-.trab-leyenda { display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--suave); margin-left: auto; }
-.trab-leyenda > span { display: inline-flex; gap: 4px; align-items: center; }
-.trab-toca-m { width: 13px; height: 13px; border-radius: var(--r-chico); background: var(--aviso-suave); border: 1px solid var(--aviso); }
+/* barra: Agenda | Todo (el control partido), pegada arriba al bajar */
+.trab-barra { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2; margin: -8px 0 -8px; padding: 8px 0; background: var(--panel); }
 
-/* la marca de cada cosa */
-.trab-tipo { position: relative; width: 32px; height: 32px; border-radius: var(--r-control); flex: none; display: flex; align-items: center; justify-content: center; }
-.trab-tipo svg { width: 16px; height: 16px; }
-.trab-tipo.tarea { background: var(--panel-2); border: 1px solid var(--linea-fuerte); color: var(--suave); }
-.trab-tipo.flujo { background: var(--flujo-suave); color: var(--flujo); border: 1px solid color-mix(in srgb, var(--flujo) 25%, transparent); }
-.trab-tipo.mini { width: 20px; height: 20px; border-radius: var(--r-chico); }
-.trab-tipo.mini svg { width: 12px; height: 12px; }
-.trab-tipo-cara { position: absolute; right: -5px; bottom: -5px; width: 18px; height: 18px; border-radius: var(--r-chico); box-shadow: 0 0 0 2px var(--panel); background: var(--panel); image-rendering: pixelated; }
-.trab-etq { display: inline-flex; align-items: center; flex: none; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border-radius: var(--r-chico); padding: 0 5px; line-height: 16px; }
-.trab-etq.tarea { color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea-fuerte); }
-.trab-etq.flujo { color: var(--flujo); background: var(--flujo-suave); border: 1px solid color-mix(in srgb, var(--flujo) 30%, transparent); }
-.trab-pasitos { display: inline-flex; gap: 2px; flex: none; }
-.trab-pasitos i { width: 10px; height: 4px; border-radius: 999px; background: var(--linea-fuerte); }
-.trab-pasitos i.hecho { background: var(--ok); }
-.trab-pasitos i.actual { background: var(--aviso); }
+/* las secciones que se pliegan tocando su título (Tareas, Flujos) */
+.trab-plegar { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.trab-plegar > svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform var(--t-rapida); }
+.trab-plegar.abierto > svg { transform: none; }
+.trab-plegar:hover { color: var(--texto); }
+.trab-plegar:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: var(--r-chico); }
+.trab-sec-cuerpo { display: flex; flex-direction: column; gap: 8px; }
+.trab-sec-cuerpo > .trab-hechas { align-self: flex-start; }
+.trab-sec-cuerpo > .ayuda { margin: 0; padding: 0 4px; }
+.trab-nueva svg { width: 14px; height: 14px; }
 
-/* títulos de sección */
-.trab-sec-tit { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; margin: 8px 2px 6px; }
-.trab-sec-tit .cuenta, .trab-plegar .cuenta { font-weight: 500; color: var(--tenue); }
-
-/* Te necesita */
-.trab-necesita { margin-bottom: 10px; }
-.trab-necesita-filas { background: var(--aviso-suave); border: 1px solid color-mix(in srgb, var(--aviso) 35%, transparent); border-radius: var(--r-caja); padding: 0 10px; }
-.trab-necesita-filas .fila-dec { border-top-color: color-mix(in srgb, var(--aviso) 25%, transparent); }
-
-/* secciones plegables (Tareas, Flujos) */
-.trab-sec { margin-top: 6px; }
-.trab-sec-cab { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; border-bottom: 1px solid var(--linea); }
-.trab-plegar { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; border: 0; background: none; padding: 2px 0; cursor: pointer; color: var(--texto); font-weight: 600; font-size: 13px; text-align: left; }
-.trab-plegar > svg:first-child { width: 13px; height: 13px; color: var(--tenue); transform: rotate(-90deg); transition: transform var(--t-rapida); }
-.trab-plegar.abierto > svg:first-child { transform: none; }
-.trab-sec-ico { display: inline-flex; color: var(--suave); }
-.trab-sec-ico.flujos, .trab-sec-ico.flujos-lado { color: var(--flujo); }
-.trab-sec-ico svg { width: 15px; height: 15px; }
-.trab-sec-cuerpo { padding: 2px 0 6px; }
-.trab-sec-cuerpo .fila-dec > .trab-tipo { margin-right: 2px; }
-.trab-vacio { color: var(--suave); font-size: 12px; padding: 12px 2px; }
-.trab-vacio.centro { text-align: center; padding: 16px 0 6px; }
-.trab-hechas { margin-top: 6px; }
-.trab-ayuda { color: var(--tenue); font-size: 12px; padding: 8px 2px 0; }
-.trab-todo .trab-sec + .trab-sec { margin-top: 18px; }
-
-/* corridas abiertas debajo de su flujo */
-.trab-corridas { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 8px 44px; }
-.trab-corridas.sueltas { margin-left: 0; }
-.trab-corrida { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; text-align: left; border: 0; border-left: 2px solid var(--linea-fuerte); background: none; padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--suave); border-radius: 0 var(--r-chico) var(--r-chico) 0; }
-.trab-corrida:hover { background: var(--panel-2); }
-.trab-corrida.toca { border-left-color: var(--aviso); }
-.trab-corrida-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-corrida-txt b { color: var(--texto); font-weight: 500; }
-
-/* agenda + costado */
-.trab-dos { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-.trab-lado { border-left: 1px solid var(--linea); padding-left: 16px; position: sticky; top: 48px; }
-.trab-lado .trab-sec:first-child { margin-top: 0; }
-.trab-lado .trab-sec + .trab-sec { margin-top: 14px; }
-.trab-lado .fila-dec .fila-acc { display: none; }   /* angosto: el «⋯» alcanza */
-.trab-lado .fila-tit, .trab-lado .fila-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-lado .fila-dec { padding: 8px 2px; }
+/* agenda + costado (en la compu ancha, tus tareas y tus flujos al lado) */
+.trab-dos { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.trab-lado { position: sticky; top: 48px; display: flex; flex-direction: column; gap: 24px; }
+.trab-lado .seccion-ui { margin: 0; }
+.trab-lado .seccion-tit { margin: 0 4px 8px; }
 @container (max-width: 760px) {
   .trab-dos { grid-template-columns: minmax(0, 1fr); }
   .trab-lado { display: none; }
 }
 
 .trab-dias { display: flex; gap: 4px; margin-bottom: 8px; }
-.trab-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; border: 0; background: none; padding: 4px 0 4px; border-radius: var(--r-control); cursor: pointer; color: var(--suave); font-size: 11px; }
-.trab-dia b { font-size: 15px; color: var(--texto); font-weight: 600; line-height: 1.15; }
-.trab-dia:hover { background: var(--panel-2); }
+.trab-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 4px 0; border-radius: var(--r-control); cursor: pointer; color: var(--suave); font-size: var(--letra-rotulo); }
+.trab-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
+.trab-dia:hover { background: var(--hover-fila); }
 .trab-dia.on { background: var(--acento); color: var(--sobre-acento); }
 .trab-dia.on b { color: var(--sobre-acento); }
 .trab-dia-pt { width: 4px; height: 4px; border-radius: 50%; }
 .trab-dia-pt.hay { background: var(--tenue); }
 .trab-dia.on .trab-dia-pt.hay { background: var(--sobre-acento); }
 
-.trab-hora { display: flex; gap: 10px; min-height: 44px; }
-.trab-hora.libre { min-height: 30px; }
-.trab-hora.libre.pasada { min-height: 22px; }
-.trab-hora-n { width: 40px; flex: none; font-size: 11px; color: var(--tenue); text-align: right; padding-top: 4px; font-variant-numeric: tabular-nums; }
+.trab-hora { display: flex; gap: 12px; min-height: 48px; }
+.trab-hora.libre { min-height: 32px; }
+.trab-hora-n { width: 40px; flex: none; font-size: var(--letra-rotulo); color: var(--tenue); text-align: right; padding-top: 8px; font-variant-numeric: tabular-nums; }
 .trab-hora.pasada .trab-hora-n { opacity: .55; }
-.trab-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 4px 0 6px; display: flex; flex-direction: column; gap: 4px; }
+.trab-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 4px; }
 
-.trab-blq { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; cursor: pointer; border-radius: var(--r-control); padding: 6px 8px; background: var(--panel); border: 1px solid var(--linea); color: var(--texto); }
-.trab-blq:hover { border-color: var(--linea-fuerte); }
-.trab-blq .trab-tipo { width: 28px; height: 28px; border-radius: var(--r-control); }
-.trab-blq .trab-tipo svg { width: 14px; height: 14px; }
-.trab-blq .trab-tipo-cara { width: 15px; height: 15px; right: -4px; bottom: -4px; }
-.trab-blq-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.trab-blq-tit { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-blq-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--suave); }
-.trab-blq-sub > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* el tipo y el estado van en el ícono y en la insignia (sin raya de color al costado: es así en toda la app) */
-.trab-blq.hecha, .trab-blq.pasada { opacity: .6; }
+/* un bloque de la agenda: la misma fila (App.fila) en su caja */
+.trab-blq .fila { min-height: 48px; }
 
-.trab-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 6px 0 4px; }
+.trab-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
 .trab-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
-.trab-ahora span { position: absolute; right: 0; top: -9px; font-size: 11px; font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
+.trab-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
 
 /* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» (tocarlo crea una tarea a esa hora) */
 .trab-hora.tramo { min-height: 0; }
 .trab-hora.tramo .trab-slot { padding: 4px 0; border-top: 0; }
-.trab-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 30px; border: 1.5px dashed var(--linea-fuerte); background: none; border-radius: var(--r-control); padding: 4px 6px 4px 12px; color: var(--suave); font-size: 12px; text-align: left; font-variant-numeric: tabular-nums; }
+.trab-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; border: 1.5px dashed var(--linea-fuerte); background: none; border-radius: var(--r-control); padding: 4px 8px 4px 12px; color: var(--suave); font-size: var(--letra-bajada); text-align: left; font-variant-numeric: tabular-nums; }
 button.trab-libre { cursor: pointer; transition: background var(--t-rapida), border-color var(--t-rapida), color var(--t-rapida); }
-button.trab-libre:hover, button.trab-libre:focus-visible { background: var(--panel-2); border-color: var(--tenue); color: var(--texto); }
+button.trab-libre:hover, button.trab-libre:focus-visible { background: var(--hover-fila); border-color: var(--tenue); color: var(--texto); }
 .trab-libre-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-libre-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 6px; border-radius: var(--r-chico); color: var(--texto); font-weight: 500; }
+.trab-libre-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 4px; border-radius: var(--r-chico); color: var(--texto); font-weight: 500; }
 .trab-libre-mas svg { width: 14px; height: 14px; }
 .trab-libre-mas-txt { display: none; }
 button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .trab-libre-mas-txt { display: inline; }
 /* lo que ya pasó hoy: sin «+», más apagado */
-.trab-libre.pasado { border-color: transparent; background: var(--panel-2); color: var(--tenue); min-height: 24px; padding: 2px 12px; font-size: 12px; }
+.trab-libre.pasado { border-color: transparent; background: var(--panel-2); color: var(--tenue); min-height: 24px; padding: 2px 12px; }
+/* en 12 h la etiqueta de la hora es más larga («8 a. m.») */
+.trab-agenda.h12 .trab-hora-n { width: 52px; white-space: nowrap; }
 
 /* el menú de «+ Nuevo» y de una tarea de la agenda: en el celular sube desde abajo */
 .menu-trabajo { min-width: 300px; max-width: 340px; }
-.menu-trabajo .menu-item:has(small) { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; row-gap: 1px; height: auto; padding: 8px 10px; }
+.menu-trabajo .menu-item:has(small) { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; row-gap: 2px; height: auto; padding: 8px 12px; }
 .menu-trabajo .menu-item small { grid-column: 2; margin-left: 0; white-space: normal; line-height: 1.35; }
+
 @media (max-width: 720px) {
   .menu-trabajo .menu-item { min-height: 44px; }
-  .trab-cuerpo { padding: 0 12px 24px; }
-  .trab-leyenda { display: none; }
-  .trab-seg { flex: 1; }
-  .trab-seg-op { flex: 1; justify-content: center; }
-  .trab-libre { min-height: 40px; font-size: 13px; }
-  .trab-libre.pasado { min-height: 28px; font-size: 12px; }
-  .trab-hora-n { width: 34px; }
-  .trab-corridas { margin-left: 20px; }
-  .trab-blq-sub .trab-pasitos { display: none; }
-  /* el «+ Nuevo» queda arriba a la derecha, igual que en la compu (la fila de acciones de la cabecera no baja) */
-  .derecho[data-modo="trabajo"] .der-cab > .der-acciones { order: 0; width: auto; }
-  /* en las listas el botón principal no entra: «Correr ahora» va en el «⋯» */
-  .trab-cuerpo .trab-sec-cuerpo .fila-acc { display: none; }
+  /* el título grande y el «+» redondo arriba a la derecha (como en iOS) */
+  .trab-cab .cab-tit { font-size: var(--letra-grande); letter-spacing: -.02em; }
+  .trab-cab .der-acciones { margin-right: 0; }
+  .derecho .trab-cab.cab-panel .der-acciones .btn.primario.trab-nuevo { width: 32px; height: 32px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; border: 0; box-shadow: none; background: var(--relleno); color: var(--texto); }
+  .trab-cab .trab-nuevo svg { width: 18px; height: 18px; stroke-width: 2.2; }
+  .trab-cab .trab-nuevo .btn-txt { display: none; }
+  .trab-barra .seg { display: flex; flex: 1; }
+  .trab-barra .seg-op { flex: 1; justify-content: center; }
+  .trab-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
+  .trab-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
+  .trab-hora-n { width: 36px; }
+  .trab-blq .fila { min-height: 56px; }
 }
 /* en el celular no hay lista detrás de Trabajo: su × no lleva a ningún lado */
 .modo-movil .app[data-seccion="trabajo"] .derecho[data-modo="trabajo"] .cerrar-panel { display: none; }
-/* en 12 h la etiqueta de la hora es más larga («8 a. m.») */
-.trab-agenda.h12 .trab-hora-n { width: 50px; white-space: nowrap; }
