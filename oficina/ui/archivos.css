@@ -1,15 +1,125 @@
-/* Biblioteca, conocimiento, carpeta, paleta (⌘K), inicio y navegación */
+/* Archivos: Biblioteca (con su Memoria), Conocimiento, la Carpeta de la oficina y el explorador de carpetas.
+   Las listas son las piezas (caja + fila, control partido, cabecera, pie); acá solo lo propio de estas pantallas.
+   También: los encabezados de grupo de ⌘K. */
 
-/* Biblioteca: dueños como chips, sugerencias tocables, propuestas con su documento */
-.chips-fila { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.chips-fila .chip .biblio-punto { flex: none; }
-.biblio-sugerencia { margin-top: 10px; font-size: 12px; color: var(--suave); }
-.propuesta-origen { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 12px; color: var(--suave); }
-.propuesta-origen > svg { flex: none; }
-.propuesta-origen > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* ---- buscador y filtros (Biblioteca, Conocimiento) ---- */
+.biblio-cab { display: flex; flex-direction: column; gap: 12px; }
+.biblio-buscar { display: flex; align-items: center; gap: 8px; color: var(--tenue); }
+.biblio-buscar > svg { width: 16px; height: 16px; flex: none; }
+.biblio-buscar .campo { flex: 1; min-width: 0; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
+.biblio-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
+.biblio-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.biblio-filtros .chip.sel svg, .con-selector svg { width: 13px; height: 13px; }
+/* la zona de abajo (lista, memoria, propuestas): sus bloques separados como los del cuerpo */
+.biblio-zona, .con-cuerpo, .con-zona, .memoria, .memoria-zona { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.con-zona:empty, .memoria-zona:empty { display: none; }
+.biblio-zona > .seccion-ui, .con-zona > .seccion-ui, .memoria-zona > .seccion-ui, .memoria > .seccion-ui { margin: 0; padding: 0; }
+.biblio-zona .seccion-tit, .con-zona .seccion-tit, .memoria .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.seccion-ui > .caja + .ayuda { padding: 0 4px; margin-top: 8px; }
+.biblio-zona > .caja > .biblio-gente { padding: 8px 12px 10px; margin: 0; border-top: 1px solid var(--separador); }
+.biblio-zona .nav-vacio, .con-zona .nav-vacio, .memoria .nav-vacio { padding: 24px 16px; }
 
-/* Conocimiento: filas de decisión dentro de las secciones */
-.seccion-ui .con-item .acciones { margin-top: 8px; }
+/* soltar archivos para subir */
+.biblio { position: relative; }
+.soltar { position: absolute; inset: 8px; border: 2px dashed var(--texto); border-radius: var(--r-caja); background: color-mix(in srgb, var(--panel) 88%, transparent);
+  display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: var(--letra-lectura); z-index: 5; pointer-events: none; }
+
+/* marca de un departamento en una fila (su color es un dato) y en el menú «¿De quién es?» */
+.fila > .biblio-marca-dep { background: var(--relleno); }
+.biblio-punto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.biblio-menu { min-width: 240px; }
+.biblio-menu .menu-item svg { width: 14px; height: 14px; }
+.biblio-check { display: inline-flex; width: 16px; flex: none; justify-content: center; color: var(--texto); }
+.biblio-menu .menu-item small { margin-left: auto; }
+
+/* el documento abierto */
+.biblio-resumen { margin: 0; }
+.biblio-datos { margin: 0; padding-left: 20px; }
+.biblio-datos li + li { margin-top: 4px; }
+.chips-fila { display: flex; flex-wrap: wrap; gap: 6px; }
+.biblio-texto > summary { cursor: pointer; font-size: var(--letra-rotulo); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 0 4px; list-style-position: inside; }
+.biblio-texto > summary:hover { color: var(--suave); }
+.biblio-texto[open] > summary { margin-bottom: 8px; }
+.texto-largo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--letra-cuerpo); line-height: 1.5; color: var(--suave); background: var(--relleno);
+  border-radius: var(--r-caja); padding: 12px 16px; max-height: 360px; overflow-y: auto; }
+
+/* propuestas (de la Biblioteca y de la memoria) y choques: dos textos lado a lado */
+.biblio-prop, .memoria-choque, .con-bloque { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.biblio-prop-tit, .memoria-choque-tit, .con-bloque-tit { font-weight: 600; overflow-wrap: anywhere; }
+.biblio-prop-txt { margin: 0; color: var(--suave); }
+.biblio-prop .acciones, .memoria-choque .acciones, .con-bloque .acciones { margin-top: 4px; }
+.difs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.difs > div { font-size: var(--letra-cuerpo); line-height: 1.45; background: var(--relleno); border-radius: var(--r-control); padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.difs .rot { margin-bottom: 4px; white-space: normal; }
+
+/* memoria: la barra de lo que se lee siempre (su ancho es un dato), los choques y «Preguntale» */
+.memoria-barra { width: 140px; max-width: 100%; height: 8px; border-radius: 999px; background: var(--relleno); overflow: hidden; }
+.memoria-barra i { display: block; height: 100%; background: var(--acento); border-radius: 999px; }
+.memoria-barra.pasa i { background: var(--peligro); }
+.memoria .grupo-form-caja { margin: 0; }
+.memoria .gf-etq { flex: 1 1 auto; min-width: 0; }
+.memoria-choque-op { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.memoria-escribir { display: flex; flex-direction: column; gap: 8px; }
+.memoria-pregunta-fila { display: flex; gap: 8px; margin-bottom: 8px; }
+.memoria-pregunta-fila .campo { flex: 1; min-width: 0; }
+.memoria-respuestas { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.memoria-respuestas:empty { display: none; }
+.memoria-resp { display: flex; flex-direction: column; gap: 8px; }
+.memoria-preg { font-weight: 600; }
+.memoria-resp-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memoria-cita { border: 0; background: var(--relleno); color: var(--texto); border-radius: var(--r-chico); padding: 0 4px; margin: 0 1px; font: inherit; font-size: var(--letra-bajada); cursor: pointer; }
+.memoria-cita:hover { background: var(--relleno-hover); }
+
+/* Conocimiento */
+.con-seg { align-self: flex-start; }
+.con-frag mark { background: var(--relleno-hover); color: var(--texto); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.fila.con-obsoleto .fila-tit { color: var(--suave); text-decoration: line-through; text-decoration-color: var(--tenue); }
+.con-selector .retrato-mini { width: 18px; height: 18px; border-radius: 50%; image-rendering: pixelated; }
+.con-selector > svg:last-child { margin-left: -2px; }
+.con-quien { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.con-quien .retrato-mini { width: 24px; height: 24px; border-radius: 50%; image-rendering: pixelated; }
+.con-bloque-cab { display: flex; align-items: center; gap: 8px; }
+.con-bloque-cab .con-bloque-tit { flex: 1; min-width: 0; }
+.con-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.con-historial { display: flex; flex-direction: column; gap: 12px; }
+.con-ver { display: flex; flex-direction: column; gap: 12px; }
+.con-ver-tit { font-size: var(--letra-titulo); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.con-ver-sub { display: flex; align-items: center; gap: 8px; font-size: var(--letra-bajada); color: var(--suave); }
+/* el formulario de una pregunta: los campos largos van debajo de su etiqueta, a todo el ancho */
+.con-form .gf-fila:has(textarea, input[type="text"], input:not([type])) { flex-direction: column; align-items: stretch; padding-top: 10px; padding-bottom: 10px; }
+.con-form .gf-fila:has(textarea, input[type="text"], input:not([type])) > .gf-ctl { justify-content: stretch; }
+.con-form .gf-ctl > .campo { width: 100%; }
+.con-form .grupo-form-caja + .grupo-form-caja { margin-top: 0; }
+.con-form .gf-etq { flex: 1 1 auto; min-width: 0; }
+.con-form .gf-ctl:has(> .con-selector) { flex: none; }
+
+/* Carpeta de la oficina: las migas y el explorador de carpetas (hoja) */
+.migas { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: var(--letra-bajada); color: var(--suave); min-width: 0; }
+.miga { border: 0; background: none; padding: 2px 4px; border-radius: var(--r-chico); color: var(--suave); font: inherit; cursor: pointer; max-width: 220px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.miga:hover { color: var(--texto); background: var(--relleno); }
+.miga.actual { color: var(--texto); font-weight: 500; cursor: default; }
+.miga.actual:hover { background: none; }
+.miga-sep { color: var(--tenue); }
+.explorador { display: flex; flex-direction: column; gap: 12px; }
+.explorador-ruta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--letra-bajada); color: var(--suave); }
+.explorador-ruta-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.explorador-accesos { display: flex; flex-wrap: wrap; gap: 6px; }
+.explorador-accesos:empty { display: none; }
+.explorador-lista { max-height: 340px; overflow-y: auto; border-radius: var(--r-caja); }
+
+@media (max-width: 720px) {
+  .difs { grid-template-columns: 1fr; }
+  /* el control partido de «Cada cuánto ordena» baja abajo de su etiqueta y ocupa el ancho */
+  .memoria .gf-fila:has(.seg) { flex-direction: column; align-items: stretch; padding-top: 10px; padding-bottom: 10px; }
+  .memoria .gf-fila:has(.seg) .seg { display: flex; width: 100%; }
+  .memoria .gf-fila:has(.seg) .seg-op { flex: 1; justify-content: center; }
+  .con-seg { align-self: stretch; display: flex; }
+  .con-seg .seg-op { flex: 1; justify-content: center; padding: 0 6px; }
+  .explorador-accesos { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .explorador-accesos .chip { flex: none; }
+  .explorador-lista { max-height: none; }
+}
 
 /* ⌘K: encabezados de grupo */
 .cmdk-grupo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); padding: 8px 10px 4px; }
