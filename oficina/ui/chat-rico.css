@@ -80,14 +80,13 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 .archivo-chat-bajar { flex: none; width: 26px; height: 26px; margin-left: 2px; display: grid; place-items: center; border: 0; border-radius: var(--r-chico); background: transparent; color: var(--suave); cursor: pointer; padding: 0; }
 .archivo-chat-bajar:hover, .archivo-chat-bajar:focus-visible { background: var(--panel); color: var(--texto); }
 
-/* Del chat a las tareas (chat-tareas.js) */
-.ct-tarea { border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 10px 12px; margin: 8px 0; background: var(--panel); }
-.ct-tarea.apagada { background: var(--panel-2); color: var(--suave); }
-.ct-tarea.creada { background: var(--panel-2); }
-.ct-cab { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.ct-cab b { flex: 1; min-width: 0; }
-.ct-cuerpo { margin-top: 10px; }
-.ct-cuando { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+/* Del chat a las tareas (chat-tareas.js): cada tarea sugerida es una tarjeta (.tj.tarea) con su formulario adentro */
+.ct-lista { display: flex; flex-direction: column; gap: 12px; }
+.ct-cuerpo .grupo-form-caja { margin: 0; }
+.ct-cuerpo .grupo-form { box-shadow: none; background: none; }
+.ct-cuerpo .gf-fila { padding-left: 0; padding-right: 0; }
+.ct-cuando { display: flex; gap: 8px; flex-wrap: wrap; }
+.ct-fecha { width: 160px; }
 
 /* ficha de una tarea que salió de una charla */
 .ct-de-charla { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 12px;

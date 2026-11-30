@@ -78,6 +78,9 @@ App.Permisos = (function () {
     return 'Quiere usar ' + App.humano.herramienta(p.herramienta);
   }
 
+  /* la tarjeta de la charla (App.Tarjetas.caja): el escudo, «Ana pide permiso» y «Te espera»; qué quiere hacer y el comando
+     tal cual; abajo «No» (sin relleno), «Permitir siempre» y «Permitir una vez» a la derecha, relleno. Igual en la charla,
+     en la pila flotante de la oficina, en Hoy y en la Bandeja. */
   function tarjeta(p) {
     var a = App.agente(p.agente) || { nombre: App.humano.quien(p.agente) };
     var ocupado = !!enviando[p.id];
@@ -86,18 +89,17 @@ App.Permisos = (function () {
     function boton(sel, texto, decision, titulo) {
       return h('button.btn.chico' + sel, { disabled: ocupado, title: titulo || '', onclick: function () { responder(p, decision); } }, texto);
     }
-    return h('div.permiso',
-      h('div.permiso-cab', App.agente(p.agente) ? App.retratoImg(a, 'retrato-mini', 48) : null,
-        h('div', h('b', a.nombre), h('span', queQuiere(p))), h('span.insignia.aviso', 'Espera tu permiso')),
-      p.tarea ? h('div.permiso-desc', 'Tarea «' + p.tarea + '»: sigue cuando respondas.') : null,
-      p.descripcion ? h('div.permiso-desc', p.descripcion) : null,
-      h('code.permiso-det', p.detalle),
-      h('div.permiso-acciones',
-        boton('.primario', 'Permitir una vez', 'una_vez'),
-        /* si no se puede guardar como permiso fijo, el botón no está (y la nota de abajo lo dice una sola vez) */
+    return App.Tarjetas.caja({ clase: 'permiso', icono: 'escudo', titulo: a.nombre + ' pide permiso', estado: 'te_espera',
+      cuerpo: [
+        h('div', queQuiere(p) + (p.tarea ? ' para la tarea «' + p.tarea + '»: sigue cuando respondas.' : '.')),
+        p.descripcion ? h('div.tj-nota', p.descripcion) : null,
+        h('code.permiso-det', p.detalle),
+        h('div.tj-nota', { title: reglas.join(' · ') }, reglas.length ? 'Siempre: ' + siempre : 'Esto solo se puede permitir una vez.')],
+      botones: [
+        boton('.fantasma', 'No', 'rechazar'),
+        /* si no se puede guardar como permiso fijo, el botón no está (y la nota de arriba lo dice una sola vez) */
         reglas.length ? boton('', 'Permitir siempre', 'siempre', 'Siempre: ' + siempre) : null,
-        boton('.fantasma', 'No', 'rechazar')),
-      h('div.permiso-regla', { title: reglas.join(' · ') }, reglas.length ? 'Siempre: ' + siempre : 'Esto solo se puede permitir una vez.'));
+        boton('.primario', 'Permitir una vez', 'una_vez')].filter(Boolean) });
   }
 
   function responder(p, decision) {

@@ -765,20 +765,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* con el panel derecho abierto (chat, reunión…) y lugar de sobra, la pila se corre a su izquierda; si no entra entre la
    barra lateral y el panel, queda arriba del panel (z-index mayor), que es urgente */
 @media (min-width: 1180px) { .derecho.abierto ~ .permisos-pila { right: calc(var(--derecho) + 14px); } }
-.permiso { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-caja);
-  box-shadow: var(--sombra-alta); padding: 12px; display: flex; flex-direction: column; gap: 8px; animation: subir var(--t-rapida) ease; }
-.permiso-cab { display: flex; align-items: center; gap: 10px; }
-.permiso-cab .retrato-mini { width: 32px; height: 32px; border-radius: 50%; flex: none; }
-.permiso-cab div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.permiso-cab .insignia { flex: none; align-self: flex-start; }
-.permiso-cab b { font-weight: 600; }
-.permiso-cab div span { color: var(--suave); font-size: 13px; }
-.permiso-desc { color: var(--suave); font-size: 13px; }
-.permiso-det { display: block; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2);
-  border: 1px solid var(--linea); border-radius: var(--r-control); padding: 6px 8px; white-space: pre-wrap; word-break: break-all;
-  max-height: 140px; overflow: auto; color: var(--texto); }
-.permiso-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
-.permiso-regla { font-size: 11px; color: var(--tenue); word-break: break-all; }
 @media (max-width: 720px) { .permisos-pila, .derecho.abierto ~ .permisos-pila { top: auto; bottom: calc(var(--alto-pestanas) + 12px); right: 12px; width: calc(100% - 24px); } }
 
 /* paleta ⌘K (clase propia: .cmdk es la fila de colores de contratar/perfil) */
@@ -1019,7 +1005,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .app.en-seccion .msg { max-width: 78%; }
 .app.en-seccion .permisos-pila { top: 74px; right: 20px; }
 .permisos-lista { display: grid; gap: 10px; padding: 12px 14px; }
-.permisos-lista .permiso { width: auto; max-width: none; }
 .permisos-lista.en-hoy { padding: 0; }
 .nav-vacio { margin: auto; text-align: center; color: var(--suave); padding: 40px 24px; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .nav-vacio > svg { width: 34px; height: 34px; color: var(--tenue); margin-bottom: 6px; }

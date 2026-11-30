@@ -44,35 +44,43 @@ App.ChatTareas = (function () {
     var err = h('div.error-txt');
     var crear = h('button.btn.primario');
 
+    /* cada tarea sugerida es una tarjeta de la charla (App.Tarjetas.caja): el reloj, su nombre y, abajo, el formulario para
+       revisarla. «No crearla» (sin relleno) la deja afuera; el principal de la hoja crea todas las que quedan */
     var filas = propias.map(function (x) {
       var p = x.p;
       var f = { origen: x.i, marcada: true, agente: p.agente, ahora: !(p.dependeDe && p.dependeDe.length), hecha: false };
       f.nombre = h('input.campo', { value: p.nombre, maxlength: 80, 'aria-label': 'Nombre de la tarea' });
       f.consigna = h('textarea.campo', { rows: 4, maxlength: 4000, 'aria-label': 'Consigna' });
       f.consigna.value = p.consigna;
-      f.fecha = h('input.campo', { type: 'date', value: mananaISO(), style: { width: '160px' } });
+      f.fecha = h('input.campo.ct-fecha', { type: 'date', value: mananaISO(), 'aria-label': 'Fecha' });
       f.hora = App.campoHora({ valor: '09:00', etiqueta: 'Hora' });
       f.err = h('div.error-txt');
-      var ck = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Crear esta tarea' });
       var cuando = h('div.ct-cuando', f.fecha, f.hora);
-      function verCuando() { cuando.style.display = f.ahora ? 'none' : ''; }
+      function verCuando() { cuando.classList.toggle('oculto', f.ahora); }
       var agenteEl = App.elegir({ etiqueta: 'Para quién', valor: p.agente, forma: 'chips',
         opciones: agentes.map(function (x2) { return { valor: x2.id, titulo: x2.nombre, retrato: x2 }; }),
         alCambiar: function (id) { f.agente = id; } });
-      var cuandoEl = App.elegir({ etiqueta: 'Cuándo', valor: f.ahora, forma: 'chips',
+      agenteEl.classList.add('chips-caras');
+      var cuandoEl = App.elegir({ etiqueta: 'Cuándo', valor: f.ahora, forma: 'segmento',
         opciones: [{ valor: true, titulo: 'Ahora' }, { valor: false, titulo: 'En una fecha' }],
         alCambiar: function (v) { f.ahora = v; verCuando(); } });
       var deps = (p.dependeDe || []).map(nombreDe);
       var cuerpo = h('div.ct-cuerpo',
-        h('div.fila-campo', h('label.etiqueta-campo', 'Para quién'), agenteEl),
-        h('div.fila-campo', h('label.etiqueta-campo', 'Nombre'), f.nombre),
-        h('div.fila-campo', h('label.etiqueta-campo', 'Consigna'), h('div.ayuda', 'Se hace en una conversación nueva: tiene que entenderse sin la charla.'), f.consigna),
-        h('div.fila-campo', h('label.etiqueta-campo', 'Cuándo'),
-          deps.length ? h('div.ayuda', 'Va después de ' + deps.join(' y ') + ': elegí una fecha en la que eso ya esté hecho.') : null,
-          cuandoEl, cuando),
+        App.grupoForm([
+          ['Para quién', agenteEl, { ancho: true }],
+          ['Nombre', f.nombre, { ancho: true }],
+          ['Consigna', f.consigna, { ancho: true, ayuda: 'Se hace en una conversación nueva: tiene que entenderse sin la charla.' }],
+          ['Cuándo', [cuandoEl, cuando], { ancho: true, ayuda: deps.length ? 'Va después de ' + deps.join(' y ') + ': elegí una fecha en la que eso ya esté hecho.' : null }]]),
         f.err);
-      ck.addEventListener('change', function () { f.marcada = ck.checked; cuerpo.style.display = ck.checked ? '' : 'none'; f.el.classList.toggle('apagada', !ck.checked); contar(); });
-      f.el = h('div.ct-tarea', h('label.ct-cab', ck, h('b', p.nombre)), cuerpo);
+      var quitar = h('button.btn.chico.fantasma', { type: 'button', onclick: function () {
+        f.marcada = !f.marcada;
+        cuerpo.classList.toggle('oculto', !f.marcada); f.el.classList.toggle('apagada', !f.marcada);
+        quitar.textContent = f.marcada ? 'No crearla' : 'Crearla igual';
+        contar();
+      } }, 'No crearla');
+      f.estado = h('span');
+      f.el = App.Tarjetas.caja({ clase: 'tarea', icono: 'reloj', titulo: p.nombre, estado: f.estado, cuerpo: [cuerpo], botones: [quitar] });
+      f.quitar = quitar; f.cuerpo = cuerpo;
       verCuando();
       return f;
     });
@@ -83,14 +91,14 @@ App.ChatTareas = (function () {
       crear.disabled = n === 0;
     }
 
-    if (filas.length) hj.cuerpo.appendChild(App.seccion('Para el equipo', filas.map(function (f) { return f.el; }),
-      { cuenta: String(filas.length), ayuda: 'Revisá cada una antes de crearla. Las que desmarques no se crean.' }));
+    if (filas.length) hj.cuerpo.appendChild(App.seccion('Para el equipo', h('div.ct-lista', filas.map(function (f) { return f.el; })),
+      { cuenta: String(filas.length), ayuda: 'Revisá cada una antes de crearla. Las que saques con «No crearla» no se crean.' }));
     if (deVos.length) {
       var dueno = (App.E.oficina && App.E.oficina.duenio) || '';
-      hj.cuerpo.appendChild(App.seccion('Para vos', deVos.map(function (x) {
-        return App.filaDecision({ marca: 'personas', titulo: x.p.nombre, sub: x.p.consigna !== x.p.nombre ? x.p.consigna : null,
+      hj.cuerpo.appendChild(App.seccion('Para vos', App.caja(deVos.map(function (x) {
+        return App.fila({ marca: 'personas', titulo: x.p.nombre, sub: x.p.consigna !== x.p.nombre ? x.p.consigna : null,
           principal: h('button.btn.chico', { onclick: function () { copiar(x.p.nombre + '\n\n' + x.p.consigna); } }, 'Copiar') });
-      }), { cuenta: String(deVos.length), ayuda: 'Lo que tiene que hacer ' + (dueno || 'la persona') + ' (o terminar a mano): no se crea como tarea.' }));
+      })), { cuenta: String(deVos.length), ayuda: 'Lo que tiene que hacer ' + (dueno || 'la persona') + ' (o terminar a mano): no se crea como tarea.' }));
     }
     hj.cuerpo.appendChild(err);
 
@@ -115,9 +123,9 @@ App.ChatTareas = (function () {
           return api.post('/api/tareas', cuerpo).then(function () {
             f.hecha = true; hechas++; if (f.ahora) ahora++;
             f.el.classList.add('creada');
-            f.el.querySelector('.ct-cab').appendChild(h('span.insignia', 'Creada'));
-            f.el.querySelector('.ct-cuerpo').style.display = 'none';
-            f.el.querySelector('input[type=checkbox]').disabled = true;
+            f.estado.replaceWith(App.estado('creada'));
+            f.cuerpo.classList.add('oculto');
+            f.quitar.classList.add('oculto');
           }, function (e) { f.err.textContent = e.message; throw e; });
         });
       }, Promise.resolve());
