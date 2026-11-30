@@ -50,17 +50,6 @@
   .so-mac .hoja-cab h2 { text-align: center; padding-right: 21px; font-size: 13px; font-weight: 600; }
 
 }
-/* Ajustes › Actualizar, como «Actualización de software»: una caja con la versión (y los cambios), el botón ancho abajo */
-.act-ico { background: #0a84ff; }
-.act-ico svg { width: 16px; height: 16px; color: #fff; stroke-width: 2; }
-.act-boton { width: 100%; justify-content: center; height: 40px; margin-top: 12px; }
-.act-nota { margin: 8px 4px 0; }
-.act-pie { margin: 14px 4px 0; }
-.act-aviso { background: var(--panel); margin: 0 0 12px; }
-.act-salida summary { margin-top: 6px; cursor: pointer; color: var(--suave); }
-.act-salida pre { margin: 6px 0 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  font: 12px ui-monospace, Menlo, monospace; background: var(--panel-2); border-radius: var(--r-control); }
-
 /* grupos de filas (App.grupoForm) y filas de ajustes seguidas: cajas redondeadas con separadores finos */
 .gf-valor { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--suave); }
 .gf-valor .retrato-mini { width: 24px; height: 24px; border-radius: var(--r-chico); flex: none; }
@@ -69,8 +58,6 @@
 .gf-ruta { direction: rtl; text-align: left; }
 .gf-campo { border: 0; background: transparent; text-align: right; height: 30px; padding: 0 2px; color: var(--suave); }
 .gf-campo:focus { box-shadow: none; color: var(--texto); }
-.aj-cuerpo :has(> .renglon) { background: var(--panel); border-radius: var(--r-caja); padding: 0 14px; box-shadow: var(--anillo); }
-.aj-cuerpo .renglon { border-top-color: var(--separador); }
 
 /* ---------------- celular: iOS ---------------- */
 @media (max-width: 720px) {
@@ -119,7 +106,6 @@
   .hoja-pantalla.sale { position: absolute; inset: 0; z-index: 2; animation: hoja-sale var(--t-media) ease-in forwards; box-shadow: var(--sombra-alta); }
   .hoja-pila.revelando > .hoja-pantalla.debajo:nth-last-child(2) { display: flex; position: absolute; inset: 0; z-index: 0; }
   .hoja-pila.revelando > .hoja-pantalla:last-child { position: relative; z-index: 1; box-shadow: var(--sombra-alta); }
-  .hoja-ajustes .hoja-pantalla, .hoja-ajustes .hoja-cuerpo.empujada { background: var(--fondo); }
   .hoja-pie .btn { flex: 1 1 auto; height: 48px; border-radius: var(--r-caja); font-size: 15px; font-weight: 600; }
   .hoja-pie .btn.fantasma { flex: 0 1 auto; }
 

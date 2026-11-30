@@ -75,6 +75,62 @@ App.Ajustes = (function () {
     return salida;
   }
 
+  /* ---------------- el molde de todas las secciones ----------------
+     Cada sección es una columna de bloques separados 24 (bloques()): cajas de filas «título + bajada | control»
+     (grupo(), con App.ajuste), listas (App.caja con App.fila), conexiones (conexion()) y avisos (App.avisoCaja). La ayuda va
+     debajo de la caja. Lo usan también whatsapp.js, instagram.js, secretos.js, secretaria.js, celular.js y push.js. */
+  function bloques(hijos, clase) { return h('div.aj-bloques' + (clase ? '.' + clase : ''), hijos || null); }
+  /* una caja de ajustes: `filas` (App.ajuste), la ayuda debajo y, si hay, un título de grupo arriba (op: {accion, cuenta}) */
+  function grupo(titulo, filas, ayuda, op) {
+    var cuerpo = [h('div.aj-filas', filas), ayuda ? h('div.ayuda', ayuda) : null];
+    return titulo ? App.seccion(titulo, cuerpo, op) : h('div.aj-grupo', cuerpo);
+  }
+  /* lo mismo con una lista de filas (App.fila) en una caja */
+  function lista(titulo, filas, ayuda, op) {
+    var cuerpo = [App.caja(filas), ayuda ? h('div.ayuda', ayuda) : null];
+    return titulo ? App.seccion(titulo, cuerpo, op) : h('div.aj-grupo', cuerpo);
+  }
+  /* El estado de una conexión, el mismo en todas (WhatsApp, Instagram, secretos, celular, avisos):
+     'sin' → «Sin conectar» (neutra) · 'conectando' → «Conectando» (info, con giro) · 'conectado' → «Conectado» (ok) ·
+     'error' → en rojo, con `texto` corto («Clave rechazada»); el motivo largo va en la bajada de la fila. */
+  function estadoConexion(clave, texto) {
+    if (clave === 'conectando') return App.estado('trabajando', { texto: texto || 'Conectando' });
+    if (clave === 'conectado') return App.estado('listo', { texto: texto || 'Conectado' });
+    if (clave === 'error') return App.estado('fallo', { texto: texto || 'Falló' });
+    return App.estado(texto || 'Sin conectar');
+  }
+  /* Una conexión: una fila con su marca, el nombre, una bajada (el número, la cuenta o el motivo del error), la insignia de
+     estado, UNA acción a la vista (Conectar, Probar…) y lo demás en «⋯» (Cambiar, Desconectar, Borrar).
+     op: {icono, tono?, titulo, sub?, estado: clave de estadoConexion, textoEstado?, principal?: botón, mas?: ítems} */
+  function conexion(op) {
+    return App.fila({ marca: op.icono || 'enchufe', tono: op.tono, titulo: op.titulo, sub: op.sub || null, clase: 'aj-conexion',
+      estado: estadoConexion(op.estado, op.textoEstado), principal: op.principal || null, mas: op.mas && op.mas.filter(Boolean).length ? op.mas : null });
+  }
+  /* un botón chico de la fila; `relleno` para el verbo que hace falta («Conectar») */
+  function boton(texto, accion, relleno) { return h('button.btn.chico' + (relleno ? '.primario' : ''), { type: 'button', onclick: accion }, texto); }
+  /* Elegir entre más de cinco: un desplegable de verdad (un botón con lo elegido que abre la lista entera con App.menu; en
+     el celular, hoja de acciones), no un <select> del sistema. op: {opciones: [{valor, titulo}], valor, alCambiar(v),
+     etiqueta}. Devuelve el botón con .poner(v) y .valor(). */
+  function desplegable(op) {
+    var valor = op.valor, txt = h('span.aj-desplegable-txt');
+    var b = h('button.btn.chico.aj-desplegable', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': op.etiqueta || '', onclick: function () {
+      App.menu(b, op.opciones.map(function (o) {
+        return { texto: o.titulo, icono: o.valor === valor ? 'ok' : null, accion: function () {
+          if (o.valor === valor) return;
+          valor = o.valor; pintar();
+          if (op.alCambiar) op.alCambiar(valor);
+        } };
+      }));
+    } }, txt, App.icono('abajo'));
+    function pintar() { var o = op.opciones.filter(function (x) { return x.valor === valor; })[0]; txt.textContent = o ? o.titulo : String(valor || ''); }
+    pintar();
+    b.poner = function (v) { valor = v; pintar(); };
+    b.valor = function () { return valor; };
+    return b;
+  }
+  /* fuera de la ventana de Ajustes (una sección abierta en su propia hoja) el pie lleva «Listo»; adentro, nada */
+  function pieListo(hj, extra) { if (!hj.enVentana) App.add(hj.pie, extra || null, App.boton.listo(hj)); }
+
   /* «claude_ai_Gmail» → «Gmail»: el nombre del servidor como se lo dirías a alguien */
   function nombreServidor(n) {
     var t = String(n || '').replace(/^claude[_ .-]?ai[_ .-]+/i, '').replace(/^plugin_[^_]+_/, '').replace(/[_-]+/g, ' ').trim();
@@ -83,52 +139,85 @@ App.Ajustes = (function () {
 
   /* ---------------- reglas ---------------- */
   /* `crear` (opcional) reemplaza a App.hoja: la ventana de Ajustes lo usa para dibujar la sección adentro */
+  /* Se guarda solo, como el resto de Ajustes: cada regla al terminar de escribirla (al salir del campo) y al borrarla,
+     con «Deshacer». Una regla nueva vacía no se guarda hasta que tenga texto. */
   function reglas(crear) {
-    var hj = (crear || App.hoja)({ titulo: 'Reglas de la oficina', ancho: 580 });
-    var lista = h('div'), err = h('div.error-txt');
-    var filas = [];     // [{id, origen, txt}]
-    var guardar = h('button.btn.primario', { disabled: true, onclick: enviar }, 'Guardar');
-    var mas = h('button.btn.izq', { onclick: function () { agregar({ texto: '' }, true); } }, App.icono('mas'), 'Nueva regla');
-    App.add(hj.cuerpo, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } }, 'Valen para todos los agentes: se suman a sus instrucciones.'), lista, err);
-    App.add(hj.pie, mas, hj.enVentana ? null : App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
-    App.add(lista, App.cargando('Trayendo las reglas…'));
+    /* al salir de la sección (u otra sección, o cerrar Ajustes) con una regla a medio escribir, se guarda igual */
+    var hj = (crear || App.hoja)({ titulo: 'Reglas de la oficina', ancho: 580, alCerrar: function () { if (filas.length) guardar('Regla guardada.'); } });
+    var zona = bloques(), err = h('div.error-txt');
+    var filas = [];     // [{id, origen, txt, el}]
+    var guardadas = [];   // lo último guardado (para «Deshacer»)
+    var cola = Promise.resolve();
+    var nueva = h('button.btn', { type: 'button', onclick: function () { agregar({ texto: '' }, true); } }, App.icono('mas'), 'Nueva regla');
+    App.add(hj.cuerpo, zona, err);
+    pieListo(hj);
+    App.add(zona, App.cargando('Trayendo las reglas…'));
 
-    function vacia() {
-      if (!filas.length) lista.appendChild(h('div.vacio', 'Todavía no hay reglas. Por ejemplo: «No inventes datos: si falta algo, preguntalo».'));
-    }
-    function agregar(r, foco) {
-      var item = { id: r.id, origen: r.origen };
-      item.txt = h('textarea.campo', { rows: 2, maxlength: 600, placeholder: 'Una regla corta y concreta, en segunda persona.' });
-      item.txt.value = r.texto || '';
-      item.el = h('div.regla-fila', h('div.regla-cuerpo', item.txt, r.origen ? h('div.regla-cita', r.origen) : null),
-        h('button.btn.fantasma.icono', { title: 'Quitar', onclick: function () {
-          filas.splice(filas.indexOf(item), 1); item.el.remove(); vacia();
-        } }, App.icono('papelera')));
-      if (!filas.length) App.vaciar(lista);
-      filas.push(item); lista.appendChild(item.el);
-      if (filas.length >= MAX_REGLAS) mas.disabled = true;
-      if (foco) item.txt.focus();
-    }
-    function enviar() {
-      var rs = filas.map(function (f) {
+    function textoDe(rs) { return JSON.stringify(rs.map(function (r) { return r.texto; })); }
+    function actuales() {
+      return filas.map(function (f) {
         var o = { texto: f.txt.value.trim() };
         if (f.id) o.id = f.id;
         if (f.origen) o.origen = f.origen;
         return o;
       }).filter(function (o) { return o.texto; });
-      guardar.disabled = true; err.textContent = '';
-      put('/api/reglas', { reglas: rs }).then(function () {
-        hj.cerrar();
-        App.aviso(rs.length ? 'Reglas guardadas.' : 'Sin reglas.');
-      }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
+    }
+    /* guarda la lista entera (PUT /api/reglas) si cambió; `texto` es la tostada */
+    function guardar(texto) {
+      var rs = actuales();
+      if (textoDe(rs) === textoDe(guardadas)) return;
+      var antes = guardadas;
+      err.textContent = '';
+      cola = cola.then(function () {
+        return put('/api/reglas', { reglas: rs }).then(function (r) {
+          guardadas = r.reglas || rs;
+          App.guardado(texto, function () {
+            put('/api/reglas', { reglas: antes }).then(function (r2) { guardadas = r2.reglas || antes; pintar(guardadas); }).catch(App.fallo);
+          });
+        });
+      }).catch(function (e) { err.textContent = e.message; });
+    }
+    function crecer(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }   // el alto depende del texto
+    function fila(r) {
+      var item = { id: r.id, origen: r.origen };
+      item.txt = h('textarea.campo.aj-regla-txt', { rows: 1, maxlength: 600, placeholder: 'Una regla corta y concreta, en segunda persona.', 'aria-label': 'Regla' });
+      item.txt.value = r.texto || '';
+      item.txt.addEventListener('input', function () { crecer(item.txt); });
+      item.txt.addEventListener('change', function () { guardar('Regla guardada.'); });
+      var mas = App.botonMas([{ texto: 'Borrar la regla', icono: 'papelera', peligro: true, accion: function () {
+        filas.splice(filas.indexOf(item), 1); item.el.remove();
+        if (!filas.length) pintar([]);
+        guardar('Regla borrada.');
+      } }]);
+      item.el = h('div.aj-regla', h('div.aj-regla-cuerpo', item.txt, r.origen ? h('div.fila-sub.aj-regla-cita', r.origen) : null), mas);
+      return item;
+    }
+    function agregar(r, foco) {
+      if (filas.length >= MAX_REGLAS) return;
+      var caja = zona.querySelector('.caja');
+      if (!caja) { pintar([]); caja = zona.querySelector('.caja') || null; }
+      var item = fila(r);
+      filas.push(item);
+      if (caja) { var v = caja.querySelector('.aj-regla-vacia'); if (v) v.remove(); caja.appendChild(item.el); }
+      nueva.disabled = filas.length >= MAX_REGLAS;
+      requestAnimationFrame(function () { crecer(item.txt); });
+      if (foco) item.txt.focus();
+    }
+    function pintar(rs) {
+      filas = rs.map(fila);
+      var cuerpo = filas.length ? filas.map(function (f) { return f.el; })
+        : [h('div.aj-regla-vacia', App.vacio('regla', 'Todavía no hay reglas', 'Por ejemplo: «No inventes datos: si falta algo, preguntalo».'))];
+      App.add(App.vaciar(zona),
+        lista(null, cuerpo, 'Valen para todos los agentes: se suman a sus instrucciones. Se guardan solas al terminar de escribir cada una.'),
+        h('div', nueva));
+      nueva.disabled = filas.length >= MAX_REGLAS;
+      requestAnimationFrame(function () { filas.forEach(function (f) { crecer(f.txt); }); });
     }
 
     api().get('/api/reglas').then(function (r) {
-      App.vaciar(lista);
-      (r.reglas || []).forEach(function (x) { agregar(x); });
-      vacia();
-      guardar.disabled = false;
-    }).catch(function (e) { App.vaciar(lista).appendChild(h('div.error-txt', e.message)); });
+      guardadas = r.reglas || [];
+      pintar(guardadas);
+    }).catch(function (e) { App.vaciar(zona).appendChild(App.avisoCaja('error', e.message)); });
   }
 
   /* ---------------- conectores ----------------
@@ -136,15 +225,14 @@ App.Ajustes = (function () {
      si se elige por agente, qué usa cada uno. Todo se guarda al tocarlo (con «Deshacer»). */
   function conectores(crear) {
     var vivo = true, reloj = null;
-    var actualizar = h('button.btn.chico', { onclick: refrescar }, App.icono('recargar'), 'Actualizar');
-    var hj = crear({ titulo: 'Conectores', ancho: 760, acciones: [actualizar], alCerrar: function () { vivo = false; clearTimeout(reloj); } });
-    App.add(hj.cuerpo, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude. Lo que elijas acá vale cuando vuelvas a Claude Code.'));
-    var cont = h('div'), err = h('div.error-txt');
+    /* «Actualizar» va en el título de la lista de conectores: el mismo lugar en la compu y en el celular */
+    var actualizar = h('button.btn.chico', { type: 'button', onclick: refrescar }, App.icono('recargar'), 'Actualizar');
+    var hj = crear({ titulo: 'Conectores', ancho: 760, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
+    var cont = bloques(), err = h('div.error-txt');
     var datos = null;
     var cola = Promise.resolve();   // los guardados de a uno: cada uno parte de lo que quedó guardado
-    App.add(hj.cuerpo, cont, err);
-    /* en una ventana suelta (no en Ajustes) no hay cabecera de sección: «Actualizar» va en el pie */
-    if (!hj.enVentana) App.add(hj.pie, actualizar, App.boton.listo(hj));
+    App.add(hj.cuerpo, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude. Lo que elijas acá vale cuando vuelvas a Claude Code.'), cont, err);
+    pieListo(hj);
     App.add(cont, App.cargando('Trayendo los conectores…'));
 
     function cargar() {
@@ -155,7 +243,7 @@ App.Ajustes = (function () {
         // mientras detecta, se vuelve a preguntar cada 2 s
         clearTimeout(reloj);
         if (r.detectando) reloj = setTimeout(function () { if (vivo) cargar(); }, 2000);
-      }).catch(function (e) { if (vivo) App.vaciar(cont).appendChild(h('div.error-txt', e.message)); });
+      }).catch(function (e) { if (vivo) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
     }
     function refrescar() {
       actualizar.disabled = true; err.textContent = '';
@@ -176,33 +264,34 @@ App.Ajustes = (function () {
       var l = delTipo(s, 'leer').length, a = delTipo(s, 'actuar').length;
       return [l ? l + ' para leer' : null, a ? a + ' para actuar' : null].filter(Boolean).join(' · ') || 'Sin herramientas';
     }
+    /* un conector: la fila (nombre, cuántas herramientas, estado si no anda) que se abre para ver sus herramientas */
     function filaServidor(s) {
       var tools = s.herramientas || [];
-      return h('details.cx-fila' + (s.disponible ? '' : '.no'),
-        h('summary',
-          h('span.cx-nom', nombreServidor(s.nombre)),
-          s.disponible ? null : h('span.insignia', s.estado === 'needs-auth' ? 'Falta autorizar' : 'No disponible'),
-          h('span.cx-resumen', s.disponible ? resumen(s) : 'Conectalo en claude.ai')),
-        tools.length ? h('div.cx-herr', tools.map(function (t) { return h('span', insigniaTipo(t.tipo), t.corto); })) : null);
+      return h('details.aj-cx',
+        h('summary.fila', h('span.fila-marca.ico', App.icono('enchufe')),
+          h('div.fila-txt', h('div.fila-tit', nombreServidor(s.nombre)), h('div.fila-sub', s.disponible ? resumen(s) : 'Conectalo en claude.ai')),
+          h('div.fila-der', s.disponible ? null : estadoConexion('error', s.estado === 'needs-auth' ? 'Falta autorizar' : 'No disponible'),
+            tools.length ? h('span.fila-flecha', App.icono('abajo')) : null)),
+        tools.length ? h('div.cx-herr.aj-cx-herr', tools.map(function (t) { return h('span', insigniaTipo(t.tipo), t.corto); })) : null);
     }
 
     function pintar() {
       App.vaciar(cont);
       var servs = (datos && datos.servidores) || [];
-      if (datos.detectando) {
-        cont.appendChild(h('div.ayuda.cx-estado', 'Mirando qué conectores tenés en claude.ai… puede tardar un minuto. Mientras tanto ves lo último que se detectó.'));
-      } else if (datos.detectado) {
-        cont.appendChild(h('div.ayuda.cx-estado', 'Detectado ' + App.hace(datos.detectado) + '.'));
-      }
+      var cuando = datos.detectando ? 'Mirando qué conectores tenés en claude.ai… puede tardar un minuto. Mientras tanto ves lo último que se detectó.'
+        : datos.detectado ? 'Detectado ' + App.hace(datos.detectado) + '.' : '';
       var disp = servs.filter(function (s) { return s.disponible; });
       var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
       if (!servs.length) {
-        if (!datos.detectando) cont.appendChild(App.vacio('enchufe', 'No se detectó ningún conector', 'Conectalos en claude.ai y tocá «Actualizar».'));
+        if (datos.detectando) cont.appendChild(App.avisoCaja('info', cuando, { giro: true }));
+        else cont.appendChild(App.vacio('enchufe', 'No se detectó ningún conector', 'Conectalos en claude.ai y tocá «Actualizar».', [actualizar]));
         return;
       }
+      if (datos.detectando) cont.appendChild(App.avisoCaja('info', cuando, { giro: true }));
       if (disp.length && agentes.length) cont.appendChild(eleccionAcceso());
-      cont.appendChild(App.seccion('Conectores detectados', h('div.cx-lista', servs.map(filaServidor)),
-        { ayuda: 'Leer son las herramientas que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.' }));
+      cont.appendChild(App.seccion('Conectores detectados', [h('div.caja', servs.map(filaServidor)),
+        h('div.ayuda', (datos.detectado && !datos.detectando ? cuando + ' ' : '') + 'Leer son las herramientas que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')],
+        { accion: actualizar }));
       if (!disp.length || !agentes.length || modoAcceso() === 'todos') return;
       var cab1 = h('tr', h('th', 'Agente'), disp.map(function (s) { return h('th', { colspan: 2 }, nombreServidor(s.nombre)); }));
       var cab2 = h('tr.cx-sub', h('th'), disp.map(function () { return [h('th', 'Leer'), h('th', 'Actuar')]; }));
@@ -248,7 +337,7 @@ App.Ajustes = (function () {
     function celda(a, s, tipo) {
       var todas = delTipo(s, tipo);
       var td = h('td');
-      if (!todas.length) { td.appendChild(h('span', { style: { color: 'var(--tenue)' } }, '–')); return td; }
+      if (!todas.length) { td.appendChild(h('span.tenue', '–')); return td; }
       var asig = asignado(a, s), lista = (asig[tipo] || []);
       var tiene = todas.filter(function (n) { return lista.indexOf(n) >= 0; }).length;
       var ck = h('input', { type: 'checkbox', title: (tipo === 'leer' ? 'Puede leer con ' : 'Puede actuar con ') + nombreServidor(s.nombre) });
@@ -313,6 +402,9 @@ App.Ajustes = (function () {
     { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
       insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
+    /* los avisos push de este teléfono (push.js): solo donde se pueden recibir (la oficina instalada en el celular) */
+    { id: 'avisos', grupo: 'app', texto: 'Avisos', icono: 'campana', visible: function () { return !!(App.Push && App.Push.disponible && App.Push.disponible()); },
+      nota: function () { return App.Push.nota(); }, pintar: function (c) { App.Push.pintar(c); } },
     /* redes: las cuentas que la oficina lee (WhatsApp por QR; Instagram por Apify) */
     { id: 'whatsapp', grupo: 'redes', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
     { id: 'instagram', grupo: 'redes', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
@@ -325,7 +417,8 @@ App.Ajustes = (function () {
     { clave: 'internos', titulo: 'Tareas de fondo', bajada: 'Borradores de agentes nuevos, fichas e imágenes de la biblioteca y resúmenes de reuniones.' },
   ];
   /* qué modelo usa cada proceso no-agente; vale desde la próxima corrida */
-  function cuerpoModelos(hj, err) {
+  function cuerpoModelos(err) {
+    var filas = [];
     var actual = Object.assign({}, (App.E.estado && App.E.estado.modelos) || {});
     function titulo(v) { var m = (App.MODELOS || []).filter(function (x) { return x.valor === v; })[0]; return m ? m.titulo : v; }
     PROCESOS.forEach(function (p) {
@@ -342,13 +435,14 @@ App.Ajustes = (function () {
           if (!silencioso) App.guardado(p2.titulo + ': ' + titulo(v) + '.', antes ? function () { el.poner(antes); poner(p2, antes, true); } : null);
         }).catch(function (e) { err.textContent = e.message; el.poner(actual[p2.clave]); });
       }
-      hj.cuerpo.appendChild(App.ajuste(p.titulo, p.bajada, el));
+      filas.push(App.ajuste(p.titulo, p.bajada, el));
     });
+    return filas;
   }
 
   /* esfuerzo y opciones de consumo por defecto para todo lo que usa la IA (charlas, reuniones, tareas, flujos, consultas).
      El esfuerzo de un agente (su ficha) le gana, y cada charla o reunión nueva puede cambiarlos para sí. */
-  function cuerpoConsumo(hj, err) {
+  function cuerpoConsumo(err) {
     /* guarda varias claves juntas (el nivel de ahorro fija cuatro); deshacer vuelve a las de antes */
     function guardar(cambios, texto) {
       var ia = App.iaApp(), antes = {};
@@ -366,7 +460,8 @@ App.Ajustes = (function () {
       opciones: App.ESFUERZOS.map(function (m) { return { valor: m.valor, titulo: m.titulo, sub: m.sub, aparte: m.valor === '' }; }),
       alCambiar: function (v) { uno('esfuerzo', v, 'Esfuerzo: ' + App.tituloEsfuerzo(v)); } });
     /* un nivel de ahorro en vez de cuatro decisiones; el detalle queda plegado para quien quiera elegir cada una */
-    var detalle = h('details.avanzado.consumo-detalle', h('summary', 'Elegir cada opción por separado'));
+    var filasDetalle = h('div.aj-filas');
+    var detalle = h('details.aj-detalle', h('summary', 'Elegir cada opción por separado'), filasDetalle);
     var ahorro = App.controlAhorro(App.ahorroDe(ia), function (a) {
       var nivel = App.AHORROS.filter(function (x) { return x.valor === a; })[0];
       if (nivel) guardar(nivel.ia, 'Ahorro de tokens: ' + nivel.titulo.toLowerCase());
@@ -375,7 +470,7 @@ App.Ajustes = (function () {
     App.OPCIONES_IA.forEach(function (o) {
       var el = App.controlOpcionIA(o, ia[o.clave], function (v) { uno(o.clave, v, o.titulo + ': ' + App.tituloOpcionIA(o, v)); });
       controles.push({ clave: o.clave, el: el });
-      detalle.appendChild(App.ajuste(o.titulo, o.sub, el));
+      filasDetalle.appendChild(App.ajuste(o.titulo, o.sub, el));
     });
     if (App.ahorroDe(ia) === 'medida') detalle.open = true;
     function sincronizar() {
@@ -384,23 +479,18 @@ App.Ajustes = (function () {
       ahorro.poner(App.ahorroDe(x));
       controles.forEach(function (c) { c.el.poner(x[c.clave]); });
     }
-    App.add(hj.cuerpo,
+    return [grupo('Consumo', [
       App.ajuste('Esfuerzo', 'Cuánto piensa antes de responder. Lo que piensa se cobra como texto escrito: para el día a día, Bajo o Medio alcanza.', esf),
-      App.ajuste('Ahorro de tokens', 'Cuánto contexto lee y cuántas herramientas tiene a mano en cada paso. Más ahorro, menos gasto, pero sabe y puede hacer menos sin que se lo pidas.', ahorro),
-      detalle);
+      App.ajuste('Ahorro de tokens', 'Cuánto contexto lee y cuántas herramientas tiene a mano en cada paso. Más ahorro, menos gasto, pero sabe y puede hacer menos sin que se lo pidas.', ahorro)]), detalle];
   }
 
   /* la sección junta las dos cosas: qué modelo usa cada proceso y cuánto gasta la IA (son todo preferencias de IA de la app) */
   function iaAjustes(crear) {
     var hj = crear({ titulo: 'Modelos y consumo' });
     var err = h('div.error-txt');
-    App.add(hj.cuerpo, h('div.ayuda', { style: { marginTop: 0 } },
-      'Qué modelo usa cada parte de la app y cuánto gasta la IA. Vale para todas tus oficinas; el modelo y el esfuerzo de cada agente se eligen en su ficha, y cada charla o reunión nueva lo puede cambiar para sí.'));
-    App.add(hj.cuerpo, h('div.aj-subtit', 'Modelos'));
-    cuerpoModelos(hj, err);
-    App.add(hj.cuerpo, h('div.aj-subtit', 'Consumo'));
-    cuerpoConsumo(hj, err);
-    hj.cuerpo.appendChild(err);
+    App.add(hj.cuerpo,
+      grupo('Modelos', cuerpoModelos(err), 'Qué modelo usa cada parte de la app y cuánto gasta la IA. Vale para todas tus oficinas; el modelo y el esfuerzo de cada agente se eligen en su ficha, y cada charla o reunión nueva lo puede cambiar para sí.'),
+      cuerpoConsumo(err), err);
   }
 
   /* ---------------- motor de agentes (docs/plan-motores.md) ----------------
@@ -412,9 +502,10 @@ App.Ajustes = (function () {
     var err = h('div.error-txt');
     var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelos: {}, secreto: 'openrouter', url: '' });
     var precios = {};
-    var estado = h('div.ayuda');
-    var instalar = h('div');
-    var detalle = h('div');
+    var INTRO_MOTOR = 'Vale para todas tus oficinas desde la próxima corrida; lo que ya está corriendo termina con el de antes.';
+    var estado = h('div.aj-grupo.aj-motor-estado', h('div.ayuda', INTRO_MOTOR));
+    var instalar = h('div.aj-grupo');
+    var detalle = bloques();
     var sondeo = null;
     function guardar(cambios, texto) {
       err.textContent = '';
@@ -434,10 +525,12 @@ App.Ajustes = (function () {
         (r.niveles || []).forEach(function (n) { precios[n.nivel] = n; });
         if (App.E) App.E.motorNiveles = r.niveles || [];
         Object.keys(notasNivel).forEach(function (k) { notasNivel[k](); });
-        estado.textContent = m.tipo !== 'opencode' ? (r.claude && r.claude.instalado ? 'Los agentes corren con Claude Code y tu suscripción.' : 'No encontré Claude Code en esta compu.')
+        var txt = m.tipo !== 'opencode' ? (r.claude && r.claude.instalado ? 'Los agentes corren con Claude Code y tu suscripción.' : 'No encontré Claude Code en esta compu.')
           : oc.listo ? (oc.instalacion && oc.instalacion.instalado && /[\\/]opencode[\\/]bin[\\/]/.test(oc.binario || '') ? 'OpenCode ' + oc.instalacion.version + ' (el de la app) listo.' : 'OpenCode listo (' + oc.binario + ').') + ' Usá «Probar» para ver que la clave y el modelo andan.'
           : (oc.falta || 'Falta configurar OpenCode.');
-        estado.classList.toggle('error-txt', m.tipo === 'opencode' && !oc.listo);
+        var falta = m.tipo === 'opencode' ? !oc.listo : !(r.claude && r.claude.instalado);
+        /* lo que falta es una advertencia (no un error): en caja; si está todo bien, una línea de ayuda */
+        App.add(App.vaciar(estado), falta ? [App.avisoCaja('aviso', txt), h('div.ayuda', INTRO_MOTOR)] : h('div.ayuda', txt + ' ' + INTRO_MOTOR));
         pintarInstalar(oc);
       }).catch(function () {});
     }
@@ -448,20 +541,20 @@ App.Ajustes = (function () {
       if (m.tipo !== 'opencode' || !ins) return;
       clearTimeout(sondeo);
       if (ins.instalando) {
-        App.add(instalar, h('div.ayuda', 'Bajando OpenCode ' + ins.version + '… ' + Math.round((ins.progreso || 0) * 100) + '%'));
+        App.add(instalar, App.avisoCaja('info', 'Bajando OpenCode ' + ins.version + '… ' + Math.round((ins.progreso || 0) * 100) + '%', { giro: true }));
         sondeo = setTimeout(refrescar, 1000);
         return;
       }
-      if (ins.error) App.add(instalar, h('div.error-txt', 'No se pudo instalar: ' + ins.error));
+      if (ins.error) App.add(instalar, App.avisoCaja('error', 'No se pudo instalar: ' + ins.error));
       if (ins.instalado) return;
-      if (!ins.soportada) { if (!oc.binario) App.add(instalar, h('div.ayuda', 'OpenCode no tiene versión para esta compu: instalalo a mano y decile a la app dónde está.')); return; }
+      if (!ins.soportada) { if (!oc.binario) App.add(instalar, App.avisoCaja('aviso', 'OpenCode no tiene versión para esta compu: instalalo a mano y decile a la app dónde está.')); return; }
       var b = h('button.btn.primario.chico', { type: 'button', onclick: function () {
         b.disabled = true;
         api().post('/api/motor/instalar', {}).then(function (r) { pintarInstalar(r.opencode || {}); }).catch(function (e) { err.textContent = e.message; b.disabled = false; });
       } }, 'Instalar OpenCode ' + ins.version);
-      App.add(instalar, App.ajuste(oc.binario ? 'OpenCode de la app' : 'Instalar OpenCode',
+      App.add(instalar, h('div.aj-filas', App.ajuste(oc.binario ? 'OpenCode de la app' : 'Instalar OpenCode',
         oc.binario ? 'Usás el OpenCode de tu compu. La app puede instalar el suyo (la versión probada con la oficina, ~80 MB), que queda aparte y se usa en su lugar.'
-          : 'La app baja la versión probada con la oficina (~80 MB, una sola vez) y la guarda en su carpeta. No hace falta la terminal.', b));
+          : 'La app baja la versión probada con la oficina (~80 MB, una sola vez) y la guarda en su carpeta. No hace falta la terminal.', b)));
     }
     var tipo = App.elegir({ forma: 'lista', etiqueta: 'Motor', valor: m.tipo, opciones: [
       { valor: 'claude-code', titulo: 'Claude Code', sub: 'Con tu suscripción de Claude. Tiene todo: conectores de claude.ai, tus skills y MCP, el medidor del plan.' },
@@ -499,39 +592,47 @@ App.Ajustes = (function () {
       { valor: 'claude-opus-5-5', titulo: 'Opus 5.5' }, { valor: 'claude-fable-5-2', titulo: 'Fable 5.2' },
     ];
     var OTRO = '__otro__';
+    /* el desplegable: un botón con el modelo elegido que abre la lista entera (App.menu: en el celular, hoja de acciones) */
     function campoNivelClaude(n) {
       var actual = (m.claude || {})[n.nivel] || CLAUDE_POR_DEFECTO[n.nivel];
-      var conocido = MODELOS_CLAUDE.some(function (x) { return x.valor === actual; });
-      var sel = h('select.campo', { 'aria-label': n.titulo + ': modelo de Claude' },
-        MODELOS_CLAUDE.map(function (x) { return h('option', { value: x.valor, selected: x.valor === actual }, x.titulo); }),
-        h('option', { value: OTRO, selected: !conocido }, 'Otro…'));
-      var otro = h('input.campo', { value: conocido ? '' : actual, placeholder: 'claude-…', spellcheck: 'false', autocomplete: 'off',
-        'aria-label': n.titulo + ': id del modelo', style: { marginTop: '6px' } });
-      otro.hidden = conocido;
-      function guardarValor(v) {
-        var c = { claude: {} }; c.claude[n.nivel] = v || CLAUDE_POR_DEFECTO[n.nivel];
-        guardar(c, n.titulo + ': ' + c.claude[n.nivel]);
+      var enOtro = !MODELOS_CLAUDE.some(function (x) { return x.valor === actual; });
+      var txt = h('span.aj-desplegable-txt');
+      var sel = h('button.btn.chico.aj-desplegable', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': n.titulo + ': modelo de Claude',
+        onclick: function () {
+          App.menu(sel, MODELOS_CLAUDE.map(function (x) {
+            return { texto: x.titulo, icono: !enOtro && x.valor === actual ? 'ok' : null, accion: function () { enOtro = false; otro.hidden = true; poner(x.valor); } };
+          }).concat(['-', { texto: 'Otro…', icono: enOtro ? 'ok' : null, nota: 'escribir el id', accion: function () {
+            enOtro = true; pintarSel(); otro.hidden = false; otro.focus();
+          } }]));
+        } }, txt, App.icono('abajo'));
+      var otro = h('input.campo.aj-modelo-otro', { value: enOtro ? actual : '', placeholder: 'claude-…', spellcheck: 'false', autocomplete: 'off',
+        'aria-label': n.titulo + ': id del modelo' });
+      otro.hidden = !enOtro;
+      function pintarSel() {
+        var x = MODELOS_CLAUDE.filter(function (y) { return y.valor === actual; })[0];
+        txt.textContent = enOtro ? 'Otro…' : x ? x.titulo : actual;
       }
-      sel.addEventListener('change', function () {
-        otro.hidden = sel.value !== OTRO;
-        if (sel.value === OTRO) { otro.focus(); if (otro.value.trim()) guardarValor(otro.value.trim()); return; }
-        guardarValor(sel.value);
-      });
-      otro.addEventListener('change', function () { if (otro.value.trim()) guardarValor(otro.value.trim()); });
-      return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), h('div', sel, otro));
+      function poner(v) {
+        actual = v || CLAUDE_POR_DEFECTO[n.nivel]; pintarSel();
+        var c = { claude: {} }; c.claude[n.nivel] = actual;
+        guardar(c, n.titulo + ': ' + actual);
+      }
+      otro.addEventListener('change', function () { if (otro.value.trim()) poner(otro.value.trim()); });
+      pintarSel();
+      return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), h('div.aj-modelo', sel, otro));
     }
     function campoNivel(n) {
       var i = h('input.campo', { value: (m.modelos || {})[n.nivel] || '', placeholder: 'proveedor/modelo', spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos' });
       i.addEventListener('focus', cargarLista);
       i.addEventListener('change', function () { var c = { modelos: {} }; c.modelos[n.nivel] = i.value.trim(); guardar(c, n.titulo + ': ' + (App.modeloCorto ? App.modeloCorto(i.value.trim()) : i.value.trim())); });
-      var nota = h('div.ajuste-ayuda');
+      var nota = h('span.aj-nota-nivel');
       notasNivel[n.nivel] = function () {
         var x = precios[n.nivel];
         nota.textContent = x && x.precio ? 'US$' + x.precio.entrada.toFixed(2) + ' entrada · US$' + x.precio.salida.toFixed(2) + ' salida, por millón de tokens' + (x.contexto ? ' · ventana de ' + Math.round(x.contexto / 1000) + ' mil' : '') + '.'
           : m.proveedor === 'openrouter' ? 'No encontré ese modelo en OpenRouter.' : '';
       };
       notasNivel[n.nivel]();
-      return App.ajuste(n.titulo, h('span', n.bajada, nota), i);
+      return App.ajuste(n.titulo, h('span', n.bajada, ' ', nota), i);
     }
     function campo(clave, ph, ayuda) {
       var i = h('input.campo', { value: m[clave] || '', placeholder: ph, spellcheck: 'false', autocomplete: 'off' });
@@ -541,22 +642,18 @@ App.Ajustes = (function () {
     function pintarDetalle() {
       detalle.textContent = '';
       if (m.tipo !== 'opencode') {
-        App.add(detalle, h('div.aj-subtit', 'Modelos'),
-          h('div.ayuda', { style: { marginTop: 0 } }, 'Qué modelo de Claude usa cada nivel. «Por defecto» es el que tengas elegido en tu Claude Code.'));
-        NIVELES_MOTOR.forEach(function (n) { App.add(detalle, campoNivelClaude(n)); });
+        App.add(detalle, grupo('Modelos', NIVELES_MOTOR.map(campoNivelClaude), 'Qué modelo de Claude usa cada nivel. «Por defecto» es el que tengas elegido en tu Claude Code.'));
         return;
       }
+      /* dos proveedores con nombre propio (no un sí o no): control partido */
       var prov = App.elegir({ forma: 'segmento', etiqueta: 'Proveedor', valor: m.proveedor, opciones: [
         { valor: 'openrouter', titulo: 'OpenRouter' }, { valor: 'openai', titulo: 'Compatible con OpenAI' }],
         alCambiar: function (v) { guardar({ proveedor: v }, 'Proveedor: ' + (v === 'openrouter' ? 'OpenRouter' : 'compatible con OpenAI')).then(pintarDetalle); } });
-      App.add(detalle, App.ajuste('Proveedor', 'OpenRouter da cientos de modelos con una sola clave. «Compatible con OpenAI» sirve para OpenAI, Groq, un Ollama local y cualquiera que hable igual.', prov));
-      if (m.proveedor === 'openai') App.add(detalle, campo('url', 'https://api.openai.com/v1', ['Dirección', 'La URL base de la API (termina en /v1).']));
-      App.add(detalle, h('div.aj-subtit', 'Modelos'), lista);
-      NIVELES_MOTOR.forEach(function (n) { App.add(detalle, campoNivel(n)); });
-      App.add(detalle, h('div.aj-subtit', 'Conexión'),
-        campo('secreto', 'openrouter', ['Clave', 'El nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo). La clave nunca se muestra ni la ven los agentes.']),
-        campo('bin', 'el de la app', ['Dónde está OpenCode', 'Vacío: el que instaló la app y, si no hay, el de tu compu. Solo para usar otro.']));
-      var resultado = h('div.ayuda');
+      App.add(detalle,
+        grupo(null, [App.ajuste('Proveedor', null, prov), m.proveedor === 'openai' ? campo('url', 'https://api.openai.com/v1', ['Dirección', 'La URL base de la API (termina en /v1).']) : null],
+          'OpenRouter da cientos de modelos con una sola clave. «Compatible con OpenAI» sirve para OpenAI, Groq, un Ollama local y cualquiera que hable igual.'),
+        grupo('Modelos', [lista].concat(NIVELES_MOTOR.map(campoNivel))));
+      var resultado = h('div.ayuda.aj-probar-res');
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
         probar.disabled = true; resultado.textContent = 'Probando los tres modelos…';
         api().post('/api/motor/probar', {}).then(function (r) {
@@ -566,12 +663,14 @@ App.Ajustes = (function () {
             resultado.appendChild(h('div' + (x.ok ? '' : '.error-txt'), t));
           });
         }).catch(function (e) { resultado.textContent = e.message; }).then(function () { probar.disabled = false; });
-      } }, 'Probar los modelos');
-      App.add(detalle, h('div', { style: { marginTop: '8px' } }, probar), resultado);
+      } }, 'Probar');
+      App.add(detalle, App.seccion('Conexión', [h('div.aj-filas',
+        campo('secreto', 'openrouter', ['Clave', 'El nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo). La clave nunca se muestra ni la ven los agentes.']),
+        campo('bin', 'el de la app', ['Dónde está OpenCode', 'Vacío: el que instaló la app y, si no hay, el de tu compu. Solo para usar otro.'])), resultado], { accion: probar }));
     }
     App.add(hj.cuerpo,
-      h('div.ayuda', { style: { marginTop: 0 } }, 'Quién corre a tus agentes. Vale para todas tus oficinas desde la próxima corrida; lo que ya está corriendo termina con el de antes.'),
-      tipo, estado, instalar, detalle, err);
+      h('div.aj-grupo', tipo, estado),
+      instalar, detalle, err);
     pintarDetalle();
     refrescar();
   }
@@ -622,10 +721,8 @@ App.Ajustes = (function () {
     var hj = crear({ titulo: 'Skills y MCP' });
     App.add(hj.cuerpo, App.notaSoloClaude('Son las skills y los MCP instalados en tu Claude Code. Con OpenCode los agentes usan solo las skills propias de la oficina.'));
     var err = h('div.error-txt');
-    var zona = h('div', App.cargando('Trayendo lo que tenés en Claude Code…'));
-    App.add(hj.cuerpo,
-      h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } }, 'Lo que habilites acá es lo único que pueden usar los agentes de esta oficina. En la ficha de cada agente (Permisos) podés acotarlo más.'),
-      zona, err);
+    var zona = h('div.aj-grupo', App.cargando('Trayendo lo que tenés en Claude Code…'));
+    App.add(hj.cuerpo, zona, err);
     var cola = Promise.resolve();
     function guardar(clave, v, el, antes) {
       var cuerpo = {}; cuerpo[clave] = v;
@@ -656,11 +753,12 @@ App.Ajustes = (function () {
     ]).then(function (rs) {
       App.vaciar(zona);
       var cx = (rs[1].servidores || []).map(function (s) { return { valor: s.nombre, titulo: nombreServidor(s.nombre), sub: s.disponible ? '' : 'No disponible · conectalo en claude.ai' }; });
-      App.add(zona,
+      App.add(zona, h('div.aj-filas',
         fila('skills', opcionesNombres(rs[0].skills), 'No encontré skills instaladas en tu Claude Code.'),
         fila('mcp', opcionesNombres(rs[0].mcp).map(function (o) { o.titulo = nombreServidor(o.sub.replace(/^plugin:[^:]+:/, '')); return o; }),
           'Todavía no vi servidores MCP de tu Claude Code. Aparecen después de la primera charla con un agente.'),
-        fila('conectores', cx, rs[1].detectando ? 'Mirando tus conectores de claude.ai…' : 'No hay conectores detectados. Actualizá la lista en Ajustes › Conectores.'));
+        fila('conectores', cx, rs[1].detectando ? 'Mirando tus conectores de claude.ai…' : 'No hay conectores detectados. Actualizá la lista en Ajustes › Conectores.')),
+        h('div.ayuda', 'Lo que habilites acá es lo único que pueden usar los agentes de esta oficina. En la ficha de cada agente (Permisos) podés acotarlo más.'));
     });
   }
 
@@ -693,17 +791,21 @@ App.Ajustes = (function () {
   };
   function carpetasTrabajo(crear) {
     var hj = crear({ titulo: 'Carpetas de trabajo' });
-    var lista = h('div'), err = h('div.error-txt');
-    App.add(hj.cuerpo,
-      h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
-        'Carpetas de tu compu donde los agentes trabajan (un proyecto de código, por ejemplo) y desde donde la app te muestra lo que hacen: imágenes, páginas y archivos. No se suman a la Biblioteca.'),
-      lista, err,
-      h('div', { style: { marginTop: '12px' } }, h('button.btn', { onclick: function () { App.agregarCarpetaTrabajo().then(function (c) { if (c) pintar(); }); } }, App.icono('mas'), 'Agregar carpeta…')));
+    var zona = bloques(), err = h('div.error-txt');
+    var agregar = h('button.btn', { type: 'button', onclick: function () { App.agregarCarpetaTrabajo().then(function (c) { if (c) pintar(); }); } }, App.icono('mas'), 'Agregar carpeta…');
+    var AYUDA = 'Carpetas de tu compu donde los agentes trabajan (un proyecto de código, por ejemplo) y desde donde la app te muestra lo que hacen: imágenes, páginas y archivos. No se suman a la Biblioteca.';
+    App.add(hj.cuerpo, zona, err);
     function cambiar(c, valor) {
       var alcance = !valor.length || valor.indexOf(TODA) >= 0 ? 'oficina' : { agentes: valor };
+      var antes = c.alcance || 'oficina';
       err.textContent = '';
       return api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: alcance })
-        .then(function () { return App.recargarOficina(); }).then(pintar)
+        .then(function () { return App.recargarOficina(); }).then(function () {
+          pintar();
+          App.guardado('Guardado: ' + (alcance === 'oficina' ? 'trabajan todos' : 'trabajan ' + valor.length + (valor.length === 1 ? ' agente' : ' agentes')) + '.', function () {
+            api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: antes }).then(function () { return App.recargarOficina(); }).then(pintar).catch(App.fallo);
+          });
+        })
         .catch(function (e) { err.textContent = e.message; pintar(); });
     }
     function quitar(c) {
@@ -712,9 +814,11 @@ App.Ajustes = (function () {
         api().del('/api/carpetas-trabajo/' + encodeURIComponent(c.id)).then(function () { return App.recargarOficina(); }).then(pintar).catch(App.fallo);
       });
     }
-    function fila(c) {
+    /* quién trabaja ahí: una pantalla de adentro (en la compu, una hoja encima) con los agentes; se guarda al tocar */
+    function elegirQuien(c) {
       var al = c.alcance, actual = al && al.agentes ? al.agentes.slice() : [TODA];
       var ags = (App.E.oficina && App.E.oficina.agentes) || [];
+      var hp = App.empujar(hj, { titulo: 'Quién trabaja en ' + App.humano.carpeta(c.ruta), ancho: 520 });
       var quien = App.elegir({ etiqueta: 'Quién trabaja ahí', forma: 'chips', multiple: true, valor: actual,
         opciones: [{ valor: TODA, titulo: 'Todos' }].concat(ags.map(function (a) { return { valor: a.id, titulo: a.nombre, retrato: a }; })),
         alCambiar: function (v) {
@@ -724,22 +828,25 @@ App.Ajustes = (function () {
           quien.poner(actual);
           cambiar(c, actual);
         } });
-      var falta = c.existe === false ? h('span', { style: { color: 'var(--peligro)' } }, ' · no se encuentra') : null;
-      return h('div.ajuste', { style: { display: 'block' } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-          App.icono('carpeta'), h('div.ajuste-tit', { style: { flex: 1 }, title: c.ruta }, App.humano.carpeta(c.ruta), falta),
-          App.nativo.hay ? h('button.btn.chico.fantasma', { title: 'Mostrar en el Finder', onclick: function () { App.nativo.revelar(c.ruta); } }, App.icono('abrir')) : null,
-          h('button.btn.chico.fantasma', { onclick: function () { quitar(c); } }, 'Quitar')),
-        h('div.ajuste-ayuda', { style: { margin: '6px 0' } }, al && al.departamentos ? 'Quién trabaja ahí: ' + quienesDe(c) : 'Quién trabaja ahí'),
-        quien);
+      App.add(hp.cuerpo, h('div.aj-grupo', quien, h('div.ayuda', al && al.departamentos ? 'Hoy: ' + quienesDe(c) + '. ' : '', 'Se guarda al tocar.')));
+      App.add(hp.pie, App.boton.listo(hp));
+    }
+    function fila(c) {
+      return App.fila({ marca: 'carpeta', titulo: App.humano.carpeta(c.ruta), title: c.ruta, sub: 'Trabajan: ' + quienesDe(c),
+        estado: c.existe === false ? estadoConexion('error', 'No se encuentra') : null,
+        alTocar: function () { elegirQuien(c); },
+        mas: [{ texto: 'Quién trabaja ahí', icono: 'personas', accion: function () { elegirQuien(c); } },
+          App.nativo.hay ? { texto: 'Mostrar ' + App.nativo.enExplorador, icono: 'abrir', accion: function () { App.nativo.revelar(c.ruta); } } : null,
+          '-', { texto: 'Quitar', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }].filter(Boolean) });
     }
     function pintar() {
       var cs = (App.E.oficina && App.E.oficina.carpetasTrabajo) || [];
-      App.vaciar(lista);
-      if (!cs.length) { lista.appendChild(h('div.vacio', 'Todavía no hay carpetas de trabajo. Los agentes trabajan solo dentro de la carpeta de la oficina.')); return; }
+      if (!cs.length) {
+        App.add(App.vaciar(zona), App.vacio('carpeta', 'Todavía no hay carpetas de trabajo', 'Los agentes trabajan solo dentro de la carpeta de la oficina. Agregá una de tu compu (un proyecto de código, por ejemplo) para que trabajen ahí.', [agregar]));
+        return;
+      }
       api().get('/api/carpetas-trabajo').then(function (r) {
-        App.vaciar(lista);
-        (r.carpetas || []).forEach(function (c) { lista.appendChild(fila(c)); });
+        App.add(App.vaciar(zona), lista(null, (r.carpetas || []).map(fila), AYUDA), h('div', agregar));
       }).catch(function (e) { err.textContent = e.message; });
     }
     pintar();
@@ -748,11 +855,11 @@ App.Ajustes = (function () {
   function avanzado(crear) {
     var hj = crear({ titulo: 'Avanzado' });
     function fila(titulo, bajada, boton, accion, peligro) {
-      return App.ajuste(peligro ? h('span.txt-peligro', titulo) : titulo, bajada, h('button.btn.chico' + (peligro ? '.peligro' : ''), { onclick: accion }, boton));
+      return App.ajuste(titulo, bajada, h('button.btn.chico' + (peligro ? '.peligro' : ''), { type: 'button', onclick: accion }, boton));
     }
     App.add(hj.cuerpo,
-      fila('Exportar oficina', 'Un archivo .zip para compartirla o pasarla a otra compu.', 'Exportar…', function () { App.exportarOficina(); }),
-      fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco (permanente).', 'Borrar…', function () { App.borrarOficina(); }, true));
+      grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartirla o pasarla a otra compu.', 'Exportar…', function () { App.exportarOficina(); })]),
+      grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer.'));
   }
 
   /* Sección «Actualizar» (solo la versión web, GET/POST /api/actualizacion): trae lo último de la rama del clon
@@ -766,22 +873,22 @@ App.Ajustes = (function () {
     var vivo = true;
     var hj = crear({ titulo: 'Actualizar', alCerrar: function () { vivo = false; } });
     var err = h('div.error-txt');
-    function aviso(titulo, texto, extra) { return h('div.modo-aviso.act-aviso', h('b', titulo), texto ? ' ' + texto : null, extra || null); }
+    /* tono: 'info' (algo que pasa), 'aviso' (hay que hacer algo antes), 'error' (falló) */
+    function aviso(tono, titulo, texto, extra) { return App.avisoCaja(tono, [h('b', titulo), texto ? ' ' + texto : null, extra || null], { giro: tono === 'info' }); }
     function salida(txt) { return h('details.act-salida', h('summary', 'Ver lo que pasó'), h('pre', txt)); }
-    function marca() { return h('span.aj-ico.act-ico', App.icono('recargar')); }
     function cargar() {
       if (!vivo) return;
       App.add(App.vaciar(hj.cuerpo), App.cargando('Buscando cambios…'));
       App.Actualizacion.consultar().then(function (r) { if (vivo) pintar(r); }).catch(function (e) {
         if (!vivo) return;
         App.add(App.vaciar(hj.cuerpo), e.status === 404
-          ? aviso('Esta instalación no se actualiza desde acá.', 'El servidor no corre desde un clon del repo con actualizar.sh.')
-          : aviso('No pude buscar cambios.', e.message, pie(null)));
+          ? App.avisoCaja('aviso', [h('b', 'Esta instalación no se actualiza desde acá.'), ' El servidor no corre desde un clon del repo con actualizar.sh.'])
+          : h('div.aj-grupo', aviso('error', 'No pude buscar cambios.', e.message), pie(null)));
       });
     }
     /* «Buscado recién · Buscar de nuevo» */
     function pie(r) {
-      return h('div.ayuda.act-pie', r && r.buscado ? 'Buscado ' + App.hace(r.buscado) + ' · ' : null,
+      return h('div.ayuda', r && r.buscado ? 'Buscado ' + App.hace(r.buscado) + ' · ' : null,
         h('button.enlace', { type: 'button', onclick: function () { cargar(); } }, 'Buscar de nuevo'));
     }
     function pintar(r) {
@@ -790,29 +897,27 @@ App.Ajustes = (function () {
       var de = r.remoto || a.rama;
       if (r.corriendo) { esperar(a.commit); return; }
       var u = r.ultima;
-      if (u && u.terminada && !u.ok) hj.cuerpo.appendChild(aviso('La última actualización falló', '(' + App.hace(u.terminada) + ').', salida(u.salida)));
-      if (r.cambiosLocales) hj.cuerpo.appendChild(aviso('Hay cambios sin guardar en el repo de esta máquina.', 'Hay que guardarlos o descartarlos ahí antes de actualizar.'));
-      if (r.error) hj.cuerpo.appendChild(aviso('No pude buscar cambios.', String(r.error).replace(/^No pude buscar cambios:\s*/, '')));
+      if (u && u.terminada && !u.ok) hj.cuerpo.appendChild(aviso('error', 'La última actualización falló', '(' + App.hace(u.terminada) + ').', salida(u.salida)));
+      if (r.cambiosLocales) hj.cuerpo.appendChild(aviso('aviso', 'Hay cambios sin guardar en el repo de esta máquina.', 'Hay que guardarlos o descartarlos ahí antes de actualizar.'));
+      if (r.error) hj.cuerpo.appendChild(aviso('error', 'No pude buscar cambios.', String(r.error).replace(/^No pude buscar cambios:\s*/, '')));
       var version = 'Oficina ' + a.version;
       if (!hay) {
-        App.add(hj.cuerpo,
-          h('div', App.renglon({ marca: marca(), titulo: version, sub: r.error ? a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : '') : 'Estás al día' })),
-          h('div.ayuda.act-nota', r.error ? 'No se pudo comparar con ' + de + '.' : 'Es lo último de ' + de + (a.fecha ? ' (' + App.hace(a.fecha) + ').' : '.')),
-          pie(r));
+        App.add(hj.cuerpo, h('div.aj-grupo',
+          App.caja(App.fila({ marca: 'recargar', tono: r.error ? null : 'ok', titulo: version, sub: r.error ? a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : '') : 'Estás al día' })),
+          h('div.ayuda', r.error ? 'No se pudo comparar con ' + de + '. ' : 'Es lo último de ' + de + (a.fecha ? ' (' + App.hace(a.fecha) + '). ' : '. ')),
+          pie(r)));
         return;
       }
-      var filas = nuevos.slice(0, 30).map(function (c) { return App.renglon({ titulo: c.titulo, sub: App.hace(c.fecha) }); });
-      if (nuevos.length > 30) filas.push(App.renglon({ titulo: 'y ' + (nuevos.length - 30) + ' más' }));
+      var filas = nuevos.slice(0, 30).map(function (c) { return App.fila({ titulo: c.titulo, sub: App.hace(c.fecha), cmp: true }); });
+      if (nuevos.length > 30) filas.push(App.fila({ titulo: 'y ' + (nuevos.length - 30) + ' más', cmp: true }));
       var n = nuevos.length;
-      var boton = h('button.btn.primario.act-boton', { disabled: !!r.cambiosLocales, onclick: function () { actualizar(r); } }, App.icono('bajar'), 'Actualizar ahora');
-      App.add(hj.cuerpo,
-        h('div.act-caja',
-          App.renglon({ marca: marca(), titulo: n ? (n === 1 ? '1 cambio nuevo' : n + ' cambios nuevos') : 'Hay cambios nuevos',
-            sub: 'Tenés ' + version + ' · ' + de }),
-          filas),
-        boton, err,
-        h('div.ayuda.act-nota', 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola. La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
-        pie(r));
+      var boton = h('button.btn.primario.chico', { type: 'button', disabled: !!r.cambiosLocales, onclick: function () { actualizar(r); } }, 'Actualizar ahora');
+      App.add(hj.cuerpo, h('div.aj-grupo',
+        App.caja([App.fila({ marca: 'recargar', tono: 'info', titulo: n ? (n === 1 ? '1 cambio nuevo' : n + ' cambios nuevos') : 'Hay cambios nuevos',
+          sub: 'Tenés ' + version + ' · ' + de, principal: boton })].concat(filas)),
+        err,
+        h('div.ayuda', 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola. La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
+        pie(r)));
     }
     function actualizar(r) {
       var n = r.procesosVivos || 0;
@@ -827,7 +932,7 @@ App.Ajustes = (function () {
        servidor con otro commit. Acá solo queda dicho, por si se vuelve a abrir Ajustes a la mitad. */
     function esperar(antes, n, cerrar) {
       App.vaciar(hj.cuerpo);
-      hj.cuerpo.appendChild(aviso('Se está actualizando.', 'El cartel de obra en la oficina dice por dónde va. La página se recarga sola cuando termina.'));
+      hj.cuerpo.appendChild(aviso('info', 'Se está actualizando.', 'El cartel de obra en la oficina dice por dónde va. La página se recarga sola cuando termina.'));
       if (App.Obra) App.Obra.vigilar(antes, n);
       if (cerrar && App.Obra) App.Ajustes.cerrar();
     }
@@ -845,29 +950,26 @@ App.Ajustes = (function () {
       // la nota de la fila en la lista de secciones («24 h» / «12 h»)
       document.querySelectorAll('.aj-item[data-id="hora"] small').forEach(function (n) { n.textContent = App.formatoHora() === '12' ? '12 h' : '24 h'; });
     }
-    var sel = App.elegir({ forma: 'segmento', etiqueta: 'Formato de hora', valor: App.formatoHora(),
-      opciones: [{ valor: '24', titulo: '24 horas' }, { valor: '12', titulo: '12 horas' }],
-      alCambiar: function (v) {
-        var antes = App.formatoHora();
-        err.textContent = '';
-        App.ponerFormatoHora(v); pintarEjemplo();
-        api().put('/api/preferencias', { formato_hora: v }).then(function () {
-          App.guardado(v === '12' ? 'Las horas se ven en 12 horas.' : 'Las horas se ven en 24 horas.');
-        }).catch(function (e) { App.ponerFormatoHora(antes); pintarEjemplo(); if (sel.poner) sel.poner(antes); err.textContent = e.message; });
-      } });
+    /* dos opciones: un interruptor, como «Hora de 24 horas» en el celular */
+    function poner(v, silencioso) {
+      var antes = App.formatoHora();
+      err.textContent = '';
+      App.ponerFormatoHora(v); pintarEjemplo(); sel.poner(v === '24');
+      api().put('/api/preferencias', { formato_hora: v }).then(function () {
+        if (!silencioso) App.guardado(v === '12' ? 'Las horas se ven en 12 horas.' : 'Las horas se ven en 24 horas.', function () { poner(antes, true); });
+      }).catch(function (e) { App.ponerFormatoHora(antes); pintarEjemplo(); sel.poner(antes === '24'); err.textContent = e.message; });
+    }
+    var sel = App.interruptor(App.formatoHora() !== '12', function (si) { poner(si ? '24' : '12'); }, 'Hora de 24 horas');
     pintarEjemplo();
-    App.add(hj.cuerpo,
-      h('div.ayuda', { style: { marginTop: 0 } }, 'Vale para todas tus oficinas, en la compu y en el celular.'),
-      App.ajuste('Formato de hora', ejemplo, sel), err);
+    App.add(hj.cuerpo, grupo(null, [App.ajuste('Hora de 24 horas', ejemplo, sel)], 'Vale para todas tus oficinas, en la compu y en el celular.'), err);
   }
 
   function permisos(crear) {
     if (App.Permisos.pintarModo) { App.Permisos.pintarModo(crear); return; }
     var hj = crear({ titulo: 'Permisos de los agentes' });
-    App.add(hj.cuerpo,
-      h('div.ayuda', { style: { marginTop: 0 } }, 'Vale para todas tus oficinas. Los agentes corren comandos y escriben archivos en tu compu: elegí cuánto querés que te pregunten.'),
-      App.ajuste('Modo actual', modoPermisos() || 'Sin elegir',
-        h('button.btn.chico', { onclick: function () { App.Permisos.abrirModo(function () { hj.cerrar(); }); } }, 'Cambiar…')));
+    App.add(hj.cuerpo, grupo(null, [App.ajuste('Modo actual', modoPermisos() || 'Sin elegir',
+      h('button.btn.chico', { type: 'button', onclick: function () { App.Permisos.abrirModo(function () { hj.cerrar(); }); } }, 'Cambiar'))],
+      'Vale para todas tus oficinas. Los agentes corren comandos y escriben archivos en tu compu: elegí cuánto querés que te pregunten.'));
   }
 
   /* Ajustes. En la compu, como Ajustes del Sistema: la lista a la izquierda y la sección a la derecha. En el celular, como
@@ -875,26 +977,46 @@ App.Ajustes = (function () {
      título en la barra de la hoja, anotada en el historial (el Atrás del sistema vuelve a la lista). */
   function abrir(id) {
     if (!App.E.oficina) return;
-    var angosto = !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+    /* compu o celular: se decide con App.angosto() al abrir; si el ancho cruza el corte con Ajustes abierto, se vuelve a
+       abrir en la misma sección con la forma nueva (abajo, `alCambiarAncho`) */
+    var angosto = App.angosto();
     var actual = null, idActual = null;
     var quitarAviso = null;
-    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () { soltar(); if (quitarAviso) quitarAviso(); if (hojaAjustes === hj) hojaAjustes = null; } });
+    var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () {
+      soltar(); if (quitarAviso) quitarAviso(); window.removeEventListener('resize', alCambiarAncho); if (hojaAjustes === hj) hojaAjustes = null; } });
     hojaAjustes = hj;
     hj.el.classList.add('hoja-ajustes');
     var nav = h('nav.aj-nav');
-    var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie'), acc = h('div.aj-cab-acc');
-    var sec = h('section.aj-sec', h('div.aj-cab', tit, acc), cuerpo, pie);
+    var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie');
+    var sec = h('section.aj-sec', h('div.aj-cab', tit), cuerpo, pie);
     var caja = h('div.aj', nav, sec);
     hj.cuerpo.appendChild(caja);
+    function alCambiarAncho() {
+      if (App.angosto() === angosto || hojaAjustes !== hj) return;
+      var volverA = angosto && !idActual ? null : idActual;
+      /* al cerrar, la hoja saca su entrada del historial (un Atrás): se vuelve a abrir cuando eso ya pasó, si no el Atrás
+         cerraría la nueva */
+      var hecho = false;
+      var reabrir = function () {
+        if (hecho) return; hecho = true;
+        window.removeEventListener('popstate', reabrir);
+        setTimeout(function () { abrir(volverA); }, 0);
+      };
+      window.addEventListener('popstate', reabrir);
+      setTimeout(reabrir, 600);
+      hj.cerrar();
+    }
+    window.addEventListener('resize', alCambiarAncho);
 
     var visibles = SECCIONES.filter(function (s) { return !s.visible || s.visible(); });
     /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
     var COLORES = { general: '#8e8e93', reglas: '#5e5ce6', secretaria: '#ff9f0a', conectores: '#30b0c7', habilitados: '#af52de',
-      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a', instagram: '#d6336c', secretos: '#ff9500' };
-    function grupo(g, titulo) {
+      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a',
+      instagram: '#d6336c', secretos: '#ff9500', avisos: '#ff3b30' };
+    function grupoNav(g, titulo) {
       var ss = visibles.filter(function (s) { return s.grupo === g; });
       if (!ss.length) return;
-      nav.appendChild(h('div.aj-grupo', titulo));
+      nav.appendChild(h('div.aj-grupo-nav', titulo));
       ss.forEach(function (s) {
         var nota = s.nota ? s.nota() : '';
         nav.appendChild(h('button.aj-item', { 'data-id': s.id, title: s.texto, onclick: function () { ir(s.id); } },
@@ -902,10 +1024,10 @@ App.Ajustes = (function () {
           s.nota ? h('small' + (s.insignia ? '.aj-insignia' : ''), nota) : null, h('span.aj-flecha', App.icono('flecha'))));
       });
     }
-    grupo('oficina', App.E.oficina.nombre);
-    grupo('redes', 'Redes');
-    grupo('app', 'Toda la app');
-    if (App.nativo.hay) App.add(nav, h('div', { style: { flex: 1 } }), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
+    grupoNav('oficina', App.E.oficina.nombre);
+    grupoNav('redes', 'Redes');
+    grupoNav('app', 'Toda la app');
+    if (App.nativo.hay) App.add(nav, h('div.aj-espacio'), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
 
     function soltar() { if (actual && actual.alCerrar) actual.alCerrar(); actual = null; }
     /* las notas de la lista (p. ej. el modo de permisos) pueden haber cambiado desde otra hoja */
@@ -916,28 +1038,26 @@ App.Ajustes = (function () {
         if (x && x.nota && small) small.textContent = x.nota();
       });
     }
-    /* compu: reemplazo de App.hoja para las secciones, dibujadas en la columna de la derecha */
+    /* La sección se dibuja igual en la compu y en el celular: el título arriba (en la compu, en la columna de la derecha;
+       en el celular, en la barra de la pantalla de adentro) y todo lo demás en el cuerpo, que es una columna de bloques
+       (.aj-cuerpo). `cerrar` vuelve a dibujar la sección (compu) o vuelve a la lista (celular); `empujar` abre una pantalla
+       más (Historial, un número de WhatsApp…): en la compu, una hoja encima; en el celular, una pantalla de adentro. */
     function crear(op) {
       soltar();
-      App.vaciar(cuerpo); App.vaciar(pie); App.vaciar(acc); cuerpo.scrollTop = 0;
+      App.vaciar(cuerpo); App.vaciar(pie); cuerpo.scrollTop = 0;
       tit.textContent = op.titulo || '';
-      if (op.acciones) App.add(acc, op.acciones);   // botones de la sección en su cabecera (p. ej. «Actualizar»)
       var obj = { enVentana: true, el: sec, cuerpo: cuerpo, pie: pie, alCerrar: op.alCerrar,
         titulo: function (t) { tit.textContent = t; },
         cerrar: function () { if (actual === obj) ir(idActual); },
-        /* una pantalla más (Historial, un número de WhatsApp…): en la compu, una hoja encima */
         empujar: function (o) { return App.hoja(o); } };
       actual = obj;
       return obj;
     }
-    /* celular: la sección es una pantalla de adentro de la hoja; sus acciones (p. ej. «Actualizar») van a la derecha de
-       la barra. Cerrarla (p. ej. después de guardar) vuelve a la lista, como en iOS. */
     function crearEn(p, s) {
       return function (op) {
         soltar();
         p.titulo(op.titulo || s.texto);
         App.vaciar(p.cuerpo); App.vaciar(p.pie); p.cuerpo.scrollTop = 0;
-        if (op.acciones) App.add(p.pie, [].concat(op.acciones).map(App.boton.principal));
         var obj = { enVentana: true, el: p.el, cuerpo: p.cuerpo, pie: p.pie, alCerrar: op.alCerrar, titulo: p.titulo, cerrar: p.cerrar, empujar: p.empujar };
         actual = obj;
         return obj;
@@ -948,7 +1068,7 @@ App.Ajustes = (function () {
       idActual = s.id;
       if (angosto) {
         notas();
-        var p = hj.empujar({ titulo: s.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () { soltar(); notas(); } });
+        var p = hj.empujar({ titulo: s.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () { soltar(); notas(); idActual = null; } });
         s.pintar(crearEn(p, s));
         return;
       }
@@ -968,5 +1088,7 @@ App.Ajustes = (function () {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && App.E.oficina && !(App.hojaAbierta && App.hojaAbierta())) { e.preventDefault(); abrir(); }
   });
 
-  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, abrir: abrir, atajo: atajo, cerrar: function () { if (hojaAjustes) hojaAjustes.cerrar(); } };
+  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, abrir: abrir, atajo: atajo, cerrar: function () { if (hojaAjustes) hojaAjustes.cerrar(); },
+    /* el molde de las secciones (lo usan whatsapp.js, instagram.js, secretos.js, secretaria.js, celular.js y push.js) */
+    bloques: bloques, grupo: grupo, lista: lista, conexion: conexion, estadoConexion: estadoConexion, boton: boton, desplegable: desplegable, pieListo: pieListo };
 })();
