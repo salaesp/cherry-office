@@ -2,20 +2,6 @@
 /* la Bandeja es una sola lista: sin columna de lista */
 .app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
 @media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
-.bandeja-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 16px 10px; margin-top: 6px; font-size: 12px; }
-.bandeja-pie .enlace { color: var(--suave); }
-.bandeja-pie .enlace:hover { color: var(--texto); }
-.parte-sec { padding: 0 14px; margin-top: 14px; }
-.parte-narrado { padding: 12px 14px 0; }
-.parte-pedir { padding: 12px 14px 0; }
-.parte-mas { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding: 4px 10px 0; }
-.parte-filas { display: flex; flex-direction: column; }
-.parte-fila { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--linea); background: none; cursor: pointer; border-radius: 0; }
-.parte-fila:hover { background: var(--panel-2); }
-.parte-fila.quieta { cursor: default; }
-.parte-fila.quieta:hover { background: none; }
-.parte-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: var(--r-control); }
-.parte-sec .btn.chico { margin-top: 6px; }
 
 /* Tareas (panel global, tareas.js): filas del parte con botones a la derecha */
 .tarea-fila .insignia .giro { width: 10px; height: 10px; margin-right: 4px; }
@@ -169,51 +155,13 @@
 .entrega-doc.md hr { border: 0; border-top: 1px solid var(--linea); margin: 14px 0; }
 .entrega-doc.md strong { font-weight: 600; }
 
-/* tarjetas de la lista de la bandeja (propuestas.js › tarjetaLista) */
-/* ojo: no usar la clase «vista» acá (es la del lienzo de la app: overflow hidden + container-type size aplasta la tarjeta) */
-.entregas.tarjetas { gap: 8px; padding: 6px 10px 14px; }
 /* Archivos › Entregables: buscador arriba, título de cada día y «Ver más» al final */
 .entregas-buscar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--tenue); }
 .entregas-buscar .campo { flex: 1; min-width: 0; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
 .entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
 .entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
 .entregas-mas:empty { display: none; }
-.tl { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); cursor: pointer; text-align: left; transition: border-color var(--t-rapida), box-shadow var(--t-rapida); }
-.tl:hover { border-color: var(--linea-fuerte); box-shadow: var(--sombra); }
-.tl:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.tl.leida { background: var(--panel-2); }
-.tl.leida .tl-tit .t { font-weight: 500; color: var(--suave); }
-.tl.urg { border-color: color-mix(in srgb, var(--peligro) 40%, var(--linea)); background: var(--peligro-suave); }
-.tl.urg .tl-tit .t { color: var(--peligro); }
-.tl-cab { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.tl-cab .retrato { width: 26px; height: 26px; border-radius: var(--r-control); flex: none; }
-.tl-tit { flex: 1; min-width: 0; }
-.tl-tit .t { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl.nueva .tl-tit .t::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); margin-right: 6px; vertical-align: 1px; }
-.tl.urg .tl-tit .t::before { background: var(--peligro); }
-.tl-tit .s { font-size: 12px; color: var(--tenue); }
-.tl-cuando { font-size: 12px; color: var(--tenue); white-space: nowrap; font-variant-numeric: tabular-nums; align-self: flex-start; padding-top: 2px; }
-.tl-txt { font-size: 12px; color: var(--suave); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.tl-chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.tl-chips .prop-tag { height: 20px; font-size: 11px; padding: 0 8px; }
 .prop-tag.urg { color: var(--peligro); background: var(--peligro-suave); }
-.tl-ticket { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.tl-dia { width: 44px; flex: none; border-radius: var(--r-control); overflow: hidden; text-align: center; border: 1px solid var(--linea); background: var(--panel); }
-.tl-dia .m { display: block; background: var(--cal); color: #fff; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; padding: 1px 0; }
-@media (prefers-color-scheme: dark) { .tl-dia .m { color: #10161f; } }
-.tl-dia .n { display: block; font-weight: 600; font-size: 17px; padding: 1px 0 4px; font-variant-numeric: tabular-nums; }
-.tl-info { display: grid; min-width: 0; font-size: 12px; color: var(--suave); }
-.tl-info b { color: var(--texto); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-mail { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--suave); min-width: 0; }
-.tl-mail svg { flex: none; color: var(--mail); margin-top: 2px; }
-.tl-mail > div { display: grid; min-width: 0; }
-.tl-mail b { color: var(--texto); font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-cifras { display: flex; gap: 16px; }
-.tl-cifras div { display: grid; }
-.tl-cifras b { font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.tl-cifras span { font-size: 11px; color: var(--suave); }
-.tl-pie { display: flex; gap: 6px; justify-content: flex-end; }
 
 /* «Qué pasó» en Hoy */
 .qp-cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
@@ -265,8 +213,6 @@ button.qp-error:hover { border-color: var(--linea-fuerte); }
 .insignia-link:hover { border-color: var(--suave); }
 .insignia-link svg { width: 12px; height: 12px; }
 
-/* filas de decisión dentro del parte: los botones no llevan el margen de las tarjetas viejas */
-.parte-sec .fila-dec .btn.chico { margin-top: 0; }
 /* reunión: preguntas abiertas como chips que se leen enteros, pendientes hechos plegados, opciones avanzadas */
 .chips-preguntas { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
 .chips-preguntas .chip.pregunta { white-space: normal; height: auto; min-height: 26px; padding: 4px 10px; text-align: left; line-height: 1.35; }

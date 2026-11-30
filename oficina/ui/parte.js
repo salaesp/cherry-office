@@ -20,7 +20,6 @@ App.Parte = (function () {
     var o = App.E.oficina || { agentes: [] };
     return o.agentes.filter(function (a) { return (a.permisos || []).indexOf('coordinador') >= 0; })[0] || null;
   }
-  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
   function diasTxt(d) {
     if (d < 1) return Math.max(1, Math.round(d * 24)) + ' h';
     var n = Math.round(d * 10) / 10;
@@ -57,7 +56,7 @@ App.Parte = (function () {
   function cargar(conGiro) {
     if (!abiertoPanel()) return;
     var n = ++pedido, der = App.dom.derecho;
-    if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', App.cargando('Trayendo lo que te espera…')));
+    if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que te espera…'))));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
       if (n !== pedido || !abiertoPanel()) return;
@@ -67,30 +66,71 @@ App.Parte = (function () {
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
     }).catch(function (e) {
       if (n !== pedido || !abiertoPanel()) return;
-      App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.vacio', e.message)));
+      App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
   }
 
-  /* ---------------- piezas ---------------- */
-  function seccion(titulo, hijos) {
-    return h('div.det-sec.parte-sec', h('h4', titulo), hijos);
+  /* ---------------- lo mismo en la Bandeja y en la columna Hoy (hoy.js) ----------------
+     Las dos muestran lo mismo, en el mismo orden, con la misma fila (App.fila en App.caja), los mismos rótulos, las mismas
+     palabras de estado y el mismo vacío:
+       «Te piden permiso» (las tarjetas de permisos.js, con sus botones: se responden ahí mismo) · «Te esperan» (preguntas,
+       propuestas, cambios en la oficina y avisos: título de una línea, «quién · hace cuánto» y un solo botón, que lleva a
+       donde se resuelve) · «Para revisar» (las entregas sin revisar: la lista de entregas de entregables.js) ·
+       «Trabajando ahora» · «Más tarde». Sin nada pendiente: «Todo al día».
+     Y UN número de lo que te espera, en la cabecera de la Bandeja, en la píldora de Hoy y en su versión del celular:
+       permisos + preguntas y propuestas + charlas con cambios + avisos + entregas sin revisar
+     (las propuestas de acción ya cuentan como entregas sin revisar, backend delegar.ts teEsperan). Es lo mismo que cuenta el
+     número de la Bandeja en el dock y en la pestaña del celular (entregables.js, con /api/actividad); cuantos() lo da con
+     esos datos, para quien no tiene el parte a mano (⌘K, el globo del dock, la insignia de la app). El cartel de la oficina
+     dice «N para revisar»: cuenta solo las entregas sin revisar, el mismo número que la sección «Para revisar». */
+  function perms() { return App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : []; }
+  function nombre(id) { var a = id && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
+  function quienCuando(id, fecha) { return [id ? nombre(id) : null, fecha ? App.hace(fecha) : null].filter(Boolean).join(' · '); }
+  function aCharla(agente, sid) {
+    if (agente && sid) App.Agente.abrirSesion(agente, sid);
+    else if (agente && App.agente(agente)) App.Agente.abrir(agente, 'chat');
   }
-
-  function quienMarca(id) {
-    var a = id && id !== 'persona' && App.agente(id);
-    return a || App.Yo.retrato('retrato', 64);
+  function cuenta(p, pend) {
+    p = p || {}; pend = pend || {};
+    var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length;
+    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
   }
-  function quienNombre(id) { return App.humano.quien(id || 'persona'); }
-
-  /* todas las filas del parte son la misma pieza: marca · qué · bajada · estado · UN botón principal; tocarla hace lo mismo */
-  function fila(marca, titulo, sub, estado, texto, accion) {
-    return App.filaDecision({ marca: marca, titulo: titulo, sub: sub, estado: estado, alTocar: accion || null,
-      principal: accion && texto ? h('button.btn.chico', { onclick: accion }, texto) : null });
+  function cuantos() {
+    var E = App.Entregables || {};
+    return (E.sinRevisar ? E.sinRevisar() : 0) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length;
   }
+  function textoCuenta(n) { return n ? App.plural(n, 'te espera', 'te esperan') : 'Todo al día'; }
 
-  function filaAviso(a) {
-    var ag = a.agente && App.agente(a.agente);
-    return fila(ag || (a.tipo === 'flujo' ? 'flujo' : 'parte'), a.texto, a.creado ? App.hace(a.creado) : null, null, 'Ver', function () { abrirAviso(a); });
+  /* una fila de «Te esperan»: tocarla hace lo mismo que su botón */
+  function filaEspera(op) {
+    var ag = op.agente && App.agente(op.agente);
+    return App.fila({ marca: op.marca || ag || 'chispa', titulo: op.titulo, sub: op.sub, title: op.title || op.titulo,
+      principal: h('button.btn.chico', { type: 'button', onclick: op.accion }, op.texto), alTocar: op.accion });
+  }
+  function filasEsperan(p, pend) {
+    var out = [];
+    (pend.tarjetas || []).forEach(function (t) {
+      var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
+      var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : 'te propone pasárselo a ' + nombre(t.para);
+      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
+        title: nombre(t.agente) + ' ' + que + ': ' + (t.texto || t.nombre || ''), texto: preg ? 'Responder' : 'Revisar', accion: ver }));
+    });
+    (pend.acciones || []).forEach(function (a) {
+      var ver = function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); };
+      out.push(filaEspera({ agente: a.agente, titulo: a.resumen || 'Propuesta', sub: quienCuando(a.agente, a.creada), texto: 'Revisar', accion: ver }));
+    });
+    /* cambios en la oficina que propuso la secretaría (uno por charla): se aprueban en su charla */
+    (pend.cambios || []).forEach(function (g) {
+      var ts = g.tarjetas || [], vivas = ts.filter(function (t) { return t.estado !== 'descartada'; }).length || ts.length, t0 = ts[0] || {};
+      out.push(filaEspera({ agente: g.agente, titulo: App.plural(vivas, 'cambio en la oficina', 'cambios en la oficina'), sub: quienCuando(g.agente, t0.creado || t0.creada),
+        texto: 'Revisar', accion: function () { aCharla(g.agente, g.session); } }));
+    });
+    (p.teNecesita || []).forEach(function (a) {
+      var ag = a.agente && App.agente(a.agente);
+      out.push(filaEspera({ agente: a.agente, marca: ag ? null : a.tipo === 'flujo' ? 'flujo' : 'campana', titulo: a.texto, sub: quienCuando(ag ? a.agente : null, a.creado),
+        texto: 'Ver', accion: function () { abrirAviso(a); } }));
+    });
+    return out;
   }
   function abrirAviso(a) {
     /* App.Avisos.abrir ya manda los de flujo a App.Flujos.verCorrida y los marca vistos sin desincronizar el banner */
@@ -98,46 +138,17 @@ App.Parte = (function () {
     else if (a.tipo === 'flujo' && App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(a.ref);
   }
 
-  function filaEntrega(e) {
-    var ag = e.agente && App.agente(e.agente);
-    return fila(ag || 'libro', e.titulo, (ag ? ag.nombre + ' · ' : '') + App.hace(e.creada), null, 'Revisar', function () { App.Entregables.abrir(e.id); });
-  }
-
-  /* lo que falta revisar, como tarjetas (las mismas de Bandeja › Para revisar) */
-  function tarjetasHoy(entregas) {
+  /* «Para revisar»: las entregas sin revisar con la lista de entregas (entregables.js); las propuestas de acción ya están
+     en «Te esperan». Si hay más de las que trae el parte, «Ver las N» al lado del título. */
+  function seccionRevisar(p, pend, alCambiar) {
+    var rev = p.paraRevisar || { total: 0, entregas: [] }, en = {};
+    (pend.acciones || []).forEach(function (a) { if (a.entrega) en[a.entrega] = true; });
+    var es = (rev.entregas || []).filter(function (e) { return !en[e.id]; });
+    if (!es.length || !App.Entregables || !App.Entregables.pintarTarjetas) return null;
     var cont = h('div.entregas');
-    App.Entregables.pintarTarjetas(cont, entregas, function () { cargar(false); });
-    return cont;
-  }
-
-  function filaFlujo(f) {
-    var trabado = f.dias > 1;
-    return fila(quienMarca(f.quien), f.nombre || f.flujoNombre,
-      (f.flujoNombre ? f.flujoNombre + ' · ' : '') + 'paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '') + ' · ' + quienNombre(f.quien),
-      trabado ? h('span.insignia.aviso', 'trabado hace ' + diasTxt(f.dias)) : null,
-      'Ver', function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); });
-  }
-
-  /* una cadena que se repite (A espera seguido a B): se ofrece pasarla a flujo; el borrador se abre en el editor y se guarda ahí */
-  function pintarPatrones(cuerpo) {
-    var caja = h('div');
-    cuerpo.appendChild(caja);
-    api().get('/api/esperas/patrones').then(function (r) {
-      if (!abiertoPanel() || !caja.parentNode) return;
-      var ps = r.patrones || [];
-      if (!ps.length) return;
-      caja.appendChild(seccion('Se repite' + (ps.length > 1 ? ' (' + ps.length + ')' : ''), h('div.parte-filas', ps.map(function (x) {
-        var btn = h('button.btn.chico', { onclick: function () {
-          btn.disabled = true;
-          api().post('/api/esperas/flujo', { agente: x.agente, esperaA: x.esperaA }).then(function (d) {
-            btn.disabled = false;
-            if (App.Flujos && App.Flujos.editor) App.Flujos.editor(null, d.borrador);
-          }).catch(function (e) { App.fallo(e); btn.disabled = false; });
-        } }, 'Armar un flujo');
-        return App.filaDecision({ marca: quienMarca(x.agente), titulo: quienNombre(x.agente) + ' espera seguido a ' + quienNombre(x.esperaA),
-          sub: x.veces + ' veces en el último mes · ¿armar un flujo?', principal: btn });
-      }))));
-    }).catch(function () { /* sin tarjeta */ });
+    App.Entregables.pintarTarjetas(cont, es, alCambiar);
+    var mas = (rev.total || 0) > (rev.entregas || []).length ? h('button.enlace', { type: 'button', onclick: function () { verEntregas('sin_revisar'); } }, 'Ver las ' + rev.total) : null;
+    return App.seccion('Para revisar', cont, { cuenta: String(rev.total || es.length), accion: mas });
   }
 
   /* la espera con la v1 que la dejó esperando: abre esa entrega, o la reunión si el pendiente es de una reunión */
@@ -153,77 +164,131 @@ App.Parte = (function () {
       abrirEspera((r.esperas || []).filter(function (x) { return String(x.id) === String(id); })[0]);
     }).catch(App.fallo);
   }
-
-  function filaEspera(x) {
-    var ag = App.agente(x.agente);
-    var estado = x.estado === 'lista' ? 'ya llegó, falta relanzar' : x.estado === 'relanzada' ? 'haciendo la versión completa' : (x.vencida ? 'vencida hace ' + diasTxt(x.dias) : App.hace(x.creada));
-    return fila(ag || 'reloj', x.agenteNombre + ' espera a ' + x.esperaANombre, x.que + ' · ' + estado, null, 'Ver', function () { abrirEspera(x); });
-  }
-
   function abreBloqueo(b, esperas) {
     return b.tipo === 'espera' ? function () { var x = (esperas || {})[b.ref]; if (x) abrirEspera(x); else abrirEsperaPorId(b.ref); }
       : b.tipo === 'corrida' ? function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(+b.ref); }
       : b.tipo === 'entrega' ? function () { App.Entregables.abrir(+b.ref); }
       : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); } : null;   // ref = id de la tarea
   }
-  function filaBloqueo(b, esperas) {
-    var abre = abreBloqueo(b, esperas);
-    return fila(b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : 'cerrar', b.texto, null,
-      typeof b.dias === 'number' ? h('span.insignia.aviso', diasTxt(b.dias)) : null, 'Ver', abre);
-  }
 
-  /* «Trabajando ahora»: lo mismo que la columna Hoy (hoy.js), en grande. La reunión, quién está trabajando (en vivo,
-     con App.E.actividad) y lo que está en marcha o frenado: flujos en curso, esperas entre agentes y bloqueos. */
+  /* «Trabajando ahora»: la reunión, quién está trabajando (en vivo, con App.E.actividad) y lo que está en marcha o frenado:
+     flujos en curso, esperas entre agentes y bloqueos. A la derecha, el estado con las palabras de siempre. */
+  var ESTADO_FLUJO = { esperando_persona: 'te_espera', esperando_aprobacion: 'te_espera', trabada: 'fallo' };
   function filasTrabajando(p) {
-    var out = [], r = App.E.reunion, act = App.E.actividad || {};
-    var perms = App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : [];
+    var out = [], r = App.E.reunion, act = App.E.actividad || {}, ps = perms();
     if (r && (r.estado === 'en_curso' || r.estado === 'esperando')) {
-      out.push(fila('reunion', r.estado === 'en_curso' ? 'Reunión en curso' : 'Reunión: te esperan',
-        (r.agentes || []).map(function (id) { var a = App.agente(id); return a ? a.nombre : id; }).join(', '), null, 'Ver', function () { App.Reunion.ver(r.id); }));
+      out.push(App.fila({ marca: 'reunion', titulo: r.titulo || r.tema || 'Reunión', sub: (r.agentes || []).map(nombre).join(', '),
+        estado: App.estado(r.estado === 'en_curso' ? 'trabajando' : 'te_espera'), alTocar: function () { App.Reunion.ver(r.id); } }));
     }
     Object.keys(act).forEach(function (id) {
       if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en la fila de la reunión
-      var t = act[id] || {}, a = App.agente(id);
-      var frenado = perms.some(function (x) { return x.agente === id; });
-      out.push(fila(a || 'personas', a ? a.nombre : quienNombre(id), frenado ? 'Esperando tu permiso' : t.tarea || 'Trabajando', null, 'Ver',
-        function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); }));
+      var t = act[id] || {}, frenado = ps.some(function (x) { return x.agente === id; });
+      /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no, la del agente */
+      out.push(App.fila({ marca: App.agente(id) || 'personas', titulo: nombre(id), sub: frenado ? 'Pide permiso' : t.tarea || 'Trabajando',
+        estado: App.estado(frenado ? 'te_espera' : 'trabajando'), alTocar: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
     var esperas = p.esperas || [], porId = {};
     esperas.forEach(function (x) { porId[String(x.id)] = x; });
-    (p.flujos || []).forEach(function (f) { out.push(filaFlujo(f)); });
-    esperas.forEach(function (x) { out.push(filaEspera(x)); });
-    (p.bloqueos || []).forEach(function (b) { out.push(filaBloqueo(b, porId)); });
+    (p.flujos || []).forEach(function (f) {
+      out.push(App.fila({ marca: App.agente(f.quien) || 'flujo', titulo: f.nombre || f.flujoNombre,
+        sub: 'Paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '') + (f.dias > 1 ? ' · hace ' + diasTxt(f.dias) : ''),
+        estado: App.estado(ESTADO_FLUJO[f.estado] || 'trabajando'), alTocar: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }));
+    });
+    esperas.forEach(function (x) {
+      var est = x.estado === 'lista' ? 'ya llegó, falta relanzar' : x.estado === 'relanzada' ? 'haciendo la versión completa' : (x.vencida ? 'vencida hace ' + diasTxt(x.dias) : App.hace(x.creada));
+      out.push(App.fila({ marca: App.agente(x.agente) || 'reloj', titulo: (x.agenteNombre || nombre(x.agente)) + ' espera a ' + (x.esperaANombre || nombre(x.esperaA)),
+        sub: x.que + ' · ' + est, alTocar: function () { abrirEspera(x); } }));
+    });
+    (p.bloqueos || []).forEach(function (b) {
+      out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : 'alerta', tono: 'aviso', titulo: b.texto, title: b.texto,
+        sub: typeof b.dias === 'number' ? 'Frenado hace ' + diasTxt(b.dias) : null, alTocar: abreBloqueo(b, porId) }));
+    });
     return out;
   }
-  var trabajandoEl = null, ultimoParte = null;
   function seccionTrabajando(p) {
-    var filas = filasTrabajando(p);
-    return filas.length ? seccion('Trabajando ahora', h('div.parte-filas', filas)) : h('div.oculto');
+    var filas = filasTrabajando(p || {});
+    return filas.length ? App.seccion('Trabajando ahora', App.caja(filas)) : h('div.oculto');
   }
-  /* quién trabaja cambia seguido (actividad.js): se repinta solo esa sección, sin volver a pedir el parte */
+
+  /* «Más tarde»: las próximas tareas programadas, con quién y cuándo */
+  function cuando(iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    var hoy = new Date(), man = new Date(hoy.getTime() + 86400000);
+    var dia = d.toDateString() === hoy.toDateString() ? 'hoy' : d.toDateString() === man.toDateString() ? 'mañana'
+      : d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
+    return dia + ' ' + App.hora(d);
+  }
+  function filaProxima(t) {
+    var ag = App.agente(t.agente);
+    return App.fila({ marca: ag || 'reloj', titulo: t.nombre || t.tarea, sub: [ag ? ag.nombre : null, cuando(t.cuando)].filter(Boolean).join(' · '),
+      alTocar: ag ? function () { App.Agente.verTarea(t.tarea); } : null });
+  }
+
+  /* Todo lo de arriba, en orden. op: {unPermiso: solo el primero (Hoy; «Ver todos» lleva a la Bandeja), max: cuántas de
+     «Más tarde», alCambiar: qué repintar al resolver una entrega, botonesVacio}. Devuelve {nodos, n, trabajando}. */
+  function grupos(p, pend, op) {
+    op = op || {}; p = p || {}; pend = pend || {};
+    var n = cuenta(p, pend), out = [], ps = perms();
+    if (ps.length && App.Permisos && App.Permisos.tarjeta) {
+      var vis = op.unPermiso ? ps.slice(0, 1) : ps;
+      out.push(App.seccion('Te piden permiso', h('div.permisos-lista.en-hoy', vis.map(App.Permisos.tarjeta)), { cuenta: String(ps.length),
+        accion: ps.length > vis.length ? h('button.enlace', { type: 'button', onclick: function () { App.Nav.ir('#/bandeja/hoy'); } }, 'Ver todos') : null }));
+    }
+    var esp = filasEsperan(p, pend);
+    if (esp.length) out.push(App.seccion('Te esperan', App.caja(esp), { cuenta: String(esp.length) }));
+    var rv = seccionRevisar(p, pend, op.alCambiar);
+    if (rv) out.push(rv);
+    if (!n) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
+    var tr = seccionTrabajando(p);
+    out.push(tr);
+    var prox = (p.proximas || []).slice(0, op.max || 5);
+    if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
+    return { nodos: out, n: n, trabajando: tr };
+  }
+  /* el pie: el informe del día en una línea (lleva a «Actividad») y todas las entregas (Archivos › Entregas) */
+  function pie(p) {
+    return h('div.bandeja-pie',
+      h('button.enlace', { type: 'button', onclick: irActividad }, resumenPaso((p || {}).paso)),
+      h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Entregas'));
+  }
+
+  /* una cadena que se repite (A espera seguido a B): se ofrece pasarla a flujo; el borrador se abre en el editor y se guarda ahí */
+  function pintarPatrones(caja) {
+    api().get('/api/esperas/patrones').then(function (r) {
+      if (!abiertoPanel() || !caja.isConnected) return;
+      var ps = r.patrones || [];
+      if (!ps.length) return;
+      caja.appendChild(App.seccion('Se repite', App.caja(ps.map(function (x) {
+        var btn = h('button.btn.chico', { type: 'button', onclick: function () {
+          btn.disabled = true;
+          api().post('/api/esperas/flujo', { agente: x.agente, esperaA: x.esperaA }).then(function (d) {
+            btn.disabled = false;
+            if (App.Flujos && App.Flujos.editor) App.Flujos.editor(null, d.borrador);
+          }).catch(function (e) { App.fallo(e); btn.disabled = false; });
+        } }, 'Armar un flujo');
+        return App.fila({ marca: App.agente(x.agente) || 'reloj', titulo: nombre(x.agente) + ' espera seguido a ' + nombre(x.esperaA),
+          sub: x.veces + ' veces en el último mes', principal: btn });
+      })), { cuenta: ps.length > 1 ? String(ps.length) : null }));
+    }).catch(function () { /* sin la sección */ });
+  }
+
+  var trabajandoEl = null, ultimoParte = null, ultimoPend = null, cabEl = null;
+  /* quién trabaja cambia seguido (actividad.js): se repinta solo esa sección (y el número), sin volver a pedir el parte */
   if (App.on) App.on('actividad', function () {
     if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
     var nuevo = seccionTrabajando(ultimoParte);
     trabajandoEl.replaceWith(nuevo); trabajandoEl = nuevo;
+    if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
   });
 
   /* «Hoy: 3 tareas hechas · 1 con error · US$ 0,40»: el pie de la Bandeja y de la columna Hoy */
   function resumenPaso(paso) {
     var partes = [];
     paso = paso || {};
-    if (paso.ejecucionesOk) partes.push(paso.ejecucionesOk === 1 ? '1 tarea hecha' : paso.ejecucionesOk + ' tareas hechas');
-    if (paso.ejecucionesError) partes.push(paso.ejecucionesError === 1 ? '1 con error' : paso.ejecucionesError + ' con error');
+    if (paso.ejecucionesOk) partes.push(App.plural(paso.ejecucionesOk, 'tarea hecha', 'tareas hechas'));
+    if (paso.ejecucionesError) partes.push(App.plural(paso.ejecucionesError, 'con error', 'con error'));
     if (typeof paso.costo === 'number' && paso.costo > 0) partes.push('US$ ' + paso.costo.toFixed(2).replace('.', ','));
     return partes.length ? 'Hoy: ' + partes.join(' · ') + ' · Ver actividad' : 'Ver actividad';
-  }
-
-  function filaProxima(t) {
-    var ag = App.agente(t.agente);
-    return fila(ag || 'parte', t.nombre || t.tarea, (ag ? ag.nombre + ' · ' : '') + cuando(t.cuando), null, null, ag ? function () { App.Agente.verTarea(t.tarea); } : null);
-  }
-  function cuando(iso) {
-    var d = new Date(iso); if (isNaN(d)) return '';
-    return d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + App.hora(d);
   }
 
   /* «Qué pasó»: cifras grandes (entregas, tareas hechas, con error, gasto), lo que falló con su motivo y quién trabajó */
@@ -273,7 +338,7 @@ App.Parte = (function () {
     return out;
   }
 
-  /* la lista de entregas en un estado: '' = todas (el historial, en Archivos › Entregables), 'sin_revisar' = lo que falta */
+  /* la lista de entregas en un estado: '' = todas (el historial, en Archivos › Entregas), 'sin_revisar' = lo que falta */
   function verEntregas(estado) {
     if (!estado) { App.Nav.ir('#/archivos/entregables'); return; }
     if (App.Entregables && App.Entregables.lista) App.Entregables.lista(estado); else App.Nav.ir('#/bandeja/revisar');
@@ -284,91 +349,60 @@ App.Parte = (function () {
   function primerosPasos(alCambiar) {
     if (App.movil || (App.secretaria && App.secretaria())) return null;
     try { if (localStorage.getItem(PRIMEROS) === 'no') return null; } catch (e) {}
-    return seccion('Primeros pasos', h('div.parte-filas', App.filaDecision({ marca: 'chispa', titulo: 'Contratá una secretaría',
+    return App.seccion('Primeros pasos', App.caja(App.fila({ marca: 'chispa', titulo: 'Contratá una secretaría',
       sub: 'Le dejás audios, te arma tareas, flujos y agentes, y te avisa lo importante.',
-      principal: h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Contratar'),
+      principal: h('button.btn.chico', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Contratar'),
       mas: [{ texto: 'No mostrar más', icono: 'cerrar', accion: function () { try { localStorage.setItem(PRIMEROS, 'no'); } catch (e) {} alCambiar(); } }] })));
   }
 
+  /* la Bandeja: los grupos de arriba (los mismos que Hoy) y el pie; sin nada pendiente, «Todo al día» con dos botones
+     para empezar algo (de la lista única de «Nuevo…», app.js) */
   function pintar(p, pend) {
     if (vista === 'actividad') { pintarActividad(p); return; }
-    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo');
-    var necesita = p.teNecesita || [], rev = p.paraRevisar || { total: 0, entregas: [] };
-    /* lo que te preguntaron o te propusieron en las charlas (docs/plan-recados.md, U3); las propuestas de acción van acá y
-       no se repiten en «Para revisar» */
-    pend = pend || {};
-    var esperan = (pend.tarjetas || []), accionesP = (pend.acciones || []), cambiosP = (pend.cambios || []);
-    var enEsperan = {};
-    accionesP.forEach(function (a) { if (a.entrega) enEsperan[a.entrega] = true; });
-    var entregas = (rev.entregas || []).filter(function (e) { return !enEsperan[e.id]; });
-    var perms = App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : [];
-    var n = perms.length + esperan.length + accionesP.length + cambiosP.length + necesita.length + Math.max(rev.total || 0, entregas.length);
-    App.add(App.vaciar(der), cabecera(n ? (n === 1 ? '1 cosa para revisar' : n + ' cosas para revisar') : 'Todo en orden'), cuerpo);
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel');
+    var recargar = function () { cargar(false); };
+    var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
+      return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
+    });
+    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones });
+    ultimoParte = p; ultimoPend = pend || {}; trabajandoEl = g.trabajando;
+    cabEl = cabecera(textoCuenta(g.n));
+    App.add(App.vaciar(der), cabEl, h('div.der-cuerpo', cuerpo));
+    var patrones = h('div');
     /* en el celular, una vez: instalar la app o prender los avisos (push.js); va al final para no tapar lo pendiente */
-    var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(function () { cargar(false); }) : null;
-    App.add(cuerpo, primerosPasos(function () { cargar(false); }));
-    /* primero lo urgente: los permisos que piden los agentes, con sus botones acá mismo */
-    if (perms.length) App.add(cuerpo, seccion('Te piden permiso', h('div.permisos-lista.en-hoy', perms.map(App.Permisos.tarjeta))));
-    if (esperan.length || accionesP.length || cambiosP.length || necesita.length) {
-      var op = { enBandeja: true, alCambiar: function () { cargar(false); } };
-      App.add(cuerpo, seccion('Te esperan', [].concat(esperan.map(function (t) { return App.Tarjetas.de(t, op); }), accionesP.map(function (a) { return App.Tarjetas.accion(a, op); }),
-        /* cambios en la oficina que propuso la secretaría, uno por charla (docs/plan-secretaria-creadora.md) */
-        cambiosP.map(function (g) { return App.Tarjetas.cambios(g.tarjetas, { enBandeja: true, agente: g.agente, session: g.session, alCambiar: op.alCambiar }); }),
-        necesita.length ? [h('div.parte-filas', necesita.map(filaAviso))] : [])));
-    }
-
-    /* mismas secciones y en el mismo orden que la columna Hoy (hoy.js): lo que te espera, quién trabaja y lo que viene */
-    if (!n) {
-      App.add(cuerpo, h('div.nav-vacio', App.icono('ok'), h('b', 'Todo en orden'), h('p', 'No hay nada para revisar. Cuando un agente te entregue algo o te pida permiso, aparece acá.'),
-        h('div.acciones', { style: { justifyContent: 'center', flexWrap: 'wrap' } },
-          h('button.btn', { onclick: function (ev) { App.Nav.elegirAgente(ev.currentTarget, function (id) { App.Agente.nueva(id); }); } }, App.icono('charla'), 'Charlar con alguien'),
-          h('button.btn', { onclick: function () { App.Reunion.nueva(); } }, App.icono('reunion'), 'Llamar a reunión'))));
-    } else if (entregas.length) {
-      App.add(cuerpo, seccion('Para revisar' + (rev.total > entregas.length ? ' (' + rev.total + ')' : ''),
-        [App.Entregables.pintarTarjetas ? tarjetasHoy(entregas) : h('div.parte-filas', entregas.map(filaEntrega)),
-          rev.total > entregas.length ? h('div.parte-mas', h('button.btn.chico.fantasma', { onclick: function () { verEntregas('sin_revisar'); } }, 'Ver las ' + rev.total + ' sin revisar', App.icono('flecha'))) : null]));
-    }
-    ultimoParte = p;
-    trabajandoEl = seccionTrabajando(p);
-    App.add(cuerpo, trabajandoEl);
-    var prox = (p.proximas || []).slice(0, 5);
-    if (prox.length) App.add(cuerpo, seccion('Más tarde', h('div.parte-filas', prox.map(filaProxima))));
-    pintarPatrones(cuerpo);
-    /* el informe del día, en una línea: lleva a «Actividad»; y el historial de entregas */
-    App.add(cuerpo, h('div.bandeja-pie',
-      h('button.enlace', { type: 'button', onclick: verActividad }, resumenPaso(p.paso)),
-      h('span', { style: { flex: 1 } }),
-      h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Todos los entregables')));
-    if (tjPush) App.add(cuerpo, tjPush);
+    var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(recargar) : null;
+    App.add(cuerpo, primerosPasos(recargar), g.nodos, patrones, pie(p), tjPush);
+    pintarPatrones(patrones);
   }
 
   /* «Actividad»: el informe del día. Parte narrado (o pedírselo al coordinador), qué pasó y próximas tareas */
   function pintarActividad(p) {
-    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel'), pie_ = h('div.der-pie');
     var prox = p.proximas || [], narrado = p.narrado && p.narrado.texto ? p.narrado : null;
     var desde = p.desde ? App.hace(p.desde) : '';
-    App.add(App.vaciar(der), cabecera('Lo que pasó' + (desde ? (desde === 'recién' ? ' desde recién' : ' desde ' + desde) : '')), cuerpo, pie);
+    cabEl = null;
+    App.add(App.vaciar(der), cabecera('Lo que pasó' + (desde ? (desde === 'recién' ? ' desde recién' : ' desde ' + desde) : '')), h('div.der-cuerpo', cuerpo), pie_);
     var coord = coordinador();
     if (narrado) {
-      App.add(cuerpo, h('div.parte-narrado', App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(narrado.texto))));
+      App.add(cuerpo, App.htmlSeguro(h('div.md-doc.doc-panel.lectura'), App.markdown(narrado.texto)));
     } else if (coord) {
       var btn = h('button.btn', { disabled: redactando, onclick: function () { redactar(coord, btn); } },
         redactando ? [h('span.giro'), coord.nombre + ' está redactando…'] : 'Pedile el parte a ' + coord.nombre);
-      App.add(cuerpo, h('div.parte-pedir', btn));
+      App.add(cuerpo, h('div', btn));
       if (redactando) vigilar();
     }
     var qp = p.paso && quePaso(p.paso);
-    if (qp) App.add(cuerpo, seccion('Qué pasó', qp));
-    if (prox.length) App.add(cuerpo, seccion('Próximas tareas', h('div.parte-filas', prox.map(filaProxima))));
-    if (!qp && !narrado && !prox.length) App.add(cuerpo, h('div.nav-vacio', App.icono('parte'), h('b', 'Todavía no pasó nada'), h('p', 'Cuando los agentes terminen tareas o pasos de flujos, el resumen aparece acá.')));
+    if (qp) App.add(cuerpo, App.seccion('Qué pasó', qp));
+    if (prox.length) App.add(cuerpo, App.seccion('Próximas tareas', App.caja(prox.map(filaProxima))));
+    if (!qp && !narrado && !prox.length) App.add(cuerpo, App.vacio('parte', 'Todavía no pasó nada', 'Cuando los agentes terminen tareas o pasos de flujos, el resumen aparece acá.'));
 
     /* «visto» solo corre el inicio de «Qué pasó» (y del narrado, que lo cuenta): sin eso no hay nada que marcar y el pie no va */
-    if (!qp && !narrado) { pie.remove(); return; }
+    if (!qp && !narrado) { pie_.remove(); return; }
     var listo = h('button.btn.primario', { onclick: function () {
       listo.disabled = true;
       api().post('/api/parte/visto').then(function () { App.aviso('Listo: el próximo resumen arranca desde acá.'); cargar(false); }).catch(function (e) { App.fallo(e); listo.disabled = false; });
     } }, 'Marcar como visto');
-    App.add(pie, App.acciones(null, listo));
+    App.add(pie_, App.acciones(null, listo));
   }
 
   function redactar(coord, btn) {
@@ -399,7 +433,7 @@ App.Parte = (function () {
 
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, irActividad: irActividad, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
-    /* para la columna Hoy (hoy.js), que muestra lo mismo en filas cortas */
-    resumenPaso: resumenPaso, diasTxt: diasTxt, verEntregas: verEntregas,
-    abrirEsperaDe: abrirEspera, abrirBloqueo: function (b, esperas) { var f = abreBloqueo(b, esperas); if (f) f(); } };
+    /* lo mismo en la columna Hoy (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
+    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, textoCuenta: textoCuenta,
+    resumenPaso: resumenPaso, diasTxt: diasTxt, verEntregas: verEntregas };
 })();
