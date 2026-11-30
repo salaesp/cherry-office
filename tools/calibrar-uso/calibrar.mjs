@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// Calibra cuántos PUNTOS del plan de Claude (ventana de 5 horas y semanal) equivale un dólar de lo que gasta la oficina.
+//
+// Cómo: lee el porcentaje de la cuenta, le hace trabajar a algunos agentes (mensajes de chat reales, con tokens reales),
+// vuelve a leer el porcentaje y compara con los USD que la oficina registró en ese rato (tabla `costos`).
+//   puntos por dólar = (% después − % antes) / USD de la oficina
+//
+// IMPORTANTE: corrélo en la compu donde corre la oficina y con la cuenta QUIETA: sin Claude Code ni claude.ai en ninguna
+// otra compu ni con otro usuario de la misma cuenta, y sin tareas programadas de la oficina corriendo. Si el porcentaje
+// se mueve solo antes de empezar, el script se frena. Gasta crédito de verdad (unos pocos puntos).
+//
+// Uso:
+//   node tools/calibrar-uso/calibrar.mjs                      # 3 rondas con los primeros 3 agentes
+//   node tools/calibrar-uso/calibrar.mjs --rondas 6 --agentes sofia,marce
+//   node tools/calibrar-uso/calibrar.mjs --base http://localhost:8765 --pausa 35
+//
+// Cada corrida agrega una línea a tools/calibrar-uso/resultados.jsonl; con varias, imprime el promedio.
+// Con menos de ~3 puntos de subida el resultado no es fiable (el medidor tiene poca resolución): subí --rondas.
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const args = process.argv.slice(2)
+const opt = (nombre, def) => { const i = args.indexOf('--' + nombre); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : def }
+const BASE = opt('base', 'http://localhost:8765').replace(/\/$/, '')
+const RONDAS = Math.max(1, parseInt(opt('rondas', '3'), 10) || 3)
+const PAUSA = Math.max(0, Number(opt('pausa', '35')))   // el medidor no deja pedir más de una vez cada 30 s
+const AGENTES = opt('agentes', '').split(',').map((s) => s.trim()).filter(Boolean)
+const MENSAJE = opt('mensaje',
+  'Escribí un informe de unas 500 palabras, en español, sobre cómo organizar el trabajo de un equipo chico durante una semana. ' +
+  'No uses herramientas ni leas archivos: respondé solo con el texto.')
+const SALIDA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'resultados.jsonl')
+
+const dormir = (s) => new Promise((r) => setTimeout(r, s * 1000))
+const log = (...a) => console.log(...a)
+const sale = (m) => { console.error('\n✗ ' + m); process.exit(1) }
+
+async function api(metodo, ruta, cuerpo) {
+  let r
+  try {
+    r = await fetch(BASE + ruta, { method: metodo, headers: cuerpo ? { 'Content-Type': 'application/json' } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined })
+  } catch (e) { sale(`No pude conectar con ${BASE} (${e.message}). ¿Está corriendo la oficina?`) }
+  const t = await r.text()
+  let obj; try { obj = JSON.parse(t) } catch { obj = { texto: t } }
+  return { status: r.status, obj }
+}
+
+/** {cinco, semana}: los porcentajes de la cuenta. Aborta si no son de la cuenta (los de las corridas no sirven acá). */
+async function leerUso() {
+  const { status, obj } = await api('GET', '/api/uso-claude?forzar=1')
+  if (status !== 200 || !obj.disponible) sale(`El medidor no tiene datos (${obj.motivo ?? 'sin motivo'}). Hace falta Claude Code con la sesión iniciada en esta compu.`)
+  if (obj.fuente !== 'cuenta') sale('El medidor solo tiene lo que informaron las corridas, no los porcentajes de la cuenta: no sirve para calibrar.')
+  return { cinco: obj.cinco_horas?.pct, semana: obj.semana?.pct, reinicia5: obj.cinco_horas?.reinicia, reiniciaS: obj.semana?.reinicia }
+}
+
+const fmt = (n) => (n === undefined ? '—' : (Math.round(n * 10) / 10) + '%')
+const dif = (a, b) => (a === undefined || b === undefined ? undefined : Math.round((b - a) * 10) / 10)
+
+async function main() {
+  // 1. agentes
+  const { obj: of } = await api('GET', '/api/agentes')
+  const todos = (of.agentes ?? []).map((a) => a.id).filter((x) => typeof x === 'string')
+  if (!todos.length) sale('La oficina activa no tiene agentes (o no hay una oficina abierta).')
+  const agentes = AGENTES.length ? AGENTES : todos.slice(0, 3)
+  for (const a of agentes) if (!todos.includes(a)) sale(`No existe el agente «${a}». Hay: ${todos.join(', ')}.`)
+
+  // 2. punto de partida, y que esté quieto
+  log(`Oficina en ${BASE} · agentes: ${agentes.join(', ')} · ${RONDAS} ronda(s)`)
+  const u0 = await leerUso()
+  log(`Antes:   5 horas ${fmt(u0.cinco)} · semana ${fmt(u0.semana)}`)
+  log(`Esperando ${PAUSA}s para confirmar que nadie más usa la cuenta…`)
+  await dormir(PAUSA)
+  const u0b = await leerUso()
+  if (dif(u0.cinco, u0b.cinco) !== 0 || dif(u0.semana, u0b.semana) !== 0) {
+    sale(`El porcentaje se movió solo (5 h ${fmt(u0.cinco)} → ${fmt(u0b.cinco)}, semana ${fmt(u0.semana)} → ${fmt(u0b.semana)}): alguien más está usando la cuenta. Probá de nuevo cuando esté quieta.`)
+  }
+  if (u0b.cinco !== undefined && u0b.cinco >= 85) sale('La ventana de 5 horas ya va muy llena: esperá a que se reinicie para no chocar con el límite.')
+
+  // 3. el trabajo
+  const t0 = Date.now() / 1000 - 1
+  let hechos = 0
+  for (let r = 1; r <= RONDAS; r++) {
+    for (const agente of agentes) {
+      const ini = Date.now()
+      const { status, obj } = await api('POST', '/api/chat', { agent: agente, session: randomUUID().toLowerCase(), message: MENSAJE })
+      if (status !== 200) { console.error(`  ronda ${r} · ${agente}: falló (${status}) ${obj.error ?? ''}`); continue }
+      hechos++
+      log(`  ronda ${r} · ${agente}: ok (${((Date.now() - ini) / 1000).toFixed(0)} s)`)
+    }
+  }
+  if (!hechos) sale('Ningún chat salió bien: no hay nada que medir.')
+
+  // 4. lo que se movió (el medidor tarda en reflejarlo: se lee dos veces separadas)
+  log(`Esperando ${PAUSA * 2}s a que el medidor refleje el consumo…`)
+  await dormir(PAUSA)
+  await leerUso()
+  await dormir(PAUSA)
+  const u1 = await leerUso()
+  const { obj: costos } = await api('GET', '/api/costos?desde=' + Math.floor(t0))
+  const usd = costos.total ?? 0
+
+  // 5. cuentas
+  if (u1.reinicia5 !== u0b.reinicia5) sale('La ventana de 5 horas se reinició durante la prueba: los números no sirven. Repetí.')
+  const d5 = dif(u0b.cinco, u1.cinco), dS = dif(u0b.semana, u1.semana)
+  const ppd = (d) => (d !== undefined && usd > 0 ? Math.round((d / usd) * 100) / 100 : undefined)
+  const res = { fecha: new Date().toISOString(), chats: hechos, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
+    subio5h: d5, subioSemana: dS, puntos5hPorUsd: ppd(d5), puntosSemanaPorUsd: ppd(dS) }
+  fs.appendFileSync(SALIDA, JSON.stringify(res) + '\n')
+
+  log('\n──────── Resultado ────────')
+  log(`Chats hechos:            ${hechos}`)
+  log(`Gasto de la oficina:     ≈ US$ ${res.usd}   (${Object.entries(costos.origenes ?? {}).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ')})`)
+  log(`Ventana de 5 horas:      ${fmt(u0b.cinco)} → ${fmt(u1.cinco)}   (+${d5 ?? '—'} puntos)`)
+  log(`Semana:                  ${fmt(u0b.semana)} → ${fmt(u1.semana)}   (+${dS ?? '—'} puntos)`)
+  log(`Puntos por dólar:        5 h ${res.puntos5hPorUsd ?? '—'} · semana ${res.puntosSemanaPorUsd ?? '—'}`)
+  if ((d5 ?? 0) < 3) log('\n⚠ Subió menos de 3 puntos: con tan poca diferencia el medidor no alcanza. Repetí con más --rondas.')
+  if (d5 === 0 || d5 === undefined) log('⚠ El porcentaje no se movió: puede que el medidor tarde más; mirá el chip de la app y repetí.')
+
+  // 6. promedio de todas las corridas guardadas
+  const previas = fs.readFileSync(SALIDA, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => (x.subio5h ?? 0) >= 3)
+  if (previas.length > 1) {
+    const prom = (k) => Math.round(previas.reduce((s, x) => s + (x[k] ?? 0), 0) / previas.length * 100) / 100
+    log(`\nPromedio de ${previas.length} corridas fiables: 5 h ${prom('puntos5hPorUsd')} pts/US$ · semana ${prom('puntosSemanaPorUsd')} pts/US$`)
+  }
+  log(`\nGuardado en ${path.relative(process.cwd(), SALIDA)}`)
+}
+
+main().catch((e) => sale(e.message))
