@@ -129,5 +129,5 @@ App.Dock = (function () {
   /* con el globo abierto, si cambia lo que dice (llega una entrega, empieza una reunión) se pone al día */
   if (App.on) ['actividad', 'uso'].forEach(function (ev) { App.on(ev, function () { if (actual) mostrar(actual); }); });
 
-  return { esconder: esconder, activo: activo };
+  return { activo: activo };
 })();

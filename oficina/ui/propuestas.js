@@ -500,6 +500,6 @@ App.Propuestas = (function () {
     return caja;
   }
 
-  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte, parsear: parsear,
-    itemSaber: itemSaber, tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion };
+  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte,
+    tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion };
 })();

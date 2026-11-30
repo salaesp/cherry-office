@@ -913,7 +913,6 @@ App.Entregables = (function () {
     /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
     contador: function () { setTimeout(pintarNumero, 0); },
     refrescar: refrescarUltimas,
-    alCerrarPanel: function () { abierta = null; clearTimeout(relojAccion); },
-    _verEntrega: verEntrega
+    alCerrarPanel: function () { abierta = null; clearTimeout(relojAccion); }
   };
 })();

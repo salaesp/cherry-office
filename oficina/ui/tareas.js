@@ -227,6 +227,6 @@ App.Tareas = (function () {
   }
 
   return { abrir: abrir, vigilar: vigilar, insignia: insignia, flujosTocan: flujosTocan, grupo: grupo, instante: instante,
-    detalle: detalle, cadencia: cadencia, cuando: cuando, cuandoCorto: cuandoCorto, fila: fila, nueva: nueva, acciones: acciones, insigniaEstado: insigniaEstado, abrirFicha: abrirFicha,
-    renglonCorrida: renglonCorrida, irACorrida: irACorrida, resumenDe: resumenDe, sePuedeIr: sePuedeIr };
+    detalle: detalle, cadencia: cadencia, cuando: cuando, fila: fila, nueva: nueva, acciones: acciones,
+    renglonCorrida: renglonCorrida };
 })();

@@ -19,8 +19,6 @@ App.Yo = (function () {
   }
   function refrescar() { var el = document.querySelector('.persona.yo .persona-rol'); if (el) el.textContent = subtitulo(); }
 
-  function irAlDespacho() { if (App.Oficina && App.Oficina.enfocarLugar) App.Oficina.enfocarLugar('direccion'); }
-
   /* hoja «Quién dirige»: nombre y apariencia. `padre` (opcional): la hoja desde donde se abre (Ajustes › General); en el
      celular es una pantalla de adentro suya. `alGuardar` avisa para que actualice lo que muestra. */
   function abrir(padre, alGuardar) {
@@ -49,5 +47,5 @@ App.Yo = (function () {
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok, { abajo: true }));
   }
 
-  return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, refrescar: refrescar, abrir: abrir, irAlDespacho: irAlDespacho };
+  return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, refrescar: refrescar, abrir: abrir };
 })();

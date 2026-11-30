@@ -292,6 +292,6 @@ App.Push = (function () {
   }
   if (App.movil && soportado()) setTimeout(estado, 0);
 
-  return { soportado: soportado, estado: estado, activar: activar, desactivar: desactivar, hoja: hoja, itemMenu: itemMenu, tarjeta: tarjeta,
+  return { estado: estado, hoja: hoja, itemMenu: itemMenu, tarjeta: tarjeta,
     pintar: pintar, disponible: disponible, nota: nota };
 })();

@@ -836,16 +836,6 @@ App.Nav = (function () {
       return t && !/^#/.test(t) && !/^Rol:\s/.test(t) && !/^Estado actual de .+: en qué está, qué entregó último/.test(t);
     }).map(function (l) { return l.replace(/^\s*([-*+]|\d+\.)\s*/, '').replace(/[*_`>]/g, '').trim(); }).filter(Boolean);
   }
-  /* cuántas charlas, tareas, archivos y notas tiene: alLlegar(clave, n) por cada una, a medida que llegan */
-  function cuentas(id, alLlegar) {
-    var charlas_ = function () { alLlegar('charlas', charlasDe(id).length); };
-    if (sesiones) charlas_(); else cargarSesiones().then(charlas_);
-    api().get('/api/tareas').then(function (r) { alLlegar('tareas', (r.tareas || []).filter(function (t) { return t.agente === id; }).length); }).catch(function () {});
-    api().get('/api/biblioteca/entregables', { agente: id }).then(function (r) { alLlegar('archivos', (r.entregables || []).length); }).catch(function () {});
-    api().get('/api/agentes/' + encodeURIComponent(id) + '/conocimiento').then(function (r) {
-      alLlegar('notas', renglonesNotas(r.texto).length);
-    }).catch(function () {});
-  }
   /* todas sus charlas, para «Ver todas» (con buscador) */
   function todasLasCharlas(id, q) {
     var caja = h('div.lat-lista'), actualSid = App.Agente.sesion(id);
@@ -959,7 +949,7 @@ App.Nav = (function () {
       if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
-    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva, ladoPersona: ladoPersona,
-    todasLasCharlas: todasLasCharlas, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar, cuentas: cuentas
+    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, ladoPersona: ladoPersona,
+    todasLasCharlas: todasLasCharlas, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

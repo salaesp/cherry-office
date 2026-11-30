@@ -386,6 +386,6 @@ App.Tarjetas = (function () {
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { caja: tarjeta, delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

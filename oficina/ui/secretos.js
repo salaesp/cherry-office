@@ -358,5 +358,5 @@ App.Secretos = (function () {
     return el;
   }
 
-  return { pintar: pintar, seccionAgente: seccionAgente, cargar: cargar };
+  return { pintar: pintar, seccionAgente: seccionAgente };
 })();

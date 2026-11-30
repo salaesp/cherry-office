@@ -431,9 +431,8 @@ App.Parte = (function () {
   /* volver a la app (al tocar un aviso, la app de Android trae la oficina al frente sin recargarla): Hoy se pone al día */
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && abiertoPanel()) cargar(false); });
 
-  return { abrir: abrir, actividad: function () { abrir('actividad'); }, irActividad: irActividad, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
+  return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
     /* lo mismo en la columna Hoy (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
-    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, textoCuenta: textoCuenta,
-    resumenPaso: resumenPaso, diasTxt: diasTxt, verEntregas: verEntregas };
+    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, textoCuenta: textoCuenta };
 })();
