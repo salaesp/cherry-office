@@ -274,7 +274,6 @@
     });
     return out;
   }
-  App.temas = temas;
 
   /* chips de temas: lo que se pega separado por comas se parte en varios (sin repetidos) */
   function chipsTemas(items, op) {

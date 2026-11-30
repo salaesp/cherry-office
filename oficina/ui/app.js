@@ -264,16 +264,9 @@
     });
   }
   App.exportarOficina = exportarOficina;
-  App.importarOficina = importarOficina;
-
-  App.abrirCarpetaOficina = abrirCarpeta;
-  App.crearOficina = crearOficina;
-  App.armarCharlando = armarCharlando;
   App.opcionesOficina = opcionesOficina;
-  App.abrirExistente = abrirExistente;
   App.editarOficina = editarOficina;
   App.borrarOficina = function () { borrarOficina(); };
-  App.otraOficina = function () { otraOficina(); };
   App.menuOficina = function (ancla) { menuOficina(ancla); };
 
   /* ---------------- selector de color ---------------- */
@@ -432,7 +425,6 @@
     if (!primera || !/^#\/\w/.test(location.hash)) history.replaceState(null, '', App.movil ? '#/bandeja/hoy' : '#/oficina');
     App.Nav.aplicar();
   }
-  App.montar = montar;
 
   /* se llama cada vez que cambia la oficina (contratar, editar, departamentos) */
   function actualizar(oficina) {
@@ -528,17 +520,8 @@
     });
   }
 
-  /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, en una hoja */
-  function otraOficina() {
-    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true, salida: 'cancelar' });
-    App.add(hj.cuerpo, opcionesOficina().map(function (o) {
-      return h('button.opcion', { onclick: function () { hj.cerrar(); o.accion(); } }, App.icono(o.icono), h('div', h('b', o.texto), h('span', o.bajada)));
-    }));
-  }
-
-  /* sección «General» de Ajustes: nombre, quién dirige y carpeta. `crear` (opcional) reemplaza a App.hoja. */
-  /* Ajustes › General, como en Ajustes del Sistema: filas agrupadas (etiqueta a la izquierda, valor a la derecha) y el
-     nombre se guarda solo al terminar de escribir, con «Deshacer». */
+  /* Ajustes › General (nombre, quién dirige y carpeta), como en Ajustes del Sistema: filas agrupadas (etiqueta a la
+     izquierda, valor a la derecha) y el nombre se guarda solo al terminar de escribir, con «Deshacer». */
   function editarOficina(crear) {
     var hj = (crear || App.hoja)({ titulo: 'General', ancho: 480 });
     var n = h('input.campo.gf-campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana, 'aria-label': 'Nombre de la oficina' });
@@ -676,7 +659,6 @@
     App.add(App.vaciar(dom.ruta), tit ? h('span', sec) : h('b', sec), tit ? h('span.sep', '›') : null, tit ? h('b', { title: tit }, tit) : null);
   }
   App.modoDerecho = function () { return dom.derecho && dom.derecho.classList.contains('abierto') ? dom.derecho.getAttribute('data-modo') : null; };
-  App.volverAlInicio = inicio;
 
   window.addEventListener('DOMContentLoaded', arrancar);
 })();

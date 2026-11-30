@@ -73,5 +73,4 @@
   .rev-pestanas .seg-op { flex: 1 1 0; max-width: none; justify-content: center; }
   .rev-lateral { width: auto; border-left: 0; border-top: 1px solid var(--linea); max-height: 40%; }
 }
-.acciones-chicas { display: flex; align-items: center; gap: 6px; }
 .entrega-pediste .suave { color: var(--suave); }

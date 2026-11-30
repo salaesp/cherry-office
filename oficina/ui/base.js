@@ -539,14 +539,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* ---------------- PIEZA: volver (un solo constructor) ----------------
      App.volver(texto, accion, op?) → button.volver «‹ texto». La forma la pone el CSS según el ancho: en la compu, una
      línea chica y gris arriba de la cabecera; en el celular, la barra de navegación de iOS («‹ Lista» en azul, 44 de
-     alto). op: {titulo?: para el title y los lectores («Volver a …»), clase?}. Alias vivos: App.botonVolver(texto,
-     titulo, accion). */
+     alto). op: {titulo?: para el title y los lectores («Volver a …»), clase?}. */
   App.volver = function (texto, accion, op) {
     op = op || {};
     var t = op.titulo || ('Volver a ' + texto);
     return h('button.volver' + (op.clase ? '.' + op.clase : ''), { type: 'button', title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
   };
-  App.botonVolver = function (texto, titulo, accion) { return App.volver(texto, accion, { titulo: titulo }); };
 
   /* ---------------- PIEZA: «⋯» (lo demás) ----------------
      App.botonMas(items, op?) → el botón «⋯» que abre App.menu con lo que no entra a la vista. `items`: lista de ítems de
@@ -626,7 +624,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   window.addEventListener('hashchange', function () { if (subvista && location.hash !== subvista.ruta) subvista = null; });
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
-  var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara, .fila.tocable';
+  var CLICABLES = '.fila.tocable';
   function accesible(raiz) {
     if (!raiz.querySelectorAll) return;
     var els = [raiz].concat([].slice.call(raiz.querySelectorAll(CLICABLES + ', button[title]')));
@@ -764,7 +762,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       bs.forEach(function (b, i) { var si = op.opciones[i].valor === valor; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); });
     }
     pintar();
-    var el = h('div.elegir.elegir-segmento.seg' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
+    var el = h('div.elegir.seg' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
     el.valor = function () { return valor; };
     el.poner = function (v) { valor = v; pintar(); };
     return el;
@@ -1192,7 +1190,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* Copiar al portapapeles. En la app de escritorio la página corre en hq://app y Chromium rechaza navigator.clipboard
      ahí, así que primero va por el portapapeles nativo (Electron); en el navegador, por la API y si no, execCommand. */
   function copiarViejo(texto) {
-    var ta = h('textarea', { style: { position: 'fixed', top: '-1000px', opacity: '0' } });
+    var ta = h('textarea.fuera-de-vista');
     ta.value = texto; document.body.appendChild(ta); ta.select();
     var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     ta.remove();
@@ -1467,7 +1465,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       App.vaciar(vista);
       if (crudo) { vista.classList.remove('md'); vista.appendChild(h('pre.md-crudo', op.texto || '')); }
       else App.htmlSeguro(vista, App.markdown(op.texto || ''));
-      if (op.truncado) vista.appendChild(h('div.ayuda', { style: { marginTop: '12px' } }, 'El archivo es largo: se muestra solo el principio.'));
+      if (op.truncado) vista.appendChild(h('div.ayuda.doc-truncado', 'El archivo es largo: se muestra solo el principio.'));
       if (alternar) alternar.textContent = crudo ? 'Ver formateado' : 'Ver texto';
     }
     var alternar = md ? h('button.btn.izq', { onclick: function () { crudo = !crudo; pintar(); hj.cuerpo.scrollTop = 0; } }) : null;
@@ -1548,7 +1546,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     opc = opc || {};
     var archivos = [], urls = [];
     var err = opc.error || h('div.error-txt');
-    var sel = h('input', { type: 'file', multiple: true, style: { display: 'none' } });
+    var sel = h('input.oculto', { type: 'file', multiple: true });
     var lista = h('div.adjuntos');
     /* «Guardar también en la biblioteca»: se recuerda entre envíos; solo aparece si hay algún archivo que la Biblioteca lee */
     var aBiblioteca = false;
@@ -1582,7 +1580,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
           h('button.btn.fantasma.chico.icono', { type: 'button', title: 'Sacar', onclick: function () { archivos.splice(i, 1); pintar(); if (opc.alCambiar) opc.alCambiar(); } }, App.icono('cerrar'))));
       });
       if (archivos.some(function (f) { return ADJ_BIBLIOTECA.test(f.name); })) lista.appendChild(filaBiblioteca);
-      lista.style.display = archivos.length ? '' : 'none';
+      lista.classList.toggle('oculto', !archivos.length);
     }
     /* después de mandarlos: copia en la Biblioteca (compartido) los que sabe leer, uno por uno, y avisa cómo fue */
     function guardarEnBiblioteca(leidos) {

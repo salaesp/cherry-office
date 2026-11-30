@@ -94,7 +94,6 @@
       pintar();
     }
   };
-  App.verArchivosOficina = function () { App.Nav.ir('#/archivos/carpeta'); };
   function pintar() {
     var E = App.E, partes = rutaActual.split('/').filter(Boolean);
     var lista = h('div.carpeta-lista', App.cargando('Trayendo los archivos…'));

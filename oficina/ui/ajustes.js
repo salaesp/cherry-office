@@ -1029,7 +1029,7 @@ App.Ajustes = (function () {
     grupoNav('oficina', App.E.oficina.nombre);
     grupoNav('redes', 'Redes');
     grupoNav('app', 'Toda la app');
-    if (App.nativo.hay) App.add(nav, h('div.aj-espacio'), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico', { style: { background: '#8e8e93' } }, App.icono('chispa')), h('span', 'Acerca de')));
+    if (App.nativo.hay) App.add(nav, h('div.aj-espacio'), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico.neutro', App.icono('chispa')), h('span', 'Acerca de')));
 
     function soltar() { if (actual && actual.alCerrar) actual.alCerrar(); actual = null; }
     /* las notas de la lista (p. ej. el modo de permisos) pueden haber cambiado desde otra hoja */

@@ -1139,7 +1139,7 @@
       var grupos = App.humano.reglas(reglas).filter(function (g) { return tipos.indexOf(g.tipo) >= 0; });
       var items = grupos.map(function (g) { return g.texto; });
       function grupoDe(t) { return grupos.filter(function (g) { return g.texto === t; })[0]; }
-      if (!items.length && !(fijos && fijos.length)) return h('span.nota-chica', vacio);
+      if (!items.length && !(fijos && fijos.length)) return h('div.ayuda', vacio);
       return App.chipsEditables(items, { agregar: false, fijos: fijos,
         titulo: function (t) { var g = grupoDe(t); return g ? g.reglas.join(' · ') : t; },
         alCambiar: function (lista, c) {

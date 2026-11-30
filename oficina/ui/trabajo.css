@@ -84,7 +84,7 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
   /* el título grande y el «+» redondo arriba a la derecha (como en iOS) */
   .trab-cab .cab-tit { font-size: var(--letra-grande); letter-spacing: -.02em; }
   .trab-cab .der-acciones { margin-right: 0; }
-  .derecho .trab-cab.cab-panel .der-acciones .btn.primario.trab-nuevo { width: 32px; height: 32px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; border: 0; box-shadow: none; background: var(--relleno); color: var(--texto); }
+  .derecho .trab-cab.cab-panel .der-acciones .btn.primario.trab-nuevo { width: 32px; height: 32px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; border: 0; box-shadow: none; background: var(--relleno); color: var(--texto); flex: none; }
   .trab-cab .trab-nuevo svg { width: 18px; height: 18px; stroke-width: 2.2; }
   .trab-cab .trab-nuevo .btn-txt { display: none; }
   .trab-barra .seg { display: flex; flex: 1; }

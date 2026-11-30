@@ -21,9 +21,10 @@
 .aj-item small { color: var(--tenue); font-size: var(--letra-rotulo); white-space: nowrap; }
 .aj-item.aj-tenue { color: var(--suave); }
 .aj-espacio { flex: 1 !important; }
-/* cada sección con su ícono en un cuadradito de color (ajustes.js, COLORES) */
+/* cada sección con su ícono en un cuadradito de color (ajustes.js, COLORES); «Acerca de», gris */
 .aj-ico { width: 22px; height: 22px; border-radius: var(--r-chico); display: inline-grid; place-items: center; flex: none; color: #fff; }
 .aj-item .aj-ico svg { width: 14px; height: 14px; color: #fff; stroke-width: 2; }
+.aj-ico.neutro { background: #8e8e93; }
 /* el número rojo de una fila (p. ej. «Actualizar» con cambios nuevos), como el de Ajustes de iOS */
 .aj-item small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 999px; background: var(--peligro); color: #fff; font-size: var(--letra-bajada); font-weight: 600; }
@@ -119,7 +120,6 @@
 .aj-qr-img { display: block; width: 280px; height: 280px; padding: 8px; box-sizing: border-box; background: #fff; border-radius: var(--r-caja); box-shadow: var(--anillo); }
 .aj-pasos { flex: 1; min-width: 220px; margin: 0; padding-left: 20px; line-height: 1.7; }
 .aj-pasos li.tenue { color: var(--suave); }
-.aj-deslizador .elegir-desliz { flex: 1 1 280px; max-width: 380px; }
 @media (max-width: 720px) { .aj-qr { justify-content: center; } .aj-qr-img { width: 240px; height: 240px; } }
 
 /* ---------------- celular angosto: la lista como la de Ajustes de iOS; cada sección, una pantalla de adentro ---------------- */

@@ -125,6 +125,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; }
 p { margin: 0; }
 .oculto { display: none !important; }
+/* fuera de la vista pero en la página (el campo de copiar al portapapeles a la vieja usanza) */
+.fuera-de-vista { position: fixed; top: -1000px; opacity: 0; }
+/* «El archivo es largo…» debajo de un documento */
+.ayuda.doc-truncado { margin-top: 12px; }
 ::selection { background: var(--foco); }
 
 /* ---------- controles ---------- */
@@ -133,8 +137,7 @@ p { margin: 0; }
 .btn:hover { background: var(--relleno-hover); }
 .btn:focus-visible, .chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--foco); }
 /* teclado: un anillo que se ve en todo lo que se puede tocar (con el mouse no aparece) */
-button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .pestana:focus-visible, .riel-item:focus-visible,
-.btn:focus-visible, .chip:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .riel-item:focus-visible, .btn:focus-visible, .chip:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .campo:focus { outline: none; border-color: var(--linea-fuerte); box-shadow: 0 0 0 2px var(--foco); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
@@ -180,7 +183,6 @@ select.campo { padding-right: 26px; }
 .giro { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--linea-fuerte); border-top-color: var(--texto); animation: girar .8s linear infinite; display: inline-block; flex: none; }
 @keyframes girar { to { transform: rotate(360deg); } }
 .vacio { color: var(--tenue); text-align: center; padding: 32px 16px; }
-.separador { height: 1px; background: var(--linea); margin: 14px 0; }
 
 /* ---------- estructura ---------- */
 .app { display: grid; height: 100%; }
@@ -284,9 +286,6 @@ select.campo { padding-right: 26px; }
 .der-tit { flex: 1; min-width: 0; }
 .der-tit h2 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .der-tit .sub { color: var(--suave); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.pestanas { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--linea); }
-.pestana { height: 34px; padding: 0 10px; border: 0; background: none; cursor: pointer; color: var(--suave); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.pestana.activa { color: var(--texto); border-bottom-color: var(--texto); }
 .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
 .der-pie { border-top: 1px solid var(--linea); padding: 10px 12px; }
 .der-pie:empty { display: none; }
@@ -416,18 +415,6 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .inicio-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .inicio h1 { font-size: 28px; letter-spacing: -.02em; margin-bottom: 6px; }
 .inicio .bajada { color: var(--suave); margin-bottom: 22px; font-size: 15px; }
-.opcion { display: flex; gap: 12px; align-items: center; padding: 14px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); cursor: pointer; margin-bottom: 10px; text-align: left; width: 100%; }
-.opcion:hover { border-color: var(--linea-fuerte); box-shadow: var(--sombra); }
-.opcion svg { width: 20px; height: 20px; flex: none; color: var(--suave); }
-.modo-aviso { margin: 6px 0 12px; padding: 12px 14px; border-radius: var(--r-caja); background: var(--fondo); font-size: 13px; }
-.modo-aviso ul { margin: 6px 0 0; padding-left: 16px; }
-.modo-aviso li { margin: 3px 0; color: var(--suave); }
-.opcion b { display: block; font-weight: 600; }
-.opcion span { color: var(--suave); font-size: 12px; }
-.recientes { margin-top: 18px; }
-.reciente { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-control); cursor: pointer; }
-.reciente:hover { background: var(--panel); }
-.reciente .ruta { color: var(--tenue); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* listas de edición (departamentos) */
 .lista-ed { display: grid; gap: 6px; }
@@ -475,16 +462,6 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .elegible.sel { border-color: var(--texto); box-shadow: inset 0 0 0 1px var(--texto); }
 .elegible .retrato { width: 30px; height: 30px; }
 
-.archivo { display: flex; gap: 10px; align-items: center; padding: 8px 16px; cursor: pointer; border-bottom: 1px solid var(--linea); }
-.archivo:hover { background: var(--panel-2); }
-.tipo { width: 32px; height: 38px; border-radius: var(--r-chico); background: var(--panel-2); border: 1px solid var(--linea); display: flex; align-items: flex-end; justify-content: center; font-size: 11px; font-weight: 600; color: var(--suave); padding-bottom: 4px; text-transform: uppercase; flex: none; }
-.archivo-txt { flex: 1; min-width: 0; }
-.archivo-tit { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.archivo-meta { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.det-sec { margin-bottom: 14px; }
-.det-sec h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin-bottom: 5px; }
-.det-sec ul { margin: 0; padding-left: 16px; }
-
 @media (max-width: 980px) {
   .inicio-caja { grid-template-columns: 1fr; }
   .inicio-foto { display: none; }
@@ -494,10 +471,6 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 
 /* ---------- celular ---------- */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-.solo-angosto { display: none; }
-@media (max-width: 980px) {
-  .solo-angosto { display: inline-flex; }
-}
 @media (max-width: 720px) {
   html, body, #raiz { height: 100dvh; }
   /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
@@ -526,8 +499,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .derecho { border-left: 0; padding-bottom: env(safe-area-inset-bottom); }
   .der-cab { padding: 12px 10px 8px 12px; }
   .der-cab .retrato { width: 44px; height: 44px; }
-  .pestanas { overflow-x: auto; scrollbar-width: none; }
-  .pestana { flex: none; }
   .msg { max-width: 92%; }
 
   /* hojas: casi pantalla completa, con el pie siempre visible */
@@ -549,7 +520,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* contenido de las hojas */
   .dos { grid-template-columns: 1fr; }
   .editor-avatar .grande { width: 100%; height: auto; aspect-ratio: 1; max-width: 260px; align-self: center; }
-  .archivo { padding: 8px 16px; }
   .inicio { padding: 24px 16px; align-items: flex-start; }
   .menu { min-width: 0; max-width: calc(100vw - 16px); }
 }
@@ -594,21 +564,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .consulta-r { overflow-wrap: anywhere; line-height: 1.45; }
 .consulta-r p + p { margin-top: 5px; }
 .consulta-r.e { color: var(--peligro); }
-.etq-consulta .etq-in { left: 0; bottom: 0; transform: translateX(-50%); justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 50%;
-  background: #fff; color: #111; font-size: 15px; font-weight: 600; box-shadow: var(--sombra); animation: latir 1.2s ease-in-out infinite; }
 
 /* ---------------- entregables (panel derecho) ---------------- */
 .entregas-filtros { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 14px 4px; }
 .campo.chico { height: 28px; font-size: 12px; padding-top: 0; padding-bottom: 0; width: auto; max-width: 170px; }
 .entregas { display: flex; flex-direction: column; padding: 6px 8px 14px; }
-.entrega-txt { flex: 1; min-width: 0; }
-.entrega-tit { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entrega-sub { font-size: 12px; color: var(--suave); margin-top: 1px; }
-.entrega-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px 0; }
-.archivo-fila { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; margin-top: 4px; border: 1px solid var(--linea); border-radius: var(--r-control);
-  background: var(--panel); color: inherit; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
-.archivo-fila:hover { border-color: var(--linea-fuerte); }
-.archivo-fila span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* tarjetas e insignia informativa (las usan Parte del día, Flujos y el Creador) */
 .tarjeta { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 12px; }
@@ -682,7 +642,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .md-doc.md table { font-size: 13px; }
 .md-crudo { font: 13px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 
-
 /* ================= navegación (nav.js): riel · lista de la sección · vista ================= */
 .app { grid-template-columns: var(--riel) minmax(0, 1fr); }
 .vista { grid-column: 2; container-type: size; }
@@ -739,7 +698,6 @@ button.adjunto:hover { background: var(--panel-2); }
 /* Dos formatos de pantalla: «lectura» (todo en una columna de --ancho-lectura: cabecera, cuerpo y pie alineados) y
    «trabajo» (todo el ancho, con columnas propias: biblioteca, conocimiento y el Creador). */
 .app.en-seccion .derecho:not([data-modo="biblioteca"]):not([data-modo="conocimiento"]):not([data-modo="creador"]) .der-cab,
-.app.en-seccion .derecho:not([data-modo="biblioteca"]):not([data-modo="conocimiento"]):not([data-modo="creador"]) .pestanas,
 .app.en-seccion .derecho:not([data-modo="biblioteca"]):not([data-modo="conocimiento"]):not([data-modo="creador"]) .der-cuerpo > *,
 .app.en-seccion .derecho:not([data-modo="biblioteca"]):not([data-modo="conocimiento"]):not([data-modo="creador"]) .der-pie > * { width: 100%; max-width: var(--ancho-lectura); margin-left: auto; margin-right: auto; }
 .app.en-seccion .der-cab { padding-top: 16px; }
@@ -812,7 +770,6 @@ button.adjunto:hover { background: var(--panel-2); }
 }
 .notas-doc { background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 10px 14px; }
 
-
 /* ================= piezas comunes de presentación (base.js) ================= */
 .tostada { display: flex; align-items: center; gap: 12px; }
 .tostada-accion { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
@@ -866,7 +823,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .interruptor-txt { font-size: 13px; cursor: pointer; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .interruptor, .interruptor-bola { transition: none; } }
 .interruptor:disabled { opacity: .45; cursor: default; }
-.nota-chica { color: var(--tenue); font-size: 12px; }
 .chip.chip-quitar { cursor: default; height: 28px; }
 /* ficha › Permisos y Habilidades */
 .perm-grupo { margin: 4px 0 10px; }
@@ -887,7 +843,7 @@ button.adjunto:hover { background: var(--panel-2); }
 /* sección con título, cuenta y acción */
 .seccion-ui { margin: 14px 0 4px; }
 /* sección suelta en el cuerpo de un panel (Tareas, Flujos): el margen a los costados que en otros paneles pone su caja */
-.der-cuerpo > .seccion-ui, .der-cuerpo > .der-secciones > .seccion-ui { padding: 0 14px; }
+.der-cuerpo > .seccion-ui { padding: 0 14px; }
 .seccion-ui > .entregas-filtros { padding-left: 0; padding-right: 0; }
 .seccion-tit { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; min-height: 26px; }   /* la letra: .rot (piezas) */
 .seccion-tit .cuenta { font-size: inherit; font-weight: 600; }
@@ -906,14 +862,10 @@ button.adjunto:hover { background: var(--panel-2); }
 .chip-x:hover { color: var(--peligro); }
 .chip-campo { width: 220px; height: 28px; }
 
-/* Ajustes › Consumo de IA: el detalle de cada opción, plegado bajo el nivel de ahorro */
-
 /* celular: las acciones de la cabecera bajan a su propia fila y las pestañas se deslizan */
 @media (max-width: 720px) {
   .der-cab { flex-wrap: wrap; }
   .der-cab > .der-acciones { order: 10; width: 100%; flex-wrap: wrap; }
-  .pestanas { overflow-x: auto; scrollbar-width: none; }
-  .pestana { flex: none; }
 }
 
 /* ================= compu: la ventana sobre la oficina viva =================
@@ -953,7 +905,7 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: var(--panel-max); grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
   /* con tres columnas la cruz de la charla queda solo arriba a la derecha del todo (en el visor) */
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .relacionado:not(.lado-visor) .lat-cerrar { display: none; }
-  .app.en-seccion .derecho .der-cab, .app.en-seccion .derecho .pestanas, .app.en-seccion .derecho .der-cuerpo > *, .app.en-seccion .derecho .der-pie > * { max-width: none; }
+  .app.en-seccion .derecho .der-cab, .app.en-seccion .derecho .der-cuerpo > *, .app.en-seccion .derecho .der-pie > * { max-width: none; }
   /* pantalla ancha: la ventana flota centrada sobre la oficina como una tarjeta (nav.js acomodar decide cuándo).
      left + right + margin auto + fit-content la centran con el ancho que tenga; en pantallas altas tiene un alto máximo. */
   .app.en-seccion.panel-flotante .ventana { top: 14px; bottom: 14px; left: 14px; right: 14px; margin: auto; width: fit-content; max-width: calc(100% - 28px);
@@ -1013,11 +965,8 @@ button.adjunto:hover { background: var(--panel-2); }
 /* columna de detalles */
 .relacionado > .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
 .relacionado > .lista-buscar { flex: none; }
-/* lista de charlas (nav.js, filaLista): por día, sin ícono, con el estado si lo tiene */
 /* las charlas de las corridas de tareas: el reloj y el nombre de la tarea abajo; «Charlas» / «De tareas» arriba de la lista */
 .lc-filtros { display: flex; gap: 6px; padding: 8px 6px 2px; }
-
-/* Equipo: pestañas Personas / Reuniones */
 
 /* pin de «¿dónde está?» sobre la oficina pixel */
 .pin-mapa { position: absolute; left: 0; top: 0; pointer-events: none; margin: -30px 0 0 -15px; z-index: calc(var(--z-oficina) + 1); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
@@ -1066,7 +1015,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .dif-plegado:first-child { border-top: 0; }
 .dif-plegado:last-child { border-bottom: 0; }
 
-
 /* ---------- modo celular (ui/movil.js, docs/plan-celular.md fase 2) ----------
    La misma app con menos cosas: sin la oficina pixel y sin lo que es de la compu. */
 .modo-movil .solo-compu { display: none !important; }
@@ -1112,7 +1060,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
     font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
   .acciones-cancelar:active { background: var(--seleccion); }
   /* objetivos táctiles: fichitas de elegir y filtrar, la casilla «Activa», las filas de la carpeta y los menús */
-  .chip, .rev-pestana { min-height: 34px; height: auto; }
+  .chip { min-height: 34px; height: auto; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   /* el detalle de un panel (Biblioteca, memoria) pone su «‹» en la barra: el «‹ Lista» de la sección se esconde mientras */
   /* Revisar una entrega: sube desde abajo como las demás hojas */
@@ -1129,7 +1077,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 @media (prefers-reduced-motion: reduce) { .redactar-accion.llamar { animation: none; outline: 3px solid var(--peligro); outline-offset: 2px; } }
 
 .tenue { color: var(--tenue); }
-.ok-txt { color: var(--ok); }
 
 /* menú: una fila que avisa algo (p. ej. «Hay una versión nueva» arriba de «Más») y la nota como número rojo */
 .menu-item.aviso { color: var(--aviso); font-weight: 600; }
@@ -1192,9 +1139,9 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 }
 
 /* ---- control partido (App.elegir({forma: 'segmento'}) → .seg): canal gris y el pulgar blanco ---- */
-.seg, .elegir-segmento { display: inline-flex; flex: none; gap: 0; padding: 2px; border: 0; border-radius: var(--r-control); background: var(--relleno); overflow: hidden; max-width: 100%; }
-.seg.ancho, .elegir-segmento.ancho { display: flex; }
-.seg.ancho .seg-op, .elegir-segmento.ancho .seg-op { flex: 1; justify-content: center; }
+.seg { display: inline-flex; flex: none; gap: 0; padding: 2px; border: 0; border-radius: var(--r-control); background: var(--relleno); overflow: hidden; max-width: 100%; }
+.seg.ancho { display: flex; }
+.seg.ancho .seg-op { flex: 1; justify-content: center; }
 .seg-op { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border: 0; border-radius: var(--r-chico); background: transparent;
   color: var(--suave); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .seg-op:disabled { cursor: default; opacity: .5; }

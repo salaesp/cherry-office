@@ -13,7 +13,6 @@
 .ficha-id-campo { width: 200px; }
 .ap-plegable > summary { cursor: pointer; font-size: 12px; color: var(--suave); padding: 4px 0; }
 .ap-plegable[open] > summary { margin-bottom: 6px; }
-.ajuste-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 
 /* tareas de la ficha: cada una es una fila (App.fila) en la caja, con sus archivos y sus últimas corridas debajo */
 .tarea-item { position: relative; }
@@ -40,24 +39,6 @@
 .vt-entrega-txt > :first-child, .vt-entrega-txt > :first-child > :first-child { margin-top: 0; }
 .vt-entrega-txt.md-doc :is(h1, h2, h3, h4) { font-size: var(--letra-cuerpo); margin: 12px 0 4px; }
 .vt-entrega-txt.md-doc :is(p, ul, ol) { margin: 4px 0; }
-
-/* conectores (Ajustes): un servidor por fila, con el detalle plegado */
-.cx-estado { margin: 0 0 10px; }
-.cx-lista { border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); }
-.cx-fila { border-top: 1px solid var(--linea); }
-.cx-fila:first-child { border-top: 0; }
-.cx-fila.no { opacity: .65; }
-.cx-fila > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; }
-.cx-nom { font-weight: 600; }
-.cx-resumen { margin-left: auto; color: var(--suave); font-size: 12px; }
-.cx-fila .cx-herr { padding: 0 12px 10px; margin-top: 0; }
-
-/* ajustes: acciones en la cabecera de la sección, peligro, leyenda de modelos */
-.aj-cab-acc { margin-left: auto; display: flex; gap: 6px; }
-.aj-cab-acc:empty { display: none; }
-.txt-peligro { color: var(--peligro); }
-/* subtítulo dentro de una sección de Ajustes que junta varias cosas (p. ej. Modelos y consumo) */
-.aj-subtit { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 20px 0 2px; }
 
 /* departamentos (departamentos.js): una fila por departamento (App.fila) con el color, el nombre y la misión editables
    ahí mismo; abajo, la fila para crear uno nuevo, sin ventana */

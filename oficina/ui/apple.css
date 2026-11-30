@@ -35,7 +35,6 @@
   .ventana-nav .btn.icono svg { width: 16px; height: 16px; stroke-width: 2; }
   .so-win .ventana-barra .ventana-cerrar { order: 9; margin-left: auto; }
 
-
   /* cerrar de macOS: el botón rojo, con la × al pasar el mouse (barra de la ventana y hojas) */
   .so-mac .ventana-cerrar, .so-mac .hoja-cerrar { position: relative; width: 13px !important; height: 13px !important; min-width: 0; padding: 0; margin: 0 6px 0 2px;
     border-radius: 50%; border: .5px solid rgba(0, 0, 0, .16); background: var(--mac-cerrar); color: rgba(77, 0, 0, .8); flex: none; }
@@ -98,9 +97,6 @@
   .hoja-pie .btn { flex: 1 1 auto; height: 48px; border-radius: var(--r-caja); font-size: 15px; font-weight: 600; }
   .hoja-pie .btn.fantasma { flex: 0 1 auto; }
 
-  /* el «+ Nuevo» de Trabajo y el «+ Nueva» de Charlas: el botón negro de la compu, un poco más alto para el dedo */
-  .der-cab .der-acciones .btn.primario.trab-nuevo, .lista-cab .btn.primario.btn-redactar { height: 36px; padding: 0 14px; gap: 6px; border-radius: var(--r-caja); flex: none; }
-
   /* alertas centradas, con los botones como renglones separados por líneas finas */
   .velo:has(> .hoja.alerta) { align-items: center; padding: 24px; }
   .hoja.alerta { width: 280px !important; border-radius: var(--r-hoja); overflow: hidden; }
@@ -156,7 +152,7 @@
   .ft-dias { gap: 4px; }
   /* el celular sube los chips a 34px de alto mínimo: los círculos van parejos (ancho = alto) para no quedar ovalados */
   .ft-dias .chip { width: 32px; height: 32px; }
-  .ft-cuando .elegir-segmento { flex: 1; max-width: 230px; }
+  .ft-cuando .seg { flex: 1; max-width: 230px; }
   .ft-cuando .seg-op { flex: 1; }
 }
 
@@ -180,7 +176,6 @@
 .modo-ayuda .enlace { color: var(--suave); }
 .modo-detalle { margin-top: 10px; padding: 0 2px; font-size: 12px; color: var(--suave); }
 .modo-detalle > p { margin: 0 0 8px; padding: 0 12px; }
-.modo-detalle .modo-aviso { margin: 0 0 8px; background: var(--relleno); }
 @media (max-width: 720px) {
   .modo-preg { font-size: 17px; }
   .hoja-modo .modo-preg { font-size: 22px; text-align: center; margin: 4px 8px 14px; }

@@ -3,15 +3,6 @@
 .app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
 @media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
 
-/* Tareas (panel global, tareas.js): filas del parte con botones a la derecha */
-.tarea-fila .insignia .giro { width: 10px; height: 10px; margin-right: 4px; }
-
-/* reglas */
-.regla-fila { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
-.regla-fila .regla-cuerpo { flex: 1; min-width: 0; }
-.regla-fila textarea.campo { min-height: 54px; }
-.regla-cita { font-size: 12px; color: var(--tenue); margin-top: 3px; overflow-wrap: anywhere; }
-
 /* conectores */
 .cx-herr { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 .cx-herr span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--suave); }
@@ -29,17 +20,13 @@
 
 /* pestaña Permisos del agente */
 .perm { padding: 14px; }
-.insignia.coord { color: var(--acento); border-color: var(--acento); }
 
 /* entregables: flujo y acción */
 .entrega-accion { margin: 12px 14px 0; padding: 10px 12px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-control); background: var(--panel-2); }
 .entrega-accion h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin-bottom: 4px; }
-.entrega-accion .acc-res { font-weight: 600; margin-bottom: 4px; }
 .entrega-accion pre { font: 12px ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-control); padding: 8px; margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 
-
 /* propuestas y reporte de la secretaría (propuestas.js): cada tipo de acción con su forma y el reporte por secciones */
-}
 .entrega-accion.prop-caja { background: none; border: 0; padding: 0; display: grid; gap: 10px; }
 .prop-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .prop-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); background: var(--panel-2); }
@@ -184,9 +171,6 @@ button.qp-error:hover { border-color: var(--linea-fuerte); }
 .qp-barra { height: 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--linea); overflow: hidden; }
 .qp-barra i { display: block; height: 100%; background: var(--suave); border-radius: 999px; }
 .qp-monto { font-variant-numeric: tabular-nums; color: var(--suave); white-space: nowrap; }
-
-/* departamentos: misión bajo cada fila */
-/* departamentos: una tarjeta por sala; nombre y misión se leen como texto y se editan en el lugar */
 
 /* insignia clicable (flujo del detalle de una entrega) */
 .insignia-link { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }
