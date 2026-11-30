@@ -21,6 +21,7 @@ export function crearManejador({ panel, puerto, raizUI }) {
     if (m === 'POST' && p === '/api/voz/activar') { await panel.activarVoz(d().id); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/apagar') { await panel.apagarVoz(); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/borrar') { panel.borrarModelo(d().id); return [200, { ok: true }] }
+    if (m === 'POST' && p === '/api/voz/instalar') { panel.instalar(d().que); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/probar') return [200, await panel.probarVoz()]
     if (m === 'POST' && p === '/api/oficinas') return [200, await panel.crearOficina(d())]
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/(parar|arrancar|reiniciar)$/.exec(p)) && m === 'POST') { await panel.oficinas[r[2]](r[1]); return [200, { ok: true }] }

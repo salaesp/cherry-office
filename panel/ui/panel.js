@@ -114,7 +114,16 @@
   function pintarVoz(v) {
     var c = $('voz'); c.textContent = '';
     var t = h('div', { class: 'tarjeta' });
-    if (!v.binario) t.appendChild(aviso('aviso', ['Falta whisper.cpp, el programa que transcribe en esta compu (con su GPU).', 'Instalalo una vez con Homebrew y volvé:'], [h('code', {}, v.instalar), copiar(v.instalar)]));
+    var ins = v.instalador;
+    function instalarBtn(que, texto, clase) { return boton(texto, clase, function () { return api('POST', '/api/voz/instalar', { que: que }); }); }
+    if (!v.binario) {
+      var partes = ['Falta whisper.cpp, el programa que transcribe en esta compu (con su GPU).'];
+      var acc = [];
+      if (ins.instalando === 'whisper-cpp') partes.push('Instalando… ' + ins.linea);
+      else if (!ins.brew) { partes.push('Para instalarlo desde acá hace falta Homebrew (se instala una vez, desde su página).'); acc.push(enlace('Instalar Homebrew', 'https://brew.sh', 'primario')); }
+      else { if (ins.error) partes.push(ins.error); acc.push(instalarBtn('whisper-cpp', 'Instalar whisper.cpp', 'primario')); }
+      t.appendChild(aviso('aviso', partes, acc));
+    }
     else if (v.activo === null) t.appendChild(h('p', { class: 'sub' }, 'Elegí un modelo y usalo: todas las oficinas que creen con «voz compartida» lo van a compartir.'));
     var s = v.servidor;
     if (v.activo !== null) {
@@ -123,7 +132,11 @@
         s.estado === 'listo' ? boton('Probar desde una oficina', '', function () { return api('POST', '/api/voz/probar').then(function (r) { alert(r.ok ? 'Las oficinas llegan a la voz.' : r.error); }); }) : null,
         boton('Apagar la voz', '', function () { return api('POST', '/api/voz/apagar'); }))));
     }
-    if (v.binario && !v.ffmpeg) t.appendChild(h('p', { class: 'sub' }, 'Tip: con ffmpeg instalado (brew install ffmpeg) también se entienden las notas de voz de WhatsApp.'));
+    if (v.binario && !v.ffmpeg) {
+      t.appendChild(h('div', { class: 'bloque' }, h('p', {}, ins.instalando === 'ffmpeg' ? 'Instalando ffmpeg… ' + ins.linea : 'Con ffmpeg también se entienden las notas de voz de WhatsApp.'),
+        ins.error && ins.instalando !== 'ffmpeg' ? h('p', { class: 'error' }, ins.error) : null,
+        ins.instalando === null && ins.brew ? h('div', { class: 'acciones izq' }, instalarBtn('ffmpeg', 'Instalar ffmpeg')) : null));
+    }
     var lista = h('div', {});
     v.modelos.forEach(function (m) {
       var der;

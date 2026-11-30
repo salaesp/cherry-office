@@ -2,19 +2,33 @@
 import fs from 'node:fs'
 import { buscar, Descargas, MODELOS, modeloPorId, ServidorVoz } from './voz.mjs'
 import { Oficinas } from './oficinas.mjs'
+import { Instalador } from './instalar.mjs'
 
 export class Panel {
-  constructor({ config, docker, repo, buscarBin = buscar, descargas, servidor, oficinas }) {
+  constructor({ config, docker, repo, buscarBin = buscar, descargas, servidor, oficinas, instalador }) {
     this.config = config
     this.docker = docker
     this.repo = repo
     this.descargas = descargas ?? new Descargas({ carpeta: config.modelos })
-    const whisper = buscarBin('whisper-server', { variable: 'WHISPER_SERVER_BIN' })
+    this.buscarBin = buscarBin
     this.ffmpeg = buscarBin('ffmpeg') !== undefined
-    this.servidor = servidor ?? new ServidorVoz({ binario: whisper, ffmpeg: this.ffmpeg, puerto: config.get('vozPuerto'), host: config.get('vozHost') })
+    this.servidor = servidor ?? new ServidorVoz({ binario: buscarBin('whisper-server', { variable: 'WHISPER_SERVER_BIN' }), ffmpeg: this.ffmpeg, puerto: config.get('vozPuerto'), host: config.get('vozHost') })
+    this.instalador = instalador ?? new Instalador({ brew: buscarBin('brew'), alTerminar: (que, ok) => this.despuesDeInstalar(que, ok) })
     this.oficinas = oficinas ?? new Oficinas({ docker, config, imagen: docker.imagen })
     this.imagen = { construyendo: false, lineas: [], error: undefined }
   }
+
+  /** Terminó un `brew install`: se vuelve a buscar el programa y, si ya había un modelo elegido, la voz arranca. */
+  despuesDeInstalar(que, ok) {
+    if (!ok) return
+    this.ffmpeg = this.buscarBin('ffmpeg') !== undefined
+    this.servidor.ffmpeg = this.ffmpeg
+    const bin = this.buscarBin('whisper-server', { variable: 'WHISPER_SERVER_BIN' })
+    if (bin) this.servidor.binario = bin
+    if (que === 'whisper-cpp') void this.arrancar()
+  }
+
+  instalar(que) { this.instalador.iniciar(que) }
 
   vozUrl() { return `http://host.docker.internal:${this.config.get('vozPuerto')}` }
 
@@ -29,7 +43,7 @@ export class Panel {
   estadoVoz() {
     const activo = this.config.get('vozModelo')
     return {
-      binario: this.servidor.binario ?? null, ffmpeg: this.ffmpeg, instalar: 'brew install whisper-cpp', activo,
+      binario: this.servidor.binario ?? null, ffmpeg: this.ffmpeg, instalador: this.instalador.info(), activo,
       servidor: this.servidor.info(), url: this.vozUrl(),
       modelos: MODELOS.map((m) => ({ id: m.id, nombre: m.nombre, nota: m.nota, mb: Math.round(m.bytes / 1e6), activo: m.id === activo, ...this.descargas.estado(m) })),
     }

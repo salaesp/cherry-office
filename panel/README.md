@@ -22,8 +22,10 @@ Corre **nativo en la compu**, no en un contenedor: así el modelo de voz usa la 
     en `HQ_HOSTS` de la oficina sola. Si falta habilitar HTTPS en esa red, muestra el enlace.
 - **Voz compartida**: baja modelos de [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (Hugging Face) a
   `~/.cherry-office-panel/modelos`, corre `whisper-server` nativo con el modelo elegido y lo ofrece a todas las oficinas como
-  `HQ_VOZ_URL=http://host.docker.internal:8178`. Cambiar de modelo no obliga a tocar las oficinas. Instalación única:
-  `brew install whisper-cpp` (y `brew install ffmpeg` para entender las notas de voz de WhatsApp).
+  `HQ_VOZ_URL=http://host.docker.internal:8178`. Cambiar de modelo no obliga a tocar las oficinas.
+  **Instala solo lo que falta** con un botón: whisper.cpp y, si querés entender las notas de voz de WhatsApp, ffmpeg (corre
+  `brew install` con el progreso a la vista; solo esos dos programas, no acepta otros). Necesita Homebrew: si no está, el panel
+  manda a https://brew.sh, porque instalarlo pide contraseña y una terminal.
 - **Oficinas**: estado, si ya iniciaron sesión en Claude, enlace para abrirlas, parar, arrancar, reiniciar y borrar (con o sin datos).
   No guarda estado propio: lee los contenedores de Docker por sus etiquetas `cherry-office.*`.
 
@@ -36,6 +38,7 @@ Usan un Docker falso y un `whisper-server` falso. Sin probar contra el Docker, T
 ## Pendiente de verificar en la compu real
 - Que un contenedor llegue a la voz por `host.docker.internal` (el botón «Probar desde una oficina» lo comprueba; si falla con
   `vozHost` en `127.0.0.1`, poner `0.0.0.0` en `~/.cherry-office-panel/config.json`).
+- `brew install whisper-cpp` y `brew install ffmpeg` desde el botón (probado con un `brew` falso).
 - Los argumentos de `whisper-server` (`--inference-path`, `--convert`, `--language auto`) con la versión de whisper.cpp instalada.
 - El contenedor de Tailscale (`TS_SERVE_CONFIG`, estado `NeedsLogin`/`AuthURL`) y que la oficina acepte el `Host` que le llega.
 - Al borrar una oficina con Tailscale, la máquina `oficina-<id>` queda en la consola de esa cuenta: hay que sacarla a mano.
