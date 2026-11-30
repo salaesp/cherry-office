@@ -152,7 +152,7 @@ App.Tareas = (function () {
     /* sus charlas: la de la última corrida y todas las corridas (la hoja de la tarea) */
     var u = t.ultima;
     if (ag && u && u.sid && g !== 'corriendo' && u.estado !== 'corriendo') mas.push({ texto: 'Ver la última charla', icono: 'charla', nota: cuando(u.inicio), accion: function () { irACorrida(t.agente, u, t.id); } });
-    if (ag && t.corridas > 0) mas.push({ texto: 'Todas las corridas…', icono: 'dReloj', nota: String(t.corridas), accion: function () { App.Agente.verTarea(t.id); } });
+    if (ag && t.corridas > 0) mas.push({ texto: 'Todas las corridas…', icono: 'reloj', nota: String(t.corridas), accion: function () { App.Agente.verTarea(t.id); } });
     if (mas.length) mas.push('-');
     if (ag) mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Agente.editarTarea(t, cargar); } });
     if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { fichaDe(t); } });

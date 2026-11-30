@@ -59,7 +59,7 @@
           });
           zips.forEach(function (z) {
             carpetas.appendChild(h('div.carpeta.es-oficina', { onclick: function () { elegida = z.ruta; hj.cerrar(); }, title: z.ruta },
-              App.icono('importar'), h('span', { style: { flex: 1 } }, z.nombre), h('small', { style: { color: 'var(--tenue)' } }, App.tam(z.tam || 0))));
+              App.icono('bajar'), h('span', { style: { flex: 1 } }, z.nombre), h('small', { style: { color: 'var(--tenue)' } }, App.tam(z.tam || 0))));
           });
         }).catch(function (e) { App.vaciar(carpetas).appendChild(h('div.vacio', e.message)); });
       }

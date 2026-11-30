@@ -366,7 +366,7 @@ select.campo { padding-right: 26px; }
 .redactar-caja .btn:hover { background: var(--panel-2); color: var(--texto); }
 .redactar-caja .btn svg { width: 18px; height: 18px; }
 .redactar.pildora > .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex: none; }
-.redactar.pildora > .btn svg { width: 19px; height: 19px; }
+.redactar.pildora > .btn svg { width: 20px; height: 20px; }
 /* debajo del cuadro de texto de una charla: el selector de modelo y esfuerzo y la ayuda */
 .pie-charla { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 .pie-charla .ayuda { margin-top: 0; flex: 1; min-width: 160px; }
@@ -705,7 +705,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .herramientas .btn.uso { width: auto; padding: 0 10px; gap: 4px; }
   .herramientas .btn-txt { display: none; }
   .herramientas .btn svg ~ svg { display: none; }
-  .herramientas .btn svg { width: 17px; height: 17px; }
+  .herramientas .btn svg { width: 16px; height: 16px; }
   .avisos-banner { bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); }
   .avisos-banner kbd, .avisos-txt small { display: none; }
   .etq-tarea b, .etq-tarea small { max-width: 150px; }
@@ -742,7 +742,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .hoja-ajustes .aj-grupo + .aj-item { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); }
   .hoja-ajustes .aj-item:has(+ :not(.aj-item)), .hoja-ajustes .aj-item:last-child { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); }
   .aj-ico { width: 29px; height: 29px; border-radius: var(--r-control); }
-  .aj-item .aj-ico svg { width: 17px; height: 17px; }
+  .aj-item .aj-ico svg { width: 16px; height: 16px; }
   .aj-flecha { display: inline-flex; }
   .aj-sec { display: none; }
   .aj-cuerpo { padding: 6px 16px 16px; }
@@ -977,7 +977,7 @@ button.adjunto:hover { background: var(--panel-2); }
 .riel-nuevo svg { width: 18px; height: 18px; }
 .riel-item { position: relative; width: 56px; min-height: 50px; border: 0; border-radius: var(--r-caja); background: none; cursor: pointer; color: var(--suave); flex: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; padding: 4px 2px; }
-.riel-item svg { width: 19px; height: 19px; }
+.riel-item svg { width: 20px; height: 20px; }
 .riel-item:hover { background: var(--hover-fila); color: var(--texto); }
 .riel-item.activo { background: var(--seleccion); color: var(--texto); }
 .riel-item .insignia { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 11px; justify-content: center; background: var(--panel); }
@@ -1094,7 +1094,7 @@ button.adjunto:hover { background: var(--panel-2); }
   .lista-cab { padding: 14px 16px 10px; align-items: center; gap: 12px; }
   .lista-cab h2 { flex: 1; min-width: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
   .der-ico, .lista-cab-ico { width: 44px; height: 44px; border-radius: var(--r-caja); }
-  .der-ico svg, .lista-cab-ico svg { width: 21px; height: 21px; stroke-width: 1.8; }
+  .der-ico svg, .lista-cab-ico svg { width: 20px; height: 20px; stroke-width: 1.8; }
   .btn-redactar svg { width: 15px; height: 15px; }
   .lista-buscar { margin-left: 16px; margin-right: 16px; }
   .lista-buscar .campo { height: 38px; border-radius: var(--r-caja); }
@@ -1344,7 +1344,7 @@ button.adjunto:hover { background: var(--panel-2); }
 .opcion-ui { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); cursor: pointer; font: inherit; color: inherit; }
 .opcion-ui:hover { border-color: var(--linea-fuerte); }
 .opcion-ui.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
-.opcion-ui > svg { width: 17px; height: 17px; color: var(--suave); margin-top: 1px; flex: none; }
+.opcion-ui > svg { width: 16px; height: 16px; color: var(--suave); margin-top: 1px; flex: none; }
 .opcion-ui .retrato-mini { width: 24px; height: 24px; border-radius: var(--r-chico); flex: none; }
 .opcion-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .opcion-txt b { font-weight: 600; }

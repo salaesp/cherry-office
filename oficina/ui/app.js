@@ -36,7 +36,7 @@
       { icono: 'edificio', texto: 'Crear una oficina', bajada: 'Ponele nombre y elegí los departamentos.', accion: crearOficina },
       { icono: 'chispa', texto: 'Armar una oficina charlando', bajada: 'Tu secretaría te pregunta cómo trabajás y te propone departamentos, agentes y flujos.', accion: armarCharlando },
       { icono: 'carpeta', texto: 'Abrir una oficina existente', bajada: 'Buscá la carpeta de una oficina que ya tengas.', accion: abrirExistente },
-      { icono: 'importar', texto: 'Importar una oficina', bajada: 'Abrí un archivo .zip que alguien exportó desde Oficina.', accion: importarOficina },
+      { icono: 'bajar', texto: 'Importar una oficina', bajada: 'Abrí un archivo .zip que alguien exportó desde Oficina.', accion: importarOficina },
     ];
   }
 
@@ -224,7 +224,7 @@
     if (r.omitidos && r.omitidos.vinculos) omitidos.push(r.omitidos.vinculos === 1 ? 'No incluye la carpeta vinculada.' : 'No incluye las ' + r.omitidos.vinculos + ' carpetas vinculadas.');
     if (r.omitidos && r.omitidos.papelera) omitidos.push('No incluye la papelera de la biblioteca.');
     App.add(hj.cuerpo,
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.icono('importar'), h('div', { style: { minWidth: 0 } }, h('b', r.nombre), h('div', { style: { color: 'var(--tenue)', fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: r.archivo }, r.archivo), h('div.ayuda', detalle))),
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.icono('bajar'), h('div', { style: { minWidth: 0 } }, h('b', r.nombre), h('div', { style: { color: 'var(--tenue)', fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: r.archivo }, r.archivo), h('div.ayuda', detalle))),
       omitidos.length ? h('div.ayuda', { style: { marginTop: '10px' } }, omitidos.join(' ')) : null,
       avisosLista(r.avisos));
     if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
@@ -373,8 +373,8 @@
         insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
-          h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('dBuscar'), h('span', App.atajoMod + 'K')),
-          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('dAjustes'), h('span', 'Ajustes'),
+          h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
+          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
             App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
       });

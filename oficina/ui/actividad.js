@@ -68,8 +68,8 @@ App.Actividad = (function () {
       case 'flujo': return { icono: 'flujo', texto: 'Flujo' + (tarea ? ' · ' + tarea : '') };
       case 'parte': return { icono: 'parte', texto: 'Parte del día' };
       case 'encargo': return { icono: 'bandeja', texto: 'Encargo' + (tarea ? ' · ' + tarea : '') };
-      case 'tarea': return { icono: 'hora', texto: 'Tarea' + (tarea ? ' · ' + tarea : '') };
-      default: return { icono: 'hora', texto: tarea || 'Trabajando' };
+      case 'tarea': return { icono: 'reloj', texto: 'Tarea' + (tarea ? ' · ' + tarea : '') };
+      default: return { icono: 'reloj', texto: tarea || 'Trabajando' };
     }
   }
 

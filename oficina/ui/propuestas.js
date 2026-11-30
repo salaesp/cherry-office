@@ -92,7 +92,7 @@ App.Propuestas = (function () {
     return h('div.prop-ticket',
       h('div.prop-dia', h('span.m', ini.d.toLocaleDateString('es', { month: 'short' }).replace('.', '')), h('span.n', String(ini.d.getDate())),
         h('span.d', ini.d.toLocaleDateString('es', { weekday: 'long' }))),
-      h('div.prop-info', h('div.prop-titulo', titulo), linea('hora', cuando), linea('pin', lugar), linea('personas', invitados), detalle));
+      h('div.prop-info', h('div.prop-titulo', titulo), linea('reloj', cuando), linea('pin', lugar), linea('personas', invitados), detalle));
   }
 
   /* ---------------- planilla ---------------- */

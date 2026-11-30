@@ -16,18 +16,18 @@ App.Nav = (function () {
 
   /* `movil`: en el celular la barra de abajo muestra solo estas; el resto va en «Más».
      En el modo celular (movil.js) no hay oficina pixel: la barra es Bandeja · Charlas · Trabajo y Archivos va en «Más».
-     Los íconos son los del dock de la compu (dBandeja, dReloj…), así el celular y la compu se reconocen igual. */
+     Los íconos son los mismos del dock de la compu, así el celular y la compu se reconocen igual. */
   var SECCIONES = App.movil ? [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'dBandeja', ruta: '#/bandeja', movil: true },
+    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
     { id: 'equipo', texto: 'Charlas', icono: 'charla', ruta: '#/equipo', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'dReloj', ruta: '#/trabajo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'dCarpeta', ruta: '#/archivos' }
+    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', movil: true },
+    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos' }
   ] : [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'dBandeja', ruta: '#/bandeja', movil: true },
-    { id: 'oficina', texto: 'Oficina', icono: 'dEdificio', ruta: '#/oficina' },
-    { id: 'equipo', texto: 'Equipo', icono: 'dPersonas', ruta: '#/equipo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'dCarpeta', ruta: '#/archivos', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'dReloj', ruta: '#/trabajo' }
+    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
+    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina' },
+    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', movil: true },
+    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', movil: true },
+    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo' }
   ];
   /* modo del panel -> sección y subsección (el agente depende de la pestaña: la charla en Charlas, la ficha en Equipo) */
   var LUGAR = {
@@ -588,7 +588,7 @@ App.Nav = (function () {
     var nota = s.estado === 'error' ? ' · falló' : s.estado === 'esperando_permiso' ? ' · espera tu permiso' : s.estado === 'corriendo' ? ' · corriendo' : '';
     return h('button.lat-fila.charla.lc.lc-tarea' + (activa ? '.act' : ''), { title: s.tarea.nombre + ': ' + res,
       onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
-      h('span', h('b', h('span', res)), h('small.lc-de-tarea' + (s.estado === 'error' ? '.error' : ''), App.icono('dReloj'), h('span', s.tarea.nombre + nota))),
+      h('span', h('b', h('span', res)), h('small.lc-de-tarea' + (s.estado === 'error' ? '.error' : ''), App.icono('reloj'), h('span', s.tarea.nombre + nota))),
       h('em.meta', s.ts ? cuandoCharla(s.ts) : ''));
   }
   function verDeTareas(id) { filtroCharlas = { id: id, f: 'tareas' }; App.Agente.verLado('charlas'); }
@@ -757,7 +757,7 @@ App.Nav = (function () {
       var v = ss.length > MAX_LADO + 1 ? h('button.lat-mas', { onclick: function () { filtroCharlas = { id: id, f: 'todas' }; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')', App.icono('flecha')) : null;
       if (v) charlasVer.appendChild(v);
       var nt = (sesTareas[id] || []).length;
-      if (nt) charlasVer.appendChild(h('button.lat-mas', { title: 'Las charlas de las corridas de sus tareas', onclick: function () { verDeTareas(id); } }, App.icono('dReloj'), 'De sus tareas (' + nt + ')', App.icono('flecha')));
+      if (nt) charlasVer.appendChild(h('button.lat-mas', { title: 'Las charlas de las corridas de sus tareas', onclick: function () { verDeTareas(id); } }, App.icono('reloj'), 'De sus tareas (' + nt + ')', App.icono('flecha')));
     }
     if (sesiones) pintarCharlas_(); else cargarSesiones().then(pintarCharlas_);
     var antesN = sesTareas[id] ? sesTareas[id].length : -1;
@@ -849,7 +849,7 @@ App.Nav = (function () {
     if (f !== 'todas' || tareas_.length) {
       caja.appendChild(h('div.lc-filtros', [['todas', 'Todas'], ['charlas', 'Charlas'], ['tareas', 'De tareas']].map(function (x) {
         return h('button.chip' + (x[0] === f ? '.activo' : ''), { type: 'button', 'aria-pressed': String(x[0] === f),
-          onclick: function () { if (x[0] === f) return; filtroCharlas = { id: id, f: x[0] }; App.Agente.repintarLado('charlas'); } }, x[0] === 'tareas' ? App.icono('dReloj') : null, x[1]);
+          onclick: function () { if (x[0] === f) return; filtroCharlas = { id: id, f: x[0] }; App.Agente.repintarLado('charlas'); } }, x[0] === 'tareas' ? App.icono('reloj') : null, x[1]);
       })));
     }
     if (f === 'tareas') return listaDeTareas(caja, id, q, actualSid);

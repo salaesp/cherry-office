@@ -106,7 +106,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .mic-sec-grabando .grab-cancelar svg { display: block; width: 18px; height: 18px; }
 @media (max-width: 720px) {
   .grab-franja .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
-  .grab-franja .btn svg { width: 19px; height: 19px; }
+  .grab-franja .btn svg { width: 20px; height: 20px; }
   .grab-lbl { display: none; }
   .grab-cancelar svg { display: block; }
 }

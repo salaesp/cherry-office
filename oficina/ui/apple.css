@@ -32,7 +32,7 @@
   /* la barra de la ventana: [cerrar] [‹ ›] título (macOS); en Windows: [‹ ›] título … [×] */
   .ventana-nav { display: flex; gap: 2px; flex: none; }
   .ventana-nav .btn.icono { width: 28px; height: 26px; color: var(--suave); }
-  .ventana-nav .btn.icono svg { width: 17px; height: 17px; stroke-width: 2; }
+  .ventana-nav .btn.icono svg { width: 16px; height: 16px; stroke-width: 2; }
   .so-win .ventana-barra .ventana-cerrar { order: 9; margin-left: auto; }
 
 
@@ -87,7 +87,7 @@
   /* barra de navegación de lo abierto: «‹ Lista» a la izquierda (la × queda escondida) */
   .atras-ios { order: -1; flex: none; display: inline-flex; align-items: center; gap: 0; height: 40px; margin: 0 2px 0 -8px; padding: 0 6px 0 0;
     border: 0; background: none; color: var(--texto); font: inherit; font-size: 17px; cursor: pointer; max-width: 40%; }
-  .atras-ios svg { width: 26px; height: 26px; stroke-width: 2.2; flex: none; }
+  .atras-ios svg { width: 24px; height: 24px; stroke-width: 2.2; flex: none; }
   .atras-ios span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .atras-ios:active { opacity: .5; }
   .cerrar-panel.con-atras { display: none; }
@@ -112,7 +112,7 @@
   .btn-barra:disabled { opacity: .3; cursor: default; }
   .btn-barra:active:not(:disabled) { opacity: .5; }
   .btn-barra.hoja-atras { padding-left: 0; }
-  .btn-barra.hoja-atras svg { width: 26px; height: 26px; stroke-width: 2.2; flex: none; }
+  .btn-barra.hoja-atras svg { width: 24px; height: 24px; stroke-width: 2.2; flex: none; }
   .btn-barra.hoja-atras span { overflow: hidden; text-overflow: ellipsis; }
   /* los botones con rol están en la barra: en el pie se esconden (y el pie, si no le queda nada) */
   .hoja.hoja-ios .hoja-pie :is(.hoja-cancelar, .hoja-principal, .hoja-listo) { display: none !important; }

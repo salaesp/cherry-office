@@ -78,7 +78,7 @@ ol.pasos b { font-weight: inherit; }
 .flu-catalogo { padding: 0 4px; }
 .flu-def .fila-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flu-resumen { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2); }
-.flu-resumen > svg { width: 17px; height: 17px; color: var(--suave); flex: none; }
+.flu-resumen > svg { width: 16px; height: 16px; color: var(--suave); flex: none; }
 .flu-resumen-txt { flex: 1; min-width: 0; display: grid; }
 .flu-resumen-txt span { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
