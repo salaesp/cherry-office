@@ -297,7 +297,7 @@ App.Secretos = (function () {
         App.grupoForm([['Vence', vence]], 'Opcional: la oficina te avisa unos días antes.'),
         h('div.modo-aviso', 'Los valores no se vuelven a mostrar: ni a vos, ni a los agentes. Pegalos solo acá, no en un chat ni en un archivo. Si creás un token para esto, dale los permisos mínimos (por ejemplo, en Cloudflare: DNS de una sola zona).'),
         resultado, e2);
-      App.add(hp.pie, App.acciones(probar ? [probar] : [], [App.boton.cancelar(hp, 'Cancelar', function () { campos.vaciar(); hp.cerrar(); }), App.boton.principal(guardar)]));
+      App.add(hp.pie, App.acciones(probar ? [probar] : [], [App.boton.cancelar(hp, 'Cancelar', function () { campos.vaciar(); hp.cerrar(); }), App.boton.principal(guardar, { abajo: true })]));
       if (!editando) setTimeout(function () { try { var f = zonaCampos.querySelector('input:not([disabled])[type=password]'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 0);
     }
   }

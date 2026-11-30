@@ -318,7 +318,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       caja.classList.toggle('pie-fijo', !!fija);
       /* la acción va a la derecha; un botón que solo cierra, a la derecha si está solo («Listo») o a la izquierda si hay
          acción («Cerrar», como «Cancelar»). En una pantalla de adentro, «‹» ya es la salida: ni Cancelar ni Listo. */
-      var cancelar = adentro ? null : (conRol(p.pie, '.hoja-cancelar') || (principal ? cierre : null));
+      var cancelar = adentro ? null : (conRol(p.pie, '.hoja-cancelar') || (principal || fija ? cierre : null));
       var derecha = principal || (adentro ? null : cierre);
       App.vaciar(izq); App.vaciar(der);
       if (adentro) izq.appendChild(h('button.btn-barra.hoja-atras', { type: 'button', title: 'Volver', onclick: function () { sacar(arriba()); } },

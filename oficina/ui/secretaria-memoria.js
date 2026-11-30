@@ -50,7 +50,7 @@
           hj.cerrar(); App.guardado('Guardado.'); if (alGuardar) alGuardar();
         }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
-      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar));
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
     }).catch(App.fallo);
   }
 

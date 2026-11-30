@@ -130,7 +130,7 @@ App.ChatTareas = (function () {
         contar();
       });
     };
-    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(crear));
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(crear, { abajo: true }));
     contar();
   }
 

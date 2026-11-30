@@ -314,6 +314,8 @@
   /* la acción fija abajo (App.boton.principal(b, {abajo: true})): llena, azul y de ancho completo; arriba queda solo «‹» */
   .hoja.hoja-ios .hoja-pie .hoja-principal.abajo { display: inline-flex !important; flex: 1 1 100%; border-color: var(--accion); background: var(--accion); color: #fff; }
   .hoja.hoja-ios .hoja-pie .hoja-principal.abajo:disabled { opacity: .45; }
+  /* con otros botones en el pie (App.acciones: «Borrar», «Probar», «Nueva regla»), van en su fila y la acción abajo de todo */
+  .hoja.hoja-ios .hoja-pie .acciones:has(.abajo), .hoja.hoja-ios .hoja-pie .acciones:has(.abajo) > .izq { flex: 1 1 100%; margin-right: 0; }
   .hoja.hoja-ios.pie-fijo .hoja-atras span { display: none; }
   /* pantallas de adentro de una hoja (hj.empujar): entran desde la derecha; con el dedo se ve la de atrás */
   .hoja-pila { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
