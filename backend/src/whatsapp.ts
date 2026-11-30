@@ -641,7 +641,9 @@ export class ServicioWhatsApp {
 
   private lanzarTranscriptor(): ProcesoCaptura | undefined {
     const host = hostWhatsApp(this.s)
-    const ruta = host?.transcriptor?.script ?? rutaPorDefecto('whatsapp-transcriptor.js')
+    // con HQ_VOZ_URL el audio se manda a un servidor de voz compartido (voz-remota.ts) en vez de cargar Whisper acá
+    const remoto = (this.s.env.HQ_VOZ_URL ?? '').trim() !== ''
+    const ruta = remoto ? rutaPorDefecto('whatsapp-transcriptor-remoto.js') : host?.transcriptor?.script ?? rutaPorDefecto('whatsapp-transcriptor.js')
     if (!ruta || (!host?.lanzarTranscriptor && !fs.existsSync(ruta))) {
       this.transcriptor = { estado: 'sin_motor', error: 'No encuentro el transcriptor.' }
       return undefined

@@ -14,13 +14,12 @@ COPY backend backend
 COPY oficina oficina
 RUN cd backend && npx tsc
 
-# /datos es el HOME de la persona: ~/.claude (sesión de Claude), ~/Oficinas, datos de la app. /modelos: modelo de voz.
-RUN mkdir -p /datos /modelos && chown node:node /datos /modelos
+# /datos es el HOME de la persona: ~/.claude (sesión de Claude), ~/Oficinas, datos de la app (y el modelo de voz local, si no se usa HQ_VOZ_URL).
+RUN mkdir -p /datos && chown node:node /datos
 USER node
 ENV HOME=/datos/home \
     HQ_BIND=0.0.0.0 \
     PORT=8765 \
-    HQ_WA_MODELOS=/modelos \
     NODE_ENV=production
 VOLUME ["/datos"]
 EXPOSE 8765

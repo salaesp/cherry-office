@@ -1,0 +1,59 @@
+// Transcripción en un servidor de voz aparte (Docker): en vez de cargar Whisper en cada oficina, se le manda el audio a un
+// servidor con la API de OpenAI (`POST <HQ_VOZ_URL>/v1/audio/transcriptions`, multipart). La hablan whisper.cpp (`whisper-server`),
+// mlx-whisper, LM Studio, faster-whisper-server, LocalAI… Así N oficinas comparten un solo modelo, que puede correr nativo en la
+// compu anfitriona (con su GPU) y no dentro de un contenedor.
+export type OpcionesVozRemota = {
+  /** Base del servidor, p. ej. `http://host.docker.internal:8080` (con o sin `/v1`). */
+  url: string
+  /** Nombre del modelo que pide el servidor (muchos lo ignoran). */
+  modelo?: string
+  /** Clave del servidor, si pide una (se manda como Bearer). */
+  clave?: string
+  /** `es`, `en`… o undefined para que el servidor lo detecte. */
+  idioma?: string
+  /** Milisegundos máximos por audio. */
+  tiempoMax?: number
+}
+
+/** La URL completa del endpoint de transcripción, venga la base con `/v1`, sin ella o ya completa. */
+export function urlTranscripcion(base: string): string {
+  const b = base.trim().replace(/\/+$/, '')
+  if (/\/audio\/transcriptions$/.test(b)) return b
+  return (/\/v1$/.test(b) ? b : b + '/v1') + '/audio/transcriptions'
+}
+
+/** El idioma de la app (el nombre de Whisper: «spanish», o «auto») al código ISO que pide la API; undefined = que lo detecte. */
+export function codigoIdioma(idioma: string | undefined): string | undefined {
+  const i = (idioma ?? '').trim().toLowerCase()
+  if (i === '' || i === 'auto') return undefined
+  const mapa: Record<string, string> = { spanish: 'es', english: 'en', portuguese: 'pt', french: 'fr', italian: 'it', german: 'de' }
+  return mapa[i] ?? i
+}
+
+const extension = (mime: string) => (/wav/i.test(mime) ? 'wav' : /ogg|opus/i.test(mime) ? 'ogg' : /mp4|m4a|aac/i.test(mime) ? 'm4a' : /mpeg|mp3/i.test(mime) ? 'mp3' : 'wav')
+
+/** Manda un audio y devuelve el texto. Rechaza con un mensaje que la persona pueda leer. */
+export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mime: string): Promise<string> {
+  const form = new FormData()
+  form.append('file', new Blob([new Uint8Array(datos)], { type: mime }), `audio.${extension(mime)}`)
+  form.append('model', op.modelo || 'whisper-1')
+  form.append('response_format', 'json')
+  const idioma = codigoIdioma(op.idioma)
+  if (idioma) form.append('language', idioma)
+  let r: Response
+  try {
+    r = await fetch(urlTranscripcion(op.url), {
+      method: 'POST', body: form, headers: op.clave ? { Authorization: `Bearer ${op.clave}` } : {},
+      signal: AbortSignal.timeout(op.tiempoMax ?? 5 * 60_000),
+    })
+  } catch (e) {
+    const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
+    throw new Error(`No pude conectar con el servidor de voz (${op.url}): ${causa}`)
+  }
+  if (!r.ok) throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave HQ_VOZ_CLAVE)' : ''}.`)
+  let j: unknown
+  try { j = await r.json() } catch { throw new Error('El servidor de voz no devolvió un JSON.') }
+  const texto = (j as { text?: unknown } | null)?.text
+  if (typeof texto !== 'string') throw new Error('El servidor de voz no devolvió el texto.')
+  return texto.replace(/\s+/g, ' ').trim()
+}

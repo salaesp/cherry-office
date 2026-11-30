@@ -1,25 +1,39 @@
-# Una oficina por persona. Para una segunda (otra persona, otra cuenta de Claude), copiá este archivo a otra carpeta o usá
-#   docker compose -p oficina-ana up -d        (cambiá el puerto con OFICINA_PUERTO)
-# Cada proyecto de compose tiene su propio volumen `datos` (sesión de Claude, oficinas, historial): no se mezclan.
-# La primera vez, abrí la oficina en el navegador: pide iniciar sesión en Claude con tu cuenta (una sola vez).
+# Dos oficinas (una por persona), cada una con su sesión de Claude, sus oficinas y su historial en su propio volumen.
+# Para una tercera, copiá el bloque `oficina-2` con otro nombre, puerto y volumen.
+#
+# Voz: para que todas compartan UN modelo de voz (corriendo en esta máquina, p. ej. en la Mac, con su GPU), poné HQ_VOZ_URL al
+# levantar; ver docs/docker.md. Sin HQ_VOZ_URL, cada oficina carga su propio Whisper (más lento y repite el modelo).
+#   HQ_VOZ_URL=http://host.docker.internal:8080 docker compose up -d --build
+#
+# La primera vez, abrí cada oficina en el navegador: pide iniciar sesión en Claude con la cuenta de esa persona (una sola vez).
+x-oficina: &oficina
+  build: .
+  restart: unless-stopped
+  extra_hosts:
+    - "host.docker.internal:host-gateway" # en Linux; Docker Desktop (Mac/Windows) ya lo trae
+  environment: &entorno
+    HQ_VOZ_URL: ${HQ_VOZ_URL:-}       # servidor de voz compartido (API de OpenAI /v1/audio/transcriptions)
+    HQ_VOZ_MODELO: ${HQ_VOZ_MODELO:-} # nombre del modelo si el servidor lo pide
+    HQ_VOZ_CLAVE: ${HQ_VOZ_CLAVE:-}   # clave del servidor de voz, si tiene
+    # nombres/IP por los que se entra desde el navegador (separados por comas); sin esto solo vale localhost
+    HQ_HOSTS: ${HQ_HOSTS:-}
+
 services:
   oficina:
-    build: .
-    restart: unless-stopped
+    <<: *oficina
     ports:
       # solo esta máquina; para entrar desde otra (Tailscale, red local), poné la IP de ésta en vez de 127.0.0.1
       - "${OFICINA_BIND:-127.0.0.1}:${OFICINA_PUERTO:-8765}:8765"
-    environment:
-      # nombres/IP por los que se entra al navegador (separados por comas), p. ej. 100.64.0.5 o alfred.tu-red.ts.net
-      HQ_HOSTS: ${HQ_HOSTS:-}
     volumes:
       - datos:/datos
-      - modelos:/modelos
+
+  oficina-2:
+    <<: *oficina
+    ports:
+      - "${OFICINA_BIND:-127.0.0.1}:${OFICINA_PUERTO_2:-8766}:8765"
+    volumes:
+      - datos-2:/datos
 
 volumes:
   datos:
-  # el modelo de voz (~80 MB) es el mismo para todos: un volumen compartido entre oficinas, creado una vez con
-  #   docker volume create oficina-modelos
-  modelos:
-    external: true
-    name: oficina-modelos
+  datos-2:
