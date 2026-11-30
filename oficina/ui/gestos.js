@@ -26,6 +26,9 @@ App.Gestos = (function () {
   function visible(el) { return !!(el && el.offsetParent !== null && el.getClientRects().length); }
   function q(sel, raiz) { var xs = (raiz || document).querySelectorAll(sel); for (var i = 0; i < xs.length; i++) if (visible(xs[i])) return xs[i]; return null; }
 
+  /* la opción elegida de un control partido o de los días de la agenda: .sel (la clase única), aria-selected/aria-pressed,
+     o el .on de antes mientras quede */
+  function elegida(b) { return b.classList.contains('sel') || b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true'; }
   /* ¿el dedo empezó en algo que se arrastra solo de costado (una fila de fichas, una tabla, un deslizador)? */
   function scrollHorizontal(el, hasta) {
     for (var n = el; n && n !== hasta && n !== document.body; n = n.parentElement) {
@@ -73,7 +76,7 @@ App.Gestos = (function () {
     /* el día de la Agenda (antes de hoy no hay nada: en «hoy», a la derecha sigue con lo de afuera) */
     var ag = t.closest('.trab-agenda');
     if (ag) {
-      var dias = Array.prototype.slice.call(ag.querySelectorAll('.trab-dia')), i = dias.map(function (b) { return b.classList.contains('on'); }).indexOf(true);
+      var dias = Array.prototype.slice.call(ag.querySelectorAll('.trab-dia')), i = dias.map(elegida).indexOf(true);
       return { ant: dias[i - 1] || null, sig: dias[i + 1] || null, capa: ag, tipo: 'dia', siguiente: segmentoDe(t) };
     }
     return segmentoDe(t);
@@ -83,7 +86,7 @@ App.Gestos = (function () {
     var der = App.dom.derecho, lista = App.dom.lista;
     var seg = (der && der.contains(t) && q('.trab-seg', der)) || (lista && lista.contains(t) && q('.lista-arriba .seg', lista));
     if (seg) {
-      var ops = Array.prototype.slice.call(seg.querySelectorAll('button')), j = ops.map(function (b) { return b.classList.contains('on') || b.classList.contains('sel') || b.getAttribute('aria-selected') === 'true'; }).indexOf(true);
+      var ops = Array.prototype.slice.call(seg.querySelectorAll('button')), j = ops.map(elegida).indexOf(true);
       if (j >= 0) return { ant: ops[j - 1] || null, sig: ops[j + 1] || null, capa: seg.closest('.lista-col') || der.querySelector('.der-cuerpo') || der, tipo: 'pestana', siguiente: secciones(t) };
     }
     return secciones(t);

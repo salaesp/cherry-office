@@ -166,6 +166,8 @@
   html:not(.modo-movil) .app.en-seccion { --ventana-v: 760px; }
   html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ventana-v: 960px; }
   html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]):not([data-lado="ancho"]) { width: min(var(--ventana-v), var(--panel-max)); min-width: 0; max-width: var(--panel-max); }
+  /* en la ventana ancha, la columna de lectura (estilo.css: cabecera, cuerpo y pie a --ancho-lectura) usa todo el ancho */
+  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ancho-lectura: calc(var(--ventana-v) - 32px); }
   /* nada elegido todavía (Equipo con su lista): la lista y el vacío suman el mismo ancho */
   html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto[data-modo="vacio"]:not([data-visor]):not([data-lado="ancho"]) { width: min(max(360px, calc(var(--ventana-v) - var(--lista-v))), var(--panel-max)); }
 }
