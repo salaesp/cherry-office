@@ -117,8 +117,15 @@ async function medir(agentes, modelo) {
   const usd = costos.total ?? 0
 
   // 5. cuentas
-  if (u1.reinicia5 !== u0b.reinicia5) sale('La ventana de 5 horas se reinició durante la prueba: los números no sirven. Repetí.')
+  // el `resets_at` de la cuenta puede variar unos segundos entre lecturas: un reinicio de verdad es un salto grande o un % que baja
+  const salto = (a, b) => a !== undefined && b !== undefined && Math.abs(Date.parse(a) - Date.parse(b)) > 10 * 60 * 1000
   const d5 = dif(u0b.cinco, u1.cinco), dS = dif(u0b.semana, u1.semana)
+  if (salto(u0b.reinicia5, u1.reinicia5) || (d5 !== undefined && d5 < 0)) {
+    sale(`La ventana de 5 horas se reinició durante la prueba (reinicio ${u0b.reinicia5 ?? '—'} → ${u1.reinicia5 ?? '—'}, ${fmt(u0b.cinco)} → ${fmt(u1.cinco)}): los números no sirven. Repetí.`)
+  }
+  if (salto(u0b.reiniciaS, u1.reiniciaS) || (dS !== undefined && dS < 0)) {
+    sale(`La semana se reinició durante la prueba (${fmt(u0b.semana)} → ${fmt(u1.semana)}): los números no sirven. Repetí.`)
+  }
   const ppd = (d) => (d !== undefined && usd > 0 ? Math.round((d / usd) * 100) / 100 : undefined)
   const res = { fecha: new Date().toISOString(), modelo: modelo ?? null, chats: hechos, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
     subio5h: d5, subioSemana: dS, puntos5hPorUsd: ppd(d5), puntosSemanaPorUsd: ppd(dS) }
