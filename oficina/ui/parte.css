@@ -1,4 +1,10 @@
 /* Parte del día: panel derecho en modo «parte» y, abajo, las hojas de reglas y conectores, la pestaña Permisos y el bloque de acción de las entregas. */
+/* la Bandeja es una sola lista: sin columna de lista */
+.app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
+.bandeja-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 16px 10px; margin-top: 6px; font-size: 12.5px; }
+.bandeja-pie .enlace { color: var(--suave); }
+.bandeja-pie .enlace:hover { color: var(--texto); }
 .parte-sec { padding: 0 14px; margin-top: 14px; }
 .parte-ico { display: flex; align-items: center; justify-content: center; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); }
 .parte-ico.aviso { color: var(--aviso); }

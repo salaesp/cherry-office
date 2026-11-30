@@ -31,7 +31,7 @@
 /* la que se tocó en otro lado (Bandeja, la hoja de la tarea): resaltada al llegar */
 .tarea-item.foco { border: 1px solid var(--aviso); border-radius: var(--radio); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aviso) 18%, transparent); padding: 0 6px; margin: 4px -6px; }
 .tarea-item.foco + .tarea-item { border-top: 0; }
-.ayuda-q { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--linea-fuerte); font-size: 12px; font-weight: 600; color: var(--suave); }
+.ayuda-q { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 600; color: var(--suave); }
 .ayuda-q[aria-expanded="true"] { background: var(--panel-2); color: var(--texto); }
 /* celular: la fila en dos niveles (título y estado arriba, los botones abajo) en vez de una columna angosta */
 @media (max-width: 720px) {
