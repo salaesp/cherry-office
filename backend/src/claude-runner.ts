@@ -308,6 +308,9 @@ export class ClaudeRunner {
   readonly mcpLocales: CatalogoNombres
   /** Reciben el `rate_limit_info` de cada `rate_limit_event` de cualquier corrida (el medidor de uso). */
   readonly alLimite: ((info: Obj) => void)[] = []
+  /** Reciben el costo de las corridas internas que no pasan por un agente ni por una caja de costo (`/context`, sondeo
+   *  de skills, detección de conectores), para que también queden en la tabla `costos`. */
+  readonly alCosto: ((c: { costo: number; origen: string; carpeta?: string; agente?: string; ref?: string }) => void)[] = []
   private readonly carriles = new Carriles()
   private readonly limite: Limite
   private readonly vivos = new Set<Proceso>()
@@ -329,8 +332,9 @@ export class ClaudeRunner {
   /** Corre un claude mínimo (haiku, esfuerzo bajo, solo Skill) para saber qué skills tiene instaladas la persona. */
   async sondearSkills(cwd?: string): Promise<string[] | undefined> {
     this.verificar(cwd)
-    await this.lanzar(['-p', ...ClaudeRunner.formatoSalida, '--tools', 'Skill', ...ClaudeRunner.sinConectores, '--model', 'haiku', '--effort', 'low', '--', 'Respondé solo: ok'],
+    const res = await this.lanzar(['-p', ...ClaudeRunner.formatoSalida, '--tools', 'Skill', ...ClaudeRunner.sinConectores, '--model', 'haiku', '--effort', 'low', '--', 'Respondé solo: ok'],
       { timeout: 60, cwd })
+    this.informarCosto(res, { origen: 'sondeo-skills', carpeta: cwd })
     return this.skills.lista
   }
 
@@ -415,6 +419,14 @@ export class ClaudeRunner {
     return c.json === undefined ? res.stdout.trim() : ''
   }
 
+  /** Avisa a `alCosto` lo que costó una corrida que terminó sola (el `total_cost_usd` de su `result`). Sin `result`
+   *  (timeout, cancelación, caída) no hay costo que informar. */
+  informarCosto(res: ProcResult, d: { origen: string; carpeta?: string; agente?: string; ref?: string }) {
+    const c = corrida(res).json?.total_cost_usd
+    if (typeof c !== 'number' || !(c > 0) || !Number.isFinite(c)) return
+    for (const f of this.alCosto) { try { f({ costo: c, ...d }) } catch {} }
+  }
+
   // MARK: carriles
 
   /** Ejecuta `body` con el carril de la clave tomado. */
@@ -466,6 +478,7 @@ export class ClaudeRunner {
     const fin = a.lastIndexOf('--')
     const args = fin >= 0 ? [...a.slice(0, fin), '--no-session-persistence', ...a.slice(fin)] : [...a, '--no-session-persistence']
     const res = await this.lanzar(args, { timeout: 60, cwd: p.carpeta, envExtra: p.envExtra ?? {} })
+    this.informarCosto(res, { origen: 'contexto', carpeta: p.carpeta, agente: p.agente, ref: p.sid })
     if (res.timedOut) throw new ClaudeError('timeout')
     if (this.cerrado) throw new ClaudeError('cerrando')
     const c = corrida(res)

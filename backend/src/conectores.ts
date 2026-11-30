@@ -97,6 +97,7 @@ export const Conectores = {
   async detectar(s: Servicios, catalogo: CatalogoConectores): Promise<ServidorConector[]> {
     const args = ['-p', '--model', 'haiku', '--tools', '', '--permission-mode', 'dontAsk', ...ClaudeRunner.formatoSalida, '--', 'Respondé solo: ok']
     const res = await s.runner.lanzar(args, { timeout: Conectores.timeoutDeteccion, envExtra: { MCP_CONNECTION_NONBLOCKING: 'false' } })
+    s.runner.informarCosto(res, { origen: 'conectores' })
     if (res.timedOut) throw new ClaudeError('timeout')
     let detectados: ServidorConector[] | undefined
     for (const l of res.stdout.split(/\r\n|[\n\r]/)) {

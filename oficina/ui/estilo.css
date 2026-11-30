@@ -20,6 +20,7 @@
   --burbuja: #ebe9e4;
   --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
   --velo: rgba(20, 18, 15, .32);
+  --oficina: var(--tj-crea);   /* la parte de la oficina en el medidor de uso (turquesa en claro y oscuro) */
   --foco: rgba(29, 29, 31, .10);
   --accion: #007aff;
   --switch-on: #34c759;
@@ -218,8 +219,13 @@ select.campo { padding-right: 26px; }
 .uso-fila { margin-top: 10px; }
 .uso-cab { display: flex; justify-content: space-between; font-size: 12px; color: var(--suave); margin-bottom: 5px; }
 .uso-cab b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
-.uso-barra { height: 6px; border-radius: 999px; background: var(--linea); overflow: hidden; }
-.uso-barra i { display: block; height: 100%; border-radius: 999px; background: var(--ok); transition: width .4s; }
+.uso-barra { height: 6px; border-radius: 999px; background: var(--linea); overflow: hidden; display: flex; }
+.uso-barra i { display: block; height: 100%; border-radius: 0; background: var(--ok); transition: width .4s; }
+.uso-barra i:last-child { border-radius: 0 999px 999px 0; }
+.uso-barra i.of, .uso-barra.cerca i.of, .uso-barra.limite i.of { background: var(--oficina); }
+.uso-nota.of { color: var(--suave); display: flex; align-items: center; gap: 6px; }
+.uso-nota.of::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--oficina); flex: none; }
+.uso-nota.of b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
 .uso-barra.cerca i { background: var(--aviso); }
 .uso-barra.limite i { background: var(--peligro); }
 .uso-nota { font-size: 12px; color: var(--tenue); margin-top: 4px; }

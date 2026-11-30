@@ -528,7 +528,7 @@ export class Programador implements ProgramadorEntregas {
         if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
-    store.registrarCosto({ oficina: carpeta, agente, origen: p.origen, ref: p.origen === 'cambios' && e ? String(e.id) : p.ref, costo: caja.valor })
+    store.registrarCosto({ oficina: carpeta, agente, origen: p.origen, ref: p.origen === 'cambios' && e ? String(e.id) : p.ref, costo: caja.valor, modelo: ctx.modelo ?? ctx.modeloAgente })
     if (r.texto !== undefined) {
       const nuevos = ArchivosEntrega.relativos(escritos.valor, carpeta)
       const previos = e?.archivos ?? []
@@ -676,7 +676,7 @@ export class Programador implements ProgramadorEntregas {
         if (tokenMCP !== undefined) mcp?.revocar(tokenMCP)
       }
     })
-    store.registrarCosto({ oficina: carpeta, agente, origen, ref: ej.tarea, costo: caja.valor })
+    store.registrarCosto({ oficina: carpeta, agente, origen, ref: ej.tarea, costo: caja.valor, modelo: ctx.modelo ?? ctx.modeloAgente })
     const costo = v.previo === undefined ? caja.valor : v.previo.costo + (caja.valor ?? 0)
     const archivos = [...(v.previo?.archivos ?? [])]
     for (const a of escritos.valor) if (!archivos.includes(a)) archivos.push(a)

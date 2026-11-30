@@ -74,6 +74,9 @@ export class Store {
     );
     CREATE INDEX IF NOT EXISTS costos_oficina ON costos(oficina, ts);
     `)
+    // v7: `costos.modelo` (el nivel con que corrió: '' = no se sabe). Aditivo con valor por defecto: la app Swift, que comparte
+    // la base, sigue insertando sin esa columna.
+    if (!db.query('PRAGMA table_info(costos)').some((f) => txt(f.name) === 'modelo')) db.exec("ALTER TABLE costos ADD COLUMN modelo TEXT NOT NULL DEFAULT ''")
   }
 
   // MARK: meta
@@ -116,11 +119,11 @@ export class Store {
 
   // MARK: costos
 
-  /** Guarda el costo estimado de una corrida. `agente` '' = sin agente. */
-  registrarCosto({ oficina, agente = '', origen, ref = '', costo }: { oficina: string; agente?: string; origen: string; ref?: string; costo?: number }) {
+  /** Guarda el costo estimado de una corrida. `agente` '' = sin agente; `modelo` = el nivel con que corrió ('' = no se sabe). */
+  registrarCosto({ oficina, agente = '', origen, ref = '', costo, modelo = '' }: { oficina: string; agente?: string; origen: string; ref?: string; costo?: number; modelo?: string }) {
     if (costo === undefined || !(costo > 0) || !Number.isFinite(costo)) return
     try {
-      this.db.run('INSERT INTO costos(oficina,agente,origen,ref,costo,ts) VALUES(?,?,?,?,?,?)', [oficina, agente, origen, ref, costo, Date.now() / 1000])
+      this.db.run('INSERT INTO costos(oficina,agente,origen,ref,costo,ts,modelo) VALUES(?,?,?,?,?,?,?)', [oficina, agente, origen, ref, costo, Date.now() / 1000, modelo])
     } catch {}
   }
 
@@ -136,7 +139,7 @@ export class Store {
       }
       return out
     }
-    return { total, agentes: agrupar('agente'), origenes: agrupar('origen'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
+    return { total, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
   }
 
   // MARK: sesiones
