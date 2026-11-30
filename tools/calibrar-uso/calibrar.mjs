@@ -12,6 +12,7 @@
 // Uso:
 //   node tools/calibrar-uso/calibrar.mjs                      # 3 rondas con los primeros 3 agentes
 //   node tools/calibrar-uso/calibrar.mjs --rondas 6 --agentes sofia,marce
+//   node tools/calibrar-uso/calibrar.mjs --modelos rapido,equilibrado,potente   # una medición por modelo, una tras otra
 //   node tools/calibrar-uso/calibrar.mjs --base http://localhost:8765 --pausa 35
 //
 // Cada corrida agrega una línea a tools/calibrar-uso/resultados.jsonl; con varias, imprime el promedio.
@@ -27,6 +28,8 @@ const BASE = opt('base', 'http://localhost:8765').replace(/\/$/, '')
 const RONDAS = Math.max(1, parseInt(opt('rondas', '3'), 10) || 3)
 const PAUSA = Math.max(0, Number(opt('pausa', '35')))   // el medidor no deja pedir más de una vez cada 30 s
 const AGENTES = opt('agentes', '').split(',').map((s) => s.trim()).filter(Boolean)
+// niveles de la app: rapido (haiku), equilibrado (sonnet), potente (opus). Sin --modelos cada agente usa el suyo.
+const MODELOS = opt('modelos', '').split(',').map((s) => s.trim()).filter(Boolean)
 const MENSAJE = opt('mensaje',
   'Escribí un informe de unas 500 palabras, en español, sobre cómo organizar el trabajo de un equipo chico durante una semana. ' +
   'No uses herramientas ni leas archivos: respondé solo con el texto.')
@@ -58,15 +61,23 @@ const fmt = (n) => (n === undefined ? '—' : (Math.round(n * 10) / 10) + '%')
 const dif = (a, b) => (a === undefined || b === undefined ? undefined : Math.round((b - a) * 10) / 10)
 
 async function main() {
-  // 1. agentes
   const { obj: of } = await api('GET', '/api/agentes')
   const todos = (of.agentes ?? []).map((a) => a.id).filter((x) => typeof x === 'string')
   if (!todos.length) sale('La oficina activa no tiene agentes (o no hay una oficina abierta).')
   const agentes = AGENTES.length ? AGENTES : todos.slice(0, 3)
   for (const a of agentes) if (!todos.includes(a)) sale(`No existe el agente «${a}». Hay: ${todos.join(', ')}.`)
+  for (const m of MODELOS) if (!['rapido', 'equilibrado', 'potente'].includes(m)) sale(`Modelo «${m}» no válido: usá rapido, equilibrado o potente.`)
+  const lista = MODELOS.length ? MODELOS : [undefined]
+  for (let i = 0; i < lista.length; i++) {
+    if (i > 0) { log(`\nEsperando ${PAUSA}s antes del siguiente modelo…`); await dormir(PAUSA) }
+    await medir(agentes, lista[i])
+  }
+  resumen()
+}
 
+async function medir(agentes, modelo) {
   // 2. punto de partida, y que esté quieto
-  log(`Oficina en ${BASE} · agentes: ${agentes.join(', ')} · ${RONDAS} ronda(s)`)
+  log(`\nOficina en ${BASE} · agentes: ${agentes.join(', ')} · ${RONDAS} ronda(s) · modelo: ${modelo ?? 'el de cada agente'}`)
   const u0 = await leerUso()
   log(`Antes:   5 horas ${fmt(u0.cinco)} · semana ${fmt(u0.semana)}`)
   log(`Esperando ${PAUSA}s para confirmar que nadie más usa la cuenta…`)
@@ -83,7 +94,7 @@ async function main() {
   for (let r = 1; r <= RONDAS; r++) {
     for (const agente of agentes) {
       const ini = Date.now()
-      const { status, obj } = await api('POST', '/api/chat', { agent: agente, session: randomUUID().toLowerCase(), message: MENSAJE })
+      const { status, obj } = await api('POST', '/api/chat', { agent: agente, session: randomUUID().toLowerCase(), message: MENSAJE, ...(modelo ? { modelo } : {}) })
       if (status !== 200) { console.error(`  ronda ${r} · ${agente}: falló (${status}) ${obj.error ?? ''}`); continue }
       hechos++
       log(`  ronda ${r} · ${agente}: ok (${((Date.now() - ini) / 1000).toFixed(0)} s)`)
@@ -104,11 +115,12 @@ async function main() {
   if (u1.reinicia5 !== u0b.reinicia5) sale('La ventana de 5 horas se reinició durante la prueba: los números no sirven. Repetí.')
   const d5 = dif(u0b.cinco, u1.cinco), dS = dif(u0b.semana, u1.semana)
   const ppd = (d) => (d !== undefined && usd > 0 ? Math.round((d / usd) * 100) / 100 : undefined)
-  const res = { fecha: new Date().toISOString(), chats: hechos, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
+  const res = { fecha: new Date().toISOString(), modelo: modelo ?? null, chats: hechos, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
     subio5h: d5, subioSemana: dS, puntos5hPorUsd: ppd(d5), puntosSemanaPorUsd: ppd(dS) }
   fs.appendFileSync(SALIDA, JSON.stringify(res) + '\n')
 
   log('\n──────── Resultado ────────')
+  log(`Modelo:                  ${modelo ?? 'el de cada agente'}`)
   log(`Chats hechos:            ${hechos}`)
   log(`Gasto de la oficina:     ≈ US$ ${res.usd}   (${Object.entries(costos.origenes ?? {}).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ')})`)
   log(`Ventana de 5 horas:      ${fmt(u0b.cinco)} → ${fmt(u1.cinco)}   (+${d5 ?? '—'} puntos)`)
@@ -117,13 +129,21 @@ async function main() {
   if ((d5 ?? 0) < 3) log('\n⚠ Subió menos de 3 puntos: con tan poca diferencia el medidor no alcanza. Repetí con más --rondas.')
   if (d5 === 0 || d5 === undefined) log('⚠ El porcentaje no se movió: puede que el medidor tarde más; mirá el chip de la app y repetí.')
 
-  // 6. promedio de todas las corridas guardadas
-  const previas = fs.readFileSync(SALIDA, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => (x.subio5h ?? 0) >= 3)
-  if (previas.length > 1) {
-    const prom = (k) => Math.round(previas.reduce((s, x) => s + (x[k] ?? 0), 0) / previas.length * 100) / 100
-    log(`\nPromedio de ${previas.length} corridas fiables: 5 h ${prom('puntos5hPorUsd')} pts/US$ · semana ${prom('puntosSemanaPorUsd')} pts/US$`)
+}
+
+/** Promedio de todas las corridas guardadas con subida fiable (≥ 3 puntos), por modelo. */
+function resumen() {
+  const todas = fs.readFileSync(SALIDA, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => (x.subio5h ?? 0) >= 3)
+  const por = new Map()
+  for (const x of todas) por.set(x.modelo ?? 'el de cada agente', [...(por.get(x.modelo ?? 'el de cada agente') ?? []), x])
+  if (!por.size) return
+  log('\n──────── Promedios guardados (solo corridas fiables) ────────')
+  for (const [m, xs] of por) {
+    const prom = (k) => Math.round(xs.reduce((a, x) => a + (x[k] ?? 0), 0) / xs.length * 100) / 100
+    log(`${m.padEnd(20)} ${xs.length} corrida(s): 5 h ${prom('puntos5hPorUsd')} pts/US$ · semana ${prom('puntosSemanaPorUsd')} pts/US$`)
   }
   log(`\nGuardado en ${path.relative(process.cwd(), SALIDA)}`)
+
 }
 
 main().catch((e) => sale(e.message))
