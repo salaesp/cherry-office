@@ -564,9 +564,11 @@
     var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
       h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
         App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
+    /* el molde de Ajustes (App.Ajustes.grupo): cajas de filas «título | control» y la ayuda debajo */
+    var A = App.Ajustes;
     App.add(hj.cuerpo,
-      App.grupoForm([['Nombre', n], ['Quién la dirige', quien]], 'Cada oficina tiene su propio director.'),
-      App.grupoForm([['Carpeta', carpeta]], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
+      A.grupo(null, [App.ajuste('Nombre', null, n), App.ajuste('Quién la dirige', null, quien)], 'Cada oficina tiene su propio director.'),
+      A.grupo(null, [App.ajuste('Carpeta', null, carpeta)], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
     if (!hj.enVentana) hj.pie.appendChild(App.boton.listo(hj, 'Listo', function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); }));
   }
 

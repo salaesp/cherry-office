@@ -233,3 +233,9 @@
 @media (max-width: 720px) { .push-tarjeta { margin: 8px 16px; box-shadow: none; background: var(--relleno); } }
 /* los vínculos de una sección (los pasos de Apify, un aviso): del color del texto, subrayados */
 .aj-cuerpo a, .hoja-ajustes a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Permisos de los agentes (permisos.js pintarModo): la caja de las dos opciones y su nota, como la ayuda de una caja */
+.aj-grupo > .modo-pie { margin: 0; }
+.aj-grupo > .modo-pie > .modo-ayuda { padding: 0 4px; }
+.aj-grupo > .modo-pie > .modo-detalle > p { padding: 0 4px; }
+/* General: el nombre se escribe en el lugar; en el celular, abajo de su título, a lo ancho y desde la izquierda */
+@media (max-width: 720px) { .aj-filas .ajuste > .gf-ctl > .gf-campo { flex: 1; text-align: left; padding: 0; } }

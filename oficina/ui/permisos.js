@@ -203,7 +203,8 @@ App.Permisos = (function () {
   }
 
   /** Ajustes › Permisos de los agentes: la misma pregunta y las dos opciones, que se guardan al tocarlas (con «Deshacer»).
-      `crear` es el de la ventana de Ajustes (App.hoja si no se pasa). */
+      Con el molde de Ajustes: el título de grupo, la caja con las dos opciones y la nota debajo. `crear` es el de la
+      ventana de Ajustes (App.hoja si no se pasa). */
   function pintarModo(crear) {
     var hj = (crear || App.hoja)({ titulo: 'Permisos de los agentes' });
     if (App.notaSoloClaude) App.add(hj.cuerpo, App.notaSoloClaude('El modo automático es de Claude Code: con OpenCode, lo que no está permitido se te pregunta siempre.'));
@@ -220,8 +221,7 @@ App.Permisos = (function () {
     }
     elegir = opcionesModo(actual, function (id) { guardarModo(id); });
     App.add(hj.cuerpo,
-      h('div.modo-preg', PREGUNTA),
-      elegir, notaModo('Vale para todas tus oficinas.'), err);
+      App.seccion('Cuánto te preguntan', h('div.aj-grupo', elegir, notaModo('Vale para todas tus oficinas.'))), err);
     /* por si cambió desde otro lado, se vuelve a leer */
     App.api.get('/api/preferencias').then(function (r) {
       if (r.modo_permisos && r.modo_permisos !== actual) { actual = r.modo_permisos; elegir.poner(actual); }
