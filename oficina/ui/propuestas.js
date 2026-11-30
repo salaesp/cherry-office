@@ -61,7 +61,7 @@ App.Propuestas = (function () {
     var t = Date.parse(v);
     return isNaN(t) ? null : { d: new Date(t), dia: false };
   }
-  function horaTxt(d) { return d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+  function horaTxt(d) { return App.hora(d); }
   function mismoDia(a, b) { return a.toDateString() === b.toDateString(); }
 
   function tipo(ac) {
@@ -236,7 +236,7 @@ App.Propuestas = (function () {
     else if (/^\s*:/.test(resto)) { cab = ''; que = resto.replace(/^\s*:\s*/, ''); }
     var partes = cab.split('·').map(function (x) { return x.trim(); }).filter(Boolean);
     var hora = '', fuente = '';
-    partes.forEach(function (p) { if (/^\d{1,2}[:.]\d{2}$/.test(p) || /^(hoy|ayer)\b/i.test(p)) hora = p; else if (!fuente) fuente = p; });
+    partes.forEach(function (p) { if (/^\d{1,2}[:.]\d{2}$/.test(p)) hora = App.hora(p.replace('.', ':')); else if (/^(hoy|ayer)\b/i.test(p)) hora = p; else if (!fuente) fuente = p; });
     return { quien: m[1].trim(), fuente: fuente, hora: hora, que: que };
   }
   /* «… — desde 21/11» o «… — 6 días» → [texto, cuánto] */
@@ -390,7 +390,9 @@ App.Propuestas = (function () {
         caja.appendChild(seccionDe(s, h('div.rep-agenda', s.items.map(function (it) {
           /* «vie 09:30 — evento» o «Vie 27, 06:30: evento» */
           var p = /^(.+?)\s[—–]\s(.+)$/.exec(it) || /^(.*?\d{1,2}:\d{2}[^:]*?):\s+(.+)$/.exec(it) || /^(.+?)\s-\s(.+)$/.exec(it);
-          return p ? [h('div.h', p[1].replace(/\*\*/g, '')), h('div.e', md(p[2]))] : [h('div.h'), h('div.e', md(it))];
+          // la secretaría escribe las horas en HH:MM de 24 h: acá van en el formato de Ajustes › Fecha y hora
+          var etq = p ? p[1].replace(/\*\*/g, '').replace(/\b(\d{1,2}):(\d{2})\b(?!\s*[ap]\.?\s?m)/gi, function (x) { return App.hora(x); }) : '';
+          return p ? [h('div.h', etq), h('div.e', md(p[2]))] : [h('div.h'), h('div.e', md(it))];
         }))));
       } else {
         caja.appendChild(seccionDe(s, App.htmlSeguro(h('div.md-doc'), App.markdown(s.items.map(function (x) { return '- ' + x; }).join('\n')))));

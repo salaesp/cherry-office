@@ -545,7 +545,7 @@ App.Nav = (function () {
   function cuandoCharla(ts) {
     var d = new Date(ts * 1000), hoy = new Date();
     var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
-    if (dias <= 0) return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    if (dias <= 0) return App.hora(d);
     if (dias === 1) return 'ayer';
     if (dias < 7) return d.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '');
     var opc = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== hoy.getFullYear()) opc.year = 'numeric';

@@ -27,7 +27,7 @@
     if (min < 60) return 'en ' + min + ' min';
     if (min < 1440) return 'en ' + Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
     var d = new Date(t);
-    return 'el ' + d.toLocaleDateString('es', { weekday: 'long' }) + ' ' + d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    return 'el ' + d.toLocaleDateString('es', { weekday: 'long' }) + ' ' + App.hora(d);
   }
 
   /* A este ritmo: con lo usado desde que empezó la ventana, ¿se termina antes del reinicio? */

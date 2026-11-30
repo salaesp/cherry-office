@@ -208,7 +208,7 @@
         var temas = u.temasNuevos.length + u.temasActualizados.length;
         if (temas) hechos.push(temas + (temas === 1 ? ' tema puesto al día' : ' temas puestos al día'));
         var como = { ok: 'terminó bien', incompleta: 'quedó a medias (se reintenta en un rato)', error: 'falló (se reintenta en un rato)', incierta: 'se cortó al cerrar la app' }[u.estado] || u.estado;
-        linea = 'Última vez: ' + fechaCorta(u.dia) + ' a las ' + ('0' + cuando.getHours()).slice(-2) + ':' + ('0' + cuando.getMinutes()).slice(-2) + ', ' + como + (hechos.length ? ' · ' + hechos.join(', ') : '') + '.';
+        linea = 'Última vez: ' + fechaCorta(u.dia) + ' a las ' + App.hora(cuando) + ', ' + como + (hechos.length ? ' · ' + hechos.join(', ') : '') + '.';
       }
       var boton = h('button.btn.chico', { disabled: !!orden.corriendo, onclick: function () {
         boton.disabled = true;

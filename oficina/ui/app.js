@@ -17,6 +17,7 @@
   function arrancar() {
     api.get('/api/estado').then(function (st) {
       E.estado = st;
+      App.ponerFormatoHora(st.formato_hora === '12' ? '12' : '24');
       App.cargarNiveles();
       // primera vez que se abre la app: elegir cómo piden permiso los agentes (se ve encima de lo que se monte)
       if (st.modo_permisos === null && !arrancar.modoPreguntado) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }

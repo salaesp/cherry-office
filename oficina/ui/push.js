@@ -190,12 +190,12 @@ App.Push = (function () {
       var sil = !!e.silencio, desde = (e.silencio && e.silencio.desde) || '23:00', hasta = (e.silencio && e.silencio.hasta) || '08:00';
       var horas = function (v, alCambiar) {
         var s = h('select.campo', { style: { width: 'auto' }, onchange: function () { alCambiar(s.value); } });
-        for (var i = 0; i < 24; i++) { var t = (i < 10 ? '0' : '') + i + ':00'; s.appendChild(h('option', { value: t, selected: t === v }, t)); }
+        for (var i = 0; i < 24; i++) { var t = (i < 10 ? '0' : '') + i + ':00'; s.appendChild(h('option', { value: t, selected: t === v }, App.hora(t))); }
         return s;
       };
       var guardar = function () {
         api().put('/api/push/silencio', sil ? { endpoint: e.endpoint, desde: desde, hasta: hasta } : { endpoint: e.endpoint, desde: null })
-          .then(function () { App.guardado(sil ? 'No molestar de ' + desde + ' a ' + hasta + '.' : 'Sin horario de no molestar.'); })
+          .then(function () { App.guardado(sil ? 'No molestar de ' + App.hora(desde) + ' a ' + App.hora(hasta) + '.' : 'Sin horario de no molestar.'); })
           .catch(function (x) { err.textContent = x.message; });
       };
       var rango = h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px' } },

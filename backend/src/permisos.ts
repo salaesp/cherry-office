@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ClaudeRunner, type TurnoConPermiso } from './claude-runner.js'
-import { Config, normalizarModelo, type MemoriaIA } from './config.js'
+import { Config, normalizarModelo, type FormatoHora, type MemoriaIA } from './config.js'
 import { jsonCompacto } from './json-swift.js'
 import { settingsSkills, type ModoSkills } from './skills.js'
 import { SkillsPropias } from './skills-propias.js'
@@ -12,6 +12,7 @@ import { Habilitados, prefijoMCP } from './habilitados.js'
 import type { AgenteDef, AlcanceVinculo, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { Validar, largo, prefijo } from './validar.js'
+import { instruccionHora } from './hora.js'
 import { regla, sumarVedadas, vedadasDatos } from './datos-vedados.js'
 
 /** Carpeta de trabajo (cwd) y permisos de un agente dentro de su oficina (ContextoOficina de Swift). */
@@ -353,7 +354,8 @@ export const Instrucciones = {
     + '- Imágenes: `![descripción](ruta)` con la ruta de un archivo dentro de la carpeta de la oficina (relativa o absoluta) o una URL https.\n'
     + '- Páginas, gráficos y diagramas: un bloque de código ```html, ```svg o ```mermaid se ve como vista previa que se abre con un clic. El HTML tiene que ser autocontenido: estilos y scripts en línea, imágenes en línea (data:) o por https; no carga archivos locales ni llega a localhost.\n'
     + '- Los archivos que escribís dentro de la carpeta de la oficina aparecen como tarjetas al pie de tu respuesta; las imágenes y los .html, .svg y .mmd se abren ahí mismo.',
-  para(o: Oficina, a: AgenteDef, { conMCP = false, todos = false, enApp = conMCP }: { conMCP?: boolean; todos?: boolean; enApp?: boolean } = {}): string | undefined {
+  /** `formatoHora`: cómo ve las horas la persona (Ajustes › Fecha y hora); con `enApp`, se le pide escribirlas igual. */
+  para(o: Oficina, a: AgenteDef, { conMCP = false, todos = false, enApp = conMCP, formatoHora }: { conMCP?: boolean; todos?: boolean; enApp?: boolean; formatoHora?: FormatoHora } = {}): string | undefined {
     const d = o.duenio.trim()
     const jefe = d === '' ? 'la persona' : d
     const secciones: string[] = []
@@ -411,7 +413,7 @@ export const Instrucciones = {
         + 'Además de la carpeta de la oficina, trabajás en: ' + trabajo.join(', ') + '. Ahí leés, editás y creás archivos (código, por ejemplo) como en la oficina, y la app muestra lo que escribas ahí (imágenes, páginas y tarjetas de archivos, con su ruta absoluta).')
     }
     // lo que la app dibuja (chat-rico.js): si no se le dice, el agente levanta un servidor o pasa un enlace en vez de mostrarlo
-    if (enApp) secciones.push(Instrucciones.vistaEnApp)
+    if (enApp) secciones.push(Instrucciones.vistaEnApp + '\n- ' + instruccionHora(formatoHora))
     if (secciones.length === 0) return undefined
     const texto = secciones.join('\n\n')
     return largo(texto) > this.maxCaracteres ? prefijo(texto, this.maxCaracteres) : texto
@@ -462,7 +464,7 @@ export function contexto(a: OficinaActiva, def: AgenteDef, { dirsExtra = [], act
   const { permitidas, vedadas } = todos && !catalogo ? { permitidas: [], vedadas: [] } : ConectoresAgente.herramientas(a.oficina, agente, catalogo, actuar)
   return {
     carpeta: a.carpeta, escritura: rutas, dirsExtra: [...dirsExtra, ...dirsVinculos(a.oficina, agente), ...trabajo],
-    instrucciones: Instrucciones.para(a.oficina, agente, { conMCP: true, todos }), permitidas, vedadas,
+    instrucciones: Instrucciones.para(a.oficina, agente, { conMCP: true, todos, formatoHora: config?.formatoHora }), permitidas, vedadas,
     herramientasMCP: HerramientasMCPAgente.lista(a.oficina, agente), perfilMCP: Coordinador.perfil(a.oficina, agente),
     reglas: agente.reglas ?? [], preguntar: false, ...(todos ? { todosConectores: true } : {}),
     ...(esfuerzoDe(agente) !== undefined ? { esfuerzo: esfuerzoDe(agente) } : {}),

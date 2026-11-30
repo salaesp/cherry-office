@@ -45,7 +45,7 @@ App.Tareas = (function () {
   function cuando(iso) {
     var d = iso ? new Date(iso) : null; if (!d || isNaN(d)) return '';
     var hoy = new Date(), man = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
-    var hora = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    var hora = App.hora(d);
     if (mismoDia(d, hoy)) return 'hoy ' + hora;
     if (mismoDia(d, man)) return 'mañana ' + hora;
     return d.toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hora;
@@ -57,7 +57,7 @@ App.Tareas = (function () {
     if (ia.esfuerzo) p.push(App.tituloEsfuerzo(ia.esfuerzo));
     return p.length ? ' · ' + p.join(' · ') : '';
   }
-  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + t.hora; }
+  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + App.hora(t.hora); }
 
   function detalle(t, g) {
     switch (g) {

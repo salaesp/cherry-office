@@ -1,6 +1,6 @@
 // Rutas del núcleo para oficinas (Router.despachar de Swift): estado, oficinas, oficina, perfil y la lista de agentes
 // (los departamentos viven en rutas-departamentos.ts). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
-import { clavesModelo, esConectoresAgentes, esMemoriaIA, esModoPermisos, motorPedido, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
+import { clavesModelo, esConectoresAgentes, esFormatoHora, esMemoriaIA, esModoPermisos, motorPedido, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { ValidarAgenteExtra, agenteJSON, departamentoJSON, oficinaJSON } from './oficina.js'
@@ -73,7 +73,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       agentes: (act?.oficina.agentes.map((x) => x.id) ?? []).sort(), auth: a,
       claudePath: bin ?? null, oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,
-      conectores_agentes: config.conectoresAgentes ?? 'por_agente',
+      conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24',
       modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo,
     }
   }
@@ -114,7 +114,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       return no405
     }
     if (seccion === 'preferencias' && n === 2) {
-      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo })
+      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo })
       if (method === 'GET') return [200, prefs()]
       if (method === 'PUT') {
         const d = objeto(body)
@@ -123,7 +123,8 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         const hayModelos = d.modelos !== undefined
         const hayIA = d.ia !== undefined
         const hayMotor = d.motor !== undefined
-        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «modelos», «ia» o «motor».')
+        const hayFormato = d.formato_hora !== undefined
+        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor && !hayFormato) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «formato_hora», «modelos», «ia» o «motor».')
         let motor: ReturnType<typeof motorPedido> | undefined
         if (hayMotor) {
           if (!esObjeto(d.motor)) throw new ErrorAPI(400, '«motor» tiene que ser un objeto.')
@@ -146,7 +147,9 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         const ia = hayIA ? iaPedida(d.ia) : undefined
         if (hayModo && !esModoPermisos(d.modo_permisos)) throw new ErrorAPI(400, '«modo_permisos» tiene que ser "auto" o "preguntar".')
         if (hayConectores && !esConectoresAgentes(d.conectores_agentes)) throw new ErrorAPI(400, '«conectores_agentes» tiene que ser "todos" o "por_agente".')
+        if (hayFormato && !esFormatoHora(d.formato_hora)) throw new ErrorAPI(400, '«formato_hora» tiene que ser "24" o "12".')
         if (esModoPermisos(d.modo_permisos)) oficinas.guardarModoPermisos(d.modo_permisos)
+        if (esFormatoHora(d.formato_hora)) oficinas.guardarFormatoHora(d.formato_hora)
         if (esConectoresAgentes(d.conectores_agentes)) oficinas.guardarConectoresAgentes(d.conectores_agentes)
         if (modelos) oficinas.guardarModelos(modelos)
         if (ia) oficinas.guardarIA(ia)

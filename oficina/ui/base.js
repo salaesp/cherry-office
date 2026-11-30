@@ -1123,11 +1123,90 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     for (var i = 0; i < 200 && usados && usados.indexOf(c) >= 0; i++) c = base.slice(0, 36) + '-' + (n++);
     return c;
   };
+  /* HORAS: toda hora que se ve pasa por App.hora, que sigue Ajustes › General › «Formato de hora» (`formato_hora` de
+     /api/preferencias: «24» por defecto, 20:30; «12», 8:30 p. m.). Nunca toLocaleTimeString: 'es' da 24 h y 'es-AR' 12 h.
+     Se recuerda en el navegador para pintar bien antes de que llegue /api/estado. */
+  var FH_CLAVE = 'oficina.formatoHora';
+  App.formatoHora = function () {
+    var f = App.E.estado && App.E.estado.formato_hora;
+    if (f === '12' || f === '24') return f;
+    try { f = localStorage.getItem(FH_CLAVE); } catch (e) { f = null; }
+    return f === '12' ? '12' : '24';
+  };
+  App.ponerFormatoHora = function (f) {
+    if (App.E.estado) App.E.estado.formato_hora = f;
+    try { localStorage.setItem(FH_CLAVE, f); } catch (e) { /* no se recuerda */ }
+    if (App.emit) App.emit('formatoHora');
+  };
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  /* horas y minutos (0–23, 0–59) → texto en el formato elegido */
+  function textoHora(hh, mm) {
+    if (App.formatoHora() !== '12') return dos(hh) + ':' + dos(mm);
+    return ((hh % 12) || 12) + ':' + dos(mm) + '\u00a0' + (hh < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.');
+  }
+  /* App.hora(x, zona?): x es un Date, un instante ISO o un texto «HH:MM» (como guardan las tareas); zona (IANA) opcional
+     para un instante. Devuelve '' si no se entiende. */
+  App.hora = function (x, zona) {
+    if (x === null || x === undefined || x === '') return '';
+    var m = typeof x === 'string' && /^(\d{1,2}):(\d{2})$/.exec(x);
+    if (m) return textoHora(Number(m[1]) % 24, Number(m[2]));
+    var d = x instanceof Date ? x : new Date(x); if (isNaN(d)) return '';
+    if (zona) {
+      try {
+        var p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zona }).format(d).split(':');
+        return textoHora(Number(p[0]) % 24, Number(p[1]));
+      } catch (e) { /* zona rara: la del sistema */ }
+    }
+    return textoHora(d.getHours(), d.getMinutes());
+  };
+  /* Solo la hora del día en el formato elegido, sin minutos (la agenda): «08» o «8 a. m.» */
+  App.horaSola = function (hh) {
+    if (App.formatoHora() !== '12') return dos(hh);
+    return ((hh % 12) || 12) + '\u00a0' + (hh < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.');
+  };
+  /* Campo para elegir una hora que respeta el formato elegido (el <input type="time"> sigue al sistema y no se puede
+     forzar). Se usa como un input: `.value` es «HH:MM» (24 h), `.disabled`, y avisa con el evento 'change'.
+     op: {valor?: 'HH:MM', etiqueta?, desactivado?, alCambiar?(valor), class?} */
+  App.campoHora = function (op) {
+    op = op || {};
+    var doce = App.formatoHora() === '12';
+    var selH = h('select.ch-h', { 'aria-label': (op.etiqueta || 'Hora') + ': hora' });
+    var selM = h('select.ch-m', { 'aria-label': (op.etiqueta || 'Hora') + ': minutos' });
+    var selP = doce ? h('select.ch-p', { 'aria-label': (op.etiqueta || 'Hora') + ': a. m. o p. m.' },
+      h('option', { value: 'am' }, 'a.\u00a0m.'), h('option', { value: 'pm' }, 'p.\u00a0m.')) : null;
+    var i;
+    if (doce) for (i = 1; i <= 12; i++) selH.appendChild(h('option', { value: String(i % 12) }, String(i)));
+    else for (i = 0; i < 24; i++) selH.appendChild(h('option', { value: String(i) }, dos(i)));
+    for (i = 0; i < 60; i++) selM.appendChild(h('option', { value: String(i) }, dos(i)));
+    var el = h('span.campo.campo-hora' + (op['class'] ? '.' + op['class'] : ''), { role: 'group', 'aria-label': op.etiqueta || 'Hora' },
+      selH, h('span.ch-dos', ':'), selM, selP);
+    function poner(v) {
+      var m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '')) || [0, 0, 0];
+      var hh = Number(m[1]) % 24, mm = Math.min(59, Number(m[2]));
+      selH.value = String(doce ? hh % 12 : hh); selM.value = String(mm);
+      if (selP) selP.value = hh < 12 ? 'am' : 'pm';
+    }
+    function leer() {
+      var hh = Number(selH.value) + (selP && selP.value === 'pm' ? 12 : 0);
+      return dos(hh) + ':' + dos(Number(selM.value));
+    }
+    Object.defineProperty(el, 'value', { get: leer, set: poner });
+    Object.defineProperty(el, 'disabled', {
+      get: function () { return selH.disabled; },
+      set: function (si) { [selH, selM, selP].forEach(function (s) { if (s) s.disabled = !!si; }); el.classList.toggle('desactivado', !!si); }
+    });
+    el.focus = function () { selH.focus(); };
+    poner(op.valor || '09:00');
+    if (op.desactivado) el.disabled = true;
+    // el 'change' de cada select sube hasta el campo: quien escucha en el campo ya lee el valor nuevo
+    if (op.alCambiar) el.addEventListener('change', function () { op.alCambiar(leer()); });
+    return el;
+  };
   App.fecha = function (iso) {
     if (!iso) return '';
     var d = new Date(iso); if (isNaN(d)) return '';
     var hoy = new Date(), mismo = d.toDateString() === hoy.toDateString();
-    return mismo ? d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
+    return mismo ? App.hora(d) : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
   };
   App.tam = function (b) { return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; };
   App.debounce = function (fn, ms) { var t; return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); }; };

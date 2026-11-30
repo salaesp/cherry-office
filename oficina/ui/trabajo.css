@@ -160,3 +160,5 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
 }
 /* en el celular no hay lista detrás de Trabajo: su × no lleva a ningún lado */
 .modo-movil .app[data-seccion="trabajo"] .derecho[data-modo="trabajo"] .cerrar-panel { display: none; }
+/* en 12 h la etiqueta de la hora es más larga («8 a. m.») */
+.trab-agenda.h12 .trab-hora-n { width: 50px; white-space: nowrap; }

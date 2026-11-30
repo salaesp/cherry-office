@@ -59,12 +59,12 @@ App.Tarjetas = (function () {
     return h('details.tj-compartido', h('summary', App.icono('candado'), 'Compartió ' + (n === 1 ? '1 mensaje' : n + ' mensajes') + ' de WhatsApp'),
       t.compartido.map(function (c) {
         var f = new Date(c.ts * 1000);
-        var cuando = String(f.getDate()).padStart(2, '0') + '/' + String(f.getMonth() + 1).padStart(2, '0') + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0');
+        var cuando = String(f.getDate()).padStart(2, '0') + '/' + String(f.getMonth() + 1).padStart(2, '0') + ' ' + App.hora(f);
         return h('div.tj-cita', h('small', c.de + (c.chat && c.chat !== c.de ? ' en «' + c.chat + '»' : '') + ' · ' + cuando), h('div', c.texto));
       }),
       h('div.tj-nota', 'Le llegó solo esto, no el chat.'));
   }
-  function fecha(cuando) { return cuando.fecha.split('-').reverse().join('/') + ' a las ' + cuando.hora; }
+  function fecha(cuando) { return cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(cuando.hora); }
 
   var EST_DELEG = { propuesta: 'Te espera', esperando: '', corriendo: 'Trabajando', programada: 'Programado', hecha: 'Hecho', fallida: 'Falló', cancelada: 'Cancelado' };
   /* `op`: {enBandeja, alCambiar} */
@@ -75,7 +75,7 @@ App.Tarjetas = (function () {
       : t.estado === 'propuesta' ? '¿Se lo paso a ' + para + '?' : t.estado === 'cancelada' ? 'No se lo pasó a ' + para : 'Le pasó a ' + para;
     var estado = t.estado === 'esperando' ? h('span', { 'data-empieza': t.empieza || 0 }, 'Empieza en…') : EST_DELEG[t.estado] || t.estado;
     var cuerpo = [h('div.tj-tit', t.nombre), h('details.tj-consigna', h('summary', 'Consigna'), h('div', t.consigna))];
-    if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + t.cuando.fecha.split('-').reverse().join('/') + ' a las ' + t.cuando.hora + '.'));
+    if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + t.cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(t.cuando.hora) + '.'));
     if (t.estado === 'fallida' && t.error) cuerpo.push(h('div.tj-nota.error', t.error));
     var cmp = compartido(t); if (cmp) cuerpo.push(cmp);
     var bs = [];

@@ -164,7 +164,7 @@ window.App = window.App || {};
     if (t.tipo === 'regla') return [];
     if (t.tipo === 'conector') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Puede leer', itemsCortos(d.leer, 4)), fila('Puede hacer', itemsCortos(d.actuar, 4))];
     if (t.tipo === 'tarea') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Consigna', d.consigna),
-      fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora || '', d.zona || ''].filter(Boolean).join(' · '))];
+      fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora ? App.hora(d.hora) : '', d.zona || ''].filter(Boolean).join(' · '))];
     return [];
   }
 
@@ -454,7 +454,9 @@ window.App = window.App || {};
       function vacioNull(v) { v = typeof v === 'string' ? v.trim() : v; return v === '' || (Array.isArray(v) && !v.length) ? null : v; }
       function texto(clave, etq, op) {
         op = op || {};
-        var el = op.area ? h('textarea.campo', { rows: op.filas || 3, value: d[clave] || '', placeholder: op.ph || '' }) : h('input.campo', { value: d[clave] || '', placeholder: op.ph || '', type: op.tipo || 'text' });
+        var el = op.area ? h('textarea.campo', { rows: op.filas || 3, value: d[clave] || '', placeholder: op.ph || '' })
+          : op.tipo === 'time' ? App.campoHora({ valor: d[clave] || '09:00', etiqueta: etq })
+          : h('input.campo', { value: d[clave] || '', placeholder: op.ph || '', type: op.tipo || 'text' });
         return fc(etq + (op.obl ? ' *' : ''), reg(clave, el, function () { return vacioNull(el.value); }), op.ayuda);
       }
       /* lista de textos cortos como chips; `leerFn(items)` arma lo que se guarda */

@@ -248,7 +248,7 @@ App.Hoy = (function () {
   /* la hora, y arriba en chico el día si no es hoy («mañana», «mar») */
   function hora(iso) {
     var d = new Date(iso); if (isNaN(d)) return h('span.hoy-hora');
-    var hoy = new Date(), hh = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    var hoy = new Date(), hh = App.hora(d);
     var man = new Date(hoy.getTime() + 86400000);
     var dia = d.toDateString() === hoy.toDateString() ? null : d.toDateString() === man.toDateString() ? 'mañana' : d.toLocaleDateString('es', { weekday: 'short' });
     return h('span.hoy-hora', dia ? h('small', dia) : null, h('b', hh));

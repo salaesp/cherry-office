@@ -679,7 +679,7 @@
   var avisoVisto = {};   // sesión -> true
   function cuandoFue(ts) {
     var d = new Date(ts * 1000), hoy = new Date(), ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
-    var hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    var hora = App.hora(d);
     if (d.toDateString() === hoy.toDateString()) return 'de hoy a las ' + hora;
     if (d.toDateString() === ayer.toDateString()) return 'de ayer a las ' + hora;
     var opc = { day: 'numeric', month: 'short' };
@@ -1393,10 +1393,11 @@
   function fechaCorta(iso, zona, conDia) {
     if (!iso) return '';
     var d = new Date(iso); if (isNaN(d)) return '';
-    var op = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+    var op = { day: 'numeric', month: 'short' };
     if (conDia) op.weekday = 'short';
     if (zona) op.timeZone = zona;
-    try { return d.toLocaleString('es', op); } catch (e) { delete op.timeZone; return d.toLocaleString('es', op); }
+    var dia; try { dia = d.toLocaleDateString('es', op); } catch (e) { delete op.timeZone; dia = d.toLocaleDateString('es', op); }
+    return dia + ', ' + App.hora(d, zona);
   }
   var CUANDO_CORREN = 'Corren mientras Oficina está abierta (aunque cierres la ventana). Si la app estuvo cerrada, una que se repite se pone al día al abrirla, hasta 12 horas después de su hora; una de una sola vez se hace igual, aunque sea tarde.';
   /* estado en una insignia, y qué es lo que hay que hacer: reintentar, ver el pedido de permiso o nada */
@@ -1425,8 +1426,8 @@
     var activa = t.activa !== false;
     var unica = t.tipo === 'unica', hecha = unica && !!t.hecha;
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
-    var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + t.hora)) + zonaTxt
-      : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + t.hora + zonaTxt;
+    var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + App.hora(t.hora))) + zonaTxt
+      : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + App.hora(t.hora) + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
     var proxima = unica ? estadoUnica(t, activa, hecha)
@@ -1562,7 +1563,7 @@
   /* «los lunes y jueves a las 08:00» */
   function fraseCuando(t) {
     if (t.tipo === 'unica') return 'una sola vez';
-    var hora = ' a las ' + t.hora;
+    var hora = ' a las ' + App.hora(t.hora);
     if (t.diasMes) return App.textoDiasMes(t.diasMes, t.meses) + hora;
     var dias = (t.dias || []).slice().sort(), d = dias.join(',');
     if (d === '1,2,3,4,5,6,7') return 'todos los días' + hora;
@@ -1577,7 +1578,7 @@
     try { return d[fn]('es', op); } catch (e) { delete op.timeZone; return d[fn]('es', op); }
   }
   function diaMes(iso, zona) { return enZona(iso, zona, { day: 'numeric', month: 'short' }, 'toLocaleDateString'); }
-  function horaDe(iso, zona) { return enZona(iso, zona, { hour: '2-digit', minute: '2-digit' }, 'toLocaleTimeString'); }
+  function horaDe(iso, zona) { return App.hora(iso, zona); }
   /* «Hoy», «Mañana» o «lun 30» */
   function diaRelativo(iso, zona) {
     function clave(x) { return enZona(x, zona, { year: 'numeric', month: '2-digit', day: '2-digit' }, 'toLocaleDateString'); }
@@ -1642,7 +1643,7 @@
         else ult = casilla('Última', 'Todavía no', 'no corrió nunca');
         var prox;
         if (d.unica) {
-          var cuandoU = t.cuando ? diaRelativo(t.cuando, zonaTarea) + ' ' + horaDe(t.cuando, zonaTarea) : (t.fecha + ' ' + t.hora);
+          var cuandoU = t.cuando ? diaRelativo(t.cuando, zonaTarea) + ' ' + horaDe(t.cuando, zonaTarea) : (t.fecha + ' ' + App.hora(t.hora));
           prox = casilla(d.hecha ? 'Era' : 'Cuándo', cuandoU, d.hecha ? 'una sola vez' : !d.activa ? 'en pausa' : 'una sola vez');
         } else if (!d.activa) prox = casilla('Próxima', 'En pausa', 'no corre');
         else if (t.proxima) prox = casilla('Próxima', diaRelativo(t.proxima, zonaTarea) + ' ' + horaDe(t.proxima, zonaTarea), diaMes(t.proxima, zonaTarea));
@@ -1877,7 +1878,7 @@
       valor: (t && t.diasMes ? t.diasMes : pre.fecha ? [+pre.fecha.split('-')[2]] : [1]),
       opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
     diasMesEl.classList.add('ft-dias-mes');
-    var hora = h('input.campo.ft-valor', { type: 'time', value: t ? t.hora : (pre.hora || '08:00'), step: 60, 'aria-label': 'Hora' });
+    var hora = App.campoHora({ valor: t ? t.hora : (pre.hora || '08:00'), etiqueta: 'Hora', 'class': 'ft-valor' });
     var fecha = h('input.campo.ft-valor', { type: 'date', value: t && t.fecha ? t.fecha : (pre.fecha || hoyISO()), 'aria-label': 'Fecha' });
     var zona = h('input.campo.ft-zona', { value: t ? t.zona : zonaSistema(), placeholder: 'America/Argentina/Buenos_Aires', list: 'hq-zonas', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zona horaria' });
     var lista = h('datalist', { id: 'hq-zonas' });
