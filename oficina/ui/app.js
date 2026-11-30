@@ -271,7 +271,7 @@
   }
 
   function exportarMudanza() {
-    var hj = App.hoja({ titulo: 'Mudanza a otra compu', ancho: 520 });
+    var hj = App.hoja({ titulo: 'Mudanza', ancho: 520 });
     var destino = null, dondeTxt = h('span', 'Descargas');
     var clave = campoClave('Al menos 8 caracteres'), repetir = campoClave('Repetila');
     var err = h('div.error-txt');
@@ -314,7 +314,7 @@
   function importarMudanza() {
     App.elegirMudanza('Elegí el archivo de la mudanza').then(function (archivo) {
       if (!archivo) return;
-      var hj = App.hoja({ titulo: 'Traer todo desde otra compu', ancho: 520 });
+      var hj = App.hoja({ titulo: 'Traer la mudanza', ancho: 520 });
       var clave = campoClave('La que pusiste al armarla', 'current-password');
       var err = h('div.error-txt');
       App.add(hj.cuerpo, h('div.hoja-bloques',
