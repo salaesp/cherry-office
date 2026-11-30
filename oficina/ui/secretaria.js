@@ -373,11 +373,15 @@
       if (horas.length < 8) {
         var mas = h('button.chip.agregar', { type: 'button', title: 'Agregar una hora', onclick: function () {
           var hora = App.campoHora({ valor: '13:00', etiqueta: 'Hora del reporte' });
-          var e = App.emergente(mas, h('div.aj-emergente-hora', hora,
-            h('button.btn.chico.primario', { type: 'button', onclick: function () {
-              if (!hora.value || horas.indexOf(hora.value) >= 0) { e.cerrar(); return; }
-              e.cerrar(); guardarHoras(horas.concat([hora.value]).sort(), 'También te deja el reporte a las ' + App.hora(hora.value) + '.');
-            } }, 'Agregar')));
+          var agregar = function () {
+            var v = hora.value;
+            e.cerrar();
+            if (!v || horas.indexOf(v) >= 0) return;
+            guardarHoras(horas.concat([v]).sort(), 'También te deja el reporte a las ' + App.hora(v) + '.');
+          };
+          var e = App.emergente(mas, h('div.aj-emergente-hora', {
+            onkeydown: function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); agregar(); } } },
+            hora, h('button.btn.chico.primario', { type: 'button', onclick: agregar }, 'Agregar')));
           setTimeout(function () { hora.focus(); }, 0);
         } }, App.icono('mas'));
         chips.push(mas);
