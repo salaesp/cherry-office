@@ -14,21 +14,17 @@ App.Nav = (function () {
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
 
-  /* `movil`: en el celular la barra de abajo muestra solo estas; el resto va en «Más».
-     En el modo celular (movil.js) no hay oficina pixel: la barra es Bandeja · Charlas · Trabajo y Archivos va en «Más».
-     Los íconos son los mismos del dock de la compu, así el celular y la compu se reconocen igual. */
-  var SECCIONES = App.movil ? [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
-    { id: 'equipo', texto: 'Charlas', icono: 'charla', ruta: '#/equipo', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos' }
-  ] : [
-    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', movil: true },
-    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina' },
-    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', movil: true },
-    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', movil: true },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo' }
-  ];
+  /* Las secciones, en UNA lista: de acá salen el dock de la compu y la barra de pestañas del celular (mismos nombres y
+     mismos íconos, así se reconocen igual). `barra`: va en la barra de abajo del celular; las demás, en «Más».
+     `soloCompu`: no existe en el modo celular (movil.js: sin oficina pixel). En el modo celular la barra es
+     Bandeja · Equipo · Trabajo y Archivos va en «Más»; en un navegador angosto, Bandeja · Equipo · Archivos. */
+  var SECCIONES = [
+    { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', barra: true },
+    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina', soloCompu: true },
+    { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', barra: true },
+    { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', barra: !App.movil },
+    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', barra: !!App.movil }
+  ].filter(function (s) { return !(App.movil && s.soloCompu); });
   /* modo del panel -> sección y subsección (el agente depende de la pestaña: la charla en Charlas, la ficha en Equipo) */
   var LUGAR = {
     reunion: ['equipo', 'reuniones'],
@@ -40,7 +36,7 @@ App.Nav = (function () {
   };
   function lugarDe(modo) {
     if (modo === 'agente') return ['equipo'];
-    /* el panel de entregas vive en dos lugares: la Bandeja (lo que falta revisar) y Archivos › Entregables (todo) */
+    /* el panel de entregas vive en dos lugares: la Bandeja (lo que falta revisar) y Archivos › Entregas (todo) */
     if (modo === 'entregables' && App.Entregables.donde() === 'archivos') return ['archivos', 'entregables'];
     return LUGAR[modo];
   }
@@ -51,10 +47,7 @@ App.Nav = (function () {
   var reuniones = null;         // cache de /api/reuniones
   var buscar = '';
   var eqTab = 'personas';       // pestaña de la lista de Equipo: personas o reuniones
-  var plegado = {};
-  try { plegado = JSON.parse(localStorage.getItem('oficina.nav.plegado') || '{}') || {}; } catch (e) {}
 
-  function esMovil() { return window.matchMedia('(max-width: 720px)').matches; }
   function leer() {
     var p = (location.hash || '').replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     // #/reuniones/<id> es una reunión: se ve dentro de Equipo › Reuniones
@@ -72,7 +65,7 @@ App.Nav = (function () {
   function riel(op) {
     dom.items = {};
     var items = SECCIONES.map(function (s, i) {
-      var b = h('button.riel-item' + (s.movil ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
+      var b = h('button.riel-item' + (s.barra ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
         if (s.id === seccion && app.classList.contains('lista-plegada')) { app.classList.toggle('lista-ver'); return; }
         ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));
@@ -83,7 +76,7 @@ App.Nav = (function () {
     });
     /* en la compu el riel es un dock abajo al centro (dock.css) y la secretaría va al medio: microfono.js pinta su botón acá */
     if (!App.movil) { dom.sec = h('div.riel-sec'); items.splice(Math.ceil(items.length / 2), 0, dom.sec); }
-    /* en el celular también va al medio, entre Charlas y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
+    /* en el celular también va al medio, entre Equipo y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
     else { dom.sec = h('div.riel-sec-movil'); items.splice(2, 0, dom.sec); }
     dom.riel = h('nav.riel',
       h('button.riel-logo', { title: 'Cambiar de oficina', 'data-globo': 'logo', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
@@ -104,28 +97,21 @@ App.Nav = (function () {
     return [{ texto: 'Hay una versión nueva', icono: 'recargar', nota: 'Actualizar', aviso: true,
       accion: function () { App.Ajustes.abrir('actualizar'); } }, '-'];
   }
-  /* celular: lo que no entra en la barra de abajo */
+  /* «Más» del celular: las secciones que no van en la barra, «Nuevo…» (el mismo menú que el «+» del dock, que sale de
+     App.accionesNuevo), buscar, Ajustes y cambiar de oficina. Es un App.menu: en el celular, la misma hoja de acciones que
+     cualquier «⋯». El modo celular no tiene buscar (⌘K es de la compu) y agrega los avisos del teléfono (push.js). */
   function menuMas(ancla) {
-    if (App.movil) return menuMasMovil(ancla);
-    var items = SECCIONES.filter(function (s) { return !s.movil; }).map(function (s) {
+    var items = itemsVersion().concat(SECCIONES.filter(function (s) { return !s.barra; }).map(function (s) {
       return { texto: s.texto, icono: s.icono, accion: function () { ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id)); } };
-    });
-    items = itemsVersion().concat(items);
-    items.push('-',
-      { texto: 'Buscar o ir a…', icono: 'buscar', accion: function () { App.Paleta.abrir(); } },
-      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } },
-      { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
-    App.menu(ancla, items);
-  }
-  /* modo celular: lo poco que no va en la barra; lo demás (contratar, departamentos, Creador) es de la compu */
-  function menuMasMovil(ancla) {
-    var items = itemsVersion().concat([
-      { texto: 'Archivos', icono: 'carpeta', accion: function () { ir('#/archivos'); } },
-      { texto: 'Reuniones', icono: 'reunion', accion: function () { ir('#/equipo/reuniones'); } },
-      { texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } }]);
-    if (App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push('-', p); }
-    items.push('-', { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } },
-      { titulo: 'Lo demás, en la compu' });
+    }));
+    if (App.menuNuevo) items.push({ texto: 'Nuevo…', icono: 'mas', accion: function () { App.menuNuevo(ancla); } });
+    items.push('-');
+    if (!App.movil) items.push({ texto: App.Paleta.TEXTO, icono: 'buscar', accion: function () { App.Paleta.abrir(); } });
+    items.push({ texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } });
+    if (App.Uso && App.Uso.hay && App.Uso.hay()) items.push({ texto: 'Uso de Claude', icono: 'medidor', accion: function () { App.Uso.abrir(); } });
+    if (App.movil && App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push(p); }
+    items.push('-', { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
+    if (App.movil) items.push({ pie: 'Lo demás, en la compu' });
     App.menu(ancla, items);
   }
   /* rutas que en el celular no se abren (pantallas de la compu): van a la Bandeja */
@@ -139,7 +125,7 @@ App.Nav = (function () {
      (trabajo.js) que recuerda sola si estabas en Agenda o en Todo */
   var ultimaSub = { bandeja: 'hoy', archivos: 'biblioteca' };
   function rutaSeccion(id) {
-    if (ultimaSub[id]) return '#/' + id + (esMovil() ? '' : '/' + ultimaSub[id]);
+    if (ultimaSub[id]) return '#/' + id + (App.angosto() ? '' : '/' + ultimaSub[id]);
     return '#/' + id;
   }
 
@@ -156,21 +142,28 @@ App.Nav = (function () {
     app.classList.toggle('en-seccion', sec !== 'oficina');
     app.setAttribute('data-seccion', sec);
     /* la oficina sigue viva detrás de las secciones; solo en el celular (donde el panel la tapa entera) se pausa */
-    if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(sec !== 'oficina' && esMovil());
+    if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(sec !== 'oficina' && App.angosto());
     Object.keys(dom.items || {}).forEach(function (k) {
       dom.items[k].classList.toggle('activo', k === sec);
       if (k === sec) dom.items[k].setAttribute('aria-current', 'page'); else dom.items[k].removeAttribute('aria-current');
     });
     /* celular: una sección que no está en la barra (Archivos) marca «Más», que es por donde se entra */
     var mas = dom.riel && dom.riel.querySelector('.riel-mas');
-    if (mas) mas.classList.toggle('activo', !!dom.items[sec] && dom.items[sec].classList.contains('riel-no-movil') && esMovil());
+    if (mas) mas.classList.toggle('activo', !!dom.items[sec] && dom.items[sec].classList.contains('riel-no-movil') && App.angosto());
     marcarDetalle();
     pintarLista();
   }
   function marcarDetalle() {
     var m = App.modoDerecho ? App.modoDerecho() : null;
     App.dom.app.classList.toggle('con-detalle', seccion !== 'oficina' && !!m && m !== 'vacio');
+    App.dom.app.setAttribute('data-ancho', anchoDe(seccion, m));
     acomodar();
+  }
+  /* El ancho de la ventana en la compu (dock.css lo convierte en px): «lectura» en la Bandeja y Equipo (la charla con sus
+     detalles, una reunión, contratar, departamentos), «trabajo» en Archivos y Trabajo (y el Creador, que va en Equipo pero
+     es de varias columnas). Uno por clase de sección, para que la ventana no salte al navegar. */
+  function anchoDe(sec, modo) {
+    return sec === 'archivos' || sec === 'trabajo' || modo === 'creador' ? 'trabajo' : 'lectura';
   }
   /* En la compu, la forma de la ventana (lista + panel) según cuánta oficina deja libre:
      - LIBRE px o más: flota centrada como una tarjeta, con la oficina a los costados;
@@ -187,7 +180,7 @@ App.Nav = (function () {
   function acomodar() {
     var app = App.dom && App.dom.app; if (!app) return;
     requestAnimationFrame(function () {
-      var ven = App.dom.ventana, vista = ven.parentNode, enSec = seccion && seccion !== 'oficina' && !esMovil();
+      var ven = App.dom.ventana, vista = ven.parentNode, enSec = seccion && seccion !== 'oficina' && !App.angosto();
       var lista = app.classList.contains('lista-ver');
       var flotaba = app.classList.contains('panel-flotante');
       app.classList.remove('lista-plegada', 'panel-flotante');   // se mide la ventana entera, pegada al riel
@@ -229,15 +222,13 @@ App.Nav = (function () {
     der.classList.remove('con-relacionado', 'lado-movil');
     der.classList.add('abierto'); der.setAttribute('data-modo', 'vacio');
     var txt = {
-      bandeja: ['bandeja', 'Lo que te espera', 'La Bandeja junta lo que te entregaron, los permisos que te piden y lo que te preguntan.'],
       equipo: ['personas', 'Tu equipo', 'Tocá a alguien, acá o en la oficina, para charlar. Al costado de la charla vas a ver sus otras charlas, sus tareas, sus archivos y sus notas.'],
-      archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca, todo lo que entregaron los agentes y lo que sabe la oficina.'],
-      trabajo: ['reloj', 'Lo que los agentes hacen solos', 'Tareas programadas y flujos que pasan de un agente a otro.']
+      archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca, todo lo que entregaron los agentes y lo que sabe la oficina.']
     }[seccion] || ['edificio', '', ''];
-    var accion = App.movil ? null : seccion === 'equipo' && eqTab === 'reuniones' ? h('button.btn.primario', { onclick: function () { App.Reunion.nueva(); } }, App.icono('reunion'), 'Llamar a reunión')
-      : seccion === 'equipo' ? h('button.btn.primario', { onclick: function () { App.Contratar.abrir(); } }, App.icono('mas'), 'Contratar un agente') : null;
-    App.add(App.vaciar(der), esMovil() ? null : h('button.btn.fantasma.icono.nav-vacio-cerrar', { title: 'Cerrar', onclick: App.cerrarVentana }, App.icono('cerrar')),
-      h('div.nav-vacio', App.icono(txt[0]), h('b', txt[1]), h('p', txt[2]), accion));
+    if (seccion === 'equipo' && eqTab === 'reuniones') txt = ['reunion', 'Reuniones', 'Juntá a dos o más agentes a debatir un tema: cada uno aporta desde su rol y al final queda un acta.'];
+    var a = App.movil || seccion !== 'equipo' ? null : accionNueva(eqTab === 'reuniones' ? 'reunion' : 'contratar');
+    var boton = a ? h('button.btn.primario', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto) : null;
+    App.add(App.vaciar(der), App.vacio(txt[0], txt[1], txt[2], boton ? [boton] : null));
     marcarDetalle();
   }
 
@@ -444,22 +435,27 @@ App.Nav = (function () {
     else if (seccion === 'trabajo') pintarTrabajo(col);
     else App.vaciar(col);
   }
-  /* la cabecera de una lista: en el celular lleva la cajita con el ícono de la sección, como las de la compu (App.cabPanel) */
-  function cabecera(titulo, boton, icono) {
-    return h('div.lista-cab', icono ? h('div.der-ico.lista-cab-ico', App.icono(icono)) : null, h('h2', titulo), boton || null);
+  /* La cabecera de una lista (Equipo, Archivos): la misma pieza que la de un panel (App.cabPanel), con el nombre de la
+     sección y su botón «+» (sin marca: en la columna angosta no entra con el botón). Es el primer nivel: sin «‹ Volver»
+     (cabPanel lo pone solo en el celular) ni × (dock.css). */
+  function cabecera(titulo, acciones) {
+    var cab = App.cabPanel({ titulo: titulo, acciones: acciones, clase: 'lista-cab-panel' });
+    var v = cab.querySelector(':scope > .volver');
+    if (v) { v.remove(); cab.classList.remove('con-volver'); }
+    return cab;
   }
-  function filtroFila(icono, texto, activo, accion, extra) {
-    return h('button.lista-filtro' + (activo ? '.activo' : ''), { onclick: accion }, typeof icono === 'string' ? App.icono(icono) : icono, h('span', texto), extra || null);
+  /* una acción de la lista única de «Nuevo…» (app.js App.accionesNuevo), por su id */
+  function accionNueva(id) { return (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === id; })[0] || null; }
+  /* el «+» de una lista: el texto y el ícono de esa acción; `alTocar(ancla)` reemplaza lo que hace (p. ej. un menú) */
+  function botonNuevo(id, alTocar) {
+    var a = accionNueva(id); if (!a) return null;
+    return h('button.btn.chico', { type: 'button', title: a.texto, onclick: function (ev) { (alTocar || a.accion)(ev.currentTarget); } }, App.icono('mas'), h('span.btn-txt', a.texto));
   }
-  function grupoPlegable(clave, titulo, cuerpo, cuenta) {
-    var abierto = !plegado[clave];
-    var tit = h('button.lista-grupo.plegable' + (abierto ? '.abierto' : ''), { onclick: function () {
-      plegado[clave] = abierto; abierto = !abierto;
-      try { localStorage.setItem('oficina.nav.plegado', JSON.stringify(plegado)); } catch (e) {}
-      tit.classList.toggle('abierto', abierto); cuerpo.classList.toggle('oculto', !abierto);
-    } }, App.icono('abajo'), titulo, cuenta ? h('span.cuenta', cuenta) : null);
-    cuerpo.classList.toggle('oculto', !abierto);
-    return [tit, cuerpo];
+  /* una fila de la lista de la sección (lleva a una pantalla): la fila única, con `.sel` si es la abierta */
+  function filaLista_(op, elegida) {
+    var f = App.fila(op);
+    if (elegida) { f.classList.add('sel'); f.setAttribute('aria-current', 'page'); }
+    return f;
   }
 
   /* --- charlas guardadas de todos (la más reciente primero): las usa el costado de cada charla --- */
@@ -491,19 +487,30 @@ App.Nav = (function () {
     sesiones.forEach(function (s) { if (!ultima[s.agente] || s.ts > ultima[s.agente].ts) ultima[s.agente] = s; });
     eq.querySelectorAll('.persona[data-id]').forEach(function (el) {
       var id = el.getAttribute('data-id'), a = App.agente(id), s = ultima[id];
-      var rol = el.querySelector('.persona-rol'), nom = el.querySelector('.persona-nombre');
-      if (!a || !rol || !nom) return;
+      var rol = el.querySelector('.persona-rol');
+      if (!a || !rol) return;
       var txt = s ? ((s.de === 'u' ? 'Vos: ' : '') + titulo({ titulo: s.ultimo || s.titulo })) : (a.rol || '');
-      if (rol.textContent !== txt) rol.textContent = txt;
+      el.dataset.sub = txt;   // lo que dice cuando no trabaja (actividad.js lo pone de vuelta al terminar)
+      if (!rol.classList.contains('persona-paso') && rol.textContent !== txt) rol.textContent = txt;
       rol.title = a.rol || '';
       el.classList.toggle('con-charla', !!s);
-      var hora = nom.querySelector('.persona-hora'), cuando = s ? corto(s.ts) : '';
-      if (cuando && !hora) { hora = h('small.persona-hora'); nom.appendChild(hora); }
-      if (hora) hora.textContent = cuando;
-      var pill = nom.querySelector('.persona-pregunta');
-      if (preguntan[id] && !pill) nom.insertBefore(h('span.persona-pregunta', 'Te pregunta'), hora || null);
-      else if (!preguntan[id] && pill) pill.remove();
+      el.dataset.hora = s && s.ts ? App.hace(s.ts) : '';
+      ladoPersona(el);
     });
+  }
+  /* Lo de la derecha de cada persona en la lista (una sola cosa): «Te pregunta» si tiene una pregunta abierta para vos,
+     «Trabajando» mientras trabaja, «En reunión», o hace cuánto fue lo último que se dijeron (con el punto de «sin leer»
+     si te respondió y no lo viste: avisos.js pone .con-aviso). Lo llaman esta lista, app.js marcarEstados y avisos.js. */
+  function ladoPersona(el) {
+    var id = el.getAttribute('data-id'), lado = el.querySelector('.persona-lado');
+    if (!lado || !id) return;
+    var trabaja = !!(App.E.ocupados || {})[id] || !!(App.E.actividad || {})[id], reunida = el.classList.contains('reunida');
+    var nuevo = el.classList.contains('con-aviso'), hora = el.dataset.hora || '';
+    var clave = preguntan[id] ? 'p' : trabaja ? 't' : reunida ? 'r' : 'h' + hora + (nuevo ? '!' : '');
+    if (lado.getAttribute('data-clave') === clave) return;
+    lado.setAttribute('data-clave', clave);
+    App.add(App.vaciar(lado), preguntan[id] ? App.estado('te_espera', { texto: 'Te pregunta' }) : trabaja ? App.estado('trabajando') : reunida ? App.estado('En reunión')
+      : [nuevo ? h('span.punto-nuevo', { title: 'Te respondió' }) : null, hora ? h('span.persona-hora', hora) : null]);
   }
   /* la charla abierta sabe al momento si algo espera a la persona (agente.js): la lista no espera a recargar */
   function marcarEspera(sid, si) {
@@ -541,16 +548,6 @@ App.Nav = (function () {
     var vz = App.Grabadora ? App.Grabadora.partir(t) : { voz: false, texto: t };
     return { voz: !!vz.voz, texto: String(vz.texto || '').trim() || 'Charla con archivos' };
   }
-  /* cuándo, para la lista de charlas: la hora si es de hoy; si no, «ayer», el día de la semana o la fecha */
-  function cuandoCharla(ts) {
-    var d = new Date(ts * 1000), hoy = new Date();
-    var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
-    if (dias <= 0) return App.hora(d);
-    if (dias === 1) return 'ayer';
-    if (dias < 7) return d.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '');
-    var opc = { day: 'numeric', month: 'short' }; if (d.getFullYear() !== hoy.getFullYear()) opc.year = 'numeric';
-    return d.toLocaleDateString('es-AR', opc).replace('.', '');
-  }
   function grupoCharla(ts) {
     var d = new Date(ts * 1000), hoy = new Date();
     var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
@@ -563,7 +560,7 @@ App.Nav = (function () {
     var resumen = (s.de === 'u' ? 'Vos: ' : (a ? a.nombre + ': ' : '')) + String(ult || '').replace(/[*#`|>]/g, '').replace(/\s+/g, ' ').trim();
     var trabajando = activa && App.Agente.ocupado && App.Agente.ocupado(id);
     var lado = esperanEn[s.session] ? h('span.lc-est.espera', 'Te espera') : trabajando ? h('span.lc-est.trab', 'Trabajando')
-      : h('em.meta', s.ts ? cuandoCharla(s.ts) : '');
+      : h('em.meta', s.ts ? App.hace(s.ts) : '');
     return h('button.lat-fila.charla.lc' + (activa ? '.act' : ''), { title: (pt.voz ? 'Nota de voz: ' : '') + pt.texto,
       onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
       h('span', h('b', pt.voz && App.Grabadora ? App.Grabadora.icono() : null, h('span', pt.texto)), conResumen && ult ? h('small', resumen) : null), lado);
@@ -589,18 +586,11 @@ App.Nav = (function () {
     return h('button.lat-fila.charla.lc.lc-tarea' + (activa ? '.act' : ''), { title: s.tarea.nombre + ': ' + res,
       onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
       h('span', h('b', h('span', res)), h('small.lc-de-tarea' + (s.estado === 'error' ? '.error' : ''), App.icono('reloj'), h('span', s.tarea.nombre + nota))),
-      h('em.meta', s.ts ? cuandoCharla(s.ts) : ''));
+      h('em.meta', s.ts ? App.hace(s.ts) : ''));
   }
   function verDeTareas(id) { filtroCharlas = { id: id, f: 'tareas' }; App.Agente.verLado('charlas'); }
-  function corto(ts) {
-    var d = Date.now() / 1000 - ts;
-    if (d < 60) return 'recién';
-    if (d < 3600) return Math.round(d / 60) + ' min';
-    if (d < 86400) return Math.round(d / 3600) + ' h';
-    return Math.round(d / 86400) + ' d';
-  }
   function elegirAgente(ancla, alElegir, titulo) {
-    var items = [{ titulo: titulo || 'Charlar con' }];
+    var items = [{ titulo: titulo || 'Nueva charla con' }];
     (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { alElegir(a.id); } }); });
     if (items.length === 1) { ir('#/equipo/contratar'); return; }
     App.menu(ancla, items);
@@ -611,34 +601,35 @@ App.Nav = (function () {
   function cargarReuniones() {
     return api().get('/api/reuniones').then(function (r) { reuniones = r.reuniones || []; if (seccion === 'equipo' && eqTab === 'reuniones') pintarLista(); }).catch(function () { reuniones = reuniones || []; });
   }
-  /* Pestaña «Reuniones» de Equipo: llamar a una, las que están en curso y las terminadas. La búsqueda las filtra. */
+  /* Pestaña «Reuniones» de Equipo: las que están en curso y las terminadas, con la fila única. La búsqueda las filtra. */
   function listaReuniones(q) {
-    var caja = h('div');
+    var caja = h('div.lista-bloques');
     var abierta = App.modoDerecho() === 'reunion' ? App.Reunion.abierta() : null;
     if (reuniones && abierta && !reuniones.some(function (x) { return x.id === abierta; })) cargarReuniones();   // recién creada
     if (!reuniones) { cargarReuniones(); caja.appendChild(App.cargando('Trayendo las reuniones…')); return caja; }
     var rs = reuniones.filter(function (x) { return !q || ((x.titulo || '') + ' ' + (x.tema || '') + ' ' + nombresDe(x).join(' ')).toLowerCase().indexOf(q) >= 0; });
     var vivas = rs.filter(function (x) { return x.estado !== 'cerrada'; });
     var cerradas = rs.filter(function (x) { return x.estado === 'cerrada'; });
+    /* a la derecha, el estado de las que siguen («Trabajando», o «Te espera» si esperan que entres); las terminadas, la flecha */
     function fila(x) {
-      var est = x.estado === 'cerrada' ? h('small', App.fecha(x.creada)) : h('span.insignia.ok', x.estado === 'en_curso' ? 'En curso' : 'Esperando');
-      return h('div.lista-item' + (abierta === x.id ? '.activo' : ''), { onclick: function () { ir('#/reuniones/' + encodeURIComponent(x.id)); } },
-        h('div.lista-icono', App.icono('reunion')),
-        h('div.lista-item-txt', h('div.lista-item-tit', h('b', x.titulo || x.tema), est), h('div.lista-item-sub', nombresDe(x).join(', '))));
+      var viva = x.estado !== 'cerrada';
+      return filaLista_({ marca: 'reunion', titulo: x.titulo || x.tema, sub: nombresDe(x).join(', ') + (viva ? '' : ' · ' + App.hace(x.creada)),
+        estado: viva ? App.estado(x.estado === 'en_curso' ? 'trabajando' : 'te_espera') : null,
+        alTocar: function () { ir('#/reuniones/' + encodeURIComponent(x.id)); } }, abierta === x.id);
     }
-    if (vivas.length) App.add(caja, h('div.lista-grupo', 'En curso', h('span.cuenta', vivas.length)), vivas.map(fila));
-    if (cerradas.length) App.add(caja, h('div.lista-grupo', 'Terminadas', h('span.cuenta', cerradas.length)), cerradas.map(fila));
-    if (!rs.length) caja.appendChild(h('div.vacio', q ? 'Nada con «' + q + '».' : 'Todavía no hubo reuniones.'));
+    if (vivas.length) caja.appendChild(App.seccion('En curso', App.caja(vivas.map(fila)), { cuenta: String(vivas.length) }));
+    if (cerradas.length) caja.appendChild(App.seccion('Terminadas', App.caja(cerradas.map(fila)), { cuenta: String(cerradas.length) }));
+    if (!rs.length) caja.appendChild(q ? App.vacio('buscar', 'Nada con «' + q + '»') : App.vacio('reunion', 'Todavía no hubo reuniones', 'Juntá a dos o más agentes a debatir un tema: al final queda un acta.'));
     return caja;
   }
   function nombresDe(x) { return (x.agentes || []).map(function (id) { var a = App.agente(id); return a ? a.nombre : id; }); }
-  /* «Nueva»: una charla con alguien o una reunión */
+  /* el «+» de Equipo en el celular: una charla nueva con alguien, o una reunión (los nombres, de App.accionesNuevo) */
   function menuNueva(ancla) {
-    var items = [{ titulo: 'Charlar con' }];
-    (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
-    items.push('-');
-    items.push({ texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } });
-    if ((App.E.oficina.agentes || []).length === 0) items = [{ texto: 'Contratar un agente…', icono: 'mas', accion: function () { ir('#/equipo/contratar'); } }];
+    var ags = App.E.oficina.agentes || [], reu = accionNueva('reunion');
+    if (!ags.length) { var c = accionNueva('contratar'); App.menu(ancla, [{ texto: c ? c.texto : 'Contratar agente', icono: 'personas', accion: function () { ir('#/equipo/contratar'); } }]); return; }
+    var items = [{ titulo: 'Nueva charla con' }];
+    ags.forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
+    if (reu) items.push('-', { texto: reu.texto, icono: reu.icono, accion: function () { reu.accion(ancla); } });
     App.menu(ancla, items);
   }
 
@@ -652,13 +643,15 @@ App.Nav = (function () {
   function pintarEquipo(col) {
     var vivas = (reuniones || []).filter(function (x) { return x.estado !== 'cerrada'; }).length;
     if (!reuniones) cargarReuniones();
-    function pest(id, texto, extra) {
-      return h('button', { role: 'tab', 'aria-selected': String(eqTab === id), onclick: function () {
-        if (eqTab === id) return; eqTab = id; buscarEq = '';
+    var nAg = (App.E.oficina.agentes || []).length, nReu = (reuniones || []).length;
+    var pestanas = App.elegir({ forma: 'segmento', ancho: true, etiqueta: 'Personas o reuniones', valor: eqTab, opciones: [
+      { valor: 'personas', titulo: ['Personas ', h('span.seg-cuenta', String(nAg))] },
+      { valor: 'reuniones', titulo: ['Reuniones ', vivas ? h('span.seg-cuenta.vivas', { title: App.plural(vivas, 'en curso', 'en curso') }, String(vivas)) : h('span.seg-cuenta', nReu ? String(nReu) : '')] }],
+      alCambiar: function (v) {
+        eqTab = v; buscarEq = '';
         if (seccion === 'equipo' && (!App.modoDerecho() || App.modoDerecho() === 'vacio')) vacio();
         pintarLista();
-      } }, texto, extra);
-    }
+      } });
     var inp = h('input.campo', { placeholder: 'Buscar', value: buscarEq, 'aria-label': 'Buscar' });
     var cuerpo = h('div.lista-cuerpo');
     function llenar() {
@@ -666,33 +659,27 @@ App.Nav = (function () {
       App.vaciar(cuerpo);
       if (eqTab === 'reuniones') { cuerpo.appendChild(listaReuniones(q)); return; }
       var nDeps = (App.E.oficina.departamentos || []).length;
-      var grupoOficina = h('div.lista-grupo', 'La oficina', h('span.cuenta', nDeps + ' ' + (nDeps === 1 ? 'departamento' : 'departamentos')),
-        h('button.btn.icono.chico', { title: 'Nuevo departamento', 'aria-label': 'Nuevo departamento', onclick: function () { App.Departamentos.agregar(); } }, App.icono('mas')));
-      App.add(cuerpo, App.dom.equipo, App.movil ? null : grupoOficina,
-        App.movil ? null : filtroFila('capas', 'Departamentos', sub === 'departamentos', function () { ir('#/equipo/departamentos'); }));
-      /* filtrar a la gente sin rearmar la lista (las filas las pinta app.js) */
+      var dep = accionNueva('departamento');
+      var oficina = App.movil ? null : App.seccion('La oficina', App.caja(filaLista_({ marca: 'capas', titulo: 'Departamentos', sub: App.plural(nDeps, 'departamento', 'departamentos'),
+        alTocar: function () { ir('#/equipo/departamentos'); } }, sub === 'departamentos')),
+        { accion: dep ? h('button.btn.fantasma.icono.chico', { type: 'button', title: dep.texto, 'aria-label': dep.texto, onclick: function (ev) { dep.accion(ev.currentTarget); } }, App.icono('mas')) : null });
+      App.add(cuerpo, App.dom.equipo, oficina);
+      /* filtrar a la gente sin rearmar la lista (las filas las pinta app.js); un grupo sin nadie a la vista se esconde */
       App.dom.equipo.querySelectorAll('.persona[data-id]').forEach(function (el) {
         var a = App.agente(el.getAttribute('data-id'));
         el.classList.toggle('oculto', !!q && !!a && (a.nombre + ' ' + (a.rol || '')).toLowerCase().indexOf(q) < 0);
       });
-      App.dom.equipo.querySelectorAll('.grupo-tit').forEach(function (g) {
-        var n = g.nextElementSibling, alguno = false;
-        while (n && n.classList.contains('persona')) { if (!n.classList.contains('oculto')) alguno = true; n = n.nextElementSibling; }
-        g.classList.toggle('oculto', !!q && !alguno);
+      App.dom.equipo.querySelectorAll(':scope > .seccion-ui').forEach(function (g) {
+        g.classList.toggle('oculto', !!q && !g.querySelector('.persona:not(.oculto)'));
       });
     }
     inp.addEventListener('input', function () { buscarEq = inp.value; llenar(); });
     llenar();
-    /* celular: título grande con el botón de redactar arriba a la derecha (como Mensajes); «+» del riel ya no está */
-    var cabMovil = App.movil ? cabecera('Charlas', h('button.btn.primario.chico.btn-redactar', { title: 'Nueva charla', 'aria-label': 'Nueva charla', onclick: function (ev) { menuNueva(ev.currentTarget); } }, App.icono('mas'), h('span.btn-txt', 'Nueva')), 'charla') : null;
-    var accion = App.movil ? (eqTab === 'reuniones' ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva') : null) : eqTab === 'reuniones'
-      ? h('button.btn.chico', { title: 'Llamar a una reunión', onclick: function () { App.Reunion.nueva(); } }, App.icono('mas'), 'Nueva reunión')
-      : h('button.btn.chico', { title: 'Contratar un agente', onclick: function () { ir('#/equipo/contratar'); } }, App.icono('mas'), 'Contratar');
-    App.add(App.vaciar(col), cabMovil,
-      h('div.eq-tabs' + (cabMovil ? '' : '.eq-tabs-tope'), { role: 'tablist' },
-        pest('personas', 'Personas', h('em', String((App.E.oficina.agentes || []).length))),
-        pest('reuniones', 'Reuniones', vivas ? h('span.en-curso', { title: vivas === 1 ? 'Una en curso' : vivas + ' en curso' }, h('i.vivo-p'), String(vivas)) : h('em', String((reuniones || []).length || '')))),
-      h('div.eq-fila', h('div.lista-buscar', App.icono('buscar'), inp), accion), cuerpo);
+    /* el «+»: en la compu, contratar (o una reunión nueva); en el celular, una charla nueva con alguien (o una reunión) */
+    var nuevo = eqTab === 'reuniones' ? botonNuevo('reunion') : App.movil ? botonNuevo('charla', menuNueva) : botonNuevo('contratar');
+    App.add(App.vaciar(col), cabecera('Equipo', nuevo ? [nuevo] : null),
+      h('div.lista-arriba', pestanas, h('div.lista-buscar', App.icono('buscar'), inp)), cuerpo);
+    if (App.Yo && App.Yo.refrescar) App.Yo.refrescar();
     if (App.marcarEstados) App.marcarEstados();
     if (sesiones) pintarUltimos(); else cargarSesiones();
     cargarPreguntas();
@@ -702,20 +689,24 @@ App.Nav = (function () {
     App.Departamentos.abrir(function (op) {
       var hj = App.hojaEnPanel({ titulo: op.titulo || 'Departamentos', icono: 'capas' }, 'departamentos');
       hj.enVentana = true;
-      var barra = h('div.acciones'); hj.pie.appendChild(barra); hj.pie = barra;   // los botones van en la barra, no estirados
+      var barra = App.acciones(); hj.pie.appendChild(barra); hj.pie = barra;   // los botones van en el pie de siempre, no estirados
       hj.cerrar = function () { if (App.modoDerecho() === 'departamentos') abrirDepartamentos(); };
       return hj;
     });
   }
 
-  /* --- Archivos: la carpeta, la biblioteca, todo lo que entregaron los agentes y el conocimiento --- */
+  /* --- Archivos: la carpeta, la biblioteca, todo lo que entregaron los agentes y el conocimiento (la fila única; a la
+     derecha, el número de lo que espera en la biblioteca o el conocimiento, que ponen biblioteca.js y conocimiento.js) --- */
   function pintarArchivos(col) {
     var d = App.dom;
-    App.add(App.vaciar(col), cabecera('Archivos', null, App.movil ? 'carpeta' : null), h('div.lista-cuerpo',
-      filtroFila('carpeta', 'Carpeta de la oficina', sub === 'carpeta', function () { ir('#/archivos/carpeta'); }),
-      filtroFila('libro', 'Biblioteca', sub === 'biblioteca', function () { ir('#/archivos/biblioteca'); }, d.navBib),
-      filtroFila('bandeja', 'Entregas', sub === 'entregables', function () { ir('#/archivos/entregables'); }),
-      filtroFila('bombilla', 'Conocimiento', sub === 'conocimiento', function () { ir('#/archivos/conocimiento'); }, d.navCon)));
+    function fila(icono, texto, s, ruta, insignia) {
+      return filaLista_({ marca: icono, titulo: texto, estado: insignia || null, flecha: true, alTocar: function () { ir(ruta); } }, sub === s);
+    }
+    App.add(App.vaciar(col), cabecera('Archivos'), h('div.lista-cuerpo', h('div.lista-bloques', App.caja([
+      fila('carpeta', 'Carpeta de la oficina', 'carpeta', '#/archivos/carpeta'),
+      fila('libro', 'Biblioteca', 'biblioteca', '#/archivos/biblioteca', d.navBib),
+      fila('bandeja', 'Entregas', 'entregables', '#/archivos/entregables'),
+      fila('bombilla', 'Conocimiento', 'conocimiento', '#/archivos/conocimiento', d.navCon)]))));
   }
 
   /* --- Trabajo: no tiene columna de lista (la esconde el CSS); tareas y flujos van juntos en su vista (trabajo.js) --- */
@@ -787,7 +778,7 @@ App.Nav = (function () {
       tareasN.textContent = String(ts.length);
       if (!ts.length) tareas.appendChild(h('div.lat-vacio', 'Sin tareas programadas.'));
       ts.slice(0, MAX_LADO).forEach(function (t) {
-        tareas.appendChild(h('button.lat-fila', { onclick: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } }, App.icono('reloj'),
+        tareas.appendChild(h('button.lat-fila', { onclick: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || App.angosto()) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } }, App.icono('reloj'),
           h('span', h('b', t.nombre), h('small', t.corriendo ? 'corriendo' : t.activa === false ? 'en pausa' : (t.unica ? 'una vez' : 'programada')))));
       });
       var v = verTodas('tareas', ts.length); if (v) tareasVer.appendChild(v);
@@ -847,10 +838,9 @@ App.Nav = (function () {
     if (sesTareas[id] === undefined) cargarDeTareas(id).then(function (l) { if (l.length) App.Agente.repintarLado('charlas'); });
     var tareas_ = sesTareas[id] || [];
     if (f !== 'todas' || tareas_.length) {
-      caja.appendChild(h('div.lc-filtros', [['todas', 'Todas'], ['charlas', 'Charlas'], ['tareas', 'De tareas']].map(function (x) {
-        return h('button.chip' + (x[0] === f ? '.activo' : ''), { type: 'button', 'aria-pressed': String(x[0] === f),
-          onclick: function () { if (x[0] === f) return; filtroCharlas = { id: id, f: x[0] }; App.Agente.repintarLado('charlas'); } }, x[0] === 'tareas' ? App.icono('reloj') : null, x[1]);
-      })));
+      caja.appendChild(h('div.lc-filtros', App.elegir({ forma: 'segmento', ancho: true, etiqueta: 'Qué charlas', valor: f,
+        opciones: [{ valor: 'todas', titulo: 'Todas' }, { valor: 'charlas', titulo: 'Charlas' }, { valor: 'tareas', titulo: 'De tareas' }],
+        alCambiar: function (v) { filtroCharlas = { id: id, f: v }; App.Agente.repintarLado('charlas'); } })));
     }
     if (f === 'tareas') return listaDeTareas(caja, id, q, actualSid);
     if (!sesiones) { cargarSesiones().then(function () { App.Agente.repintarLado('charlas'); }); caja.appendChild(h('div.lat-vacio', '…')); return caja; }
@@ -916,7 +906,7 @@ App.Nav = (function () {
         if (abierta && vis.indexOf(abierta) < 0) vis.push(abierta);   // la charla abierta siempre está, aunque sea vieja
         vis.forEach(function (s) {
           var act = s.session === actualSid;
-          items.push({ texto: titulo(s), icono: act ? 'ok' : 'charla', nota: act ? 'abierta' : corto(s.ts), accion: function () {
+          items.push({ texto: titulo(s), icono: act ? 'ok' : 'charla', nota: act ? 'abierta' : App.hace(s.ts), accion: function () {
             if (act) return;
             App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session);
           } });
@@ -954,7 +944,7 @@ App.Nav = (function () {
       if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
-    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva,
+    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, menuNueva: menuNueva, ladoPersona: ladoPersona,
     todasLasCharlas: todasLasCharlas, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar, cuentas: cuentas
   };
 })();

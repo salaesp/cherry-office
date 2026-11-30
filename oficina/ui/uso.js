@@ -85,14 +85,17 @@
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
+  /* en el celular es una hoja de acciones con la misma forma que los demás menús (la clase «menu» le pone el «Cancelar»
+     aparte); en la compu, el globo de siempre pegado al chip */
   function abrir() {
-    App.emergente(chip, contenido(), 'uso-pop');
+    App.emergente(chip, contenido(), App.angosto() ? 'menu.uso-pop' : 'uso-pop');
     refrescar();
   }
 
+  /* se cambia solo el contenido (el «Cancelar» del celular queda) */
   function repintarPop() {
     var el = document.querySelector('.emergente.uso-pop');
-    if (el) App.vaciar(el).appendChild(contenido());
+    if (el && el.firstChild) el.replaceChild(contenido(), el.firstChild);
   }
 
   function refrescar(forzar) {
@@ -114,5 +117,7 @@
     refrescar();
     return chip;
   }
-  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); } };
+  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); },
+    /* para el «Más» del celular (ahí el chip no entra en la barra): con OpenCode no va */
+    hay: function () { return !(App.esOpenCode && App.esOpenCode()); } };
 })();

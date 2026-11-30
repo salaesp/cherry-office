@@ -1,4 +1,5 @@
-/* Dock y columna Hoy (dock.js, hoy.js; boceto en bocetos/menu-dock-y-hoy.html). Solo en la compu: en el celular
+/* Navegación: dock y columna Hoy (dock.js, hoy.js; boceto en bocetos/menu-dock-y-hoy.html), la ventana de sección, las
+   listas de la columna de sección (nav.js) y la pantalla de inicio (app.js). El dock y Hoy son solo de la compu: en el celular
    el riel sigue siendo la barra de abajo de siempre (estilo.css, apple.css) y no hay Hoy.
    - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Los nombres
      salen en un globo al pasar el mouse (dock.js); los textos debajo de los íconos se esconden.
@@ -91,10 +92,10 @@
   /* con Hoy, el botón Bandeja del dock no va (abierta o plegada): Hoy muestra lo mismo y sus «Ver todos» llevan a la
      Bandeja. Vuelve solo en la versión de celular, donde no hay Hoy. */
   html:not(.modo-movil) .app.con-hoy .riel-item[data-globo="bandeja"] { display: none; }
-  .hoy-cab { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--linea); flex: none; }
-  .hoy-cab h3 { flex: 1; margin: 0; font-size: 15px; }
-  .hoy-cab small { color: var(--tenue); font-size: 12px; }
-  .hoy-col.plegada .hoy-cab { padding: 0; border-bottom: 0; }
+  /* la cabecera abierta es la de siempre (App.cabPanel: «Hoy», la fecha y cuántas cosas te esperan; su × pliega) */
+  .hoy-cab { flex: none; border-bottom: 1px solid var(--separador); }
+  .hoy-cab > .cab-panel { padding: 12px 12px 12px 16px; }
+  .hoy-col.plegada .hoy-cab { border-bottom: 0; }
   .hoy-desplegar { display: flex; align-items: center; gap: 8px; width: 100%; height: 42px; padding: 0 12px 0 16px; border: 0; background: none; color: var(--suave); font: inherit; cursor: pointer; }
   .hoy-desplegar:hover { background: var(--panel-2); color: var(--texto); }
   .hoy-desplegar:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; border-radius: 999px; }
@@ -108,20 +109,11 @@
   .hoy-al-dia svg { width: 15px; height: 15px; }
   .hoy-chevron { display: grid; place-items: center; flex: none; }
   .hoy-chevron svg { width: 15px; height: 15px; transform: rotate(90deg); }
-  .hoy-plegar svg { transform: rotate(-90deg); }
-  .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 14px; }
+  .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px 20px; }
   .hoy-col.plegada .hoy-cuerpo { display: none; }
 
-  /* los permisos, arriba de todo en Hoy (hoy.js bloquePermisos): la tarjeta de siempre, sin sombra de flotante */
-  .hoy-permisos { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 2px; }
-  .hoy-permisos .permiso { box-shadow: var(--sombra); }
-  .hoy-permisos .permiso-det { max-height: 110px; }
-  .hoy-permisos-mas { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px dashed var(--linea-fuerte); border-radius: var(--r-caja); font-size: 12px; color: var(--suave); }
-  .hoy-permisos-mas > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hoy-caras { display: flex; flex: none; }
-  .hoy-caras .hoy-cara { width: 22px; height: 22px; }
-  .hoy-caras .hoy-cara + .hoy-cara { margin-left: -7px; box-shadow: 0 0 0 2px var(--panel); }
-  .hoy-permisos-mas .enlace { flex: none; }
+  /* los permisos en Hoy: la tarjeta de siempre (permisos.js), con un tope de alto para el comando */
+  .hoy-col .permiso .permiso-det { max-height: 110px; }
   .hoy-escudo { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
     background: color-mix(in srgb, var(--aviso) 18%, var(--panel)); color: var(--aviso); box-shadow: 0 0 0 2px var(--aviso); animation: hoy-late 1.6s ease-in-out 3; }
   .hoy-escudo svg { width: 16px; height: 16px; }
@@ -133,31 +125,13 @@
   .hoy-globo::after { content: ''; position: absolute; bottom: 100%; right: 24px; border: 6px solid transparent; border-bottom-color: var(--texto); }
   .hoy-globo small { display: block; font-size: 12px; color: color-mix(in srgb, var(--fondo) 62%, var(--texto)); }
 }
-/* las filas de Hoy: las usan la columna de la compu y la hoja del celular (hoy.js) */
-.hoy-grupo-tit { display: flex; justify-content: space-between; padding: 16px 8px 6px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
-.hoy-fila { display: flex; align-items: center; gap: 12px; padding: 8px 8px; border-radius: var(--r-control); min-width: 0; }
-.hoy-fila.tocable { cursor: pointer; }
-.hoy-fila.tocable:hover { background: var(--panel-2); }
-.hoy-fila.tocable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+/* Hoy (la columna de la compu y la hoja del celular): los grupos de la Bandeja (parte.js), separados 24 */
+.hoy-bloques { display: flex; flex-direction: column; gap: 24px; }
+.hoy-bloques > .seccion-ui { margin: 0; padding: 0; }
+.hoy-bloques .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.hoy-bloques > .nav-vacio { padding: 16px 8px 0; }
 .hoy-cara { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); }
-.hoy-ico { display: grid; place-items: center; color: var(--suave); }
-.hoy-ico svg { width: 15px; height: 15px; }
-.hoy-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.35; }
-.hoy-tit { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.hoy-txt small { color: var(--tenue); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hoy-fila .btn { flex: none; }
 .hoy-vivo { width: 8px; height: 8px; flex: none; margin: 0 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
-.hoy-hora { width: 48px; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.hoy-hora b { font-size: 13px; font-weight: 600; color: var(--texto); }
-.hoy-hora small { font-size: 11px; font-weight: 500; color: var(--tenue); }
-.hoy-mas { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; background: none; color: var(--suave); font: inherit; font-size: 13px; text-align: left; cursor: pointer; border-radius: var(--r-control); }
-.hoy-mas:hover { background: var(--panel-2); color: var(--texto); }
-.hoy-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px 14px; text-align: center; color: var(--suave); font-size: 12px; }
-.hoy-vacio svg { width: 22px; height: 22px; color: var(--ok); margin-bottom: 4px; }
-.hoy-vacio b { color: var(--texto); font-size: 13px; }
-.hoy-enlaces { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 8px 4px; font-size: 12px; }
-.hoy-enlaces .enlace { color: var(--suave); text-align: left; white-space: normal; max-width: 100%; }
-.hoy-enlaces .enlace:hover { color: var(--texto); }
 
 /* celular (hoy.js montarMovil; bocetos/movil/secretaria-y-hoy.html): la píldora arriba de la barra, solo cuando hay algo en
    marcha, y su hoja con los mismos grupos en cajas redondeadas como las listas del celular */
@@ -177,19 +151,89 @@
   .hoy-pil-espera { color: var(--aviso); font-weight: 600; }
   .hoy-pil-flecha { display: grid; place-items: center; color: var(--tenue); }
   .hoy-pil-flecha svg { width: 13px; height: 13px; }
-  .hoja-hoy .hoja-cuerpo { background: var(--fondo); padding: 0 16px 20px; }
-  .hoja-hoy .hoy-grupo-tit { padding: 16px 4px 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; }
-  .hoja-hoy .hoy-grupo { display: flex; flex-direction: column; }
-  .hoja-hoy .hoy-fila { position: relative; background: var(--panel); border-radius: 0; padding: 10px 12px; min-height: 56px; }
-  .hoja-hoy .hoy-fila + .hoy-fila::before { content: ''; position: absolute; top: 0; left: 54px; right: 0; border-top: 1px solid var(--separador); }
-  .hoja-hoy .hoy-grupo-tit + .hoy-fila { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); }
-  .hoja-hoy .hoy-fila:last-child, .hoja-hoy .hoy-fila:has(+ :not(.hoy-fila)) { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); }
-  .hoja-hoy .hoy-fila.tocable:hover { background: var(--panel); }
-  .hoja-hoy .hoy-fila.tocable:active { background: var(--seleccion); }
-  .hoja-hoy .hoy-txt { font-size: 15px; }
-  .hoja-hoy .hoy-txt small { font-size: 13px; }
-  .hoja-hoy .hoy-enlaces { flex-direction: row; justify-content: space-between; padding: 16px 4px 4px; font-size: 13px; }
+  .hoja-hoy .hoja-cuerpo { background: var(--fondo); padding: 16px 16px 24px; }
 }
 @keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } .hoy-escudo, .hoy-col.abriendo, .hoy-col.cerrando { animation: none; } }
+
+/* ---------------- la ventana de sección (compu): dos anchos ----------------
+   nav.js pone data-ancho en .app según la sección: «lectura» (Bandeja y Equipo: la charla con sus detalles, las
+   reuniones) o «trabajo» (Archivos y Trabajo, y el Creador). Así la ventana no cambia de ancho al pasar de una sección
+   a otra de la misma clase. Lo que se abre a propósito más ancho (un archivo al costado de la charla, la ficha del
+   agente) sigue con su ancho. Los dos valores se deciden acá y en ningún otro lado. */
+@media (min-width: 721px) {
+  html:not(.modo-movil) .app.en-seccion { --ventana-v: 760px; }
+  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ventana-v: 960px; }
+  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]):not([data-lado="ancho"]) { width: min(var(--ventana-v), var(--panel-max)); min-width: 0; max-width: var(--panel-max); }
+  /* nada elegido todavía (Equipo con su lista): la lista y el vacío suman el mismo ancho */
+  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto[data-modo="vacio"]:not([data-visor]):not([data-lado="ancho"]) { width: min(max(360px, calc(var(--ventana-v) - var(--lista-v))), var(--panel-max)); }
+}
+@media (min-width: 1900px) {
+  html:not(.modo-movil) .app.en-seccion { --ventana-v: 860px; }
+  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ventana-v: 1120px; }
+}
+
+/* ---------------- listas de la columna de sección (nav.js: Equipo y Archivos) ----------------
+   La cabecera es la de un panel (App.cabPanel) sin × (es el primer nivel); debajo, el control partido y el buscador; las
+   filas son la fila única (App.fila) en cajas por grupo, y la abierta lleva .sel. */
+.lista-col > .lista-cab-panel .cerrar-panel { display: none; }
+.lista-arriba { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; flex: none; }
+.lista-arriba .lista-buscar { margin: 0; }
+.lista-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 24px; }
+.lista-col .equipo, .lista-bloques { display: flex; flex-direction: column; gap: 16px; }
+.lista-cuerpo > .equipo + .seccion-ui { margin-top: 16px; }
+.lista-col .seccion-ui { margin: 0; padding: 0; }
+.lista-col .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.lista-col .seccion-tit .punto { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+.lista-col .fila.sel, .lista-col .fila.sel:hover { background: var(--seleccion); }
+/* a la derecha una sola cosa: si la insignia de la biblioteca o del conocimiento está a la vista, la flecha se va */
+.lista-col .fila-der:has(> .insignia:not(.oculto)) > .fila-flecha { display: none; }
+.seg-cuenta { margin-left: 4px; font-weight: 400; color: var(--tenue); }
+.seg-cuenta.vivas { color: var(--ok); font-weight: 600; }
+.seg-cuenta:empty { display: none; }
+/* la persona: a la derecha «Te pregunta», «Trabajando», «En reunión» o hace cuánto (nav.js ladoPersona) */
+.persona-lado { display: inline-flex; align-items: center; gap: 6px; }
+.persona-lado:empty { display: none; }
+.persona-lado .persona-hora { font-size: var(--letra-bajada); color: var(--tenue); white-space: nowrap; }
+.punto-nuevo { width: 8px; height: 8px; border-radius: 50%; background: var(--info); flex: none; }
+.lc-filtros { padding: 8px 4px 4px; }
+@media (max-width: 720px) {
+  .lista-arriba { padding: 0 16px 12px; }
+  .lista-cuerpo { padding: 4px 16px 24px; }
+  .lista-col .equipo, .lista-bloques { gap: 24px; }
+  .lista-cuerpo > .equipo + .seccion-ui { margin-top: 24px; }
+}
+
+/* ---------------- la Bandeja (parte.js) ---------------- */
+.bandeja-pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 0 4px; font-size: var(--letra-bajada); }
+.bandeja-pie .enlace { color: var(--suave); text-align: left; }
+.bandeja-pie .enlace:hover { color: var(--texto); }
+
+/* ---------------- uso de Claude (uso.js): en el celular, una hoja como los demás menús ---------------- */
+@media (max-width: 720px) {
+  .uso-pop.acciones-hoja { width: auto; }
+  .uso-pop.acciones-hoja > div:first-child { padding: 16px; }
+}
+
+/* ---------------- pantalla de inicio sin oficina (app.js) y sus hojas ---------------- */
+.inicio-txt { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.inicio-marca { display: flex; align-items: center; gap: 10px; }
+.inicio-txt .bajada { margin-bottom: 0; }
+.inicio-txt .seccion-ui { margin: 0; }
+.inicio-txt .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.inicio-recientes:empty { display: none; }
+.inicio-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.inicio-otras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -8px; font-size: var(--letra-bajada); color: var(--tenue); }
+.inicio-otras .enlace { color: var(--suave); }
+.inicio-otras .enlace:hover { color: var(--texto); }
+.inicio-foto { display: grid; grid-template-columns: 1fr 1fr; }
+.inicio-foto .inicio-cara { width: 100%; height: 100%; object-fit: cover; background: var(--fondo); image-rendering: pixelated; }
+@media (max-width: 720px) { .inicio-acciones .btn { flex: 1 1 auto; height: 44px; } }
+.hoja-bloques { display: flex; flex-direction: column; gap: 24px; }
+.hoja-bloques > .seccion-ui { margin: 0; }
+.hoja-bloques .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.hoja-intro { margin: 0; }
+.dep-sugeridos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.paleta-otro { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--suave); }
+.aviso-caja.pista-sec { margin: 0 0 16px; }

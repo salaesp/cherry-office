@@ -76,9 +76,9 @@ App.Gestos = (function () {
   /* Agenda | Todo y Personas | Reuniones: el control segmentado de la pantalla */
   function segmentoDe(t) {
     var der = App.dom.derecho, lista = App.dom.lista;
-    var seg = (der && der.contains(t) && q('.trab-seg', der)) || (lista && lista.contains(t) && q('.eq-tabs', lista));
+    var seg = (der && der.contains(t) && q('.trab-seg', der)) || (lista && lista.contains(t) && q('.lista-arriba .seg', lista));
     if (seg) {
-      var ops = Array.prototype.slice.call(seg.querySelectorAll('button')), j = ops.map(function (b) { return b.classList.contains('on') || b.getAttribute('aria-selected') === 'true'; }).indexOf(true);
+      var ops = Array.prototype.slice.call(seg.querySelectorAll('button')), j = ops.map(function (b) { return b.classList.contains('on') || b.classList.contains('sel') || b.getAttribute('aria-selected') === 'true'; }).indexOf(true);
       if (j >= 0) return { ant: ops[j - 1] || null, sig: ops[j + 1] || null, capa: seg.closest('.lista-col') || der.querySelector('.der-cuerpo') || der, tipo: 'pestana', siguiente: secciones(t) };
     }
     return secciones(t);
