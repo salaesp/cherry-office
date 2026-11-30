@@ -351,7 +351,7 @@
       caja.appendChild(h('div.ajuste-ayuda', { style: { margin: '2px 0 10px' } }, 'De «' + u.carpeta + '»: ' + plural(u.archivos, 'archivo', 'archivos') + ' en ' + plural(u.tandasTotal, 'tanda', 'tandas')
         + '. Sigue sola, aunque cierres esta ventana. ' + (u.cancelando ? 'La tanda que está corriendo termina y no sale ninguna más.' : 'Podés seguir usando la oficina.')));
       caja.appendChild(h('div', { style: { height: '10px', borderRadius: '6px', background: 'var(--panel-2)', border: '1px solid var(--linea)', overflow: 'hidden' } },
-        h('div', { style: { height: '100%', width: pct + '%', background: 'var(--acento, #0a5fb4)', transition: 'width .3s' } })));
+        h('div', { style: { height: '100%', width: pct + '%', background: 'var(--acento)', transition: 'width .3s' } })));
       caja.appendChild(h('div.ajuste-ayuda', { style: { margin: '6px 0 10px' } }, 'Tanda ' + Math.min(u.tandasHechas + 1, u.tandasTotal) + ' de ' + u.tandasTotal + ' · ' + pct + '%'
         + ' · ' + plural(u.resultado.temasNuevos + u.resultado.temasActualizados, 'tema', 'temas') + ', ' + plural(u.resultado.fichasNuevas + u.resultado.fichasActualizadas, 'ficha', 'fichas') + ' y ' + plural(u.resultado.dias, 'día', 'días') + ' del diario hasta ahora'
         + (u.errores.length ? ' · ' + plural(u.errores.length, 'tanda con error', 'tandas con error') : '')));

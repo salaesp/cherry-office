@@ -1,19 +1,16 @@
 /* Tarjetas de lo que hizo un agente en una charla (tarjetas.js): delegación, pregunta y propuesta de acción, en la charla y
    en Bandeja › Hoy. Y la grabación de audio (grabadora.js) y el micrófono flotante de la secretaría (microfono.js). */
-:root { --tj-deleg: #a46a12; --tj-deleg-suave: #fbf2e2; --tj-cal: #2f6db5; --tj-cal-suave: #e8f0fa; --tj-flujo: #3d8a5a; --tj-crea: #2d7f86; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tj-deleg: #e0a84a; --tj-deleg-suave: #352a18; --tj-cal: #7fb0ea; --tj-cal-suave: #1f2b3a; --tj-flujo: #7cc79a; --tj-crea: #6cc3ca; } }
-:root[data-theme="dark"] { --tj-deleg: #e0a84a; --tj-deleg-suave: #352a18; --tj-cal: #7fb0ea; --tj-cal-suave: #1f2b3a; --tj-flujo: #7cc79a; --tj-crea: #6cc3ca; }
 
 .tj { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
-.tj.deleg { --tj-tinta: var(--tj-deleg); --tj-tinta-suave: var(--tj-deleg-suave); }
-.tj.accion { --tj-tinta: var(--tj-cal); --tj-tinta-suave: var(--tj-cal-suave); }
+.tj.deleg { --tj-tinta: var(--aviso); --tj-tinta-suave: var(--aviso-suave); }
+.tj.accion { --tj-tinta: var(--cal); --tj-tinta-suave: var(--cal-suave); }
 .tj.preg { --tj-tinta: var(--suave); }
 .tj.flujo { --tj-tinta: var(--tj-flujo); }
 .tj.cambio { --tj-tinta: var(--tj-crea); }
 .tj.apagada { opacity: .62; }
 .tj.accion.hecha .tj-est { color: var(--ok); }
 .tj-est .giro { width: 10px; height: 10px; vertical-align: -1px; }
-.tj-resultado { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: var(--radio-chico, 7px); font-size: 13px; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); overflow-wrap: anywhere; }
+.tj-resultado { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: var(--radio-chico); font-size: 13px; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); overflow-wrap: anywhere; }
 .tj-resultado svg { flex: none; margin-top: 2px; }
 .tj-resultado.error { color: var(--peligro); background: color-mix(in srgb, var(--peligro) 10%, transparent); }
 /* el tipo se lee en el ícono (con el color del tipo), no en una raya al costado ni en un título en mayúsculas */
@@ -135,21 +132,21 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .mic-sec-tostada button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
 .mic-sec-tostada .mic-sec-cara { width: 24px; height: 24px; }
 @media (max-width: 720px) {
-  .mic-sec { right: 14px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  .mic-sec { right: 14px; bottom: calc(var(--alto-pestanas) + 4px); }
   .mic-sec-boton { padding: 0 6px; gap: 0; height: 56px; position: relative; }
   .mic-sec-boton .mic-sec-txt { display: none; }
   .mic-sec-boton .mic-sec-cara { position: absolute; left: -10px; top: -8px; width: 28px; height: 28px; border: 2px solid var(--panel); }
   .mic-sec-boton .mic-sec-ico { width: 44px; height: 44px; }
   .app.con-detalle .mic-sec { display: none; }
   /* con un aviso abajo («Sofía te respondió»), el botón sube para no taparlo */
-  .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+  .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(var(--alto-pestanas) + 78px); }
 }
 
 /* lo que espera a la persona en una charla (agente.js; bocetos/charla-con-todo.html): todo queda en la charla y, junto
    al campo, un botón con el número que abre la lista (en la compu encima del campo; en el celular, una hoja) */
-.redactar.pildora > .btn.esperan-btn { width: auto; min-width: 44px; padding: 0 12px; border-radius: 22px; gap: 5px; background: var(--tj-deleg-suave); color: var(--tj-deleg); border: 1.5px solid var(--tj-deleg); font-weight: 600; font-size: 13.5px; }
+.redactar.pildora > .btn.esperan-btn { width: auto; min-width: 44px; padding: 0 12px; border-radius: 22px; gap: 5px; background: var(--aviso-suave); color: var(--aviso); border: 1.5px solid var(--aviso); font-weight: 600; font-size: 13.5px; }
 .redactar.pildora > .btn.esperan-btn svg { width: 15px; height: 15px; }
-.redactar.pildora > .btn.esperan-btn[aria-expanded="true"] { background: var(--tj-deleg); color: var(--panel); }
+.redactar.pildora > .btn.esperan-btn[aria-expanded="true"] { background: var(--aviso); color: var(--panel); }
 .der-pie.pie-chat { position: relative; }
 /* !important: en una sección, los hijos del pie van a lo ancho de la lectura (estilo.css, .app.en-seccion … .der-pie > *) */
 .der-pie.pie-chat > .esperan-pop { position: absolute; right: 12px; left: auto; bottom: calc(100% + 8px); width: min(400px, calc(100% - 24px)) !important; max-height: min(70vh, 520px); margin: 0 !important;
@@ -163,9 +160,9 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-renglon { all: unset; box-sizing: border-box; display: inline-flex; align-self: stretch; max-width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; color: var(--texto); }
 .tj-renglon:hover { background: var(--panel-2); }
 .tj-renglon:focus-visible, .tj-ir:focus-visible, .tj-rastro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.tj-renglon svg { width: 14px; height: 14px; color: var(--tj-deleg); flex: none; }
+.tj-renglon svg { width: 14px; height: 14px; color: var(--aviso); flex: none; }
 .tj-renglon span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tj-renglon small { color: var(--tj-deleg); font-weight: 600; font-size: 12px; flex: none; }
+.tj-renglon small { color: var(--aviso); font-weight: 600; font-size: 12px; flex: none; }
 .tj-ir { all: unset; align-self: flex-end; font-size: 12px; color: var(--suave); cursor: pointer; margin: -4px 4px 2px; }
 .tj-ir:hover { color: var(--texto); text-decoration: underline; }
 /* la propuesta que espera: una sola, debajo de la última respuesta que la cambió, con su versión; donde estuvo, un rastro */
@@ -173,7 +170,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-version { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--tj-crea); border: 1px solid var(--tj-crea); border-radius: 8px; padding: 0 6px; flex: none; text-transform: none; letter-spacing: 0; }
 .tj-viva-cambio { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 12%, transparent); border-radius: 8px; padding: 5px 9px; }
 .tj-viva-cambio svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
-.tj-rastro { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; font-size: 12px; color: var(--tenue); border: 1px dashed var(--linea-fuerte, var(--linea)); border-radius: 14px; padding: 3px 11px; cursor: pointer; }
+.tj-rastro { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; font-size: 12px; color: var(--tenue); border: 1px dashed var(--linea-fuerte); border-radius: 14px; padding: 3px 11px; cursor: pointer; }
 .tj-rastro:hover { color: var(--texto); }
 .tj-rastro svg { width: 13px; height: 13px; color: var(--tj-crea); flex: none; }
 .tj-cambio-marcado { box-shadow: inset 3px 0 0 var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 9%, transparent); border-radius: 8px; }
@@ -209,7 +206,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 @keyframes sec-latir { from { transform: scale(.9); opacity: .5; } to { transform: scale(1.3); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .riel-sec-item.grabando .riel-sec-anillo::after { animation: none; opacity: .35; } }
 @media (max-width: 720px) {
-  .modo-movil .mic-sec { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); align-items: stretch; }
+  .modo-movil .mic-sec { left: 12px; right: 12px; bottom: calc(var(--alto-pestanas) + 12px); align-items: stretch; }
   .modo-movil .mic-sec-grabando, .modo-movil .mic-sec-tostada { width: auto; max-width: none; }
   /* con una charla abierta también se puede grabar desde la barra: la franja se tiene que ver */
   .modo-movil .app.con-detalle .mic-sec { display: flex; }

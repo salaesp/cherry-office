@@ -1,51 +1,115 @@
 /* Estética: sobria, de herramienta de escritorio. El color lo pone la maqueta; la interfaz queda neutra. */
 :root {
+  /* neutros */
   --fondo: #f2f0ec;
   --panel: #ffffff;
   --panel-2: #f8f7f4;
   --linea: #e4e1db;
   --linea-fuerte: #d3cfc7;
+  --separador: rgba(60, 54, 46, .12);
   --texto: #1d1d1f;
   --suave: #6d6962;
   --tenue: #9a958d;
   --acento: #1d1d1f;
   --sobre-acento: #ffffff;
-  --peligro: #b3362c;
-  --ok: #3b7a4b;
-  --aviso: #a46a12;
-  --foco: rgba(29, 29, 31, .10);
-  --sombra: 0 1px 2px rgba(20, 18, 15, .06), 0 8px 24px rgba(20, 18, 15, .08);
-  --sombra-alta: 0 2px 6px rgba(20, 18, 15, .08), 0 24px 60px rgba(20, 18, 15, .18);
-  --radio: 12px;
-  --radio-chico: 8px;
-  --lateral: 284px;
-  --derecho: 440px;
   --relleno: rgba(118, 112, 102, .12);
   --relleno-hover: rgba(118, 112, 102, .19);
   --seleccion: rgba(118, 112, 102, .17);
   --hover-fila: rgba(118, 112, 102, .08);
-  --separador: rgba(60, 54, 46, .12);
   --pulgar: #ffffff;
   --burbuja: #ebe9e4;
+  --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
+  --velo: rgba(20, 18, 15, .32);
+  --foco: rgba(29, 29, 31, .10);
+  --accion: #007aff;
   --switch-on: #34c759;
   --mac-cerrar: #ff5f57;
-  --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
-  --accion: #007aff;
+  /* estado: el tono y su fondo suave */
+  --ok: #3b7a4b;
+  --ok-suave: #e7f2ea;
+  --aviso: #a46a12;
+  --aviso-suave: #fbf2e2;
+  --peligro: #b3362c;
+  --peligro-suave: #fbecea;
+  --info: #2f6db5;
+  --info-suave: #e8f0fa;
+  /* tipo (de qué es cada cosa): evento, planilla, mail, WhatsApp, flujo, cambio del creador */
+  --cal: var(--info);
+  --cal-suave: var(--info-suave);
+  --flujo: var(--info);
+  --flujo-suave: var(--info-suave);
+  --hoja: #1f7a45;
+  --hoja-suave: #e2f2e8;
+  --mail: #b3542c;
+  --mail-suave: #fbeee7;
+  --wa: #2e8a57;
+  --wa-suave: #e6f4ec;
+  --tj-flujo: #3d8a5a;
+  --tj-crea: #2d7f86;
+  /* sombras: baja, alta y el anillo fino de una caja */
+  --sombra: 0 1px 2px rgba(20, 18, 15, .06), 0 8px 24px rgba(20, 18, 15, .08);
+  --sombra-alta: 0 2px 6px rgba(20, 18, 15, .08), 0 24px 60px rgba(20, 18, 15, .18);
+  --anillo: 0 0 0 .5px var(--separador);
+  /* radios: chico (insignias, cuadraditos), control (botones, campos), caja, hoja; además píldora (999px) y círculo (50%) */
+  --r-chico: 6px;
+  --r-control: 8px;
+  --r-caja: 12px;
+  --r-hoja: 16px;
+  --radio: var(--r-caja);         /* alias de antes */
+  --radio-chico: var(--r-control);  /* alias de antes */
+  /* capas: lo que flota sobre la oficina, la ventana de la sección, el dock, el cajón, las hojas, los menús, las tostadas y los globos */
+  --z-oficina: 5;
+  --z-ventana: 30;
+  --z-dock: 36;
+  --z-cajon: 40;
+  --z-hoja: 50;
+  --z-menu: 70;
+  --z-tostada: 80;
+  --z-globo: 90;
+  /* duraciones */
+  --t-rapida: .12s;
+  --t-media: .2s;
+  /* medidas de la estructura */
+  --barra-v: 38px;          /* la barra fina de la ventana y de las hojas (compu) */
+  --alto-pestanas: 0px;     /* la barra de pestañas de abajo (solo en el celular, abajo) */
+  --riel: 68px;
+  --lista: 284px;
+  --derecho: 440px;
+  --ancho-lectura: 760px;
+  --charla: 500px;
+  --escritorio: 720px;
+  --escritorio-ancho: 1320px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+    --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a; --separador: rgba(255, 255, 255, .10);
     --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
-    --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --foco: rgba(255, 255, 255, .2);
+    --relleno: rgba(235, 235, 245, .10); --relleno-hover: rgba(235, 235, 245, .16); --seleccion: rgba(235, 235, 245, .13);
+    --hover-fila: rgba(235, 235, 245, .06); --pulgar: #5a5a5f; --burbuja: #2e2e32; --foco: rgba(255, 255, 255, .2);
+    --accion: #0a84ff; --switch-on: #30d158;
+    --ok: #6cbf80; --ok-suave: #1c3023; --aviso: #e0a84a; --aviso-suave: #352a18; --peligro: #e0675d; --peligro-suave: #3a2220;
+    --info: #7fb0ea; --info-suave: #1f2b3a;
+    --hoja: #6cc78f; --hoja-suave: #19301f; --mail: #e79a74; --mail-suave: #3a2720; --wa: #6cc495; --wa-suave: #1c3127;
+    --tj-flujo: #7cc79a; --tj-crea: #6cc3ca;
     --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .35);
     --sombra-alta: 0 2px 6px rgba(0, 0, 0, .35), 0 24px 60px rgba(0, 0, 0, .5);
-    --relleno: rgba(235, 235, 245, .10); --relleno-hover: rgba(235, 235, 245, .16); --seleccion: rgba(235, 235, 245, .13);
-    --hover-fila: rgba(235, 235, 245, .06); --separador: rgba(255, 255, 255, .10); --pulgar: #5a5a5f; --burbuja: #2e2e32;
-    --switch-on: #30d158; --accion: #0a84ff;
     color-scheme: dark;
   }
 }
+/* las medidas que cambian con el ancho de la pantalla */
+/* compu (salvo la versión de celular): el alto que ocupa el dock de abajo (dock.css); la ventana termina arriba de él */
+@media (min-width: 721px) { :root:not(.modo-movil) { --dock-v: 82px; } }
+@media (min-width: 721px) and (max-width: 1180px) { :root { --lista: 248px; } }
+@media (max-width: 980px) { :root { --derecho: 380px; } }
+@media (max-width: 720px) {
+  /* --alto-pestanas: lo que ocupa la barra de pestañas flotante (con su margen); lo que flota abajo se apoya encima */
+  :root { --derecho: 100%; --alto-pestanas: calc(72px + env(safe-area-inset-bottom)); }
+}
+/* pantallas anchas (2K y más): los paneles se ensanchan para no quedar como una tira alta y angosta.
+   --charla: la charla · --escritorio: bandeja, archivos y trabajo · --escritorio-ancho: biblioteca, conocimiento, creador… */
+@media (min-width: 1900px) { :root { --charla: 580px; --escritorio: 860px; } }
+@media (min-width: 2400px) { :root { --charla: 680px; --escritorio: 960px; --escritorio-ancho: 1440px; } }
 * { box-sizing: border-box; }
 html, body, #raiz { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); }
 body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
@@ -106,7 +170,7 @@ select.campo { padding-right: 26px; }
 .separador { height: 1px; background: var(--linea); margin: 14px 0; }
 
 /* ---------- estructura ---------- */
-.app { display: grid; grid-template-columns: var(--lateral) 1fr; height: 100%; }
+.app { display: grid; height: 100%; }
 .lateral { display: flex; flex-direction: column; border-right: 1px solid var(--linea); background: var(--panel-2); min-height: 0; }
 .marca { display: flex; align-items: center; gap: 10px; padding: 16px 14px 12px; cursor: pointer; border-radius: var(--radio); margin: 6px; }
 .marca:hover { background: var(--panel); }
@@ -329,7 +393,7 @@ select.campo { padding-right: 26px; }
 .chat-intro img { width: 96px; height: 96px; border-radius: 18px; margin: 0 auto 10px; display: block; }
 
 /* ---------- hojas (modales) ---------- */
-.velo { position: fixed; inset: 0; background: rgba(20, 18, 15, .32); display: flex; align-items: center; justify-content: center; padding: 28px; z-index: 50; animation: aparecer .15s ease; }
+.velo { position: fixed; inset: 0; background: var(--velo); display: flex; align-items: center; justify-content: center; padding: 28px; z-index: 50; animation: aparecer .15s ease; }
 @keyframes aparecer { from { opacity: 0; } }
 .hoja { background: var(--panel); border-radius: 14px; box-shadow: var(--sombra-alta); width: 560px; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; animation: subir .18s ease; border: 1px solid var(--separador); }
 @keyframes subir { from { transform: translateY(8px); opacity: 0; } }
@@ -404,7 +468,7 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .opcion { display: flex; gap: 12px; align-items: center; padding: 14px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); cursor: pointer; margin-bottom: 10px; text-align: left; width: 100%; }
 .opcion:hover { border-color: var(--linea-fuerte); box-shadow: var(--sombra); }
 .opcion svg { width: 20px; height: 20px; flex: none; color: var(--suave); }
-.modo-permiso.elegida { border-color: var(--acento, var(--texto)); box-shadow: 0 0 0 1px var(--acento, var(--texto)) inset; }
+.modo-permiso.elegida { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento) inset; }
 .modo-nota { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .modo-aviso { margin: 6px 0 12px; padding: 12px 14px; border-radius: var(--radio); background: var(--fondo); font-size: 13px; }
 .modo-aviso ul { margin: 6px 0 0; padding-left: 18px; }
@@ -592,7 +656,6 @@ body.arrastrando-hoja iframe { pointer-events: none; }   /* que un artefacto o u
 .carpeta.es-oficina svg { color: var(--texto); }
 
 @media (max-width: 980px) {
-  :root { --lateral: 240px; --derecho: 380px; }
   .inicio-caja { grid-template-columns: 1fr; }
   .inicio-foto { display: none; }
   .biblio, .biblio.sin-det { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
@@ -614,7 +677,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .biblio.con-sel .biblio-det { display: block; }
 }
 @media (max-width: 720px) {
-  :root { --derecho: 100%; }
   html, body, #raiz { height: 100dvh; }
   /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
      «Actualizar»), Chrome puede dejar 100dvh más alto que lo que se ve y la barra de abajo quedaba fuera de la pantalla */
@@ -630,7 +692,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .lateral { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 40; box-shadow: var(--sombra-alta);
     transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; padding-bottom: env(safe-area-inset-bottom); }
   .app.lateral-abierta .lateral { transform: none; visibility: visible; transition: transform .22s ease; }
-  .velo-lateral { position: fixed; inset: 0; z-index: 39; background: rgba(20, 18, 15, .32); }
+  .velo-lateral { position: fixed; inset: 0; z-index: 39; background: var(--velo); }
   .app.lateral-abierta .velo-lateral { display: block; animation: aparecer .15s ease; }
   .boton-menu { display: inline-flex; position: absolute; top: 12px; left: 12px; z-index: 5; box-shadow: var(--sombra); }
   .persona { padding: 8px; }
@@ -685,7 +747,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .aj-sec { display: none; }
   .aj-cuerpo { padding: 6px 16px 16px; }
   .cmdk-velo { padding: 12px; align-items: flex-start; }
-  .tostadas { bottom: calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 24px); }
+  .tostadas { bottom: calc(var(--alto-pestanas) + 12px); width: calc(100% - 24px); }
   .tostada { max-width: 100%; }
 
   /* contenido de las hojas */
@@ -742,7 +804,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   max-height: 140px; overflow: auto; color: var(--texto); }
 .permiso-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
 .permiso-regla { font-size: 11px; color: var(--tenue); word-break: break-all; }
-@media (max-width: 720px) { .permisos-pila, .derecho.abierto ~ .permisos-pila { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); right: 12px; width: calc(100% - 24px); } }
+@media (max-width: 720px) { .permisos-pila, .derecho.abierto ~ .permisos-pila { top: auto; bottom: calc(var(--alto-pestanas) + 12px); right: 12px; width: calc(100% - 24px); } }
 
 /* paleta ⌘K (clase propia: .cmdk es la fila de colores de contratar/perfil) */
 .cmdk-velo { align-items: flex-start; padding-top: 12vh; }
@@ -805,7 +867,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .persona.yo .yo-editar:hover { color: var(--texto); background: var(--linea); }
 .persona.yo .yo-editar svg { width: 15px; height: 15px; }
 .etq-bandeja .etq-in { background: #2a2b2e; color: #f5cd2f; }
-.etq-bandeja.al-dia .etq-in { background: rgba(255, 255, 255, .9); color: var(--suave, #6b7078); }
+.etq-bandeja.al-dia .etq-in { background: rgba(255, 255, 255, .9); color: var(--suave); }
 .etq-bandeja.al-dia .etq-in i { display: none; }
 
 /* ---------- archivos adjuntos (chat, corridas, tareas) ---------- */
@@ -895,11 +957,6 @@ button.adjunto:hover { background: var(--panel-2); }
 }
 
 /* ================= navegación (nav.js): riel · lista de la sección · vista ================= */
-:root { --barra-v: 38px; --riel: 68px; --lista: 284px; --ancho-lectura: 760px; --charla: 500px; --escritorio: 720px; --escritorio-ancho: 1320px; }
-/* pantallas anchas (2K y más): los paneles se ensanchan para no quedar como una tira alta y angosta.
-   --charla: la charla · --escritorio: bandeja, archivos y trabajo · --escritorio-ancho: biblioteca, conocimiento, creador… */
-@media (min-width: 1900px) { :root { --charla: 580px; --escritorio: 860px; } }
-@media (min-width: 2400px) { :root { --charla: 680px; --escritorio: 960px; --escritorio-ancho: 1440px; } }
 .app { grid-template-columns: var(--riel) minmax(0, 1fr); }
 .vista { grid-column: 2; container-type: size; }
 /* La ventana (nav.js): lo que abre cada botón del riel, con su lista y su panel. Una sola a la vez; la × la cierra y
@@ -1006,7 +1063,7 @@ button.adjunto:hover { background: var(--panel-2); }
      íconos; la elegida se marca con el color del texto y el puntito debajo, como en el dock. Flota sobre la pantalla (no
      ocupa una fila propia) y la lista y el panel le dejan su alto abajo con relleno: así detrás de la cápsula se ve el
      mismo fondo que arriba, sin franja. Mientras se escribe la barra se va (abajo, «escribiendo en una charla») */
-  .app, .app.en-oficina { --barra-v: calc(72px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .app, .app.en-oficina { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .riel { position: absolute; z-index: 36; left: 0; right: 0; bottom: 0; grid-row: 2; grid-column: 1; flex-direction: row; justify-content: space-around; gap: 0;
     margin: 0 10px calc(8px + env(safe-area-inset-bottom)); padding: 4px 6px; background: var(--panel); border: 1px solid var(--linea); border-radius: 22px;
     box-shadow: var(--sombra-alta); overflow: visible; }
@@ -1024,11 +1081,11 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .ventana { right: 0; }
   .ventana > .lista-col { flex: 1; border-right: 0; background: var(--fondo); }
   .app.en-seccion .ventana > .derecho { flex: 1; width: auto; }
-  .app.en-seccion .ventana > .lista-col, .app.en-seccion .ventana > .derecho { padding-bottom: var(--barra-v); }
+  .app.en-seccion .ventana > .lista-col, .app.en-seccion .ventana > .derecho { padding-bottom: var(--alto-pestanas); }
   .app.en-seccion.con-detalle .ventana > .lista-col { display: none; }
   .app.en-seccion:not(.con-detalle) .ventana > .derecho { display: none; }
   .vista > .marca { top: 12px; left: 12px; max-width: calc(100% - 140px); }
-  .app.en-seccion .avisos-banner { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); max-width: none; }
+  .app.en-seccion .avisos-banner { left: 12px; right: 12px; bottom: calc(var(--alto-pestanas) + 24px); max-width: none; }
   .app.en-seccion .msg { max-width: 92%; }
 
   /* listas: título grande y filas agrupadas en cajas redondeadas sobre gris (insetGrouped) */
@@ -1215,9 +1272,9 @@ button.adjunto:hover { background: var(--panel-2); }
 .renglon-par { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .renglon-par > .renglon-etq { color: var(--suave); font-size: 12px; width: 56px; flex: none; }
 .nota-chica { color: var(--tenue); font-size: 11.5px; }
-.renglon-marca.wa { color: var(--wa, #2e8a57); background: var(--wa-suave, #e6f4ec); border-color: transparent; }
-.renglon-marca.mail { color: var(--mail, #b3542c); background: var(--mail-suave, #fbeee7); border-color: transparent; }
-.renglon-marca.cal { color: var(--cal, #2f6db5); background: var(--cal-suave, #e8f0fa); border-color: transparent; }
+.renglon-marca.wa { color: var(--wa); background: var(--wa-suave); border-color: transparent; }
+.renglon-marca.mail { color: var(--mail); background: var(--mail-suave); border-color: transparent; }
+.renglon-marca.cal { color: var(--cal); background: var(--cal-suave); border-color: transparent; }
 .chip.chip-quitar { cursor: default; height: 28px; }
 /* ficha › Permisos y Habilidades */
 .perm .renglon-sub { white-space: normal; }
@@ -1415,7 +1472,6 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .ventana .cerrar-panel, .app.en-seccion .ventana .lat-cerrar, .app.en-seccion .ventana .nav-vacio-cerrar { display: none; }
 }
 .ventana-barra { display: none; }
-@media (min-width: 721px) and (max-width: 1180px) { :root { --lista: 248px; } }
 
 /* cabecera de la charla: la foto (abre su ficha para editarlo) y el pin; debajo, el título de la charla abierta */
 .agente-herr { gap: 2px; flex-wrap: nowrap; }
@@ -1426,8 +1482,8 @@ button.adjunto:hover { background: var(--panel-2); }
 .agente-foto-lapiz svg { width: 12px; height: 12px; }
 .agente-foto-btn:hover .retrato, .agente-foto-btn:focus-visible .retrato { filter: brightness(.88); }
 .agente-foto-btn:hover .agente-foto-lapiz, .agente-foto-btn:focus-visible .agente-foto-lapiz, .agente-foto-btn[aria-pressed="true"] .agente-foto-lapiz { opacity: 1; transform: none; }
-.agente-foto-btn[aria-pressed="true"] .retrato { box-shadow: 0 0 0 2px var(--acento, var(--linea-fuerte)); }
-.agente-foto-btn:focus-visible { outline: 2px solid var(--acento, var(--linea-fuerte)); outline-offset: 2px; }
+.agente-foto-btn[aria-pressed="true"] .retrato { box-shadow: 0 0 0 2px var(--acento); }
+.agente-foto-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .agente-herr .btn[aria-pressed="true"] { background: var(--seleccion); color: var(--texto); }
 .charla-barra { display: flex; align-items: center; gap: 8px; padding: 6px 16px 8px; border-bottom: 1px solid var(--linea); min-height: 38px; }
 .charla-tit { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1479,7 +1535,7 @@ button.adjunto:hover { background: var(--panel-2); }
 .lat-fila.lc .meta { font-variant-numeric: tabular-nums; font-size: 11.5px; }
 .lat-fila > .lc-est { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
 .lc-est.espera { background: var(--aviso-suave); color: var(--aviso); }
-.lc-est.trab { background: var(--cal-suave, var(--panel-2)); color: var(--cal, var(--suave)); }
+.lc-est.trab { background: var(--cal-suave); color: var(--cal); }
 /* las charlas de las corridas de tareas: el reloj y el nombre de la tarea abajo; «Charlas» / «De tareas» arriba de la lista */
 .lat-fila small.lc-de-tarea { display: flex; align-items: center; gap: 4px; }
 .lc-de-tarea svg { width: 11px; height: 11px; flex: none; }
@@ -1640,7 +1696,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .eq-tabs { margin: 0 16px 10px; }
   .eq-fila { margin-left: 16px; margin-right: 16px; }
   /* menús: hojas de acciones que suben desde abajo (App.emergente les pone .acciones-hoja) */
-  .velo-acciones { position: fixed; inset: 0; z-index: 69; background: rgba(20, 18, 15, .32); animation: aparecer .15s ease; }
+  .velo-acciones { position: fixed; inset: 0; z-index: 69; background: var(--velo); animation: aparecer .15s ease; }
   .emergente.acciones-hoja { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none;
     padding: 0; border: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: subir-hoja .22s ease; }
   .emergente.acciones-hoja > div:first-child { background: color-mix(in srgb, var(--panel) 92%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
@@ -1665,7 +1721,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   /* avisos sueltos en una pantalla: una caja agrupada más, sin sombra */
   .push-tarjeta { margin: 8px 16px; border: 0; box-shadow: none; background: var(--relleno); border-radius: 12px; }
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */
-  .app:has(.redactar textarea:focus) { --barra-v: 0px; }
+  .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
   .app:has(.redactar textarea:focus) .riel { display: none; }
   .app:has(.redactar textarea:focus) .charla-cuentas,
   .app:has(.redactar textarea:focus) .agente-pista,
@@ -1692,7 +1748,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .secreto-fila .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .secreto-fila .chip .x { border: 0; background: none; color: var(--tenue); cursor: pointer; font-size: 14px; padding: 0 0 0 4px; line-height: 1; }
 .tenue { color: var(--tenue); }
-.ok-txt { color: var(--ok, #3b7a4b); }
+.ok-txt { color: var(--ok); }
 .secreto-campos { display: grid; gap: 6px; }
 .secreto-campo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px; gap: 6px; align-items: center; }
 .secreto-campo.sacado input { text-decoration: line-through; opacity: .5; }

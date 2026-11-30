@@ -1,7 +1,5 @@
 /* Trabajo (trabajo.js, bocetos/trabajo-agenda-lista.html): tareas y flujos en una sola vista, con Agenda y Todo.
    Tarea = reloj gris; flujo = dos cajitas azules; te toca = amarillo; con error = rojo. */
-:root { --flujo: #2f6db5; --flujo-suave: #e8f0fa; --aviso-suave: #fbf2e2; }
-@media (prefers-color-scheme: dark) { :root { --flujo: #7fb0ea; --flujo-suave: #1f2b3a; --aviso-suave: #352a18; } }
 
 /* Trabajo no tiene columna de lista: la vista es una sola */
 .app[data-seccion="trabajo"] .ventana > .lista-col { display: none !important; }

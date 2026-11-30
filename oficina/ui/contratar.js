@@ -13,7 +13,7 @@
      no se esconde, para que no desaparezca de golpe, pero se dice que con OpenCode no se usa. null con Claude Code. */
   App.notaSoloClaude = function (texto) {
     if (!motorOC()) return null;
-    return h('div.ayuda.nota-motor', { style: { margin: '0 0 12px', padding: '8px 10px', borderRadius: '8px', background: 'var(--fondo-suave, rgba(127,127,127,.12))' } },
+    return h('div.ayuda.nota-motor', { style: { margin: '0 0 12px', padding: '8px 10px', borderRadius: '8px', background: 'var(--relleno)' } },
       h('b', 'Con OpenCode no se usa. '), texto, ' ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); App.Ajustes.abrir('motor'); } }, 'Motor de agentes'));
   };
   /* `openai/gpt-6.2-sol` → `gpt-6.2-sol` */

@@ -328,7 +328,7 @@
       var radioTodos = h('input', { type: 'radio', name: 'wa-leer', checked: todos });
       var radioAlgunos = h('input', { type: 'radio', name: 'wa-leer', checked: !todos });
       var buscar = h('input.campo', { placeholder: 'Buscar por nombre o número', style: { width: '100%', margin: '6px 0' } });
-      var caja = h('div', { style: { maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--borde, rgba(0,0,0,.12))', borderRadius: '8px', padding: '2px 8px' } });
+      var caja = h('div', { style: { maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--separador)', borderRadius: '8px', padding: '2px 8px' } });
       var cuenta = h('div.ajuste-ayuda');
       var zona = h('div', { style: { marginTop: '4px' } }, buscar, caja, cuenta);
       function cantidad() { return Object.keys(marcados).filter(function (k) { return marcados[k]; }).length; }
@@ -415,7 +415,7 @@
 
     /* ---- desvincular ---- */
     function pieDesvincular() {
-      return h('div', { style: { marginTop: '20px', paddingTop: '12px', borderTop: '1px solid var(--borde, rgba(0,0,0,.08))' } },
+      return h('div', { style: { marginTop: '20px', paddingTop: '12px', borderTop: '1px solid var(--separador)' } },
         h('button.btn.peligro', { onclick: function () { desvincular(false); } }, 'Desvincular y borrar todo'),
         h('div.ajuste-ayuda', { style: { marginTop: '6px' } }, 'Cierra la sesión (el dispositivo desaparece de tu teléfono) y borra la sesión, la lista de chats y todos los mensajes guardados.'));
     }

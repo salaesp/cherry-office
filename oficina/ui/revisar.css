@@ -24,7 +24,7 @@
 .rev-aviso { font-size: 12px; color: var(--aviso); }
 
 .rev-cuerpo { flex: 1; min-height: 0; display: flex; }
-.rev-vista { flex: 1; min-width: 0; overflow: auto; background: var(--panel-2, var(--fondo)); display: flex; flex-direction: column; }
+.rev-vista { flex: 1; min-width: 0; overflow: auto; background: var(--panel-2); display: flex; flex-direction: column; }
 .rev-vista.tipo-html { overflow: hidden; }
 .rev-escenario { flex: 1; min-height: 0; display: flex; justify-content: center; background: rgba(127, 127, 127, .12); }
 .rev-marco { border: 0; background: #fff; height: 100%; width: 100%; transition: width .2s ease; }

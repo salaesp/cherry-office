@@ -6,7 +6,7 @@
 .riel-sec, .riel-div, .hoy-col, .globo-dock { display: none; }
 
 @media (min-width: 721px) {
-  html:not(.modo-movil) .app { --dock-v: 82px; position: relative; }
+  html:not(.modo-movil) .app { position: relative; }
   html:not(.modo-movil) .app, html:not(.modo-movil) .app.en-oficina { grid-template-columns: minmax(0, 1fr); }
   html:not(.modo-movil) .vista { grid-column: 1; grid-row: 1; }
 
@@ -28,7 +28,7 @@
   html:not(.modo-movil) .riel-item .insignia { top: 1px; right: 1px; }
   /* la reunión vuelve a verse en Equipo como un punto verde (el globo dice qué es) */
   html:not(.modo-movil) .riel-item .insignia.ok:not(.oculto) { display: block; top: 6px; right: 9px; }
-  html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info, #2f6fb5); border-color: transparent; }
+  html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info); border-color: transparent; }
   html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 42px; padding: 0 10px; gap: 6px; font-size: 12px; border-radius: 12px; }
   html:not(.modo-movil) .riel .btn.uso:hover { background: var(--panel-2); }
   html:not(.modo-movil) .riel .btn.uso .uso-txt { flex-direction: row; gap: 5px; line-height: 1; }
@@ -42,7 +42,7 @@
   .riel-sec-mic { position: absolute; inset: 4px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 18, 15, .55); color: #fff; opacity: 0; transition: opacity .12s; }
   .riel-sec-mic svg { width: 18px; height: 18px; }
   .riel-sec-btn:hover .riel-sec-mic, .riel-sec-btn:focus-visible .riel-sec-mic, .riel-sec-btn.grabando .riel-sec-mic { opacity: 1; }
-  .riel-sec-btn.grabando .riel-sec-mic { background: color-mix(in srgb, var(--peligro, #b3362c) 80%, transparent); }
+  .riel-sec-btn.grabando .riel-sec-mic { background: color-mix(in srgb, var(--peligro) 80%, transparent); }
   .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
   /* el micrófono flotante: su botón se va (está en el dock); la franja de grabación y su aviso flotan arriba del dock */
@@ -166,7 +166,7 @@
 .hoy-pildora { display: none; }
 @media (max-width: 720px) {
   .modo-movil .hoy-pildora:not(.oculto) { display: flex; align-items: center; gap: 7px; position: absolute; z-index: 35; left: 50%; transform: translateX(-50%);
-    bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); height: 36px; padding: 0 11px 0 9px; border: 1px solid var(--linea); border-radius: 18px;
+    bottom: calc(var(--alto-pestanas) + 12px); max-width: calc(100% - 24px); height: 36px; padding: 0 11px 0 9px; border: 1px solid var(--linea); border-radius: 18px;
     background: var(--panel); color: var(--texto); box-shadow: var(--sombra-alta); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; animation: hoy-pil-subir .18s ease; }
   .modo-movil .hoy-pildora:active { background: var(--panel-2); }
   /* con algo abierto (una charla, una entrega) o escribiendo, no tapa */
@@ -187,7 +187,7 @@
   .hoja-hoy .hoy-grupo-tit + .hoy-fila { border-top-left-radius: 12px; border-top-right-radius: 12px; }
   .hoja-hoy .hoy-fila:last-child, .hoja-hoy .hoy-fila:has(+ :not(.hoy-fila)) { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
   .hoja-hoy .hoy-fila.tocable:hover { background: var(--panel); }
-  .hoja-hoy .hoy-fila.tocable:active { background: var(--seleccion, var(--panel-2)); }
+  .hoja-hoy .hoy-fila.tocable:active { background: var(--seleccion); }
   .hoja-hoy .hoy-txt { font-size: 15px; }
   .hoja-hoy .hoy-txt small { font-size: 13px; }
   .hoja-hoy .hoy-enlaces { flex-direction: row; justify-content: space-between; padding: 16px 4px 4px; font-size: 13px; }
