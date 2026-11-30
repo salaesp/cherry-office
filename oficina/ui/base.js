@@ -179,6 +179,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
     return 'hace ' + Math.round(s / 86400) + ' d';
   };
+  /* «1 entrega» / «3 entregas»: el número con la palabra en singular o plural (uno solo para toda la app) */
+  App.plural = function (n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); };
   App.icono = function (n) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');

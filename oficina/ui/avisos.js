@@ -54,15 +54,19 @@ App.Avisos = (function () {
     pintarBanner();
   }
 
-  /* Dock: avisos «te necesita» + entregas sin revisar (las tareas terminadas ya no dejan aviso: no se cuenta dos veces) */
+  /* el número del ícono de la app (Dock de macOS): el mismo de la Bandeja y Hoy (parte.js cuantos) */
   function insignia() {
-    var n = lista.length + (App.Entregables ? App.Entregables.sinRevisar() : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
+    var n = App.Parte && App.Parte.cuantos ? App.Parte.cuantos() : lista.length;
     if (App.nativo && App.nativo.insignia) App.nativo.insignia(n);
   }
 
+  /* en la lista del equipo, el punto de «te respondió» (nav.js ladoPersona lo pinta a la derecha de la fila) */
   function marcarLateral(faros) {
     var eq = App.dom && App.dom.equipo; if (!eq) return;
-    eq.querySelectorAll('.persona[data-id]').forEach(function (el) { el.classList.toggle('con-aviso', !!faros[el.getAttribute('data-id')]); });
+    eq.querySelectorAll('.persona[data-id]').forEach(function (el) {
+      el.classList.toggle('con-aviso', !!faros[el.getAttribute('data-id')]);
+      if (App.Nav && App.Nav.ladoPersona) App.Nav.ladoPersona(el);
+    });
   }
 
   /* El banner sobre la oficina se fue: lo que te necesita está en la Bandeja (y su número en el riel). Queda la función
@@ -99,7 +103,7 @@ App.Avisos = (function () {
   function siguiente() {
     if (!lista.length) {
       if (App.Entregables && App.Entregables.siguiente()) return;
-      App.aviso('No hay nada pendiente.'); return;
+      App.aviso('Todo al día.'); return;
     }
     indice = (indice + 1) % lista.length;
     var a = lista[indice];

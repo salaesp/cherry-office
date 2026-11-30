@@ -2,20 +2,6 @@
 /* la Bandeja es una sola lista: sin columna de lista */
 .app[data-seccion="bandeja"] .ventana > .lista-col { display: none !important; }
 @media (min-width: 721px) { .app.en-seccion[data-seccion="bandeja"] .ventana { --lista-v: 0px; } }
-.bandeja-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 16px 10px; margin-top: 6px; font-size: 12px; }
-.bandeja-pie .enlace { color: var(--suave); }
-.bandeja-pie .enlace:hover { color: var(--texto); }
-.parte-sec { padding: 0 14px; margin-top: 14px; }
-.parte-narrado { padding: 12px 14px 0; }
-.parte-pedir { padding: 12px 14px 0; }
-.parte-mas { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding: 4px 10px 0; }
-.parte-filas { display: flex; flex-direction: column; }
-.parte-fila { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--linea); background: none; cursor: pointer; border-radius: 0; }
-.parte-fila:hover { background: var(--panel-2); }
-.parte-fila.quieta { cursor: default; }
-.parte-fila.quieta:hover { background: none; }
-.parte-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: var(--r-control); }
-.parte-sec .btn.chico { margin-top: 6px; }
 
 /* Tareas (panel global, tareas.js): filas del parte con botones a la derecha */
 .tarea-fila .insignia .giro { width: 10px; height: 10px; margin-right: 4px; }
@@ -164,14 +150,13 @@
 .entrega-doc.md hr { border: 0; border-top: 1px solid var(--linea); margin: 14px 0; }
 .entrega-doc.md strong { font-weight: 600; }
 
-/* ojo: no usar la clase «vista» acá (es la del lienzo de la app: overflow hidden + container-type size aplasta la tarjeta) */
-.entregas.tarjetas { gap: 8px; padding: 6px 10px 14px; }
 /* Archivos › Entregables: buscador arriba, título de cada día y «Ver más» al final */
 .entregas-buscar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--tenue); }
 .entregas-buscar .campo { flex: 1; min-width: 0; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
 .entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
 .entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
 .entregas-mas:empty { display: none; }
+.prop-tag.urg { color: var(--peligro); background: var(--peligro-suave); }
 
 /* «Qué pasó» en Hoy */
 .qp-cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
@@ -208,8 +193,6 @@ button.qp-error:hover { border-color: var(--linea-fuerte); }
 .insignia-link:hover { border-color: var(--suave); }
 .insignia-link svg { width: 12px; height: 12px; }
 
-/* filas de decisión dentro del parte: los botones no llevan el margen de las tarjetas viejas */
-.parte-sec .fila-dec .btn.chico { margin-top: 0; }
 /* reunión: preguntas abiertas como chips que se leen enteros, pendientes hechos plegados, opciones avanzadas */
 .chips-preguntas { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
 .chips-preguntas .chip.pregunta { white-space: normal; height: auto; min-height: 26px; padding: 4px 10px; text-align: left; line-height: 1.35; }
