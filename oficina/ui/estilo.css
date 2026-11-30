@@ -13,6 +13,7 @@
   --peligro: #b3362c;
   --ok: #3b7a4b;
   --aviso: #a46a12;
+  --oficina: #2d7f86;
   --foco: rgba(29, 29, 31, .10);
   --sombra: 0 1px 2px rgba(20, 18, 15, .06), 0 8px 24px rgba(20, 18, 15, .08);
   --sombra-alta: 0 2px 6px rgba(20, 18, 15, .08), 0 24px 60px rgba(20, 18, 15, .18);
@@ -26,7 +27,7 @@
   :root {
     --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
     --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
-    --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --foco: rgba(255, 255, 255, .2);
+    --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --oficina: #6cc3ca; --foco: rgba(255, 255, 255, .2);
     --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .35);
     --sombra-alta: 0 2px 6px rgba(0, 0, 0, .35), 0 24px 60px rgba(0, 0, 0, .5);
     color-scheme: dark;
@@ -148,7 +149,13 @@ select.campo { padding-right: 26px; }
 .uso-cab { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--suave); margin-bottom: 5px; }
 .uso-cab b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
 .uso-barra { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; }
-.uso-barra i { display: block; height: 100%; border-radius: 3px; background: var(--ok); transition: width .4s; }
+.uso-barra { display: flex; }
+.uso-barra i { display: block; height: 100%; background: var(--ok); transition: width .4s; }
+.uso-barra i.of, .uso-barra.of i, .uso-barra.cerca i.of, .uso-barra.limite i.of { background: var(--oficina); }
+.uso-nota.of { color: var(--suave); display: flex; align-items: center; gap: 6px; }
+.uso-nota.of::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--oficina); flex: none; }
+.uso-nota.of b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
+.uso-usd { font-style: normal; color: var(--tenue); font-size: 12px; margin-left: 6px; }
 .uso-barra.cerca i { background: var(--aviso); }
 .uso-barra.limite i { background: var(--peligro); }
 .uso-nota { font-size: 12px; color: var(--tenue); margin-top: 4px; }

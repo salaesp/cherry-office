@@ -123,6 +123,10 @@ export class Config {
   /** `HQ_SOLO_LECTURA=1`: ningún agente puede escribir ni correr comandos (se vetan Edit, Write, NotebookEdit y Bash en
    *  todas sus corridas, aunque tengan rutas o reglas permitidas). Para pruebas, como la calibración del consumo. */
   soloLectura = false
+  /** Cuántos PUNTOS del plan de Claude se lleva cada dólar (a precio de API) que gasta la oficina, por ventana (clave
+   *  `puntos_por_usd` de config.json). Salen de una medición con Opus (`tools/calibrar-uso`): es una estimación, y la app
+   *  la muestra siempre con «≈». */
+  puntosPorUsd: { cinco_horas: number; semana: number } = { cinco_horas: 1.28, semana: 0.11 }
   /** Qué conectores de claude.ai usan los agentes (clave `conectores_agentes`, toda la app): `todos` = cada agente lee con
    *  todos los conectores conectados y lo que actúa (enviar, publicar...) se pide como cualquier permiso; `por_agente` = solo
    *  los asignados a cada agente (Ajustes › Conectores). undefined se comporta como `por_agente`. */
@@ -232,6 +236,10 @@ export class Config {
     if (s(o.oficinas_dir)) this.oficinasDir = Config.ruta(o.oficinas_dir, home)
     if (lista(o.oficina_dirs_extra)) this.oficinaDirsExtra = o.oficina_dirs_extra.map((d) => Config.ruta(d, home))
     if (esModoPermisos(o.modo_permisos)) this.modoPermisos = o.modo_permisos
+    if (esObjeto(o.puntos_por_usd)) {
+      const p = o.puntos_por_usd, ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
+      this.puntosPorUsd = { cinco_horas: ok(p.cinco_horas) ? p.cinco_horas : this.puntosPorUsd.cinco_horas, semana: ok(p.semana) ? p.semana : this.puntosPorUsd.semana }
+    }
     if (esConectoresAgentes(o.conectores_agentes)) this.conectoresAgentes = o.conectores_agentes
     if (esFormatoHora(o.formato_hora)) this.formatoHora = o.formato_hora
     if (esObjeto(o.modelos)) {

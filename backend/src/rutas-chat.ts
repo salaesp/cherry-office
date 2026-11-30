@@ -354,7 +354,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
         }
       })
     } finally {
-      store.registrarCosto({ oficina: carpeta, agente, origen: 'chat', ref: sid, costo: caja.valor })
+      store.registrarCosto({ oficina: carpeta, agente, origen: 'chat', ref: sid, costo: caja.valor, modelo: ctx.modelo ?? ctx.modeloAgente })
     }
     log.info(`chat agente=${agente} sid=${sid.slice(0, 8)} estado=${resultado[0]} seg=${((Date.now() - t0) / 1000).toFixed(1)}`
       + (ctx.modelo !== undefined ? ` modelo=${ctx.modelo}` : '') + (ctx.esfuerzo !== undefined ? ` esfuerzo=${ctx.esfuerzo}` : '') + caja.tokensLog())
@@ -496,7 +496,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       if (method !== 'GET') return no405
       const act = oficinas.requerirActiva()
       const desde = Number(query.desde)
-      return [200, store.costos(act.carpeta, Number.isFinite(desde) ? desde : 0)]
+      return [200, { ...store.costos(act.carpeta, Number.isFinite(desde) ? desde : 0), tasas: config.puntosPorUsd }]
     }
     return null
   }
