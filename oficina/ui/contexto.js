@@ -5,11 +5,11 @@
   'use strict';
   var h = App.h, api = App.api;
   var GRUPOS = [
-    { clave: 'mensajes', nombre: 'Mensajes', color: '#378ADD' },
-    { clave: 'herramientas', nombre: 'Herramientas', color: '#1D9E75' },
-    { clave: 'instrucciones', nombre: 'Instrucciones', color: '#BA7517' },
-    { clave: 'skills', nombre: 'Skills', color: '#888780' },
-    { clave: 'otros', nombre: 'Otros', color: '#B4B2A9' },
+    { clave: 'mensajes', nombre: 'Mensajes', color: 'var(--info)' },
+    { clave: 'herramientas', nombre: 'Herramientas', color: 'var(--ok)' },
+    { clave: 'instrucciones', nombre: 'Instrucciones', color: 'var(--aviso)' },
+    { clave: 'skills', nombre: 'Skills', color: 'var(--suave)' },
+    { clave: 'otros', nombre: 'Otros', color: 'var(--linea-fuerte)' },
   ];
   var AYUDA = {
     mensajes: 'Lo que se dijeron y lo que leyó o hizo con sus herramientas',

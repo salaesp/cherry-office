@@ -4,21 +4,21 @@
 .flu-icono { display: flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--suave); border: 1px solid var(--linea); }
 .retrato.vos, .retrato.sin-asignar { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600;
   background: var(--acento); color: var(--sobre-acento); }
-.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: 14px; }
+.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: 13px; }
 .der-cab .retrato.vos { font-size: 13px; }
 .corridas { padding: 0 4px 8px; }
 .corrida-fila { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--linea);
   background: none; color: inherit; font: inherit; cursor: pointer; }
 .corrida-fila:hover { background: var(--panel-2); }
 .corrida-fila:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--foco); }
-.corrida-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: 9px; }
+.corrida-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: var(--r-control); }
 .corrida-fila .entrega-txt { flex: 1; min-width: 0; }
 .corrida-fila .entrega-tit, .corrida-fila .entrega-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .corrida-fila.nueva .entrega-tit::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); margin-right: 6px; vertical-align: 1px; }
 /* ---------- detalle de una corrida: un solo margen a los costados para todo ---------- */
 .flu-detalle { padding: 0 16px 8px; }
 .flu-detalle > .entrega-meta { padding: 14px 0 0; }
-.flu-contexto { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2);
+.flu-contexto { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel-2);
   font-size: 12px; color: var(--suave); white-space: pre-wrap; overflow-wrap: anywhere; }
 .flu-contexto .etiqueta-campo { margin-bottom: 4px; }
 .flu-detalle > .flu-contexto { margin-left: 0; margin-right: 0; }
@@ -28,7 +28,7 @@
 /* .pasos ya existe en estilo.css (fila de la pantalla de contratar): acá es la línea vertical */
 ol.pasos { display: block; min-width: 0; overflow: hidden; list-style: none; margin: 14px 14px 18px; padding: 0 0 0 4px; color: inherit; font-size: inherit; }
 ol.pasos b { font-weight: inherit; }
-.paso { position: relative; display: flex; gap: 12px; padding: 0 0 18px; }
+.paso { position: relative; display: flex; gap: 12px; padding: 0 0 16px; }
 .paso::before { content: ''; position: absolute; left: 7px; top: 18px; bottom: -2px; width: 2px; background: var(--linea); }
 .paso:last-child { padding-bottom: 0; }
 .paso:last-child::before { display: none; }
@@ -43,12 +43,12 @@ ol.pasos b { font-weight: inherit; }
 .paso-cuerpo { flex: 1; min-width: 0; }
 .paso-cab { display: flex; align-items: center; gap: 4px 8px; justify-content: space-between; flex-wrap: wrap; }
 .paso-tit { font-weight: 600; flex: 1 1 120px; min-width: 0; overflow-wrap: break-word; }
-.paso-quien { display: flex; align-items: center; gap: 7px; margin: 5px 0 4px; font-size: 12px; color: var(--suave); }
-.paso-quien .retrato { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
+.paso-quien { display: flex; align-items: center; gap: 8px; margin: 5px 0 4px; font-size: 12px; color: var(--suave); }
+.paso-quien .retrato { width: 22px; height: 22px; border-radius: var(--r-chico); font-size: 11px; }
 .paso-quien .sin { color: var(--peligro); font-weight: 500; }
 .paso-datos { font-size: 12px; color: var(--suave); display: grid; gap: 2px; overflow-wrap: anywhere; }
 .paso-datos b { color: var(--texto); font-weight: 500; }
-.paso-aprob { display: flex; align-items: center; gap: 5px; color: var(--aviso); }
+.paso-aprob { display: flex; align-items: center; gap: 4px; color: var(--aviso); }
 .paso-aprob svg { width: 13px; height: 13px; }
 .paso-intentos { margin-top: 8px; display: grid; gap: 4px; }
 .paso-intento { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
@@ -61,11 +61,11 @@ ol.pasos b { font-weight: inherit; }
 .btn.peligro-suave:hover { background: var(--panel-2); border-color: var(--peligro); }
 
 /* ---------- «Te toca» ---------- */
-.te-toca { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--aviso); border-radius: var(--radio); background: var(--panel-2); display: grid; gap: 8px; }
-.te-toca-tit { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--aviso); }
+.te-toca { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--aviso); border-radius: var(--r-caja); background: var(--panel-2); display: grid; gap: 8px; }
+.te-toca-tit { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--aviso); }
 .te-toca-fila { display: flex; gap: 8px; align-items: center; }
 .te-toca-archivos { display: grid; gap: 4px; }
-.te-toca-archivos .archivo-fila { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel); }
+.te-toca-archivos .archivo-fila { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); }
 .te-toca-archivos .archivo-fila span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .te-toca .paso-acc { margin-top: 0; }
 
@@ -77,7 +77,7 @@ ol.pasos b { font-weight: inherit; }
 /* ---------- catálogo de flujos y «Nueva corrida» ---------- */
 .flu-catalogo { padding: 0 4px; }
 .flu-def .fila-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flu-resumen { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); }
+.flu-resumen { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2); }
 .flu-resumen > svg { width: 17px; height: 17px; color: var(--suave); flex: none; }
 .flu-resumen-txt { flex: 1; min-width: 0; display: grid; }
 .flu-resumen-txt span { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -90,37 +90,37 @@ ol.pasos b { font-weight: inherit; }
 .flu-selector-fila > .btn.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
 .flu-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-bottom: 4px; }
 .flu-pasos-ed { gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.flu-paso-ed { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); padding: 6px; }
+.flu-paso-ed { border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2); padding: 6px; }
 .flu-paso-cab { border-color: transparent; background: transparent; padding: 2px; flex-wrap: nowrap; }
-.flu-paso-cab { align-items: center; gap: 6px; cursor: pointer; border-radius: var(--radio-chico); }
+.flu-paso-cab { align-items: center; gap: 6px; cursor: pointer; border-radius: var(--r-control); }
 .flu-paso-cab:hover { background: var(--panel); }
 .flu-paso-cab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); }
 .flu-paso-cab .btn.icono { flex: none; }
 .flu-paso-res { flex: 1; min-width: 0; }
 .flu-paso-nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flu-paso-sub { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); min-width: 0; }
-.flu-paso-quien { display: inline-flex; align-items: center; gap: 5px; flex: none; }
-.flu-paso-quien .retrato-mini { width: 16px; height: 16px; border-radius: 4px; }
+.flu-paso-quien { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.flu-paso-quien .retrato-mini { width: 16px; height: 16px; border-radius: var(--r-chico); }
 .flu-paso-quien.sin { color: var(--peligro); }
 .flu-paso-entrega { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flu-chev { flex: none; width: 14px; text-align: center; color: var(--suave); }
 .flu-paso-ed.abierto { background: var(--panel); }
 /* línea de tiempo del editor: pasos, «+» y el cierre */
-.flu-linea { position: relative; margin: 8px 0 0 10px; padding-left: 22px; border-left: 2px solid var(--linea); }
+.flu-linea { position: relative; margin: 8px 0 0 10px; padding-left: 24px; border-left: 2px solid var(--linea); }
 .flu-linea .flu-pasos-ed { margin: 0; }
 .flu-linea .flu-paso-ed { position: relative; }
 .flu-linea .flu-paso-ed::before { content: ''; position: absolute; left: -30px; top: 17px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2px solid var(--linea); }
 .flu-mas { position: relative; display: flex; align-items: center; margin: 10px 0; padding: 0; border: 0; background: none; color: var(--suave); font: inherit; font-size: 13px; cursor: pointer; }
-.flu-mas-c { position: absolute; left: -33px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--linea); background: var(--panel); display: grid; place-items: center; line-height: 1; font-size: 14px; }
+.flu-mas-c { position: absolute; left: -33px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--linea); background: var(--panel); display: grid; place-items: center; line-height: 1; font-size: 13px; }
 .flu-mas:hover { color: var(--texto); }
 .flu-mas:hover .flu-mas-c { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
-.flu-mas:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: 6px; }
+.flu-mas:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: var(--r-chico); }
 .flu-paso-final.elegido { border-color: var(--acento); }
 .flu-paso-final.elegido::before { background: var(--acento); border-color: var(--acento); }
 .flu-paso-final.sin-flujo { border-style: dashed; background: transparent; }
-.flu-paso-tag { flex: none; font-size: 11px; color: var(--suave); background: var(--panel); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+.flu-paso-tag { flex: none; font-size: 11px; color: var(--suave); background: var(--panel); border-radius: var(--r-control); padding: 2px 8px; white-space: nowrap; }
 .flu-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--relleno); color: var(--texto);
-  display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  display: grid; place-items: center; font-size: 11px; font-weight: 600; }
 .flu-paso-form { padding: 8px 6px 6px; display: grid; gap: 10px; }
 .flu-paso-form .fila-campo { margin-bottom: 0; }
 .flu-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -130,13 +130,13 @@ ol.pasos b { font-weight: inherit; }
 /* «Descripción del proceso» y «Proponer pasos» (arriba de todo) */
 .flu-proceso-zona { margin-bottom: 18px; }
 .flu-proceso-zona .ayuda { margin-bottom: 6px; }
-textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; resize: vertical; }
+textarea.flu-proceso { min-height: 96px; font-size: 15px; line-height: 1.45; resize: vertical; }
 .flu-proceso-acc { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
 .flu-proceso-acc .vacio.cargando { display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; font-size: 12px; }
 .flu-proceso-zona > .error-txt { margin-top: 6px; }
 .flu-tit-pasos { margin-top: 6px; }
 .flu-linea + .flu-tit-pasos { margin-top: 18px; }
-.flu-propuesto { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 8px 12px; border-radius: var(--radio);
+.flu-propuesto { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 8px 12px; border-radius: var(--r-caja);
   background: var(--panel-2); color: var(--suave); font-size: 12px; }
 .flu-propuesto svg { width: 14px; height: 14px; flex: none; color: var(--texto); }
 /* lo que te toca: un paso tuyo y uno que espera tu OK */
@@ -150,11 +150,11 @@ textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; res
 .flu-grupo { margin-top: 8px; }
 .flu-grupo .grupo-form-caja { margin-bottom: 10px; }
 .flu-grupo .gf-campo { width: 100%; }
-.flu-grupo-chips .gf-fila { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.flu-grupo-chips .gf-fila { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
 .flu-grupo-chips .gf-etq { padding-top: 4px; }
 .flu-grupo .chips-ed { justify-content: flex-end; }
 .flu-datos .chip-txt { cursor: pointer; }
-.flu-datos .chip-txt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: 4px; }
+.flu-datos .chip-txt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: var(--r-chico); }
 .flu-datos .chip.oblig { font-weight: 600; }
 
 /* ---------- ancho angosto ---------- */
@@ -166,7 +166,7 @@ textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; res
   .flu-selector { display: none; }   /* se entra desde un flujo de Trabajo: la cabecera dice cuál */
   .derecho[data-modo="flujos-editor"] .der-cab .der-ico,
   .derecho[data-modo="flujos-editor"] .der-cab .cerrar-panel { display: none; }   /* «‹ Trabajo» alcanza */
-  .flu-linea { margin-left: 6px; padding-left: 18px; }
+  .flu-linea { margin-left: 6px; padding-left: 16px; }
   .flu-linea .flu-paso-ed::before { left: -26px; }
   .flu-mas-c { left: -29px; }
   .flu-mas { min-height: 36px; }
@@ -184,7 +184,7 @@ textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; res
 
 /* intento: acciones, en vivo y consultas a colegas */
 .paso-intento-acc { display: inline-flex; gap: 4px; margin-left: auto; }
-.paso-vivo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto); background: var(--panel-2); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.paso-vivo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto); background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-control); padding: 6px 8px; min-width: 0; }
 .paso-vivo .giro { width: 10px; height: 10px; border-width: 1.5px; box-sizing: border-box; }
 .paso-vivo-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paso-vivo-hace { color: var(--tenue); flex: none; }
@@ -192,12 +192,12 @@ textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; res
 .paso-consultas summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--suave); list-style: none; }
 .paso-consultas summary::-webkit-details-marker { display: none; }
 .paso-consultas summary svg { width: 13px; height: 13px; }
-.paso-consulta { margin: 6px 0 0 19px; padding-left: 8px; border-left: 2px solid var(--linea); display: grid; gap: 3px; }
+.paso-consulta { margin: 6px 0 0 19px; padding-left: 8px; border-left: 2px solid var(--linea); display: grid; gap: 4px; }
 .paso-consulta-r { color: var(--suave); white-space: pre-wrap; }
 .paso-consulta-r .giro { width: 10px; height: 10px; border-width: 1.5px; vertical-align: -1px; }
 
 /* ---------- acción propuesta de una entrega: datos legibles y detalle técnico plegado ---------- */
-.acc-datos { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2); }
+.acc-datos { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel-2); }
 .acc-dato { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: 13px; }
 .acc-clave { color: var(--suave); }
 .acc-valor { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

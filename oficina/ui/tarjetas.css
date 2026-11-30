@@ -1,7 +1,7 @@
 /* Tarjetas de lo que hizo un agente en una charla (tarjetas.js): delegación, pregunta y propuesta de acción, en la charla y
    en Bandeja › Hoy. Y la grabación de audio (grabadora.js) y el micrófono flotante de la secretaría (microfono.js). */
 
-.tj { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.tj { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-caja); overflow: hidden; }
 .tj.deleg { --tj-tinta: var(--aviso); --tj-tinta-suave: var(--aviso-suave); }
 .tj.accion { --tj-tinta: var(--cal); --tj-tinta-suave: var(--cal-suave); }
 .tj.preg { --tj-tinta: var(--suave); }
@@ -10,24 +10,24 @@
 .tj.apagada { opacity: .62; }
 .tj.accion.hecha .tj-est { color: var(--ok); }
 .tj-est .giro { width: 10px; height: 10px; vertical-align: -1px; }
-.tj-resultado { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: var(--radio-chico); font-size: 13px; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); overflow-wrap: anywhere; }
+.tj-resultado { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: var(--r-control); font-size: 13px; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); overflow-wrap: anywhere; }
 .tj-resultado svg { flex: none; margin-top: 2px; }
 .tj-resultado.error { color: var(--peligro); background: color-mix(in srgb, var(--peligro) 10%, transparent); }
 /* el tipo se lee en el ícono (con el color del tipo), no en una raya al costado ni en un título en mayúsculas */
-.tj-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px 2px; font-size: 13.5px; font-weight: 600; color: var(--texto); min-width: 0; }
-.tj-ico { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none; color: var(--tj-tinta, var(--suave)); background: color-mix(in srgb, var(--tj-tinta, var(--suave)) 14%, transparent); }
+.tj-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px 2px; font-size: 13px; font-weight: 600; color: var(--texto); min-width: 0; }
+.tj-ico { width: 24px; height: 24px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--tj-tinta, var(--suave)); background: color-mix(in srgb, var(--tj-tinta, var(--suave)) 14%, transparent); }
 .tj-ico svg { width: 14px; height: 14px; }
 .tj-cab-txt { min-width: 0; overflow-wrap: anywhere; }
-.tj-est { margin-left: auto; flex: none; font-size: 11.5px; font-weight: 500; color: var(--suave); font-variant-numeric: tabular-nums; }
-.tj-cuerpo { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; min-width: 0; }
-.tj-tit { font-weight: 600; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.tj-est { margin-left: auto; flex: none; font-size: 12px; font-weight: 500; color: var(--suave); font-variant-numeric: tabular-nums; }
+.tj-cuerpo { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; min-width: 0; }
+.tj-tit { font-weight: 600; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
 .tj-consigna summary { cursor: pointer; font-size: 12px; color: var(--suave); }
-.tj-consigna > div { margin-top: 4px; font-size: 13px; white-space: pre-wrap; background: var(--panel-2); border-radius: var(--radio-chico); padding: 7px 9px; overflow-wrap: anywhere; }
+.tj-consigna > div { margin-top: 4px; font-size: 13px; white-space: pre-wrap; background: var(--panel-2); border-radius: var(--r-control); padding: 8px 8px; overflow-wrap: anywhere; }
 .tj-nota { font-size: 12px; color: var(--suave); }
 .tj-nota.error { color: var(--peligro); }
 .tj-pie { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; padding: 4px 12px 10px; }
 .tj-opciones { display: flex; flex-direction: column; gap: 6px; }
-.tj-opcion { text-align: left; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.tj-opcion { text-align: left; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: var(--r-control); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
 .tj-opcion:hover:not(:disabled) { border-color: var(--texto); }
 .tj-opcion:disabled { cursor: default; }
 .tj-opcion.elegida { border-color: var(--texto); box-shadow: inset 0 0 0 1px var(--texto); }
@@ -42,27 +42,27 @@
 .tj-cambio.sin-det .tj-cambio-fila { cursor: default; }
 details.tj-cambio > .tj-cambio-fila:hover { background: var(--panel-2); }
 .tj-cambio-fila:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
-.tj-cambio-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; color: var(--tj-tinta, var(--suave)); background: color-mix(in srgb, var(--tj-tinta, var(--suave)) 14%, transparent); }
+.tj-cambio-ico { width: 30px; height: 30px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--tj-tinta, var(--suave)); background: color-mix(in srgb, var(--tj-tinta, var(--suave)) 14%, transparent); }
 .tj-cambio-ico svg { width: 15px; height: 15px; }
 .tj-cambio-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.tj-cambio-txt b { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.tj-cambio-txt b { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .tj-cambio-txt span { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tj-cambio-fila > svg { width: 14px; height: 14px; color: var(--tenue); flex: none; transition: transform .15s; }
+.tj-cambio-fila > svg { width: 14px; height: 14px; color: var(--tenue); flex: none; transition: transform var(--t-rapida); }
 details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .tj-cambio-fila > svg { transition: none; } }
-.tj-cambio-det { display: flex; flex-direction: column; gap: 5px; padding: 0 12px 8px 52px; }
-.tj-cambio-campos { font-size: 13px; background: var(--panel-2); border-radius: var(--radio-chico); padding: 5px 9px; }
+.tj-cambio-det { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 8px 52px; }
+.tj-cambio-campos { font-size: 13px; background: var(--panel-2); border-radius: var(--r-control); padding: 4px 8px; }
 .tj-cambio .tb-origen { margin: 2px 0 0; }
 .tj-cambios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .tj-cambios li { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.tj-cambio-tipo { flex: none; width: 92px; font-size: 11.5px; color: var(--tenue); }
+.tj-cambio-tipo { flex: none; width: 92px; font-size: 12px; color: var(--tenue); }
 .tj-cambio-tit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.tj-cambio-est { margin-left: auto; flex: none; font-size: 11.5px; color: var(--suave); }
+.tj-cambio-est { margin-left: auto; flex: none; font-size: 12px; color: var(--suave); }
 .tj-cambio-fila .tj-cambio-est { margin-left: 0; }
 .tj-cambio-est.borrador, .tj-cambio-est.error { color: var(--peligro); }
 .tj-cambio-est.creada { color: var(--ok); }
-.tj-dif { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; background: var(--panel-2); border-radius: var(--radio-chico); padding: 7px 9px; }
-.tj-dif > b { font-size: 11.5px; font-weight: 600; color: var(--suave); }
+.tj-dif { display: flex; flex-direction: column; gap: 4px; font-size: 12px; background: var(--panel-2); border-radius: var(--r-control); padding: 8px 8px; }
+.tj-dif > b { font-size: 12px; font-weight: 600; color: var(--suave); }
 .tj-dif-fila { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: baseline; }
 .tj-dif-etq { color: var(--suave); }
 .tj-dif-antes { color: var(--suave); text-decoration: line-through; text-decoration-color: var(--linea-fuerte); overflow-wrap: anywhere; }
@@ -77,17 +77,17 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .parte-sec .tj + .tj { margin-top: 8px; }
 /* flujo: los pasos con el actual marcado */
 .tj-pasos { display: flex; flex-wrap: wrap; gap: 4px; }
-.tj-paso { font-size: 11.5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--linea); color: var(--suave); }
+.tj-paso { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--linea); color: var(--suave); }
 .tj-paso.hecho { color: var(--texto); background: var(--panel-2); }
 .tj-paso.actual { color: var(--tj-tinta); border-color: var(--tj-tinta); font-weight: 600; }
 /* lo compartido de WhatsApp, con candado */
-.tj-compartido summary { cursor: pointer; font-size: 12px; color: var(--suave); display: flex; align-items: center; gap: 5px; }
+.tj-compartido summary { cursor: pointer; font-size: 12px; color: var(--suave); display: flex; align-items: center; gap: 4px; }
 .tj-compartido summary svg { width: 13px; height: 13px; }
-.tj-cita { margin-top: 5px; font-size: 13px; background: var(--panel-2); border-radius: var(--radio-chico); padding: 6px 9px; overflow-wrap: anywhere; }
-.tj-cita small { display: block; color: var(--suave); font-size: 11.5px; }
+.tj-cita { margin-top: 5px; font-size: 13px; background: var(--panel-2); border-radius: var(--r-control); padding: 6px 8px; overflow-wrap: anywhere; }
+.tj-cita small { display: block; color: var(--suave); font-size: 12px; }
 
 /* mensaje que salió de un audio */
-.voz-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; opacity: .75; margin-bottom: 3px; }
+.voz-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; opacity: .75; margin-bottom: 3px; }
 .voz-chip svg { width: 13px; height: 13px; }
 
 /* grabando: la franja que reemplaza el campo de escribir */
@@ -115,20 +115,20 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .redactar .btn-mic { flex: none; }
 
 /* micrófono flotante de la secretaría */
-.mic-sec { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.mic-sec { position: fixed; right: 18px; bottom: 18px; z-index: var(--z-cajon); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .mic-sec > * { pointer-events: auto; }
-.mic-sec-boton { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 7px 0 6px; border-radius: 26px; border: 1px solid var(--linea); background: var(--panel); color: var(--texto); box-shadow: var(--sombra-alta); font: inherit; cursor: pointer; }
+.mic-sec-boton { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 6px; border-radius: 999px; border: 1px solid var(--linea); background: var(--panel); color: var(--texto); box-shadow: var(--sombra-alta); font: inherit; cursor: pointer; }
 .mic-sec-boton:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .mic-sec-cara { width: 38px; height: 38px; border-radius: 50%; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); flex: none; object-fit: cover; }
 .mic-sec-txt { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
-.mic-sec-txt b { font-size: 13.5px; }
-.mic-sec-txt small { font-size: 11.5px; color: var(--suave); }
+.mic-sec-txt b { font-size: 13px; }
+.mic-sec-txt small { font-size: 12px; color: var(--suave); }
 .mic-sec-ico { width: 38px; height: 38px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); display: grid; place-items: center; flex: none; }
 .mic-sec-ico.apagado { background: var(--panel-2); color: var(--suave); }
-.mic-sec-grabando { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 8px; border-radius: 28px; background: var(--panel); border: 1px solid var(--linea); box-shadow: var(--sombra-alta); width: min(380px, calc(100vw - 32px)); }
+.mic-sec-grabando { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--linea); box-shadow: var(--sombra-alta); width: min(380px, calc(100vw - 32px)); }
 .mic-sec-grabando .grab-franja { min-height: 0; width: auto; flex: 1; min-width: 0; }
 .mic-sec-grabando .grab-franja .btn { flex: none; }
-.mic-sec-tostada { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; border-radius: 12px; background: var(--acento); color: var(--sobre-acento); box-shadow: var(--sombra-alta); font-size: 13px; max-width: calc(100vw - 32px); }
+.mic-sec-tostada { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; border-radius: var(--r-caja); background: var(--acento); color: var(--sobre-acento); box-shadow: var(--sombra-alta); font-size: 13px; max-width: calc(100vw - 32px); }
 .mic-sec-tostada button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
 .mic-sec-tostada .mic-sec-cara { width: 24px; height: 24px; }
 @media (max-width: 720px) {
@@ -144,20 +144,20 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 
 /* lo que espera a la persona en una charla (agente.js; bocetos/charla-con-todo.html): todo queda en la charla y, junto
    al campo, un botón con el número que abre la lista (en la compu encima del campo; en el celular, una hoja) */
-.redactar.pildora > .btn.esperan-btn { width: auto; min-width: 44px; padding: 0 12px; border-radius: 22px; gap: 5px; background: var(--aviso-suave); color: var(--aviso); border: 1.5px solid var(--aviso); font-weight: 600; font-size: 13.5px; }
+.redactar.pildora > .btn.esperan-btn { width: auto; min-width: 44px; padding: 0 12px; border-radius: 999px; gap: 4px; background: var(--aviso-suave); color: var(--aviso); border: 1.5px solid var(--aviso); font-weight: 600; font-size: 13px; }
 .redactar.pildora > .btn.esperan-btn svg { width: 15px; height: 15px; }
 .redactar.pildora > .btn.esperan-btn[aria-expanded="true"] { background: var(--aviso); color: var(--panel); }
 .der-pie.pie-chat { position: relative; }
 /* !important: en una sección, los hijos del pie van a lo ancho de la lectura (estilo.css, .app.en-seccion … .der-pie > *) */
 .der-pie.pie-chat > .esperan-pop { position: absolute; right: 12px; left: auto; bottom: calc(100% + 8px); width: min(400px, calc(100% - 24px)) !important; max-height: min(70vh, 520px); margin: 0 !important;
-  overflow: auto; z-index: 20; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.08), 0 18px 44px rgba(0,0,0,.18); padding: 8px 10px 10px; }
+  overflow: auto; z-index: 20; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta); padding: 8px 10px 10px; }
 .esperan-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 6px; font-size: 13px; color: var(--suave); position: sticky; top: -8px; background: var(--panel); z-index: 1; }
 .esperan-cuerpo { display: flex; flex-direction: column; gap: 8px; }
 .esperan-cuerpo .tj { max-width: none; }
 .esperan-cuerpo .permiso { margin: 0; }
 .hoja .esperan-cuerpo { padding: 4px 0 12px; }
 /* en la lista: una pregunta es un renglón que lleva hasta ella; lo demás lleva «Ver en la charla» */
-.tj-renglon { all: unset; box-sizing: border-box; display: inline-flex; align-self: stretch; max-width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; color: var(--texto); }
+.tj-renglon { all: unset; box-sizing: border-box; display: inline-flex; align-self: stretch; max-width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-caja); border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; color: var(--texto); }
 .tj-renglon:hover { background: var(--panel-2); }
 .tj-renglon:focus-visible, .tj-ir:focus-visible, .tj-rastro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .tj-renglon svg { width: 14px; height: 14px; color: var(--aviso); flex: none; }
@@ -167,13 +167,13 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-ir:hover { color: var(--texto); text-decoration: underline; }
 /* la propuesta que espera: una sola, debajo de la última respuesta que la cambió, con su versión; donde estuvo, un rastro */
 .tj.tj-viva { border: 1.5px solid var(--tj-crea); }
-.tj-version { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--tj-crea); border: 1px solid var(--tj-crea); border-radius: 8px; padding: 0 6px; flex: none; text-transform: none; letter-spacing: 0; }
-.tj-viva-cambio { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 12%, transparent); border-radius: 8px; padding: 5px 9px; }
+.tj-version { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--tj-crea); border: 1px solid var(--tj-crea); border-radius: var(--r-control); padding: 0 6px; flex: none; text-transform: none; letter-spacing: 0; }
+.tj-viva-cambio { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 12%, transparent); border-radius: var(--r-control); padding: 4px 8px; }
 .tj-viva-cambio svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
-.tj-rastro { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; font-size: 12px; color: var(--tenue); border: 1px dashed var(--linea-fuerte); border-radius: 14px; padding: 3px 11px; cursor: pointer; }
+.tj-rastro { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; font-size: 12px; color: var(--tenue); border: 1px dashed var(--linea-fuerte); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .tj-rastro:hover { color: var(--texto); }
 .tj-rastro svg { width: 13px; height: 13px; color: var(--tj-crea); flex: none; }
-.tj-cambio-marcado { box-shadow: inset 3px 0 0 var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 9%, transparent); border-radius: 8px; }
+.tj-cambio-marcado { box-shadow: inset 3px 0 0 var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 9%, transparent); border-radius: var(--r-control); }
 .detalle-propuesta { padding: 10px 12px 14px; }
 .detalle-propuesta .tj { max-width: none; }
 /* los pedidos de permiso de la charla, debajo de lo que está haciendo el agente */
