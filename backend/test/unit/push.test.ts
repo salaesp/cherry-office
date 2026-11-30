@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
+import type { Obj } from '../../src/json.js'
 import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, queAvisar, varios, type Mensaje } from '../../src/push.js'
 
 const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, n: number) =>
@@ -200,7 +201,7 @@ describe('push', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
     let act: object = { avisos: [], permisos: [], teEsperan: 0 }
     const router = { handle: async () => ({ status: 200, json: Buffer.from(JSON.stringify(act)) }) }
-    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, fetch: async () => { throw new Error('no va por la red') } })
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, calmaMs: 0, fetch: async () => { throw new Error('no va por la red') } })
     push.suscribir({ nativo: { id: 'abcd1234-ef' } })
     push.parar()
     await push.mirar()
@@ -215,6 +216,160 @@ describe('push', () => {
     expect(r.mensajes[0]!.cuenta).toBeUndefined()
     push.desuscribir('nativo:abcd1234-ef')
     fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** Una oficina de mentira: la actividad se cambia a mano, el reloj también, y lo mandado se lee de la app de Android. */
+  function armar(op: { calmaMs?: number } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    const o = { act: { avisos: [], permisos: [] } as Obj, entregas: [] as Obj[], ahora: 1_000_000 }
+    const router = { handle: async (_m: string, ruta: string) => ({ status: 200, json: Buffer.from(JSON.stringify(ruta === '/api/entregas' ? { entregas: o.entregas } : o.act)) }) }
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, reloj: () => o.ahora, ...op, fetch: async () => { throw new Error('no va por la red') } })
+    push.suscribir({ nativo: { id: 'abcd1234-ef' } })
+    push.parar()
+    // la mirada que arrancó al suscribir: que termine antes de empezar
+    const listo = (async () => { while (await push.mirar() === 0 && (push as unknown as { visto?: unknown }).visto === undefined) await new Promise((r) => setTimeout(r, 1)) })()
+    let desde = '0'
+    const recibidos = async () => {
+      const r = await push.esperar('abcd1234-ef', desde, push.epoca, 0) as { ultimo: number; mensajes: Mensaje[] }
+      desde = String(r.ultimo)
+      return r.mensajes
+    }
+    const fin = () => { push.desuscribir('nativo:abcd1234-ef'); fs.rmSync(dir, { recursive: true, force: true }) }
+    return { o, push, recibidos, fin, listo }
+  }
+  const entrega = (id: number, agente: string, titulo: string, ref = '') => ({ id, estado: 'sin_revisar', agente, titulo, resumen: 'r', ref })
+
+  test('lo que no es urgente espera a que se calme y sale junto; lo urgente sale ya y se lo lleva', async () => {
+    const { o, push, recibidos, fin, listo } = armar()
+    await listo
+    await push.mirar()
+    o.act = { avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'lu', texto: 'uno' }], permisos: [] }
+    expect(await push.mirar()).toBe(1)
+    expect(await recibidos()).toEqual([])
+    o.ahora += 20_000
+    o.act = { avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'lu', texto: 'uno' }, { id: 'a2', tipo: 'tarea', agente: 'clara', texto: 'hecho' }], permisos: [] }
+    await push.mirar()
+    o.ahora += 30_000 // 30 s después de lo último: todavía no
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    o.ahora += 15_000
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.titulo)).toEqual(['lu te respondió', 'clara terminó una tarea'])
+    // algo nuevo que no es urgente, y enseguida un permiso: sale todo ya
+    o.act = { avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'lu', texto: 'uno' }, { id: 'a3', tipo: 'respuesta', agente: 'marcos', texto: 'dos' }], permisos: [] }
+    await push.mirar()
+    o.act = { ...o.act, permisos: [{ id: 'p1', agente: 'lu', descripcion: 'Leer un archivo' }] }
+    o.ahora += 8_000
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.titulo)).toEqual(['marcos te respondió', 'lu necesita tu permiso'])
+    // lo que se resolvió mientras esperaba no se manda
+    o.act = { ...o.act, avisos: [...(o.act.avisos as Obj[]), { id: 'a4', tipo: 'tarea', agente: 'sofi', texto: 'x' }] }
+    await push.mirar()
+    o.act = { ...o.act, avisos: (o.act.avisos as Obj[]).filter((a) => a.id !== 'a4') }
+    o.ahora += 60_000
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    fin()
+  })
+
+  test('aunque siga llegando algo, lo juntado sale a los 2 minutos', async () => {
+    const { o, push, recibidos, fin, listo } = armar()
+    await listo
+    await push.mirar()
+    for (let i = 1; i <= 5; i++) {
+      o.act = { avisos: Array.from({ length: i }, (_, j) => ({ id: `a${j}`, tipo: 'tarea', agente: `ag${j}`, texto: 't' })), permisos: [] }
+      await push.mirar()
+      o.ahora += 30_000
+    }
+    const r = await recibidos()
+    expect(r).toHaveLength(1)
+    expect(r[0]!.titulo).toBe('5 cosas te esperan')
+    fin()
+  })
+
+  test('un flujo: las entregas de sus pasos no suenan mientras anda; cuando te necesita, un solo aviso con la entrega', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    await listo
+    o.act = { avisos: [], permisos: [], corridas: [{ id: 7, nombre: 'WhatsApp' }] }
+    await push.mirar()
+    o.entregas = [entrega(30, 'marcos', 'Investigación', 'flujo:7:0:1')]
+    o.act = { ...o.act, entregasSinRevisar: 1 }
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    o.entregas = [...o.entregas, entrega(31, 'sofi', 'Boceto', 'flujo:7:1:1')]
+    o.act = { ...o.act, entregasSinRevisar: 2, teEsperan: 0,
+      avisos: [{ id: 'a9', tipo: 'flujo', agente: '', texto: '«WhatsApp» espera tu aprobación: Hacer el boceto', ref: '7' },
+        { id: 'flujo:7', tipo: 'flujo', agente: '', texto: '«WhatsApp» te necesita: Hacer el boceto', ref: '7' }] }
+    await push.mirar()
+    const r = await recibidos()
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ titulo: '«WhatsApp» espera tu aprobación: Hacer el boceto', tag: 'entrega-31', canal: 'necesitan', texto: 'sofi dejó «Boceto»: r' })
+    expect(r[0]!.botones!.map((b) => b.id)).toEqual(['visto', 'cambios'])
+    expect(r[0]).not.toHaveProperty('corrida')
+    fin()
+  })
+
+  test('un flujo que termina: un aviso con un renglón por cada entrega de sus pasos', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    await listo
+    o.act = { avisos: [], permisos: [], corridas: [{ id: 8, nombre: 'Skills' }] }
+    await push.mirar()
+    o.entregas = [entrega(40, 'marcos', 'Bajada', 'flujo:8:0:1'), entrega(41, 'sofi', 'Boceto', 'flujo:8:1:1')]
+    o.act = { ...o.act, entregasSinRevisar: 2 }
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    o.act = { avisos: [{ id: 'a5', tipo: 'flujo', agente: '', texto: '«Skills» terminó', ref: '8' }], permisos: [], corridas: [], entregasSinRevisar: 2 }
+    await push.mirar()
+    const r = await recibidos()
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ titulo: 'Terminó un flujo', texto: '«Skills» terminó',
+      lista: [{ quien: 'marcos', que: 'dejó «Bajada»' }, { quien: 'sofi', que: 'dejó «Boceto»' }] })
+    fin()
+  })
+
+  test('las entregas retenidas de un flujo que se cerró sin avisar salen solas; las ya vistas no', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    await listo
+    o.act = { avisos: [], permisos: [], corridas: [{ id: 9, nombre: 'X' }] }
+    await push.mirar()
+    o.entregas = [entrega(50, 'lu', 'Uno', 'flujo:9:0:1'), entrega(51, 'lu', 'Dos', 'flujo:9:1:1')]
+    o.act = { ...o.act, entregasSinRevisar: 2 }
+    await push.mirar()
+    o.entregas = [o.entregas[1]!]
+    o.act = { avisos: [], permisos: [], corridas: [], entregasSinRevisar: 1 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-51'])
+    fin()
+  })
+
+  test('«Te esperan en la Bandeja» que pasa por 0 y vuelve sin subir no suena de nuevo', async () => {
+    const { o, push, recibidos, fin, listo } = armar()
+    await listo
+    await push.mirar()
+    o.act = { avisos: [], permisos: [], teEsperan: 2 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => [m.titulo, m.actualiza])).toEqual([['Te esperan en la Bandeja', undefined]])
+    o.act = { avisos: [], permisos: [], teEsperan: 0 }
+    await push.mirar()
+    o.act = { avisos: [], permisos: [], teEsperan: 1 }
+    o.ahora += 5 * 60_000
+    await push.mirar()
+    o.ahora += 60_000
+    await push.mirar()
+    expect((await recibidos()).map((m) => [m.texto, m.actualiza])).toEqual([['Una pregunta o propuesta para contestar.', true]])
+    // si sube por encima de lo último visto, suena
+    o.act = { avisos: [], permisos: [], teEsperan: 3 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.actualiza)).toEqual([undefined])
+    // pasada la media hora, se olvida
+    o.act = { avisos: [], permisos: [], teEsperan: 0 }
+    await push.mirar()
+    o.ahora += 31 * 60_000
+    await push.mirar()
+    o.act = { avisos: [], permisos: [], teEsperan: 1 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.actualiza)).toEqual([undefined])
+    fin()
   })
 
   test('varios juntos: un renglón por cada uno, con quién y qué', () => {

@@ -4,6 +4,9 @@
 //   (RFC 8291, aes128gcm) y firmado con las claves VAPID de esta instalación (RFC 8292). Todo con node:crypto.
 // - Qué avisar sale de lo mismo que mira la app (`GET /api/actividad`): cada pocos segundos, si hay suscripciones, se
 //   compara con lo anterior y se manda solo lo nuevo. La primera mirada no avisa (lo que ya estaba, ya estaba).
+// - Para no llenar el teléfono: lo que te necesita sale ya; lo demás espera a que la actividad se calme y sale junto. Lo de una
+//   corrida de flujo va en un solo aviso (las entregas de sus pasos no suenan hasta que el flujo te necesita o termina), y un
+//   resumen que cuenta («Te esperan en la Bandeja») no vuelve a sonar por pasar por 0 y volver (ver mirar, porFlujo, cambios).
 // - Las claves y las suscripciones quedan en la carpeta de datos (push.json, push-suscripciones.json).
 // - La app de Android no usa Web Push (Chrome no la reconoce como dueña de la dirección de Tailscale y los avisos salían
 //   como de Chrome): se anota como `nativo:<id>` y espera los avisos con GET /api/push/nativo/esperar, que queda abierto
@@ -98,6 +101,10 @@ export type Mensaje = {
   actualiza?: boolean
   /** cuántas cosas cuenta un resumen («3 entregas para revisar»): si baja, no se vuelve a avisar. No se manda. */
   cuenta?: number
+  /** la corrida de flujo de la que sale (sus avisos y las entregas de sus pasos se juntan en uno). No se manda. */
+  corrida?: number
+  /** es la entrega de un paso de esa corrida (no un aviso del flujo en sí). No se manda. */
+  paso?: boolean
 }
 /** Los canales de avisos de la app de Android (AvisosNativos.kt), de más a menos urgente. */
 export const canales = ['necesitan', 'entregas', 'respuestas', 'avance'] as const
@@ -121,6 +128,10 @@ const idNativo = (x: unknown) => typeof x === 'string' && /^[A-Za-z0-9-]{8,64}$/
 type Cola = { mensajes: { n: number; ts: number; m: Mensaje }[]; esperando: Set<() => void> }
 const maxCola = 20
 const vidaCola = 24 * 3600_000
+/** cuánto se recuerda la cuenta de un resumen después de que desaparece */
+const recuerdoMs = 30 * 60_000
+/** cuánto se retiene como mucho la entrega de un paso de un flujo que sigue andando */
+const retenerMs = 30 * 60_000
 
 const hhmm = (h: number) => `${String(Math.floor(h / 60)).padStart(2, '0')}:${String(h % 60).padStart(2, '0')}`
 const minutos = (s: unknown): number | undefined => {
@@ -135,6 +146,8 @@ export function enSilencio(s: { desde: number; hasta: number } | undefined, ahor
   return s.desde < s.hasta ? m >= s.desde && m < s.hasta : m >= s.desde || m < s.hasta
 }
 
+const corridaDe = (x: unknown): number | undefined => typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : typeof x === 'number' && Number.isInteger(x) ? x : undefined
+
 /** Actividad (lo que devuelve /api/actividad) → lo que merece aviso, con una clave estable para no repetirlo. */
 export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras = {}): Map<string, Mensaje> {
   const out = new Map<string, Mensaje>()
@@ -148,14 +161,15 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     else if (tipo === 'error') m = { titulo: `${quien} no pudo responder`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}` }
     else if (tipo === 'tarea') m = { titulo: `${quien} terminó una tarea`, texto, url: `${base}/trabajo/tareas` }
     else if (tipo === 'reunion') m = { titulo: 'Una reunión te espera', texto, url: `${base}/reuniones/${encodeURIComponent(String(a.ref ?? ''))}` }
-    else if (tipo === 'flujo') m = { titulo: 'Te toca en un flujo', texto, url: `${base}/bandeja/hoy` }
+    else if (tipo === 'flujo') m = { titulo: /terminó$/.test(texto) ? 'Terminó un flujo' : 'Te toca en un flujo', texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'skill') m = { titulo: `${quien} propone una skill`, texto, url: `${base}/bandeja/hoy` }
     else if (tipo === 'propuestas' || tipo === 'pendiente') m = { titulo: 'Pendientes para vos', texto, url: `${base}/bandeja/hoy` }
     // «espera» (entre agentes) no se avisa al celular: no te toca a vos
     // un aviso calculado que cuenta («Hay 3 propuestas…») lleva la cuenta, para no volver a sonar cuando baja
     const n = tipo === 'propuestas' ? /\d+/.exec(texto) : null
+    const corrida = tipo === 'flujo' ? corridaDe(a.ref) ?? corridaDe(id.replace(/^flujo:/, '')) : undefined
     if (m) out.set(`aviso:${id}:${texto}`, { ...m, tag: `aviso-${id}`, canal: canalDe[tipo] ?? 'avance', ...(n ? { cuenta: Number(n[0]) } : {}),
-      ...(ag ? { agente: agente(ag) } : {}) })
+      ...(ag ? { agente: agente(ag) } : {}), ...(corrida !== undefined ? { corrida } : {}) })
   }
   for (const p of (Array.isArray(act.permisos) ? act.permisos : []) as Obj[]) {
     const id = String(p.id ?? '')
@@ -186,7 +200,10 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
   for (const e of lista) {
     const ag = String(e.agente ?? '')
-    out.set(`entrega:${e.id}`, { titulo: `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
+    // la entrega de un paso de flujo lleva en ref el id de la ejecución: flujo:<corrida>:<paso>:<intento>
+    const paso = /^flujo:(\d+):/.exec(String(e.ref ?? ''))
+    out.set(`entrega:${e.id}`, {
+      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), titulo: `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
       texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: `entrega-${e.id}`, canal: 'entregas', ...(ag ? { agente: agente(ag) } : {}),
       botones: [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }] })
   }
@@ -203,6 +220,14 @@ export class AvisosPush {
   private mirando = false
   private colas = new Map<string, Cola>()
   private seq = 0
+  /** la última cuenta de cada resumen que cuenta y cuándo se vio: si vuelve después de pasar por 0, no suena de nuevo */
+  private recuerdo = new Map<string, { cuenta: number; ts: number }>()
+  /** lo nuevo que espera a que se calme la actividad para salir junto (por tag: lo más nuevo de cada uno) */
+  private tanda = new Map<string, Mensaje>()
+  private tandaDesde = 0
+  private tandaUltimo = 0
+  /** entregas de pasos de flujos que siguen andando: se guardan hasta que el flujo te necesite o termine */
+  private retenidas = new Map<number, Map<string, { m: Mensaje; ts: number }>>()
   /** Cambia en cada arranque: si la app trae otra, su `desde` es de antes y no vale. */
   readonly epoca = randomBytes(6).toString('base64url')
   /** Sujeto del JWT (lo piden los servicios de push, Apple incluido: tiene que ser mailto: o https:). Es el del proyecto, no
@@ -218,6 +243,11 @@ export class AvisosPush {
     log?: { info(m: string): void; error(m: string): void }
     fetch?: Fetch
     cadaMs?: number
+    /** cuánto sin novedades antes de mandar lo que no es urgente (default 40 s) */
+    calmaMs?: number
+    /** lo más que espera lo que no es urgente aunque siga llegando algo (default 2 min) */
+    maxEsperaMs?: number
+    reloj?: () => number
   }) {
     this.subs = this.leerSubs()
   }
@@ -295,9 +325,16 @@ export class AvisosPush {
     if (this.timer) clearInterval(this.timer)
     this.timer = undefined
     this.visto = undefined
+    this.tanda.clear()
+    this.retenidas.clear()
   }
 
-  /** Una mirada: lo nuevo desde la anterior se manda a cada suscripción (salvo en su horario de no molestar). */
+  /**
+   * Una mirada: lo nuevo desde la anterior se junta en una tanda. Lo que te necesita (permisos, preguntas, un flujo que espera)
+   * sale ya, y se lleva con él lo que estaba juntado; lo demás espera a que la actividad se calme (`calmaMs` sin novedades, o
+   * `maxEsperaMs` como mucho), así una ráfaga de un flujo llega como uno o dos avisos y no como diez. Cada suscripción lo recibe
+   * salvo en su horario de no molestar. Devuelve cuántas novedades vio (no cuántos avisos mandó).
+   */
   async mirar(): Promise<number> {
     if (this.mirando || !this.subs.length) return 0
     this.mirando = true
@@ -306,17 +343,35 @@ export class AvisosPush {
       if (r.status !== 200) return 0
       const act = JSON.parse(r.json.toString('utf8')) as Obj
       const items = queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color })
+      const ahora = this.op.reloj?.() ?? Date.now()
       const antes = this.visto
       this.visto = items
+      const nuevos = antes ? cambios(antes, items, this.recuerdo, ahora) : []
+      this.recordar(items, ahora)
       if (!antes) return 0
-      const nuevos = cambios(antes, items)
-      if (!nuevos.length) return 0
-      const ahora = new Date()
-      // de a uno; varios que suenan juntos se agrupan en uno solo para no llenar la pantalla
-      const suenan = nuevos.filter((m) => !m.actualiza), callados = nuevos.filter((m) => m.actualiza)
-      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _, ...m }) => m)
+      for (const m of nuevos) {
+        const previo = this.tanda.get(m.tag)
+        // si lo juntado iba a sonar, lo cambiado también suena
+        this.tanda.set(m.tag, previo && !previo.actualiza ? { ...m, actualiza: undefined } : m)
+        if (this.tanda.size === 1 && !previo) this.tandaDesde = ahora
+        this.tandaUltimo = ahora
+      }
+      const urgente = nuevos.some((m) => !m.actualiza && m.canal === 'necesitan')
+      const calmo = this.tanda.size > 0 && (ahora - this.tandaUltimo >= (this.op.calmaMs ?? 40_000) || ahora - this.tandaDesde >= (this.op.maxEsperaMs ?? 120_000))
+      // las retenidas de un flujo que ya no anda (o que esperan hace mucho) salen solas
+      const sueltas = this.soltarRetenidas(act, items, ahora)
+      if (!urgente && !calmo && !sueltas.length) return nuevos.length
+      const juntado = urgente || calmo ? [...this.tanda.values()] : []
+      if (urgente || calmo) this.tanda.clear()
+      const vigentes = new Set([...items.values()].map((m) => m.tag))
+      // lo que se resolvió mientras esperaba (una entrega ya vista, un permiso ya contestado) no se manda
+      const armado = this.porFlujo([...juntado.filter((m) => vigentes.has(m.tag)), ...sueltas], act, ahora)
+      if (!armado.length) return nuevos.length
+      const suenan = armado.filter((m) => !m.actualiza), callados = armado.filter((m) => m.actualiza)
+      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _c, corrida: _r, paso: _p, ...m }) => m)
+      const fecha = new Date(ahora)
       for (const s of [...this.subs]) {
-        if (enSilencio(s.silencio, ahora)) continue
+        if (enSilencio(s.silencio, fecha)) continue
         for (const m of lista) await this.enviar(s, m)
       }
       return nuevos.length
@@ -326,6 +381,60 @@ export class AvisosPush {
     } finally {
       this.mirando = false
     }
+  }
+
+  /** Anota la cuenta actual de cada resumen que cuenta; olvida lo que no se vio en media hora. */
+  private recordar(items: Map<string, Mensaje>, ahora: number) {
+    for (const m of items.values()) if (m.cuenta !== undefined) this.recuerdo.set(m.tag, { cuenta: m.cuenta, ts: ahora })
+    for (const [k, v] of this.recuerdo) if (ahora - v.ts > recuerdoMs) this.recuerdo.delete(k)
+  }
+
+  /**
+   * Junta lo de cada corrida de flujo en un solo aviso. Las entregas de pasos de una corrida que sigue andando y que no te
+   * necesita se retienen (no suenan) hasta que el flujo te necesite o termine; ahí salen con su aviso.
+   */
+  private porFlujo(ms: Mensaje[], act: Obj, ahora: number): Mensaje[] {
+    const abiertas = new Set(((Array.isArray(act.corridas) ? act.corridas : []) as Obj[]).map((c) => Number(c.id)))
+    const grupos = new Map<number, Mensaje[]>()
+    const out: Mensaje[] = []
+    for (const m of ms) {
+      if (m.corrida === undefined) { out.push(m); continue }
+      grupos.set(m.corrida, [...(grupos.get(m.corrida) ?? []), m])
+    }
+    for (const [corrida, grupo] of grupos) {
+      const avisos = grupo.filter((m) => !m.paso)
+      if (!avisos.length && abiertas.has(corrida)) {
+        const ret = this.retenidas.get(corrida) ?? new Map<string, { m: Mensaje; ts: number }>()
+        for (const m of grupo) ret.set(m.tag, { m, ts: ret.get(m.tag)?.ts ?? ahora })
+        this.retenidas.set(corrida, ret)
+        continue
+      }
+      const ret = [...(this.retenidas.get(corrida)?.values() ?? [])].map((x) => x.m)
+      this.retenidas.delete(corrida)
+      const pasos = [...new Map([...ret, ...grupo.filter((m) => m.paso)].map((m) => [m.tag, m])).values()]
+      out.push(avisos.length ? deFlujo(avisos, pasos) : pasos.length > 1 ? { ...varios(pasos), tag: `flujo-${corrida}`, canal: 'entregas' } : pasos[0]!)
+    }
+    return out
+  }
+
+  /** Retenidas que ya no tienen por qué esperar: su entrega se resolvió (se descartan), la corrida ya no está abierta o
+   *  pasó demasiado (salen). */
+  private soltarRetenidas(act: Obj, items: Map<string, Mensaje>, ahora: number): Mensaje[] {
+    const abiertas = new Set(((Array.isArray(act.corridas) ? act.corridas : []) as Obj[]).map((c) => Number(c.id)))
+    const vigentes = new Set([...items.values()].map((m) => m.tag))
+    const out: Mensaje[] = []
+    for (const [corrida, ret] of this.retenidas) {
+      for (const [tag] of ret) if (!vigentes.has(tag)) ret.delete(tag)
+      const viejas = [...ret.values()].some((x) => ahora - x.ts > retenerMs)
+      // si la corrida ya no está abierta, su aviso (terminó / te necesita) puede venir en la tanda: que se junte ahí
+      const avisoEnTanda = [...this.tanda.values()].some((m) => m.corrida === corrida && !m.paso)
+      if (!ret.size) this.retenidas.delete(corrida)
+      else if (viejas || (!abiertas.has(corrida) && !avisoEnTanda)) {
+        out.push(...[...ret.values()].map((x) => ({ ...x.m, corrida: undefined })))
+        this.retenidas.delete(corrida)
+      }
+    }
+    return out
   }
 
   /** Entregas sin revisar y preguntas abiertas, solo si la actividad dice que hay (para no pedirlas cada 8 s de balde). */
@@ -472,17 +581,42 @@ export class AvisosPush {
  * se reemplaza sin sonar; un resumen que cuenta («Te esperan en la Bandeja», «3 entregas para revisar») suena solo si la
  * cuenta sube, y si baja no se manda (antes cada cambio de número era un aviso nuevo que volvía a sonar).
  */
-export function cambios(antes: Map<string, Mensaje>, ahora: Map<string, Mensaje>): Mensaje[] {
+export function cambios(antes: Map<string, Mensaje>, ahora: Map<string, Mensaje>,
+  recuerdo?: Map<string, { cuenta: number; ts: number }>, ms = Date.now()): Mensaje[] {
   const porTag = new Map([...antes.values()].map((m) => [m.tag, m]))
   const out: Mensaje[] = []
   for (const [k, m] of ahora) {
     if (antes.has(k)) continue
     const previo = porTag.get(m.tag)
-    if (!previo) out.push(m)
+    // un resumen que se había ido (pasó por 0) y vuelve sin superar lo último que se vio hace poco: se reemplaza callado
+    const visto = !previo && m.cuenta !== undefined ? recuerdo?.get(m.tag) : undefined
+    if (visto && ms - visto.ts <= recuerdoMs && m.cuenta! <= visto.cuenta) out.push({ ...m, actualiza: true })
+    else if (!previo) out.push(m)
     else if (m.cuenta !== undefined && previo.cuenta !== undefined) { if (m.cuenta > previo.cuenta) out.push(m) }
     else out.push({ ...m, actualiza: true })
   }
   return out
+}
+
+/**
+ * Lo de una corrida de flujo en un solo aviso. Si el flujo te necesita y hay una entrega de sus pasos, el aviso es esa entrega
+ * (con sus botones: marcarla como vista es aprobarla) titulada con lo que espera el flujo; si terminó, el aviso del flujo con
+ * un renglón por cada entrega que dejó.
+ */
+export function deFlujo(avisos: Mensaje[], pasos: Mensaje[]): Mensaje {
+  const necesita = avisos.find((m) => !m.actualiza && m.titulo === 'Te toca en un flujo') ?? avisos.find((m) => m.titulo === 'Te toca en un flujo')
+  const base = necesita ?? avisos.find((m) => !m.actualiza) ?? avisos[avisos.length - 1]!
+  const suena = avisos.some((m) => !m.actualiza) || pasos.some((m) => !m.actualiza)
+  const renglones = pasos.map((m) => {
+    const quien = m.agente?.nombre ?? ''
+    return { quien, que: quien && m.titulo.startsWith(quien + ' ') ? m.titulo.slice(quien.length + 1) : m.titulo }
+  })
+  const ultima = pasos[pasos.length - 1]
+  if (necesita && ultima) {
+    return { ...ultima, titulo: necesita.texto.slice(0, 120), texto: `${ultima.titulo}${ultima.texto ? ': ' + ultima.texto : ''}`.slice(0, 300),
+      canal: 'necesitan', actualiza: suena ? undefined : true }
+  }
+  return { ...base, ...(renglones.length ? { lista: renglones.slice(0, 6) } : {}), actualiza: suena ? undefined : true }
 }
 
 /** Más de tres cosas juntas: un solo aviso, con un renglón por cada una (quién y qué). */
