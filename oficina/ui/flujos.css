@@ -57,8 +57,6 @@ ol.pasos b { font-weight: inherit; }
 .paso-nota { font-size: 12px; color: var(--suave); border-left: 2px solid var(--linea-fuerte); padding-left: 8px; margin: 0 0 2px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .paso-acc { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .insignia .giro { width: 10px; height: 10px; border-width: 1.5px; box-sizing: border-box; margin-right: 5px; }
-.btn.peligro-suave { color: var(--peligro); border-color: var(--linea-fuerte); }
-.btn.peligro-suave:hover { background: var(--panel-2); border-color: var(--peligro); }
 
 /* ---------- «Te toca» ---------- */
 .te-toca { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--aviso); border-radius: var(--r-caja); background: var(--panel-2); display: grid; gap: 8px; }

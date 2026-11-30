@@ -166,7 +166,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     alerta: 'M12 3l9.5 17h-19zM12 10v4.5M12 17.5v.01',
     camara: 'M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM16.5 7.5h.01',
     telefono: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
-    clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1'
+    clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1',
+    info: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 11v5.5M12 7.8v.01'
   };
   /* «hace 5 min»: acepta segundos epoch, milisegundos, un Date o una fecha ISO */
   App.hace = function (fecha) {
@@ -430,6 +431,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.hojaAbierta = function () { return pila.length > 0; };
   /* pantalla táctil sin mouse (el celular): ahí Enter no manda y las hojas no enfocan solas */
   App.tactil = function () { return !!App.movil || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); };
+  /* EL criterio de «celular» para la forma de las piezas: la pantalla mide 720 px o menos. Es el mismo corte que el CSS
+     (@media (max-width: 720px)), así lo que decide el JS y lo que pinta el CSS nunca se contradicen. Para la forma (dónde
+     va «‹ Volver», cuántos botones entran en un pie, menú o hoja de acciones) se usa SIEMPRE este. App.movil dice otra
+     cosa (la app instalada en el teléfono: sin oficina pixel, otras pestañas) y App.tactil(), cómo se escribe (Enter). */
+  var ANGOSTO = window.matchMedia ? window.matchMedia('(max-width: 720px)') : { matches: false };
+  App.angosto = function () { return !!ANGOSTO.matches; };
 
   /* Hojas que se mueven (arrastrando la barra) y cambian de tamaño (desde los bordes y las esquinas). Sólo en la compu:
      en el celular son paneles que suben desde abajo. Al tocarla por primera vez la hoja deja de estar centrada y pasa a
@@ -527,23 +534,73 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var v = !pila.length && App.Agente && App.Agente.abrirVisor ? App.Agente.abrirVisor(op) : null;
     return v || App.hoja(op);
   };
-  /* Lo mismo que una hoja ({cuerpo, pie, cab, cerrar, titulo, el}) pero pintado en el panel principal, con su modo
-     (p. ej. 'biblioteca'): para las pantallas que antes eran ventanas y ahora son una sección. */
-  /* Cabecera única de los paneles: [volver] icono · título y bajada · acciones · [×].
-     `volver`: {texto, accion} (siempre a la izquierda, con flecha). La × cierra la ventana y vuelve a la oficina
-     (App.cerrarVentana). `cerrar` la reemplaza. */
-  function esAngosto() { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }
+  /* ---------------- PIEZA: volver (un solo constructor) ----------------
+     App.volver(texto, accion, op?) → button.volver «‹ texto». La forma la pone el CSS según el ancho: en la compu, una
+     línea chica y gris arriba de la cabecera; en el celular, la barra de navegación de iOS («‹ Lista» en azul, 44 de
+     alto). op: {titulo?: para el title y los lectores («Volver a …»), clase?}. Alias vivos: App.botonVolver(texto,
+     titulo, accion). */
+  App.volver = function (texto, accion, op) {
+    op = op || {};
+    var t = op.titulo || ('Volver a ' + texto);
+    return h('button.volver' + (op.clase ? '.' + op.clase : ''), { type: 'button', title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
+  };
+  App.botonVolver = function (texto, titulo, accion) { return App.volver(texto, accion, { titulo: titulo }); };
+
+  /* ---------------- PIEZA: «⋯» (lo demás) ----------------
+     App.botonMas(items, op?) → el botón «⋯» que abre App.menu con lo que no entra a la vista. `items`: lista de ítems de
+     App.menu o una función que la devuelve (se arma al tocar: sirve para lo que llega después, async). op: {nota?: texto
+     o función → renglón chico al pie del menú («Paso de un flujo · costó ≈ US$ 1,08»), titulo?: el title del botón,
+     clase?}. Los ítems con `soloAngosto: true` aparecen solo en el celular (lo que allá no entra en el pie). */
+  function resolver(x) { return typeof x === 'function' ? x() : x; }
+  App.botonMas = function (items, op) {
+    op = op || {};
+    var b = h('button.btn.fantasma.icono.boton-mas' + (op.clase ? '.' + op.clase : ''), { type: 'button', title: op.titulo || 'Más opciones', 'aria-haspopup': 'menu',
+      onclick: function (ev) {
+        ev.stopPropagation();
+        var lista = (resolver(items) || []).filter(Boolean), nota = resolver(op.nota);
+        if (nota) lista = lista.concat([{ pie: nota }]);
+        if (lista.length) App.menu(b, lista);
+      } }, App.icono('puntos'));
+    return b;
+  };
+
+  /* ---------------- PIEZA: cabecera de panel ----------------
+     App.cabPanel(op) → div.der-cab.cab-panel. Compu: «‹ Volver» en su línea chica arriba; abajo la marca de 40, el título
+     (17, entero, hasta dos renglones), UNA línea de bajada con la insignia de estado y, a la derecha, las acciones, «⋯» y
+     la ×. Celular: arriba la barra («‹ Volver» a la izquierda, «⋯» a la derecha), el título abajo en su propia línea
+     (22, hasta dos renglones) y la bajada debajo, con la cara chica y la insignia a la derecha.
+     op: {titulo, sub?: texto o nodo (quién · hace cuánto), estado?: insignia (App.estado), icono?: nombre de ícono, un
+          agente ({id, avatar}) o un nodo, volver?: {texto, accion, titulo?}, mas?: ítems de App.menu (o función),
+          notaMas?: texto (o función) al pie del «⋯», acciones?: [botones] (pocos: el «+ Nuevo» de una lista), cerrar?,
+          clase?}
+     Sin `volver`, en el celular vuelve a la lista de la sección si la hay (App.Nav.listaPadre). Devuelve el nodo con
+     .ponerEstado(insignia) y .ponerSub(texto|nodo) para cuando el estado llega después. */
   App.cabPanel = function (op) {
-    var ico = op.icono ? (typeof op.icono === 'string' ? h('div.der-ico', App.icono(op.icono)) : op.icono) : null;
-    var atrasIOS = !op.volver && App.botonAtrasMovil ? App.botonAtrasMovil(op.cerrar || App.cerrarVentana) : null;
-    return h('div.der-cab' + (op.clase ? '.' + op.clase : ''),
-      op.volver ? App.botonVolver(op.volver.texto, op.volver.titulo, op.volver.accion) : null,
-      atrasIOS,
-      ico,
-      h('div.der-tit', h('h2', { title: op.titulo }, op.titulo || ''), op.sub ? h('div.sub', op.sub) : null),
-      op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
-      /* en el celular, con un «‹» a la izquierda no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
-      h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS || (op.volver && esAngosto()) ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+    var marca = null;
+    if (op.icono && op.icono.nodeType) marca = op.icono;
+    else if (op.icono && typeof op.icono === 'object') marca = App.retratoImg(op.icono, 'retrato', 96);
+    else if (op.icono) marca = h('div.der-ico', App.icono(op.icono));
+    if (marca) marca.classList.add('cab-marca');
+    var volver = op.volver ? App.volver(op.volver.texto, op.volver.accion, { titulo: op.volver.titulo }) : null;
+    if (!volver && App.angosto() && App.Nav && App.Nav.listaPadre) {
+      var padre = App.Nav.listaPadre();
+      if (padre) volver = App.volver(padre, op.cerrar || App.cerrarVentana);
+    }
+    var subTxt = h('span.cab-sub-txt'), estado = h('span.cab-estado');
+    function ponerSub(s) { App.add(App.vaciar(subTxt), s || null); subTxt.hidden = !s; }
+    function ponerEstado(n) { App.add(App.vaciar(estado), n || null); estado.hidden = !n; }
+    ponerSub(op.sub); ponerEstado(op.estado);
+    var cab = h('div.der-cab.cab-panel' + (volver ? '.con-volver' : '') + (op.clase ? '.' + op.clase : ''),
+      volver,
+      marca,
+      h('div.der-tit', h('h2.cab-tit', { title: op.titulo }, op.titulo || ''), h('div.sub.cab-sub', subTxt, estado)),
+      h('div.cab-der',
+        op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
+        op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null,
+        /* en el celular, con «‹» no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
+        h('button.btn.fantasma.icono.cerrar-panel' + (volver ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar'))));
+    cab.ponerSub = ponerSub; cab.ponerEstado = ponerEstado;
+    return cab;
   };
   /* Una pantalla de adentro de un panel que no tiene ruta propia (Actividad dentro de la Bandeja): se anota en el historial
      con la misma ruta, así el Atrás del sistema y el gesto vuelven con su «‹» en lugar de salir de la sección (o de la
@@ -565,24 +622,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   });
   /* si se fue a otra sección, la entrada que quedó ya no vuelve a nada */
   window.addEventListener('hashchange', function () { if (subvista && location.hash !== subvista.ruta) subvista = null; });
-  /* «‹ Algo» dentro del mismo panel (una entrega → la lista, una corrida → Trabajo): en el celular, igual que «‹ Lista»
-     (flecha y nombre, como en iOS); en la compu, el botón chico de siempre. */
-  App.botonVolver = function (texto, titulo, accion) {
-    var t = titulo || texto;
-    if (esAngosto()) return h('button.atras-ios.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span', texto));
-    return h('button.btn.fantasma.chico.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
-  };
   /* Celular: el detalle de algo dentro de un panel (un archivo de la Biblioteca, un tema de la memoria) vuelve con
      «‹ texto» en la barra del panel, en lugar de un botón dentro del contenido. Devuelve true si lo puso (en la compu no:
      ahí el detalle se ve al costado de la lista). `App.quitarVolverEnBarra(el)` lo saca al cerrar el detalle. */
   function cabDe(el) { var p = el && el.closest && el.closest('.hoja-panel, .derecho'); return p ? p.querySelector('.der-cab') : null; }
   App.volverEnBarra = function (el, texto, accion) {
-    var cab = esAngosto() ? cabDe(el) : null;
+    var cab = App.angosto() ? cabDe(el) : null;
     if (!cab) return false;
     App.quitarVolverEnBarra(el);
-    cab.insertBefore(h('button.atras-ios.det-atras', { title: 'Volver a ' + texto, 'aria-label': 'Volver a ' + texto, onclick: function () { App.quitarVolverEnBarra(el); accion(); } },
-      App.icono('atras'), h('span', texto)), cab.firstChild);
-    cab.classList.add('con-det-atras');
+    cab.insertBefore(App.volver(texto, function () { App.quitarVolverEnBarra(el); accion(); }, { clase: 'det-atras' }), cab.firstChild);
+    cab.classList.add('con-det-atras', 'con-volver');
     return true;
   };
   App.quitarVolverEnBarra = function (el) {
@@ -591,19 +640,19 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var b = cab.querySelector(':scope > .det-atras');
     if (b) b.remove();
     cab.classList.remove('con-det-atras');
+    if (!cab.querySelector(':scope > .volver')) cab.classList.remove('con-volver');
   };
-  /* Celular: lo que se abre desde una lista (una charla, una entrega, la biblioteca) vuelve con «‹ Lista», arriba a la
-     izquierda, como en iOS. La × sigue en el DOM (escondida: otros la aprietan para cerrar limpio). Sin lista a la que
-     volver (Trabajo, la Bandeja del celular) no hay botón. */
+  /* ALIAS VIVO (solo lo usa la cabecera propia de la charla, agente.js): «‹ Lista» del celular con la forma vieja
+     (.atras-ios). Lo nuevo usa App.cabPanel (que ya lo pone solo) o App.volver. */
   App.botonAtrasMovil = function (accion) {
-    if (!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches) || !App.Nav || !App.Nav.listaPadre) return null;
+    if (!App.angosto() || !App.Nav || !App.Nav.listaPadre) return null;
     var padre = App.Nav.listaPadre();
     if (!padre) return null;
     return h('button.atras-ios', { title: 'Volver a ' + padre, 'aria-label': 'Volver a ' + padre, onclick: accion }, App.icono('atras'), h('span', padre));
   };
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
-  var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara';
+  var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara, .fila.tocable';
   function accesible(raiz) {
     if (!raiz.querySelectorAll) return;
     var els = [raiz].concat([].slice.call(raiz.querySelectorAll(CLICABLES + ', button[title]')));
@@ -640,23 +689,25 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     e.preventDefault(); boton.click();
   });
 
-  /* Estado vacío con intención: qué es este lugar y qué podés hacer (un botón o varios) */
+  /* PIEZA: estado vacío. App.vacio(icono, titulo, texto?, botones?) → div.nav-vacio: el ícono, una frase (y una línea
+     que dice qué va a aparecer acá) y, si hace falta, un botón (o dos). Cuando no queda nada pendiente: «Todo al día». */
   App.vacio = function (icono, titulo, texto, botones) {
     return h('div.nav-vacio', icono ? App.icono(icono) : null, titulo ? h('b', titulo) : null, texto ? h('p', texto) : null,
-      botones ? h('div.acciones', { style: { justifyContent: 'center' } }, botones) : null);
+      botones ? h('div.acciones.vacio-acciones', botones) : null);
   };
-  /* Fila de ajuste: título y ayuda a la izquierda (la ayuda ANTES del control), el control a la derecha */
+  /* PIEZA: caja agrupada (Ajustes). App.grupoForm y App.ajuste rinden la MISMA fila (.gf-fila: etiqueta a la izquierda,
+     control a la derecha, 44 de alto, separador fino) dentro de la misma caja (.grupo-form).
+     App.ajuste(titulo, ayuda?, control) → una fila suelta con su ayuda debajo del título; las filas seguidas se ven como
+     una sola caja (el CSS redondea la primera y la última). */
   App.ajuste = function (titulo, ayuda, control) {
-    return h('div.ajuste', h('div', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.ajuste-control', control));
+    return h('div.ajuste.gf-fila', h('div.gf-etq.ajuste-etq', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.gf-ctl.ajuste-control', control));
   };
-
-  /* Grupo de filas de formulario (como Ajustes del Sistema / Ajustes de iOS): una caja redondeada con una fila por
-     dato, la etiqueta a la izquierda y el control o valor a la derecha. `filas`: [[etiqueta, control], …]; `nota`:
-     la ayuda, debajo de la caja. */
+  /* App.grupoForm(filas, nota?) → la caja con una fila por dato. `filas`: [[etiqueta, control], …] (la etiqueta puede
+     ser un nodo: título + ayuda); `nota`: la ayuda, debajo de la caja (.ayuda). */
   App.grupoForm = function (filas, nota) {
     return h('div.grupo-form-caja',
       h('div.grupo-form', filas.map(function (f) { return h('div.gf-fila', h('div.gf-etq', f[0]), h('div.gf-ctl', f[1])); })),
-      nota ? h('div.grupo-form-nota', nota) : null);
+      nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
@@ -732,7 +783,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       bs.forEach(function (b, i) { var si = op.opciones[i].valor === valor; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); });
     }
     pintar();
-    var el = h('div.elegir.elegir-segmento' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
+    var el = h('div.elegir.elegir-segmento.seg' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
     el.valor = function () { return valor; };
     el.poner = function (v) { valor = v; pintar(); };
     return el;
@@ -831,7 +882,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return el;
   }
 
-  /* Fila de algo que espera una decisión: marca (agente, icono o nodo) · título · bajada · estado · UN botón principal · «⋯».
+  /* ALIAS VIVO (lo nuevo usa App.fila dentro de una caja): fila de algo que espera una decisión, con su forma vieja
+     (.fila-dec, sin caja). marca (agente, icono o nodo) · título · bajada · estado · UN botón principal · «⋯».
      op: {marca, titulo, sub?, estado?: nodo, principal?: nodo, mas?: [ítems de App.menu], alTocar?, clase?} */
   App.filaDecision = function (op) {
     var marca = op.marca && op.marca.nodeType ? op.marca
@@ -845,11 +897,102 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       op.principal ? h('div.fila-acc', { onclick: function (ev) { ev.stopPropagation(); } }, op.principal) : null,
       mas);
   };
-  /* Sección con título, cuenta y una acción para todas (p. ej. «Encargar todo») */
+  /* ---------------- PIEZA: fila (la única de las listas) ----------------
+     App.fila(op) → div.fila. Va SIEMPRE dentro de una caja: App.caja(filas) o h('div.caja', …). Marca de 32 (cara o
+     ícono en un cuadradito), título de una línea, bajada de UNA línea y a la derecha UNA sola cosa: el botón si hay algo
+     para hacer, la insignia si hay algo para saber o la flecha si solo se abre (+ «⋯» opcional). 48 de alto (56 en el
+     celular). Es la evolución de App.filaDecision: acepta las mismas opciones, así migrar es cambiar el nombre y meterla
+     en una caja.
+     op: {marca?: agente ({id, avatar}) | nombre de ícono | nodo, tono?: 'info'|'aviso'|'ok'|'error' (color del ícono),
+          titulo, sub?: texto o nodo, principal?: botón (.btn.chico), estado?: insignia (App.estado), flecha?: bool (por
+          defecto, sí cuando se toca y no hay botón ni insignia), mas?: ítems de App.menu (o función), notaMas?,
+          alTocar?: fn (toda la fila se toca; Tab + Enter/Espacio también), cmp?: bool (la compacta, 36 de alto, para lo
+          anidado), clase?: una o varias ('a.b'), etiqueta?: aria-label de la fila, title?} */
+  App.fila = function (op) {
+    var marca = null;
+    if (op.marca && op.marca.nodeType) { marca = op.marca; marca.classList.add('fila-marca'); }
+    else if (op.marca && typeof op.marca === 'object') marca = App.retratoImg(op.marca, 'fila-marca', 64);
+    else if (op.marca) marca = h('span.fila-marca.ico' + (op.tono ? '.' + op.tono : ''), App.icono(op.marca));
+    var mas = op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null;
+    var flecha = op.flecha !== undefined ? op.flecha : !!op.alTocar && !op.principal && !op.estado && !mas;
+    var der = op.principal || op.estado || flecha || mas
+      ? h('div.fila-der', { onclick: function (ev) { if (ev.target.closest('button, a, input, select, label')) ev.stopPropagation(); } },
+        op.estado || null, op.principal || null, flecha ? h('span.fila-flecha', App.icono('flecha')) : null, mas)
+      : null;
+    var el = h('div.fila' + (op.cmp ? '.cmp' : '') + (marca ? '' : '.sin-marca') + (op.alTocar ? '.tocable' : '') + (op.clase ? '.' + op.clase : ''),
+      { onclick: op.alTocar || null, role: op.alTocar ? 'button' : null, tabindex: op.alTocar ? '0' : null, 'aria-label': op.alTocar && op.etiqueta || null, title: op.title || null },
+      marca,
+      h('div.fila-txt', h('div.fila-tit', op.titulo), op.sub ? h('div.fila-sub', op.sub) : null),
+      der);
+    return el;
+  };
+  /* App.caja(hijos, clase?) → div.caja: el fondo de panel, radio 12 y el anillo fino donde van las filas */
+  App.caja = function (hijos, clase) { return h('div.caja' + (clase ? '.' + clase : ''), hijos); };
+
+  /* ---------------- PIEZA: insignia de estado ----------------
+     App.estado(clave, op?) → span.insignia con su tono. Cinco estados con una palabra y un color cada uno: «Trabajando»
+     (info, con giro), «Te espera» (aviso: SOLO lo que espera al usuario), «Falló» (error), «Listo» (ok) y neutro gris
+     para lo que no corre. `clave`: una clave de la tabla, un alias o la palabra vieja («Corriendo», «Sin revisar»,
+     «Con error»…): todas caen en la misma. op: {texto?: otra palabra con el mismo tono y giro («Conectando»), title?}.
+     Una clave desconocida sale neutra con su propio texto. App.estado.de(clave) → {clave, palabra, tono, giro}. */
+  var ESTADOS = {
+    trabajando: { palabra: 'Trabajando', tono: 'info', giro: true },
+    te_espera: { palabra: 'Te espera', tono: 'aviso' },
+    fallo: { palabra: 'Falló', tono: 'error' },
+    listo: { palabra: 'Listo', tono: 'ok' },
+    revisada: { palabra: 'Revisada', tono: 'ok' },
+    en_pausa: { palabra: 'En pausa', tono: '' },
+    cancelada: { palabra: 'Cancelada', tono: '' },
+    saltado: { palabra: 'Saltado', tono: '' },
+    por_empezar: { palabra: 'Por empezar', tono: '' },
+    borrador: { palabra: 'Borrador', tono: '' },
+    reemplazada: { palabra: 'Reemplazada', tono: '' },
+    descartada: { palabra: 'Descartada', tono: '' }
+  };
+  var ALIAS_ESTADO = {
+    corriendo: 'trabajando', en_curso: 'trabajando', en_marcha: 'trabajando', ejecutando: 'trabajando', haciendolo: 'trabajando',
+    tu_permiso: 'te_espera', espera_tu_ok: 'te_espera', espera_tu_aprobacion: 'te_espera', esperando_tu_aprobacion: 'te_espera', esperando_aprobacion: 'te_espera',
+    te_toca: 'te_espera', esperando_tu_respuesta: 'te_espera', sin_revisar: 'te_espera', pendiente: 'te_espera',
+    con_error: 'fallo', trabada: 'fallo', se_trabo: 'fallo', error: 'fallo', fallida: 'fallo', fallido: 'fallo',
+    termino: 'listo', hecha: 'listo', hecho: 'listo', creada: 'listo', terminada: 'listo', ok: 'listo',
+    pausada: 'en_pausa', pausa: 'en_pausa', cancelado: 'cancelada', saltada: 'saltado', cambios: 'reemplazada'
+  };
+  function claveEstado(c) {
+    var k = String(c || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return ESTADOS[k] ? k : ALIAS_ESTADO[k] || null;
+  }
+  App.estado = function (clave, op) {
+    op = op || {};
+    var d = App.estado.de(clave);
+    return h('span.insignia.estado' + (d.tono ? '.' + d.tono : ''), { title: op.title || null }, d.giro ? h('span.giro') : null, op.texto || d.palabra);
+  };
+  App.estado.de = function (clave) {
+    var k = claveEstado(clave), e = k && ESTADOS[k];
+    return e ? { clave: k, palabra: e.palabra, tono: e.tono, giro: !!e.giro } : { clave: null, palabra: String(clave || ''), tono: '', giro: false };
+  };
+  App.estado.tabla = ESTADOS;
+
+  /* ---------------- PIEZA: aviso en caja ----------------
+     App.avisoCaja(tono, contenido, op?) → div.aviso-caja.<tono>: una caja de fondo suave con su ícono, para avisar algo en
+     el cuerpo de una pantalla. tono: 'info' | 'aviso' (advertencia: NO es un error) | 'error'. contenido: texto o nodos.
+     op: {icono?: otro ícono, giro?: bool (un giro en lugar del ícono: «está trabajando…»), acciones?: [botones] (a la
+     derecha, chicos)} */
+  var ICONO_AVISO = { info: 'info', aviso: 'alerta', error: 'alerta' };
+  App.avisoCaja = function (tono, contenido, op) {
+    op = op || {};
+    tono = tono === 'peligro' ? 'error' : (tono || 'info');
+    return h('div.aviso-caja.' + tono, { role: tono === 'error' ? 'alert' : 'status' },
+      op.giro ? h('span.giro') : App.icono(op.icono || ICONO_AVISO[tono] || 'info'),
+      h('div.aviso-caja-txt', contenido),
+      op.acciones && op.acciones.length ? h('div.aviso-caja-acc', op.acciones) : null);
+  };
+
+  /* PIEZA: título de grupo. App.seccion(titulo, hijos, op?): el título (.rot, 11 MAYÚS) con su cuenta y una acción
+     a la derecha; op: {cuenta?, accion?: nodo, ayuda?}. Para un título suelto, h('div.rot', texto). Sección con título, cuenta y una acción para todas (p. ej. «Encargar todo») */
   App.seccion = function (titulo, hijos, op) {
     op = op || {};
     return h('section.seccion-ui',
-      h('h4.seccion-tit', h('span', titulo), op.cuenta ? h('span.cuenta', op.cuenta) : null, op.accion ? h('span.seccion-acc', op.accion) : null),
+      h('h4.seccion-tit.rot', h('span', titulo), op.cuenta ? h('span.cuenta', op.cuenta) : null, op.accion ? h('span.seccion-acc', op.accion) : null),
       op.ayuda ? h('div.seccion-ayuda', op.ayuda) : null,
       hijos);
   };
@@ -945,21 +1088,29 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return { regla: regla, reglas: reglas, herramienta: herramienta, conector: conector, ruta: ruta, carpeta: carpeta, quien: quien };
   })();
 
-  /* Barra de acciones (pies de panel y de hoja): `izq` a la izquierda, el resto a la derecha; la última es la principal. */
-  App.acciones = function (izq, der) {
-    return h('div.acciones', izq && izq.length ? h('div.izq', izq) : null, der || null);
+  /* PIEZA: pie de acciones. App.acciones(izq, der, op?) → div.acciones: `izq` (lista) lo secundario a la izquierda, `der`
+     (nodo o lista) a la derecha; el último de `der` es el principal (.btn.primario, el único relleno). Tres botones como
+     máximo; lo demás va en «⋯» (App.botonMas). En el celular el pie de un panel muestra hasta dos botones de 44 repartidos
+     a lo ancho: los que sobran llevan la clase .solo-ancho (se esconden en el celular) y van también en el «⋯» con
+     `soloAngosto: true`. op: {mas?: ítems para un «⋯» al principio del pie, nota?: su renglón al pie}. */
+  App.acciones = function (izq, der, op) {
+    op = op || {};
+    var mas = op.mas ? App.botonMas(op.mas, { nota: op.nota }) : null;
+    var i = [].concat(mas || [], izq || []).filter(Boolean);
+    return h('div.acciones', i.length ? h('div.izq', i) : null, der || null);
   };
 
   App.hojaEnPanel = function (op, modo) {
     if (!App.dom || !App.dom.derecho) return App.hoja(op);
     var der = App.dom.derecho;
     var cuerpo = h('div.der-cuerpo.hoja-panel-cuerpo'), pie = h('div.der-pie');
-    var cab = App.cabPanel({ clase: 'hoja-panel-cab', icono: op.icono, titulo: op.titulo, sub: op.sub, acciones: op.acciones, cerrar: function () { if (op.alCerrar) op.alCerrar(); App.cerrarVentana(); } });
+    var cab = App.cabPanel({ clase: 'hoja-panel-cab', icono: op.icono, titulo: op.titulo, sub: op.sub, estado: op.estado, volver: op.volver, mas: op.mas, notaMas: op.notaMas,
+      acciones: op.acciones, cerrar: function () { if (op.alCerrar) op.alCerrar(); App.cerrarVentana(); } });
     var el = h('div.hoja-panel', cab, cuerpo, op.sinPie ? null : pie);
     App.add(App.vaciar(der), el);
     var obj = { el: el, cuerpo: cuerpo, pie: pie, cab: cab, enPanel: true,
       cerrar: function () { if (der.contains(el)) App.cerrarDerecho(); if (op.alCerrar) op.alCerrar(); },
-      titulo: function (t) { cab.querySelector('h2').textContent = t; } };
+      titulo: function (t) { cab.querySelector('h2').textContent = t; }, sub: cab.ponerSub, estado: cab.ponerEstado };
     App.abrirDerecho(modo);
     return obj;
   };
@@ -982,7 +1133,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       var hj = App.hoja({ titulo: titulo, ancho: 420, clase: 'alerta', alCerrar: function () { ok(res); } });
       hj.cuerpo.appendChild(h('div.alerta-tit', titulo));
       if (texto) hj.cuerpo.appendChild(h('p.alerta-txt', texto));
-      hj.pie.appendChild(h('button.btn', { onclick: function () { hj.cerrar(); } }, 'Cancelar'));
+      hj.pie.appendChild(App.boton.cancelar(hj));
       hj.pie.appendChild(h('button.btn.primario' + (peligro ? '.peligro' : ''), {
         autofocus: true,
         onclick: function () { res = true; hj.cerrar(); }
@@ -997,7 +1148,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       function listo() { res = inp.value.trim() || null; hj.cerrar(); }
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') listo(); });
       App.add(hj.cuerpo, h('div.alerta-tit', titulo), etiqueta ? h('p.alerta-txt', etiqueta) : null, inp);
-      App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), h('button.btn.primario', { onclick: listo }, 'Aceptar'));
+      App.add(hj.pie, App.boton.cancelar(hj), h('button.btn.primario', { onclick: listo }, 'Aceptar'));
     });
   };
 
@@ -1019,7 +1170,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   }
   /* En el celular los menús son hojas de acciones (como en iOS): suben desde abajo sobre un velo, con «Cancelar» aparte.
      En la compu, un menú pegado a lo que se tocó. */
-  function comoHojaDeAcciones() { return window.matchMedia && window.matchMedia('(max-width: 720px)').matches; }
+  function comoHojaDeAcciones() { return App.angosto(); }
   App.emergente = function (ancla, contenido, clase) {
     cerrarEmergente();
     var r = ancla.getBoundingClientRect();
@@ -1042,12 +1193,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return { cerrar: cerrarEmergente };
   };
   /* Menú: con tope de alto y scroll, ↑↓ y Enter, y un filtro arriba cuando pasa de 8 opciones.
-     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente}. `clase`: otra clase más */
+     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente},
+     {pie: texto} (un renglón chico al final: de dónde salió, cuánto costó). Cualquier ítem con `soloAngosto: true` sale solo
+     en el celular y con `soloAncho: true`, solo en la compu. `clase`: otra clase más */
   App.menu = function (ancla, items, clase) {
-    var botones = [];
+    var botones = [], angosto = App.angosto();
+    items = items.filter(function (it) { return it && !(it.soloAngosto && !angosto) && !(it.soloAncho && angosto); });
     var cuerpo = h('div.menu-cuerpo', items.map(function (it) {
       if (it === '-') return h('div.menu-sep');
       if (it.titulo) return h('div.menu-tit', it.titulo);
+      if (it.pie) return h('div.menu-pie', it.pie);
       var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
         it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto),
         it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : null);

@@ -209,7 +209,7 @@ App.Flujos = (function () {
     var botones = [];
     /* el backend solo deja volver en corridas abiertas (una terminada o cancelada da 409) */
     if (abiertaC && pasos.length) botones.push(h('button.btn', { onclick: function () { volverAPaso(c, pasos); } }, 'Volver a un paso…'));
-    App.add(pie, App.acciones(botones, abiertaC ? h('button.btn.peligro-suave', { onclick: function () { cancelar(c); } }, 'Cancelar la corrida') : null));
+    App.add(pie, App.acciones(botones, abiertaC ? h('button.btn.peligro', { onclick: function () { cancelar(c); } }, 'Cancelar la corrida') : null));
   }
 
   function pasoItem(c, p, i) {
@@ -614,7 +614,7 @@ App.Flujos = (function () {
         formulario.appendChild(h('div.flu-grupo', App.grupoForm([['Estado', estado]], 'Un flujo pausado queda guardado pero no se puede correr.')));
       }
 
-      var izq = ed.id ? [h('button.btn.peligro-suave', { onclick: borrar }, App.icono('papelera'), 'Borrar el flujo')] : null;
+      var izq = ed.id ? [h('button.btn.peligro', { onclick: borrar }, App.icono('papelera'), 'Borrar el flujo')] : null;
       var guardarBtn = h('button.btn.primario', { onclick: function () { guardar(guardarBtn); } }, 'Guardar');
       App.add(pie, App.acciones(izq, [hj.enPanel ? null : App.boton.cerrar(hj), App.boton.principal(guardarBtn, { abajo: true })]));
     }
@@ -791,7 +791,7 @@ App.Flujos = (function () {
       var acc = h('div.flu-paso-acc',
         h('button.btn.chico', { type: 'button', disabled: i === 0, onclick: function () { mover(i, -1); } }, '↑ Subir'),
         h('button.btn.chico', { type: 'button', disabled: i === n - 1, onclick: function () { mover(i, 1); } }, '↓ Bajar'),
-        h('button.btn.chico.peligro-suave', { type: 'button', disabled: n === 1, onclick: function () { quitarPaso(i); } }, App.icono('papelera'), 'Quitar el paso'));
+        h('button.btn.chico.peligro', { type: 'button', disabled: n === 1, onclick: function () { quitarPaso(i); } }, App.icono('papelera'), 'Quitar el paso'));
       var cuerpo = h('div.flu-paso-form',
         acc,
         campo('Nombre del paso', null, nom),

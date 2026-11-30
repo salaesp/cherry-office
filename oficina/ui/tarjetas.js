@@ -26,11 +26,23 @@ App.Tarjetas = (function () {
 
   /* la cabecera: el ícono lleva el color del tipo (no hay raya al costado) y el estado va solo si no es «Te espera», que
      ya lo dicen los botones y el aviso de la charla */
+  /* PIEZA: la tarjeta de la charla (.tj), una sola forma para todo lo que un agente deja en una charla.
+     App.Tarjetas.caja(op) → div.tj.<clase>: arriba el ícono de tipo (24, radio 6, con el color del tipo), el título (13/600)
+     y la insignia de estado a la derecha; el cuerpo (13) sin borde propio (un evento, un mail o un comando van adentro
+     tal cual); abajo los botones a la derecha: rechazar primero y sin relleno, la acción principal al final y rellena.
+     op: {clase: tipo y estado ('deleg', 'accion.hecha'…: da el color del ícono), icono, titulo: texto o nodo,
+          estado?: clave o palabra de App.estado ('te_espera', 'Trabajando'…) o un nodo propio, cuerpo: nodos,
+          botones?: [botones .btn.chico]} */
+  function tarjeta(op) {
+    var est = op.estado === null || op.estado === undefined || op.estado === '' ? null
+      : op.estado.nodeType ? h('span.tj-est', op.estado) : App.estado(op.estado);
+    return h('div.tj.' + op.clase,
+      h('div.tj-cab', h('span.tj-ico', App.icono(op.icono)), h('span.tj-cab-txt', op.titulo), est),
+      h('div.tj-cuerpo', op.cuerpo),
+      op.botones && op.botones.length ? h('div.tj-pie', op.botones) : null);
+  }
   function caja(clase, icono, cab, estado, cuerpo, botones) {
-    return h('div.tj.' + clase,
-      h('div.tj-cab', h('span.tj-ico', App.icono(icono)), h('span.tj-cab-txt', cab), estado && estado !== 'Te espera' ? h('span.tj-est', estado) : null),
-      h('div.tj-cuerpo', cuerpo),
-      botones && botones.length ? h('div.tj-pie', botones) : null);
+    return tarjeta({ clase: clase, icono: icono, titulo: cab, estado: estado, cuerpo: cuerpo, botones: botones });
   }
   function boton(texto, clase, accion) {
     return h('button.btn.chico' + (clase ? '.' + clase : ''), { onclick: function (ev) {
@@ -371,6 +383,6 @@ App.Tarjetas = (function () {
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
+  return { caja: tarjeta, delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

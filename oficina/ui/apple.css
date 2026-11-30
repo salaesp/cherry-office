@@ -62,12 +62,6 @@
   font: 12px ui-monospace, Menlo, monospace; background: var(--panel-2); border-radius: var(--r-control); }
 
 /* grupos de filas (App.grupoForm) y filas de ajustes seguidas: cajas redondeadas con separadores finos */
-.grupo-form-caja { margin: 0 0 18px; }
-.grupo-form { background: var(--panel); border-radius: var(--r-caja); box-shadow: var(--anillo); }
-.gf-fila { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px 6px 14px; }
-.gf-fila + .gf-fila { border-top: 1px solid var(--separador); }
-.gf-etq { flex: none; min-width: 120px; font-weight: 500; }
-.gf-ctl { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
 .gf-valor { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--suave); }
 .gf-valor .retrato-mini { width: 24px; height: 24px; border-radius: var(--r-chico); flex: none; }
 .gf-valor > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -75,10 +69,6 @@
 .gf-ruta { direction: rtl; text-align: left; }
 .gf-campo { border: 0; background: transparent; text-align: right; height: 30px; padding: 0 2px; color: var(--suave); }
 .gf-campo:focus { box-shadow: none; color: var(--texto); }
-.grupo-form-nota { color: var(--tenue); font-size: 12px; padding: 6px 14px 0; }
-.aj-cuerpo .ajuste { background: var(--panel); padding: 12px 14px; border-top: 1px solid var(--separador); }
-.aj-cuerpo .ajuste:first-child, .aj-cuerpo :not(.ajuste) + .ajuste { border-top: 0; border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); margin-top: 4px; }
-.aj-cuerpo .ajuste:last-child, .aj-cuerpo .ajuste:has(+ :not(.ajuste)) { border-bottom-left-radius: var(--r-caja); border-bottom-right-radius: var(--r-caja); margin-bottom: 14px; }
 .aj-cuerpo :has(> .renglon) { background: var(--panel); border-radius: var(--r-caja); padding: 0 14px; box-shadow: var(--anillo); }
 .aj-cuerpo .renglon { border-top-color: var(--separador); }
 
@@ -91,12 +81,10 @@
   .atras-ios span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .atras-ios:active { opacity: .5; }
   .cerrar-panel.con-atras { display: none; }
-  .der-cab:has(.atras-ios) .der-ico { display: none; }
-  .der-cab:has(.atras-ios) .der-tit h2 { font-size: 17px; }
+  /* (la cabecera de los paneles, App.cabPanel, está en estilo.css › piezas; esto queda para la cabecera propia de la charla) */
+  .der-cab:not(.cab-panel):has(.atras-ios) .der-ico { display: none; }
+  .der-cab:not(.cab-panel):has(.atras-ios) .der-tit h2 { font-size: 17px; }
   .agente-cab .atras-ios span { display: none; }
-  /* pantallas de primer nivel (Trabajo, Hoy): título grande */
-  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) { align-items: center; gap: 12px; }
-  .der-cab:not(:has(.atras-ios)):not(.agente-cab):not(:has(.volver)) .der-tit h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
   .lat-cab .atras-ios { margin-left: -6px; }
 
   /* hojas que suben desde abajo, como las de iOS: una sola barra [Cancelar/‹ Anterior] título [Listo/Guardar]. Sin
