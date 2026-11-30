@@ -15,12 +15,14 @@ x-oficina: &oficina
     HQ_VOZ_URL: ${HQ_VOZ_URL:-}       # servidor de voz compartido (API de OpenAI /v1/audio/transcriptions)
     HQ_VOZ_MODELO: ${HQ_VOZ_MODELO:-} # nombre del modelo si el servidor lo pide
     HQ_VOZ_CLAVE: ${HQ_VOZ_CLAVE:-}   # clave del servidor de voz, si tiene
-    # nombres/IP por los que se entra desde el navegador (separados por comas); sin esto solo vale localhost
-    HQ_HOSTS: ${HQ_HOSTS:-}
 
 services:
   oficina:
     <<: *oficina
+    environment:
+      <<: *entorno
+      # el servidor solo acepta los Host que se le dicen: el puerto publicado es distinto del de adentro (8765)
+      HQ_HOSTS: localhost:${OFICINA_PUERTO:-8765},127.0.0.1:${OFICINA_PUERTO:-8765},${HQ_HOSTS:-}
     ports:
       # solo esta máquina; para entrar desde otra (Tailscale, red local), poné la IP de ésta en vez de 127.0.0.1
       - "${OFICINA_BIND:-127.0.0.1}:${OFICINA_PUERTO:-8765}:8765"
@@ -29,6 +31,9 @@ services:
 
   oficina-2:
     <<: *oficina
+    environment:
+      <<: *entorno
+      HQ_HOSTS: localhost:${OFICINA_PUERTO_2:-8766},127.0.0.1:${OFICINA_PUERTO_2:-8766},${HQ_HOSTS:-}
     ports:
       - "${OFICINA_BIND:-127.0.0.1}:${OFICINA_PUERTO_2:-8766}:8765"
     volumes:
