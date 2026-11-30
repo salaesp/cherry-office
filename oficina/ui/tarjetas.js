@@ -262,6 +262,9 @@ App.Tarjetas = (function () {
     if (dato.length > 90) dato = dato.slice(0, 89) + '…';
     return [r.tipo + ' · ' + String(r.accion || '').toLowerCase(), dato].filter(Boolean).join(' · ');
   }
+  /* `op.viva` (la propuesta que espera en una charla, agente.js propuestaViva): siempre resumida, con su versión, una
+     franja con lo que cambió en la última respuesta y «Ver detalle» (`op.verDetalle`). `op.entero`: el detalle, con cada
+     cambio entero aunque sean muchos; `op.marcar` = ids de los que cambiaron en la última respuesta, marcados. */
   function cambios(lista, op) {
     op = op || {};
     var vivas = (lista || []).filter(function (t) { return t.estado !== 'descartada'; });
@@ -269,7 +272,8 @@ App.Tarjetas = (function () {
     var pend = vivas.filter(function (t) { return PENDIENTE[t.estado]; });
     var listas = vivas.filter(function (t) { return t.estado === 'lista'; });
     var borr = vivas.filter(function (t) { return t.estado === 'borrador'; });
-    var compacto = vivas.length > MAX_ENTERAS || borr.length > 0;
+    var compacto = op.viva ? true : op.entero ? false : vivas.length > MAX_ENTERAS || borr.length > 0;
+    var marcar = op.marcar || [];
     /* los demás agentes solo proponen tareas programadas: la cabecera lo dice así */
     var soloTareas = vivas.every(function (t) { return t.tipo === 'tarea'; });
     var cab = soloTareas
@@ -280,6 +284,11 @@ App.Tarjetas = (function () {
     var estado = !pend.length ? (vivas.every(function (t) { return t.estado === 'creada'; }) ? 'Creado' : '')
       : borr.length ? (borr.length === 1 ? '1 con dudas' : borr.length + ' con dudas') : 'Te espera';
     var cuerpo = [];
+    var v = op.viva;
+    if (v && (v.nuevos.length || v.cambiados.length)) {
+      var nom = function (xs) { return xs.map(function (t) { return resumenDe(t, vivas).titulo; }).join(', '); };
+      cuerpo.push(h('div.tj-viva-cambio', App.icono('chispa'), h('span', [v.nuevos.length ? 'Se sumó: ' + nom(v.nuevos) : '', v.cambiados.length ? 'Cambió: ' + nom(v.cambiados) : ''].filter(Boolean).join(' · '))));
+    }
     if (compacto) {
       cuerpo.push(h('ul.tj-cambios', vivas.map(function (t) {
         var r = resumenDe(t, vivas);
@@ -304,12 +313,22 @@ App.Tarjetas = (function () {
           h('span.tj-cambio-txt', h('b', r.titulo), h('span', lineaCambio(r))),
           t.estado !== 'lista' ? h('span.tj-cambio-est.' + t.estado, r.estado) : null,
           det ? App.icono('flecha') : null);
-        cuerpo.push(det ? h('details.tj-cambio', dif ? { open: true } : {}, fila, det) : h('div.tj-cambio.sin-det', fila),
+        var marca = marcar.indexOf(t.id) >= 0 ? '.tj-cambio-marcado' : '';
+        cuerpo.push(det ? h('details.tj-cambio' + marca, dif || marca ? { open: true } : {}, fila, det) : h('div.tj-cambio.sin-det' + marca, fila),
           quitaEl(t), t.estado === 'error' && t.error ? h('div.tj-nota.error', t.error) : null);
       });
     }
     var bs = [];
     if (op.enBandeja && op.session) bs.push(enlaceCharla({ agente: op.agente, session: op.session }));
+    if (v) {
+      if (pend.length) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
+      if (op.verDetalle) bs.push(boton('Ver detalle', '', op.verDetalle));
+      if (listas.length) bs.push(boton(listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length, 'primario', function () { return aplicar(listas, op); }));
+      else if (borr.length) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
+      var el = caja('cambio.tj-viva', 'chispa', cab, estado, cuerpo, bs);
+      if (v.version > 1) el.querySelector('.tj-cab').appendChild(h('span.tj-version', { title: 'La armaron ' + v.version + ' respuestas: siempre queda debajo de la última que la cambió' }, 'v' + v.version));
+      return el;
+    }
     /* a Propuestas se llega con un enlace chico; con dudas o muchas, revisarlas allá es lo principal */
     if (pend.length && compacto) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
     else bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
@@ -321,8 +340,8 @@ App.Tarjetas = (function () {
     return caja('cambio' + (pend.length ? '' : '.apagada'), 'chispa', cab, estado, cuerpo, bs);
   }
 
-  /* ¿la tarjeta (como la arma la charla: {t}, {a} o {c}) espera algo de la persona? Mientras espere, la charla la deja
-     fija sobre el cuadro de texto aunque se siga hablando (agente.js); al resolverla vuelve a su lugar en el historial */
+  /* ¿la tarjeta (como la arma la charla: {t}, {a} o {c}) espera algo de la persona? Mientras espere,
+     cuenta en el botón con número junto al campo de la charla (agente.js) */
   var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 } };
   function esperaTuya(x) {
     if (x.c) return x.c.some(function (t) { return PENDIENTE[t.estado]; });
@@ -345,11 +364,13 @@ App.Tarjetas = (function () {
     if (x.c) return x.c.filter(function (t) { return PENDIENTE[t.estado]; }).length;
     return esperaTuya(x) ? 1 : 0;
   }
+  /* ¿este cambio en la oficina todavía espera a la persona? */
+  function pendienteCambio(t) { return !!PENDIENTE[t.estado]; }
   function clave(x) {
     if (x.c) return 'c:' + x.c.map(function (t) { return t.id; }).join(',');
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
   return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
-    esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas };
+    esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

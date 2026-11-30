@@ -1,6 +1,6 @@
 // Tests internos de los permisos en vivo (port de la lógica pura de app/Tests/BackendTests/PermisosVivosTests.swift).
 import { describe, expect, test } from 'vitest'
-import { PermisosVivos, partirComando } from '../../src/permisos-vivos.js'
+import { PermisosVivos, partirComando, pedidoJSON } from '../../src/permisos-vivos.js'
 import { ValidarAgenteExtra } from '../../src/oficina.js'
 
 const ident = { oficina: '/of', agente: 'marce', sid: '11111111-1111-4111-8111-111111111111', perfil: 'agente', interactivo: true }
@@ -83,6 +83,8 @@ describe('PermisosVivos (lógica pura)', () => {
     expect(v.pendientes('/otra')).toEqual([])
     const p = v.pendientes('/of')[0]!
     expect([p.agente, p.herramienta, p.detalle]).toEqual(['marce', 'Bash', 'git pull'])
+    // lleva la charla en la que se trabó: la interfaz lo muestra adentro de esa charla
+    expect(pedidoJSON(p).sid).toBe(ident.sid)
     expect(p.reglas).toEqual(['Bash(git pull:*)'])
     expect(v.responder('/otra', p.id, 'una_vez')).toBeUndefined()
     expect(v.responder('/of', p.id, 'siempre')?.id).toBe(p.id)

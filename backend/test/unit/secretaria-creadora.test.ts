@@ -77,6 +77,17 @@ describe('armar la oficina desde la charla', () => {
     expect((await tarjetas()).cambios.map((t: any) => t.estado)).toEqual(['creada', 'creada'])
   })
 
+  test('una tarjeta cambiada en otra respuesta lleva el turno de ese cambio (turnoAct): la propuesta baja hasta ahí', async () => {
+    const { sb, chat, tarjetas } = await preparar()
+    sb.llamadasMCP('sofia', [agente])
+    await chat('MCP_LLAMAR ' + pedido)
+    expect((await tarjetas()).cambios[0]).toMatchObject({ id: 't1', turno: 1, turnoAct: 1 })
+    await new Promise((r) => setTimeout(r, 20))
+    sb.llamadasMCP('sofia', [{ name: 'proponer_agente', arguments: { ...agente.arguments, ref: 't1', origen: 'que se llame Lula', datos: { ...agente.arguments.datos, nombre: 'Lula' } } }])
+    await chat('MCP_LLAMAR Mejor que se llame Lula.')
+    expect((await tarjetas()).cambios[0]).toMatchObject({ id: 't1', turno: 1, turnoAct: 3 })
+  })
+
   test('descartada no cuenta ni se muestra', async () => {
     const { sb, b, chat, tarjetas } = await preparar()
     sb.llamadasMCP('sofia', [agente])
