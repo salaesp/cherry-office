@@ -191,9 +191,12 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .riel-sec-movil { display: contents; }
 .modo-movil .mic-sec-boton { display: none; }
 .riel-sec-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.riel-sec-anillo { position: relative; display: block; width: 22px; height: 22px; flex: none; border-radius: 50%; }
-.riel-sec-anillo .mic-sec-cara { display: block; width: 22px; height: 22px; box-shadow: none; }
-.riel-sec-insignia { position: absolute; right: -6px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento);
+/* el retrato pixel deja aire alrededor del personaje: en 22px la figura se ve más chica que los íconos de trazo (que
+   llenan casi toda su caja). El círculo va de 28px pero ocupa el lugar de un ícono de 22 (márgenes de -3px): la cara
+   queda del alto visual de los demás y el nombre en la misma línea que Bandeja, Charlas, Trabajo y Más. */
+.riel-sec-anillo { position: relative; display: block; width: 28px; height: 28px; margin: -3px; flex: none; border-radius: 50%; }
+.riel-sec-anillo .mic-sec-cara { display: block; width: 28px; height: 28px; box-shadow: 0 0 0 1px var(--linea); }
+.riel-sec-insignia { position: absolute; right: -4px; bottom: -2px; width: 13px; height: 13px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento);
   display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--panel); }
 .riel-item .riel-sec-insignia svg { width: 8px; height: 8px; stroke-width: 2.6; }
 .riel-sec-item.grabando { color: var(--peligro); font-weight: 600; }
