@@ -7,7 +7,7 @@ import { contextoCorrida, datosFaltantes, instruccionesFlujos, nombraFlujo } fro
 import { Delegaciones, delegacionesDe } from '../../src/delegar.js'
 import { motorDe } from '../../src/flujos.js'
 import type { FlujoDef } from '../../src/modelo-flujos.js'
-import type { Oficina } from '../../src/oficina.js'
+import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -409,5 +409,110 @@ describe('cadena de una vez y resultado de un paso', () => {
     const det = JSON.parse(salida('lucia', -2).texto)
     expect(det.pasos.map((x: any) => [x.quien, x.nombre, x.consigna, x.entrega])).toEqual([['lucia', 'Validar si suma', validar, 'Veredicto'], ['alberto', 'Plan', plan, 'El plan']])
     expect(salida('lucia').error).toBe(true)
+  })
+  test('devolver tiene tope: el paso anterior se rehace dos veces y la tercera devolución se rechaza; la cadena termina igual', async () => {
+    const { sb, carpeta, chat, tarjetas, decidir, motor } = await preparar()
+    sb.llamadasMCP('marce', [cadena()])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    const t = (await tarjetas())[0]
+    const devolver = { name: 'resultado_paso', arguments: { resultado: 'devolver', motivo: 'Falta saber cuántas consultas por día entran.' } }
+    // Alberto devuelve cada vez que le toca: el claude falso gasta sus llamadas una sola vez, así que se le vuelven a dejar
+    sb.llamadasMCP('alberto', [devolver])
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    const corrida = async () => motor.store.corrida(carpeta, (await tarjetas())[0].corrida)!
+    const intentosDe = async (paso: number) => motor.store.pasosDe((await corrida()).id).filter((p) => p.paso === paso)
+    for (const vuelta of [2, 3]) {
+      // cuando Lucía arranca su intento siguiente, Alberto ya entregó el anterior: se le deja la próxima devolución
+      expect(await esperar(async () => (await intentosDe(0)).length === vuelta, 30)).toBe(true)
+      sb.llamadasMCP('alberto', [devolver])
+    }
+    expect(await esperar(async () => (await corrida()).estado === 'terminada', 30)).toBe(true)
+    const pasos = motor.store.pasosDe((await corrida()).id)
+    expect(pasos.filter((p) => p.paso === 0).map((p) => p.intento)).toEqual([1, 2, 3])
+    expect(pasos.filter((p) => p.paso === 1).map((p) => [p.intento, p.estado, p.resultado?.tipo])).toEqual([[1, 'listo', 'devolver'], [2, 'listo', 'devolver'], [3, 'listo', undefined]])
+    const salidas = (sb.salidasMCP('alberto') as any[]).map((x) => String(x.result.content[0].text))
+    expect(salidas.length).toBe(3)
+    expect(salidas[2]).toContain('ya se rehízo 2 veces')
+    expect((sb.salidasMCP('alberto') as any[])[2].result.isError).toBe(true)
+  })
+
+  test('cortar en un paso con aprobación: espera a la persona y se corta recién cuando aprueba', async () => {
+    const { sb, b, carpeta, chat, tarjetas, decidir, motor } = await preparar()
+    const p = cadena().arguments.pasos as any[]
+    sb.llamadasMCP('marce', [cadena({ pasos: [{ ...p[0], aprobacion: true }, p[1]] })])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    let t = (await tarjetas())[0]
+    sb.llamadasMCP('lucia', [{ name: 'resultado_paso', arguments: { resultado: 'cortar', motivo: 'El negocio recibe dos consultas por semana: no justifica un bot.' } }])
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'te_espera', 30)).toBe(true)
+    t = (await tarjetas())[0]
+    expect(t).toMatchObject({ espera: 'aprobacion', pasoNombre: 'Validar si suma' })
+    expect(JSON.parse(String((sb.salidasMCP('lucia').at(-1) as any).result.content[0].text)).aviso).toContain('cuando la persona apruebe')
+    // todavía no se cortó: el paso espera con el corte anotado
+    expect(motor.store.corrida(carpeta, t.corrida)!.estado).toBe('esperando_aprobacion')
+    expect(motor.store.pasoVigente(t.corrida)).toMatchObject({ estado: 'esperando_aprobacion', resultado: { tipo: 'cortar' } })
+    expect((await decidir(t.id, 'aprobar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'cortada', 30)).toBe(true)
+    expect(motor.store.corrida(carpeta, t.corrida)!.estado).toBe('cortada')
+    expect(sb.llamadas.some((a) => a.includes('alberto'))).toBe(false)
+    expect(b.servicios.entregas.una(carpeta, t.entrega)?.estado).toBe('revisada')
+  })
+
+  test('cortar con aprobación, pero la persona pide cambios: el paso se rehace sin el corte y la cadena sigue', async () => {
+    const { sb, carpeta, chat, tarjetas, decidir, motor } = await preparar()
+    const p = cadena().arguments.pasos as any[]
+    sb.llamadasMCP('marce', [cadena({ pasos: [{ ...p[0], aprobacion: true }, p[1]] })])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    let t = (await tarjetas())[0]
+    sb.llamadasMCP('lucia', [{ name: 'resultado_paso', arguments: { resultado: 'cortar', motivo: 'El negocio recibe dos consultas por semana: no justifica un bot.' } }])
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'te_espera', 30)).toBe(true)
+    t = (await tarjetas())[0]
+    const primera = t.entrega
+    expect((await decidir(t.id, 'cambios', { nota: 'Son veinte por día, no dos por semana: mirá de nuevo.' })).status).toBe(200)
+    expect(await esperar(async () => { const x = (await tarjetas())[0]; return x?.estado === 'te_espera' && x.entrega !== primera }, 30)).toBe(true)
+    expect(motor.store.pasoVigente(t.corrida)).toMatchObject({ paso: 0, intento: 2, estado: 'esperando_aprobacion' })
+    expect(motor.store.pasoVigente(t.corrida)!.resultado).toBeUndefined()
+    expect((await decidir(t.id, 'aprobar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'hecha', 30)).toBe(true)
+    expect(motor.store.corrida(carpeta, t.corrida)!.estado).toBe('terminada')
+  })
+
+  test('guardar una cadena como flujo: la secretaría lee sus pasos, propone el flujo, se aplica y se puede correr', async () => {
+    const { sb, b, carpeta, chat, tarjetas, decidir, salida, motor } = await preparar()
+    b.servicios.oficinas.modificar((o) => { o.secretaria = { agente: 'lucia', activa: true, fuentes: [] } })
+    sb.llamadasMCP('marce', [cadena()])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    expect((await decidir((await tarjetas())[0].id, 'confirmar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'hecha', 30)).toBe(true)
+    const corrida = (await tarjetas())[0].corrida
+    const S2 = '22222222-2222-4222-8222-222222222222'
+    const pedido = 'guardá como flujo la cadena del bot, para repetirla con otros negocios'
+    // 1) mira los pasos de la cadena
+    sb.llamadasMCP('lucia', [{ name: 'ver_detalle', arguments: { tipo: 'cadena', id: String(corrida) } }])
+    await chat(`MCP_LLAMAR ${pedido}`, { agent: 'lucia', session: S2 })
+    const det = JSON.parse(salida('lucia').texto)
+    // 2) propone el flujo con esos mismos pasos (la aprobación tiene que venir explícita)
+    sb.llamadasMCP('lucia', [{ name: 'proponer_flujo', arguments: {
+      accion: 'crear', origen: 'guardá como flujo la cadena del bot',
+      datos: { nombre: 'Evaluar un bot', pasos: det.pasos.map((x: any) => ({ nombre: x.nombre, quien: x.quien, consigna: x.consigna, entrega: x.entrega, aprobacion: x.aprobacion })) },
+    } }])
+    await chat('MCP_LLAMAR dale', { agent: 'lucia', session: S2 })
+    expect(salida('lucia').error).toBe(false)
+    const cambios = (await llamar(b, 'GET', '/api/charlas/tarjetas', undefined, { session: S2 })).obj.cambios
+    expect(cambios).toHaveLength(1)
+    expect(cambios[0]).toMatchObject({ tipo: 'flujo', accion: 'crear', estado: 'lista' })
+    // hasta que la persona no la aplica, la oficina sigue igual
+    expect((OficinaStore.leer(carpeta).flujos ?? []).map((f) => f.id)).toEqual(['idea'])
+    const ap = await llamar(b, 'POST', '/api/creador/aplicar', { ids: [cambios[0].id] })
+    expect(ap.obj.resultados[0].ok).toBe(true)
+    const guardado = OficinaStore.leer(carpeta).flujos!.find((f) => f.nombre === 'Evaluar un bot')!
+    expect(guardado.id).not.toBe('cadena')
+    expect(guardado.pasos.map((x) => [x.quien, x.nombre, x.consigna, x.entrega, x.aprobacion])).toEqual([['lucia', 'Validar si suma', validar, 'Veredicto', false], ['alberto', 'Plan', plan, 'El plan', false]])
+    // y ya es un flujo de la oficina: se corre como cualquiera
+    const r = await llamar(b, 'POST', `/api/flujos/${guardado.id}/correr`, { nombre: 'Bot para la panadería' })
+    expect(r.status).toBe(200)
+    expect(await esperar(async () => motor.store.corrida(carpeta, r.obj.corrida.id)?.estado === 'terminada', 30)).toBe(true)
+    expect(motor.store.corrida(carpeta, r.obj.corrida.id)!.flujo).toBe(guardado.id)
   })
 })
