@@ -41,13 +41,18 @@
 .tb-pasos li { display: flex; align-items: center; gap: 8px; }
 .tb-paso-n { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--linea); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
 .tb-paso-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.tb-dif { margin: 8px 0 4px; padding: 8px 10px; border-radius: var(--r-control); background: var(--panel-2); border: 1px solid var(--linea); }
-.tb-dif > b { display: block; font-size: 12px; font-weight: 500; color: var(--suave); margin-bottom: 4px; }
-.tb-dif-fila { display: grid; grid-template-columns: 96px 1fr auto 1fr; gap: 6px; align-items: start; padding: 2px 0; font-size: 12px; }
-.tb-dif-etq { color: var(--suave); }
+/* «Qué cambia»: apilado según el ancho de la tarjeta, no de la pantalla (ver .tj-dif en tarjetas.css) */
+.tb-dif { container-type: inline-size; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--r-control); background: var(--panel-2); border: 1px solid var(--linea); display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
+.tb-dif > b { display: block; font-size: 12px; font-weight: 500; color: var(--suave); }
+.tb-dif-fila { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tb-dif-etq { color: var(--suave); font-size: 12px; font-weight: 600; }
 .tb-antes { color: var(--tenue); text-decoration: line-through; overflow-wrap: anywhere; }
 .tb-ahora { overflow-wrap: anywhere; }
-.tb-flecha { color: var(--tenue); }
+.tb-flecha { display: none; }
+@container (min-width: 600px) {
+  .tb-dif-fila { display: grid; grid-template-columns: 110px 1fr auto 1fr; gap: 8px; align-items: start; }
+  .tb-flecha { display: inline; color: var(--tenue); }
+}
 .tb-faltan { margin: 8px 0 4px; padding: 8px 10px; border-radius: var(--r-control); border: 1px solid var(--aviso); color: var(--texto); font-size: 12px; }
 .tb-faltan > b { color: var(--aviso); font-weight: 600; }
 .tb-faltan ul { margin: 3px 0 0; padding-left: 16px; }
@@ -78,8 +83,6 @@
   .creador { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 40%) minmax(0, 1fr); overflow-y: auto; }
   .creador-chat { border-right: 0; border-bottom: 1px solid var(--linea); }
   .tb-fila { grid-template-columns: 1fr; gap: 0; }
-  .tb-dif-fila { grid-template-columns: 1fr; }
-  .tb-flecha { display: none; }
 }
 
 /* tarjeta que propuso la secretaría en una charla (docs/plan-secretaria-creadora.md) */
