@@ -130,7 +130,7 @@ export const herramientasMCP = ['mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__
 /** Pasar trabajo a un colega, preguntarle a la persona (delegar.ts) y arrancar o destrabar flujos (charla-flujos.ts): el
  *  servidor solo las ofrece en una charla con la persona (y `delegar` al coordinador en sus corridas), pero van permitidas
  *  siempre para que no pidan permiso. */
-export const herramientasDelegar = ['mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho']
+export const herramientasDelegar = ['mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__armar_cadena', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__resultado_paso']
 /** Variable de entorno con el token del servidor MCP (así no aparece en los argumentos del proceso). */
 export const variableTokenMCP = 'HQ_MCP_TOKEN'
 /** Lo que un agente puede pedir en un chat (además de lo que ya tiene): comandos y escribir archivos. */

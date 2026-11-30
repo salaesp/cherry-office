@@ -19,8 +19,10 @@ App.Flujos = (function () {
 
   var ESTADO_CORRIDA = {
     en_curso: ['En curso', 'info'], esperando_aprobacion: ['Espera tu OK', 'aviso'], esperando_persona: ['Te toca', 'aviso'],
-    trabada: ['Trabada', 'error'], terminada: ['Terminó', 'ok'], cancelada: ['Cancelada', '']
+    trabada: ['Trabada', 'error'], terminada: ['Terminó', 'ok'], cancelada: ['Cancelada', ''], cortada: ['Se cortó', '']
   };
+  /* terminó, la cancelaste o un paso la cortó: ya no se mueve */
+  function estaCerrada(c) { return c.estado === 'terminada' || c.estado === 'cancelada' || c.estado === 'cortada'; }
   var ESTADO_PASO = {
     pendiente: 'Por empezar', corriendo: 'En marcha', esperando_aprobacion: 'Espera tu aprobación', esperando_persona: 'Te toca',
     listo: 'Listo', error: 'Trabado', saltado: 'Saltado', cancelado: 'Cancelado'
@@ -128,8 +130,8 @@ App.Flujos = (function () {
 
   function fila(c) {
     var toca = c.estado === 'esperando_persona' || c.estado === 'trabada';
-    var cerrada = c.estado === 'terminada' || c.estado === 'cancelada';
-    var paso = cerrada ? (c.estado === 'terminada' ? 'Completo' : 'Cancelada') : (c.pasoNombre || 'Paso ' + ((c.paso | 0) + 1)) + (c.total ? ' (' + ((c.paso | 0) + 1) + ' de ' + c.total + ')' : '');
+    var cerrada = estaCerrada(c);
+    var paso = cerrada ? (c.estado === 'terminada' ? 'Completo' : c.estado === 'cortada' ? 'Hasta «' + (c.pasoNombre || 'paso ' + ((c.paso | 0) + 1)) + '»' : 'Cancelada') : (c.pasoNombre || 'Paso ' + ((c.paso | 0) + 1)) + (c.total ? ' (' + ((c.paso | 0) + 1) + ' de ' + c.total + ')' : '');
     /* una sola bajada: flujo · paso · quién · cuándo */
     var sub = (c.flujoNombre || c.flujo) + ' · ' + paso + (cerrada || !c.quien ? '' : ' · ' + (nombreQuien(c.quien) || 'Sin asignar')) + ' · ' + App.hace(c.actualizada);
     return h('button.corrida-fila' + (toca ? '.nueva' : ''), { onclick: function () { verCorrida(c.id); } },
@@ -195,7 +197,7 @@ App.Flujos = (function () {
     var volverLista = volverTrabajo();
     var sub = (c.flujoNombre || c.flujo) + ' · ' + App.hace(c.creada);
     App.add(App.vaciar(der), cabecera(c.nombre, sub, volverLista), h('div.der-cuerpo', cuerpo), pie);
-    var abiertaC = c.estado !== 'terminada' && c.estado !== 'cancelada';
+    var abiertaC = !estaCerrada(c);
     var meta = h('div.entrega-meta', insigniaCorrida(c.estado));
     App.add(cuerpo, meta);
     if (c.contexto) {
@@ -213,10 +215,10 @@ App.Flujos = (function () {
   }
 
   function pasoItem(c, p, i) {
-    var def = p.def || {}, ult = ultimoIntento(p), cerrada = c.estado === 'terminada' || c.estado === 'cancelada';
+    var def = p.def || {}, ult = ultimoIntento(p), cerrada = estaCerrada(c);
     var cls = ['paso'];
     var est = ult ? ult.estado : '';
-    if (i < c.paso || (c.estado === 'terminada')) cls.push('hecho');
+    if (i < c.paso || (c.estado === 'terminada') || (c.estado === 'cortada' && i === c.paso)) cls.push('hecho');
     else if (i === c.paso && !cerrada) {
       cls.push('actual');
       if (est === 'esperando_aprobacion') cls.push('espera');
@@ -259,6 +261,8 @@ App.Flujos = (function () {
         }
         if (it.consultas && it.consultas.length) lista.appendChild(consultasIntento(it.consultas));
         if (it.nota) lista.appendChild(h('div.paso-nota', it.nota));
+        /* lo que decidió el agente del paso: cortar la corrida o devolverla a un paso anterior */
+        if (it.resultado && it.estado === 'listo') lista.appendChild(h('div.paso-nota', (it.resultado.tipo === 'cortar' ? 'Cortó la corrida acá: ' : 'Lo devolvió al paso ' + ((it.resultado.a | 0) + 1) + ': ') + it.resultado.motivo));
       });
       cuerpo.appendChild(lista);
     }

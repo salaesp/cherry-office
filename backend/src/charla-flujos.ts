@@ -11,14 +11,18 @@
 //   (`novedad`). Al terminar o trabarse, lo mismo.
 // - `aprobar_paso`, `pedir_cambios` y `paso_hecho` solo existen en la charla con la persona (nunca en revisiones de fuentes
 //   ni corriendo solos) y solo actúan si hay una sola corrida que encaja; si hay más, devuelven la lista para preguntar.
+// - Cadena de una vez (`armar_cadena`): cuando el pedido necesita a varios, uno detrás del otro, y ningún flujo encaja, el
+//   agente propone los pasos ahí mismo. Es siempre una propuesta; al confirmarla corre con el motor de flujos (la definición
+//   viaja en la tarjeta y en la corrida, con id de flujo `cadena`) y no queda guardada en la oficina. Guardarla como flujo
+//   es un cambio de la oficina: lo propone la secretaría (ver_oficina le muestra las cadenas que corrieron).
 import { normalizar, mcpDe, sanear } from './consultas.js'
-import { corridasAbiertas, resumenPaso, type Corrida } from './corridas-store.js'
+import { corridasAbiertas, idCadena, resumenPaso, type Corrida } from './corridas-store.js'
 import { Delegaciones, delegacionesDe, leerCuando, type Tarjeta } from './delegar.js'
 import { ErrorAPI } from './errores.js'
 import { motorDe } from './flujos.js'
 import { esObjeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
-import type { FlujoDef } from './modelo-flujos.js'
+import { ValidarFlujos, decodificarFlujo, flujoDesde, flujoJSON, type FlujoDef } from './modelo-flujos.js'
 import { MotorFlujos } from './motor-flujos.js'
 import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
@@ -32,11 +36,19 @@ export const LimitesFlujosCharla = {
   maxAcciones: 2,
   maxPorQue: 300,
   maxDato: 500,
+  maxCadenas: 1,
+  minPasosCadena: 2,
+  maxPasosCadena: 6,
+  /** Como en delegar: quien hace el paso no vio la charla. */
+  minConsignaPaso: 40,
 }
 const L = LimitesFlujosCharla
 
 /** Estados de la tarjeta de flujo que esperan a la persona. */
 export const esperanPersonaFlujo = ['propuesta', 'te_espera']
+
+/** Nombre del «flujo» de una cadena de una vez (lo que se ve donde las demás corridas muestran su flujo). */
+export const nombreCadena = 'Cadena de una vez'
 
 // MARK: - lógica pura
 
@@ -91,7 +103,17 @@ export function instruccionesFlujos(o: Oficina, a: AgenteDef): string | undefine
       if (datos) l.push(`  Necesita: ${datos}`)
     }
   }
-  void a
+  if (o.agentes.some((x) => x.id !== a.id)) {
+    l.push(
+      '', '### Cadena de una vez',
+      `Si lo que pide ${persona} necesita a varios, uno detrás del otro (uno valida, otro saca los costos, otro arma el plan), y ningún flujo encaja: no le devuelvas la pelota («¿se lo paso a…?», «eso le toca a…») ni delegues un pedazo suelto. Proponé la cadena completa con armar_cadena.`,
+      `- ${persona} la confirma una sola vez y corre sola: cada paso recibe lo que entregó el anterior y lo último vuelve a esta charla.`,
+      '- Cualquier paso puede cortarla («no tiene sentido seguir») o devolverla al anterior. Por eso, poné primero el paso que puede decir que no: validar antes de trabajar.',
+      `- Vos podés ser uno de los pasos. ${persona} también («persona»), si hay algo que solo puede hacer o decidir.`,
+      '- Cada consigna tiene que entenderse sola: quien hace el paso no vio esta charla, solo el contexto y lo que entregó el paso anterior.',
+      '- Es de una vez: no queda guardada como flujo de la oficina.',
+    )
+  }
   return l.join('\n')
 }
 
@@ -121,10 +143,12 @@ export class FlujosCharla {
   }
 
   /** Registra el arranque: directo (espera la ventana o `cuando`) o propuesta. */
-  arrancar(act: OficinaActiva, de: AgenteDef, sid: string, p: { flujo: FlujoDef; nombre: string; contexto: string; datos: Record<string, string>; porQue: string; directo: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] } }): Tarjeta {
+  arrancar(act: OficinaActiva, de: AgenteDef, sid: string, p: { flujo: FlujoDef; nombre: string; contexto: string; datos: Record<string, string>; porQue: string; directo: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] }; cadena?: boolean }): Tarjeta {
     const datos: Obj = {
       flujo: p.flujo.id, flujoNombre: p.flujo.nombre, nombre: p.nombre, contexto: p.contexto, datos: p.datos, por_que: p.porQue,
       pasos: p.flujo.pasos.map((x) => x.nombre), ...(p.cuando ? { cuando: p.cuando } : {}), ...(p.citas ? { citado: p.citas.texto, compartido: p.citas.compartido } : {}),
+      // una cadena de una vez lleva su definición (no está en la oficina) y quién hace cada paso, para mostrarlo
+      ...(p.cadena ? { cadena: true, def: flujoJSON(p.flujo), quienes: p.flujo.pasos.map((x) => x.quien) } : {}),
     }
     const base = { oficina: act.carpeta, agente: de.id, sid, turno: this.d.turno(sid), tipo: 'flujo' as const }
     if (!p.directo) return this.d.store.crear({ ...base, estado: 'propuesta', datos })
@@ -163,10 +187,17 @@ export class FlujosCharla {
     if (!t || t.tipo !== 'flujo' || (t.estado !== 'esperando' && t.estado !== 'programada')) return t
     const act = this.s.oficinas.activa()
     if (!act || act.carpeta !== t.oficina) return t   // al abrir la oficina se retoma
-    const f = act.oficina.flujos?.find((x) => x.id === t.datos.flujo)
     const falla = (error: string) => { this.d.store.poner(id, { estado: 'fallida', datos: { ...t.datos, error } }); return this.d.store.una(id) }
-    if (!f) return falla('Ese flujo ya no existe.')
-    if (!f.activo) return falla('Ese flujo está pausado.')
+    let f: FlujoDef | undefined
+    if (t.datos.cadena === true) {
+      try { f = decodificarFlujo(t.datos.def); ValidarFlujos.validarFlujo(f) } catch { return falla('No pude leer los pasos de la cadena.') }
+      const falta = f.pasos.find((x) => x.quien !== 'persona' && !act.oficina.agentes.some((a) => a.id === x.quien))
+      if (falta) return falla(`${falta.quien} ya no está en la oficina.`)
+    } else {
+      f = act.oficina.flujos?.find((x) => x.id === t.datos.flujo)
+      if (!f) return falla('Ese flujo ya no existe.')
+      if (!f.activo) return falla('Ese flujo está pausado.')
+    }
     const datos = esObjeto(t.datos.datos) ? Object.fromEntries(Object.entries(t.datos.datos).map(([k, v]) => [k, String(v)])) : {}
     const citado = typeof t.datos.citado === 'string' ? `\n\n${t.datos.citado}` : ''
     const contexto = prefijo(contextoCorrida(String(t.datos.contexto ?? ''), datos) + citado, MotorFlujos.maxContexto)
@@ -228,6 +259,14 @@ export class FlujosCharla {
         // el motor ya avisa que terminó
         this.d.novedad(this.d.store.una(t.id)!, `«${nombre}» (flujo ${String(t.datos.flujoNombre)}) terminó: lo último está en la bandeja.`, false)
         return
+      case 'cortada': {
+        if (t.estado === 'cortada') return
+        const motivo = p?.resultado?.motivo ?? ''
+        this.d.store.poner(t.id, { estado: 'cortada', datos: { ...base, motivo: prefijo(motivo, 600) } })
+        // el motor ya avisa que se cortó
+        this.d.novedad(this.d.store.una(t.id)!, `«${nombre}» se cortó en «${r.nombre}»: ${quien(r.quien)} decidió no seguir${motivo ? ` (${prefijo(motivo, 300)})` : ''}. Los pasos que faltaban no se hicieron.`, false)
+        return
+      }
       case 'trabada': {
         if (t.estado === 'trabada') return
         const motivo = p?.nota ?? 'un paso falló'
@@ -344,6 +383,34 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
       },
     },
     {
+      name: 'armar_cadena',
+      description: `Propone una cadena de una vez: varios pasos, cada uno a cargo de alguien del equipo (o de la persona), que corren uno detrás del otro; cada paso recibe lo que entregó el anterior y cualquiera puede cortarla o devolverla. Para pedidos que necesitan a varios y no encajan en ningún flujo. Queda como propuesta: la persona la confirma una vez. De ${L.minPasosCadena} a ${L.maxPasosCadena} pasos; máximo ${L.maxCadenas} por mensaje.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          nombre: { type: 'string', description: `nombre corto de la cadena (máximo ${MotorFlujos.maxNombre} caracteres), p. ej. «Bot de WhatsApp para el negocio»` },
+          por_que: { type: 'string', description: 'en una línea, por qué hacen falta estos pasos y en este orden (lo ve la persona en la tarjeta)' },
+          contexto: { type: 'string', description: 'qué se pide, para qué y con qué datos: lo leen todos los pasos, que no vieron la charla' },
+          pasos: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                quien: { type: 'string', description: 'id o nombre de quien lo hace (podés ser vos), o "persona"' },
+                nombre: { type: 'string', description: 'nombre corto del paso, p. ej. «Validar si suma»' },
+                consigna: { type: 'string', description: 'qué tiene que hacer, completa: no vio la charla. Si es un paso que valida, decí con qué criterio corta' },
+                entrega: { type: 'string', description: 'qué deja este paso para el siguiente, en una línea' },
+                aprobacion: { type: 'boolean', description: 'true si la persona tiene que aprobar lo que entrega este paso antes de seguir (por defecto, no)' },
+              },
+              required: ['quien', 'nombre', 'consigna', 'entrega'],
+            },
+          },
+          citas: { type: 'array', items: { type: 'number' }, description: `opcional: mensajes de WhatsApp que la cadena necesita, por su N de [wa:N] (hasta ${Delegaciones.maxCitas})` },
+        },
+        required: ['nombre', 'contexto', 'pasos'],
+      },
+    },
+    {
       name: 'aprobar_paso',
       description: 'Aprueba lo que entregó el paso de un flujo que espera la aprobación de la persona. Solo si ella te lo pide en este mensaje.',
       inputSchema: { type: 'object', properties: { corrida: { type: 'number', description: 'n.º de corrida (opcional si hay una sola esperando)' } } },
@@ -371,6 +438,7 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     switch (nombre) {
       case 'en_curso': return this.enCurso()
       case 'arrancar_flujo': return this.arrancar(a)
+      case 'armar_cadena': return this.cadena(a)
       case 'aprobar_paso': return this.accion('aprobar', a)
       case 'pedir_cambios': return this.accion('cambios', a)
       case 'paso_hecho': return this.accion('hecho', a)
@@ -459,6 +527,54 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
       ? (a.modo === 'directo' ? `Quedó como propuesta porque ${jefe} no nombró el flujo: lo confirma o lo descarta.` : `Quedó como propuesta: ${jefe} la confirma o la descarta.`)
       : cuando ? `Queda programado para el ${cuando.fecha.split('-').reverse().join('/')} a las ${formatearHora(cuando.hora, this.s.config.formatoHora)}.` : `Arranca en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).`
     return MCPResultados.ok(JSON.stringify({ ok: true, tarjeta: t.id, flujo: f.id, estado: t.estado, aviso }))
+  }
+
+  /** armar_cadena: valida los pasos y deja la propuesta. */
+  private cadena(a: Obj): MCPResultado {
+    const act = this.activa()
+    if (!act) return MCPResultados.error('La oficina ya no está abierta.')
+    const o = act.oficina
+    const de = o.agentes.find((x) => x.id === this.identidad.agente)
+    if (!de) return MCPResultados.error('No te encuentro en la oficina.')
+    const nombre = texto(a.nombre).replace(/\s+/g, ' ')
+    const contexto = texto(a.contexto)
+    if (nombre === '' || contexto === '') return MCPResultados.error('Faltan «nombre» y «contexto».')
+    if (largo(nombre) > MotorFlujos.maxNombre) return MCPResultados.error(`El nombre es demasiado largo (máximo ${MotorFlujos.maxNombre} caracteres).`)
+    const crudos = Array.isArray(a.pasos) ? a.pasos : []
+    if (crudos.length < L.minPasosCadena || crudos.length > L.maxPasosCadena) {
+      return MCPResultados.error(`Una cadena tiene de ${L.minPasosCadena} a ${L.maxPasosCadena} pasos. Si es un solo paso para un colega, usá delegar.`)
+    }
+    const equipo = o.agentes.map((x) => `${x.id} (${x.nombre})`).join(', ')
+    const duenio = normalizar(o.duenio)
+    const pasos: Obj[] = []
+    for (const [i, x] of crudos.entries()) {
+      if (!esObjeto(x)) return MCPResultados.error('Cada paso tiene que ser un objeto.')
+      const q = texto(x.quien)
+      const n = normalizar(q)
+      const ag = o.agentes.find((y) => y.id === q) ?? o.agentes.find((y) => normalizar(y.nombre) === n)
+      const quien = ag ? ag.id : n === 'persona' || (duenio !== '' && n === duenio) ? 'persona' : undefined
+      if (quien === undefined) return MCPResultados.error(`Paso ${i + 1}: no hay nadie «${q}» en la oficina. Equipo: ${equipo}; o "persona".`)
+      const consigna = texto(x.consigna)
+      if (quien !== 'persona' && largo(consigna) < L.minConsignaPaso) return MCPResultados.error(`Paso ${i + 1}: la consigna es muy corta. Quien lo hace no vio la charla: decile qué hacer y con qué criterio.`)
+      pasos.push({ quien, nombre: texto(x.nombre).replace(/\s+/g, ' '), consigna, entrega: texto(x.entrega), aprobacion: x.aprobacion === true })
+    }
+    if (pasos.every((x) => x.quien === pasos[0]!.quien)) return MCPResultados.error('Todos los pasos son de la misma persona: eso no es una cadena. Hacelo vos o usá delegar.')
+    let def: FlujoDef
+    try {
+      def = flujoDesde({ id: idCadena, nombre: nombreCadena, pasos }, new Set())
+    } catch (e) {
+      return MCPResultados.error(e instanceof ErrorAPI ? e.mensaje : 'Los pasos no son válidos.')
+    }
+    const citas = this.d.citas(o, de, a.citas)
+    if (typeof citas === 'string') return MCPResultados.error(citas)
+    if (largo(contexto + (citas ? `\n\n${citas.texto}` : '')) > MotorFlujos.maxContexto) return MCPResultados.error(`El contexto es demasiado largo (máximo ${MotorFlujos.maxContexto} caracteres).`)
+    const tokens = mcpDe(this.s)?.tokens
+    if (!tokens || !tokens.tomar(this.token, 'armar_cadena', L.maxCadenas)) return MCPResultados.error('Ya propusiste una cadena en este mensaje.')
+    const t = this.fc.arrancar(act, de, this.identidad.sid, {
+      flujo: def, nombre, contexto, datos: {}, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo: false, cadena: true, ...(citas ? { citas } : {}),
+    })
+    const jefe = o.duenio.trim() || 'la persona'
+    return MCPResultados.ok(JSON.stringify({ ok: true, tarjeta: t.id, estado: t.estado, aviso: `Quedó como propuesta: ${jefe} la confirma o la descarta. En tu respuesta contale en una línea qué pasos son y quién hace cada uno; no hagas vos ningún paso todavía.` }))
   }
 
   /** aprobar_paso / pedir_cambios / paso_hecho: sobre la única corrida que encaja (o la indicada). */

@@ -11,9 +11,10 @@
 // última entrega como contexto y sus archivos como adjuntos. Cancelada o trabada no sigue; si el otro está pausado o ya no
 // existe, deja un aviso. Se valida que exista, que no sea el mismo y que no haya círculos.
 import './coordinador.js'
-import { consultasDe } from './consultas.js'
+import { consultasDe, mcpDe, sanear } from './consultas.js'
+import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
 import {
-  CorridasStore, corridaJSON, corridasAbiertas, pasoJSON, resumenPaso, type Corrida,
+  CorridasStore, corridaJSON, corridasAbiertas, corridasCerradas, idCadena, pasoJSON, resumenPaso, type Corrida,
 } from './corridas-store.js'
 import { Adjuntos } from './adjuntos.js'
 import { BorradorFlujo } from './borrador-flujo.js'
@@ -36,7 +37,7 @@ export const maxBody = 200_000
 export const maxArchivos = 10
 /** Un archivo de 25 MB en base64 pesa 4/3; el resto es la nota y el armazón. */
 export const maxBodyHecho = (Math.floor((MotorFlujos.maxArchivo * 4) / 3) + 1000) * maxArchivos + 100_000
-const ocupados = new Set(['corridas', 'borrador'])
+const ocupados = new Set(['corridas', 'borrador', idCadena])
 
 /** Como `Int64(String)` de Swift: signo opcional y solo dígitos. */
 function entero(t: string): number | undefined {
@@ -139,7 +140,7 @@ export class FlujosRouter implements SubRouter {
     let estados: string[] | undefined
     switch (filtro('estado') ?? 'abiertas') {
       case 'abiertas': estados = corridasAbiertas; break
-      case 'terminadas': estados = ['terminada', 'cancelada']; break
+      case 'terminadas': estados = corridasCerradas; break
       case 'todas': estados = undefined; break
       default: throw new ErrorAPI(400, '«estado» tiene que ser abiertas, terminadas o todas.')
     }
@@ -359,6 +360,36 @@ function idCorrida(s: string): number {
   return n
 }
 
+// MARK: - herramienta del agente de un paso
+
+/** `resultado_paso`: solo para el agente que está corriendo un paso de un flujo (su ejecución tiene id de tarea `flujo:…`). */
+class HerramientasPaso implements MCPHerramientas {
+  constructor(private readonly motor: MotorFlujos, private readonly identidad: IdentidadMCP, private readonly tarea: string) {}
+
+  readonly definiciones: Obj[] = [{
+    name: 'resultado_paso',
+    description: 'Solo si este paso del flujo NO tiene que seguir como siempre. "cortar": con lo que viste no tiene sentido seguir, la corrida termina acá y los pasos que faltan no se hacen. "devolver": lo que recibiste de un paso anterior no alcanza; ese paso se rehace con tu nota y después vuelve a vos. Se aplica cuando entregás. Si todo está bien, no la llames: la corrida sigue sola.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resultado: { type: 'string', enum: ['cortar', 'devolver'] },
+        motivo: { type: 'string', description: 'por qué, en una o dos oraciones: lo lee la persona (y, si devolvés, el colega que lo rehace)' },
+        paso: { type: 'number', description: 'solo con "devolver": número del paso anterior que se rehace (por defecto, el inmediato anterior)' },
+      },
+      required: ['resultado', 'motivo'],
+    },
+  }]
+
+  async llamar(nombre: string, a: Obj): Promise<MCPResultado | undefined> {
+    if (nombre !== 'resultado_paso') return undefined
+    const r = this.motor.resultadoPaso(this.identidad.oficina, this.tarea, {
+      tipo: typeof a.resultado === 'string' ? a.resultado : '', motivo: sanear(typeof a.motivo === 'string' ? a.motivo : ''),
+      ...(typeof a.paso === 'number' ? { paso: a.paso } : {}),
+    })
+    return 'error' in r ? MCPResultados.error(r.error) : MCPResultados.ok(JSON.stringify({ ok: true, aviso: r.aviso }))
+  }
+}
+
 // MARK: - módulo
 
 /** El motor de flujos (undefined hasta que se instala el módulo). */
@@ -384,6 +415,12 @@ export function instalar(s: Servicios) {
   const prog = programadorDe(s)
   prog?.alTerminar((ej) => motor.alTerminar(ej))
   prog?.alEntregar((e, ej) => motor.alEntregar(e, ej))
+
+  mcpDe(s)?.registrarHerramientas((_s, _token, identidad) => {
+    if (identidad.interactivo) return undefined
+    const tarea = programadorDe(s)?.ejecuciones.porSid(identidad.sid)?.tarea
+    return tarea !== undefined && Programador.deFlujo(tarea) ? new HerramientasPaso(motor, identidad, tarea) : undefined
+  })
 
   s.alArrancar.push(() => motor.preparar())
   s.alCerrar.unshift(() => motor.detener())

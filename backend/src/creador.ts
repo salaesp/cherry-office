@@ -6,13 +6,14 @@ import { tiposTarjeta } from './actividad.js'
 import { cambiosAgenteDesde, conectoresValidos, contratar, despedir, detalleAgente, editarAgente, nuevoAgenteDesde, ahoraISO } from './agentes.js'
 import { catalogoDe, disponible } from './conectores.js'
 import { mcpDe, normalizar, sanear } from './consultas.js'
+import { idCadena, type CorridasStore } from './corridas-store.js'
 import { iso } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import { jsonCompacto } from './json-swift.js'
 import { esObjeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
 import {
-  LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, reglaDesde, type PasoFlujo,
+  LecturaAPI, ValidarFlujos, ValidarReglas, decodificarFlujo, flujoDesde, flujoJSON, reglaDesde, type PasoFlujo,
 } from './modelo-flujos.js'
 import { OficinaStore, ValidarAgenteExtra, type ConectorAsignado, type Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
@@ -1087,17 +1088,17 @@ export class HerramientasCreador implements MCPHerramientas {
     return [
       {
         name: 'ver_oficina',
-        description: 'Resumen de la oficina (departamentos, agentes, reglas, flujos, tareas) y de las tarjetas que ya armaste. Miralo antes de proponer cambios.',
+        description: 'Resumen de la oficina (departamentos, agentes, reglas, flujos, tareas), de las tarjetas que ya armaste y, si hubo, de las últimas cadenas de una vez que corrieron (pasos armados en una charla, que no quedaron guardados). Miralo antes de proponer cambios.',
         inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'ver_detalle',
-        description: 'La definición completa de algo que ya existe en la oficina: un agente (con sus instrucciones, límites y conectores con sus herramientas), un flujo (con todos los datos de cada paso), una tarea, una regla o un departamento. Miralo antes de modificarlo: al modificar, las listas (límites, conectores, pasos, chips) se reemplazan enteras, así que para sumar algo mandá lo que ya tiene más lo nuevo.',
+        description: 'La definición completa de algo que ya existe en la oficina: un agente (con sus instrucciones, límites y conectores con sus herramientas), un flujo (con todos los datos de cada paso), una tarea, una regla o un departamento. También una cadena de una vez que ya corrió (tipo "cadena", id = su número de corrida): si la persona pide guardarla para repetirla, proponé un flujo nuevo con esos pasos (proponer_flujo, accion crear) y un nombre propio. Miralo antes de modificarlo: al modificar, las listas (límites, conectores, pasos, chips) se reemplazan enteras, así que para sumar algo mandá lo que ya tiene más lo nuevo.',
         inputSchema: {
           type: 'object',
           properties: {
-            tipo: { type: 'string', enum: ['agente', 'departamento', 'flujo', 'regla', 'tarea'] },
-            id: { type: 'string', description: 'el id (miralo con ver_oficina)' },
+            tipo: { type: 'string', enum: ['agente', 'departamento', 'flujo', 'regla', 'tarea', 'cadena'] },
+            id: { type: 'string', description: 'el id (miralo con ver_oficina); para una cadena, su número de corrida' },
           },
           required: ['tipo', 'id'],
         },
@@ -1162,12 +1163,44 @@ export class HerramientasCreador implements MCPHerramientas {
     let o: Oficina
     try { o = OficinaStore.leer(this.identidad.oficina) } catch { return MCPResultados.error('No pude leer la oficina.') }
     const ts = creadorDe(this.s).tarjetas.lista(this.identidad.oficina)
-    return MCPResultados.ok(sanear(Creador.json(Creador.resumenOficina(o, ts))))
+    const r = Creador.resumenOficina(o, ts)
+    const cadenas = this.cadenas()
+    if (cadenas.length > 0) r.cadenas = cadenas
+    return MCPResultados.ok(sanear(Creador.json(r)))
+  }
+
+  /** Las últimas cadenas de una vez que corrieron (charla-flujos.ts): no son flujos de la oficina, pero la persona puede
+   *  pedir que una quede guardada como flujo. `corrida` es el id para ver_detalle (tipo "cadena"). */
+  private cadenas(): Obj[] {
+    const store = this.s.huecos.corridasStore as CorridasStore | undefined
+    if (!store) return []
+    return store.corridas(this.identidad.oficina, { flujo: idCadena, limite: HerramientasCreador.maxCadenas }).map((c) => {
+      const pasos = (() => { try { return decodificarFlujo(JSON.parse(c.definicion)).pasos } catch { return [] } })()
+      return { corrida: c.id, nombre: c.nombre, estado: c.estado, creada: iso(c.creada), pasos: pasos.map((p) => ({ nombre: p.nombre, quien: p.quien })) }
+    })
+  }
+  static readonly maxCadenas = 8
+
+  /** Los pasos completos de una cadena que corrió, listos para proponerla como flujo (sin el id `cadena` ni su nombre genérico). */
+  private detalleCadena(id: string): Obj | undefined {
+    const store = this.s.huecos.corridasStore as CorridasStore | undefined
+    const c = /^\d+$/.test(id) ? store?.corrida(this.identidad.oficina, Number(id)) : undefined
+    if (!c || c.flujo !== idCadena) return undefined
+    try {
+      const def = decodificarFlujo(JSON.parse(c.definicion))
+      return { corrida: c.id, nombre: c.nombre, estado: c.estado, contexto: c.contexto, pasos: flujoJSON(def).pasos }
+    } catch {
+      return undefined
+    }
   }
 
   private verDetalle(args: Obj): MCPResultado {
     const tipo = Creador.texto(args.tipo), id = Creador.texto(args.id)
     if (tipo === undefined || id === undefined) return MCPResultados.error('Faltan «tipo» e «id».')
+    if (tipo === 'cadena') {
+      const c = this.detalleCadena(id)
+      return c ? MCPResultados.ok(sanear(Creador.json(c))) : MCPResultados.error(`No hay una cadena con el número «${sanear(id)}»: miralas con ver_oficina.`)
+    }
     const d = Creador.detalle(this.s, this.identidad.oficina, tipo, id)
     if (!d) return MCPResultados.error(`No hay ${tipo === 'tarea' || tipo === 'regla' ? 'una' : 'un'} ${sanear(tipo)} con el id «${sanear(id)}»: miralo con ver_oficina.`)
     return MCPResultados.ok(sanear(Creador.json(d)))
