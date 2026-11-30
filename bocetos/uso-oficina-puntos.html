@@ -1,0 +1,140 @@
+<title>Puntos de la oficina en el medidor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: el medidor de uso de Claude (oficina/ui/uso.js) con lo que se lleva la oficina en PUNTOS del plan, no solo en
+   dólares. Izquierda, cómo se ve hoy; al medio, la propuesta; a la derecha, el desglose por agente. Los números son los de
+   la prueba de calibración (9 chats con Opus, US$ 9,38 → 12 puntos de las 5 horas); la tasa sale de una sola medición, por
+   eso todo lo que viene de ella lleva «≈». Mismos colores que la app (oficina/ui/estilo.css). */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --peligro: #b3362c; --ok: #3b7a4b; --aviso: #a46a12; --oficina: #2d7f86; --oficina-suave: #e3f1f2;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --radio: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --oficina: #6cc3ca; --oficina-suave: #1c3133;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; margin: 0; padding: 24px 16px 40px; }
+h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.01em; }
+.intro { color: var(--suave); max-width: 760px; margin: 0 0 22px; }
+.tablero { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.col { width: 270px; }
+.rotulo { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 8px 2px; }
+.rotulo b { color: var(--oficina); font-weight: 600; }
+
+/* el popover, igual que .uso-pop de la app */
+.pop { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); width: 270px; padding: 12px 14px; }
+.tit { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.tit b { font-size: 13px; }
+.tit span { color: var(--tenue); font-size: 12px; }
+.fila { margin-top: 12px; }
+.cab { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--suave); margin-bottom: 5px; }
+.cab b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cab b.cerca { color: var(--aviso); }
+.barra { height: 6px; border-radius: 3px; background: var(--linea); overflow: hidden; display: flex; }
+.barra i { display: block; height: 100%; background: var(--ok); }
+.barra.cerca i { background: var(--aviso); }
+.barra i.of { background: var(--oficina); }          /* la parte de la oficina, dentro de lo usado */
+.nota { font-size: 12px; color: var(--tenue); margin-top: 4px; }
+.nota.of { color: var(--suave); display: flex; align-items: center; gap: 6px; }
+.nota.of::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--oficina); flex: none; }
+.nota.of b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
+.btn { margin-top: 12px; width: 100%; border: 1px solid var(--linea-fuerte); background: var(--panel-2); color: var(--texto); border-radius: 7px; padding: 6px 10px; font: inherit; text-align: center; }
+.pie { font-size: 11.5px; color: var(--tenue); margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--linea); }
+
+/* desglose */
+.tabs { display: flex; gap: 6px; margin: 8px 0 4px; }
+.tabs span { padding: 3px 9px; border-radius: 12px; font-size: 12px; color: var(--suave); border: 1px solid var(--linea); }
+.tabs span.on { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.total { margin: 10px 0 2px; display: flex; align-items: baseline; gap: 6px; }
+.total b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.total span { color: var(--suave); }
+.ag { margin-top: 10px; }
+.ag .cab { margin-bottom: 4px; }
+.ag .cab em { font-style: normal; color: var(--tenue); font-size: 12px; margin-left: 6px; }
+.ag .barra i { background: var(--oficina); }
+
+.leyenda { max-width: 760px; margin: 26px 0 0; color: var(--suave); }
+.leyenda li { margin: 4px 0; }
+</style>
+
+<h1>Cuánto se lleva la oficina del plan</h1>
+<p class="intro">El medidor ya muestra el porcentaje de tu cuenta (todas tus computadoras juntas). La propuesta le agrega, dentro de lo usado, <b>la parte que se llevó esta oficina</b>, en puntos y no solo en dólares. Ejemplo con los números de la prueba de calibración.</p>
+
+<div class="tablero">
+
+  <div class="col">
+    <p class="rotulo">Hoy</p>
+    <div class="pop">
+      <div class="tit"><b>Uso de Claude</b></div>
+      <div class="fila">
+        <div class="cab"><span>Ventana de 5 horas</span><b class="cerca">74%</b></div>
+        <div class="barra cerca"><i style="width:74%"></i></div>
+        <div class="nota">Vuelve a cero hoy a las 21:40</div>
+        <div class="nota">De esta oficina: ≈ US$ 9,38</div>
+      </div>
+      <div class="fila">
+        <div class="cab"><span>Semana</span><b class="cerca">86%</b></div>
+        <div class="barra cerca"><i style="width:86%"></i></div>
+        <div class="nota">Vuelve a cero el domingo a las 19:00</div>
+        <div class="nota">De esta oficina: ≈ US$ 9,38</div>
+      </div>
+      <button class="btn">En qué gasta la oficina</button>
+      <div class="pie">Actualizado hace 1 min.</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <p class="rotulo"><b>Propuesta</b></p>
+    <div class="pop">
+      <div class="tit"><b>Uso de Claude</b></div>
+      <div class="fila">
+        <div class="cab"><span>Ventana de 5 horas</span><b class="cerca">74%</b></div>
+        <div class="barra cerca"><i style="width:62%"></i><i class="of" style="width:12%"></i></div>
+        <div class="nota">Vuelve a cero hoy a las 21:40</div>
+        <div class="nota of">Esta oficina: <b>≈ 12 puntos</b> · US$ 9,38</div>
+      </div>
+      <div class="fila">
+        <div class="cab"><span>Semana</span><b class="cerca">86%</b></div>
+        <div class="barra cerca"><i style="width:85%"></i><i class="of" style="width:1%"></i></div>
+        <div class="nota">Vuelve a cero el domingo a las 19:00</div>
+        <div class="nota of">Esta oficina: <b>≈ 1 punto</b> · US$ 9,38</div>
+      </div>
+      <button class="btn">En qué gasta la oficina</button>
+      <div class="pie">Los puntos de la oficina son una estimación a partir de lo que gasta, no un dato de tu cuenta. El resto de la barra incluye todo lo demás que uses con Claude.</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <p class="rotulo">Al tocar «En qué gasta la oficina»</p>
+    <div class="pop">
+      <div class="tit"><b>En qué gasta la oficina</b></div>
+      <div class="tabs"><span>Últimos 7 días</span><span class="on">Últimos 30 días</span></div>
+      <div class="total"><b>≈ 12 puntos</b><span>de tus 5 horas · US$ 9,38</span></div>
+      <div class="ag">
+        <div class="cab"><span>alberto <em>US$ 3,40</em></span><b>≈ 4,4</b></div>
+        <div class="barra"><i style="width:36%"></i></div>
+      </div>
+      <div class="ag">
+        <div class="cab"><span>marcos <em>US$ 3,10</em></span><b>≈ 4,0</b></div>
+        <div class="barra"><i style="width:33%"></i></div>
+      </div>
+      <div class="ag">
+        <div class="cab"><span>vera-ventas <em>US$ 2,88</em></span><b>≈ 3,7</b></div>
+        <div class="barra"><i style="width:31%"></i></div>
+      </div>
+      <div class="pie">Estimación: dólares × la tasa medida para tu plan (1,3 puntos de 5 horas por dólar con Opus). Cuenta solo esta oficina.</div>
+    </div>
+  </div>
+
+</div>
+
+<ul class="leyenda">
+  <li><b>Barra en dos colores:</b> lo verde/ámbar es lo que ya estaba usado; el tramo turquesa es la parte que se estima de la oficina. Se ve de un vistazo si la oficina es lo que llena la barra o es una parte chica.</li>
+  <li><b>Siempre con «≈»</b> y una nota que dice que es estimado: la tasa sale de una sola medición con Opus y puede cambiar con Sonnet o Haiku.</li>
+  <li><b>Si la oficina pesa casi nada</b> (menos de medio punto) se muestra «menos de 1 punto» en vez de un número que parezca exacto.</li>
+</ul>
