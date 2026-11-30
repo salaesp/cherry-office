@@ -413,4 +413,27 @@ describe('push', () => {
     await expect(push.accion({ aviso: 'pregunta-42', accion: 'opcion-0' })).rejects.toThrow(/ya tuvo respuesta/)
     fs.rmSync(dir, { recursive: true, force: true })
   })
+  test('«No era urgente»: queda revisado y el celular recibe qué no lo era; cada respuesta va a la secretaría', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    const pedidos: [string, string][] = []
+    const router = { handle: async (_m: string, ruta: string, _q: object, cuerpo?: Buffer) => {
+      pedidos.push([ruta, cuerpo ? cuerpo.toString() : ''])
+      if (ruta === '/api/secretaria/no-urgente') return { status: 200, json: Buffer.from(JSON.stringify({ ok: true, chat: { jid: 'x', nombre: 'Obra Palermo' } })) }
+      return { status: 200, json: Buffer.from(JSON.stringify({ avisos: [] })) }
+    } }
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, fetch: async () => { throw new Error('no va por la red') } })
+    push.suscribir({ nativo: { id: 'abcd1234-ef' } })
+    push.parar()
+    await push.accion({ aviso: 'entrega-17', accion: 'no_urgente' })
+    const r = await push.esperar('abcd1234-ef', '0', push.epoca, 0) as { mensajes: Mensaje[] }
+    expect(r.mensajes).toEqual([expect.objectContaining({ tag: 'nourgente-17', canal: 'avance', titulo: 'Anotado. ¿Qué no era urgente?' })])
+    expect(r.mensajes[0]!.botones!.map((b) => b.titulo)).toEqual(['Nada de Obra Palermo', 'Ese tema', 'Escribir…'])
+    await push.accion({ aviso: 'nourgente-17', accion: 'tema' })
+    await push.accion({ aviso: 'nourgente-17', accion: 'texto', texto: 'Los horarios de la obra' })
+    await expect(push.accion({ aviso: 'nourgente-17', accion: 'texto' })).rejects.toThrow(/Escribí/)
+    await expect(push.accion({ aviso: 'nourgente-17', accion: 'borrar' })).rejects.toThrow(/no existe/)
+    expect(pedidos.filter(([ruta]) => ruta === '/api/secretaria/no-urgente').map(([, c]) => c)).toEqual([
+      '{"entrega":17,"como":"marcar"}', '{"entrega":17,"como":"tema"}', '{"entrega":17,"como":"texto","texto":"Los horarios de la obra"}'])
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
 })

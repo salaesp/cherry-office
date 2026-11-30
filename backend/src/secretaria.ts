@@ -37,11 +37,29 @@ import { numeroVisible } from './whatsapp-mapeo.js'
 export type CadaFuente = { valor: number; unidad: 'minutos' | 'horas' }
 /** `todos` (solo WhatsApp): revisa todos los chats que se leen en Ajustes › WhatsApp, también los que entran solos con «leer
  *  todos los chats individuales», además de `chats`. */
-export type FuenteCfg = { id: string; cada: CadaFuente; chats?: string[]; todos?: boolean; indicacion?: string }
+export type FuenteCfg = { id: string; cada: CadaFuente; chats?: string[]; todos?: boolean; indicacion?: string; aviso?: AvisoFuente; interrumpen?: string[]; aprendido?: Aprendido[] }
+/** Cómo avisa una fuente: «momento» (lo urgente sale enseguida; es lo de siempre), «reporte» (nada urgente: todo espera al
+ *  reporte) o «nada» (como «reporte», y un reporte que solo trae cosas de fuentes así no suena en el celular). */
+export type AvisoFuente = 'momento' | 'reporte' | 'nada'
+export const avisosFuente: AvisoFuente[] = ['momento', 'reporte', 'nada']
+/** Lo que la persona marcó como «No era urgente» desde un aviso. `chat`: ese chat de WhatsApp ya no te interrumpe. */
+export type Aprendido = { texto: string; creado: number; chat?: string }
+export const maxAprendido = 20
+export const maxInterrumpen = 50
 export type Franja = { desde: string; hasta: string }
 /** A qué horas (locales, HH:MM) se arma el reporte. */
 export type ReporteCfg = { horas: string[] }
-export type SecretariaCfg = { agente: string; activa: boolean; franja?: Franja; reporteVacio: boolean; reporte: ReporteCfg; fuentes: FuenteCfg[] }
+/** `propuestas`: «momento» (lo de siempre: cada propuesta te avisa) o «reporte» (no avisan sueltas; las ves en el reporte). */
+export type SecretariaCfg = { agente: string; activa: boolean; franja?: Franja; reporteVacio: boolean; reporte: ReporteCfg; fuentes: FuenteCfg[]; propuestas?: 'momento' | 'reporte' }
+
+export const avisoDe = (fc: FuenteCfg): AvisoFuente => fc.aviso ?? 'momento'
+/** ¿Un mensaje de este chat de WhatsApp puede ser urgente? Solo con «momento»; si hay lista de quién interrumpe, solo los de
+ *  la lista (vacía = cualquiera), y nunca uno que la persona sacó con «No era urgente». */
+export function puedeInterrumpir(fc: FuenteCfg, jid: string): boolean {
+  if (avisoDe(fc) !== 'momento') return false
+  if ((fc.aprendido ?? []).some((a) => a.chat === jid)) return false
+  return !fc.interrumpen?.length || fc.interrumpen.includes(jid)
+}
 
 export const reportePorDefecto: ReporteCfg = { horas: ['09:00', '19:00'] }
 export const maxHorasReporte = 8
@@ -83,6 +101,25 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
       if (typeof x.indicacion !== 'string' || largo(x.indicacion) > 500) throw new ErrorAPI(400, 'La indicación de una fuente puede tener hasta 500 caracteres.')
       f.indicacion = sanear(x.indicacion).trim()
     }
+    if (x.aviso !== undefined && x.aviso !== null) {
+      if (!avisosFuente.includes(x.aviso as AvisoFuente)) throw new ErrorAPI(400, 'Cómo avisa una fuente va como «momento», «reporte» o «nada».')
+      f.aviso = x.aviso as AvisoFuente
+    }
+    if (x.interrumpen !== undefined && x.interrumpen !== null) {
+      if (!Array.isArray(x.interrumpen) || !x.interrumpen.every((j) => typeof j === 'string' && j.length <= 80) || x.interrumpen.length > maxInterrumpen) throw new ErrorAPI(400, 'Quién puede interrumpirte tiene un formato inválido.')
+      if (x.interrumpen.length) f.interrumpen = [...new Set(x.interrumpen as string[])]
+    }
+    if (x.aprendido !== undefined && x.aprendido !== null) {
+      if (!Array.isArray(x.aprendido) || x.aprendido.length > maxAprendido) throw new ErrorAPI(400, `Lo aprendido de una fuente va como una lista de hasta ${maxAprendido}.`)
+      const ap: Aprendido[] = []
+      for (const a of x.aprendido) {
+        if (!esObjeto(a) || typeof a.texto !== 'string' || a.texto.trim() === '' || largo(a.texto) > 300 || (a.chat !== undefined && (typeof a.chat !== 'string' || a.chat.length > 80))) {
+          throw new ErrorAPI(400, 'Lo aprendido de una fuente tiene un formato inválido.')
+        }
+        ap.push({ texto: sanear(a.texto).trim(), creado: Number(a.creado) > 0 ? Number(a.creado) : Date.now() / 1000, ...(typeof a.chat === 'string' ? { chat: a.chat } : {}) })
+      }
+      if (ap.length) f.aprendido = ap
+    }
     fuentes.push(f)
   }
   let reporte: ReporteCfg = { horas: [...reportePorDefecto.horas] }
@@ -93,7 +130,8 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
     }
     reporte = { horas: [...new Set(hs as string[])].sort() }
   }
-  return { agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes }
+  if (v.propuestas !== undefined && v.propuestas !== null && v.propuestas !== 'momento' && v.propuestas !== 'reporte') throw new ErrorAPI(400, 'Las propuestas van «momento» o «reporte».')
+  return { agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}) }
 }
 
 /** El próximo momento del horario del reporte (segundos). */
@@ -359,6 +397,10 @@ export type Revision = {
   reporte?: number
   /** Avisó algo urgente en el momento. */
   urgente: boolean
+  /** Podía avisar algo urgente (alguna fuente con «momento» y, en WhatsApp, algo nuevo de quien puede interrumpir). */
+  puedeUrgente: boolean
+  /** Los chats de WhatsApp con mensajes nuevos en esta revisión (para «No era urgente › Ese chat»). */
+  chats: string[]
   creada: number
   terminada?: number
 }
@@ -374,6 +416,8 @@ export type Reporte = {
   revisiones: number[]
   acciones: number[]
   vacio: boolean
+  /** Solo junta cosas de fuentes «Sin aviso» (y ninguna propuesta): su entrega no suena en el celular. */
+  silencioso: boolean
   entrega?: number
   error?: string
   creada: number
@@ -432,13 +476,18 @@ export class SecretariaStore {
     if (!cols.includes('notas')) db.exec('ALTER TABLE sec_revisiones ADD COLUMN notas TEXT')
     if (!cols.includes('reporte')) db.exec('ALTER TABLE sec_revisiones ADD COLUMN reporte INTEGER')
     if (!cols.includes('urgente')) db.exec('ALTER TABLE sec_revisiones ADD COLUMN urgente INTEGER NOT NULL DEFAULT 0')
+    if (!cols.includes('puede_urgente')) db.exec('ALTER TABLE sec_revisiones ADD COLUMN puede_urgente INTEGER NOT NULL DEFAULT 1')
+    if (!cols.includes('chats')) db.exec("ALTER TABLE sec_revisiones ADD COLUMN chats TEXT NOT NULL DEFAULT '[]'")
+    const colsRep = db.query("SELECT name FROM pragma_table_info('sec_reportes')").map((f) => txt(f.name))
+    if (!colsRep.includes('silencioso')) db.exec('ALTER TABLE sec_reportes ADD COLUMN silencioso INTEGER NOT NULL DEFAULT 0')
   }
 
   private deFila(f: Fila): Revision {
     const json = <T>(v: unknown, def: T): T => { try { return JSON.parse(txt(v as string)) as T } catch { return def } }
     const r: Revision = {
       id: num(f.id), oficina: txt(f.oficina), fuentes: json<string[]>(f.fuentes, []), hasta: json<Record<string, Cursor>>(f.hasta, {}),
-      estado: txt(f.estado), manual: num(f.manual) === 1, parcial: num(f.parcial) === 1, vacia: num(f.vacia) === 1, urgente: num(f.urgente) === 1, creada: num(f.creada),
+      estado: txt(f.estado), manual: num(f.manual) === 1, parcial: num(f.parcial) === 1, vacia: num(f.vacia) === 1, urgente: num(f.urgente) === 1,
+      puedeUrgente: f.puede_urgente === undefined || f.puede_urgente === null || num(f.puede_urgente) === 1, chats: json<string[]>(f.chats, []), creada: num(f.creada),
     }
     if (f.notas !== null && f.notas !== undefined && txt(f.notas) !== '') r.notas = txt(f.notas)
     if (f.reporte !== null && f.reporte !== undefined) r.reporte = num(f.reporte)
@@ -448,15 +497,21 @@ export class SecretariaStore {
     return r
   }
 
-  crear(p: { oficina: string; fuentes: string[]; hasta: Record<string, Cursor>; manual: boolean; parcial: boolean }): Revision {
-    this.db.run('INSERT INTO sec_revisiones(oficina, fuentes, hasta, estado, manual, parcial, creada) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [p.oficina, JSON.stringify(p.fuentes), JSON.stringify(p.hasta), 'corriendo', p.manual ? 1 : 0, p.parcial ? 1 : 0, Date.now() / 1000])
+  crear(p: { oficina: string; fuentes: string[]; hasta: Record<string, Cursor>; manual: boolean; parcial: boolean; puedeUrgente?: boolean; chats?: string[] }): Revision {
+    this.db.run('INSERT INTO sec_revisiones(oficina, fuentes, hasta, estado, manual, parcial, puede_urgente, chats, creada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [p.oficina, JSON.stringify(p.fuentes), JSON.stringify(p.hasta), 'corriendo', p.manual ? 1 : 0, p.parcial ? 1 : 0, p.puedeUrgente === false ? 0 : 1, JSON.stringify(p.chats ?? []), Date.now() / 1000])
     const id = num(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id ?? 0)
     return this.una(id)!
   }
 
   una(id: number): Revision | undefined {
     const f = this.db.query('SELECT * FROM sec_revisiones WHERE id=?', [id])[0]
+    return f ? this.deFila(f) : undefined
+  }
+
+  /** La revisión que dejó esta entrega (un urgente). */
+  porEntrega(oficina: string, entrega: number): Revision | undefined {
+    const f = this.db.query('SELECT * FROM sec_revisiones WHERE oficina=? AND entrega=?', [oficina, entrega])[0]
     return f ? this.deFila(f) : undefined
   }
 
@@ -489,7 +544,7 @@ export class SecretariaStore {
     const ids = (v: unknown): number[] => { try { const a = JSON.parse(txt(v as string)); return Array.isArray(a) ? a.filter((x): x is number => typeof x === 'number') : [] } catch { return [] } }
     const r: Reporte = {
       id: num(f.id), oficina: txt(f.oficina), estado: txt(f.estado), manual: num(f.manual) === 1, desde: num(f.desde),
-      revisiones: ids(f.revisiones), acciones: ids(f.acciones), vacio: num(f.vacio) === 1, creada: num(f.creada),
+      revisiones: ids(f.revisiones), acciones: ids(f.acciones), vacio: num(f.vacio) === 1, silencioso: num(f.silencioso ?? 0) === 1, creada: num(f.creada),
     }
     if (f.entrega !== null && f.entrega !== undefined) r.entrega = num(f.entrega)
     if (f.error !== null && f.error !== undefined) r.error = txt(f.error)
@@ -498,10 +553,10 @@ export class SecretariaStore {
   }
 
   /** Crea el reporte y le asigna las revisiones que junta. */
-  crearReporte(p: { oficina: string; manual: boolean; desde: number; revisiones: number[]; acciones: number[]; estado?: string }): Reporte {
+  crearReporte(p: { oficina: string; manual: boolean; desde: number; revisiones: number[]; acciones: number[]; estado?: string; silencioso?: boolean }): Reporte {
     const ahora = Date.now() / 1000
-    this.db.run('INSERT INTO sec_reportes(oficina, estado, manual, desde, revisiones, acciones, creada, terminada) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [p.oficina, p.estado ?? 'corriendo', p.manual ? 1 : 0, p.desde, JSON.stringify(p.revisiones), JSON.stringify(p.acciones), ahora, p.estado ? ahora : null])
+    this.db.run('INSERT INTO sec_reportes(oficina, estado, manual, desde, revisiones, acciones, silencioso, creada, terminada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [p.oficina, p.estado ?? 'corriendo', p.manual ? 1 : 0, p.desde, JSON.stringify(p.revisiones), JSON.stringify(p.acciones), p.silencioso ? 1 : 0, ahora, p.estado ? ahora : null])
     const id = num(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id ?? 0)
     if (p.revisiones.length) this.db.run(`UPDATE sec_revisiones SET reporte=? WHERE id IN (${p.revisiones.map(() => '?').join(',')})`, [id, ...p.revisiones])
     return this.reporte(id)!
@@ -534,6 +589,11 @@ export class SecretariaStore {
   }
 
   ponerEntregaReporte(id: number, entrega: number) { this.db.run('UPDATE sec_reportes SET entrega=? WHERE id=?', [entrega, id]) }
+
+  /** Las entregas de los últimos reportes que no suenan en el celular. */
+  entregasSilenciosas(oficina: string, limite = 20): number[] {
+    return this.db.query('SELECT entrega FROM sec_reportes WHERE oficina=? AND silencioso=1 AND entrega IS NOT NULL ORDER BY id DESC LIMIT ?', [oficina, limite]).map((f) => num(f.entrega))
+  }
 
   /** El último reporte que dejó entrega visible (para no repetir el seguimiento todos los días). */
   ultimoConEntrega(oficina: string): Reporte | undefined {
@@ -577,14 +637,14 @@ export class SecretariaStore {
 
 export function revisionJSON(r: Revision): Obj {
   return {
-    id: r.id, fuentes: r.fuentes, estado: r.estado, manual: r.manual, parcial: r.parcial, vacia: r.vacia, urgente: r.urgente,
+    id: r.id, fuentes: r.fuentes, estado: r.estado, manual: r.manual, parcial: r.parcial, vacia: r.vacia, urgente: r.urgente, puedeUrgente: r.puedeUrgente,
     reporte: r.reporte ?? null, entrega: r.entrega ?? null, error: r.error ?? null, creada: r.creada, terminada: r.terminada ?? null,
   }
 }
 
 export function reporteJSON(r: Reporte): Obj {
   return {
-    id: r.id, estado: r.estado, manual: r.manual, desde: r.desde, revisiones: r.revisiones.length, acciones: r.acciones.length, vacio: r.vacio,
+    id: r.id, estado: r.estado, manual: r.manual, desde: r.desde, revisiones: r.revisiones.length, acciones: r.acciones.length, vacio: r.vacio, silencioso: r.silencioso,
     entrega: r.entrega ?? null, error: r.error ?? null, creada: r.creada, terminada: r.terminada ?? null,
   }
 }
@@ -706,7 +766,8 @@ export class ServicioSecretaria {
     if (materiales.length === 0) return undefined
     const hasta: Record<string, Cursor> = {}
     for (const x of materiales) hasta[x.f.id] = x.m.hasta
-    const rev = this.store.crear({ oficina: act.carpeta, fuentes: materiales.map((x) => x.f.id), hasta, manual, parcial: materiales.some((x) => x.m.parcial) })
+    const urg = this.urgencias(act.carpeta, materiales)
+    const rev = this.store.crear({ oficina: act.carpeta, fuentes: materiales.map((x) => x.f.id), hasta, manual, parcial: materiales.some((x) => x.m.parcial), puedeUrgente: urg.puede, chats: urg.chats })
     const t = Date.now() / 1000
     for (const x of materiales) this.store.ponerUltima(act.carpeta, x.f.id, t)
     const { sistema, mensaje } = this.consigna(act.carpeta, act.oficina, def, materiales)
@@ -722,6 +783,34 @@ export class ServicioSecretaria {
     return this.store.una(rev.id)
   }
 
+  /** Qué puede ser urgente en esta revisión: `puede` (alguna fuente con «momento» y, en WhatsApp, algo nuevo de quien puede
+   *  interrumpir), los chats de WhatsApp con mensajes nuevos y, por fuente, lo que se le dice al modelo. Se calcula antes de
+   *  que avancen los cursores. */
+  urgencias(carpeta: string, materiales: { f: Fuente; fc: FuenteCfg; m: Material }[]): { puede: boolean; chats: string[]; lineas: Record<string, string[]> } {
+    const chats: string[] = []
+    const lineas: Record<string, string[]> = {}
+    let puede = false
+    const wa = whatsappDe(this.s)
+    const nombre = (jid: string) => { const c = wa?.store.chat(jid); return c ? nombreVisible(c).replace(/^~/, '') : jid.split('@')[0]! }
+    for (const x of materiales) {
+      const l: string[] = []
+      if (x.f.id === 'whatsapp') {
+        const antes = this.store.cursor(carpeta, x.f.id)
+        const nuevos = Object.keys(x.m.hasta).filter((k) => x.m.hasta[k] !== antes[k])
+        chats.push(...nuevos)
+        if (nuevos.some((j) => puedeInterrumpir(x.fc, j))) puede = true
+        if (avisoDe(x.fc) === 'momento' && x.fc.interrumpen?.length) {
+          l.push(`Solo pueden ser URGENTE los mensajes de: ${x.fc.interrumpen.map(nombre).join(', ')}. Lo de los demás chats va a las notas aunque parezca urgente.`)
+        }
+      } else if (avisoDe(x.fc) === 'momento') puede = true
+      if (avisoDe(x.fc) !== 'momento') l.push('Nada de esta fuente es URGENTE: todo va a las notas para el reporte.')
+      const ap = (x.fc.aprendido ?? []).map((a) => `- ${a.texto}`)
+      if (ap.length) l.push('Marcado como «No era urgente» (no lo avises como URGENTE):', ...ap)
+      if (l.length) lineas[x.f.id] = l
+    }
+    return { puede, chats, lineas }
+  }
+
   /** Lo que recibe la revisión. `sistema`: quién es, qué hacer, cómo responder, sus propuestas recientes y qué anotar en la
    *  memoria (va por `--append-system-prompt`, con sus reglas de siempre). `mensaje`: solo el material, lo nuevo de cada
    *  fuente y lo que ya sabía; es lo que queda en su charla. */
@@ -735,6 +824,7 @@ export class ServicioSecretaria {
     const propuestas = (accionesDe(this.s)?.lista(carpeta) ?? [])
       .filter((a) => a.agente === def.id && a.creada >= desde).slice(0, 30)
       .map((a) => `- ${prefijo(sanear(a.resumen), 200)} (${a.estado === 'descartada' ? `${persona} la descartó` : a.estado})`)
+    const urg = this.urgencias(carpeta, materiales)
     const partes = [
       '# Revisión de la secretaría',
       `En esta conversación revisás lo que le llega a ${persona} y anotás lo que le sirve saber. El mensaje trae lo nuevo de cada fuente y lo que ya sabías. Hoy es ${fecha}.`,
@@ -752,7 +842,9 @@ export class ServicioSecretaria {
       `- Esto no le llega a ${persona} tal cual: son tus notas para el próximo reporte, que se arma a las horas que eligió y junta todas las revisiones de ese tramo. Por eso, nada de saludos ni de repasar temas viejos: solo lo nuevo de esta revisión.`,
       `- Si no hay nada que le sirva saber a ${persona} ni nada para proponer, respondé solamente: ${sinNovedades}.`,
       '- Si hay algo, anotalo con este formato exacto (dejá afuera las secciones que no tengan nada):',
-      `  URGENTE: <una línea> (solo si no puede esperar al reporte: algo para hoy o mañana temprano, la salud, una plata que vence; esto sí le llega a ${persona} enseguida)`,
+      urg.puede
+        ? `  URGENTE: <una línea> (solo si no puede esperar al reporte: algo para hoy o mañana temprano, la salud, una plata que vence; esto sí le llega a ${persona} enseguida. Respetá lo que cada fuente dice sobre qué puede ser URGENTE)`
+        : `  (En esta revisión no va la línea URGENTE: ${persona} pidió que lo de estas fuentes espere al reporte.)`,
       '  ## Para saber',
       '  - **<quién>** · <fuente> · <hora HH:MM> — <qué pasó, en una oración>',
       '  ## Para hacer',
@@ -767,6 +859,7 @@ export class ServicioSecretaria {
     for (const x of materiales) {
       msj.push('', `--- Fuente: ${x.f.nombre} ---`)
       if (x.fc.indicacion) msj.push(`Indicación de ${persona} para esta fuente: ${x.fc.indicacion}`)
+      if (urg.lineas[x.f.id]) msj.push(...urg.lineas[x.f.id]!)
       msj.push(x.m.texto)
       if (x.m.parcial) msj.push('(Hay más mensajes nuevos: van en la próxima revisión.)')
     }
@@ -816,7 +909,8 @@ export class ServicioSecretaria {
       for (const [fuente, c] of Object.entries(r.hasta)) this.store.avanzar(r.oficina, fuente, c)
       const texto = (ej.resultado ?? '').trim()
       const vacia = esVacia(texto)
-      const urg = vacia ? [] : urgentes(texto)
+      // una revisión que no podía avisar nada urgente no avisa aunque el modelo lo haya puesto: va al reporte
+      const urg = vacia || !r.puedeUrgente ? [] : urgentes(texto)
       if (!vacia && texto !== '') this.store.ponerNotas(r.id, texto, urg.length > 0)
       this.store.terminar(r.id, 'ok', { vacia })
       if (urg.length) this.avisarUrgente(r, ej, texto)
@@ -881,7 +975,10 @@ export class ServicioSecretaria {
     if (revs.length === 0 && acciones.length === 0 && !seguimientoVencido && !cfg.reporteVacio) {
       return this.store.crearReporte({ oficina: act.carpeta, manual, desde, revisiones: [], acciones: [], estado: 'salteado' })
     }
-    const rep = this.store.crearReporte({ oficina: act.carpeta, manual, desde, revisiones: revs.map((r) => r.id), acciones: acciones.map((a) => a.id) })
+    // solo de fuentes «Sin aviso», sin propuestas ni seguimiento: queda en la Bandeja pero no suena en el celular
+    const callada = (f: string) => { const fc = cfg.fuentes.find((x) => x.id === f); return !!fc && avisoDe(fc) === 'nada' }
+    const silencioso = revs.length > 0 && acciones.length === 0 && !seguimientoVencido && revs.every((r) => r.fuentes.every(callada))
+    const rep = this.store.crearReporte({ oficina: act.carpeta, manual, desde, revisiones: revs.map((r) => r.id), acciones: acciones.map((a) => a.id), silencioso })
     const { sistema, mensaje } = this.consignaReporte(act, def, desde, revs, acciones, ahora)
     try {
       await prog.encargarLibre(act, def, { id: `${Programador.prefijoSecretaria}r${rep.id}`, nombre: 'Reporte de la secretaría', consigna: mensaje, sistema })
@@ -980,6 +1077,48 @@ export class ServicioSecretaria {
     return nueva
   }
 
+  /** «No era urgente» desde el aviso de un urgente (`entrega`). `como`: «marcar» (la entrega queda revisada; devuelve qué
+   *  se puede elegir después), «chat» (ese chat de WhatsApp ya no te interrumpe), «tema» (lo de ese urgente queda como no
+   *  urgente) o «texto» (lo que escribiste). Lo aprendido va en la fuente y se ve (y se quita) en Ajustes › Secretaría. */
+  noUrgente(act: OficinaActiva, b: Obj): Obj {
+    const cfg = this.cfg(act.oficina)
+    if (!cfg) throw new ErrorAPI(409, 'Esta oficina no tiene secretaría.')
+    const entrega = Number(b.entrega)
+    const r = Number.isInteger(entrega) ? this.store.porEntrega(act.carpeta, entrega) : undefined
+    if (!r) throw new ErrorAPI(404, 'Ese aviso no es un urgente de la secretaría.')
+    const linea = urgentes(r.notas ?? '')[0] ?? ''
+    const wa = whatsappDe(this.s)
+    const fWa = cfg.fuentes.find((f) => f.id === 'whatsapp')
+    const chat = r.chats.length === 1 && fWa && r.fuentes.includes('whatsapp') ? r.chats[0]! : undefined
+    const nombreChat = chat ? (() => { const c = wa?.store.chat(chat); return c ? nombreVisible(c).replace(/^~/, '') : chat.split('@')[0]! })() : undefined
+    const como = typeof b.como === 'string' ? b.como : 'marcar'
+    if (como === 'marcar') {
+      this.s.entregas.marcar(act.carpeta, entrega, 'revisada')
+      return { ok: true, linea, chat: chat ? { jid: chat, nombre: nombreChat } : null }
+    }
+    // la fuente a la que va lo aprendido: la de ese chat, o la primera de la revisión que avisa al momento
+    let fc: FuenteCfg | undefined
+    let nuevo: Aprendido
+    const ahora = Date.now() / 1000
+    if (como === 'chat') {
+      if (!chat || !fWa) throw new ErrorAPI(409, 'Ese urgente no salió de un solo chat.')
+      fc = fWa
+      if (fc.interrumpen) fc.interrumpen = fc.interrumpen.filter((j) => j !== chat)
+      nuevo = { texto: `Lo de ${nombreChat} no es urgente`, creado: ahora, chat }
+    } else if (como === 'tema' || como === 'texto') {
+      const texto = como === 'texto' ? (typeof b.texto === 'string' ? sanear(b.texto).trim() : '') : linea ? `No es urgente: «${prefijo(linea, 200)}»` : ''
+      if (!texto) throw new ErrorAPI(400, como === 'texto' ? 'Escribí qué no era urgente.' : 'Ese urgente no tiene texto para anotar.')
+      fc = cfg.fuentes.find((f) => r.fuentes.includes(f.id) && avisoDe(f) === 'momento') ?? cfg.fuentes.find((f) => r.fuentes.includes(f.id))
+      nuevo = { texto: prefijo(texto, 300), creado: ahora }
+    } else throw new ErrorAPI(400, 'Esa respuesta no existe.')
+    if (!fc) throw new ErrorAPI(409, 'La fuente de ese urgente ya no se revisa.')
+    fc.aprendido = [...(fc.aprendido ?? []).filter((a) => !(nuevo.chat && a.chat === nuevo.chat)), nuevo].slice(-maxAprendido)
+    if (fc.interrumpen && !fc.interrumpen.length) delete fc.interrumpen
+    this.s.oficinas.modificar((o) => { o.secretaria = cfgJSON(cfg) })
+    this.s.entregas.marcar(act.carpeta, entrega, 'revisada')
+    return { ok: true, aprendido: nuevo }
+  }
+
   /** Estado para la API. */
   estado(act: OficinaActiva): Obj {
     const cfg = this.cfg(act.oficina)
@@ -1048,6 +1187,7 @@ export class SecretariaRouter implements SubRouter {
         reporteVacio: b.reporteVacio ?? previa?.reporteVacio ?? false,
         reporte: b.reporte ?? previa?.reporte,
         fuentes: b.fuentes ?? previa?.fuentes ?? [{ id: 'whatsapp', cada: { valor: 1, unidad: 'horas' }, chats: [] }],
+        propuestas: b.propuestas === undefined ? previa?.propuestas : b.propuestas,
       }
       const cfg = decodificarSecretaria(nueva, act.oficina, this.sec.ids)
       // los chats que se eligen acá quedan elegidos también en Ajustes › WhatsApp (se guardan desde ahora)
@@ -1092,6 +1232,15 @@ export class SecretariaRouter implements SubRouter {
       const store = accionesDe(this.s)
       const acciones = r.acciones.map((id) => store?.una(act.carpeta, id)).filter((a): a is AccionPropuesta => !!a).map(accionJSON)
       return [200, { reporte: reporteJSON(r), acciones }]
+    }
+    if (p === '/api/secretaria/avisos') {
+      if (method !== 'GET') return no405
+      const cfg = this.sec.cfg(act.oficina)
+      return [200, { agente: cfg?.agente ?? null, propuestas: cfg?.propuestas ?? 'momento', silenciosas: this.sec.store.entregasSilenciosas(act.carpeta) }]
+    }
+    if (p === '/api/secretaria/no-urgente') {
+      if (method !== 'POST') return no405
+      return [200, this.sec.noUrgente(act, objeto(body))]
     }
     if (p === '/api/secretaria/revisar') {
       if (method !== 'POST') return no405

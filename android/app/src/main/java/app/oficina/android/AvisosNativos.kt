@@ -138,12 +138,18 @@ class AvisosNativos : Service() {
          * que cada uno se silencie o se apague desde los ajustes de avisos de la app. La importancia de acá es la de arranque:
          * después la decide la persona en Ajustes, y Android ya no deja que la app la cambie.
          */
-        private data class Canal(val id: String, val nombre: String, val descripcion: String, val importancia: Int)
+        private data class Canal(val id: String, val nombre: String, val descripcion: String, val importancia: Int, val grupo: String? = null)
+        /** Los de la secretaría van juntos en los ajustes del teléfono */
+        private const val GRUPO_SECRETARIA = "secretaria"
         private val CANALES = listOf(
             Canal("necesitan", "Te necesitan", "Permisos, preguntas, reuniones y flujos que esperan tu respuesta", NotificationManager.IMPORTANCE_HIGH),
             Canal("entregas", "Entregas", "Trabajos que te dejaron para revisar", NotificationManager.IMPORTANCE_DEFAULT),
             Canal("respuestas", "Respuestas", "Cuando un agente te responde o no pudo responder", NotificationManager.IMPORTANCE_DEFAULT),
             Canal("avance", "Avance", "Tareas terminadas, skills y propuestas: sin sonido", NotificationManager.IMPORTANCE_LOW),
+            // los propios de la secretaría (el `canalPropio` que manda la oficina): una oficina sin actualizar no los manda
+            Canal("sec_urgente", "Urgente", "Lo que la secretaría cree que no puede esperar al reporte", NotificationManager.IMPORTANCE_HIGH, GRUPO_SECRETARIA),
+            Canal("sec_reporte", "Reportes", "Los reportes de las horas que elegiste: sin sonido", NotificationManager.IMPORTANCE_LOW, GRUPO_SECRETARIA),
+            Canal("sec_propuesta", "Propuestas para aprobar", "Lo que la secretaría propone hacer: sin sonido", NotificationManager.IMPORTANCE_LOW, GRUPO_SECRETARIA),
         )
         /** sin canal (una oficina sin actualizar) o con uno que esta app no conoce: como antes, en el más urgente */
         private const val CANAL_POR_DEFECTO = "necesitan"
@@ -168,7 +174,8 @@ class AvisosNativos : Service() {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.deleteNotificationChannel(CANAL_VIEJO)
-            for (c in CANALES) nm.createNotificationChannel(NotificationChannel(c.id, c.nombre, c.importancia).apply { description = c.descripcion })
+            nm.createNotificationChannelGroup(android.app.NotificationChannelGroup(GRUPO_SECRETARIA, "Secretaría"))
+            for (c in CANALES) nm.createNotificationChannel(NotificationChannel(c.id, c.nombre, c.importancia).apply { description = c.descripcion; c.grupo?.let { group = it } })
             nm.createNotificationChannel(NotificationChannel(CANAL_FIJO, "Conexión con la oficina", NotificationManager.IMPORTANCE_MIN)
                 .apply { description = "El aviso fijo que Android pide mientras la app espera avisos. Se puede silenciar." })
         }
@@ -182,7 +189,8 @@ class AvisosNativos : Service() {
             // lo mismo que ya se avisó, cambiado: si sigue en pantalla se reemplaza sin sonar; si ya lo sacaste, no vuelve
             val actualiza = error == null && m.optBoolean("actualiza")
             if (actualiza && !visible(ctx, tag)) return
-            val canal = m.optString("canal").takeIf { id -> CANALES.any { it.id == id } } ?: CANAL_POR_DEFECTO
+            // el canal propio (los de la secretaría) si esta app lo conoce; si no, el de siempre
+            val canal = listOf(m.optString("canalPropio"), m.optString("canal")).firstOrNull { id -> CANALES.any { it.id == id } } ?: CANAL_POR_DEFECTO
             val b = NotificationCompat.Builder(ctx, canal)
                 .setSmallIcon(R.drawable.ic_aviso)
                 .setContentTitle(titulo)

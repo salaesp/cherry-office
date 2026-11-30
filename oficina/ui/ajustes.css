@@ -185,7 +185,7 @@
 @media (max-width: 720px) {
   .aj-abierto { padding-left: 14px; }
   .aj-abierto + .fila::before { left: 60px; }
-  .aj-par { flex-direction: column; gap: 6px; }
+  .aj-par { flex-direction: column; align-items: stretch; gap: 6px; }
   .aj-par-etq { width: auto; padding-top: 0; }
   .aj-par-ctl > .seg { display: flex; width: 100%; }
   .aj-par-ctl > .seg .seg-op { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; }

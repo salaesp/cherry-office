@@ -200,7 +200,7 @@ App.Push = (function () {
         err,
         e.suscripto && !prendiendo ? noMolestar(e) : null,
         /* en la app de Android cada clase de aviso va en su canal (AvisosNativos.kt): se silencian o apagan en los ajustes del teléfono */
-        e.suscripto && !prendiendo && e.app ? A.grupo(null, [App.ajuste('Qué avisos suenan', 'Te necesitan, Entregas, Respuestas y Avance (tareas terminadas, sin sonido): cada uno se silencia o se apaga aparte.',
+        e.suscripto && !prendiendo && e.app ? A.grupo(null, [App.ajuste('Qué avisos suenan', 'Te necesitan, Entregas, Respuestas, Avance (sin sonido) y los de la Secretaría: Urgente, Reportes y Propuestas (estos dos, sin sonido). Cada uno se silencia o se apaga aparte.',
           A.boton('Elegir', function () { location.href = URL_AJUSTES; }))]) : null]));
     }
     /* el horario de no molestar: un interruptor y, prendido, desde y hasta (24 horas: un desplegable) */

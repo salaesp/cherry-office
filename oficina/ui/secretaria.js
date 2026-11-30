@@ -90,6 +90,32 @@
         alCambiar: function (v) { var p = v.split(' '); alCambiar({ valor: Number(p[0]), unidad: p[1] }); } });
     }
     function alternar(id) { abierta = abierta === id ? null : id; dibujar(); }
+
+    /* cómo avisa cada fuente (bocetos/secretaria/avisos-por-fuente.html): al momento, en el reporte o sin aviso */
+    var AVISOS = [{ valor: 'momento', titulo: 'Al momento' }, { valor: 'reporte', titulo: 'En el reporte' }, { valor: 'nada', titulo: 'Sin aviso' }];
+    var AYUDA_AVISO = { momento: 'lo urgente te llega enseguida; lo demás, en el reporte', reporte: 'nada te interrumpe: todo espera al reporte',
+      nada: 'nada te interrumpe, y un reporte que solo trae esto no suena en el celular' };
+    function selectorAviso(fc, alCambiar) {
+      return App.elegir({ forma: 'segmento', etiqueta: 'Cómo te avisa', valor: (fc && fc.aviso) || 'momento', opciones: AVISOS, alCambiar: alCambiar });
+    }
+    function textoAviso(fc) {
+      var a = (fc && fc.aviso) || 'momento';
+      if (a === 'reporte') return 'en el reporte';
+      if (a === 'nada') return 'sin aviso';
+      var n = fc && fc.interrumpen ? fc.interrumpen.length : 0;
+      return n ? 'urgentes de ' + n : 'al momento';
+    }
+    /* lo que marcaste «No era urgente» desde un aviso: chips con × para quitarlo */
+    function parAprendido(fc, guardarCambio) {
+      var ap = (fc && fc.aprendido) || [];
+      if (!ap.length) return null;
+      return par('Aprendido', h('div.chips-ed', ap.map(function (a, i) {
+        return h('span.chip.chip-quitar', { title: a.texto }, h('span.chip-txt', a.texto),
+          h('button.chip-x', { type: 'button', title: 'Quitar «' + a.texto + '»', onclick: function () {
+            guardarCambio({ aprendido: ap.filter(function (_x, j) { return j !== i; }) }, 'Quitado de lo aprendido.');
+          } }, '×'));
+      })), 'lo que marcaste «No era urgente» en un aviso');
+    }
     /* lo de adentro de una fuente abierta: renglones «etiqueta | control» dentro de la misma caja */
     function par(etq, control, nota) { return h('div.aj-par', h('span.aj-par-etq', etq), h('div.aj-par-ctl', control, nota ? h('span.ayuda', nota) : null)); }
 
@@ -145,13 +171,17 @@
       /* qué revisa */
       var fuentesEl = [].concat(bloqueWhatsApp(cfg));
       (datos.fuentes || []).filter(function (f) { return f.tipo === 'conector'; }).forEach(function (f) { fuentesEl = fuentesEl.concat(bloqueConector(cfg, f)); });
-      App.add(caja, A.lista('Qué revisa', fuentesEl, 'Cada fuente se revisa con su intervalo, sin dejarte nada en la bandeja salvo lo urgente; el reporte junta todo a las horas que elijas.'));
+      App.add(caja, A.lista('Qué revisa', fuentesEl, 'Cada fuente se revisa con su intervalo y te avisa como le digas en «Te avisa»; el reporte junta lo demás a las horas que elijas.'));
 
       /* reporte y horario */
       App.add(caja, A.grupo('Reporte', [renglonHoras(cfg), renglonFranja(cfg),
         App.ajuste('Dejarlo aunque no haya novedades', null, App.interruptor(cfg.reporteVacio, function (si) {
           guardar({ reporteVacio: si }, si ? 'Te deja el reporte aunque no haya novedades.' : 'Sin novedades, no te deja reporte.');
-        }, 'Dejar el reporte aunque no haya novedades'))]));
+        }, 'Dejar el reporte aunque no haya novedades')),
+        App.ajuste('Propuestas para aprobar', cfg.propuestas === 'reporte' ? 'No te avisan sueltas: las ves en el reporte' : 'Cada una te avisa cuando llega',
+          App.elegir({ forma: 'segmento', etiqueta: 'Propuestas para aprobar', valor: cfg.propuestas || 'momento',
+            opciones: [{ valor: 'momento', titulo: 'Al momento' }, { valor: 'reporte', titulo: 'Con el reporte' }],
+            alCambiar: function (v) { guardar({ propuestas: v }, v === 'reporte' ? 'Las propuestas te llegan con el reporte.' : 'Cada propuesta te avisa cuando llega.'); } }))]));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));
@@ -211,7 +241,7 @@
           principal: A.boton('Conectar', function () { App.Ajustes.abrir('whatsapp'); }) })];
       }
       var n = todosWa ? null : marcados.length;
-      var sub = (todosWa ? 'Todos los chats que se leen' : n ? n + (n === 1 ? ' chat' : ' chats') : 'Ningún chat todavía') + ' · cada ' + textoCada(cada);
+      var sub = (todosWa ? 'Todos los chats que se leen' : n ? n + (n === 1 ? ' chat' : ' chats') : 'Ningún chat todavía') + ' · cada ' + textoCada(cada) + ' · ' + textoAviso(fWa);
       var problema = fWa && estadoWa.problema && (marcados.length || todosWa) ? estadoWa.problema : null;
       var on = App.interruptor(!!fWa, function (si) {
         if (si) guardarWa({}, 'Revisa WhatsApp.');
@@ -252,7 +282,45 @@
         cuerpo.push(par('Chats', h('div.chips-ed', chips), suyos.length ? null : 'Tocá «Agregar» y buscá a quién (por ejemplo, «mamá»)'));
       }
       cuerpo.push(par('Cada', selectorCada(cada, function (c) { guardarWa({ cada: c }, 'Revisa WhatsApp cada ' + textoCada(c) + '.'); }), 'sin mensajes nuevos no gasta'));
+      var aviso = (fWa && fWa.aviso) || 'momento';
+      cuerpo.push(par('Te avisa', selectorAviso(fWa, function (v) {
+        guardarWa({ aviso: v === 'momento' ? null : v }, 'WhatsApp: ' + AYUDA_AVISO[v] + '.');
+      }), AYUDA_AVISO[aviso]));
+      if (aviso === 'momento') cuerpo.push(parInterrumpen(fWa, todosWa, marcados, todos, guardarWa));
+      var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: 'Opcional. Por ejemplo: urgente es plata para hoy o algo de salud; nunca los horarios de la obra.' });
+      ind.value = (fWa && fWa.indicacion) || '';
+      ind.addEventListener('change', function () { guardarWa({ indicacion: ind.value.trim() || null }, 'Indicación guardada.'); });
+      cuerpo.push(par('Indicación', ind));
+      var apr = parAprendido(fWa, guardarWa);
+      if (apr) cuerpo.push(apr);
       return [fila, h('div.aj-abierto', cuerpo)];
+    }
+
+    /* Quién puede interrumpirte: chips de los chats que revisa. Sin ninguno, cualquiera puede mandarte un urgente. */
+    function parInterrumpen(fWa, todosWa, marcados, todos, guardarWa) {
+      var lista = (fWa && fWa.interrumpen) || [];
+      var porJid = {}; todos.forEach(function (c) { porJid[c.jid] = c; });
+      var nombre = function (j) { return (porJid[j] && porJid[j].nombre) || j.split('@')[0]; };
+      var chips = lista.map(function (j) {
+        return h('span.chip.chip-quitar', h('span.chip-txt', nombre(j)),
+          h('button.chip-x', { type: 'button', title: 'Que ' + nombre(j) + ' no te interrumpa', onclick: function () {
+            guardarWa({ interrumpen: lista.filter(function (x) { return x !== j; }) }, nombre(j) + ' ya no te interrumpe.');
+          } }, '×'));
+      });
+      var agregar = h('button.chip.agregar', { type: 'button', onclick: function () {
+        var revisa = todosWa ? todos.filter(function (c) { return c.elegido; }) : marcados.map(function (j) { return porJid[j] || { jid: j, nombre: j.split('@')[0] }; });
+        var otros = revisa.filter(function (c) { return lista.indexOf(c.jid) < 0; });
+        if (!otros.length) { App.aviso('No hay más chats para elegir: primero sumalos a los que revisa.'); return; }
+        App.menu(agregar, otros.slice(0, 300).map(function (c) {
+          return { texto: c.nombre, nota: c.grupo ? 'grupo' : c.numero || '', icono: c.grupo ? 'personas' : 'charla', accion: function () {
+            guardarWa({ interrumpen: lista.concat([c.jid]) }, c.nombre + ' puede mandarte un urgente.');
+          } };
+        }));
+      } }, App.icono('mas'), 'Agregar');
+      chips.push(agregar);
+      return par('Interrumpen', h('div.chips-ed', chips), lista.length
+        ? 'de los otros chats nada te interrumpe: va al reporte aunque parezca urgente'
+        : 'cualquier chat puede mandarte un urgente; elegí quiénes y del resto nada te interrumpe');
     }
 
     /* Una fuente de conector: prenderla (le asigna el conector a quien atiende), cada cuánto y una indicación */
@@ -262,9 +330,9 @@
       var guardarFuente = function (cambio, texto) {
         var resto = (cfg.fuentes || []).filter(function (x) { return x.id !== f.id; });
         if (cambio) {
-          var nueva = { id: f.id, cada: cambio.cada || cada };
-          var ind = cambio.indicacion !== undefined ? cambio.indicacion : fc && fc.indicacion;
-          if (ind && ind.trim()) nueva.indicacion = ind.trim();
+          // lo que no cambia (cómo avisa, lo aprendido) se queda como estaba
+          var nueva = Object.assign({ id: f.id, cada: cada }, fc || {}, cambio);
+          if (nueva.indicacion && String(nueva.indicacion).trim()) nueva.indicacion = String(nueva.indicacion).trim(); else delete nueva.indicacion;
           resto.push(nueva);
         }
         return guardar({ fuentes: resto }, texto);
@@ -272,7 +340,7 @@
       var on = App.interruptor(!!fc, function (si) { guardarFuente(si ? {} : null, si ? 'Revisa también ' + f.nombre + '.' : 'Ya no revisa ' + f.nombre + '.'); }, 'Revisar ' + f.nombre, !fc && !f.disponible);
       var sub = !f.disponible ? 'Conectalo en claude.ai y actualizá la lista en Ajustes › Conectores'
         : !fc ? 'No lo revisa'
-        : 'cada ' + textoCada(cada) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · agenda de hoy y 48 h' : '');
+        : 'cada ' + textoCada(cada) + ' · ' + textoAviso(fc) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · agenda de hoy y 48 h' : '');
       var problema = fc && f.problema ? f.problema : null;
       var abre = !!fc && f.disponible;
       var fila = App.fila({ marca: ICONO_FUENTE[f.id] || 'enchufe', tono: f.disponible ? TONO_FUENTE[f.id] : null, titulo: f.nombre, sub: problema || sub,
@@ -283,10 +351,13 @@
       var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
       ind.value = fc.indicacion || '';
       ind.addEventListener('change', function () { guardarFuente({ indicacion: ind.value }, 'Indicación guardada.'); });
+      var aviso = fc.aviso || 'momento';
       return [fila, h('div.aj-abierto',
         par('Cada', selectorCada(cada, function (c) { guardarFuente({ cada: c }, 'Revisa ' + f.nombre + ' cada ' + textoCada(c) + '.'); }),
           f.id === 'gmail' ? 'usa Claude aunque no haya mails nuevos' : null),
-        par('Indicación', ind))];
+        par('Te avisa', selectorAviso(fc, function (v) { guardarFuente({ aviso: v === 'momento' ? null : v }, f.nombre + ': ' + AYUDA_AVISO[v] + '.'); }), AYUDA_AVISO[aviso]),
+        par('Indicación', ind),
+        parAprendido(fc, guardarFuente))];
     }
 
     /* A qué horas deja el reporte: chips con × y «+» que pide la hora */
