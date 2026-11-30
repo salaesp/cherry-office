@@ -86,12 +86,13 @@ export function tarjetaConAntes(s: Servicios, oficina: string, t: Tarjeta): Obj 
   return x
 }
 
-/** Las tarjetas que se propusieron en una charla (sin las descartadas), con su turno. */
+/** Las tarjetas que se propusieron en una charla (sin las descartadas), con su turno y el de la última vez que cambiaron
+ *  (`turnoAct`): la interfaz junta las que esperan en una sola propuesta debajo de la última respuesta que la cambió. */
 export function cambiosDeCharla(s: Servicios, oficina: string, sid: string): Obj[] {
   const est = creadorDe(s)
   if (!est) return []
   return est.tarjetas.lista(oficina).filter((t) => t.sid === sid && t.estado !== 'descartada')
-    .map((t) => ({ ...tarjetaConAntes(s, oficina, t), turno: turnoDe(s, sid, t.creada) }))
+    .map((t) => ({ ...tarjetaConAntes(s, oficina, t), turno: turnoDe(s, sid, t.creada), turnoAct: turnoDe(s, sid, t.actualizada) }))
 }
 
 /** Las charlas con cambios que esperan a la persona, la más reciente primero: `{agente, session, tarjetas}`. */

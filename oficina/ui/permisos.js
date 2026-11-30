@@ -27,10 +27,25 @@ App.Permisos = (function () {
     var modo = App.modoDerecho && App.modoDerecho();
     if (modo === 'permisos') pintarPanel();
     else if (modo === 'parte') { if (!soloPila && App.Parte && App.Parte.recargar) App.Parte.recargar(); }
-    /* con la columna Hoy a la vista (hoy.js), van ahí arriba de todo y no flotan */
-    else if (!(App.Hoy && App.Hoy.muestraPermisos())) lista.forEach(function (p) { pila.appendChild(tarjeta(p)); });
+    /* con la columna Hoy a la vista (hoy.js), van ahí arriba de todo y no flotan. Los de la charla abierta van adentro de
+       la charla, debajo de lo que está haciendo el agente (agente.js), y no flotan */
+    var enCharla = pintarEnCharlas();
+    if (modo !== 'permisos' && modo !== 'parte' && !(App.Hoy && App.Hoy.muestraPermisos())) lista.forEach(function (p) { if (!enCharla[p.id]) pila.appendChild(tarjeta(p)); });
     if (App.Hoy && App.Hoy.permisos) App.Hoy.permisos(lista);
     if (App.Nav && App.Nav.seccion && App.Nav.seccion() === 'bandeja') App.Nav.pintarLista();
+  }
+
+  /* los pedidos de una charla (agente y sesión) */
+  function deCharla(agente, sid) { return sid ? lista.filter(function (p) { return p.agente === agente && p.sid === sid; }) : []; }
+  /* llena cada lugar de la charla abierta que espera sus permisos; devuelve los ids que quedaron ahí */
+  function pintarEnCharlas() {
+    var puestos = {};
+    [].forEach.call(document.querySelectorAll('.permisos-charla'), function (c) {
+      App.vaciar(c);
+      deCharla(c.getAttribute('data-agente'), c.getAttribute('data-sid')).forEach(function (p) { c.appendChild(tarjeta(p)); puestos[p.id] = true; });
+    });
+    if (App.Agente && App.Agente.alCambiarPermisos) App.Agente.alCambiarPermisos();
+    return puestos;
   }
 
   /* ---------------- Bandeja › Te piden permiso ---------------- */
@@ -217,5 +232,5 @@ App.Permisos = (function () {
   }
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.permisos || []); });
-  return { pendientes: function () { return lista.slice(); }, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, responder: responder, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
+  return { pendientes: function () { return lista.slice(); }, deCharla: deCharla, cuantos: function () { return lista.length; }, tarjeta: function (p) { return tarjeta(p); }, responder: responder, abrirPanel: abrirPanel, repintar: function () { pintar(true); }, elegirModo: elegirModo, abrirModo: abrirModo, pintarModo: pintarModo, MODOS: MODOS };
 })();

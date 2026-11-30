@@ -145,22 +145,43 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
   .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* lo que espera a la persona en una charla (agente.js, pintarEsperas): el aviso «N te espera» de la cabecera y la columna
-   (o la hoja, en el celular) con las tarjetas */
-.aviso-espera { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--tj-deleg-suave); color: var(--tj-deleg); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex: none; }
-.aviso-espera svg { width: 13px; height: 13px; }
-.aviso-espera.activo { box-shadow: inset 0 0 0 1.5px var(--tj-deleg); }
-.aviso-espera:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.esperas-col { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 14px; }
-/* con la columna abierta al lado, en la charla queda un renglón en lugar de la tarjeta (agente.js, plegarEnCharla) */
-.tj-renglon { all: unset; box-sizing: border-box; display: none; align-self: flex-start; max-width: 100%; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 16px; border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; color: var(--texto); }
+/* lo que espera a la persona en una charla (agente.js; bocetos/charla-con-todo.html): todo queda en la charla y, junto
+   al campo, un botón con el número que abre la lista (en la compu encima del campo; en el celular, una hoja) */
+.redactar.pildora > .btn.esperan-btn { width: auto; min-width: 44px; padding: 0 12px; border-radius: 22px; gap: 5px; background: var(--tj-deleg-suave); color: var(--tj-deleg); border: 1.5px solid var(--tj-deleg); font-weight: 600; font-size: 13.5px; }
+.redactar.pildora > .btn.esperan-btn svg { width: 15px; height: 15px; }
+.redactar.pildora > .btn.esperan-btn[aria-expanded="true"] { background: var(--tj-deleg); color: var(--panel); }
+.der-pie.pie-chat { position: relative; }
+/* !important: en una sección, los hijos del pie van a lo ancho de la lectura (estilo.css, .app.en-seccion … .der-pie > *) */
+.der-pie.pie-chat > .esperan-pop { position: absolute; right: 12px; left: auto; bottom: calc(100% + 8px); width: min(400px, calc(100% - 24px)) !important; max-height: min(70vh, 520px); margin: 0 !important;
+  overflow: auto; z-index: 20; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.08), 0 18px 44px rgba(0,0,0,.18); padding: 8px 10px 10px; }
+.esperan-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 6px; font-size: 13px; color: var(--suave); position: sticky; top: -8px; background: var(--panel); z-index: 1; }
+.esperan-cuerpo { display: flex; flex-direction: column; gap: 8px; }
+.esperan-cuerpo .tj { max-width: none; }
+.esperan-cuerpo .permiso { margin: 0; }
+.hoja .esperan-cuerpo { padding: 4px 0 12px; }
+/* en la lista: una pregunta es un renglón que lleva hasta ella; lo demás lleva «Ver en la charla» */
+.tj-renglon { all: unset; box-sizing: border-box; display: inline-flex; align-self: stretch; max-width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linea); font-size: 13px; cursor: pointer; min-width: 0; color: var(--texto); }
 .tj-renglon:hover { background: var(--panel-2); }
-.tj-renglon:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.tj-renglon svg { width: 14px; height: 14px; color: var(--tj-crea); flex: none; }
-.tj-renglon span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tj-renglon:focus-visible, .tj-ir:focus-visible, .tj-rastro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.tj-renglon svg { width: 14px; height: 14px; color: var(--tj-deleg); flex: none; }
+.tj-renglon span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tj-renglon small { color: var(--tj-deleg); font-weight: 600; font-size: 12px; flex: none; }
-.chat.con-esperas > .tj-espera { display: none; }
-.chat.con-esperas > .tj-renglon { display: inline-flex; }
+.tj-ir { all: unset; align-self: flex-end; font-size: 12px; color: var(--suave); cursor: pointer; margin: -4px 4px 2px; }
+.tj-ir:hover { color: var(--texto); text-decoration: underline; }
+/* la propuesta que espera: una sola, debajo de la última respuesta que la cambió, con su versión; donde estuvo, un rastro */
+.tj.tj-viva { border: 1.5px solid var(--tj-crea); }
+.tj-version { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--tj-crea); border: 1px solid var(--tj-crea); border-radius: 8px; padding: 0 6px; flex: none; text-transform: none; letter-spacing: 0; }
+.tj-viva-cambio { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 12%, transparent); border-radius: 8px; padding: 5px 9px; }
+.tj-viva-cambio svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.tj-rastro { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; font-size: 12px; color: var(--tenue); border: 1px dashed var(--linea-fuerte, var(--linea)); border-radius: 14px; padding: 3px 11px; cursor: pointer; }
+.tj-rastro:hover { color: var(--texto); }
+.tj-rastro svg { width: 13px; height: 13px; color: var(--tj-crea); flex: none; }
+.tj-cambio-marcado { box-shadow: inset 3px 0 0 var(--tj-crea); background: color-mix(in srgb, var(--tj-crea) 9%, transparent); border-radius: 8px; }
+.detalle-propuesta { padding: 10px 12px 14px; }
+.detalle-propuesta .tj { max-width: none; }
+/* los pedidos de permiso de la charla, debajo de lo que está haciendo el agente */
+.permisos-charla { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.permisos-charla:empty { display: none; }
 .tj { transition: box-shadow .3s; }
 .tj.tj-brilla { box-shadow: 0 0 0 3px var(--acento); }
 

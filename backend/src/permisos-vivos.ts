@@ -28,6 +28,8 @@ export type PedidoPermiso = {
 export const pedidoJSON = (p: PedidoPermiso): Obj => {
   const d: Obj = { id: p.id, agente: p.agente, herramienta: p.herramienta, detalle: p.detalle, reglas: p.reglas, ts: p.ts }
   if (p.descripcion !== undefined) d.descripcion = p.descripcion
+  // la charla en la que se trabó: la interfaz lo muestra adentro de esa charla
+  if (p.sid !== '') d.sid = p.sid
   return d
 }
 
