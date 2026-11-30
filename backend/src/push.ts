@@ -97,6 +97,8 @@ export type Mensaje = {
   permiso?: string; acciones?: boolean
   /** de qué clase es: la app de Android lo pone en ese canal, que se filtra desde los ajustes del teléfono */
   canal?: Canal
+  /** un canal más fino (los de la secretaría: `canalesSecretaria`). La app que lo conoce lo usa; la vieja sigue con `canal`. */
+  canalPropio?: CanalSecretaria
   /** lo mismo que ya se avisó (mismo `tag`), cambiado: se reemplaza sin volver a sonar */
   actualiza?: boolean
   /** cuántas cosas cuenta un resumen («3 entregas para revisar»): si baja, no se vuelve a avisar. No se manda. */
@@ -109,13 +111,21 @@ export type Mensaje = {
 /** Los canales de avisos de la app de Android (AvisosNativos.kt), de más a menos urgente. */
 export const canales = ['necesitan', 'entregas', 'respuestas', 'avance'] as const
 export type Canal = typeof canales[number]
+/** Los canales propios de la secretaría (AvisosNativos.kt): sus urgentes, sus reportes y sus propuestas. */
+export const canalesSecretaria = ['sec_urgente', 'sec_reporte', 'sec_propuesta'] as const
+export type CanalSecretaria = typeof canalesSecretaria[number]
+/** El tag de los reportes de la secretaría: uno nuevo reemplaza al anterior en la cortina (trae lo de antes igual). */
+export const tagReporte = 'secretaria-reporte'
 /** El canal de cada tipo de aviso guardado o calculado (avisos.ts). */
 const canalDe: Record<string, Canal> = {
   respuesta: 'respuestas', error: 'respuestas', tarea: 'avance', reunion: 'necesitan', flujo: 'necesitan',
   skill: 'avance', propuestas: 'avance', pendiente: 'avance',
 }
 /** Lo que hace falta además de la actividad para armar avisos de a uno. */
-export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined }
+export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined; secretaria?: AvisosSecretaria }
+/** Lo de la secretaría que cambia sus avisos (GET /api/secretaria/avisos): quién la atiende, si sus propuestas esperan al
+ *  reporte y las entregas de reportes que no suenan (solo de fuentes «Sin aviso»). */
+export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[] }
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>
 
@@ -198,14 +208,25 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan', canal: 'necesitan', cuenta: esperan })
   // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
+  const sec = ex.secretaria
   for (const e of lista) {
-    const ag = String(e.agente ?? '')
+    const ag = String(e.agente ?? ''), ref = String(e.ref ?? '')
+    // lo de la secretaría: su urgente (secretaria:<n>), su reporte (secretaria:r<n>) y sus propuestas
+    const urgente = e.origen === 'secretaria' && /^secretaria:\d+$/.test(ref)
+    const reporte = e.origen === 'secretaria' && /^secretaria:r\d+$/.test(ref)
+    const propuesta = e.origen === 'propuesta' && !!sec?.agente && ag === sec.agente
+    if (propuesta && sec?.propuestas === 'reporte') continue   // la ves en el reporte
+    if (reporte && sec?.silenciosas.includes(Number(e.id))) continue   // solo de fuentes «Sin aviso»
     // la entrega de un paso de flujo lleva en ref el id de la ejecución: flujo:<corrida>:<paso>:<intento>
-    const paso = /^flujo:(\d+):/.exec(String(e.ref ?? ''))
+    const paso = /^flujo:(\d+):/.exec(ref)
+    const botones: Boton[] = urgente
+      ? [{ id: 'no_urgente', titulo: 'No era urgente' }, { id: 'visto', titulo: 'Marcar como visto' }]
+      : [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }]
+    const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
-      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), titulo: `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
-      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: `entrega-${e.id}`, canal: 'entregas', ...(ag ? { agente: agente(ag) } : {}),
-      botones: [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }] })
+      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
+      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`, canal: 'entregas', ...(canalPropio ? { canalPropio } : {}),
+      ...(ag ? { agente: agente(ag) } : {}), botones })
   }
   const entregas = (Number(act.entregasSinRevisar) || 0) - lista.length
   if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega para revisar' : `${entregas} entregas para revisar`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas', canal: 'entregas', cuenta: entregas })
@@ -446,6 +467,11 @@ export class AvisosPush {
     const ex: Extras = {}
     if ((Number(act.entregasSinRevisar) || 0) > 0) ex.entregas = ((await leer('/api/entregas', { estado: 'sin_revisar', limite: '10' })).entregas ?? []) as Obj[]
     if ((Number(act.teEsperan) || 0) > 0) ex.preguntas = ((await leer('/api/charlas/pendientes')).tarjetas ?? []) as Obj[]
+    if ((ex.entregas ?? []).some((e) => e.origen === 'secretaria' || e.origen === 'propuesta')) {
+      const a = await leer('/api/secretaria/avisos')
+      ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
+        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [] }
+    }
     return ex
   }
 
@@ -454,7 +480,7 @@ export class AvisosPush {
   async accion(b: Obj): Promise<Obj> {
     const aviso = typeof b.aviso === 'string' ? b.aviso : '', accion = typeof b.accion === 'string' ? b.accion : ''
     const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 4000) : ''
-    const m = /^(permiso|entrega|pregunta)-(.+)$/.exec(aviso)
+    const m = /^(permiso|entrega|pregunta|nourgente)-(.+)$/.exec(aviso)
     if (!m || !accion) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
     const [, tipo, id] = m as unknown as [string, string, string]
     const r = this.op.router()
@@ -470,10 +496,23 @@ export class AvisosPush {
     } else if (tipo === 'entrega') {
       if (!/^\d+$/.test(id)) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
       if (accion === 'visto') await pedir(`/api/entregas/${id}/revisada`, {})
-      else if (accion === 'cambios') {
+      else if (accion === 'no_urgente') {
+        // queda revisado y el mismo celular recibe la pregunta de qué no era urgente (callada: lo acabás de tocar)
+        const j = await pedir('/api/secretaria/no-urgente', { entrega: Number(id), como: 'marcar' })
+        const chat = j.chat && typeof j.chat === 'object' ? j.chat as Obj : undefined
+        const sigue: Mensaje = { titulo: 'Anotado. ¿Qué no era urgente?', texto: 'Para no avisarte de algo así otra vez.', url: '/?movil=1#/bandeja/hoy',
+          tag: `nourgente-${id}`, canal: 'avance',
+          botones: [...(chat ? [{ id: 'chat', titulo: `Nada de ${String(chat.nombre ?? 'ese chat').slice(0, 24)}` }] : []),
+            { id: 'tema', titulo: 'Ese tema' }, { id: 'texto', titulo: 'Escribir…', escribir: '¿Qué no era urgente?' }] }
+        for (const s of [...this.subs]) await this.enviar(s, sigue)
+      } else if (accion === 'cambios') {
         if (!texto) throw new ErrorAPI(400, 'Escribí qué cambiarías.')
         await pedir(`/api/entregas/${id}/cambios`, { texto })
       } else throw new ErrorAPI(400, 'Esa acción no existe.')
+    } else if (tipo === 'nourgente') {
+      if (!/^\d+$/.test(id) || !['chat', 'tema', 'texto'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
+      if (accion === 'texto' && !texto) throw new ErrorAPI(400, 'Escribí qué no era urgente.')
+      await pedir('/api/secretaria/no-urgente', { entrega: Number(id), como: accion, ...(texto ? { texto } : {}) })
     } else {
       const o = /^opcion-(\d+)$/.exec(accion)
       if (!o || !/^\d+$/.test(id)) throw new ErrorAPI(400, 'Esa opción no existe.')
