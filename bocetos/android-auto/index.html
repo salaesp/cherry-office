@@ -1,0 +1,389 @@
+<title>Oficina en el auto</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Bocetos de la Oficina en Android Auto. Cada boceto es la pantalla del auto (siempre oscura, como Auto) con lo que
+     se vería. Debajo, qué se escucha y qué haría falta. Auto no deja dibujar pantallas propias: todo lo de acá son
+     avisos de mensajería o plantillas de Google (lista, mensaje), así que el estilo de adentro es el de Auto, no el de la app. */
+  :root {
+    --fondo: #f2f0ec; --texto: #1d1d1f; --suave: #6d6962; --linea: #dcd7ce; --tarjeta: #ffffff;
+    --progreso: #3a6fc4; --ok: #3f8f5b; --peligro: #b3412f;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* pantalla del auto: igual en los dos temas */
+    --a-fondo: #0b0c0e; --a-riel: #141518; --a-mapa: #1b2027; --a-calle: #2c333d; --a-ruta: #4f8df5;
+    --a-tarjeta: #23262b; --a-tarjeta-2: #2e3238; --a-texto: #f3f4f6; --a-suave: #9aa0a8; --a-acento: #8ab4f8;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336; --tarjeta: #26262a;
+    --progreso: #7aa5f0; --ok: #7cc995; --peligro: #ef8a78; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336; --tarjeta: #26262a;
+    --progreso: #7aa5f0; --ok: #7cc995; --peligro: #ef8a78; color-scheme: dark }
+
+  * { box-sizing: border-box; }
+  body { background: var(--fondo); color: var(--texto); font: 15px/1.5 var(--sans); margin: 0;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 56px; }
+  .ancho { max-width: 1120px; margin: 0 auto; }
+  header.pag { padding-block: 32px 4px; display: grid; gap: 8px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; text-wrap: balance; }
+  header.pag p { margin: 0; color: var(--suave); max-width: 66ch; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--linea); color: var(--suave); }
+  .chip i, .pide i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .app { background: var(--ok); } .ofi { background: var(--progreso); } .nada { background: var(--suave); }
+
+  section { padding-top: 48px; display: grid; gap: 6px; }
+  section > h2 { margin: 0; font-size: 19px; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; }
+  section > h2 b { font-size: 13px; color: var(--suave); letter-spacing: .06em; }
+  section > p { margin: 0 0 14px; color: var(--suave); max-width: 70ch; }
+  .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 36px 28px; }
+  .boceto { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .boceto h3 { margin: 6px 0 0; font-size: 15.5px; }
+  .boceto p { margin: 0; color: var(--suave); font-size: 14px; }
+  .pide { font-size: 12.5px; display: flex; align-items: center; gap: 6px; color: var(--suave); }
+  .voz { display: grid; gap: 6px; font-size: 13.5px; }
+  .voz div { display: flex; gap: 8px; align-items: baseline; }
+  .voz b { flex: none; font-size: 11.5px; letter-spacing: .05em; color: var(--suave); min-width: 52px; text-transform: uppercase; }
+  .voz span { font-style: italic; }
+
+  /* ── pantalla del auto ── */
+  .auto { container-type: inline-size; aspect-ratio: 16 / 7.4; background: var(--a-fondo); border-radius: 20px; padding: 8px;
+    box-shadow: 0 0 0 6px #2a2b2e, 0 10px 24px rgba(0,0,0,.18); margin: 6px 6px 0; color: var(--a-texto);
+    display: grid; grid-template-columns: 9cqw 1fr; gap: 8px; overflow: hidden; }
+  .riel { background: var(--a-riel); border-radius: 14px; display: flex; flex-direction: column; align-items: center; padding: 2.2cqw 0; gap: 2.4cqw; }
+  .riel .hora { font: 600 2.6cqw var(--sans); color: var(--a-texto); }
+  .riel i { width: 5cqw; height: 5cqw; border-radius: 50%; background: var(--a-tarjeta-2); display: grid; place-items: center; font-style: normal; }
+  .riel i.on { background: var(--a-acento); }
+  .riel i.ofi { background: #f2f0ec; }
+  .riel i svg { width: 60%; height: 60%; }
+  .riel .abajo { margin-top: auto; }
+  .riel .aviso-p { position: relative; }
+  .riel .aviso-p::after { content: ""; position: absolute; top: -.3cqw; right: -.3cqw; width: 1.6cqw; height: 1.6cqw; border-radius: 50%; background: #f28b82; }
+  .zona { position: relative; border-radius: 14px; overflow: hidden; min-width: 0; }
+
+  /* mapa de fondo */
+  .mapa { position: absolute; inset: 0; background:
+      linear-gradient(90deg, transparent 31%, var(--a-calle) 31% 33.5%, transparent 33.5%),
+      linear-gradient(0deg, transparent 58%, var(--a-calle) 58% 61%, transparent 61%),
+      linear-gradient(90deg, transparent 72%, var(--a-calle) 72% 73.5%, transparent 73.5%),
+      linear-gradient(0deg, transparent 22%, var(--a-calle) 22% 23.5%, transparent 23.5%),
+      radial-gradient(circle at 85% 80%, #1f3a2c 0 10%, transparent 10.5%),
+      var(--a-mapa); }
+  .mapa::before { content: ""; position: absolute; left: 31.8%; width: 1.4%; top: 59%; bottom: 0; background: var(--a-ruta); border-radius: 4px; }
+  .mapa::after { content: ""; position: absolute; left: 31.8%; right: 26.6%; top: 58.6%; height: 2.4%; background: var(--a-ruta); border-radius: 4px; }
+  .giro { position: absolute; left: 1.6cqw; top: 1.6cqw; background: #0f5132; border-radius: 1.4cqw; padding: 1cqw 1.6cqw; font: 600 2.2cqw var(--sans); display: flex; gap: 1cqw; align-items: center; }
+  .giro small { font-weight: 400; opacity: .85; }
+  .flecha-auto { position: absolute; left: 31.3%; bottom: 6%; width: 0; height: 0; border-left: 1.4cqw solid transparent; border-right: 1.4cqw solid transparent; border-bottom: 2.6cqw solid #fff; }
+
+  /* aviso emergente de Auto (arriba del mapa) */
+  .emerge { position: absolute; left: 1.6cqw; right: 1.6cqw; bottom: 1.6cqw; background: var(--a-tarjeta); border-radius: 2cqw;
+    padding: 1.8cqw 2cqw; display: flex; gap: 1.8cqw; align-items: center; box-shadow: 0 1cqw 3cqw rgba(0,0,0,.5); }
+  .emerge.arriba { bottom: auto; top: 1.6cqw; }
+  .emerge .t { flex: 1; min-width: 0; display: grid; gap: .3cqw; }
+  .emerge .t b { font-size: 2.7cqw; line-height: 1.2; }
+  .emerge .t span { font-size: 2.3cqw; color: var(--a-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .emerge .t em { font-size: 1.9cqw; color: var(--a-suave); font-style: normal; }
+  .ava { width: 6.4cqw; height: 6.4cqw; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font: 700 2.6cqw var(--sans); position: relative; }
+  .ava .mini { position: absolute; right: -.4cqw; bottom: -.4cqw; width: 2.8cqw; height: 2.8cqw; border-radius: 50%; background: #f2f0ec; display: grid; place-items: center; box-shadow: 0 0 0 .4cqw var(--a-tarjeta); }
+  .ava .mini svg { width: 70%; height: 70%; fill: #1d1d1f; }
+  .bot { flex: none; font: 600 2.3cqw var(--sans); background: var(--a-tarjeta-2); color: var(--a-texto); border-radius: 999px; padding: 1.4cqw 2.4cqw; display: inline-flex; gap: .8cqw; align-items: center; white-space: nowrap; }
+  .bot.fuerte { background: var(--a-acento); color: #0b1a33; }
+  .bot svg { width: 2.6cqw; height: 2.6cqw; fill: currentColor; }
+
+  /* pantalla de Auto a pantalla completa (plantillas) */
+  .plantilla { position: absolute; inset: 0; background: var(--a-fondo); display: grid; grid-template-rows: auto 1fr; }
+  .p-cab { display: flex; align-items: center; gap: 1.6cqw; padding: 1.8cqw 2.2cqw 1.2cqw; font: 600 2.8cqw var(--sans); }
+  .p-cab .logo { width: 4.4cqw; height: 4.4cqw; border-radius: 1cqw; background: #f2f0ec; display: grid; place-items: center; }
+  .p-cab .logo svg { width: 70%; height: 70%; fill: #1d1d1f; }
+  .p-cab .der { margin-left: auto; font: 400 2.2cqw var(--sans); color: var(--a-suave); }
+  .filas { display: grid; gap: .9cqw; padding: 0 2.2cqw 2cqw; align-content: start; overflow: hidden; }
+  .fila { background: var(--a-tarjeta); border-radius: 1.6cqw; padding: 1.4cqw 1.8cqw; display: flex; gap: 1.8cqw; align-items: center; }
+  .fila .t { flex: 1; min-width: 0; display: grid; gap: .2cqw; }
+  .fila .t b { font-size: 2.5cqw; }
+  .fila .t span { font-size: 2.2cqw; color: var(--a-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fila .ava { width: 5.4cqw; height: 5.4cqw; font-size: 2.2cqw; }
+  .fila .hace { font-size: 2cqw; color: var(--a-suave); flex: none; }
+  .fila.sin-leer .t b::after { content: ""; display: inline-block; width: 1.3cqw; height: 1.3cqw; border-radius: 50%; background: var(--a-acento); margin-left: 1cqw; vertical-align: middle; }
+
+  /* pantalla de voz (Asistente / lectura) */
+  .voz-pant { position: absolute; inset: 0; background: rgba(8,9,11,.93); display: grid; place-items: center; align-content: center; gap: 2.4cqw; padding: 4cqw; text-align: center; }
+  .voz-pant .quien { font: 600 2.4cqw var(--sans); color: var(--a-suave); display: flex; align-items: center; gap: 1.2cqw; }
+  .voz-pant .quien .ava { width: 4.6cqw; height: 4.6cqw; font-size: 2cqw; }
+  .voz-pant .dice { font: 500 3.6cqw/1.3 var(--sans); max-width: 80%; text-wrap: balance; }
+  .voz-pant .dice.vos { color: var(--a-acento); }
+  .ondas { display: flex; gap: .8cqw; align-items: center; height: 5cqw; }
+  .ondas i { width: 1.1cqw; border-radius: 999px; background: var(--a-acento); }
+  .voz-pant .bots { display: flex; gap: 1.6cqw; }
+  .tilde { width: 8cqw; height: 8cqw; border-radius: 50%; background: #1e4d33; display: grid; place-items: center; }
+  .tilde svg { width: 55%; height: 55%; stroke: #81c995; fill: none; stroke-width: 3; }
+
+  /* tira de pasos (una pantalla por paso) */
+  .pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px 18px; }
+  .paso-n { font-size: 12px; color: var(--suave); letter-spacing: .06em; text-transform: uppercase; }
+
+  /* no se puede */
+  .no { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+  .no div { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+  .no b { font-size: 14.5px; } .no span { color: var(--suave); font-size: 13.5px; }
+  .tabla { overflow-x: auto; }
+  .tabla table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 14px; }
+  .tabla th, .tabla td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  .tabla th { font-size: 12px; color: var(--suave); font-weight: 600; letter-spacing: .04em; }
+  footer { padding-top: 44px; color: var(--suave); font-size: 13.5px; max-width: 70ch; }
+</style>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="edificio" viewBox="0 0 24 24"><path d="M5,21V4l9,-2v4l5,1v14h-5v-4h-4v4zM8,7v2h2V7zM12,7v2h2V7zM8,11v2h2v-2zM12,11v2h2v-2zM16,10v2h1v-2zM16,14v2h1v-2zM8,15v2h2v-2z"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="nav" viewBox="0 0 24 24"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z" fill="#0b1a33"/></symbol>
+  <symbol id="musica" viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z" fill="#9aa0a8"/></symbol>
+  <symbol id="tel" viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z" fill="#9aa0a8"/></symbol>
+  <symbol id="bien" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<template id="riel-t"></template>
+
+<div class="ancho">
+  <header class="pag">
+    <h1>La Oficina en el auto</h1>
+    <p>Android Auto no deja mostrar la oficina ni pantallas propias: solo avisos de mensajería, que el auto lee en voz alta,
+      y unas pocas plantillas de Google (una lista, un mensaje). Estos bocetos muestran qué entra en eso. Todo se escucha y
+      se contesta hablando; en la pantalla hay lo mínimo para no distraer.</p>
+    <div class="leyenda">
+      <span class="chip"><i class="app"></i>Cambio en la app de Android</span>
+      <span class="chip"><i class="ofi"></i>Cambio en la oficina (servidor)</span>
+    </div>
+  </header>
+
+  <!-- ───────────── 1 ───────────── -->
+  <section>
+    <h2><b>1</b>Alguien te necesita</h2>
+    <p>Un permiso o una pregunta llega mientras manejás. Arriba del mapa aparece el aviso; si no lo tocás, se va solo y queda
+      en la lista. Es lo que más sirve en el auto: enterarte de que algo está frenado sin agarrar el teléfono.</p>
+    <div class="dos">
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">9:41</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi aviso-p abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona">
+            <div class="mapa"></div><div class="flecha-auto"></div>
+            <div class="giro">↱ 300 m <small>Av. Corrientes</small></div>
+            <div class="emerge">
+              <div class="ava" style="background:#c4473a">M<span class="mini"><svg><use href="#edificio"/></svg></span></div>
+              <div class="t"><b>Marce quiere subir cambios a GitHub</b><span>git push origin main · rama de la web</span></div>
+              <span class="bot"><svg><use href="#play"/></svg>Escuchar</span>
+              <span class="bot fuerte"><svg><use href="#mic"/></svg>Responder</span>
+            </div>
+          </div>
+        </div>
+        <h3>A · Aviso con «Escuchar» y «Responder»</h3>
+        <p>Lo que Auto da para cualquier app de mensajes. Cada agente es una «persona» que te escribe, con su cara.</p>
+        <div class="voz">
+          <div><b>Auto</b><span>«Marce, desde Oficina: quiere subir cambios a GitHub. ¿Querés responder?»</span></div>
+          <div><b>Vos</b><span>«Sí, dale.»</span></div>
+          <div><b>Auto</b><span>«Le mando a Marce: “Sí, dale”.» → la oficina lo toma como Permitir.</span></div>
+        </div>
+        <div class="pide"><i class="app"></i>Avisos con estilo de mensaje (MessagingStyle) y la app marcada para Auto</div>
+        <div class="pide"><i class="ofi"></i>Entender «sí / dale / no / esperá» como respuesta a un permiso</div>
+      </div>
+
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">9:41</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi aviso-p abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona">
+            <div class="mapa"></div><div class="flecha-auto"></div>
+            <div class="giro">↱ 300 m <small>Av. Corrientes</small></div>
+            <div class="emerge">
+              <div class="ava" style="background:#8a5fbf">P<span class="mini"><svg><use href="#edificio"/></svg></span></div>
+              <div class="t"><b>Patricia te pregunta</b><span>¿El informe va con los gastos de la tarjeta o sin?</span><em>Podés decir: «con» o «sin»</em></div>
+              <span class="bot fuerte"><svg><use href="#mic"/></svg>Responder</span>
+            </div>
+          </div>
+        </div>
+        <h3>B · Preguntas con opciones dichas en voz</h3>
+        <p>En el teléfono la pregunta trae botones; en el auto no hay botones propios, así que el texto termina diciendo
+          las opciones y se contesta con una palabra.</p>
+        <div class="voz">
+          <div><b>Auto</b><span>«Patricia pregunta: ¿el informe va con los gastos de la tarjeta o sin? Podés decir con, o sin.»</span></div>
+          <div><b>Vos</b><span>«Con.»</span></div>
+        </div>
+        <div class="pide"><i class="ofi"></i>Mandar en el aviso una versión «para leer» con las opciones al final</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── 2 ───────────── -->
+  <section>
+    <h2><b>2</b>Contestar hablando, paso a paso</h2>
+    <p>Así se vería el flujo completo de una respuesta. Las pantallas de voz son las de Google (no las dibuja la app);
+      lo que se puede decidir es qué se lee y cómo se interpreta lo que decís.</p>
+    <div class="pasos">
+      <div class="boceto">
+        <span class="paso-n">Paso 1 · lee</span>
+        <div class="auto">
+          <div class="riel"><span class="hora">9:42</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona"><div class="mapa"></div>
+            <div class="voz-pant">
+              <div class="quien"><div class="ava" style="background:#2f8f83">S</div>Sofía · Oficina</div>
+              <div class="dice">«Terminé el informe de gastos de octubre. Bajaron un 12 %.»</div>
+              <div class="ondas"><i style="height:30%"></i><i style="height:70%"></i><i style="height:100%"></i><i style="height:55%"></i><i style="height:80%"></i><i style="height:35%"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="boceto">
+        <span class="paso-n">Paso 2 · escucha</span>
+        <div class="auto">
+          <div class="riel"><span class="hora">9:42</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona"><div class="mapa"></div>
+            <div class="voz-pant">
+              <div class="quien">Respuesta para Sofía</div>
+              <div class="dice vos">«Genial, mandáselo a Betty para que lo pase al contador»</div>
+              <div class="ondas"><i style="height:45%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:40%"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="boceto">
+        <span class="paso-n">Paso 3 · confirma</span>
+        <div class="auto">
+          <div class="riel"><span class="hora">9:42</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona"><div class="mapa"></div>
+            <div class="voz-pant">
+              <div class="tilde"><svg><use href="#bien"/></svg></div>
+              <div class="dice">Mandado a Sofía</div>
+              <div class="quien">Se lo pasa a Betty · lo ves en la charla</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="boceto" style="margin-top:6px">
+      <p>Lo que dictás entra a la charla como si lo hubieras escrito: si pedís algo para otro, la oficina hace lo mismo que
+        hoy (se lo pasa a ese colega a los 45 segundos). El aviso de vuelta («Se lo pasa a Betty») llega como otro mensaje leído.</p>
+      <div class="pide"><i class="ofi"></i>Nada nuevo: la respuesta del aviso ya llega con <code>POST /api/push/accion</code></div>
+    </div>
+  </section>
+
+  <!-- ───────────── 3 ───────────── -->
+  <section>
+    <h2><b>3</b>Al subir al auto: lo pendiente, en una sola lectura</h2>
+    <p>En vez de diez avisos seguidos, cuando el teléfono se conecta al auto la oficina junta lo que hay y manda uno solo.</p>
+    <div class="dos">
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">8:15</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi aviso-p abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona">
+            <div class="mapa"></div><div class="flecha-auto"></div>
+            <div class="emerge">
+              <div class="ava" style="background:#3a6fc4">B<span class="mini"><svg><use href="#edificio"/></svg></span></div>
+              <div class="t"><b>Buen día. Hay 3 cosas para vos</b><span>1 permiso · 1 pregunta · 1 entrega</span></div>
+              <span class="bot fuerte"><svg><use href="#play"/></svg>Escuchar</span>
+            </div>
+          </div>
+        </div>
+        <h3>A · Te lo cuenta la secretaría</h3>
+        <p>Un resumen corto en su voz (la del auto, en realidad) y después pregunta por cada cosa, de a una.</p>
+        <div class="voz">
+          <div><b>Auto</b><span>«Betty: buen día. Marce espera permiso para subir a GitHub, Patricia tiene una pregunta y Sofía
+            terminó el informe. ¿Empezamos por Marce?»</span></div>
+        </div>
+        <div class="pide"><i class="app"></i>Darse cuenta de que el teléfono se conectó al auto</div>
+        <div class="pide"><i class="ofi"></i>Armar el resumen (como el de la columna Hoy) en texto para leer</div>
+      </div>
+
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">8:15</span><i><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi on abajo" style="background:#f2f0ec;box-shadow:0 0 0 .5cqw var(--a-acento)"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona">
+            <div class="plantilla">
+              <div class="p-cab"><span class="logo"><svg><use href="#edificio"/></svg></span>Oficina<span class="der">Conectada</span></div>
+              <div class="filas">
+                <div class="fila sin-leer"><div class="ava" style="background:#c4473a">M</div><div class="t"><b>Marce</b><span>Quiere subir cambios a GitHub</span></div><span class="hace">8 min</span></div>
+                <div class="fila sin-leer"><div class="ava" style="background:#8a5fbf">P</div><div class="t"><b>Patricia</b><span>¿Con los gastos de la tarjeta o sin?</span></div><span class="hace">20 min</span></div>
+                <div class="fila"><div class="ava" style="background:#2f8f83">S</div><div class="t"><b>Sofía</b><span>Terminé el informe de octubre</span></div><span class="hace">1 h</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3>B · Una lista de charlas en el ícono de Oficina</h3>
+        <p>Con la plantilla de mensajería de Google, la app aparece en el riel del auto. Tocás una charla y la lee; no
+          se puede escribir ni ver tarjetas, solo escuchar y responder.</p>
+        <div class="pide"><i class="app"></i>Una «app para autos» con la biblioteca de Google (más trabajo que A)</div>
+        <div class="pide"><i class="ofi"></i>Un pedido que devuelva las últimas charlas con mensajes sin leer</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── 4 ───────────── -->
+  <section>
+    <h2><b>4</b>Pedirle algo a la secretaría sin que te escriba primero</h2>
+    <p>Lo del widget «Hablar», pero en el auto: le dejás un pedido por voz y ella lo reparte.</p>
+    <div class="dos">
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">18:30</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona"><div class="mapa"></div>
+            <div class="voz-pant">
+              <div class="quien">Asistente de Google</div>
+              <div class="dice vos">«Mandale un mensaje a Betty en Oficina: mañana a primera hora quiero el resumen de ventas»</div>
+              <div class="bots"><span class="bot">Cancelar</span><span class="bot fuerte">Enviar</span></div>
+            </div>
+          </div>
+        </div>
+        <h3>A · Con el Asistente de Google</h3>
+        <p>Funciona si la app le dice a Android que sus agentes son «contactos» a los que se les puede escribir. Depende de
+          que el Asistente entienda «Betty en Oficina»: a veces lo manda por WhatsApp.</p>
+        <div class="pide"><i class="app"></i>Publicar los agentes como contactos para compartir (shortcuts con persona)</div>
+      </div>
+
+      <div class="boceto">
+        <div class="auto">
+          <div class="riel"><span class="hora">18:30</span><i class="on"><svg><use href="#nav"/></svg></i><i><svg><use href="#musica"/></svg></i><i><svg><use href="#tel"/></svg></i><i class="ofi abajo"><svg><use href="#edificio"/></svg></i></div>
+          <div class="zona">
+            <div class="mapa"></div><div class="flecha-auto"></div>
+            <div class="emerge arriba">
+              <div class="ava" style="background:#3a6fc4">B<span class="mini"><svg><use href="#edificio"/></svg></span></div>
+              <div class="t"><b>Betty</b><span>Anotado. Le pedí a Nico el resumen de ventas para las 9.</span></div>
+            </div>
+          </div>
+        </div>
+        <h3>B · La respuesta vuelve como mensaje</h3>
+        <p>Sea por el Asistente o respondiendo a cualquier aviso suyo, la secretaría contesta qué hizo con el pedido. Se lee
+          sola y no pide nada más.</p>
+        <div class="pide"><i class="ofi"></i>Ya existe: es el aviso de «Respuestas»</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── no ───────────── -->
+  <section>
+    <h2>Lo que no entra en el auto</h2>
+    <p>Por reglas de Google para Android Auto, no por la oficina.</p>
+    <div class="no">
+      <div><b>La oficina pixel</b><span>Auto no muestra webs ni dibujos propios mientras el auto se mueve.</span></div>
+      <div><b>Revisar entregas</b><span>Se puede escuchar un resumen, no abrir archivos ni imágenes. Queda para el teléfono.</span></div>
+      <div><b>Botones propios</b><span>Solo «Responder» y «Marcar como leído». Aprobar, rechazar o elegir se dicen.</span></div>
+      <div><b>Escribir</b><span>Todo es por voz. Lo que dictás va tal cual a la charla.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Qué haría falta para cada uno</h2>
+    <div class="tabla">
+      <table>
+        <tr><th>Boceto</th><th>Trabajo</th><th>Qué cambia</th></tr>
+        <tr><td>1A Aviso con responder</td><td>Chico</td><td>Avisos con estilo de mensaje y la app marcada para Auto. Es la base de todo lo demás.</td></tr>
+        <tr><td>1B Opciones dichas</td><td>Chico</td><td>Un texto «para leer» en el aviso y entender respuestas cortas.</td></tr>
+        <tr><td>3A Resumen al subir</td><td>Medio</td><td>Detectar la conexión al auto y armar el resumen en la oficina.</td></tr>
+        <tr><td>3B Lista de charlas</td><td>Grande</td><td>Una app para autos aparte, dentro del mismo APK.</td></tr>
+        <tr><td>4A Asistente</td><td>Medio</td><td>Agentes como contactos. Funciona, pero no siempre.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    Para probarlo en un auto: como el APK no viene de Play Store, hay que activar una vez el modo desarrollador de Android
+    Auto (tocar diez veces la versión en sus ajustes) y prender «Fuentes desconocidas». Igual que hoy, hace falta Tailscale
+    prendido y la Oficina abierta en la compu.
+  </footer>
+</div>
