@@ -51,9 +51,6 @@
 .trab-hora.pasada .trab-hora-n { opacity: .55; }
 .trab-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 4px; }
 
-/* un bloque de la agenda: la misma fila (App.fila) en su caja */
-.trab-blq .fila { min-height: 48px; }
-
 .trab-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
 .trab-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .trab-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
@@ -92,7 +89,6 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
   .trab-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
   .trab-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
   .trab-hora-n { width: 36px; }
-  .trab-blq .fila { min-height: 56px; }
 }
 /* en el celular no hay lista detrás de Trabajo: su × no lleva a ningún lado */
 .modo-movil .app[data-seccion="trabajo"] .derecho[data-modo="trabajo"] .cerrar-panel { display: none; }

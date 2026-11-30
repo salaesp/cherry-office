@@ -570,10 +570,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .campo.chico { height: 28px; font-size: 12px; padding-top: 0; padding-bottom: 0; width: auto; max-width: 170px; }
 .entregas { display: flex; flex-direction: column; padding: 6px 8px 14px; }
 
-/* tarjetas e insignia informativa (las usan Parte del día, Flujos y el Creador) */
-.tarjeta { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 12px; }
-.tarjeta.tenue { background: var(--panel-2); color: var(--suave); }
-
 .etq-bandeja .etq-in { background: #2a2b2e; color: #f5cd2f; }
 .etq-bandeja.al-dia .etq-in { background: rgba(255, 255, 255, .9); color: var(--suave); }
 .etq-bandeja.al-dia .etq-in i { display: none; }
