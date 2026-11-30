@@ -1,0 +1,233 @@
+<title>Botón Guardar cambios</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: una fila de teléfonos (hoy + 3 ideas) que se apilan en el celular; cada uno con su diagnóstico abajo */
+:root {
+  --bg: #f4f4f6; --fg: #1d1d1f; --suave: #5e5e66; --linea: #dcdce2; --tarjeta: #ffffff;
+  --ok: #1f8a4c; --mal: #c0392b;
+  --f-tit: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --f-txt: "Inter", system-ui, -apple-system, sans-serif;
+  /* la app (siempre en oscuro, como la captura) */
+  --a-fondo: #1b1b1d; --a-panel: #232325; --a-panel2: #2c2c2f; --a-linea: rgba(255,255,255,.10);
+  --a-texto: #f1f1f2; --a-suave: #a3a3a8; --a-tenue: #75757b; --a-azul: #0a84ff; --a-verde: #30d158;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121214; --fg: #ececee; --suave: #a0a0a8; --linea: #2c2c31; --tarjeta: #1a1a1d; --ok: #4cc47e; --mal: #ef6b5c; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #121214; --fg: #ececee; --suave: #a0a0a8; --linea: #2c2c31; --tarjeta: #1a1a1d; --ok: #4cc47e; --mal: #ef6b5c; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-txt); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 48px; }
+.envoltura { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+h1 { font-family: var(--f-tit); font-size: 30px; line-height: 1.15; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.intro { max-width: 68ch; color: var(--suave); margin: 8px 0 0; }
+.intro b { color: var(--fg); font-weight: 600; }
+
+.fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 24px; align-items: start; }
+.boceto { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rotulo { display: flex; align-items: baseline; gap: 8px; }
+.rotulo .letra { font-family: var(--f-tit); font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+.rotulo h2 { font-family: var(--f-tit); font-size: 19px; margin: 0; }
+.nota { font-size: 14px; color: var(--suave); margin: 0; }
+.nota b { color: var(--fg); font-weight: 600; }
+.pros { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.pros li { display: flex; gap: 6px; }
+.pros li::before { content: "+"; color: var(--ok); font-weight: 700; width: 10px; flex: none; }
+.pros li.contra::before { content: "−"; color: var(--mal); }
+
+/* ===== teléfono ===== */
+.tel { width: 100%; max-width: 300px; aspect-ratio: 9 / 18.5; margin: 0 auto; border-radius: 34px; padding: 8px; background: #0c0c0d;
+  box-shadow: 0 0 0 1px var(--linea), 0 18px 40px rgba(0,0,0,.18); }
+.pantalla { position: relative; height: 100%; border-radius: 27px; overflow: hidden; background: #111112; font-family: -apple-system, "Inter", system-ui, sans-serif;
+  color: var(--a-texto); font-size: 11.5px; display: flex; flex-direction: column; }
+.estado { height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 10.5px; font-weight: 600; }
+.debajo { height: 22px; flex: none; margin: 0 12px; background: #1d1d20; border-radius: 10px 10px 0 0; opacity: .6; }
+.hoja { flex: 1; min-height: 0; background: var(--a-fondo); border-radius: 12px 12px 0 0; margin-top: -10px; display: flex; flex-direction: column; position: relative; }
+.cab { height: 40px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 8px; border-bottom: 1px solid var(--a-linea); background: var(--a-panel); border-radius: 12px 12px 0 0; }
+.cab .izq { justify-self: start; display: flex; align-items: center; gap: 2px; color: var(--a-texto); white-space: nowrap; overflow: hidden; font-size: 12.5px; }
+.cab .tit { font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.cab .der { justify-self: end; white-space: nowrap; font-size: 12.5px; }
+.chev { width: 9px; height: 13px; flex: none; }
+.cuerpo { flex: 1; min-height: 0; overflow: hidden; padding: 10px 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.et { color: var(--a-suave); font-size: 10px; font-weight: 500; }
+.campo { border: 1px solid var(--a-linea); background: var(--a-panel); border-radius: 7px; padding: 6px 8px; }
+.campo.alto { height: 34px; overflow: hidden; color: var(--a-texto); line-height: 1.35; }
+.grupo { background: var(--a-panel); border-radius: 8px; border: 1px solid var(--a-linea); }
+.gf { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; gap: 6px; }
+.gf + .gf { border-top: 1px solid var(--a-linea); }
+.seg { display: flex; background: var(--a-panel2); border-radius: 6px; padding: 2px; font-size: 9.5px; }
+.seg span { padding: 2px 7px; color: var(--a-suave); border-radius: 4px; }
+.seg span.si { background: #55555a; color: #fff; font-weight: 600; }
+.dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; width: 150px; }
+.dias i { font-style: normal; aspect-ratio: 1; border-radius: 50%; background: #3a3a3d; display: grid; place-items: center; font-size: 8px; font-weight: 600; }
+.dias i.si { background: #f1f1f2; color: #111; }
+.horab { border: 1px solid #555; border-radius: 6px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+.swi { width: 28px; height: 16px; border-radius: 9px; background: var(--a-verde); position: relative; }
+.swi::after { content: ""; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.home { position: absolute; bottom: 5px; left: 50%; translate: -50% 0; width: 90px; height: 4px; border-radius: 3px; background: #f1f1f2; opacity: .85; z-index: 3; }
+
+/* hoy */
+.der.hoy-btn { font-weight: 700; color: var(--a-texto); }
+
+/* A: texto de color */
+.btn-azul { color: var(--a-azul); font-weight: 600; }
+.cancelar { color: var(--a-suave); }
+
+/* B: barra fija abajo */
+.pie { flex: none; padding: 8px 10px 16px; border-top: 1px solid var(--a-linea); background: color-mix(in srgb, var(--a-panel) 94%, transparent); display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.btn-lleno { background: var(--a-azul); color: #fff; font-weight: 600; text-align: center; border-radius: 10px; padding: 9px; font-size: 12.5px; }
+.pie .sub { text-align: center; color: var(--a-tenue); font-size: 9.5px; }
+
+/* C: pastilla + aviso */
+.pastilla { background: var(--a-azul); color: #fff; font-weight: 600; border-radius: 999px; padding: 4px 11px; font-size: 11.5px; display: inline-block; }
+.cambio { position: relative; }
+.cambio::after { content: ""; position: absolute; left: -6px; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: var(--a-azul); translate: 0 -50%; }
+.aviso { position: absolute; left: 10px; right: 10px; bottom: 16px; background: #3a3a3e; border-radius: 12px; padding: 8px 10px; display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 8px 22px rgba(0,0,0,.5); z-index: 2; }
+.aviso .txt { flex: 1; font-size: 10.5px; line-height: 1.3; }
+.aviso .txt b { display: block; font-size: 11px; }
+.aviso .desc { color: var(--a-suave); font-size: 10.5px; }
+.aviso .g { background: var(--a-azul); color: #fff; font-weight: 600; border-radius: 8px; padding: 5px 9px; font-size: 10.5px; }
+
+.marca { outline: 2px dashed #ff9f0a; outline-offset: 2px; border-radius: 6px; }
+.diag { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 12px; padding: 16px 18px; max-width: 80ch; }
+.diag h3 { font-family: var(--f-tit); font-size: 16px; margin: 0 0 6px; }
+.diag ol { margin: 0; padding-left: 20px; color: var(--suave); display: flex; flex-direction: column; gap: 4px; }
+.diag ol b { color: var(--fg); font-weight: 600; }
+</style>
+
+<div class="envoltura">
+  <header>
+    <h1>Guardar cambios, más fácil de encontrar</h1>
+    <p class="intro">Tres ideas para la hoja de <b>Editar tarea</b> en el celular. A la izquierda, cómo se ve hoy; con línea naranja, el botón que cuesta encontrar.</p>
+  </header>
+
+  <section class="diag">
+    <h3>Por qué se pierde hoy</h3>
+    <ol>
+      <li><b>No tiene color.</b> En modo oscuro el color de acento de la app es el mismo blanco que el texto, así que «Guardar cambios» se ve igual que el título.</li>
+      <li><b>Compite con otros dos textos.</b> «‹ Informe quince…» y «Editar …» tienen el mismo tamaño y peso; la barra parece una sola frase cortada en tres.</li>
+      <li><b>Está lejos del pulgar.</b> Arriba a la derecha, después de bajar por días, hora y opciones, hay que volver a subir para guardar.</li>
+    </ol>
+  </section>
+
+  <div class="fila">
+    <!-- HOY -->
+    <article class="boceto">
+      <div class="rotulo"><span class="letra">Hoy</span><h2>Como está</h2></div>
+      <div class="tel"><div class="pantalla">
+        <div class="estado"><span>05:32</span><span>●●● ▮</span></div>
+        <div class="debajo"></div>
+        <div class="hoja">
+          <div class="cab">
+            <span class="izq"><svg class="chev" viewBox="0 0 9 14"><path d="M7.5 1.5 2 7l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Informe q…</span>
+            <span class="tit">Editar …</span>
+            <span class="der hoy-btn marca">Guardar cambios</span>
+          </div>
+          <div class="cuerpo" data-cuerpo></div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <p class="nota">Tres textos blancos del mismo peso. El ojo no sabe cuál se toca.</p>
+    </article>
+
+    <!-- A -->
+    <article class="boceto">
+      <div class="rotulo"><span class="letra">Idea A</span><h2>Guardar en color</h2></div>
+      <div class="tel"><div class="pantalla">
+        <div class="estado"><span>05:32</span><span>●●● ▮</span></div>
+        <div class="debajo"></div>
+        <div class="hoja">
+          <div class="cab">
+            <span class="izq cancelar">Cancelar</span>
+            <span class="tit">Editar tarea</span>
+            <span class="der btn-azul">Guardar</span>
+          </div>
+          <div class="cuerpo" data-cuerpo></div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <p class="nota">El patrón de las hojas de iOS: <b>Cancelar</b> en gris, título corto y completo, <b>Guardar</b> en azul. Queda gris apagado hasta que cambiás algo.</p>
+      <ul class="pros">
+        <li>El cambio más chico: solo cabecera y un color</li>
+        <li>El título ya no se corta</li>
+        <li class="contra">Sigue arriba, lejos del pulgar</li>
+      </ul>
+    </article>
+
+    <!-- B -->
+    <article class="boceto">
+      <div class="rotulo"><span class="letra">Idea B</span><h2>Botón fijo abajo</h2></div>
+      <div class="tel"><div class="pantalla">
+        <div class="estado"><span>05:32</span><span>●●● ▮</span></div>
+        <div class="debajo"></div>
+        <div class="hoja">
+          <div class="cab">
+            <span class="izq"><svg class="chev" viewBox="0 0 9 14"><path d="M7.5 1.5 2 7l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+            <span class="tit">Editar tarea</span>
+            <span class="der"></span>
+          </div>
+          <div class="cuerpo" data-cuerpo></div>
+          <div class="pie">
+            <div class="btn-lleno">Guardar cambios</div>
+            <div class="sub">Próxima vez: 1 de diciembre, 05:00</div>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <p class="nota">Un botón lleno, de ancho completo, que no se va al hacer scroll. Debajo, cuándo corre la próxima vez con lo que elegiste.</p>
+      <ul class="pros">
+        <li>Al alcance del pulgar, siempre visible</li>
+        <li>Imposible de confundir con un título</li>
+        <li class="contra">Le quita un poco de alto al formulario</li>
+      </ul>
+    </article>
+
+    <!-- C -->
+    <article class="boceto">
+      <div class="rotulo"><span class="letra">Idea C</span><h2>Aviso de cambios</h2></div>
+      <div class="tel"><div class="pantalla">
+        <div class="estado"><span>05:32</span><span>●●● ▮</span></div>
+        <div class="debajo"></div>
+        <div class="hoja">
+          <div class="cab">
+            <span class="izq cancelar">Cancelar</span>
+            <span class="tit">Editar tarea</span>
+            <span class="der"><span class="pastilla">Guardar</span></span>
+          </div>
+          <div class="cuerpo" data-cuerpo data-cambio></div>
+          <div class="aviso">
+            <div class="txt"><b>Cambiaste la hora</b><span class="desc">05:00 → 07:30</span></div>
+            <span class="desc">Deshacer</span>
+            <span class="g">Guardar</span>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div></div>
+      <p class="nota">Arriba, una pastilla azul llena. Apenas tocás algo, aparece abajo un aviso que dice <b>qué cambiaste</b> y deja guardar o deshacer ahí mismo. El campo tocado lleva un punto azul.</p>
+      <ul class="pros">
+        <li>Te avisa que hay algo sin guardar</li>
+        <li>Confirma qué vas a guardar</li>
+        <li class="contra">Más piezas: hay que llevar la cuenta de los cambios</li>
+      </ul>
+    </article>
+  </div>
+</div>
+
+<script>
+document.querySelectorAll('[data-cuerpo]').forEach(function (c) {
+  var cambio = c.hasAttribute('data-cambio');
+  var dias = ''; for (var i = 1; i <= 31; i++) dias += '<i class="' + (i === 1 || i === 15 ? 'si' : '') + '">' + i + '</i>';
+  c.innerHTML =
+    '<div class="et">Nombre</div><div class="campo">Informe quincenal de Cloudflare</div>' +
+    '<div class="et">Consigna</div><div class="campo alto">Revisá la cuenta de Cloudflare de Luis (solo lectura) y compará todas las variables de uso…</div>' +
+    '<div class="et">Cuándo</div>' +
+    '<div class="grupo">' +
+      '<div class="gf"><span>Tipo</span><span class="seg"><span class="si">Se repite</span><span>Una vez</span></span></div>' +
+      '<div class="gf"><span>Frecuencia</span><span class="seg"><span>Semanal</span><span class="si">Mensual</span><span>Trim.</span></span></div>' +
+      '<div class="gf"><span>Días</span><span class="dias">' + dias + '</span></div>' +
+      '<div class="gf"><span' + (cambio ? ' class="cambio"' : '') + '>Hora</span><span class="horab">' + (cambio ? '07:30' : '05:00') + '</span></div>' +
+      '<div class="gf"><span>Activa</span><span class="swi"></span></div>' +
+    '</div>';
+});
+</script>
