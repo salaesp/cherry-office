@@ -207,9 +207,7 @@
    despliegan sus opciones en el lugar; lo demás, en «Más opciones», para que «Empezar reunión» quede a la vista */
 .reunion-form .hoja-panel-cuerpo { background: var(--fondo); padding-top: 14px; }
 .reunion-form .der-pie { background: var(--fondo); }
-.rn-opcional { font-weight: 400; color: var(--tenue); }
 .reunion-form .chips-caras { gap: 6px; }
-.rn-como-campo { margin-bottom: 12px; }
 .rn-como { margin-bottom: 0; }
 .rn-fila { width: 100%; border: 0; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
 .rn-fila:hover:not(:disabled) { background: var(--hover-fila); }

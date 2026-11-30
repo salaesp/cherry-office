@@ -102,27 +102,28 @@ App.Pixel = (function () {
       if (window.drawChar) { drawChar(g, 18, 48, c, 'se', false, false, tt, 'caminar'); drawChar(g, 45, 48, c, 'ne', false, true, tt + 2, 'quieto'); }
     }
     var timer = setInterval(function () { if (!document.body.contains(lienzo)) { if (tt > 4) clearInterval(timer); } tt++; dibujar(); }, 140);
+    /* el mismo formulario que el resto (App.grupoForm): cada parte es una fila ancha con su etiqueta arriba */
     function chips(etq, clave, lista) {
-      return h('div.fila-campo', h('label.etiqueta-campo', etq), h('div.elegir-chips', lista.map(function (k) {
+      return [etq, h('div.elegir-chips', lista.map(function (k) {
         return h('button.chip', { type: 'button', class: av[clave] === k ? 'chip sel' : 'chip', onclick: function () {
           av[clave] = k; if (clave === 'pxArriba' && k === 'vestido') av.pxAbajo = 'pantalon'; pintar(); dibujar(); } }, NOMBRE[k] || k);
-      })));
+      })), { ancho: true }];
     }
     function colores(etq, clave, lista) {
-      return h('div.fila-campo', h('label.etiqueta-campo', etq), h('div.paleta', lista.map(function (hex) {
+      return [etq, h('div.paleta', lista.map(function (hex) {
         return h('button', { type: 'button', class: hex === (av[clave] || '').toLowerCase() ? 'sel' : '', style: { background: hex }, title: hex,
           onclick: function () { av[clave] = hex; pintar(); dibujar(); } });
-      })));
+      })), { ancho: true }];
     }
     function pintar() {
-      App.add(App.vaciar(controles),
+      App.add(App.vaciar(controles), App.grupoForm([
         colores('Piel', 'colorPiel', PIEL),
         chips('Peinado', 'pxPelo', PELOS), colores('Color de pelo', 'colorPelo', PELO_C),
         chips('Arriba', 'pxArriba', ARRIBAS), colores('Color de arriba', 'colorTorso', ROPA),
         av.pxArriba === 'vestido' ? null : chips('Abajo', 'pxAbajo', ABAJOS),
         av.pxArriba === 'vestido' ? null : colores(av.pxAbajo === 'pollera' ? 'Color de la pollera' : av.pxAbajo === 'short' ? 'Color del short' : 'Color del pantalón', 'colorPiernas', ABAJO_C),
         chips('Accesorio', 'pxAccesorio', ACCES),
-        av.pxAccesorio && av.pxAccesorio !== 'ninguno' ? colores('Color del accesorio', 'colorAccesorio', ACC_C) : null);
+        av.pxAccesorio && av.pxAccesorio !== 'ninguno' ? colores('Color del accesorio', 'colorAccesorio', ACC_C) : null].filter(Boolean)));
     }
     var azar = h('button.btn.chico', { type: 'button', onclick: function () {
       var s = Math.random().toString(36).slice(2, 10);

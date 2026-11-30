@@ -23,8 +23,8 @@ App.SkillsPropias = (function () {
       var skills = r.skills || [], propuestas = r.propuestas || [];
       var filas = [];
       propuestas.forEach(function (p) {
-        filas.push(App.filaDecision({
-          marca: 'chispa', clase: 'skill-propuesta',
+        filas.push(App.fila({
+          marca: 'chispa', tono: 'info', clase: 'skill-propuesta',
           titulo: (p.cambio ? 'Propone mejorar «' : 'Propone «') + p.nombre + '»',
           sub: p.motivo || p.descripcion,
           principal: h('button.btn.chico.primario', { onclick: function () { editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: pintar }); } }, 'Revisar'),
@@ -32,18 +32,19 @@ App.SkillsPropias = (function () {
           alTocar: function () { editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: pintar }); },
         }));
       });
+      /* tocar la fila la abre para editarla; borrarla, en «⋯» */
       skills.forEach(function (s) {
-        filas.push(App.filaDecision({
+        filas.push(App.fila({
           marca: 'libro', titulo: s.nombre, sub: s.descripcion,
-          principal: h('button.btn.chico', { onclick: function () { editor(a, s, { existente: true, alGuardar: pintar }); } }, 'Editar'),
-          mas: [{ texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () { borrar(a, s).then(function (r2) { if (r2) pintar(r2); }); } }],
+          mas: [{ texto: 'Editar', icono: 'lapiz', accion: function () { editor(a, s, { existente: true, alGuardar: pintar }); } }, '-',
+            { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () { borrar(a, s).then(function (r2) { if (r2) pintar(r2); }); } }],
           alTocar: function () { editor(a, s, { existente: true, alGuardar: pintar }); },
         }));
       });
-      App.add(zona, App.seccion('Skills propias', [
-        filas.length ? filas : h('div.ayuda', a.nombre + ' todavía no tiene skills propias.'),
-        h('button.btn.chico.fantasma', { onclick: function () { editor(a, null, { alGuardar: pintar }); } }, App.icono('mas'), 'Nueva skill')],
-        { cuenta: skills.length ? String(skills.length) : null,
+      var nuevaB = h('button.btn.chico', { onclick: function () { editor(a, null, { alGuardar: pintar }); } }, App.icono('mas'), 'Nueva skill');
+      App.add(zona, App.seccion('Skills propias',
+        filas.length ? App.caja(filas) : App.vacio('libro', 'Todavía no tiene skills propias', 'Lo que ' + a.nombre + ' aprenda a hacer y valga la pena repetir aparece acá.'),
+        { cuenta: skills.length ? String(skills.length) : null, accion: nuevaB,
           ayuda: 'Lo que ' + a.nombre + ' lee cuando le piden algo parecido. También salen de una charla con «Convertir en skill», en el menú «⋯» de la charla.' }));
     }
     function oyente(id) {
@@ -52,7 +53,7 @@ App.SkillsPropias = (function () {
     }
     oyentes.push(oyente);
     zona.appendChild(App.seccion('Skills propias', App.cargando('Trayendo sus skills…')));
-    api.get(url(a.id)).then(pintar).catch(function (e) { App.vaciar(zona).appendChild(App.seccion('Skills propias', h('div.error-txt', e.message))); });
+    api.get(url(a.id)).then(pintar).catch(function (e) { App.vaciar(zona).appendChild(App.seccion('Skills propias', App.avisoCaja('error', e.message))); });
     return zona;
   }
 
@@ -209,13 +210,13 @@ App.SkillsPropias = (function () {
     var cont = h('textarea.campo.skill-contenido', { rows: 16, maxlength: 40000, spellcheck: 'true', placeholder: '# Cómo hacerlo\n\n1. …\n2. …' });
     cont.value = s.contenido || '';
     var err = h('div.error-txt');
-    function campo(etq, ayuda, control) { return h('div.fila-campo', h('label.etiqueta-campo', etq), ayuda ? h('div.ayuda', ayuda) : null, control); }
     var p = op.propuesta;
     // una propuesta que mejora una skill que ya tiene: primero se ve qué entra y qué sale; «Texto completo» la edita
     var actual = p && p.cambio ? op.actual : null;
-    var campos = h('div', campo('Nombre', op.existente ? null : 'En minúsculas, con guiones. No se puede cambiar después.', nombre),
-      campo('Cuándo usarla', a.nombre + ' ve esta frase en una lista y por ella decide si la abre: decí qué hace y cuándo.', desc),
-      campo('Instrucciones', 'Lo que tiene que saber o hacer, en markdown. Escribilas para alguien que no vio la charla.', cont));
+    var campos = h('div', App.grupoForm([
+      ['Nombre', nombre, { ancho: true, ayuda: op.existente ? null : 'En minúsculas, con guiones. No se puede cambiar después.' }],
+      ['Cuándo usarla', desc, { ancho: true, ayuda: a.nombre + ' ve esta frase en una lista y por ella decide si la abre: decí qué hace y cuándo.' }],
+      ['Instrucciones', cont, { ancho: true, ayuda: 'Lo que tiene que saber o hacer, en markdown. Escribilas para alguien que no vio la charla.' }]]));
     var cambios = actual ? h('div.skill-cambios') : null;
     function pintarCambios() { App.vaciar(cambios); App.add(cambios, comparacion(actual, { descripcion: desc.value, contenido: cont.value })); }
     var vista = actual ? App.elegir({ forma: 'segmento', etiqueta: 'Cómo verla', valor: 'cambios',
@@ -223,16 +224,17 @@ App.SkillsPropias = (function () {
       alCambiar: function (v) { if (v === 'cambios') pintarCambios(); cambios.hidden = v !== 'cambios'; campos.hidden = v === 'cambios'; } }) : null;
     if (actual) { pintarCambios(); campos.hidden = true; }
     App.add(hj.cuerpo,
-      p ? h('div.skill-aviso', h('b', a.nombre + (p.cambio ? ' propone mejorar una skill que ya tiene.' : ' propone guardar esta skill.')), p.motivo ? h('div', p.motivo) : null,
-        h('div.ayuda', actual ? 'Mirá qué entra y qué sale. Si querés corregir algo, tocá «Texto completo»: recién al aceptarla la va a tener.'
-          : 'Revisala y corregila si hace falta: recién al guardarla la va a tener.')) : null,
-      op.deCharla ? h('div.skill-aviso', 'Borrador armado con la charla. Revisalo: recién al guardarlo ' + a.nombre + ' lo va a tener.') : null,
+      p ? App.avisoCaja('info', [h('b', a.nombre + (p.cambio ? ' propone mejorar una skill que ya tiene.' : ' propone guardar esta skill.')), p.motivo ? h('div', p.motivo) : null,
+        h('div', actual ? 'Mirá qué entra y qué sale. Si querés corregir algo, tocá «Texto completo»: recién al aceptarla la va a tener.'
+          : 'Revisala y corregila si hace falta: recién al guardarla la va a tener.')], { icono: 'chispa' }) : null,
+      op.deCharla ? App.avisoCaja('info', 'Borrador armado con la charla. Revisalo: recién al guardarlo ' + a.nombre + ' lo va a tener.', { icono: 'chispa' }) : null,
       vista ? h('div.skill-vista', vista) : null,
       cambios, campos, err);
-    var guardar = h('button.btn.primario', { onclick: enviar }, op.existente ? 'Guardar' : p ? (p.cambio ? 'Aceptar el cambio' : 'Aceptar y guardar') : 'Guardar skill');
-    App.add(hj.pie,
-      p ? h('button.btn.fantasma', { style: { marginRight: 'auto' }, onclick: function () { descartar(a, p).then(function (r) { if (r) { hj.cerrar(); if (op.alGuardar) op.alGuardar(r); } }); } }, 'Descartar') : null,
-      App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
+    /* una propuesta se decide como una tarjeta: «Descartar» sin relleno y «Aceptar» a la derecha; si no, «Guardar» */
+    var guardar = h('button.btn.primario', { onclick: enviar }, p ? (p.cambio ? 'Aceptar el cambio' : 'Aceptar') : 'Guardar');
+    App.add(hj.pie, App.acciones([App.boton.cancelar(hj)], [
+      p ? h('button.btn.fantasma', { onclick: function () { descartar(a, p).then(function (r) { if (r) { hj.cerrar(); if (op.alGuardar) op.alGuardar(r); } }); } }, 'Descartar') : null,
+      App.boton.principal(guardar, { abajo: true })].filter(Boolean)));
 
     function enviar() {
       err.textContent = '';
@@ -268,7 +270,7 @@ App.SkillsPropias = (function () {
     if (!sid) { App.aviso('Charlá primero con ' + a.nombre + ': después se puede guardar lo que sirve como skill.'); return; }
     if (leyendo[sid]) return;
     var cerrada = false;
-    var hj = App.hoja({ titulo: 'Convertir en skill', ancho: 460, alCerrar: function () { cerrada = true; } });
+    var hj = App.hoja({ titulo: 'Convertir en skill', ancho: 420, alCerrar: function () { cerrada = true; } });
     leyendo[sid] = true;
     hj.cuerpo.appendChild(App.cargando('Leyendo la charla con ' + a.nombre + '…'));
     App.add(hj.pie, App.boton.cancelar(hj));
@@ -284,7 +286,7 @@ App.SkillsPropias = (function () {
       /* mejora una que ya tiene: se edita esa (el nombre queda) */
       editor(a, b, b.existente ? { existente: true, deCharla: true } : { deCharla: true });
     }).catch(function (e) {
-      if (!cerrada) App.vaciar(hj.cuerpo).appendChild(h('div.error-txt', e.message));
+      if (!cerrada) App.vaciar(hj.cuerpo).appendChild(App.avisoCaja('error', e.message));
     }).then(function () { delete leyendo[sid]; });
   }
 

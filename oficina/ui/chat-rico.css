@@ -98,3 +98,11 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 
 /* mirando una corrida que no lanzó esta charla (una tarea, un encargo): aviso arriba de lo que va haciendo */
 .mirando-corrida { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 12px; }
+
+/* contexto de la charla (contexto.js): el color de cada parte, con tokens */
+.ctx-c-mensajes { background: var(--info); }
+.ctx-c-herramientas { background: var(--ok); }
+.ctx-c-instrucciones { background: var(--cal); }
+.ctx-c-skills { background: var(--suave); }
+.ctx-c-otros { background: var(--linea-fuerte); }
+.ctx-c-total { background: var(--tenue); }

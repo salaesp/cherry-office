@@ -21,7 +21,7 @@ App.Yo = (function () {
   function fila() {
     var sub = subtitulo();
     return h('div.yo-grupo',
-      h('div.grupo-tit', h('span.punto', { style: { background: '#f5cd2f' } }), 'Vos'),
+      h('div.grupo-tit', h('span.punto.yo-punto'), 'Vos'),
       /* como con cualquiera del equipo, tocarte abre tu perfil (nombre y apariencia); lo que te espera está en la Bandeja */
       h('div.persona.yo', { title: 'Cambiar tu nombre o tu apariencia', onclick: function () { abrir(); } },
         retrato('retrato', 96),
@@ -35,13 +35,13 @@ App.Yo = (function () {
      celular es una pantalla de adentro suya. `alGuardar` avisa para que actualice lo que muestra. */
   function abrir(padre, alGuardar) {
     var p = perfil();
-    var hj = App.empujar(padre, { titulo: 'Tu perfil', ancho: 760 });
+    var hj = App.empujar(padre, { titulo: 'Tu perfil', ancho: 680 });
     var n = h('input.campo', { value: p.nombre || '', maxlength: 80, placeholder: 'Tu nombre', autofocus: true });
     var ava = App.EditorAvatar(p.avatar || { semilla: 'yo' }, function () { return 'yo'; });
     var err = h('div.error-txt');
-    App.add(hj.cuerpo, h('div.editor', ava.el, h('div',
-      h('div.fila-campo', h('label.etiqueta-campo', 'Tu nombre'), n,
-        h('div.ayuda', 'Dirigís esta oficina' + (App.E.oficina ? ' («' + App.E.oficina.nombre + '»)' : '') + '; las demás pueden tener otro nombre y otra apariencia. Los agentes te llaman por este nombre, te piden aprobaciones y te dejan lo que terminan en la bandeja de tu despacho.')),
+    App.add(hj.cuerpo, h('div.editor', ava.el, h('div.editor-datos',
+      App.grupoForm([['Tu nombre', n, { ancho: true, ayuda: 'Los agentes te llaman por este nombre, te piden aprobaciones y te dejan lo que terminan en la bandeja de tu despacho.' }]],
+        'Dirigís esta oficina' + (App.E.oficina ? ' («' + App.E.oficina.nombre + '»)' : '') + '; las demás pueden tener otro nombre y otra apariencia.'),
       err)));
     var ok = h('button.btn.primario', {
       onclick: function () {

@@ -4,12 +4,13 @@
 (function () {
   'use strict';
   var h = App.h, api = App.api;
+  /* el color de cada parte sale de su clase (.ctx-c-<clave>, chat-rico.css: tokens); el ancho es el dato */
   var GRUPOS = [
-    { clave: 'mensajes', nombre: 'Mensajes', color: 'var(--info)' },
-    { clave: 'herramientas', nombre: 'Herramientas', color: 'var(--ok)' },
-    { clave: 'instrucciones', nombre: 'Instrucciones', color: 'var(--aviso)' },
-    { clave: 'skills', nombre: 'Skills', color: 'var(--suave)' },
-    { clave: 'otros', nombre: 'Otros', color: 'var(--linea-fuerte)' },
+    { clave: 'mensajes', nombre: 'Mensajes' },
+    { clave: 'herramientas', nombre: 'Herramientas' },
+    { clave: 'instrucciones', nombre: 'Instrucciones' },
+    { clave: 'skills', nombre: 'Skills' },
+    { clave: 'otros', nombre: 'Otros' },
   ];
   var AYUDA = {
     mensajes: 'Lo que se dijeron y lo que leyó o hizo con sus herramientas',
@@ -60,13 +61,13 @@
       GRUPOS.forEach(function (g) {
         var n = d.grupos[g.clave] || 0;
         if (!n) return;
-        barra.appendChild(h('i', { style: { width: (n / ventana * 100) + '%', background: g.color } }));
-        filas.push(h('div.ctx-fila', { title: AYUDA[g.clave] || '' }, h('span.ctx-punto', { style: { background: g.color } }), h('span', g.nombre),
+        barra.appendChild(h('i.ctx-c-' + g.clave, { style: { width: (n / ventana * 100) + '%' } }));
+        filas.push(h('div.ctx-fila', { title: AYUDA[g.clave] || '' }, h('span.ctx-punto.ctx-c-' + g.clave), h('span', g.nombre),
           h('span.ctx-n', corto(n)), h('span.ctx-n', porc(n, ventana))));
       });
       filas.push(h('div.ctx-fila.libre', h('span.ctx-punto'), h('span', 'Libre'), h('span.ctx-n', corto(d.libre)), h('span.ctx-n', porc(d.libre, ventana))));
     } else if (ventana) {
-      barra.appendChild(h('i', { style: { width: (usados / ventana * 100) + '%', background: 'var(--tenue)' } }));
+      barra.appendChild(h('i.ctx-c-total', { style: { width: (usados / ventana * 100) + '%' } }));
     }
     var pie = d && d.reserva
       ? 'Al llenarse, la charla se resume y pierde detalle. Aparta ' + corto(d.reserva) + ' para ese resumen.'

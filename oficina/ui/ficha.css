@@ -2,7 +2,6 @@
 
 /* nada importante solo con el mouse encima: el lápiz de la cara del chat, el de tu fila y el tacho de los departamentos */
 .persona.yo .yo-editar { opacity: 1; }
-.dep-borrar { opacity: 1; }
 
 /* pestaña Permisos: el panel es angosto, así que cada ajuste va con el control debajo del título */
 .perm .ajuste { grid-template-columns: minmax(0, 1fr); }
@@ -19,10 +18,9 @@
 .grupo-form-caja + .grupo-form-caja { margin-top: 0; }
 .seccion-ui > .grupo-form-caja { margin-bottom: 0; }
 
-/* perfil y contratar: grupos del formulario */
-.ficha-grupo { margin-bottom: 18px; }
-.ficha-grupo-tit { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--linea); }
-.ficha-grupo .fila-campo > .ayuda { margin: 0 0 6px; }
+/* perfil y contratar: los grupos del formulario (App.seccion + App.grupoForm), 24 entre bloques */
+.editor-datos { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.editor-datos > .seccion-ui { margin: 0; }
 .ficha-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--tenue); }
 .ficha-id label { font-weight: 500; }
 .ficha-id code { font: 12px ui-monospace, Menlo, monospace; }
@@ -117,8 +115,20 @@
 /* subtítulo dentro de una sección de Ajustes que junta varias cosas (p. ej. Modelos y consumo) */
 .aj-subtit { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 20px 0 2px; }
 
-/* departamentos: fila para crear uno nuevo, sin ventana */
-.dep-nuevo { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+/* departamentos (departamentos.js): una fila por departamento (App.fila) con el color, el nombre y la misión editables
+   ahí mismo; abajo, la fila para crear uno nuevo, sin ventana */
+.fila.dep-fila { align-items: flex-start; }
+.fila.dep-fila > .muestra.fila-marca { width: 24px; height: 24px; margin: 4px; border-radius: 50%; border: 0; box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--linea); }
+.fila.dep-fila > .muestra.fila-marca:hover { box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--suave); }
+.fila.dep-fila > .fila-txt > .fila-tit, .fila.dep-fila > .fila-txt > .fila-sub { white-space: normal; overflow: visible; display: block; }
+.fila.dep-fila > .fila-der { margin-top: 2px; }
+.dep-nombre, .dep-mision { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chico); outline: none; }
+.dep-nombre { font-size: var(--letra-cuerpo); font-weight: 600; height: 28px; }
+.dep-mision { font-size: var(--letra-cuerpo); line-height: 1.45; color: var(--suave); resize: none; overflow: hidden; min-height: 24px; display: block; }
+.dep-mision::placeholder { color: var(--tenue); font-style: italic; }
+.dep-nombre:hover, .dep-mision:hover { background: var(--panel-2); }
+.dep-nombre:focus, .dep-mision:focus { background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte), 0 0 0 3px var(--foco); color: var(--texto); }
+.dep-nuevo { display: flex; gap: 8px; align-items: center; }
 .dep-nuevo:empty { display: none; }
 .dep-nuevo .campo { flex: 1; }
 
@@ -177,3 +187,21 @@
 .editor.editor-angosto .editor-avatar .grande { width: 160px; height: 160px; }
 .texto-plano { white-space: pre-wrap; overflow-wrap: anywhere; }
 .renglon-abierto.sin-sangria { margin-left: 0; }
+/* tu fila en la lista del equipo (yo.js): el punto de «Vos» */
+.punto.yo-punto { background: var(--acento); }
+
+/* reuniones (reunion.js): el resumen y el acta sin caja alrededor, un bloque por parte (24 entre bloques); en el
+   formulario, los documentos como fichitas y cada participante con sus bandos A/B */
+.sintesis { display: flex; flex-direction: column; gap: 24px; padding: 8px 16px 16px; }
+.sintesis > .seccion-ui { margin: 0; }
+.sintesis ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.sintesis .pendientes { display: flex; flex-direction: column; gap: 24px; }
+.sintesis .pendientes > .seccion-ui { margin: 0; }
+.rn-docs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rn-bando { display: flex; align-items: center; gap: 8px; }
+.rn-bando-nom { flex: 1; min-width: 0; }
+.rn-mas { display: flex; flex-direction: column; gap: 24px; }
+.rn-mas > .seccion-ui { margin: 0; }
+.punto.reu-vivo { background: var(--ok); border-radius: 50%; }
+/* el editor de una skill propia: el aviso de la propuesta separado de lo que sigue */
+.hoja .aviso-caja + .skill-vista, .hoja .aviso-caja + div { margin-top: 16px; }

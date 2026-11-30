@@ -10,11 +10,13 @@
     /* `crear` (opcional) reemplaza a App.hoja: la ventana de Ajustes lo usa para dibujar la sección adentro */
     abrir: function (crear) {
       var hj = (crear || App.hoja)({ titulo: 'Departamentos', ancho: 520 });
-      var lista = h('div.lista-ed');
+      /* una caja con una fila por departamento (App.fila): el color, el nombre y la misión se editan ahí mismo; a la
+         derecha cuántos agentes tiene y «⋯» (color, borrar). Debajo, la nota de que se guarda solo */
+      var lista = h('div');
       var nuevo = h('div.dep-nuevo');
-      App.add(hj.cuerpo, h('p', { style: { color: 'var(--suave)', marginBottom: '12px' } }, 'Cada departamento es una sala del edificio. El edificio crece solo cuando sumás más. Los cambios se guardan solos.'), lista, nuevo);
-      var botonNuevo = h('button.btn.izq', { onclick: function () { filaNueva(); } }, App.icono('mas'), 'Nuevo departamento');
-      App.add(hj.pie, botonNuevo, hj.enVentana ? null : App.boton.listo(hj));
+      App.add(hj.cuerpo, h('div.cuerpo-panel', h('div', lista, h('div.ayuda', 'Cada departamento es una sala del edificio. El edificio crece solo cuando sumás más. Los cambios se guardan solos.')), nuevo));
+      var botonNuevo = h('button.btn' + (hj.enVentana ? '.primario' : ''), { onclick: function () { filaNueva(); } }, App.icono('mas'), 'Nuevo departamento');
+      App.add(hj.pie, hj.enVentana ? App.acciones(null, botonNuevo) : App.acciones([botonNuevo], App.boton.listo(hj)));
 
       /* «Nuevo departamento» como una fila al final de la lista, sin ventana */
       function filaNueva() {
@@ -30,7 +32,7 @@
         function cancelar() { App.vaciar(nuevo); botonNuevo.disabled = false; }
         var ok = h('button.btn.primario', { onclick: crear }, 'Crear');
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); crear(); } if (e.key === 'Escape') { e.stopPropagation(); cancelar(); } });
-        App.add(App.vaciar(nuevo), inp, ok, h('button.btn', { onclick: cancelar }, 'Cancelar'));
+        App.add(App.vaciar(nuevo), inp, h('button.btn', { onclick: cancelar }, 'Cancelar'), ok);
         botonNuevo.disabled = true; inp.focus();
       }
 
@@ -41,13 +43,13 @@
           /* en una oficina recién creada, lo natural es pedirle a la secretaría que arme el equipo (docs/plan-secretaria-creadora.md) */
           var pista = App.pistaSecretaria ? App.pistaSecretaria('Contale cómo trabajás y te propone departamentos y equipo.') : null;
           if (pista) lista.appendChild(pista);
-          lista.appendChild(h('div.vacio', 'Todavía no hay departamentos. Creá el primero con «Nuevo departamento».'));
+          lista.appendChild(App.vacio('capas', 'Todavía no hay departamentos', 'Creá el primero con «Nuevo departamento».'));
+          return;
         }
-        o.departamentos.forEach(function (d) {
+        var filas = o.departamentos.map(function (d) {
           var n = o.agentes.filter(function (a) { return a.departamento === d.id; }).length;
-          var muestra = h('button.muestra', { style: { background: d.color }, title: 'Cambiar color', onclick: function () {
-            App.elegirColor(muestra, d.color, function (c) { guardar(d.id, { color: c }, pintar, { color: d.color }); });
-          } });
+          var cambiarColor = function (ancla) { App.elegirColor(ancla, d.color, function (c) { guardar(d.id, { color: c }, pintar, { color: d.color }); }); };
+          var muestra = h('button.muestra', { style: { background: d.color }, title: 'Cambiar color', onclick: function () { cambiarColor(muestra); } });
           var inp = h('input.dep-nombre', { value: d.nombre, maxlength: 60, 'aria-label': 'Nombre del departamento', title: 'Clic para cambiar el nombre' });
           var guardarNombre = function () { var v = inp.value.trim(); if (v && v !== d.nombre) guardar(d.id, { nombre: v }, pintar, { nombre: d.nombre }); else inp.value = d.nombre; };
           inp.addEventListener('blur', guardarNombre);
@@ -72,15 +74,12 @@
               App.guardado('Misión guardada.', function () { guardar(d.id, { mision: antes }, pintar); });
             }).catch(function (e) { App.fallo(e); });
           });
-          var tarjeta = h('div.dep-tarjeta',
-            muestra,
-            h('div.dep-cuerpo', inp, mis),
-            h('div.dep-acciones',
-              h('span.insignia', n + (n === 1 ? ' agente' : ' agentes')),
-              h('button.btn.fantasma.icono.dep-borrar', { title: 'Borrar departamento', onclick: function () { borrar(d, n, pintar, hj); } }, App.icono('papelera'))));
-          tarjeta.style.setProperty('--dep-color', d.color);
-          lista.appendChild(tarjeta);
+          return App.fila({ clase: 'dep-fila', marca: muestra, titulo: inp, sub: mis,
+            estado: h('span.insignia', n + (n === 1 ? ' agente' : ' agentes')),
+            mas: [{ texto: 'Cambiar color', icono: 'chispa', accion: function () { cambiarColor(muestra); } }, '-',
+              { texto: 'Borrar departamento', icono: 'papelera', peligro: true, accion: function () { borrar(d, n, pintar, hj); } }] });
         });
+        lista.appendChild(App.caja(filas));
       }
       pintar();
     },
@@ -119,11 +118,11 @@
     }
     var otros = o.departamentos.filter(function (x) { return x.id !== d.id; });
     if (!otros.length) { App.aviso('Es el único departamento y tiene gente. Creá otro primero para moverlos.', true); return; }
-    var hj2 = App.empujar(padre, { titulo: '¿Borrar ' + d.nombre + '?', ancho: 460 });
+    var hj2 = App.empujar(padre, { titulo: '¿Borrar ' + d.nombre + '?', ancho: 420 });
     var destino = App.elegir({ etiqueta: 'Departamento al que pasan', valor: otros[0].id,
       opciones: otros.map(function (x) { return { valor: x.id, titulo: x.nombre, color: x.color }; }) });
-    App.add(hj2.cuerpo, h('p', { style: { color: 'var(--suave)', marginBottom: '12px' } }, 'Tiene ' + n + (n === 1 ? ' agente' : ' agentes') + '. ¿A qué departamento los paso?'), destino);
-    App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(h('button.btn.primario.peligro', {
+    App.add(hj2.cuerpo, App.grupoForm([['¿A qué departamento los paso?', destino, { ancho: true, ayuda: 'Tiene ' + n + (n === 1 ? ' agente' : ' agentes') + '.' }]]));
+    App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(h('button.btn.peligro', {
       onclick: function () {
         api.del('/api/departamentos/' + encodeURIComponent(d.id), { moverA: destino.valor() }).then(function (r) { hj2.cerrar(); App.actualizar(r.oficina); if (alListo) alListo(); }).catch(App.fallo);
       }
@@ -141,7 +140,7 @@
       { texto: 'Cambiar color…', icono: 'chispa', accion: function () { App.elegirColor(ancla, d.color, function (c) { guardar(d.id, { color: c }, null, { color: d.color }); }); } },
       { texto: 'Misión y más…', icono: 'capas', accion: function () { App.Nav.ir('#/equipo/departamentos'); } },
       '-',
-      { texto: 'Borrar departamento…', icono: 'papelera', accion: function () { App.Departamentos.borrar(d); } }
+      { texto: 'Borrar departamento…', icono: 'papelera', peligro: true, accion: function () { App.Departamentos.borrar(d); } }
     ]);
   }
 })();
