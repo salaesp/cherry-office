@@ -28,7 +28,7 @@ export class OficinaActiva {
   get resumen(): Obj { return { carpeta: this.carpeta, nombre: this.oficina.nombre } }
 }
 
-type Reciente = { carpeta: string; nombre: string; abierta: number }
+export type Reciente = { carpeta: string; nombre: string; abierta: number }
 
 /** Quien dirige una oficina (YO): `duenio` + `avatarDuenio` de su oficina.json. */
 export type Perfil = { nombre: string; avatar?: Avatar }
@@ -285,6 +285,15 @@ export class Oficinas {
     this.recientes = this.recientes.filter((r) => r.carpeta !== dir)
     this.recientes.unshift({ carpeta: dir, nombre, abierta: Date.now() / 1000 })
     if (this.recientes.length > 10) this.recientes = this.recientes.slice(0, 10)
+    this.guardarEstado()
+  }
+
+  /** Mudanza desde otra compu (mudanza.ts): las oficinas que llegaron van primero en recientes (máximo 10) y se guarda
+   *  config.json, con las preferencias que ya se aplicaron a `config`. */
+  sumarRecientes(llegadas: Reciente[]) {
+    const nuevas = [...llegadas].sort((a, b) => b.abierta - a.abierta)
+    const resto = this.recientes.filter((r) => !nuevas.some((n) => n.carpeta === r.carpeta))
+    this.recientes = [...nuevas, ...resto].slice(0, 10)
     this.guardarEstado()
   }
 

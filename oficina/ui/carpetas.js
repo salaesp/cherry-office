@@ -22,6 +22,14 @@
     return explorador(titulo, { zip: true });
   };
 
+  /* un archivo de mudanza (.oficina-mudanza) */
+  App.elegirMudanza = function (titulo) {
+    if (App.nativo.hay) {
+      return App.nativo.elegirArchivo(titulo, 'mudanza').then(function (r) { return r === undefined ? explorador(titulo, { zip: true, mudanza: true }) : r; });
+    }
+    return explorador(titulo, { zip: true, mudanza: true });
+  };
+
   function explorador(titulo, op) {
     return new Promise(function (resolver) {
       var elegida = null, actual = null;
@@ -36,7 +44,7 @@
 
       function ir(r) {
         App.vaciar(carpetas).appendChild(App.cargando('Trayendo las carpetas…'));
-        api.get('/api/fs/carpetas', { ruta: r || '', archivos: op.zip ? 'zip' : '' }).then(function (d) {
+        api.get('/api/fs/carpetas', { ruta: r || '', archivos: op.mudanza ? 'mudanza' : op.zip ? 'zip' : '' }).then(function (d) {
           actual = d.ruta;
           btn.disabled = false;
           btn.textContent = op.oficinas ? (d.esOficina ? 'Abrir esta oficina' : 'Elegir esta carpeta') : 'Elegir esta carpeta';
@@ -50,7 +58,7 @@
           var lista = (d.carpetas || []).slice();
           if (op.oficinas) lista.sort(function (a, b) { return (b.esOficina ? 1 : 0) - (a.esOficina ? 1 : 0); });
           var zips = op.zip ? (d.archivos || []) : [];
-          if (!lista.length && !zips.length) carpetas.appendChild(h('div.vacio', op.zip ? 'No hay carpetas ni archivos .zip acá.' : 'No hay carpetas acá.'));
+          if (!lista.length && !zips.length) carpetas.appendChild(h('div.vacio', op.mudanza ? 'No hay carpetas ni archivos de mudanza acá.' : op.zip ? 'No hay carpetas ni archivos .zip acá.' : 'No hay carpetas acá.'));
           lista.forEach(function (c) {
             carpetas.appendChild(h('div.carpeta' + (c.esOficina ? '.es-oficina' : ''), {
               onclick: function () { if (op.oficinas && c.esOficina) { elegida = c.ruta; hj.cerrar(); } else ir(c.ruta); },

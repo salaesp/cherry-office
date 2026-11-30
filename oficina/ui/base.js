@@ -54,10 +54,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     /* número en el ícono del Dock o de la barra de tareas (avisos pendientes); 0 lo saca */
     insignia: function (n) { if (puente) puente.postMessage({ accion: 'insignia', n: n | 0 }); },
     /* selector de un .zip (importar una oficina); undefined si no hay app nativa o falla, null si se cancela */
-    elegirArchivo: function (titulo) {
+    elegirArchivo: function (titulo, tipo) {
       if (!puente) return Promise.resolve(undefined);
       try {
-        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo }))
+        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo, tipo: tipo || undefined }))
           .then(function (r) { return typeof r === 'string' && r ? r : null; });
       } catch (e) { return Promise.resolve(undefined); }
     },

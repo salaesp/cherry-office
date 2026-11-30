@@ -238,7 +238,7 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
     case 'elegirArchivo': {
       const r = await dialog.showOpenDialog(ventana, {
         title: typeof o.titulo === 'string' ? o.titulo : 'Elegí un archivo',
-        properties: ['openFile'], filters: [{ name: 'Oficina exportada', extensions: ['zip'] }],
+        properties: ['openFile'], filters: o.tipo === 'mudanza' ? [{ name: 'Mudanza de Oficina', extensions: ['oficina-mudanza'] }] : [{ name: 'Oficina exportada', extensions: ['zip'] }],
       })
       return r.canceled ? null : r.filePaths[0] ?? null
     }
@@ -273,8 +273,8 @@ async function abrirRuta(accion: 'abrir' | 'revelar', ruta?: string) {
     ...((trabajo.carpetas ?? []) as { ruta?: string }[]).map((c) => c.ruta), memoria].filter((x): x is string => typeof x === 'string')
   const pedida = ruta ?? carpeta
   if (!pedida) return shell.beep()
-  // un .oficina.zip exportado puede quedar fuera de la oficina (Descargas): se puede mostrar, no abrir
-  const esExport = accion === 'revelar' && /\.oficina\.zip$/i.test(pedida) && path.isAbsolute(pedida) && fs.existsSync(pedida)
+  // un .oficina.zip exportado o una .oficina-mudanza pueden quedar fuera de la oficina (Descargas): se pueden mostrar, no abrir
+  const esExport = accion === 'revelar' && /\.(oficina\.zip|oficina-mudanza)$/i.test(pedida) && path.isAbsolute(pedida) && fs.existsSync(pedida)
   const r = esExport ? pedida : resolver(pedida, bases)
   if (!r) return shell.beep()
   let carpetaReal = false
