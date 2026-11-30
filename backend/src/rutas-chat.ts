@@ -77,6 +77,8 @@ export class AuthCache {
   private cuando = 0
   private enCurso?: Promise<boolean | undefined>
   constructor(private readonly runner: ClaudeRunner, private readonly ttl = 5000) {}
+  /** Olvida lo cacheado: la próxima consulta vuelve a preguntarle a claude (p. ej. justo después de iniciar sesión). */
+  invalidar() { this.cuando = 0; this.enCurso = undefined }
   async valor(): Promise<boolean | undefined> {
     if (Date.now() - this.cuando < this.ttl) return this.valorCache
     if (this.enCurso) return this.enCurso
@@ -89,8 +91,13 @@ export class AuthCache {
   }
 }
 
+const cachesAuth = new WeakMap<ClaudeRunner, AuthCache>()
+const cacheDe = (runner: ClaudeRunner) => { let c = cachesAuth.get(runner); if (!c) cachesAuth.set(runner, c = new AuthCache(runner)); return c }
+/** Que el próximo `auth` de `infoClaude` consulte de nuevo (login desde la web, login-claude.ts). */
+export const invalidarAuth = (runner: ClaudeRunner) => cachesAuth.get(runner)?.invalidar()
+
 export function infoClaude(runner: ClaudeRunner): InfoClaude {
-  const cache = new AuthCache(runner)
+  const cache = cacheDe(runner)
   return { claudePath: () => runner.claudePath, auth: () => cache.valor() }
 }
 

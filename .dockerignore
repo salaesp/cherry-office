@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/dist
+android
+desktop
+bocetos
+docs
+tools
+*.log

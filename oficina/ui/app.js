@@ -19,8 +19,12 @@
       E.estado = st;
       App.ponerFormatoHora(st.formato_hora === '12' ? '12' : '24');
       App.cargarNiveles();
+      // la oficina en Docker: sin sesión de Claude, se la pide acá mismo (login-claude.js), antes que lo demás
+      // (al terminar la página se recarga y sigue la pregunta de permisos: dos hojas a la vez se pisan)
+      var pideLogin = App.LoginClaude.falta(st) && !arrancar.loginPreguntado;
+      if (pideLogin) { arrancar.loginPreguntado = true; App.LoginClaude.abrir(); }
       // primera vez que se abre la app: elegir cómo piden permiso los agentes (se ve encima de lo que se monte)
-      if (st.modo_permisos === null && !arrancar.modoPreguntado) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }
+      if (st.modo_permisos === null && !arrancar.modoPreguntado && !pideLogin) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }
       if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); });
       inicio();
     }).catch(function (e) {
@@ -57,6 +61,7 @@
       h('div.inicio-marca', App.logo(), h('b', 'Oficina')),
       h('div', h('h1', 'Armá tu oficina'), h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: les hablás, les encargás cosas y los juntás a debatir.')),
       sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code en esta compu. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
+      App.LoginClaude.falta(E.estado) ? App.LoginClaude.aviso() : null,
       recientes,
       h('div.inicio-acciones', boton(ops[1]), boton(ops[0], '.primario')),
       h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]), h('span', '·'), enlace(ops[4]))

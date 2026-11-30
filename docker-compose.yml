@@ -1,0 +1,25 @@
+# Una oficina por persona. Para una segunda (otra persona, otra cuenta de Claude), copiá este archivo a otra carpeta o usá
+#   docker compose -p oficina-ana up -d        (cambiá el puerto con OFICINA_PUERTO)
+# Cada proyecto de compose tiene su propio volumen `datos` (sesión de Claude, oficinas, historial): no se mezclan.
+# La primera vez, abrí la oficina en el navegador: pide iniciar sesión en Claude con tu cuenta (una sola vez).
+services:
+  oficina:
+    build: .
+    restart: unless-stopped
+    ports:
+      # solo esta máquina; para entrar desde otra (Tailscale, red local), poné la IP de ésta en vez de 127.0.0.1
+      - "${OFICINA_BIND:-127.0.0.1}:${OFICINA_PUERTO:-8765}:8765"
+    environment:
+      # nombres/IP por los que se entra al navegador (separados por comas), p. ej. 100.64.0.5 o alfred.tu-red.ts.net
+      HQ_HOSTS: ${HQ_HOSTS:-}
+    volumes:
+      - datos:/datos
+      - modelos:/modelos
+
+volumes:
+  datos:
+  # el modelo de voz (~80 MB) es el mismo para todos: un volumen compartido entre oficinas, creado una vez con
+  #   docker volume create oficina-modelos
+  modelos:
+    external: true
+    name: oficina-modelos

@@ -5,7 +5,8 @@
 // Variables: PORT (8765), HQ_HOME (carpeta personal alternativa; tests), HQ_DATA_DIR, HQ_OFICINAS_DIR, CLAUDE_BIN,
 // HQ_CONFIG y las demás de Config. HQ_UI_DIR apunta a otra carpeta `oficina/` (por defecto la del repo). HQ_HOSTS: nombres
 // extra por los que se entra, separados por comas (p. ej. `alfred.tu-red.ts.net` detrás de `tailscale serve`, que da https y
-// así el navegador deja usar el micrófono); por defecto solo localhost.
+// así el navegador deja usar el micrófono); por defecto solo localhost. HQ_BIND: dirección donde escucha (por defecto
+// 127.0.0.1; en Docker, 0.0.0.0).
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,7 +37,7 @@ const actualizador = crearActualizador({ repo, datosDir: backend.config.datosDir
 if (actualizador) backend.servicios.router.registrarExtra(actualizador)
 
 const hostsExtra = (env.HQ_HOSTS ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')
-const servidor = new ServidorDev({ router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra })
+const servidor = new ServidorDev({ router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}) })
 try {
   await servidor.arrancar()
 } catch (e) {

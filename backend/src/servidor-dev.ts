@@ -1,5 +1,5 @@
 // Servidor de desarrollo (ServidorDev.swift): sirve la interfaz (`oficina/`) y `/api/*` en http://localhost:PUERTO.
-// Defensas: solo escucha en 127.0.0.1, `Host` de loopback (contra DNS rebinding), `Origin` propio y
+// Defensas: por defecto solo escucha en 127.0.0.1 (HQ_BIND lo cambia), `Host` de loopback (contra DNS rebinding), `Origin` propio y
 // `Content-Type: application/json` en las escrituras, estáticos en lista blanca con contención por realpath.
 // Diferencia buscada con Swift: sin límite de tiempo por pedido (Swift cortaba a los 120 s y eso mataba chats largos).
 import fs from 'node:fs'
@@ -25,6 +25,8 @@ export type OpcionesServidor = {
   /** Nombres extra por los que se entra (HQ_HOSTS), p. ej. `alfred.tu-red.ts.net` detrás de `tailscale serve`: se
    *  aceptan como `Host` (con y sin el puerto) y como `Origin` por http y https. Por defecto, solo localhost. */
   hostsExtra?: string[]
+  /** Dirección donde escucha (HQ_BIND). Por defecto 127.0.0.1; en Docker, 0.0.0.0 (se publica solo a localhost o a la red privada desde compose). */
+  escuchar?: string
 }
 
 export class ServidorDev {
@@ -54,7 +56,7 @@ export class ServidorDev {
     this.server = server
     return new Promise((resolve, reject) => {
       server.once('error', reject)
-      server.listen(this.op.puerto, '127.0.0.1', () => {
+      server.listen(this.op.puerto, this.op.escuchar || '127.0.0.1', () => {
         server.off('error', reject)
         resolve()
       })
