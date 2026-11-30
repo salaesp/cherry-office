@@ -24,6 +24,7 @@
   var sesionFija = null;  // la charla que se abrió por su id (desde la lista de charlas): va en la ruta #/charlas/<agente>/<sesión>
   var sesiones = {};      // id -> session uuid
   var chats = {};         // id -> [{r, t, e}]  (cache en memoria)
+  var siguientes = {};    // id -> {n, op}: qué se puede hacer después de la última respuesta (n = mensajes de la charla en ese momento)
   var enCurso = {};       // id -> true mientras espera respuesta
   var colas = {};         // id -> [{t, nombres, archivos, eleccion, sesion, guardar}]: mensajes que esperan a que el agente termine
   var pausadas = {};      // id -> true: la cola no sigue sola (lo anterior se cortó o falló) hasta que la persona diga «Seguir»
@@ -138,6 +139,11 @@
      (el celular bloqueado, Chrome congeló la página), el POST /api/chat se corta con «Failed to fetch» aunque la oficina
      siga y termine la respuesta; y al volver (por ejemplo, tocando el aviso «Clara te respondió») se veía ese error en vez de
      la respuesta. Por eso: se trae de nuevo el historial al abrir una charla, al volver a la app y cuando se corta la red. */
+  /* las sugerencias de «qué hacer después» valen solo para la última respuesta: si la charla sigue (n cambia), se pierden */
+  function anotarSiguientes(id, r) {
+    var op = (r && r.sugerencias || []).filter(function (x) { return typeof x === 'string' && x.trim(); }).slice(0, 3);
+    if (op.length && chats[id] && chats[id].length) siguientes[id] = { n: chats[id].length, op: op }; else delete siguientes[id];
+  }
   function msgsDe(r) { return (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); }
   /* ¿lo que hay en memoria es lo mismo que lo guardado? (cantidad y último mensaje; en memoria hay datos extra, como los pasos) */
   function igualA(viejos, nuevos) {
@@ -152,7 +158,7 @@
     trayendo[id] = true;
     api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
       if (sesiones[id] !== sid || enCurso[id] || igualA(chats[id], msgsDe(r))) return;
-      chats[id] = msgsDe(r);
+      chats[id] = msgsDe(r); anotarSiguientes(id, r);
       var ult = chats[id][chats[id].length - 1];
       if (ult && !ult.e) delete pausadas[id];   // si el «error» era solo la conexión, la cola puede seguir
       if (r.contexto) App.ChipContexto.fijar(id, r.contexto);
@@ -189,6 +195,7 @@
     delete vivos[id]; delete cancelando[id]; delete pausadas[id];
     seguirVivo(id);
     var antes = (chats[id] || []).length;
+    delete siguientes[id];
     (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres });
     // la charla entra a la lista ya, no cuando responda: si te vas a otra antes, sigue ahí
     if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t); if (actual === id) repintarLado('charlas'); }
@@ -199,6 +206,7 @@
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
       (chats[id] = chats[id] || []).push({ r: 'a', t: r.reply || '(sin respuesta)', pasos: r.pasos });
+      if (sesiones[id] === m.sesion) anotarSiguientes(id, r);
       if (r.cancelado) pausadas[id] = true;   // lo cortó la persona: lo que sigue en la cola espera su OK
       if (r.contexto && sesiones[id] === m.sesion) App.ChipContexto.fijar(id, r.contexto);
       if (m.guardar) m.guardar(m.archivos);
@@ -961,6 +969,18 @@
         sug.appendChild(h('button.chip.sug-tareas', { title: 'Repasar la charla y convertir lo pendiente en tareas (para ' + a.nombre + ' o para otros)',
           onclick: function () { App.ChatTareas.abrir(a, sesiones[a.id]); } }, App.icono('reloj'), '¿Sacamos tareas de esta charla?'));
       }
+      /* qué se puede hacer después (las propone el agente al cerrar su respuesta): hasta 3, solo debajo de la última y con todo quieto */
+      var sg = siguientes[a.id], ultimo = msgs[msgs.length - 1];
+      if (!sinCharla && sg && sg.n === msgs.length && ultimo && ultimo.r === 'a' && !ultimo.e && !(colas[a.id] || []).length) {
+        var tareasChip = sug.querySelector('.sug-tareas');
+        sg.op.forEach(function (o) {
+          sug.insertBefore(h('button.chip.sug-sigue', { title: 'Pedírselo a ' + a.nombre, onclick: function () {
+            if (txt.value.trim() || adj.hay()) { App.aviso('Tenés algo escrito sin mandar: mandalo o borralo primero.'); return; }
+            txt.value = o; mandar();
+          } }, o), tareasChip);
+        });
+        if (tareasChip && sg.op.length >= 2) tareasChip.remove();   // hasta tres a la vez: no se amontonan
+      }
       /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
       cuerpo.scrollTop = cuerpo.scrollHeight;
     }
@@ -997,7 +1017,7 @@
       lista.appendChild(App.cargando('Trayendo la charla…'));
       api.get('/api/historial', { agent: a.id }).then(function (r) {
         if (r.session) sesiones[a.id] = r.session;
-        chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; });
+        chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); anotarSiguientes(a.id, r);
         App.ChipContexto.fijar(a.id, r.contexto);
         if (App.Nav) App.Nav.pintarLista();    // ya se sabe qué charla es: se marca en la lista
         if (actual === a.id) repintarLado('charlas');   // y en Detalles (si no, queda «Nueva charla» aunque estés en la última)
@@ -1763,7 +1783,7 @@
   /* charla nueva con el agente: sesión nueva y vacía (la anterior queda en la lista de charlas) */
   function nueva(id) {
     if (!App.agente(id)) return;
-    sesiones[id] = App.uuid(); chats[id] = []; delete borradores[id]; soltarCola(id);
+    sesiones[id] = App.uuid(); chats[id] = []; delete siguientes[id]; delete borradores[id]; soltarCola(id);
     App.ChipContexto.fijar(id, null);
     ladoMovil = false;
     sesionFija = sesiones[id];
@@ -1775,7 +1795,7 @@
   function abrirSesion(a, sid, despues) {
     api.get('/api/historial', { agent: a.id, session: sid }).then(function (r) {
       sesiones[a.id] = sid; soltarCola(a.id);
-      chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; });
+      chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); anotarSiguientes(a.id, r);
       App.ChipContexto.fijar(a.id, r.contexto);
       pestana = 'chat';
       ladoMovil = false;   // celular: abrir una charla la muestra, no deja los detalles encima
@@ -1807,7 +1827,7 @@
       if (!App.agente(id)) return;
       if (enCurso[id]) { setTimeout(intentar, 1000); return; }
       var viendo = actual === id && App.modoDerecho() === 'agente';
-      sesiones[id] = sid; soltarCola(id); chats[id] = []; sueltas[id] = [];
+      sesiones[id] = sid; soltarCola(id); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
       if (viendo) { sesionFija = sid; pestana = 'chat'; pintar(); }
       enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function () { if (alResponder) alResponder(sid); } });
     }

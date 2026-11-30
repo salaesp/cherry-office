@@ -26,6 +26,7 @@ import { parsearContexto } from './contexto.js'
 import { enCarpetaTrabajo } from './trabajo.js'
 import type { Oficina } from './oficina.js'
 import { largo, uuidValido } from './validar.js'
+import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
 
 export const maxMensaje = 100_000
 
@@ -157,7 +158,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (sidRaw === undefined) {
       const ult = store.ultimaSesion(agente, act.carpeta)
       const c = ult ? store.contexto(ult) : undefined
-      return [200, { session: ult ?? null, msgs: lista(ult ? store.mensajes(ult) : []), ...(c ? { contexto: c } : {}) }]
+      const sug0 = ult ? sugerenciasDe(ult, store.cuentaMensajes(ult)) : []
+      return [200, { session: ult ?? null, msgs: lista(ult ? store.mensajes(ult) : []), ...(c ? { contexto: c } : {}), ...(sug0.length > 0 ? { sugerencias: sug0 } : {}) }]
     }
     if (!uuidValido(sidRaw)) return invalido
     const sid = sidRaw.toLowerCase()
@@ -166,7 +168,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     const of = store.oficinaDe(sid)
     if (of !== undefined && of !== act.carpeta) return [200, { msgs: [] }]
     const c = store.contexto(sid)
-    return [200, { msgs: lista(store.mensajes(sid)), ...(c ? { contexto: c } : {}) }]
+    const sug = sugerenciasDe(sid, store.cuentaMensajes(sid))
+    return [200, { msgs: lista(store.mensajes(sid)), ...(c ? { contexto: c } : {}), ...(sug.length > 0 ? { sugerencias: sug } : {}) }]
   }
 
   /** `GET /api/sesiones?agent=`: las charlas guardadas de la oficina (todas o las de un agente), la más reciente
@@ -272,7 +275,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     aplicarEleccion(ctx, eleccion)
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
-    const extra = ganchos?.instrucciones(act.oficina, def, act.carpeta, sid)
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp
@@ -289,15 +292,20 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           let texto = await motor.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', sid, vivo: enVivo, extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
             async (obs) => (await motor.chat({ agente, mensaje, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
           store.marcarActiva(sid)
+          // la línea «[[siguiente: …]]» del final es para la pantalla: no se guarda con la respuesta ni va en los avisos
+          const sug = separarSugerencias(texto)
+          texto = sug.texto
           // las citas ([wa:N] → el mensaje real) y lo que sumen otros módulos, antes de guardar y mostrar
           if (ganchos?.respuesta && texto !== '') texto = ganchos.respuesta(act.oficina, def, texto)
           const guardado = texto === '' ? '(sin respuesta)' : texto
           store.agregar(sid, 'a', guardado)
+          recordarSugerencias(sid, store.cuentaMensajes(sid), sug.opciones)
           const av = avisos.crear({ oficina: carpeta, tipo: 'respuesta', agente, texto: TextoAviso.respuesta(guardado), ref: sid })
           if (av) avisos.emitir(av, def.nombre)
           // un chat que dejó archivos en archivos/entregables/ cuenta como entrega para revisar
           const archivos = ArchivosEntrega.enEntregables(ArchivosEntrega.relativos(escritos.valor, carpeta))
           const r: Obj = { reply: texto }
+          if (sug.opciones.length > 0 && texto !== '') r.sugerencias = sug.opciones
           // cuánto ocupa ahora la charla (el chip de contexto); si claude no dijo la ventana, queda la que ya se sabía
           if (uso.valor) {
             try { store.fijarContexto(sid, uso.valor) } catch {}
