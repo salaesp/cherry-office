@@ -1047,12 +1047,13 @@
           App.guardado(si ? siTxt : noTxt, function () { poner(antes).then(function () { sw.poner(antes.indexOf(permiso) >= 0); }).catch(App.fallo); });
         }).catch(function (e) { App.fallo(e); sw.poner(!si); });
       }, titulo);
-      return App.renglon({ titulo: titulo, sub: sub, control: sw });
+      return [titulo, sw, { ayuda: sub }];
     }
-    return App.seccion('En la oficina', [
+    /* una caja agrupada, como Ajustes: cada permiso con su ayuda y el interruptor a la derecha */
+    return App.seccion('En la oficina', App.grupoForm([
       fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
       filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › Redes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
-      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]);
+      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]));
   }
 
   /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que
@@ -1067,8 +1068,7 @@
     var cuantos = f.todos ? 'todos los chats que se leen' : n === 0 ? 'ningún chat todavía' : n === 1 ? '1 chat' : n + ' chats';
     var fijo = App.interruptor(true, null, 'Lee WhatsApp por la secretaría', true);
     fijo.title = 'Lo da la secretaría: se cambia en Ajustes › Secretaría';
-    return App.renglon({ titulo: 'Leer WhatsApp', sub: 'Por la secretaría · ' + cuantos,
-      control: [h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats'), fijo] });
+    return ['Leer WhatsApp', [h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats'), fijo], { ayuda: 'Por la secretaría · ' + cuantos }];
   }
 
   function despedir(a) {
@@ -1540,7 +1540,7 @@
         notaMas: [d.modelo, d.ultima].filter(Boolean).join(' · ') || null,
         mas: [
           { texto: 'Editar', icono: 'lapiz', accion: editar },
-          correr ? { texto: correr.textContent, icono: 'flecha', accion: function () { correr.click(); } } : null,
+          correr ? { texto: correr.textContent, icono: 'enviar', accion: function () { correr.click(); } } : null,
           hecha ? null : { texto: activa ? 'Pausar' : 'Reanudar', accion: function () {
             api.patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
               App.guardado(activa ? 'Tarea en pausa.' : 'Tarea reanudada.', function () {

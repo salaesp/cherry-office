@@ -393,7 +393,7 @@
          mano» pasa a «⋯») */
       App.add(hj.pie, App.acciones([App.boton.cancelar(hj)],
         [h('button.btn.solo-ancho', { onclick: aMano }, 'Completar a mano'), App.boton.principal(pedir)],
-        { mas: [{ texto: 'Completar a mano', icono: 'lapiz', soloAngosto: true, accion: aMano }] }));
+        App.angosto() ? { mas: [{ texto: 'Completar a mano', icono: 'lapiz', soloAngosto: true, accion: aMano }] } : null));
       function borrador() {
         err.textContent = '';
         if (desc.value.trim().length < 8) { err.textContent = 'Contá un poco más qué necesitás.'; desc.focus(); return; }

@@ -178,8 +178,6 @@
 .lat-seg { flex: none; padding: 0 16px 12px; }
 @media (max-width: 720px) {
   .agente-cab > .agente-foto-btn.cab-marca { border-radius: 5px; }
-  /* escribiendo en la charla, la bajada de la cabecera se esconde para que se vea más charla */
-  .app:has(.redactar textarea:focus) .agente-cab .cab-sub, .app:has(.redactar textarea:focus) .agente-cab > .cab-marca { display: none; }
 }
 .chat-intro-nom { font-weight: 600; color: var(--texto); }
 /* el editor de agente en la columna del costado (su ficha): el retrato arriba y más chico */
@@ -200,7 +198,7 @@
 .rn-docs { display: flex; flex-wrap: wrap; gap: 6px; }
 .rn-bando { display: flex; align-items: center; gap: 8px; }
 .rn-bando-nom { flex: 1; min-width: 0; }
-.rn-mas { display: flex; flex-direction: column; gap: 24px; }
+.rn-mas:not([hidden]) { display: flex; flex-direction: column; gap: 24px; }
 .rn-mas > .seccion-ui { margin: 0; }
 .punto.reu-vivo { background: var(--ok); border-radius: 50%; }
 /* el editor de una skill propia: el aviso de la propuesta separado de lo que sigue */
