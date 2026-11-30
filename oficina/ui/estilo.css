@@ -1082,7 +1082,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   border-radius: 999px; background: var(--peligro); color: #fff; font-size: 12px; font-weight: 600; max-width: none; }
 
 /* ======================================================================================================================
-   PIEZAS: una sola versión de cada una (docs: la guía de piezas). Cada pieza tiene su helper en base.js; acá su forma, con
+   PIEZAS: una sola versión de cada una (docs/diseno-unificado.md). Cada pieza tiene su helper en base.js; acá su forma, con
    el tema oscuro (por los tokens) y el celular (@media (max-width: 720px), el mismo corte que App.angosto()).
    ====================================================================================================================== */
 
