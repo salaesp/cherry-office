@@ -1,6 +1,6 @@
 /* Biblioteca: archivos de la oficina (subidos o de carpetas vinculadas), su ficha y el conocimiento que generan.
    Todo se ordena por «de quién es»: toda la oficina o uno o más departamentos. Arriba, el buscador y los filtros
-   (Documentos · Memoria · Propuestas, y «De quién» en un menú); «Subir» y «Vincular carpeta» van al dueño elegido.
+   (Documentos · Memoria · Propuestas, y «De quién» en un menú); «Subir» y «Conectar una carpeta» van al dueño elegido.
    Un documento, una carpeta vinculada o un tema de la memoria se abren en el mismo panel, con su «‹ Biblioteca». */
 (function () {
   'use strict';
@@ -177,7 +177,7 @@
     function pintarLista() {
       var btnSubir = h('button.btn.primario.chico', { title: 'Subir a ' + textoDestino(), onclick: function () { input.click(); } }, App.icono('subir'), 'Subir');
       cab = App.cabPanel({ icono: 'libro', titulo: 'Biblioteca', sub: vista === 'docs' ? '…' : null, acciones: vista === 'docs' ? [btnSubir] : null,
-        mas: [{ texto: 'Vincular una carpeta', icono: 'enlace', accion: vincular }] });
+        mas: [{ texto: 'Conectar una carpeta', icono: 'enlace', accion: vincular }] });
       zona = h('div.biblio-zona');
       seg = App.elegir({ forma: 'segmento', etiqueta: 'Qué mirar', valor: vista, alCambiar: function (v) { vista = v; pintar(); }, opciones: opcionesVista() });
       var filtros = h('div.biblio-filtros', seg, vista === 'docs' ? chipDueno() : null);
@@ -244,7 +244,7 @@
       }
       var cajaDocs = docs.length ? App.caja(docs.map(function (f) { return filaArchivo(f, function () { verDetalle({ tipo: 'archivo', id: f.slug }); }); })) : null;
       var cajaCarp = carpetas.length ? App.caja(carpetas.map(filaCarpeta)) : null;
-      if (cajaDocs && cajaCarp) App.add(zona, App.seccion('Carpetas vinculadas', cajaCarp), App.seccion('Documentos', cajaDocs));
+      if (cajaDocs && cajaCarp) App.add(zona, App.seccion('Carpetas conectadas', cajaCarp), App.seccion('Documentos', cajaDocs));
       else zona.appendChild(cajaDocs || cajaCarp);
       if (dueno !== 'todo') {
         var gente = dueno === OFICINA ? 'Material general: lo puede consultar cualquier agente.'
@@ -279,7 +279,7 @@
     function pintarDetalle() {
       if (det.tipo === 'tema') { volverALista(); return; }
       if (det.tipo === 'carpeta') {
-        if (!cargado) { pantalla(App.cabPanel({ icono: 'carpeta', titulo: 'Carpeta vinculada', volver: volverDe() }), App.cargando('Trayendo la carpeta…')); cargar(); return; }
+        if (!cargado) { pantalla(App.cabPanel({ icono: 'carpeta', titulo: 'Carpeta conectada', volver: volverDe() }), App.cargando('Trayendo la carpeta…')); cargar(); return; }
         var v = vinculos.filter(function (x) { return x.id === det.id; })[0];
         if (!v) { det = null; pintar(); return; }
         detalleCarpeta(v);
@@ -397,7 +397,7 @@
       var quienes = duenos[0] === OFICINA ? 'Las fichas las puede consultar cualquier agente.'
         : (v.alcance && v.alcance.agentes ? 'Solo ' + yLista(v.alcance.agentes.map(App.humano.quien)) : 'Solo los agentes de ' + frase(duenos)) + ' pueden abrir los originales. Las fichas las puede consultar cualquiera.';
       function desvincular() {
-        App.confirmar('¿Desvincular la carpeta?', 'La carpeta y sus archivos no se tocan; solo deja de estar en la biblioteca.', 'Desvincular', true).then(function (si) {
+        App.confirmar('¿Desconectar la carpeta?', 'La carpeta y sus archivos no se tocan; solo deja de estar en la biblioteca.', 'Desconectar', true).then(function (si) {
           if (si) api.del('/api/vinculos/' + encodeURIComponent(v.id)).then(function () { atras(); cargar(); }).catch(App.fallo);
         });
       }
@@ -405,7 +405,7 @@
       pantalla(
         App.cabPanel({ icono: 'carpeta', titulo: nombreCarpeta(v), sub: r.completa, volver: { texto: 'Biblioteca', accion: atras },
           estado: v.existe === false ? App.estado('fallo', { title: 'No encuentro la carpeta' }) : v.pendientes ? App.estado('trabajando', { texto: 'Leyendo' }) : null,
-          mas: [{ texto: 'Desvincular la carpeta', icono: 'enlace', peligro: true, accion: desvincular }], notaMas: v.ruta }),
+          mas: [{ texto: 'Desconectar la carpeta', icono: 'enlace', peligro: true, accion: desvincular }], notaMas: v.ruta }),
         [v.existe === false ? App.avisoCaja('error', 'No encuentro la carpeta en esa ubicación.') : null,
           h('div', App.seccion('Quién puede abrirla', App.caja(filasDuenos(null, duenos)), { accion: botonCambiar(duenos, function (d) { asignarCarpeta(v, d); }, true) }),
             h('div.ayuda', quienes)),
@@ -461,11 +461,11 @@
 
     /* ---- vincular una carpeta: queda del dueño elegido ---- */
     function vincular() {
-      App.elegirCarpeta('Elegí la carpeta a vincular').then(function (ruta) {
+      App.elegirCarpeta('Elegí la carpeta a conectar').then(function (ruta) {
         if (!ruta) return;
         var dep = destino();
         api.post('/api/vinculos', { ruta: ruta, alcance: dep === OFICINA ? 'oficina' : { departamentos: [dep] } }).then(function (r) {
-          App.aviso('Carpeta vinculada a ' + textoDestino() + '. Se van a leer sus archivos.');
+          App.aviso('Carpeta conectada a ' + textoDestino() + '. Se van a leer sus archivos.');
           vinculos.push(r.vinculo);
           verDetalle({ tipo: 'carpeta', id: r.vinculo.id });
           escanear(r.vinculo.id);

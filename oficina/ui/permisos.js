@@ -57,7 +57,7 @@ App.Permisos = (function () {
   function pintarPanel() {
     var cuerpo = h('div.der-cuerpo');
     App.add(App.vaciar(App.dom.derecho),
-      App.cabPanel({ icono: 'escudo', titulo: 'Te piden permiso', sub: lista.length ? (lista.length === 1 ? '1 pedido' : lista.length + ' pedidos') : 'Nada pendiente' }),
+      App.cabPanel({ icono: 'escudo', titulo: 'Te piden permiso', sub: lista.length ? (lista.length === 1 ? '1 pedido' : lista.length + ' pedidos') : 'Todo al día' }),
       cuerpo);
     if (!lista.length) {
       cuerpo.appendChild(App.vacio('escudo', 'Nadie te pide permiso', 'Cuando un agente quiera hacer algo que no tiene permitido (correr un comando, escribir fuera de su carpeta), el pedido aparece acá.',

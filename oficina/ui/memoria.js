@@ -31,7 +31,7 @@
     if (st.propuesta) return App.estado('te_espera', { title: 'Te preparó una propuesta para revisar' });
     if (u && u.estado === 'error') return App.estado('fallo', { title: u.error || 'No pudo ordenar la memoria' });
     if (st.choques) return App.estado('te_espera', { title: 'Hay ' + plural(st.choques, 'cosa', 'cosas') + ' para que decidas' });
-    return App.estado('listo', { texto: 'Al día' });
+    return App.estado('listo', { texto: 'Todo al día' });
   }
   function ultimaVez(st) {
     var u = st.ultima;

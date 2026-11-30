@@ -748,9 +748,9 @@ App.Nav = (function () {
       var actualSid = App.Agente.sesion(id), ss = charlasDe(id), filas = [];
       if (sesiones) contar(secCh, ss.length);
       var actual = ss.filter(function (s) { return s.session === actualSid; })[0];
-      var deTarea = !actual && deTareaPorSid(id, actualSid);   // la abierta es la de una corrida: va ella, no «Charla nueva»
+      var deTarea = !actual && deTareaPorSid(id, actualSid);   // la abierta es la de una corrida: va ella, no «Nueva charla»
       if (deTarea && App.Agente.actual() === id) filas.push(filaDeTarea(id, deTarea, true));
-      else if (!actual && App.Agente.actual() === id) filas.push(filaLista_({ titulo: 'Charla nueva', sub: 'ahora', flecha: false, alTocar: function () { App.Agente.alElegirCharla(); } }, true));
+      else if (!actual && App.Agente.actual() === id) filas.push(filaLista_({ titulo: 'Nueva charla', sub: 'ahora', flecha: false, alTocar: function () { App.Agente.alElegirCharla(); } }, true));
       var vis = ss.slice(0, MAX_LADO + 1);
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { filas.push(filaCharla(id, s, s === actual)); });
@@ -900,7 +900,7 @@ App.Nav = (function () {
   }
   function tituloCharla(id) {
     var x = abierta(id);
-    return x.s ? titulo(x.s) : x.t ? x.t.tarea.nombre : 'Charla nueva';
+    return x.s ? titulo(x.s) : x.t ? x.t.tarea.nombre : 'Nueva charla';
   }
   /* cuándo fue lo último de la charla abierta (segundos epoch), o null si es nueva o todavía no se sabe */
   function tsCharla(id) {

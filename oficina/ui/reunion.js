@@ -163,7 +163,7 @@
       App.seccion('Acta', App.grupoForm([
         ['Dónde queda el acta', h('details.avanzado', h('summary', 'Opciones avanzadas'),
           h('div.ayuda.antes', 'Ruta del archivo (dentro de archivos/). Si ya existe, se agrega -2, -3…'), salida),
-        { ancho: true, ayuda: 'Al cerrar se guarda un resumen en Entregables › Reuniones.' }]])));
+        { ancho: true, ayuda: 'Al cerrar se guarda un resumen en Entregas › Reuniones.' }]])));
     var masFila = h('button.ft-mas-fila', { type: 'button', 'aria-expanded': 'false', onclick: function () {
       masCuerpo.hidden = !masCuerpo.hidden;
       masFila.setAttribute('aria-expanded', masCuerpo.hidden ? 'false' : 'true');

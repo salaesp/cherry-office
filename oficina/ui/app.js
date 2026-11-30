@@ -208,7 +208,7 @@
         item(true, 'Actas, documentos de la biblioteca y entregas')])),
       App.seccion('No lleva', App.caja([
         item(false, 'Conversaciones, entregas por revisar y costos'),
-        item(false, 'Carpetas vinculadas y la papelera')]), { ayuda: 'Eso queda en esta compu.' }),
+        item(false, 'Carpetas conectadas y la papelera')]), { ayuda: 'Eso queda en esta compu.' }),
       h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
         filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar el .zip', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); }),
         h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.')),
@@ -227,7 +227,7 @@
     var hj = App.hoja({ titulo: 'Oficina exportada', ancho: 520 });
     var detalle = App.tam(r.tam || 0) + ' · ' + App.plural(r.documentos || 0, 'documento', 'documentos');
     var omitidos = [];
-    if (r.omitidos && r.omitidos.vinculos) omitidos.push(r.omitidos.vinculos === 1 ? 'No incluye la carpeta vinculada.' : 'No incluye las ' + r.omitidos.vinculos + ' carpetas vinculadas.');
+    if (r.omitidos && r.omitidos.vinculos) omitidos.push(r.omitidos.vinculos === 1 ? 'No incluye la carpeta conectada.' : 'No incluye las ' + r.omitidos.vinculos + ' carpetas conectadas.');
     if (r.omitidos && r.omitidos.papelera) omitidos.push('No incluye la papelera de la biblioteca.');
     /* el archivo en una fila: nombre, y en la bajada el tamaño y los documentos (la ruta entera, en el title) */
     App.add(hj.cuerpo, h('div.hoja-bloques',

@@ -723,7 +723,7 @@
     var el = h('div.aviso-vieja', { role: 'note' },
       h('p', 'La última charla con ' + a.nombre + ' es ', h('b', cuandoFue(ts)), '. ¿Seguimos acá o empezamos otra?'),
       h('div.aviso-vieja-acc',
-        h('button.btn.chico.primario', { type: 'button', onclick: function () { nueva(a.id); } }, App.icono('mas'), 'Charla nueva'),
+        h('button.btn.chico.primario', { type: 'button', onclick: function () { nueva(a.id); } }, App.icono('mas'), 'Nueva charla'),
         h('button.btn.chico', { type: 'button', onclick: function () { avisoVisto[sid] = true; el.remove(); } }, 'Seguir acá')));
     return el;
   }
@@ -735,7 +735,7 @@
       /* sin sacarle el foco al campo: en el celular, al perderlo la cabecera vuelve a crecer y el título se corre bajo el dedo */
       onmousedown: function (e) { e.preventDefault(); },
       onclick: function (e) { App.Nav.menuCharlas(e.currentTarget, a.id); } },
-      h('span.charla-tit-txt', App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : 'Charla nueva'), App.icono('abajo'));
+      h('span.charla-tit-txt', App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : 'Nueva charla'), App.icono('abajo'));
   }
   function chipContexto(a) {
     return App.ChipContexto.chip(a.id, function () {
@@ -1000,7 +1000,7 @@
         chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; });
         App.ChipContexto.fijar(a.id, r.contexto);
         if (App.Nav) App.Nav.pintarLista();    // ya se sabe qué charla es: se marca en la lista
-        if (actual === a.id) repintarLado('charlas');   // y en Detalles (si no, queda «Charla nueva» aunque estés en la última)
+        if (actual === a.id) repintarLado('charlas');   // y en Detalles (si no, queda «Nueva charla» aunque estés en la última)
         return cargarConsultas(a.id).then(function () { if (actual === a.id && pestana === 'chat') render(); });
       }).catch(function () { chats[a.id] = []; render(); });
     }
@@ -1155,7 +1155,7 @@
       App.add(zonaReglas,
         grupoPerm('Escribe en', chipsDeReglas(['escribir'], '', [
           { texto: 'Sus notas', title: 'conocimiento/agentes/' + id + '.md', icono: 'candado', accion: function () { irPestana('notas'); } },
-          { texto: 'Sus entregables', title: carpetaEnt || ('archivos/entregables/' + id + '/'), icono: 'candado', accion: function () { irPestana('archivos'); } }])),
+          { texto: 'Sus entregas', title: carpetaEnt || ('archivos/entregables/' + id + '/'), icono: 'candado', accion: function () { irPestana('archivos'); } }])),
         grupoPerm('Corre', chipsDeReglas(['correr'], 'Ninguno: te pide permiso y con «Siempre» queda acá.')),
         hay ? grupoPerm('Otros que guardaste con «Siempre»', chipsDeReglas(['conector', 'otro'], '')) : null);
     }
@@ -1384,7 +1384,7 @@
         return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0),
           alTocar: function () { api.get('/api/biblioteca/entregable', { agente: a.id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
       })));
-    }).catch(function () { App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer los entregables.')); });
+    }).catch(function () { App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer sus archivos.')); });
   }
 
   /* ---------------- tareas programadas ---------------- */
@@ -1426,7 +1426,7 @@
   }
   /* una sola vez: en qué quedó */
   function estadoUnica(t, activa, hecha) {
-    if (hecha) return 'Hecha el ' + fechaCorta(t.hecha, t.zona, false) + '. Su entrega está en Entregables.';
+    if (hecha) return 'Hecha el ' + fechaCorta(t.hecha, t.zona, false) + '. Su entrega está en Entregas.';
     if (t.corriendo) return 'Haciéndola ahora…';
     if (!activa) return 'No se hace mientras esté en pausa';
     if (t.proxima) return 'Pendiente: se hace ese día a esa hora';
