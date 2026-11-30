@@ -16,6 +16,7 @@
 //   node tools/calibrar-uso/calibrar.mjs --base http://localhost:8765 --pausa 35
 //
 // Cada corrida agrega una línea a tools/calibrar-uso/resultados.jsonl; con varias, imprime el promedio.
+// Con la semana por encima del 80% no corre salvo con --forzar.
 // Con menos de ~3 puntos de subida el resultado no es fiable (el medidor tiene poca resolución): subí --rondas.
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -42,7 +43,8 @@ const sale = (m) => { console.error('\n✗ ' + m); process.exit(1) }
 async function api(metodo, ruta, cuerpo) {
   let r
   try {
-    r = await fetch(BASE + ruta, { method: metodo, headers: cuerpo ? { 'Content-Type': 'application/json' } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined })
+    // el backend rechaza los pedidos que no son GET sin un Origin conocido (protección del navegador): se manda el propio
+    r = await fetch(BASE + ruta, { method: metodo, headers: cuerpo ? { 'Content-Type': 'application/json', Origin: new URL(BASE).origin } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined })
   } catch (e) { sale(`No pude conectar con ${BASE} (${e.message}). ¿Está corriendo la oficina?`) }
   const t = await r.text()
   let obj; try { obj = JSON.parse(t) } catch { obj = { texto: t } }
@@ -87,6 +89,9 @@ async function medir(agentes, modelo) {
     sale(`El porcentaje se movió solo (5 h ${fmt(u0.cinco)} → ${fmt(u0b.cinco)}, semana ${fmt(u0.semana)} → ${fmt(u0b.semana)}): alguien más está usando la cuenta. Probá de nuevo cuando esté quieta.`)
   }
   if (u0b.cinco !== undefined && u0b.cinco >= 85) sale('La ventana de 5 horas ya va muy llena: esperá a que se reinicie para no chocar con el límite.')
+  if (u0b.semana !== undefined && u0b.semana >= 80 && !args.includes('--forzar')) {
+    sale(`La semana ya va en ${fmt(u0b.semana)}: esta prueba gasta crédito de verdad y podrías quedarte sin Claude el resto de la semana. Esperá al reinicio (${u0b.reiniciaS ?? 'sin dato'}) o, si querés correrla igual, agregá --forzar.`)
+  }
 
   // 3. el trabajo
   const t0 = Date.now() / 1000 - 1
