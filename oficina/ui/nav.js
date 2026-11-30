@@ -714,7 +714,7 @@ App.Nav = (function () {
     App.add(App.vaciar(col), cabecera('Archivos', null, App.movil ? 'carpeta' : null), h('div.lista-cuerpo',
       filtroFila('carpeta', 'Carpeta de la oficina', sub === 'carpeta', function () { ir('#/archivos/carpeta'); }),
       filtroFila('libro', 'Biblioteca', sub === 'biblioteca', function () { ir('#/archivos/biblioteca'); }, d.navBib),
-      filtroFila('bandeja', 'Entregables', sub === 'entregables', function () { ir('#/archivos/entregables'); }),
+      filtroFila('bandeja', 'Entregas', sub === 'entregables', function () { ir('#/archivos/entregables'); }),
       filtroFila('bombilla', 'Conocimiento', sub === 'conocimiento', function () { ir('#/archivos/conocimiento'); }, d.navCon)));
   }
 

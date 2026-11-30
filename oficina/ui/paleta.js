@@ -52,7 +52,7 @@ App.Paleta = (function () {
 
     ag('Lugares', 'Sala', 'reunion', 'Sala de reuniones', '', 'sala reuniones', function () { App.Oficina.enfocarLugar('reunion'); App.Reunion.abrir(); });
     ag('Lugares', 'Sala', 'libro', 'Biblioteca', 'Documentos y fichas', 'biblioteca archivos documentos', function () { App.Nav.ir('#/archivos/biblioteca'); });
-    ag('Lugares', 'Archivos', 'bandeja', 'Entregables', 'Todo lo que entregaron los agentes', 'entregables entregas historial informes archivos todo', function () { App.Nav.ir('#/archivos/entregables'); });
+    ag('Lugares', 'Archivos', 'bandeja', 'Entregas', 'Todo lo que entregaron los agentes', 'entregables entregas historial informes archivos todo', function () { App.Nav.ir('#/archivos/entregables'); });
     ag('Lugares', 'Archivos', 'carpeta', 'Carpeta de la oficina', '', 'carpeta oficina archivos', function () { App.Nav.ir('#/archivos/carpeta'); });
     ag('Lugares', 'Archivos', 'bombilla', 'Conocimiento de la oficina', 'Lo que ya se sabe', 'conocimiento preguntas frecuentes sabe', function () { App.Nav.ir('#/archivos/conocimiento'); });
 

@@ -176,8 +176,6 @@
 .entregas-buscar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; color: var(--tenue); }
 .entregas-buscar .campo { flex: 1; min-width: 0; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
 .entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
-.entregas.tarjetas > .entregas-dia { padding: 10px 2px 0; }
-.entregas.tarjetas > .entregas-dia:first-child { padding-top: 2px; }
 .entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
 .entregas-mas:empty { display: none; }
 .tl { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); cursor: pointer; text-align: left; transition: border-color var(--t-rapida), box-shadow var(--t-rapida); }

@@ -24,13 +24,6 @@ App.Entregables = (function () {
   function nombreDe(e) { return e.origen === 'persona' && !e.agente ? 'Vos' : nombre(e.agente); }
   function nombre(id) { var a = id && App.agente(id); return a ? a.nombre : (id ? App.humano.quien(id) : 'Reunión'); }
   function origenTxt(o) { return ORIGEN[o] || 'Otro origen'; }
-  function hace(iso) {
-    var s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-    if (s < 60) return 'recién';
-    if (s < 3600) return 'hace ' + Math.round(s / 60) + ' min';
-    if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
-    return 'hace ' + Math.round(s / 86400) + ' d';
-  }
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'entregables'; }
 
   /* ---------------- contador (con cada /api/actividad) ---------------- */
@@ -69,7 +62,7 @@ App.Entregables = (function () {
 
   /* ---------------- panel: lista ---------------- */
   function abrir(id) { abrirEn('bandeja', id); }
-  /* Archivos › Entregables: el historial completo */
+  /* Archivos › Entregas: el historial completo */
   function archivo(id) { abrirEn('archivos', id); }
   function abrirEn(d, id) {
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
@@ -82,71 +75,71 @@ App.Entregables = (function () {
   function cabecera(titulo, sub, volver, icono) {
     return App.cabPanel({ icono: icono || 'bandeja', titulo: titulo, sub: sub, volver: volver });
   }
+  function plural(n, uno, varios) { return n === 1 ? '1 ' + uno : n + ' ' + varios; }
+
+  /* ---------------- filtros: los mismos en la Bandeja y en Archivos › Entregas ---------------- */
+  /* el estado (control partido) y «Filtrar» (de quién y de dónde salió, en un menú); con algo elegido, «Quitar filtros».
+     `estados`: las opciones del estado de cada lugar; `alCambiar`: qué volver a traer */
+  function barraFiltros(estados, alCambiar) {
+    var o = App.E.oficina || { agentes: [] };
+    var elegido = [filtro.agente === '__reunion' ? 'Actas de reunión' : filtro.agente ? nombre(filtro.agente) : '', filtro.origen ? origenTxt(filtro.origen) : '']
+      .filter(Boolean).join(' · ');
+    var poner = function (k, v) { return function () { filtro[k] = v; alCambiar(); }; };
+    var estado = App.elegir({ forma: 'segmento', etiqueta: 'Estado', valor: filtro.estado, opciones: estados,
+      alCambiar: function (v) { filtro.estado = v; alCambiar(); } });
+    var menu = h('button.chip' + (elegido ? '.sel' : ''), { type: 'button', 'aria-haspopup': 'menu', onclick: function (ev) {
+      var items = [{ titulo: 'De quién' }, { texto: 'De todos', accion: poner('agente', '') },
+        { texto: 'Actas de reunión', icono: 'reunion', accion: poner('agente', '__reunion') }];
+      o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: poner('agente', a.id) }); });
+      items.push('-', { titulo: 'De dónde salió' }, { texto: 'Cualquier origen', accion: poner('origen', '') });
+      Object.keys(ORIGEN).forEach(function (k) { items.push({ texto: ORIGEN[k], accion: poner('origen', k) }); });
+      App.menu(ev.currentTarget, items);
+    } }, App.icono('deslizadores'), h('span', elegido || 'Filtrar'));
+    var quitar = elegido ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.origen = ''; alCambiar(); } }, 'Quitar filtros') : null;
+    return h('div.entregas-filtros', estado, menu, quitar);
+  }
+  /* lo que se le pide a /api/entregas con el filtro de este lugar */
+  function consulta(limite) {
+    var q = { limite: limite };
+    if (filtro.estado) q.estado = filtro.estado;
+    if (filtro.origen) q.origen = filtro.origen;
+    if (filtro.agente && filtro.agente !== '__reunion') q.agente = filtro.agente;
+    if (filtro.q) q.q = filtro.q;
+    return q;
+  }
+  function soloActas(es) { return es.filter(function (e) { return filtro.agente !== '__reunion' || !e.agente; }); }
 
   function pintarLista() {
     if (!abiertoPanel()) return;
     if (abierta !== null) { abierta = null; App.Nav.alAbrir('entregables'); }
     if (donde === 'archivos') { pintarArchivo(); return; }
     recargarArchivo = null;
-    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), lista = h('div.entregas', App.cargando('Trayendo las entregas…'));
-    var o = App.E.oficina || { agentes: [] };
-    var porEstado = App.elegir({ forma: 'chips', etiqueta: 'Estado', valor: filtro.estado,
-      opciones: [{ valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: '', titulo: 'Todas' }],
-      alCambiar: function (v) { filtro.estado = v; pintarLista(); } });
-    /* origen (y en el celular, también de quién): un menú «Filtrar»; en el celular los chips de cada agente ocupaban tres
-       renglones y empujaban la lista para abajo */
-    var angosto = window.matchMedia('(max-width: 720px)').matches;
-    var agenteTxt = filtro.agente === '__reunion' ? 'Actas de reunión' : filtro.agente ? nombre(filtro.agente) : '';
-    var etiquetaFiltro = [angosto ? agenteTxt : '', filtro.origen ? origenTxt(filtro.origen) : ''].filter(Boolean).join(' · ');
-    var botonOrigen = h('button.chip' + (filtro.origen || (angosto && filtro.agente) ? '.sel' : ''), { type: 'button', onclick: function (ev) {
-      var items = [];
-      if (angosto) {
-        items.push({ titulo: 'De quién' }, { texto: 'De todos', accion: function () { filtro.agente = ''; pintarLista(); } },
-          { texto: 'Actas de reunión', icono: 'reunion', accion: function () { filtro.agente = '__reunion'; pintarLista(); } });
-        o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: function () { filtro.agente = a.id; pintarLista(); } }); });
-        items.push('-', { titulo: 'Origen' });
-      }
-      App.menu(ev.currentTarget, items.concat([{ texto: 'Cualquier origen', accion: function () { filtro.origen = ''; pintarLista(); } }])
-        .concat(Object.keys(ORIGEN).map(function (k) { return { texto: ORIGEN[k], accion: function () { filtro.origen = k; pintarLista(); } }; })));
-    } }, App.icono('deslizadores'), etiquetaFiltro || 'Filtrar');
-    /* de quién: chips con el retrato de cada agente (en la compu) */
-    var porAgente = angosto ? null : App.elegir({ forma: 'chips', etiqueta: 'De quién', valor: filtro.agente,
-      opciones: [{ valor: '', titulo: 'De todos' }, { valor: '__reunion', titulo: 'Actas de reunión', icono: 'reunion' }]
-        .concat(o.agentes.map(function (a) { return { valor: a.id, titulo: a.nombre, retrato: a }; })),
-      alCambiar: function (v) { filtro.agente = v; pintarLista(); } });
+    var der = App.dom.derecho, lista = h('div.entregas', App.cargando('Trayendo las entregas…'));
     App.add(App.vaciar(der),
-      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? (sinRevisar === 1 ? '1 sin revisar' : sinRevisar + ' sin revisar') : 'Todo revisado',
+      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? plural(sinRevisar, 'sin revisar', 'sin revisar') : 'Todo al día',
         /* la Bandeja es una sola lista (parte.js): el historial de entregas se abre desde ahí y vuelve ahí */
         { texto: 'Bandeja', accion: function () { App.Nav.ir('#/bandeja/hoy'); } }),
-      cuerpo);
-    App.add(cuerpo,
-      h('div.entregas-filtros', porEstado, botonOrigen),
-      porAgente ? h('div.entregas-filtros', porAgente) : null,
-      lista);
-    var q = { limite: 100 };
-    if (filtro.estado) q.estado = filtro.estado;
-    if (filtro.origen) q.origen = filtro.origen;
-    if (filtro.agente && filtro.agente !== '__reunion') q.agente = filtro.agente;
-    api().get('/api/entregas', q).then(function (r) {
-      App.vaciar(lista);
-      var es = (r.entregas || []).filter(function (e) { return filtro.agente !== '__reunion' || !e.agente; });
+      h('div.der-cuerpo', h('div.cuerpo-panel',
+        barraFiltros([{ valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: '', titulo: 'Todas' }], pintarLista),
+        lista)));
+    api().get('/api/entregas', consulta(100)).then(function (r) {
+      var es = soloActas(r.entregas || []);
       if (!es.length) {
-        lista.appendChild(filtro.estado === 'sin_revisar'
-          ? App.vacio('ok', 'Nada para revisar', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
-            [h('button.btn', { onclick: function () { App.Nav.ir('#/archivos/entregables'); } }, 'Ver todos los entregables')])
-          : h('div.vacio', 'Todavía no hay entregas con ese filtro.'));
+        App.vaciar(lista).appendChild(filtro.estado === 'sin_revisar' && !filtro.agente && !filtro.origen
+          ? App.vacio('ok', 'Todo al día', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
+            [h('button.btn', { onclick: function () { App.Nav.ir('#/archivos/entregables'); } }, 'Ver todas las entregas')])
+          : App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.'));
         return;
       }
       pintarTarjetas(lista, es, pintarLista);
-    }).catch(function (e) { App.vaciar(lista).appendChild(h('div.error-txt', e.message)); });
+    }).catch(function (e) { App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
   }
 
-  function marcaAgente(e) {
-    var a = e.agente && App.agente(e.agente), d = a && App.depto(a.departamento);
-    if (!a && (e.origen === 'persona' || e.origen === 'propuesta' || e.origen === 'accion' || e.origen === 'parte' || e.origen === 'flujo')) {
-      return h('div.retrato', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--panel-2)', color: 'var(--suave)', border: '1px solid var(--linea)' } }, App.icono(e.origen === 'flujo' ? 'flujo' : 'libro'));
-    }
-    return a ? App.retratoImg(a, 'retrato', 64) : h('div.retrato', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', background: d ? d.color : '#0a5fb4' } }, App.icono('reunion'));
+  /* la marca de la fila: la cara de quien la hizo; un ícono si no hay agente (tuya, un flujo, una reunión) */
+  function marcaDe(e) {
+    var a = e.agente && App.agente(e.agente);
+    if (a) return a;
+    return e.origen === 'flujo' ? 'flujo' : e.origen === 'reunion' || !e.origen ? 'reunion' : 'libro';
   }
 
   /* la lista con un estado elegido: «Hoy» la abre en «Sin revisar» (el número de entregas nuevas) o en «Todas» (el
@@ -159,65 +152,45 @@ App.Entregables = (function () {
     App.Nav.ir('#/bandeja/revisar');
   }
 
-  /* ---------------- Archivos › Entregables: todo lo entregado ---------------- */
-  /* como la biblioteca: buscador arriba, filtros chicos y la lista por día, de lo más nuevo a lo más viejo. El buscador
+  /* ---------------- Archivos › Entregas: todo lo entregado ---------------- */
+  /* como la biblioteca: buscador arriba, los filtros y la lista por día, de lo más nuevo a lo más viejo. El buscador
      no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
   function pintarArchivo() {
-    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), lista = h('div.entregas'), mas = h('div.entregas-mas');
-    var o = App.E.oficina || { agentes: [] };
-    var sub = h('span', '…'), filtrosCaja = h('div.entregas-filtros'), limite = 100, pedido = 0;
-    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por título, texto o archivo…', value: filtro.q || '', 'aria-label': 'Buscar en los entregables' });
+    var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas');
+    var cab = cabecera('Entregas', '…', null, 'bandeja'), filtrosCaja = h('div'), limite = 100, pedido = 0;
+    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por título, texto o archivo…', value: filtro.q || '', 'aria-label': 'Buscar en las entregas' });
     buscar.addEventListener('input', App.debounce(function () {
       var v = buscar.value.trim();
       if (v === filtro.q) return;
       filtro.q = v; limite = 100; cargar();
     }, 200));
     function pintarFiltros() {
-      var etiqueta = [filtro.agente === '__reunion' ? 'Actas de reunión' : filtro.agente ? nombre(filtro.agente) : '', filtro.origen ? origenTxt(filtro.origen) : '']
-        .filter(Boolean).join(' · ');
-      var cambiar = function (k, v) { return function () { filtro[k] = v; limite = 100; pintarFiltros(); cargar(); }; };
-      App.add(App.vaciar(filtrosCaja),
-        App.elegir({ forma: 'chips', etiqueta: 'Estado', valor: filtro.estado,
-          opciones: [{ valor: '', titulo: 'Todos' }, { valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: 'revisada', titulo: 'Revisados' }],
-          alCambiar: function (v) { filtro.estado = v; limite = 100; cargar(); } }),
-        h('button.chip' + (etiqueta ? '.sel' : ''), { type: 'button', onclick: function (ev) {
-          var items = [{ titulo: 'De quién' }, { texto: 'De todos', accion: cambiar('agente', '') },
-            { texto: 'Actas de reunión', icono: 'reunion', accion: cambiar('agente', '__reunion') }];
-          o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: cambiar('agente', a.id) }); });
-          items.push('-', { titulo: 'Origen' }, { texto: 'Cualquier origen', accion: cambiar('origen', '') });
-          Object.keys(ORIGEN).forEach(function (k) { items.push({ texto: ORIGEN[k], accion: cambiar('origen', k) }); });
-          App.menu(ev.currentTarget, items);
-        } }, App.icono('deslizadores'), etiqueta || 'Filtrar'),
-        etiqueta ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.origen = ''; limite = 100; pintarFiltros(); cargar(); } }, 'Quitar filtros') : null);
+      App.add(App.vaciar(filtrosCaja), barraFiltros([{ valor: '', titulo: 'Todas' }, { valor: 'sin_revisar', titulo: 'Sin revisar' }, { valor: 'revisada', titulo: 'Revisadas' }],
+        function () { limite = 100; pintarFiltros(); cargar(); }));
     }
     function cargar() {
-      var n = ++pedido, q = { limite: limite };
-      if (filtro.estado) q.estado = filtro.estado;
-      if (filtro.origen) q.origen = filtro.origen;
-      if (filtro.agente && filtro.agente !== '__reunion') q.agente = filtro.agente;
-      if (filtro.q) q.q = filtro.q;
-      if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo los entregables…'));
-      api().get('/api/entregas', q).then(function (r) {
+      var n = ++pedido;
+      if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo las entregas…'));
+      api().get('/api/entregas', consulta(limite)).then(function (r) {
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
-        var todas = r.entregas || [], es = todas.filter(function (e) { return filtro.agente !== '__reunion' || !e.agente; });
+        var todas = r.entregas || [], es = soloActas(todas);
         var hayMas = todas.length >= limite && limite < 500;
-        sub.textContent = !es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
-          : (es.length === 1 ? '1 entregable' : es.length + (hayMas ? '+' : '') + ' entregables') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : '');
+        cab.ponerSub(!es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
+          : (es.length === 1 ? '1 entrega' : es.length + (hayMas ? '+' : '') + ' entregas') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : ''));
         App.vaciar(mas);
         if (!es.length) {
-          App.vaciar(lista).classList.remove('tarjetas');
-          lista.appendChild(filtro.q ? h('div.vacio', 'No encontré entregables con «' + filtro.q + '».')
-            : filtro.estado || filtro.agente || filtro.origen ? h('div.vacio', 'Todavía no hay entregables con ese filtro.')
-              : App.vacio('bandeja', 'Todavía no hay entregables', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
+          App.vaciar(lista).appendChild(filtro.q ? App.vacio('buscar', 'No encontré entregas con «' + filtro.q + '»', 'Probá con otra palabra.')
+            : filtro.estado || filtro.agente || filtro.origen ? App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.')
+              : App.vacio('bandeja', 'Todavía no hay entregas', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
           return;
         }
         pintarTarjetas(lista, es, cargar, { porDia: true });
         if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limite = Math.min(500, limite + 100); cargar(); } }, 'Ver más'));
-      }).catch(function (e) { if (n === pedido) App.vaciar(lista).appendChild(h('div.error-txt', e.message)); });
+      }).catch(function (e) { if (n === pedido) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
     }
     recargarArchivo = function () { pintarFiltros(); cargar(); };
-    App.add(App.vaciar(der), cabecera('Entregables', sub, null, 'bandeja'), cuerpo);
-    App.add(cuerpo, h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja, lista, mas);
+    App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
+      h('div.entregas-cab', h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja), lista, mas)));
     pintarFiltros();
     cargar();
   }
@@ -234,13 +207,13 @@ App.Entregables = (function () {
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
-  /* ---------------- tarjetas (lista y «Hoy») ---------------- */
-  /* las entregas como tarjetas (App.Propuestas.tarjetaLista); las propuestas traen su acción para aprobarla desde acá.
-     `alCambiar`: qué repintar después de aprobar o descartar. `op.porDia`: en orden de fecha, con el título de cada día
-     (el archivo de entregables) en vez de lo urgente primero */
+  /* ---------------- filas (la lista, la Bandeja y «Hoy») ---------------- */
+  /* las entregas como filas (App.fila) en una caja; las propuestas traen su acción para aprobarla desde acá.
+     `alCambiar`: qué repintar después de resolver una. `op.porDia`: en orden de fecha, una caja por día con su título
+     (Archivos › Entregas) en vez de lo urgente primero. (Se llama pintarTarjetas por la Bandeja, que la usa así.) */
   function pintarTarjetas(cont, es, alCambiar, op) {
     var porDia = !!(op && op.porDia);
-    App.vaciar(cont).classList.add('tarjetas');
+    App.vaciar(cont).classList.add('entregas-filas');
     var hayPropuestas = es.some(function (e) { return e.origen === 'propuesta'; });
     (hayPropuestas ? api().get('/api/acciones').then(function (r) { return r.acciones || []; }).catch(function () { return []; }) : Promise.resolve([])).then(function (acs) {
       var porEntrega = {};
@@ -253,41 +226,51 @@ App.Entregables = (function () {
         return a && a.estado === 'pendiente' ? 1 : 2;
       };
       var orden = es.map(function (e, i) { return [porDia ? 0 : peso(e), i, e]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-      App.vaciar(cont).classList.add('tarjetas');
-      var dia = null;
+      App.vaciar(cont);
+      if (!porDia) { cont.appendChild(App.caja(orden.map(function (x) { return filaEntrega(x[2], porEntrega[x[2].id], alCambiar); }))); return; }
+      var dia = null, caja = null;
       orden.forEach(function (x) {
-        if (porDia) { var t = tituloDia(x[2].creada); if (t !== dia) { dia = t; cont.appendChild(h('div.grupo-tit.entregas-dia', t)); } }
-        cont.appendChild(tarjeta(x[2], porEntrega[x[2].id], alCambiar));
+        var t = tituloDia(x[2].creada);
+        if (t !== dia) { dia = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
+        caja.appendChild(filaEntrega(x[2], porEntrega[x[2].id], alCambiar));
       });
     });
   }
 
-  function tarjeta(e, ac, alCambiar) {
-    var propia = e.origen === 'propuesta' || e.origen === 'secretaria' || e.origen === 'importacion';
+  /* una entrega en la lista: quién y hace cuánto; a la derecha UNA cosa: «Listo» (o aprobar la propuesta) si espera algo
+     tuyo, el estado si está trabajando, falló o fue reemplazada, o la flecha. Lo demás («Pedir cambios», «Descartar»),
+     en su «⋯» */
+  function filaEntrega(e, ac, alCambiar) {
+    var pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
     var despues = function (msg) { App.aviso(msg); refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); if (alCambiar) alCambiar(); };
-    return App.Propuestas.tarjetaLista(e, {
-      titulo: tituloLista(e), sub: propia ? nombreDe(e) : nombreDe(e) + ' · ' + origenTxt(e.origen), cuando: App.fecha(e.creada),
-      retrato: marcaAgente(e), accion: ac,
-      /* desde el mismo panel (Bandeja o Archivos) se queda en ese lugar; desde «Hoy», abre la de la Bandeja */
-      abrir: function () { if (abiertoPanel()) verEntrega(e.id); else abrir(e.id); },
-      /* resolverla sin abrirla: «Listo» (la marca revisada; si es un paso de flujo, el flujo sigue) o «Pedir cambios» */
-      listo: e.estado === 'sin_revisar' && !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando')) ? function (b) {
-        b.disabled = true;
+    var ver = function () { if (abiertoPanel()) verEntrega(e.id); else abrir(e.id); };   // desde «Hoy», abre la de la Bandeja
+    var principal = null, estado = null, mas = [];
+    var boton = function (texto, fn) {
+      var b = h('button.btn.chico', { type: 'button', onclick: function () { b.disabled = true; fn(b); } }, texto);
+      return b;
+    };
+    if (pendiente) {
+      principal = boton(App.Propuestas.textoAprobar(ac), function (b) {
+        api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
+      });
+      mas.push({ texto: 'Descartar', icono: 'cerrar', accion: function () {
+        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function () { despues('Acción descartada.'); }).catch(App.fallo);
+      } });
+    } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
+      /* resolverla sin abrirla: «Listo» la marca revisada (si es un paso de flujo, el flujo sigue) */
+      principal = boton('Listo', function (b) {
         api().post('/api/entregas/' + e.id + '/revisada').then(function (r) { sinRevisar = r.sinRevisar | 0; despues('Listo: «' + tituloLista(e) + '» quedó revisada.'); })
           .catch(function (x) { App.fallo(x); b.disabled = false; });
-      } : null,
-      cambios: e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !(ac && ac.estado === 'pendiente') ? function () {
-        pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); });
-      } : null,
-      aprobar: function (b) {
-        b.disabled = true;
-        api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
-      },
-      descartar: function (b) {
-        b.disabled = true;
-        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function () { despues('Acción descartada.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
-      }
-    });
+      });
+    } else if (e.enCambios || ejecutando) estado = App.estado('trabajando');
+    else if (ac && ac.estado === 'error') estado = App.estado('fallo');
+    else if (e.estado === 'cambios') estado = App.estado('reemplazada');
+    if (e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente) {
+      mas.unshift({ texto: 'Pedir cambios', icono: 'lapiz', accion: function () { pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
+    }
+    return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
+      flecha: !principal && !estado, mas: mas.length ? mas : null, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
+      clase: 'entrega-fila-ui' + (e.estado === 'sin_revisar' ? '.nueva' : '') });
   }
 
   /* el título en palabras para la lista: sin «Propuesta:» y con el día del reporte o la carpeta importada */
@@ -309,12 +292,13 @@ App.Entregables = (function () {
       .catch(function (e) { App.fallo(e); pintarLista(); });
   }
 
-  function linkOrigen(e) {
-    /* solo los encargos `encargo:<reunión>:<n>` vienen de una reunión (los `coord:xxxx` del coordinador no) */
-    var reu = e.origen === 'reunion' ? e.ref : (e.origen === 'encargo' && e.ref.indexOf('encargo:') === 0 ? (e.ref.split(':')[1] || '') : '');
-    if (reu && App.Reunion && App.Reunion.ver) return h('button.btn.chico.fantasma', { onclick: function () { App.Reunion.ver(reu); } }, App.icono('reunion'), 'Ver la reunión');
-    if (e.origen === 'tarea' && e.agente) return h('button.btn.chico.fantasma', { onclick: function () { if (e.ref) App.Agente.verTarea(e.ref); else App.Agente.abrir(e.agente, 'tareas'); } }, 'Ver la tarea');
-    return null;
+  /* de dónde salió, para el «⋯»: la reunión (actas y encargos `encargo:<reunión>:<n>`; los `coord:xxxx` del coordinador no) y la tarea */
+  function itemsOrigen(e) {
+    var it = [];
+    var reu = e.origen === 'reunion' ? e.ref : (e.origen === 'encargo' && (e.ref || '').indexOf('encargo:') === 0 ? (e.ref.split(':')[1] || '') : '');
+    if (reu && App.Reunion && App.Reunion.ver) it.push({ texto: 'Ver la reunión', icono: 'reunion', accion: function () { App.Reunion.ver(reu); } });
+    if (e.origen === 'tarea' && e.agente) it.push({ texto: 'Ver la tarea', icono: 'reloj', accion: function () { if (e.ref) App.Agente.verTarea(e.ref); else App.Agente.abrir(e.agente, 'tareas'); } });
+    return it;
   }
 
   /* el nombre del archivo; si dos se llaman igual, con la carpeta que los distingue */
@@ -335,78 +319,89 @@ App.Entregables = (function () {
     App.abrirArchivoOficina(rel);
   }
 
+  /* el título y la línea de quién y cuándo (propuestas y reportes de la secretaría: en palabras) */
+  function tituloDetalle(e) {
+    if (e.origen === 'propuesta') return String(e.titulo || '').replace(/^Propuesta:\s*/, '');
+    if (e.origen === 'secretaria' && !/^Urgente:/.test(e.titulo || '')) return App.Propuestas.tituloReporte(e.creada);
+    if (e.origen === 'importacion') { var imp = App.Propuestas.parsearImportacion(e.texto); if (imp) return 'Importé tus notas de «' + imp.carpeta + '»'; }
+    return e.titulo;
+  }
+  function quienCuando(e) {
+    if (e.origen === 'propuesta') return nombreDe(e) + ' te lo propone · ' + App.hace(e.creada);
+    if (e.origen === 'secretaria' && /^Urgente:/.test(e.titulo || '')) return nombreDe(e) + ' te avisa ya · ' + App.hace(e.creada);
+    if (e.origen === 'secretaria') return nombreDe(e) + ' · revisó ' + App.hace(e.creada);
+    return nombreDe(e) + ' · ' + App.hace(e.creada);
+  }
+  /* el estado de la cabecera: lo que pasa ahora (haciendo cambios, una acción que espera o corre) y si no, si la revisaste */
+  function estadoDe(e, ac) {
+    if (e.enCambios) return App.estado('trabajando', { texto: 'Haciendo cambios' });
+    if (ac && ac.estado === 'pendiente') return App.estado('te_espera');
+    if (ac && ac.estado === 'ejecutando') return App.estado('trabajando');
+    if (ac && ac.estado === 'error') return App.estado('fallo');
+    if (e.estado === 'sin_revisar') return App.estado('te_espera');
+    if (e.estado === 'revisada') return App.estado('revisada');
+    return App.estado('reemplazada', { title: 'Hay una versión nueva con los cambios que pediste' });
+  }
+  /* el renglón al pie del «⋯»: de dónde salió y lo que no hace falta ver siempre */
+  function notaDe(e) {
+    var partes = [origenTxt(e.origen)];
+    if (e.padre) partes.push('versión con cambios');
+    if (e.retoques && e.retoques.length) partes.push('retocada a mano');
+    if (typeof e.costo === 'number' && e.costo > 0) partes.push('costó ≈ US$ ' + e.costo.toFixed(2).replace('.', ','));
+    return partes.join(' · ');
+  }
+
+  /* El detalle: volver arriba; el título entero; una línea con quién, hace cuánto y el estado; lo que espera algo tuyo
+     (una espera, la acción propuesta); los archivos en una caja; el texto en tamaño de lectura; abajo hasta dos o tres
+     botones y todo lo demás en el «⋯» de la cabecera. */
   function pintarDetalle(e) {
     if (!abiertoPanel() || abierta !== e.id) return;
-    var der = App.dom.derecho, cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    var bloqueAccion = h('div'), bloqueEspera = h('div');
-    var volver = donde === 'archivos' ? { texto: 'Entregables', titulo: 'Volver a todos los entregables', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel.entrega'), pie = h('div.der-pie');
+    var bloqueAviso = h('div'), bloqueEspera = h('div'), bloqueAccion = h('div');
+    var volver = donde === 'archivos' ? { texto: 'Entregas', titulo: 'Volver a todas las entregas', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
       : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
-    var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
-    var sub = nombreDe(e) + ' · ' + origenTxt(e.origen) + ' · ' + hace(e.creada) + costo;
-    var titulo = e.titulo, ico = e.origen === 'reunion' ? 'reunion' : 'libro';
-    /* propuestas y reportes de la secretaría: con la cara de quien la deja y un título en palabras */
     var ag = e.agente && App.agente(e.agente);
-    if (e.origen === 'propuesta') {
-      titulo = String(e.titulo || '').replace(/^Propuesta:\s*/, '');
-      sub = nombreDe(e) + ' te lo propone · ' + hace(e.creada) + costo;
-    } else if (e.origen === 'secretaria' && /^Urgente:/.test(e.titulo || '')) {
-      sub = nombreDe(e) + ' te avisa ya, sin esperar al reporte · ' + hace(e.creada) + costo;
-    } else if (e.origen === 'secretaria') {
-      titulo = App.Propuestas.tituloReporte(e.creada);
-      sub = nombreDe(e) + ' · revisó ' + hace(e.creada) + costo;
-    } else if (e.origen === 'importacion') {
-      var imp = App.Propuestas.parsearImportacion(e.texto);
-      if (imp) titulo = 'Importé tus notas de «' + imp.carpeta + '»';
-      sub = nombreDe(e) + ' · ' + hace(e.creada) + costo;
-    }
-    /* la cara de quien la deja (las actas siguen con el ícono de reunión) */
-    if (ag && e.origen !== 'reunion') ico = App.retratoImg(ag, 'retrato', 96);
-    App.add(App.vaciar(der), cabecera(titulo, sub, volver, ico), cuerpo, pie);
-    var est = e.estado === 'sin_revisar' ? h('span.insignia.aviso', 'Sin revisar') : e.estado === 'revisada' ? h('span.insignia.ok', 'Revisada') : h('span.insignia', 'Reemplazada por una versión nueva');
-    var meta = h('div.entrega-meta', est, e.padre ? h('span.insignia', 'Versión con cambios') : null, linkOrigen(e));
-    App.add(cuerpo, meta, bloqueEspera, bloqueAccion);
-    /* una tarea que salió de una charla: «Salió de un chat con…», que abre esa charla */
+    /* flujo, acción y charla de origen llegan aparte: el «⋯» se arma al tocarlo, con lo que haya */
+    var extra = { corrida: null, accion: null, charla: null, sobrantes: [] };
+    var cab = App.cabPanel({ titulo: tituloDetalle(e), sub: quienCuando(e), estado: estadoDe(e, null), volver: volver,
+      icono: ag && e.origen !== 'reunion' ? ag : e.origen === 'reunion' ? 'reunion' : e.origen === 'flujo' ? 'flujo' : 'libro',
+      mas: function () { return itemsMas(e, extra); }, notaMas: function () { return notaDe(e); } });
+    App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo), pie);
+    App.add(cuerpo, bloqueAviso, bloqueEspera, bloqueAccion);
+    /* una tarea que salió de una charla: «Ver la charla con…» en el «⋯» */
     if (e.origen === 'tarea' && e.ref) api().get('/api/tareas/' + encodeURIComponent(e.ref)).then(function (r) {
       var t = r.tarea;
-      if (!t || !t.charla || !t.origen || !t.origen.chat || abierta !== e.id) return;
-      meta.appendChild(h('button.btn.chico.fantasma', { title: 'Abrir la charla de la que salió esta tarea', onclick: function () { App.Agente.abrirSesion(t.charla.agente, t.origen.chat); } },
-        App.icono('charla'), 'Salió de un chat con ' + t.charla.nombre));
+      if (t && t.charla && t.origen && t.origen.chat && abierta === e.id) extra.charla = t;
     }).catch(function () { /* la tarea ya no está: sin enlace */ });
     if (e.enCambios) {
-      App.add(cuerpo, h('div.entrega-meta', h('span.insignia.aviso', h('span.giro'), ' ' + nombre(e.agente) + ' está haciendo los cambios…')));
+      App.add(bloqueAviso, App.avisoCaja('info', nombre(e.agente) + ' está haciendo los cambios. La versión nueva aparece sola.', { giro: true }));
       vigilarCambios(e.id);
     }
     if (e.archivos && e.archivos.length) {
-      /* archivos como chips con el nombre (la ruta va en el title) y, a la derecha, dónde quedaron */
-      var carpeta = e.archivos[0].split('/').slice(0, -1).join('/');
-      App.add(cuerpo, h('div.entrega-archivos',
-        h('div.entrega-archivos-cab', h('span.etiqueta-campo', e.archivos.length === 1 ? 'Archivo' : e.archivos.length + ' archivos'),
-          h('div.acciones-chicas',
-            App.Revisar && App.Revisar.conVista(e).length ? h('button.btn.chico', { title: 'Ver los archivos tal cual quedan y marcar qué cambiar', onclick: function () { revisar(e); } },
-              App.icono('lapiz'), App.Revisar.cuantasNotas(e) ? 'Revisar (' + App.Revisar.cuantasNotas(e) + ' notas)' : 'Revisar') : null,
-            h('button.btn.chico.fantasma', { title: carpeta || 'Carpeta de la oficina', onclick: function () { mostrarCarpeta(carpeta); } }, App.icono('carpeta'),
-              App.nativo.hay ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta'))),
-        h('div.adjuntos', e.archivos.map(function (rel) {
-          var guardado = enBiblioteca(e, rel);
-          return h('span.entrega-archivo',
-            h('button.adjunto', { onclick: function () { abrirArchivo(rel, e); }, title: rel }, App.icono(App.esMarkdown(rel) ? 'libro' : 'abrir'), h('span', nombreCorto(rel, e.archivos))),
-            guardado && App.Biblioteca ? h('button.insignia.ok.insignia-link', { title: 'Ver la copia en la biblioteca', onclick: function () { App.Biblioteca.abrir(guardado.slug); } },
-              App.icono('libro'), 'En la biblioteca') : null);
-        }))));
+      /* una fila por archivo (la ruta va en el title); tocarla lo abre (o lo revisa, si se puede ver); «Revisar» arriba */
+      var notas = App.Revisar ? App.Revisar.cuantasNotas(e) : 0;
+      var revisarBtn = App.Revisar && App.Revisar.conVista(e).length ? h('button.btn.chico', { type: 'button', title: 'Ver los archivos tal cual quedan y marcar qué cambiar', onclick: function () { revisar(e); } },
+        App.icono('lapiz'), notas ? 'Revisar · ' + plural(notas, 'nota', 'notas') : 'Revisar') : null;
+      App.add(cuerpo, App.seccion(plural(e.archivos.length, 'archivo', 'archivos'), App.caja(e.archivos.map(function (rel) {
+        var guardado = enBiblioteca(e, rel);
+        return App.fila({ marca: 'parte', titulo: nombreCorto(rel, e.archivos), title: rel, etiqueta: 'Abrir ' + nombreCorto(rel, e.archivos),
+          sub: guardado && App.Biblioteca ? h('button.enlace-fila', { type: 'button', title: 'Ver la copia en la biblioteca', onclick: function (ev) { ev.stopPropagation(); App.Biblioteca.abrir(guardado.slug); } },
+            App.icono('libro'), 'En la biblioteca') : null,
+          alTocar: function () { abrirArchivo(rel, e); } });
+      })), { accion: revisarBtn }));
     }
-    if (e.retoques && e.retoques.length) meta.appendChild(h('span.insignia', { title: 'Cambiaste algo a mano después de que lo entregó' }, App.icono('lapiz'), 'Retocada a mano'));
     /* la versión con cambios: lo que pediste con notas sobre la anterior */
     var pediste = h('div');
     App.add(cuerpo, pediste);
     if (e.padre) api().get('/api/entregas/' + e.padre).then(function (r) {
-      var notas = (r.entrega && r.entrega.notas) || [];
-      if (!notas.length || abierta !== e.id) return;
-      App.add(pediste, h('div.entrega-pediste', h('b', 'Lo que pediste'), h('ol', notas.map(function (n) {
+      var ns = (r.entrega && r.entrega.notas) || [];
+      if (!ns.length || abierta !== e.id) return;
+      App.add(pediste, App.seccion('Lo que pediste', h('ol.entrega-pediste', ns.map(function (n) {
         var a = n.ancla || {};
         return h('li', a.cita ? h('span.suave', '«' + a.cita + '»: ') : null, n.texto);
       }))));
     }).catch(function () { /* sin la anterior: no se muestra */ });
-    /* el texto: en una propuesta, solo si no hay acción (la tarjeta ya dice lo mismo); en un reporte de la secretaría,
+    /* el texto: en una propuesta, solo si no hay acción (la acción ya dice lo mismo); en un reporte de la secretaría,
        armado por secciones si sigue el formato */
     var textoCaja = h('div');
     App.add(cuerpo, textoCaja);
@@ -417,7 +412,7 @@ App.Entregables = (function () {
           temas: memoriaSec.temas, verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
-      var doc = App.htmlSeguro(h('div.md-doc.doc-panel.entrega-texto.entrega-doc'), App.markdown(e.texto || '(sin texto)'));
+      var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
       App.add(textoCaja, conPregunta(e, doc) || vistaArmada(e, doc) || doc);
     };
     /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
@@ -436,10 +431,8 @@ App.Entregables = (function () {
     if (idAcc) api().get('/api/acciones', { id: idAcc[1] }).then(function (r) {
       var ac = r.accion;
       if (!ac || !abiertoPanel() || abierta !== e.id) return;
-      var estado = ac.estado === 'hecha' ? h('span.insignia.ok', 'Hecha') : ac.estado === 'error' ? h('span.insignia.error', 'Con error')
-        : ac.estado === 'ejecutando' ? h('span.insignia.aviso', h('span.giro'), ' Ejecutando…') : null;
-      var ver = ac.entrega ? h('button.btn.chico.fantasma', { onclick: function () { verEntrega(ac.entrega); } }, 'Ver la propuesta') : null;
-      App.add(App.vaciar(textoCaja), cajaAccion(ac, estado, e.texto || ac.resultado || '', ver));
+      if (ac.entrega) extra.propuesta = ac.entrega;
+      App.add(App.vaciar(textoCaja), cajaAccion(ac, estadoAccion(ac), e.texto || ac.resultado || ''));
     }).catch(function () { /* sin la acción: queda el texto */ });
     var idImp = e.origen === 'importacion' && /^importar:(\d+)$/.exec(e.ref || '');
     if (idImp) Promise.all([
@@ -451,7 +444,6 @@ App.Entregables = (function () {
       pintarTexto(null, []);
     }).catch(function () { /* sin secretaría o sin la importación: queda el resumen */ });
     /* flujo y acción llegan aparte: hasta entonces el pie queda vacío, para no ofrecer «Listo» sobre una propuesta sin resolver */
-    var extra = { corrida: null, accion: null };
     Promise.all([
       api().get('/api/flujos/corridas', { entrega: e.id, estado: 'todas' }).then(function (r) { return (r.corridas || [])[0] || null; }).catch(function () { return null; }),
       api().get('/api/acciones', { entrega: e.id }).then(function (r) { return r.accion || null; }).catch(function () { return null; }),
@@ -460,19 +452,41 @@ App.Entregables = (function () {
     ]).then(function (r) {
       if (!abiertoPanel() || abierta !== e.id) return;
       extra.corrida = r[0]; extra.accion = r[1];
+      cab.ponerEstado(estadoDe(e, extra.accion));
       if (e.origen === 'propuesta' || e.origen === 'secretaria') pintarTexto(r[1], r[3]);
       if (e.origen === 'secretaria') leerMemoriaSec(r[1], r[3]);
       pintarEspera(e, r[2], bloqueEspera);
-      if (extra.corrida) {
-        var c = extra.corrida;
-        meta.appendChild(h('button.insignia.info.insignia-link', { title: 'Ver el flujo', onclick: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(c.id); } },
-          App.icono('flujo'), 'Flujo · ' + (c.pasoNombre || ('paso ' + (c.paso + 1)))));
-      }
       pintarAccion(e, extra.accion, bloqueAccion);
       pintarPie(e, extra, pie);
       if (extra.accion && extra.accion.estado === 'ejecutando') vigilarAccion(e.id);
     });
   }
+
+  /* todo lo que no va a la vista, para el «⋯» de la cabecera (se arma al tocarlo) */
+  function itemsMas(e, extra) {
+    var it = extra.sobrantes.slice();   // lo que en el celular no entró en el pie
+    var c = extra.corrida;
+    if (c) it.push({ texto: 'Ver el flujo «' + (c.nombre || c.flujoNombre || 'del que salió') + '»', icono: 'flujo', nota: c.total ? 'paso ' + (c.paso + 1) + ' de ' + c.total : null,
+      accion: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(c.id); } });
+    it = it.concat(itemsOrigen(e));
+    if (extra.charla) it.push({ texto: 'Ver la charla con ' + extra.charla.charla.nombre, icono: 'charla', accion: function () { App.Agente.abrirSesion(extra.charla.charla.agente, extra.charla.origen.chat); } });
+    if (extra.propuesta) it.push({ texto: 'Ver la propuesta', icono: 'chispa', accion: function () { verEntrega(extra.propuesta); } });
+    if (e.archivos && e.archivos.length) {
+      var carpeta = e.archivos[0].split('/').slice(0, -1).join('/');
+      it.push({ texto: App.nativo.hay ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta', icono: 'carpeta', accion: function () { mostrarCarpeta(carpeta); } });
+    }
+    var ac = extra.accion, libre = !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando'));
+    if (e.estado === 'sin_revisar' && libre && guardables(e).length) {
+      var paso = pasoAprobacion(e, extra);
+      it.push({ texto: 'Listo y a la biblioteca', icono: 'libro', accion: function () { hojaBiblioteca(e, true, paso); } });
+    }
+    if (e.estado === 'revisada' && guardables(e).some(function (rel) { return !enBiblioteca(e, rel); })) {
+      it.push({ texto: 'Guardar en la biblioteca', icono: 'libro', accion: function () { hojaBiblioteca(e, false); } });
+    }
+    if (e.estado === 'revisada') it.push({ texto: 'Marcar sin revisar', icono: 'recargar', accion: function () { marcar(e, 'sin-revisar'); } });
+    return it;
+  }
+  function pasoAprobacion(e, extra) { return !!(extra.corrida && extra.corrida.pasoEstado === 'esperando_aprobacion' && extra.corrida.entrega === e.id); }
 
   /* una entrega en texto que termina preguntando qué hacer («¿Qué hago?» + opciones numeradas): con la forma de las
      propuestas (etiqueta, contexto, opciones como tarjetas y las aclaraciones chicas abajo), en vez del texto suelto.
@@ -517,7 +531,7 @@ App.Entregables = (function () {
     });
     return h('div.entrega-accion.prop-caja.preg-caja',
       h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Pregunta'),
-        e.estado === 'sin_revisar' ? h('span.insignia.aviso', 'Esperando tu respuesta') : null),
+        e.estado === 'sin_revisar' ? App.estado('te_espera') : null),
       antes.length ? h('div.preg-contexto', md(antes)) : null,
       h('div.preg-titulo', Array.prototype.slice.call(pregunta.childNodes)),
       h('div.preg-ops', opciones),
@@ -616,7 +630,7 @@ App.Entregables = (function () {
           : x.estado === 'lista' ? 'Ya llegó lo de ' + x.esperaANombre
           : x.estado === 'relanzada' ? x.agenteNombre + ' rehace la versión completa'
           : 'No se pudo hacer la versión completa';
-        var sub = x.estado === 'esperando' ? x.que + ' · ' + hace(x.creada) + (x.vencida ? ' · ya pasó el plazo' : '') + (pedidoFallo ? ' · el pedido falló' : '')
+        var sub = x.estado === 'esperando' ? x.que + ' · ' + App.hace(x.creada) + (x.vencida ? ' · ya pasó el plazo' : '') + (pedidoFallo ? ' · el pedido falló' : '')
           : x.estado === 'lista' ? '«' + x.que + '»: ' + x.agenteNombre + ' va a rehacer la versión completa.'
           : x.estado === 'relanzada' ? 'Con lo de ' + x.esperaANombre + '…'
           : (x.motivo || 'Probá de nuevo.');
@@ -632,21 +646,22 @@ App.Entregables = (function () {
         var acc = [];
         if (pedidoFallo || x.estado === 'fallida') acc.push(reintentar);
         if (x.estado === 'esperando' || x.estado === 'lista') acc.push(seguir, cancelar);
-        var principal = acc[0] ? h('button.btn.chico', { onclick: function () { acc[0].accion(); } }, acc[0].texto) : null;
+        var principal = acc[0] ? h('button.btn.chico', { type: 'button', onclick: function () { acc[0].accion(); } }, acc[0].texto) : null;
         var a = x.esperaA && App.agente(x.esperaA);
-        pendientes.push(App.filaDecision({ marca: a || 'reloj', titulo: titulo, sub: sub, principal: principal, mas: acc.slice(1) }));
+        pendientes.push(App.fila({ marca: a || 'reloj', titulo: titulo, sub: sub, principal: principal, mas: acc.slice(1),
+          estado: !principal && x.estado === 'relanzada' ? App.estado('trabajando') : null }));
       }
       if (x.entregaParcial === e.id && x.estado === 'hecha' && x.entregaNueva && x.entregaNueva !== e.id) {
-        filas.push(h('div.entrega-accion', h('h4', 'Ya está la versión completa'), h('div.acc-res', 'Llegó lo de ' + x.esperaANombre + ' y ' + x.agenteNombre + ' rehízo esta entrega.'),
-          h('div', h('button.btn.chico', { onclick: function () { verEntrega(x.entregaNueva); } }, 'Ver la versión completa'))));
+        filas.push(App.avisoCaja('info', [h('b', 'Ya está la versión completa. '), 'Llegó lo de ' + x.esperaANombre + ' y ' + x.agenteNombre + ' rehízo esta entrega.'],
+          { acciones: [h('button.btn.chico', { type: 'button', onclick: function () { verEntrega(x.entregaNueva); } }, 'Ver la versión completa')] }));
       }
       if (x.entregaNueva === e.id) {
-        filas.push(h('div.entrega-accion', h('h4', 'Versión completa'), h('div.acc-res', 'Llegó lo de ' + x.esperaANombre + ' («' + x.que + '») y esta es la versión completa.'),
-          x.entregaLlegada ? h('div', h('button.btn.chico.fantasma', { onclick: function () { verEntrega(x.entregaLlegada); } }, 'Ver lo que entregó ' + x.esperaANombre)) : null));
+        filas.push(App.avisoCaja('info', 'Llegó lo de ' + x.esperaANombre + ' («' + x.que + '») y esta es la versión completa.',
+          { acciones: x.entregaLlegada ? [h('button.btn.chico', { type: 'button', onclick: function () { verEntrega(x.entregaLlegada); } }, 'Ver lo que entregó ' + x.esperaANombre)] : null }));
       }
     });
-    if (pendientes.length) filas.unshift(App.seccion('En espera', pendientes));
-    App.add(caja, filas);
+    if (pendientes.length) filas.unshift(App.seccion('En espera', App.caja(pendientes)));
+    App.add(caja, filas.length > 1 ? h('div.entrega-bloques', filas) : filas);
     /* mientras la espera siga abierta, se vuelve a mirar cada 4 s: cuando llega lo que faltaba, el bloque se actualiza solo */
     var abiertas = (esperas || []).some(function (x) { return x.entregaParcial === e.id && (x.estado === 'esperando' || x.estado === 'lista' || x.estado === 'relanzada'); });
     var firma = function (l) { return JSON.stringify((l || []).map(function (x) { return [x.id, x.estado, x.pedido && x.pedido.estado, x.entregaNueva, x.vencida]; })); };
@@ -681,23 +696,20 @@ App.Entregables = (function () {
 
   /* la acción propuesta con la forma de su tipo (docs: bocetos/secretaria, dirección A): ticket de evento, mail o tabla,
      de dónde salió y lo que se comprobó; abajo, el resultado cuando ya se hizo */
+  function estadoAccion(ac) {
+    return App.estado({ pendiente: 'te_espera', ejecutando: 'trabajando', hecha: 'listo', error: 'fallo', descartada: 'descartada' }[ac.estado] || ac.estado);
+  }
   function pintarAccion(e, ac, caja) {
     App.vaciar(caja);
     if (!ac) return;
-    var estado = {
-      pendiente: h('span.insignia.aviso', 'Esperando tu aprobación'),
-      ejecutando: h('span.insignia.aviso', h('span.giro'), ' Ejecutando…'),
-      hecha: h('span.insignia.ok', 'Hecha'),
-      error: h('span.insignia.error', 'Con error'),
-      descartada: h('span.insignia', 'Descartada')
-    }[ac.estado] || h('span.insignia', ac.estado);
-    App.add(caja, cajaAccion(ac, estado, ac.resultado));
+    /* esperando tu aprobación ya lo dice la cabecera: la insignia de la acción, solo cuando corre, se hizo o falló */
+    App.add(caja, cajaAccion(ac, ac.estado === 'pendiente' ? null : estadoAccion(ac), ac.resultado));
   }
-  function cajaAccion(ac, estado, resultado, extra) {
+  function cajaAccion(ac, estado, resultado) {
     return h('div.entrega-accion.prop-caja',
-      h('div.prop-cab', App.Propuestas.etiqueta(App.Propuestas.tipo(ac)), estado, extra || null),
+      h('div.prop-cab', App.Propuestas.etiqueta(App.Propuestas.tipo(ac)), estado),
       App.Propuestas.tarjeta(ac),
-      resultado && ac.estado !== 'pendiente' ? h('div.prop-resultado', h('div.etiqueta-campo', ac.estado === 'error' ? 'Qué pasó' : 'Resultado'),
+      resultado && ac.estado !== 'pendiente' ? h('div.prop-resultado', h('div.rot', ac.estado === 'error' ? 'Qué pasó' : 'Resultado'),
         App.htmlSeguro(h('div.md-doc.doc-panel'), App.markdown(resultado))) : null);
   }
 
@@ -730,40 +742,49 @@ App.Entregables = (function () {
     });
   }
 
+  /* El pie: hasta tres botones en la compu y dos en el celular, uno solo relleno (el último). Lo que en el celular no entra
+     va al «⋯» (extra.sobrantes, con soloAngosto) y en la compu queda en el pie con .solo-ancho.
+       acción que aprobar  → [Abrir en el chat] · Descartar · Aprobar (relleno)
+       sin revisar         → [Abrir en el chat] · Pedir cambios · Listo / Listo, seguí (relleno)
+       revisada            → Abrir en el chat · Pedir cambios
+       haciendo cambios, reemplazada, acción corriendo → Abrir en el chat (· Pedir cambios si se puede) */
   function pintarPie(e, extra, pie) {
-    listoActual = null;
-    var ac = extra.accion, pendiente = !!(ac && ac.estado === 'pendiente');
-    var pasoAprobacion = !!(extra.corrida && extra.corrida.pasoEstado === 'esperando_aprobacion' && extra.corrida.entrega === e.id);
-    var botones = [];
-    if (e.sid && e.agente && App.Agente.abrirSesion) botones.push(h('button.btn', { onclick: function () { App.Agente.abrirSesion(e.agente, e.sid); } }, 'Abrir en el chat'));
-    if (e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente) botones.push(h('button.btn', { onclick: function () { pedirCambios(e); } }, 'Pedir cambios'));
-    var izq = botones; botones = [];
-    if (e.enCambios) {
-      // mientras trabaja no se marca: la versión nueva llega como otra entrega
-    } else if (pendiente) {
-      var ok = h('button.btn.primario', { onclick: function () {
+    listoActual = null; extra.sobrantes = [];
+    var ac = extra.accion, pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
+    var paso = pasoAprobacion(e, extra);
+    var abrirChat = e.sid && e.agente && App.Agente.abrirSesion ? function () { App.Agente.abrirSesion(e.agente, e.sid); } : null;
+    var pedir = e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente ? function () { pedirCambios(e); } : null;
+    var boton = function (texto, fn, clase) { return h('button.btn' + (clase ? '.' + clase : ''), { type: 'button', onclick: fn }, texto); };
+    var der = [];
+    if (pendiente) {
+      var ok = boton(textoAprobar(ac), function () {
         ok.disabled = true;
         api().post('/api/entregas/' + e.id + '/ejecutar').then(function () {
           App.aviso('Aprobado: ya se está ejecutando.');
           refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
           verEntrega(e.id);
         }).catch(function (x) { App.fallo(x); ok.disabled = false; });
-      } }, textoAprobar(ac));
-      botones.push(h('button.btn', { onclick: function () {
+      }, 'primario');
+      der.push(boton('Descartar', function () {
         api().post('/api/entregas/' + e.id + '/descartar-accion').then(function () {
           App.aviso('Acción descartada.');
           refrescarUltimas(); verEntrega(e.id);
         }).catch(App.fallo);
-      } }, 'Descartar'), ok);
-    } else if (e.estado === 'sin_revisar' && !(ac && ac.estado === 'ejecutando')) {
-      if (guardables(e).length) botones.push(h('button.btn', { onclick: function () { hojaBiblioteca(e, true, pasoAprobacion); } }, App.icono('libro'), 'Listo y a la biblioteca'));
-      listoActual = function () { marcar(e, 'revisada', pasoAprobacion); };
-      botones.push(h('button.btn.primario', { onclick: listoActual }, pasoAprobacion ? 'Listo, seguí' : 'Listo'));
-    } else if (e.estado === 'revisada') {
-      if (guardables(e).some(function (rel) { return !enBiblioteca(e, rel); })) botones.push(h('button.btn', { onclick: function () { hojaBiblioteca(e, false); } }, App.icono('libro'), 'Guardar en la biblioteca'));
-      botones.push(h('button.btn.fantasma', { onclick: function () { marcar(e, 'sin-revisar'); } }, 'Marcar sin revisar'));
+      }), ok);
+    } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
+      listoActual = function () { marcar(e, 'revisada', paso); };
+      if (pedir) der.push(boton('Pedir cambios', pedir));
+      der.push(boton(paso ? 'Listo, seguí' : 'Listo', listoActual, 'primario'));
+    } else if (pedir) der.push(boton('Pedir cambios', pedir));
+    // mientras trabaja (en cambios) no se marca: la versión nueva llega como otra entrega
+    var izq = [];
+    if (abrirChat) {
+      var b = boton('Abrir en el chat', abrirChat);
+      /* en el celular entran dos: si ya hay dos a la derecha, «Abrir en el chat» pasa al «⋯» */
+      if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
+      izq.push(b);
     }
-    App.add(App.vaciar(pie), App.acciones(izq, botones));
+    App.add(App.vaciar(pie), izq.length || der.length ? App.acciones(izq, der) : null);
   }
 
   /* ---------------- guardar en la biblioteca ---------------- */
@@ -777,30 +798,28 @@ App.Entregables = (function () {
   function hojaBiblioteca(e, yListo, sigueFlujo) {
     var rels = guardables(e);
     var hj = App.hoja({ titulo: yListo ? 'Listo y a la biblioteca' : 'Guardar en la biblioteca', ancho: 520 });
-    var checks = rels.map(function (rel) {
-      var ck = h('input', { type: 'checkbox', checked: !enBiblioteca(e, rel) || rels.length === 1 });
-      return { rel: rel, ck: ck, fila: h('label.biblio-elegir', ck, h('span', { title: rel }, rel.split('/').pop()),
-        enBiblioteca(e, rel) ? h('span.insignia', 'ya está') : null) };
-    });
+    /* qué archivos (si hay más de uno, una lista para elegir), para quién y si lo leen ahora */
+    var cuales = rels.length > 1 ? App.elegir({ forma: 'lista', multiple: true, etiqueta: 'Qué archivos',
+      valor: rels.filter(function (rel) { return !enBiblioteca(e, rel); }),
+      opciones: rels.map(function (rel) { return { valor: rel, titulo: rel.split('/').pop(), sub: enBiblioteca(e, rel) ? 'Ya está en la biblioteca' : rel } ; }) }) : null;
     var ag = e.agente && App.agente(e.agente), deps = (App.E.oficina && App.E.oficina.departamentos) || [];
     var porDefecto = ag && ag.departamento && deps.some(function (d) { return d.id === ag.departamento; }) ? ag.departamento : 'compartido';
     var sel = App.elegir({ forma: 'chips', etiqueta: 'Para quién', valor: porDefecto,
       opciones: [{ valor: 'compartido', titulo: 'Toda la oficina', icono: 'personas' }].concat(deps.map(function (d) { return { valor: d.id, titulo: d.nombre, color: d.color }; })) });
-    var leer = h('input', { type: 'checkbox' });
+    var leer = false;
     var err = h('div.error-txt');
     App.add(hj.cuerpo,
-      h('div.fila-campo', h('label.etiqueta-campo', rels.length > 1 ? 'Qué archivos' : 'Archivo'),
-        rels.length > 1 ? h('div', checks.map(function (c) { return c.fila; })) : h('div', rels[0].split('/').pop())),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Para quién'),
-        h('div.ayuda', 'Lo puede consultar quien elijas. Después lo podés cambiar desde la biblioteca.'), sel),
-      h('label.biblio-elegir', leer, h('span', 'Que lo lean ahora y tomen notas desde su rol')),
-      h('div.ayuda', { style: { marginTop: '10px' } }, 'Se guarda una copia: si después pedís cambios, la de la biblioteca queda como está. El bibliotecario le arma una ficha y la suma al catálogo.'),
+      h('div.fila-campo', h('div.etiqueta-campo', rels.length > 1 ? 'Qué archivos' : 'Archivo'), cuales || h('div', rels[0].split('/').pop())),
+      h('div.fila-campo', h('div.etiqueta-campo', 'Para quién'),
+        h('div.ayuda.antes', 'Lo puede consultar quien elijas. Después lo podés cambiar desde la biblioteca.'), sel),
+      App.grupoForm([['Que lo lean ahora y tomen notas desde su rol', App.interruptor(false, function (v) { leer = v; }, 'Que lo lean ahora')]],
+        'Se guarda una copia: si después pedís cambios, la de la biblioteca queda como está. El bibliotecario le arma una ficha y la suma al catálogo.'),
       err);
     var ok = h('button.btn.primario', { onclick: function () {
-      var elegidos = rels.length > 1 ? checks.filter(function (c) { return c.ck.checked; }).map(function (c) { return c.rel; }) : rels;
+      var elegidos = cuales ? cuales.valor() : rels;
       if (!elegidos.length) { err.textContent = 'Elegí al menos un archivo.'; return; }
       ok.disabled = true; err.textContent = '';
-      api().post('/api/entregas/' + e.id + '/biblioteca', { archivos: elegidos, departamento: sel.valor(), leer: leer.checked }).then(function (r) {
+      api().post('/api/entregas/' + e.id + '/biblioteca', { archivos: elegidos, departamento: sel.valor(), leer: leer }).then(function (r) {
         hj.cerrar();
         if (App.Biblioteca && App.Biblioteca.vigilarEstado) App.Biblioteca.vigilarEstado();
         var n = (r.archivos || []).length, msg = n === 1 ? 'Guardado en la biblioteca.' : 'Guardados ' + n + ' archivos en la biblioteca.';
