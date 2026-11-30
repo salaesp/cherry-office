@@ -1,6 +1,6 @@
 /* Tareas programadas de toda la oficina: cómo se clasifican (corriendo, esperando tu permiso, con error, por hacer, en pausa,
-   hechas), sus textos y sus filas con «Correr ahora», Editar, Pausar y Borrar, más los renglones de sus corridas (cada uno
-   abre su charla; los usa también la ficha del agente). Las muestra la vista de Trabajo (trabajo.js),
+   hechas), sus textos y sus filas (App.fila: quién · cuándo corre la próxima vez, «Correr ahora» y lo demás en «⋯»), más
+   los renglones de sus corridas (cada uno abre su charla; los usa la ficha del agente). Las muestra la vista de Trabajo (trabajo.js),
    que junta tareas y flujos; acá queda además la insignia de Trabajo en la barra. Editar y crear reusan la hoja de la ficha
    del agente (App.Agente.editarTarea / nuevaTarea). */
 window.App = window.App || {};
@@ -106,27 +106,16 @@ App.Tareas = (function () {
       h('span.corr-res', res),
       puede ? h('span.corr-ir', textoIr(e), App.icono('flecha')) : null);
   }
-  /* «Última: hoy 08:02 · ver charla», debajo de la bajada de la fila (no si corre o espera un permiso: el botón ya lleva ahí) */
-  function renglonUltima(t, g) {
-    var e = t.ultima;
-    if (!e || !e.sid || g === 'corriendo' || g === 'permiso' || e.estado === 'corriendo' || e.estado === 'esperando_permiso') return null;
-    return h('button.tarea-ult', { type: 'button', title: 'Abrir la charla de la última corrida', onclick: function (ev) { ev.stopPropagation(); irACorrida(t.agente, e, t.id); } },
-      puntoEstado(e.estado), h('span', 'Última: ' + cuando(e.inicio) + ' · ver charla'), App.icono('flecha'));
-  }
-
   /* ---------------- filas ---------------- */
-  /* la marca de una tarea: el reloj (así se distingue de un flujo) con la cara de quien la hace en la esquina */
-  function marcaTarea(ag) {
-    return h('div.trab-tipo.tarea', App.icono('reloj'), ag ? App.retratoImg(ag, 'trab-tipo-cara', 48) : null);
+  /* abrir una tarea: en el celular, la tarea sola en su hoja (como desde la Bandeja); en la compu, la ficha del agente con
+     la tarea destacada. Corriendo, su charla en vivo. */
+  function verTarea(t) {
+    if (App.angosto()) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
   }
-  /* celular: la tarea sola en su hoja (como desde la Bandeja); en la compu, la ficha del agente con la tarea destacada */
   function abrirFicha(t) {
-    var ag = App.agente(t.agente); if (!ag) return;
-    if (t.corriendo) { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
-    if (App.tactil() || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
-  }
-  function fichaDe(t) {
-    if (App.tactil() || window.matchMedia('(max-width: 720px)').matches) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
+    if (!App.agente(t.agente)) return;
+    if (t.corriendo) { App.Agente.verCorriendo(t.id); return; }
+    verTarea(t);
   }
   function correr(t, alCambiar, boton) {
     var ag = App.agente(t.agente);
@@ -137,16 +126,14 @@ App.Tareas = (function () {
       if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     }).catch(function (e) { App.fallo(e); if (boton) boton.disabled = false; });
   }
-  /* celular: la fila no tiene lugar para el botón principal (lo esconde el CSS) y «Correr ahora» va en el «⋯» */
-  function angosto() { return App.movil || window.matchMedia('(max-width: 720px)').matches; }
   function textoCorrer(t, g) { return g === 'hechas' ? 'Hacer de nuevo' : (t.tipo === 'unica' ? 'Hacer ahora' : 'Correr ahora'); }
   /* lo que se puede hacer con una tarea (el «⋯» de su fila y lo que se abre al tocarla en la agenda).
-     `conCorrer`: suma «Correr ahora» arriba de todo (la fila ya lo tiene como botón) */
+     `conCorrer`: suma «Correr ahora» arriba de todo; 'angosto': solo en el celular (en la compu la fila ya lo tiene como botón) */
   function acciones(t, g, alCambiar, conCorrer) {
     var cargar = function () { if (alCambiar) alCambiar(); };
     var ag = App.agente(t.agente), activa = t.activa !== false;
     var mas = [];
-    if (conCorrer && g !== 'corriendo' && g !== 'permiso') mas.push({ texto: textoCorrer(t, g), icono: 'enviar', accion: function () { correr(t, alCambiar); } });
+    if (conCorrer && g !== 'corriendo' && g !== 'permiso') mas.push({ texto: textoCorrer(t, g), icono: 'enviar', soloAngosto: conCorrer === 'angosto', accion: function () { correr(t, alCambiar); } });
     if (g === 'corriendo' && ag) mas.push({ texto: 'Mirar en vivo', icono: 'charla', accion: function () { App.Agente.verCorriendo(t.id); } });
     if (conCorrer && g === 'permiso' && ag) mas.push({ texto: 'Revisar el permiso', icono: 'escudo', accion: function () { abrirFicha(t); } });
     /* sus charlas: la de la última corrida y todas las corridas (la hoja de la tarea) */
@@ -155,7 +142,7 @@ App.Tareas = (function () {
     if (ag && t.corridas > 0) mas.push({ texto: 'Todas las corridas…', icono: 'reloj', nota: String(t.corridas), accion: function () { App.Agente.verTarea(t.id); } });
     if (mas.length) mas.push('-');
     if (ag) mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Agente.editarTarea(t, cargar); } });
-    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { fichaDe(t); } });
+    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { verTarea(t); } });
     if (g !== 'hechas') mas.push({ texto: activa ? 'Pausar' : 'Reanudar', icono: 'reloj', accion: function () {
       api().patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
         App.aviso(activa ? 'Tarea en pausa.' : 'Tarea reanudada.'); cargar();
@@ -170,25 +157,44 @@ App.Tareas = (function () {
     } });
     return mas;
   }
-  function insigniaEstado(g) {
-    return g === 'corriendo' ? h('span.insignia.aviso', h('span.giro'), 'Corriendo')
-      : g === 'permiso' ? h('span.insignia.aviso', 'Tu permiso')
-      : g === 'error' ? h('span.insignia.error', 'Con error')
-      : g === 'pausa' ? h('span.insignia', 'En pausa') : null;
-  }
-  /* misma forma que las de la ficha: marca · nombre · bajada · estado · UN botón principal · «⋯» */
-  function fila(t, g, alCambiar) {
-    var ag = App.agente(t.agente);
-    var principal = null;
-    if (g !== 'corriendo' && g !== 'permiso') {
-      principal = h('button.btn.chico', { title: t.tipo === 'unica' ? 'Hacerla ahora' : 'Correrla ahora, fuera de horario', onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g));
-    } else if (ag) {
-      principal = h('button.btn.chico' + (g === 'corriendo' ? '.primario' : ''), { onclick: function () { abrirFicha(t); } }, g === 'permiso' ? 'Revisar' : 'Mirar en vivo');
+  /* el estado de una tarea, con las cinco palabras (App.estado); las que esperan su hora no llevan insignia */
+  var CLAVE_GRUPO = { corriendo: 'trabajando', permiso: 'te_espera', error: 'fallo', pausa: 'en_pausa', hechas: 'listo' };
+  function insigniaEstado(g) { return CLAVE_GRUPO[g] ? App.estado(CLAVE_GRUPO[g]) : null; }
+  /* cuándo, en pocas palabras: la próxima vez que corre (o qué le pasó); la recurrencia entera se ve al abrirla */
+  function cuandoCorto(t, g) {
+    switch (g) {
+      case 'permiso': return 'frenó: necesita tu permiso';
+      case 'error': return 'falló' + (t.ultima && t.ultima.inicio ? ' ' + App.hace(t.ultima.inicio) : '');
+      case 'hechas': return 'hecha' + (t.hecha ? ' ' + App.hace(t.hecha) : '');
+      case 'pausa': return '';
+      case 'corriendo': return t.proxima && t.tipo !== 'unica' ? 'después, ' + cuando(t.proxima) : '';
+      default:
+        if (t.proxima) return cuando(t.proxima);
+        return t.tipo === 'unica' ? 'ya es la hora: se hace en cuanto se pueda' : 'sin próxima corrida';
     }
-    var el = App.filaDecision({ marca: marcaTarea(ag), titulo: t.nombre, clase: 'tarea-fila', alTocar: ag ? function () { abrirFicha(t); } : null,
-      sub: [h('div', (ag ? ag.nombre : App.humano.quien(t.agente)) + ' · ' + detalle(t, g) + textoIA(t)), ag ? renglonUltima(t, g) : null], estado: insigniaEstado(g), principal: principal, mas: acciones(t, g, alCambiar, angosto()) });
-    if (g === 'pausa' || g === 'hechas') el.style.opacity = 0.75;
-    return el;
+  }
+  /* la fila de una tarea (App.fila): quién · cuándo corre la próxima vez y, a la derecha, una sola cosa: el estado si hay
+     algo para saber o «Correr ahora» (en el celular, en el «⋯»). op: {compacta?: la columna de la agenda (sin botón),
+     espera?: en «Te esperan» (el botón de lo que hay que hacer, sin insignia), relleno?: ese botón, relleno} */
+  function fila(t, g, alCambiar, op) {
+    op = op || {};
+    var ag = App.agente(t.agente);
+    var quien = ag ? ag.nombre : App.humano.quien(t.agente), cu = cuandoCorto(t, g);
+    var principal = null, estado = null, correrEnMas = true;
+    if (op.espera) {
+      if (g === 'permiso' && ag) principal = h('button.btn.chico' + (op.relleno ? '.primario' : ''), { onclick: function () { abrirFicha(t); } }, 'Revisar');
+      else if (g !== 'permiso') { principal = h('button.btn.chico' + (op.relleno ? '.primario' : ''), { onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g)); correrEnMas = false; }
+    } else {
+      estado = insigniaEstado(g);
+      if (!estado && !op.compacta && g === 'proximas') {
+        principal = h('button.btn.chico.solo-ancho', { title: t.tipo === 'unica' ? 'Hacerla ahora' : 'Correrla ahora, fuera de horario', onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g));
+        correrEnMas = 'angosto';
+      }
+    }
+    return App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: quien + (cu ? ' · ' + cu : ''), title: t.nombre + ' · ' + cadencia(t),
+      estado: estado, principal: principal, mas: acciones(t, g, alCambiar, correrEnMas),
+      notaMas: (t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
+      alTocar: ag ? function () { abrirFicha(t); } : null, clase: 'tarea-fila' });
   }
 
   /* «Nueva tarea»: la hoja elige el agente arriba, con sus caras (si hay uno solo, ya viene elegido).
@@ -225,6 +231,6 @@ App.Tareas = (function () {
   }
 
   return { abrir: abrir, vigilar: vigilar, insignia: insignia, flujosTocan: flujosTocan, grupo: grupo, instante: instante,
-    detalle: detalle, cadencia: cadencia, cuando: cuando, fila: fila, marca: marcaTarea, nueva: nueva, acciones: acciones, insigniaEstado: insigniaEstado, abrirFicha: abrirFicha,
+    detalle: detalle, cadencia: cadencia, cuando: cuando, cuandoCorto: cuandoCorto, fila: fila, nueva: nueva, acciones: acciones, insigniaEstado: insigniaEstado, abrirFicha: abrirFicha,
     renglonCorrida: renglonCorrida, irACorrida: irACorrida, puntoEstado: puntoEstado, resumenDe: resumenDe, sePuedeIr: sePuedeIr };
 })();
