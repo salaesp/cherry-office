@@ -1,7 +1,6 @@
 /* Ficha del agente, ajustes, permisos, contratar, departamentos, tu perfil y uso */
 
 /* nada importante solo con el mouse encima: el lápiz de la cara del chat, el de tu fila y el tacho de los departamentos */
-.agente-lapiz { opacity: 1; }
 .persona.yo .yo-editar { opacity: 1; }
 .dep-borrar { opacity: 1; }
 
@@ -32,28 +31,17 @@
 .ap-plegable[open] > summary { margin-bottom: 6px; }
 .ajuste-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 
-/* tareas de la ficha */
-.tarea-item { border-top: 1px solid var(--linea); }
-.tarea-item:first-child { border-top: 0; }
-.tarea-item .fila-dec { border-top: 0; }
-.tarea-item.pausada { opacity: .8; }
-.tarea-archivos { padding: 0 2px 8px 44px; }
-.tarea-historial { padding: 0 4px 8px 44px; }
+/* tareas de la ficha: cada una es una fila (App.fila) en la caja, con sus archivos y sus últimas corridas debajo */
+.tarea-item { position: relative; }
+.tarea-item + .tarea-item::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); }
+.tarea-archivos { padding: 0 12px 8px 56px; }
+.tarea-historial { padding: 0 12px 8px 56px; }
 /* la que se tocó en otro lado (Bandeja, la hoja de la tarea): resaltada al llegar */
-.tarea-item.foco { border: 1px solid var(--aviso); border-radius: var(--r-caja); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aviso) 18%, transparent); padding: 0 6px; margin: 4px -6px; }
-.tarea-item.foco + .tarea-item { border-top: 0; }
+.tarea-item.foco { background: var(--aviso-suave); }
 .ayuda-q { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 600; color: var(--suave); }
 .ayuda-q[aria-expanded="true"] { background: var(--panel-2); color: var(--texto); }
-/* celular: la fila en dos niveles (título y estado arriba, los botones abajo) en vez de una columna angosta */
 @media (max-width: 720px) {
-  .tarea-item .fila-dec { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 8px; align-items: start; }
-  .tarea-item .fila-dec > .fila-ico, .tarea-item .fila-dec > .retrato { grid-column: 1; grid-row: 1; }
-  .tarea-item .fila-dec > .fila-txt { grid-column: 2; grid-row: 1; }
-  .tarea-item .fila-dec > .insignia { grid-column: 3; grid-row: 1; margin-top: 1px; }
-  .tarea-item .fila-dec > .fila-acc { grid-column: 2; grid-row: 2; }
-  .tarea-item .fila-dec > .btn.icono { grid-column: 3; grid-row: 2; justify-self: end; }
-  .tarea-item .fila-acc .btn { min-height: 36px; }
-  .tarea-archivos, .tarea-historial { padding-left: 42px; }
+  .tarea-item .corr-fila { min-height: 38px; }
 }
 
 /* una tarea sola, en su hoja (desde la Bandeja o Hoy; bocetos/ficha-tarea.html, propuesta B): cajas blancas sobre el gris de .hoja-tarea */
@@ -76,9 +64,6 @@
 .vt-casilla.ok b { color: var(--ok); }
 .vt-casilla.aviso b { color: var(--aviso); }
 .vt-casilla.error b { color: var(--peligro); }
-/* el pedido de permiso */
-.ver-tarea-estado { padding: 10px 14px; border-radius: var(--r-caja); border: 1px solid var(--linea); background: var(--panel); font-size: 13px; overflow-wrap: anywhere; }
-.ver-tarea-estado.aviso { color: var(--aviso); border-color: color-mix(in srgb, var(--aviso) 45%, transparent); background: color-mix(in srgb, var(--aviso) 10%, var(--panel)); font-weight: 600; }
 /* secciones en cajas, como Ajustes */
 .vt-seccion { display: flex; flex-direction: column; }
 .vt-tit { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--suave); }
@@ -145,7 +130,7 @@
 .corr-pt.vivo { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .tarea-corridas { padding-top: 0; }
 .tarea-historial .ayuda { margin: 4px 0; }
-.corr-lista { display: flex; flex-direction: column; border-left: 2px solid var(--linea); padding-left: 8px; }
+.corr-lista { display: flex; flex-direction: column; }
 .corr-fila { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 6px; border: 0; border-radius: var(--r-control); background: none; font: inherit; font-size: 13px; color: var(--texto); text-align: left; cursor: pointer; }
 .corr-fila:hover:not(:disabled) { background: var(--panel-2); }
 .corr-fila:disabled { cursor: default; opacity: .75; }
@@ -171,3 +156,24 @@
   .tarea-item .corr-ir { margin-left: auto; }
   .corr-fila .corr-cuando + .corr-res + .corr-ir { margin-left: auto; }
 }
+
+/* la cabecera de la charla y de la ficha (agente.js, App.cabPanel): la foto es un botón (en la compu abre su ficha al
+   costado; en el celular, sus detalles), el departamento con su punto de color en la bajada */
+.agente-cab > .agente-foto-btn.cab-marca { padding: 0; border-radius: 10px; }
+.agente-cab > .agente-foto-btn.cab-marca .retrato { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.cab-dep { display: inline-flex; align-items: center; gap: 4px; }
+.cab-dep .punto { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* la columna del costado: su cabecera es la de un panel; la ficha elige perfil, permisos o habilidades con un control partido */
+.relacionado > .lat-cab-panel { flex: none; }
+.lat-seg { flex: none; padding: 0 16px 12px; }
+@media (max-width: 720px) {
+  .agente-cab > .agente-foto-btn.cab-marca { border-radius: 5px; }
+  /* escribiendo en la charla, la bajada de la cabecera se esconde para que se vea más charla */
+  .app:has(.redactar textarea:focus) .agente-cab .cab-sub, .app:has(.redactar textarea:focus) .agente-cab > .cab-marca { display: none; }
+}
+.chat-intro-nom { font-weight: 600; color: var(--texto); }
+/* el editor de agente en la columna del costado (su ficha): el retrato arriba y más chico */
+.editor.editor-angosto { grid-template-columns: minmax(0, 1fr); }
+.editor.editor-angosto .editor-avatar .grande { width: 160px; height: 160px; }
+.texto-plano { white-space: pre-wrap; overflow-wrap: anywhere; }
+.renglon-abierto.sin-sangria { margin-left: 0; }

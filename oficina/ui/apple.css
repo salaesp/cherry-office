@@ -74,18 +74,7 @@
 
 /* ---------------- celular: iOS ---------------- */
 @media (max-width: 720px) {
-  /* barra de navegación de lo abierto: «‹ Lista» a la izquierda (la × queda escondida) */
-  .atras-ios { order: -1; flex: none; display: inline-flex; align-items: center; gap: 0; height: 40px; margin: 0 2px 0 -8px; padding: 0 6px 0 0;
-    border: 0; background: none; color: var(--texto); font: inherit; font-size: 17px; cursor: pointer; max-width: 40%; }
-  .atras-ios svg { width: 24px; height: 24px; stroke-width: 2.2; flex: none; }
-  .atras-ios span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .atras-ios:active { opacity: .5; }
   .cerrar-panel.con-atras { display: none; }
-  /* (la cabecera de los paneles, App.cabPanel, está en estilo.css › piezas; esto queda para la cabecera propia de la charla) */
-  .der-cab:not(.cab-panel):has(.atras-ios) .der-ico { display: none; }
-  .der-cab:not(.cab-panel):has(.atras-ios) .der-tit h2 { font-size: 17px; }
-  .agente-cab .atras-ios span { display: none; }
-  .lat-cab .atras-ios { margin-left: -6px; }
 
   /* hojas que suben desde abajo, como las de iOS: una sola barra [Cancelar/‹ Anterior] título [Listo/Guardar]. Sin
      agarradera ni ×: se cierran con esos botones o bajándolas con el dedo (App.hoja en base.js). */
@@ -154,7 +143,6 @@
 /* 5 · Nueva tarea: «Cuándo» junto y a la vista; días como letras redondas */
 .hoja-tarea .elegir-chips:not(.ft-dias) { gap: 6px; }
 .ft-cuando .grupo-form-caja, .ft-cuando { margin-bottom: 0; }
-.ft-cuando-campo { margin-bottom: 12px; }
 .ft-dias { gap: 4px; flex-wrap: nowrap; }
 .ft-dias .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
 .ft-zona-link .enlace { color: var(--suave); }

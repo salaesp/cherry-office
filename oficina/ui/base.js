@@ -642,14 +642,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     cab.classList.remove('con-det-atras');
     if (!cab.querySelector(':scope > .volver')) cab.classList.remove('con-volver');
   };
-  /* ALIAS VIVO (solo lo usa la cabecera propia de la charla, agente.js): «‹ Lista» del celular con la forma vieja
-     (.atras-ios). Lo nuevo usa App.cabPanel (que ya lo pone solo) o App.volver. */
-  App.botonAtrasMovil = function (accion) {
-    if (!App.angosto() || !App.Nav || !App.Nav.listaPadre) return null;
-    var padre = App.Nav.listaPadre();
-    if (!padre) return null;
-    return h('button.atras-ios', { title: 'Volver a ' + padre, 'aria-label': 'Volver a ' + padre, onclick: accion }, App.icono('atras'), h('span', padre));
-  };
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
   var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara, .fila.tocable';

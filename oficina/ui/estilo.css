@@ -328,7 +328,6 @@ select.campo { padding-right: 26px; }
 /* la charla no se estira con la ventana: ancho máximo y centrada (también las sugerencias y el campo de escribir) */
 .chat, .sugerencias { max-width: 780px; margin-left: auto; margin-right: auto; width: 100%; box-sizing: border-box; }
 .der-pie.pie-chat > * { max-width: 752px; margin-left: auto; margin-right: auto; }
-.charla-barra .charla-mas { flex: none; }
 .msg { max-width: 88%; padding: 8px 13px; border-radius: 18px; line-height: 1.5; overflow-wrap: anywhere; }
 .msg.u { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-bottom-right-radius: 6px; white-space: pre-wrap; }
 /* la selección global (--foco) no se ve sobre el fondo de acento: acá se resalta con el color del texto de la burbuja */
@@ -1082,28 +1081,10 @@ button.adjunto:hover { background: var(--panel-2); }
 
 /* «Relacionado» a la derecha del chat, solo si hay lugar */
 .relacionado { display: none; }
-/* celular: la cabecera de la charla (o un contador) abre la columna de detalles, que tapa la charla entera, con su
-   cruz para volver */
-.agente-toque { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; border: 0; padding: 4px; margin: -4px; background: none;
-  border-radius: var(--r-caja); cursor: pointer; text-align: left; color: inherit; font: inherit; }
-.agente-toque:active { background: var(--panel-2); }
-.agente-toque .retrato { flex: none; }
-.agente-toque .der-tit { display: flex; flex-direction: column; min-width: 0; }
-.agente-nombre { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.agente-nombre h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agente-nombre svg { width: 16px; height: 16px; flex: none; color: var(--tenue); }
-.agente-pista { font-size: 12px; color: var(--tenue); margin-top: 2px; }
-.charla-cuentas { display: flex; gap: 4px; padding: 2px 10px 10px; border-bottom: 1px solid var(--linea); overflow-x: auto; scrollbar-width: none; flex: none; }
-.charla-cuentas::-webkit-scrollbar { display: none; }
-/* número plano por defecto; la burbuja/pastilla es solo para la fila `.charla-cuentas` */
 .cuenta { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; color: var(--tenue); white-space: nowrap; }
 .cuenta svg { width: 12px; height: 12px; color: var(--tenue); }
 .cuenta b { font-weight: 600; min-width: 0; }
 .cuenta b:empty::before { content: '·'; color: var(--tenue); }
-.charla-cuentas .cuenta { justify-content: center; flex: 1 0 auto; height: 30px; padding: 0 8px; border: 1px solid var(--linea); border-radius: 999px;
-  background: var(--panel); color: var(--texto); cursor: pointer; }
-.charla-cuentas .cuenta.cero { color: var(--tenue); border-style: dashed; }
-.charla-cuentas .cuenta:active { background: var(--panel-2); }
 @media (max-width: 720px) {
   .derecho.lado-movil > .relacionado { display: flex; flex-direction: column; position: absolute; inset: 0; z-index: 4; min-height: 0;
     background: var(--panel); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; box-shadow: var(--sombra-alta); }
@@ -1115,17 +1096,6 @@ button.adjunto:hover { background: var(--panel-2); }
 }
 .notas-doc { background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 10px 14px; }
 
-/* agente: la charla con el avatar que se toca para editar, y la ficha con «‹ Charla» */
-.agente-cara { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: var(--r-caja); flex: none; }
-.agente-cara .retrato { display: block; }
-.agente-lapiz { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; background: var(--panel); border: 1px solid var(--linea-fuerte);
-  display: flex; align-items: center; justify-content: center; color: var(--suave); box-shadow: var(--sombra); opacity: 0; transition: opacity var(--t-rapida); }
-.agente-lapiz svg { width: 12px; height: 12px; }
-.agente-cara:hover .agente-lapiz, .agente-cara:focus-visible .agente-lapiz { opacity: 1; }
-.agente-cara:hover .retrato { box-shadow: 0 0 0 2px var(--linea-fuerte); }
-@media (hover: none) { .agente-lapiz { opacity: 1; } }
-.agente-cab.ficha .retrato { width: 40px; height: 40px; border-radius: var(--r-caja); }
-.agente-cab .volver { flex: none; }
 
 /* ================= piezas comunes de presentación (base.js) ================= */
 .tostada { display: flex; align-items: center; gap: 12px; }
@@ -1360,8 +1330,6 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion .derecho.con-relacionado .lado-visor { background: var(--panel); }
   /* el archivo agrandado: la ventana usa todo el ancho (nav.js pliega la lista) y la charla queda angosta */
   .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: var(--panel-max); grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); }
-  .lado-visor .lat-cab .visor-grande { margin-left: auto; flex: none; }
-  .lado-visor .lat-cab .visor-grande + .lat-cerrar { margin-left: 0; }
   /* con tres columnas la cruz de la charla queda solo arriba a la derecha del todo (en el visor) */
   .app.en-seccion .derecho.con-relacionado[data-visor="junto"] .relacionado:not(.lado-visor) .lat-cerrar { display: none; }
   .app.en-seccion .derecho .der-cab, .app.en-seccion .derecho .pestanas, .app.en-seccion .derecho .der-cuerpo > *, .app.en-seccion .derecho .der-pie > * { max-width: none; }
@@ -1393,7 +1361,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .ventana-barra { display: none; }
 
 /* cabecera de la charla: la foto (abre su ficha para editarlo) y el pin; debajo, el título de la charla abierta */
-.agente-herr { gap: 2px; flex-wrap: nowrap; }
 .agente-foto-btn { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: var(--r-caja); cursor: pointer; color: inherit; }
 .agente-foto-btn .retrato { transition: filter var(--t-rapida); }
 .agente-foto-lapiz { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -1403,7 +1370,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .agente-foto-btn:hover .agente-foto-lapiz, .agente-foto-btn:focus-visible .agente-foto-lapiz, .agente-foto-btn[aria-pressed="true"] .agente-foto-lapiz { opacity: 1; transform: none; }
 .agente-foto-btn[aria-pressed="true"] .retrato { box-shadow: 0 0 0 2px var(--acento); }
 .agente-foto-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.agente-herr .btn[aria-pressed="true"] { background: var(--seleccion); color: var(--texto); }
 .charla-barra { display: flex; align-items: center; gap: 8px; padding: 6px 16px 8px; border-bottom: 1px solid var(--linea); min-height: 38px; }
 .charla-tit { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* el título es el menú de charlas (nueva y las anteriores): un botón que se lee como título, con su flechita */
@@ -1424,9 +1390,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .aviso-vieja-acc { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* columna de detalles */
-.lat-cab { display: flex; align-items: center; gap: 6px; padding: 14px 10px 8px 14px; min-height: 52px; flex: none; }
-.lat-cab b { flex: 1; font-size: 13px; }
-.lat-pest { flex: 1; border: 0; padding: 0; margin-bottom: -8px; }
 .relacionado > .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
 .relacionado > .lista-buscar { flex: none; }
 .lat-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
@@ -1488,7 +1451,6 @@ button.adjunto:hover { background: var(--panel-2); }
 @keyframes pin-cae { from { transform: translateY(-40px); opacity: 0; } }
 
 /* visor de archivos en la columna del costado (mismo contenido que la hoja: .hoja-cuerpo y .hoja-pie) */
-.lado-visor .lat-cab b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lado-visor > .hoja-cuerpo { flex: 1; min-height: 0; overflow: auto; }
 .lado-visor > .hoja-pie { flex: none; flex-wrap: wrap; padding: 10px 14px; }
 .lado-visor > .hoja-pie .btn.primario { display: none; }
@@ -1632,7 +1594,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .carpeta { min-height: 44px; }
   /* el detalle de un panel (Biblioteca, memoria) pone su «‹» en la barra: el «‹ Lista» de la sección se esconde mientras */
-  .der-cab.con-det-atras > .atras-ios:not(.det-atras) { display: none; }
   /* Revisar una entrega: sube desde abajo como las demás hojas */
   .hoja-revisar { max-width: none; }
   /* avisos sueltos en una pantalla: una caja agrupada más, sin sombra */
@@ -1640,9 +1601,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */
   .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
   .app:has(.redactar textarea:focus) .riel { display: none; }
-  .app:has(.redactar textarea:focus) .charla-cuentas,
-  .app:has(.redactar textarea:focus) .agente-pista,
-  .app:has(.redactar textarea:focus) .agente-cab .sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .emergente.acciones-hoja { animation: none; } }
 

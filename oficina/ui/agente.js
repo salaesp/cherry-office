@@ -104,22 +104,30 @@
     }).catch(App.fallo);
   }
 
-  /* «⋯» de la barra de la charla: lo que se hace con la charla abierta (bocetos/barrido-charla.html, D). «Convertir en skill»
-     guarda lo que sirve como skill propia del agente (skills-propias.js); «Sacar tareas» repasa la charla (chat-tareas.js) */
-  function menuCharla(a) {
-    return h('button.btn.fantasma.icono.charla-mas', { type: 'button', title: 'Más acciones de esta charla', 'aria-label': 'Más acciones de esta charla', 'aria-haspopup': 'menu',
-      onclick: function (ev) {
-        var sid = sesiones[a.id], hay = !!sid && (chats[a.id] || []).some(function (m) { return m.r === 'u'; });
-        var antes = function (f) { return function () {
-          if (enCurso[a.id] || ajena(a.id)) { App.aviso('Esperá a que ' + a.nombre + ' termine de responder.'); return; }
-          if (!hay) { App.aviso('Charlá primero con ' + a.nombre + ': después se puede usar esto.'); return; }
-          f();
-        }; };
-        App.menu(ev.currentTarget, [
-          App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sid); }) } : null,
-          App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sid); }) } : null
-        ].filter(Boolean));
-      } }, App.icono('puntos'));
+  /* «⋯» de la cabecera de la charla: lo que se hace con la charla abierta (bocetos/barrido-charla.html, D) y con el agente.
+     «Convertir en skill» guarda lo que sirve como skill propia del agente (skills-propias.js); «Sacar tareas» repasa la
+     charla (chat-tareas.js). En el celular, además, sus detalles, la reunión y la tarea nueva (en la compu están en la
+     columna del costado). La foto abre su ficha; el pin (dónde está en la oficina) también va acá. */
+  function itemsCharla(a) {
+    var sid = sesiones[a.id], hay = !!sid && (chats[a.id] || []).some(function (m) { return m.r === 'u'; });
+    var antes = function (f) { return function () {
+      if (enCurso[a.id] || ajena(a.id)) { App.aviso('Esperá a que ' + a.nombre + ' termine de responder.'); return; }
+      if (!hay) { App.aviso('Charlá primero con ' + a.nombre + ': después se puede usar esto.'); return; }
+      f();
+    }; };
+    var compu = esCompu();
+    return [
+      App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sesiones[a.id]); }) } : null,
+      App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sesiones[a.id]); }) } : null,
+      '-',
+      compu ? null : { texto: 'Charlas, tareas, archivos y notas', icono: 'carpeta', accion: function () { verLado('detalles'); } },
+      { texto: compu && esFicha(lado) ? 'Cerrar su ficha' : 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () {
+        if (compu) verLado(esFicha(lado) ? 'detalles' : 'perfil'); else verLado('perfil'); } },
+      App.Reunion ? { texto: 'Llamar a reunión', icono: 'reunion', accion: function () { App.Reunion.nueva([a.id]); } } : null,
+      { texto: 'Nueva tarea', icono: 'reloj', accion: function () { nuevaTarea(a.id, {}); } },
+      compu && !App.movil ? { texto: 'Ver dónde está en la oficina', icono: 'pin', accion: function () {
+        if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } } : null
+    ].filter(Boolean);
   }
 
   /* ---- enviar, cola y «Detener» ---- */
@@ -376,7 +384,7 @@
   function actualizarAvisos(id) {
     if (id !== actual || !botonEsp || botonEsp.id !== id || !botonEsp.el.isConnected) return;
     var n = cuantasEsperan(id), b = botonEsp.el;
-    b.style.display = n ? '' : 'none';
+    b.classList.toggle('oculto', !n);
     b.lastChild.textContent = String(n);
     b.title = n ? txtEspera(n) + ': ' + quePendientes(id).map(App.Tarjetas.titulo).concat(permisosDe(id).map(function () { return 'un permiso'; })).join(' · ') : '';
     b.setAttribute('aria-label', n ? txtEspera(n) : 'Nada te espera');
@@ -384,7 +392,7 @@
     if (!n && listaEsp && listaEsp.id === id) listaEsp.cerrar();
   }
   function botonEsperan(id) {
-    var el = h('button.btn.esperan-btn', { type: 'button', style: { display: 'none' }, onmousedown: function (e) { e.preventDefault(); },
+    var el = h('button.btn.esperan-btn.oculto', { type: 'button', onmousedown: function (e) { e.preventDefault(); },
       onclick: function () { if (listaEsp && listaEsp.id === id) listaEsp.cerrar(); else abrirEsperan(id); } }, App.icono('chispa'), h('span'));
     botonEsp = { id: id, el: el };
     return el;
@@ -550,7 +558,7 @@
       /* celular: los detalles (y cada lista adentro) dejan una entrada en el historial, así Atrás vuelve un paso */
       var st = history.state && history.state.lado ? history.state : null;
       if (!(st && st.lado === lado)) { try { history.pushState({ lado: lado, n: (st ? st.n : 0) + 1 }, '', location.href); } catch (e) { /* sin historial */ } }
-      ladoMovil = true; detallesVistos();
+      ladoMovil = true;
     }
     if (visor && !visorJunto()) visor = null;   // el archivo tapaba la columna: se cierra para mostrar lo pedido
     pintarSoloLado();
@@ -560,7 +568,7 @@
   function abrirVisor(op) {
     var der = App.dom.derecho;
     if (!actual || !esCompu() || App.modoDerecho() !== 'agente' || !der.querySelector(':scope > aside.relacionado:not(.lado-visor), :scope > aside.lado-visor')) return null;
-    var cuerpo = h('div.hoja-cuerpo'), pie = h('div.hoja-pie'), tit = h('b', { title: op.titulo || '' }, op.titulo || '');
+    var cuerpo = h('div.hoja-cuerpo'), pie = h('div.hoja-pie');
     var cerrada = false;
     function cerrarVisor() {
       if (cerrada) return; cerrada = true;
@@ -581,10 +589,12 @@
       else if (visor.pegadaAntes) App.dom.app.classList.remove('panel-flotante');
       if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();
     } }, App.icono('agrandar'));
-    var cab = h('div.lat-cab', h('button.btn.fantasma.icono', { title: op.tituloCerrar || 'Cerrar el archivo', onclick: cerrarVisor }, App.icono('atras')), tit, grandeBtn,
-      h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar')));
+    /* «‹ Detalles» (o la lista que estaba abierta) cierra el archivo y vuelve a esa columna; agrandar va a la derecha */
+    var vuelveA = lado === 'detalles' ? 'Detalles' : esFicha(lado) ? 'Ficha' : ({ charlas: 'Charlas', tareas: 'Tareas', archivos: 'Archivos', notas: 'Notas' })[lado] || 'Detalles';
+    var cab = App.cabPanel({ clase: 'lat-cab-panel', titulo: op.titulo || '', volver: { texto: vuelveA, accion: cerrarVisor, titulo: op.tituloCerrar || 'Cerrar el archivo' },
+      acciones: grandeBtn ? [grandeBtn] : null, cerrar: App.cerrarVentana });
     var caja = h('aside.relacionado.lado-visor', cab, cuerpo, op.sinPie ? null : pie);
-    var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: cerrarVisor, titulo: function (t) { tit.textContent = t; tit.title = t; } };
+    var obj = { el: caja, cuerpo: cuerpo, pie: pie, cab: cab, cerrar: cerrarVisor, titulo: function (t) { var t2 = cab.querySelector('.cab-tit'); t2.textContent = t; t2.title = t; } };
     visor = { caja: caja, obj: obj, angosto: !!op.angosto };
     pintarSoloLado();
     plegarEnCharla(actual);
@@ -635,33 +645,39 @@
     var esta = App.dom.derecho.getAttribute('data-visor');
     if (esta && esta !== (visorJunto() ? 'junto' : 'solo')) pintarSoloLado();
   });
-  /* la columna del costado: detalles, la ficha (perfil o permisos) o la lista completa de algo */
+  /* la columna del costado: detalles, la ficha (perfil o permisos) o la lista completa de algo. Cada una con su cabecera
+     (App.cabPanel): en el celular, «‹ Charla» o «‹ Detalles» arriba (el gesto de volver lo aprieta: .lat-cerrar) */
+  function cabLado(op) {
+    var c = App.cabPanel(Object.assign({ clase: 'lat-cab-panel', cerrar: App.cerrarVentana }, op));
+    var v = c.querySelector(':scope > .volver');
+    if (v && !esCompu()) v.classList.add('lat-cerrar');
+    return c;
+  }
+  function volverDetalles() {
+    if (!esCompu() && history.state && history.state.lado && history.state.n > 1) history.back(); else verLado('detalles');
+  }
   function columnaLado(a) {
     var caja = h('aside.relacionado');
-    /* cada cabecera de la columna termina con la cruz: así queda arriba a la derecha de todo el panel */
-    var latCab = function () {
-      var c = App.add(h('div.lat-cab'), Array.prototype.slice.call(arguments));
-      c.appendChild(esCompu() ? h('button.btn.fantasma.icono.lat-cerrar', { title: 'Cerrar la charla', onclick: App.cerrarVentana }, App.icono('cerrar'))
-        : h('button.atras-ios.lat-cerrar', { title: 'Volver a la charla', 'aria-label': 'Volver a la charla', onclick: function () { cerrarLadoMovil(); } }, App.icono('atras'), h('span', 'Charla')));
-      return c;
-    };
     if (lado === 'detalles') {
-      var lapiz = esCompu() ? null : h('button.btn.fantasma.icono', { title: 'Perfil, apariencia y permisos de ' + a.nombre, 'aria-label': 'Perfil, apariencia y permisos de ' + a.nombre, onclick: function () { verLado('perfil'); } }, App.icono('lapiz'));
-      App.add(caja, latCab(h('b', 'Detalles'), lapiz), App.Nav.relacionado(a.id));
+      App.add(caja, cabLado({ titulo: 'Detalles',
+        volver: esCompu() ? null : { texto: 'Charla', accion: function () { cerrarLadoMovil(); }, titulo: 'Volver a la charla' },
+        mas: esCompu() ? null : [{ texto: 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () { verLado('perfil'); } }] }),
+        App.Nav.relacionado(a.id));
       return caja;
     }
-    var volver = h('button.btn.fantasma.icono', { title: 'Volver a los detalles', onclick: function () {
-      if (!esCompu() && history.state && history.state.lado && history.state.n > 1) history.back(); else verLado('detalles'); } }, App.icono('atras'));
+    var volver = { texto: 'Detalles', accion: volverDetalles, titulo: 'Volver a los detalles' };
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
     if (esFicha(lado)) {
-      App.add(caja, latCab(volver, h('div.pestanas.lat-pest', FICHA_LADO.map(function (p) {
-        return h('button.pestana' + (lado === p[0] ? '.activa' : ''), { onclick: function () { if (lado !== p[0]) verLado(p[0]); } }, p[1]);
-      }))), cuerpo, pie);
+      /* la ficha: perfil, permisos o habilidades, elegidos con un control partido */
+      var elegir = App.elegir({ forma: 'segmento', etiqueta: 'Parte de la ficha', valor: lado,
+        opciones: FICHA_LADO.map(function (p) { return { valor: p[0], titulo: p[1] }; }), alCambiar: function (v) { if (v !== lado) verLado(v); } });
+      elegir.classList.add('ancho');
+      App.add(caja, cabLado({ titulo: 'Ficha de ' + a.nombre, volver: volver }), h('div.lat-seg', elegir), cuerpo, pie);
       if (lado === 'perfil') pintarPerfil(a, cuerpo, pie); else if (lado === 'permisos') pintarPermisos(a, cuerpo, pie); else pintarHabilidades(a, cuerpo, pie);
       return caja;
     }
     var TIT = { charlas: 'Charlas', tareas: 'Tareas', archivos: 'Archivos', notas: 'Notas' };
-    App.add(caja, latCab(volver, h('b', TIT[lado] || '')));
+    App.add(caja, cabLado({ titulo: TIT[lado] || '', sub: 'De ' + a.nombre, volver: volver }));
     if (lado === 'charlas') {
       var inp = h('input.campo', { placeholder: 'Buscar en sus charlas', value: ladoFiltro, 'aria-label': 'Buscar en sus charlas' });
       var lista = h('div');
@@ -683,32 +699,6 @@
     if (App.modoDerecho() !== 'agente' || !actual) return;
     var t = App.dom.derecho.querySelector('.charla-tit-txt'); if (t && App.Nav.tituloCharla) t.textContent = App.Nav.tituloCharla(actual);
     if (lado === 'detalles' || lado === cual) pintarSoloLado();
-  }
-  /* la pista «Tocá para ver…» bajo el nombre: hasta que abriste los detalles una vez en este navegador */
-  var CLAVE_PISTA = 'oficina.detalles.visto';
-  function pistaDetalles() { try { return !localStorage.getItem(CLAVE_PISTA); } catch (e) { return false; } }
-  function detallesVistos() {
-    try { localStorage.setItem(CLAVE_PISTA, '1'); } catch (e) { /* sin recordar */ }
-    var p = App.dom.derecho.querySelector('.agente-pista'); if (p) p.remove();
-  }
-  /* celular: «4 charlas · 1 tarea · 2 archivos · 3 notas» bajo la cabecera; los que están en cero, más tenues */
-  function filaCuentas(a) {
-    var ITEMS = [['charlas', 'charla', 'charlas', 'charla'], ['tareas', 'reloj', 'tareas', 'tarea'], ['archivos', 'carpeta', 'archivos', 'archivo'], ['notas', 'lapiz', 'notas', 'nota']];
-    var fila = h('div.charla-cuentas', { role: 'group', 'aria-label': 'Lo que tiene ' + a.nombre });
-    var chips = {};
-    ITEMS.forEach(function (it) {
-      var n = h('b', ''), txt = h('span', it[2]);
-      var b = h('button.cuenta', { onclick: function () { verLado(it[0]); } }, App.icono(it[1]), n, txt);
-      chips[it[0]] = { b: b, n: n, txt: txt, it: it };
-      fila.appendChild(b);
-    });
-    App.Nav.cuentas(a.id, function (clave, cant) {
-      var c = chips[clave]; if (!c) return;
-      c.n.textContent = String(cant);
-      c.txt.textContent = cant === 1 ? c.it[3] : c.it[2];
-      c.b.classList.toggle('cero', !cant);
-    });
-    return fila;
   }
   /* chip de contexto de la charla (contexto.js): el desglose se pide con lo elegido en la charla (modelo, esfuerzo…) */
   /* Volviste a una charla vieja (bocetos/nueva-charla.html, D): al final, «La última charla con Lucía es de ayer a las
@@ -753,89 +743,61 @@
       return s ? Object.assign({ agent: a.id, session: s }, eleccionDe(s)) : null;
     });
   }
+  /* «Directora de operaciones · Dirección»: la única línea bajo el nombre (si coordina, va en el rol). El color del
+     departamento es un dato: va en el punto */
+  function subAgente(a) {
+    var d = App.depto(a.departamento);
+    var coord = (a.permisos || []).indexOf('coordinador') >= 0;
+    var rol = (a.rol || '') + (coord ? (a.rol ? ' · ' : '') + 'Coordinador/a' : '');
+    return [rol, d && rol ? ' · ' : null, d ? h('span.cab-dep', h('span.punto', { style: { background: d.color } }), d.nombre) : null];
+  }
+  /* Una sola cabecera para la charla y la ficha (App.cabPanel): la cara, el nombre y una línea; lo demás en «⋯». Debajo,
+     en la charla, el título de la charla abierta (tocándolo, «Nueva charla» y las otras) y lo que lleva de contexto. */
   function pintar() {
     var a = App.agente(actual); if (!a) { cerrar(); return; }
-    var d = App.depto(a.departamento);
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    /* una sola insignia (el departamento); si coordina, va en el texto del rol */
-    var coord = (a.permisos || []).indexOf('coordinador') >= 0;
-    var sub = h('div.sub', (a.rol || '') + (coord ? (a.rol ? ' · ' : '') + 'Coordinador/a' : ''),
-      d ? h('span.insignia', h('span.punto', { style: { background: d.color, marginRight: '5px' } }), d.nombre) : null);
-    var cerrarBtn = h('button.btn.fantasma.icono.cerrar-panel', { title: 'Cerrar', onclick: App.cerrarVentana }, App.icono('cerrar'));
     var der = App.dom.derecho;
     der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
-    if (pestana === 'chat' && esCompu() && App.Nav && App.Nav.enSeccion()) {
-      /* compu: la charla con su foto (tocándola, su ficha al costado), el pin (dónde está en la oficina) y, al
-         costado, la columna de detalles. Charla nueva y las otras charlas están en esa columna. */
+    if (pestana === 'chat') {
+      var compu = esCompu();
+      /* la foto: en la compu abre su ficha al costado (el lapicito aparece encima); en el celular, sus detalles encima de la
+         charla, como en una app de mensajes */
+      var foto = compu
+        ? h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
+            'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
+            onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
+          App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz')))
+        : h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
+            'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
       App.add(App.vaciar(der),
-        h('div.der-cab.agente-cab',
-          /* la foto es el botón para editarlo: perfil, apariencia y permisos al costado (el lapicito aparece encima) */
-          h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
-              'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
-              onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
-            App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz'))),
-          h('div.der-tit', h('h2', a.nombre), sub),
-          h('div.der-acciones.agente-herr',
-            h('button.btn.fantasma.icono.solo-compu', { title: 'Ver dónde está ' + a.nombre + ' en la oficina', onclick: function () {
-              if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } }, App.icono('pin')),
-            /* cerrar no va acá: queda arriba a la derecha del todo, en la cabecera de la columna del costado */)),
-        h('div.charla-barra', tituloMenu(a), chipContexto(a), menuCharla(a)),
+        App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre, sub: subAgente(a), mas: function () { return itemsCharla(a); } }),
+        /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
+        h('div.charla-barra', tituloMenu(a), chipContexto(a)),
         cuerpo, pie);
-      der.classList.add('con-relacionado');
-      ponerColumnas(a);
+      if (compu && App.Nav && App.Nav.enSeccion()) {
+        /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha */
+        der.classList.add('con-relacionado');
+        ponerColumnas(a);
+        pintarChat(a, cuerpo, pie);
+        return;
+      }
+      der.classList.remove('con-relacionado');
       pintarChat(a, cuerpo, pie);
+      if (ladoMovil) ponerColumnas(a);
       return;
     }
-    if (pestana === 'chat' && !esCompu()) {
-      /* celular: como en una app de mensajes, la cabecera entera (cara y nombre, con su flechita) abre los detalles
-         encima de la charla; debajo, lo que tiene a la vista con cuántos (charlas, tareas, archivos, notas), y cada uno
-         abre su lista. Debajo, el título de la charla: tocándolo, «Nueva charla» y las otras charlas. */
-      var verDet = function () { verLado('detalles'); };
-      var pista = pistaDetalles() ? h('div.agente-pista', 'Tocá para ver sus charlas, archivos y notas') : null;
-      /* «‹ Charlas» arriba a la izquierda, como en Mensajes; la × queda escondida (la aprieta la barra de la ventana) */
-      var atrasIOS = App.botonAtrasMovil ? App.botonAtrasMovil(App.cerrarVentana) : null;
-      if (atrasIOS) cerrarBtn.classList.add('con-atras');
-      App.add(App.vaciar(der),
-        h('div.der-cab.agente-cab',
-          atrasIOS,
-          h('button.agente-toque', { title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos', onclick: verDet },
-            App.retratoImg(a, 'retrato', 120),
-            h('span.der-tit', h('span.agente-nombre', h('h2', a.nombre), App.icono('flecha')), sub, pista)),
-          h('div.der-acciones', chipContexto(a)),
-          cerrarBtn),
-        filaCuentas(a),
-        h('div.charla-barra', tituloMenu(a), menuCharla(a)),
-        cuerpo, pie);
-    } else if (pestana === 'chat') {
-      App.add(App.vaciar(App.dom.derecho),
-        h('div.der-cab.agente-cab',
-          h('button.agente-cara', { title: 'Ver la ficha de ' + a.nombre + ' (perfil, permisos, notas, tareas, archivos)', onclick: function () { irPestana('perfil'); } },
-            App.retratoImg(a, 'retrato', 120), h('span.agente-lapiz', App.icono('lapiz'))),
-          h('div.der-tit', h('h2', a.nombre), sub),
-          h('div.der-acciones', chipContexto(a)),
-          cerrarBtn),
-        /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
-        h('div.charla-barra', tituloMenu(a), menuCharla(a)),
-        cuerpo, pie);
-    } else {
-      App.add(App.vaciar(App.dom.derecho),
-        h('div.der-cab.agente-cab.ficha',
-          App.retratoImg(a, 'retrato', 96),
-          h('div.der-tit', h('h2', a.nombre), sub),
-          /* lo que se hace con alguien del equipo, a la vista: charlar, juntarlo en una reunión, darle una tarea */
-          h('div.der-acciones',
-            App.movil ? null : h('button.btn.chico', { title: 'Llamar a reunión con ' + a.nombre, onclick: function () { App.Reunion.nueva([a.id]); } }, App.icono('reunion'), h('span.btn-txt', 'Reunión')),
-            h('button.btn.chico', { title: 'Nueva tarea para ' + a.nombre, onclick: function () { nuevaTarea(a.id, {}); } }, App.icono('reloj'), h('span.btn-txt', 'Tarea')),
-            h('button.btn.chico.primario', { title: 'Ir a la charla con ' + a.nombre, onclick: function () { irPestana('chat'); } }, App.icono('charla'), 'Charlar')),
-          cerrarBtn),
-        h('div.pestanas', FICHA.map(function (p) {
-          return h('button.pestana' + (pestana === p[0] ? '.activa' : ''), { onclick: function () { irPestana(p[0]); } }, p[1]);
-        })),
-        cuerpo, pie);
-    }
+    /* la ficha con pestañas (celular): charlar a la vista; la reunión y la tarea nueva en «⋯» */
+    App.add(App.vaciar(der),
+      App.cabPanel({ clase: 'agente-cab', icono: a, titulo: a.nombre, sub: subAgente(a),
+        acciones: [h('button.btn.chico.primario', { title: 'Ir a la charla con ' + a.nombre, onclick: function () { irPestana('chat'); } }, 'Charlar')],
+        mas: [App.Reunion ? { texto: 'Llamar a reunión', icono: 'reunion', accion: function () { App.Reunion.nueva([a.id]); } } : null,
+          { texto: 'Nueva tarea', icono: 'reloj', accion: function () { nuevaTarea(a.id, {}); } }].filter(Boolean) }),
+      h('div.pestanas', FICHA.map(function (p) {
+        return h('button.pestana' + (pestana === p[0] ? '.activa' : ''), { onclick: function () { irPestana(p[0]); } }, p[1]);
+      })),
+      cuerpo, pie);
     der.classList.remove('con-relacionado');
-    if (pestana === 'chat') { pintarChat(a, cuerpo, pie); if (ladoMovil) ponerColumnas(a); }
-    else if (pestana === 'perfil') pintarPerfil(a, cuerpo, pie);
+    if (pestana === 'perfil') pintarPerfil(a, cuerpo, pie);
     else if (pestana === 'permisos') pintarPermisos(a, cuerpo, pie);
     else if (pestana === 'habilidades') pintarHabilidades(a, cuerpo, pie);
     else if (pestana === 'tareas') pintarTareas(a, cuerpo, pie);
@@ -855,7 +817,7 @@
     /* onmousedown sin default: tocarlo no le saca el foco al campo. Si no, en el celular el primer toque solo baja el
        teclado, la pantalla se acomoda, el botón se corre bajo el dedo y el «click» se pierde (había que tocar dos veces) */
     var enviar = h('button.btn.primario.icono.redactar-accion', { title: 'Enviar (Enter · Mayús+Enter para otra línea)', onmousedown: function (e) { e.preventDefault(); }, onclick: function () { if (modoMic()) grabar(); else mandar(); } });
-    var parar = h('button.btn.peligro.icono.redactar-parar', { style: { display: 'none' }, onmousedown: function (e) { e.preventDefault(); }, onclick: function () { detener(a.id); } }, App.icono('parar'));
+    var parar = h('button.btn.peligro.icono.redactar-parar.oculto', { onmousedown: function (e) { e.preventDefault(); }, onclick: function () { detener(a.id); } }, App.icono('parar'));
     var adj = App.Adjuntos({ alCambiar: function () { accion(); } });
     adj.zona(cuerpo); adj.zona(pie, txt);
     /* Enter manda; en el celular no (el teclado no tiene Shift+Enter): ahí Enter es un renglón nuevo y se manda con el botón */
@@ -915,7 +877,7 @@
       var msgs = chats[a.id] || [];
       if (!msgs.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
-        lista.appendChild(h('div.chat-intro', App.retratoImg(a, 'x', 192), h('div', { style: { fontWeight: 600, color: 'var(--texto)' } }, a.nombre), h('div', a.rol),
+        lista.appendChild(h('div.chat-intro', App.retratoImg(a, 'x', 192), h('div.chat-intro-nom', a.nombre), h('div', a.rol),
           /* la secretaría es a quien se le pide crear cosas (docs/plan-secretaria-creadora.md) */
           esSec ? h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.') : null));
         (a.chips || []).forEach(function (c) { sug.appendChild(h('button.chip', { onclick: function () { txt.value = c; mandar(); } }, c)); });
@@ -980,7 +942,7 @@
       var ocup = !!enCurso[a.id];
       if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter · Mayús+Enter para otra línea)';
       txt.placeholder = mira ? 'Esperá a que termine…' : ocup ? 'Dejalo en cola…' : invitacion;
-      parar.style.display = ocup ? '' : 'none';
+      parar.classList.toggle('oculto', !ocup);
       parar.disabled = !!cancelando[a.id];
       parar.title = cancelando[a.id] ? 'Deteniendo…' : 'Detener lo que está haciendo ' + a.nombre;
       var sinCharla = !!enCurso[a.id] || mira || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
@@ -1025,7 +987,7 @@
     repintarChat = { id: a.id, fn: function () { if (lista.isConnected) render(); } };
     if (chats[a.id]) { render(); ponerAlDia(a.id); }   // se ve lo que había y, si cambió algo mientras tanto, se repinta
     else {
-      lista.appendChild(h('div.vacio', h('span.giro')));
+      lista.appendChild(App.cargando('Trayendo la charla…'));
       api.get('/api/historial', { agent: a.id }).then(function (r) {
         if (r.session) sesiones[a.id] = r.session;
         chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; });
@@ -1047,14 +1009,13 @@
 
   /* ---------------- perfil ---------------- */
   function pintarPerfil(a, cuerpo, pie) {
-    var cont = h('div', { style: { padding: '14px' } }, App.cargando('Trayendo el perfil…'));
+    var cont = h('div.cuerpo-panel', App.cargando('Trayendo el perfil…'));
     cuerpo.appendChild(cont);
     api.get('/api/agentes/' + encodeURIComponent(a.id)).then(function (r) {
       if (actual !== a.id || !viendo('perfil')) return;
       var datos = Object.assign({}, r.agente, { prompt: r.prompt, description: r.description || (r.agente && r.agente.description) });
       var ed = App.EditorAgente(datos, { editar: true });
-      ed.el.style.gridTemplateColumns = '1fr';
-      ed.el.querySelector('.grande').style.cssText = 'width:160px;height:160px';
+      ed.el.classList.add('editor-angosto');   // la columna del costado es angosta: el retrato arriba, más chico
       var err = h('div.error-txt');
       App.add(App.vaciar(cont), ed.el, App.Secretaria ? App.Secretaria.seccion(a) : null, err);
       var guardar = h('button.btn.primario', {
@@ -1068,9 +1029,10 @@
             pintar();
           }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
         }
-      }, 'Guardar cambios');
-      App.add(pie, App.acciones([h('button.btn.peligro', { onclick: function () { despedir(a); } }, 'Despedir')], guardar));
-    }).catch(function (e) { App.vaciar(cont).appendChild(h('div.vacio', e.message)); });
+      }, 'Guardar');
+      /* despedirlo es lo destructivo: va en «⋯», en rojo, no al lado de «Guardar» */
+      App.add(pie, App.acciones(null, guardar, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
+    }).catch(function (e) { App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
   }
 
   /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
@@ -1239,7 +1201,7 @@
       App.add(zonaConectores, App.seccion('Conectores', [
         catalogo.detectando ? h('div.nota-chica', 'Mirando tus conectores de claude.ai… puede tardar un minuto.') : null,
         todos.length ? filas : h('div.nota-chica', catalogo.detectando ? '' : fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
-        todos.length ? h('div.nota-chica', { style: { marginTop: '4px' } }, 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
+        todos.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
         fuera ? h('div.nota-chica', (fuera === 1 ? 'Hay 1 conector que la oficina no habilita. ' : 'Hay ' + fuera + ' conectores que la oficina no habilita. '),
           h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo')) : null],
         { accion: todosBtn }));
@@ -1318,12 +1280,12 @@
             guardar(function () { var c = {}; c[clave] = nv; return c; },
               titulo + ': ' + (nv ? (nv.length ? 'solo ' + nv.length + ' de la lista' : 'nada') : 'hereda de la oficina') + '.', previo);
           } });
-        return [renglon, h('div.renglon-abierto', { style: { marginLeft: 0 } }, el)];
+        return [renglon, h('div.renglon-abierto.sin-sangria', el)];
       }
       App.add(zonaHab, App.seccion('De Claude Code', [
         fila('skills', 'Skills', cat.skills, 'Menos skills, menos tokens'),
         fila('mcp', 'Servidores MCP', cat.mcp, null, function (o) { o.titulo = nombreServ(o.sub.replace(/^plugin:[^:]+:/, '')); }),
-        h('div.nota-chica', { style: { marginTop: '4px' } }, 'Lo que la oficina no habilita no aparece. ',
+        h('div.ayuda', 'Lo que la oficina no habilita no aparece. ',
           h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo'))]));
     }
     App.add(cont, App.SkillsPropias ? App.SkillsPropias.seccion(ag()) : null, zonaHab);
@@ -1337,13 +1299,14 @@
     var notas = h('div', App.cargando('Trayendo sus notas…'));
     var seg = h('div', App.cargando('Trayendo lo que está siguiendo…'));
     var fichas = h('div');
-    cuerpo.appendChild(h('div', { style: { padding: '14px' } },
-      h('div.det-sec', h('h4', 'Lo que está siguiendo'), seg),
-      h('div.det-sec', h('h4', 'Personas y cosas'), fichas),
-      h('div.det-sec', h('h4', 'Lo que fue anotando'), notas)));
+    cuerpo.appendChild(h('div.cuerpo-panel',
+      App.seccion('Lo que está siguiendo', seg),
+      App.seccion('Personas y cosas', fichas),
+      App.seccion('Lo que fue anotando', notas)));
     api.get('/api/agentes/' + encodeURIComponent(a.id) + '/conocimiento').then(function (r) {
-      App.vaciar(notas).appendChild(App.htmlSeguro(h('div.md-doc.doc-panel.notas-doc'), App.markdown(r.texto || 'Todavía no anotó nada.')));
-    }).catch(function (e) { App.vaciar(notas).appendChild(h('div.ayuda', e.message)); });
+      App.vaciar(notas).appendChild(r.texto && r.texto.trim() ? App.htmlSeguro(h('div.md-doc.doc-panel.notas-doc'), App.markdown(r.texto))
+        : App.vacio('lapiz', 'Todavía no anotó nada', 'Lo que ' + a.nombre + ' anote mientras trabaja aparece acá.'));
+    }).catch(function (e) { App.vaciar(notas).appendChild(App.avisoCaja('error', e.message)); });
     pintarSeguimiento(a, seg, fichas);
   }
 
@@ -1355,49 +1318,46 @@
     var todos = false;
     function verArchivo(ruta, titulo) {
       api.get(base + '/archivo', { ruta: ruta }).then(function (r) {
-        var hj = App.hoja({ titulo: titulo, ancho: 600, clave: 'agente-seguimiento-ver' });
-        App.add(hj.cuerpo, h('pre', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0, fontFamily: 'inherit', lineHeight: '1.55', fontSize: '13.5px' } }, r.texto));
-        App.add(hj.pie,
-          h('button.btn.fantasma', { onclick: function () {
-            hj.cerrar();
-            App.confirmar('¿Borrar «' + titulo + '»?', 'Se borra del seguimiento de ' + a.nombre + '. No se puede deshacer.', 'Borrar', true).then(function (si) {
-              if (!si) return;
-              api.del(base + '/archivo?ruta=' + encodeURIComponent(ruta)).then(function () { App.guardado('Borrado.'); cargar(); }).catch(App.fallo);
-            });
-          } }, App.icono('papelera'), 'Borrar'),
-          App.boton.listo(hj, 'Cerrar'));
+        var hj = App.hoja({ titulo: titulo, ancho: 680, clave: 'agente-seguimiento-ver' });
+        App.add(hj.cuerpo, h('div.lectura.texto-plano', r.texto));
+        /* borrarlo es lo destructivo: en «⋯», en rojo */
+        App.add(hj.pie, App.acciones(null, App.boton.listo(hj, 'Cerrar'), { mas: [{ texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
+          hj.cerrar();
+          App.confirmar('¿Borrar «' + titulo + '»?', 'Se borra del seguimiento de ' + a.nombre + '. No se puede deshacer.', 'Borrar', true).then(function (si) {
+            if (!si) return;
+            api.del(base + '/archivo?ruta=' + encodeURIComponent(ruta)).then(function () { App.guardado('Borrado.'); cargar(); }).catch(App.fallo);
+          });
+        } }] }));
       }).catch(App.fallo);
-    }
-    function filaBtn(contenido, onclick) {
-      return h('button', { onclick: onclick, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 0, borderBottom: '1px solid var(--linea)', padding: '8px 0', color: 'inherit', font: 'inherit', cursor: 'pointer' } }, contenido);
     }
     function cargar() {
       api.get(base).then(function (r) {
         var abiertos = r.temas.filter(function (t) { return t.estado === 'abierto' || t.estado === 'esperando'; });
         var lista = todos ? r.temas : abiertos;
         App.vaciar(seg);
-        if (!lista.length) seg.appendChild(h('div.ayuda', r.temas.length ? 'No tiene nada abierto.' : 'Todavía no está siguiendo nada. Lo arma solo cuando trabaja en algo que lleva tiempo o espera a alguien.'));
-        lista.forEach(function (t) {
+        if (!lista.length) seg.appendChild(r.temas.length ? App.vacio('ok', 'Todo al día', 'No tiene nada abierto.')
+          : App.vacio('reloj', 'Todavía no está siguiendo nada', 'Lo arma solo cuando trabaja en algo que lleva tiempo o espera a alguien.'));
+        else seg.appendChild(App.caja(lista.map(function (t) {
           var detalle = [ESTADOS_SEG[t.estado] || t.estado];
           if (t.fecha) detalle.push(t.fecha);
           if (t.proximo) detalle.push('próximo: ' + t.proximo);
           if (t.personas.length) detalle.push('con ' + t.personas.join(', '));
-          seg.appendChild(filaBtn([
-            h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('span', { style: { fontWeight: 500 } }, t.titulo),
-              t.trabado ? h('span.insignia.aviso', { title: 'Lleva días sin moverse o ya pasó su fecha' }, 'trabado') : null),
-            h('div.ayuda', { style: { margin: '2px 0 0' } }, detalle.join(' · '))], function () { verArchivo('temas/' + t.slug + '.md', t.titulo); }));
-        });
+          return App.fila({ marca: 'reloj', titulo: t.titulo, sub: detalle.join(' · '), title: detalle.join(' · '),
+            estado: t.trabado ? App.estado('te_espera', { texto: 'Trabado', title: 'Lleva días sin moverse o ya pasó su fecha' }) : null,
+            alTocar: function () { verArchivo('temas/' + t.slug + '.md', t.titulo); } });
+        })));
         if (r.temas.length > abiertos.length || todos) {
-          seg.appendChild(h('button.btn.chico.fantasma', { style: { marginTop: '6px' }, onclick: function () { todos = !todos; cargar(); } },
-            todos ? 'Ver solo lo abierto' : 'Ver también lo resuelto (' + (r.temas.length - abiertos.length) + ')'));
+          seg.appendChild(h('div.acciones', h('button.btn.chico.fantasma', { onclick: function () { todos = !todos; cargar(); } },
+            todos ? 'Ver solo lo abierto' : 'Ver también lo resuelto (' + (r.temas.length - abiertos.length) + ')')));
         }
         App.vaciar(fichas);
-        if (!r.fichas.length) fichas.appendChild(h('div.ayuda', 'Sin fichas todavía.'));
-        r.fichas.forEach(function (f) {
-          fichas.appendChild(filaBtn([h('span', { style: { fontWeight: 500 } }, f.nombre), h('span.ayuda', { style: { marginLeft: '6px' } }, (f.tipo === 'cosa' ? 'cosa' : 'persona') + ' · ' + f.datos + (f.datos === 1 ? ' dato' : ' datos'))],
-            function () { verArchivo('fichas/' + f.slug + '.md', f.nombre); }));
-        });
-      }).catch(function (e) { App.vaciar(seg).appendChild(h('div.ayuda', e.message)); });
+        if (!r.fichas.length) fichas.appendChild(App.vacio('personas', 'Sin fichas todavía', 'Las personas y cosas que ' + a.nombre + ' conozca trabajando aparecen acá.'));
+        else fichas.appendChild(App.caja(r.fichas.map(function (f) {
+          return App.fila({ marca: f.tipo === 'cosa' ? 'carpeta' : 'personas', titulo: f.nombre,
+            sub: (f.tipo === 'cosa' ? 'Cosa' : 'Persona') + ' · ' + f.datos + (f.datos === 1 ? ' dato' : ' datos'),
+            alTocar: function () { verArchivo('fichas/' + f.slug + '.md', f.nombre); } });
+        })));
+      }).catch(function (e) { App.vaciar(seg).appendChild(App.avisoCaja('error', e.message)); });
     }
     cargar();
   }
@@ -1405,19 +1365,19 @@
   /* ---------------- archivos que guardó (su carpeta de entregables) ---------------- */
   function pintarArchivos(a, cuerpo, pie) {
     var ent = h('div', App.cargando('Trayendo sus archivos…'));
-    cuerpo.appendChild(h('div', { style: { padding: '14px' } }, h('div.det-sec', h('h4', 'Archivos que guardó'), ent)));
+    cuerpo.appendChild(h('div.cuerpo-panel', App.seccion('Archivos que guardó', ent)));
     api.get('/api/biblioteca/entregables', { agente: a.id }).then(function (r) {
       App.vaciar(ent);
       if (r.carpeta) App.add(pie, App.acciones(null, h('button.btn', { title: r.carpeta, onclick: function () {
         if (App.nativo.hay && App.E.carpeta) App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + '/' + r.carpeta);
         else App.Nav.ir('#/archivos/carpeta/' + r.carpeta.split('/').map(encodeURIComponent).join('/'));
       } }, App.icono('carpeta'), App.nativo.hay ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta')));
-      if (!r.entregables || !r.entregables.length) { ent.appendChild(h('div.ayuda', 'Cuando ' + a.nombre + ' guarde trabajos, aparecen acá (' + r.carpeta + ').')); return; }
-      r.entregables.forEach(function (x) {
-        ent.appendChild(h('div.archivo', { style: { padding: '8px 4px' }, onclick: function () { api.get('/api/biblioteca/entregable', { agente: a.id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } },
-          h('div.tipo', (x.nombre.split('.').pop() || '').slice(0, 4)), h('div.archivo-txt', h('div.archivo-tit', x.nombre), h('div.archivo-meta', App.tam(x.tam || 0)))));
-      });
-    }).catch(function () { App.vaciar(ent).appendChild(h('div.ayuda', 'No pude leer los entregables.')); });
+      if (!r.entregables || !r.entregables.length) { ent.appendChild(App.vacio('carpeta', 'Todavía no guardó archivos', 'Cuando ' + a.nombre + ' guarde trabajos, aparecen acá (' + r.carpeta + ').')); return; }
+      ent.appendChild(App.caja(r.entregables.map(function (x) {
+        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0),
+          alTocar: function () { api.get('/api/biblioteca/entregable', { agente: a.id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
+      })));
+    }).catch(function () { App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer los entregables.')); });
   }
 
   /* ---------------- tareas programadas ---------------- */
@@ -1449,13 +1409,13 @@
   /* estado en una insignia, y qué es lo que hay que hacer: reintentar, ver el pedido de permiso o nada */
   function estadoTarea(t, activa, hecha) {
     var u = t.ultima;
-    if (t.corriendo) return { ins: h('span.insignia.aviso', 'Corriendo…'), texto: 'Corriendo ahora' };
-    if (u && u.estado === 'esperando_permiso') return { ins: h('span.insignia.aviso', 'Espera tu permiso'), verPedido: true, texto: 'Frenó: necesita tu permiso para seguir' };
-    if (hecha) return { ins: h('span.insignia.ok', 'Hecha') };
-    if (!activa) return { ins: h('span.insignia', 'En pausa') };
-    if (u && u.estado === 'error') return { ins: h('span.insignia.error', 'Falló'), reintentar: true, texto: 'La última vez falló' + (u.error ? ': ' + u.error : '.') };
-    if (!u) return { ins: h('span.insignia', 'Todavía no corrió') };
-    return { ins: h('span.insignia.ok', 'Funcionó') };
+    if (t.corriendo) return { ins: App.estado('trabajando'), texto: 'Trabajando ahora' };
+    if (u && u.estado === 'esperando_permiso') return { ins: App.estado('te_espera'), verPedido: true, texto: 'Frenó: necesita tu permiso para seguir' };
+    if (hecha) return { ins: App.estado('listo') };
+    if (!activa) return { ins: App.estado('en_pausa') };
+    if (u && u.estado === 'error') return { ins: App.estado('fallo'), reintentar: true, texto: 'La última vez falló' + (u.error ? ': ' + u.error : '.') };
+    if (!u) return { ins: App.estado('por_empezar') };
+    return { ins: App.estado('listo') };
   }
   /* una sola vez: en qué quedó */
   function estadoUnica(t, activa, hecha) {
@@ -1513,7 +1473,7 @@
   }
   var tareaFoco = null;   // la tarea a destacar al abrir la pestaña Tareas (se llegó tocándola en otro lado)
   function pintarTareas(a, cuerpo, pie) {
-    var cont = h('div', { style: { padding: '14px' } }, App.cargando('Trayendo las tareas…'));
+    var cont = h('div.cuerpo-panel', App.cargando('Trayendo las tareas…'));
     cuerpo.appendChild(cont);
     var id = a.id;
     var foco = tareaFoco; tareaFoco = null;
@@ -1526,24 +1486,25 @@
         listar(mias);
         // mientras una corre, se vuelve a mirar cada 3 s
         if (mias.some(function (t) { return t.corriendo; })) sondeoTareas = setTimeout(function () { if (vigente()) cargar(); }, 3000);
-      }).catch(function (e) { if (vigente()) App.vaciar(cont).appendChild(h('div.vacio', e.message)); });
+      }).catch(function (e) { if (vigente()) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
     }
     var verAyuda = false;
     function listar(ts) {
       App.vaciar(cont);
       if (!ts.length) {
-        cont.appendChild(App.vacio('reloj', 'Todavía no hay tareas', 'Programá algo que ' + a.nombre + ' haga solo: un informe cada mañana (se repite) o un encargo de una sola vez, con su entrega. ' + CUANDO_CORREN));
+        cont.appendChild(App.vacio('reloj', 'Todavía no hay tareas', 'Programá algo que ' + a.nombre + ' haga solo: un informe cada mañana (se repite) o un encargo de una sola vez, con su entrega.',
+          [h('button.btn', { onclick: function () { hojaTarea(a, null, cargar); } }, 'Nueva tarea')]));
         return;
       }
       // las de una sola vez ya hechas van al final
       var ordenadas = ts.slice().sort(function (x, y) { return (x.hecha ? 1 : 0) - (y.hecha ? 1 : 0); });
       /* la explicación de cuándo corren, detrás de un «?»: no tapa la lista */
-      var ayuda = h('div.seccion-ayuda' + (verAyuda ? '' : '.oculto'), CUANDO_CORREN);
+      var ayuda = h('div.ayuda' + (verAyuda ? '' : '.oculto'), CUANDO_CORREN);
       var q = h('button.btn.fantasma.icono.chico.ayuda-q', { title: 'Cuándo corren las tareas', 'aria-label': 'Cuándo corren las tareas', 'aria-expanded': String(verAyuda), onclick: function () {
         verAyuda = !verAyuda; ayuda.classList.toggle('oculto', !verAyuda); q.setAttribute('aria-expanded', String(verAyuda));
       } }, '?');
       var filas = ordenadas.map(fila);
-      cont.appendChild(App.seccion('Tareas programadas', [ayuda].concat(filas), { cuenta: String(ts.length), accion: q }));
+      cont.appendChild(App.seccion('Tareas programadas', [ayuda, App.caja(filas)], { cuenta: String(ts.length), accion: q }));
       if (foco) {
         var el = cont.querySelector('.tarea-item[data-tarea="' + (window.CSS && CSS.escape ? CSS.escape(foco) : foco) + '"]');
         if (el) { el.classList.add('foco'); setTimeout(function () { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 50); }
@@ -1569,12 +1530,17 @@
         if (abiertoHist) cargarHistorial(a, t, historial, null, { pie: h('button.corr-todas', { type: 'button', onclick: verHistorial }, 'Ver menos') });
       }
       function editar() { hojaTarea(a, t, cargar); }
-      var linea1 = d.cuando + (d.modelo ? ' · ' + d.modelo : '');
-      var filaDec = App.filaDecision({
-        marca: 'reloj', titulo: t.nombre, alTocar: editar, estado: d.est.ins, principal: botonPrincipal(t, d, cargar),
-        sub: [h('div', linea1), h('div', d.proxima), d.ultima ? h('div', d.ultima) : null],
+      /* una sola línea: cuándo corre y la próxima; a la derecha una sola cosa: el botón si hay algo para hacer (ver el
+         pedido, reintentar, mirarla en vivo) o, si no, la insignia. «Probar ahora» y lo demás, en «⋯» */
+      var urge = d.est.verPedido || d.est.reintentar || t.corriendo;
+      var correr = urge ? null : botonPrincipal(t, d, cargar);
+      var filaT = App.fila({
+        marca: 'reloj', titulo: t.nombre, alTocar: editar, estado: urge ? null : d.est.ins, principal: urge ? botonPrincipal(t, d, cargar) : null,
+        sub: d.cuando + (d.proxima ? ' · ' + d.proxima : ''), title: [d.cuando, d.modelo, d.proxima, d.ultima].filter(Boolean).join(' · '),
+        notaMas: [d.modelo, d.ultima].filter(Boolean).join(' · ') || null,
         mas: [
           { texto: 'Editar', icono: 'lapiz', accion: editar },
+          correr ? { texto: correr.textContent, icono: 'flecha', accion: function () { correr.click(); } } : null,
           hecha ? null : { texto: activa ? 'Pausar' : 'Reanudar', accion: function () {
             api.patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
               App.guardado(activa ? 'Tarea en pausa.' : 'Tarea reanudada.', function () {
@@ -1590,14 +1556,14 @@
               if (!si) return;
               api.del('/api/tareas/' + encodeURIComponent(t.id)).then(function () { App.aviso('Tarea borrada.'); cargar(); }).catch(App.fallo);
             });
-          } }]
+          } }].filter(Boolean)
       });
-      return h('div.tarea-item' + (activa ? '' : '.pausada'), { 'data-tarea': t.id }, filaDec,
+      return h('div.tarea-item', { 'data-tarea': t.id }, filaT,
         t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null, corridas, historial);
     }
 
     cargar();
-    App.add(pie, App.acciones(null, h('button.btn.primario.solo-compu', { onclick: function () { hojaTarea(a, null, cargar); } }, 'Nueva tarea')));
+    App.add(pie, App.acciones(null, h('button.btn.primario', { onclick: function () { hojaTarea(a, null, cargar); } }, 'Nueva tarea')));
   }
 
   /* Una tarea sola, en una hoja (bocetos/ficha-tarea.html, propuesta B). Es lo que abre tocar una tarea desde la Bandeja
@@ -1698,7 +1664,7 @@
         var costoVez = mod.lastChild;
 
         /* el pedido de permiso, a la vista (un error se ve en «La última vez», con su texto) */
-        var aviso = d.est.verPedido ? h('div.ver-tarea-estado.aviso', d.est.texto) : null;
+        var aviso = d.est.verPedido ? App.avisoCaja('aviso', d.est.texto) : null;
 
         /* lo que le pide */
         var consigna = null;
@@ -1872,7 +1838,7 @@
     var elegido = a || (agentes.length === 1 ? agentes[0] : null);
     function nom() { return elegido ? elegido.nombre : 'el agente'; }
     function tituloHoja() { return t ? 'Editar tarea' : (elegido ? 'Nueva tarea de ' + elegido.nombre : 'Nueva tarea'); }
-    var hj = App.empujar(padre, { titulo: tituloHoja(), ancho: 540 });
+    var hj = App.empujar(padre, { titulo: tituloHoja(), ancho: 520 });
     var nombre = h('input.campo', { value: t ? t.nombre : (pre.nombre || ''), maxlength: 80, placeholder: 'Por ejemplo: Informe de la mañana', autofocus: true });
     var consigna = h('textarea.campo', { rows: 4, maxlength: 4000 });
     consigna.value = t ? t.consigna : (pre.consigna || '');
@@ -1883,7 +1849,6 @@
     function hoyISO() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
     /* día ISO (1 = lunes … 7 = domingo) de una fecha AAAA-MM-DD */
     function diaISO(f) { var p = f.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]).getDay(); return d === 0 ? 7 : d; }
-    function campo(etq, ayuda, control) { return h('div.fila-campo', h('label.etiqueta-campo', etq), ayuda || null, control); }
 
     var agenteEl = a ? null : App.elegir({ etiqueta: 'Para quién', valor: elegido ? elegido.id : null,
       opciones: agentes.map(function (x) { return { valor: x.id, titulo: x.nombre, retrato: x }; }),
@@ -1932,7 +1897,7 @@
     var zonaAbierta = !!(t && t.zona && t.zona !== zonaSistema());
     var activa = App.interruptor(t ? t.activa !== false : true, null, 'Activa');
     var err = h('div.error-txt');
-    var ayudaTipo = h('span'), ayudaConsigna = h('div.ayuda'), ayudaArchivos = h('div.ayuda');
+    var ayudaTipo = h('span'), ayudaConsigna = h('div.ayuda.antes'), ayudaArchivos = h('div.ayuda.antes');
     /* archivos: los que ya lleva la tarea (se pueden sacar) y los nuevos. Si se suelta uno sobre la hoja, «Más opciones»
        se abre para que se vea */
     var adj = App.Adjuntos({ texto: 'Adjuntar archivos', error: err, alCambiar: function () { abrirMas(true); } });
@@ -1945,7 +1910,6 @@
     }
     pintarGuardados();
 
-    var filaAgente = agenteEl ? campo('Para quién', null, agenteEl) : null;
     var zonaLink = h('span.ft-zona-link', ' Hora de ' + (zonaSistema() || 'tu compu') + ' · ',
       h('button.enlace', { type: 'button', onclick: function () { zonaAbierta = true; pintarTipo(); zona.focus(); } }, 'Otra zona horaria'));
     var notaHecha = h('span', 'Esta tarea ya se hizo. Si le cambiás la fecha o la hora, se vuelve a hacer (y deja otra entrega).');
@@ -1963,8 +1927,9 @@
     /* «Más opciones»: archivos, modelo y esfuerzo (y crearla en pausa). Arranca abierta si la tarea ya lleva algo de eso */
     var masAbierto = false;
     var masCuerpo = h('div.ft-mas-cuerpo',
-      campo('Archivos', ayudaArchivos, [guardados, h('div', adj.boton, adj.input), adj.lista]),
-      campo('Modelo y esfuerzo', h('div.ayuda', 'Por defecto, los del agente. Cambialos si esta tarea necesita más potencia (o menos gasto); vale solo para ella.'), cajaIA),
+      App.grupoForm([
+        [h('span.gf-tit', 'Archivos'), [ayudaArchivos, guardados, h('div', adj.boton, adj.input), adj.lista], { ancho: true }],
+        ['Modelo y esfuerzo', cajaIA, { ancho: true, ayuda: 'Por defecto, los del agente. Cambialos si esta tarea necesita más potencia (o menos gasto); vale solo para ella.' }]]),
       t ? null : filaActiva);
     var masFila = h('button.ft-mas-fila', { type: 'button', onclick: function () { abrirMas(!masAbierto); } },
       h('span.ft-mas-tit', 'Más opciones'), h('span.ft-mas-sub', 'Archivos, modelo y esfuerzo'), App.icono('flecha'));
@@ -1975,7 +1940,7 @@
     }
     abrirMas(!!(t && (((t.archivos || []).length) || (t.ia && Object.keys(t.ia).length))));
 
-    function ver(el, si) { if (el) el.style.display = si ? '' : 'none'; }
+    function ver(el, si) { if (el) el.classList.toggle('oculto', !si); }
     function pintarTipo() {
       var unaYa = unica && !t && ahora;
       ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.meses, !unica && frec === 'meses'); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
@@ -1990,22 +1955,22 @@
         ? 'Se hace en una conversación nueva y con sus permisos de siempre. Deja una entrega para revisar.'
         : 'Se le pide al agente en una conversación nueva cada vez, con sus permisos de siempre. Cada vez deja una entrega.';
       ayudaArchivos.textContent = 'Lo que ' + nom() + ' tiene que mirar cada vez que haga la tarea (fotos, documentos…).';
-      guardar.textContent = t ? 'Guardar cambios' : (unaYa ? 'Encargar ahora' : 'Crear tarea');
     }
 
     /* salió de una charla: con quién, y un botón para volver a ella */
-    var filaCharla = t && t.charla && t.origen && t.origen.chat ? h('div.ct-de-charla', App.icono('charla'),
-      h('span', 'Salió de una charla con ', h('b', t.charla.nombre)),
-      h('button.btn.chico.fantasma', { type: 'button', onclick: function () { hj.cerrar(); App.Agente.abrirSesion(t.charla.agente, t.origen.chat); } }, 'Ver la charla')) : null;
+    var filaCharla = t && t.charla && t.origen && t.origen.chat ? App.avisoCaja('info', ['Salió de una charla con ', h('b', t.charla.nombre), '.'], { icono: 'charla',
+      acciones: [h('button.btn.chico', { type: 'button', onclick: function () { hj.cerrar(); App.Agente.abrirSesion(t.charla.agente, t.origen.chat); } }, 'Ver la charla')] }) : null;
     /* una tarea nueva también se le puede pedir a la secretaría (docs/plan-secretaria-creadora.md) */
     if (!t && App.pistaSecretaria) App.add(hj.cuerpo, App.pistaSecretaria('Decile qué querés que se haga y cuándo.', hj.cerrar));
     hj.el.classList.add('hoja-tarea');
+    /* un solo sistema (App.grupoForm): qué y para quién en una caja, cuándo en otra; archivos y modelo en «Más opciones» */
     App.add(hj.cuerpo,
       filaCharla,
-      filaAgente,
-      campo('Nombre', null, nombre),
-      campo('Consigna', ayudaConsigna, consigna),
-      h('div.fila-campo.ft-cuando-campo', h('label.etiqueta-campo', 'Cuándo'), cajaCuando),
+      App.grupoForm([
+        agenteEl ? ['Para quién', agenteEl, { ancho: true }] : null,
+        ['Nombre', nombre, { ancho: true }],
+        [h('span.gf-tit', 'Consigna'), [ayudaConsigna, consigna], { ancho: true }]].filter(Boolean)),
+      App.seccion('Cuándo', cajaCuando),
       h('div.ft-mas', masFila, masCuerpo),
       err);
     var guardar = h('button.btn.primario', { onclick: function () {
@@ -2058,7 +2023,7 @@
         if (cuerpo.ahora && App.Actividad) setTimeout(App.Actividad.ya, 300);
         if (alGuardar) alGuardar();
       }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
-    } }, t ? 'Guardar cambios' : 'Crear tarea');
+    } }, t ? 'Guardar' : 'Crear tarea');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
     pintarTipo();
   }
