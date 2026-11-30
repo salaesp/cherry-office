@@ -1,5 +1,8 @@
 # Estilo Apple: estructura y flujos de macOS e iOS
 
+> **Nota (nov. 2026):** [`docs/diseno-unificado.md`](diseno-unificado.md) reemplaza a este documento donde se contradigan
+> (reglas de «menos por pantalla», medidas, cinco estados, nombres y piezas canónicas).
+
 Barrido de toda la interfaz (compu y celular), noviembre 2026. La idea no es copiar a Apple pieza por pieza, sino tomar
 **cómo arma la experiencia** (navegación, jerarquía, cómo se elige, cómo se confirma) y dejar lo que hace reconocible a
 la Oficina.
