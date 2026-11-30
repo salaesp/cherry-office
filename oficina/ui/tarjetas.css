@@ -239,3 +239,5 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
   /* con una charla abierta también se puede grabar desde la barra: la franja se tiene que ver */
   .modo-movil .app.con-detalle .mic-sec { display: flex; }
 }
+/* sin agente que atienda la secretaría: un «?» en lugar de la cara */
+.mic-sec-cara.sin-cara { display: grid; place-items: center; color: var(--suave); }

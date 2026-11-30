@@ -106,3 +106,6 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 .ctx-c-skills { background: var(--suave); }
 .ctx-c-otros { background: var(--linea-fuerte); }
 .ctx-c-total { background: var(--tenue); }
+/* compartir desde otra app (compartir.js): lo que llegó, el mensaje y a quién mandarlo, 24 entre bloques */
+.comp-cuerpo { display: flex; flex-direction: column; gap: 24px; }
+.comp-cuerpo > .seccion-ui, .comp-cuerpo > .grupo-form-caja { margin: 0; }

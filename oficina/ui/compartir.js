@@ -60,7 +60,7 @@ App.Compartir = (function () {
 
   function hoja(c) {
     var archivos = archivosDe(c), texto = textoDe(c), urls = [];
-    var hj = App.hoja({ titulo: 'Compartir con la oficina', ancho: 480, alCerrar: function () { urls.forEach(function (u) { URL.revokeObjectURL(u); }); } });
+    var hj = App.hoja({ titulo: 'Compartir con la oficina', ancho: 420, alCerrar: function () { urls.forEach(function (u) { URL.revokeObjectURL(u); }); } });
     var err = h('div.error-txt');
     /* qué llegó */
     var vista = h('div.comp-vista');
@@ -69,14 +69,14 @@ App.Compartir = (function () {
       if (/^image\//.test(f.type)) { var u = URL.createObjectURL(f); urls.push(u); mini = h('img', { src: u, alt: '' }); }
       vista.appendChild(h('div.adjunto', mini || App.icono('clip'), h('span', f.name), h('small', App.tam ? App.tam(f.size) : '')));
     });
-    var campo = h('textarea.campo', { rows: 3, placeholder: archivos.length ? 'Agregá qué querés que haga con esto (opcional)' : 'Lo que compartiste', value: texto });
+    var campo = h('textarea.campo', { rows: 3, placeholder: archivos.length ? 'Por ejemplo: resumilo en tres puntos' : 'Lo que compartiste', value: texto });
 
     /* a quién: la secretaría primero, después el resto */
     var sec = App.E.oficina.secretaria && App.E.oficina.secretaria.agente;
     var agentes = (App.E.oficina.agentes || []).slice().sort(function (x, y) { return (y.id === sec) - (x.id === sec); });
-    var personas = h('div.comp-personas', agentes.map(function (a) {
-      return h('button.comp-persona', { type: 'button', onclick: function () { mandar(a.id); } },
-        App.retratoImg(a, 'retrato', 64), h('b', a.nombre), h('small', a.id === sec ? 'Secretaría' : (a.rol || '')));
+    /* a quién mandarlo: una fila por persona en una caja (tocarla abre su charla con esto listo para mandar) */
+    var personas = App.caja(agentes.map(function (a) {
+      return App.fila({ marca: a, titulo: a.nombre, sub: a.id === sec ? 'Secretaría' : (a.rol || ''), alTocar: function () { mandar(a.id); } });
     }));
     function mandar(id) {
       App.Nav.ir('#/equipo/' + encodeURIComponent(id));
@@ -102,12 +102,12 @@ App.Compartir = (function () {
       });
     } }, App.icono('libro'), paraBib.length === archivos.length ? 'Guardar en la biblioteca' : 'Guardar en la biblioteca (' + paraBib.length + ' de ' + archivos.length + ')') : null;
 
-    App.add(hj.cuerpo,
+    App.add(hj.cuerpo, h('div.comp-cuerpo',
       archivos.length ? vista : null,
-      campo,
-      agentes.length ? h('div.etiqueta-campo', { style: { marginTop: '14px' } }, 'Mandárselo a…') : h('p.ayuda', 'Todavía no hay nadie en la oficina.'),
-      personas, err);
-    App.add(hj.pie, App.boton.cancelar(hj, 'Descartar', function () { borrar(); hj.cerrar(); }), h('span', { style: { flex: 1 } }), btnBib);
+      App.grupoForm([[archivos.length ? 'Qué querés que haga' : 'Lo que compartiste', campo, { ancho: true, opcional: !!archivos.length }]]),
+      agentes.length ? App.seccion('Mandárselo a…', personas) : App.vacio('personas', 'Todavía no hay nadie en la oficina', 'Contratá a alguien para mandarle lo que compartas.'),
+      err));
+    App.add(hj.pie, App.acciones([App.boton.cancelar(hj, 'Descartar', function () { borrar(); hj.cerrar(); })], btnBib));
   }
 
   return { abrir: abrir };

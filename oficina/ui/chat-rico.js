@@ -118,14 +118,15 @@
       hj.cuerpo.appendChild(verCodigo ? h('pre.artefacto-codigo', codigo) : iframe(tipo, vista));
       alternar.textContent = verCodigo ? 'Ver vista' : 'Ver código';
     }
-    var alternar = h('button.btn.izq', { onclick: function () { verCodigo = !verCodigo; pintar(); } });
-    App.add(hj.pie, alternar,
-      tipo === 'mermaid' ? h('span.ayuda', { style: { flex: 1 } }, 'El diagrama se dibuja con mermaid (necesita internet).') : null,
-      h('button.btn', { onclick: function () { pintar(); } }, App.icono('recargar'), 'Recargar'),
-      h('button.btn', { onclick: function () { copiar(codigo); } }, 'Copiar'),
+    var alternar = h('button.btn', { onclick: function () { verCodigo = !verCodigo; pintar(); } });
+    /* a la vista: ver el código, descargar y cerrar; recargar, copiar y abrir con otra app, en «⋯» */
+    App.add(hj.pie, App.acciones([alternar], [
       App.botonDescargar({ nombre: op.nombre || nombreDe(tipo, op.titulo || tituloDe(tipo, codigo)), rel: op.rel, texto: codigo, mime: MIME[tipo] }),
-      App.nativo.hay && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
-      App.boton.listo(hj, 'Cerrar'));
+      App.boton.listo(hj, 'Cerrar')], { mas: [
+        { texto: 'Recargar', icono: 'recargar', accion: function () { pintar(); } },
+        { texto: 'Copiar', icono: 'copiar', accion: function () { copiar(codigo); } },
+        App.nativo.hay && op.ruta ? { texto: 'Abrir con otra app', icono: 'abrir', accion: function () { App.nativo.abrir(op.ruta); } } : null].filter(Boolean),
+      nota: tipo === 'mermaid' ? 'El diagrama se dibuja con mermaid (necesita internet).' : null }));
     pintar();
     return hj;
   }
