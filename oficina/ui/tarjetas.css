@@ -96,7 +96,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .grab-tiempo { font-variant-numeric: tabular-nums; color: var(--texto); font-weight: 600; }
 .grab-trans { display: inline-flex; align-items: center; gap: 8px; }
 .grab-tiempo { flex: none; }
-.grab-mic { color: var(--peligro); display: grid; place-items: center; flex: none; animation: grab-latido 1.2s ease-in-out infinite; }
+.grab-mic { color: var(--peligro); display: grid; place-items: center; flex: none; animation: latir 1.2s ease-in-out infinite; }
 .grab-mic svg { width: 18px; height: 18px; }
 .grab-onda { flex: 1; min-width: 30px; height: 28px; display: block; }
 .grab-cancelar svg { display: none; }
@@ -110,9 +110,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
   .grab-lbl { display: none; }
   .grab-cancelar svg { display: block; }
 }
-@keyframes grab-latido { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .grab-mic { animation: none; } }
-.redactar .btn-mic { flex: none; }
 
 /* micrófono flotante de la secretaría */
 .mic-sec { position: fixed; right: 18px; bottom: 18px; z-index: var(--z-cajon); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
@@ -139,7 +137,6 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
   .mic-sec-boton .mic-sec-ico { width: 44px; height: 44px; }
   .app.con-detalle .mic-sec { display: none; }
   /* con un aviso abajo («Sofía te respondió»), el botón sube para no taparlo */
-  .app:has(.avisos-banner:not(.oculto)) .mic-sec { bottom: calc(var(--alto-pestanas) + 78px); }
 }
 
 /* lo que espera a la persona en una charla (agente.js; bocetos/charla-con-todo.html): todo queda en la charla y, junto

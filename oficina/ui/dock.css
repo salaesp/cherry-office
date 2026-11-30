@@ -51,8 +51,6 @@
 
   /* lo que flotaba abajo al centro sube arriba del dock */
   html:not(.modo-movil) .tostadas { bottom: calc(var(--dock-v) + 8px); }
-  html:not(.modo-movil) .avisos-banner { bottom: calc(var(--dock-v) + 12px); }
-  html:not(.modo-movil) .app.en-seccion .avisos-banner { bottom: calc(var(--dock-v) + 12px); right: calc(20px + var(--hoy-v, 0px)); }
 
   /* ---------------- la ventana le deja lugar al dock y a Hoy ---------------- */
   html:not(.modo-movil) .app.en-seccion .ventana { bottom: var(--dock-v); max-width: calc(100% - var(--hoy-v, 0px)); }
@@ -171,7 +169,7 @@
   .modo-movil .hoy-pildora:active { background: var(--panel-2); }
   /* con algo abierto (una charla, una entrega) o escribiendo, no tapa */
   .modo-movil .app.con-detalle .hoy-pildora, .modo-movil .app:has(.redactar textarea:focus) .hoy-pildora { display: none; }
-  .hoy-pildora .hoy-vivo { margin: 0; animation: hoy-titila 1.6s ease-in-out infinite; }
+  .hoy-pildora .hoy-vivo { margin: 0; animation: latir 1.6s ease-in-out infinite; }
   .hoy-pil-caras { display: flex; flex: none; }
   .hoy-pil-caras .hoy-cara { width: 22px; height: 22px; box-shadow: 0 0 0 2px var(--panel); }
   .hoy-pil-caras .hoy-cara + .hoy-cara { margin-left: -7px; }
@@ -192,7 +190,6 @@
   .hoja-hoy .hoy-txt small { font-size: 13px; }
   .hoja-hoy .hoy-enlaces { flex-direction: row; justify-content: space-between; padding: 16px 4px 4px; font-size: 13px; }
 }
-@keyframes hoy-titila { 50% { opacity: .35; } }
 @keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } .hoy-escudo, .hoy-col.abriendo, .hoy-col.cerrando { animation: none; } }

@@ -7,7 +7,6 @@
 
 /* pestaña Permisos: el panel es angosto, así que cada ajuste va con el control debajo del título */
 .perm .ajuste { grid-template-columns: minmax(0, 1fr); }
-.perm .resumen-ui { margin-top: 0; }
 
 /* perfil y contratar: grupos del formulario */
 .ficha-grupo { margin-bottom: 18px; }

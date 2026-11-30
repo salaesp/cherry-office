@@ -6,9 +6,6 @@
 .bandeja-pie .enlace { color: var(--suave); }
 .bandeja-pie .enlace:hover { color: var(--texto); }
 .parte-sec { padding: 0 14px; margin-top: 14px; }
-.parte-ico { display: flex; align-items: center; justify-content: center; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); }
-.parte-ico.aviso { color: var(--aviso); }
-.parte-vos { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: var(--acento); color: var(--sobre-acento); }
 .parte-narrado { padding: 12px 14px 0; }
 .parte-pedir { padding: 12px 14px 0; }
 .parte-mas { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding: 4px 10px 0; }
@@ -18,16 +15,10 @@
 .parte-fila.quieta { cursor: default; }
 .parte-fila.quieta:hover { background: none; }
 .parte-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: var(--r-control); }
-.parte-txt { flex: 1; min-width: 0; }
-.parte-tit { font-weight: 500; overflow-wrap: anywhere; }
-.parte-sub { font-size: 12px; color: var(--suave); }
-.parte-lista { margin: 0; padding-left: 16px; }
 .parte-sec .btn.chico { margin-top: 6px; }
 
 /* Tareas (panel global, tareas.js): filas del parte con botones a la derecha */
 .tarea-fila .insignia .giro { width: 10px; height: 10px; margin-right: 4px; }
-.tarea-acciones { display: flex; gap: 4px; flex: none; }
-.parte-sec .tarea-acciones .btn.chico { margin-top: 0; }
 
 /* reglas */
 .regla-fila { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
@@ -36,10 +27,6 @@
 .regla-cita { font-size: 12px; color: var(--tenue); margin-top: 3px; overflow-wrap: anywhere; }
 
 /* conectores */
-.cx-serv { border: 1px solid var(--linea); border-radius: var(--r-control); padding: 10px 12px; margin-bottom: 10px; background: var(--panel); }
-.cx-serv.no { opacity: .6; }
-.cx-serv-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
-.cx-serv-cab .ayuda { margin: 0; font-weight: 400; }
 .cx-herr { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 .cx-herr span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--suave); }
 .cx-tabla-caja { overflow-x: auto; border: 1px solid var(--linea); border-radius: var(--r-control); }
@@ -56,13 +43,6 @@
 
 /* pestaña Permisos del agente */
 .perm { padding: 14px; }
-.perm-rutas { display: grid; gap: 4px; }
-.perm-rutas div { font: 12px ui-monospace, Menlo, monospace; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-control); padding: 4px 8px; overflow-wrap: anywhere; }
-.perm-lista .fila-ed { margin-bottom: 6px; }
-.perm-srv { border: 1px solid var(--linea); border-radius: var(--r-control); padding: 8px 10px; margin-bottom: 8px; }
-.perm-srv.no { opacity: .6; }
-.perm-checks { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-.perm-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .insignia.coord { color: var(--acento); border-color: var(--acento); }
 
 /* entregables: flujo y acción */
