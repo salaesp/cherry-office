@@ -59,8 +59,10 @@ function iaPedida(v: unknown): Partial<PreferenciasIA> {
 
 /** `alAbrir`: ganchos al abrir una oficina (reclamar chats de Próspera, escanear vínculos), se suman al portar esos módulos.
  *  `ocupada`: si hay agentes trabajando en esa oficina (no se puede borrar mientras tanto). */
-export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear = [], ocupada = () => false }: {
-  config: Config; oficinas: Oficinas; claude: InfoClaude; alAbrir?: ((a: OficinaActiva) => Promise<void>)[]
+export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear = [], ocupada = () => false, loginWeb = false }: {
+  config: Config; oficinas: Oficinas; claude: InfoClaude;
+  /** Solo en Docker (HQ_DOCKER=1): la interfaz puede iniciar sesión en Claude desde la web (login-claude.ts). */
+  loginWeb?: boolean; alAbrir?: ((a: OficinaActiva) => Promise<void>)[]
   alCrear?: ((a: OficinaActiva, pedido: Obj) => OficinaActiva | undefined)[]
   ocupada?: (carpeta: string) => boolean
 }): RutaNucleo {
@@ -71,7 +73,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
     return {
       app: 'prospera-hq', version: config.version, claude: bin !== undefined,
       agentes: (act?.oficina.agentes.map((x) => x.id) ?? []).sort(), auth: a,
-      claudePath: bin ?? null, oficina: act ? act.resumen : null,
+      claudePath: bin ?? null, ...(loginWeb ? { login_web: true } : {}), oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,
       conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24',
       modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo,

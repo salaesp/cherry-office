@@ -18,6 +18,7 @@ RUN cd backend && npx tsc
 RUN mkdir -p /datos && chown node:node /datos
 USER node
 ENV HOME=/datos/home \
+    HQ_DOCKER=1 \
     HQ_BIND=0.0.0.0 \
     PORT=8765 \
     NODE_ENV=production

@@ -23,12 +23,12 @@ let b: Backend | undefined
 const setDir = (d: string) => { dir = d }
 afterEach(async () => { await b?.shutdown(); b = undefined; if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = undefined; delete process.env.FAKE_SESION })
 
-function arrancar(): Backend {
+function arrancar(docker = true): Backend {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'login-claude-'))
   setDir(dir)
   const bin = path.join(dir, 'claude.cjs')
   fs.writeFileSync(bin, guion)
-  const env = { ...process.env, HOME: dir, HQ_HOME: dir, HQ_DATA_DIR: path.join(dir, 'datos'), HQ_OFICINAS_DIR: path.join(dir, 'of'), HQ_PROGRAMADOR: '0', HQ_MEMORIA: '0', FAKE_SESION: path.join(dir, 'sesion') } as NodeJS.ProcessEnv
+  const env = { ...process.env, HOME: dir, HQ_HOME: dir, HQ_DATA_DIR: path.join(dir, 'datos'), HQ_OFICINAS_DIR: path.join(dir, 'of'), HQ_PROGRAMADOR: '0', HQ_MEMORIA: '0', FAKE_SESION: path.join(dir, 'sesion'), ...(docker ? { HQ_DOCKER: '1' } : {}) } as NodeJS.ProcessEnv
   process.env.FAKE_SESION = path.join(dir, 'sesion') // authStatus lanza claude con process.env
   fs.mkdirSync(path.join(dir, 'datos'), { recursive: true })
   b = createBackend({ config: Config.load(dir, env), claudePath: bin, env })
@@ -70,6 +70,17 @@ describe('login de Claude desde la web', () => {
     expect(e.error).toMatch(/no aceptó el código/)
     await llamar('POST', '/api/claude/login')
     await hasta('esperando_codigo')
+  })
+
+  test('fuera de Docker no existe: ni la ruta ni el aviso a la interfaz', async () => {
+    arrancar(false)
+    expect((await llamar('POST', '/api/claude/login')).status).toBe(404)
+    expect('login_web' in (await llamar('GET', '/api/estado')).obj).toBe(false) // /api/estado idéntico al de siempre
+  })
+
+  test('en Docker la interfaz se entera con login_web', async () => {
+    arrancar()
+    expect((await llamar('GET', '/api/estado')).obj.login_web).toBe(true)
   })
 
   test('valida el código y que haya un login esperando', async () => {

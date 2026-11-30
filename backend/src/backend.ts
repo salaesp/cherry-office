@@ -84,7 +84,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
 
   router.explorador = new ExploradorRouter(config, oficinas, log)
   router.registrarExtra(new TrabajoRouter(oficinas, log))
-  router.nucleo.push(rutasOficinas({ config, oficinas, claude: infoClaude(runner), alAbrir: s.alAbrir, alCrear: s.alCrear, ocupada: (c) => motor.actividad.vista(c).size > 0 }))
+  router.nucleo.push(rutasOficinas({ config, oficinas, claude: infoClaude(runner), loginWeb: env.HQ_DOCKER === '1', alAbrir: s.alAbrir, alCrear: s.alCrear, ocupada: (c) => motor.actividad.vista(c).size > 0 }))
   router.nucleo.push(rutasDepartamentos({ oficinas }))
   router.nucleo.push(rutasChat({
     config, store, runner, motor, oficinas, avisos, entregas, log,
