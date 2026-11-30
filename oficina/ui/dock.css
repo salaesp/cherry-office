@@ -208,7 +208,7 @@
 
 /* ---------------- la Bandeja (parte.js) ---------------- */
 .bandeja-pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 0 4px; font-size: var(--letra-bajada); }
-.bandeja-pie .enlace { color: var(--suave); text-align: left; }
+.bandeja-pie .enlace { color: var(--suave); text-align: left; white-space: normal; min-width: 0; max-width: 100%; }
 .bandeja-pie .enlace:hover { color: var(--texto); }
 
 /* ---------------- uso de Claude (uso.js): en el celular, una hoja como los demás menús ---------------- */
