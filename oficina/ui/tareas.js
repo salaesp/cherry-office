@@ -74,9 +74,6 @@ App.Tareas = (function () {
   }
 
   /* ---------------- corridas: su charla a un toque (bocetos/charla-de-tarea.html) ---------------- */
-  function puntoEstado(estado) {
-    return h('span.corr-pt.' + (estado === 'ok' ? 'ok' : estado === 'error' ? 'error' : estado === 'corriendo' ? 'vivo' : 'aviso'));
-  }
   /* lo que respondió (o el error) en un renglón, sin marcas de markdown; `resumen` ya viene así de /api/tareas */
   function resumenDe(e) {
     if (e.resumen != null) return e.resumen;
@@ -91,20 +88,19 @@ App.Tareas = (function () {
     if (e.sid) App.Agente.abrirSesion(agente, e.sid);
   }
   function sePuedeIr(e) { return !!e.sid || e.estado === 'esperando_permiso'; }
-  function textoIr(e) { return e.estado === 'esperando_permiso' ? 'Ver pedido' : e.estado === 'corriendo' ? 'En vivo' : 'Charla'; }
-  /* una corrida como renglón: punto · cuándo · el comienzo de lo que respondió · «Charla ›». Todo el renglón abre su charla.
+  function textoIr(e) { return e.estado === 'esperando_permiso' ? 'Ver el pedido de permiso' : e.estado === 'corriendo' ? 'Mirarla en vivo' : 'Abrir la charla de esta corrida'; }
+  /* una corrida como fila compacta (App.fila, va en una caja o debajo de su tarea): cuándo · el comienzo de lo que respondió
+     y, a la derecha, la insignia si no salió bien (o sigue) o la flecha si solo se abre. Toda la fila abre su charla.
      op: {tid, antes, unica (para «a mano» o «prueba»)} */
   function renglonCorrida(agente, e, op) {
     op = op || {};
     var res = e.estado === 'esperando_permiso' ? 'Frenó: necesita tu permiso' : e.estado === 'corriendo' ? 'Trabajando…' : (resumenDe(e) || '(sin respuesta)');
     var costo = typeof e.costo === 'number' && e.costo > 0 ? ' · ≈ US$ ' + e.costo.toFixed(2) : '';
     var puede = sePuedeIr(e);
-    return h('button.corr-fila', { type: 'button', disabled: !puede, title: (puede ? (e.estado === 'esperando_permiso' ? 'Ver el pedido de permiso' : 'Abrir la charla de esta corrida') : res) + costo,
-      onclick: function (ev) { ev.stopPropagation(); irACorrida(agente, e, op.tid, op.antes); } },
-      puntoEstado(e.estado),
-      h('span.corr-cuando', cuando(e.inicio) + (e.manual ? (op.unica ? ' · a mano' : ' · prueba') : '')),
-      h('span.corr-res', res),
-      puede ? h('span.corr-ir', textoIr(e), App.icono('flecha')) : null);
+    return App.fila({ cmp: true, clase: 'corr-fila', titulo: cuando(e.inicio) + (e.manual ? (op.unica ? ' · a mano' : ' · prueba') : ''), sub: res,
+      estado: e.estado === 'ok' ? null : App.estado(e.estado === 'error' ? 'fallo' : e.estado),
+      title: (puede ? textoIr(e) : res) + costo,
+      alTocar: puede ? function () { irACorrida(agente, e, op.tid, op.antes); } : null });
   }
   /* ---------------- filas ---------------- */
   /* abrir una tarea: en el celular, la tarea sola en su hoja (como desde la Bandeja); en la compu, la ficha del agente con
@@ -232,5 +228,5 @@ App.Tareas = (function () {
 
   return { abrir: abrir, vigilar: vigilar, insignia: insignia, flujosTocan: flujosTocan, grupo: grupo, instante: instante,
     detalle: detalle, cadencia: cadencia, cuando: cuando, cuandoCorto: cuandoCorto, fila: fila, nueva: nueva, acciones: acciones, insigniaEstado: insigniaEstado, abrirFicha: abrirFicha,
-    renglonCorrida: renglonCorrida, irACorrida: irACorrida, puntoEstado: puntoEstado, resumenDe: resumenDe, sePuedeIr: sePuedeIr };
+    renglonCorrida: renglonCorrida, irACorrida: irACorrida, resumenDe: resumenDe, sePuedeIr: sePuedeIr };
 })();
