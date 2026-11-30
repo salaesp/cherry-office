@@ -153,13 +153,13 @@ App.Permisos = (function () {
     return el;
   }
   function avisoAutomatico() {
-    return h('div.modo-aviso',
+    return App.avisoCaja('aviso', [
       h('b', 'En automático tené en cuenta que:'),
       h('ul',
         h('li', 'Un agente puede escribir archivos de la oficina fuera de su carpeta si a Claude le parece razonable para la tarea.'),
         h('li', 'Las tareas programadas avanzan solas, sin esperarte, salvo en lo que Claude frene.'),
         h('li', 'Cada acción pasa por una revisión extra de Claude: suma un poco de costo y de tiempo.'),
-        h('li', 'Lo que sale de la oficina (mandar un mail, publicar, gastar) sigue siendo una propuesta que aprobás vos.')));
+        h('li', 'Lo que sale de la oficina (mandar un mail, publicar, gastar) sigue siendo una propuesta que aprobás vos.'))]);
   }
   /* La nota corta de abajo de las opciones, con «Más información» que despliega en el lugar el detalle de siempre: qué
      hacen los agentes en tu compu y las advertencias del modo automático. `antes`: texto que va adelante (Ajustes). */
@@ -181,7 +181,7 @@ App.Permisos = (function () {
      después se cambia desde Ajustes, adentro de la sección (pintarModo). */
   function elegirModo(actual, primeraVez, alGuardar) {
     var elegido = actual || 'auto';
-    var hj = App.hoja({ titulo: primeraVez ? 'Antes de empezar' : 'Permisos de los agentes', ancho: 440, modal: !!primeraVez, clase: 'hoja-modo' });
+    var hj = App.hoja({ titulo: primeraVez ? 'Antes de empezar' : 'Permisos de los agentes', ancho: 420, modal: !!primeraVez, clase: 'hoja-modo' });
     var err = h('div.error-txt');
     App.add(hj.cuerpo,
       h('div.modo-preg', PREGUNTA),

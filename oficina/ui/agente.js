@@ -418,7 +418,7 @@
       pie.appendChild(pop);
       document.addEventListener('mousedown', fuera, true); document.addEventListener('keydown', tecla, true);
     } else {
-      var hj = App.hoja({ titulo: '', sinPie: true, alCerrar: function () { if (listaEsp === e) { listaEsp = null; actualizarAvisos(id); } } });
+      var hj = App.hoja({ titulo: '', ancho: 420, sinPie: true, alCerrar: function () { if (listaEsp === e) { listaEsp = null; actualizarAvisos(id); } } });
       hj.cuerpo.appendChild(cuerpo);
       e.tit = { set textContent(t) { hj.titulo(t); } };
       e.cerrar = function () { if (listaEsp === e) { listaEsp = null; hj.cerrar(); actualizarAvisos(id); } };

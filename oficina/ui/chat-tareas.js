@@ -17,7 +17,7 @@ App.ChatTareas = (function () {
   function abrir(a, sid) {
     if (!sid) { App.aviso('Charlá primero con ' + a.nombre + ': después se pueden sacar tareas de la charla.'); return; }
     if (leyendo[sid]) return;
-    var hj = App.hoja({ titulo: 'Tareas de esta charla', ancho: 620, alCerrar: function () { cerrada = true; } });
+    var hj = App.hoja({ titulo: 'Tareas de esta charla', ancho: 680, alCerrar: function () { cerrada = true; } });
     var cerrada = false;
     leyendo[sid] = true;
     hj.cuerpo.appendChild(App.cargando('Leyendo la charla con ' + a.nombre + '…'));

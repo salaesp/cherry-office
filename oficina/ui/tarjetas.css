@@ -241,3 +241,7 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 }
 /* sin agente que atienda la secretaría: un «?» en lugar de la cara */
 .mic-sec-cara.sin-cara { display: grid; place-items: center; color: var(--suave); }
+/* la advertencia del modo automático (permisos.js): la lista dentro del aviso */
+.aviso-caja ul { margin: 4px 0 0; padding-left: 18px; color: var(--texto); }
+.aviso-caja li { margin: 2px 0; }
+.modo-detalle .aviso-caja { margin: 0 0 8px; }
