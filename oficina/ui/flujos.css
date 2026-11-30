@@ -1,205 +1,99 @@
-/* Flujos: estilos propios de la sección (solo tokens de estilo.css, así anda en claro y en oscuro). */
+/* Flujos: estilos propios de la sección (solo tokens de estilo.css, así anda en claro y en oscuro). Las listas, la
+   cabecera, los avisos y el pie son las piezas (App.fila, App.cabPanel, App.avisoCaja, App.acciones). */
 
-/* ---------- lista de corridas ---------- */
-.flu-icono { display: flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--suave); border: 1px solid var(--linea); }
+/* quién: «Vos» o un agente que ya no está (flujos.js marca) */
 .retrato.vos, .retrato.sin-asignar { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600;
   background: var(--acento); color: var(--sobre-acento); }
-.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: 14px; }
+.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: 13px; }
 .der-cab .retrato.vos { font-size: 13px; }
-.corridas { padding: 0 4px 8px; }
-.corrida-fila { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--linea);
-  background: none; color: inherit; font: inherit; cursor: pointer; }
-.corrida-fila:hover { background: var(--panel-2); }
-.corrida-fila:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--foco); }
-.corrida-fila .retrato { width: 34px; height: 34px; flex: none; border-radius: 9px; }
-.corrida-fila .entrega-txt { flex: 1; min-width: 0; }
-.corrida-fila .entrega-tit, .corrida-fila .entrega-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.corrida-fila.nueva .entrega-tit::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); margin-right: 6px; vertical-align: 1px; }
-/* ---------- detalle de una corrida: un solo margen a los costados para todo ---------- */
-.flu-detalle { padding: 0 16px 8px; }
-.flu-detalle > .entrega-meta { padding: 14px 0 0; }
-.flu-contexto { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2);
-  font-size: 12px; color: var(--suave); white-space: pre-wrap; overflow-wrap: anywhere; }
-.flu-contexto .etiqueta-campo { margin-bottom: 4px; }
-.flu-detalle > .flu-contexto { margin-left: 0; margin-right: 0; }
-.flu-detalle > ol.pasos { margin-left: 0; margin-right: 0; }
 
-/* ---------- detalle: línea vertical de pasos ---------- */
-/* .pasos ya existe en estilo.css (fila de la pantalla de contratar): acá es la línea vertical */
-ol.pasos { display: block; min-width: 0; overflow: hidden; list-style: none; margin: 14px 14px 18px; padding: 0 0 0 4px; color: inherit; font-size: inherit; }
-ol.pasos b { font-weight: inherit; }
-.paso { position: relative; display: flex; gap: 12px; padding: 0 0 18px; }
-.paso::before { content: ''; position: absolute; left: 7px; top: 18px; bottom: -2px; width: 2px; background: var(--linea); }
-.paso:last-child { padding-bottom: 0; }
-.paso:last-child::before { display: none; }
-/* `.paso .paso-punto` (no solo `.paso-punto`): chat-rico.css define otro .paso-punto de 6px que, a igual especificidad, lo pisaba y descentraba el punto de la línea */
-.paso .paso-punto { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; background: var(--panel); border: 2px solid var(--linea-fuerte); z-index: 1; box-sizing: border-box; transform: none; }
-.paso.hecho .paso-punto { background: var(--ok); border-color: var(--ok); }
-.paso.hecho::before { background: var(--ok); opacity: .5; }
-.paso.actual .paso-punto { border-color: var(--acento); box-shadow: 0 0 0 3px var(--foco); }
-.paso.espera .paso-punto, .paso.persona .paso-punto { border-color: var(--aviso); background: var(--aviso); box-shadow: 0 0 0 3px var(--foco); }
-.paso.error .paso-punto { border-color: var(--peligro); background: var(--peligro); box-shadow: 0 0 0 3px var(--foco); }
-.paso:not(.hecho):not(.actual) .paso-cuerpo { opacity: .75; }
-.paso-cuerpo { flex: 1; min-width: 0; }
-.paso-cab { display: flex; align-items: center; gap: 4px 8px; justify-content: space-between; flex-wrap: wrap; }
-.paso-tit { font-weight: 600; flex: 1 1 120px; min-width: 0; overflow-wrap: break-word; }
-.paso-quien { display: flex; align-items: center; gap: 7px; margin: 5px 0 4px; font-size: 12px; color: var(--suave); }
-.paso-quien .retrato { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
-.paso-quien .sin { color: var(--peligro); font-weight: 500; }
-.paso-datos { font-size: 12px; color: var(--suave); display: grid; gap: 2px; overflow-wrap: anywhere; }
-.paso-datos b { color: var(--texto); font-weight: 500; }
-.paso-aprob { display: flex; align-items: center; gap: 5px; color: var(--aviso); }
-.paso-aprob svg { width: 13px; height: 13px; }
-.paso-intentos { margin-top: 8px; display: grid; gap: 4px; }
-.paso-intento { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
-.paso-intento-n { font-weight: 500; }
-.paso-intento-t { color: var(--tenue); }
-.paso-nota { font-size: 12px; color: var(--suave); border-left: 2px solid var(--linea-fuerte); padding-left: 8px; margin: 0 0 2px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.paso-acc { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-.insignia .giro { width: 10px; height: 10px; border-width: 1.5px; box-sizing: border-box; margin-right: 5px; }
-.btn.peligro-suave { color: var(--peligro); border-color: var(--linea-fuerte); }
-.btn.peligro-suave:hover { background: var(--panel-2); border-color: var(--peligro); }
+/* ---------- lista de corridas: el filtro arriba ---------- */
+.flu-filtro { display: flex; margin-bottom: -8px; }
 
-/* ---------- «Te toca» ---------- */
-.te-toca { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--aviso); border-radius: var(--radio); background: var(--panel-2); display: grid; gap: 8px; }
-.te-toca-tit { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--aviso); }
-.te-toca-fila { display: flex; gap: 8px; align-items: center; }
-.te-toca-archivos { display: grid; gap: 4px; }
-.te-toca-archivos .archivo-fila { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel); }
-.te-toca-archivos .archivo-fila span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.te-toca .paso-acc { margin-top: 0; }
+/* ---------- detalle de una corrida ---------- */
+.flu-contexto { padding: 12px; font-size: var(--letra-cuerpo); color: var(--suave); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 8px; }
+/* cada paso: su fila y, debajo (alineado con el título), lo que pasa y lo que hay que hacer */
+.flu-pasos > .paso-bloque { position: relative; }
+.flu-pasos > .paso-bloque + .paso-bloque::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); }
+.paso-fila.sin .fila-sub { color: var(--peligro); }
+.paso-det { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px 56px; min-width: 0; }
+.paso-det > .acciones { justify-content: flex-start; }
+.paso-det > .acciones > .izq { margin-right: 0; }
+.paso-nota { font-size: var(--letra-bajada); color: var(--suave); white-space: pre-wrap; overflow-wrap: anywhere; }
+.paso-nota b { font-weight: 500; color: var(--texto); }
+.paso-vivo { display: flex; align-items: center; gap: 8px; font-size: var(--letra-bajada); color: var(--texto); background: var(--info-suave); border-radius: var(--r-control); padding: 8px 12px; min-width: 0; }
+.paso-vivo .giro { width: 12px; height: 12px; border-width: 1.5px; box-sizing: border-box; color: var(--info); }
+.paso-vivo-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paso-vivo-hace { color: var(--tenue); flex: none; }
+.paso-consultas { font-size: var(--letra-bajada); }
+.paso-consultas summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--suave); list-style: none; }
+.paso-consultas summary::-webkit-details-marker { display: none; }
+.paso-consultas summary svg { width: 14px; height: 14px; }
+.paso-consulta { margin: 8px 0 0 22px; display: grid; gap: 4px; }
+.paso-consulta-r { color: var(--suave); white-space: pre-wrap; }
+.paso-consulta-r .giro { width: 10px; height: 10px; border-width: 1.5px; vertical-align: -1px; }
+/* «Te toca»: el aviso, la nota, los archivos y «Hecho» */
+.te-toca { display: flex; flex-direction: column; gap: 8px; }
+.te-toca > .acciones { justify-content: space-between; }
+.te-toca .error-txt:empty, .flu-form .error-txt:empty { display: none; }
+@media (max-width: 720px) { .paso-det { padding-left: 14px; padding-right: 14px; } }
 
-/* ---------- volver a un paso ---------- */
-.opcion-paso { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-.opcion-paso small { margin-left: auto; color: var(--tenue); }
-.opcion-paso.sel { border-color: var(--acento); box-shadow: 0 0 0 2px var(--foco); }
-
-/* ---------- catálogo de flujos y «Nueva corrida» ---------- */
-.flu-catalogo { padding: 0 4px; }
-.flu-def .fila-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flu-resumen { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); }
-.flu-resumen > svg { width: 17px; height: 17px; color: var(--suave); flex: none; }
-.flu-resumen-txt { flex: 1; min-width: 0; display: grid; }
-.flu-resumen-txt span { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---------- «Correr un flujo»: cajas agrupadas; el contexto, apilado debajo de su nombre ---------- */
+.flu-form .gf-fila:has(> .gf-ctl > textarea) { flex-direction: column; align-items: stretch; padding-top: 10px; padding-bottom: 12px; }
+.flu-form .gf-ctl > textarea { width: 100%; }
+.flu-form .gf-ctl > .gf-campo { flex: 1; min-width: 0; }
+.flu-form .grupo-form-caja { margin-bottom: 16px; }
+.flu-elegido { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gf-valor { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 
 /* ---------- editor de flujos ---------- */
-.flu-selector { margin-bottom: 14px; }
-.flu-selector-fila { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.flu-selector-fila .elegir { flex: 1 1 200px; min-width: 0; }
-.flu-selector-fila > .btn { flex: none; }
-.flu-selector-fila > .btn.sel { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
-.flu-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-bottom: 4px; }
-.flu-pasos-ed { gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.flu-paso-ed { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); padding: 6px; }
-.flu-paso-cab { border-color: transparent; background: transparent; padding: 2px; flex-wrap: nowrap; }
-.flu-paso-cab { align-items: center; gap: 6px; cursor: pointer; border-radius: var(--radio-chico); }
-.flu-paso-cab:hover { background: var(--panel); }
-.flu-paso-cab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); }
-.flu-paso-cab .btn.icono { flex: none; }
-.flu-paso-res { flex: 1; min-width: 0; }
-.flu-paso-nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flu-paso-sub { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); min-width: 0; }
-.flu-paso-quien { display: inline-flex; align-items: center; gap: 5px; flex: none; }
-.flu-paso-quien .retrato-mini { width: 16px; height: 16px; border-radius: 4px; }
-.flu-paso-quien.sin { color: var(--peligro); }
-.flu-paso-entrega { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flu-chev { flex: none; width: 14px; text-align: center; color: var(--suave); }
-.flu-paso-ed.abierto { background: var(--panel); }
-/* línea de tiempo del editor: pasos, «+» y el cierre */
-.flu-linea { position: relative; margin: 8px 0 0 10px; padding-left: 22px; border-left: 2px solid var(--linea); }
-.flu-linea .flu-pasos-ed { margin: 0; }
-.flu-linea .flu-paso-ed { position: relative; }
-.flu-linea .flu-paso-ed::before { content: ''; position: absolute; left: -30px; top: 17px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2px solid var(--linea); }
-.flu-mas { position: relative; display: flex; align-items: center; margin: 10px 0; padding: 0; border: 0; background: none; color: var(--suave); font: inherit; font-size: 13px; cursor: pointer; }
-.flu-mas-c { position: absolute; left: -33px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--linea); background: var(--panel); display: grid; place-items: center; line-height: 1; font-size: 14px; }
-.flu-mas:hover { color: var(--texto); }
-.flu-mas:hover .flu-mas-c { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
-.flu-mas:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: 6px; }
-.flu-paso-final.elegido { border-color: var(--acento); }
-.flu-paso-final.elegido::before { background: var(--acento); border-color: var(--acento); }
-.flu-paso-final.sin-flujo { border-style: dashed; background: transparent; }
-.flu-paso-tag { flex: none; font-size: 11px; color: var(--suave); background: var(--panel); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
-.flu-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--relleno, var(--panel)); color: var(--texto);
-  display: grid; place-items: center; font-size: 11px; font-weight: 700; }
-.flu-paso-form { padding: 8px 6px 6px; display: grid; gap: 10px; }
+/* en el celular el cuerpo de la hoja en panel ya trae su margen: el del cuerpo-panel no se suma */
+@media (max-width: 720px) { .hoja-panel-cuerpo > .cuerpo-panel.flu-editor { padding-left: 0; padding-right: 0; } }
+/* cada paso: su fila (que se abre) y, abierta, el formulario debajo */
+.flu-pasos-ed > .flu-paso-ed { position: relative; }
+.flu-pasos-ed > * + *::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); z-index: 1; }
+.flu-pasos-ed > .fila + .fila::before { left: 56px; }
+.flu-pasos-ed > .flu-agregar { position: relative; color: var(--suave); }
+.flu-pasos-ed > .flu-agregar .fila-tit { color: var(--suave); font-weight: 400; }
+.flu-paso-ed.abierto { background: var(--panel-2); }
+.flu-paso-ed .fila-flecha svg { transition: transform var(--t-rapida); }
+.flu-paso-ed.abierto > .fila .fila-flecha svg { transform: rotate(90deg); }
+.flu-paso-cab.sin-quien .fila-sub { color: var(--peligro); }
+.fila-marca.flu-num { font-size: var(--letra-bajada); font-weight: 600; color: var(--texto); }
+.flu-paso-form { padding: 4px 12px 16px 56px; display: grid; gap: 12px; }
 .flu-paso-form .fila-campo { margin-bottom: 0; }
-.flu-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.flu-previos { display: flex; flex-wrap: wrap; gap: 6px; }
-.flu-paso-acc { display: none; gap: 6px; flex-wrap: wrap; }
+.flu-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.flu-previos { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* «Descripción del proceso» y «Proponer pasos» (arriba de todo) */
-.flu-proceso-zona { margin-bottom: 18px; }
-.flu-proceso-zona .ayuda { margin-bottom: 6px; }
-textarea.flu-proceso { min-height: 96px; font-size: 14px; line-height: 1.45; resize: vertical; }
+textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-height: 1.45; resize: vertical; }
 .flu-proceso-acc { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
-.flu-proceso-acc .vacio.cargando { display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; font-size: 12px; }
-.flu-proceso-zona > .error-txt { margin-top: 6px; }
-.flu-tit-pasos { margin-top: 6px; }
-.flu-linea + .flu-tit-pasos { margin-top: 18px; }
-.flu-propuesto { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 8px 12px; border-radius: var(--radio);
-  background: var(--panel-2); color: var(--suave); font-size: 12px; }
-.flu-propuesto svg { width: 14px; height: 14px; flex: none; color: var(--texto); }
-/* lo que te toca: un paso tuyo y uno que espera tu OK */
-.flu-paso-quien.vos { color: var(--aviso); font-weight: 500; }
-.flu-paso-quien.vos svg { width: 13px; height: 13px; }
-.flu-paso-ed.vos .flu-num, .flu-paso-ed.aprueba .flu-num { background: color-mix(in srgb, var(--aviso) 18%, transparent); color: var(--aviso); }
-.flu-linea .flu-paso-ed.vos::before, .flu-linea .flu-paso-ed.aprueba::before { border-color: var(--aviso); }
-.flu-paso-ok { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--aviso); }
-.flu-paso-ok svg { width: 12px; height: 12px; }
+.flu-proceso-acc .vacio.cargando { display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; font-size: var(--letra-bajada); }
+.flu-editor .aviso-caja { margin-bottom: 8px; }
+.flu-editor .seccion-ayuda { margin: 0 4px 8px; }
 /* detalles en cajas agrupadas */
-.flu-grupo { margin-top: 8px; }
-.flu-grupo .grupo-form-caja { margin-bottom: 10px; }
-.flu-grupo .gf-campo { width: 100%; }
-.flu-grupo-chips .gf-fila { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.flu-editor .grupo-form-caja { margin-bottom: 12px; }
+.flu-editor .gf-campo { width: 100%; }
+.flu-grupo-chips .gf-fila { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
 .flu-grupo-chips .gf-etq { padding-top: 4px; }
-.flu-grupo .chips-ed { justify-content: flex-end; }
+.flu-grupo-chips .chips-ed { justify-content: flex-end; }
 .flu-datos .chip-txt { cursor: pointer; }
-.flu-datos .chip-txt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: 4px; }
+.flu-datos .chip-txt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--foco); border-radius: var(--r-chico); }
 .flu-datos .chip.oblig { font-weight: 600; }
 
-/* ---------- ancho angosto ---------- */
 @media (max-width: 640px) {
   .flu-dos { grid-template-columns: 1fr; }
 }
-/* ---------- celular: el editor de flujos ---------- */
 @media (max-width: 720px) {
-  .flu-selector { display: none; }   /* se entra desde un flujo de Trabajo: la cabecera dice cuál */
-  .derecho[data-modo="flujos-editor"] .der-cab .der-ico,
-  .derecho[data-modo="flujos-editor"] .der-cab .cerrar-panel { display: none; }   /* «‹ Trabajo» alcanza */
-  .flu-linea { margin-left: 6px; padding-left: 18px; }
-  .flu-linea .flu-paso-ed::before { left: -26px; }
-  .flu-mas-c { left: -29px; }
-  .flu-mas { min-height: 36px; }
-  .flu-paso-cab { min-height: 44px; }
-  .flu-paso-cab .btn.icono { display: none; }   /* subir, bajar y quitar van dentro del paso abierto */
-  .flu-paso-acc { display: flex; }
-  .flu-paso-acc .btn { height: 34px; }
-  .flu-paso-tag { display: none; }
-  .flu-paso-entrega { display: none; }   /* número, nombre y quién: el resto, adentro del paso */
-  .flu-grupo-chips .gf-fila { flex-direction: column; align-items: stretch; gap: 6px; }
+  .flu-paso-form { padding-left: 14px; padding-right: 14px; }
+  .flu-grupo-chips .gf-fila { flex-direction: column; align-items: stretch; gap: 8px; }
   .flu-grupo-chips .gf-etq { padding-top: 0; }
-  .flu-grupo .chips-ed { justify-content: flex-start; }
+  .flu-grupo-chips .chips-ed { justify-content: flex-start; }
   textarea.flu-proceso { font-size: 16px; }   /* iOS no hace zoom al escribir */
 }
 
-/* intento: acciones, en vivo y consultas a colegas */
-.paso-intento-acc { display: inline-flex; gap: 4px; margin-left: auto; }
-.paso-vivo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto); background: var(--panel-2); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 8px; min-width: 0; }
-.paso-vivo .giro { width: 10px; height: 10px; border-width: 1.5px; box-sizing: border-box; }
-.paso-vivo-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.paso-vivo-hace { color: var(--tenue); flex: none; }
-.paso-consultas { font-size: 12px; }
-.paso-consultas summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--suave); list-style: none; }
-.paso-consultas summary::-webkit-details-marker { display: none; }
-.paso-consultas summary svg { width: 13px; height: 13px; }
-.paso-consulta { margin: 6px 0 0 19px; padding-left: 8px; border-left: 2px solid var(--linea); display: grid; gap: 3px; }
-.paso-consulta-r { color: var(--suave); white-space: pre-wrap; }
-.paso-consulta-r .giro { width: 10px; height: 10px; border-width: 1.5px; vertical-align: -1px; }
-
-/* ---------- acción propuesta de una entrega: datos legibles y detalle técnico plegado ---------- */
-.acc-datos { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2); }
+/* ---------- acción propuesta de una entrega: datos legibles y detalle técnico plegado (propuestas.js) ---------- */
+.acc-datos { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel-2); }
 .acc-dato { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: 13px; }
 .acc-clave { color: var(--suave); }
 .acc-valor { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.acc-tecnico { margin-top: 6px; font-size: 12px; color: var(--suave); }
-.acc-tecnico summary { cursor: pointer; }

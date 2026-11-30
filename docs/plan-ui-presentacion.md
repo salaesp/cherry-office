@@ -1,5 +1,8 @@
 # Presentación de opciones, listas y ajustes: segunda pasada
 
+> **Nota (nov. 2026):** [`docs/diseno-unificado.md`](diseno-unificado.md) reemplaza a este documento donde se contradigan
+> (reglas de «menos por pantalla», medidas, cinco estados, nombres y piezas canónicas).
+
 La primera pasada (`plan-coherencia-ui.md`) ordenó **dónde** vive cada cosa. Esta mira **cómo se presenta**: opciones
 escondidas, listas que piden decisiones escritas como prosa, ajustes técnicos a la vista. Tres ejemplos reportados
 (pendientes de una reunión, permisos del agente, «Nueva corrida») resultaron ser casos de ocho problemas que se repiten

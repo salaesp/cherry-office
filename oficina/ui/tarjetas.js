@@ -24,13 +24,23 @@ App.Tarjetas = (function () {
   }
   function vigilarReloj() { if (!reloj) reloj = setInterval(tictac, 1000); setTimeout(tictac, 0); }
 
-  /* la cabecera: el ícono lleva el color del tipo (no hay raya al costado) y el estado va solo si no es «Te espera», que
-     ya lo dicen los botones y el aviso de la charla */
+  /* PIEZA: la tarjeta de la charla (.tj), una sola forma para todo lo que un agente deja en una charla.
+     App.Tarjetas.caja(op) → div.tj.<clase>: arriba el ícono de tipo (24, radio 6, con el color del tipo), el título (13/600)
+     y la insignia de estado a la derecha; el cuerpo (13) sin borde propio (un evento, un mail o un comando van adentro
+     tal cual); abajo los botones a la derecha: rechazar primero y sin relleno, la acción principal al final y rellena.
+     op: {clase: tipo y estado ('deleg', 'accion.hecha'…: da el color del ícono), icono, titulo: texto o nodo,
+          estado?: clave o palabra de App.estado ('te_espera', 'Trabajando'…) o un nodo propio, cuerpo: nodos,
+          botones?: [botones .btn.chico]} */
+  function tarjeta(op) {
+    var est = op.estado === null || op.estado === undefined || op.estado === '' ? null
+      : op.estado.nodeType ? h('span.tj-est', op.estado) : App.estado(op.estado);
+    return h('div.tj.' + op.clase,
+      h('div.tj-cab', h('span.tj-ico', App.icono(op.icono)), h('span.tj-cab-txt', op.titulo), est),
+      h('div.tj-cuerpo', op.cuerpo),
+      op.botones && op.botones.length ? h('div.tj-pie', op.botones) : null);
+  }
   function caja(clase, icono, cab, estado, cuerpo, botones) {
-    return h('div.tj.' + clase,
-      h('div.tj-cab', h('span.tj-ico', App.icono(icono)), h('span.tj-cab-txt', cab), estado && estado !== 'Te espera' ? h('span.tj-est', estado) : null),
-      h('div.tj-cuerpo', cuerpo),
-      botones && botones.length ? h('div.tj-pie', botones) : null);
+    return tarjeta({ clase: clase, icono: icono, titulo: cab, estado: estado, cuerpo: cuerpo, botones: botones });
   }
   function boton(texto, clase, accion) {
     return h('button.btn.chico' + (clase ? '.' + clase : ''), { onclick: function (ev) {
@@ -66,7 +76,7 @@ App.Tarjetas = (function () {
   }
   function fecha(cuando) { return cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(cuando.hora); }
 
-  var EST_DELEG = { propuesta: 'Te espera', esperando: '', corriendo: 'Trabajando', programada: 'Programado', hecha: 'Hecho', fallida: 'Falló', cancelada: 'Cancelado' };
+  var EST_DELEG = { propuesta: 'te_espera', esperando: '', corriendo: 'trabajando', programada: 'Programado', hecha: 'listo', fallida: 'fallo', cancelada: 'cancelada' };
   /* `op`: {enBandeja, alCambiar} */
   function delegacion(t, op) {
     op = op || {};
@@ -92,7 +102,7 @@ App.Tarjetas = (function () {
     op = op || {};
     var abierta = t.estado === 'abierta';
     var ops = (t.opciones || []).map(function (o, i) {
-      return h('button.tj-opcion' + (t.elegida === i ? '.elegida' : ''), { disabled: !abierta, onclick: function (ev) { ev.currentTarget.disabled = true; decidir(t, 'responder', i, op.alCambiar); } },
+      return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) { ev.currentTarget.disabled = true; decidir(t, 'responder', i, op.alCambiar); } },
         h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
     });
     return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', abierta ? 'Te espera' : 'Respondida',
@@ -101,7 +111,7 @@ App.Tarjetas = (function () {
       op.enBandeja ? [enlaceCharla(t)] : null);
   }
 
-  var EST_ACCION = { pendiente: 'Te espera', aprobada: 'Aprobada', ejecutando: 'Haciéndolo', hecha: 'Hecha', ejecutada: 'Hecha', descartada: 'Descartada', fallida: 'Falló', error: 'Falló' };
+  var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo' };
   var ICONO_TIPO = { evento: 'calendario', mail: 'mail', planilla: 'planilla' };
   /* después de aprobar: se mira cada 2,5 s hasta que deja de ejecutarse (hasta 5 min) y se repinta con el resultado */
   var vigiladas = {};
@@ -143,18 +153,20 @@ App.Tarjetas = (function () {
       }));
     }
     if (ac.estado === 'ejecutando') vigilarAccion(ac, op.alCambiar);
-    var estado = ac.estado === 'ejecutando' ? h('span', h('span.giro'), ' Haciéndolo…') : EST_ACCION[ac.estado] || ac.estado;
+    var estado = EST_ACCION[ac.estado] || ac.estado;
     var res = (ac.estado === 'hecha' || ac.estado === 'error') && ac.resultado ? String(ac.resultado).replace(/[*_`#>]/g, '').trim() : '';
     if (res.length > 280) res = res.slice(0, 279) + '…';
+    /* el título es lo que propone («Reunión con el proveedor»); el evento, el mail o la planilla son el cuerpo, sin borde
+       propio (P.tarjeta compacta) */
     return caja('accion' + (ac.estado === 'descartada' ? '.apagada' : '') + (ac.estado === 'hecha' ? '.hecha' : ''), ICONO_TIPO[t] || 'flecha',
-      op.enBandeja ? nombre(ac.agente) + ' propone' : 'Propuesta', estado,
-      [h('div.tj-tit', ac.resumen), P ? P.tarjeta(ac) : null,
+      (op.enBandeja ? nombre(ac.agente) + ' propone: ' : '') + (ac.resumen || 'Propuesta'), estado,
+      [P ? P.tarjeta(ac, { compacto: true }) : null,
         res ? h('div.tj-resultado' + (ac.estado === 'error' ? '.error' : ''), App.icono(ac.estado === 'error' ? 'alerta' : 'ok'), h('span', res)) : null], bs);
   }
 
   /* un flujo que arrancó el agente: propuesta, ventana para deshacer o programado, después sigue la corrida (en qué paso
      va) y, cuando te espera, se aprueba, se piden cambios o se da por hecho el paso tuyo ahí mismo */
-  var EST_FLUJO = { propuesta: 'Te espera', esperando: '', programada: 'Programado', en_curso: 'En curso', te_espera: 'Te espera', hecha: 'Terminado', trabada: 'Trabado', cancelada: 'Cancelado', fallida: 'No arrancó', cortada: 'Se cortó' };
+  var EST_FLUJO = { propuesta: 'te_espera', esperando: '', programada: 'Programado', en_curso: 'trabajando', te_espera: 'te_espera', hecha: 'listo', trabada: 'fallo', cancelada: 'cancelada', fallida: 'fallo', cortada: 'cortada' };
   /* quién hace un paso de una cadena («vos» si es de la persona) */
   function quienPaso(id) { return id === 'persona' ? 'vos' : nombre(id); }
   function flujo(t, op) {
@@ -229,6 +241,8 @@ App.Tarjetas = (function () {
     return { titulo: d.nombre || d.texto || t.id, tipo: t.tipo, icono: 'chispa', accion: t.accion, estado: t.estado, campos: [] };
   }
   function abrirCreador() { App.Nav.ir('#/equipo/creador'); }
+  /* el Creador (Propuestas) es de la compu: en la app del celular su ruta cae en la Bandeja, así que no se ofrece */
+  function hayCreador() { return !App.movil; }
   /* un cambio que quita algo que hoy está (las listas se reemplazan enteras): se avisa en rojo antes de aprobar */
   var CAMPO_TXT = { limites: 'Límites', 'limites.solo': 'Hace solo', 'limites.proponer': 'Propone y espera', conectores: 'Conectores', pasos: 'Pasos', chips: 'Atajos',
     sabeDe: 'Sabe de', leer: 'Puede leer', actuar: 'Puede hacer', dias: 'Días', permisos: 'Coordinación' };
@@ -290,7 +304,7 @@ App.Tarjetas = (function () {
         : vivas.length === 1 ? 'Propone una tarea programada' : 'Propone ' + vivas.length + ' tareas programadas')
       : op.enBandeja ? nombre(op.agente) + ' te propone cambios en la oficina'
       : vivas.length === 1 ? 'Propone un cambio en la oficina' : 'Propone ' + vivas.length + ' cambios en la oficina';
-    var estado = !pend.length ? (vivas.every(function (t) { return t.estado === 'creada'; }) ? 'Creado' : '')
+    var estado = !pend.length ? (vivas.every(function (t) { return t.estado === 'creada'; }) ? 'listo' : '')
       : borr.length ? (borr.length === 1 ? '1 con dudas' : borr.length + ' con dudas') : 'Te espera';
     var cuerpo = [];
     var v = op.viva;
@@ -333,19 +347,20 @@ App.Tarjetas = (function () {
       if (pend.length) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
       if (op.verDetalle) bs.push(boton('Ver detalle', '', op.verDetalle));
       if (listas.length) bs.push(boton(listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length, 'primario', function () { return aplicar(listas, op); }));
-      else if (borr.length) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
+      else if (borr.length && hayCreador()) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
       var el = caja('cambio.tj-viva', 'chispa', cab, estado, cuerpo, bs);
       if (v.version > 1) el.querySelector('.tj-cab').appendChild(h('span.tj-version', { title: 'La armaron ' + v.version + ' respuestas: siempre queda debajo de la última que la cambió' }, 'v' + v.version));
       return el;
     }
     /* a Propuestas se llega con un enlace chico; con dudas o muchas, revisarlas allá es lo principal */
-    if (pend.length && compacto) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
-    else bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
+    /* el principal va al final: con dudas o muchas, revisarlas en Propuestas; si no, aprobar */
+    if (!(pend.length && compacto) && hayCreador()) bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
     if (pend.length && !compacto) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
     if (listas.length) {
       var txt = !compacto ? (listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length) : listas.length === 1 ? 'Aprobar la lista' : 'Aprobar las ' + listas.length + ' listas';
       bs.push(boton(txt, compacto ? '' : 'primario', function () { return aplicar(listas, op); }));
     }
+    if (pend.length && compacto && hayCreador()) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
     return caja('cambio' + (pend.length ? '' : '.apagada'), 'chispa', cab, estado, cuerpo, bs);
   }
 
@@ -380,6 +395,6 @@ App.Tarjetas = (function () {
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { delegacion: delegacion, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

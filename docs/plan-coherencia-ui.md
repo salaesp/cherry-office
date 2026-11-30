@@ -1,5 +1,8 @@
 # Coherencia de la interfaz: auditoría y plan
 
+> **Nota (nov. 2026):** [`docs/diseno-unificado.md`](diseno-unificado.md) reemplaza a este documento donde se contradigan
+> (reglas de «menos por pantalla», medidas, cinco estados, nombres y piezas canónicas).
+
 Revisión de todas las pantallas y menús de `oficina/ui/` (noviembre 2026). Tres pasos: qué patrones existen, dónde se
 repiten o se apartan, y cómo se arreglan. Al final, la propuesta para reestructurar la navegación.
 

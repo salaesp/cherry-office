@@ -22,20 +22,23 @@ App.Paleta = (function () {
     return s / (t.length + 1) + s;
   }
 
+  /* el nombre de la paleta, el mismo en el botón del dock, su globo, el «Más» del celular y el campo de búsqueda */
+  var TEXTO = 'Buscar o ir a…';
+
   /* orden de los grupos de resultados */
-  var GRUPOS = ['Para revisar', 'Recientes', 'Equipo', 'Lugares', 'Acciones', 'Buscar en'];
+  var GRUPOS = ['Te esperan', 'Recientes', 'Equipo', 'Nuevo', 'Lugares', 'Acciones', 'Buscar en'];
 
   function armar() {
     var o = App.E.oficina || { agentes: [], departamentos: [] }, act = App.E.actividad || {}, out = [];
     var sinRev = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0;
-    var permisos = App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0;
+    var esperan = App.Parte && App.Parte.cuantos ? App.Parte.cuantos() : sinRev;
     function ag(grupo, tipo, icono, txt, sub, buscar, hacer, extra) { out.push(Object.assign({ grupo: grupo, tipo: tipo, icono: icono, txt: txt, sub: sub || '', buscar: buscar, hacer: hacer }, extra || {})); }
 
-    ag('Para revisar', 'Bandeja', 'bandeja', 'Para revisar', sinRev ? sinRev + ' sin revisar' : 'Entregas de los agentes',
-      'bandeja entregables entregas revisar despacho direccion', function () { App.Nav.ir('#/bandeja/revisar'); }, { pendiente: sinRev });
-    ag('Para revisar', 'Bandeja', 'escudo', 'Te piden permiso', permisos ? permisos + (permisos === 1 ? ' pendiente' : ' pendientes') : 'Nada pendiente',
-      'permisos pedidos pendientes bandeja', function () { App.Nav.ir('#/bandeja/permisos'); }, { pendiente: permisos });
-    ag('Para revisar', 'Bandeja', 'parte', 'Hoy: lo que te espera', '', 'hoy espera avisos parte', function () { App.Nav.ir('#/bandeja/hoy'); });
+    /* lo que te espera: el mismo número que la Bandeja; y las entregas sin revisar (su sección «Para revisar») */
+    ag('Te esperan', 'Bandeja', 'bandeja', 'Bandeja', esperan ? App.plural(esperan, 'te espera', 'te esperan') : 'Todo al día',
+      'bandeja hoy espera avisos permisos pedidos pendientes parte', function () { App.Nav.ir('#/bandeja/hoy'); }, { pendiente: esperan });
+    ag('Te esperan', 'Bandeja', 'parte', 'Para revisar', sinRev ? App.plural(sinRev, 'entrega sin revisar', 'entregas sin revisar') : 'Las entregas de los agentes',
+      'entregables entregas revisar despacho direccion', function () { App.Nav.ir('#/bandeja/revisar'); }, { pendiente: sinRev });
 
     /* un solo lugar por agente: su charla (la ficha se abre desde ahí o desde Equipo) */
     o.agentes.forEach(function (a) {
@@ -52,26 +55,24 @@ App.Paleta = (function () {
 
     ag('Lugares', 'Sala', 'reunion', 'Sala de reuniones', '', 'sala reuniones', function () { App.Oficina.enfocarLugar('reunion'); App.Reunion.abrir(); });
     ag('Lugares', 'Sala', 'libro', 'Biblioteca', 'Documentos y fichas', 'biblioteca archivos documentos', function () { App.Nav.ir('#/archivos/biblioteca'); });
-    ag('Lugares', 'Archivos', 'bandeja', 'Entregables', 'Todo lo que entregaron los agentes', 'entregables entregas historial informes archivos todo', function () { App.Nav.ir('#/archivos/entregables'); });
+    ag('Lugares', 'Archivos', 'bandeja', 'Entregas', 'Todo lo que entregaron los agentes', 'entregables entregas historial informes archivos todo', function () { App.Nav.ir('#/archivos/entregables'); });
     ag('Lugares', 'Archivos', 'carpeta', 'Carpeta de la oficina', '', 'carpeta oficina archivos', function () { App.Nav.ir('#/archivos/carpeta'); });
     ag('Lugares', 'Archivos', 'bombilla', 'Conocimiento de la oficina', 'Lo que ya se sabe', 'conocimiento preguntas frecuentes sabe', function () { App.Nav.ir('#/archivos/conocimiento'); });
 
-    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida nueva correr editar', function () { App.Trabajo.abrir('todo'); }],
+    /* empezar algo nuevo: la lista única (app.js App.accionesNuevo), con los mismos nombres que el «+» del dock */
+    (App.accionesNuevo ? App.accionesNuevo() : []).forEach(function (a) { ag('Nuevo', 'Nuevo', a.icono, a.texto, '', a.texto + ' nuevo ' + (a.buscar || ''), function () { a.accion(); }); });
+    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida editar', function () { App.Trabajo.abrir('todo'); }],
      ['Tareas programadas y pendientes', 'reloj', '', 'tareas programadas pendientes', function () { App.Trabajo.abrir(); }],
-     [App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre : 'Armar con el Creador', 'chispa', App.secretaria() ? 'Contratar, armar flujos, programar tareas: lo propone y vos aprobás' : 'Armá la oficina charlando',
-       'creador armar oficina secretaria pedir crear contratar', function () { App.pedirleASecretaria(); }],
      ['Propuestas', 'chispa', 'Lo que te propusieron para la oficina', 'propuestas tarjetas borrador aprobar', function () { App.Nav.ir('#/equipo/creador'); }],
-     ['Contratar un agente', 'mas', '', 'contratar agente nuevo', function () { App.Nav.ir('#/equipo/contratar'); }],
-     ['Llamar a reunión', 'reunion', '', 'llamar reunion', function () { App.Reunion.nueva(); }],
-     ['Nuevo departamento', 'capas', '', 'nuevo departamento', function () { App.Departamentos.agregar(); }],
      ['Ajustes', 'ajustes', '', 'ajustes configuracion', function () { App.Ajustes.abrir(); }],
      ['Nombre de la oficina y quién dirige', 'edificio', '', 'nombre oficina dirige general', function () { App.Ajustes.abrir('general'); }],
      ['Reglas de la oficina', 'regla', '', 'reglas oficina', function () { App.Ajustes.abrir('reglas'); }],
      ['Conectores', 'enchufe', '', 'conectores', function () { App.Ajustes.abrir('conectores'); }],
      ['Permisos de los agentes', 'escudo', '', 'permisos agentes', function () { App.Ajustes.abrir('permisos'); }],
-     ['Siguiente aviso pendiente', 'chispa', '', 'siguiente aviso pendiente', function () { if (App.Avisos) App.Avisos.siguiente(); }],
-     ['Revisar la próxima entrega', 'chispa', '', 'revisar proxima entrega', function () { if (!App.Entregables.siguiente()) App.aviso('No tenés entregas sin revisar.'); }],
+     ['Siguiente aviso pendiente', 'campana', '', 'siguiente aviso pendiente', function () { if (App.Avisos) App.Avisos.siguiente(); }],
+     ['Revisar la próxima entrega', 'parte', '', 'revisar proxima entrega', function () { if (!App.Entregables.siguiente()) App.aviso('No tenés entregas sin revisar.'); }],
      ['Exportar oficina', 'subir', '', 'exportar oficina', function () { App.exportarOficina(); }],
+     ['Mudanza a otra compu', 'subir', '', 'mudanza migrar otra compu computadora', function () { App.exportarMudanza(); }],
      ['Ver toda la oficina', 'edificio', '', 'ver toda encuadrar oficina', function () { App.Oficina.encuadrar(); }]].forEach(function (x) {
       ag('Acciones', 'Acción', x[1], x[0], x[2], x[0] + ' ' + x[3], x[4]);
     });
@@ -85,12 +86,12 @@ App.Paleta = (function () {
 
   /* qué se muestra sin texto: primero lo pendiente, después lo reciente y un par de atajos */
   function inicio(items) {
-    var pend = items.filter(function (x) { return x.grupo === 'Para revisar'; })
+    var pend = items.filter(function (x) { return x.grupo === 'Te esperan'; })
       .sort(function (a, b) { return (b.pendiente || 0) - (a.pendiente || 0); });
     var hay = pend.filter(function (x) { return x.pendiente; });
     var rec = items.filter(function (x) { return x.grupo === 'Recientes'; }).slice(0, 3);
     var gente = items.filter(function (x) { return x.tipo === 'Charla'; }).sort(function (a, b) { return (b.activo ? 1 : 0) - (a.activo ? 1 : 0); }).slice(0, 4);
-    var acc = items.filter(function (x) { return ['Flujos', 'Armar con el Creador', 'Llamar a reunión', 'Ajustes'].indexOf(x.txt) >= 0 || /^Pedírselo a /.test(x.txt || ''); });
+    var acc = items.filter(function (x) { return ['Flujos', 'Armar con el Creador', 'Nueva reunión', 'Ajustes'].indexOf(x.txt) >= 0 || /^Pedírselo a /.test(x.txt || ''); });
     return (hay.length ? hay : pend.slice(0, 1)).concat(rec, gente, acc);
   }
 
@@ -98,7 +99,7 @@ App.Paleta = (function () {
     if (velo || document.querySelector('.cmdk-velo')) return;
     if (!App.E.oficina) return;
     items = armar();
-    var inp = h('input.cmdk-buscar', { placeholder: 'Buscar agentes, salas, acciones…', autocomplete: 'off', spellcheck: false });
+    var inp = h('input.cmdk-buscar', { placeholder: TEXTO, 'aria-label': TEXTO, autocomplete: 'off', spellcheck: false });
     var lista = h('div.cmdk-lista');
     var caja = h('div.cmdk', { onclick: function (e) { e.stopPropagation(); } }, h('div.cmdk-cab', App.icono('buscar'), inp), lista,
       h('div.cmdk-pie', h('span', h('kbd', '↑'), h('kbd', '↓'), ' elegir'), h('span', h('kbd', '↵'), ' abrir'), h('span', h('kbd', 'esc'), ' cerrar')));
@@ -125,7 +126,7 @@ App.Paleta = (function () {
       App.vaciar(lista);
       var previo = null;
       filtrados.forEach(function (x, i) {
-        if (x.grupo !== previo) { previo = x.grupo; lista.appendChild(h('div.cmdk-grupo', !inp.value.trim() && x.grupo === 'Para revisar' ? 'Para revisar' : x.grupo)); }
+        if (x.grupo !== previo) { previo = x.grupo; lista.appendChild(h('div.cmdk-grupo', x.grupo)); }
         var fila = h('div.cmdk-item' + (i === sel ? '.sel' : ''), { onmousemove: function () { if (sel !== i) { sel = i; pintar(); } }, onclick: function () { elegir(i); } },
           App.icono(x.icono), h('div.cmdk-txt', h('b', x.txt), x.sub ? h('small', x.sub) : null), x.pendiente ? h('span.insignia.aviso', String(x.pendiente)) : h('span.cmdk-tipo', x.tipo));
         lista.appendChild(fila);
@@ -174,7 +175,7 @@ App.Paleta = (function () {
       if (act) t += ' · ' + (VERBO[act.estado] || act.estado) + (act.objetivo ? ' ' + act.objetivo : '');
     } else if (hov.tipo === 'reunion') t = 'Clic: abrir la sala de reuniones';
     else if (hov.tipo === 'biblioteca') t = hov.id === 'bibliotecario' ? 'El bibliotecario cuida la memoria de la oficina · clic: abrir la biblioteca' : 'Clic: abrir la biblioteca';
-    else if (hov.tipo === 'direccion') t = 'Clic: lo que te espera para revisar';
+    else if (hov.tipo === 'direccion') t = 'Clic: lo que te espera (la Bandeja)';
     else if (hov.tipo === 'yo') t = 'Sos vos' + (App.Yo.nombre() ? ', ' + App.Yo.nombre() : '') + ' · clic: cambiar tu nombre o ' + 'tu apariencia';
     else if (hov.tipo === 'creador') t = App.secretaria() ? 'Clic: pedirle a ' + App.secretaria().nombre + ' que arme o cambie la oficina' : 'Clic: armar o cambiar la oficina con el Creador';
     else if (hov.tipo === 'juegos') t = 'Juegos y café: acá descansan los agentes sin trabajo';
@@ -183,5 +184,5 @@ App.Paleta = (function () {
     el.classList.toggle('viva', !!t);
   }
 
-  return { abrir: abrir, cerrar: cerrar, pista: pista, get BASE() { return base(); } };
+  return { abrir: abrir, cerrar: cerrar, pista: pista, TEXTO: TEXTO, get BASE() { return base(); } };
 })();

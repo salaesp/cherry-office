@@ -54,10 +54,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     /* número en el ícono del Dock o de la barra de tareas (avisos pendientes); 0 lo saca */
     insignia: function (n) { if (puente) puente.postMessage({ accion: 'insignia', n: n | 0 }); },
     /* selector de un .zip (importar una oficina); undefined si no hay app nativa o falla, null si se cancela */
-    elegirArchivo: function (titulo) {
+    elegirArchivo: function (titulo, tipo) {
       if (!puente) return Promise.resolve(undefined);
       try {
-        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo }))
+        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo, tipo: tipo || undefined }))
           .then(function (r) { return typeof r === 'string' && r ? r : null; });
       } catch (e) { return Promise.resolve(undefined); }
     },
@@ -111,26 +111,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.h = h; App.vaciar = vaciar;
   App.add = function (el) { agregar(el, Array.prototype.slice.call(arguments, 1)); return el; };   // como append, pero ignora null/false y aplana listas
 
-  /* íconos de trazo fino (SVG inline) */
+  /* íconos de trazo fino (SVG inline, trazo 1.7; tamaños 16, 20 o 24): un solo dibujo por idea */
   var ICONOS = {
     mas: 'M12 5v14M5 12h14',
     copiar: 'M9 9h10v11H9zM5 15V4h10',
     puntos: 'M6 12h.01M12 12h.01M18 12h.01',
     abajo: 'M7 10l5 5 5-5',
     deslizadores: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
-    ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+    ajustes: 'M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8',
     cerrar: 'M6 6l12 12M18 6L6 18',
     menu: 'M4 7h16M4 12h16M4 17h16',
-    personas: 'M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.2a3 3 0 0 1 0 5.6',
+    personas: 'M12.2 8a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0zM3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.6 2.4 3 5.2',
     reunion: 'M4 6h16v9H8l-4 4zM8 10h8',
     charla: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 9.5h8M8 12.5h5',
     bombilla: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z',
     libro: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3',
     capas: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
-    carpeta: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    carpeta: 'M3 6h6l2 2h10v11H3z',
     subir: 'M12 16V4M7 9l5-5 5 5M5 20h14',
     flechaArriba: 'M12 19V5M6 11l6-6 6 6',
-    buscar: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+    buscar: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0zM16 16l4.5 4.5',
     enviar: 'M5 12h13M13 6l6 6-6 6',
     parar: 'M7 7h10v10H7z',
     flecha: 'M9 6l6 6-6 6',
@@ -138,17 +138,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     achicar: 'M4 10h6V4M20 14h-6v6M10 10L3 3M14 14l7 7',
     atras: 'M15 6l-6 6 6 6',
     abrir: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
-    edificio: 'M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18',
+    edificio: 'M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2',
     chispa: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
     dado: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 9h.01M15 15h.01M15 9h.01M9 15h.01',
     papelera: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
-    importar: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     bajar: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     enlace: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
     recargar: 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5',
     flujo: 'M5 4h4v4H5zM15 16h4v4h-4zM9 6h3a3 3 0 0 1 3 3v7M12 10h0',
     medidor: 'M4 16a8 8 0 1 1 16 0M12 16l3.5-4.5M7 19h10',
-    reloj: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 7v5l3 2',   // el mismo reloj del dock (dReloj): Trabajo y las tareas
+    reloj: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 7v5l3 2',
     regla: 'M4 6h16M4 12h10M4 18h6M17 14l2 2 3-4',
     enchufe: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
     escudo: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4',
@@ -159,24 +158,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     candado: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
     llave: 'M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 11h10M18 11v3M15 11v2',
     ok: 'M5 12.5l4.5 4.5L19 7',
-    bandeja: 'M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6z',
-    /* los del dock de la compu (bocetos/menu-dock-y-hoy.html): más simples y redondos */
-    dBandeja: 'M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z',
-    dEdificio: 'M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2',
-    dPersonas: 'M12.2 8a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0zM3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.6 2.4 3 5.2',
-    dCarpeta: 'M3 6h6l2 2h10v11H3z',
-    dReloj: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 7v5l3 2',
-    dBuscar: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0zM16 16l4.5 4.5',
-    dAjustes: 'M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8',
+    bandeja: 'M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z',
     planilla: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 9h16M4 14h16M10 9v11',
     calendario: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4',
-    hora: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     campana: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
     mail: 'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3.5 7l8.5 6.5L20.5 7',
     alerta: 'M12 3l9.5 17h-19zM12 10v4.5M12 17.5v.01',
     camara: 'M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM16.5 7.5h.01',
     telefono: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
-    clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1'
+    clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.1',
+    info: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0zM12 11v5.5M12 7.8v.01'
   };
   /* «hace 5 min»: acepta segundos epoch, milisegundos, un Date o una fecha ISO */
   App.hace = function (fecha) {
@@ -188,10 +179,13 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
     return 'hace ' + Math.round(s / 86400) + ' d';
   };
+  /* «1 entrega» / «3 entregas»: el número con la palabra en singular o plural (uno solo para toda la app) */
+  App.plural = function (n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); };
   App.icono = function (n) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
     s.setAttribute('stroke-width', '1.7'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
+    if (!ICONOS[n]) console.warn('App.icono: no hay un ícono llamado «' + n + '»');
     var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONOS[n] || ''); s.appendChild(p);
     return s;
   };
@@ -439,6 +433,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.hojaAbierta = function () { return pila.length > 0; };
   /* pantalla táctil sin mouse (el celular): ahí Enter no manda y las hojas no enfocan solas */
   App.tactil = function () { return !!App.movil || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); };
+  /* EL criterio de «celular» para la forma de las piezas: la pantalla mide 720 px o menos. Es el mismo corte que el CSS
+     (@media (max-width: 720px)), así lo que decide el JS y lo que pinta el CSS nunca se contradicen. Para la forma (dónde
+     va «‹ Volver», cuántos botones entran en un pie, menú o hoja de acciones) se usa SIEMPRE este. App.movil dice otra
+     cosa (la app instalada en el teléfono: sin oficina pixel, otras pestañas) y App.tactil(), cómo se escribe (Enter). */
+  var ANGOSTO = window.matchMedia ? window.matchMedia('(max-width: 720px)') : { matches: false };
+  App.angosto = function () { return !!ANGOSTO.matches; };
 
   /* Hojas que se mueven (arrastrando la barra) y cambian de tamaño (desde los bordes y las esquinas). Sólo en la compu:
      en el celular son paneles que suben desde abajo. Al tocarla por primera vez la hoja deja de estar centrada y pasa a
@@ -536,23 +536,71 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var v = !pila.length && App.Agente && App.Agente.abrirVisor ? App.Agente.abrirVisor(op) : null;
     return v || App.hoja(op);
   };
-  /* Lo mismo que una hoja ({cuerpo, pie, cab, cerrar, titulo, el}) pero pintado en el panel principal, con su modo
-     (p. ej. 'biblioteca'): para las pantallas que antes eran ventanas y ahora son una sección. */
-  /* Cabecera única de los paneles: [volver] icono · título y bajada · acciones · [×].
-     `volver`: {texto, accion} (siempre a la izquierda, con flecha). La × cierra la ventana y vuelve a la oficina
-     (App.cerrarVentana). `cerrar` la reemplaza. */
-  function esAngosto() { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }
+  /* ---------------- PIEZA: volver (un solo constructor) ----------------
+     App.volver(texto, accion, op?) → button.volver «‹ texto». La forma la pone el CSS según el ancho: en la compu, una
+     línea chica y gris arriba de la cabecera; en el celular, la barra de navegación de iOS («‹ Lista» en azul, 44 de
+     alto). op: {titulo?: para el title y los lectores («Volver a …»), clase?}. */
+  App.volver = function (texto, accion, op) {
+    op = op || {};
+    var t = op.titulo || ('Volver a ' + texto);
+    return h('button.volver' + (op.clase ? '.' + op.clase : ''), { type: 'button', title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
+  };
+
+  /* ---------------- PIEZA: «⋯» (lo demás) ----------------
+     App.botonMas(items, op?) → el botón «⋯» que abre App.menu con lo que no entra a la vista. `items`: lista de ítems de
+     App.menu o una función que la devuelve (se arma al tocar: sirve para lo que llega después, async). op: {nota?: texto
+     o función → renglón chico al pie del menú («Paso de un flujo · costó ≈ US$ 1,08»), titulo?: el title del botón,
+     clase?}. Los ítems con `soloAngosto: true` aparecen solo en el celular (lo que allá no entra en el pie). */
+  function resolver(x) { return typeof x === 'function' ? x() : x; }
+  App.botonMas = function (items, op) {
+    op = op || {};
+    var b = h('button.btn.fantasma.icono.boton-mas' + (op.clase ? '.' + op.clase : ''), { type: 'button', title: op.titulo || 'Más opciones', 'aria-haspopup': 'menu',
+      onclick: function (ev) {
+        ev.stopPropagation();
+        var lista = (resolver(items) || []).filter(Boolean), nota = resolver(op.nota);
+        if (nota) lista = lista.concat([{ pie: nota }]);
+        if (lista.length) App.menu(b, lista);
+      } }, App.icono('puntos'));
+    return b;
+  };
+
+  /* ---------------- PIEZA: cabecera de panel ----------------
+     App.cabPanel(op) → div.der-cab.cab-panel. Compu: «‹ Volver» en su línea chica arriba; abajo la marca de 40, el título
+     (17, entero, hasta dos renglones), UNA línea de bajada con la insignia de estado y, a la derecha, las acciones, «⋯» y
+     la ×. Celular: arriba la barra («‹ Volver» a la izquierda, «⋯» a la derecha), el título abajo en su propia línea
+     (22, hasta dos renglones) y la bajada debajo, con la cara chica y la insignia a la derecha.
+     op: {titulo, sub?: texto o nodo (quién · hace cuánto), estado?: insignia (App.estado), icono?: nombre de ícono, un
+          agente ({id, avatar}) o un nodo, volver?: {texto, accion, titulo?}, mas?: ítems de App.menu (o función),
+          notaMas?: texto (o función) al pie del «⋯», acciones?: [botones] (pocos: el «+ Nuevo» de una lista), cerrar?,
+          sinVolver?: bool (primer nivel, como la cabecera de una lista: sin «‹ Volver» ni ×), clase?}
+     Sin `volver`, en el celular vuelve a la lista de la sección si la hay (App.Nav.listaPadre). Devuelve el nodo con
+     .ponerEstado(insignia) y .ponerSub(texto|nodo) para cuando el estado llega después. */
   App.cabPanel = function (op) {
-    var ico = op.icono ? (typeof op.icono === 'string' ? h('div.der-ico', App.icono(op.icono)) : op.icono) : null;
-    var atrasIOS = !op.volver && App.botonAtrasMovil ? App.botonAtrasMovil(op.cerrar || App.cerrarVentana) : null;
-    return h('div.der-cab' + (op.clase ? '.' + op.clase : ''),
-      op.volver ? App.botonVolver(op.volver.texto, op.volver.titulo, op.volver.accion) : null,
-      atrasIOS,
-      ico,
-      h('div.der-tit', h('h2', { title: op.titulo }, op.titulo || ''), op.sub ? h('div.sub', op.sub) : null),
-      op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
-      /* en el celular, con un «‹» a la izquierda no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
-      h('button.btn.fantasma.icono.cerrar-panel' + (atrasIOS || (op.volver && esAngosto()) ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar')));
+    var marca = null;
+    if (op.icono && op.icono.nodeType) marca = op.icono;
+    else if (op.icono && typeof op.icono === 'object') marca = App.retratoImg(op.icono, 'retrato', 96);
+    else if (op.icono) marca = h('div.der-ico', App.icono(op.icono));
+    if (marca) marca.classList.add('cab-marca');
+    var volver = op.volver && !op.sinVolver ? App.volver(op.volver.texto, op.volver.accion, { titulo: op.volver.titulo }) : null;
+    if (!volver && !op.sinVolver && App.angosto() && App.Nav && App.Nav.listaPadre) {
+      var padre = App.Nav.listaPadre();
+      if (padre) volver = App.volver(padre, op.cerrar || App.cerrarVentana);
+    }
+    var subTxt = h('span.cab-sub-txt'), estado = h('span.cab-estado');
+    function ponerSub(s) { App.add(App.vaciar(subTxt), s || null); subTxt.hidden = !s; }
+    function ponerEstado(n) { App.add(App.vaciar(estado), n || null); estado.hidden = !n; }
+    ponerSub(op.sub); ponerEstado(op.estado);
+    var cab = h('div.der-cab.cab-panel' + (volver ? '.con-volver' : '') + (op.clase ? '.' + op.clase : ''),
+      volver,
+      marca,
+      h('div.der-tit', h('h2.cab-tit', { title: op.titulo }, op.titulo || ''), h('div.sub.cab-sub', subTxt, estado)),
+      h('div.cab-der',
+        op.acciones && op.acciones.length ? h('div.der-acciones', op.acciones) : null,
+        op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null,
+        /* en el celular, con «‹» no va además la cruz (como en iOS); sigue en el DOM para quien la apriete */
+        op.sinVolver ? null : h('button.btn.fantasma.icono.cerrar-panel' + (volver ? '.con-atras' : ''), { title: 'Cerrar', onclick: op.cerrar || App.cerrarVentana }, App.icono('cerrar'))));
+    cab.ponerSub = ponerSub; cab.ponerEstado = ponerEstado;
+    return cab;
   };
   /* Una pantalla de adentro de un panel que no tiene ruta propia (Actividad dentro de la Bandeja): se anota en el historial
      con la misma ruta, así el Atrás del sistema y el gesto vuelven con su «‹» en lugar de salir de la sección (o de la
@@ -574,45 +622,9 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   });
   /* si se fue a otra sección, la entrada que quedó ya no vuelve a nada */
   window.addEventListener('hashchange', function () { if (subvista && location.hash !== subvista.ruta) subvista = null; });
-  /* «‹ Algo» dentro del mismo panel (una entrega → la lista, una corrida → Trabajo): en el celular, igual que «‹ Lista»
-     (flecha y nombre, como en iOS); en la compu, el botón chico de siempre. */
-  App.botonVolver = function (texto, titulo, accion) {
-    var t = titulo || texto;
-    if (esAngosto()) return h('button.atras-ios.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span', texto));
-    return h('button.btn.fantasma.chico.volver', { title: t, 'aria-label': t, onclick: accion }, App.icono('atras'), h('span.volver-txt', texto));
-  };
-  /* Celular: el detalle de algo dentro de un panel (un archivo de la Biblioteca, un tema de la memoria) vuelve con
-     «‹ texto» en la barra del panel, en lugar de un botón dentro del contenido. Devuelve true si lo puso (en la compu no:
-     ahí el detalle se ve al costado de la lista). `App.quitarVolverEnBarra(el)` lo saca al cerrar el detalle. */
-  function cabDe(el) { var p = el && el.closest && el.closest('.hoja-panel, .derecho'); return p ? p.querySelector('.der-cab') : null; }
-  App.volverEnBarra = function (el, texto, accion) {
-    var cab = esAngosto() ? cabDe(el) : null;
-    if (!cab) return false;
-    App.quitarVolverEnBarra(el);
-    cab.insertBefore(h('button.atras-ios.det-atras', { title: 'Volver a ' + texto, 'aria-label': 'Volver a ' + texto, onclick: function () { App.quitarVolverEnBarra(el); accion(); } },
-      App.icono('atras'), h('span', texto)), cab.firstChild);
-    cab.classList.add('con-det-atras');
-    return true;
-  };
-  App.quitarVolverEnBarra = function (el) {
-    var cab = cabDe(el);
-    if (!cab) return;
-    var b = cab.querySelector(':scope > .det-atras');
-    if (b) b.remove();
-    cab.classList.remove('con-det-atras');
-  };
-  /* Celular: lo que se abre desde una lista (una charla, una entrega, la biblioteca) vuelve con «‹ Lista», arriba a la
-     izquierda, como en iOS. La × sigue en el DOM (escondida: otros la aprietan para cerrar limpio). Sin lista a la que
-     volver (Trabajo, la Bandeja del celular) no hay botón. */
-  App.botonAtrasMovil = function (accion) {
-    if (!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches) || !App.Nav || !App.Nav.listaPadre) return null;
-    var padre = App.Nav.listaPadre();
-    if (!padre) return null;
-    return h('button.atras-ios', { title: 'Volver a ' + padre, 'aria-label': 'Volver a ' + padre, onclick: accion }, App.icono('atras'), h('span', padre));
-  };
   /* Accesibilidad sin tocar cada módulo: las filas que se tocan (divs con onclick) se pueden enfocar con Tab y abrir con
      Enter o Espacio, y los botones que son solo un ícono toman su `title` como nombre para los lectores de pantalla. */
-  var CLICABLES = '.lista-item, .persona, .carpeta, .entrega-fila, .corrida-fila, .parte-fila, .archivo, .agente-cara';
+  var CLICABLES = '.fila.tocable';
   function accesible(raiz) {
     if (!raiz.querySelectorAll) return;
     var els = [raiz].concat([].slice.call(raiz.querySelectorAll(CLICABLES + ', button[title]')));
@@ -649,23 +661,32 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     e.preventDefault(); boton.click();
   });
 
-  /* Estado vacío con intención: qué es este lugar y qué podés hacer (un botón o varios) */
+  /* PIEZA: estado vacío. App.vacio(icono, titulo, texto?, botones?) → div.nav-vacio: el ícono, una frase (y una línea
+     que dice qué va a aparecer acá) y, si hace falta, un botón (o dos). Cuando no queda nada pendiente: «Todo al día». */
   App.vacio = function (icono, titulo, texto, botones) {
     return h('div.nav-vacio', icono ? App.icono(icono) : null, titulo ? h('b', titulo) : null, texto ? h('p', texto) : null,
-      botones ? h('div.acciones', { style: { justifyContent: 'center' } }, botones) : null);
+      botones ? h('div.acciones.vacio-acciones', botones) : null);
   };
-  /* Fila de ajuste: título y ayuda a la izquierda (la ayuda ANTES del control), el control a la derecha */
+  /* PIEZA: caja agrupada (Ajustes). App.grupoForm y App.ajuste rinden la MISMA fila (.gf-fila: etiqueta a la izquierda,
+     control a la derecha, 44 de alto, separador fino) dentro de la misma caja (.grupo-form).
+     App.ajuste(titulo, ayuda?, control) → una fila suelta con su ayuda debajo del título; las filas seguidas se ven como
+     una sola caja (el CSS redondea la primera y la última). */
   App.ajuste = function (titulo, ayuda, control) {
-    return h('div.ajuste', h('div', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.ajuste-control', control));
+    return h('div.ajuste.gf-fila', h('div.gf-etq.ajuste-etq', h('div.ajuste-tit', titulo), ayuda ? h('div.ajuste-ayuda', ayuda) : null), h('div.gf-ctl.ajuste-control', control));
   };
-
-  /* Grupo de filas de formulario (como Ajustes del Sistema / Ajustes de iOS): una caja redondeada con una fila por
-     dato, la etiqueta a la izquierda y el control o valor a la derecha. `filas`: [[etiqueta, control], …]; `nota`:
-     la ayuda, debajo de la caja. */
+  /* App.grupoForm(filas, nota?) → la caja con una fila por dato. `filas`: [[etiqueta, control, op?], …] (la etiqueta puede
+     ser un nodo: título + ayuda); `nota`: la ayuda, debajo de la caja (.ayuda).
+     op (opcional, para los formularios): {ayuda?: texto entre la etiqueta y el control, opcional?: bool (« (opcional)»
+     tenue al lado de la etiqueta), ancho?: bool (la etiqueta arriba y el control abajo, a lo ancho: un texto largo, chips,
+     un deslizador), clase?: para encontrar la fila (mostrarla u ocultarla)} */
   App.grupoForm = function (filas, nota) {
     return h('div.grupo-form-caja',
-      h('div.grupo-form', filas.map(function (f) { return h('div.gf-fila', h('div.gf-etq', f[0]), h('div.gf-ctl', f[1])); })),
-      nota ? h('div.grupo-form-nota', nota) : null);
+      h('div.grupo-form', filas.map(function (f) {
+        var o = f[2] || {}, etq = f[0];
+        if (o.ayuda || o.opcional) etq = [h('span.gf-tit', f[0], o.opcional ? h('span.opcional', ' (opcional)') : null), o.ayuda ? h('div.ayuda.antes', o.ayuda) : null];
+        return h('div.gf-fila' + (o.ancho ? '.ancha' : '') + (o.clase ? '.' + o.clase : ''), h('div.gf-etq', etq), h('div.gf-ctl', f[1]));
+      })),
+      nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
@@ -741,7 +762,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       bs.forEach(function (b, i) { var si = op.opciones[i].valor === valor; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); });
     }
     pintar();
-    var el = h('div.elegir.elegir-segmento' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
+    var el = h('div.elegir.seg' + (op.ancho ? '.ancho' : ''), { role: 'group', 'aria-label': op.etiqueta || '' }, bs);
     el.valor = function () { return valor; };
     el.poner = function (v) { valor = v; pintar(); };
     return el;
@@ -750,18 +771,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.interruptor = function (si, alCambiar, etiqueta, desactivado) {
     var el = interruptor({ opciones: [{ valor: true, titulo: '' }, { valor: false, titulo: '' }], valor: !!si, alCambiar: alCambiar, etiqueta: etiqueta, sinTexto: true });
     if (desactivado) el.querySelector('button').disabled = true;
-    return el;
-  };
-  /* Renglón de ajuste compacto: marca opcional · título y una línea de resumen · control a la derecha.
-     op: {marca?: nodo, titulo, sub?: texto o nodo, subError?: bool, control?: nodo o lista, alTocar?, abierto?: bool (muestra el chevrón),
-          apilar?: bool (control ancho: en una hoja angosta, como el celular, baja abajo del título en vez de apretarlo)} */
-  App.renglon = function (op) {
-    var chev = op.abierto === undefined ? null : h('span.renglon-chev', App.icono('abajo'));
-    var el = h('div.renglon' + (op.alTocar ? '.tocable' : '') + (op.abierto ? '.abierto' : '') + (op.apilar ? '.apilado' : ''), op.alTocar ? { onclick: op.alTocar } : null,
-      op.marca || null,
-      h('div.renglon-txt', h('div.renglon-tit', op.titulo), op.sub ? h('div.renglon-sub' + (op.subError ? '.error' : ''), op.sub) : null),
-      op.control ? h('div.renglon-ctl', { onclick: function (ev) { ev.stopPropagation(); } }, op.control) : null,
-      chev);
     return el;
   };
   function interruptor(op) {
@@ -840,25 +849,106 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return el;
   }
 
-  /* Fila de algo que espera una decisión: marca (agente, icono o nodo) · título · bajada · estado · UN botón principal · «⋯».
-     op: {marca, titulo, sub?, estado?: nodo, principal?: nodo, mas?: [ítems de App.menu], alTocar?, clase?} */
-  App.filaDecision = function (op) {
-    var marca = op.marca && op.marca.nodeType ? op.marca
-      : op.marca && typeof op.marca === 'object' ? App.retratoImg(op.marca, 'retrato', 64)
-      : h('div.fila-ico', App.icono(op.marca || 'chispa'));
-    var mas = op.mas && op.mas.filter(Boolean).length ? h('button.btn.fantasma.icono.chico', { title: 'Más opciones', onclick: function (ev) { ev.stopPropagation(); App.menu(ev.currentTarget, op.mas.filter(Boolean)); } }, App.icono('puntos')) : null;
-    return h('div.fila-dec' + (op.clase ? '.' + op.clase : '') + (op.alTocar ? '.tocable' : ''), op.alTocar ? { onclick: op.alTocar } : null,
+  /* ---------------- PIEZA: fila (la única de las listas) ----------------
+     App.fila(op) → div.fila. Va SIEMPRE dentro de una caja: App.caja(filas) o h('div.caja', …). Marca de 32 (cara o
+     ícono en un cuadradito), título de una línea, bajada de UNA línea y a la derecha UNA sola cosa: el botón si hay algo
+     para hacer, la insignia si hay algo para saber o la flecha si solo se abre (+ «⋯» opcional). 48 de alto (56 en el
+     celular).
+     op: {marca?: agente ({id, avatar}) | nombre de ícono | nodo, tono?: 'info'|'aviso'|'ok'|'error' (color del ícono),
+          titulo, sub?: texto o nodo, principal?: botón (.btn.chico), estado?: insignia (App.estado), flecha?: bool (por
+          defecto, sí cuando se toca y no hay botón ni insignia), mas?: ítems de App.menu (o función), notaMas?,
+          alTocar?: fn (toda la fila se toca; Tab + Enter/Espacio también), cmp?: bool (la compacta, 36 de alto, para lo
+          anidado), sub2?: true (la bajada en hasta dos renglones: un fragmento de búsqueda) | 'angosto' (solo en el
+          celular, cuando la bajada no entra), clase?: una o varias ('a.b'), etiqueta?: aria-label de la fila, title?}
+     En el celular, con insignia Y botón a la derecha no entra el título: la insignia baja al principio de la bajada (como
+     en la cabecera de un panel) y la bajada puede ir en dos renglones. */
+  App.fila = function (op) {
+    var marca = null, sub = op.sub, estado = op.estado, sub2 = op.sub2;
+    if (estado && op.principal && App.angosto()) { sub = h('span.fila-sub-estado', estado, sub ? ' ' : null, sub || null); estado = null; sub2 = sub2 || 'angosto'; }
+    if (op.marca && op.marca.nodeType) { marca = op.marca; marca.classList.add('fila-marca'); }
+    else if (op.marca && typeof op.marca === 'object') marca = App.retratoImg(op.marca, 'fila-marca', 64);
+    else if (op.marca) marca = h('span.fila-marca.ico' + (op.tono ? '.' + op.tono : ''), App.icono(op.marca));
+    var mas = op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null;
+    var flecha = op.flecha !== undefined ? op.flecha : !!op.alTocar && !op.principal && !op.estado && !mas;
+    var der = op.principal || estado || flecha || mas
+      ? h('div.fila-der', { onclick: function (ev) { if (ev.target.closest('button, a, input, select, label')) ev.stopPropagation(); } },
+        estado || null, op.principal || null, flecha ? h('span.fila-flecha', App.icono('flecha')) : null, mas)
+      : null;
+    var el = h('div.fila' + (op.cmp ? '.cmp' : '') + (marca ? '' : '.sin-marca') + (op.alTocar ? '.tocable' : '') + (sub2 === true ? '.sub2' : sub2 ? '.sub2-angosto' : '') + (op.clase ? '.' + op.clase : ''),
+      { onclick: op.alTocar || null, role: op.alTocar ? 'button' : null, tabindex: op.alTocar ? '0' : null, 'aria-label': op.alTocar && op.etiqueta || null, title: op.title || null },
       marca,
-      h('div.fila-txt', h('div.fila-tit', op.titulo), op.sub ? h('div.fila-sub', op.sub) : null),
-      op.estado || null,
-      op.principal ? h('div.fila-acc', { onclick: function (ev) { ev.stopPropagation(); } }, op.principal) : null,
-      mas);
+      h('div.fila-txt', h('div.fila-tit', op.titulo), sub ? h('div.fila-sub', sub) : null),
+      der);
+    return el;
   };
-  /* Sección con título, cuenta y una acción para todas (p. ej. «Encargar todo») */
+  /* App.caja(hijos, clase?) → div.caja: el fondo de panel, radio 12 y el anillo fino donde van las filas */
+  App.caja = function (hijos, clase) { return h('div.caja' + (clase ? '.' + clase : ''), hijos); };
+
+  /* ---------------- PIEZA: insignia de estado ----------------
+     App.estado(clave, op?) → span.insignia con su tono. Cinco estados con una palabra y un color cada uno: «Trabajando»
+     (info, con giro), «Te espera» (aviso: SOLO lo que espera al usuario), «Falló» (error), «Listo» (ok) y neutro gris
+     para lo que no corre. `clave`: una clave de la tabla, un alias o la palabra vieja («Corriendo», «Sin revisar»,
+     «Con error»…): todas caen en la misma. op: {texto?: otra palabra con el mismo tono y giro («Conectando»), title?}.
+     Una clave desconocida sale neutra con su propio texto. App.estado.de(clave) → {clave, palabra, tono, giro}. */
+  var ESTADOS = {
+    trabajando: { palabra: 'Trabajando', tono: 'info', giro: true },
+    te_espera: { palabra: 'Te espera', tono: 'aviso' },
+    fallo: { palabra: 'Falló', tono: 'error' },
+    listo: { palabra: 'Listo', tono: 'ok' },
+    revisada: { palabra: 'Revisada', tono: 'ok' },
+    en_pausa: { palabra: 'En pausa', tono: '' },
+    cancelada: { palabra: 'Cancelada', tono: '' },
+    cortada: { palabra: 'Se cortó', tono: '' },   // un paso de un flujo o de una cadena la cortó (resultado_paso)
+    saltado: { palabra: 'Saltado', tono: '' },
+    por_empezar: { palabra: 'Por empezar', tono: '' },
+    borrador: { palabra: 'Borrador', tono: '' },
+    reemplazada: { palabra: 'Reemplazada', tono: '' },
+    descartada: { palabra: 'Descartada', tono: '' }
+  };
+  var ALIAS_ESTADO = {
+    corriendo: 'trabajando', en_curso: 'trabajando', en_marcha: 'trabajando', ejecutando: 'trabajando', haciendolo: 'trabajando',
+    tu_permiso: 'te_espera', espera_tu_ok: 'te_espera', espera_tu_aprobacion: 'te_espera', esperando_tu_aprobacion: 'te_espera', esperando_aprobacion: 'te_espera',
+    te_toca: 'te_espera', esperando_tu_respuesta: 'te_espera', sin_revisar: 'te_espera', pendiente: 'te_espera', esperando_persona: 'te_espera', esperando_permiso: 'te_espera',
+    con_error: 'fallo', trabada: 'fallo', se_trabo: 'fallo', error: 'fallo', fallida: 'fallo', fallido: 'fallo',
+    termino: 'listo', hecha: 'listo', hecho: 'listo', creada: 'listo', terminada: 'listo', ok: 'listo',
+    pausada: 'en_pausa', pausa: 'en_pausa', cancelado: 'cancelada', se_corto: 'cortada', cortado: 'cortada', saltada: 'saltado', cambios: 'reemplazada'
+  };
+  function claveEstado(c) {
+    var k = String(c || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return ESTADOS[k] ? k : ALIAS_ESTADO[k] || null;
+  }
+  App.estado = function (clave, op) {
+    op = op || {};
+    var d = App.estado.de(clave);
+    return h('span.insignia.estado' + (d.tono ? '.' + d.tono : ''), { title: op.title || null }, d.giro ? h('span.giro') : null, op.texto || d.palabra);
+  };
+  App.estado.de = function (clave) {
+    var k = claveEstado(clave), e = k && ESTADOS[k];
+    return e ? { clave: k, palabra: e.palabra, tono: e.tono, giro: !!e.giro } : { clave: null, palabra: String(clave || ''), tono: '', giro: false };
+  };
+  App.estado.tabla = ESTADOS;
+
+  /* ---------------- PIEZA: aviso en caja ----------------
+     App.avisoCaja(tono, contenido, op?) → div.aviso-caja.<tono>: una caja de fondo suave con su ícono, para avisar algo en
+     el cuerpo de una pantalla. tono: 'info' | 'aviso' (advertencia: NO es un error) | 'error'. contenido: texto o nodos.
+     op: {icono?: otro ícono, giro?: bool (un giro en lugar del ícono: «está trabajando…»), acciones?: [botones] (a la
+     derecha, chicos)} */
+  var ICONO_AVISO = { info: 'info', aviso: 'alerta', error: 'alerta' };
+  App.avisoCaja = function (tono, contenido, op) {
+    op = op || {};
+    tono = tono === 'peligro' ? 'error' : (tono || 'info');
+    return h('div.aviso-caja.' + tono, { role: tono === 'error' ? 'alert' : 'status' },
+      op.giro ? h('span.giro') : App.icono(op.icono || ICONO_AVISO[tono] || 'info'),
+      h('div.aviso-caja-txt', contenido),
+      op.acciones && op.acciones.length ? h('div.aviso-caja-acc', op.acciones) : null);
+  };
+
+  /* PIEZA: título de grupo. App.seccion(titulo, hijos, op?): el título (.rot, 11 MAYÚS) con su cuenta y una acción
+     a la derecha; op: {cuenta?, accion?: nodo, ayuda?}. Para un título suelto, h('div.rot', texto). Sección con título, cuenta y una acción para todas (p. ej. «Encargar todo») */
   App.seccion = function (titulo, hijos, op) {
     op = op || {};
     return h('section.seccion-ui',
-      h('h4.seccion-tit', h('span', titulo), op.cuenta ? h('span.cuenta', op.cuenta) : null, op.accion ? h('span.seccion-acc', op.accion) : null),
+      h('h4.seccion-tit.rot', h('span', titulo), op.cuenta ? h('span.cuenta', op.cuenta) : null, op.accion ? h('span.seccion-acc', op.accion) : null),
       op.ayuda ? h('div.seccion-ayuda', op.ayuda) : null,
       hijos);
   };
@@ -954,21 +1044,29 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return { regla: regla, reglas: reglas, herramienta: herramienta, conector: conector, ruta: ruta, carpeta: carpeta, quien: quien };
   })();
 
-  /* Barra de acciones (pies de panel y de hoja): `izq` a la izquierda, el resto a la derecha; la última es la principal. */
-  App.acciones = function (izq, der) {
-    return h('div.acciones', izq && izq.length ? h('div.izq', izq) : null, der || null);
+  /* PIEZA: pie de acciones. App.acciones(izq, der, op?) → div.acciones: `izq` (lista) lo secundario a la izquierda, `der`
+     (nodo o lista) a la derecha; el último de `der` es el principal (.btn.primario, el único relleno). Tres botones como
+     máximo; lo demás va en «⋯» (App.botonMas). En el celular el pie de un panel muestra hasta dos botones de 44 repartidos
+     a lo ancho: los que sobran llevan la clase .solo-ancho (se esconden en el celular) y van también en el «⋯» con
+     `soloAngosto: true`. op: {mas?: ítems para un «⋯» al principio del pie, nota?: su renglón al pie}. */
+  App.acciones = function (izq, der, op) {
+    op = op || {};
+    var mas = op.mas ? App.botonMas(op.mas, { nota: op.nota }) : null;
+    var i = [].concat(mas || [], izq || []).filter(Boolean);
+    return h('div.acciones', i.length ? h('div.izq', i) : null, der || null);
   };
 
   App.hojaEnPanel = function (op, modo) {
     if (!App.dom || !App.dom.derecho) return App.hoja(op);
     var der = App.dom.derecho;
     var cuerpo = h('div.der-cuerpo.hoja-panel-cuerpo'), pie = h('div.der-pie');
-    var cab = App.cabPanel({ clase: 'hoja-panel-cab', icono: op.icono, titulo: op.titulo, sub: op.sub, acciones: op.acciones, cerrar: function () { if (op.alCerrar) op.alCerrar(); App.cerrarVentana(); } });
+    var cab = App.cabPanel({ clase: 'hoja-panel-cab', icono: op.icono, titulo: op.titulo, sub: op.sub, estado: op.estado, volver: op.volver, mas: op.mas, notaMas: op.notaMas,
+      acciones: op.acciones, cerrar: function () { if (op.alCerrar) op.alCerrar(); App.cerrarVentana(); } });
     var el = h('div.hoja-panel', cab, cuerpo, op.sinPie ? null : pie);
     App.add(App.vaciar(der), el);
     var obj = { el: el, cuerpo: cuerpo, pie: pie, cab: cab, enPanel: true,
       cerrar: function () { if (der.contains(el)) App.cerrarDerecho(); if (op.alCerrar) op.alCerrar(); },
-      titulo: function (t) { cab.querySelector('h2').textContent = t; } };
+      titulo: function (t) { cab.querySelector('h2').textContent = t; }, sub: cab.ponerSub, estado: cab.ponerEstado };
     App.abrirDerecho(modo);
     return obj;
   };
@@ -991,7 +1089,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       var hj = App.hoja({ titulo: titulo, ancho: 420, clase: 'alerta', alCerrar: function () { ok(res); } });
       hj.cuerpo.appendChild(h('div.alerta-tit', titulo));
       if (texto) hj.cuerpo.appendChild(h('p.alerta-txt', texto));
-      hj.pie.appendChild(h('button.btn', { onclick: function () { hj.cerrar(); } }, 'Cancelar'));
+      hj.pie.appendChild(App.boton.cancelar(hj));
       hj.pie.appendChild(h('button.btn.primario' + (peligro ? '.peligro' : ''), {
         autofocus: true,
         onclick: function () { res = true; hj.cerrar(); }
@@ -1006,7 +1104,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       function listo() { res = inp.value.trim() || null; hj.cerrar(); }
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') listo(); });
       App.add(hj.cuerpo, h('div.alerta-tit', titulo), etiqueta ? h('p.alerta-txt', etiqueta) : null, inp);
-      App.add(hj.pie, h('button.btn', { onclick: hj.cerrar }, 'Cancelar'), h('button.btn.primario', { onclick: listo }, 'Aceptar'));
+      App.add(hj.pie, App.boton.cancelar(hj), h('button.btn.primario', { onclick: listo }, 'Aceptar'));
     });
   };
 
@@ -1028,7 +1126,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   }
   /* En el celular los menús son hojas de acciones (como en iOS): suben desde abajo sobre un velo, con «Cancelar» aparte.
      En la compu, un menú pegado a lo que se tocó. */
-  function comoHojaDeAcciones() { return window.matchMedia && window.matchMedia('(max-width: 720px)').matches; }
+  function comoHojaDeAcciones() { return App.angosto(); }
   App.emergente = function (ancla, contenido, clase) {
     cerrarEmergente();
     var r = ancla.getBoundingClientRect();
@@ -1051,12 +1149,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return { cerrar: cerrarEmergente };
   };
   /* Menú: con tope de alto y scroll, ↑↓ y Enter, y un filtro arriba cuando pasa de 8 opciones.
-     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente}. `clase`: otra clase más */
+     Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente},
+     {pie: texto} (un renglón chico al final: de dónde salió, cuánto costó). Cualquier ítem con `soloAngosto: true` sale solo
+     en el celular y con `soloAncho: true`, solo en la compu. `clase`: otra clase más */
   App.menu = function (ancla, items, clase) {
-    var botones = [];
+    var botones = [], angosto = App.angosto();
+    items = items.filter(function (it) { return it && !(it.soloAngosto && !angosto) && !(it.soloAncho && angosto); });
     var cuerpo = h('div.menu-cuerpo', items.map(function (it) {
       if (it === '-') return h('div.menu-sep');
       if (it.titulo) return h('div.menu-tit', it.titulo);
+      if (it.pie) return h('div.menu-pie', it.pie);
       var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
         it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto),
         it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : null);
@@ -1089,7 +1191,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* Copiar al portapapeles. En la app de escritorio la página corre en hq://app y Chromium rechaza navigator.clipboard
      ahí, así que primero va por el portapapeles nativo (Electron); en el navegador, por la API y si no, execCommand. */
   function copiarViejo(texto) {
-    var ta = h('textarea', { style: { position: 'fixed', top: '-1000px', opacity: '0' } });
+    var ta = h('textarea.fuera-de-vista');
     ta.value = texto; document.body.appendChild(ta); ta.select();
     var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     ta.remove();
@@ -1364,7 +1466,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       App.vaciar(vista);
       if (crudo) { vista.classList.remove('md'); vista.appendChild(h('pre.md-crudo', op.texto || '')); }
       else App.htmlSeguro(vista, App.markdown(op.texto || ''));
-      if (op.truncado) vista.appendChild(h('div.ayuda', { style: { marginTop: '12px' } }, 'El archivo es largo: se muestra solo el principio.'));
+      if (op.truncado) vista.appendChild(h('div.ayuda.doc-truncado', 'El archivo es largo: se muestra solo el principio.'));
       if (alternar) alternar.textContent = crudo ? 'Ver formateado' : 'Ver texto';
     }
     var alternar = md ? h('button.btn.izq', { onclick: function () { crudo = !crudo; pintar(); hj.cuerpo.scrollTop = 0; } }) : null;
@@ -1445,7 +1547,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     opc = opc || {};
     var archivos = [], urls = [];
     var err = opc.error || h('div.error-txt');
-    var sel = h('input', { type: 'file', multiple: true, style: { display: 'none' } });
+    var sel = h('input.oculto', { type: 'file', multiple: true });
     var lista = h('div.adjuntos');
     /* «Guardar también en la biblioteca»: se recuerda entre envíos; solo aparece si hay algún archivo que la Biblioteca lee */
     var aBiblioteca = false;
@@ -1479,7 +1581,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
           h('button.btn.fantasma.chico.icono', { type: 'button', title: 'Sacar', onclick: function () { archivos.splice(i, 1); pintar(); if (opc.alCambiar) opc.alCambiar(); } }, App.icono('cerrar'))));
       });
       if (archivos.some(function (f) { return ADJ_BIBLIOTECA.test(f.name); })) lista.appendChild(filaBiblioteca);
-      lista.style.display = archivos.length ? '' : 'none';
+      lista.classList.toggle('oculto', !archivos.length);
     }
     /* después de mandarlos: copia en la Biblioteca (compartido) los que sabe leer, uno por uno, y avisa cómo fue */
     function guardarEnBiblioteca(leidos) {

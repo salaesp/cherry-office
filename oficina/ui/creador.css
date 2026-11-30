@@ -12,40 +12,39 @@
 .creador-resumen { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .creador-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .creador-tarjetas { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 14px; }
-.creador-grupo { display: flex; align-items: center; gap: 7px; margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.creador-grupo { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .creador-grupo svg { width: 14px; height: 14px; }
 .creador-errores:not(:empty) { padding: 8px 16px; border-top: 1px solid var(--linea); max-height: 110px; overflow-y: auto; }
-.creador-pie { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--linea); }
-.creador-pie .ayuda { margin: 0; }
+.creador-borrador > .der-pie { padding: 12px 16px; }
+.creador-borrador > .der-pie .ayuda { margin: 0; }
 
 /* tarjeta del borrador */
-.tarjeta-borrador { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); margin-bottom: 10px; overflow: hidden; }
-/* el estado va en la insignia de la cabecera (sin raya de color al costado: es así en toda la app) */
-.tarjeta-borrador[data-estado="creada"] { opacity: .72; }
+.tarjeta-borrador { border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); margin-bottom: 10px; overflow: hidden; }
+/* el estado va en la insignia de la cabecera (sin raya de color al costado ni transparencia: es así en toda la app) */
 .tarjeta-borrador[data-accion="quitar"] { background: var(--panel-2); }
-.tb-cab { display: flex; align-items: center; gap: 9px; padding: 10px 12px 6px; }
-.tb-cab input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--acento); }
+.tb-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.tb-incluir { display: inline-flex; flex: none; }
 .tb-icono { color: var(--suave); display: inline-flex; flex: none; }
 .tb-tit { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .tb-tit b { overflow-wrap: anywhere; }
 .tb-tit .ayuda { margin: 0; }
 .tb-cuerpo { padding: 2px 12px 8px 12px; font-size: 13px; }
 .tb-texto { margin: 2px 0 6px; line-height: 1.45; }
-.tb-fila { display: grid; grid-template-columns: 112px 1fr; gap: 8px; padding: 3px 0; }
+.tb-fila { display: grid; grid-template-columns: 112px 1fr; gap: 8px; padding: 4px 0; }
 .tb-fila > b { font-size: 12px; font-weight: 500; color: var(--suave); }
 .tb-fila > div { min-width: 0; overflow-wrap: anywhere; }
 .tb-lista { margin: 0; padding-left: 16px; }
 .tb-lista li { margin: 1px 0; }
 .tb-mas { list-style: none; color: var(--tenue); margin-left: -16px; }
-.tb-pasos { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.tb-pasos { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .tb-pasos li { display: flex; align-items: center; gap: 8px; }
 .tb-paso-n { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--linea); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
 .tb-paso-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* «Qué cambia»: apilado según el ancho de la tarjeta, no de la pantalla (ver .tj-dif en tarjetas.css) */
-.tb-dif { container-type: inline-size; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--radio-chico); background: var(--panel-2); border: 1px solid var(--linea); display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
+.tb-dif { container-type: inline-size; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--r-control); background: var(--panel-2); border: 1px solid var(--linea); display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
 .tb-dif > b { display: block; font-size: 12px; font-weight: 500; color: var(--suave); }
 .tb-dif-fila { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.tb-dif-etq { color: var(--suave); font-size: 11.5px; font-weight: 600; }
+.tb-dif-etq { color: var(--suave); font-size: 12px; font-weight: 600; }
 .tb-antes { color: var(--tenue); text-decoration: line-through; overflow-wrap: anywhere; }
 .tb-ahora { overflow-wrap: anywhere; }
 .tb-flecha { display: none; }
@@ -53,14 +52,11 @@
   .tb-dif-fila { display: grid; grid-template-columns: 110px 1fr auto 1fr; gap: 8px; align-items: start; }
   .tb-flecha { display: inline; color: var(--tenue); }
 }
-.tb-faltan { margin: 8px 0 4px; padding: 7px 10px; border-radius: var(--radio-chico); border: 1px solid var(--aviso); color: var(--texto); font-size: 12px; }
-.tb-faltan > b { color: var(--aviso); font-weight: 600; }
-.tb-faltan ul { margin: 3px 0 0; padding-left: 16px; }
+.tb-cuerpo > .aviso-caja { margin: 8px 0 4px; }
 .tb-origen { margin: 8px 0 2px; padding: 2px 0 2px 10px; border-left: 2px solid var(--linea-fuerte); color: var(--suave); font-size: 12px; font-style: italic; overflow-wrap: anywhere; }
 .tb-acciones { display: flex; justify-content: flex-end; gap: 6px; padding: 0 12px 10px; }
-.tb-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; }
 
-/* «Le falta»: cada faltante es una fila con su botón */
+/* «Le falta» (en su aviso): cada faltante es una fila con su botón */
 .tb-falta { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .tb-falta > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tb-falta .btn { flex: none; }
@@ -70,12 +66,16 @@
 .tb-edicion { padding-bottom: 10px; }
 .tb-edicion .fila-campo { margin-bottom: 10px; }
 .tb-edicion .acciones { margin-top: 6px; }
+.tb-origen-form { margin-top: 16px; }
+.creador-color { display: flex; align-items: center; gap: 8px; }
+.creador-mas-paso { margin-top: 8px; }
 .zona-caja { margin: 2px 0 8px; }
 .zona-caja .campo { max-width: 320px; }
-.creador-paso .elegir-chips { gap: 5px; }
+.creador-paso .elegir-chips { gap: 4px; }
 .creador-dias { display: flex; flex-wrap: wrap; gap: 6px; }
-.creador-paso { border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+.creador-paso { border: 1px solid var(--linea); border-radius: var(--r-control); padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
 .creador-paso-cab { display: flex; align-items: center; gap: 4px; }
+.creador-paso-n { flex: 1; min-width: 0; }
 .creador-paso .dos { gap: 8px; }
 
 /* ancho angosto: las columnas se apilan */
@@ -86,16 +86,13 @@
 }
 
 /* tarjeta que propuso la secretaría en una charla (docs/plan-secretaria-creadora.md) */
-.tb-de-charla { font: inherit; font-size: 11.5px; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); border-radius: 10px; padding: 0 8px; margin-top: 3px; align-self: flex-start; cursor: pointer; }
+.tb-de-charla { font: inherit; font-size: 12px; color: var(--suave); background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 0 8px; margin-top: 3px; align-self: flex-start; cursor: pointer; }
 .tb-de-charla:hover { color: var(--texto); border-color: var(--linea-fuerte); }
 
 /* con secretaría: la columna izquierda la presenta (docs/plan-secretaria-creadora.md) */
-.creador-sec-cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 22px; }
+.creador-sec-cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 24px; }
 .creador-sec-cuerpo p { margin: 6px 0 0; max-width: 36ch; line-height: 1.45; }
 .creador-sec-cuerpo .btn { margin-top: 12px; }
 .creador-sec-cara { width: 96px; height: 96px; border-radius: 50%; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); object-fit: cover; margin-bottom: 4px; }
-/* sin secretaría: el aviso arriba del chat con el Creador */
-.creador-aviso-sec { display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel-2); font-size: 13px; }
-.creador-aviso-sec > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.creador-aviso-sec > div span { color: var(--suave); }
-.creador-aviso-sec svg { width: 18px; height: 18px; flex: none; color: var(--suave); }
+/* sin secretaría: el aviso (App.avisoCaja) arriba del chat con el Creador */
+.creador-aviso-sec { margin: 12px 12px 0; }

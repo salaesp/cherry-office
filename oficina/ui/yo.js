@@ -1,6 +1,6 @@
 /* YO: quien dirige la oficina. Cada oficina tiene el suyo (nombre y apariencia: `duenio` y `avatarDuenio` de
-   oficina.json, se cambian con /api/perfil): los agentes te llaman por ese nombre. En la maqueta tenés tu despacho de Dirección, con tu bandeja de
-   entregables sobre el escritorio; en la barra lateral, tu fila arriba del equipo. */
+   oficina.json, se cambian con /api/perfil): los agentes te llaman por ese nombre. En la oficina tenés tu despacho de Dirección, con tu bandeja de
+   entregas sobre el escritorio; en la lista del equipo, tu fila arriba de todos (app.js filaYo). */
 window.App = window.App || {};
 App.Yo = (function () {
   'use strict';
@@ -12,36 +12,24 @@ App.Yo = (function () {
   function comoAgente() { var p = perfil(); return { id: 'yo', nombre: p.nombre || 'Vos', avatar: p.avatar || { semilla: 'yo' } }; }
   function retrato(clase, tam) { return App.retratoImg(comoAgente(), clase, tam); }
 
-  /* fila de la barra lateral: grupo «Dirección» con vos y lo que tenés para revisar */
+  /* la bajada de tu fila en la lista del equipo (app.js filaYo): lo que tenés para revisar */
   function subtitulo() {
     var n = App.Entregables ? App.Entregables.sinRevisar() : 0;
-    return n ? (n === 1 ? '1 entrega para revisar' : n + ' entregas para revisar') : 'Tu bandeja está al día';
+    return n ? App.plural(n, 'entrega para revisar', 'entregas para revisar') : 'Todo al día';
   }
   function refrescar() { var el = document.querySelector('.persona.yo .persona-rol'); if (el) el.textContent = subtitulo(); }
-  function fila() {
-    var sub = subtitulo();
-    return h('div.yo-grupo',
-      h('div.grupo-tit', h('span.punto', { style: { background: '#f5cd2f' } }), 'Vos'),
-      /* como con cualquiera del equipo, tocarte abre tu perfil (nombre y apariencia); lo que te espera está en la Bandeja */
-      h('div.persona.yo', { title: 'Cambiar tu nombre o tu apariencia', onclick: function () { abrir(); } },
-        retrato('retrato', 96),
-        h('div.persona-txt', h('div.persona-nombre', nombre() || 'Vos'), h('div.persona-rol', sub)),
-        h('span.yo-editar', App.icono('lapiz'))));
-  }
-
-  function irAlDespacho() { if (App.Oficina && App.Oficina.enfocarLugar) App.Oficina.enfocarLugar('direccion'); }
 
   /* hoja «Quién dirige»: nombre y apariencia. `padre` (opcional): la hoja desde donde se abre (Ajustes › General); en el
      celular es una pantalla de adentro suya. `alGuardar` avisa para que actualice lo que muestra. */
   function abrir(padre, alGuardar) {
     var p = perfil();
-    var hj = App.empujar(padre, { titulo: 'Tu perfil', ancho: 760 });
+    var hj = App.empujar(padre, { titulo: 'Tu perfil', ancho: 680 });
     var n = h('input.campo', { value: p.nombre || '', maxlength: 80, placeholder: 'Tu nombre', autofocus: true });
     var ava = App.EditorAvatar(p.avatar || { semilla: 'yo' }, function () { return 'yo'; });
     var err = h('div.error-txt');
-    App.add(hj.cuerpo, h('div.editor', ava.el, h('div',
-      h('div.fila-campo', h('label.etiqueta-campo', 'Tu nombre'), n,
-        h('div.ayuda', 'Dirigís esta oficina' + (App.E.oficina ? ' («' + App.E.oficina.nombre + '»)' : '') + '; las demás pueden tener otro nombre y otra apariencia. Los agentes te llaman por este nombre, te piden aprobaciones y te dejan lo que terminan en la bandeja de tu despacho.')),
+    App.add(hj.cuerpo, h('div.editor', ava.el, h('div.editor-datos',
+      App.grupoForm([['Tu nombre', n, { ancho: true, ayuda: 'Los agentes te llaman por este nombre, te piden aprobaciones y te dejan lo que terminan en la bandeja de tu despacho.' }]],
+        'Dirigís esta oficina' + (App.E.oficina ? ' («' + App.E.oficina.nombre + '»)' : '') + '; las demás pueden tener otro nombre y otra apariencia.'),
       err)));
     var ok = h('button.btn.primario', {
       onclick: function () {
@@ -59,5 +47,5 @@ App.Yo = (function () {
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok, { abajo: true }));
   }
 
-  return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, fila: fila, refrescar: refrescar, abrir: abrir, irAlDespacho: irAlDespacho };
+  return { perfil: perfil, nombre: nombre, retrato: retrato, comoAgente: comoAgente, refrescar: refrescar, abrir: abrir };
 })();

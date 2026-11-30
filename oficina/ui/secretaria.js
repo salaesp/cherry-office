@@ -15,15 +15,16 @@
 
   /* ---------------- Ajustes › Secretaría ---------------- */
   function pintar(crear) {
-    var vivo = true, reloj = null, datos = null, filtro = '';
+    var vivo = true, reloj = null, datos = null;
+    var A = App.Ajustes;
     var hj = crear({ titulo: 'Secretaría', ancho: 720, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
-    var caja = h('div.sec', App.cargando('Mirando la secretaría…'));
+    var caja = A.bloques([App.cargando('Mirando la secretaría…')], 'sec');
     App.add(hj.cuerpo, caja);
-    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
+    A.pieListo(hj);
 
     function cargar() {
       return api().get('/api/secretaria').then(function (r) { if (vivo) { datos = r; dibujar(); } })
-        .catch(function (e) { if (vivo) App.vaciar(caja).appendChild(h('div.error-txt', e.message)); });
+        .catch(function (e) { if (vivo) App.vaciar(caja).appendChild(App.avisoCaja('error', e.message)); });
     }
     function guardar(cambios, texto) {
       return api().put('/api/secretaria', cambios).then(function (r) {
@@ -40,16 +41,21 @@
       if (datos.corriendo || datos.reporteCorriendo) reloj = setTimeout(function () { if (vivo) cargar(); }, 3000);
     }
     function fuente(id) { return (datos.fuentes || []).filter(function (f) { return f.id === id; })[0]; }
+    var ICONO_FUENTE = { whatsapp: 'charla', gmail: 'mail', calendario: 'calendario' };
+    var TONO_FUENTE = { whatsapp: 'ok', gmail: 'error', calendario: 'info' };
 
     /* ---- sin secretaría: contratar en un paso ---- */
     function dibujarContratar() {
-      var nombre = h('input.campo', { placeholder: 'Por ejemplo, Alex', style: { maxWidth: '260px' } });
+      var nombre = h('input.campo', { placeholder: 'Por ejemplo, Alex', 'aria-label': 'Nombre' });
       var gm = fuente('gmail'), cal = fuente('calendario');
       var wa = datos.whatsapp && datos.whatsapp !== 'apagado';
       var elegidos = (datos.chatsWhatsApp || []).filter(function (c) { return c.elegido; }).length;
-      var item = function (ok, texto) { return h('li', { style: { color: ok ? '' : 'var(--suave)' } }, texto); };
+      var oc = App.esOpenCode();
+      function item(id, ok, titulo, sub) {
+        return App.fila({ marca: ICONO_FUENTE[id], tono: ok ? TONO_FUENTE[id] : null, titulo: titulo, sub: sub, estado: ok ? null : App.estado('Sin conectar') });
+      }
       var err = h('div.error-txt');
-      var btn = h('button.btn.primario', { onclick: function () {
+      var btn = h('button.btn.primario', { type: 'button', onclick: function () {
         btn.disabled = true; err.textContent = '';
         api().post('/api/secretaria/contratar', { nombre: nombre.value }).then(function (r) {
           datos = r; dibujar();
@@ -58,27 +64,24 @@
         }).catch(function (e) { err.textContent = e.message; btn.disabled = false; });
       } }, 'Contratar');
       App.add(caja,
-        h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
+        A.lista('Va a revisar', [
+          item('whatsapp', wa, 'WhatsApp', wa ? (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'Los chats que elijas') : 'Cuando lo conectes en Ajustes › WhatsApp'),
+          item('gmail', gm && gm.disponible && !oc, 'Gmail', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : gm && gm.disponible ? 'Los mails importantes' : 'Si lo conectás en claude.ai'),
+          item('calendario', cal && cal.disponible && !oc, 'Calendario', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda, y puede proponerte eventos' : 'Si lo conectás en claude.ai')],
           'Alguien en la secretaría, al lado de tu despacho, que está al tanto de lo que te llega y te deja un reporte en la bandeja, con sugerencias que vos aprobás: por ejemplo, si tu mamá te avisa que tiene turno con el médico, te propone agendarlo.'),
-        App.seccion('Va a revisar', h('ul', { style: { margin: '0 0 4px', paddingLeft: '18px', lineHeight: '1.7' } },
-          item(wa, wa ? 'WhatsApp: ' + (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'los chats que elijas') : 'WhatsApp, cuando lo vincules en Ajustes › WhatsApp'),
-          item(gm && gm.disponible && !App.esOpenCode(), App.esOpenCode() ? 'Gmail: solo con Claude Code (es un conector de claude.ai)' : gm && gm.disponible ? 'Gmail: los mails importantes' : 'Gmail, si lo conectás en claude.ai'),
-          item(cal && cal.disponible && !App.esOpenCode(), App.esOpenCode() ? 'Calendario: solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Calendario: tu agenda, y puede proponerte eventos' : 'Calendario, si lo conectás en claude.ai'))),
-        h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', marginTop: '12px', flexWrap: 'wrap' } }, h('span', 'Nombre'), nombre, btn),
-        err,
-        h('div.ajuste-ayuda', { style: { marginTop: '8px' } }, 'Tiene su escritorio al lado de tu despacho. Solo lee: nunca manda mensajes ni hace nada sin que lo apruebes.'),
-        App.SecretariaMemoria ? App.SecretariaMemoria.bloque(false, false, hj) : null);
+        h('div.aj-grupo', App.grupoForm([['Nombre', nombre]], 'Tiene su escritorio al lado de tu despacho. Solo lee: nunca manda mensajes ni hace nada sin que lo apruebes.'),
+          App.acciones([], btn), err),
+        App.SecretariaMemoria ? App.SecretariaMemoria.bloque(false, hj) : null);
     }
 
     /* ---- con secretaría ----
-       Arriba quién atiende, si revisa sola y «Revisar ahora» (lo poco usado en «⋯»); una línea con el próximo reporte y las
-       últimas revisiones como puntos («Historial» abre el detalle); las fuentes como renglones que se abren de a uno; el
-       reporte y el horario en renglones; la memoria al final. */
+       Arriba quién atiende (con «Revisar ahora» a la vista y lo demás en «⋯»), si revisa sola y el próximo reporte (tocarlo
+       abre el historial); las fuentes como filas que se abren de a una; el reporte en una caja; la memoria al final. */
     var abierta = 'whatsapp', chipsTodos = false, chatsGuardados = null;
     var CADAS = [[15, 'minutos', '15 min'], [30, 'minutos', '30 min'], [1, 'horas', '1 h'], [4, 'horas', '4 h'], [12, 'horas', '12 h']];
     var NOMBRES_FUENTE = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario' };
     function textoCada(c) { return c.unidad === 'minutos' ? c.valor + ' min' : c.valor + ' h'; }
-    /* cada cuánto: botones con los valores de siempre (y el guardado, si es otro) */
+    /* cada cuánto: control partido con los valores de siempre (y el guardado, si es otro) */
     function selectorCada(cada, alCambiar) {
       var ops = CADAS.map(function (x) { return { valor: x[0] + ' ' + x[1], titulo: x[2] }; });
       var actual = cada.valor + ' ' + cada.unidad;
@@ -86,22 +89,19 @@
       return App.elegir({ forma: 'segmento', etiqueta: 'Cada cuánto revisa', valor: actual, opciones: ops,
         alCambiar: function (v) { var p = v.split(' '); alCambiar({ valor: Number(p[0]), unidad: p[1] }); } });
     }
-    function marcaFuente(id) {
-      return h('div.renglon-marca.' + ({ whatsapp: 'wa', gmail: 'mail', calendario: 'cal' }[id] || ''), App.icono({ whatsapp: 'charla', gmail: 'mail', calendario: 'calendario' }[id] || 'enchufe'));
-    }
     function alternar(id) { abierta = abierta === id ? null : id; dibujar(); }
+    /* lo de adentro de una fuente abierta: renglones «etiqueta | control» dentro de la misma caja */
+    function par(etq, control, nota) { return h('div.aj-par', h('span.aj-par-etq', etq), h('div.aj-par-ctl', control, nota ? h('span.ayuda', nota) : null)); }
 
     function dibujarConfig(cfg) {
       var ag = datos.agente;
       var err = h('div.error-txt');
-
-      /* quién, si revisa sola, charlar, revisar ahora y «⋯» */
       var ocupada = !!(datos.corriendo || datos.reporteCorriendo);
-      var ahora = h('button.btn.primario', { disabled: ocupada, onclick: function () {
+      var ahora = A.boton('Revisar ahora', function () {
         ahora.disabled = true; err.textContent = '';
         api().post('/api/secretaria/revisar', {}).then(function (r) { App.guardado(r.motivo || ag.nombre + ' está revisando.'); return cargar(); })
           .catch(function (e) { err.textContent = e.message; ahora.disabled = false; });
-      } }, datos.corriendo ? 'Revisando…' : datos.reporteCorriendo ? 'Armando el reporte…' : 'Revisar ahora');
+      }, true);
       var armar = function () {
         err.textContent = '';
         api().post('/api/secretaria/reportar', {}).then(function (r) { App.guardado(r.motivo || ag.nombre + ' está armando el reporte.'); return cargar(); })
@@ -112,25 +112,21 @@
           if (si) guardar({ agente: null }, 'La oficina ya no tiene secretaría.');
         });
       };
-      var mas = h('button.btn.icono', { title: 'Más opciones', onclick: function (ev) {
-        App.menu(ev.currentTarget, [
+      var agFicha = App.agente ? App.agente(ag.id) : null;
+      var quien = App.fila({ marca: agFicha || 'personas', titulo: ag.nombre, sub: 'Atiende la secretaría',
+        estado: datos.corriendo ? App.estado('trabajando', { texto: 'Revisando' }) : datos.reporteCorriendo ? App.estado('trabajando', { texto: 'Armando el reporte' }) : null,
+        principal: ocupada ? null : ahora,
+        mas: [{ texto: 'Charlar', icono: 'charla', accion: function () { if (App.Agente) App.Agente.abrir(ag.id, 'chat'); } },
           ocupada ? null : { texto: 'Armar el reporte ahora', icono: 'bandeja', nota: 'con lo que ya revisó', accion: armar },
           { texto: 'Historial', icono: 'reloj', accion: verHistorial },
-          '-',
-          { texto: 'Cerrar la secretaría', icono: 'cerrar', peligro: true, accion: cerrarSec }].filter(Boolean));
-      } }, App.icono('puntos'));
-      var agFicha = App.agente ? App.agente(ag.id) : null;
-      caja.appendChild(h('div.sec-cabeza',
-        agFicha ? App.retratoImg(agFicha, 'retrato', 64) : h('div.renglon-marca', App.icono('personas')),
-        h('div.renglon-txt', h('div.sec-nombre', ag.nombre), h('div.renglon-sub', cfg.activa ? 'Revisa sola' : 'En pausa: revisa cuando se lo pedís')),
-        App.interruptor(cfg.activa, function (si) { guardar({ activa: si }, si ? 'La secretaría vuelve a revisar.' : 'La secretaría queda en pausa.'); }, 'Revisa sola'),
-        h('button.btn', { onclick: function () { if (App.Agente) App.Agente.abrir(ag.id, 'chat'); } }, App.icono('charla'), 'Charlar'),
-        ahora, mas));
-      caja.appendChild(err);
+          '-', { texto: 'Cerrar la secretaría', icono: 'cerrar', peligro: true, accion: cerrarSec }].filter(Boolean) });
+      var sola = App.fila({ titulo: 'Revisa sola', sub: cfg.activa ? 'Revisa cada fuente con su intervalo' : 'En pausa: revisa cuando se lo pedís',
+        principal: App.interruptor(cfg.activa, function (si) { guardar({ activa: si }, si ? 'La secretaría vuelve a revisar.' : 'La secretaría queda en pausa.'); }, 'Revisa sola') });
+      App.add(caja, h('div.aj-grupo', App.caja([quien, sola, filaProximo()]), err));
 
       /* una secretaría armada antes de que existiera su despacho: ofrecer pasarla, y sacarle el permiso que ya no usa */
       if (ag.departamento !== 'recepcion' || (ag.permisos || []).indexOf('whatsapp') >= 0) {
-        var acomodar = h('button.btn.chico', { onclick: function () {
+        var acomodar = A.boton('Pasar a la secretaría', function () {
           acomodar.disabled = true;
           var cambios = { departamento: 'recepcion' };
           if ((ag.permisos || []).indexOf('whatsapp') >= 0) cambios.permisos = ag.permisos.filter(function (x) { return x !== 'whatsapp'; });
@@ -139,70 +135,64 @@
             App.guardado(ag.nombre + ' ya está en la secretaría, al lado de tu despacho.');
             return cargar();
           }).catch(function (e) { App.fallo(e); acomodar.disabled = false; });
-        } }, 'Pasar a la secretaría');
+        });
         var por = [];
         if (ag.departamento !== 'recepcion') por.push('se sienta en la secretaría, al lado de tu despacho');
         if ((ag.permisos || []).indexOf('whatsapp') >= 0) por.push('le saca «Puede leer WhatsApp», que ya no hace falta');
-        caja.appendChild(App.renglon({ titulo: 'Acomodar a ' + ag.nombre, sub: 'Con esto ' + por.join(' y ') + '.', control: acomodar }));
+        App.add(caja, App.avisoCaja('info', 'Acomodar a ' + ag.nombre + ': con esto ' + por.join(' y ') + '.', { acciones: [acomodar] }));
       }
 
-      caja.appendChild(lineaEstado());
-
       /* qué revisa */
-      var fuentesEl = [bloqueWhatsApp(cfg)];
-      (datos.fuentes || []).filter(function (f) { return f.tipo === 'conector'; }).forEach(function (f) { fuentesEl.push(bloqueConector(cfg, f)); });
-      caja.appendChild(App.seccion('Qué revisa', fuentesEl));
+      var fuentesEl = [].concat(bloqueWhatsApp(cfg));
+      (datos.fuentes || []).filter(function (f) { return f.tipo === 'conector'; }).forEach(function (f) { fuentesEl = fuentesEl.concat(bloqueConector(cfg, f)); });
+      App.add(caja, A.lista('Qué revisa', fuentesEl, 'Cada fuente se revisa con su intervalo, sin dejarte nada en la bandeja salvo lo urgente; el reporte junta todo a las horas que elijas.'));
 
       /* reporte y horario */
-      caja.appendChild(App.seccion('Reporte', [renglonHoras(cfg), renglonFranja(cfg),
-        App.renglon({ titulo: 'Dejarlo aunque no haya novedades', control: App.interruptor(cfg.reporteVacio, function (si) {
+      App.add(caja, A.grupo('Reporte', [renglonHoras(cfg), renglonFranja(cfg),
+        App.ajuste('Dejarlo aunque no haya novedades', null, App.interruptor(cfg.reporteVacio, function (si) {
           guardar({ reporteVacio: si }, si ? 'Te deja el reporte aunque no haya novedades.' : 'Sin novedades, no te deja reporte.');
-        }, 'Dejar el reporte aunque no haya novedades') })]));
+        }, 'Dejar el reporte aunque no haya novedades'))]));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
-      if (App.SecretariaMemoria) caja.appendChild(App.SecretariaMemoria.bloque(true, true, hj));
+      if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));
     }
 
-    /* Próximo reporte, cuántas revisiones esperan y las últimas revisiones como puntos (el detalle, en «Historial») */
-    function lineaEstado() {
+    /* Próximo reporte, cuántas revisiones esperan y cómo salió la última; tocarla abre el historial */
+    function filaProximo() {
       var prox = datos.proximoReporte ? new Date(datos.proximoReporte * 1000) : null;
       var proxTxt = prox ? (prox.toDateString() === new Date().toDateString() ? 'hoy' : 'mañana') + ' ' + App.hora(prox) : '';
-      var espera = datos.sinReportar ? ' · ' + datos.sinReportar + (datos.sinReportar === 1 ? ' revisión esperando' : ' revisiones esperando') : '';
-      var revs = (datos.revisiones || []).slice(0, 12).reverse();
-      var puntos = revs.map(function (r) {
-        var clase = r.estado === 'corriendo' ? 'corre' : r.estado !== 'ok' ? 'falla' : r.urgente ? 'urgente' : r.vacia ? '' : 'algo';
-        var que = r.estado !== 'ok' ? (ESTADO_REV[r.estado] || r.estado) : r.vacia ? 'sin novedades' : r.urgente ? 'avisó algo urgente' : r.reporte ? 'ya en un reporte' : 'para el próximo reporte';
-        return h('i' + (clase ? '.' + clase : ''), { title: App.hace(r.creada) + ' · ' + (r.fuentes || []).map(function (f) { return NOMBRES_FUENTE[f] || f; }).join(', ') + ' · ' + que });
-      });
-      return h('div.sec-estado',
-        h('span', proxTxt ? ['Próximo reporte ', h('b', proxTxt)] : 'Sin reporte programado', espera),
-        h('span.sec-estado-esp'),
-        puntos.length ? h('span.sec-puntos', { title: 'Últimas revisiones' }, puntos) : null,
-        h('button.btn.chico.fantasma', { onclick: verHistorial }, 'Historial'));
+      var partes = [];
+      if (datos.sinReportar) partes.push(datos.sinReportar + (datos.sinReportar === 1 ? ' revisión esperando' : ' revisiones esperando'));
+      var u = (datos.revisiones || [])[0];
+      if (u) partes.push('última revisión ' + App.hace(u.creada) + ': ' + (u.estado !== 'ok' ? (ESTADO_REV[u.estado] || u.estado).toLowerCase() : u.vacia ? 'sin novedades' : u.urgente ? 'avisó algo urgente' : 'para el próximo reporte'));
+      return App.fila({ titulo: proxTxt ? 'Próximo reporte ' + proxTxt : 'Sin reporte programado', sub: partes.join(' · ') || 'Todavía no revisó nada',
+        estado: u && u.estado !== 'ok' && u.estado !== 'corriendo' ? App.estado('fallo') : null, alTocar: verHistorial, etiqueta: 'Historial de la secretaría' });
     }
 
     /* Los últimos reportes y revisiones: una pantalla de adentro de Ajustes en el celular, una hoja encima en la compu */
     function verHistorial() {
       var hj2 = App.empujar(hj, { titulo: 'Historial de la secretaría', ancho: 560 });
-      var verEntrega = function (id) { return id ? h('button.btn.chico.fantasma', { onclick: function () { hj2.cerrar(); if (App.Entregables && App.Entregables.abrir) App.Entregables.abrir(id); } }, 'Ver') : null; };
+      var verEntrega = function (id) { return id ? A.boton('Ver', function () { hj2.cerrar(); if (App.Entregables && App.Entregables.abrir) App.Entregables.abrir(id); }) : null; };
       var ESTADO_REP = { corriendo: 'Armándolo…', ok: 'Listo', fallida: 'Falló', incierta: 'Se cortó', salteado: 'Sin nada nuevo: no te dejó nada' };
-      var linea = function (txt, boton) { return h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', borderTop: '1px solid var(--linea)' } }, h('span', { style: { flex: 1 } }, txt), boton); };
       var reps = (datos.reportes || []).map(function (r) {
-        return linea(App.hace(r.creada) + ' · ' + (ESTADO_REP[r.estado] || r.estado) + (r.estado === 'ok' && r.vacio ? ' · sin novedades' : '') + (r.manual ? ' · a pedido' : '') + (r.error ? ' (' + r.error + ')' : ''),
-          verEntrega(r.estado === 'ok' && !r.vacio ? r.entrega : null));
+        return App.fila({ cmp: true, titulo: App.hace(r.creada) + ' · ' + (ESTADO_REP[r.estado] || r.estado),
+          sub: [r.estado === 'ok' && r.vacio ? 'sin novedades' : null, r.manual ? 'a pedido' : null, r.error || null].filter(Boolean).join(' · ') || null,
+          principal: verEntrega(r.estado === 'ok' && !r.vacio ? r.entrega : null) });
       });
       var revs = (datos.revisiones || []).map(function (r) {
-        var que = r.estado !== 'ok' ? '' : r.vacia ? ' · sin novedades' : r.urgente ? ' · avisó algo urgente' : r.reporte ? ' · ya en un reporte' : ' · para el próximo reporte';
-        return linea(App.hace(r.creada) + ' · ' + (r.fuentes || []).map(function (f) { return NOMBRES_FUENTE[f] || f; }).join(', ') + ' · ' + (ESTADO_REV[r.estado] || r.estado) + que + (r.manual ? ' · a pedido' : '') + (r.error ? ' (' + r.error + ')' : ''),
-          verEntrega(r.urgente ? r.entrega : null));
+        var que = r.estado !== 'ok' ? null : r.vacia ? 'sin novedades' : r.urgente ? 'avisó algo urgente' : r.reporte ? 'ya en un reporte' : 'para el próximo reporte';
+        return App.fila({ cmp: true, titulo: App.hace(r.creada) + ' · ' + (r.fuentes || []).map(function (f) { return NOMBRES_FUENTE[f] || f; }).join(', '),
+          sub: [ESTADO_REV[r.estado] || r.estado, que, r.manual ? 'a pedido' : null, r.error || null].filter(Boolean).join(' · '),
+          principal: verEntrega(r.urgente ? r.entrega : null) });
       });
-      App.add(hj2.cuerpo,
-        App.seccion('Reportes', reps.length ? reps : h('div.ajuste-ayuda', 'Todavía no dejó ninguno.')),
-        App.seccion('Revisiones', revs.length ? revs : h('div.ajuste-ayuda', 'Todavía no revisó nada.')));
+      App.add(hj2.cuerpo, A.bloques([
+        reps.length ? A.lista('Reportes', reps) : App.seccion('Reportes', h('div.ayuda', 'Todavía no dejó ninguno.')),
+        revs.length ? A.lista('Revisiones', revs) : App.seccion('Revisiones', h('div.ayuda', 'Todavía no revisó nada.'))]));
       App.add(hj2.pie, App.boton.listo(hj2));
     }
 
-    /* WhatsApp: un renglón con el resumen; abierto, qué chats (chips) y cada cuánto */
+    /* WhatsApp: una fila con el resumen; abierta, qué chats (chips) y cada cuánto. Sin WhatsApp conectado, la fila de
+       conexión de siempre, con «Conectar». */
     function bloqueWhatsApp(cfg) {
       var fWa = (cfg.fuentes || []).filter(function (f) { return f.id === 'whatsapp'; })[0];
       var estadoWa = fuente('whatsapp') || {};
@@ -217,8 +207,8 @@
         return guardar({ fuentes: fuentes }, texto);
       }
       if (!vinculado) {
-        return App.renglon({ marca: marcaFuente('whatsapp'), titulo: 'WhatsApp', sub: 'Sin vincular',
-          control: h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('whatsapp'); } }, 'Vincular') });
+        return [A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'Conectalo para que revise tus chats', estado: 'sin',
+          principal: A.boton('Conectar', function () { App.Ajustes.abrir('whatsapp'); }) })];
       }
       var n = todosWa ? null : marcados.length;
       var sub = (todosWa ? 'Todos los chats que se leen' : n ? n + (n === 1 ? ' chat' : ' chats') : 'Ningún chat todavía') + ' · cada ' + textoCada(cada);
@@ -230,26 +220,26 @@
           guardar({ fuentes: (cfg.fuentes || []).filter(function (f) { return f.id !== 'whatsapp'; }) }, 'Ya no revisa WhatsApp.');
         }
       }, 'Revisar WhatsApp');
-      var renglon = App.renglon({ marca: marcaFuente('whatsapp'), titulo: 'WhatsApp', sub: problema || sub, subError: !!problema, control: on,
-        abierto: !!fWa && abierta === 'whatsapp', alTocar: fWa ? function () { alternar('whatsapp'); } : null });
-      if (!fWa || abierta !== 'whatsapp') return renglon;
+      var abre = !!fWa;
+      var fila = App.fila({ marca: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: problema || (abre ? sub : 'No lo revisa'), clase: abre && abierta === 'whatsapp' ? 'aj-abre.abierta' : abre ? 'aj-abre' : null,
+        estado: problema ? App.estado('fallo') : null, principal: on, alTocar: abre ? function () { alternar('whatsapp'); } : null, flecha: abre });
+      if (!abre || abierta !== 'whatsapp') return [fila];
 
-      var queChats = App.elegir({ forma: 'segmento', etiqueta: 'Qué chats revisa', valor: todosWa ? 'todos' : 'elijo',
-        opciones: [{ valor: 'elijo', titulo: 'Los que elijo' }, { valor: 'todos', titulo: 'Todos los que se leen', sub: datos.whatsappLeerTodos ? 'Incluye los que entran solos con «Leer todos los chats individuales»' : 'Todos los elegidos en Ajustes › WhatsApp' }],
-        alCambiar: function (v) { guardarWa({ todos: v === 'todos' }, v === 'todos' ? 'Revisa todos los chats que se leen.' : 'Revisa solo los chats que elijas.'); } });
-      var cuerpo = [h('div.renglon-par', h('span.renglon-etq', 'Chats'), queChats)];
+      var cuerpo = [par('Todos', App.interruptor(todosWa, function (si) {
+        guardarWa({ todos: si }, si ? 'Revisa todos los chats que se leen.' : 'Revisa solo los chats que elijas.');
+      }, 'Revisar todos los chats que se leen'), datos.whatsappLeerTodos ? 'todos los que se leen, también los que entran solos' : 'todos los elegidos en Ajustes › WhatsApp')];
       if (!todosWa) {
         var porJid = {}; todos.forEach(function (c) { porJid[c.jid] = c; });
         var suyos = marcados.map(function (j) { return porJid[j] || { jid: j, nombre: j.split('@')[0] }; });
         var visibles = chipsTodos ? suyos : suyos.slice(0, 6);
         var chips = visibles.map(function (c) {
           return h('span.chip.chip-quitar', { title: c.grupo ? 'Grupo' : (c.numero || '') }, c.nombre,
-            h('button.chip-x', { title: 'Dejar de revisar ' + c.nombre, onclick: function () {
+            h('button.chip-x', { type: 'button', title: 'Dejar de revisar ' + c.nombre, onclick: function () {
               guardarWa({ chats: marcados.filter(function (j) { return j !== c.jid; }) }, 'Ya no revisa ' + c.nombre + '.');
             } }, '×'));
         });
-        if (suyos.length > visibles.length) chips.push(h('button.chip.fijo', { onclick: function () { chipsTodos = true; dibujar(); } }, '+' + (suyos.length - visibles.length) + ' más'));
-        var agregar = h('button.chip.agregar', { onclick: function () {
+        if (suyos.length > visibles.length) chips.push(h('button.chip.fijo', { type: 'button', onclick: function () { chipsTodos = true; dibujar(); } }, '+' + (suyos.length - visibles.length) + ' más'));
+        var agregar = h('button.chip.agregar', { type: 'button', onclick: function () {
           var otros = todos.filter(function (c) { return marcados.indexOf(c.jid) < 0; });
           if (!otros.length) { App.aviso('No hay más chats para elegir.'); return; }
           App.menu(agregar, otros.slice(0, 300).map(function (c) {
@@ -259,13 +249,10 @@
           }));
         } }, App.icono('mas'), 'Agregar');
         chips.push(agregar);
-        cuerpo.push(h('div.chips-ed', chips));
-        if (!suyos.length) cuerpo.push(h('div.nota-chica', 'Todavía no revisa ningún chat: tocá «Agregar» y buscá a quién (por ejemplo, «mamá»).'));
+        cuerpo.push(par('Chats', h('div.chips-ed', chips), suyos.length ? null : 'Tocá «Agregar» y buscá a quién (por ejemplo, «mamá»)'));
       }
-      cuerpo.push(h('div.renglon-par', h('span.renglon-etq', 'Cada'),
-        selectorCada(cada, function (c) { guardarWa({ cada: c }, 'Revisa WhatsApp cada ' + textoCada(c) + '.'); }),
-        h('span.nota-chica', 'sin mensajes nuevos no gasta')));
-      return [renglon, h('div.renglon-abierto', cuerpo)];
+      cuerpo.push(par('Cada', selectorCada(cada, function (c) { guardarWa({ cada: c }, 'Revisa WhatsApp cada ' + textoCada(c) + '.'); }), 'sin mensajes nuevos no gasta'));
+      return [fila, h('div.aj-abierto', cuerpo)];
     }
 
     /* Una fuente de conector: prenderla (le asigna el conector a quien atiende), cada cuánto y una indicación */
@@ -288,17 +275,18 @@
         : 'cada ' + textoCada(cada) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · agenda de hoy y 48 h' : '');
       var problema = fc && f.problema ? f.problema : null;
       var abre = !!fc && f.disponible;
-      var renglon = App.renglon({ marca: marcaFuente(f.id), titulo: f.nombre, sub: problema || sub, subError: !!problema, control: on,
-        abierto: abre ? abierta === f.id : undefined, alTocar: abre ? function () { alternar(f.id); } : null });
-      if (!abre || abierta !== f.id) return renglon;
-      var ind = h('textarea.campo', { rows: 2, placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
+      var fila = App.fila({ marca: ICONO_FUENTE[f.id] || 'enchufe', tono: f.disponible ? TONO_FUENTE[f.id] : null, titulo: f.nombre, sub: problema || sub,
+        clase: abre && abierta === f.id ? 'aj-abre.abierta' : abre ? 'aj-abre' : null,
+        estado: problema ? App.estado('fallo') : !f.disponible ? App.estado('Sin conectar') : null, principal: !fc && !f.disponible ? null : on,
+        alTocar: abre ? function () { alternar(f.id); } : null, flecha: abre });
+      if (!abre || abierta !== f.id) return [fila];
+      var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
       ind.value = fc.indicacion || '';
       ind.addEventListener('change', function () { guardarFuente({ indicacion: ind.value }, 'Indicación guardada.'); });
-      return [renglon, h('div.renglon-abierto',
-        h('div.renglon-par', h('span.renglon-etq', 'Cada'),
-          selectorCada(cada, function (c) { guardarFuente({ cada: c }, 'Revisa ' + f.nombre + ' cada ' + textoCada(c) + '.'); }),
-          f.id === 'gmail' ? h('span.nota-chica', 'usa Claude aunque no haya mails nuevos') : null),
-        h('div.renglon-par', h('span.renglon-etq', 'Indicación'), h('div', { style: { flex: 1, minWidth: '200px' } }, ind)))];
+      return [fila, h('div.aj-abierto',
+        par('Cada', selectorCada(cada, function (c) { guardarFuente({ cada: c }, 'Revisa ' + f.nombre + ' cada ' + textoCada(c) + '.'); }),
+          f.id === 'gmail' ? 'usa Claude aunque no haya mails nuevos' : null),
+        par('Indicación', ind))];
     }
 
     /* A qué horas deja el reporte: chips con × y «+» que pide la hora */
@@ -307,15 +295,15 @@
       var guardarHoras = function (nuevas, texto) { return guardar({ reporte: { horas: nuevas } }, texto); };
       horas.sort();
       var chips = horas.map(function (hm) {
-        return h('span.chip.chip-quitar', App.hora(hm), horas.length > 1 ? h('button.chip-x', { title: 'Sacar las ' + App.hora(hm), onclick: function () {
+        return h('span.chip.chip-quitar', App.hora(hm), horas.length > 1 ? h('button.chip-x', { type: 'button', title: 'Sacar las ' + App.hora(hm), onclick: function () {
           guardarHoras(horas.filter(function (x) { return x !== hm; }), 'Ya no te deja el reporte a las ' + App.hora(hm) + '.');
         } }, '×') : null);
       });
       if (horas.length < 8) {
-        var mas = h('button.chip.agregar', { title: 'Agregar una hora', onclick: function () {
+        var mas = h('button.chip.agregar', { type: 'button', title: 'Agregar una hora', onclick: function () {
           var hora = App.campoHora({ valor: '13:00', etiqueta: 'Hora del reporte' });
-          var e = App.emergente(mas, h('div', { style: { display: 'flex', gap: '6px', padding: '8px' } }, hora,
-            h('button.btn.chico.primario', { onclick: function () {
+          var e = App.emergente(mas, h('div.aj-emergente-hora', hora,
+            h('button.btn.chico.primario', { type: 'button', onclick: function () {
               if (!hora.value || horas.indexOf(hora.value) >= 0) { e.cerrar(); return; }
               e.cerrar(); guardarHoras(horas.concat([hora.value]).sort(), 'También te deja el reporte a las ' + App.hora(hora.value) + '.');
             } }, 'Agregar')));
@@ -323,7 +311,7 @@
         } }, App.icono('mas'));
         chips.push(mas);
       }
-      return App.renglon({ titulo: 'A las', apilar: true, control: h('div.chips-ed', chips) });
+      return App.ajuste('A las', null, h('div.chips-ed', chips));
     }
 
     /* Franja para revisar: desde, hasta y un interruptor */
@@ -336,8 +324,8 @@
           prendida ? 'Revisa solo entre las ' + App.hora(desde.value) + ' y las ' + App.hora(hasta.value) + '.' : 'Revisa a cualquier hora.');
       };
       desde.addEventListener('change', poner); hasta.addEventListener('change', poner);
-      return App.renglon({ titulo: 'Revisar solo entre', sub: prendida ? 'Lo de afuera lo ve en la primera vuelta del día' : 'A cualquier hora', apilar: true,
-        control: [desde, h('span.nota-chica', '–'), hasta, App.interruptor(prendida, function (si) { prendida = si; poner(); }, 'Revisar solo en un horario')] });
+      return App.ajuste('Revisar solo entre', prendida ? 'Lo de afuera lo ve en la primera vuelta del día' : 'A cualquier hora',
+        h('div.aj-franja', desde, h('span.tenue', '–'), hasta, App.interruptor(prendida, function (si) { prendida = si; poner(); }, 'Revisar solo en un horario')));
     }
 
     cargar();
@@ -348,8 +336,9 @@
     var caja = h('div');
     api().get('/api/secretaria').then(function (r) {
       if (!r.config || r.config.agente !== a.id) return;
-      caja.appendChild(App.seccion('Secretaría', App.ajuste('Atiende la secretaría', 'Revisa ' + r.config.fuentes.map(function (f) { return { whatsapp: 'WhatsApp', gmail: 'los mails', calendario: 'el calendario' }[f.id] || f.id; }).join(', ') + ' y te deja reportes en la bandeja.',
-        h('button.btn', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Configurar'))));
+      var fuentes = r.config.fuentes.map(function (f) { return { whatsapp: 'WhatsApp', gmail: 'los mails', calendario: 'el calendario' }[f.id] || f.id; }).join(', ');
+      caja.appendChild(App.seccion('Secretaría', App.caja(App.fila({ marca: 'bandeja', titulo: 'Atiende la secretaría', sub: 'Revisa ' + fuentes + ' y te deja reportes en la bandeja.', sub2: true,
+        principal: h('button.btn.chico', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Configurar') }))));
     }).catch(function () {});
     return caja;
   }

@@ -104,6 +104,8 @@ async function main() {
   if (m.includes('ISERR')) { salida('{"type":"result","result":"fallo raro","is_error":true}'); fin(); return 0 }
   if (m.includes('VACIO')) { salida('{"type":"result","result":"","is_error":false}'); fin(); return 0 }
   // la secretaría sin nada para contar (secretaria.test.ts)
+  // una respuesta que cierra con la línea de sugerencias de la charla (sugerencias-charla.ts)
+  if (m.includes('FAKE_SIGUE')) { salida(JSON.stringify({ type: 'result', result: 'Este es el plan.\n\n[[siguiente: Guardarlo como documento | Armar las tareas]]', is_error: false })); fin(); return 0 }
   if (m.includes('FAKE_SIN_NOVEDADES')) { salida('{"type":"result","result":"Sin novedades.","is_error":false}'); fin(); return 0 }
   // una revisión con algo urgente (avisa en el momento) o con notas para el reporte (el reporte: su mensaje empieza así;
   // las instrucciones van como mensaje de sistema)

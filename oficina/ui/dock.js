@@ -9,22 +9,21 @@ App.Dock = (function () {
   var globo = null, actual = null, reloj = null;
   var ESPERA = 300;   // ms apoyado antes de mostrar el primero; pasar al de al lado con uno abierto lo cambia al instante
 
-  function activo() { return !App.movil && window.matchMedia('(min-width: 721px)').matches; }
-  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function activo() { return !App.movil && !App.angosto(); }
+  var plural = function (n, uno, varios) { return App.plural(n, uno, varios); };
   function juntar(partes) { return partes.filter(Boolean).join(' · '); }
 
   /* la segunda línea de cada botón: lo que hay ahora; [texto, resaltado] o solo texto */
   var DETALLE = {
     logo: function () { return 'Cambiar de oficina'; },
     nuevo: function () { return 'Charla, reunión, tarea o flujo'; },
+    /* el mismo número que la Bandeja y Hoy (parte.js cuantos); abajo, de qué son */
     bandeja: function () {
+      var n = App.Parte && App.Parte.cuantos ? App.Parte.cuantos() : 0;
+      if (!n) return 'Todo al día';
       var rev = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0;
-      var esp = App.Entregables && App.Entregables.teEsperan ? App.Entregables.teEsperan() : 0;
-      var avi = App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0;
       var per = App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0;
-      if (!rev && !esp && !avi && !per) return 'Al día';
-      return [juntar([rev ? plural(rev, 'para revisar', 'para revisar') : null, esp ? plural(esp, 'te espera', 'te esperan') : null]),
-        juntar([per ? plural(per, 'permiso', 'permisos') : null, avi ? plural(avi, 'aviso', 'avisos') : null])];
+      return [plural(n, 'te espera', 'te esperan'), juntar([per ? plural(per, 'permiso', 'permisos') : null, rev ? plural(rev, 'para revisar', 'para revisar') : null])];
     },
     oficina: function () { return 'Cierra la ventana y deja la maqueta'; },
     equipo: function () {
@@ -130,5 +129,5 @@ App.Dock = (function () {
   /* con el globo abierto, si cambia lo que dice (llega una entrega, empieza una reunión) se pone al día */
   if (App.on) ['actividad', 'uso'].forEach(function (ev) { App.on(ev, function () { if (actual) mostrar(actual); }); });
 
-  return { esconder: esconder, activo: activo };
+  return { activo: activo };
 })();

@@ -14,7 +14,7 @@ App.Microfono = (function () {
     var sec = App.E && App.E.oficina && App.E.oficina.secretaria;
     return sec && sec.agente && App.agente ? App.agente(sec.agente) : null;
   }
-  function cara(a) { return a ? App.retratoImg(a, 'mic-sec-cara', 64) : h('span.mic-sec-cara', { style: { display: 'grid', placeItems: 'center', color: 'var(--suave)' } }, '?'); }
+  function cara(a) { return a ? App.retratoImg(a, 'mic-sec-cara', 64) : h('span.mic-sec-cara.sin-cara', '?'); }
 
   function montar(app) {
     if (raiz && raiz.isConnected) raiz.remove();

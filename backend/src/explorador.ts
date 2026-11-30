@@ -1,7 +1,7 @@
 // Explorador de carpetas (para elegir dónde abrir/crear/vincular) y de la carpeta de la oficina (solo lectura).
 // Explorador.swift. Mismos topes y reglas de seguridad.
 //
-//   GET  /api/fs/carpetas?ruta=&ocultas=0|1&archivos=zip   subcarpetas de una carpeta DENTRO de $HOME
+//   GET  /api/fs/carpetas?ruta=&ocultas=0|1&archivos=zip|mudanza   subcarpetas de una carpeta DENTRO de $HOME
 //   POST /api/fs/carpetas {padre, nombre}     crea una subcarpeta dentro de $HOME
 //   GET  /api/oficina/archivos?ruta=<rel>     lista de la carpeta de la oficina activa
 //   GET  /api/oficina/archivo?ruta=<rel>      vista previa: {texto} (512 KB) o {base64, mime} (imágenes, 2 MB)
@@ -141,7 +141,8 @@ export class ExploradorRouter implements SubRouter {
     const home = this.home
     const r = this.resolverEnHome((q.ruta ?? '').trim())
     const ocultas = q.ocultas === '1' || q.ocultas === 'true'
-    const conZip = q.archivos === 'zip'
+    const conZip = q.archivos === 'zip' || q.archivos === 'mudanza'
+    const ext = q.archivos === 'mudanza' ? '.oficina-mudanza' : '.zip'
     const zips: Obj[] = []
     let nombres: string[]
     try {
@@ -157,7 +158,7 @@ export class ExploradorRouter implements SubRouter {
       const p = path.join(r, n)
       if (esEnlace(p) && !dentro(home, realAunqueFalte(p))) continue // un enlace que sale de $HOME no se muestra
       if (!esDirectorio(p)) {
-        if (conZip && n.toLowerCase().endsWith('.zip') && esArchivoRegular(p) && zips.length < maxEntradas) {
+        if (conZip && n.toLowerCase().endsWith(ext) && esArchivoRegular(p) && zips.length < maxEntradas) {
           zips.push({ nombre: n, ruta: p, tam: stat(p)?.size ?? 0 })
         }
         continue

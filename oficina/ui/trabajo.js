@@ -4,8 +4,9 @@
      horas libres seguidas van juntas en un renglón («08:00 a 13:00 · libre», «Resto del día · libre») que se toca para crear
      una tarea a esa hora. En la compu ancha, al costado van tus tareas y tus flujos.
    - Todo: dos secciones que se pliegan, Tareas y Flujos, cada una con su «+»; bajo cada flujo, sus corridas abiertas.
-   Arriba de las dos, «Te necesita»: tareas con error o esperando tu permiso y corridas que esperan algo tuyo.
-   Cada tarea lleva un reloj gris y cada flujo dos cajitas azules (y la etiqueta TAREA o FLUJO en la agenda).
+   Arriba de las dos, «Te esperan»: tareas con error o esperando tu permiso y corridas que esperan algo tuyo.
+   Todo es la fila de siempre (App.fila en una caja): cada tarea lleva la cara de quien la hace y cada flujo su ícono azul;
+   las corridas van debajo de su flujo en la fila compacta, con su estado como insignia. En la agenda, los mismos bloques.
    El «+ Nuevo» de la cabecera pregunta qué crear. Los datos: GET /api/tareas, /api/flujos/corridas y /api/flujos. */
 window.App = window.App || {};
 App.Trabajo = (function () {
@@ -26,7 +27,6 @@ App.Trabajo = (function () {
   function guardarLS(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento: no se recuerda */ } }
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'trabajo'; }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
-  function esAngosto() { return App.movil || window.matchMedia('(max-width: 720px)').matches; }
 
   /* ---------------- abrir / cerrar ---------------- */
   /* `v`: 'agenda' | 'todo' (sin nada, la última que usaste) */
@@ -53,7 +53,7 @@ App.Trabajo = (function () {
     if (!abiertoPanel()) return;
     clearTimeout(sondeo);
     var n = ++pedido, der = App.dom.derecho;
-    if (conGiro || !datos) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', App.cargando('Trayendo las tareas y los flujos…')));
+    if (conGiro || !datos) App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', App.cargando('Trayendo las tareas y los flujos…')));
     Promise.all([
       api().get('/api/tareas').then(function (r) { return r.tareas || []; }),
       api().get('/api/flujos/corridas', { estado: 'abiertas', limite: 100 }).then(function (r) { return r.corridas || []; }).catch(function () { return []; }),
@@ -69,7 +69,7 @@ App.Trabajo = (function () {
       sondeo = setTimeout(refrescar, corre ? 3000 : 30000);
     }).catch(function (e) {
       if (n !== pedido || !abiertoPanel()) return;
-      App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.vacio', e.message)));
+      App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
   }
   /* el refresco solo no repinta con un menú o una hoja abiertos (dejaría el menú suelto): reintenta en 2 s */
@@ -89,37 +89,30 @@ App.Trabajo = (function () {
   /* ---------------- clasificación ---------------- */
   var TOCA = { esperando_persona: 1, esperando_aprobacion: 1, trabada: 1 };
   function grupoT(t) { return App.Tareas.grupo(t); }
-  function teNecesitan() {
+  function teEsperan() {
     var ts = datos.tareas.filter(function (t) { var g = grupoT(t); return g === 'permiso' || g === 'error'; });
     var cs = datos.corridas.filter(function (c) { return TOCA[c.estado]; });
     return { tareas: ts, corridas: cs };
   }
 
   /* ---------------- cabecera y barra ---------------- */
-  function cabecera(sub) {
-    var nuevo = h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea o un flujo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
+  /* «Trabajo» y el «+ Nuevo» (en el celular, el título grande con un «+» redondo arriba a la derecha) */
+  function cabecera() {
+    var nuevo = h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea o un flujo', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
-    return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', sub: sub, acciones: [nuevo] });
+    return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', acciones: [nuevo], clase: 'trab-cab' });
   }
-  function subtitulo() {
-    if (!datos) return '';
-    var p = [], tn = teNecesitan(), n = tn.tareas.length + tn.corridas.length;
-    var porHacer = datos.tareas.filter(function (t) { return grupoT(t) === 'proximas'; }).length;
-    if (n) p.push(plural(n, 'te necesita', 'te necesitan'));
-    if (datos.corridas.length) p.push(plural(datos.corridas.length, 'flujo en marcha', 'flujos en marcha'));
-    if (porHacer) p.push(plural(porHacer, 'tarea por hacer', 'tareas por hacer'));
-    return p.join(' · ');
-  }
+  /* Agenda | Todo: el control partido. Las opciones son pestañas (role tab + aria-selected): así las encuentra también
+     el gesto de costado (gestos.js) */
   function barra() {
-    function opcion(v, icono, txt) {
-      return h('button.trab-seg-op' + (vista === v ? '.on' : ''), { type: 'button', 'aria-pressed': vista === v ? 'true' : 'false', onclick: function () { cambiarVista(v); } },
-        App.icono(icono), txt);
-    }
-    var leyenda = h('div.trab-leyenda', { 'aria-hidden': 'true' },
-      h('span', h('span.trab-tipo.tarea.mini', App.icono('reloj')), 'Tarea'),
-      h('span', h('span.trab-tipo.flujo.mini', App.icono('flujo')), 'Flujo'),
-      h('span', h('span.trab-toca-m'), 'Te toca'));
-    return h('div.trab-barra', h('div.trab-seg', { role: 'group', 'aria-label': 'Vista' }, opcion('agenda', 'calendario', 'Agenda'), opcion('todo', 'menu', 'Todo')), leyenda);
+    var seg = App.elegir({ forma: 'segmento', etiqueta: 'Vista', valor: vista, alCambiar: cambiarVista,
+      opciones: [{ valor: 'agenda', titulo: 'Agenda' }, { valor: 'todo', titulo: 'Todo' }] });
+    seg.classList.add('trab-seg');
+    seg.setAttribute('role', 'tablist');
+    Array.prototype.forEach.call(seg.querySelectorAll('.seg-op'), function (b) {
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', b.classList.contains('sel') ? 'true' : 'false');
+    });
+    return h('div.trab-barra', seg);
   }
 
   /* ---------------- crear ---------------- */
@@ -143,139 +136,134 @@ App.Trabajo = (function () {
     if (!abiertoPanel() || !datos) return;
     var der = App.dom.derecho;
     var viejo = der.querySelector('.der-cuerpo'), scroll = viejo ? viejo.scrollTop : 0;
-    var cuerpo = h('div.der-cuerpo.trab-cuerpo');
-    App.add(App.vaciar(der), cabecera(subtitulo()), cuerpo);
+    var cuerpo = h('div.cuerpo-panel.trab-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
+    App.add(App.vaciar(der), cabecera(), scroller);
     App.add(cuerpo, barra());
     var vacioTodo = !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length;
     if (vacioTodo) {
       App.add(cuerpo, App.vacio('reloj', 'Todavía no hay trabajo programado',
         'Una tarea es algo que un agente hace solo, una vez o cada tanto (un informe cada mañana). Un flujo pasa un trabajo de agente en agente, con tu aprobación donde haga falta.',
-        [h('button.btn.primario', { onclick: function () { nuevaTarea(); } }, App.icono('reloj'), 'Nueva tarea'),
-          h('button.btn', { onclick: nuevoFlujo }, App.icono('flujo'), 'Nuevo flujo')]));
+        [h('button.btn', { onclick: nuevoFlujo }, App.icono('flujo'), 'Nuevo flujo'),
+          h('button.btn.primario', { onclick: function () { nuevaTarea(); } }, App.icono('reloj'), 'Nueva tarea')]));
       return;
     }
-    var tn = teNecesitan();
-    if (tn.tareas.length || tn.corridas.length) App.add(cuerpo, seccionTeNecesita(tn));
+    var tn = teEsperan();
+    if (tn.tareas.length || tn.corridas.length) App.add(cuerpo, seccionTeEsperan(tn));
     if (vista === 'agenda') {
       App.add(cuerpo, h('div.trab-dos', h('div.trab-principal', agenda()), h('aside.trab-lado', listaTareas(true), listaFlujos(true))));
     } else {
-      App.add(cuerpo, h('div.trab-todo', listaTareas(false), listaFlujos(false)));
+      App.add(cuerpo, listaTareas(false), listaFlujos(false));
     }
-    cuerpo.scrollTop = scroll;
+    scroller.scrollTop = scroll;
   }
 
-  /* --- Te necesita --- */
-  function seccionTeNecesita(tn) {
-    var filas = tn.corridas.map(filaCorridaToca).concat(tn.tareas.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar); }));
-    var caja = h('section.trab-necesita', h('h4.trab-sec-tit', h('span', 'Te necesita'), h('span.cuenta', String(filas.length))), h('div.trab-necesita-filas', filas));
-    return caja;
+  /* --- Te esperan: una caja con una fila por cosa; el botón dice qué hay que hacer --- */
+  function seccionTeEsperan(tn) {
+    var n = tn.corridas.length + tn.tareas.length, relleno = n === 1;   // relleno solo si es una: uno solo relleno a la vista
+    var filas = tn.corridas.map(function (c) { return filaCorridaToca(c, relleno); })
+      .concat(tn.tareas.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar, { espera: true, relleno: relleno }); }));
+    return App.seccion('Te esperan', App.caja(filas), { cuenta: String(n) });
   }
-  function filaCorridaToca(c) {
-    var e = c.estado === 'trabada' ? 'Se trabó' : c.estado === 'esperando_aprobacion' ? 'Espera tu aprobación' : 'Te toca';
-    return App.filaDecision({
-      marca: marcaFlujo(), clase: 'trab-corrida-toca', titulo: (c.flujoNombre || c.flujo) + ' · ' + c.nombre,
-      sub: textoPaso(c) + ' · ' + e.toLowerCase(),
-      estado: App.Flujos.insigniaCorrida(c.estado),
-      principal: h('button.btn.chico', { onclick: function () { App.Flujos.verCorrida(c.id); } }, 'Abrir'),
-      alTocar: function () { App.Flujos.verCorrida(c.id); }
-    });
+  function filaCorridaToca(c, relleno) {
+    var trabada = c.estado === 'trabada', ver = function () { App.Flujos.verCorrida(c.id); };
+    return App.fila({ marca: 'flujo', tono: trabada ? 'error' : 'aviso', titulo: c.nombre, clase: 'trab-corrida',
+      sub: (trabada ? 'Falló · ' : '') + textoPaso(c), title: (c.flujoNombre || c.flujo) + ' · ' + c.nombre + (c.pasoNombre ? ' · ' + c.pasoNombre : ''),
+      principal: h('button.btn.chico' + (relleno ? '.primario' : ''), { onclick: ver }, 'Abrir'), alTocar: ver });
   }
 
   /* --- piezas --- */
-  function marcaFlujo() { return h('div.trab-tipo.flujo', App.icono('flujo')); }
-  function etiqueta(tipo) { return h('span.trab-etq.' + tipo, tipo === 'flujo' ? 'Flujo' : 'Tarea'); }
-  function pasitos(c) {
-    var total = Math.max(1, c.total | 0), paso = c.paso | 0, el = h('span.trab-pasitos', { title: 'Paso ' + (paso + 1) + ' de ' + total });
-    for (var i = 0; i < total && i < 12; i++) el.appendChild(h('i' + (i < paso ? '.hecho' : i === paso ? '.actual' : '')));
-    return el;
-  }
   function nombreQuien(q) {
     if (q === 'persona') return 'vos';
     var a = q && App.agente(q);
     return a ? a.nombre : '';
   }
+  /* «Paso 2 de 3 · Don Armando» (el nombre del paso va en el title) */
   function textoPaso(c) {
     var q = nombreQuien(c.quien);
-    return 'Paso ' + ((c.paso | 0) + 1) + (c.total ? ' de ' + c.total : '') + (c.pasoNombre ? ': ' + c.pasoNombre : '') + (q ? ' · ' + q : '');
+    return 'Paso ' + ((c.paso | 0) + 1) + (c.total ? ' de ' + c.total : '') + (q ? ' · ' + q : '');
   }
 
-  /* --- Todo: Tareas --- */
-  function seccionPlegable(clave, icono, titulo, cuenta, alMas, txtMas, cuerpo) {
+  /* --- Todo: secciones que se pliegan (tocando el título) con su «Nueva…» a la derecha --- */
+  function seccionPlegable(clave, titulo, cuenta, accion, hijos) {
     var abierta = !plegado[clave];
-    var cab = h('div.trab-sec-cab',
-      h('button.trab-plegar' + (abierta ? '.abierto' : ''), { type: 'button', 'aria-expanded': abierta ? 'true' : 'false', onclick: function () {
-        abierta = !abierta; plegado[clave] = !abierta; guardarLS(LS_PLEGADO, JSON.stringify(plegado));
-        cab.firstChild.classList.toggle('abierto', abierta); cab.firstChild.setAttribute('aria-expanded', abierta ? 'true' : 'false');
-        cuerpo.classList.toggle('oculto', !abierta);
-      } }, App.icono('abajo'), h('span.trab-sec-ico.' + clave, App.icono(icono)), h('span', titulo), h('span.cuenta', String(cuenta))),
-      alMas ? h('button.btn.chico.trab-mas', { title: txtMas, onclick: alMas }, App.icono('mas'), h('span.btn-txt', txtMas)) : null);
-    cuerpo.classList.toggle('oculto', !abierta);
-    return h('section.trab-sec', cab, cuerpo);
+    var cuerpo = h('div.trab-sec-cuerpo' + (abierta ? '' : '.oculto'), hijos);
+    var tit = h('button.trab-plegar' + (abierta ? '.abierto' : ''), { type: 'button', 'aria-expanded': abierta ? 'true' : 'false', title: abierta ? 'Plegar' : 'Desplegar', onclick: function () {
+      abierta = !abierta; plegado[clave] = !abierta; guardarLS(LS_PLEGADO, JSON.stringify(plegado));
+      tit.classList.toggle('abierto', abierta); tit.setAttribute('aria-expanded', abierta ? 'true' : 'false'); tit.title = abierta ? 'Plegar' : 'Desplegar';
+      cuerpo.classList.toggle('oculto', !abierta);
+    } }, App.icono('abajo'), titulo);
+    return App.seccion(tit, cuerpo, { cuenta: String(cuenta), accion: accion });
   }
-  /* `compacta`: la columna del costado de la agenda (sin hechas ni ayuda) */
+  function botonNueva(txt, fn) { return h('button.btn.chico.fantasma.trab-nueva', { type: 'button', onclick: fn }, App.icono('mas'), txt); }
+  /* `compacta`: la columna del costado de la agenda (sin hechas, sin botones ni ayuda) */
   function listaTareas(compacta) {
     var g = { corriendo: [], proximas: [], pausa: [], hechas: [] };
     datos.tareas.forEach(function (t) { var x = grupoT(t); if (g[x]) g[x].push(t); });
     var inst = App.Tareas.instante;
     g.proximas.sort(function (a, b) { return inst(a) - inst(b); });
     g.hechas.sort(function (a, b) { return String(b.hecha || '').localeCompare(String(a.hecha || '')); });
-    var cuerpo = h('div.trab-sec-cuerpo');
     var vivas = g.corriendo.concat(g.proximas).concat(g.pausa);
-    vivas.forEach(function (t) { cuerpo.appendChild(App.Tareas.fila(t, grupoT(t), recargar)); });
-    var trabadas = datos.tareas.length - vivas.length - g.hechas.length;
-    if (!vivas.length) cuerpo.appendChild(h('div.trab-vacio', trabadas ? 'Las demás están arriba, en «Te necesita».'
-      : 'Ninguna por hacer. Una tarea es algo que un agente hace solo: un informe cada mañana, o un encargo de una vez.'));
+    var op = { compacta: compacta };
+    var filas = vivas.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar, op); });
+    if (verHechas && !compacta) filas = filas.concat(g.hechas.map(function (t) { return App.Tareas.fila(t, 'hechas', recargar, op); }));
+    var trabadas = datos.tareas.length - vivas.length - g.hechas.length, hijos = [];
+    if (filas.length) hijos.push(App.caja(filas));
+    else if (trabadas || compacta) hijos.push(h('div.ayuda.trab-nada', trabadas ? 'Las demás están arriba, en «Te esperan».' : 'Ninguna por hacer.'));
+    else hijos.push(App.vacio('reloj', 'Ninguna tarea por hacer', 'Una tarea es algo que un agente hace solo: un informe cada mañana, o un encargo de una vez.'));
     if (g.hechas.length && !compacta) {
-      cuerpo.appendChild(h('button.btn.chico.fantasma.trab-hechas', { onclick: function () { verHechas = !verHechas; pintar(); } },
+      hijos.push(h('button.btn.chico.fantasma.trab-hechas', { type: 'button', onclick: function () { verHechas = !verHechas; pintar(); } },
         verHechas ? 'Ocultar las hechas' : (g.hechas.length === 1 ? 'Ver la que ya se hizo' : 'Ver las ' + g.hechas.length + ' que ya se hicieron')));
-      if (verHechas) g.hechas.forEach(function (t) { cuerpo.appendChild(App.Tareas.fila(t, 'hechas', recargar)); });
     }
-    if (!compacta) cuerpo.appendChild(h('div.trab-ayuda', 'Las tareas corren mientras Oficina está abierta (aunque cierres la ventana). Las horas son las de esta compu.'));
-    return seccionPlegable(compacta ? 'tareas-lado' : 'tareas', 'reloj', 'Tareas', datos.tareas.length - g.hechas.length, function () { nuevaTarea(); }, 'Nueva tarea', cuerpo);
+    if (!compacta) hijos.push(h('div.ayuda.trab-ayuda', 'Corren mientras Oficina está abierta (aunque cierres la ventana), con la hora de esta compu.'));
+    return seccionPlegable(compacta ? 'tareas-lado' : 'tareas', 'Tareas', datos.tareas.length - g.hechas.length,
+      compacta ? null : botonNueva('Nueva tarea', function () { nuevaTarea(); }), hijos);
   }
 
-  /* --- Todo: Flujos (cada uno con sus corridas abiertas debajo) --- */
+  /* --- Todo: Flujos (cada uno con sus corridas abiertas debajo, en la fila compacta) --- */
   function listaFlujos(compacta) {
-    var fs = datos.flujos, cuerpo = h('div.trab-sec-cuerpo');
-    if (fs === null) cuerpo.appendChild(h('div.error-txt', 'No pude traer los flujos.'));
-    else if (!fs.length) cuerpo.appendChild(h('div.trab-vacio', 'Todavía no hay flujos. Un flujo pasa un trabajo de agente en agente, con tu aprobación donde haga falta.'));
+    var fs = datos.flujos, hijos = [], filas = [];
     var porFlujo = {};
     datos.corridas.forEach(function (c) { (porFlujo[c.flujo] = porFlujo[c.flujo] || []).push(c); });
     (fs || []).forEach(function (f) {
-      cuerpo.appendChild(filaFlujo(f, (porFlujo[f.id] || []).length));
       var cs = porFlujo[f.id] || [];
       delete porFlujo[f.id];
-      if (cs.length) cuerpo.appendChild(h('div.trab-corridas', cs.map(filaCorrida)));
+      filas.push(filaFlujo(f, cs.length, compacta));
+      cs.forEach(function (c) { filas.push(filaCorrida(c, false)); });
     });
     /* corridas de flujos que ya no están (se borraron con corridas en marcha) */
-    Object.keys(porFlujo).forEach(function (k) { porFlujo[k].forEach(function (c) { cuerpo.appendChild(h('div.trab-corridas.sueltas', filaCorrida(c, true))); }); });
-    if (!compacta) cuerpo.appendChild(h('button.btn.chico.fantasma.trab-hechas', { onclick: function () { App.Flujos.abrir('terminadas'); } }, 'Ver las corridas terminadas'));
-    return seccionPlegable(compacta ? 'flujos-lado' : 'flujos', 'flujo', 'Flujos', (fs || []).length, nuevoFlujo, 'Nuevo flujo', cuerpo);
+    Object.keys(porFlujo).forEach(function (k) { porFlujo[k].forEach(function (c) { filas.push(filaCorrida(c, true)); }); });
+    if (fs === null) hijos.push(App.avisoCaja('error', 'No pude traer los flujos.'));
+    if (filas.length) hijos.push(App.caja(filas));
+    else if (fs && !fs.length) hijos.push(compacta ? h('div.ayuda.trab-nada', 'Todavía no hay flujos.')
+      : App.vacio('flujo', 'Todavía no hay flujos', 'Un flujo pasa un trabajo de agente en agente, con tu aprobación donde haga falta.'));
+    if (!compacta) hijos.push(h('button.btn.chico.fantasma.trab-hechas', { type: 'button', onclick: function () { App.Flujos.abrir('terminadas'); } }, 'Ver las corridas terminadas'));
+    return seccionPlegable(compacta ? 'flujos-lado' : 'flujos', 'Flujos', (fs || []).length, compacta ? null : botonNueva('Nuevo flujo', nuevoFlujo), hijos);
   }
-  function filaFlujo(f, abiertas) {
+  function filaFlujo(f, abiertas, compacta) {
     var n = (f.pasos || []).length, activo = f.activo !== false;
-    var sub = n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.descripcion ? ' · ' + f.descripcion : '');
-    return App.filaDecision({
-      marca: marcaFlujo(), titulo: f.nombre, sub: sub, clase: 'flu-def trab-flujo',
+    return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, clase: 'trab-flujo',
+      sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : ''),
+      title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
       alTocar: function () { App.Flujos.editor(f.id); },
-      estado: activo ? null : h('span.insignia', 'Pausado'),
-      principal: activo ? h('button.btn.chico', { onclick: function () { App.Flujos.nueva(f.id); } }, App.icono('enviar'), 'Correr') : null,
-      mas: accionesFlujo(f)
-    });
+      estado: activo ? null : App.estado('en_pausa'),
+      principal: activo && !compacta ? h('button.btn.chico.solo-ancho', { onclick: function () { App.Flujos.nueva(f.id); } }, App.icono('enviar'), 'Correr') : null,
+      mas: accionesFlujo(f, compacta), notaMas: f.descripcion || null });
   }
-  function accionesFlujo(f) {
+  function accionesFlujo(f, compacta) {
     var activo = f.activo !== false, mas = [];
-    if (activo) mas.push({ texto: 'Correr…', icono: 'enviar', accion: function () { App.Flujos.nueva(f.id); } });
+    /* en la compu ancha «Correr» ya está en la fila */
+    if (activo) mas.push({ texto: 'Correr…', icono: 'enviar', soloAngosto: !compacta, accion: function () { App.Flujos.nueva(f.id); } });
     mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Flujos.editor(f.id); } });
     mas.push({ texto: 'Ver sus corridas', icono: 'flujo', accion: function () { App.Flujos.abrir('todas'); } });
     mas.push('-', { texto: 'Borrar…', icono: 'papelera', peligro: true, accion: function () { App.Flujos.borrar(f, recargar); } });
     return mas;
   }
+  /* una corrida abierta, debajo de su flujo: «Reel de diciembre · paso 2» y su estado */
   function filaCorrida(c, conFlujo) {
-    return h('button.trab-corrida' + (TOCA[c.estado] ? '.toca' : ''), { type: 'button', title: 'Ver la corrida', onclick: function () { App.Flujos.verCorrida(c.id); } },
-      pasitos(c),
-      h('span.trab-corrida-txt', h('b', (conFlujo ? (c.flujoNombre || c.flujo) + ' · ' : '') + c.nombre), h('span', ' · ' + textoPaso(c))),
-      c.estado === 'en_curso' ? null : App.Flujos.insigniaCorrida(c.estado));
+    return App.fila({ cmp: true, marca: 'enviar', clase: 'trab-corrida',
+      titulo: (conFlujo ? (c.flujoNombre || c.flujo) + ' · ' : '') + c.nombre + ' · paso ' + ((c.paso | 0) + 1) + (c.total ? ' de ' + c.total : ''),
+      title: textoPaso(c) + (c.pasoNombre ? ': ' + c.pasoNombre : ''),
+      estado: App.Flujos.insigniaCorrida(c.estado), alTocar: function () { App.Flujos.verCorrida(c.id); } });
   }
 
   /* ---------------- agenda ---------------- */
@@ -331,7 +319,7 @@ App.Trabajo = (function () {
     var dias = h('div.trab-dias', { role: 'tablist', 'aria-label': 'Día' });
     for (var i = 0; i < DIAS_AGENDA; i++) (function (n) {
       var f = fechaDia(n), hay = delDia(f).length || (n === 0 && datos.corridas.length);
-      dias.appendChild(h('button.trab-dia' + (n === dia ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
+      dias.appendChild(h('button.trab-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
         title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
         h('span.trab-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
         h('b', String(f.getDate())), h('span.trab-dia-pt' + (hay ? '.hay' : ''))));
@@ -390,32 +378,27 @@ App.Trabajo = (function () {
         h('span.trab-libre-mas', App.icono('mas'), tipo ? h('span', 'Nueva tarea') : h('span.trab-libre-mas-txt', 'Nueva tarea')));
     return h('div.trab-hora.tramo' + (pasado ? '.pasada' : ''), h('div.trab-hora-n'), h('div.trab-slot', pastilla));
   }
-  var TXT_ESTADO = { hecha: 'hecha', error: 'falló', permiso: 'espera tu permiso', corriendo: 'corriendo', pasada: 'no corrió' };
+  /* los bloques de la agenda: la misma fila (marca, letra y estado, App.fila) en su caja, a su hora. La bajada dice la
+     hora y quién; el estado va solo en la insignia */
+  var CLAVE_AGENDA = { hecha: 'listo', error: 'fallo', permiso: 'te_espera', corriendo: 'trabajando', pasada: 'No corrió' };
   function bloqueTarea(it) {
     var t = it.t, ag = App.agente(t.agente);
-    var cuando = t.tipo === 'unica' ? 'una vez' : App.Tareas.cadencia(t).split(' · ')[0];
-    var bajada = [ag ? ag.nombre : App.humano.quien(t.agente), cuando];
-    if (TXT_ESTADO[it.estado]) bajada.push(TXT_ESTADO[it.estado]);
-    var est = it.estado === 'corriendo' ? h('span.insignia.aviso', h('span.giro'), 'Corriendo')
-      : it.estado === 'error' ? h('span.insignia.error', 'Falló') : it.estado === 'permiso' ? h('span.insignia.aviso', 'Tu permiso') : null;
-    return h('button.trab-blq.tarea.' + it.estado, { type: 'button', title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre, onclick: function (ev) {
+    var abrir = function (ev) {
       if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
       App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
-    } },
-      App.Tareas.marca(ag),
-      h('span.trab-blq-txt', h('span.trab-blq-tit', t.nombre), h('span.trab-blq-sub', etiqueta('tarea'), h('span', verHora(it.min) + ' · ' + bajada.join(' · ')))),
-      est);
+    };
+    return App.caja([App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · ' + (ag ? ag.nombre : App.humano.quien(t.agente)),
+      title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre + ' · ' + App.Tareas.cadencia(t),
+      estado: CLAVE_AGENDA[it.estado] ? App.estado(CLAVE_AGENDA[it.estado]) : null, flecha: false, alTocar: abrir })], 'trab-blq');
   }
   function bloqueCorrida(c) {
-    return h('button.trab-blq.flujo' + (TOCA[c.estado] ? '.toca' : ''), { type: 'button', title: 'Ver la corrida', onclick: function () { App.Flujos.verCorrida(c.id); } },
-      marcaFlujo(),
-      h('span.trab-blq-txt', h('span.trab-blq-tit', (c.flujoNombre || c.flujo) + ' · ' + c.nombre),
-        h('span.trab-blq-sub', etiqueta('flujo'), pasitos(c), h('span', textoPaso(c)))),
-      c.estado === 'en_curso' ? h('span.insignia.info', h('span.giro'), 'En curso') : App.Flujos.insigniaCorrida(c.estado));
+    var ver = function () { App.Flujos.verCorrida(c.id); };
+    return App.caja([App.fila({ marca: 'flujo', tono: 'info', titulo: c.nombre, sub: textoPaso(c), title: (c.flujoNombre || c.flujo) + ' · ' + c.nombre,
+      estado: App.Flujos.insigniaCorrida(c.estado), alTocar: ver })], 'trab-blq');
   }
 
   /* la ruta de la vista (la lee nav.js) */
   function ruta() { return '#/trabajo/' + vista; }
 
-  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea, nuevoFlujo: nuevoFlujo, esAngosto: esAngosto };
+  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea };
 })();

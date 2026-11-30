@@ -68,38 +68,36 @@ App.Actividad = (function () {
       case 'flujo': return { icono: 'flujo', texto: 'Flujo' + (tarea ? ' · ' + tarea : '') };
       case 'parte': return { icono: 'parte', texto: 'Parte del día' };
       case 'encargo': return { icono: 'bandeja', texto: 'Encargo' + (tarea ? ' · ' + tarea : '') };
-      case 'tarea': return { icono: 'hora', texto: 'Tarea' + (tarea ? ' · ' + tarea : '') };
-      default: return { icono: 'hora', texto: tarea || 'Trabajando' };
+      case 'tarea': return { icono: 'reloj', texto: 'Tarea' + (tarea ? ' · ' + tarea : '') };
+      default: return { icono: 'reloj', texto: tarea || 'Trabajando' };
     }
   }
 
-  /* En la fila del equipo, mientras trabaja: un renglón con de dónde viene (ícono) y otro con el paso y cuánto lleva.
-     Recién mandado un mensaje, antes de que llegue la actividad, ya dice «Respondiéndote…». */
+  /* En la fila del equipo, mientras trabaja: la bajada (una sola línea) dice el paso y cuánto lleva, y a la derecha va
+     «Trabajando» (nav.js ladoPersona); de dónde viene el trabajo («Charla con vos», el nombre de la tarea…) va en el
+     title. Recién mandado un mensaje, antes de que llegue la actividad, ya dice «Respondiéndote…». Al terminar vuelve a
+     lo que decía (lo último de la charla, que nav.js deja en data-sub, o el rol). */
   function pintarLateral() {
     var eq = App.dom && App.dom.equipo; if (!eq) return;
     eq.querySelectorAll('.persona[data-id]').forEach(function (el) {
-      var id = el.getAttribute('data-id'), txt = el.querySelector('.persona-txt'), rol = el.querySelector('.persona-rol'), a = App.agente(id);
-      if (!txt || !rol || !a) return;
+      var id = el.getAttribute('data-id'), rol = el.querySelector('.persona-rol'), a = App.agente(id);
+      if (!rol || !a) return;
       var t = (App.E.actividad || {})[id], esperando = !t && !!(App.E.ocupados || {})[id];
-      var org = txt.querySelector('.persona-origen');
       if (!t && !esperando) {
-        if (org) org.remove();
-        rol.textContent = a.rol; rol.className = 'persona-rol'; el.removeAttribute('title');
-        return;
+        if (rol.classList.contains('persona-paso')) {
+          rol.classList.remove('persona-paso', 'esperando');
+          rol.textContent = el.dataset.sub || a.rol || '';
+          el.removeAttribute('title');
+        }
+      } else {
+        var o = t ? origenDe(t) : { icono: 'charla', texto: 'Charla con vos' };
+        var paso = t ? (VERBO[t.estado] || 'Trabajando') + (t.objetivo ? ' ' + t.objetivo : '…') : 'Respondiéndote…';
+        var seg = t ? cuanto(id) : '';
+        rol.classList.add('persona-paso'); rol.classList.toggle('esperando', !t);
+        App.add(App.vaciar(rol), App.h('span.paso-txt', paso), seg ? App.h('span.paso-seg', seg) : null);
+        el.title = o.texto + ' · ' + paso + (seg ? ' · hace ' + seg : '');
       }
-      var o = t ? origenDe(t) : { icono: 'charla', texto: 'Charla con vos' };
-      if (!org) { org = App.h('div.persona-origen'); txt.insertBefore(org, rol); }
-      if (org.dataset.clave !== o.icono + o.texto) {
-        org.dataset.clave = o.icono + o.texto;
-        org.textContent = ''; org.appendChild(App.icono(o.icono)); org.appendChild(App.h('span', o.texto));
-      }
-      var paso = t ? (VERBO[t.estado] || 'Trabajando') + (t.objetivo ? ' ' + t.objetivo : '…') : 'Respondiéndote…';
-      var seg = t ? cuanto(id) : '';
-      rol.className = 'persona-rol persona-paso' + (t ? '' : ' esperando');
-      rol.textContent = '';
-      rol.appendChild(App.h('span.paso-txt', paso));
-      if (seg) rol.appendChild(App.h('span.paso-seg', seg));
-      el.title = o.texto + ' · ' + paso + (seg ? ' · hace ' + seg : '');
+      if (App.Nav && App.Nav.ladoPersona) App.Nav.ladoPersona(el);
     });
   }
 

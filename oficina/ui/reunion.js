@@ -60,7 +60,7 @@
       if (Array.isArray(con) && con.indexOf(a.id) >= 0) elegidos.push(a.id);
       marcar();
     });
-    var docs = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } }), docsSel = [];
+    var docs = h('div.rn-docs'), docsSel = [];
     var err = h('div.error-txt');
     /* patrón, rondas, líder o bandos según el patrón, y archivo de salida */
     var bando = {}, editoSalida = false, lider = null, patronSel = PATRONES[0].id, rondasSel = 1;
@@ -126,7 +126,7 @@
       App.vaciar(bandosCaja);
       elegidos.forEach(function (id, i) {
         if (!bando[id]) bando[id] = i % 2 === 0 ? 'a' : 'b';
-        var fila = h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, h('span', { style: { flex: 1 } }, nombre(id)));
+        var fila = h('div.rn-bando', h('span.rn-bando-nom', nombre(id)));
         ['a', 'b'].forEach(function (k) {
           var bt = h('button.btn.chico' + (bando[id] === k ? '.primario' : ''), { type: 'button', onclick: function () { bando[id] = k; extras(); } }, k.toUpperCase());
           fila.appendChild(bt);
@@ -152,29 +152,30 @@
       opciones: [{ valor: true, titulo: 'Cada uno revisa los documentos' }, { valor: false, titulo: 'Reunión normal' }], alCambiar: function () { extras(); } });
     /* lo que se toca poco (cuánto gasta, documentos, panel de revisión y dónde queda el acta) va plegado en «Más opciones»,
        para que «Empezar reunión» quede a la vista */
-    var masCuerpo = h('div.ft-mas-cuerpo', { hidden: true },
-      h('div.aj-subtit', 'Cuánto gasta'),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Modelo'), modeloReu),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Esfuerzo'), h('div.ayuda', 'Cuánto piensa cada uno antes de hablar. Más esfuerzo, más tokens.'), esfuerzoReu),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Memoria de la oficina'), h('div.ayuda', 'Si cada uno lee el contexto y las decisiones antes de hablar. «Solo si hace falta» gasta menos.'), memoriaReu),
-      h('div.aj-subtit', 'Documentos de la biblioteca (opcional)'),
-      h('div.fila-campo', h('div.ayuda', { style: { marginTop: 0 } }, 'Los participantes los leen antes de opinar.'), docs, docsAviso),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Panel de revisión'),
-        h('div.ayuda', { style: { marginTop: 0, marginBottom: '6px' } }, 'Cada uno revisa los documentos adjuntos desde su rol: hallazgos, riesgos y cambios. Toma el lugar del tipo de reunión.'), revisar),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde queda el acta'),
-        h('div.ayuda', 'Al cerrar se guarda un resumen en Entregables › Reuniones.'),
-        h('details.avanzado', h('summary', 'Opciones avanzadas'),
-          h('div.ayuda', 'Ruta del archivo (dentro de archivos/). Si ya existe, se agrega -2, -3…'), salida)));
+    var masCuerpo = h('div.ft-mas-cuerpo.rn-mas', { hidden: true },
+      App.seccion('Cuánto gasta', App.grupoForm([
+        ['Modelo', modeloReu, { ancho: true }],
+        ['Esfuerzo', esfuerzoReu, { ancho: true, ayuda: 'Cuánto piensa cada uno antes de hablar. Más esfuerzo, más tokens.' }],
+        ['Memoria de la oficina', memoriaReu, { ancho: true, ayuda: 'Si cada uno lee el contexto y las decisiones antes de hablar. «Solo si hace falta» gasta menos.' }]])),
+      App.seccion('Documentos', App.grupoForm([
+        ['Documentos de la biblioteca', [docs, docsAviso], { ancho: true, opcional: true, ayuda: 'Los participantes los leen antes de opinar.' }],
+        ['Panel de revisión', revisar, { ancho: true, ayuda: 'Cada uno revisa los documentos adjuntos desde su rol: hallazgos, riesgos y cambios. Toma el lugar del tipo de reunión.' }]])),
+      App.seccion('Acta', App.grupoForm([
+        ['Dónde queda el acta', h('details.avanzado', h('summary', 'Opciones avanzadas'),
+          h('div.ayuda.antes', 'Ruta del archivo (dentro de archivos/). Si ya existe, se agrega -2, -3…'), salida),
+        { ancho: true, ayuda: 'Al cerrar se guarda un resumen en Entregas › Reuniones.' }]])));
     var masFila = h('button.ft-mas-fila', { type: 'button', 'aria-expanded': 'false', onclick: function () {
       masCuerpo.hidden = !masCuerpo.hidden;
       masFila.setAttribute('aria-expanded', masCuerpo.hidden ? 'false' : 'true');
     } }, h('span.ft-mas-tit', 'Más opciones'), h('span.ft-mas-sub', 'Modelo, documentos y acta'), App.icono('flecha'));
     hj.el.classList.add('reunion-form');
+    /* un solo sistema (App.grupoForm): qué y quiénes en una caja; cómo se habla en otra; lo que se toca poco, plegado */
     App.add(hj.cuerpo,
-      h('div.fila-campo', h('label.etiqueta-campo', 'Título'), titulo),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Descripción ', h('span.rn-opcional', '· opcional')), tema),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Quiénes participan ', h('span.rn-opcional', '· entre 2 y 10')), grilla),
-      h('div.fila-campo.rn-como-campo', h('label.etiqueta-campo', 'Cómo se habla'), cajaComo),
+      App.grupoForm([
+        ['Título', titulo, { ancho: true }],
+        ['Descripción', tema, { ancho: true, opcional: true }],
+        ['Quiénes participan', grilla, { ancho: true, ayuda: 'Entre 2 y 10.' }]]),
+      App.seccion('Cómo se habla', cajaComo),
       h('div.ft-mas', masFila, masCuerpo),
       err);
     api.get('/api/archivos').then(function (r) {
@@ -215,7 +216,7 @@
           .then(function (r) { E.reunion = r; sincronizar(); panel(r.id); vigilar(r.id); })
           .catch(function (e) { err.textContent = e.message; ir.disabled = false; });
       }
-    }, 'Empezar reunión');
+    }, 'Llamar a la reunión');
     App.add(hj.pie, App.acciones([h('button.btn', { onclick: cancelar }, 'Cancelar')], ir));
     extras();
   }
@@ -247,7 +248,7 @@
       App.dom.navReu.classList.remove('oculto');
       App.dom.navReu.textContent = r.estado === 'en_curso' ? 'En curso' : 'Esperando';
       if (pill) {
-        App.add(App.vaciar(pill), h('span.punto', { style: { background: 'var(--ok)', borderRadius: '50%' } }),
+        App.add(App.vaciar(pill), h('span.punto.reu-vivo'),
           h('span', r.estado === 'en_curso' ? (r.hablando ? nombre(r.hablando) + ' está hablando' : 'Reunión en curso') : 'Reunión: esperándote'),
           visto === r.id && App.modoDerecho() === 'reunion' ? null : h('button.btn.chico', { onclick: function () { panel(r.id); } }, 'Ver'));
         pill.classList.remove('oculto');
@@ -290,9 +291,11 @@
     var viejo = der.querySelector('.der-cuerpo');
     if (viejo) scrollAbajo = viejo.scrollTop + viejo.clientHeight >= viejo.scrollHeight - 30;
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    var est = r.estado === 'cerrada' ? 'Cerrada' : r.estado === 'en_curso' ? 'En curso' : 'Esperando: escribí algo, pedí otra ronda o cerrá';
+    /* una línea: el tipo y quiénes; el estado en su insignia («Te espera» si espera que escribas, pidas otra ronda o cierres) */
+    var est = r.estado === 'cerrada' ? App.estado('listo', { texto: 'Cerrada' }) : r.estado === 'en_curso' ? App.estado('trabajando', { texto: 'En curso' })
+      : App.estado('te_espera', { title: 'Escribí algo, pedí otra ronda o cerrala' });
     App.add(App.vaciar(der),
-      App.cabPanel({ icono: 'reunion', titulo: r.titulo || r.tema, sub: est + ' · ' + patronDe(r.patron).nombre + ' · ' + r.agentes.map(nombre).join(', ') }),
+      App.cabPanel({ icono: 'reunion', titulo: r.titulo || r.tema, sub: patronDe(r.patron).nombre + ' · ' + r.agentes.map(nombre).join(', '), estado: est }),
       cuerpo, pie);
     if (r.tema && r.tema.trim() && r.tema.trim() !== (r.titulo || '')) cuerpo.appendChild(h('div.reunion-desc', r.tema));
     var t = h('div.turnos'), ronda = 0;
@@ -310,18 +313,19 @@
       t.appendChild(h('div.turno', ah ? App.retratoImg(ah, 'retrato', 64) : h('div.retrato'),
         h('div.turno-cuerpo', h('div.turno-quien', nombre(r.hablando)), h('div.escribiendo', h('span.puntos', h('i'), h('i'), h('i')), 'pensando su opinión…'))));
     }
-    if (!r.turnos.length && r.estado !== 'en_curso') t.appendChild(h('div.vacio', 'Sin turnos.'));
+    if (!r.turnos.length && r.estado !== 'en_curso') t.appendChild(App.vacio('reunion', 'Nadie habló todavía', 'Los turnos de cada uno aparecen acá.'));
     cuerpo.appendChild(t);
     if (r.estado !== 'cerrada' && (r.resumenParcial || resumiendo === r.id)) cuerpo.appendChild(resumenParcial(r));
     if (r.sintesis) cuerpo.appendChild(sintesis(r));
-    if (r.errorSintesis) cuerpo.appendChild(h('div.sintesis', h('div.error-txt', 'No se pudo armar el acta: ' + r.errorSintesis)));
-    if (r.error) cuerpo.appendChild(h('div.sintesis', h('div.error-txt', r.error)));
+    if (r.errorSintesis) cuerpo.appendChild(h('div.sintesis', App.avisoCaja('error', 'No se pudo armar el acta: ' + r.errorSintesis)));
+    if (r.error) cuerpo.appendChild(h('div.sintesis', App.avisoCaja('error', r.error)));
 
     if (r.estado === 'cerrada') {
-      App.add(pie, h('div.acciones',
-        r.salidaRuta && App.nativo.hay ? h('button.btn', { onclick: function () { App.nativo.abrir(r.salidaRuta); } }, App.icono('abrir'), 'Abrir archivo de salida') : null,
-        r.acta && (App.nativo.hay || App.esMarkdown(r.acta)) ? h('button.btn', { onclick: function () { if (App.esMarkdown(r.acta)) App.abrirMarkdownOficina(r.acta); else App.nativo.abrir(r.actaRuta); } }, App.icono('abrir'), 'Ver acta') : null,
-        h('button.btn.primario', { onclick: function () { nueva(); } }, 'Llamar a otra reunión')));
+      /* «Ver acta» y «Llamar a otra reunión» a la vista; abrir el archivo de salida, en «⋯» */
+      var salidaR = r.salidaRuta && App.nativo.hay ? { texto: 'Abrir archivo de salida', icono: 'abrir', accion: function () { App.nativo.abrir(r.salidaRuta); } } : null;
+      App.add(pie, App.acciones(null, [
+        r.acta && (App.nativo.hay || App.esMarkdown(r.acta)) ? h('button.btn', { onclick: function () { if (App.esMarkdown(r.acta)) App.abrirMarkdownOficina(r.acta); else App.nativo.abrir(r.actaRuta); } }, 'Ver acta') : null,
+        h('button.btn.primario', { onclick: function () { nueva(); } }, 'Llamar a otra reunión')].filter(Boolean), salidaR ? { mas: [salidaR] } : null));
     } else {
       /* chat: lo que escribís lo toman los turnos que siguen; si no queda ninguna ronda, arranca (o se suma) una más */
       /* se repinta todo con cada turno nuevo: si estabas escribiendo, el foco y el cursor vuelven en el acto
@@ -345,16 +349,13 @@
         }).catch(function (e) { mandar.disabled = false; App.fallo(e); });
       }
       var ocupado = r.estado === 'en_curso' || cerrando;
-      App.add(pie, h('div.redactar', txt, mandar), h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } },
-        h('span.ayuda.solo-compu', { style: { margin: 0 } }, 'Enter para enviar · Mayús+Enter para otra línea'),
-        h('span', { style: { flex: 1 } }),
-        h('button.btn', { disabled: cerrando || resumiendo === r.id || !r.turnos.some(function (x) { return x.agente !== 'usuario' && !x.error; }),
-          title: 'Un resumen de lo dicho hasta ahora, sin cerrar la reunión', onclick: function () { resumir(r); } },
-          resumiendo === r.id ? [h('span.giro'), 'Resumiendo…'] : 'Resumen hasta acá'),
-        h('button.btn', { disabled: ocupado, onclick: function () {
-          api.post('/api/reuniones/' + r.id + '/ronda').then(function (d) { E.reunion = d; sincronizar(); pintarPanel(d); vigilar(d.id); }).catch(App.fallo);
-        } }, 'Otra ronda'),
-        h('button.btn.primario', { disabled: ocupado, onclick: function () { cerrar(r); } }, cerrando ? [h('span.giro'), 'Armando el acta…'] : 'Cerrar y resumir')));
+      /* el pie: «Resumen hasta acá» en «⋯»; «Otra ronda» y «Cerrar y resumir» a la vista (el principal a la derecha) */
+      var sinTurnos = !r.turnos.some(function (x) { return x.agente !== 'usuario' && !x.error; });
+      var otraRonda = function () { api.post('/api/reuniones/' + r.id + '/ronda').then(function (d) { E.reunion = d; sincronizar(); pintarPanel(d); vigilar(d.id); }).catch(App.fallo); };
+      App.add(pie, h('div.redactar', txt, mandar), App.acciones([h('span.ayuda.solo-compu', 'Enter para enviar · Mayús+Enter para otra línea')], [
+        h('button.btn', { disabled: ocupado, onclick: otraRonda }, 'Otra ronda'),
+        h('button.btn.primario', { disabled: ocupado, onclick: function () { cerrar(r); } }, cerrando ? [h('span.giro'), 'Armando el acta…'] : 'Cerrar y resumir')],
+        { mas: [cerrando || resumiendo === r.id || sinTurnos ? null : { texto: 'Resumen hasta acá', icono: 'parte', nota: 'sin cerrar la reunión', accion: function () { resumir(r); } }].filter(Boolean) }));
       if (txt.value) alto();
       if (sel) {
         txt.focus({ preventScroll: true });
@@ -372,13 +373,12 @@
     if (!s) return h('div.sintesis', App.cargando('Armando un resumen de lo dicho hasta ahora…'));
     var nuevos = r.turnos.length - (s.turnos || 0);
     return h('div.sintesis',
-      h('h4', 'Resumen hasta acá'),
-      h('div.ayuda', { style: { marginTop: 0 } }, App.fecha(s.ts) + (nuevos > 0 ? ' · desde entonces hubo ' + (nuevos === 1 ? '1 intervención más' : nuevos + ' intervenciones más') : '') + ' · la reunión sigue abierta'),
-      h('p', s.resumen || '—'),
-      s.abiertas && s.abiertas.length ? [h('h4', 'Esperan tu respuesta'), h('div.ayuda', { style: { marginTop: 0 } }, 'Tocá una para responderla.'),
-        h('div.chips-preguntas', s.abiertas.map(function (d) { return h('button.chip.pregunta', { type: 'button', title: 'Responder esto', onclick: function () { responderA(r, d); } }, d); }))] : null,
-      s.decisiones && s.decisiones.length ? [h('h4', 'Lo que ya parece acordado'), h('ul', s.decisiones.map(function (d) { return h('li', d); }))] : null,
-      s.pendientes && s.pendientes.length ? [h('h4', 'Próximos pasos propuestos'), h('ul', s.pendientes.map(function (p) { return h('li', p.quien ? [h('b', p.quien + ': '), p.que] : p.que); }))] : null);
+      App.seccion('Resumen hasta acá', [h('p.lectura', s.resumen || '—'),
+        h('div.ayuda', App.fecha(s.ts) + (nuevos > 0 ? ' · desde entonces hubo ' + (nuevos === 1 ? '1 intervención más' : nuevos + ' intervenciones más') : '') + ' · la reunión sigue abierta')]),
+      s.abiertas && s.abiertas.length ? App.seccion('Esperan tu respuesta', h('div.chips-preguntas', s.abiertas.map(function (d) { return h('button.chip.pregunta', { type: 'button', title: 'Responder esto', onclick: function () { responderA(r, d); } }, d); })),
+        { ayuda: 'Tocá una para responderla.' }) : null,
+      s.decisiones && s.decisiones.length ? App.seccion('Lo que ya parece acordado', h('ul.lectura', s.decisiones.map(function (d) { return h('li', d); }))) : null,
+      s.pendientes && s.pendientes.length ? App.seccion('Próximos pasos propuestos', h('ul.lectura', s.pendientes.map(function (p) { return h('li', p.quien ? [h('b', p.quien + ': '), p.que] : p.que); }))) : null);
   }
 
   /* una pregunta abierta: carga el texto en el campo de intervención para contestarla */
@@ -403,11 +403,12 @@
 
   function sintesis(r) {
     var s = r.sintesis || {};
+    /* sin caja alrededor: cada parte es un bloque con su título (App.seccion); los pendientes, filas en cajas */
     return h('div.sintesis',
-      h('h4', 'Resumen'), h('p', s.resumen || '—'),
-      s.decisiones && s.decisiones.length ? [h('h4', 'Decisiones'), h('ul', s.decisiones.map(function (d) { return h('li', d); }))] : null,
-      s.pendientes && s.pendientes.length ? pendientes(r, s) : null,
-      r.acta ? h('div.ayuda', { style: { marginTop: '10px' } }, 'Las decisiones se sumaron a la memoria de la oficina.') : null);
+      App.seccion('Resumen', h('p.lectura', s.resumen || '—')),
+      s.decisiones && s.decisiones.length ? App.seccion('Decisiones', [h('ul.lectura', s.decisiones.map(function (d) { return h('li', d); })),
+        r.acta ? h('div.ayuda', 'Las decisiones se sumaron a la memoria de la oficina.') : null]) : null,
+      s.pendientes && s.pendientes.length ? pendientes(r, s) : null);
   }
 
   /* ---------------- pendientes que se ejecutan ---------------- */
@@ -429,8 +430,8 @@
     var porEncargar = ests.filter(function (e) { return e.encargable && !e.encargo && !e.espera; }).length;
     var hayDeps = s.pendientes.some(function (p) { return p.depende_de && p.depende_de.length; });
     var secs = [];
-    if (G.otros.length) secs.push(App.seccion('Pendientes', G.otros, { cuenta: G.otros.length }));
-    if (G.vos.length) secs.push(App.seccion('Te toca a vos', G.vos, { cuenta: G.vos.length }));
+    if (G.otros.length) secs.push(App.seccion('Pendientes', App.caja(G.otros), { cuenta: G.otros.length }));
+    if (G.vos.length) secs.push(App.seccion('Te toca a vos', App.caja(G.vos), { cuenta: G.vos.length }));
     if (G.agentes.length) {
       var todo = porEncargar > 1 ? h('button.btn.chico', { onclick: function (ev) {
         ev.currentTarget.disabled = true;
@@ -439,11 +440,11 @@
           App.aviso('Encargado: los que dependen de otros arrancan cuando esos entreguen.');
         }).catch(function (e) { App.fallo(e); pintarPanel(r); });
       } }, 'Encargar todo') : null;
-      secs.push(App.seccion('Lo pueden hacer los agentes', G.agentes, { cuenta: G.agentes.length, accion: todo }));
+      secs.push(App.seccion('Lo pueden hacer los agentes', App.caja(G.agentes), { cuenta: G.agentes.length, accion: todo }));
     }
-    if (G.necesitan.length) secs.push(App.seccion('Te necesitan para seguir', G.necesitan, { cuenta: G.necesitan.length, ayuda: 'No lo pueden hacer solos: falta tu parte.' }));
-    if (G.marcha.length) secs.push(App.seccion('En marcha o esperando', G.marcha, { cuenta: G.marcha.length }));
-    if (G.hechos.length) secs.push(App.seccion('Hechos', h('details.pend-hechos', h('summary', 'Mostrar los ' + G.hechos.length), G.hechos), { cuenta: G.hechos.length }));
+    if (G.necesitan.length) secs.push(App.seccion('Te necesitan para seguir', App.caja(G.necesitan), { cuenta: G.necesitan.length, ayuda: 'No lo pueden hacer solos: falta tu parte.' }));
+    if (G.marcha.length) secs.push(App.seccion('En marcha o esperando', App.caja(G.marcha), { cuenta: G.marcha.length }));
+    if (G.hechos.length) secs.push(App.seccion('Hechos', h('details.pend-hechos', h('summary', 'Mostrar los ' + G.hechos.length), App.caja(G.hechos)), { cuenta: G.hechos.length }));
     if (hayDeps) {
       secs.push(App.acciones(null, h('button.btn.chico.fantasma', { title: 'Arma un flujo con estos pasos para repetirlo otra vez', onclick: function () {
         api.post('/api/reuniones/' + r.id + '/flujo').then(function (d) {
@@ -461,10 +462,10 @@
 
   /* «Ya lo hice»: la nota es opcional; deja una entrega tuya que libera a quien esperaba este pendiente */
   function yaLoHice(r, i, p) {
-    var hj = App.hoja({ titulo: 'Ya lo hice', ancho: 480 });
+    var hj = App.hoja({ titulo: 'Ya lo hice', ancho: 420 });
     var txt = h('textarea.campo', { rows: 4, maxlength: 4000, autofocus: true, placeholder: 'Opcional: contá qué hiciste o dónde quedó, para quien lo estaba esperando.' });
     var err = h('div.error-txt');
-    App.add(hj.cuerpo, h('div.fila-campo', h('label.etiqueta-campo', '«' + p.que + '»'), txt), err);
+    App.add(hj.cuerpo, App.grupoForm([['Nota', txt, { ancho: true, opcional: true, ayuda: '«' + p.que + '»' }]]), err);
     var ok = h('button.btn.primario', { onclick: function () {
       ok.disabled = true; err.textContent = '';
       api.post('/api/reuniones/' + r.id + '/pendientes/' + i + '/hecho', { nota: txt.value.trim() || undefined }).then(function (d) {
@@ -479,7 +480,7 @@
   function filaPendiente(r, s, p, i, est) {
     var ag = est && est.agente && App.agente(est.agente);
     var marca = ag || (est && est.agente ? h('div.retrato') : App.Yo.retrato('retrato', 64));
-    if (!est) return App.filaDecision({ marca: marca, titulo: p.que, sub: p.quien ? App.humano.quien(p.quien) : null });
+    if (!est) return App.fila({ marca: marca, titulo: p.que, sub: p.quien ? App.humano.quien(p.quien) : null, title: p.que });
     var sub = [ag ? ag.nombre : est.agente ? App.humano.quien(est.agente) : 'Vos'];
     if (est.dependeDe && est.dependeDe.length) {
       sub.push('Después de ' + est.dependeDe.map(function (d) { var x = s.pendientes[d]; return '«' + (x ? x.que : 'otro pendiente') + '»'; }).join(' y '));
@@ -489,7 +490,7 @@
     var enc = est.encargo, esp = est.espera;
     if (esp) {
       var texto = esp.estado === 'relanzada' ? 'Arrancando…' : esp.estado === 'lista' ? 'Ya llegó todo, arranca enseguida' : 'Esperando a ' + nombresDe(esp.esperaA);
-      estado = h('span.insignia.aviso', esp.estado === 'esperando' ? App.icono('reloj') : h('span.giro'), ' ' + texto);
+      estado = esp.estado === 'esperando' ? App.estado('por_empezar', { texto: texto }) : App.estado('trabajando', { texto: texto });
       vigilarPendientes(r.id);
       if (esp.estado !== 'relanzada') {
         principal = h('button.btn.chico', { title: 'Lo hace ahora, con lo que haya', onclick: function (ev) {
@@ -507,19 +508,19 @@
       }
     }
     if (est.hecho) {
-      estado = h('span.insignia.ok', 'Hecho por vos');
+      estado = App.estado('listo', { texto: 'Hecho por vos' });
     } else if (enc && enc.estado === 'corriendo') {
-      estado = h('span.insignia.aviso', h('span.giro'), ' Trabajando en esto…');
+      estado = App.estado('trabajando');
       vigilarPendientes(r.id);
     } else if (enc && enc.estado === 'esperando_permiso') {
-      estado = h('span.insignia.aviso', 'Esperando tu permiso');
+      estado = App.estado('te_espera', { title: 'Espera tu permiso' });
       vigilarPendientes(r.id);
     } else if (enc && enc.entrega) {
       var revisada = enc.entregaEstado === 'revisada';
-      estado = h('span.insignia' + (revisada ? '.ok' : '.aviso'), revisada ? 'Entregado y revisado' : 'Entregado · sin revisar');
+      estado = revisada ? App.estado('revisada') : App.estado('sin_revisar');
       principal = h('button.btn.chico', { onclick: function () { if (App.Entregables) App.Entregables.abrir(enc.entrega); } }, 'Ver entrega');
     } else if (enc && enc.estado === 'error') {
-      estado = h('span.insignia.error', { title: enc.error || '' }, 'Falló');
+      estado = App.estado('fallo', { title: enc.error || '' });
     }
     var haciendo = enc && (enc.estado === 'corriendo' || enc.estado === 'esperando_permiso');
     if (est.encargable && !haciendo && !esp) {
@@ -555,7 +556,9 @@
         });
       }
     }
-    return App.filaDecision({ marca: marca, titulo: p.que, sub: sub.join(' · '), estado: estado, principal: principal, mas: mas });
+    /* a la derecha una sola cosa: el botón si hay algo para hacer; si no, la insignia. Con botón, el estado va en la bajada */
+    if (principal && estado) { sub.push(estado.textContent.trim()); estado = null; }
+    return App.fila({ marca: marca, titulo: p.que, title: p.que, sub: sub.join(' · '), estado: estado, principal: principal, mas: mas.length ? mas : null });
   }
 
   function refrescar(id) {

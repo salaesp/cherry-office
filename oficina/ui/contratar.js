@@ -13,8 +13,7 @@
      no se esconde, para que no desaparezca de golpe, pero se dice que con OpenCode no se usa. null con Claude Code. */
   App.notaSoloClaude = function (texto) {
     if (!motorOC()) return null;
-    return h('div.ayuda.nota-motor', { style: { margin: '0 0 12px', padding: '8px 10px', borderRadius: '8px', background: 'var(--fondo-suave, rgba(127,127,127,.12))' } },
-      h('b', 'Con OpenCode no se usa. '), texto, ' ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); App.Ajustes.abrir('motor'); } }, 'Motor de agentes'));
+    return App.avisoCaja('info', [h('b', 'Con OpenCode no se usa. '), texto, ' ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); App.Ajustes.abrir('motor'); } }, 'Motor de agentes')]);
   };
   /* `openai/gpt-6.2-sol` → `gpt-6.2-sol` */
   App.modeloCorto = function (id) { return String(id || '').replace(/^[^/]+\//, ''); };
@@ -275,7 +274,6 @@
     });
     return out;
   }
-  App.temas = temas;
 
   /* chips de temas: lo que se pega separado por comas se parte en varios (sin repetidos) */
   function chipsTemas(items, op) {
@@ -295,9 +293,9 @@
     d.avatar = d.avatar || { semilla: d.id || App.uuid().slice(0, 8) };
     var usados = App.E.oficina.agentes.map(function (a) { return a.id; });
     var idTocado = !!op.editar;
-    /* la ayuda va antes del campo, como bajada de la etiqueta */
-    function campo(etq, el, ayuda) { return h('div.fila-campo', h('label.etiqueta-campo', etq), ayuda ? h('div.ayuda', ayuda) : null, el); }
-    function grupo(titulo, hijos) { return h('section.ficha-grupo', h('h4.ficha-grupo-tit', titulo), hijos); }
+    /* un solo sistema de formulario (App.grupoForm): la etiqueta y su ayuda antes del control, «(opcional)» tenue */
+    function campo(etq, el, ayuda, opcional) { return [etq, el, { ancho: true, ayuda: ayuda || null, opcional: !!opcional }]; }
+    function grupo(titulo, filas) { return App.seccion(titulo, App.grupoForm(filas)); }
     var deptos = App.E.oficina.departamentos;
     var nombre = h('input.campo', { value: d.nombre || '', maxlength: 80, placeholder: 'Ej.: Lu' });
     var id = h('input.campo.chico.ficha-id-campo', { value: d.id || '', maxlength: 41, spellcheck: 'false' });
@@ -325,18 +323,18 @@
 
     var el = h('div.editor',
       ava.el,
-      h('div',
+      h('div.editor-datos',
         grupo('Quién es', [
           campo('Nombre', nombre),
           campo('Rol', rol),
           campo('Departamento', dep, 'La sala de la oficina donde trabaja.'),
-          campo('Descripción corta', desc)]),
+          campo('Descripción corta', desc, 'Si la dejás vacía, se usa el rol.', true)]),
         grupo('Cómo trabaja', [
           campo('Instrucciones', prompt, 'Cómo trabaja, qué entrega y cómo habla. Es el texto que recibe el modelo.'),
           campo('Modelo', modelo, 'Cambia cuánto gasta y qué tan bien resuelve. Vale desde la próxima vez que trabaje.'),
           campo('Esfuerzo', esfuerzo, 'Cuánto piensa antes de responder. Pensar también gasta tokens: para charlar, Bajo o Medio alcanza. En cada charla lo podés cambiar.'),
-          campo('Sabe de', sabe, 'Hasta 12 temas. Sus colegas los usan para saber a quién preguntarle.'),
-          campo('Pedidos sugeridos', pedidos, 'Hasta 3 frases que aparecen como botones al abrir su charla.')]),
+          campo('Sabe de', sabe, 'Hasta 12 temas. Sus colegas los usan para saber a quién preguntarle.', true),
+          campo('Pedidos sugeridos', pedidos, 'Hasta 3 frases que aparecen como botones al abrir su charla.', true)]),
         idFila));
 
     return {
@@ -382,15 +380,19 @@
         opciones: deptos.map(function (x) { return { valor: x.id, titulo: x.nombre, color: x.color }; }) });
       var err = h('div.error-txt'), estado = h('div');
       var pedir = h('button.btn.primario', { onclick: borrador }, App.icono('chispa'), 'Proponer perfil');
-      App.add(hj.cuerpo,
+      var aMano = function () { paso2({ departamento: dep.valor(), brief: desc.value.trim() }); };
+      App.add(hj.cuerpo, h('div.cuerpo-panel',
         /* contratar también se le puede pedir a la secretaría (docs/plan-secretaria-creadora.md) */
         App.pistaSecretaria ? App.pistaSecretaria('Contale qué necesitás y te propone a quién sumar.') : null,
-        h('p', { style: { color: 'var(--suave)', marginTop: '4px', marginBottom: '14px' } }, 'Contá con tus palabras qué necesitás. La IA arma el perfil del agente y lo revisás antes de contratarlo.'),
-        h('div.fila-campo', h('label.etiqueta-campo', '¿Qué tiene que hacer?'), desc),
-        h('div.fila-campo', h('label.etiqueta-campo', 'Departamento'), h('div.ayuda', 'Dónde se sienta en la oficina.'), dep), estado, err);
-      App.add(hj.pie, App.acciones(
-        [h('button.btn.fantasma', { onclick: function () { paso2({ departamento: dep.valor(), brief: desc.value.trim() }); } }, 'Completar a mano')],
-        [App.boton.cancelar(hj), App.boton.principal(pedir)]));
+        App.grupoForm([
+          ['¿Qué tiene que hacer?', desc, { ancho: true, ayuda: 'Contalo con tus palabras. La IA arma el perfil del agente y lo revisás antes de contratarlo.' }],
+          ['Departamento', dep, { ancho: true, ayuda: 'Dónde se sienta en la oficina.' }]]),
+        estado, err));
+      /* Cancelar a la izquierda; a la derecha «Completar a mano» y el principal (en el celular entran dos: «Completar a
+         mano» pasa a «⋯») */
+      App.add(hj.pie, App.acciones([App.boton.cancelar(hj)],
+        [h('button.btn.solo-ancho', { onclick: aMano }, 'Completar a mano'), App.boton.principal(pedir)],
+        App.angosto() ? { mas: [{ texto: 'Completar a mano', icono: 'lapiz', soloAngosto: true, accion: aMano }] } : null));
       function borrador() {
         err.textContent = '';
         if (desc.value.trim().length < 8) { err.textContent = 'Contá un poco más qué necesitás.'; desc.focus(); return; }
@@ -403,7 +405,7 @@
         hj.titulo('Revisá el perfil');
         var ed = App.EditorAgente(datos, {});
         var err2 = h('div.error-txt');
-        App.add(App.vaciar(hj.cuerpo), h('p', { style: { color: 'var(--suave)', marginTop: '4px', marginBottom: '14px' } }, 'Cambiá lo que quieras: después se puede editar en su ficha.'), ed.el, err2);
+        App.add(App.vaciar(hj.cuerpo), h('div.cuerpo-panel', App.avisoCaja('info', 'Cambiá lo que quieras: después se puede editar en su ficha.'), ed.el, err2));
         var ok = h('button.btn.primario', {
           onclick: function () {
             var m = ed.validar(); if (m) { err2.textContent = m; return; }
@@ -416,7 +418,7 @@
             }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; ok.textContent = 'Contratar'; });
           }
         }, 'Contratar');
-        App.add(App.vaciar(hj.pie), App.acciones(null, [App.boton.cancelar(hj), App.boton.principal(ok)]));
+        App.add(App.vaciar(hj.pie), App.acciones([App.boton.cancelar(hj)], App.boton.principal(ok)));
       }
     }
   };

@@ -153,5 +153,5 @@ App.Grabadora = (function () {
     return function () { vivo = false; };
   }
 
-  return { crear: crear, transcribir: transcribir, icono: icono, puede: puede, partir: partir, franja: franja, tiempo: tiempo, MARCA: MARCA, aWav: aWav };
+  return { crear: crear, transcribir: transcribir, icono: icono, puede: puede, partir: partir, franja: franja, tiempo: tiempo, MARCA: MARCA };
 })();

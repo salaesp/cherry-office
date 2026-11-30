@@ -79,7 +79,7 @@ App.Secretos = (function () {
   }
 
   function avisoComandos() {
-    return h('div.ayuda', 'Un agente lo puede usar como variable de entorno de un comando (wrangler, un script). La oficina saca los valores de la salida, pero un agente que quisiera podría filtrarlos igual (por ejemplo en base64): cada comando te pide permiso.');
+    return App.avisoCaja('aviso', 'Un agente lo puede usar como variable de entorno de un comando (wrangler, un script). La oficina saca los valores de la salida, pero un agente que quisiera podría filtrarlos igual (por ejemplo en base64): cada comando te pide permiso.');
   }
   function textoUso(s) {
     var p = [];
@@ -97,11 +97,12 @@ App.Secretos = (function () {
 
   /* ---------------- la sección de Ajustes ---------------- */
   function pintar(crear) {
-    var vivo = true, datos = null, modo = { tipo: 'lista' };
+    var vivo = true, datos = null;
+    var A = App.Ajustes;
     var hj = crear({ titulo: 'Secretos', ancho: 720, alCerrar: function () { vivo = false; } });
-    var cont = h('div'), err = h('div.error-txt');
+    var cont = A.bloques(), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
-    if (!hj.enVentana) App.add(hj.pie, App.boton.listo(hj));
+    A.pieListo(hj);
     App.add(cont, App.cargando('Trayendo los secretos…'));
 
     function recargar(r) {
@@ -110,99 +111,111 @@ App.Secretos = (function () {
     }
     recargar();
 
+    var AYUDA = 'Lo que pegás acá (un token, un usuario y una clave…) queda guardado en tu compu. Los agentes que elijas lo usan en llamadas a una API o en comandos, pero no ven los valores: la oficina los pone. Lo que cambia algo te pide permiso.';
     function dibujar() {
       App.vaciar(cont);
-      var agregar = h('button.btn.primario.chico', { onclick: function () { abrirFormulario(); } }, App.icono('mas'), 'Agregar secreto');
-      App.add(cont, h('div.ayuda', { style: { marginTop: 0, marginBottom: '12px' } },
-        'Lo que pegás acá (un token, un usuario y una clave…) queda guardado en tu compu. Los agentes que elijas lo usan en llamadas a una API o en comandos, pero no ven los valores: la oficina los pone. Lo que cambia algo te pide permiso.'));
+      var agregar = h('button.btn.chico', { type: 'button', onclick: function () { abrirFormulario(); } }, App.icono('mas'), 'Agregar secreto');
       if (!datos.cifrado) {
-        App.add(cont, h('div.modo-aviso', h('b', 'Sin llavero del sistema.'), ' Los secretos se guardan sin cifrar en la carpeta de datos de la app (que los agentes no pueden leer). En la app de escritorio se cifran con el llavero.'));
+        App.add(cont, App.avisoCaja('aviso', [h('b', 'Sin llavero del sistema.'), ' Los secretos se guardan sin cifrar en la carpeta de datos de la app (que los agentes no pueden leer). En la app de escritorio se cifran con el llavero.']));
       }
       if (!datos.secretos.length) {
+        agregar.classList.remove('chico'); agregar.classList.add('primario');
         App.add(cont, App.vacio('llave', 'Todavía no hay secretos', 'Agregá uno (por ejemplo, el token o el email y la clave de Cloudflare) y después elegí en la ficha de cada agente quién lo puede usar.', [agregar]));
         return;
       }
-      App.add(cont, App.seccion('Guardados', datos.secretos.map(filaSecreto), { cuenta: String(datos.secretos.length), accion: agregar }));
+      App.add(cont, A.lista('Guardados', datos.secretos.map(filaSecreto), AYUDA, { cuenta: String(datos.secretos.length), accion: agregar }));
     }
 
-    function insignias(s) {
-      var out = [];
-      if (!s.legible) out.push(h('span.insignia.error', 'No se puede leer'));
-      else if (s.estado === 'invalido') out.push(h('span.insignia.error', '● No válido'));
-      else if (s.estado === 'valido') out.push(h('span.insignia.ok', '● Válido'));
+    /* el estado de un secreto, como el de cualquier conexión: lo que no anda en rojo; si vence pronto, eso; si anduvo, «Conectado» */
+    function estadoDe(s) {
+      if (!s.legible) return { estado: 'error', texto: 'No se puede leer' };
+      if (s.estado === 'invalido') return { estado: 'error', texto: 'No válido' };
       if (s.vence) {
         var d = s.diasParaVencer;
-        out.push(h('span.insignia' + (d < 0 ? '.error' : d <= 7 ? '.aviso' : ''), { title: 'Vence el ' + fechaCorta(s.vence) },
-          d < 0 ? 'Vencido' : d === 0 ? 'Vence hoy' : d === 1 ? 'Vence mañana' : 'Vence en ' + d + ' días'));
+        if (d < 0) return { estado: 'error', texto: 'Vencido' };
+        if (d <= 7) return { insignia: App.estado('te_espera', { texto: d === 0 ? 'Vence hoy' : d === 1 ? 'Vence mañana' : 'Vence en ' + d + ' días', title: 'Vence el ' + fechaCorta(s.vence) }) };
       }
-      return out;
+      if (s.estado === 'valido') return { estado: 'conectado' };
+      return null;
     }
-
+    function subDe(s) {
+      var uso = textoUso(s);
+      var quien = s.agentes && s.agentes.length ? 'lo usa ' + s.agentes.map(function (a) { return a.nombre; }).join(', ') : 'nadie lo usa todavía';
+      return (uso ? uso.charAt(0).toUpperCase() + uso.slice(1) + ' · ' : '') + quien;
+    }
+    function itemsDe(s) {
+      return [{ texto: 'Ver el detalle y los usos', icono: 'info', accion: function () { verSecreto(s); } },
+        { texto: 'Cambiar', icono: 'lapiz', nota: 'valores, hosts, vencimiento', accion: function () { abrirFormulario(s); } },
+        '-', { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () { borrar(s); } }];
+    }
+    /* un secreto: la fila (nombre, para qué es y quién lo usa, su estado), «Probar» a la vista si tiene prueba y lo demás en «⋯»;
+       tocarla abre el detalle con sus usos */
     function filaSecreto(s) {
-      var abierto = modo.nombre === s.nombre ? modo.tipo : null;
-      var datosFila = [
-        ['Campos', h('div.chips', s.campos.map(function (c) { return h('span.chip', h('code', c)); }))],
-        ['Se usa en', textoUso(s) || h('span.tenue', 'nada')],
-        ['Lo usan', s.agentes && s.agentes.length ? s.agentes.map(function (a) { return a.nombre; }).join(', ') : h('span.tenue', 'nadie todavía (se elige en la ficha de cada agente)')],
-        ['Último uso', s.ultimoUso ? App.hace(s.ultimoUso.ts) + ' · ' + s.ultimoUso.nombre + ' · ' + s.ultimoUso.metodo + ' ' + s.ultimoUso.ruta + (s.ultimoUso.estado !== null ? ' · ' + s.ultimoUso.estado : '') : h('span.tenue', 'nunca')],
-        ['Guardado', App.hace(s.actualizado)]];
-      if (s.encabezados && s.encabezados.length) datosFila.splice(2, 0, ['Encabezados', h('div', s.encabezados.map(function (e) { return h('div', h('code', e.cabecera + ': ' + e.valor)); }))]);
-      var siempre = (s.siempre || []).map(function (r) {
-        return h('span.chip', { title: 'Permitido siempre: no te pregunta' }, r.nombre + ' · ' + r.regla,
-          h('button.x', { type: 'button', title: 'Quitar', onclick: function () {
-            api().del('/api/secretos/' + encodeURIComponent(s.nombre) + '/siempre', { agente: r.agente, regla: r.regla }).then(function (x) {
-              App.guardado(r.nombre + ' te va a volver a preguntar.'); recargar(x);
-            }).catch(App.fallo);
-          } }, '×'));
-      });
-      if (siempre.length) datosFila.push(['Permitido siempre', h('div.chips', siempre)]);
-
-      var botones = [
-        h('button.btn.chico', { onclick: function () { modo = abierto === 'usos' ? { tipo: 'lista' } : { tipo: 'usos', nombre: s.nombre }; dibujar(); } }, 'Usos'),
-        s.prueba ? h('button.btn.chico', { onclick: function (ev) { probarGuardado(s, ev.currentTarget); } }, 'Probar') : null,
-        h('button.btn.chico', { onclick: function () { abrirFormulario(s); } }, 'Editar'),
-        h('button.btn.chico.peligro', { onclick: function () { borrar(s); } }, 'Borrar')];
-
-      var extra = abierto === 'usos' ? vistaUsos(s) : null;
-      return h('div.secreto-fila',
-        h('div.secreto-cab', h('span.secreto-llave', App.icono('llave')), h('b', s.nombre), insignias(s)),
-        App.grupoForm(datosFila),
-        h('div.secreto-acc', botones),
-        extra);
+      var e = estadoDe(s);
+      /* en el celular no entra: «Probar» va al «⋯» */
+      var angosto = App.angosto();
+      var probar = s.prueba && !angosto ? A.boton('Probar', function (ev) { probarGuardado(s, ev.currentTarget); }) : null;
+      var mas = itemsDe(s);
+      if (s.prueba && angosto) mas.unshift({ texto: 'Probar', icono: 'recargar', accion: function () { probarGuardado(s, null); } });
+      return App.fila({ marca: 'llave', titulo: s.nombre, sub: subDe(s), estado: e ? e.insignia || A.estadoConexion(e.estado, e.texto) : null,
+        principal: probar, mas: mas, alTocar: function () { verSecreto(s); } });
     }
 
     function probarGuardado(s, boton) {
-      boton.disabled = true;
+      if (boton) boton.disabled = true;
       api().post('/api/secretos/' + encodeURIComponent(s.nombre) + '/probar').then(function (r) {
-        App.aviso(r.mensaje, !r.ok);
+        if (r.ok) App.guardado(r.mensaje); else App.aviso(r.mensaje, true);
         recargar(r);
-      }).catch(App.fallo).then(function () { boton.disabled = false; });
+      }).catch(App.fallo).then(function () { if (boton) boton.disabled = false; });
     }
 
     function borrar(s) {
       var quienes = (s.agentes || []).map(function (a) { return a.nombre; });
       App.confirmar('¿Borrar «' + s.nombre + '»?',
-        'Se borra de tu compu' + (quienes.length ? ' y ' + quienes.join(', ') + (quienes.length === 1 ? ' deja' : ' dejan') + ' de poder usarlo' : '') + '. Si es un token o una clave que no vas a usar más, revocalo también donde lo creaste.',
+        'Se borra de tu compu' + (quienes.length ? ' y ' + quienes.join(', ') + (quienes.length === 1 ? ' deja' : ' dejan') + ' de poder usarlo' : '') + '. No se puede deshacer. Si es un token o una clave que no vas a usar más, revocalo también donde lo creaste.',
         'Borrar', true).then(function (si) {
         if (!si) return;
         api().del('/api/secretos/' + encodeURIComponent(s.nombre)).then(function (r) {
-          App.aviso('Borrado «' + s.nombre + '».'); modo = { tipo: 'lista' }; recargar(r);
+          App.guardado('Se borró «' + s.nombre + '».'); recargar(r);
           if (App.E && App.E.oficina) cargarOficina();
         }).catch(App.fallo);
       });
     }
 
-    function vistaUsos(s) {
-      var caja = h('div.secreto-extra', App.cargando('Trayendo los usos…'));
+    /* El detalle de un secreto: sus datos en una caja, lo permitido siempre y los últimos usos. Una pantalla de adentro en el
+       celular; una hoja encima en la compu. */
+    function verSecreto(s) {
+      var hp = App.empujar(hj, { titulo: s.nombre, ancho: 600 });
+      var datosFila = [
+        ['Campos', h('span.aj-valor', s.campos.join(', '))],
+        ['Se usa en', h('span.aj-valor', textoUso(s) || 'nada')],
+        ['Lo usan', h('span.aj-valor', s.agentes && s.agentes.length ? s.agentes.map(function (a) { return a.nombre; }).join(', ') : 'nadie todavía')],
+        ['Guardado', h('span.aj-valor', App.hace(s.actualizado))]];
+      if (s.vence) datosFila.push(['Vence', h('span.aj-valor', fechaCorta(s.vence))]);
+      if (s.encabezados && s.encabezados.length) datosFila.splice(2, 0, ['Encabezados', h('div.aj-valor', s.encabezados.map(function (e) { return h('div', h('code', e.cabecera + ': ' + e.valor)); }))]);
+      var siempre = (s.siempre || []).map(function (r) {
+        return App.fila({ cmp: true, titulo: r.nombre + ' · ' + r.regla, sub: 'Permitido siempre: no te pregunta',
+          principal: A.boton('Quitar', function () {
+            api().del('/api/secretos/' + encodeURIComponent(s.nombre) + '/siempre', { agente: r.agente, regla: r.regla }).then(function (x) {
+              App.guardado(r.nombre + ' te va a volver a preguntar.'); recargar(x); hp.cerrar();
+            }).catch(App.fallo);
+          }) });
+      });
+      var usos = h('div.aj-grupo', App.cargando('Trayendo los usos…'));
       api().get('/api/secretos/' + encodeURIComponent(s.nombre) + '/usos').then(function (r) {
-        App.vaciar(caja);
-        if (!r.usos.length) { caja.appendChild(h('div.ayuda', 'Todavía no se usó en esta oficina.')); return; }
-        App.add(caja, h('div.secreto-usos', r.usos.slice(0, 50).map(function (u) {
-          return h('div.secreto-uso', h('span.tenue', App.hace(u.ts)), h('span', u.nombre), h('code', u.metodo + ' ' + u.ruta),
-            h('span.insignia' + (u.estado === null ? '.error' : u.estado < 300 ? '.ok' : u.estado < 500 ? '.aviso' : '.error'), u.estado === null ? 'sin respuesta' : String(u.estado)));
+        App.vaciar(usos);
+        if (!r.usos.length) { usos.appendChild(h('div.ayuda', 'Todavía no se usó en esta oficina.')); return; }
+        App.add(usos, App.caja(r.usos.slice(0, 50).map(function (u) {
+          return App.fila({ cmp: true, titulo: u.metodo + ' ' + u.ruta, sub: App.hace(u.ts) + ' · ' + u.nombre,
+            estado: App.estado(u.estado === null ? 'fallo' : u.estado < 300 ? 'listo' : u.estado < 500 ? 'te_espera' : 'fallo', { texto: u.estado === null ? 'sin respuesta' : String(u.estado) }) });
         })), h('div.ayuda', 'Solo método y ruta (o el programa, en un comando) y el resultado: nunca los cuerpos, la salida ni los valores.'));
-      }).catch(function (e) { App.vaciar(caja).appendChild(h('div.error-txt', e.message)); });
-      return caja;
+      }).catch(function (e) { App.vaciar(usos).appendChild(App.avisoCaja('error', e.message)); });
+      App.add(hp.cuerpo, A.bloques([
+        App.grupoForm(datosFila),
+        siempre.length ? A.lista('Permitido siempre', siempre) : null,
+        App.seccion('Últimos usos', usos)]));
+      var probar = s.prueba ? h('button.btn', { type: 'button', onclick: function (ev) { probarGuardado(s, ev.currentTarget); } }, 'Probar') : null;
+      App.add(hp.pie, App.acciones(probar ? [probar] : [], [h('button.btn', { type: 'button', onclick: function () { hp.cerrar(); abrirFormulario(s); } }, 'Cambiar'), App.boton.listo(hp)]));
     }
 
     /* ---- agregar y editar ----
@@ -211,7 +224,7 @@ App.Secretos = (function () {
        quedan fijos, los valores vacíos no cambian y los campos se pueden sumar o sacar (menos los del servicio). */
     function abrirFormulario(s) {
       var editando = !!s;
-      var hp = App.empujar(hj, { titulo: editando ? 'Editar «' + s.nombre + '»' : 'Agregar secreto', ancho: 600 });
+      var hp = App.empujar(hj, { titulo: editando ? 'Cambiar «' + s.nombre + '»' : 'Agregar secreto', ancho: 600 });
       var servicio = editando ? s.servicio : 'cloudflare';
       var nombre = h('input.campo', { value: editando ? s.nombre : 'cloudflare', maxlength: 40, spellcheck: 'false', autocomplete: 'off', disabled: editando });
       var nombreTocado = false;
@@ -219,17 +232,18 @@ App.Secretos = (function () {
       var hosts = h('input.campo', { value: editando ? (s.hosts || []).join(', ') : '', placeholder: 'api.ejemplo.com (vacío = solo comandos)', spellcheck: 'false', autocomplete: 'off' });
       var encab = editorEncabezados(editando && s.servicio === 'otro' ? s.encabezados : []);
       var prueba = h('input.campo', { value: editando ? s.prueba || '' : '', placeholder: '/v1/me (opcional, solo lectura)', spellcheck: 'false', autocomplete: 'off' });
-      var comandos = h('input', { type: 'checkbox', checked: editando && !!s.comandos });
-      var vence = h('input.campo', { type: 'date', value: editando ? s.vence || '' : '', style: { width: 'auto' } });
-      var e2 = h('div.error-txt'), resultado = h('div.ayuda');
-      var zonaCampos = h('div'), campos = null;
-      var otro = h('div', { style: { marginBottom: '14px' } },
-        App.grupoForm([['Hosts', hosts], ['Ruta de prueba', prueba]], 'Los valores se mandan solo a esos hosts (separados por coma). Sin host, el secreto sirve solo en comandos.'),
-        h('div.etiqueta-campo', 'Encabezados automáticos (opcional)'), encab,
-        h('div.ayuda', 'Van solos cuando un agente nombra el secreto en una llamada. Usá {{campo}} donde va cada valor, por ejemplo Bearer {{token}}.'));
+      var enComandos = editando && !!s.comandos;
       var zonaAviso = h('div');
-      function pintarAviso() { App.vaciar(zonaAviso); if (comandos.checked) zonaAviso.appendChild(avisoComandos()); }
-      comandos.addEventListener('change', pintarAviso);
+      function pintarAviso() { App.vaciar(zonaAviso); if (enComandos) zonaAviso.appendChild(avisoComandos()); }
+      /* dos opciones: un interruptor */
+      var comandos = App.interruptor(enComandos, function (si) { enComandos = si; pintarAviso(); }, 'También en comandos');
+      var vence = h('input.campo.aj-fecha', { type: 'date', value: editando ? s.vence || '' : '', 'aria-label': 'Vence' });
+      var e2 = h('div.error-txt'), resultado = h('div');
+      var zonaCampos = h('div.aj-grupo'), campos = null;
+      var otro = h('div.aj-bloques',
+        App.grupoForm([['Hosts', hosts], ['Ruta de prueba', prueba]], 'Los valores se mandan solo a esos hosts (separados por coma). Sin host, el secreto sirve solo en comandos.'),
+        h('div.aj-grupo', h('div.etiqueta-campo', 'Encabezados automáticos (opcional)'), encab,
+          h('div.ayuda', 'Van solos cuando un agente nombra el secreto en una llamada. Usá {{campo}} donde va cada valor, por ejemplo Bearer {{token}}.')));
       pintarAviso();
       function deServicio(id) { return servicios().filter(function (y) { return y.id === id; })[0] || { id: id, titulo: id, sub: '', campos: [], hosts: [] }; }
       var zonaServicio;
@@ -237,7 +251,7 @@ App.Secretos = (function () {
         var sv = deServicio(servicio);
         zonaServicio = App.grupoForm([['Servicio', h('span', sv.titulo + (sv.sub ? ' · ' + sv.sub : ''))]]);
       } else {
-        zonaServicio = h('div', h('div.etiqueta-campo', 'Servicio'), App.elegir({ forma: 'lista',
+        zonaServicio = h('div.aj-grupo', h('div.etiqueta-campo', 'Servicio'), App.elegir({ forma: 'lista',
           opciones: servicios().map(function (x) { return { valor: x.id, titulo: x.titulo, sub: x.sub + (x.hosts.length ? ' · ' + x.hosts.join(', ') : '') }; }),
           valor: servicio, etiqueta: 'Servicio', alCambiar: function (v) {
             servicio = v;
@@ -258,7 +272,7 @@ App.Secretos = (function () {
       }
       pintarServicio();
       function cuerpo() {
-        var c = { campos: campos.valores(), comandos: comandos.checked };
+        var c = { campos: campos.valores(), comandos: enComandos };
         if (!editando) c.servicio = servicio;
         if (servicio === 'otro') { c.hosts = hosts.value; c.encabezados = encab.valor(); c.prueba = prueba.value.trim() || (editando ? null : undefined); }
         return c;
@@ -268,11 +282,12 @@ App.Secretos = (function () {
         var pedido;
         if (editando) pedido = api().post('/api/secretos/' + encodeURIComponent(s.nombre) + '/probar');
         else { var c; try { c = cuerpo(); } catch (ex) { e2.textContent = ex.message; return; } pedido = api().post('/api/secretos/probar', c); }
-        e2.textContent = ''; resultado.textContent = 'Probando…'; resultado.className = 'ayuda'; probar.disabled = true;
+        e2.textContent = ''; App.add(App.vaciar(resultado), App.avisoCaja('info', 'Probando…', { giro: true })); probar.disabled = true;
         pedido.then(function (r) {
-          resultado.textContent = r.mensaje + (editando ? ' (lo guardado)' : ''); resultado.className = r.ok ? 'ayuda ok-txt' : 'error-txt';
+          var t = r.mensaje + (editando ? ' (lo guardado)' : '');
+          App.add(App.vaciar(resultado), r.ok ? App.avisoCaja('info', t, { icono: 'ok' }) : App.avisoCaja('error', t));
           if (editando && r.secretos) { cache = r; datos = r; }
-        }).catch(function (e) { resultado.textContent = ''; e2.textContent = e.message; }).then(function () { probar.disabled = false; });
+        }).catch(function (e) { App.vaciar(resultado); e2.textContent = e.message; }).then(function () { probar.disabled = false; });
       } }, 'Probar') : null;
       var guardar = h('button.btn.primario', { onclick: function () {
         var c; try { c = cuerpo(); } catch (ex) { e2.textContent = ex.message; return; }
@@ -283,20 +298,20 @@ App.Secretos = (function () {
         var pedido = editando ? api().put('/api/secretos/' + encodeURIComponent(s.nombre), c) : api().post('/api/secretos', c);
         pedido.then(function (r) {
           campos.vaciar();
-          App.aviso(editando ? (cambianValores ? 'Cambiado «' + s.nombre + '». Los permisos siguen igual.' : 'Guardado.')
+          App.guardado(editando ? (cambianValores ? 'Cambiado «' + s.nombre + '». Los permisos siguen igual.' : 'Guardado.')
             : 'Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí en la ficha de cada agente quién lo puede usar.');
-          hp.cerrar(); modo = { tipo: 'lista' }; recargar(r);
+          hp.cerrar(); recargar(r);
         }).catch(function (e) { e2.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
-      App.add(hp.cuerpo,
-        h('div', { style: { marginBottom: '14px' } }, zonaServicio),
+      App.add(hp.cuerpo, A.bloques([
+        zonaServicio,
         App.grupoForm([['Nombre', nombre]], editando ? 'El nombre no cambia: es como lo llaman los agentes y los permisos.' : 'Como lo llaman los agentes y los permisos.'),
-        h('div', { style: { margin: '14px 0' } }, zonaCampos),
+        zonaCampos,
         otro,
-        h('label.ajuste-check', comandos, h('span', 'También en comandos (wrangler, scripts…)')), zonaAviso,
+        h('div.aj-grupo', A.grupo(null, [App.ajuste('También en comandos', 'wrangler, scripts…', comandos)]), zonaAviso),
         App.grupoForm([['Vence', vence]], 'Opcional: la oficina te avisa unos días antes.'),
-        h('div.modo-aviso', 'Los valores no se vuelven a mostrar: ni a vos, ni a los agentes. Pegalos solo acá, no en un chat ni en un archivo. Si creás un token para esto, dale los permisos mínimos (por ejemplo, en Cloudflare: DNS de una sola zona).'),
-        resultado, e2);
+        App.avisoCaja('aviso', 'Los valores no se vuelven a mostrar: ni a vos, ni a los agentes. Pegalos solo acá, no en un chat ni en un archivo. Si creás un token para esto, dale los permisos mínimos (por ejemplo, en Cloudflare: DNS de una sola zona).'),
+        resultado, e2]));
       App.add(hp.pie, App.acciones(probar ? [probar] : [], [App.boton.cancelar(hp, 'Cancelar', function () { campos.vaciar(); hp.cerrar(); }), App.boton.principal(guardar, { abajo: true })]));
       if (!editando) setTimeout(function () { try { var f = zonaCampos.querySelector('input:not([disabled])[type=password]'); if (f) f.focus({ preventScroll: true }); } catch (e) {} }, 0);
     }
@@ -309,7 +324,7 @@ App.Secretos = (function () {
      Un interruptor «Usar <nombre>» por secreto guardado (permiso «secreto:<nombre>»). Se guarda al tocarlo, con «Deshacer». */
   function seccionAgente(a) {
     var id = a.id;
-    var cont = h('div');
+    var cont = h('div');   // la caja (App.caja) con una fila por secreto
     var el = App.seccion('Secretos', cont);
     function fila(s) {
       var permiso = 'secreto:' + s.nombre;
@@ -324,7 +339,7 @@ App.Secretos = (function () {
       var uso = textoUso(s);
       var sub = (uso ? uso.charAt(0).toUpperCase() + uso.slice(1) + ', sin ver los valores.' : 'Sin ver los valores.') + ' Lo que cambia algo te pide permiso.';
       if (s.estado === 'invalido') sub = s.hosts && s.hosts.length ? 'La API lo rechazó: revisalo en Ajustes › Secretos.' : 'Ya no existe.';
-      return App.renglon({ titulo: 'Usar ' + s.nombre, sub: sub, subError: s.estado === 'invalido', control: sw });
+      return App.fila({ marca: 'llave', tono: s.estado === 'invalido' ? 'error' : null, titulo: 'Usar ' + s.nombre, sub: sub, sub2: true, principal: sw });
     }
     function dibujar(r) {
       App.vaciar(cont);
@@ -332,17 +347,16 @@ App.Secretos = (function () {
       /* un permiso de un secreto que ya no existe: se ve para poder sacarlo */
       var huerfanos = ((App.agente(id) || a).permisos || []).filter(function (p) { return p.indexOf('secreto:') === 0 && !lista.some(function (s) { return 'secreto:' + s.nombre === p; }); });
       if (!lista.length && !huerfanos.length) {
-        cont.appendChild(App.renglon({ titulo: 'Todavía no hay secretos', sub: 'Tokens, usuarios y claves (Cloudflare, GitHub…) que el agente usa sin verlos',
-          control: h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('secretos'); } }, 'Agregar') }));
+        cont.appendChild(App.caja(App.fila({ marca: 'llave', titulo: 'Todavía no hay secretos', sub: 'Tokens, usuarios y claves (Cloudflare, GitHub…) que el agente usa sin verlos', sub2: true,
+          principal: h('button.btn.chico', { type: 'button', onclick: function () { App.Ajustes.abrir('secretos'); } }, 'Agregar') })));
         return;
       }
-      lista.forEach(function (s) { cont.appendChild(fila(s)); });
-      huerfanos.forEach(function (p) { cont.appendChild(fila({ nombre: p.slice(8), hosts: [], estado: 'invalido' })); });
+      cont.appendChild(App.caja(lista.map(fila).concat(huerfanos.map(function (p) { return fila({ nombre: p.slice(8), hosts: [], estado: 'invalido' }); }))));
     }
     if (cache) dibujar(cache); else cont.appendChild(App.cargando(''));
     cargar().then(dibujar).catch(function () { if (!cache) App.vaciar(cont); });
     return el;
   }
 
-  return { pintar: pintar, seccionAgente: seccionAgente, cargar: cargar };
+  return { pintar: pintar, seccionAgente: seccionAgente };
 })();

@@ -81,7 +81,7 @@ App.Revisar = (function () {
     if (!archivos.length) { App.aviso('Esta entrega no tiene archivos para ver acá.', true); return null; }
     var estado = {
       archivo: archivos.indexOf(op.archivo) !== -1 ? op.archivo : archivos[0],
-      modo: 'ver', ancho: window.matchMedia('(max-width: 720px)').matches ? 'telefono' : 'escritorio', vista: null, notas: leerNotas(e), borrador: null, retoques: (e.retoques || []).length
+      modo: 'ver', ancho: App.angosto() ? 'telefono' : 'escritorio', vista: null, notas: leerNotas(e), borrador: null, retoques: (e.retoques || []).length
     };
     var puedeCambiar = !!op.puedeCambiar, puedeRetocar = !!op.puedeRetocar;
     var anchoHoja = Math.max(720, Math.min(1400, window.innerWidth - 48));
@@ -121,15 +121,28 @@ App.Revisar = (function () {
     }
     document.addEventListener('keydown', teclas, true);
 
-    /* -------- pestañas y barra -------- */
+    /* -------- archivos y barra -------- */
+    /* qué archivo se ve: hasta cinco, un control partido (con cuántas notas tiene cada uno); más, un menú */
+    function notasDe(rel) { return estado.notas.filter(function (x) { return x.archivo === rel; }).length; }
     function pintarPestanas() {
       App.vaciar(pestanas);
       if (archivos.length < 2) { pestanas.appendChild(h('span.rev-archivo-unico', { title: estado.archivo }, nombreArchivo(estado.archivo))); return; }
-      archivos.forEach(function (rel) {
-        var n = estado.notas.filter(function (x) { return x.archivo === rel; }).length;
-        pestanas.appendChild(h('button.rev-pestana' + (rel === estado.archivo ? '.sel' : ''), { type: 'button', title: rel, onclick: function () { irA(rel); } },
-          nombreArchivo(rel), n ? h('span.rev-cuenta', String(n)) : null));
-      });
+      if (archivos.length > 5) {
+        var n = notasDe(estado.archivo);
+        var b = h('button.chip.rev-elegir', { type: 'button', title: estado.archivo, 'aria-haspopup': 'menu', onclick: function () {
+          App.menu(b, [{ titulo: 'Archivos de la entrega' }].concat(archivos.map(function (rel) {
+            var k = notasDe(rel);
+            return { texto: nombreArchivo(rel), icono: rel === estado.archivo ? 'ok' : null, nota: k ? String(k) : null, accion: function () { irA(rel); } };
+          })));
+        } }, h('span.rev-arch', nombreArchivo(estado.archivo)), n ? h('span.rev-cuenta', String(n)) : null, App.icono('abajo'));
+        pestanas.appendChild(b);
+        return;
+      }
+      pestanas.appendChild(App.elegir({ forma: 'segmento', etiqueta: 'Archivo', valor: estado.archivo, alCambiar: irA,
+        opciones: archivos.map(function (rel) {
+          var k = notasDe(rel);
+          return { valor: rel, sub: rel, titulo: [h('span.rev-arch', nombreArchivo(rel)), k ? h('span.rev-cuenta', String(k)) : null] };
+        }) }));
     }
     function pintarBarra() {
       App.vaciar(barra);
@@ -138,16 +151,16 @@ App.Revisar = (function () {
       if (puedeCambiar) modos.push({ valor: 'marcar', texto: t === 'pdf' || t === 'csv' ? 'Nota' : 'Marcar (M)' });
       if (puedeRetocar && v && v.retocable) modos.push({ valor: 'editar', texto: 'Retocar' });
       if (modos.length > 1) {
-        barra.appendChild(h('div.rev-segmento', { role: 'group', 'aria-label': 'Modo' }, modos.map(function (m) {
-          return h('button' + (estado.modo === m.valor ? '.sel' : ''), { type: 'button', 'aria-pressed': String(estado.modo === m.valor), onclick: function () { ponerModo(m.valor); } }, m.texto);
-        })));
+        barra.appendChild(App.elegir({ forma: 'segmento', etiqueta: 'Modo', valor: estado.modo, alCambiar: ponerModo,
+          opciones: modos.map(function (m) { return { valor: m.valor, titulo: m.texto }; }) }));
       }
       if (t === 'html') {
-        barra.appendChild(h('div.rev-segmento', { role: 'group', 'aria-label': 'Ancho' }, [['escritorio', 'Escritorio'], ['tableta', 'Tableta'], ['telefono', 'Teléfono']].map(function (a) {
-          return h('button' + (estado.ancho === a[0] ? '.sel' : ''), { type: 'button', onclick: function () { estado.ancho = a[0]; pintarBarra(); if (marco) marco.className = 'rev-marco ancho-' + a[0]; } }, a[1]);
-        })));
+        barra.appendChild(App.elegir({ forma: 'segmento', etiqueta: 'Ancho', valor: estado.ancho,
+          alCambiar: function (v) { estado.ancho = v; if (marco) marco.className = 'rev-marco ancho-' + v; },
+          opciones: [['escritorio', 'Escritorio'], ['tableta', 'Tableta'], ['telefono', 'Teléfono']].map(function (a) { return { valor: a[0], titulo: a[1] }; }) }));
       }
-      barra.appendChild(h('span.rev-ayuda', ayudaModo(t)));
+      var ay = ayudaModo(t);
+      if (ay) barra.appendChild(h('span.ayuda.rev-ayuda', ay));
     }
     function ayudaModo(t) {
       if (estado.modo === 'marcar') {
@@ -164,7 +177,7 @@ App.Revisar = (function () {
     }
     function ponerModo(m) {
       var t = tipo(estado.archivo);
-      if (m === 'marcar' && (t === 'pdf' || t === 'csv')) { borrador({ archivo: estado.archivo }); return; }
+      if (m === 'marcar' && (t === 'pdf' || t === 'csv')) { borrador({ archivo: estado.archivo }); pintarBarra(); return; }
       estado.modo = m;
       pintarBarra();
       if (t === 'html') enviarAlMarco({ modo: m });
@@ -196,8 +209,9 @@ App.Revisar = (function () {
     function pintarVista() {
       var v = estado.vista; if (!v) return;
       App.vaciar(avisos);
-      (v.avisos || []).slice(0, 4).forEach(function (a) { avisos.appendChild(h('div.rev-aviso', a)); });
-      if (v.truncado) avisos.appendChild(h('div.rev-aviso', 'El archivo es largo: se muestra solo el principio.'));
+      var txts = (v.avisos || []).slice(0, 4);
+      if (v.truncado) txts.push('El archivo es largo: se muestra solo el principio.');
+      if (txts.length) avisos.appendChild(App.avisoCaja('aviso', txts.length === 1 ? txts[0] : txts.map(function (a) { return h('div', a); })));
       App.vaciar(vista); marco = null;
       vista.className = 'rev-vista tipo-' + v.tipo + ' modo-' + estado.modo;
       if (v.tipo === 'html') {
@@ -337,7 +351,7 @@ App.Revisar = (function () {
         setTimeout(function () { area.focus(); }, 30);
       }
       if (!estado.notas.length && !estado.borrador) {
-        lateral.appendChild(h('div.rev-lat-vacio', 'Tocá «Marcar» y señalá en la vista lo que querés cambiar. Las notas se le mandan juntas al agente.'));
+        lateral.appendChild(h('div.ayuda', 'Tocá «Marcar» y señalá en la vista lo que querés cambiar. Las notas se le mandan juntas al agente.'));
       }
       var lista = h('ol.rev-notas');
       estado.notas.forEach(function (n, i) {
@@ -363,21 +377,21 @@ App.Revisar = (function () {
       /* en el celular, una pantalla de adentro de Revisar (con «‹»); en la compu, una hoja encima */
       var h2 = App.empujar(hj, { titulo: 'Pedir cambios a ' + (op.nombreAgente || 'el agente'), ancho: 520 });
       var txt = h('textarea.campo', { rows: 3, maxlength: 4000, placeholder: 'Algo más, en general (opcional).' });
-      var err = h('div.error-txt');
+      var err = h('div');
       App.add(h2.cuerpo,
         estado.notas.length ? h('ol.rev-notas.resumen', estado.notas.map(function (n) { return h('li', h('b', dondeTxt(n) + ': '), n.texto); })) : null,
         h('div.fila-campo', txt, h('div.ayuda', 'Se lo pide en la misma conversación. La versión nueva aparece como otra entrega sin revisar.')), err);
       var ok = h('button.btn.primario', { onclick: function () {
         var v = txt.value.trim();
-        if (!v && !estado.notas.length) { err.textContent = 'Escribí qué querés que cambie.'; txt.focus(); return; }
-        ok.disabled = true; err.textContent = '';
+        if (!v && !estado.notas.length) { App.add(App.vaciar(err), App.avisoCaja('error', 'Escribí qué querés que cambie.')); txt.focus(); return; }
+        ok.disabled = true; App.vaciar(err);
         var cuerpo = { notas: estado.notas };
         if (v) cuerpo.texto = v;
         api().post('/api/entregas/' + e.id + '/cambios', cuerpo).then(function () {
           estado.notas = []; guardarNotas(e, []);
           h2.cerrar(); hj.cerrar();
           if (op.alCambios) op.alCambios();
-        }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
+        }).catch(function (x) { App.add(App.vaciar(err), App.avisoCaja('error', x.message)); ok.disabled = false; });
       } }, 'Pedir cambios');
       App.add(h2.pie, App.boton.cancelar(h2, 'Volver'), App.boton.principal(ok));
       setTimeout(function () { txt.focus(); }, 30);

@@ -15,6 +15,18 @@
     error: 'Tu cuenta de Claude no respondió. Pruebo de nuevo en un rato.',
   };
   var uso = null, chip = null, txt = null;
+  var gasto = {};   // US$ que gastó esta oficina en cada ventana (de /api/costos)
+  var ORIGEN = {
+    chat: 'Chats', tarea: 'Tareas', reunion: 'Reuniones', sintesis: 'Actas de reuniones', flujo: 'Flujos', consulta: 'Consultas entre agentes',
+    memoria: 'Memoria', 'memoria-preguntar': 'Preguntas a la memoria', biblioteca: 'Biblioteca', creador: 'Creador', borrador: 'Borradores',
+    'borrador-flujo': 'Borradores de flujos', 'chat-tareas': 'Chats de tareas', 'chat-skill': 'Skills propias', cambios: 'Cambios',
+  };
+  function usd(n) { return 'US$ ' + (n >= 10 ? n.toFixed(0) : n.toFixed(2)).replace('.', ','); }
+  /* desde cuándo corre una ventana (epoch en segundos): el reinicio menos su largo; sin reinicio, hace `largo` */
+  function desdeDe(w, v) {
+    var t = v && Date.parse(v.reinicia);
+    return (t && !isNaN(t) ? t / 1000 - w.largo : Date.now() / 1000 - w.largo);
+  }
 
   function pct(v) { return v && typeof v.pct === 'number' ? Math.round(v.pct) : null; }
   function clase(v) { return !v ? '' : v.estado === 'limite' ? 'limite' : v.estado === 'cerca' ? 'cerca' : ''; }
@@ -72,6 +84,7 @@
         h('div.uso-cab', h('span', w.nombre), h('b' + (c ? '.' + c : ''), p + '%')),
         h('div.uso-barra' + (c ? '.' + c : ''), h('i', { style: { width: Math.min(100, p) + '%' } })),
         v.reinicia ? h('div.uso-nota', 'Vuelve a cero ' + cuando(v.reinicia)) : null,
+        typeof gasto[w.clave] === 'number' ? h('div.uso-nota', 'De esta oficina: ' + (gasto[w.clave] > 0 ? '≈ ' + usd(gasto[w.clave]) : 'nada todavía')) : null,
         r ? h('div.uso-nota' + (r.mal ? '.mal' : ''), r.txt) : null));
     });
     var pie = [];
@@ -82,23 +95,70 @@
     return h('div',
       h('div.uso-tit', h('b', 'Uso de Claude'), recargar),
       filas.length ? filas : h('div.uso-nota', uso ? '' : App.cargando('Trayendo tu uso…')),
+      filas.length ? h('button.btn.chico.uso-desglose', { onclick: desglose }, 'En qué gasta la oficina') : null,
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
+  /* Hoja con lo que gastó esta oficina: por agente y por tipo de trabajo, en la semana o en el mes. El período se elige
+     arriba (control partido, armado una vez) y lo de abajo se vuelve a pedir. */
+  function desglose() {
+    if (cierre) cierre.cerrar();
+    var hj = App.hoja({ titulo: 'En qué gasta la oficina', ancho: 520 });
+    var rango = 7, pedido = 0, cont = h('div.hoja-bloques');
+    var periodo = App.elegir({ forma: 'segmento', etiqueta: 'Período', valor: rango, ancho: true,
+      opciones: [{ valor: 7, titulo: 'Últimos 7 días' }, { valor: 30, titulo: 'Últimos 30 días' }],
+      alCambiar: function (v) { rango = v; cargar(); } });
+    App.add(hj.cuerpo, h('div.hoja-bloques', periodo, cont));
+    App.add(hj.pie, App.boton.listo(hj));
+    function agente(id) { try { return App.agente(id) || null; } catch (e) { return null; } }   // sin oficina cargada
+    /* una caja con una fila por agente o por tipo, de mayor a menor; en la bajada, una barra con su parte del mayor y el monto */
+    function cajaDe(obj, fila) {
+      var ks = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
+      if (!ks.length) return h('div.ayuda', 'Nada todavía.');
+      var max = obj[ks[0]] || 1;
+      return App.caja(ks.map(function (k) {
+        return fila(k, h('span.uso-parte', h('span.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })), '≈ ' + usd(obj[k])));
+      }));
+    }
+    function cargar() {
+      var n = ++pedido;
+      App.vaciar(cont).appendChild(App.cargando('Sumando…'));
+      api.get('/api/costos?desde=' + Math.floor(Date.now() / 1000 - rango * 86400)).then(function (r) {
+        if (n !== pedido) return;
+        App.add(App.vaciar(cont),
+          h('div.uso-total', h('b', '≈ ' + usd(r.total || 0)), h('span', 'en total')),
+          App.seccion('Por agente', cajaDe(r.agentes || {}, function (id, sub) {
+            var a = agente(id);
+            return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id, sub: sub });
+          })),
+          App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); })),
+          h('div.ayuda', 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));
+      }).catch(function (e) { if (n === pedido) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+    }
+    cargar();
+  }
+
+  /* en el celular es una hoja de acciones con la misma forma que los demás menús (la clase «menu» le pone el «Cancelar»
+     aparte); en la compu, el globo de siempre pegado al chip */
+  var cierre = null;
   function abrir() {
-    App.emergente(chip, contenido(), 'uso-pop');
+    cierre = App.emergente(chip, contenido(), App.angosto() ? 'menu.uso-pop' : 'uso-pop');
     refrescar();
   }
 
+  /* se cambia solo el contenido (el «Cancelar» del celular queda) */
   function repintarPop() {
     var el = document.querySelector('.emergente.uso-pop');
-    if (el) App.vaciar(el).appendChild(contenido());
+    if (el && el.firstChild) el.replaceChild(contenido(), el.firstChild);
   }
 
   function refrescar(forzar) {
     return api.get('/api/uso-claude' + (forzar ? '?forzar=1' : '')).then(function (r) {
       uso = r; pintarChip(); repintarPop();
-    }).catch(function () {});
+      return Promise.all(VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; }).map(function (w) {
+        return api.get('/api/costos?desde=' + Math.floor(desdeDe(w, uso[w.clave]))).then(function (c) { gasto[w.clave] = c.total || 0; }, function () {});
+      }));
+    }).then(repintarPop).catch(function () {});
   }
 
   /* El chip para la barra de herramientas. Se pide de nuevo cada 2 min con la ventana visible y al volver a ella. */
@@ -114,5 +174,7 @@
     refrescar();
     return chip;
   }
-  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); } };
+  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); },
+    /* para el «Más» del celular (ahí el chip no entra en la barra): con OpenCode no va */
+    hay: function () { return !(App.esOpenCode && App.esOpenCode()); } };
 })();

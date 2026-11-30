@@ -211,9 +211,9 @@ window.App = window.App || {};
         h('div.creador-redactar', h('div.redactar', txt, enviar), h('div.pie-charla', h('div.ayuda', 'Cmd/Ctrl+Enter para mandárselo · se abre su charla'))));
     } else {
       colChat = h('div.creador-col.creador-chat',
-        h('div.creador-aviso-sec', App.icono('personas'), h('div', h('b', 'Ahora esto lo hace la secretaría'),
-          h('span', 'Contratá una y pedile a ella lo que necesites: contratar, armar flujos, programar tareas. Mientras tanto, seguís pudiendo armarla acá.')),
-          h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Contratar secretaría')),
+        h('div.creador-aviso-sec', App.avisoCaja('info', [h('b', 'Ahora esto lo hace la secretaría. '),
+          'Contratá una y pedile a ella lo que necesites: contratar, armar flujos, programar tareas. Mientras tanto, seguís pudiendo armarla acá.'],
+          { icono: 'personas', acciones: [h('button.btn.chico', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Contratar secretaría')] })),
         cuerpoChat,
         h('div.creador-redactar', h('div.redactar', txt, enviar), h('div.pie-charla', selector, h('div.ayuda', 'Cmd/Ctrl+Enter para enviar · Podés pegar un texto largo'))));
     }
@@ -222,7 +222,7 @@ window.App = window.App || {};
     var cabBorrador = h('div.creador-cab'), listaTarjetas = h('div.creador-tarjetas'), errBox = h('div.creador-errores');
     var botonAplicar = h('button.btn.primario', { onclick: aplicar }, 'Crear');
     var notaPie = h('span.ayuda');
-    var colBorrador = h('div.creador-col.creador-borrador', cabBorrador, listaTarjetas, errBox, h('div.creador-pie', notaPie, h('span', { style: { flex: 1 } }), botonAplicar));
+    var colBorrador = h('div.creador-col.creador-borrador', cabBorrador, listaTarjetas, errBox, h('div.der-pie', App.acciones([notaPie], botonAplicar)));
 
     App.add(hj.cuerpo, h('div.creador', colChat, colBorrador));
 
@@ -295,7 +295,7 @@ window.App = window.App || {};
         tarjetas = r.tarjetas || []; resumen = r.resumen || {};
         tarjetasActuales = tarjetas;
         pintarBorrador();
-      }).catch(function (e) { if (viva()) { App.vaciar(listaTarjetas).appendChild(h('div.vacio', e.message)); } });
+      }).catch(function (e) { if (viva()) { App.vaciar(listaTarjetas).appendChild(App.avisoCaja('error', e.message)); } });
     }
     function alActividad(r) {
       if (cerrada || !r) return;
@@ -314,10 +314,10 @@ window.App = window.App || {};
       cabBorrador.appendChild(h('div.creador-resumen', h('b', 'Borrador'), h('span.ayuda', partes.length ? partes.join(' · ') : 'Sin tarjetas todavía')));
       var presentes = TIPOS.filter(function (tp) { return tarjetas.some(function (t) { return t.tipo === tp; }); });
       if (presentes.length) {
-        var chips = h('div.creador-chips', h('button.chip' + (filtro ? '' : '.activo'), { onclick: function () { filtro = ''; pintarBorrador(); } }, 'Todas ' + tarjetas.length));
+        var chips = h('div.creador-chips', h('button.chip' + (filtro ? '' : '.sel'), { 'aria-pressed': filtro ? 'false' : 'true', onclick: function () { filtro = ''; pintarBorrador(); } }, 'Todas ' + tarjetas.length));
         presentes.forEach(function (tp) {
           var n = tarjetas.filter(function (t) { return t.tipo === tp; }).length;
-          chips.appendChild(h('button.chip' + (filtro === tp ? '.activo' : ''), { onclick: function () { filtro = filtro === tp ? '' : tp; pintarBorrador(); } }, App.icono(TIPO_ICONO[tp]), TIPO_TXT[tp] + ' ' + n));
+          chips.appendChild(h('button.chip' + (filtro === tp ? '.sel' : ''), { 'aria-pressed': filtro === tp ? 'true' : 'false', onclick: function () { filtro = filtro === tp ? '' : tp; pintarBorrador(); } }, App.icono(TIPO_ICONO[tp]), TIPO_TXT[tp] + ' ' + n));
         });
         cabBorrador.appendChild(chips);
       } else filtro = '';
@@ -328,7 +328,8 @@ window.App = window.App || {};
       Object.keys(editando).forEach(function (id) { if (!tarjetas.some(function (x) { return x.id === id; })) delete editando[id]; });
       App.vaciar(listaTarjetas);
       if (!tarjetas.length) {
-        listaTarjetas.appendChild(h('div.vacio', sec ? 'Todavía no hay propuestas. Pedile a ' + sec.nombre + ' lo que necesites y aparecen acá.' : 'Todavía no hay tarjetas. Contame y las voy armando.'));
+        listaTarjetas.appendChild(sec ? App.vacio('chispa', 'Todavía no hay propuestas', 'Pedile a ' + sec.nombre + ' lo que necesites y aparecen acá.')
+          : App.vacio('chispa', 'Todavía no hay tarjetas', 'Contame y las voy armando.'));
       } else {
         TIPOS.forEach(function (tp) {
           if (filtro && filtro !== tp) return;
@@ -350,7 +351,7 @@ window.App = window.App || {};
       if (quitar) nota.push(plural(quitar, 'quita', 'quitan') + ' algo de la oficina');
       notaPie.textContent = nota.join(' · ') || (n ? 'Revisalas antes de crear.' : '');
       App.vaciar(errBox);
-      erroresAplicar.forEach(function (e) { errBox.appendChild(h('div.error-txt', e)); });
+      erroresAplicar.forEach(function (e) { errBox.appendChild(App.avisoCaja('error', e)); });
     }
 
     /* carga la pregunta de una tarjeta en el campo del chat para contestarla ahí */
@@ -366,14 +367,15 @@ window.App = window.App || {};
       var dif = t.accion === 'modificar' ? diferencias(t) : [];
       var form = editando[t.id];
       /* una sola insignia: el estado si pide atención o ya terminó; si está lista, lo que va a hacer */
+      /* lo que va a hacer no es un estado: neutra (en rojo solo «Quitar»); el estado, con las cinco palabras */
       var insignia = t.estado === 'lista'
-        ? h('span.insignia' + (t.accion === 'quitar' ? '.error' : t.accion === 'modificar' ? '.aviso' : ''), ACCION_TXT[t.accion] || t.accion)
-        : h('span.insignia' + (t.estado === 'creada' ? '.ok' : t.estado === 'error' ? '.error' : '.aviso'), ESTADO_TXT[t.estado] || t.estado);
+        ? h('span.insignia' + (t.accion === 'quitar' ? '.error' : ''), ACCION_TXT[t.accion] || t.accion)
+        : App.estado(t.estado === 'borrador' && (t.faltantes || []).length ? 'te_espera' : t.estado);
       var cab = h('div.tb-cab',
-        t.estado === 'lista' && !form ? h('input', { type: 'checkbox', checked: incluida(t), title: 'Incluirla al crear', 'aria-label': 'Incluir ' + tituloTarjeta(t), onchange: function () {
-          if (this.checked) delete excluidas[t.id]; else excluidas[t.id] = true;
+        t.estado === 'lista' && !form ? h('span.tb-incluir', { title: 'Incluirla al crear' }, App.interruptor(incluida(t), function (si) {
+          if (si) delete excluidas[t.id]; else excluidas[t.id] = true;
           pintarPie();
-        } }) : null,
+        }, 'Incluir ' + tituloTarjeta(t))) : null,
         h('span.tb-icono', App.icono(TIPO_ICONO[t.tipo])),
         h('div.tb-tit', h('b', tituloTarjeta(t)), h('span.ayuda', TIPO_UNO[t.tipo]),
           /* las que propuso la secretaría en una charla dicen de dónde vienen (docs/plan-secretaria-creadora.md) */
@@ -393,14 +395,14 @@ window.App = window.App || {};
             return h('div.tb-dif-fila', h('span.tb-dif-etq', x.etq), h('span.tb-antes', x.antes), h('span.tb-flecha', '→'), h('span.tb-ahora', x.ahora));
           })) : null,
           /* las listas se reemplazan enteras: si el cambio quita algo que hoy está, se avisa (docs/plan-secretaria-creadora.md) */
-          t.quita && t.quita.length && t.estado !== 'creada' ? h('div.error-txt', 'Ojo, se quita lo que hoy tiene: ' + t.quita.map(function (q) {
+          t.quita && t.quita.length && t.estado !== 'creada' ? App.avisoCaja('aviso', 'Ojo, se quita lo que hoy tiene: ' + t.quita.map(function (q) {
             return (ETIQUETAS[q.campo.split('.')[0]] || q.campo) + (q.campo.indexOf('.') > 0 ? ' (' + q.campo.split('.')[1] + ')' : '') + ': ' + q.quita.map(function (x) { return '«' + x + '»'; }).join(', ');
           }).join(' · ')) : null,
-          faltan.length ? h('div.tb-faltan', h('b', 'Le falta'), faltan.map(function (f) {
+          faltan.length ? App.avisoCaja('aviso', [h('b', 'Le falta'), faltan.map(function (f) {
             return h('div.tb-falta', h('span', f.pregunta || f.campo || String(f)),
-              h('button.btn.chico.fantasma', { type: 'button', onclick: function () { responderEnChat(t, f); } }, sec ? 'Contestárselo a ' + sec.nombre : 'Responder en el chat'));
-          })) : null,
-          t.estado === 'error' && t.error ? h('div.error-txt', t.error) : null,
+              h('button.btn.chico', { type: 'button', onclick: function () { responderEnChat(t, f); } }, sec ? 'Contestárselo a ' + sec.nombre : 'Responder en el chat'));
+          })]) : null,
+          t.estado === 'error' && t.error ? App.avisoCaja('error', t.error) : null,
           t.origen ? h('blockquote.tb-origen', t.origen) : null),
         acciones);
     }
@@ -492,18 +494,18 @@ window.App = window.App || {};
           App.elegirColor(muestra, color, function (c) { color = c; muestra.style.background = c; });
         } });
         App.add(cont, texto('nombre', 'Nombre', { obl: true }), texto('mision', 'Misión', { area: true, filas: 3 }),
-          fc('Color', reg('color', h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, muestra, h('span.ayuda', 'Tocá para elegir')), function () { return color || null; })));
+          fc('Color', reg('color', h('div.creador-color', muestra, h('span.ayuda', 'Tocá para elegir')), function () { return color || null; })));
       } else if (t.tipo === 'agente') {
         var lim = d.limites || {};
         var solo = chips(null, 'Hace solo', lim.solo, 'Lo que puede hacer y entregar sin consultarte.');
         var prop = chips(null, 'Deja como propuesta', lim.proponer, 'Lo que deja para tu «Listo» antes de seguir.');
         reg('limites', solo.campo, function () { var a = solo.items.slice(), b = prop.items.slice(); if (!a.length && !b.length) return null; var o = {}; if (a.length) o.solo = a; if (b.length) o.proponer = b; return o; });
         var atajos = chips('chips', 'Atajos del chat', d.chips, 'Pedidos que aparecen a un toque en su charla.');
-        var coord = h('input', { type: 'checkbox', checked: (d.permisos || []).indexOf('coordinador') >= 0 });
-        /* conserva los demás permisos de la tarjeta: el check solo pone o saca «coordinador» */
+        var coord = App.interruptor((d.permisos || []).indexOf('coordinador') >= 0, null, 'Es coordinador/a de la oficina');
+        /* conserva los demás permisos de la tarjeta: el interruptor solo pone o saca «coordinador» */
         reg('permisos', coord, function () {
           var otros = (d.permisos || []).filter(function (p) { return p !== 'coordinador'; });
-          if (coord.checked) otros.push('coordinador');
+          if (coord.valor()) otros.push('coordinador');
           return otros.length ? otros : null;
         });
         App.add(cont,
@@ -513,7 +515,7 @@ window.App = window.App || {};
           texto('description', 'Descripción corta', {}),
           sel('modelo', 'Modelo', MODELOS.map(function (m) { return { valor: m[0], titulo: m[1] }; }), App.normModelo(d.modelo) || ''),
           atajos.campo, solo.campo, prop.campo,
-          h('label.tb-check', coord, 'Es coordinador/a de la oficina'));
+          App.grupoForm([['Es coordinador/a de la oficina', coord]]));
         if ((d.conectores || []).length) cont.appendChild(h('div.ayuda', 'Conectores: ' + valorTxt('conectores', d.conectores) + '. Se cambian desde una tarjeta de conector.'));
       } else if (t.tipo === 'regla') {
         App.add(cont, texto('texto', 'Texto de la regla', { area: true, filas: 4, obl: true }));
@@ -528,9 +530,9 @@ window.App = window.App || {};
         var dias = {}; (d.dias || []).forEach(function (n) { dias[n] = true; });
         var chipsDias = h('div.creador-dias', DIAS.map(function (x) {
           var b = h('button.chip', { type: 'button', 'aria-pressed': dias[x[0]] ? 'true' : 'false', onclick: function () {
-            dias[x[0]] = !dias[x[0]]; b.setAttribute('aria-pressed', dias[x[0]] ? 'true' : 'false'); b.classList.toggle('activo', !!dias[x[0]]);
+            dias[x[0]] = !dias[x[0]]; b.setAttribute('aria-pressed', dias[x[0]] ? 'true' : 'false'); b.classList.toggle('sel', !!dias[x[0]]);
           } }, x[1]);
-          if (dias[x[0]]) b.classList.add('activo');
+          if (dias[x[0]]) b.classList.add('sel');
           return b;
         }));
         /* por días del mes (el 1 y el 15…) si la propuesta vino así; si no, por días de la semana */
@@ -594,7 +596,7 @@ window.App = window.App || {};
               return o;
             };
             cajaPasos.appendChild(h('div.creador-paso',
-              h('div.creador-paso-cab', h('b', 'Paso ' + (i + 1)), h('span', { style: { flex: 1 } }),
+              h('div.creador-paso-cab', h('b.creador-paso-n', 'Paso ' + (i + 1)),
                 h('button.btn.chico.fantasma', { type: 'button', title: 'Subir', disabled: i === 0, onclick: function () { guardarPasos(); pasos.splice(i - 1, 0, pasos.splice(i, 1)[0]); pintarPasos(); } }, '↑'),
                 h('button.btn.chico.fantasma', { type: 'button', title: 'Bajar', disabled: i === pasos.length - 1, onclick: function () { guardarPasos(); pasos.splice(i + 1, 0, pasos.splice(i, 1)[0]); pintarPasos(); } }, '↓'),
                 h('button.btn.chico.fantasma.icono', { type: 'button', title: 'Quitar este paso', 'aria-label': 'Quitar este paso', onclick: function () { guardarPasos(); pasos.splice(i, 1); pintarPasos(); } }, App.icono('papelera'))),
@@ -607,9 +609,9 @@ window.App = window.App || {};
         reg('pasos', cajaPasos, function () { guardarPasos(); var l = pasos.map(function (p) { var o = {}; Object.keys(p).forEach(function (k) { if (k !== '_leer') o[k] = p[k]; }); return o; }); return l.length ? l : null; });
         App.add(cont, texto('nombre', 'Nombre', { obl: true }), texto('descripcion', 'Qué hace este flujo', { area: true, filas: 2 }),
           h('label.etiqueta-campo', 'Pasos *'), cajaPasos,
-          h('button.btn.chico', { type: 'button', style: { marginTop: '8px' }, onclick: function () { guardarPasos(); pasos.push({}); pintarPasos(); } }, App.icono('mas'), 'Agregar un paso'));
+          h('button.btn.chico.creador-mas-paso', { type: 'button', onclick: function () { guardarPasos(); pasos.push({}); pintarPasos(); } }, App.icono('mas'), 'Agregar un paso'));
       }
-      if (t.origen) cont.appendChild(h('blockquote.tb-origen', { style: { marginTop: '14px' } }, t.origen));
+      if (t.origen) cont.appendChild(h('blockquote.tb-origen.tb-origen-form', t.origen));
 
       var guardar = h('button.btn.primario', { onclick: function () {
         var datos = {};

@@ -1,162 +1,110 @@
 /* Ficha del agente, ajustes, permisos, contratar, departamentos, tu perfil y uso */
 
-/* nada importante solo con el mouse encima: el lápiz de la cara del chat, el de tu fila y el tacho de los departamentos */
-.agente-lapiz { opacity: 1; }
-.persona.yo .yo-editar { opacity: 1; }
-.dep-borrar { opacity: 1; }
+/* App.grupoForm en los formularios del equipo (perfil, contratar, reunión, departamentos, skills, tarea): cómo se apilan */
+.grupo-form-caja + .grupo-form-caja { margin-top: 0; }
+.seccion-ui > .grupo-form-caja { margin-bottom: 0; }
 
-/* pestaña Permisos: el panel es angosto, así que cada ajuste va con el control debajo del título */
-.perm .ajuste { grid-template-columns: minmax(0, 1fr); }
-.perm .resumen-ui { margin-top: 0; }
-
-/* perfil y contratar: grupos del formulario */
-.ficha-grupo { margin-bottom: 18px; }
-.ficha-grupo-tit { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--linea); }
-.ficha-grupo .fila-campo > .ayuda { margin: 0 0 6px; }
+/* perfil y contratar: los grupos del formulario (App.seccion + App.grupoForm), 24 entre bloques */
+.editor-datos { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.editor-datos > .seccion-ui { margin: 0; }
 .ficha-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--tenue); }
 .ficha-id label { font-weight: 500; }
 .ficha-id code { font: 12px ui-monospace, Menlo, monospace; }
 .ficha-id-campo { width: 200px; }
-.ap-plegable > summary { cursor: pointer; font-size: 12.5px; color: var(--suave); padding: 4px 0; }
+.ap-plegable > summary { cursor: pointer; font-size: 12px; color: var(--suave); padding: 4px 0; }
 .ap-plegable[open] > summary { margin-bottom: 6px; }
-.ajuste-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 
-/* tareas de la ficha */
-.tarea-item { border-top: 1px solid var(--linea); }
-.tarea-item:first-child { border-top: 0; }
-.tarea-item .fila-dec { border-top: 0; }
-.tarea-item.pausada { opacity: .8; }
-.tarea-archivos { padding: 0 2px 8px 44px; }
-.tarea-historial { padding: 0 4px 8px 44px; }
+/* tareas de la ficha: cada una es una fila (App.fila) en la caja, con sus archivos y sus últimas corridas debajo */
+.tarea-item { position: relative; }
+.tarea-item + .tarea-item::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--separador); }
+.tarea-archivos { padding: 0 12px 8px 56px; }
+.tarea-historial { padding: 0 0 8px 44px; }
 /* la que se tocó en otro lado (Bandeja, la hoja de la tarea): resaltada al llegar */
-.tarea-item.foco { border: 1px solid var(--aviso); border-radius: var(--radio); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aviso) 18%, transparent); padding: 0 6px; margin: 4px -6px; }
-.tarea-item.foco + .tarea-item { border-top: 0; }
-.ayuda-q { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--linea-fuerte); font-size: 12px; font-weight: 600; color: var(--suave); }
+.tarea-item.foco { background: var(--aviso-suave); }
+.ayuda-q { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 600; color: var(--suave); }
 .ayuda-q[aria-expanded="true"] { background: var(--panel-2); color: var(--texto); }
-/* celular: la fila en dos niveles (título y estado arriba, los botones abajo) en vez de una columna angosta */
-@media (max-width: 720px) {
-  .tarea-item .fila-dec { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 8px; align-items: start; }
-  .tarea-item .fila-dec > .fila-ico, .tarea-item .fila-dec > .retrato { grid-column: 1; grid-row: 1; }
-  .tarea-item .fila-dec > .fila-txt { grid-column: 2; grid-row: 1; }
-  .tarea-item .fila-dec > .insignia { grid-column: 3; grid-row: 1; margin-top: 1px; }
-  .tarea-item .fila-dec > .fila-acc { grid-column: 2; grid-row: 2; }
-  .tarea-item .fila-dec > .btn.icono { grid-column: 3; grid-row: 2; justify-self: end; }
-  .tarea-item .fila-acc .btn { min-height: 36px; }
-  .tarea-archivos, .tarea-historial { padding-left: 42px; }
-}
 
-/* una tarea sola, en su hoja (desde la Bandeja o Hoy; bocetos/ficha-tarea.html, propuesta B): cajas blancas sobre el gris de .hoja-tarea */
-.ver-tarea { display: flex; flex-direction: column; gap: 14px; }
+/* una tarea sola, en su hoja (desde la Bandeja o Hoy): bloques con las piezas (cuerpo-panel), sobre el gris de .hoja-tarea */
+.hoja-ver-tarea .hoja-cuerpo > .ver-tarea { padding: 0; }
 .hoja-ver-tarea .hoja-pie > .acciones { flex: 1; }
-.vt-cab { display: flex; align-items: center; gap: 12px; }
-.vt-cab .retrato { width: 40px; height: 40px; border-radius: 9px; image-rendering: pixelated; background: var(--panel); }
-.vt-cab-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.vt-cab-txt b { font-size: 16px; letter-spacing: -.01em; }
-.vt-cab-txt span { color: var(--suave); font-size: 13px; overflow-wrap: anywhere; }
-.vt-ficha { flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 4px 0 8px; border: 0; border-radius: 7px; background: none; color: var(--suave); font: inherit; font-size: 12.5px; cursor: pointer; }
-.vt-ficha:hover { background: var(--hover-fila, var(--panel-2)); color: var(--texto); }
-.vt-ficha svg { width: 14px; height: 14px; }
-/* tres casillas de un vistazo */
-.vt-resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--separador, var(--linea)); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 .5px var(--separador, var(--linea)); }
-.vt-casilla { background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.vt-casilla small { font-size: 11px; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
-.vt-casilla b { font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.vt-casilla span { font-size: 12px; color: var(--suave); min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vt-casilla.ok b { color: var(--ok); }
-.vt-casilla.aviso b { color: var(--aviso); }
-.vt-casilla.error b { color: var(--peligro); }
-/* el pedido de permiso */
-.ver-tarea-estado { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--linea); background: var(--panel); font-size: 13px; overflow-wrap: anywhere; }
-.ver-tarea-estado.aviso { color: var(--aviso); border-color: color-mix(in srgb, var(--aviso) 45%, transparent); background: color-mix(in srgb, var(--aviso) 10%, var(--panel)); font-weight: 600; }
-/* secciones en cajas, como Ajustes */
-.vt-seccion { display: flex; flex-direction: column; }
-.vt-tit { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--suave); }
-.vt-tit small { font-weight: 400; color: var(--tenue); }
-.vt-caja { background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 .5px var(--separador, var(--linea)), 0 1px 2px rgba(20, 18, 15, .04); padding: 12px 14px; }
-.vt-vacia { color: var(--suave); font-size: 13px; }
-.vt-consigna-txt { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* un texto dentro de una caja (lo que le pide, lo último que entregó): el recorte y «Ver todo» */
+.caja > .vt-bloque { display: flex; flex-direction: column; gap: 4px; padding: 12px; }
+.vt-consigna-txt { margin: 0; font-size: var(--letra-cuerpo); line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .vt-consigna-txt.abierto { display: block; -webkit-line-clamp: unset; white-space: pre-line; }
-.vt-consigna .tarea-archivos { padding: 8px 0 0; }
-.vt-mas { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--suave); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.vt-bloque > .tarea-archivos { padding: 4px 0 0; }
+.vt-mas { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--suave); font: inherit; font-size: var(--letra-bajada); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .vt-mas:hover { color: var(--texto); }
-/* lo último que entregó: el comienzo, y «Ver todo» lo abre entero */
-.vt-entrega { display: flex; flex-direction: column; gap: 8px; }
-.vt-entrega-txt { font-size: 13px; line-height: 1.5; max-height: 168px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.vt-entrega-txt { font-size: var(--letra-cuerpo); line-height: 1.5; max-height: 168px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .vt-entrega-txt.abierto, .vt-entrega-txt.entero { max-height: none; -webkit-mask-image: none; mask-image: none; }
 .vt-entrega-txt > :first-child, .vt-entrega-txt > :first-child > :first-child { margin-top: 0; }
-.vt-entrega-txt.md-doc :is(h1, h2, h3, h4) { font-size: 14px; margin: 10px 0 4px; }
+.vt-entrega-txt.md-doc :is(h1, h2, h3, h4) { font-size: var(--letra-cuerpo); margin: 12px 0 4px; }
 .vt-entrega-txt.md-doc :is(p, ul, ol) { margin: 4px 0; }
-.vt-entrega-aviso { font-size: 13px; color: var(--aviso); }
-.vt-entrega .error-txt { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-.vt-entrega-acc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.vt-entrega-acc > span { flex: 1; min-width: 0; font-size: 12px; color: var(--tenue); }
-.vt-entrega-acc .vt-mas { margin: 0; }
-/* corridas: la tira de cuadraditos y la lista entera al pedirla */
-.vt-racha { display: flex; align-items: center; gap: 0; padding: 0 4px; font-size: 12px; color: var(--tenue); flex-wrap: wrap; row-gap: 4px; }
-.vt-cuadros { display: inline-flex; gap: 4px; margin-right: 8px; }
-.vt-cuadro { width: 10px; height: 10px; border-radius: 3px; display: block; background: var(--relleno, var(--linea)); }
-.vt-cuadro.ok { background: var(--ok); }
-.vt-cuadro.error { background: var(--peligro); }
-.vt-cuadro.aviso { background: var(--aviso); }
-.vt-racha .vt-mas { margin: 0 0 0 4px; font-size: 12px; color: var(--tenue); }
-.ver-tarea .tarea-historial { padding: 6px 0 0; }
-@container hoja (max-width: 330px) { .vt-resumen { grid-template-columns: 1fr; } }
-@media (max-width: 720px) { .vt-casilla { padding: 9px 10px; } }
 
-/* conectores (Ajustes): un servidor por fila, con el detalle plegado */
-.cx-estado { margin: 0 0 10px; }
-.cx-lista { border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); }
-.cx-fila { border-top: 1px solid var(--linea); }
-.cx-fila:first-child { border-top: 0; }
-.cx-fila.no { opacity: .65; }
-.cx-fila > summary { display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; }
-.cx-nom { font-weight: 600; }
-.cx-resumen { margin-left: auto; color: var(--suave); font-size: 12px; }
-.cx-fila .cx-herr { padding: 0 12px 10px; margin-top: 0; }
-
-/* ajustes: acciones en la cabecera de la sección, peligro, leyenda de modelos */
-.aj-cab-acc { margin-left: auto; display: flex; gap: 6px; }
-.aj-cab-acc:empty { display: none; }
-.txt-peligro { color: var(--peligro); }
-/* subtítulo dentro de una sección de Ajustes que junta varias cosas (p. ej. Modelos y consumo) */
-.aj-subtit { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 20px 0 2px; }
-
-/* departamentos: fila para crear uno nuevo, sin ventana */
-.dep-nuevo { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+/* departamentos (departamentos.js): una fila por departamento (App.fila) con el color, el nombre y la misión editables
+   ahí mismo; abajo, la fila para crear uno nuevo, sin ventana */
+.fila.dep-fila { align-items: flex-start; }
+.fila.dep-fila > .muestra.fila-marca { width: 24px; height: 24px; margin: 4px; border-radius: 50%; border: 0; box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--linea); }
+.fila.dep-fila > .muestra.fila-marca:hover { box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--suave); }
+.fila.dep-fila > .fila-txt > .fila-tit, .fila.dep-fila > .fila-txt > .fila-sub { white-space: normal; overflow: visible; display: block; }
+.fila.dep-fila > .fila-der { margin-top: 2px; }
+.dep-nombre, .dep-mision { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chico); outline: none; }
+.dep-nombre { font-size: var(--letra-cuerpo); font-weight: 600; height: 28px; }
+.dep-mision { font-size: var(--letra-cuerpo); line-height: 1.45; color: var(--suave); resize: none; overflow: hidden; min-height: 24px; display: block; }
+.dep-mision::placeholder { color: var(--tenue); font-style: italic; }
+.dep-nombre:hover, .dep-mision:hover { background: var(--panel-2); }
+.dep-nombre:focus, .dep-mision:focus { background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte), 0 0 0 3px var(--foco); color: var(--texto); }
+.dep-nuevo { display: flex; gap: 8px; align-items: center; }
 .dep-nuevo:empty { display: none; }
 .dep-nuevo .campo { flex: 1; }
 
-/* las corridas de una tarea: cada renglón abre su charla (bocetos/charla-de-tarea.html) */
-.corr-pt { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--tenue); }
-.corr-pt.ok { background: var(--ok); }
-.corr-pt.error { background: var(--peligro); }
-.corr-pt.aviso { background: var(--aviso); }
-.corr-pt.vivo { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+/* las corridas de una tarea (App.Tareas.renglonCorrida: filas compactas), debajo de su tarea en la caja de la ficha */
 .tarea-corridas { padding-top: 0; }
 .tarea-historial .ayuda { margin: 4px 0; }
-.corr-lista { display: flex; flex-direction: column; border-left: 2px solid var(--linea); padding-left: 8px; }
-.corr-fila { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 4px 6px; border: 0; border-radius: var(--radio-chico); background: none; font: inherit; font-size: 12.5px; color: var(--texto); text-align: left; cursor: pointer; }
-.corr-fila:hover:not(:disabled) { background: var(--panel-2); }
-.corr-fila:disabled { cursor: default; opacity: .75; }
-.corr-fila:focus-visible, .tarea-ult:focus-visible, .corr-todas:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
-.corr-cuando { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.corr-res { flex: 1; min-width: 0; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.corr-ir { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--suave); font-size: 12px; font-weight: 500; }
-.corr-fila:hover .corr-ir { color: var(--texto); }
-.corr-ir svg { width: 12px; height: 12px; }
-.corr-todas { align-self: flex-start; margin: 2px 0 0 10px; padding: 2px 4px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--suave); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.corr-lista { display: flex; flex-direction: column; }
+.corr-todas { align-self: flex-start; margin: 2px 0 0 12px; padding: 2px 4px; border: 0; background: none; font: inherit; font-size: var(--letra-bajada); color: var(--suave); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .corr-todas:hover { color: var(--texto); }
-/* la última corrida, en la fila de Trabajo: «Última: hoy 08:02 · ver charla ›» */
-.tarea-ult { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 3px 0 0 -5px; padding: 1px 6px 1px 5px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 12px; color: var(--suave); cursor: pointer; }
-.tarea-ult:hover { background: var(--panel-2); color: var(--texto); }
-.tarea-ult > span:not(.corr-pt) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tarea-ult svg { width: 12px; height: 12px; flex: none; }
-/* la lista entera de corridas en la hoja de la tarea */
-.vt-corridas .corr-lista { margin-top: 8px; padding: 4px 6px; border-left: 0; background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 .5px var(--separador, var(--linea)); }
-.vt-corridas .corr-lista.oculto { display: none; }
+.corr-todas:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+
+/* la cabecera de la charla y de la ficha (agente.js, App.cabPanel): la foto es un botón (en la compu abre su ficha al
+   costado; en el celular, sus detalles), el departamento con su punto de color en la bajada */
+.agente-cab > .agente-foto-btn.cab-marca { padding: 0; border-radius: 10px; }
+.agente-cab > .agente-foto-btn.cab-marca .retrato { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.cab-dep { display: inline-flex; align-items: center; gap: 4px; }
+.cab-dep .punto { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* la columna del costado: su cabecera es la de un panel; la ficha elige perfil, permisos o habilidades con un control partido */
+.relacionado > .lat-cab-panel { flex: none; }
+.lat-seg { flex: none; padding: 0 16px 12px; }
 @media (max-width: 720px) {
-  .tarea-item .corr-res { display: none; }
-  .tarea-item .corr-fila { min-height: 38px; }
-  .tarea-item .corr-ir { margin-left: auto; }
-  .corr-fila .corr-cuando + .corr-res + .corr-ir { margin-left: auto; }
+  .agente-cab > .agente-foto-btn.cab-marca { border-radius: 5px; }
 }
+.chat-intro-nom { font-weight: 600; color: var(--texto); }
+/* el editor de agente en la columna del costado (su ficha): el retrato arriba y más chico */
+.editor.editor-angosto { grid-template-columns: minmax(0, 1fr); }
+.editor.editor-angosto .editor-avatar .grande { width: 160px; height: 160px; }
+.texto-plano { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* reuniones (reunion.js): el resumen y el acta sin caja alrededor, un bloque por parte (24 entre bloques); en el
+   formulario, los documentos como fichitas y cada participante con sus bandos A/B */
+.sintesis { display: flex; flex-direction: column; gap: 24px; padding: 8px 16px 16px; }
+.sintesis > .seccion-ui { margin: 0; }
+.sintesis ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.sintesis .pendientes { display: flex; flex-direction: column; gap: 24px; }
+.sintesis .pendientes > .seccion-ui { margin: 0; }
+.rn-docs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rn-bando { display: flex; align-items: center; gap: 8px; }
+.rn-bando-nom { flex: 1; min-width: 0; }
+.rn-mas:not([hidden]) { display: flex; flex-direction: column; gap: 24px; }
+.rn-mas > .seccion-ui { margin: 0; }
+.punto.reu-vivo { background: var(--ok); border-radius: 50%; }
+/* el editor de una skill propia: el aviso de la propuesta separado de lo que sigue */
+.hoja .aviso-caja + .skill-vista, .hoja .aviso-caja + div { margin-top: 16px; }
+/* la ficha en el celular: las seis partes (perfil, permisos, habilidades, notas, tareas, archivos) en una lista, no en pestañas */
+.ficha-vista { flex: none; padding: 0 16px 12px; }
+.ficha-vista-btn { width: 100%; justify-content: space-between; height: 36px; }
+.ficha-vista-btn svg { width: 16px; height: 16px; color: var(--suave); }
+/* ficha › Habilidades: la fila que se abre (Skills, Servidores MCP) y lo de adentro, en la misma caja */
+.abre-chev { color: var(--tenue); display: inline-flex; transition: transform var(--t-rapida) ease; }
+.abre-chev.girado { transform: rotate(180deg); }
+.btn .abre-chev svg { width: 13px; height: 13px; }
+.ficha-abierto { display: grid; gap: 10px; padding: 0 12px 12px; }
+.ficha-abierto + .fila::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; height: 1px; background: var(--separador); }

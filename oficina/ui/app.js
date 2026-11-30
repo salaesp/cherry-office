@@ -24,47 +24,48 @@
       if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); });
       inicio();
     }).catch(function (e) {
-      App.vaciar(raiz).appendChild(h('div.inicio', h('div', { style: { textAlign: 'center' } },
-        h('h1', 'No me puedo conectar con la oficina'), h('p.bajada', e.message), h('button.btn', { onclick: arrancar }, 'Reintentar'))));
+      App.vaciar(raiz).appendChild(h('div.inicio', App.vacio('alerta', 'No me puedo conectar con la oficina', e.message,
+        [h('button.btn', { onclick: arrancar }, 'Reintentar')])));
     });
   }
 
   /* ---------------- inicio ---------------- */
-  /* Las mismas cuatro opciones, con los mismos textos e íconos, en la pantalla de inicio, en el menú de la oficina y en ⌘K. */
+  /* Las mismas opciones (crear, armar charlando, abrir, importar, traer de otra compu), con los mismos textos e íconos, en la pantalla de inicio, en el menú de la oficina y en ⌘K. */
   function opcionesOficina() {
     return [
       { icono: 'edificio', texto: 'Crear una oficina', bajada: 'Ponele nombre y elegí los departamentos.', accion: crearOficina },
       { icono: 'chispa', texto: 'Armar una oficina charlando', bajada: 'Tu secretaría te pregunta cómo trabajás y te propone departamentos, agentes y flujos.', accion: armarCharlando },
       { icono: 'carpeta', texto: 'Abrir una oficina existente', bajada: 'Buscá la carpeta de una oficina que ya tengas.', accion: abrirExistente },
-      { icono: 'importar', texto: 'Importar una oficina', bajada: 'Abrí un archivo .zip que alguien exportó desde Oficina.', accion: importarOficina },
+      { icono: 'bajar', texto: 'Importar una oficina', bajada: 'Abrí un archivo .zip que alguien exportó desde Oficina.', accion: importarOficina },
+      { icono: 'bajar', texto: 'Traer todo desde otra compu', bajada: 'Abrí la mudanza que armaste en tu compu anterior.', accion: importarMudanza },
     ];
   }
 
+  /* La primera impresión de la app, con poco a la vista: qué es (una línea), las oficinas recientes si hay, y dos botones
+     para empezar (crear, el principal; armarla charlando). Abrir una carpeta o importar un .zip van debajo, como enlaces.
+     Lo que explica cada opción va en su `title` (y en el menú de la oficina y ⌘K, con las mismas palabras). */
   function inicio() {
     App.Oficina.finReunion && E.oficina && App.Oficina.finReunion();
     E.oficina = null; E.carpeta = null;
-    var recientes = h('div.recientes');
-    var foto = h('div.inicio-foto', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr' } });
-    ['ana', 'tomi', 'sol', 'leo'].forEach(function (s) { foto.appendChild(App.retratoImg({ id: s, avatar: { semilla: s } }, 'x', 320)); });
-    foto.querySelectorAll('img').forEach(function (i) { i.style.cssText = 'width:100%;height:100%;object-fit:cover;background:var(--fondo)'; });
-    App.vaciar(raiz).appendChild(h('div.inicio', h('div.inicio-caja', foto, h('div',
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' } }, App.logo(), h('b', 'Oficina')),
-      h('h1', 'Armá tu oficina'),
-      h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: los contratás contándoles qué necesitás, les hablás y los juntás a debatir.'),
-      E.estado && !E.estado.claude && !(E.estado.motor && E.estado.motor.tipo === 'opencode') ? h('p.error-txt', { style: { marginBottom: '14px' } }, 'No encontré Claude Code en esta compu. Vas a poder armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
+    var ops = opcionesOficina(), recientes = h('div.inicio-recientes');
+    var foto = h('div.inicio-foto');
+    ['ana', 'tomi', 'sol', 'leo'].forEach(function (s) { foto.appendChild(App.retratoImg({ id: s, avatar: { semilla: s } }, 'inicio-cara', 320)); });
+    var sinClaude = E.estado && !E.estado.claude && !(E.estado.motor && E.estado.motor.tipo === 'opencode');
+    function boton(o, sel) { return h('button.btn' + (sel || ''), { type: 'button', title: o.bajada, onclick: o.accion }, App.icono(o.icono), o.texto); }
+    function enlace(o) { return h('button.enlace', { type: 'button', title: o.bajada, onclick: o.accion }, o.texto); }
+    App.vaciar(raiz).appendChild(h('div.inicio', h('div.inicio-caja', foto, h('div.inicio-txt',
+      h('div.inicio-marca', App.logo(), h('b', 'Oficina')),
+      h('div', h('h1', 'Armá tu oficina'), h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: les hablás, les encargás cosas y los juntás a debatir.')),
+      sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code en esta compu. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
       recientes,
-      opcionesOficina().map(function (o) {
-        return h('button.opcion', { onclick: o.accion }, App.icono(o.icono), h('div', h('b', o.texto), h('span', o.bajada)));
-      })
+      h('div.inicio-acciones', boton(ops[1]), boton(ops[0], '.primario')),
+      h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]), h('span', '·'), enlace(ops[4]))
     ))));
     api.get('/api/oficinas').then(function (r) {
       if (!r.oficinas || !r.oficinas.length) return;
-      recientes.appendChild(h('div.etiqueta-campo', 'Recientes'));
-      r.oficinas.forEach(function (o) {
-        recientes.appendChild(h('div.reciente', { title: o.carpeta, onclick: function () { abrirCarpeta(o.carpeta); } },
-          App.icono('edificio'), h('div', { style: { minWidth: 0 } }, h('div', o.nombre), h('div.ruta', { title: o.carpeta }, App.humano.ruta(o.carpeta).completa))));
-      });
-      recientes.appendChild(h('div.etiqueta-campo', { style: { marginTop: '14px' } }, 'O empezá otra'));
+      recientes.appendChild(App.seccion('Recientes', App.caja(r.oficinas.map(function (o) {
+        return App.fila({ marca: 'edificio', titulo: o.nombre, sub: App.humano.ruta(o.carpeta).completa, title: o.carpeta, alTocar: function () { abrirCarpeta(o.carpeta); } });
+      }))));
     }).catch(function () {});
   }
 
@@ -74,7 +75,7 @@
     var nombre = h('input.campo', { placeholder: 'Ej.: Estudio Cherry', maxlength: 80, autofocus: true });
     var duenio = h('input.campo', { placeholder: 'Cómo te llaman los agentes', maxlength: 80, value: App.Yo.nombre() });
     var sec = h('input.campo', { placeholder: 'Por ejemplo, Sofía o Alex', maxlength: 60 });
-    var carpeta = null, dondeTxt = h('span', { style: { color: 'var(--suave)' } });
+    var carpeta = null, dondeTxt = h('span');
     function pintarDonde() { dondeTxt.textContent = carpeta || ('Oficinas / ' + (nombre.value.trim() || '…') + ' (en tu carpeta de usuario)'); }
     nombre.addEventListener('input', pintarDonde);
     pintarDonde();
@@ -85,10 +86,14 @@
         h('div.ayuda', 'Es a quien le pedís lo que necesites: contratar a alguien, armar un flujo, programar una tarea. Te propone y vos aprobás. Si no le ponés nombre, se llama «Secretaría».')),
       carpeta: function () { return carpeta || undefined; },
       cabecera: h('div.dos', h('div.fila-campo', h('label.etiqueta-campo', 'Nombre de la oficina'), nombre), h('div.fila-campo', h('label.etiqueta-campo', 'Tu nombre'), duenio)),
-      donde: h('div.fila-campo', h('label.etiqueta-campo', 'Dónde se guarda'), h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.icono('carpeta'), dondeTxt,
-        h('button.btn.chico', { style: { marginLeft: 'auto' }, onclick: function () { App.elegirCarpeta('Elegí dónde crear la oficina', { crear: true }).then(function (r) { if (r) { carpeta = r.replace(/\/$/, '') + '/' + (nombre.value.trim() || 'Oficina'); pintarDonde(); } }); } }, 'Cambiar…')),
+      donde: h('div.fila-campo', h('label.etiqueta-campo', 'Dónde se guarda'), filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde crear la oficina', { crear: true }).then(function (r) { if (r) { carpeta = r.replace(/\/$/, '') + '/' + (nombre.value.trim() || 'Oficina'); pintarDonde(); } }); }),
         h('div.ayuda', 'Es una carpeta común: ahí quedan los agentes, su conocimiento, las actas y los archivos.')),
     };
+  }
+
+  /* «Dónde se guarda» / «Dónde guardarlo»: la carpeta (que se corta con «…» si es larga) y «Cambiar…», en una caja con una fila */
+  function filaDonde(txt, cambiar) {
+    return App.caja(App.fila({ marca: 'carpeta', titulo: txt, principal: h('button.btn.chico', { type: 'button', onclick: cambiar }, 'Cambiar…') }));
   }
 
   /* Monta la oficina recién creada (o abierta), cerrando lo que hubiera abierto de la anterior. */
@@ -131,7 +136,7 @@
     var hj = App.hoja({ titulo: 'Crear una oficina', ancho: 560 });
     var deps = [['Marketing', '#e6c22e'], ['Ventas', '#3c6fb4'], ['Operaciones', '#2a9d8f']];
     var c = camposOficina();
-    var lista = h('div.lista-ed'), sug = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' } });
+    var lista = h('div.lista-ed'), sug = h('div.dep-sugeridos');
     var err = h('div.error-txt');
     function pintar() {
       App.vaciar(lista); App.vaciar(sug);
@@ -192,21 +197,23 @@
 
   function exportarOficina() {
     var hj = App.hoja({ titulo: 'Exportar oficina', ancho: 520 });
-    var destino = null, dondeTxt = h('span', { style: { color: 'var(--suave)', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Descargas');
+    var destino = null, dondeTxt = h('span', 'Descargas');
     var err = h('div.error-txt');
-    function item(si, texto) { return h('li', { style: { color: si ? 'var(--texto)' : 'var(--suave)' } }, (si ? '✓ ' : '✕ ') + texto); }
-    App.add(hj.cuerpo,
-      h('p', { style: { marginTop: 0 } }, 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla o pasarla a otra compu. Quien lo reciba la abre con «Importar una oficina».'),
-      h('ul', { style: { listStyle: 'none', padding: 0, margin: '0 0 14px', display: 'grid', gap: '4px', fontSize: '13px' } },
+    /* lo que va y lo que no, en una caja con filas (un tilde o una cruz de marca) */
+    function item(si, texto) { return App.fila({ marca: si ? 'ok' : 'cerrar', tono: si ? 'ok' : null, titulo: texto, cmp: true, title: texto }); }
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('p.hoja-intro', 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla. Quien lo reciba la abre con «Importar una oficina». Para llevar todo lo tuyo a otra compu, usá «Mudanza a otra compu» en Ajustes › Avanzado.'),
+      App.seccion('Lleva', App.caja([
         item(true, 'Departamentos, agentes y tareas programadas'),
-        item(true, 'Memoria de la oficina, decisiones y notas de cada agente'),
-        item(true, 'Actas de reunión, documentos de la biblioteca (con sus fichas) y entregables'),
-        item(false, 'Conversaciones, entregas por revisar y costos (quedan en esta compu)'),
-        item(false, 'Carpetas vinculadas y la papelera')),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'), h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.icono('carpeta'), dondeTxt,
-        h('button.btn.chico', { style: { marginLeft: 'auto' }, onclick: function () { App.elegirCarpeta('Elegí dónde guardar el .zip', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); } }, 'Cambiar…'))),
-      h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.'),
-      err);
+        item(true, 'Memoria, decisiones y notas de cada agente'),
+        item(true, 'Actas, documentos de la biblioteca y entregas')])),
+      App.seccion('No lleva', App.caja([
+        item(false, 'Conversaciones, entregas por revisar y costos'),
+        item(false, 'Carpetas conectadas y la papelera')]), { ayuda: 'Eso queda en esta compu.' }),
+      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+        filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar el .zip', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); }),
+        h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.')),
+      err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Exportar');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
@@ -219,22 +226,22 @@
 
   function listoExportar(r) {
     var hj = App.hoja({ titulo: 'Oficina exportada', ancho: 520 });
-    var detalle = App.tam(r.tam || 0) + ' · ' + (r.documentos === 1 ? '1 documento' : (r.documentos || 0) + ' documentos');
+    var detalle = App.tam(r.tam || 0) + ' · ' + App.plural(r.documentos || 0, 'documento', 'documentos');
     var omitidos = [];
-    if (r.omitidos && r.omitidos.vinculos) omitidos.push(r.omitidos.vinculos === 1 ? 'No incluye la carpeta vinculada.' : 'No incluye las ' + r.omitidos.vinculos + ' carpetas vinculadas.');
+    if (r.omitidos && r.omitidos.vinculos) omitidos.push(r.omitidos.vinculos === 1 ? 'No incluye la carpeta conectada.' : 'No incluye las ' + r.omitidos.vinculos + ' carpetas conectadas.');
     if (r.omitidos && r.omitidos.papelera) omitidos.push('No incluye la papelera de la biblioteca.');
-    App.add(hj.cuerpo,
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, App.icono('importar'), h('div', { style: { minWidth: 0 } }, h('b', r.nombre), h('div', { style: { color: 'var(--tenue)', fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: r.archivo }, r.archivo), h('div.ayuda', detalle))),
-      omitidos.length ? h('div.ayuda', { style: { marginTop: '10px' } }, omitidos.join(' ')) : null,
-      avisosLista(r.avisos));
+    /* el archivo en una fila: nombre, y en la bajada el tamaño y los documentos (la ruta entera, en el title) */
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
+        omitidos.length ? h('div.ayuda', omitidos.join(' ')) : null),
+      avisosLista(r.avisos)));
     if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
     App.add(hj.pie, App.boton.listo(hj));
   }
 
   function avisosLista(avisos) {
     if (!avisos || !avisos.length) return null;
-    return h('div', { style: { marginTop: '12px' } }, h('div.etiqueta-campo', 'Para revisar'),
-      h('ul', { style: { margin: 0, paddingLeft: '18px', display: 'grid', gap: '4px', fontSize: '13px' } }, avisos.map(function (a) { return h('li', a); })));
+    return App.seccion('Para revisar', App.caja(avisos.map(function (a) { return App.fila({ marca: 'alerta', tono: 'aviso', titulo: a, title: a, cmp: true }); })));
   }
 
   function importarOficina() {
@@ -249,7 +256,7 @@
         montar(r.carpeta, r.oficina);
         if (r.avisos && r.avisos.length) {
           var hj = App.hoja({ titulo: 'Oficina importada', ancho: 520 });
-          App.add(hj.cuerpo, h('p', { style: { marginTop: 0 } }, '«' + r.oficina.nombre + '» quedó en ' + r.carpeta + '.'), avisosLista(r.avisos));
+          App.add(hj.cuerpo, h('div.hoja-bloques', h('p.hoja-intro', '«' + r.oficina.nombre + '» quedó en ' + r.carpeta + '.'), avisosLista(r.avisos)));
           App.add(hj.pie, App.boton.listo(hj));
         } else {
           App.aviso('Oficina importada: «' + r.oficina.nombre + '».');
@@ -257,24 +264,96 @@
       }).catch(function (e) { espera.remove(); App.fallo(e); });
     });
   }
-  App.exportarOficina = exportarOficina;
-  App.importarOficina = importarOficina;
+  /* ---------------- mudanza a otra compu (mudanza.ts) ----------------
+     Todo lo de esta instalación, cifrado con una contraseña. Distinto de «Exportar oficina»: no es para compartir. */
+  function campoClave(placeholder, autocompletar) {
+    return h('input.campo', { type: 'password', autocomplete: autocompletar || 'new-password', placeholder: placeholder });
+  }
 
-  App.abrirCarpetaOficina = abrirCarpeta;
-  App.crearOficina = crearOficina;
-  App.armarCharlando = armarCharlando;
+  function exportarMudanza() {
+    var hj = App.hoja({ titulo: 'Mudanza', ancho: 520 });
+    var destino = null, dondeTxt = h('span', 'Descargas');
+    var clave = campoClave('Al menos 8 caracteres'), repetir = campoClave('Repetila');
+    var err = h('div.error-txt');
+    /* lo que no viaja, como el «No lleva» de Exportar: una caja con filas y una cruz de marca */
+    function item(texto) { return App.fila({ marca: 'cerrar', titulo: texto, cmp: true, title: texto }); }
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('p.hoja-intro', 'Arma un archivo con todas tus oficinas, conversaciones, historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
+      App.grupoForm([['Contraseña', clave], ['Repetila', repetir]], 'Sin esta contraseña nadie puede abrirlo, ni vos: anotala.'),
+      err,
+      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+        filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar la mudanza', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); })),
+      App.seccion('No viaja', App.caja([
+        item('La sesión de WhatsApp, con sus audios e imágenes'),
+        item('Los secretos'),
+        item('La sesión de Instagram')]), { ayuda: 'Están atados a esta compu: en la nueva se vuelven a vincular.' })));
+    var btn = h('button.btn.primario', { onclick: enviar }, 'Armar mudanza');
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
+    function enviar() {
+      err.textContent = '';
+      if (clave.value.length < 8) { err.textContent = 'La contraseña tiene que tener al menos 8 caracteres.'; return; }
+      if (clave.value !== repetir.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
+      btn.disabled = true; btn.textContent = 'Armando…';
+      api.post('/api/mudanza/exportar', { clave: clave.value, destino: destino || undefined }).then(function (r) {
+        hj.cerrar(); listaMudanza(r);
+      }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Armar mudanza'; });
+    }
+  }
+
+  /* el archivo armado en una fila (como «Oficina exportada»): nombre y, en la bajada, el tamaño y cuántas oficinas lleva */
+  function listaMudanza(r) {
+    var hj = App.hoja({ titulo: 'Mudanza lista', ancho: 520 });
+    var detalle = App.tam(r.tam || 0) + ' · ' + App.plural((r.oficinas || []).length, 'oficina', 'oficinas');
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
+        h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».'))));
+    if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
+    App.add(hj.pie, App.boton.listo(hj));
+  }
+
+  function importarMudanza() {
+    App.elegirMudanza('Elegí el archivo de la mudanza').then(function (archivo) {
+      if (!archivo) return;
+      var hj = App.hoja({ titulo: 'Traer la mudanza', ancho: 520 });
+      var clave = campoClave('La que pusiste al armarla', 'current-password');
+      var err = h('div.error-txt');
+      App.add(hj.cuerpo, h('div.hoja-bloques',
+        App.grupoForm([['Contraseña', clave]]),
+        App.avisoCaja('aviso', 'Las conversaciones y el historial que ya haya en esta compu se reemplazan por los de la mudanza (queda una copia de respaldo).'),
+        err));
+      var btn = h('button.btn.primario', { onclick: enviar }, 'Traer todo');
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
+      if (!App.tactil()) setTimeout(function () { clave.focus(); }, 50);
+      clave.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') enviar(); });
+      function enviar() {
+        if (btn.disabled) return;
+        err.textContent = '';
+        if (!clave.value) { err.textContent = 'Falta la contraseña.'; return; }
+        btn.disabled = true; btn.textContent = 'Trayendo… puede tardar';
+        api.post('/api/mudanza/importar', { archivo: archivo, clave: clave.value }).then(function (r) {
+          hj.cerrar();
+          var hl = App.hoja({ titulo: 'Mudanza terminada', ancho: 520 });
+          var n = (r.oficinas || []).length;
+          App.add(hl.cuerpo, h('div.hoja-bloques',
+            h('p.hoja-intro', (n === 1 ? 'Llegó 1 oficina' : 'Llegaron ' + n + ' oficinas') + ', con sus conversaciones e historial.'),
+            avisosLista(r.avisos)));
+          App.add(hl.pie, App.boton.listo(hl, 'Listo', function () { location.reload(); }));
+        }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Traer todo'; });
+      }
+    });
+  }
+  App.exportarMudanza = exportarMudanza;
+  App.exportarOficina = exportarOficina;
   App.opcionesOficina = opcionesOficina;
-  App.abrirExistente = abrirExistente;
   App.editarOficina = editarOficina;
   App.borrarOficina = function () { borrarOficina(); };
-  App.otraOficina = function () { otraOficina(); };
   App.menuOficina = function (ancla) { menuOficina(ancla); };
 
   /* ---------------- selector de color ---------------- */
   function elegirColor(ancla, actual, alElegir) {
     var e = App.emergente(ancla, h('div',
       h('div.paleta', App.PALETA.map(function (c) { return h('button', { class: c.toLowerCase() === (actual || '').toLowerCase() ? 'sel' : '', style: { background: c }, title: c, onclick: function () { e.cerrar(); alElegir(c); } }); })),
-      h('div', { style: { marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--suave)' } }, 'Otro:',
+      h('div.paleta-otro', 'Otro:',
         h('input', { type: 'color', value: actual || '#888888', onchange: function (ev) { e.cerrar(); alElegir(ev.target.value); } }))));
   }
   App.elegirColor = elegirColor;
@@ -287,42 +366,57 @@
     var sec = App.E && App.E.oficina && App.E.oficina.secretaria;
     return sec && sec.agente && App.agente ? App.agente(sec.agente) || null : null;
   };
-  /* abre la charla con ella; sin secretaría (oficinas de antes), la pantalla de armar la oficina con el Creador */
+  /* abre la charla con ella; sin secretaría (oficinas de antes), la pantalla de armar la oficina con el Creador, que es de
+     la compu (en la app del celular su ruta cae en la Bandeja: ahí se avisa) */
   App.pedirleASecretaria = function () {
     var a = App.secretaria();
-    if (a) App.Agente.abrir(a.id); else App.Nav.ir('#/equipo/creador');
+    if (a) App.Agente.abrir(a.id);
+    else if (App.movil) App.aviso('El Creador se abre en la compu.');
+    else App.Nav.ir('#/equipo/creador');
   };
   /* la línea «¿Preferís pedírselo a Sofía?» arriba de lo que se crea a mano (contratar, departamento, tarea) */
   App.pistaSecretaria = function (que, alIr) {
     var a = App.secretaria();
     if (!a) return null;
-    return h('div.pista-sec', App.retratoImg(a, 'pista-sec-cara', 48),
-      h('span', '¿Preferís pedírselo a ' + a.nombre + '? ' + que + ' '),
-      h('button.enlace', { type: 'button', onclick: function () { if (alIr) alIr(); App.pedirleASecretaria(); } }, 'Hablarle a ' + a.nombre));
+    var el = App.avisoCaja('info', '¿Preferís pedírselo a ' + a.nombre + '? ' + que, { icono: 'chispa',
+      acciones: [h('button.btn.chico', { type: 'button', onclick: function () { if (alIr) alIr(); App.pedirleASecretaria(); } }, 'Hablarle a ' + a.nombre)] });
+    el.classList.add('pista-sec');   // solo para el aire debajo (dock.css)
+    return el;
   };
 
-  /* «+»: todo lo que empieza algo nuevo, en un solo botón (arriba del riel) */
+  /* UNA lista de lo que empieza algo nuevo (texto, ícono y qué hace), con los nombres de siempre: de acá salen el «+» del
+     dock (menuNuevo), ⌘K (paleta.js), «Nuevo…» en el «Más» del celular y los botones «+» de las listas (nav.js).
+     `grupo`: 'empezar' (charlar, juntarse, encargar, correr) o 'armar' (cambiar la oficina). `movil`: también en el modo
+     celular (armar la oficina es cosa de la compu). `accion(ancla)`: el ancla es para el menú «¿con quién?»; desde ⌘K no
+     hay, y va el «+» del dock. `buscar`: otras palabras para encontrarla en ⌘K. */
+  App.accionesNuevo = function () {
+    var sec = App.secretaria();
+    function ancla(a) { return a || document.querySelector('.riel-nuevo') || document.body; }
+    return [
+      { id: 'charla', grupo: 'empezar', movil: true, texto: 'Nueva charla', icono: 'charla', buscar: 'charlar hablar escribir conversar',
+        accion: function (a) { App.Nav.elegirAgente(ancla(a), function (id) { App.Agente.nueva(id); }, 'Nueva charla con'); } },
+      { id: 'reunion', grupo: 'empezar', movil: true, texto: 'Nueva reunión', icono: 'reunion', buscar: 'llamar reunion juntar debatir', accion: function () { App.Reunion.nueva(); } },
+      { id: 'tarea', grupo: 'empezar', movil: true, texto: 'Nueva tarea', icono: 'reloj', buscar: 'programar tarea encargar', accion: function () { App.Agente.nuevaTarea(null, {}); } },
+      { id: 'correr', grupo: 'empezar', movil: true, texto: 'Correr un flujo', icono: 'enviar', buscar: 'corrida flujo arrancar', accion: function () { App.Flujos.nueva(); } },
+      { id: 'flujo', grupo: 'armar', texto: 'Nuevo flujo', icono: 'flujo', buscar: 'armar flujo pasos editor', accion: function () { App.Nav.ir('#/trabajo/flujos/editar/nuevo'); } },
+      { id: 'contratar', grupo: 'armar', texto: 'Contratar agente', icono: 'personas', buscar: 'contratar agente sumar nuevo', accion: function () { App.Nav.ir('#/equipo/contratar'); } },
+      { id: 'departamento', grupo: 'armar', texto: 'Nuevo departamento', icono: 'capas', buscar: 'departamento sala', accion: function () { App.Departamentos.agregar(); } },
+      { id: 'secretaria', grupo: 'armar', texto: sec ? 'Pedírselo a ' + sec.nombre : 'Armar con el Creador', icono: 'chispa',
+        buscar: 'creador armar oficina secretaria pedir crear', accion: function () { App.pedirleASecretaria(); } }
+    ];
+  };
+  /* «+» del dock (y «Nuevo…» del celular): la lista de arriba, en dos grupos */
   function menuNuevo(ancla) {
-    /* en el celular, solo empezar algo: charlar, llamar a reunión, programar una tarea o correr un flujo (armar la oficina es cosa de la compu) */
-    if (App.movil) {
-      App.menu(ancla, [
-        { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
-        { texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } },
-        { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-        { texto: 'Correr un flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } }]);
-      return;
-    }
-    App.menu(ancla, [
-      { texto: 'Charlar con alguien…', icono: 'charla', accion: function () { App.Nav.elegirAgente(ancla, function (id) { App.Agente.nueva(id); }, 'Charlar con'); } },
-      { texto: 'Llamar a reunión…', icono: 'reunion', accion: function () { App.Reunion.nueva(); } },
-      { texto: 'Nueva tarea…', icono: 'reloj', accion: function () { App.Agente.nuevaTarea(null, {}); } },
-      { texto: 'Nueva corrida de flujo…', icono: 'flujo', accion: function () { App.Flujos.nueva(); } },
-      '-',
-      { texto: App.secretaria() ? 'Pedírselo a ' + App.secretaria().nombre + '…' : 'Armar con el Creador…', icono: 'chispa', accion: function () { App.pedirleASecretaria(); } },
-      { texto: 'Contratar un agente…', icono: 'personas', accion: function () { App.Nav.ir('#/equipo/contratar'); } },
-      { texto: 'Nuevo departamento…', icono: 'capas', accion: function () { App.Departamentos.agregar(); } },
-    ]);
+    var items = [], grupo = null;
+    App.accionesNuevo().forEach(function (a) {
+      if (App.movil && !a.movil) return;
+      if (grupo && a.grupo !== grupo) items.push('-');
+      grupo = a.grupo;
+      items.push({ texto: a.texto, icono: a.icono, accion: function () { a.accion(ancla); } });
+    });
+    App.menu(ancla, items);
   }
+  App.menuNuevo = menuNuevo;
 
   /* Estructura: riel (secciones) · lista de la sección · vista. La vista tiene la maqueta y el panel (dom.derecho) donde
      pintan los módulos: en «Oficina» el panel flota sobre la maqueta; en las demás secciones va pegado a la lista y la
@@ -373,8 +467,8 @@
         insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
-          h('button.riel-item.riel-extra', { title: 'Buscar o ir a… (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('dBuscar'), h('span', App.atajoMod + 'K')),
-          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('dAjustes'), h('span', 'Ajustes'),
+          h('button.riel-item.riel-extra', { title: App.Paleta.TEXTO + ' (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
+          h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
             App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
       });
@@ -411,7 +505,6 @@
     if (!primera || !/^#\/\w/.test(location.hash)) history.replaceState(null, '', App.movil ? '#/bandeja/hoy' : '#/oficina');
     App.Nav.aplicar();
   }
-  App.montar = montar;
 
   /* se llama cada vez que cambia la oficina (contratar, editar, departamentos) */
   function actualizar(oficina) {
@@ -424,7 +517,7 @@
   function pintarTodo() {
     var o = E.oficina;
     dom.nombre.textContent = o.nombre;
-    dom.sub.textContent = o.duenio ? 'de ' + o.duenio + ' · ' + o.agentes.length + ' ' + (o.agentes.length === 1 ? 'agente' : 'agentes') : o.agentes.length + ' agentes';
+    dom.sub.textContent = (o.duenio ? 'de ' + o.duenio + ' · ' : '') + App.plural(o.agentes.length, 'agente', 'agentes');
     pintarEquipo();
     var t0 = performance.now();
     dom.carga.classList.remove('oculto');
@@ -438,11 +531,34 @@
   App.depto = function (id) { return (E.oficina.departamentos || []).filter(function (d) { return d.id === id; })[0] || (id === 'recepcion' ? App.RECEPCION : null); };
   App.agente = function (id) { return (E.oficina.agentes || []).filter(function (a) { return a.id === id; })[0] || null; };
 
+  /* La lista del equipo (Equipo › Personas, nav.js la pone en la columna de la sección): vos arriba y la gente por
+     departamento, cada grupo en una caja con la fila única. Otros módulos escriben en estas filas por sus clases:
+     .persona[data-id] (actividad.js: qué está haciendo; avisos.js: .con-aviso), .persona-rol (la bajada) y
+     .persona-lado (lo de la derecha: nav.js ladoPersona). */
+  function filaPersona(a) {
+    var f = App.fila({ marca: a, titulo: a.nombre, sub: a.rol, estado: h('span.persona-lado'), clase: 'persona',
+      alTocar: function () { App.Nav.ir('#/equipo/' + encodeURIComponent(a.id)); } });
+    f.setAttribute('data-id', a.id);
+    f.querySelector('.fila-txt').classList.add('persona-txt');
+    f.querySelector('.fila-tit').classList.add('persona-nombre');
+    f.querySelector('.fila-sub').classList.add('persona-rol');
+    return f;
+  }
+  /* vos: tocarte abre tu perfil (nombre y apariencia); la bajada la pone yo.js (lo que tenés para revisar) */
+  function filaYo() {
+    var f = App.fila({ marca: App.Yo.comoAgente(), titulo: App.Yo.nombre() || 'Vos', sub: ' ', clase: 'persona.yo', title: 'Cambiar tu nombre o tu apariencia',
+      alTocar: function () { App.Yo.abrir(); } });
+    f.querySelector('.fila-sub').classList.add('persona-rol');
+    return f;
+  }
   function pintarEquipo() {
     var o = E.oficina, c = App.vaciar(dom.equipo);
-    c.appendChild(App.Yo.fila());
+    c.appendChild(App.seccion('Vos', App.caja(filaYo())));
+    if (App.Yo.refrescar) App.Yo.refrescar();
     if (!o.agentes.length) {
-      c.appendChild(h('div.vacio', h('p', 'Todavía no hay nadie en la oficina.'), h('button.btn.primario', { style: { marginTop: '12px' }, onclick: function () { App.Contratar.abrir(); } }, App.icono('mas'), 'Contratar al primero')));
+      /* contratar es de la compu: en la app del celular solo se dice dónde */
+      c.appendChild(App.movil ? App.vacio('personas', 'Todavía no hay nadie en la oficina', 'Contratá agentes desde la compu.')
+        : App.vacio('personas', 'Todavía no hay nadie en la oficina', null, [h('button.btn.primario', { onclick: function () { App.Contratar.abrir(); } }, App.icono('mas'), 'Contratar agente')]));
     }
     var deps = o.departamentos.slice();
     if (!deps.some(function (d) { return d.id === 'recepcion'; }) && o.agentes.some(function (a) { return a.departamento === 'recepcion'; })) deps.unshift(App.RECEPCION);
@@ -450,14 +566,9 @@
     if (sueltos.length) deps.push({ id: '__sin', nombre: 'Sin departamento', color: '#9a9a9a' });
     deps.forEach(function (d) {
       var ags = d.id === '__sin' ? sueltos : o.agentes.filter(function (a) { return a.departamento === d.id; });
-      /* la lista del equipo (sección Equipo) abre la ficha de cada uno; los departamentos se arman en Equipo › Departamentos */
+      /* la lista del equipo (sección Equipo) abre la charla de cada uno; los departamentos se arman en Equipo › Departamentos */
       if (!ags.length) return;
-      c.appendChild(h('div.grupo-tit', h('span.punto', { style: { background: d.color } }), d.nombre, h('span.cuenta', ags.length)));
-      ags.forEach(function (a) {
-        var fila = h('div.persona', { 'data-id': a.id, onclick: function () { App.Nav.ir('#/equipo/' + encodeURIComponent(a.id)); } },
-          App.retratoImg(a, 'retrato', 96), h('div.persona-txt', h('div.persona-nombre', a.nombre), h('div.persona-rol', a.rol)), h('span.estado-dot'));
-        c.appendChild(fila);
-      });
+      c.appendChild(App.seccion([h('span.punto', { style: { background: d.color } }), d.nombre], App.caja(ags.map(filaPersona)), { cuenta: String(ags.length) }));
     });
     marcarEstados();
     if (App.Actividad) { App.Actividad.repintar(); App.Actividad.iniciar(); }
@@ -467,9 +578,9 @@
     var enReu = E.reunion && E.reunion.estado !== 'cerrada' ? E.reunion.agentes || [] : [];
     dom.equipo.querySelectorAll('.persona[data-id]').forEach(function (el) {
       var id = el.getAttribute('data-id');
-      el.classList.toggle('activa', App.Agente.actual() === id);
-      el.classList.toggle('ocupada', !!E.ocupados[id] || !!(E.actividad || {})[id]);
+      el.classList.toggle('sel', App.Agente.actual() === id);
       el.classList.toggle('reunida', enReu.indexOf(id) >= 0);
+      if (App.Nav.ladoPersona) App.Nav.ladoPersona(el);
     });
   }
   App.marcarEstados = marcarEstados;
@@ -481,7 +592,7 @@
       lista.forEach(function (o) {
         items.push({ texto: o.nombre, icono: 'edificio', nota: o.carpeta === E.carpeta ? 'actual' : '', accion: function () { if (o.carpeta !== E.carpeta) { App.Agente.cerrar(); abrirCarpeta(o.carpeta); } } });
       });
-      /* crear, armar charlando, abrir o importar: las mismas cuatro opciones que la pantalla de inicio, sin hoja intermedia */
+      /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, sin hoja intermedia */
       items.push('-');
       opcionesOficina().forEach(function (o) { items.push({ texto: o.texto, icono: o.icono, accion: o.accion }); });
       /* Ajustes no va acá: tiene su lugar fijo abajo en el riel */
@@ -489,17 +600,8 @@
     });
   }
 
-  /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, en una hoja */
-  function otraOficina() {
-    var hj = App.hoja({ titulo: 'Otra oficina', ancho: 480, sinPie: true, salida: 'cancelar' });
-    App.add(hj.cuerpo, opcionesOficina().map(function (o) {
-      return h('button.opcion', { onclick: function () { hj.cerrar(); o.accion(); } }, App.icono(o.icono), h('div', h('b', o.texto), h('span', o.bajada)));
-    }));
-  }
-
-  /* sección «General» de Ajustes: nombre, quién dirige y carpeta. `crear` (opcional) reemplaza a App.hoja. */
-  /* Ajustes › General, como en Ajustes del Sistema: filas agrupadas (etiqueta a la izquierda, valor a la derecha) y el
-     nombre se guarda solo al terminar de escribir, con «Deshacer». */
+  /* Ajustes › General (nombre, quién dirige y carpeta), como en Ajustes del Sistema: filas agrupadas (etiqueta a la
+     izquierda, valor a la derecha) y el nombre se guarda solo al terminar de escribir, con «Deshacer». */
   function editarOficina(crear) {
     var hj = (crear || App.hoja)({ titulo: 'General', ancho: 480 });
     var n = h('input.campo.gf-campo', { value: E.oficina.nombre, maxlength: 80, autofocus: !hj.enVentana, 'aria-label': 'Nombre de la oficina' });
@@ -530,9 +632,11 @@
     var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
       h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
         App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
+    /* el molde de Ajustes (App.Ajustes.grupo): cajas de filas «título | control» y la ayuda debajo */
+    var A = App.Ajustes;
     App.add(hj.cuerpo,
-      App.grupoForm([['Nombre', n], ['Quién la dirige', quien]], 'Cada oficina tiene su propio director.'),
-      App.grupoForm([['Carpeta', carpeta]], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
+      A.grupo(null, [App.ajuste('Nombre', null, n), App.ajuste('Quién la dirige', null, quien)], 'Cada oficina tiene su propio director.'),
+      A.grupo(null, [App.ajuste('Carpeta', null, carpeta)], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
     if (!hj.enVentana) hj.pie.appendChild(App.boton.listo(hj, 'Listo', function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); }));
   }
 
@@ -563,7 +667,7 @@
   /* La × de cada ventana (Biblioteca, una charla, Tareas…): el riel abre ventanas de a una y la × la cierra. En la compu
      vuelve a la oficina, como mostrar el escritorio; en el celular, a la lista de la sección. */
   App.cerrarVentana = function () {
-    if (App.Nav.enSeccion() && !window.matchMedia('(max-width: 720px)').matches) App.Nav.ir('#/oficina');
+    if (App.Nav.enSeccion() && !App.angosto()) App.Nav.ir('#/oficina');
     else if (App.modoDerecho()) App.cerrarDerecho();
   };
   /* La × de la barra de la ventana: aprieta la × del panel (la que sabe limpiar lo suyo, p. ej. el Creador) y, si el
@@ -635,7 +739,6 @@
     App.add(App.vaciar(dom.ruta), tit ? h('span', sec) : h('b', sec), tit ? h('span.sep', '›') : null, tit ? h('b', { title: tit }, tit) : null);
   }
   App.modoDerecho = function () { return dom.derecho && dom.derecho.classList.contains('abierto') ? dom.derecho.getAttribute('data-modo') : null; };
-  App.volverAlInicio = inicio;
 
   window.addEventListener('DOMContentLoaded', arrancar);
 })();

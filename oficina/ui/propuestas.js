@@ -76,7 +76,7 @@ App.Propuestas = (function () {
 
   /* ---------------- formas por tipo ---------------- */
   var CLAVES_EVENTO = ['summary', 'title', 'start', 'startTime', 'when', 'date', 'end', 'endTime', 'location', 'attendees', 'description', 'calendarId', 'timeZone', 'colorId'];
-  function ticket(d) {
+  function ticket(d, sinTitulo) {
     var ini = fechaEvento(primero(d, ['start', 'startTime', 'when', 'date']));
     if (!ini) return null;
     var fin = fechaEvento(primero(d, ['end', 'endTime']));
@@ -92,7 +92,7 @@ App.Propuestas = (function () {
     return h('div.prop-ticket',
       h('div.prop-dia', h('span.m', ini.d.toLocaleDateString('es', { month: 'short' }).replace('.', '')), h('span.n', String(ini.d.getDate())),
         h('span.d', ini.d.toLocaleDateString('es', { weekday: 'long' }))),
-      h('div.prop-info', h('div.prop-titulo', titulo), linea('hora', cuando), linea('pin', lugar), linea('personas', invitados), detalle));
+      h('div.prop-info', sinTitulo === titulo ? null : h('div.prop-titulo', titulo), linea('reloj', cuando), linea('pin', lugar), linea('personas', invitados), detalle));
   }
 
   /* ---------------- planilla ---------------- */
@@ -167,15 +167,19 @@ App.Propuestas = (function () {
       h('div', quien ? h('span', quien + (o.cita ? ': ' : '')) : null, o.cita ? h('q', o.cita) : null));
   }
 
-  /* el cuerpo de la propuesta: la forma de su tipo, de dónde salió, lo que se comprobó y el detalle técnico al pie */
-  function tarjeta(ac) {
+  /* el cuerpo de la propuesta: la forma de su tipo, de dónde salió, lo que se comprobó y el detalle técnico al pie.
+     op.compacto: es el cuerpo de una tarjeta de la charla (App.Tarjetas.accion): el evento, el mail y la planilla van sin
+     borde propio y el día del evento, en un cuadradito chico (tarjetas.css, .prop.cmp) */
+  function tarjeta(ac, op) {
+    op = op || {};
     var d = ac.detalle || {}, t = tipo(ac), forma = null, resto = null;
-    if (t === 'evento') { forma = ticket(d); resto = forma ? tabla(d, CLAVES_EVENTO) : null; }
+    /* en la tarjeta el título ya dice qué es: si el evento se llama igual, no se repite */
+    if (t === 'evento') { forma = ticket(d, op.compacto ? ac.resumen : null); resto = forma ? tabla(d, CLAVES_EVENTO) : null; }
     if (t === 'mail') { forma = mail(d); resto = tabla(d, CLAVES_MAIL); }
     if (t === 'planilla') forma = hoja(ac);
     if (!forma) { forma = tabla(d); resto = null; }
     var tiene = Object.keys(d).length > 0;
-    return h('div.prop',
+    return h('div.prop' + (op.compacto ? '.cmp' : ''),
       forma,
       resto,
       origen(ac.origen),
@@ -290,33 +294,38 @@ App.Propuestas = (function () {
   function filaHacer(it, op) {
     var c = controlesHacer(it, op);
     /* los botones van abajo del texto: al costado lo dejaban en una columna angosta en el celular */
-    var acc = c.estado || c.principal || c.menu ? h('div.rep-prop-acc', c.estado, c.principal, c.menu) : null;
+    var acc = c.estado || c.principal || c.menuFila ? h('div.rep-prop-acc', c.estado, c.principal, c.menuFila) : null;
     return h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : ''), App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), acc));
   }
-  /* lo urgente: el mismo seguimiento que un «Para hacer» (Ya lo hice, No hace falta, dárselo a un agente…), con los
-     botones abajo del texto para que no quede como un cartel sin salida */
+  /* lo urgente: una tarjeta (App.Tarjetas.caja) con el mismo seguimiento que un «Para hacer»: «No hace falta» a la izquierda
+     sin relleno, «Ya lo hice» a la derecha relleno, y lo demás (anotarlo, dárselo a un agente, ver el tema) en «⋯». El
+     estado (en seguimiento, hecho) va arriba a la derecha y no se repite abajo */
   function filaUrgente(it, op) {
     var c = controlesHacer(it, op);
-    var acc = c.estado || c.principal || c.menu ? h('div.rep-urg-acc', c.estado, c.principal, c.menu) : null;
-    return h('div.rep-urg' + (c.cerrado ? '.cerrado' : ''), App.icono(c.cerrado ? 'ok' : 'alerta'), h('div.min', md(c.texto), acc));
+    var bs = [c.menu, c.no, c.principal].filter(Boolean);
+    return App.Tarjetas.caja({ clase: 'urg' + (c.cerrado ? '.apagada' : ''), icono: c.cerrado ? 'ok' : 'alerta', titulo: 'Urgente',
+      estado: c.estado, cuerpo: [md(c.texto)], botones: bs });
   }
   function controlesHacer(it, op) {
     var p = partirTema(it), t = temaDe(p, op.temas);
     var cerrado = t && (t.estado === 'resuelto' || t.estado === 'descartado');
     var mas = [];
-    var estado = null, principal = null;
+    var estado = null, principal = null, no = null;
     var verTema = t && op.verTema ? function () { op.verTema(t.slug, t.titulo); } : null;
     if (cerrado) {
-      estado = h('span.insignia' + (t.estado === 'resuelto' ? '.ok' : ''), t.estado === 'resuelto' ? 'Hecho' : 'No hacía falta');
+      estado = t.estado === 'resuelto' ? App.estado('listo', { texto: 'Hecho' }) : App.estado('descartada', { texto: 'No hacía falta' });
       mas.push({ texto: 'Volver a abrir', icono: 'recargar', accion: function () { cambiarTema(p, t, { estado: 'abierto', nota: 'Lo volvió a abrir desde el reporte' }, op, 'Vuelve a estar en seguimiento.'); } });
       if (verTema) mas.push({ texto: 'Ver el tema', icono: 'libro', accion: verTema });
     } else if (op.temas) {
       if (t) estado = h('button.insignia.info.insignia-link', { title: 'La secretaría lo sigue en su memoria: ver el tema', onclick: verTema }, App.icono('reloj'), t.estado === 'esperando' ? 'Esperando' : 'En seguimiento');
-      principal = h('button.btn.chico', { onclick: function (ev) {
+      principal = h('button.btn.chico.primario', { onclick: function (ev) {
         ev.currentTarget.disabled = true;
         cambiarTema(p, t, { estado: 'resuelto', nota: 'Lo marcó hecho desde el reporte' }, op, 'Listo: la secretaría lo da por resuelto.');
       } }, 'Ya lo hice');
-      mas.push({ texto: 'No hace falta', icono: 'cerrar', accion: function () { cambiarTema(p, t, { estado: 'descartado', nota: 'Dijo que no hace falta (desde el reporte)' }, op, 'La secretaría lo deja de seguir.'); } });
+      var noHace = function () { cambiarTema(p, t, { estado: 'descartado', nota: 'Dijo que no hace falta (desde el reporte)' }, op, 'La secretaría lo deja de seguir.'); };
+      /* en la tarjeta de lo urgente va a la vista (rechazar, sin relleno); en la fila de «Para hacer», en «⋯» */
+      no = h('button.btn.chico.fantasma', { onclick: function (ev) { ev.currentTarget.disabled = true; noHace(); } }, 'No hace falta');
+      mas.push({ texto: 'No hace falta', icono: 'cerrar', soloFila: true, accion: noHace });
       if (!t) mas.push({ texto: 'Anotar en seguimiento', icono: 'reloj', nota: 'Para que la secretaría lo siga', accion: function () { cambiarTema(p, null, { estado: 'abierto', nota: 'Lo anotó desde el reporte' }, op, 'La secretaría lo va a seguir.'); } });
       else if (verTema) mas.push({ texto: 'Ver el tema', icono: 'libro', accion: verTema });
     }
@@ -331,8 +340,9 @@ App.Propuestas = (function () {
         } });
       });
     }
-    var menu = mas.length ? h('button.btn.fantasma.icono.chico', { title: 'Más opciones', onclick: function (ev) { ev.stopPropagation(); App.menu(ev.currentTarget, mas); } }, App.icono('puntos')) : null;
-    return { texto: p.texto, cerrado: cerrado, estado: estado, principal: principal, menu: menu };
+    var masDe = function (conNo) { return mas.filter(function (x) { return conNo || !x.soloFila; }); };
+    var menuDe = function (conNo) { return masDe(conNo).length ? App.botonMas(function () { return masDe(conNo); }, { clase: 'chico' }) : null; };
+    return { texto: p.texto, cerrado: cerrado, estado: estado, principal: principal, no: no, menu: menuDe(false), menuFila: menuDe(true) };
   }
 
   /* el reporte armado; null si el texto no sigue el formato (se muestra el markdown de siempre) */
@@ -362,8 +372,7 @@ App.Propuestas = (function () {
         var t = tipo(a), d = a.detalle || {}, sub = '';
         if (t === 'evento') { var f = fechaEvento(primero(d, ['start', 'startTime'])); if (f) sub = f.d.toLocaleDateString('es', { weekday: 'short', day: 'numeric' }) + (f.dia ? '' : ', ' + horaTxt(f.d)) + (d.location ? ' · ' + valorHumano(d.location) : ''); }
         if (t === 'mail') sub = 'Para ' + valorHumano(d.to);
-        var estado = a.estado === 'hecha' ? h('span.insignia.ok', 'Hecha') : a.estado === 'error' ? h('span.insignia.error', 'Con error')
-          : a.estado === 'ejecutando' ? h('span.insignia.aviso', 'Ejecutando…') : null;
+        var estado = a.estado === 'hecha' || a.estado === 'error' || a.estado === 'ejecutando' ? App.estado(a.estado) : null;
         return h('div.rep-prop.' + t, App.icono(ETIQUETA[t][0]),
           h('div.min', h('b', a.resumen), sub ? h('div.sub', sub) : null),
           estado || (a.entrega && op.ver ? h('button.btn.chico', { onclick: function () { op.ver(a.entrega); } }, 'Ver') : null));
@@ -452,8 +461,8 @@ App.Propuestas = (function () {
       cifra(c.temasNuevos, c.temasNuevos === 1 ? 'tema nuevo' : 'temas nuevos', c.temasAct ? '+ ' + c.temasAct + ' actualizados' : ''),
       cifra(c.fichasNuevas, c.fichasNuevas === 1 ? 'ficha nueva' : 'fichas nuevas', c.fichasAct ? '+ ' + c.fichasAct + ' actualizadas' : ''),
       cifra(c.dias, c.dias === 1 ? 'día del diario' : 'días del diario')));
-    if (r.errores.length) caja.appendChild(h('div.rep-urg', App.icono('alerta'), h('div', h('div', r.errores.length === 1 ? 'Una tanda no se pudo hacer: sus archivos quedan para «Volver a importar».' : r.errores.length + ' tandas no se pudieron hacer: sus archivos quedan para «Volver a importar».'),
-      h('div', { style: { fontWeight: 400, marginTop: '4px' } }, r.errores.join(' · ')))));
+    if (r.errores.length) caja.appendChild(App.avisoCaja('error', [h('div', r.errores.length === 1 ? 'Una tanda no se pudo hacer: sus archivos quedan para «Volver a importar».' : r.errores.length + ' tandas no se pudieron hacer: sus archivos quedan para «Volver a importar».'),
+      h('div', r.errores.join(' · '))]));
 
     /* lo que conviene revisar: los temas y las fichas que dejó, cada uno se abre desde acá */
     var d = (op.importacion && op.importacion.detalle) || null;
@@ -491,81 +500,6 @@ App.Propuestas = (function () {
     return caja;
   }
 
-  /* ---------------- tarjetas de la lista de la bandeja ---------------- */
-  /* Una entrega como tarjeta chica con un adelanto de su forma: el ticket de un evento, para quién va un mail, los chips de
-     un reporte, las cifras de una importación o las primeras líneas. op: {titulo, sub, cuando, retrato (elemento), accion,
-     abrir(), aprobar(boton), descartar(boton)}. Una propuesta pendiente trae sus botones para decidir desde la lista. */
-  function tarjetaLista(e, op) {
-    var ac = op.accion, nueva = e.estado === 'sin_revisar';
-    var urgente = e.origen === 'secretaria' && /^Urgente:/.test(e.titulo || '');
-    var cuerpo = [], pie = null, estado = null;
-    if (e.origen === 'propuesta' && ac) {
-      var t = tipo(ac), d = ac.detalle || {};
-      if (t === 'evento') {
-        var ini = fechaEvento(primero(d, ['start', 'startTime', 'when', 'date']));
-        var fin = fechaEvento(primero(d, ['end', 'endTime']));
-        if (ini) {
-          var cuando = ini.dia ? 'todo el día' : horaTxt(ini.d) + (fin && !fin.dia && mismoDia(ini.d, fin.d) ? ' a ' + horaTxt(fin.d) : '');
-          cuerpo.push(h('div.tl-ticket',
-            h('div.tl-dia', h('span.m', ini.d.toLocaleDateString('es', { month: 'short' }).replace('.', '')), h('span.n', String(ini.d.getDate()))),
-            h('div.tl-info', h('b', valorHumano(primero(d, ['summary', 'title'])) || 'Evento'),
-              h('span', [ini.d.toLocaleDateString('es', { weekday: 'long' }), cuando, valorHumano(d.location)].filter(Boolean).join(' · ')))));
-        }
-      } else if (t === 'mail') {
-        cuerpo.push(h('div.tl-mail', App.icono('mail'), h('div', h('b', valorHumano(d.subject) || '(sin asunto)'), h('span', 'Para ' + (valorHumano(d.to) || '…')))));
-      }
-      if (!cuerpo.length && e.resumen) cuerpo.push(h('div.tl-txt', e.resumen));
-      if (ac.estado === 'pendiente' && op.aprobar) {
-        var ok = h('button.btn.chico.primario', { onclick: function (ev) { ev.stopPropagation(); op.aprobar(ok); } }, textoAprobar(ac));
-        var no = h('button.btn.chico.fantasma', { onclick: function (ev) { ev.stopPropagation(); op.descartar(no); } }, 'Descartar');
-        pie = h('div.tl-pie', no, ok);
-      } else {
-        estado = { ejecutando: h('span.insignia.aviso', 'Ejecutando…'), hecha: h('span.insignia.ok', 'Hecha'), error: h('span.insignia.error', 'Con error'), descartada: h('span.insignia', 'Descartada') }[ac.estado] || null;
-      }
-    } else if (e.origen === 'secretaria' && e.adelanto) {
-      var r = parsear(e.adelanto);
-      if (urgente) {
-        var it = r && r.secciones.filter(function (x) { return x.clave === 'saber'; })[0];
-        var x = it && itemSaber(it.items[0] || '');
-        cuerpo.push(h('div.tl-txt', x ? (x.quien + ': ' + x.que.replace(/\*\*/g, '')) : (e.resumen || '')));
-      } else if (r) {
-        if (r.resumen.length) cuerpo.push(h('div.tl-txt', r.resumen.join(' ').replace(/\*\*/g, '')));
-        var cuenta = { wa: 0, mail: 0 }, por = {};
-        r.secciones.forEach(function (s2) { if (s2.clave) por[s2.clave] = s2.items.length; });
-        r.secciones.filter(function (s2) { return s2.clave === 'saber'; }).forEach(function (s2) {
-          s2.items.forEach(function (i) { var y = itemSaber(i); var c = y && claseFuente(y.fuente); if (c === 'wa' || c === 'mail') cuenta[c]++; });
-        });
-        var chips = [];
-        if (r.urgente.length) chips.push(h('span.prop-tag.urg', App.icono('alerta'), 'Urgente'));
-        if (por.hacer) chips.push(h('span.prop-tag', App.icono('flecha'), 'Para hacer · ' + por.hacer));
-        if (cuenta.wa) chips.push(h('span.prop-tag.wa', App.icono('charla'), 'WhatsApp · ' + cuenta.wa));
-        if (cuenta.mail) chips.push(h('span.prop-tag.mail', App.icono('mail'), 'Mails · ' + cuenta.mail));
-        if (por.seguimiento) chips.push(h('span.prop-tag', App.icono('reloj'), 'Seguimiento · ' + por.seguimiento));
-        if (por.agenda) chips.push(h('span.prop-tag.evento', App.icono('calendario'), 'Agenda · ' + por.agenda));
-        if (chips.length) cuerpo.push(h('div.tl-chips', chips));
-      } else if (e.resumen) cuerpo.push(h('div.tl-txt', e.resumen));
-    } else if (e.origen === 'importacion' && e.adelanto) {
-      var im = parsearImportacion(e.adelanto);
-      if (im) {
-        var c2 = im.cifras, cif = function (n, txt) { return h('div', h('b', (n || 0).toLocaleString('es-AR')), h('span', txt)); };
-        cuerpo.push(h('div.tl-cifras', cif(c2.archivos, 'archivos'), cif(c2.temasNuevos, 'temas'), cif(c2.fichasNuevas, 'fichas'), cif(c2.dias, 'días')));
-      } else if (e.resumen) cuerpo.push(h('div.tl-txt', e.resumen));
-    } else if (e.resumen) {
-      cuerpo.push(h('div.tl-txt', e.resumen));
-    }
-    if (e.archivos && e.archivos.length) cuerpo.push(h('div.tl-chips', h('span.prop-tag', App.icono('clip'), e.archivos.length === 1 ? '1 archivo' : e.archivos.length + ' archivos')));
-    /* se resuelve en la misma fila (la Bandeja): «Pedir cambios» y «Listo» */
-    if (!pie && (op.listo || op.cambios)) {
-      var bListo = op.listo ? h('button.btn.chico.primario', { onclick: function (ev) { ev.stopPropagation(); op.listo(bListo); } }, 'Listo') : null;
-      pie = h('div.tl-pie', op.cambios ? h('button.btn.chico', { onclick: function (ev) { ev.stopPropagation(); op.cambios(); } }, 'Pedir cambios') : null, bListo);
-    }
-    if (e.estado === 'cambios') estado = h('span.insignia', 'Reemplazada');
-    return h('div.tl' + (nueva ? '.nueva' : '.leida') + (urgente ? '.urg' : ''), { role: 'button', tabindex: '0', title: 'Abrir', onclick: op.abrir,
-      onkeydown: function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); op.abrir(); } } },
-      h('div.tl-cab', op.retrato, h('div.tl-tit', h('div.t', op.titulo), op.sub ? h('div.s', op.sub) : null), estado, h('span.tl-cuando', op.cuando)),
-      cuerpo, pie);
-  }
-
-  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte, parsear: parsear,
-    itemSaber: itemSaber, tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion, tarjetaLista: tarjetaLista };
+  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte,
+    tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion };
 })();

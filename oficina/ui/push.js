@@ -3,7 +3,7 @@
      suscripción (POST /api/push/suscribir). El aviso lo muestra el service worker (sw.js).
    - En iPhone solo anda con la app agregada a la pantalla de inicio (iOS 16.4+): si no, se explica cómo instalarla.
    - Una tarjeta en Bandeja › Hoy lo ofrece una vez (y la de instalar, si hace falta); se apaga con «Ahora no».
-   - En «Más»: avisos prendidos o apagados, una prueba y un horario de no molestar.
+   - En Ajustes › Avisos (pintar; el menú «Más» la abre con hoja()): conectar o desconectar, una prueba y un horario de no molestar.
    Al tocar un aviso con la app abierta, el service worker le pide ir a esa pantalla.
    En la app de Android (?avisosId=… en la dirección) no se usa Web Push: Chrome no reconoce la app como dueña de la
    dirección de Tailscale y los avisos salían como de Chrome. Se anota el teléfono como `nativo:<id>` y la app los espera
@@ -63,11 +63,8 @@ App.Push = (function () {
   }
   /* el error en pantalla y, en la app de Android, el botón para ir a sus ajustes */
   function mostrarError(caja, x) {
-    App.vaciar(caja);
-    App.add(caja, h('div', x.message || String(x)));
-    if (x.diag) App.add(caja, h('div', { style: { marginTop: '6px', fontSize: '12px', opacity: 0.75, userSelect: 'text', wordBreak: 'break-all' } }, 'Detalle: ' + x.diag));
-    if (x.ajustes) App.add(caja, h('div', { style: { marginTop: '8px' } },
-      h('button.btn.chico', { onclick: function () { location.href = URL_AJUSTES; } }, App.icono('campana'), 'Abrir ajustes de avisos')));
+    App.add(App.vaciar(caja), App.avisoCaja('error', [h('p', x.message || String(x)), x.diag ? h('p.push-diag', 'Detalle: ' + x.diag) : null],
+      { acciones: x.ajustes ? [h('button.btn.chico', { type: 'button', onclick: function () { location.href = URL_AJUSTES; } }, 'Abrir ajustes de avisos')] : null }));
   }
 
   function registro() {
@@ -164,64 +161,87 @@ App.Push = (function () {
     }).then(estado);
   }
 
-  /* ---------------- hoja «Avisos en este teléfono» ---------------- */
-  function hoja() {
-    var hj = App.hoja({ titulo: 'Avisos en este teléfono', ancho: 460 });
-    function pintar(e) {
-      var c = App.vaciar(hj.cuerpo), err = h('div.error-txt');
+  /* ---------------- Ajustes › Avisos (los de este teléfono) ----------------
+     Una conexión como las demás: la fila con su estado («Sin conectar», «Conectando», «Conectado» o el error), «Conectar» a
+     la vista y en «⋯» Probar (manda uno de prueba) y Desconectar; abajo, el horario de no molestar. Se guarda solo. */
+  function pintar(crear) {
+    var hj = crear({ titulo: 'Avisos', ancho: 460 });
+    var A = App.Ajustes;
+    var err = h('div');
+    function poner(e, prendiendo) {
+      var c = App.vaciar(hj.cuerpo);
       if (!e.soportado) {
-        App.add(c, faltaInstalar() ? instrucciones() : h('p', 'Este navegador no puede recibir avisos. Probá con la app instalada (Chrome en Android, o agregada a inicio en iPhone).'));
+        App.add(c, faltaInstalar() ? instrucciones()
+          : App.vacio('campana', 'Este navegador no puede recibir avisos', 'Probá con la app instalada (Chrome en Android, o agregada a inicio en iPhone).'));
         return;
       }
-      var llave = App.elegir({ forma: 'interruptor', etiqueta: 'Avisos', valor: !!e.suscripto,
-        opciones: [{ valor: true, titulo: 'Prendidos' }, { valor: false, titulo: 'Apagados' }],
-        alCambiar: function (v) {
-          err.textContent = '';
-          espera.textContent = v ? 'Prendiendo los avisos…' : 'Apagando…';
-          (v ? activar() : desactivar()).then(pintar).catch(function (x) { espera.textContent = ''; mostrarError(err, x); llave.poner(!v); });
-        } });
-      var espera = h('p.ayuda');
-      App.add(c,
-        h('p.ayuda', { style: { marginTop: 0 } }, 'Te aviso cuando algo te espera: un permiso, una pregunta, te toca en un flujo o hay algo para revisar. ' +
-          'Llegan desde la compu de la oficina: si está apagada o dormida, no hay avisos.' +
-          (e.app ? ' Mientras estén prendidos, Android muestra un aviso fijo de una línea («Conectada a la oficina»): lo podés silenciar desde el mismo aviso.' : '')),
-        App.ajuste('Avisos', null, llave), espera, err);
-      if (!e.suscripto) return;
-      var sil = !!e.silencio, desde = (e.silencio && e.silencio.desde) || '23:00', hasta = (e.silencio && e.silencio.hasta) || '08:00';
-      var horas = function (v, alCambiar) {
-        var s = h('select.campo', { style: { width: 'auto' }, onchange: function () { alCambiar(s.value); } });
-        for (var i = 0; i < 24; i++) { var t = (i < 10 ? '0' : '') + i + ':00'; s.appendChild(h('option', { value: t, selected: t === v }, App.hora(t))); }
-        return s;
+      function cambiar(v) {
+        App.vaciar(err);
+        poner(e, v ? 'Prendiendo los avisos…' : 'Apagando…');
+        (v ? activar() : desactivar()).then(function (e2) {
+          poner(e2);
+          if (v) App.guardado('Avisos prendidos. Te mandé uno de prueba.');
+          else App.guardado('Avisos apagados en este teléfono.', function () { cambiar(true); });
+        }).catch(function (x) { poner(e); mostrarError(err, x); });
+      }
+      var probar = function () {
+        api().post('/api/push/probar', { endpoint: e.endpoint }).then(function () { App.guardado('Te mandé un aviso de prueba.'); }).catch(function (x) { mostrarError(err, x); });
       };
-      var guardar = function () {
-        api().put('/api/push/silencio', sil ? { endpoint: e.endpoint, desde: desde, hasta: hasta } : { endpoint: e.endpoint, desde: null })
-          .then(function () { App.guardado(sil ? 'No molestar de ' + App.hora(desde) + ' a ' + App.hora(hasta) + '.' : 'Sin horario de no molestar.'); })
-          .catch(function (x) { err.textContent = x.message; });
-      };
-      var rango = h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px' } },
-        'de', horas(desde, function (v) { desde = v; guardar(); }), 'a', horas(hasta, function (v) { hasta = v; guardar(); }));
-      rango.classList.toggle('oculto', !sil);
-      App.add(c,
-        App.ajuste('No molestar', 'En ese horario no llegan avisos (lo pendiente sigue en la Bandeja).',
-          App.elegir({ forma: 'interruptor', etiqueta: 'No molestar', valor: sil, opciones: [{ valor: true, titulo: 'Sí' }, { valor: false, titulo: 'No' }],
-            alCambiar: function (v) { sil = v; rango.classList.toggle('oculto', !v); guardar(); } })),
-        rango,
+      var op = { icono: 'campana', tono: 'aviso', titulo: 'Avisos en este teléfono' };
+      if (prendiendo) { op.estado = 'conectando'; op.sub = prendiendo; }
+      else if (e.suscripto) { op.estado = 'conectado'; op.sub = e.silencio ? 'No molestar de ' + App.hora(e.silencio.desde) + ' a ' + App.hora(e.silencio.hasta) : 'Te aviso cuando algo te espera';
+        op.mas = [{ texto: 'Probar', icono: 'campana', nota: 'manda uno de prueba', accion: probar }, '-', { texto: 'Desconectar', icono: 'cerrar', nota: 'se puede volver a conectar', accion: function () { cambiar(false); } }]; }
+      else if (e.permiso === 'denied') { op.estado = 'error'; op.textoEstado = 'Bloqueados'; op.sub = 'El teléfono no da permiso para avisos'; op.principal = A.boton('Conectar', function () { cambiar(true); }, true); }
+      else { op.estado = 'sin'; op.sub = 'Te aviso cuando algo te espera'; op.principal = A.boton('Conectar', function () { cambiar(true); }, true); }
+      App.add(c, A.bloques([
+        h('div.aj-grupo', App.caja(A.conexion(op)),
+          h('div.ayuda', 'Un permiso, una pregunta, te toca en un flujo o hay algo para revisar: eso suena enseguida. Lo que no es urgente llega junto, cuando la actividad se calma. Llegan desde la compu de la oficina: si está apagada o dormida, no hay avisos.' +
+            (e.app ? ' Mientras estén prendidos, Android muestra un aviso fijo de una línea («Conectada a la oficina»): lo podés silenciar desde el mismo aviso.' : ''))),
+        err,
+        e.suscripto && !prendiendo ? noMolestar(e) : null,
         /* en la app de Android cada clase de aviso va en su canal (AvisosNativos.kt): se silencian o apagan en los ajustes del teléfono */
-        e.app ? App.ajuste('Qué avisos suenan', 'Te necesitan, Entregas, Respuestas y Avance (tareas terminadas, sin sonido): cada uno se silencia o se apaga aparte.',
-          h('button.btn.chico', { onclick: function () { location.href = URL_AJUSTES; } }, 'Elegir')) : null,
-        h('div', { style: { marginTop: '14px' } }, h('button.btn.chico', { onclick: function () {
-          api().post('/api/push/probar', { endpoint: e.endpoint }).then(function () { App.aviso('Te mandé un aviso de prueba.'); }).catch(function (x) { err.textContent = x.message; });
-        } }, App.icono('campana'), 'Mandar uno de prueba')));
+        e.suscripto && !prendiendo && e.app ? A.grupo(null, [App.ajuste('Qué avisos suenan', 'Te necesitan, Entregas, Respuestas y Avance (tareas terminadas, sin sonido): cada uno se silencia o se apaga aparte.',
+          A.boton('Elegir', function () { location.href = URL_AJUSTES; }))]) : null]));
+    }
+    /* el horario de no molestar: un interruptor y, prendido, desde y hasta (24 horas: un desplegable) */
+    function noMolestar(e) {
+      var sil = !!e.silencio, desde = (e.silencio && e.silencio.desde) || '23:00', hasta = (e.silencio && e.silencio.hasta) || '08:00';
+      var A = App.Ajustes;
+      var horas = []; for (var i = 0; i < 24; i++) { var t = (i < 10 ? '0' : '') + i + ':00'; horas.push({ valor: t, titulo: App.hora(t) }); }
+      var guardar = function (antes) {
+        api().put('/api/push/silencio', sil ? { endpoint: e.endpoint, desde: desde, hasta: hasta } : { endpoint: e.endpoint, desde: null })
+          .then(function () {
+            e.silencio = sil ? { desde: desde, hasta: hasta } : null;
+            App.guardado(sil ? 'No molestar de ' + App.hora(desde) + ' a ' + App.hora(hasta) + '.' : 'Sin horario de no molestar.', antes ? function () {
+              sil = antes.sil; desde = antes.desde; hasta = antes.hasta; e.silencio = sil ? { desde: desde, hasta: hasta } : null; poner(e); guardar(null);
+            } : null);
+          })
+          .catch(function (x) { App.fallo(x); });
+      };
+      var estado = function () { return { sil: sil, desde: desde, hasta: hasta }; };
+      return A.grupo(null, [
+        App.ajuste('No molestar', null, App.interruptor(sil, function (v) {
+          var a = estado(); sil = v; e.silencio = v ? { desde: desde, hasta: hasta } : null; poner(e); guardar(a);
+        }, 'No molestar')),
+        sil ? App.ajuste('Desde', null, A.desplegable({ etiqueta: 'Desde', valor: desde, opciones: horas, alCambiar: function (v) { var a = estado(); desde = v; guardar(a); } })) : null,
+        sil ? App.ajuste('Hasta', null, A.desplegable({ etiqueta: 'Hasta', valor: hasta, opciones: horas, alCambiar: function (v) { var a = estado(); hasta = v; guardar(a); } })) : null],
+        'En ese horario no llegan avisos (lo pendiente sigue en la Bandeja).');
     }
     App.add(hj.cuerpo, App.cargando('Revisando…'));
-    estado().then(pintar);
+    estado().then(function (e) { poner(e); });
   }
+  /* «Avisos en este teléfono» ya no es una hoja suelta: es la sección «Avisos» de Ajustes (el menú «Más» y la tarjeta
+     de la Bandeja llegan acá) */
+  function hoja() { if (App.Ajustes) App.Ajustes.abrir('avisos'); }
+  /* ¿se pueden recibir avisos acá? (la oficina en el celular o la app de Android; no la app de escritorio) */
+  function disponible() { return !(App.nativo && App.nativo.hay && !modoApp) && !!(App.movil || modoApp); }
+  function nota() { return !soportado() ? (faltaInstalar() ? 'instalá la app' : 'no disponible') : cache && cache.suscripto ? 'Conectado' : ''; }
 
   function instrucciones() {
     return h('div.push-instalar',
       h('b', 'Agregá la Oficina a la pantalla de inicio'),
       h('p', esIOS ? 'En iPhone los avisos solo llegan a la app instalada.' : 'Así se abre como una app y puede avisarte.'),
-      h('ol',
+      h('ol.aj-pasos',
         h('li', esIOS ? 'Tocá Compartir (el cuadrado con la flecha) en Safari.' : 'Tocá el menú ⋮ de Chrome.'),
         h('li', esIOS ? 'Elegí «Agregar a inicio».' : 'Elegí «Instalar app» o «Agregar a la pantalla principal».'),
         h('li', 'Abrila desde el ícono y prendé los avisos.')));
@@ -230,8 +250,7 @@ App.Push = (function () {
   /* para el menú «Más» del modo celular */
   function itemMenu() {
     if (App.nativo && App.nativo.hay && !modoApp) return null;
-    var nota = !soportado() ? (faltaInstalar() ? 'instalá la app' : 'no disponible') : cache && cache.suscripto ? 'Prendidos' : 'Apagados';
-    return { texto: 'Avisos en este teléfono', icono: 'campana', nota: nota, accion: hoja };
+    return { texto: 'Avisos en este teléfono', icono: 'campana', nota: nota() || 'Sin conectar', accion: hoja };
   }
 
   /* tarjeta para Bandeja › Hoy (una vez): instalar, o prender los avisos */
@@ -246,9 +265,9 @@ App.Push = (function () {
     }
     if (!soportado() || descartado('ofrecer') || (cache && cache.suscripto) || (!modoApp && Notification.permission === 'denied')) return null;
     if (!cache) { estado().then(function (e) { if (!e.suscripto && alCambiar) alCambiar(); }); return null; }
-    var err = h('div.error-txt');
+    var err = h('div');
     var t2 = h('div.push-tarjeta',
-      h('div', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start' } }, App.icono('campana'),
+      h('div.push-tarjeta-cab', App.icono('campana'),
         h('div', h('b', '¿Te aviso en este teléfono?'), h('p', 'Cuando un agente te pida permiso, te pregunte algo o te deje algo para revisar.'))),
       err,
       h('div.acciones',
@@ -257,7 +276,7 @@ App.Push = (function () {
           var b = this;
           err.textContent = '';
           b.disabled = true; b.textContent = 'Prendiendo…';
-          activar().then(function () { t2.remove(); App.aviso('Avisos prendidos.'); })
+          activar().then(function () { t2.remove(); App.guardado('Avisos prendidos.'); })
             .catch(function (x) { mostrarError(err, x); b.disabled = false; b.textContent = 'Prender avisos'; });
         } }, 'Prender avisos')));
     return t2;
@@ -273,5 +292,6 @@ App.Push = (function () {
   }
   if (App.movil && soportado()) setTimeout(estado, 0);
 
-  return { soportado: soportado, estado: estado, activar: activar, desactivar: desactivar, hoja: hoja, itemMenu: itemMenu, tarjeta: tarjeta };
+  return { estado: estado, hoja: hoja, itemMenu: itemMenu, tarjeta: tarjeta,
+    pintar: pintar, disponible: disponible, nota: nota };
 })();
