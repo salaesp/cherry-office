@@ -384,7 +384,7 @@
 .ft-cuando .grupo-form-caja, .ft-cuando { margin-bottom: 0; }
 .ft-cuando-campo { margin-bottom: 12px; }
 .ft-dias { gap: 4px; flex-wrap: nowrap; }
-.ft-dias .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-dias .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
 .ft-zona-link .enlace { color: var(--suave); }
 /* «Más opciones»: una fila de caja agrupada que se despliega en el lugar */
 .ft-mas { margin-bottom: 8px; }
@@ -408,7 +408,8 @@
   .ft-cuando .gf-fila { min-height: 42px; padding: 4px 10px 4px 12px; gap: 8px; }
   .ft-cuando .gf-etq { min-width: 52px; }
   .ft-dias { gap: 3px; }
-  .ft-dias .chip { width: 30px; height: 30px; }
+  /* el celular sube los chips a 34px de alto mínimo: los círculos van parejos (ancho = alto) para no quedar ovalados */
+  .ft-dias .chip { width: 32px; height: 32px; }
   .ft-cuando .elegir-segmento { flex: 1; max-width: 230px; }
   .ft-cuando .seg-op { flex: 1; }
 }
@@ -495,7 +496,8 @@
 }
 /* días del mes (1…31): círculos chicos que se acomodan en filas */
 .ft-dias-mes { gap: 4px; flex-wrap: wrap; max-width: 260px; }
-.ft-dias-mes .chip { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-dias-mes .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+@media (max-width: 720px) { .ft-dias-mes .chip { width: 32px; height: 32px; } }
 .ft-meses { gap: 4px; flex-wrap: wrap; max-width: 260px; }
 .ft-meses .chip { height: 28px; padding: 0 9px; font-size: 12px; }
 /* la hora de la hoja de tarea es un App.campoHora: mismo relleno que la fecha */
