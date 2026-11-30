@@ -72,6 +72,7 @@ App.Paleta = (function () {
      ['Siguiente aviso pendiente', 'campana', '', 'siguiente aviso pendiente', function () { if (App.Avisos) App.Avisos.siguiente(); }],
      ['Revisar la próxima entrega', 'parte', '', 'revisar proxima entrega', function () { if (!App.Entregables.siguiente()) App.aviso('No tenés entregas sin revisar.'); }],
      ['Exportar oficina', 'subir', '', 'exportar oficina', function () { App.exportarOficina(); }],
+     ['Mudanza a otra compu', 'subir', '', 'mudanza migrar otra compu computadora', function () { App.exportarMudanza(); }],
      ['Ver toda la oficina', 'edificio', '', 'ver toda encuadrar oficina', function () { App.Oficina.encuadrar(); }]].forEach(function (x) {
       ag('Acciones', 'Acción', x[1], x[0], x[2], x[0] + ' ' + x[3], x[4]);
     });

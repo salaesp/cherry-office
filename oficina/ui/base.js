@@ -54,10 +54,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     /* número en el ícono del Dock o de la barra de tareas (avisos pendientes); 0 lo saca */
     insignia: function (n) { if (puente) puente.postMessage({ accion: 'insignia', n: n | 0 }); },
     /* selector de un .zip (importar una oficina); undefined si no hay app nativa o falla, null si se cancela */
-    elegirArchivo: function (titulo) {
+    elegirArchivo: function (titulo, tipo) {
       if (!puente) return Promise.resolve(undefined);
       try {
-        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo }))
+        return Promise.resolve(puente.postMessage({ accion: 'elegirArchivo', titulo: titulo, tipo: tipo || undefined }))
           .then(function (r) { return typeof r === 'string' && r ? r : null; });
       } catch (e) { return Promise.resolve(undefined); }
     },
@@ -898,6 +898,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     revisada: { palabra: 'Revisada', tono: 'ok' },
     en_pausa: { palabra: 'En pausa', tono: '' },
     cancelada: { palabra: 'Cancelada', tono: '' },
+    cortada: { palabra: 'Se cortó', tono: '' },   // un paso de un flujo o de una cadena la cortó (resultado_paso)
     saltado: { palabra: 'Saltado', tono: '' },
     por_empezar: { palabra: 'Por empezar', tono: '' },
     borrador: { palabra: 'Borrador', tono: '' },
@@ -910,7 +911,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     te_toca: 'te_espera', esperando_tu_respuesta: 'te_espera', sin_revisar: 'te_espera', pendiente: 'te_espera', esperando_persona: 'te_espera', esperando_permiso: 'te_espera',
     con_error: 'fallo', trabada: 'fallo', se_trabo: 'fallo', error: 'fallo', fallida: 'fallo', fallido: 'fallo',
     termino: 'listo', hecha: 'listo', hecho: 'listo', creada: 'listo', terminada: 'listo', ok: 'listo',
-    pausada: 'en_pausa', pausa: 'en_pausa', cancelado: 'cancelada', saltada: 'saltado', cambios: 'reemplazada'
+    pausada: 'en_pausa', pausa: 'en_pausa', cancelado: 'cancelada', se_corto: 'cortada', cortado: 'cortada', saltada: 'saltado', cambios: 'reemplazada'
   };
   function claveEstado(c) {
     var k = String(c || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');

@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { sanear } from './consultas.js'
-import { corridasAbiertas, resumenPaso as resumenPasoDe, type Corrida, type CorridasStore, type PasoCorrida } from './corridas-store.js'
+import { corridasAbiertas, resumenPaso as resumenPasoDe, type Corrida, type CorridasStore, type PasoCorrida, type ResultadoPaso } from './corridas-store.js'
 import type { Entrega } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import { decodificarFlujo, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
@@ -39,6 +39,13 @@ export const FlujoTexto = {
     if (def.recibe) sis += `\n\nLo que recibís: ${def.recibe}`
     if (def.entrega !== '') sis += `\n\nLo que tenés que entregar: ${def.entrega}`
     sis += `\n\nDejá lo que entregues en archivos/entregables/${this.carpetaEntrega(p)}/.`
+    const ultimo = p.paso >= flujo.pasos.length - 1
+    if (!ultimo || p.paso > 0) {
+      sis += '\n\nCuando entregás, la corrida sigue sola con el paso que viene. Solo si hace falta otra cosa, llamá a resultado_paso antes de entregar:'
+      if (!ultimo) sis += '\n- «cortar»: con lo que viste no tiene sentido seguir (no conviene, no se puede o no suma). La corrida termina acá y los pasos que faltan no se hacen.'
+      if (p.paso > 0) sis += '\n- «devolver»: lo que recibiste de un paso anterior no alcanza para hacer el tuyo. Ese paso se rehace con tu nota y después vuelve a vos.'
+      sis += '\nEn los dos casos entregá igual lo que tengas, con el motivo bien claro: lo lee la persona.'
+    }
     let s = `Paso ${p.paso + 1}: ${def.nombre}.`
     if (def.consigna) s += `\n\nConsigna del paso:\n${def.consigna}`
     if (corrida.contexto !== '') s += `\n\nContexto de la corrida:\n${corrida.contexto}`
@@ -81,6 +88,10 @@ export class MotorFlujos {
   static readonly maxNombreArchivo = 120
   /** Una ejecución que terminó bien y no dejó entrega después de esto se da por perdida (segundos). */
   static readonly graciaEntrega = 120
+  /** Veces que un paso se puede rehacer porque un paso posterior lo devolvió. */
+  static readonly maxDevoluciones = 2
+  static readonly minMotivo = 15
+  static readonly maxMotivo = 600
 
   private readonly automatico: boolean
   private readonly intervalo: number
@@ -332,7 +343,7 @@ export class MotorFlujos {
         this.cambio(oficina, c.id)
       } else {
         this.store.pasoActualizar(p.id, { estado: 'listo', ejecucion, entrega: e.id, fin: ahoraSeg(), sumarCosto: e.costo })
-        await this.avanzar(oficina, c.id, c.paso + 1)
+        await this.cerrarPaso(c, p)
       }
     } finally {
       this.lanzando.delete(-p0.id)
@@ -351,10 +362,73 @@ export class MotorFlujos {
       const p = this.store.pasoBuscar(p0.corrida, p0.paso, p0.intento)
       if (!p || p.estado !== 'esperando_aprobacion' || p.entrega !== e.id) return
       this.store.pasoActualizar(p.id, { estado: 'listo', fin: ahoraSeg() })
-      await this.avanzar(act.carpeta, c.id, c.paso + 1)
+      await this.cerrarPaso(c, p)
     } finally {
       this.lanzando.delete(-p0.id)
     }
+  }
+
+  // MARK: resultado de un paso (cortar o devolver)
+
+  /** Un paso de un agente quedó listo: la corrida sigue, salvo que el agente haya pedido cortarla o devolverla (`resultado_paso`). */
+  private async cerrarPaso(c: Corrida, p: PasoCorrida) {
+    const r = p.resultado
+    const def = r ? defDeCorrida(c) : undefined
+    if (r && def && this.resultadoValido(c, def, p, r) === undefined) {
+      if (r.tipo === 'cortar') { this.cortar(c, def, p, r.motivo); return }
+      const de = def.pasos[p.paso]!
+      this.s.log.info(`flujo ${c.flujo} corrida=${c.id} paso=${p.paso} devuelve a paso=${r.a}`)
+      this.crearPaso(c, def, r.a, false, `Te lo devolvió el paso «${de.nombre}» (${p.paso + 1}): ${r.motivo}`)
+      await this.lanzarPendientes(c.oficina)
+      return
+    }
+    await this.avanzar(c.oficina, c.id, c.paso + 1)
+  }
+
+  /** Por qué ese resultado no vale para ese paso (undefined = vale). */
+  private resultadoValido(c: Corrida, def: FlujoDef, p: PasoCorrida, r: ResultadoPaso): string | undefined {
+    if (r.tipo === 'cortar') return p.paso >= def.pasos.length - 1 ? 'Es el último paso: no hay nada que cortar. Entregá y contá el motivo.' : undefined
+    if (r.a >= p.paso) return 'Solo se puede devolver a un paso anterior al tuyo.'
+    const vueltas = this.store.pasosDe(c.id).filter((x) => x.paso === r.a).length
+    if (vueltas > MotorFlujos.maxDevoluciones) return `Ese paso ya se rehízo ${MotorFlujos.maxDevoluciones} veces: entregá con lo que hay o cortá la corrida.`
+    return undefined
+  }
+
+  /** La corrida termina en este paso porque su agente lo decidió: no es un error ni sigue con el flujo `siguiente`. */
+  private cortar(c: Corrida, def: FlujoDef, p: PasoCorrida, motivo: string) {
+    this.store.corridaActualizar(c.oficina, c.id, { estado: 'cortada', terminada: ahoraSeg() })
+    this.cambio(c.oficina, c.id)
+    const paso = def.pasos[p.paso]!
+    const av = this.s.avisos.crear({ oficina: c.oficina, tipo: 'flujo', texto: `«${c.nombre}» se cortó en «${paso.nombre}»: ${prefijo(motivo, 200)}`, ref: String(c.id) })
+    if (av) this.s.avisos.emitir(av, def.nombre)
+    this.s.log.info(`flujo ${c.flujo} corrida=${c.id} cortada en paso=${p.paso}`)
+  }
+
+  /** `resultado_paso` del agente que está corriendo un paso (`tarea` = id de tarea de su ejecución). Queda anotado en el paso
+   *  y se aplica cuando entrega (y, si el paso pide aprobación, cuando la persona aprueba). Devuelve el error o lo que va a pasar. */
+  resultadoPaso(oficina: string, tarea: string, r: { tipo: string; motivo: string; paso?: number }): { error: string } | { aviso: string } {
+    const d = Programador.deFlujo(tarea)
+    const c = d && this.store.corrida(oficina, d[0])
+    const p = d && this.store.pasoBuscar(d[0], d[1], d[2])
+    const def = c ? defDeCorrida(c) : undefined
+    if (!c || !p || !def || !corridasAbiertas.includes(c.estado) || p.estado !== 'corriendo') return { error: 'No estás en un paso de un flujo en marcha.' }
+    const motivo = r.motivo.trim()
+    if (largo(motivo) < MotorFlujos.minMotivo) return { error: `Falta «motivo»: por qué, en una o dos oraciones (lo lee la persona).` }
+    let res: ResultadoPaso
+    if (r.tipo === 'cortar') res = { tipo: 'cortar', motivo: prefijo(motivo, MotorFlujos.maxMotivo) }
+    else if (r.tipo === 'devolver') {
+      // el agente cuenta los pasos desde 1, como se los muestra la consigna
+      const a = r.paso === undefined ? p.paso - 1 : r.paso - 1
+      if (!Number.isInteger(a) || a < 0) return { error: '«paso» tiene que ser el número de un paso anterior.' }
+      res = { tipo: 'devolver', motivo: prefijo(motivo, MotorFlujos.maxMotivo), a }
+    } else return { error: '«resultado» tiene que ser "cortar" o "devolver".' }
+    const error = this.resultadoValido(c, def, p, res)
+    if (error !== undefined) return { error }
+    this.store.pasoActualizar(p.id, { resultado: res })
+    const aprueba = def.pasos[p.paso]!.aprobacion ? ' cuando la persona apruebe tu entrega' : ' cuando entregues'
+    return { aviso: res.tipo === 'cortar'
+      ? `Anotado: la corrida se corta acá${aprueba}. Entregá igual tu conclusión, con el motivo.`
+      : `Anotado: el paso ${res.a + 1} («${def.pasos[res.a]!.nombre}») se rehace con tu nota${aprueba}, y después vuelve a vos. Entregá igual lo que tengas.` }
   }
 
   alTerminar(ej: Ejecucion) {

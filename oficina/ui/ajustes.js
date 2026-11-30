@@ -860,7 +860,8 @@ App.Ajustes = (function () {
       return App.ajuste(titulo, bajada, h('button.btn.chico' + (peligro ? '.peligro' : ''), { type: 'button', onclick: accion }, boton));
     }
     App.add(hj.cuerpo,
-      grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartirla o pasarla a otra compu.', 'Exportar…', function () { App.exportarOficina(); })]),
+      grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartir esta oficina.', 'Exportar…', function () { App.exportarOficina(); }),
+        fila('Mudanza a otra compu', 'Todas tus oficinas, conversaciones y ajustes, con contraseña.', 'Armar…', function () { App.exportarMudanza(); })]),
       grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer.'));
   }
 

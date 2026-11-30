@@ -77,7 +77,9 @@ describe('Flujos: motor, corridas y API', () => {
     // en qué paso está y dónde dejar la entrega van como mensaje de sistema, no en la charla
     const sis0 = sistemas(f)[0]!
     expect(sis0).toContain('Paso 1 de 3: Diseño')
-    expect(sis0.endsWith('Dejá lo que entregues en archivos/entregables/sofia/.')).toBe(true)
+    expect(sis0).toContain('Dejá lo que entregues en archivos/entregables/sofia/.')
+    // el primer paso puede cortar la corrida, pero no tiene a quién devolverle
+    expect(sis0.includes('resultado_paso') && sis0.includes('«cortar»') && !sis0.includes('«devolver»')).toBe(true)
     expect(consigna).not.toContain('Dejá lo que entregues')
     // la entrega aparece al filtrar las corridas por entrega
     const porEntrega = lista((await f.get('/api/flujos/corridas', { entrega: String(a1) })).obj.corridas)

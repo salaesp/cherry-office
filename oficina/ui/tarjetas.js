@@ -166,26 +166,35 @@ App.Tarjetas = (function () {
 
   /* un flujo que arrancó el agente: propuesta, ventana para deshacer o programado, después sigue la corrida (en qué paso
      va) y, cuando te espera, se aprueba, se piden cambios o se da por hecho el paso tuyo ahí mismo */
-  var EST_FLUJO = { propuesta: 'te_espera', esperando: '', programada: 'Programado', en_curso: 'trabajando', te_espera: 'te_espera', hecha: 'listo', trabada: 'fallo', cancelada: 'cancelada', fallida: 'fallo' };
+  var EST_FLUJO = { propuesta: 'te_espera', esperando: '', programada: 'Programado', en_curso: 'trabajando', te_espera: 'te_espera', hecha: 'listo', trabada: 'fallo', cancelada: 'cancelada', fallida: 'fallo', cortada: 'cortada' };
+  /* quién hace un paso de una cadena («vos» si es de la persona) */
+  function quienPaso(id) { return id === 'persona' ? 'vos' : nombre(id); }
   function flujo(t, op) {
     op = op || {};
     var de = nombre(t.agente), fl = t.flujoNombre || t.flujo;
     var cab = op.enBandeja ? (t.estado === 'propuesta' ? de + ' te propone arrancar ' + fl : 'Flujo ' + fl + ' · lo arrancó ' + de)
       : t.estado === 'propuesta' ? '¿Arranco ' + fl + '?' : t.estado === 'cancelada' && !t.corrida ? 'No arrancó ' + fl : 'Flujo ' + fl;
+    /* una cadena de una vez no es un flujo de la oficina: se presenta como lo que es */
+    if (t.cadena) cab = op.enBandeja ? (t.estado === 'propuesta' ? de + ' te propone una cadena' : 'Cadena · la armó ' + de)
+      : t.estado === 'propuesta' ? '¿Arranco esta cadena?' : t.estado === 'cancelada' && !t.corrida ? 'No arrancó la cadena' : 'Cadena de una vez';
     var estado = t.estado === 'esperando' ? h('span', { 'data-empieza': t.empieza || 0 }, 'Empieza en…') : EST_FLUJO[t.estado] || t.estado;
     var cuerpo = [h('div.tj-tit', t.nombre)];
     if (t.por_que && (t.estado === 'propuesta' || t.estado === 'esperando')) cuerpo.push(h('div.tj-nota', t.por_que));
     /* los pasos, con el actual marcado */
     if (t.pasos && t.pasos.length) {
       cuerpo.push(h('div.tj-pasos', t.pasos.map(function (p, i) {
-        var cls = typeof t.paso !== 'number' ? '' : i < t.paso || t.estado === 'hecha' ? '.hecho' : i === t.paso ? '.actual' : '';
-        return h('span.tj-paso' + cls, p);
+        var cortada = t.estado === 'cortada';
+        var cls = typeof t.paso !== 'number' ? '' : i < t.paso || t.estado === 'hecha' || (cortada && i === t.paso) ? '.hecho' : cortada ? '.salteado' : i === t.paso ? '.actual' : '';
+        /* en una cadena no hay un flujo conocido detrás: cada paso dice quién lo hace */
+        var q = t.cadena && t.quienes && t.quienes[i] ? ' · ' + quienPaso(t.quienes[i]) : '';
+        return h('span.tj-paso' + cls, p + q);
       })));
     }
     if (t.estado === 'te_espera') cuerpo.push(h('div.tj-nota', t.espera === 'aprobacion' ? (nombre(t.quien) + ' terminó «' + t.pasoNombre + '»: falta tu aprobación.') : 'Te toca: ' + t.pasoNombre + '.'));
     else if (t.estado === 'en_curso' && t.pasoNombre) cuerpo.push(h('div.tj-nota', 'Ahora: ' + t.pasoNombre + (t.quien ? ' (' + nombre(t.quien) + ')' : '') + '.'));
     if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + fecha(t.cuando) + '.'));
     if ((t.estado === 'trabada' || t.estado === 'fallida') && t.error) cuerpo.push(h('div.tj-nota.error', t.error));
+    if (t.estado === 'cortada') cuerpo.push(h('div.tj-nota', (t.quien ? quienPaso(t.quien) : 'Alguien') + ' cortó en «' + (t.pasoNombre || '') + '»' + (t.motivo ? ': ' + t.motivo : '.')));
     var datos = t.datos && typeof t.datos === 'object' ? Object.keys(t.datos) : [];
     cuerpo.push(h('details.tj-consigna', h('summary', 'Con qué arranca'), h('div', (t.contexto || '') + (datos.length ? '\n\n' + datos.map(function (k) { return k + ': ' + t.datos[k]; }).join('\n') : ''))));
     var cmp = compartido(t); if (cmp) cuerpo.push(cmp);

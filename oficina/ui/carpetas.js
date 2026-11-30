@@ -29,6 +29,14 @@
     return /^(csv|tsv|xlsx?|ods)$/.test(e) ? 'planilla' : /^(png|jpe?g|gif|webp|svg|heic)$/.test(e) ? 'camara' : e === 'zip' ? 'bajar' : 'libro';
   }
 
+  /* un archivo de mudanza (.oficina-mudanza) */
+  App.elegirMudanza = function (titulo) {
+    if (App.nativo.hay) {
+      return App.nativo.elegirArchivo(titulo, 'mudanza').then(function (r) { return r === undefined ? explorador(titulo, { zip: true, mudanza: true }) : r; });
+    }
+    return explorador(titulo, { zip: true, mudanza: true });
+  };
+
   function explorador(titulo, op) {
     return new Promise(function (resolver) {
       var elegida = null, actual = null;
@@ -41,7 +49,7 @@
 
       function ir(r) {
         App.vaciar(carpetas).appendChild(App.cargando('Trayendo las carpetas…'));
-        api.get('/api/fs/carpetas', { ruta: r || '', archivos: op.zip ? 'zip' : '' }).then(function (d) {
+        api.get('/api/fs/carpetas', { ruta: r || '', archivos: op.mudanza ? 'mudanza' : op.zip ? 'zip' : '' }).then(function (d) {
           actual = d.ruta;
           if (btn) {
             btn.disabled = false;
@@ -60,7 +68,7 @@
           var lista = (d.carpetas || []).slice();
           if (op.oficinas) lista.sort(function (a, b) { return (b.esOficina ? 1 : 0) - (a.esOficina ? 1 : 0); });
           var zips = op.zip ? (d.archivos || []) : [];
-          if (!lista.length && !zips.length) { carpetas.appendChild(App.vacio('carpeta', op.zip ? 'No hay carpetas ni archivos .zip acá' : 'No hay carpetas acá')); return; }
+          if (!lista.length && !zips.length) { carpetas.appendChild(App.vacio('carpeta', op.mudanza ? 'No hay carpetas ni archivos de mudanza acá' : op.zip ? 'No hay carpetas ni archivos .zip acá' : 'No hay carpetas acá')); return; }
           carpetas.appendChild(App.caja(lista.map(function (c) {
             var abreOficina = op.oficinas && c.esOficina;
             return App.fila({ marca: c.esOficina ? 'edificio' : 'carpeta', tono: c.esOficina ? 'ok' : null, titulo: c.nombre, title: c.ruta,

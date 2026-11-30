@@ -20,6 +20,8 @@ App.Flujos = (function () {
      único distinto: un paso «pendiente» todavía no empezó (no te espera a vos) */
   var ESTADO_PASO = { pendiente: 'por_empezar' };
   function palabraPaso(e) { return App.estado.de(ESTADO_PASO[e] || e).palabra; }
+  /* terminó, la cancelaste o un paso la cortó: ya no se mueve */
+  function estaCerrada(c) { return c.estado === 'terminada' || c.estado === 'cancelada' || c.estado === 'cortada'; }
 
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'flujos'; }
   function oficina() { return App.E.oficina || { agentes: [] }; }
@@ -109,8 +111,8 @@ App.Flujos = (function () {
 
   /* una corrida: quién la tiene (o el ícono si ya cerró) · nombre · «flujo · paso · quién · cuándo» · estado */
   function fila(c) {
-    var cerrada = c.estado === 'terminada' || c.estado === 'cancelada';
-    var paso = cerrada ? (c.estado === 'terminada' ? 'Completo' : 'Cancelada') : (c.pasoNombre || 'Paso ' + ((c.paso | 0) + 1)) + (c.total ? ' (' + ((c.paso | 0) + 1) + ' de ' + c.total + ')' : '');
+    var cerrada = estaCerrada(c);
+    var paso = cerrada ? (c.estado === 'terminada' ? 'Completo' : c.estado === 'cortada' ? 'Hasta «' + (c.pasoNombre || 'paso ' + ((c.paso | 0) + 1)) + '»' : 'Cancelada') : (c.pasoNombre || 'Paso ' + ((c.paso | 0) + 1)) + (c.total ? ' (' + ((c.paso | 0) + 1) + ' de ' + c.total + ')' : '');
     var sub = (c.flujoNombre || c.flujo) + ' · ' + paso + (cerrada || !c.quien ? '' : ' · ' + (nombreQuien(c.quien) || 'Sin asignar')) + ' · ' + App.hace(c.actualizada);
     return App.fila({ marca: cerrada ? 'flujo' : marca(c.quien, 64), titulo: c.nombre, sub: sub, title: sub,
       estado: insigniaCorrida(c.estado), alTocar: function () { verCorrida(c.id); } });
@@ -168,7 +170,7 @@ App.Flujos = (function () {
      una fila con su estado y, debajo, lo que hay que hacer en el paso actual. Al pie, «Volver a un paso…» */
   function pintarDetalle(r) {
     var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho;
-    var abiertaC = c.estado !== 'terminada' && c.estado !== 'cancelada';
+    var abiertaC = !estaCerrada(c);
     var cuerpo = h('div.cuerpo-panel.flu-detalle');
     var mas = abiertaC ? [{ texto: 'Cancelar la corrida…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } }] : null;
     var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + ' · ' + App.hace(c.creada), estado: insigniaCorrida(c.estado),
@@ -185,7 +187,7 @@ App.Flujos = (function () {
   /* un paso: la fila (quién · cuándo y su estado; la conversación, la entrega y los datos del paso en su «⋯») y, debajo,
      lo que está pasando (en vivo, consultas, notas) y lo que hay que hacer si es el paso actual */
   function pasoItem(c, p, i) {
-    var def = p.def || {}, ult = ultimoIntento(p), cerrada = c.estado === 'terminada' || c.estado === 'cancelada';
+    var def = p.def || {}, ult = ultimoIntento(p), cerrada = estaCerrada(c);
     var est = ult ? ult.estado : '', actual = i === c.paso && !cerrada;
     var quien = def.quien, nom = nombreQuien(quien);
     var sin = p.sinAsignar || (!esPersona(quien) && !nom);
@@ -210,6 +212,8 @@ App.Flujos = (function () {
       }
       if (it.consultas && it.consultas.length) det.appendChild(consultasIntento(it.consultas));
       if (it.nota) det.appendChild(h('div.paso-nota', h('b', 'Nota: '), it.nota));
+      /* lo que decidió el agente del paso: cortar la corrida o devolverla a un paso anterior */
+      if (it.resultado && it.estado === 'listo') det.appendChild(h('div.paso-nota', h('b', it.resultado.tipo === 'cortar' ? 'Cortó la corrida acá: ' : 'Lo devolvió al paso ' + ((it.resultado.a | 0) + 1) + ': '), it.resultado.motivo));
     });
     /* lo que hay que hacer en el paso actual, según su estado */
     if (actual) {

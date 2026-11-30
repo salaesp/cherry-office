@@ -138,7 +138,9 @@ describe('FlujoTexto.consigna', () => {
     expect(s).not.toContain('‮')
     expect(s).not.toContain('x'.repeat(3001))
     expect(s).toContain('x'.repeat(2900))
-    expect(x.sistema.endsWith('Dejá lo que entregues en archivos/entregables/armando/.')).toBe(true)
+    expect(x.sistema).toContain('Dejá lo que entregues en archivos/entregables/armando/.')
+    // el último paso puede devolver al anterior, pero ya no hay nada que cortar
+    expect(x.sistema.includes('resultado_paso') && x.sistema.includes('«devolver»') && !x.sistema.includes('«cortar»')).toBe(true)
   })
 
   test('sin material ni contexto: solo flujo, paso y carpeta; con contexto, lo incluye', () => {

@@ -30,13 +30,14 @@
   }
 
   /* ---------------- inicio ---------------- */
-  /* Las mismas cuatro opciones, con los mismos textos e íconos, en la pantalla de inicio, en el menú de la oficina y en ⌘K. */
+  /* Las mismas opciones (crear, armar charlando, abrir, importar, traer de otra compu), con los mismos textos e íconos, en la pantalla de inicio, en el menú de la oficina y en ⌘K. */
   function opcionesOficina() {
     return [
       { icono: 'edificio', texto: 'Crear una oficina', bajada: 'Ponele nombre y elegí los departamentos.', accion: crearOficina },
       { icono: 'chispa', texto: 'Armar una oficina charlando', bajada: 'Tu secretaría te pregunta cómo trabajás y te propone departamentos, agentes y flujos.', accion: armarCharlando },
       { icono: 'carpeta', texto: 'Abrir una oficina existente', bajada: 'Buscá la carpeta de una oficina que ya tengas.', accion: abrirExistente },
       { icono: 'bajar', texto: 'Importar una oficina', bajada: 'Abrí un archivo .zip que alguien exportó desde Oficina.', accion: importarOficina },
+      { icono: 'bajar', texto: 'Traer todo desde otra compu', bajada: 'Abrí la mudanza que armaste en tu compu anterior.', accion: importarMudanza },
     ];
   }
 
@@ -58,7 +59,7 @@
       sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code en esta compu. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
       recientes,
       h('div.inicio-acciones', boton(ops[1]), boton(ops[0], '.primario')),
-      h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]))
+      h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]), h('span', '·'), enlace(ops[4]))
     ))));
     api.get('/api/oficinas').then(function (r) {
       if (!r.oficinas || !r.oficinas.length) return;
@@ -201,7 +202,7 @@
     /* lo que va y lo que no, en una caja con filas (un tilde o una cruz de marca) */
     function item(si, texto) { return App.fila({ marca: si ? 'ok' : 'cerrar', tono: si ? 'ok' : null, titulo: texto, cmp: true, title: texto }); }
     App.add(hj.cuerpo, h('div.hoja-bloques',
-      h('p.hoja-intro', 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla o pasarla a otra compu. Quien lo reciba la abre con «Importar una oficina».'),
+      h('p.hoja-intro', 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla. Quien lo reciba la abre con «Importar una oficina». Para llevar todo lo tuyo a otra compu, usá «Mudanza a otra compu» en Ajustes › Avanzado.'),
       App.seccion('Lleva', App.caja([
         item(true, 'Departamentos, agentes y tareas programadas'),
         item(true, 'Memoria, decisiones y notas de cada agente'),
@@ -263,6 +264,85 @@
       }).catch(function (e) { espera.remove(); App.fallo(e); });
     });
   }
+  /* ---------------- mudanza a otra compu (mudanza.ts) ----------------
+     Todo lo de esta instalación, cifrado con una contraseña. Distinto de «Exportar oficina»: no es para compartir. */
+  function campoClave(placeholder, autocompletar) {
+    return h('input.campo', { type: 'password', autocomplete: autocompletar || 'new-password', placeholder: placeholder });
+  }
+
+  function exportarMudanza() {
+    var hj = App.hoja({ titulo: 'Mudanza a otra compu', ancho: 520 });
+    var destino = null, dondeTxt = h('span', 'Descargas');
+    var clave = campoClave('Al menos 8 caracteres'), repetir = campoClave('Repetila');
+    var err = h('div.error-txt');
+    /* lo que no viaja, como el «No lleva» de Exportar: una caja con filas y una cruz de marca */
+    function item(texto) { return App.fila({ marca: 'cerrar', titulo: texto, cmp: true, title: texto }); }
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('p.hoja-intro', 'Arma un archivo con todas tus oficinas, conversaciones, historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
+      App.grupoForm([['Contraseña', clave], ['Repetila', repetir]], 'Sin esta contraseña nadie puede abrirlo, ni vos: anotala.'),
+      err,
+      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+        filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar la mudanza', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); })),
+      App.seccion('No viaja', App.caja([
+        item('La sesión de WhatsApp, con sus audios e imágenes'),
+        item('Los secretos'),
+        item('La sesión de Instagram')]), { ayuda: 'Están atados a esta compu: en la nueva se vuelven a vincular.' })));
+    var btn = h('button.btn.primario', { onclick: enviar }, 'Armar mudanza');
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
+    function enviar() {
+      err.textContent = '';
+      if (clave.value.length < 8) { err.textContent = 'La contraseña tiene que tener al menos 8 caracteres.'; return; }
+      if (clave.value !== repetir.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
+      btn.disabled = true; btn.textContent = 'Armando…';
+      api.post('/api/mudanza/exportar', { clave: clave.value, destino: destino || undefined }).then(function (r) {
+        hj.cerrar(); listaMudanza(r);
+      }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Armar mudanza'; });
+    }
+  }
+
+  /* el archivo armado en una fila (como «Oficina exportada»): nombre y, en la bajada, el tamaño y cuántas oficinas lleva */
+  function listaMudanza(r) {
+    var hj = App.hoja({ titulo: 'Mudanza lista', ancho: 520 });
+    var detalle = App.tam(r.tam || 0) + ' · ' + App.plural((r.oficinas || []).length, 'oficina', 'oficinas');
+    App.add(hj.cuerpo, h('div.hoja-bloques',
+      h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
+        h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».'))));
+    if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
+    App.add(hj.pie, App.boton.listo(hj));
+  }
+
+  function importarMudanza() {
+    App.elegirMudanza('Elegí el archivo de la mudanza').then(function (archivo) {
+      if (!archivo) return;
+      var hj = App.hoja({ titulo: 'Traer todo desde otra compu', ancho: 520 });
+      var clave = campoClave('La que pusiste al armarla', 'current-password');
+      var err = h('div.error-txt');
+      App.add(hj.cuerpo, h('div.hoja-bloques',
+        App.grupoForm([['Contraseña', clave]]),
+        App.avisoCaja('aviso', 'Las conversaciones y el historial que ya haya en esta compu se reemplazan por los de la mudanza (queda una copia de respaldo).'),
+        err));
+      var btn = h('button.btn.primario', { onclick: enviar }, 'Traer todo');
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
+      if (!App.tactil()) setTimeout(function () { clave.focus(); }, 50);
+      clave.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') enviar(); });
+      function enviar() {
+        if (btn.disabled) return;
+        err.textContent = '';
+        if (!clave.value) { err.textContent = 'Falta la contraseña.'; return; }
+        btn.disabled = true; btn.textContent = 'Trayendo… puede tardar';
+        api.post('/api/mudanza/importar', { archivo: archivo, clave: clave.value }).then(function (r) {
+          hj.cerrar();
+          var hl = App.hoja({ titulo: 'Mudanza terminada', ancho: 520 });
+          var n = (r.oficinas || []).length;
+          App.add(hl.cuerpo, h('div.hoja-bloques',
+            h('p.hoja-intro', (n === 1 ? 'Llegó 1 oficina' : 'Llegaron ' + n + ' oficinas') + ', con sus conversaciones e historial.'),
+            avisosLista(r.avisos)));
+          App.add(hl.pie, App.boton.listo(hl, 'Listo', function () { location.reload(); }));
+        }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Traer todo'; });
+      }
+    });
+  }
+  App.exportarMudanza = exportarMudanza;
   App.exportarOficina = exportarOficina;
   App.opcionesOficina = opcionesOficina;
   App.editarOficina = editarOficina;
@@ -512,7 +592,7 @@
       lista.forEach(function (o) {
         items.push({ texto: o.nombre, icono: 'edificio', nota: o.carpeta === E.carpeta ? 'actual' : '', accion: function () { if (o.carpeta !== E.carpeta) { App.Agente.cerrar(); abrirCarpeta(o.carpeta); } } });
       });
-      /* crear, armar charlando, abrir o importar: las mismas cuatro opciones que la pantalla de inicio, sin hoja intermedia */
+      /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, sin hoja intermedia */
       items.push('-');
       opcionesOficina().forEach(function (o) { items.push({ texto: o.texto, icono: o.icono, accion: o.accion }); });
       /* Ajustes no va acá: tiene su lugar fijo abajo en el riel */

@@ -39,7 +39,7 @@ plegar, plegar; entre apretar y dar aire, dar aire.
 ### Cinco estados
 Una palabra y un color cada uno, siempre con `App.estado`: **Trabajando** (info, con giro) · **Te espera** (aviso: el
 ámbar es SOLO para lo que espera al usuario) · **Falló** (peligro) · **Listo** (ok; «Revisada» también es ok) · neutro gris
-para lo que no corre («En pausa», «Cancelada», «Saltado», «Por empezar», «Borrador»). El punto de color queda solo para
+para lo que no corre («En pausa», «Cancelada», «Se cortó», «Saltado», «Por empezar», «Borrador»). El punto de color queda solo para
 «nuevo / sin leer»; nada de opacidad ni de puntos como estado. Una advertencia no se pinta como error.
 
 ### Nombres
@@ -106,6 +106,7 @@ los botones de las listas. Un solo «hace cuánto» (`App.hace`) y un solo plura
 | `listo` (hecha, hecho, termino, creada, terminada) | Listo | ok |
 | `revisada` | Revisada | ok |
 | `en_pausa` `cancelada` `saltado` `por_empezar` `borrador` `reemplazada` `descartada` | (su palabra) | neutro |
+| `cortada` (un paso cortó la corrida de un flujo o de una cadena) | Se cortó | neutro |
 - También acepta la palabra vieja tal cual («Sin revisar», «Con error», «Corriendo»…). Clave desconocida → neutra con
   ese texto. `texto` cambia la palabra y conserva tono y giro: `App.estado('trabajando', {texto: 'Conectando'})`.
 - Las claves de la API (estados de corridas, pasos, ejecuciones) se pasan tal cual: son alias de la tabla. La única

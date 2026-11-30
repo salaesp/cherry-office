@@ -158,7 +158,7 @@ export function buscarRaiz(tmp: string): string | undefined {
 }
 
 /** Recorre una carpeta sin seguir enlaces: `[ruta relativa con '/', lstat]`, en orden. */
-function recorrer(base: string): [string, fs.Stats][] {
+export function recorrer(base: string): [string, fs.Stats][] {
   const out: [string, fs.Stats][] = []
   const ir = (dir: string, rel: string) => {
     let nombres: string[]
@@ -287,7 +287,7 @@ export function escribirTexto(t: string, destino: string) {
 }
 
 /** Mover una carpeta: rename, o copiar y borrar si el temporal está en otro disco. */
-function moverCarpeta(origen: string, destino: string) {
+export function moverCarpeta(origen: string, destino: string) {
   try {
     fs.renameSync(origen, destino)
   } catch (e) {
@@ -297,7 +297,25 @@ function moverCarpeta(origen: string, destino: string) {
   }
 }
 
-function cuerpo(body: Buffer | undefined, opcional: boolean): Obj {
+/** Carpeta donde dejar lo exportado: la pedida (absoluta, tiene que existir) o Descargas (o la carpeta personal). */
+export function carpetaDestino(config: Config, pedido?: string): string {
+  const p = pedido?.trim()
+  if (p) {
+    if (!rutaAbsoluta(p)) throw new ErrorAPI(400, 'La carpeta tiene que ser una ruta absoluta.')
+    const r = Config.ruta(p, config.home)
+    if (!esDirectorio(r)) throw new ErrorAPI(404, 'No encuentro esa carpeta.')
+    try {
+      fs.accessSync(r, fs.constants.W_OK)
+    } catch {
+      throw new ErrorAPI(403, 'No puedo escribir en esa carpeta.')
+    }
+    return r
+  }
+  const descargas = path.join(config.home, 'Downloads')
+  return esDirectorio(descargas) ? descargas : config.home
+}
+
+export function cuerpo(body: Buffer | undefined, opcional: boolean): Obj {
   if (!body || body.length === 0) {
     if (opcional) return {}
     throw new ErrorAPI(400, 'Falta el cuerpo del pedido.')
@@ -411,23 +429,7 @@ export class PaqueteRouter implements SubRouter {
     }
   }
 
-  /** Carpeta donde dejar el .zip: la pedida (absoluta, tiene que existir) o Descargas (o la carpeta personal). */
-  carpetaDestino(pedido?: string): string {
-    const p = pedido?.trim()
-    if (p) {
-      if (!rutaAbsoluta(p)) throw new ErrorAPI(400, 'La carpeta tiene que ser una ruta absoluta.')
-      const r = Config.ruta(p, this.config.home)
-      if (!esDirectorio(r)) throw new ErrorAPI(404, 'No encuentro esa carpeta.')
-      try {
-        fs.accessSync(r, fs.constants.W_OK)
-      } catch {
-        throw new ErrorAPI(403, 'No puedo escribir en esa carpeta.')
-      }
-      return r
-    }
-    const descargas = path.join(this.config.home, 'Downloads')
-    return esDirectorio(descargas) ? descargas : this.config.home
-  }
+  carpetaDestino(pedido?: string): string { return carpetaDestino(this.config, pedido) }
 
   // MARK: importar
 

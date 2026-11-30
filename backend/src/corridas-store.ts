@@ -4,7 +4,11 @@ import { iso } from './entregas.js'
 import { esObjeto, type Obj } from './json.js'
 import { num, txt, type Fila, type SQLValor, type SQLiteDB } from './sqlite.js'
 
-export const estadosCorrida = ['en_curso', 'esperando_aprobacion', 'esperando_persona', 'trabada', 'terminada', 'cancelada']
+/** `cortada`: el agente de un paso dijo «hasta acá» (resultado_paso): terminó antes del último paso, sin error. */
+export const estadosCorrida = ['en_curso', 'esperando_aprobacion', 'esperando_persona', 'trabada', 'terminada', 'cancelada', 'cortada']
+/** Id de «flujo» de las cadenas de una vez que se arman en una charla (charla-flujos.ts): ningún flujo guardado lo usa. */
+export const idCadena = 'cadena'
+export const corridasCerradas = ['terminada', 'cancelada', 'cortada']
 export const corridasAbiertas = ['en_curso', 'esperando_aprobacion', 'esperando_persona', 'trabada']
 export const estadosPaso = ['pendiente', 'corriendo', 'esperando_aprobacion', 'esperando_persona', 'listo', 'error', 'saltado', 'cancelado']
 
@@ -39,6 +43,21 @@ export type PasoCorrida = {
   fin?: number
   costo?: number
   nota?: string
+  /** Lo que el agente del paso decidió con resultado_paso (si no llamó, la corrida sigue): se aplica cuando el paso queda listo. */
+  resultado?: ResultadoPaso
+}
+
+/** `cortar`: la corrida termina acá. `devolver`: vuelve al paso `a` (índice, anterior a este) con el motivo como nota. */
+export type ResultadoPaso = { tipo: 'cortar'; motivo: string } | { tipo: 'devolver'; motivo: string; a: number }
+
+function leerResultado(t: string): ResultadoPaso | undefined {
+  try {
+    const o: unknown = JSON.parse(t)
+    if (!esObjeto(o) || typeof o.motivo !== 'string') return undefined
+    if (o.tipo === 'cortar') return { tipo: 'cortar', motivo: o.motivo }
+    if (o.tipo === 'devolver' && typeof o.a === 'number' && Number.isInteger(o.a) && o.a >= 0) return { tipo: 'devolver', motivo: o.motivo, a: o.a }
+  } catch {}
+  return undefined
 }
 
 // La definición no cambia nunca: se parsea una vez por definición y se guarda lo mínimo para resúmenes (se pide seguido y
@@ -102,12 +121,12 @@ export function pasoJSON(p: PasoCorrida): Obj {
   return {
     id: p.id, corrida: p.corrida, paso: p.paso, intento: p.intento, quien: p.quien, estado: p.estado, inicio: iso(p.inicio),
     ejecucion: p.ejecucion ?? null, entrega: p.entrega ?? null, despues: p.despues === undefined ? null : iso(p.despues),
-    fin: p.fin === undefined ? null : iso(p.fin), costo: p.costo ?? null, nota: p.nota ?? null,
+    fin: p.fin === undefined ? null : iso(p.fin), costo: p.costo ?? null, nota: p.nota ?? null, resultado: p.resultado ?? null,
   }
 }
 
 const colsCorrida = 'id,oficina,flujo,nombre,contexto,definicion,paso,estado,creada,actualizada,terminada,vista'
-const colsPaso = 'id,corrida,paso,intento,quien,estado,ejecucion,entrega,inicio,despues,fin,costo,nota'
+const colsPaso = 'id,corrida,paso,intento,quien,estado,ejecucion,entrega,inicio,despues,fin,costo,nota,resultado'
 const nulo = (v: SQLValor | undefined) => v === null || v === undefined
 
 function deFilaCorrida(f: Fila, p = ''): Corrida {
@@ -131,6 +150,8 @@ function deFilaPaso(f: Fila, p = ''): PasoCorrida {
   if (!nulo(f[p + 'fin'])) x.fin = num(f[p + 'fin'])
   if (!nulo(f[p + 'costo'])) x.costo = num(f[p + 'costo'])
   if (!nulo(f[p + 'nota'])) x.nota = txt(f[p + 'nota'])
+  const r = nulo(f[p + 'resultado']) ? undefined : leerResultado(txt(f[p + 'resultado']))
+  if (r) x.resultado = r
   return x
 }
 
@@ -173,6 +194,8 @@ export class CorridasStore {
     CREATE INDEX IF NOT EXISTS corrida_pasos_c ON corrida_pasos(corrida, paso, intento);
     CREATE INDEX IF NOT EXISTS corrida_pasos_entrega ON corrida_pasos(entrega);
     `)
+    const cols = this.db.query('PRAGMA table_info(corrida_pasos)').map((f) => txt(f.name))
+    if (!cols.includes('resultado')) this.db.exec('ALTER TABLE corrida_pasos ADD COLUMN resultado TEXT')
   }
 
   // MARK: corridas
@@ -272,7 +295,7 @@ export class CorridasStore {
   }
 
   /** Solo toca lo que viene. `sumarCosto` acumula sobre lo que ya hay (NULL cuenta como 0). */
-  pasoActualizar(id: number, c: { estado?: string; ejecucion?: number; entrega?: number; fin?: number; sumarCosto?: number; nota?: string } = {}): PasoCorrida | undefined {
+  pasoActualizar(id: number, c: { estado?: string; ejecucion?: number; entrega?: number; fin?: number; sumarCosto?: number; nota?: string; resultado?: ResultadoPaso } = {}): PasoCorrida | undefined {
     const sets: string[] = []
     const p: SQLValor[] = []
     if (c.estado !== undefined) { sets.push('estado=?'); p.push(c.estado) }
@@ -281,6 +304,7 @@ export class CorridasStore {
     if (c.fin !== undefined) { sets.push('fin=?'); p.push(c.fin) }
     if (c.sumarCosto !== undefined) { sets.push('costo=COALESCE(costo,0)+?'); p.push(c.sumarCosto) }
     if (c.nota !== undefined) { sets.push('nota=?'); p.push(c.nota) }
+    if (c.resultado !== undefined) { sets.push('resultado=?'); p.push(JSON.stringify(c.resultado)) }
     if (sets.length > 0) {
       p.push(id)
       try { this.db.run(`UPDATE corrida_pasos SET ${sets.join(',')} WHERE id=?`, p) } catch {}

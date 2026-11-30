@@ -232,7 +232,8 @@
 .inicio-foto .inicio-cara { width: 100%; height: 100%; object-fit: cover; background: var(--fondo); image-rendering: pixelated; }
 @media (max-width: 720px) { .inicio-acciones .btn { flex: 1 1 auto; height: 44px; } }
 .hoja-bloques { display: flex; flex-direction: column; gap: 24px; }
-.hoja-bloques > .seccion-ui { margin: 0; }
+.hoja-bloques > .seccion-ui, .hoja-bloques > .grupo-form-caja, .hoja-bloques > .fila-campo { margin: 0; }
+.hoja-bloques > .error-txt:empty { display: none; }
 .hoja-bloques .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
 .hoja-intro { margin: 0; }
 .dep-sugeridos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
