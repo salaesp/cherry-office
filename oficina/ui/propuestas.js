@@ -390,7 +390,9 @@ App.Propuestas = (function () {
         caja.appendChild(seccionDe(s, h('div.rep-agenda', s.items.map(function (it) {
           /* «vie 09:30 — evento» o «Vie 27, 06:30: evento» */
           var p = /^(.+?)\s[—–]\s(.+)$/.exec(it) || /^(.*?\d{1,2}:\d{2}[^:]*?):\s+(.+)$/.exec(it) || /^(.+?)\s-\s(.+)$/.exec(it);
-          return p ? [h('div.h', p[1].replace(/\*\*/g, '')), h('div.e', md(p[2]))] : [h('div.h'), h('div.e', md(it))];
+          // la secretaría escribe las horas en HH:MM de 24 h: acá van en el formato de Ajustes › Fecha y hora
+          var etq = p ? p[1].replace(/\*\*/g, '').replace(/\b(\d{1,2}):(\d{2})\b(?!\s*[ap]\.?\s?m)/gi, function (x) { return App.hora(x); }) : '';
+          return p ? [h('div.h', etq), h('div.e', md(p[2]))] : [h('div.h'), h('div.e', md(it))];
         }))));
       } else {
         caja.appendChild(seccionDe(s, App.htmlSeguro(h('div.md-doc'), App.markdown(s.items.map(function (x) { return '- ' + x; }).join('\n')))));

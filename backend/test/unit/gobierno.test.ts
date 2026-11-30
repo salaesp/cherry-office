@@ -9,6 +9,7 @@ import { ConectoresAgente, HerramientasMCPAgente, Instrucciones, WhatsAppAgente,
 import { largo } from '../../src/validar.js'
 import { Sandbox, U } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
+import { instruccionHora } from '../../src/hora.js'
 
 const leerCal = 'mcp__claude_ai_Google_Calendar__list_events'
 const verCal = 'mcp__claude_ai_Google_Calendar__get_event'
@@ -94,7 +95,10 @@ describe('Instrucciones', () => {
     expect(chat).toContain('## Cómo se ve lo que respondés')
     expect(chat).toContain('```html, ```svg o ```mermaid')
     expect(chat).toContain('![descripción](ruta)')
-    expect(Instrucciones.para(oficinaDe(), agente(), { enApp: true })).toBe(Instrucciones.vistaEnApp)
+    expect(Instrucciones.para(oficinaDe(), agente(), { enApp: true })).toBe(Instrucciones.vistaEnApp + '\n- ' + instruccionHora(undefined))
+    // las horas, en el formato de Ajustes › Fecha y hora
+    expect(chat).toContain('24 horas')
+    expect(Instrucciones.para(oficinaDe(), agente(), { enApp: true, formatoHora: '12' })).toContain('12 horas, con a. m. o p. m.')
     expect(Instrucciones.para(oficinaDe(), agente())).toBeUndefined()   // consulta entre colegas
   })
 

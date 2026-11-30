@@ -23,6 +23,7 @@ import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
+import { formatearHora } from './hora.js'
 
 export const LimitesDelegar = {
   maxDelegaciones: 3,
@@ -546,7 +547,7 @@ export class HerramientasDelegar implements MCPHerramientas {
     })
     const jefe = act.oficina.duenio.trim() || 'la persona'
     const aviso = t.estado === 'propuesta' ? `Quedó como propuesta: ${jefe} la confirma o la descarta.`
-      : cuando ? `Queda programado para el ${cuando.fecha} a las ${cuando.hora}.`
+      : cuando ? `Queda programado para el ${cuando.fecha.split('-').reverse().join('/')} a las ${formatearHora(cuando.hora, this.s.config.formatoHora)}.`
       : this.op.conPersona ? `Se lanza en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).` : 'Ya está corriendo.'
     return MCPResultados.ok(JSON.stringify({ ok: true, delegacion: t.id, agente: para.id, estado: t.estado, aviso }))
   }

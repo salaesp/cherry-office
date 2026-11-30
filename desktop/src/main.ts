@@ -12,6 +12,7 @@ import {
   type IpcMainInvokeEvent, type MenuItemConstructorOptions,
 } from 'electron'
 import { createBackend, type Backend } from '../../backend/src/backend.js'
+import { formatearHora } from '../../backend/src/hora.js'
 import { Config } from '../../backend/src/config.js'
 import { ejecutable, resolver } from './abrir.js'
 import * as actualizaciones from './actualizaciones.js'
@@ -484,7 +485,7 @@ async function menuBandeja(): Promise<Menu> {
 }
 
 function cuando(d: Date): string {
-  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const hora = formatearHora(d, backend?.config.formatoHora)   // Ajustes › Fecha y hora, como en la interfaz
   const hoy = new Date()
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1)
   const mismoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString()

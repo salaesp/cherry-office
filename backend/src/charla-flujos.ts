@@ -25,6 +25,7 @@ import type { OficinaActiva } from './oficinas.js'
 import { entregasRouterDe } from './rutas-entregas.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { largo, plegar, prefijo } from './validar.js'
+import { formatearHora } from './hora.js'
 
 export const LimitesFlujosCharla = {
   maxArranques: 2,
@@ -390,7 +391,7 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const nombre = (id: string) => (id === 'persona' ? persona : o.agentes.find((x) => x.id === id)?.nombre ?? id)
     const EST: Record<string, string> = { propuesta: 'propuesta, sin confirmar', esperando: 'por empezar', corriendo: 'trabajando', programada: 'programada' }
     const deleg = this.d.store.enEstado(act.carpeta, 'delegacion', Object.keys(EST))
-      .map((t) => `- «${String(t.datos.nombre)}»: ${nombre(t.agente)} se la pasó a ${nombre(String(t.datos.para))}; ${EST[t.estado]}${t.estado === 'programada' && esObjeto(t.datos.cuando) ? ` para el ${String(t.datos.cuando.fecha)} ${String(t.datos.cuando.hora)}` : ''} (desde ${fecha(t.actualizado)}).`)
+      .map((t) => `- «${String(t.datos.nombre)}»: ${nombre(t.agente)} se la pasó a ${nombre(String(t.datos.para))}; ${EST[t.estado]}${t.estado === 'programada' && esObjeto(t.datos.cuando) ? ` para el ${String(t.datos.cuando.fecha)} ${formatearHora(String(t.datos.cuando.hora), this.s.config.formatoHora)}` : ''} (desde ${fecha(t.actualizado)}).`)
     const pend = this.d.store.enEstado(act.carpeta, 'flujo', ['propuesta', 'esperando', 'programada'])
       .map((t) => `- «${String(t.datos.nombre)}» (flujo ${String(t.datos.flujoNombre)}): ${t.estado === 'propuesta' ? 'propuesta, sin confirmar' : t.estado === 'programada' ? 'programada' : 'por arrancar'}.`)
     const ESTC: Record<string, string> = { en_curso: 'en curso', esperando_aprobacion: `espera la aprobación de ${persona}`, esperando_persona: `le toca a ${persona}`, trabada: 'trabada' }
@@ -456,7 +457,7 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const jefe = act.oficina.duenio.trim() || 'la persona'
     const aviso = t.estado === 'propuesta'
       ? (a.modo === 'directo' ? `Quedó como propuesta porque ${jefe} no nombró el flujo: lo confirma o lo descarta.` : `Quedó como propuesta: ${jefe} la confirma o la descarta.`)
-      : cuando ? `Queda programado para el ${cuando.fecha} a las ${cuando.hora}.` : `Arranca en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).`
+      : cuando ? `Queda programado para el ${cuando.fecha.split('-').reverse().join('/')} a las ${formatearHora(cuando.hora, this.s.config.formatoHora)}.` : `Arranca en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).`
     return MCPResultados.ok(JSON.stringify({ ok: true, tarjeta: t.id, flujo: f.id, estado: t.estado, aviso }))
   }
 
