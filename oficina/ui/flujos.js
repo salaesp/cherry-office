@@ -190,10 +190,11 @@ App.Flujos = (function () {
 
   function pintarDetalle(r) {
     var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho;
-    var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
+    /* todo va dentro de .flu-detalle: la regla de sección (.der-cuerpo > * con margin auto) pisaba los márgenes de cada bloque y quedaban pegados al borde */
+    var cuerpo = h('div.flu-detalle'), pie = h('div.der-pie');
     var volverLista = volverTrabajo();
     var sub = (c.flujoNombre || c.flujo) + ' · ' + App.hace(c.creada);
-    App.add(App.vaciar(der), cabecera(c.nombre, sub, volverLista), cuerpo, pie);
+    App.add(App.vaciar(der), cabecera(c.nombre, sub, volverLista), h('div.der-cuerpo', cuerpo), pie);
     var abiertaC = c.estado !== 'terminada' && c.estado !== 'cancelada';
     var meta = h('div.entrega-meta', insigniaCorrida(c.estado));
     App.add(cuerpo, meta);

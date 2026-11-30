@@ -15,9 +15,14 @@
 .corrida-fila .entrega-txt { flex: 1; min-width: 0; }
 .corrida-fila .entrega-tit, .corrida-fila .entrega-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .corrida-fila.nueva .entrega-tit::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); margin-right: 6px; vertical-align: 1px; }
-.flu-contexto { margin: 4px 14px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2);
+/* ---------- detalle de una corrida: un solo margen a los costados para todo ---------- */
+.flu-detalle { padding: 0 16px 8px; }
+.flu-detalle > .entrega-meta { padding: 14px 0 0; }
+.flu-contexto { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--radio-chico); background: var(--panel-2);
   font-size: 12px; color: var(--suave); white-space: pre-wrap; overflow-wrap: anywhere; }
-.flu-contexto .etiqueta-campo { margin-bottom: 2px; }
+.flu-contexto .etiqueta-campo { margin-bottom: 4px; }
+.flu-detalle > .flu-contexto { margin-left: 0; margin-right: 0; }
+.flu-detalle > ol.pasos { margin-left: 0; margin-right: 0; }
 
 /* ---------- detalle: línea vertical de pasos ---------- */
 /* .pasos ya existe en estilo.css (fila de la pantalla de contratar): acá es la línea vertical */
