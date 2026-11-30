@@ -319,7 +319,7 @@ App.Trabajo = (function () {
     var dias = h('div.trab-dias', { role: 'tablist', 'aria-label': 'Día' });
     for (var i = 0; i < DIAS_AGENDA; i++) (function (n) {
       var f = fechaDia(n), hay = delDia(f).length || (n === 0 && datos.corridas.length);
-      dias.appendChild(h('button.trab-dia' + (n === dia ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
+      dias.appendChild(h('button.trab-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
         title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
         h('span.trab-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
         h('b', String(f.getDate())), h('span.trab-dia-pt' + (hay ? '.hay' : ''))));

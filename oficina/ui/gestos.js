@@ -26,9 +26,8 @@ App.Gestos = (function () {
   function visible(el) { return !!(el && el.offsetParent !== null && el.getClientRects().length); }
   function q(sel, raiz) { var xs = (raiz || document).querySelectorAll(sel); for (var i = 0; i < xs.length; i++) if (visible(xs[i])) return xs[i]; return null; }
 
-  /* la opción elegida de un control partido o de los días de la agenda: .sel (la clase única), aria-selected/aria-pressed,
-     o el .on de antes mientras quede */
-  function elegida(b) { return b.classList.contains('sel') || b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true'; }
+  /* la opción elegida de un control partido o de los días de la agenda: .sel (la clase única) o aria-selected/aria-pressed */
+  function elegida(b) { return b.classList.contains('sel') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true'; }
   /* ¿el dedo empezó en algo que se arrastra solo de costado (una fila de fichas, una tabla, un deslizador)? */
   function scrollHorizontal(el, hasta) {
     for (var n = el; n && n !== hasta && n !== document.body; n = n.parentElement) {
@@ -96,7 +95,7 @@ App.Gestos = (function () {
     var app = App.dom && App.dom.app, der = App.dom && App.dom.derecho;
     if (!app || app.classList.contains('con-detalle') && der && q('.der-cab .volver', der)) return null;
     var items = Array.prototype.slice.call(document.querySelectorAll('.riel .riel-item:not(.riel-mas)')).filter(visible);
-    var k = items.map(function (b) { return b.classList.contains('activo'); }).indexOf(true);
+    var k = items.map(function (b) { return b.classList.contains('sel'); }).indexOf(true);
     if (k < 0) return null;
     return { ant: items[k - 1] || null, sig: items[k + 1] || null, capa: app.querySelector('.ventana') || app, tipo: 'seccion' };
   }

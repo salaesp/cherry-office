@@ -146,12 +146,12 @@ App.Nav = (function () {
     /* la oficina sigue viva detrás de las secciones; solo en el celular (donde el panel la tapa entera) se pausa */
     if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(sec !== 'oficina' && App.angosto());
     Object.keys(dom.items || {}).forEach(function (k) {
-      dom.items[k].classList.toggle('activo', k === sec);
+      dom.items[k].classList.toggle('sel', k === sec);
       if (k === sec) dom.items[k].setAttribute('aria-current', 'page'); else dom.items[k].removeAttribute('aria-current');
     });
     /* celular: una sección que no está en la barra (Archivos) marca «Más», que es por donde se entra */
     var mas = dom.riel && dom.riel.querySelector('.riel-mas');
-    if (mas) mas.classList.toggle('activo', !!dom.items[sec] && dom.items[sec].classList.contains('riel-no-movil') && App.angosto());
+    if (mas) mas.classList.toggle('sel', !!dom.items[sec] && dom.items[sec].classList.contains('riel-no-movil') && App.angosto());
     marcarDetalle();
     pintarLista();
   }

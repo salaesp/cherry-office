@@ -39,11 +39,11 @@
 .trab-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 4px 0; border-radius: var(--r-control); cursor: pointer; color: var(--suave); font-size: var(--letra-rotulo); }
 .trab-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
 .trab-dia:hover { background: var(--hover-fila); }
-.trab-dia.on { background: var(--acento); color: var(--sobre-acento); }
-.trab-dia.on b { color: var(--sobre-acento); }
+.trab-dia.sel { background: var(--acento); color: var(--sobre-acento); }
+.trab-dia.sel b { color: var(--sobre-acento); }
 .trab-dia-pt { width: 4px; height: 4px; border-radius: 50%; }
 .trab-dia-pt.hay { background: var(--tenue); }
-.trab-dia.on .trab-dia-pt.hay { background: var(--sobre-acento); }
+.trab-dia.sel .trab-dia-pt.hay { background: var(--sobre-acento); }
 
 .trab-hora { display: flex; gap: 12px; min-height: 48px; }
 .trab-hora.libre { min-height: 32px; }
