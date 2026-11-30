@@ -590,6 +590,8 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
   // la carpeta de datos de la app (hq.db, WhatsApp, memoria de la secretaría) no la lee ni la escribe ningún agente
   const vedadas = sumarVedadas(ctx.vedadas, vedadasDatos(cfg.datosDir, [ctx.carpeta], herramientas.split(',').includes('Bash')))
   if (op.mcpLocales && !estricto) for (const v of mcpVedados(cfg, ctx)) if (!vedadas.includes(v)) vedadas.push(v)
+  // HQ_SOLO_LECTURA=1: un veto le gana a cualquier ruta o regla permitida, así que el agente solo puede leer
+  if (cfg.soloLectura) for (const v of ['Edit', 'Write', 'NotebookEdit', 'Bash']) if (!vedadas.includes(v)) vedadas.push(v)
   if (vedadas.length > 0) a.push('--disallowedTools', ...vedadas)
   if (estricto) a.push('--strict-mcp-config')
   const ajustes = conSkill(cfg, ctx) ? settingsSkills(op.skills, skillsDeCorrida(cfg, ctx), cfg.skillsInstaladas(), ctx.skillsAjenas) : undefined

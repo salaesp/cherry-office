@@ -120,6 +120,9 @@ export class Config {
    *  y solo se pregunta lo dudoso; `preguntar` = lo que no está permitido se pregunta o se rechaza. undefined = la
    *  persona todavía no eligió (la app muestra el aviso al abrir) y se comporta como `preguntar`. */
   modoPermisos?: ModoPermisos
+  /** `HQ_SOLO_LECTURA=1`: ningún agente puede escribir ni correr comandos (se vetan Edit, Write, NotebookEdit y Bash en
+   *  todas sus corridas, aunque tengan rutas o reglas permitidas). Para pruebas, como la calibración del consumo. */
+  soloLectura = false
   /** Qué conectores de claude.ai usan los agentes (clave `conectores_agentes`, toda la app): `todos` = cada agente lee con
    *  todos los conectores conectados y lo que actúa (enviar, publicar...) se pide como cualquier permiso; `por_agente` = solo
    *  los asignados a cada agente (Ajustes › Conectores). undefined se comporta como `por_agente`. */
@@ -194,6 +197,7 @@ export class Config {
     if (no(env.HQ_OFICINAS_DIR)) c.oficinasDir = Config.ruta(env.HQ_OFICINAS_DIR, home)
     const t = Number(env.HQ_TIMEOUT)
     if (env.HQ_TIMEOUT && Number.isFinite(t) && t > 0) c.timeout = t
+    if (env.HQ_SOLO_LECTURA === '1') c.soloLectura = true
     if (no(env.HQ_DATA_DIR)) c.datosDir = Config.ruta(env.HQ_DATA_DIR, home)
     if (no(env.HQ_LEGACY_DIR)) c.legacyDirs.unshift(Config.ruta(env.HQ_LEGACY_DIR, home))
     c.agentes = c.agentes.filter(esIdValido)

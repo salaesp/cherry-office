@@ -13,6 +13,9 @@
 //   node tools/calibrar-uso/calibrar.mjs                      # 3 rondas con los primeros 3 agentes
 //   node tools/calibrar-uso/calibrar.mjs --rondas 6 --agentes sofia,marce
 //   node tools/calibrar-uso/calibrar.mjs --modelos rapido,equilibrado,potente   # una medición por modelo, una tras otra
+//   node tools/calibrar-uso/calibrar.mjs --modelos potente --duracion 60 --paralelo --pesado   # al menos 60 s de trabajo
+//   node tools/calibrar-uso/calibrar.mjs --modelos potente --intenso --paralelo --duracion 120   # llamadas largas con lectura de archivos
+// (para no dejar charlas en tu base: usá aislado.mjs, que corre esto contra una copia descartable)
 //   node tools/calibrar-uso/calibrar.mjs --base http://localhost:8765 --pausa 35
 //
 // Cada corrida agrega una línea a tools/calibrar-uso/resultados.jsonl; con varias, imprime el promedio.
@@ -31,8 +34,18 @@ const PAUSA = Math.max(0, Number(opt('pausa', '35')))   // el medidor no deja pe
 const AGENTES = opt('agentes', '').split(',').map((s) => s.trim()).filter(Boolean)
 // niveles de la app: rapido (haiku), equilibrado (sonnet), potente (opus). Sin --modelos cada agente usa el suyo.
 const MODELOS = opt('modelos', '').split(',').map((s) => s.trim()).filter(Boolean)
-const MENSAJE = opt('mensaje',
-  'Escribí un informe de unas 500 palabras, en español, sobre cómo organizar el trabajo de un equipo chico durante una semana. ' +
+// --duracion: segundos MÍNIMOS de trabajo por modelo (sigue haciendo rondas hasta cumplirlos); --paralelo: los agentes de
+// cada ronda a la vez (más tokens por minuto); --pesado: informes de ~2000 palabras en vez de ~500 (más salida por chat).
+const DURACION = Math.max(0, Number(opt('duracion', '0')) || 0)
+const PARALELO = args.includes('--paralelo')
+const MAX_RONDAS = 40   // tope de seguridad: con --duracion no corre indefinidamente
+// --intenso: llamadas largas con herramientas (el agente lee varios archivos de su carpeta y los compara): mucho más
+// contexto y salida por chat, y de cada uno sale de a varios turnos. Es lo que más mueve el medidor.
+const INTENSO = 'Hacé un relevamiento de tu carpeta de trabajo: listá su contenido y leé con atención hasta 6 archivos que sean relevantes para tu rol. ' +
+  'Después escribí un informe de unas 1500 palabras, en español, que los compare, señale contradicciones y vacíos, y proponga riesgos y próximos pasos. ' +
+  'Solo podés leer: no modifiques, crees ni borres ningún archivo.'
+const MENSAJE = opt('mensaje', args.includes('--intenso') ? INTENSO :
+  `Escribí un informe de unas ${args.includes('--pesado') ? 2000 : 500} palabras, en español, sobre cómo organizar el trabajo de un equipo chico durante una semana. ` +
   'No uses herramientas ni leas archivos: respondé solo con el texto.')
 const SALIDA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'resultados.jsonl')
 
@@ -96,15 +109,21 @@ async function medir(agentes, modelo) {
   // 3. el trabajo
   const t0 = Date.now() / 1000 - 1
   let hechos = 0
-  for (let r = 1; r <= RONDAS; r++) {
-    for (const agente of agentes) {
-      const ini = Date.now()
-      const { status, obj } = await api('POST', '/api/chat', { agent: agente, session: randomUUID().toLowerCase(), message: MENSAJE, ...(modelo ? { modelo } : {}) })
-      if (status !== 200) { console.error(`  ronda ${r} · ${agente}: falló (${status}) ${obj.error ?? ''}`); continue }
-      hechos++
-      log(`  ronda ${r} · ${agente}: ok (${((Date.now() - ini) / 1000).toFixed(0)} s)`)
-    }
+  const ini0 = Date.now()
+  const uno = async (r, agente) => {
+    const ini = Date.now()
+    const { status, obj } = await api('POST', '/api/chat', { agent: agente, session: randomUUID().toLowerCase(), message: MENSAJE, ...(modelo ? { modelo } : {}) })
+    if (status !== 200) { console.error(`  ronda ${r} · ${agente}: falló (${status}) ${obj.error ?? ''}`); return }
+    hechos++
+    log(`  ronda ${r} · ${agente}: ok (${((Date.now() - ini) / 1000).toFixed(0)} s)`)
   }
+  // las rondas pedidas Y, si hay --duracion, las que hagan falta para llegar a ese tiempo
+  for (let r = 1; r <= MAX_RONDAS && (r <= RONDAS || (Date.now() - ini0) / 1000 < DURACION); r++) {
+    if (PARALELO) await Promise.all(agentes.map((a) => uno(r, a)))
+    else for (const a of agentes) await uno(r, a)
+  }
+  const trabajo = Math.round((Date.now() - ini0) / 1000)
+  log(`Trabajo: ${trabajo} s`)
   if (!hechos) sale('Ningún chat salió bien: no hay nada que medir.')
 
   // 4. lo que se movió (el medidor tarda en reflejarlo: se lee dos veces separadas)
@@ -127,13 +146,13 @@ async function medir(agentes, modelo) {
     sale(`La semana se reinició durante la prueba (${fmt(u0b.semana)} → ${fmt(u1.semana)}): los números no sirven. Repetí.`)
   }
   const ppd = (d) => (d !== undefined && usd > 0 ? Math.round((d / usd) * 100) / 100 : undefined)
-  const res = { fecha: new Date().toISOString(), modelo: modelo ?? null, chats: hechos, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
+  const res = { fecha: new Date().toISOString(), modelo: modelo ?? null, chats: hechos, trabajoSeg: trabajo, agentes, usd: Math.round(usd * 1000) / 1000, origenes: costos.origenes,
     subio5h: d5, subioSemana: dS, puntos5hPorUsd: ppd(d5), puntosSemanaPorUsd: ppd(dS) }
   fs.appendFileSync(SALIDA, JSON.stringify(res) + '\n')
 
   log('\n──────── Resultado ────────')
   log(`Modelo:                  ${modelo ?? 'el de cada agente'}`)
-  log(`Chats hechos:            ${hechos}`)
+  log(`Chats hechos:            ${hechos} en ${trabajo} s`)
   log(`Gasto de la oficina:     ≈ US$ ${res.usd}   (${Object.entries(costos.origenes ?? {}).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ')})`)
   log(`Ventana de 5 horas:      ${fmt(u0b.cinco)} → ${fmt(u1.cinco)}   (+${d5 ?? '—'} puntos)`)
   log(`Semana:                  ${fmt(u0b.semana)} → ${fmt(u1.semana)}   (+${dS ?? '—'} puntos)`)

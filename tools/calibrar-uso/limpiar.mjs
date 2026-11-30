@@ -23,7 +23,9 @@ import path from 'node:path'
 const args = process.argv.slice(2)
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d }
 const BORRAR = args.includes('--borrar')
-const PREFIJO = opt('prefijo', 'Escribí un informe de unas 500 palabras, en español, sobre cómo organizar el trabajo de un equipo chico')
+// por defecto, los dos mensajes de calibrar.mjs (normal y --pesado); con --prefijo, solo el que se pase
+const PREFIJOS = opt('prefijo') !== undefined ? [opt('prefijo')]
+  : [500, 2000].map((n) => `Escribí un informe de unas ${n} palabras, en español, sobre cómo organizar el trabajo de un equipo chico`)
 const sale = (m) => { console.error('✗ ' + m); process.exit(1) }
 
 function rutaBase() {
@@ -44,14 +46,14 @@ const db = new DatabaseSync(ruta, { timeout: 10000 })
 const hay = (t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t) !== undefined
 
 // la charla de calibración: su PRIMER mensaje del usuario empieza con el texto fijo, y no es una corrida de tarea
-const like = PREFIJO.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
+const likes = PREFIJOS.map((p) => p.replace(/[\\%_]/g, (c) => '\\' + c) + '%')
 const sesiones = db.prepare(`
   SELECT s.id, s.agente, s.creada,
          (SELECT COUNT(*) FROM mensajes m WHERE m.sid = s.id) AS n
   FROM sesiones s
   WHERE s.tarea = 0
-    AND (SELECT m.texto FROM mensajes m WHERE m.sid = s.id AND m.rol = 'u' ORDER BY m.id LIMIT 1) LIKE ? ESCAPE '\\'
-  ORDER BY s.creada`).all(like)
+    AND (${likes.map(() => "(SELECT m.texto FROM mensajes m WHERE m.sid = s.id AND m.rol = 'u' ORDER BY m.id LIMIT 1) LIKE ? ESCAPE '\\'").join(' OR ')})
+  ORDER BY s.creada`).all(...likes)
 
 if (!sesiones.length) { console.log(`No hay charlas de la calibración en ${ruta}. Nada que borrar.`); process.exit(0) }
 
