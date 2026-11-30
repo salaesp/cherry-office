@@ -1,0 +1,478 @@
+<title>Avisos de la secretaría</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Bocetos de las ideas para controlar los avisos de la secretaría (todas menos la 6: el «no molestar» por tipo lo maneja
+     el celular). Pantallas de la app en el celular (estilo iOS, como apple.css) y la cortina de avisos de Android. */
+  :root {
+    --fondo: #f2f0ec; --texto: #1d1d1f; --suave: #6d6962; --linea: #dcd7ce;
+    --app: #f2f1ee; --celda: #ffffff; --relleno: rgba(118,112,102,.12); --separador: rgba(60,54,46,.12);
+    --accion: #007aff; --switch-on: #34c759; --peligro: #c2412f; --ok: #3f8f5b; --aviso-color: #b8730f;
+    --cortina: #e6e2dc; --aviso: #ffffff; --aviso-2: #f3f1ed; --boton: #ebe7e0; --acento: #1d1d1f; --sobre-acento: #ffffff;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336;
+    --app: #000000; --celda: #1c1c1e; --relleno: rgba(235,235,245,.10); --separador: rgba(255,255,255,.10);
+    --accion: #0a84ff; --switch-on: #30d158; --peligro: #ef8a78; --ok: #7cc995; --aviso-color: #f0b65a;
+    --cortina: #111113; --aviso: #26262a; --aviso-2: #2f2f34; --boton: #36363b; --acento: #f1f1f2; --sobre-acento: #1b1b1d; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --fondo: #19191b; --texto: #f1f1f2; --suave: #a3a3a8; --linea: #333336;
+    --app: #000000; --celda: #1c1c1e; --relleno: rgba(235,235,245,.10); --separador: rgba(255,255,255,.10);
+    --accion: #0a84ff; --switch-on: #30d158; --peligro: #ef8a78; --ok: #7cc995; --aviso-color: #f0b65a;
+    --cortina: #111113; --aviso: #26262a; --aviso-2: #2f2f34; --boton: #36363b; --acento: #f1f1f2; --sobre-acento: #1b1b1d; color-scheme: dark }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 var(--sans);
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: 56px; }
+  .ancho { max-width: 1180px; margin: 0 auto; }
+  header.pag { padding-block: 28px 4px; display: grid; gap: 6px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; text-wrap: balance; }
+  header.pag p { margin: 0; color: var(--suave); max-width: 70ch; }
+  .indice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .indice a { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--relleno); color: var(--texto); text-decoration: none; }
+
+  section { padding-top: 44px; display: grid; gap: 4px; }
+  section > h2 { margin: 0; font-size: 19px; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  section > h2 .num { font-size: 12px; font-weight: 600; color: var(--suave); background: var(--relleno); border-radius: 999px; padding: 2px 9px; letter-spacing: .03em; }
+  section > p { margin: 0 0 14px; color: var(--suave); max-width: 72ch; }
+  .tres { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 30px 22px; align-items: start; }
+  .boceto { display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .boceto > .nota { font-size: 13px; color: var(--suave); padding: 0 4px; }
+  .boceto > .nota b { color: var(--texto); font-weight: 600; }
+
+  /* ---------- pantalla de la app (iOS) ---------- */
+  .tel { background: var(--app); border-radius: 34px; border: 1px solid var(--linea); overflow: hidden; padding: 12px 0 22px; }
+  .estado { display: flex; justify-content: space-between; font: 600 13px var(--sans); padding: 2px 26px 8px; }
+  .nav { padding: 2px 16px; color: var(--accion); font-size: 16px; display: flex; justify-content: space-between; }
+  .nav .listo { font-weight: 600; }
+  .grande { font-size: 30px; font-weight: 700; letter-spacing: -.01em; margin: 4px 0 14px; padding: 0 20px; }
+  .tit-grupo { font-size: 12.5px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin: 22px 32px 7px; }
+  .tit-grupo:first-of-type { margin-top: 6px; }
+  .grupo { margin: 0 16px; background: var(--celda); border-radius: 12px; overflow: hidden; }
+  .fila { display: flex; align-items: center; gap: 12px; padding: 11px 14px; min-height: 50px; position: relative; }
+  .fila + .fila::before { content: ""; position: absolute; top: 0; right: 0; left: 56px; border-top: 1px solid var(--separador); }
+  .grupo.sin-ico .fila + .fila::before { left: 14px; }
+  .fila .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .fila .t b { font-weight: 500; font-size: 15.5px; }
+  .fila .t span { font-size: 13px; color: var(--suave); }
+  .fila .val { color: var(--suave); font-size: 15px; white-space: nowrap; }
+  .fila .chev { color: var(--suave); opacity: .55; font-size: 18px; line-height: 1; }
+  .fila .azul { color: var(--accion); font-size: 15.5px; }
+  .ico-c { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex: none; color: #fff; }
+  .ico-c svg { width: 18px; height: 18px; fill: currentColor; }
+  .wa { background: #25a85a; } .gm { background: #d6453a; } .ca { background: #3a78d8; } .pr { background: #8a5cd0; } .tp { background: #e08a1e; }
+  .ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 13px var(--sans); flex: none; }
+  .pie { font-size: 12.5px; color: var(--suave); margin: 8px 32px 0; line-height: 1.4; }
+  .switch { width: 51px; height: 31px; border-radius: 999px; background: var(--relleno); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .switch.on { background: var(--switch-on); } .switch.on::after { left: 22px; }
+  .stepper { display: flex; align-items: center; gap: 0; background: var(--relleno); border-radius: 8px; flex: none; }
+  .stepper span { width: 40px; text-align: center; font-size: 18px; padding: 2px 0; }
+  .stepper span + span { border-left: 1px solid var(--separador); }
+  .seg-caja { margin: 0 16px; }
+  .seg { display: flex; background: var(--relleno); border-radius: 9px; padding: 2px; }
+  .seg span { flex: 1; text-align: center; font-size: 13px; font-weight: 500; padding: 7px 4px; border-radius: 7px; }
+  .seg .si { background: var(--celda); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .horas { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+  .hora { font-size: 15px; font-variant-numeric: tabular-nums; background: var(--relleno); border-radius: 8px; padding: 6px 11px; }
+  .hora.mas { color: var(--accion); background: transparent; padding-inline: 6px; }
+  .texto-libre { padding: 13px 14px; font-size: 15px; line-height: 1.45; min-height: 96px; }
+  .aprendido { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; }
+  .aprendido .t { flex: 1; min-width: 0; font-size: 14.5px; }
+  .aprendido .t span { display: block; font-size: 12.5px; color: var(--suave); margin-top: 2px; }
+  .aprendido .quitar { color: var(--peligro); font-size: 14px; flex: none; }
+  .resaltado { outline: 2px dashed color-mix(in srgb, var(--accion) 55%, transparent); outline-offset: 3px; border-radius: 12px; }
+
+  /* ---------- reporte en la Bandeja ---------- */
+  .rep { padding: 0 20px; display: grid; gap: 22px; }
+  .rep .meta { font-size: 13px; color: var(--suave); margin-top: -8px; }
+  .rep h4 { margin: 0 0 8px; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .rep ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 15px; }
+  .tarjeta { background: var(--celda); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+  .tarjeta + .tarjeta { margin-top: 10px; }
+  .tarjeta .que { font-size: 15px; font-weight: 500; }
+  .tarjeta .por { font-size: 13px; color: var(--suave); }
+  .botones { display: flex; gap: 8px; align-items: center; }
+  .b { font: 600 14px var(--sans); border-radius: 999px; padding: 8px 16px; background: var(--relleno); color: var(--texto); }
+  .b.fuerte { background: var(--acento); color: var(--sobre-acento); }
+  .b.mas { padding: 8px 12px; margin-left: auto; color: var(--suave); }
+  .ahorro { background: color-mix(in srgb, var(--aviso-color) 12%, var(--celda)); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
+  .ahorro .cab-a { font-weight: 600; font-size: 15px; }
+  .ahorro .sub { font-size: 13px; color: var(--suave); }
+  .ahorro ul { font-size: 14.5px; }
+
+  /* ---------- Android ---------- */
+  .cortina { background: var(--cortina); border-radius: 26px; padding: 12px; display: grid; gap: 6px; }
+  .grupo-tit { font-size: 12px; color: var(--suave); padding: 6px 8px 2px; }
+  .n { background: var(--aviso); border-radius: 22px; padding: 12px 14px; display: grid; gap: 4px; }
+  .n.chico { border-radius: 8px; }
+  .n.chico.primero { border-radius: 22px 22px 8px 8px; } .n.chico.ultimo { border-radius: 8px 8px 22px 22px; }
+  .cab { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); min-width: 0; }
+  .cab .ico { width: 22px; height: 22px; border-radius: 50%; background: var(--acento); display: grid; place-items: center; flex: none; }
+  .cab .ico svg { width: 13px; height: 13px; fill: var(--sobre-acento); }
+  .cab > span:not(.ico) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cab .campana { margin-left: auto; flex: none; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--boton); }
+  .tit { font-weight: 650; font-size: 15px; line-height: 1.25; }
+  .txt { color: var(--suave); font-size: 13.5px; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .acc { font: 600 13px var(--sans); color: var(--texto); background: var(--boton); border-radius: 999px; padding: 7px 13px; }
+  .acc.fuerte { background: var(--acento); color: var(--sobre-acento); }
+  .lista-n { display: grid; gap: 4px; margin-top: 4px; }
+  .lista-n div { font-size: 13.5px; display: flex; gap: 6px; min-width: 0; }
+  .lista-n b { flex: none; font-weight: 600; } .lista-n span { color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tenue { opacity: .5; }
+  .and-pantalla { background: var(--app); border-radius: 26px; border: 1px solid var(--linea); padding: 18px 0 20px; }
+  .and-pantalla .and-tit { font-size: 24px; font-weight: 500; padding: 4px 22px 16px; }
+  .and-cat { font-size: 13px; color: var(--accion); padding: 14px 22px 6px; font-weight: 600; }
+  .and-fila { display: flex; align-items: center; gap: 14px; padding: 12px 22px; }
+  .and-fila .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .and-fila .t b { font-weight: 500; font-size: 15.5px; }
+  .and-fila .t span { font-size: 13px; color: var(--suave); }
+  .and-sw { width: 46px; height: 26px; border-radius: 999px; background: var(--relleno); position: relative; flex: none; }
+  .and-sw::after { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--suave); }
+  .and-sw.on { background: var(--accion); } .and-sw.on::after { left: 24px; background: #fff; }
+  .antes-despues { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); padding: 0 4px; }
+
+  footer { padding-top: 48px; color: var(--suave); font-size: 13.5px; max-width: 76ch; display: grid; gap: 10px; }
+  footer h2 { color: var(--texto); font-size: 17px; margin: 0; }
+  .tabla { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 13.5px; color: var(--texto); }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  th { font-size: 12px; color: var(--suave); font-weight: 600; letter-spacing: .04em; }
+  @media (max-width: 420px) { .tres { grid-template-columns: 1fr; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="edificio" viewBox="0 0 24 24"><path d="M5,21V4l9,-2v4l5,1v14h-5v-4h-4v4zM8,7v2h2V7zM12,7v2h2V7zM8,11v2h2v-2zM12,11v2h2v-2zM16,10v2h1v-2zM16,14v2h1v-2zM8,15v2h2v-2z"/></symbol>
+  <symbol id="globo" viewBox="0 0 24 24"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.4 21l3.8-1.8c1.2.4 2.5.6 3.8.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></symbol>
+  <symbol id="sobre" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM4.5 6.8V8l7.5 5 7.5-5V6.8L12 11.6z"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h3v17H4V4h3zM6 9v10h12V9zm2 2h3v3H8z"/></symbol>
+  <symbol id="foco" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V18h8v-3.3A7 7 0 0 0 12 2zM9 20h6v2H9z"/></symbol>
+  <symbol id="limite" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 6.3 12.9L7.1 5.7A8 8 0 0 1 12 4zM5.7 7.1l11.2 11.2A8 8 0 0 1 5.7 7.1z"/></symbol>
+</svg>
+
+<div class="ancho">
+  <header class="pag">
+    <h1>Avisos de la secretaría, por separado</h1>
+    <p>Bocetos de las ideas que elegiste (todas menos la 6, porque el «no molestar» lo manejás desde el celular). Ajustes y reporte en la app; los avisos, en la cortina de Android. Nombres, chats y textos son de ejemplo. Lo marcado con borde punteado es lo nuevo.</p>
+    <nav class="indice">
+      <a href="#fuente">1 · Por fuente</a><a href="#vip">2 · Quién interrumpe</a><a href="#criterio">3 · Qué es urgente</a>
+      <a href="#tope">4 · Tope</a><a href="#canales">5 · Canales</a><a href="#botones">7 · Botones</a>
+      <a href="#propuestas">8 · Propuestas</a><a href="#una">9 · Una sola notificación</a>
+    </nav>
+  </header>
+
+  <!-- ============ 1 ============ -->
+  <section id="fuente">
+    <h2><span class="num">IDEA 1</span>Cada fuente avisa a su manera</h2>
+    <p>En los ajustes de la secretaría aparece «Avisos», con una fila por fuente. Cada fuente sigue <b>revisando</b> cada cuánto le dijiste; acá se elige solo <b>cuándo te avisa</b>: al momento, en un reporte con horarios propios, o sin aviso (queda en la Bandeja).</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ Secretaría</span></div>
+          <div class="grande">Avisos</div>
+          <div class="tit-grupo">Por fuente</div>
+          <div class="grupo resaltado">
+            <div class="fila"><span class="ico-c wa"><svg><use href="#globo"/></svg></span><span class="t"><b>WhatsApp</b><span>Urgentes de 3 chats · reporte 9, 13 y 19</span></span><span class="chev">›</span></div>
+            <div class="fila"><span class="ico-c gm"><svg><use href="#sobre"/></svg></span><span class="t"><b>Gmail</b><span>En el reporte de las 9</span></span><span class="chev">›</span></div>
+            <div class="fila"><span class="ico-c ca"><svg><use href="#cal"/></svg></span><span class="t"><b>Calendario</b><span>Solo en la Bandeja</span></span><span class="chev">›</span></div>
+          </div>
+          <div class="pie">Revisar y avisar van por separado: Gmail puede revisar cada hora y avisarte una vez por día.</div>
+          <div class="tit-grupo">Para todas</div>
+          <div class="grupo">
+            <div class="fila"><span class="ico-c pr"><svg><use href="#foco"/></svg></span><span class="t"><b>Lo que propone hacer</b></span><span class="val">Con el reporte</span><span class="chev">›</span></div>
+            <div class="fila"><span class="ico-c tp"><svg><use href="#limite"/></svg></span><span class="t"><b>Urgentes por día</b></span><span class="val">3</span><span class="chev">›</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>La lista.</b> Cada fila dice en una línea cómo avisa esa fuente, para no tener que entrar a ver.</div>
+      </div>
+
+      <div class="boceto">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ Avisos</span></div>
+          <div class="grande">WhatsApp</div>
+          <div class="tit-grupo">Cómo te avisa</div>
+          <div class="seg-caja resaltado"><div class="seg"><span class="si">Al momento</span><span>En el reporte</span><span>Sin aviso</span></div></div>
+          <div class="pie">Lo urgente de los chats elegidos te llega enseguida. Todo lo demás, en el reporte.</div>
+          <div class="tit-grupo">Reporte de WhatsApp</div>
+          <div class="grupo resaltado"><div class="horas"><span class="hora">9:00</span><span class="hora">13:00</span><span class="hora">19:00</span><span class="hora mas">+ Hora</span></div></div>
+          <div class="pie">Si dos fuentes tienen la misma hora, salen en un solo reporte.</div>
+          <div class="tit-grupo">Urgentes</div>
+          <div class="grupo">
+            <div class="fila"><span class="t"><b>Pueden interrumpirte</b></span><span class="val">3 chats</span><span class="chev">›</span></div>
+            <div class="fila"><span class="t"><b>Qué es urgente</b></span><span class="val">Escrito</span><span class="chev">›</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>Adentro de una fuente.</b> Una sola decisión arriba (las tres opciones) y, si va al reporte, sus horarios.</div>
+      </div>
+
+      <div class="boceto">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ Avisos</span></div>
+          <div class="grande">Gmail</div>
+          <div class="tit-grupo">Cómo te avisa</div>
+          <div class="seg-caja"><div class="seg"><span>Al momento</span><span class="si">En el reporte</span><span>Sin aviso</span></div></div>
+          <div class="pie">Nada te interrumpe: lo que encuentre te llega en el reporte, aunque sea urgente.</div>
+          <div class="tit-grupo">Reporte de Gmail</div>
+          <div class="grupo"><div class="horas"><span class="hora">9:00</span><span class="hora mas">+ Hora</span></div></div>
+          <div class="tit-grupo">Revisa</div>
+          <div class="grupo sin-ico">
+            <div class="fila"><span class="t"><b>Cada cuánto revisa</b></span><span class="val">1 hora</span><span class="chev">›</span></div>
+          </div>
+          <div class="pie">Revisa cada hora para tener el reporte armado, pero te avisa una sola vez.</div>
+        </div>
+        <div class="nota"><b>Otra fuente, otra forma.</b> Gmail solo al reporte de la mañana: sin urgentes y sin elegir quién interrumpe.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2 y 3 ============ -->
+  <section id="vip">
+    <h2><span class="num">IDEAS 2 Y 3</span>Quién puede interrumpirte y qué es urgente</h2>
+    <p>La secretaría ya no decide sola qué te interrumpe. Solo los chats de la lista pueden generar un urgente. De los demás, nada es urgente: va al reporte aunque parezca. Y le decís con tus palabras qué cuenta como urgente.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ WhatsApp</span></div>
+          <div class="grande">Pueden interrumpirte</div>
+          <div class="grupo resaltado">
+            <div class="fila"><span class="ava" style="background:#c4473a">V</span><span class="t"><b>Vale</b></span><span class="switch on"></span></div>
+            <div class="fila"><span class="ava" style="background:#3a78d8">R</span><span class="t"><b>Ruiz · contador</b></span><span class="switch on"></span></div>
+            <div class="fila"><span class="ava" style="background:#7a6a3a">O</span><span class="t"><b>Obra Palermo</b><span>Grupo</span></span><span class="switch on"></span></div>
+            <div class="fila"><span class="azul">+ Agregar chat</span></div>
+          </div>
+          <div class="pie">Del resto de los chats que lee la secretaría, nada te interrumpe: todo va al reporte.</div>
+          <div class="tit-grupo">Si no hay nadie en la lista</div>
+          <div class="grupo sin-ico">
+            <div class="fila"><span class="t"><b>Cualquier chat puede ser urgente</b></span><span class="switch"></span></div>
+          </div>
+          <div class="pie">Apagado: con la lista vacía, WhatsApp nunca te interrumpe.</div>
+        </div>
+        <div class="nota"><b>La lista.</b> Un interruptor por chat, así sacás a alguien un rato sin borrarlo.</div>
+      </div>
+
+      <div class="boceto" id="criterio">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ WhatsApp</span><span class="listo">Listo</span></div>
+          <div class="grande">Qué es urgente</div>
+          <div class="tit-grupo">Con tus palabras</div>
+          <div class="grupo resaltado"><div class="texto-libre">Plata que hay que pagar hoy, algo de salud, un cliente que cancela o cambia algo para hoy.<br><br>Nunca: horarios de la obra, fotos de avance, saludos.</div></div>
+          <div class="pie">La secretaría lo usa para decidir, pero solo con los chats que pueden interrumpirte.</div>
+          <div class="tit-grupo">Aprendido de «No era urgente»</div>
+          <div class="grupo resaltado">
+            <div class="aprendido"><span class="t">Los audios de Obra Palermo sobre a qué hora llegan no son urgentes<span>Lo marcaste el 28 de noviembre</span></span><span class="quitar">Quitar</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>El criterio.</b> Abajo quedan las reglas que salieron del botón «No era urgente» (idea 7): se ven y se pueden quitar.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4 y 8 ============ -->
+  <section id="tope">
+    <h2><span class="num">IDEAS 4 Y 8</span>Tope de urgentes, y las propuestas en el reporte</h2>
+    <p>Pasado el tope del día, lo que la secretaría habría marcado como urgente no te interrumpe: espera al próximo reporte, en un bloque aparte para que lo veas primero. Si elegís que las propuestas vayan con el reporte, también llegan ahí, cada una con su botón para aprobar.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="tel">
+          <div class="estado"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ Avisos</span></div>
+          <div class="grande">Urgentes por día</div>
+          <div class="grupo sin-ico resaltado">
+            <div class="fila"><span class="t"><b>Como mucho</b></span><span class="val">3</span><span class="stepper"><span>−</span><span>+</span></span></div>
+          </div>
+          <div class="pie">El cuarto urgente del día, y los siguientes, esperan al próximo reporte. Al día siguiente se empieza de cero.</div>
+          <div class="tit-grupo">Siempre llegan</div>
+          <div class="grupo sin-ico">
+            <div class="fila"><span class="t"><b>Lo de Vale</b><span>No cuenta para el tope</span></span><span class="switch on"></span></div>
+          </div>
+          <div class="pie">Los chats con esto prendido te interrumpen aunque se haya llegado al tope.</div>
+        </div>
+        <div class="nota"><b>El ajuste.</b> Un número, y una salida para la persona que siempre tiene que poder llegarte.</div>
+      </div>
+
+      <div class="boceto" id="propuestas">
+        <div class="tel">
+          <div class="estado"><span>19:02</span><span>●●● ▮</span></div>
+          <div class="nav"><span>‹ Bandeja</span></div>
+          <div class="grande">Reporte de las 19</div>
+          <div class="rep">
+            <div class="meta">Secretaría · WhatsApp y Gmail</div>
+            <div class="ahorro resaltado">
+              <div class="cab-a">Te ahorré 2 avisos</div>
+              <div class="sub">Eran urgentes, pero hoy ya habías recibido 3.</div>
+              <ul>
+                <li>Ruiz: vence el monotributo mañana</li>
+                <li>Obra Palermo: falta el material para el lunes</li>
+              </ul>
+            </div>
+            <div class="resaltado" style="border-radius:14px; padding:8px">
+              <h4>Para aprobar · 2</h4>
+              <div class="tarjeta">
+                <div class="que">Agendar «Reunión con Ruiz», jueves 10:00</div>
+                <div class="por">Lo pidió Ruiz por WhatsApp</div>
+                <div class="botones"><span class="b fuerte">Agendar</span><span class="b mas">⋯</span></div>
+              </div>
+              <div class="tarjeta">
+                <div class="que">Contestarle a Laura que el presupuesto sale el lunes</div>
+                <div class="por">Mail de las 15:20</div>
+                <div class="botones"><span class="b fuerte">Mandar</span><span class="b mas">⋯</span></div>
+              </div>
+            </div>
+            <div>
+              <h4>Para hacer</h4>
+              <ul><li>Pasarle a Vale el horario del turno del jueves</li></ul>
+            </div>
+          </div>
+        </div>
+        <div class="nota"><b>El reporte.</b> Primero lo que se guardó por el tope y lo que hay para aprobar (un botón principal y el resto en «⋯»); después lo de siempre.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5 ============ -->
+  <section id="canales">
+    <h2><span class="num">IDEA 5</span>Canales separados en el celular</h2>
+    <p>Hoy todo lo de la secretaría cae en «Entregas», junto con lo que dejan los agentes. Con canales propios, desde los ajustes de Android elegís cuál suena, cuál vibra y cuál llega en silencio. Los reportes vienen en silencio de entrada, y solo suenan los urgentes.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="and-pantalla">
+          <div class="and-tit">Notificaciones de Oficina</div>
+          <div class="and-cat">Secretaría</div>
+          <div class="resaltado" style="margin: 0 8px">
+            <div class="and-fila"><span class="t"><b>Urgente</b><span>Sonido y vibración</span></span><span class="and-sw on"></span></div>
+            <div class="and-fila"><span class="t"><b>Reportes</b><span>Silenciosa</span></span><span class="and-sw on"></span></div>
+            <div class="and-fila"><span class="t"><b>Propuestas para aprobar</b><span>Silenciosa</span></span><span class="and-sw on"></span></div>
+          </div>
+          <div class="and-cat">Agentes</div>
+          <div class="and-fila"><span class="t"><b>Te necesitan</b><span>Sonido y vibración</span></span><span class="and-sw on"></span></div>
+          <div class="and-fila"><span class="t"><b>Entregas</b><span>Sonido</span></span><span class="and-sw on"></span></div>
+          <div class="and-fila"><span class="t"><b>Respuestas</b><span>Silenciosa</span></span><span class="and-sw on"></span></div>
+          <div class="and-fila"><span class="t"><b>Avance</b><span>Silenciosa</span></span><span class="and-sw"></span></div>
+        </div>
+        <div class="nota"><b>Ajustes de Android.</b> La pantalla es del teléfono: la app solo crea los canales. Se podría ir más lejos con un canal por fuente («WhatsApp urgente», «Gmail»).</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · ahora</span><span class="campana">Urgente</span></div>
+            <div class="tit">Vale: el turno del jueves pasó a las 8:30</div>
+            <div class="txt">Por WhatsApp. Pide que le confirmes hoy.</div>
+          </div>
+          <div class="grupo-tit">Silenciosas</div>
+          <div class="n chico primero">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · 13:00</span><span class="campana">Reporte</span></div>
+            <div class="tit">Reporte de las 13 · 4 cosas</div>
+          </div>
+          <div class="n chico ultimo">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · 12:10</span><span class="campana">Propuesta</span></div>
+            <div class="tit">Agendar «Reunión con Ruiz»</div>
+          </div>
+        </div>
+        <div class="nota"><b>La cortina.</b> El urgente arriba y con sonido; el reporte y la propuesta abajo, en «Silenciosas», sin vibrar.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7 ============ -->
+  <section id="botones">
+    <h2><span class="num">IDEA 7</span>Botones en el aviso</h2>
+    <p>Cada urgente trae dos salidas sin abrir la app: «No era urgente», para que la secretaría aprenda, y «Silenciar 2 h», para cortar un rato.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · ahora</span><span class="campana">Urgente</span></div>
+            <div class="tit">Obra Palermo: llegan a las 9 en vez de las 8</div>
+            <div class="txt">Audio de Juan en el grupo.</div>
+            <div class="acciones resaltado"><span class="acc fuerte">Ver</span><span class="acc">No era urgente</span><span class="acc">Silenciar 2 h</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>El aviso.</b> Tres botones (Android no deja más).</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · ahora</span></div>
+            <div class="tit">Anotado. ¿Qué no era urgente?</div>
+            <div class="txt">Para no avisarte de algo así otra vez.</div>
+            <div class="acciones resaltado"><span class="acc">Nada de ese chat</span><span class="acc">Ese tema</span><span class="acc">Escribir…</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>Después de «No era urgente».</b> El mismo aviso pregunta qué cosa no era. «Ese tema» guarda una regla como la del boceto de la idea 3; «Nada de ese chat» lo saca de la lista de quienes interrumpen.</div>
+      </div>
+
+      <div class="boceto">
+        <div class="cortina">
+          <div class="n">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría</span></div>
+            <div class="tit">Secretaría en silencio hasta las 11:42</div>
+            <div class="txt">Lo urgente espera al reporte de las 13.</div>
+            <div class="acciones"><span class="acc">Volver a activar</span><span class="acc">Hasta mañana</span></div>
+          </div>
+        </div>
+        <div class="nota"><b>Después de «Silenciar 2 h».</b> Un aviso fijo y callado que recuerda que está en silencio, con salida para volver antes o estirarlo.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 9 ============ -->
+  <section id="una">
+    <h2><span class="num">IDEA 9</span>Una sola notificación que se va actualizando</h2>
+    <p>Lo que no es urgente no apila avisos: la secretaría tiene uno solo que se reescribe en silencio («3 novedades»). Suena una vez, la primera; después solo cambia el texto.</p>
+    <div class="tres">
+      <div class="boceto">
+        <div class="antes-despues">Hoy</div>
+        <div class="cortina">
+          <div class="n chico primero"><div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · 12:40</span></div><div class="tit">Urgente: Ruiz pide el comprobante</div></div>
+          <div class="n chico"><div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · 12:10</span></div><div class="tit">Secretaría dejó una propuesta</div></div>
+          <div class="n chico"><div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · 11:55</span></div><div class="tit">Urgente: Obra Palermo cambia horario</div></div>
+          <div class="n chico ultimo"><div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · 9:00</span></div><div class="tit">Secretaría dejó «Reporte de las 9»</div></div>
+        </div>
+        <div class="nota">Cuatro avisos sueltos, cada uno sonó.</div>
+      </div>
+      <div class="boceto">
+        <div class="antes-despues">Con la idea</div>
+        <div class="cortina">
+          <div class="n resaltado">
+            <div class="cab"><span class="ico"><svg><use href="#edificio"/></svg></span><span>Oficina · Secretaría · actualizado 12:40</span></div>
+            <div class="tit">3 novedades desde las 9</div>
+            <div class="lista-n">
+              <div><b>Ruiz</b><span>pide el comprobante de noviembre</span></div>
+              <div><b>Propuesta</b><span>agendar reunión con Ruiz</span></div>
+              <div><b>Obra Palermo</b><span>llegan 9 en vez de 8</span></div>
+            </div>
+            <div class="acciones"><span class="acc fuerte">Abrir</span><span class="acc">Silenciar 2 h</span></div>
+          </div>
+        </div>
+        <div class="nota">Un aviso, un renglón por novedad. Si algo es urgente de verdad (de la lista, dentro del tope), sale aparte y con sonido, como en la idea 5.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <h2>Qué hay que tocar en cada idea</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Idea</th><th>App (ajustes y Bandeja)</th><th>Oficina (secretaría y avisos)</th><th>App de Android</th></tr></thead>
+        <tbody>
+          <tr><td>1 · Por fuente</td><td>Pantalla «Avisos» y una por fuente</td><td>Reporte por fuente u horas por fuente; «sin aviso»</td><td>—</td></tr>
+          <tr><td>2 · Quién interrumpe</td><td>Lista de chats con interruptor</td><td>Un urgente de un chat fuera de la lista va al reporte</td><td>—</td></tr>
+          <tr><td>3 · Qué es urgente</td><td>Texto libre y reglas aprendidas</td><td>Va en las instrucciones de la revisión</td><td>—</td></tr>
+          <tr><td>4 · Tope</td><td>Número y excepción por chat</td><td>Contar urgentes del día; lo que pasa el tope va al bloque «Te ahorré»</td><td>—</td></tr>
+          <tr><td>5 · Canales</td><td>—</td><td>Mandar canal «secretaría-urgente / reporte / propuesta»</td><td>Crear los canales nuevos</td></tr>
+          <tr><td>7 · Botones</td><td>—</td><td>Acciones «no era urgente» y «silenciar» en el aviso</td><td>Dibujar los botones (ya lo hace) y el aviso fijo</td></tr>
+          <tr><td>8 · Propuestas</td><td>Bloque «Para aprobar» en el reporte</td><td>Retener propuestas hasta el reporte</td><td>—</td></tr>
+          <tr><td>9 · Una sola</td><td>—</td><td>Juntar lo no urgente en un aviso con el mismo tag</td><td>Actualizar sin sonar (ya existe «actualiza»)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </footer>
+</div>
