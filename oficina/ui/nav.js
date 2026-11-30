@@ -41,6 +41,7 @@ App.Nav = (function () {
     return LUGAR[modo];
   }
   var seccion = null, sub = null;
+  var docRuta = null;            // el documento de la biblioteca que abrió la ruta (#/archivos/biblioteca/<slug>)
   var aplicando = false;        // mientras una ruta abre un módulo, el módulo no vuelve a escribir la ruta
   var dom = {};                 // riel, lista, items del riel
   var sesiones = null;          // cache de /api/sesiones
@@ -114,10 +115,11 @@ App.Nav = (function () {
     if (App.movil) items.push({ pie: 'Lo demás, en la compu' });
     App.menu(ancla, items);
   }
-  /* rutas que en el celular no se abren (pantallas de la compu): van a la Bandeja */
+  /* rutas que en el celular no se abren (pantallas de la compu): van a la Bandeja. Departamentos sí se abre (desde la
+     ficha de un agente se llega ahí; es una lista que entra en el teléfono); contratar y el Creador, no */
   function deLaCompu(r) {
     if (r.sec === 'oficina') return true;
-    if (r.sec === 'equipo' && ['departamentos', 'contratar', 'creador'].indexOf(r.a) >= 0) return true;
+    if (r.sec === 'equipo' && ['contratar', 'creador'].indexOf(r.a) >= 0) return true;
     return false;
   }
 
@@ -313,7 +315,11 @@ App.Nav = (function () {
         else { empujar('#/equipo/reuniones', true); vacio(); }
       } else if (r.sec === 'archivos') {
         ponerSeccion('archivos', r.a);
-        if (r.a === 'biblioteca') { if (m !== 'biblioteca') App.Biblioteca.abrir(); }
+        /* #/archivos/biblioteca/<slug>: la biblioteca con ese documento abierto (biblioteca.js lo abre en el mismo panel) */
+        if (r.a === 'biblioteca') {
+          if (r.b) { if (m !== 'biblioteca' || docRuta !== r.b || traer === true) { docRuta = r.b; App.Biblioteca.abrir(r.b); } }
+          else if (m !== 'biblioteca' || docRuta) { docRuta = null; App.Biblioteca.abrir(); }
+        }
         else if (r.a === 'conocimiento') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
         else if (r.a === 'entregables') {
           var ea = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
@@ -553,17 +559,17 @@ App.Nav = (function () {
     var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
     return dias <= 0 ? 'Hoy' : dias === 1 ? 'Ayer' : dias < 7 ? 'Esta semana' : 'Antes';
   }
-  /* una charla en la lista (bocetos/barrido-charla.html, 1): sin ícono, con el estado a la vista si lo tiene */
+  /* una charla en la lista (bocetos/barrido-charla.html, 1): la fila única, sin marca; abajo hace cuánto (y en «Ver
+     todas», lo último que se dijeron); a la derecha el estado si lo tiene («Te espera», «Trabajando») */
+  function abrirCharla(id, s) { return function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); }; }
   function filaLista(id, s, activa, conResumen) {
     var a = App.agente(id), pt = partesTitulo(s);
     var ult = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(s.ultimo || '').texto : s.ultimo;
     var resumen = (s.de === 'u' ? 'Vos: ' : (a ? a.nombre + ': ' : '')) + String(ult || '').replace(/[*#`|>]/g, '').replace(/\s+/g, ' ').trim();
     var trabajando = activa && App.Agente.ocupado && App.Agente.ocupado(id);
-    var lado = esperanEn[s.session] ? h('span.lc-est.espera', 'Te espera') : trabajando ? h('span.lc-est.trab', 'Trabajando')
-      : h('em.meta', s.ts ? App.hace(s.ts) : '');
-    return h('button.lat-fila.charla.lc' + (activa ? '.act' : ''), { title: (pt.voz ? 'Nota de voz: ' : '') + pt.texto,
-      onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
-      h('span', h('b', pt.voz && App.Grabadora ? App.Grabadora.icono() : null, h('span', pt.texto)), conResumen && ult ? h('small', resumen) : null), lado);
+    var sub = [s.ts ? App.hace(s.ts) : null, conResumen && ult ? resumen : null].filter(Boolean).join(' · ');
+    return filaLista_({ titulo: [pt.voz && App.Grabadora ? App.Grabadora.icono() : null, pt.texto], sub: sub || null, title: (pt.voz ? 'Nota de voz: ' : '') + pt.texto,
+      estado: esperanEn[s.session] ? App.estado('te_espera') : trabajando ? App.estado('trabajando') : null, flecha: false, alTocar: abrirCharla(id, s), clase: 'charla' }, activa);
   }
   /* --- charlas de tareas: las conversaciones de las corridas no van en las charlas de los detalles (taparían las tuyas); en
      «Ver todas» van mezcladas por fecha, con el reloj, y con el filtro «De tareas» solas (bocetos/charla-de-tarea.html, 5) --- */
@@ -579,14 +585,13 @@ App.Nav = (function () {
     return p;
   }
   function deTareaPorSid(id, sid) { return sid ? (sesTareas[id] || []).filter(function (s) { return s.session === sid; })[0] : null; }
-  /* una charla de tarea: lo que respondió de título, y abajo el reloj con el nombre de la tarea (y si falló) */
+  /* una charla de tarea: lo que respondió de título, el reloj de marca, abajo el nombre de la tarea y hace cuánto; a la
+     derecha si falló, espera tu permiso o está trabajando */
+  var ESTADO_CORRIDA = { error: 'fallo', esperando_permiso: 'te_espera', corriendo: 'trabajando' };
   function filaDeTarea(id, s, activa) {
     var res = String(s.titulo || '').replace(/[*#`|>]/g, '').replace(/\s+/g, ' ').trim() || '(sin respuesta)';
-    var nota = s.estado === 'error' ? ' · falló' : s.estado === 'esperando_permiso' ? ' · espera tu permiso' : s.estado === 'corriendo' ? ' · corriendo' : '';
-    return h('button.lat-fila.charla.lc.lc-tarea' + (activa ? '.act' : ''), { title: s.tarea.nombre + ': ' + res,
-      onclick: function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); } },
-      h('span', h('b', h('span', res)), h('small.lc-de-tarea' + (s.estado === 'error' ? '.error' : ''), App.icono('reloj'), h('span', s.tarea.nombre + nota))),
-      h('em.meta', s.ts ? App.hace(s.ts) : ''));
+    return filaLista_({ marca: 'reloj', cmp: false, titulo: res, sub: s.tarea.nombre + (s.ts ? ' · ' + App.hace(s.ts) : ''), title: s.tarea.nombre + ': ' + res,
+      estado: ESTADO_CORRIDA[s.estado] ? App.estado(ESTADO_CORRIDA[s.estado]) : null, flecha: false, alTocar: abrirCharla(id, s), clase: 'charla' }, activa);
   }
   function verDeTareas(id) { filtroCharlas = { id: id, f: 'tareas' }; App.Agente.verLado('charlas'); }
   function elegirAgente(ancla, alElegir, titulo) {
@@ -722,38 +727,43 @@ App.Nav = (function () {
     var a = App.agente(id);
     var caja = h('div.lat-cuerpo');
     if (!a) return caja;
+    /* cada cosa: su título con la cantidad y su «+», las primeras en una caja con la fila única, y debajo «Ver todas» */
     function seccion_(titulo_, cuenta, mas, cuerpo, ver) {
-      var tit = h('div.lat-sec-tit', h('span', titulo_), cuenta, mas || null);
-      return h('section.lat-sec', tit, cuerpo, ver || h('span'));
+      var sec = App.seccion(titulo_, [cuerpo, ver || null], { accion: mas || null });
+      sec.querySelector('.seccion-tit').appendChild(h('span.cuenta.lat-cuenta', cuenta));
+      return sec;
     }
-    function verTodas(cual, n, texto) { return n > MAX_LADO ? h('button.lat-mas', { onclick: function () { App.Agente.verLado(cual); } }, (texto || 'Ver todas') + ' (' + n + ')', App.icono('flecha')) : null; }
-    function cuenta(n) { return h('em', n == null ? '' : String(n)); }
-    /* «nuevo» de cada sección: con borde y texto (no un «+» suelto), todos iguales */
-    var botonMas = function (texto, titulo_, accion) { return h('button.btn.chico.lat-nueva', { title: titulo_, onclick: accion }, App.icono('mas'), texto); };
+    function verTodas(cual, n, texto) { return n > MAX_LADO ? h('button.enlace.lat-ver', { type: 'button', onclick: function () { App.Agente.verLado(cual); } }, (texto || 'Ver todas') + ' (' + n + ')') : null; }
+    function cuenta() { return ''; }
+    function vacioLado(texto) { return h('p.ayuda.lat-ayuda', texto); }
+    /* «nuevo» de cada sección: el mismo botón chico, con su texto */
+    var botonMas = function (texto, titulo_, accion) { return h('button.btn.chico', { type: 'button', title: titulo_, onclick: accion }, App.icono('mas'), texto); };
+    function contar(sec, n) { var c = sec.querySelector('.lat-cuenta'); if (c) c.textContent = n == null ? '' : String(n); }
 
     /* charlas */
-    var charlas = h('div'), charlasVer = h('div'), charlasN = cuenta(null);
+    var charlas = h('div'), charlasVer = h('div.lat-vers'), secCh;
     function pintarCharlas_() {
       App.vaciar(charlas); App.vaciar(charlasVer);
-      var actualSid = App.Agente.sesion(id), ss = charlasDe(id);
-      charlasN.textContent = sesiones ? String(ss.length) : '';
+      var actualSid = App.Agente.sesion(id), ss = charlasDe(id), filas = [];
+      if (sesiones) contar(secCh, ss.length);
       var actual = ss.filter(function (s) { return s.session === actualSid; })[0];
       var deTarea = !actual && deTareaPorSid(id, actualSid);   // la abierta es la de una corrida: va ella, no «Charla nueva»
-      if (deTarea && App.Agente.actual() === id) charlas.appendChild(filaDeTarea(id, deTarea, true));
-      else if (!actual && App.Agente.actual() === id) charlas.appendChild(h('button.lat-fila.charla.lc.act', { onclick: function () { App.Agente.alElegirCharla(); } }, h('span', h('b', h('span', 'Charla nueva'))), h('em.meta', 'ahora')));
+      if (deTarea && App.Agente.actual() === id) filas.push(filaDeTarea(id, deTarea, true));
+      else if (!actual && App.Agente.actual() === id) filas.push(filaLista_({ titulo: 'Charla nueva', sub: 'ahora', flecha: false, alTocar: function () { App.Agente.alElegirCharla(); } }, true));
       var vis = ss.slice(0, MAX_LADO + 1);
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
-      vis.forEach(function (s) { charlas.appendChild(filaCharla(id, s, s === actual)); });
-      if (!ss.length && !charlas.children.length) charlas.appendChild(h('div.lat-vacio', sesiones ? 'Todavía no charlaron.' : '…'));
-      var v = ss.length > MAX_LADO + 1 ? h('button.lat-mas', { onclick: function () { filtroCharlas = { id: id, f: 'todas' }; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')', App.icono('flecha')) : null;
-      if (v) charlasVer.appendChild(v);
+      vis.forEach(function (s) { filas.push(filaCharla(id, s, s === actual)); });
+      if (filas.length) charlas.appendChild(App.caja(filas));
+      else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.cargando());
+      if (ss.length > MAX_LADO + 1) charlasVer.appendChild(h('button.enlace.lat-ver', { type: 'button', onclick: function () { filtroCharlas = { id: id, f: 'todas' }; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')'));
       var nt = (sesTareas[id] || []).length;
-      if (nt) charlasVer.appendChild(h('button.lat-mas', { title: 'Las charlas de las corridas de sus tareas', onclick: function () { verDeTareas(id); } }, App.icono('reloj'), 'De sus tareas (' + nt + ')', App.icono('flecha')));
+      if (nt) charlasVer.appendChild(h('button.enlace.lat-ver', { type: 'button', title: 'Las charlas de las corridas de sus tareas', onclick: function () { verDeTareas(id); } }, 'De sus tareas (' + nt + ')'));
     }
+    secCh = seccion_('Charlas', cuenta(), botonMas('Nueva charla', 'Empezar de cero con ' + a.nombre + '. Esta charla queda guardada en la lista.', function () { App.Agente.nueva(id); }), charlas, charlasVer);
+    caja.appendChild(secCh);
     if (sesiones) pintarCharlas_(); else cargarSesiones().then(pintarCharlas_);
     var antesN = sesTareas[id] ? sesTareas[id].length : -1;
     cargarDeTareas(id).then(function (l) { if (charlas.isConnected && l.length !== antesN) pintarCharlas_(); });
-    caja.appendChild(seccion_('Charlas', charlasN, botonMas('Nueva charla', 'Empezar de cero con ' + a.nombre + '. Esta charla queda guardada en la lista.', function () { App.Agente.nueva(id); }), charlas, charlasVer));
 
     /* carpetas de trabajo: dónde trabaja además de la oficina (solo si tiene alguna); llevan a Ajustes */
     var trabajo = ((App.E.oficina && App.E.oficina.carpetasTrabajo) || []).filter(function (c) {
@@ -762,52 +772,57 @@ App.Nav = (function () {
     });
     if (trabajo.length) {
       var aAjustes = function () { App.Ajustes.abrir('trabajo'); };
-      caja.appendChild(seccion_('Trabaja en', cuenta(trabajo.length), null, h('div', trabajo.map(function (c) {
-        return h('button.lat-fila', { title: c.ruta + ' · cambiar en Ajustes', onclick: aAjustes }, App.icono('carpeta'),
-          h('span', h('b', App.humano.carpeta(c.ruta)), h('small', 'lee y escribe ahí')));
-      }))));
+      var secT = seccion_('Trabaja en', cuenta(), null, App.caja(trabajo.map(function (c) {
+        return App.fila({ marca: 'carpeta', titulo: App.humano.carpeta(c.ruta), sub: 'Lee y escribe ahí', title: c.ruta + ' · cambiar en Ajustes', alTocar: aAjustes });
+      })));
+      contar(secT, trabajo.length);
+      caja.appendChild(secT);
     }
 
     /* tareas programadas */
-    var tareas = h('div', h('div.lat-vacio', '…')), tareasN = cuenta(null), tareasVer = h('div');
-    caja.appendChild(seccion_('Tareas', tareasN, botonMas('Nueva tarea', 'Nueva tarea para ' + a.nombre, function () { App.Agente.nuevaTarea(id, {}); }), tareas, tareasVer));
+    var tareas = h('div', App.cargando()), tareasVer = h('div.lat-vers');
+    var secTa = seccion_('Tareas', cuenta(), botonMas('Nueva tarea', 'Nueva tarea para ' + a.nombre, function () { App.Agente.nuevaTarea(id, {}); }), tareas, tareasVer);
+    caja.appendChild(secTa);
     api().get('/api/tareas').then(function (r) {
       App.vaciar(tareas);
       var ts = (r.tareas || []).filter(function (t) { return t.agente === id; });
       ts.sort(function (x, y) { return (y.activa !== false) - (x.activa !== false); });
-      tareasN.textContent = String(ts.length);
-      if (!ts.length) tareas.appendChild(h('div.lat-vacio', 'Sin tareas programadas.'));
-      ts.slice(0, MAX_LADO).forEach(function (t) {
-        tareas.appendChild(h('button.lat-fila', { onclick: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || App.angosto()) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } }, App.icono('reloj'),
-          h('span', h('b', t.nombre), h('small', t.corriendo ? 'corriendo' : t.activa === false ? 'en pausa' : (t.unica ? 'una vez' : 'programada')))));
-      });
+      contar(secTa, ts.length);
+      if (!ts.length) { tareas.appendChild(vacioLado('Sin tareas programadas.')); return; }
+      tareas.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) {
+        return App.fila({ marca: 'reloj', titulo: t.nombre, sub: t.unica ? 'Una vez' : 'Programada',
+          estado: t.corriendo ? App.estado('trabajando') : t.activa === false ? App.estado('en_pausa') : null, flecha: false,
+          alTocar: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || App.angosto()) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } });
+      })));
       var v = verTodas('tareas', ts.length); if (v) tareasVer.appendChild(v);
     }).catch(function () { App.vaciar(tareas); });
 
     /* archivos que guardó */
-    var archivos = h('div', h('div.lat-vacio', '…')), archivosN = cuenta(null), archivosVer = h('div');
-    caja.appendChild(seccion_('Archivos', archivosN, null, archivos, archivosVer));
+    var archivos = h('div', App.cargando()), archivosVer = h('div.lat-vers');
+    var secAr = seccion_('Archivos', cuenta(), null, archivos, archivosVer);
+    caja.appendChild(secAr);
     api().get('/api/biblioteca/entregables', { agente: id }).then(function (r) {
       App.vaciar(archivos);
       var es = r.entregables || [];
-      archivosN.textContent = String(es.length);
-      if (!es.length) archivos.appendChild(h('div.lat-vacio', 'Lo que ' + a.nombre + ' guarde aparece acá.'));
-      es.slice(0, MAX_LADO).forEach(function (x) {
-        archivos.appendChild(h('button.lat-fila', { onclick: function () { api().get('/api/biblioteca/entregable', { agente: id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } },
-          App.icono('parte'), h('span', h('b', x.nombre), h('small', App.tam(x.tam || 0)))));
-      });
+      contar(secAr, es.length);
+      if (!es.length) { archivos.appendChild(vacioLado('Lo que ' + a.nombre + ' guarde aparece acá.')); return; }
+      archivos.appendChild(App.caja(es.slice(0, MAX_LADO).map(function (x) {
+        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), flecha: false,
+          alTocar: function () { api().get('/api/biblioteca/entregable', { agente: id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
+      })));
       var v = verTodas('archivos', es.length, 'Ver todos'); if (v) archivosVer.appendChild(v);
     }).catch(function () { App.vaciar(archivos); });
 
-    /* notas: lo que fue anotando (su conocimiento), en renglones */
-    var notas = h('div', h('div.lat-vacio', '…')), notasN = cuenta(null), notasVer = h('div');
-    caja.appendChild(seccion_('Notas', notasN, null, notas, notasVer));
+    /* notas: lo que fue anotando (su conocimiento), un renglón por fila */
+    var notas = h('div', App.cargando()), notasVer = h('div.lat-vers');
+    var secNo = seccion_('Notas', cuenta(), null, notas, notasVer);
+    caja.appendChild(secNo);
     api().get('/api/agentes/' + encodeURIComponent(id) + '/conocimiento').then(function (r) {
       App.vaciar(notas);
       var renglones = renglonesNotas(r.texto);
-      notasN.textContent = String(renglones.length);
-      if (!renglones.length) notas.appendChild(h('div.lat-vacio', 'Todavía no anotó nada.'));
-      renglones.slice(0, MAX_LADO).forEach(function (l) { notas.appendChild(h('div.lat-nota', l)); });
+      contar(secNo, renglones.length);
+      if (!renglones.length) { notas.appendChild(vacioLado('Todavía no anotó nada.')); return; }
+      notas.appendChild(App.caja(renglones.slice(0, MAX_LADO).map(function (l) { return App.fila({ titulo: l, title: l, cmp: true }); })));
       var v = verTodas('notas', renglones.length); if (v) notasVer.appendChild(v);
     }).catch(function () { App.vaciar(notas); });
     return caja;
@@ -832,7 +847,7 @@ App.Nav = (function () {
   }
   /* todas sus charlas, para «Ver todas» (con buscador) */
   function todasLasCharlas(id, q) {
-    var caja = h('div'), actualSid = App.Agente.sesion(id);
+    var caja = h('div.lat-lista'), actualSid = App.Agente.sesion(id);
     /* «Todas», «Charlas» o «De tareas»: el filtro aparece si tiene charlas de tareas. En «Todas» van mezcladas por fecha */
     var f = filtroCharlas.id === id ? filtroCharlas.f : 'todas';
     if (sesTareas[id] === undefined) cargarDeTareas(id).then(function (l) { if (l.length) App.Agente.repintarLado('charlas'); });
@@ -843,38 +858,37 @@ App.Nav = (function () {
         alCambiar: function (v) { filtroCharlas = { id: id, f: v }; App.Agente.repintarLado('charlas'); } })));
     }
     if (f === 'tareas') return listaDeTareas(caja, id, q, actualSid);
-    if (!sesiones) { cargarSesiones().then(function () { App.Agente.repintarLado('charlas'); }); caja.appendChild(h('div.lat-vacio', '…')); return caja; }
+    if (!sesiones) { cargarSesiones().then(function () { App.Agente.repintarLado('charlas'); }); caja.appendChild(App.cargando()); return caja; }
     var ss = charlasDe(id).filter(function (s) { return !q || (titulo(s) + ' ' + (s.ultimo || '')).toLowerCase().indexOf(q) >= 0; });
     if (f === 'todas') {
       ss = ss.concat(tareas_.filter(function (s) { return !q || ((s.titulo || '') + ' ' + s.tarea.nombre).toLowerCase().indexOf(q) >= 0; }))
         .sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); });
     }
-    /* agrupadas por día (Hoy, Ayer, Esta semana, Antes) */
-    var grupo = null;
+    /* agrupadas por día (Hoy, Ayer, Esta semana, Antes), cada día en su caja */
+    porDia(caja, ss, function (s) { return s.tarea ? filaDeTarea(id, s, s.session === actualSid) : filaLista(id, s, s.session === actualSid, true); });
+    if (!ss.length) caja.appendChild(h('p.ayuda.lat-ayuda', q ? 'Nada con «' + q + '».' : 'Todavía no charlaron.'));
+    return caja;
+  }
+  /* las charlas en una caja por día, con el día de título (App.seccion) */
+  function porDia(cont, ss, fila) {
+    var grupo = null, cajaDia = null;
     ss.forEach(function (s) {
       var g = s.ts ? grupoCharla(s.ts) : 'Antes';
-      if (g !== grupo) { grupo = g; caja.appendChild(h('div.lc-grupo', g)); }
-      caja.appendChild(s.tarea ? filaDeTarea(id, s, s.session === actualSid) : filaLista(id, s, s.session === actualSid, true));
+      if (g !== grupo) { grupo = g; cajaDia = App.caja([]); cont.appendChild(App.seccion(g, cajaDia)); }
+      cajaDia.appendChild(fila(s));
     });
-    if (!ss.length) caja.appendChild(h('div.lat-vacio', q ? 'Nada con «' + q + '».' : 'Todavía no charlaron.'));
-    return caja;
   }
   /* las de tareas, también agrupadas por día; se pide la lista de nuevo cada vez (las corridas siguen llegando) */
   function listaDeTareas(caja, id, q, actualSid) {
-    var lista = h('div');
+    var lista = h('div.lat-lista');
     caja.appendChild(lista);
     function llenar(todas) {
       App.vaciar(lista);
       var ss = todas.filter(function (s) { return !q || ((s.titulo || '') + ' ' + s.tarea.nombre).toLowerCase().indexOf(q) >= 0; });
-      var grupo = null;
-      ss.forEach(function (s) {
-        var g = s.ts ? grupoCharla(s.ts) : 'Antes';
-        if (g !== grupo) { grupo = g; lista.appendChild(h('div.lc-grupo', g)); }
-        lista.appendChild(filaDeTarea(id, s, s.session === actualSid));
-      });
-      if (!ss.length) lista.appendChild(h('div.lat-vacio', q ? 'Nada con «' + q + '».' : 'Sus tareas todavía no corrieron.'));
+      porDia(lista, ss, function (s) { return filaDeTarea(id, s, s.session === actualSid); });
+      if (!ss.length) lista.appendChild(h('p.ayuda.lat-ayuda', q ? 'Nada con «' + q + '».' : 'Sus tareas todavía no corrieron.'));
     }
-    if (sesTareas[id]) llenar(sesTareas[id]); else lista.appendChild(h('div.lat-vacio', '…'));
+    if (sesTareas[id]) llenar(sesTareas[id]); else lista.appendChild(App.cargando());
     cargarDeTareas(id).then(function (l) { if (lista.isConnected) llenar(l); });
     return caja;
   }

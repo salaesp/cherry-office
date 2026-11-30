@@ -53,10 +53,15 @@ App.Gestos = (function () {
     if (lado && lado.contains(t)) { var lc = q('.lat-cerrar', lado); return lc ? { boton: lc, capa: lado } : null; }
     if (!der || !der.classList.contains('abierto') || !der.contains(t)) return null;
     /* «‹ Lista» de iOS: cierra lo abierto y queda la lista de la sección, que se ve debajo mientras arrastrás */
-    var ios = q('.der-cab .atras-ios', der);
-    if (ios && app.classList.contains('con-detalle')) return { boton: ios, capa: der, revelar: function (si) { app.classList.toggle('gesto-atras', si); } };
+    /* Es el «‹» que vuelve a la lista: el viejo .atras-ios (la cabecera propia de la charla, mientras exista) o el
+       «‹ <Sección>» que App.cabPanel pone solo (dice el nombre de la lista: App.Nav.listaPadre) */
+    var padre = App.Nav && App.Nav.listaPadre ? App.Nav.listaPadre() : null;
+    var aLista = q('.der-cab .atras-ios', der) || (padre ? [].filter.call(der.querySelectorAll('.der-cab > .volver'), function (v) {
+      return visible(v) && (v.textContent || '').trim() === padre;
+    })[0] || null : null);
+    if (aLista && app.classList.contains('con-detalle')) return { boton: aLista, capa: der, revelar: function (si) { app.classList.toggle('gesto-atras', si); } };
     /* «‹ Algo» dentro del mismo panel (una entrega → la lista, una corrida → Trabajo, Actividad → Bandeja) */
-    var vol = q('.der-cab .volver', der) || ios;
+    var vol = q('.der-cab .volver', der) || aLista;
     return vol ? { boton: vol, capa: der } : null;
   }
 

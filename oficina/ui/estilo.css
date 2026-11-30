@@ -1363,45 +1363,9 @@ button.adjunto:hover { background: var(--panel-2); }
 .lat-pest { flex: 1; border: 0; padding: 0; margin-bottom: -8px; }
 .relacionado > .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
 .relacionado > .lista-buscar { flex: none; }
-.lat-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
-.lat-sec { border-top: 1px solid var(--linea); padding: 8px 0 6px; }
-.lat-sec:first-child { border-top: 0; padding-top: 0; }
-.lat-sec-tit { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px; font-size: 11px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; min-height: 26px; }
-.lat-sec-tit em { font-style: normal; font-weight: 500; flex: 1; }
-.lat-sec-tit .btn.icono.chico { width: 24px; height: 24px; padding: 0; }
-.lat-sec-tit .lat-nueva { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; height: 26px; padding: 0 10px 0 8px; color: var(--texto); }
-.lat-sec-tit .lat-nueva svg { width: 13px; height: 13px; }
-.lat-fila { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 6px; border: 0; background: none; border-radius: var(--r-control); cursor: pointer; text-align: left; font-size: 13px; color: inherit; }
-.lat-fila:hover { background: var(--hover-fila); }
-.lat-fila > svg { width: 14px; height: 14px; margin-top: 2px; color: var(--tenue); flex: none; }
-.lat-fila > span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.lat-fila b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lat-fila small { color: var(--tenue); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lat-fila .meta { margin-left: auto; flex: none; padding-left: 6px; font-style: normal; color: var(--tenue); font-size: 11px; }
-.lat-fila.act { background: var(--seleccion); }
 /* lista de charlas (nav.js, filaLista): por día, sin ícono, con el estado si lo tiene */
-.lat-fila.lc { align-items: center; padding: 8px 8px; }
-.lat-fila.lc b { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; font-size: 13px; }
-.lat-fila.lc b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lat-fila.lc b > svg { width: 13px; height: 13px; color: var(--tenue); flex: none; }
-.lat-fila.lc small { color: var(--suave); font-size: 12px; }
-.lat-fila.lc .meta { font-variant-numeric: tabular-nums; font-size: 12px; }
-.lat-fila > .lc-est { margin-left: auto; flex: none; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-control); }
-.lc-est.espera { background: var(--aviso-suave); color: var(--aviso); }
-.lc-est.trab { background: var(--cal-suave); color: var(--cal); }
 /* las charlas de las corridas de tareas: el reloj y el nombre de la tarea abajo; «Charlas» / «De tareas» arriba de la lista */
-.lat-fila small.lc-de-tarea { display: flex; align-items: center; gap: 4px; }
-.lc-de-tarea svg { width: 11px; height: 11px; flex: none; }
-.lc-de-tarea > span { overflow: hidden; text-overflow: ellipsis; }
-.lc-de-tarea.error { color: var(--peligro); }
 .lc-filtros { display: flex; gap: 6px; padding: 8px 6px 2px; }
-.lc-grupo { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 12px 8px 4px; }
-.lc-grupo:first-child { padding-top: 4px; }
-.lat-nota { font-size: 12px; color: var(--suave); background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-control); padding: 6px 8px; margin: 4px 0; }
-.lat-vacio { color: var(--tenue); font-size: 12px; padding: 4px 6px; }
-.lat-mas { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--suave); font-size: 12px; padding: 4px 6px; border-radius: var(--r-chico); cursor: pointer; margin-top: 2px; }
-.lat-mas:hover { background: var(--panel); color: var(--texto); }
-.lat-mas svg { width: 13px; height: 13px; }
 
 /* Equipo: pestañas Personas / Reuniones */
 
@@ -1545,7 +1509,6 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .acciones-cancelar:active { background: var(--seleccion); }
   /* objetivos táctiles: fichitas de elegir y filtrar, la casilla «Activa», las filas de la carpeta y los menús */
   .chip, .rev-pestana { min-height: 34px; height: auto; }
-  .lat-sec-tit .lat-nueva { height: 32px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
   .carpeta { min-height: 44px; }
   /* el detalle de un panel (Biblioteca, memoria) pone su «‹» en la barra: el «‹ Lista» de la sección se esconde mientras */
