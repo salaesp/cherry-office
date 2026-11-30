@@ -2059,7 +2059,7 @@
         if (alGuardar) alGuardar();
       }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
     } }, t ? 'Guardar cambios' : 'Crear tarea');
-    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar));
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
     pintarTipo();
   }
 

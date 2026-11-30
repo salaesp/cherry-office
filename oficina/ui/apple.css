@@ -24,6 +24,7 @@
   --radio-chico: 8px;
   --barra-v: 38px;
   --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
+  --accion: #007aff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -35,6 +36,7 @@
     --pulgar: #5a5a5f;
     --burbuja: #2e2e32;
     --switch-on: #30d158;
+    --accion: #0a84ff;
   }
 }
 
@@ -309,6 +311,10 @@
   /* los botones con rol están en la barra: en el pie se esconden (y el pie, si no le queda nada) */
   .hoja.hoja-ios .hoja-pie :is(.hoja-cancelar, .hoja-principal, .hoja-listo) { display: none !important; }
   .hoja.hoja-ios .hoja-pie.solo-roles { display: none; }
+  /* la acción fija abajo (App.boton.principal(b, {abajo: true})): llena, azul y de ancho completo; arriba queda solo «‹» */
+  .hoja.hoja-ios .hoja-pie .hoja-principal.abajo { display: inline-flex !important; flex: 1 1 100%; border-color: var(--accion); background: var(--accion); color: #fff; }
+  .hoja.hoja-ios .hoja-pie .hoja-principal.abajo:disabled { opacity: .45; }
+  .hoja.hoja-ios.pie-fijo .hoja-atras span { display: none; }
   /* pantallas de adentro de una hoja (hj.empujar): entran desde la derecha; con el dedo se ve la de atrás */
   .hoja-pila { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .hoja-pantalla { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }

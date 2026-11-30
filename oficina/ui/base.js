@@ -243,6 +243,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      en el celular se esconden del pie):
        App.boton.cancelar(hj)   → izquierda («Cancelar»)
        App.boton.principal(btn) → derecha, en negrita (Guardar, Crear…)
+       App.boton.principal(btn, {abajo: true}) → en el celular se queda en el pie: un botón lleno de ancho completo, al
+         alcance del pulgar (formularios largos, donde arriba a la derecha se pierde)
        App.boton.listo(hj)      → derecha («Listo»: cierra)
      Sin ninguno va «Listo» a la derecha (`op.salida: 'cancelar'` pone «Cancelar» a la
      izquierda). No hay × ni agarradera: se cierra con esos botones o bajándola con el dedo.
@@ -255,7 +257,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     listo: function (hj, texto, accion) { return h('button.btn.primario.hoja-listo', { type: 'button', onclick: accion || function () { hj.cerrar(); } }, texto || 'Listo'); },
     /* como «listo», pero sin destacar (p. ej. «Cerrar» al lado de otras acciones en el pie de la compu) */
     cerrar: function (hj, texto) { return h('button.btn.hoja-listo', { type: 'button', onclick: function () { hj.cerrar(); } }, texto || 'Cerrar'); },
-    principal: function (b) { if (b) b.classList.add('hoja-principal'); return b; }
+    principal: function (b, op) { if (b) { b.classList.add('hoja-principal'); if (op && op.abajo) b.classList.add('abajo'); } return b; }
   };
   /* una pantalla más dentro de `hj` si sabe (hoja del celular, Ajustes); si no, una hoja encima */
   App.empujar = function (hj, op) { return hj && hj.empujar ? hj.empujar(op) : App.hoja(op); };
@@ -263,7 +265,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   function pieConOtraCosa(pie) {
     var w = document.createTreeWalker(pie, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
       if (n.nodeType === 3) return /\S/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-      if (n.matches(ROLES) || n.classList.contains('oculto') || n.hidden || n.style.display === 'none') return NodeFilter.FILTER_REJECT;
+      if ((n.matches(ROLES) && !n.matches('.abajo')) || n.classList.contains('oculto') || n.hidden || n.style.display === 'none') return NodeFilter.FILTER_REJECT;
       return n.matches('button, a, input, select, textarea, img') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
     } });
     return !!w.nextNode();
@@ -310,7 +312,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     function pintarBarra() {
       if (!movil || cerrada) return;
       var p = arriba(), adentro = pantallas.length > 1;
-      var principal = conRol(p.pie, '.hoja-principal'), cierre = conRol(p.pie, '.hoja-listo');
+      var principal = conRol(p.pie, '.hoja-principal:not(.abajo)'), cierre = conRol(p.pie, '.hoja-listo');
+      /* la acción fija abajo (App.boton.principal(b, {abajo: true})): a la barra no va nada, ni «Listo» */
+      var fija = conRol(p.pie, '.hoja-principal.abajo');
+      caja.classList.toggle('pie-fijo', !!fija);
       /* la acción va a la derecha; un botón que solo cierra, a la derecha si está solo («Listo») o a la izquierda si hay
          acción («Cerrar», como «Cancelar»). En una pantalla de adentro, «‹» ya es la salida: ni Cancelar ni Listo. */
       var cancelar = adentro ? null : (conRol(p.pie, '.hoja-cancelar') || (principal ? cierre : null));
@@ -320,7 +325,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
         App.icono('atras'), h('span', pantallas[pantallas.length - 2].titulo || 'Atrás')));
       else if (cancelar) izq.appendChild(espejo(cancelar, '', cancelar === cierre ? 'Cerrar' : ''));
       if (derecha) der.appendChild(espejo(derecha, '.fuerte', derecha === cierre ? 'Listo' : ''));
-      else if (!cancelar && !(adentro && conRol(pantallas[0].pie, '.hoja-cancelar'))) {
+      else if (!fija && !cancelar && !(adentro && conRol(pantallas[0].pie, '.hoja-cancelar'))) {
         if (op.salida === 'cancelar' && !adentro) izq.appendChild(h('button.btn-barra', { type: 'button', onclick: function () { cerrar(); } }, 'Cancelar'));
         else der.appendChild(h('button.btn-barra.fuerte', { type: 'button', onclick: function () { cerrar(); } }, 'Listo'));
       }
