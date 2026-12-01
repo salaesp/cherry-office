@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personajes pixel a mano</title>
+<style>
+  :root { --bg: #f4f1ea; --card: #fffdf8; --ink: #2a2630; --sub: #6d6676; --line: #e4ded2; --acc: #c8553d; --piso: #d9cdb8; --piso2: #cfc1a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .bajada { color: var(--sub); margin: 0 0 28px; max-width: 640px; }
+  nav { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 36px; }
+  nav button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 10px 18px; border-radius: 999px; cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  section.boceto { display: none; }
+  section.boceto.on { display: block; }
+  h2 { font-size: 22px; margin: 0 0 6px; }
+  h3 { font-size: 17px; margin: 0 0 4px; }
+  .nota { color: var(--sub); margin: 0 0 20px; max-width: 640px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 32px; }
+  .chip { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: #ece6da; color: #4d4656; }
+  .bloque { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; margin-bottom: 36px; }
+  .fila { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; }
+  .piso { background: repeating-linear-gradient(90deg, var(--piso) 0 32px, var(--piso2) 32px 64px); border-radius: 12px; padding: 22px 22px 14px; display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; justify-content: center; }
+  .piso.oscuro { background: repeating-linear-gradient(90deg, #6e5a48 0 16px, #66533f 16px 32px); }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .comp { display: flex; align-items: flex-end; gap: 14px; }
+  .comp .flecha { color: var(--sub); font-size: 22px; padding-bottom: 60px; }
+  .comp figure { margin: 0; text-align: center; }
+  figcaption { font-size: 13px; color: var(--sub); margin-top: 8px; }
+  .grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 20px 14px; margin-top: 18px; }
+  .pieza { text-align: center; }
+  .pieza .marco { background: #f1ece2; border-radius: 12px; padding: 10px 6px 6px; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
+  .pieza { display: flex; flex-direction: column; }
+  .pieza .marco { flex: 1; }
+  .pieza span { display: block; font-size: 13px; color: var(--sub); margin-top: 6px; }
+  .pieza.nuevo span::after { content: " · nuevo"; color: var(--acc); }
+  .grupo { margin-top: 40px; }
+  .grupo:first-of-type { margin-top: 8px; }
+  .cuenta { font-size: 13px; color: var(--sub); }
+  .reales { display: flex; gap: 40px; flex-wrap: wrap; }
+  .reales > div { flex: 1 1 300px; }
+  .reales p { margin: 0 0 10px; font-size: 14px; color: var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Personajes pixel a mano</h1>
+  <p class="bajada">Boceto en el estilo de la referencia: contorno oscuro del color de cada cosa, sombras que tiran al azul y luces que tiran al amarillo, volumen en brazos y piernas, pliegues en la ropa, cara simple con ojos de color y sombra en el piso.</p>
+  <div class="chips"><span class="chip">68 px de alto (hoy 43)</span><span class="chip">contorno de color</span><span class="chip">cara: solo ojos</span><span class="chip">cuerpo con cintura y cadera</span></div>
+  <div id="todo"></div>
+</main>
+<script src="../../../oficina/ui/pixel/personajes.js"></script>
+<script src="figura2.js"></script>
+<script src="equipo2.js"></script>
+<script>
+(function () {
+  'use strict';
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const junta = (a, d) => Object.assign(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(d)));
+  function lienzo(sp, esc, rec) {
+    const r = Figura2.figura(sp), b = r.buf, px = b.render();
+    let mnx = b.W, mxx = 0, mny = b.H;
+    for (let j = 0; j < b.H; j++) for (let i = 0; i < b.W; i++) if (px[j * b.W + i]) { mnx = Math.min(mnx, i); mxx = Math.max(mxx, i); mny = Math.min(mny, j); }
+    mnx = Math.min(mnx, r.cx - 8); mxx = Math.max(mxx, r.cx + 9);
+    let x0 = mnx - 1, x1 = mxx + 2, y0 = mny - 1, y1 = r.G + 3;
+    if (rec === 'busto') { y1 = mny + 26; }
+    const c = document.createElement('canvas'); c.width = (x1 - x0) * esc; c.height = (y1 - y0) * esc;
+    const ctx = c.getContext('2d');
+    if (rec !== 'busto') { ctx.fillStyle = 'rgba(40,30,40,.2)'; [[12, 0], [16, 1], [12, 2]].forEach(([w, j]) => ctx.fillRect((r.cx - w / 2 + 1 - x0) * esc, (r.G + j - y0) * esc, w * esc, esc)); }
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const col = px[j * b.W + i]; if (col) { ctx.fillStyle = col; ctx.fillRect((i - x0) * esc, (j - y0) * esc, esc, esc); } }
+    return c;
+  }
+  function hoy(spec, esc) {
+    const w = 30, h = 52, c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
+    drawChar(c0.getContext('2d'), w / 2, h - 3, spec, 'se', false, false, 0, 'quieto');
+    const c = document.createElement('canvas'); c.width = w * esc; c.height = h * esc;
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c0, 0, 0, w * esc, h * esc); return c;
+  }
+  const fig = (canvas, txt) => { const f = el('figure'); f.style.margin = 0; f.style.textAlign = 'center'; f.appendChild(canvas); if (txt) f.appendChild(el('figcaption', null, txt)); return f; };
+  const T = document.getElementById('todo');
+  const bloque = (titulo, nota) => { const b = el('div', 'bloque'); b.appendChild(el('h3', null, titulo)); if (nota) b.appendChild(el('p', 'nota', nota)); T.appendChild(b); return b; };
+
+  // 1. una persona, varias ropas (como la referencia)
+  let b = bloque('Una persona, varias ropas', 'La misma chica armada con distintas piezas. Cambiar una prenda no toca el resto.');
+  const f = el('div', 'fila'); f.style.alignItems = 'flex-end';
+  f.appendChild(fig(lienzo(BASE2, 7)));
+  const g = el('div'); g.style.display = 'grid'; g.style.gridTemplateColumns = 'repeat(3, auto)'; g.style.gap = '18px 22px';
+  VARIANTES2.forEach(v => g.appendChild(fig(lienzo(junta(BASE2, v.d), 3), v.nombre)));
+  f.appendChild(g); b.appendChild(f);
+
+  // 2. hoy y así
+  b = bloque('Hoy y así', 'Al mismo aumento: como se dibuja hoy y en este estilo.');
+  const c2 = el('div', 'comp');
+  c2.appendChild(fig(hoy({ skc: '#f0c09a', hcc: '#9a6038', hair: 'cola', top: { t: 'remera', c: '#f2b830' }, leg: { t: 'pantalon', c: '#a8c4e0' }, shoe: { c: '#b07a40', sole: '#e8c24a' } }, 4), 'Hoy'));
+  c2.appendChild(el('div', 'flecha', '→')); c2.appendChild(fig(lienzo(BASE2, 4), 'Así')); b.appendChild(c2);
+
+  // 3. el equipo
+  b = bloque('Un equipo', 'Ocho personas distintas: cuerpos de mujer y de varón, más altos, bajos o anchos, peinados, anteojos, barba y accesorios.');
+  const p = el('div', 'piso'); ELENCO2.forEach(sp => p.appendChild(fig(lienzo(sp, 3), sp.nombre))); b.appendChild(p);
+
+  // 4. tamaño real
+  b = bloque('Cómo se ven en la oficina', 'Sin zoom y con zoom ×2. El primero de cada fila es como se ve hoy. Son más grandes que los de hoy, así que los muebles habría que agrandarlos en la misma medida.');
+  const re = el('div', 'reales');
+  [1, 2].forEach(z => { const d = el('div'); d.appendChild(el('p', null, z === 1 ? 'Sin zoom' : 'Zoom ×2'));
+    const pi = el('div', 'piso oscuro'); pi.style.gap = (4 * z) + 'px';
+    pi.appendChild(hoy({ skc: '#f0c09a', hcc: '#9a6038', hair: 'cola', top: { t: 'remera', c: '#f2b830' }, leg: { t: 'pantalon', c: '#a8c4e0' }, shoe: { c: '#b07a40' } }, z));
+    ELENCO2.slice(0, 5).forEach(sp => pi.appendChild(lienzo(sp, z))); d.appendChild(pi); re.appendChild(d); });
+  b.appendChild(re);
+
+  // 5. piezas
+  b = bloque('Piezas para armarlos', 'Todo se combina con todo y cada prenda toma el color que se elija.');
+  const NOM = { cola: 'Cola de caballo', suelto: 'Suelto', corto: 'Corto', flequillo: 'Flequillo', rulos: 'Rulos', rodete: 'Rodete', bob: 'Bob', afro: 'Afro', trenza: 'Trenza', rapado: 'Rapado', pelado: 'Pelado', jopo: 'Jopo',
+    remera: 'Remera', crop: 'Top corto', musculosa: 'Musculosa', camisa: 'Camisa', abierta: 'Camisa abierta', buzo: 'Buzo con capucha', campera: 'Campera', sweater: 'Sweater', saco: 'Saco', chomba: 'Chomba', rayada: 'Rayada', vestido: 'Vestido',
+    jean: 'Jean arremangado', calza: 'Calza', pantalon: 'Pantalón', jogging: 'Jogging', cargo: 'Cargo', short: 'Short', pollera: 'Pollera',
+    zapatillas: 'Zapatillas', botas: 'Botas', zapatos: 'Zapatos', urbanas: 'Urbanas',
+    atada: 'Campera atada', cinto: 'Cinto', reloj: 'Reloj', pulsera: 'Pulsera', lentes: 'Anteojos', gorra: 'Gorra', auriculares: 'Auriculares', mochila: 'Mochila', bufanda: 'Bufanda', aros: 'Aros', barba: 'Barba', bigote: 'Bigote' };
+  const NEUTRO = { piel: '#ecc29c', pelo: { t: 'corto', c: '#6a4430' }, ojos: '#3a3a2a', arriba: { t: 'remera', c: '#e8e2d4' }, abajo: { t: 'pantalon', c: '#55586a' }, calzado: { t: 'zapatillas', c: '#3a3a44' }, acc: [] };
+  const PEL_C = ['#9a6038', '#2e2a3a', '#4a3020', '#c8843a', '#3a2a26', '#6a4430', '#e0b860', '#2a2020', '#b05a30', '#4a3a30', '#cfc6bb', '#2e2a2a'];
+  const ROPA = { remera: '#f2b830', crop: '#f2efe6', musculosa: '#d8453a', camisa: '#9cc3e8', abierta: '#f2b830', buzo: '#7a9a6a', campera: '#2a2a30', sweater: '#c8453a', saco: '#3a3f4a', chomba: '#4a7a5a', rayada: '#2c3f78', vestido: '#c86080' };
+  const ABA = { jean: '#a8c4e0', calza: '#3a3838', pantalon: '#55586a', jogging: '#3d4262', cargo: '#6b6a4a', short: '#e2a33a', pollera: '#2c3f78' };
+  const CAL = { zapatillas: ['#d23a33'], botas: ['#7a4a30'], zapatos: ['#2a2426'], urbanas: ['#3a3430'] };
+  function grupo(titulo, items, rec) {
+    const gdiv = el('div', 'grupo'); gdiv.appendChild(el('h3', null, titulo));
+    const gr = el('div', 'grilla'); items.forEach(it => { const pz = el('div', 'pieza'), m = el('div', 'marco'); m.appendChild(lienzo(it.sp, rec === 'busto' ? 3 : 2, rec)); pz.appendChild(m); pz.appendChild(el('span', null, it.nom)); gr.appendChild(pz); });
+    gdiv.appendChild(gr); b.appendChild(gdiv);
+  }
+  grupo('Peinados', Figura2.PEINADOS.map((t, i) => ({ nom: NOM[t], sp: junta(NEUTRO, { pelo: { t, c: PEL_C[i] } }) })), 'busto');
+  grupo('Arriba', Figura2.ARRIBA.map(t => ({ nom: NOM[t], sp: junta(NEUTRO, { arriba: { t, c: ROPA[t], in: '#f2efe6', c2: '#f2efe6' } }) })));
+  grupo('Abajo', Figura2.ABAJO.map(t => ({ nom: NOM[t], sp: junta(NEUTRO, { abajo: { t, c: ABA[t] } }) })));
+  grupo('Calzado', Figura2.CALZADO.map(t => ({ nom: NOM[t], sp: junta(NEUTRO, { abajo: { t: t === 'botas' ? 'calza' : 'jean', c: t === 'botas' ? '#3a3838' : '#a8c4e0' }, calzado: { t, c: CAL[t][0] } }) })));
+  grupo('Accesorios', Figura2.ACCES.map(t => ({ nom: NOM[t], sp: junta(NEUTRO, { acc: [t], accCol: t === 'bufanda' ? '#c8453a' : t === 'gorra' ? '#4a80c6' : t === 'auriculares' ? '#4fb176' : '#e8b23a', pelo: { t: t === 'aros' ? 'rodete' : 'corto', c: '#6a4430' }, arriba: { t: t === 'cinto' ? 'remera' : 'remera', c: t === 'atada' ? '#f2efe6' : '#e8e2d4' }, abajo: { t: t === 'cinto' ? 'jean' : 'pantalon', c: t === 'cinto' ? '#a8c4e0' : '#55586a' } }) })));
+  grupo('Cuerpos', [
+    { nom: 'Mujer', sp: junta(NEUTRO, { pelo: { t: 'suelto', c: '#6a4430' } }) }, { nom: 'Varón', sp: junta(NEUTRO, { cuerpo: { tipo: 'masc' } }) },
+    { nom: 'Bajo', sp: junta(NEUTRO, { cuerpo: { alto: -1 } }) }, { nom: 'Alto', sp: junta(NEUTRO, { cuerpo: { tipo: 'masc', alto: 1 } }) },
+    { nom: 'Ancho', sp: junta(NEUTRO, { cuerpo: { tipo: 'masc', ancho: 1 } }) }, { nom: 'Más ancho', sp: junta(NEUTRO, { cuerpo: { tipo: 'masc', ancho: 2 } }) },
+  ]);
+})();
+</script>
+</body>
+</html>
