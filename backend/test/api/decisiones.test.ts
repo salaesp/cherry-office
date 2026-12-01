@@ -22,10 +22,11 @@ const decisiones = async (f: Fix, q: Record<string, string> = {}) => lista((awai
 
 describe('clasificarAccion (piso duro)', () => {
   test('lo que sale al exterior, mueve plata o borra es irreversible; cargar un gasto, no', () => {
-    for (const h of [crearCal, 'mcp__x__send_message', 'mcp__x__delete_account', 'mcp__x__add_transfer', 'mcp__x__add_settlement', 'mcp__x__trash_thread']) {
+    for (const h of [crearCal, 'mcp__x__send_message', 'mcp__x__delete_account', 'mcp__x__add_transfer', 'mcp__x__add_settlement', 'mcp__x__trash_thread',
+      'mcp__x__batch_clear_values', 'mcp__x__sendMessage', 'mcp__x__cancelOrder']) {
       expect(clasificarAccion(h), h).toBe('irreversible')
     }
-    for (const h of [gasto, 'mcp__x__add_shared_expense', 'mcp__x__update_expense', 'mcp__x__recategorize_expenses']) {
+    for (const h of [gasto, 'mcp__x__add_shared_expense', 'mcp__x__update_expense', 'mcp__x__recategorize_expenses', 'mcp__x__untrash_message', 'mcp__x__create_draft']) {
       expect(clasificarAccion(h), h).toBe('reversible')
     }
   })
@@ -72,6 +73,8 @@ describe('Decisiones (API)', () => {
     const res = (await f.get('/api/decisiones/resumen')).obj
     expect(res.total).toBe(1)
     expect(res.aciertoEjecutar).toBe(1)
+    expect(res.coincidencias).toBe(1)
+    expect((await decisiones(f))[0]!.coincide).toBe(true)
   })
 
   test('lo irreversible lo decide el piso: proponer, sin llamar al juez; descartar queda registrado', async () => {
@@ -90,13 +93,29 @@ describe('Decisiones (API)', () => {
     expect(str((await decisiones(f))[0]!.resultado)).toBe('descartada')
   })
 
-  test('si el juez devuelve algo ilegible, el veredicto queda en «proponer» con la razón', async () => {
+  test('si el juez devuelve algo ilegible, queda sin veredicto (no cuenta en el resumen) y con el motivo', async () => {
     const f = await fix()
     f.sb.responder('juez', 'no sé')
     expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
     await proponer(f, gasto, 'Panadería $17.000')
-    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'proponer', 15)).toBe(true)
-    expect(str((await decisiones(f))[0]!.razon)).not.toBe('')
+    expect(await esperar(async () => str((await decisiones(f))[0]?.razon) !== '', 15)).toBe(true)
+    const d = (await decisiones(f))[0]!
+    expect(d.veredicto).toBeNull()
+    expect(str(d.decidio)).toBe('juez')
+    const r = (await f.get('/api/decisiones/resumen')).obj
+    expect(r.conVeredicto).toBe(0)
+    expect(r.sinOpinion).toBe(1)
+  })
+
+  test('si no se puede lanzar la acción aprobada, la decisión sigue pendiente', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Panadería $17.000')
+    const entrega = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)[0]!.entrega as number
+    // sin la herramienta asignada, ejecutar da 409 antes de lanzar nada
+    expect((await f.patch('/api/agentes/marce', { conectores: [] })).status).toBe(200)
+    expect((await f.post(`/api/entregas/${entrega}/ejecutar`)).status).toBe(409)
+    expect(str((await decisiones(f))[0]!.resultado)).toBe('pendiente')
   })
 
   test('revocar una decisión y filtrar; ids y filtros inválidos', async () => {

@@ -12,7 +12,7 @@ App.Decisiones = (function () {
 
   function sub(d) {
     var juez = d.clase === 'irreversible' ? 'Siempre te lo propone (sale al exterior o mueve plata)'
-      : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : 'El juez todavía no opinó';
+      : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
     return juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
   }
 

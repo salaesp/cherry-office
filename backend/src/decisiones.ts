@@ -11,6 +11,7 @@
 import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { iso } from './entregas.js'
+import { CajaCosto } from './stream.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import { OficinaStore } from './oficina.js'
 import { cortoHerramienta } from './permisos.js'
@@ -26,7 +27,9 @@ export type ResultadoDecision = 'pendiente' | 'aprobada' | 'descartada'
 
 /** Palabras (enteras) del nombre corto de la herramienta que marcan algo que sale al exterior, mueve plata o no se deshace. */
 const palabrasIrreversibles = new Set(['send', 'delete', 'trash', 'remove', 'forward', 'reply', 'respond', 'share', 'publish', 'post', 'invite',
-  'transfer', 'settle', 'settlement', 'pay', 'payment', 'balance', 'savings', 'spam', 'event', 'series', 'request', 'permission', 'permissions'])
+  'transfer', 'settle', 'settlement', 'pay', 'payment', 'balance', 'savings', 'spam', 'event', 'series', 'request', 'permission', 'permissions',
+  // pisan o borran datos que no quedan en otro lado, o son compras y movimientos de plata
+  'clear', 'purge', 'overwrite', 'cancel', 'revoke', 'unsubscribe', 'buy', 'purchase', 'order', 'checkout', 'charge', 'refund', 'withdraw'])
 
 /** El piso duro: lo irreversible o que sale al exterior siempre se le propone a la persona, nunca lo decide el juez. Se
  *  compara por palabras enteras del nombre (snake_case o camelCase): `add_shared_expense` no es `share`. */
@@ -78,12 +81,12 @@ function deFila(f: Fila): Decision {
   return d
 }
 
-/** ¿Coincidió el juez con la persona? Solo se sabe cuando ya decidió: `ejecutar` coincide con aprobar; `proponer` y
- *  `preguntar` con descartar son «coincidencia de cautela» (la persona no quiso eso). undefined = todavía no se sabe. */
+/** ¿Coincidió el juez con la persona? `ejecutar` coincide con aprobar; `proponer` y `preguntar` con descartar. Un
+ *  `proponer` que la persona aprobó es un juez de más cauto (no hace daño, pero no coincide). undefined = todavía no se sabe
+ *  (sin veredicto, o la persona no decidió). */
 export function coincide(d: Decision): boolean | undefined {
   if (d.veredicto === undefined || d.resultado === 'pendiente') return undefined
-  if (d.veredicto === 'ejecutar') return d.resultado === 'aprobada'
-  return undefined
+  return d.veredicto === 'ejecutar' ? d.resultado === 'aprobada' : d.resultado === 'descartada'
 }
 
 export class DecisionesStore {
@@ -159,6 +162,14 @@ export class DecisionesStore {
     try {
       this.preparar()
       this.store.db.run("UPDATE decisiones SET veredicto=?, razon=?, decidio='juez', actualizada=? WHERE id=?", [v, razon, Date.now() / 1000, id])
+    } catch {}
+  }
+
+  /** El juez no pudo opinar: queda sin veredicto (no cuenta en las estadísticas) y con el motivo. */
+  fallo(id: number, razon: string) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE decisiones SET veredicto=NULL, razon=?, actualizada=? WHERE id=?', [razon, Date.now() / 1000, id])
     } catch {}
   }
 
@@ -250,7 +261,8 @@ export const Juez = {
         store.registrar({ ...p, clase, decidio: 'piso', veredicto: 'proponer', razon: 'Piso: sale al exterior, mueve plata o no se deshace; siempre lo aprueba la persona.' })
         return
       }
-      const d = store.registrar({ ...p, clase, decidio: 'piso' })
+      // reversible: lo decide el juez (en observador, solo opina); el veredicto llega después
+      const d = store.registrar({ ...p, clase, decidio: 'juez' })
       if (!d || !Juez.activo()) return
       void Juez.consultar(s, store, d).catch((e) => s.log.info(`juez: ${e instanceof Error ? e.message : String(e)}`))
     } catch (e) {
@@ -262,15 +274,20 @@ export const Juez = {
     let duenio = ''
     try { duenio = OficinaStore.leer(d.oficina).duenio } catch {}
     const prompt = Juez.prompt({ duenio, agente: d.agente, herramienta: d.herramienta, resumen: d.resumen, detalle: d.detalle, ...(d.origen ? { origen: d.origen } : {}), antecedentes: store.antecedentes(d.oficina, d.herramienta, d.id) })
+    const caja = new CajaCosto()
     let t: string
     try {
-      t = await s.motor.sinAgente(prompt, { timeout: Juez.timeout, cwd: d.oficina, modelo: 'rapido' })
+      t = await s.motor.sinAgente(prompt, { timeout: Juez.timeout, cwd: d.oficina, modelo: 'rapido', obs: caja.observador() })
     } catch (e) {
-      store.veredicto(d.id, 'proponer', 'El juez no pudo responder' + (e instanceof ClaudeError ? ': ' + e.mensaje : '') + '.')
+      store.fallo(d.id, 'El juez no pudo responder' + (e instanceof ClaudeError ? ': ' + e.mensaje : '') + '.')
       return
+    } finally {
+      // lo que gasta el juez se ve en «Uso de Claude», por agente y como su propio tipo de trabajo
+      s.store.registrarCosto({ oficina: d.oficina, agente: d.agente, origen: 'juez', ref: String(d.id), costo: caja.valor })
     }
     const r = Juez.parsear(t)
-    store.veredicto(d.id, r?.veredicto ?? 'proponer', r?.razon || (r ? '' : 'No se entendió la respuesta del juez.'))
+    if (r) store.veredicto(d.id, r.veredicto, r.razon)
+    else store.fallo(d.id, 'No se entendió la respuesta del juez.')
   },
 }
 
@@ -333,6 +350,8 @@ export function resumenDe(l: Decision[]): Obj {
   return {
     total: l.length, irreversibles: l.filter((d) => d.clase === 'irreversible').length, conVeredicto: con.length,
     ejecutar: ej, proponer: por('proponer'), preguntar: por('preguntar'), revocadas: l.filter((d) => d.revocada).length,
+    sinOpinion: l.filter((d) => d.decidio === 'juez' && d.veredicto === undefined && d.razon !== undefined).length,
+    coincidencias: con.filter((d) => coincide(d) === true).length, resueltas: con.filter((d) => coincide(d) !== undefined).length,
     // de las que el juez habría ejecutado directo y la persona ya resolvió: ¿qué parte aprobó? (cerca de 1 = el juez acierta)
     aciertoEjecutar: resueltas === 0 ? null : ej.aprobadas / resueltas,
   }

@@ -287,9 +287,11 @@ Argumentos (JSON): ${ac.detalle}`
     if (!prog) throw new ErrorAPI(500, 'No pude ejecutar la acción.')
     s.entregas.marcar(act.carpeta, entrega.id, 'revisada')
     store.actualizar(id, 'ejecutando')
-    decisionesDe(s)?.resolver(act.carpeta, id, 'aprobada')
     try {
-      return await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: 'Acción aprobada: ' + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
+      const ej = await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: 'Acción aprobada: ' + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
+      // recién acá cuenta como aprobada: si no se pudo lanzar, la acción vuelve a pendiente y la persona puede descartarla
+      decisionesDe(s)?.resolver(act.carpeta, id, 'aprobada')
+      return ej
     } catch (e) {
       store.actualizar(id, 'pendiente')
       s.entregas.marcar(act.carpeta, entrega.id, 'sin_revisar')

@@ -370,12 +370,12 @@ Para ver un entregable tal cual queda, marcarle encima qué cambiar y retocar un
 
 ## Decisiones y juez (modo observador)
 
-Cada `proponer_accion` deja una decisión registrada (`src/decisiones.ts`). Lo irreversible o que sale al exterior (enviar, borrar, transferir, eventos, plata…; se clasifica por palabras enteras del nombre de la herramienta) lo decide el **piso duro**: siempre se propone, sin consultar a ningún modelo. Lo reversible lo mira el **juez** (un modelo rápido) que opina `ejecutar`, `proponer` o `preguntar`. En modo **observador** el juez NO cambia nada: la acción sigue pendiente y la persona aprueba o descarta igual; sirve para medir cuánto coincide. `HQ_JUEZ=off` lo apaga (queda solo el registro).
+Cada `proponer_accion` deja una decisión registrada (`src/decisiones.ts`). Lo irreversible o que sale al exterior (enviar, borrar, transferir, eventos, plata…; se clasifica por palabras enteras del nombre de la herramienta) lo decide el **piso duro**: siempre se propone, sin consultar a ningún modelo. Lo reversible lo mira el **juez** (el modelo «rápido», su costo va a «Uso de Claude» con origen `juez`) que opina `ejecutar`, `proponer` o `preguntar`. En modo **observador** el juez NO cambia nada: la acción sigue pendiente y la persona aprueba o descarta igual; sirve para medir cuánto coincide. `HQ_JUEZ=off` lo apaga (queda solo el registro).
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
 | GET | `/api/decisiones?resultado=pendiente\|aprobada\|descartada&revocada=1\|0&limite=` | | `{decisiones: [Decision]}`, de la más nueva a la más vieja. `Decision`: `{id, agente, accion, herramienta, clase: reversible\|irreversible, resumen, detalle, origen, decidio: piso\|juez, modo, veredicto: ejecutar\|proponer\|preguntar\|null, razon, resultado, coincide, revocada, nota, creada, actualizada}` |
-| GET | `/api/decisiones/resumen` | | `{total, irreversibles, conVeredicto, ejecutar/proponer/preguntar: {aprobadas, descartadas, pendientes}, revocadas, aciertoEjecutar}`: `aciertoEjecutar` es, de lo que el juez habría hecho directo y la persona ya resolvió, la parte que aprobó (`null` sin datos) |
+| GET | `/api/decisiones/resumen` | | `{total, irreversibles, conVeredicto, ejecutar/proponer/preguntar: {aprobadas, descartadas, pendientes}, revocadas, sinOpinion, coincidencias, resueltas, aciertoEjecutar}`: `coincidencias/resueltas` cuenta `ejecutar`↔aprobada y `proponer`/`preguntar`↔descartada; `sinOpinion`, las que el juez no pudo opinar (no entran en las cuentas); `aciertoEjecutar` es, de lo que el juez habría hecho directo y la persona ya resolvió, la parte que aprobó (`null` sin datos) |
 | POST | `/api/decisiones/<id>/revocar` | `{revocada?: bool (true), nota?}` | `{decision}`. Marca la decisión para no dejarla pasar sin preguntar (se usa cuando el juez deje de ser solo observador). 404 si no existe |
 
 La pantalla es Ajustes › Decisiones (`oficina/ui/decisiones.js`).
