@@ -83,19 +83,75 @@
       o.voz ? h('span', { class: 'chip' }, 'Voz compartida') : null);
     var cuerpo = [];
     if (corriendo && o.sesionClaude === false) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'Abrí la oficina e iniciá sesión con la cuenta de Claude de quien la va a usar.')));
-    if (o.acceso === 'tailscale') cuerpo.push(bloqueTailscale(o));
+    if (o.acceso === 'tailscale' || o.acceso === 'internet') cuerpo.push(bloqueTailscale(o));
+    if (corriendo && o.protegida) cuerpo.push(bloqueDispositivos(o));
+    else if (corriendo) cuerpo.push(h('div', { class: 'bloque' }, h('p', { class: 'sub' }, 'Se creó antes de la protección: no pide vincular dispositivos. Para protegerla, borrala y creala de nuevo.')));
     if (o.acceso === 'red' && o.urlRed) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'En la red de casa: '), h('p', { class: 'dir' }, o.urlRed), h('div', { class: 'acciones izq' }, copiar(o.urlRed))));
     var acciones = h('div', { class: 'acciones izq' },
-      corriendo ? enlace('Abrir', o.url, 'primario') : null,
+      corriendo ? (o.protegida ? boton('Abrir', 'primario', function () { return abrirAqui(o); }) : enlace('Abrir', o.url, 'primario')) : null,
       corriendo ? boton('Reiniciar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/reiniciar'); }) : null,
       corriendo ? boton('Parar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/parar'); }) : boton('Arrancar', 'primario', function () { return api('POST', '/api/oficinas/' + o.id + '/arrancar'); }),
       boton('Borrar…', 'peligro', function () { return borrar(o); }));
     return h('div', { class: 'tarjeta' }, h('div', { class: 'fila-t' }, h('div', {}, h('p', { class: 'titulo' }, o.nombre), h('p', { class: 'sub' }, 'localhost:' + o.puerto)), chips), cuerpo, acciones);
   }
 
+
+  /* ---- dispositivos de una oficina protegida ----
+     Lo que se muestra (el último código, la lista) vive acá y no en /api/panel, que se vuelve a pintar solo cada pocos segundos. */
+  var vinculos = {}, listas = {}, abiertos = {};
+  function repintar() { ultimo = ''; if (ultimoEstado) { ultimo = JSON.stringify(ultimoEstado); pintar(ultimoEstado); } }
+
+  /* «Abrir» en una oficina protegida: pide un enlace de un solo uso y lo abre (la ventana se abre antes, para que no la frene el navegador) */
+  function abrirAqui(o) {
+    var w = window.open('', '_blank');
+    return api('POST', '/api/oficinas/' + o.id + '/codigo', { tipo: 'navegador', donde: 'aqui' }).then(function (r) {
+      if (w) w.location = r.url; else alert('Abrí este enlace (vale 5 minutos):\n' + r.url);
+    }).catch(function (e) { if (w) w.close(); throw e; });
+  }
+
+  function pedirCodigo(o, tipo) {
+    return api('POST', '/api/oficinas/' + o.id + '/codigo', { tipo: tipo, donde: 'afuera' }).then(function (r) { vinculos[o.id] = r; abiertos[o.id] = true; repintar(); });
+  }
+
+  function cargarLista(o) {
+    return api('GET', '/api/oficinas/' + o.id + '/dispositivos').then(function (r) { listas[o.id] = r.dispositivos; abiertos[o.id] = true; repintar(); });
+  }
+
+  function fecha(ms) { return ms ? new Date(ms).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : 'nunca'; }
+
+  function bloqueDispositivos(o) {
+    var d = h('details', { class: 'bloque' });
+    if (abiertos[o.id]) d.setAttribute('open', '');
+    d.addEventListener('toggle', function () { abiertos[o.id] = d.open; if (d.open && !listas[o.id]) cargarLista(o).catch(function () {}); });
+    d.appendChild(h('summary', {}, 'Dispositivos'));
+    var v = vinculos[o.id];
+    if (v) {
+      var texto = v.tipo === 'navegador' ? 'Enlace para otro navegador (vale 5 minutos y se usa una sola vez):' : 'Código para el ' + (v.tipo === 'charm' ? 'charm' : 'celular') + ' (vale 5 minutos y se usa una sola vez):';
+      var valor = v.tipo === 'navegador' ? v.url : v.codigo;
+      d.appendChild(aviso('aviso', [texto], [copiar(valor)]));
+      d.lastChild.insertBefore(h('p', { class: 'dir' }, valor), d.lastChild.querySelector('.acciones'));
+      if (v.tipo !== 'navegador') d.lastChild.insertBefore(h('p', { class: 'sub' }, 'Dirección de la oficina: ' + v.direccion), d.lastChild.querySelector('.acciones'));
+    }
+    d.appendChild(h('div', { class: 'acciones izq' },
+      boton('Enlace para otro navegador', '', function () { return pedirCodigo(o, 'navegador'); }),
+      boton('Código para el celular', '', function () { return pedirCodigo(o, 'celular'); }),
+      boton('Código para el charm', '', function () { return pedirCodigo(o, 'charm'); })));
+    var l = listas[o.id];
+    if (l && l.length === 0) d.appendChild(h('p', { class: 'sub' }, 'Todavía no hay ninguno vinculado.'));
+    (l || []).forEach(function (x) {
+      d.appendChild(h('div', { class: 'modelo' }, h('div', {}, h('p', { class: 'titulo' }, x.nombre), h('p', { class: 'sub' }, x.tipo + ' · último uso: ' + fecha(x.ultimoUso))),
+        boton('Revocar', 'peligro', function () {
+          if (!confirm('¿Revocar «' + x.nombre + '»? Deja de entrar de inmediato.')) return Promise.resolve();
+          return api('DELETE', '/api/oficinas/' + o.id + '/dispositivos/' + x.id).then(function () { return cargarLista(o); });
+        })));
+    });
+    return d;
+  }
+
   function bloqueTailscale(o) {
     var t = o.tailscale || { estado: 'sin-contenedor' };
-    if (t.estado === 'listo') return h('div', { class: 'bloque' }, h('p', {}, 'Desde su celular o su compu (con Tailscale):'), h('p', { class: 'dir' }, t.direccion), h('div', { class: 'acciones izq' }, copiar(t.direccion), enlace('Abrir', t.direccion)));
+    if (t.estado === 'listo') return h('div', { class: 'bloque' }, h('p', {}, o.acceso === 'internet' ? 'Desde cualquier lado (pide un dispositivo vinculado):' : 'Desde su celular o su compu (con Tailscale):'), h('p', { class: 'dir' }, t.direccion), h('div', { class: 'acciones izq' }, copiar(t.direccion), o.protegida ? null : enlace('Abrir', t.direccion)));
+    if (t.estado === 'falta-funnel') return aviso('aviso', ['Falta permitir Funnel en esa red de Tailscale (una sola vez). Hasta entonces la dirección no se abre desde afuera.'], [enlace('Habilitar Funnel', t.url, 'primario')]);
     if (t.estado === 'autorizar') return aviso('aviso', ['Falta conectar esta oficina a Tailscale.', 'Abrí el enlace con la cuenta de Tailscale de quien la va a usar (si es tu novia, que lo abra ella o mandáselo).'], [enlace('Autorizar en Tailscale', t.url, 'primario'), copiar(t.url)]);
     if (t.estado === 'falta-https') return aviso('aviso', ['Falta habilitar HTTPS en esa red de Tailscale (una sola vez). Sin eso el celular no deja usar el micrófono.'], [enlace('Habilitar HTTPS', t.url, 'primario')]);
     if (t.estado === 'sin-nombre') return aviso('aviso', ['La red de Tailscale no tiene MagicDNS. Hay que prenderlo en su consola (DNS › MagicDNS).'], [enlace('Abrir la consola', 'https://login.tailscale.com/admin/dns')]);
@@ -107,7 +163,7 @@
     if (!confirm('¿Borrar la oficina «' + o.nombre + '»?')) return Promise.resolve();
     var datos = confirm('¿Borrar también sus datos? Incluye su sesión de Claude, sus oficinas y su historial, y no se puede deshacer.\n\nAceptar = borrar todo · Cancelar = dejar los datos guardados');
     return api('DELETE', '/api/oficinas/' + o.id + (datos ? '?datos=1' : '')).then(function () {
-      if (o.acceso === 'tailscale') alert('Listo. Para que no quede colgada, sacá la máquina «oficina-' + o.id + '» de la consola de Tailscale de esa cuenta.');
+      if (o.acceso === 'tailscale' || o.acceso === 'internet') alert('Listo. Para que no quede colgada, sacá la máquina «oficina-' + o.id + '» de la consola de Tailscale de esa cuenta.');
     });
   }
 
@@ -155,7 +211,7 @@
   function mostrarForm(si) { form.hidden = !si; if (si) { $('n-nombre').focus(); } }
   $('nueva-abrir').addEventListener('click', function () { mostrarForm(form.hidden); });
   $('nueva-cancelar').addEventListener('click', function () { mostrarForm(false); form.reset(); $('n-error').textContent = ''; });
-  form.addEventListener('change', function () { $('n-avanzado').hidden = acceso() !== 'tailscale'; });
+  form.addEventListener('change', function () { $('n-avanzado').hidden = acceso() !== 'tailscale' && acceso() !== 'internet'; });
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var b = $('n-crear'); b.disabled = true; b.textContent = 'Creando…'; $('n-error').textContent = '';

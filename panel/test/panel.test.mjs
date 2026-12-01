@@ -101,3 +101,21 @@ test('Docker: distingue que falte el comando de que el daemon esté apagado', as
   assert.match((await con('failed to connect to the docker API at unix:///var/run/docker.sock; no such file or directory').disponible()).error, /Docker Desktop/)
   assert.deepEqual(await new Docker({ ejecutar: async () => ({ codigo: 0, salida: '29.1\n', error: '' }) }).disponible(), { ok: true, version: '29.1' })
 })
+
+test('vincular por la API del panel: pide el código con la clave de esa oficina y la revoca; solo con Origin propio', async () => {
+  const docker = new DockerFalso(), config = new Config(tmp()), llamadas = []
+  const { Oficinas } = await import('../lib/oficinas.mjs')
+  const oficinas = new Oficinas({ docker, config, imagen: docker.imagen, hacerEstado: async () => true, puertoLibreFn: async () => 8765, ip: () => '',
+    llamar: async (puerto, clave, m, ruta, cuerpo) => { llamadas.push([puerto, m, ruta, cuerpo, clave.length]); return ruta === '/api/dispositivos' ? { dispositivos: [] } : { codigo: 'ABC', ruta: '/entrar/ABC', expira: 1 } } })
+  const panel = new Panel({ config, docker, repo: tmp(), buscarBin: () => '/x', oficinas })
+  const manejar = crearManejador({ panel, puerto: 8800, raizUI: path.resolve(import.meta.dirname, '../ui') })
+  await post(manejar, '/api/oficinas', { nombre: 'Ana', acceso: 'local' })
+  const r = await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'navegador', donde: 'aqui' })
+  assert.equal(j(r).url, 'http://localhost:8765/entrar/ABC')
+  assert.deepEqual(llamadas[0], [8765, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador' }, 64])
+  assert.equal((await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'navegador' }, { host: buenos.host, 'content-type': 'application/json', origin: 'http://evil.com' })).status, 403)
+  assert.equal((await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'otro' })).status, 400)
+  assert.deepEqual(j(await manejar('GET', '/api/oficinas/ana/dispositivos', { host: buenos.host })), { dispositivos: [] })
+  assert.equal((await manejar('DELETE', '/api/oficinas/ana/dispositivos/x1', buenos)).status, 200)
+  assert.equal(llamadas.at(-1)[1], 'DELETE')
+})

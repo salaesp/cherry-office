@@ -1,5 +1,6 @@
 // Configuración del panel: ~/.cherry-office-panel/config.json (PANEL_HOME la cambia; los tests). Los modelos de voz y las
 // configuraciones de Tailscale viven en la misma carpeta. Las oficinas no se guardan acá: se leen de Docker (etiquetas).
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,11 +27,17 @@ export class Config {
 
   get(k) { return this.valores[k] }
 
+  /** El secreto del panel (se crea la primera vez): de él salen las claves con las que administra cada oficina. No sale de esta compu. */
+  secreto() {
+    if (!this.valores.secreto) this.poner({ secreto: crypto.randomBytes(32).toString('hex') })
+    return this.valores.secreto
+  }
+
   poner(cambios) {
     Object.assign(this.valores, cambios)
     fs.mkdirSync(this.carpeta, { recursive: true })
     const tmp = this.archivo + '.tmp'
-    fs.writeFileSync(tmp, JSON.stringify(this.valores, null, 2))
+    fs.writeFileSync(tmp, JSON.stringify(this.valores, null, 2), { mode: 0o600 })
     fs.renameSync(tmp, this.archivo)
   }
 }

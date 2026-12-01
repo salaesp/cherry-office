@@ -7,12 +7,15 @@
 // extra por los que se entra, separados por comas (p. ej. `alfred.tu-red.ts.net` detrás de `tailscale serve`, que da https y
 // así el navegador deja usar el micrófono); por defecto solo localhost. HQ_BIND: dirección donde escucha (por defecto
 // 127.0.0.1; en Docker, 0.0.0.0).
+// Acceso protegido (docs/acceso.md): HQ_AUTH=1 (o HQ_CLAVE_ADMIN) hace que todo pida un dispositivo emparejado; HQ_CLAVE_ADMIN es la
+// clave con la que el panel de Docker administra los dispositivos; HQ_URL_PUBLICA, la dirección desde afuera (para armar enlaces).
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crearActualizador } from './actualizar-web.js'
 import { createBackend } from './backend.js'
 import { Config } from './config.js'
+import { Dispositivos } from './dispositivos.js'
 import { ServidorDev } from './servidor-dev.js'
 
 const env = process.env
@@ -37,7 +40,12 @@ const actualizador = crearActualizador({ repo, datosDir: backend.config.datosDir
 if (actualizador) backend.servicios.router.registrarExtra(actualizador)
 
 const hostsExtra = (env.HQ_HOSTS ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')
-const servidor = new ServidorDev({ router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}) })
+const protegida = env.HQ_AUTH === '1' || !!env.HQ_CLAVE_ADMIN
+const dispositivos = protegida ? new Dispositivos(path.join(backend.config.datosDir, 'dispositivos.json')) : undefined
+const servidor = new ServidorDev({
+  router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}),
+  ...(dispositivos ? { dispositivos } : {}), ...(env.HQ_CLAVE_ADMIN ? { claveAdmin: env.HQ_CLAVE_ADMIN } : {}), ...(env.HQ_URL_PUBLICA ? { urlPublica: env.HQ_URL_PUBLICA } : {}),
+})
 try {
   await servidor.arrancar()
 } catch (e) {
@@ -46,6 +54,7 @@ try {
   process.exit(1)
 }
 console.log(`Oficina (desarrollo) en http://localhost:${puerto}  ·  datos: ${backend.config.datosDir}  ·  Ctrl+C para salir`)
+if (dispositivos) console.log(`Acceso protegido: cada dispositivo se vincula con un enlace de un solo uso (${dispositivos.vacio() ? 'todavía no hay ninguno: ' : ''}node dist/src/emparejar.js)`)
 
 // Ctrl+C / kill: mata los claude en curso y cierra la base antes de salir.
 let saliendo = false

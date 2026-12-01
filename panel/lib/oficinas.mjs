@@ -5,13 +5,21 @@
 //   red       → también la red local (0.0.0.0:<puerto>), http
 //   tailscale → además, un contenedor de Tailscale propio de la oficina la publica con https en la red de QUIEN LO AUTORICE
 //               (la de la persona dueña de esa oficina, no la de quien administra el panel)
+//   internet  → lo mismo, pero con Tailscale Funnel: la dirección https queda pública (cualquiera la puede abrir)
+// Todas las oficinas nuevas nacen protegidas (HQ_AUTH): solo entran dispositivos emparejados con un enlace o código de un solo
+// uso (docs/acceso.md). El panel las administra con una clave por oficina, derivada de un secreto suyo: no hay nada que guardar.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 
 export const IMAGEN_TAILSCALE = 'tailscale/tailscale:stable'
-export const ACCESOS = ['local', 'red', 'tailscale']
+export const ACCESOS = ['local', 'red', 'tailscale', 'internet']
+export const conTailscale = (acceso) => acceso === 'tailscale' || acceso === 'internet'
+
+/** La clave con la que el panel administra los dispositivos de una oficina (y lee su estado). */
+export const claveAdminDe = (secreto, id) => crypto.createHmac('sha256', secreto).update(`oficina:${id}`).digest('hex')
 const PUERTO_INTERNO = 8765
 
 /** «Estudio Cherry» → «estudio-cherry» (para nombres de contenedor, volumen y host de Tailscale). */
@@ -41,14 +49,18 @@ export function hostsDe({ id, puerto, extra = '', dns = '', ip = '' }) {
   return [...new Set(l)].join(',')
 }
 
-/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen} */
+/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen, protegida, claveAdmin, urlPublica} */
 export function argsApp(p) {
   const n = nombresDe(p.id)
   const bind = p.acceso === 'red' ? '0.0.0.0' : '127.0.0.1'
-  const env = { HQ_HOSTS: hostsDe(p), ...(p.voz ? { HQ_VOZ_URL: p.voz } : {}) }
+  const env = {
+    HQ_HOSTS: hostsDe(p), ...(p.voz ? { HQ_VOZ_URL: p.voz } : {}),
+    ...(p.protegida ? { HQ_AUTH: '1', HQ_CLAVE_ADMIN: p.claveAdmin, ...(p.urlPublica ? { HQ_URL_PUBLICA: p.urlPublica } : {}) } : {}),
+  }
   const etiquetas = {
     'cherry-office': '1', 'cherry-office.rol': 'app', 'cherry-office.id': p.id, 'cherry-office.nombre': p.nombre,
     'cherry-office.puerto': String(p.puerto), 'cherry-office.acceso': p.acceso, 'cherry-office.voz': p.voz ?? '', 'cherry-office.dns': p.dns ?? '',
+    'cherry-office.auth': p.protegida ? '1' : '',
   }
   return [
     '--name', n.app, '--restart', 'unless-stopped', '--add-host', 'host.docker.internal:host-gateway', '--network', n.red,
@@ -60,10 +72,11 @@ export function argsApp(p) {
 }
 
 /** El archivo que le dice al contenedor de Tailscale que publique la oficina con https (`${TS_CERT_DOMAIN}` lo completa él). */
-export function configServe(id) {
+export function configServe(id, { funnel = false } = {}) {
   return JSON.stringify({
     TCP: { 443: { HTTPS: true } },
     Web: { '${TS_CERT_DOMAIN}:443': { Handlers: { '/': { Proxy: `http://${nombresDe(id).app}:${PUERTO_INTERNO}` } } } },
+    ...(funnel ? { AllowFunnel: { '${TS_CERT_DOMAIN}:443': true } } : {}),
   }, null, 2)
 }
 
@@ -88,6 +101,9 @@ export function interpretarTailscale(json, registro = '') {
   const dns = typeof s.Self?.DNSName === 'string' ? s.Self.DNSName.replace(/\.$/, '').toLowerCase() : ''
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dns)) return { estado: 'sin-nombre' }
   // conectado, pero el contenedor no pudo publicar: Tailscale deja en el registro el link para habilitar HTTPS en su red
+  // con Funnel, además, la red de la persona tiene que permitirlo (otro enlace, otra consola)
+  const funnel = /https:\/\/login\.tailscale\.com\/f\/funnel[^\s"'<>]*/.exec(registro)?.[0]
+  if (funnel) return { estado: 'falta-funnel', dns, url: funnel }
   const habilitar = /https:\/\/login\.tailscale\.com\/[^\s"'<>]+/.exec(registro)?.[0]
   if (habilitar && /https|serve|cert/i.test(registro)) return { estado: 'falta-https', dns, url: habilitar }
   return { estado: 'listo', dns, direccion: `https://${dns}` }
@@ -111,9 +127,11 @@ export function ipLocal(interfaces = os.networkInterfaces()) {
 }
 
 export class Oficinas {
-  constructor({ docker, config, imagen, carpetaTs = config.ts, hacerEstado = fetchEstado, ip = ipLocal, puertoLibreFn = puertoLibre }) {
-    Object.assign(this, { docker, config, imagen, carpetaTs, hacerEstado, ip, puertoLibreFn })
+  constructor({ docker, config, imagen, carpetaTs = config.ts, hacerEstado = fetchEstado, ip = ipLocal, puertoLibreFn = puertoLibre, llamar = llamarOficina }) {
+    Object.assign(this, { docker, config, imagen, carpetaTs, hacerEstado, ip, puertoLibreFn, llamar })
   }
+
+  claveDe(id) { return claveAdminDe(this.config.secreto(), id) }
 
   /** Cada oficina con su estado, su acceso y si ya inició sesión en Claude. */
   async listar() {
@@ -123,11 +141,12 @@ export class Oficinas {
     return Promise.all(apps.map(async (c) => {
       const e = c.etiquetas, id = e['cherry-office.id'], puerto = Number(e['cherry-office.puerto'])
       const corriendo = c.estado === 'running'
-      const sesion = corriendo ? await this.hacerEstado(puerto) : null
+      const protegida = e['cherry-office.auth'] === '1'
+      const sesion = corriendo ? await this.hacerEstado(puerto, protegida ? this.claveDe(id) : '') : null
       const acceso = e['cherry-office.acceso']
-      const o = { id, nombre: e['cherry-office.nombre'], puerto, estado: c.estado, acceso, voz: e['cherry-office.voz'] !== '', sesionClaude: sesion, url: `http://localhost:${puerto}` }
+      const o = { id, nombre: e['cherry-office.nombre'], puerto, estado: c.estado, acceso, protegida, voz: e['cherry-office.voz'] !== '', sesionClaude: sesion, url: `http://localhost:${puerto}` }
       if (acceso === 'red') { const ip = this.ip(); if (ip) o.urlRed = `http://${ip}:${puerto}` }
-      if (acceso === 'tailscale') o.tailscale = await this.estadoTailscale(id, tss.get(id), e['cherry-office.dns'] ?? '')
+      if (conTailscale(acceso)) o.tailscale = await this.estadoTailscale(id, tss.get(id), e['cherry-office.dns'] ?? '')
       return o
     }))
   }
@@ -138,7 +157,7 @@ export class Oficinas {
     if (ts.estado !== 'running') return { estado: 'parado' }
     const r = await this.docker.dentro(nombresDe(id).ts, ['tailscale', 'status', '--json'])
     const e = interpretarTailscale(r.codigo === 0 ? r.salida : '', await this.docker.registro(nombresDe(id).ts, 60))
-    if ((e.estado === 'listo' || e.estado === 'falta-https') && e.dns && e.dns !== dnsActual) {
+    if ((e.estado === 'listo' || e.estado === 'falta-https' || e.estado === 'falta-funnel') && e.dns && e.dns !== dnsActual) {
       try { await this.rehacerApp(id, e.dns) } catch {}
     }
     return e
@@ -151,13 +170,14 @@ export class Oficinas {
     const c = (await this.todas()).find((x) => x.etiquetas['cherry-office.id'] === id)
     if (!c) return
     const e = c.etiquetas
+    const protegida = e['cherry-office.auth'] === '1'
     const args = argsApp({ id, nombre: e['cherry-office.nombre'], puerto: Number(e['cherry-office.puerto']), acceso: e['cherry-office.acceso'], voz: e['cherry-office.voz'], dns,
-      extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen })
+      extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida, ...(protegida ? { claveAdmin: this.claveDe(id) } : {}), ...(protegida && dns ? { urlPublica: `https://${dns}` } : {}) })
     await this.docker.quitar(nombresDe(id).app)
     await this.docker.correr(args)
   }
 
-  /** Crea una oficina. `acceso`: local | red | tailscale. `voz`: usar la voz compartida (si hay un modelo activo). */
+  /** Crea una oficina (protegida). `acceso`: local | red | tailscale | internet. `voz`: usar la voz compartida (si hay un modelo activo). */
   async crear({ nombre, acceso = 'local', voz = false, claveAuth = '', vozUrl = '' }) {
     const nom = String(nombre ?? '').trim()
     if (nom === '' || nom.length > 60) throw new Error('Ponele un nombre a la oficina (hasta 60 letras).')
@@ -168,13 +188,13 @@ export class Oficinas {
     const n = nombresDe(id)
     await this.docker.crearRed(n.red)
     try {
-      if (acceso === 'tailscale') {
+      if (conTailscale(acceso)) {
         const dir = path.join(this.carpetaTs, id)
         fs.mkdirSync(dir, { recursive: true })
-        fs.writeFileSync(path.join(dir, 'serve.json'), configServe(id))
+        fs.writeFileSync(path.join(dir, 'serve.json'), configServe(id, { funnel: acceso === 'internet' }))
         await this.docker.correr(argsTailscale({ id, nombre: nom, carpetaConfig: dir, claveAuth: claveAuth.trim() }))
       }
-      await this.docker.correr(argsApp({ id, nombre: nom, puerto, acceso, voz: voz ? vozUrl : '', dns: '', extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen }))
+      await this.docker.correr(argsApp({ id, nombre: nom, puerto, acceso, voz: voz ? vozUrl : '', dns: '', extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida: true, claveAdmin: this.claveDe(id) }))
     } catch (e) {
       await this.docker.quitar(n.app); await this.docker.quitar(n.ts); await this.docker.quitarRed(n.red)
       fs.rmSync(path.join(this.carpetaTs, id), { recursive: true, force: true })
@@ -189,9 +209,42 @@ export class Oficinas {
     return { ...nombresDe(id), acceso: c.etiquetas['cherry-office.acceso'] }
   }
 
-  async parar(id) { const n = await this.nombresDeUna(id); await this.docker.parar(n.app); if (n.acceso === 'tailscale') await this.docker.parar(n.ts) }
-  async arrancar(id) { const n = await this.nombresDeUna(id); if (n.acceso === 'tailscale') await this.docker.arrancar(n.ts); await this.docker.arrancar(n.app) }
-  async reiniciar(id) { const n = await this.nombresDeUna(id); if (n.acceso === 'tailscale') await this.docker.reiniciar(n.ts); await this.docker.reiniciar(n.app) }
+  async parar(id) { const n = await this.nombresDeUna(id); await this.docker.parar(n.app); if (conTailscale(n.acceso)) await this.docker.parar(n.ts) }
+  async arrancar(id) { const n = await this.nombresDeUna(id); if (conTailscale(n.acceso)) await this.docker.arrancar(n.ts); await this.docker.arrancar(n.app) }
+  async reiniciar(id) { const n = await this.nombresDeUna(id); if (conTailscale(n.acceso)) await this.docker.reiniciar(n.ts); await this.docker.reiniciar(n.app) }
+
+  /** La oficina protegida de ese id, con su puerto y dirección. Las que se crearon antes de la protección no tienen nada que vincular. */
+  async protegida(id) {
+    const c = (await this.todas()).find((x) => x.etiquetas['cherry-office.id'] === id)
+    if (!c) throw new Error('No encuentro esa oficina.')
+    const e = c.etiquetas
+    if (e['cherry-office.auth'] !== '1') throw new Error('Esta oficina se creó sin protección: borrala y creala de nuevo para vincular dispositivos.')
+    if (c.estado !== 'running') throw new Error('Arrancá la oficina primero.')
+    return { puerto: Number(e['cherry-office.puerto']), acceso: e['cherry-office.acceso'], dns: e['cherry-office.dns'] ?? '' }
+  }
+
+  /** Un código de un solo uso para vincular un dispositivo. `tipo`: navegador | celular | charm. `donde`: aqui (esta compu) | afuera
+   *  (la dirección con la que entra la persona). Para el navegador devuelve el enlace completo; para el resto, el código y la dirección. */
+  async codigo(id, tipo, donde = 'afuera') {
+    if (!['navegador', 'celular', 'charm'].includes(tipo)) throw new Error('Tipo no válido.')
+    const o = await this.protegida(id)
+    const base = donde === 'aqui' ? `http://localhost:${o.puerto}`
+      : conTailscale(o.acceso) ? (o.dns ? `https://${o.dns}` : '')
+      : o.acceso === 'red' ? (this.ip() ? `http://${this.ip()}:${o.puerto}` : '') : `http://localhost:${o.puerto}`
+    if (!base) throw new Error('Todavía no tiene dirección: falta conectarla a Tailscale.')
+    const r = await this.llamar(o.puerto, this.claveDe(id), 'POST', '/api/dispositivos/codigo', { tipo })
+    return { tipo, codigo: r.codigo, expira: r.expira, direccion: base, ...(tipo === 'navegador' ? { url: base + r.ruta } : {}) }
+  }
+
+  async dispositivos(id) {
+    const o = await this.protegida(id)
+    return (await this.llamar(o.puerto, this.claveDe(id), 'GET', '/api/dispositivos')).dispositivos
+  }
+
+  async revocar(id, dispositivo) {
+    const o = await this.protegida(id)
+    await this.llamar(o.puerto, this.claveDe(id), 'DELETE', `/api/dispositivos/${encodeURIComponent(dispositivo)}`)
+  }
 
   /** Borra la oficina. Con `datos`, también su volumen (su sesión de Claude, sus oficinas y su historial). */
   async borrar(id, { datos = false } = {}) {
@@ -207,10 +260,22 @@ export class Oficinas {
   }
 }
 
-/** ¿Ya inició sesión en Claude la oficina de ese puerto? true | false | null (no responde). */
-export async function fetchEstado(puerto) {
+/** Un pedido del panel a una oficina (siempre por 127.0.0.1, con la clave de administración). */
+export async function llamarOficina(puerto, clave, metodo, ruta, cuerpo) {
+  const r = await fetch(`http://127.0.0.1:${puerto}${ruta}`, {
+    method: metodo, signal: AbortSignal.timeout(5000),
+    headers: { Authorization: `Bearer ${clave}`, ...(cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    ...(cuerpo !== undefined ? { body: JSON.stringify(cuerpo) } : {}),
+  }).catch(() => { throw new Error('La oficina no responde.') })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || `La oficina respondió ${r.status}.`)
+  return j
+}
+
+/** ¿Ya inició sesión en Claude la oficina de ese puerto? true | false | null (no responde). `clave`: la de administración, si está protegida. */
+export async function fetchEstado(puerto, clave = '') {
   try {
-    const r = await fetch(`http://127.0.0.1:${puerto}/api/estado`, { signal: AbortSignal.timeout(1500) })
+    const r = await fetch(`http://127.0.0.1:${puerto}/api/estado`, { signal: AbortSignal.timeout(1500), ...(clave ? { headers: { Authorization: `Bearer ${clave}` } } : {}) })
     const j = await r.json()
     return j.auth === true ? true : j.auth === false ? false : null
   } catch { return null }

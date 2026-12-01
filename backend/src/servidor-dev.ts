@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { assetLinks } from './app-android.js'
+import { ErrorDispositivos, esTipo, igualesSeguro, LimiteIntentos, type Dispositivo, type Dispositivos } from './dispositivos.js'
 import { codificar } from './json.js'
 import type { APIHandler, Query } from './router.js'
 
@@ -27,12 +28,22 @@ export type OpcionesServidor = {
   hostsExtra?: string[]
   /** Dirección donde escucha (HQ_BIND). Por defecto 127.0.0.1; en Docker, 0.0.0.0 (se publica solo a localhost o a la red privada desde compose). */
   escuchar?: string
+  /** Con esto, todo (la interfaz y la API) pide un dispositivo emparejado: token (`Authorization: Bearer`) o cookie de sesión.
+   *  Sin esto, la oficina queda como siempre: protegida solo por quién llega a su dirección (docs/acceso.md). */
+  dispositivos?: Dispositivos
+  /** Clave del panel de Docker: solo vale para `/api/dispositivos*` y `GET /api/estado`, nunca para el resto. */
+  claveAdmin?: string
+  /** Dirección pública (HQ_URL_PUBLICA), para armar enlaces completos (detrás de `tailscale serve` el Host llega reescrito). */
+  urlPublica?: string
 }
+
+export const COOKIE = 'hq_sesion'
 
 export class ServidorDev {
   private server?: http.Server
   private readonly hosts: Set<string>
   private readonly origenes: Set<string>
+  private readonly limite = new LimiteIntentos()
 
   constructor(private readonly op: OpcionesServidor) {
     this.hosts = new Set([`localhost:${op.puerto}`, `127.0.0.1:${op.puerto}`])
@@ -79,20 +90,28 @@ export class ServidorDev {
     if (largo !== undefined && !/^\d+$/.test(largo)) return responder(res, 400, json({ error: 'pedido inválido' }), true)
     if (Number(largo ?? 0) > maxCuerpo) return responder(res, 413, json({ error: 'pedido inválido' }), true)
     const cuerpo = await leerCuerpo(req)
-    const r = await this.manejar(req.method ?? 'GET', req.url ?? '/', req.headers, cuerpo)
+    const r = await this.manejar(req.method ?? 'GET', req.url ?? '/', req.headers, cuerpo, req.socket.remoteAddress ?? '')
     responder(res, r.status, r)
   }
 
   /** Un pedido completo → la respuesta (sin red: lógica igual a ServidorDev.manejar). */
-  async manejar(metodo: string, url: string, cabeceras: http.IncomingHttpHeaders, cuerpo: Buffer): Promise<Salida> {
+  async manejar(metodo: string, url: string, cabeceras: http.IncomingHttpHeaders, cuerpo: Buffer, origen = ''): Promise<Salida> {
     if (!this.hosts.has(String(cabeceras.host ?? '').toLowerCase())) return json({ error: 'host no permitido' }, 403)
     const q = url.indexOf('?')
     const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
     const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')
+    let porToken = false
+    if (this.op.dispositivos) {
+      const p = this.puerta(metodo, ruta, cabeceras, cuerpo, origen)
+      if ('status' in p) return p
+      if (p.dispositivos) return this.apiDispositivos(metodo, ruta, cabeceras, cuerpo, p)
+      porToken = p.porToken
+    }
     if (ruta === '/api' || ruta.startsWith('/api/')) {
       if (metodo !== 'GET') {
+        // el Origin protege a las cookies (un sitio ajeno no puede escribir con la sesión del navegador); un token en el header no lo necesita
         const o = cabeceras.origin
-        if (!o || !this.origenes.has(o)) return json({ error: 'origen no permitido' }, 403)
+        if (!porToken && (!o || !this.origenes.has(o))) return json({ error: 'origen no permitido' }, 403)
         const ct = String(cabeceras['content-type'] ?? '')
         if (!ct.includes('application/json') && !(cuerpo.length === 0 && metodo === 'DELETE')) {
           return json({ error: 'se espera JSON' }, 415)
@@ -113,6 +132,84 @@ export class ServidorDev {
       return json({ error: 'no' }, 404)
     }
     return { status: 200, tipo: mime(f!), cuerpo: metodo === 'HEAD' ? Buffer.alloc(0) : datos }
+  }
+
+
+  /** Quién entra. Devuelve la respuesta si no pasa (o si es una ruta pública con su propia lógica), o a quién dejar pasar. */
+  private puerta(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, origen: string): Salida | Pase {
+    const disp = this.op.dispositivos!
+    const esApi = ruta === '/api' || ruta.startsWith('/api/')
+    const cliente = String(cab['x-forwarded-for'] ?? '').split(',')[0]?.trim() || origen
+    // lo que no tiene nada que proteger: el manifiesto y los íconos (el navegador los pide sin cookie) y la verificación de la app de Android
+    if (metodo === 'GET' && (ruta === '/.well-known/assetlinks.json' || ruta === '/manifest.webmanifest' || ruta.startsWith('/iconos/'))) return { porToken: false }
+    if (metodo === 'GET' && ruta.startsWith('/entrar/')) {
+      if (this.limite.bloqueado(cliente)) return paginaAcceso(429, 'Demasiados intentos', 'Esperá un minuto y probá de nuevo.')
+      try {
+        const valor = disp.abrirSesion(ruta.slice('/entrar/'.length), nombreNavegador(String(cab['user-agent'] ?? '')))
+        const seguro = String(cab['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https'
+        return { status: 302, tipo: 'text/plain; charset=utf-8', cuerpo: Buffer.alloc(0), cabeceras: {
+          Location: '/', 'Set-Cookie': `${COOKIE}=${valor}; Path=/; Max-Age=${90 * 24 * 3600}; HttpOnly; SameSite=Lax${seguro ? '; Secure' : ''}` } }
+      } catch (e) {
+        this.limite.falla(cliente)
+        return paginaAcceso(401, 'Este enlace ya no sirve', 'Venció o ya se usó. Pedí uno nuevo a quien administra la oficina.')
+      }
+    }
+    if (metodo === 'POST' && ruta === '/api/dispositivos/canjear') {
+      if (this.limite.bloqueado(cliente)) return json({ error: 'Demasiados intentos: esperá un minuto.' }, 429)
+      let b: Record<string, unknown> = {}
+      try { b = JSON.parse(cuerpo.toString('utf8')) } catch { /* sin cuerpo */ }
+      try { return json(disp.canjear(b.codigo, b.nombre)) } catch (e) {
+        this.limite.falla(cliente)
+        if (e instanceof ErrorDispositivos) return json({ error: e.message }, e.status)
+        throw e
+      }
+    }
+    const bearer = /^Bearer\s+(\S+)$/i.exec(String(cab.authorization ?? ''))?.[1]
+    const cookie = leerCookie(String(cab.cookie ?? ''), COOKIE)
+    // la clave del panel: solo para administrar dispositivos y ver el estado
+    if (bearer && this.op.claveAdmin && igualesSeguro(bearer, this.op.claveAdmin)) {
+      if (ruta === '/api/dispositivos' || ruta.startsWith('/api/dispositivos/') || (metodo === 'GET' && ruta === '/api/estado')) {
+        return { porToken: true, dispositivos: ruta.startsWith('/api/dispositivos'), admin: true }
+      }
+      return json({ error: 'esa clave solo sirve para administrar dispositivos' }, 403)
+    }
+    const quien = bearer || cookie ? disp.autenticar(bearer ? { token: bearer } : { cookie: cookie! }) : undefined
+    if (!quien) {
+      if (bearer || cookie) this.limite.falla(cliente)
+      if (esApi) return json({ error: 'sin sesión', acceso: 'requiere-vinculo' }, 401)
+      return paginaAcceso(401, 'Este navegador no está vinculado', 'Para entrar a la oficina hace falta un enlace de acceso de un solo uso. Pedíselo a quien la administra.')
+    }
+    if (quien.alcance === 'charm' && !(ruta === '/api/charm' || ruta.startsWith('/api/charm/'))) return json({ error: 'este dispositivo no tiene permiso para eso' }, 403)
+    return { porToken: !!bearer, dispositivos: ruta === '/api/dispositivos' || ruta.startsWith('/api/dispositivos/'), quien }
+  }
+
+  /** `/api/dispositivos`: listar, pedir un código, pedir un ticket para la web y revocar. Solo la clave del panel o un dispositivo con alcance total. */
+  private apiDispositivos(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, p: Pase): Salida {
+    const disp = this.op.dispositivos!
+    if (!p.porToken) {
+      const o = cab.origin
+      if (metodo !== 'GET' && (!o || !this.origenes.has(o))) return json({ error: 'origen no permitido' }, 403)
+    }
+    let b: Record<string, unknown> = {}
+    if (metodo === 'POST' && cuerpo.length > 0) { try { b = JSON.parse(cuerpo.toString('utf8')) } catch { return json({ error: 'JSON no válido' }, 400) } }
+    const ruta0 = ruta.replace(/\/+$/, '')
+    const enlace = (c: string) => this.op.urlPublica ? `${this.op.urlPublica.replace(/\/+$/, '')}/entrar/${c}` : undefined
+    if (ruta0 === '/api/dispositivos' && metodo === 'GET') return json({ dispositivos: disp.listar() })
+    if (ruta0 === '/api/dispositivos/codigo' && metodo === 'POST') {
+      if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular o charm)' }, 400)
+      const c = disp.crearCodigo(b.tipo, { nombre: b.nombre as string | undefined })
+      const url = b.tipo === 'navegador' ? enlace(c.codigo) : undefined
+      return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}) })
+    }
+    if (ruta0 === '/api/dispositivos/sesion' && metodo === 'POST') {
+      // la app del celular pide un ticket de 30 s para abrir la web con su sesión: solo un dispositivo, no la clave del panel
+      if (!p.quien) return json({ error: 'solo un dispositivo vinculado puede pedirlo' }, 403)
+      const c = disp.crearCodigo('ticket', { dispositivo: p.quien.id })
+      return json({ ticket: c.codigo, ruta: `/entrar/${c.codigo}`, expira: c.expira })
+    }
+    const m = /^\/api\/dispositivos\/([A-Za-z0-9_-]{1,32})$/.exec(ruta0)
+    if (m && metodo === 'DELETE') return disp.revocar(m[1]!) ? json({ ok: true }) : json({ error: 'no encuentro ese dispositivo' }, 404)
+    return json({ error: 'no' }, 404)
   }
 
   /** Archivo a servir para una ruta, solo de la lista blanca (index, logo, manifest, sw.js, ui/, iconos/, vendor/). undefined = 404. */
@@ -136,7 +233,32 @@ export class ServidorDev {
   }
 }
 
-type Salida = { status: number; tipo: string; cuerpo: Buffer }
+type Salida = { status: number; tipo: string; cuerpo: Buffer; cabeceras?: Record<string, string> }
+type Pase = { porToken: boolean; dispositivos?: boolean; admin?: boolean; quien?: Dispositivo }
+
+/** Una página sencilla para quien llega sin vínculo (no depende de nada de la interfaz). */
+function paginaAcceso(status: number, titulo: string, texto: string): Salida {
+  const e = (x: string) => x.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
+  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oficina</title>
+<body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">${e(titulo)}</h1><p>${e(texto)}</p></body></html>`
+  return { status, tipo: 'text/html; charset=utf-8', cuerpo: Buffer.from(html) }
+}
+
+/** Un valor de la cabecera `Cookie`. */
+function leerCookie(cabecera: string, nombre: string): string | undefined {
+  for (const par of cabecera.split(';')) {
+    const i = par.indexOf('=')
+    if (i > 0 && par.slice(0, i).trim() === nombre) return par.slice(i + 1).trim()
+  }
+  return undefined
+}
+
+/** «Chrome en Android», «Safari en iPhone»… para reconocer el dispositivo en la lista. */
+function nombreNavegador(ua: string): string {
+  const nav = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador'
+  const so = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
+  return so ? `${nav} en ${so}` : nav
+}
 
 function json(obj: unknown, status = 200): Salida {
   return { status, tipo: 'application/json; charset=utf-8', cuerpo: codificar(obj) }
@@ -144,7 +266,7 @@ function json(obj: unknown, status = 200): Salida {
 
 function responder(res: http.ServerResponse, status: number, s: Salida, cortar = false) {
   if (res.headersSent) return
-  res.writeHead(status, { 'Content-Type': s.tipo, 'Content-Length': s.cuerpo.length, Connection: 'close', ...comunes })
+  res.writeHead(status, { 'Content-Type': s.tipo, 'Content-Length': s.cuerpo.length, Connection: 'close', ...comunes, ...s.cabeceras })
   res.end(s.cuerpo)
   // si no leímos el cuerpo (413/501), no esperar a que llegue entero
   if (cortar) res.on('finish', () => res.req.destroy())

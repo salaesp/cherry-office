@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { Config } from '../lib/config.mjs'
-import { Oficinas, argsApp, argsTailscale, configServe, hostsDe, idLibre, interpretarTailscale, slug } from '../lib/oficinas.mjs'
+import { Oficinas, argsApp, claveAdminDe, argsTailscale, configServe, hostsDe, idLibre, interpretarTailscale, slug } from '../lib/oficinas.mjs'
 import { DockerFalso } from './falso.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'panel-'))
@@ -76,7 +76,7 @@ test('crear con Tailscale: levanta el contenedor de Tailscale primero y escribe 
 test('crear: valida el nombre y el acceso, y si algo falla no deja restos', async () => {
   const { docker, o } = montar()
   await assert.rejects(o.crear({ nombre: '  ' }), /nombre/)
-  await assert.rejects(o.crear({ nombre: 'Ana', acceso: 'internet' }), /Acceso/)
+  await assert.rejects(o.crear({ nombre: 'Ana', acceso: 'otro' }), /Acceso/)
   docker.fallaEn = 'cherry-office:local'
   await assert.rejects(o.crear({ nombre: 'Ana', acceso: 'tailscale' }), /falló/)
   assert.equal(docker.cs.size, 0)
@@ -125,4 +125,89 @@ test('borrar con datos saca el volumen de datos y el de Tailscale', async () => 
   await o.crear({ nombre: 'Ana', acceso: 'tailscale' })
   await o.borrar('ana', { datos: true })
   assert.deepEqual(docker.llamadas.filter((l) => l.startsWith('volume rm')), ['volume rm oficina-ana-datos', 'volume rm oficina-ana-ts-estado'])
+})
+
+test('toda oficina nueva nace protegida: HQ_AUTH, su clave de administración (distinta en cada una) y la etiqueta', async () => {
+  const { docker, config, o } = montar()
+  await o.crear({ nombre: 'Ana', acceso: 'local' })
+  await o.crear({ nombre: 'Beto', acceso: 'local' })
+  const a = docker.cs.get('oficina-ana'), b = docker.cs.get('oficina-beto')
+  assert.equal(a.env.HQ_AUTH, '1')
+  assert.equal(a.etiquetas['cherry-office.auth'], '1')
+  assert.equal(a.env.HQ_CLAVE_ADMIN, claveAdminDe(config.secreto(), 'ana'))
+  assert.notEqual(a.env.HQ_CLAVE_ADMIN, b.env.HQ_CLAVE_ADMIN)
+  assert.match(a.env.HQ_CLAVE_ADMIN, /^[0-9a-f]{64}$/)
+  assert.equal(a.env.HQ_URL_PUBLICA, undefined) // sin dirección pública todavía
+  assert.equal(new Config(config.carpeta).secreto(), config.secreto()) // el secreto se guarda: las claves no cambian al reabrir el panel
+})
+
+test('internet: Tailscale con Funnel; con tailscale a secas, no', async () => {
+  const { docker, config, o } = montar()
+  await o.crear({ nombre: 'Ana', acceso: 'internet' })
+  await o.crear({ nombre: 'Beto', acceso: 'tailscale' })
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(config.ts, 'ana', 'serve.json'), 'utf8')).AllowFunnel, { '${TS_CERT_DOMAIN}:443': true })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(config.ts, 'beto', 'serve.json'), 'utf8')).AllowFunnel, undefined)
+  assert.ok(docker.cs.has('oficina-ana-ts'))
+  assert.equal((await o.listar())[0].acceso, 'internet')
+})
+
+test('al saber su nombre en Tailscale, la oficina se rehace con HQ_URL_PUBLICA y conserva la protección', async () => {
+  const { docker, config, o } = montar()
+  await o.crear({ nombre: 'Ana', acceso: 'internet' })
+  docker.status['oficina-ana-ts'] = JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'oficina-ana.tail9.ts.net.' } })
+  await o.listar()
+  const app = docker.cs.get('oficina-ana')
+  assert.equal(app.env.HQ_URL_PUBLICA, 'https://oficina-ana.tail9.ts.net')
+  assert.equal(app.env.HQ_AUTH, '1')
+  assert.equal(app.env.HQ_CLAVE_ADMIN, claveAdminDe(config.secreto(), 'ana'))
+})
+
+test('Funnel apagado en su red: el estado dice cuál es el enlace para habilitarlo', () => {
+  const run = JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'oficina-ana.tail1.ts.net.' } })
+  const e = interpretarTailscale(run, 'Funnel not enabled. Enable it at https://login.tailscale.com/f/funnel?node=abc123')
+  assert.deepEqual(e, { estado: 'falta-funnel', dns: 'oficina-ana.tail1.ts.net', url: 'https://login.tailscale.com/f/funnel?node=abc123' })
+})
+
+test('el estado de Claude se pide con la clave de administración de esa oficina', async () => {
+  const pedidos = []
+  const { config, o } = montar({ hacerEstado: async (puerto, clave) => { pedidos.push([puerto, clave]); return true } })
+  await o.crear({ nombre: 'Ana', acceso: 'local' })
+  await o.listar()
+  assert.deepEqual(pedidos, [[8765, claveAdminDe(config.secreto(), 'ana')]])
+})
+
+test('vincular: pide el código a la oficina con su clave y arma el enlace según desde dónde se entra', async () => {
+  const llamadas = []
+  const { docker, config, o } = montar({ llamar: async (puerto, clave, m, ruta, cuerpo) => {
+    llamadas.push([puerto, clave, m, ruta, cuerpo])
+    return ruta === '/api/dispositivos' ? { dispositivos: [{ id: 'x1', nombre: 'Pixel' }] } : { codigo: 'COD123', ruta: '/entrar/COD123', expira: 5 }
+  } })
+  await o.crear({ nombre: 'Ana', acceso: 'internet' })
+  const clave = claveAdminDe(config.secreto(), 'ana')
+  await assert.rejects(o.codigo('ana', 'navegador'), /Tailscale/) // todavía sin dirección pública
+  docker.cs.get('oficina-ana').etiquetas['cherry-office.dns'] = 'oficina-ana.tail9.ts.net'
+  const afuera = await o.codigo('ana', 'navegador', 'afuera')
+  assert.equal(afuera.url, 'https://oficina-ana.tail9.ts.net/entrar/COD123')
+  assert.equal((await o.codigo('ana', 'navegador', 'aqui')).url, 'http://localhost:8765/entrar/COD123')
+  const cel = await o.codigo('ana', 'celular')
+  assert.deepEqual([cel.codigo, cel.direccion, cel.url], ['COD123', 'https://oficina-ana.tail9.ts.net', undefined])
+  assert.deepEqual(llamadas[0], [8765, clave, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador' }])
+  assert.equal((await o.dispositivos('ana'))[0].nombre, 'Pixel')
+  await o.revocar('ana', 'x1')
+  assert.deepEqual(llamadas.at(-1).slice(2, 4), ['DELETE', '/api/dispositivos/x1'])
+  await assert.rejects(o.codigo('ana', 'ticket'), /Tipo/)
+  await assert.rejects(o.codigo('nada', 'navegador'), /No encuentro/)
+})
+
+test('una oficina vieja (sin protección) no tiene nada que vincular, y no se le manda clave', async () => {
+  const { docker, o } = montar({ llamar: async () => { throw new Error('no debería llamar') } })
+  await o.crear({ nombre: 'Ana', acceso: 'local' })
+  docker.cs.get('oficina-ana').etiquetas['cherry-office.auth'] = ''
+  await assert.rejects(o.codigo('ana', 'navegador'), /sin protección/)
+  const pedidos = []
+  const m = montar({ hacerEstado: async (...a) => { pedidos.push(a); return true } })
+  await m.o.crear({ nombre: 'Vieja', acceso: 'local' })
+  m.docker.cs.get('oficina-vieja').etiquetas['cherry-office.auth'] = ''
+  await m.o.listar()
+  assert.deepEqual(pedidos, [[8765, '']])
 })

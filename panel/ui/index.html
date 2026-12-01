@@ -22,6 +22,7 @@
         <legend>¿Desde dónde se entra?</legend>
         <label class="opcion"><input type="radio" name="acceso" value="local" checked><span><b>Solo desde esta compu</b><small>La más simple. Se abre en el navegador de acá.</small></span></label>
         <label class="opcion"><input type="radio" name="acceso" value="tailscale"><span><b>Desde cualquier lado, con su propia cuenta de Tailscale</b><small>Se conecta a la red de Tailscale de quien la va a usar, no a la tuya. Entra desde su celular o su compu con https.</small></span></label>
+        <label class="opcion"><input type="radio" name="acceso" value="internet"><span><b>Desde internet (Tailscale Funnel)</b><small>La dirección https queda pública, sin Tailscale en el dispositivo. Igual solo entran los dispositivos que vincules con un enlace o código de un solo uso.</small></span></label>
         <label class="opcion"><input type="radio" name="acceso" value="red"><span><b>Desde esta red (wifi de casa)</b><small>Sin cuenta, pero solo con http y en la misma red: el celular no deja usar el micrófono.</small></span></label>
       </fieldset>
       <label class="opcion suelta"><input type="checkbox" id="n-voz"><span><b>Usar la voz compartida</b><small id="n-voz-nota"></small></span></label>

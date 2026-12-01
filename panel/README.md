@@ -20,6 +20,8 @@ Corre **nativo en la compu**, no en un contenedor: así el modelo de voz usa la 
   - *Tailscale propio*: un contenedor de Tailscale por oficina publica la oficina con https en la red de **quien lo autorice**
     (la de la persona dueña de esa oficina). El panel muestra el enlace de autorización; al autorizar, carga el nombre `…ts.net`
     en `HQ_HOSTS` de la oficina sola. Si falta habilitar HTTPS en esa red, muestra el enlace.
+- **Protección**: toda oficina nueva pide dispositivos vinculados (enlace o código de un solo uso; «Abrir» y la sección
+  «Dispositivos» de la tarjeta lo hacen) y existe el acceso *Internet* (Tailscale Funnel). Ver [docs/acceso.md](../docs/acceso.md).
 - **Voz compartida**: baja modelos de [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (Hugging Face) a
   `~/.cherry-office-panel/modelos`, corre `whisper-server` nativo con el modelo elegido y lo ofrece a todas las oficinas como
   `HQ_VOZ_URL=http://host.docker.internal:8178`. Cambiar de modelo no obliga a tocar las oficinas.

@@ -64,8 +64,9 @@ Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede 
   El panel no cambia las oficinas que ya existen hasta que las reinicies.
 
 ## Seguridad
-- La oficina **no tiene usuario ni clave**: quien llegue a su dirección usa la sesión de Claude de esa oficina. Por eso el acceso
-  recomendado es Tailscale (solo entran los dispositivos de esa red) o solo desde la compu. «Desde esta red» sirve en un wifi de confianza.
+- Las oficinas nuevas **piden un dispositivo vinculado** (enlace o código de un solo uso, desde la tarjeta de la oficina): ver
+  [acceso.md](acceso.md). «Desde internet» (Funnel) solo tiene sentido con eso. Las creadas antes de esa protección no pedían
+  nada: quien llegaba a su dirección usaba la sesión de Claude de esa oficina; conviene borrarlas y crearlas de nuevo.
 - El panel escucha solo en `127.0.0.1` y rechaza pedidos de otras páginas. Maneja Docker con el comando `docker`, sin exponer el socket.
 
 ## Si algo no anda

@@ -1,0 +1,27 @@
+// Un código de emparejamiento desde la compu donde corre la oficina (la Raspberry, por SSH): el primer dispositivo no puede
+// pedírselo a nadie. Escribe en el mismo archivo que usa el servidor, que lo lee en el próximo pedido (no hace falta reiniciar).
+//   node dist/src/emparejar.js [navegador|celular|charm] [nombre]
+// Variables: las mismas de dev.ts (HQ_HOME, HQ_DATA_DIR…) y HQ_URL_PUBLICA para que imprima el enlace completo.
+import os from 'node:os'
+import path from 'node:path'
+import QRCode from 'qrcode'
+import { Config } from './config.js'
+import { Dispositivos, esTipo } from './dispositivos.js'
+
+const env = process.env
+const tipo = process.argv[2] ?? 'navegador'
+if (!esTipo(tipo)) {
+  process.stderr.write('Uso: node dist/src/emparejar.js [navegador|celular|charm] [nombre]\n')
+  process.exit(2)
+}
+const config = Config.load(env.HQ_HOME || os.homedir(), env)
+const { codigo } = new Dispositivos(path.join(config.datosDir, 'dispositivos.json')).crearCodigo(tipo, { nombre: process.argv[3] })
+const base = (env.HQ_URL_PUBLICA ?? '').replace(/\/+$/, '')
+if (tipo === 'navegador') {
+  const enlace = base ? `${base}/entrar/${codigo}` : `/entrar/${codigo}`
+  console.log(`\nEnlace de acceso (vale 5 minutos y una sola vez):\n\n  ${enlace}\n`)
+  if (!base) console.log('Agregale la dirección de la oficina adelante, o definí HQ_URL_PUBLICA para que la imprima completa.\n')
+  else console.log(await QRCode.toString(enlace, { type: 'terminal', small: true, errorCorrectionLevel: 'M' }))
+} else {
+  console.log(`\nCódigo para vincular ${tipo === 'charm' ? 'el charm' : 'el celular'} (vale 5 minutos y una sola vez):\n\n  ${codigo}\n`)
+}
