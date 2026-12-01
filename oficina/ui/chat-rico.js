@@ -379,24 +379,67 @@
     }));
   }
 
-  /* burbuja de la respuesta que se está escribiendo: textos y herramientas a medida que llegan */
+  /* burbuja de la respuesta que se está escribiendo: textos y herramientas a medida que llegan.
+     Se arma una vez y después se actualiza en el lugar (actualizarVivo): rearmarla entera cada vez que llegaba algo
+     (~1 s) hacía parpadear la charla: los puntitos volvían a arrancar, se redibujaban todos los pasos y se perdía lo
+     que uno tenía seleccionado. Ahora solo se agrega o cambia el paso que es nuevo, el texto de lo que está haciendo y,
+     si cambiaron, las tarjetas de archivos. */
+  function textoEscribiendo(pasos) {
+    var ult = pasos[pasos.length - 1];
+    if (!ult) return null;
+    return ult.t === 'herramienta' ? (GERUNDIOS[ult.nombre] || (/^mcp__.*(consult|colega)/i.test(ult.nombre) ? 'Consultando a un colega' : 'Trabajando')) + (objetivoCorto(ult) ? ' ' + objetivoCorto(ult) : '') + '…' : 'escribiendo…';
+  }
+  function nodoPaso(p) {
+    if (p.t === 'texto') return App.htmlSeguro(h('div.paso-texto'), App.markdown(p.c));
+    if (p.t === 'herramienta') return lineaHerramienta(p);
+    return null;   // los archivos van en tarjetas, abajo
+  }
   function burbujaVivo(pasos, nombre) {
     var b = h('div.msg.a.vivo');
-    if (!pasos || !pasos.length) {
-      b.appendChild(h('div.escribiendo', h('span.puntos', h('i'), h('i'), h('i')), nombre + ' está pensando…'));
-      return b;
-    }
-    b.appendChild(listaPasos(pasos));
-    var ult = pasos[pasos.length - 1];
-    b.appendChild(h('div.escribiendo', h('span.puntos', h('i'), h('i'), h('i')),
-      ult.t === 'herramienta' ? (GERUNDIOS[ult.nombre] || (/^mcp__.*(consult|colega)/i.test(ult.nombre) ? 'Consultando a un colega' : 'Trabajando')) + (objetivoCorto(ult) ? ' ' + objetivoCorto(ult) : '') + '…' : 'escribiendo…'));
-    var arch = tarjetasArchivos(pasos);
-    if (arch) b.appendChild(arch);
+    var txt = h('span.escribiendo-txt');
+    b._vivo = { nombre: nombre, claves: [], nodos: [], lista: null, txt: txt, esc: h('div.escribiendo', h('span.puntos', h('i'), h('i'), h('i')), txt), arch: null, claveArch: '' };
+    b.appendChild(b._vivo.esc);
+    actualizarVivo(b, pasos);
     return b;
+  }
+  /* pone al día la burbuja con los pasos de ahora; false si no se pudo en el lugar (hay que armar una nueva) */
+  function actualizarVivo(b, pasos) {
+    var v = b && b._vivo;
+    pasos = pasos || [];
+    if (!v || pasos.length < v.claves.length) return false;   // otra corrida: se arma de nuevo
+    if (pasos.length && !v.lista) { v.lista = h('div.pasos-lista'); b.insertBefore(v.lista, v.esc); }
+    pasos.forEach(function (p, i) {
+      var clave = JSON.stringify(p);
+      if (v.claves[i] === clave) return;
+      var viejo = v.nodos[i], nuevo = nodoPaso(p);
+      /* un comando que la persona desplegó sigue abierto si el paso cambia */
+      if (viejo && nuevo && viejo.open && nuevo.tagName === 'DETAILS') nuevo.open = true;
+      if (viejo && nuevo) viejo.replaceWith(nuevo);
+      else if (viejo) viejo.remove();
+      else if (nuevo) {
+        /* va después del último nodo que haya antes que él */
+        var ant = null;
+        for (var j = i - 1; j >= 0 && !ant; j--) ant = v.nodos[j];
+        v.lista.insertBefore(nuevo, ant ? ant.nextSibling : v.lista.firstChild);
+      }
+      v.claves[i] = clave; v.nodos[i] = nuevo;
+    });
+    var t = textoEscribiendo(pasos) || v.nombre + ' está pensando…';
+    if (v.txt.textContent !== t) v.txt.textContent = t;
+    var claveArch = JSON.stringify(pasos.filter(function (p) { return p.t === 'archivo'; }));
+    if (claveArch !== v.claveArch) {
+      v.claveArch = claveArch;
+      var arch = tarjetasArchivos(pasos);
+      if (v.arch && arch) v.arch.replaceWith(arch);
+      else if (v.arch) v.arch.remove();
+      else if (arch) b.appendChild(arch);
+      v.arch = arch;
+    }
+    return true;
   }
 
   App.ChatRico = {
     hidratar: hidratar, relOficina: relOficina, verArtefacto: verArtefacto, verImagen: verImagen, abrirArchivo: abrirArchivo,
-    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, documento: documento
+    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, documento: documento
   };
 })();
