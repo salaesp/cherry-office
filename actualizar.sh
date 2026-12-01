@@ -55,6 +55,21 @@ if [ -n "$TS_HOST" ] && systemctl --user cat "$SERVICIO" >/dev/null 2>&1; then
   fi
 fi
 
+# --- HQ_AUTH ---
+# El servicio nace protegido (docs/acceso.md): cada dispositivo tiene que estar emparejado.
+# Si el servicio de systemd no lo tiene, se agrega con un drop-in y se reinicia.
+# Para el primer dispositivo: node backend/dist/src/emparejar.js
+if systemctl --user cat "$SERVICIO" >/dev/null 2>&1; then
+  if ! systemctl --user show -p Environment --value "$SERVICIO" | tr ' ' '\n' | grep -qxE 'HQ_AUTH=1'; then
+    echo "Activando HQ_AUTH=1 en $SERVICIO (acceso solo con dispositivos emparejados)…"
+    dropin="$HOME/.config/systemd/user/$SERVICIO.d"
+    mkdir -p "$dropin"
+    printf '[Service]\nEnvironment=HQ_AUTH=1\n' > "$dropin/hq-auth.conf"
+    systemctl --user daemon-reload
+    FORZAR=1
+  fi
+fi
+
 # Se compila si lo que hay en dist/ no corresponde al commit actual, aunque el
 # pull no haya traído nada (por ejemplo, si se hizo el pull a mano antes).
 compilado=$(cat "$MARCA" 2>/dev/null || true)
@@ -106,6 +121,9 @@ else
   if [ -n "$TS_HOST" ] && ! printf '%s\n' ${VARS[@]+"${VARS[@]}"} | grep -q '^HQ_HOSTS='; then
     VARS+=("HQ_HOSTS=$TS_HOST")
   fi
+
+  # sin systemd: también nace protegido
+  printf '%s\n' ${VARS[@]+"${VARS[@]}"} | grep -q '^HQ_AUTH=' || VARS+=("HQ_AUTH=1")
 
   echo "Arrancando el backend…"
   (cd "$RAIZ/backend" && nohup env ${VARS[@]+"${VARS[@]}"} node dist/src/dev.js >> "$LOG" 2>&1 &)
