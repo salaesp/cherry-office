@@ -1,0 +1,5 @@
+# Lo que se copia de los ejemplos de Waveshare (08_Audio_Test): ver README.md. No va al repositorio (código de terceros).
+/audio_bsp.c
+/audio_bsp.h
+/user_config.h
+/src/

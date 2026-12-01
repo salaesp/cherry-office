@@ -4,13 +4,13 @@ Un dispositivo de bolsillo para hablarle a la secretaría de la oficina: apretá
 Hardware: **Waveshare ESP32-S3-ePaper-1.54** (ESP32-S3, pantalla e-paper de 200 × 200, micrófono y parlante con el códec ES8311,
 wifi 2,4 GHz y Bluetooth LE, botones BOOT y PWR, reloj RTC, sensor de temperatura y humedad, ranura microSD, y conector para batería
 de litio). Según el SKU trae táctil (FT6336) y batería. **Hay dos revisiones y sus ejemplos no son intercambiables:** la V1 tiene
-4 MB de flash y solo **2 MB de PSRAM**; la V2 (desde noviembre de 2025), 8 MB de flash y 8 MB de PSRAM. Dato pendiente: cuál tenés.
+4 MB de flash y solo **2 MB de PSRAM**; la V2 (desde noviembre de 2025), 8 MB de flash y 8 MB de PSRAM. La tuya es la **V2**.
 En esta primera versión la respuesta es solo texto, y como el e-paper refresca despacio, se muestra por páginas y no en vivo.
 
 ## Estado
 - **Servidor: hecho** (`backend/src/charm.ts`). Probado con tests y con `tools/charm/simulador.mjs`, sin hardware.
-- **Firmware: falta.** Se escribe a partir de los ejemplos de Waveshare (de ahí salen los pines y la inicialización de la placa) y
-  hay que probarlo en la placa: acá no se puede compilar ni correr.
+- **Firmware: escrito, sin probar en la placa** (`firmware/charm/`, con su README). La lógica se prueba en la compu y el resto compila
+  contra stubs; falta cargarlo en la placa, ver qué no anda y ajustarlo. Hay que copiar unos archivos de los ejemplos de Waveshare.
 
 ## Cómo se vincula
 1. En Ajustes › Dispositivos (o en la tarjeta de la oficina en el panel de Docker): **Vincular el charm** → un código de un solo
