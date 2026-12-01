@@ -24,7 +24,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, type IATarea, fechaInicio, mensajeTarea, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esSoloSinNovedades, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -59,6 +59,11 @@ export type Ejecucion = {
   manual: boolean
 }
 
+/** Una tarea común que corrió sola, salió bien y respondió solo «Sin novedades»: no deja entrega ni notifica. */
+function terminoSinNovedades(e: Ejecucion, ok: boolean, texto: string): boolean {
+  return ok && !e.manual && Programador.esComun(e.tarea) && esSoloSinNovedades(texto)
+}
+
 /** Una corrida en corto, para las listas (las últimas de cada tarea): cómo salió, cuándo, su charla y el comienzo de lo que
  *  respondió (o del error). */
 export function ejecucionCorta(e: Ejecucion): Obj {
@@ -70,6 +75,7 @@ export function ejecucionJSON(e: Ejecucion): Obj {
   return {
     id: e.id, tarea: e.tarea, agente: e.agente, programada: iso(e.programada), inicio: iso(e.inicio), estado: e.estado, sid: e.sid,
     resultado: e.resultado, manual: e.manual, fin: e.fin === undefined ? null : iso(e.fin), error: e.error ?? null, costo: e.costo ?? null,
+    sinNovedades: terminoSinNovedades(e, e.estado === 'ok', e.resultado),
   }
 }
 
@@ -566,6 +572,12 @@ export class Programador implements ProgramadorEntregas {
     return 'tarea'
   }
 
+  /** Tarea de las de `oficina.json`: ni un encargo, flujo o corrida interna, ni una delegación programada (esa necesita
+   *  su entrega para volver a quien delegó). */
+  static esComun(id: string): boolean {
+    return Programador.origenEntrega(id) === 'tarea' && !id.startsWith(Programador.prefijoDelegarProgramada)
+  }
+
   /** Id de tarea de un paso de flujo: `flujo:<corrida>:<paso>:<intento>`. */
   static idFlujo(p: { corrida: number; paso: number; intento: number }): string { return `${Programador.prefijoFlujo}${p.corrida}:${p.paso}:${p.intento}` }
 
@@ -632,8 +644,10 @@ export class Programador implements ProgramadorEntregas {
     // una tarea repetida corre cada horas o días: retomar su conversación saldría más caro (la caché de claude ya venció
     // y habría que reescribir toda la historia). Arranca de cero, con lo que entregó la vez anterior para seguir desde ahí.
     // Va como mensaje de sistema (con la tarea, así lo retoma igual si se frena por permisos): en la charla queda solo la consigna.
-    const previa = esUnica(t) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 5).find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '')
-    const tc: TareaProgramada = previa ? { ...t, sistema: [t.sistema, vezAnterior(previa)].filter(Boolean).join('\n\n') } : t
+    const previa = esUnica(t) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 30)
+      .find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '' && !esSoloSinNovedades(x.resultado))
+    const sistema = [t.sistema, Programador.esComun(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
+    const tc: TareaProgramada = sistema ? { ...t, sistema } : t
     await this.vuelta(ej, act, tc, def, actuar, { mensaje: mensajeTarea(t), activa: false, reglasExtra: [] })
   }
 
@@ -692,8 +706,11 @@ export class Programador implements ProgramadorEntregas {
     try {
       this.ejecuciones.terminar(ej.id, r.error === undefined ? 'ok' : 'error', r.texto, r.error, costo)
     } catch {}
-    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}`)
-    if (r.error === undefined && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
+    const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.texto)
+    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${sinNovedades ? ' sin_novedades' : ''}`)
+    // sin entrega no hay quien la dé por hecha: una de una sola vez se marca acá
+    if (sinNovedades) this.marcarHecha(carpeta, t)
+    if (r.error === undefined && !sinNovedades && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
       const entrega = entregas.registrar({
         oficina: carpeta, agente, nombre: def.nombre, origen, ref: ej.tarea, titulo: nombre, texto: r.texto, sid,
         archivos: ArchivosEntrega.relativos(archivos, carpeta), costo,
@@ -1273,7 +1290,8 @@ export function instalar(s: Servicios) {
   s.validaciones.push((o) => ValidarTareas.validar(o))
 
   // una tarea que falla deja un aviso «te necesita» (y la notificación nativa, vía el canal). Las que terminan bien dejan
-  // una entrega (la crea el programador), que la reemplaza en la bandeja.
+  // una entrega (la crea el programador), que la reemplaza en la bandeja; salvo una que corrió sola y respondió solo
+  // «Sin novedades».
   prog.alTerminar((e) => {
     if (e.estado === 'ok') return
     const of = s.oficinas.activa()?.oficina
