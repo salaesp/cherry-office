@@ -12,6 +12,8 @@
 .md-ruta code { text-decoration: underline; text-decoration-color: var(--tenue); text-underline-offset: 2px; }
 .md-ruta:hover code { background: rgba(127, 127, 127, .24); text-decoration-color: currentColor; }
 .md-ruta:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: var(--r-chico); }
+.md-enlace-archivo { color: var(--acento); text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+.md-archivo { word-break: break-word; }
 
 /* bloques de código */
 .md .md-codigo { border: 1px solid var(--linea); border-radius: var(--r-control); overflow: hidden; margin: 6px 0; background: var(--panel); }

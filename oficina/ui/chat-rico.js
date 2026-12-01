@@ -262,10 +262,25 @@
     btn.appendChild(code);
   }
 
+  /* `[informe.html](/…/archivos/entregables/informe.html)`: si el archivo es de la oficina, se abre con un clic;
+     si cae afuera queda el nombre, con la ruta al pasar el mouse */
+  function hidratarEnlaceArchivo(sp) {
+    var ruta = sp.getAttribute('data-ruta') || '';
+    var rel = relOficina(ruta);
+    sp.title = ruta;
+    if (rel === null) return;
+    var btn = h('button.md-ruta.md-enlace-archivo', { type: 'button', title: 'Abrir ' + rel, onclick: function () {
+      abrirArchivo(rel, function () { App.aviso('No encontré «' + rel + '» en la oficina.', true); });
+    } });
+    while (sp.firstChild) btn.appendChild(sp.firstChild);
+    sp.parentNode.replaceChild(btn, sp);
+  }
+
   function hidratar(el) {
     Array.prototype.forEach.call(el.querySelectorAll('.md-codigo'), hidratarCodigo);
     Array.prototype.forEach.call(el.querySelectorAll('img.md-img'), hidratarImagen);
     Array.prototype.forEach.call(el.querySelectorAll('code'), hidratarRuta);
+    Array.prototype.forEach.call(el.querySelectorAll('span.md-archivo'), hidratarEnlaceArchivo);
   }
 
   /* ---------------- pasos del agente ---------------- */

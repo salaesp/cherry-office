@@ -1319,7 +1319,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   App.debounce = function (fn, ms) { var t; return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); }; };
 
   /* Markdown seguro: se escapa todo y después se aplican las marcas. Sin HTML crudo; los enlaces solo http(s) y mailto
-     (los abre el navegador del sistema). Soporta títulos, párrafos, listas anidadas y de tareas, citas, tablas,
+     (los abre el navegador del sistema); los enlaces a una ruta de archivo quedan marcados y los abre chat-rico.js. Soporta títulos, párrafos, listas anidadas y de tareas, citas, tablas,
      código, separadores, negrita, cursiva, tachado y enlaces. */
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function enlace(u, texto) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + texto + '</a>'; }
@@ -1338,6 +1338,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       .replace(/`([^`\n]{1,500})`/g, function (_, c) { return guardar('<code>' + esc(c) + '</code>'); })
       .replace(/!\[([^\]\n]{0,300})\]\(\s*<?([^\s)>]{1,4000})>?(?:\s+"[^"\n]*")?\s*\)/g, function (m, t, u) { var img = imagen(u, t); return img ? guardar(img) : m; })
       .replace(/\[([^\]\n]{1,300})\]\(\s*<?((?:https?:\/\/|mailto:)[^\s)>]+)>?(?:\s+"[^"\n]*")?\s*\)/g, function (_, t, u) { return guardar('<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">') + t + guardar('</a>'); })
+      /* `[informe.html](/ruta/al/archivo)`: un archivo, no una página; chat-rico.js lo abre si cae en la oficina */
+      .replace(/\[([^\]\n]{1,300})\]\(\s*<?((?:file:\/\/)?[^\s)>:]*\/[^\s)>]*|[a-z]:[\\/][^\s)>]+)>?(?:\s+"[^"\n]*")?\s*\)/gi, function (_, t, u) { return guardar('<span class="md-archivo" data-ruta="' + esc(u.replace(/^file:\/\//i, '')) + '">') + t + guardar('</span>'); })
       .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, function (_, u) { return guardar(enlace(u, esc(u))); })
       .replace(/(^|[\s(])(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"*_])/g, function (_, a, u) { return a + guardar(enlace(u, esc(u))); });
     return esc(s)

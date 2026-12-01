@@ -118,6 +118,22 @@ export const ArchivosEntrega = {
   esIgnorado(rel: string) { return this.ignorados.some((i) => rel.startsWith(i)) },
 
   enEntregables(rels: string[]) { return rels.filter((r) => r.startsWith(this.carpetaEntregables)) },
+
+  /** Archivos que el texto nombra (enlaces `[x](ruta)` y rutas entre comillas invertidas) y que existen dentro de la
+   *  oficina. Cubre lo que el agente generó con un script en vez de escribirlo con sus herramientas: igual queda en la
+   *  entrega para abrirlo desde la app. */
+  delTexto(texto: string, carpeta: string): string[] {
+    const cands: string[] = []
+    for (const m of texto.matchAll(/\]\(\s*<?([^\s)>]{1,1000})>?(?:\s+"[^"\n]*")?\s*\)/g)) cands.push(m[1]!)
+    for (const m of texto.matchAll(/`([^`\s]{1,1000})`/g)) cands.push(m[1]!)
+    const rutas = cands
+      .map((c) => c.replace(/^file:\/\//i, ''))
+      .filter((c) => !/^[a-z][a-z0-9+.-]*:/i.test(c) && /\/[^/]+\.[a-z0-9]{1,8}$/i.test(c))
+      .map((c) => { try { return decodeURIComponent(c) } catch { return c } })
+    return this.relativos(rutas, carpeta).filter((rel) => {
+      try { return fs.statSync(path.join(carpeta, rel)).isFile() } catch { return false }
+    })
+  },
 }
 
 function realAunqueFalte(p: string): string {
@@ -209,9 +225,11 @@ export class Entregas {
   crear(p: { oficina: string; agente: string; origen: string; ref: string; titulo: string; texto: string; sid?: string; archivos?: string[]; padre?: number; costo?: number }): Entrega | undefined {
     const t = largo(p.texto) > TextoEntrega.maxTexto ? prefijo(p.texto, TextoEntrega.maxTexto) : p.texto
     const tit = p.titulo.trim()
+    const archivos = [...(p.archivos ?? [])]
+    try { for (const r of ArchivosEntrega.delTexto(p.texto, p.oficina)) if (!archivos.includes(r)) archivos.push(r) } catch {}
     try {
       this.store.db.run('INSERT INTO entregas(oficina,agente,origen,ref,titulo,texto,sid,archivos,creada,padre,costo) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [
-        p.oficina, p.agente, p.origen, p.ref, tit === '' ? 'Entrega' : tit, t, p.sid ?? '', JSON.stringify(p.archivos ?? []),
+        p.oficina, p.agente, p.origen, p.ref, tit === '' ? 'Entrega' : tit, t, p.sid ?? '', JSON.stringify(archivos),
         Date.now() / 1000, p.padre ?? null, p.costo ?? null,
       ])
       const id = num(this.store.db.query('SELECT last_insert_rowid() AS id')[0]?.id)

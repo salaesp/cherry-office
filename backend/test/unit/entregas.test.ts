@@ -42,3 +42,19 @@ test('resumen y título recortan y aplanan saltos de línea', () => {
   expect(t.endsWith('…')).toBe(true)
   expect(TextoEntrega.titulo('corto\notro')).toBe('corto otro')
 })
+
+test('delTexto: los archivos de la oficina que el texto nombra y existen (enlaces y rutas entre comillas invertidas)', () => {
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-entregas-'))
+  try {
+    fs.mkdirSync(path.join(carpeta, 'archivos', 'entregables', 'juli'), { recursive: true })
+    fs.writeFileSync(path.join(carpeta, 'archivos', 'entregables', 'juli', 'informe.html'), '<p>x</p>')
+    fs.writeFileSync(path.join(carpeta, 'archivos', 'entregables', 'b.md'), 'x')
+    const texto = [
+      `Informe: [informe.html](${path.join(carpeta, 'archivos', 'entregables', 'juli', 'informe.html')})`,
+      'Además `archivos/entregables/b.md`, `archivos/no-existe.md`, [afuera](/etc/hosts.txt) y [web](https://x.com/a.html).',
+    ].join('\n')
+    expect(ArchivosEntrega.delTexto(texto, carpeta)).toEqual(['archivos/entregables/juli/informe.html', 'archivos/entregables/b.md'])
+  } finally {
+    fs.rmSync(carpeta, { recursive: true, force: true })
+  }
+})
