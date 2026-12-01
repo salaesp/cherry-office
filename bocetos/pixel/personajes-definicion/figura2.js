@@ -138,6 +138,7 @@
     const up = alto, G = 85 + alto;
     const yKn = 68, yC = 57 - up, yHp = 43 - up, yW = 37 - up, yS = 26 - up, hy = 6 - up, N = n => hy + n;
     const L = cx - (fem ? 6 : 8) - an, R = cx + (fem ? 5 : 6) + an;   // bordes del torso (cerca / lejos)
+    const HL = L - (fem ? 1 : 0), HR = R + (fem ? 1 : 0);              // cadera: más ancha que la cintura en mujeres
     const aw = (fem ? 3 : 4) + (an > 1 ? 1 : 0);
     const SK = 1;
     // tonos
@@ -166,8 +167,9 @@
 
     /* -- piernas -- */
     const ancha = bT === 'pantalon' || bT === 'cargo' || bT === 'jogging';
-    const pN = [[yC, L, cx - 1], [yC + 3, L, cx - 1], [yKn, L + 1, cx - 2], [G - 5, L - 2, L]];          // cercana: se abre hacia atrás
-    const pF = [[yC, cx, R - 1], [yC + 3, cx, R - 1], [yKn, cx + 1, R - 2], [yKn + 2, cx + 1, R - 2], [G - 7, cx + 3, cx + 5]];            // lejana: el pie queda más arriba
+    // piernas derechas: muslo ancho que se angosta a la rodilla y baja recto al tobillo; la lejana termina más arriba
+    const pN = [[yC, HL, cx - 1], [yC + 4, HL + (fem ? 1 : 0), cx - 1], [yKn, L + 1, cx - 2], [yKn + 4, L + 1, cx - 2], [G - 5, L + 2, cx - 3]];
+    const pF = [[yC, cx, HR - 1], [yC + 4, cx, HR - 1 - (fem ? 1 : 0)], [yKn - 1, cx + 1, R - 2], [yKn + 3, cx + 1, R - 2], [G - 7, cx + 1, cx + 3]];
     function pierna(pts, lejos) {
       const fin = pts[pts.length - 1][0];
       b.pen(sk, { gr: SK, tono: lejos ? tLejos : tLuz }).perfil(pts);
@@ -211,17 +213,19 @@
 
     /* -- torso -- */
     const yHem = { crop: yW - 1, remera: yHp + 1, rayada: yHp + 1, musculosa: yHp, camisa: yHp + 2, abierta: yHp + 10, buzo: yHp + 2, campera: yHp + 2, sweater: yHp + 2, saco: yHp + 4, chomba: yHp + 1, vestido: yC + 6 }[tT];
-    const torso = [[yS, L + 2, R - 2], [yS + 1, L, R], [yS + 6, L, R], [yW, L + (fem ? 1 : 0), R - (fem ? 1 : 0)], [yHp, L, R], [yHp + 12, L - 2, R + 2]];
+    const torso = fem
+      ? [[yS, L + 2, R - 2], [yS + 1, L, R], [yS + 3, L, R + 1], [yS + 7, L, R + 1], [yS + 9, L + 1, R - 1], [yW, L + 2, R - 2], [yHp, HL, HR], [yHp + 12, HL - 2, HR + 2]]
+      : [[yS, L + 2, R - 2], [yS + 1, L, R], [yS + 6, L, R], [yW, L, R], [yHp, L, R], [yHp + 12, L - 2, R + 2]];
     const tramo = (y0, y1) => [[y0, ...interp(torso, y0)], ...torso.filter(p => p[0] > y0 && p[0] < y1), [y1, ...interp(torso, y1)]];
     b.pen(sk, { gr: SK, tono: tLuz }).perfil(tramo(yS, yHp));
     // cadera
     if (['jean', 'calza', 'pantalon', 'jogging', 'cargo', 'short'].includes(bT)) {
-      b.pen(bot.c, { gr: 70, tono: (x, y, l, r) => x === l ? 0 : x - l <= 2 ? 1 : x === r ? -1 : 0 }).perfil([[yHp, L, R], [yC - 1, L, R - 1]]);
+      b.pen(bot.c, { gr: 70, tono: (x, y, l, r) => x === l ? 0 : x - l <= 2 ? 1 : x === r ? -1 : 0 }).perfil([[yHp, HL, HR], [yC - 1, HL, HR - 1]]);
       if (bT === 'jean' || bT === 'cargo' || bT === 'pantalon') { pl(cx - 1, yHp + 1, cx - 1, yHp + 5); b.d(L + 2, yHp + 1, 'D'); b.d(R - 2, yHp + 1, 'D'); }
       pl(cx - 3, yC - 3, cx - 1, yC - 1); pl(cx + 2, yC - 3, cx, yC - 1);
       if (bT === 'jogging') pl(L, yHp, R, yHp, 'D');
     } else if (bT === 'pollera') {
-      b.pen(bot.c, { gr: 70, tono: tTela }).perfil([[yHp, L, R], [yC + 6, L - 3, R + 2]]);
+      b.pen(bot.c, { gr: 70, tono: tTela }).perfil([[yHp, HL, HR], [yC + 6, HL - 3, HR + 2]]);
       for (let j = 3; j < yC + 6 - yHp; j += 1) { b.d(cx - 2 - Math.floor(j / 4), yHp + j, 'D'); b.d(cx + 3 + Math.floor(j / 4), yHp + j, j % 3 ? 'D' : 'X'); }
     }
     const interior = ['abierta', 'campera', 'saco'].includes(tT) ? (top.in || '#f2efe6') : null;
@@ -340,8 +344,8 @@
     // lejano: 2x2 pegado al borde de la cara
     b.d(cx + 4, ey, par); b.d(cx + 5, ey, par); b.d(cx + 4, ey + 1, ojo); b.d(cx + 5, ey + 1, pup);
     { const ce = rampa(hc).X; for (let x = cx - 3; x <= cx; x++) b.d(x, ey - 2, ce); b.d(cx + 4, ey - 2, ce); b.d(cx + 5, ey - 2, ce); }
-    b.d(cx + 3, ey + 3, 'D');                                   // nariz
-    { const bo = mixHex(rampa(sk).X, '#b0404a', .45); b.d(cx + 2, ey + 5, bo); b.d(cx + 3, ey + 5, bo); }   // boca
+    if (!fem) b.d(cx + 3, ey + 3, 'D');                         // nariz (solo varones, apenas)
+    if (sp.boca) { const bo = mixHex(rampa(sk).X, '#b0404a', .45); b.d(cx + 2, ey + 5, bo); b.d(cx + 3, ey + 5, bo); }   // boca: no va por defecto
     if (tiene('lentes')) { const lc = sp.lentesCol || '#2a2426';
       for (const ex of OJ) { for (let x = ex - 1; x <= ex + 2; x++) b.d(x, ey - 1, lc); b.d(ex - 1, ey, lc); b.d(ex + 2, ey, lc); b.d(ex - 1, ey + 1, 'D'); b.d(ex + 2, ey + 1, 'D'); }
       for (let x = cx - 3; x <= cx - 2; x++) b.d(x, ey - 1, lc); }
