@@ -688,7 +688,7 @@
     App.add(caja, cabLado({ titulo: TIT[lado] || '', sub: 'De ' + a.nombre, volver: volver }));
     if (lado === 'charlas') {
       var inp = h('input.campo', { placeholder: 'Buscar en sus charlas', value: ladoFiltro, 'aria-label': 'Buscar en sus charlas' });
-      var lista = h('div');
+      var lista = h('div.lat-todas');
       var llenar = function () { App.vaciar(lista).appendChild(App.Nav.todasLasCharlas(a.id, ladoFiltro.trim().toLowerCase())); };
       inp.addEventListener('input', function () { ladoFiltro = inp.value; llenar(); });
       llenar();
