@@ -112,7 +112,7 @@ test('vincular por la API del panel: pide el código con la clave de esa oficina
   await post(manejar, '/api/oficinas', { nombre: 'Ana', acceso: 'local' })
   const r = await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'navegador', donde: 'aqui' })
   assert.equal(j(r).url, 'http://localhost:8765/entrar/ABC')
-  assert.deepEqual(llamadas[0], [8765, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador' }, 64])
+  assert.deepEqual(llamadas[0], [8765, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador', base: 'http://localhost:8765' }, 64])
   assert.equal((await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'navegador' }, { host: buenos.host, 'content-type': 'application/json', origin: 'http://evil.com' })).status, 403)
   assert.equal((await post(manejar, '/api/oficinas/ana/codigo', { tipo: 'otro' })).status, 400)
   assert.deepEqual(j(await manejar('GET', '/api/oficinas/ana/dispositivos', { host: buenos.host })), { dispositivos: [] })

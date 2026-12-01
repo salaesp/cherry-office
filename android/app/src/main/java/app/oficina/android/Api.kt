@@ -12,9 +12,10 @@ class ErrorOficina(mensaje: String, val status: Int = 0) : Exception(mensaje)
 /**
  * Cliente mínimo de la API del backend (backend/API.md). Usa la misma dirección que la PWA (la de `tailscale serve`).
  * El servidor rechaza escrituras sin un `Origin` propio (servidor-dev.ts): como no somos un navegador, lo mandamos
- * nosotros con la misma dirección de la oficina.
+ * nosotros con la misma dirección de la oficina. Si la oficina está protegida (docs/acceso.md), cada pedido lleva el token
+ * de este celular como `Authorization: Bearer`.
  */
-class Api(val base: String) {
+class Api(val base: String, private val token: String? = null) {
 
     fun get(ruta: String, query: Map<String, String> = emptyMap(), espera: Int = 20_000): JSONObject {
         val q = if (query.isEmpty()) "" else "?" + query.entries.joinToString("&") {
@@ -36,6 +37,7 @@ class Api(val base: String) {
             con.connectTimeout = 10_000
             con.readTimeout = espera
             con.setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrBlank()) con.setRequestProperty("Authorization", "Bearer $token")
             if (cuerpo != null) {
                 con.doOutput = true
                 con.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -46,6 +48,13 @@ class Api(val base: String) {
             val flujo = if (status >= 400) con.errorStream else con.inputStream
             val texto = flujo?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val json = try { JSONObject(texto) } catch (e: Exception) { JSONObject() }
+            if (status == 401 && json.optString("acceso") == "requiere-vinculo") {
+                throw ErrorOficina(
+                    if (token.isNullOrBlank()) "Esta oficina pide vincular el celular: en la oficina, Ajustes › Dispositivos, y escaneá el QR."
+                    else "Este celular ya no está vinculado a la oficina: volvé a escanear el QR.",
+                    401,
+                )
+            }
             if (status >= 400) {
                 throw ErrorOficina(json.optString("error").ifBlank { "La oficina respondió con un error ($status)." }, status)
             }
@@ -62,6 +71,13 @@ class Api(val base: String) {
     }
 
     companion object {
+        /** El código de un solo uso que trae el QR de Ajustes › Dispositivos (`https://…/?movil=1#vincular=<código>`), si trae. */
+        fun codigoDe(texto: String): String? {
+            val ref = try { URL(texto.trim()).ref } catch (e: Exception) { null } ?: return null
+            return ref.split("&").firstOrNull { it.startsWith("vincular=") }?.removePrefix("vincular=")
+                ?.takeIf { it.length in 8..200 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
+        }
+
         /** De lo que dice el QR de Ajustes › Celular (`https://compu.red.ts.net/?movil=1#/bandeja`) o de lo que se
          *  escribe a mano, se queda con `https://host[:puerto]`. */
         fun normalizar(texto: String): String? {

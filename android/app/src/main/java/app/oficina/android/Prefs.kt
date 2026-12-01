@@ -13,6 +13,11 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("base", null)
         set(v) = sp.edit().putString("base", v).apply()
 
+    /** el token de este celular en la oficina (si está protegida): se canjea con el QR de Ajustes › Dispositivos */
+    var token: String?
+        get() = sp.getString("token", null)
+        set(v) = sp.edit().putString("token", v).apply()
+
     var secretariaId: String?
         get() = sp.getString("sec_id", null)
         set(v) = sp.edit().putString("sec_id", v).apply()

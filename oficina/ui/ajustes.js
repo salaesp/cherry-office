@@ -400,6 +400,8 @@ App.Ajustes = (function () {
       nota: function () { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; } },
     { id: 'celular', grupo: 'app', texto: 'Celular', icono: 'telefono', visible: function () { return !!(App.Celular && App.nativo.hay); },
       nota: function () { return App.Celular.nota(); }, pintar: function (c) { App.Celular.pintar(c); } },
+    /* los dispositivos que pueden entrar cuando la oficina está protegida (HQ_AUTH=1): solo en la versión web */
+    { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return !!(App.Dispositivos && !App.nativo.hay); }, pintar: function (c) { App.Dispositivos.pintar(c); } },
     /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
     { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
       insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } },

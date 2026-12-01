@@ -72,7 +72,7 @@ class AvisosNativos : Service() {
             val base = prefs.base ?: break
             try {
                 // sin conexión confirmada, una consulta que vuelve enseguida; después, la que queda esperando avisos
-                val r = Api(base).get(
+                val r = Api(base, prefs.token).get(
                     "/api/push/nativo/esperar",
                     mapOf("id" to prefs.dispositivo, "desde" to prefs.avisosDesde, "epoca" to prefs.avisosEpoca,
                         "ms" to if (estado == true) "45000" else "0"),
@@ -85,6 +85,8 @@ class AvisosNativos : Service() {
                 val ms = r.optJSONArray("mensajes")
                 for (i in 0 until (ms?.length() ?: 0)) mostrar(ms!!.getJSONObject(i))
             } catch (e: ErrorOficina) {
+                // la oficina ya no reconoce a este celular (lo revocaron o se desvinculó): no tiene sentido seguir llamando
+                if (e.status == 401) { prefs.avisosActivos = false; break }
                 if (e.status == 404) {
                     // recién prendido desde la web, la oficina puede no haberlo anotado todavía
                     if (SystemClock.elapsedRealtime() - inicio < GRACIA) { if (!dormir(3_000)) break; continue }
@@ -277,13 +279,15 @@ class AccionAviso : BroadcastReceiver() {
         val accion = intent.getStringExtra("accion") ?: return
         val m = try { JSONObject(intent.getStringExtra("mensaje") ?: "{}") } catch (_: Exception) { JSONObject() }
         val texto = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXTO)?.toString()?.trim()
-        val base = Prefs(ctx).base ?: return
+        val prefs = Prefs(ctx)
+        val base = prefs.base ?: return
+        val token = prefs.token
         val fin = goAsync()
         thread {
             try {
                 val cuerpo = JSONObject().put("aviso", aviso).put("accion", accion)
                 if (!texto.isNullOrEmpty()) cuerpo.put("texto", texto)
-                Api(base).post("/api/push/accion", cuerpo)
+                Api(base, token).post("/api/push/accion", cuerpo)
                 NotificationManagerCompat.from(ctx).cancel(aviso, AvisosNativos.ID_AVISO)
             } catch (e: ErrorOficina) {
                 if (m.length() > 0) AvisosNativos.mostrarAviso(ctx, m, "No se pudo: ${e.message}")

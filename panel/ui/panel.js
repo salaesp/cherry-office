@@ -117,6 +117,16 @@
     return api('GET', '/api/oficinas/' + o.id + '/dispositivos').then(function (r) { listas[o.id] = r.dispositivos; abiertos[o.id] = true; repintar(); });
   }
 
+  /* el QR lo arma la oficina (un SVG propio): se lee como imagen, nunca como HTML */
+  function svg(texto) {
+    try {
+      var el = new DOMParser().parseFromString(texto, 'image/svg+xml').documentElement;
+      if (!el || el.nodeName.toLowerCase() !== 'svg') return null;
+      el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Código QR para vincular');
+      return document.importNode(el, true);
+    } catch (e) { return null; }
+  }
+
   function fecha(ms) { return ms ? new Date(ms).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : 'nunca'; }
 
   function bloqueDispositivos(o) {
@@ -126,11 +136,16 @@
     d.appendChild(h('summary', {}, 'Dispositivos'));
     var v = vinculos[o.id];
     if (v) {
-      var texto = v.tipo === 'navegador' ? 'Enlace para otro navegador (vale 5 minutos y se usa una sola vez):' : 'Código para el ' + (v.tipo === 'charm' ? 'charm' : 'celular') + ' (vale 5 minutos y se usa una sola vez):';
-      var valor = v.tipo === 'navegador' ? v.url : v.codigo;
+      var texto = v.tipo === 'navegador' ? 'Enlace para otro navegador (vale 5 minutos y se usa una sola vez):'
+        : v.tipo === 'celular' ? 'Escaneá este QR con la app de Android (vale 5 minutos y se usa una sola vez):'
+        : 'Código para el charm (vale 5 minutos y se usa una sola vez):';
+      var valor = v.tipo === 'charm' ? v.codigo : v.url;
       d.appendChild(aviso('aviso', [texto], [copiar(valor)]));
-      d.lastChild.insertBefore(h('p', { class: 'dir' }, valor), d.lastChild.querySelector('.acciones'));
-      if (v.tipo !== 'navegador') d.lastChild.insertBefore(h('p', { class: 'sub' }, 'Dirección de la oficina: ' + v.direccion), d.lastChild.querySelector('.acciones'));
+      var caja = d.lastChild, acc = caja.querySelector('.acciones');
+      var qr = v.qr ? svg(v.qr) : null;
+      if (qr) caja.insertBefore(h('div', { class: 'qr' }, qr), acc);
+      caja.insertBefore(h('p', { class: 'dir' }, valor), acc);
+      if (v.tipo === 'charm') caja.insertBefore(h('p', { class: 'sub' }, 'Dirección de la oficina: ' + v.direccion), acc);
     }
     d.appendChild(h('div', { class: 'acciones izq' },
       boton('Enlace para otro navegador', '', function () { return pedirCodigo(o, 'navegador'); }),

@@ -22,15 +22,21 @@ object Secretaria {
     }
 
     /** Devuelve el nombre de la oficina abierta en la compu (para comprobar que la dirección anda). */
-    suspend fun probar(base: String): String? = withContext(Dispatchers.IO) {
-        val estado = Api(base).get("/api/estado")
+    suspend fun probar(base: String, token: String? = null): String? = withContext(Dispatchers.IO) {
+        val estado = Api(base, token).get("/api/estado")
         val of = estado.optJSONObject("oficina") ?: throw ErrorOficina("La compu no tiene ninguna oficina abierta.")
         of.optString("nombre").ifBlank { null }
     }
 
+    /** Canjea el código del QR por el token de este celular (se muestra una sola vez: hay que guardarlo). */
+    suspend fun canjear(base: String, codigo: String): String = withContext(Dispatchers.IO) {
+        val r = Api(base).post("/api/dispositivos/canjear", JSONObject().put("codigo", codigo).put("nombre", android.os.Build.MODEL))
+        r.optString("token").ifBlank { throw ErrorOficina("La oficina no devolvió el acceso.") }
+    }
+
     private suspend fun actualizarYa(ctx: Context) {
         val p = Prefs(ctx)
-        val api = Api(p.base ?: return)
+        val api = Api(p.base ?: return, p.token)
         val of = withContext(Dispatchers.IO) { api.get("/api/oficina") }.optJSONObject("oficina") ?: JSONObject()
         val id = of.optJSONObject("secretaria")?.optString("agente")?.ifBlank { null }
         if (id == null) {

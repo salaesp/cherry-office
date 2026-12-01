@@ -121,6 +121,26 @@ describe('navegador (cookie)', () => {
     expect((await pedir('GET', '/api/estado', { cookie })).status).toBe(401)
   })
 
+  test('«siguiente» lleva a una ruta de la oficina y nunca a otra dirección', async () => {
+    for (const [pedido, esperado] of [['/?movil=1', '/?movil=1'], ['/a/b', '/a/b'], ['//evil.com', '/'], ['https://evil.com', '/'], ['/\\evil.com', '/'], ['', '/']] as const) {
+      const { codigo } = disp.crearCodigo('navegador')
+      const r = await pedir('GET', `/entrar/${codigo}?siguiente=${encodeURIComponent(pedido)}`)
+      expect(r.cabeceras!.Location, pedido).toBe(esperado)
+    }
+  })
+
+  test('cada ticket reemplaza la sesión anterior de ese dispositivo (no se juntan)', async () => {
+    const tk = emparejarCelular()
+    const cookies: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const tr = json(await pedir('POST', '/api/dispositivos/sesion', bearer(tk), {}))
+      cookies.push((await pedir('GET', tr.ruta)).cabeceras!['Set-Cookie']!.split(';')[0]!)
+    }
+    expect((await pedir('GET', '/api/estado', { cookie: cookies[2]! })).status).toBe(200)
+    expect((await pedir('GET', '/api/estado', { cookie: cookies[0]! })).status).toBe(401)
+    expect(JSON.parse(fs.readFileSync(archivo, 'utf8')).sesiones).toHaveLength(1)
+  })
+
   test('la app del celular cambia su token por un ticket de 30 s que abre la web', async () => {
     const tk = emparejarCelular()
     const r = await pedir('POST', '/api/dispositivos/sesion', bearer(tk), {})
@@ -159,6 +179,21 @@ describe('clave del panel', () => {
     expect((await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'ticket' })).status).toBe(400)
     expect((await pedir('POST', '/api/dispositivos/sesion', adm, {})).status).toBe(403)
     expect((await pedir('GET', '/api/dispositivos', adm)).status).toBe(200)
+  })
+
+  test('con la dirección de la oficina devuelve el QR: enlace para el navegador, código en el fragmento para el celular', async () => {
+    const adm = bearer('clave-del-panel')
+    const cel = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'celular', base: 'http://localhost:8765' }))
+    expect(cel.url).toBe(`http://localhost:8765/?movil=1#vincular=${cel.codigo}`)
+    expect(cel.qr).toContain('<svg')
+    const nav = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'navegador', base: 'http://localhost:8765/' }))
+    expect(nav.url).toBe(`http://localhost:8765/entrar/${nav.codigo}`)
+    // una dirección que no es de esta oficina se ignora (cae a la pública configurada)
+    const raro = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'celular', base: 'https://evil.com' }))
+    expect(raro.url).toBe(`https://of.ts.net/?movil=1#vincular=${raro.codigo}`)
+    // el charm no se escanea: solo el código
+    const ch = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'charm', base: 'http://localhost:8765' }))
+    expect([ch.url, ch.qr]).toEqual([undefined, undefined])
   })
 
   test('otra clave no sirve', async () => {

@@ -232,8 +232,9 @@ export class Oficinas {
       : conTailscale(o.acceso) ? (o.dns ? `https://${o.dns}` : '')
       : o.acceso === 'red' ? (this.ip() ? `http://${this.ip()}:${o.puerto}` : '') : `http://localhost:${o.puerto}`
     if (!base) throw new Error('Todavía no tiene dirección: falta conectarla a Tailscale.')
-    const r = await this.llamar(o.puerto, this.claveDe(id), 'POST', '/api/dispositivos/codigo', { tipo })
-    return { tipo, codigo: r.codigo, expira: r.expira, direccion: base, ...(tipo === 'navegador' ? { url: base + r.ruta } : {}) }
+    // la oficina arma el enlace y el QR con la dirección que le decimos (el celular escanea el QR; el navegador abre el enlace)
+    const r = await this.llamar(o.puerto, this.claveDe(id), 'POST', '/api/dispositivos/codigo', { tipo, base })
+    return { tipo, codigo: r.codigo, expira: r.expira, direccion: base, ...(r.url ? { url: r.url } : tipo === 'navegador' ? { url: base + r.ruta } : {}), ...(r.qr ? { qr: r.qr } : {}) }
   }
 
   async dispositivos(id) {

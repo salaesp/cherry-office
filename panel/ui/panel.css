@@ -45,3 +45,6 @@ code { background:var(--fondo); padding:2px 6px; border-radius:6px; font-size:14
 .dir { word-break:break-all; font-weight:600; }
 details summary { cursor:pointer; color:var(--suave); font-size:14px; }
 [hidden] { display: none !important; }
+
+.qr { width: 190px; margin: 8px 0; background: #fff; border-radius: 10px; padding: 6px; }
+.qr svg { display: block; width: 100%; height: auto; }

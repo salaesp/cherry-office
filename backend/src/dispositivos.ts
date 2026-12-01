@@ -122,6 +122,8 @@ export class Dispositivos {
     if (c.tipo === 'navegador') id = this.nuevoDispositivo(d, 'navegador', c.nombre || limpio(nombreNavegador, 60)).disp.id
     if (!id || !d.dispositivos.some((x) => x.id === id)) throw new ErrorDispositivos(401, 'El dispositivo ya no está vinculado.')
     const valor = 'hqs_' + azar(32)
+    // un ticket (la app del celular lo pide en cada apertura) reemplaza a la sesión anterior de ese dispositivo: no se juntan
+    if (c.tipo === 'ticket') d.sesiones = d.sesiones.filter((x) => x.dispositivo !== id)
     d.sesiones.push({ hash: sha(valor), dispositivo: id, expira: this.ahora() + VIDA_SESION_MS })
     this.guardar(d)
     return valor

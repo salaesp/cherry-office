@@ -14,6 +14,13 @@ import androidx.browser.trusted.TrustedWebActivityIntentBuilder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.androidbrowserhelper.trusted.TwaLauncher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * La app es la oficina web del celular abierta en Chrome como Trusted Web Activity: pantalla completa, sin barra de
@@ -24,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private var lanzador: TwaLauncher? = null
     private var abierta = false
     private var pendiente: String? = null
+    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val pedirAvisos = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendiente?.let { abrir(it) }
@@ -48,6 +56,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        alcance.cancel()
         lanzador?.destroy()
         super.onDestroy()
     }
@@ -87,8 +96,27 @@ class MainActivity : ComponentActivity() {
         val diag = Uri.encode("navegador=${l.providerPackage} " + Delegacion.diagnostico(this))
         // avisosId: con él la web prende los avisos de la app (AvisosNativos) en vez de los de Chrome
         val id = Uri.encode(Prefs(this).dispositivo)
-        l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base/?movil=1&avisosApp=$avisos&avisosId=$id&avisosDiag=$diag$ruta")), null, null, null)
-        abierta = true
+        val destino = "/?movil=1&avisosApp=$avisos&avisosId=$id&avisosDiag=$diag"
+        val token = Prefs(this).token
+        if (token == null) {
+            l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), null, null, null)
+            abierta = true
+            return
+        }
+        // oficina protegida: Chrome no deja agregar headers, así que con el token se pide un ticket de 30 s y se abre
+        // /entrar/<ticket>, que le pone a Chrome la cookie de sesión y sigue a la oficina (el #ruta se conserva en la redirección)
+        alcance.launch {
+            val ticket = try {
+                withContext(Dispatchers.IO) { Api(base, token).post("/api/dispositivos/sesion", JSONObject()).optString("ticket") }
+            } catch (e: ErrorOficina) {
+                // revocado o desvinculado desde la oficina: volver a la pantalla de vincular
+                if (e.status == 401) { Prefs(this@MainActivity).olvidar(); WidgetSecretaria.refrescar(this@MainActivity); mostrarVincular(); return@launch }
+                ""
+            }
+            val url = if (ticket.isNotBlank()) "$base/entrar/$ticket?siguiente=${Uri.encode(destino)}$ruta" else "$base$destino$ruta"
+            l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
+            abierta = true
+        }
     }
 
     /** Chrome estable, si está instalado y habilitado; si no, null (la librería elige). */
@@ -102,8 +130,9 @@ class MainActivity : ComponentActivity() {
             Tema {
                 PantallaVincular(
                     actual = Prefs(this).base,
-                    alVincular = { base ->
+                    alVincular = { base, token ->
                         Prefs(this).base = base
+                        Prefs(this).token = token
                         Secretaria.actualizar(this)
                         abrir("#/bandeja/hoy")
                     },

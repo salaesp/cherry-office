@@ -9,6 +9,7 @@ import { assetLinks } from './app-android.js'
 import { ErrorDispositivos, esTipo, igualesSeguro, LimiteIntentos, type Dispositivo, type Dispositivos } from './dispositivos.js'
 import { codificar } from './json.js'
 import type { APIHandler, Query } from './router.js'
+import { qrSvg } from './tailscale.js'
 
 /** La biblioteca sube archivos en base64 dentro del JSON (25 MB → ~34 MB). */
 export const maxCuerpo = 40 * 1024 * 1024
@@ -102,9 +103,9 @@ export class ServidorDev {
     const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')
     let porToken = false
     if (this.op.dispositivos) {
-      const p = this.puerta(metodo, ruta, cabeceras, cuerpo, origen)
+      const p = this.puerta(metodo, ruta, query, cabeceras, cuerpo, origen)
       if ('status' in p) return p
-      if (p.dispositivos) return this.apiDispositivos(metodo, ruta, cabeceras, cuerpo, p)
+      if (p.dispositivos) return await this.apiDispositivos(metodo, ruta, cabeceras, cuerpo, p)
       porToken = p.porToken
     }
     if (ruta === '/api' || ruta.startsWith('/api/')) {
@@ -136,7 +137,7 @@ export class ServidorDev {
 
 
   /** Quién entra. Devuelve la respuesta si no pasa (o si es una ruta pública con su propia lógica), o a quién dejar pasar. */
-  private puerta(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, origen: string): Salida | Pase {
+  private puerta(metodo: string, ruta: string, query: Query, cab: http.IncomingHttpHeaders, cuerpo: Buffer, origen: string): Salida | Pase {
     const disp = this.op.dispositivos!
     const esApi = ruta === '/api' || ruta.startsWith('/api/')
     const cliente = String(cab['x-forwarded-for'] ?? '').split(',')[0]?.trim() || origen
@@ -148,7 +149,7 @@ export class ServidorDev {
         const valor = disp.abrirSesion(ruta.slice('/entrar/'.length), nombreNavegador(String(cab['user-agent'] ?? '')))
         const seguro = String(cab['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https'
         return { status: 302, tipo: 'text/plain; charset=utf-8', cuerpo: Buffer.alloc(0), cabeceras: {
-          Location: '/', 'Set-Cookie': `${COOKIE}=${valor}; Path=/; Max-Age=${90 * 24 * 3600}; HttpOnly; SameSite=Lax${seguro ? '; Secure' : ''}` } }
+          Location: destinoLocal(query.siguiente), 'Set-Cookie': `${COOKIE}=${valor}; Path=/; Max-Age=${90 * 24 * 3600}; HttpOnly; SameSite=Lax${seguro ? '; Secure' : ''}` } }
       } catch (e) {
         this.limite.falla(cliente)
         return paginaAcceso(401, 'Este enlace ya no sirve', 'Venció o ya se usó. Pedí uno nuevo a quien administra la oficina.')
@@ -184,7 +185,7 @@ export class ServidorDev {
   }
 
   /** `/api/dispositivos`: listar, pedir un código, pedir un ticket para la web y revocar. Solo la clave del panel o un dispositivo con alcance total. */
-  private apiDispositivos(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, p: Pase): Salida {
+  private async apiDispositivos(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, p: Pase): Promise<Salida> {
     const disp = this.op.dispositivos!
     if (!p.porToken) {
       const o = cab.origin
@@ -193,13 +194,17 @@ export class ServidorDev {
     let b: Record<string, unknown> = {}
     if (metodo === 'POST' && cuerpo.length > 0) { try { b = JSON.parse(cuerpo.toString('utf8')) } catch { return json({ error: 'JSON no válido' }, 400) } }
     const ruta0 = ruta.replace(/\/+$/, '')
-    const enlace = (c: string) => this.op.urlPublica ? `${this.op.urlPublica.replace(/\/+$/, '')}/entrar/${c}` : undefined
     if (ruta0 === '/api/dispositivos' && metodo === 'GET') return json({ dispositivos: disp.listar() })
     if (ruta0 === '/api/dispositivos/codigo' && metodo === 'POST') {
       if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular o charm)' }, 400)
       const c = disp.crearCodigo(b.tipo, { nombre: b.nombre as string | undefined })
-      const url = b.tipo === 'navegador' ? enlace(c.codigo) : undefined
-      return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}) })
+      // la dirección con la que se entra: la que dice quien pide (solo si es una de las de esta oficina) o la pública configurada
+      const pedida = typeof b.base === 'string' ? b.base.replace(/\/+$/, '') : ''
+      const base = (this.origenes.has(pedida) ? pedida : this.op.urlPublica ?? '').replace(/\/+$/, '')
+      // navegador: el enlace de acceso · celular: lo que escanea la app (la dirección y el código en el fragmento, que no viaja al servidor)
+      const url = !base ? undefined : b.tipo === 'navegador' ? `${base}/entrar/${c.codigo}` : b.tipo === 'celular' ? `${base}/?movil=1#vincular=${c.codigo}` : undefined
+      const qr = url ? await qrSvg(url) : undefined
+      return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}) })
     }
     if (ruta0 === '/api/dispositivos/sesion' && metodo === 'POST') {
       // la app del celular pide un ticket de 30 s para abrir la web con su sesión: solo un dispositivo, no la clave del panel
@@ -242,6 +247,11 @@ function paginaAcceso(status: number, titulo: string, texto: string): Salida {
   const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oficina</title>
 <body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">${e(titulo)}</h1><p>${e(texto)}</p></body></html>`
   return { status, tipo: 'text/html; charset=utf-8', cuerpo: Buffer.from(html) }
+}
+
+/** A dónde sigue `/entrar/…?siguiente=/ruta`: solo una ruta de esta misma oficina (nunca otra dirección). */
+function destinoLocal(s: string | undefined): string {
+  return s && /^\/(?![/\\])[\x21-\x7e]*$/.test(s) && !s.includes('//') ? s : '/'
 }
 
 /** Un valor de la cabecera `Cookie`. */

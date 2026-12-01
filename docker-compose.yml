@@ -5,6 +5,7 @@
 # levantar; ver docs/docker.md. Sin HQ_VOZ_URL, cada oficina carga su propio Whisper (más lento y repite el modelo).
 #   HQ_VOZ_URL=http://host.docker.internal:8080 docker compose up -d --build
 #
+# Protegidas con HQ_AUTH: para entrar hace falta un enlace de un solo uso (docker compose exec oficina node backend/dist/src/emparejar.js; para la otra, oficina-2).
 # La primera vez, abrí cada oficina en el navegador: pide iniciar sesión en Claude con la cuenta de esa persona (una sola vez).
 x-oficina: &oficina
   build: .
@@ -12,6 +13,7 @@ x-oficina: &oficina
   extra_hosts:
     - "host.docker.internal:host-gateway" # en Linux; Docker Desktop (Mac/Windows) ya lo trae
   environment: &entorno
+    HQ_AUTH: "1"                      # protegida: entran solo dispositivos vinculados (docs/acceso.md). Primer enlace: docker compose exec oficina node backend/dist/src/emparejar.js
     HQ_VOZ_URL: ${HQ_VOZ_URL:-}       # servidor de voz compartido (API de OpenAI /v1/audio/transcriptions)
     HQ_VOZ_MODELO: ${HQ_VOZ_MODELO:-} # nombre del modelo si el servidor lo pide
     HQ_VOZ_CLAVE: ${HQ_VOZ_CLAVE:-}   # clave del servidor de voz, si tiene

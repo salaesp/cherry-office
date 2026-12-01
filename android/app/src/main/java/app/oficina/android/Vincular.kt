@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 
 /** Vincular la app con una oficina: el QR de Ajustes › Celular en la compu, o la dirección a mano. */
 @Composable
-fun PantallaVincular(actual: String?, alVincular: (String) -> Unit, alDesvincular: () -> Unit) {
+fun PantallaVincular(actual: String?, alVincular: (String, String?) -> Unit, alDesvincular: () -> Unit) {
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
     var direccion by rememberSaveable { mutableStateOf("") }
@@ -54,12 +54,15 @@ fun PantallaVincular(actual: String?, alVincular: (String) -> Unit, alDesvincula
 
     fun probar(texto: String) {
         val b = Api.normalizar(texto)
-        if (b == null) { error = "Eso no parece una dirección. Escaneá el QR de Ajustes › Celular en la compu."; return }
+        if (b == null) { error = "Eso no parece una dirección. Escaneá el QR de Ajustes › Dispositivos en la oficina."; return }
+        val codigo = Api.codigoDe(texto)
         alcance.launch {
             probando = true; error = null
             try {
-                Secretaria.probar(b)
-                alVincular(b)
+                // con el QR de una oficina protegida viene un código de un solo uso: se cambia por el token de este celular
+                val token = codigo?.let { Secretaria.canjear(b, it) }
+                Secretaria.probar(b, token)
+                alVincular(b, token)
             } catch (e: ErrorOficina) {
                 error = e.message
             } finally {
@@ -76,8 +79,8 @@ fun PantallaVincular(actual: String?, alVincular: (String) -> Unit, alDesvincula
             Text(if (vinculada == null) "Vinculá tu oficina" else "Cambiar de oficina", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Text(
-                "En la compu, abrí Oficina › Ajustes › Celular y escaneá el QR. Hace falta Tailscale prendido en la compu y en " +
-                    "este celular, con la misma cuenta.",
+                "En la oficina, abrí Ajustes › Dispositivos y escaneá el QR. Si la oficina se entra por Tailscale, hace falta " +
+                    "Tailscale prendido en este celular, con la misma cuenta.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             vinculada?.let {

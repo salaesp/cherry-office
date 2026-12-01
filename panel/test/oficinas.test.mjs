@@ -191,7 +191,7 @@ test('vincular: pide el código a la oficina con su clave y arma el enlace segú
   assert.equal((await o.codigo('ana', 'navegador', 'aqui')).url, 'http://localhost:8765/entrar/COD123')
   const cel = await o.codigo('ana', 'celular')
   assert.deepEqual([cel.codigo, cel.direccion, cel.url], ['COD123', 'https://oficina-ana.tail9.ts.net', undefined])
-  assert.deepEqual(llamadas[0], [8765, clave, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador' }])
+  assert.deepEqual(llamadas[0], [8765, clave, 'POST', '/api/dispositivos/codigo', { tipo: 'navegador', base: 'https://oficina-ana.tail9.ts.net' }])
   assert.equal((await o.dispositivos('ana'))[0].nombre, 'Pixel')
   await o.revocar('ana', 'x1')
   assert.deepEqual(llamadas.at(-1).slice(2, 4), ['DELETE', '/api/dispositivos/x1'])
