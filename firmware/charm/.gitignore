@@ -1,1 +1,2 @@
-# Nada que ignorar: el código de Waveshare está incluido (ver NOTICE.md)
+# Nada que ignorar del codigo de Waveshare (esta incluido: NOTICE.md); si lo que genera compilar.sh
+/build/

@@ -1,7 +1,7 @@
 # Firmware del charm (Waveshare ESP32-S3-ePaper-1.54, V2)
 
-Escrito pero **sin probar en la placa**: la lógica (texto, páginas, JSON, WAV, direcciones) se prueba en la compu, y el resto
-(pantalla, audio, wifi) compila contra stubs, pero nada de eso reemplaza cargarlo en la placa. Protocolo y vinculación: `../../docs/charm.md`.
+Escrito pero **sin probar en la placa**: la lógica (texto, páginas, JSON, WAV, direcciones) se prueba en la compu y el programa completo
+**compila** con el paquete de placas real (esp32 3.3.0), pero eso no reemplaza cargarlo y ver qué hace. Protocolo y vinculación: `../../docs/charm.md`.
 
 ## Qué hace
 - **BOOT:** empieza a grabar (hasta 60 s); otra vez BOOT termina, lo manda a la oficina y muestra la respuesta de la secretaría.
@@ -10,12 +10,28 @@ Escrito pero **sin probar en la placa**: la lógica (texto, páginas, JSON, WAV,
   Ajustes › Dispositivos › Vincular el charm.
 
 ## Armarlo
-Esta carpeta ya trae todo (incluido el código de la placa de Waveshare, ver `NOTICE.md`): no hay que copiar nada.
-1. **Arduino IDE 2** con el paquete **esp32 de Espressif 3.3.0 o más** (Gestor de placas).
+Esta carpeta ya trae todo (incluido el código de la placa de Waveshare, ver `NOTICE.md`): no hay que copiar nada. Se compila con el mismo paquete
+de placas (**esp32 de Espressif 3.3.0**) y los mismos ajustes de las dos maneras:
+
+### Desde la terminal (recomendado)
+Con [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/) y Python 3:
+```bash
+pip install esptool
+bash firmware/charm/compilar.sh
+```
+La primera vez baja el paquete de la placa (unos 500 MB) y compila; tarda varios minutos. Deja `firmware/charm/build/charm.bin` (1,3 MB, con
+todo adentro). Para cargarlo, con la placa conectada por USB-C:
+```bash
+python3 -m esptool --chip esp32s3 write-flash 0x0 firmware/charm/build/charm.bin
+```
+Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la enchufás, soltalo y repetí el comando (agregá `--port /dev/ttyACM0`, o
+`COM3` en Windows, si hay más de un puerto). Para ver los mensajes: `python3 -m serial.tools.miniterm <puerto> 115200` (con `pip install pyserial`).
+
+### Con el Arduino IDE 2
+1. Instalar el paquete **esp32 de Espressif 3.3.0 o más** (Gestor de placas).
 2. Abrir `firmware/charm/charm.ino`. Placa «ESP32S3 Dev Module» con: *Flash Size* 8 MB, *PSRAM* «OPI PSRAM», *USB CDC On Boot* «Enabled»,
    *Partition Scheme* «8M with spiffs».
-3. Conectar la placa por USB-C, elegir el puerto y **Subir**. Para ver lo que pasa: monitor serie a 115200.
-   Si no la encuentra, mantené BOOT apretado mientras la conectás (modo de descarga).
+3. Conectar la placa, elegir el puerto y **Subir**. Monitor serie a 115200.
 
 ## Qué mirar al probar por primera vez
 Todo esto lo asumí desde los ejemplos de Waveshare y no lo pude comprobar:

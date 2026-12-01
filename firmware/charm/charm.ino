@@ -51,6 +51,11 @@ static Preferences prefs;
 struct Config { std::string ssid, clave, base, token, sesion; };
 static Config cfg;
 
+// Los tipos propios van acá, antes de la primera función: el Arduino genera los prototipos de las funciones al principio del archivo
+// y los tipos que usan tienen que estar definidos antes.
+enum Icono { SIN_ICONO, ICONO_ESPERANDO, ICONO_GRABANDO, ICONO_PENSANDO };
+struct Resp { int status = -1; std::string cuerpo; std::string error; };
+
 static void guardar() {
   prefs.putString("ssid", cfg.ssid.c_str()); prefs.putString("clave", cfg.clave.c_str());
   prefs.putString("base", cfg.base.c_str()); prefs.putString("token", cfg.token.c_str()); prefs.putString("sesion", cfg.sesion.c_str());
@@ -67,7 +72,6 @@ static void cargar() {
 }
 
 // ---------------- pantalla ----------------
-enum Icono { SIN_ICONO, ICONO_ESPERANDO, ICONO_GRABANDO, ICONO_PENSANDO };
 static std::vector<uint8_t> caraBits;                  // la cara de la secretaría, en blanco y negro (la sube la interfaz de la oficina)
 static int caraAncho = 0, caraAlto = 0;
 static const int ICONO_LADO = 16;
@@ -128,8 +132,6 @@ static void pantallaCara(const std::string& titulo, const std::string& textoSinC
 }
 
 // ---------------- red ----------------
-struct Resp { int status = -1; std::string cuerpo; std::string error; };
-
 static Resp http(bool post, const std::string& base, const std::string& ruta, const char* token, const char* tipo, const uint8_t* datos, size_t n, int esperaMs) {
   Resp r;
   std::string url = base + ruta;
