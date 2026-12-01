@@ -30,7 +30,7 @@ node backend/dist/src/emparejar.js celular        # código para la app del celu
 node backend/dist/src/emparejar.js charm          # código para el charm
 ```
 `emparejar` escribe en el mismo archivo que usa el servidor (`dispositivos.json`, en su carpeta de datos), así que sirve
-también para el **primer** dispositivo y no hace falta reiniciar. En el servicio de systemd, agregá `HQ_AUTH=1` al entorno.
+también para el **primer** dispositivo y no hace falta reiniciar. `actualizar.sh` agrega `HQ_AUTH=1` al servicio de systemd (drop-in `hq-auth.conf`) o al proceso si no hay systemd: el servicio nace protegido.
 
 ## En Docker (el panel)
 - Toda oficina **nueva** nace protegida. El panel le pasa `HQ_AUTH`, `HQ_URL_PUBLICA` (cuando se conoce su nombre en Tailscale)
