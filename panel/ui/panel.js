@@ -155,12 +155,18 @@
   function mostrarForm(si) { form.hidden = !si; if (si) { $('n-nombre').focus(); } }
   $('nueva-abrir').addEventListener('click', function () { mostrarForm(form.hidden); });
   $('nueva-cancelar').addEventListener('click', function () { mostrarForm(false); form.reset(); $('n-error').textContent = ''; });
-  form.addEventListener('change', function () { $('n-avanzado').hidden = acceso() !== 'tailscale'; });
+  function modoTs() { return form.querySelector('input[name=tsmodo]:checked').value; }
+  form.addEventListener('change', function () {
+    $('n-ts').hidden = acceso() !== 'tailscale';
+    $('n-clave-caja').hidden = acceso() !== 'tailscale' || modoTs() !== 'clave';
+  });
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
+    var conClave = acceso() === 'tailscale' && modoTs() === 'clave';
+    if (conClave && $('n-clave').value.trim() === '') { $('n-error').textContent = 'Pegá la clave de Tailscale, o elegí conectar con un enlace.'; $('n-clave').focus(); return; }
     var b = $('n-crear'); b.disabled = true; b.textContent = 'Creando…'; $('n-error').textContent = '';
-    api('POST', '/api/oficinas', { nombre: $('n-nombre').value, acceso: acceso(), voz: $('n-voz').checked, claveAuth: $('n-clave').value })
-      .then(function () { form.reset(); $('n-avanzado').hidden = true; mostrarForm(false); return refrescar(); })
+    api('POST', '/api/oficinas', { nombre: $('n-nombre').value, acceso: acceso(), voz: $('n-voz').checked, claveAuth: conClave ? $('n-clave').value : '' })
+      .then(function () { form.reset(); $('n-ts').hidden = true; $('n-clave-caja').hidden = true; mostrarForm(false); return refrescar(); })
       .catch(function (e) { $('n-error').textContent = e.message; })
       .then(function () { b.disabled = false; b.textContent = 'Crear oficina'; });
   });

@@ -50,7 +50,8 @@ oficina de tu novia entra en la red de ella, no en la tuya.
 4. Cuando termina, la tarjeta muestra la dirección `https://oficina-….ts.net`. Ella la abre desde su celular o su compu (con Tailscale
    prendido), inicia sesión en Claude y listo. Se puede instalar como app desde el navegador del celular.
 
-Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede pegar una clave de autenticación que ella genere en su consola.
+Al elegir Tailscale en «Nueva oficina», el formulario ofrece dos formas: **con un enlace** (lo más simple, se abre después de crear) o **con una clave de autenticación**
+que ella genere en su consola de Tailscale (Settings › Keys › Generate auth key, sin marcar «Ephemeral») y se pega ahí mismo.
 
 ### Día a día
 - **Abrir el panel**: `node panel/server.mjs`. Las oficinas siguen corriendo aunque cierres el panel (Docker las reinicia solas);

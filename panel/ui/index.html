@@ -25,10 +25,15 @@
         <label class="opcion"><input type="radio" name="acceso" value="red"><span><b>Desde esta red (wifi de casa)</b><small>Sin cuenta, pero solo con http y en la misma red: el celular no deja usar el micrófono.</small></span></label>
       </fieldset>
       <label class="opcion suelta"><input type="checkbox" id="n-voz"><span><b>Usar la voz compartida</b><small id="n-voz-nota"></small></span></label>
-      <details id="n-avanzado" hidden>
-        <summary>Ya tengo una clave de Tailscale</summary>
-        <label class="campo"><span>Clave de autenticación (opcional)</span><input id="n-clave" type="password" autocomplete="off" placeholder="tskey-auth-…"><small>Si no la ponés, al crearla te doy un enlace para autorizarla con la cuenta de la persona.</small></label>
-      </details>
+      <fieldset class="campo" id="n-ts" hidden>
+        <legend>Conectar con Tailscale</legend>
+        <label class="opcion"><input type="radio" name="tsmodo" value="enlace" checked><span><b>Con un enlace (lo más simple)</b><small>Al crear la oficina te doy un enlace. Lo abre quien la va a usar, con su cuenta de Tailscale, y queda conectada.</small></span></label>
+        <label class="opcion"><input type="radio" name="tsmodo" value="clave"><span><b>Con una clave de autenticación</b><small>Si ya tenés una clave de esa cuenta, pegala y no hace falta el enlace.</small></span></label>
+        <div id="n-clave-caja" hidden>
+          <label class="campo"><span>Clave de autenticación</span><input id="n-clave" type="password" autocomplete="off" placeholder="tskey-auth-…"></label>
+          <small>Se genera en la consola de Tailscale de esa cuenta: <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">Settings › Keys › Generate auth key</a>. Dejá sin marcar «Ephemeral».</small>
+        </div>
+      </fieldset>
       <div class="error" id="n-error"></div>
       <div class="acciones"><button class="btn" type="button" id="nueva-cancelar">Cancelar</button><button class="btn primario" type="submit" id="n-crear">Crear oficina</button></div>
     </form>
