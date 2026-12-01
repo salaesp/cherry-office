@@ -27,7 +27,7 @@
   <span>Oficina:</span>
   <button id="bGrande">Agrandada ×1,6</button>
   <button id="bChica">Tamaño de hoy</button>
-  <span style="opacity:.7">Todavía no hay piezas de espalda: los que miran para el otro lado se ven de frente.</span>
+  <span style="opacity:.7">Todavía no hay piezas de espalda: los que miran hacia el fondo se dibujan como hoy.</span>
 </div>
 <div id="of"></div>
 <script src="../../../oficina/ui/pixel/nucleo.js"></script>
@@ -46,6 +46,7 @@
   'use strict';
   let modo = /hoy/.test(location.hash) ? 'hoy' : 'nuevo';
   const original = window.drawChar, cache = {}, cuadros = {};
+  const conEspalda = Object.keys(PIEZAS.piezas).some(k => /-espalda\//.test(k));   // ¿ya llegaron las piezas de espalda?
   // del personaje de hoy salen los colores; peinado y ropa se eligen entre las piezas que hay
   // del personaje de hoy salen los colores; cuerpo, peinado y ropa se eligen entre las piezas que hay (tanda 2)
   function sprite(c) {
@@ -65,10 +66,14 @@
   window.drawChar = function (g, ax, ay, c, pose, sit, flip, t, state) {
     if (modo === 'hoy') return original.apply(this, arguments);
     const spec = sprite(c), L = PIEZAS.lienzo;
+    const espalda = pose === 'ne';
+    // de espalda: si el modelo ya mandó las piezas (pose '...-espalda') se usan; si no, se dibuja como hoy
+    if (espalda && !conEspalda) return original.apply(this, arguments);
     let pz, n, a;
-    if (sit) { pz = 'sentado-tipeando-frente'; n = state === 'tipear' ? (((t % 2) + 2) % 2) + 1 : 1; a = L.apoyoSentado; }
-    else if (state === 'caminar') { pz = 'caminar-frente'; n = (((t % 6) + 6) % 6) + 1; a = L.apoyo; }
-    else { pz = 'parado-frente'; n = 1; a = L.apoyo; }
+    const dir = espalda ? 'espalda' : 'frente';
+    if (sit) { pz = 'sentado-tipeando-' + dir; n = state === 'tipear' ? (((t % 2) + 2) % 2) + 1 : 1; a = L.apoyoSentado; }
+    else if (state === 'caminar') { pz = 'caminar-' + dir; n = (((t % 6) + 6) % 6) + 1; a = L.apoyo; }
+    else { pz = 'parado-' + dir; n = 1; a = L.apoyo; }
     const fk = JSON.stringify(spec) + pz + n;
     const s = cuadros[fk] || (cuadros[fk] = ArmadorPiezas.cuadro(Object.assign({ sombra: !sit }, spec), pz, n));
     // las piezas miran a la izquierda: para la pose 'se' de hoy (mira a la derecha) se espejan. De espalda todavía no hay piezas.

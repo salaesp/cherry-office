@@ -123,3 +123,48 @@ const PIEZAS = {
 ```
 
 Si es mucho para una sola vez, entregá por partes **en el orden de la tabla**, empezando por las poses 1 y 2 con la mujer.
+
+---
+
+# Tanda 3: de espalda (lo más urgente)
+
+La tanda 2 funciona muy bien en la oficina: caminar y sentado tipeando se ven en movimiento de verdad. Pero en la oficina **la mitad
+de los personajes mira hacia el fondo**: los que se sientan del otro lado del escritorio, de espaldas a nosotros, y los que caminan
+hacia arriba. Hoy esos no tienen piezas y quedan mal (una persona "sentada de frente" con el respaldo de la silla adelante).
+
+Necesito **las mismas tres poses, vistas de espalda**, para mujer y varón:
+
+| Pose | Cuadros | Nombre |
+|---|---|---|
+| Parado de espalda | 1 | `parado-espalda/...` |
+| Caminando de espalda | 6 | `caminar-espalda/1` a `/6` |
+| Sentado tipeando de espalda | 2 | `sentado-tipeando-espalda/1` y `/2` |
+
+**Dirección:** la misma diagonal que las de frente, pero dada vuelta: la figura de frente mira hacia abajo y a la izquierda, así que
+la de espalda mira **hacia arriba y a la izquierda**. Se ve la nuca, la espalda y apenas el perfil de la mejilla. La cara no se ve.
+
+**Qué se ve de espalda (todo redibujado, nada espejado de la vista de frente):**
+- **Cabeza y pelo:** la nuca. La cola de caballo cae por el centro de la espalda. El suelto tapa la nuca y los hombros. En los cortos se
+  ve el corte de la nuca y las orejas desde atrás.
+- **Prendas:** la espalda de la remera y del buzo (con la capucha caída). La camisa abierta de espalda es una camisa cerrada, con el
+  cuello y el pliegue central. El jean con los bolsillos de atrás y el short igual.
+- **Zapatillas:** se ven los talones y la suela de atrás.
+- **Caminando:** el mismo ciclo de 6 cuadros (apoyo, baja, paso), con las piernas redibujadas en cada cuadro y el talón que se levanta.
+- **Sentado tipeando:** espalda derecha y codos un poco hacia afuera. Las manos quedan adelante y casi no se ven. Las piernas asoman a
+  los costados del asiento. Hay que dibujarlo entero aunque después el respaldo de la silla tape la parte de abajo de la espalda.
+
+**Piezas:** las mismas que ya existen de frente:
+- peinados: cola, suelto, corto, rapado, pelado con costados;
+- arriba: remera, buzo y camisa abierta (solo mujer);
+- abajo: jean, pantalón y short;
+- calzado: zapatillas;
+- accesorio: la campera atada.
+
+Barba y bigote no hacen falta, porque de espalda no se ven.
+
+**Y una corrección de la tanda 2:** la **campera atada en sentado tipeando (de frente)**. Hoy se reusa la de parado y queda flotando
+sobre la falda. Hay que redibujarla sentada: las mangas anudadas sobre los muslos y el resto colgando a los costados del asiento.
+
+**Formato:** el mismo de las tandas anteriores. En `armar`, las piezas que se reusan tienen que salir de **`parado-espalda`** cuando la
+pose es de espalda; hoy salen siempre de `parado-frente`. Sumá también en `subeBaja` las entradas de `caminar-espalda` y
+`sentado-tipeando-espalda`.
