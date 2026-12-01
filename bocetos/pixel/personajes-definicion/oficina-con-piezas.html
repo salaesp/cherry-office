@@ -27,7 +27,7 @@
   <span>Oficina:</span>
   <button id="bGrande">Agrandada ×1,6</button>
   <button id="bChica">Tamaño de hoy</button>
-  <span style="opacity:.7">Los sentados se ven como hoy: todavía no hay piezas de sentado.</span>
+  <span style="opacity:.7">Todavía no hay piezas de espalda: los que miran para el otro lado se ven de frente.</span>
 </div>
 <div id="of"></div>
 <script src="../../../oficina/ui/pixel/nucleo.js"></script>
@@ -39,7 +39,7 @@
 <script src="../../../oficina/ui/pixel/personajes.js"></script>
 <script src="../../../oficina/ui/pixel/avatar.js"></script>
 <script src="../../../oficina/ui/pixel/oficina-pixel.js"></script>
-<script src="piezas-tanda1.js"></script>
+<script src="piezas-tanda2.js"></script>
 <script src="armador-piezas.js"></script>
 <script>
 (function () {
@@ -47,23 +47,31 @@
   let modo = /hoy/.test(location.hash) ? 'hoy' : 'nuevo';
   const original = window.drawChar, cache = {}, cuadros = {};
   // del personaje de hoy salen los colores; peinado y ropa se eligen entre las piezas que hay
+  // del personaje de hoy salen los colores; cuerpo, peinado y ropa se eligen entre las piezas que hay (tanda 2)
   function sprite(c) {
-    const clave = JSON.stringify([c.skc, c.hcc, c.hair, c.top && c.top.t, c.top && c.top.c, c.leg && c.leg.c, c.shoe && c.shoe.c]);
+    const clave = JSON.stringify([c.skc, c.hcc, c.hair, c.top && c.top.t, c.top && c.top.c, c.leg && c.leg.t, c.leg && c.leg.c, c.shoe && c.shoe.c]);
     if (cache[clave]) return cache[clave];
-    const largo = ['largo', 'bob', 'coletas'].includes(c.hair);
-    const abierta = ['camisa', 'campera', 'traje', 'buzo', 'jardinero'].includes(c.top && c.top.t);
-    const spec = { cuerpo: 'mujer', pelo: largo ? 'suelto' : 'cola', arriba: abierta ? 'camisa-abierta' : 'remera', abajo: 'jean', calzado: 'zapatillas',
-      acc: (c.top && c.top.t) === 'buzo' ? ['campera-atada'] : [],
-      colores: { piel: c.skc, pelo: c.hcc, arriba: c.top && c.top.c, abajo: c.leg && c.leg.t === 'pantalon' ? c.leg.c : undefined, calzado: c.shoe && c.shoe.c } };
+    const varon = ['corto', 'peinado', 'alto', 'pelado', 'rapado'].includes(c.hair);
+    const tt = (c.top && c.top.t) || 'remera', lt = (c.leg && c.leg.t) || 'pantalon';
+    const pelo = varon ? (c.hair === 'pelado' ? 'pelado-costados' : c.hair === 'rapado' ? 'rapado' : 'corto') : (['largo', 'bob', 'coletas'].includes(c.hair) ? 'suelto' : 'cola');
+    let arriba = ['buzo', 'campera'].includes(tt) ? 'buzo' : ['camisa', 'traje', 'jardinero', 'vestido'].includes(tt) ? 'camisa-abierta' : 'remera';
+    if (varon && arriba === 'camisa-abierta') arriba = 'buzo';          // la camisa abierta todavía es solo de mujer
+    const abajo = lt === 'short' || lt === 'pollera' ? 'short' : (c.leg && /^#(2|3|4)/.test(c.leg.c || '') ? 'pantalon' : 'jean');
+    const spec = { cuerpo: varon ? 'varon' : 'mujer', pelo, arriba, abajo, calzado: 'zapatillas',
+      acc: [],
+      colores: { piel: c.skc, pelo: c.hcc, arriba: c.top && c.top.c, abajo: c.leg && c.leg.c, calzado: c.shoe && c.shoe.c } };
     return (cache[clave] = spec);
   }
   window.drawChar = function (g, ax, ay, c, pose, sit, flip, t, state) {
-    if (modo === 'hoy' || sit) return original.apply(this, arguments);
-    const spec = sprite(c), a = ArmadorPiezas.apoyo;
-    const est = state === 'caminar' ? 'caminar' : state === 'hablar' ? 'hablar' : 'quieto';
-    const fk = JSON.stringify(spec) + est + (est === 'caminar' ? ((t % 6) + 6) % 6 : est === 'hablar' ? Math.floor(t / 3) % 4 : 0);
-    const s = cuadros[fk] || (cuadros[fk] = ArmadorPiezas.componer(spec, est, t));
-    // las piezas miran a la izquierda: para la pose 'se' de hoy (mira a la derecha) se espejan. De espalda todavía no hay.
+    if (modo === 'hoy') return original.apply(this, arguments);
+    const spec = sprite(c), L = PIEZAS.lienzo;
+    let pz, n, a;
+    if (sit) { pz = 'sentado-tipeando-frente'; n = state === 'tipear' ? (((t % 2) + 2) % 2) + 1 : 1; a = L.apoyoSentado; }
+    else if (state === 'caminar') { pz = 'caminar-frente'; n = (((t % 6) + 6) % 6) + 1; a = L.apoyo; }
+    else { pz = 'parado-frente'; n = 1; a = L.apoyo; }
+    const fk = JSON.stringify(spec) + pz + n;
+    const s = cuadros[fk] || (cuadros[fk] = ArmadorPiezas.cuadro(Object.assign({ sombra: !sit }, spec), pz, n));
+    // las piezas miran a la izquierda: para la pose 'se' de hoy (mira a la derecha) se espejan. De espalda todavía no hay piezas.
     if (!flip) { g.save(); g.translate(Math.round(ax) * 2, 0); g.scale(-1, 1); g.drawImage(s, Math.round(ax) - a.x, Math.round(ay) - a.y); g.restore(); }
     else g.drawImage(s, Math.round(ax) - a.x, Math.round(ay) - a.y);
   };

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animaciones de la tanda 2</title>
+<style>
+  :root { --bg: #f4f1ea; --card: #fffdf8; --ink: #2a2630; --sub: #6d6676; --line: #e4ded2; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .nota { color: var(--sub); margin: 0 0 18px; max-width: 640px; }
+  .bloque { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-bottom: 28px; }
+  .fila { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end; }
+  figure { margin: 0; text-align: center; }
+  figcaption { font-size: 13px; color: var(--sub); margin-top: 6px; }
+  canvas { image-rendering: pixelated; display: block; background: #d9d4ca; border-radius: 10px; }
+  .tira canvas { background: transparent; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Animaciones de la tanda 2</h1>
+  <p class="nota">Las piezas nuevas: caminar (6 cuadros) y sentado tipeando (2 cuadros), para mujer y varón. Las de la izquierda se mueven; a la derecha están los cuadros uno al lado del otro.</p>
+  <div id="todo"></div>
+</main>
+<script src="piezas-tanda2.js"></script>
+<script src="armador-piezas.js"></script>
+<script>
+(function () {
+  const T = document.getElementById('todo'), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const GENTE = [
+    { nom: 'Mujer, remera y jean', s: { cuerpo: 'mujer', pelo: 'cola', arriba: 'remera', abajo: 'jean', calzado: 'zapatillas' } },
+    { nom: 'Mujer, camisa abierta', s: { cuerpo: 'mujer', pelo: 'suelto', arriba: 'camisa-abierta', abajo: 'pantalon', calzado: 'zapatillas', acc: ['campera-atada'], colores: { pelo: '#2e2a2a', arriba: '#4a80c6', abajo: '#3a3838' } } },
+    { nom: 'Varón, buzo y jean', s: { cuerpo: 'varon', pelo: 'corto', arriba: 'buzo', abajo: 'jean', calzado: 'zapatillas', colores: { piel: '#c08a5f', pelo: '#1e1a1c', arriba: '#4fb176' } } },
+    { nom: 'Varón, remera y short', s: { cuerpo: 'varon', pelo: 'rapado', arriba: 'remera', abajo: 'short', calzado: 'zapatillas', acc: ['barba'], colores: { piel: '#8a5a3c', pelo: '#2a2020', arriba: '#e2574c', abajo: '#3d4262' } } },
+  ];
+  const ESC = 4, animados = [];
+  function bloque(titulo, nota, pose, n, vel) {
+    const b = el('div', 'bloque'); b.appendChild(el('h2', null, titulo)); b.appendChild(el('p', 'nota', nota));
+    GENTE.forEach(p => {
+      const f = el('div', 'fila'); f.style.marginBottom = '18px';
+      const c = document.createElement('canvas'); c.width = 32 * ESC; c.height = 80 * ESC;
+      const fig = el('figure'); fig.appendChild(c); fig.appendChild(el('figcaption', null, p.nom)); f.appendChild(fig);
+      const cuadros = []; for (let i = 1; i <= n; i++) cuadros.push(ArmadorPiezas.cuadro(p.s, pose, i));
+      animados.push({ c, cuadros, vel });
+      const tira = el('div', 'fila tira'); tira.style.gap = '4px';
+      cuadros.forEach((q, i) => { const k = document.createElement('canvas'); k.width = 32 * 3; k.height = 80 * 3; const g = k.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(q, 0, 0, k.width, k.height);
+        const fg = el('figure'); fg.appendChild(k); fg.appendChild(el('figcaption', null, String(i + 1))); tira.appendChild(fg); });
+      f.appendChild(tira); b.appendChild(f);
+    });
+    T.appendChild(b);
+  }
+  bloque('Caminando', 'Ciclo de 6 cuadros. Cabeza, pelo y torso suben y bajan con el paso.', 'caminar-frente', 6, 140);
+  bloque('Sentado tipeando', 'Dos cuadros que alternan las manos. La silla y el escritorio los pone la oficina.', 'sentado-tipeando-frente', 2, 260);
+  let t0 = performance.now();
+  (function anim(now) {
+    animados.forEach(a => { const i = Math.floor(Math.max(0, now - t0) / a.vel) % a.cuadros.length, g = a.c.getContext('2d');
+      g.imageSmoothingEnabled = false; g.clearRect(0, 0, a.c.width, a.c.height); g.drawImage(a.cuadros[i], 0, 0, a.c.width, a.c.height); });
+    requestAnimationFrame(anim);
+  })(t0);
+})();
+</script>
+</body>
+</html>

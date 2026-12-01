@@ -126,5 +126,15 @@
     }
     return c;
   }
-  root.ArmadorPiezas = { componer, capas, paleta, movimiento, apoyo: P.lienzo.apoyo };
+  /* con la tanda 2: el propio PIEZAS.armar elige las piezas de cada pose y cuadro; acá solo se pintan con la paleta */
+  function cuadro(spec, pose, n) {
+    const filas = P.armar ? P.armar({ pose: pose || 'parado-frente', cuadro: n || 1, cuerpo: spec.cuerpo || 'mujer', pelo: spec.pelo, arriba: spec.arriba,
+      abajo: spec.abajo, calzado: spec.calzado, accesorios: spec.acc || [], sombra: spec.sombra !== false }) : null;
+    if (!filas) return componer(spec);
+    const pal = paleta(spec.colores), c = document.createElement('canvas'); c.width = P.lienzo.ancho; c.height = P.lienzo.alto;
+    const g = c.getContext('2d');
+    filas.forEach((f, y) => { for (let x = 0; x < f.length; x++) { const ch = f[x]; if (ch === '.') continue; g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } });
+    return c;
+  }
+  root.ArmadorPiezas = { cuadro, componer, capas, paleta, movimiento, apoyo: P.lienzo.apoyo };
 })(typeof window !== 'undefined' ? window : globalThis);
