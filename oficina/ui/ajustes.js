@@ -389,6 +389,7 @@ App.Ajustes = (function () {
     { id: 'habilitados', grupo: 'oficina', texto: 'Skills y MCP', icono: 'chispa', pintar: habilitados },
     { id: 'trabajo', grupo: 'oficina', texto: 'Carpetas de trabajo', icono: 'carpeta', pintar: carpetasTrabajo,
       nota: function () { var n = ((App.E.oficina && App.E.oficina.carpetasTrabajo) || []).length; return n ? String(n) : ''; } },
+    { id: 'decisiones', grupo: 'oficina', texto: 'Decisiones', icono: 'escudo', visible: function () { return !!App.Decisiones; }, pintar: function (c) { App.Decisiones.pintar(c); } },
     { id: 'avanzado', grupo: 'oficina', texto: 'Avanzado', icono: 'deslizadores', pintar: avanzado },
     /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
     { id: 'permisos', grupo: 'app', texto: 'Permisos de los agentes', icono: 'escudo', nota: modoPermisos,

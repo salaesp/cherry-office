@@ -368,6 +368,18 @@ Para ver un entregable tal cual queda, marcarle encima qué cambiar y retocar un
 
 **Entrega.** `entregaJSON` suma `notas:[NotaEntrega]` y `retoques:[{archivo, ts}]` (columnas nuevas `notas` y `retoques` de `entregas`, JSON; se agregan solas a bases viejas).
 
+## Decisiones y juez (modo observador)
+
+Cada `proponer_accion` deja una decisión registrada (`src/decisiones.ts`). Lo irreversible o que sale al exterior (enviar, borrar, transferir, eventos, plata…; se clasifica por palabras enteras del nombre de la herramienta) lo decide el **piso duro**: siempre se propone, sin consultar a ningún modelo. Lo reversible lo mira el **juez** (un modelo rápido) que opina `ejecutar`, `proponer` o `preguntar`. En modo **observador** el juez NO cambia nada: la acción sigue pendiente y la persona aprueba o descarta igual; sirve para medir cuánto coincide. `HQ_JUEZ=off` lo apaga (queda solo el registro).
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| GET | `/api/decisiones?resultado=pendiente\|aprobada\|descartada&revocada=1\|0&limite=` | | `{decisiones: [Decision]}`, de la más nueva a la más vieja. `Decision`: `{id, agente, accion, herramienta, clase: reversible\|irreversible, resumen, detalle, origen, decidio: piso\|juez, modo, veredicto: ejecutar\|proponer\|preguntar\|null, razon, resultado, coincide, revocada, nota, creada, actualizada}` |
+| GET | `/api/decisiones/resumen` | | `{total, irreversibles, conVeredicto, ejecutar/proponer/preguntar: {aprobadas, descartadas, pendientes}, revocadas, aciertoEjecutar}`: `aciertoEjecutar` es, de lo que el juez habría hecho directo y la persona ya resolvió, la parte que aprobó (`null` sin datos) |
+| POST | `/api/decisiones/<id>/revocar` | `{revocada?: bool (true), nota?}` | `{decision}`. Marca la decisión para no dejarla pasar sin preguntar (se usa cuando el juez deje de ser solo observador). 404 si no existe |
+
+La pantalla es Ajustes › Decisiones (`oficina/ui/decisiones.js`).
+
 ## Uso del plan de Claude
 `GET /api/uso-claude[?forzar=1]` → `{disponible, fuente?, cinco_horas?, semana?, semana_opus?, actualizado?, motivo?}`. Cada ventana es `{pct (0–100), reinicia (ISO), estado: ok|cerca|limite}`. Lo usa el chip de la barra de herramientas (`oficina/ui/uso.js`). Funciona con o sin oficina abierta.
 - **`fuente: 'cuenta'`**: el endpoint que usa `/usage` de Claude Code (`api.anthropic.com/api/oauth/usage`, no documentado), con el token de Claude Code: en macOS sale del llavero («Claude Code-credentials», solo si HOME es el del usuario real y no hay `CLAUDE_CONFIG_DIR`); si no, de `<CLAUDE_CONFIG_DIR o ~/.claude>/.credentials.json`. El token no se loguea, no sale en ninguna respuesta y no se renueva acá. Caché de 90 s; `forzar` la saltea, pero nunca pide más de una vez cada 30 s.

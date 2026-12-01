@@ -1,0 +1,117 @@
+// Registro de decisiones y juez en modo observador (decisiones.ts): cada propuesta de acción deja una fila; lo irreversible
+// lo decide el piso duro (sin consultar al modelo); lo reversible lo mira el juez, que NO cambia nada: la acción sigue
+// pendiente hasta que la persona la aprueba o la descarta.
+import { randomUUID } from 'node:crypto'
+import { describe, expect, test } from 'vitest'
+import { Fix, chat, dict, esperar, lista, str, type Obj } from '../support/sandbox.js'
+import { Juez, clasificarAccion, resumenDe, type Decision } from '../../src/decisiones.js'
+
+const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
+const leerGasto = 'mcp__claude_ai_Gastienzos__list_cards'
+const crearCal = 'mcp__claude_ai_Google_Calendar__create_event'
+
+const fix = () => Fix.crear({ deps: ['Dirección'], agentes: [{ id: 'marce', depto: 'direccion', rol: 'Directora' }], env: { HQ_PROGRAMADOR: '0' } })
+
+async function proponer(f: Fix, herramienta: string, resumen: string, detalle: Obj = {}) {
+  f.sb.llamadasCreador([{ name: 'proponer_accion', arguments: { herramienta, resumen, detalle } }])
+  const r = await chat(f.b, { agent: 'marce', message: 'CREADOR_LLAMAR', session: randomUUID() })
+  if (r.status !== 200) throw new Error(JSON.stringify(r.obj))
+}
+
+const decisiones = async (f: Fix, q: Record<string, string> = {}) => lista((await f.get('/api/decisiones', q)).obj.decisiones)
+
+describe('clasificarAccion (piso duro)', () => {
+  test('lo que sale al exterior, mueve plata o borra es irreversible; cargar un gasto, no', () => {
+    for (const h of [crearCal, 'mcp__x__send_message', 'mcp__x__delete_account', 'mcp__x__add_transfer', 'mcp__x__add_settlement', 'mcp__x__trash_thread']) {
+      expect(clasificarAccion(h), h).toBe('irreversible')
+    }
+    for (const h of [gasto, 'mcp__x__add_shared_expense', 'mcp__x__update_expense', 'mcp__x__recategorize_expenses']) {
+      expect(clasificarAccion(h), h).toBe('reversible')
+    }
+  })
+})
+
+describe('Juez.parsear', () => {
+  test('lee el JSON aunque venga con texto alrededor; rechaza veredictos raros', () => {
+    expect(Juez.parsear('Claro: {"veredicto":"Ejecutar","razon":"  todo   ok "} listo')).toEqual({ veredicto: 'ejecutar', razon: 'todo ok' })
+    expect(Juez.parsear('{"veredicto":"borrar","razon":"x"}')).toBeUndefined()
+    expect(Juez.parsear('nada')).toBeUndefined()
+  })
+})
+
+describe('resumenDe', () => {
+  const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', veredicto: v, resultado: r, revocada: false, creada: 0, actualizada: 0 })
+  test('acierto de «ejecutar»: aprobadas sobre resueltas', () => {
+    const r = resumenDe([d('ejecutar', 'aprobada'), d('ejecutar', 'aprobada'), d('ejecutar', 'descartada'), d('ejecutar', 'pendiente'), d('proponer', 'aprobada')])
+    expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
+    expect(dict(r.ejecutar)).toEqual({ aprobadas: 2, descartadas: 1, pendientes: 1 })
+    expect(resumenDe([]).aciertoEjecutar).toBeNull()
+  })
+})
+
+describe('Decisiones (API)', () => {
+  test('una acción reversible: el juez opina «ejecutar» pero la acción sigue pendiente; al aprobarla queda registrada', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [leerGasto], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Verdulería $16.200 compartido con Juli', { titulo: 'Verdulería', monto: 16200 })
+    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'ejecutar', 15)).toBe(true)
+    const d = (await decisiones(f))[0]!
+    expect(str(d.clase)).toBe('reversible')
+    expect(str(d.decidio)).toBe('juez')
+    expect(str(d.modo)).toBe('observador')
+    expect(str(d.resultado)).toBe('pendiente')
+    expect(dict(d.detalle).monto).toBe(16200)
+    // modo observador: la acción NO se ejecutó ni cambió
+    const ac = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)
+    expect(ac.length).toBe(1)
+    expect(ac[0]!.id).toBe(d.accion)
+
+    const entrega = ac[0]!.entrega as number
+    expect((await f.post(`/api/entregas/${entrega}/ejecutar`)).status).toBe(202)
+    expect(str((await decisiones(f, { resultado: 'aprobada' }))[0]?.resultado)).toBe('aprobada')
+    const res = (await f.get('/api/decisiones/resumen')).obj
+    expect(res.total).toBe(1)
+    expect(res.aciertoEjecutar).toBe(1)
+  })
+
+  test('lo irreversible lo decide el piso: proponer, sin llamar al juez; descartar queda registrado', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crearCal] }] })).status).toBe(200)
+    const antes = f.sb.llamadas.length
+    await proponer(f, crearCal, 'Crear la reunión del lunes')
+    const d = (await decisiones(f))[0]!
+    expect(str(d.clase)).toBe('irreversible')
+    expect(str(d.decidio)).toBe('piso')
+    expect(str(d.veredicto)).toBe('proponer')
+    // una sola llamada al claude falso (el chat del agente): ninguna del juez
+    expect(f.sb.llamadas.length).toBe(antes + 1)
+    const entrega = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)[0]!.entrega as number
+    expect((await f.post(`/api/entregas/${entrega}/descartar-accion`)).status).toBe(200)
+    expect(str((await decisiones(f))[0]!.resultado)).toBe('descartada')
+  })
+
+  test('si el juez devuelve algo ilegible, el veredicto queda en «proponer» con la razón', async () => {
+    const f = await fix()
+    f.sb.responder('juez', 'no sé')
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Panadería $17.000')
+    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'proponer', 15)).toBe(true)
+    expect(str((await decisiones(f))[0]!.razon)).not.toBe('')
+  })
+
+  test('revocar una decisión y filtrar; ids y filtros inválidos', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Panadería $17.000')
+    const id = (await decisiones(f))[0]!.id as number
+    const r = await f.post(`/api/decisiones/${id}/revocar`, { nota: 'esto lo quiero ver siempre' })
+    expect(r.status).toBe(200)
+    expect(dict(r.obj.decision).revocada).toBe(true)
+    expect(str(dict(r.obj.decision).nota)).toBe('esto lo quiero ver siempre')
+    expect((await decisiones(f, { revocada: '1' })).length).toBe(1)
+    expect((await decisiones(f, { revocada: '0' })).length).toBe(0)
+    expect(dict((await f.post(`/api/decisiones/${id}/revocar`, { revocada: false })).obj.decision).revocada).toBe(false)
+    expect((await f.post('/api/decisiones/999/revocar')).status).toBe(404)
+    expect((await f.get('/api/decisiones', { resultado: 'rara' })).status).toBe(400)
+  })
+})

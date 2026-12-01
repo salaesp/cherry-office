@@ -7,6 +7,7 @@
 import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones } from './acciones.js'
 import { CatalogoConectores, Conectores } from './conectores.js'
 import { mcpDe } from './consultas.js'
+import { decisionesDe } from './decisiones.js'
 import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, type Obj } from './json.js'
@@ -189,6 +190,7 @@ export class GobiernoRouter implements SubRouter {
     if (!ac) throw new ErrorAPI(404, 'Esa entrega no tiene una acción.')
     if (ac.estado !== 'pendiente') throw new ErrorAPI(409, 'Esa acción ya no está pendiente.')
     store.actualizar(ac.id, 'descartada')
+    decisionesDe(this.s)?.resolver(a.carpeta, ac.id, 'descartada')
     this.s.entregas.marcar(a.carpeta, id, 'revisada')
     const n = store.una(a.carpeta, ac.id)
     if (!n) throw new ErrorAPI(500, 'No pude guardar.')

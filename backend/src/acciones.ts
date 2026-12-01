@@ -4,6 +4,7 @@
 import { mcpDe, sanear } from './consultas.js'
 import { iso } from './entregas.js'
 import { ErrorAPI } from './errores.js'
+import { Juez, decisionesDe } from './decisiones.js'
 import { jsonCompacto } from './json-swift.js'
 import { esObjeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
@@ -286,6 +287,7 @@ Argumentos (JSON): ${ac.detalle}`
     if (!prog) throw new ErrorAPI(500, 'No pude ejecutar la acción.')
     s.entregas.marcar(act.carpeta, entrega.id, 'revisada')
     store.actualizar(id, 'ejecutando')
+    decisionesDe(s)?.resolver(act.carpeta, id, 'aprobada')
     try {
       return await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: 'Acción aprobada: ' + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
     } catch (e) {
@@ -403,6 +405,8 @@ export class HerramientasAcciones implements MCPHerramientas {
     if (!e) return MCPResultados.error('No pude guardar la propuesta.')
     const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}), ...(planilla ? { planilla } : {}) })
     if (!ac) return MCPResultados.error('No pude guardar la acción.')
+    // registro de decisiones y juez en modo observador: no cambia nada de lo que pasa con la propuesta
+    Juez.observar(s, { oficina: this.identidad.oficina, agente: ag.id, accion: ac.id, herramienta: h, resumen, detalle, ...(origen ? { origen } : {}) })
     return MCPResultados.ok(`Propuesta #${ac.id} guardada: ${jefe === '' ? 'la persona' : jefe} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.`)
   }
 }
