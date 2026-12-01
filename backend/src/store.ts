@@ -209,9 +209,10 @@ export class Store {
       .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), primero: txt(f.primero), ultimo: txt(f.ultimo), rol: txt(f.rol), ts: num(f.ts), n: num(f.n) }))
   }
 
-  /** Conversaciones de las corridas de tareas programadas (las que `sesiones` deja afuera), la más reciente primero: una
-   *  por sesión, con la tarea y cómo terminó su última corrida. Solo las de `oficina.json` (sin «:» en el id: los
-   *  encargos, flujos, partes y demás llevan prefijo). Sin la tabla de ejecuciones (todavía no corrió nada), ninguna. */
+  /** Conversaciones de las corridas sin la persona (las que `sesiones` deja afuera), la más reciente primero: una por
+   *  sesión, con la tarea y cómo terminó su última corrida. Las tareas de `oficina.json` (sin «:» en el id) y también los
+   *  pasos de flujo, encargos, pedidos de colegas y demás (llevan prefijo), salvo las delegaciones (ya son charlas) y lo
+   *  interno de la memoria de la secretaría. Sin la tabla de ejecuciones (todavía no corrió nada), ninguna. */
   sesionesDeTareas(oficina: string, agente?: string, limite = 200): SesionDeTarea[] {
     const p: (string | number)[] = [oficina]
     if (agente !== undefined) p.push(agente)
@@ -224,7 +225,9 @@ export class Store {
           (SELECT MAX(ts) FROM mensajes m WHERE m.sid=e.sid) AS ts,
           (SELECT COUNT(*) FROM mensajes m WHERE m.sid=e.sid) AS n
         FROM ejecuciones e
-        WHERE e.id IN (SELECT MAX(id) FROM ejecuciones WHERE oficina=? ${agente !== undefined ? 'AND agente=?' : ''} AND sid<>'' AND instr(tarea, ':')=0 GROUP BY sid)
+        WHERE e.id IN (SELECT MAX(id) FROM ejecuciones WHERE oficina=? ${agente !== undefined ? 'AND agente=?' : ''} AND sid<>'' AND (instr(tarea, ':')=0 OR (
+          tarea NOT LIKE 'delegar:%' AND tarea NOT LIKE 'secretaria-importar:%' AND tarea NOT LIKE 'secretaria-orden:%'
+          AND NOT EXISTS (SELECT 1 FROM sesiones s WHERE s.id=ejecuciones.sid AND s.tarea=0))) GROUP BY sid)
         ORDER BY e.id DESC LIMIT ?`, p)
         .map((f) => ({ sid: txt(f.sid), agente: txt(f.agente), tarea: txt(f.tarea), estado: txt(f.estado), ultimo: txt(f.ultimo), rol: txt(f.rol),
           ts: num(f.ts) || num(f.inicio), n: num(f.n) }))

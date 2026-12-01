@@ -24,6 +24,8 @@ import { rutasOficinas } from './rutas-oficinas.js'
 import { rutasDepartamentos } from './rutas-departamentos.js'
 import { modulosRegistrados, type Servicios } from './servicios.js'
 import { Store } from './store.js'
+import { Programador, nombreCorrida } from './programador.js'
+import { nombrePaso, type CorridasStore } from './corridas-store.js'
 import type { HostWhatsApp } from './whatsapp.js'
 import type { HostSecretos } from './secretos.js'
 
@@ -89,6 +91,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
   router.nucleo.push(rutasChat({
     config, store, runner, motor, oficinas, avisos, entregas, log,
     mcp: () => s.mcp?.(), permisosTareas: () => s.permisosTareas?.(), catalogo: () => s.catalogo?.(),
+    describirCorrida: (o, id) => describirCorrida(s, o, id),
     corridas: (o) => s.corridas?.(o) ?? [], creadorVersion: (o) => s.creadorVersion?.(o) ?? 0,
     charla: () => s.charla?.(),
   }))
@@ -125,4 +128,15 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
       log.info('shutdown')
     },
   }
+}
+
+/** Qué es una corrida con prefijo (para la lista de conversaciones de tareas): un paso de flujo, con el nombre de su
+ *  corrida y del paso; lo demás, con el nombre de su tipo («Pendiente de reunión», «Pedido de un colega»…). */
+function describirCorrida(s: Servicios, oficina: string, id: string): { nombre: string; tipo: string; corrida?: number } {
+  const fl = Programador.deFlujo(id)
+  if (fl === undefined) return { nombre: nombreCorrida(id), tipo: Programador.origenEntrega(id) }
+  const c = (s.huecos.corridasStore as CorridasStore | undefined)?.corrida(oficina, fl[0])
+  if (c === undefined) return { nombre: 'Paso de flujo', tipo: 'flujo', corrida: fl[0] }
+  const paso = nombrePaso(c, fl[1])
+  return { nombre: c.nombre + (paso ? ' · ' + paso : ''), tipo: 'flujo', corrida: c.id }
 }

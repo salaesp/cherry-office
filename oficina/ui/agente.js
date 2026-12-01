@@ -897,6 +897,8 @@
           esSec ? h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.') : null));
         (a.chips || []).forEach(function (c) { sug.appendChild(h('button.chip', { onclick: function () { txt.value = c; mandar(); } }, c)); });
       }
+      var org = renglonOrigen(a);
+      if (org) lista.appendChild(org);
       msgs.forEach(function (m) {
         if (m.r === 'u') {
           // los archivos que le pasaste: los recién mandados (m.adj, nombres) o los guardados en el historial (bloque al final)
@@ -941,11 +943,11 @@
         refrescarVivo = { id: a.id, fn: function () {
           if (!vivoEl.isConnected) return;
           var abajo = cuerpo.scrollHeight - cuerpo.scrollTop - cuerpo.clientHeight < 80;
-          var nuevo = App.ChatRico.burbujaVivo(vivos[a.id], a.nombre);
-          /* los comandos que la persona desplegó siguen abiertos al refrescar */
-          var abiertos = Array.prototype.map.call(vivoEl.querySelectorAll('details.paso-detalle'), function (d) { return d.open; });
-          Array.prototype.forEach.call(nuevo.querySelectorAll('details.paso-detalle'), function (d, i) { if (abiertos[i]) d.open = true; });
-          vivoEl.replaceWith(nuevo); vivoEl = nuevo;
+          /* en el lugar: solo cambia lo nuevo (rearmarla entera hacía parpadear la charla mientras pensaba) */
+          if (!App.ChatRico.actualizarVivo(vivoEl, vivos[a.id])) {
+            var nuevo = App.ChatRico.burbujaVivo(vivos[a.id], a.nombre);
+            vivoEl.replaceWith(nuevo); vivoEl = nuevo;
+          }
           if (abajo) cuerpo.scrollTop = cuerpo.scrollHeight;
         } };
       }
@@ -1027,6 +1029,18 @@
     setTimeout(function () { txt.focus(); }, 60);
   }
 
+  /* la charla de una corrida (una tarea, un paso de flujo, un encargo): arriba, de dónde viene, y el camino de vuelta a
+     su corrida o su tarea, así no hay que buscarla */
+  function renglonOrigen(a) {
+    var o = App.Nav.origenCharla ? App.Nav.origenCharla(a.id, function () { repintar(a.id); }) : null;
+    if (!o) return null;
+    var flujo = o.tipo === 'flujo', tarea = !o.tipo;
+    var ir = flujo && o.corrida && App.Flujos ? { texto: 'Ver la corrida', fn: function () { App.Flujos.verCorrida(o.corrida); } }
+      : tarea && o.existe ? { texto: 'Ver la tarea', fn: function () { verTarea(o.id); } } : null;
+    return h('div.charla-origen', App.icono(flujo ? 'flujo' : 'reloj'),
+      h('span.charla-origen-txt', (flujo ? 'Paso de flujo · ' : tarea ? 'Tarea · ' : '') + o.nombre),
+      ir ? h('button.enlace', { type: 'button', onclick: ir.fn }, ir.texto) : null);
+  }
   function ocupado(id, si) {
     if (si) { enCurso[id] = true; App.E.ocupados[id] = true; } else { delete enCurso[id]; delete App.E.ocupados[id]; }
     App.Oficina.ocupado(id, si);

@@ -101,6 +101,13 @@ details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-
 /* mirando una corrida que no lanzó esta charla (una tarea, un encargo): aviso arriba de lo que va haciendo */
 .mirando-corrida { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-size: 12px; }
 
+/* la charla de una corrida: de dónde viene y el camino a su corrida o su tarea (agente.js renglonOrigen) */
+.charla-origen { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; padding: 8px 12px; border-radius: 10px;
+  background: var(--panel-2); color: var(--suave); font-size: 12.5px; }
+.charla-origen svg { width: 14px; height: 14px; flex: none; }
+.charla-origen-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.charla-origen .enlace { flex: none; }
+
 /* contexto de la charla (contexto.js): el color de cada parte, con tokens */
 .ctx-c-mensajes { background: var(--info); }
 .ctx-c-herramientas { background: var(--ok); }

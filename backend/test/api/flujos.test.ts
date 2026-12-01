@@ -187,6 +187,22 @@ describe('Flujos: motor, corridas y API', () => {
     expect(await esperaEstado(f, c, 'terminada')).toBe(true)
   })
 
+  test('la conversación de un paso se lista con las de tareas del agente, con la corrida y el paso de nombre', async () => {
+    const f = await fix()
+    const flujo = await definir(f, [{ id: 'uno', nombre: 'Uno', quien: 'sofia', entrega: 'algo' }])
+    const c = await correr(f, flujo, 'Clase 9')
+    expect(await esperaEstado(f, c, 'terminada')).toBe(true)
+    const sid = str((await intentos(f, c, 0))[0]!.sid)
+    expect(sid).not.toBe('')
+    // no es una charla de Sofía, pero está entre las de sus tareas
+    expect(lista((await f.get('/api/sesiones')).obj.sesiones).some((s) => str(s.session) === sid)).toBe(false)
+    const deTareas = lista((await llamar(f.b, 'GET', '/api/sesiones', { query: { agent: 'sofia', tareas: '1' } })).obj.sesiones)
+    const s = deTareas.find((x) => str(x.session) === sid)
+    expect(s, JSON.stringify(deTareas)).toBeDefined()
+    expect(s!.tarea).toEqual({ id: `flujo:${c}:0:1`, nombre: 'Clase 9 · Uno', existe: false, tipo: 'flujo', corrida: c })
+    expect(lista((await llamar(f.b, 'GET', '/api/sesiones', { query: { agent: 'armando', tareas: '1' } })).obj.sesiones)).toEqual([])
+  })
+
   // interno: usa store.terminarEjecucion y motor.barrer() directamente (unit test del port).
   test.skip('barrer reconcilia un paso que sigue «corriendo» aunque la ejecución ya terminó en error', () => {})
 
