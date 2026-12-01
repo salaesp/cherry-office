@@ -92,9 +92,18 @@ export const esMensual = (t: TareaProgramada) => t.fecha === undefined && t.dias
 /** Lo que responde una tarea común que no tiene nada para contar. */
 export const sinNovedadesTarea = 'Sin novedades'
 
-/** Si la respuesta es **solo** «Sin novedades» (comillas, negrita y punto opcionales): con algo más ya hay qué contar. */
-export const esSoloSinNovedades = (texto: string): boolean =>
-  texto.trim().replace(/^[«"“*_\s]+|[»"”*_.!\s]+$/g, '').toLowerCase() === sinNovedadesTarea.toLowerCase()
+/** Las formas de decir «no hay nada» que se aceptan: aunque se le pide «Sin novedades» tal cual, un agente a veces responde
+ *  «No hay novedades.» o «Sin novedades por hoy». Frase corta y sola: con cualquier otra cosa ya hay qué contar. */
+const formaSinNovedades = new RegExp(
+  '^(?:(?:sin|no hay|ninguna|no tengo|no hubo)(?: ninguna)? novedad(?:es)?|nada nuevo|nada para (?:contar|reportar|avisar))' +
+  '(?:,? (?:por (?:ahora|hoy|el momento)|hoy|para (?:contar|reportar|avisar)|que (?:contar|reportar)))?$',
+)
+
+/** Si la respuesta es **solo** «Sin novedades» o una forma equivalente (comillas, negrita y punto opcionales). */
+export const esSoloSinNovedades = (texto: string): boolean => {
+  const t = texto.trim().replace(/^[«"“*_\s]+|[»"”*_.!\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase()
+  return t.length <= 60 && formaSinNovedades.test(t)
+}
 
 /** Instrucción de sistema que se suma a toda tarea común. */
 export const reglaSinNovedades =

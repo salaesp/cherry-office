@@ -520,10 +520,13 @@ describe('Programador: reloj inyectable y revisar()', () => {
 
 describe('Sin novedades: lógica pura', () => {
   test('solo «Sin novedades», con comillas, negrita y punto opcionales', () => {
-    for (const s of ['Sin novedades', 'Sin novedades.', '**Sin novedades**', '**Sin novedades.**', '“Sin novedades”', '«Sin novedades».', '  sin novedades  \n']) {
+    for (const s of ['Sin novedades', 'Sin novedades.', '**Sin novedades**', '**Sin novedades.**', '“Sin novedades”', '«Sin novedades».', '  sin novedades  \n',
+      'No hay novedades.', 'No hay novedades por ahora', 'Sin novedades por hoy.', 'Sin novedades, por ahora.', 'Ninguna novedad.',
+      'Nada nuevo.', 'No hubo novedades hoy', 'No hay ninguna novedad']) {
       expect(esSoloSinNovedades(s), s).toBe(true)
     }
-    for (const s of ['Sin novedades en recetas, pero hay turno el martes', 'Sin novedades.\n\nHay turno el martes.', 'Sin avisos', 'Hay un turno nuevo.', '(sin respuesta)', '']) {
+    for (const s of ['Sin novedades en recetas, pero hay turno el martes', 'Sin novedades.\n\nHay turno el martes.', 'Sin avisos', 'Hay un turno nuevo.', '(sin respuesta)', '',
+      'No hay novedades en recetas; el turno del martes se movió al jueves.', 'No hay novedades, salvo el turno del martes', 'Nada nuevo en la farmacia, pero llamó la doctora']) {
       expect(esSoloSinNovedades(s), s).toBe(false)
     }
   })
