@@ -10,7 +10,7 @@ En esta primera versión la respuesta es solo texto, y como el e-paper refresca 
 ## Estado
 - **Servidor: hecho** (`backend/src/charm.ts`). Probado con tests y con `tools/charm/simulador.mjs`, sin hardware.
 - **Firmware: escrito, sin probar en la placa** (`firmware/charm/`, con su README). La lógica se prueba en la compu y el resto compila
-  contra stubs; falta cargarlo en la placa, ver qué no anda y ajustarlo. Hay que copiar unos archivos de los ejemplos de Waveshare.
+  contra stubs; falta cargarlo en la placa, ver qué no anda y ajustarlo. Trae incluido el código de la placa de Waveshare (`NOTICE.md`): se abre `charm.ino` en el Arduino IDE y se carga.
 
 ## Cómo se vincula
 1. En Ajustes › Dispositivos (o en la tarjeta de la oficina en el panel de Docker): **Vincular el charm** → un código de un solo

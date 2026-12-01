@@ -4,7 +4,7 @@
 //   BOOT apretado 5 segundos al encender → borra la configuración (wifi, dirección y vínculo) y vuelve a pedirla
 // La primera vez (o sin configuración) abre su propio wifi «Charm-XXXX» con una página para cargar el wifi de la oficina, la
 // dirección de la oficina y el código de Ajustes › Dispositivos › Vincular el charm.
-// SIN PROBAR EN LA PLACA: ver firmware/charm/README.md (qué hay que copiar de los ejemplos de Waveshare y qué mirar al probar).
+// SIN PROBAR EN LA PLACA: ver firmware/charm/README.md (cómo armarlo y qué mirar al probar). El código de Waveshare va incluido (NOTICE.md).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -16,7 +16,7 @@
 #include "esp_http_client.h"
 #include "esp_random.h"
 
-// de los ejemplos de Waveshare (08_Audio_Test), copiados a esta carpeta: ver README.md
+// código de Waveshare para la placa (08_Audio_Test), incluido en esta carpeta sin cambios: ver NOTICE.md
 #include "audio_bsp.h"
 #include "src/display/epaper_driver_bsp.h"
 #include "src/power/board_power_bsp.h"

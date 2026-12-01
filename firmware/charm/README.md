@@ -10,15 +10,12 @@ Escrito pero **sin probar en la placa**: la lógica (texto, páginas, JSON, WAV,
   Ajustes › Dispositivos › Vincular el charm.
 
 ## Armarlo
-1. **Arduino IDE 2** con el paquete **esp32 de Espressif 3.3.0 o más**. Placa «ESP32S3 Dev Module» con: *Flash Size* 8 MB,
-   *PSRAM* «OPI PSRAM», *USB CDC On Boot* «Enabled», *Partition Scheme* «8M with spiffs».
-2. **Copiar de Waveshare** (https://github.com/waveshareteam/ESP32-S3-ePaper-1.54, carpeta `02_Example/Arduino/08_Audio_Test/`)
-   a esta carpeta (`firmware/charm/`), sin tocarlos:
-   - `audio_bsp.c`, `audio_bsp.h`, `user_config.h`
-   - las carpetas `src/codec_board`, `src/esp_codec_dev`, `src/display` y `src/power` (dentro de una carpeta `src/`)
-
-   No se suben al repositorio (código de terceros): `.gitignore` los ignora. No hacen falta LVGL ni SensorLib.
-3. Abrir `charm.ino`, elegir el puerto y cargar. Para ver lo que pasa: monitor serie a 115200.
+Esta carpeta ya trae todo (incluido el código de la placa de Waveshare, ver `NOTICE.md`): no hay que copiar nada.
+1. **Arduino IDE 2** con el paquete **esp32 de Espressif 3.3.0 o más** (Gestor de placas).
+2. Abrir `firmware/charm/charm.ino`. Placa «ESP32S3 Dev Module» con: *Flash Size* 8 MB, *PSRAM* «OPI PSRAM», *USB CDC On Boot* «Enabled»,
+   *Partition Scheme* «8M with spiffs».
+3. Conectar la placa por USB-C, elegir el puerto y **Subir**. Para ver lo que pasa: monitor serie a 115200.
+   Si no la encuentra, mantené BOOT apretado mientras la conectás (modo de descarga).
 
 ## Qué mirar al probar por primera vez
 Todo esto lo asumí desde los ejemplos de Waveshare y no lo pude comprobar:
