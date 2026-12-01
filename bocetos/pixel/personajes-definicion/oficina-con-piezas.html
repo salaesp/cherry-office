@@ -24,10 +24,17 @@
   <span>Personajes parados:</span>
   <button id="bNuevo" aria-pressed="true">Piezas nuevas</button>
   <button id="bHoy" aria-pressed="false">Como hoy</button>
-  <span style="opacity:.7">Los que están sentados se ven como hoy: todavía no hay piezas de sentado.</span>
+  <span>Oficina:</span>
+  <button id="bGrande">Agrandada ×1,6</button>
+  <button id="bChica">Tamaño de hoy</button>
+  <span style="opacity:.7">Los sentados se ven como hoy: todavía no hay piezas de sentado.</span>
 </div>
 <div id="of"></div>
 <script src="../../../oficina/ui/pixel/nucleo.js"></script>
+<script>
+  /* oficina agrandada: N.S es la escala de todo el mundo (baldosas, alturas, muebles). Hoy es 2.5; ×1,6 = 4 */
+  window.__grande = !/chica/.test(location.hash); if (window.__grande) N.S = 4;
+</script>
 <script src="../../../oficina/ui/pixel/muebles.js"></script>
 <script src="../../../oficina/ui/pixel/personajes.js"></script>
 <script src="../../../oficina/ui/pixel/avatar.js"></script>
@@ -37,8 +44,8 @@
 <script>
 (function () {
   'use strict';
-  let modo = location.hash === '#hoy' ? 'hoy' : 'nuevo';
-  const original = window.drawChar, cache = {};
+  let modo = /hoy/.test(location.hash) ? 'hoy' : 'nuevo';
+  const original = window.drawChar, cache = {}, cuadros = {};
   // del personaje de hoy salen los colores; peinado y ropa se eligen entre las piezas que hay
   function sprite(c) {
     const clave = JSON.stringify([c.skc, c.hcc, c.hair, c.top && c.top.t, c.top && c.top.c, c.leg && c.leg.c, c.shoe && c.shoe.c]);
@@ -48,13 +55,16 @@
     const spec = { cuerpo: 'mujer', pelo: largo ? 'suelto' : 'cola', arriba: abierta ? 'camisa-abierta' : 'remera', abajo: 'jean', calzado: 'zapatillas',
       acc: (c.top && c.top.t) === 'buzo' ? ['campera-atada'] : [],
       colores: { piel: c.skc, pelo: c.hcc, arriba: c.top && c.top.c, abajo: c.leg && c.leg.t === 'pantalon' ? c.leg.c : undefined, calzado: c.shoe && c.shoe.c } };
-    return (cache[clave] = ArmadorPiezas.componer(spec));
+    return (cache[clave] = spec);
   }
   window.drawChar = function (g, ax, ay, c, pose, sit, flip, t, state) {
     if (modo === 'hoy' || sit) return original.apply(this, arguments);
-    const s = sprite(c), a = ArmadorPiezas.apoyo;
-    // las piezas miran a la derecha y abajo, como la pose 'se' de hoy; de espalda todavía no hay
-    if (flip) { g.save(); g.translate(Math.round(ax) * 2, 0); g.scale(-1, 1); g.drawImage(s, Math.round(ax) - a.x, Math.round(ay) - a.y); g.restore(); }
+    const spec = sprite(c), a = ArmadorPiezas.apoyo;
+    const est = state === 'caminar' ? 'caminar' : state === 'hablar' ? 'hablar' : 'quieto';
+    const fk = JSON.stringify(spec) + est + (est === 'caminar' ? ((t % 6) + 6) % 6 : est === 'hablar' ? Math.floor(t / 3) % 4 : 0);
+    const s = cuadros[fk] || (cuadros[fk] = ArmadorPiezas.componer(spec, est, t));
+    // las piezas miran a la izquierda: para la pose 'se' de hoy (mira a la derecha) se espejan. De espalda todavía no hay.
+    if (!flip) { g.save(); g.translate(Math.round(ax) * 2, 0); g.scale(-1, 1); g.drawImage(s, Math.round(ax) - a.x, Math.round(ay) - a.y); g.restore(); }
     else g.drawImage(s, Math.round(ax) - a.x, Math.round(ay) - a.y);
   };
   window.drawChar.ALTO = original.ALTO; window.drawChar.ALTO_SENTADO = original.ALTO_SENTADO;
@@ -76,6 +86,10 @@
   document.getElementById('bNuevo').onclick = () => poner('nuevo');
   document.getElementById('bHoy').onclick = () => poner('hoy');
   window.__poner = poner;
+  const marcar = () => { document.getElementById('bGrande').setAttribute('aria-pressed', window.__grande); document.getElementById('bChica').setAttribute('aria-pressed', !window.__grande); };
+  marcar();
+  document.getElementById('bGrande').onclick = () => { location.hash = modo === 'hoy' ? 'hoy' : ''; location.reload(); };
+  document.getElementById('bChica').onclick = () => { location.hash = 'chica' + (modo === 'hoy' ? '-hoy' : ''); location.reload(); };
   window.__enfocar = id => App.Oficina.enfocarAgente(id);
 })();
 </script>

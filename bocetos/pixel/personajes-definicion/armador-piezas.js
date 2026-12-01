@@ -56,14 +56,75 @@
     }
     return lista;
   }
-  function componer(spec) {
+  /* ---------- movimientos ----------
+     Se arman con las mismas piezas: cada capa se corre fila por fila. Las piernas se separan en izquierda y derecha
+     (por el hueco entre las dos) y se inclinan desde la rodilla para arriba fija; los brazos se balancean desde el hombro
+     y el cuerpo de arriba sube y baja 1 pixel con el paso. La figura mira a la izquierda: adelante es x negativo. */
+  const PIERNA0 = 49, PIE = 76, HOMBRO = 23, MANO = 48;
+  const corte = (() => {   // columna que separa la pierna izquierda de la derecha, fila por fila
+    const filas = P.piezas['parado-frente/cuerpo/mujer/piernas'] || [], c = []; let prev = 16.5;
+    for (let y = 0; y < P.lienzo.alto; y++) {
+      const f = filas[y] || ''; let m = -1, best = -1;
+      if (y >= PIERNA0) { const runs = []; let x = 0; while (x < f.length) { if (f[x] === '.') { const i0 = x; while (x < f.length && f[x] === '.') x++; runs.push([i0, x - 1]); } else x++; }
+        runs.forEach(([i0, i1]) => { if (i0 > 8 && i1 < 26 && i1 - i0 >= best) { best = i1 - i0; m = (i0 + i1) / 2; } }); }
+      if (m > 0) prev = m; c[y] = prev;
+    }
+    return c;
+  })();
+  const grupoDe = nombre => /\/piernas$|\/abajo\/|\/calzado\//.test(nombre) ? 'piernas' : /brazo-cercano|manga-cercana/.test(nombre) ? 'brazoC' : /brazo-lejano|manga-lejana/.test(nombre) ? 'brazoL' : /\/sombra$/.test(nombre) ? 'sombra' : 'arriba';
+  // devuelve una función (x, y, grupo) -> [x, y] para el cuadro pedido
+  function movimiento(estado, t) {
+    t = t | 0;
+    if (estado === 'caminar') {
+      /* ciclo de 6 cuadros con dos piernas articuladas (muslo desde la cadera, canilla desde la rodilla).
+         Valores por cuadro: [inclinación del muslo, inclinación de la canilla, cuánto se levanta el pie], en pixeles
+         por fila; negativo = hacia adelante (la figura mira a la izquierda). La otra pierna va medio ciclo corrida. */
+      const CICLO = [
+        [-.30, -.32, 0],   // apoyo: pierna adelante, estirada
+        [-.12, -.12, 0],   // baja el cuerpo, la pierna empieza a quedar debajo
+        [ .10,  .10, 0],   // sostiene el peso
+        [ .28,  .38, 0],   // queda atrás, empuja con la punta
+        [ .12,  .70, 3],   // se despega: rodilla doblada, pie atrás y arriba
+        [-.18,  .30, 3],   // pasa por debajo: rodilla adelante, pie todavía arriba
+      ];
+      const f = ((t % 6) + 6) % 6, A = CICLO[f], B = CICLO[(f + 3) % 6];
+      const bob = [0, 1, -1, 0, 1, -1][f];
+      const CAD = 46, ROD = 60, TOB = 72;
+      const pierna = (x, y, L) => {
+        if (y < CAD) return [x, y];
+        if (y < ROD) return [x + Math.round((y - CAD) * L[0]), y];
+        const xr = (ROD - CAD) * L[0];
+        if (y < TOB) { const k = (y - ROD) / (TOB - ROD); return [x + Math.round(xr + (y - ROD) * L[1]), y - Math.round(L[2] * k)]; }
+        return [x + Math.round(xr + (TOB - ROD) * L[1]), y - L[2]];
+      };
+      return (x, y, gr) => {
+        if (gr === 'sombra') return [x, y];
+        if (gr === 'arriba') return [x, y + bob];
+        if (gr === 'brazoC' || gr === 'brazoL') {
+          // el brazo va al revés que la pierna del mismo lado: el cercano (derecha) sigue a la pierna izquierda
+          const L = gr === 'brazoC' ? B : A, k = Math.max(0, Math.min(1, (y - HOMBRO) / (MANO - HOMBRO)));
+          return [x + Math.round(L[0] * 9 * k), y + bob];
+        }
+        if (y < PIERNA0) return [x, y];
+        return pierna(x, y, x > corte[y] ? A : B);   // derecha = pierna cercana = A
+      };
+    }
+    if (estado === 'hablar') {
+      const p = Math.floor(t / 3) % 4, d = [0, 1, 2, 1][p];
+      return (x, y, gr) => gr === 'brazoC' && y > 34 ? [x - Math.round(d * (y - 34) / 14), y - Math.round(d * 1.5 * (y - 34) / 14)] : [x, y];
+    }
+    // quieto: respira (la cabeza y los hombros bajan 1 pixel cada tanto)
+    const r = Math.floor(t / 6) % 2;
+    return (x, y, gr) => (gr === 'arriba' || gr === 'brazoC' || gr === 'brazoL') && y < 24 ? [x, y + r * 0] : [x, y];
+  }
+  function componer(spec, estado, t) {
     const W = P.lienzo.ancho, H = P.lienzo.alto, pal = paleta(spec.colores), c = document.createElement('canvas');
-    c.width = W; c.height = H; const g = c.getContext('2d');
+    c.width = W; c.height = H; const g = c.getContext('2d'), mov = movimiento(estado, t);
     for (const nombre of capas(spec)) {
-      const filas = pieza(nombre);
-      filas.forEach((fila, y) => { for (let x = 0; x < fila.length; x++) { const ch = fila[x]; if (ch === '.') continue; g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } });
+      const filas = pieza(nombre), gr = grupoDe(nombre);
+      filas.forEach((fila, y) => { for (let x = 0; x < fila.length; x++) { const ch = fila[x]; if (ch === '.') continue; const [nx, ny] = mov(x, y, gr); g.fillStyle = pal[ch]; g.fillRect(nx, ny, 1, 1); } });
     }
     return c;
   }
-  root.ArmadorPiezas = { componer, capas, paleta, apoyo: P.lienzo.apoyo };
+  root.ArmadorPiezas = { componer, capas, paleta, movimiento, apoyo: P.lienzo.apoyo };
 })(typeof window !== 'undefined' ? window : globalThis);

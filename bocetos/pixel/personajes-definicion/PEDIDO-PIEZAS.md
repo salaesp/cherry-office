@@ -115,3 +115,37 @@ const PIEZAS = {
 ```
 
 Si una pieza cambia entre mujer y varón (prendas de arriba, sobre todo), entregá las dos con el sufijo `/mujer` o `/varon`.
+
+---
+
+# Tanda 2: caminar (de frente, mujer)
+
+Gracias por la tanda 1: encajan perfecto y el cambio de colores funciona. Ahora necesito **el ciclo de caminar de frente**,
+**dibujado cuadro por cuadro** (no se consigue bien corriendo las piezas paradas: las piernas tienen que estar redibujadas en cada
+posición, con la rodilla doblada, el pie despegado y los brazos balanceándose).
+
+- **6 cuadros**, mismo lienzo de 32 × 80, mismo apoyo (x = 16, y = 76), mismas letras por material, misma dirección que la tanda 1.
+  1. apoyo: la pierna de adelante estirada tocando con el talón, la de atrás estirada empujando con la punta
+  2. baja: el cuerpo baja 1 pixel, la pierna de adelante recibe el peso
+  3. paso: la pierna de atrás pasa por debajo con la rodilla doblada y el pie levantado; el cuerpo sube 1 pixel
+  4 a 6. lo mismo con la otra pierna
+- Los brazos se balancean al revés que las piernas.
+- Solo hace falta redibujar **lo que cambia**. Para cada cuadro (`caminar-frente/1` a `caminar-frente/6`):
+  - `cuerpo/mujer/piernas`, `cuerpo/mujer/brazo-cercano`, `cuerpo/mujer/brazo-lejano`
+  - `abajo/jean/mujer`, `calzado/zapatillas`
+  - las mangas de cada prenda que haya: `arriba/remera/manga-cercana/mujer`, `arriba/remera/manga-lejana/mujer` y las de `camisa-abierta`
+  - `accesorio/campera-atada` (las mangas atadas se mueven con las piernas)
+  - `sombra` (si cambia)
+- La cabeza, el pelo y el torso con su prenda se reusan de la tanda 1. Indicá por cuadro **cuántos pixeles sube o baja** esa parte
+  de arriba, en una lista aparte:
+
+```js
+const CAMINAR = {
+  subeBaja: [0, 1, -1, 0, 1, -1],   // por cuadro: + baja, - sube (la parte de arriba: torso, cabeza, pelo)
+  piezas: {
+    'caminar-frente/1/cuerpo/mujer/piernas': [ /* 80 filas de 32 */ ],
+    'caminar-frente/1/abajo/jean/mujer': [ /* ... */ ],
+    // ...
+  },
+};
+```
