@@ -87,6 +87,20 @@ export const mensajeTarea = (t: TareaProgramada): string => t.consigna + Adjunto
 export const esUnica = (t: TareaProgramada) => t.fecha !== undefined
 export const esMensual = (t: TareaProgramada) => t.fecha === undefined && t.diasMes !== undefined && t.diasMes.length > 0
 
+// MARK: - sin novedades
+
+/** Lo que responde una tarea común que no tiene nada para contar. */
+export const sinNovedadesTarea = 'Sin novedades'
+
+/** Si la respuesta es **solo** «Sin novedades» (comillas, negrita y punto opcionales): con algo más ya hay qué contar. */
+export const esSoloSinNovedades = (texto: string): boolean =>
+  texto.trim().replace(/^[«"“*_\s]+|[»"”*_.!\s]+$/g, '').toLowerCase() === sinNovedadesTarea.toLowerCase()
+
+/** Instrucción de sistema que se suma a toda tarea común. */
+export const reglaSinNovedades =
+  `Si no hay nada para contarle a la persona ni nada para proponer, respondé solamente: ${sinNovedadesTarea}. ` +
+  'Así no le llega nada. Si hay algo, aunque sea poco, contalo normalmente.'
+
 // Decodificación como Codable: tipos estrictos en lo que viene; opcionales ausentes (o null) = undefined.
 const falla = (): never => { throw new Error('formato inválido') }
 const str = (v: unknown): string => (typeof v === 'string' ? v : falla())
