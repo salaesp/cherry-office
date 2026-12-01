@@ -99,6 +99,11 @@ export function resumenPaso(c: Corrida): { nombre: string; quien: string; anteri
   return { nombre: actual?.nombre ?? '', quien: actual?.quien ?? '', anterior: anterior?.quien ?? '' }
 }
 
+/** Nombre del paso `paso` de la definición congelada ('' si no está). */
+export function nombrePaso(c: Corrida, paso: number): string {
+  return defLiviana(c).pasos[paso]?.nombre ?? ''
+}
+
 /** `plazoDias` del paso actual de la definición congelada (undefined si no lo trae). */
 export function plazoDelPaso(c: Corrida): number | undefined {
   const p = defLiviana(c).pasos[c.paso]

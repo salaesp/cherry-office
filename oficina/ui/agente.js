@@ -897,6 +897,8 @@
           esSec ? h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.') : null));
         (a.chips || []).forEach(function (c) { sug.appendChild(h('button.chip', { onclick: function () { txt.value = c; mandar(); } }, c)); });
       }
+      var org = renglonOrigen(a);
+      if (org) lista.appendChild(org);
       msgs.forEach(function (m) {
         if (m.r === 'u') {
           // los archivos que le pasaste: los recién mandados (m.adj, nombres) o los guardados en el historial (bloque al final)
@@ -1027,6 +1029,18 @@
     setTimeout(function () { txt.focus(); }, 60);
   }
 
+  /* la charla de una corrida (una tarea, un paso de flujo, un encargo): arriba, de dónde viene, y el camino de vuelta a
+     su corrida o su tarea, así no hay que buscarla */
+  function renglonOrigen(a) {
+    var o = App.Nav.origenCharla ? App.Nav.origenCharla(a.id, function () { repintar(a.id); }) : null;
+    if (!o) return null;
+    var flujo = o.tipo === 'flujo', tarea = !o.tipo;
+    var ir = flujo && o.corrida && App.Flujos ? { texto: 'Ver la corrida', fn: function () { App.Flujos.verCorrida(o.corrida); } }
+      : tarea && o.existe ? { texto: 'Ver la tarea', fn: function () { verTarea(o.id); } } : null;
+    return h('div.charla-origen', App.icono(flujo ? 'flujo' : 'reloj'),
+      h('span.charla-origen-txt', (flujo ? 'Paso de flujo · ' : tarea ? 'Tarea · ' : '') + o.nombre),
+      ir ? h('button.enlace', { type: 'button', onclick: ir.fn }, ir.texto) : null);
+  }
   function ocupado(id, si) {
     if (si) { enCurso[id] = true; App.E.ocupados[id] = true; } else { delete enCurso[id]; delete App.E.ocupados[id]; }
     App.Oficina.ocupado(id, si);

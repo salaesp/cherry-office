@@ -63,6 +63,9 @@ export type DepsChat = {
   mcp?: () => MCPChat | undefined
   permisosTareas?: () => PermisosTareasChat | undefined
   catalogo?: FuenteCatalogo
+  /** Qué es una corrida que no es una tarea de `oficina.json` (id con prefijo: paso de flujo, encargo…), para la lista
+   *  de conversaciones de tareas: su nombre, el tipo y, si es un paso de flujo, la corrida. */
+  describirCorrida?: (oficina: string, tarea: string) => { nombre: string; tipo: string; corrida?: number }
   /** Resumen de corridas de flujos para /api/actividad (motor de flujos). */
   corridas?: (oficina: string) => Obj[]
   /** Versión del Creador para /api/actividad. */
@@ -188,14 +191,20 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (agente !== undefined && !act.oficina.agentes.some((a) => a.id === agente)) return invalido
     const ids = new Set(act.oficina.agentes.map((a) => a.id))
     const recortar = (t: string, n: number) => { const s = t.replace(/\s+/g, ' ').trim(); return largo(s) > n ? Array.from(s).slice(0, n).join('') + '…' : s }
-    // ?tareas=1: las conversaciones de las corridas de tareas (no son charlas, pero se pueden retomar), con el nombre de su
-    // tarea; las de una tarea borrada siguen, como «Tarea borrada»
+    // ?tareas=1: las conversaciones de las corridas sin la persona (no son charlas, pero se pueden retomar), con el nombre
+    // de su tarea; las de una tarea borrada siguen, como «Tarea borrada». Los pasos de flujo, encargos y demás traen
+    // además `tipo` (y `corrida` si es un paso de flujo), para llegar de la conversación a su corrida
     if (q.tareas === '1') {
       const nombres = new Map((act.oficina.tareas ?? []).map((t) => [t.id, t.nombre]))
+      const tareaDe = (id: string): Obj => {
+        if (!id.includes(':')) return { id, nombre: nombres.get(id) ?? 'Tarea borrada', existe: nombres.has(id) }
+        const x = d.describirCorrida?.(act.carpeta, id)
+        return { id, nombre: x?.nombre || 'Corrida', existe: false, tipo: x?.tipo ?? 'otra', ...(x?.corrida !== undefined ? { corrida: x.corrida } : {}) }
+      }
       return [200, {
         sesiones: store.sesionesDeTareas(act.carpeta, agente).filter((s) => ids.has(s.agente) && s.n > 0).map((s) => ({
           session: s.sid, agente: s.agente, titulo: recortar(s.ultimo, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
-          tarea: { id: s.tarea, nombre: nombres.get(s.tarea) ?? 'Tarea borrada', existe: nombres.has(s.tarea) }, estado: s.estado,
+          tarea: tareaDe(s.tarea), estado: s.estado,
         })),
       }]
     }

@@ -201,8 +201,14 @@ App.Flujos = (function () {
       if (it.sid && it.agente) mas.push({ texto: 'Ver la conversación' + n, icono: 'reunion', nota: detalle, accion: function () { App.Agente.abrirSesion(it.agente, it.sid); } });
       if (it.entrega) mas.push({ texto: 'Ver la entrega' + n, icono: 'abrir', nota: detalle, accion: function () { App.Entregables.abrir(it.entrega.id); } });
     });
+    /* tocar el paso abre lo que hizo su agente: la conversación del último intento (o su entrega, si no hay conversación);
+       los intentos anteriores siguen en el «⋯» */
+    var conSid = ints.filter(function (it) { return it.sid && it.agente && App.agente(it.agente); }), ultC = conSid[conSid.length - 1];
+    var alTocar = ultC ? function () { App.Agente.abrirSesion(ultC.agente, ultC.sid); }
+      : ult && ult.entrega ? function () { App.Entregables.abrir(ult.entrega.id); } : null;
     var filaP = App.fila({ marca: marca(quien, 48), titulo: (i + 1) + '. ' + (def.nombre || 'Paso'), sub: (sin ? 'Sin asignar' : nom) + (cuando ? ' · ' + cuando : ''),
-      estado: est ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin ? '.sin' : '') });
+      estado: est ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin ? '.sin' : ''),
+      alTocar: alTocar, title: ultC ? 'Ver la conversación de ' + (nombreQuien(ultC.agente) || 'su agente') : null });
     var det = h('div.paso-det');
     ints.forEach(function (it) {
       if (it.estado === 'corriendo') {
