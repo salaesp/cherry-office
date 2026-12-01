@@ -1,12 +1,15 @@
 /* Elenco para el boceto en estilo "pixel a mano". */
-window.BASE2 = { piel: '#f0c09a', pelo: { t: 'cola', c: '#9a6038' }, ojos: '#2f7a6a', arriba: { t: 'remera', c: '#f2b830' }, abajo: { t: 'jean', c: '#a8c4e0' }, calzado: { t: 'zapatillas', c: '#b07a40', c2: '#f2efe6', s: '#e8c24a' }, acc: ['reloj'] };
+// BASE2: la chica grande de la referencia (camisa amarilla abierta sobre top blanco, calza negra, urbanas oscuras).
+window.BASE2 = { piel: '#f0c09a', pelo: { t: 'cola', c: '#965f3e' }, ojos: '#2f7a6a', arriba: { t: 'abierta', c: '#f8c848', in: '#ecebe4' }, abajo: { t: 'calza', c: '#42403f' }, calzado: { t: 'urbanas', c: '#3a3434', s: '#f0c040' }, acc: ['reloj'] };
+// VARIANTES2: las seis de la referencia, en el mismo orden.
+const _rem = { arriba: { t: 'remera', c: '#f8c848' }, abajo: { t: 'jean', c: '#a8c4e0' }, calzado: { t: 'zapatillas', c: '#a0683c', c2: '#f2efe6', s: '#f2efe6' } };
 window.VARIANTES2 = [
-  { nombre: 'Remera y jean', d: {} },
-  { nombre: 'Pelo suelto', d: { pelo: { t: 'suelto', c: '#9a6038' } } },
-  { nombre: 'Camisa abierta', d: { arriba: { t: 'abierta', c: '#f2b830', in: '#f2efe6' }, abajo: { t: 'calza', c: '#3a3838' }, calzado: { t: 'urbanas', c: '#3a3430' } } },
-  { nombre: 'Top y campera atada', d: { arriba: { t: 'crop', c: '#f2efe6' }, abajo: { t: 'calza', c: '#3a3838' }, acc: ['atada'], atadaCol: '#3e5a3e' } },
-  { nombre: 'Buzo y rodete', d: { pelo: { t: 'rodete', c: '#9a6038' }, arriba: { t: 'buzo', c: '#7a9a6a' }, abajo: { t: 'jogging', c: '#3d4262' } } },
-  { nombre: 'Para la oficina', d: { pelo: { t: 'bob', c: '#9a6038' }, arriba: { t: 'saco', c: '#4a4a58', in: '#f2efe6' }, abajo: { t: 'pollera', c: '#4a4a58' }, calzado: { t: 'zapatos', c: '#2a2426' }, medias: 0, acc: ['aros', 'lentes'] } },
+  { nombre: 'Pelo suelto', d: Object.assign({ pelo: { t: 'suelto', c: '#965f3e' } }, _rem) },
+  { nombre: 'Suelto y reloj', d: Object.assign({ pelo: { t: 'suelto', c: '#965f3e' } }, _rem, { acc: ['reloj'] }) },
+  { nombre: 'Suelto y pulsera', d: Object.assign({ pelo: { t: 'suelto', c: '#965f3e' } }, _rem, { acc: ['pulsera'], accCol: '#e8b23a' }) },
+  { nombre: 'Remera y jean', d: Object.assign({}, _rem, { acc: ['reloj'] }) },
+  { nombre: 'Camisa abierta', d: Object.assign({}, _rem, { arriba: { t: 'abierta', c: '#f8c848', in: '#ecebe4' }, calzado: { t: 'zapatillas', c: '#c8d4e0', s: '#f2efe6' }, acc: ['reloj'] }) },
+  { nombre: 'Campera atada', d: { arriba: { t: 'remera', c: '#ecebe4' }, abajo: { t: 'calza', c: '#3a3838' }, calzado: { t: 'zapatillas', c: '#a0683c', s: '#f0c040' }, acc: ['atada'], atadaCol: '#33503e' } },
 ];
 window.ELENCO2 = [
   { nombre: 'Martina', piel: '#f0c09a', pelo: { t: 'cola', c: '#9a6038' }, ojos: '#2f7a6a', arriba: { t: 'abierta', c: '#f2b830', in: '#f2efe6' }, abajo: { t: 'jean', c: '#a8c4e0' }, calzado: { t: 'zapatillas', c: '#b07a40', s: '#e8c24a' }, acc: ['reloj'] },

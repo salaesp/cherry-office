@@ -64,12 +64,12 @@
     const r = Figura2.figura(sp), b = r.buf, px = b.render();
     let mnx = b.W, mxx = 0, mny = b.H;
     for (let j = 0; j < b.H; j++) for (let i = 0; i < b.W; i++) if (px[j * b.W + i]) { mnx = Math.min(mnx, i); mxx = Math.max(mxx, i); mny = Math.min(mny, j); }
-    mnx = Math.min(mnx, r.cx - 8); mxx = Math.max(mxx, r.cx + 9);
+    mnx = Math.min(mnx, r.cx - 11); mxx = Math.max(mxx, r.cx + 11);
     let x0 = mnx - 1, x1 = mxx + 2, y0 = mny - 1, y1 = r.G + 3;
-    if (rec === 'busto') { y1 = mny + 26; }
+    if (rec === 'busto') { y1 = mny + 32; }
     const c = document.createElement('canvas'); c.width = (x1 - x0) * esc; c.height = (y1 - y0) * esc;
     const ctx = c.getContext('2d');
-    if (rec !== 'busto') { ctx.fillStyle = 'rgba(40,30,40,.2)'; [[12, 0], [16, 1], [12, 2]].forEach(([w, j]) => ctx.fillRect((r.cx - w / 2 + 1 - x0) * esc, (r.G + j - y0) * esc, w * esc, esc)); }
+    if (rec !== 'busto') Figura2.sombra(ctx, -x0 * esc, -y0 * esc, esc, r.cx, r.G);
     for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const col = px[j * b.W + i]; if (col) { ctx.fillStyle = col; ctx.fillRect((i - x0) * esc, (j - y0) * esc, esc, esc); } }
     return c;
   }
