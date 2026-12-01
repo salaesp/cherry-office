@@ -78,7 +78,7 @@ export function ejecucionJSON(e: Ejecucion): Obj {
   return {
     id: e.id, tarea: e.tarea, agente: e.agente, programada: iso(e.programada), inicio: iso(e.inicio), estado: e.estado, sid: e.sid,
     resultado: e.resultado, manual: e.manual, fin: e.fin === undefined ? null : iso(e.fin), error: e.error ?? null, costo: e.costo ?? null,
-    sinNovedades: terminoSinNovedades(e, e.estado === 'ok', e.avisar),
+    sinNovedades: terminoSinNovedades(e, e.estado === 'ok', e.avisar), avisar: e.avisar ?? null,
   }
 }
 
@@ -724,7 +724,9 @@ export class Programador implements ProgramadorEntregas {
       this.ejecuciones.terminar(ej.id, r.error === undefined ? 'ok' : 'error', r.texto, r.error, costo, r.avisar)
     } catch {}
     const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.avisar)
-    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${sinNovedades ? ' sin_novedades' : ''}`)
+    // aviso=si|no: lo que marcó el agente en la respuesta estructurada; sin_marca: no vino (otro motor, claude viejo)
+    const marca = !this.conAviso(ej.tarea) ? '' : ` aviso=${r.avisar === undefined ? 'sin_marca' : r.avisar ? 'si' : 'no'}${ej.manual ? ' manual' : ''}`
+    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${marca}${sinNovedades ? ' sin_novedades' : ''}`)
     // sin entrega no hay quien la dé por hecha: una de una sola vez se marca acá
     if (sinNovedades) this.marcarHecha(carpeta, t)
     if (r.error === undefined && !sinNovedades && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
