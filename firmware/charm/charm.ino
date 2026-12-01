@@ -37,7 +37,8 @@ static const uint32_t MIN_MS = 800;
 static const size_t TANDA_PARES = 4000;         // 250 ms de audio por lectura
 static const int ESPERA_RESPUESTA_MS = 170000;  // la secretaría es un agente: puede tardar un par de minutos
 
-static const int COLS = 200 / (GLIFO_ANCHO * ESCALA);          // 16
+static const int MARGEN = 4;                    // a los costados, para que la letra no toque el borde del panel
+static const int COLS = (200 - 2 * MARGEN) / (GLIFO_ANCHO * ESCALA);   // 16
 static const int ALTO_LINEA = GLIFO_ALTO * ESCALA + 2;           // 20
 static const int LINEAS_CUERPO = 8;
 
@@ -78,11 +79,11 @@ static void pantalla(const std::string& titulo, const std::vector<std::u32string
   epd->EPD_Init();
   epd->EPD_Clear();
   auto tt = paginar(decodificar(titulo), COLS, 1);
-  if (!tt[0].empty()) texto(tt[0][0], 0, 0, ESCALA);
-  for (int x = 0; x < EPD_WIDTH; x++) { pixelNegro(x, ALTO_LINEA - 1); pixelNegro(x, ALTO_LINEA); }
-  for (size_t i = 0; i < cuerpo.size() && (int)i < LINEAS_CUERPO; i++) texto(cuerpo[i], 0, ALTO_LINEA + 4 + (int)i * ALTO_LINEA, ESCALA);
-  auto pp = paginar(decodificar(pie), 200 / GLIFO_ANCHO, 1);
-  if (!pp[0].empty()) texto(pp[0][0], 0, EPD_HEIGHT - GLIFO_ALTO - 1, 1);
+  if (!tt[0].empty()) texto(tt[0][0], MARGEN, 0, ESCALA);
+  for (int x = MARGEN; x < EPD_WIDTH - MARGEN; x++) { pixelNegro(x, ALTO_LINEA - 1); pixelNegro(x, ALTO_LINEA); }
+  for (size_t i = 0; i < cuerpo.size() && (int)i < LINEAS_CUERPO; i++) texto(cuerpo[i], MARGEN, ALTO_LINEA + 4 + (int)i * ALTO_LINEA, ESCALA);
+  auto pp = paginar(decodificar(pie), (200 - 2 * MARGEN) / GLIFO_ANCHO, 1);
+  if (!pp[0].empty()) texto(pp[0][0], MARGEN, EPD_HEIGHT - GLIFO_ALTO - 1, 1);
   epd->EPD_Display();
 }
 
