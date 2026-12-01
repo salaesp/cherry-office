@@ -88,6 +88,36 @@ inline bool jsonTexto(const std::string& j, const char* clave, std::string& sali
   return false; // texto sin cerrar
 }
 
+/* El valor numérico (entero) de una clave: {"ancho":22} → 22. */
+inline bool jsonEntero(const std::string& j, const char* clave, int& salida) {
+  std::string k = std::string("\"") + clave + "\"";
+  size_t p = j.find(k);
+  if (p == std::string::npos) return false;
+  p += k.size();
+  while (p < j.size() && (j[p] == ' ' || j[p] == ':' || j[p] == '\n' || j[p] == '\t')) p++;
+  bool neg = p < j.size() && j[p] == '-'; if (neg) p++;
+  if (p >= j.size() || j[p] < '0' || j[p] > '9') return false;
+  long v = 0;
+  while (p < j.size() && j[p] >= '0' && j[p] <= '9') { v = v * 10 + (j[p] - '0'); if (v > 1000000) return false; p++; }
+  salida = (int)(neg ? -v : v);
+  return true;
+}
+
+/* De «ff00aa» a bytes; falla si hay algo que no es hexadecimal o sobra un dígito. */
+inline bool hexABytes(const std::string& h, std::vector<uint8_t>& salida) {
+  if (h.size() % 2) return false;
+  auto d = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+  std::vector<uint8_t> o;
+  for (size_t i = 0; i < h.size(); i += 2) { int a = d(h[i]), b = d(h[i + 1]); if (a < 0 || b < 0) return false; o.push_back((uint8_t)(a * 16 + b)); }
+  salida = o;
+  return true;
+}
+
+/* ¿El punto (x, y) de un dibujo de 1 bit por punto es negro? Filas de ceil(ancho/8) bytes, el bit más alto es el de la izquierda. */
+inline bool puntoNegro(const uint8_t* bits, int ancho, int x, int y) {
+  return (bits[y * ((ancho + 7) / 8) + (x >> 3)] >> (7 - (x & 7))) & 1;
+}
+
 /* ---------- WAV PCM 16 bits ---------- */
 inline void cabeceraWav(uint8_t h[44], uint32_t bytesPcm, uint32_t frecuencia = 16000, uint16_t canales = 1) {
   auto u32 = [&](int i, uint32_t v) { h[i] = v; h[i + 1] = v >> 8; h[i + 2] = v >> 16; h[i + 3] = v >> 24; };

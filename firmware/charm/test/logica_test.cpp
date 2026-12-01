@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "../fuente.h"
+#include "../iconos.h"
 #include "../logica.h"
 using namespace charm;
 
@@ -27,6 +28,19 @@ int main() {
   CHECK(!jsonTexto("{\"otro\":\"x\"}", "reply", s));
   CHECK(!jsonTexto("{\"reply\":\"sin cerrar", "reply", s));
   CHECK(jsonTexto("{\"error\":\"La oficina no tiene una secretaría\"}", "error", s) && s.find("secretaría") != std::string::npos);
+
+  // números y puntos
+  int n1 = 0; CHECK(jsonEntero("{\"ancho\":22,\"alto\": 30}", "ancho", n1) && n1 == 22);
+  CHECK(jsonEntero("{\"ancho\":22,\"alto\": 30}", "alto", n1) && n1 == 30);
+  CHECK(!jsonEntero("{\"ancho\":\"22\"}", "ancho", n1) && !jsonEntero("{}", "ancho", n1));
+  std::vector<uint8_t> hb; CHECK(hexABytes("ff00A5", hb) && hb.size() == 3 && hb[0] == 255 && hb[2] == 0xA5);
+  CHECK(!hexABytes("f", hb) && !hexABytes("zz", hb));
+  uint8_t bm[4] = {0x80, 0x40, 0x00, 0x40}; // 10 × 2: filas de 2 bytes
+  CHECK(puntoNegro(bm, 10, 0, 0) && !puntoNegro(bm, 10, 1, 0) && puntoNegro(bm, 10, 9, 0) && !puntoNegro(bm, 10, 0, 1) && puntoNegro(bm, 10, 9, 1));
+  // íconos: cada uno tiene algo dibujado y entra en 16 × 16
+  int mic = 0, rec = 0, esp = 0;
+  for (int i = 0; i < 16; i++) { mic += __builtin_popcount(ICONO_MIC[i]); rec += __builtin_popcount(ICONO_REC[i]); esp += __builtin_popcount(ICONO_ESPERA[i]); }
+  CHECK(mic > 30 && rec > 100 && esp > 50);
 
   // WAV
   uint8_t h[44]; cabeceraWav(h, 32000);

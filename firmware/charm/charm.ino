@@ -23,6 +23,7 @@
 #include "user_config.h"
 
 #include "fuente.h"
+#include "iconos.h"
 #include "logica.h"
 
 using namespace charm;
@@ -66,6 +67,12 @@ static void cargar() {
 }
 
 // ---------------- pantalla ----------------
+enum Icono { SIN_ICONO, ICONO_ESPERANDO, ICONO_GRABANDO, ICONO_PENSANDO };
+static std::vector<uint8_t> caraBits;                  // la cara de la secretaría, en blanco y negro (la sube la interfaz de la oficina)
+static int caraAncho = 0, caraAlto = 0;
+static const int ICONO_LADO = 16;
+static const int COLS_TITULO = (200 - 2 * 4 - ICONO_LADO - 4) / (GLIFO_ANCHO * 2);  // el título deja sitio al ícono, arriba a la derecha
+
 static void pixelNegro(int x, int y) {
   if (x >= 0 && y >= 0 && x < EPD_WIDTH && y < EPD_HEIGHT) epd->EPD_DrawColorPixel(x, y, COLOR_NEGRO);
 }
@@ -74,11 +81,33 @@ static void texto(const std::u32string& t, int x, int y, int escala) {
   for (size_t i = 0; i < t.size(); i++) dibujarGlifo(t[i], x + (int)i * GLIFO_ANCHO * escala, y, escala, pixelNegro);
 }
 
-/* Una pantalla completa: título arriba, hasta 8 líneas de cuerpo y un pie chico. Refresca todo el panel (~2-3 s). */
-static void pantalla(const std::string& titulo, const std::vector<std::u32string>& cuerpo, const std::string& pie) {
+static void dibujarIcono(Icono i, int x, int y) {
+  const uint16_t* f = i == ICONO_ESPERANDO ? ICONO_MIC : i == ICONO_GRABANDO ? ICONO_REC : i == ICONO_PENSANDO ? ICONO_ESPERA : nullptr;
+  if (!f) return;
+  for (int fila = 0; fila < 16; fila++)
+    for (int col = 0; col < 16; col++)
+      if ((f[fila] >> (15 - col)) & 1) pixelNegro(x + col, y + fila);
+}
+
+/* La cara, lo más grande que entre (entera) en el hueco entre el título y el pie, centrada. */
+static void dibujarCara() {
+  const int k = std::min(166 / caraAlto, (200 - 2 * MARGEN) / caraAncho);
+  if (k < 1) return;
+  const int x0 = (EPD_WIDTH - caraAncho * k) / 2, y0 = ALTO_LINEA + 3 + (166 - caraAlto * k) / 2;
+  for (int y = 0; y < caraAlto; y++)
+    for (int x = 0; x < caraAncho; x++)
+      if (puntoNegro(caraBits.data(), caraAncho, x, y))
+        for (int dy = 0; dy < k; dy++) for (int dx = 0; dx < k; dx++) pixelNegro(x0 + x * k + dx, y0 + y * k + dy);
+}
+
+/* Una pantalla completa: título arriba (con su ícono de estado a la derecha), hasta 8 líneas de cuerpo o la cara, y un pie chico.
+   Refresca todo el panel (~2-3 s). */
+static void pantalla(const std::string& titulo, const std::vector<std::u32string>& cuerpo, const std::string& pie, Icono icono = SIN_ICONO, bool conCara = false) {
   epd->EPD_Init();
   epd->EPD_Clear();
-  auto tt = paginar(decodificar(titulo), COLS, 1);
+  dibujarIcono(icono, EPD_WIDTH - MARGEN - ICONO_LADO, 1);
+  if (conCara && caraAncho > 0) dibujarCara();
+  auto tt = paginar(decodificar(titulo), icono == SIN_ICONO ? COLS : COLS_TITULO, 1);
   if (!tt[0].empty()) texto(tt[0][0], MARGEN, 0, ESCALA);
   for (int x = MARGEN; x < EPD_WIDTH - MARGEN; x++) { pixelNegro(x, ALTO_LINEA - 1); pixelNegro(x, ALTO_LINEA); }
   for (size_t i = 0; i < cuerpo.size() && (int)i < LINEAS_CUERPO; i++) texto(cuerpo[i], MARGEN, ALTO_LINEA + 4 + (int)i * ALTO_LINEA, ESCALA);
@@ -87,9 +116,15 @@ static void pantalla(const std::string& titulo, const std::vector<std::u32string
   epd->EPD_Display();
 }
 
-static void pantallaTexto(const std::string& titulo, const std::string& cuerpo, const std::string& pie) {
+static void pantallaTexto(const std::string& titulo, const std::string& cuerpo, const std::string& pie, Icono icono = SIN_ICONO) {
   auto p = paginar(decodificar(cuerpo), COLS, LINEAS_CUERPO);
-  pantalla(titulo, p[0], pie);
+  pantalla(titulo, p[0], pie, icono);
+}
+
+/* La cara y nada más (sin texto en el cuerpo): esperando y pensando. Si todavía no hay cara, la pantalla de texto de siempre. */
+static void pantallaCara(const std::string& titulo, const std::string& textoSinCara, const std::string& pie, Icono icono) {
+  if (caraAncho > 0) pantalla(titulo, {}, pie, icono, true);
+  else pantallaTexto(titulo, textoSinCara, pie, icono);
 }
 
 // ---------------- red ----------------
@@ -131,6 +166,14 @@ static bool conectarWifi(int ms) {
   WiFi.begin(cfg.ssid.c_str(), cfg.clave.c_str());
   for (int t = 0; t < ms && WiFi.status() != WL_CONNECTED; t += 250) delay(250);
   return WiFi.status() == WL_CONNECTED;
+}
+
+/* La cara que subió la interfaz de la oficina: {ancho, alto, bits}. Si no hay (o no se entiende), el charm sigue con texto. */
+static void cargarCara() {
+  Resp r = http(false, cfg.base, "/api/charm/cara", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
+  int w = 0, h = 0; std::string hex; std::vector<uint8_t> b;
+  if (r.status == 200 && jsonEntero(r.cuerpo, "ancho", w) && jsonEntero(r.cuerpo, "alto", h) && jsonTexto(r.cuerpo, "bits", hex) && w > 0 && h > 0 && w <= 64 && h <= 64
+      && hexABytes(hex, b) && (int)b.size() == ((w + 7) / 8) * h) { caraBits = b; caraAncho = w; caraAlto = h; }
 }
 
 /* El mensaje que se le muestra a la persona según lo que contestó la oficina. */
@@ -224,12 +267,14 @@ static void mostrarPagina(size_t i) {
 }
 
 static void reposo(const std::string& aviso = "") {
-  pantallaTexto(secretaria.empty() ? "Charm" : secretaria, aviso.empty() ? "Apreta BOOT\ny hablale" : aviso, "BOOT: hablar");
+  const std::string nombre = secretaria.empty() ? "Charm" : secretaria;
+  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale", "BOOT: hablar", ICONO_ESPERANDO);
+  else pantallaTexto(nombre, aviso, "BOOT: hablar", ICONO_ESPERANDO);
 }
 
 static void hablar() {
   while (botonBoot.abajo()) delay(10);  // soltar el botón con el que se empezó
-  pantallaTexto("Escuchando", "Hablá ahora.\n\nBOOT para\nterminar", "hasta 60 s");
+  pantallaTexto("Escuchando", "Hablá ahora.\n\nBOOT para\nterminar", "hasta 60 s", ICONO_GRABANDO);
   const size_t maxMuestras = (size_t)MAX_SEGUNDOS * FRECUENCIA;
   int16_t* mono = (int16_t*)(wav + 44);
   static int16_t estereo[TANDA_PARES * 2];
@@ -243,7 +288,7 @@ static void hablar() {
   while (botonBoot.abajo()) delay(10);
   if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) { reposo("Muy corto.\nProba de nuevo"); return; }
   cabeceraWav(wav, (uint32_t)(n * 2), FRECUENCIA, 1);
-  pantallaTexto("Pensando", "Un momento...", "");
+  pantallaCara("Pensando", "Un momento...", "un momento...", ICONO_PENSANDO);
   std::string ruta = "/api/charm/voz?sesion=" + cfg.sesion;
   Resp r = http(true, cfg.base, ruta, cfg.token.c_str(), "audio/wav", wav, 44 + n * 2, ESPERA_RESPUESTA_MS);
   std::string entendido, reply;
@@ -289,7 +334,7 @@ void setup() {
   if (!conectarWifi(20000)) { pantallaTexto("Sin wifi", "No pude conectar\na " + cfg.ssid + ".\n\nBOOT: reintentar", "BOOT 5 s al encender: configurar"); }
   else {
     Resp r = http(false, cfg.base, "/api/charm/estado", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
-    if (r.status == 200) { jsonTexto(r.cuerpo, "secretaria", secretaria); reposo(secretaria.empty() ? "La oficina no tiene\nsecretaria que\natienda" : ""); }
+    if (r.status == 200) { jsonTexto(r.cuerpo, "secretaria", secretaria); cargarCara(); reposo(secretaria.empty() ? "La oficina no tiene\nsecretaria que\natienda" : ""); }
     else pantallaTexto("Ups", motivo(r), "BOOT: reintentar");
   }
 }

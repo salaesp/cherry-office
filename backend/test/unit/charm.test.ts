@@ -9,7 +9,9 @@ const cuerpo = (o: object) => Buffer.from(JSON.stringify(o))
 
 function armar(over: Partial<DepsCharm> = {}) {
   const chats: unknown[] = []
+  let cara: Record<string, unknown> | undefined
   const deps: DepsCharm = {
+    cara: { leer: () => cara, guardar: (c) => { cara = c } },
     transcribir: async () => 'qué tengo hoy',
     secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
     chat: async (c) => { chats.push(c); return { status: 200, json: Buffer.from(JSON.stringify({ reply: 'Tenés dos cosas.' })) } },
@@ -39,7 +41,7 @@ describe('charm', () => {
 
   test('voz: también acepta el WAV tal cual, con la sesión en la dirección', async () => {
     const { chats } = armar()
-    const charm = new Charm({ transcribir: async (w) => (w.toString('ascii', 0, 4) === 'RIFF' ? 'hola' : 'mal'), secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
+    const charm = new Charm({ cara: { leer: () => undefined, guardar: () => {} }, transcribir: async (w) => (w.toString('ascii', 0, 4) === 'RIFF' ? 'hola' : 'mal'), secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
       chat: async (c) => { chats.push(c); return { status: 200, json: Buffer.from('{"reply":"ok"}') } } })
     const r = await charm.handle('POST', '/api/charm/voz', { sesion: SESION }, Buffer.from('RIFF....WAVEdatos'))
     expect(JSON.parse(r!.json.toString())).toEqual({ texto: 'hola', reply: 'ok' })
@@ -64,6 +66,19 @@ describe('charm', () => {
     expect(await sinAudio.llamar('POST', '/api/charm/voz', { wav, sesion: SESION })).toEqual({ status: 422, j: { error: 'No se entendió nada en el audio.' } })
     const falla = armar({ chat: async () => ({ status: 500, json: Buffer.from('{"error":"se cayó"}') }) })
     expect(await falla.llamar('POST', '/api/charm/voz', { wav, sesion: SESION })).toEqual({ status: 500, j: { error: 'se cayó' } })
+  })
+
+  test('cara: la sube la interfaz, la lee el charm; se valida el tamaño y los puntos', async () => {
+    const { llamar } = armar()
+    expect((await llamar('GET', '/api/charm/cara'))!.status).toBe(404)
+    // 10 × 2: filas de 2 bytes → 4 bytes → 8 caracteres hexadecimales
+    expect(await llamar('PUT', '/api/charm/cara', { ancho: 10, alto: 2, bits: 'FF00AA55' })).toEqual({ status: 200, j: { ok: true } })
+    expect(await llamar('GET', '/api/charm/cara')).toEqual({ status: 200, j: { ancho: 10, alto: 2, bits: 'ff00aa55'.toLowerCase() } })
+    for (const mala of [{ ancho: 10, alto: 2, bits: 'FF00' }, { ancho: 10, alto: 2, bits: 'xyz12345' }, { ancho: 0, alto: 2, bits: '' }, { ancho: 65, alto: 1, bits: 'ff'.repeat(9) }, { ancho: 1.5, alto: 1, bits: 'ff' }, { alto: 2, bits: 'ff' }]) {
+      expect((await llamar('PUT', '/api/charm/cara', mala))!.status, JSON.stringify(mala)).toBe(400)
+    }
+    expect((await llamar('GET', '/api/charm/cara'))!.j.bits).toBe('ff00aa55') // lo inválido no pisó la cara guardada
+    expect((await llamar('POST', '/api/charm/cara', {}))!.status).toBe(405)
   })
 
   test('métodos y rutas que no existen', async () => {
