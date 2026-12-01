@@ -1,6 +1,6 @@
 /* Elenco para el boceto en estilo "pixel a mano". */
 // BASE2: la chica grande de la referencia (camisa amarilla abierta sobre top blanco, calza negra, urbanas oscuras).
-window.BASE2 = { piel: '#f0c09a', pelo: { t: 'cola', c: '#965f3e' }, ojos: '#2f7a6a', arriba: { t: 'abierta', c: '#f8c848', in: '#ecebe4' }, abajo: { t: 'calza', c: '#42403f' }, calzado: { t: 'urbanas', c: '#3a3434', s: '#f0c040' }, acc: ['reloj'] };
+window.BASE2 = { piel: '#f0c09a', pelo: { t: 'cola', c: '#965f3e' }, ojos: '#3c4a2c', arriba: { t: 'abierta', c: '#f8c848', in: '#ecebe4' }, abajo: { t: 'calza', c: '#42403f' }, calzado: { t: 'urbanas', c: '#4a3226', s: '#efe4c8' }, acc: ['reloj'] };
 // VARIANTES2: las seis de la referencia, en el mismo orden.
 const _rem = { arriba: { t: 'remera', c: '#f8c848' }, abajo: { t: 'jean', c: '#a8c4e0' }, calzado: { t: 'zapatillas', c: '#a0683c', c2: '#f2efe6', s: '#f2efe6' } };
 window.VARIANTES2 = [

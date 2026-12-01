@@ -26,10 +26,10 @@
     // Como la referencia: sombra fuerte que tira al marrón en colores cálidos (amarillo -> marrón) y al azul en los
     // fríos; luz cálida; contorno casi negro e igual para todo (apenas teñido).
     let [h, s, l] = rgb2hsl(...toRGB(hex));
-    const gris = s < .1; if (gris) { h = 330; s = Math.max(s, .06); }
+    const gris = s < .1; if (gris) { h = 20; s = Math.max(s, .06); }
     const sk = piel(h, s), calido = h < 80 || h >= 300;
     const caida = l < .3 ? .07 : Math.max(.09, Math.min(sk ? .12 : .18, l * .42));
-    const hD = gris ? 330 : calido ? hacia(h, 12, sk ? 8 : 20) : hacia(h, 232, 12);
+    const hD = gris ? 18 : calido ? hacia(h, 12, sk ? 8 : 20) : hacia(h, 232, 12);
     const sD = gris ? s * 1.3 : s * (sk ? .8 : calido ? .62 : .85);
     const luz = l < .3 ? .12 : .09;
     const r = {
@@ -37,8 +37,11 @@
       H: hsl2hex(hacia(h, 50, 6), Math.min(1, s * 1.05), Math.min(.93, l + luz)),
       M: hex,
       D: hsl2hex(hD, sD, l - caida),
-      X: hsl2hex(hacia(hD, calido ? 0 : 245, 8), sD * .9, Math.max(l < .3 ? .1 : .07, l - caida * 1.75)),
-      O: mixHex(hsl2hex(h, Math.min(.4, s * .6), .1), '#1c1420', .65),
+      X: hsl2hex(sk ? hacia(h, 20, 6) : hacia(hD, calido ? 0 : 245, 8), sD * (sk ? .55 : .9), Math.max(l < .3 ? .1 : .07, l - caida * 1.75)),
+      // contorno: el tono más oscuro del material (marrón en pelo, rojizo en piel, ocre en la camisa, azul en el jean);
+      // casi negro solo para lo que ya es oscuro
+      O: gris || l < .3 ? mixHex(hsl2hex(h, Math.min(.3, s * .6), .1), '#1c1418', .5)
+        : hsl2hex(sk ? 12 : hacia(hD, calido ? 15 : 235, 15), Math.min(.65, sD * 1.1 + .1), sk ? .24 : Math.max(.13, Math.min(.2, l * .28))),
     };
     return (RAMPAS[hex] = r);
   }
@@ -101,7 +104,7 @@
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
         const j = (y + dy) * W + x + dx, q = this.at(x + dx, y + dy);
         if (q < 0 || q === id || this.gr[j] === this.gr[i] || this.z[j] < this.z[i]) continue;
-        lin[i] = rampa(this.col[i]).O; break;
+        lin[i] = rampa(this.col[i]).X; break;
       }
     }
     for (const [x, y, c] of this.det) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const i = y * W + x;
@@ -133,16 +136,16 @@
     const sk = sp.piel, hc = sp.pelo.c, top = sp.arriba, bot = sp.abajo, sho = sp.calzado;
     const tT = top.t, bT = tT === 'vestido' ? 'vestido' : bot.t;
     const up = alto, G = 85 + alto;
-    const yKn = 68, yC = 57 - up, yHp = 43 - up, yW = 37 - up, yS = 26 - up, hy = 4 - up, N = n => hy + n;
+    const yKn = 68, yC = 57 - up, yHp = 43 - up, yW = 37 - up, yS = 26 - up, hy = 6 - up, N = n => hy + n;
     const L = cx - (fem ? 6 : 8) - an, R = cx + (fem ? 5 : 6) + an;   // bordes del torso (cerca / lejos)
     const aw = (fem ? 3 : 4) + (an > 1 ? 1 : 0);
     const SK = 1;
     // tonos
     const tLuz = (x, y, l, r) => r - l < 2 ? 0 : x === l ? 1 : x === r ? -1 : 0;
     const tLejos = (x, y, l, r) => x === l && r - l > 1 ? 0 : -1;
-    const tTela = (x, y, l, r) => r - l < 2 ? 0 : x === l ? 1 : (r - x < ((y * 5 + x) % 4 === 0 ? 2 : 1) ? -1 : 0);
+    const tTela = (x, y, l, r) => r - l < 2 ? 0 : x === l ? 1 : (r - x < 1 ? -1 : x - l <= 1 && r - l > 5 ? 1 : 0);
     const pl = (x0, y0, x1, y1, t) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let i = 0; i <= n; i++) b.d(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, t || 'D'); };
-    const sombraPiel = mixHex(rampa(sk).X, '#5a1e2e', .35);
+    const sombraPiel = rampa(sk).D;
     const ctx = { b, N, cx, hc, sk, yS, L, R, pelos: [], pl };
     const pel = estiloPelo(sp.pelo.t);
 
@@ -163,8 +166,8 @@
 
     /* -- piernas -- */
     const ancha = bT === 'pantalon' || bT === 'cargo' || bT === 'jogging';
-    const pN = [[yC, L, cx - 1], [yC + 3, L, cx - 1], [yKn, L + 1, cx - 2], [G - 5, L, L + 2]];          // cercana: se abre hacia atrás
-    const pF = [[yC, cx, R - 1], [yC + 3, cx, R - 1], [yKn, cx + 1, R - 2], [G - 7, cx + 1, cx + 3]];            // lejana: el pie queda más arriba
+    const pN = [[yC, L, cx - 1], [yC + 3, L, cx - 1], [yKn, L + 1, cx - 2], [G - 5, L - 2, L]];          // cercana: se abre hacia atrás
+    const pF = [[yC, cx, R - 1], [yC + 3, cx, R - 1], [yKn, cx + 1, R - 2], [yKn + 2, cx + 1, R - 2], [G - 7, cx + 3, cx + 5]];            // lejana: el pie queda más arriba
     function pierna(pts, lejos) {
       const fin = pts[pts.length - 1][0];
       b.pen(sk, { gr: SK, tono: lejos ? tLejos : tLuz }).perfil(pts);
@@ -177,10 +180,9 @@
         const [l, r] = interp(ens, hasta), [kl, kr] = interp(ens, yKn);
         if (bT === 'jean') b.pen(mixHex(bot.c, '#ffffff', .6), { gr: 71, tono: (x, y, a, c) => x === c ? -1 : 0 }).fila(hasta, l - 1, r + 1).fila(hasta - 1, l - 1, r + 1);
         if (bT === 'jogging') b.pen(bot.c, { gr: 71, tono: -1 }).fila(hasta, l, r);
-        if (bT === 'calza') { b.d(kr, yKn - 1, 'D'); b.d(kr - 1, yKn, 'D'); b.d(kl + 1, yKn + 1, lejos ? 'D' : 'M'); }
+        if (bT === 'calza') { pl(kl + 1, yKn, kr - 1, yKn + 1); }
         else if (bT !== 'short') {
-          pl(kl + 1, yKn - 1, kl + 2, yKn); pl(kr - 1, yKn + 1, kr - 2, yKn + 2); b.d(kr, yKn - 2, 'D');
-          if (bT === 'jean' || bT === 'pantalon') { const [al] = interp(ens, hasta - 4); pl(al + 1, hasta - 5, al + 2, hasta - 4); }
+          pl(kl + 1, yKn, kr - 1, yKn + 1); pl(kl + 2, yKn + 1, kr - 1, yKn + 2);
           if (bT === 'cargo') { const [ml, mr] = interp(ens, yKn - 4); b.pen(bot.c, { gr: 72, tono: (x, y) => y === yKn - 6 ? 1 : -1 }).rect(lejos ? mr - 2 : ml, yKn - 6, 3, 4); }
         } else { b.pen(bot.c, { gr: 71, tono: -1 }).fila(hasta, l, r); }
       }
@@ -237,12 +239,10 @@
       }
       if (tT === 'abierta') {
         // pliegues: sombra del borde de las solapas y trazos en diagonal que bajan de la axila y el cuello
-        for (let y = yS + 1; y <= yHem - 1; y++) { if ((y * 3) % 5 !== 0) b.d(cx - 3 - (y > yS + (yHem - yS) * .55 ? 1 : 0), y, 'D'); if ((y * 7) % 5 !== 1) b.d(cx + 3 + (y > yS + (yHem - yS) * .55 ? 1 : 0), y, 'D'); }
-        pl(L + 2, yS + 3, L + 3, yS + 5); pl(L + 1, yS + 8, L + 3, yS + 11); b.d(L + 2, yS + 12, 'X'); pl(L + 3, yS + 14, L + 2, yS + 16);
-        pl(cx - 4, yS + 6, cx - 5, yS + 8); b.d(cx - 5, yS + 3, 'D');
-        pl(R - 1, yS + 3, R - 1, yS + 5); pl(R, yS + 10, R - 1, yS + 12); b.d(R - 1, yS + 15, 'D');
-        pl(L - 1, yHem - 1, L + 1, yHem); pl(cx - 5, yHem - 3, cx - 4, yHem - 1); pl(R, yHem - 2, R + 1, yHem - 1);
-        b.d(L + 1, yS + 1, 'H'); b.d(L + 2, yS + 1, 'B'); b.d(cx - 5, yS + 10, 'H'); b.d(R - 2, yS + 7, 'H');
+        for (let y = yS + 1; y <= yHem - 1; y++) { const k = y > yS + (yHem - yS) * .55 ? 1 : 0; b.d(cx + 3 + k, y, 'D'); b.d(cx + 4 + k, y, 'D'); }
+        // cuña de pliegue bajo la axila y en la cintura (2 px de ancho), luz continua del lado cercano
+        pl(L + 2, yS + 8, L + 3, yS + 13); pl(L + 3, yS + 8, L + 4, yS + 12); pl(cx - 4, yHem - 4, cx - 4, yHem - 1);
+        pl(R - 1, yS + 2, R - 1, yHem); 
       }
       if (tT === 'saco') { for (let y = yS; y < yS + 8; y++) b.d(cx - 3 + Math.floor((y - yS) / 2.5), y, 'D'); b.d(cx + 1, yW + 2, '#d8c27a'); pl(L + 1, yS + 4, L + 2, yS + 7); pl(R - 1, yS + 9, R - 1, yS + 11);
         if (top.corbata) b.pen(top.corbata, { gr: 53, tono: (x, y, l, r) => x === r ? -1 : 0 }).perfil([[yS, cx, cx + 1], [yS + 2, cx, cx + 1], [yS + 8, cx - 1, cx + 1], [yS + 9, cx, cx]]); }
@@ -262,11 +262,11 @@
       if (tT === 'buzo' || tT === 'sweater') { const [l, r] = interp(torso, yHem); b.pen(top.c, { gr: 56, tono: (x, y, a, c) => x === c ? -2 : -1 }).fila(yHem, l, r); }
       if (tT === 'sweater') { esc.perfil([[yS, cx - 1, cx + 2], [yS + 1, cx, cx + 1]]); for (let x = cx - 3; x <= cx + 3; x += 2) b.d(x, yS + 5, 'H'); }
       // pliegues: parche bajo el pecho, trazos desde las axilas y la cintura, V en el borde de abajo
-      if (fem && tT !== 'buzo' && tT !== 'sweater') { pl(cx - 3, yS + 7, cx + 2, yS + 7); pl(cx - 2, yS + 8, cx + 1, yS + 8); b.d(cx + 3, yS + 8, 'X'); b.d(cx - 4, yS + 4, 'H'); b.d(cx - 3, yS + 4, 'H'); b.d(cx - 2, yS + 5, 'H'); }
+      if (fem && tT !== 'buzo' && tT !== 'sweater') { pl(cx - 2, yS + 7, cx + 3, yS + 7); pl(cx - 1, yS + 8, cx + 3, yS + 8); }
       else pl(cx - 2, yS + 7, cx + 1, yS + 7);
-      pl(L + 1, yS + 3, L + 2, yS + 5); pl(R - 1, yS + 3, R - 2, yS + 6);
-      if (yHem > yW + 1) { pl(L + 1, yW, L + 3, yW); pl(R - 3, yW + 1, R - 1, yW + 1); b.d(R - 1, yW - 2, 'D'); }
-      if (yHem > yW + 3) { pl(cx - 2, yHem - 2, cx - 1, yHem - 1); pl(cx + 3, yHem - 1, cx + 4, yHem - 2); }
+      pl(R - 1, yS + 2, R - 1, yS + 8); pl(R - 2, yS + 3, R - 2, yS + 6);
+      if (yHem > yW + 1) { pl(R - 3, yW + 1, R - 1, yW + 1); }
+      if (yHem > yW + 3) { pl(cx + 2, yHem - 2, cx + 3, yHem - 1); }
       if (tT === 'vestido') { for (let j = yHp + 2; j < yHem; j++) { b.d(cx - 2 - Math.floor((j - yHp) / 4), j, 'D'); b.d(cx + 3 + Math.floor((j - yHp) / 4), j, (j % 3) ? 'D' : 'X'); } pl(L, yW, R, yW, 'X'); }
     }
     if (tT === 'crop') b.d(cx - 1, yW + 2, rampa(sk).D); // ombligo
@@ -285,12 +285,12 @@
     {
       const aL = L - 1 - aw;
       const sup = [[yS + 1, L - 2, L + 1], [yS + 3, aL, L], [yS + 11, aL, L - 1]];
-      const ant = [[yS + 11, aL, L - 1], [yS + 19, aL + 1, L]];
+      const ant = [[yS + 11, aL, L - 1], [yS + 19, aL - 1, L - 2]];
       const todo = sup.concat(ant.slice(1));
       b.pen(sk, { gr: SK, tono: tLuz }).perfil(todo);
-      const fy = yS + 20, fl = aL, fr = L + 1;
-      b.pen(sk, { gr: SK, tono: (x, y, l, r) => x === r ? -1 : 0 }).perfil([[fy, fl + 1, fr - 1], [fy + 1, fl, fr], [fy + 4, fl, fr], [fy + 5, fl + 1, fr - 1]]);
-      b.d(fl + 1, fy + 3, 'D'); b.d(fl + 2, fy + 3, 'D'); b.d(fr - 1, fy + 1, 'D'); b.d(fr - 1, fy + 2, 'D'); b.d(fl + 1, fy + 1, 'H');
+      const fy = yS + 20, fl = aL - 1, fr = aL + 1;
+      b.pen(sk, { gr: SK, tono: (x, y, l, r) => x === r ? -1 : x === l ? 1 : 0 }).perfil([[fy, fl, fr + 1], [fy + 2, fl, fr], [fy + 3, fl + 1, fr]]);
+      b.d(fr + 1, fy, 'D'); b.d(fr, fy + 1, 'D');
       if (mangaHasta) {
         const hasta = yS + mangaHasta, ext = corta ? 1 : 0;
         const pts = todo.filter(p => p[0] < hasta).concat([[hasta, ...interp(todo, hasta)]]);
@@ -299,46 +299,55 @@
         if (corta && tT !== 'vestido') b.pen(tT === 'abierta' ? top.c : tT === 'remera' || tT === 'crop' ? '#f2efe6' : (top.c2 || '#f2efe6'), { gr: 50, tono: (x, y, a, c) => x === c ? -1 : tT === 'abierta' ? 1 : 0 }).fila(hasta, l - ext, r);
         if (tT === 'camisa' || tT === 'saco') b.pen(tT === 'saco' ? (top.in || '#f2efe6') : top.c, { gr: 50, tono: (x, y, a, c) => x === c ? -1 : 1 }).fila(hasta, l - 1, r);
         if (['buzo', 'sweater', 'campera'].includes(tT)) b.pen(top.c, { gr: 50, tono: (x, y, a, c) => x === c ? -2 : -1 }).fila(hasta, l, r).fila(hasta - 1, l, r);
-        pl(l, yS + 3, l + 1, yS + 4); if (hasta > yS + 8) { pl(r, yS + 9, r - 1, yS + 11); b.d(l + 1, yS + 10, 'D'); }
+        if (hasta > yS + 8) pl(r - 1, yS + 3, r - 1, hasta - 1);
       }
       const [wl, wr] = interp(todo, yS + 19);
       if (tiene('reloj')) { b.pen('#2e2b30', { gr: SK, tono: 0 }).fila(yS + 19, wl, wr); b.d(wl + 1, yS + 19, '#d8d2c0'); }
       if (tiene('pulsera')) b.pen(sp.accCol || '#e8b23a', { gr: SK, tono: (x, y, a, c) => x === a ? 1 : 0 }).fila(yS + 19, wl, wr);
     }
 
-    /* -- cuello y cabeza -- */
-    b.pen(sk, { gr: SK, tono: -1 }).rect(cx - 2, N(18), 4, yS - N(18) + 1);
-    for (let y = N(20); y <= yS; y++) for (let x = cx - 2; x <= cx + 1; x++) b.d(x, y, y <= N(21) ? sombraPiel : 'D');
-    const cab = [[N(0), cx - 3, cx + 3], [N(1), cx - 5, cx + 5], [N(2), cx - 6, cx + 6], [N(3), cx - 7, cx + 7], [N(13), cx - 7, cx + 7], [N(14), cx - 6, cx + 7], [N(15), cx - 5, cx + 6], [N(16), cx - 4, cx + 6], [N(17), cx - 3, cx + 5], [N(18), cx - 2, cx + 4], [N(19), cx - 1, cx + 2]];
+    /* -- cuello y cabeza --
+       Cabeza chica y triangular: cráneo de 13 de ancho (cx-6..cx+6), N(0) arriba, mentón angosto en N(17).
+       La cara se ve de cx-1 a cx+6; detrás queda la cortina de pelo. */
+    b.pen(sk, { gr: SK, tono: -1 }).rect(cx - 1, N(15), 4, yS - N(15) + 1);
+    for (let y = N(18); y <= yS; y++) for (let x = cx - 1; x <= cx + 2; x++) b.d(x, y, y <= N(19) ? sombraPiel : 'D');
+    const cab = [[N(0), cx - 3, cx + 2], [N(1), cx - 5, cx + 4], [N(2), cx - 6, cx + 5], [N(3), cx - 6, cx + 6], [N(11), cx - 6, cx + 6], [N(12), cx - 5, cx + 6], [N(13), cx - 4, cx + 5], [N(14), cx - 3, cx + 5], [N(15), cx - 2, cx + 4], [N(16), cx - 1, cx + 3], [N(17), cx + 1, cx + 2]];
     const cabP = b.pen(sk, { gr: SK, tono: 0 }); cabP.perfil(cab); ctx.cab = cabP.id;
     // sombra rosada: borde de la mandíbula de atrás y debajo del mentón
-    for (let n = 14; n <= 19; n++) { const [l] = interp(cab, N(n)); b.d(l, N(n), 'D'); }
-    b.d(cx + 3, N(19), 'D'); b.d(cx + 4, N(18), 'D');
-    if (tiene('barba')) { const bb = b.pen(hc, { gr: 90, solo: [cabP.id], tono: (x, y) => y === N(19) ? -1 : 0 }); bb.perfil([[N(10), cx - 4, cx - 3], [N(14), cx - 4, cx - 2]]); bb.perfil([[N(15), cx - 3, cx + 7], [N(19), cx - 3, cx + 7]]); }
-    if (tiene('barba') || tiene('bigote')) b.pen(hc, { gr: 90, tono: 0 }).fila(N(15), cx + 1, cx + 5);
-    if (tiene('barba')) { b.d(cx + 2, N(16), sk); b.d(cx + 3, N(16), sk); }
+    for (let n = 12; n <= 17; n++) { const [l] = interp(cab, N(n)); b.d(l, N(n), 'D'); }
+    b.d(cx + 3, N(17), 'D'); b.d(cx + 4, N(16), 'D');
+    if (tiene('barba')) { const bb = b.pen(hc, { gr: 90, solo: [cabP.id], tono: (x, y) => y === N(17) ? -1 : 0 }); bb.perfil([[N(8), cx - 2, cx - 1], [N(12), cx - 2, cx]]); bb.perfil([[N(13), cx - 3, cx + 6], [N(17), cx - 1, cx + 3]]); }
+    if (tiene('barba') || tiene('bigote')) b.pen(hc, { gr: 90, tono: 0 }).fila(N(13), cx + 1, cx + 5);
+    if (tiene('barba')) { b.d(cx + 3, N(14), sk); b.d(cx + 4, N(14), sk); }
+    for (let n = 6; n <= 16; n++) { const [, r] = interp(cab, N(n)); b.d(r, N(n), 'D'); if (n >= 11 && n <= 14) b.d(r - 1, N(n), 'D'); }
     // pelo de adelante
     pel.frente(ctx);
+    // sombra del flequillo sobre la frente: la primera fila de piel debajo del pelo
+    for (let x = cx - 2; x <= cx + 6; x++) for (let y = N(3); y < N(12); y++) { if (ctx.pelos.includes(b.at(x, y)) && b.at(x, y + 1) === cabP.id) { b.d(x, y + 1, 'D'); break; } }
     // donde el pelo toca la cara, el pelo se oscurece (no la piel)
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = y * W + x; if (!ctx.pelos.includes(b.id[i])) continue;
       const deb = b.id[i + W], lado = b.id[i + 1];
       if (deb === cabP.id) b.d(x, y, 'D'); else if (lado === cabP.id || b.id[i - 1] === cabP.id) b.d(x, y, 'D');
     }
-    if (pel.oreja) { b.pen(sk, { gr: SK, tono: (x, y, l, r) => x === l ? 0 : -1 }).perfil([[N(10), cx - 6, cx - 5], [N(13), cx - 6, cx - 5]]); b.d(cx - 5, N(11), 'D'); b.d(cx - 5, N(12), 'X'); }
-    if (tiene('aros')) { b.d(cx - 5, N(14), '#f0c84a'); b.pen('#f0c84a', { gr: 98, tono: 0 }).fila(N(14), cx - 5, cx - 5); }
-    // ojos: una columna de 2 pixeles de color, bien separados, a media altura de la cabeza
-    const ojo = sp.ojos || '#2c3e3a', ey = N(11);
-    for (const x of [cx - 1, cx + 4]) { b.d(x, ey, ojo); b.d(x, ey + 1, ojo); }
-    if (pel.cejas) { b.d(cx - 1, ey - 2, rampa(hc).D); b.d(cx + 4, ey - 2, rampa(hc).D); b.d(cx + 5, ey - 2, rampa(hc).D); }
-    if (sp.boca) { b.d(cx + 2, ey + 5, 'D'); b.d(cx + 3, ey + 5, 'D'); }
-    if (lumin(sk) < 110) { b.d(cx - 1, ey, mixHex(ojo, '#ffffff', .55)); b.d(cx + 4, ey, mixHex(ojo, '#ffffff', .55)); }
+    if (pel.oreja) { b.pen(sk, { gr: SK, tono: (x, y, l, r) => x === l ? 0 : -1 }).perfil([[N(8), cx - 4, cx - 3], [N(11), cx - 4, cx - 3]]); b.d(cx - 3, N(9), 'D'); b.d(cx - 3, N(10), 'X'); }
+    if (tiene('aros')) { b.d(cx - 3, N(12), '#f0c84a'); b.pen('#f0c84a', { gr: 98, tono: 0 }).fila(N(12), cx - 3, cx - 3); }
+    // ojos: 2x2 justo debajo del flequillo, la fila de arriba más oscura (párpado)
+    const ojo = sp.ojos || '#3c4a2c', ey = N(9), par = mixHex(ojo, '#141018', .6), bri = mixHex(ojo, '#ffffff', .7), pup = mixHex(ojo, '#141018', .3), OJ = [cx - 1, cx + 4];
+    // cercano: párpado de 3 + pestaña, iris con pupila y brillo, fila de abajo más angosta
+    b.d(cx - 3, ey - 1, par); for (let x = cx - 2; x <= cx; x++) b.d(x, ey, par);
+    b.d(cx - 2, ey + 1, ojo); b.d(cx - 1, ey + 1, pup); b.d(cx, ey + 1, bri); b.d(cx - 1, ey + 2, ojo); b.d(cx, ey + 2, ojo);
+    // lejano: 2x2 pegado al borde de la cara
+    b.d(cx + 4, ey, par); b.d(cx + 5, ey, par); b.d(cx + 4, ey + 1, ojo); b.d(cx + 5, ey + 1, pup);
+    { const ce = rampa(hc).X; for (let x = cx - 3; x <= cx; x++) b.d(x, ey - 2, ce); b.d(cx + 4, ey - 2, ce); b.d(cx + 5, ey - 2, ce); }
+    b.d(cx + 3, ey + 3, 'D');                                   // nariz
+    { const bo = mixHex(rampa(sk).X, '#b0404a', .45); b.d(cx + 2, ey + 5, bo); b.d(cx + 3, ey + 5, bo); }   // boca
     if (tiene('lentes')) { const lc = sp.lentesCol || '#2a2426';
-      for (const ex of [cx - 1, cx + 4]) { for (let x = ex - 1; x <= ex + 1; x++) b.d(x, ey - 1, lc); b.d(ex - 1, ey, lc); b.d(ex + 1, ey, lc); b.d(ex - 1, ey + 1, 'D'); b.d(ex + 1, ey + 1, 'D'); }
-      b.d(cx + 1, ey - 1, lc); b.d(cx + 2, ey - 1, lc); for (let x = cx - 5; x <= cx - 3; x++) b.d(x, ey - 1, lc); }
-    if (tiene('gorra')) { const c = sp.accCol || '#c8453a'; b.pen(c, { gr: 92, tono: (x, y, l, r) => x === r ? -1 : (y === N(-2) || x === l) ? 1 : 0 }).perfil([[N(-2), cx - 4, cx + 3], [N(0), cx - 7, cx + 6], [N(6), cx - 8, cx + 7]]);
-      b.pen(c, { gr: 93, tono: (x, y) => y === N(7) ? -2 : -1 }).fila(N(6), cx + 3, cx + 10).fila(N(7), cx + 2, cx + 11); b.d(cx - 1, N(-1), 'B'); pl(cx - 1, N(-2), cx + 1, N(5), 'D'); }
-    if (tiene('auriculares')) { const c = sp.accCol || '#3a3a44'; b.pen('#2e2b30', { gr: 94, tono: 0 }).perfil([[N(-2), cx - 5, cx + 3], [N(-1), cx - 8, cx - 5]]).perfil([[N(0), cx - 9, cx - 8], [N(8), cx - 9, cx - 8]]); b.pen(c, { gr: 95, tono: (x, y, l, r) => x === l ? 1 : x === r ? -1 : 0 }).perfil([[N(9), cx - 9, cx - 5], [N(14), cx - 9, cx - 5]]); }
+      for (const ex of OJ) { for (let x = ex - 1; x <= ex + 2; x++) b.d(x, ey - 1, lc); b.d(ex - 1, ey, lc); b.d(ex + 2, ey, lc); b.d(ex - 1, ey + 1, 'D'); b.d(ex + 2, ey + 1, 'D'); }
+      for (let x = cx - 3; x <= cx - 2; x++) b.d(x, ey - 1, lc); }
+    if (tiene('gorra')) { const c = sp.accCol || '#c8453a'; b.pen(c, { gr: 92, tono: (x, y, l, r) => x === r ? -1 : (y === N(-2) || x === l) ? 1 : 0 }).perfil([[N(-2), cx - 4, cx + 3], [N(0), cx - 7, cx + 6], [N(5), cx - 8, cx + 7]]);
+      b.pen(c, { gr: 93, tono: (x, y) => y === N(6) ? -2 : -1 }).fila(N(5), cx + 3, cx + 10).fila(N(6), cx + 2, cx + 11); b.d(cx - 1, N(-1), 'B'); pl(cx - 1, N(-2), cx + 1, N(4), 'D'); }
+    if (tiene('auriculares')) { const c = sp.accCol || '#3a3a44'; b.pen('#2e2b30', { gr: 94, tono: 0 }).perfil([[N(-2), cx - 4, cx + 3], [N(-1), cx - 7, cx - 4]]).perfil([[N(0), cx - 8, cx - 7], [N(6), cx - 8, cx - 7]]); b.pen(c, { gr: 95, tono: (x, y, l, r) => x === l ? 1 : x === r ? -1 : 0 }).perfil([[N(7), cx - 7, cx - 3], [N(12), cx - 7, cx - 3]]); }
     return { buf: b, G, cx };
   }
 
@@ -351,25 +360,30 @@
   /* ---------- peinados ----------
      Cabeza: N(0) arriba del cráneo, N(19) el mentón. La cara va de cx-3 a cx+5 (ojos en cx-1 y cx+4, filas 11-12).
      El pelo pone el volumen arriba y atrás; nunca a los costados de la cara. */
+    // banda de luz curva cerca de la coronilla (con brillo), sombra larga atrás y abajo
+  const BANDA = { '-1': [-4, 2, -2, 0], '0': [-6, 1, -4, -3], '1': [-7, -3], '2': [-7, -5] };
   const tonoPelo = ({ N, cx }, bajo) => (x, y) => {
-    const dx = (x + .5 - (cx - .5)) / 8.5, dy = (y + .5 - N(8)) / 9.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx) * 180 / Math.PI;
-    if (r > .66 && r < .92 && a > -170 && a < -92) return (r > .73 && r < .86 && a > -152 && a < -112) ? 2 : 1;
-    if (y > N(bajo || 13)) return -1;
+    if (y > N(bajo || 12)) return -1;
+    const k = BANDA[y - N(0)], dx = x - cx;
+    if (k) { if (k.length > 2 && dx >= k[2] && dx <= k[3]) return 2; if (dx >= k[0] && dx <= k[1]) return 1; }
+    if (dx <= -6 && y > N(4)) return -1;
+    if (dx >= 3 && y > N(1) && y < N(5)) return -1;
     return 0;
   };
   // gorro: el pelo sobre el cráneo. linea(x) = primera fila de cara en la zona de la cara; atras/frente = última fila a cada lado
   function gorro(ctx, o) {
     const { b, N, cx, hc } = ctx, vol = o.vol || 0;
     const p = b.pen(o.col || hc, { gr: 91, tono: o.plano ? (x, y) => 0 : tonoPelo(ctx, o.bajo) }); ctx.pelos.push(p.id);
-    const pf = [[N(-1 - vol), cx - 3, cx + 1], [N(0 - vol), cx - 5, cx + 3], [N(1), cx - 7, cx + 5], [N(2), cx - 8, cx + 6], [N(3), cx - 8, cx + 6], [N(4), cx - 8, cx + 7], [N(16), cx - 8, cx + 7], [N(21), cx - 7, cx + 7]];
-    for (let n = -1 - vol; n <= 21; n++) {
+    // casquete que sigue el cráneo: 1 px por fuera de la cabeza, arriba en arco bajo
+    const pf = [[N(-2 - vol), cx - 2, cx + 1], [N(-1 - vol), cx - 5, cx + 4], [N(0 - vol), cx - 6, cx + 5], [N(1), cx - 7, cx + 6], [N(2), cx - 7, cx + 7], [N(12), cx - 7, cx + 7], [N(17), cx - 6, cx + 6], [N(21), cx - 6, cx + 6]];
+    for (let n = -2 - vol; n <= 21; n++) {
       const y = N(n), [l, r] = interp(pf, y);
-      for (let x = l; x <= r; x++) { const lim = x <= cx - 5 ? o.atras : x >= cx + 6 ? o.frente - (x === cx + 6 && o.frente > 10 ? 3 : 0) : o.linea(x) - 1; if (n <= lim) p.px(x, y, l, r); }
+      for (let x = l; x <= r; x++) { const dx = x - cx, lim = dx <= -5 ? o.atras : dx >= 7 ? o.frente : dx === 6 ? Math.min(o.frente, o.linea(x) - 1) : o.linea(x) - 1; if (n <= lim) p.px(x, y, l, r); }
     }
     return p;
   }
   // flequillo de costado: un mechón que baja en diagonal hacia adelante y deja frente libre atrás
-  const lado = x => ({ '-3': 8, '-2': 7, '-1': 7, '0': 7, '1': 8, '2': 8, '3': 9, '4': 9, '5': 10 })[x] || 8;
+  const lado = x => ({ '-4': 14, '-3': 9, '-2': 5, '-1': 5, '0': 6, '1': 7, '2': 6, '3': 7, '4': 8, '5': 8, '6': 10 })[x] || 8;
   // plantilla: filas de caracteres (M medio, H luz, B brillo, D sombra, X sombra fuerte, . vacío)
   function plantilla(ctx, x0, y0, o, filas) {
     const T = { M: 0, H: 1, B: 2, D: -1, X: -2 }, m = {}, p = ctx.b.pen((o && o.col) || ctx.hc, { gr: (o && o.gr) || 91, tono: (x, y) => m[x + ',' + y] || 0 });
@@ -379,43 +393,59 @@
   }
   // mechón largo con el borde de afuera ondulado (escalones cada 2-3 filas) y puntas al final
   function mechonLargo(ctx, xIn, ancho, y0, y1, dir, o) {
-    const { b, hc } = ctx, ond = [0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0], p = b.pen(hc, { gr: (o && o.gr) || 91, tono: (x, y, l, r) => { const fuera = dir < 0 ? x === l : x === r, dentro = dir < 0 ? x === r : x === l; return y > y1 - 3 ? -1 : dentro ? -1 : fuera && (y - y0) % 5 === 1 ? 1 : 0; } });
+    const { b, hc } = ctx, ond = [0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0], p = b.pen(hc, { gr: (o && o.gr) || 91, tono: (x, y, l, r) => { const fuera = dir < 0 ? x === l : x === r, dentro = dir < 0 ? x === r : x === l; return y > y1 - 3 ? -1 : dentro ? -1 : fuera && (y - y0) % 6 < 3 ? 1 : 0; } });
     ctx.pelos.push(p.id);
     for (let y = y0; y <= y1; y++) { const k = y - y0, w = ancho + ond[k % ond.length] - (y > y1 - 2 ? 1 : 0); const a = dir < 0 ? xIn - w + 1 : xIn, c = dir < 0 ? xIn : xIn + w - 1; p.fila(y, a, c); }
     // puntas
     const xs = dir < 0 ? [xIn - ancho + 1, xIn - 1] : [xIn + 1, xIn + ancho - 1]; xs.forEach((x, i) => p.px(x, y1 + 1 + i % 2));
-    for (let y = y0 + 2; y < y1; y += 4) b.d(dir < 0 ? xIn - 1 : xIn + 1, y, 'D');
+    
     return p;
   }
-  function mechones(ctx, lst) { lst.forEach(([x0, y0, x1, y1]) => ctx.pl(ctx.cx + x0, ctx.N(y0), ctx.cx + x1, ctx.N(y1))); }
-  const MECH_LADO = [[-1, 1, 1, 4], [2, 3, 4, 6], [5, 3, 6, 5], [-3, 2, -4, 4], [-5, 5, -6, 8], [-6, 10, -6, 12], [0, 5, 1, 6]];
+  function mechones(ctx, lst) {
+    lst.forEach(([x0, y0, x1, y1]) => { const { cx, N, b } = ctx, A = [cx + x0, N(y0)], B = [cx + x1, N(y1)];
+      ctx.pl(A[0], A[1], B[0], B[1]);
+      const s = x1 >= x0 ? -1 : 1, n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      for (let i = 0; i <= Math.min(n, 3); i++) b.d(Math.round(A[0] + (B[0] - A[0]) * i / n) + s, Math.round(A[1] + (B[1] - A[1]) * i / n), 'H'); });
+  }
+  // raya en cx+1: mechones que bajan curvando hacia afuera, hacia la cara y hacia la nuca
+  const MECH_LADO = [[-1, 0, 4, 5], [-3, 1, -6, 6], [-5, 7, -5, 11]];
   function estiloPelo(t) {
     const E = {
       cola: {
-        // la cola nace detrás, a la altura de la oreja, y cae en un rulo grande hasta el hombro
-        atras(ctx) { const { N, cx } = ctx; plantilla(ctx, cx - 14, N(9), { gr: 89 }, [
-          '....MMMM',
-          '..MMHHMM',
-          '.MHHBHMM',
-          '.HBHMMMD',
-          'MHHMMDXD',
-          'MHMMDXD.',
-          'MMMDXD..',
-          'MMDXDM..',
-          '.MDDMMH.',
-          '.DMMMHM.',
-          '..DMMMHM',
-          '...DMMMM',
-          '....DDMD',
-          '......DD']); },
-        frente(ctx) { const { b, N, cx, pl } = ctx; gorro(ctx, { atras: 17, frente: 14, linea: x => lado(x - cx) });
-          mechones(ctx, MECH_LADO); b.d(cx - 6, N(14), 'D'); b.d(cx + 7, N(10), 'D'); },
+        // la cola nace arriba y atrás en la coronilla y cae en S angosta hasta detrás del hombro
+        atras(ctx) { const { N, cx } = ctx; plantilla(ctx, cx - 14, N(-1), { gr: 89 }, [
+          '......HHMMD..',
+          '.....HBHMMD..',
+          '....HBHMMDD..',
+          '...HBHMMDD...',
+          '..HBHMMDD....',
+          '.HHMMMDD.....',
+          '.HMMMDDX.....',
+          'HHMMDDX......',
+          'HMMDMMD......',
+          'MMDHMMD......',
+          'MMDHHMD......',
+          '.DMDHMMD.....',
+          '.DMDHMMD.....',
+          '..DMDHMD.....',
+          '..DMMHMD.....',
+          '...DMHMD.....',
+          '...DMHMD.....',
+          '..DMHMD......',
+          '..DMMD.......',
+          '.DMD.........',
+          '.DD..........']); },
+        frente(ctx) { const { b, N, cx, pl } = ctx; gorro(ctx, { atras: 13, frente: 9, linea: x => lado(x - cx) });
+          // gomita de la cola
+          b.d(cx - 7, N(1), 'X'); b.d(cx - 7, N(2), 'X');
+          mechones(ctx, MECH_LADO); },
       },
       suelto: {
-        atras(ctx) { const { b, N, cx, hc } = ctx; const p = b.pen(hc, { gr: 91, tono: (x, y, l, r) => x === l ? 0 : -1 }); ctx.pelos.push(p.id); p.perfil([[N(6), cx - 9, cx + 7], [N(14), cx - 9, cx + 8], [N(23), cx - 9, cx + 8]]);
-          mechonLargo(ctx, cx - 8, 2, N(12), N(25), -1); },
-        frente(ctx) { const { b, N, cx, pl } = ctx; gorro(ctx, { atras: 16, frente: 15, linea: x => lado(x - cx) });
-          mechonLargo(ctx, cx - 5, 3, N(14), N(25), -1); mechonLargo(ctx, cx + 6, 2, N(13), N(20), 1);
+        atras(ctx) { const { b, N, cx, hc } = ctx; const p = b.pen(hc, { gr: 91, tono: (x, y, l, r) => x === l ? 0 : x - l < 3 && y < N(14) ? 0 : -1 }); ctx.pelos.push(p.id);
+          p.perfil([[N(3), cx - 8, cx + 6], [N(12), cx - 9, cx + 6], [N(17), cx - 10, cx - 1], [N(21), cx - 10, cx - 4]]);
+          mechonLargo(ctx, cx - 8, 3, N(14), N(22), -1); mechonLargo(ctx, cx - 6, 2, N(16), N(22), 1); },
+        frente(ctx) { const { b, N, cx, pl } = ctx; gorro(ctx, { atras: 17, frente: 13, linea: x => lado(x - cx) });
+          mechonLargo(ctx, cx - 5, 2, N(12), N(19), -1); mechonLargo(ctx, cx + 7, 2, N(10), N(15), 1);
           mechones(ctx, MECH_LADO); },
       },
       corto: { cejas: 1, oreja: 1, frente(ctx) { const { N, cx, pl, b } = ctx; gorro(ctx, { atras: 12, frente: 6, linea: x => x - cx > 2 ? 6 : 7, bajo: 10 }); pl(cx - 1, N(0), cx + 2, N(3)); pl(cx - 5, N(2), cx - 4, N(5)); b.d(cx + 4, N(5), 'D'); } },
