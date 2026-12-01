@@ -167,6 +167,18 @@ describe('charm (alcance limitado)', () => {
   })
 })
 
+describe('charm: el WAV tal cual', () => {
+  test('/api/charm/voz acepta audio/wav; en otra ruta sigue pidiendo JSON', async () => {
+    const { codigo } = disp.crearCodigo('charm')
+    const { token } = disp.canjear(codigo, 'Charm')
+    const wav = Buffer.from('RIFF....WAVEdatos')
+    const ok = await srv.manejar('POST', '/api/charm/voz?sesion=x', { ...H, authorization: `Bearer ${token}`, 'content-type': 'audio/wav' }, wav, '1.2.3.4')
+    expect(ok.status).toBe(200)
+    const otra = await srv.manejar('POST', '/api/charm/otra', { ...H, authorization: `Bearer ${token}`, 'content-type': 'audio/wav' }, wav, '1.2.3.4')
+    expect(otra.status).toBe(415)
+  })
+})
+
 describe('clave del panel', () => {
   test('administra dispositivos y lee el estado; no sirve para nada más', async () => {
     const adm = bearer('clave-del-panel')

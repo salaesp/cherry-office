@@ -114,7 +114,9 @@ export class ServidorDev {
         const o = cabeceras.origin
         if (!porToken && (!o || !this.origenes.has(o))) return json({ error: 'origen no permitido' }, 403)
         const ct = String(cabeceras['content-type'] ?? '')
-        if (!ct.includes('application/json') && !(cuerpo.length === 0 && metodo === 'DELETE')) {
+        // el charm manda el WAV tal cual (charm.ts); lo demás, JSON
+        const wavCharm = ruta === '/api/charm/voz' && ct.startsWith('audio/wav')
+        if (!ct.includes('application/json') && !wavCharm && !(cuerpo.length === 0 && metodo === 'DELETE')) {
           return json({ error: 'se espera JSON' }, 415)
         }
       }

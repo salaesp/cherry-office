@@ -35,4 +35,5 @@ import './citas-whatsapp.js' // [citas-whatsapp]
 import './secretaria-creadora.js' // [secretaria-creadora]
 import './rutas-skills.js' // [skills-propias]
 import './push.js' // [push]
+import './charm.js' // [charm]
 export {}

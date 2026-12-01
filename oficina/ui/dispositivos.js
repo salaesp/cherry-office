@@ -27,6 +27,7 @@ App.Dispositivos = (function () {
   }
 
   var TIPOS = { celular: 'Celular', navegador: 'Navegador', charm: 'Charm' };
+  var ICONOS = { celular: 'telefono', navegador: 'enchufe', charm: 'chispa' };
 
   function pintar(crear) {
     var vivo = true, lista = null, codigo = null, A = App.Ajustes;
@@ -63,6 +64,11 @@ App.Dispositivos = (function () {
     function bloqueCodigo() {
       if (!codigo || !codigo.r || Date.now() > codigo.hasta) return null;
       var r = codigo.r, qr = r.qr ? svg(r.qr) : null, celular = codigo.tipo === 'celular';
+      if (codigo.tipo === 'charm') return h('div.aj-qr', h('div.aj-qr-txt',
+        h('b', 'Código para el charm'),
+        h('p', 'Se lo escribís (o pegás) en la página de configuración del charm, junto con el wifi y la dirección de la oficina.'),
+        h('p', 'Vale 5 minutos y se usa una sola vez.'),
+        h('div.aj-url', h('code', r.codigo), h('button.btn.chico', { type: 'button', onclick: function () { copiar(r.codigo); } }, App.icono('copiar'), 'Copiar'))));
       return h('div.aj-qr',
         qr ? h('div.aj-qr-img.aj-qr-svg', qr) : null,
         h('div.aj-qr-txt',
@@ -73,7 +79,7 @@ App.Dispositivos = (function () {
     }
 
     function fila(d) {
-      return App.fila({ marca: d.tipo === 'celular' ? 'telefono' : 'enchufe', titulo: d.nombre, sub: (TIPOS[d.tipo] || d.tipo) + ' · último uso: ' + fecha(d.ultimoUso),
+      return App.fila({ marca: ICONOS[d.tipo] || 'enchufe', titulo: d.nombre, sub: (TIPOS[d.tipo] || d.tipo) + ' · último uso: ' + fecha(d.ultimoUso),
         mas: [{ texto: 'Revocar', icono: 'cerrar', nota: 'deja de entrar de inmediato', accion: function () {
           App.confirmar('¿Revocar «' + d.nombre + '»?', 'Deja de poder entrar a la oficina de inmediato. Para volver a usarlo hay que vincularlo de nuevo.', 'Revocar', true).then(function (si) {
             if (!si) return;
@@ -87,7 +93,8 @@ App.Dispositivos = (function () {
       App.vaciar(cont);
       var vincular = A.lista(null, [
         App.fila({ marca: 'telefono', titulo: 'Vincular el celular', sub: 'Con el QR de la app de Android', principal: A.boton('Mostrar QR', function () { pedir('celular'); }, true) }),
-        App.fila({ marca: 'enchufe', titulo: 'Abrir en otro navegador', sub: 'Un enlace o QR de un solo uso', principal: A.boton('Crear enlace', function () { pedir('navegador'); }) })],
+        App.fila({ marca: 'enchufe', titulo: 'Abrir en otro navegador', sub: 'Un enlace o QR de un solo uso', principal: A.boton('Crear enlace', function () { pedir('navegador'); }) }),
+        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un código de un solo uso para su configuración', principal: A.boton('Crear código', function () { pedir('charm'); }) })],
         'Cada dispositivo entra con su propio acceso, así que podés revocar uno sin cambiar nada en los demás.');
       App.add(cont, vincular, bloqueCodigo());
       if (!lista.length) App.add(cont, App.vacio('telefono', 'Todavía no hay dispositivos vinculados', 'Vinculá el celular o abrí la oficina en otro navegador con los botones de arriba.'));
