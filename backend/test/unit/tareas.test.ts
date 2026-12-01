@@ -3,14 +3,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, onTestFinished, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { createBackend, type Backend } from '../../src/backend.js'
 import { Config } from '../../src/config.js'
 import { ErrorAPI } from '../../src/errores.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { Ejecuciones, Programador, nombreCorrida, programadorDe } from '../../src/programador.js'
 import { Store } from '../../src/store.js'
-import { Programacion, ValidarTareas, type TareaProgramada } from '../../src/tareas.js'
+import { Programacion, ValidarTareas, esSoloSinNovedades, reglaSinNovedades, type TareaProgramada } from '../../src/tareas.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 
 const BA = 'America/Argentina/Buenos_Aires'
@@ -513,5 +513,150 @@ describe('Programador: reloj inyectable y revisar()', () => {
     prog.fijarReloj(() => new Date(p.getTime() + 1000))
     expect(await esperar(() => ejecs(b, carpeta, 'informe-diario').length >= 1, 15)).toBe(true)
     expect((await terminadas(b, carpeta, 'informe-diario', 1))[0]!.estado).toBe('ok')
+  })
+})
+
+// MARK: - sin novedades
+
+describe('Sin novedades: lógica pura', () => {
+  test('solo «Sin novedades», con comillas, negrita y punto opcionales', () => {
+    for (const s of ['Sin novedades', 'Sin novedades.', '**Sin novedades**', '**Sin novedades.**', '“Sin novedades”', '«Sin novedades».', '  sin novedades  \n']) {
+      expect(esSoloSinNovedades(s), s).toBe(true)
+    }
+    for (const s of ['Sin novedades en recetas, pero hay turno el martes', 'Sin novedades.\n\nHay turno el martes.', 'Sin avisos', 'Hay un turno nuevo.', '(sin respuesta)', '']) {
+      expect(esSoloSinNovedades(s), s).toBe(false)
+    }
+  })
+})
+
+describe('Programador: tareas sin novedades', () => {
+  const callada = 'RESPONDER: Sin novedades.'
+
+  async function preparar() {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    const carpeta = await oficina(b)
+    const prog = programadorDe(b.servicios)!
+    const avisos = vi.spyOn(b.servicios.avisos, 'emitir')
+    let terminadas = 0
+    prog.alTerminar(() => { terminadas++ })
+    const nueva = async (extra: Record<string, unknown> = {}) => {
+      const r = await llamar(b, 'POST', '/api/tareas', { agente: 'marce', nombre: 'Turnos', consigna: callada, dias: [1, 2, 3, 4, 5, 6, 7], hora: '08:00', zona: BA, ...extra })
+      expect(r.status, JSON.stringify(r.obj)).toBe(200)
+      return String(r.obj.tarea.id)
+    }
+    const tareaDe = (id: string) => b.oficinas.activa()!.oficina.tareas!.find((t) => t.id === id)!
+    const lista = (id: string) => programadorDe(b.servicios)!.ejecuciones.lista(carpeta, id)
+    /** Espera a que la corrida número `n` termine del todo (ganchos incluidos). */
+    const esperarFin = async (id: string, n: number) => {
+      expect(await esperar(() => lista(id).length >= n && !prog.estaCorriendo(carpeta, id), 15), 'la corrida termina').toBe(true)
+      return lista(id)[0]!
+    }
+    let reloj = Date.now() + 86_400_000
+    /** Adelanta el reloj al próximo horario de la tarea y deja que el programador la corra sola. */
+    const programada = async (id: string) => {
+      const n = lista(id).length + 1
+      const p = Programacion.proxima(tareaDe(id), new Date(reloj), prog.sistema)!
+      reloj = p.getTime() + 5000
+      prog.fijarReloj(() => new Date(reloj))
+      await prog.revisar()
+      return esperarFin(id, n)
+    }
+    const entregas = async () => (await llamar(b, 'GET', '/api/entregas')).obj.entregas as Record<string, any>[]
+    const ejecucionJSON = async (id: string) => (await llamar(b, 'GET', `/api/tareas/${id}/ejecuciones`)).obj.ejecuciones[0]
+    const sistemaDe = (n: number) => Sandbox.valor(sb.llamadas[n]!, '--append-system-prompt') ?? ''
+    return { sb, b, carpeta, prog, avisos, nueva, tareaDe, esperarFin, programada, entregas, ejecucionJSON, sistemaDe, terminadas: () => terminadas }
+  }
+
+  test('corrida automática: nada en la bandeja ni notificación; queda en el historial', async () => {
+    const x = await preparar()
+    const id = await x.nueva()
+    const e = await x.programada(id)
+    expect(e.estado).toBe('ok')
+    expect(e.resultado).toBe('Sin novedades.')
+    expect(await x.ejecucionJSON(id)).toMatchObject({ estado: 'ok', manual: false, resultado: 'Sin novedades.', sinNovedades: true })
+    expect(await x.entregas()).toEqual([])
+    expect((await llamar(x.b, 'GET', '/api/avisos')).obj.avisos).toEqual([])
+    expect(x.avisos).not.toHaveBeenCalled()
+    expect(x.terminadas()).toBe(1)
+    expect(x.sistemaDe(0)).toContain(reglaSinNovedades)
+  })
+
+  test('«Probar ahora» con la misma respuesta sí deja la entrega', async () => {
+    const x = await preparar()
+    const id = await x.nueva()
+    expect((await llamar(x.b, 'POST', `/api/tareas/${id}/correr`)).status).toBe(202)
+    await x.esperarFin(id, 1)
+    expect((await x.entregas()).map((e) => e.ref)).toEqual([id])
+    expect(x.avisos).toHaveBeenCalledTimes(1)
+    expect((await x.ejecucionJSON(id)).sinNovedades).toBe(false)
+  })
+
+  test('con algo más que contar deja la entrega y notifica', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ consigna: 'RESPONDER: Sin novedades en recetas, pero hay turno el martes.' })
+    await x.programada(id)
+    expect(x.b.servicios.entregas.lista(x.carpeta).map((e) => e.texto)).toEqual(['Sin novedades en recetas, pero hay turno el martes.'])
+    expect(x.avisos).toHaveBeenCalledTimes(1)
+    expect((await x.ejecucionJSON(id)).sinNovedades).toBe(false)
+  })
+
+  test('una corrida que falla avisa como siempre', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ consigna: 'ISERR' })
+    expect((await x.programada(id)).estado).toBe('error')
+    expect(x.avisos.mock.calls.map((c) => c[0].tipo)).toEqual(['error'])
+    expect((await x.ejecucionJSON(id)).sinNovedades).toBe(false)
+  })
+
+  test('una propuesta llega igual, sin la entrega final de la corrida', async () => {
+    const x = await preparar()
+    const crear = 'mcp__claude_ai_Google_Calendar__create_event'
+    expect((await llamar(x.b, 'PATCH', '/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crear] }] })).status).toBe(200)
+    x.sb.llamadasMCP('marce', [{ name: 'proponer_accion', arguments: { herramienta: crear, resumen: 'Agendar el turno', detalle: { summary: 'Turno' } } }])
+    const id = await x.nueva({ consigna: `MCP_LLAMAR ${callada}` })
+    expect((await x.programada(id)).resultado).toBe('Sin novedades.')
+    expect((await x.entregas()).map((e) => e.titulo)).toEqual(['Propuesta: Agendar el turno'])
+  })
+
+  test('una sola vez: queda hecha y en pausa sin entrega', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ dias: undefined, tipo: 'unica', fecha: '2099-03-10', hora: '09:00' })
+    x.prog.fijarReloj(() => new Date('2099-03-10T09:00:05-03:00'))
+    await x.prog.revisar()
+    await x.esperarFin(id, 1)
+    expect(typeof x.tareaDe(id).hecha).toBe('string')
+    expect(x.tareaDe(id).activa).toBe(false)
+    expect(await x.entregas()).toEqual([])
+  })
+
+  test('«la vez anterior» es la última con contenido, aunque después haya varias sin novedades', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ consigna: 'RESPONDER: Turno el martes con la cardióloga.' })
+    await x.programada(id)
+    expect((await llamar(x.b, 'PATCH', `/api/tareas/${id}`, { consigna: callada })).status).toBe(200)
+    // el cambio de consigna no mueve el horario: las siguientes corren solas
+    for (let i = 0; i < 7; i++) expect((await x.programada(id)).resultado).toBe('Sin novedades.')
+    const ultimo = x.sistemaDe(x.sb.llamadas.length - 1)
+    expect(ultimo).toContain('# La vez anterior')
+    expect(ultimo).toContain('Turno el martes con la cardióloga.')
+    expect((await x.entregas()).length).toBe(1)
+  })
+
+  test('flujos, secretaría y delegaciones programadas no cambian', async () => {
+    const x = await preparar()
+    const act = x.b.oficinas.activa()!
+    const def = act.oficina.agentes.find((a) => a.id === 'marce')!
+    for (const [i, id] of ['flujo:999:0:1', 'secretaria:999', 'delegar-999'].entries()) {
+      await x.prog.encargarLibre(act, def, { id, nombre: id, consigna: callada })
+      await x.esperarFin(id, 1)
+      expect(x.sistemaDe(i), id).not.toContain(reglaSinNovedades)
+    }
+    const delegada = await x.nueva({ id: 'delegar-1' })
+    await x.programada(delegada)
+    expect(x.sistemaDe(3)).not.toContain(reglaSinNovedades)
+    expect((await x.entregas()).map((e) => e.ref)).toContain('delegar-1')
+    expect((await x.ejecucionJSON(delegada)).sinNovedades).toBe(false)
   })
 })
