@@ -5,6 +5,11 @@ const toolUse = (name: string, input: Record<string, unknown>) =>
   JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } })
 
 describe('detalle de herramientas en el chat', () => {
+  test('StructuredOutput (--json-schema): se ve como el texto de su respuesta, no como herramienta', () => {
+    expect(parsearEvento(toolUse('StructuredOutput', { respuesta: 'Sin novedades', novedades: false, pendientes: false }))).toEqual([{ tipo: 'texto', contenido: 'Sin novedades' }])
+    expect(parsearEvento(toolUse('StructuredOutput', { otra: 1 }))).toEqual([])
+  })
+
   test('Bash: la descripción es el objetivo y el comando va en detalle', () => {
     const [e] = parsearEvento(toolUse('Bash', { command: 'ls -la archivos/ventas', description: 'Lista los archivos de ventas' }))
     expect(e).toEqual({ tipo: 'herramienta', nombre: 'Bash', objetivo: 'Lista los archivos de ventas', detalle: 'ls -la archivos/ventas' })

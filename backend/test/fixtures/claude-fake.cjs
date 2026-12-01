@@ -18,7 +18,19 @@ const p = (f) => path.join(D, f)
 const args = process.argv.slice(2)
 const dormirSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
-const salida = (s) => process.stdout.write(s + '\n')
+// --json-schema (las tareas comunes): como el claude real, el `result` bueno pasa a ser el JSON y viene `structured_output`
+// con la respuesta y los booleanos. Con NADA_PARA_AVISAR en el mensaje, novedades y pendientes van en false.
+let mensajeFake = ''
+const conEsquema = (s) => {
+  if (!args.includes('--json-schema')) return s
+  let o
+  try { o = JSON.parse(s) } catch { return s }
+  if (!o || o.type !== 'result' || o.is_error === true || typeof o.result !== 'string') return s
+  const nada = mensajeFake.includes('NADA_PARA_AVISAR')
+  const so = { respuesta: o.result, novedades: !nada, pendientes: false }
+  return JSON.stringify({ ...o, result: JSON.stringify(so), structured_output: so })
+}
+const salida = (s) => process.stdout.write(conEsquema(s) + '\n')
 
 async function main() {
   if (args[0] === 'auth') {
@@ -49,6 +61,9 @@ async function main() {
   fs.appendFileSync(p('cwd.log'), process.cwd() + '\n')
   const tiene = (flag) => args.includes(flag)
   const m = msg.normalize('NFC')
+  mensajeFake = m
+  // un Claude Code sin --json-schema (versión vieja): lo rechaza como opción desconocida
+  if (m.includes('CLAUDE_VIEJO') && tiene('--json-schema')) { process.stderr.write("error: unknown option '--json-schema'\n"); fin(); return 1 }
   // skills instaladas (el system/init del claude real las trae): el sondeo de /api/skills y los mensajes con SKILLS
   if (m.includes('SKILLS') || (m === 'Respondé solo: ok' && args[args.indexOf('--tools') + 1] === 'Skill')) salida(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's', skills: ['docx', 'pdf', 'xlsx'], mcp_servers: [{ name: 'context7', status: 'connected' }, { name: 'plugin:pw:playwright', status: 'pending' }, { name: 'claude.ai Gmail', status: 'connected', source: 'claudeai' }, { name: 'hq', status: 'connected' }] }))
 

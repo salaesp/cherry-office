@@ -688,7 +688,7 @@
     App.add(caja, cabLado({ titulo: TIT[lado] || '', sub: 'De ' + a.nombre, volver: volver }));
     if (lado === 'charlas') {
       var inp = h('input.campo', { placeholder: 'Buscar en sus charlas', value: ladoFiltro, 'aria-label': 'Buscar en sus charlas' });
-      var lista = h('div');
+      var lista = h('div.lat-todas');
       var llenar = function () { App.vaciar(lista).appendChild(App.Nav.todasLasCharlas(a.id, ladoFiltro.trim().toLowerCase())); };
       inp.addEventListener('input', function () { ladoFiltro = inp.value; llenar(); });
       llenar();
@@ -943,11 +943,11 @@
         refrescarVivo = { id: a.id, fn: function () {
           if (!vivoEl.isConnected) return;
           var abajo = cuerpo.scrollHeight - cuerpo.scrollTop - cuerpo.clientHeight < 80;
-          var nuevo = App.ChatRico.burbujaVivo(vivos[a.id], a.nombre);
-          /* los comandos que la persona desplegó siguen abiertos al refrescar */
-          var abiertos = Array.prototype.map.call(vivoEl.querySelectorAll('details.paso-detalle'), function (d) { return d.open; });
-          Array.prototype.forEach.call(nuevo.querySelectorAll('details.paso-detalle'), function (d, i) { if (abiertos[i]) d.open = true; });
-          vivoEl.replaceWith(nuevo); vivoEl = nuevo;
+          /* en el lugar: solo cambia lo nuevo (rearmarla entera hacía parpadear la charla mientras pensaba) */
+          if (!App.ChatRico.actualizarVivo(vivoEl, vivos[a.id])) {
+            var nuevo = App.ChatRico.burbujaVivo(vivos[a.id], a.nombre);
+            vivoEl.replaceWith(nuevo); vivoEl = nuevo;
+          }
           if (abajo) cuerpo.scrollTop = cuerpo.scrollHeight;
         } };
       }

@@ -976,6 +976,10 @@ button.adjunto:hover { background: var(--panel-2); }
 .relacionado > .lista-buscar { flex: none; }
 /* las charlas de las corridas de tareas: el reloj y el nombre de la tarea abajo; «Charlas» / «De tareas» arriba de la lista */
 .lc-filtros { display: flex; gap: 6px; padding: 8px 6px 2px; }
+/* «Ver todas» de Charlas: la lista con el mismo margen que el buscador de arriba (no pegada al borde) */
+.lat-todas { padding: 4px 12px 24px; }
+.lat-todas .lc-filtros { padding: 4px 0 0; }
+@media (max-width: 720px) { .lat-todas { padding-left: 16px; padding-right: 16px; } }
 
 /* pin de «¿dónde está?» sobre la oficina pixel */
 .pin-mapa { position: absolute; left: 0; top: 0; pointer-events: none; margin: -30px 0 0 -15px; z-index: calc(var(--z-oficina) + 1); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }

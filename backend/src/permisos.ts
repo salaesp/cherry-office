@@ -22,6 +22,9 @@ export type ContextoOficina = {
   dirsExtra: string[]
   /** URL del servidor MCP de la oficina; undefined = el chat corre sin consultas a colegas. */
   mcpUrl?: string
+  /** JSON Schema de la respuesta final (`--json-schema`): llega aparte, en `RespuestaChat.estructurada`. Lo usan las
+   *  tareas comunes para decir si hay algo para avisar. */
+  esquema?: object
   /** Texto para `--append-system-prompt`. */
   instrucciones?: string
   /** Herramientas MCP propias del agente; undefined equivale a `herramientasMCP`. */
@@ -602,6 +605,7 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
   const modelo = ctx.modelo ?? ctx.modeloAgente
   if (modelo !== undefined) a.push('--model', modelo)
   a.push(...ClaudeRunner.argsEsfuerzo(op.esfuerzo))
+  if (ctx.esquema !== undefined) a.push(ClaudeRunner.flagEsquema, JSON.stringify(ctx.esquema))
   return [...a, '--', p.mensaje]
 }
 

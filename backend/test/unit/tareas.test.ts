@@ -10,7 +10,7 @@ import { ErrorAPI } from '../../src/errores.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { Ejecuciones, Programador, nombreCorrida, programadorDe } from '../../src/programador.js'
 import { Store } from '../../src/store.js'
-import { Programacion, ValidarTareas, esSoloSinNovedades, reglaSinNovedades, type TareaProgramada } from '../../src/tareas.js'
+import { Programacion, ValidarTareas, hayQueAvisar, leerAviso, reglaSinNovedades, type TareaProgramada } from '../../src/tareas.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 
 const BA = 'America/Argentina/Buenos_Aires'
@@ -519,21 +519,20 @@ describe('Programador: reloj inyectable y revisar()', () => {
 // MARK: - sin novedades
 
 describe('Sin novedades: lógica pura', () => {
-  test('solo «Sin novedades», con comillas, negrita y punto opcionales', () => {
-    for (const s of ['Sin novedades', 'Sin novedades.', '**Sin novedades**', '**Sin novedades.**', '“Sin novedades”', '«Sin novedades».', '  sin novedades  \n',
-      'No hay novedades.', 'No hay novedades por ahora', 'Sin novedades por hoy.', 'Sin novedades, por ahora.', 'Ninguna novedad.',
-      'Nada nuevo.', 'No hubo novedades hoy', 'No hay ninguna novedad']) {
-      expect(esSoloSinNovedades(s), s).toBe(true)
-    }
-    for (const s of ['Sin novedades en recetas, pero hay turno el martes', 'Sin novedades.\n\nHay turno el martes.', 'Sin avisos', 'Hay un turno nuevo.', '(sin respuesta)', '',
-      'No hay novedades en recetas; el turno del martes se movió al jueves.', 'No hay novedades, salvo el turno del martes', 'Nada nuevo en la farmacia, pero llamó la doctora']) {
-      expect(esSoloSinNovedades(s), s).toBe(false)
+  test('se avisa salvo que el agente marque explícitamente que no hay novedades ni pendientes', () => {
+    expect(hayQueAvisar(leerAviso({ respuesta: 'Sin novedades', novedades: false, pendientes: false }))).toBe(false)
+    expect(hayQueAvisar(leerAviso({ respuesta: 'No hay novedades.', novedades: true, pendientes: false }))).toBe(true)
+    expect(hayQueAvisar(leerAviso({ respuesta: 'Sin novedades, pero confirmá el turno', novedades: false, pendientes: true }))).toBe(true)
+    // sin la forma esperada (otro motor, un Claude Code viejo): se avisa como siempre
+    for (const o of [undefined, null, 'Sin novedades', {}, { respuesta: 'x', novedades: 'no', pendientes: false }, { novedades: false, pendientes: false }]) {
+      expect(leerAviso(o), JSON.stringify(o)).toBeUndefined()
+      expect(hayQueAvisar(leerAviso(o))).toBe(true)
     }
   })
 })
 
 describe('Programador: tareas sin novedades', () => {
-  const callada = 'RESPONDER: Sin novedades.'
+  const callada = 'NADA_PARA_AVISAR RESPONDER: Sin novedades.'
 
   async function preparar() {
     const sb = new Sandbox()
@@ -584,6 +583,28 @@ describe('Programador: tareas sin novedades', () => {
     expect(x.avisos).not.toHaveBeenCalled()
     expect(x.terminadas()).toBe(1)
     expect(x.sistemaDe(0)).toContain(reglaSinNovedades)
+    expect(JSON.parse(Sandbox.valor(x.sb.llamadas[0]!, '--json-schema')!).required).toEqual(['respuesta', 'novedades', 'pendientes'])
+    // en la charla queda la respuesta, no el JSON
+    expect(x.b.store.mensajes(e.sid).filter((m) => m.r === 'a').map((m) => m.t)).toEqual(['Sin novedades.'])
+  })
+
+  test('decide la marca, no la frase: «Sin novedades» marcado con novedades sí avisa', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ consigna: 'RESPONDER: Sin novedades.' })
+    await x.programada(id)
+    expect(x.b.servicios.entregas.lista(x.carpeta).map((e) => e.texto)).toEqual(['Sin novedades.'])
+    expect(x.avisos).toHaveBeenCalledTimes(1)
+  })
+
+  test('un Claude Code sin --json-schema: reintenta sin él y avisa como siempre', async () => {
+    const x = await preparar()
+    const id = await x.nueva({ consigna: 'CLAUDE_VIEJO NADA_PARA_AVISAR RESPONDER: Sin novedades.' })
+    const e = await x.programada(id)
+    expect(e.estado).toBe('ok')
+    expect(x.sb.llamadas.length).toBe(2)
+    expect(Sandbox.valor(x.sb.llamadas[1]!, '--json-schema')).toBeUndefined()
+    expect(x.b.servicios.entregas.lista(x.carpeta).map((e) => e.texto)).toEqual(['Sin novedades.'])
+    expect((await x.ejecucionJSON(id)).sinNovedades).toBe(false)
   })
 
   test('«Probar ahora» con la misma respuesta sí deja la entrega', async () => {
@@ -598,9 +619,9 @@ describe('Programador: tareas sin novedades', () => {
 
   test('con algo más que contar deja la entrega y notifica', async () => {
     const x = await preparar()
-    const id = await x.nueva({ consigna: 'RESPONDER: Sin novedades en recetas, pero hay turno el martes.' })
+    const id = await x.nueva({ consigna: 'RESPONDER: Hay turno el martes.' })
     await x.programada(id)
-    expect(x.b.servicios.entregas.lista(x.carpeta).map((e) => e.texto)).toEqual(['Sin novedades en recetas, pero hay turno el martes.'])
+    expect(x.b.servicios.entregas.lista(x.carpeta).map((e) => e.texto)).toEqual(['Hay turno el martes.'])
     expect(x.avisos).toHaveBeenCalledTimes(1)
     expect((await x.ejecucionJSON(id)).sinNovedades).toBe(false)
   })
@@ -655,6 +676,7 @@ describe('Programador: tareas sin novedades', () => {
       await x.prog.encargarLibre(act, def, { id, nombre: id, consigna: callada })
       await x.esperarFin(id, 1)
       expect(x.sistemaDe(i), id).not.toContain(reglaSinNovedades)
+      expect(Sandbox.valor(x.sb.llamadas[i]!, '--json-schema'), id).toBeUndefined()
     }
     const delegada = await x.nueva({ id: 'delegar-1' })
     await x.programada(delegada)

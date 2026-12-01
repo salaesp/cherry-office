@@ -24,7 +24,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, esSoloSinNovedades, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -57,11 +57,14 @@ export type Ejecucion = {
   costo?: number
   /** «Probar ahora»: no cuenta como la corrida programada de ese día. */
   manual: boolean
+  /** Lo que marcó el agente en su respuesta estructurada (`novedades || pendientes`); undefined = no lo dijo (corridas
+   *  viejas, encargos, flujos, otro motor): se avisa como siempre. */
+  avisar?: boolean
 }
 
-/** Una tarea común que corrió sola, salió bien y respondió solo «Sin novedades»: no deja entrega ni notifica. */
-function terminoSinNovedades(e: Ejecucion, ok: boolean, texto: string): boolean {
-  return ok && !e.manual && Programador.esComun(e.tarea) && esSoloSinNovedades(texto)
+/** Una tarea común que corrió sola, salió bien y marcó que no hay novedades ni pendientes: no deja entrega ni notifica. */
+function terminoSinNovedades(e: Ejecucion, ok: boolean, avisar: boolean | undefined): boolean {
+  return ok && !e.manual && Programador.esComun(e.tarea) && avisar === false
 }
 
 /** Una corrida en corto, para las listas (las últimas de cada tarea): cómo salió, cuándo, su charla y el comienzo de lo que
@@ -75,14 +78,14 @@ export function ejecucionJSON(e: Ejecucion): Obj {
   return {
     id: e.id, tarea: e.tarea, agente: e.agente, programada: iso(e.programada), inicio: iso(e.inicio), estado: e.estado, sid: e.sid,
     resultado: e.resultado, manual: e.manual, fin: e.fin === undefined ? null : iso(e.fin), error: e.error ?? null, costo: e.costo ?? null,
-    sinNovedades: terminoSinNovedades(e, e.estado === 'ok', e.resultado),
+    sinNovedades: terminoSinNovedades(e, e.estado === 'ok', e.avisar),
   }
 }
 
 // MARK: - SQLite (tabla `ejecuciones`, con clave de oficina)
 
 export const maxResultado = 2000
-const columnas = 'id,oficina,tarea,agente,programada,inicio,fin,estado,sid,resultado,error,costo,manual'
+const columnas = 'id,oficina,tarea,agente,programada,inicio,fin,estado,sid,resultado,error,costo,manual,avisar'
 
 function deFila(f: Fila): Ejecucion {
   const e: Ejecucion = {
@@ -92,6 +95,7 @@ function deFila(f: Fila): Ejecucion {
   if (f.fin !== null && f.fin !== undefined) e.fin = num(f.fin)
   if (f.error !== null && f.error !== undefined) e.error = txt(f.error)
   if (f.costo !== null && f.costo !== undefined) e.costo = num(f.costo)
+  if (f.avisar !== null && f.avisar !== undefined) e.avisar = num(f.avisar) !== 0
   return e
 }
 
@@ -120,6 +124,10 @@ export class Ejecuciones {
     CREATE INDEX IF NOT EXISTS ejecuciones_tarea ON ejecuciones(oficina, tarea, id);
     CREATE INDEX IF NOT EXISTS ejecuciones_sid ON ejecuciones(sid);
     `)
+    // avisar llegó después: las bases viejas no la tienen
+    if (!this.db.query("SELECT name FROM pragma_table_info('ejecuciones')").some((f) => txt(f.name) === 'avisar')) {
+      this.db.exec('ALTER TABLE ejecuciones ADD COLUMN avisar INTEGER')
+    }
     this.db.run("UPDATE ejecuciones SET estado='error', error=?, fin=? WHERE estado='corriendo'",
       ['Interrumpida: la app se cerró mientras corría.', Date.now() / 1000])
   }
@@ -130,9 +138,9 @@ export class Ejecuciones {
     return num(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
   }
 
-  terminar(id: number, estado: string, resultado: string, error: string | undefined, costo: number | undefined) {
-    this.db.run('UPDATE ejecuciones SET estado=?, fin=?, resultado=?, error=?, costo=? WHERE id=?',
-      [estado, Date.now() / 1000, prefijo(resultado, maxResultado), error ?? null, costo ?? null, id])
+  terminar(id: number, estado: string, resultado: string, error: string | undefined, costo: number | undefined, avisar?: boolean) {
+    this.db.run('UPDATE ejecuciones SET estado=?, fin=?, resultado=?, error=?, costo=?, avisar=? WHERE id=?',
+      [estado, Date.now() / 1000, prefijo(resultado, maxResultado), error ?? null, costo ?? null, avisar === undefined ? null : avisar ? 1 : 0, id])
   }
 
   /** La corrida se frenó esperando permisos: guarda lo que respondió hasta ahora y el costo acumulado. */
@@ -645,11 +653,15 @@ export class Programador implements ProgramadorEntregas {
     // y habría que reescribir toda la historia). Arranca de cero, con lo que entregó la vez anterior para seguir desde ahí.
     // Va como mensaje de sistema (con la tarea, así lo retoma igual si se frena por permisos): en la charla queda solo la consigna.
     const previa = esUnica(t) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 30)
-      .find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '' && !esSoloSinNovedades(x.resultado))
-    const sistema = [t.sistema, Programador.esComun(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
+      .find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '' && x.avisar !== false)
+    const sistema = [t.sistema, this.conAviso(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
     const tc: TareaProgramada = sistema ? { ...t, sistema } : t
     await this.vuelta(ej, act, tc, def, actuar, { mensaje: mensajeTarea(t), activa: false, reglasExtra: [] })
   }
+
+  /** Tarea común con el motor Claude Code: su respuesta final viene estructurada (`--json-schema`) y dice si hay algo para
+   *  avisar. Otro motor no la tiene: ahí se avisa siempre. */
+  private conAviso(tarea: string): boolean { return Programador.esComun(tarea) && this.s.motor.id === 'claude-code' }
 
   /** Una vuelta de una corrida: la primera (la consigna, en una sesión nueva) o la que retoma la conversación después de
    *  que la persona respondió los permisos (`previo`). Si el agente quiso hacer algo que no tiene permitido (Bash, Edit,
@@ -662,6 +674,8 @@ export class Programador implements ProgramadorEntregas {
     // modelo, esfuerzo y ahorro propios de la tarea: pisan los del agente solo en esta corrida
     if (t.ia) aplicarEleccion(ctx, t.ia)
     if (t.sistema) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${t.sistema}` : t.sistema
+    // tarea común: la respuesta final viene estructurada, con las marcas de si hay algo para avisar
+    if (this.conAviso(ej.tarea)) ctx.esquema = esquemaAviso
     for (const r of v.reglasExtra) if (!(ctx.reglas ?? []).includes(r)) ctx.reglas = [...(ctx.reglas ?? []), r]
     // MCP también fuera del chat: token con el perfil del agente, que vive lo que dura la corrida
     const mcp = this.s.mcp?.()
@@ -671,7 +685,7 @@ export class Programador implements ProgramadorEntregas {
     const carpeta = act.carpeta, agente = def.id, sid = ej.sid, nombre = t.nombre
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
-    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[] }> => {
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[]; avisar?: boolean }> => {
       const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
@@ -679,9 +693,12 @@ export class Programador implements ProgramadorEntregas {
         const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, sid, extra: caja.observador(escritos.observador()) },
           (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
-        const guardado = res.texto === '' ? '(sin respuesta)' : res.texto
+        // con respuesta estructurada, `texto` es el JSON crudo: en la charla y la entrega va solo `respuesta`
+        const aviso = leerAviso(res.estructurada)
+        const texto = aviso ? aviso.respuesta.trim() : res.texto
+        const guardado = texto === '' ? '(sin respuesta)' : texto
         store.agregar(sid, 'a', guardado)
-        return { texto: guardado, denegados: res.denegados }
+        return aviso ? { texto: guardado, denegados: res.denegados, avisar: hayQueAvisar(aviso) } : { texto: guardado, denegados: res.denegados }
       } catch (e) {
         const m = e instanceof ClaudeError ? e.mensaje : 'No pude guardar la conversación.'
         try { store.agregar(sid, 'a', 'No pude responder: ' + m, true) } catch {}
@@ -704,9 +721,9 @@ export class Programador implements ProgramadorEntregas {
     }
     if (v.previo) { try { this.permisos.borrar(ej.id) } catch {} }
     try {
-      this.ejecuciones.terminar(ej.id, r.error === undefined ? 'ok' : 'error', r.texto, r.error, costo)
+      this.ejecuciones.terminar(ej.id, r.error === undefined ? 'ok' : 'error', r.texto, r.error, costo, r.avisar)
     } catch {}
-    const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.texto)
+    const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.avisar)
     this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${sinNovedades ? ' sin_novedades' : ''}`)
     // sin entrega no hay quien la dé por hecha: una de una sola vez se marca acá
     if (sinNovedades) this.marcarHecha(carpeta, t)
@@ -1290,8 +1307,8 @@ export function instalar(s: Servicios) {
   s.validaciones.push((o) => ValidarTareas.validar(o))
 
   // una tarea que falla deja un aviso «te necesita» (y la notificación nativa, vía el canal). Las que terminan bien dejan
-  // una entrega (la crea el programador), que la reemplaza en la bandeja; salvo una que corrió sola y respondió solo
-  // «Sin novedades».
+  // una entrega (la crea el programador), que la reemplaza en la bandeja; salvo una que corrió sola y marcó que no hay
+  // novedades ni pendientes.
   prog.alTerminar((e) => {
     if (e.estado === 'ok') return
     const of = s.oficinas.activa()?.oficina

@@ -49,6 +49,8 @@ export function parsearEvento(linea: string): EventoClaude[] {
         if (b.type === 'text') return [typeof b.text === 'string' && b.text !== '' ? { tipo: 'texto', contenido: b.text } : { tipo: 'texto' }]
         if (b.type !== 'tool_use' || typeof b.name !== 'string') return []
         const input = esObjeto(b.input) ? b.input : {}
+        // la respuesta estructurada (`--json-schema`) llega como herramienta: en vivo se ve su texto, como una respuesta más
+        if (b.name === 'StructuredOutput') return typeof input.respuesta === 'string' && input.respuesta !== '' ? [{ tipo: 'texto', contenido: input.respuesta }] : []
         const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: b.name === 'mcp__hq__api' ? objetivoAPI(input) : b.name === 'mcp__hq__comando' ? objetivoComando(input) : objetivo(input) }
         const det = detalle(b.name, input)
         if (det !== undefined) her.detalle = det

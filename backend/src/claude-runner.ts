@@ -289,6 +289,8 @@ export class ClaudeRunner {
   static readonly maxClaudePorDefecto = 8
   /** `--output-format stream-json --verbose`: un evento JSON por línea y el `result` al final. */
   static readonly formatoSalida = ['--output-format', 'stream-json', '--verbose']
+  /** Respuesta estructurada (`structured_output`). Un Claude Code viejo no la conoce: se reintenta sin ella. */
+  static readonly flagEsquema = '--json-schema'
   /** Para corridas sin agente: `dontAsk` y sin conectores de claude.ai. */
   static readonly sinConectores = ['--permission-mode', 'dontAsk', '--disallowedTools', 'mcp__claude_ai_*']
   /** Prompt de sistema de las corridas sin agente: reemplaza el de Claude Code (pensado para programar, con herramientas
@@ -446,26 +448,47 @@ export class ClaudeRunner {
   }
 
   /** Como `ejecutarChat`, y además lo que claude rechazó por falta de permiso (`permission_denials` de la salida JSON). */
-  async ejecutarChatDetalle(p: ParamsChat): Promise<{ texto: string; denegados: Denegacion[] }> {
+  async ejecutarChatDetalle(p: ParamsChat): Promise<{ texto: string; denegados: Denegacion[]; estructurada?: Obj }> {
     this.verificar(p.carpeta)
     const flag = p.activa ? '--resume' : '--session-id'
+    let sinEsquema = false
     const correr = async (f: '--resume' | '--session-id') => {
-      const res = await this.lanzar(p.armar({ agente: p.agente, mensaje: p.mensaje, sid: p.sid, flag: f }),
+      const a = p.armar({ agente: p.agente, mensaje: p.mensaje, sid: p.sid, flag: f })
+      const res = await this.lanzar(sinEsquema ? ClaudeRunner.sacarEsquema(a) : a,
         { timeout: this.config.timeout, cwd: p.carpeta, envExtra: p.envExtra ?? {}, alLinea: lector(p.obs), cancelacion: p.cancelacion })
       if (res.timedOut) throw new ClaudeError('timeout')
       if (this.cerrado) throw new ClaudeError('cerrando')
       return corrida(res)
     }
     let r = await correr(flag)
+    if (r.error !== undefined && ClaudeRunner.noConoceEsquema(r.error)) {
+      this.log.warn('claude no conoce --json-schema (versión vieja): sigue sin respuesta estructurada')
+      sinEsquema = true
+      r = await correr(flag)
+    }
     if (r.error?.includes('already in use')) r = await correr('--resume')
     else if (r.error !== undefined && flag === '--resume' && (r.error.includes('No conversation') || r.error.toLowerCase().includes('not found'))) {
       r = await correr('--session-id')
     }
     if (r.error !== undefined) throw ClaudeError.clasificar(r.error)
     const denegados = denegaciones(r.json)
+    const so = r.json?.structured_output
+    const estructurada = esObjeto(so) ? so : undefined
     const res = r.json?.result
-    if (typeof res === 'string' && res !== '') return { texto: res, denegados }
-    return { texto: r.json === undefined ? r.res.stdout.trim() : '', denegados }
+    const texto = typeof res === 'string' && res !== '' ? res : r.json === undefined ? r.res.stdout.trim() : ''
+    return estructurada ? { texto, denegados, estructurada } : { texto, denegados }
+  }
+
+  /** Error de un Claude Code que no tiene `--json-schema`. */
+  static noConoceEsquema(error: string): boolean {
+    return error.includes(ClaudeRunner.flagEsquema) && /unknown option|unrecognized|unknown argument/i.test(error)
+  }
+
+  /** Los mismos argumentos sin `--json-schema <esquema>` (antes del `--` del mensaje). */
+  static sacarEsquema(a: string[]): string[] {
+    const fin = a.indexOf('--')
+    const i = a.indexOf(ClaudeRunner.flagEsquema)
+    return i < 0 || (fin >= 0 && i > fin) ? a : [...a.slice(0, i), ...a.slice(i + 2)]
   }
 
   /** `/context` de una charla: el informe en markdown de Claude Code (modelo, total y uso por categoría). Es un comando
@@ -622,7 +645,8 @@ function sufijo(s: string, n: number): string {
   return l <= n ? s : [...new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(s)].slice(l - n).map((g) => g.segment).join('')
 }
 
-/** stdout completo como objeto JSON; si hay ruido antes, la última línea que lo sea. */
+/** stdout completo como objeto JSON; si no, la última línea `result` del stream (claude puede escribir eventos de
+ *  sistema después) o, si no hay, la última línea que sea un objeto. */
 export function parsearJSON(s: string): Obj | undefined {
   const obj = (t: string) => {
     try {
@@ -635,9 +659,12 @@ export function parsearJSON(s: string): Obj | undefined {
   const todo = obj(s)
   if (todo) return todo
   const lineas = s.split('\n').filter((l) => l !== '')
+  let ultimo: Obj | undefined
   for (let i = lineas.length - 1; i >= 0; i--) {
+    if (!lineas[i]!.includes('"result"')) { ultimo ??= obj(lineas[i]!); continue }
     const o = obj(lineas[i]!)
-    if (o) return o
+    if (o?.type === 'result') return o
+    ultimo ??= o
   }
-  return undefined
+  return ultimo
 }
