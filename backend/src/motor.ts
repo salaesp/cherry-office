@@ -43,7 +43,9 @@ export type PedidoChat = {
   cancelacion?: Cancelacion
 }
 
-export type RespuestaChat = { texto: string; denegados: Denegacion[] }
+/** `estructurada`: el `structured_output` si se pidió un esquema (`ctx.esquema`) y el motor lo devolvió; entonces `texto`
+ *  es ese mismo JSON en crudo. */
+export type RespuestaChat = { texto: string; denegados: Denegacion[]; estructurada?: Record<string, unknown> }
 
 /** Una corrida SIN agente y sin herramientas: borradores, síntesis, resúmenes. */
 export type OpcionesSinAgente = { timeout?: number; cwd?: string; modelo?: string; esfuerzo?: string; obs?: Observador }

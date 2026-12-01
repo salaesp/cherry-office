@@ -89,26 +89,39 @@ export const esMensual = (t: TareaProgramada) => t.fecha === undefined && t.dias
 
 // MARK: - sin novedades
 
-/** Lo que responde una tarea común que no tiene nada para contar. */
-export const sinNovedadesTarea = 'Sin novedades'
+/** Salida estructurada de toda tarea común (`claude --json-schema`): la respuesta y dos booleanos que dicen si hay algo
+ *  para avisar. Si los dos vienen en false, una corrida automática no deja entrega ni notificación. */
+export const esquemaAviso = {
+  type: 'object',
+  properties: {
+    respuesta: { type: 'string', description: 'Lo que le contás a la persona, como lo contarías en el chat.' },
+    novedades: { type: 'boolean', description: 'true si hay algo nuevo o distinto de la vez anterior que la persona debería saber, aunque sea poco.' },
+    pendientes: { type: 'boolean', description: 'true si la persona tiene que decidir, responder, aprobar o hacer algo.' },
+  },
+  required: ['respuesta', 'novedades', 'pendientes'],
+  additionalProperties: false,
+} as const
 
-/** Las formas de decir «no hay nada» que se aceptan: aunque se le pide «Sin novedades» tal cual, un agente a veces responde
- *  «No hay novedades.» o «Sin novedades por hoy». Frase corta y sola: con cualquier otra cosa ya hay qué contar. */
-const formaSinNovedades = new RegExp(
-  '^(?:(?:sin|no hay|ninguna|no tengo|no hubo)(?: ninguna)? novedad(?:es)?|nada nuevo|nada para (?:contar|reportar|avisar))' +
-  '(?:,? (?:por (?:ahora|hoy|el momento)|hoy|para (?:contar|reportar|avisar)|que (?:contar|reportar)))?$',
-)
+export type AvisoTarea = { respuesta: string; novedades: boolean; pendientes: boolean }
 
-/** Si la respuesta es **solo** «Sin novedades» o una forma equivalente (comillas, negrita y punto opcionales). */
-export const esSoloSinNovedades = (texto: string): boolean => {
-  const t = texto.trim().replace(/^[«"“*_\s]+|[»"”*_.!\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase()
-  return t.length <= 60 && formaSinNovedades.test(t)
+/** El `structured_output` de una corrida, si trae la forma de `esquemaAviso`; si no (otro motor, un Claude Code viejo,
+ *  algo raro), undefined: entonces se avisa como siempre. */
+export function leerAviso(o: unknown): AvisoTarea | undefined {
+  if (typeof o !== 'object' || o === null) return undefined
+  const x = o as Record<string, unknown>
+  if (typeof x.respuesta !== 'string' || typeof x.novedades !== 'boolean' || typeof x.pendientes !== 'boolean') return undefined
+  return { respuesta: x.respuesta, novedades: x.novedades, pendientes: x.pendientes }
 }
+
+/** Hay que avisar salvo que el agente haya dicho explícitamente que no hay novedades ni pendientes. */
+export const hayQueAvisar = (a: AvisoTarea | undefined): boolean => a === undefined || a.novedades || a.pendientes
 
 /** Instrucción de sistema que se suma a toda tarea común. */
 export const reglaSinNovedades =
-  `Si no hay nada para contarle a la persona ni nada para proponer, respondé solamente: ${sinNovedadesTarea}. ` +
-  'Así no le llega nada. Si hay algo, aunque sea poco, contalo normalmente.'
+  'Tu respuesta final va en formato estructurado: `respuesta` (lo que le contás a la persona) y dos marcas, `novedades` y ' +
+  '`pendientes`. Si no hay nada nuevo para contar ni nada que la persona tenga que hacer, poné las dos en false y en ' +
+  '`respuesta` un resumen corto (por ejemplo «Sin novedades»): así no le llega ningún aviso, queda solo en el historial. ' +
+  'Ante la duda, o si hay algo aunque sea poco, marcá true.'
 
 // Decodificación como Codable: tipos estrictos en lo que viene; opcionales ausentes (o null) = undefined.
 const falla = (): never => { throw new Error('formato inválido') }
