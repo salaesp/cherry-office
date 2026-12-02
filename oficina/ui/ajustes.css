@@ -118,6 +118,12 @@
 
 /* ---------------- WhatsApp ---------------- */
 .wa-buscar { width: 100%; height: 36px; margin-bottom: 8px; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
+.wa-trayendo { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.wa-giro { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--linea-fuerte); border-top-color: var(--ok); animation: wa-giro 1s linear infinite; flex: none; }
+@keyframes wa-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wa-giro { animation: none; } }
+.wa-anteriores-ok { color: var(--ok); }
+.wa-anteriores-mal { color: var(--peligro); }
 .wa-acciones { display: flex; gap: 4px; align-items: center; }
 .wa-acciones .btn.icono svg { width: 15px; height: 15px; }
 .wa-buscar:focus { background: var(--panel); border-color: var(--linea-fuerte); }

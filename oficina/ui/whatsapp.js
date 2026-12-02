@@ -40,7 +40,8 @@
         clearTimeout(reloj);
         // mientras vincula o sincroniza, se vuelve a preguntar seguido
         var tr = r.transcriptor && r.transcriptor.estado;
-        var espera = r.estado === 'esperando_qr' || r.estado === 'conectando' ? 2500 : r.sincronizando || tr === 'cargando' || tr === 'trabajando' ? 4000 : 0;
+        var trayendo = (r.chats || []).some(function (c) { return c.anteriores && c.anteriores.estado === 'trayendo'; });
+        var espera = r.estado === 'esperando_qr' || r.estado === 'conectando' || trayendo ? 2500 : r.sincronizando || tr === 'cargando' || tr === 'trabajando' ? 4000 : 0;
         if (espera) reloj = setTimeout(function () { if (vivo) cargar(); }, espera);
       }).catch(function (e) { if (vivo) err.textContent = e.message; });
     }
@@ -204,9 +205,43 @@
         : c.grupo ? 'grupo' + (cuantos ? ' · se lee a ' + cuantos + (cuantos === 1 ? ' persona' : ' personas') + (c.participantes ? ' de ' + c.participantes : '') : c.participantes ? ' · ' + c.participantes + ' participantes' : '')
         : c.numero || '';
       if (c.auto) sub = 'entró solo' + (sub ? ' · ' + sub : '');
-      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: conCuando(sub, c), alTocar: function () { editar(c); },
+      var subEl = lineaAnteriores(c) || conCuando(sub, c);
+      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: subEl, alTocar: function () { editar(c); },
         mas: [{ texto: 'Editar', icono: 'lapiz', nota: c.grupo ? 'nombre, nota y a quiénes se lee' : 'nombre y nota', accion: function () { editar(c); } },
+          { texto: 'Traer anteriores', icono: 'recargar', nota: 'de 1 día a 1 mes', accion: function () { hojaAnteriores(c); } },
           '-', { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }] });
+    }
+
+    /* «Traer anteriores» en la fila: cuántos van mientras trae; al terminar, cuántos llegaron (un rato) o por qué no. */
+    function lineaAnteriores(c) {
+      var a = c.anteriores;
+      if (!a) return null;
+      if (a.estado === 'trayendo') return h('span.wa-trayendo', h('span.wa-giro'), 'Trayendo anteriores… ' + App.plural(a.n, 'mensaje', 'mensajes'));
+      if (a.estado === 'fallo') return h('span.wa-anteriores-mal', a.error || 'No llegaron los anteriores.');
+      if (!a.n) return h('span.wa-anteriores-ok', '✓ No había más' + (c.guardadoDesde ? ': hay desde ' + fechaCorta(c.guardadoDesde) : ''));
+      return h('span.wa-anteriores-ok', '✓ ' + App.plural(a.n, 'anterior', 'anteriores') + (a.desde ? ', desde ' + fechaCorta(a.desde) : ''));
+    }
+    function fechaCorta(ts, conHora) {
+      var d = new Date(ts * 1000);
+      var f = d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
+      return conHora ? f + ', ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : f;
+    }
+
+    /* «Traer mensajes anteriores»: un deslizador de Nada (si `conNada`) a 1 mes. Abajo, desde cuándo, en palabras. */
+    var NOMBRE_DIAS = { 1: '1 día', 3: '3 días', 7: '1 semana', 14: '2 semanas', 30: '1 mes' };
+    function deslizadorAnteriores(c, conNada, valor) {
+      var dias = datos.diasAnteriores || [1, 3, 7, 14, 30];
+      var tope = datos.topeAnteriores || 500;
+      var ya = c.guardadoDesde ? ' Ya hay desde ' + fechaCorta(c.guardadoDesde, true) + ': se piden los de antes.' : '';
+      var ops = dias.map(function (d) {
+        var desde = Date.now() / 1000 - d * 86400;
+        return { valor: d, titulo: NOMBRE_DIAS[d] || d + ' días', sub: 'desde ' + (d === 1 ? 'ayer a esta hora' : fechaCorta(desde)) + '.' + ya + ' Se piden al teléfono, hasta ' + tope + ' mensajes.' };
+      });
+      if (conNada) ops.unshift({ valor: 0, titulo: 'Nada', sub: 'se lee desde ahora.' });
+      return App.elegir({ forma: 'deslizador', etiqueta: 'Traer mensajes anteriores', valor: valor, opciones: ops });
+    }
+    function pedirAnteriores(c, dias) {
+      return api().post(ruta(c) + '/anteriores', { dias: dias });
     }
 
     /* Un chat que todavía no se lee: «+» lo empieza a leer de una, con el nombre de la agenda; el lápiz abre la hoja para
@@ -372,18 +407,26 @@
       var nom = h('input.campo', { value: c.nombreElegido || c.agenda || '', placeholder: c.pista || 'Mamá' });
       var nota = h('textarea.campo', { rows: 3, placeholder: 'Opcional. Por ejemplo: es mi mamá, tiene turnos médicos seguido y me avisa por acá.' });
       nota.value = c.nota || '';
+      // traer anteriores: solo con WhatsApp conectado; arranca en «Nada» para que guardar siga siendo lo de siempre
+      var anteriores = datos.estado === 'conectado' ? deslizadorAnteriores(c, true, 0) : null;
       var err2 = h('div.error-txt');
       var ok = h('button.btn.primario', { onclick: function () {
         ok.disabled = true; err2.textContent = '';
         var solo;
         try { solo = personas ? personas.valor() : undefined; } catch (e0) { err2.textContent = e0.message; ok.disabled = false; return; }
-        alGuardar(nom.value, nota.value, solo).then(function () { hj2.cerrar(); cargar(); }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; });
+        var dias = anteriores ? anteriores.valor() : 0;
+        alGuardar(nom.value, nota.value, solo).then(function () {
+          hj2.cerrar();
+          // el chat ya quedó guardado: si traer los anteriores falla, se avisa sin deshacer lo otro
+          return (dias ? pedirAnteriores(c, dias).catch(App.fallo) : null);
+        }, function (e) { err2.textContent = e.message; ok.disabled = false; throw e; }).then(cargar, function () {});
       } }, boton);
       App.add(hj2.cuerpo, h('div.aj-bloques',
         h('div', h('label.etiqueta-campo', 'Nombre'), nom, h('div.ayuda', 'Es el que ven los agentes.')),
         h('div', h('label.etiqueta-campo', 'Nota para los agentes'), nota),
         c.grupo && !c.elegido ? App.avisoCaja('info', 'Es un grupo: se leen los mensajes de todos los que escriban ahí. Después de elegirlo, podés quedarte solo con algunas personas.') : null,
         personas ? personas.el : null,
+        anteriores ? h('div', h('label.etiqueta-campo', 'Traer mensajes anteriores'), anteriores) : null,
         err2));
       App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
     }
@@ -406,6 +449,23 @@
         if (solo !== undefined) cuerpo.solo = solo;
         return api().put(ruta(c), cuerpo);
       });
+    }
+    /* «⋯» › Traer anteriores, en un chat que ya se lee: solo el deslizador (sin «Nada»). */
+    function hojaAnteriores(c) {
+      var hj2 = App.empujar(hj, { titulo: 'Traer anteriores de «' + c.nombre + '»', ancho: 440 });
+      var err2 = h('div.error-txt');
+      if (datos.estado !== 'conectado') {
+        App.add(hj2.cuerpo, App.avisoCaja('aviso', 'WhatsApp no está conectado ahora: cuando vuelva, se pueden traer.'));
+        App.add(hj2.pie, App.boton.cancelar(hj2));
+        return;
+      }
+      var desl = deslizadorAnteriores(c, false, 1);
+      var ok = h('button.btn.primario', { onclick: function () {
+        ok.disabled = true; err2.textContent = '';
+        pedirAnteriores(c, desl.valor()).then(function () { hj2.cerrar(); cargar(); }).catch(function (e) { err2.textContent = e.message; ok.disabled = false; });
+      } }, 'Traer');
+      App.add(hj2.cuerpo, h('div.aj-bloques', desl, err2));
+      App.add(hj2.pie, App.boton.cancelar(hj2), App.boton.principal(ok));
     }
     function quitar(c) {
       var extra = datos.leerTodos && !c.grupo ? ' Aunque esté prendido «Leer todos», no se vuelve a leer solo.' : '';

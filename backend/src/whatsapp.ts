@@ -154,6 +154,8 @@ export class WhatsAppStore {
     if (!cols.includes('media')) this.db.exec('ALTER TABLE wa_mensajes ADD COLUMN media TEXT')
     if (!cols.includes('transcripcion')) this.db.exec('ALTER TABLE wa_mensajes ADD COLUMN transcripcion TEXT')
     if (!cols.includes('media_estado')) this.db.exec('ALTER TABLE wa_mensajes ADD COLUMN media_estado TEXT')
+    // «Traer anteriores»: historial pedido al teléfono; es contexto, no novedades para la secretaría
+    if (!cols.includes('anterior')) this.db.exec('ALTER TABLE wa_mensajes ADD COLUMN anterior INTEGER NOT NULL DEFAULT 0')
     // filtro de personas de un grupo (JSON con la lista de ids)
     const colsChats = this.db.query("SELECT name FROM pragma_table_info('wa_chats')").map((f) => txt(f.name))
     if (!colsChats.includes('solo')) this.db.exec('ALTER TABLE wa_chats ADD COLUMN solo TEXT')
@@ -360,9 +362,9 @@ export class WhatsAppStore {
     }
     const audio = m.tipo === 'nota_de_voz' || m.tipo === 'audio'
     const estadoMedia = !m.media ? (mediaQueSeBaja(m.tipo) ? 'sin_archivo' : null) : audio ? (op.transcribir ? 'pendiente' : 'sin_transcribir') : 'lista'
-    return this.db.run(`INSERT OR IGNORE INTO wa_mensajes(chat, id, de, propio, ts, tipo, texto, norm, cita, segundos, media, media_estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    return this.db.run(`INSERT OR IGNORE INTO wa_mensajes(chat, id, de, propio, ts, tipo, texto, norm, cita, segundos, media, media_estado, anterior) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [m.chat, m.id, m.de, m.propio ? 1 : 0, m.ts, m.tipo, m.texto ?? null, plegar(m.texto ?? ''), m.cita ? JSON.stringify(m.cita) : null, m.segundos ?? null,
-        m.media ? JSON.stringify(m.media) : null, estadoMedia]) > 0
+        m.media ? JSON.stringify(m.media) : null, estadoMedia, m.anterior ? 1 : 0]) > 0
   }
 
   /** El resultado del transcriptor: la transcripción entra también en la búsqueda. */
@@ -411,9 +413,15 @@ export class WhatsAppStore {
     return filas.map((f) => this.mensajeDeFila(f)).reverse()
   }
 
-  /** Los mensajes que llegaron después de la fila `desde`, en orden de llegada. */
+  /** El mensaje guardado más viejo de un chat (desde dónde pedir historial al teléfono). */
+  masViejo(chat: string): { id: string; propio: boolean; ts: number } | undefined {
+    const f = this.db.query('SELECT id, propio, ts FROM wa_mensajes WHERE chat=? ORDER BY ts, rowid LIMIT 1', [chat])[0]
+    return f ? { id: txt(f.id), propio: num(f.propio) === 1, ts: num(f.ts) } : undefined
+  }
+
+  /** Los mensajes que llegaron después de la fila `desde` (sin los traídos con «Traer anteriores»), en orden de llegada. */
   posteriores(chat: string, desde: number, limite: number): MensajeGuardado[] {
-    return this.db.query('SELECT rowid AS fila, * FROM wa_mensajes WHERE chat=? AND rowid>? ORDER BY rowid LIMIT ?', [chat, desde, limite]).map((f) => this.mensajeDeFila(f))
+    return this.db.query('SELECT rowid AS fila, * FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=0 ORDER BY rowid LIMIT ?', [chat, desde, limite]).map((f) => this.mensajeDeFila(f))
   }
 
   /** Los últimos `n` que llegaron hasta la fila `hasta` (incluida), en orden cronológico. */
@@ -423,7 +431,7 @@ export class WhatsAppStore {
 
   /** Cuántos mensajes de otros (no propios) llegaron después de la fila `desde`, y el momento del último (de quien sea). */
   novedades(chat: string, desde: number): { deOtros: number; ultimo?: number; transcribiendo: number } {
-    const f = this.db.query("SELECT SUM(CASE WHEN propio=0 THEN 1 ELSE 0 END) AS n, MAX(ts) AS u, SUM(CASE WHEN media_estado='pendiente' THEN 1 ELSE 0 END) AS p FROM wa_mensajes WHERE chat=? AND rowid>?", [chat, desde])[0]
+    const f = this.db.query("SELECT SUM(CASE WHEN propio=0 THEN 1 ELSE 0 END) AS n, MAX(ts) AS u, SUM(CASE WHEN media_estado='pendiente' THEN 1 ELSE 0 END) AS p FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=0", [chat, desde])[0]
     return { deOtros: num(f?.n ?? 0), transcribiendo: num(f?.p ?? 0), ...(f?.u !== null && f?.u !== undefined ? { ultimo: num(f.u) } : {}) }
   }
 
@@ -504,6 +512,10 @@ export class ServicioWhatsApp {
   motivo?: string
   /** Desde cuándo (ms) se intenta conectar sin lograrlo, mientras no vuelva a conectar. */
   desconectadoDesde?: number
+  /** «Traer anteriores» por chat: cómo va o cómo terminó (se muestra un rato en la fila). */
+  readonly anteriores = new Map<string, { estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string; cuando: number }>()
+  static readonly topeAnteriores = 500
+  static readonly diasAnteriores = [1, 3, 7, 14, 30]
   private proceso?: ProcesoCaptura
   private fallas = 0
   private reintento?: NodeJS.Timeout
@@ -825,6 +837,15 @@ export class ServicioWhatsApp {
       case 'mensaje':
         if (m.m && typeof m.m.chat === 'string') this.alMensajeWA(m.m)
         break
+      case 'anteriores':
+        if (typeof m.chat === 'string' && (m.estado === 'trayendo' || m.estado === 'listo' || m.estado === 'fallo')) {
+          // la cuenta es la de acá (los que se guardaron de verdad, sin los que ya estaban); de la captura, el estado
+          const previo = this.anteriores.get(m.chat)
+          const n = previo?.n ?? 0
+          this.anteriores.set(m.chat, { estado: m.estado, n, ...(previo?.desde ? { desde: previo.desde } : {}), ...(m.error ? { error: prefijo(String(m.error), 300) } : {}), cuando: Date.now() })
+          if (m.estado !== 'trayendo') this.s.log.info(`whatsapp: anteriores ${m.estado} (${n} mensajes nuevos)`)
+        }
+        break
       case 'cerrada':
         this.desvinculando?.()
         break
@@ -843,7 +864,29 @@ export class ServicioWhatsApp {
     this.s.log.info('whatsapp: WhatsApp revocó la sesión')
   }
 
+  /** Le pide a la captura el historial de un chat elegido, hasta `dias` atrás. */
+  pedirAnteriores(jid: string, dias: number) {
+    const c = this.store.chat(jid)
+    if (!c?.elegido) throw new ErrorAPI(400, 'Ese chat no se está leyendo.')
+    if (this.estado !== 'conectado' || !this.proceso) throw new ErrorAPI(409, 'WhatsApp no está conectado ahora.')
+    for (const [chat, a] of this.anteriores) if (a.estado === 'trayendo' && Date.now() - a.cuando < 120_000) {
+      if (chat === jid) return
+      throw new ErrorAPI(409, 'Ya se están trayendo los de otro chat: probá cuando termine.')
+    }
+    const viejo = this.store.masViejo(jid)
+    const lids = esNumero(jid) ? this.store.lidsDe(jid) : []
+    this.anteriores.set(jid, { estado: 'trayendo', n: 0, cuando: Date.now() })
+    try {
+      this.proceso.send({ tipo: 'anteriores', chat: jid, jids: lids, hasta: Math.floor(Date.now() / 1000 - dias * 86400), tope: ServicioWhatsApp.topeAnteriores,
+        ...(viejo ? { ancla: { jid, ...viejo } } : {}) })
+    } catch {
+      this.anteriores.delete(jid)
+      throw new ErrorAPI(409, 'WhatsApp no está conectado ahora.')
+    }
+  }
+
   private alSalir(codigo: number) {
+    for (const [chat, a] of this.anteriores) if (a.estado === 'trayendo') this.anteriores.set(chat, { ...a, estado: 'fallo', error: 'Se cortó la conexión con WhatsApp.', cuando: Date.now() })
     this.qr = undefined
     this.sincronizando = undefined
     if (this.desvinculando) { this.desvinculando(); return }
@@ -865,11 +908,14 @@ export class ServicioWhatsApp {
 
   private alMensajeWA(m: MensajeWA) {
     // con «leer todos», el primer mensaje de alguien de un chat individual lo elige solo
-    if (this.leerTodos && !m.propio && !esGrupo(m.chat) && !m.editado && !m.borrado) {
+    if (this.leerTodos && !m.anterior && !m.propio && !esGrupo(m.chat) && !m.editado && !m.borrado) {
       if (esLid(m.chat)) { const pn = this.store.numeroDeLid(m.chat); if (pn) m = { ...m, chat: pn, de: m.de === m.chat ? pn : m.de } }
       if (this.store.elegirAuto(m.chat)) this.enviarElegidos()
     }
-    if (this.leeA(m) && this.store.guardar(m, { transcribir: this.transcribir })) this.transcribirPendientes()
+    if (this.leeA(m) && this.store.guardar(m, { transcribir: this.transcribir })) {
+      if (m.anterior) { const a = this.anteriores.get(m.chat); if (a) { a.n++; a.desde = Math.min(a.desde ?? m.ts, m.ts) } }
+      this.transcribirPendientes()
+    }
   }
 
   /** Segunda barrera del filtro de personas de un grupo (la primera es la captura): un mensaje que llegó con la lista vieja no se guarda. */
@@ -924,6 +970,7 @@ export class ServicioWhatsApp {
     this.proceso = undefined
     fs.rmSync(this.dir, { recursive: true, force: true })
     this.store.borrarTodo()
+    this.anteriores.clear()
     this.estado = 'apagado'
     this.motivo = undefined
     this.desconectadoDesde = undefined
@@ -1028,7 +1075,16 @@ export class WhatsAppRouter implements SubRouter {
     }).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity: 'base' }))
   }
 
-  private chatConMiembros(c: ChatWA): Obj { return chatJSON(c, c.elegido && c.grupo ? this.miembrosJSON(c) : undefined) }
+  private chatConMiembros(c: ChatWA): Obj {
+    const o = chatJSON(c, c.elegido && c.grupo ? this.miembrosJSON(c) : undefined)
+    if (!c.elegido) return o
+    const viejo = this.wa.store.masViejo(c.jid)
+    if (viejo) o.guardadoDesde = viejo.ts
+    const a = this.wa.anteriores.get(c.jid)
+    // cómo terminó se muestra 10 minutos; mientras trae, siempre
+    if (a && (a.estado === 'trayendo' || Date.now() - a.cuando < 10 * 60_000)) o.anteriores = { estado: a.estado, n: a.n, desde: a.desde ?? null, error: a.error ?? null }
+    return o
+  }
 
   private estadoJSON(): Obj {
     const wa = this.wa
@@ -1050,6 +1106,8 @@ export class WhatsAppRouter implements SubRouter {
       idiomas: Object.entries(idiomasTranscripcion).map(([id, i]) => ({ id, nombre: i.nombre })),
       transcriptor: { estado: wa.transcriptor.estado, progreso: wa.transcriptor.progreso ?? null, error: wa.transcriptor.error ?? null },
       chats: wa.store.chats().map((c) => this.chatConMiembros(c)),
+      diasAnteriores: ServicioWhatsApp.diasAnteriores,
+      topeAnteriores: ServicioWhatsApp.topeAnteriores,
     }
   }
 
@@ -1100,6 +1158,17 @@ export class WhatsAppRouter implements SubRouter {
       wa.store.elegir(jid, nombre, nota)
       wa.enviarElegidos()
       return [200, { chat: this.chatConMiembros(wa.store.chat(jid)!) }]
+    }
+    const ma = /^\/api\/whatsapp\/chats\/([^/]+)\/anteriores$/.exec(p)
+    if (ma) {
+      if (method !== 'POST') return no405
+      let jid: string | undefined
+      try { jid = normalizarJid(decodeURIComponent(ma[1]!)) } catch { jid = undefined }
+      if (!jid || !wa.store.chat(jid)) return [404, { error: 'No encontré ese chat.' }]
+      const dias = objeto(body).dias
+      if (typeof dias !== 'number' || !ServicioWhatsApp.diasAnteriores.includes(dias)) return [400, { error: `«dias» tiene que ser uno de: ${ServicioWhatsApp.diasAnteriores.join(', ')}.` }]
+      wa.pedirAnteriores(jid, dias)
+      return [202, { chat: this.chatConMiembros(wa.store.chat(jid)!) }]
     }
     const m = /^\/api\/whatsapp\/chats\/([^/]+)$/.exec(p)
     if (m) {
