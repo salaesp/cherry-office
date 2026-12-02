@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Para recordar</title>
+<style>
+/* La hoja «Para recordar» (para-la-memoria.js › verCharla): cómo se ve hoy y tres bocetos.
+   Ancho real de la hoja: 520 px. Colores y medidas de oficina/ui/estilo.css. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --relleno: rgba(118,112,102,.12); --relleno-hover: rgba(118,112,102,.19); --hover-fila: rgba(118,112,102,.08);
+  --peligro: #b3362c; --peligro-suave: #fbecea; --ok: #3b7a4b; --ok-suave: #e7f2ea; --info: #2f6db5; --info-suave: #e8f0fa;
+  --cara: #c9705a; --mac-cerrar: #ff5f57;
+  --sombra-alta: 0 2px 6px rgba(20,18,15,.08), 0 24px 60px rgba(20,18,15,.18);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --r-control: 8px; --r-caja: 12px; --r-hoja: 16px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(255,255,255,.08); --relleno-hover: rgba(255,255,255,.13); --hover-fila: rgba(255,255,255,.05);
+  --peligro: #e0675d; --peligro-suave: #3a2220; --ok: #6cbf80; --ok-suave: #1c3127; --info: #7fb0ea; --info-suave: #1f2b3a;
+  --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 24px 60px rgba(0,0,0,.5); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(255,255,255,.08); --relleno-hover: rgba(255,255,255,.13); --hover-fila: rgba(255,255,255,.05);
+  --peligro: #e0675d; --peligro-suave: #3a2220; --ok: #6cbf80; --ok-suave: #1c3127; --info: #7fb0ea; --info-suave: #1f2b3a;
+  --sombra-alta: 0 2px 6px rgba(0,0,0,.35), 0 24px 60px rgba(0,0,0,.5); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1180px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 72ch; margin: 0 0 14px; font-size: 14px; }
+.tema { display: flex; gap: 6px; margin: 0 0 24px; }
+.tema button { font: inherit; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.tema button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 40px 32px; }
+.caso h2 { font-size: 15px; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+.caso h2 .tag { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 8px; background: var(--acento); color: var(--sobre-acento); letter-spacing: .04em; text-transform: uppercase; }
+.caso h2 .tag.hoy { background: var(--panel); color: var(--suave); border: 1px solid var(--linea-fuerte); }
+.caso .desc { color: var(--suave); margin: 0 0 12px; font-size: 13px; min-height: 38px; }
+.notas { margin: 12px 2px 0; padding: 0 0 0 16px; color: var(--suave); font-size: 12.5px; }
+.notas li { margin: 3px 0; }
+
+/* la hoja */
+.hoja { background: var(--panel); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta); overflow: hidden; max-width: 520px; border: .5px solid var(--linea); }
+.barra { height: 46px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid var(--linea); position: relative; background: var(--panel-2); }
+.barra .t { position: absolute; left: 0; right: 0; text-align: center; font-weight: 600; font-size: 14px; pointer-events: none; }
+.barra .x { width: 13px; height: 13px; border-radius: 50%; background: var(--mac-cerrar); position: relative; z-index: 1; }
+.barra .der { margin-left: auto; position: relative; z-index: 1; display: flex; gap: 4px; }
+.cuerpo { padding: 22px 24px; }
+.pie { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--linea); }
+.pie .esp { flex: 1; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 16px; border-radius: var(--r-control); border: 1px solid transparent; background: var(--relleno); color: var(--texto); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--relleno-hover); }
+.btn.primario { background: var(--acento); color: var(--sobre-acento); }
+.btn.fantasma { background: transparent; color: var(--suave); }
+.btn.fantasma:hover { background: var(--relleno); color: var(--texto); }
+.btn.fantasma.peligro:hover { color: var(--peligro); background: var(--peligro-suave); }
+.btn.ico { width: 30px; height: 30px; padding: 0; background: transparent; color: var(--suave); }
+.btn.ico:hover { background: var(--relleno); }
+.btn svg { width: 15px; height: 15px; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.cara { width: 22px; height: 22px; border-radius: 50%; background: var(--cara); color: #fff; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; }
+.cara.g { width: 32px; height: 32px; font-size: 14px; }
+.rotulo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); margin: 0 0 8px; }
+
+/* hoy */
+.hoy-txt { font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
+.hoy-de { font-size: 12px; color: var(--tenue); margin-bottom: 16px; }
+.hoy-link { display: block; text-align: center; color: var(--texto); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+
+/* A: cita + filas */
+.a-cita { font-size: 15px; line-height: 1.55; margin: 0; padding: 16px 18px; background: var(--panel-2); border: 1px solid var(--linea); border-radius: var(--r-caja); text-wrap: pretty; }
+.caja { border: 1px solid var(--linea); border-radius: var(--r-caja); margin-top: 18px; overflow: hidden; }
+.fila { display: flex; align-items: center; gap: 12px; padding: 11px 14px; min-height: 48px; text-decoration: none; color: inherit; }
+.fila + .fila { border-top: 1px solid var(--linea); }
+.fila.toca { cursor: pointer; }
+.fila.toca:hover { background: var(--hover-fila); }
+.fila .ic { width: 22px; height: 22px; display: grid; place-items: center; color: var(--suave); flex: none; }
+.fila .ic svg { width: 17px; height: 17px; }
+.fila .tx { flex: 1; min-width: 0; }
+.fila .t1 { font-size: 13px; font-weight: 500; }
+.fila .t2 { font-size: 12px; color: var(--suave); }
+.fila .der { color: var(--tenue); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.fila .der svg { width: 14px; height: 14px; }
+
+/* B: quién lo dijo arriba */
+.b-quien { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.b-quien .tx { flex: 1; min-width: 0; line-height: 1.3; }
+.b-quien .n { font-weight: 600; font-size: 13px; }
+.b-quien .s { font-size: 12px; color: var(--suave); }
+.link-charla { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--relleno); color: var(--texto); font-size: 12px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.link-charla:hover { background: var(--relleno-hover); }
+.link-charla svg { width: 13px; height: 13px; }
+.b-txt { font-size: 17px; line-height: 1.5; font-weight: 500; margin: 0 0 6px; padding-left: 14px; border-left: 3px solid var(--linea-fuerte); text-wrap: pretty; }
+.b-txt .lista { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; font-weight: 500; }
+.b-txt .lista span { padding: 3px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--linea); color: var(--suave); }
+.destino { display: flex; align-items: center; gap: 8px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--linea); font-size: 12.5px; color: var(--suave); }
+.destino svg { width: 15px; height: 15px; flex: none; }
+.destino b { color: var(--texto); font-weight: 500; }
+.destino .cambiar { margin-left: auto; color: var(--suave); text-decoration: underline; text-underline-offset: 2px; }
+
+/* C: mínima */
+.c-txt { font-size: 19px; line-height: 1.45; font-weight: 600; letter-spacing: -.01em; margin: 6px 0 14px; text-wrap: pretty; }
+.c-de { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--suave); flex-wrap: wrap; }
+.c-de .pt { color: var(--tenue); }
+.c-de a { color: var(--suave); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; border-bottom: 1px solid var(--linea-fuerte); }
+.c-de a:hover { color: var(--texto); border-color: var(--texto); }
+.c-de a svg { width: 12px; height: 12px; }
+.chip-dest { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; height: 28px; padding: 0 11px; border-radius: 999px; background: var(--info-suave); color: var(--info); font-size: 12px; font-weight: 500; }
+.chip-dest svg { width: 13px; height: 13px; }
+
+/* D: sin pantalla de detalle */
+.caso.ancho { grid-column: 1 / -1; }
+.hoja.l { max-width: 640px; }
+.sec { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); margin: 4px 0 10px; }
+.sec .n { color: var(--suave); }
+.sec .acc { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--suave); }
+.hecho { border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 14px 16px; background: var(--panel); }
+.hecho + .hecho { margin-top: 10px; }
+.hecho .txt { font-size: 14px; line-height: 1.5; margin: 0 0 12px; text-wrap: pretty; }
+.hecho .abajo { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); }
+.hecho .abajo a { color: var(--suave); text-decoration: none; border-bottom: 1px solid var(--linea-fuerte); display: inline-flex; align-items: center; gap: 3px; }
+.hecho .abajo a svg { width: 11px; height: 11px; }
+.hecho .abajo .esp { flex: 1; }
+.hecho .btn { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.hecho.hecha { background: var(--panel-2); padding: 10px 16px; display: flex; align-items: center; gap: 8px; color: var(--suave); font-size: 12.5px; }
+.hecho.hecha svg { width: 15px; height: 15px; color: var(--ok); }
+.hecho.hecha a { margin-left: auto; color: var(--texto); font-weight: 500; text-decoration: none; }
+.ruta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--suave); margin: 0 0 14px; }
+.ruta s { color: var(--tenue); }
+.ruta .ok { color: var(--ok); font-weight: 600; }
+.d-par { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.d-par > div:first-child { flex: 1 1 520px; max-width: 640px; min-width: 0; }
+.marco-t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 8px 2px; }
+.cel { width: 390px; max-width: 100%; background: var(--fondo); border: 8px solid #1d1d1f; border-radius: 40px; overflow: hidden; box-shadow: var(--sombra-alta); }
+.cel-barra { height: 52px; display: flex; align-items: center; padding: 0 14px; position: relative; background: var(--panel-2); border-bottom: 1px solid var(--linea); margin-top: 20px; }
+.cel-barra .vol { color: var(--suave); font-size: 14px; position: relative; z-index: 1; }
+.cel-barra .t { position: absolute; left: 0; right: 0; text-align: center; font-weight: 700; font-size: 16px; pointer-events: none; }
+.cel-cuerpo { padding: 18px 14px 40px; }
+.cel .hecho .txt { font-size: 15px; }
+.cel .hecho .btn { height: 34px; }
+.cara-link { display: inline-flex; align-items: center; gap: 2px; border: 0 !important; padding: 4px 6px 4px 0; }
+.cara-link svg { width: 11px; height: 11px; color: var(--tenue); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-charla" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-sale" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+  <symbol id="i-diario" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-papelera" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><circle cx="6" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="18" cy="12" r=".9"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<div class="pagina">
+  <h1>Para recordar</h1>
+  <p class="intro">La hoja que se abre al tocar algo que un agente propone sumar a la memoria. Tres cambios en la hoja (A, B, C): «Descartar» sale del «⋯», «Ver la charla» deja de ser un enlace suelto centrado, y el hecho se lee como contenido y no como un párrafo pelado. Y una cuarta (D) que se saca la hoja de encima: hoy es una pantalla dentro de otra dentro de otra.</p>
+  <div class="tema" role="group" aria-label="Tema">
+    <button type="button" data-t="" aria-pressed="true">Como el sistema</button>
+    <button type="button" data-t="light" aria-pressed="false">Claro</button>
+    <button type="button" data-t="dark" aria-pressed="false">Oscuro</button>
+  </div>
+
+  <div class="grilla">
+
+    <!-- HOY -->
+    <section class="caso">
+      <h2><span class="tag hoy">Hoy</span> Como está</h2>
+      <p class="desc">Párrafo a 17 px, una línea gris con todo junto, enlace centrado y «Descartar» escondido en el «⋯».</p>
+      <div class="hoja">
+        <div class="barra"><span class="x"></span><span class="t">Para recordar</span></div>
+        <div class="cuerpo">
+          <p class="hoy-txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+          <div class="hoy-de">De la charla con Clara · hace 2 h · Sin tema: va al diario del día</div>
+          <a class="hoy-link" href="#" onclick="return false">Ver la charla</a>
+        </div>
+        <div class="pie"><span class="esp"></span><button class="btn ico"><svg><use href="#i-mas"/></svg></button><button class="btn primario">Sumar</button></div>
+      </div>
+    </section>
+
+    <!-- A -->
+    <section class="caso">
+      <h2><span class="tag">A</span> Cita y filas</h2>
+      <p class="desc">El hecho en un recuadro, como algo citado. Debajo, de dónde viene y adónde va, cada uno en su fila; la charla es una fila que se toca.</p>
+      <div class="hoja">
+        <div class="barra"><span class="x"></span><span class="t">Para recordar</span></div>
+        <div class="cuerpo">
+          <p class="a-cita">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+          <div class="caja">
+            <a class="fila toca" href="#" onclick="return false">
+              <span class="cara">C</span>
+              <span class="tx"><div class="t1">Charla con Clara</div><div class="t2">hace 2 h</div></span>
+              <span class="der">Ver<svg><use href="#i-flecha"/></svg></span>
+            </a>
+            <div class="fila">
+              <span class="ic"><svg><use href="#i-diario"/></svg></span>
+              <span class="tx"><div class="t1">Diario del día</div><div class="t2">No tiene tema, así que va al diario</div></span>
+            </div>
+          </div>
+        </div>
+        <div class="pie">
+          <button class="btn fantasma peligro"><svg><use href="#i-papelera"/></svg>Descartar</button>
+          <span class="esp"></span>
+          <button class="btn primario">Sumar</button>
+        </div>
+      </div>
+      <ul class="notas">
+        <li>«Ver la charla» toma la forma de cualquier fila de la app (cara, título, chevron).</li>
+        <li>«Descartar» a la izquierda y sin peso; se pone rojo recién al pasar.</li>
+        <li>Es la más alta de las tres.</li>
+      </ul>
+    </section>
+
+    <!-- B -->
+    <section class="caso">
+      <h2><span class="tag">B</span> Quién lo dijo, arriba</h2>
+      <p class="desc">Abre con la cara del agente y una pastilla «Charla» al lado. El hecho, más grande y con filete; si es una lista, los nombres van como fichas.</p>
+      <div class="hoja">
+        <div class="barra"><span class="x"></span><span class="t">Para recordar</span></div>
+        <div class="cuerpo">
+          <div class="b-quien">
+            <span class="cara g">C</span>
+            <span class="tx"><div class="n">Clara</div><div class="s">Lo dijo en una charla · hace 2 h</div></span>
+            <a class="link-charla" href="#" onclick="return false"><svg><use href="#i-charla"/></svg>Charla<svg><use href="#i-sale"/></svg></a>
+          </div>
+          <div class="b-txt">Conectores disponibles en la oficina al 2 de diciembre de 2026:
+            <div class="lista"><span>Gmail</span><span>Calendar</span><span>Drive</span><span>Sheets</span><span>Docs</span><span>Gastienzos</span><span>Atlassian</span><span>Spotify</span></div>
+          </div>
+          <div class="destino"><svg><use href="#i-diario"/></svg><span>Va al <b>diario del día</b></span><a class="cambiar" href="#" onclick="return false">Elegir tema</a></div>
+        </div>
+        <div class="pie">
+          <span class="esp"></span>
+          <button class="btn">Descartar</button>
+          <button class="btn primario"><svg><use href="#i-ok"/></svg>Sumar</button>
+        </div>
+      </div>
+      <ul class="notas">
+        <li>Las fichas solo si el texto termina en una enumeración; si no, el párrafo tal cual.</li>
+        <li>«Elegir tema» es un agregado opcional: hoy no se puede cambiar adónde va.</li>
+        <li>Los dos botones a la derecha, «Descartar» gris al lado de «Sumar».</li>
+      </ul>
+    </section>
+
+    <!-- C -->
+    <section class="caso">
+      <h2><span class="tag">C</span> Mínima</h2>
+      <p class="desc">Solo el hecho como título, una línea de datos donde «charla con Clara» es el enlace, y adónde va como chip.</p>
+      <div class="hoja">
+        <div class="barra"><span class="x"></span><span class="t">Para recordar</span></div>
+        <div class="cuerpo">
+          <p class="c-txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+          <div class="c-de"><span class="cara">C</span><span>De la <a href="#" onclick="return false">charla con Clara<svg><use href="#i-sale"/></svg></a></span><span class="pt">·</span><span>hace 2 h</span></div>
+          <span class="chip-dest"><svg><use href="#i-diario"/></svg>Va al diario del día</span>
+        </div>
+        <div class="pie">
+          <button class="btn fantasma"><svg><use href="#i-papelera"/></svg>Descartar</button>
+          <span class="esp"></span>
+          <button class="btn primario">Sumar</button>
+        </div>
+      </div>
+      <ul class="notas">
+        <li>El enlace vive dentro de la frase, sin renglón propio.</li>
+        <li>Lo más corto y con más aire; el hecho manda.</li>
+        <li>Sirve igual para «Anotación» (de otra compu), cambiando la línea de datos.</li>
+      </ul>
+    </section>
+
+    <!-- D -->
+    <section class="caso ancho">
+      <h2><span class="tag">D</span> Sin pantalla de detalle</h2>
+      <p class="desc">Se decide en la lista misma. Cada cosa para recordar se muestra entera, con «Sumar» y «Descartar» a mano y la charla como enlace. Tocarla ya no abre nada.</p>
+      <div class="ruta"><span>Bandeja</span><svg width="12" height="12"><use href="#i-flecha"/></svg><span>Para la memoria</span><svg width="12" height="12"><use href="#i-flecha"/></svg><s>Para recordar</s><span class="ok">→ 2 pasos en vez de 3</span></div>
+      <div class="d-par"><div><div class="marco-t">Compu · 640 px</div><div class="hoja l">
+        <div class="barra"><span class="x"></span><span class="t">Para la memoria</span></div>
+        <div class="cuerpo">
+          <div class="sec">Charlas con Clara <span class="n">3</span><span class="acc">Sumar las 3</span></div>
+          <div class="hecho hecha"><svg><use href="#i-ok"/></svg>Sumado al diario del día<a href="#" onclick="return false">Deshacer</a></div>
+          <div class="hecho">
+            <p class="txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+            <div class="abajo">
+              <span class="cara">C</span><a href="#" onclick="return false">Charla con Clara<svg><use href="#i-sale"/></svg></a><span>· hace 2 h · al diario</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+          <div class="hecho">
+            <p class="txt">Las entregas de Gastienzos se revisan los viernes antes de las 18.</p>
+            <div class="abajo">
+              <span class="cara">C</span><a href="#" onclick="return false">Charla con Clara<svg><use href="#i-sale"/></svg></a><span>· ayer · tema «Gastienzos»</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+        </div>
+        <div class="pie"><span class="esp"></span><button class="btn primario">Listo</button></div>
+      </div></div>
+      <div><div class="marco-t">Celular · 390 px</div>
+      <div class="cel">
+        <div class="cel-barra"><span class="vol">‹ Bandeja</span><span class="t">Para la memoria</span></div>
+        <div class="cel-cuerpo">
+          <div class="sec">Charlas con Clara <span class="n">3</span><span class="acc">Sumar las 3</span></div>
+          <div class="hecho hecha"><svg><use href="#i-ok"/></svg>Sumado al diario<a href="#" onclick="return false">Deshacer</a></div>
+          <div class="hecho">
+            <p class="txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+            <div class="abajo">
+              <a class="cara-link" href="#" onclick="return false" aria-label="Ver la charla con Clara"><span class="cara">C</span><svg><use href="#i-sale"/></svg></a><span>hace 2 h</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+          <div class="hecho">
+            <p class="txt">Las entregas de Gastienzos se revisan los viernes antes de las 18.</p>
+            <div class="abajo">
+              <a class="cara-link" href="#" onclick="return false" aria-label="Ver la charla con Clara"><span class="cara">C</span><svg><use href="#i-sale"/></svg></a><span>ayer</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      </div>
+      <ul class="notas">
+        <li>En la compu, el enlace dice con quién fue la charla («Charla con Clara ↗»). En el celular queda solo la cara con la flechita: se toca igual y deja lugar a los botones.</li>
+        <li>Ojo: el grupo ya se titula «Charlas con Clara», así que el nombre se repite. Sirve si algún día se agrupa por tema en vez de por agente, o en el grupo de la secretaría, donde va la fuente.</li>
+        <li>En el celular, adónde va (diario o tema) sale de la línea para que no se apriete; aparece en la línea plegada después de sumar («Sumado al diario»).</li>
+        <li>Al sumar o descartar, la tarjeta se pliega a una línea con «Deshacer» (en vez de pedir confirmación).</li>
+        <li>Si el texto es muy largo, se corta a 4 renglones con «Ver todo» que despliega ahí mismo, sin otra pantalla.</li>
+        <li>Las tarjetas toman el estilo de A, B o C: se puede combinar con cualquiera.</li>
+        <li>Mismo trato para «De afuera» (Anotación); las sugerencias de la secretaría sí necesitan su detalle porque traen mucho texto.</li>
+      </ul>
+    </section>
+
+  </div>
+</div>
+<script>
+(function () {
+  var bs = document.querySelectorAll('[data-t]');
+  bs.forEach(function (b) { b.addEventListener('click', function () {
+    var t = b.getAttribute('data-t');
+    if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
+    bs.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+  }); });
+})();
+</script>
+</body>
+</html>
