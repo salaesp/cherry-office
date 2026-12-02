@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ajustes reorganizados</title>
 <style>
-/* Boceto: la lista de Ajustes hoy (ajustes.js, SECCIONES) y dos formas de reorganizarla, sin mezclar lo de la oficina con lo de toda la app.
+/* Boceto: la lista de Ajustes hoy (ajustes.js, SECCIONES) y tres formas de reorganizarla, sin mezclar lo de la oficina con lo de toda la app.
    Cada versión en la compu (la hoja de 860 × 620 con la barra lateral) y en el celular (la lista primero y cada sección
    como pantalla de adentro). Se puede tocar: las filas con › entran. Colores y medidas de oficina/ui/estilo.css y ajustes.css.
    El contenido de cada sección es de ejemplo y resumido: lo que importa es dónde queda cada cosa. */
@@ -167,10 +167,11 @@ button.fila:hover { background: var(--hover-fila); }
 <body>
 <div class="pagina">
   <h1>Ajustes reorganizados</h1>
-  <p class="intro">La lista de Ajustes de hoy y dos formas de ordenarla, en la compu y en el celular. Se puede tocar: las filas con › entran a la sección. Lo de adentro de cada sección es de ejemplo y resumido. Lo que importa acá es <b>dónde queda cada cosa</b>, no cómo se ve cada pantalla.</p>
+  <p class="intro">La lista de Ajustes de hoy y tres formas de ordenarla, en la compu y en el celular. Se puede tocar: las filas con › entran a la sección. Lo de adentro de cada sección es de ejemplo y resumido. Lo que importa acá es <b>dónde queda cada cosa</b>, no cómo se ve cada pantalla.</p>
   <div class="selector" role="group" aria-label="Versión">
     <button type="button" data-op="hoy">Hoy · 17 entradas</button>
     <button type="button" data-op="temas" aria-pressed="true">Propuesta · 9 entradas con submenús</button>
+    <button type="button" data-op="mixta">Intermedia · 11, dos submenús</button>
     <button type="button" data-op="plana">Alternativa · 14, sin submenús</button>
   </div>
   <p class="desc" id="desc"></p>
@@ -313,7 +314,7 @@ button.fila:hover { background: var(--hover-fila); }
     { rotulo: 'Motor', filas: [{ t: 'Motor de agentes', b: 'Con tu suscripción de Claude', ctl: 'ir:motor|Claude Code' }] }].concat(bl('ia')) };
   P.dispAv = { titulo: 'Dispositivos y avisos', bloques: [].concat(bl('dispositivos'), [{ rotulo: 'Avisos en este teléfono', filas: bl('avisos')[0].filas, ayuda: 'Solo en la oficina instalada en el celular.' }], bl('avisos').slice(1)) };
 
-  /* ---------------- las tres versiones ---------------- */
+  /* ---------------- las versiones ---------------- */
   function it(id, texto, ico, color, nota) { return { id: id, texto: texto, ico: ico, color: color, nota: nota || '' }; }
   var OPCIONES = {
     hoy: {
@@ -354,6 +355,33 @@ button.fila:hover { background: var(--hover-fila); }
           ['Motor de agentes', 'App › Agentes e IA › Motor'], ['Modelos y consumo', 'App › Agentes e IA › Modelos y consumo'], ['Permisos de los agentes', 'App › Agentes e IA › Permisos'],
           ['WhatsApp', 'App › Redes › WhatsApp'], ['Instagram', 'App › Redes › Instagram'], ['Secretos', 'App › Secretos'],
           ['Dispositivos / Celular', 'App › Dispositivos'], ['Avisos', 'App › Dispositivos'], ['Fecha y hora', 'App › Sistema'], ['Actualizar', 'App › Sistema › Actualizar']]
+      }
+    },
+    mixta: {
+      cuenta: '11 entradas: 5 de la oficina y 6 de la app',
+      desc: '<b>Intermedia.</b> Los mismos dos lados, con submenú solo donde se juntan 3 o más cosas que se tocan poco: <b>Agentes</b> (Reglas, Decisiones, Carpetas de trabajo) y <b>Agentes e IA</b> (Motor, Modelos y consumo, Permisos). Lo que se usa seguido, como Secretaría o WhatsApp, queda suelto y arriba en su grupo, a un toque.',
+      grupos: [
+        { titulo: 'Cherry', items: [it('generalO', 'General', 'edificio', '#8e8e93'), it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a', 'Activa'),
+          it('agentesO', 'Agentes', 'personas', '#5e5ce6'), it('conectores', 'Conectores', 'enchufe', '#30b0c7', '4'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de')] },
+        { titulo: 'Toda la app', items: [it('whatsapp', 'WhatsApp', 'charla', '#30b85a', 'Conectado'), it('instagram', 'Instagram', 'camara', '#d6336c'),
+          it('agIA', 'Agentes e IA', 'chispa', '#ff375f', 'Claude Code'), it('secretos', 'Secretos', 'llave', '#ff9500', '2'),
+          it('dispAv', 'Dispositivos', 'telefono', '#32ade6'), it('sistema', 'Sistema', 'recargar', '#8e8e93', '3!')] }
+      ],
+      cambios: {
+        lista: [
+          '<b>17 → 11 entradas</b>, en los mismos dos lados de hoy.',
+          '<b>Solo dos submenús</b>, y los dos juntan 3 cosas que se configuran una vez: Agentes (de la oficina) y Agentes e IA (de la app).',
+          '<b>Sueltos, a un toque:</b> Secretaría, Conectores, Skills y MCP, WhatsApp, Instagram y Secretos. Herramientas y Redes no existen como submenú porque juntarían solo 2 cosas.',
+          '<b>Juntadas sin submenú:</b> Avanzado al pie de General, Avisos dentro de Dispositivos, y Fecha y hora con Actualizar en Sistema (el número rojo queda en la fila Sistema).',
+          '<b>Orden:</b> dentro de cada grupo, lo que se usa seguido arriba (Secretaría, WhatsApp) y lo que se toca una vez abajo.'
+        ],
+        mapa: [['General', 'Cherry › General'], ['Avanzado', 'Cherry › General (plegado al pie)'], ['Secretaría', 'Cherry › Secretaría'],
+          ['Reglas', 'Cherry › Agentes › Reglas'], ['Decisiones', 'Cherry › Agentes › Decisiones'], ['Carpetas de trabajo', 'Cherry › Agentes › Carpetas de trabajo'],
+          ['Conectores', 'Cherry › Conectores'], ['Skills y MCP', 'Cherry › Skills y MCP'],
+          ['WhatsApp', 'App › WhatsApp'], ['Instagram', 'App › Instagram'],
+          ['Motor de agentes', 'App › Agentes e IA › Motor'], ['Modelos y consumo', 'App › Agentes e IA › Modelos y consumo'], ['Permisos de los agentes', 'App › Agentes e IA › Permisos'],
+          ['Secretos', 'App › Secretos'], ['Dispositivos / Celular', 'App › Dispositivos'], ['Avisos', 'App › Dispositivos'],
+          ['Fecha y hora', 'App › Sistema'], ['Actualizar', 'App › Sistema › Actualizar']]
       }
     },
     plana: {
