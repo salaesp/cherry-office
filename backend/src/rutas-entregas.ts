@@ -34,7 +34,9 @@ export interface ProgramadorEntregas {
 }
 export const programadorEntregasDe = (s: Servicios) => s.huecos.programador as ProgramadorEntregas | undefined
 
-export type AlRevisar = (e: Entrega, act: OficinaActiva) => Promise<void> | void
+/** `eleccion`: la opción que eligió la persona al marcarla, si el agente le dio a elegir (la usa el motor de flujos). */
+export type AlRevisar = (e: Entrega, act: OficinaActiva, eleccion?: string) => Promise<void> | void
+export const maxEleccion = 2000
 
 export class EntregasRouter implements SubRouter {
   /** Ganchos al revisar una entrega (tildar el pendiente de reunión, avisar al motor de flujos). Se corren en orden. */
@@ -84,9 +86,10 @@ export class EntregasRouter implements SubRouter {
     switch (partes[3]) {
       case 'revisada': {
         if (e.estado === 'cambios') throw new ErrorAPI(409, 'Esa entrega ya tiene una versión nueva.')
+        const eleccion = Validar.texto(cuerpoOpcional(body).eleccion, 'eleccion', maxEleccion, false)
         const n = entregas.marcar(a.carpeta, id, 'revisada')
         if (!n) throw new ErrorAPI(500, 'No pude guardar.')
-        for (const f of this.alRevisar) await f(n, a)
+        for (const f of this.alRevisar) await f(n, a, eleccion)
         return [200, { entrega: entregaJSON(n), sinRevisar: entregas.sinRevisar(a.carpeta) }]
       }
       case 'biblioteca': {
@@ -94,14 +97,7 @@ export class EntregasRouter implements SubRouter {
         // No la marca como revisada: eso lo hace «Listo» (que además mueve flujos y pendientes).
         const bib = this.biblioteca
         if (!bib) return no404
-        let d: Obj = {}
-        if (body && body.length > 0) {
-          if (body.length > maxBody) throw new ErrorAPI(400, 'pedido inválido')
-          let crudo: unknown
-          try { crudo = JSON.parse(body.toString('utf8')) } catch { throw new ErrorAPI(400, 'pedido inválido') }
-          if (typeof crudo !== 'object' || crudo === null || Array.isArray(crudo)) throw new ErrorAPI(400, 'pedido inválido')
-          d = crudo as Obj
-        }
+        const d = cuerpoOpcional(body)
         let rels: string[]
         if (d.archivos === undefined) rels = bib.guardables(a, e)
         else if (Array.isArray(d.archivos) && d.archivos.every((x) => typeof x === 'string')) rels = [...new Set(d.archivos as string[])]
@@ -221,6 +217,16 @@ function textoCrudo(v: unknown, campo: string, max: number, vacioOk = false): st
 const corto = (s: string, n: number) => {
   const t = s.replace(/\s+/g, ' ').trim()
   return largo(t) > n ? prefijo(t, n - 1) + '…' : t
+}
+
+/** El cuerpo JSON de un POST que puede venir vacío ({} si no trae nada). */
+function cuerpoOpcional(body: Buffer | undefined): Obj {
+  if (!body || body.length === 0) return {}
+  if (body.length > maxBody) throw new ErrorAPI(400, 'pedido inválido')
+  let crudo: unknown
+  try { crudo = JSON.parse(body.toString('utf8')) } catch { throw new ErrorAPI(400, 'pedido inválido') }
+  if (typeof crudo !== 'object' || crudo === null || Array.isArray(crudo)) throw new ErrorAPI(400, 'pedido inválido')
+  return crudo as Obj
 }
 
 /** Valida las notas de «Pedir cambios» (hasta 30, cada una de un archivo de la entrega o general). */

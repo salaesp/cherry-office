@@ -219,6 +219,7 @@ App.Flujos = (function () {
       if (it.consultas && it.consultas.length) det.appendChild(consultasIntento(it.consultas));
       if (it.nota) det.appendChild(h('div.paso-nota', h('b', 'Nota: '), it.nota));
       /* lo que decidió el agente del paso: cortar la corrida o devolverla a un paso anterior */
+      if (it.eleccion) det.appendChild(h('div.paso-nota', h('b', 'Elegiste: '), it.eleccion));
       if (it.resultado && it.estado === 'listo') det.appendChild(h('div.paso-nota', h('b', it.resultado.tipo === 'cortar' ? 'Cortó la corrida acá: ' : 'Lo devolvió al paso ' + ((it.resultado.a | 0) + 1) + ': '), it.resultado.motivo));
     });
     /* lo que hay que hacer en el paso actual, según su estado */

@@ -50,6 +50,26 @@ async function entregaVigente(f: Fix, id: number, paso: number): Promise<number>
 }
 
 describe('Flujos: motor, corridas y API', () => {
+  test('aprobar eligiendo una opción: queda en el paso y el paso siguiente sigue con esa', async () => {
+    const f = await fix()
+    const flujo = await definir(f, [
+      { id: 'ideas', nombre: 'Ideas', quien: 'sofia', consigna: 'Proponé dos enfoques', entrega: 'Dos enfoques', aprobacion: true },
+      { id: 'guion', nombre: 'Guion', quien: 'armando', entrega: 'El guion' },
+    ])
+    const c = await correr(f, flujo)
+    expect(await esperaEstado(f, c, 'esperando_aprobacion')).toBe(true)
+    // el paso con aprobación sabe cómo dar a elegir
+    expect(sistemas(f)[0]).toContain('lista numerada')
+    const e = await entregaVigente(f, c, 0)
+    const r = await f.post(`/api/entregas/${e}/revisada`, { eleccion: '2. Con ejemplos de cocina' })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    expect(await esperaEstado(f, c, 'terminada')).toBe(true)
+    expect(str((await intentos(f, c, 0))[0]!.eleccion)).toBe('2. Con ejemplos de cocina')
+    expect(prompts(f).at(-1)).toContain('La persona aprobó esta entrega eligiendo: «2. Con ejemplos de cocina»')
+    // una elección que no es texto: 400
+    expect((await f.post(`/api/entregas/${e}/revisada`, { eleccion: 3 })).status).toBe(400)
+  })
+
   // MARK: el recorrido completo
 
   test('A con aprobación: espera; versión vieja no avanza; con cambios y revisando la vigente avanza; la persona; B; termina', async () => {

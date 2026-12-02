@@ -413,7 +413,7 @@ App.Entregables = (function () {
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
       var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
-      App.add(textoCaja, conPregunta(e, doc) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);
+      App.add(textoCaja, conPregunta(e, doc, extra) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);
     };
     /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
     var memoriaSec = { temas: null };
@@ -454,6 +454,7 @@ App.Entregables = (function () {
       extra.corrida = r[0]; extra.accion = r[1];
       cab.ponerEstado(estadoDe(e, extra.accion));
       if (e.origen === 'propuesta' || e.origen === 'secretaria') pintarTexto(r[1], r[3]);
+      else if (pasoAprobacion(e, extra)) pintarTexto(null, []);   // las opciones pasan a aprobar el paso con la elegida
       if (e.origen === 'secretaria') leerMemoriaSec(r[1], r[3]);
       pintarEspera(e, r[2], bloqueEspera);
       pintarAccion(e, extra.accion, bloqueAccion);
@@ -490,8 +491,9 @@ App.Entregables = (function () {
 
   /* una entrega en texto que termina preguntando qué hacer («¿Qué hago?» + opciones numeradas): con la forma de las
      propuestas (etiqueta, contexto, opciones como tarjetas y las aclaraciones chicas abajo), en vez del texto suelto.
-     Elegir una opción se la contesta al agente en la misma conversación (como «Pedir cambios»). */
-  function conPregunta(e, doc) {
+     Elegir una opción se la contesta al agente en la misma conversación (como «Pedir cambios»); si es el paso de un flujo
+     que espera tu aprobación, elegirla ES aprobar: el paso queda listo y el siguiente sigue con esa opción. */
+  function conPregunta(e, doc, extra) {
     var hijos = Array.prototype.slice.call(doc.children), iLista = -1;
     for (var i = 1; i < hijos.length; i++) {
       var prev = hijos[i - 1];
@@ -506,9 +508,21 @@ App.Entregables = (function () {
       return d;
     };
     var antes = hijos.slice(0, iLista - 1), despues = hijos.slice(iLista + 1);
-    var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
+    var aprueba = !!extra && pasoAprobacion(e, extra) && e.estado === 'sin_revisar' && !e.enCambios;
+    var puede = aprueba || (e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios);
+    if (aprueba) extra.opciones = true;
     var elegir = function (n, li, btn) {
       var txt = (li.textContent || '').replace(/\s+/g, ' ').trim();
+      if (aprueba) return App.confirmar('¿Aprobás con la opción ' + n + '? El flujo sigue con esa.', txt, 'Aprobar y seguir').then(function (si) {
+        if (!si) return;
+        btn.disabled = true;
+        api().post('/api/entregas/' + e.id + '/revisada', { eleccion: n + '. ' + txt }).then(function (r) {
+          sinRevisar = r.sinRevisar | 0;
+          refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
+          App.aviso('Aprobada la opción ' + n + ': el flujo sigue con esa.');
+          siguienteOLista(e.id);
+        }).catch(function (x) { App.fallo(x); btn.disabled = false; });
+      });
       App.confirmar('¿Le contestás a ' + nombre(e.agente) + ' con la opción ' + n + '?', txt, 'Contestar').then(function (si) {
       if (!si) return;
       btn.disabled = true;
@@ -522,7 +536,7 @@ App.Entregables = (function () {
     var opciones = Array.prototype.slice.call(lista.children).map(function (li, k) {
       var n = k + 1, cuerpo = h('div.md-doc.md.preg-op-txt');
       while (li.firstChild) cuerpo.appendChild(li.firstChild);
-      var fila = h(puede ? 'button.preg-op.elegible' : 'div.preg-op', puede ? { title: 'Contestarle con esta opción' } : null, h('span.preg-num', String(n)), cuerpo);
+      var fila = h(puede ? 'button.preg-op.elegible' : 'div.preg-op', puede ? { title: aprueba ? 'Aprobar con esta opción y seguir' : 'Contestarle con esta opción' } : null, h('span.preg-num', String(n)), cuerpo);
       if (puede) fila.onclick = function () { elegir(n, cuerpo, fila); };
       return fila;
     });
@@ -535,6 +549,7 @@ App.Entregables = (function () {
       antes.length ? h('div.preg-contexto', md(antes)) : null,
       h('div.preg-titulo', Array.prototype.slice.call(pregunta.childNodes)),
       h('div.preg-ops', opciones),
+      aprueba ? h('div.preg-pista.suave', 'Tocá la que querés: se aprueba con esa y el flujo sigue.') : null,
       notas.length ? h('div.preg-notas', notas) : null);
   }
 
@@ -795,8 +810,14 @@ App.Entregables = (function () {
       }), ok);
     } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
       listoActual = function () { marcar(e, 'revisada', paso); };
-      if (pedir) der.push(boton('Pedir cambios', pedir));
-      der.push(boton(paso ? 'Listo, seguí' : 'Listo', listoActual, 'primario'));
+      if (paso && extra.opciones) {
+        /* da a elegir: aprobar es tocar una opción; aprobar sin elegir queda en el «⋯» */
+        if (pedir) der.push(boton('Pedir cambios', pedir, 'primario'));
+        extra.sobrantes.push({ texto: 'Aprobar sin elegir opción', icono: 'ok', accion: listoActual });
+      } else {
+        if (pedir) der.push(boton('Pedir cambios', pedir));
+        der.push(boton(paso ? 'Listo, seguí' : 'Listo', listoActual, 'primario'));
+      }
     } else if (pedir) der.push(boton('Pedir cambios', pedir));
     // mientras trabaja (en cambios) no se marca: la versión nueva llega como otra entrega
     var izq = [];
