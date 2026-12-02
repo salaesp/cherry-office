@@ -223,10 +223,10 @@ export class Oficinas {
     return { puerto: Number(e['cherry-office.puerto']), acceso: e['cherry-office.acceso'], dns: e['cherry-office.dns'] ?? '' }
   }
 
-  /** Un código de un solo uso para vincular un dispositivo. `tipo`: navegador | celular | charm. `donde`: aqui (esta compu) | afuera
+  /** Un código de un solo uso para vincular un dispositivo. `tipo`: navegador | celular | escritorio | charm. `donde`: aqui (esta compu) | afuera
    *  (la dirección con la que entra la persona). Para el navegador devuelve el enlace completo; para el resto, el código y la dirección. */
   async codigo(id, tipo, donde = 'afuera') {
-    if (!['navegador', 'celular', 'charm'].includes(tipo)) throw new Error('Tipo no válido.')
+    if (!['navegador', 'celular', 'escritorio', 'charm'].includes(tipo)) throw new Error('Tipo no válido.')
     const o = await this.protegida(id)
     const base = donde === 'aqui' ? `http://localhost:${o.puerto}`
       : conTailscale(o.acceso) ? (o.dns ? `https://${o.dns}` : '')

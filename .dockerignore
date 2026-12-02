@@ -3,6 +3,7 @@
 **/dist
 android
 desktop
+!desktop/package.json
 bocetos
 docs
 tools

@@ -40,6 +40,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   var plataforma = (window.oficinaApp && window.oficinaApp.plataforma) || 'darwin';
   App.nativo = {
     hay: !!puente,
+    /* la app de escritorio conectada a una oficina remota (docs/plan-oficina-remota.md): el disco de la oficina no es el de esta compu */
+    remoto: !!(puente && window.oficinaApp && window.oficinaApp.remoto),
     /* «en Finder» (Mac) o «en el Explorador» (Windows) */
     enExplorador: plataforma === 'win32' ? 'en el Explorador' : plataforma === 'darwin' ? 'en Finder' : 'en la carpeta',
     /* abre un archivo o carpeta con la app predeterminada del sistema (solo rutas dentro de la oficina o vínculos) */

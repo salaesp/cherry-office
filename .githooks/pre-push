@@ -2,7 +2,7 @@
 # Chequeos antes de pushear (reemplazan los workflows backend.yml y desktop.yml que corrían en cada push).
 # Solo corre lo que tocan los commits que se van a subir:
 #   backend/ u oficina/  -> tipos + tests del backend (vitest, con el claude falso)
-#   desktop/             -> tipos de la app Electron
+#   desktop/             -> tipos y tests de la app Electron (los que no necesitan Electron)
 # Activarlo una vez por clon:  git config core.hooksPath .githooks
 # Saltearlo puntualmente:      git push --no-verify
 set -euo pipefail
@@ -46,8 +46,8 @@ if [ $backend = 1 ]; then
 fi
 
 if [ $desktop = 1 ]; then
-  echo "pre-push: desktop — tipos"
+  echo "pre-push: desktop — tipos y tests"
   asegurar_deps backend
   asegurar_deps desktop
-  (cd "$raiz/desktop" && npx tsc -p .)
+  (cd "$raiz/desktop" && npx tsc -p . && node scripts/test.mjs)
 fi

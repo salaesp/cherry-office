@@ -4,6 +4,7 @@
 import net from 'node:net'
 import { describe, expect, test } from 'vitest'
 import { Sandbox, U, chat, historial, llamar, msgs, type Backend, type Obj } from '../support/sandbox.js'
+import { VERSION_API } from '../../src/version.js'
 
 const invalido = 'pedido inválido'
 const mensajeLogin = "Claude Code todavía no tiene la sesión iniciada. Usá «Iniciar sesión» en la app o corré 'claude auth login' en la Terminal."
@@ -34,9 +35,10 @@ describe('Router', () => {
     const b = await sb.backend()
     const r = await llamar(b, 'GET', '/api/estado')
     expect(r.status).toBe(200)
-    expect(Object.keys(r.obj).sort()).toEqual(['agentes', 'app', 'auth', 'claude', 'claudePath', 'conectores_agentes', 'formato_hora', 'ia', 'modelos', 'modo_permisos', 'motor', 'oficina', 'perfil', 'version'])
+    expect(Object.keys(r.obj).sort()).toEqual(['agentes', 'api', 'app', 'auth', 'claude', 'claudePath', 'conectores_agentes', 'formato_hora', 'ia', 'modelos', 'modo_permisos', 'motor', 'oficina', 'perfil', 'version'])
     expect(r.obj.app).toBe('prospera-hq')
-    expect(r.obj.version).toBe('1.0.0')
+    expect(r.obj.version).toMatch(/^\d+\.\d+\.\d+/) // la de las releases (desktop/package.json), no la fija de Config
+    expect(r.obj.api).toBe(VERSION_API)
     expect(r.obj.claude).toBe(true)
     expect(r.obj.auth).toBe(true)
     expect(r.obj.claudePath).toBe(sb.bin)

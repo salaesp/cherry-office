@@ -192,6 +192,31 @@ describe('charm: el WAV tal cual', () => {
   })
 })
 
+describe('app de escritorio (oficina remota, docs/plan-oficina-remota.md)', () => {
+  test('el panel da un enlace con la dirección y el código; el token entra a todo desde hq://app y puede revocarse a sí mismo', async () => {
+    const adm = bearer('clave-del-panel')
+    const c = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'escritorio', base: 'http://localhost:8765' }))
+    expect(c.url).toBe(`http://localhost:8765/#vincular=${c.codigo}`)
+    const r = await pedir('POST', '/api/dispositivos/canjear', {}, { codigo: c.codigo, nombre: 'App en mac' })
+    expect(json(r)).toMatchObject({ tipo: 'escritorio', alcance: 'total' })
+    const tk = bearer(json(r).token)
+    // la app reenvía con su token y el Origin de su esquema: pasa (el Origin solo cuida a las cookies)
+    expect((await pedir('POST', '/api/chat', { ...tk, origin: 'hq://app' }, {})).status).toBe(200)
+    // sin Content-Type JSON, 415: la app tiene que reenviarlo
+    expect((await srv.manejar('POST', '/api/chat', { ...H, ...tk }, Buffer.from('{}'), '1.2.3.4')).status).toBe(415)
+    // al desconectarse, la app revoca su propio acceso
+    expect((await pedir('DELETE', `/api/dispositivos/${json(r).id}`, tk)).status).toBe(200)
+    expect((await pedir('GET', '/api/estado', tk)).status).toBe(401)
+  })
+
+  test('sin dirección conocida, solo el código', async () => {
+    const srv2 = new ServidorDev({ router, raizUI: '/nada', raizVendor: '/nada', puerto: 8765, dispositivos: disp, claveAdmin: 'k' })
+    const r = await srv2.manejar('POST', '/api/dispositivos/codigo', { ...H, ...bearer('k'), 'content-type': 'application/json' }, Buffer.from('{"tipo":"escritorio"}'), '1.2.3.4')
+    expect(json(r).url).toBeUndefined()
+    expect(json(r).codigo).toMatch(/^[A-Za-z0-9_-]{8,}$/)
+  })
+})
+
 describe('clave del panel', () => {
   test('administra dispositivos y lee el estado; no sirve para nada más', async () => {
     const adm = bearer('clave-del-panel')

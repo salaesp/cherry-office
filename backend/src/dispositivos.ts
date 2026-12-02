@@ -1,6 +1,7 @@
 // Dispositivos que pueden entrar a la oficina cuando está expuesta fuera de la red privada (docs/acceso.md).
 // Nada de usuarios ni contraseñas: cada dispositivo (un navegador, el celular, el charm) se empareja UNA vez con un código de
 // un solo uso y desde ahí tiene su propio token de larga duración, que se puede revocar sin tocar a los demás.
+// `escritorio` es la app de Mac/Windows conectada a esta oficina en vez de correr la suya (docs/plan-oficina-remota.md).
 //   código   → 5 minutos, un solo uso (el que va en el QR o en el enlace de acceso)
 //   token    → de un dispositivo (celular, charm): sin vencimiento hasta que se revoca; se manda como `Authorization: Bearer`
 //   sesión   → la cookie de un navegador: 90 días, se renueva con el uso
@@ -11,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { escribirAtomico } from './oficina.js'
 
-export type TipoDispositivo = 'navegador' | 'celular' | 'charm' | 'memoria'
+export type TipoDispositivo = 'navegador' | 'celular' | 'escritorio' | 'charm' | 'memoria'
 /** `total`: toda la oficina · `charm`: solo `/api/charm/*` · `memoria`: solo `/mcp-memoria` (los Claude de afuera, memoria-externa.ts). */
 export type Alcance = 'total' | 'charm' | 'memoria'
 export type TipoCodigo = TipoDispositivo | 'ticket'
@@ -32,7 +33,7 @@ const MAX_DISPOSITIVOS = 50
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 const azar = (bytes: number) => crypto.randomBytes(bytes).toString('base64url')
 const limpio = (s: unknown, max: number) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '')
-export const esTipo = (t: unknown): t is TipoDispositivo => t === 'navegador' || t === 'celular' || t === 'charm' || t === 'memoria'
+export const esTipo = (t: unknown): t is TipoDispositivo => t === 'navegador' || t === 'celular' || t === 'escritorio' || t === 'charm' || t === 'memoria'
 
 export class ErrorDispositivos extends Error {
   constructor(readonly status: number, mensaje: string) { super(mensaje) }

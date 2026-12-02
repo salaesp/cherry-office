@@ -12,6 +12,8 @@ COPY backend/package.json backend/package-lock.json backend/
 RUN cd backend && npm ci
 COPY backend backend
 COPY oficina oficina
+# solo para saber la versión de las releases (/api/estado)
+COPY desktop/package.json desktop/package.json
 RUN cd backend && npx tsc
 
 # /datos es el HOME de la persona: ~/.claude (sesión de Claude), ~/Oficinas, datos de la app (y el modelo de voz local, si no se usa HQ_VOZ_URL).

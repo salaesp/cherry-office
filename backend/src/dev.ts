@@ -18,6 +18,7 @@ import { Config } from './config.js'
 import { Dispositivos } from './dispositivos.js'
 import { memoriaExternaDe } from './memoria-externa.js'
 import { ServidorDev } from './servidor-dev.js'
+import { versionDelRepo } from './version.js'
 
 const env = process.env
 // dist/src/dev.js o src/dev.ts → raíz del repo
@@ -30,7 +31,9 @@ const home = env.HQ_HOME || os.homedir()
 
 let backend: ReturnType<typeof createBackend>
 try {
-  backend = createBackend({ config: Config.load(home, env), env })
+  const config = Config.load(home, env)
+  config.version = versionDelRepo(repo) ?? config.version
+  backend = createBackend({ config, env })
 } catch (e) {
   process.stderr.write(`oficina-dev: no pude arrancar el backend: ${e}\n`)
   process.exit(1)

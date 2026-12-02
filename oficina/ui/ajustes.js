@@ -406,8 +406,8 @@ App.Ajustes = (function () {
      este teléfono (solo en la oficina instalada en el celular) */
   function partesDispositivos() {
     var r = [];
-    if (App.Dispositivos && !App.nativo.hay) r.push(function (c) { App.Dispositivos.pintar(c); });
-    if (App.Celular && App.nativo.hay) r.push(function (c) { App.Celular.pintar(c); });
+    if (App.Dispositivos && (!App.nativo.hay || App.nativo.remoto)) r.push(function (c) { App.Dispositivos.pintar(c); });
+    if (App.Celular && App.nativo.hay && !App.nativo.remoto) r.push(function (c) { App.Celular.pintar(c); });
     if (App.Push && App.Push.disponible && App.Push.disponible()) r.push(function (c) { App.Push.pintar(c); });
     return r;
   }
@@ -428,7 +428,7 @@ App.Ajustes = (function () {
       ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan.' },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
     { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return partesDispositivos().length > 0; },
-      nota: function () { return App.Celular && App.nativo.hay ? App.Celular.nota() : ''; },
+      nota: function () { return App.Celular && App.nativo.hay && !App.nativo.remoto ? App.Celular.nota() : ''; },
       pintar: function (c) { juntar('Dispositivos', partesDispositivos())(c); } },
     /* Fecha y hora, y Actualizar (con el número de cambios nuevos, que sube a la fila Sistema) */
     { id: 'sistema', grupo: 'app', texto: 'Sistema', icono: 'ajustes', pintar: sistema,

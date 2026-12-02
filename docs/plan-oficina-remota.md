@@ -1,6 +1,6 @@
 # Plan: la app de escritorio conectada a una oficina remota
 
-Estado: **relevamiento** (2026-12-02). Nada implementado todavía.
+Estado (2026-12-02): **etapa 1 hecha** (conexión). Faltan las etapas 2 (front sin disco local) y 3 (avisos y bandeja).
 
 Idea: que la app de Mac/Windows, en vez de correr el backend adentro, use una oficina que corre en otra máquina (Docker,
 otra compu) por Tailscale (`https://<máquina>.<red>.ts.net`), con un dispositivo emparejado.
@@ -33,6 +33,8 @@ oficina remota con `net.fetch` y `Authorization: Bearer`. El token vive solo en 
 - Certificados de `tailscale serve` (Let's Encrypt): `net.fetch` usa el almacén del sistema, nada especial.
 
 ## Lo que hay que cambiar
+
+(El relevamiento original. Lo hecho en la etapa 1 está en «Etapas»; lo marcado *hecho* ya no aplica.)
 
 ### 1. El reenvío (`desktop/src/main.ts`, handler `hq`)
 - Reenviar `url.search` tal cual (hoy pasa a un objeto y pierde claves repetidas, `main.ts:64-65`).
@@ -75,18 +77,18 @@ Hoy `App.nativo.hay` (`oficina/ui/base.js:39-41`) es la única bandera y decide 
 - Cierre (`main.ts:105-114`): saltear `celular.cerrar()` y `backend.shutdown()`.
 - Onboarding (`main.ts:175-178`, `onboarding.html`): pantalla nueva para remoto: dirección + código de vínculo, y los
   estados «no llego», «vínculo revocado», «la oficina no tiene Claude iniciado».
-- Guardar la dirección en `userData/remoto.json` (junto a `ventana.json`/`celular.json`, no en la carpeta del backend) y
+- *Hecho* (como `modo.json` + `remoto-token.bin`): guardar la dirección en `userData/remoto.json` (junto a `ventana.json`/`celular.json`, no en la carpeta del backend) y
   el token cifrado con `safeStorage` como en `secretos.ts:12-24`; si no hay cifrado disponible, no guardarlo.
 
 ### 4. El servidor (`backend/`)
-- **Versión**: `/api/estado` devuelve `version`, pero fuera del escritorio queda fija en `'1.0.0'` (`config.ts:178`). Hace
+- *Hecho.* **Versión**: `/api/estado` devuelve `version`, pero fuera del escritorio queda fija en `'1.0.0'` (`config.ts:178`). Hace
   falta una versión real (de `package.json` o del build) y, mejor, un número de API para que la app avise «la oficina es
   vieja / la app es vieja».
-- **Tipo de dispositivo**: no existe `escritorio` (hay navegador/celular/charm/memoria). Se puede canjear un código
+- *Hecho.* **Tipo de dispositivo**: no existía `escritorio` (hay navegador/celular/charm/memoria). Se puede canjear un código
   `celular` (da alcance `total`), pero conviene un tipo propio para que se vea bien en la lista.
-- **Subir archivos** para importar, si se quiere importar en remoto.
+- ~~Subir archivos para importar~~: decidido no importar en remoto.
 - Oficinas sin protección (`HQ_AUTH` / `HQ_CLAVE_ADMIN` apagados, `dev.ts:44`): sin token, las escrituras desde `hq://app`
-  dan 403 por Origin. Lo razonable es exigir oficina protegida para el modo remoto.
+  dan 403 por Origin. Decidido: se exige oficina protegida.
 
 ## Riesgos y cosas a tener presentes
 
@@ -100,20 +102,31 @@ Hoy `App.nativo.hay` (`oficina/ui/base.js:39-41`) es la única bandera y decide 
   no actuar sobre ellas.
 - El instalador sigue llevando el backend y la captura de WhatsApp aunque se use solo en remoto (mismo tamaño).
 
-## Decisiones pendientes
+## Decisiones (2026-12-02)
 
-1. **¿Una app, dos modos, o elegir al arrancar?** Propuesta: una app; en el primer arranque «Usar en esta compu» o
-   «Conectarme a una oficina»; cambiar después desde Ajustes › Avanzado. Coherente con «una oficina por app».
-2. **Importar en remoto**: ¿subir el `.zip` (endpoint nuevo) o no ofrecerlo? Propuesta: no en la primera etapa.
-3. **Borrar la oficina desde un cliente remoto**: ¿permitido? Propuesta: no.
-4. **Tipo `escritorio`** de dispositivo: propuesta sí (cambio chico).
-5. **Exigir oficina protegida** para conectarse: propuesta sí.
+1. **Una app, se elige al arrancar**: la primera vez pregunta «Usar en esta compu» o «Conectarme a una oficina»; después
+   se cambia desde el menú de la app. Quien actualiza con datos locales queda en local sin que se le pregunte.
+2. **Importar un `.zip` en remoto: no.**
+3. **Borrar la oficina desde la app conectada: no.**
+4. **Tipo de dispositivo `escritorio`: sí.**
+5. **Solo oficinas protegidas** (`HQ_AUTH=1` o `HQ_CLAVE_ADMIN`): sin protección, el canje responde 404 y la app lo explica.
 
-## Etapas propuestas
+## Etapas
 
-1. **Conexión**: modo remoto, pantalla de vincular (dirección + código), token en `safeStorage`, reenvío de `/api/*`
-   con todo lo del punto 1, sin backend local. Versión real + número de API en el servidor y aviso de incompatibilidad.
-2. **Front sin disco local**: bandera `remoto`; abrir/revelar → descargar; explorador web de carpetas; exportar con
-   bajada; Dispositivos en vez de Celular; login web de Claude; borrar/importar según lo decidido.
+1. **Conexión** — *hecha*.
+   - Servidor: tipo `escritorio` (`backend/src/dispositivos.ts`; el código devuelve `https://…/#vincular=<código>`), en
+     `emparejar.js`, en Ajustes › Dispositivos (`oficina/ui/dispositivos.js`) y en el panel de Docker. `/api/estado`
+     trae `api` (`backend/src/version.ts`, `VERSION_API`) y la versión de verdad también en web/Docker (de
+     `desktop/package.json`; el Dockerfile la copia).
+   - App: `desktop/src/remoto.ts` (modo, token cifrado, canje, reenvío con `net.fetch`), `desktop/src/enlace.ts` (leer el
+     enlace, compatibilidad, errores de red; con tests en `desktop/test/`), `desktop/src/conectar.html` (elegir, vincular
+     y los problemas: no llego / revocada / desactualizada). En remoto no se crea el backend local, ni Celular, ni
+     WhatsApp/Secretos locales; los mensajes que tocan el disco devuelven nada; borrar se niega; el menú tiene
+     «Conectarme a una oficina remota…» / «Desconectarme de la oficina…» (al desconectarse revoca su acceso). Si la
+     oficina revoca a la app, vuelve sola a la pantalla de vincular.
+   - Front: `App.nativo.remoto`; Ajustes › Dispositivos en vez de Celular; el login web de Claude se ve en remoto.
+   - Probado de punta a punta con la app real (Electron + Playwright) contra una oficina protegida.
+2. **Front sin disco local**: con `App.nativo.remoto`, abrir/revelar → descargar; explorador web de carpetas; exportar con
+   bajada; ocultar importar y borrar (decidido); textos «en Finder» / «atado a esta compu».
 3. **Avisos y bandeja**: long-poll de avisos con acciones, bandeja e insignia tolerantes a la oficina caída.
-4. (Opcional) Tipo `escritorio`, subida para importar, mostrar «este dispositivo» y los demás conectados.
+4. (Opcional) Mostrar «este dispositivo» y los demás conectados.

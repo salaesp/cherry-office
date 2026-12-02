@@ -3,6 +3,8 @@
 // - La página se sirve por el esquema hq://app/ (estáticos en lista blanca y /api/* al router, en proceso: sin puerto).
 // - El front habla con la app por `window.webkit.messageHandlers.hq.postMessage` (lo expone el preload).
 // - Cerrar la ventana no cierra la app: queda en la bandeja (Windows) o en el Dock y la barra de menú (Mac).
+// - Dos modos (se elige la primera vez, __conectar.html): la oficina corre acá (backend en proceso) o la app se conecta a
+//   una oficina remota y reenvía /api/* con el token del dispositivo (remoto.ts, docs/plan-oficina-remota.md).
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -20,7 +22,10 @@ import { AccesoCelular } from './celular.js'
 import { archivo, mime, raices } from './estaticos.js'
 import { hostWhatsApp } from './whatsapp.js'
 import { hostSecretos } from './secretos.js'
+import { leerEnlace } from './enlace.js'
+import { borrarToken, guardarModo, leerModo, leerToken, OficinaRemota, vincular, type Modo, type Problema } from './remoto.js'
 import onboardingHTML from './onboarding.html'
+import conectarHTML from './conectar.html'
 
 const esMac = process.platform === 'darwin'
 const esWindows = process.platform === 'win32'
@@ -39,7 +44,15 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(arrancar)
 }
 
-let backend: Backend
+/** La oficina de esta compu (modo local); en los otros modos no se crea. */
+let backend: Backend | undefined
+/** La oficina remota (modo remoto, ya vinculada). */
+let remota: OficinaRemota | undefined
+let modo: Modo = 'local'
+/** Lo guardado del modo remoto (la dirección y el id del dispositivo, aunque falte el token). */
+let guardadoRemoto: { url?: string; dispositivo?: string } = {}
+/** Por qué no se puede usar la oficina remota (lo muestra __conectar.html). */
+let problema: { problema: Problema; detalle?: string } | undefined
 let ventana: BrowserWindow | undefined
 let bandeja: Tray | undefined
 let saliendo = false
@@ -52,7 +65,16 @@ async function arrancar() {
   const env = process.env
   const config = Config.load(os.homedir(), env)
   config.version = app.getVersion()
-  backend = createBackend({ config, env, whatsapp: hostWhatsApp(config.datosDir, __dirname, app.isPackaged, process.resourcesPath), secretos: hostSecretos(config.datosDir) })
+  const g = leerModo(app.getPath('userData'), () => hayDatosLocales(config))
+  modo = g.modo
+  if (g.modo === 'local') {
+    backend = createBackend({ config, env, whatsapp: hostWhatsApp(config.datosDir, __dirname, app.isPackaged, process.resourcesPath), secretos: hostSecretos(config.datosDir) })
+  } else if (g.modo === 'remoto') {
+    guardadoRemoto = { url: g.url, dispositivo: g.dispositivo }
+    const token = leerToken(app.getPath('userData'))
+    if (token) remota = new OficinaRemota(g.url!, token, perdioVinculo)
+    else problema = { problema: 'sin-vinculo' }
+  }
   const r = raices(app.isPackaged, process.resourcesPath, path.resolve(__dirname, '../..'))
 
   protocol.handle('hq', async (req) => {
@@ -61,16 +83,22 @@ async function arrancar() {
     let ruta: string
     try { ruta = decodeURIComponent(url.pathname) } catch { return new Response('', { status: 400 }) }
     if (ruta === '/api' || ruta.startsWith('/api/')) {
+      const cuerpo = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.from(await req.arrayBuffer())
+      const cab = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+      if (remota) {
+        // la ruta y la query tal como vinieron (claves repetidas incluidas)
+        const res = await remota.pedir(req.method, url.pathname + url.search, cuerpo, req.headers.get('content-type'))
+        return new Response([204, 205, 304].includes(res.status) ? null : new Uint8Array(res.cuerpo), { status: res.status, headers: cab })
+      }
+      if (!backend) return new Response(JSON.stringify({ error: 'La oficina no está conectada.' }), { status: 503, headers: cab })
       const query: Record<string, string> = {}
       for (const [k, v] of url.searchParams) query[k] = v
-      const cuerpo = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.from(await req.arrayBuffer())
       const res = await backend.router.handle(req.method, ruta, query, cuerpo)
-      return new Response(new Uint8Array(res.json), {
-        status: res.status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      })
+      return new Response(new Uint8Array(res.json), { status: res.status, headers: cab })
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('', { status: 405 })
     if (ruta === '/__onboarding.html') return new Response(onboardingHTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    if (ruta === '/__conectar.html') return new Response(conectarHTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
     const f = archivo(r, ruta)
     if (!f) return new Response('', { status: 404 })
     return new Response(req.method === 'HEAD' ? null : new Uint8Array(fs.readFileSync(f)), {
@@ -79,15 +107,17 @@ async function arrancar() {
   })
 
   ipcMain.handle('hq', mensaje)
-  // acceso desde el celular (Ajustes › Celular): si quedó prendido, se vuelve a levantar
-  celular = new AccesoCelular({
-    router: backend.router, raices: r, carpeta: app.getPath('userData'),
-    alCambiar: () => ejecutarEnPagina('window.App && App.Celular && App.Celular.refrescar && App.Celular.refrescar()'),
-  })
-  celular.iniciar()
-  backend.avisos.on('aviso', notificar)
+  if (backend) {
+    // acceso desde el celular (Ajustes › Celular): si quedó prendido, se vuelve a levantar
+    celular = new AccesoCelular({
+      router: backend.router, raices: r, carpeta: app.getPath('userData'),
+      alCambiar: () => ejecutarEnPagina('window.App && App.Celular && App.Celular.refrescar && App.Celular.refrescar()'),
+    })
+    celular.iniciar()
+    backend.avisos.on('aviso', notificar)
+  }
   armarMenu()
-  armarBandeja()
+  if (modo !== 'elegir') armarBandeja()
   await crearVentana()
   actualizaciones.iniciar({
     ventana: () => ventana,
@@ -106,7 +136,7 @@ async function arrancar() {
     if (saliendo) return
     e.preventDefault()
     saliendo = true
-    void Promise.resolve(celular?.cerrar()).catch(() => {}).then(() => backend.shutdown()).finally(() => {
+    void Promise.resolve(celular?.cerrar()).catch(() => {}).then(() => backend?.shutdown()).finally(() => {
       // con una actualización bajada, electron-updater lanza el instalador y cierra la app; por las dudas, salida forzada
       if (actualizaciones.instalarAlSalir()) setTimeout(() => app.exit(0), 5_000)
       else app.exit(0)
@@ -114,13 +144,41 @@ async function arrancar() {
   })
 }
 
-async function api(ruta: string): Promise<Record<string, any>> {
+/** ¿Esta compu ya usaba la oficina local? (quien actualiza desde una versión anterior no tiene que elegir el modo) */
+function hayDatosLocales(config: Config): boolean {
+  if (['hq.db', 'config.json'].some((f) => fs.existsSync(path.join(config.datosDir, f)))) return true
+  try { return fs.readdirSync(config.oficinasDir).some((f) => !f.startsWith('.')) } catch { return false }
+}
+
+/** Un pedido a la oficina (local o remota) desde la carcasa: la bandeja, abrir/borrar, el arranque. */
+async function pedirApi(metodo: string, ruta: string, cuerpo?: Buffer): Promise<{ status: number; datos: Record<string, any> }> {
+  let status = 503
+  let b: Buffer = Buffer.alloc(0)
   try {
-    const r = await backend.router.handle('GET', ruta, {})
-    return JSON.parse(r.json.toString('utf8'))
-  } catch {
-    return {}
-  }
+    if (remota) ({ status, cuerpo: b } = await remota.pedir(metodo, ruta, cuerpo))
+    else if (backend) ({ status, json: b } = await backend.router.handle(metodo, ruta, {}, cuerpo))
+  } catch { /* queda 503 */ }
+  let datos: Record<string, any> = {}
+  try { datos = JSON.parse(b.toString('utf8')) } catch { /* */ }
+  return { status, datos }
+}
+
+async function api(ruta: string): Promise<Record<string, any>> {
+  const r = await pedirApi('GET', ruta)
+  return r.status >= 200 && r.status < 300 ? r.datos : {}
+}
+
+/** Reinicia la app (al cambiar de modo: se arranca de cero con el modo nuevo). */
+function reiniciar() {
+  app.relaunch()
+  app.quit()
+}
+
+/** La oficina remota respondió que esta app ya no está vinculada (la revocaron): se vuelve a la pantalla de vincular. */
+function perdioVinculo() {
+  if (!ventana || !ventana.webContents.getURL().startsWith(ORIGEN + '/index.html')) return
+  problema = { problema: 'sin-vinculo' }
+  void ventana.loadURL(`${ORIGEN}/__conectar.html`)
 }
 
 // MARK: - ventana
@@ -143,7 +201,9 @@ async function crearVentana() {
     backgroundColor: '#f6f1ea', autoHideMenuBar: esWindows,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false,
       // visor de PDF de Chromium para la vista previa de entregas (revisar.js)
-      plugins: true },
+      plugins: true,
+      // el preload le cuenta a la página que la oficina es remota (window.oficinaApp.remoto)
+      additionalArguments: modo === 'remoto' ? ['--oficina-remoto'] : [] },
   })
   ventana = w
   const guardar = () => { try { if (!w.isMinimized() && !w.isMaximized()) fs.writeFileSync(archivoVentana(), JSON.stringify(w.getBounds())) } catch {} }
@@ -172,10 +232,28 @@ async function crearVentana() {
   })
   w.once('ready-to-show', () => w.show())
 
+  await cargarPagina()
+}
+
+/** Qué página va: elegir el modo / vincular / el problema de la conexión, el onboarding de Claude Code o la oficina. */
+async function paginaInicial(): Promise<string> {
+  if (modo === 'elegir') return '__conectar.html'
+  if (modo === 'remoto') {
+    if (!remota) return '__conectar.html'
+    const r = await remota.revisar()
+    if ('problema' in r) { problema = r; return '__conectar.html' }
+    // la sesión de Claude es la de la oficina: si falta, la interfaz ofrece iniciarla desde la web (login-claude.js, Docker)
+    problema = undefined
+    return 'index.html'
+  }
   const e = await api('/api/estado')
   // con OpenCode (Ajustes › Motor de agentes) no hace falta Claude Code ni su sesión
   const listo = (e.claude === true && e.auth !== false) || e.motor?.tipo === 'opencode'
-  await w.loadURL(`${ORIGEN}/${listo ? 'index.html' : '__onboarding.html'}`)
+  return listo ? 'index.html' : '__onboarding.html'
+}
+
+async function cargarPagina() {
+  if (ventana) await ventana.loadURL(`${ORIGEN}/${await paginaInicial()}`)
 }
 
 function abrirAfuera(url: string) {
@@ -202,7 +280,29 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
   if (!m || typeof m !== 'object') return null
   const o = m as Record<string, unknown>
   const accion = typeof o.accion === 'string' ? o.accion : typeof o.action === 'string' ? o.action : ''
+  // las de la pantalla de conexión, solo desde esa pantalla
+  if (['conexion', 'elegirLocal', 'vincular', 'reintentar'].includes(accion) && !ev.senderFrame.url.startsWith(ORIGEN + '/__conectar.html')) return null
+  // en modo remoto, lo que actúa sobre el disco de esta compu no tiene sentido: la oficina está en otra máquina
+  if (!backend && ['abrir', 'revelar', 'login', 'elegirCarpeta', 'elegirArchivo'].includes(accion)) return null
   switch (accion) {
+    case 'conexion':
+      return { modo, url: remota?.url ?? guardadoRemoto.url ?? '', ...(problema ?? {}) }
+    case 'elegirLocal':
+      guardarModo(app.getPath('userData'), { modo: 'local' })
+      borrarToken(app.getPath('userData'))
+      reiniciar()
+      return null
+    case 'vincular': {
+      const e = leerEnlace(typeof o.enlace === 'string' ? o.enlace : '', typeof o.codigo === 'string' ? o.codigo : '')
+      if ('error' in e) return e
+      const r = await vincular(app.getPath('userData'), e.url, e.codigo)
+      if ('error' in r) return r
+      reiniciar()
+      return { ok: true }
+    }
+    case 'reintentar':
+      await cargarPagina()
+      return null
     case 'abrir':
     case 'revelar':
       await abrirRuta(accion, typeof o.ruta === 'string' ? o.ruta : undefined)
@@ -255,19 +355,20 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
 /** Borra la oficina abierta (solo si es la que pidió el front): el backend la cierra, olvida lo guardado en hq.db y
  *  borra su carpeta del disco (permanente). */
 async function borrarOficina(carpeta?: string): Promise<Record<string, unknown>> {
+  // decidido: desde la app conectada a una oficina remota no se borra la oficina
+  if (!backend) return { error: 'La oficina está en otra máquina: desde esta app no se puede borrar.' }
   const estado = await api('/api/estado')
   const activa: string | undefined = estado.oficina?.carpeta
   if (!carpeta || carpeta !== activa) return { error: 'Esa oficina no es la que está abierta.' }
-  const r = await backend.router.handle('DELETE', '/api/oficina', {})
-  let cuerpo: Record<string, unknown> = {}
-  try { cuerpo = JSON.parse(r.json.toString('utf8')) } catch {}
-  if (r.status !== 200) return { error: typeof cuerpo.error === 'string' ? cuerpo.error : 'No pude borrar la oficina.' }
+  const r = await pedirApi('DELETE', '/api/oficina')
+  if (r.status !== 200) return { error: typeof r.datos.error === 'string' ? r.datos.error : 'No pude borrar la oficina.' }
   return { ok: true }
 }
 
 /** Abrir (con su aplicación) o mostrar en el Finder/Explorador, solo dentro de la oficina, de una carpeta vinculada o de
  *  una carpeta de trabajo (y, para mostrar, la carpeta de la memoria de la secretaría). */
 async function abrirRuta(accion: 'abrir' | 'revelar', ruta?: string) {
+  if (!backend) return shell.beep()
   const estado = await api('/api/estado')
   const carpeta: string | undefined = estado.oficina?.carpeta
   const vinculos = await api('/api/vinculos')
@@ -324,6 +425,7 @@ function superposicion(n: number): Electron.NativeImage {
 
 /** `claude auth login` en una terminal nueva (como el .command de la app Mac). */
 async function login() {
+  if (!backend) return
   const claude = backend.runner.claudePath ?? 'claude'
   if (esWindows) {
     // cmd /k deja la ventana abierta para ver el resultado; start abre una consola nueva
@@ -380,15 +482,45 @@ function itemActualizacion(): MenuItemConstructorOptions[] {
   return [{ label: 'Buscar actualizaciones…', click: () => void actualizaciones.buscar(true) }]
 }
 
+/** Cambiar de modo: conectarse a una oficina remota (desde la local) o desconectarse (desde la remota). */
+async function cambiarConexion() {
+  if (!ventana) return
+  const carpeta = app.getPath('userData')
+  if (modo === 'remoto') {
+    const r = await dialog.showMessageBox(ventana, {
+      type: 'question', buttons: ['Desconectar', 'Cancelar'], defaultId: 0, cancelId: 1, message: '¿Desconectar la app de la oficina?',
+      detail: `La app deja de usar ${remota?.url ?? guardadoRemoto.url ?? 'la oficina'}, se reinicia y te pregunta de nuevo dónde está tu oficina. Su acceso se revoca en la oficina.`,
+    })
+    if (r.response !== 0) return
+    // el acceso de esta app en la oficina: que no quede vivo si ya no se usa (si no llega, se puede revocar desde la oficina)
+    if (remota && guardadoRemoto.dispositivo) await remota.pedir('DELETE', `/api/dispositivos/${encodeURIComponent(guardadoRemoto.dispositivo)}`).catch(() => {})
+    borrarToken(carpeta)
+  } else {
+    const r = await dialog.showMessageBox(ventana, {
+      type: 'question', buttons: ['Reiniciar y elegir', 'Cancelar'], defaultId: 0, cancelId: 1, message: '¿Conectarte a una oficina remota?',
+      detail: 'La app se reinicia y te pregunta dónde está tu oficina. La oficina de esta compu queda guardada como está: para volver, elegí «Usar en esta compu».',
+    })
+    if (r.response !== 0) return
+  }
+  guardarModo(carpeta, { modo: 'elegir' })
+  reiniciar()
+}
+
 function armarMenu() {
-  const revelar: MenuItemConstructorOptions = {
+  // la carpeta de la oficina solo existe en esta compu en modo local; el cambio de modo, en los dos (en «elegir» ya se está eligiendo)
+  const revelar: MenuItemConstructorOptions[] = backend ? [{
     label: 'Abrir carpeta de la oficina', accelerator: 'CmdOrCtrl+Shift+O',
     click: () => void abrirRuta('revelar'),
-  }
+  }] : []
+  const conexion: MenuItemConstructorOptions[] = modo === 'elegir' ? [] : [{
+    label: modo === 'remoto' ? 'Desconectarme de la oficina…' : 'Conectarme a una oficina remota…', click: () => void cambiarConexion(),
+  }]
+  const deOficina = [...revelar, ...conexion]
   const plantilla: MenuItemConstructorOptions[] = esMac
     ? [
         { label: 'Oficina', submenu: [
-          { label: 'Acerca de Oficina', click: acercaDe }, ...itemActualizacion(), { type: 'separator' }, revelar, { type: 'separator' },
+          { label: 'Acerca de Oficina', click: acercaDe }, ...itemActualizacion(), { type: 'separator' },
+          ...(deOficina.length ? [...deOficina, { type: 'separator' } as const] : []),
           { role: 'hide', label: 'Ocultar Oficina' }, { role: 'hideOthers', label: 'Ocultar otros' }, { role: 'unhide', label: 'Mostrar todo' },
           { type: 'separator' }, { role: 'quit', label: 'Salir de Oficina' },
         ] },
@@ -402,7 +534,7 @@ function armarMenu() {
         ] },
       ]
     : [
-        { label: 'Archivo', submenu: [revelar, { type: 'separator' }, { label: 'Salir', accelerator: 'Ctrl+Q', click: () => app.quit() }] },
+        { label: 'Archivo', submenu: [...(deOficina.length ? [...deOficina, { type: 'separator' } as const] : []), { label: 'Salir', accelerator: 'Ctrl+Q', click: () => app.quit() }] },
         { label: 'Edición', submenu: [
           { role: 'undo', label: 'Deshacer' }, { role: 'redo', label: 'Rehacer' }, { type: 'separator' },
           { role: 'cut', label: 'Cortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Pegar' }, { role: 'selectAll', label: 'Seleccionar todo' },
@@ -437,7 +569,7 @@ function armarBandeja() {
   refrescarBandeja = actualizar
   void actualizar()
   setInterval(() => void actualizar(), 60_000)
-  backend.avisos.on('aviso', () => void actualizar())
+  backend?.avisos.on('aviso', () => void actualizar())
 }
 
 async function menuBandeja(): Promise<Menu> {
@@ -464,9 +596,8 @@ async function menuBandeja(): Promise<Menu> {
       ejecutarEnPagina('window.App && App.Microfono && App.Microfono.grabar()')
     } })
     items.push({ label: sec.corriendo ? `${sec.agente.nombre} está revisando…` : `Revisar ahora (${sec.agente.nombre})`, enabled: !sec.corriendo, click: () => {
-      void backend.router.handle('POST', '/api/secretaria/revisar', {}, Buffer.from('{}')).then((r) => {
-        let motivo = ''
-        try { const o = JSON.parse(r.json.toString('utf8')); motivo = o.motivo ?? o.error ?? '' } catch {}
+      void pedirApi('POST', '/api/secretaria/revisar', Buffer.from('{}')).then((r) => {
+        const motivo = r.datos.motivo ?? r.datos.error ?? ''
         if (motivo && Notification.isSupported()) new Notification({ title: 'Secretaría', body: motivo }).show()
         void refrescarBandeja?.()
       })
@@ -490,7 +621,7 @@ async function menuBandeja(): Promise<Menu> {
 }
 
 function cuando(d: Date): string {
-  const hora = formatearHora(d, backend?.config.formatoHora)   // Ajustes › Fecha y hora, como en la interfaz
+  const hora = formatearHora(d, backend?.config.formatoHora ?? remota?.estado.formato_hora)   // Ajustes › Fecha y hora, como en la interfaz
   const hoy = new Date()
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1)
   const mismoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString()

@@ -9,11 +9,15 @@ La app de Oficina en Mac y Windows: una carcasa Electron alrededor del backend T
 - `src/actualizaciones.ts`, `src/actualizaciones-mac.ts`: actualizaciones automáticas (ver el README de la raíz).
 - `src/abrir.ts`, `src/estaticos.ts`: qué se puede abrir y qué se sirve (listas blancas).
 - `src/onboarding.html`: la pantalla de «Falta Claude Code» / «Iniciá sesión».
+- `src/remoto.ts`, `src/enlace.ts`, `src/conectar.html`: el modo conectado a una oficina remota (docs/plan-oficina-remota.md):
+  la primera vez se elige «Usar en esta compu» o «Conectarme a una oficina»; en remoto no se crea el backend local y
+  `/api/*` se reenvía con el token del dispositivo (cifrado con `safeStorage`). Se cambia desde el menú de la app.
 - `scripts/build.mjs`: esbuild a `dist/` (el backend va adentro); con `--recursos` arma `build/recursos/oficina`.
 
 ```bash
 npm ci --prefix ../backend && npm ci
 npm start            # compila y abre la app (datos reales: usá HQ_DATA_DIR / HQ_OFICINAS_DIR para probar aparte)
+npm test             # los tests que no necesitan Electron (test/*.test.ts)
 npm run dist:mac     # release/Oficina-<versión>-arm64.dmg (firma ad-hoc)
 npm run dist:win     # release/Oficina-Setup-<versión>.exe (también se puede armar desde una Mac)
 ```
@@ -23,6 +27,9 @@ La versión de las releases sale de `package.json` (`version`).
 (el edificio pixel, dibujado celda por celda en el script).
 
 ## Datos
+El modo (`modo.json`: local, remoto o elegir) y el token de la oficina remota (`remoto-token.bin`, cifrado) van en la
+carpeta de Electron (abajo). Quien actualiza con datos de la oficina local queda en modo local sin que se le pregunte.
+
 Los mismos que usaba la app Swift de Mac hasta la 0.7, así que actualizar no pierde nada: en Mac,
 `~/Library/Application Support/Próspera HQ/` (`config.json`, `hq.db`) y las oficinas en `~/Oficinas/`. El bundle id
 también es el mismo (`com.oficina.app`). Lo propio de Electron (tamaño de la ventana, `localStorage` del front) va en

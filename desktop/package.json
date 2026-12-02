@@ -17,6 +17,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
+    "test": "node scripts/test.mjs",
     "start": "node scripts/build.mjs && electron .",
     "dist:mac": "node scripts/build.mjs --recursos && electron-builder --mac --arm64",
     "dist:win": "node scripts/build.mjs --recursos && electron-builder --win --x64"

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { createBackend, type Backend } from '../../src/backend.js'
 import { Config } from '../../src/config.js'
 import { urlDe } from '../../src/login-claude.js'
+import { VERSION_API } from '../../src/version.js'
 
 const guion = `
 const fs = require('node:fs'), a = process.argv.slice(2), marca = process.env.FAKE_SESION
@@ -76,6 +77,8 @@ describe('login de Claude desde la web', () => {
     arrancar(false)
     expect((await llamar('POST', '/api/claude/login')).status).toBe(404)
     expect('login_web' in (await llamar('GET', '/api/estado')).obj).toBe(false) // /api/estado idéntico al de siempre
+    // el número de API que compara la app de escritorio conectada a una oficina remota
+    expect((await llamar('GET', '/api/estado')).obj.api).toBe(VERSION_API)
   })
 
   test('en Docker la interfaz se entera con login_web', async () => {

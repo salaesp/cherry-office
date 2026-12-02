@@ -1,0 +1,92 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Oficina</title>
+<style>
+/* los mismos tonos que onboarding.html (oficina/ui/estilo.css + apple.css) */
+:root{--fondo:#f2f0ec;--panel:#fff;--linea:#e4e1db;--texto:#1d1d1f;--suave:#6d6962;--acento:#1d1d1f;--sobre-acento:#fff;
+  --peligro:#b3362c;--relleno:rgba(118,112,102,.12);--relleno-hover:rgba(118,112,102,.19);--foco:rgba(29,29,31,.10);
+  --sombra:0 1px 2px rgba(20,18,15,.06),0 8px 24px rgba(20,18,15,.08);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--fondo:#19191b;--panel:#232326;--linea:#333337;--texto:#f1f1f2;--suave:#a3a3a8;
+  --acento:#f1f1f2;--sobre-acento:#1b1b1d;--peligro:#e0675d;--relleno:rgba(235,235,245,.10);--relleno-hover:rgba(235,235,245,.16);
+  --foco:rgba(255,255,255,.2);--sombra:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--fondo);color:var(--texto);
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.card{width:440px;max-width:100%;padding:32px 30px 26px;border:1px solid var(--linea);border-radius:18px;background:var(--panel);box-shadow:var(--sombra);text-align:center}
+.icono{width:64px;height:64px;border-radius:15px;display:block;margin:0 auto 16px}
+h1{margin:0 0 8px;font-size:20px;font-weight:600;letter-spacing:-.02em}
+p{margin:0 0 22px;color:var(--suave);font-size:14px}
+p.dir{margin:-14px 0 22px;font-size:12px;word-break:break-all}
+.acciones{display:flex;flex-direction:column;gap:8px}
+.opcion{display:block;width:100%;height:auto;padding:14px 16px;text-align:left;border-radius:12px}
+.opcion b{display:block;font-size:14px;margin-bottom:3px}
+.opcion span{color:var(--suave);font-weight:400;font-size:12.5px}
+button{font:inherit;font-weight:500;height:34px;padding:0 16px;border:0;border-radius:8px;cursor:pointer;background:var(--relleno);color:var(--texto);transition:background .12s,opacity .12s}
+button:hover{background:var(--relleno-hover)}
+button.primario{background:var(--acento);color:var(--sobre-acento)}
+button.primario:hover{opacity:.88}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+label{display:block;text-align:left;font-size:12px;font-weight:500;margin:0 0 6px}
+input{display:block;width:100%;height:34px;margin:0 0 14px;padding:0 10px;border:1px solid var(--linea);border-radius:8px;background:var(--fondo);color:var(--texto);font:inherit}
+.ayuda{text-align:left;font-size:12px;margin:-8px 0 18px}
+.msg{min-height:18px;margin-top:12px;font-size:12px;color:var(--peligro)}
+</style></head><body><div class="card" id="c"><img class="icono" src="iconos/icono-192.png" alt=""><h1>Oficina</h1><p>Un momento…</p></div>
+<script>
+/* Pantalla de la carcasa (desktop/src/main.ts): elegir dónde corre la oficina la primera vez, vincular la app a una oficina
+   remota y los problemas de la conexión. Habla con el proceso principal por el puente (acciones `conexion`, `elegirLocal`,
+   `vincular`, `reintentar`); nunca ve el token. */
+const c=document.getElementById('c');
+const nativo=a=>window.webkit.messageHandlers.hq.postMessage(a);
+const ICONO='<img class="icono" src="iconos/icono-192.png" alt="">';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const $=id=>document.getElementById(id);
+function vista(html){c.innerHTML=ICONO+html}
+let st={};
+
+function elegir(){
+  vista('<h1>¿Dónde está tu oficina?</h1><p>Lo podés cambiar después desde el menú de la app.</p><div class="acciones">'+
+    '<button class="opcion" id="local"><b>Usar en esta compu</b><span>La oficina corre acá. Hace falta Claude Code instalado.</span></button>'+
+    '<button class="opcion" id="remota"><b>Conectarme a una oficina</b><span>La oficina corre en otra compu o en Docker y entrás por Tailscale.</span></button>'+
+    '</div><div class="msg" id="m"></div>');
+  $('local').onclick=async()=>{$('local').disabled=true;await nativo({action:'elegirLocal'})};
+  $('remota').onclick=()=>vincular(true);
+}
+
+function vincular(volver,titulo,texto){
+  vista('<h1>'+esc(titulo||'Conectarme a una oficina')+'</h1>'+
+    '<p>'+esc(texto||'En la oficina, andá a Ajustes › Dispositivos › Conectar la app de escritorio (o al panel de Docker) y pegá acá el enlace.')+'</p>'+
+    '<form id="f"><label for="e">Enlace (o la dirección de la oficina)</label><input id="e" autocomplete="off" spellcheck="false" placeholder="https://mi-compu.mi-red.ts.net/#vincular=…">'+
+    '<label for="k">Código</label><input id="k" autocomplete="off" spellcheck="false" placeholder="Solo si pegaste la dirección sola">'+
+    '<div class="ayuda" style="color:var(--suave)">El enlace vale 5 minutos y se usa una sola vez.</div>'+
+    '<div class="acciones"><button class="primario" id="ok" type="submit">Conectar</button>'+(volver?'<button id="v" type="button">Volver</button>':'')+'</div></form><div class="msg" id="m"></div>');
+  if(st.url)$('e').value=st.url;
+  $('e').focus();
+  if(volver)$('v').onclick=elegir;
+  $('f').onsubmit=async ev=>{
+    ev.preventDefault();
+    $('ok').disabled=true;$('m').textContent='';
+    const r=await nativo({action:'vincular',enlace:$('e').value,codigo:$('k').value}).catch(()=>({error:'No pude conectar.'}));
+    if(r&&r.error){$('m').textContent=r.error;$('ok').disabled=false}
+    else $('m').style.color='var(--suave)',$('m').textContent='Conectando…';
+  };
+}
+
+function problema(){
+  const dir='<p class="dir">'+esc(st.url||'')+'</p>';
+  const otras='<button id="otra">Conectarme a otra oficina</button><button id="local">Usar en esta compu</button>';
+  const p=st.problema;
+  if(p==='sin-vinculo')return vincular(false,'Hay que vincular la app de nuevo','La oficina ya no reconoce a esta app (la revocaron o se borró el acceso). Pedí un enlace nuevo en Ajustes › Dispositivos de la oficina.');
+  const t=p==='red'?['No llego a la oficina',st.detalle||'No llego a la oficina.']
+    :p==='oficina-vieja'?['La oficina está desactualizada','La oficina tiene una versión anterior a esta app. Actualizala (desde el panel de Docker o con actualizar.sh) y reintentá.']
+    :p==='app-vieja'?['Esta app está desactualizada','La oficina es más nueva que esta app. Actualizá la app (menú › Buscar actualizaciones…) y reintentá.']
+    :['Ahí no hay una oficina','En esa dirección responde algo que no es una oficina. Revisá el enlace.'];
+  vista('<h1>'+esc(t[0])+'</h1><p>'+esc(t[1])+'</p>'+dir+'<div class="acciones"><button class="primario" id="r">Reintentar</button>'+otras+'</div><div class="msg" id="m"></div>');
+  $('r').onclick=async()=>{$('r').disabled=true;$('m').textContent='';await nativo({action:'reintentar'});setTimeout(()=>{if($('r')){$('r').disabled=false;$('m').textContent='Todavía no.'}},1500)};
+  $('otra').onclick=()=>{st.url='';vincular(false)};
+  $('local').onclick=async()=>{$('local').disabled=true;await nativo({action:'elegirLocal'})};
+}
+
+(async()=>{
+  st=await nativo({action:'conexion'}).catch(()=>({}))||{};
+  if(st.modo==='remoto')problema();else elegir();
+})();
+</script></body></html>

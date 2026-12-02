@@ -138,6 +138,7 @@
     if (v) {
       var texto = v.tipo === 'navegador' ? 'Enlace para otro navegador (vale 5 minutos y se usa una sola vez):'
         : v.tipo === 'celular' ? 'Escaneá este QR con la app de Android (vale 5 minutos y se usa una sola vez):'
+        : v.tipo === 'escritorio' ? 'Pegá este enlace en la app de Mac o Windows, en «Conectarme a una oficina» (vale 5 minutos y se usa una sola vez):'
         : 'Código para el charm (vale 5 minutos y se usa una sola vez):';
       var valor = v.tipo === 'charm' ? v.codigo : v.url;
       d.appendChild(aviso('aviso', [texto], [copiar(valor)]));
@@ -150,6 +151,7 @@
     d.appendChild(h('div', { class: 'acciones izq' },
       boton('Enlace para otro navegador', '', function () { return pedirCodigo(o, 'navegador'); }),
       boton('Código para el celular', '', function () { return pedirCodigo(o, 'celular'); }),
+      boton('Enlace para la app de escritorio', '', function () { return pedirCodigo(o, 'escritorio'); }),
       boton('Código para el charm', '', function () { return pedirCodigo(o, 'charm'); })));
     var l = listas[o.id];
     if (l && l.length === 0) d.appendChild(h('p', { class: 'sub' }, 'Todavía no hay ninguno vinculado.'));

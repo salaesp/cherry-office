@@ -11,6 +11,7 @@ import { no404, no405, type Resp, type RutaNucleo } from './router.js'
 import { Slug, Validar } from './validar.js'
 import { modoSkillsDe } from './skills.js'
 import { Habilitados, type IAOficina } from './habilitados.js'
+import { VERSION_API } from './version.js'
 
 /** Lo que /api/estado necesita saber de claude (lo da el runner). */
 export interface InfoClaude {
@@ -72,7 +73,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
     const a = bin !== undefined ? ((await claude.auth()) ?? null) : null
     const act = oficinas.activa()
     return {
-      app: 'prospera-hq', version: config.version, claude: bin !== undefined,
+      app: 'prospera-hq', version: config.version, api: VERSION_API, claude: bin !== undefined,
       agentes: (act?.oficina.agentes.map((x) => x.id) ?? []).sort(), auth: a,
       claudePath: bin ?? null, ...(loginWeb ? { login_web: true } : {}), oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,

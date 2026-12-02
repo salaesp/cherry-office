@@ -98,6 +98,10 @@ jobs:
         working-directory: backend
         run: npx vitest run
 
+      - name: Tests de la carcasa
+        working-directory: desktop
+        run: node scripts/test.mjs
+
       - name: Compilar y empaquetar
         working-directory: desktop
         run: |

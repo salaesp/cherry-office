@@ -7,9 +7,9 @@
   var L = App.LoginClaude = {};
 
   /* Falta iniciar sesión: solo en Docker (el servidor avisa con `login_web`), Claude Code está instalado y no se usa OpenCode.
-     En la app de escritorio y con `node` no pasa nada de esto: el inicio de sesión es el de siempre. */
+     En la app de escritorio (salvo conectada a una oficina remota) y con `node` no pasa nada de esto: el inicio de sesión es el de siempre. */
   L.falta = function (st) {
-    return !!(st && st.login_web === true && st.claude && st.auth === false && !(st.motor && st.motor.tipo === 'opencode') && !window.oficinaApp);
+    return !!(st && st.login_web === true && st.claude && st.auth === false && !(st.motor && st.motor.tipo === 'opencode') && !(window.oficinaApp && !window.oficinaApp.remoto));
   };
 
   L.aviso = function () {

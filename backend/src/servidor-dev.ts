@@ -212,13 +212,15 @@ export class ServidorDev {
     const ruta0 = ruta.replace(/\/+$/, '')
     if (ruta0 === '/api/dispositivos' && metodo === 'GET') return json({ dispositivos: disp.listar() })
     if (ruta0 === '/api/dispositivos/codigo' && metodo === 'POST') {
-      if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular, charm o memoria)' }, 400)
+      if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular, escritorio, charm o memoria)' }, 400)
       const c = disp.crearCodigo(b.tipo, { nombre: b.nombre as string | undefined })
       // la dirección con la que se entra: la que dice quien pide (solo si es una de las de esta oficina) o la pública configurada
       const pedida = typeof b.base === 'string' ? b.base.replace(/\/+$/, '') : ''
       const base = (this.origenes.has(pedida) ? pedida : this.op.urlPublica ?? '').replace(/\/+$/, '')
       // navegador: el enlace de acceso · celular: lo que escanea la app (la dirección y el código en el fragmento, que no viaja al servidor)
-      const url = !base ? undefined : b.tipo === 'navegador' ? `${base}/entrar/${c.codigo}` : b.tipo === 'celular' ? `${base}/?movil=1#vincular=${c.codigo}` : undefined
+      // · escritorio: lo que se pega en la app de escritorio (de ahí saca la dirección y el código; desktop/src/remoto.ts)
+      const url = !base ? undefined : b.tipo === 'navegador' ? `${base}/entrar/${c.codigo}` : b.tipo === 'celular' ? `${base}/?movil=1#vincular=${c.codigo}`
+        : b.tipo === 'escritorio' ? `${base}/#vincular=${c.codigo}` : undefined
       const qr = url ? await qrSvg(url) : undefined
       return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}) })
     }

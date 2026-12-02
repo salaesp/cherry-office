@@ -12,7 +12,7 @@ a quien encuentre la dirección.
   ya vinculado, desde el panel de Docker o con el comando de abajo.
 - **Navegador:** el enlace `…/entrar/<código>` pone una cookie de sesión (`HttpOnly`, `SameSite=Lax`, `Secure` si llegó por https)
   que dura 90 días y se renueva con el uso.
-- **Celular y charm:** `POST /api/dispositivos/canjear {codigo, nombre}` devuelve un **token** (una sola vez) que se manda como
+- **Celular, app de escritorio y charm:** `POST /api/dispositivos/canjear {codigo, nombre}` devuelve un **token** (una sola vez) que se manda como
   `Authorization: Bearer <token>`. No vence hasta que se revoca. El charm tiene alcance `charm`: solo vale en `/api/charm/*`.
 - **Claude de afuera (memoria):** `emparejar.js memoria [nombre]` crea directo un token de alcance `memoria`, que solo vale en
   `POST /mcp-memoria` (la memoria de la oficina por MCP, `memoria-externa.ts`), e imprime el comando `claude mcp add`.
@@ -31,6 +31,7 @@ a quien encuentre la dirección.
 HQ_AUTH=1 node backend/dist/src/dev.js            # el servicio, con la protección
 HQ_URL_PUBLICA=https://mi-maquina.tu-red.ts.net node backend/dist/src/emparejar.js            # enlace + QR para un navegador
 node backend/dist/src/emparejar.js celular        # código para la app del celular
+node backend/dist/src/emparejar.js escritorio     # enlace para la app de Mac/Windows (docs/plan-oficina-remota.md)
 node backend/dist/src/emparejar.js charm          # código para el charm
 node backend/dist/src/emparejar.js memoria "Notebook"  # acceso por MCP a la memoria para otra compu
 ```
@@ -42,7 +43,7 @@ también para el **primer** dispositivo y no hace falta reiniciar. `actualizar.s
   y una `HQ_CLAVE_ADMIN` propia, derivada de un secreto del panel (`secreto` en `~/.cherry-office-panel/config.json`, solo para
   el dueño del archivo). Esa clave solo sirve para administrar dispositivos y leer `/api/estado`: no abre nada más.
 - «Abrir» en una oficina protegida pide un enlace de un solo uso y lo abre. La sección **Dispositivos** de cada tarjeta da el
-  enlace para otro navegador, los códigos para el celular y el charm, y lista y revoca lo vinculado.
+  enlace para otro navegador, el de la app de escritorio, los códigos para el celular y el charm, y lista y revoca lo vinculado.
 - Nuevo acceso **«Desde internet (Funnel)»**: igual que Tailscale propio, pero con `AllowFunnel`. Hay que permitir Funnel una vez
   en la consola de Tailscale de esa red (el panel muestra el enlace).
 - Las oficinas creadas **antes** no tienen protección ni se pueden vincular: hay que borrarlas (con o sin datos) y crearlas de nuevo.
