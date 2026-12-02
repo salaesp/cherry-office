@@ -458,7 +458,6 @@
       dom.navParte = h('span.insignia.oculto');
       dom.navTar = h('span.insignia.oculto');
       dom.navFlu = h('span.insignia.info.oculto');
-      dom.navCon = h('span.insignia.oculto');
       dom.lienzo = h('div.lienzo');
       dom.carga = h('div.carga-oficina', h('span.giro'), 'Armando la oficina…');
       dom.avisoReu = h('div.aviso-reunion.oculto');
@@ -507,6 +506,7 @@
       App.Oficina.alElegirAgente(function (id) { App.Agente.abrir(id); });
       App.Oficina.alElegirLugar(function (t, id) {
         if (t === 'reunion') App.Reunion.abrir();
+        else if (t === 'biblioteca' && id === 'bibliotecario' && App.Conocimiento) App.Nav.ir('#/archivos/memoria');   // él cuida la memoria
         else if (t === 'biblioteca') App.Biblioteca.abrir();
         else if (t === 'entregables' || t === 'direccion') App.Entregables.abrir();
         else if (t === 'yo') App.Yo.abrir();
@@ -521,7 +521,6 @@
     if (App.Entregables) App.Entregables.refrescar();
     App.Reunion.retomar();
     App.Biblioteca.vigilarEstado();
-    if (App.Conocimiento) App.Conocimiento.vigilarEstado();
     if (App.Tareas) App.Tareas.vigilar();
     /* la ruta (#/charlas/…) decide qué se ve; al cambiar de oficina se vuelve a la maqueta */
     if (!primera || !/^#\/\w/.test(location.hash)) history.replaceState(null, '', App.movil ? '#/bandeja/hoy' : '#/oficina');

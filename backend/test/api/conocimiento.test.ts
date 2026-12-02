@@ -214,3 +214,24 @@ describe('memoria de los agentes', () => {
     expect(f.leer(rel)).toBe(nuevo)
   })
 })
+
+describe('lo que espera una decisión va a la Bandeja (paraRevisar) y lo último que entró (recientes)', () => {
+  test('un obsoleto cuenta en «Para la memoria»; los aportes nuevos salen primero en /api/memoria/recientes', async () => {
+    const f = await fix()
+    let p = (await f.get('/api/charlas/pendientes')).obj
+    expect(p.paraRevisar).toEqual({ choques: 0, propuesta: false, documentos: 0, respuestas: 0, sabeDe: 0 })
+    const antes = Number((await f.get('/api/actividad')).obj.teEsperan)
+    escribir('# Nico: notas de trabajo\n\n- El presupuesto mensual de anuncios es de 500 dólares.\n', f.ruta('conocimiento/agentes/nico.md'))
+    const ref = str(lista((await f.get('/api/conocimiento/buscar', { q: 'presupuesto anuncios' })).obj.resultados)[0]!.ref)
+    expect((await f.post('/api/conocimiento/obsoleto', { ref, motivo: 'Ahora son 700' })).status).toBe(200)
+    p = (await f.get('/api/charlas/pendientes')).obj
+    expect(dict(p.paraRevisar).respuestas).toBe(1)
+    expect(Number((await f.get('/api/actividad')).obj.teEsperan)).toBe(antes + 1)
+
+    escribir('# Proveedores\n\n## Aportes sin consolidar\n- 2026-11-20 · Marce: Envases del Sur cobra a 30 días.\n- 2026-11-28 · Secretaría (WhatsApp · Luis): Luis paga por transferencia.\n', f.ruta('conocimiento/temas/proveedores.md'))
+    escribir('# Feria\n\n## Aportes sin consolidar\n- 2026-11-28 · Ana (charla con Marce): La feria es el 18 de marzo.\n', f.ruta('conocimiento/temas/feria.md'))
+    const rec = lista((await f.get('/api/memoria/recientes')).obj.recientes)
+    expect(rec.map((x) => x.fecha)).toEqual(['2026-11-28', '2026-11-28', '2026-11-20'])
+    expect(rec[2]).toMatchObject({ slug: 'proveedores', titulo: 'Proveedores', autor: 'Marce', hecho: 'Envases del Sur cobra a 30 días.' })
+  })
+})

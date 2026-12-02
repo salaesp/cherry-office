@@ -31,7 +31,7 @@ App.Nav = (function () {
     entregables: ['bandeja', 'revisar'], permisos: ['bandeja', 'permisos'], parte: ['bandeja', 'hoy'],
     departamentos: ['equipo', 'departamentos'], contratar: ['equipo', 'contratar'], creador: ['equipo', 'creador'],
     'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'], trabajo: ['trabajo'],
-    biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'conocimiento'], carpeta: ['archivos', 'carpeta'],
+    biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'memoria'], carpeta: ['archivos', 'carpeta'],
     flujos: ['trabajo', 'flujos']
   };
   function lugarDe(modo) {
@@ -314,13 +314,14 @@ App.Nav = (function () {
         if (r.a) { if (!(m === 'reunion' && App.Reunion.abierta() === r.a)) App.Reunion.ver(r.a); }
         else { empujar('#/equipo/reuniones', true); vacio(); }
       } else if (r.sec === 'archivos') {
+        if (r.a === 'conocimiento') r.a = 'memoria';   // la dirección vieja de «Conocimiento» (ahora es «Memoria»)
         ponerSeccion('archivos', r.a);
         /* #/archivos/biblioteca/<slug>: la biblioteca con ese documento abierto (biblioteca.js lo abre en el mismo panel) */
         if (r.a === 'biblioteca') {
           if (r.b) { if (m !== 'biblioteca' || docRuta !== r.b || traer === true) { docRuta = r.b; App.Biblioteca.abrir(r.b); } }
           else if (m !== 'biblioteca' || docRuta) { docRuta = null; App.Biblioteca.abrir(); }
         }
-        else if (r.a === 'conocimiento') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
+        else if (r.a === 'memoria') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
         else if (r.a === 'entregables') {
           var ea = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
           if (r.b) { if (ea !== +r.b) App.Entregables.archivo(+r.b); }
@@ -371,7 +372,7 @@ App.Nav = (function () {
     if (modo === 'reunion-nueva') return '#/equipo/nueva-reunion';
     if (modo === 'flujos-editor') { var fe = App.Flujos.editando && App.Flujos.editando(); return '#/trabajo/flujos/editar' + (fe ? '/' + encodeURIComponent(fe) : ''); }
     if (modo === 'biblioteca') return '#/archivos/biblioteca';
-    if (modo === 'conocimiento') return '#/archivos/conocimiento';
+    if (modo === 'conocimiento') return '#/archivos/memoria';
     if (modo === 'carpeta') { var c = App.Carpeta.ruta(); return '#/archivos/carpeta' + (c ? '/' + c.split('/').map(encodeURIComponent).join('/') : ''); }
     if (modo === 'trabajo') return App.Trabajo.ruta();
     if (modo === 'flujos') { var co = App.Flujos.corridaAbierta && App.Flujos.corridaAbierta(); return co ? '#/trabajo/flujos/' + co : '#/trabajo/corridas'; }
@@ -700,18 +701,18 @@ App.Nav = (function () {
     });
   }
 
-  /* --- Archivos: la carpeta, la biblioteca, todo lo que entregaron los agentes y el conocimiento (la fila única; a la
-     derecha, el número de lo que espera en la biblioteca o el conocimiento, que ponen biblioteca.js y conocimiento.js) --- */
+  /* --- Archivos: la memoria (lo que sabe la oficina), la biblioteca (los documentos; a la derecha, si está leyendo alguno),
+     todo lo que entregaron los agentes y la carpeta. Lo que espera una decisión no se avisa acá: va en la Bandeja --- */
   function pintarArchivos(col) {
     var d = App.dom;
     function fila(icono, texto, s, ruta, insignia) {
       return filaLista_({ marca: icono, titulo: texto, estado: insignia || null, flecha: true, alTocar: function () { ir(ruta); } }, sub === s);
     }
     App.add(App.vaciar(col), cabecera('Archivos'), h('div.lista-cuerpo', h('div.lista-bloques', App.caja([
-      fila('carpeta', 'Carpeta de la oficina', 'carpeta', '#/archivos/carpeta'),
+      fila('bombilla', 'Memoria', 'memoria', '#/archivos/memoria'),
       fila('libro', 'Biblioteca', 'biblioteca', '#/archivos/biblioteca', d.navBib),
       fila('bandeja', 'Entregas', 'entregables', '#/archivos/entregables'),
-      fila('bombilla', 'Conocimiento', 'conocimiento', '#/archivos/conocimiento', d.navCon)]))));
+      fila('carpeta', 'Carpeta de la oficina', 'carpeta', '#/archivos/carpeta')]))));
   }
 
   /* --- Trabajo: no tiene columna de lista (la esconde el CSS); tareas y flujos van juntos en su vista (trabajo.js) --- */

@@ -1,11 +1,13 @@
-/* Biblioteca: archivos de la oficina (subidos o de carpetas vinculadas), su ficha y el conocimiento que generan.
-   Todo se ordena por «de quién es»: toda la oficina o uno o más departamentos. Arriba, el buscador y los filtros
-   (Documentos · Memoria · Propuestas, y «De quién» en un menú); «Subir» y «Conectar una carpeta» van al dueño elegido.
-   Un documento, una carpeta vinculada o un tema de la memoria se abren en el mismo panel, con su «‹ Biblioteca». */
+/* Biblioteca: los documentos de la oficina (subidos o de carpetas vinculadas) y su ficha. Lo que la oficina sabe está en
+   Archivos › Memoria (conocimiento.js); las propuestas del bibliotecario cuando un documento contradice lo anotado, en
+   Bandeja › Para la memoria (para-la-memoria.js).
+   Todo se ordena por «de quién es»: toda la oficina o uno o más departamentos. Arriba, el buscador y «De quién» (en un
+   menú); «Subir» y «Conectar una carpeta» van al dueño elegido. Un documento o una carpeta vinculada se abren en el mismo
+   panel, con su «‹ Biblioteca». */
 (function () {
   'use strict';
   var h = App.h, api = App.api;
-  var relojEstado = null, estadoPrevio = null, estadoMemoria = null, memoriaCorriendo = false;
+  var relojEstado = null, estadoPrevio = null, memoriaCorriendo = false;
   var PROCESANDO = { pendiente: 'En cola', extrayendo: 'Leyendo el texto', fichando: 'Haciendo la ficha', leyendo: 'Los agentes lo están leyendo' };
   var OFICINA = 'compartido';
   var TIPOS = { pdf: 'PDF', csv: 'Planilla', tsv: 'Planilla', xls: 'Planilla', xlsx: 'Planilla', ods: 'Planilla', doc: 'Word', docx: 'Word', odt: 'Documento',
@@ -16,11 +18,7 @@
   /* estado de la cola: insignia en la barra lateral y aviso cuando termina algo */
   function vigilarEstado() {
     clearTimeout(relojEstado);
-    /* lo que hay para decidir en la memoria (la insignia del menú «Memoria»); sin oficina abierta no se muestra */
     api.get('/api/memoria').then(function (m) {
-      var antes = App.Memoria ? App.Memoria.contar(estadoMemoria) : 0;
-      estadoMemoria = m;
-      if (App.Memoria && App.Memoria.contar(m) !== antes) App.emit('memoria');
       /* el bibliotecario de la oficina pixel trabaja y avisa según esto; mientras ordena se mira más seguido */
       if (App.Oficina && App.Oficina.bibliotecario) App.Oficina.bibliotecario(m);
       memoriaCorriendo = !!m.corriendo;
@@ -29,8 +27,9 @@
       var b = App.dom && App.dom.navBib;
       if (b) {
         var trabajo = st.pendientes || (st.cola || []).length;
-        b.className = 'insignia' + (trabajo ? ' info' : st.propuestas ? ' aviso' : '') + (!trabajo && !st.propuestas ? ' oculto' : '');
-        b.textContent = trabajo ? 'Leyendo ' + trabajo : st.propuestas ? st.propuestas + (st.propuestas === 1 ? ' propuesta' : ' propuestas') : '';
+        /* solo si está leyendo documentos: las propuestas se avisan en la Bandeja */
+        b.className = 'insignia info' + (trabajo ? '' : ' oculto');
+        b.textContent = trabajo ? 'Leyendo ' + trabajo : '';
       }
       var cambio = estadoPrevio && (estadoPrevio.pendientes !== st.pendientes || estadoPrevio.total !== st.total || estadoPrevio.propuestas !== st.propuestas);
       estadoPrevio = st;
@@ -39,7 +38,6 @@
     }).catch(function () { relojEstado = setTimeout(vigilarEstado, 20000); });
   }
   App.on('biblioteca', function () { if (actual) actual.alCambiar(); });
-  App.on('memoria', function () { if (actual) actual.alCambiarMemoria(); });
 
   /* ---- dueños: «compartido» (toda la oficina) o ids de departamento ---- */
   function deptos() { return App.E.oficina.departamentos || []; }
@@ -120,7 +118,7 @@
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
     App.abrirDerecho('biblioteca');
     var der = App.dom.derecho;
-    var vista = 'docs';            // 'docs' | 'memoria' | 'propuestas'
+    var vista = 'docs';            // solo documentos (la memoria y las propuestas ya no viven acá)
     var dueno = 'todo';            // 'todo' | 'compartido' | id de departamento
     var det = typeof slug === 'string' && slug ? { tipo: 'archivo', id: slug } : null;   // {tipo: 'archivo'|'carpeta', id, desde?: id de carpeta}
     var archivos = [], vinculos = [], cargado = false, pedido = 0;
@@ -129,7 +127,7 @@
     var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar en todos los documentos…', 'aria-label': 'Buscar en la biblioteca' });
     /* ⌘K deja la búsqueda en App.Biblioteca.busquedaPendiente antes de navegar acá */
     if (App.Biblioteca && App.Biblioteca.busquedaPendiente) { buscar.value = App.Biblioteca.busquedaPendiente; App.Biblioteca.busquedaPendiente = ''; }
-    buscar.addEventListener('input', App.debounce(function () { if (vista !== 'docs') { vista = 'docs'; pintar(); } cargar(); }, 150));
+    buscar.addEventListener('input', App.debounce(cargar, 150));
     var input = h('input.oculto', { type: 'file', multiple: true, onchange: function () { subir(input.files); input.value = ''; } });
 
     function vivo() { return App.modoDerecho() === 'biblioteca' && der.contains(raiz); }
@@ -162,32 +160,14 @@
     }
 
     /* ================= la lista ================= */
-    var cab = null, zona = null, seg = null;
-    /* el número de lo que espera en la memoria y en las propuestas va en su opción */
-    function opcionesVista() {
-      var np = (estadoPrevio && estadoPrevio.propuestas) || 0, nm = App.Memoria.contar(estadoMemoria);
-      return [{ valor: 'docs', titulo: 'Documentos' }, { valor: 'memoria', titulo: 'Memoria' + (nm ? ' (' + nm + ')' : '') },
-        { valor: 'propuestas', titulo: 'Propuestas' + (np ? ' (' + np + ')' : '') }];
-    }
-    function ponerCuentas() {
-      if (!seg) return;
-      var bs = seg.querySelectorAll('.seg-op');
-      opcionesVista().forEach(function (o, i) { if (bs[i]) bs[i].textContent = o.titulo; });
-    }
+    var cab = null, zona = null;
     function pintarLista() {
       var btnSubir = h('button.btn.primario.chico', { title: 'Subir a ' + textoDestino(), onclick: function () { input.click(); } }, App.icono('subir'), 'Subir');
-      cab = App.cabPanel({ icono: 'libro', titulo: 'Biblioteca', sub: vista === 'docs' ? '…' : null, acciones: vista === 'docs' ? [btnSubir] : null,
+      cab = App.cabPanel({ icono: 'libro', titulo: 'Biblioteca', sub: '…', acciones: [btnSubir],
         mas: [{ texto: 'Conectar una carpeta', icono: 'enlace', accion: vincular }] });
       zona = h('div.biblio-zona');
-      seg = App.elegir({ forma: 'segmento', etiqueta: 'Qué mirar', valor: vista, alCambiar: function (v) { vista = v; pintar(); }, opciones: opcionesVista() });
-      var filtros = h('div.biblio-filtros', seg, vista === 'docs' ? chipDueno() : null);
-      pantalla(cab, [h('div.biblio-cab', vista === 'docs' ? h('div.biblio-buscar', App.icono('buscar'), buscar) : null, filtros), zona]);
+      pantalla(cab, [h('div.biblio-cab', h('div.biblio-buscar', App.icono('buscar'), buscar), h('div.biblio-filtros', chipDueno())), zona]);
       raiz.appendChild(input);
-      if (vista === 'memoria') {
-        App.Memoria.pintar(zona, { detalle: detalleDe, alCambiar: function () { var n = App.Memoria.contar(estadoMemoria); vigilarEstado(); return n; } });
-        return;
-      }
-      if (vista === 'propuestas') { cargarPropuestas(); return; }
       if (cargado) pintarDocs(); else zona.appendChild(App.cargando('Trayendo la biblioteca…'));
     }
 
@@ -267,17 +247,7 @@
       if (v) return { texto: nombreCarpeta(v), accion: function () { det = { tipo: 'carpeta', id: v.id }; pintar(); } };
       return { texto: 'Biblioteca', accion: atras };
     }
-    /* para la memoria: un tema abierto con la misma cabecera y el mismo volver que un documento */
-    function detalleDe(op) {
-      if (!vivo()) return;
-      if (!det) App.subvista(volverALista);
-      det = { tipo: 'tema' };
-      pantalla(App.cabPanel({ icono: op.icono || 'libro', titulo: op.titulo, sub: op.sub, estado: op.estado, mas: op.mas, notaMas: op.notaMas,
-        volver: { texto: op.volver || 'Memoria', accion: atras } }), op.cuerpo, op.pie);
-    }
-
     function pintarDetalle() {
-      if (det.tipo === 'tema') { volverALista(); return; }
       if (det.tipo === 'carpeta') {
         if (!cargado) { pantalla(App.cabPanel({ icono: 'carpeta', titulo: 'Carpeta conectada', volver: volverDe() }), App.cargando('Trayendo la carpeta…')); cargar(); return; }
         var v = vinculos.filter(function (x) { return x.id === det.id; })[0];
@@ -480,38 +450,9 @@
       });
     }
 
-    /* ---- propuestas de cambio al conocimiento ---- */
-    function cargarPropuestas() {
-      App.vaciar(zona).appendChild(App.cargando('Trayendo las propuestas…'));
-      api.get('/api/biblioteca/propuestas').then(function (r) {
-        if (!vivo() || vista !== 'propuestas' || det) return;
-        App.vaciar(zona);
-        if (!r.propuestas.length) {
-          zona.appendChild(App.vacio('ok', 'Todo al día', 'Cuando un documento contradiga lo que la oficina tiene anotado, el bibliotecario propone un cambio acá. Nada se modifica sin tu OK.'));
-          return;
-        }
-        zona.appendChild(h('p.ayuda', 'Cuando un documento contradice lo que la oficina tiene anotado, el bibliotecario propone un cambio. Nada se modifica sin tu OK.'));
-        r.propuestas.forEach(function (p) {
-          var doc = p.archivo ? archivos.filter(function (f) { return f.slug === p.archivo; })[0] : null;
-          zona.appendChild(h('div.caja.biblio-prop',
-            h('div.biblio-prop-tit', p.titulo || 'Propuesta'),
-            p.archivo ? h('div.ayuda', 'Sale de ', h('button.enlace', { type: 'button', onclick: function () { vista = 'docs'; verDetalle({ tipo: 'archivo', id: p.archivo }); } },
-              doc ? doc.titulo : App.humano.ruta(p.archivo).corta)) : null,
-            p.sugerencia ? h('p.biblio-prop-txt', p.sugerencia) : null,
-            h('div.difs', h('div', h('div.rot', 'Hoy dice'), p.actual || '—'), h('div', h('div.rot', 'Propuesta'), p.nuevo || '—')),
-            App.acciones(null, [
-              h('button.btn.chico', { type: 'button', onclick: function () { resolver(p.id, false); } }, 'Rechazar'),
-              h('button.btn.chico.primario', { type: 'button', onclick: function () { resolver(p.id, true); } }, 'Aceptar')])));
-        });
-      }).catch(function (e) { if (vivo()) App.vaciar(zona).appendChild(App.avisoCaja('error', e.message)); });
-    }
-    function resolver(id, ok) {
-      api.post('/api/biblioteca/propuestas/' + encodeURIComponent(id), { aceptar: ok }).then(function () { App.aviso(ok ? 'Cambio aplicado.' : 'Propuesta descartada.'); vigilarEstado(); pintar(); }).catch(App.fallo);
-    }
 
     actual = {
-      alCambiar: function () { if (vivo()) { cargar(); ponerCuentas(); } else if (actual && !der.contains(raiz)) actual = null; },
-      alCambiarMemoria: function () { if (vivo()) ponerCuentas(); }
+      alCambiar: function () { if (vivo()) cargar(); else if (actual && !der.contains(raiz)) actual = null; }
     };
     pintar();
     cargar();
