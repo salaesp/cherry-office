@@ -841,6 +841,22 @@ export class Memoria {
     return d
   }
 
+  /** Los últimos aportes sin ordenar de todos los temas (renglones `- AAAA-MM-DD · Autor: hecho`), el más nuevo primero. */
+  recientes(carpeta: string, limite: number): Obj[] {
+    const out: { slug: string; titulo: string; fecha: string; autor: string; hecho: string; orden: number }[] = []
+    let orden = 0
+    for (const t of listarTemas(carpeta)) {
+      let tema
+      try { tema = parsearTema(leer(rutaDe(carpeta, `conocimiento/temas/${t.slug}.md`))) } catch { continue }
+      for (const l of tema.pendientes) {
+        const m = /^(\d{4}-\d{2}-\d{2}) · ([^:]*): ([\s\S]*)$/.exec(l)
+        if (m) out.push({ slug: t.slug, titulo: t.titulo, fecha: m[1]!, autor: m[2]!.trim(), hecho: m[3]!.trim(), orden: orden++ })
+      }
+    }
+    // a igual fecha, lo anotado después (más abajo en el tema) primero
+    return out.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.orden - a.orden).slice(0, limite).map(({ orden: _o, ...x }) => x)
+  }
+
   estado(carpeta: string, oficina: Oficina): Obj {
     const m = oficina.memoria
     const temas = listarTemas(carpeta)
@@ -980,6 +996,11 @@ export class Memoria {
       const a = this.activa()
       const pregunta = Validar.texto(objeto(body).pregunta, 'pregunta', LimitesPregunta.maxPregunta)!
       return [200, await this.preguntar(a.carpeta, a.oficina, pregunta)]
+    }
+    if (sub === 'recientes' && n === 3) {
+      // lo último que entró a los temas (aportes sin ordenar, el más nuevo primero): «Entró hace poco» en la pantalla Memoria
+      if (method !== 'GET') return no405
+      return [200, { recientes: this.recientes(this.activa().carpeta, 8) }]
     }
     if (sub === 'temas') {
       const a = this.activa()

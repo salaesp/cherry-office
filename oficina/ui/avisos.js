@@ -87,7 +87,8 @@ App.Avisos = (function () {
       return App.api.get('/api/avisos').then(function (r) { lista = r.avisos || []; var b = lista.filter(function (x) { return x.id === id; })[0]; if (b) abrir(id); });
     }
     if (a.tipo === 'reunion') { if (a.ref && App.Reunion.ver) App.Reunion.ver(a.ref); else App.Reunion.abrir(); if (App.Oficina.enfocarLugar) App.Oficina.enfocarLugar('reunion'); return; }
-    if (a.tipo === 'propuestas') { App.Biblioteca.abrir(); return; }
+    // un documento contradice lo anotado: la propuesta del bibliotecario espera en Bandeja › Para la memoria
+    if (a.tipo === 'propuestas') { if (App.ParaLaMemoria) App.ParaLaMemoria.abrir(); else App.Biblioteca.abrir(); return; }
     if (a.tipo === 'skill') { if (App.SkillsPropias) App.SkillsPropias.revisar(a.agente, a.ref); return; }
     if (a.tipo === 'flujo') { visto({ id: a.id }); if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(a.ref); return; }
     if (a.tipo === 'espera') { visto({ id: a.id }); if (App.Parte && App.Parte.abrirEspera) App.Parte.abrirEspera(a.ref); return; }

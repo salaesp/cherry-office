@@ -10,6 +10,13 @@ App.Parte = (function () {
   var api = function () { return App.api; };
   var pedido = 0;          // para descartar respuestas viejas
   var reloj = null;        // sondeo mientras el coordinador redacta
+  /* lo que espera una decisión en lo que ya se sabe (`paraRevisar` de /api/charlas/pendientes): del bibliotecario (choques,
+     su propuesta, documentos que contradicen) y respuestas (no coinciden, vencidas, desactualizado, «Sabe de») */
+  function revisar(pend) {
+    var x = pend.paraRevisar || {};
+    var bib = (x.choques || 0) + (x.propuesta ? 1 : 0) + (x.documentos || 0), resp = (x.respuestas || 0) + (x.sabeDe || 0);
+    return { bib: bib, resp: resp, total: bib + resp };
+  }
   var redactando = false;
   var intentos = 0;
   var vista = 'pendientes'; // 'pendientes' (la Bandeja) o 'actividad' (el informe del día)
@@ -93,7 +100,7 @@ App.Parte = (function () {
   function cuenta(p, pend) {
     p = p || {}; pend = pend || {};
     var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length;
-    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + ((pend.deAfuera || []).length + (pend.paraCompartir || []).length + (pend.deCharlas || []).length ? 1 : 0) + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
+    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + ((pend.deAfuera || []).length + (pend.paraCompartir || []).length + (pend.deCharlas || []).length + revisar(pend).total ? 1 : 0) + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
   }
   function cuantos() {
     var E = App.Entregables || {};
@@ -129,11 +136,15 @@ App.Parte = (function () {
        afuera (memoria-externa.ts) y lo que la secretaría sugiere compartir (secretaria-memoria.ts), en UNA fila; «Leer» abre la hoja para leerlo y decidir (para-la-memoria.js) */
     var afuera = (pend.deAfuera || []).length, sugs = (pend.paraCompartir || []).length, dc = pend.deCharlas || [], charlas = dc.filter(function (x) { return x.origen !== 'secretaria'; }).length;
     sugs += dc.length - charlas;
-    if (afuera || sugs || charlas) {
+    var rv = revisar(pend);
+    /* de dónde viene; con más de dos orígenes no entra en la fila: va el total (y el detalle al pasar el mouse) */
+    var partes = [charlas ? charlas + ' de las charlas' : null, sugs ? sugs + ' de la secretaría' : null, afuera ? afuera + ' de afuera' : null,
+      rv.bib ? rv.bib + ' del bibliotecario' : null, rv.resp ? App.plural(rv.resp, 'respuesta', 'respuestas') : null].filter(Boolean);
+    if (afuera || sugs || charlas || rv.total) {
       var leer = function () { if (App.ParaLaMemoria) App.ParaLaMemoria.abrir(alCambiar); };
       out.push(filaEspera({ marca: 'libro', titulo: 'Para la memoria',
-        sub: [charlas ? charlas + ' de las charlas' : null, sugs ? sugs + ' de la secretaría' : null, afuera ? afuera + ' de afuera' : null].filter(Boolean).join(' · '),
-        title: 'Lo que espera para entrar a la memoria de la oficina: leelo antes de aprobarlo', texto: 'Leer', accion: leer }));
+        sub: partes.length > 2 ? App.plural(charlas + sugs + afuera + rv.total, 'cosa', 'cosas') + ' para leer y decidir' : partes.join(' · '),
+        title: partes.join(' · ') + ': leelo antes de aprobarlo', texto: 'Leer', accion: leer }));
     }
     (p.teNecesita || []).forEach(function (a) {
       var ag = a.agente && App.agente(a.agente);

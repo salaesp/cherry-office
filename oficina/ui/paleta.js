@@ -57,7 +57,7 @@ App.Paleta = (function () {
     ag('Lugares', 'Sala', 'libro', 'Biblioteca', 'Documentos y fichas', 'biblioteca archivos documentos', function () { App.Nav.ir('#/archivos/biblioteca'); });
     ag('Lugares', 'Archivos', 'bandeja', 'Entregas', 'Todo lo que entregaron los agentes', 'entregables entregas historial informes archivos todo', function () { App.Nav.ir('#/archivos/entregables'); });
     ag('Lugares', 'Archivos', 'carpeta', 'Carpeta de la oficina', '', 'carpeta oficina archivos', function () { App.Nav.ir('#/archivos/carpeta'); });
-    ag('Lugares', 'Archivos', 'bombilla', 'Conocimiento de la oficina', 'Lo que ya se sabe', 'conocimiento preguntas frecuentes sabe', function () { App.Nav.ir('#/archivos/conocimiento'); });
+    ag('Lugares', 'Archivos', 'bombilla', 'Memoria de la oficina', 'Lo que ya se sabe', 'memoria conocimiento temas preguntas frecuentes sabe', function () { App.Nav.ir('#/archivos/memoria'); });
 
     /* empezar algo nuevo: la lista única (app.js App.accionesNuevo), con los mismos nombres que el «+» del dock */
     (App.accionesNuevo ? App.accionesNuevo() : []).forEach(function (a) { ag('Nuevo', 'Nuevo', a.icono, a.texto, '', a.texto + ' nuevo ' + (a.buscar || ''), function () { a.accion(); }); });
@@ -114,8 +114,8 @@ App.Paleta = (function () {
         filtrados = [];
         GRUPOS.forEach(function (g) { res.forEach(function (x) { if (x.grupo === g) filtrados.push(x); }); });
         var corto = texto.length > 28 ? texto.slice(0, 27) + '…' : texto;
-        filtrados.push({ grupo: 'Buscar en', tipo: 'Buscar', icono: 'bombilla', txt: 'Buscar «' + corto + '» en Conocimiento', sub: 'Decisiones, notas, actas y respuestas de los agentes',
-          hacer: function () { if (App.Conocimiento) App.Conocimiento.busquedaPendiente = texto; App.Nav.ir('#/archivos/conocimiento'); } });
+        filtrados.push({ grupo: 'Buscar en', tipo: 'Buscar', icono: 'bombilla', txt: 'Buscar «' + corto + '» en la memoria', sub: 'Temas, decisiones, notas, actas y respuestas de los agentes',
+          hacer: function () { if (App.Conocimiento) App.Conocimiento.busquedaPendiente = texto; App.Nav.ir('#/archivos/memoria'); } });
         filtrados.push({ grupo: 'Buscar en', tipo: 'Buscar', icono: 'libro', txt: 'Buscar «' + corto + '» en Biblioteca', sub: 'Los documentos y sus fichas',
           hacer: function () { if (App.Biblioteca) App.Biblioteca.busquedaPendiente = texto; App.Nav.ir('#/archivos/biblioteca'); } });
       }
@@ -173,7 +173,7 @@ App.Paleta = (function () {
       t = 'Clic: hablar con ' + (a ? a.nombre : hov.id);
       if (act) t += ' · ' + (VERBO[act.estado] || act.estado) + (act.objetivo ? ' ' + act.objetivo : '');
     } else if (hov.tipo === 'reunion') t = 'Clic: abrir la sala de reuniones';
-    else if (hov.tipo === 'biblioteca') t = hov.id === 'bibliotecario' ? 'El bibliotecario cuida la memoria de la oficina · clic: abrir la biblioteca' : 'Clic: abrir la biblioteca';
+    else if (hov.tipo === 'biblioteca') t = hov.id === 'bibliotecario' ? 'El bibliotecario cuida la memoria de la oficina · clic: abrir la memoria' : 'Clic: abrir la biblioteca';
     else if (hov.tipo === 'direccion') t = 'Clic: lo que te espera (la Bandeja)';
     else if (hov.tipo === 'yo') t = 'Sos vos' + (App.Yo.nombre() ? ', ' + App.Yo.nombre() : '') + ' · clic: cambiar tu nombre o ' + 'tu apariencia';
     else if (hov.tipo === 'creador') t = App.secretaria() ? 'Clic: pedirle a ' + App.secretaria().nombre + ' que arme o cambie la oficina' : 'Clic: armar o cambiar la oficina con el Creador';

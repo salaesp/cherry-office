@@ -23,10 +23,32 @@ import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
 import { memoriaExternaDe } from './memoria-externa.js'
 import { memoriaSecretariaDe } from './secretaria-memoria.js'
 import { aprendizajesDe } from './aprendizajes-charla.js'
+import { bibliotecaDe } from './biblioteca.js'
+import { conocimientoDe } from './conocimiento.js'
+import { memoriaDe } from './memoria.js'
+import { OficinaStore } from './oficina.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
 import { formatearHora } from './hora.js'
+
+/** Lo que espera una decisión en lo que la oficina ya sabe (va en «Para la memoria» de la Bandeja): choques y la propuesta de
+ *  la primera vez del bibliotecario (memoria.ts), documentos que contradicen lo anotado (biblioteca.ts) y, de las respuestas
+ *  entre colegas (conocimiento.ts), las que no coinciden, las vencidas y lo marcado como desactualizado, más las sugerencias
+ *  para el «Sabe de» de cada agente. Solo cuántos: el detalle se lee en sus rutas. */
+export function paraRevisar(s: Servicios, carpeta: string): { choques: number; propuesta: boolean; documentos: number; respuestas: number; sabeDe: number } {
+  const r = { choques: 0, propuesta: false, documentos: 0, respuestas: 0, sabeDe: 0 }
+  const m = memoriaDe(s)
+  if (m) { r.choques = m.datos.choques(carpeta).length; r.propuesta = m.datos.abierta(carpeta, 'propuesta') !== undefined }
+  try { r.documentos = bibliotecaDe(s)?.datos.propuestas(carpeta, false).length ?? 0 } catch {}
+  const c = conocimientoDe(s)
+  if (c) {
+    const vigentes = c.datos.preguntas(carpeta, { estado: 'vigente', limite: 2000 })
+    r.respuestas = c.datos.preguntas(carpeta, { estado: 'pendiente' }).length + vigentes.filter((x) => c.datos.vencida(x)).length + c.datos.obsoletos(carpeta).length
+    try { r.sabeDe = c.datos.sugerencias(carpeta, OficinaStore.leer(carpeta).agentes).length } catch {}
+  }
+  return r
+}
 
 export const LimitesDelegar = {
   maxDelegaciones: 3,
@@ -450,7 +472,9 @@ export class Delegaciones {
       // lo que la secretaría sugiere compartir con la memoria de la oficina (secretaria-memoria.ts): misma hoja que lo de afuera
       paraCompartir: (memoriaSecretariaDe(this.s)?.sugerencias(oficina) ?? []).map((x) => ({ ...x, ruta: `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md` })),
       // lo que se aprendió en las charlas (aprendizajes-charla.ts): misma fila «Para la memoria»
-      deCharlas: aprendizajesDe(this.s)?.pendientesJSON(oficina) ?? [] }
+      deCharlas: aprendizajesDe(this.s)?.pendientesJSON(oficina) ?? [],
+      // lo que espera una decisión en lo que ya se sabe: el bibliotecario y las respuestas entre colegas (cuántos: se leen en sus rutas)
+      paraRevisar: paraRevisar(this.s, oficina) }
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios
@@ -459,7 +483,9 @@ export class Delegaciones {
     // «Para la memoria» (lo de afuera y lo que sugiere la secretaría) es una sola fila en la Bandeja: cuenta una
     const paraMemoria = (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) + (memoriaSecretariaDe(this.s)?.sugerencias(oficina, false).length ?? 0)
       + (aprendizajesDe(this.s)?.datos.pendientes(oficina).length ?? 0)
-    return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria > 0 ? 1 : 0)
+    const rv = paraRevisar(this.s, oficina)
+    const revisar = rv.choques + (rv.propuesta ? 1 : 0) + rv.documentos + rv.respuestas + rv.sabeDe
+    return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria + revisar > 0 ? 1 : 0)
   }
 
   private esperando(oficina: string): Tarjeta[] {

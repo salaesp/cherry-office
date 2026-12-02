@@ -1130,7 +1130,7 @@
       var ed = App.EditorAgente(datos, { editar: true });
       ed.el.classList.add('editor-angosto');   // la columna del costado es angosta: el retrato arriba, más chico
       var err = h('div.error-txt');
-      App.add(App.vaciar(cont), ed.el, App.Secretaria ? App.Secretaria.seccion(a) : null, err);
+      App.add(App.vaciar(cont), ed.el, seccionRespuestas(a), App.Secretaria ? App.Secretaria.seccion(a) : null, err);
       var guardar = h('button.btn.primario', {
         onclick: function () {
           var m = ed.validar(); if (m) { err.textContent = m; return; }
@@ -1146,6 +1146,21 @@
       /* despedirlo es lo destructivo: va en «⋯», en rojo, no al lado de «Guardar» */
       App.add(pie, App.acciones(null, guardar, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
     }).catch(function (e) { App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+  }
+
+  /* «Lo que respondió»: las preguntas frecuentes que contestó a sus colegas (lo que antes era Conocimiento › Quién sabe,
+     junto con «Sabe de», que está en el editor). Se llena sola; si no respondió nada, no aparece. */
+  function seccionRespuestas(a) {
+    var zona = h('div');
+    if (!App.Conocimiento || !App.Conocimiento.filaPregunta) return zona;
+    api.get('/api/conocimiento/preguntas', { agente: a.id }).then(function (r) {
+      var ps = r.preguntas || [];
+      if (!ps.length || actual !== a.id) return;
+      var refrescar = function () { App.vaciar(zona); pintar(); };
+      App.add(zona, App.seccion('Lo que respondió', App.caja(ps.slice(0, 5).map(function (p) { return App.Conocimiento.filaPregunta(p, refrescar); })),
+        { cuenta: String(ps.length), ayuda: 'Preguntas de sus colegas que ya contestó. Con «Sabe de», sirven para saber a quién preguntarle.' }));
+    }).catch(function () {});
+    return zona;
   }
 
   /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos

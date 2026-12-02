@@ -1,33 +1,18 @@
-/* Conocimiento compartido: buscar en lo que ya se sabe en la oficina, las preguntas frecuentes que salen de las
-   consultas entre agentes (con su historial), lo que hay para revisar (contradicciones, respuestas vencidas,
-   sugerencias para el «sabe de» y fragmentos marcados como desactualizados) y quién sabe de qué.
-   Las cuatro vistas son un control partido arriba; cada lista es una caja con filas. */
+/* Memoria (Archivos › Memoria): lo que la oficina sabe, para buscar y leer. Nada para aprobar acá: lo que espera una
+   decisión (choques y propuesta del bibliotecario, documentos que contradicen, respuestas que no coinciden o vencidas,
+   sugerencias para el «Sabe de») está en Bandeja › Para la memoria (para-la-memoria.js), y «Sabe de» en la ficha de cada agente.
+   Arriba el buscador; sin nada escrito, lo que entró hace poco, los temas y las preguntas frecuentes (las que salen de las
+   consultas entre agentes, con su historial). «⋯»: cómo se ordena (el bibliotecario), preguntarle y agregar una pregunta.
+   Un tema, la lista entera de temas o de preguntas se abren en el mismo panel, con «‹ Memoria». */
 (function () {
   'use strict';
   var h = App.h, api = App.api;
   var TIPOS = { oficina: 'Memoria común', decision: 'Decisión', notas: 'Notas', acta: 'Acta', ficha: 'Documento', entregable: 'Entrega', pregunta: 'Pregunta frecuente', tema: 'Tema', diario: 'Diario' };
   var ICONOS = { oficina: 'edificio', decision: 'regla', notas: 'lapiz', acta: 'reunion', ficha: 'libro', entregable: 'bandeja', pregunta: 'charla', tema: 'libro', diario: 'calendario' };
   var VENCE = [['', 'No vence'], ['30', '30 días'], ['60', '60 días'], ['90', '90 días'], ['180', '6 meses'], ['365', '1 año']];
-  var VISTAS = [['buscar', 'Buscar'], ['preguntas', 'Preguntas'], ['revisar', 'Sugerencias'], ['quien', 'Quién sabe']];
-  var reloj = null;
 
-  /* lo que cuenta como «Sugerencias»: el mismo criterio en la insignia lateral y en la pestaña */
-  function contar(st) { return (st.pendientes || 0) + (st.vencidas || 0) + (st.sugerencias || 0) + (st.obsoletos || 0); }
-
-  /* insignia de la barra lateral: cuántas cosas esperan a la persona */
-  function vigilarEstado() {
-    clearTimeout(reloj);
-    api.get('/api/conocimiento/estado').then(function (st) {
-      var b = App.dom && App.dom.navCon;
-      var n = contar(st);
-      if (b) {
-        b.className = 'insignia' + (n ? ' aviso' : ' oculto');
-        b.textContent = n ? n + (n === 1 ? ' sugerencia' : ' sugerencias') : '';
-        b.title = n ? 'Para revisar en Conocimiento › Sugerencias' : '';
-      }
-      reloj = setTimeout(vigilarEstado, 30000);
-    }).catch(function () { reloj = setTimeout(vigilarEstado, 60000); });
-  }
+  /* lo que espera una decisión se avisa en la Bandeja: acá ya no hay insignia (queda por compatibilidad) */
+  function vigilarEstado() {}
 
   /* «…el [curso] cuesta…» -> texto con <mark> en lo que coincide */
   function fragmento(t) {
@@ -150,24 +135,22 @@
   }
 
   /* ---------------- las vistas ---------------- */
-  function pintarBuscar(cuerpo, estado) {
-    var inp = h('input.campo', { type: 'search', value: estado.q || '', placeholder: '¿Qué querés saber? Ej.: precio del curso', 'data-foco': '1', 'aria-label': 'Buscar en lo que sabe la oficina' });
+  function pintarBuscar(cuerpo, estado, inicio, abrirTema) {
+    var inp = h('input.campo', { type: 'search', value: estado.q || '', placeholder: '¿Qué querés saber? Ej.: precio del curso', 'aria-label': 'Buscar en lo que sabe la oficina' });
     var res = h('div.con-zona');
     App.add(cuerpo, buscador(inp), res);
     function buscar() {
       var q = inp.value.trim(); estado.q = q;
-      if (!q) {
-        App.vaciar(res).appendChild(App.vacio('buscar', 'Buscá en lo que sabe la oficina',
-          'La memoria común, las decisiones, las notas de cada agente, las actas, las fichas de la biblioteca, las entregas y las respuestas entre colegas. Lo más nuevo aparece primero.'));
-        return;
-      }
+      if (!q) { inicio(App.vaciar(res)); return; }
       App.vaciar(res).appendChild(App.cargando('Buscando…'));
       api.get('/api/conocimiento/buscar', { q: q }).then(function (r) {
         if (inp.value.trim() !== q) return;
         App.vaciar(res);
         if (!r.resultados.length) { res.appendChild(App.vacio('buscar', 'No encontré nada escrito sobre eso', 'Probá con otra palabra.')); return; }
         res.appendChild(App.caja(r.resultados.map(function (x) {
-          var abrir = x.tipo === 'pregunta' ? null : abridor(x.ruta);
+          /* un tema se abre como en la lista (en el panel, partido en resumen y aportes); lo demás, el archivo */
+          var slugTema = x.tipo === 'tema' && /^conocimiento\/temas\/([^/#]+)\.md/.exec(x.ruta || '');
+          var abrir = x.tipo === 'pregunta' ? null : slugTema && abrirTema ? function () { abrirTema(slugTema[1], String(x.titulo || '').split(' · ')[0]); } : abridor(x.ruta);
           var mas = [abrir ? { texto: 'Abrir', icono: 'abrir', accion: abrir } : null,
             x.obsoleto ? { texto: 'Quitar la marca de desactualizado', icono: 'ok', accion: function () { api.del('/api/conocimiento/obsoleto?ref=' + encodeURIComponent(x.ref)).then(buscar).catch(App.fallo); } }
               : { texto: 'Está desactualizado', icono: 'alerta', accion: function () {
@@ -214,143 +197,103 @@
     cargar();
   }
 
-  function pintarRevisar(cuerpo, alCambiar) {
-    var cont = h('div.con-zona', App.cargando('Trayendo lo que hay para revisar…'));
-    cuerpo.appendChild(cont);
-    function refrescar() { alCambiar(); cargar(); vigilarEstado(); }
-    function cargar() {
-      Promise.all([
-        api.get('/api/conocimiento/preguntas', { estado: 'pendiente' }),
-        api.get('/api/conocimiento/preguntas', { vencidas: '1' }),
-        api.get('/api/conocimiento/sugerencias'),
-        api.get('/api/conocimiento/obsoletos')
-      ]).then(function (rs) {
-        var pend = rs[0].preguntas, venc = rs[1].preguntas, sug = rs[2].sugerencias, obs = rs[3].obsoletos;
-        App.vaciar(cont);
-        if (!pend.length && !venc.length && !sug.length && !obs.length) {
-          cont.appendChild(App.vacio('ok', 'Todo al día', 'Acá aparecen las respuestas que no coinciden, las vencidas y lo que los agentes sugieren sumar o sacar de lo que saben.'));
-          return;
-        }
-        /* dos respuestas distintas a lo mismo: las dos a la vista; la nueva es la principal y «Valen las dos» va en «⋯» */
-        if (pend.length) {
-          cont.appendChild(App.seccion('Respuestas que no coinciden', pend.map(function (p) {
-            var c = p.contradice || {};
-            function resolver(q) { api.post('/api/conocimiento/preguntas/' + p.id + '/resolver', { quedarse: q }).then(refrescar).catch(App.fallo); }
-            return h('div.caja.con-bloque',
-              h('div.con-bloque-tit', p.pregunta),
-              h('div.difs',
-                h('div', h('div.rot', 'Antes · ' + (c.agenteNombre || '')), c.respuesta || '(ya no está)'),
-                h('div', h('div.rot', 'Ahora · ' + p.agenteNombre + ' · ' + App.fecha(p.creada)), p.respuesta)),
-              App.acciones(null, [
-                h('button.btn.chico', { type: 'button', onclick: function () { resolver('anterior'); } }, 'Vale la anterior'),
-                h('button.btn.chico.primario', { type: 'button', onclick: function () { resolver('nueva'); } }, 'Vale la nueva')],
-              { mas: [{ texto: 'Valen las dos', icono: 'ok', accion: function () { resolver('ambas'); } }] }));
-          }), { cuenta: String(pend.length), ayuda: 'Dos agentes contestaron distinto a lo mismo. Elegí cuál vale.' }));
-        }
-        if (venc.length) {
-          cont.appendChild(App.seccion('Respuestas vencidas', App.caja(venc.map(function (p) { return filaPregunta(p, refrescar, true); })), { cuenta: String(venc.length), ayuda: '¿Siguen valiendo?' }));
-        }
-        if (sug.length) {
-          cont.appendChild(App.seccion('Sugerencias para «Sabe de»', App.caja(sug.map(function (s) {
-            var agregar = s.tipo === 'agregar';
-            function decidir(aceptar) {
-              api.post('/api/conocimiento/sugerencias', { agente: s.agente, tema: s.tema, tipo: s.tipo, aceptar: aceptar }).then(function (r) {
-                if (aceptar && r.oficina) App.actualizar(r.oficina);
-                refrescar();
-              }).catch(App.fallo);
-            }
-            return App.fila({
-              marca: App.agente(s.agente) || 'bombilla',
-              titulo: (agregar ? 'Sumar «' : 'Sacar «') + s.tema + '»',
-              sub: agregar ? 'A lo que sabe ' + s.agenteNombre + ' · respondió ' + s.veces + ' preguntas sobre esto' : 'De lo que sabe ' + s.agenteNombre + ' · hace meses que nadie le pregunta por esto',
-              principal: h('button.btn.chico', { type: 'button', onclick: function () { decidir(true); } }, agregar ? 'Sumar' : 'Sacar'),
-              mas: [{ texto: 'Ahora no', icono: 'cerrar', accion: function () { decidir(false); } }]
-            });
-          })), { cuenta: String(sug.length) }));
-        }
-        if (obs.length) {
-          cont.appendChild(App.seccion('Marcado como desactualizado', App.caja(obs.map(function (o) {
-            var r = App.humano.ruta(o.ref), abrir = abridor(o.ref);
-            return App.fila({ marca: 'alerta', titulo: o.titulo || r.corta, sub: (o.motivo ? 'Motivo: ' + o.motivo + ' · ' : '') + (o.por ? App.humano.quien(o.por) : 'Vos') + ' · ' + App.hace(o.ts),
-              title: plano(o.fragmento),
-              principal: h('button.btn.chico', { type: 'button', onclick: function () { api.del('/api/conocimiento/obsoleto?ref=' + encodeURIComponent(o.hash)).then(refrescar).catch(App.fallo); } }, 'Sigue valiendo'),
-              mas: abrir ? [{ texto: 'Abrir', icono: 'abrir', accion: abrir }] : null, notaMas: plano(o.fragmento) });
-          })), { cuenta: String(obs.length) }));
-        }
-      }).catch(function (e) { App.vaciar(cont).appendChild(error(e)); });
-    }
-    cargar();
-  }
-
-  function pintarQuien(cuerpo) {
-    var inp = h('input.campo', { type: 'search', placeholder: '¿Quién sabe de…? Ej.: presupuesto de anuncios', 'data-foco': '1', 'aria-label': 'Quién sabe de' });
-    var res = h('div.con-zona'), tabla = h('div.con-zona', App.cargando('Trayendo al equipo…'));
-    App.add(cuerpo, buscador(inp), res, tabla);
-    function perfil(id) { return function () { App.Agente.abrir(id, 'perfil'); }; }
-    function buscar() {
-      var t = inp.value.trim();
-      if (!t) { App.vaciar(res); return; }
-      api.get('/api/conocimiento/quien-sabe', { tema: t }).then(function (r) {
-        if (inp.value.trim() !== t) return;
-        App.vaciar(res);
-        if (!r.expertos.length) { res.appendChild(App.avisoCaja('info', 'Nadie tiene ese tema marcado ni respondió sobre eso todavía.')); return; }
-        res.appendChild(App.seccion('Saben de «' + t + '»', App.caja(r.expertos.map(function (e, i) {
-          return App.fila({ marca: App.agente(e.id) || 'personas', titulo: e.nombre + ' · ' + e.rol, sub: e.motivos.join(' · ') + (e.ejemplo ? ' · por ejemplo: «' + e.ejemplo + '»' : ''),
-            title: e.ejemplo ? 'Por ejemplo: «' + e.ejemplo + '»' : null, estado: i === 0 ? App.estado('listo', { texto: 'Mejor opción' }) : null,
-            alTocar: App.agente(e.id) ? perfil(e.id) : null });
-        }))));
-      }).catch(App.fallo);
-    }
-    inp.addEventListener('input', App.debounce(buscar, 300));
-    api.get('/api/conocimiento/preguntas').then(function (r) {
-      var cuenta = {};
-      (r.preguntas || []).forEach(function (p) { cuenta[p.agente] = (cuenta[p.agente] || 0) + 1; });
-      App.vaciar(tabla);
-      var ags = App.E.oficina.agentes || [];
-      if (!ags.length) { tabla.appendChild(App.vacio('personas', 'Todavía no hay agentes')); return; }
-      tabla.appendChild(App.seccion('Lo que sabe cada uno', [App.caja(ags.map(function (a) {
-        var temas = a.sabeDe || [], n = cuenta[a.id] || 0;
-        return App.fila({ marca: a, titulo: a.nombre + ' · ' + a.rol,
-          sub: (temas.length ? temas.join(', ') : 'Sin temas marcados') + (n ? ' · ' + n + (n === 1 ? ' respuesta guardada' : ' respuestas guardadas') : ''),
-          alTocar: perfil(a.id), etiqueta: 'Editar lo que sabe ' + a.nombre });
-      })), h('div.ayuda', 'Tocá a alguien para editar lo que sabe («Sabe de») en su perfil, o aceptá las sugerencias en «Sugerencias».')]));
-    }).catch(function (e) { App.vaciar(tabla).appendChild(error(e)); });
-  }
-
-  /* `busqueda` (opcional): texto con el que abre la vista Buscar (lo usa ⌘K). También se puede dejar en
-     App.Conocimiento.busquedaPendiente antes de navegar a #/archivos/conocimiento. */
-  function abrir(pestanaInicial, busqueda) {
+  /* ---------------- la pantalla ---------------- */
+  /* `busqueda` (opcional): texto con el que abre el buscador (lo usa ⌘K). También se puede dejar en
+     App.Conocimiento.busquedaPendiente antes de navegar a #/archivos/memoria. */
+  function abrir(busqueda) {
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
     App.abrirDerecho('conocimiento');
     var der = App.dom.derecho;
-    var pend = busqueda || (App.Conocimiento && App.Conocimiento.busquedaPendiente) || '';
+    var pend = (typeof busqueda === 'string' && busqueda) || (App.Conocimiento && App.Conocimiento.busquedaPendiente) || '';
     if (App.Conocimiento) App.Conocimiento.busquedaPendiente = '';
-    var pestana = pestanaInicial || 'buscar';
     var estado = pend ? { q: pend } : {};
-    var nRevisar = 0;
-    function opciones() { return VISTAS.map(function (v) { return { valor: v[0], titulo: v[1] + (v[0] === 'revisar' && nRevisar ? ' (' + nRevisar + ')' : '') }; }); }
-    var seg = App.elegir({ forma: 'segmento', etiqueta: 'Qué mirar', valor: pestana, opciones: opciones(), alCambiar: function (v) { pestana = v; pintar(); } });
-    seg.classList.add('con-seg');
-    var cuerpo = h('div.con-cuerpo');
-    App.add(App.vaciar(der), App.cabPanel({ icono: 'bombilla', titulo: 'Conocimiento' }), h('div.der-cuerpo', h('div.cuerpo-panel', seg, cuerpo)));
-    function contarRevisar() {
-      api.get('/api/conocimiento/estado').then(function (st) {
-        nRevisar = contar(st);
-        var b = seg.querySelectorAll('.seg-op')[2];
-        if (b) b.textContent = opciones()[2].titulo;
-      }).catch(function () {});
+    var raiz = h('div.hoja-panel.con'), enDetalle = false;
+    function vivo() { return App.modoDerecho() === 'conocimiento' && der.contains(raiz); }
+    function pantalla(cab, cuerpo, pie) {
+      App.add(App.vaciar(raiz), cab, h('div.der-cuerpo', h('div.cuerpo-panel', cuerpo)), pie ? h('div.der-pie', pie) : null);
+      if (raiz.parentNode !== der) App.add(App.vaciar(der), raiz);
+      raiz.querySelector('.der-cuerpo').scrollTop = 0;
     }
-    function pintar() {
-      App.vaciar(cuerpo);
-      if (pestana === 'buscar') pintarBuscar(cuerpo, estado);
-      else if (pestana === 'preguntas') pintarPreguntas(cuerpo, estado);
-      else if (pestana === 'revisar') pintarRevisar(cuerpo, contarRevisar);
-      else pintarQuien(cuerpo);
-      contarRevisar();
-      var f = cuerpo.querySelector('[data-foco]'); if (f && !App.tactil()) setTimeout(function () { f.focus(); }, 30);
+    /* algo abierto en el panel (un tema, todos los temas, todas las preguntas), con «‹ Memoria» */
+    function detalle(op) {
+      if (!vivo()) return;
+      if (!enDetalle) App.subvista(volver);
+      enDetalle = true;
+      pantalla(App.cabPanel({ icono: op.icono || 'libro', titulo: op.titulo, sub: op.sub, estado: op.estado, mas: op.mas,
+        volver: { texto: 'Memoria', accion: function () { App.salirSubvista(volver); } } }), op.cuerpo, op.pie);
     }
-    pintar();
+    function volver() { enDetalle = false; pintarInicio(); }
+
+    function hoja(titulo, llenar) {
+      var hj = App.hoja({ titulo: titulo, ancho: 640 });
+      llenar(hj.cuerpo);
+      App.add(hj.pie, App.acciones([], [App.boton.listo(hj)]));
+    }
+    function pintarInicio() {
+      var cuerpo = h('div.con-cuerpo');
+      pantalla(App.cabPanel({ icono: 'bombilla', titulo: 'Memoria', mas: [
+        { texto: 'Cómo se ordena', icono: 'chispa', nota: 'el bibliotecario', accion: function () { hoja('Cómo se ordena la memoria', function (c) { App.Memoria.ajustes(c); }); } },
+        { texto: 'Preguntale al bibliotecario', icono: 'charla', accion: function () { hoja('Preguntale al bibliotecario', function (c) { App.add(c, App.Memoria.preguntale()); }); } },
+        { texto: 'Agregar una pregunta frecuente', icono: 'mas', accion: function () { formPregunta(null, function () { if (!enDetalle) pintarInicio(); }); } }] }), cuerpo);
+      pintarBuscar(cuerpo, estado, inicio, function (slug, titulo) {
+        api.get('/api/memoria/temas/' + encodeURIComponent(slug)).then(function (r) { App.Memoria.abrirTema(r.tema, detalle); })
+          .catch(function () { App.ChatRico.abrirArchivo('conocimiento/temas/' + slug + '.md'); });
+      });
+      var f = cuerpo.querySelector('input'); if (f && !App.tactil()) setTimeout(function () { f.focus(); }, 30);
+    }
+
+    /* sin nada escrito: lo que entró hace poco, los temas y las preguntas frecuentes */
+    function inicio(cont) {
+      cont.appendChild(App.cargando('Trayendo la memoria…'));
+      Promise.all([
+        api.get('/api/memoria/recientes').then(function (r) { return r.recientes || []; }).catch(function () { return []; }),
+        api.get('/api/memoria/temas').then(function (r) { return r.temas || []; }).catch(function () { return []; }),
+        api.get('/api/conocimiento/preguntas').then(function (r) { return r.preguntas || []; }).catch(function () { return []; })
+      ]).then(function (rs) {
+        if (!vivo() || enDetalle) return;
+        var rec = rs[0], temas = rs[1], pregs = rs[2];
+        App.vaciar(cont);
+        if (!rec.length && !temas.length && !pregs.length) {
+          cont.appendChild(App.vacio('bombilla', 'Todavía no hay nada en la memoria',
+            'Se llena con lo que aprobás en la Bandeja › Para la memoria (de las charlas, la secretaría, WhatsApp y los Claude de afuera), con lo que anotan los agentes y con las respuestas entre colegas.'));
+          return;
+        }
+        var porSlug = {}; temas.forEach(function (t) { porSlug[t.slug] = t; });
+        if (rec.length) {
+          cont.appendChild(App.seccion('Entró hace poco', App.caja(rec.slice(0, 5).map(function (x) {
+            var t = porSlug[x.slug];
+            return App.fila({ marca: App.agente(String(x.autor).toLowerCase()) || 'chispa', titulo: x.hecho, title: x.hecho,
+              sub: [x.titulo, x.autor ? 'de ' + x.autor.replace(/\s*\(de afuera\)\s*$/i, '') : null, diaLindo(x.fecha)].filter(Boolean).join(' · '),
+              alTocar: t ? function () { App.Memoria.abrirTema(t, detalle); } : null });
+          }))));
+        }
+        var cinco = temas.slice().sort(function (a, b) { return String(b.ultimo || '').localeCompare(String(a.ultimo || '')); });
+        cont.appendChild(App.seccion('Temas', temas.length ? App.caja(cinco.slice(0, 5).map(function (t) { return App.Memoria.filaTema(t, detalle); }))
+          : App.vacio('libro', 'Todavía no hay temas', 'Aparecen cuando entra algo a la memoria o cuando el bibliotecario la ordena.'),
+          { cuenta: temas.length ? String(temas.length) : '', accion: temas.length > 5 ? h('button.enlace', { type: 'button', onclick: todosLosTemas }, 'Ver todos') : null }));
+        cont.appendChild(App.seccion('Preguntas frecuentes', pregs.length ? App.caja(pregs.slice(0, 5).map(function (p) { return filaPregunta(p, pintarInicio); }))
+          : App.vacio('charla', 'Todavía no hay preguntas frecuentes', 'Se arman solas cuando un agente le consulta algo a un colega.'),
+          { cuenta: pregs.length ? String(pregs.length) : '', accion: pregs.length ? h('button.enlace', { type: 'button', onclick: todasLasPreguntas }, pregs.length > 5 ? 'Ver todas' : 'Filtrar') : null }));
+      });
+    }
+    function todosLosTemas() {
+      var cuerpo = h('div.con-zona', App.cargando('Trayendo los temas…'));
+      detalle({ titulo: 'Temas', icono: 'libro', cuerpo: cuerpo });
+      api.get('/api/memoria/temas').then(function (r) {
+        App.vaciar(cuerpo).appendChild(App.caja((r.temas || []).map(function (t) { return App.Memoria.filaTema(t, detalle); })));
+      }).catch(function (e) { App.vaciar(cuerpo).appendChild(error(e)); });
+    }
+    function todasLasPreguntas() {
+      var cuerpo = h('div.con-cuerpo');
+      detalle({ titulo: 'Preguntas frecuentes', icono: 'charla', cuerpo: cuerpo });
+      pintarPreguntas(cuerpo, {});
+    }
+    function diaLindo(f) {
+      var d = new Date(f + 'T12:00:00');
+      return isNaN(d) ? f : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+    }
+    pintarInicio();
   }
 
-  App.Conocimiento = { abrir: abrir, vigilarEstado: vigilarEstado, busquedaPendiente: '' };
+  App.Conocimiento = { abrir: abrir, vigilarEstado: vigilarEstado, busquedaPendiente: '', verPregunta: verPregunta, formPregunta: formPregunta, filaPregunta: filaPregunta };
 })();

@@ -1,6 +1,7 @@
-/* Memoria de la oficina, dentro de la Biblioteca (docs/plan-memoria.md): el bibliotecario (qué está haciendo y cada cuánto
-   ordena), su propuesta de la primera vez, los choques que decide la persona, los temas y «Preguntale».
-   Un tema (o un cambio de la propuesta) se abre en el mismo panel con su «‹ Memoria» (op.detalle, lo da la Biblioteca). */
+/* Piezas de la memoria de la oficina (docs/plan-memoria.md), para la pantalla Memoria (conocimiento.js) y para
+   Bandeja › Para la memoria (para-la-memoria.js): los temas (fila y tema abierto), el bibliotecario («Cómo se ordena»),
+   su propuesta de la primera vez y los choques que decide la persona, y «Preguntale al bibliotecario».
+   Un tema se abre en el panel con `detalle(op)` ({titulo, sub, icono, estado, cuerpo, pie}); sin él, se abre el archivo. */
 (function () {
   'use strict';
   var h = App.h, api = App.api;
@@ -105,49 +106,108 @@
     return partes;
   }
 
-  /* ---- la pantalla ---- */
-  function pintar(cont, op) {
-    op = op || {};
-    clearTimeout(reloj);
-    var zonaCab = h('div.memoria-zona'), zonaProp = h('div.memoria-zona'), zonaChoques = h('div.memoria-zona'), zonaTemas = h('div.memoria-zona');
-    var raiz = h('div.memoria', zonaCab, zonaProp, zonaChoques, zonaTemas, preguntale());
-    var recargando = false;
-    App.add(App.vaciar(cont), raiz);
-    zonaCab.appendChild(App.cargando('Trayendo la memoria…'));
-
-    function vivo() { return document.body.contains(raiz); }
-    function avisarCambio() { if (op.alCambiar) op.alCambiar(); }
-    /* abre algo en el panel (con «‹ Memoria») o, sin panel, el archivo */
-    function detalle(d, ruta) {
-      if (op.detalle) op.detalle(d);
-      else if (ruta) abrirArchivo(ruta);
+  /* ---- la propuesta de la primera vez (va en Bandeja › Para la memoria) ----
+     `listo()` se llama después de aplicar o descartar; `ver(op)` abre un cambio para leerlo ({titulo, sub, icono, cuerpo}). */
+  function propuesta(cont, p, listo, abrirCambio) {
+    function refrescar() { if (listo) listo(); }
+    function detalle(d) { if (abrirCambio) abrirCambio(d); }
+    var zonaProp = cont;
+    /* un interruptor por cambio para elegir qué se aplica; cada uno se abre para leerlo */
+    function marcado(k, etq) {
+      if (elec[k] === undefined) elec[k] = true;
+      return App.interruptor(elec[k], function (si) { elec[k] = si; }, etq);
     }
+    function difs(a, b, ta, tb) { return h('div.difs', h('div', h('div.rot', ta || 'Hoy'), a || '—'), h('div', h('div.rot', tb || 'Queda'), b || '—')); }
+    function ver(titulo, cuerpo) { return function () { detalle({ titulo: titulo, sub: 'Propuesta del bibliotecario', icono: 'chispa', cuerpo: cuerpo }); }; }
+    var secciones = [];
+    if (p.temas.length) {
+      secciones.push(App.seccion('Temas', App.caja(p.temas.map(function (t) {
+        return App.fila({ marca: 'libro', titulo: t.titulo, sub: (t.nuevo ? 'Nuevo' : 'Se actualiza') + (t.resumen ? ' · ' + t.resumen : '') + (t.fusionar && t.fusionar.length ? ' · absorbe ' + t.fusionar.join(', ') : ''),
+          principal: marcado('t:' + t.slug, 'Aplicar «' + t.titulo + '»'),
+          alTocar: ver(t.titulo, [t.resumen ? h('p.ayuda', t.resumen) : null, h('div.texto-largo', t.cuerpo)]) });
+      })), { cuenta: String(p.temas.length) }));
+    }
+    if (p.noVigentes.length) {
+      secciones.push(App.seccion('Decisiones que dejarían de estar vigentes', App.caja(p.noVigentes.map(function (d) {
+        return App.fila({ marca: 'regla', titulo: d.linea, sub: (d.motivo ? d.motivo + ' · ' : '') + 'sigue en el histórico del mes', principal: marcado('n:' + d.n, 'Aplicar') });
+      })), { cuenta: String(p.noVigentes.length) }));
+    }
+    if (p.agentes.length) {
+      secciones.push(App.seccion('Notas de cada agente', App.caja(p.agentes.map(function (a) {
+        var resto = a.historial && a.historial.length ? 'Lo demás pasa al historial (' + plural(a.historial.length, 'línea', 'líneas') + '): se puede buscar.' : 'Lo que no quede se guarda en el historial.';
+        return App.fila({ marca: App.agente(a.id) || 'personas', titulo: a.nombre, sub: resto, principal: marcado('a:' + a.id, 'Aplicar las notas de ' + a.nombre),
+          alTocar: ver('Notas de ' + a.nombre, [difs(a.antes, a.estado), h('p.ayuda', resto)]) });
+      })), { cuenta: String(p.agentes.length) }));
+    }
+    if (p.oficina) {
+      var saca = p.oficina.aTemas && p.oficina.aTemas.length ? 'Lo que saca pasa a los temas: ' + p.oficina.aTemas.join(', ') + '. La versión de hoy queda en el respaldo.' : null;
+      secciones.push(App.seccion('Memoria común', App.caja(App.fila({ marca: 'edificio', titulo: 'oficina.md', sub: saca || 'Cómo queda la memoria común',
+        principal: marcado('o', 'Aplicar la memoria común'),
+        alTocar: ver('Memoria común (oficina.md)', [difs(p.oficina.antes, p.oficina.texto), saca ? h('p.ayuda', saca) : null]) }))));
+    }
+    if (!secciones.length) secciones.push(App.vacio('ok', 'No encontró nada para cambiar'));
+    function lista(xs, pre, k) { return xs.map(function (x) { return String(x[k]); }).filter(function (v) { return elec[pre + v] !== false; }); }
+    App.add(zonaProp,
+      App.avisoCaja('aviso', [h('b', 'Primera vez: el bibliotecario propone cómo ordenar la memoria. Nada cambia sin tu OK.'), p.resumen ? h('div', p.resumen) : null,
+        p.choques && p.choques.length ? h('div', 'Además hay ' + plural(p.choques.length, 'cosa', 'cosas') + ' que no pudo decidir: te las muestra al aplicar, para que elijas vos.') : null]),
+      secciones,
+      App.acciones(null, [
+        h('button.btn', { type: 'button', onclick: function () {
+          api.post('/api/memoria/propuesta', { aplicar: false }).then(function () { elec = {}; App.aviso('Propuesta descartada. No se cambió nada.'); refrescar(); }).catch(App.fallo);
+        } }, 'Descartar'),
+        h('button.btn.primario', { type: 'button', onclick: function () {
+          api.post('/api/memoria/propuesta', {
+            aplicar: true, temas: lista(p.temas, 't:', 'slug'), noVigentes: lista(p.noVigentes, 'n:', 'n').map(Number), agentes: lista(p.agentes, 'a:', 'id'),
+            oficina: !!p.oficina && elec.o !== false,
+          }).then(function (r) {
+            elec = {};
+            var res = r.consolidacion.resultado || {}, salt = (res.salteados || []).length;
+            App.aviso('Listo: se aplicó lo marcado.' + (salt ? ' ' + plural(salt, 'cosa se salteó', 'cosas se saltearon') + ' porque cambiaron mientras tanto.' : ''));
+            refrescar();
+          }).catch(App.fallo);
+        } }, 'Aplicar lo marcado')]));
+  }
 
+
+  /* ---- un choque: dos cosas que se contradicen; la persona elige (va en Bandeja › Para la memoria) ---- */
+  function choque(c, listo) {
+    function refrescar() { if (listo) listo(); }
+    var comoDecision = false;
+    var campo = h('textarea.campo', { rows: 2, placeholder: 'Escribí cómo tiene que quedar', maxlength: 600, 'aria-label': 'Cómo tiene que quedar' });
+    var cajaTexto = h('div.memoria-escribir.oculto', campo,
+      App.acciones(null, [h('button.btn.chico.primario', { type: 'button', onclick: function () {
+        if (!campo.value.trim()) { App.aviso('Escribí cómo tiene que quedar.', true); return; }
+        resolver({ eleccion: 'texto', texto: campo.value.trim() });
+      } }, 'Guardar')]));
+    function resolver(cuerpo) {
+      if (c.tema !== '') cuerpo.comoDecision = comoDecision;
+      api.post('/api/memoria/choques/' + encodeURIComponent(c.id), cuerpo).then(function () { App.aviso('Listo, queda registrado.'); refrescar(); }).catch(App.fallo);
+    }
+    return h('div.caja.memoria-choque',
+      h('div.memoria-choque-tit', c.temaTitulo),
+      h('div.difs', h('div', h('div.rot', 'Hoy dice'), c.actual), h('div', h('div.rot', 'Nuevo'), c.nuevo)),
+      c.fuentes && c.fuentes.length ? h('div.ayuda', 'Sale de: ' + c.fuentes.join(', ')) : null,
+      c.tema !== '' ? h('div.memoria-choque-op', h('span', 'Registrarlo como decisión'), App.interruptor(false, function (si) { comoDecision = si; }, 'Registrarlo como decisión')) : null,
+      cajaTexto,
+      App.acciones([h('button.btn.chico.fantasma', { type: 'button', onclick: function () { cajaTexto.classList.toggle('oculto'); if (!cajaTexto.classList.contains('oculto')) campo.focus(); } }, 'Escribirlo yo')], [
+        h('button.btn.chico', { type: 'button', onclick: function () { resolver({ eleccion: 'actual' }); } }, 'Queda lo de hoy'),
+        h('button.btn.chico.primario', { type: 'button', onclick: function () { resolver({ eleccion: 'nuevo' }); } }, 'Vale lo nuevo')]));
+  }
+
+  /* ---- el bibliotecario: su estado, «Ordenar ahora» y cada cuánto ordena (Memoria › ⋯ › Cómo se ordena) ---- */
+  function ajustes(cont) {
+    var zonaCab = h('div.memoria-zona'), raiz = h('div.memoria', zonaCab);
+    App.add(App.vaciar(cont), raiz);
+    zonaCab.appendChild(App.cargando('Mirando la memoria…'));
     function refrescar() {
-      if (recargando || !vivo()) return;
-      recargando = true;
+      if (!document.body.contains(raiz)) return;
       api.get('/api/memoria').then(function (st) {
-        var pide = [Promise.resolve(st), st.propuesta ? api.get('/api/memoria/propuesta').catch(function () { return null; }) : Promise.resolve(null),
-          api.get('/api/memoria/choques'), api.get('/api/memoria/temas')];
-        return Promise.all(pide);
-      }).then(function (rs) {
-        recargando = false;
-        if (!vivo()) return;
-        var st = rs[0];
-        if (App.Oficina && App.Oficina.bibliotecario) App.Oficina.bibliotecario(st);   // el de la oficina pixel se entera al instante
+        if (App.Oficina && App.Oficina.bibliotecario) App.Oficina.bibliotecario(st);
         pintarCab(st);
-        pintarPropuesta(rs[1] && rs[1].propuesta);
-        pintarChoques(rs[2].choques || []);
-        pintarTemas(rs[3].temas || []);
-        avisarCambio();
         clearTimeout(reloj);
         if (st.corriendo) reloj = setTimeout(refrescar, 3000);
-      }).catch(function (e) {
-        recargando = false;
-        if (vivo()) App.add(App.vaciar(zonaCab), App.avisoCaja('error', e.message));
-      });
+      }).catch(function (e) { App.add(App.vaciar(zonaCab), App.avisoCaja('error', e.message)); });
     }
-
     /* el bibliotecario: su fila con el estado, «Consolidar ahora» y los ajustes en una caja agrupada */
     function pintarCab(st) {
       var cons = h('button.btn.chico', { type: 'button', disabled: st.corriendo || st.propuesta || st.version < 2, onclick: function () {
@@ -163,8 +223,8 @@
       }, 'Ordenar también cuando la memoria pase el tope');
       var u = uso(st), error = st.ultima && st.ultima.estado === 'error' && !st.corriendo && !st.propuesta;
       App.add(App.vaciar(zonaCab),
-        App.seccion('El bibliotecario', App.caja(App.fila({ marca: BIBLIOTECARIO, titulo: st.propuesta ? 'Te preparó una propuesta para revisar'
-          : st.choques ? 'Hay ' + plural(st.choques, 'cosa', 'cosas') + ' para que decidas' : st.corriendo ? 'Está ordenando la memoria' : 'Ordena la memoria de la oficina',
+        App.seccion('El bibliotecario', App.caja(App.fila({ marca: BIBLIOTECARIO, titulo: st.propuesta ? 'Te preparó una propuesta: está en la Bandeja'
+          : st.choques ? 'Hay ' + plural(st.choques, 'cosa', 'cosas') + ' para que decidas en la Bandeja' : st.corriendo ? 'Está ordenando la memoria' : 'Ordena la memoria de la oficina',
         sub: ultimaVez(st), estado: estadoDe(st) })), { accion: cons }),
         error ? App.avisoCaja('error', 'Algo salió mal la última vez: ' + (st.ultima.error || 'no pude ordenar la memoria.')) : null,
         App.grupoForm([
@@ -174,168 +234,79 @@
         u.avisos.map(function (a) { return App.avisoCaja('aviso', a); }));
     }
 
-    /* propuesta de la primera vez: un interruptor por cambio para elegir qué se aplica; cada uno se abre para leerlo */
-    function pintarPropuesta(p) {
-      App.vaciar(zonaProp);
-      if (!p) return;
-      function marcado(k, etq) {
-        if (elec[k] === undefined) elec[k] = true;
-        return App.interruptor(elec[k], function (si) { elec[k] = si; }, etq);
-      }
-      function difs(a, b, ta, tb) { return h('div.difs', h('div', h('div.rot', ta || 'Hoy'), a || '—'), h('div', h('div.rot', tb || 'Queda'), b || '—')); }
-      function ver(titulo, cuerpo) { return function () { detalle({ titulo: titulo, sub: 'Propuesta del bibliotecario', icono: 'chispa', cuerpo: cuerpo }); }; }
-      var secciones = [];
-      if (p.temas.length) {
-        secciones.push(App.seccion('Temas', App.caja(p.temas.map(function (t) {
-          return App.fila({ marca: 'libro', titulo: t.titulo, sub: (t.nuevo ? 'Nuevo' : 'Se actualiza') + (t.resumen ? ' · ' + t.resumen : '') + (t.fusionar && t.fusionar.length ? ' · absorbe ' + t.fusionar.join(', ') : ''),
-            principal: marcado('t:' + t.slug, 'Aplicar «' + t.titulo + '»'),
-            alTocar: ver(t.titulo, [t.resumen ? h('p.ayuda', t.resumen) : null, h('div.texto-largo', t.cuerpo)]) });
-        })), { cuenta: String(p.temas.length) }));
-      }
-      if (p.noVigentes.length) {
-        secciones.push(App.seccion('Decisiones que dejarían de estar vigentes', App.caja(p.noVigentes.map(function (d) {
-          return App.fila({ marca: 'regla', titulo: d.linea, sub: (d.motivo ? d.motivo + ' · ' : '') + 'sigue en el histórico del mes', principal: marcado('n:' + d.n, 'Aplicar') });
-        })), { cuenta: String(p.noVigentes.length) }));
-      }
-      if (p.agentes.length) {
-        secciones.push(App.seccion('Notas de cada agente', App.caja(p.agentes.map(function (a) {
-          var resto = a.historial && a.historial.length ? 'Lo demás pasa al historial (' + plural(a.historial.length, 'línea', 'líneas') + '): se puede buscar.' : 'Lo que no quede se guarda en el historial.';
-          return App.fila({ marca: App.agente(a.id) || 'personas', titulo: a.nombre, sub: resto, principal: marcado('a:' + a.id, 'Aplicar las notas de ' + a.nombre),
-            alTocar: ver('Notas de ' + a.nombre, [difs(a.antes, a.estado), h('p.ayuda', resto)]) });
-        })), { cuenta: String(p.agentes.length) }));
-      }
-      if (p.oficina) {
-        var saca = p.oficina.aTemas && p.oficina.aTemas.length ? 'Lo que saca pasa a los temas: ' + p.oficina.aTemas.join(', ') + '. La versión de hoy queda en el respaldo.' : null;
-        secciones.push(App.seccion('Memoria común', App.caja(App.fila({ marca: 'edificio', titulo: 'oficina.md', sub: saca || 'Cómo queda la memoria común',
-          principal: marcado('o', 'Aplicar la memoria común'),
-          alTocar: ver('Memoria común (oficina.md)', [difs(p.oficina.antes, p.oficina.texto), saca ? h('p.ayuda', saca) : null]) }))));
-      }
-      if (!secciones.length) secciones.push(App.vacio('ok', 'No encontró nada para cambiar'));
-      function lista(xs, pre, k) { return xs.map(function (x) { return String(x[k]); }).filter(function (v) { return elec[pre + v] !== false; }); }
-      App.add(zonaProp,
-        App.avisoCaja('aviso', [h('b', 'Primera vez: el bibliotecario propone cómo ordenar la memoria. Nada cambia sin tu OK.'), p.resumen ? h('div', p.resumen) : null,
-          p.choques && p.choques.length ? h('div', 'Además hay ' + plural(p.choques.length, 'cosa', 'cosas') + ' que no pudo decidir: te las muestra al aplicar, para que elijas vos.') : null]),
-        secciones,
-        App.acciones(null, [
-          h('button.btn', { type: 'button', onclick: function () {
-            api.post('/api/memoria/propuesta', { aplicar: false }).then(function () { elec = {}; App.aviso('Propuesta descartada. No se cambió nada.'); refrescar(); }).catch(App.fallo);
-          } }, 'Descartar'),
-          h('button.btn.primario', { type: 'button', onclick: function () {
-            api.post('/api/memoria/propuesta', {
-              aplicar: true, temas: lista(p.temas, 't:', 'slug'), noVigentes: lista(p.noVigentes, 'n:', 'n').map(Number), agentes: lista(p.agentes, 'a:', 'id'),
-              oficina: !!p.oficina && elec.o !== false,
-            }).then(function (r) {
-              elec = {};
-              var res = r.consolidacion.resultado || {}, salt = (res.salteados || []).length;
-              App.aviso('Listo: se aplicó lo marcado.' + (salt ? ' ' + plural(salt, 'cosa se salteó', 'cosas se saltearon') + ' porque cambiaron mientras tanto.' : ''));
-              refrescar();
-            }).catch(App.fallo);
-          } }, 'Aplicar lo marcado')]));
-    }
-
-    /* choques: dos cosas que se contradicen y no está claro cuál vale */
-    function pintarChoques(cs) {
-      App.vaciar(zonaChoques);
-      if (!cs.length) return;
-      zonaChoques.appendChild(App.seccion('Para decidir', cs.map(function (c) {
-        var comoDecision = false;
-        var campo = h('textarea.campo', { rows: 2, placeholder: 'Escribí cómo tiene que quedar', maxlength: 600, 'aria-label': 'Cómo tiene que quedar' });
-        var cajaTexto = h('div.memoria-escribir.oculto', campo,
-          App.acciones(null, [h('button.btn.chico.primario', { type: 'button', onclick: function () {
-            if (!campo.value.trim()) { App.aviso('Escribí cómo tiene que quedar.', true); return; }
-            resolver({ eleccion: 'texto', texto: campo.value.trim() });
-          } }, 'Guardar')]));
-        function resolver(cuerpo) {
-          if (c.tema !== '') cuerpo.comoDecision = comoDecision;
-          api.post('/api/memoria/choques/' + encodeURIComponent(c.id), cuerpo).then(function () { App.aviso('Listo, queda registrado.'); refrescar(); }).catch(App.fallo);
-        }
-        return h('div.caja.memoria-choque',
-          h('div.memoria-choque-tit', c.temaTitulo),
-          h('div.difs', h('div', h('div.rot', 'Hoy dice'), c.actual), h('div', h('div.rot', 'Nuevo'), c.nuevo)),
-          c.fuentes && c.fuentes.length ? h('div.ayuda', 'Sale de: ' + c.fuentes.join(', ')) : null,
-          c.tema !== '' ? h('div.memoria-choque-op', h('span', 'Registrarlo como decisión'), App.interruptor(false, function (si) { comoDecision = si; }, 'Registrarlo como decisión')) : null,
-          cajaTexto,
-          App.acciones([h('button.btn.chico.fantasma', { type: 'button', onclick: function () { cajaTexto.classList.toggle('oculto'); if (!cajaTexto.classList.contains('oculto')) campo.focus(); } }, 'Escribirlo yo')], [
-            h('button.btn.chico', { type: 'button', onclick: function () { resolver({ eleccion: 'actual' }); } }, 'Queda lo de hoy'),
-            h('button.btn.chico.primario', { type: 'button', onclick: function () { resolver({ eleccion: 'nuevo' }); } }, 'Vale lo nuevo')]));
-      }), { cuenta: String(cs.length) }));
-    }
-
-    /* temas: filas en una caja; cada uno se abre en el panel */
-    function pintarTemas(ts) {
-      App.vaciar(zonaTemas);
-      if (!ts.length) {
-        zonaTemas.appendChild(App.seccion('Temas', App.vacio('libro', 'Todavía no hay temas', 'Aparecen cuando los agentes anotan algo o cuando el bibliotecario ordena la memoria.')));
-        return;
-      }
-      zonaTemas.appendChild(App.seccion('Temas', App.caja(ts.map(function (t) {
-        var meta = plural(t.aportes, 'aporte', 'aportes') + (t.sinConsolidar ? ' · ' + t.sinConsolidar + ' sin ordenar' : '') + (t.consolidado ? ' · ordenado el ' + diaCorto(t.consolidado) : t.sinConsolidar ? '' : ' · sin ordenar');
-        return App.fila({ marca: 'libro', titulo: t.titulo, sub: t.resumen || meta, title: meta,
-          estado: t.choques ? App.estado('te_espera', { texto: plural(t.choques, 'para decidir', 'para decidir') }) : null,
-          alTocar: function () { abrirTema(t, meta); } });
-      })), { cuenta: String(ts.length) }));
-    }
-    function abrirTema(t, meta) {
-      var ruta = 'conocimiento/temas/' + t.slug + '.md';
-      if (!op.detalle) { abrirArchivo(ruta); return; }
-      var cuerpo = h('div.memoria-tema', App.cargando('Abriendo el tema…'));
-      detalle({ titulo: t.titulo, sub: meta, icono: 'libro',
-        estado: t.choques ? App.estado('te_espera', { texto: plural(t.choques, 'para decidir', 'para decidir') }) : null,
-        cuerpo: cuerpo,
-        pie: App.acciones(null, [h('button.btn', { type: 'button', onclick: function () { abrirArchivo(ruta); } }, App.icono('abrir'), 'Abrir el archivo')]) });
-      api.get('/api/memoria/temas/' + encodeURIComponent(t.slug)).then(function (r) {
-        App.add(App.vaciar(cuerpo), pintarTema(partesTema(r.texto)));
-      }).catch(function (e) { App.vaciar(cuerpo).appendChild(App.avisoCaja('error', e.message)); });
-    }
-
-    /* «Preguntale»: solo lectura, con citas */
-    function preguntale() {
-      var campo = h('input.campo', { placeholder: 'Preguntale al bibliotecario', maxlength: 1000, 'aria-label': 'Preguntale al bibliotecario' });
-      var salida = h('div.memoria-respuestas');
-      var enviar = h('button.btn.primario', { type: 'button', onclick: preguntar }, App.icono('enviar'), 'Preguntar');
-      var ocupado = false;
-      function citada(r) {
-        var nodos = [];
-        String(r.respuesta).split(/(\[\d+\])/).forEach(function (parte) {
-          var m = /^\[(\d+)\]$/.exec(parte);
-          var c = m && (r.citas || []).filter(function (x) { return x.n === Number(m[1]); })[0];
-          nodos.push(c ? h('button.memoria-cita', { type: 'button', title: c.titulo + ' · ' + c.ruta, onclick: function () { abrirArchivo(c.ruta); } }, '[' + c.n + ']') : parte);
-        });
-        return nodos;
-      }
-      function pintarRespuestas() {
-        App.vaciar(salida);
-        recientes.forEach(function (r) {
-          salida.appendChild(h('div.memoria-resp',
-            h('div.memoria-preg', r.pregunta),
-            h('div.lectura.memoria-resp-txt', citada(r)),
-            r.citas && r.citas.length ? App.caja(r.citas.map(function (c) {
-              return App.fila({ cmp: true, marca: 'libro', titulo: '[' + c.n + '] ' + c.titulo, sub: c.fecha || null, title: c.ruta, alTocar: function () { abrirArchivo(c.ruta); } });
-            })) : null));
-        });
-      }
-      function preguntar() {
-        var q = campo.value.trim();
-        if (!q || ocupado) return;
-        ocupado = true;
-        enviar.disabled = true;
-        salida.insertBefore(App.cargando('Buscando en la memoria…'), salida.firstChild);
-        api.post('/api/memoria/preguntar', { pregunta: q }).then(function (r) {
-          recientes.unshift({ pregunta: q, respuesta: r.respuesta, citas: r.citas || [] });
-          recientes = recientes.slice(0, 5);
-          campo.value = '';
-        }).catch(App.fallo).then(function () { ocupado = false; enviar.disabled = false; pintarRespuestas(); });
-      }
-      campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') preguntar(); });
-      pintarRespuestas();
-      return App.seccion('Preguntale al bibliotecario', [
-        h('div.memoria-pregunta-fila', campo, enviar),
-        h('div.ayuda', 'Contesta con lo que está escrito en la oficina. No anota ni cambia nada.'),
-        salida]);
-    }
-
     refrescar();
   }
 
-  App.Memoria = { pintar: pintar, contar: contar };
+  /* ---- los temas ---- */
+  function metaTema(t) {
+    return plural(t.aportes, 'aporte', 'aportes') + (t.sinConsolidar ? ' · ' + t.sinConsolidar + ' sin ordenar' : '') + (t.consolidado ? ' · ordenado el ' + diaCorto(t.consolidado) : t.sinConsolidar ? '' : ' · sin ordenar');
+  }
+  /* una fila de tema; `detalle(op)` abre el tema en el panel (sin él, el archivo) */
+  function filaTema(t, detalle) {
+    var meta = metaTema(t);
+    return App.fila({ marca: 'libro', titulo: t.titulo, sub: t.resumen || meta, title: meta, alTocar: function () { abrirTema(t, detalle); } });
+  }
+  function abrirTema(t, detalle) {
+    var meta = metaTema(t), op = { detalle: detalle };
+    var ruta = 'conocimiento/temas/' + t.slug + '.md';
+    if (!op.detalle) { abrirArchivo(ruta); return; }
+    var cuerpo = h('div.memoria-tema', App.cargando('Abriendo el tema…'));
+    detalle({ titulo: t.titulo, sub: meta, icono: 'libro',
+      estado: t.choques ? App.estado('te_espera', { texto: plural(t.choques, 'para decidir', 'para decidir') }) : null,
+      cuerpo: cuerpo,
+      pie: App.acciones(null, [h('button.btn', { type: 'button', onclick: function () { abrirArchivo(ruta); } }, App.icono('abrir'), 'Abrir el archivo')]) });
+    api.get('/api/memoria/temas/' + encodeURIComponent(t.slug)).then(function (r) {
+      App.add(App.vaciar(cuerpo), pintarTema(partesTema(r.texto)));
+    }).catch(function (e) { App.vaciar(cuerpo).appendChild(App.avisoCaja('error', e.message)); });
+  }
+
+
+  /* ---- «Preguntale al bibliotecario»: solo lectura, con citas ---- */
+  function preguntale() {
+    var campo = h('input.campo', { placeholder: 'Preguntale al bibliotecario', maxlength: 1000, 'aria-label': 'Preguntale al bibliotecario' });
+    var salida = h('div.memoria-respuestas');
+    var enviar = h('button.btn.primario', { type: 'button', onclick: preguntar }, App.icono('enviar'), 'Preguntar');
+    var ocupado = false;
+    function citada(r) {
+      var nodos = [];
+      String(r.respuesta).split(/(\[\d+\])/).forEach(function (parte) {
+        var m = /^\[(\d+)\]$/.exec(parte);
+        var c = m && (r.citas || []).filter(function (x) { return x.n === Number(m[1]); })[0];
+        nodos.push(c ? h('button.memoria-cita', { type: 'button', title: c.titulo + ' · ' + c.ruta, onclick: function () { abrirArchivo(c.ruta); } }, '[' + c.n + ']') : parte);
+      });
+      return nodos;
+    }
+    function pintarRespuestas() {
+      App.vaciar(salida);
+      recientes.forEach(function (r) {
+        salida.appendChild(h('div.memoria-resp',
+          h('div.memoria-preg', r.pregunta),
+          h('div.lectura.memoria-resp-txt', citada(r)),
+          r.citas && r.citas.length ? App.caja(r.citas.map(function (c) {
+            return App.fila({ cmp: true, marca: 'libro', titulo: '[' + c.n + '] ' + c.titulo, sub: c.fecha || null, title: c.ruta, alTocar: function () { abrirArchivo(c.ruta); } });
+          })) : null));
+      });
+    }
+    function preguntar() {
+      var q = campo.value.trim();
+      if (!q || ocupado) return;
+      ocupado = true;
+      enviar.disabled = true;
+      salida.insertBefore(App.cargando('Buscando en la memoria…'), salida.firstChild);
+      api.post('/api/memoria/preguntar', { pregunta: q }).then(function (r) {
+        recientes.unshift({ pregunta: q, respuesta: r.respuesta, citas: r.citas || [] });
+        recientes = recientes.slice(0, 5);
+        campo.value = '';
+      }).catch(App.fallo).then(function () { ocupado = false; enviar.disabled = false; pintarRespuestas(); });
+    }
+    campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') preguntar(); });
+    pintarRespuestas();
+    return App.seccion('Preguntale al bibliotecario', [
+      h('div.memoria-pregunta-fila', campo, enviar),
+      h('div.ayuda', 'Contesta con lo que está escrito en la oficina. No anota ni cambia nada.'),
+      salida]);
+  }
+
+
+  App.Memoria = { contar: contar, propuesta: propuesta, choque: choque, ajustes: ajustes, filaTema: filaTema, abrirTema: abrirTema, preguntale: preguntale };
 })();
