@@ -73,11 +73,20 @@ static void cargar() {
   }
 }
 
+static int preguntas = 0;   // cuántas preguntas lleva la charla actual (para mostrar si hay una en curso)
+
 /* Una charla nueva con la secretaría: otro UUID de sesión (la oficina la ve como otra conversación). */
 static void nuevaCharla() {
   uint8_t r[16]; esp_fill_random(r, sizeof r);
   cfg.sesion = uuidV4(r);
   prefs.putString("sesion", cfg.sesion.c_str());
+  preguntas = 0;
+}
+
+/* Lo que dice la pantalla de la charla: si lo próximo que digas sigue una conversación o empieza una. */
+static std::string estadoCharla() {
+  if (preguntas == 0) return "charla nueva";
+  return "charla en curso: " + std::to_string(preguntas) + (preguntas == 1 ? " pregunta" : " preguntas");
 }
 
 // ---------------- pantalla ----------------
@@ -103,10 +112,11 @@ static void dibujarIcono(Icono i, int x, int y) {
 }
 
 /* La cara, lo más grande que entre (entera) en el hueco entre el título y el pie, centrada. */
-static void dibujarCara() {
-  const int k = std::min(166 / caraAlto, (200 - 2 * MARGEN) / caraAncho);
+static void dibujarCara(int reservado) {   // reservado: alto de la línea de estado que va arriba de la cara (0 si no hay)
+  const int hueco = 166 - reservado;
+  const int k = std::min(hueco / caraAlto, (200 - 2 * MARGEN) / caraAncho);
   if (k < 1) return;
-  const int x0 = (EPD_WIDTH - caraAncho * k) / 2, y0 = ALTO_LINEA + 3 + (166 - caraAlto * k) / 2;
+  const int x0 = (EPD_WIDTH - caraAncho * k) / 2, y0 = ALTO_LINEA + 3 + reservado + (hueco - caraAlto * k) / 2;
   for (int y = 0; y < caraAlto; y++)
     for (int x = 0; x < caraAncho; x++)
       if (puntoNegro(caraBits.data(), caraAncho, x, y))
@@ -115,11 +125,17 @@ static void dibujarCara() {
 
 /* Una pantalla completa: título arriba (con su ícono de estado a la derecha), hasta 8 líneas de cuerpo o la cara, y un pie chico.
    Refresca todo el panel (~2-3 s). */
-static void pantalla(const std::string& titulo, const std::vector<std::u32string>& cuerpo, const std::string& pie, Icono icono = SIN_ICONO, bool conCara = false) {
+static void pantalla(const std::string& titulo, const std::vector<std::u32string>& cuerpo, const std::string& pie, Icono icono = SIN_ICONO, bool conCara = false, const std::string& estado = "") {
   epd->EPD_Init();
   epd->EPD_Clear();
   dibujarIcono(icono, EPD_WIDTH - MARGEN - ICONO_LADO, 1);
-  if (conCara && caraAncho > 0) dibujarCara();
+  if (conCara && caraAncho > 0) {
+    if (!estado.empty()) {   // una línea chica justo debajo del título
+      auto e = paginar(decodificar(estado), (200 - 2 * MARGEN) / GLIFO_ANCHO, 1);
+      if (!e[0].empty()) texto(e[0][0], MARGEN, ALTO_LINEA + 3, 1);
+    }
+    dibujarCara(estado.empty() ? 0 : 11);
+  }
   auto tt = paginar(decodificar(titulo), icono == SIN_ICONO ? COLS : COLS_TITULO, 1);
   if (!tt[0].empty()) texto(tt[0][0], MARGEN, 0, ESCALA);
   for (int x = MARGEN; x < EPD_WIDTH - MARGEN; x++) { pixelNegro(x, ALTO_LINEA - 1); pixelNegro(x, ALTO_LINEA); }
@@ -135,8 +151,8 @@ static void pantallaTexto(const std::string& titulo, const std::string& cuerpo, 
 }
 
 /* La cara y nada más (sin texto en el cuerpo): esperando y pensando. Si todavía no hay cara, la pantalla de texto de siempre. */
-static void pantallaCara(const std::string& titulo, const std::string& textoSinCara, const std::string& pie, Icono icono) {
-  if (caraAncho > 0) pantalla(titulo, {}, pie, icono, true);
+static void pantallaCara(const std::string& titulo, const std::string& textoSinCara, const std::string& pie, Icono icono, const std::string& estado = "") {
+  if (caraAncho > 0) pantalla(titulo, {}, pie, icono, true, estado);
   else pantallaTexto(titulo, textoSinCara, pie, icono);
 }
 
@@ -286,7 +302,7 @@ static void mostrarPagina(size_t i) {
 static void reposo(const std::string& aviso = "", const std::string& pie = PIE_MENU) {
   enResultado = false;
   const std::string nombre = secretaria.empty() ? "Charm" : secretaria;
-  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale", pie, ICONO_ESPERANDO);
+  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale\n\n" + estadoCharla(), pie, ICONO_ESPERANDO, estadoCharla());
   else pantallaTexto(nombre, aviso, pie, ICONO_ESPERANDO);
 }
 
@@ -318,7 +334,7 @@ static void hablar() {
   while (botonBoot.abajo()) delay(10);
   if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) { reposo("Muy corto.\nProba de nuevo"); return; }
   cabeceraWav(wav, (uint32_t)(n * 2), FRECUENCIA, 1);
-  pantallaCara("Pensando", "Un momento...", "un momento...", ICONO_PENSANDO);
+  pantallaCara("Pensando", "Un momento...\n\n" + estadoCharla(), "un momento...", ICONO_PENSANDO, estadoCharla());
   std::string ruta = "/api/charm/voz?sesion=" + cfg.sesion;
   Resp r = http(true, cfg.base, ruta, cfg.token.c_str(), "audio/wav", wav, 44 + n * 2, ESPERA_RESPUESTA_MS);
   std::string entendido, reply;
@@ -327,6 +343,7 @@ static void hablar() {
     Serial.printf("entendio: %s\n", entendido.c_str());
     if (reply.empty()) reply = "(sin respuesta)";
     ultimaActividad = millis();
+    preguntas++;
     paginas = paginar(decodificar(reply), COLS, LINEAS_CUERPO);
     mostrarPagina(0);
   } else {
@@ -384,8 +401,13 @@ void loop() {
       if (paginas.size() > 1) mostrarPagina((paginaActual + 1) % paginas.size());
     } else {
       nuevaCharla();                                   // en el menú, PWR empieza una charla nueva
-      reposo("", "charla nueva - BOOT: hablar");
+      reposo();
     }
+  }
+  // pasaron 15 minutos sin hablar: la charla venció; si está el menú en pantalla, se redibuja para que diga «charla nueva»
+  if (!enResultado && preguntas > 0 && ultimaActividad != 0 && millis() - ultimaActividad > CHARLA_VENCE_MS) {
+    nuevaCharla();
+    reposo();
   }
   delay(20);
 }

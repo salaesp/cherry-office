@@ -13,7 +13,8 @@ Dos botones, según la pantalla:
 | **Pensando** | (todavía no se puede cancelar: hay que esperar la respuesta) | |
 | **Respuesta** (o un error) | vuelve al menú | página siguiente |
 
-- **Charlas:** lo que le decís sigue en la misma charla con la secretaría mientras no pasen 15 minutos sin hablar. Al encender, o con PWR en el
+- **Charlas:** el menú dice arriba de la cara si lo próximo que digas abre una charla («charla nueva») o sigue una («charla en curso: 2 preguntas»).
+  Lo que le decís sigue en la misma charla con la secretaría mientras no pasen 15 minutos sin hablar; si vence, el menú se redibuja solo con «charla nueva». Al encender, o con PWR en el
   menú, empieza una charla nueva (en la oficina aparece como otra conversación).
 - **BOOT apretado 5 s al encender:** borra la configuración.
 - Sin configuración abre el wifi `Charm-XXXX`; en `192.168.4.1` se carga el wifi de la oficina, su dirección y el código de
