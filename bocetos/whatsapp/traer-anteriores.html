@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traer mensajes anteriores</title>
+<style>
+/* Boceto: traer mensajes anteriores de un chat de WhatsApp (Ajustes › WhatsApp).
+   1) la hoja del lapicito al agregar, con «Traer mensajes anteriores»; 2) la lista mientras los trae; 3) un chat que ya se lee.
+   Colores y medidas de oficina/ui/estilo.css; datos de ejemplo. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --relleno: #efede8; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --ok: #3b7a4b; --ok-suave: #e6f4ec; --peligro: #b3362c;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --peligro: #e0675d; --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --peligro: #e0675d; --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 70ch; margin: 0 0 26px; font-size: 14px; }
+.paso { margin: 0 0 40px; }
+.paso h2 { font-size: 17px; margin: 0 0 4px; }
+.paso p.desc { color: var(--suave); margin: 0 0 14px; max-width: 75ch; font-size: 14px; }
+.fila-marcos { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.marco-titulo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 6px 2px; }
+
+/* hoja */
+.hoja { width: 440px; max-width: 100%; background: var(--panel); border-radius: 14px; box-shadow: var(--sombra); border: 1px solid var(--linea); overflow: hidden; }
+.hoja.ancha { width: 640px; }
+.hoja-cab { position: relative; text-align: center; font-weight: 600; font-size: 14px; padding: 12px 40px; background: var(--panel-2); border-bottom: 1px solid var(--linea); }
+.hoja-cab::before { content: ''; position: absolute; left: 14px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #ec6a5e; }
+.hoja-cuerpo { padding: 18px; display: grid; gap: 18px; }
+.hoja-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--linea); }
+label.et { display: block; font-size: 13px; color: var(--suave); margin: 0 0 6px; }
+.campo { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--linea-fuerte); border-radius: 8px; background: var(--panel); color: var(--texto); }
+textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
+.ayuda { color: var(--tenue); font-size: 12px; margin-top: 6px; }
+.btn { font: inherit; height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent; background: var(--relleno); color: var(--texto); cursor: pointer; }
+.btn.primario { background: var(--acento); color: var(--sobre-acento); font-weight: 600; }
+.btn.icono { width: 28px; padding: 0; display: inline-grid; place-items: center; }
+.btn.fantasma { background: transparent; }
+.btn svg { width: 15px; height: 15px; }
+
+/* segmento */
+.segmento { display: flex; background: var(--relleno); border-radius: 8px; padding: 2px; gap: 2px; }
+.segmento button { flex: 1; font: inherit; font-size: 12px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--texto); cursor: pointer; white-space: nowrap; }
+.segmento button[aria-pressed="true"] { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+
+/* lista */
+.caja { background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; }
+.seccion-t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; margin: 4px 2px 8px; }
+.f { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 50px; position: relative; }
+.f + .f::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; border-top: 1px solid var(--linea); }
+.ini { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 600; flex: none; }
+.t0 { background: #5b8fd6; } .t1 { background: #9076c7; } .t2 { background: #c9665a; } .t3 { background: #c79a3a; }
+.f-txt { flex: 1; min-width: 0; }
+.f-tit { font-weight: 500; }
+.f-sub { color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-der { display: flex; gap: 4px; align-items: center; }
+.mas { color: var(--suave); letter-spacing: 1px; padding: 0 6px; font-weight: 700; }
+.trayendo { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.giro { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ok-suave); border-top-color: var(--ok); animation: g 1s linear infinite; }
+@keyframes g { to { transform: rotate(360deg); } }
+.listo { color: var(--ok); }
+.barra { height: 3px; background: var(--relleno); border-radius: 2px; margin-top: 5px; overflow: hidden; }
+.barra i { display: block; height: 100%; width: 60%; background: var(--ok); border-radius: 2px; }
+
+/* menú ⋯ */
+.menu { width: 250px; background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; box-shadow: var(--sombra); padding: 5px; }
+.menu div { display: flex; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 6px; }
+.menu div.sel { background: var(--relleno); }
+.menu small { color: var(--tenue); display: block; font-size: 11px; }
+.menu svg { width: 15px; height: 15px; flex: none; color: var(--suave); }
+.menu hr { border: 0; border-top: 1px solid var(--linea); margin: 4px 0; }
+.menu .peligro, .menu .peligro svg { color: var(--peligro); }
+.nota { background: var(--panel-2); border: 1px dashed var(--linea-fuerte); border-radius: 10px; padding: 10px 12px; color: var(--suave); font-size: 12px; max-width: 300px; }
+.nota b { color: var(--texto); }
+@media (max-width: 520px) { .segmento button { font-size: 11px; } }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>Traer mensajes anteriores</h1>
+  <p class="intro">Para entender cómo vienen las charlas al empezar a leer un chat. La app le pide los mensajes al teléfono en tandas de 50 hasta llegar a la fecha que elegís, con un tope de 500 por vez. Los mensajes traídos sirven de contexto: no generan avisos ni propuestas como si fueran nuevos.</p>
+
+  <section class="paso">
+    <h2>1 · Al agregar con el lapicito</h2>
+    <p class="desc">Una opción más debajo de la nota. Viene en «No», así que agregar sigue siendo igual de rápido. El «+» agrega sin traer nada.</p>
+    <div class="fila-marcos">
+      <div>
+        <div class="marco-titulo">Hoja del lapicito</div>
+        <div class="hoja">
+          <div class="hoja-cab">Leer «Mamá»</div>
+          <div class="hoja-cuerpo">
+            <div><label class="et">Nombre</label><input class="campo" value="Mamá"><div class="ayuda">Es el que ven los agentes.</div></div>
+            <div><label class="et">Nota para los agentes</label><textarea class="campo" readonly>Opcional. Por ejemplo: tiene turnos médicos seguido y me avisa por acá.</textarea></div>
+            <div>
+              <label class="et">Traer mensajes anteriores</label>
+              <div class="segmento" data-grupo="a">
+                <button aria-pressed="false">No</button><button aria-pressed="true">Desde ayer</button><button aria-pressed="false">Última semana</button><button aria-pressed="false">Último mes</button>
+              </div>
+              <div class="ayuda" data-ayuda="a">Se piden al teléfono (tiene que estar con internet). Hasta 500 mensajes.</div>
+            </div>
+          </div>
+          <div class="hoja-pie"><button class="btn">Cancelar</button><button class="btn primario">Empezar a leer</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>2 · Mientras los trae</h2>
+    <p class="desc">La hoja se cierra al toque. La fila del chat muestra cuántos van, y al terminar, cuántos llegaron y desde cuándo.</p>
+    <div class="fila-marcos">
+      <div style="width:640px;max-width:100%">
+        <div class="marco-titulo">Ajustes › WhatsApp › Chats</div>
+        <div class="caja">
+          <div class="f"><span class="ini t0">M</span>
+            <div class="f-txt"><div class="f-tit">Mamá</div>
+              <div class="f-sub"><span class="trayendo"><span class="giro"></span>Trayendo anteriores… 84 mensajes</span></div>
+              <div class="barra"><i></i></div></div>
+            <div class="f-der"><span class="mas">···</span></div></div>
+          <div class="f"><span class="ini t3">C</span>
+            <div class="f-txt"><div class="f-tit">Catalina (Contadora)</div>
+              <div class="f-sub"><span class="listo">✓ 132 anteriores, desde el 25 nov</span> · 2 min</div></div>
+            <div class="f-der"><span class="mas">···</span></div></div>
+          <div class="f"><span class="ini t1">N</span>
+            <div class="f-txt"><div class="f-tit">Nanu</div><div class="f-sub">+5492215315454 · 4 min</div></div>
+            <div class="f-der"><span class="mas">···</span></div></div>
+        </div>
+        <div class="ayuda">«✓ 132 anteriores» queda un rato y después la fila vuelve a lo de siempre.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>3 · Un chat que ya leés</h2>
+    <p class="desc">La misma opción en Editar, y un atajo en el «⋯» que abre una hoja chiquita solo con eso.</p>
+    <div class="fila-marcos">
+      <div>
+        <div class="marco-titulo">«⋯» de la fila</div>
+        <div class="menu">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span>Editar<small>nombre y nota</small></span></div>
+          <div class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span>Traer anteriores<small>de ayer, la semana o el mes</small></span></div>
+          <hr>
+          <div class="peligro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Dejar de leer</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="marco-titulo">Hoja de «Traer anteriores»</div>
+        <div class="hoja">
+          <div class="hoja-cab">Traer anteriores de «Mamá»</div>
+          <div class="hoja-cuerpo">
+            <div>
+              <div class="segmento" data-grupo="b">
+                <button aria-pressed="true">Desde ayer</button><button aria-pressed="false">Última semana</button><button aria-pressed="false">Último mes</button>
+              </div>
+              <div class="ayuda">Ya hay mensajes desde el 1 dic, 17:02: se piden los de antes.</div>
+            </div>
+          </div>
+          <div class="hoja-pie"><button class="btn">Cancelar</button><button class="btn primario">Traer</button></div>
+        </div>
+      </div>
+      <div class="nota"><b>Si el teléfono no responde</b> (apagado o sin internet), la fila dice «No llegaron: probá con el teléfono conectado» y no se reintenta solo.</div>
+    </div>
+  </section>
+</div>
+<script>
+document.querySelectorAll('.segmento').forEach(function (s) {
+  s.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    s.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    var ay = document.querySelector('[data-ayuda="' + s.dataset.grupo + '"]');
+    if (ay) ay.style.visibility = b.textContent === 'No' ? 'hidden' : 'visible';
+  });
+});
+</script>
+</body>
+</html>
