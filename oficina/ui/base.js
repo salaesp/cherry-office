@@ -1567,7 +1567,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   var ADJ_MAX = 10, ADJ_MB = 25, ADJ_ENCABEZADO = 'Archivos adjuntos (leelos con Read antes de responder):';
   var ADJ_IMAGEN = /\.(png|jpe?g|gif|webp|heic|bmp|svg)$/i;
   /* tipos que la Biblioteca sabe leer (TipoArchivo.soportados del backend) */
-  var ADJ_BIBLIOTECA = /\.(pdf|docx?|rtf|pages|odt|txt|md|csv|tsv|json|png|jpe?g|gif|webp|heic)$/i;
+  var ADJ_BIBLIOTECA = /\.(pdf|docx?|rtf|pages|odt|txt|md|csv|tsv|json|html?|png|jpe?g|gif|webp|heic)$/i;
+  App.sirveBiblioteca = function (nombre) { return ADJ_BIBLIOTECA.test(nombre || ''); };
   var ADJ_CLAVE_BIBLIOTECA = 'hq-adjuntos-biblioteca';
   App.Adjuntos = function (opc) {
     opc = opc || {};

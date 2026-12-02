@@ -16,7 +16,8 @@ export const TipoArchivo = {
   documentos: new Set(['docx', 'doc', 'rtf', 'pages', 'odt']),
   planos: new Set(['txt', 'md', 'csv', 'tsv', 'json']),
   imagenes: new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic']),
-  get soportados(): Set<string> { return new Set([...this.documentos, ...this.planos, ...this.imagenes, this.pdf]) },
+  web: new Set(['html', 'htm']),
+  get soportados(): Set<string> { return new Set([...this.documentos, ...this.planos, ...this.imagenes, ...this.web, this.pdf]) },
   get lista(): string { return [...this.soportados].sort().map((x) => '.' + x).join(' ') },
 
   /** Extensión en minúsculas, sin el punto ("" si no tiene). */
@@ -37,6 +38,7 @@ export const TipoArchivo = {
       case 'csv': return 'text/csv; charset=utf-8'
       case 'tsv': return 'text/tab-separated-values; charset=utf-8'
       case 'json': return 'application/json'
+      case 'html': case 'htm': return 'text/html; charset=utf-8'
       case 'png': return 'image/png'
       case 'jpg': case 'jpeg': return 'image/jpeg'
       case 'gif': return 'image/gif'
@@ -118,6 +120,7 @@ export async function texto(ruta: string, ext: string): Promise<Resultado> {
     else if (ext === 'odt') textoOdt(ruta, r)
     else if (ext === 'rtf') textoRtf(ruta, r)
     else if (TipoArchivo.documentos.has(ext)) await textoTextutil(ruta, ext, r)
+    else if (TipoArchivo.web.has(ext)) textoHTML(ruta, r)
     else textoPlano(ruta, r)
   } catch {
     r.aviso = 'No pude leer el archivo.'
@@ -159,13 +162,14 @@ async function textoDocx(ruta: string, r: Resultado) {
   }
 }
 
-const entidades: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const entidades: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 const decodificarEntidades = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
   if (e[0] === '#') {
     const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
     return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m
   }
-  return entidades[e.toLowerCase()] ?? m
+  const k = e.toLowerCase()
+  return Object.hasOwn(entidades, k) ? entidades[k]! : m
 })
 
 function textoOdt(ruta: string, r: Resultado) {
@@ -296,16 +300,52 @@ function correrTextutil(ruta: string): Promise<string | undefined> {
   })
 }
 
+/** Bytes de un archivo de texto: UTF-8 y, si no lo es, latin-1. */
+function decodificar(d: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(d)
+  } catch {
+    return d.toString('latin1')
+  }
+}
+
+// HTML: sin dependencias, con expresiones simples (como el parser chico de RTF). Cada una avanza sin volver atrás sobre
+// lo ya leído, para que un archivo roto de varios MB no trabe el servidor.
+const bloquesSinTexto = /<!--[\s\S]*?(?:-->|$)|<(script|style|noscript|template|svg)\b[\s\S]*?(?:<\/\1\s*>|$)/gi
+const atributos = `(?:"[^"<]*"|'[^'<]*'|[^'"<>])*`
+const etiqueta = new RegExp(`<\\/?[a-zA-Z!?]${atributos}>`, 'g')
+const celda = new RegExp(`<t[dh]\\b${atributos}>`, 'gi')
+const item = new RegExp(`<li\\b${atributos}>`, 'gi')
+const bloque = new RegExp(`<\\/?(?:br|p|div|article|section|tr|h[1-6]|header|footer|ul|ol|table|main|nav|aside|blockquote|pre)\\b${atributos}>`, 'gi')
+
+/** El texto visible de una página: el `<title>` primero y después el cuerpo, sin scripts, estilos ni comentarios. */
+export function htmlATexto(html: string): { titulo: string; cuerpo: string } {
+  let s = html.replace(/^\uFEFF/, '').replace(/<svg\b[^<>]*\/>/gi, ' ').replace(bloquesSinTexto, ' ')
+  let titulo = ''
+  s = s.replace(/<title\b[^<>]*>([^<]*)(?:<\/title\s*>)?/gi, (_m, t: string) => { titulo ||= t; return ' ' })
+  s = s.replace(/\s+/g, ' ')
+    .replace(celda, '\u0001')
+    .replace(item, '\n- ')
+    .replace(bloque, '\n')
+    .replace(etiqueta, '')
+  const linea = (l: string) => l.split('\u0001').map((x) => x.trim()).filter((x, i) => i > 0 || x !== '').join(' | ').trim()
+  const prolijo = (t: string) => decodificarEntidades(t).replace(/[^\S\n]+/g, ' ')
+  const cuerpo = limpiar(prolijo(s.split('\n').map(linea).join('\n')).replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n'))
+  return { titulo: limpiar(prolijo(titulo.replace(/\s+/g, ' '))), cuerpo }
+}
+
+function textoHTML(ruta: string, r: Resultado) {
+  let d: Buffer
+  try { d = fs.readFileSync(ruta) } catch { r.aviso = 'No pude leer el archivo.'; return }
+  const { titulo, cuerpo } = htmlATexto(decodificar(d))
+  if (cuerpo === '') r.aviso = 'La página no tiene texto visible (puede que lo arme con JavaScript).'
+  else r.texto = titulo === '' ? cuerpo : `${titulo}\n\n${cuerpo}`
+}
+
 function textoPlano(ruta: string, r: Resultado) {
   let d: Buffer
   try { d = fs.readFileSync(ruta) } catch { r.aviso = 'No pude leer el archivo.'; return }
-  let t: string
-  try {
-    t = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(d)
-  } catch {
-    t = d.toString('latin1')
-  }
-  t = limpiar(t)
+  const t = limpiar(decodificar(d))
   if (t === '') r.aviso = 'El archivo está vacío.'
   else r.texto = t
 }
