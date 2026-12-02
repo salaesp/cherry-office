@@ -1,5 +1,4 @@
-// La cara del charm se arma en la oficina con el mismo dibujo de la interfaz (src/charm-cara.ts). El resultado coincide punto por
-// punto con el que da el navegador (se comprobó con `App.Pixel.retrato` en 9 apariencias al escribirlo).
+// La cara del charm se arma en la oficina con el mismo dibujo de la interfaz (src/charm-cara.ts): dos tonos, 22 × 22 con contorno.
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,13 +17,13 @@ describe('cara del charm', () => {
     expect(CaraPixel.cargar('/no/existe')).toBeUndefined()
   })
 
-  test('el dibujo de los personajes se carga y da 66 × 66 con algo dibujado', () => {
+  test('el dibujo de los personajes se carga y da 22 × 22 con algo dibujado', () => {
     expect(pixel).toBeDefined()
     const c = pixel!.cara({}, 'Ana')
-    expect([c.ancho, c.alto]).toEqual([66, 66])
-    expect(c.bits).toHaveLength(Math.ceil(66 / 8) * 66 * 2)
-    expect(negros(c.bits)).toBeGreaterThan(300)
-    expect(negros(c.bits)).toBeLessThan(66 * 66 * 0.8)   // no es una mancha
+    expect([c.ancho, c.alto]).toEqual([22, 22])
+    expect(c.bits).toHaveLength(Math.ceil(22 / 8) * 22 * 2)
+    expect(negros(c.bits)).toBeGreaterThan(40)
+    expect(negros(c.bits)).toBeLessThan(22 * 22 * 0.8)   // no es una mancha
   })
 
   test('es siempre la misma para la misma apariencia, y cambia con ella', () => {
@@ -34,22 +33,34 @@ describe('cara del charm', () => {
     expect(pixel!.cara({ pxPelo: 'rapado', colorPelo: '#1c1c22', colorPiel: '#ffe1c4' }, 'x').bits).not.toBe(pixel!.cara({ pxPelo: 'largo', colorPelo: '#ecca6e', colorPiel: '#ffe1c4' }, 'x').bits)
   })
 
-  test('el resultado coincide con el que da el navegador (valor medido en un navegador)', () => {
+  test('una apariencia fija da siempre la misma cara (para notar un cambio sin querer)', () => {
     const av = { pxPelo: 'rodete', pxArriba: 'traje', pxAbajo: 'pollera', pxAccesorio: 'gorra', colorPiel: '#8a5a3c', colorPelo: '#ecca6e', colorTorso: '#2c3f78', colorPiernas: '#2a2a30', colorAccesorio: '#e2574c' }
     expect(sha(pixel!.cara(av, 'x').bits)).toBe(GOLDEN_X)
   })
 
   test('aBits: lo oscuro es negro, lo claro blanco, lo transparente blanco, y hay contorno por afuera de la silueta', () => {
-    // 2 × 1: un punto oscuro y uno claro, con el lienzo agrandado ×3 y un punto de contorno alrededor (4 × 3 puntos → 12 × 9)
+    // 2 × 1: un punto oscuro y uno claro, con un punto de contorno alrededor (4 × 3 puntos)
     const c = aBits(new Uint8Array([50, 50, 50, 255, 250, 250, 250, 255]), 2, 1)
-    expect([c.ancho, c.alto]).toEqual([12, 9])
-    const fila = 2 // ceil(12 / 8)
-    const bit = (x: number, y: number) => (parseInt(c.bits.slice((y * fila + (x >> 3)) * 2, (y * fila + (x >> 3)) * 2 + 2), 16) >> (7 - (x & 7))) & 1
-    expect(bit(0, 0)).toBe(0)        // la esquina del lienzo: ni dibujo ni vecina del dibujo
-    expect(bit(4, 4)).toBe(1)        // el punto oscuro (en el lienzo, columna 1, fila 1)
-    expect(bit(7, 4)).toBe(0)        // el punto claro: blanco
-    expect(bit(7, 1)).toBe(1)        // el contorno, arriba del punto claro
-    expect(bit(1, 4)).toBe(1)        // el contorno, a la izquierda del punto oscuro
+    expect([c.ancho, c.alto]).toEqual([4, 3])
+    const bit = (x: number, y: number) => (parseInt(c.bits.slice(y * 2, y * 2 + 2), 16) >> (7 - x)) & 1   // una fila = 1 byte
+    expect(bit(0, 0)).toBe(0)        // la esquina: ni dibujo ni vecina del dibujo
+    expect(bit(1, 1)).toBe(1)        // el punto oscuro
+    expect(bit(2, 1)).toBe(0)        // el punto claro: blanco
+    expect(bit(2, 0)).toBe(1)        // el contorno, arriba del punto claro
+    expect(bit(0, 1)).toBe(1)        // el contorno, a la izquierda del punto oscuro
+  })
+
+  test('aBits: el pelo claro se separa de la piel con una línea negra (pelo rubio y piel clara casi tienen la misma luminosidad)', () => {
+    // 3 × 1: un punto oscuro (para estirar el contraste), el pelo rubio y la piel clara, en ese orden
+    const c = aBits(new Uint8Array([30, 30, 30, 255, 236, 202, 110, 255, 247, 210, 168, 255]), 3, 1)
+    const fila = 1                                                       // 5 puntos de ancho: una fila = 1 byte
+    const bit = (x: number, y: number) => (parseInt(c.bits.slice(y * fila * 2, y * fila * 2 + 2), 16) >> (7 - x)) & 1
+    expect(bit(1, 1)).toBe(1)        // el punto oscuro
+    expect(bit(2, 1)).toBe(1)        // el pelo rubio: queda negro, es la línea del pelo
+    expect(bit(3, 1)).toBe(0)        // la piel: blanca
+    // dos tonos casi iguales (la misma luz, el mismo color) no se separan
+    const d = aBits(new Uint8Array([30, 30, 30, 255, 236, 202, 110, 255, 240, 205, 115, 255]), 3, 1)
+    expect((parseInt(d.bits.slice(2, 4), 16) >> (7 - 2)) & 1).toBe(0)
   })
 
   test('la firma depende de la secretaría y de su apariencia', () => {
@@ -59,4 +70,4 @@ describe('cara del charm', () => {
   })
 })
 
-const GOLDEN_X = 'afbeba60892b41c3'
+const GOLDEN_X = '0cd22bac6997ebfb'

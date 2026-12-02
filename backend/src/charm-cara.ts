@@ -2,17 +2,22 @@
 // que dibuja a los personajes en la interfaz (oficina/ui/pixel/personajes.js y avatar.js; solo usan fillStyle y fillRect, así que
 // corren en un lienzo mínimo en memoria) y se pasa a blanco y negro para el e-paper.
 //   · el dibujo es el busto de 20 × 20, el mismo de `App.Pixel.retrato(avatar, semilla, 20)`;
-//   · el contraste se estira entre lo más oscuro y lo más claro del dibujo, así un pelo rubio no se confunde con la piel;
-//   · cada punto se agranda K veces y se trama (tramado ordenado 4 × 4): los tonos medios se ven como texturas;
-//   · un contorno negro de un punto del dibujo alrededor de la silueta.
-// Formato de salida: ancho × alto (66 × 66), filas de ceil(ancho/8) bytes, el bit más alto a la izquierda, 1 = negro, en hexadecimal.
+//   · solo dos tonos, blanco y negro: se estira el contraste entre lo más oscuro y lo más claro del dibujo y lo que queda por debajo de la
+//     mitad (el pelo oscuro, la ropa oscura) se pinta de negro; lo claro, de blanco. Sin grises ni tramados: se lee de lejos;
+//   · una línea donde termina el pelo claro: dos puntos claros pegados, de color bien distinto (el pelo rubio y la piel casi tienen la misma
+//     luminosidad pero no el mismo tono), se separan pintando de negro el del pelo; así la cara no se pierde cuando la persona es rubia;
+//   · un contorno negro de un punto alrededor de la silueta.
+// Formato de salida: ancho × alto (22 × 22, el dibujo más el contorno), filas de ceil(ancho/8) bytes, el bit más alto a la izquierda,
+// 1 = negro, en hexadecimal. El charm lo agranda (×7) al dibujarlo.
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import type { Obj } from './json.js'
 
-const K = 3
-const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+/** Lo que queda por debajo de este nivel (0 = lo más oscuro del dibujo, 1 = lo más claro) se pinta de negro. */
+const CORTE = 0.55
+/** Dos puntos claros pegados con una diferencia de color mayor a esta (de 0 a 1) se separan con una línea negra (la frente, el cuello). */
+const UMBRAL_LINEA = 0.11
 const LADO = 20
 
 /** Un lienzo en memoria con lo único que usa drawChar: fillStyle (#rrggbb) y fillRect. */
@@ -71,26 +76,35 @@ export function aBits(rgba: Uint8Array, w: number, h: number): { ancho: number; 
   const W = w + 2, H = h + 2                                   // un punto de más a cada lado, para el contorno
   const hay = (x: number, y: number) => { x -= 1; y -= 1; return x >= 0 && y >= 0 && x < w && y < h && rgba[(y * w + x) * 4 + 3]! > 128 }
   const lum = (x: number, y: number) => { const o = ((y - 1) * w + (x - 1)) * 4; return (0.299 * rgba[o]! + 0.587 * rgba[o + 1]! + 0.114 * rgba[o + 2]!) / 255 }
+  const rgb = (x: number, y: number) => { const o = ((y - 1) * w + (x - 1)) * 4; return [rgba[o]!, rgba[o + 1]!, rgba[o + 2]!] as const }
+  const sat = (c: readonly number[]) => { const m = Math.max(c[0]!, c[1]!, c[2]!); return m ? (m - Math.min(c[0]!, c[1]!, c[2]!)) / m : 0 }
+  const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) / 441.67
   let lo = 1, hi = 0
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (hay(x, y)) { const v = lum(x, y); if (v < lo) lo = v; if (v > hi) hi = v }
   const rango = hi > lo ? hi - lo : 1
-  const BW = W * K, BH = H * K, fila = Math.ceil(BW / 8)
-  const bytes = new Uint8Array(fila * BH)
-  const negro = (X: number, Y: number) => { bytes[Y * fila + (X >> 3)]! |= 0x80 >> (X & 7) }
+  const claro = (x: number, y: number) => hay(x, y) && (lum(x, y) - lo) / rango > CORTE
+  /** ¿Este punto claro es el que se pinta de negro para separarlo de un vecino claro de otro color? El más oscuro; si dan casi lo mismo, el más saturado (el pelo frente a la piel). */
+  const linea = (x: number, y: number) => {
+    const a = rgb(x, y)
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (!claro(x + dx, y + dy)) continue
+      const b = rgb(x + dx, y + dy)
+      if (dist(a, b) <= UMBRAL_LINEA) continue
+      const dl = lum(x + dx, y + dy) - lum(x, y)
+      if (dl > 0.05 || (Math.abs(dl) <= 0.05 && sat(a) > sat(b))) return true
+    }
+    return false
+  }
+  const fila = Math.ceil(W / 8)
+  const bytes = new Uint8Array(fila * H)
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const dentro = hay(x, y)
       const contorno = !dentro && (hay(x + 1, y) || hay(x - 1, y) || hay(x, y + 1) || hay(x, y - 1))
-      const n = dentro ? (lum(x, y) - lo) / rango : 1
-      for (let dy = 0; dy < K; dy++) {
-        for (let dx = 0; dx < K; dx++) {
-          const X = x * K + dx, Y = y * K + dy
-          if (contorno || (dentro && !(n * 16 > BAYER[Y % 4]![X % 4]! + 0.5))) negro(X, Y)
-        }
-      }
+      if (contorno || (dentro && (!claro(x, y) || linea(x, y)))) bytes[y * fila + (x >> 3)]! |= 0x80 >> (x & 7)
     }
   }
-  return { ancho: BW, alto: BH, bits: Buffer.from(bytes).toString('hex') }
+  return { ancho: W, alto: H, bits: Buffer.from(bytes).toString('hex') }
 }
 
 /** La caché de las caras ya armadas: la firma es la secretaría y su apariencia. */
