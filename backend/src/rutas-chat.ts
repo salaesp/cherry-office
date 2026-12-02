@@ -230,7 +230,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     return { sid }
   }
 
-  /** `GET /api/sesiones/<sid>/borrar`: qué se borraría (`{mensajes, entregas, archivos, tareas, tocados}`; ver PlanBorrado). */
+  /** `GET /api/sesiones/<sid>/borrar`: qué se borraría (`{mensajes, entregas, archivos, adjuntos, adjuntosDeTareas, tareas, tocados}`; ver PlanBorrado). */
   function planBorrar(sidRaw: string): Resp {
     const c = charlaABorrar(sidRaw)
     if (Array.isArray(c)) return c
@@ -238,13 +238,15 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     return [200, borrador.plan(act.carpeta, act.oficina, c.sid)]
   }
 
-  /** `DELETE /api/sesiones/<sid>?tareas=1`: borra la charla y lo que dejó; con `tareas=1`, también las tareas que creó. */
+  /** `DELETE /api/sesiones/<sid>?tareas=1&entregas=0`: borra la charla y lo que dejó; con `tareas=1`, también las tareas que
+   *  creó; con `entregas=0`, sus entregas (y sus archivos) quedan. */
   function borrarCharla(sidRaw: string, q: Record<string, string>): Resp {
     const c = charlaABorrar(sidRaw)
     if (Array.isArray(c)) return c
     const act = oficinas.requerirActiva()
     const r = borrador.borrar(act.carpeta, act.oficina, c.sid, {
       tareas: q.tareas === '1',
+      entregas: q.entregas !== '0',
       quitarTareas: (ids) => { oficinas.modificar((o) => { o.tareas = (o.tareas ?? []).filter((t) => !ids.includes(t.id)) }) },
     })
     log.info(`charla borrada sid=${c.sid.slice(0, 8)} mensajes=${r.mensajes} entregas=${r.entregas.length} archivos=${r.archivos.length} tareas=${r.tareas.length}`)

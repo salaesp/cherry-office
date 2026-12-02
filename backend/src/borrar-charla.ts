@@ -1,7 +1,7 @@
 // Borrar una charla junto con lo que dejó: sus mensajes, las tarjetas y propuestas que salieron de ella, sus avisos, sus
-// entregas (y los archivos nuevos de archivos/entregables/ que solo esas entregas usan), sus adjuntos y la transcripción
-// que guarda Claude Code. Las tareas que creó (y las delegaciones programadas que todavía no corrieron) se borran solo si la
-// persona lo pide. Lo que no se toca: los costos (la plata ya se gastó) y el registro del juez (sus filas quedan, sin la
+// entregas (y los archivos nuevos de archivos/entregables/ que solo esas entregas usan; la persona puede elegir que queden),
+// sus adjuntos y la transcripción que guarda Claude Code. Las tareas que creó (y las delegaciones programadas que todavía no
+// corrieron) se borran solo si la persona lo pide; un adjunto que usa una tarea que queda no se borra. Lo que no se toca: los costos (la plata ya se gastó) y el registro del juez (sus filas quedan, sin la
 // propuesta). Los archivos que el agente modificó no se pueden devolver a como estaban: el plan los lista para avisarlo.
 // No hay cascadas en la base (y la comparte la app Swift): cada tabla se limpia a mano, en una transacción, como
 // Store.olvidarOficina. Las tablas de módulos que no estén instalados simplemente no existen y se saltean.
@@ -25,8 +25,12 @@ export type TareaDeCharla = { id: string; nombre: string; delegacion: boolean }
 export type PlanBorrado = {
   mensajes: number
   entregas: EntregaABorrar[]
-  /** Archivos que se borran del disco (de las entregas y los adjuntos), relativos a la oficina. */
+  /** Archivos de las entregas que se borran del disco con ellas (relativos a la oficina). */
   archivos: string[]
+  /** Adjuntos de la charla que se borran siempre (ninguna tarea que queda los usa). */
+  adjuntos: string[]
+  /** Adjuntos que solo usan las `tareas` del plan: se borran si se borran ellas. */
+  adjuntosDeTareas: string[]
   /** Tareas de oficina.json que nacieron en la charla (se borran solo con `tareas: true`). */
   tareas: TareaDeCharla[]
   /** Archivos que el agente escribió en la charla y que quedan como están (relativos a la oficina, o absolutos si
@@ -127,9 +131,17 @@ export class BorrarCharla {
   plan(carpeta: string, oficina: Oficina, sid: string): PlanBorrado {
     const db = this.store.db
     const es = this.entregas(carpeta, sid)
-    const adjuntos = this.carpetasAdjuntos(sid).flatMap((d) => listarArchivos(path.join(carpeta, d)).map((a) => `${d}/${a}`))
-    const archivos = [...new Set([...this.archivosDeEntregas(carpeta, es), ...adjuntos])].filter((r) => fs.existsSync(path.join(carpeta, r)))
-    const seBorran = new Set(archivos)
+    const existe = (r: string) => fs.existsSync(path.join(carpeta, r))
+    const tareas = this.tareas(oficina, carpeta, sid)
+    // los adjuntos que nombra una tarea: si la tarea queda, el archivo también (si no, la tarea apuntaría a algo que no está)
+    const deLasTareas = new Set(tareas.map((t) => t.id))
+    const usados = (otras: boolean) => new Set((oficina.tareas ?? []).filter((t) => deLasTareas.has(t.id) !== otras).flatMap((t) => t.archivos ?? []))
+    const usadosPorOtras = usados(true), usadosPorEstas = usados(false)
+    const todos = this.carpetasAdjuntos(sid).flatMap((d) => listarArchivos(path.join(carpeta, d)).map((a) => `${d}/${a}`)).filter((r) => !usadosPorOtras.has(r))
+    const adjuntos = todos.filter((r) => !usadosPorEstas.has(r))
+    const adjuntosDeTareas = todos.filter((r) => usadosPorEstas.has(r))
+    const archivos = this.archivosDeEntregas(carpeta, es).filter(existe)
+    const seBorran = new Set([...archivos, ...todos])
     const tocados = this.hay('charla_archivos')
       ? db.query('SELECT ruta FROM charla_archivos WHERE sid=? ORDER BY ts, ruta', [sid]).map((f) => txt(f.ruta)).filter((r) => !seBorran.has(r))
       : []
@@ -137,24 +149,30 @@ export class BorrarCharla {
       mensajes: num(db.query('SELECT COUNT(*) AS n FROM mensajes WHERE sid=?', [sid])[0]?.n),
       entregas: es,
       archivos,
-      tareas: this.tareas(oficina, carpeta, sid),
+      adjuntos,
+      adjuntosDeTareas,
+      tareas,
       tocados,
     }
   }
 
-  /** Borra la charla. Devuelve lo que borró. `quitarTareas` saca de oficina.json las tareas del plan (lo hace quien llama,
-   *  que sabe escribir la oficina). */
-  borrar(carpeta: string, oficina: Oficina, sid: string, { tareas = false, quitarTareas }: { tareas?: boolean; quitarTareas?: (ids: string[]) => void } = {}): PlanBorrado {
+  /** Borra la charla. Devuelve lo que borró. Con `entregas: false` sus entregas (y sus archivos, y las acciones que
+   *  proponen) quedan, sin la charla. `quitarTareas` saca de oficina.json las tareas del plan (lo hace quien llama, que sabe
+   *  escribir la oficina). */
+  borrar(carpeta: string, oficina: Oficina, sid: string, { tareas = false, entregas = true, quitarTareas }: { tareas?: boolean; entregas?: boolean; quitarTareas?: (ids: string[]) => void } = {}): PlanBorrado {
     const p = this.plan(carpeta, oficina, sid)
     const db = this.store.db
-    const ids = p.entregas.map((e) => e.id)
+    const ids = entregas ? p.entregas.map((e) => e.id) : []
+    const quedan = entregas ? [] : p.entregas.map((e) => e.id)
+    const sinLasQueQuedan = quedan.length > 0 ? ` AND (entrega IS NULL OR entrega NOT IN (${quedan.join(',')}))` : ''
     const enIds = ids.length > 0 ? `(${ids.join(',')})` : '(NULL)'
     // si se quedan las tareas programadas por una delegación, su tarjeta tiene que seguir (la corrida la busca al terminar)
     const delegacionesQueQuedan = tareas ? [] : p.tareas.filter((t) => t.delegacion).map((t) => t.id)
     db.transaccion(() => {
       if (this.hay('acciones')) {
-        if (this.hay('decisiones')) db.run(`UPDATE decisiones SET accion=NULL WHERE accion IN (SELECT id FROM acciones WHERE oficina=? AND (sid=? OR entrega IN ${enIds}))`, [carpeta, sid])
-        db.run(`DELETE FROM acciones WHERE oficina=? AND (sid=? OR entrega IN ${enIds})`, [carpeta, sid])
+        const cuales = `oficina=? AND (sid=? OR entrega IN ${enIds})${sinLasQueQuedan}`
+        if (this.hay('decisiones')) db.run(`UPDATE decisiones SET accion=NULL WHERE accion IN (SELECT id FROM acciones WHERE ${cuales})`, [carpeta, sid])
+        db.run(`DELETE FROM acciones WHERE ${cuales}`, [carpeta, sid])
       }
       if (this.hay('entregas')) {
         db.run(`UPDATE entregas SET padre=NULL WHERE oficina=? AND padre IN ${enIds}`, [carpeta])
@@ -176,10 +194,18 @@ export class BorrarCharla {
     olvidarSugerencias(sid)
     if (tareas && p.tareas.length > 0) quitarTareas?.(p.tareas.map((t) => t.id))
     // los archivos, después de la base: si algo falla en el disco, la charla igual quedó borrada
-    for (const r of p.archivos) { try { fs.rmSync(path.join(carpeta, r), { force: true }) } catch {} }
-    for (const d of new Set(p.archivos.map((r) => path.posix.dirname(r)))) borrarSiVacia(path.join(carpeta, d), path.join(carpeta, 'archivos'))
+    const hecho: PlanBorrado = {
+      ...p,
+      entregas: entregas ? p.entregas : [],
+      archivos: entregas ? p.archivos : [],
+      tareas: tareas ? p.tareas : [],
+      adjuntosDeTareas: tareas ? p.adjuntosDeTareas : [],
+    }
+    const seBorran = [...hecho.archivos, ...hecho.adjuntos, ...hecho.adjuntosDeTareas]
+    for (const r of seBorran) { try { fs.rmSync(path.join(carpeta, r), { force: true }) } catch {} }
+    for (const d of new Set(seBorran.map((r) => path.posix.dirname(r)))) borrarSiVacia(path.join(carpeta, d), path.join(carpeta, 'archivos'))
     borrarTranscripcion(sid)
-    return { ...p, tareas: tareas ? p.tareas : [] }
+    return hecho
   }
 }
 

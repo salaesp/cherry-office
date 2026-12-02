@@ -25,9 +25,11 @@ describe('Borrar charla (API)', () => {
     expect(plan.status).toBe(200)
     expect(plan.obj.mensajes).toBe(6)
     expect(lista(plan.obj.entregas).length).toBe(1)
-    const archivos = plan.obj.archivos as string[]
-    expect(archivos).toContain('archivos/entregables/informe.md')
-    expect(archivos.some((a) => a.startsWith('archivos/adjuntos/chat/marce/') && a.endsWith('/nota.txt'))).toBe(true)
+    const archivos = [...plan.obj.archivos, ...plan.obj.adjuntos] as string[]
+    expect(plan.obj.archivos).toEqual(['archivos/entregables/informe.md'])
+    expect(plan.obj.adjuntos.length).toBe(1)
+    expect(str(plan.obj.adjuntos[0])).toMatch(/^archivos\/adjuntos\/chat\/marce\/.+\/nota\.txt$/)
+    expect(plan.obj.adjuntosDeTareas).toEqual([])
     expect(lista(plan.obj.tareas).map((t) => t.id)).toEqual(['resumen'])
     // el agente falso también informa un Write fuera de la oficina: queda con su ruta absoluta
     expect(plan.obj.tocados).toEqual(['/fuera/de/la/oficina.md', 'archivos/borrador.md'])
@@ -65,5 +67,36 @@ describe('Borrar charla (API)', () => {
     expect(r.status, JSON.stringify(r.obj)).toBe(200)
     expect(lista(f.oficinaJSON().tareas).map((t) => t.id)).toEqual(['otra'])
     expect((await f.delete('/api/sesiones/no-es-un-id')).status).toBe(400)
+  })
+
+  test('con entregas=0 la entrega y su archivo quedan, sin la charla', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+    await chat(f.b, { agent: 'marce', message: 'ENTREGA:archivos/entregables/informe.md', session: U.a })
+    const r = await f.delete(`/api/sesiones/${U.a}`, undefined, { entregas: '0' })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    expect(r.obj.entregas).toEqual([])
+    expect(lista((await f.get('/api/sesiones')).obj.sesiones)).toEqual([])
+    expect(lista((await f.get('/api/entregas')).obj.entregas).length).toBe(1)
+    expect(f.existe('archivos/entregables/informe.md')).toBe(true)
+  })
+
+  test('un adjunto que usa una tarea que queda no se borra; si se borra la tarea, se va con ella', async () => {
+    for (const conTareas of [false, true]) {
+      const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+      await llamar(f.b, 'POST', '/api/chat', { body: { agent: 'marce', message: 'mirá', session: U.a, archivos: [{ nombre: 'a.txt', base64: b64('uno') }, { nombre: 'b.txt', base64: b64('dos') }] } })
+      const plan0 = await f.get(`/api/sesiones/${U.a}/borrar`)
+      const [a, b] = (plan0.obj.adjuntos as string[]).slice().sort()
+      const o = f.oficinaJSON()
+      o.tareas = [{ id: 'usa-a', agente: 'marce', nombre: 'Usa a', consigna: 'x', dias: [1], hora: '09:00', activa: true, origen: { chat: U.a }, archivos: [a] }]
+      fs.writeFileSync(f.ruta('oficina.json'), JSON.stringify(o, null, 2))
+      const plan = await f.get(`/api/sesiones/${U.a}/borrar`)
+      expect(plan.obj.adjuntos).toEqual([b])
+      expect(plan.obj.adjuntosDeTareas).toEqual([a])
+      const r = await f.delete(`/api/sesiones/${U.a}`, undefined, conTareas ? { tareas: '1' } : {})
+      expect(r.status, JSON.stringify(r.obj)).toBe(200)
+      expect(f.existe(b!)).toBe(false)
+      expect(f.existe(a!)).toBe(!conTareas)
+      expect(lista(f.oficinaJSON().tareas).length).toBe(conTareas ? 0 : 1)
+    }
   })
 })
