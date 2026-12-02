@@ -30,9 +30,13 @@
   /* la reunión vuelve a verse en Equipo como un punto verde (el globo dice qué es) */
   html:not(.modo-movil) .riel-item .insignia.ok:not(.oculto) { display: block; top: 6px; right: 9px; }
   html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info); border-color: transparent; }
-  html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 42px; padding: 0 10px; gap: 6px; font-size: 12px; border-radius: var(--r-caja); }
+  html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 36px; padding: 0 10px; gap: 8px; font-size: 12px; border-radius: var(--r-caja); }
   html:not(.modo-movil) .riel .btn.uso:hover { background: var(--panel-2); }
   html:not(.modo-movil) .riel .btn.uso .uso-txt { flex-direction: row; gap: 4px; line-height: 1; }
+  /* en la compu el medidor son dos barritas (arriba 5 horas, abajo semana; la parte de la oficina, al final y en turquesa); los números, en el globo */
+  html:not(.modo-movil) .riel .btn.uso .uso-txt { display: none; }
+  html:not(.modo-movil) .riel .btn.uso .uso-mini { display: flex; flex-direction: column; gap: 6px; width: 56px; }
+  html:not(.modo-movil) .riel .btn.uso .uso-barra { height: 5px; }
   html:not(.modo-movil) .riel .btn.uso .uso-sep { display: inline; }
 
   /* la secretaría, al medio y más grande; al pasar el mouse aparece el micrófono sobre su cara */
