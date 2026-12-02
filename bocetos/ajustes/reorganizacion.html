@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ajustes reorganizados</title>
 <style>
-/* Boceto: la lista de Ajustes hoy (ajustes.js, SECCIONES) y dos formas de reorganizarla.
+/* Boceto: la lista de Ajustes hoy (ajustes.js, SECCIONES) y dos formas de reorganizarla, sin mezclar lo de la oficina con lo de toda la app.
    Cada versión en la compu (la hoja de 860 × 620 con la barra lateral) y en el celular (la lista primero y cada sección
    como pantalla de adentro). Se puede tocar: las filas con › entran. Colores y medidas de oficina/ui/estilo.css y ajustes.css.
    El contenido de cada sección es de ejemplo y resumido: lo que importa es dónde queda cada cosa. */
@@ -170,8 +170,8 @@ button.fila:hover { background: var(--hover-fila); }
   <p class="intro">La lista de Ajustes de hoy y dos formas de ordenarla, en la compu y en el celular. Se puede tocar: las filas con › entran a la sección. Lo de adentro de cada sección es de ejemplo y resumido. Lo que importa acá es <b>dónde queda cada cosa</b>, no cómo se ve cada pantalla.</p>
   <div class="selector" role="group" aria-label="Versión">
     <button type="button" data-op="hoy">Hoy · 17 entradas</button>
-    <button type="button" data-op="temas" aria-pressed="true">Propuesta · 6 temas con submenús</button>
-    <button type="button" data-op="plana">Alternativa · lista plana reagrupada</button>
+    <button type="button" data-op="temas" aria-pressed="true">Propuesta · 9 entradas con submenús</button>
+    <button type="button" data-op="plana">Alternativa · 14, sin submenús</button>
   </div>
   <p class="desc" id="desc"></p>
   <div class="marcos">
@@ -286,43 +286,39 @@ button.fila:hover { background: var(--hover-fila); }
   function con(id, rotulo) { return bl(id).map(function (b, i) { return i === 0 && rotulo && !b.rotulo && b.filas ? Object.assign({}, b, { rotulo: rotulo }) : b; }); }
 
   /* las pantallas nuevas, hechas con las de arriba */
-  // Propuesta: General junta datos + hora + Actualizar + lo de Avanzado plegado al pie
-  P.generalT = { titulo: 'General', bloques: [].concat(bl('datos'), [
-    { rotulo: 'Toda la app', filas: [{ t: 'Hora de 24 horas', b: '09:00 · 13:30 · 20:30', ctl: 'sw:on', toda: TODA },
-      { t: 'Actualizar', ico: 'recargar', color: '#0a84ff', ctl: 'ir:actualizar|3!', toda: TODA }] },
-    { plegado: 'Exportar, mudanza y borrar', bloques: bl('avanzado') }]) };
-  P.agentes = { titulo: 'Agentes', bloques: [
+  // de esta oficina: General con lo de Avanzado plegado al pie (se usa casi nunca)
+  P.generalO = { titulo: 'General', bloques: [].concat(bl('datos'), [{ plegado: 'Exportar, mudanza y borrar', bloques: bl('avanzado') }]) };
+  P.agentesO = { titulo: 'Agentes', bloques: [
     { filas: [{ t: 'Reglas', ico: 'regla', color: '#5e5ce6', ctl: 'ir:reglas|4' },
-      { t: 'Permisos', ico: 'escudo', color: '#34c759', ctl: 'ir:permisos|Automático' },
       { t: 'Decisiones', ico: 'balanza', color: '#a2845e', ctl: 'ir:decisiones|Observando' },
       { t: 'Carpetas de trabajo', ico: 'carpeta', color: '#0a84ff', ctl: 'ir:trabajo|2' }],
-      ayuda: 'Qué pueden hacer los agentes, cuánto te consultan y dónde trabajan.' }] };
-  P.herramientas = { titulo: 'Herramientas', bloques: [
+      ayuda: 'Qué tienen que respetar los agentes de esta oficina y dónde trabajan.' }] };
+  P.herrO = { titulo: 'Herramientas', bloques: [
     { filas: [{ t: 'Conectores', ico: 'enchufe', color: '#30b0c7', ctl: 'ir:conectores|4' },
-      { t: 'Skills y MCP', ico: 'chispa', color: '#af52de', ctl: 'ir:habilitados' },
-      { t: 'Secretos', ico: 'llave', color: '#ff9500', ctl: 'ir:secretos|2' }],
-      ayuda: 'Lo que los agentes pueden usar: servicios, skills y claves.' }] };
-  P.iaT = { titulo: 'IA', toda: TODA, bloques: [
+      { t: 'Skills y MCP', ico: 'chispa', color: '#af52de', ctl: 'ir:habilitados' }],
+      ayuda: 'Los servicios y las skills que pueden usar los agentes de esta oficina.' }] };
+  // de toda la app
+  P.agIA = { titulo: 'Agentes e IA', bloques: [
+    { filas: [{ t: 'Motor de agentes', ico: 'chispa', color: '#8e8e93', ctl: 'ir:motor|Claude Code' },
+      { t: 'Modelos y consumo', ico: 'medidor', color: '#ff375f', ctl: 'ir:ia' },
+      { t: 'Permisos', ico: 'escudo', color: '#34c759', ctl: 'ir:permisos|Automático' }],
+      ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan. Igual en todas tus oficinas.' }] };
+  P.redesA = { titulo: 'Redes', bloques: [
+    { filas: [{ t: 'WhatsApp', ico: 'charla', color: '#30b85a', ctl: 'ir:whatsapp|Conectado' },
+      { t: 'Instagram', ico: 'camara', color: '#d6336c', ctl: 'ir:instagram|2 cuentas' }],
+      ayuda: 'Una sola conexión para toda la app. Qué lee cada oficina se elige en su Secretaría.' }] };
+  P.sistema = { titulo: 'Sistema', bloques: [].concat(bl('hora'), [
+    { filas: [{ t: 'Actualizar', ico: 'recargar', color: '#0a84ff', ctl: 'ir:actualizar|3!' }] }]) };
+  P.iaJ = { titulo: 'IA', bloques: [
     { rotulo: 'Motor', filas: [{ t: 'Motor de agentes', b: 'Con tu suscripción de Claude', ctl: 'ir:motor|Claude Code' }] }].concat(bl('ia')) };
-  P.redes = { titulo: 'Secretaría y redes', bloques: [
-    { filas: [{ t: 'Secretaría', ico: 'bandeja', color: '#ff9f0a', ctl: 'ir:secretaria|Activa' }] },
-    { rotulo: 'Lo que lee', filas: [{ t: 'WhatsApp', ico: 'charla', color: '#30b85a', ctl: 'ir:whatsapp|Conectado' },
-      { t: 'Instagram', ico: 'camara', color: '#d6336c', ctl: 'ir:instagram|2 cuentas' }] }] };
-  P.dispT = { titulo: 'Dispositivos', toda: TODA, bloques: [].concat(con('dispositivos'), con('avisos', 'Avisos en este teléfono').map(function (b, i) { return i === 0 ? { rotulo: 'Avisos en este teléfono', filas: b.filas.slice(), ayuda: 'Solo en la oficina instalada en el celular.' } : b; })) };
-  // Alternativa: algunas juntadas, sin submenús
-  P.generalP = { titulo: 'General', bloques: [].concat(bl('datos'),
-    [{ rotulo: 'Toda la app', filas: [{ t: 'Hora de 24 horas', b: '09:00 · 13:30 · 20:30', ctl: 'sw:on', toda: TODA }] },
-     { plegado: 'Exportar, mudanza y borrar', bloques: bl('avanzado') }]) };
-  P.permDec = { titulo: 'Permisos y decisiones', bloques: [].concat(con('permisos', 'Cuánto te consultan').map(function (b) { return Object.assign({}, b, { filas: b.filas.map(function (f) { return Object.assign({ toda: TODA }, f); }) }); }),
-    bl('decisiones')) };
-  P.dispAv = { titulo: 'Dispositivos y avisos', toda: TODA, bloques: P.dispT.bloques };
+  P.dispAv = { titulo: 'Dispositivos y avisos', bloques: [].concat(bl('dispositivos'), [{ rotulo: 'Avisos en este teléfono', filas: bl('avisos')[0].filas, ayuda: 'Solo en la oficina instalada en el celular.' }], bl('avisos').slice(1)) };
 
   /* ---------------- las tres versiones ---------------- */
   function it(id, texto, ico, color, nota) { return { id: id, texto: texto, ico: ico, color: color, nota: nota || '' }; }
   var OPCIONES = {
     hoy: {
       cuenta: '17 entradas en 3 grupos',
-      desc: '<b>Hoy.</b> Los grupos dicen <i>dónde se guarda</i> cada ajuste (esta oficina o toda la app), no de qué tema es. Por eso Permisos queda en un grupo y Decisiones en otro, y lo mismo Secretos y Conectores. En la versión web aparecen todas menos Avisos (solo en el celular instalado); acá están todas para ver el largo.',
+      desc: '<b>Hoy.</b> Los grupos separan lo de esta oficina de lo de toda la app, y eso se mantiene. Lo que falta es orden adentro de cada grupo: secciones de un solo ajuste (Fecha y hora) que ocupan una entrada entera, y pares que son casi lo mismo (Motor de agentes y Modelos y consumo) en filas separadas. En la versión web Avisos no aparece (solo en el celular instalado); acá están todas para que se vea el largo.',
       grupos: [
         { titulo: 'Cherry', items: [it('datos', 'General', 'edificio', '#8e8e93'), it('reglas', 'Reglas', 'regla', '#5e5ce6'), it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a'),
           it('conectores', 'Conectores', 'enchufe', '#30b0c7'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de'), it('trabajo', 'Carpetas de trabajo', 'carpeta', '#0a84ff', '2'),
@@ -336,52 +332,53 @@ button.fila:hover { background: var(--hover-fila); }
       cambios: null
     },
     temas: {
-      cuenta: '6 entradas',
-      desc: '<b>Propuesta.</b> Seis temas. Las secciones livianas se ven directo al entrar (General, IA, Dispositivos). Las que agrupan varias (Agentes, Herramientas, Secretaría y redes) muestran un submenú corto, y de ahí se entra. Nunca hay más de dos niveles. Lo que vale para todas tus oficinas lleva una marca chica en vez de un grupo propio.',
+      cuenta: '9 entradas: 4 de la oficina y 5 de la app',
+      desc: '<b>Propuesta.</b> Arriba lo de esta oficina y abajo lo de toda la app, como hoy y sin mezclar. Adentro de cada lado, temas. Las secciones que juntan varias (Agentes, Herramientas, Agentes e IA, Redes) abren un submenú corto, y de ahí se entra. Nunca hay más de dos niveles.',
       grupos: [
-        { titulo: '', items: [it('generalT', 'General', 'edificio', '#8e8e93', '3!'), it('agentes', 'Agentes', 'personas', '#34c759'), it('herramientas', 'Herramientas', 'herramienta', '#30b0c7'),
-          it('iaT', 'IA', 'chispa', '#ff375f', 'Claude Code'), it('redes', 'Secretaría y redes', 'bandeja', '#ff9f0a'), it('dispT', 'Dispositivos', 'telefono', '#32ade6')] }
+        { titulo: 'Cherry', items: [it('generalO', 'General', 'edificio', '#8e8e93'), it('agentesO', 'Agentes', 'personas', '#5e5ce6'),
+          it('herrO', 'Herramientas', 'herramienta', '#30b0c7'), it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a', 'Activa')] },
+        { titulo: 'Toda la app', items: [it('agIA', 'Agentes e IA', 'chispa', '#ff375f', 'Claude Code'), it('redesA', 'Redes', 'charla', '#30b85a'),
+          it('secretos', 'Secretos', 'llave', '#ff9500', '2'), it('dispAv', 'Dispositivos', 'telefono', '#32ade6'), it('sistema', 'Sistema', 'recargar', '#8e8e93', '3!')] }
       ],
       cambios: {
         lista: [
-          '<b>17 → 6 entradas.</b> La lista entra entera en la pantalla del celular, sin scroll.',
-          '<b>Grupos por tema</b> en vez de por alcance. Lo que vale para todas tus oficinas lleva la marca <span class="pastilla">' + svg('globo') + 'Todas</span> donde está el ajuste.',
-          '<b>General</b> absorbe Fecha y hora (un interruptor), Actualizar (el número rojo sube a la fila General) y Avanzado (plegado al pie, porque se usa casi nunca).',
-          '<b>IA</b> junta Motor y Modelos y consumo en una sola pantalla: motor arriba, modelos y consumo abajo.',
-          '<b>Dispositivos</b> junta vincular el celular y el charm con los avisos del teléfono.',
-          '<b>La contra:</b> Secretaría, WhatsApp, Reglas o Conectores quedan a un toque más. Se podría compensar con ⌘, y la búsqueda de la paleta yendo directo a la sección.'
+          '<b>17 → 9 entradas</b>, en los mismos dos lados de hoy: esta oficina y toda la app.',
+          '<b>Esta oficina:</b> General (con Avanzado plegado al pie), Agentes (Reglas, Decisiones y Carpetas de trabajo), Herramientas (Conectores y Skills y MCP) y Secretaría.',
+          '<b>Toda la app:</b> Agentes e IA (Motor, Modelos y consumo y Permisos), Redes (WhatsApp e Instagram, que son una sola conexión para toda la app), Secretos, Dispositivos (con los avisos del teléfono) y Sistema (Fecha y hora y Actualizar, con el número rojo).',
+          '<b>Redes pasa a «Toda la app»</b> porque la conexión es de la app. Hoy está en un grupo aparte, entre los dos.',
+          '<b>La contra:</b> Reglas, Conectores, WhatsApp o Permisos quedan a un toque más. Se puede compensar haciendo que ⌘, y la búsqueda vayan directo a la sección.'
         ],
-        mapa: [['General', 'General'], ['Fecha y hora', 'General'], ['Actualizar', 'General › Actualizar'], ['Avanzado', 'General (plegado al pie)'],
-          ['Reglas', 'Agentes › Reglas'], ['Permisos de los agentes', 'Agentes › Permisos'], ['Decisiones', 'Agentes › Decisiones'], ['Carpetas de trabajo', 'Agentes › Carpetas de trabajo'],
-          ['Conectores', 'Herramientas › Conectores'], ['Skills y MCP', 'Herramientas › Skills y MCP'], ['Secretos', 'Herramientas › Secretos'],
-          ['Motor de agentes', 'IA'], ['Modelos y consumo', 'IA'],
-          ['Secretaría', 'Secretaría y redes › Secretaría'], ['WhatsApp', 'Secretaría y redes › WhatsApp'], ['Instagram', 'Secretaría y redes › Instagram'],
-          ['Dispositivos / Celular', 'Dispositivos'], ['Avisos', 'Dispositivos']]
+        mapa: [['General', 'Cherry › General'], ['Avanzado', 'Cherry › General (plegado al pie)'],
+          ['Reglas', 'Cherry › Agentes › Reglas'], ['Decisiones', 'Cherry › Agentes › Decisiones'], ['Carpetas de trabajo', 'Cherry › Agentes › Carpetas de trabajo'],
+          ['Conectores', 'Cherry › Herramientas › Conectores'], ['Skills y MCP', 'Cherry › Herramientas › Skills y MCP'], ['Secretaría', 'Cherry › Secretaría'],
+          ['Motor de agentes', 'App › Agentes e IA › Motor'], ['Modelos y consumo', 'App › Agentes e IA › Modelos y consumo'], ['Permisos de los agentes', 'App › Agentes e IA › Permisos'],
+          ['WhatsApp', 'App › Redes › WhatsApp'], ['Instagram', 'App › Redes › Instagram'], ['Secretos', 'App › Secretos'],
+          ['Dispositivos / Celular', 'App › Dispositivos'], ['Avisos', 'App › Dispositivos'], ['Fecha y hora', 'App › Sistema'], ['Actualizar', 'App › Sistema › Actualizar']]
       }
     },
     plana: {
-      cuenta: '13 entradas en 5 grupos',
-      desc: '<b>Alternativa.</b> Sin submenús: la misma lista de hoy, pero con los grupos por tema y las secciones chicas juntadas con su vecina. Cambia menos el código y todo sigue a un toque. Queda más larga que la propuesta: en el celular hay que bajar para ver el final.',
+      cuenta: '14 entradas en 2 grupos',
+      desc: '<b>Alternativa.</b> Sin submenús: los dos lados de hoy, cada uno ordenado por tema, y tres pares juntados. Todo sigue a un toque y es el cambio más chico en el código, pero la lista sigue larga. En el celular hay que bajar para ver el final.',
       grupos: [
-        { titulo: '', items: [it('generalP', 'General', 'edificio', '#8e8e93'), it('actualizar', 'Actualizar', 'recargar', '#0a84ff', '3!')] },
-        { titulo: 'Agentes', items: [it('reglas', 'Reglas', 'regla', '#5e5ce6', '4'), it('permDec', 'Permisos y decisiones', 'escudo', '#34c759', 'Automático'), it('trabajo', 'Carpetas de trabajo', 'carpeta', '#0a84ff', '2')] },
-        { titulo: 'Herramientas', items: [it('conectores', 'Conectores', 'enchufe', '#30b0c7', '4'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de'), it('secretos', 'Secretos', 'llave', '#ff9500', '2')] },
-        { titulo: 'Secretaría y redes', items: [it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a', 'Activa'), it('whatsapp', 'WhatsApp', 'charla', '#30b85a'), it('instagram', 'Instagram', 'camara', '#d6336c')] },
-        { titulo: 'La app', items: [it('iaT', 'IA', 'medidor', '#ff375f', 'Claude Code'), it('dispAv', 'Dispositivos y avisos', 'telefono', '#32ade6')] }
+        { titulo: 'Cherry', items: [it('generalO', 'General', 'edificio', '#8e8e93'), it('reglas', 'Reglas', 'regla', '#5e5ce6', '4'), it('decisiones', 'Decisiones', 'balanza', '#a2845e', 'Observando'),
+          it('trabajo', 'Carpetas de trabajo', 'carpeta', '#0a84ff', '2'), it('conectores', 'Conectores', 'enchufe', '#30b0c7', '4'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de'),
+          it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a', 'Activa')] },
+        { titulo: 'Toda la app', items: [it('iaJ', 'IA', 'medidor', '#ff375f', 'Claude Code'), it('permisos', 'Permisos', 'escudo', '#34c759', 'Automático'),
+          it('whatsapp', 'WhatsApp', 'charla', '#30b85a'), it('instagram', 'Instagram', 'camara', '#d6336c'), it('secretos', 'Secretos', 'llave', '#ff9500', '2'),
+          it('dispAv', 'Dispositivos y avisos', 'telefono', '#32ade6'), it('sistema', 'Sistema', 'recargar', '#8e8e93', '3!')] }
       ],
       cambios: {
         lista: [
-          '<b>17 → 13 entradas</b>, con los grupos por tema.',
-          '<b>Juntadas:</b> Fecha y hora y Avanzado van adentro de General. Permisos va con Decisiones, Motor con Modelos y consumo, y Dispositivos con Avisos.',
-          '<b>Actualizar</b> sigue suelta para que el número rojo se vea en la lista.',
-          '<b>A favor:</b> todo a un toque, como hoy, y es el cambio más chico en ajustes.js.',
-          '<b>En contra:</b> sigue siendo una lista larga. En el celular no entra en una pantalla.'
+          '<b>17 → 14 entradas</b>, en los mismos dos lados, cada uno ordenado por tema (lo de los agentes, después las herramientas, después lo demás).',
+          '<b>Juntadas:</b> Avanzado va al pie de General, Motor con Modelos y consumo («IA»), Dispositivos con Avisos, y Fecha y hora con Actualizar («Sistema»).',
+          '<b>WhatsApp e Instagram</b> pasan a «Toda la app», porque la conexión es de la app.',
+          '<b>A favor:</b> todo a un toque, como hoy. <b>En contra:</b> sigue siendo una lista larga.'
         ],
-        mapa: [['General', 'General'], ['Fecha y hora', 'General'], ['Avanzado', 'General (plegado al pie)'], ['Actualizar', 'Actualizar'],
-          ['Reglas', 'Reglas'], ['Permisos de los agentes', 'Permisos y decisiones'], ['Decisiones', 'Permisos y decisiones'], ['Carpetas de trabajo', 'Carpetas de trabajo'],
-          ['Conectores', 'Conectores'], ['Skills y MCP', 'Skills y MCP'], ['Secretos', 'Secretos'],
-          ['Motor de agentes', 'IA'], ['Modelos y consumo', 'IA'], ['Secretaría', 'Secretaría'], ['WhatsApp', 'WhatsApp'], ['Instagram', 'Instagram'],
-          ['Dispositivos / Celular', 'Dispositivos y avisos'], ['Avisos', 'Dispositivos y avisos']]
+        mapa: [['General', 'Cherry › General'], ['Avanzado', 'Cherry › General (plegado al pie)'], ['Reglas', 'Cherry › Reglas'], ['Decisiones', 'Cherry › Decisiones'],
+          ['Carpetas de trabajo', 'Cherry › Carpetas de trabajo'], ['Conectores', 'Cherry › Conectores'], ['Skills y MCP', 'Cherry › Skills y MCP'], ['Secretaría', 'Cherry › Secretaría'],
+          ['Motor de agentes', 'App › IA'], ['Modelos y consumo', 'App › IA'], ['Permisos de los agentes', 'App › Permisos'], ['WhatsApp', 'App › WhatsApp'], ['Instagram', 'App › Instagram'],
+          ['Secretos', 'App › Secretos'], ['Dispositivos / Celular', 'App › Dispositivos y avisos'], ['Avisos', 'App › Dispositivos y avisos'],
+          ['Fecha y hora', 'App › Sistema'], ['Actualizar', 'App › Sistema › Actualizar']]
       }
     }
   };
@@ -445,7 +442,7 @@ button.fila:hover { background: var(--hover-fila); }
   var compu = { sel: null, pila: [] };
   function pintarCompu() {
     var op = OPCIONES[opActual], cont = document.getElementById('compu');
-    var conPastillas = opActual !== 'hoy';
+    var conPastillas = false;
     if (!compu.sel || !itemsDe(op).some(function (x) { return x.id === compu.sel; })) { compu.sel = itemsDe(op)[0].id; compu.pila = []; }
     cont.innerHTML = '';
     cont.appendChild(el('<div class="compu-cab"><span>Ajustes</span><span class="x">' + svg('x') + '</span></div>'));
@@ -480,7 +477,7 @@ button.fila:hover { background: var(--hover-fila); }
   var tel = { pila: [] };
   function pintarTel() {
     var op = OPCIONES[opActual], cont = document.getElementById('tel');
-    var conPastillas = opActual !== 'hoy';
+    var conPastillas = false;
     cont.innerHTML = '';
     cont.appendChild(el('<div class="tel-estado"><span>9:41</span><span class="isla"></span><span>100%</span></div>'));
     var entrar = function (id, t) { tel.pila.push({ id: id, t: t || P[id].titulo }); pintarTel(); };
