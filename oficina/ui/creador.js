@@ -19,6 +19,8 @@ window.App = window.App || {};
   var ZONA_BASE = 'America/Argentina/Buenos_Aires';
   var INTRO = 'Contame qué hace tu negocio y cómo querés organizar el equipo. Voy armando tarjetas a la derecha: nada se crea hasta que lo apruebes.';
   var abierta = null;   // la pantalla abierta (una sola a la vez)
+  var enfoque = null;   // ids de tarjetas a las que llevar al abrir (desde una tarjeta de la charla, App.Creador.enfocar)
+  var aplicarEnfoque = null;   // la pantalla abierta lo aplica en cuanto pinta
   var alActividadActual = null;
   App.on('actividad', function (r) { if (alActividadActual) alActividadActual(r); });
 
@@ -179,7 +181,7 @@ window.App = window.App || {};
   /* ---------------- pantalla ---------------- */
   function abrir() {
     /* si otra pantalla ya reemplazó a la del Creador, la anterior no cuenta como abierta */
-    if (abierta && abierta.el.isConnected) { try { abierta.el.scrollIntoView(); } catch (e) {} return; }
+    if (abierta && abierta.el.isConnected) { try { abierta.el.scrollIntoView(); } catch (e) {} if (aplicarEnfoque) aplicarEnfoque(); return; }
     var sid = sesionDe();
     var cerrada = false, relojChat = null, versionVista = -1, mensajes = [], corriendo = false, enviando = false;
     var tarjetas = [], resumen = {}, filtro = '', excluidas = {}, aplicando = false, erroresAplicar = [];
@@ -187,7 +189,7 @@ window.App = window.App || {};
 
     var sec = App.secretaria ? App.secretaria() : null;
     var hj = App.hojaEnPanel({ titulo: sec ? 'Propuestas' : 'Armar con el Creador', icono: 'chispa', sinPie: true, alCerrar: function () {
-      cerrada = true; clearTimeout(relojChat); abierta = null; alActividadActual = null;
+      cerrada = true; clearTimeout(relojChat); abierta = null; alActividadActual = null; aplicarEnfoque = null;
     } }, 'creador');
     abierta = hj;
     hj.cuerpo.classList.add('creador-cuerpo');
@@ -349,7 +351,20 @@ window.App = window.App || {};
       }
       listaTarjetas.scrollTop = y;
       pintarPie();
+      if (enfoque) enfocarAhora();
     }
+    /* lleva hasta las tarjetas pedidas (la primera, centrada) y las marca un momento; si ya no están (se crearon o se
+       descartaron), lo dice */
+    function enfocarAhora() {
+      var ids = enfoque; enfoque = null;
+      if (!ids || !ids.length) return;
+      if (filtro && tarjetas.some(function (t) { return ids.indexOf(t.id) >= 0 && t.tipo !== filtro; })) { filtro = ''; enfoque = ids; pintarBorrador(); return; }
+      var els = [].filter.call(listaTarjetas.querySelectorAll('.tarjeta-borrador[data-id]'), function (el) { return ids.indexOf(el.getAttribute('data-id')) >= 0; });
+      if (!els.length) { App.aviso('Esa propuesta ya no está acá: se creó o se descartó.'); return; }
+      try { els[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      els.forEach(function (el) { el.classList.add('tb-brilla'); setTimeout(function () { el.classList.remove('tb-brilla'); }, 2400); });
+    }
+    aplicarEnfoque = function () { if (enfoque && versionVista >= 0) enfocarAhora(); };
     function pintarPie() {
       var n = tarjetas.filter(incluida).length, quitar = tarjetas.filter(function (t) { return incluida(t) && t.accion === 'quitar'; }).length;
       botonAplicar.textContent = !n ? 'Crear' : n === 1 ? 'Crear 1 cosa' : 'Crear ' + n + ' cosas';
@@ -394,7 +409,7 @@ window.App = window.App || {};
       var acciones = t.estado !== 'creada' && !form ? h('div.tb-acciones',
         h('button.btn.chico.fantasma.icono', { title: 'Descartar esta tarjeta', 'aria-label': 'Descartar', onclick: function () { descartar(t); } }, App.icono('papelera')),
         h('button.btn.chico', { onclick: function () { editando[t.id] = formulario(t); pintarBorrador(); } }, 'Editar')) : null;
-      return h('div.tarjeta-borrador', { 'data-estado': t.estado, 'data-tipo': t.tipo, 'data-accion': t.accion },
+      return h('div.tarjeta-borrador', { 'data-id': t.id, 'data-estado': t.estado, 'data-tipo': t.tipo, 'data-accion': t.accion },
         cab,
         form ? form.el : h('div.tb-cuerpo',
           t.tipo === 'regla' ? h('div.tb-texto', d.texto || '') : null,
@@ -682,5 +697,10 @@ window.App = window.App || {};
     } finally { tarjetasActuales = antes; }
   }
 
-  App.Creador = { abrir: abrir, resumenTarjeta: resumenTarjeta, abierta: function () { return !!(abierta && abierta.el.isConnected); } };
+  /* la próxima vez que se pinte Propuestas, lleva hasta estas tarjetas (si ya está abierta, ahora) */
+  function enfocar(ids) {
+    enfoque = ids && ids.length ? ids.slice() : null;
+    if (aplicarEnfoque && abierta && abierta.el.isConnected) setTimeout(aplicarEnfoque, 0);
+  }
+  App.Creador = { abrir: abrir, enfocar: enfocar, resumenTarjeta: resumenTarjeta, abierta: function () { return !!(abierta && abierta.el.isConnected); } };
 })();
