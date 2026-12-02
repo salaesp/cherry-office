@@ -105,7 +105,7 @@ export class EntregasRouter implements SubRouter {
         if (rels.length === 0) throw new ErrorAPI(409, 'Esta entrega no tiene archivos que se puedan guardar en la biblioteca.')
         const dep = Validar.texto(d.departamento, 'departamento', 41, false) ?? 'compartido'
         const leer = typeof d.leer === 'boolean' ? d.leer : false
-        const archivos = bib.guardarDeEntrega(a, e, rels, dep, leer)
+        const archivos = bib.guardarDeEntrega(a, e, rels, dep, leer, d.seguir === true)
         return [200, { archivos, entrega: entregaJSON(e), sinRevisar: entregas.sinRevisar(a.carpeta) }]
       }
       case 'sin-revisar': {

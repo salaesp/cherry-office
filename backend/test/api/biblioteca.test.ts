@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import {
-  Fix, Sandbox, U, dict, dormir, escribir, esperar, existe, historial, leerTexto, lista, listar, llamar, msgs, sinPrivate, str, ruta, regla,
+  Fix, Sandbox, U, dict, dormir, escribir, esperar, existe, historial, leerTexto, lista, listar, llamar, msgs, sinPrivate, str, ruta, regla, chat,
   type Obj, type Resp,
 } from '../support/sandbox.js'
 
@@ -1315,5 +1315,119 @@ describe('Biblioteca', () => {
     expect((await llamar(f.b, 'PUT', '/api/archivos/x')).status).toBe(405)
     expect((await llamar(f.b, 'DELETE', '/api/vinculos')).status).toBe(405)
     expect((await llamar(f.b, 'POST', '/api/biblioteca/estado')).status).toBe(405)
+  })
+})
+
+describe('Biblioteca: páginas .html', () => {
+  test('subir un .html: se ficha con el texto visible y el original vuelve como text/html', async () => {
+    const f = await bib()
+    const html = '<title>Envíos</title><style>b{}</style><article>Paquete en camino</article><script>1</script>'
+    const r = await subirTexto(f, 'envios.html', html)
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const fin = await aguardar(f, 'envios')
+    expect(fin.estado).toBe('listo')
+    expect(f.leer('archivos/.texto/envios.md')).toBe('Envíos\n\nPaquete en camino')
+    const o = (await f.get('/api/archivos/envios/original')).obj
+    expect(o.mime).toBe('text/html; charset=utf-8')
+    expect(Buffer.from(str(o.base64), 'base64').toString()).toBe(html)
+    expect((await f.get('/api/biblioteca/config')).obj.extensiones).toEqual(expect.arrayContaining(['htm', 'html']))
+  })
+})
+
+describe('Biblioteca: copias que siguen al original', () => {
+  const rel = 'archivos/entregables/marce/envios.html'
+  const pagina = (t: string) => `<title>Envíos</title><p>${t}</p>`
+  const preparar = async (extra: Obj = {}, env: Record<string, string> = {}) => {
+    const f = await bib({ env: { HQ_BIBLIOTECA_SEGUIR_CADA: '3600', ...env } })
+    fs.mkdirSync(path.dirname(f.ruta(rel)), { recursive: true })
+    fs.writeFileSync(f.ruta(rel), pagina('uno'))
+    const r = await f.post('/api/biblioteca/entregable', { agente: 'marce', ruta: 'envios.html', departamento: 'redes', ...extra })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    await aguardar(f, 'envios')
+    return { f, r }
+  }
+  const sincronizar = async (f: Fix) => (await f.post('/api/biblioteca/sincronizar', {})).obj.actualizados
+  const doc = async (f: Fix) => dict((await f.get('/api/archivos/envios')).obj.archivo)
+
+  test('«Actualizar» vuelve a copiar el original que cambió: mismo slug, ficha nueva y sin propuestas', async () => {
+    const { f, r } = await preparar({ seguir: true })
+    expect(archivo(r).entrega).toEqual({ id: 0, agente: 'marce', ruta: rel, seguir: true })
+    expect(await sincronizar(f)).toBe(0)
+    f.sb.responder('ficha', contradiccion())
+    fs.writeFileSync(f.ruta(rel), pagina('dos, más largo'))
+    expect(await sincronizar(f)).toBe(1)
+    await reposo(f)
+    expect(f.leer('archivos/redes/envios.html')).toBe(pagina('dos, más largo'))
+    expect(f.leer('archivos/.texto/envios.md')).toBe('Envíos\n\ndos, más largo')
+    expect((await doc(f)).estado).toBe('listo')
+    expect(lista((await f.get('/api/archivos')).obj.archivos).map((x) => x.slug)).toEqual(['envios'])
+    expect(lista((await f.get('/api/biblioteca/propuestas')).obj.propuestas)).toEqual([])
+    // un reproceso pedido a mano vuelve a proponer
+    await f.post('/api/archivos/envios/reprocesar', {})
+    await reposo(f)
+    expect(lista((await f.get('/api/biblioteca/propuestas')).obj.propuestas).length).toBe(1)
+  })
+
+  test('al mirar la biblioteca se actualiza sola', async () => {
+    const { f } = await preparar({ seguir: true }, { HQ_BIBLIOTECA_SEGUIR_CADA: '0.001' })
+    fs.writeFileSync(f.ruta(rel), pagina('editado en una charla'))
+    await dormir(0.05)
+    await f.get('/api/biblioteca/estado')
+    expect(f.leer('archivos/redes/envios.html')).toBe(pagina('editado en una charla'))
+    await reposo(f)
+  })
+
+  test('una entrega que lista el original actualiza la copia sin esperar', async () => {
+    const { f } = await preparar({ seguir: true })
+    const r = await chat(f.b, { agent: 'marce', message: `Revisión ENTREGA:${rel}`, session: U.a })
+    expect(r.status).toBe(200)
+    expect(f.leer('archivos/redes/envios.html')).toBe('entregado por marce\n')
+    await reposo(f)
+  })
+
+  test('original borrado: aviso y la copia queda; al volver, se saca', async () => {
+    const { f } = await preparar({ seguir: true })
+    fs.rmSync(f.ruta(rel))
+    expect(await sincronizar(f)).toBe(0)
+    expect((await doc(f)).aviso).toBe('El original ya no está; la copia quedó como estaba.')
+    expect(f.leer('archivos/redes/envios.html')).toBe(pagina('uno'))
+    fs.writeFileSync(f.ruta(rel), pagina('uno'))
+    await sincronizar(f)
+    expect((await doc(f)).aviso).toBeUndefined()
+  })
+
+  test('sin seguir no se toca; PATCH {seguir} lo prende y lo corta; subir a mano lo apaga', async () => {
+    const { f, r } = await preparar()
+    expect(archivo(r).entrega).toEqual({ id: 0, agente: 'marce', ruta: rel })
+    fs.writeFileSync(f.ruta(rel), pagina('dos'))
+    expect(await sincronizar(f)).toBe(0)
+    expect((await f.patch('/api/archivos/envios', { seguir: true })).status).toBe(200)
+    expect(f.leer('archivos/redes/envios.html')).toBe(pagina('dos'))
+    await reposo(f)
+    const corta = await f.patch('/api/archivos/envios', { seguir: false })
+    expect(dict(corta.obj.archivo).entrega).toEqual({ id: 0, agente: 'marce', ruta: rel })
+    fs.writeFileSync(f.ruta(rel), pagina('tres'))
+    expect(await sincronizar(f)).toBe(0)
+    await f.patch('/api/archivos/envios', { seguir: true })
+    await reposo(f)
+    await subirTexto(f, 'envios.html', pagina('a mano'), { depto: 'redes' })
+    await reposo(f)
+    expect(await sincronizar(f)).toBe(0)
+    expect(f.leer('archivos/redes/envios.html')).toBe(pagina('a mano'))
+  })
+
+  test('errores: fuera de la carpeta del agente, inexistente, tipo no soportado, sin origen', async () => {
+    const { f } = await preparar()
+    const post = async (d: Obj) => (await f.post('/api/biblioteca/entregable', d)).status
+    expect(await post({ agente: 'marce', ruta: '../../compartido/x.md' })).toBe(404)
+    expect(await post({ agente: 'marce', ruta: 'no.html' })).toBe(404)
+    expect(await post({ agente: '../x', ruta: 'envios.html' })).toBe(400)
+    fs.writeFileSync(f.ruta('archivos/entregables/marce/a.zzz'), 'x')
+    expect(await post({ agente: 'marce', ruta: 'a.zzz' })).toBe(400)
+    expect(await post({ agente: 'marce', ruta: 'envios.html', departamento: 'nada' })).toBe(400)
+    await subirTexto(f, 'suelto.txt', 'hola')
+    expect((await f.patch('/api/archivos/suelto', { seguir: true })).status).toBe(409)
+    expect((await f.patch('/api/archivos/envios', { seguir: 'si' })).status).toBe(400)
+    await reposo(f)
   })
 })

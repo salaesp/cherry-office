@@ -809,7 +809,7 @@ App.Nav = (function () {
       contar(secAr, es.length);
       if (!es.length) { archivos.appendChild(vacioLado('Lo que ' + a.nombre + ' guarde aparece acá.')); return; }
       archivos.appendChild(App.caja(es.slice(0, MAX_LADO).map(function (x) {
-        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), flecha: false,
+        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), flecha: false, mas: App.menuEntregable(id, x),
           alTocar: function () { api().get('/api/biblioteca/entregable', { agente: id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
       })));
       var v = verTodas('archivos', es.length, 'Ver todos'); if (v) archivosVer.appendChild(v);

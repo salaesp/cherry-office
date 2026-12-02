@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import {
   BibliotecaDatos, catalogoMD, nuevaFila, normIndice, palabras, parsearFicha, recortar, tamTexto, type ArchivoFila,
 } from '../../src/biblioteca.js'
-import { nombreSeguro, rtfATexto, sha256, texto as extraerTexto } from '../../src/extraccion.js'
+import { htmlATexto, nombreSeguro, rtfATexto, sha256, texto as extraerTexto } from '../../src/extraccion.js'
 import type { Oficina } from '../../src/oficina.js'
 import { SQLiteDB } from '../../src/sqlite.js'
 
@@ -169,5 +169,37 @@ describe('ficha y catálogo', () => {
       '- **b.txt** (`b`, Compartido, txt): todavía sin ficha (no se pudo fichar) → texto en `archivos/.texto/b.md`',
       '- **T** (`z`, Redes, txt): Resumen en dos líneas → `conocimiento/fuentes/z.md`',
     ])
+  })
+})
+
+describe('Texto de una página HTML', () => {
+  test('saca scripts, estilos y comentarios; respeta título, párrafos, listas y tablas; decodifica entidades', async () => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Envíos &amp; pedidos</title><style>p { color: red }</style></head>
+<body><!-- secreto --><header><h1>Hoy</h1></header>
+<p title="a > b">Caf&#233; &#x26; &lt;t&eacute;&gt;&nbsp;ya</p>
+<ul><li>uno</li><li>dos
+</li></ul>
+<table><tr><th>Pedido</th><th>Estado</th></tr><tr><td></td><td>en <b>camino</b></td></tr></table>
+<svg viewBox="0 0 1 1"><title>ícono</title></svg><template><p>plantilla</p></template><noscript>activá js</noscript>
+<script>document.write("<p>no</p>") // <!-- </script><footer>Fin si 2 < 3</footer></body></html>`
+    const d = path.join(tmp(), 'a.html')
+    fs.writeFileSync(d, html)
+    const r = await extraerTexto(d, 'html')
+    expect(r.aviso).toBeUndefined()
+    expect(r.texto).toBe('Envíos & pedidos\n\nHoy\n\nCafé & <t&eacute;> ya\n\n- uno\n- dos\n\nPedido | Estado\n\n| en camino\n\nFin si 2 < 3')
+  })
+
+  test('sin texto visible queda el aviso; lo no cerrado no se cuela', async () => {
+    const d = path.join(tmp(), 'b.htm')
+    fs.writeFileSync(d, '<title>App</title><div id="r"></div><script>armar()')
+    const r = await extraerTexto(d, 'htm')
+    expect(r.texto).toBeUndefined()
+    expect(r.aviso).toBe('La página no tiene texto visible (puede que lo arme con JavaScript).')
+  })
+
+  test('un archivo roto y grande no traba la extracción', () => {
+    const t = Date.now()
+    for (const x of ['<', '<a "', '<!--', '<script', '<title>', '<td']) htmlATexto(x.repeat(50_000))
+    expect(Date.now() - t).toBeLessThan(5000)
   })
 })

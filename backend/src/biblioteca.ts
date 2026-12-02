@@ -70,15 +70,20 @@ export type ArchivoFila = {
   papelera: boolean
   /** El usuario pidió lectura por rol al subirlo. */
   leerPedido: boolean
-  /** Si es la copia de un entregable que la persona guardó al revisarlo: de qué entrega, de qué agente y de qué archivo. */
+  /** Si es la copia de un entregable que la persona guardó: de qué entrega, de qué agente y de qué archivo. */
   entrega?: OrigenEntrega
 }
 
-export type OrigenEntrega = { id: number; agente: string; ruta: string }
+/** `id` 0: no salió de una entrega sino de la lista de entregables del agente. `seguir`: la copia se vuelve a copiar
+ *  cuando cambia el original. `auto`: la última re-copia fue automática y todavía no se fichó (sin propuestas). */
+export type OrigenEntrega = { id: number; agente: string; ruta: string; seguir?: true; auto?: true }
 
 function origenEntregaDe(v: unknown): OrigenEntrega | undefined {
   if (!esObjeto(v) || typeof v.id !== 'number' || typeof v.ruta !== 'string') return undefined
-  return { id: v.id, agente: typeof v.agente === 'string' ? v.agente : '', ruta: v.ruta }
+  const o: OrigenEntrega = { id: v.id, agente: typeof v.agente === 'string' ? v.agente : '', ruta: v.ruta }
+  if (v.seguir === true) o.seguir = true
+  if (v.auto === true) o.auto = true
+  return o
 }
 
 /** ArchivoFila con los valores por omisión de Swift. */
@@ -440,6 +445,7 @@ export const maxMemoriaPrompt = 3_000
 export const maxDecisionesPrompt = 2_000
 export const maxContradicciones = 5
 export const maxLectores = 10
+const avisoSinOriginal = 'El original ya no está; la copia quedó como estaba.'
 export const carpetaCompartido = 'compartido'
 export const carpetaVinculo = 'vinculo'
 
@@ -612,6 +618,11 @@ export class Biblioteca {
   private otraVuelta = false
   private cerrado = false
   readonly leyendoAhora = new Set<string>()
+  private readonly cadaSeguir: number
+  /** Cuándo se miraron por última vez las copias que siguen a su original, por oficina. */
+  private readonly ultimaMirada = new Map<string, number>()
+  /** Tamaño, fecha y hash de la copia la última vez que se comparó: si nada cambió, no se vuelve a leer el original. */
+  private readonly vistos = new Map<string, string>()
 
   constructor(private readonly s: Servicios) {
     const env = s.env
@@ -623,6 +634,7 @@ export class Biblioteca {
     this.envMaxMB = Math.trunc(numero('HQ_BIBLIOTECA_MAX_MB', 25))
     this.envMaxArchivos = Math.trunc(numero('HQ_BIBLIOTECA_MAX_ARCHIVOS', 200))
     this.envMaxTotalMB = Math.trunc(numero('HQ_BIBLIOTECA_MAX_TOTAL_MB', 500))
+    this.cadaSeguir = numero('HQ_BIBLIOTECA_SEGUIR_CADA', 60)
     this.datos.preparar(this.sinFTS)
   }
 
@@ -789,7 +801,8 @@ export class Biblioteca {
       f.ficha = fi
       sinError(() => datos.archivoFicha(slug, carpeta, fi))
       sinError(() => this.escribir(fichaMD(f, fi, a.oficina), a.ruta(`conocimiento/fuentes/${slug}.md`)))
-      for (const c of contradicciones) {
+      // una re-copia automática no abre propuestas: un original que cambia todos los días llenaría la bandeja
+      for (const c of f.entrega?.auto ? [] : contradicciones) {
         sinError(() => datos.propuestaAgregar({ id: randomUUID().toLowerCase(), oficina: carpeta, archivo: slug, titulo: fi.titulo, actual: c.actual,
           nuevo: c.nuevo, sugerencia: c.sugerencia, estado: 'pendiente', creada: ahora() }))
       }
@@ -799,6 +812,8 @@ export class Biblioteca {
     if (!ficha) sinError(() => datos.archivoEstado(slug, carpeta, 'error', errorFicha))
     this.regenerarCatalogo(a)
     if (!ficha) return
+    const origen = datos.archivo(slug, carpeta)?.entrega
+    if (origen?.auto) { const { auto: _, ...resto } = origen; sinError(() => datos.archivoEntrega(slug, carpeta, resto)) }
     // 5) ¿lectura por rol?
     const auto = a.oficina.biblioteca?.lecturaAutomatica ?? false
     if (f.leerPedido || auto) {
@@ -892,7 +907,7 @@ export class Biblioteca {
     // mismo contenido en la misma carpeta: ya está
     const ya = existentes.find((x) => x.origen === 'subido' && x.departamento === dep && x.hash === hash)
     if (ya) {
-      if (p.entrega && !ya.entrega) anotar(ya.slug)
+      if (p.entrega && (!ya.entrega || p.entrega.seguir)) anotar(ya.slug)
       return { fila: this.datos.archivo(ya.slug, carpeta) ?? ya, duplicado: true }
     }
     // mismo nombre en la misma carpeta con otro contenido: se reemplaza y se vuelve a procesar
@@ -903,7 +918,9 @@ export class Biblioteca {
         fs.mkdirSync(a.ruta(relBase), { recursive: true })
         escribirAtomico(data, a.ruta(viejo.ruta))
         this.datos.archivoReprocesar(viejo.slug, carpeta, hash, data.length, leerPedido)
-        anotar(viejo.slug)
+        // sin `entrega` es una subida a mano: deja de seguir al original, que si no la volvería a pisar
+        if (p.entrega) anotar(viejo.slug)
+        else if (viejo.entrega?.seguir) this.datos.archivoEntrega(viejo.slug, carpeta, sinSeguir(viejo.entrega))
       } catch {
         throw new ErrorAPI(500, 'No pude guardar el archivo.')
       }
@@ -930,36 +947,124 @@ export class Biblioteca {
 
   /** Guarda en la biblioteca una copia de archivos de una entrega (los que la persona eligió al revisarla). Cada ruta tiene
    *  que ser uno de los archivos de la entrega, estar dentro de la oficina, existir y tener un tipo soportado. La copia
-   *  queda fija: si el agente hace una versión nueva, la de la biblioteca no cambia. */
-  guardarDeEntrega(a: OficinaActiva, e: Entrega, rels: string[], dep: string, leerPedido: boolean): Obj[] {
-    if (dep !== carpetaCompartido && !a.oficina.departamentos.some((x) => x.id === dep)) throw new ErrorAPI(400, `El departamento «${dep}» no existe.`)
+   *  queda fija, salvo que se pida `seguir` (ver `sincronizarCopias`). */
+  guardarDeEntrega(a: OficinaActiva, e: Entrega, rels: string[], dep: string, leerPedido: boolean, seguir = false): Obj[] {
+    this.validarDepartamento(a, dep)
     if (rels.length === 0) throw new ErrorAPI(400, 'Elegí al menos un archivo.')
-    const lim = this.limites(a.oficina)
-    const base = realAunqueFalte(path.resolve(a.carpeta))
-    const datos: { rel: string; nombre: string; data: Buffer }[] = []
-    for (const rel of rels) {
+    const datos = rels.map((rel) => {
       if (!e.archivos.includes(rel)) throw new ErrorAPI(400, `«${rel}» no es un archivo de esta entrega.`)
-      const abs = realAunqueFalte(path.resolve(a.carpeta, rel))
-      if (!dentro(base, abs) || abs === base) throw new ErrorAPI(400, `«${rel}» no está dentro de la oficina.`)
-      const nombre = Extraccion.nombreSeguro(path.basename(rel))
-      const ext = TipoArchivo.extension(nombre)
-      if (!TipoArchivo.soportados.has(ext)) throw new ErrorAPI(400, `«${nombre}» no se puede guardar en la biblioteca (${ext === '' ? 'sin extensión' : '.' + ext}).`)
-      let st: fs.Stats
-      try { st = fs.statSync(abs) } catch { throw new ErrorAPI(404, `«${nombre}» ya no está en la oficina.`) }
-      if (!st.isFile()) throw new ErrorAPI(400, `«${rel}» no es un archivo.`)
-      if (st.size > lim.maxArchivoBytes) throw new ErrorAPI(413, `«${nombre}» pesa ${tamTexto(st.size)} y el máximo es ${Math.floor(lim.maxArchivoBytes / MB)} MB.`)
-      let data: Buffer
-      try { data = fs.readFileSync(abs) } catch { throw new ErrorAPI(500, `No pude leer «${nombre}».`) }
-      if (data.length === 0) throw new ErrorAPI(400, `«${nombre}» está vacío.`)
-      datos.push({ rel, nombre, data })
-    }
-    return datos.map((d) => {
-      const r = this.guardarSubido(a, { nombre: d.nombre, data: d.data, dep, leerPedido, entrega: { id: e.id, agente: e.agente, ruta: d.rel } })
-      const v = archivoVista(r.fila)
-      if (r.duplicado) v.duplicado = true
-      if (r.reemplazado) v.reemplazado = true
-      return v
+      return this.leerDeOficina(a, rel)
     })
+    return datos.map((d) => this.guardarCopia(a, d, dep, leerPedido, { id: e.id, agente: e.agente, ruta: d.rel }, seguir))
+  }
+
+  /** Guarda una copia de un archivo de `archivos/entregables/<agente>/` (`rel` relativa a esa carpeta), esté o no en una
+   *  entrega. */
+  guardarEntregable(a: OficinaActiva, agente: string, rel: string, dep: string, leerPedido: boolean, seguir: boolean): Obj {
+    this.validarDepartamento(a, dep)
+    const dir = a.ruta(`archivos/entregables/${agente}`)
+    const base = realAunqueFalte(dir)
+    const p = realAunqueFalte(path.join(dir, rel))
+    if (p === base || !dentro(base, p) || !fs.existsSync(p)) throw new ErrorAPI(404, 'No encontré ese entregable.')
+    const ruta = path.relative(realAunqueFalte(path.resolve(a.carpeta)), p).split(path.sep).join('/')
+    const d = this.leerDeOficina(a, ruta)
+    return this.guardarCopia(a, d, dep, leerPedido, { id: 0, agente, ruta }, seguir)
+  }
+
+  private validarDepartamento(a: OficinaActiva, dep: string) {
+    if (dep !== carpetaCompartido && !a.oficina.departamentos.some((x) => x.id === dep)) throw new ErrorAPI(400, `El departamento «${dep}» no existe.`)
+  }
+
+  /** La ruta real de `rel` si cae dentro de la oficina. */
+  private dentroDeOficina(a: OficinaActiva, rel: string): string | undefined {
+    const base = realAunqueFalte(path.resolve(a.carpeta))
+    const abs = realAunqueFalte(path.resolve(a.carpeta, rel))
+    return dentro(base, abs) && abs !== base ? abs : undefined
+  }
+
+  private leerDeOficina(a: OficinaActiva, rel: string): { rel: string; nombre: string; data: Buffer } {
+    const lim = this.limites(a.oficina)
+    const abs = this.dentroDeOficina(a, rel)
+    if (abs === undefined) throw new ErrorAPI(400, `«${rel}» no está dentro de la oficina.`)
+    const nombre = Extraccion.nombreSeguro(path.basename(rel))
+    const ext = TipoArchivo.extension(nombre)
+    if (!TipoArchivo.soportados.has(ext)) throw new ErrorAPI(400, `«${nombre}» no se puede guardar en la biblioteca (${ext === '' ? 'sin extensión' : '.' + ext}).`)
+    let st: fs.Stats
+    try { st = fs.statSync(abs) } catch { throw new ErrorAPI(404, `«${nombre}» ya no está en la oficina.`) }
+    if (!st.isFile()) throw new ErrorAPI(400, `«${rel}» no es un archivo.`)
+    if (st.size > lim.maxArchivoBytes) throw new ErrorAPI(413, `«${nombre}» pesa ${tamTexto(st.size)} y el máximo es ${Math.floor(lim.maxArchivoBytes / MB)} MB.`)
+    let data: Buffer
+    try { data = fs.readFileSync(abs) } catch { throw new ErrorAPI(500, `No pude leer «${nombre}».`) }
+    if (data.length === 0) throw new ErrorAPI(400, `«${nombre}» está vacío.`)
+    return { rel, nombre, data }
+  }
+
+  private guardarCopia(a: OficinaActiva, d: { nombre: string; data: Buffer }, dep: string, leerPedido: boolean, origen: OrigenEntrega, seguir: boolean): Obj {
+    const r = this.guardarSubido(a, { nombre: d.nombre, data: d.data, dep, leerPedido, entrega: seguir ? { ...origen, seguir: true } : origen })
+    const v = archivoVista(r.fila)
+    if (r.duplicado) v.duplicado = true
+    if (r.reemplazado) v.reemplazado = true
+    return v
+  }
+
+  // MARK: copias que siguen al original
+
+  /** Vuelve a copiar los originales que cambiaron sobre su copia (mismo documento, mismo slug) y la manda a fichar de
+   *  nuevo. `rutas`: solo las copias de esos originales. `forzar`: compara el contenido aunque tamaño y fecha no hayan
+   *  cambiado. Devuelve cuántas copias se actualizaron. */
+  sincronizarCopias(a: OficinaActiva, op: { rutas?: string[]; forzar?: boolean } = {}): number {
+    const carpeta = a.carpeta
+    const max = this.limites(a.oficina).maxArchivoBytes
+    let n = 0
+    for (const f of this.datos.archivos(carpeta)) {
+      const origen = f.entrega
+      if (!origen?.seguir || (op.rutas && !op.rutas.includes(origen.ruta))) continue
+      // el trabajador la tiene tomada: se mira en la próxima vuelta, para que no dé por listo el contenido viejo
+      if (['extrayendo', 'fichando', 'leyendo'].includes(f.estado)) continue
+      const avisar = (aviso: string) => { if (f.aviso !== aviso) try { this.datos.archivoAviso(f.slug, carpeta, aviso) } catch {} }
+      const abs = this.dentroDeOficina(a, origen.ruta)
+      let st: fs.Stats | undefined
+      try { if (abs !== undefined) st = fs.statSync(abs) } catch {}
+      const clave = `${carpeta}\n${f.slug}`
+      if (abs === undefined || !st?.isFile()) { this.vistos.delete(clave); avisar(avisoSinOriginal); continue }
+      if (f.aviso === avisoSinOriginal) try { this.datos.archivoAviso(f.slug, carpeta) } catch {}
+      if (st.size > max) { avisar(`El original pesa ${tamTexto(st.size)} y el máximo es ${Math.floor(max / MB)} MB; la copia quedó como estaba.`); continue }
+      const marca = `${st.size}:${st.mtimeMs}:${f.hash}`
+      if (!op.forzar && this.vistos.get(clave) === marca) continue
+      try {
+        const data = fs.readFileSync(abs)
+        if (data.length === 0) continue // a medio escribir
+        const hash = Extraccion.sha256(data)
+        if (hash !== f.hash) {
+          escribirAtomico(data, this.rutaAbsoluta(f, a))
+          this.datos.archivoReprocesar(f.slug, carpeta, hash, data.length, false)
+          this.datos.archivoEntrega(f.slug, carpeta, { ...origen, auto: true })
+          n++
+        }
+        this.vistos.set(clave, `${st.size}:${st.mtimeMs}:${hash}`)
+      } catch (e) {
+        this.log.error(`biblioteca: no pude actualizar la copia ${f.slug}: ${e instanceof Error ? e.message : e}`)
+      }
+    }
+    if (n > 0) {
+      this.log.info(`biblioteca: ${n} copias actualizadas desde su original`)
+      this.despertar()
+    }
+    return n
+  }
+
+  /** Lo mismo al mirar la biblioteca, a lo sumo una vez por minuto (cubre lo editado en una charla). */
+  sincronizarSiToca(a: OficinaActiva) {
+    const t = ahora()
+    if (t - (this.ultimaMirada.get(a.carpeta) ?? 0) < this.cadaSeguir) return
+    this.ultimaMirada.set(a.carpeta, t)
+    this.sincronizarCopias(a)
+  }
+
+  /** Una entrega nueva lista archivos que alguna copia sigue. */
+  alRegistrarEntrega(e: Entrega) {
+    if (e.archivos.length === 0 || !this.datos.archivos(e.oficina).some((f) => f.entrega?.seguir && e.archivos.includes(f.entrega.ruta))) return
+    this.sincronizarCopias(new OficinaActiva(e.oficina, OficinaStore.leer(e.oficina)), { rutas: e.archivos })
   }
 
   /** Los archivos de la entrega que se pueden guardar en la biblioteca: dentro de la oficina, que existen y con un tipo
@@ -998,6 +1103,8 @@ export const bibliotecaDe = (s: Servicios) => s.huecos.biblioteca as Biblioteca
 
 const sinSuperficie = (v: unknown): v is Obj => esObjeto(v)
 
+function sinSeguir(o: OrigenEntrega): OrigenEntrega { return { id: o.id, agente: o.agente, ruta: o.ruta } }
+
 /** `Archivo` de la API (ver API.md). */
 export function archivoVista(f: ArchivoFila, snippet?: string): Obj {
   const o: Obj = {
@@ -1012,7 +1119,7 @@ export function archivoVista(f: ArchivoFila, snippet?: string): Obj {
   if (f.ficha) o.ficha = fichaJSON(f.ficha)
   if (f.leer.length > 0) o.leer = f.leer
   if (Object.keys(f.lectura).length > 0) o.lectura = f.lectura
-  if (f.entrega) o.entrega = { id: f.entrega.id, agente: f.entrega.agente, ruta: f.entrega.ruta }
+  if (f.entrega) o.entrega = { ...sinSeguir(f.entrega), ...(f.entrega.seguir ? { seguir: true } : {}) }
   if (snippet !== undefined && snippet !== '') o.snippet = snippet
   return o
 }
@@ -1086,7 +1193,11 @@ export class BibliotecaRouter implements SubRouter {
           case 'propuestas/3': return m === 'GET' ? [200, this.propuestas(query)] : no405
           case 'propuestas/4': return m === 'POST' ? [200, this.resolverPropuesta(partes[3]!, body)] : no405
           case 'entregables/3': return m === 'GET' ? [200, this.entregables(query)] : no405
-          case 'entregable/3': return m === 'GET' ? [200, this.entregable(query)] : no405
+          case 'entregable/3':
+            if (m === 'GET') return [200, this.entregable(query)]
+            if (m === 'POST') return [200, this.guardarEntregable(body)]
+            return no405
+          case 'sincronizar/3': return m === 'POST' ? [200, this.sincronizar()] : no405
           default: return no404
         }
       }
@@ -1110,6 +1221,7 @@ export class BibliotecaRouter implements SubRouter {
 
   private listar(q: Query): Obj {
     const a = this.oficinas.requerirActiva()
+    this.b.sincronizarSiToca(a)
     let filas = this.datos.archivos(a.carpeta)
     const snippets = new Map<string, string>()
     const busqueda = (q.q ?? '').trim()
@@ -1176,6 +1288,7 @@ export class BibliotecaRouter implements SubRouter {
     const a = this.oficinas.requerirActiva()
     const f = this.fila(slug, a)
     const d = objeto(body, maxBodyChico)
+    if (d.seguir !== undefined) return this.cambiarSeguir(a, f, d.seguir)
     let pedidos: unknown[]
     if (Array.isArray(d.departamentos)) pedidos = d.departamentos
     else if (typeof d.departamento === 'string') pedidos = [d.departamento]
@@ -1210,6 +1323,17 @@ export class BibliotecaRouter implements SubRouter {
     this.b.regenerarCatalogo(a)
     this.b.log.info(`biblioteca: archivo asignado a ${deps.join(',')}`)
     return { archivo: this.vista(nueva) }
+  }
+
+  /** `{seguir}`: corta (o vuelve a prender) la actualización automática de una copia. Va solo, sin `departamentos`. */
+  private cambiarSeguir(a: OficinaActiva, f: ArchivoFila, seguir: unknown): Obj {
+    if (typeof seguir !== 'boolean') throw new ErrorAPI(400, '«seguir» tiene que ser verdadero o falso.')
+    if (!f.entrega) throw new ErrorAPI(409, 'Este documento no es la copia de un archivo de la oficina.')
+    const origen = sinSeguir(f.entrega)
+    try { this.datos.archivoEntrega(f.slug, a.carpeta, seguir ? { ...origen, seguir: true } : origen) } catch { throw new ErrorAPI(500, 'No pude guardar el cambio.') }
+    if (seguir) this.b.sincronizarCopias(a, { rutas: [origen.ruta], forzar: true })
+    else if (f.aviso === avisoSinOriginal) try { this.datos.archivoAviso(f.slug, a.carpeta) } catch {}
+    return { archivo: this.vista(this.datos.archivo(f.slug, a.carpeta) ?? f) }
   }
 
   private quitar(slug: string): Obj {
@@ -1288,6 +1412,7 @@ export class BibliotecaRouter implements SubRouter {
 
   private estado(): Obj {
     const a = this.oficinas.requerirActiva()
+    this.b.sincronizarSiToca(a)
     const filas = this.datos.archivos(a.carpeta)
     const activos = filas.filter((f) => f.estado !== 'listo')
     const enCurso = filas.filter((f) => ['pendiente', 'extrayendo', 'fichando', 'leyendo'].includes(f.estado))
@@ -1387,6 +1512,23 @@ export class BibliotecaRouter implements SubRouter {
     const p = realAunqueFalte(path.join(dir, rel))
     if (p === base || !dentro(base, p) || !fs.existsSync(p)) throw new ErrorAPI(404, 'No encontré ese entregable.')
     return this.b.contenidoDe(p, path.basename(p), path.extname(p).slice(1).toLowerCase())
+  }
+
+  private guardarEntregable(body?: Buffer): Obj {
+    const a = this.oficinas.requerirActiva()
+    const d = objeto(body, maxBodyChico)
+    const agente = d.agente
+    if (typeof agente !== 'string' || !Slug.valido(agente)) throw new ErrorAPI(400, 'Falta el agente.')
+    const rel = d.ruta
+    if (typeof rel !== 'string' || rel === '' || rel.includes('\0')) throw new ErrorAPI(400, 'Falta la ruta del entregable.')
+    const dep = Validar.texto(d.departamento, 'departamento', 41, false) ?? carpetaCompartido
+    return { archivo: this.b.guardarEntregable(a, agente, rel, dep, d.leer === true, d.seguir === true) }
+  }
+
+  /** «Actualizar»: compara ahora todas las copias que siguen a su original. */
+  private sincronizar(): Obj {
+    const a = this.oficinas.requerirActiva()
+    return { actualizados: this.b.sincronizarCopias(a, { forzar: true }) }
   }
 
   // MARK: vínculos
@@ -1607,6 +1749,7 @@ registrarModulo('biblioteca', 60, (s) => {
       }
     })()
   })
+  s.entregas.alRegistrar.push((e) => b.alRegistrarEntrega(e))
   // lo que quedó a medio procesar se retoma al arrancar
   s.alArrancar.push(() => b.despertar())
   s.alCerrar.push(() => b.cerrar())
