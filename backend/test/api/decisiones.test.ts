@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { Fix, chat, dict, esperar, lista, str, type Obj } from '../support/sandbox.js'
-import { Juez, clasificarAccion, resumenDe, type Decision } from '../../src/decisiones.js'
+import { Juez, clasificarAccion, coincide, resumenDe, type Decision } from '../../src/decisiones.js'
 
 const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
 const leerGasto = 'mcp__claude_ai_Gastienzos__list_cards'
@@ -47,6 +47,27 @@ describe('resumenDe', () => {
     expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
     expect(dict(r.ejecutar)).toEqual({ aprobadas: 2, descartadas: 1, pendientes: 1 })
     expect(resumenDe([]).aciertoEjecutar).toBeNull()
+  })
+  test('lo que la persona le enseñó manda sobre si lo aprobó', () => {
+    // el juez propuso y la persona aprobó, pero dice que lo quería directo: el juez no acertó
+    expect(coincide({ ...d('proponer', 'aprobada'), criterio: 'directo' })).toBe(false)
+    expect(coincide({ ...d('ejecutar', 'pendiente'), criterio: 'directo' })).toBe(true)
+    expect(coincide({ ...d('ejecutar', 'aprobada'), criterio: 'preguntar' })).toBe(false)
+    const r = resumenDe([d('ejecutar', 'aprobada'), { ...d('ejecutar', 'aprobada'), criterio: 'preguntar' }, { ...d('ejecutar', 'pendiente'), criterio: 'directo' }])
+    expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
+    expect(r.ensenadas).toBe(2)
+  })
+})
+
+describe('Juez.prompt', () => {
+  const d = (resumen: string, extra: Partial<Decision>): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen, detalle: '{}', decidio: 'juez', modo: 'observador', resultado: 'aprobada', revocada: false, creada: 0, actualizada: 0, ...extra })
+  test('los casos enseñados van aparte y antes que las aprobaciones sueltas', () => {
+    const t = Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'mcp__x__add_expense', resumen: 'Cargar Steam USD 10', detalle: '{}',
+      antecedentes: { ensenadas: [d('Cargar Humble Bundle USD 14,99', { criterio: 'directo', nota: 'los gastos cargalos directo' })], resueltas: [d('Panadería', {})] } })
+    expect(t).toContain('Lo que Sal te enseñó')
+    expect(t).toContain('- Cargar Humble Bundle USD 14,99 → esto hacelo DIRECTO, sin preguntarme («los gastos cargalos directo»)')
+    expect(t.indexOf('Humble')).toBeLessThan(t.indexOf('Panadería'))
+    expect(Juez.prompt({ duenio: '', agente: 'a', herramienta: 'h', resumen: 'r', detalle: '{}', antecedentes: { ensenadas: [], resueltas: [] } })).not.toContain('te enseñó')
   })
 })
 
@@ -132,5 +153,30 @@ describe('Decisiones (API)', () => {
     expect(dict((await f.post(`/api/decisiones/${id}/revocar`, { revocada: false })).obj.decision).revocada).toBe(false)
     expect((await f.post('/api/decisiones/999/revocar')).status).toBe(404)
     expect((await f.get('/api/decisiones', { resultado: 'rara' })).status).toBe(400)
+  })
+
+  test('enseñarle al juez: el criterio queda en la decisión y el juez lo ve en la próxima parecida', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Cargar Humble Bundle USD 14,99')
+    const id = (await decisiones(f))[0]!.id as number
+    const r = await f.post(`/api/decisiones/${id}/criterio`, { criterio: 'directo', nota: 'los gastos cargalos directo' })
+    expect(r.status).toBe(200)
+    expect(str(dict(r.obj.decision).criterio)).toBe('directo')
+    expect((await f.get('/api/decisiones/resumen')).obj.ensenadas).toBe(1)
+
+    await proponer(f, gasto, 'Cargar Steam USD 10')
+    expect(await esperar(async () => f.sb.llamadas.some((a) => a.join(' ').includes('esto hacelo DIRECTO')), 15)).toBe(true)
+    expect(f.sb.llamadas.find((a) => a.join(' ').includes('esto hacelo DIRECTO'))!.join(' ')).toContain('Cargar Humble Bundle USD 14,99')
+
+    // se puede borrar; valores raros, 400; lo irreversible no se puede marcar directo
+    expect(dict((await f.post(`/api/decisiones/${id}/criterio`, { criterio: null })).obj.decision).criterio).toBeNull()
+    expect((await f.post(`/api/decisiones/${id}/criterio`, { criterio: 'siempre' })).status).toBe(400)
+    expect((await f.post('/api/decisiones/999/criterio', { criterio: 'directo' })).status).toBe(404)
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crearCal] }] })).status).toBe(200)
+    await proponer(f, crearCal, 'Recordatorio: escribirle a Shaila')
+    const cal = (await decisiones(f))[0]!.id as number
+    expect((await f.post(`/api/decisiones/${cal}/criterio`, { criterio: 'directo' })).status).toBe(409)
+    expect((await f.post(`/api/decisiones/${cal}/criterio`, { criterio: 'preguntar' })).status).toBe(200)
   })
 })

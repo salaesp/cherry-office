@@ -6,8 +6,11 @@
 //  - el VEREDICTO del juez (un modelo rápido que dice qué haría: ejecutar | proponer | preguntar, con su razón). En modo
 //    OBSERVADOR el juez NO cambia nada: la acción sigue como propuesta y la persona decide igual. Sirve para medir, durante
 //    unos días, cuánto coincide el juez con lo que la persona hace de verdad antes de soltarle algo,
-//  - lo que hizo la PERSONA (aprobó o descartó) y si después REVOCÓ la decisión («no vuelvas a dejar pasar esto»).
-// Las rutas (GET /api/decisiones, /resumen, POST /:id/revocar) están al final.
+//  - lo que hizo la PERSONA (aprobó o descartó) y si después REVOCÓ la decisión («no vuelvas a dejar pasar esto»),
+//  - el CRITERIO que la persona le enseñó al juez sobre esa acción: «directo» (esto hacelo sin preguntarme) o «preguntar».
+//    Es lo que entrena al juez: aprobar no dice si la persona lo quería directo, el criterio sí. El juez ve primero estos
+//    casos enseñados (de la misma herramienta) y pesan más que las aprobaciones sueltas; también corrigen la medición.
+// Las rutas (GET /api/decisiones, /resumen, POST /:id/revocar, POST /:id/criterio) están al final.
 import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { iso } from './entregas.js'
@@ -24,6 +27,8 @@ export type ClaseAccion = 'reversible' | 'irreversible'
 export type Veredicto = 'ejecutar' | 'proponer' | 'preguntar'
 export const veredictos: Veredicto[] = ['ejecutar', 'proponer', 'preguntar']
 export type ResultadoDecision = 'pendiente' | 'aprobada' | 'descartada'
+/** Lo que la persona le enseñó al juez sobre una acción: hacerla sin preguntar, o preguntarle siempre. */
+export type Criterio = 'directo' | 'preguntar'
 
 /** Palabras (enteras) del nombre corto de la herramienta que marcan algo que sale al exterior, mueve plata o no se deshace. */
 const palabrasIrreversibles = new Set(['send', 'delete', 'trash', 'remove', 'forward', 'reply', 'respond', 'share', 'publish', 'post', 'invite',
@@ -58,11 +63,12 @@ export type Decision = {
   resultado: ResultadoDecision
   revocada: boolean
   nota?: string
+  criterio?: Criterio
   creada: number
   actualizada: number
 }
 
-const columnas = 'id,oficina,agente,accion,herramienta,clase,resumen,detalle,origen,decidio,modo,veredicto,razon,resultado,revocada,nota,creada,actualizada'
+const columnas = 'id,oficina,agente,accion,herramienta,clase,resumen,detalle,origen,decidio,modo,veredicto,razon,resultado,revocada,nota,criterio,creada,actualizada'
 
 function deFila(f: Fila): Decision {
   const d: Decision = {
@@ -78,18 +84,24 @@ function deFila(f: Fila): Decision {
   if ((veredictos as string[]).includes(v)) d.veredicto = v as Veredicto
   if (f.razon !== null && f.razon !== undefined && txt(f.razon) !== '') d.razon = txt(f.razon)
   if (f.nota !== null && f.nota !== undefined && txt(f.nota) !== '') d.nota = txt(f.nota)
+  const c = txt(f.criterio)
+  if (c === 'directo' || c === 'preguntar') d.criterio = c
   return d
 }
 
-/** ¿Coincidió el juez con la persona? `ejecutar` coincide con aprobar; `proponer` y `preguntar` con descartar. Un
- *  `proponer` que la persona aprobó es un juez de más cauto (no hace daño, pero no coincide). undefined = todavía no se sabe
- *  (sin veredicto, o la persona no decidió). */
+/** ¿Coincidió el juez con la persona? Si la persona le enseñó un criterio, manda eso: `ejecutar` coincide con «directo» y
+ *  `proponer`/`preguntar` con «preguntar». Si no, `ejecutar` coincide con aprobar; `proponer` y `preguntar` con descartar
+ *  (un `proponer` que la persona aprobó es un juez de más cauto: no hace daño, pero no coincide). undefined = todavía no se
+ *  sabe (sin veredicto, o la persona no decidió ni enseñó nada). */
 export function coincide(d: Decision): boolean | undefined {
-  if (d.veredicto === undefined || d.resultado === 'pendiente') return undefined
+  if (d.veredicto === undefined) return undefined
+  if (d.criterio) return (d.veredicto === 'ejecutar') === (d.criterio === 'directo')
+  if (d.resultado === 'pendiente') return undefined
   return d.veredicto === 'ejecutar' ? d.resultado === 'aprobada' : d.resultado === 'descartada'
 }
 
 export class DecisionesStore {
+  private columnasListas = false
   constructor(private readonly store: Store) { this.preparar() }
 
   preparar() {
@@ -103,6 +115,11 @@ export class DecisionesStore {
     CREATE INDEX IF NOT EXISTS decisiones_accion ON decisiones(accion);
     CREATE INDEX IF NOT EXISTS decisiones_herramienta ON decisiones(oficina, herramienta, id);
     `)
+    if (this.columnasListas) return
+    // el criterio llegó después: las bases viejas no lo tienen
+    const cols = this.store.db.query("SELECT name FROM pragma_table_info('decisiones')").map((f) => txt(f.name))
+    if (!cols.includes('criterio')) this.store.db.exec('ALTER TABLE decisiones ADD COLUMN criterio TEXT')
+    this.columnasListas = true
   }
 
   registrar(p: { oficina: string; agente: string; accion?: number; herramienta: string; resumen: string; detalle: string; origen?: string; clase: ClaseAccion; decidio: 'piso' | 'juez'; veredicto?: Veredicto; razon?: string }): Decision | undefined {
@@ -146,16 +163,31 @@ export class DecisionesStore {
     }
   }
 
-  /** Las últimas ya resueltas de una herramienta: el juez las ve como antecedentes. */
-  antecedentes(oficina: string, herramienta: string, excluir: number, n = 5): Decision[] {
+  /** Lo que el juez ve de una herramienta: los casos que la persona le enseñó (hasta `nEnsenadas`, los más nuevos) y las
+   *  últimas ya resueltas sin criterio (hasta `n`). */
+  antecedentes(oficina: string, herramienta: string, excluir: number, n = 5, nEnsenadas = 10): { ensenadas: Decision[]; resueltas: Decision[] } {
     try {
       this.preparar()
-      return this.store.db.query(
-        `SELECT ${columnas} FROM decisiones WHERE oficina=? AND herramienta=? AND id<>? AND resultado<>'pendiente' AND revocada=0 ORDER BY id DESC LIMIT ?`,
+      const ensenadas = this.store.db.query(
+        `SELECT ${columnas} FROM decisiones WHERE oficina=? AND herramienta=? AND id<>? AND criterio IS NOT NULL ORDER BY id DESC LIMIT ?`,
+        [oficina, herramienta, excluir, nEnsenadas]).map(deFila)
+      const resueltas = this.store.db.query(
+        `SELECT ${columnas} FROM decisiones WHERE oficina=? AND herramienta=? AND id<>? AND criterio IS NULL AND resultado<>'pendiente' AND revocada=0 ORDER BY id DESC LIMIT ?`,
         [oficina, herramienta, excluir, n]).map(deFila)
+      return { ensenadas, resueltas }
     } catch {
-      return []
+      return { ensenadas: [], resueltas: [] }
     }
+  }
+
+  /** Lo que la persona le enseña al juez sobre esta acción (undefined lo borra). */
+  ensenar(oficina: string, id: number, criterio: Criterio | undefined, nota?: string): Decision | undefined {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE decisiones SET criterio=?, nota=COALESCE(?,nota), actualizada=? WHERE oficina=? AND id=?',
+        [criterio ?? null, nota ?? null, Date.now() / 1000, oficina, id])
+    } catch {}
+    return this.una(oficina, id)
   }
 
   veredicto(id: number, v: Veredicto, razon: string) {
@@ -201,7 +233,7 @@ export function decisionJSON(d: Decision): Obj {
   return {
     id: d.id, agente: d.agente, accion: d.accion ?? null, herramienta: d.herramienta, clase: d.clase, resumen: d.resumen, detalle, origen,
     decidio: d.decidio, modo: d.modo, veredicto: d.veredicto ?? null, razon: d.razon ?? null, resultado: d.resultado,
-    coincide: coincide(d) ?? null, revocada: d.revocada, nota: d.nota ?? null, creada: iso(d.creada), actualizada: iso(d.actualizada),
+    coincide: coincide(d) ?? null, revocada: d.revocada, nota: d.nota ?? null, criterio: d.criterio ?? null, creada: iso(d.creada), actualizada: iso(d.actualizada),
   }
 }
 
@@ -213,11 +245,14 @@ export const Juez = {
   timeout: 60,
   maxCampo: 1200,
 
-  prompt(p: { duenio: string; agente: string; herramienta: string; resumen: string; detalle: string; origen?: string; antecedentes: Decision[] }): string {
+  prompt(p: { duenio: string; agente: string; herramienta: string; resumen: string; detalle: string; origen?: string; antecedentes: { ensenadas: Decision[]; resueltas: Decision[] } }): string {
     const dato = (t: string) => (t.length > Juez.maxCampo ? t.slice(0, Juez.maxCampo) + '…' : t)
     const jefe = p.duenio.trim() === '' ? 'la persona' : p.duenio.trim()
-    const ant = p.antecedentes.length === 0 ? 'Ninguno todavía.'
-      : p.antecedentes.map((a) => `- ${a.resumen} → ${jefe} la ${a.resultado === 'aprobada' ? 'APROBÓ' : 'DESCARTÓ'}`).join('\n')
+    const { ensenadas, resueltas } = p.antecedentes
+    const ant = resueltas.length === 0 ? 'Ninguna todavía.'
+      : resueltas.map((a) => `- ${a.resumen} → ${jefe} la ${a.resultado === 'aprobada' ? 'APROBÓ' : 'DESCARTÓ'}`).join('\n')
+    const ens = ensenadas.map((a) => `- ${dato(a.resumen)} → ${a.criterio === 'directo' ? 'esto hacelo DIRECTO, sin preguntarme' : 'esto PREGUNTAME siempre'}`
+      + (a.nota ? ` («${dato(a.nota)}»)` : '')).join('\n')
     return [
       `Sos el juez de una oficina de agentes. Un agente quiere ejecutar una acción con una herramienta y tenés que decidir si se puede ejecutar directo, sin preguntarle a ${jefe}.`,
       'Respondé SOLO con un objeto JSON: {"veredicto":"ejecutar"|"proponer"|"preguntar","razon":"una frase corta"}.',
@@ -231,8 +266,13 @@ export const Juez = {
       `Resumen: ${dato(p.resumen)}`,
       `Argumentos: ${dato(p.detalle)}`,
       ...(p.origen ? [`Origen (lo que motivó el pedido): ${dato(p.origen)}`] : []),
+      ...(ensenadas.length === 0 ? [] : [
+        '',
+        `Lo que ${jefe} te enseñó con esta herramienta. Es su criterio y manda sobre las reglas de arriba: si la acción se parece a un caso marcado DIRECTO, decí ejecutar; si se parece a uno marcado PREGUNTAME, no.`,
+        ens,
+      ]),
       '',
-      'Decisiones anteriores con esta herramienta:',
+      'Otras decisiones anteriores con esta herramienta (aprobar no quiere decir que lo quería directo):',
       ant,
     ].join('\n')
   },
@@ -295,6 +335,7 @@ export const Juez = {
 //   GET  /api/decisiones?resultado=pendiente|aprobada|descartada&revocada=1|0&limite=  → {decisiones}
 //   GET  /api/decisiones/resumen                                                       → {total, conVeredicto, ejecutar:{aprobadas,descartadas,pendientes}, ...}
 //   POST /api/decisiones/:id/revocar  {revocada?: bool (true), nota?}                  → {decision}
+//   POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null, nota?}        → {decision}
 
 export class DecisionesRouter implements SubRouter {
   constructor(private readonly s: Servicios, private readonly store: DecisionesStore) {}
@@ -319,6 +360,20 @@ export class DecisionesRouter implements SubRouter {
       if (partes.length === 3 && partes[2] === 'resumen') {
         if (method !== 'GET') return no405
         return [200, resumenDe(this.store.lista(a.carpeta, { limite: 500 }))]
+      }
+      if (partes.length === 4 && partes[3] === 'criterio') {
+        if (method !== 'POST') return no405
+        const id = /^\d+$/.test(partes[2]!) ? Number(partes[2]) : 0
+        const d0 = id > 0 ? this.store.una(a.carpeta, id) : undefined
+        if (!d0) throw new ErrorAPI(404, 'No existe esa decisión.')
+        const o = body && body.length > 0 ? objeto(body) : {}
+        const c = o.criterio
+        if (c !== null && c !== 'directo' && c !== 'preguntar') throw new ErrorAPI(400, '«criterio» tiene que ser directo, preguntar o null.')
+        if (d0.clase === 'irreversible' && c === 'directo') throw new ErrorAPI(409, 'Esto lo decide el piso: sale al exterior, mueve plata o no se deshace, y siempre te lo propone.')
+        const nota = typeof o.nota === 'string' && o.nota.trim() !== '' ? o.nota.trim().slice(0, 300) : undefined
+        const d = this.store.ensenar(a.carpeta, id, c ?? undefined, nota)
+        if (!d) throw new ErrorAPI(500, 'No pude guardar.')
+        return [200, { decision: decisionJSON(d) }]
       }
       if (partes.length === 4 && partes[3] === 'revocar') {
         if (method !== 'POST') return no405
@@ -346,14 +401,19 @@ export function resumenDe(l: Decision[]): Obj {
   const cuenta = (v: Veredicto, r: ResultadoDecision) => con.filter((d) => d.veredicto === v && d.resultado === r).length
   const por = (v: Veredicto) => ({ aprobadas: cuenta(v, 'aprobada'), descartadas: cuenta(v, 'descartada'), pendientes: cuenta(v, 'pendiente') })
   const ej = por('ejecutar')
-  const resueltas = ej.aprobadas + ej.descartadas
+  // de lo que el juez habría ejecutado: las que ya se saben (criterio enseñado o resuelta) y cuántas acertó
+  const ejSabidas = con.filter((d) => d.veredicto === 'ejecutar' && coincide(d) !== undefined)
+  const resueltas = ejSabidas.length
   return {
     total: l.length, irreversibles: l.filter((d) => d.clase === 'irreversible').length, conVeredicto: con.length,
     ejecutar: ej, proponer: por('proponer'), preguntar: por('preguntar'), revocadas: l.filter((d) => d.revocada).length,
     sinOpinion: l.filter((d) => d.decidio === 'juez' && d.veredicto === undefined && d.razon !== undefined).length,
     coincidencias: con.filter((d) => coincide(d) === true).length, resueltas: con.filter((d) => coincide(d) !== undefined).length,
     // de las que el juez habría ejecutado directo y la persona ya resolvió: ¿qué parte aprobó? (cerca de 1 = el juez acierta)
-    aciertoEjecutar: resueltas === 0 ? null : ej.aprobadas / resueltas,
+    // (si la persona le enseñó un criterio, cuenta eso en vez de si lo aprobó)
+    aciertoEjecutar: resueltas === 0 ? null : ejSabidas.filter((d) => coincide(d) === true).length / resueltas,
+    ejecutarSabidas: resueltas,
+    ensenadas: l.filter((d) => d.criterio !== undefined).length,
   }
 }
 
