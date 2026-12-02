@@ -127,8 +127,43 @@
       App.Reunion ? { texto: 'Llamar a reunión', icono: 'reunion', accion: function () { App.Reunion.nueva([a.id]); } } : null,
       { texto: 'Nueva tarea', icono: 'reloj', accion: function () { nuevaTarea(a.id, {}); } },
       compu && !App.movil ? { texto: 'Ver dónde está en la oficina', icono: 'pin', accion: function () {
-        if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } } : null
+        if (App.Oficina.marcar) App.Oficina.marcar(a.id); else if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.id); } } : null,
+      '-',
+      { texto: 'Borrar charla', icono: 'papelera', peligro: true, accion: antes(function () { borrarCharla(a, sesiones[a.id]); }) }
     ].filter(Boolean);
+  }
+
+  /* «Borrar charla»: primero pregunta qué se llevaría (mensajes, entregas, archivos, las tareas que salieron de ella) y avisa
+     lo que no se puede deshacer (los archivos que el agente modificó). Lo de las tareas es una casilla, apagada. */
+  function borrarCharla(a, sid) {
+    if (!sid) return;
+    api.get('/api/sesiones/' + sid + '/borrar').then(function (p) {
+      var plural = function (n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); };
+      var va = [plural(p.mensajes || 0, 'mensaje', 'mensajes')];
+      if ((p.entregas || []).length) va.push(plural(p.entregas.length, 'entrega', 'entregas'));
+      if ((p.archivos || []).length) va.push(plural(p.archivos.length, 'archivo', 'archivos'));
+      var res = false, conTareas = false;
+      var hj = App.hoja({ titulo: 'Borrar charla', ancho: 420, clase: 'alerta borrar-charla', alCerrar: function () { if (res) hecho(); } });
+      var tareas = p.tareas || [], tocados = p.tocados || [];
+      var ck = tareas.length ? h('input', { type: 'checkbox', onchange: function (e) { conTareas = e.target.checked; } }) : null;
+      App.add(hj.cuerpo,
+        h('div.alerta-tit', '¿Borrar esta charla con ' + a.nombre + '?'),
+        h('p.alerta-txt', 'Se borran ' + va.join(', ').replace(/, ([^,]*)$/, ' y $1') + '. No se puede deshacer.'),
+        ck ? h('label.borrar-charla-op', ck, h('span', 'Borrar también ' + (tareas.length === 1 ? 'la tarea que salió' : 'las ' + tareas.length + ' tareas que salieron') + ' de acá',
+          h('small', tareas.map(function (t) { return t.nombre; }).join(' · ')))) : null,
+        tocados.length ? h('details.borrar-charla-tocados',
+          h('summary', plural(tocados.length, 'archivo modificado queda', 'archivos modificados quedan') + ' como están'),
+          h('ul', tocados.slice(0, 30).map(function (r) { return h('li', r); }), tocados.length > 30 ? h('li', '… y ' + (tocados.length - 30) + ' más') : null)) : null);
+      App.add(hj.pie, App.boton.cancelar(hj),
+        h('button.btn.primario.peligro', { autofocus: true, onclick: function () { res = true; hj.cerrar(); } }, 'Borrar'));
+      function hecho() {
+        api.del('/api/sesiones/' + sid + (conTareas ? '?tareas=1' : '')).then(function () {
+          App.aviso('Charla borrada.');
+          if (sesiones[a.id] === sid) nueva(a.id);
+          if (App.Nav) App.Nav.refrescar();
+        }).catch(App.fallo);
+      }
+    }).catch(App.fallo);
   }
 
   /* ---- enviar, cola y «Detener» ---- */

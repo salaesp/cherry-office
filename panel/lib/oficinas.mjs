@@ -242,6 +242,11 @@ export class Oficinas {
     return (await this.llamar(o.puerto, this.claveDe(id), 'GET', '/api/dispositivos')).dispositivos
   }
 
+  async renombrar(id, dispositivo, nombre) {
+    const o = await this.protegida(id)
+    return (await this.llamar(o.puerto, this.claveDe(id), 'PATCH', `/api/dispositivos/${encodeURIComponent(dispositivo)}`, { nombre })).dispositivo
+  }
+
   async revocar(id, dispositivo) {
     const o = await this.protegida(id)
     await this.llamar(o.puerto, this.claveDe(id), 'DELETE', `/api/dispositivos/${encodeURIComponent(dispositivo)}`)

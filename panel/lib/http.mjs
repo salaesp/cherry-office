@@ -27,6 +27,7 @@ export function crearManejador({ panel, puerto, raizUI }) {
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/(parar|arrancar|reiniciar)$/.exec(p)) && m === 'POST') { await panel.oficinas[r[2]](r[1]); return [200, { ok: true }] }
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/codigo$/.exec(p)) && m === 'POST') { const b = d(); return [200, await panel.oficinas.codigo(r[1], b.tipo, b.donde)] }
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/dispositivos$/.exec(p)) && m === 'GET') return [200, { dispositivos: await panel.oficinas.dispositivos(r[1]) }]
+    if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/dispositivos\/([A-Za-z0-9_-]+)$/.exec(p)) && m === 'PATCH') return [200, { dispositivo: await panel.oficinas.renombrar(r[1], r[2], d().nombre) }]
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/dispositivos\/([A-Za-z0-9_-]+)$/.exec(p)) && m === 'DELETE') { await panel.oficinas.revocar(r[1], r[2]); return [200, { ok: true }] }
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)$/.exec(p)) && m === 'DELETE') { await panel.oficinas.borrar(r[1], { datos: q.get('datos') === '1' }); return [200, { ok: true }] }
     return [404, { error: 'no' }]
