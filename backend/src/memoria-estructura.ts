@@ -16,6 +16,25 @@ export const LimitesMemoria = {
   maxHecho: 600,
   maxTema: 80,
   maxResumen: 120,
+  /** Palabras clave por tema (las propone el bibliotecario; entran en la búsqueda). */
+  maxPalabras: 12,
+  maxLargoPalabra: 40,
+}
+
+/** Palabras clave limpias: una línea, sin comas ni `<>`, sin repetir (sin importar mayúsculas), hasta `maxPalabras`. */
+export function normalizarPalabras(xs: readonly unknown[]): string[] {
+  const out: string[] = []
+  const vistas = new Set<string>()
+  for (const x of xs) {
+    if (typeof x !== 'string') continue
+    const p = prefijo(x.replace(/[,<>\n\r\t]+/g, ' ').replace(/-{2,}/g, '-').replace(/\s+/g, ' ').trim(), LimitesMemoria.maxLargoPalabra).trim()
+    const k = p.toLocaleLowerCase('es')
+    if (p === '' || vistas.has(k)) continue
+    vistas.add(k)
+    out.push(p)
+    if (out.length >= LimitesMemoria.maxPalabras) break
+  }
+  return out
 }
 
 /** Tokens ≈ caracteres / 4: alcanza para topes y avisos. */
@@ -47,6 +66,8 @@ export type Tema = {
   titulo: string
   resumen?: string
   consolidado?: string
+  /** Palabras clave del tema (sinónimos, otras formas de decirlo): línea `<!-- palabras: … -->`. */
+  palabras?: string[]
   /** Aportes ya consolidados (el del comentario). El total que muestra la app es `aportes + pendientes.length`. */
   aportes: number
   cuerpo: string
@@ -59,6 +80,7 @@ export type Tema = {
 const marcaSinDecidir = '## Sin decidir'
 const marcaPendientes = '## Aportes sin consolidar'
 const reComentario = /^<!--\s*consolidado:\s*(\S+)\s*·\s*aportes:\s*(\d+)\s*-->$/
+const rePalabras = /^<!--\s*palabras:\s*(.*?)\s*-->$/
 
 export function parsearTema(texto: string): Tema {
   const lineas = texto.replace(/\r\n?/g, '\n').split('\n')
@@ -74,6 +96,14 @@ export function parsearTema(texto: string): Tema {
     if (m) {
       t.consolidado = m[1]!
       t.aportes = Number(m[2])
+      i++
+    }
+  }
+  if (i < lineas.length) {
+    const m = rePalabras.exec(lineas[i]!.trim())
+    if (m) {
+      const ps = normalizarPalabras(m[1]!.split(','))
+      if (ps.length > 0) t.palabras = ps
       i++
     }
   }
@@ -94,6 +124,8 @@ export function armarTema(t: Tema): string {
   const cab = [`# ${t.titulo}`]
   if (t.resumen !== undefined && t.resumen !== '') cab.push(`> ${t.resumen}`)
   if (t.consolidado !== undefined) cab.push(`<!-- consolidado: ${t.consolidado} · aportes: ${t.aportes} -->`)
+  const ps = normalizarPalabras(t.palabras ?? [])
+  if (ps.length > 0) cab.push(`<!-- palabras: ${ps.join(', ')} -->`)
   const partes = [cab.join('\n')]
   if (t.cuerpo.trim() !== '') partes.push(t.cuerpo.trim())
   if (t.sinDecidir.length > 0) partes.push(`${marcaSinDecidir}\n${t.sinDecidir.map((x) => `- ${x}`).join('\n')}`)

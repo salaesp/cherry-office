@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
-  armarTema, carpetasMemoria, listarTemas, migrarMemoria, parsearTema, regenerarIndice, respaldar, tokensDe,
+  armarTema, carpetasMemoria, listarTemas, migrarMemoria, normalizarPalabras, parsearTema, regenerarIndice, respaldar, tokensDe,
   type Tema,
 } from '../../src/memoria-estructura.js'
 import type { Oficina } from '../../src/oficina.js'
@@ -114,6 +114,26 @@ describe('migrarMemoria', () => {
     escribir(c, 'conocimiento', 'esto es un archivo, no una carpeta')
     expect(() => respaldar(c, fecha)).toThrow()
     expect(leer(c, 'conocimiento')).toBe('esto es un archivo, no una carpeta')
+  })
+})
+
+describe('palabras clave de un tema', () => {
+  test('ida y vuelta, con y sin comentario de consolidado', () => {
+    const con: Tema = { titulo: 'Precios', resumen: 'r', consolidado: '2026-12-01', aportes: 2, palabras: ['costo', 'aumento'], cuerpo: 'x', sinDecidir: [], pendientes: [] }
+    expect(armarTema(con)).toBe('# Precios\n> r\n<!-- consolidado: 2026-12-01 · aportes: 2 -->\n<!-- palabras: costo, aumento -->\n\nx\n')
+    expect(parsearTema(armarTema(con))).toEqual(con)
+    const sin: Tema = { titulo: 'Precios', aportes: 0, palabras: ['tarifa'], cuerpo: 'x', sinDecidir: [], pendientes: [] }
+    expect(parsearTema(armarTema(sin))).toEqual(sin)
+  })
+
+  test('sin palabras no escribe la línea; vacías no cuentan', () => {
+    expect(armarTema({ titulo: 'T', aportes: 0, palabras: [], cuerpo: 'x', sinDecidir: [], pendientes: [] })).toBe('# T\n\nx\n')
+    expect(parsearTema('# T\n<!-- palabras:  -->\n\nx\n').palabras).toBeUndefined()
+  })
+
+  test('normalizarPalabras: limpia, no repite y no deja cerrar el comentario', () => {
+    expect(normalizarPalabras(['  Costo ', 'costo', 'a,b', '-->', '', 7])).toEqual(['Costo', 'a b', '-'])
+    expect(normalizarPalabras(Array.from({ length: 30 }, (_, i) => `p${i}`))).toHaveLength(12)
   })
 })
 

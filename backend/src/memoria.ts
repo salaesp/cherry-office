@@ -16,7 +16,7 @@ import { esObjeto, objeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
 import {
   ErrorMemoria, LimitesMemoria, agregarAlMes, anotarEnDiario, anotarEnTema, armarTema, diaLocal, infoTema, listarTemas, mesLocal,
-  parsearTema, regenerarIndice, tokensDe, type InfoTema, type Tema,
+  normalizarPalabras, parsearTema, regenerarIndice, tokensDe, type InfoTema, type Tema,
 } from './memoria-estructura.js'
 import {
   OficinaStore, frecuenciasMemoria, escribirAtomico, topesMemoria, type ConsolidarMemoria, type Oficina,
@@ -39,7 +39,7 @@ export type ArchivoBase = { ruta: string; mtimeMs: number; tam: number; pendient
 /** Lo que se le pasó al modelo: los archivos usados, las líneas de `decisiones.md` (numeradas desde 1) y los agentes de la oficina. */
 export type Base = { motivo: Motivo; archivos: ArchivoBase[]; decisiones: string[]; agentes: string[] }
 
-export type SalidaTema = { slug: string; titulo: string; resumen: string; cuerpo: string; fusionar: string[] }
+export type SalidaTema = { slug: string; titulo: string; resumen: string; cuerpo: string; fusionar: string[]; palabras?: string[] }
 export type SalidaChoque = { tema: string; actual: string; nuevo: string; fuentes: string[] }
 export type Salida = {
   temas: SalidaTema[]
@@ -222,6 +222,7 @@ Reglas:
 - Si dos cosas se contradicen y no está claro cuál vale, NO elijas: devolvé un choque y dejá el cuerpo como estaba en ese punto.
 - Un aporte marcado «(decidido)» lo decidió la persona: manda sobre lo anterior.
 - «resumen» de cada tema: una línea de hasta ${LimitesMemoria.maxResumen} caracteres, para el índice.
+- «palabras» de cada tema: hasta ${LimitesMemoria.maxPalabras} palabras o frases cortas con las que alguien buscaría este tema y que no están en el título (sinónimos, otras formas de decirlo, nombres de productos, lugares o personas). Sirven para encontrarlo con otras palabras: «precio» → «costo», «aumento», «tarifa».
 - Podés proponer fusionar temas que son el mismo (\`fusionar\`: los slugs que absorbe este tema, de los que se te pasan en el material), nunca borrar información.
 - Decisiones: marcá como no vigente solo la que una decisión posterior reemplaza, o la que tenía fecha y ya pasó. Si dudás, choque.
 - Notas de agentes: separá el estado actual (en qué está, lo último que entregó, qué espera; hasta 40 líneas) del historial. Las líneas \`- [ ]\` quedan en el estado, tal cual. Las \`- [x]\` y lo terminado van al historial.
@@ -231,7 +232,7 @@ Reglas:
 ${material}MATERIAL>>>
 
 Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques de código) con esta forma:
-{"temas": [{"slug": "precios-del-curso", "titulo": "Precios del curso", "resumen": "…", "cuerpo": "…", "fusionar": []}], "no_vigentes": [{"n": 3, "motivo": "La reemplaza la 7"}], "agentes": [{"id": "marce", "estado": "…texto completo de las notas nuevas…", "historial": ["línea", "línea"]}], "choques": [{"tema": "precios-del-curso", "actual": "…", "nuevo": "…", "fuentes": ["2026-11-19 · Marce"]}], "oficina": null, "resumen": "Qué ordené, en 1 a 3 oraciones."}
+{"temas": [{"slug": "precios-del-curso", "titulo": "Precios del curso", "resumen": "…", "cuerpo": "…", "fusionar": [], "palabras": ["costo", "aumento", "tarifa"]}], "no_vigentes": [{"n": 3, "motivo": "La reemplaza la 7"}], "agentes": [{"id": "marce", "estado": "…texto completo de las notas nuevas…", "historial": ["línea", "línea"]}], "choques": [{"tema": "precios-del-curso", "actual": "…", "nuevo": "…", "fuentes": ["2026-11-19 · Marce"]}], "oficina": null, "resumen": "Qué ordené, en 1 a 3 oraciones."}
 - «temas»: solo los que cambian. Un slug nuevo crea el tema. «n» es el número de la lista de decisiones. «tema» de un choque es un slug (o "" si es de las decisiones).
 - «oficina»: dejala en null, salvo que el material traiga \`oficina.md\` entera: en ese caso devolvé {"texto": "…oficina.md nueva, corta…", "a_temas": ["slug"]} (lo que sacás de oficina.md tiene que aparecer en algún tema de «a_temas», que tiene que estar entre tus «temas»).`
   },
@@ -258,6 +259,7 @@ Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques 
       s.temas.push({
         slug, titulo: prefijo(cadena(x.titulo) || slug, LimitesMemoria.maxTema), resumen: prefijo(unaLinea(cadena(x.resumen)), LimitesMemoria.maxResumen), cuerpo,
         fusionar: cadenas(x.fusionar).filter((f) => idValido(f) && f !== slug),
+        palabras: normalizarPalabras(lista(x.palabras)),
       })
     }
     const ns = new Set<number>()
@@ -353,6 +355,7 @@ Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques 
       const absorbido = absorbidos.get(t.slug)
       const nuevo: Tema = {
         titulo: t.titulo, resumen: t.resumen === '' ? undefined : t.resumen, consolidado: hoy,
+        palabras: t.palabras && t.palabras.length > 0 ? t.palabras : actual.palabras,
         aportes: actual.aportes + (bt?.pendientes?.length ?? 0) + (absorbido?.aportes ?? 0), cuerpo: t.cuerpo,
         sinDecidir: [...actual.sinDecidir, ...(sinDecidirNuevo.get(t.slug) ?? [])],
         pendientes: [...llegaron, ...(nuevosPendientes.get(t.slug) ?? [])],
@@ -870,7 +873,7 @@ export class Memoria {
       id: c.id,
       creada: iso(c.fin ?? c.inicio),
       resumen: salida.resumen,
-      temas: salida.temas.map((t) => ({ slug: t.slug, titulo: t.titulo, resumen: t.resumen, cuerpo: t.cuerpo, nuevo: !fs.existsSync(rutaDe(carpeta, `conocimiento/temas/${t.slug}.md`)), fusionar: t.fusionar })),
+      temas: salida.temas.map((t) => ({ slug: t.slug, titulo: t.titulo, resumen: t.resumen, cuerpo: t.cuerpo, palabras: t.palabras ?? [], nuevo: !fs.existsSync(rutaDe(carpeta, `conocimiento/temas/${t.slug}.md`)), fusionar: t.fusionar })),
       noVigentes: salida.noVigentes.map((x) => ({ n: x.n, linea: (base.decisiones[x.n - 1] ?? '').replace(/^- /, ''), motivo: x.motivo })),
       agentes: salida.agentes.map((x) => ({ id: x.id, nombre: oficina.agentes.find((a) => a.id === x.id)?.nombre ?? x.id, antes: leer(rutaDe(carpeta, `conocimiento/agentes/${x.id}.md`)), estado: x.estado, historial: x.historial })),
       oficina: salida.oficina ? { antes: leer(rutaDe(carpeta, 'conocimiento/oficina.md')), texto: salida.oficina.texto, aTemas: salida.oficina.aTemas } : null,

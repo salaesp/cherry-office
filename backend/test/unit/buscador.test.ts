@@ -89,3 +89,17 @@ describe('BuscadorCompuesto', () => {
     expect(comp.buscadores.map((b) => b.nombre)).toEqual(['palabras'])
   })
 })
+
+describe('búsqueda por temas (etapa 2a)', () => {
+  test('un tema se encuentra por una de sus palabras clave aunque el texto no la diga', () => {
+    const c = tmp()
+    fs.mkdirSync(path.join(c, 'conocimiento', 'temas'), { recursive: true })
+    fs.writeFileSync(path.join(c, 'conocimiento', 'temas', 'precios.md'), '# Precios del curso\n> El curso cuesta 90 dólares.\n<!-- consolidado: 2026-12-01 · aportes: 3 -->\n<!-- palabras: aumento, tarifa -->\n\nDesde enero subió el precio.\n')
+    for (const sinFTS of [false, true]) {
+      const datos = new ConocimientoDatos(new SQLiteDB(':memory:'), () => 1_800_000_000)
+      datos.preparar(sinFTS)
+      datos.sincronizar(c, true)
+      expect(datos.buscar(c, 'aumento', 5).map((x) => x.ruta)).toEqual(['conocimiento/temas/precios.md'])
+    }
+  })
+})

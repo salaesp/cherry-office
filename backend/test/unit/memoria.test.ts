@@ -89,7 +89,7 @@ describe('parsear', () => {
   test('JSON válido, con texto alrededor, roto y vacío', () => {
     const ok = { temas: [{ slug: 'precios', titulo: 'Precios', resumen: 'Cuesta 90.', cuerpo: 'Texto.', fusionar: [] }], no_vigentes: [{ n: 2, motivo: 'Reemplazada' }], agentes: [{ id: 'marce', estado: '- [ ] x', historial: ['- [x] y'] }], choques: [{ tema: 'precios', actual: 'a', nuevo: 'b', fuentes: ['2026-11-19 · Marce'] }], oficina: null, resumen: 'Ordené.' }
     const s = Bibliotecario.parsear(`Acá va:\n${json(ok)}\nlisto`, base)!
-    expect(s.temas).toEqual([{ slug: 'precios', titulo: 'Precios', resumen: 'Cuesta 90.', cuerpo: 'Texto.', fusionar: [] }])
+    expect(s.temas).toEqual([{ slug: 'precios', titulo: 'Precios', resumen: 'Cuesta 90.', cuerpo: 'Texto.', fusionar: [], palabras: [] }])
     expect(s.noVigentes).toEqual([{ n: 2, motivo: 'Reemplazada' }])
     expect(s.agentes).toEqual([{ id: 'marce', estado: '- [ ] x', historial: ['- [x] y'] }])
     expect(s.choques).toEqual([{ tema: 'precios', actual: 'a', nuevo: 'b', fuentes: ['2026-11-19 · Marce'] }])
@@ -223,6 +223,28 @@ El curso pasa a 100.
 `)
     expect(leer(c, 'conocimiento/temas/nuevo-tema.md')).toContain('<!-- consolidado: 2026-11-19 · aportes: 0 -->')
     expect(leer(c, 'conocimiento/indice.md')).toContain('`precios`, 4 aportes, al 2026-11-19')
+  })
+
+  test('palabras clave: se escriben bajo el comentario y se conservan si el modelo no manda nuevas', () => {
+    const { c, base } = preparar()
+    const s1: Salida = { ...salidaVacia, temas: [{ slug: 'precios', titulo: 'Precios', resumen: 'r', cuerpo: 'Cuesta 100.', fusionar: [], palabras: ['costo', 'aumento'] }] }
+    Bibliotecario.aplicar(c, oficina, s1, base, undefined, fecha)
+    expect(leer(c, 'conocimiento/temas/precios.md')).toContain('<!-- consolidado: 2026-11-19 · aportes: 3 -->\n<!-- palabras: costo, aumento -->\n')
+    const { base: base2 } = Bibliotecario.material(c, oficina, 'manual')
+    const s2: Salida = { ...salidaVacia, temas: [{ slug: 'precios', titulo: 'Precios', resumen: 'r', cuerpo: 'Cuesta 110.', fusionar: [] }] }
+    Bibliotecario.aplicar(c, oficina, s2, base2, undefined, fecha)
+    expect(parsearTema(leer(c, 'conocimiento/temas/precios.md')).palabras).toEqual(['costo', 'aumento'])
+  })
+
+  test('palabras clave del modelo: se limpian y se recortan', () => {
+    const ok = { temas: [{ slug: 'precios', titulo: 'P', resumen: '', cuerpo: 'x', fusionar: [], palabras: ['costo', 'Costo', ' tarifa,  nueva ', 3, '--> <b>', ...Array.from({ length: 20 }, (_, i) => `p${i}`)] }] }
+    const s = Bibliotecario.parsear(JSON.stringify(ok), { motivo: 'manual', archivos: [], decisiones: [], agentes: [] })!
+    expect(s.temas[0]!.palabras!.slice(0, 4)).toEqual(['costo', 'tarifa nueva', '- b', 'p0'])
+    expect(s.temas[0]!.palabras).toHaveLength(LimitesMemoria.maxPalabras)
+  })
+
+  test('el prompt pide palabras clave', () => {
+    expect(Bibliotecario.promptConsolidar(oficina, '')).toContain('«palabras» de cada tema')
   })
 
   test('un tema existente que no estaba en el material no se pisa', () => {
