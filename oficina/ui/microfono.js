@@ -46,8 +46,8 @@ App.Microfono = (function () {
       cara(a), h('span.mic-sec-txt', h('b', 'Hablale a ' + a.nombre), h('small', 'Secretaría')), h('span.mic-sec-ico', App.Grabadora.icono())));
   }
 
-  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): la cara, y al
-     pasar el mouse el micrófono encima. Grabando, la franja sigue flotando arriba del dock. */
+  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): la cara sola;
+     grabando, encima la flecha de mandar. Grabando, la franja sigue flotando arriba del dock. */
   function pintarDock(a) {
     var slot = App.Nav && App.Nav.slotSecretaria ? App.Nav.slotSecretaria() : null;
     if (!slot) return;
@@ -57,7 +57,7 @@ App.Microfono = (function () {
     if (App.movil) { slot.appendChild(botonBarra(a)); return; }
     slot.appendChild(h('button.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), Object.assign(tocarOMantener(a), {
       type: 'button', title: 'Hablale a ' + a.nombre, 'data-globo': 'secretaria', 'aria-label': 'Abrir la charla con ' + a.nombre + ', secretaría' }),
-      cara(a), h('span.riel-sec-mic', App.Grabadora.icono())));
+      cara(a), estado === 'grabando' ? h('span.riel-sec-mic', App.icono('flechaArriba')) : null));
   }
 
   /* tocar abre la charla con la secretaría; mantener apretado (550 ms) empieza a grabar; grabando, tocar manda */
@@ -82,7 +82,7 @@ App.Microfono = (function () {
     props.title = grabando ? 'Mandar el audio' : 'Abrir la charla con ' + a.nombre + ' · mantené apretado para grabarle';
     props['aria-label'] = grabando ? 'Mandar el audio a ' + a.nombre : 'Abrir la charla con ' + a.nombre + ', secretaría';
     return h('button.riel-item.riel-sec-item' + (grabando ? '.grabando' : ''), props,
-      h('span.riel-sec-anillo', cara(a), h('span.riel-sec-insignia', grabando ? App.icono('flechaArriba') : App.Grabadora.icono())),
+      h('span.riel-sec-anillo', cara(a), grabando ? h('span.riel-sec-insignia', App.icono('flechaArriba')) : null),
       etiquetaBarra);
   }
 
