@@ -154,6 +154,19 @@ export class Dispositivos {
 
   listar(): Dispositivo[] { return this.leer().dispositivos.map(({ hash: _, ...x }) => x) }
 
+  /** Le cambia el nombre (el acceso sigue igual). undefined si no existe; error si el nombre queda vacío. */
+  renombrar(id: string, nombre: unknown): Dispositivo | undefined {
+    const n = limpio(nombre, 60)
+    if (!n) throw new ErrorDispositivos(400, 'Poné un nombre.')
+    const d = this.leer()
+    const disp = d.dispositivos.find((x) => x.id === id)
+    if (!disp) return undefined
+    disp.nombre = n
+    this.guardar(d)
+    const { hash: _, ...publico } = disp
+    return publico
+  }
+
   /** Saca el dispositivo y sus sesiones: desde el próximo pedido ya no entra. */
   revocar(id: string): boolean {
     const d = this.leer()
