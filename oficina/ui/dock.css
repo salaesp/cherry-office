@@ -37,9 +37,6 @@
   html:not(.modo-movil) .riel .btn.uso .uso-txt { display: none; }
   html:not(.modo-movil) .riel .btn.uso .uso-mini { display: flex; flex-direction: column; gap: 6px; width: 56px; }
   html:not(.modo-movil) .riel .btn.uso .uso-barra { height: 5px; }
-  html:not(.modo-movil) .riel .btn.uso .uso-barra i:not(.of) { background: var(--tenue); }
-  html:not(.modo-movil) .riel .btn.uso .uso-barra.cerca i:not(.of) { background: var(--aviso); }
-  html:not(.modo-movil) .riel .btn.uso .uso-barra.limite i:not(.of) { background: var(--peligro); }
   html:not(.modo-movil) .riel .btn.uso .uso-sep { display: inline; }
 
   /* la secretaría, al medio y más grande; al pasar el mouse aparece el micrófono sobre su cara */

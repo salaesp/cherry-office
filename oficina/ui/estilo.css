@@ -221,7 +221,7 @@ select.campo { padding-right: 26px; }
 .uso-cab { display: flex; justify-content: space-between; font-size: 12px; color: var(--suave); margin-bottom: 5px; }
 .uso-cab b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
 .uso-barra { height: 6px; border-radius: 999px; background: var(--linea); overflow: hidden; display: flex; }
-.uso-barra i { display: block; height: 100%; border-radius: 0; background: var(--ok); transition: width .4s; }
+.uso-barra i { display: block; height: 100%; border-radius: 0; background: var(--tenue); transition: width .4s; }
 .uso-barra i:last-child { border-radius: 0 999px 999px 0; }
 .uso-barra i.of, .uso-barra.cerca i.of, .uso-barra.limite i.of { background: var(--oficina); }
 .uso-nota.of { color: var(--suave); display: flex; align-items: center; gap: 6px; }
