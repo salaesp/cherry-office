@@ -130,6 +130,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     carpeta: 'M3 6h6l2 2h10v11H3z',
     subir: 'M12 16V4M7 9l5-5 5 5M5 20h14',
     flechaArriba: 'M12 19V5M6 11l6-6 6 6',
+    flechaAbajo: 'M12 5v14M6 13l6 6 6-6',
     buscar: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0zM16 16l4.5 4.5',
     enviar: 'M5 12h13M13 6l6 6-6 6',
     parar: 'M7 7h10v10H7z',

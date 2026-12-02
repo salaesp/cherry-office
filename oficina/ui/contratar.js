@@ -234,7 +234,7 @@
       pintarPie();
       App.add(caja, h('div.pc-pie', restablecer,
         op.soloModelo ? null : h('button.btn.chico.fantasma', { type: 'button', title: 'Lo de siempre, para todas las charlas',
-          onclick: function () { if (panel) panel.cerrar(); App.Ajustes.abrir('ia'); } }, 'Ajustes › Modelos y consumo')));
+          onclick: function () { if (panel) panel.cerrar(); App.Ajustes.abrir('ia'); } }, 'Ajustes › Agentes e IA › Modelos y consumo')));
     }
 
     var panel = null;
