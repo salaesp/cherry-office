@@ -1,7 +1,7 @@
 /* Lo que anotaron los Claude de afuera (backend memoria-externa.ts): una hoja para LEERLO antes de que entre a la memoria.
    En la Bandeja queda una sola fila («N anotaciones de afuera · Leer»); esta hoja las muestra agrupadas por tema, con el
-   texto entero (sin recortar), de qué compu vino y hace cuánto. Cada una: «Sumar» y, en «⋯», «Descartar». Cada tema: en
-   su «⋯», sumar o descartar todas las del tema. Al resolver una se saca de la lista sin recargar; al cerrar, la Bandeja se
+   mismas filas que la Bandeja (el texto en una línea, de qué compu vino y hace cuánto); tocar una abre la anotación
+   entera, con «Sumar a la memoria» y, en «⋯», «Descartar». Cada tema: en su «⋯», sumar o descartar todas las del tema. Al resolver una se saca de la lista sin recargar; al cerrar, la Bandeja se
    repinta. API: GET /api/de-afuera, POST /api/de-afuera/:id/sumar|descartar, POST /api/de-afuera/lote {accion, ids}. */
 (function () {
   var h = App.h;
@@ -38,7 +38,7 @@
         caja.appendChild(App.vacio('ok', 'No queda nada para leer', 'Cuando un Claude de afuera anote algo para la memoria, aparece acá.'));
         return;
       }
-      caja.appendChild(h('p.afuera-intro', 'Esto lo anotaron tus Claude de otras compus. Nada entra a la memoria de la oficina hasta que lo sumás.'));
+      caja.appendChild(h('p.afuera-intro', 'Lo anotaron tus Claude de otras compus. Tocá una para leerla entera; nada entra a la memoria hasta que la sumás.'));
       agrupar(xs).forEach(function (g) { caja.appendChild(grupo(g, xs)); });
     }
 
@@ -66,19 +66,27 @@
             .then(function (si) { if (si) resolver('descartar', g.items, xs); });
         } }
       ], { titulo: 'Todas las de este tema' });
-      return App.seccion(titulo, App.caja(g.items.map(function (x) { return item(x, xs); }), 'afuera-lista'), {
+      return App.seccion(titulo, App.caja(g.items.map(function (x) { return item(x, xs); })), {
         cuenta: String(n), accion: mas, ayuda: g.tema ? null : 'Si las sumás, van al diario del día.'
       });
     }
 
+    /* una fila como las de la Bandeja: el texto en una línea, de dónde vino abajo; tocarla abre la anotación entera */
     function item(x, xs) {
-      var sumar = h('button.btn.chico', { type: 'button', onclick: function () { sumar.disabled = true; resolver('sumar', [x], xs); } }, 'Sumar');
-      var mas = App.botonMas([{ texto: 'Descartar', icono: 'papelera', accion: function () { resolver('descartar', [x], xs); } }]);
-      return h('div.afuera-item',
+      return App.fila({ marca: 'chispa', titulo: x.texto, sub: [x.dispositivo || 'Otra compu', x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · '),
+        title: x.texto, alTocar: function () { ver(x, xs); } });
+    }
+
+    /* la anotación entera, para leerla: el texto, una línea de datos y, al pie, «Sumar a la memoria» (y «Descartar» en «⋯») */
+    function ver(x, xs) {
+      var p = App.empujar(hj, { titulo: 'Anotación', ancho: 520 });
+      var destino = x.tema ? 'Va al tema «' + x.tema + '»' : 'Sin tema: va al diario del día';
+      App.add(p.cuerpo, h('div.afuera-ver',
         h('p.afuera-txt', x.texto),
-        h('div.afuera-pie',
-          h('span.afuera-de', [x.dispositivo || 'Otra compu', x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · ')),
-          h('span.afuera-acc', sumar, mas)));
+        h('div.afuera-de', [x.dispositivo || 'Otra compu', x.creada ? App.hace(x.creada) : null, destino].filter(Boolean).join(' · '))));
+      var hacer = function (accion) { return function () { p.cerrar(); resolver(accion, [x], xs); }; };
+      var sumar = App.boton.principal(h('button.btn.primario', { type: 'button', onclick: hacer('sumar') }, 'Sumar'));
+      App.add(p.pie, App.acciones([], [sumar], { mas: [{ texto: 'Descartar', icono: 'papelera', accion: hacer('descartar') }] }));
     }
 
     cargar();
