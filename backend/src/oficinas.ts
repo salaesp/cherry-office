@@ -122,7 +122,7 @@ export class Oficinas {
     const a = this.activa()
     if (!a) return
     if (salvo !== undefined && esRutaAbsoluta(salvo.trim()) && Config.ruta(salvo.trim(), this.config.home) === a.carpeta) return
-    throw new ErrorAPI(409, 'Esta app ya tiene una oficina. Para empezar otra, borrala en Ajustes › Avanzado.')
+    throw new ErrorAPI(409, 'Esta app ya tiene una oficina. Para empezar otra, borrala en Ajustes › General.')
   }
 
   // MARK: perfil (YO)

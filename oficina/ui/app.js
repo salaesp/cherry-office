@@ -35,7 +35,7 @@
 
   /* ---------------- inicio ---------------- */
   /* Cómo empezar la oficina (crear, armar charlando, abrir, importar, traer de otra compu): solo en la pantalla de inicio.
-     Hay una sola oficina por app; para empezar otra, primero se borra la que hay (Ajustes › Avanzado). */
+     Hay una sola oficina por app; para empezar otra, primero se borra la que hay (Ajustes › General). */
   function opcionesOficina() {
     return [
       { icono: 'edificio', texto: 'Crear una oficina', bajada: 'Ponele nombre y elegí los departamentos.', accion: crearOficina },

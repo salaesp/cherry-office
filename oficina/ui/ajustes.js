@@ -424,7 +424,7 @@ App.Ajustes = (function () {
     { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
     { id: 'instagram', grupo: 'app', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
     { id: 'agentesIA', grupo: 'app', texto: 'Agentes e IA', icono: 'chispa', hijos: ['motor', 'ia', 'permisos'], nota: nombreMotor,
-      ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan. Vale para todas tus oficinas.' },
+      ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan.' },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
     { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return partesDispositivos().length > 0; },
       nota: function () { return App.Celular && App.nativo.hay ? App.Celular.nota() : ''; },

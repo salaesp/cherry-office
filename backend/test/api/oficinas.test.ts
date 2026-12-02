@@ -318,7 +318,7 @@ describe('Oficinas y departamentos', () => {
 
     const crear = await nueva(b, { nombre: 'Dos' })
     expect(crear.status).toBe(409)
-    expect(str(crear.obj.error)).toContain('Ajustes › Avanzado')
+    expect(str(crear.obj.error)).toContain('Ajustes › General')
     expect((await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: otra } })).status).toBe(409)
     escribir('no es un zip de verdad', sb.root + '/otra.zip')
     expect((await llamar(b, 'POST', '/api/oficinas/importar', { body: { archivo: sb.root + '/otra.zip' } })).status).toBe(409)
