@@ -4,19 +4,19 @@
 //                                      UUID de su charla (el charm lo guarda en su memoria y lo manda siempre: así la charla sigue)
 //   GET  /api/charm/cara            → {ancho, alto, bits}: la cara de la secretaría en blanco y negro (1 bit por punto, filas de
 //                                      ceil(ancho/8) bytes, el bit más alto es el de más a la izquierda, 1 = negro, en hexadecimal).
-//                                      404 si todavía no hay. La arma la interfaz web (con el mismo dibujo pixel de la oficina) y la
-//                                      sube con PUT /api/charm/cara cada vez que cambia la apariencia de la secretaría.
+//                                      La arma la propia oficina con el mismo dibujo pixel de la interfaz (charm-cara.ts), sin navegador;
+//                                      404 si no hay secretaría o no se pudo dibujar.
 //   POST /api/charm/voz?sesion=<uuid> con el WAV tal cual (Content-Type: audio/wav): lo mismo sin el JSON ni el base64, que un
 //                                      ESP32 con poca memoria agradece (un tercio menos de bytes y nada que codificar)
 // El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la
 // oficina. Acá el audio se transcribe con lo mismo que las notas de voz y el texto va a la secretaría como a una charla común.
-import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CaraPixel, firmaDe } from './charm-cara.js'
 import { audioDe, marcaNotaDeVoz } from './audio.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import { atrapar, no404, no405, type Query, type Resp, type Router, type SubRouter } from './router.js'
-import { escribirAtomico } from './oficina.js'
 import { registrarModulo } from './servicios.js'
 import { uuidValido } from './validar.js'
 
@@ -26,12 +26,12 @@ const maxCuerpoCharm = 4 * 1024 * 1024
 export const maxSegundosCharm = 60
 
 export type DepsCharm = {
-  /** La cara guardada (charm-cara.json): leer y guardar. */
-  cara: { leer: () => Obj | undefined; guardar: (c: Obj) => void }
+  /** La cara de la secretaría de ahora ({ancho, alto, bits}); undefined si no hay. */
+  cara: () => Obj | undefined
   /** WAV → texto (audio.ts). */
   transcribir: (wav: Buffer) => Promise<string>
-  /** La secretaría de la oficina abierta: {id, nombre}; undefined si no hay oficina o nadie la atiende. */
-  secretaria: () => { id: string; nombre: string } | undefined
+  /** La secretaría de la oficina abierta: {id, nombre, avatar}; undefined si no hay oficina o nadie la atiende. */
+  secretaria: () => { id: string; nombre: string; avatar?: Obj } | undefined
   /** POST /api/chat del núcleo → su respuesta (status, cuerpo JSON). */
   chat: (cuerpo: Obj) => Promise<{ status: number; json: Buffer }>
 }
@@ -45,21 +45,12 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/estado') return method === 'GET' ? [200, { ok: true, secretaria: this.d.secretaria()?.nombre ?? null }] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
-        if (method === 'GET') { const c = this.d.cara.leer(); return c ? [200, c] : [404, { error: 'Todavía no hay una cara para el charm.' }] }
-        if (method === 'PUT') return this.guardarCara(body)
-        return no405
+        if (method !== 'GET') return no405
+        const c = this.d.cara()
+        return c ? [200, c] : [404, { error: 'No hay una cara para el charm.' }]
       }
       return no404
     })
-  }
-
-  private guardarCara(body?: Buffer): Resp {
-    const b = objeto(body, 16 * 1024)
-    const w = b.ancho, h = b.alto
-    if (typeof w !== 'number' || typeof h !== 'number' || !Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 96 || h > 96) throw new ErrorAPI(400, 'El tamaño de la cara no es válido (hasta 96 × 96).')
-    if (typeof b.bits !== 'string' || !/^[0-9a-fA-F]+$/.test(b.bits) || b.bits.length !== Math.ceil(w / 8) * h * 2) throw new ErrorAPI(400, 'Los puntos de la cara no coinciden con su tamaño.')
-    this.d.cara.guardar({ ancho: w, alto: h, bits: b.bits.toLowerCase() })
-    return [200, { ok: true }]
   }
 
   private async voz(body: Buffer | undefined, q: Query): Promise<Resp> {
@@ -85,25 +76,42 @@ export class Charm implements SubRouter {
   }
 }
 
+/** La carpeta `oficina/ui/pixel` (HQ_UI_DIR cambia la de `oficina/`): igual que dev.ts, relativa a este archivo. */
+export function dirPixel(env: NodeJS.ProcessEnv): string {
+  const aqui = path.dirname(fileURLToPath(import.meta.url))
+  const repo = path.resolve(aqui, aqui.includes(`${path.sep}dist${path.sep}`) ? '../../..' : '../..')
+  return path.join(env.HQ_UI_DIR ? path.resolve(env.HQ_UI_DIR) : path.join(repo, 'oficina'), 'ui', 'pixel')
+}
+
 registrarModulo('charm', 83, (s) => {
   const audio = audioDe(s)
-  const archivoCara = path.join(s.config.datosDir, 'charm-cara.json')
+  let pixel: CaraPixel | undefined | null = null          // null: todavía no se intentó cargar
+  let ultima: { firma: string; cara: Obj | undefined } | undefined
+  const secretaria = () => {
+    let act
+    try { act = s.oficinas.requerirActiva() } catch { return undefined }
+    const id = act.oficina.secretaria && typeof act.oficina.secretaria.agente === 'string' ? act.oficina.secretaria.agente : undefined
+    const def = id ? act.oficina.agentes.find((a) => a.id === id) : undefined
+    const avatar = def && esObjeto((def as { avatar?: unknown }).avatar) ? (def as { avatar: Obj }).avatar : undefined
+    return id && def ? { id, nombre: def.nombre, ...(avatar ? { avatar } : {}) } : undefined
+  }
   s.router.registrarExtra(new Charm({
-    cara: {
-      leer: () => { try { const j = JSON.parse(fs.readFileSync(archivoCara, 'utf8')); return esObjeto(j) ? j : undefined } catch { return undefined } },
-      guardar: (c) => { fs.mkdirSync(path.dirname(archivoCara), { recursive: true }); escribirAtomico(JSON.stringify(c), archivoCara) },
+    cara: () => {
+      const sec = secretaria()
+      if (!sec) return undefined
+      const firma = firmaDe(sec.id, sec.avatar)
+      if (ultima?.firma === firma) return ultima.cara
+      if (pixel === null) pixel = CaraPixel.cargar(dirPixel(s.env))
+      let cara: Obj | undefined
+      try { cara = pixel?.cara(sec.avatar, sec.id) } catch { cara = undefined }
+      ultima = { firma, cara }
+      return cara
     },
     transcribir: (wav) => {
       if (!audio) throw new ErrorAPI(503, 'No hay transcriptor de audio en esta instalación.')
       return audio.texto(wav)
     },
-    secretaria: () => {
-      let act
-      try { act = s.oficinas.requerirActiva() } catch { return undefined }
-      const id = act.oficina.secretaria && typeof act.oficina.secretaria.agente === 'string' ? act.oficina.secretaria.agente : undefined
-      const def = id ? act.oficina.agentes.find((a) => a.id === id) : undefined
-      return id && def ? { id, nombre: def.nombre } : undefined
-    },
+    secretaria,
     chat: (cuerpo) => (s.router as Router).handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify(cuerpo))),
   }))
 })
