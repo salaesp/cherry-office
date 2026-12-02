@@ -53,3 +53,6 @@ export function sugerenciasDe(sid: string, n: number): string[] {
   const g = guardadas.get(sid)
   return g && g.n === n ? g.opciones : []
 }
+
+/** Al borrar una charla: sus opciones también se van. */
+export function olvidarSugerencias(sid: string) { guardadas.delete(sid) }

@@ -26,6 +26,7 @@ import { parsearContexto } from './contexto.js'
 import { enCarpetaTrabajo } from './trabajo.js'
 import type { Oficina } from './oficina.js'
 import { largo, uuidValido } from './validar.js'
+import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
 
 export const maxMensaje = 100_000
@@ -124,6 +125,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
   const invalido: Resp = [400, { error: 'pedido inválido' }]
   /** Chats en curso (oficina + agente): lo que el agente va escribiendo y haciendo, para `GET /api/chat/vivo`. */
   const vivos = new Map<string, { sid: string; caja: CajaVivo; cancelacion: Cancelacion }>()
+  const borrador = new BorrarCharla(store)
   const claveVivo = (oficina: string, agente: string) => oficina + '\u001f' + agente
 
   /** `GET /api/chat/vivo?agent=<id>`: la respuesta que se está escribiendo. `{activo:false}` si no hay chat en curso.
@@ -213,6 +215,40 @@ export function rutasChat(d: DepsChat): RutaNucleo {
         session: s.sid, agente: s.agente, titulo: recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
       })),
     }]
+  }
+
+  /** La charla `sidRaw` de la oficina activa, si se puede borrar ahora. */
+  function charlaABorrar(sidRaw: string): { sid: string } | Resp {
+    const act = oficinas.requerirActiva()
+    if (!uuidValido(sidRaw)) return invalido
+    const sid = sidRaw.toLowerCase()
+    if (!borrador.existe(act.carpeta, sid)) return [404, { error: 'Esa charla ya no está.' }]
+    const corre = [...vivos.values()].some((v) => v.sid === sid)
+      || store.db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ejecuciones'").length > 0
+        && store.db.query("SELECT 1 FROM ejecuciones WHERE oficina=? AND sid=? AND estado IN ('corriendo','esperando_permiso')", [act.carpeta, sid]).length > 0
+    if (corre) return [409, { error: 'Esa charla está trabajando ahora: esperá a que termine para borrarla.' }]
+    return { sid }
+  }
+
+  /** `GET /api/sesiones/<sid>/borrar`: qué se borraría (`{mensajes, entregas, archivos, tareas, tocados}`; ver PlanBorrado). */
+  function planBorrar(sidRaw: string): Resp {
+    const c = charlaABorrar(sidRaw)
+    if (Array.isArray(c)) return c
+    const act = oficinas.requerirActiva()
+    return [200, borrador.plan(act.carpeta, act.oficina, c.sid)]
+  }
+
+  /** `DELETE /api/sesiones/<sid>?tareas=1`: borra la charla y lo que dejó; con `tareas=1`, también las tareas que creó. */
+  function borrarCharla(sidRaw: string, q: Record<string, string>): Resp {
+    const c = charlaABorrar(sidRaw)
+    if (Array.isArray(c)) return c
+    const act = oficinas.requerirActiva()
+    const r = borrador.borrar(act.carpeta, act.oficina, c.sid, {
+      tareas: q.tareas === '1',
+      quitarTareas: (ids) => { oficinas.modificar((o) => { o.tareas = (o.tareas ?? []).filter((t) => !ids.includes(t.id)) }) },
+    })
+    log.info(`charla borrada sid=${c.sid.slice(0, 8)} mensajes=${r.mensajes} entregas=${r.entregas.length} archivos=${r.archivos.length} tareas=${r.tareas.length}`)
+    return [200, { ok: true, ...r }]
   }
 
   async function chat(body?: Buffer): Promise<Resp> {
@@ -363,6 +399,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           try { store.agregar(sid, 'a', 'No pude responder: ' + t, true) } catch {}
           return [500, { error: t }]
         } finally {
+          // lo que escribió en este turno (aunque lo hayan cortado): al borrar la charla se avisa que esos cambios quedan
+          borrador.anotarEscritos(carpeta, sid, escritos.valor)
           ganchos?.terminar(carpeta, agente, sid)
           const k = claveVivo(carpeta, agente)
           if (vivos.get(k)?.caja === enVivo) vivos.delete(k)
@@ -458,6 +496,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     const n = partes.length
     if (seccion === 'historial' && n === 2) return method === 'GET' ? historial(query) : no405
     if (seccion === 'sesiones' && n === 2) return method === 'GET' ? sesiones(query) : no405
+    if (seccion === 'sesiones' && n === 3) return method === 'DELETE' ? borrarCharla(a2!, query) : no405
+    if (seccion === 'sesiones' && n === 4 && partes[3] === 'borrar') return method === 'GET' ? planBorrar(a2!) : no405
     if (seccion === 'chat' && n === 2) return method === 'POST' ? chat(body) : no405
     if (seccion === 'chat' && n === 3 && a2 === 'vivo') return method === 'GET' ? vivo(query) : no405
     if (seccion === 'chat' && n === 3 && a2 === 'cancelar') return method === 'POST' ? cancelar(body) : no405
