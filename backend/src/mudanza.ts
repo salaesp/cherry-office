@@ -1,6 +1,6 @@
 // Mudanza a otra compu: todo lo de esta instalación en un archivo cifrado con contraseña, para abrirlo en la compu nueva.
 //
-//   POST /api/mudanza/exportar {clave, destino?} → {archivo, nombre, tam, oficinas, avisos}
+//   POST /api/mudanza/exportar {clave, destino?} → {archivo, nombre, tam, oficinas, avisos, bajada} (bajadas.ts)
 //   POST /api/mudanza/importar {archivo, clave}  → {oficinas:[{nombre, carpeta}], carpeta?, oficina?, respaldo, avisos}
 //
 // Hay una sola oficina por app: exportar lleva esa (`oficinas` sigue siendo una lista, de un elemento, para que el formato
@@ -40,6 +40,7 @@ import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
 import { idOficina } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { bajadasDe } from './bajadas.js'
 import { SQLiteDB, txt, type SQLValor } from './sqlite.js'
 import { conAvance, tamTrabajo } from './trabajos.js'
 import { Validar } from './validar.js'
@@ -549,7 +550,8 @@ export class MudanzaRouter implements SubRouter {
     this.s.log.info(`mudanza exportada oficinas=${oficinas.length} tam=${tam}`)
     const avisos: string[] = []
     if (oficinas.length > 0) avisos.push('La sesión de WhatsApp, los secretos y la sesión de Instagram no viajan: en la compu nueva volvé a vincularlos.')
-    return { archivo, nombre: path.basename(archivo), tam, oficinas: oficinas.map((o) => ({ nombre: o.nombre, carpeta: o.carpeta })), avisos }
+    const bajada = bajadasDe(this.s)?.anotar(archivo)
+    return { archivo, nombre: path.basename(archivo), tam, oficinas: oficinas.map((o) => ({ nombre: o.nombre, carpeta: o.carpeta })), avisos, ...(bajada ? { bajada } : {}) }
   }
 
   private async empacarCarpeta(paq: EscritorPaquete, origen: string, prefijo: string) {

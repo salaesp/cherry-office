@@ -202,7 +202,7 @@ App.Revisar = (function () {
         if (rel !== estado.archivo) return;
         estado.vista = null;
         App.vaciar(vista).appendChild(App.vacio('abrir', 'No se puede ver acá', x.message,
-          App.nativo.hay && App.E && App.E.carpeta ? [h('button.btn', { onclick: function () { App.nativo.abrir(App.E.carpeta.replace(/\/$/, '') + '/' + rel); } }, App.icono('abrir'), 'Abrir con otra app')] : null));
+          App.nativo.disco && App.E && App.E.carpeta ? [h('button.btn', { onclick: function () { App.nativo.abrir(App.E.carpeta.replace(/\/$/, '') + '/' + rel); } }, App.icono('abrir'), 'Abrir con otra app')] : null));
         pintarPie();
       });
     }
@@ -400,7 +400,7 @@ App.Revisar = (function () {
     /* -------- pie -------- */
     function pintarPie() {
       var v = estado.vista, izq = [], der = [];
-      if (App.nativo.hay && v && v.ruta) izq.push(h('button.btn', { onclick: function () { App.nativo.abrir(v.ruta); } }, App.icono('abrir'), 'Abrir con otra app'));
+      if (App.nativo.disco && v && v.ruta) izq.push(h('button.btn', { onclick: function () { App.nativo.abrir(v.ruta); } }, App.icono('abrir'), 'Abrir con otra app'));
       if (estado.retoques && puedeRetocar) izq.push(h('button.btn.fantasma', { title: 'Vuelve el archivo a como estaba antes del último retoque', onclick: deshacer }, 'Deshacer retoque'));
       der.push(App.boton.cerrar(hj));
       if (puedeCambiar) {

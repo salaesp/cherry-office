@@ -8,7 +8,7 @@
      dónde arranca */
   App.elegirCarpeta = function (titulo, op) {
     op = op || {};
-    if (App.nativo.hay) {
+    if (App.nativo.disco) {
       return App.nativo.elegirCarpeta(titulo, op.inicio || null, !!op.crear).then(function (r) { return r === undefined ? explorador(titulo, op) : r; });
     }
     return explorador(titulo, op);
@@ -16,7 +16,7 @@
 
   /* un .zip (oficina exportada): panel de macOS en la app, explorador propio en el navegador */
   App.elegirZip = function (titulo) {
-    if (App.nativo.hay) {
+    if (App.nativo.disco) {
       return App.nativo.elegirArchivo(titulo).then(function (r) { return r === undefined ? explorador(titulo, { zip: true }) : r; });
     }
     return explorador(titulo, { zip: true });
@@ -31,7 +31,7 @@
 
   /* un archivo de mudanza (.oficina-mudanza) */
   App.elegirMudanza = function (titulo) {
-    if (App.nativo.hay) {
+    if (App.nativo.disco) {
       return App.nativo.elegirArchivo(titulo, 'mudanza').then(function (r) { return r === undefined ? explorador(titulo, { zip: true, mudanza: true }) : r; });
     }
     return explorador(titulo, { zip: true, mudanza: true });
@@ -113,7 +113,7 @@
         return [h('span.miga-sep', { 'aria-hidden': 'true' }, '›'),
           ultima ? h('span.miga.actual', { 'aria-current': 'page' }, p) : h('button.miga', { type: 'button', onclick: function () { App.Carpeta.abrir(partes.slice(0, i + 1).join('/')); } }, p)];
       })) : null;
-    var mostrar = App.nativo.hay ? h('button.btn.chico', { type: 'button', onclick: function () { App.nativo.revelar(E.carpeta.replace(/\/$/, '') + (rutaActual ? '/' + rutaActual : '')); } },
+    var mostrar = App.nativo.disco ? h('button.btn.chico', { type: 'button', onclick: function () { App.nativo.revelar(E.carpeta.replace(/\/$/, '') + (rutaActual ? '/' + rutaActual : '')); } },
       App.icono('abrir'), 'Mostrar ' + App.nativo.enExplorador) : null;
     var cab = App.cabPanel({ icono: 'carpeta', titulo: partes.length ? partes[partes.length - 1] : 'Carpeta de la oficina', sub: partes.length ? null : E.oficina.nombre,
       acciones: mostrar ? [mostrar] : null,

@@ -58,13 +58,16 @@
     var sinClaude = E.estado && !E.estado.claude && !(E.estado.motor && E.estado.motor.tipo === 'opencode');
     function boton(o, sel) { return h('button.btn' + (sel || ''), { type: 'button', title: o.bajada, onclick: o.accion }, App.icono(o.icono), o.texto); }
     function enlace(o) { return h('button.enlace', { type: 'button', title: o.bajada, onclick: o.accion }, o.texto); }
+    /* abrir, importar, traer una mudanza; conectada a una oficina remota no se importa (docs/plan-oficina-remota.md): el
+       archivo está en esta compu, no en la máquina de la oficina */
+    var otras = ops.slice(2).filter(function (o) { return !(App.nativo.remoto && (o.accion === importarOficina || o.accion === importarMudanza)); });
     App.vaciar(raiz).appendChild(h('div.inicio', h('div.inicio-caja', foto, h('div.inicio-txt',
       h('div.inicio-marca', App.logo(), h('b', 'Oficina')),
       h('div', h('h1', 'Armá tu oficina'), h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: les hablás, les encargás cosas y los juntás a debatir.')),
-      sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code en esta compu. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
+      sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code ' + (App.nativo.remoto ? 'en la máquina de la oficina' : 'en esta compu') + '. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
       App.LoginClaude.falta(E.estado) ? App.LoginClaude.aviso() : null,
       h('div.inicio-acciones', boton(ops[1]), boton(ops[0], '.primario')),
-      h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]), h('span', '·'), enlace(ops[4]))
+      h('div.inicio-otras', otras.map(function (o, i) { return [i ? h('span', '·') : null, enlace(o)]; }))
     ))));
   }
 
@@ -75,7 +78,7 @@
     var duenio = h('input.campo', { placeholder: 'Cómo te llaman los agentes', maxlength: 80, value: App.Yo.nombre() });
     var sec = h('input.campo', { placeholder: 'Por ejemplo, Sofía o Alex', maxlength: 60 });
     var carpeta = null, dondeTxt = h('span');
-    function pintarDonde() { dondeTxt.textContent = carpeta || ('Oficinas / ' + (nombre.value.trim() || '…') + ' (en tu carpeta de usuario)'); }
+    function pintarDonde() { dondeTxt.textContent = carpeta || ('Oficinas / ' + (nombre.value.trim() || '…') + (App.nativo.remoto ? ' (en la máquina de la oficina)' : ' (en tu carpeta de usuario)')); }
     nombre.addEventListener('input', pintarDonde);
     pintarDonde();
     return {
@@ -182,10 +185,11 @@
   /* Borra la oficina: sus chats, reuniones, tareas y el historial del Creador, y su carpeta del disco. Después vuelve a
      la pantalla de inicio, donde se puede empezar otra (es la única forma: hay una sola oficina por app). */
   function borrarOficina() {
+    if (App.nativo.remoto) { App.aviso('La oficina está en otra máquina: desde esta app no se puede borrar.', true); return; }
     var carpeta = E.carpeta, nombre = E.oficina.nombre;
     App.confirmar('¿Borrar «' + nombre + '»?', 'Se borran sus conversaciones, reuniones, tareas y lo que charlaste con el Creador. Su carpeta (' + carpeta + ') se borra del disco de forma permanente: no se puede deshacer. Después podés empezar otra oficina.', 'Borrar oficina', true).then(function (si) {
       if (!si) return;
-      var p = App.nativo.hay ? App.nativo.borrarOficina(carpeta) : api.del('/api/oficina');
+      var p = App.nativo.disco ? App.nativo.borrarOficina(carpeta) : api.del('/api/oficina');
       p.then(function (r) {
         if (r && r.error) throw new Error(r.error);
         App.Agente.cerrar();
@@ -209,9 +213,10 @@
       App.seccion('No lleva', App.caja([
         item(false, 'Conversaciones, entregas por revisar y costos'),
         item(false, 'Carpetas conectadas y la papelera')]), { ayuda: 'Eso queda en esta compu.' }),
-      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
-        filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar el .zip', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); }),
-        h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.')),
+      App.nativo.remoto ? h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo. Al terminar lo bajás a esta compu.')
+        : h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+          filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar el .zip', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); }),
+          h('div.ayuda', 'Lleva todo lo que sabe la oficina: revisá que quieras compartirlo.')),
       err));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Exportar');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
@@ -255,8 +260,15 @@
       h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
         omitidos.length ? h('div.ayuda', omitidos.join(' ')) : null),
       avisosLista(r.avisos)));
-    if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
+    App.add(hj.pie, botonArchivoArmado(r));
     App.add(hj.pie, App.boton.listo(hj));
+  }
+
+  /* El archivo armado (exportar, mudanza): con el disco de la oficina a mano, mostrarlo en Finder; si no (web, app conectada
+     a una oficina remota), bajarlo a esta compu (bajadas.ts). */
+  function botonArchivoArmado(r) {
+    if (App.nativo.disco) return h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador);
+    return r.bajada ? h('button.btn', { onclick: function () { App.bajarArmado(r); } }, App.icono('bajar'), 'Descargar') : null;
   }
 
   function avisosLista(avisos) {
@@ -303,12 +315,12 @@
       h('p.hoja-intro', 'Arma un archivo con la oficina, las conversaciones, el historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
       App.grupoForm([['Contraseña', clave], ['Repetila', repetir]], 'Sin esta contraseña nadie puede abrirlo, ni vos: anotala.'),
       err,
-      h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+      App.nativo.remoto ? null : h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
         filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar la mudanza', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); })),
       App.seccion('No viaja', App.caja([
         item('La sesión de WhatsApp, con sus audios e imágenes'),
         item('Los secretos'),
-        item('La sesión de Instagram')]), { ayuda: 'Están atados a esta compu: en la nueva se vuelven a vincular.' })));
+        item('La sesión de Instagram')]), { ayuda: App.nativo.remoto ? 'Están atados a la máquina de la oficina: en la nueva se vuelven a vincular.' : 'Están atados a esta compu: en la nueva se vuelven a vincular.' })));
     var btn = h('button.btn.primario', { onclick: enviar }, 'Armar mudanza');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(btn));
     function enviar() {
@@ -329,7 +341,7 @@
     App.add(hj.cuerpo, h('div.hoja-bloques',
       h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
         h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».'))));
-    if (App.nativo.hay) App.add(hj.pie, h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador));
+    App.add(hj.pie, botonArchivoArmado(r));
     App.add(hj.pie, App.boton.listo(hj));
   }
 
@@ -643,8 +655,8 @@
     }
     pintarQuien();
     var carpeta = h('div.gf-valor', h('span.gf-ruta', { title: E.carpeta }, E.carpeta),
-      h('button.btn.chico', { onclick: function () { if (App.nativo.hay) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
-        App.nativo.hay ? 'Mostrar' : 'Ver archivos'));
+      h('button.btn.chico', { onclick: function () { if (App.nativo.disco) App.nativo.revelar(E.carpeta); else { if (!hj.enVentana) hj.cerrar(); App.Nav.ir('#/archivos/carpeta'); } } },
+        App.nativo.disco ? 'Mostrar' : 'Ver archivos'));
     /* el molde de Ajustes (App.Ajustes.grupo): cajas de filas «título | control» y la ayuda debajo */
     var A = App.Ajustes;
     App.add(hj.cuerpo,

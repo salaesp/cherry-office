@@ -1510,9 +1510,9 @@
     api.get('/api/biblioteca/entregables', { agente: a.id }).then(function (r) {
       App.vaciar(ent);
       if (r.carpeta) App.add(pie, App.acciones(null, h('button.btn', { title: r.carpeta, onclick: function () {
-        if (App.nativo.hay && App.E.carpeta) App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + '/' + r.carpeta);
+        if (App.nativo.disco && App.E.carpeta) App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + '/' + r.carpeta);
         else App.Nav.ir('#/archivos/carpeta/' + r.carpeta.split('/').map(encodeURIComponent).join('/'));
-      } }, App.icono('carpeta'), App.nativo.hay ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta')));
+      } }, App.icono('carpeta'), App.nativo.disco ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta')));
       if (!r.entregables || !r.entregables.length) { ent.appendChild(App.vacio('carpeta', 'Todavía no guardó archivos', 'Cuando ' + a.nombre + ' guarde trabajos, aparecen acá (' + r.carpeta + ').')); return; }
       ent.appendChild(App.caja(r.entregables.map(function (x) {
         return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0),

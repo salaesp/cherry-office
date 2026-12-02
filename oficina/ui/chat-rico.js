@@ -125,7 +125,7 @@
       App.boton.listo(hj, 'Cerrar')], { mas: [
         { texto: 'Recargar', icono: 'recargar', accion: function () { pintar(); } },
         { texto: 'Copiar', icono: 'copiar', accion: function () { copiar(codigo); } },
-        App.nativo.hay && op.ruta ? { texto: 'Abrir con otra app', icono: 'abrir', accion: function () { App.nativo.abrir(op.ruta); } } : null].filter(Boolean),
+        App.nativo.disco && op.ruta ? { texto: 'Abrir con otra app', icono: 'abrir', accion: function () { App.nativo.abrir(op.ruta); } } : null].filter(Boolean),
       nota: tipo === 'mermaid' ? 'El diagrama se dibuja con mermaid (necesita internet).' : null }));
     pintar();
     return hj;

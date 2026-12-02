@@ -9,9 +9,10 @@ La app de Oficina en Mac y Windows: una carcasa Electron alrededor del backend T
 - `src/actualizaciones.ts`, `src/actualizaciones-mac.ts`: actualizaciones automáticas (ver el README de la raíz).
 - `src/abrir.ts`, `src/estaticos.ts`: qué se puede abrir y qué se sirve (listas blancas).
 - `src/onboarding.html`: la pantalla de «Falta Claude Code» / «Iniciá sesión».
-- `src/remoto.ts`, `src/enlace.ts`, `src/conectar.html`: el modo conectado a una oficina remota (docs/plan-oficina-remota.md):
+- `src/remoto.ts`, `src/enlace.ts`, `src/conectar.html`, `src/avisos-remotos.ts`: el modo conectado a una oficina remota (docs/plan-oficina-remota.md):
   la primera vez se elige «Usar en esta compu» o «Conectarme a una oficina»; en remoto no se crea el backend local y
-  `/api/*` se reenvía con el token del dispositivo (cifrado con `safeStorage`). Se cambia desde el menú de la app.
+  `/api/*` se reenvía con el token del dispositivo (cifrado con `safeStorage`); los avisos llegan como en la app de Android
+  (`/api/push/nativo/esperar`). Se cambia desde el menú de la app.
 - `scripts/build.mjs`: esbuild a `dist/` (el backend va adentro); con `--recursos` arma `build/recursos/oficina`.
 
 ```bash

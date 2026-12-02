@@ -322,9 +322,9 @@
 
     if (r.estado === 'cerrada') {
       /* «Ver acta» y «Llamar a otra reunión» a la vista; abrir el archivo de salida, en «⋯» */
-      var salidaR = r.salidaRuta && App.nativo.hay ? { texto: 'Abrir archivo de salida', icono: 'abrir', accion: function () { App.nativo.abrir(r.salidaRuta); } } : null;
+      var salidaR = r.salidaRuta && App.nativo.disco ? { texto: 'Abrir archivo de salida', icono: 'abrir', accion: function () { App.nativo.abrir(r.salidaRuta); } } : null;
       App.add(pie, App.acciones(null, [
-        r.acta && (App.nativo.hay || App.esMarkdown(r.acta)) ? h('button.btn', { onclick: function () { if (App.esMarkdown(r.acta)) App.abrirMarkdownOficina(r.acta); else App.nativo.abrir(r.actaRuta); } }, 'Ver acta') : null,
+        r.acta && (App.nativo.disco || App.esMarkdown(r.acta)) ? h('button.btn', { onclick: function () { if (App.esMarkdown(r.acta)) App.abrirMarkdownOficina(r.acta); else App.nativo.abrir(r.actaRuta); } }, 'Ver acta') : null,
         h('button.btn.primario', { onclick: function () { nueva(); } }, 'Llamar a otra reunión')].filter(Boolean), salidaR ? { mas: [salidaR] } : null));
     } else {
       /* chat: lo que escribís lo toman los turnos que siguen; si no queda ninguna ronda, arranca (o se suma) una más */

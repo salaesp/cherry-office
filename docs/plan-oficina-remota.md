@@ -1,6 +1,6 @@
 # Plan: la app de escritorio conectada a una oficina remota
 
-Estado (2026-12-02): **etapa 1 hecha** (conexión). Faltan las etapas 2 (front sin disco local) y 3 (avisos y bandeja).
+Estado (2026-12-02): **etapas 1, 2 y 3 hechas** (conexión, front sin disco local, avisos y bandeja). Queda la 4, opcional.
 
 Idea: que la app de Mac/Windows, en vez de correr el backend adentro, use una oficina que corre en otra máquina (Docker,
 otra compu) por Tailscale (`https://<máquina>.<red>.ts.net`), con un dispositivo emparejado.
@@ -126,7 +126,16 @@ Hoy `App.nativo.hay` (`oficina/ui/base.js:39-41`) es la única bandera y decide 
      oficina revoca a la app, vuelve sola a la pantalla de vincular.
    - Front: `App.nativo.remoto`; Ajustes › Dispositivos en vez de Celular; el login web de Claude se ve en remoto.
    - Probado de punta a punta con la app real (Electron + Playwright) contra una oficina protegida.
-2. **Front sin disco local**: con `App.nativo.remoto`, abrir/revelar → descargar; explorador web de carpetas; exportar con
-   bajada; ocultar importar y borrar (decidido); textos «en Finder» / «atado a esta compu».
-3. **Avisos y bandeja**: long-poll de avisos con acciones, bandeja e insignia tolerantes a la oficina caída.
+2. **Front sin disco local** — *hecha*. `App.nativo.disco` (app local) separa lo que toca el disco: sin disco (web y app
+   remota) abrir/mostrar en Finder cae en lo de la web (bajar el archivo, «Ver archivos»), elegir carpeta usa el explorador
+   de la oficina (`/api/fs/carpetas`). Exportar la oficina y la mudanza devuelven `bajada` y el archivo se baja por partes
+   con `GET /api/bajadas/:id` (`backend/src/bajadas.ts`, `App.bajarArmado`; también sirve en la versión web). En remoto no
+   se elige dónde guardarlo en el servidor, no se ofrece importar (oficina ni mudanza) ni borrar, y los textos dicen «la
+   máquina de la oficina».
+3. **Avisos y bandeja** — *hecha*. `desktop/src/avisos-remotos.ts`: la app se anota como `nativo:<id>` y espera con
+   `GET /api/push/nativo/esperar`, como la de Android; cada aviso es una notificación del sistema que al tocarla abre la
+   parte de la interfaz que dice su `url`, y en Mac lleva los botones del aviso (`POST /api/push/accion`). La primera
+   consulta vuelve enseguida y no muestra lo viejo; si la oficina la olvida se anota de nuevo; sin red reintenta con
+   pausas crecientes; al desconectarse se desanota. La bandeja y la insignia ya andaban por la API (si la oficina no
+   responde, la bandeja queda con lo básico).
 4. (Opcional) Mostrar «este dispositivo» y los demás conectados.

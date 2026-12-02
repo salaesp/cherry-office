@@ -1,7 +1,8 @@
 // Exportar una oficina a un .zip y volver a importarla (en esta u otra compu) (Paquete.swift). Importar solo se puede en
 // una app sin oficina (hay una sola por app: `Oficinas.exigirSinOficina`).
 //
-//   POST /api/oficina/exportar  {destino?}  → {archivo, nombre, tam, documentos, omitidos:{vinculos, papelera}, avisos}
+//   POST /api/oficina/exportar  {destino?}  → {archivo, nombre, tam, documentos, omitidos:{vinculos, papelera}, avisos, bajada}
+//   (`bajada`: el id para bajarlo desde otra compu por /api/bajadas/:id, bajadas.ts)
 //   POST /api/oficinas/importar {archivo}   → {carpeta, oficina, documentos, reprocesar, avisos}
 //
 // El .zip lleva la carpeta de la oficina (agentes, conocimiento, actas, archivos subidos y entregables) más
@@ -25,6 +26,7 @@ import { Oficinas, type OficinaActiva } from './oficinas.js'
 import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { bajadasDe } from './bajadas.js'
 import { tamTrabajo } from './trabajos.js'
 import { Validar, prefijo } from './validar.js'
 import { ErrorZip, escribirZip, extraerEntrada, leerDirectorio, type EntradaZip, type ParaZip } from './zip.js'
@@ -435,7 +437,8 @@ export class PaqueteRouter implements SubRouter {
       let tam = 0
       try { tam = fs.statSync(zip).size } catch {}
       this.log.info(`oficina exportada documentos=${subidos.length} vinculos=${vinculos} tam=${tam}`)
-      return { archivo: zip, nombre: path.basename(zip), tam, documentos: subidos.length, omitidos: { vinculos, papelera }, avisos }
+      const bajada = bajadasDe(this.s)?.anotar(zip)
+      return { archivo: zip, nombre: path.basename(zip), tam, documentos: subidos.length, omitidos: { vinculos, papelera }, avisos, ...(bajada ? { bajada } : {}) }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }

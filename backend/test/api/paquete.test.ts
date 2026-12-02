@@ -83,7 +83,9 @@ describe('Exportar e importar oficinas', () => {
     const f = await oficinaConTodo()
     const r = await exportar(f)
     expect(r.status, JSON.stringify(r.obj)).toBe(200)
-    expect(claves(r.obj)).toEqual(['archivo', 'avisos', 'documentos', 'nombre', 'omitidos', 'tam'])
+    expect(claves(r.obj)).toEqual(['archivo', 'avisos', 'bajada', 'documentos', 'nombre', 'omitidos', 'tam'])
+    // para bajarlo desde otra compu (bajadas.ts): un id, no la ruta
+    expect(str(r.obj.bajada)).toMatch(/^[A-Za-z0-9_-]{8,40}$/)
     const zip = str(r.obj.archivo)
     expect(zip).toBe(ruta(f.sb.root, 'exportados/Taller.oficina.zip'))
     expect(r.obj.nombre).toBe('Taller.oficina.zip')

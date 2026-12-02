@@ -270,7 +270,7 @@
     }
 
     /* pie: importar y listo a la vista; mostrar la carpeta y borrar todo en «⋯» */
-    var masPie = [App.nativo && App.nativo.hay && App.nativo.revelar ? { texto: 'Mostrar la carpeta', icono: 'carpeta', accion: function () {
+    var masPie = [App.nativo && App.nativo.disco && App.nativo.revelar ? { texto: 'Mostrar la carpeta', icono: 'carpeta', accion: function () {
       api().post(base + '/carpeta', {}).then(function (r) { App.nativo.revelar(r.ruta); }).catch(App.fallo);
     } } : null, '-', { texto: 'Borrar la memoria', icono: 'papelera', peligro: true, accion: function () { borrarTodo(cargar); } }].filter(Boolean);
     App.add(hj.pie, App.acciones([], [h('button.btn', { type: 'button', onclick: function () { importar(cargar, hj); } }, 'Importar notas…'), App.boton.listo(hj)], { mas: masPie }));

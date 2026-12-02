@@ -310,7 +310,7 @@ App.Entregables = (function () {
 
   /* la carpeta de los archivos de una entrega: en la app, el Finder; en el navegador, Archivos › Carpeta de la oficina ahí */
   function mostrarCarpeta(rel) {
-    if (App.nativo.hay && App.E.carpeta) { App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + (rel ? '/' + rel : '')); return; }
+    if (App.nativo.disco && App.E.carpeta) { App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + (rel ? '/' + rel : '')); return; }
     App.Nav.ir('#/archivos/carpeta' + (rel ? '/' + rel.split('/').map(encodeURIComponent).join('/') : ''));
   }
 
@@ -474,7 +474,7 @@ App.Entregables = (function () {
     if (extra.propuesta) it.push({ texto: 'Ver la propuesta', icono: 'chispa', accion: function () { verEntrega(extra.propuesta); } });
     if (e.archivos && e.archivos.length) {
       var carpeta = e.archivos[0].split('/').slice(0, -1).join('/');
-      it.push({ texto: App.nativo.hay ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta', icono: 'carpeta', accion: function () { mostrarCarpeta(carpeta); } });
+      it.push({ texto: App.nativo.disco ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta', icono: 'carpeta', accion: function () { mostrarCarpeta(carpeta); } });
     }
     var ac = extra.accion, libre = !e.enCambios && !(ac && (ac.estado === 'pendiente' || ac.estado === 'ejecutando'));
     if (e.estado === 'sin_revisar' && libre && guardables(e).length) {

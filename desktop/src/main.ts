@@ -23,6 +23,7 @@ import { archivo, mime, raices } from './estaticos.js'
 import { hostWhatsApp } from './whatsapp.js'
 import { hostSecretos } from './secretos.js'
 import { leerEnlace } from './enlace.js'
+import { AvisosRemotos, type AvisoRemoto } from './avisos-remotos.js'
 import { borrarToken, guardarModo, leerModo, leerToken, OficinaRemota, vincular, type Modo, type Problema } from './remoto.js'
 import onboardingHTML from './onboarding.html'
 import conectarHTML from './conectar.html'
@@ -51,6 +52,8 @@ let remota: OficinaRemota | undefined
 let modo: Modo = 'local'
 /** Lo guardado del modo remoto (la dirección y el id del dispositivo, aunque falte el token). */
 let guardadoRemoto: { url?: string; dispositivo?: string } = {}
+/** Los avisos de la oficina remota (en local salen de `backend.avisos`). */
+let avisosRemotos: AvisosRemotos | undefined
 /** Por qué no se puede usar la oficina remota (lo muestra __conectar.html). */
 let problema: { problema: Problema; detalle?: string } | undefined
 let ventana: BrowserWindow | undefined
@@ -136,6 +139,7 @@ async function arrancar() {
     if (saliendo) return
     e.preventDefault()
     saliendo = true
+    avisosRemotos?.parar()
     void Promise.resolve(celular?.cerrar()).catch(() => {}).then(() => backend?.shutdown()).finally(() => {
       // con una actualización bajada, electron-updater lanza el instalador y cierra la app; por las dudas, salida forzada
       if (actualizaciones.instalarAlSalir()) setTimeout(() => app.exit(0), 5_000)
@@ -176,6 +180,7 @@ function reiniciar() {
 
 /** La oficina remota respondió que esta app ya no está vinculada (la revocaron): se vuelve a la pantalla de vincular. */
 function perdioVinculo() {
+  avisosRemotos?.parar()
   if (!ventana || !ventana.webContents.getURL().startsWith(ORIGEN + '/index.html')) return
   problema = { problema: 'sin-vinculo' }
   void ventana.loadURL(`${ORIGEN}/__conectar.html`)
@@ -244,6 +249,8 @@ async function paginaInicial(): Promise<string> {
     if ('problema' in r) { problema = r; return '__conectar.html' }
     // la sesión de Claude es la de la oficina: si falta, la interfaz ofrece iniciarla desde la web (login-claude.js, Docker)
     problema = undefined
+    avisosRemotos ??= new AvisosRemotos(app.getPath('userData'), remota, notificarRemoto)
+    avisosRemotos.iniciar()
     return 'index.html'
   }
   const e = await api('/api/estado')
@@ -463,6 +470,32 @@ function notificar({ aviso, nombre }: { aviso: Aviso; nombre: string }) {
   if (esWindows) ventana?.flashFrame(true)
 }
 
+/** Un aviso de la oficina remota (avisos-remotos.ts), armado allá: título, texto, a dónde lleva y, en Mac, sus botones. */
+function notificarRemoto(a: AvisoRemoto) {
+  void refrescarBandeja?.()
+  if (ventana?.isVisible() && ventana.isFocused()) return
+  if (!Notification.isSupported()) return
+  // los botones van solo en Mac (en Windows harían falta plantillas de toast) y solo los que no piden escribir
+  const botones = esMac ? (a.botones ?? []).filter((b) => !b.escribir).slice(0, 3) : []
+  const n = new Notification({
+    title: a.titulo || 'Oficina', body: [a.texto, a.detalle].filter(Boolean).join('\n'), icon: esWindows ? icono() : undefined,
+    ...(botones.length ? { actions: botones.map((b) => ({ type: 'button' as const, text: b.titulo })) } : {}),
+  })
+  n.on('click', () => {
+    mostrar()
+    // la url viene armada para la web (`/?movil=1#/bandeja/hoy`): adentro de la app alcanza con la parte de después del #
+    const i = (a.url ?? '').indexOf('#')
+    const hash = i >= 0 ? a.url!.slice(i) : ''
+    if (/^#\/[\w\-./%]*$/.test(hash)) ejecutarEnPagina(`location.hash = ${JSON.stringify(hash)}`)
+  })
+  n.on('action', (_e, indice) => {
+    const b = botones[indice]
+    if (b && a.tag) void avisosRemotos?.accion(a.tag, b.id).then(() => refrescarBandeja?.())
+  })
+  n.show()
+  if (esWindows) ventana?.flashFrame(true)
+}
+
 // MARK: - menú, bandeja
 
 function icono(tam?: number): Electron.NativeImage {
@@ -493,6 +526,7 @@ async function cambiarConexion() {
     })
     if (r.response !== 0) return
     // el acceso de esta app en la oficina: que no quede vivo si ya no se usa (si no llega, se puede revocar desde la oficina)
+    await avisosRemotos?.borrar()
     if (remota && guardadoRemoto.dispositivo) await remota.pedir('DELETE', `/api/dispositivos/${encodeURIComponent(guardadoRemoto.dispositivo)}`).catch(() => {})
     borrarToken(carpeta)
   } else {

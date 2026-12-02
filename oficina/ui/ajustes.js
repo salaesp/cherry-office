@@ -914,7 +914,7 @@ App.Ajustes = (function () {
         estado: c.existe === false ? estadoConexion('error', 'No se encuentra') : null,
         alTocar: function () { elegirQuien(c); },
         mas: [{ texto: 'Quién trabaja ahí', icono: 'personas', accion: function () { elegirQuien(c); } },
-          App.nativo.hay ? { texto: 'Mostrar ' + App.nativo.enExplorador, icono: 'abrir', accion: function () { App.nativo.revelar(c.ruta); } } : null,
+          App.nativo.disco ? { texto: 'Mostrar ' + App.nativo.enExplorador, icono: 'abrir', accion: function () { App.nativo.revelar(c.ruta); } } : null,
           '-', { texto: 'Quitar', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }].filter(Boolean) });
     }
     function pintar() {
@@ -938,7 +938,8 @@ App.Ajustes = (function () {
     App.add(hj.cuerpo,
       grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartir esta oficina.', 'Exportar…', function () { App.exportarOficina(); }),
         fila('Mudanza a otra compu', 'La oficina, sus conversaciones y tus ajustes, con contraseña.', 'Armar…', function () { App.exportarMudanza(); })]),
-      grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer. La app tiene una sola oficina: para empezar otra, primero borrá esta.'));
+      // conectada a una oficina remota no se borra desde acá (docs/plan-oficina-remota.md)
+      App.nativo.remoto ? null : grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer. La app tiene una sola oficina: para empezar otra, primero borrá esta.'));
   }
 
   /* Sección «Actualizar» (solo la versión web, GET/POST /api/actualizacion): trae lo último de la rama del clon

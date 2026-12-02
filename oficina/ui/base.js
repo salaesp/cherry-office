@@ -42,6 +42,9 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     hay: !!puente,
     /* la app de escritorio conectada a una oficina remota (docs/plan-oficina-remota.md): el disco de la oficina no es el de esta compu */
     remoto: !!(puente && window.oficinaApp && window.oficinaApp.remoto),
+    /* el disco de la oficina es el de esta compu (app local): se puede abrir, mostrar en Finder y elegir carpetas con el
+       diálogo del sistema. Sin disco (web, app remota) va lo de la web: bajar, el explorador de la oficina. */
+    disco: !!puente && !(window.oficinaApp && window.oficinaApp.remoto),
     /* «en Finder» (Mac) o «en el Explorador» (Windows) */
     enExplorador: plataforma === 'win32' ? 'en el Explorador' : plataforma === 'darwin' ? 'en Finder' : 'en la carpeta',
     /* abre un archivo o carpeta con la app predeterminada del sistema (solo rutas dentro de la oficina o vínculos) */
@@ -1464,6 +1467,25 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return arr;
   }
+  /* lo que la oficina armó en su disco (exportar, mudanza), por partes desde /api/bajadas/:id (bajadas.ts) */
+  App.bajarArmado = function (r) {
+    if (!r || !r.bajada) { App.aviso('No se pudo bajar el archivo.', true); return Promise.resolve(); }
+    var partes = [], txt = h('span', ' Bajando «' + (r.nombre || 'archivo') + '»…');
+    var espera = h('div.tostadas', h('div.tostada', h('span.giro'), txt));
+    document.body.appendChild(espera);
+    function parte(desde) {
+      return App.api.get('/api/bajadas/' + encodeURIComponent(r.bajada), { desde: desde || undefined }).then(function (p) {
+        partes.push(bytesDe(p.base64));
+        if (p.tam) txt.textContent = ' Bajando «' + p.nombre + '»… ' + Math.round(Math.min(1, (p.desde + partes[partes.length - 1].length) / p.tam) * 100) + ' %';
+        if (p.fin) return p.nombre;
+        return parte(p.desde + partes[partes.length - 1].length);
+      });
+    }
+    return parte(0).then(function (nombre) {
+      espera.remove();
+      bajarBlob(new Blob(partes, { type: 'application/octet-stream' }), nombre || r.nombre);
+    }).catch(function (e) { espera.remove(); App.fallo(e); });
+  };
   App.bajarContenido = function (c) {
     bajarBlob(new Blob([bytesDe(c.base64)], { type: c.mime || 'application/octet-stream' }), c.nombre);
   };
@@ -1504,7 +1526,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
         App.copiarTexto(op.texto || '');
       } }, 'Copiar'),
       App.botonDescargar({ nombre: op.nombre || op.titulo, rel: op.rel, texto: op.texto, truncado: op.truncado, mime: md ? 'text/markdown' : null }),
-      App.nativo.hay && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
+      App.nativo.disco && op.ruta ? h('button.btn', { onclick: function () { App.nativo.abrir(op.ruta); } }, App.icono('abrir'), 'Abrir con otra app') : null,
       App.boton.listo(hj, 'Cerrar'));
     pintar();
     return hj;
@@ -1550,7 +1572,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       var tx = textoDe(c);
       if (tx !== null) { App.verDocumento({ nombre: nombre, texto: tx, ruta: c.ruta, rel: c.rel, truncado: c.truncado, markdown: false }); return; }
     }
-    if (App.nativo.hay && c.ruta) { App.nativo.abrir(c.ruta); return; }
+    if (App.nativo.disco && c.ruta) { App.nativo.abrir(c.ruta); return; }
     // desde el navegador (puede ser otra compu): lo que la app no muestra se baja entero si está en la oficina
     if (!c.base64 && c.rel) { App.descargar({ nombre: nombre, rel: c.rel }); return; }
     if (!c.base64 && c.sinVista) { App.aviso('La app no sabe mostrar este tipo de archivo. Está en: ' + (c.ruta || ''), true); return; }
