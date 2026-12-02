@@ -34,7 +34,8 @@
   }
 
   /* ---------------- inicio ---------------- */
-  /* Las mismas opciones (crear, armar charlando, abrir, importar, traer de otra compu), con los mismos textos e íconos, en la pantalla de inicio, en el menú de la oficina y en ⌘K. */
+  /* Cómo empezar la oficina (crear, armar charlando, abrir, importar, traer de otra compu): solo en la pantalla de inicio.
+     Hay una sola oficina por app; para empezar otra, primero se borra la que hay (Ajustes › General). */
   function opcionesOficina() {
     return [
       { icono: 'edificio', texto: 'Crear una oficina', bajada: 'Ponele nombre y elegí los departamentos.', accion: crearOficina },
@@ -45,13 +46,13 @@
     ];
   }
 
-  /* La primera impresión de la app, con poco a la vista: qué es (una línea), las oficinas recientes si hay, y dos botones
-     para empezar (crear, el principal; armarla charlando). Abrir una carpeta o importar un .zip van debajo, como enlaces.
-     Lo que explica cada opción va en su `title` (y en el menú de la oficina y ⌘K, con las mismas palabras). */
+  /* La primera impresión de la app (o lo que queda después de borrar la oficina), con poco a la vista: qué es (una
+     línea) y dos botones para empezar (crear, el principal; armarla charlando). Abrir una carpeta, importar un .zip o
+     traer una mudanza van debajo, como enlaces. Lo que explica cada opción va en su `title`. */
   function inicio() {
     App.Oficina.finReunion && E.oficina && App.Oficina.finReunion();
     E.oficina = null; E.carpeta = null;
-    var ops = opcionesOficina(), recientes = h('div.inicio-recientes');
+    var ops = opcionesOficina();
     var foto = h('div.inicio-foto');
     ['ana', 'tomi', 'sol', 'leo'].forEach(function (s) { foto.appendChild(App.retratoImg({ id: s, avatar: { semilla: s } }, 'inicio-cara', 320)); });
     var sinClaude = E.estado && !E.estado.claude && !(E.estado.motor && E.estado.motor.tipo === 'opencode');
@@ -62,16 +63,9 @@
       h('div', h('h1', 'Armá tu oficina'), h('p.bajada', 'Un equipo de agentes de IA que trabaja para vos: les hablás, les encargás cosas y los juntás a debatir.')),
       sinClaude ? App.avisoCaja('aviso', 'No encontré Claude Code en esta compu. Podés armar la oficina, pero los agentes no van a responder hasta instalarlo.') : null,
       App.LoginClaude.falta(E.estado) ? App.LoginClaude.aviso() : null,
-      recientes,
       h('div.inicio-acciones', boton(ops[1]), boton(ops[0], '.primario')),
       h('div.inicio-otras', enlace(ops[2]), h('span', '·'), enlace(ops[3]), h('span', '·'), enlace(ops[4]))
     ))));
-    api.get('/api/oficinas').then(function (r) {
-      if (!r.oficinas || !r.oficinas.length) return;
-      recientes.appendChild(App.seccion('Recientes', App.caja(r.oficinas.map(function (o) {
-        return App.fila({ marca: 'edificio', titulo: o.nombre, sub: App.humano.ruta(o.carpeta).completa, title: o.carpeta, alTocar: function () { abrirCarpeta(o.carpeta); } });
-      }))));
-    }).catch(function () {});
   }
 
   /* Campos comunes a «Crear una oficina» y «Armar una oficina charlando»: nombre, tu nombre, tu secretaría y dónde se
@@ -185,11 +179,11 @@
     api.post('/api/oficinas/abrir', { carpeta: c }).then(function (r) { montar(r.carpeta, r.oficina); }).catch(App.fallo);
   }
   /* ---------------- exportar e importar ---------------- */
-  /* Borra la oficina abierta: sus chats, reuniones, tareas y el historial del Creador. En la app la carpeta va a la
-     papelera (se puede recuperar); en el navegador queda donde está. Después vuelve a la pantalla de inicio. */
+  /* Borra la oficina: sus chats, reuniones, tareas y el historial del Creador, y su carpeta del disco. Después vuelve a
+     la pantalla de inicio, donde se puede empezar otra (es la única forma: hay una sola oficina por app). */
   function borrarOficina() {
     var carpeta = E.carpeta, nombre = E.oficina.nombre;
-    App.confirmar('¿Borrar «' + nombre + '»?', 'Se borran sus conversaciones, reuniones, tareas y lo que charlaste con el Creador. Su carpeta (' + carpeta + ') se borra del disco de forma permanente: no se puede deshacer.', 'Borrar oficina', true).then(function (si) {
+    App.confirmar('¿Borrar «' + nombre + '»?', 'Se borran sus conversaciones, reuniones, tareas y lo que charlaste con el Creador. Su carpeta (' + carpeta + ') se borra del disco de forma permanente: no se puede deshacer. Después podés empezar otra oficina.', 'Borrar oficina', true).then(function (si) {
       if (!si) return;
       var p = App.nativo.hay ? App.nativo.borrarOficina(carpeta) : api.del('/api/oficina');
       p.then(function (r) {
@@ -283,7 +277,7 @@
     /* lo que no viaja, como el «No lleva» de Exportar: una caja con filas y una cruz de marca */
     function item(texto) { return App.fila({ marca: 'cerrar', titulo: texto, cmp: true, title: texto }); }
     App.add(hj.cuerpo, h('div.hoja-bloques',
-      h('p.hoja-intro', 'Arma un archivo con todas tus oficinas, conversaciones, historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
+      h('p.hoja-intro', 'Arma un archivo con la oficina, las conversaciones, el historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
       App.grupoForm([['Contraseña', clave], ['Repetila', repetir]], 'Sin esta contraseña nadie puede abrirlo, ni vos: anotala.'),
       err,
       h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
@@ -305,10 +299,10 @@
     }
   }
 
-  /* el archivo armado en una fila (como «Oficina exportada»): nombre y, en la bajada, el tamaño y cuántas oficinas lleva */
+  /* el archivo armado en una fila (como «Oficina exportada»): nombre y, en la bajada, el tamaño */
   function listaMudanza(r) {
     var hj = App.hoja({ titulo: 'Mudanza lista', ancho: 520 });
-    var detalle = App.tam(r.tam || 0) + ' · ' + App.plural((r.oficinas || []).length, 'oficina', 'oficinas');
+    var detalle = App.tam(r.tam || 0);
     App.add(hj.cuerpo, h('div.hoja-bloques',
       h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
         h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».'))));
@@ -338,9 +332,9 @@
         api.post('/api/mudanza/importar', { archivo: archivo, clave: clave.value }).then(function (r) {
           hj.cerrar();
           var hl = App.hoja({ titulo: 'Mudanza terminada', ancho: 520 });
-          var n = (r.oficinas || []).length;
+          var nombre = r.oficina && r.oficina.nombre;
           App.add(hl.cuerpo, h('div.hoja-bloques',
-            h('p.hoja-intro', (n === 1 ? 'Llegó 1 oficina' : 'Llegaron ' + n + ' oficinas') + ', con sus conversaciones e historial.'),
+            h('p.hoja-intro', (nombre ? 'Llegó «' + nombre + '»' : 'Llegó la oficina') + ', con sus conversaciones e historial.'),
             avisosLista(r.avisos)));
           App.add(hl.pie, App.boton.listo(hl, 'Listo', function () { location.reload(); }));
         }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Traer todo'; });
@@ -349,10 +343,8 @@
   }
   App.exportarMudanza = exportarMudanza;
   App.exportarOficina = exportarOficina;
-  App.opcionesOficina = opcionesOficina;
   App.editarOficina = editarOficina;
   App.borrarOficina = function () { borrarOficina(); };
-  App.menuOficina = function (ancla) { menuOficina(ancla); };
 
   /* ---------------- selector de color ---------------- */
   function elegirColor(ancla, actual, alElegir) {
@@ -468,7 +460,7 @@
       new MutationObserver(refrescarRuta).observe(dom.lista, { childList: true, subtree: true, characterData: true });
       new MutationObserver(refrescarRuta).observe(dom.derecho, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-modo'] });
       var riel = App.Nav.riel({
-        menuOficina: menuOficina, menuNuevo: menuNuevo,
+        menuNuevo: menuNuevo,
         insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
@@ -597,21 +589,6 @@
   }
   App.marcarEstados = marcarEstados;
 
-  /* ---------------- menú de la oficina ---------------- */
-  function menuOficina(ancla) {
-    api.get('/api/oficinas').then(function (r) { return r.oficinas || []; }).catch(function () { return []; }).then(function (lista) {
-      var items = [{ titulo: 'Oficinas' }];
-      lista.forEach(function (o) {
-        items.push({ texto: o.nombre, icono: 'edificio', nota: o.carpeta === E.carpeta ? 'actual' : '', accion: function () { if (o.carpeta !== E.carpeta) { App.Agente.cerrar(); abrirCarpeta(o.carpeta); } } });
-      });
-      /* crear, armar charlando, abrir o importar: las mismas opciones que la pantalla de inicio, sin hoja intermedia */
-      items.push('-');
-      opcionesOficina().forEach(function (o) { items.push({ texto: o.texto, icono: o.icono, accion: o.accion }); });
-      /* Ajustes no va acá: tiene su lugar fijo abajo en el riel */
-      App.menu(ancla, items);
-    });
-  }
-
   /* Ajustes › General (nombre, quién dirige y carpeta), como en Ajustes del Sistema: filas agrupadas (etiqueta a la
      izquierda, valor a la derecha) y el nombre se guarda solo al terminar de escribir, con «Deshacer». */
   function editarOficina(crear) {
@@ -647,7 +624,7 @@
     /* el molde de Ajustes (App.Ajustes.grupo): cajas de filas «título | control» y la ayuda debajo */
     var A = App.Ajustes;
     App.add(hj.cuerpo,
-      A.grupo(null, [App.ajuste('Nombre', null, n), App.ajuste('Quién la dirige', null, quien)], 'Cada oficina tiene su propio director.'),
+      A.grupo(null, [App.ajuste('Nombre', null, n), App.ajuste('Quién la dirige', null, quien)], 'Es el nombre con el que te llaman los agentes.'),
       A.grupo(null, [App.ajuste('Carpeta', null, carpeta)], 'Ahí quedan los agentes, su conocimiento, las actas y los archivos.'), err);
     if (!hj.enVentana) hj.pie.appendChild(App.boton.listo(hj, 'Listo', function () { guardarNombre().then(function () { if (!err.textContent) hj.cerrar(); }); }));
   }

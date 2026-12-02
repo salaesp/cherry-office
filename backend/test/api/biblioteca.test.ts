@@ -630,16 +630,9 @@ describe('Biblioteca', () => {
     expect(await buscar(f, 'dolares')).toEqual(['precios'])
   })
 
-  test('búsqueda: separada por oficina y sin lo que está en la papelera', async () => {
+  test('búsqueda: sin lo que está en la papelera', async () => {
     const f = await bib()
     await prepararBusqueda(f)
-    expect(await buscar(f, 'agosto')).toEqual(['precios'])
-    // otra oficina no lo ve
-    await llamar(f.b, 'POST', '/api/oficinas', { body: { nombre: 'Otra' } })
-    expect(await buscar(f, 'agosto')).toEqual([])
-    expect(lista((await f.get('/api/archivos')).obj.archivos)).toEqual([])
-    expect((await f.get('/api/archivos/precios')).status).toBe(404)
-    await llamar(f.b, 'POST', '/api/oficinas/abrir', { body: { carpeta: f.carpeta } })
     expect(await buscar(f, 'agosto')).toEqual(['precios'])
     // papelera
     expect((await f.delete('/api/archivos/precios')).status).toBe(200)

@@ -21,12 +21,13 @@ También se puede usar **OpenCode** con la clave de un proveedor (OpenRouter, Op
 de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](docs/plan-motores.md)).
 
 ## Qué se puede hacer
-- **Oficinas:** cada oficina es una carpeta (por defecto `~/Oficinas/<Nombre>/`) con su `oficina.json`, sus agentes,
-  su conocimiento, sus reuniones y sus archivos. Podés crear una a mano, **armarla charlando con tu secretaría** (le contás
+- **Oficina:** una por app. Es una carpeta (por defecto `~/Oficinas/<Nombre>/`) con su `oficina.json`, sus agentes,
+  su conocimiento, sus reuniones y sus archivos; varias personas pueden entrar a la misma (Dispositivos). Para otra
+  oficina se usa otra instalación (en Docker, otro contenedor del panel). La primera vez podés crearla a mano, **armarla charlando con tu secretaría** (le contás
   cómo trabajás y te propone departamentos, agentes y flujos), abrir una existente o importar un `.zip` exportado. Toda
   oficina nueva viene con secretaría: es a quien le pedís crear cosas (contratar, armar flujos, programar tareas); lo
   propone y vos lo aprobás (`docs/plan-secretaria-creadora.md`).
-- **Quién dirige:** tu nombre y tu apariencia, guardados en cada oficina. Tenés tu despacho en la oficina y una bandeja
+- **Quién dirige:** tu nombre y tu apariencia, guardados en la oficina. Tenés tu despacho en la oficina y una bandeja
   en el escritorio donde los agentes apilan lo que te entregan.
 - **Agentes y departamentos:** cada departamento es una sala del edificio. A los agentes los vestís con el editor de
   apariencia (piel, peinado, ropa, colores y accesorios) y les ajustás modelo, permisos y conectores. Los agentes sin

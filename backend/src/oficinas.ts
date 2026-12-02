@@ -1,5 +1,6 @@
-// La oficina activa, los recientes (`config.json` de la app) y todas las escrituras de `oficina.json` (actor Oficinas
-// de Swift). Todo es sincrónico: con un solo hilo, cada leer-modificar-escribir corre sin intercalaciones, igual que
+// La oficina de la app (`oficina_activa` en `config.json`) y todas las escrituras de `oficina.json` (actor Oficinas
+// de Swift). Hay una sola oficina por app: para tener otra se usa otra instalación (en Docker, otro contenedor del
+// panel); crear, abrir o importar una solo se puede sin oficina (`exigirSinOficina`), por ejemplo después de borrarla. Todo es sincrónico: con un solo hilo, cada leer-modificar-escribir corre sin intercalaciones, igual que
 // en el actor. Si un método necesita esperar algo en el medio (claude), tiene que releer la oficina después.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -27,8 +28,6 @@ export class OficinaActiva {
   /** `{carpeta, nombre}` del contrato de /api/estado. */
   get resumen(): Obj { return { carpeta: this.carpeta, nombre: this.oficina.nombre } }
 }
-
-export type Reciente = { carpeta: string; nombre: string; abierta: number }
 
 /** Quien dirige una oficina (YO): `duenio` + `avatarDuenio` de su oficina.json. */
 export type Perfil = { nombre: string; avatar?: Avatar }
@@ -72,7 +71,6 @@ export class Oficinas {
 
   readonly estadoPath: string
   private activaCarpeta?: string
-  private recientes: Reciente[] = []
   /** Perfil global de versiones anteriores (config.json); solo para migrar la minifig a cada oficina. */
   private perfilViejo: Perfil = { nombre: '' }
   /** Ganchos que borran lo guardado fuera de la carpeta para una ruta (hq.db): al borrar una oficina y al estrenar una
@@ -88,11 +86,6 @@ export class Oficinas {
     if (esObjeto(o)) {
       if (typeof o.oficina_activa === 'string' && o.oficina_activa !== '') this.activaCarpeta = o.oficina_activa
       this.perfilViejo = perfilDesde(o.perfil)
-      for (const r of Array.isArray(o.oficinas_recientes) ? o.oficinas_recientes : []) {
-        if (esObjeto(r) && typeof r.carpeta === 'string' && typeof r.nombre === 'string') {
-          this.recientes.push({ carpeta: r.carpeta, nombre: r.nombre, abierta: typeof r.abierta === 'number' ? r.abierta : 0 })
-        }
-      }
     }
   }
 
@@ -123,16 +116,13 @@ export class Oficinas {
     return a
   }
 
-  /** Recientes cuya carpeta todavía tiene una oficina válida (nombre leído del disco). */
-  listar(): Obj[] {
-    const out: Obj[] = []
-    for (const r of [...this.recientes].sort((a, b) => b.abierta - a.abierta)) {
-      try {
-        const o = OficinaStore.leer(r.carpeta)
-        out.push({ carpeta: r.carpeta, nombre: o.nombre, activa: r.carpeta === this.activaCarpeta })
-      } catch {}
-    }
-    return out
+  /** 409 si la app ya tiene una oficina: una sola por app (crear, abrir o importar otra pide borrar la que hay).
+   *  `salvo`: volver a abrir la misma carpeta no es otra oficina (completa la estructura y migra, como al arrancar). */
+  exigirSinOficina(salvo?: string) {
+    const a = this.activa()
+    if (!a) return
+    if (salvo !== undefined && esRutaAbsoluta(salvo.trim()) && Config.ruta(salvo.trim(), this.config.home) === a.carpeta) return
+    throw new ErrorAPI(409, 'Esta app ya tiene una oficina. Para empezar otra, borrala en Ajustes › General.')
   }
 
   // MARK: perfil (YO)
@@ -203,7 +193,7 @@ export class Oficinas {
     }
     OficinaStore.escribir(of, dir)
     this.olvidarDatos(dir)
-    this.activar(dir, n)
+    this.activar(dir)
     this.log.info(`oficina creada nombre=${largo(n)}c departamentos=${deps.length}`)
     return new OficinaActiva(dir, of)
   }
@@ -230,7 +220,7 @@ export class Oficinas {
     } catch {}
     if (!esDir) throw new ErrorAPI(404, 'No encuentro esa carpeta.')
     const o = this.prepararCarpeta(dir)
-    this.activar(dir, o.nombre)
+    this.activar(dir)
     return new OficinaActiva(dir, o)
   }
 
@@ -264,11 +254,10 @@ export class Oficinas {
     } catch {}
   }
 
-  /** Borra la oficina `dir` de la app: deja de estar activa y en recientes, olvida lo guardado en hq.db y borra la
+  /** Borra la oficina `dir` de la app: deja de estar activa, olvida lo guardado en hq.db y borra la
    *  carpeta del disco (recursivo, permanente: no va a la papelera). */
   borrar(dir: string) {
     if (this.activaCarpeta === dir) this.activaCarpeta = undefined
-    this.recientes = this.recientes.filter((r) => r.carpeta !== dir)
     this.guardarEstado()
     this.olvidarDatos(dir)
     try {
@@ -279,21 +268,9 @@ export class Oficinas {
     this.log.info('oficina borrada')
   }
 
-  /** Deja `dir` como activa y la sube a recientes (máximo 10). Guarda config.json. */
-  activar(dir: string, nombre: string) {
+  /** Deja `dir` como la oficina de la app. Guarda config.json (con las preferencias que ya estén en `config`). */
+  activar(dir: string) {
     this.activaCarpeta = dir
-    this.recientes = this.recientes.filter((r) => r.carpeta !== dir)
-    this.recientes.unshift({ carpeta: dir, nombre, abierta: Date.now() / 1000 })
-    if (this.recientes.length > 10) this.recientes = this.recientes.slice(0, 10)
-    this.guardarEstado()
-  }
-
-  /** Mudanza desde otra compu (mudanza.ts): las oficinas que llegaron van primero en recientes (máximo 10) y se guarda
-   *  config.json, con las preferencias que ya se aplicaron a `config`. */
-  sumarRecientes(llegadas: Reciente[]) {
-    const nuevas = [...llegadas].sort((a, b) => b.abierta - a.abierta)
-    const resto = this.recientes.filter((r) => !nuevas.some((n) => n.carpeta === r.carpeta))
-    this.recientes = [...nuevas, ...resto].slice(0, 10)
     this.guardarEstado()
   }
 
@@ -357,7 +334,7 @@ export class Oficinas {
     if (Object.keys(this.config.modelos).length) o.modelos = { ...this.config.modelos }
     if (Object.keys(this.config.ia).length) o.ia = { ...this.config.ia }
     if (Object.keys(this.config.motor).length) o.motor = { ...this.config.motor }
-    o.oficinas_recientes = this.recientes.map((r) => ({ carpeta: r.carpeta, nombre: r.nombre, abierta: r.abierta }))
+    delete o.oficinas_recientes // de cuando la app tenía varias oficinas
     try {
       fs.mkdirSync(this.config.datosDir, { recursive: true })
       escribirAtomico(jsonSwift(o), this.estadoPath)
@@ -391,7 +368,6 @@ export class Oficinas {
     const o = structuredClone(a.oficina)
     const r = cambio(o)
     OficinaStore.escribir(o, a.carpeta)
-    if (o.nombre !== a.oficina.nombre) this.activar(a.carpeta, o.nombre)
     return [r, new OficinaActiva(a.carpeta, o)]
   }
 

@@ -62,7 +62,7 @@ App.Nav = (function () {
   }
 
   /* ---------------- riel ---------------- */
-  /* `op`: {menuOficina(ancla), menuNuevo(ancla), insignias: {seccion: elemento}, extra: [elementos abajo]} */
+  /* `op`: {menuNuevo(ancla), insignias: {seccion: elemento}, extra: [elementos abajo]} */
   function riel(op) {
     dom.items = {};
     var items = SECCIONES.map(function (s, i) {
@@ -80,7 +80,8 @@ App.Nav = (function () {
     /* en el celular también va al medio, entre Equipo y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
     else { dom.sec = h('div.riel-sec-movil'); items.splice(2, 0, dom.sec); }
     dom.riel = h('nav.riel',
-      h('button.riel-logo', { title: 'Cambiar de oficina', 'data-globo': 'logo', onclick: function (ev) { op.menuOficina(ev.currentTarget); } }, App.logo()),
+      /* hay una sola oficina por app: el logo lleva a su nombre y quién dirige (Ajustes › General) */
+      h('button.riel-logo', { title: 'Nombre y quién dirige', 'data-globo': 'logo', onclick: function () { App.Ajustes.abrir('general'); } }, App.logo()),
       h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),
       h('span.riel-div'),
       items,
@@ -99,7 +100,7 @@ App.Nav = (function () {
       accion: function () { App.Ajustes.abrir('actualizar'); } }, '-'];
   }
   /* «Más» del celular: las secciones que no van en la barra, «Nuevo…» (el mismo menú que el «+» del dock, que sale de
-     App.accionesNuevo), buscar, Ajustes y cambiar de oficina. Es un App.menu: en el celular, la misma hoja de acciones que
+     App.accionesNuevo), buscar y Ajustes. Es un App.menu: en el celular, la misma hoja de acciones que
      cualquier «⋯». El modo celular no tiene buscar (⌘K es de la compu) y agrega los avisos del teléfono (push.js). */
   function menuMas(ancla) {
     var items = itemsVersion().concat(SECCIONES.filter(function (s) { return !s.barra; }).map(function (s) {
@@ -111,7 +112,6 @@ App.Nav = (function () {
     items.push({ texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } });
     if (App.Uso && App.Uso.hay && App.Uso.hay()) items.push({ texto: 'Uso de Claude', icono: 'medidor', accion: function () { App.Uso.abrir(); } });
     if (App.movil && App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push(p); }
-    items.push('-', { texto: 'Cambiar de oficina…', icono: 'edificio', accion: function () { App.menuOficina(ancla); } });
     if (App.movil) items.push({ pie: 'Lo demás, en la compu' });
     App.menu(ancla, items);
   }

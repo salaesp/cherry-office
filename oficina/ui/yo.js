@@ -1,4 +1,4 @@
-/* YO: quien dirige la oficina. Cada oficina tiene el suyo (nombre y apariencia: `duenio` y `avatarDuenio` de
+/* YO: quien dirige la oficina (nombre y apariencia: `duenio` y `avatarDuenio` de
    oficina.json, se cambian con /api/perfil): los agentes te llaman por ese nombre. En la oficina tenés tu despacho de Dirección, con tu bandeja de
    entregas sobre el escritorio; en la lista del equipo, tu fila arriba de todos (app.js filaYo). */
 window.App = window.App || {};

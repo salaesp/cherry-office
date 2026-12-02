@@ -1,5 +1,6 @@
-// Rutas del núcleo para oficinas (Router.despachar de Swift): estado, oficinas, oficina, perfil y la lista de agentes
-// (los departamentos viven en rutas-departamentos.ts). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
+// Rutas del núcleo para oficinas (Router.despachar de Swift): estado, crear o abrir la oficina, oficina, perfil y la
+// lista de agentes (los departamentos viven en rutas-departamentos.ts). Hay una sola oficina por app: crear y abrir
+// responden 409 si ya hay una (`Oficinas.exigirSinOficina`). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
 import { clavesModelo, esConectoresAgentes, esFormatoHora, esMemoriaIA, esModoPermisos, motorPedido, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -95,6 +96,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       })
     }
     const vacia = d.vacia === true
+    oficinas.exigirSinOficina()
     let act = oficinas.crear({ nombre, duenio, carpeta, departamentos: deps, vacia })
     // lo que se arma junto con la oficina (la secretaría, si el pedido trae `secretaria`)
     for (const f of alCrear) act = f(act, d) ?? act
@@ -160,15 +162,13 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       }
       return no405
     }
-    if (seccion === 'oficinas' && n === 2) {
-      if (method === 'GET') return [200, { oficinas: oficinas.listar(), activa: oficinas.activa()?.carpeta ?? null }]
-      if (method === 'POST') return crearOficina(body)
-      return no405
-    }
+    if (seccion === 'oficinas' && n === 2) return method === 'POST' ? crearOficina(body) : no405
     if (seccion === 'oficinas' && n === 3 && a2 === 'abrir') {
       if (method !== 'POST') return no405
       const d = objeto(body)
-      const a = oficinas.abrir(Validar.texto(d.carpeta, 'carpeta', 1024)!)
+      const carpeta = Validar.texto(d.carpeta, 'carpeta', 1024)!
+      oficinas.exigirSinOficina(carpeta)
+      const a = oficinas.abrir(carpeta)
       for (const f of alAbrir) await f(a)
       return [200, sobreOficina(a)]
     }

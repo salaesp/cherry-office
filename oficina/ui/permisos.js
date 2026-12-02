@@ -221,7 +221,7 @@ App.Permisos = (function () {
     }
     elegir = opcionesModo(actual, function (id) { guardarModo(id); });
     App.add(hj.cuerpo,
-      App.seccion('Cuánto te preguntan', h('div.aj-grupo', elegir, notaModo('Vale para todas tus oficinas.'))), err);
+      App.seccion('Cuánto te preguntan', h('div.aj-grupo', elegir, notaModo(null))), err);
     /* por si cambió desde otro lado, se vuelve a leer */
     App.api.get('/api/preferencias').then(function (r) {
       if (r.modo_permisos && r.modo_permisos !== actual) { actual = r.modo_permisos; elegir.poner(actual); }

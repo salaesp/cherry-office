@@ -3,9 +3,13 @@
 //   POST /api/mudanza/exportar {clave, destino?} → {archivo, nombre, tam, oficinas, avisos}
 //   POST /api/mudanza/importar {archivo, clave}  → {oficinas:[{nombre, carpeta}], carpeta?, oficina?, respaldo, avisos}
 //
+// Hay una sola oficina por app: exportar lleva esa (`oficinas` sigue siendo una lista, de un elemento, para que el formato
+// no cambie) e importar solo se puede en una app sin oficina, y trae la que estaba abierta en la otra compu (en una
+// mudanza vieja con varias, la activa o la primera; las demás no se traen y se avisa).
+//
 // A diferencia de «Exportar oficina» (paquete.ts), que sirve para compartir una oficina y deja afuera lo privado, la
 // mudanza es solo para la misma persona y lleva:
-//   - todas las oficinas (las recientes y las de la carpeta de oficinas), enteras;
+//   - la oficina, entera;
 //   - `hq.db` entera: conversaciones, reuniones, entregas, costos, tareas, la secretaría y los chats y mensajes de WhatsApp;
 //   - la memoria de la secretaría (`<datosDir>/secretaria/<id>`);
 //   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor).
@@ -30,7 +34,7 @@ import { dentro, esDirectorio } from './explorador.js'
 import { codificar, esObjeto, type Obj } from './json.js'
 import { jsonSwift } from './json-swift.js'
 import { OficinaStore } from './oficina.js'
-import { Oficinas, type Reciente } from './oficinas.js'
+import { Oficinas } from './oficinas.js'
 import { carpetaDestino, cuerpo, moverCarpeta, nombreInvalido, recorrer, reemplazarEnTextos } from './paquete.js'
 import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
@@ -456,20 +460,6 @@ export class MudanzaRouter implements SubRouter {
     }
   }
 
-  /** Las oficinas de esta instalación: las recientes y las que hay en la carpeta de oficinas (sin repetir). */
-  oficinasParaMudar(cfg: Obj): string[] {
-    const out: string[] = []
-    const sumar = (c: string) => { if (!out.includes(c) && OficinaStore.existe(c)) out.push(c) }
-    if (typeof cfg.oficina_activa === 'string' && cfg.oficina_activa !== '') sumar(cfg.oficina_activa)
-    for (const r of Array.isArray(cfg.oficinas_recientes) ? cfg.oficinas_recientes : []) {
-      if (esObjeto(r) && typeof r.carpeta === 'string') sumar(r.carpeta)
-    }
-    const base = this.s.config.oficinasDir
-    try {
-      for (const n of fs.readdirSync(base).sort()) if (!n.startsWith('.')) sumar(path.join(base, n))
-    } catch {}
-    return out
-  }
 
   /** Carpeta temporal dentro de la carpeta de datos (vedada a los agentes), nunca en el temporal del sistema. */
   private temporal(): string {
@@ -486,8 +476,9 @@ export class MudanzaRouter implements SubRouter {
     if (clave.length > 1024) throw new ErrorAPI(400, 'La contraseña es demasiado larga.')
     const destino = carpetaDestino(this.s.config, Validar.texto(d.destino, 'destino', 1024, false))
     const cfg = this.leerConfig()
-    const carpetas = this.oficinasParaMudar(cfg)
-    if (carpetas.length === 0) throw new ErrorAPI(409, 'No hay oficinas para llevar.')
+    const activa = this.s.oficinas.activa()?.carpeta
+    if (!activa) throw new ErrorAPI(409, 'No hay una oficina para llevar.')
+    const carpetas = [activa]
 
     const prefs: Obj = {}
     for (const k of preferencias) if (cfg[k] !== undefined && cfg[k] !== null) prefs[k] = cfg[k]
@@ -496,14 +487,9 @@ export class MudanzaRouter implements SubRouter {
       try { nombre = OficinaStore.leer(c).nombre } catch {}
       return { id: `o${i + 1}`, carpeta: c, nombre }
     })
-    const recientes = (Array.isArray(cfg.oficinas_recientes) ? cfg.oficinas_recientes : [])
-      .filter((r): r is Obj => esObjeto(r) && typeof r.carpeta === 'string' && carpetas.includes(r.carpeta))
-      .map((r) => ({ carpeta: r.carpeta, nombre: typeof r.nombre === 'string' ? r.nombre : '', abierta: typeof r.abierta === 'number' ? r.abierta : 0 }))
     const man = {
       formato: versionFormato, app: 'oficina', tipo: 'mudanza', version: this.s.config.version, exportada: iso(Date.now() / 1000),
-      origen: { plataforma: process.platform }, oficinas, recientes,
-      activa: typeof cfg.oficina_activa === 'string' && carpetas.includes(cfg.oficina_activa) ? cfg.oficina_activa : null,
-      preferencias: prefs,
+      origen: { plataforma: process.platform }, oficinas, activa, preferencias: prefs,
     }
 
     const fecha = new Date().toISOString().slice(0, 10)
@@ -564,6 +550,7 @@ export class MudanzaRouter implements SubRouter {
     const clave = typeof d.clave === 'string' ? d.clave : ''
     if (clave === '') throw new ErrorAPI(400, 'Falta la contraseña.')
     if (clave.length > 1024) throw new ErrorAPI(400, 'La contraseña es demasiado larga.')
+    this.s.oficinas.exigirSinOficina()
     const archivo = Config.ruta(pedido, this.s.config.home)
     let st: fs.Stats | undefined
     try { st = fs.statSync(archivo) } catch {}
@@ -609,6 +596,9 @@ export class MudanzaRouter implements SubRouter {
     let man: unknown
     try { man = JSON.parse(fs.readFileSync(path.join(tmp, 'mudanza.json'), 'utf8')) } catch {}
     if (!esObjeto(man) || man.tipo !== 'mudanza' || man.formato !== versionFormato || !Array.isArray(man.oficinas)) throw new ErrorAPI(400, 'Ese archivo no es una mudanza de Oficina.')
+    // una sola oficina por app: la que estaba abierta (o la primera, si una mudanza vieja trae varias)
+    const validas = man.oficinas.filter((o): o is Obj => esObjeto(o) && typeof o.id === 'string' && /^o\d{1,4}$/.test(o.id) && typeof o.carpeta === 'string' && o.carpeta !== '')
+    const elegida = validas.find((o) => o.carpeta === man.activa) ?? validas[0]
     const base = path.join(tmp, 'hq.db')
     try {
       const prueba = new SQLiteDB(base, { soloLectura: true })
@@ -630,11 +620,15 @@ export class MudanzaRouter implements SubRouter {
     }
 
     const avisos: string[] = []
+    if (validas.length > 1) {
+      const otras = validas.filter((o) => o !== elegida).map((o) => `«${typeof o.nombre === 'string' ? o.nombre : o.id}»`)
+      avisos.push(`La mudanza trae varias oficinas y esta app tiene una sola: no traje ${otras.join(', ')}.`)
+    }
     const pares: [string, string][] = []
     const llegadas: { nombre: string; carpeta: string; vieja: string }[] = []
     fs.mkdirSync(config.oficinasDir, { recursive: true })
-    for (const o of man.oficinas) {
-      if (!esObjeto(o) || typeof o.id !== 'string' || !/^o\d{1,4}$/.test(o.id) || typeof o.carpeta !== 'string' || o.carpeta === '') continue
+    for (const o of elegida ? [elegida] : []) {
+      if (typeof o.id !== 'string' || typeof o.carpeta !== 'string') continue
       const src = path.join(tmp, 'oficinas', o.id)
       if (!OficinaStore.existe(src)) {
         avisos.push(`No vino la carpeta de «${typeof o.nombre === 'string' ? o.nombre : o.id}».`)
@@ -674,22 +668,15 @@ export class MudanzaRouter implements SubRouter {
       reemplazarBase(store.db, base, pares)
     } catch (e) {
       log.error(`mudanza: no pude cargar la base: ${e instanceof Error ? e.message : e}`)
-      throw new ErrorAPI(500, `Las oficinas quedaron en ${config.oficinasDir}, pero no pude cargar las conversaciones y el historial.`)
+      throw new ErrorAPI(500, `La oficina quedó en ${config.oficinasDir}, pero no pude cargar las conversaciones y el historial.`)
     }
+    // lo que la base trae de las oficinas que no vinieron (mudanza vieja con varias) no le sirve a nadie
+    for (const o of validas) if (o !== elegida && typeof o.carpeta === 'string' && !llegadas.some((x) => x.carpeta === o.carpeta)) ofs.olvidarDatos(o.carpeta)
 
-    // preferencias (solo las de la lista) y recientes
+    // preferencias (solo las de la lista); se guardan en config.json al abrir la oficina
     const prefs: Obj = {}
     if (esObjeto(man.preferencias)) for (const k of preferencias) if (man.preferencias[k] !== undefined) prefs[k] = man.preferencias[k]
     config.aplicar(JSON.stringify(prefs), config.home)
-    const mapa = new Map(llegadas.map((x) => [x.vieja, x]))
-    const rec: Reciente[] = []
-    for (const r of Array.isArray(man.recientes) ? man.recientes : []) {
-      if (!esObjeto(r) || typeof r.carpeta !== 'string') continue
-      const x = mapa.get(r.carpeta)
-      if (x && !rec.some((y) => y.carpeta === x.carpeta)) rec.push({ carpeta: x.carpeta, nombre: x.nombre, abierta: typeof r.abierta === 'number' ? r.abierta : 0 })
-    }
-    for (const x of llegadas) if (!rec.some((y) => y.carpeta === x.carpeta)) rec.push({ carpeta: x.carpeta, nombre: x.nombre, abierta: 0 })
-    ofs.sumarRecientes(rec)
 
     for (const x of llegadas) {
       try {
@@ -700,10 +687,9 @@ export class MudanzaRouter implements SubRouter {
     }
     avisos.push('Volvé a vincular WhatsApp (Ajustes › WhatsApp) y a cargar los secretos: por seguridad no viajan.')
 
-    const vieja = typeof man.activa === 'string' ? mapa.get(man.activa) : undefined
     let abierta: Obj = {}
     try {
-      abierta = sobreOficina(ofs.abrir((vieja ?? llegadas[0]!).carpeta))
+      abierta = sobreOficina(ofs.abrir(llegadas[0]!.carpeta))
     } catch {}
     log.info(`mudanza importada oficinas=${llegadas.length} avisos=${avisos.length}`)
     return { ...abierta, oficinas: llegadas.map((x) => ({ nombre: x.nombre, carpeta: x.carpeta })), respaldo, avisos }

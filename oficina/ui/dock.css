@@ -221,9 +221,6 @@
 .inicio-txt { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .inicio-marca { display: flex; align-items: center; gap: 10px; }
 .inicio-txt .bajada { margin-bottom: 0; }
-.inicio-txt .seccion-ui { margin: 0; }
-.inicio-txt .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
-.inicio-recientes:empty { display: none; }
 .inicio-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .inicio-otras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -8px; font-size: var(--letra-bajada); color: var(--tenue); }
 .inicio-otras .enlace { color: var(--suave); }

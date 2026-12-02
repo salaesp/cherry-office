@@ -767,7 +767,7 @@ describe('Reuniones', () => {
 
   // MARK: aislamiento entre oficinas y listado
 
-  test('listado: más nuevas primero, con la cantidad de turnos; otra oficina no las ve (404) y al volver reaparecen', async () => {
+  test('listado: más nuevas primero, con la cantidad de turnos; la oficina que se crea después de borrar no las ve (404)', async () => {
     const f = await fix([{ id: 'marce', depto: 'redes' }, { id: 'nico', depto: 'ads' }])
     const a = str((await nueva(f, 'primera', ['marce'])).obj.id)
     await aguardar(f, a)
@@ -778,7 +778,8 @@ describe('Reuniones', () => {
     expect(l.map((x) => str(x.id))).toEqual([b, a])
     expect(l.map((x) => x.turnos)).toEqual([2, 1])
     expect(new Set(Object.keys(l[0]!))).toEqual(new Set(['id', 'titulo', 'tema', 'agentes', 'estado', 'creada', 'turnos', 'patron', 'salida']))
-    // otra oficina
+    // borrar la oficina y crear otra
+    expect((await llamar(f.b, 'DELETE', '/api/oficina')).status).toBe(200)
     await llamar(f.b, 'POST', '/api/oficinas', { body: { nombre: 'Otra' } })
     expect(lista((await f.get('/api/reuniones')).obj.reuniones)).toEqual([])
     expect((await f.get(`/api/reuniones/${a}`)).status).toBe(404)
@@ -786,9 +787,6 @@ describe('Reuniones', () => {
     expect((await f.post(`/api/reuniones/${a}/ronda`)).status).toBe(404)
     expect((await f.post(`/api/reuniones/${a}/cerrar`)).status).toBe(404)
     expect((await nueva(f, 'x', ['marce'])).status).toBe(400)   // marce no está en la otra oficina
-    await llamar(f.b, 'POST', '/api/oficinas/abrir', { body: { carpeta: f.carpeta } })
-    expect(lista((await f.get('/api/reuniones')).obj.reuniones).length).toBe(2)
-    expect((await f.get(`/api/reuniones/${a}`)).status).toBe(200)
   })
 
   // MARK: carril y permisos

@@ -206,6 +206,7 @@ describe('toda oficina nueva viene con secretaría', () => {
     expect(sec.chips?.[0]).toBe('Armemos el equipo')
     // lo que devuelve la API ya la trae
     expect(r.obj.oficina.agentes.map((a: any) => a.id)).toContain(sec.id)
+    await llamar(b, 'DELETE', '/api/oficina') // una sola oficina por app
     const sin = await llamar(b, 'POST', '/api/oficinas', { nombre: 'Otra', duenio: 'Ana', vacia: true })
     expect(OficinaStore.leer(String(sin.obj.carpeta)).secretaria).toBeUndefined()
   })
