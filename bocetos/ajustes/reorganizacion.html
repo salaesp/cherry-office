@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ajustes reorganizados</title>
+<style>
+/* Boceto: la lista de Ajustes hoy (ajustes.js, SECCIONES) y dos formas de reorganizarla.
+   Cada versión en la compu (la hoja de 860 × 620 con la barra lateral) y en el celular (la lista primero y cada sección
+   como pantalla de adentro). Se puede tocar: las filas con › entran. Colores y medidas de oficina/ui/estilo.css y ajustes.css.
+   El contenido de cada sección es de ejemplo y resumido: lo que importa es dónde queda cada cosa. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7; --separador: rgba(60,54,46,.12);
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --relleno: rgba(118,112,102,.12); --seleccion: rgba(118,112,102,.17); --hover-fila: rgba(118,112,102,.08);
+  --peligro: #b3362c; --ok: #3b7a4b; --aviso: #a46a12; --aviso-suave: #fbf3e4;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --r-chico: 6px; --r-control: 8px; --r-caja: 12px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a; --separador: rgba(255,255,255,.10);
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(235,235,245,.10); --seleccion: rgba(235,235,245,.13); --hover-fila: rgba(235,235,245,.06);
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #3a2f1c;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a; --separador: rgba(255,255,255,.10);
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(235,235,245,.10); --seleccion: rgba(235,235,245,.13); --hover-fila: rgba(235,235,245,.06);
+  --peligro: #e0675d; --ok: #6cbf80; --aviso: #e0a84a; --aviso-suave: #3a2f1c;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+button { font: inherit; color: inherit; }
+.pagina { max-width: 1340px; margin: 0 auto; padding-block: 28px 60px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 24px; margin: 0 0 6px; text-wrap: balance; }
+.intro { color: var(--suave); max-width: 76ch; margin: 0 0 14px; font-size: 14px; }
+.selector { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--fondo); padding: 8px 0 12px; }
+.selector button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--linea-fuerte); background: var(--panel); cursor: pointer; }
+.selector button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.desc { color: var(--suave); max-width: 90ch; margin: 0 0 18px; font-size: 14px; }
+.desc b { color: var(--texto); }
+.marcos { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.marco-titulo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 6px 2px; font-weight: 600; }
+.marco-titulo span { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+
+/* ---------------- piezas compartidas ---------------- */
+.ico { width: 22px; height: 22px; border-radius: var(--r-chico); display: inline-grid; place-items: center; flex: none; color: #fff; }
+.ico svg { width: 14px; height: 14px; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chev { width: 14px; height: 14px; color: var(--tenue); flex: none; }
+.insignia { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--peligro); color: #fff; font-size: 12px; font-weight: 600; }
+.nota { color: var(--tenue); font-size: 12px; white-space: nowrap; }
+.pastilla { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--relleno); color: var(--suave); font-size: 11px; font-weight: 500; white-space: nowrap; vertical-align: 1px; }
+.pastilla svg { width: 11px; height: 11px; }
+
+/* bloques de una sección */
+.bloques { display: flex; flex-direction: column; gap: 24px; }
+.rotulo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); margin: 0 4px 8px; }
+.caja { background: var(--panel); border-radius: var(--r-caja); box-shadow: 0 0 0 1px var(--separador); overflow: hidden; }
+.fila { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; width: 100%; border: 0; background: none; text-align: left; }
+.fila + .fila::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; height: 1px; background: var(--separador); }
+.fila.con-ico + .fila::before, .fila + .fila.con-ico::before { left: 44px; }
+button.fila { cursor: pointer; }
+button.fila:hover { background: var(--hover-fila); }
+.fila-txt { flex: 1; min-width: 0; }
+.fila-t { display: block; }
+.fila-b { display: block; color: var(--suave); font-size: 12px; margin-top: 1px; }
+.fila-ctl { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--suave); }
+.ayuda { color: var(--suave); font-size: 12px; margin: 8px 4px 0; }
+.sw { width: 36px; height: 22px; border-radius: 11px; background: var(--linea-fuerte); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: #34c759; } .sw.on::after { left: 16px; }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--linea-fuerte); flex: none; }
+.radio.on { border: 5px solid var(--acento); }
+.btn { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border-radius: var(--r-control); border: 1px solid var(--linea-fuerte); background: var(--panel); font-size: 12px; white-space: nowrap; color: var(--texto); }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.btn.peligro { color: var(--peligro); }
+.val { color: var(--suave); }
+.seg { display: inline-flex; background: var(--relleno); border-radius: var(--r-control); padding: 2px; }
+.seg span { padding: 3px 10px; border-radius: 6px; font-size: 12px; }
+.seg span.on { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.12); color: var(--texto); }
+.punto-color { width: 18px; height: 18px; border-radius: 50%; background: #c0392b; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--linea-fuerte); }
+.aviso { background: var(--aviso-suave); border-radius: var(--r-caja); padding: 10px 12px; }
+.aviso b { display: block; color: var(--aviso); }
+.aviso span { color: var(--suave); font-size: 12px; }
+.mas { align-self: flex-start; }
+.plegado > summary { cursor: pointer; list-style: none; color: var(--suave); font-size: 12px; padding: 0 4px; }
+.plegado > summary::-webkit-details-marker { display: none; }
+.plegado > summary::before { content: '›'; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.plegado[open] > summary::before { transform: rotate(90deg); }
+.plegado[open] > summary { margin-bottom: 8px; }
+
+/* ---------------- la compu ---------------- */
+.compu-envoltura { flex: 0 1 860px; min-width: 0; max-width: 100%; }
+.compu { width: 860px; max-width: 100%; height: 620px; background: var(--panel); border-radius: 14px; box-shadow: var(--sombra), 0 0 0 1px var(--separador); overflow: hidden; display: flex; flex-direction: column; }
+.compu-cab { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--separador); font-weight: 600; font-size: 15px; }
+.compu-cab .x { width: 26px; height: 26px; border-radius: 13px; background: var(--relleno); display: grid; place-items: center; color: var(--suave); }
+.compu-cab .x svg { width: 12px; height: 12px; }
+.aj { display: grid; grid-template-columns: 240px minmax(0, 1fr); flex: 1; min-height: 0; }
+.aj-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-right: 1px solid var(--separador); background: var(--panel-2); overflow-y: auto; }
+.aj-nav > * { flex-shrink: 0; }
+.aj-grupo-nav { font-size: 12px; font-weight: 600; color: var(--tenue); padding: 12px 8px 4px; }
+.aj-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; text-align: left; }
+.aj-item:hover { background: var(--hover-fila); }
+.aj-item.sel { background: var(--seleccion); font-weight: 500; }
+.aj-item > .txt { flex: 1; min-width: 0; padding: 4px 0; line-height: 1.25; }
+.aj-espacio { flex: 1 !important; }
+.aj-sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fondo); }
+.aj-cab { padding: 14px 24px 8px; }
+.aj-volver { border: 0; background: none; color: var(--suave); cursor: pointer; padding: 0; font-size: 12px; margin-bottom: 4px; display: inline-flex; align-items: center; gap: 2px; }
+.aj-volver:hover { color: var(--texto); }
+.aj-tit { font-size: 17px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aj-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 32px; }
+
+/* ---------------- el celular ---------------- */
+.tel-envoltura { flex: 0 0 auto; max-width: 100%; }
+.tel { width: 375px; max-width: 100%; height: 760px; border-radius: 44px; padding: 10px; background: #111; box-shadow: var(--sombra); }
+.tel-pantalla { position: relative; width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: var(--fondo); display: flex; flex-direction: column; font-size: 15px; }
+.tel-estado { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 14px; font-weight: 600; }
+.tel-estado .isla { width: 100px; height: 28px; border-radius: 14px; background: #000; }
+.tel-barra { height: 44px; flex: none; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,auto) minmax(0,1fr); gap: 4px; align-items: center; padding: 0 8px; }
+.tel-barra .volver { border: 0; background: none; color: #0a84ff; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font-size: 16px; justify-self: start; padding: 4px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tel-barra .volver svg { width: 18px; height: 18px; stroke-width: 2.5; flex: none; }
+.tel-barra .t { font-weight: 600; font-size: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.tel-barra .listo { justify-self: end; color: #0a84ff; font-weight: 600; font-size: 16px; padding: 4px 8px; }
+.tel-cuerpo { flex: 1; overflow-y: auto; padding: 0 16px 32px; }
+.tel-grande { font-size: 32px; font-weight: 700; margin: 4px 4px 14px; }
+.tel .fila { min-height: 48px; padding: 10px 14px; }
+.tel .fila-b { font-size: 13px; }
+.tel .ico { width: 30px; height: 30px; border-radius: 8px; }
+.tel .ico svg { width: 17px; height: 17px; }
+.tel .fila.con-ico + .fila::before, .tel .fila + .fila.con-ico::before { left: 58px; }
+.tel .rotulo { font-size: 12px; font-weight: 500; margin: 0 14px 6px; }
+.tel .ayuda { font-size: 13px; margin: 8px 14px 0; }
+.tel .bloques { gap: 28px; }
+.tel .nota { font-size: 15px; }
+.tel .aj-tit-sec { font-size: 13px; color: var(--suave); margin: -4px 14px 0; }
+.tel .btn { height: 32px; font-size: 14px; }
+.tel .chev { width: 16px; height: 16px; }
+.tel .pastilla { font-size: 12px; height: 20px; }
+
+/* ---------------- lo que cambia ---------------- */
+.cambios { margin-top: 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 28px; }
+.cambios h2 { font-size: 16px; margin: 0 0 8px; }
+.cambios ul { margin: 0; padding-left: 18px; color: var(--suave); font-size: 14px; }
+.cambios li { margin: 5px 0; }
+.cambios li b { color: var(--texto); }
+.mapa { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); border-radius: var(--r-caja); overflow: hidden; box-shadow: 0 0 0 1px var(--separador); }
+.mapa th, .mapa td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--separador); vertical-align: top; }
+.mapa th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); font-weight: 600; background: var(--panel-2); }
+.mapa tr:last-child td { border-bottom: 0; }
+.mapa td:first-child { color: var(--suave); }
+
+@media (max-width: 700px) {
+  .compu { height: 560px; }
+  .aj { grid-template-columns: 170px minmax(0, 1fr); }
+  .aj-cuerpo, .aj-cab { padding-left: 14px; padding-right: 14px; }
+  .tel { height: 700px; }
+}
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>Ajustes reorganizados</h1>
+  <p class="intro">La lista de Ajustes de hoy y dos formas de ordenarla, en la compu y en el celular. Se puede tocar: las filas con › entran a la sección. Lo de adentro de cada sección es de ejemplo y resumido. Lo que importa acá es <b>dónde queda cada cosa</b>, no cómo se ve cada pantalla.</p>
+  <div class="selector" role="group" aria-label="Versión">
+    <button type="button" data-op="hoy">Hoy · 17 entradas</button>
+    <button type="button" data-op="temas" aria-pressed="true">Propuesta · 6 temas con submenús</button>
+    <button type="button" data-op="plana">Alternativa · lista plana reagrupada</button>
+  </div>
+  <p class="desc" id="desc"></p>
+  <div class="marcos">
+    <div class="compu-envoltura">
+      <div class="marco-titulo">Compu <span id="cuenta-compu"></span></div>
+      <div class="compu" id="compu"></div>
+    </div>
+    <div class="tel-envoltura">
+      <div class="marco-titulo">Celular <span>iPhone, 375 de ancho</span></div>
+      <div class="tel"><div class="tel-pantalla" id="tel"></div></div>
+    </div>
+  </div>
+  <div class="cambios" id="cambios"></div>
+</div>
+
+<script>
+(function () {
+  /* ---------------- íconos (trazos simples, 24 × 24) ---------------- */
+  var ICONOS = {
+    edificio: '<path d="M4 21V5l8-3 8 3v16"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/>',
+    regla: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    bandeja: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+    enchufe: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
+    chispa: '<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>',
+    carpeta: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+    escudo: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
+    balanza: '<path d="M12 3v18M5 21h14M6 7h12"/><path d="M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/>',
+    deslizadores: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    medidor: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>',
+    telefono: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    recargar: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
+    llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+    campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    charla: '<path d="M4 5h16v11H9l-5 4z"/>',
+    camara: '<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13" r="4"/><path d="M8 7l2-3h4l2 3"/>',
+    personas: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.5A5 5 0 0 1 21 19"/>',
+    herramienta: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    flecha: '<path d="M9 6l6 6-6 6"/>',
+    atras: '<path d="M15 6l-6 6 6 6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    globo: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'
+  };
+  function svg(n, clase) { return '<svg viewBox="0 0 24 24"' + (clase ? ' class="' + clase + '"' : '') + '>' + (ICONOS[n] || '') + '</svg>'; }
+  function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+  /* ---------------- las secciones (contenido de ejemplo) ----------------
+     bloque: { rotulo, filas: [fila], ayuda } | { aviso, b } | { boton } | { plegado, bloques }
+     fila: { t, b, ico, color, ctl, toda }  ctl: 'sw:on' 'sw' 'radio:on' 'radio' 'btn:…' 'primario:…' 'peligro:…' 'val:…'
+           'seg:a|b|c:i' 'color' 'chev' 'ir:pagina|nota' (entra; nota con «!» es insignia roja) */
+  var TODA = true;   // vale para todas tus oficinas (hoy eso lo dice el grupo «Toda la app»)
+  var P = {
+    datos: { titulo: 'General', bloques: [
+      { filas: [{ t: 'Nombre', ctl: 'val:Cherry' }, { t: 'Descripción', ctl: 'val:La oficina de casa' }, { t: 'Color', ctl: 'color' }] }] },
+    reglas: { titulo: 'Reglas', bloques: [
+      { filas: [{ t: 'Contestar en castellano rioplatense' }, { t: 'No mandar mails sin que los revise' }, { t: 'Los archivos de clientes van en ~/Clientes' }, { t: 'Avisar antes de gastar más de 5 USD' }],
+        ayuda: 'Valen para todos los agentes de esta oficina.' }, { boton: '+ Agregar regla' }] },
+    permisos: { titulo: 'Permisos de los agentes', toda: TODA, bloques: [
+      { filas: [{ t: 'Automático', b: 'Lo seguro lo hacen solos; lo riesgoso te lo preguntan', ctl: 'radio:on' },
+        { t: 'Preguntarme siempre', b: 'Cada comando y cada archivo, con tu ok', ctl: 'radio' }],
+        ayuda: 'Los agentes corren comandos y escriben archivos en tu compu.' }] },
+    decisiones: { titulo: 'Decisiones', bloques: [
+      { aviso: 'El juez está en modo observador', b: 'Anota qué habría frenado, sin frenar nada. Semana de prueba.' },
+      { rotulo: 'Últimas', filas: [{ t: 'Mandar un mail a un proveedor', b: 'Habría pedido permiso · hace 2 h' }, { t: 'Borrar una carpeta temporal', b: 'Habría dejado pasar · ayer' }] }] },
+    trabajo: { titulo: 'Carpetas de trabajo', bloques: [
+      { filas: [{ t: '~/Proyectos/cherry', b: 'Trabajan: todos', ico: 'carpeta', color: '#0a84ff', ctl: 'chev' }, { t: '~/Clientes', b: 'Trabajan: Ana y Beto', ico: 'carpeta', color: '#0a84ff', ctl: 'chev' }] },
+      { boton: '+ Agregar carpeta' }] },
+    conectores: { titulo: 'Conectores', bloques: [
+      { rotulo: 'Conectores detectados', filas: [{ t: 'Gmail', b: 'Leer y actuar', ctl: 'chev' }, { t: 'Google Calendar', b: 'Leer y actuar', ctl: 'chev' }, { t: 'Google Drive', b: 'Solo leer', ctl: 'chev' }, { t: 'Notion', b: 'No disponible · conectalo en claude.ai', ctl: 'chev' }] },
+      { rotulo: 'Acceso de los agentes', filas: [{ t: 'Todos usan todos los conectores', ctl: 'radio:on' }, { t: 'Elegir por agente', ctl: 'radio' }] }] },
+    habilitados: { titulo: 'Skills y MCP', bloques: [
+      { rotulo: 'Skills', filas: [{ t: 'Todas', b: 'También las que agregues después', ctl: 'radio:on' }, { t: 'Solo las que elijas', ctl: 'radio' }] },
+      { rotulo: 'Servidores MCP', filas: [{ t: 'Todos', ctl: 'radio' }, { t: 'Solo los que elijas', b: '3 de 5', ctl: 'radio:on' }] }] },
+    secretos: { titulo: 'Secretos', toda: TODA, bloques: [
+      { filas: [{ t: 'OPENROUTER_KEY', b: 'Usado hace 3 h', ico: 'llave', color: '#ff9500', ctl: 'chev' }, { t: 'APIFY_TOKEN', b: 'Usado ayer', ico: 'llave', color: '#ff9500', ctl: 'chev' }] },
+      { filas: [{ t: 'También en comandos', b: 'Los agentes los pueden usar en la terminal', ctl: 'sw' }] }] },
+    motor: { titulo: 'Motor de agentes', toda: TODA, bloques: [
+      { filas: [{ t: 'Claude Code', b: 'Con tu suscripción de Claude. Conectores, skills y medidor del plan.', ctl: 'radio:on' },
+        { t: 'OpenCode', b: 'Con la clave de un proveedor y el modelo que elijas', ctl: 'radio' }] }] },
+    ia: { titulo: 'Modelos y consumo', toda: TODA, bloques: [
+      { rotulo: 'Modelos', filas: [{ t: 'Creador', b: 'El de la recepción', ctl: 'val:Sonnet' }, { t: 'Tareas de fondo', b: 'Borradores, fichas y resúmenes', ctl: 'val:Haiku' }],
+        ayuda: 'El modelo de cada agente se elige en su ficha.' },
+      { rotulo: 'Consumo', filas: [{ t: 'Esfuerzo', ctl: 'val:Medio' }, { t: 'Ahorro', ctl: 'seg:Nada|Algo|Mucho:1' }] }] },
+    hora: { titulo: 'Fecha y hora', toda: TODA, bloques: [
+      { filas: [{ t: 'Hora de 24 horas', b: 'Así se ven: 09:00 · 13:30 · 20:30', ctl: 'sw:on' }], ayuda: 'Vale para todas tus oficinas, en la compu y en el celular.' }] },
+    actualizar: { titulo: 'Actualizar', toda: TODA, bloques: [
+      { filas: [{ t: 'Versión 1.19.0', b: '3 cambios nuevos', ico: 'recargar', color: '#0a84ff' }] },
+      { rotulo: 'Lo nuevo', filas: [{ t: 'Charm: la cara en dos tonos', b: 'hace 2 h' }, { t: 'Borrar charla deja lo que entregó', b: 'hace 5 h' }, { t: 'Juez de decisiones en modo observador', b: 'ayer' }] },
+      { boton: 'Actualizar ahora', primario: true }] },
+    avanzado: { titulo: 'Avanzado', bloques: [
+      { filas: [{ t: 'Exportar oficina', b: 'Un .zip para compartir esta oficina', ctl: 'btn:Exportar…' }, { t: 'Mudanza a otra compu', b: 'Todo, con contraseña', ctl: 'btn:Armar…' }] },
+      { filas: [{ t: 'Borrar oficina', b: 'Sus conversaciones, tareas y su carpeta', ctl: 'peligro:Borrar…' }], ayuda: 'No se puede deshacer.' }] },
+    secretaria: { titulo: 'Secretaría', bloques: [
+      { filas: [{ t: 'Atiende la secretaría', b: 'Lee tus mails, WhatsApp y calendario', ctl: 'sw:on' }, { t: 'Revisa sola', b: 'Cada 30 min, entre 8 y 20', ctl: 'chev' }] },
+      { rotulo: 'Reporte', filas: [{ t: 'A las', ctl: 'val:09:00' }, { t: 'Dejarlo aunque no haya novedades', ctl: 'sw' }] }] },
+    whatsapp: { titulo: 'WhatsApp', bloques: [
+      { filas: [{ t: '+54 9 11 ••• 4821', b: 'Conectado', ico: 'charla', color: '#30b85a', ctl: 'btn:Desconectar' }] },
+      { rotulo: 'Qué se lee', filas: [{ t: 'Todos los chats individuales', ctl: 'sw' }, { t: 'Chats elegidos', ctl: 'val:6', chev: 1 }] },
+      { rotulo: 'Notas de voz', filas: [{ t: 'Transcribirlas en tu compu', ctl: 'sw:on' }] }] },
+    instagram: { titulo: 'Instagram', bloques: [
+      { rotulo: 'Cuentas que se leen', filas: [{ t: '@estudio.ana', b: 'Reels e imágenes', ctl: 'chev' }, { t: '@cafe.cherry', b: 'Solo lo que se dice', ctl: 'chev' }] },
+      { rotulo: 'Gasto', filas: [{ t: 'Tope por día (USD)', ctl: 'val:1,00' }, { t: 'Gastado hoy', ctl: 'val:0,32' }] }] },
+    dispositivos: { titulo: 'Dispositivos', toda: TODA, bloques: [
+      { filas: [{ t: 'Vincular el celular', b: 'Con un QR', ctl: 'btn:Vincular…' }, { t: 'Vincular el charm', ctl: 'btn:Vincular…' }, { t: 'Abrir en otro navegador', ctl: 'btn:Copiar enlace' }] }] },
+    avisos: { titulo: 'Avisos', toda: TODA, bloques: [
+      { filas: [{ t: 'Avisos en este teléfono', ctl: 'sw:on' }, { t: 'Qué avisos suenan', ctl: 'val:Lo urgente', chev: 1 }] },
+      { rotulo: 'No molestar', filas: [{ t: 'No molestar', ctl: 'sw:on' }, { t: 'Desde', ctl: 'val:23:00' }, { t: 'Hasta', ctl: 'val:08:00' }] }] }
+  };
+  function bl(id) { return P[id].bloques; }
+  function con(id, rotulo) { return bl(id).map(function (b, i) { return i === 0 && rotulo && !b.rotulo && b.filas ? Object.assign({}, b, { rotulo: rotulo }) : b; }); }
+
+  /* las pantallas nuevas, hechas con las de arriba */
+  // Propuesta: General junta datos + hora + Actualizar + lo de Avanzado plegado al pie
+  P.generalT = { titulo: 'General', bloques: [].concat(bl('datos'), [
+    { rotulo: 'Toda la app', filas: [{ t: 'Hora de 24 horas', b: '09:00 · 13:30 · 20:30', ctl: 'sw:on', toda: TODA },
+      { t: 'Actualizar', ico: 'recargar', color: '#0a84ff', ctl: 'ir:actualizar|3!', toda: TODA }] },
+    { plegado: 'Exportar, mudanza y borrar', bloques: bl('avanzado') }]) };
+  P.agentes = { titulo: 'Agentes', bloques: [
+    { filas: [{ t: 'Reglas', ico: 'regla', color: '#5e5ce6', ctl: 'ir:reglas|4' },
+      { t: 'Permisos', ico: 'escudo', color: '#34c759', ctl: 'ir:permisos|Automático' },
+      { t: 'Decisiones', ico: 'balanza', color: '#a2845e', ctl: 'ir:decisiones|Observando' },
+      { t: 'Carpetas de trabajo', ico: 'carpeta', color: '#0a84ff', ctl: 'ir:trabajo|2' }],
+      ayuda: 'Qué pueden hacer los agentes, cuánto te consultan y dónde trabajan.' }] };
+  P.herramientas = { titulo: 'Herramientas', bloques: [
+    { filas: [{ t: 'Conectores', ico: 'enchufe', color: '#30b0c7', ctl: 'ir:conectores|4' },
+      { t: 'Skills y MCP', ico: 'chispa', color: '#af52de', ctl: 'ir:habilitados' },
+      { t: 'Secretos', ico: 'llave', color: '#ff9500', ctl: 'ir:secretos|2' }],
+      ayuda: 'Lo que los agentes pueden usar: servicios, skills y claves.' }] };
+  P.iaT = { titulo: 'IA', toda: TODA, bloques: [
+    { rotulo: 'Motor', filas: [{ t: 'Motor de agentes', b: 'Con tu suscripción de Claude', ctl: 'ir:motor|Claude Code' }] }].concat(bl('ia')) };
+  P.redes = { titulo: 'Secretaría y redes', bloques: [
+    { filas: [{ t: 'Secretaría', ico: 'bandeja', color: '#ff9f0a', ctl: 'ir:secretaria|Activa' }] },
+    { rotulo: 'Lo que lee', filas: [{ t: 'WhatsApp', ico: 'charla', color: '#30b85a', ctl: 'ir:whatsapp|Conectado' },
+      { t: 'Instagram', ico: 'camara', color: '#d6336c', ctl: 'ir:instagram|2 cuentas' }] }] };
+  P.dispT = { titulo: 'Dispositivos', toda: TODA, bloques: [].concat(con('dispositivos'), con('avisos', 'Avisos en este teléfono').map(function (b, i) { return i === 0 ? { rotulo: 'Avisos en este teléfono', filas: b.filas.slice(), ayuda: 'Solo en la oficina instalada en el celular.' } : b; })) };
+  // Alternativa: algunas juntadas, sin submenús
+  P.generalP = { titulo: 'General', bloques: [].concat(bl('datos'),
+    [{ rotulo: 'Toda la app', filas: [{ t: 'Hora de 24 horas', b: '09:00 · 13:30 · 20:30', ctl: 'sw:on', toda: TODA }] },
+     { plegado: 'Exportar, mudanza y borrar', bloques: bl('avanzado') }]) };
+  P.permDec = { titulo: 'Permisos y decisiones', bloques: [].concat(con('permisos', 'Cuánto te consultan').map(function (b) { return Object.assign({}, b, { filas: b.filas.map(function (f) { return Object.assign({ toda: TODA }, f); }) }); }),
+    bl('decisiones')) };
+  P.dispAv = { titulo: 'Dispositivos y avisos', toda: TODA, bloques: P.dispT.bloques };
+
+  /* ---------------- las tres versiones ---------------- */
+  function it(id, texto, ico, color, nota) { return { id: id, texto: texto, ico: ico, color: color, nota: nota || '' }; }
+  var OPCIONES = {
+    hoy: {
+      cuenta: '17 entradas en 3 grupos',
+      desc: '<b>Hoy.</b> Los grupos dicen <i>dónde se guarda</i> cada ajuste (esta oficina o toda la app), no de qué tema es. Por eso Permisos queda en un grupo y Decisiones en otro, y lo mismo Secretos y Conectores. En la versión web aparecen todas menos Avisos (solo en el celular instalado); acá están todas para ver el largo.',
+      grupos: [
+        { titulo: 'Cherry', items: [it('datos', 'General', 'edificio', '#8e8e93'), it('reglas', 'Reglas', 'regla', '#5e5ce6'), it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a'),
+          it('conectores', 'Conectores', 'enchufe', '#30b0c7'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de'), it('trabajo', 'Carpetas de trabajo', 'carpeta', '#0a84ff', '2'),
+          it('decisiones', 'Decisiones', 'escudo', '#8e8e93'), it('avanzado', 'Avanzado', 'deslizadores', '#8e8e93')] },
+        { titulo: 'Redes', items: [it('whatsapp', 'WhatsApp', 'charla', '#30b85a'), it('instagram', 'Instagram', 'camara', '#d6336c')] },
+        { titulo: 'Toda la app', items: [it('permisos', 'Permisos de los agentes', 'escudo', '#34c759', 'Automático'), it('hora', 'Fecha y hora', 'reloj', '#8e8e93', '24 h'),
+          it('ia', 'Modelos y consumo', 'medidor', '#ff375f'), it('motor', 'Motor de agentes', 'chispa', '#8e8e93', 'Claude Code'),
+          it('dispositivos', 'Dispositivos', 'telefono', '#32ade6'), it('actualizar', 'Actualizar', 'recargar', '#0a84ff', '3!'),
+          it('secretos', 'Secretos', 'llave', '#ff9500'), it('avisos', 'Avisos', 'campana', '#ff3b30')] }
+      ],
+      cambios: null
+    },
+    temas: {
+      cuenta: '6 entradas',
+      desc: '<b>Propuesta.</b> Seis temas. Las secciones livianas se ven directo al entrar (General, IA, Dispositivos). Las que agrupan varias (Agentes, Herramientas, Secretaría y redes) muestran un submenú corto, y de ahí se entra. Nunca hay más de dos niveles. Lo que vale para todas tus oficinas lleva una marca chica en vez de un grupo propio.',
+      grupos: [
+        { titulo: '', items: [it('generalT', 'General', 'edificio', '#8e8e93', '3!'), it('agentes', 'Agentes', 'personas', '#34c759'), it('herramientas', 'Herramientas', 'herramienta', '#30b0c7'),
+          it('iaT', 'IA', 'chispa', '#ff375f', 'Claude Code'), it('redes', 'Secretaría y redes', 'bandeja', '#ff9f0a'), it('dispT', 'Dispositivos', 'telefono', '#32ade6')] }
+      ],
+      cambios: {
+        lista: [
+          '<b>17 → 6 entradas.</b> La lista entra entera en la pantalla del celular, sin scroll.',
+          '<b>Grupos por tema</b> en vez de por alcance. Lo que vale para todas tus oficinas lleva la marca <span class="pastilla">' + svg('globo') + 'Todas</span> donde está el ajuste.',
+          '<b>General</b> absorbe Fecha y hora (un interruptor), Actualizar (el número rojo sube a la fila General) y Avanzado (plegado al pie, porque se usa casi nunca).',
+          '<b>IA</b> junta Motor y Modelos y consumo en una sola pantalla: motor arriba, modelos y consumo abajo.',
+          '<b>Dispositivos</b> junta vincular el celular y el charm con los avisos del teléfono.',
+          '<b>La contra:</b> Secretaría, WhatsApp, Reglas o Conectores quedan a un toque más. Se podría compensar con ⌘, y la búsqueda de la paleta yendo directo a la sección.'
+        ],
+        mapa: [['General', 'General'], ['Fecha y hora', 'General'], ['Actualizar', 'General › Actualizar'], ['Avanzado', 'General (plegado al pie)'],
+          ['Reglas', 'Agentes › Reglas'], ['Permisos de los agentes', 'Agentes › Permisos'], ['Decisiones', 'Agentes › Decisiones'], ['Carpetas de trabajo', 'Agentes › Carpetas de trabajo'],
+          ['Conectores', 'Herramientas › Conectores'], ['Skills y MCP', 'Herramientas › Skills y MCP'], ['Secretos', 'Herramientas › Secretos'],
+          ['Motor de agentes', 'IA'], ['Modelos y consumo', 'IA'],
+          ['Secretaría', 'Secretaría y redes › Secretaría'], ['WhatsApp', 'Secretaría y redes › WhatsApp'], ['Instagram', 'Secretaría y redes › Instagram'],
+          ['Dispositivos / Celular', 'Dispositivos'], ['Avisos', 'Dispositivos']]
+      }
+    },
+    plana: {
+      cuenta: '13 entradas en 5 grupos',
+      desc: '<b>Alternativa.</b> Sin submenús: la misma lista de hoy, pero con los grupos por tema y las secciones chicas juntadas con su vecina. Cambia menos el código y todo sigue a un toque. Queda más larga que la propuesta: en el celular hay que bajar para ver el final.',
+      grupos: [
+        { titulo: '', items: [it('generalP', 'General', 'edificio', '#8e8e93'), it('actualizar', 'Actualizar', 'recargar', '#0a84ff', '3!')] },
+        { titulo: 'Agentes', items: [it('reglas', 'Reglas', 'regla', '#5e5ce6', '4'), it('permDec', 'Permisos y decisiones', 'escudo', '#34c759', 'Automático'), it('trabajo', 'Carpetas de trabajo', 'carpeta', '#0a84ff', '2')] },
+        { titulo: 'Herramientas', items: [it('conectores', 'Conectores', 'enchufe', '#30b0c7', '4'), it('habilitados', 'Skills y MCP', 'chispa', '#af52de'), it('secretos', 'Secretos', 'llave', '#ff9500', '2')] },
+        { titulo: 'Secretaría y redes', items: [it('secretaria', 'Secretaría', 'bandeja', '#ff9f0a', 'Activa'), it('whatsapp', 'WhatsApp', 'charla', '#30b85a'), it('instagram', 'Instagram', 'camara', '#d6336c')] },
+        { titulo: 'La app', items: [it('iaT', 'IA', 'medidor', '#ff375f', 'Claude Code'), it('dispAv', 'Dispositivos y avisos', 'telefono', '#32ade6')] }
+      ],
+      cambios: {
+        lista: [
+          '<b>17 → 13 entradas</b>, con los grupos por tema.',
+          '<b>Juntadas:</b> Fecha y hora y Avanzado van adentro de General. Permisos va con Decisiones, Motor con Modelos y consumo, y Dispositivos con Avisos.',
+          '<b>Actualizar</b> sigue suelta para que el número rojo se vea en la lista.',
+          '<b>A favor:</b> todo a un toque, como hoy, y es el cambio más chico en ajustes.js.',
+          '<b>En contra:</b> sigue siendo una lista larga. En el celular no entra en una pantalla.'
+        ],
+        mapa: [['General', 'General'], ['Fecha y hora', 'General'], ['Avanzado', 'General (plegado al pie)'], ['Actualizar', 'Actualizar'],
+          ['Reglas', 'Reglas'], ['Permisos de los agentes', 'Permisos y decisiones'], ['Decisiones', 'Permisos y decisiones'], ['Carpetas de trabajo', 'Carpetas de trabajo'],
+          ['Conectores', 'Conectores'], ['Skills y MCP', 'Skills y MCP'], ['Secretos', 'Secretos'],
+          ['Motor de agentes', 'IA'], ['Modelos y consumo', 'IA'], ['Secretaría', 'Secretaría'], ['WhatsApp', 'WhatsApp'], ['Instagram', 'Instagram'],
+          ['Dispositivos / Celular', 'Dispositivos y avisos'], ['Avisos', 'Dispositivos y avisos']]
+      }
+    }
+  };
+
+  /* ---------------- dibujar una sección ---------------- */
+  function notaHtml(n) {
+    if (!n) return '';
+    if (/!$/.test(n)) return '<span class="insignia">' + esc(n.slice(0, -1)) + '</span>';
+    return '<span class="nota">' + esc(n) + '</span>';
+  }
+  function ctlHtml(c, f) {
+    if (!c) return '';
+    var p = c.split(':'), tipo = p[0], resto = p.slice(1).join(':');
+    if (tipo === 'sw') return '<span class="sw' + (resto === 'on' ? ' on' : '') + '"></span>';
+    if (tipo === 'radio') return '<span class="radio' + (resto === 'on' ? ' on' : '') + '"></span>';
+    if (tipo === 'btn') return '<span class="btn">' + esc(resto) + '</span>';
+    if (tipo === 'peligro') return '<span class="btn peligro">' + esc(resto) + '</span>';
+    if (tipo === 'val') return '<span class="val">' + esc(resto) + '</span>' + (f.chev ? svg('flecha', 'chev') : '');
+    if (tipo === 'color') return '<span class="punto-color"></span>';
+    if (tipo === 'chev') return svg('flecha', 'chev');
+    if (tipo === 'seg') { var q = resto.split(':'), ops = q[0].split('|'), on = +q[1]; return '<span class="seg">' + ops.map(function (o, i) { return '<span' + (i === on ? ' class="on"' : '') + '>' + esc(o) + '</span>'; }).join('') + '</span>'; }
+    if (tipo === 'ir') { var r = resto.split('|'); return notaHtml(r[1]) + svg('flecha', 'chev'); }
+    return '';
+  }
+  var PASTILLA = '<span class="pastilla" title="Vale para todas tus oficinas">' + svg('globo') + 'Todas</span>';
+  function filaEl(f, entrar, conPastillas) {
+    var ir = f.ctl && f.ctl.indexOf('ir:') === 0;
+    var tag = ir ? 'button' : 'div';
+    var html = '<' + tag + ' class="fila' + (f.ico ? ' con-ico' : '') + '"' + (ir ? ' type="button"' : '') + '>' +
+      (f.ico ? '<span class="ico" style="background:' + f.color + '">' + svg(f.ico) + '</span>' : '') +
+      '<span class="fila-txt"><span class="fila-t">' + esc(f.t) + (conPastillas && f.toda ? ' ' + PASTILLA : '') + '</span>' + (f.b ? '<span class="fila-b">' + esc(f.b) + '</span>' : '') + '</span>' +
+      '<span class="fila-ctl">' + ctlHtml(f.ctl, f) + '</span></' + tag + '>';
+    var n = el(html);
+    if (ir) n.addEventListener('click', function () { entrar(f.ctl.slice(3).split('|')[0], f.t); });
+    return n;
+  }
+  function bloquesEl(bloques, entrar, conPastillas) {
+    var cont = el('<div class="bloques"></div>');
+    bloques.forEach(function (b) {
+      if (b.aviso) { cont.appendChild(el('<div class="aviso"><b>' + esc(b.aviso) + '</b><span>' + esc(b.b) + '</span></div>')); return; }
+      if (b.boton) { cont.appendChild(el('<span class="btn mas' + (b.primario ? ' primario' : '') + '">' + esc(b.boton) + '</span>')); return; }
+      if (b.plegado) {
+        var d = el('<details class="plegado"><summary>' + esc(b.plegado) + '</summary></details>');
+        d.appendChild(bloquesEl(b.bloques, entrar, conPastillas)); cont.appendChild(d); return;
+      }
+      if (!b.filas) return;
+      var g = el('<div></div>');
+      if (b.rotulo) g.appendChild(el('<div class="rotulo">' + esc(b.rotulo) + '</div>'));
+      var caja = el('<div class="caja"></div>');
+      b.filas.forEach(function (f) { caja.appendChild(filaEl(f, entrar, conPastillas)); });
+      g.appendChild(caja);
+      if (b.ayuda) g.appendChild(el('<div class="ayuda">' + esc(b.ayuda) + '</div>'));
+      cont.appendChild(g);
+    });
+    return cont;
+  }
+  function itemsDe(op) { var r = []; op.grupos.forEach(function (g) { r = r.concat(g.items); }); return r; }
+
+  /* ---------------- la compu: barra lateral + sección; el submenú entra en la misma columna ---------------- */
+  var opActual = 'temas';
+  var compu = { sel: null, pila: [] };
+  function pintarCompu() {
+    var op = OPCIONES[opActual], cont = document.getElementById('compu');
+    var conPastillas = opActual !== 'hoy';
+    if (!compu.sel || !itemsDe(op).some(function (x) { return x.id === compu.sel; })) { compu.sel = itemsDe(op)[0].id; compu.pila = []; }
+    cont.innerHTML = '';
+    cont.appendChild(el('<div class="compu-cab"><span>Ajustes</span><span class="x">' + svg('x') + '</span></div>'));
+    var aj = el('<div class="aj"><nav class="aj-nav"></nav><section class="aj-sec"><div class="aj-cab"></div><div class="aj-cuerpo"></div></section></div>');
+    cont.appendChild(aj);
+    var nav = aj.querySelector('.aj-nav');
+    op.grupos.forEach(function (g) {
+      if (g.titulo) nav.appendChild(el('<div class="aj-grupo-nav">' + esc(g.titulo) + '</div>'));
+      g.items.forEach(function (x) {
+        var b = el('<button type="button" class="aj-item' + (x.id === compu.sel ? ' sel' : '') + '"><span class="ico" style="background:' + x.color + '">' + svg(x.ico) + '</span><span class="txt">' + esc(x.texto) + '</span>' + notaHtml(x.nota) + '</button>');
+        b.addEventListener('click', function () { compu.sel = x.id; compu.pila = []; pintarCompu(); });
+        nav.appendChild(b);
+      });
+    });
+    var tope = compu.pila[compu.pila.length - 1];
+    var actualId = tope ? tope.id : compu.sel;
+    var pg = P[actualId];
+    var cab = aj.querySelector('.aj-cab');
+    if (compu.pila.length) {
+      var anterior = compu.pila.length > 1 ? compu.pila[compu.pila.length - 2].t : itemsDe(op).filter(function (x) { return x.id === compu.sel; })[0].texto;
+      var v = el('<button type="button" class="aj-volver">' + svg('atras', 'chev') + esc(anterior) + '</button>');
+      v.addEventListener('click', function () { compu.pila.pop(); pintarCompu(); });
+      cab.appendChild(v);
+    }
+    var titulo = itemsDe(op).filter(function (x) { return x.id === actualId; })[0];
+    cab.appendChild(el('<h3 class="aj-tit">' + esc(tope ? (tope.t || pg.titulo) : titulo.texto) + (conPastillas && pg.toda ? ' ' + PASTILLA : '') + '</h3>'));
+    aj.querySelector('.aj-cuerpo').appendChild(bloquesEl(pg.bloques, function (id, t) { compu.pila.push({ id: id, t: t }); pintarCompu(); }, conPastillas));
+    document.getElementById('cuenta-compu').textContent = op.cuenta;
+  }
+
+  /* ---------------- el celular: la lista y cada sección como pantalla de adentro ---------------- */
+  var tel = { pila: [] };
+  function pintarTel() {
+    var op = OPCIONES[opActual], cont = document.getElementById('tel');
+    var conPastillas = opActual !== 'hoy';
+    cont.innerHTML = '';
+    cont.appendChild(el('<div class="tel-estado"><span>9:41</span><span class="isla"></span><span>100%</span></div>'));
+    var entrar = function (id, t) { tel.pila.push({ id: id, t: t || P[id].titulo }); pintarTel(); };
+    if (!tel.pila.length) {
+      cont.appendChild(el('<div class="tel-barra"><span></span><span></span><span class="listo">Listo</span></div>'));
+      var cuerpo = el('<div class="tel-cuerpo"><div class="tel-grande">Ajustes</div></div>');
+      var bloques = op.grupos.map(function (g) {
+        return { rotulo: g.titulo, filas: g.items.map(function (x) { return { t: x.texto, ico: x.ico, color: x.color, ctl: 'ir:' + x.id + '|' + x.nota }; }) };
+      });
+      bloques.push({ filas: [{ t: 'Acerca de', ico: 'info', color: '#8e8e93', ctl: 'chev' }] });
+      cuerpo.appendChild(bloquesEl(bloques, entrar, false));
+      cont.appendChild(cuerpo);
+      return;
+    }
+    var tope = tel.pila[tel.pila.length - 1], pg = P[tope.id];
+    var titulo = tope.t;
+    var atras = tel.pila.length > 1 ? tel.pila[tel.pila.length - 2].t : 'Ajustes';
+    var barra = el('<div class="tel-barra"><button type="button" class="volver">' + svg('atras') + '<span>' + esc(atras) + '</span></button><span class="t">' + esc(titulo) + '</span><span></span></div>');
+    barra.querySelector('.volver').addEventListener('click', function () { tel.pila.pop(); pintarTel(); });
+    cont.appendChild(barra);
+    var c = el('<div class="tel-cuerpo"></div>');
+    if (conPastillas && pg.toda) c.appendChild(el('<div class="aj-tit-sec" style="margin-bottom:12px">' + PASTILLA + ' Vale para todas tus oficinas</div>'));
+    c.appendChild(bloquesEl(pg.bloques, entrar, conPastillas));
+    cont.appendChild(c);
+  }
+
+  /* ---------------- lo que cambia ---------------- */
+  function pintarCambios() {
+    var op = OPCIONES[opActual], cont = document.getElementById('cambios');
+    document.getElementById('desc').innerHTML = op.desc;
+    if (!op.cambios) { cont.innerHTML = ''; return; }
+    cont.innerHTML = '<div><h2>Qué cambia</h2><ul>' + op.cambios.lista.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h2>Dónde queda cada cosa</h2><table class="mapa"><thead><tr><th>Hoy</th><th>Después</th></tr></thead><tbody>' +
+      op.cambios.mapa.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+
+  function pintar() { pintarCompu(); pintarTel(); pintarCambios(); }
+  document.querySelectorAll('.selector button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      opActual = b.getAttribute('data-op');
+      document.querySelectorAll('.selector button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      compu.sel = null; compu.pila = []; tel.pila = [];
+      pintar();
+    });
+  });
+  pintar();
+})();
+</script>
+</body>
+</html>
