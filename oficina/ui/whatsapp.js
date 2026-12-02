@@ -40,7 +40,7 @@
         clearTimeout(reloj);
         // mientras vincula o sincroniza, se vuelve a preguntar seguido
         var tr = r.transcriptor && r.transcriptor.estado;
-        var trayendo = (r.chats || []).some(function (c) { return c.anteriores && c.anteriores.estado === 'trayendo'; });
+        var trayendo = (r.chats || []).some(function (c) { return c.anteriores && c.anteriores.estado === 'trayendo' || c.memoria && c.memoria.estado === 'leyendo'; });
         var espera = r.estado === 'esperando_qr' || r.estado === 'conectando' || trayendo ? 2500 : r.sincronizando || tr === 'cargando' || tr === 'trabajando' ? 4000 : 0;
         if (espera) reloj = setTimeout(function () { if (vivo) cargar(); }, espera);
       }).catch(function (e) { if (vivo) err.textContent = e.message; });
@@ -212,10 +212,25 @@
           '-', { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }] });
     }
 
-    /* «Traer anteriores» en la fila: cuántos van mientras trae; al terminar, cuántos llegaron (un rato) o por qué no. */
+    /* «Traer anteriores» en la fila: cuántos van mientras trae; al terminar, cuántos llegaron (un rato) o por qué no.
+       Después se leen para la memoria (aprendizajes-charla.ts): cómo va y cuántas cosas propuso para «Para la memoria». */
     function lineaAnteriores(c) {
+      var m = lineaMemoria(c), a = lineaTraer(c, !!m);
+      if (!a || !m) return a || m;
+      return h('span', a, ' · ', m);
+    }
+    function lineaMemoria(c) {
+      var m = c.memoria;
+      if (!m) return null;
+      var titulo = { title: 'Lo que salga de estos mensajes espera en la Bandeja › Para la memoria hasta que lo apruebes' };
+      if (m.estado === 'leyendo') return h('span.wa-trayendo', titulo, h('span.wa-giro'), 'Leyendo para la memoria…');
+      if (m.estado === 'fallo') return h('span.wa-anteriores-mal', titulo, 'No pude leerlos para la memoria (reintento)');
+      return h('span.wa-anteriores-ok', titulo, (m.propuestos || 'nada') + ' para la memoria');
+    }
+    function lineaTraer(c, corto) {
       var a = c.anteriores;
       if (!a) return null;
+      if (corto && a.estado !== 'trayendo') return a.estado === 'fallo' ? null : h('span.wa-anteriores-ok', '✓ ' + App.plural(a.n, 'anterior', 'anteriores'));
       if (a.estado === 'trayendo') return h('span.wa-trayendo', h('span.wa-giro'), 'Trayendo anteriores… ' + App.plural(a.n, 'mensaje', 'mensajes'));
       if (a.estado === 'fallo') return h('span.wa-anteriores-mal', a.error || 'No llegaron los anteriores.');
       if (!a.n) return h('span.wa-anteriores-ok', '✓ No había más' + (c.guardadoDesde ? ': hay desde ' + fechaCorta(c.guardadoDesde) : ''));

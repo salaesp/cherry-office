@@ -114,3 +114,61 @@ describe('sumar y descartar', () => {
     expect((await llamar(b, 'POST', '/api/aprendizajes/lote', { accion: 'otra', ids })).status).toBe(400)
   })
 })
+
+describe('WhatsApp traído con «Traer anteriores»', () => {
+  const MAMA = '5491100000002@s.whatsapp.net'
+
+  async function conWhatsApp() {
+    const b = arrancar(new Sandbox(), { HQ_WHATSAPP: '0' })
+    const carpeta = await oficina(b, ['marce'])
+    const of = OficinaStore.leer(carpeta)
+    if ((of.memoria?.version ?? 1) < 2) OficinaStore.escribir({ ...of, memoria: { version: 2 } }, carpeta)
+    const { whatsappDe } = await import('../../src/whatsapp.js')
+    const wa = whatsappDe(b.servicios)!
+    wa.store.elegir(MAMA, 'Envases del Sur', undefined)
+    const ap = new AprendizajesCharla(b.servicios)
+    const pedidos: string[] = []
+    ap.leer = async (p) => { pedidos.push(p); return '{"aprendizajes": [{"tema": "Proveedores", "hecho": "Envases del Sur cobra a 30 días (marzo 2026)."}]}' }
+    return { b, carpeta, wa, ap, pedidos }
+  }
+
+  test('lee solo lo traído, una vez, y lo propone como de la secretaría con la fuente', async () => {
+    const { b, carpeta, wa, ap, pedidos } = await conWhatsApp()
+    wa.store.guardar({ id: 'n1', chat: MAMA, de: MAMA, propio: false, ts: 1_770_000_000, tipo: 'texto', texto: 'mensaje nuevo de hoy' })
+    expect(await ap.revisarWhatsApp()).toBe(0)   // sin traídos no hay nada que leer
+    wa.store.guardar({ id: 'v1', chat: MAMA, de: MAMA, propio: false, ts: 1_760_000_000, tipo: 'texto', texto: 'les cobramos a 30 días', anterior: true })
+    wa.store.guardar({ id: 'v2', chat: MAMA, de: 'yo', propio: true, ts: 1_760_000_100, tipo: 'texto', texto: 'perfecto', anterior: true })
+    expect(ap.chatsWA().map((c) => c.jid)).toEqual([MAMA])
+    expect(await ap.revisarWhatsApp()).toBe(1)
+    expect(pedidos).toHaveLength(1)
+    expect(pedidos[0]).toContain('les cobramos a 30 días')
+    expect(pedidos[0]).not.toContain('mensaje nuevo de hoy')
+    expect(ap.waEstado.get(MAMA)).toMatchObject({ estado: 'listo', propuestos: 1 })
+    // ya leído: no se vuelve a leer; lo nuevo que se traiga, sí (y lo repetido no se propone dos veces)
+    expect(await ap.revisarWhatsApp()).toBe(0)
+    wa.store.guardar({ id: 'v3', chat: MAMA, de: MAMA, propio: false, ts: 1_759_000_000, tipo: 'texto', texto: 'lo de siempre', anterior: true })
+    expect(await ap.revisarWhatsApp()).toBe(0)
+    expect(pedidos).toHaveLength(2)
+    expect(pedidos[1]).not.toContain('les cobramos')
+    const pend = (await llamar(b, 'GET', '/api/aprendizajes')).obj.aprendizajes as Record<string, unknown>[]
+    expect(pend).toHaveLength(1)
+    expect(pend[0]).toMatchObject({ origen: 'secretaria', fuente: 'WhatsApp · Envases del Sur', tema: 'Proveedores' })
+    // sumado: queda en el tema con la fuente; nada entró antes de sumarlo
+    expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'proveedores.md'))).toBe(false)
+    await llamar(b, 'POST', `/api/aprendizajes/${pend[0]!.id}/sumar`, {})
+    expect(fs.readFileSync(path.join(carpeta, 'conocimiento', 'temas', 'proveedores.md'), 'utf8')).toContain('Secretaría (WhatsApp · Envases del Sur)')
+  })
+
+  test('si el modelo falla no avanza y la fila del chat lo muestra', async () => {
+    const { b, wa, ap } = await conWhatsApp()
+    wa.store.guardar({ id: 'v1', chat: MAMA, de: MAMA, propio: false, ts: 1_760_000_000, tipo: 'texto', texto: 'algo', anterior: true })
+    ap.leer = async () => { throw new Error('caído') }
+    expect(await ap.revisarWhatsApp()).toBe(0)
+    expect(ap.chatsWA()).toHaveLength(1)
+    // el módulo instalado engancha la fila (este de la prueba no): se ve con el suyo
+    const inst = aprendizajesDe(b.servicios)!
+    inst.waEstado.set(MAMA, { estado: 'leyendo', propuestos: 2, cuando: Date.now() })
+    const chats = (await llamar(b, 'GET', '/api/whatsapp')).obj.chats as Record<string, unknown>[]
+    expect(chats.find((c) => c.jid === MAMA)).toMatchObject({ memoria: { estado: 'leyendo', propuestos: 2 } })
+  })
+})

@@ -127,7 +127,8 @@ App.Parte = (function () {
     });
     /* «Para la memoria»: lo que se propone recordar de las charlas (aprendizajes-charla.ts), lo que anotaron los Claude de
        afuera (memoria-externa.ts) y lo que la secretaría sugiere compartir (secretaria-memoria.ts), en UNA fila; «Leer» abre la hoja para leerlo y decidir (para-la-memoria.js) */
-    var afuera = (pend.deAfuera || []).length, sugs = (pend.paraCompartir || []).length, charlas = (pend.deCharlas || []).length;
+    var afuera = (pend.deAfuera || []).length, sugs = (pend.paraCompartir || []).length, dc = pend.deCharlas || [], charlas = dc.filter(function (x) { return x.origen !== 'secretaria'; }).length;
+    sugs += dc.length - charlas;
     if (afuera || sugs || charlas) {
       var leer = function () { if (App.ParaLaMemoria) App.ParaLaMemoria.abrir(alCambiar); };
       out.push(filaEspera({ marca: 'libro', titulo: 'Para la memoria',
