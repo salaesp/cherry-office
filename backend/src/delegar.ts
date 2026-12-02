@@ -21,6 +21,7 @@ import { Programador, programadorDe, type Ejecucion } from './programador.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
 import { memoriaExternaDe } from './memoria-externa.js'
+import { memoriaSecretariaDe } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
@@ -442,12 +443,18 @@ export class Delegaciones {
     const acciones = (accionesDe(this.s)?.lista(oficina, ['pendiente']) ?? []).sort((a, b) => b.creada - a.creada)
     return { tarjetas: tarjetas.map((t) => this.json(t)), acciones: acciones.map(accionJSON), cambios: cambiosPendientes(this.s, oficina),
       // lo que anotaron los Claude de afuera (memoria-externa.ts): se suma a la memoria o se descarta desde la Bandeja
-      deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [] }
+      deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [],
+      // lo que la secretaría sugiere compartir con la memoria de la oficina (secretaria-memoria.ts): misma hoja que lo de afuera
+      paraCompartir: (memoriaSecretariaDe(this.s)?.sugerencias(oficina) ?? []).map((x) => ({ ...x, ruta: `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md` })) }
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios
-   *  sin aprobar cuenta una). */
-  teEsperan(oficina: string): number { return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) }
+   *  sin aprobar cuenta una, y «Para la memoria» también una). */
+  teEsperan(oficina: string): number {
+    // «Para la memoria» (lo de afuera y lo que sugiere la secretaría) es una sola fila en la Bandeja: cuenta una
+    const paraMemoria = (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) + (memoriaSecretariaDe(this.s)?.sugerencias(oficina, false).length ?? 0)
+    return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria > 0 ? 1 : 0)
+  }
 
   private esperando(oficina: string): Tarjeta[] {
     return [...this.esperanPersona].flatMap(([tipo, estados]) => this.store.enEstado(oficina, tipo, estados))
