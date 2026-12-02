@@ -381,39 +381,115 @@ App.Ajustes = (function () {
     if (m === 'auto' && App.esOpenCode && App.esOpenCode()) return 'Preguntarme siempre';   // el automático es de Claude Code
     return m === 'auto' ? 'Automático' : m === 'preguntar' ? 'Preguntarme siempre' : '';
   }
+  /* Las secciones de adentro: no van en la lista, se entra desde la sección que las agrupa (`hijos`). Se pueden abrir
+     directo con App.Ajustes.abrir(id) (la paleta, «Cuánto te preguntan»…): se abre la que las agrupa y se entra. */
+  var SUB = {
+    reglas: { texto: 'Reglas', icono: 'regla', pintar: function (c) { reglas(c); } },
+    decisiones: { texto: 'Decisiones', icono: 'escudo', visible: function () { return !!App.Decisiones; }, pintar: function (c) { App.Decisiones.pintar(c); } },
+    trabajo: { texto: 'Carpetas de trabajo', icono: 'carpeta', pintar: carpetasTrabajo,
+      nota: function () { var n = ((App.E.oficina && App.E.oficina.carpetasTrabajo) || []).length; return n ? String(n) : ''; } },
+    motor: { texto: 'Motor de agentes', icono: 'capas', pintar: motorAjustes, nota: nombreMotor },
+    ia: { texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
+    /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
+    permisos: { texto: 'Permisos', icono: 'escudo', nota: modoPermisos,
+      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
+    /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
+    actualizar: { texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
+      insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } }
+  };
+  Object.keys(SUB).forEach(function (k) { SUB[k].id = k; });
+  function nombreMotor() { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; }
+  function subVisible(id) { var x = SUB[id]; return x && (!x.visible || x.visible()); }
+
+  /* Las partes de Dispositivos: vincular (versión web) o el acceso desde el celular (app de escritorio), y los avisos de
+     este teléfono (solo en la oficina instalada en el celular) */
+  function partesDispositivos() {
+    var r = [];
+    if (App.Dispositivos && !App.nativo.hay) r.push(function (c) { App.Dispositivos.pintar(c); });
+    if (App.Celular && App.nativo.hay) r.push(function (c) { App.Celular.pintar(c); });
+    if (App.Push && App.Push.disponible && App.Push.disponible()) r.push(function (c) { App.Push.pintar(c); });
+    return r;
+  }
+
+  /* La lista: arriba lo de esta oficina y abajo lo de toda la app, sin mezclar. Submenú (`hijos`) solo donde se juntan
+     varias cosas que se tocan poco; lo que se usa seguido va suelto y arriba en su grupo (bocetos/ajustes/reorganizacion.html). */
   var SECCIONES = [
-    { id: 'general', grupo: 'oficina', texto: 'General', icono: 'edificio', pintar: function (c) { App.editarOficina(c); } },
-    { id: 'reglas', grupo: 'oficina', texto: 'Reglas', icono: 'regla', pintar: function (c) { reglas(c); } },
+    { id: 'general', grupo: 'oficina', texto: 'General', icono: 'edificio', pintar: generalYAvanzado },
     { id: 'secretaria', grupo: 'oficina', texto: 'Secretaría', icono: 'bandeja', visible: function () { return !!App.Secretaria; }, pintar: function (c) { App.Secretaria.pintar(c); } },
+    { id: 'agentes', grupo: 'oficina', texto: 'Agentes', icono: 'personas', hijos: ['reglas', 'decisiones', 'trabajo'],
+      ayuda: 'Qué tienen que respetar los agentes de esta oficina y dónde trabajan.' },
     { id: 'conectores', grupo: 'oficina', texto: 'Conectores', icono: 'enchufe', pintar: function (c) { conectores(c); } },
     { id: 'habilitados', grupo: 'oficina', texto: 'Skills y MCP', icono: 'chispa', pintar: habilitados },
-    { id: 'trabajo', grupo: 'oficina', texto: 'Carpetas de trabajo', icono: 'carpeta', pintar: carpetasTrabajo,
-      nota: function () { var n = ((App.E.oficina && App.E.oficina.carpetasTrabajo) || []).length; return n ? String(n) : ''; } },
-    { id: 'decisiones', grupo: 'oficina', texto: 'Decisiones', icono: 'escudo', visible: function () { return !!App.Decisiones; }, pintar: function (c) { App.Decisiones.pintar(c); } },
-    { id: 'avanzado', grupo: 'oficina', texto: 'Avanzado', icono: 'deslizadores', pintar: avanzado },
-    /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
-    { id: 'permisos', grupo: 'app', texto: 'Permisos de los agentes', icono: 'escudo', nota: modoPermisos,
-      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
-    { id: 'hora', grupo: 'app', texto: 'Fecha y hora', icono: 'reloj', pintar: fechaHora,
-      nota: function () { return App.formatoHora() === '12' ? '12 h' : '24 h'; } },
-    { id: 'ia', grupo: 'app', texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
-    { id: 'motor', grupo: 'app', texto: 'Motor de agentes', icono: 'chispa', pintar: motorAjustes,
-      nota: function () { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; } },
-    { id: 'celular', grupo: 'app', texto: 'Celular', icono: 'telefono', visible: function () { return !!(App.Celular && App.nativo.hay); },
-      nota: function () { return App.Celular.nota(); }, pintar: function (c) { App.Celular.pintar(c); } },
-    /* los dispositivos que pueden entrar cuando la oficina está protegida (HQ_AUTH=1): solo en la versión web */
-    { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return !!(App.Dispositivos && !App.nativo.hay); }, pintar: function (c) { App.Dispositivos.pintar(c); } },
-    /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
-    { id: 'actualizar', grupo: 'app', texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
-      insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } },
+    /* redes: una sola conexión para toda la app (WhatsApp por QR; Instagram por Apify) */
+    { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
+    { id: 'instagram', grupo: 'app', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
+    { id: 'agentesIA', grupo: 'app', texto: 'Agentes e IA', icono: 'chispa', hijos: ['motor', 'ia', 'permisos'], nota: nombreMotor,
+      ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan. Vale para todas tus oficinas.' },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
-    /* los avisos push de este teléfono (push.js): solo donde se pueden recibir (la oficina instalada en el celular) */
-    { id: 'avisos', grupo: 'app', texto: 'Avisos', icono: 'campana', visible: function () { return !!(App.Push && App.Push.disponible && App.Push.disponible()); },
-      nota: function () { return App.Push.nota(); }, pintar: function (c) { App.Push.pintar(c); } },
-    /* redes: las cuentas que la oficina lee (WhatsApp por QR; Instagram por Apify) */
-    { id: 'whatsapp', grupo: 'redes', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
-    { id: 'instagram', grupo: 'redes', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
+    { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return partesDispositivos().length > 0; },
+      nota: function () { return App.Celular && App.nativo.hay ? App.Celular.nota() : ''; },
+      pintar: function (c) { juntar('Dispositivos', partesDispositivos())(c); } },
+    /* Fecha y hora, y Actualizar (con el número de cambios nuevos, que sube a la fila Sistema) */
+    { id: 'sistema', grupo: 'app', texto: 'Sistema', icono: 'ajustes', pintar: sistema,
+      insignia: true, nota: function () { return subVisible('actualizar') ? SUB.actualizar.nota() : ''; } }
   ];
+  /* dónde quedó cada sección de antes que ya no está en la lista (para App.Ajustes.abrir(id) desde otras partes) */
+  var PADRE = { hora: 'sistema', actualizar: 'sistema', avisos: 'dispositivos', celular: 'dispositivos', avanzado: 'general' };
+  SECCIONES.forEach(function (s) { (s.hijos || []).forEach(function (k) { PADRE[k] = s.id; }); });
+
+  /* Varias secciones en una sola pantalla, una debajo de la otra: cada una dibuja en su propio bloque como si fuera la
+     sección entera (su `crear` no vacía nada ni cambia el título). Al salir se avisa a todas. */
+  function juntar(titulo, partes) {
+    return function (crear) {
+      var cierres = [];
+      var base = crear({ titulo: titulo, alCerrar: function () { cierres.forEach(function (f) { if (f) f(); }); } });
+      partes.forEach(function (pintar) {
+        var caja = bloques();
+        base.cuerpo.appendChild(caja);
+        pintar(function (op) {
+          cierres.push(op.alCerrar);
+          return { enVentana: true, el: base.el, cuerpo: caja, pie: base.pie, titulo: function () {}, cerrar: base.cerrar, empujar: base.empujar, entrar: base.entrar };
+        });
+      });
+    };
+  }
+  /* General: lo de la oficina y, plegado al pie, exportar, mudanza y borrar (lo que antes era «Avanzado») */
+  function generalYAvanzado(crear) {
+    juntar('General', [function (c) { App.editarOficina(c); }, function (c) {
+      var hj = c({});
+      var adentro = bloques();
+      hj.cuerpo.appendChild(h('details.aj-detalle', h('summary', 'Exportar, mudanza y borrar'), adentro));
+      avanzado(function () { return { enVentana: true, cuerpo: adentro, pie: hj.pie, titulo: function () {}, cerrar: hj.cerrar, empujar: hj.empujar }; });
+    }])(crear);
+  }
+  /* Sistema: Fecha y hora y, en la versión web, la fila para entrar a Actualizar */
+  function sistema(crear) {
+    juntar('Sistema', [fechaHora, function (c) {
+      if (!subVisible('actualizar')) return;
+      var hj = c({});
+      hj.cuerpo.appendChild(lista(null, [filaSub(SUB.actualizar, hj)]));
+    }])(crear);
+  }
+  /* la fila de una sección de adentro: su ícono en el cuadradito de color, la nota y la flecha; al tocar se entra */
+  function filaSub(x, hj) {
+    var nota = x.nota ? x.nota() : '';
+    return App.fila({ marca: h('span.aj-ico', { style: { background: COLORES[x.id] || '#8e8e93' } }, App.icono(x.icono)), titulo: x.texto, flecha: true,
+      principal: nota ? h('small' + (x.insignia ? '.aj-insignia' : '.aj-sub-nota'), nota) : null,
+      alTocar: function () { hj.entrar(x.id); } });
+  }
+  /* una sección que agrupa (Agentes, Agentes e IA): la lista de las de adentro */
+  function submenu(s) {
+    return function (crear) {
+      var hj = crear({ titulo: s.texto });
+      var filas = s.hijos.filter(subVisible).map(function (k) { return filaSub(SUB[k], hj); });
+      hj.cuerpo.appendChild(lista(null, filas, s.ayuda));
+    };
+  }
+  SECCIONES.forEach(function (s) { if (s.hijos) s.pintar = submenu(s); });
+  /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
+  var COLORES = { general: '#8e8e93', secretaria: '#ff9f0a', agentes: '#5e5ce6', conectores: '#30b0c7', habilitados: '#af52de',
+    whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', dispositivos: '#32ade6', sistema: '#8e8e93',
+    reglas: '#5e5ce6', decisiones: '#a2845e', trabajo: '#0a84ff', motor: '#8e8e93', ia: '#ff375f', permisos: '#34c759', actualizar: '#0a84ff' };
 
   /* Sección «Modelos y consumo» (toda la app, PUT /api/preferencias): qué modelo usa cada proceso que no es un agente y
      cuánto gasta la IA. El modelo y el esfuerzo de cada agente se eligen en su ficha. Se guarda al elegir. */
@@ -983,10 +1059,14 @@ App.Ajustes = (function () {
      título en la barra de la hoja, anotada en el historial (el Atrás del sistema vuelve a la lista). */
   function abrir(id) {
     if (!App.E.oficina) return;
+    /* una sección de adentro (Reglas, Permisos, Actualizar…) o una que se juntó con otra (Fecha y hora, Avisos…): se abre
+       la que la tiene y, si es de adentro, se entra */
+    var hid = null;
+    if (id && PADRE[id]) { if (SUB[id]) hid = id; id = PADRE[id]; }
     /* compu o celular: se decide con App.angosto() al abrir; si el ancho cruza el corte con Ajustes abierto, se vuelve a
        abrir en la misma sección con la forma nueva (abajo, `alCambiarAncho`) */
     var angosto = App.angosto();
-    var actual = null, idActual = null;
+    var actual = null, idActual = null, hijoActual = null;
     var quitarAviso = null;
     var hj = App.hoja({ titulo: 'Ajustes', ancho: 860, alto: '620px', sinPie: true, alCerrar: function () {
       soltar(); if (quitarAviso) quitarAviso(); window.removeEventListener('resize', alCambiarAncho); if (hojaAjustes === hj) hojaAjustes = null; } });
@@ -994,12 +1074,14 @@ App.Ajustes = (function () {
     hj.el.classList.add('hoja-ajustes');
     var nav = h('nav.aj-nav');
     var tit = h('h3.aj-tit'), cuerpo = h('div.aj-cuerpo'), pie = h('div.aj-pie');
-    var sec = h('section.aj-sec', h('div.aj-cab', tit), cuerpo, pie);
+    /* en la compu, una sección de adentro se dibuja en la misma columna con «‹ Agentes» arriba del título */
+    var volver = h('button.aj-volver.oculto', { type: 'button', onclick: function () { ir(idActual); } });
+    var sec = h('section.aj-sec', h('div.aj-cab', volver, tit), cuerpo, pie);
     var caja = h('div.aj', nav, sec);
     hj.cuerpo.appendChild(caja);
     function alCambiarAncho() {
       if (App.angosto() === angosto || hojaAjustes !== hj) return;
-      var volverA = angosto && !idActual ? null : idActual;
+      var volverA = angosto && !idActual ? null : (hijoActual || idActual);
       /* al cerrar, la hoja saca su entrada del historial (un Atrás): se vuelve a abrir cuando eso ya pasó, si no el Atrás
          cerraría la nueva */
       var hecho = false;
@@ -1015,10 +1097,6 @@ App.Ajustes = (function () {
     window.addEventListener('resize', alCambiarAncho);
 
     var visibles = SECCIONES.filter(function (s) { return !s.visible || s.visible(); });
-    /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
-    var COLORES = { general: '#8e8e93', reglas: '#5e5ce6', secretaria: '#ff9f0a', conectores: '#30b0c7', habilitados: '#af52de',
-      trabajo: '#0a84ff', avanzado: '#8e8e93', permisos: '#34c759', ia: '#ff375f', celular: '#32ade6', actualizar: '#0a84ff', whatsapp: '#30b85a',
-      instagram: '#d6336c', secretos: '#ff9500', avisos: '#ff3b30' };
     function grupoNav(g, titulo) {
       var ss = visibles.filter(function (s) { return s.grupo === g; });
       if (!ss.length) return;
@@ -1031,7 +1109,6 @@ App.Ajustes = (function () {
       });
     }
     grupoNav('oficina', App.E.oficina.nombre);
-    grupoNav('redes', 'Redes');
     grupoNav('app', 'Toda la app');
     if (App.nativo.hay) App.add(nav, h('div.aj-espacio'), h('button.aj-item.aj-tenue', { title: 'Acerca de', onclick: App.nativo.acerca }, h('span.aj-ico.neutro', App.icono('chispa')), h('span', 'Acerca de')));
 
@@ -1054,40 +1131,64 @@ App.Ajustes = (function () {
       tit.textContent = op.titulo || '';
       var obj = { enVentana: true, el: sec, cuerpo: cuerpo, pie: pie, alCerrar: op.alCerrar,
         titulo: function (t) { tit.textContent = t; },
-        cerrar: function () { if (actual === obj) ir(idActual); },
-        empujar: function (o) { return App.hoja(o); } };
+        cerrar: function () { if (actual === obj) ir(idActual, hijoActual); },
+        empujar: function (o) { return App.hoja(o); },
+        entrar: function (k) { ir(idActual, k); } };
       actual = obj;
       return obj;
     }
-    function crearEn(p, s) {
+    /* `fijo`: el título es el de la fila que se tocó (en una sección de adentro, «Permisos» y no «Permisos de los agentes») */
+    function crearEn(p, s, fijo) {
       return function (op) {
         soltar();
-        p.titulo(op.titulo || s.texto);
+        p.titulo(fijo ? s.texto : op.titulo || s.texto);
         App.vaciar(p.cuerpo); App.vaciar(p.pie); p.cuerpo.scrollTop = 0;
-        var obj = { enVentana: true, el: p.el, cuerpo: p.cuerpo, pie: p.pie, alCerrar: op.alCerrar, titulo: p.titulo, cerrar: p.cerrar, empujar: p.empujar };
+        var obj = { enVentana: true, el: p.el, cuerpo: p.cuerpo, pie: p.pie, alCerrar: op.alCerrar, titulo: p.titulo, cerrar: p.cerrar, empujar: p.empujar,
+          entrar: function (k) { entrarEn(p, s, k); } };
         actual = obj;
         return obj;
       };
     }
-    function ir(sid) {
+    /* en el celular, una sección de adentro es una pantalla más (con «‹ Agentes»); al volver, la de afuera se dibuja de
+       nuevo para que sus notas (p. ej. el modo de permisos) muestren lo que se cambió */
+    function entrarEn(p, s, k) {
+      var x = SUB[k];
+      hijoActual = k;
+      var p2 = hj.empujar({ titulo: x.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () {
+        soltar(); hijoActual = null;
+        setTimeout(function () { if (idActual === s.id && !hijoActual) s.pintar(crearEn(p, s)); }, 0);
+      } });
+      x.pintar(crearEn(p2, x, true));
+    }
+    function deAdentro(s, k) { return !!(k && PADRE[k] === s.id && SUB[k] && subVisible(k)); }
+    function ir(sid, hid) {
       var s = visibles.filter(function (x) { return x.id === sid; })[0] || visibles[0];
-      idActual = s.id;
+      idActual = s.id; hijoActual = null;
       if (angosto) {
         notas();
-        var p = hj.empujar({ titulo: s.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () { soltar(); notas(); idActual = null; } });
+        var p = hj.empujar({ titulo: s.texto, claseCuerpo: 'aj-cuerpo', alCerrar: function () { soltar(); notas(); idActual = null; hijoActual = null; } });
         s.pintar(crearEn(p, s));
+        if (deAdentro(s, hid)) entrarEn(p, s, hid);
         return;
       }
       notas(s.id);
-      s.pintar(crear);
+      if (deAdentro(s, hid)) {
+        hijoActual = hid;
+        App.add(App.vaciar(volver), App.icono('atras'), s.texto);
+        volver.classList.remove('oculto');
+        SUB[hid].pintar(function (op) { var o = crear(op); tit.textContent = SUB[hid].texto; return o; });
+      } else {
+        volver.classList.add('oculto');
+        s.pintar(crear);
+      }
       pie.classList.toggle('oculto', !pie.children.length);
     }
     /* el número de «Actualizar»: se busca de nuevo al abrir Ajustes y la fila se actualiza cuando llega */
     quitarAviso = App.Actualizacion.alCambiar(function () { notas(); });
     if (App.Actualizacion.activo()) App.Actualizacion.consultar().catch(function () {});
     /* en el celular se arranca por la lista; con una sección pedida, se entra (y «‹ Ajustes» vuelve a la lista) */
-    if (!angosto) ir(id || 'general');
-    else if (id) ir(id);
+    if (!angosto) ir(id || 'general', hid);
+    else if (id) ir(id, hid);
   }
 
   document.addEventListener('keydown', function (e) {

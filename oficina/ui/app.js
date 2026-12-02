@@ -207,7 +207,7 @@
     /* lo que va y lo que no, en una caja con filas (un tilde o una cruz de marca) */
     function item(si, texto) { return App.fila({ marca: si ? 'ok' : 'cerrar', tono: si ? 'ok' : null, titulo: texto, cmp: true, title: texto }); }
     App.add(hj.cuerpo, h('div.hoja-bloques',
-      h('p.hoja-intro', 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla. Quien lo reciba la abre con «Importar una oficina». Para llevar todo lo tuyo a otra compu, usá «Mudanza a otra compu» en Ajustes › Avanzado.'),
+      h('p.hoja-intro', 'Arma un archivo .zip con «' + E.oficina.nombre + '» para compartirla. Quien lo reciba la abre con «Importar una oficina». Para llevar todo lo tuyo a otra compu, usá «Mudanza a otra compu» en Ajustes › General, abajo de todo.'),
       App.seccion('Lleva', App.caja([
         item(true, 'Departamentos, agentes y tareas programadas'),
         item(true, 'Memoria, decisiones y notas de cada agente'),

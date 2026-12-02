@@ -339,7 +339,7 @@ export class MotorOpenCode implements Motor {
   estado(): { binario?: string; clave: boolean; listo: boolean; falta?: string } {
     const binario = this.binario
     const clave = (this.d.clave() ?? '') !== ''
-    const falta = !binario ? 'Falta OpenCode: instalalo desde Ajustes › Motor de agentes («Instalar OpenCode»).'
+    const falta = !binario ? 'Falta OpenCode: instalalo desde Ajustes › Agentes e IA › Motor de agentes («Instalar OpenCode»).'
       : !clave ? `Falta la clave del proveedor: guardala en Ajustes › Secretos con el nombre «${this.pref.secreto}».` : undefined
     return { ...(binario ? { binario } : {}), clave, listo: falta === undefined, ...(falta ? { falta } : {}) }
   }
