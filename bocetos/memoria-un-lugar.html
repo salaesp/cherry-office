@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memoria en un lugar</title>
+<style>
+/* Boceto: ordenar dónde se genera y se revisa el conocimiento. Antes (mapa de lo que hay hoy) y después:
+   Bandeja = lo que tenés que decidir · Memoria = lo que la oficina sabe · Biblioteca = tus archivos.
+   Colores y medidas de oficina/ui/estilo.css; datos de ejemplo. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --relleno: #efede8; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --ok: #3b7a4b; --ok-suave: #e6f4ec; --aviso: #9a6b12; --aviso-suave: #fbf1dc; --peligro: #b3362c; --peligro-suave: #fbe9e7;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --aviso: #e0b25a; --aviso-suave: #3a2f19; --peligro: #e0675d; --peligro-suave: #3a201d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --aviso: #e0b25a; --aviso-suave: #3a2f19; --peligro: #e0675d; --peligro-suave: #3a201d;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 72ch; margin: 0 0 28px; font-size: 14px; }
+.paso { margin: 0 0 44px; }
+.paso h2 { font-size: 18px; margin: 0 0 4px; }
+.paso p.desc { color: var(--suave); margin: 0 0 16px; max-width: 78ch; font-size: 14px; }
+.fila-marcos { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.marco-titulo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 6px 2px; }
+
+/* mapa del antes */
+.mapa { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.lugar { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 14px; box-shadow: var(--sombra); }
+.lugar h3 { margin: 0 0 2px; font-size: 14px; }
+.lugar .donde { color: var(--tenue); font-size: 12px; margin-bottom: 10px; }
+.lugar ul { margin: 0; padding: 0; list-style: none; }
+.lugar li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--linea); }
+.lugar li:first-child { border-top: 0; }
+.tag { font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.tag.leer { background: var(--relleno); color: var(--suave); }
+.tag.ok { background: var(--aviso-suave); color: var(--aviso); }
+.resumen { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+.chip { background: var(--panel); border: 1px solid var(--linea); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.chip b { font-weight: 650; }
+
+/* ventana como la de la app */
+.ventana { width: 620px; max-width: 100%; background: var(--panel); border-radius: 14px; box-shadow: var(--sombra); border: 1px solid var(--linea); overflow: hidden; }
+.ventana.chica { width: 360px; }
+.v-cab { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--linea); color: var(--suave); }
+.v-cab .pto { width: 12px; height: 12px; border-radius: 50%; background: #e5534b; }
+.v-cab b { color: var(--texto); font-weight: 600; }
+.v-cuerpo { padding: 16px; }
+.cab-panel { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.cab-panel .ico { width: 40px; height: 40px; border-radius: 10px; background: var(--relleno); display: grid; place-items: center; font-size: 18px; }
+.cab-panel h4 { margin: 0; font-size: 18px; flex: 1; }
+.cab-panel .mas { color: var(--suave); font-size: 18px; }
+.buscar { display: flex; align-items: center; gap: 8px; border: 1px solid var(--linea-fuerte); border-radius: 9px; padding: 8px 10px; color: var(--tenue); margin-bottom: 18px; }
+.sec { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 2px 7px; }
+.sec .t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; }
+.sec .t i { font-style: normal; margin-left: 6px; }
+.sec .a { font-size: 12px; color: var(--suave); }
+.caja { border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.fila { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--linea); }
+.fila:first-child { border-top: 0; }
+.fila .m { width: 30px; height: 30px; border-radius: 8px; background: var(--relleno); display: grid; place-items: center; flex: none; font-size: 14px; }
+.fila .tx { flex: 1; min-width: 0; }
+.fila .ti { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila .su { color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila .fl { color: var(--tenue); }
+.btn { border: 0; border-radius: 8px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; background: var(--relleno); color: var(--texto); }
+.btn.primario { background: var(--acento); color: var(--sobre-acento); }
+.estado { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--ok-suave); color: var(--ok); }
+.nuevo { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--aviso-suave); color: var(--aviso); }
+.h-origen { font-weight: 650; font-size: 14px; margin: 18px 2px 0; }
+.nota { color: var(--suave); font-size: 12.5px; margin: 10px 2px 0; }
+.quita { text-decoration: line-through; color: var(--tenue); }
+.pie { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--linea); }
+.flecha-cambio { font-size: 12px; color: var(--suave); background: var(--relleno); border-radius: 8px; padding: 8px 10px; margin-top: 10px; max-width: 620px; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>Memoria en un lugar</h1>
+  <p class="intro">Hoy lo que la oficina sabe se lee en 4 lugares y lo que espera tu OK está en 5. La propuesta: <b>Bandeja</b> = lo que tenés que decidir · <b>Memoria</b> = lo que la oficina sabe · <b>Biblioteca</b> = tus archivos. No cambia cómo se guarda nada, solo dónde se ve.</p>
+
+  <!-- ======================= ANTES ======================= -->
+  <section class="paso">
+    <h2>Antes: dónde está cada cosa hoy</h2>
+    <p class="desc">Gris = para leer. Amarillo = espera que apruebes algo. Fijate que «aprobar» aparece en casi todos lados.</p>
+    <div class="mapa">
+      <div class="lugar"><h3>Bandeja</h3><div class="donde">Hoy › Te esperan</div><ul>
+        <li><span class="tag ok">aprobar</span> Para la memoria: charlas, secretaría, WhatsApp, Claude de afuera</li>
+        <li><span class="tag ok">aprobar</span> Preguntas, permisos, delegaciones (no es memoria)</li></ul></div>
+      <div class="lugar"><h3>Biblioteca</h3><div class="donde">Archivos › Biblioteca</div><ul>
+        <li><span class="tag leer">leer</span> Documentos</li>
+        <li><span class="tag leer">leer</span> Memoria: temas, el bibliotecario, «Preguntale»</li>
+        <li><span class="tag ok">aprobar</span> Memoria: choques y propuesta del bibliotecario</li>
+        <li><span class="tag ok">aprobar</span> Propuestas: un documento contradice la memoria</li></ul></div>
+      <div class="lugar"><h3>Conocimiento</h3><div class="donde">Archivos › Conocimiento</div><ul>
+        <li><span class="tag leer">leer</span> Buscar (vacío hasta que escribís)</li>
+        <li><span class="tag leer">leer</span> Preguntas frecuentes entre agentes</li>
+        <li><span class="tag ok">aprobar</span> Sugerencias: vencidas, contradicciones, «sabe de»</li>
+        <li><span class="tag leer">leer</span> Quién sabe</li></ul></div>
+      <div class="lugar"><h3>Otros</h3><div class="donde">Secretaría y Equipo</div><ul>
+        <li><span class="tag leer">leer</span> Memoria de la secretaría (privada)</li>
+        <li><span class="tag ok">aprobar</span> Equipo › Propuestas: cambios a la oficina (no es memoria)</li></ul></div>
+    </div>
+    <div class="resumen"><span class="chip"><b>4</b> lugares para leer</span><span class="chip"><b>5</b> lugares para aprobar</span><span class="chip"><b>3</b> insignias distintas</span></div>
+  </section>
+
+  <!-- ======================= DESPUÉS ======================= -->
+  <section class="paso">
+    <h2>Después 1 · Archivos: tres cosas claras</h2>
+    <p class="desc">«Conocimiento» y la pestaña «Memoria» de la Biblioteca se juntan en <b>Memoria</b>. La Biblioteca queda solo para documentos (sin pestañas).</p>
+    <div class="fila-marcos">
+      <div><div class="marco-titulo">Antes</div>
+        <div class="ventana chica"><div class="v-cab"><span class="pto"></span><b>Archivos</b></div><div class="v-cuerpo"><div class="caja">
+          <div class="fila"><span class="m">📁</span><div class="tx"><div class="ti">Carpeta de la oficina</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">📖</span><div class="tx"><div class="ti">Biblioteca</div><div class="su">Documentos · Memoria · Propuestas</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">📥</span><div class="tx"><div class="ti">Entregas</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">💡</span><div class="tx"><div class="ti">Conocimiento</div><div class="su">Buscar · Preguntas · Sugerencias · Quién sabe</div></div><span class="nuevo">2 sugerencias</span></div>
+        </div></div></div></div>
+      <div><div class="marco-titulo">Después</div>
+        <div class="ventana chica"><div class="v-cab"><span class="pto"></span><b>Archivos</b></div><div class="v-cuerpo"><div class="caja">
+          <div class="fila"><span class="m">🧠</span><div class="tx"><div class="ti">Memoria</div><div class="su">Lo que sabe la oficina</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">📖</span><div class="tx"><div class="ti">Biblioteca</div><div class="su">Tus documentos</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">📥</span><div class="tx"><div class="ti">Entregas</div></div><span class="fl">›</span></div>
+          <div class="fila"><span class="m">📁</span><div class="tx"><div class="ti">Carpeta de la oficina</div></div><span class="fl">›</span></div>
+        </div><p class="nota">Sin insignias acá: lo que espera tu OK está en la Bandeja.</p></div></div></div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>Después 2 · Memoria: buscar y leer, nada para aprobar</h2>
+    <p class="desc">Arriba el buscador. Sin nada escrito, en vez de un cartel vacío, muestra <b>lo último que entró</b>, los <b>temas</b> y las <b>preguntas frecuentes</b>. El bibliotecario (cada cuánto ordena, el tope) pasa a «⋯ › Cómo se ordena» porque se toca poco.</p>
+    <div class="fila-marcos">
+      <div><div class="marco-titulo">Después</div>
+        <div class="ventana"><div class="v-cab"><span class="pto"></span>Archivos › <b>Memoria</b></div><div class="v-cuerpo">
+          <div class="cab-panel"><span class="ico">🧠</span><h4>Memoria</h4><span class="estado">Ordenada hace 2 días</span><span class="mas">⋯</span></div>
+          <div class="buscar">🔍 ¿Qué querés saber? Ej.: precio de Envases del Sur</div>
+          <div class="sec"><span class="t">Entró hace poco</span></div>
+          <div class="caja">
+            <div class="fila"><span class="m">💬</span><div class="tx"><div class="ti">Envases del Sur cobra a 30 días y entrega los martes.</div><div class="su">Proveedores · de WhatsApp · hace 2 h</div></div></div>
+            <div class="fila"><span class="m">🗨️</span><div class="tx"><div class="ti">Luis prefiere WhatsApp a la mañana.</div><div class="su">Luis · de una charla con Marce · ayer</div></div></div>
+            <div class="fila"><span class="m">💻</span><div class="tx"><div class="ti">El curso de octubre arranca el 14 y quedan 6 lugares.</div><div class="su">Academia · de un Claude de afuera · ayer</div></div></div>
+          </div>
+          <div class="sec"><span class="t">Temas<i>3</i></span><span class="a">Ver todos ›</span></div>
+          <div class="caja">
+            <div class="fila"><span class="m">📘</span><div class="tx"><div class="ti">Proveedor de envases</div><div class="su">Envases del Sur subió 12 % y pide pagar a 30 días</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">📘</span><div class="tx"><div class="ti">Luis</div><div class="su">Prefiere que le escriban por WhatsApp a la mañana</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">📘</span><div class="tx"><div class="ti">Feria de marzo</div><div class="su">El 18 de marzo en La Rural; stand de 3×3</div></div><span class="fl">›</span></div>
+          </div>
+          <div class="sec"><span class="t">Preguntas frecuentes<i>2</i></span><span class="a">Ver todas ›</span></div>
+          <div class="caja">
+            <div class="fila"><span class="m">❓</span><div class="tx"><div class="ti">¿Cuánto cuesta el curso de verano?</div><div class="su">Responde Ana · 120 dólares, 20 % de descuento para quienes repiten</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">❓</span><div class="tx"><div class="ti">¿A quién le pido los envases?</div><div class="su">Responde Marce · a Ramiro, de Envases del Sur</div></div><span class="fl">›</span></div>
+          </div>
+        </div></div></div>
+      <div><div class="marco-titulo">Al buscar</div>
+        <div class="ventana chica"><div class="v-cab"><span class="pto"></span>Archivos › <b>Memoria</b></div><div class="v-cuerpo">
+          <div class="buscar" style="color:var(--texto)">🔍 envases</div>
+          <div class="caja">
+            <div class="fila"><span class="m">📘</span><div class="tx"><div class="ti">Proveedor de envases</div><div class="su">Tema · …Envases del Sur subió 12 %…</div></div></div>
+            <div class="fila"><span class="m">❓</span><div class="tx"><div class="ti">¿A quién le pido los envases?</div><div class="su">Pregunta frecuente · Marce</div></div></div>
+            <div class="fila"><span class="m">📄</span><div class="tx"><div class="ti">Lista de precios 2026.pdf</div><div class="su">Documento · …envases de 1 kg…</div></div></div>
+            <div class="fila"><span class="m">📅</span><div class="tx"><div class="ti">Diario · 28/11</div><div class="su">…pedido de envases para la feria…</div></div></div>
+          </div>
+          <p class="nota">Busca en todo: temas, preguntas, documentos, actas y entregas (como hoy en Conocimiento › Buscar).</p>
+        </div></div></div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>Después 3 · Bandeja › Para la memoria: todo lo que espera tu OK</h2>
+    <p class="desc">Se suman dos orígenes que hoy están escondidos en la Biblioteca y en Conocimiento: <b>Del bibliotecario</b> (choques entre temas y documentos que contradicen lo anotado) y <b>Respuestas para revisar</b> (vencidas o que se contradicen). Las insignias de «Propuestas» y «Sugerencias» desaparecen.</p>
+    <div class="fila-marcos">
+      <div><div class="marco-titulo">La fila en la Bandeja</div>
+        <div class="ventana chica"><div class="v-cab"><span class="pto"></span><b>Bandeja</b></div><div class="v-cuerpo">
+          <div class="sec"><span class="t">Te esperan<i>1</i></span></div>
+          <div class="caja"><div class="fila"><span class="m">📖</span><div class="tx"><div class="ti">Para la memoria</div><div class="su">3 de la secretaría · 1 del bibliotecario · 2 respuestas</div></div><button class="btn">Leer</button></div></div>
+          <p class="nota">Antes: <span class="quita">3 de la secretaría · 6 de afuera</span> acá, y además «Propuestas (1)» en la Biblioteca y «2 sugerencias» en Conocimiento.</p>
+        </div></div></div>
+      <div><div class="marco-titulo">La hoja «Para la memoria»</div>
+        <div class="ventana"><div class="v-cab" style="justify-content:center"><b>Para la memoria</b></div><div class="v-cuerpo">
+          <p class="nota" style="margin-top:0">Tocá cada cosa para leerla entera. Nada entra a la memoria de la oficina hasta que lo aprobás.</p>
+          <div class="h-origen">De la secretaría</div>
+          <div class="sec"><span class="t">Anotó de sus fuentes<i>3</i></span><span class="a">⋯</span></div>
+          <div class="caja">
+            <div class="fila"><span class="m">✦</span><div class="tx"><div class="ti">Envases del Sur cobra a 30 días y entrega los martes.</div><div class="su">WhatsApp · Envases del Sur · Proveedores</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">✦</span><div class="tx"><div class="ti">Luis Pérez paga por transferencia y pide factura A.</div><div class="su">WhatsApp · Luis Pérez · Clientes</div></div><span class="fl">›</span></div>
+          </div>
+          <div class="h-origen">Del bibliotecario <span class="nuevo">nuevo acá</span></div>
+          <div class="caja" style="margin-top:7px">
+            <div class="fila"><span class="m">⚖️</span><div class="tx"><div class="ti">«Lista de precios 2026.pdf» dice 120 USD; la memoria dice 100</div><div class="su">Documento que contradice · Academia</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">⚖️</span><div class="tx"><div class="ti">Luis: ¿WhatsApp a la mañana o a la tarde?</div><div class="su">Choque entre dos aportes · Luis</div></div><span class="fl">›</span></div>
+          </div>
+          <div class="h-origen">Respuestas para revisar <span class="nuevo">nuevo acá</span></div>
+          <div class="caja" style="margin-top:7px">
+            <div class="fila"><span class="m">⏱️</span><div class="tx"><div class="ti">¿Cuánto cuesta el curso de verano?</div><div class="su">Venció hace 5 días · respondió Ana</div></div><span class="fl">›</span></div>
+            <div class="fila"><span class="m">⚠️</span><div class="tx"><div class="ti">¿Qué día cierra el taller?</div><div class="su">Dos respuestas distintas · Marce y Sofía</div></div><span class="fl">›</span></div>
+          </div>
+          <div class="h-origen">De las charlas · De afuera</div>
+          <p class="nota" style="margin-top:4px">Como hoy.</p>
+        </div><div class="pie"><button class="btn primario">Listo</button></div></div></div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>Después 4 · «Quién sabe» va a cada agente</h2>
+    <p class="desc">Es sobre los agentes, no sobre la memoria: queda en la ficha de cada uno, en Equipo. Las sugerencias de «sabe de» (agregar o sacar un tema) van a la Bandeja como el resto.</p>
+    <div class="fila-marcos">
+      <div><div class="marco-titulo">Equipo › Marce</div>
+        <div class="ventana chica"><div class="v-cab"><span class="pto"></span>Equipo › <b>Marce</b></div><div class="v-cuerpo">
+          <div class="sec"><span class="t">Sabe de</span><span class="a">Editar</span></div>
+          <div class="caja">
+            <div class="fila"><span class="m">🏷️</span><div class="tx"><div class="ti">Proveedores, envases</div><div class="su">Lo marcaste vos</div></div></div>
+            <div class="fila"><span class="m">❓</span><div class="tx"><div class="ti">Respondió 4 preguntas</div><div class="su">La última: ¿A quién le pido los envases?</div></div><span class="fl">›</span></div>
+          </div>
+        </div></div></div>
+    </div>
+  </section>
+
+  <section class="paso">
+    <h2>Qué no cambia</h2>
+    <p class="desc">Cómo se guarda (los archivos de <code>conocimiento/</code>), el bibliotecario, la memoria privada de la secretaría y Equipo › Propuestas (cambios a la oficina, que no son memoria).</p>
+  </section>
+</div>
+</body>
+</html>
