@@ -358,6 +358,16 @@ select.campo { padding-right: 26px; }
 .redactar-caja .btn { width: 36px; height: 36px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--suave); flex: none; }
 .redactar-caja .btn:hover { background: var(--panel-2); color: var(--texto); }
 .redactar-caja .btn svg { width: 18px; height: 18px; }
+/* texto largo: dos filas. Arriba el texto a todo el ancho, abajo el clip a la izquierda y los botones a la derecha */
+.redactar-caja.multi { display: block; padding: 6px 8px; border-radius: 20px; }
+.redactar-caja.multi textarea, .redactar-caja.multi textarea:focus { display: block; width: 100%; padding: 6px 8px 4px; }
+.redactar-barra { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.redactar-hueco { flex: 1; }
+.redactar-barra .redactar-accion { width: 36px; height: 36px; background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.redactar-barra .redactar-accion:hover { background: var(--acento); color: var(--sobre-acento); opacity: .88; }
+.redactar-barra .redactar-parar { background: var(--peligro-suave); color: var(--peligro); }
+.redactar-barra .esperan-btn { width: auto; min-width: 36px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--aviso-suave); color: var(--aviso); border: 1.5px solid var(--aviso); font-weight: 600; font-size: 13px; gap: 4px; }
+.redactar-barra .esperan-btn[aria-expanded="true"] { background: var(--aviso); color: var(--panel); }
 .redactar.pildora > .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex: none; }
 .redactar.pildora > .btn svg { width: 20px; height: 20px; }
 /* debajo del cuadro de texto de una charla: el selector de modelo y esfuerzo y la ayuda */
