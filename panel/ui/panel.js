@@ -155,10 +155,16 @@
     if (l && l.length === 0) d.appendChild(h('p', { class: 'sub' }, 'Todavía no hay ninguno vinculado.'));
     (l || []).forEach(function (x) {
       d.appendChild(h('div', { class: 'modelo' }, h('div', {}, h('p', { class: 'titulo' }, x.nombre), h('p', { class: 'sub' }, x.tipo + ' · último uso: ' + fecha(x.ultimoUso))),
+        h('div', { class: 'acciones' }, boton('Renombrar', '', function () {
+          var n = prompt('Nuevo nombre para «' + x.nombre + '»:', x.nombre);
+          n = n == null ? '' : n.trim();
+          if (!n || n === x.nombre) return Promise.resolve();
+          return api('PATCH', '/api/oficinas/' + o.id + '/dispositivos/' + x.id, { nombre: n }).then(function () { return cargarLista(o); });
+        }),
         boton('Revocar', 'peligro', function () {
           if (!confirm('¿Revocar «' + x.nombre + '»? Deja de entrar de inmediato.')) return Promise.resolve();
           return api('DELETE', '/api/oficinas/' + o.id + '/dispositivos/' + x.id).then(function () { return cargarLista(o); });
-        })));
+        }))));
     });
     return d;
   }
