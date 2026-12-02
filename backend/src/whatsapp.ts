@@ -419,6 +419,16 @@ export class WhatsAppStore {
     return f ? { id: txt(f.id), propio: num(f.propio) === 1, ts: num(f.ts) } : undefined
   }
 
+  /** Los traídos con «Traer anteriores» después de la fila `desde`, en orden de llegada (para leerlos para la memoria). */
+  traidos(chat: string, desde: number, limite: number): MensajeGuardado[] {
+    return this.db.query('SELECT rowid AS fila, * FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=1 ORDER BY rowid LIMIT ?', [chat, desde, limite]).map((f) => this.mensajeDeFila(f))
+  }
+
+  /** La última fila traída con «Traer anteriores», por chat. */
+  ultimosTraidos(): Map<string, number> {
+    return new Map(this.db.query('SELECT chat, MAX(rowid) AS fila FROM wa_mensajes WHERE anterior=1 GROUP BY chat').map((f) => [txt(f.chat), num(f.fila)]))
+  }
+
   /** Los mensajes que llegaron después de la fila `desde` (sin los traídos con «Traer anteriores»), en orden de llegada. */
   posteriores(chat: string, desde: number, limite: number): MensajeGuardado[] {
     return this.db.query('SELECT rowid AS fila, * FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=0 ORDER BY rowid LIMIT ?', [chat, desde, limite]).map((f) => this.mensajeDeFila(f))
@@ -516,6 +526,10 @@ export class ServicioWhatsApp {
   readonly anteriores = new Map<string, { estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string; cuando: number }>()
   static readonly topeAnteriores = 500
   static readonly diasAnteriores = [1, 3, 7, 14, 30]
+  /** Quien quiera enterarse de que terminó un «Traer anteriores» con mensajes nuevos (aprendizajes-charla.ts los lee para la memoria). */
+  readonly alTraerAnteriores: ((chat: string) => void)[] = []
+  /** Datos extra para la fila de un chat elegido (p. ej. `memoria`: cómo va la lectura de los traídos). */
+  readonly extrasChat: ((jid: string) => Obj | undefined)[] = []
   private proceso?: ProcesoCaptura
   private fallas = 0
   private reintento?: NodeJS.Timeout
@@ -844,6 +858,7 @@ export class ServicioWhatsApp {
           const n = previo?.n ?? 0
           this.anteriores.set(m.chat, { estado: m.estado, n, ...(previo?.desde ? { desde: previo.desde } : {}), ...(m.error ? { error: prefijo(String(m.error), 300) } : {}), cuando: Date.now() })
           if (m.estado !== 'trayendo') this.s.log.info(`whatsapp: anteriores ${m.estado} (${n} mensajes nuevos)`)
+          if (m.estado === 'listo' && n > 0) for (const f of this.alTraerAnteriores) { try { f(m.chat) } catch {} }
         }
         break
       case 'cerrada':
@@ -1083,6 +1098,7 @@ export class WhatsAppRouter implements SubRouter {
     const a = this.wa.anteriores.get(c.jid)
     // cómo terminó se muestra 10 minutos; mientras trae, siempre
     if (a && (a.estado === 'trayendo' || Date.now() - a.cuando < 10 * 60_000)) o.anteriores = { estado: a.estado, n: a.n, desde: a.desde ?? null, error: a.error ?? null }
+    for (const f of this.wa.extrasChat) Object.assign(o, f(c.jid) ?? {})
     return o
   }
 
