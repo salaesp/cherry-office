@@ -240,7 +240,12 @@ App.Tarjetas = (function () {
     var d = t.datos || {};
     return { titulo: d.nombre || d.texto || t.id, tipo: t.tipo, icono: 'chispa', accion: t.accion, estado: t.estado, campos: [] };
   }
-  function abrirCreador() { App.Nav.ir('#/equipo/creador'); }
+  /* abre Propuestas llevando hasta esas tarjetas (las marca un momento): `ts` = las de esta tarjeta de la charla */
+  function abrirCreador(ts) {
+    var ids = (ts || []).map(function (t) { return t.id; });
+    if (App.Creador && App.Creador.enfocar) App.Creador.enfocar(ids);
+    App.Nav.ir('#/equipo/creador');
+  }
   /* el Creador (Propuestas) es de la compu: en la app del celular su ruta cae en la Bandeja, así que no se ofrece */
   function hayCreador() { return !App.movil; }
   /* un cambio que quita algo que hoy está (las listas se reemplazan enteras): se avisa en rojo antes de aprobar */
@@ -285,8 +290,8 @@ App.Tarjetas = (function () {
     if (dato.length > 90) dato = dato.slice(0, 89) + '…';
     return [r.tipo + ' · ' + String(r.accion || '').toLowerCase(), dato].filter(Boolean).join(' · ');
   }
-  /* `op.viva` (la propuesta que espera en una charla, agente.js propuestaViva): siempre resumida, con su versión, una
-     franja con lo que cambió en la última respuesta y «Ver detalle» (`op.verDetalle`). `op.entero`: el detalle, con cada
+  /* `op.viva` (la propuesta que espera en una charla, agente.js propuestaViva): con su versión, una franja con lo que
+     cambió en la última respuesta y «Ver detalle» (`op.verDetalle`); hasta 3 se ven con sus datos, como las ya aprobadas. `op.entero`: el detalle, con cada
      cambio entero aunque sean muchos; `op.marcar` = ids de los que cambiaron en la última respuesta, marcados. */
   function cambios(lista, op) {
     op = op || {};
@@ -295,7 +300,8 @@ App.Tarjetas = (function () {
     var pend = vivas.filter(function (t) { return PENDIENTE[t.estado]; });
     var listas = vivas.filter(function (t) { return t.estado === 'lista'; });
     var borr = vivas.filter(function (t) { return t.estado === 'borrador'; });
-    var compacto = op.viva ? true : op.entero ? false : vivas.length > MAX_ENTERAS || borr.length > 0;
+    /* la que espera se ve con sus datos (no solo el nombre): lo que hay que mirar para aprobar está ahí mismo */
+    var compacto = op.entero ? false : op.viva ? vivas.length > MAX_ENTERAS : vivas.length > MAX_ENTERAS || borr.length > 0;
     var marcar = op.marcar || [];
     /* los demás agentes solo proponen tareas programadas: la cabecera lo dice así */
     var soloTareas = vivas.every(function (t) { return t.tipo === 'tarea'; });
@@ -337,7 +343,10 @@ App.Tarjetas = (function () {
           t.estado !== 'lista' ? h('span.tj-cambio-est.' + t.estado, r.estado) : null,
           det ? App.icono('flecha') : null);
         var marca = marcar.indexOf(t.id) >= 0 ? '.tj-cambio-marcado' : '';
-        cuerpo.push(det ? h('details.tj-cambio' + marca, dif || marca ? { open: true } : {}, fila, det) : h('div.tj-cambio.sin-det' + marca, fila),
+        /* lo que espera se ve abierto (uno o dos cambios); lo ya resuelto, plegado */
+        var abierto = dif || marca || (PENDIENTE[t.estado] && vivas.length <= 2);
+        cuerpo.push(det ? h('details.tj-cambio' + marca, abierto ? { open: true } : {}, fila, det) : h('div.tj-cambio.sin-det' + marca, fila),
+          t.estado === 'borrador' ? (t.faltantes || []).slice(0, 2).map(function (f) { return h('div.tj-nota', 'Falta: ' + (f.pregunta || f.campo || String(f))); }) : null,
           quitaEl(t), t.estado === 'error' && t.error ? h('div.tj-nota.error', t.error) : null);
       });
     }
@@ -347,20 +356,20 @@ App.Tarjetas = (function () {
       if (pend.length) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
       if (op.verDetalle) bs.push(boton('Ver detalle', '', op.verDetalle));
       if (listas.length) bs.push(boton(listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length, 'primario', function () { return aplicar(listas, op); }));
-      else if (borr.length && hayCreador()) bs.push(boton('Revisarlas en Propuestas', '', abrirCreador));
+      else if (borr.length && hayCreador()) bs.push(boton('Revisarlas en Propuestas', '', function () { abrirCreador(vivas); }));
       var el = caja('cambio.tj-viva', 'chispa', cab, estado, cuerpo, bs);
       if (v.version > 1) el.querySelector('.tj-cab').appendChild(h('span.tj-version', { title: 'La armaron ' + v.version + ' respuestas: siempre queda debajo de la última que la cambió' }, 'v' + v.version));
       return el;
     }
     /* a Propuestas se llega con un enlace chico; con dudas o muchas, revisarlas allá es lo principal */
     /* el principal va al final: con dudas o muchas, revisarlas en Propuestas; si no, aprobar */
-    if (!(pend.length && compacto) && hayCreador()) bs.push(h('button.tj-ver', { type: 'button', onclick: abrirCreador }, 'Propuestas ›'));
+    if (!(pend.length && compacto) && hayCreador()) bs.push(h('button.tj-ver', { type: 'button', onclick: function () { abrirCreador(vivas); } }, 'Propuestas ›'));
     if (pend.length && !compacto) bs.push(boton('Descartar', 'fantasma', function () { return descartarTodas(pend, op); }));
     if (listas.length) {
       var txt = !compacto ? (listas.length === 1 ? 'Aprobar' : 'Aprobar las ' + listas.length) : listas.length === 1 ? 'Aprobar la lista' : 'Aprobar las ' + listas.length + ' listas';
       bs.push(boton(txt, compacto ? '' : 'primario', function () { return aplicar(listas, op); }));
     }
-    if (pend.length && compacto && hayCreador()) bs.push(boton('Revisarlas en Propuestas', 'primario', abrirCreador));
+    if (pend.length && compacto && hayCreador()) bs.push(boton('Revisarlas en Propuestas', 'primario', function () { abrirCreador(vivas); }));
     return caja('cambio' + (pend.length ? '' : '.apagada'), 'chispa', cab, estado, cuerpo, bs);
   }
 

@@ -96,3 +96,6 @@
 .creador-sec-cara { width: 96px; height: 96px; border-radius: 50%; image-rendering: pixelated; background: var(--panel-2); box-shadow: 0 0 0 1px var(--linea); object-fit: cover; margin-bottom: 4px; }
 /* sin secretaría: el aviso (App.avisoCaja) arriba del chat con el Creador */
 .creador-aviso-sec { margin: 12px 12px 0; }
+/* al llegar desde una tarjeta de la charla, la propuesta que tocaste se marca un momento (creador.js enfocar) */
+.tarjeta-borrador { transition: box-shadow .3s, border-color .3s; }
+.tarjeta-borrador.tb-brilla { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento); }

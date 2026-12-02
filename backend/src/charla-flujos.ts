@@ -290,7 +290,7 @@ export class FlujosCharla {
   }
 
   /** Aprueba la entrega vigente del paso que espera aprobación (como «Listo» en la bandeja). */
-  async aprobar(act: OficinaActiva, c: Corrida) {
+  async aprobar(act: OficinaActiva, c: Corrida, eleccion?: string) {
     const p = this.motor.store.pasoVigente(c.id)
     if (c.estado !== 'esperando_aprobacion' || !p || p.estado !== 'esperando_aprobacion' || p.entrega === undefined) throw new ErrorAPI(409, 'Esa corrida no espera una aprobación.')
     const e = this.s.entregas.una(act.carpeta, p.entrega)
@@ -298,7 +298,7 @@ export class FlujosCharla {
     if (e.estado === 'cambios') throw new ErrorAPI(409, 'Esa entrega ya tiene una versión nueva.')
     const n = this.s.entregas.marcar(act.carpeta, e.id, 'revisada')
     if (!n) throw new ErrorAPI(500, 'No pude guardar.')
-    for (const f of entregasRouterDe(this.s).alRevisar) await f(n, act)
+    for (const f of entregasRouterDe(this.s).alRevisar) await f(n, act, eleccion)
   }
 
   /** Pide cambios en el paso que espera aprobación: vuelve a correr con la nota. */
@@ -336,7 +336,12 @@ export class FlujosCharla {
         await this.lanzar(t.id)
         return {}
       }
-      case 'aprobar': await this.aprobar(act, this.corridaDe(act, t)); return {}
+      case 'aprobar': {
+        const eleccion = typeof cuerpo.eleccion === 'string' ? sanear(cuerpo.eleccion).trim() : ''
+        if (largo(eleccion) > MotorFlujos.maxEleccion) throw new ErrorAPI(400, `La elección es demasiado larga (máximo ${MotorFlujos.maxEleccion} caracteres).`)
+        await this.aprobar(act, this.corridaDe(act, t), eleccion === '' ? undefined : eleccion)
+        return {}
+      }
       case 'cambios': await this.cambios(act, this.corridaDe(act, t), nota); return {}
       case 'hecho': await this.hecho(act, this.corridaDe(act, t), nota); return {}
       default: throw new ErrorAPI(400, 'Esa acción no corresponde a esta tarjeta.')
@@ -412,8 +417,11 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     },
     {
       name: 'aprobar_paso',
-      description: 'Aprueba lo que entregó el paso de un flujo que espera la aprobación de la persona. Solo si ella te lo pide en este mensaje.',
-      inputSchema: { type: 'object', properties: { corrida: { type: 'number', description: 'n.º de corrida (opcional si hay una sola esperando)' } } },
+      description: 'Aprueba lo que entregó el paso de un flujo que espera la aprobación de la persona. Solo si ella te lo pide en este mensaje. Si la entrega da a elegir entre opciones y la persona eligió una («aprobá la segunda»), pasala en «eleccion»: el flujo sigue con esa (no uses pedir_cambios para eso).',
+      inputSchema: { type: 'object', properties: {
+        corrida: { type: 'number', description: 'n.º de corrida (opcional si hay una sola esperando)' },
+        eleccion: { type: 'string', description: 'opcional: la opción que eligió la persona, con su número y su texto tal como está en la entrega («2. …»)' },
+      } },
     },
     {
       name: 'pedir_cambios',
@@ -586,6 +594,8 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const estado = cual === 'hecho' ? 'esperando_persona' : 'esperando_aprobacion'
     const nota = texto(a.nota)
     if (cual === 'cambios' && nota === '') return MCPResultados.error('Falta «nota»: qué quiere cambiar la persona.')
+    const eleccion = cual === 'aprobar' ? texto(a.eleccion) : ''
+    if (largo(eleccion) > MotorFlujos.maxEleccion) return MCPResultados.error(`La elección es demasiado larga (máximo ${MotorFlujos.maxEleccion} caracteres).`)
     if (largo(nota) > MotorFlujos.maxNota) return MCPResultados.error(`La nota es demasiado larga (máximo ${MotorFlujos.maxNota} caracteres).`)
     const candidatas = motor.store.corridas(act.carpeta, { estados: [estado], limite: 50 })
     let c: Corrida | undefined
@@ -601,14 +611,14 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const tokens = mcpDe(this.s)?.tokens
     if (!tokens || !tokens.tomar(this.token, 'acciones_flujo', L.maxAcciones)) return MCPResultados.error(`Ya hiciste ${L.maxAcciones} cosas sobre flujos en este mensaje.`)
     try {
-      if (cual === 'aprobar') await this.fc.aprobar(act, c!)
+      if (cual === 'aprobar') await this.fc.aprobar(act, c!, eleccion === '' ? undefined : eleccion)
       else if (cual === 'cambios') await this.fc.cambios(act, c!, nota)
       else await this.fc.hecho(act, c!, nota)
     } catch (e) {
       return MCPResultados.error(e instanceof ErrorAPI ? e.mensaje : 'No pude hacerlo.')
     }
     const paso = resumenPaso(c!).nombre
-    const hecho = cual === 'aprobar' ? `Aprobado «${paso}» de «${c!.nombre}»: el flujo sigue.` : cual === 'cambios' ? `«${paso}» de «${c!.nombre}» vuelve con la nota.` : `«${paso}» de «${c!.nombre}» quedó hecho: el flujo sigue.`
+    const hecho = cual === 'aprobar' ? `Aprobado «${paso}» de «${c!.nombre}»${eleccion ? ' con la opción elegida' : ''}: el flujo sigue.` : cual === 'cambios' ? `«${paso}» de «${c!.nombre}» vuelve con la nota.` : `«${paso}» de «${c!.nombre}» quedó hecho: el flujo sigue.`
     return MCPResultados.ok(JSON.stringify({ ok: true, corrida: c!.id, aviso: hecho }))
   }
 }
