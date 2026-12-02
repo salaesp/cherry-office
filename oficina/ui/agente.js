@@ -1159,8 +1159,8 @@
     /* una caja agrupada, como Ajustes: cada permiso con su ayuda y el interruptor a la derecha */
     return App.seccion('En la oficina', App.grupoForm([
       fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › Redes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
-      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Redes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]));
+      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
+      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]));
   }
 
   /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que

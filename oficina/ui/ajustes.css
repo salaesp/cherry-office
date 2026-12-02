@@ -26,11 +26,21 @@
 .aj-item .aj-ico svg { width: 14px; height: 14px; color: #fff; stroke-width: 2; }
 .aj-ico.neutro { background: #8e8e93; }
 /* el número rojo de una fila (p. ej. «Actualizar» con cambios nuevos), como el de Ajustes de iOS */
-.aj-item small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+.aj-item small.aj-insignia:not(:empty), .fila small.aj-insignia:not(:empty) { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 999px; background: var(--peligro); color: #fff; font-size: var(--letra-bajada); font-weight: 600; }
 .aj-flecha { display: none; }
 .aj-sec { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fondo); }
 .aj-cab { display: flex; align-items: center; gap: 8px; padding: 16px 24px 8px; }
+/* una sección de adentro (Reglas, Permisos…): «‹ Agentes» arriba del título, en su propio renglón */
+.aj-cab { flex-wrap: wrap; row-gap: 4px; }
+.aj-volver { flex-basis: 100%; display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: var(--letra-bajada); color: var(--suave); text-align: left; }
+.aj-volver:hover { color: var(--texto); }
+.aj-volver svg { width: 13px; height: 13px; }
+/* las filas para entrar a una sección de adentro: el ícono en su cuadradito de color, como en la lista */
+.fila > .aj-ico.fila-marca { width: 28px; height: 28px; border-radius: var(--r-chico); display: grid; place-items: center; color: #fff; }
+.fila > .aj-ico.fila-marca svg { width: 16px; height: 16px; color: #fff; stroke-width: 2; }
+.aj-sub-nota { color: var(--tenue); font-size: var(--letra-bajada); white-space: nowrap; }
 .aj-tit { font-size: var(--letra-titulo); font-weight: 600; margin: 0; }
 .aj-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--separador); background: var(--fondo); }
 .aj-pie .izq { margin-right: auto; }
