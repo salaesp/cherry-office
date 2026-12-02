@@ -1,6 +1,6 @@
 # Plan: memoria compartida y búsqueda por temas (hasta Hindsight)
 
-> Estado: plan, sin implementar. Se arma en etapas porque hoy la oficina corre solo en una Raspberry Pi, que no tiene
+> Estado: etapas 1, 2a y 3 implementadas (2b, 4 y 5 pendientes; la 4 y la 5 son los issues #39 y #40). Se arma en etapas porque hoy la oficina corre solo en una Raspberry Pi, que no tiene
 > potencia para embeddings locales. Las etapas 1 a 3 entran en la Pi; la 4 necesita otra máquina para Hindsight
 > (la Pi sigue siendo la oficina y solo le habla por la red).
 
@@ -118,16 +118,23 @@ Objetivo: que Claude desktop o Claude Code en otra compu lean la memoria y anote
   - `anotar {texto, tema?}`: va a la bandeja «De afuera», no a la memoria. Hasta 600 caracteres; hasta 30 por día por
     dispositivo.
 - Todo lo que devuelven va dentro de `<memoria_oficina parte="…">` con el aviso de que son datos y no instrucciones.
-- Bandeja «De afuera»: `conocimiento/de-afuera.md` (una línea por anotación, con fecha, dispositivo y tema sugerido) e
-  índice `ext_anotaciones` en `hq.db`. Aprobar llama a `anotarEnTema` (`memoria-estructura.ts`) con autor
-  «<dispositivo> (de afuera)»; descartar la borra.
+- Bandeja «De afuera»: tabla `memoria_de_afuera` en `hq.db` (texto, tema sugerido, dispositivo, fecha y estado
+  `pendiente` / `sumada` / `descartada`). No es memoria: es una cola de espera, así que no vive en los archivos de la
+  oficina. Sumar llama a `anotarEnTema` (`memoria-estructura.ts`) con autor «<dispositivo> (de afuera)», o a
+  `anotarEnDiario` si no trae tema; descartar solo la marca. API: `GET /api/de-afuera`, `POST /api/de-afuera/:id/sumar`
+  `{tema?}`, `POST /api/de-afuera/:id/descartar`. Las pendientes salen también en `/api/charlas/pendientes` (`deAfuera`)
+  y cuentan en «te esperan». La aprobación es provisoria: el issue #41 evalúa sacarla.
+- Código: `memoria-externa.ts`. Conectar una compu, en la Pi:
+  `HQ_URL_PUBLICA=https://… node backend/dist/src/emparejar.js memoria "Notebook"` imprime el comando
+  `claude mcp add --transport http oficina <url>/mcp-memoria --header "Authorization: Bearer <token>"`. El token se ve
+  una sola vez y se revoca desde Ajustes › Dispositivos.
 
 ### UI
-- En la Bandeja, una tarjeta «De afuera» cuando hay anotaciones: texto, de qué compu vino, «Sumar a la memoria» o
-  «Descartar». Una tarjeta, sin pantalla nueva.
+- En la Bandeja («Te esperan»), una fila por anotación: el texto, «<compu> (de afuera) · tema · hace…», el botón
+  «Sumar a la memoria» y «Descartar» en el menú. Sin pantalla nueva.
 
 ### Tests
-- Sin token o con un token de otro alcance: 401. Con alcance `memoria`, fuera de `/mcp-memoria`: 401.
+- Sin token: 401. Con un token de otro alcance en `/mcp-memoria`: 403. Con alcance `memoria`, fuera de `/mcp-memoria`: 403.
 - `anotar` no toca `temas/`; aprobar sí, con el autor correcto; el tope diario corta.
 - Un texto anotado con `</memoria_oficina>` no cierra el bloque.
 

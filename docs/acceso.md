@@ -14,6 +14,9 @@ a quien encuentre la dirección.
   que dura 90 días y se renueva con el uso.
 - **Celular y charm:** `POST /api/dispositivos/canjear {codigo, nombre}` devuelve un **token** (una sola vez) que se manda como
   `Authorization: Bearer <token>`. No vence hasta que se revoca. El charm tiene alcance `charm`: solo vale en `/api/charm/*`.
+- **Claude de afuera (memoria):** `emparejar.js memoria [nombre]` crea directo un token de alcance `memoria`, que solo vale en
+  `POST /mcp-memoria` (la memoria de la oficina por MCP, `memoria-externa.ts`), e imprime el comando `claude mcp add`.
+  Ver docs/plan-memoria-compartida.md, etapa 3.
 - **La app del celular** cambia su token por un **ticket de 30 s** (`POST /api/dispositivos/sesion`) y abre `…/entrar/<ticket>`,
   porque Chrome no deja agregar headers a la web.
 - Al servidor solo llegan **hashes** (sha256): leer `dispositivos.json` no permite entrar. Revocar un dispositivo
@@ -28,6 +31,7 @@ HQ_AUTH=1 node backend/dist/src/dev.js            # el servicio, con la protecci
 HQ_URL_PUBLICA=https://mi-maquina.tu-red.ts.net node backend/dist/src/emparejar.js            # enlace + QR para un navegador
 node backend/dist/src/emparejar.js celular        # código para la app del celular
 node backend/dist/src/emparejar.js charm          # código para el charm
+node backend/dist/src/emparejar.js memoria "Notebook"  # acceso por MCP a la memoria para otra compu
 ```
 `emparejar` escribe en el mismo archivo que usa el servidor (`dispositivos.json`, en su carpeta de datos), así que sirve
 también para el **primer** dispositivo y no hace falta reiniciar. `actualizar.sh` agrega `HQ_AUTH=1` al servicio de systemd (drop-in `hq-auth.conf`) o al proceso si no hay systemd: el servicio nace protegido.

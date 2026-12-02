@@ -36,6 +36,8 @@ export type OpcionesServidor = {
   claveAdmin?: string
   /** Dirección pública (HQ_URL_PUBLICA), para armar enlaces completos (detrás de `tailscale serve` el Host llega reescrito). */
   urlPublica?: string
+  /** `POST /mcp-memoria` (memoria-externa.ts): un pedido MCP de un dispositivo de alcance «memoria». Solo con `dispositivos`. */
+  mcpMemoria?: (cuerpo: Buffer, quien: Dispositivo) => Promise<string | undefined>
 }
 
 export const COOKIE = 'hq_sesion'
@@ -102,11 +104,22 @@ export class ServidorDev {
     const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
     const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')
     let porToken = false
+    let quien: Dispositivo | undefined
     if (this.op.dispositivos) {
       const p = this.puerta(metodo, ruta, query, cabeceras, cuerpo, origen)
       if ('status' in p) return p
       if (p.dispositivos) return await this.apiDispositivos(metodo, ruta, cabeceras, cuerpo, p)
       porToken = p.porToken
+      quien = p.quien
+    }
+    // la memoria para los Claude de afuera: solo con la oficina protegida y un token de alcance «memoria»
+    if (ruta === '/mcp-memoria') {
+      if (!this.op.dispositivos || !this.op.mcpMemoria) return json({ error: 'no' }, 404)
+      if (!quien || quien.alcance !== 'memoria' || !porToken) return json({ error: 'hace falta el token de memoria' }, 403)
+      if (metodo !== 'POST') return json({ error: 'método no permitido' }, 405)
+      if (!String(cabeceras['content-type'] ?? '').includes('application/json')) return json({ error: 'se espera JSON' }, 415)
+      const r = await this.op.mcpMemoria(cuerpo, quien)
+      return r === undefined ? { status: 202, tipo: 'text/plain; charset=utf-8', cuerpo: Buffer.alloc(0) } : { status: 200, tipo: 'application/json; charset=utf-8', cuerpo: Buffer.from(r) }
     }
     if (ruta === '/api' || ruta.startsWith('/api/')) {
       if (metodo !== 'GET') {
@@ -183,6 +196,7 @@ export class ServidorDev {
       return paginaAcceso(401, 'Este navegador no está vinculado', 'Para entrar a la oficina hace falta un enlace de acceso de un solo uso. Pedíselo a quien la administra.')
     }
     if (quien.alcance === 'charm' && !(ruta === '/api/charm' || ruta.startsWith('/api/charm/'))) return json({ error: 'este dispositivo no tiene permiso para eso' }, 403)
+    if (quien.alcance === 'memoria' && ruta !== '/mcp-memoria') return json({ error: 'este dispositivo no tiene permiso para eso' }, 403)
     return { porToken: !!bearer, dispositivos: ruta === '/api/dispositivos' || ruta.startsWith('/api/dispositivos/'), quien }
   }
 
@@ -198,7 +212,7 @@ export class ServidorDev {
     const ruta0 = ruta.replace(/\/+$/, '')
     if (ruta0 === '/api/dispositivos' && metodo === 'GET') return json({ dispositivos: disp.listar() })
     if (ruta0 === '/api/dispositivos/codigo' && metodo === 'POST') {
-      if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular o charm)' }, 400)
+      if (!esTipo(b.tipo)) return json({ error: 'tipo no válido (navegador, celular, charm o memoria)' }, 400)
       const c = disp.crearCodigo(b.tipo, { nombre: b.nombre as string | undefined })
       // la dirección con la que se entra: la que dice quien pide (solo si es una de las de esta oficina) o la pública configurada
       const pedida = typeof b.base === 'string' ? b.base.replace(/\/+$/, '') : ''

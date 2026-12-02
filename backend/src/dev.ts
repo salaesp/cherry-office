@@ -16,6 +16,7 @@ import { crearActualizador } from './actualizar-web.js'
 import { createBackend } from './backend.js'
 import { Config } from './config.js'
 import { Dispositivos } from './dispositivos.js'
+import { memoriaExternaDe } from './memoria-externa.js'
 import { ServidorDev } from './servidor-dev.js'
 
 const env = process.env
@@ -45,6 +46,7 @@ const dispositivos = protegida ? new Dispositivos(path.join(backend.config.datos
 const servidor = new ServidorDev({
   router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}),
   ...(dispositivos ? { dispositivos } : {}), ...(env.HQ_CLAVE_ADMIN ? { claveAdmin: env.HQ_CLAVE_ADMIN } : {}), ...(env.HQ_URL_PUBLICA ? { urlPublica: env.HQ_URL_PUBLICA } : {}),
+  mcpMemoria: async (cuerpo, quien) => memoriaExternaDe(backend.servicios)?.procesar(cuerpo, quien),
 })
 try {
   await servidor.arrancar()

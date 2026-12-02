@@ -11,9 +11,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { escribirAtomico } from './oficina.js'
 
-export type TipoDispositivo = 'navegador' | 'celular' | 'charm'
-/** `total`: toda la oficina · `charm`: solo `/api/charm/*`. */
-export type Alcance = 'total' | 'charm'
+export type TipoDispositivo = 'navegador' | 'celular' | 'charm' | 'memoria'
+/** `total`: toda la oficina · `charm`: solo `/api/charm/*` · `memoria`: solo `/mcp-memoria` (los Claude de afuera, memoria-externa.ts). */
+export type Alcance = 'total' | 'charm' | 'memoria'
 export type TipoCodigo = TipoDispositivo | 'ticket'
 
 export type Dispositivo = { id: string; nombre: string; tipo: TipoDispositivo; alcance: Alcance; creado: number; ultimoUso?: number }
@@ -32,7 +32,7 @@ const MAX_DISPOSITIVOS = 50
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 const azar = (bytes: number) => crypto.randomBytes(bytes).toString('base64url')
 const limpio = (s: unknown, max: number) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '')
-export const esTipo = (t: unknown): t is TipoDispositivo => t === 'navegador' || t === 'celular' || t === 'charm'
+export const esTipo = (t: unknown): t is TipoDispositivo => t === 'navegador' || t === 'celular' || t === 'charm' || t === 'memoria'
 
 export class ErrorDispositivos extends Error {
   constructor(readonly status: number, mensaje: string) { super(mensaje) }
@@ -97,9 +97,18 @@ export class Dispositivos {
   private nuevoDispositivo(d: Datos, tipo: TipoDispositivo, nombre: string): { disp: DispositivoGuardado; token: string } {
     if (d.dispositivos.length >= MAX_DISPOSITIVOS) throw new ErrorDispositivos(409, 'Hay demasiados dispositivos vinculados: revocá alguno.')
     const token = 'hq_' + azar(32)
-    const disp: DispositivoGuardado = { id: azar(6), nombre: nombre || 'Dispositivo', tipo, alcance: tipo === 'charm' ? 'charm' : 'total', creado: this.ahora(), hash: sha(token) }
+    const disp: DispositivoGuardado = { id: azar(6), nombre: nombre || 'Dispositivo', tipo, alcance: tipo === 'charm' ? 'charm' : tipo === 'memoria' ? 'memoria' : 'total', creado: this.ahora(), hash: sha(token) }
     d.dispositivos.push(disp)
     return { disp, token }
+  }
+
+  /** Crea un dispositivo y devuelve su token sin pasar por un código: solo para `emparejar` (corre en la misma compu que la
+   *  oficina, así que ya es de confianza). */
+  crearDirecto(tipo: TipoDispositivo, nombre?: unknown): { id: string; token: string; alcance: Alcance } {
+    const d = this.leer()
+    const { disp, token } = this.nuevoDispositivo(d, tipo, limpio(nombre, 60))
+    this.guardar(d)
+    return { id: disp.id, token, alcance: disp.alcance }
   }
 
   /** Canjea un código por el token del dispositivo (se muestra una sola vez). El tipo lo fija el código, no quien lo canjea. */

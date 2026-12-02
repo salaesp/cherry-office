@@ -93,7 +93,7 @@ App.Parte = (function () {
   function cuenta(p, pend) {
     p = p || {}; pend = pend || {};
     var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length;
-    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
+    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + (pend.deAfuera || []).length + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
   }
   function cuantos() {
     var E = App.Entregables || {};
@@ -107,7 +107,7 @@ App.Parte = (function () {
     return App.fila({ marca: op.marca || ag || 'chispa', titulo: op.titulo, sub: op.sub, title: op.title || op.titulo,
       principal: h('button.btn.chico', { type: 'button', onclick: op.accion }, op.texto), alTocar: op.accion });
   }
-  function filasEsperan(p, pend) {
+  function filasEsperan(p, pend, alCambiar) {
     var out = [];
     (pend.tarjetas || []).forEach(function (t) {
       var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
@@ -124,6 +124,15 @@ App.Parte = (function () {
       var ts = g.tarjetas || [], vivas = ts.filter(function (t) { return t.estado !== 'descartada'; }).length || ts.length, t0 = ts[0] || {};
       out.push(filaEspera({ agente: g.agente, titulo: App.plural(vivas, 'cambio en la oficina', 'cambios en la oficina'), sub: quienCuando(g.agente, t0.creado || t0.creada),
         texto: 'Revisar', accion: function () { aCharla(g.agente, g.session); } }));
+    });
+    /* lo que anotó un Claude de afuera (memoria-externa.ts): entra a la memoria solo si lo sumás */
+    (pend.deAfuera || []).forEach(function (x) {
+      var hecho = function (msg) { return function () { App.aviso(msg); if (alCambiar) alCambiar(); }; };
+      var sumar = function () { api().post('/api/de-afuera/' + x.id + '/sumar', {}).then(hecho('Sumado a la memoria.')).catch(App.fallo); };
+      var descartar = function () { api().post('/api/de-afuera/' + x.id + '/descartar', {}).then(hecho('Descartado.')).catch(App.fallo); };
+      out.push(App.fila({ marca: 'chispa', titulo: x.texto, sub: [x.dispositivo + ' (de afuera)', x.tema || null, x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · '),
+        title: x.texto, principal: h('button.btn.chico', { type: 'button', onclick: sumar }, 'Sumar a la memoria'),
+        mas: [{ texto: 'Descartar', icono: 'papelera', accion: descartar }] }));
     });
     (p.teNecesita || []).forEach(function (a) {
       var ag = a.agente && App.agente(a.agente);
@@ -234,7 +243,7 @@ App.Parte = (function () {
       out.push(App.seccion('Te piden permiso', h('div.permisos-lista.en-hoy', vis.map(App.Permisos.tarjeta)), { cuenta: String(ps.length),
         accion: ps.length > vis.length ? h('button.enlace', { type: 'button', onclick: function () { App.Nav.ir('#/bandeja/hoy'); } }, 'Ver todos') : null }));
     }
-    var esp = filasEsperan(p, pend);
+    var esp = filasEsperan(p, pend, op.alCambiar);
     if (esp.length) out.push(App.seccion('Te esperan', App.caja(esp), { cuenta: String(esp.length) }));
     var rv = seccionRevisar(p, pend, op.alCambiar);
     if (rv) out.push(rv);

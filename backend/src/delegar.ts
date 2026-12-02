@@ -20,6 +20,7 @@ import type { OficinaActiva } from './oficinas.js'
 import { Programador, programadorDe, type Ejecucion } from './programador.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
+import { memoriaExternaDe } from './memoria-externa.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
@@ -439,12 +440,14 @@ export class Delegaciones {
   pendientesJSON(oficina: string): Obj {
     const tarjetas = this.esperando(oficina).sort((a, b) => b.creado - a.creado)
     const acciones = (accionesDe(this.s)?.lista(oficina, ['pendiente']) ?? []).sort((a, b) => b.creada - a.creada)
-    return { tarjetas: tarjetas.map((t) => this.json(t)), acciones: acciones.map(accionJSON), cambios: cambiosPendientes(this.s, oficina) }
+    return { tarjetas: tarjetas.map((t) => this.json(t)), acciones: acciones.map(accionJSON), cambios: cambiosPendientes(this.s, oficina),
+      // lo que anotaron los Claude de afuera (memoria-externa.ts): se suma a la memoria o se descarta desde la Bandeja
+      deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [] }
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios
    *  sin aprobar cuenta una). */
-  teEsperan(oficina: string): number { return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length }
+  teEsperan(oficina: string): number { return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) }
 
   private esperando(oficina: string): Tarjeta[] {
     return [...this.esperanPersona].flatMap(([tipo, estados]) => this.store.enEstado(oficina, tipo, estados))
