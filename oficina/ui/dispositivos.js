@@ -1,7 +1,8 @@
 /* Ajustes › Dispositivos (solo en la versión web; docs/acceso.md): los dispositivos que pueden entrar a la oficina cuando
    está protegida (HQ_AUTH=1). Se vincula con un código de un solo uso: el celular escanea el QR con la app de Android, otro
    navegador abre el enlace. Cada dispositivo tiene su acceso propio y se revoca sin tocar a los demás.
-   API: GET /api/dispositivos, POST /api/dispositivos/codigo {tipo, base}, DELETE /api/dispositivos/:id. Sin protección la
+   API: GET /api/dispositivos, POST /api/dispositivos/codigo {tipo, base}, PATCH /api/dispositivos/:id {nombre},
+   DELETE /api/dispositivos/:id. Sin protección la
    API responde 404 y la sección lo explica. */
 window.App = window.App || {};
 App.Dispositivos = (function () {
@@ -80,7 +81,13 @@ App.Dispositivos = (function () {
 
     function fila(d) {
       return App.fila({ marca: ICONOS[d.tipo] || 'enchufe', titulo: d.nombre, sub: (TIPOS[d.tipo] || d.tipo) + ' · último uso: ' + fecha(d.ultimoUso),
-        mas: [{ texto: 'Revocar', icono: 'cerrar', nota: 'deja de entrar de inmediato', accion: function () {
+        mas: [{ texto: 'Renombrar…', icono: 'lapiz', accion: function () {
+          App.preguntar('Renombrar', 'Un nombre para reconocerlo en la lista', d.nombre).then(function (nombre) {
+            if (!nombre || nombre === d.nombre) return;
+            App.api.patch('/api/dispositivos/' + encodeURIComponent(d.id), { nombre: nombre }).then(function () { App.guardado('Listo, ahora se llama «' + nombre + '».'); return cargar(); })
+              .catch(function (e) { err.textContent = e.message || String(e); });
+          });
+        } }, { texto: 'Revocar', icono: 'cerrar', nota: 'deja de entrar de inmediato', accion: function () {
           App.confirmar('¿Revocar «' + d.nombre + '»?', 'Deja de poder entrar a la oficina de inmediato. Para volver a usarlo hay que vincularlo de nuevo.', 'Revocar', true).then(function (si) {
             if (!si) return;
             App.api.del('/api/dispositivos/' + encodeURIComponent(d.id)).then(function () { App.guardado('Se revocó «' + d.nombre + '».'); return cargar(); })

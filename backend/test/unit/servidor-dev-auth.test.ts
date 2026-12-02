@@ -80,6 +80,19 @@ describe('celular (token)', () => {
     expect(txt).not.toContain(c.codigo)
   })
 
+  test('renombrar cambia el nombre y el acceso sigue igual', async () => {
+    const tk = emparejarCelular()
+    const id = disp.listar()[0]!.id
+    const r = await pedir('PATCH', `/api/dispositivos/${id}`, bearer(tk), { nombre: '  Celu de Sol\n ' })
+    expect(r.status).toBe(200)
+    expect(json(r).dispositivo).toMatchObject({ id, nombre: 'Celu de Sol', tipo: 'celular' })
+    expect(json(r).dispositivo.hash).toBeUndefined()
+    expect(disp.listar()[0]!.nombre).toBe('Celu de Sol')
+    expect((await pedir('PATCH', `/api/dispositivos/${id}`, bearer(tk), { nombre: '   ' })).status).toBe(400)
+    expect((await pedir('PATCH', '/api/dispositivos/noexiste', bearer(tk), { nombre: 'X' })).status).toBe(404)
+    expect((await pedir('GET', '/api/estado', bearer(tk))).status).toBe(200)
+  })
+
   test('revocar lo deja afuera de inmediato', async () => {
     const tk = emparejarCelular()
     const id = disp.listar()[0]!.id

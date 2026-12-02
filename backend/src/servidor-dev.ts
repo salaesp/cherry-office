@@ -186,7 +186,7 @@ export class ServidorDev {
     return { porToken: !!bearer, dispositivos: ruta === '/api/dispositivos' || ruta.startsWith('/api/dispositivos/'), quien }
   }
 
-  /** `/api/dispositivos`: listar, pedir un código, pedir un ticket para la web y revocar. Solo la clave del panel o un dispositivo con alcance total. */
+  /** `/api/dispositivos`: listar, pedir un código, pedir un ticket para la web, renombrar y revocar. Solo la clave del panel o un dispositivo con alcance total. */
   private async apiDispositivos(metodo: string, ruta: string, cab: http.IncomingHttpHeaders, cuerpo: Buffer, p: Pase): Promise<Salida> {
     const disp = this.op.dispositivos!
     if (!p.porToken) {
@@ -194,7 +194,7 @@ export class ServidorDev {
       if (metodo !== 'GET' && (!o || !this.origenes.has(o))) return json({ error: 'origen no permitido' }, 403)
     }
     let b: Record<string, unknown> = {}
-    if (metodo === 'POST' && cuerpo.length > 0) { try { b = JSON.parse(cuerpo.toString('utf8')) } catch { return json({ error: 'JSON no válido' }, 400) } }
+    if ((metodo === 'POST' || metodo === 'PATCH') && cuerpo.length > 0) { try { b = JSON.parse(cuerpo.toString('utf8')) } catch { return json({ error: 'JSON no válido' }, 400) } }
     const ruta0 = ruta.replace(/\/+$/, '')
     if (ruta0 === '/api/dispositivos' && metodo === 'GET') return json({ dispositivos: disp.listar() })
     if (ruta0 === '/api/dispositivos/codigo' && metodo === 'POST') {
@@ -215,6 +215,12 @@ export class ServidorDev {
       return json({ ticket: c.codigo, ruta: `/entrar/${c.codigo}`, expira: c.expira })
     }
     const m = /^\/api\/dispositivos\/([A-Za-z0-9_-]{1,32})$/.exec(ruta0)
+    if (m && metodo === 'PATCH') {
+      try {
+        const r = disp.renombrar(m[1]!, b.nombre)
+        return r ? json({ dispositivo: r }) : json({ error: 'no encuentro ese dispositivo' }, 404)
+      } catch (e) { if (e instanceof ErrorDispositivos) return json({ error: e.message }, e.status); throw e }
+    }
     if (m && metodo === 'DELETE') return disp.revocar(m[1]!) ? json({ ok: true }) : json({ error: 'no encuentro ese dispositivo' }, 404)
     return json({ error: 'no' }, 404)
   }
