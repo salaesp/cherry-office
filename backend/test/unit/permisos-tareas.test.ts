@@ -1,7 +1,7 @@
 // Lógica pura de los permisos pendientes de las tareas (permisos-tareas.ts) y la lectura de `permission_denials`.
 import { describe, expect, test } from 'vitest'
 import { denegaciones } from '../../src/claude-runner.js'
-import { mensajeContinuar, pedidosDe, reglasUnaVez, maxPedidosPorVuelta, type PedidoTarea } from '../../src/permisos-tareas.js'
+import { clavePedido, mensajeContinuar, pedidosDe, tocaDatos, reglasUnaVez, maxPedidosPorVuelta, type PedidoTarea } from '../../src/permisos-tareas.js'
 
 const base = { ejecucion: 7, oficina: '/of', agente: 'marce' }
 
@@ -50,5 +50,33 @@ describe('permisos de tareas (lógica pura)', () => {
     expect(solo.startsWith('La persona')).toBe(true)
     expect(solo).not.toContain('Ahora tenés permiso')
     expect(solo).toContain('Seguí la tarea sin eso')
+  })
+
+  test('mensajeContinuar: lo aprobado que no se puede habilitar no se presenta como permitido', () => {
+    // el caso real: variable al principio y paréntesis entre comillas, sin regla posible
+    const cmd = 'cd /tmp; DB="/x/hq.db"; sqlite3 -readonly "$DB" "select count(*) from t;"'
+    const [p] = pedidosDe([{ herramienta: 'Bash', input: { command: cmd } }], base) as [PedidoTarea]
+    expect(p.reglas).toEqual([])
+    p.decision = 'una_vez'
+    const m = mensajeContinuar([p], 'Luis')
+    expect(m).not.toContain('Ahora tenés permiso')
+    expect(m).toContain('así escrito no se puede habilitar')
+    expect(m).toContain('No repitas el mismo comando')
+  })
+
+  test('pedidosDe: descarta lo que diga `descartar` (lo ya aprobado, lo vedado)', () => {
+    const d = [{ herramienta: 'Bash', input: { command: 'git pull' } }, { herramienta: 'Bash', input: { command: 'npm test' } }]
+    const ya = new Set([clavePedido('Bash', { command: 'git pull' })])
+    const ps = pedidosDe(d, base, (x) => ya.has(clavePedido(x.herramienta, x.input)))
+    expect(ps.map((p) => p.detalle)).toEqual(['npm test'])
+  })
+
+  test('tocaDatos: comandos que nombran la carpeta de datos y archivos adentro', () => {
+    const datos = '/home/a/.local/share/Próspera HQ'
+    expect(tocaDatos(datos, 'Bash', { command: `sqlite3 "${datos}/hq.db" "select 1"` })).toBe(true)
+    expect(tocaDatos(datos, 'Bash', { command: 'sqlite3 /tmp/otra.db' })).toBe(false)
+    expect(tocaDatos(datos, 'Edit', { file_path: `${datos}/secretaria/x.md` })).toBe(true)
+    expect(tocaDatos(datos, 'Write', { file_path: '/home/a/oficina/x.md' })).toBe(false)
+    expect(tocaDatos('', 'Bash', { command: 'ls' })).toBe(false)
   })
 })

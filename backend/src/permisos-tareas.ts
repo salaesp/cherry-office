@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Denegacion } from './claude-runner.js'
 import { sanear } from './consultas.js'
+import { adentro, real } from './datos-vedados.js'
 import { esObjeto, type Obj } from './json.js'
 import { PermisosVivos, type DecisionPermiso } from './permisos-vivos.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
@@ -54,15 +55,36 @@ export function pedidoTareaJSON(p: PedidoTarea, tarea: string): Obj {
   return d
 }
 
-/** Pedidos a partir de los rechazos de una vuelta: solo las herramientas anotables, sin repetir, hasta `maxPedidosPorVuelta`. */
-export function pedidosDe(denegados: Denegacion[], p: { ejecucion: number; oficina: string; agente: string }): PedidoTarea[] {
+/** Clave de un pedido (herramienta + detalle): dos rechazos con la misma clave son el mismo pedido. */
+export function clavePedido(herramienta: string, input: Obj): string {
+  return herramienta + '\u001f' + PermisosVivos.detalle(herramienta, input)
+}
+
+/** El rechazo toca la carpeta de datos de la app (hq.db, WhatsApp, la memoria de la secretaría). Eso lo vedan las reglas
+ *  `--disallowedTools` de datos-vedados.ts en toda corrida, y ninguna aprobación lo destraba: pedir permiso no sirve. */
+export function tocaDatos(datosDir: string, herramienta: string, input: Obj): boolean {
+  if (datosDir.trim() === '') return false
+  const rutas = [...new Set([datosDir, real(datosDir)].map((r) => r.replace(/[\\/]+$/, '')))].filter((r) => r !== '')
+  if (herramienta === 'Bash') {
+    const cmd = typeof input.command === 'string' ? input.command : ''
+    return rutas.some((r) => cmd.includes(r) || cmd.includes(r.replace(/\\/g, '/')))
+  }
+  const ruta = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : undefined
+  return ruta !== undefined && rutas.some((r) => adentro(ruta, r))
+}
+
+/** Pedidos a partir de los rechazos de una vuelta: solo las herramientas anotables, sin repetir, hasta `maxPedidosPorVuelta`.
+ *  `descartar`: rechazos que no se convierten en pedido (lo vedado, o lo que ya se aprobó en la vuelta anterior y se volvió
+ *  a rechazar: preguntarlo de nuevo sería un bucle). */
+export function pedidosDe(denegados: Denegacion[], p: { ejecucion: number; oficina: string; agente: string }, descartar?: (d: Denegacion) => boolean): PedidoTarea[] {
   const out: PedidoTarea[] = []
   const vistos = new Set<string>()
   const ts = Date.now() / 1000
   for (const d of denegados) {
     if (!herramientasAnotables.includes(d.herramienta)) continue
+    if (descartar?.(d)) continue
     const detalle = PermisosVivos.detalle(d.herramienta, d.input)
-    const clave = d.herramienta + '\u001f' + detalle
+    const clave = clavePedido(d.herramienta, d.input)
     if (vistos.has(clave)) continue
     vistos.add(clave)
     const pedido: PedidoTarea = {
@@ -84,16 +106,24 @@ export function reglasUnaVez(p: PedidoTarea): string[] {
   return [`Edit(/${ruta})`, `Write(/${ruta})`]
 }
 
-/** Mensaje con el que la tarea retoma su conversación después de que la persona respondió. */
+/** Mensaje con el que la tarea retoma su conversación después de que la persona respondió. Lo aprobado que no se puede
+ *  convertir en regla (un comando con variables al principio, subshells o paréntesis fuera de comillas) no queda
+ *  habilitado: se le dice al agente que lo parta en comandos simples, en vez de decirle que ya tiene permiso. */
 export function mensajeContinuar(pedidos: PedidoTarea[], duenio: string): string {
   const quien = duenio === '' ? 'La persona' : duenio
-  const si = pedidos.filter((p) => p.decision === 'una_vez' || p.decision === 'siempre')
-  const no = pedidos.filter((p) => p.decision !== 'una_vez' && p.decision !== 'siempre')
+  const aprobado = (p: PedidoTarea) => p.decision === 'una_vez' || p.decision === 'siempre'
+  const si = pedidos.filter((p) => aprobado(p) && reglasUnaVez(p).length > 0)
+  const trabado = pedidos.filter((p) => aprobado(p) && reglasUnaVez(p).length === 0)
+  const no = pedidos.filter((p) => !aprobado(p))
   const linea = (p: PedidoTarea) => `- ${p.herramienta}: ${p.detalle}`
   let m = `${quien} respondió los permisos que te faltaron en esta tarea.`
   if (si.length > 0) m += `\n\nAhora tenés permiso para:\n${si.map(linea).join('\n')}`
+  if (trabado.length > 0) {
+    m += `\n\n${quien} lo aprobó, pero así escrito no se puede habilitar (no se puede armar una regla de permiso para ese comando entero) y se volvería a rechazar:\n${trabado.map(linea).join('\n')}`
+    m += '\nSi todavía lo necesitás, hacelo con comandos simples, uno por llamada: sin asignar variables (`X=...`), sin `$(...)` ni paréntesis fuera de comillas. Si eso también se rechaza, se te va a pedir permiso de nuevo para el comando nuevo. No repitas el mismo comando.'
+  }
   if (no.length > 0) m += `\n\nNo te dio permiso para (no lo intentes de otra forma, seguí sin eso):\n${no.map(linea).join('\n')}`
-  m += si.length > 0
+  m += si.length > 0 || trabado.length > 0
     ? '\n\nHacé ahora lo que quedó permitido, seguí la tarea desde donde quedaste y terminá con tu respuesta final completa (la que queda como entrega).'
     : '\n\nSeguí la tarea sin eso y terminá con tu respuesta final completa (la que queda como entrega).'
   return m

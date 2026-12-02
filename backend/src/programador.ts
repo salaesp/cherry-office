@@ -14,7 +14,7 @@ import type { AgenteDef } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { contexto } from './permisos.js'
 import {
-  PermisosTareasDB, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, type EsperaPermiso, type PedidoTarea,
+  PermisosTareasDB, clavePedido, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, tocaDatos, type EsperaPermiso, type PedidoTarea,
 } from './permisos-tareas.js'
 import type { DecisionPermiso } from './permisos-vivos.js'
 import type { Denegacion } from './claude-runner.js'
@@ -667,7 +667,7 @@ export class Programador implements ProgramadorEntregas {
    *  que la persona respondió los permisos (`previo`). Si el agente quiso hacer algo que no tiene permitido (Bash, Edit,
    *  Write), la ejecución queda «esperando_permiso» con los pedidos guardados y sin entrega; si no, termina como siempre. */
   private async vuelta(ej: Ejecucion, act: OficinaActiva, t: TareaProgramada, def: AgenteDef, actuar: string[],
-    v: { mensaje: string; activa: boolean; reglasExtra: string[]; previo?: EsperaPermiso }) {
+    v: { mensaje: string; activa: boolean; reglasExtra: string[]; previo?: EsperaPermiso; aprobados?: Set<string> }) {
     const { store, motor, config, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, actuar, catalogo: this.s.catalogo?.(), config })
     ctx.anotarRechazos = true
@@ -713,7 +713,16 @@ export class Programador implements ProgramadorEntregas {
     for (const a of escritos.valor) if (!archivos.includes(a)) archivos.push(a)
 
     if (r.error === undefined) {
-      const pedidos = pedidosDe(r.denegados, { ejecucion: ej.id, oficina: carpeta, agente })
+      // no se pide lo que ninguna aprobación destraba: la carpeta de datos (vedada siempre) ni lo que ya se aprobó en la
+      // vuelta anterior y se volvió a rechazar (preguntarlo otra vez sería un bucle de tarjetas)
+      const datosDir = config.datosDir
+      const descartados: string[] = []
+      const pedidos = pedidosDe(r.denegados, { ejecucion: ej.id, oficina: carpeta, agente }, (d) => {
+        const porque = tocaDatos(datosDir, d.herramienta, d.input) ? 'datos_vedados' : v.aprobados?.has(clavePedido(d.herramienta, d.input)) ? 'ya_aprobado' : undefined
+        if (porque !== undefined) descartados.push(`${d.herramienta}:${porque}`)
+        return porque !== undefined
+      })
+      if (descartados.length > 0) this.s.log.info(`tarea ejecucion=${ej.id} agente=${agente} rechazos_sin_pedido=${[...new Set(descartados)].join(',')}`)
       if (pedidos.length > 0) {
         this.esperarPermisos({ ejecucion: ej.id, oficina: carpeta, tarea: t, actuar, archivos, costo: costo ?? 0, texto: r.texto }, pedidos, def)
         return
@@ -834,7 +843,8 @@ export class Programador implements ProgramadorEntregas {
     this.ejecuciones.reanudar(ejecucion)
     const corriendo: Ejecucion = { ...ej, estado: 'corriendo' }
     const mensaje = mensajeContinuar(pedidos, act.oficina.duenio)
-    this.corridas.set(ejecucion, this.vuelta(corriendo, act, e.tarea, def, e.actuar, { mensaje, activa: true, reglasExtra: extra, previo: e })
+    const aprobados = new Set(pedidos.filter((p) => p.decision === 'una_vez' || p.decision === 'siempre').map((p) => clavePedido(p.herramienta, p.input)))
+    this.corridas.set(ejecucion, this.vuelta(corriendo, act, e.tarea, def, e.actuar, { mensaje, activa: true, reglasExtra: extra, previo: e, aprobados })
       .catch((err) => { this.s.log.error(`tarea ${ej.tarea}: ${err instanceof Error ? err.message : err}`) })
       .finally(() => this.termino(ejecucion, clave)))
     return true
