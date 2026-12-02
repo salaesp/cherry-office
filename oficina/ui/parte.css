@@ -234,7 +234,7 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .vis-pregunta { display: grid; gap: 8px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-caja); background: var(--panel-2); padding: 10px 12px; }
 .vis-pregunta .prop-cab > .btn { margin-left: auto; }
 
-/* «Para la memoria» (para-la-memoria.js): la lista usa las filas de siempre; lo abierto, con letra de lectura */
+/* «Para la memoria» (para-la-memoria.js): lo de las charlas y de afuera, en tarjetas que se deciden ahí; lo demás, filas de siempre y lo abierto con letra de lectura */
 .afuera { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .afuera-intro { color: var(--suave); font-size: var(--letra-bajada); margin: 0; }
 .afuera-ver { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -243,6 +243,34 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .para-origen { margin: 6px 0 -10px; font-size: var(--letra-cuerpo); font-weight: 600; }
 .afuera-ver > div { display: grid; gap: 6px; }
 .afuera-txt.chico { font-size: var(--letra-cuerpo); color: var(--suave); }
+.recordar-lista { display: grid; gap: 10px; }
+/* la tarjeta que se decide en la lista (charlas y de afuera): el hecho entero, de dónde salió y los dos botones */
+.recordar { border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); padding: 14px 16px; }
+.recordar-txt { margin: 0 0 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.recordar-txt.cortado { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+.recordar-ver { display: block; margin: 0 0 12px; font-size: var(--letra-bajada); }
+.recordar-pie { display: flex; align-items: center; gap: 8px; font-size: var(--letra-bajada); color: var(--suave); min-width: 0; }
+.recordar-charla { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--suave); text-decoration: none; flex: none; max-width: 50%; }
+.recordar-charla .recordar-charla-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--linea-fuerte); }
+.recordar-charla.quieto .recordar-charla-txt { border-bottom: 0; }
+a.recordar-charla:hover { color: var(--texto); }
+a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
+.recordar-charla > svg { width: 11px; height: 11px; flex: none; color: var(--tenue); }
+.recordar-cara { width: 22px; height: 22px; border-radius: 50%; flex: none; object-fit: cover; background: var(--relleno); }
+.recordar-cara.ico { display: inline-grid; place-items: center; color: var(--suave); }
+.recordar-cara.ico svg { width: 13px; height: 13px; }
+.recordar-datos { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.recordar-esp { flex: 1; }
+.recordar-pie .btn { flex: none; }
+.recordar.hecha { background: var(--panel-2); padding: 10px 16px; }
+.recordar-linea { display: flex; align-items: center; gap: 8px; color: var(--suave); font-size: var(--letra-cuerpo); }
+.recordar-linea > svg { width: 15px; height: 15px; flex: none; color: var(--ok); }
+.recordar-linea > span { flex: 1; min-width: 0; }
+@media (max-width: 720px) {
+  /* en el celular: solo la cara (se toca igual) y sin destino, para que entren los botones */
+  .recordar-charla-txt, .recordar-destino { display: none; }
+  .recordar-txt { font-size: var(--letra-lectura); }
+}
 
 /* «Trabajando ahora»: un trabajo de fondo (trabajos.js) con su porcentaje y una barra fina bajo el texto */
 .fila.trabajo .trabajo-pct { font-size: var(--letra-bajada); color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
