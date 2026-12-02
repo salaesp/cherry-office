@@ -118,6 +118,8 @@
 
 /* ---------------- WhatsApp ---------------- */
 .wa-buscar { width: 100%; height: 36px; margin-bottom: 8px; background: var(--relleno); border-color: transparent; border-radius: var(--r-control); }
+.wa-acciones { display: flex; gap: 4px; align-items: center; }
+.wa-acciones .btn.icono svg { width: 15px; height: 15px; }
 .wa-buscar:focus { background: var(--panel); border-color: var(--linea-fuerte); }
 /* la marca de un chat: la inicial en un cuadradito de color (el color sale del chat: .t0–.t4) */
 .fila > .wa-ini { display: grid; place-items: center; font-weight: 600; font-size: var(--letra-bajada); color: var(--suave); background: var(--relleno); }

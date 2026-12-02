@@ -209,11 +209,14 @@
           '-', { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }] });
     }
 
-    /* Un chat que todavía no se lee: «Leer» lo elige (pide nombre y nota) */
+    /* Un chat que todavía no se lee: «+» lo empieza a leer de una, con el nombre de la agenda; el lápiz abre la hoja para
+       ponerle otro nombre o una nota antes. */
     function filaChat(c) {
       var sub = c.grupo ? 'grupo' + (c.participantes ? ' · ' + c.participantes + ' participantes' : '') : c.sinNumero ? 'número desconocido todavía' : (c.numero || '');
-      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: conCuando(sub, c),
-        principal: c.sinNumero ? null : A.boton('Leer', function () { elegir(c); }) });
+      var acciones = c.sinNumero ? null : h('span.wa-acciones',
+        h('button.btn.icono.fantasma.chico', { type: 'button', title: 'Ponerle nombre y nota antes', 'aria-label': 'Leer «' + c.nombre + '» con nombre y nota', onclick: function () { elegir(c); } }, App.icono('lapiz')),
+        h('button.btn.icono.chico', { type: 'button', title: 'Empezar a leer', 'aria-label': 'Leer «' + c.nombre + '»', onclick: function (ev) { elegirYa(c, ev.currentTarget); } }, App.icono('mas')));
+      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: conCuando(sub, c), principal: acciones });
     }
 
     /* La lista: sin buscar, los chats que se leen y «Elegir más chats» (despliega los demás); buscando, de todos, y si
@@ -389,6 +392,13 @@
       hojaChat('Leer «' + c.nombre + '»', c, 'Empezar a leer', function (n, nota) {
         return api().put(ruta(c), { elegido: true, nombre: n, nota: nota }).then(function (r) { App.guardado('Se lee ' + r.chat.nombre + ' desde ahora.'); });
       });
+    }
+    /* Leer de una, sin preguntar: el nombre es el de la agenda (o la pista o el número); después se edita desde la fila. */
+    function elegirYa(c, boton) {
+      if (boton) boton.disabled = true;
+      var nombre = c.agenda || c.pista || c.numero || String(c.nombre || '').replace(/^~/, '');
+      api().put(ruta(c), { elegido: true, nombre: nombre }).then(function (r) { App.guardado('Se lee ' + r.chat.nombre + ' desde ahora.'); return cargar(); })
+        .catch(function (e) { if (boton) boton.disabled = false; App.fallo(e); });
     }
     function editar(c) {
       hojaChat('Editar «' + c.nombre + '»', c, 'Guardar', function (n, nota, solo) {
