@@ -5,15 +5,18 @@
      y, en «⋯», «Ahora no». También los hechos sueltos que ella propone de sus fuentes (WhatsApp, mails…) al revisarlas
      (memoria_para_oficina: viven con los de las charlas, con origen «secretaria» y la fuente): «Anotó de sus fuentes».
    - De las charlas: lo que se propone recordar de las charlas con los agentes (aprendizajes-charla.ts; también como
-     tarjeta «Para recordar» en la charla). Agrupado por agente; tocar uno abre el hecho, de qué charla salió y «Ver la
-     charla»; «Sumar» y, en «⋯», «Descartar». En el «⋯» de cada agente, todas las de ese agente.
-   - De afuera: lo que anotaron los Claude de otras compus (memoria-externa.ts), agrupado por tema. Tocar una abre el texto
-     entero; «Sumar» y, en «⋯», «Descartar». En el «⋯» de cada tema, sumar o descartar todas las del tema.
+     tarjeta «Para recordar» en la charla). Agrupado por agente; cada uno es una tarjeta que se decide AHÍ (sin hoja de
+     detalle): el hecho entero, el enlace a la charla («Charla con Clara ↗»; en el celular solo la cara), «Descartar» y
+     «Sumar». En el «⋯» de cada agente, todas las de ese agente.
+   - De afuera: lo que anotaron los Claude de otras compus (memoria-externa.ts), agrupado por tema. Las mismas tarjetas,
+     con la compu de donde vino. En el «⋯» de cada tema, sumar o descartar todas las del tema.
    - Del bibliotecario (memoria.ts, biblioteca.ts): su propuesta de la primera vez, los choques (dos cosas que no coinciden)
      y los documentos que contradicen lo anotado. Antes vivían en Biblioteca › Memoria y Biblioteca › Propuestas.
    - Respuestas para revisar (conocimiento.ts): las que no coinciden entre dos agentes, las vencidas y lo marcado como
      desactualizado; y las sugerencias para el «Sabe de» de cada agente. Antes, Conocimiento › Sugerencias.
-   Las filas son las de siempre (App.fila); al resolver algo la hoja se vuelve a cargar y, al cerrarla, la Bandeja se repinta.
+   Al decidir una tarjeta se pliega a «Sumado al diario · Deshacer» y el pedido sale a los DEMORA ms (o al cerrar la
+   hoja): «Deshacer» lo cancela antes de mandarlo, sin que el servidor tenga que deshacer nada.
+   Lo demás son las filas de siempre (App.fila); al resolver algo la hoja se vuelve a cargar y, al cerrarla, la Bandeja se repinta.
    API: GET /api/secretaria/memoria/sugerencias, GET /api/secretaria/memoria/archivo, POST /api/secretaria/memoria/compartir
    y /sugerencia/descartar; GET /api/aprendizajes, POST /api/aprendizajes/:id/sumar|descartar y /lote; GET /api/de-afuera, POST /api/de-afuera/:id/sumar|descartar y /api/de-afuera/lote. */
 (function () {
@@ -37,15 +40,22 @@
     return String(md || '').replace(/<!--[\s\S]*?-->/g, '').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   }
 
+  var DEMORA = 5000;   // lo que dura el «Deshacer» de una tarjeta antes de mandar el pedido
+
   function abrir(alCambiar) {
     var cambio = false;
-    var hj = App.hoja({ titulo: 'Para la memoria', ancho: 640, clave: 'para-la-memoria', alCerrar: function () { if (cambio && alCambiar) alCambiar(); } });
+    var cola = [];       // decisiones de tarjetas todavía sin mandar: {timer, mandar}
+    var hj = App.hoja({ titulo: 'Para la memoria', ancho: 640, clave: 'para-la-memoria', alCerrar: function () {
+      mandarCola().then(function () { if (cambio && alCambiar) alCambiar(); });
+    } });
     var caja = h('div.afuera');
     App.add(hj.cuerpo, caja);
     App.add(hj.pie, App.acciones([], [App.boton.listo(hj)]));
     caja.appendChild(App.cargando('Trayendo lo que espera…'));
 
-    function cargar() {
+    /* antes de volver a traer, salen las decisiones de tarjetas que esperaban su «Deshacer» (si no, reaparecerían) */
+    function cargar() { return mandarCola().then(traer); }
+    function traer() {
       /* sin secretaría (o sin su módulo) esa parte viene vacía y no rompe la de afuera */
       var sec = api().get(SEC + '/sugerencias').then(function (r) { return r.sugerencias || []; }).catch(function () { return []; });
       var charlas = api().get('/api/aprendizajes').then(function (r) { return r.aprendizajes || []; }).catch(function () { return []; });
@@ -75,7 +85,7 @@
         caja.appendChild(App.vacio('ok', 'No queda nada para revisar', 'Lo que quiera entrar a la memoria de la oficina (de las charlas, la secretaría, WhatsApp o un Claude de afuera) y lo que el bibliotecario o los agentes necesiten que decidas aparece acá.'));
         return;
       }
-      caja.appendChild(h('p.afuera-intro', 'Tocá cada cosa para leerla entera. Nada entra a la memoria de la oficina hasta que lo aprobás.'));
+      caja.appendChild(h('p.afuera-intro', 'Nada entra a la memoria de la oficina hasta que lo aprobás.'));
       if (sugs.length || deSec.length) caja.appendChild(h('h3.para-origen', 'De la secretaría'));
       if (deSec.length) caja.appendChild(grupoCharla({ titulo: 'Anotó de sus fuentes', items: deSec }));
       if (sugs.length) {
@@ -219,70 +229,107 @@
       aps.forEach(function (x) { if (!por[x.agente]) { por[x.agente] = { agente: x.agente, nombre: x.nombre || x.agente, items: [] }; orden.push(x.agente); } por[x.agente].items.push(x); });
       return orden.map(function (k) { return por[k]; });
     }
-    function resolverCharla(accion, items) {
+    /* suelto: lo decidió una tarjeta; no recarga la hoja (la tarjeta ya quedó plegada) y devuelve si salió bien */
+    function suelto(pedido) {
+      return pedido.then(function (r) {
+        if (r && r.error) { App.aviso(r.error, true); return false; }
+        cambio = true; return true;
+      }).catch(function (e) { App.fallo(e); return false; });
+    }
+    function resolverCharla(accion, items, uno) {
       var ids = items.map(function (x) { return x.id; }), n = ids.length;
+      if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/aprendizajes/' + ids[0] + '/' + accion, {}) : api().post('/api/aprendizajes/lote', { accion: accion, ids: ids });
+      if (uno) return suelto(pedido);
       return pedido.then(listo(accion === 'sumar' ? (n === 1 ? 'Sumado a la memoria.' : App.plural(n, 'sumado', 'sumados') + ' a la memoria.')
         : (n === 1 ? 'Descartado.' : App.plural(n, 'descartado', 'descartados') + '.'))).catch(App.fallo);
     }
     function grupoCharla(g) {
       var n = g.items.length;
       var mas = App.botonMas([
-        { texto: n === 1 ? 'Sumarlo' : 'Sumar los ' + n, icono: 'ok', accion: function () { resolverCharla('sumar', g.items); } },
-        { texto: n === 1 ? 'Descartarlo' : 'Descartar los ' + n, icono: 'papelera', accion: function () { resolverCharla('descartar', g.items); } }
+        { texto: n === 1 ? 'Sumarlo' : 'Sumar los ' + n, icono: 'ok', accion: function () { mandarCola().then(function () { resolverCharla('sumar', sinDecidir(g.items)); }); } },
+        { texto: n === 1 ? 'Descartarlo' : 'Descartar los ' + n, icono: 'papelera', accion: function () { mandarCola().then(function () { resolverCharla('descartar', sinDecidir(g.items)); }); } }
       ], { titulo: g.titulo ? 'Todo lo que anotó de sus fuentes' : 'Todo lo de las charlas con ' + g.nombre });
-      return App.seccion(g.titulo || 'Charlas con ' + g.nombre, App.caja(g.items.map(filaCharla)), { cuenta: String(n), accion: mas });
+      return App.seccion(g.titulo || 'Charlas con ' + g.nombre, h('div.recordar-lista', g.items.map(tarjetaCharla)), { cuenta: String(n), accion: mas });
     }
-    function filaCharla(x) {
-      var ag = App.agente && App.agente(x.agente);
-      return App.fila({ marca: ag || 'chispa', titulo: x.hecho, sub: [x.origen === 'secretaria' ? x.fuente || null : null, x.tema || 'Sin tema', x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · '),
-        title: x.hecho, alTocar: function () { verCharla(x); } });
-    }
-    function verCharla(x) {
-      var p = App.empujar(hj, { titulo: 'Para recordar', ancho: 520 });
-      var destino = x.tema ? 'Va al tema «' + x.tema + '»' : 'Sin tema: va al diario del día';
-      var irCharla = App.Agente && App.Agente.abrirSesion ? h('button.enlace', { type: 'button', onclick: function () { hj.cerrar(); App.Agente.abrirSesion(x.agente, x.sid); } }, 'Ver la charla') : null;
-      var deSec = x.origen === 'secretaria';
-      App.add(p.cuerpo, h('div.afuera-ver',
-        h('p.afuera-txt', x.hecho),
-        h('div.afuera-de', [deSec ? 'La secretaría lo leyó en ' + (x.fuente || 'sus fuentes') : 'De la charla con ' + (x.nombre || x.agente), x.creada ? App.hace(x.creada) : null, destino].filter(Boolean).join(' · ')),
-        irCharla && !deSec ? h('div', irCharla) : null));
-      var hacer = function (accion) { return function () { p.cerrar(); resolverCharla(accion, [x]); }; };
-      var sumar = App.boton.principal(h('button.btn.primario', { type: 'button', onclick: hacer('sumar') }, 'Sumar'));
-      App.add(p.pie, App.acciones([], [sumar], { mas: [{ texto: 'Descartar', icono: 'papelera', accion: hacer('descartar') }] }));
+    function tarjetaCharla(x) {
+      var deSec = x.origen === 'secretaria', ag = App.agente && App.agente(x.agente);
+      var quien = x.nombre || x.agente;
+      var cara = ag ? App.retratoImg(ag, 'recordar-cara', 48) : h('span.recordar-cara.ico', App.icono('chispa'));
+      var origen = !deSec && x.sid && App.Agente && App.Agente.abrirSesion
+        ? h('a.recordar-charla', { href: '#', title: 'Ver la charla con ' + quien, 'aria-label': 'Ver la charla con ' + quien,
+            onclick: function (ev) { ev.preventDefault(); hj.cerrar(); App.Agente.abrirSesion(x.agente, x.sid); } },
+          cara, h('span.recordar-charla-txt', 'Charla con ' + quien), App.icono('abrir'))
+        : h('span.recordar-charla.quieto', cara, h('span.recordar-charla-txt', deSec ? 'Leído en ' + (x.fuente || 'sus fuentes') : 'Charla con ' + quien));
+      return tarjeta(x, x.hecho, origen, function (accion) { return resolverCharla(accion, [x], true); });
     }
 
     /* ---------- de afuera ---------- */
-    function resolver(accion, items) {
+    function resolver(accion, items, uno) {
       var ids = items.map(function (x) { return x.id; }), n = ids.length;
+      if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/de-afuera/' + ids[0] + '/' + accion, {}) : api().post('/api/de-afuera/lote', { accion: accion, ids: ids });
+      if (uno) return suelto(pedido);
       return pedido.then(listo(accion === 'sumar' ? (n === 1 ? 'Sumada a la memoria.' : App.plural(n, 'sumada', 'sumadas') + ' a la memoria.')
         : (n === 1 ? 'Descartada.' : App.plural(n, 'descartada', 'descartadas') + '.'))).catch(App.fallo);
     }
     function grupo(g) {
       var n = g.items.length, titulo = g.tema || 'Sin tema';
       var mas = App.botonMas([
-        { texto: n === 1 ? 'Sumarla' : 'Sumar las ' + n, icono: 'ok', accion: function () { resolver('sumar', g.items); } },
+        { texto: n === 1 ? 'Sumarla' : 'Sumar las ' + n, icono: 'ok', accion: function () { mandarCola().then(function () { resolver('sumar', sinDecidir(g.items)); }); } },
         { texto: n === 1 ? 'Descartarla' : 'Descartar las ' + n, icono: 'papelera', accion: function () {
           App.confirmar(n === 1 ? '¿Descartar esta anotación?' : '¿Descartar las ' + n + ' de «' + titulo + '»?', 'No entran a la memoria y no se pueden recuperar.', 'Descartar', true)
-            .then(function (si) { if (si) resolver('descartar', g.items); });
+            .then(function (si) { if (si) mandarCola().then(function () { resolver('descartar', sinDecidir(g.items)); }); });
         } }
       ], { titulo: 'Todas las de este tema' });
-      return App.seccion(titulo, App.caja(g.items.map(filaAfuera)), { cuenta: String(n), accion: mas, ayuda: g.tema ? null : 'Si las sumás, van al diario del día.' });
+      return App.seccion(titulo, h('div.recordar-lista', g.items.map(tarjetaAfuera)), { cuenta: String(n), accion: mas, ayuda: g.tema ? null : 'Si las sumás, van al diario del día.' });
     }
-    function filaAfuera(x) {
-      return App.fila({ marca: 'chispa', titulo: x.texto, sub: [x.dispositivo || 'Otra compu', x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · '),
-        title: x.texto, alTocar: function () { verAfuera(x); } });
+    function tarjetaAfuera(x) {
+      var origen = h('span.recordar-charla.quieto', h('span.recordar-cara.ico', App.icono('chispa')), h('span.recordar-charla-txt', x.dispositivo || 'Otra compu'));
+      return tarjeta(x, x.texto, origen, function (accion) { return resolver(accion, [x], true); });
     }
-    function verAfuera(x) {
-      var p = App.empujar(hj, { titulo: 'Anotación', ancho: 520 });
-      var destino = x.tema ? 'Va al tema «' + x.tema + '»' : 'Sin tema: va al diario del día';
-      App.add(p.cuerpo, h('div.afuera-ver',
-        h('p.afuera-txt', x.texto),
-        h('div.afuera-de', [x.dispositivo || 'Otra compu', x.creada ? App.hace(x.creada) : null, destino].filter(Boolean).join(' · '))));
-      var hacer = function (accion) { return function () { p.cerrar(); resolver(accion, [x]); }; };
-      var sumar = App.boton.principal(h('button.btn.primario', { type: 'button', onclick: hacer('sumar') }, 'Sumar'));
-      App.add(p.pie, App.acciones([], [sumar], { mas: [{ texto: 'Descartar', icono: 'papelera', accion: hacer('descartar') }] }));
+
+    /* ---------- la tarjeta que se decide en la lista (charlas y de afuera) ---------- */
+    function sinDecidir(items) { return items.filter(function (x) { return !x._decidido; }); }
+    function mandarCola() {
+      var va = cola.splice(0);
+      return Promise.all(va.map(function (c) { clearTimeout(c.timer); return c.mandar(); }));
+    }
+    /* x: el pendiente (con tema y creada); texto: lo que se recuerda; origen: el nodo de dónde salió; mandar(accion) → promesa */
+    function tarjeta(x, texto, origen, mandar) {
+      var destino = x.tema ? 'tema «' + x.tema + '»' : 'al diario';
+      var largo = String(texto || '').length > 320;
+      var txt = h('p.recordar-txt' + (largo ? '.cortado' : ''), texto);
+      var verTodo = largo ? h('button.enlace.recordar-ver', { type: 'button', onclick: function () { txt.classList.remove('cortado'); verTodo.remove(); } }, 'Ver todo') : null;
+      var abierta = h('div.recordar-abierta',
+        txt, verTodo,
+        h('div.recordar-pie',
+          origen,
+          h('span.recordar-datos', x.creada ? App.hace(x.creada) : null, h('span.recordar-destino', (x.creada ? ' · ' : '') + destino)),
+          h('span.recordar-esp'),
+          h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
+          h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, 'Sumar')));
+      var el = h('div.recordar', abierta);
+      function decidir(accion) {
+        x._decidido = true;
+        var dicho = accion === 'sumar' ? (x.tema ? 'Sumado a «' + x.tema + '»' : 'Sumado al diario del día') : 'Descartado';
+        var item = { timer: 0, mandar: null };
+        var deshacer = h('button.enlace', { type: 'button', onclick: function () {
+          clearTimeout(item.timer); var i = cola.indexOf(item); if (i >= 0) cola.splice(i, 1);
+          x._decidido = false; App.vaciar(el).appendChild(abierta); el.classList.remove('hecha');
+        } }, 'Deshacer');
+        var linea = h('div.recordar-linea', App.icono(accion === 'sumar' ? 'ok' : 'papelera'), h('span', dicho), deshacer);
+        App.vaciar(el).appendChild(linea); el.classList.add('hecha');
+        item.mandar = function () {
+          deshacer.remove();
+          return mandar(accion).then(function (ok) {
+            if (ok === false) { x._decidido = false; App.vaciar(el).appendChild(abierta); el.classList.remove('hecha'); }
+          });
+        };
+        item.timer = setTimeout(function () { var i = cola.indexOf(item); if (i >= 0) { cola.splice(i, 1); item.mandar(); } }, DEMORA);
+        cola.push(item);
+      }
+      return el;
     }
 
     cargar();
