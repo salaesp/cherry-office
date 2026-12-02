@@ -25,6 +25,7 @@ import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResulta
 import { ErrorMemoria, anotarEnTema, diaLocal, horaLocal } from './memoria-estructura.js'
 import { OficinaStore, escribirAtomico, type Oficina } from './oficina.js'
 import { MemoriaSecretariaAgente } from './permisos.js'
+import { aprendizajesDe } from './aprendizajes-charla.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type SQLiteDB } from './sqlite.js'
@@ -746,7 +747,8 @@ export class MemoriaSecretaria {
       p.modo === 'revision'
         ? '- Si lo nuevo mueve un tema abierto (se resolvió, cambió la fecha, llegó una respuesta), actualizalo con memoria_tema. El seguimiento de los temas trabados no va en estas notas: lo hacés en el reporte. Si lo único que hay son temas trabados, respondé «Sin novedades».'
         : '- Seguimiento: repasá los temas abiertos. Los que quedaron trabados o sin respuesta (marcados abajo, o que lo nuevo muestra sin avance) van en el reporte en la sección «## Seguimiento», con qué se esperaba y desde cuándo. Si hay temas trabados, no respondas «Sin novedades»: dejá el reporte.',
-      '- Si algo de tu memoria le serviría a toda la oficina (no solo a vos), no lo compartas por tu cuenta: sugerilo con memoria_sugerir_compartir y ' + p.persona + ' decide.',
+      '- Si en una fuente ves un hecho que le sirve a toda la oficina, no solo a ' + p.persona + ' (un dato de un cliente o proveedor, un precio, una fecha de entrega, una decisión), proponelo con memoria_para_oficina: una línea que se entienda sola, con tema y origen. Lo personal de ' + p.persona + ' (salud, familia, plata propia) no va. Si no hay nada así, no propongas nada.',
+      '- Si un tema o una ficha entera de tu memoria le serviría a toda la oficina, no lo compartas por tu cuenta: sugerilo con memoria_sugerir_compartir y ' + p.persona + ' decide.',
     )
     if (trabados.length && p.modo !== 'revision') {
       partes.push('', 'Temas que parecen trabados (para la sección «Seguimiento»):')
@@ -815,13 +817,13 @@ export function motivoTrabado(t: InfoTema, hoy: Date): string {
 
 // MARK: - herramientas MCP
 
-const escrituras = ['memoria_diario_anotar', 'memoria_dia_resumir', 'memoria_semana_resumir', 'memoria_mes_resumir', 'memoria_tema', 'memoria_ficha', 'memoria_sugerir_compartir']
+const escrituras = ['memoria_diario_anotar', 'memoria_dia_resumir', 'memoria_semana_resumir', 'memoria_mes_resumir', 'memoria_tema', 'memoria_ficha', 'memoria_sugerir_compartir', 'memoria_para_oficina']
 const claveCupo = 'memoria_secretaria'
 
 const str = (descripcion: string) => ({ type: 'string', description: descripcion })
 
 export class HerramientasMemoriaSecretaria implements MCPHerramientas {
-  constructor(private readonly m: MemoriaSecretaria, private readonly s: Servicios, private readonly token: string, private readonly carpeta: string, private readonly sid = '') {}
+  constructor(private readonly m: MemoriaSecretaria, private readonly s: Servicios, private readonly token: string, private readonly carpeta: string, private readonly sid = '', private readonly agente = '') {}
 
   readonly definiciones: Obj[] = [
     {
@@ -906,6 +908,11 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
       description: 'Sugerí que la persona comparta un tema o una ficha tuyos con la memoria de la oficina (que ven todos los agentes). No se comparte nada hasta que ella decide; usalo solo si le sirve a toda la oficina.',
       inputSchema: { type: 'object', properties: { tema: str('el tema a compartir'), ficha: str('o la ficha a compartir'), motivo: str('por qué le serviría a la oficina') }, required: ['motivo'] },
     },
+    {
+      name: 'memoria_para_oficina',
+      description: 'Proponé un hecho suelto para la memoria de la oficina (que ven todos los agentes), algo que viste en una fuente y le sirve a todos: un dato de un cliente o proveedor, un precio, una fecha, una decisión. Una o dos oraciones que se entiendan solas. Nada personal de la persona. No entra hasta que la persona lo aprueba.',
+      inputSchema: { type: 'object', properties: { hecho: str('lo que la oficina tendría que recordar, con nombres, fechas y cifras'), tema: str('a qué tema va, en pocas palabras (opcional)'), origen: str('de dónde salió, por ejemplo «WhatsApp · Luis» o «Gmail · Proveedor»') }, required: ['hecho'] },
+    },
   ]
 
   async llamar(nombre: string, a: Obj): Promise<MCPResultado | undefined> {
@@ -988,6 +995,12 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
         if (r.length === 0) return MCPResultados.ok('No encontré nada con esas palabras en tu memoria.')
         return MCPResultados.ok(bloque('busqueda', r.map((x) => `${x.ruta}: ${x.linea}`).join('\n')))
       }
+      case 'memoria_para_oficina': {
+        const ap = aprendizajesDe(this.s)
+        if (!ap) return MCPResultados.error('Ahora no puedo proponer cosas para la oficina.')
+        const err = ap.proponerDeFuente({ oficina: c, sid: this.sid, agente: this.agente, hecho: typeof a.hecho === 'string' ? a.hecho : '', tema: opc(a.tema) ?? '', fuente: opc(a.origen) ?? '' })
+        return err ? MCPResultados.error(err) : MCPResultados.ok('Propuesto: la persona lo ve en «Para la memoria» y decide si entra a la memoria de la oficina.')
+      }
       default: {   // memoria_sugerir_compartir
         const motivo = unaLinea(typeof a.motivo === 'string' ? a.motivo : '')
         if (motivo === '') return MCPResultados.error('Falta «motivo».')
@@ -1046,7 +1059,7 @@ export function herramientasMemoriaSecretaria(s: Servicios, token: string, ident
   try { o = OficinaStore.leer(identidad.oficina) } catch { return undefined }
   const ag = o.agentes.find((a) => a.id === identidad.agente)
   if (!ag || !MemoriaSecretariaAgente.atiende(o, ag)) return undefined
-  return new HerramientasMemoriaSecretaria(m, s, token, identidad.oficina, identidad.sid)
+  return new HerramientasMemoriaSecretaria(m, s, token, identidad.oficina, identidad.sid, identidad.agente)
 }
 
 export const memoriaSecretariaDe = (s: Servicios) => s.huecos.secretariaMemoria as MemoriaSecretaria | undefined

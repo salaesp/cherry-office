@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { aprendizajesDe } from '../../src/aprendizajes-charla.js'
 import { mcpDe } from '../../src/consultas.js'
 import { HerramientasMCPAgente, MemoriaSecretariaAgente } from '../../src/permisos.js'
 import { diaLocal } from '../../src/memoria-estructura.js'
@@ -270,15 +271,15 @@ describe('herramientas MCP', () => {
     expect(nombres(mcp.consultas.herramientas(mcp.tokens.emitir(id), id)).filter((n: string) => n.startsWith('memoria_'))).toEqual([])
     // en pausa, sigue siendo suya
     await llamar(b, 'PUT', '/api/secretaria', { activa: false })
-    expect(nombres(herramientas('sofia')).filter((n: string) => n.startsWith('memoria_'))).toHaveLength(12)
+    expect(nombres(herramientas('sofia')).filter((n: string) => n.startsWith('memoria_'))).toHaveLength(13)
     // si la secretaría pasa a otro agente, las pierde la anterior
     await llamar(b, 'PUT', '/api/secretaria', { agente: 'marce' })
     expect(nombres(herramientas('sofia')).filter((n: string) => n.startsWith('memoria_'))).toEqual([])
-    expect(nombres(herramientas('marce')).filter((n: string) => n.startsWith('memoria_'))).toHaveLength(12)
+    expect(nombres(herramientas('marce')).filter((n: string) => n.startsWith('memoria_'))).toHaveLength(13)
   })
 
   test('anotar, seguir temas, fichas, leer y buscar; lo de terceros va delimitado como datos', async () => {
-    const { carpeta, mem, herramientas, configurar } = await preparar()
+    const { b, carpeta, mem, herramientas, configurar } = await preparar()
     await configurar()
     const t = herramientas('sofia')
     const ok = async (n: string, a: Record<string, unknown>) => { const r = (await t.llamar(n, a))!; expect(r.esError, r.texto).toBe(false); return r.texto }
@@ -316,6 +317,16 @@ describe('herramientas MCP', () => {
     expect(await mal('memoria_sugerir_compartir', { tema: 'inexistente', motivo: 'x' })).toMatch(/No tenés ese tema/)
     expect(mem.sugerencias(carpeta)).toEqual([expect.objectContaining({ tipo: 'tema', slug: 'turno-cardiologo', titulo: 'Turno cardiólogo', motivo: 'Sofía de administración lo necesita para el seguro' })])
     expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'turno-cardiologo.md'))).toBe(false)
+
+    // un hecho suelto para la oficina (memoria_para_oficina): va a «Para la memoria» con su origen, sin escribir la memoria
+    expect(await ok('memoria_para_oficina', { hecho: 'Envases del Sur cierra del 24 al 2 de enero.', tema: 'Proveedores', origen: 'WhatsApp · Envases del Sur' })).toMatch(/Para la memoria/)
+    expect(await mal('memoria_para_oficina', { hecho: 'Envases del Sur cierra del 24 al 2 de enero.' })).toMatch(/ya está propuesto/)
+    expect(await mal('memoria_para_oficina', { hecho: '' })).toMatch(/Falta/)
+    const ap = aprendizajesDe(b.servicios)!.pendientesJSON(carpeta)
+    expect(ap).toEqual([expect.objectContaining({ origen: 'secretaria', fuente: 'WhatsApp · Envases del Sur', tema: 'Proveedores', agente: 'sofia' })])
+    expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'proveedores.md'))).toBe(false)
+    // otro agente no tiene la herramienta
+    expect(await herramientas('marce').llamar('memoria_para_oficina', { hecho: 'x' })).toBeUndefined()
   })
 
   test('hay un tope de escrituras por corrida', async () => {

@@ -10,6 +10,8 @@
 // - La extracción va aparte (`Motor.sinAgente`, como «Sacar tareas»): no usa ni ensucia la sesión del agente.
 // - Sumar llama a `anotarEnTema` (o al diario si no hay tema): queda como aporte sin consolidar y el bibliotecario lo ordena.
 // - HQ_APRENDIZAJES=off lo apaga (lo que ya estaba propuesto se sigue pudiendo sumar o descartar).
+// - La secretaría también propone acá lo que ve en sus fuentes (WhatsApp, Gmail, el calendario) con `memoria_para_oficina`
+//   (secretaria-memoria.ts): `origen` «secretaria» y `fuente` («WhatsApp · Luis»). Mismo circuito: nada entra sin aprobación.
 import { ClaudeError } from './claude-runner.js'
 import { conocimientoDe } from './conocimiento.js'
 import { ErrorAPI } from './errores.js'
@@ -38,13 +40,19 @@ export const LimitesAprendizajes = {
   maxPendientes: 200,
 }
 
-export type Aprendizaje = { id: number; oficina: string; sid: string; agente: string; turno: number; tema: string; hecho: string; estado: string; creada: number }
+export type Aprendizaje = {
+  id: number; oficina: string; sid: string; agente: string; turno: number; tema: string; hecho: string; estado: string; creada: number
+  /** «charla» (lo leyó el bucle) o «secretaria» (lo propuso la secretaría desde una fuente). */
+  origen: string
+  /** De dónde salió, si lo propuso la secretaría: «WhatsApp · Luis», «Gmail · Colegio». */
+  fuente: string
+}
 
 const deFila = (f: Fila): Aprendizaje => ({
   id: num(f.id), oficina: txt(f.oficina), sid: txt(f.sid), agente: txt(f.agente), turno: num(f.turno), tema: txt(f.tema), hecho: txt(f.hecho),
-  estado: txt(f.estado), creada: num(f.creada),
+  estado: txt(f.estado), creada: num(f.creada), origen: txt(f.origen) || 'charla', fuente: txt(f.fuente),
 })
-const cols = 'id, oficina, sid, agente, turno, tema, hecho, estado, creada'
+const cols = 'id, oficina, sid, agente, turno, tema, hecho, estado, creada, origen, fuente'
 const unaLinea = (t: string) => t.replace(/\s+/g, ' ').trim()
 
 export class DatosAprendizajes {
@@ -76,11 +84,14 @@ export class DatosAprendizajes {
           PRIMARY KEY (oficina, sid)
       );
     `)
+    const cs = this.db.query('PRAGMA table_info(charla_aprendizajes)').map((f) => txt(f.name))
+    if (!cs.includes('origen')) this.db.exec("ALTER TABLE charla_aprendizajes ADD COLUMN origen TEXT NOT NULL DEFAULT 'charla'")
+    if (!cs.includes('fuente')) this.db.exec("ALTER TABLE charla_aprendizajes ADD COLUMN fuente TEXT NOT NULL DEFAULT ''")
   }
 
-  agregar(a: Omit<Aprendizaje, 'id' | 'estado' | 'creada'>): number {
-    this.db.run('INSERT INTO charla_aprendizajes(oficina,sid,agente,turno,tema,hecho,creada) VALUES(?,?,?,?,?,?,?)',
-      [a.oficina, a.sid, a.agente, a.turno, a.tema, a.hecho, this.ahora()])
+  agregar(a: Omit<Aprendizaje, 'id' | 'estado' | 'creada' | 'origen' | 'fuente'> & { origen?: string; fuente?: string }): number {
+    this.db.run('INSERT INTO charla_aprendizajes(oficina,sid,agente,turno,tema,hecho,creada,origen,fuente) VALUES(?,?,?,?,?,?,?,?,?)',
+      [a.oficina, a.sid, a.agente, a.turno, a.tema, a.hecho, this.ahora(), a.origen ?? 'charla', a.fuente ?? ''])
     return num(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
   }
 
@@ -252,11 +263,25 @@ export class AprendizajesCharla {
     return hechos.length
   }
 
+  /** Lo que la secretaría propone desde una fuente (herramienta `memoria_para_oficina`). Devuelve un error para el modelo, o
+   *  undefined si quedó propuesto. `sid` es su corrida (una revisión) o la charla con la persona: ahí se ve como tarjeta. */
+  proponerDeFuente(p: { oficina: string; sid: string; agente: string; hecho: string; tema: string; fuente: string }): string | undefined {
+    const hecho = unaLinea(p.hecho), tema = unaLinea(p.tema), fuente = prefijo(unaLinea(p.fuente), 80)
+    if (hecho === '') return 'Falta «hecho».'
+    if (largo(hecho) > LimitesAprendizajes.maxHecho) return `El hecho puede tener hasta ${LimitesAprendizajes.maxHecho} caracteres: resumilo.`
+    if (largo(tema) > LimitesAprendizajes.maxTema) return `El tema puede tener hasta ${LimitesAprendizajes.maxTema} caracteres.`
+    const pend = this.datos.pendientes(p.oficina)
+    if (pend.length >= LimitesAprendizajes.maxPendientes) return 'Hay muchas cosas esperando que la persona las revise: dejalo para más adelante.'
+    if (pend.some((x) => x.hecho.toLowerCase() === hecho.toLowerCase())) return 'Eso ya está propuesto y espera que la persona lo revise.'
+    this.datos.agregar({ oficina: p.oficina, sid: p.sid, agente: p.agente, turno: this.s.store.cuentaMensajes(p.sid), tema, hecho, origen: 'secretaria', fuente })
+    return undefined
+  }
+
   // MARK: resolver
 
   json(a: Aprendizaje, oficina?: Oficina): Obj {
     const nombre = oficina?.agentes.find((x) => x.id === a.agente)?.nombre ?? a.agente
-    return { id: a.id, sid: a.sid, agente: a.agente, nombre, turno: a.turno, tema: a.tema, hecho: a.hecho, estado: a.estado, creada: a.creada }
+    return { id: a.id, sid: a.sid, agente: a.agente, nombre, turno: a.turno, tema: a.tema, hecho: a.hecho, estado: a.estado, creada: a.creada, origen: a.origen, fuente: a.fuente }
   }
 
   private oficina(carpeta: string): Oficina | undefined { try { return OficinaStore.leer(carpeta) } catch { return undefined } }
@@ -278,7 +303,7 @@ export class AprendizajesCharla {
     if (!of) throw new ErrorAPI(500, 'No pude leer la oficina.')
     if ((of.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
     const nombre = of.agentes.find((x) => x.id === a.agente)?.nombre ?? a.agente
-    const autor = `${of.duenio === '' ? 'Vos' : of.duenio} (charla con ${nombre})`
+    const autor = a.origen === 'secretaria' ? `${nombre} (secretaría${a.fuente === '' ? '' : `, ${a.fuente}`})` : `${of.duenio === '' ? 'Vos' : of.duenio} (charla con ${nombre})`
     let destino: Obj
     try {
       if (a.tema === '') { anotarEnDiario(carpeta, { texto: a.hecho, autor }); destino = { diario: true } }

@@ -248,7 +248,7 @@ export const InstagramAgente = {
 export const MemoriaSecretariaAgente = {
   nombresMCP: [
     'memoria_diario_anotar', 'memoria_diario_leer', 'memoria_dia_resumir', 'memoria_semana_resumir', 'memoria_mes_resumir', 'memoria_tema', 'memoria_temas',
-    'memoria_tema_leer', 'memoria_ficha', 'memoria_ficha_leer', 'memoria_buscar', 'memoria_sugerir_compartir',
+    'memoria_tema_leer', 'memoria_ficha', 'memoria_ficha_leer', 'memoria_buscar', 'memoria_sugerir_compartir', 'memoria_para_oficina',
   ],
   /** ¿Este agente atiende la secretaría? (aunque esté en pausa: la memoria sigue siendo suya). */
   atiende: (o: Oficina, a: AgenteDef) => o.secretaria !== undefined && o.secretaria.agente === a.id,
