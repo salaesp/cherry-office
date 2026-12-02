@@ -56,6 +56,20 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
 .segmento button { flex: 1; font: inherit; font-size: 12px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--texto); cursor: pointer; white-space: nowrap; }
 .segmento button[aria-pressed="true"] { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
 
+/* deslizador (como App.elegir forma 'deslizador' de base.js) */
+.desliz { --pulgar: 16px; --n: 6; }
+.desliz input { -webkit-appearance: none; appearance: none; display: block; height: 22px; margin: 0 calc(100% / var(--n) / 2 - var(--pulgar) / 2);
+  width: calc(100% - (100% / var(--n) - var(--pulgar))); background: transparent; cursor: pointer; --lleno: 0%; }
+.desliz input::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--acento) var(--lleno), var(--linea-fuerte) var(--lleno)); }
+.desliz input::-moz-range-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--acento) var(--lleno), var(--linea-fuerte) var(--lleno)); }
+.desliz input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--pulgar); height: var(--pulgar); margin-top: -6px; border-radius: 50%; background: var(--panel); border: 2px solid var(--acento); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+.desliz input::-moz-range-thumb { width: var(--pulgar); height: var(--pulgar); box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2px solid var(--acento); }
+.desliz-nombres { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.desliz-nombres button { background: none; border: 0; padding: 2px; font: inherit; font-size: 12px; color: var(--suave); cursor: pointer; text-align: center; }
+.desliz-nombres button.sel { color: var(--texto); font-weight: 600; }
+.desliz-sub { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); color: var(--suave); font-size: 12px; }
+.desliz-sub b { color: var(--texto); font-weight: 600; }
+
 /* lista */
 .caja { background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; }
 .seccion-t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; margin: 4px 2px 8px; }
@@ -95,7 +109,7 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
 
   <section class="paso">
     <h2>1 · Al agregar con el lapicito</h2>
-    <p class="desc">Una opción más debajo de la nota. Viene en «No», así que agregar sigue siendo igual de rápido. El «+» agrega sin traer nada.</p>
+    <p class="desc">Un deslizador debajo de la nota: arrastrás o tocás un nombre. Viene en «Nada», así que agregar sigue siendo igual de rápido. El «+» agrega sin traer nada. Probalo: se puede mover.</p>
     <div class="fila-marcos">
       <div>
         <div class="marco-titulo">Hoja del lapicito</div>
@@ -106,10 +120,7 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
             <div><label class="et">Nota para los agentes</label><textarea class="campo" readonly>Opcional. Por ejemplo: tiene turnos médicos seguido y me avisa por acá.</textarea></div>
             <div>
               <label class="et">Traer mensajes anteriores</label>
-              <div class="segmento" data-grupo="a">
-                <button aria-pressed="false">No</button><button aria-pressed="true">Desde ayer</button><button aria-pressed="false">Última semana</button><button aria-pressed="false">Último mes</button>
-              </div>
-              <div class="ayuda" data-ayuda="a">Se piden al teléfono (tiene que estar con internet). Hasta 500 mensajes.</div>
+              <div class="desliz" data-valor="1" data-con-nada="1"></div>
             </div>
           </div>
           <div class="hoja-pie"><button class="btn">Cancelar</button><button class="btn primario">Empezar a leer</button></div>
@@ -145,13 +156,13 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
 
   <section class="paso">
     <h2>3 · Un chat que ya leés</h2>
-    <p class="desc">La misma opción en Editar, y un atajo en el «⋯» que abre una hoja chiquita solo con eso.</p>
+    <p class="desc">El mismo deslizador en Editar, y un atajo en el «⋯» que abre una hoja chiquita solo con eso.</p>
     <div class="fila-marcos">
       <div>
         <div class="marco-titulo">«⋯» de la fila</div>
         <div class="menu">
           <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span>Editar<small>nombre y nota</small></span></div>
-          <div class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span>Traer anteriores<small>de ayer, la semana o el mes</small></span></div>
+          <div class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span>Traer anteriores<small>de 1 día a 1 mes</small></span></div>
           <hr>
           <div class="peligro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Dejar de leer</span></div>
         </div>
@@ -162,10 +173,7 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
           <div class="hoja-cab">Traer anteriores de «Mamá»</div>
           <div class="hoja-cuerpo">
             <div>
-              <div class="segmento" data-grupo="b">
-                <button aria-pressed="true">Desde ayer</button><button aria-pressed="false">Última semana</button><button aria-pressed="false">Último mes</button>
-              </div>
-              <div class="ayuda">Ya hay mensajes desde el 1 dic, 17:02: se piden los de antes.</div>
+              <div class="desliz" data-valor="1" data-ya="1"></div>
             </div>
           </div>
           <div class="hoja-pie"><button class="btn">Cancelar</button><button class="btn primario">Traer</button></div>
@@ -176,13 +184,39 @@ textarea.campo { min-height: 64px; resize: none; color: var(--tenue); }
   </section>
 </div>
 <script>
-document.querySelectorAll('.segmento').forEach(function (s) {
-  s.addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    s.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-    var ay = document.querySelector('[data-ayuda="' + s.dataset.grupo + '"]');
-    if (ay) ay.style.visibility = b.textContent === 'No' ? 'hidden' : 'visible';
+/* «hoy» del boceto: 2 dic, 14:00 */
+var PUNTOS = [
+  { t: 'Nada', sub: 'Se lee desde ahora, como con el «+».' },
+  { t: '1 día', desde: 'desde ayer a esta hora (lun 1 dic, 14:00)' },
+  { t: '3 días', desde: 'desde el sáb 29 nov' },
+  { t: '1 semana', desde: 'desde el mié 25 nov' },
+  { t: '2 semanas', desde: 'desde el mié 18 nov' },
+  { t: '1 mes', desde: 'desde el dom 2 nov' }
+];
+document.querySelectorAll('.desliz').forEach(function (d) {
+  var lista = d.dataset.conNada ? PUNTOS : PUNTOS.slice(1);
+  d.style.setProperty('--n', lista.length);
+  var barra = document.createElement('input');
+  barra.type = 'range'; barra.min = 0; barra.max = lista.length - 1; barra.step = 1; barra.setAttribute('aria-label', 'Desde cuándo traer');
+  var nombres = document.createElement('div'); nombres.className = 'desliz-nombres';
+  var sub = document.createElement('div'); sub.className = 'desliz-sub';
+  lista.forEach(function (p, i) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = p.t;
+    b.onclick = function () { barra.value = i; pintar(); };
+    nombres.appendChild(b);
   });
+  function pintar() {
+    var i = Number(barra.value), p = lista[i];
+    barra.style.setProperty('--lleno', (i / (lista.length - 1) * 100) + '%');
+    [].forEach.call(nombres.children, function (b, j) { b.classList.toggle('sel', j === i); });
+    if (p.sub) sub.innerHTML = '<b>Nada</b> · ' + p.sub;
+    else sub.innerHTML = '<b>' + p.desde.charAt(0).toUpperCase() + p.desde.slice(1) + '</b> · ' +
+      (d.dataset.ya ? 'ya hay desde el 1 dic, 17:02: se piden los de antes. ' : '') + 'Se piden al teléfono, hasta 500 mensajes.';
+  }
+  barra.addEventListener('input', pintar);
+  barra.value = d.dataset.conNada ? 0 : 0;
+  d.append(barra, nombres, sub);
+  pintar();
 });
 </script>
 </body>
