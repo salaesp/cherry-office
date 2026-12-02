@@ -199,7 +199,7 @@ static bool conectarWifi(int ms) {
 static void cargarCara() {
   Resp r = http(false, cfg.base, "/api/charm/cara", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
   int w = 0, h = 0; std::string hex; std::vector<uint8_t> b;
-  if (r.status == 200 && jsonEntero(r.cuerpo, "ancho", w) && jsonEntero(r.cuerpo, "alto", h) && jsonTexto(r.cuerpo, "bits", hex) && w > 0 && h > 0 && w <= 64 && h <= 64
+  if (r.status == 200 && jsonEntero(r.cuerpo, "ancho", w) && jsonEntero(r.cuerpo, "alto", h) && jsonTexto(r.cuerpo, "bits", hex) && w > 0 && h > 0 && w <= 96 && h <= 96
       && hexABytes(hex, b) && (int)b.size() == ((w + 7) / 8) * h) { caraBits = b; caraAncho = w; caraAlto = h; }
 }
 

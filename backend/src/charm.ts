@@ -56,7 +56,7 @@ export class Charm implements SubRouter {
   private guardarCara(body?: Buffer): Resp {
     const b = objeto(body, 16 * 1024)
     const w = b.ancho, h = b.alto
-    if (typeof w !== 'number' || typeof h !== 'number' || !Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 64 || h > 64) throw new ErrorAPI(400, 'El tamaño de la cara no es válido (hasta 64 × 64).')
+    if (typeof w !== 'number' || typeof h !== 'number' || !Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > 96 || h > 96) throw new ErrorAPI(400, 'El tamaño de la cara no es válido (hasta 96 × 96).')
     if (typeof b.bits !== 'string' || !/^[0-9a-fA-F]+$/.test(b.bits) || b.bits.length !== Math.ceil(w / 8) * h * 2) throw new ErrorAPI(400, 'Los puntos de la cara no coinciden con su tamaño.')
     this.d.cara.guardar({ ancho: w, alto: h, bits: b.bits.toLowerCase() })
     return [200, { ok: true }]

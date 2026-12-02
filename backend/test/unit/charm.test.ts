@@ -74,7 +74,7 @@ describe('charm', () => {
     // 10 × 2: filas de 2 bytes → 4 bytes → 8 caracteres hexadecimales
     expect(await llamar('PUT', '/api/charm/cara', { ancho: 10, alto: 2, bits: 'FF00AA55' })).toEqual({ status: 200, j: { ok: true } })
     expect(await llamar('GET', '/api/charm/cara')).toEqual({ status: 200, j: { ancho: 10, alto: 2, bits: 'ff00aa55'.toLowerCase() } })
-    for (const mala of [{ ancho: 10, alto: 2, bits: 'FF00' }, { ancho: 10, alto: 2, bits: 'xyz12345' }, { ancho: 0, alto: 2, bits: '' }, { ancho: 65, alto: 1, bits: 'ff'.repeat(9) }, { ancho: 1.5, alto: 1, bits: 'ff' }, { alto: 2, bits: 'ff' }]) {
+    for (const mala of [{ ancho: 10, alto: 2, bits: 'FF00' }, { ancho: 10, alto: 2, bits: 'xyz12345' }, { ancho: 0, alto: 2, bits: '' }, { ancho: 97, alto: 1, bits: 'ff'.repeat(13) }, { ancho: 1.5, alto: 1, bits: 'ff' }, { alto: 2, bits: 'ff' }]) {
       expect((await llamar('PUT', '/api/charm/cara', mala))!.status, JSON.stringify(mala)).toBe(400)
     }
     expect((await llamar('GET', '/api/charm/cara'))!.j.bits).toBe('ff00aa55') // lo inválido no pisó la cara guardada
