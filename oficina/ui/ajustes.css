@@ -122,6 +122,9 @@
 .wa-giro { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--linea-fuerte); border-top-color: var(--ok); animation: wa-giro 1s linear infinite; flex: none; }
 @keyframes wa-giro { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wa-giro { animation: none; } }
+.wa-vacio { color: var(--aviso); }
+.wa-semana { display: inline-flex; align-items: center; gap: 5px; }
+.wa-semana svg { width: 13px; height: 13px; }
 .wa-anteriores-ok { color: var(--ok); }
 .wa-anteriores-mal { color: var(--peligro); }
 .wa-acciones { display: flex; gap: 4px; align-items: center; }
