@@ -209,6 +209,7 @@ select.campo { padding-right: 26px; }
 .btn.uso { gap: 8px; font-variant-numeric: tabular-nums; }
 /* con OpenCode no se usa el plan de Claude (uso.js) */
 .btn.uso[hidden] { display: none; }
+.btn.uso .uso-mini { display: none; }
 .btn.uso .uso-txt { display: inline-flex; align-items: center; gap: 6px; }
 .btn.uso .uso-sep, .btn.uso .uso-nada, .uso-val .btn-txt { color: var(--tenue); }
 .btn.uso.cerca svg, .uso-val.cerca, .uso-cab b.cerca { color: var(--aviso); }

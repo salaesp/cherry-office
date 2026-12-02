@@ -14,7 +14,7 @@
     vencido: 'Tu sesión de Claude venció. Se renueva sola la próxima vez que trabaje un agente (o al abrir «claude» en la terminal).',
     error: 'Tu cuenta de Claude no respondió. Pruebo de nuevo en un rato.',
   };
-  var uso = null, chip = null, txt = null;
+  var uso = null, chip = null, txt = null, mini = null;
   var gasto = {};   // US$ que gastó esta oficina en cada ventana (de /api/costos)
   var tasas = null; // puntos del plan por dólar, por ventana (de /api/costos): una estimación medida con Opus
   var ORIGEN = {
@@ -38,6 +38,11 @@
     return (t && !isNaN(t) ? t / 1000 - w.largo : Date.now() / 1000 - w.largo);
   }
 
+  /* lo estimado de esta oficina dentro de lo usado de una ventana, en puntos del plan (0 si no hay dato) */
+  function ofiDe(clave, p) {
+    var g = gasto[clave], pts = puntosDe(clave, g);
+    return pts !== null && g > 0 ? Math.min(Math.min(100, p), pts) : 0;
+  }
   function pct(v) { return v && typeof v.pct === 'number' ? Math.round(v.pct) : null; }
   function clase(v) { return !v ? '' : v.estado === 'limite' ? 'limite' : v.estado === 'cerca' ? 'cerca' : ''; }
 
@@ -69,7 +74,7 @@
     // con OpenCode no se usa tu plan de Claude: el medidor no dice nada útil
     chip.hidden = !!(App.esOpenCode && App.esOpenCode());
     if (chip.hidden) return;
-    App.vaciar(txt);
+    App.vaciar(txt); App.vaciar(mini);
     chip.classList.remove('cerca', 'limite');
     var partes = VENTANAS.filter(function (w) { return w.corto && uso && pct(uso[w.clave]) !== null; });
     if (!partes.length) { txt.appendChild(h('span.uso-nada', '—')); chip.title = 'Uso de Claude'; return; }
@@ -79,6 +84,13 @@
       if (c === 'limite' || (c === 'cerca' && peor !== 'limite')) peor = c;
       if (i) txt.appendChild(h('span.uso-sep.btn-txt', '·'));
       txt.appendChild(h('span.uso-val' + (c ? '.' + c : '') + (i ? '.btn-txt' : ''), h('span.btn-txt', w.corto + ' '), pct(v) + '%'));
+    });
+    // las dos barritas del chip compacto (arriba 5 horas, abajo semana): lo usado en gris y, al final, lo de la oficina
+    partes.forEach(function (w) {
+      var v = uso[w.clave], p = Math.min(100, pct(v)), c = clase(v), ofi = ofiDe(w.clave, p);
+      var b = h('span.uso-barra' + (c ? '.' + c : ''), h('i', { style: { width: Math.max(0, p - ofi) + '%' } }));
+      if (ofi > 0) b.appendChild(h('i.of', { style: { width: ofi + '%' } }));
+      mini.appendChild(b);
     });
     if (peor) chip.classList.add(peor);
     chip.title = 'Uso de Claude: ' + partes.map(function (w) { return w.nombre.toLowerCase() + ' ' + pct(uso[w.clave]) + '%'; }).join(', ');
@@ -92,7 +104,7 @@
       var r = ritmo(v, w.largo), c = clase(v);
       var g = gasto[w.clave], pts = puntosDe(w.clave, g);
       // la barra con dos tramos: lo que ya estaba usado y, dentro de lo usado, la parte estimada de esta oficina
-      var ofi = pts !== null && g > 0 ? Math.min(Math.min(100, p), pts) : 0;
+      var ofi = ofiDe(w.clave, p);
       if (pts !== null && g > 0) hayPuntos = true;
       var barra = h('div.uso-barra' + (c ? '.' + c : ''), h('i', { style: { width: Math.max(0, Math.min(100, p) - ofi) + '%' } }));
       if (ofi > 0) barra.appendChild(h('i.of', { style: { width: ofi + '%' } }));
@@ -191,14 +203,15 @@
       return Promise.all(VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; }).map(function (w) {
         return api.get('/api/costos?desde=' + Math.floor(desdeDe(w, uso[w.clave]))).then(function (c) { gasto[w.clave] = c.total || 0; if (c.tasas) tasas = c.tasas; }, function () {});
       }));
-    }).then(repintarPop).catch(function () {});
+    }).then(function () { pintarChip(); repintarPop(); }).catch(function () {});
   }
 
   /* El chip para la barra de herramientas. Se pide de nuevo cada 2 min con la ventana visible y al volver a ella. */
   function boton() {
     if (!chip) {
       txt = h('span.uso-txt');
-      chip = h('button.btn.uso', { title: 'Uso de Claude', 'data-globo': 'uso', onclick: abrir }, App.icono('medidor'), txt);
+      mini = h('span.uso-mini');   // las dos barritas: solo se ven en el riel de la compu (dock.css)
+      chip = h('button.btn.uso', { title: 'Uso de Claude', 'data-globo': 'uso', onclick: abrir }, App.icono('medidor'), txt, mini);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) refrescar(); });
       window.addEventListener('focus', function () { refrescar(); });
       setInterval(function () { if (!document.hidden) refrescar(); }, CADA_MS);
