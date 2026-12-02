@@ -822,10 +822,15 @@
           App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz')))
         : h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
             'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
+      /* celular: una sola barra arriba (‹, cara, nombre y debajo la charla con su menú, el contexto a la derecha y «⋯»);
+         compu: la cabecera y, debajo, la barra de la charla */
+      var movil = !compu;
       App.add(App.vaciar(der),
-        App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre, sub: subAgente(a), mas: function () { return itemsCharla(a); } }),
+        App.cabPanel(Object.assign({ clase: 'agente-cab' + (movil ? ' cab-charla' : ''), icono: foto, titulo: a.nombre,
+          sub: movil ? [tituloMenu(a), a.rol ? h('span.cab-rol', ' · ' + a.rol) : null] : subAgente(a), mas: function () { return itemsCharla(a); } },
+          movil ? { estado: chipContexto(a) } : {})),
         /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
-        h('div.charla-barra', tituloMenu(a), chipContexto(a)),
+        movil ? null : h('div.charla-barra', tituloMenu(a), chipContexto(a)),
         cuerpo, pie);
       if (compu && App.Nav && App.Nav.enSeccion()) {
         /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha */
@@ -882,7 +887,7 @@
     adj.zona(cuerpo); adj.zona(pie, txt);
     /* Enter manda; en el celular no (el teclado no tiene Shift+Enter): ahí Enter es un renglón nuevo y se manda con el botón */
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); mandar(); } });
-    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; if (typeof revisarMulti === 'function') revisarMulti(); }
+    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
     txt.addEventListener('input', function () { borradores[a.id] = txt.value; ajustarAlto(); accion(); });
     if (borradores[a.id]) { txt.value = borradores[a.id]; setTimeout(ajustarAlto, 0); }
     /* lo que se compartió desde otra app del celular (compartir.js): queda listo para revisar y mandar */
@@ -910,22 +915,13 @@
     /* la píldora con el clip y el texto; al costado, Detener (si está trabajando) y el botón grande */
     /* el número de lo que te espera en esta charla va junto al campo (bocetos/charla-con-todo.html) */
     var esperan = botonEsperan(a.id);
-    var caja = h('div.redactar-caja', adj.boton, txt);
-    var redactar = h('div.redactar.pildora', caja, esperan, parar, enviar);
-    /* con texto largo la píldora pasa a dos filas: arriba el texto a todo el ancho, abajo el clip y los botones.
-       Los mismos nodos se mudan de lugar (el campo no se toca, así no pierde el foco). Se vuelve a la píldora cuando se vacía */
-    var barra = h('div.redactar-barra'), multi = false;
-    function pasarAMulti(si) {
-      if (si === multi) return;
-      multi = si;
-      caja.classList.toggle('multi', si);
-      if (si) { App.add(barra, adj.boton, h('span.redactar-hueco'), esperan, parar, enviar); caja.appendChild(barra); }
-      else { barra.remove(); caja.insertBefore(adj.boton, txt); App.add(redactar, esperan, parar, enviar); }
-    }
-    function revisarMulti() {
-      if (!txt.value) return pasarAMulti(false);
-      if (!multi && (txt.value.indexOf('\n') >= 0 || txt.scrollHeight > 46)) pasarAMulti(true);
-    }
+    /* siempre dos filas, como en Claude: arriba el texto; abajo el clip, el modelo de la charla, lo que te espera, Detener y el botón
+       grande (micrófono con la caja vacía, enviar con algo escrito). El campo no se mueve, así que no pierde el foco al escribir */
+    /* tocar el clip o el modelo no le saca el foco al campo (si no, en el celular el teclado baja, la barra de abajo reaparece, todo se
+       corre bajo el dedo y el toque se pierde) */
+    [adj.boton, selector].forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
+    var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, parar, enviar);
+    var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
     function grabar() {
@@ -944,8 +940,7 @@
       franja = App.Grabadora.franja({ para: 'Para ' + a.nombre, grabacion: g, alCancelar: function () { g.cancelar(); volver(); }, alMandar: terminar });
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
-    App.add(pie, adj.lista, adj.error, adj.input, redactar,
-      h('div.pie-charla.solo-compu', selector));
+    App.add(pie, adj.lista, adj.error, adj.input, redactar);
     pie.classList.add('pie-chat');
 
     function render() {
@@ -953,7 +948,7 @@
       var msgs = chats[a.id] || [];
       if (!msgs.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
-        lista.appendChild(h('div.chat-intro', App.retratoImg(a, 'x', 192), h('div.chat-intro-nom', a.nombre), h('div', a.rol),
+        lista.appendChild(h('div.chat-intro', App.retratoImg(a, 'x', 192), h('div.chat-intro-nom', a.nombre), h('div.chat-intro-rol', a.rol),
           /* la secretaría es a quien se le pide crear cosas (docs/plan-secretaria-creadora.md) */
           esSec ? h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.') : null));
         (a.chips || []).forEach(function (c) { sug.appendChild(h('button.chip', { onclick: function () { txt.value = c; mandar(); } }, c)); });
@@ -1062,7 +1057,7 @@
       avisoVisto[sesion] = true;   // seguiste en esta charla: el aviso de «charla vieja» no vuelve
       leyendo = true;
       adj.leer().then(function (archivos) {
-        txt.value = ''; txt.style.height = ''; pasarAMulti(false);
+        txt.value = ''; txt.style.height = '';
         delete borradores[id];
         adj.vaciar(); accion();
         var m = { t: t, nombres: nombres, archivos: archivos, eleccion: eleccion, sesion: sesion, guardar: adj.guardarEnBiblioteca };

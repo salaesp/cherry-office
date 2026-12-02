@@ -358,12 +358,17 @@ select.campo { padding-right: 26px; }
 .redactar-caja .btn { width: 36px; height: 36px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--suave); flex: none; }
 .redactar-caja .btn:hover { background: var(--panel-2); color: var(--texto); }
 .redactar-caja .btn svg { width: 18px; height: 18px; }
-/* texto largo: dos filas. Arriba el texto a todo el ancho, abajo el clip a la izquierda y los botones a la derecha */
-.redactar-caja.multi { display: block; padding: 6px 8px; border-radius: 20px; }
-.redactar-caja.multi textarea, .redactar-caja.multi textarea:focus { display: block; width: 100%; padding: 6px 8px 4px; }
+/* la caja de la charla: siempre dos filas, como en Claude. Arriba el texto; abajo el clip, el modelo, lo que te espera y el botón */
+.redactar-caja { display: block; padding: 6px 8px; border-radius: 20px; }
+.redactar-caja textarea, .redactar-caja textarea:focus { display: block; width: 100%; padding: 6px 8px 4px; min-height: 40px; }
 .redactar-barra { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
 .redactar-hueco { flex: 1; }
+.redactar-barra .btn { flex: none; }
+.redactar-barra .selector-charla { flex: 0 1 auto; width: auto; max-width: 62%; min-width: 0; height: 32px; padding: 0 10px; border-radius: 999px; background: var(--relleno); color: var(--suave); font-size: 13px; }
+.redactar-barra .selector-charla > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.redactar-barra .selector-charla > svg { display: none; }
 .redactar-barra .redactar-accion { width: 36px; height: 36px; background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.redactar-barra .redactar-accion.es-mic { background: var(--relleno); border-color: transparent; color: var(--texto); }
 .redactar-barra .redactar-accion:hover { background: var(--acento); color: var(--sobre-acento); opacity: .88; }
 .redactar-barra .redactar-parar { background: var(--peligro-suave); color: var(--peligro); }
 .redactar-barra .esperan-btn { width: auto; min-width: 36px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--aviso-suave); color: var(--aviso); border: 1.5px solid var(--aviso); font-weight: 600; font-size: 13px; gap: 4px; }
@@ -1258,6 +1263,31 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .cab-estado { display: inline-flex; flex: none; }
 .cab-panel > .cab-der { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .cab-der > .der-acciones { margin-right: 4px; }
+@media (max-width: 720px) {
+  /* la charla en el celular: una sola fila (‹, cara, nombre y charla), sin las cinco bandas de antes */
+  .cab-panel.cab-charla { flex-wrap: nowrap; align-items: center; padding: 4px 8px 6px 4px; column-gap: 8px; border-bottom: 1px solid var(--linea); }
+  .cab-panel.cab-charla::after { display: none; }
+  .cab-panel.cab-charla > .volver { order: 0; flex: none; }
+  .cab-panel.cab-charla > .volver .volver-txt { display: none; }
+  .cab-panel.cab-charla > .cab-marca, .cab-panel.cab-charla > .agente-foto-btn.cab-marca { order: 1; width: 36px; height: 36px; margin: 0; border-radius: 10px; }
+  .cab-panel.cab-charla > .der-tit { display: block; order: 2; flex: 1 1 0; min-width: 0; }
+  .cab-panel.cab-charla .cab-tit { font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; margin: 0; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cab-panel.cab-charla > .cab-der { order: 3; min-height: 0; margin-right: 0; }
+  .cab-panel.cab-charla .cab-sub { margin-top: 1px; font-size: 12.5px; gap: 0; }
+  .cab-panel.cab-charla .cab-sub-txt { display: flex; align-items: center; min-width: 0; }
+  .cab-panel.cab-charla .charla-menu { height: 22px; margin-left: -6px; padding: 0 6px; font-size: 12.5px; flex: 0 1 auto; }
+  .cab-panel.cab-charla .charla-tit-txt { font-weight: 600; }
+  .cab-panel.cab-charla .cab-rol { color: var(--suave); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cab-panel.cab-charla .cab-estado { order: 3; }
+  /* y la charla vacía: sin repetir el nombre y el rol que ya están arriba; con el teclado abierto, sin la cara y con las
+     sugerencias en una fila que se desliza */
+  .modo-movil .chat-intro { padding-top: 28px; }
+  .modo-movil .chat-intro-nom, .modo-movil .chat-intro-rol { display: none; }
+  .modo-movil .chat-intro img { width: 84px; height: 84px; }
+  .modo-movil .app:has(.redactar textarea:focus) .chat-intro img { display: none; }
+  .modo-movil .app:has(.redactar textarea:focus) .sugerencias { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .modo-movil .app:has(.redactar textarea:focus) .sugerencias .chip { flex: none; white-space: nowrap; }
+}
 @media (max-width: 720px) {
   /* barra de navegación: «‹ Volver» a la izquierda y «⋯» a la derecha; el título abajo en su propia línea y la bajada
      debajo, con la cara chica y el estado a la derecha */
