@@ -181,12 +181,58 @@ App.Flujos = (function () {
       var sp = App.Adjuntos.separar(c.contexto);
       App.add(cuerpo, App.seccion('Contexto', h('div.caja.flu-contexto', sp.texto ? h('div', sp.texto) : null, sp.rutas.length ? App.Adjuntos.chips(sp.rutas) : null)));
     }
-    App.add(cuerpo, App.seccion('Pasos', h('div.caja.flu-pasos', pasos.map(function (p, i) { return pasoItem(c, p, i); }))));
+    App.add(cuerpo, App.seccion('Pasos', h('div.caja.flu-pasos', pasos.map(function (p, i) { return pasoItem(c, p, i, pasos); }))));
   }
 
   /* un paso: la fila (quién · cuándo y su estado; la conversación, la entrega y los datos del paso en su «⋯») y, debajo,
      lo que está pasando (en vivo, consultas, notas) y lo que hay que hacer si es el paso actual */
-  function pasoItem(c, p, i) {
+  /* ramas (#42): el tramo [desde, hasta) de la respuesta r de la condición k, como Ramas.tramo del servidor */
+  function tramo(pasos, k, r) {
+    var defs = pasos.map(function (p) { return p.def || {}; });
+    var res = (defs[k].respuestas || [])[r];
+    if (!res || !res.paso) return null;
+    var idx = function (id) { return defs.findIndex(function (d) { return d.id === id; }); };
+    var desde = idx(res.paso);
+    var otros = (defs[k].respuestas || []).map(function (x) { return x.paso ? idx(x.paso) : -1; }).filter(function (j) { return j > desde; });
+    return { desde: desde, hasta: otros.length ? Math.min.apply(null, otros) : Infinity };
+  }
+  /* si el paso i quedó en una rama que no se tomó */
+  function noTomado(pasos, i) {
+    for (var k = 0; k < i; k++) {
+      var d = pasos[k].def || {}, u = ultimoIntento(pasos[k]);
+      if (d.tipo !== 'condicion' || !u || u.estado !== 'listo' || !u.resultado || u.resultado.tipo !== 'condicion') continue;
+      var t = tramo(pasos, k, u.resultado.respuesta);
+      if (!t || i < t.desde || i >= t.hasta) return true;
+    }
+    return false;
+  }
+
+  /* una condición en la corrida: la pregunta, qué respuesta eligió y por qué; trabada, se elige a mano o se reintenta */
+  function pasoCondicion(c, p, i) {
+    var def = p.def || {}, ult = ultimoIntento(p), est = ult ? ult.estado : '', actual = i === c.paso && !estaCerrada(c);
+    var res = ult && ult.estado === 'listo' && ult.resultado && ult.resultado.tipo === 'condicion' ? ult.resultado : null;
+    var sub = res ? h('span', h('span.flu-cond-resp', ult.eleccion || ''), res.persona ? ' · la elegiste vos' : '')
+      : est === 'corriendo' ? 'Decidiendo…' : est === 'error' ? 'No pudo decidir' : 'Condición';
+    var filaP = App.fila({ marca: h('span.ico.flu-rombo', '◇'), titulo: def.nombre || 'Condición', sub: sub, clase: 'paso-fila.flu-cond-paso',
+      estado: est && est !== 'listo' ? App.estado(ESTADO_PASO[est] || est) : null });
+    var det = h('div.paso-det');
+    if (res && res.motivo && !res.persona) det.appendChild(h('div.paso-nota', '«' + res.motivo + '»'));
+    if (ult && ult.estado === 'error' && ult.nota) det.appendChild(h('div.paso-nota', ult.nota));
+    if (actual && (c.estado === 'trabada' || est === 'error' || est === 'pendiente')) {
+      var botones = (def.respuestas || []).map(function (r, k) {
+        return h('button.btn', { onclick: function (ev) {
+          ev.currentTarget.disabled = true;
+          api().post('/api/flujos/corridas/' + c.id + '/elegir', { respuesta: k }).then(function () { cargarDetalle(c.id, true); }).catch(App.fallo);
+        } }, r.texto);
+      });
+      det.appendChild(h('div.ayuda', 'Elegí la respuesta vos, o probá de nuevo:'));
+      det.appendChild(App.acciones(botones, h('button.btn.primario', { onclick: function () { accion(c, 'reintentar'); } }, 'Reintentar')));
+    }
+    return h('div.paso-bloque' + (actual ? '.actual' : ''), filaP, det.childNodes.length ? det : null);
+  }
+
+  function pasoItem(c, p, i, pasos) {
+    if ((p.def || {}).tipo === 'condicion') return pasoCondicion(c, p, i);
     var def = p.def || {}, ult = ultimoIntento(p), cerrada = estaCerrada(c);
     var est = ult ? ult.estado : '', actual = i === c.paso && !cerrada;
     var quien = def.quien, nom = nombreQuien(quien);
@@ -206,8 +252,9 @@ App.Flujos = (function () {
     var conSid = ints.filter(function (it) { return it.sid && it.agente && App.agente(it.agente); }), ultC = conSid[conSid.length - 1];
     var alTocar = ultC ? function () { App.Agente.abrirSesion(ultC.agente, ultC.sid); }
       : ult && ult.entrega ? function () { App.Entregables.abrir(ult.entrega.id); } : null;
-    var filaP = App.fila({ marca: marca(quien, 48), titulo: (i + 1) + '. ' + (def.nombre || 'Paso'), sub: (sin ? 'Sin asignar' : nom) + (cuando ? ' · ' + cuando : ''),
-      estado: est ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin ? '.sin' : ''),
+    var fuera = !ult && pasos && noTomado(pasos, i);
+    var filaP = App.fila({ marca: marca(quien, 48), titulo: (i + 1) + '. ' + (def.nombre || 'Paso'), sub: fuera ? 'Rama no tomada' : (sin ? 'Sin asignar' : nom) + (cuando ? ' · ' + cuando : ''),
+      estado: est ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin && !fuera ? '.sin' : '') + (fuera ? '.flu-no-tomada' : ''),
       alTocar: alTocar, title: ultC ? 'Ver la conversación de ' + (nombreQuien(ultC.agente) || 'su agente') : null });
     var det = h('div.paso-det');
     ints.forEach(function (it) {
@@ -436,6 +483,14 @@ App.Flujos = (function () {
     function pasoNuevo() {
       return { id: null, nombre: '', quien: '', consigna: '', recibe: '', entrega: '', aprobacion: false, plazoDias: '', esperaDias: '', recibeDe: [], recibeNada: false, abierto: true };
     }
+    /* una condición (#42): la pregunta va en `nombre`; cada respuesta sigue con un paso de más abajo o termina.
+       `ir`: 'sigue' (el paso que viene justo después), 'paso:<id>', 'avisar' o 'terminar' */
+    function condicionNueva() {
+      var p = pasoNuevo();
+      p.tipo = 'condicion';
+      p.respuestas = [{ texto: 'Sí', ir: 'sigue', aviso: '' }, { texto: 'No', ir: 'avisar', aviso: '' }];
+      return p;
+    }
     function desdeFlujo(f) {
       return { id: f.id, nombre: f.nombre || '', descripcion: f.descripcion || '', activo: f.activo !== false, origen: f.origen, siguiente: f.siguiente || '', cierreAbierto: false,
         /* cómo se nombra en una charla y qué necesita para arrancar: chips; un dato obligatorio lleva «*» al final */
@@ -445,7 +500,8 @@ App.Flujos = (function () {
     }
     function pasosDesde(f) {
       return (f.pasos || []).map(function (p) {
-          return { id: p.id, nombre: p.nombre || '', quien: p.quien || '', consigna: p.consigna || '', recibe: p.recibe || '', entrega: p.entrega || '',
+          return { id: p.id, tipo: p.tipo || null, nombre: p.nombre || '', quien: p.quien || '', consigna: p.consigna || '', recibe: p.recibe || '', entrega: p.entrega || '',
+            respuestas: (p.respuestas || []).map(function (r) { return { texto: r.texto || '', ir: r.paso ? 'paso:' + r.paso : (r.fin || 'avisar'), aviso: r.aviso || '' }; }),
             aprobacion: !!p.aprobacion, plazoDias: p.plazoDias || '', esperaDias: p.esperaDias || '', recibeDe: (p.recibeDe || []).slice(),
             /* `recibeDe: []` explícito = no recibe nada (sin él, recibe del paso anterior): hay que mandarlo tal cual al guardar */
             recibeNada: Array.isArray(p.recibeDe) && p.recibeDe.length === 0, abierto: false };
@@ -506,12 +562,24 @@ App.Flujos = (function () {
 
       /* 2. los pasos: una caja con una fila por paso (se abre al tocarla), «Agregar un paso» y, al final, el cierre (seguir con
          otro flujo), que no se mueve */
-      var filas = ed.pasos.map(function (p, i) { return filaPaso(p, i); });
+      var filas = [];
+      ed.pasos.forEach(function (p, i) { var r = etiquetaRama(i); if (r) filas.push(r); filas.push(filaPaso(p, i)); });
       filas.push(App.fila({ marca: 'mas', titulo: 'Agregar un paso', flecha: false, clase: 'flu-agregar', alTocar: function () {
         if (ed.pasos.length >= 20) { err.textContent = 'Un flujo tiene como máximo 20 pasos.'; return; }
         ed.pasos.push(pasoNuevo()); sucio = true; pintar();
         /* repintar vuelve arriba: llevar la vista al paso nuevo y dejar el cursor en su nombre */
         var nuevos = formulario.querySelectorAll('.flu-pasos-ed > .flu-paso-ed:not(.flu-paso-final)');
+        var ultimo = nuevos[nuevos.length - 1];
+        if (ultimo) {
+          ultimo.scrollIntoView({ block: 'center' });
+          var campoNombre = ultimo.querySelector('input.campo');
+          if (campoNombre) campoNombre.focus({ preventScroll: true });
+        }
+      } }));
+      filas.push(App.fila({ marca: h('span.ico.flu-rombo', '◇'), titulo: 'Agregar una condición', flecha: false, clase: 'flu-agregar', alTocar: function () {
+        if (ed.pasos.length >= 20) { err.textContent = 'Un flujo tiene como máximo 20 pasos.'; return; }
+        ed.pasos.push(condicionNueva()); sucio = true; pintar();
+        var nuevos = formulario.querySelectorAll('.flu-pasos-ed > .flu-paso-ed');
         var ultimo = nuevos[nuevos.length - 1];
         if (ultimo) {
           ultimo.scrollIntoView({ block: 'center' });
@@ -675,7 +743,86 @@ App.Flujos = (function () {
 
     /* un paso: la fila (número · nombre · quién y qué entrega) que se abre al tocarla; subir, bajar y quitar van en su «⋯».
        Lo que te toca a vos se distingue: un paso tuyo («Vos · te llega a la Bandeja») y uno que espera tu OK */
+    /* adónde va una respuesta, en palabras */
+    function textoIr(r, i) {
+      if (r.ir === 'avisar') return 'avisarte y terminar';
+      if (r.ir === 'terminar') return 'terminar';
+      var j = r.ir === 'sigue' ? i + 1 : ed.pasos.findIndex(function (q) { return q.id && 'paso:' + q.id === r.ir; });
+      var q = ed.pasos[j];
+      return q && j > i ? 'paso ' + (j + 1) + (q.nombre ? ' · ' + q.nombre : '') : 'elegí adónde sigue';
+    }
+    /* el índice del paso con que sigue una respuesta (−1 si termina o no está) */
+    function destino(r, i) {
+      if (r.ir === 'sigue') return i + 1 < ed.pasos.length ? i + 1 : -1;
+      if (!/^paso:/.test(r.ir)) return -1;
+      return ed.pasos.findIndex(function (q) { return q.id && 'paso:' + q.id === r.ir; });
+    }
+    /* arriba del paso con que arranca una rama: «Si es «Sí»» (de qué condición y qué respuesta) */
+    function etiquetaRama(j) {
+      var textos = [];
+      ed.pasos.forEach(function (c, k) {
+        if (c.tipo !== 'condicion' || k >= j) return;
+        (c.respuestas || []).forEach(function (r) { if (destino(r, k) === j && r.texto.trim()) textos.push('«' + r.texto.trim() + '»'); });
+      });
+      return textos.length ? h('div.flu-rama', h('span.flu-rama-rombo', '◇'), 'Si es ' + textos.join(' o ')) : null;
+    }
+
+    /* una condición: la fila con el rombo (la pregunta y adónde va cada respuesta) y, abierta, la pregunta, el criterio y las
+       respuestas (de 2 a 4), cada una con adónde sigue */
+    function filaCondicion(p, i) {
+      var n = ed.pasos.length;
+      var sub = 'Condición · ' + (p.respuestas || []).map(function (r) { return (r.texto || '…') + ' → ' + textoIr(r, i); }).join(' · ');
+      var mas = [];
+      if (i > 0) mas.push({ texto: 'Subir', accion: function () { mover(i, -1); } });
+      if (i < n - 1) mas.push({ texto: 'Bajar', accion: function () { mover(i, 1); } });
+      if (n > 1) mas.push(mas.length ? '-' : null, { texto: 'Quitar la condición', icono: 'papelera', peligro: true, accion: function () { quitarPaso(i); } });
+      var cab = App.fila({ marca: h('span.ico.flu-rombo', '◇'), titulo: p.nombre || 'Condición sin pregunta', sub: sub, title: sub,
+        flecha: true, mas: mas.length ? mas : null, alTocar: function () { p.abierto = !p.abierto; pintar(); }, clase: 'flu-paso-cab.flu-cond-cab' });
+      cab.setAttribute('aria-expanded', p.abierto ? 'true' : 'false');
+      var caja = h('div.flu-paso-ed.flu-cond' + (p.abierto ? '.abierto' : ''), cab);
+      if (!p.abierto) return caja;
+      var nom = h('input.campo', { value: p.nombre, maxlength: 80, placeholder: 'Por ejemplo: ¿Hay clientes nuevos?', oninput: function () { p.nombre = nom.value; sucio = true; } });
+      var crit = h('textarea.campo', { rows: 2, maxlength: 4000, placeholder: 'Opcional: cómo decidir. Por ejemplo: cuenta como nuevo si no estaba en la lista', oninput: function () { p.consigna = crit.value; sucio = true; } });
+      crit.value = p.consigna;
+      var lista = h('div.flu-resps');
+      p.respuestas.forEach(function (r, k) {
+        var txt = h('input.campo.flu-resp-txt', { value: r.texto, maxlength: 40, placeholder: 'Respuesta', 'aria-label': 'Respuesta ' + (k + 1),
+          oninput: function () { r.texto = txt.value; sucio = true; } });
+        var ops = [h('option', { value: 'sigue' }, i + 1 < n ? 'Seguir con el paso ' + (i + 2) + (ed.pasos[i + 1].nombre ? ' · ' + ed.pasos[i + 1].nombre : '') : 'Seguir con el paso que viene')];
+        ed.pasos.forEach(function (q, j) {
+          if (j <= i + 1) return;
+          ops.push(h('option', { value: 'paso:' + (q.id || '#' + j) }, 'Seguir con el paso ' + (j + 1) + (q.nombre ? ' · ' + q.nombre : '')));
+        });
+        ops.push(h('option', { value: 'avisar' }, 'Avisarme y terminar'), h('option', { value: 'terminar' }, 'Terminar sin avisar'));
+        var sel = h('select.campo.flu-resp-ir', { 'aria-label': 'Adónde sigue «' + (r.texto || 'la respuesta') + '»', onchange: function () {
+          var v = sel.value;
+          if (/^paso:#/.test(v)) { var q = ed.pasos[+v.slice(6)]; asegurarId(q); v = 'paso:' + q.id; }
+          if (v === 'paso:' + (ed.pasos[i + 1] && ed.pasos[i + 1].id)) v = 'sigue';
+          r.ir = v; sucio = true; pintar();
+        } }, ops);
+        sel.value = r.ir === 'paso:' + (ed.pasos[i + 1] && ed.pasos[i + 1].id) ? 'sigue' : r.ir;
+        var quitar = p.respuestas.length > 2 ? h('button.btn.icono.fantasma.chico', { type: 'button', title: 'Quitar la respuesta', 'aria-label': 'Quitar la respuesta ' + (k + 1),
+          onclick: function () { p.respuestas.splice(k, 1); sucio = true; pintar(); } }, App.icono('cerrar')) : null;
+        var fila = h('div.flu-resp', txt, h('span.flu-resp-flecha', '→'), sel, quitar);
+        lista.appendChild(fila);
+        if (r.ir === 'avisar') {
+          var av = h('input.campo.flu-resp-aviso', { value: r.aviso, maxlength: 200, placeholder: 'Qué te avisa (opcional). Por ejemplo: Hoy no hubo clientes nuevos',
+            oninput: function () { r.aviso = av.value; sucio = true; } });
+          lista.appendChild(av);
+        }
+      });
+      if (p.respuestas.length < 4) lista.appendChild(h('button.btn.chico.fantasma.flu-resp-mas', { type: 'button', onclick: function () {
+        p.respuestas.push({ texto: '', ir: 'terminar', aviso: '' }); sucio = true; pintar();
+      } }, App.icono('mas'), 'Otra respuesta'));
+      caja.appendChild(h('div.flu-paso-form',
+        campo('Pregunta', 'La contesta un modelo rápido con lo que entregó el paso anterior, eligiendo una de las respuestas.', nom),
+        campo('Respuestas', 'Una rama sigue con sus pasos hasta donde arranca la de otra respuesta; no se vuelven a juntar.', lista),
+        campo('Cómo decidir', null, crit)));
+      return caja;
+    }
+
     function filaPaso(p, i) {
+      if (p.tipo === 'condicion') return filaCondicion(p, i);
       var n = ed.pasos.length, teToca = esPersona(p.quien) || (!!p.quien && !!p.aprobacion);
       var quien = esPersona(p.quien) ? 'Vos · te llega a la Bandeja' : p.quien ? App.humano.quien(p.quien) : 'Sin elegir quién';
       var sub = quien + (!esPersona(p.quien) && p.aprobacion ? ' · espera tu OK' : '') + (p.entrega ? ' · entrega: ' + p.entrega : '');
@@ -710,6 +857,7 @@ App.Flujos = (function () {
       if (i > 0) {
         var previos = h('div.flu-previos');
         ed.pasos.slice(0, i).forEach(function (q, j) {
+          if (q.tipo === 'condicion') return;
           var marcado = !!q.id && (p.recibeDe || []).indexOf(q.id) >= 0;
           previos.appendChild(h('button.chip' + (marcado ? '.sel' : ''), { onclick: function () {
             asegurarId(q);
@@ -739,7 +887,10 @@ App.Flujos = (function () {
     function quitarPaso(i) {
       var q = ed.pasos.splice(i, 1)[0];
       var clave = q.id || null;
-      if (clave) ed.pasos.forEach(function (p) { p.recibeDe = (p.recibeDe || []).filter(function (x) { return x !== clave; }); });
+      if (clave) ed.pasos.forEach(function (p) {
+        p.recibeDe = (p.recibeDe || []).filter(function (x) { return x !== clave; });
+        (p.respuestas || []).forEach(function (r) { if (r.ir === 'paso:' + clave) r.ir = 'avisar'; });
+      });
       sucio = true; pintar();
     }
 
@@ -747,13 +898,35 @@ App.Flujos = (function () {
     function payload() {
       var pasos = [];
       ed.pasos.forEach(function (p, i) {
+        if (p.tipo === 'condicion') {
+          if (!p.nombre.trim()) { p.abierto = true; throw new Error('A la condición ' + (i + 1) + ' le falta la pregunta.'); }
+          p.respuestas.forEach(function (r) {
+            if (!r.texto.trim()) { p.abierto = true; throw new Error('Una respuesta de «' + p.nombre.trim() + '» no tiene texto.'); }
+            if (r.ir === 'sigue' && i + 1 >= ed.pasos.length) { p.abierto = true; throw new Error('Después de «' + p.nombre.trim() + '» no hay pasos: elegí que «' + r.texto.trim() + '» termine, o agregá un paso.'); }
+          });
+          asegurarId(p);
+          return;
+        }
         if (!p.nombre.trim()) { p.abierto = true; throw new Error('Al paso ' + (i + 1) + ' le falta el nombre.'); }
         if (!p.quien) { p.abierto = true; throw new Error('Elegí quién hace «' + p.nombre.trim() + '».'); }
         if (!p.entrega.trim()) { p.abierto = true; throw new Error('Contá qué entrega «' + p.nombre.trim() + '».'); }
         asegurarId(p);
       });
       ed.pasos.forEach(function (p, i) {
-        var previos = ed.pasos.slice(0, i).map(function (q) { return q.id; });
+        if (p.tipo === 'condicion') {
+          var c = { id: p.id, tipo: 'condicion', nombre: p.nombre.trim(), respuestas: p.respuestas.map(function (r) {
+            var o = { texto: r.texto.trim() };
+            if (r.ir === 'sigue') { asegurarId(ed.pasos[i + 1]); o.paso = ed.pasos[i + 1].id; }
+            else if (/^paso:/.test(r.ir)) o.paso = r.ir.slice(5);
+            else o.fin = r.ir;
+            if (r.ir === 'avisar' && r.aviso.trim()) o.aviso = r.aviso.trim();
+            return o;
+          }) };
+          if (p.consigna.trim()) c.consigna = p.consigna.trim();
+          pasos.push(c);
+          return;
+        }
+        var previos = ed.pasos.slice(0, i).filter(function (q) { return q.tipo !== 'condicion'; }).map(function (q) { return q.id; });
         var rec = (p.recibeDe || []).filter(function (x) { return previos.indexOf(x) >= 0; });
         p.recibeDe = rec;
         var o = { id: p.id, nombre: p.nombre.trim(), quien: p.quien, entrega: p.entrega.trim(), aprobacion: !!p.aprobacion };

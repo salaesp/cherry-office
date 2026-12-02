@@ -97,3 +97,23 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
 .acc-dato { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: 13px; }
 .acc-clave { color: var(--suave); }
 .acc-valor { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- condiciones (#42): el rombo, la rama que arranca y las respuestas ---------- */
+.flu-rombo { color: var(--flujo); font-size: 17px; line-height: 1; }
+.fila-marca.flu-rombo { background: transparent; }
+.flu-rama { position: relative; display: flex; align-items: center; gap: 6px; padding: 8px 12px 2px 56px; font-size: var(--letra-bajada); color: var(--suave); }
+.flu-pasos-ed > .flu-rama::before { display: none; }
+.flu-pasos-ed > .flu-rama + .flu-paso-ed::before { display: none; }
+.flu-rama-rombo { color: var(--flujo); }
+.flu-resps { display: grid; gap: 8px; }
+.flu-resp { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.6fr) auto; align-items: center; gap: 8px; }
+.flu-resp-flecha { color: var(--tenue); }
+.flu-resp-aviso { margin: -2px 0 4px; }
+.flu-resp-mas { justify-self: start; }
+.flu-cond-paso .flu-cond-resp { color: var(--flujo); font-weight: 500; }
+.flu-no-tomada { opacity: .55; }
+@media (max-width: 520px) {
+  .flu-resp { grid-template-columns: minmax(0, 1fr) auto; }
+  .flu-resp-flecha { display: none; }
+  .flu-resp-ir { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -7,6 +7,7 @@
 //   GET        /api/flujos/corridas?estado=&flujo=&entrega=&limite=
 //   GET        /api/flujos/corridas/:id                    → {corrida, pasos}
 //   POST       /api/flujos/corridas/:id/hecho|reintentar|saltar|cancelar|volver → {corrida}
+//   POST       /api/flujos/corridas/:id/elegir {respuesta}  → {corrida} (la persona contesta la condición actual; índice desde 0)
 // `siguiente` (id de otro flujo, en POST/PATCH; `null` lo saca): al terminar una corrida, arranca una del otro flujo con la
 // última entrega como contexto y sus archivos como adjuntos. Cancelada o trabada no sigue; si el otro está pausado o ya no
 // existe, deja un aviso. Se valida que exista, que no sea el mismo y que no haya círculos.
@@ -23,7 +24,7 @@ import { ErrorAPI } from './errores.js'
 import { CajaCosto } from './stream.js'
 import { entregasRouterDe } from './rutas-entregas.js'
 import { esObjeto, type Obj } from './json.js'
-import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
+import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, pasoSinAgente, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
 import { MotorFlujos, defDeCorrida } from './motor-flujos.js'
 import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
@@ -63,7 +64,7 @@ function base64(t: string): Buffer | undefined {
 }
 
 /** Ids de pasos cuyo agente ya no está en la oficina. */
-const sinAsignar = (pasos: PasoFlujo[], o: Oficina) => pasos.filter((p) => p.quien !== 'persona' && !o.agentes.some((a) => a.id === p.quien)).map((p) => p.id)
+const sinAsignar = (pasos: PasoFlujo[], o: Oficina) => pasos.filter((p) => pasoSinAgente(p, o)).map((p) => p.id)
 
 /** Al crear o editar, el flujo con el que sigue tiene que existir (después puede dejar de existir: el motor avisa). */
 function existeSiguiente(f: FlujoDef, o: Oficina) {
@@ -215,7 +216,7 @@ export class FlujosRouter implements SubRouter {
         return j
       })
       return {
-        indice: i, def: defPasoJSON(pf), sinAsignar: pf.quien !== 'persona' && !act.oficina.agentes.some((a) => a.id === pf.quien),
+        indice: i, def: defPasoJSON(pf), sinAsignar: pasoSinAgente(pf, act.oficina),
         intentos: lista,
       }
     })
@@ -341,6 +342,11 @@ export class FlujosRouter implements SubRouter {
       case 'reintentar': return [200, { corrida: corridaJSON(await this.motor.reintentar(act, id)) }]
       case 'saltar': return [200, { corrida: corridaJSON(await this.motor.saltar(act, id)) }]
       case 'cancelar': return [200, { corrida: corridaJSON(this.motor.cancelar(act, id)) }]
+      case 'elegir': {
+        const r = LecturaAPI.entero(objeto(body).respuesta, 'respuesta')
+        if (r === undefined) throw new ErrorAPI(400, 'Falta «respuesta».')
+        return [200, { corrida: corridaJSON(await this.motor.elegir(act, id, r)) }]
+      }
       case 'volver': {
         const d = objeto(body)
         const paso = LecturaAPI.entero(d.paso, 'paso')

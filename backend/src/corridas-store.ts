@@ -49,8 +49,10 @@ export type PasoCorrida = {
   eleccion?: string
 }
 
-/** `cortar`: la corrida termina acá. `devolver`: vuelve al paso `a` (índice, anterior a este) con el motivo como nota. */
-export type ResultadoPaso = { tipo: 'cortar'; motivo: string } | { tipo: 'devolver'; motivo: string; a: number }
+/** `cortar`: la corrida termina acá. `devolver`: vuelve al paso `a` (índice, anterior a este) con el motivo como nota.
+ *  `condicion`: la respuesta (índice en `respuestas`) que eligió una condición, con el porqué; `persona` si la eligió la persona. */
+export type ResultadoPaso = { tipo: 'cortar'; motivo: string } | { tipo: 'devolver'; motivo: string; a: number } |
+  { tipo: 'condicion'; motivo: string; respuesta: number; persona?: boolean }
 
 function leerResultado(t: string): ResultadoPaso | undefined {
   try {
@@ -58,6 +60,9 @@ function leerResultado(t: string): ResultadoPaso | undefined {
     if (!esObjeto(o) || typeof o.motivo !== 'string') return undefined
     if (o.tipo === 'cortar') return { tipo: 'cortar', motivo: o.motivo }
     if (o.tipo === 'devolver' && typeof o.a === 'number' && Number.isInteger(o.a) && o.a >= 0) return { tipo: 'devolver', motivo: o.motivo, a: o.a }
+    if (o.tipo === 'condicion' && typeof o.respuesta === 'number' && Number.isInteger(o.respuesta) && o.respuesta >= 0) {
+      return { tipo: 'condicion', motivo: o.motivo, respuesta: o.respuesta, ...(o.persona === true ? { persona: true } : {}) }
+    }
   } catch {}
   return undefined
 }
