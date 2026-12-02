@@ -84,6 +84,27 @@ describe('MCP de afuera', () => {
     expect((await llamar(b, 'GET', '/api/de-afuera')).obj.anotaciones).toEqual([])
   })
 
+  test('lote: suma o descarta varias de una vez y saltea las que ya no están', async () => {
+    const { b, carpeta, mcp } = await preparar()
+    await mcp('anotar', { texto: 'Uno.', tema: 'Precios del curso' })
+    await mcp('anotar', { texto: 'Dos.', tema: 'Precios del curso' })
+    await mcp('anotar', { texto: 'Tres.' })
+    const xs = (await llamar(b, 'GET', '/api/de-afuera')).obj.anotaciones as { id: number; texto: string }[]
+    const ids = xs.filter((x) => x.texto !== 'Tres.').map((x) => x.id)
+    const r = await llamar(b, 'POST', '/api/de-afuera/lote', { accion: 'sumar', ids: [...ids, 9999] })
+    expect(r.status).toBe(200)
+    expect(r.obj).toMatchObject({ ok: true, hechas: 2 })
+    const tema = fs.readFileSync(path.join(carpeta, 'conocimiento', 'temas', 'precios.md'), 'utf8')
+    expect(tema).toContain('Uno.')
+    expect(tema).toContain('Dos.')
+    const resto = (await llamar(b, 'GET', '/api/de-afuera')).obj.anotaciones as { id: number }[]
+    expect(resto).toHaveLength(1)
+    expect((await llamar(b, 'POST', '/api/de-afuera/lote', { accion: 'descartar', ids: [resto[0]!.id] })).obj.hechas).toBe(1)
+    expect((await llamar(b, 'GET', '/api/de-afuera')).obj.anotaciones).toEqual([])
+    expect((await llamar(b, 'POST', '/api/de-afuera/lote', { accion: 'otra', ids: [1] })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/de-afuera/lote', { accion: 'sumar', ids: [] })).status).toBe(400)
+  })
+
   test('respeta el largo y el tope por día', async () => {
     const { mcp } = await preparar()
     expect((await mcp('anotar', { texto: 'x'.repeat(LimitesDeAfuera.maxTexto + 1) })).error).toBe(true)

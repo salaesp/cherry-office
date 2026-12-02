@@ -93,7 +93,7 @@ App.Parte = (function () {
   function cuenta(p, pend) {
     p = p || {}; pend = pend || {};
     var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length;
-    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + (pend.deAfuera || []).length + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
+    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + ((pend.deAfuera || []).length ? 1 : 0) + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
   }
   function cuantos() {
     var E = App.Entregables || {};
@@ -125,15 +125,15 @@ App.Parte = (function () {
       out.push(filaEspera({ agente: g.agente, titulo: App.plural(vivas, 'cambio en la oficina', 'cambios en la oficina'), sub: quienCuando(g.agente, t0.creado || t0.creada),
         texto: 'Revisar', accion: function () { aCharla(g.agente, g.session); } }));
     });
-    /* lo que anotó un Claude de afuera (memoria-externa.ts): entra a la memoria solo si lo sumás */
-    (pend.deAfuera || []).forEach(function (x) {
-      var hecho = function (msg) { return function () { App.aviso(msg); if (alCambiar) alCambiar(); }; };
-      var sumar = function () { api().post('/api/de-afuera/' + x.id + '/sumar', {}).then(hecho('Sumado a la memoria.')).catch(App.fallo); };
-      var descartar = function () { api().post('/api/de-afuera/' + x.id + '/descartar', {}).then(hecho('Descartado.')).catch(App.fallo); };
-      out.push(App.fila({ marca: 'chispa', titulo: x.texto, sub: [x.dispositivo + ' (de afuera)', x.tema || null, x.creada ? App.hace(x.creada) : null].filter(Boolean).join(' · '),
-        title: x.texto, principal: h('button.btn.chico', { type: 'button', onclick: sumar }, 'Sumar a la memoria'),
-        mas: [{ texto: 'Descartar', icono: 'papelera', accion: descartar }] }));
-    });
+    /* lo que anotó un Claude de afuera (memoria-externa.ts): UNA fila; «Leer» abre la hoja con el texto entero (de-afuera.js) */
+    var afuera = pend.deAfuera || [];
+    if (afuera.length) {
+      var compus = afuera.map(function (x) { return x.dispositivo; }).filter(function (d, i, a) { return d && a.indexOf(d) === i; });
+      var leer = function () { if (App.DeAfuera) App.DeAfuera.abrir(alCambiar); };
+      out.push(filaEspera({ marca: 'chispa', titulo: App.plural(afuera.length, 'anotación de afuera', 'anotaciones de afuera'),
+        sub: [compus.slice(0, 2).join(', ') + (compus.length > 2 ? '…' : ''), afuera[0].creada ? App.hace(afuera[0].creada) : null].filter(Boolean).join(' · '),
+        title: 'Lo que anotaron tus Claude de afuera: leelo antes de sumarlo a la memoria', texto: 'Leer', accion: leer }));
+    }
     (p.teNecesita || []).forEach(function (a) {
       var ag = a.agente && App.agente(a.agente);
       out.push(filaEspera({ agente: a.agente, marca: ag ? null : a.tipo === 'flujo' ? 'flujo' : 'campana', titulo: a.texto, sub: quienCuando(ag ? a.agente : null, a.creado),

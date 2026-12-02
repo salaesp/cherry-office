@@ -185,7 +185,7 @@ export class MemoriaExterna {
   }
 
   /** Suma una anotación a la memoria: al tema (`tema` del cuerpo, o el que sugirió quien anotó) o, sin tema, al diario. */
-  sumar(carpeta: string, id: number, temaPedido?: string): Obj {
+  sumar(carpeta: string, id: number, temaPedido?: string, reindexar = true): Obj {
     const x = this.datos.pendiente(carpeta, id)
     if (!x) throw new ErrorAPI(404, 'Esa anotación ya no está pendiente.')
     let oficina
@@ -202,7 +202,7 @@ export class MemoriaExterna {
       throw e
     }
     this.datos.resolver(id, 'sumada')
-    conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
+    if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
     return { ok: true, ...destino }
   }
 
@@ -212,10 +212,37 @@ export class MemoriaExterna {
     return { ok: true }
   }
 
-  /** `/api/de-afuera`: GET la lista · POST `/:id/sumar` {tema?} · POST `/:id/descartar`. */
+  /** Suma o descarta varias de una vez (las de un tema, o todas). Sigue aunque alguna falle; reindexa una sola vez. */
+  lote(carpeta: string, accion: 'sumar' | 'descartar', ids: number[]): Obj {
+    let hechas = 0
+    const errores: string[] = []
+    for (const id of ids) {
+      try {
+        if (accion === 'sumar') this.sumar(carpeta, id, undefined, false)
+        else this.descartar(carpeta, id)
+        hechas++
+      } catch (e) {
+        if (!(e instanceof ErrorAPI)) throw e
+        if (e.status !== 404) errores.push(e.message)   // 404: ya no estaba pendiente (otra pestaña la resolvió)
+      }
+    }
+    if (accion === 'sumar' && hechas > 0) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
+    return { ok: errores.length === 0, hechas, ...(errores.length > 0 ? { error: errores[0] } : {}) }
+  }
+
+  /** `/api/de-afuera`: GET la lista · POST `/:id/sumar` {tema?} · POST `/:id/descartar` · POST `/lote` {accion, ids}. */
   async atender(method: string, p: string[], body?: Buffer): Promise<Resp | null> {
     const carpeta = this.s.oficinas.requerirActiva().carpeta
     if (p.length === 2) return method === 'GET' ? [200, { anotaciones: this.pendientesJSON(carpeta) }] : no405
+    if (p.length === 3 && p[2] === 'lote') {
+      if (method !== 'POST') return no405
+      let b: unknown
+      try { b = JSON.parse(body?.toString('utf8') || '{}') } catch { throw new ErrorAPI(400, 'JSON no válido.') }
+      if (!esObjeto(b) || (b.accion !== 'sumar' && b.accion !== 'descartar')) throw new ErrorAPI(400, '«accion» tiene que ser «sumar» o «descartar».')
+      const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is number => Number.isInteger(x) && (x as number) > 0) : []
+      if (ids.length === 0 || ids.length > LimitesDeAfuera.maxPendientes) throw new ErrorAPI(400, `Mandá entre 1 y ${LimitesDeAfuera.maxPendientes} anotaciones en «ids».`)
+      return [200, this.lote(carpeta, b.accion, [...new Set(ids)])]
+    }
     const id = Number(p[2])
     if (p.length !== 4 || !Number.isInteger(id) || id <= 0) return no404
     if (method !== 'POST') return no405
