@@ -41,6 +41,7 @@ import { sobreOficina } from './rutas-oficinas.js'
 import { idOficina } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { SQLiteDB, txt, type SQLValor } from './sqlite.js'
+import { conAvance, tamTrabajo } from './trabajos.js'
 import { Validar } from './validar.js'
 
 export const extensionMudanza = '.oficina-mudanza'
@@ -180,6 +181,9 @@ export class LectorCifrado {
 
   async cerrar() { try { await this.fd.close() } catch {} }
 
+  /** Cuánto del archivo se leyó, de 0 a 1. */
+  get avance(): number { return this.tam > 0 ? Math.min(1, this.pos / this.tam) : 0 }
+
   private async leerCrudo(n: number): Promise<Buffer> {
     if (this.pos + n > this.tam) throw new ErrorMudanza('truncado', 'el archivo está cortado')
     const b = Buffer.alloc(n)
@@ -251,6 +255,8 @@ const tipoArchivo = 2
 
 export class EscritorPaquete {
   entradas = 0
+  /** Bytes de contenido escritos hasta ahora (para el avance de la mudanza). */
+  bytes = 0
   constructor(private readonly c: EscritorCifrado) {}
 
   private async cabecera(tipo: number, nombre: string, extra?: Buffer) {
@@ -270,6 +276,7 @@ export class EscritorPaquete {
     tam.writeBigUInt64BE(BigInt(b.length))
     await this.cabecera(tipoArchivo, nombre, tam)
     await this.c.escribir(b)
+    this.bytes += b.length
   }
 
   /** Un archivo del disco, de a pedazos. Si cambia de tamaño mientras se lee, lleva lo que medía al empezar. */
@@ -291,6 +298,7 @@ export class EscritorPaquete {
         }
         await this.c.escribir(Buffer.from(buf.subarray(0, bytesRead)))
         falta -= bytesRead
+        this.bytes += bytesRead
       }
     } finally {
       await fd.close()
@@ -498,23 +506,36 @@ export class MudanzaRouter implements SubRouter {
 
     const tmp = this.temporal()
     let esc: EscritorCifrado | undefined
+    const av = this.s.trabajos?.empezar({ id: 'mudanza', tipo: 'mudanza', titulo: 'Armando la mudanza', sub: 'Copiando la base' })
     try {
       const base = path.join(tmp, 'hq.db')
       this.s.store.db.run('VACUUM INTO ?', [base])
       esc = await EscritorCifrado.crear(archivo, clave)
       const paq = new EscritorPaquete(esc)
-      await paq.datos('mudanza.json', Buffer.from(jsonSwift(man), 'utf8'))
-      await paq.archivo('hq.db', base)
-      fs.rmSync(base, { force: true })
+      const carpetasPaq: [string, string][] = []
       for (const o of oficinas) {
-        await this.empacarCarpeta(paq, o.carpeta, `oficinas/${o.id}`)
+        carpetasPaq.push([o.carpeta, `oficinas/${o.id}`])
         const sec = path.join(this.s.config.datosDir, 'secretaria', idOficina(o.carpeta))
-        if (esDirectorio(sec)) await this.empacarCarpeta(paq, sec, `secretaria/${o.id}`)
+        if (esDirectorio(sec)) carpetasPaq.push([sec, `secretaria/${o.id}`])
       }
-      await paq.fin()
+      let total = 0
+      try { total = fs.statSync(base).size } catch {}
+      for (const [c] of carpetasPaq) for (const [, st] of recorrer(c)) if (st.isFile()) total += st.size
+      const correr = async () => {
+        await paq.datos('mudanza.json', Buffer.from(jsonSwift(man), 'utf8'))
+        await paq.archivo('hq.db', base)
+        fs.rmSync(base, { force: true })
+        for (const [c, pref] of carpetasPaq) await this.empacarCarpeta(paq, c, pref)
+        await paq.fin()
+      }
+      const medir = () => ({ sub: `${tamTrabajo(paq.bytes)} de ${tamTrabajo(total)}`, pct: total > 0 ? Math.min(0.99, paq.bytes / total) : undefined })
+      if (av) await conAvance(av, medir, correr)
+      else await correr()
       await esc.cerrar()
       esc = undefined
+      av?.terminar()
     } catch (e) {
+      av?.fallar()
       await esc?.abortar()
       fs.rmSync(archivo, { force: true })
       if (e instanceof ErrorAPI) throw e
@@ -557,6 +578,7 @@ export class MudanzaRouter implements SubRouter {
     if (!st || !st.isFile()) throw new ErrorAPI(404, 'No encuentro ese archivo.')
 
     const tmp = this.temporal()
+    const av = this.s.trabajos?.empezar({ id: 'mudanza', tipo: 'mudanza', titulo: 'Trayendo la mudanza', sub: 'Abriendo el archivo' })
     try {
       let l: LectorCifrado
       try {
@@ -565,13 +587,23 @@ export class MudanzaRouter implements SubRouter {
         throw this.errorLectura(e)
       }
       try {
-        await extraerPaquete(l, tmp)
+        const lec = l
+        const extraer = () => extraerPaquete(lec, tmp)
+        const medir = () => ({ sub: `${tamTrabajo(lec.avance * st!.size)} de ${tamTrabajo(st!.size)}`, pct: lec.avance * 0.9 })
+        if (av) await conAvance(av, medir, extraer)
+        else await extraer()
       } catch (e) {
         throw this.errorLectura(e)
       } finally {
         await l.cerrar()
       }
-      return this.instalar(tmp)
+      av?.avanzar({ sub: 'Acomodando los datos', pct: 0.95 })
+      const r = this.instalar(tmp)
+      av?.terminar()
+      return r
+    } catch (e) {
+      av?.fallar()
+      throw e
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }

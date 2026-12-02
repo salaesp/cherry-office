@@ -218,10 +218,31 @@
     function enviar() {
       err.textContent = ''; btn.disabled = true; btn.textContent = 'Exportando…';
       api.post('/api/oficina/exportar', { destino: destino || undefined }).then(function (r) {
-        hj.cerrar(); listoExportar(r);
-      }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Exportar'; });
+        alTerminar(hj, 'Oficina exportada', function () { listoExportar(r); });
+      }).catch(function (e) { if (!hj.el.isConnected) return App.fallo(e); err.textContent = e.message; btn.disabled = false; btn.textContent = 'Exportar'; });
     }
   }
+
+  /* Lo largo (exportar, armar la mudanza) se ve en «Trabajando ahora» aunque cierres la hoja (trabajos.ts). Al terminar:
+     con la hoja abierta, se muestra el resultado; si la cerraste, una tostada con «Ver archivo» lo trae de vuelta. */
+  function alTerminar(hj, texto, ver) {
+    if (hj.el.isConnected) { hj.cerrar(); ver(); return; }
+    App.aviso(texto, false, { texto: 'Ver archivo', fn: ver });
+  }
+  /* Desde la pantalla de inicio (sin oficina no corre actividad.js): cada segundo, cómo va el trabajo `id` del backend.
+     Devuelve con qué cortarlo. */
+  function seguirTrabajo(id, alCambiar) {
+    var vivo = true;
+    (function ciclo() {
+      if (!vivo) return;
+      api.get('/api/actividad').then(function (r) {
+        var t = (r.trabajos || []).filter(function (x) { return x.id === id; })[0];
+        if (vivo && t && t.estado === 'activo') alCambiar(t);
+      }).catch(function () {}).then(function () { if (vivo) setTimeout(ciclo, 1000); });
+    })();
+    return function () { vivo = false; };
+  }
+  function pctDe(t) { return typeof t.pct === 'number' ? ' ' + Math.round(t.pct * 100) + ' %' : ''; }
 
   function listoExportar(r) {
     var hj = App.hoja({ titulo: 'Oficina exportada', ancho: 520 });
@@ -247,10 +268,12 @@
     App.elegirZip('Elegí el .zip de la oficina').then(function (archivo) {
       if (!archivo) return;
       /* un aviso que se queda hasta que termina (App.aviso se apaga solo a los segundos) */
-      var espera = h('div.tostadas', h('div.tostada', h('span.giro'), h('span', ' Importando la oficina… puede tardar un poco.')));
+      var txt = h('span', ' Importando la oficina… puede tardar un poco.');
+      var espera = h('div.tostadas', h('div.tostada', h('span.giro'), txt));
       document.body.appendChild(espera);
+      var cortar = seguirTrabajo('oficina-zip', function (t) { txt.textContent = ' Importando la oficina…' + pctDe(t); });
       api.post('/api/oficinas/importar', { archivo: archivo }).then(function (r) {
-        espera.remove();
+        cortar(); espera.remove();
         App.Agente && App.Agente.cerrar && E.oficina && App.Agente.cerrar();
         montar(r.carpeta, r.oficina);
         if (r.avisos && r.avisos.length) {
@@ -260,7 +283,7 @@
         } else {
           App.aviso('Oficina importada: «' + r.oficina.nombre + '».');
         }
-      }).catch(function (e) { espera.remove(); App.fallo(e); });
+      }).catch(function (e) { cortar(); espera.remove(); App.fallo(e); });
     });
   }
   /* ---------------- mudanza a otra compu (mudanza.ts) ----------------
@@ -294,8 +317,8 @@
       if (clave.value !== repetir.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
       btn.disabled = true; btn.textContent = 'Armando…';
       api.post('/api/mudanza/exportar', { clave: clave.value, destino: destino || undefined }).then(function (r) {
-        hj.cerrar(); listaMudanza(r);
-      }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Armar mudanza'; });
+        alTerminar(hj, 'Mudanza lista', function () { listaMudanza(r); });
+      }).catch(function (e) { if (!hj.el.isConnected) return App.fallo(e); err.textContent = e.message; btn.disabled = false; btn.textContent = 'Armar mudanza'; });
     }
   }
 
@@ -329,7 +352,9 @@
         err.textContent = '';
         if (!clave.value) { err.textContent = 'Falta la contraseña.'; return; }
         btn.disabled = true; btn.textContent = 'Trayendo… puede tardar';
+        var cortar = seguirTrabajo('mudanza', function (t) { btn.textContent = 'Trayendo…' + pctDe(t); });
         api.post('/api/mudanza/importar', { archivo: archivo, clave: clave.value }).then(function (r) {
+          cortar();
           hj.cerrar();
           var hl = App.hoja({ titulo: 'Mudanza terminada', ancho: 520 });
           var nombre = r.oficina && r.oficina.nombre;
@@ -337,7 +362,7 @@
             h('p.hoja-intro', (nombre ? 'Llegó «' + nombre + '»' : 'Llegó la oficina') + ', con sus conversaciones e historial.'),
             avisosLista(r.avisos)));
           App.add(hl.pie, App.boton.listo(hl, 'Listo', function () { location.reload(); }));
-        }).catch(function (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Traer todo'; });
+        }).catch(function (e) { cortar(); err.textContent = e.message; btn.disabled = false; btn.textContent = 'Traer todo'; });
       }
     });
   }

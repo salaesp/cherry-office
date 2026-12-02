@@ -12,6 +12,7 @@ import path from 'node:path'
 import { Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import zlib from 'node:zlib'
+import type { Trabajo } from './trabajos.js'
 
 export const versionOpenCode = '1.19.6'
 
@@ -42,6 +43,8 @@ export class InstaladorOpenCode {
   private enCurso?: Promise<void>
   private progreso?: number
   private error?: string
+  /** Cuándo terminó la última instalación de esta corrida de la app (para la tostada de «Trabajando ahora»). */
+  private terminada?: number
 
   constructor(private readonly datosDir: string, private readonly fetchFn: Fetch = fetch as unknown as Fetch, private readonly registro = 'https://registry.npmjs.org',
     private readonly paquetes: Record<string, { paquete: string; integrity: string }> = paquetesOpenCode) {}
@@ -54,12 +57,25 @@ export class InstaladorOpenCode {
     }
   }
 
+  /** Para «Trabajando ahora» (trabajos.ts): la instalación en curso o la que terminó recién. */
+  trabajos(): Trabajo[] {
+    const base = { id: 'opencode', tipo: 'motor', titulo: 'Instalando OpenCode', abrir: 'ajustes:motor' }
+    if (this.enCurso) {
+      const p = this.progreso ?? 0
+      return [{ ...base, sub: p < 0.95 ? `Bajando ${versionOpenCode}` : 'Descomprimiendo', pct: p, estado: 'activo', cuando: Date.now() }]
+    }
+    if (this.terminada === undefined) return []
+    if (this.error) return [{ ...base, estado: 'fallo', fin: `No se instaló OpenCode: ${this.error}`, cuando: this.terminada }]
+    return [{ ...base, estado: 'listo', pct: 1, fin: 'OpenCode instalado', cuando: this.terminada }]
+  }
+
   /** Arranca la instalación en segundo plano (si no está corriendo ni instalada). */
   instalar(): Promise<void> {
     if (this.enCurso) return this.enCurso
     this.error = undefined
     this.progreso = 0
-    this.enCurso = this.correr().catch((e) => { this.error = e instanceof Error ? e.message : String(e) }).finally(() => { this.enCurso = undefined })
+    this.terminada = undefined
+    this.enCurso = this.correr().catch((e) => { this.error = e instanceof Error ? e.message : String(e) }).finally(() => { this.enCurso = undefined; this.terminada = Date.now() })
     return this.enCurso
   }
 

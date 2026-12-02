@@ -18,6 +18,7 @@ import type { ServidorConector } from './permisos.js'
 import type { Router } from './router.js'
 import type { MCPChat, PermisosTareasChat } from './rutas-chat.js'
 import type { Store } from './store.js'
+import type { Trabajos } from './trabajos.js'
 
 export interface Servicios {
   readonly config: Config
@@ -34,6 +35,8 @@ export interface Servicios {
   readonly env: NodeJS.ProcessEnv
   /** Canal de avisos para la app nativa (`'aviso'`, {aviso, nombre}). */
   readonly canal: EventEmitter
+  /** Trabajos de fondo que no son de un agente (traer anteriores, mudanza…): viajan en /api/actividad (trabajos.ts). */
+  readonly trabajos: Trabajos
 
   // Huecos que llenan los módulos (undefined hasta que su módulo se instala). Se tipan como `unknown` acá y cada
   // módulo exporta un accesor tipado (p. ej. `programadorDe(s)`), así este archivo no depende de ninguno.

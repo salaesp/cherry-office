@@ -91,7 +91,12 @@ async function arrancar() {
   await crearVentana()
   actualizaciones.iniciar({
     ventana: () => ventana,
-    alCambiar: () => { armarMenu(); void refrescarBandeja?.() },
+    alCambiar: () => {
+      armarMenu()
+      void refrescarBandeja?.()
+      // la bajada también se ve en «Trabajando ahora» de la página (oficina/ui/trabajos.js)
+      ejecutarEnPagina(`window.App && App.Trabajos && App.Trabajos.escritorio(${JSON.stringify(actualizaciones.estadoActual())})`)
+    },
     alAvisar: (texto) => ejecutarEnPagina(`window.App && App.aviso && App.aviso(${JSON.stringify(texto)})`),
   })
 

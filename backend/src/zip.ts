@@ -159,7 +159,9 @@ export async function extraerEntrada(fd: number, e: EntradaZip, destino: string,
 export type ParaZip = { nombre: string; dir: true } | { nombre: string; dir?: false; ruta: string }
 
 /** Arma el .zip de a pedazos. Los nombres usan `/`; las carpetas llevan `/` al final. */
-export async function escribirZip(destino: string, entradas: ParaZip[]): Promise<void> {
+/** `alAvanzar`: los bytes de archivo leídos hasta ahora (para el avance de «Exportar oficina»). */
+export async function escribirZip(destino: string, entradas: ParaZip[], alAvanzar?: (bytes: number) => void): Promise<void> {
+  let leidos = 0
   const sal = await fs.promises.open(destino, 'w')
   try {
     let pendientes: Uint8Array[] = []
@@ -196,6 +198,8 @@ export async function escribirZip(destino: string, entradas: ParaZip[]): Promise
           if (bytesRead === 0) break
           f.push(Uint8Array.prototype.slice.call(buf, 0, bytesRead), false)
           await vaciar()
+          leidos += bytesRead
+          alAvanzar?.(leidos)
         }
         f.push(new Uint8Array(0), true)
       } finally {

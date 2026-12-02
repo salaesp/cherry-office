@@ -197,6 +197,8 @@ App.Parte = (function () {
       out.push(App.fila({ marca: App.agente(id) || 'personas', titulo: nombre(id), sub: frenado ? 'Pide permiso' : t.tarea || 'Trabajando',
         estado: App.estado(frenado ? 'te_espera' : 'trabajando'), alTocar: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
+    /* los trabajos de fondo que no son de un agente (trabajos.js): traer anteriores, una mudanza, subir archivos… */
+    if (App.Trabajos) App.Trabajos.activos().forEach(function (t) { out.push(App.Trabajos.fila(t)); });
     var esperas = p.esperas || [], porId = {};
     esperas.forEach(function (x) { porId[String(x.id)] = x; });
     (p.flujos || []).forEach(function (f) {
@@ -284,12 +286,12 @@ App.Parte = (function () {
 
   var trabajandoEl = null, ultimoParte = null, ultimoPend = null, cabEl = null;
   /* quién trabaja cambia seguido (actividad.js): se repinta solo esa sección (y el número), sin volver a pedir el parte */
-  if (App.on) App.on('actividad', function () {
+  if (App.on) ['actividad', 'trabajos'].forEach(function (ev) { App.on(ev, function () {
     if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
     var nuevo = seccionTrabajando(ultimoParte);
     trabajandoEl.replaceWith(nuevo); trabajandoEl = nuevo;
     if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
-  });
+  }); });
 
   /* «Hoy: 3 tareas hechas · 1 con error · US$ 0,40»: el pie de la Bandeja y de la columna Hoy */
   function resumenPaso(paso) {

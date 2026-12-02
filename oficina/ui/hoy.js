@@ -48,6 +48,7 @@ App.Hoy = (function () {
       if (ev.key === 'Escape' && abiertaChica && !plegada) plegar(true);
     });
     if (App.on) App.on('actividad', function () { traer(); pintarTrabajando(); });
+    if (App.on) App.on('trabajos', alTrabajos);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
     clearInterval(vigia);
     vigia = setInterval(function () { if (!document.hidden && visible()) traer(true); }, 60000);   // «hace 5 min» y lo que viene
@@ -154,9 +155,22 @@ App.Hoy = (function () {
     pintarCab();
   }
 
+  /* los trabajos de fondo (trabajos.js) cuentan como «trabajando», igual que los agentes */
+  function trabajosN() { return App.Trabajos ? App.Trabajos.activos().length : 0; }
+  /* su avance cambia seguido: se cambia solo «Trabajando ahora» (columna u hoja del celular) y el resumen de arriba,
+     sin volver a armar todo (así no salta lo que estás leyendo) */
+  function alTrabajos() {
+    if (trabajando && trabajando.isConnected && datos.parte) {
+      var nuevo = App.Parte.seccionTrabajando(datos.parte);
+      trabajando.replaceWith(nuevo); trabajando = nuevo;
+    }
+    if (col && visible()) pintarCab();
+    if (pil) { var hj = hojaM; hojaM = null; pintarMovil(); hojaM = hj; }
+  }
+
   /* ---------------- pintar ---------------- */
   function pintarCab() {
-    var n = cuantos(), np = perms().length, act = Object.keys(App.E.actividad || {}).length;
+    var n = cuantos(), np = perms().length, act = Object.keys(App.E.actividad || {}).length + trabajosN();
     var resumen = [n ? App.plural(n, 'te espera', 'te esperan') : null, act ? App.plural(act, 'trabajando', 'trabajando') : null].filter(Boolean);
     if (plegada) {
       /* plegada: una píldora horizontal; toda ella despliega. El número es el de la Bandeja; el escudo, si alguien pide
@@ -192,6 +206,7 @@ App.Hoy = (function () {
     app.appendChild(pil);
     if (App.on) {
       App.on('actividad', function () { traer(); pintarMovil(); });
+      App.on('trabajos', alTrabajos);
     }
     window.addEventListener('hashchange', function () { setTimeout(pintarMovil, 0); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) traer(true); });
@@ -202,17 +217,17 @@ App.Hoy = (function () {
   function pintarMovil() {
     if (!pil) return;
     var app = App.dom && App.dom.app;
-    var act = Object.keys(App.E.actividad || {}), n = cuantos();
+    var act = Object.keys(App.E.actividad || {}), n = cuantos(), nt = trabajosN();
     var enBandeja = app && app.getAttribute('data-seccion') === 'bandeja';
-    pil.classList.toggle('oculto', enBandeja || (!act.length && !n));
+    pil.classList.toggle('oculto', enBandeja || (!act.length && !nt && !n));
     if (hojaM) pintarHoja();
     if (pil.classList.contains('oculto')) return;
     var partes = [];
-    if (act.length) partes.push(h('span', App.plural(act.length, 'trabajando', 'trabajando')));
-    if (act.length && n) partes.push(h('span.hoy-pil-sep', '·'));
+    if (act.length + nt) partes.push(h('span', App.plural(act.length + nt, 'trabajando', 'trabajando')));
+    if (act.length + nt && n) partes.push(h('span.hoy-pil-sep', '·'));
     if (n) partes.push(h('span.hoy-pil-espera', App.plural(n, 'te espera', 'te esperan')));
     App.add(App.vaciar(pil),
-      act.length ? h('span.hoy-vivo') : null,
+      act.length + nt ? h('span.hoy-vivo') : null,
       act.length ? h('span.hoy-pil-caras', act.slice(0, 3).map(function (id) { return cara(id); })) : null,
       partes, h('span.hoy-pil-flecha', App.icono('flechaArriba')));
     pil.title = 'Hoy · ' + pil.textContent;

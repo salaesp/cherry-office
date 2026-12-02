@@ -90,4 +90,7 @@ export class MotorRouter implements SubRouter {
   }
 }
 
-registrarModulo('motor', 76, (s) => s.router.registrarExtra(new MotorRouter(s)))
+registrarModulo('motor', 76, (s) => {
+  s.router.registrarExtra(new MotorRouter(s))
+  s.trabajos?.fuentes.push(() => (s.motor instanceof MotorElegible ? s.motor.opencode.instalador.trabajos() : []))
+})

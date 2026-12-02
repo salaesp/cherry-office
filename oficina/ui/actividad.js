@@ -1,5 +1,5 @@
 /* Actividad en vivo: sondea /api/actividad (cada 1 s si alguien trabaja, cada 4 s si no) y la reparte a la oficina
-   (pose, pantalla y cartel de tarea) y a la barra lateral (rol -> qué está haciendo). */
+   (pose, pantalla y cartel de tarea), a la barra lateral (rol -> qué está haciendo) y a los trabajos de fondo (trabajos.js). */
 window.App = window.App || {};
 App.Actividad = (function () {
   'use strict';
@@ -15,9 +15,12 @@ App.Actividad = (function () {
          permisos) bajan también por lo que hace la persona (aprobar una tarjeta, revisar), así que entran en la firma */
       var firma = [r.version, r.entregasSinRevisar | 0, r.teEsperan | 0, (r.avisos || []).length, (r.permisos || []).length, r.creadorVersion | 0].join('|');
       if (firma !== version) { version = firma; aplicar(r); }
+      /* los trabajos de fondo (trabajos.js) se miran siempre: su avance no sube `version` */
+      if (App.Trabajos) App.Trabajos.aplicar(r.trabajos || []);
     }).catch(function () { errores++; }).then(function () {
       var hay = Object.keys(datos.agentes || {}).length > 0 || Object.keys(App.E.ocupados || {}).length > 0;
       if (hay) pintarLateral();   // el «cuánto lleva» avanza aunque no cambie nada más
+      if (!hay && App.Trabajos && App.Trabajos.hay()) hay = true;   // con un trabajo de fondo corriendo, también cada 1 s
       /* con la app en segundo plano (otra pestaña, el celular bloqueado) no se pregunta: al volver se pide enseguida */
       if (document.hidden) { timer = null; dormida = true; return; }
       timer = setTimeout(ciclo, errores ? 5000 : hay ? 1000 : 4000);

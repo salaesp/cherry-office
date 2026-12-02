@@ -20,6 +20,7 @@ import { validacionesExtra } from './oficina.js'
 import { Oficinas } from './oficinas.js'
 import { Router, type APIHandler } from './router.js'
 import { infoClaude, rutasChat } from './rutas-chat.js'
+import { Trabajos } from './trabajos.js'
 import { rutasOficinas } from './rutas-oficinas.js'
 import { rutasDepartamentos } from './rutas-departamentos.js'
 import { modulosRegistrados, type Servicios } from './servicios.js'
@@ -74,9 +75,10 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
   const motor = new MotorElegible(config, new MotorClaude(runner), opencode)
   const avisos = new Avisos(store, canal)
   const entregas = new Entregas(store, avisos)
+  const trabajos = new Trabajos()
 
   const s: Servicios = {
-    config, store, motor, runner, oficinas, avisos, entregas, log, env, canal,
+    config, store, motor, runner, oficinas, avisos, entregas, log, env, canal, trabajos,
     router: undefined as unknown as Router,
     huecos: { ...(whatsapp ? { whatsappHost: whatsapp } : {}), ...(secretos ? { secretosHost: secretos } : {}) }, alAbrir: [], alCrear: [], validaciones: [], alCerrar: [], despuesDeProcesos: [], alArrancar: [],
   }
@@ -89,7 +91,7 @@ export function createBackend({ config, claudePath, env = process.env, whatsapp,
   router.nucleo.push(rutasOficinas({ config, oficinas, claude: infoClaude(runner), loginWeb: env.HQ_DOCKER === '1', alAbrir: s.alAbrir, alCrear: s.alCrear, ocupada: (c) => motor.actividad.vista(c).size > 0 }))
   router.nucleo.push(rutasDepartamentos({ oficinas }))
   router.nucleo.push(rutasChat({
-    config, store, runner, motor, oficinas, avisos, entregas, log,
+    config, store, runner, motor, oficinas, avisos, entregas, log, trabajos,
     mcp: () => s.mcp?.(), permisosTareas: () => s.permisosTareas?.(), catalogo: () => s.catalogo?.(),
     describirCorrida: (o, id) => describirCorrida(s, o, id),
     corridas: (o) => s.corridas?.(o) ?? [], creadorVersion: (o) => s.creadorVersion?.(o) ?? 0,

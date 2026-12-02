@@ -370,6 +370,10 @@ describe('rutas', () => {
     expect(pedido).toMatchObject({ chat: MAMA, tope: 500, ancla: { jid: MAMA, id: 'n1', propio: false, ts: ahora - 60 } })
     expect(pedido.hasta).toBeGreaterThanOrEqual(ahora - 86400 - 2)
     expect(pedido.hasta).toBeLessThanOrEqual(ahora - 86400 + 2)
+    // en «Trabajando ahora» (trabajos.ts), con cuántos van contra el tope
+    const trabajo = async (id: string) => ((await llamar(b, 'GET', '/api/actividad')).obj.trabajos as any[]).find((t) => t.id === id)
+    expect(await trabajo('wa-anteriores:' + MAMA)).toMatchObject({ tipo: 'whatsapp', titulo: 'Trayendo anteriores de Mamá', estado: 'activo', pct: 0, abrir: 'ajustes:whatsapp' })
+    expect((await trabajo('wa-anteriores:' + MAMA)).sub).toMatch(/^0 mensajes · hasta 500 o el /)
     // otro chat mientras tanto, no
     await llamar(b, 'PUT', '/api/whatsapp/chats/' + encodeURIComponent(TIO), { elegido: true })
     expect((await llamar(b, 'POST', '/api/whatsapp/chats/' + encodeURIComponent(TIO) + '/anteriores', { dias: 1 })).status).toBe(409)
@@ -381,6 +385,9 @@ describe('rutas', () => {
     const chat = (await llamar(b, 'GET', '/api/whatsapp')).obj.chats.find((x: any) => x.jid === MAMA)
     expect(chat.anteriores).toMatchObject({ estado: 'listo', n: 2, desde: ahora - 3600 })
     expect(chat.guardadoDesde).toBe(ahora - 3600)
+    const fin = await trabajo('wa-anteriores:' + MAMA)
+    expect(fin).toMatchObject({ estado: 'listo', pct: 1 })
+    expect(fin.fin).toMatch(/^✓ 2 mensajes de Mamá, desde el /)
     expect(wa.store.mensajes(MAMA, { limite: 10 }).map((m) => m.id)).toEqual(['v1', 'v2', 'n1'])
     // para la secretaría no son novedades
     const fila = wa.store.mensajes(MAMA, { limite: 10 }).find((m) => m.id === 'n1')!.fila
@@ -390,6 +397,7 @@ describe('rutas', () => {
     await llamar(b, 'POST', '/api/whatsapp/chats/' + encodeURIComponent(TIO) + '/anteriores', { dias: 7 })
     c.salir(1)
     expect(wa.anteriores.get(TIO)).toMatchObject({ estado: 'fallo' })
+    expect(await trabajo('wa-anteriores:' + TIO)).toMatchObject({ estado: 'fallo', fin: 'No pude traer los de Tío: Se cortó la conexión con WhatsApp.' })
   })
 
   test('desvincular cierra la sesión y borra todo', async () => {

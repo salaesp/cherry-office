@@ -243,3 +243,11 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .para-origen { margin: 6px 0 -10px; font-size: var(--letra-cuerpo); font-weight: 600; }
 .afuera-ver > div { display: grid; gap: 6px; }
 .afuera-txt.chico { font-size: var(--letra-cuerpo); color: var(--suave); }
+
+/* «Trabajando ahora»: un trabajo de fondo (trabajos.js) con su porcentaje y una barra fina bajo el texto */
+.fila.trabajo .trabajo-pct { font-size: var(--letra-bajada); color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fila.trabajo .fila-sub { font-variant-numeric: tabular-nums; }
+.fila.trabajo.con-barra { padding-bottom: 14px; }
+.trabajo-barra { position: absolute; left: 56px; right: 12px; bottom: 7px; height: 3px; border-radius: 2px; background: var(--relleno); overflow: hidden; pointer-events: none; }
+.trabajo-barra > i { display: block; height: 100%; border-radius: inherit; background: var(--ok); transition: width var(--t-media) ease; }
+@media (prefers-reduced-motion: reduce) { .trabajo-barra > i { transition: none; } }

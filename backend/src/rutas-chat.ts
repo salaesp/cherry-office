@@ -20,6 +20,7 @@ import { aplicarEleccion, eleccionCharla, type EleccionCharla } from './agentes.
 import { no405, type Resp, type RutaNucleo } from './router.js'
 import type { InfoClaude } from './rutas-oficinas.js'
 import type { Store } from './store.js'
+import type { Trabajos } from './trabajos.js'
 import path from 'node:path'
 import { CajaArchivos, CajaContexto, CajaCosto, CajaVivo, type PasoVivo } from './stream.js'
 import { parsearContexto } from './contexto.js'
@@ -53,6 +54,8 @@ export interface PermisosTareasChat {
 
 export type DepsChat = {
   config: Config
+  /** Trabajos de fondo para /api/actividad (opcional: las pruebas que arman las rutas a mano no lo necesitan). */
+  trabajos?: Trabajos
   store: Store
   /** Lo propio de Claude Code (skills y MCP instalados, sesión iniciada). */
   runner: ClaudeRunner
@@ -507,8 +510,11 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     if (seccion === 'actividad' && n === 2) {
       if (method !== 'GET') return no405
       const act = oficinas.activa()
-      if (!act) return [200, { agentes: {}, version: 0, avisos: [], entregasSinRevisar: 0, corridas: [], creadorVersion: 0, permisos: [] }]
+      // los trabajos de fondo viajan aunque no haya oficina (la mudanza se trae desde la pantalla de inicio)
+      const trabajos = d.trabajos?.json() ?? []
+      if (!act) return [200, { agentes: {}, version: 0, avisos: [], entregasSinRevisar: 0, corridas: [], creadorVersion: 0, permisos: [], trabajos }]
       const r = runner.actividad.json(act.carpeta)
+      r.trabajos = trabajos
       r.avisos = avisos.pendientes(act.carpeta).map(avisoJSON)
       r.entregasSinRevisar = entregas.sinRevisar(act.carpeta)
       r.corridas = d.corridas?.(act.carpeta) ?? []

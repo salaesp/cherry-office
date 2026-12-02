@@ -20,6 +20,7 @@ import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { WhatsAppAgente } from './permisos.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import type { Trabajo } from './trabajos.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
 import { largo, plegar, prefijo } from './validar.js'
 import {
@@ -523,7 +524,7 @@ export class ServicioWhatsApp {
   /** Desde cuándo (ms) se intenta conectar sin lograrlo, mientras no vuelva a conectar. */
   desconectadoDesde?: number
   /** «Traer anteriores» por chat: cómo va o cómo terminó (se muestra un rato en la fila). */
-  readonly anteriores = new Map<string, { estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string; cuando: number }>()
+  readonly anteriores = new Map<string, { estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string; cuando: number; hasta?: number }>()
   static readonly topeAnteriores = 500
   static readonly diasAnteriores = [1, 3, 7, 14, 30]
   /** Quien quiera enterarse de que terminó un «Traer anteriores» con mensajes nuevos (aprendizajes-charla.ts los lee para la memoria). */
@@ -611,6 +612,8 @@ export class ServicioWhatsApp {
   transcriptor: { estado: 'apagado' | 'cargando' | 'listo' | 'trabajando' | 'sin_motor'; progreso?: number | null; error?: string } = { estado: 'apagado' }
   private procTr?: ProcesoCaptura
   private enCola = new Set<string>()
+  /** Notas de voz de WhatsApp mandadas al transcriptor desde que la cola estuvo vacía (para «2 de 6»). */
+  private loteTr = 0
   private ocioso?: NodeJS.Timeout
   static ociosoTranscriptor = 5 * 60_000
 
@@ -683,6 +686,7 @@ export class ServicioWhatsApp {
     for (const m of pend) {
       if (!m.media) { this.store.ponerTranscripcion(m.chat, m.id, undefined, 'error'); continue }
       this.enCola.add(m.chat + '\u0000' + m.id)
+      this.loteTr++
       try { p.send({ tipo: 'transcribir', chat: m.chat, id: m.id, archivo: path.join(this.dirMedia, m.media.archivo), mime: m.media.mime } as never) } catch {}
     }
     if (this.transcriptor.estado === 'listo') this.transcriptor = { estado: 'trabajando' }
@@ -747,6 +751,7 @@ export class ServicioWhatsApp {
         } else if (m.tipo === 'texto') this.store.ponerTranscripcion(m.chat, m.id, sanear(m.texto).trim(), 'lista')
         else { this.store.ponerTranscripcion(m.chat, m.id, undefined, 'error'); this.s.log.info(`whatsapp transcriptor: ${prefijo(m.error, 300)}`) }
         if (this.enCola.size === 0) {
+          this.loteTr = 0
           this.transcriptor = { estado: 'listo' }
           clearTimeout(this.ocioso)
           this.ocioso = setTimeout(() => this.detenerTranscriptor(), ServicioWhatsApp.ociosoTranscriptor)
@@ -856,7 +861,7 @@ export class ServicioWhatsApp {
           // la cuenta es la de acá (los que se guardaron de verdad, sin los que ya estaban); de la captura, el estado
           const previo = this.anteriores.get(m.chat)
           const n = previo?.n ?? 0
-          this.anteriores.set(m.chat, { estado: m.estado, n, ...(previo?.desde ? { desde: previo.desde } : {}), ...(m.error ? { error: prefijo(String(m.error), 300) } : {}), cuando: Date.now() })
+          this.anteriores.set(m.chat, { estado: m.estado, n, ...(previo?.desde ? { desde: previo.desde } : {}), ...(previo?.hasta ? { hasta: previo.hasta } : {}), ...(m.error ? { error: prefijo(String(m.error), 300) } : {}), cuando: Date.now() })
           if (m.estado !== 'trayendo') this.s.log.info(`whatsapp: anteriores ${m.estado} (${n} mensajes nuevos)`)
           if (m.estado === 'listo' && n > 0) for (const f of this.alTraerAnteriores) { try { f(m.chat) } catch {} }
         }
@@ -879,6 +884,48 @@ export class ServicioWhatsApp {
     this.s.log.info('whatsapp: WhatsApp revocó la sesión')
   }
 
+  /** Notas de voz de WhatsApp que esperan en el transcriptor (sin los audios sueltos de la persona). */
+  private get enColaWA(): number { let n = 0; for (const k of this.enCola) if (!k.startsWith(ServicioWhatsApp.chatSuelto + '\u0000')) n++; return n }
+
+  /** Para «Trabajando ahora» (trabajos.ts): lo que se trae con «Traer anteriores» y las notas de voz que se transcriben. */
+  trabajos(): Trabajo[] {
+    const out: Trabajo[] = []
+    const ahora = Date.now()
+    const tope = ServicioWhatsApp.topeAnteriores
+    for (const [jid, a] of this.anteriores) {
+      // un pedido sin noticias hace rato quedó colgado (pedirAnteriores también lo da por muerto)
+      if (a.estado === 'trayendo' && ahora - a.cuando > 5 * 60_000) continue
+      const c = this.store.chat(jid)
+      const nombre = c ? nombreVisible(c) : (numeroVisible(jid) ?? 'un chat')
+      const t: Trabajo = { id: `wa-anteriores:${jid}`, tipo: 'whatsapp', titulo: `Trayendo anteriores de ${nombre}`, estado: 'activo', abrir: 'ajustes:whatsapp', cuando: a.cuando }
+      const n = a.n === 1 ? '1 mensaje' : `${a.n} mensajes`
+      if (a.estado === 'trayendo') {
+        t.sub = `${n} · hasta ${tope}${a.hasta ? ` o el ${fechaCortaWA(a.hasta)}` : ''}`
+        t.pct = Math.min(0.99, a.n / tope)
+      } else if (a.estado === 'listo') {
+        t.estado = 'listo'
+        t.pct = 1
+        t.fin = a.n > 0 ? `✓ ${n} de ${nombre}${a.desde ? `, desde el ${fechaCortaWA(a.desde)}` : ''}` : `No había más mensajes de ${nombre}`
+      } else {
+        t.estado = 'fallo'
+        t.fin = `No pude traer los de ${nombre}${a.error ? `: ${a.error}` : ''}`
+      }
+      out.push(t)
+    }
+    const tr = this.transcriptor
+    const cola = this.enColaWA
+    if (tr.estado === 'cargando' && typeof tr.progreso === 'number' && tr.progreso < 100) {
+      out.push({ id: 'wa-voz', tipo: 'voz', titulo: 'Preparando las notas de voz', sub: 'Bajando el modelo de transcripción', pct: Math.max(0, tr.progreso) / 100,
+        estado: 'activo', abrir: 'ajustes:whatsapp', cuando: ahora })
+    } else if (cola > 0 && (tr.estado === 'cargando' || tr.estado === 'trabajando' || tr.estado === 'listo')) {
+      const total = Math.max(this.loteTr, cola)
+      const hechas = total - cola
+      out.push({ id: 'wa-voz', tipo: 'voz', titulo: 'Pasando notas de voz a texto', sub: tr.estado === 'cargando' ? 'Preparando la transcripción' : `${hechas} de ${total}`,
+        ...(tr.estado === 'cargando' ? {} : { pct: hechas / total }), estado: 'activo', abrir: 'ajustes:whatsapp', cuando: ahora })
+    }
+    return out
+  }
+
   /** Le pide a la captura el historial de un chat elegido, hasta `dias` atrás. */
   pedirAnteriores(jid: string, dias: number) {
     const c = this.store.chat(jid)
@@ -890,9 +937,10 @@ export class ServicioWhatsApp {
     }
     const viejo = this.store.masViejo(jid)
     const lids = esNumero(jid) ? this.store.lidsDe(jid) : []
-    this.anteriores.set(jid, { estado: 'trayendo', n: 0, cuando: Date.now() })
+    const hasta = Math.floor(Date.now() / 1000 - dias * 86400)
+    this.anteriores.set(jid, { estado: 'trayendo', n: 0, cuando: Date.now(), hasta })
     try {
-      this.proceso.send({ tipo: 'anteriores', chat: jid, jids: lids, hasta: Math.floor(Date.now() / 1000 - dias * 86400), tope: ServicioWhatsApp.topeAnteriores,
+      this.proceso.send({ tipo: 'anteriores', chat: jid, jids: lids, hasta, tope: ServicioWhatsApp.topeAnteriores,
         ...(viejo ? { ancla: { jid, ...viejo } } : {}) })
     } catch {
       this.anteriores.delete(jid)
@@ -1001,6 +1049,11 @@ export const whatsappDe = (s: Servicios) => s.huecos.whatsapp as ServicioWhatsAp
 // MARK: - JSON y validación
 
 /** Cómo se ve un chat en la lista: el nombre elegido, el de la agenda, la pista (~) o el número. */
+/** «3 nov», para los trabajos de «Traer anteriores» (segundos). */
+export function fechaCortaWA(seg: number): string {
+  return new Date(seg * 1000).toLocaleDateString('es', { day: 'numeric', month: 'short' }).replace('.', '')
+}
+
 export function nombreVisible(c: Pick<ChatWA, 'jid' | 'nombre' | 'agenda' | 'pista'>): string {
   return c.nombre ?? c.agenda ?? (c.pista ? '~' + c.pista : numeroVisible(c.jid) ?? (esLid(c.jid) ? 'Número desconocido' : c.jid))
 }
@@ -1458,6 +1511,7 @@ export function herramientasWhatsApp(s: Servicios, _token: string, identidad: Id
 export function instalar(s: Servicios) {
   const wa = new ServicioWhatsApp(s, new WhatsAppStore(s.store.db))
   s.huecos.whatsapp = wa
+  s.trabajos?.fuentes.push(() => wa.trabajos())
   s.router.registrarExtra(new WhatsAppRouter(s, wa))
   mcpDe(s)?.registrarHerramientas(herramientasWhatsApp)
   s.avisos.fuentes.push(() => {

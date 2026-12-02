@@ -25,6 +25,7 @@ import { Oficinas, type OficinaActiva } from './oficinas.js'
 import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { tamTrabajo } from './trabajos.js'
 import { Validar, prefijo } from './validar.js'
 import { ErrorZip, escribirZip, extraerEntrada, leerDirectorio, type EntradaZip, type ParaZip } from './zip.js'
 
@@ -410,13 +411,23 @@ export class PaqueteRouter implements SubRouter {
       const nombreRaiz = path.basename(raiz)
       const zip = archivoLibre(destino, nombreRaiz)
       const entradas: ParaZip[] = [{ nombre: nombreRaiz, dir: true }]
+      let total = 0
       for (const [rel, st] of recorrer(raiz)) {
         if (st.isDirectory()) entradas.push({ nombre: `${nombreRaiz}/${rel}`, dir: true })
-        else if (st.isFile()) entradas.push({ nombre: `${nombreRaiz}/${rel}`, ruta: path.join(raiz, ...rel.split('/')) })
+        else if (st.isFile()) { entradas.push({ nombre: `${nombreRaiz}/${rel}`, ruta: path.join(raiz, ...rel.split('/')) }); total += st.size }
       }
+      const av = this.s.trabajos?.empezar({ id: 'oficina-zip', tipo: 'oficina', titulo: 'Exportando la oficina', sub: `0 de ${tamTrabajo(total)}`, pct: 0 })
+      let ultimo = 0
       try {
-        await escribirZip(zip, entradas)
+        await escribirZip(zip, entradas, (b) => {
+          const ahora = Date.now()
+          if (ahora - ultimo < 300) return
+          ultimo = ahora
+          av?.avanzar({ sub: `${tamTrabajo(b)} de ${tamTrabajo(total)}`, pct: total > 0 ? Math.min(0.99, b / total) : undefined })
+        })
+        av?.terminar()
       } catch (e) {
+        av?.fallar()
         fs.rmSync(zip, { force: true })
         this.log.error(`exportar: no pude armar el zip: ${e instanceof Error ? e.message : e}`)
         throw new ErrorAPI(500, 'No pude armar el archivo .zip.')
@@ -449,8 +460,9 @@ export class PaqueteRouter implements SubRouter {
     this.oficinas.exigirSinOficina()
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oficina-importar-'))
+    const av = this.s.trabajos?.empezar({ id: 'oficina-zip', tipo: 'oficina', titulo: 'Importando la oficina', pct: 0 })
     try {
-      await this.extraer(zip, tmp)
+      await this.extraer(zip, tmp, (i, n) => av?.avanzar({ sub: `${i} de ${n} archivos`, pct: n > 0 ? Math.min(0.99, i / n) : undefined }))
       const raiz = buscarRaiz(tmp)
       if (!raiz) throw new ErrorAPI(400, 'Ese .zip no tiene una oficina adentro (falta oficina.json).')
       const of = OficinaStore.leer(raiz)
@@ -462,14 +474,19 @@ export class PaqueteRouter implements SubRouter {
       } catch {
         throw new ErrorAPI(500, 'No pude crear la carpeta de la oficina.')
       }
-      return this.registrar(dest, of)
+      const r = this.registrar(dest, of)
+      av?.terminar()
+      return r
+    } catch (e) {
+      av?.fallar()
+      throw e
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
   }
 
   /** Revisa el zip y lo extrae en `tmp`. */
-  private async extraer(zip: string, tmp: string) {
+  private async extraer(zip: string, tmp: string, alAvanzar?: (hechas: number, total: number) => void) {
     let fd: number
     try {
       fd = fs.openSync(zip, 'r')
@@ -480,7 +497,9 @@ export class PaqueteRouter implements SubRouter {
       const entradas = revisarZip(fd, fs.fstatSync(fd).size)
       let total = 0
       try {
+        let hechas = 0
         for (const e of entradas) {
+          alAvanzar?.(hechas++, entradas.length)
           const n = normalizarNombre(e.nombre)
           if (n === '__MACOSX' || n.startsWith('__MACOSX/')) continue
           const destino = path.resolve(tmp, ...n.split('/'))

@@ -427,16 +427,23 @@
       files = Array.prototype.slice.call(files || []);
       if (!files.length) return;
       var dep = destino(), a = textoDestino();
-      var i = 0;
-      App.aviso('Subiendo ' + plural(files.length, 'archivo', 'archivos') + ' a ' + a + '…');
+      var i = 0, subidos = 0;
+      /* con varios, una fila en «Trabajando ahora» con cuántos van (trabajos.js); con uno solo alcanza la tostada */
+      var id = files.length > 1 && App.Trabajos ? 'biblioteca-subir-' + Date.now() : null;
+      var ver = function () { App.Biblioteca.abrir(); };
+      if (!id) App.aviso('Subiendo ' + plural(files.length, 'archivo', 'archivos') + ' a ' + a + '…');
       (function siguiente() {
-        if (i >= files.length) { cargar(); vigilarEstado(); return; }
+        if (id) App.Trabajos.poner(id, { tipo: 'biblioteca', titulo: 'Subiendo a ' + a, sub: i + ' de ' + plural(files.length, 'archivo', 'archivos'), pct: i / files.length, alTocar: ver });
+        if (i >= files.length) {
+          if (id) App.Trabajos.terminar(id, { fin: subidos ? plural(subidos, 'archivo', 'archivos') + ' en ' + a : 'No se subió ningún archivo a ' + a, fallo: !subidos });
+          cargar(); vigilarEstado(); return;
+        }
         var f = files[i++];
         var lector = new FileReader();
         lector.onload = function () {
           var b64 = String(lector.result).split(',')[1] || '';
           api.post('/api/archivos', { nombre: f.name, departamento: dep, base64: b64 })
-            .then(function (r) { if (r.duplicado) App.aviso(f.name + ' ya estaba en ' + a + '.'); })
+            .then(function (r) { if (r.duplicado) App.aviso(f.name + ' ya estaba en ' + a + '.'); else subidos++; })
             .catch(function (e) { App.aviso(f.name + ': ' + e.message, true); })
             .then(siguiente);
         };

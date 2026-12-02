@@ -32,6 +32,10 @@ describe('Mudanza a otra compu', () => {
     expect(bytes.includes(Buffer.from('Prefiere audios'))).toBe(false)
     // no quedó nada temporal en la carpeta de datos
     expect(fs.readdirSync(f.sb.datos).filter((n) => n.startsWith('.mudanza-'))).toEqual([])
+    // en «Trabajando ahora» quedó terminada, sin tostada propia (la pantalla que la pidió muestra el resultado)
+    const tr = lista((await f.get('/api/actividad')).obj.trabajos).find((t) => t.id === 'mudanza')
+    expect(tr).toMatchObject({ tipo: 'mudanza', titulo: 'Armando la mudanza', estado: 'listo', pct: 1 })
+    expect(tr?.fin).toBeUndefined()
 
     // la compu nueva
     const sb2 = new Sandbox()
@@ -39,6 +43,8 @@ describe('Mudanza a otra compu', () => {
     const mal = await llamar(b2, 'POST', '/api/mudanza/importar', { body: { archivo, clave: 'otra clave' } })
     expect(mal.status).toBe(400)
     expect(str(mal.obj.error)).toContain('contraseña')
+    // sin oficina abierta, /api/actividad igual trae los trabajos (la mudanza se trae desde la pantalla de inicio)
+    expect(lista((await llamar(b2, 'GET', '/api/actividad')).obj.trabajos).find((t) => t.id === 'mudanza')).toMatchObject({ titulo: 'Trayendo la mudanza', estado: 'fallo' })
 
     const i = await llamar(b2, 'POST', '/api/mudanza/importar', { body: { archivo, clave: 'mi clave secreta' } })
     expect(i.status, JSON.stringify(i.obj)).toBe(200)

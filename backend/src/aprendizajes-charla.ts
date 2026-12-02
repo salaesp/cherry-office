@@ -27,6 +27,7 @@ import { ErrorMemoria, LimitesMemoria, anotarEnDiario, anotarEnTema, listarTemas
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import type { Trabajo } from './trabajos.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import type { Mensaje, ResumenSesion } from './store.js'
 import { CajaCosto } from './stream.js'
@@ -232,7 +233,7 @@ export class AprendizajesCharla {
   private lecturas: number[] = []
   private lecturasWA: number[] = []
   /** Cómo va la lectura para la memoria de lo traído de cada chat de WhatsApp (se muestra un rato en su fila). */
-  readonly waEstado = new Map<string, { estado: 'leyendo' | 'listo' | 'fallo'; propuestos: number; cuando: number }>()
+  readonly waEstado = new Map<string, { estado: 'leyendo' | 'listo' | 'fallo'; propuestos: number; cuando: number; pausa?: 'hora' | 'pendientes' }>()
   private reintentoWA: NodeJS.Timeout | undefined
   private corriendo = false
   private timer: NodeJS.Timeout | undefined
@@ -264,11 +265,40 @@ export class AprendizajesCharla {
     const wa = whatsappDe(this.s)
     if (!wa || !this.activo) return
     wa.alTraerAnteriores.push(() => this.pedirLecturaWA(0))
+    this.s.trabajos?.fuentes.push(() => this.trabajosWA())
     wa.extrasChat.push((jid) => {
       const e = this.waEstado.get(jid)
       if (!e || (e.estado !== 'leyendo' && Date.now() - e.cuando > 10 * 60_000)) return undefined
       return { memoria: { estado: e.estado, propuestos: e.propuestos } }
     })
+  }
+
+  /** Para «Trabajando ahora» (trabajos.ts): la lectura para la memoria de lo traído de cada chat. */
+  trabajosWA(): Trabajo[] {
+    const wa = whatsappDe(this.s)
+    const out: Trabajo[] = []
+    for (const [jid, e] of this.waEstado) {
+      const c = wa?.store.chat(jid)
+      const nombre = c ? nombreVisible(c) : 'un chat'
+      const t: Trabajo = { id: `wa-memoria:${jid}`, tipo: 'memoria', titulo: `Leyendo lo de ${nombre} para la memoria`, estado: 'activo', abrir: 'memoria', cuando: e.cuando }
+      const prop = e.propuestos === 1 ? '1 propuesto' : `${e.propuestos} propuestos`
+      if (e.estado === 'leyendo') {
+        if (e.pausa === 'hora') {
+          t.estado = 'pausa'
+          const primera = Math.min(...this.lecturasWA)
+          if (Number.isFinite(primera)) t.sigue = (primera + 3600) * 1000
+          t.sub = prop
+        } else if (e.pausa === 'pendientes') {
+          t.estado = 'pausa'
+          t.sub = `${prop} · sigue cuando revises las que esperan`
+        } else t.sub = prop
+      } else if (e.estado === 'listo') {
+        t.estado = 'listo'
+        if (e.propuestos > 0) t.fin = `${e.propuestos === 1 ? '1 cosa' : `${e.propuestos} cosas`} de ${nombre} para aprobar`
+      } else t.estado = 'fallo'
+      out.push(t)
+    }
+    return out
   }
 
   /** Lee lo traído en un rato (o enseguida); si está ocupado, vuelve a probar. */
@@ -317,7 +347,11 @@ export class AprendizajesCharla {
       const hora = this.datos.ahora() - 3600
       this.lecturasWA = this.lecturasWA.filter((t) => t > hora)
       // con el tope por hora o muchas pendientes, se sigue en otra vuelta (queda «leyendo»)
-      if (this.lecturasWA.length >= LimitesAprendizajes.waPorHora || this.datos.pendientes(carpeta).length >= LimitesAprendizajes.maxPendientes) return propuestos
+      const porHora = this.lecturasWA.length >= LimitesAprendizajes.waPorHora
+      if (porHora || this.datos.pendientes(carpeta).length >= LimitesAprendizajes.maxPendientes) {
+        this.waEstado.set(c.jid, { estado: 'leyendo', propuestos, cuando: Date.now(), pausa: porHora ? 'hora' : 'pendientes' })
+        return propuestos
+      }
       const desde = this.datos.waLeidos(c.jid)
       const ms = wa.store.traidos(c.jid, desde, LimitesAprendizajes.waPorLectura)
       if (ms.length === 0) break
