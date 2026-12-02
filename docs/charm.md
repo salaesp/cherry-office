@@ -30,7 +30,7 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | Pedido | Qué hace |
 |---|---|
 | `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`secretaria` es `null` si nadie la atiende) |
-| `GET /api/charm/cara` | `{ancho, alto, bits}`: la cara de la secretaría en blanco y negro (66 × 66, filas de `ceil(ancho/8)` bytes, el bit más alto a la izquierda, 1 = negro, en hexadecimal). 404 si no hay secretaría |
+| `GET /api/charm/cara` | `{ancho, alto, bits}`: la cara de la secretaría en blanco y negro (22 × 22, filas de `ceil(ancho/8)` bytes, el bit más alto a la izquierda, 1 = negro, en hexadecimal). 404 si no hay secretaría |
 | `POST /api/charm/voz?sesion=<uuid>` con el WAV tal cual (`Content-Type: audio/wav`) | **La forma pensada para el ESP32** (nada que codificar ni armar). Audio WAV PCM 16 bits, 16 kHz, mono, de 0,3 a 60 s. `sesion`: el UUID de su charla. Responde `{texto, reply}`: lo que entendió y lo que contestó la secretaría |
 | `POST /api/charm/voz` `{wav, sesion}` | Lo mismo con JSON: `wav` en base64 |
 
@@ -43,9 +43,11 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 
 ## La cara
 La arma **la propia oficina**, sin navegador y sin subir nada: `backend/src/charm-cara.ts` corre el mismo código que dibuja a los personajes en la
-interfaz (`oficina/ui/pixel/`, que solo usa `fillStyle` y `fillRect`) y pasa el busto de 20 × 20 a blanco y negro: estira el contraste entre lo más
-oscuro y lo más claro (así un pelo rubio no se confunde con la piel), agranda ×3 con un tramado fino y le pone un contorno. Da exactamente los mismos puntos
-que el navegador (se comprobó con 9 apariencias). El charm la baja al arrancar; si cambiás la apariencia de la secretaría, la ve al reiniciarse.
+interfaz (`oficina/ui/pixel/`, que solo usa `fillStyle` y `fillRect`) y pasa el busto de 20 × 20 a **dos tonos, blanco y negro**: estira el contraste entre lo más oscuro y lo más claro del dibujo, pinta de negro lo que queda por debajo de la
+mitad (el pelo oscuro, la ropa oscura), marca con una línea negra donde termina el pelo claro (así la cara no se pierde con el pelo rubio: dos puntos
+claros pegados de color distinto se separan) y le pone un contorno. Sin grises ni tramados, para que se lea de lejos. El charm baja el dibujo de 22 × 22 al arrancar y lo
+agranda ×7; si cambiás la apariencia de la secretaría, la ve al reiniciarse. Cambiar cómo se ve la cara es un cambio solo de la oficina: el charm dibuja los puntos
+que le llegan, así que no hay que volver a cargarle el firmware.
 Hace falta que la oficina tenga la carpeta `oficina/ui/pixel` (en el Docker y en la versión web está; la app de escritorio no la usa).
 
 ## Probar sin la placa
