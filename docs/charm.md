@@ -1,6 +1,7 @@
 # El charm
 
 Un dispositivo de bolsillo para hablarle a la secretaría de la oficina: apretás, hablás, y la respuesta se lee en su pantalla.
+Botones y charlas: ver `firmware/charm/README.md` (BOOT graba y envía, PWR cancela o pasa de página, y cada charla nueva es otra conversación en la oficina).
 Hardware: **Waveshare ESP32-S3-ePaper-1.54** (ESP32-S3, pantalla e-paper de 200 × 200, micrófono y parlante con el códec ES8311,
 wifi 2,4 GHz y Bluetooth LE, botones BOOT y PWR, reloj RTC, sensor de temperatura y humedad, ranura microSD, y conector para batería
 de litio). Según el SKU trae táctil (FT6336) y batería. **Hay dos revisiones y sus ejemplos no son intercambiables:** la V1 tiene

@@ -1,6 +1,8 @@
 // El charm: le habla a la secretaría de la oficina (docs/charm.md). Waveshare ESP32-S3-ePaper-1.54 (V2).
-//   BOOT  → empieza a grabar; otra vez BOOT → termina y se lo manda a la oficina
-//   PWR   → pasa a la página siguiente de la respuesta
+//   En el menú:       BOOT → empieza a grabar · PWR → charla nueva (la siguiente pregunta no sigue la anterior)
+//   Grabando:         BOOT → termina y lo manda a la oficina · PWR → cancela y descarta la grabación
+//   Con la respuesta: BOOT → vuelve al menú · PWR → página siguiente
+//   Una charla sigue mientras no pasen 15 minutos sin hablar; al encender, siempre empieza una nueva.
 //   BOOT apretado 5 segundos al encender → borra la configuración (wifi, dirección y vínculo) y vuelve a pedirla
 // La primera vez (o sin configuración) abre su propio wifi «Charm-XXXX» con una página para cargar el wifi de la oficina, la
 // dirección de la oficina y el código de Ajustes › Dispositivos › Vincular el charm.
@@ -69,6 +71,13 @@ static void cargar() {
     cfg.sesion = uuidV4(r);
     prefs.putString("sesion", cfg.sesion.c_str());
   }
+}
+
+/* Una charla nueva con la secretaría: otro UUID de sesión (la oficina la ve como otra conversación). */
+static void nuevaCharla() {
+  uint8_t r[16]; esp_fill_random(r, sizeof r);
+  cfg.sesion = uuidV4(r);
+  prefs.putString("sesion", cfg.sesion.c_str());
 }
 
 // ---------------- pantalla ----------------
@@ -261,22 +270,36 @@ static std::vector<std::u32string> respuesta;         // la respuesta, ya en lí
 static std::vector<std::vector<std::u32string>> paginas;
 static size_t paginaActual = 0;
 static std::string secretaria;
+static bool enResultado = false;                     // se está viendo una respuesta (o un error): BOOT vuelve al menú
+static uint32_t ultimaActividad = 0;                 // cuándo terminó la última respuesta (millis)
+static const uint32_t CHARLA_VENCE_MS = 15UL * 60 * 1000;
+static const char* PIE_MENU = "BOOT: hablar - PWR: charla nueva";  // 32 columnas, justo
 
 static void mostrarPagina(size_t i) {
   paginaActual = i;
-  std::string pie = paginas.size() > 1 ? "pag " + std::to_string(i + 1) + "/" + std::to_string(paginas.size()) + " - PWR: siguiente" : "BOOT: hablar";
+  enResultado = true;
+  std::string pie = paginas.size() > 1 ? "pag " + std::to_string(i + 1) + "/" + std::to_string(paginas.size()) + " PWR: sigue BOOT: menu" : "BOOT: menu";
   pantalla(secretaria.empty() ? "Respuesta" : secretaria, paginas[i], pie);
 }
 
-static void reposo(const std::string& aviso = "") {
+/* El menú: la cara de la secretaría esperando (o un aviso en texto). */
+static void reposo(const std::string& aviso = "", const std::string& pie = PIE_MENU) {
+  enResultado = false;
   const std::string nombre = secretaria.empty() ? "Charm" : secretaria;
-  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale", "BOOT: hablar", ICONO_ESPERANDO);
-  else pantallaTexto(nombre, aviso, "BOOT: hablar", ICONO_ESPERANDO);
+  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale", pie, ICONO_ESPERANDO);
+  else pantallaTexto(nombre, aviso, pie, ICONO_ESPERANDO);
+}
+
+static void errorEnPantalla(const std::string& motivoTexto) {
+  paginas.clear();
+  enResultado = true;
+  pantallaTexto("Ups", motivoTexto, "BOOT: menu");
 }
 
 static void hablar() {
   while (botonBoot.abajo()) delay(10);  // soltar el botón con el que se empezó
-  pantallaTexto("Escuchando", "Hablá ahora.\n\nBOOT para\nterminar", "hasta 60 s", ICONO_GRABANDO);
+  if (ultimaActividad != 0 && millis() - ultimaActividad > CHARLA_VENCE_MS) nuevaCharla();   // pasó mucho: otra charla
+  pantallaTexto("Escuchando", "Hablá ahora.\n\nBOOT: enviar\nPWR: cancelar", "BOOT: enviar - PWR: cancelar", ICONO_GRABANDO);
   const size_t maxMuestras = (size_t)MAX_SEGUNDOS * FRECUENCIA;
   int16_t* mono = (int16_t*)(wav + 44);
   static int16_t estereo[TANDA_PARES * 2];
@@ -285,6 +308,11 @@ static void hablar() {
   while (n + TANDA_PARES <= maxMuestras) {
     audio_playback_read(estereo, sizeof estereo);     // bloquea 250 ms
     n += estereoAMono(estereo, TANDA_PARES, mono + n);
+    if (botonPwr.abajo()) {                            // cancelar: se descarta lo grabado y se vuelve al menú
+      while (botonPwr.abajo()) delay(10);
+      reposo();
+      return;
+    }
     if (botonBoot.abajo() && millis() - t0 > MIN_MS) break;
   }
   while (botonBoot.abajo()) delay(10);
@@ -298,10 +326,11 @@ static void hablar() {
     jsonTexto(r.cuerpo, "texto", entendido);
     Serial.printf("entendio: %s\n", entendido.c_str());
     if (reply.empty()) reply = "(sin respuesta)";
+    ultimaActividad = millis();
     paginas = paginar(decodificar(reply), COLS, LINEAS_CUERPO);
     mostrarPagina(0);
   } else {
-    pantallaTexto("Ups", motivo(r), "BOOT: probar de nuevo");
+    errorEnPantalla(motivo(r));
   }
 }
 
@@ -325,6 +354,7 @@ void setup() {
   if (botonBoot.abajo()) { prefs.clear(); pantallaTexto("Borrado", "Se borro la\nconfiguracion.\nSoltá BOOT", ""); while (botonBoot.abajo()) delay(20); ESP.restart(); }
 
   cargar();
+  nuevaCharla();   // al encender, siempre una charla nueva
   audio_bsp_init();
   audio_play_init();
   wav = (uint8_t*)heap_caps_malloc(44 + (size_t)MAX_SEGUNDOS * FRECUENCIA * 2, MALLOC_CAP_SPIRAM);
@@ -343,10 +373,19 @@ void setup() {
 
 void loop() {
   if (botonBoot.clic()) {
-    if (WiFi.status() != WL_CONNECTED && !conectarWifi(15000)) { pantallaTexto("Sin wifi", "No pude conectar.\nBOOT: reintentar", ""); return; }
-    hablar();
-  } else if (botonPwr.clic() && !paginas.empty()) {
-    if (paginas.size() > 1) mostrarPagina((paginaActual + 1) % paginas.size()); else reposo();
+    if (enResultado) {
+      reposo();                                        // con una respuesta en pantalla, BOOT vuelve al menú (no graba)
+    } else {
+      if (WiFi.status() != WL_CONNECTED && !conectarWifi(15000)) { pantallaTexto("Sin wifi", "No pude conectar.\nBOOT: reintentar", ""); return; }
+      hablar();
+    }
+  } else if (botonPwr.clic()) {
+    if (enResultado) {
+      if (paginas.size() > 1) mostrarPagina((paginaActual + 1) % paginas.size());
+    } else {
+      nuevaCharla();                                   // en el menú, PWR empieza una charla nueva
+      reposo("", "charla nueva - BOOT: hablar");
+    }
   }
   delay(20);
 }

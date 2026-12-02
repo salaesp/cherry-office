@@ -4,8 +4,18 @@ Escrito pero **sin probar en la placa**: la lógica (texto, páginas, JSON, WAV,
 **compila** con el paquete de placas real (esp32 3.3.0), pero eso no reemplaza cargarlo y ver qué hace. Protocolo y vinculación: `../../docs/charm.md`.
 
 ## Qué hace
-- **BOOT:** empieza a grabar (hasta 60 s); otra vez BOOT termina, lo manda a la oficina y muestra la respuesta de la secretaría.
-- **PWR:** página siguiente de la respuesta. **BOOT apretado 5 s al encender:** borra la configuración.
+Dos botones, según la pantalla:
+
+| Pantalla | BOOT | PWR |
+|---|---|---|
+| **Menú** (la cara esperando) | empieza a grabar | charla nueva |
+| **Grabando** | termina y lo manda a la oficina | **cancela** y descarta la grabación |
+| **Pensando** | (todavía no se puede cancelar: hay que esperar la respuesta) | |
+| **Respuesta** (o un error) | vuelve al menú | página siguiente |
+
+- **Charlas:** lo que le decís sigue en la misma charla con la secretaría mientras no pasen 15 minutos sin hablar. Al encender, o con PWR en el
+  menú, empieza una charla nueva (en la oficina aparece como otra conversación).
+- **BOOT apretado 5 s al encender:** borra la configuración.
 - Sin configuración abre el wifi `Charm-XXXX`; en `192.168.4.1` se carga el wifi de la oficina, su dirección y el código de
   Ajustes › Dispositivos › Vincular el charm.
 
