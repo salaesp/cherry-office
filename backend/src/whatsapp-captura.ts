@@ -12,8 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import makeWASocket, {
-  Browsers, BufferJSON, DisconnectReason, downloadMediaMessage, initAuthCreds, makeCacheableSignalKeyStore, proto,
-  type AuthenticationCreds, type AuthenticationState, type SignalDataTypeMap, type WASocket,
+  Browsers, BufferJSON, DisconnectReason, downloadMediaMessage, fetchLatestWaWebVersion, initAuthCreds, makeCacheableSignalKeyStore, proto,
+  type AuthenticationCreds, type AuthenticationState, type SignalDataTypeMap, type WAVersion, type WASocket,
 } from 'baileys'
 import {
   FiltroElegidos, cifrarBytes, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, seIgnora, segundos,
@@ -175,9 +175,33 @@ let sock: WASocket | undefined
 let saliendo = false
 let cerrandoSesion = false
 
+// MARK: - versión de WhatsApp Web
+// Baileys trae fija la versión de WhatsApp Web de cuando salió. WhatsApp la da de baja a los pocos meses y desde ahí corta
+// la conexión con «405 Connection Failure» antes de mandar el QR (y una sesión ya vinculada no vuelve a abrir). Por eso se
+// pregunta la vigente en cada conexión; la última que funcionó queda anotada por si web.whatsapp.com no responde.
+const VERSION = path.join(DIR, 'version.json')
+function versionAnotada(): WAVersion | undefined {
+  try { const v = JSON.parse(fs.readFileSync(VERSION, 'utf8')); return esVersion(v) ? v : undefined } catch { return undefined }
+}
+const esVersion = (v: unknown): v is WAVersion => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && n >= 0)
+async function versionVigente(): Promise<WAVersion | undefined> {
+  try {
+    const r = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) })
+    if (r.isLatest && esVersion(r.version)) {
+      try { fs.writeFileSync(VERSION, JSON.stringify(r.version), { mode: 0o600 }) } catch {}
+      return r.version
+    }
+    logger.warn(`no pude averiguar la versión de WhatsApp Web: ${(r as { error?: unknown }).error ?? 'sin dato'}`)
+  } catch (e) { logger.warn(`no pude averiguar la versión de WhatsApp Web: ${e}`) }
+  return versionAnotada()
+}
+
 async function conectar() {
   const { state, guardar } = estadoAuth()
+  const version = await versionVigente()
+  if (saliendo) return
   sock = makeWASocket({
+    ...(version ? { version } : {}),
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger as any) },
     logger: logger as any,
     browser: Browsers.macOS('Desktop'),
