@@ -26,7 +26,11 @@ export type Corrida = {
   actualizada: number
   terminada?: number
   vista: boolean
+  /** Qué la arrancó, si fue un evento (issue #43): el tipo y una línea («Pedido de presupuesto – Acme»). */
+  disparo?: Disparo
 }
+
+export type Disparo = { tipo: 'mail' | 'whatsapp' | 'url'; texto: string }
 
 export type PasoCorrida = {
   id: number
@@ -126,6 +130,7 @@ export function corridaJSON(c: Corrida): Obj {
     flujoNombre: d.nombre === '' ? c.flujo : d.nombre, total: d.pasos.length,
     pasoNombre: actual?.nombre ?? '', quien: actual?.quien ?? '',
     terminada: c.terminada === undefined ? null : iso(c.terminada),
+    disparo: c.disparo ?? null,
   }
 }
 
@@ -137,7 +142,7 @@ export function pasoJSON(p: PasoCorrida): Obj {
   }
 }
 
-const colsCorrida = 'id,oficina,flujo,nombre,contexto,definicion,paso,estado,creada,actualizada,terminada,vista'
+const colsCorrida = 'id,oficina,flujo,nombre,contexto,definicion,paso,estado,creada,actualizada,terminada,vista,disparo'
 const colsPaso = 'id,corrida,paso,intento,quien,estado,ejecucion,entrega,inicio,despues,fin,costo,nota,resultado,eleccion'
 const nulo = (v: SQLValor | undefined) => v === null || v === undefined
 
@@ -148,6 +153,12 @@ function deFilaCorrida(f: Fila, p = ''): Corrida {
     creada: num(f[p + 'creada']), actualizada: num(f[p + 'actualizada']), vista: num(f[p + 'vista']) !== 0,
   }
   if (!nulo(f[p + 'terminada'])) c.terminada = num(f[p + 'terminada'])
+  if (!nulo(f[p + 'disparo'])) {
+    try {
+      const d: unknown = JSON.parse(txt(f[p + 'disparo']))
+      if (esObjeto(d) && (d.tipo === 'mail' || d.tipo === 'whatsapp' || d.tipo === 'url') && typeof d.texto === 'string') c.disparo = { tipo: d.tipo, texto: d.texto }
+    } catch {}
+  }
   return c
 }
 
@@ -210,6 +221,55 @@ export class CorridasStore {
     const cols = this.db.query('PRAGMA table_info(corrida_pasos)').map((f) => txt(f.name))
     if (!cols.includes('resultado')) this.db.exec('ALTER TABLE corrida_pasos ADD COLUMN resultado TEXT')
     if (!cols.includes('eleccion')) this.db.exec('ALTER TABLE corrida_pasos ADD COLUMN eleccion TEXT')
+    const colsC = this.db.query('PRAGMA table_info(corridas)').map((f) => txt(f.name))
+    if (!colsC.includes('disparo')) this.db.exec('ALTER TABLE corridas ADD COLUMN disparo TEXT')
+    // lo que llegó por eventos (issue #43): para no arrancar dos veces con lo mismo, contar cuántas van por hora y el
+    // cursor de cada chat de WhatsApp (`clave` = 'cursor')
+    this.db.exec(`
+    CREATE TABLE IF NOT EXISTS flujo_eventos (
+        oficina TEXT NOT NULL,
+        flujo TEXT NOT NULL,
+        clave TEXT NOT NULL,
+        ts REAL NOT NULL,
+        corrida INTEGER,
+        valor TEXT
+    );
+    CREATE INDEX IF NOT EXISTS flujo_eventos_f ON flujo_eventos(oficina, flujo, clave);
+    `)
+  }
+
+  // MARK: eventos que arrancan flujos
+
+  /** Si ya llegó ese mismo evento (por su clave) después de `desde`. */
+  eventoVisto(oficina: string, flujo: string, clave: string, desde: number): boolean {
+    return this.db.query('SELECT 1 FROM flujo_eventos WHERE oficina=? AND flujo=? AND clave=? AND ts>=? LIMIT 1', [oficina, flujo, clave, desde]).length > 0
+  }
+
+  /** Cuántas corridas arrancó un evento de ese flujo desde `desde`. */
+  eventosArrancados(oficina: string, flujo: string, desde: number): number {
+    return num(this.db.query("SELECT COUNT(*) AS n FROM flujo_eventos WHERE oficina=? AND flujo=? AND ts>=? AND corrida IS NOT NULL AND clave<>'cursor'", [oficina, flujo, desde])[0]?.n ?? 0)
+  }
+
+  anotarEvento(oficina: string, flujo: string, clave: string, corrida?: number) {
+    this.db.run('INSERT INTO flujo_eventos(oficina,flujo,clave,ts,corrida) VALUES(?,?,?,?,?)', [oficina, flujo, clave, Date.now() / 1000, corrida ?? null])
+    // lo de más de 30 días ya no hace falta (salvo los cursores)
+    this.db.run("DELETE FROM flujo_eventos WHERE ts<? AND clave<>'cursor'", [Date.now() / 1000 - 30 * 86400])
+  }
+
+  cursorEvento(oficina: string, flujo: string, chat: string): number | undefined {
+    const f = this.db.query("SELECT valor FROM flujo_eventos WHERE oficina=? AND flujo=? AND clave='cursor' AND corrida IS NULL AND valor LIKE ? LIMIT 1", [oficina, flujo, chat + ' %'])[0]
+    if (!f) return undefined
+    const n = Number(txt(f.valor).split(' ').pop())
+    return Number.isFinite(n) ? n : undefined
+  }
+
+  ponerCursorEvento(oficina: string, flujo: string, chat: string, fila: number) {
+    this.db.run("DELETE FROM flujo_eventos WHERE oficina=? AND flujo=? AND clave='cursor'", [oficina, flujo])
+    this.db.run("INSERT INTO flujo_eventos(oficina,flujo,clave,ts,valor) VALUES(?,?,'cursor',?,?)", [oficina, flujo, Date.now() / 1000, `${chat} ${fila}`])
+  }
+
+  ponerDisparo(oficina: string, id: number, d: Disparo) {
+    try { this.db.run('UPDATE corridas SET disparo=? WHERE oficina=? AND id=?', [JSON.stringify(d), oficina, id]) } catch {}
   }
 
   // MARK: corridas

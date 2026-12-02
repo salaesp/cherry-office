@@ -103,7 +103,7 @@ App.Flujos = (function () {
     var mas = [];
     if (activo) mas.push({ texto: 'Correr…', icono: 'enviar', soloAngosto: true, accion: function () { nuevaCorrida(f.id); } });
     mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { editor(f.id); } });
-    return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, sub: n + (n === 1 ? ' paso' : ' pasos'), title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
+    return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, sub: n + (n === 1 ? ' paso' : ' pasos') + (f.eventoInfo ? ' · ' + f.eventoInfo.texto : ''), title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
       alTocar: function () { editor(f.id); }, estado: activo ? null : App.estado('en_pausa'),
       principal: activo ? h('button.btn.chico.solo-ancho', { onclick: function () { nuevaCorrida(f.id); } }, App.icono('enviar'), 'Correr') : null,
       mas: mas, notaMas: f.descripcion || null });
@@ -113,9 +113,14 @@ App.Flujos = (function () {
   function fila(c) {
     var cerrada = estaCerrada(c);
     var paso = cerrada ? (c.estado === 'terminada' ? 'Completo' : c.estado === 'cortada' ? 'Hasta «' + (c.pasoNombre || 'paso ' + ((c.paso | 0) + 1)) + '»' : 'Cancelada') : (c.pasoNombre || 'Paso ' + ((c.paso | 0) + 1)) + (c.total ? ' (' + ((c.paso | 0) + 1) + ' de ' + c.total + ')' : '');
-    var sub = (c.flujoNombre || c.flujo) + ' · ' + paso + (cerrada || !c.quien ? '' : ' · ' + (nombreQuien(c.quien) || 'Sin asignar')) + ' · ' + App.hace(c.actualizada);
+    var sub = (c.flujoNombre || c.flujo) + (c.disparo ? ' · ' + textoDisparo(c.disparo) : '') + ' · ' + paso + (cerrada || !c.quien ? '' : ' · ' + (nombreQuien(c.quien) || 'Sin asignar')) + ' · ' + App.hace(c.actualizada);
     return App.fila({ marca: cerrada ? 'flujo' : marca(c.quien, 64), titulo: c.nombre, sub: sub, title: sub,
       estado: insigniaCorrida(c.estado), alTocar: function () { verCorrida(c.id); } });
+  }
+
+  /* una corrida que arrancó sola (#43): por qué */
+  function textoDisparo(d) {
+    return d.tipo === 'mail' ? 'arrancó por un mail' : d.tipo === 'whatsapp' ? 'arrancó por WhatsApp' : 'arrancó por un aviso';
   }
 
   /* ---------------- panel: detalle de una corrida ---------------- */
@@ -173,7 +178,7 @@ App.Flujos = (function () {
     var abiertaC = !estaCerrada(c);
     var cuerpo = h('div.cuerpo-panel.flu-detalle');
     var mas = abiertaC ? [{ texto: 'Cancelar la corrida…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } }] : null;
-    var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + ' · ' + App.hace(c.creada), estado: insigniaCorrida(c.estado),
+    var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + ' · ' + (c.disparo ? textoDisparo(c.disparo) + ' ' : '') + App.hace(c.creada), estado: insigniaCorrida(c.estado),
       volver: volverTrabajo(), mas: mas });
     var pie = abiertaC && pasos.length ? h('div.der-pie', App.acciones([h('button.btn', { onclick: function () { volverAPaso(c, pasos); } }, 'Volver a un paso…')], null)) : null;
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo), pie);
@@ -478,7 +483,7 @@ App.Flujos = (function () {
     }
 
     function vacioEd() {
-      return { id: null, nombre: '', descripcion: '', activo: true, siguiente: '', disparadores: [], datos: [], cierreAbierto: false, pasos: [pasoNuevo()] };
+      return { id: null, nombre: '', descripcion: '', activo: true, siguiente: '', disparadores: [], datos: [], cierreAbierto: false, pasos: [pasoNuevo()], evento: null, eventoInfo: null };
     }
     function pasoNuevo() {
       return { id: null, nombre: '', quien: '', consigna: '', recibe: '', entrega: '', aprobacion: false, plazoDias: '', esperaDias: '', recibeDe: [], recibeNada: false, abierto: true };
@@ -496,7 +501,7 @@ App.Flujos = (function () {
         /* cómo se nombra en una charla y qué necesita para arrancar: chips; un dato obligatorio lleva «*» al final */
         disparadores: (f.disparadores || []).slice(),
         datos: (f.datos || []).map(function (d) { return d.nombre + (d.obligatorio ? '*' : ''); }),
-        pasos: pasosDesde(f) };
+        pasos: pasosDesde(f), evento: f.evento ? JSON.parse(JSON.stringify(f.evento)) : null, eventoInfo: f.eventoInfo || null };
     }
     function pasosDesde(f) {
       return (f.pasos || []).map(function (p) {
@@ -591,6 +596,8 @@ App.Flujos = (function () {
       formulario.appendChild(App.seccion('Pasos', [
         ed.propuesto ? App.avisoCaja('info', 'Pasos propuestos desde la descripción. Revisalos y tocá uno para cambiarlo.', { icono: 'chispa' }) : null,
         App.caja(filas, 'flu-pasos-ed')], { ayuda: 'Tocá un paso para ver o cambiar sus detalles.' }));
+
+      formulario.appendChild(seccionEvento());
 
       /* 3. lo secundario, en cajas agrupadas: nombre, cómo lo pedís, qué necesita y (si ya está guardado) si está activo */
       var nombre = h('input.campo.gf-campo', { value: ed.nombre, maxlength: 80, placeholder: 'Producción de una clase', 'aria-label': 'Nombre del flujo',
@@ -894,6 +901,72 @@ App.Flujos = (function () {
       sucio = true; pintar();
     }
 
+    /* «Cuándo arranca» (#43): a mano, o solo cuando llega un mail, un mensaje en un chat de WhatsApp o un aviso de otro
+       sistema a una dirección propia del flujo. El token de la dirección lo pone el servidor al guardar. */
+    var chatsWA = null;
+    function seccionEvento() {
+      var e = ed.evento, tipo = e ? e.tipo : '';
+      var caja = h('div.flu-evento');
+      var seg = App.elegir({ forma: 'segmento', etiqueta: 'Cuándo arranca', valor: tipo, ancho: true,
+        opciones: [{ valor: '', titulo: 'A mano' }, { valor: 'mail', titulo: 'Mail' }, { valor: 'whatsapp', titulo: 'WhatsApp' }, { valor: 'url', titulo: 'Otro sistema' }],
+        alCambiar: function (v) {
+          var tope = ed.evento && ed.evento.maxPorHora;
+          ed.evento = !v ? null : v === 'mail' ? { tipo: 'mail', de: '', asunto: '' } : v === 'whatsapp' ? { tipo: 'whatsapp', chat: '', contiene: '' } : { tipo: 'url' };
+          if (ed.evento && tope) ed.evento.maxPorHora = tope;
+          ed.eventoInfo = null; sucio = true;
+          var nueva = seccionEvento(); seccion.replaceWith(nueva);
+        } });
+      var campo = function (clave, ph, largo, etq) {
+        var i = h('input.campo.gf-campo', { value: e[clave] || '', maxlength: largo || 120, placeholder: ph, 'aria-label': etq,
+          oninput: function () { e[clave] = i.value; sucio = true; } });
+        return i;
+      };
+      var filas = [];
+      if (tipo === 'mail') {
+        filas.push(['De', campo('de', 'ana@acme.com o @acme.com', 120, 'De quién'), { opcional: true }]);
+        filas.push(['Asunto con', campo('asunto', 'presupuesto', 120, 'Qué dice el asunto'), { opcional: true }]);
+      } else if (tipo === 'whatsapp') {
+        var sel = h('select.campo.gf-campo', { 'aria-label': 'Chat', onchange: function () { e.chat = sel.value; sucio = true; } }, h('option', { value: '' }, 'Trayendo los chats…'));
+        var llenar = function () {
+          sel.innerHTML = '';
+          var lista = (chatsWA || []).slice();
+          if (e.chat && !lista.some(function (c) { return c.jid === e.chat; })) lista.unshift({ jid: e.chat, nombre: (ed.eventoInfo && ed.eventoInfo.chatNombre) || e.chat });
+          sel.appendChild(h('option', { value: '' }, lista.length ? 'Elegí un chat' : 'No hay chats elegidos en Ajustes › WhatsApp'));
+          lista.forEach(function (c) { sel.appendChild(h('option', { value: c.jid, selected: c.jid === e.chat }, c.nombre || c.jid)); });
+        };
+        if (chatsWA) llenar();
+        else api().get('/api/whatsapp').then(function (r) { chatsWA = (r.chats || []).filter(function (c) { return c.elegido; }); llenar(); })
+          .catch(function () { chatsWA = []; llenar(); });
+        filas.push(['Chat', sel]);
+        filas.push(['Si dice', campo('contiene', 'pedido', 120, 'Palabra que tiene que aparecer'), { opcional: true }]);
+      } else if (tipo === 'url') {
+        var dir = e.token ? location.origin + '/api/eventos/' + e.token : null;
+        var local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+        filas.push(['Dirección', dir
+          ? h('div.flu-dir', h('code', dir), h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.copiarTexto(dir); App.aviso('Dirección copiada.'); } }, App.icono('copiar'), 'Copiar'))
+          : h('div.ayuda', 'Se crea al guardar.'), { ancho: true }]);
+        if (dir) filas.push(['', h('div.flu-dir-pie', local ? h('div.ayuda', 'Solo anda en esta compu. Para que llegue otro sistema, publicá la oficina (Tailscale o Docker).') : h('span'),
+          h('button.btn.chico.fantasma', { type: 'button', onclick: function () {
+            App.confirmar('¿Cambiar la dirección?', 'La de ahora deja de andar cuando guardes. Vas a tener que pasarle la nueva al otro sistema.', 'Cambiar').then(function (si) {
+              if (!si) return;
+              delete e.token; sucio = true; var nueva = seccionEvento(); seccion.replaceWith(nueva);
+            });
+          } }, 'Cambiar')), { ancho: true }]);
+      }
+      if (tipo) {
+        var tope = h('input.campo.gf-campo.flu-tope', { type: 'number', min: 1, max: 30, value: e.maxPorHora || '', placeholder: '5', 'aria-label': 'Hasta cuántas por hora',
+          oninput: function () { if (tope.value === '') delete e.maxPorHora; else e.maxPorHora = +tope.value; sucio = true; } });
+        filas.push(['Por hora, hasta', tope, { opcional: true }]);
+      }
+      var ayudas = { '': 'Lo arrancás vos, o un agente cuando se lo pedís.', mail: 'La secretaría lo arranca cuando ve un mail así (de quién, con qué asunto, o las dos).',
+        whatsapp: 'Arranca con los mensajes de otros cuando el chat queda quieto un par de minutos.',
+        url: 'Otro sistema (un formulario, una tienda) avisa mandando un POST a esta dirección. Lo que manda le llega a la corrida como datos, no como órdenes.' };
+      App.add(caja, seg, h('div.ayuda', ayudas[tipo]), filas.length ? App.grupoForm(filas) : null,
+        ed.eventoInfo && ed.eventoInfo.problema ? App.avisoCaja('aviso', ed.eventoInfo.problema) : null);
+      var seccion = App.seccion('Cuándo arranca', caja);
+      return seccion;
+    }
+
     /* arma el cuerpo a enviar: ids de los pasos nuevos, recibeDe solo hacia pasos anteriores */
     function payload() {
       var pasos = [];
@@ -943,6 +1016,20 @@ App.Flujos = (function () {
       cuerpo.descripcion = ed.descripcion.trim();
       cuerpo.siguiente = ed.siguiente || null;
       cuerpo.disparadores = ed.disparadores.slice();
+      if (ed.evento) {
+        var ev = { tipo: ed.evento.tipo };
+        if (ev.tipo === 'mail') {
+          if (String(ed.evento.de || '').trim()) ev.de = ed.evento.de.trim();
+          if (String(ed.evento.asunto || '').trim()) ev.asunto = ed.evento.asunto.trim();
+          if (!ev.de && !ev.asunto) throw new Error('Contá de quién o con qué asunto llega el mail que arranca el flujo.');
+        } else if (ev.tipo === 'whatsapp') {
+          if (!ed.evento.chat) throw new Error('Elegí el chat de WhatsApp que arranca el flujo.');
+          ev.chat = ed.evento.chat;
+          if (String(ed.evento.contiene || '').trim()) ev.contiene = ed.evento.contiene.trim();
+        } else if (ed.evento.token) ev.token = ed.evento.token;
+        if (ed.evento.maxPorHora) ev.maxPorHora = ed.evento.maxPorHora;
+        cuerpo.evento = ev;
+      } else if (ed.id) cuerpo.evento = null;
       cuerpo.datos = ed.datos.slice();   // «cliente*» = obligatorio (el servidor lo entiende así)
       if (!ed.id && ed.origen) cuerpo.origen = ed.origen;   // un flujo nuevo armado desde una reunión o desde esperas recuerda de dónde salió
       return cuerpo;

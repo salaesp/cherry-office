@@ -242,7 +242,7 @@ App.Trabajo = (function () {
   function filaFlujo(f, abiertas, compacta) {
     var n = (f.pasos || []).length, activo = f.activo !== false;
     return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, clase: 'trab-flujo',
-      sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : ''),
+      sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.eventoInfo ? ' · ' + f.eventoInfo.texto : ''),
       title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
       alTocar: function () { App.Flujos.editor(f.id); },
       estado: activo ? null : App.estado('en_pausa'),

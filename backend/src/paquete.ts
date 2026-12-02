@@ -390,6 +390,8 @@ export class PaqueteRouter implements SubRouter {
       if (of.secretaria && Array.isArray(of.secretaria.fuentes)) {
         of.secretaria = { ...of.secretaria, fuentes: (of.secretaria.fuentes as unknown[]).map((f) => (typeof f === 'object' && f !== null ? { ...(f as Record<string, unknown>), chats: undefined } : f)) }
       }
+      // un flujo que arranca con un chat de WhatsApp (un número) o con su dirección secreta viaja sin eso (el mail sí: son palabras)
+      if (of.flujos) of.flujos = of.flujos.map((f) => (f.evento && f.evento.tipo !== 'mail' ? { ...f, evento: undefined } : f))
       OficinaStore.escribir(of, raiz)
       escribirTexto(catalogoMD(subidos, of), path.join(raiz, 'conocimiento', 'archivos.md'))
 

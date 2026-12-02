@@ -1,6 +1,7 @@
 // Modelo de flujos y reglas de `oficina.json` (ModeloFlujos.swift: PasoFlujo, FlujoDef, Regla, LecturaAPI, ValidarFlujos,
 // ValidarReglas). Todas las claves son opcionales menos las obligatorias de cada tipo: una oficina vieja abre igual.
 // Lo reutilizan el motor, las rutas de flujos, el Creador y Gobierno.
+import crypto from 'node:crypto'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import type { Oficina } from './oficina.js'
@@ -45,7 +46,20 @@ export type FlujoDef = {
   disparadores?: string[]
   /** Lo que necesita para arrancar (`obligatorio`: sin eso no arranca y el agente lo tiene que preguntar). */
   datos?: DatoFlujo[]
+  /** Lo que lo arranca solo cuando pasa algo (issue #43): llega un mail, un mensaje en un chat de WhatsApp o un aviso de
+   *  otro sistema a su dirección. Lo que llegó es el contexto de la corrida (texto de terceros). Ver flujos-eventos.ts. */
+  evento?: EventoFlujo
 }
+
+/** `mail`: lo vigila la secretaría en sus revisiones de mails (`de` y/o `asunto`, en palabras). `whatsapp`: los mensajes
+ *  nuevos de otros en el chat `chat` (uno elegido en Ajustes › WhatsApp), opcionalmente solo los que dicen `contiene`.
+ *  `url`: un POST a /api/eventos/<token>. `maxPorHora`: cuántas corridas puede arrancar en una hora (5 si no se dice). */
+export type EventoFlujo =
+  | { tipo: 'mail'; de?: string; asunto?: string; maxPorHora?: number }
+  | { tipo: 'whatsapp'; chat: string; contiene?: string; maxPorHora?: number }
+  | { tipo: 'url'; token: string; maxPorHora?: number }
+
+export const nuevoTokenEvento = () => crypto.randomBytes(16).toString('hex')
 
 export type DatoFlujo = { nombre: string; obligatorio?: boolean }
 
@@ -99,7 +113,17 @@ export function decodificarFlujo(v: unknown): FlujoDef {
     activo: o.activo === undefined || o.activo === null ? true : typeof o.activo === 'boolean' ? o.activo : falla(),
     creado: optStr(o.creado), origen: optStr(o.origen), siguiente: optStr(o.siguiente),
     disparadores: optStrs(o.disparadores), datos: o.datos === undefined || o.datos === null ? undefined : Array.isArray(o.datos) ? o.datos.map(decodificarDato) : falla(),
+    evento: o.evento === undefined || o.evento === null ? undefined : decodificarEvento(o.evento),
   })
+}
+
+function decodificarEvento(v: unknown): EventoFlujo {
+  const o = obj(v)
+  const maxPorHora = optInt(o.maxPorHora)
+  if (o.tipo === 'mail') return sinUndefined({ tipo: 'mail' as const, de: optStr(o.de), asunto: optStr(o.asunto), maxPorHora })
+  if (o.tipo === 'whatsapp') return sinUndefined({ tipo: 'whatsapp' as const, chat: str(o.chat), contiene: optStr(o.contiene), maxPorHora })
+  if (o.tipo === 'url') return sinUndefined({ tipo: 'url' as const, token: str(o.token), maxPorHora })
+  return falla()
 }
 
 function decodificarRespuesta(v: unknown): RespuestaCondicion {
@@ -238,9 +262,22 @@ export function flujoDesde(d: Obj, idsUsados: Set<string>): FlujoDef {
     siguiente: LecturaAPI.texto(d.siguiente, 'siguiente', 41),
     disparadores: listaVacia(LecturaAPI.lista(d.disparadores, 'disparadores')),
     datos: listaVacia(datosDesde(d.datos)),
+    evento: eventoDesde(d.evento),
   })
   ValidarFlujos.validarFlujo(f)
   return f
+}
+
+/** `evento` desde la API (`null` o ausente = no tiene). Una dirección (`url`) sin `token` estrena uno. */
+function eventoDesde(v: unknown): EventoFlujo | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!esObjeto(v)) throw new ErrorAPI(400, '«evento» tiene que ser un objeto.')
+  const max = LecturaAPI.entero(v.maxPorHora, 'maxPorHora')
+  const t = (x: unknown, campo: string, n: number) => LecturaAPI.texto(x, campo, n)
+  if (v.tipo === 'mail') return sinUndefined({ tipo: 'mail' as const, de: t(v.de, 'de', ValidarFlujos.maxFiltro), asunto: t(v.asunto, 'asunto', ValidarFlujos.maxFiltro), maxPorHora: max })
+  if (v.tipo === 'whatsapp') return sinUndefined({ tipo: 'whatsapp' as const, chat: LecturaAPI.texto(v.chat, 'chat', 120, true)!, contiene: t(v.contiene, 'contiene', ValidarFlujos.maxFiltro), maxPorHora: max })
+  if (v.tipo === 'url') return sinUndefined({ tipo: 'url' as const, token: LecturaAPI.texto(v.token, 'token', 64) ?? nuevoTokenEvento(), maxPorHora: max })
+  throw new ErrorAPI(400, '«evento.tipo» tiene que ser "mail", "whatsapp" o "url".')
 }
 
 const listaVacia = <T>(l: T[] | undefined): T[] | undefined => (l === undefined || l.length === 0 ? undefined : l)
@@ -292,6 +329,11 @@ export const ValidarFlujos = {
   maxRespuestas: 4,
   maxRespuesta: 40,
   maxAviso: 200,
+  /** Un filtro de un evento (de quién, qué asunto, qué dice). */
+  maxFiltro: 120,
+  /** Corridas que puede arrancar un evento por hora: por defecto y tope. */
+  porHoraEvento: 5,
+  maxPorHoraEvento: 30,
 
   /** Un flujo suelto: topes, ids slug únicos, `quien` bien formado y `recibeDe` solo hacia pasos anteriores.
    *  Que el agente de un paso no exista NO es error: la oficina tiene que seguir abriendo después de despedir a alguien. */
@@ -341,6 +383,22 @@ export const ValidarFlujos = {
       anteriores.add(p.id)
     }
     this.validarRamas(f)
+    if (f.evento) this.validarEvento(f, f.evento)
+  },
+
+  validarEvento(f: FlujoDef, e: EventoFlujo) {
+    const d = `El flujo ${f.id}`
+    if (e.maxPorHora !== undefined && !(e.maxPorHora >= 1 && e.maxPorHora <= this.maxPorHoraEvento)) throw new ErrorAPI(400, `«maxPorHora» de ${d} tiene que estar entre 1 y ${this.maxPorHoraEvento}.`)
+    const corto = (x: string | undefined, campo: string) => {
+      if (x !== undefined && (x.trim() === '' || largo(x) > this.maxFiltro)) throw new ErrorAPI(400, `«${campo}» de ${d} tiene que tener entre 1 y ${this.maxFiltro} caracteres.`)
+    }
+    if (e.tipo === 'mail') {
+      corto(e.de, 'de'); corto(e.asunto, 'asunto')
+      if (e.de === undefined && e.asunto === undefined) throw new ErrorAPI(400, `${d} arranca con un mail: decí de quién o qué asunto (si no, arrancaría con cada mail).`)
+    } else if (e.tipo === 'whatsapp') {
+      corto(e.contiene, 'contiene')
+      if (!/^[^\s]{3,120}$/.test(e.chat)) throw new ErrorAPI(400, `${d} arranca con un chat de WhatsApp que no es válido.`)
+    } else if (!/^[a-f0-9]{32}$/.test(e.token)) throw new ErrorAPI(400, `La dirección de ${d} no es válida.`)
   },
 
   /** Lo propio de una condición: sin aprobación ni plazos, y de 2 a 4 respuestas distintas, cada una con un paso posterior

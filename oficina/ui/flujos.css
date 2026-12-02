@@ -117,3 +117,12 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
   .flu-resp-flecha { display: none; }
   .flu-resp-ir { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* «Cuándo arranca» (#43) */
+.flu-evento { display: flex; flex-direction: column; gap: 10px; }
+.flu-evento > .ayuda { margin: 0; }
+.flu-dir { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.flu-dir code { flex: 1; min-width: 0; word-break: break-all; font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--fondo-2, rgba(127,127,127,.1)); }
+.flu-tope { max-width: 90px; }
+.flu-dir-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.flu-dir-pie .ayuda { margin: 0; text-align: left; }
