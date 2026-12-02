@@ -17,7 +17,7 @@ App.Tareas = (function () {
 
   /* ---------------- clasificación ---------------- */
   function grupo(t) {
-    var activa = t.activa !== false, unica = t.tipo === 'unica';
+    var activa = t.activa !== false, unica = t.tipo === 'unica' || t.tipo === 'espera';
     if (t.corriendo) return 'corriendo';
     if (t.ultima && t.ultima.estado === 'esperando_permiso') return 'permiso';
     if (unica && t.hecha) return 'hechas';
@@ -57,9 +57,21 @@ App.Tareas = (function () {
     if (ia.esfuerzo) p.push(App.tituloEsfuerzo(ia.esfuerzo));
     return p.length ? ' · ' + p.join(' · ') : '';
   }
-  function cadencia(t) { return t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + App.hora(t.hora); }
+  /* la que espera: «Espera: <qué>» (lo que la distingue) */
+  function esperaTxt(t) { return t.espera ? t.espera.que : ''; }
+  function vigiaTxt(t) {
+    var e = t.espera || {}, ag = App.agente(t.agente);
+    return 'la vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, ag ? ag.nombre : null) + ' · hasta el ' + App.textoDiaCorto(e.hasta);
+  }
+  function cadencia(t) { return t.tipo === 'espera' ? 'cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + App.hora(t.hora); }
 
   function detalle(t, g) {
+    if (t.tipo === 'espera' && (g === 'proximas' || g === 'pausa')) {
+      var e = t.espera || {};
+      if (e.vencio) return 'Dejó de esperar el ' + App.textoDiaCorto(e.hasta) + ': no pasó';
+      if (e.ocurrio && !t.hecha) return 'Ya pasó: arranca en cuanto se pueda';
+      return (g === 'pausa' ? 'En pausa · ' : 'Esperando · ') + vigiaTxt(t);
+    }
     switch (g) {
       case 'corriendo': return 'Trabajando en esto ahora';
       case 'permiso': return 'Frenó: necesita tu permiso para seguir';
@@ -122,7 +134,15 @@ App.Tareas = (function () {
       if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     }).catch(function (e) { App.fallo(e); if (boton) boton.disabled = false; });
   }
-  function textoCorrer(t, g) { return g === 'hechas' ? 'Hacer de nuevo' : (t.tipo === 'unica' ? 'Hacer ahora' : 'Correr ahora'); }
+  function textoCorrer(t, g) { return g === 'hechas' ? 'Hacer de nuevo' : t.tipo === 'espera' ? 'Hacer sin esperar' : (t.tipo === 'unica' ? 'Hacer ahora' : 'Correr ahora'); }
+  /* «¿Ya pasó?»: una revisión del agente ya, sin esperar a la próxima (solo mientras espera) */
+  function revisarYa(t, alCambiar) {
+    api().post('/api/tareas/' + encodeURIComponent(t.id) + '/revisar').then(function () {
+      App.aviso('Se fija si ya pasó. Si pasó, la tarea arranca sola.');
+      if (alCambiar) setTimeout(alCambiar, 300);
+    }).catch(App.fallo);
+  }
+  function esperando(t) { var e = t.espera || {}; return t.tipo === 'espera' && t.activa !== false && !t.hecha && !e.ocurrio && !e.vencio; }
   /* lo que se puede hacer con una tarea (el «⋯» de su fila y lo que se abre al tocarla en la agenda).
      `conCorrer`: suma «Correr ahora» arriba de todo; 'angosto': solo en el celular (en la compu la fila ya lo tiene como botón) */
   function acciones(t, g, alCambiar, conCorrer) {
@@ -130,6 +150,7 @@ App.Tareas = (function () {
     var ag = App.agente(t.agente), activa = t.activa !== false;
     var mas = [];
     if (conCorrer && g !== 'corriendo' && g !== 'permiso') mas.push({ texto: textoCorrer(t, g), icono: 'enviar', soloAngosto: conCorrer === 'angosto', accion: function () { correr(t, alCambiar); } });
+    if (ag && esperando(t) && !t.revisando && g !== 'corriendo') mas.push({ texto: '¿Ya pasó? Revisar ahora', icono: 'buscar', nota: t.revision ? 'última: ' + App.hace(t.revision.inicio) : '', accion: function () { revisarYa(t, alCambiar); } });
     if (g === 'corriendo' && ag) mas.push({ texto: 'Mirar en vivo', icono: 'charla', accion: function () { App.Agente.verCorriendo(t.id); } });
     if (conCorrer && g === 'permiso' && ag) mas.push({ texto: 'Revisar el permiso', icono: 'escudo', accion: function () { abrirFicha(t); } });
     /* sus charlas: la de la última corrida y todas las corridas (la hoja de la tarea) */
@@ -162,9 +183,15 @@ App.Tareas = (function () {
       case 'permiso': return 'frenó: necesita tu permiso';
       case 'error': return 'falló' + (t.ultima && t.ultima.inicio ? ' ' + App.hace(t.ultima.inicio) : '');
       case 'hechas': return 'hecha' + (t.hecha ? ' ' + App.hace(t.hecha) : '');
-      case 'pausa': return '';
+      case 'pausa': return t.tipo === 'espera' && t.espera && t.espera.vencio ? 'dejó de esperar' : '';
       case 'corriendo': return t.proxima && t.tipo !== 'unica' ? 'después, ' + cuando(t.proxima) : '';
       default:
+        if (t.tipo === 'espera') {
+          var e = t.espera || {};
+          if (e.vencio) return 'dejó de esperar';
+          if (e.ocurrio) return 'ya pasó: arranca enseguida';
+          return t.revisando ? 'se fija si ya pasó' : 'espera: ' + esperaTxt(t);
+        }
         if (t.proxima) return cuando(t.proxima);
         return t.tipo === 'unica' ? 'ya es la hora: se hace en cuanto se pueda' : 'sin próxima corrida';
     }
@@ -182,14 +209,15 @@ App.Tareas = (function () {
       else if (g !== 'permiso') { principal = h('button.btn.chico' + (op.relleno ? '.primario' : ''), { onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g)); correrEnMas = false; }
     } else {
       estado = insigniaEstado(g);
-      if (!estado && !op.compacta && g === 'proximas') {
-        principal = h('button.btn.chico.solo-ancho', { title: t.tipo === 'unica' ? 'Hacerla ahora' : 'Correrla ahora, fuera de horario', onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g));
+      /* la que espera no lleva «Hacer sin esperar» a la vista (queda en «⋯»): lo normal es dejarla esperar */
+      if (!estado && !op.compacta && g === 'proximas' && t.tipo !== 'espera') {
+        principal = h('button.btn.chico.solo-ancho', { title: t.tipo === 'espera' ? 'Hacerla ahora, sin esperar' : t.tipo === 'unica' ? 'Hacerla ahora' : 'Correrla ahora, fuera de horario', onclick: function () { correr(t, alCambiar, principal); } }, textoCorrer(t, g));
         correrEnMas = 'angosto';
       }
     }
     return App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: quien + (cu ? ' · ' + cu : ''), title: t.nombre + ' · ' + cadencia(t),
       estado: estado, principal: principal, mas: acciones(t, g, alCambiar, correrEnMas),
-      notaMas: (t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
+      notaMas: (t.tipo === 'espera' ? 'Cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
       alTocar: ag ? function () { abrirFicha(t); } : null, clase: 'tarea-fila' });
   }
 
