@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { crearActualizador, etapaDelLog } from '../../src/actualizar-web.js'
+import { crearActualizador, etapaDelLog, pideReinicio } from '../../src/actualizar-web.js'
 
 const tmps: string[] = []
 afterEach(() => { for (const d of tmps.splice(0)) fs.rmSync(d, { recursive: true, force: true }) })
@@ -100,5 +100,29 @@ describe('actualizar la versión web', () => {
     for (let i = 0; i < 50 && r.json.corriendo; i++) { await new Promise((ok) => setTimeout(ok, 100)); r = await pedir(a, 'GET') }
     expect(r.json.corriendo).toBe(false)
     expect(r.json.etapa).toBeNull()
+  })
+})
+
+describe('qué pide reiniciar', () => {
+  test('solo el código del backend; la interfaz, los docs y los tests no', () => {
+    expect(pideReinicio('backend/src/dev.ts')).toBe(true)
+    expect(pideReinicio('backend/package-lock.json')).toBe(true)
+    expect(pideReinicio('oficina/ui/ajustes.js')).toBe(false)
+    expect(pideReinicio('docs/acceso.md')).toBe(false)
+    expect(pideReinicio('backend/API.md')).toBe(false)
+    expect(pideReinicio('backend/test/unit/x.test.ts')).toBe(false)
+  })
+
+  test('estado(): avisa si lo pendiente reinicia o no', async () => {
+    const { repo, otro, datos, env } = armar()
+    const a = crearActualizador({ repo, datosDir: datos, env })!
+    fs.mkdirSync(path.join(otro, 'oficina'))
+    fs.writeFileSync(path.join(otro, 'oficina/x.js'), '1')
+    git(otro, 'add', '.'); git(otro, 'commit', '-qm', 'front'); git(otro, 'push', '-q')
+    expect((await pedir(a, 'GET')).json.reinicia).toBe(false)
+    fs.mkdirSync(path.join(otro, 'backend'))
+    fs.writeFileSync(path.join(otro, 'backend/y.ts'), '1')
+    git(otro, 'add', '.'); git(otro, 'commit', '-qm', 'back'); git(otro, 'push', '-q')
+    expect((await pedir(a, 'GET')).json.reinicia).toBe(true)
   })
 })

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# actualizar.sh — trae la última versión, recompila y reinicia el backend.
-# Uso: bash actualizar.sh [--forzar]   (--forzar recompila aunque no haya nada nuevo)
+# actualizar.sh — trae la última versión y, solo si hace falta, recompila y reinicia el backend.
+# Uso: bash actualizar.sh [--forzar]   (--forzar recompila y reinicia aunque no haya nada nuevo)
 #
 # El front (oficina/) no se compila: el backend lo sirve tal cual desde el repo,
 # así que con el pull ya queda al día (a lo sumo hay que recargar el navegador).
+# Según lo que cambió desde la última compilación:
+#   · solo interfaz, docs, etc. → nada más: sin compilar ni reiniciar (no se cortan los agentes);
+#   · código del backend        → compila y reinicia;
+#   · además package.json/lock  → antes, npm ci.
 set -euo pipefail
 export GIT_PAGER=cat
 
@@ -70,17 +74,35 @@ if systemctl --user cat "$SERVICIO" >/dev/null 2>&1; then
   fi
 fi
 
-# Se compila si lo que hay en dist/ no corresponde al commit actual, aunque el
-# pull no haya traído nada (por ejemplo, si se hizo el pull a mano antes).
+# Qué cambió desde la última compilación (aunque el pull no haya traído nada: por ejemplo,
+# si se hizo el pull a mano antes). Solo el backend corre compilado: lo demás (interfaz,
+# docs, tests, bocetos, desktop…) se lee del repo en vivo y no pide reiniciar.
 compilado=$(cat "$MARCA" 2>/dev/null || true)
-if [ "$compilado" = "$despues" ] && [ "$FORZAR" = 0 ]; then
-  echo "Ya estás en la última versión ($(git describe --tags --always)) y está compilada."
-  echo "Para recompilar y reiniciar igual: bash actualizar.sh --forzar"
+CODIGO=1; DEPS=1
+if [ -n "$compilado" ] && git cat-file -e "$compilado^{commit}" 2>/dev/null && [ -d backend/dist ] && [ -d backend/node_modules ]; then
+  cambios=$(git diff --name-only "$compilado" "$despues" -- backend)
+  CODIGO=0; DEPS=0
+  printf '%s\n' "$cambios" | grep -qvE '^backend/(test/|[^/]*\.md$)|^$' && CODIGO=1
+  printf '%s\n' "$cambios" | grep -qE '^backend/package(-lock)?\.json$' && { CODIGO=1; DEPS=1; }
+fi
+
+if [ "$CODIGO" = 0 ] && [ "$FORZAR" = 0 ]; then
+  if [ "$compilado" = "$despues" ]; then
+    echo "Ya estás en la última versión ($(git describe --tags --always)) y está compilada."
+    echo "Para recompilar y reiniciar igual: bash actualizar.sh --forzar"
+  else
+    echo "Solo cambió la interfaz o archivos que no son del backend: no hace falta compilar ni reiniciar."
+    echo "$despues" > "$MARCA"
+    echo
+    echo "Listo: $(git describe --tags --always). Recargá el navegador."
+  fi
   exit 0
 fi
 
-echo "Instalando dependencias del backend…"
-npm ci --prefix backend
+if [ "$DEPS" = 1 ] || [ "$FORZAR" = 1 ]; then
+  echo "Instalando dependencias del backend…"
+  npm ci --prefix backend
+fi
 
 echo "Compilando…"
 (cd backend && npx tsc)

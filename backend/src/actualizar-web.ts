@@ -1,5 +1,5 @@
-// Actualizar la versión web desde la propia interfaz: trae lo último de la rama del clon (normalmente main), recompila
-// y reinicia, corriendo `actualizar.sh`. Es lo mismo que hacer `bash actualizar.sh` en la máquina, pero con un botón.
+// Actualizar la versión web desde la propia interfaz: trae lo último de la rama del clon (normalmente main) y, si cambió
+// el backend, recompila y reinicia, corriendo `actualizar.sh` (si solo cambió la interfaz, no se reinicia nada). Es lo mismo que hacer `bash actualizar.sh` en la máquina, pero con un botón.
 // La app de escritorio no lo usa (se actualiza desde las releases): solo lo registra el servidor web (dev.ts), y solo si
 // el backend corre desde un clon git con `actualizar.sh`. `HQ_SIN_ACTUALIZACIONES=1` lo apaga.
 //
@@ -41,6 +41,12 @@ export function etapaDelLog(log: string): EtapaActualizacion {
     if (hit) etapa = hit[1]
   }
   return etapa
+}
+
+/** ¿Este archivo del repo obliga a recompilar y reiniciar? Solo el backend corre compilado; lo demás se lee en vivo.
+ *  (Mismo criterio que `actualizar.sh`.) */
+export function pideReinicio(archivo: string): boolean {
+  return archivo.startsWith('backend/') && !/^backend\/(test\/|[^/]*\.md$)/.test(archivo)
 }
 
 /** Pasado este tiempo sin `.fin`, una corrida se da por perdida (el script se cayó sin escribirlo). */
@@ -124,8 +130,22 @@ export class ActualizadorWeb implements SubRouter {
     }
   }
 
+  /** El commit que está sirviendo este proceso. Normalmente el de su arranque; pero si después de arrancar solo cambió
+   *  lo que no pide reiniciar (la interfaz), `actualizar.sh` deja la marca de `dist/.commit` en el commit nuevo y ese es
+   *  el que cuenta: así la página se recarga sin que el servidor haya reiniciado. */
+  private async commitServido(): Promise<string> {
+    try {
+      const marca = fs.readFileSync(path.join(this.op.repo, 'backend/dist/.commit'), 'utf8').trim()
+      if (marca === '' || marca === this.arranque) return this.arranque
+      const archivos = await this.git(['diff', '--name-only', this.arranque, marca])
+      return archivos.split('\n').some((a) => a !== '' && pideReinicio(a)) ? this.arranque : marca
+    } catch {
+      return this.arranque
+    }
+  }
+
   async estado() {
-    const commit = this.arranque
+    const commit = await this.commitServido()
     const [version, fecha, rama] = await Promise.all([
       this.git(['describe', '--tags', '--always', commit]),
       this.git(['log', '-1', '--format=%cI', commit]),
@@ -134,6 +154,7 @@ export class ActualizadorWeb implements SubRouter {
     const locales = (await this.git(['status', '--porcelain', '--untracked-files=no'])) !== ''
     let nuevos: { commit: string; titulo: string; fecha: string }[] = []
     let pendientes = 0
+    let reinicia = true   // si lo pendiente obliga a reiniciar (sin información, se asume que sí)
     let error: string | null = null
     let remoto: string | null = null
     const corriendo = this.corriendo()
@@ -145,6 +166,8 @@ export class ActualizadorWeb implements SubRouter {
       // los merges no son cambios para contar ni leer; `pendientes` dice si hay algo que traer aunque sean solo merges
       pendientes = Number(await this.git(['rev-list', '--count', `${commit}..@{u}`])) || 0
       const log = await this.git(['log', '--no-merges', '--format=%h%x09%cI%x09%s', `${commit}..@{u}`])
+      const archivos = await this.git(['diff', '--name-only', commit, '@{u}'])
+      reinicia = archivos.split('\n').some((a) => a !== '' && pideReinicio(a))
       nuevos = log === '' ? [] : log.split('\n').map((l) => {
         const [c, f, ...t] = l.split('\t')
         return { commit: c!, fecha: f!, titulo: t.join('\t') }
@@ -153,7 +176,7 @@ export class ActualizadorWeb implements SubRouter {
       error = remoto ? `No pude buscar cambios: ${(e as Error).message}` : `La rama ${rama} no sigue a ninguna rama remota.`
     }
     return {
-      actual: { commit, version, fecha, rama }, remoto, nuevos, pendientes, buscado: Date.now(), error, cambiosLocales: locales,
+      actual: { commit, version, fecha, rama }, remoto, nuevos, pendientes, reinicia, buscado: Date.now(), error, cambiosLocales: locales,
       corriendo, etapa: corriendo ? this.etapa() : null, procesosVivos: this.op.procesosVivos?.() ?? 0, ultima: this.ultima(),
     }
   }
