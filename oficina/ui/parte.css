@@ -234,9 +234,12 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .vis-pregunta { display: grid; gap: 8px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-caja); background: var(--panel-2); padding: 10px 12px; }
 .vis-pregunta .prop-cab > .btn { margin-left: auto; }
 
-/* anotaciones de afuera (de-afuera.js): la lista usa las filas de siempre; la anotación abierta, con letra de lectura */
+/* «Para la memoria» (para-la-memoria.js): la lista usa las filas de siempre; lo abierto, con letra de lectura */
 .afuera { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .afuera-intro { color: var(--suave); font-size: var(--letra-bajada); margin: 0; }
 .afuera-ver { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .afuera-txt { margin: 0; font-size: var(--letra-lectura); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .afuera-de { color: var(--tenue); font-size: var(--letra-bajada); }
+.para-origen { margin: 6px 0 -10px; font-size: var(--letra-cuerpo); font-weight: 600; }
+.afuera-ver > div { display: grid; gap: 6px; }
+.afuera-txt.chico { font-size: var(--letra-cuerpo); color: var(--suave); }

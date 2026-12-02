@@ -496,6 +496,13 @@ describe('API', () => {
     mem.guardarFicha(carpeta, { nombre: 'Mamá', tipo: 'persona', hecho: 'Atiende con el Dr. X' })
     mem.sugerir(carpeta, 'tema', 'seguro-del-auto', 'Administración lo necesita')
     expect((await llamar(b, 'GET', raiz)).obj.sugerencias).toEqual([expect.objectContaining({ tipo: 'tema', slug: 'seguro-del-auto', titulo: 'Seguro del auto', motivo: 'Administración lo necesita' })])
+    // en la Bandeja («Para la memoria»): la sugerencia con su ruta, una sola cuenta, y lo que pasaría a la oficina
+    const pend = (await llamar(b, 'GET', '/api/charlas/pendientes')).obj
+    expect(pend.paraCompartir).toEqual([expect.objectContaining({ ruta: 'temas/seguro-del-auto.md', titulo: 'Seguro del auto', motivo: 'Administración lo necesita' })])
+    expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(1)
+    const sg = (await llamar(b, 'GET', raiz + '/sugerencias')).obj.sugerencias
+    expect(sg).toHaveLength(1)
+    expect(sg[0].resumen).toContain('esperar la póliza')
     const r = await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/seguro-del-auto.md' })
     expect(r.status).toBe(200)
     expect(r.obj).toEqual({ tema: 'Seguro del auto', ruta: 'conocimiento/temas/seguro-del-auto.md' })

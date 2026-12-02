@@ -654,8 +654,8 @@ export class MemoriaSecretaria {
 
   // ---- compartir con la oficina
 
-  /** Pasa un resumen de un tema o ficha a la memoria de la oficina (un aporte sin consolidar en un tema, como `anotar`). */
-  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)'): { tema: string; ruta: string } {
+  /** Lo que pasaría a la memoria de la oficina si se comparte un tema o una ficha: su título y un resumen en una línea. */
+  resumenParaCompartir(carpeta: string, ruta: string): { tipo: 'tema' | 'ficha'; slug: string; titulo: string; hecho: string } {
     const r = parsearRuta(ruta)
     if (!r || (r.clase !== 'temas' && r.clase !== 'fichas')) throw new ErrorSec('Se puede compartir un tema o una ficha.')
     let titulo: string, hecho: string
@@ -671,14 +671,19 @@ export class MemoriaSecretaria {
       titulo = f.titulo
       hecho = f.datos.slice(-8).map((d) => d.texto).join('; ')
     }
-    hecho = prefijo(unaLinea(hecho), LimitesSecretaria.maxHecho)
+    return { tipo: r.clase === 'temas' ? 'tema' : 'ficha', slug: r.nombre, titulo, hecho: prefijo(unaLinea(hecho), LimitesSecretaria.maxHecho) }
+  }
+
+  /** Pasa un resumen de un tema o ficha a la memoria de la oficina (un aporte sin consolidar en un tema, como `anotar`). */
+  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)'): { tema: string; ruta: string } {
+    const { tipo, slug, titulo, hecho } = this.resumenParaCompartir(carpeta, ruta)
     if (hecho === '') throw new ErrorSec('Eso no tiene nada para compartir todavía.')
     let o: Oficina
     try { o = OficinaStore.leer(carpeta) } catch { throw new ErrorSec('No pude leer la oficina.', 500) }
     if ((o.memoria?.version ?? 1) < 2) throw new ErrorSec('La memoria de esta oficina todavía no se migró: no puedo compartir.', 409)
     try {
       const x = anotarEnTema(carpeta, { tema: prefijo(titulo, 80), hecho, autor })
-      this.quitarSugerencia(carpeta, r.clase === 'temas' ? 'tema' : 'ficha', r.nombre)
+      this.quitarSugerencia(carpeta, tipo, slug)
       return { tema: x.titulo, ruta: `conocimiento/temas/${x.slug}.md` }
     } catch (e) {
       if (e instanceof ErrorMemoria) throw new ErrorSec(e.message, 409)
@@ -1148,6 +1153,16 @@ export class MemoriaSecretariaRouter implements SubRouter {
       const b = objeto(body)
       const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '')
       return [200, r]
+    }
+    if (sub === '/sugerencias') {
+      // las sugerencias de compartir con lo que pasaría a la oficina (la hoja «Para la memoria» de la Bandeja)
+      if (method !== 'GET') return no405
+      return [200, { sugerencias: this.m.sugerencias(c).map((x) => {
+        const ruta = `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md`
+        let resumen = ''
+        try { resumen = this.m.resumenParaCompartir(c, ruta).hecho } catch { /* el archivo ya no está: se ve sin resumen */ }
+        return { ...x, ruta, resumen }
+      }) }]
     }
     if (sub === '/sugerencia/descartar') {
       if (method !== 'POST') return no405
