@@ -873,7 +873,13 @@
   /* ---------------- conversación ---------------- */
   function pintarChat(a, cuerpo, pie) {
     var lista = h('div.chat'), sug = h('div.sugerencias');
-    App.add(cuerpo, lista, sug);
+    /* la flecha «ir al final»: aparece cuando subiste a leer algo y la charla sigue abajo */
+    var bajar = h('button.bajar-chat', { type: 'button', title: 'Ir al final', 'aria-label': 'Ir al final de la charla',
+      onmousedown: function (e) { e.preventDefault(); },
+      onclick: function () { cuerpo.scrollTo({ top: cuerpo.scrollHeight, behavior: 'smooth' }); } }, App.icono('flechaAbajo'));
+    function revisarBajar() { bajar.classList.toggle('ver', cuerpo.scrollHeight - cuerpo.scrollTop - cuerpo.clientHeight > 160); }
+    cuerpo.addEventListener('scroll', revisarBajar, { passive: true });
+    App.add(cuerpo, lista, sug, h('div.bajar-fila', bajar));
     /* a la secretaría se le piden cosas (docs/plan-secretaria-creadora.md), y se le puede pegar cómo trabajás */
     var esSecretaria = !!(App.secretaria && App.secretaria() && App.secretaria().id === a.id);
     var invitacion = (esSecretaria ? 'Pedile algo a ' : 'Escribile a ') + a.nombre + '…';
@@ -919,6 +925,8 @@
        grande (micrófono con la caja vacía, enviar con algo escrito). El campo no se mueve, así que no pierde el foco al escribir */
     /* tocar el clip o el modelo no le saca el foco al campo (si no, en el celular el teclado baja, la barra de abajo reaparece, todo se
        corre bajo el dedo y el toque se pierde) */
+    /* «+» en vez del clip: queda lugar para un submenú (foto, archivo, lo que venga) */
+    App.add(App.vaciar(adj.boton), App.icono('mas'));
     [adj.boton, selector].forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
     var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
@@ -1005,6 +1013,7 @@
             vivoEl.replaceWith(nuevo); vivoEl = nuevo;
           }
           if (abajo) cuerpo.scrollTop = cuerpo.scrollHeight;
+          revisarBajar();
         } };
       }
       if ((colas[a.id] || []).length) lista.appendChild(bloqueCola(a));
@@ -1041,6 +1050,7 @@
       }
       /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
       cuerpo.scrollTop = cuerpo.scrollHeight;
+      revisarBajar();
     }
 
     var leyendo = false;
