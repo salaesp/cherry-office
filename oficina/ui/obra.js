@@ -40,8 +40,7 @@ App.Obra = (function () {
       h('div.obra-cuerpo', r.etapa, r.sub, r.pasos, r.log,
         h('div.obra-acc', r.reintentar, h('button', { type: 'button', onclick: verQuePaso }, 'Ver lo que pasó'))));
     r.grande = h('div.obra-inaug-grande'); r.inaugSub = h('div.obra-inaug-sub');
-    r.roja = h('div.obra-roja', h('i'), h('b'), h('i'));
-    r.inaug = h('div.obra-inaug', { 'aria-hidden': 'true' }, h('div.obra-inaug-chico', 'INAUGURACIÓN'), r.grande, r.inaugSub, r.roja);
+    r.inaug = h('div.obra-inaug', { 'aria-hidden': 'true' }, h('div.obra-inaug-chico', 'INAUGURACIÓN'), r.grande, r.inaugSub);
     el = h('div.obra' + (movil ? '.obra-fija' : ''), h('div.obra-velo'), r.cinta, r.cartel, r.inaug);
     var riel = movil && App.dom.app.querySelector('.riel');
     if (riel) el.style.setProperty('--obra-abajo', riel.offsetHeight + 'px');
@@ -72,7 +71,7 @@ App.Obra = (function () {
   function vigilar(commit, nuevos) {
     if (activa || !montar()) return;
     activa = true; antes = commit; desde = Date.now(); cuantos = nuevos || 0; pasos = [];
-    el.classList.remove('ver'); r.cinta.classList.remove('suelta'); r.inaug.classList.remove('ver'); r.roja.classList.remove('cortada');
+    el.classList.remove('ver'); r.cinta.classList.remove('suelta'); r.inaug.classList.remove('ver');
     cinta('EN OBRA · ACTUALIZANDO' + (cuantos ? ' · ' + plural(cuantos).toUpperCase() : '') + ' · VOLVEMOS EN UN RATO');
     poner('planos');
     vistaDe().classList.add('en-obra');
@@ -112,7 +111,6 @@ App.Obra = (function () {
     r.grande.textContent = 'Oficina ' + e.actual.version;
     r.inaugSub.textContent = cuantos ? plural(cuantos) : 'Ya está al día';
     setTimeout(function () { r.inaug.classList.add('ver'); }, 700);
-    setTimeout(function () { r.roja.classList.add('cortada'); }, 1700);
     setTimeout(function () { location.reload(); }, 3600);
   }
   function falla(u) {
