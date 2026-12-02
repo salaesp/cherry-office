@@ -136,6 +136,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .ruta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--suave); margin: 0 0 14px; }
 .ruta s { color: var(--tenue); }
 .ruta .ok { color: var(--ok); font-weight: 600; }
+.d-par { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.d-par > div:first-child { flex: 1 1 520px; max-width: 640px; min-width: 0; }
+.marco-t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 8px 2px; }
+.cel { width: 390px; max-width: 100%; background: var(--fondo); border: 8px solid #1d1d1f; border-radius: 40px; overflow: hidden; box-shadow: var(--sombra-alta); }
+.cel-barra { height: 52px; display: flex; align-items: center; padding: 0 14px; position: relative; background: var(--panel-2); border-bottom: 1px solid var(--linea); margin-top: 20px; }
+.cel-barra .vol { color: var(--suave); font-size: 14px; position: relative; z-index: 1; }
+.cel-barra .t { position: absolute; left: 0; right: 0; text-align: center; font-weight: 700; font-size: 16px; pointer-events: none; }
+.cel-cuerpo { padding: 18px 14px 40px; }
+.cel .hecho .txt { font-size: 15px; }
+.cel .hecho .btn { height: 34px; }
+.cara-link { display: inline-flex; align-items: center; gap: 2px; border: 0 !important; padding: 4px 6px 4px 0; }
+.cara-link svg { width: 11px; height: 11px; color: var(--tenue); }
 </style>
 </head>
 <body>
@@ -267,7 +279,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
       <h2><span class="tag">D</span> Sin pantalla de detalle</h2>
       <p class="desc">Se decide en la lista misma. Cada cosa para recordar se muestra entera, con «Sumar» y «Descartar» a mano y la charla como enlace. Tocarla ya no abre nada.</p>
       <div class="ruta"><span>Bandeja</span><svg width="12" height="12"><use href="#i-flecha"/></svg><span>Para la memoria</span><svg width="12" height="12"><use href="#i-flecha"/></svg><s>Para recordar</s><span class="ok">→ 2 pasos en vez de 3</span></div>
-      <div class="hoja l">
+      <div class="d-par"><div><div class="marco-t">Compu · 640 px</div><div class="hoja l">
         <div class="barra"><span class="x"></span><span class="t">Para la memoria</span></div>
         <div class="cuerpo">
           <div class="sec">Charlas con Clara <span class="n">3</span><span class="acc">Sumar las 3</span></div>
@@ -275,7 +287,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
           <div class="hecho">
             <p class="txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
             <div class="abajo">
-              <span class="cara">C</span><a href="#" onclick="return false">Charla<svg><use href="#i-sale"/></svg></a><span>· hace 2 h · al diario</span>
+              <span class="cara">C</span><a href="#" onclick="return false">Charla con Clara<svg><use href="#i-sale"/></svg></a><span>· hace 2 h · al diario</span>
               <span class="esp"></span>
               <button class="btn fantasma">Descartar</button>
               <button class="btn primario">Sumar</button>
@@ -284,7 +296,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
           <div class="hecho">
             <p class="txt">Las entregas de Gastienzos se revisan los viernes antes de las 18.</p>
             <div class="abajo">
-              <span class="cara">C</span><a href="#" onclick="return false">Charla<svg><use href="#i-sale"/></svg></a><span>· ayer · tema «Gastienzos»</span>
+              <span class="cara">C</span><a href="#" onclick="return false">Charla con Clara<svg><use href="#i-sale"/></svg></a><span>· ayer · tema «Gastienzos»</span>
               <span class="esp"></span>
               <button class="btn fantasma">Descartar</button>
               <button class="btn primario">Sumar</button>
@@ -292,8 +304,38 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
           </div>
         </div>
         <div class="pie"><span class="esp"></span><button class="btn primario">Listo</button></div>
+      </div></div>
+      <div><div class="marco-t">Celular · 390 px</div>
+      <div class="cel">
+        <div class="cel-barra"><span class="vol">‹ Bandeja</span><span class="t">Para la memoria</span></div>
+        <div class="cel-cuerpo">
+          <div class="sec">Charlas con Clara <span class="n">3</span><span class="acc">Sumar las 3</span></div>
+          <div class="hecho hecha"><svg><use href="#i-ok"/></svg>Sumado al diario<a href="#" onclick="return false">Deshacer</a></div>
+          <div class="hecho">
+            <p class="txt">Conectores disponibles en la oficina al 2 de diciembre de 2026: Gmail, Calendar, Drive, Sheets, Docs, Gastienzos, Atlassian y Spotify.</p>
+            <div class="abajo">
+              <a class="cara-link" href="#" onclick="return false" aria-label="Ver la charla con Clara"><span class="cara">C</span><svg><use href="#i-sale"/></svg></a><span>hace 2 h</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+          <div class="hecho">
+            <p class="txt">Las entregas de Gastienzos se revisan los viernes antes de las 18.</p>
+            <div class="abajo">
+              <a class="cara-link" href="#" onclick="return false" aria-label="Ver la charla con Clara"><span class="cara">C</span><svg><use href="#i-sale"/></svg></a><span>ayer</span>
+              <span class="esp"></span>
+              <button class="btn fantasma">Descartar</button>
+              <button class="btn primario">Sumar</button>
+            </div>
+          </div>
+        </div>
+      </div></div>
       </div>
       <ul class="notas">
+        <li>En la compu, el enlace dice con quién fue la charla («Charla con Clara ↗»). En el celular queda solo la cara con la flechita: se toca igual y deja lugar a los botones.</li>
+        <li>Ojo: el grupo ya se titula «Charlas con Clara», así que el nombre se repite. Sirve si algún día se agrupa por tema en vez de por agente, o en el grupo de la secretaría, donde va la fuente.</li>
+        <li>En el celular, adónde va (diario o tema) sale de la línea para que no se apriete; aparece en la línea plegada después de sumar («Sumado al diario»).</li>
         <li>Al sumar o descartar, la tarjeta se pliega a una línea con «Deshacer» (en vez de pedir confirmación).</li>
         <li>Si el texto es muy largo, se corta a 4 renglones con «Ver todo» que despliega ahí mismo, sin otra pantalla.</li>
         <li>Las tarjetas toman el estilo de A, B o C: se puede combinar con cualquiera.</li>
