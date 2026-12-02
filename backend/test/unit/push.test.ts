@@ -163,8 +163,15 @@ describe('push', () => {
     expect(m.get('entrega:17')).toMatchObject({ titulo: 'Sofía dejó «Informe de gastos»', texto: 'Subieron un 12 %', tag: 'entrega-17' })
     expect(m.get('entrega:17')!.botones).toEqual([{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }])
     expect(m.get('entregas:2')!.titulo).toBe('2 entregas para revisar')
+    // el informe de una corrida que dejó una propuesta no suena aparte: suena la propuesta
+    const dup = queAvisar({ entregasSinRevisar: 2 }, nombre, { entregas: [
+      { id: 1, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's1', titulo: 'Anotar compra', resumen: 'dejé la propuesta #24' },
+      { id: 2, estado: 'sin_revisar', agente: 'sofi', origen: 'propuesta', sid: 's1', titulo: 'Propuesta: Cargar', resumen: 'Cargar' }] })
+    expect([...dup.keys()]).toEqual(['entrega:2'])
+    // sin propuesta en la misma sesión, el informe sigue sonando
+    expect(queAvisar({ entregasSinRevisar: 1 }, nombre, { entregas: [{ id: 3, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's9', titulo: 'X', resumen: 'y' }] }).has('entrega:3')).toBe(true)
     // con más de tres opciones, las primeras dos
-    const otra = queAvisar({ teEsperan: 1 }, nombre, { preguntas: [{ id: 1, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '?', opciones: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }] }] })
+    const otra =queAvisar({ teEsperan: 1 }, nombre, { preguntas: [{ id: 1, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '?', opciones: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }] }] })
     expect(otra.get('pregunta:1')!.botones!.map((b) => b.titulo)).toEqual(['a', 'b'])
     expect(otra.has('esperan:0')).toBe(false)
   })

@@ -209,7 +209,10 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
   const sec = ex.secretaria
+  // una corrida que dejó una propuesta suele cerrar con un informe que la repite («dejé la propuesta #24…»): suena la propuesta, que es la que se contesta
+  const sidsConPropuesta = new Set(lista.filter((e) => e.origen === 'propuesta' && e.sid).map((e) => String(e.sid)))
   for (const e of lista) {
+    if (e.origen !== 'propuesta' && e.sid && sidsConPropuesta.has(String(e.sid))) continue
     const ag = String(e.agente ?? ''), ref = String(e.ref ?? '')
     // lo de la secretaría: su urgente (secretaria:<n>), su reporte (secretaria:r<n>) y sus propuestas
     const urgente = e.origen === 'secretaria' && /^secretaria:\d+$/.test(ref)
