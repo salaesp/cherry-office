@@ -24,7 +24,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, esperaRepetida, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -484,6 +484,7 @@ export class Programador implements ProgramadorEntregas {
         const x = o.tareas?.find((y) => y.id === id)
         if (!x || !sigueEsperando(x)) return undefined
         x.espera = { ...x.espera!, ocurrio: ahora, vio, evidencia: prefijo(evidencia.trim(), ValidarTareas.maxEvidencia) }
+        if (x.espera.repite) { x.espera.veces = (x.espera.veces ?? 0) + 1; x.espera.ultimaVez = ahora }
         return { ...x }
       })
     } catch (e) {
@@ -501,6 +502,22 @@ export class Programador implements ProgramadorEntregas {
     return true
   }
 
+  /** Una que espera cada vez, después de correr: vuelve a esperar. Solo cuenta lo que pase desde que se vio la última vez
+   *  (`desde` = `ocurrio`), así no se dispara dos veces por lo mismo. */
+  private rearmar(carpeta: string, t: TareaProgramada) {
+    if (this.s.oficinas.activa()?.carpeta !== carpeta) return
+    try {
+      this.s.oficinas.modificar((o) => {
+        const x = o.tareas?.find((y) => y.id === t.id)
+        if (!x?.espera || x.espera.ocurrio !== t.espera?.ocurrio) return
+        x.desde = x.espera.ocurrio
+        const { ocurrio: _o, evidencia: _e, vio: _v, ...resto } = x.espera
+        x.espera = resto
+      })
+      this.s.log.info(`tarea ${t.id} vuelve a esperar`)
+    } catch {}
+  }
+
   /** Se le pasó el «hasta» sin que pasara lo que esperaba: queda en pausa, con la marca, y te avisa. */
   private vencer(act: OficinaActiva, t: TareaProgramada, def: AgenteDef) {
     const ahora = Programacion.iso(this.reloj())
@@ -513,7 +530,7 @@ export class Programador implements ProgramadorEntregas {
       })
     } catch { return }
     this.s.log.info(`tarea ${t.id} dejó de esperar (llegó al ${t.espera?.hasta})`)
-    const texto = `«${t.nombre}» dejó de esperar: hasta el ${t.espera?.hasta.split('-').reverse().join('/')} no pasó «${prefijo(t.espera?.que ?? '', 120)}». Si querés que siga, cambiale la fecha.`
+    const texto = `«${t.nombre}» dejó de esperar: hasta el ${(t.espera?.hasta ?? '').split('-').reverse().join('/')} no pasó «${prefijo(t.espera?.que ?? '', 120)}». Si querés que siga, cambiale la fecha.`
     const av = this.s.avisos.crear({ oficina: act.carpeta, tipo: 'error', agente: def.id, texto, ref: t.id })
     if (av) this.s.avisos.emitir(av, def.nombre)
   }
@@ -835,6 +852,8 @@ export class Programador implements ProgramadorEntregas {
     try {
       this.ejecuciones.terminar(ej.id, r.error === undefined ? 'ok' : 'error', r.texto, r.error, costo, r.avisar)
     } catch {}
+    // la que espera cada vez: terminada la corrida (bien o mal), vuelve a esperar la próxima
+    if (esperaRepetida(t) && t.espera?.ocurrio !== undefined) this.rearmar(carpeta, t)
     const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.avisar)
     // aviso=si|no: lo que marcó el agente en la respuesta estructurada; sin_marca: no vino (otro motor, claude viejo)
     const marca = !this.conAviso(ej.tarea) ? '' : ` aviso=${r.avisar === undefined ? 'sin_marca' : r.avisar ? 'si' : 'no'}${ej.manual ? ' manual' : ''}`
@@ -1154,7 +1173,11 @@ export class TareasRouter implements SubRouter {
     if (vigila === 'secretaria' && x.vigila === 'secretaria' && !secretariaActiva(o)) {
       throw new ErrorAPI(400, 'Esta oficina no tiene una secretaría revisando: que la vigile el agente de la tarea («vigila": "agente").')
     }
-    const e: EsperaTarea = { que, vigila, hasta: '' }
+    const e: EsperaTarea = { que, vigila }
+    // «cada vez que pase»: vuelve a esperar después de cada corrida; puede no tener fecha límite
+    if (x.repite !== undefined && x.repite !== null && typeof x.repite !== 'boolean') throw new ErrorAPI(400, '«repite» tiene que ser verdadero o falso.')
+    const repite = typeof x.repite === 'boolean' ? x.repite : previa?.repite === true
+    if (repite) e.repite = true
     if (x.cada === null) { /* vuelve al de siempre */ }
     else if (x.cada !== undefined) {
       if (typeof x.cada !== 'number' || !ValidarTareas.cadaValido(x.cada)) throw new ErrorAPI(400, ValidarTareas.mensajeCada)
@@ -1162,13 +1185,17 @@ export class TareasRouter implements SubRouter {
     } else if (previa?.cada !== undefined) e.cada = previa.cada
     if (vigila === 'secretaria') delete e.cada
     const hoy = Programacion.textoDia(this.reloj(), zona)
-    if (x.hasta === undefined || x.hasta === null) e.hasta = previa?.hasta ?? hastaEnDias(this.reloj(), zona)
-    else {
+    if (x.hasta === null && repite) { /* sin fecha límite */ }
+    else if (x.hasta === undefined || x.hasta === null) {
+      const h = previa ? previa.hasta : repite ? undefined : hastaEnDias(this.reloj(), zona)
+      if (h !== undefined) e.hasta = h
+      else if (!repite) e.hasta = hastaEnDias(this.reloj(), zona)
+    } else {
       e.hasta = Validar.texto(x.hasta, 'hasta', 10)!
       if (Programacion.diaCalendario(e.hasta) === undefined) throw new ErrorAPI(400, 'Hasta cuándo esperar va como AAAA-MM-DD (por ejemplo 2026-12-31).')
     }
-    if (e.hasta < hoy) throw new ErrorAPI(400, 'Hasta cuándo esperar tiene que ser hoy o más adelante.')
-    if (e.hasta > hastaEnDias(this.reloj(), zona, ValidarTareas.maxDias)) throw new ErrorAPI(400, 'Una tarea puede esperar hasta un año.')
+    if (e.hasta !== undefined && e.hasta < hoy && (x.hasta !== undefined || !previa)) throw new ErrorAPI(400, 'Hasta cuándo esperar tiene que ser hoy o más adelante.')
+    if (e.hasta !== undefined && e.hasta > hastaEnDias(this.reloj(), zona, ValidarTareas.maxDias)) throw new ErrorAPI(400, 'Una tarea puede esperar hasta un año (o, si espera cada vez, sin fecha límite).')
     return e
   }
 
@@ -1370,13 +1397,16 @@ export class TareasRouter implements SubRouter {
         // cambiarle lo que espera, quién la vigila o hasta cuándo, o reanudarla, la pone a esperar de nuevo
         const antes = t.espera
         const nueva = d.espera !== undefined ? this.espera(d.espera, antes, o, t.zona ?? this.sistema) : antes
-        const cambio = JSON.stringify([nueva.que, nueva.vigila, nueva.cada, nueva.hasta]) !== JSON.stringify([antes.que, antes.vigila, antes.cada, antes.hasta])
+        const cambio = JSON.stringify([nueva.que, nueva.vigila, nueva.cada, nueva.hasta ?? null, !!nueva.repite]) !== JSON.stringify([antes.que, antes.vigila, antes.cada, antes.hasta ?? null, !!antes.repite])
         const reanuda = activa === true && !sigueEsperando(t)
         if (cambio || reanuda) {
           if (activa !== false && !o.agentes.some((x) => x.id === t.agente)) throw new ErrorAPI(409, 'El agente de esta tarea ya no está en la oficina.')
           const hoy = Programacion.textoDia(this.reloj(), t.zona ?? this.sistema)
-          if (nueva.hasta < hoy) throw new ErrorAPI(400, 'Ya pasó el día hasta el que esperaba: elegí otra fecha («espera.hasta»).')
-          t.espera = { que: nueva.que, vigila: nueva.vigila, hasta: nueva.hasta, ...(nueva.cada !== undefined ? { cada: nueva.cada } : {}) }
+          if (nueva.hasta !== undefined && nueva.hasta < hoy) throw new ErrorAPI(400, 'Ya pasó el día hasta el que esperaba: elegí otra fecha («espera.hasta»).')
+          t.espera = {
+            que: nueva.que, vigila: nueva.vigila, ...(nueva.hasta !== undefined ? { hasta: nueva.hasta } : {}), ...(nueva.cada !== undefined ? { cada: nueva.cada } : {}),
+            ...(nueva.repite ? { repite: true, ...(antes.veces !== undefined ? { veces: antes.veces } : {}), ...(antes.ultimaVez !== undefined ? { ultimaVez: antes.ultimaVez } : {}) } : {}),
+          }
           delete t.hecha
           t.activa = activa ?? true
           t.desde = ahora

@@ -1555,7 +1555,9 @@
     if (e.vencio) return 'Dejó de esperar el ' + App.textoDiaCorto(e.hasta) + ': no pasó.';
     if (e.ocurrio) return 'Pasó: se hace en cuanto se pueda';
     if (!activa) return 'No espera mientras esté en pausa';
-    return 'Esperando. La vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, a ? a.nombre : null) + ', hasta el ' + App.textoDiaCorto(e.hasta) + '.';
+    var veces = App.textoVeces(e);
+    return (e.repite ? 'Espera cada vez que pase' + (veces ? ' (' + veces + ')' : '') + '. La vigila ' : 'Esperando. La vigila ')
+      + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, a ? a.nombre : null) + (e.hasta ? ', hasta el ' + App.textoDiaCorto(e.hasta) : '') + '.';
   }
   /* una sola vez: en qué quedó */
   function estadoUnica(t, activa, hecha) {
@@ -1980,6 +1982,14 @@
       alCambiar: function (v) { filaCada.hidden = v !== 'agente'; } });
     filaCada.hidden = vigila.valor() !== 'agente';
     var hasta = h('input.campo', { type: 'date', value: e.hasta || '', 'aria-label': 'Espera hasta' });
+    var ayudaHasta = h('div.ayuda');
+    var repite = App.elegir({ forma: 'segmento', etiqueta: 'Cuántas veces', valor: !!e.repite,
+      opciones: [{ valor: false, titulo: 'La primera vez' }, { valor: true, titulo: 'Cada vez que pase' }],
+      alCambiar: function (v) { ponerAyudaHasta(v); } });
+    function ponerAyudaHasta(r) {
+      ayudaHasta.textContent = r ? 'Opcional: dejalo vacío para que siga esperando siempre.' : 'Si para ese día no pasó, deja de esperar y te avisa.';
+    }
+    ponerAyudaHasta(!!e.repite);
     var err = h('div.error-campo');
     var estado = e.vencio ? 'Dejó de esperar el ' + App.textoDiaCorto(e.hasta) + '. Cambiale la fecha para que vuelva a esperar.'
       : t.hecha ? 'Ya pasó y se hizo. Si le cambiás lo que espera o la fecha, vuelve a esperar.'
@@ -1989,18 +1999,19 @@
       App.grupoForm([
         ['Nombre', nombre, { ancho: true }],
         [h('span.gf-tit', 'Cuando pase'), [h('div.ayuda', 'Lo que tiene que pasar para que arranque: de quién, por dónde, qué dice.'), que], { ancho: true }],
+        ['Se hace', repite, { ancho: true }],
         [h('span.gf-tit', 'Qué hace entonces'), consigna, { ancho: true }]]),
       App.seccion('Quién lo vigila', App.grupoForm([
         ['Lo mira', vigila, { ancho: true }],
         [h('span.gf-tit', 'Revisa'), filaCada, { ancho: true }],
-        [h('span.gf-tit', 'Espera hasta'), [hasta, h('div.ayuda', 'Si para ese día no pasó, deja de esperar y te avisa.')], { ancho: true }]])),
+        [h('span.gf-tit', 'Espera hasta'), [hasta, ayudaHasta], { ancho: true }]])),
       err);
     var guardar = h('button.btn.primario', { onclick: function () {
-      var cuerpo = { nombre: nombre.value.trim(), consigna: consigna.value.trim(), espera: { que: que.value.trim(), vigila: vigila.valor(), hasta: hasta.value } };
+      var cuerpo = { nombre: nombre.value.trim(), consigna: consigna.value.trim(), espera: { que: que.value.trim(), vigila: vigila.valor(), repite: !!repite.valor(), hasta: hasta.value || (repite.valor() ? null : '') } };
       if (!cuerpo.nombre) { err.textContent = 'Poné un nombre.'; return; }
       if (!cuerpo.espera.que) { err.textContent = 'Contá qué tiene que pasar.'; return; }
       if (!cuerpo.consigna) { err.textContent = 'Escribí qué hace entonces.'; return; }
-      if (!/^\d{4}-\d\d-\d\d$/.test(cuerpo.espera.hasta)) { err.textContent = 'Elegí hasta cuándo espera.'; return; }
+      if (cuerpo.espera.hasta !== null && !/^\d{4}-\d\d-\d\d$/.test(cuerpo.espera.hasta)) { err.textContent = 'Elegí hasta cuándo espera.'; return; }
       if (cuerpo.espera.vigila === 'agente') cuerpo.espera.cada = Number(cada.valor()) || 60;
       guardar.disabled = true; err.textContent = '';
       api.patch('/api/tareas/' + encodeURIComponent(t.id), cuerpo).then(function () {

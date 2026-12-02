@@ -58,10 +58,10 @@ App.Tareas = (function () {
     return p.length ? ' · ' + p.join(' · ') : '';
   }
   /* la que espera: «Espera: <qué>» (lo que la distingue) */
-  function esperaTxt(t) { return t.espera ? t.espera.que : ''; }
+  function esperaTxt(t) { return t.espera ? (t.espera.repite ? 'cada vez: ' : '') + t.espera.que : ''; }
   function vigiaTxt(t) {
     var e = t.espera || {}, ag = App.agente(t.agente);
-    return 'la vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, ag ? ag.nombre : null) + ' · hasta el ' + App.textoDiaCorto(e.hasta);
+    return 'la vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, ag ? ag.nombre : null) + App.textoFinEspera(e) + (App.textoVeces(e) ? ' · ' + App.textoVeces(e) : '');
   }
   function cadencia(t) { return t.tipo === 'espera' ? 'cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + App.hora(t.hora); }
 
@@ -217,7 +217,7 @@ App.Tareas = (function () {
     }
     return App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: quien + (cu ? ' · ' + cu : ''), title: t.nombre + ' · ' + cadencia(t),
       estado: estado, principal: principal, mas: acciones(t, g, alCambiar, correrEnMas),
-      notaMas: (t.tipo === 'espera' ? 'Cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
+      notaMas: (t.tipo === 'espera' ? (t.espera && t.espera.repite ? 'Cada vez que pase: ' + t.espera.que : 'Cuando pase: ' + esperaTxt(t)) : t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
       alTocar: ag ? function () { abrirFicha(t); } : null, clase: 'tarea-fila' });
   }
 

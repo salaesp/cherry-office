@@ -225,6 +225,21 @@ describe('El Creador', () => {
     expect(str(tarea.hora)).toBe('')
   })
 
+  test('«cada vez que llegue…»: la tarjeta lleva repite, sin fecha límite, y la tarea queda repitiendo', async () => {
+    const b = await banco([{ id: 'val', depto: 'redes', rol: 'Analista' }])
+    const t = await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'Cargar gastos de Wallbit', consigna: 'Cargá el gasto en Gastienzos', espera: 'Llega un mail de Wallbit con un gasto', repite: true })
+    expect(str(t.t.estado), t.texto).toBe('lista')
+    const d = dict(t.t.datos)
+    expect(d.repite).toBe(true)
+    expect(d.hasta).toBeUndefined()
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', espera: 'C', repite: 'sí' })).error).toBe(true)
+    const r = await b.f.post('/api/creador/aplicar', { ids: [str(t.t.id)] })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const tarea = lista(leerOficina(b.f).tareas).find((x) => str(x.id) === 'cargar-gastos-de-wallbit')!
+    expect(dict(tarea.espera)).toMatchObject({ repite: true })
+    expect(dict(tarea.espera).hasta).toBeUndefined()
+  })
+
   test('ref actualiza la tarjeta en vez de duplicar; un null borra un campo', async () => {
     const b = await banco()
     const d = agenteDatos(); delete d.prompt

@@ -714,6 +714,13 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var p = String(aaaammdd || '').split('-');
     return p.length === 3 ? p[2] + '/' + p[1] : String(aaaammdd || '');
   };
+  /* hasta cuándo espera, para pegar al final: « · hasta el 31/12»; si se repite y no tiene fecha, nada */
+  App.textoFinEspera = function (e) { return e && e.hasta ? ' · hasta el ' + App.textoDiaCorto(e.hasta) : ''; };
+  /* las que se repiten: «pasó 3 veces, la última el 12/03»; las demás, nada */
+  App.textoVeces = function (e) {
+    if (!e || !e.repite || !e.veces) return '';
+    return e.veces === 1 ? 'pasó 1 vez' : 'pasó ' + e.veces + ' veces' + (e.ultimaVez ? ', la última ' + App.hace(e.ultimaVez) : '');
+  };
   /* quién vigila una tarea que espera, en palabras */
   App.textoVigia = function (vigila, cada, agente) {
     return vigila === 'secretaria' ? 'la secretaría, en sus revisiones'

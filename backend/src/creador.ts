@@ -550,7 +550,8 @@ export const Creador = {
       if (Programacion.diaCalendario(hasta) === undefined) throw new ErrorAPI(400, 'Hasta cuándo esperar (hasta) va como AAAA-MM-DD.')
       if (hasta < Programacion.textoDia(new Date(), zona)) throw new ErrorAPI(400, 'Hasta cuándo esperar (hasta) tiene que ser hoy o más adelante.')
       if (hasta > hastaEnDias(new Date(), zona, ValidarTareas.maxDias)) throw new ErrorAPI(400, 'Una tarea puede esperar hasta un año.')
-    } else if (crear) d.hasta = hastaEnDias(new Date(), zona)
+    } else if (crear && d.repite !== true) d.hasta = hastaEnDias(new Date(), zona)
+    if (d.repite !== undefined && typeof d.repite !== 'boolean') throw new ErrorAPI(400, '«repite» tiene que ser verdadero o falso.')
   },
 
   diasValidos(v: unknown): number[] {
@@ -912,7 +913,9 @@ export const Creador = {
           const nueva: TareaProgramada = { id, agente, nombre, consigna, dias, hora, zona, activa: true, creada: ahora, desde: ahora }
           if (que !== undefined) {
             const vigila = d.vigila === 'secretaria' && secretariaActiva(o) ? 'secretaria' : 'agente'
-            nueva.espera = { que, vigila, hasta: texto(d.hasta) ?? hastaEnDias(new Date(), zona) }
+            const repite = d.repite === true
+            const hasta = texto(d.hasta) ?? (repite ? undefined : hastaEnDias(new Date(), zona))
+            nueva.espera = { que, vigila, ...(hasta !== undefined ? { hasta } : {}), ...(repite ? { repite: true } : {}) }
             if (vigila === 'agente' && typeof d.cadaMinutos === 'number' && ValidarTareas.cadaValido(d.cadaMinutos)) nueva.espera.cada = d.cadaMinutos
           }
           if (fecha !== undefined) nueva.fecha = fecha
@@ -944,8 +947,10 @@ export const Creador = {
             if (typeof d.cadaMinutos === 'number' && ValidarTareas.cadaValido(d.cadaMinutos)) e.cada = d.cadaMinutos
             if (e.vigila === 'secretaria') delete e.cada
             const ha = texto(d.hasta); if (ha !== undefined) e.hasta = ha
-            if (JSON.stringify([e.que, e.vigila, e.cada, e.hasta]) !== JSON.stringify([x.espera.que, x.espera.vigila, x.espera.cada, x.espera.hasta])) {
-              x.espera = { que: e.que, vigila: e.vigila, hasta: e.hasta, ...(e.cada !== undefined ? { cada: e.cada } : {}) }
+            if (typeof d.repite === 'boolean') { if (d.repite) e.repite = true; else delete e.repite }
+            if (!e.repite && e.hasta === undefined) e.hasta = hastaEnDias(new Date(), x.zona ?? zonaDelSistema())
+            if (JSON.stringify([e.que, e.vigila, e.cada, e.hasta ?? null, !!e.repite]) !== JSON.stringify([x.espera.que, x.espera.vigila, x.espera.cada, x.espera.hasta ?? null, !!x.espera.repite])) {
+              x.espera = { que: e.que, vigila: e.vigila, ...(e.hasta !== undefined ? { hasta: e.hasta } : {}), ...(e.cada !== undefined ? { cada: e.cada } : {}), ...(e.repite ? { repite: true } : {}) }
               delete x.hecha
               x.activa = true
               x.desde = ahora
@@ -1024,7 +1029,8 @@ export const Creador = {
         delete x.hora
         x.espera = t.espera.que
         x.vigila = t.espera.vigila
-        x.hasta = t.espera.hasta
+        if (t.espera.hasta) x.hasta = t.espera.hasta
+        if (t.espera.repite) x.repite = true
         if (t.espera.ocurrio) x.paso = t.espera.ocurrio
         if (t.espera.vencio) x.vencio = t.espera.vencio
         return x
@@ -1183,7 +1189,7 @@ export class HerramientasCreador implements MCPHerramientas {
       defProponer('flujo', 'flujo de trabajo', `{id?, nombre*, descripcion?, pasos*:[{id?, nombre*, quien* (id de agente, tarjeta:x o persona), consigna?, recibe?, recibeDe?, entrega*, aprobacion* (true o false, tiene que venir explícita), plazoDias?, esperaDias?}]}. ${ref}`),
       defProponer('regla', 'regla de la oficina', '{id?, texto*}'),
       defProponer('conector', 'conector para un agente', `{agente* (id o tarjeta:x), servidor*, leer?, actuar?} con nombres completos de herramientas (ver listar_conectores). ${ref}`),
-      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o diasMes ([1…31], días del mes: por ejemplo [1, 15] para el 1 y el 15 de cada mes; un día que el mes no tiene corre el último) o fecha (AAAA-MM-DD), meses? (solo con diasMes, [1…12], 1 = enero: los meses en que corre; trimestral = [1, 4, 7, 10], semestral = [1, 7], anual = [un mes]), hora* (HH:MM), zona?, periodicidad? (semanal, mensual, trimestral, semestral o anual)}. O, para algo que arranca cuando pasa algo y no a una hora («cuando llegue el mail de…», «cuando cambie el estado del envío…»): {agente*, nombre*, consigna* (qué hace cuando pasa), espera* (qué tiene que pasar, concreto: de quién, por dónde, qué dice), vigila? ("secretaria": lo mira la secretaría en sus revisiones de mails, WhatsApp y calendario, sin gastar de más; "agente": el agente de la tarea revisa por su cuenta con sus herramientas, para cualquier otra cosa —una página, Instagram, Drive— o si hace falta enterarse más rápido; si no lo ponés, la secretaría si hay una revisando), cadaMinutos? (solo con "agente": 5 a 1440, por defecto 60), hasta? (AAAA-MM-DD, hasta cuándo esperar; por defecto en 30 días)}, sin dias, diasMes, fecha ni hora. Para «cuando llegue/pase…» usá siempre espera, nunca una tarea diaria que revise si llegó. ${ref}`),
+      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o diasMes ([1…31], días del mes: por ejemplo [1, 15] para el 1 y el 15 de cada mes; un día que el mes no tiene corre el último) o fecha (AAAA-MM-DD), meses? (solo con diasMes, [1…12], 1 = enero: los meses en que corre; trimestral = [1, 4, 7, 10], semestral = [1, 7], anual = [un mes]), hora* (HH:MM), zona?, periodicidad? (semanal, mensual, trimestral, semestral o anual)}. O, para algo que arranca cuando pasa algo y no a una hora («cuando llegue el mail de…», «cuando cambie el estado del envío…»): {agente*, nombre*, consigna* (qué hace cuando pasa), espera* (qué tiene que pasar, concreto: de quién, por dónde, qué dice), vigila? ("secretaria": lo mira la secretaría en sus revisiones de mails, WhatsApp y calendario, sin gastar de más; "agente": el agente de la tarea revisa por su cuenta con sus herramientas, para cualquier otra cosa —una página, Instagram, Drive— o si hace falta enterarse más rápido; si no lo ponés, la secretaría si hay una revisando), cadaMinutos? (solo con "agente": 5 a 1440, por defecto 60), repite? (true para «cada vez que llegue/pase…»: corre con cada caso y vuelve a esperar el próximo; si no, corre la primera vez y queda hecha), hasta? (AAAA-MM-DD, hasta cuándo esperar; por defecto en 30 días, o sin fecha límite si repite)}, sin dias, diasMes, fecha ni hora. Para «cuando llegue/pase…» usá siempre espera, nunca una tarea diaria que revise si llegó. ${ref}`),
       {
         name: 'marcar_faltante',
         description: 'Anota una pregunta pendiente en una tarjeta: lo que el texto no dice. La tarjeta pasa a borrador hasta que se complete ese campo.',

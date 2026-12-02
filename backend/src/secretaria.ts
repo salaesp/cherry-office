@@ -665,7 +665,7 @@ export function urgentes(notas: string): string[] {
 
 /** Lo que esperan las tareas que vigila la secretaría, para su consigna: una línea por tarea, con su id. */
 export function lineasEsperas(ts: TareaProgramada[]): string[] {
-  return ts.map((t) => `- [${t.id}] ${sanear(t.espera!.que).replace(/\s+/g, ' ')} (desde ${t.desde ?? t.creada ?? '—'})`)
+  return ts.map((t) => `- [${t.id}] ${sanear(t.espera!.que).replace(/\s+/g, ' ')} (desde ${t.desde ?? t.creada ?? '—'}${t.espera!.repite ? '; cada vez que pasa' : ''})`)
 }
 
 /** Las líneas «LLEGÓ <id>: <evidencia>» de una revisión (lo que encontró de lo que esperaban las tareas) y el resto del
@@ -884,6 +884,7 @@ export class ServicioSecretaria {
         ...esperas,
         `- Si en lo nuevo aparece alguna, poné al principio de tu respuesta una línea por cada una, con este formato exacto: LLEGÓ <id>: <qué viste, quién, por dónde y cuándo, con los datos que sirvan para seguir: números de seguimiento, montos, códigos>. Esa línea no le llega a ${persona}: arranca la tarea que lo esperaba, que hace el resto. No la repitas en las notas.`,
         '- Solo si estás segura de que es eso y de que pasó después de la fecha que dice «desde». Ante la duda, no pongas la línea.',
+        '- Si de una misma tarea hay varios casos (por ejemplo, varios mails), van todos en su única línea, uno detrás del otro, con los datos de cada uno.',
       ] : []),
     ]
     const msj: string[] = [`Lo nuevo para revisar (${materiales.map((x) => x.f.nombre).join(', ')}):`]

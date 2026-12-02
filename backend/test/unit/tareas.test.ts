@@ -805,6 +805,44 @@ describe('Tareas que esperan algo', () => {
     expect(revs.length).toBe(2)
   })
 
+  test('«cada vez que pase»: corre con cada caso, vuelve a esperar, cuenta las veces y no vence', async () => {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    const carpeta = await oficina(b)
+    const prog = programadorDe(b.servicios)!
+    const r = await nueva(b, { espera: { que: 'Llega un gasto de Wallbit FAKE_LLEGO', vigila: 'agente', repite: true } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    expect((r.obj.tarea as Record<string, any>).espera).toMatchObject({ repite: true, hasta: null })
+    // primera vez: la revisión lo ve, corre y vuelve a esperar (no queda hecha)
+    expect(await esperar(() => ejecs(b, carpeta, 'cargar-envio').length === 1, 15)).toBe(true)
+    await quieta(b, carpeta, ['vigia:cargar-envio', 'cargar-envio'])
+    expect(await esperar(() => tareaDe(b, 'cargar-envio').espera!.ocurrio === undefined, 15), 'vuelve a esperar').toBe(true)
+    let t = tareaDe(b, 'cargar-envio')
+    expect(t.hecha).toBeUndefined()
+    expect(t.activa).toBe(true)
+    expect(t.espera!.veces).toBe(1)
+    expect(t.desde).toBeDefined()
+    expect(sb.llamadas[sb.llamadas.length - 1]!.join('\n')).toContain('Lo que esperabas ya pasó')
+    // a la hora siguiente pasa de nuevo: corre otra vez, con la entrega anterior para no repetir
+    prog.fijarReloj(() => new Date(Date.now() + 61 * 60_000))
+    await prog.revisar()
+    expect(await esperar(() => ejecs(b, carpeta, 'cargar-envio').length === 2, 15)).toBe(true)
+    await quieta(b, carpeta, ['vigia:cargar-envio', 'cargar-envio'])
+    expect(await esperar(() => tareaDe(b, 'cargar-envio').espera!.ocurrio === undefined, 15)).toBe(true)
+    t = tareaDe(b, 'cargar-envio')
+    expect(t.espera!.veces).toBe(2)
+    // sin «hasta» nunca vence
+    prog.fijarReloj(() => new Date(Date.now() + 400 * 86_400_000))
+    await prog.revisar()
+    await quieta(b, carpeta, ['vigia:cargar-envio', 'cargar-envio'])
+    expect(tareaDe(b, 'cargar-envio').espera!.vencio).toBeUndefined()
+    // sacarle «repite» sin fecha le pone una
+    const p = await llamar(b, 'PATCH', '/api/tareas/cargar-envio', { espera: { repite: false } })
+    expect(p.status, JSON.stringify(p.obj)).toBe(200)
+    expect(tareaDe(b, 'cargar-envio').espera!.hasta).toBeDefined()
+  })
+
   test('si se pasa del «hasta», deja de esperar, queda en pausa y avisa; cambiarle la fecha la pone a esperar de nuevo', async () => {
     const sb = new Sandbox()
     const b = arrancar(sb)

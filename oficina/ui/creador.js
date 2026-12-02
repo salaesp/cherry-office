@@ -93,6 +93,7 @@ window.App = window.App || {};
     if (clave === 'vigila') return v === 'secretaria' ? 'La secretaría' : 'El agente de la tarea';
     if (clave === 'cadaMinutos') return App.textoCada(v);
     if (clave === 'hasta') return App.textoDiaCorto(v);
+    if (clave === 'repite') return v ? 'Cada vez que pase' : 'La primera vez';
     if (clave === 'meses') return v.map(function (n) { return App.MESES_CORTO[n] || n; }).join(', ');
     if (clave === 'dias') return v.map(function (n) { return (buscar(DIAS, function (d) { return d[0] === n; }) || [0, n])[1]; }).join(', ');
     if (Array.isArray(v)) return listaTxt(v);
@@ -101,7 +102,7 @@ window.App = window.App || {};
   var ETIQUETAS = { nombre: 'Nombre', mision: 'Misión', color: 'Color', rol: 'Rol', departamento: 'Departamento', prompt: 'Instrucciones', description: 'Descripción',
     modelo: 'Modelo', chips: 'Atajos', limites: 'Límites', conectores: 'Conectores', permisos: 'Coordinación', descripcion: 'Descripción', pasos: 'Pasos',
     texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', diasMes: 'Días del mes', meses: 'Meses', hora: 'Hora', zona: 'Zona', fecha: 'Fecha',
-    espera: 'Cuando pase', vigila: 'La vigila', cadaMinutos: 'Cada cuánto', hasta: 'Espera hasta' };
+    espera: 'Cuando pase', vigila: 'La vigila', cadaMinutos: 'Cada cuánto', hasta: 'Espera hasta', repite: 'Se hace' };
 
   /* lo que hay hoy en oficina.json para la tarjeta de modificar */
   function actualDe(t) {
@@ -168,7 +169,7 @@ window.App = window.App || {};
     if (t.tipo === 'regla') return [];
     if (t.tipo === 'conector') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Puede leer', itemsCortos(d.leer, 4)), fila('Puede hacer', itemsCortos(d.actuar, 4))];
     /* la que espera algo: qué espera va primero (es lo que la distingue), después qué hace y quién la vigila */
-    if (t.tipo === 'tarea' && d.espera) return [fila('Cuando pase', d.espera), fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Hace', d.consigna),
+    if (t.tipo === 'tarea' && d.espera) return [fila(d.repite ? 'Cada vez que pase' : 'Cuando pase', d.espera), fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Hace', d.consigna),
       fila('La vigila', (d.vigila ? App.textoVigia(d.vigila, d.cadaMinutos, d.agente ? nombreDe('agente', d.agente) : null) : '') + (d.hasta ? ' · hasta el ' + App.textoDiaCorto(d.hasta) : ''))];
     if (t.tipo === 'tarea') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Consigna', d.consigna),
       fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora ? App.hora(d.hora) : '', d.zona || ''].filter(Boolean).join(' · '))];
@@ -544,14 +545,17 @@ window.App = window.App || {};
           [15, 60, 240, 1440].indexOf(Number(d.cadaMinutos)) < 0 && d.cadaMinutos ? [Number(d.cadaMinutos)] : []).map(function (n) { return { valor: n, titulo: App.textoCada(n) }; }) });
         var cadaCampo = fc('Cada cuánto revisa', reg('cadaMinutos', cada, function () { return vig.valor() === 'agente' ? Number(cada.valor()) || null : null; }));
         cadaCampo.hidden = (d.vigila || 'agente') !== 'agente';
+        var rep = App.elegir({ forma: 'segmento', valor: d.repite === true, opciones: [{ valor: false, titulo: 'La primera vez' }, { valor: true, titulo: 'Cada vez que pase' }] });
+        reg('repite', rep, function () { return rep.valor() ? true : null; });
         App.add(cont,
           sel('agente', 'Agente', opcionesRef('agente'), d.agente, { obl: true }),
           texto('nombre', 'Nombre', { obl: true }),
           texto('espera', 'Cuando pase', { area: true, filas: 2, obl: true, ayuda: 'Lo que tiene que pasar para que arranque: de quién, por dónde, qué dice.' }),
           texto('consigna', 'Qué hace entonces', { area: true, filas: 4, obl: true }),
+          fc('Se hace', rep),
           fc('Quién lo vigila', vig),
           cadaCampo,
-          texto('hasta', 'Espera hasta', { tipo: 'date', ayuda: 'Si para ese día no pasó, deja de esperar y te avisa.' }));
+          texto('hasta', 'Espera hasta', { tipo: 'date', ayuda: 'Si para ese día no pasó, deja de esperar y te avisa. Si se hace cada vez, podés dejarlo vacío.' }));
       } else if (t.tipo === 'tarea') {
         var dias = {}; (d.dias || []).forEach(function (n) { dias[n] = true; });
         var chipsDias = h('div.creador-dias', DIAS.map(function (x) {
