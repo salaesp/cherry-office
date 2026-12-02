@@ -413,7 +413,7 @@ App.Entregables = (function () {
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
       var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
-      App.add(textoCaja, conPregunta(e, doc) || vistaArmada(e, doc) || doc);
+      App.add(textoCaja, conPregunta(e, doc) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);
     };
     /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
     var memoriaSec = { temas: null };
@@ -602,13 +602,35 @@ App.Entregables = (function () {
         d.appendChild(n); destino.appendChild(d);
       }
     }
-    if (pregunta) {
-      var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
-      caja.appendChild(h('div.vis-pregunta',
-        h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Te pregunta'),
-          puede ? h('button.btn.chico.primario', { onclick: function () { pedirCambios(e, null, true); } }, 'Contestar') : null),
-        h('div.md-doc.md.vis-txt', nodos(pregunta))));
-    }
+    if (pregunta) caja.appendChild(cajaPregunta(e, pregunta));
+    return h('div.entrega-texto', caja);
+  }
+  /* la pregunta del agente en su caja, con «Contestar» (sigue la charla, como «Pedir cambios») */
+  function cajaPregunta(e, p) {
+    var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
+    return h('div.vis-pregunta',
+      h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Te pregunta'),
+        puede ? h('button.btn.chico.primario', { onclick: function () { pedirCambios(e, null, true); } }, 'Contestar') : null),
+      h('div.md-doc.md.vis-txt', Array.prototype.slice.call(p.childNodes)));
+  }
+  /* una entrega corta en párrafos sueltos, sin títulos ni listas (p. ej. «No hay turno cargado. ¿Qué fecha tiene?…»):
+     cada párrafo en su tarjeta y el que pregunta (el más de abajo con «?», esté donde esté) en la caja «Te pregunta»,
+     en su lugar para que el resto se siga leyendo en orden. Solo si es corta (hasta 6 párrafos y 1200 letras) y sin
+     archivos: un documento o un acta largos siguen como texto de lectura. */
+  function vistaSuelta(e, doc) {
+    var hijos = Array.prototype.slice.call(doc.children);
+    if (!hijos.length || hijos.length > 6 || (e.archivos && e.archivos.length)) return null;
+    if (!hijos.every(function (n) { return n.tagName === 'P'; })) return null;
+    if ((doc.textContent || '').length > 1200) return null;
+    var pregunta = null;
+    for (var i = hijos.length - 1; i >= 0; i--) if (/\?/.test(hijos[i].textContent || '')) { pregunta = hijos[i]; break; }
+    var caja = h('div.rep.vis'), lista = null;
+    hijos.forEach(function (n) {
+      if (n === pregunta) { caja.appendChild(cajaPregunta(e, n)); lista = null; return; }
+      if (!lista) { lista = h('div.rep-lista'); caja.appendChild(lista); }
+      var d = h('div.md-doc.md.vis-txt'); d.appendChild(n);
+      lista.appendChild(h('div.vis-item', d));
+    });
     return h('div.entrega-texto', caja);
   }
 
