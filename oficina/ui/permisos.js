@@ -188,7 +188,7 @@ App.Permisos = (function () {
       /* con OpenCode el automático no existe: se elige igual (vale al volver a Claude Code) y se avisa */
       App.notaSoloClaude ? App.notaSoloClaude('El modo automático es de Claude Code: con OpenCode, lo que no está permitido se te pregunta siempre.') : null,
       opcionesModo(elegido, function (id) { elegido = id; }),
-      notaModo(null, 'Lo podés cambiar cuando quieras desde Ajustes › Permisos de los agentes.'),
+      notaModo(null, 'Lo podés cambiar cuando quieras desde Ajustes › Agentes e IA › Permisos.'),
       err);
     var guardar = h('button.btn.primario', { autofocus: true, onclick: function () {
       guardar.disabled = true; err.textContent = '';
