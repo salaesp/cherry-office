@@ -54,6 +54,57 @@
     return { etq: etq, barra: barra, avisos: avisos };
   }
 
+  /* ---- un tema abierto: el archivo partido como lo escribe el backend (memoria-estructura.ts: parsearTema) ----
+     `# título` (va en la cabecera), `> resumen`, comentarios `<!-- … -->`, el cuerpo, `## Sin decidir` y
+     `## Aportes sin consolidar` (renglones `- AAAA-MM-DD · Autor: hecho`). */
+  function partesTema(texto) {
+    var ls = String(texto || '').replace(/\r\n?/g, '\n').split('\n'), i = 0;
+    var t = { resumen: '', cuerpo: [], sinDecidir: [], pendientes: [] }, zona = 'cuerpo';
+    while (i < ls.length && !ls[i].trim()) i++;
+    if (i < ls.length && /^#\s+/.test(ls[i])) i++;
+    if (i < ls.length && /^> /.test(ls[i])) t.resumen = ls[i++].slice(2).trim();
+    for (; i < ls.length; i++) {
+      var l = ls[i];
+      if (/^<!--.*-->\s*$/.test(l.trim())) continue;
+      if (l.trim() === '## Sin decidir') { zona = 'sin'; continue; }
+      if (l.trim() === '## Aportes sin consolidar') { zona = 'pend'; continue; }
+      if (zona === 'cuerpo') t.cuerpo.push(l);
+      else if (/^- /.test(l)) (zona === 'sin' ? t.sinDecidir : t.pendientes).push(l.slice(2).trim());
+    }
+    t.cuerpo = t.cuerpo.join('\n').trim();
+    return t;
+  }
+  /* quién anotó: un agente de la oficina (con su cara) o alguien de afuera (un Claude conectado, la persona) */
+  function quienAnoto(autor) {
+    var k = String(autor || '').trim().toLowerCase();
+    return App.agente(k) || (/de afuera/i.test(autor) ? 'enlace' : 'personas');
+  }
+  function diaLindo(f) {
+    var d = new Date(f + 'T12:00:00');
+    return isNaN(d) ? f : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+  }
+  /* un aporte: quién y cuándo arriba (como una fila) y el hecho entero abajo, para leer */
+  function aporte(linea) {
+    var m = /^(\d{4}-\d{2}-\d{2}) · ([^:]*): ([\s\S]*)$/.exec(linea);
+    var autor = m ? m[2].trim() : '', hecho = m ? m[3] : linea;
+    return h('div.memoria-aporte',
+      m ? App.fila({ cmp: true, marca: quienAnoto(autor), titulo: autor.replace(/\s*\(de afuera\)\s*$/i, '') || 'Sin firma',
+        sub: diaLindo(m[1]) + (/de afuera/i.test(autor) ? ' · desde afuera de la oficina' : '') }) : null,
+      App.htmlSeguro(h('div.md-doc.lectura.memoria-aporte-txt'), App.markdown(hecho)));
+  }
+  function pintarTema(t) {
+    var partes = [];
+    if (t.resumen) partes.push(App.seccion('Resumen', h('p.lectura.biblio-resumen', t.resumen)));
+    if (t.cuerpo) partes.push(App.seccion('Lo que se sabe', App.htmlSeguro(h('div.md-doc.lectura.memoria-tema-doc'), App.markdown(t.cuerpo))));
+    if (t.sinDecidir.length) partes.push(App.seccion('Sin decidir', App.caja(t.sinDecidir.map(aporte)), { cuenta: String(t.sinDecidir.length) }));
+    if (t.pendientes.length) {
+      partes.push(App.seccion('Aportes sin ordenar', App.caja(t.pendientes.map(aporte)), { cuenta: String(t.pendientes.length),
+        ayuda: 'El bibliotecario los suma al tema la próxima vez que ordene la memoria.' }));
+    }
+    if (!partes.length) partes.push(App.vacio('libro', 'Este tema todavía está vacío'));
+    return partes;
+  }
+
   /* ---- la pantalla ---- */
   function pintar(cont, op) {
     op = op || {};
@@ -218,7 +269,7 @@
         return;
       }
       zonaTemas.appendChild(App.seccion('Temas', App.caja(ts.map(function (t) {
-        var meta = plural(t.aportes, 'aporte', 'aportes') + (t.sinConsolidar ? ' · ' + t.sinConsolidar + ' sin ordenar' : '') + (t.consolidado ? ' · al ' + diaCorto(t.consolidado) : ' · sin ordenar');
+        var meta = plural(t.aportes, 'aporte', 'aportes') + (t.sinConsolidar ? ' · ' + t.sinConsolidar + ' sin ordenar' : '') + (t.consolidado ? ' · ordenado el ' + diaCorto(t.consolidado) : t.sinConsolidar ? '' : ' · sin ordenar');
         return App.fila({ marca: 'libro', titulo: t.titulo, sub: t.resumen || meta, title: meta,
           estado: t.choques ? App.estado('te_espera', { texto: plural(t.choques, 'para decidir', 'para decidir') }) : null,
           alTocar: function () { abrirTema(t, meta); } });
@@ -227,12 +278,13 @@
     function abrirTema(t, meta) {
       var ruta = 'conocimiento/temas/' + t.slug + '.md';
       if (!op.detalle) { abrirArchivo(ruta); return; }
-      var cuerpo = h('div.md-doc.md.lectura', App.cargando('Abriendo el tema…'));
+      var cuerpo = h('div.memoria-tema', App.cargando('Abriendo el tema…'));
       detalle({ titulo: t.titulo, sub: meta, icono: 'libro',
+        estado: t.choques ? App.estado('te_espera', { texto: plural(t.choques, 'para decidir', 'para decidir') }) : null,
         cuerpo: cuerpo,
         pie: App.acciones(null, [h('button.btn', { type: 'button', onclick: function () { abrirArchivo(ruta); } }, App.icono('abrir'), 'Abrir el archivo')]) });
       api.get('/api/memoria/temas/' + encodeURIComponent(t.slug)).then(function (r) {
-        App.htmlSeguro(App.vaciar(cuerpo), App.markdown(String(r.texto).replace(/^<!--.*-->[ \t]*$/m, '')));
+        App.add(App.vaciar(cuerpo), pintarTema(partesTema(r.texto)));
       }).catch(function (e) { App.vaciar(cuerpo).appendChild(App.avisoCaja('error', e.message)); });
     }
 

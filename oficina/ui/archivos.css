@@ -125,3 +125,16 @@
 .cmdk-grupo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); padding: 8px 10px 4px; }
 .cmdk-grupo:first-child { padding-top: 2px; }
 .cmdk-item .insignia { flex: none; }
+
+/* memoria: un tema abierto (lo que se sabe y los aportes, cada uno con quién y cuándo arriba y el hecho para leer) */
+.memoria-tema { display: flex; flex-direction: column; gap: 20px; }
+.memoria-tema-doc.md h3 { font-size: var(--letra-cuerpo); margin: 16px 0 4px; }
+.memoria-tema-doc.md h2 { font-size: 17px; margin: 18px 0 6px; }
+.memoria-tema-doc.md > :first-child { margin-top: 0; }
+.memoria-aporte { padding-bottom: 12px; }
+.memoria-aporte + .memoria-aporte { border-top: 1px solid var(--separador); }
+.memoria-aporte > .fila { padding-top: 10px; }
+.memoria-aporte > .fila::before { display: none; }
+.memoria-aporte-txt { padding: 0 12px 0 46px; color: var(--texto); }
+.memoria-aporte-txt > :first-child { margin-top: 0; } .memoria-aporte-txt > :last-child { margin-bottom: 0; }
+@media (max-width: 640px) { .memoria-aporte-txt { padding-left: 12px; } }
