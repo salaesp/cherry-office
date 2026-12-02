@@ -368,6 +368,7 @@ App.Tarjetas = (function () {
      cuenta en el botón con número junto al campo de la charla (agente.js) */
   var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 } };
   function esperaTuya(x) {
+    if (x.ap) return x.ap.some(function (t) { return t.estado === 'pendiente'; });
     if (x.c) return x.c.some(function (t) { return PENDIENTE[t.estado]; });
     if (x.a) return x.a.estado === 'pendiente';
     if (x.t) return !!(ESPERA_T[x.t.tipo === 'pregunta' || x.t.tipo === 'flujo' ? x.t.tipo : 'delegacion'] || {})[x.t.estado];
@@ -375,6 +376,7 @@ App.Tarjetas = (function () {
   }
   /* una línea para nombrarla (el resumen fijo y la marca en el historial) */
   function titulo(x) {
+    if (x.ap) return 'Para recordar';
     if (x.c) {
       var vivas = x.c.filter(function (t) { return PENDIENTE[t.estado]; });
       var r = vivas.length ? resumenDe(vivas[0], x.c) : null;
@@ -385,16 +387,42 @@ App.Tarjetas = (function () {
   }
   /* cuántas propuestas cuenta (un grupo de cambios de la oficina cuenta cada uno) */
   function cuantas(x) {
+    if (x.ap) return x.ap.filter(function (t) { return t.estado === 'pendiente'; }).length;
     if (x.c) return x.c.filter(function (t) { return PENDIENTE[t.estado]; }).length;
     return esperaTuya(x) ? 1 : 0;
   }
+  /* «Para recordar» (backend aprendizajes-charla.ts): lo que se propone sumar a la memoria de la oficina después de una
+     charla. Se dispara solo cuando la charla queda quieta; la persona decide. Cada hecho en su renglón con «×» para sacarlo;
+     abajo «No hace falta» (descarta los que quedan) y «Sumar a la memoria». Lo resuelto queda tachado o con su marca. */
+  function aprendizajes(lista, op) {
+    op = op || {};
+    var pend = lista.filter(function (x) { return x.estado === 'pendiente'; });
+    var post = function (url, cuerpo) { return App.api.post(url, cuerpo || {}).then(function (r) { if (r && r.error) App.aviso(r.error, true); if (op.alCambiar) op.alCambiar(); }).catch(App.fallo); };
+    var lote = function (accion) {
+      var ids = pend.map(function (x) { return x.id; });
+      return ids.length === 1 ? post('/api/aprendizajes/' + ids[0] + '/' + accion) : post('/api/aprendizajes/lote', { accion: accion, ids: ids });
+    };
+    var filas = lista.map(function (x) {
+      var vivo = x.estado === 'pendiente';
+      return h('div.tj-ap' + (vivo ? '' : '.' + x.estado),
+        h('div.tj-ap-txt', h('span', x.hecho), h('span.tj-nota', x.tema ? x.tema : 'Sin tema: al diario del día')),
+        vivo ? h('button.btn.fantasma.icono.chico', { type: 'button', title: 'No recordar esto', onclick: function () { return post('/api/aprendizajes/' + x.id + '/descartar'); } }, App.icono('cerrar'))
+          : h('span.tj-nota', x.estado === 'sumada' ? 'En la memoria' : 'Descartado'));
+    });
+    var bs = pend.length ? [boton('No hace falta', 'fantasma', function () { return lote('descartar'); }),
+      boton(pend.length === 1 ? 'Sumar a la memoria' : 'Sumar las ' + pend.length, 'primario', function () { return lote('sumar'); })] : [];
+    var cuerpo = [pend.length ? h('div.tj-nota', 'De esta charla, para que toda la oficina lo sepa. Nada entra hasta que lo sumás.') : null].concat(filas);
+    return caja('ap' + (pend.length ? '' : '.apagada'), 'libro', 'Para recordar', pend.length ? 'te_espera' : 'listo', cuerpo, bs);
+  }
+
   /* ¿este cambio en la oficina todavía espera a la persona? */
   function pendienteCambio(t) { return !!PENDIENTE[t.estado]; }
   function clave(x) {
+    if (x.ap) return 'ap:' + x.turno;
     if (x.c) return 'c:' + x.c.map(function (t) { return t.id; }).join(',');
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios, aprendizajes: aprendizajes,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

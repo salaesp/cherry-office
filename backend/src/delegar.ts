@@ -22,6 +22,7 @@ import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './
 import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
 import { memoriaExternaDe } from './memoria-externa.js'
 import { memoriaSecretariaDe } from './secretaria-memoria.js'
+import { aprendizajesDe } from './aprendizajes-charla.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
@@ -433,6 +434,8 @@ export class Delegaciones {
       acciones: this.accionesDeCharla(oficina, sid).map((a) => ({ ...accionJSON(a), turno: a.turno })),
       // cambios en la oficina que propuso el agente: tareas, y la secretaría todo lo del Creador (secretaria-creadora.ts)
       cambios: cambiosDeCharla(this.s, oficina, sid),
+      // lo que se propone recordar de esta charla (aprendizajes-charla.ts), debajo de la respuesta de su turno
+      aprendizajes: aprendizajesDe(this.s)?.deCharlaJSON(oficina, sid) ?? [],
     }
   }
 
@@ -445,7 +448,9 @@ export class Delegaciones {
       // lo que anotaron los Claude de afuera (memoria-externa.ts): se suma a la memoria o se descarta desde la Bandeja
       deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [],
       // lo que la secretaría sugiere compartir con la memoria de la oficina (secretaria-memoria.ts): misma hoja que lo de afuera
-      paraCompartir: (memoriaSecretariaDe(this.s)?.sugerencias(oficina) ?? []).map((x) => ({ ...x, ruta: `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md` })) }
+      paraCompartir: (memoriaSecretariaDe(this.s)?.sugerencias(oficina) ?? []).map((x) => ({ ...x, ruta: `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md` })),
+      // lo que se aprendió en las charlas (aprendizajes-charla.ts): misma fila «Para la memoria»
+      deCharlas: aprendizajesDe(this.s)?.pendientesJSON(oficina) ?? [] }
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios
@@ -453,6 +458,7 @@ export class Delegaciones {
   teEsperan(oficina: string): number {
     // «Para la memoria» (lo de afuera y lo que sugiere la secretaría) es una sola fila en la Bandeja: cuenta una
     const paraMemoria = (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) + (memoriaSecretariaDe(this.s)?.sugerencias(oficina, false).length ?? 0)
+      + (aprendizajesDe(this.s)?.datos.pendientes(oficina).length ?? 0)
     return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria > 0 ? 1 : 0)
   }
 

@@ -353,6 +353,12 @@
         if (!porTurno[c.turno]) { porTurno[c.turno] = { c: [], turno: c.turno }; items.push(porTurno[c.turno]); }
         porTurno[c.turno].c.push(c);
       });
+      /* lo que se propone recordar de esta charla (aprendizajes-charla.ts): una tarjeta por turno */
+      var porAp = {};
+      (r.aprendizajes || []).forEach(function (x) {
+        if (!porAp[x.turno]) { porAp[x.turno] = { ap: [], turno: x.turno }; items.push(porAp[x.turno]); }
+        porAp[x.turno].ap.push(x);
+      });
       if (pend.length) {
         var v = propuestaViva(pend);
         items.push({ c: pend, turno: v.turno, viva: v });
@@ -378,7 +384,7 @@
     }
     var op = opTarjeta(id);
     if (x.viva) { op.viva = x.viva; op.verDetalle = function () { abrirDetalle(id); }; }
-    var el = x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
+    var el = x.ap ? App.Tarjetas.aprendizajes(x.ap, op) : x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
     if (el) el.setAttribute('data-clave', claveDe(x));
     return el;
   }
