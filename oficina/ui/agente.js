@@ -880,7 +880,7 @@
     adj.zona(cuerpo); adj.zona(pie, txt);
     /* Enter manda; en el celular no (el teclado no tiene Shift+Enter): ahí Enter es un renglón nuevo y se manda con el botón */
     txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); mandar(); } });
-    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; }
+    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(160, txt.scrollHeight + 2) + 'px'; if (typeof revisarMulti === 'function') revisarMulti(); }
     txt.addEventListener('input', function () { borradores[a.id] = txt.value; ajustarAlto(); accion(); });
     if (borradores[a.id]) { txt.value = borradores[a.id]; setTimeout(ajustarAlto, 0); }
     /* lo que se compartió desde otra app del celular (compartir.js): queda listo para revisar y mandar */
@@ -907,7 +907,23 @@
     adj.boton.classList.add('fantasma');
     /* la píldora con el clip y el texto; al costado, Detener (si está trabajando) y el botón grande */
     /* el número de lo que te espera en esta charla va junto al campo (bocetos/charla-con-todo.html) */
-    var redactar = h('div.redactar.pildora', h('div.redactar-caja', adj.boton, txt), botonEsperan(a.id), parar, enviar);
+    var esperan = botonEsperan(a.id);
+    var caja = h('div.redactar-caja', adj.boton, txt);
+    var redactar = h('div.redactar.pildora', caja, esperan, parar, enviar);
+    /* con texto largo la píldora pasa a dos filas: arriba el texto a todo el ancho, abajo el clip y los botones.
+       Los mismos nodos se mudan de lugar (el campo no se toca, así no pierde el foco). Se vuelve a la píldora cuando se vacía */
+    var barra = h('div.redactar-barra'), multi = false;
+    function pasarAMulti(si) {
+      if (si === multi) return;
+      multi = si;
+      caja.classList.toggle('multi', si);
+      if (si) { App.add(barra, adj.boton, h('span.redactar-hueco'), esperan, parar, enviar); caja.appendChild(barra); }
+      else { barra.remove(); caja.insertBefore(adj.boton, txt); App.add(redactar, esperan, parar, enviar); }
+    }
+    function revisarMulti() {
+      if (!txt.value) return pasarAMulti(false);
+      if (!multi && (txt.value.indexOf('\n') >= 0 || txt.scrollHeight > 46)) pasarAMulti(true);
+    }
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
     function grabar() {
@@ -1044,7 +1060,7 @@
       avisoVisto[sesion] = true;   // seguiste en esta charla: el aviso de «charla vieja» no vuelve
       leyendo = true;
       adj.leer().then(function (archivos) {
-        txt.value = ''; txt.style.height = '';
+        txt.value = ''; txt.style.height = ''; pasarAMulti(false);
         delete borradores[id];
         adj.vaciar(); accion();
         var m = { t: t, nombres: nombres, archivos: archivos, eleccion: eleccion, sesion: sesion, guardar: adj.guardarEnBiblioteca };
