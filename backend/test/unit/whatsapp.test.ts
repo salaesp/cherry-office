@@ -322,6 +322,32 @@ describe('rutas', () => {
     ;(wa.constructor as any).esperas = [5, 30, 120, 600]
   })
 
+  test('sin conexión: dice por qué y, pasado un rato con la sesión vinculada, avisa', async () => {
+    const { b, capturas, wa } = await preparar()
+    await llamar(b, 'POST', '/api/whatsapp/vincular', { aceptoRiesgo: true })
+    const c = capturas[0]!
+    // antes del QR, WhatsApp corta (versión de WhatsApp Web vencida): se ve el motivo
+    c.emitir({ tipo: 'estado', estado: 'conectando', motivo: '405' })
+    let g = (await llamar(b, 'GET', '/api/whatsapp')).obj
+    expect(g.estado).toBe('conectando')
+    expect(g.motivo).toContain('rechazó la conexión')
+    c.emitir({ tipo: 'estado', estado: 'conectado', numero: '5491100000001@s.whatsapp.net' })
+    g = (await llamar(b, 'GET', '/api/whatsapp')).obj
+    expect(g).toMatchObject({ estado: 'conectado', motivo: null, desconectadoDesde: null })
+    // se corta con la sesión vinculada: recién no se avisa; a los 30 minutos, sí
+    c.emitir({ tipo: 'estado', estado: 'conectando', motivo: 'connectionLost' })
+    g = (await llamar(b, 'GET', '/api/whatsapp')).obj
+    expect(g.desconectadoDesde).toBeGreaterThan(0)
+    expect(JSON.stringify((await llamar(b, 'GET', '/api/avisos')).obj)).not.toContain('desconectado hace')
+    wa.desconectadoDesde = Date.now() - 31 * 60_000
+    const avisos = JSON.stringify((await llamar(b, 'GET', '/api/avisos')).obj)
+    expect(avisos).toContain('WhatsApp está desconectado hace 31 minutos')
+    expect(avisos).toContain('¿hay internet?')
+    // vuelve: se borra todo
+    c.emitir({ tipo: 'estado', estado: 'conectado' })
+    expect(JSON.stringify((await llamar(b, 'GET', '/api/avisos')).obj)).not.toContain('desconectado hace')
+  })
+
   test('desvincular cierra la sesión y borra todo', async () => {
     const { b, capturas, wa, sb } = await preparar()
     await llamar(b, 'POST', '/api/whatsapp/vincular', { aceptoRiesgo: true })

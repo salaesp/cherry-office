@@ -476,11 +476,34 @@ export const diasAvisoTelefono = 12
 
 export type EstadoWA = 'apagado' | 'esperando_qr' | 'conectando' | 'conectado' | 'revocado' | 'caido'
 
+/** Pasados estos minutos sin conexión (con la sesión vinculada), se avisa: la captura reintenta sola, pero si no vuelve
+ *  la persona tiene que enterarse sin abrir Ajustes. */
+export const minutosAvisoDesconectado = 30
+
+/** Por qué se cortó la conexión, en palabras: lo que manda la captura es el nombre del motivo de Baileys o el código. */
+export function textoMotivo(motivo: string | undefined): string | undefined {
+  switch (motivo) {
+    case undefined: case '': case 'restartRequired': return undefined
+    case '405': return 'WhatsApp rechazó la conexión (suele pasar cuando cambia la versión de WhatsApp Web)'
+    case 'connectionClosed': case 'connectionLost': case 'timedOut': return 'Se perdió la conexión con WhatsApp (¿hay internet?)'
+    case 'connectionReplaced': return 'Otra sesión con los mismos datos tomó la conexión'
+    case 'badSession': return 'La sesión guardada está dañada: borrá la conexión y volvé a vincular'
+    case 'multideviceMismatch': return 'WhatsApp no acepta este dispositivo vinculado'
+    case 'forbidden': return 'WhatsApp bloqueó la conexión'
+    case 'unavailableService': return 'WhatsApp no está respondiendo'
+    default: return `WhatsApp cortó la conexión (${prefijo(motivo, 40)})`
+  }
+}
+
 export class ServicioWhatsApp {
   estado: EstadoWA = 'apagado'
   qr?: string
   qrCuando = 0
   sincronizando?: { progreso: number | null }
+  /** Por qué se cortó la última vez (texto para la persona), mientras no vuelva a conectar. */
+  motivo?: string
+  /** Desde cuándo (ms) se intenta conectar sin lograrlo, mientras no vuelva a conectar. */
+  desconectadoDesde?: number
   private proceso?: ProcesoCaptura
   private fallas = 0
   private reintento?: NodeJS.Timeout
@@ -742,6 +765,7 @@ export class ServicioWhatsApp {
     if (clave) env.HQ_WA_CLAVE = clave
     this.deteniendo = false
     this.estado = 'conectando'
+    this.desconectadoDesde ??= Date.now()
     let p: ProcesoCaptura
     try {
       p = (host?.lanzar ?? lanzarPorDefecto)(ruta, env)
@@ -771,9 +795,14 @@ export class ServicioWhatsApp {
           this.estado = 'conectado'
           this.qr = undefined
           this.fallas = 0
+          this.motivo = undefined
+          this.desconectadoDesde = undefined
           if (m.numero) this.store.ponerEstado('numero', m.numero)
         } else if (m.estado === 'conectando') {
+          if (this.estado === 'conectado') this.desconectadoDesde = Date.now()
           if (this.estado !== 'esperando_qr' || !this.qr) this.estado = 'conectando'
+          const t = textoMotivo(m.motivo)
+          if (t) this.motivo = t
         } else if (m.estado === 'revocado') {
           this.marcarRevocado()
         }
@@ -896,6 +925,8 @@ export class ServicioWhatsApp {
     fs.rmSync(this.dir, { recursive: true, force: true })
     this.store.borrarTodo()
     this.estado = 'apagado'
+    this.motivo = undefined
+    this.desconectadoDesde = undefined
     this.qr = undefined
     this.sincronizando = undefined
     this.fallas = 0
@@ -1007,6 +1038,8 @@ export class WhatsAppRouter implements SubRouter {
       cifrado: wa.cifrado,
       sincronizando: wa.sincronizando ?? null,
       hayQR: !!wa.qr,
+      motivo: wa.estado === 'conectado' ? null : wa.motivo ?? null,
+      desconectadoDesde: wa.estado === 'conectado' || !wa.desconectadoDesde ? null : Math.floor(wa.desconectadoDesde / 1000),
       retencionDias: ServicioWhatsApp.retencionDias,
       telefonoVisto: wa.telefonoVisto ?? null,
       transcribir: wa.transcribir,
@@ -1347,6 +1380,18 @@ export function instalar(s: Servicios) {
     return [{
       id: 'whatsapp', tipo: 'whatsapp', agente: '', ref: '', creado: Date.now() / 1000,
       texto: wa.estado === 'revocado' ? 'WhatsApp cerró la sesión de la oficina: volvé a vincularlo en Ajustes › WhatsApp.' : 'La conexión con WhatsApp se cayó varias veces: revisala en Ajustes › WhatsApp.',
+    }]
+  })
+  // la captura reintenta sola sin rendirse; si la sesión vinculada no vuelve en un rato, se avisa
+  s.avisos.fuentes.push(() => {
+    const desde = wa.desconectadoDesde
+    if (wa.estado !== 'conectando' || !wa.activo || !wa.numero || !desde) return []
+    const min = Math.floor((Date.now() - desde) / 60_000)
+    if (min < minutosAvisoDesconectado) return []
+    const hace = min < 120 ? `${min} minutos` : min < 48 * 60 ? `${Math.floor(min / 60)} horas` : `${Math.floor(min / 1440)} días`
+    return [{
+      id: 'whatsapp-desconectado', tipo: 'whatsapp', agente: '', ref: '', creado: desde / 1000 + minutosAvisoDesconectado * 60,
+      texto: `WhatsApp está desconectado hace ${hace} y no vuelve solo${wa.motivo ? `: ${wa.motivo}` : ''}. Revisalo en Ajustes › WhatsApp.`,
     }]
   })
   // WhatsApp desvincula un dispositivo si el teléfono no se conecta en 14 días: se avisa a los 12, con lo que se alcanza a ver

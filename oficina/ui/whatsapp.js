@@ -62,7 +62,7 @@
       if (e === 'apagado') return dibujarInicio();
       if (e === 'revocado' || e === 'caido') return dibujarProblema(e);
       if (e === 'esperando_qr') return dibujarQR();
-      if (e === 'conectando' && !datos.numero) return App.add(cont, App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'Abriendo la sesión…', estado: 'conectando' })));
+      if (e === 'conectando' && !datos.numero) return dibujarAbriendo();
       dibujarConectado();
     }
     /* conectar (POST /api/whatsapp/vincular): muestra el código para escanear */
@@ -93,6 +93,14 @@
         App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: datos.numero || 'WhatsApp', sub: e === 'revocado' ? 'WhatsApp cerró la sesión' : 'Dejó de intentar', estado: 'error',
           textoEstado: e === 'revocado' ? 'Sesión cerrada' : 'Se cayó', principal: b, mas: [borrarItem()] })),
         h('div.ayuda', texto)));
+    }
+
+    /* Vinculando, antes del QR. Si WhatsApp corta antes de mandarlo, se dice por qué y «Cancelar» deja empezar de cero. */
+    function dibujarAbriendo() {
+      App.add(cont, h('div.aj-grupo',
+        App.caja(A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: datos.motivo ? 'Reintentando…' : 'Abriendo la sesión…', estado: 'conectando',
+          principal: A.boton('Cancelar', function () { desvincular(true); }) })),
+        datos.motivo ? h('div.ayuda', datos.motivo + '. La oficina sigue probando sola.') : null));
     }
 
     /* ---- QR ---- */
@@ -137,6 +145,7 @@
           estado: conectado ? 'conectado' : 'conectando', textoEstado: conectado ? null : 'Reconectando',
           mas: [{ texto: 'Actualizar', icono: 'recargar', accion: function () { cargar(); } }, '-', borrarItem()] })),
         datos.cifrado ? null : App.avisoCaja('aviso', 'En esta compu la sesión se guarda sin cifrar.'),
+        lineaDesconectado(conectado),
         lineaTelefono(),
         A.grupo('Qué se lee', [App.ajuste('Leer todos los chats individuales', 'Para un negocio al que le escriben números que no tenés agendados', leerTodos(autos))],
           datos.leerTodos ? 'Cada chat individual se empieza a leer solo con el primer mensaje: todo lo que te escriban pasa por Claude. Los grupos se eligen a mano.' : 'Se leen solo los chats que elijas abajo. Los grupos siempre se eligen a mano.'),
@@ -147,6 +156,12 @@
     /* WhatsApp desvincula un dispositivo si el teléfono no se conecta en 14 días. La captura no lo sabe directo: toma como indicio
        la última actividad propia que vio (un mensaje tuyo en cualquier chat). Por eso es una estimación, y solo se avisa cerca del límite.
        Es una advertencia (todavía no pasó nada): aviso, no error. */
+    /* Sin conexión con la sesión vinculada: desde cuándo y por qué (la captura reintenta sola). */
+    function lineaDesconectado(conectado) {
+      if (conectado || !datos.desconectadoDesde) return null;
+      return App.avisoCaja('aviso', 'Desconectado ' + App.hace(datos.desconectadoDesde) + (datos.motivo ? ': ' + datos.motivo : '') + '. La oficina sigue probando sola.');
+    }
+
     function lineaTelefono() {
       if (!datos.telefonoVisto) return null;
       var dias = (Date.now() / 1000 - datos.telefonoVisto) / 86400;
