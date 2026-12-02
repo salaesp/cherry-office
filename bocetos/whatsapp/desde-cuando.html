@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desde cuándo hay mensajes</title>
+<style>
+/* Boceto: en la lista de chats que se leen (Ajustes › WhatsApp), desde cuándo hay mensajes guardados y un atajo para
+   traer la última semana. Dos formas de mostrarlo (A y B), con los mismos chats de ejemplo. «Hoy»: mié 2 dic.
+   Colores y medidas de oficina/ui/estilo.css. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --relleno: #efede8; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --ok: #3b7a4b; --ok-suave: #e6f4ec; --peligro: #b3362c; --aviso: #a46a12;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --peligro: #e0675d; --aviso: #e0a84a; --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --relleno: #2c2c30; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --ok: #6cbf80; --ok-suave: #1c3127; --peligro: #e0675d; --aviso: #e0a84a; --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1400px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 72ch; margin: 0 0 26px; font-size: 14px; }
+.fila-marcos { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.marco { flex: 1 1 560px; max-width: 640px; min-width: 0; }
+.marco h2 { font-size: 17px; margin: 0 0 4px; }
+.marco p.desc { color: var(--suave); margin: 0 0 12px; font-size: 14px; }
+.seccion-t { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 600; margin: 4px 2px 8px; }
+
+.caja { background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; overflow: hidden; }
+.f { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-height: 52px; position: relative; }
+.f + .f::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; border-top: 1px solid var(--linea); }
+.ini { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 600; flex: none; }
+.ini svg { width: 16px; height: 16px; }
+.t0 { background: #5b8fd6; } .t1 { background: #9076c7; } .t2 { background: #c9665a; } .t3 { background: #c79a3a; } .t4 { background: #4f9a8a; }
+.f-txt { flex: 1; min-width: 0; }
+.f-tit { font-weight: 500; }
+.f-sub { color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-der { display: flex; gap: 6px; align-items: center; flex: none; }
+.mas { color: var(--suave); letter-spacing: 1px; padding: 0 6px; font-weight: 700; }
+.btn { font: inherit; font-size: 12px; height: 26px; padding: 0 9px; border-radius: 7px; border: 0; background: var(--relleno); color: var(--texto); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.btn svg { width: 13px; height: 13px; }
+.desde { color: var(--texto); }
+.vacio { color: var(--aviso); }
+.ok { color: var(--ok); }
+.trayendo { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.giro { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--linea-fuerte); border-top-color: var(--ok); animation: g 1s linear infinite; }
+@keyframes g { to { transform: rotate(360deg); } }
+.etq { font-size: 10px; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; margin: 10px 2px 4px; }
+
+.menu { width: 260px; background: var(--panel); border: 1px solid var(--linea); border-radius: 10px; box-shadow: var(--sombra); padding: 5px; margin-top: 12px; }
+.menu div { display: flex; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 6px; }
+.menu div.sel { background: var(--relleno); }
+.menu small { color: var(--tenue); display: block; font-size: 11px; }
+.menu svg { width: 15px; height: 15px; flex: none; color: var(--suave); }
+.menu hr { border: 0; border-top: 1px solid var(--linea); margin: 4px 0; }
+.menu .peligro, .menu .peligro svg { color: var(--peligro); }
+.notas { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--linea-fuerte); border-radius: 10px; background: var(--panel-2); color: var(--suave); font-size: 12px; }
+.notas b { color: var(--texto); }
+.notas ul { margin: 4px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>Desde cuándo hay mensajes</h1>
+  <p class="intro">En cada chat que se lee, la fila dice desde cuándo hay mensajes guardados, así ves de un vistazo si hace falta traer anteriores. Más un atajo para traer la última semana con un toque. Dos formas de mostrarlo con los mismos chats; el atajo desaparece cuando ya hay una semana o más.</p>
+
+  <div class="fila-marcos">
+    <section class="marco">
+      <h2>A · Botón «Semana» en la fila</h2>
+      <p class="desc">La fecha va en la bajada y el atajo es un botón chico a la derecha, al lado del «⋯». Es lo más rápido, pero suma un botón por fila.</p>
+      <div class="seccion-t">Chats · 5</div>
+      <div class="caja">
+        <div class="f"><span class="ini t0">M</span>
+          <div class="f-txt"><div class="f-tit">Mamá</div><div class="f-sub"><span class="desde">Desde ayer, 17:02</span> · último hace 2 min</div></div>
+          <div class="f-der"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Semana</button><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"/></svg></span>
+          <div class="f-txt"><div class="f-tit">Familia</div><div class="f-sub"><span class="vacio">Sin mensajes todavía</span> · grupo · 12 participantes</div></div>
+          <div class="f-der"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Semana</button><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t3">C</span>
+          <div class="f-txt"><div class="f-tit">Catalina (Contadora)</div><div class="f-sub"><span class="desde">Desde el mié 18 nov</span> · último hace 3 h</div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t1">N</span>
+          <div class="f-txt"><div class="f-tit">Nanu</div><div class="f-sub"><span class="trayendo"><span class="giro"></span>Trayendo la semana… 41 mensajes</span></div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t4">H</span>
+          <div class="f-txt"><div class="f-tit">Hermanos</div><div class="f-sub"><span class="ok">✓ 96 anteriores · desde el mié 25 nov</span></div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+      </div>
+    </section>
+
+    <section class="marco">
+      <h2>B · Atajo en el «⋯»</h2>
+      <p class="desc">La fila queda como hoy, solo con la fecha en la bajada. El atajo va primero en el «⋯». Un toque más, pero la lista no se llena de botones.</p>
+      <div class="seccion-t">Chats · 5</div>
+      <div class="caja">
+        <div class="f"><span class="ini t0">M</span>
+          <div class="f-txt"><div class="f-tit">Mamá</div><div class="f-sub"><span class="desde">Desde ayer, 17:02</span> · último hace 2 min</div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"/></svg></span>
+          <div class="f-txt"><div class="f-tit">Familia</div><div class="f-sub"><span class="vacio">Sin mensajes todavía</span> · grupo · 12 participantes</div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+        <div class="f"><span class="ini t3">C</span>
+          <div class="f-txt"><div class="f-tit">Catalina (Contadora)</div><div class="f-sub"><span class="desde">Desde el mié 18 nov</span> · último hace 3 h</div></div>
+          <div class="f-der"><span class="mas">···</span></div></div>
+      </div>
+      <div class="etq">«⋯» de Mamá</div>
+      <div class="menu">
+        <div class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span>Traer la última semana<small>hay desde ayer, 17:02</small></span></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span>Traer más…<small>de 1 día a 1 mes</small></span></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg><span>Editar<small>nombre y nota</small></span></div>
+        <hr>
+        <div class="peligro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Dejar de leer</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="notas"><b>En las dos:</b>
+    <ul>
+      <li>«Desde…» es el mensaje guardado más viejo de ese chat: hoy y ayer con hora, después el día («Desde el mié 18 nov»).</li>
+      <li>Sin nada guardado dice «Sin mensajes todavía», en otro color, para que se note que conviene traer.</li>
+      <li>El atajo trae los 7 días de una, sin abrir nada. Desaparece si ya hay una semana o más guardada.</li>
+      <li>Mientras trae y al terminar, la bajada muestra el progreso como ahora. Después vuelve al «Desde…» con la fecha nueva.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>
