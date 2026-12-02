@@ -204,12 +204,33 @@
       var sub = c.nota ? '«' + c.nota + '»'
         : c.grupo ? 'grupo' + (cuantos ? ' · se lee a ' + cuantos + (cuantos === 1 ? ' persona' : ' personas') + (c.participantes ? ' de ' + c.participantes : '') : c.participantes ? ' · ' + c.participantes + ' participantes' : '')
         : c.numero || '';
-      if (c.auto) sub = 'entró solo' + (sub ? ' · ' + sub : '');
-      var subEl = lineaAnteriores(c) || conCuando(sub, c);
-      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: subEl, alTocar: function () { editar(c); },
+      // desde cuándo hay mensajes guardados (sin nada, en otro color: conviene traer); el número o la nota quedan en Editar
+      var grupo = c.grupo ? sub.replace(/^«.*»$/, 'grupo' + (c.participantes ? ' · ' + c.participantes + ' participantes' : '')) : null;
+      var resto = [c.auto ? 'entró solo' : null, grupo, c.ultimo ? 'último ' + App.hace(c.ultimo) : null].filter(Boolean).join(' · ');
+      var subEl = lineaAnteriores(c) || h('span', c.guardadoDesde ? h('span.wa-desde', desdeTexto(c.guardadoDesde)) : h('span.wa-vacio', 'Sin mensajes todavía'), resto ? ' · ' + resto : null);
+      return App.fila({ marca: marcaChat(c), titulo: c.nombre, sub: subEl, alTocar: function () { editar(c); }, principal: botonSemana(c),
         mas: [{ texto: 'Editar', icono: 'lapiz', nota: c.grupo ? 'nombre, nota y a quiénes se lee' : 'nombre y nota', accion: function () { editar(c); } },
           { texto: 'Traer anteriores', icono: 'recargar', nota: 'de 1 día a 1 mes', accion: function () { hojaAnteriores(c); } },
           '-', { texto: 'Dejar de leer', icono: 'papelera', peligro: true, accion: function () { quitar(c); } }] });
+    }
+
+    /* «Desde ayer, 17:02» / «Desde el mié 18 nov»: el mensaje guardado más viejo del chat. */
+    function desdeTexto(ts) {
+      var d = new Date(ts * 1000), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      var hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+      if (d >= hoy) return 'Desde hoy, ' + hora;
+      if (d >= new Date(hoy.getTime() - 86400000)) return 'Desde ayer, ' + hora;
+      return 'Desde el ' + fechaCorta(ts).replace(',', '');
+    }
+    /* «Semana»: trae los últimos 7 días de una. Solo con WhatsApp conectado, si hay menos de una semana guardada y no está trayendo. */
+    function botonSemana(c) {
+      if (datos.estado !== 'conectado' || (c.anteriores && c.anteriores.estado === 'trayendo')) return null;
+      if (c.guardadoDesde && c.guardadoDesde <= Date.now() / 1000 - 7 * 86400) return null;
+      var b = h('button.btn.chico.wa-semana', { type: 'button', title: 'Traer los mensajes de la última semana', onclick: function () {
+        b.disabled = true;
+        pedirAnteriores(c, 7).then(cargar).catch(function (e) { b.disabled = false; App.fallo(e); });
+      } }, App.icono('reloj'), 'Semana');
+      return b;
     }
 
     /* «Traer anteriores» en la fila: cuántos van mientras trae; al terminar, cuántos llegaron (un rato) o por qué no.
