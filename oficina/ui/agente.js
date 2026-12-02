@@ -118,6 +118,8 @@
     }; };
     var compu = esCompu();
     return [
+      { texto: 'Nueva charla', icono: 'mas', nota: 'esta queda guardada', accion: function () { nueva(a.id); } },
+      '-',
       App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sesiones[a.id]); }) } : null,
       App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sesiones[a.id]); }) } : null,
       '-',
