@@ -3,7 +3,8 @@
    secretaría, aunque haya otra charla abierta. Grabás, se transcribe en la compu y sale como mensaje en una charla nueva con
    ella; cuando lo entiende (responde), la app abre esa charla para seguir desde ahí. Sin secretaría no se muestra.
    En el celular la cara va al medio de la barra de abajo, del tamaño de un ícono (bocetos/movil/secretaria-y-hoy.html):
-   tocarla graba, volver a tocarla manda y mantenerla apretada abre la charla con ella. Grabando, la franja flota arriba de la barra. */
+   tocarla abre la charla con ella y mantenerla apretada graba; grabando, tocarla manda. Grabando, la franja flota arriba de la barra.
+   En el dock de la compu el gesto es el mismo (tocar abre la charla, mantener graba). */
 window.App = window.App || {};
 App.Microfono = (function () {
   'use strict';
@@ -54,24 +55,33 @@ App.Microfono = (function () {
     slot.classList.toggle('oculto', !a || !App.Grabadora.puede());
     if (!a || !App.Grabadora.puede()) return;
     if (App.movil) { slot.appendChild(botonBarra(a)); return; }
-    slot.appendChild(h('button.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), {
-      type: 'button', title: 'Hablale a ' + a.nombre, 'data-globo': 'secretaria', 'aria-label': 'Hablale a ' + a.nombre + ', secretaría', onclick: grabar },
+    slot.appendChild(h('button.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), Object.assign(tocarOMantener(a), {
+      type: 'button', title: 'Hablale a ' + a.nombre, 'data-globo': 'secretaria', 'aria-label': 'Abrir la charla con ' + a.nombre + ', secretaría' }),
       cara(a), h('span.riel-sec-mic', App.Grabadora.icono())));
+  }
+
+  /* tocar abre la charla con la secretaría; mantener apretado (550 ms) empieza a grabar; grabando, tocar manda */
+  function tocarOMantener(a) {
+    var apretado = null, largo = false;
+    function soltar() { clearTimeout(apretado); apretado = null; }
+    return {
+      onpointerdown: function () { largo = false; soltar(); if (estado === 'reposo') apretado = setTimeout(function () { largo = true; apretado = null; grabar(); }, 550); },
+      onpointerup: soltar, onpointerleave: soltar, onpointercancel: soltar,
+      oncontextmenu: function (ev) { ev.preventDefault(); },
+      onclick: function () { if (largo) { largo = false; return; } if (estado === 'grabando') terminar(); else if (estado === 'reposo') App.Agente.abrir(a.id); }
+    };
   }
 
   /* celular: un botón más de la barra, con la cara en lugar del ícono y el nombre (o el tiempo, grabando) abajo */
   var etiquetaBarra = null;
   function botonBarra(a) {
-    var grabando = estado === 'grabando', apretado = null, largo = false;
+    var grabando = estado === 'grabando';
     etiquetaBarra = h('span', grabando ? App.Grabadora.tiempo(0) : a.nombre);
-    function soltar() { clearTimeout(apretado); apretado = null; }
-    return h('button.riel-item.riel-sec-item' + (grabando ? '.grabando' : ''), {
-      type: 'button', title: grabando ? 'Mandar el audio' : 'Hablale a ' + a.nombre + ' · mantené apretado para abrir su charla',
-      'aria-label': grabando ? 'Mandar el audio a ' + a.nombre : 'Hablale a ' + a.nombre + ', secretaría',
-      onpointerdown: function () { largo = false; soltar(); if (!grabando) apretado = setTimeout(function () { largo = true; apretado = null; App.Agente.abrir(a.id); }, 550); },
-      onpointerup: soltar, onpointerleave: soltar, onpointercancel: soltar,
-      oncontextmenu: function (ev) { ev.preventDefault(); },
-      onclick: function () { if (largo) { largo = false; return; } if (estado === 'grabando') terminar(); else grabar(); } },
+    var props = tocarOMantener(a);
+    props.type = 'button';
+    props.title = grabando ? 'Mandar el audio' : 'Abrir la charla con ' + a.nombre + ' · mantené apretado para grabarle';
+    props['aria-label'] = grabando ? 'Mandar el audio a ' + a.nombre : 'Abrir la charla con ' + a.nombre + ', secretaría';
+    return h('button.riel-item.riel-sec-item' + (grabando ? '.grabando' : ''), props,
       h('span.riel-sec-anillo', cara(a), h('span.riel-sec-insignia', grabando ? App.icono('flechaArriba') : App.Grabadora.icono())),
       etiquetaBarra);
   }

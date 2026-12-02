@@ -41,7 +41,7 @@ App.Dock = (function () {
       }
       return 'Tareas programadas y flujos';
     },
-    secretaria: function () { return 'Secretaría · tocá para grabar'; },
+    secretaria: function () { return 'Secretaría · tocá para abrir la charla, mantené para grabar'; },
     uso: function (el) { return (el.getAttribute('data-titulo') || '').replace(/^Uso de Claude:?\s*/, '') || 'Cuánto usaste del plan'; },
     buscar: function () { return 'Personas, charlas, archivos y acciones'; },
     ajustes: function () { return App.Actualizacion && App.Actualizacion.nuevos() ? ['Hay una versión nueva'] : null; }
