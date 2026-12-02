@@ -83,7 +83,7 @@ App.Obra = (function () {
   }
   function seguir() {
     clearTimeout(espera);
-    if (Date.now() - desde > MAX) { terminar(); App.aviso('La actualización está tardando demasiado. Fijate en Ajustes › Sistema › Actualizar.', true); return; }
+    if (Date.now() - desde > MAX) { terminar(); App.aviso('La actualización está tardando demasiado. Fijate en Ajustes › Sistema.', true); return; }
     espera = setTimeout(consultar, 2000);
   }
   function consultar() {

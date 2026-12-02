@@ -392,12 +392,13 @@ App.Ajustes = (function () {
     ia: { texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
     /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
     permisos: { texto: 'Permisos', icono: 'escudo', nota: modoPermisos,
-      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
-    /* solo en la versión web (en el navegador): la app de escritorio se actualiza sola desde las releases */
-    actualizar: { texto: 'Actualizar', icono: 'recargar', visible: function () { return !App.nativo.hay; }, pintar: actualizarWeb,
-      insignia: true, nota: function () { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; } }
+      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos }
   };
   Object.keys(SUB).forEach(function (k) { SUB[k].id = k; });
+  /* Actualizar no es una pantalla de adentro: se ve directo en Sistema. Solo en la versión web (en el navegador): la app
+     de escritorio se actualiza sola desde las releases. El número de cambios nuevos sube a la fila Sistema. */
+  function hayActualizar() { return !App.nativo.hay; }
+  function notaActualizar() { var n = App.Actualizacion.nuevos(); return n ? String(n) : ''; }
   function nombreMotor() { var m = App.E.estado && App.E.estado.motor; return m && m.tipo === 'opencode' ? 'OpenCode' : 'Claude Code'; }
   function subVisible(id) { var x = SUB[id]; return x && (!x.visible || x.visible()); }
 
@@ -431,7 +432,7 @@ App.Ajustes = (function () {
       pintar: function (c) { juntar('Dispositivos', partesDispositivos())(c); } },
     /* Fecha y hora, y Actualizar (con el número de cambios nuevos, que sube a la fila Sistema) */
     { id: 'sistema', grupo: 'app', texto: 'Sistema', icono: 'ajustes', pintar: sistema,
-      insignia: true, nota: function () { return subVisible('actualizar') ? SUB.actualizar.nota() : ''; } }
+      insignia: true, nota: function () { return hayActualizar() ? notaActualizar() : ''; } }
   ];
   /* dónde quedó cada sección de antes que ya no está en la lista (para App.Ajustes.abrir(id) desde otras partes) */
   var PADRE = { hora: 'sistema', actualizar: 'sistema', avisos: 'dispositivos', celular: 'dispositivos', avanzado: 'general' };
@@ -462,13 +463,9 @@ App.Ajustes = (function () {
       avanzado(function () { return { enVentana: true, cuerpo: adentro, pie: hj.pie, titulo: function () {}, cerrar: hj.cerrar, empujar: hj.empujar }; });
     }])(crear);
   }
-  /* Sistema: Fecha y hora y, en la versión web, la fila para entrar a Actualizar */
+  /* Sistema: Fecha y hora y, en la versión web, Actualizar (la versión y los cambios nuevos, a la vista) */
   function sistema(crear) {
-    juntar('Sistema', [fechaHora, function (c) {
-      if (!subVisible('actualizar')) return;
-      var hj = c({});
-      hj.cuerpo.appendChild(lista(null, [filaSub(SUB.actualizar, hj)]));
-    }])(crear);
+    juntar('Sistema', hayActualizar() ? [fechaHora, actualizarWeb] : [fechaHora])(crear);
   }
   /* la fila de una sección de adentro: su ícono en el cuadradito de color, la nota y la flecha; al tocar se entra */
   function filaSub(x, hj) {
