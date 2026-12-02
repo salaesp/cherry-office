@@ -8,6 +8,7 @@
 // mensajes, no marca leído y no aparece «en línea». Si algún día hace falta mandar algo, no va acá.
 //
 // Entorno: HQ_WA_DIR (carpeta de la sesión), HQ_WA_CLAVE (opcional: 64 hex, cifra la sesión en disco con AES-256-GCM).
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -197,7 +198,10 @@ function anotarAncla(k: { remoteJid?: string | null; id?: string | null; fromMe?
 
 const porTanda = 50
 const esperaTanda = 30_000
-type Pedido = { chat: string; jids: Set<string>; hasta: number; tope: number; n: number; desde?: number; ancla: AnclaWA; reloj?: NodeJS.Timeout }
+type Pedido = { chat: string; jids: Set<string>; hasta: number; tope: number; n: number; desde?: number; ancla: AnclaWA; sinAncla?: boolean; reloj?: NodeJS.Timeout }
+/** Cuando no se conoce ningún mensaje del chat: se pide igual, con una referencia inventada y la hora de ahora. No está
+ *  documentado si el teléfono lo acepta; si no responde, se dice esto. */
+const faltaMensaje = 'Falta que llegue un mensaje de este chat para empezar'
 let pedido: Pedido | undefined
 
 function terminarPedido(estado: 'listo' | 'fallo', error?: string) {
@@ -213,7 +217,7 @@ function pedirTanda() {
   if (!p) return
   if (!s?.user) return terminarPedido('fallo', 'WhatsApp no está conectado.')
   clearTimeout(p.reloj)
-  p.reloj = setTimeout(() => terminarPedido(p.n > 0 ? 'listo' : 'fallo', p.n > 0 ? undefined : 'El teléfono no mandó nada: probá con el teléfono prendido y con internet.'), esperaTanda)
+  p.reloj = setTimeout(() => terminarPedido(p.n > 0 ? 'listo' : 'fallo', p.n > 0 ? undefined : p.sinAncla ? faltaMensaje : 'El teléfono no mandó nada: probá con el teléfono prendido y con internet'), esperaTanda)
   s.fetchMessageHistory(porTanda, { remoteJid: p.ancla.jid, id: p.ancla.id, fromMe: p.ancla.propio }, p.ancla.ts * 1000)
     .catch((e) => terminarPedido('fallo', `No pude pedirle los mensajes al teléfono: ${String(e).slice(0, 200)}`))
 }
@@ -224,9 +228,10 @@ function empezarPedido(msg: Extract<ACaptura, { tipo: 'anteriores' }>) {
   // el mensaje más viejo que se conozca de ese chat, con cualquiera de sus ids
   let ancla = msg.ancla
   for (const j of jids) { const a = anclas.get(j); if (a && (!ancla || a.ts < ancla.ts)) ancla = a }
-  if (!ancla) { enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'fallo', n: 0, error: 'Todavía no pasó ningún mensaje de este chat por la oficina: cuando llegue uno, se puede traer lo de antes.' }); return }
+  const sinAncla = !ancla
+  if (!ancla) ancla = { jid: msg.chat, id: '3EB0' + randomBytes(8).toString('hex').toUpperCase(), propio: false, ts: Math.floor(Date.now() / 1000) }
   if (ancla.ts <= msg.hasta) { enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'listo', n: 0, desde: ancla.ts }); return }
-  pedido = { chat: msg.chat, jids, hasta: msg.hasta, tope: msg.tope, n: 0, ancla }
+  pedido = { chat: msg.chat, jids, hasta: msg.hasta, tope: msg.tope, n: 0, ancla, ...(sinAncla ? { sinAncla } : {}) }
   enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'trayendo', n: 0 })
   pedirTanda()
 }
