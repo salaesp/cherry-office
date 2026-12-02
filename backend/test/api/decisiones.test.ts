@@ -34,7 +34,11 @@ describe('clasificarAccion (piso duro)', () => {
 
 describe('Juez.parsear', () => {
   test('lee el JSON aunque venga con texto alrededor; rechaza veredictos raros', () => {
-    expect(Juez.parsear('Claro: {"veredicto":"Ejecutar","razon":"  todo   ok "} listo')).toEqual({ veredicto: 'ejecutar', razon: 'todo ok' })
+    expect(Juez.parsear('Claro: {"preguntar":false,"razon":"  todo   ok "} listo')).toEqual({ veredicto: 'ejecutar', razon: 'todo ok' })
+    expect(Juez.parsear('{"preguntar":true,"razon":"falta el monto"}')).toEqual({ veredicto: 'preguntar', razon: 'falta el monto' })
+    expect(Juez.parsear('{"preguntar":"quizás","razon":"x"}')).toBeUndefined()
+    // el formato viejo se sigue entendiendo: proponer y preguntar son lo mismo
+    expect(Juez.parsear('{"veredicto":"proponer","razon":"x"}')?.veredicto).toBe('preguntar')
     expect(Juez.parsear('{"veredicto":"borrar","razon":"x"}')).toBeUndefined()
     expect(Juez.parsear('nada')).toBeUndefined()
   })
@@ -43,14 +47,14 @@ describe('Juez.parsear', () => {
 describe('resumenDe', () => {
   const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', veredicto: v, resultado: r, revocada: false, creada: 0, actualizada: 0 })
   test('acierto de «ejecutar»: aprobadas sobre resueltas', () => {
-    const r = resumenDe([d('ejecutar', 'aprobada'), d('ejecutar', 'aprobada'), d('ejecutar', 'descartada'), d('ejecutar', 'pendiente'), d('proponer', 'aprobada')])
+    const r = resumenDe([d('ejecutar', 'aprobada'), d('ejecutar', 'aprobada'), d('ejecutar', 'descartada'), d('ejecutar', 'pendiente'), d('preguntar', 'aprobada')])
     expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
     expect(dict(r.ejecutar)).toEqual({ aprobadas: 2, descartadas: 1, pendientes: 1 })
     expect(resumenDe([]).aciertoEjecutar).toBeNull()
   })
   test('lo que la persona le enseñó manda sobre si lo aprobó', () => {
     // el juez propuso y la persona aprobó, pero dice que lo quería directo: el juez no acertó
-    expect(coincide({ ...d('proponer', 'aprobada'), criterio: 'directo' })).toBe(false)
+    expect(coincide({ ...d('preguntar', 'aprobada'), criterio: 'directo' })).toBe(false)
     expect(coincide({ ...d('ejecutar', 'pendiente'), criterio: 'directo' })).toBe(true)
     expect(coincide({ ...d('ejecutar', 'aprobada'), criterio: 'preguntar' })).toBe(false)
     const r = resumenDe([d('ejecutar', 'aprobada'), { ...d('ejecutar', 'aprobada'), criterio: 'preguntar' }, { ...d('ejecutar', 'pendiente'), criterio: 'directo' }])
@@ -106,7 +110,7 @@ describe('Decisiones (API)', () => {
     const d = (await decisiones(f))[0]!
     expect(str(d.clase)).toBe('irreversible')
     expect(str(d.decidio)).toBe('piso')
-    expect(str(d.veredicto)).toBe('proponer')
+    expect(str(d.veredicto)).toBe('preguntar')
     // una sola llamada al claude falso (el chat del agente): ninguna del juez
     expect(f.sb.llamadas.length).toBe(antes + 1)
     const entrega = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)[0]!.entrega as number
