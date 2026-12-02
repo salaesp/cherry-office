@@ -4,8 +4,10 @@
 // personas, los mensajes de quienes quedaron afuera tampoco salen de este proceso (`FiltroElegidos`). Con «leer todos los
 // chats individuales» prendido, también salen los de cualquier chat individual desde que la otra persona escribe.
 //
-// SOLO LECTURA: este archivo nunca llama a sendMessage, readMessages, sendPresenceUpdate ni chatModify. No manda
-// mensajes, no marca leído y no aparece «en línea». Si algún día hace falta mandar algo, no va acá.
+// SOLO LECTURA, con una sola excepción: con «Tu chat con la oficina» prendido, escribe en el chat PROPIO de la persona
+// («Mensaje a mí mismo») y lee lo que ella escribe ahí (`aMiChat`, abajo). El destino sale de la propia sesión vinculada,
+// nunca del pedido (`a_mi_chat` no trae destino): no hay forma de que le escriba a otro número. Fuera de eso, nunca llama a
+// sendMessage, readMessages, sendPresenceUpdate ni chatModify: no marca leído y no aparece «en línea».
 //
 // Entorno: HQ_WA_DIR (carpeta de la sesión), HQ_WA_CLAVE (opcional: 64 hex, cifra la sesión en disco con AES-256-GCM).
 import { randomBytes } from 'node:crypto'
@@ -17,7 +19,7 @@ import makeWASocket, {
   type AuthenticationCreds, type AuthenticationState, type SignalDataTypeMap, type WAVersion, type WASocket,
 } from 'baileys'
 import {
-  FiltroElegidos, cifrarBytes, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, seIgnora, segundos,
+  FiltroElegidos, MiChat, cifrarBytes, esNumero, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, maxTextoMiChat, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, prefijoMiChat, seIgnora, segundos,
   type ACaptura, type AnclaWA, type DeCaptura, type MensajeWA, type MetaChatWA,
 } from './whatsapp-mapeo.js'
 
@@ -319,6 +321,7 @@ async function conectar() {
     if (u.connection === 'connecting') enviar({ tipo: 'estado', estado: 'conectando' })
     if (u.connection === 'open') {
       fallas = 0
+      miChat.ponerPropios(s.user?.id, s.user?.lid)
       enviar({ tipo: 'estado', estado: 'conectado', numero: normalizarJid(s.user?.id) })
       void alAbrir(s)
     }
@@ -373,6 +376,14 @@ async function conectar() {
       const k = wa.key ?? {}
       if (seIgnora(k.remoteJid)) continue
       const ts = segundos(wa.messageTimestamp)
+      // tu chat («Mensaje a mí mismo»): lo que escribiste o grabaste ahí va a la oficina; lo que escribió ella, no
+      if (miChat.activo && miChat.esMio(k.remoteJid, k.remoteJidAlt)) {
+        const mc = miChat.leer(wa)
+        if (mc && mc.tipo !== 'texto') void bajarMedia(s, wa, { id: mc.id, chat: 'mi-chat', tipo: 'nota_de_voz', de: 'yo', propio: true, ts: mc.ts })
+          .then((m) => { if (m.media) mc.media = m.media }).finally(() => enviar({ tipo: 'mi_chat', m: mc }))
+        else if (mc) enviar({ tipo: 'mi_chat', m: mc })
+        continue
+      }
       anotarAncla(k, ts)
       // un mensaje propio, de cualquier chat, muestra que el teléfono estuvo conectado (solo se manda la hora)
       if (k.fromMe) telefonoVisto(ts)
@@ -398,22 +409,46 @@ async function conectar() {
 
 /** Baja el audio o la imagen de un mensaje de un chat elegido y lo guarda cifrado. Si no se puede, el mensaje va igual
  *  (sin `media`). */
-async function bajarMedia(s: WASocket, wa: Parameters<typeof downloadMediaMessage>[0], m: MensajeWA) {
+async function bajarMedia(s: WASocket, wa: Parameters<typeof downloadMediaMessage>[0], m: MensajeWA): Promise<MensajeWA> {
   try {
     const cont = wa.message?.audioMessage ?? wa.message?.imageMessage
       ?? wa.message?.ephemeralMessage?.message?.audioMessage ?? wa.message?.ephemeralMessage?.message?.imageMessage
       ?? wa.message?.viewOnceMessageV2?.message?.imageMessage ?? wa.message?.viewOnceMessage?.message?.imageMessage
     const tope = m.tipo === 'imagen' ? maxBytesMedia.imagen : maxBytesMedia.audio
     const largo = Number(cont?.fileLength ?? 0)
-    if (largo > tope) return
+    if (largo > tope) return m
     const datos = await downloadMediaMessage(wa, 'buffer', {}, { logger: logger as any, reuploadRequest: s.updateMediaMessage })
-    if (datos.length > tope) return
+    if (datos.length > tope) return m
     fs.mkdirSync(MEDIA, { recursive: true, mode: 0o700 })
     const archivo = nombreMedia(m.chat, m.id)
     fs.writeFileSync(path.join(MEDIA, archivo), cifrarBytes(datos, CLAVE), { mode: 0o600 })
     m.media = { archivo, mime: String(cont?.mimetype ?? (m.tipo === 'imagen' ? 'image/jpeg' : 'audio/ogg')).split(';')[0]!.trim(), bytes: datos.length }
   } catch (e) {
     logger.warn(String(e), 'media')
+  }
+  return m
+}
+
+// MARK: - tu chat («Mensaje a mí mismo»)
+// LO ÚNICO QUE ESCRIBE en WhatsApp. El destino es el número de la propia sesión vinculada: el pedido no trae destino, así
+// que no hay forma de que esto le escriba a otra persona. Lo enviado lleva `prefijoMiChat` y su id queda anotado para no
+// leerlo como si lo hubiera escrito la persona.
+
+const miChat = new MiChat()
+
+async function aMiChat(ref: number, texto: string) {
+  const s = sock
+  const yo = normalizarJid(s?.user?.id)
+  if (!s?.user || !yo || !esNumero(yo)) { enviar({ tipo: 'enviado', ref, ok: false, error: 'WhatsApp no está conectado.' }); return }
+  const t = String(texto ?? '').trim()
+  if (t === '') { enviar({ tipo: 'enviado', ref, ok: false, error: 'No hay nada para mandar.' }); return }
+  const cuerpo = (t.startsWith(prefijoMiChat.trim()) ? t : prefijoMiChat + t).slice(0, maxTextoMiChat)
+  try {
+    const r = await s.sendMessage(yo, { text: cuerpo })
+    miChat.anotarEnviado(r?.key?.id)
+    enviar({ tipo: 'enviado', ref, ok: true })
+  } catch (e) {
+    enviar({ tipo: 'enviado', ref, ok: false, error: String(e).slice(0, 200) })
   }
 }
 
@@ -446,6 +481,11 @@ process.on('message', (msg: ACaptura) => {
     if (sock?.user) void resolverLids(sock)
   } else if (msg?.tipo === 'anteriores') {
     empezarPedido(msg)
+  } else if (msg?.tipo === 'mi_chat') {
+    miChat.activo = msg.activo === true
+  } else if (msg?.tipo === 'a_mi_chat') {
+    if (miChat.activo && Number.isInteger(msg.ref)) void aMiChat(msg.ref, msg.texto)
+    else enviar({ tipo: 'enviado', ref: Number(msg.ref) || 0, ok: false, error: 'Tu chat con la oficina está apagado.' })
   } else if (msg?.tipo === 'cerrar_sesion') {
     cerrandoSesion = true
     const s = sock

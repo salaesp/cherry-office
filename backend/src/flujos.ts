@@ -7,6 +7,7 @@
 //   GET        /api/flujos/corridas?estado=&flujo=&entrega=&limite=
 //   GET        /api/flujos/corridas/:id                    → {corrida, pasos}
 //   POST       /api/flujos/corridas/:id/hecho|reintentar|saltar|cancelar|volver → {corrida}
+//   POST       /api/flujos/corridas/:id/elegir {respuesta}  → {corrida} (la persona contesta la condición actual; índice desde 0)
 // `siguiente` (id de otro flujo, en POST/PATCH; `null` lo saca): al terminar una corrida, arranca una del otro flujo con la
 // última entrega como contexto y sus archivos como adjuntos. Cancelada o trabada no sigue; si el otro está pausado o ya no
 // existe, deja un aviso. Se valida que exista, que no sea el mismo y que no haya círculos.
@@ -23,13 +24,14 @@ import { ErrorAPI } from './errores.js'
 import { CajaCosto } from './stream.js'
 import { entregasRouterDe } from './rutas-entregas.js'
 import { esObjeto, type Obj } from './json.js'
-import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
+import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, pasoSinAgente, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
 import { MotorFlujos, defDeCorrida } from './motor-flujos.js'
 import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { programadorDe, Programador } from './programador.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { vistaEvento } from './flujos-eventos.js'
 import { Programacion } from './tareas.js'
 import { Validar, prefijo } from './validar.js'
 
@@ -63,7 +65,7 @@ function base64(t: string): Buffer | undefined {
 }
 
 /** Ids de pasos cuyo agente ya no está en la oficina. */
-const sinAsignar = (pasos: PasoFlujo[], o: Oficina) => pasos.filter((p) => p.quien !== 'persona' && !o.agentes.some((a) => a.id === p.quien)).map((p) => p.id)
+const sinAsignar = (pasos: PasoFlujo[], o: Oficina) => pasos.filter((p) => pasoSinAgente(p, o)).map((p) => p.id)
 
 /** Al crear o editar, el flujo con el que sigue tiene que existir (después puede dejar de existir: el motor avisa). */
 function existeSiguiente(f: FlujoDef, o: Oficina) {
@@ -72,9 +74,11 @@ function existeSiguiente(f: FlujoDef, o: Oficina) {
   }
 }
 
-function vista(f: FlujoDef, o: Oficina): Obj {
+function vista(f: FlujoDef, o: Oficina, s?: Servicios): Obj {
   const j = flujoJSON(f)
   j.sinAsignar = sinAsignar(f.pasos, o)
+  const ev = s ? vistaEvento(s, o, f) : undefined
+  if (ev) j.eventoInfo = ev
   return j
 }
 
@@ -96,7 +100,7 @@ export class FlujosRouter implements SubRouter {
     const act = this.s.oficinas.requerirActiva()
     if (partes.length === 2) {
       switch (method) {
-        case 'GET': return [200, { flujos: (act.oficina.flujos ?? []).map((f) => vista(f, act.oficina)) }]
+        case 'GET': return [200, { flujos: (act.oficina.flujos ?? []).map((f) => vista(f, act.oficina, this.s)) }]
         case 'POST': return this.crear(body)
         default: return no405
       }
@@ -122,7 +126,7 @@ export class FlujosRouter implements SubRouter {
         case 'GET': {
           const f = act.oficina.flujos?.find((x) => x.id === id)
           if (!f) throw new ErrorAPI(404, 'No existe ese flujo.')
-          return [200, { flujo: vista(f, act.oficina) }]
+          return [200, { flujo: vista(f, act.oficina, this.s) }]
         }
         case 'PATCH': return this.editar(id, body)
         case 'DELETE': return this.borrar(id)
@@ -215,7 +219,7 @@ export class FlujosRouter implements SubRouter {
         return j
       })
       return {
-        indice: i, def: defPasoJSON(pf), sinAsignar: pf.quien !== 'persona' && !act.oficina.agentes.some((a) => a.id === pf.quien),
+        indice: i, def: defPasoJSON(pf), sinAsignar: pasoSinAgente(pf, act.oficina),
         intentos: lista,
       }
     })
@@ -270,7 +274,7 @@ export class FlujosRouter implements SubRouter {
       const i = o.flujos?.findIndex((x) => x.id === id) ?? -1
       if (i < 0) throw new ErrorAPI(404, 'No existe ese flujo.')
       const mezcla = flujoJSON(o.flujos![i]!)
-      for (const k of ['nombre', 'descripcion', 'pasos', 'activo', 'origen', 'siguiente', 'disparadores', 'datos']) if (d[k] !== undefined) mezcla[k] = d[k]
+      for (const k of ['nombre', 'descripcion', 'pasos', 'activo', 'origen', 'siguiente', 'disparadores', 'datos', 'evento']) if (d[k] !== undefined) mezcla[k] = d[k]
       mezcla.id = id
       const otros = new Set(o.flujos!.map((x) => x.id))
       otros.delete(id)
@@ -279,7 +283,7 @@ export class FlujosRouter implements SubRouter {
       o.flujos![i] = nuevo
       return nuevo
     })
-    return [200, { flujo: vista(f, act.oficina) }]
+    return [200, { flujo: vista(f, act.oficina, this.s) }]
   }
 
   private borrar(id: string): Resp {
@@ -341,6 +345,11 @@ export class FlujosRouter implements SubRouter {
       case 'reintentar': return [200, { corrida: corridaJSON(await this.motor.reintentar(act, id)) }]
       case 'saltar': return [200, { corrida: corridaJSON(await this.motor.saltar(act, id)) }]
       case 'cancelar': return [200, { corrida: corridaJSON(this.motor.cancelar(act, id)) }]
+      case 'elegir': {
+        const r = LecturaAPI.entero(objeto(body).respuesta, 'respuesta')
+        if (r === undefined) throw new ErrorAPI(400, 'Falta «respuesta».')
+        return [200, { corrida: corridaJSON(await this.motor.elegir(act, id, r)) }]
+      }
       case 'volver': {
         const d = objeto(body)
         const paso = LecturaAPI.entero(d.paso, 'paso')

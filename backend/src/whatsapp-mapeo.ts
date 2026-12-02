@@ -276,6 +276,66 @@ export function metaChat(jid: unknown, datos: Omit<MetaChatWA, 'jid' | 'grupo'> 
   return m
 }
 
+// MARK: - tu chat («Mensaje a mí mismo»)
+// Con «Tu chat con la oficina» prendido, la oficina escribe en el chat propio de la persona (y en ningún otro) y lee lo que
+// ella escribe ahí. Todo lo que escribe la oficina empieza con `prefijoMiChat` y además se anota su id: así no se lee a sí
+// misma (en ese chat todos los mensajes son «propios»).
+
+/** Con esto empieza todo lo que la oficina escribe en tu chat. */
+export const prefijoMiChat = '🏢 '
+/** El texto más largo que se manda de una vez (WhatsApp acepta más, pero en el chat se lee mal). */
+export const maxTextoMiChat = 3500
+/** Lo que llega con más atraso que esto (mensajes que esperaban mientras la oficina estaba apagada) no se contesta. */
+export const segundosFrescoMiChat = 15 * 60
+
+/** Lo que la persona escribió o grabó en su chat. */
+export type MensajeMiChat = { id: string; ts: number; tipo: 'texto' | 'nota_de_voz' | 'audio'; texto?: string; media?: MediaWA }
+
+/** El chat propio en la captura: los ids con los que aparece (número y @lid de la sesión) y lo que mandó la oficina. */
+export class MiChat {
+  activo = false
+  private readonly propios = new Set<string>()
+  private readonly enviados: string[] = []
+  static readonly recordarEnviados = 200
+
+  /** Los ids de la sesión vinculada (`user.id`, `user.lid`): el chat propio aparece con cualquiera. */
+  ponerPropios(...jids: unknown[]) {
+    for (const j of jids) { const n = normalizarJid(j); if (n && (esNumero(n) || esLid(n))) this.propios.add(n) }
+  }
+
+  esMio(...jids: unknown[]): boolean {
+    return jids.some((j) => { const n = normalizarJid(j); return !!n && this.propios.has(n) })
+  }
+
+  anotarEnviado(id: unknown) {
+    if (typeof id !== 'string' || id === '') return
+    this.enviados.push(id)
+    if (this.enviados.length > MiChat.recordarEnviados) this.enviados.splice(0, this.enviados.length - MiChat.recordarEnviados)
+  }
+
+  fueEnviado(id: string) { return this.enviados.includes(id) }
+
+  /** Un mensaje de Baileys → lo que la persona escribió en su chat, si corresponde pasarlo: prendido, en el chat propio,
+   *  escrito por ella (no por la oficina), texto o audio, y reciente. undefined si no. */
+  leer(wa: unknown, ahora = Math.floor(Date.now() / 1000)): MensajeMiChat | undefined {
+    const w = wa as Cualquiera | undefined
+    const k = w?.key as Cualquiera | undefined
+    if (!this.activo || !k?.id || !k.fromMe || !this.esMio(k.remoteJid, k.remoteJidAlt)) return undefined
+    const id = String(k.id)
+    if (this.fueEnviado(id)) return undefined
+    const ts = segundos(w!.messageTimestamp) ?? ahora
+    if (ts < ahora - segundosFrescoMiChat) return undefined
+    const c = contenido(w!.message)
+    if (c.tipo === 'texto') {
+      const texto = (c.texto ?? '').trim()
+      if (texto === '' || texto.startsWith(prefijoMiChat.trim())) return undefined
+      return { id, ts, tipo: 'texto', texto }
+    }
+    if (c.tipo === 'nota_de_voz' || c.tipo === 'audio') return { id, ts, tipo: c.tipo }
+    return undefined
+  }
+}
+
 /** Mensajes entre la captura (proceso hijo) y el backend, por IPC. */
 export type DeCaptura =
   | { tipo: 'qr'; qr: string }
@@ -290,6 +350,10 @@ export type DeCaptura =
   | { tipo: 'telefono'; ts: number }
   /** Cómo va un pedido de «Traer anteriores»: `n` mensajes guardados hasta ahora, `desde` el más viejo. */
   | { tipo: 'anteriores'; chat: string; estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string }
+  /** Lo que la persona escribió o grabó en su chat («Tu chat con la oficina» prendido). */
+  | { tipo: 'mi_chat'; m: MensajeMiChat }
+  /** Cómo terminó un `a_mi_chat`. */
+  | { tipo: 'enviado'; ref: number; ok: boolean; error?: string }
   | { tipo: 'cerrada' }
   | { tipo: 'error'; texto: string }
 
@@ -299,6 +363,11 @@ export type ACaptura =
   /** Pedir al teléfono los mensajes de `chat` (con sus otros ids, `jids`) hasta la fecha `hasta` (segundos), en tandas,
    *  con un tope de `tope` mensajes. `ancla`: el mensaje guardado más viejo, si hay. */
   | { tipo: 'anteriores'; chat: string; jids: string[]; hasta: number; tope: number; ancla?: AnclaWA }
+  /** Prende o apaga «Tu chat con la oficina» en la captura (leer lo que la persona escribe en su chat). */
+  | { tipo: 'mi_chat'; activo: boolean }
+  /** Escribir en el chat propio de la persona. NO lleva destino: la captura lo saca de su propia sesión, así que no hay forma
+   *  de pedirle que le escriba a otro número. */
+  | { tipo: 'a_mi_chat'; ref: number; texto: string }
   | { tipo: 'cerrar_sesion' }
   | { tipo: 'salir' }
 

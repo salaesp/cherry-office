@@ -162,6 +162,17 @@ describe('Entregas (API)', () => {
     expect(lista((await f.get('/api/archivos')).obj.archivos).length).toBe(1)
   })
 
+  test('guardar en la biblioteca un .html con «seguir»: es guardable y la copia queda marcada', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+    const rel = 'archivos/entregables/marce/envios.html'
+    await chat(f.b, { agent: 'marce', message: `ENTREGA:${rel}`, session: U.a })
+    const id = num((await entregas(f))[0]?.id)
+    expect(((await f.get(`/api/entregas/${id}`)).obj.entrega as Obj).guardables).toEqual([rel])
+    const r = await f.post(`/api/entregas/${id}/biblioteca`, { seguir: true })
+    expect((r.obj.archivos as Obj[])[0]!.entrega).toEqual({ id, agente: 'marce', ruta: rel, seguir: true })
+    await esperar(async () => (await f.get('/api/biblioteca/estado')).obj.pendientes === 0, 15)
+  })
+
   test('guardar en la biblioteca: errores (archivo ajeno, departamento, tipo no soportado, sin entrega)', async () => {
     const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
     await chat(f.b, { agent: 'marce', message: 'ENTREGA:archivos/entregables/marce/a.md', session: U.a })

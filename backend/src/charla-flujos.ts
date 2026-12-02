@@ -22,7 +22,7 @@ import { ErrorAPI } from './errores.js'
 import { motorDe } from './flujos.js'
 import { esObjeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
-import { ValidarFlujos, decodificarFlujo, flujoDesde, flujoJSON, type FlujoDef } from './modelo-flujos.js'
+import { ValidarFlujos, decodificarFlujo, esCondicion, pasoSinAgente, flujoDesde, flujoJSON, type FlujoDef } from './modelo-flujos.js'
 import { MotorFlujos } from './motor-flujos.js'
 import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
@@ -98,7 +98,7 @@ export function instruccionesFlujos(o: Oficina, a: AgenteDef): string | undefine
     for (const f of activos) {
       const datos = (f.datos ?? []).map((d) => d.nombre + (d.obligatorio ? '*' : '')).join(', ')
       l.push(`- ${f.nombre} (id ${f.id})${f.descripcion ? `: ${f.descripcion}` : ''}`)
-      l.push(`  Pasos: ${f.pasos.map((p) => `${p.nombre} (${nombre(p.quien)}${p.aprobacion ? ', con aprobación' : ''})`).join(' → ')}`)
+      l.push(`  Pasos: ${f.pasos.map((p) => esCondicion(p) ? `¿${p.nombre.replace(/^¿|\?$/g, '')}? (condición: ${(p.respuestas ?? []).map((r) => r.texto).join(' / ')})` : `${p.nombre} (${nombre(p.quien)}${p.aprobacion ? ', con aprobación' : ''})`).join(' → ')}`)
       if (f.disparadores?.length) l.push(`  Se nombra: ${f.disparadores.join(', ')}`)
       if (datos) l.push(`  Necesita: ${datos}`)
     }
@@ -191,7 +191,7 @@ export class FlujosCharla {
     let f: FlujoDef | undefined
     if (t.datos.cadena === true) {
       try { f = decodificarFlujo(t.datos.def); ValidarFlujos.validarFlujo(f) } catch { return falla('No pude leer los pasos de la cadena.') }
-      const falta = f.pasos.find((x) => x.quien !== 'persona' && !act.oficina.agentes.some((a) => a.id === x.quien))
+      const falta = f.pasos.find((x) => pasoSinAgente(x, act.oficina))
       if (falta) return falla(`${falta.quien} ya no está en la oficina.`)
     } else {
       f = act.oficina.flujos?.find((x) => x.id === t.datos.flujo)

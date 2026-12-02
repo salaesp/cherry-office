@@ -28,6 +28,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo } from './validar.js'
 import { esperasDeSecretaria, type TareaProgramada } from './tareas.js'
+import { eventosFlujosDe, flujosPorMail, idMailFlujo, lineasSecretaria } from './flujos-eventos.js'
 import { fechaConHora, formatearHora, instruccionHora } from './hora.js'
 import type { FormatoHora } from './config.js'
 import { HerramientasWhatsApp, nombreVisible, whatsappDe, type ChatWA, type MensajeGuardado } from './whatsapp.js'
@@ -677,7 +678,8 @@ export function llegadas(texto: string, validos: string[]): { llegadas: { id: st
     const m = /^\s*[-*]?\s*\**\s*LLEG[OÓ]\s*\[?([a-z0-9-]+)\]?\s*\**\s*[:\-—]\s*(.*)$/i.exec(l)
     if (m && validos.includes(m[1]!.toLowerCase())) {
       const id = m[1]!.toLowerCase()
-      if (!out.some((x) => x.id === id)) out.push({ id, evidencia: m[2]!.trim() })
+      // un flujo que arranca con un mail va una vez por mail (una línea cada uno); una tarea, una sola vez
+      if (id.startsWith('flujo-') || !out.some((x) => x.id === id)) out.push({ id, evidencia: m[2]!.trim() })
       continue
     }
     resto.push(l)
@@ -886,6 +888,8 @@ export class ServicioSecretaria {
         '- Solo si estás segura de que es eso y de que pasó después de la fecha que dice «desde». Ante la duda, no pongas la línea.',
         '- Si de una misma tarea hay varios casos (por ejemplo, varios mails), van todos en su única línea, uno detrás del otro, con los datos de cada uno.',
       ] : []),
+      // los flujos que arrancan con un mail (issue #43): una línea LLEGÓ por mail
+      ...(materiales.some((x) => x.f.id === 'gmail') ? lineasSecretaria(o) : []),
     ]
     const msj: string[] = [`Lo nuevo para revisar (${materiales.map((x) => x.f.nombre).join(', ')}):`]
     for (const x of materiales) {
@@ -941,10 +945,15 @@ export class ServicioSecretaria {
       for (const [fuente, c] of Object.entries(r.hasta)) this.store.avanzar(r.oficina, fuente, c)
       // lo que esperaban las tareas: arrancan; esas líneas no van a las notas
       const act = this.s.oficinas.activa()
-      const validos = act && act.carpeta === r.oficina ? esperasDeSecretaria(act.oficina).map((t) => t.id) : []
+      const deFlujos = new Set(act && act.carpeta === r.oficina ? flujosPorMail(act.oficina).map((f) => idMailFlujo(f.id)) : [])
+      const validos = act && act.carpeta === r.oficina ? [...esperasDeSecretaria(act.oficina).map((t) => t.id), ...deFlujos] : []
       const ll = llegadas((ej.resultado ?? '').trim(), validos)
       const prog = programadorDe(this.s)
-      for (const x of ll.llegadas) prog?.cumplirEspera(r.oficina, x.id, x.evidencia, 'secretaria')
+      const ev = eventosFlujosDe(this.s)
+      for (const x of ll.llegadas) {
+        if (deFlujos.has(x.id)) void ev?.desdeMail(r.oficina, x.id, x.evidencia)
+        else prog?.cumplirEspera(r.oficina, x.id, x.evidencia, 'secretaria')
+      }
       const texto = ll.resto
       const vacia = esVacia(texto) || (texto === '' && ll.llegadas.length > 0)
       // una revisión que no podía avisar nada urgente no avisa aunque el modelo lo haya puesto: va al reporte

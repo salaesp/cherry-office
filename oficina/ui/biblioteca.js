@@ -164,7 +164,7 @@
     function pintarLista() {
       var btnSubir = h('button.btn.primario.chico', { title: 'Subir a ' + textoDestino(), onclick: function () { input.click(); } }, App.icono('subir'), 'Subir');
       cab = App.cabPanel({ icono: 'libro', titulo: 'Biblioteca', sub: '…', acciones: [btnSubir],
-        mas: [{ texto: 'Conectar una carpeta', icono: 'enlace', accion: vincular }] });
+        mas: [{ texto: 'Actualizar copias', icono: 'recargar', accion: actualizarCopias }, { texto: 'Conectar una carpeta', icono: 'enlace', accion: vincular }] });
       zona = h('div.biblio-zona');
       pantalla(cab, [h('div.biblio-cab', h('div.biblio-buscar', App.icono('buscar'), buscar), h('div.biblio-filtros', chipDueno())), zona]);
       raiz.appendChild(input);
@@ -328,12 +328,17 @@
       function reintentar() { api.post('/api/archivos/' + encodeURIComponent(slug) + '/reprocesar', {}).then(function () { vigilarEstado(); cargar(); pintar(); }).catch(App.fallo); }
 
       var mas = [];
-      if (f.entrega && App.Entregables) mas.push({ texto: 'Ver la entrega', icono: 'bandeja', accion: function () { App.Entregables.abrir(f.entrega.id); } });
+      if (f.entrega && f.entrega.id && App.Entregables) mas.push({ texto: 'Ver la entrega', icono: 'bandeja', accion: function () { App.Entregables.abrir(f.entrega.id); } });
       if (v) mas.push({ texto: 'Ver la carpeta «' + nombreCarpeta(v) + '»', icono: 'carpeta', accion: function () { det = { tipo: 'carpeta', id: v.id }; pintar(); } });
       if (fallo) mas.push({ texto: 'Abrir el original', icono: 'abrir', accion: abrirOriginal });
       if (!vinc) mas.push('-', { texto: 'Quitar de la biblioteca', icono: 'papelera', peligro: true, accion: quitar });
       var nota = [f.nombre + (v ? ' · en la carpeta «' + nombreCarpeta(v) + '»' : ''),
-        f.entrega ? 'Lo entregó ' + nombreAgente(f.entrega.agente) + '; es una copia de cuando lo guardaste.' : null].filter(Boolean).join(' · ');
+        f.entrega ? 'Lo entregó ' + nombreAgente(f.entrega.agente) + (f.entrega.seguir ? '; es una copia que sigue al original.' : '; es una copia de cuando lo guardaste.') : null].filter(Boolean).join(' · ');
+      function dejarDeSeguir() {
+        api.patch('/api/archivos/' + encodeURIComponent(slug), { seguir: false }).then(function () { App.aviso('La copia queda como está.'); cargar(); pintar(); }).catch(App.fallo);
+      }
+      var sigue = f.entrega && f.entrega.seguir ? App.caja(App.fila({ marca: 'recargar', titulo: 'Se actualiza sola', sub: 'Desde ' + f.entrega.ruta, title: f.entrega.ruta,
+        principal: h('button.btn.chico', { type: 'button', onclick: dejarDeSeguir }, 'Dejar de actualizar') })) : null;
 
       var pie = fallo ? [h('button.btn.primario', { type: 'button', onclick: reintentar }, App.icono('recargar'), 'Reintentar')]
         : [listo ? h('button.btn', { type: 'button', title: 'Que lo lean ahora y tomen notas desde su rol', onclick: queLoLean }, 'Que lo lean') : null,
@@ -353,6 +358,7 @@
         [fallo ? App.avisoCaja('error', 'No se pudo leer' + (f.error ? ': ' + f.error : '.')) : null,
           !listo && !fallo ? App.avisoCaja('info', (PROCESANDO[f.estado] || 'Procesando') + '…', { giro: true }) : null,
           f.aviso ? App.avisoCaja('aviso', f.aviso) : null,
+          sigue,
           App.seccion(vinc ? 'Quién puede abrir su carpeta' : 'De quién es', App.caja(filasDuenos(f, duenos)), { accion: botonCambiar(duenos, cambiar, vinc) }),
           sugerencia,
           fi.resumen ? App.seccion('Resumen', h('p.lectura.biblio-resumen', fi.resumen)) : null,
@@ -388,6 +394,14 @@
     function escanear(id) {
       return api.post('/api/vinculos/' + encodeURIComponent(id) + '/escanear', {}).then(function (r) {
         App.aviso(r && r.aviso ? r.aviso : 'Buscando cambios en la carpeta…');
+        vigilarEstado(); cargar();
+      }).catch(App.fallo);
+    }
+
+    /* compara ahora las copias que siguen a su original (solas se miran como mucho una vez por minuto) */
+    function actualizarCopias() {
+      api.post('/api/biblioteca/sincronizar', {}).then(function (r) {
+        App.aviso(r.actualizados ? plural(r.actualizados, 'copia actualizada', 'copias actualizadas') + '.' : 'No hay cambios en los originales.');
         vigilarEstado(); cargar();
       }).catch(App.fallo);
     }

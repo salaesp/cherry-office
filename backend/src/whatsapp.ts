@@ -24,8 +24,8 @@ import type { Trabajo } from './trabajos.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
 import { largo, plegar, prefijo } from './validar.js'
 import {
-  descifrarBytes, esGrupo, esLid, esNumero, jidDeNumero, mediaQueSeBaja, normalizarJid, numeroVisible,
-  type ACaptura, type DeCaptura, type DeTranscriptor, type MensajeWA, type MetaChatWA, type MiembroWA,
+  descifrarBytes, esGrupo, esLid, esNumero, jidDeNumero, maxTextoMiChat, mediaQueSeBaja, normalizarJid, numeroVisible, segundosFrescoMiChat,
+  type ACaptura, type DeCaptura, type DeTranscriptor, type MensajeMiChat, type MensajeWA, type MetaChatWA, type MiembroWA,
 } from './whatsapp-mapeo.js'
 
 // MARK: - host (lo que pone la carcasa)
@@ -514,6 +514,18 @@ export function textoMotivo(motivo: string | undefined): string | undefined {
   }
 }
 
+/** «Tu chat con la oficina» (Ajustes › WhatsApp): avisos y charla en el chat propio de la persona. Apagado por defecto.
+ *  `avisos`: qué tipos de aviso van por WhatsApp; `resumen`: hora del resumen del día ("HH:MM") o null. */
+export type ConfigMiChat = {
+  activo: boolean
+  contestar: boolean
+  avisos: { espera: boolean; entregas: boolean; respuestas: boolean }
+  resumen: string | null
+  /** Desde cuándo (segundos) está prendido: lo escrito antes no se contesta. */
+  desde?: number
+}
+export const configMiChatPorDefecto: ConfigMiChat = { activo: false, contestar: true, avisos: { espera: true, entregas: true, respuestas: false }, resumen: null }
+
 export class ServicioWhatsApp {
   estado: EstadoWA = 'apagado'
   qr?: string
@@ -543,6 +555,105 @@ export class ServicioWhatsApp {
   static readonly retencionDias = 90
 
   constructor(private readonly s: Servicios, readonly store: WhatsAppStore) {}
+
+  // MARK: tu chat con la oficina («Mensaje a mí mismo»)
+
+  /** Lo que la persona escribió o grabó en su chat, ya en texto (los audios, transcriptos). */
+  readonly alMiChat: ((m: { id: string; ts: number; texto: string; audio: boolean }) => void | Promise<void>)[] = []
+  private esperandoEnvio = new Map<number, { ok: () => void; mal: (e: Error) => void; t: NodeJS.Timeout }>()
+  private refEnvio = 0
+  private vistosMiChat: string[] = []
+
+  get miChat(): ConfigMiChat {
+    let v: unknown
+    try { v = JSON.parse(this.store.estado('miChat') ?? 'null') } catch { v = null }
+    const o = esObjeto(v) ? v : {}
+    const av = esObjeto(o.avisos) ? o.avisos : {}
+    const d = configMiChatPorDefecto
+    const c: ConfigMiChat = {
+      activo: o.activo === true,
+      contestar: typeof o.contestar === 'boolean' ? o.contestar : d.contestar,
+      avisos: {
+        espera: typeof av.espera === 'boolean' ? av.espera : d.avisos.espera,
+        entregas: typeof av.entregas === 'boolean' ? av.entregas : d.avisos.entregas,
+        respuestas: typeof av.respuestas === 'boolean' ? av.respuestas : d.avisos.respuestas,
+      },
+      resumen: typeof o.resumen === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(o.resumen) ? o.resumen : null,
+    }
+    if (typeof o.desde === 'number') c.desde = o.desde
+    return c
+  }
+
+  /** Cambia «Tu chat con la oficina». Al prender queda anotado desde cuándo (lo escrito antes no se contesta). */
+  ponerMiChat(c: ConfigMiChat) {
+    const antes = this.miChat
+    const guardar: ConfigMiChat = { ...c, ...(c.activo ? { desde: antes.activo && antes.desde ? antes.desde : Math.floor(Date.now() / 1000) } : {}) }
+    if (!c.activo) delete guardar.desde
+    this.store.ponerEstado('miChat', JSON.stringify(guardar))
+    if (antes.activo !== c.activo) this.enviarMiChat()
+  }
+
+  private enviarMiChat() {
+    try { this.proceso?.send({ tipo: 'mi_chat', activo: this.miChat.activo }) } catch {}
+  }
+
+  /** Se puede escribir en tu chat ahora: prendido y conectado. */
+  get puedeMiChat() { return this.miChat.activo && this.estado === 'conectado' && !!this.proceso }
+
+  /** Escribe en el chat propio de la persona. No recibe destino: la captura escribe solo ahí (ver whatsapp-captura.ts). */
+  aMiChat(texto: string, ms = 20_000): Promise<void> {
+    const t = sanear(texto).trim()
+    if (t === '') return Promise.reject(new ErrorAPI(400, 'No hay nada para mandar.'))
+    if (!this.miChat.activo) return Promise.reject(new ErrorAPI(409, 'Tu chat con la oficina está apagado.'))
+    const p = this.proceso
+    if (this.estado !== 'conectado' || !p) return Promise.reject(new ErrorAPI(409, 'WhatsApp no está conectado ahora.'))
+    const ref = ++this.refEnvio
+    return new Promise<void>((ok, mal) => {
+      const t0 = setTimeout(() => { this.esperandoEnvio.delete(ref); mal(new ErrorAPI(504, 'WhatsApp no confirmó el mensaje.')) }, ms)
+      t0.unref?.()
+      this.esperandoEnvio.set(ref, { ok, mal, t: t0 })
+      try { p.send({ tipo: 'a_mi_chat', ref, texto: prefijo(t, maxTextoMiChat) }) } catch {
+        clearTimeout(t0)
+        this.esperandoEnvio.delete(ref)
+        mal(new ErrorAPI(409, 'WhatsApp no está conectado ahora.'))
+      }
+    })
+  }
+
+  private alEnviado(ref: number, ok: boolean, error?: string) {
+    const e = this.esperandoEnvio.get(ref)
+    if (!e) return
+    clearTimeout(e.t)
+    this.esperandoEnvio.delete(ref)
+    if (ok) e.ok()
+    else e.mal(new ErrorAPI(502, error ? `WhatsApp no lo mandó: ${prefijo(String(error), 200)}` : 'WhatsApp no lo mandó.'))
+  }
+
+  /** Lo que llegó de tu chat: una sola vez por mensaje, solo si está prendido y es posterior a haberlo prendido. Los audios
+   *  se transcriben con el mismo transcriptor de las notas de voz (y el archivo se borra). */
+  private async alMensajeMiChat(m: MensajeMiChat) {
+    const c = this.miChat
+    if (!c.activo || typeof m.id !== 'string' || this.vistosMiChat.includes(m.id)) return
+    const ahora = Math.floor(Date.now() / 1000)
+    if (typeof m.ts !== 'number' || m.ts < ahora - segundosFrescoMiChat || (c.desde !== undefined && m.ts < c.desde - 5)) return
+    this.vistosMiChat.push(m.id)
+    if (this.vistosMiChat.length > 200) this.vistosMiChat.splice(0, this.vistosMiChat.length - 200)
+    let texto = typeof m.texto === 'string' ? sanear(m.texto).trim() : ''
+    const audio = m.tipo !== 'texto'
+    if (audio) {
+      const archivo = m.media && /^[0-9a-f]{32}\.bin$/.test(m.media.archivo) ? path.join(this.dirMedia, m.media.archivo) : undefined
+      if (!archivo) texto = ''
+      else {
+        try { texto = (await this.transcribirArchivo(archivo, m.media!.mime)).trim() } catch (e) {
+          this.s.log.info(`whatsapp: no pude transcribir el audio de tu chat: ${e instanceof Error ? e.message : e}`)
+          texto = ''
+        } finally { try { fs.rmSync(archivo, { force: true }) } catch {} }
+      }
+      if (texto === '') { void this.aMiChat('No pude entender el audio. ¿Me lo escribís?').catch(() => {}); return }
+    }
+    if (texto === '') return
+    for (const f of this.alMiChat) { try { await f({ id: m.id, ts: m.ts, texto, audio }) } catch (e) { this.s.log.error(`whatsapp: tu chat: ${e instanceof Error ? e.message : e}`) } }
+  }
 
   get dir() { return path.join(this.s.config.datosDir, 'whatsapp') }
   get numero() { return this.store.estado('numero') }
@@ -650,7 +761,7 @@ export class ServicioWhatsApp {
 
   /** Transcribe un archivo WAV (cifrado con la clave de los medios, si hay) con el mismo transcriptor, aunque la
    *  transcripción de WhatsApp esté apagada: lo pidió la persona al mandar el audio. */
-  transcribirArchivo(archivo: string): Promise<string> {
+  transcribirArchivo(archivo: string, mime = 'audio/wav'): Promise<string> {
     return new Promise<string>((ok, mal) => {
       if (this.transcriptor.estado === 'sin_motor') this.transcriptor = { estado: 'apagado' }
       const id = String(++this.contadorSueltos)
@@ -659,7 +770,7 @@ export class ServicioWhatsApp {
       if (!p) { this.sueltos.delete(id); mal(new Error(this.transcriptor.error ?? 'No encuentro el transcriptor.')); return }
       clearTimeout(this.ocioso)
       this.enCola.add(ServicioWhatsApp.chatSuelto + '\u0000' + id)
-      try { p.send({ tipo: 'transcribir', chat: ServicioWhatsApp.chatSuelto, id, archivo, mime: 'audio/wav' } as never) } catch (e) {
+      try { p.send({ tipo: 'transcribir', chat: ServicioWhatsApp.chatSuelto, id, archivo, mime } as never) } catch (e) {
         this.enCola.delete(ServicioWhatsApp.chatSuelto + '\u0000' + id)
         this.sueltos.delete(id)
         mal(e instanceof Error ? e : new Error(String(e)))
@@ -812,6 +923,7 @@ export class ServicioWhatsApp {
     p.on('exit', (codigo: number | null) => { if (this.proceso === p) { this.proceso = undefined; this.alSalir(codigo ?? 1) } })
     p.on('error', (e: Error) => this.s.log.error(`whatsapp captura: ${e.message}`))
     this.enviarElegidos()
+    this.enviarMiChat()
   }
 
   private alMensaje(m: DeCaptura) {
@@ -865,6 +977,12 @@ export class ServicioWhatsApp {
           if (m.estado !== 'trayendo') this.s.log.info(`whatsapp: anteriores ${m.estado} (${n} mensajes nuevos)`)
           if (m.estado === 'listo' && n > 0) for (const f of this.alTraerAnteriores) { try { f(m.chat) } catch {} }
         }
+        break
+      case 'mi_chat':
+        if (m.m && typeof m.m.id === 'string') void this.alMensajeMiChat(m.m)
+        break
+      case 'enviado':
+        if (typeof m.ref === 'number') this.alEnviado(m.ref, m.ok === true, m.error)
         break
       case 'cerrada':
         this.desvinculando?.()
@@ -949,6 +1067,7 @@ export class ServicioWhatsApp {
   }
 
   private alSalir(codigo: number) {
+    for (const [ref] of this.esperandoEnvio) this.alEnviado(ref, false, 'Se cortó la conexión con WhatsApp.')
     for (const [chat, a] of this.anteriores) if (a.estado === 'trayendo') this.anteriores.set(chat, { ...a, estado: 'fallo', error: 'Se cortó la conexión con WhatsApp.', cuando: Date.now() })
     this.qr = undefined
     this.sincronizando = undefined

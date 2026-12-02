@@ -443,4 +443,24 @@ describe('push', () => {
       '{"entrega":17,"como":"marcar"}', '{"entrega":17,"como":"tema"}', '{"entrega":17,"como":"texto","texto":"Los horarios de la obra"}'])
     fs.rmSync(dir, { recursive: true, force: true })
   })
+  test('otros canales (WhatsApp): sin teléfonos igual se mira; reciben solo lo que suena y lo que eligen', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    let act: object = { avisos: [], permisos: [] }
+    const router = { handle: async () => ({ status: 200, json: Buffer.from(JSON.stringify(act)) }) }
+    const push = new AvisosPush({ dir, router: () => router, nombre: (id) => id, cadaMs: 60_000, calmaMs: 0, fetch: async () => { throw new Error('no va por la red') } })
+    const llegados: string[][] = []
+    let prendido = false
+    push.canalesExtra.push({ activo: () => prendido, quiere: (m) => m.canal === 'necesitan', enviar: async (ms) => { llegados.push(ms.map((m) => m.titulo)) } })
+    expect(await push.mirar()).toBe(0)
+    prendido = true
+    expect(await push.mirar()).toBe(0)
+    act = { avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'marce', texto: 'hola' }], permisos: [{ id: 'p1', agente: 'marce', descripcion: 'Mandar un mail' }] }
+    expect(await push.mirar()).toBe(2)
+    expect(llegados).toEqual([['marce necesita tu permiso']])
+    // lo mismo otra vez no se repite
+    await push.mirar()
+    expect(llegados).toHaveLength(1)
+    push.parar()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
 })

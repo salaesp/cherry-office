@@ -1515,7 +1515,7 @@
       } }, App.icono('carpeta'), App.nativo.disco ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta')));
       if (!r.entregables || !r.entregables.length) { ent.appendChild(App.vacio('carpeta', 'Todavía no guardó archivos', 'Cuando ' + a.nombre + ' guarde trabajos, aparecen acá (' + r.carpeta + ').')); return; }
       ent.appendChild(App.caja(r.entregables.map(function (x) {
-        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0),
+        return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), mas: App.menuEntregable(a.id, x),
           alTocar: function () { api.get('/api/biblioteca/entregable', { agente: a.id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
       })));
     }).catch(function () { App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer sus archivos.')); });

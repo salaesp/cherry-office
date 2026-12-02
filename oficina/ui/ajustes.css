@@ -125,6 +125,8 @@
 .wa-vacio { color: var(--aviso); }
 .wa-semana { display: inline-flex; align-items: center; gap: 5px; }
 .wa-semana svg { width: 13px; height: 13px; }
+.wa-resumen { display: inline-flex; align-items: center; gap: 10px; }
+.wa-prueba { display: flex; justify-content: flex-start; }
 .wa-anteriores-ok { color: var(--ok); }
 .wa-anteriores-mal { color: var(--peligro); }
 .wa-acciones { display: flex; gap: 4px; align-items: center; }

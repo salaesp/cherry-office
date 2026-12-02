@@ -103,6 +103,16 @@ export class ServidorDev {
     const q = url.indexOf('?')
     const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
     const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')
+    // el aviso de otro sistema que arranca un flujo (flujos-eventos.ts): sin sesión ni Origin, la llave es el token de la
+    // dirección; los intentos con un token que no existe cuentan para el límite de intentos fallidos
+    if (/^\/api\/eventos\/[^/]+$/.test(ruta)) {
+      const cliente = String(cabeceras['x-forwarded-for'] ?? '').split(',')[0]?.trim() || origen
+      if (this.limite.bloqueado(cliente)) return json({ error: 'Demasiados intentos: esperá un minuto.' }, 429)
+      if (metodo !== 'POST') return json({ error: 'método no permitido' }, 405)
+      const r = await this.op.router.handle('POST', ruta, query, cuerpo.length === 0 ? undefined : cuerpo)
+      if (r.status === 404) this.limite.falla(cliente)
+      return { status: r.status, tipo: 'application/json; charset=utf-8', cuerpo: r.json }
+    }
     let porToken = false
     let quien: Dispositivo | undefined
     if (this.op.dispositivos) {

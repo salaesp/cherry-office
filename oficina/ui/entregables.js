@@ -837,41 +837,74 @@ App.Entregables = (function () {
   }
   function guardables(e) { return e.guardables || []; }
 
+  /* para quién, si lo leen y si la copia sigue al original: lo común de guardar desde una entrega o desde los archivos
+     de un agente. `cuales` (opcional): la lista para elegir archivos; `sigue`: cómo arranca «Mantenerla al día». */
+  function formBiblioteca(hj, agente, que, cuales, sigue) {
+    var ag = agente && App.agente(agente), deps = (App.E.oficina && App.E.oficina.departamentos) || [];
+    var porDefecto = ag && ag.departamento && deps.some(function (d) { return d.id === ag.departamento; }) ? ag.departamento : 'compartido';
+    var sel = App.elegir({ forma: 'chips', etiqueta: 'Para quién', valor: porDefecto,
+      opciones: [{ valor: 'compartido', titulo: 'Toda la oficina', icono: 'personas' }].concat(deps.map(function (d) { return { valor: d.id, titulo: d.nombre, color: d.color }; })) });
+    var leer = false, seguir = !!sigue, grupo;
+    var err = h('div.error-txt');
+    function nota() {
+      return (seguir ? 'Se guarda una copia que se vuelve a copiar cuando cambia el original.'
+        : 'Se guarda una copia: si el original cambia, la de la biblioteca queda como está.') + ' El bibliotecario le arma una ficha y la suma al catálogo.';
+    }
+    grupo = App.grupoForm([
+      ['Que lo lean ahora y tomen notas desde su rol', App.interruptor(false, function (v) { leer = v; }, 'Que lo lean ahora')],
+      ['Mantenerla al día con el original', App.interruptor(seguir, function (v) { seguir = v; grupo.querySelector('.grupo-form-nota').textContent = nota(); }, 'Mantenerla al día con el original')]
+    ], nota());
+    App.add(hj.cuerpo,
+      h('div.fila-campo', h('div.etiqueta-campo', cuales ? 'Qué archivos' : 'Archivo'), cuales || h('div', que)),
+      h('div.fila-campo', h('div.etiqueta-campo', 'Para quién'),
+        h('div.ayuda.antes', 'Lo puede consultar quien elijas. Después lo podés cambiar desde la biblioteca.'), sel),
+      grupo, err);
+    return { err: err, datos: function () { return { departamento: sel.valor(), leer: leer, seguir: seguir }; } };
+  }
+  function vigilarBiblioteca() { if (App.Biblioteca && App.Biblioteca.vigilarEstado) App.Biblioteca.vigilarEstado(); }
+
   /* elige qué archivos, para quién y si lo leen; guarda una copia y, si viene de «Listo y a la biblioteca», la marca revisada */
   function hojaBiblioteca(e, yListo, sigueFlujo) {
     var rels = guardables(e);
     var hj = App.hoja({ titulo: yListo ? 'Listo y a la biblioteca' : 'Guardar en la biblioteca', ancho: 520 });
-    /* qué archivos (si hay más de uno, una lista para elegir), para quién y si lo leen ahora */
     var cuales = rels.length > 1 ? App.elegir({ forma: 'lista', multiple: true, etiqueta: 'Qué archivos',
       valor: rels.filter(function (rel) { return !enBiblioteca(e, rel); }),
       opciones: rels.map(function (rel) { return { valor: rel, titulo: rel.split('/').pop(), sub: enBiblioteca(e, rel) ? 'Ya está en la biblioteca' : rel } ; }) }) : null;
-    var ag = e.agente && App.agente(e.agente), deps = (App.E.oficina && App.E.oficina.departamentos) || [];
-    var porDefecto = ag && ag.departamento && deps.some(function (d) { return d.id === ag.departamento; }) ? ag.departamento : 'compartido';
-    var sel = App.elegir({ forma: 'chips', etiqueta: 'Para quién', valor: porDefecto,
-      opciones: [{ valor: 'compartido', titulo: 'Toda la oficina', icono: 'personas' }].concat(deps.map(function (d) { return { valor: d.id, titulo: d.nombre, color: d.color }; })) });
-    var leer = false;
-    var err = h('div.error-txt');
-    App.add(hj.cuerpo,
-      h('div.fila-campo', h('div.etiqueta-campo', rels.length > 1 ? 'Qué archivos' : 'Archivo'), cuales || h('div', rels[0].split('/').pop())),
-      h('div.fila-campo', h('div.etiqueta-campo', 'Para quién'),
-        h('div.ayuda.antes', 'Lo puede consultar quien elijas. Después lo podés cambiar desde la biblioteca.'), sel),
-      App.grupoForm([['Que lo lean ahora y tomen notas desde su rol', App.interruptor(false, function (v) { leer = v; }, 'Que lo lean ahora')]],
-        'Se guarda una copia: si después pedís cambios, la de la biblioteca queda como está. El bibliotecario le arma una ficha y la suma al catálogo.'),
-      err);
+    var yaSigue = rels.some(function (rel) { var f = enBiblioteca(e, rel); return f && f.entrega.seguir; });
+    var form = formBiblioteca(hj, e.agente, rels[0].split('/').pop(), cuales, yaSigue);
     var ok = h('button.btn.primario', { onclick: function () {
       var elegidos = cuales ? cuales.valor() : rels;
-      if (!elegidos.length) { err.textContent = 'Elegí al menos un archivo.'; return; }
-      ok.disabled = true; err.textContent = '';
-      api().post('/api/entregas/' + e.id + '/biblioteca', { archivos: elegidos, departamento: sel.valor(), leer: leer }).then(function (r) {
+      if (!elegidos.length) { form.err.textContent = 'Elegí al menos un archivo.'; return; }
+      ok.disabled = true; form.err.textContent = '';
+      api().post('/api/entregas/' + e.id + '/biblioteca', Object.assign({ archivos: elegidos }, form.datos())).then(function (r) {
         hj.cerrar();
-        if (App.Biblioteca && App.Biblioteca.vigilarEstado) App.Biblioteca.vigilarEstado();
+        vigilarBiblioteca();
         var n = (r.archivos || []).length, msg = n === 1 ? 'Guardado en la biblioteca.' : 'Guardados ' + n + ' archivos en la biblioteca.';
         if (yListo) marcar(e, 'revisada', sigueFlujo, msg + (sigueFlujo ? ' El flujo sigue.' : ''));
         else { App.aviso(msg); verEntrega(e.id); }
-      }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
+      }).catch(function (x) { form.err.textContent = x.message; ok.disabled = false; });
     } }, yListo ? 'Guardar y marcar listo' : 'Guardar');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
+
+  /* un archivo de la carpeta de entregables de un agente (`x`: como lo lista /api/biblioteca/entregables) */
+  function guardarEntregable(agente, x) {
+    var hj = App.hoja({ titulo: 'Guardar en la biblioteca', ancho: 520 });
+    var form = formBiblioteca(hj, agente, x.nombre, null, false);
+    var ok = h('button.btn.primario', { onclick: function () {
+      ok.disabled = true; form.err.textContent = '';
+      api().post('/api/biblioteca/entregable', Object.assign({ agente: agente, ruta: x.ruta }, form.datos())).then(function (r) {
+        hj.cerrar();
+        vigilarBiblioteca();
+        App.aviso(r.archivo && r.archivo.duplicado ? 'Ya estaba en la biblioteca.' : 'Guardado en la biblioteca.');
+      }).catch(function (e) { form.err.textContent = e.message; ok.disabled = false; });
+    } }, 'Guardar');
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+  }
+  /* el «⋯» de la fila de un archivo de un agente; nada si la biblioteca no lee ese tipo */
+  App.menuEntregable = function (agente, x) {
+    return App.sirveBiblioteca(x.nombre) ? [{ texto: 'Guardar en la biblioteca', icono: 'libro', accion: function () { guardarEntregable(agente, x); } }] : null;
+  };
 
   /* ---------------- pedir cambios (E4) ---------------- */
   /* `alListo`: qué hacer al mandarlo (desde la Bandeja se queda en la lista); sin él, se abre la entrega */
