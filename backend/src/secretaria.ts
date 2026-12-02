@@ -27,6 +27,7 @@ import { memoriaSecretariaDe } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo } from './validar.js'
+import { esperasDeSecretaria, type TareaProgramada } from './tareas.js'
 import { fechaConHora, formatearHora, instruccionHora } from './hora.js'
 import type { FormatoHora } from './config.js'
 import { HerramientasWhatsApp, nombreVisible, whatsappDe, type ChatWA, type MensajeGuardado } from './whatsapp.js'
@@ -662,6 +663,28 @@ export function urgentes(notas: string): string[] {
 
 // MARK: - servicio
 
+/** Lo que esperan las tareas que vigila la secretaría, para su consigna: una línea por tarea, con su id. */
+export function lineasEsperas(ts: TareaProgramada[]): string[] {
+  return ts.map((t) => `- [${t.id}] ${sanear(t.espera!.que).replace(/\s+/g, ' ')} (desde ${t.desde ?? t.creada ?? '—'})`)
+}
+
+/** Las líneas «LLEGÓ <id>: <evidencia>» de una revisión (lo que encontró de lo que esperaban las tareas) y el resto del
+ *  texto, sin ellas. Solo cuentan los ids de `validos`. */
+export function llegadas(texto: string, validos: string[]): { llegadas: { id: string; evidencia: string }[]; resto: string } {
+  const out: { id: string; evidencia: string }[] = []
+  const resto: string[] = []
+  for (const l of texto.split('\n')) {
+    const m = /^\s*[-*]?\s*\**\s*LLEG[OÓ]\s*\[?([a-z0-9-]+)\]?\s*\**\s*[:\-—]\s*(.*)$/i.exec(l)
+    if (m && validos.includes(m[1]!.toLowerCase())) {
+      const id = m[1]!.toLowerCase()
+      if (!out.some((x) => x.id === id)) out.push({ id, evidencia: m[2]!.trim() })
+      continue
+    }
+    resto.push(l)
+  }
+  return { llegadas: out, resto: resto.join('\n').trim() }
+}
+
 export const sinNovedades = 'Sin novedades'
 /** Una revisión sin nada para contar: la respuesta empieza con «Sin novedades». */
 export const esVacia = (texto: string) => texto.trim().replace(/^[«"*_\s]+/, '').toLowerCase().startsWith(sinNovedades.toLowerCase())
@@ -825,6 +848,7 @@ export class ServicioSecretaria {
       .filter((a) => a.agente === def.id && a.creada >= desde).slice(0, 30)
       .map((a) => `- ${prefijo(sanear(a.resumen), 200)} (${a.estado === 'descartada' ? `${persona} la descartó` : a.estado})`)
     const urg = this.urgencias(carpeta, materiales)
+    const esperas = lineasEsperas(esperasDeSecretaria(o))
     const partes = [
       '# Revisión de la secretaría',
       `En esta conversación revisás lo que le llega a ${persona} y anotás lo que le sirve saber. El mensaje trae lo nuevo de cada fuente y lo que ya sabías. Hoy es ${fecha}.`,
@@ -854,6 +878,13 @@ export class ServicioSecretaria {
       `- Las horas de «Para saber» y «Agenda» van siempre en HH:MM de 24 h (la app las muestra en el formato de ${persona}). ${instruccionHora(fh).replace('Escribí las horas', 'En el resto del texto, escribí las horas')}`,
       '',
       propuestas.length ? `Tus propuestas de los últimos 14 días:\n${propuestas.join('\n')}` : 'No propusiste nada en los últimos 14 días.',
+      ...(esperas.length ? [
+        '',
+        `Lo que ${persona} está esperando (tareas que arrancan cuando pasa algo; vos te fijás si pasó):`,
+        ...esperas,
+        `- Si en lo nuevo aparece alguna, poné al principio de tu respuesta una línea por cada una, con este formato exacto: LLEGÓ <id>: <qué viste, quién, por dónde y cuándo, con los datos que sirvan para seguir: números de seguimiento, montos, códigos>. Esa línea no le llega a ${persona}: arranca la tarea que lo esperaba, que hace el resto. No la repitas en las notas.`,
+        '- Solo si estás segura de que es eso y de que pasó después de la fecha que dice «desde». Ante la duda, no pongas la línea.',
+      ] : []),
     ]
     const msj: string[] = [`Lo nuevo para revisar (${materiales.map((x) => x.f.nombre).join(', ')}):`]
     for (const x of materiales) {
@@ -907,8 +938,14 @@ export class ServicioSecretaria {
     if (!r || r.estado !== 'corriendo') return
     if (ej.estado === 'ok') {
       for (const [fuente, c] of Object.entries(r.hasta)) this.store.avanzar(r.oficina, fuente, c)
-      const texto = (ej.resultado ?? '').trim()
-      const vacia = esVacia(texto)
+      // lo que esperaban las tareas: arrancan; esas líneas no van a las notas
+      const act = this.s.oficinas.activa()
+      const validos = act && act.carpeta === r.oficina ? esperasDeSecretaria(act.oficina).map((t) => t.id) : []
+      const ll = llegadas((ej.resultado ?? '').trim(), validos)
+      const prog = programadorDe(this.s)
+      for (const x of ll.llegadas) prog?.cumplirEspera(r.oficina, x.id, x.evidencia, 'secretaria')
+      const texto = ll.resto
+      const vacia = esVacia(texto) || (texto === '' && ll.llegadas.length > 0)
       // una revisión que no podía avisar nada urgente no avisa aunque el modelo lo haya puesto: va al reporte
       const urg = vacia || !r.puedeUrgente ? [] : urgentes(texto)
       if (!vacia && texto !== '') this.store.ponerNotas(r.id, texto, urg.length > 0)

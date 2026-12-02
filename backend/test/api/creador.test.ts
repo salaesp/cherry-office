@@ -204,6 +204,27 @@ describe('El Creador', () => {
     expect(diasMalos.error).toBe(true)
   })
 
+  test('una tarea que espera algo queda lista sin hora ni días, con quién la vigila y hasta cuándo; al aplicarla queda esperando', async () => {
+    const b = await banco([{ id: 'val', depto: 'redes', rol: 'Analista' }])
+    const t = await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'Cargar envío', consigna: 'Cargá el envío en la página del importador', espera: 'Llega el mail de Bringit avisando el despacho' })
+    expect(str(t.t.estado), t.texto).toBe('lista')
+    const d = dict(t.t.datos)
+    expect(str(d.vigila)).toBe('agente')   // sin secretaría
+    expect(str(d.hasta)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(b.faltantes(t.t)).not.toContain('hora')
+    // con hora o días, error; con vigila secretaría y sin secretaría, una pregunta
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', espera: 'C', hora: '08:00' })).error).toBe(true)
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', espera: 'C', cadaMinutos: 2 })).error).toBe(true)
+    const sec = await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', espera: 'C', vigila: 'secretaria' })
+    expect(b.faltantes(sec.t)).toContain('vigila')
+    const r = await b.f.post('/api/creador/aplicar', { ids: [str(t.t.id)] })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const tarea = lista(leerOficina(b.f).tareas).find((x) => str(x.id) === 'cargar-envio')!
+    expect(dict(tarea.espera)).toMatchObject({ que: 'Llega el mail de Bringit avisando el despacho', vigila: 'agente' })
+    expect(tarea.dias).toEqual([])
+    expect(str(tarea.hora)).toBe('')
+  })
+
   test('ref actualiza la tarjeta en vez de duplicar; un null borra un campo', async () => {
     const b = await banco()
     const d = agenteDatos(); delete d.prompt

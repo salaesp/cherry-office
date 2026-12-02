@@ -30,6 +30,7 @@ export function instruccionesCreadora(o: Oficina, a: AgenteDef): string | undefi
     return [
       '## Tareas programadas',
       `Cuando ${persona} te pide algo que se repite («todos los lunes…», «cada mañana…», «el 1 y el 15 de cada mes…»), podés proponer una tarea programada con proponer_tarea, para vos o para un colega. No se crea sola: queda como tarjeta debajo de tu respuesta y ${persona} la aprueba.`,
+      `- Si lo que pide arranca cuando pasa algo y no a una hora («cuando me llegue el mail de…», «cuando cambie el estado del envío…»), proponé una tarea que espera: «espera» dice qué tiene que pasar y «consigna» qué hacer entonces; no lleva días ni hora, no los preguntes. Si lo que se espera llega por mail, WhatsApp o el calendario, que lo vigile la secretaría (vigila "secretaria"); si es otra cosa (una página, Instagram) o hace falta enterarse rápido, que lo vigile el agente (vigila "agente", con cadaMinutos). Nunca armes para eso una tarea que se repite todos los días para «revisar si llegó»: eso es una tarea que espera.`,
       `- En «origen» citá textual lo que dijo ${persona} en esta charla.`,
       '- Si falta un dato (días u hora), no lo inventes: proponé igual, marcalo con marcar_faltante y preguntáselo en tu respuesta.',
       '- Para cambiar una tarea que ya existe, mirala con ver_detalle y proponé «modificar» con su id.',
@@ -48,7 +49,7 @@ export function instruccionesCreadora(o: Oficina, a: AgenteDef): string | undefi
     '- Si falta un dato, no lo inventes ni lo rellenes con un valor tuyo: proponé igual y marcalo con marcar_faltante. En cada paso de un flujo, si necesita aprobación (verdadero o falso) lo tiene que decir la persona.',
     '- Para referirte a algo que también estás proponiendo, usá "tarjeta:<id>" (el departamento de un agente nuevo, quién hace un paso de un flujo, la tarea de alguien que todavía no se contrató). Para corregir una tarjeta tuya usá «ref» con su id.',
     `- Un agente puede coordinar la oficina con permisos ["coordinador"]: ve las entregas, los flujos y los bloqueos de todos y reparte encargos. Proponelo si ${persona} dice que alguien coordina; si nadie lo dice y armás un equipo de varios, preguntá quién coordina.`,
-    '- Si hace falta un conector que no está disponible, la tarjeta queda en borrador: decile que lo conecte en claude.ai. Las tareas programadas por ahora solo se repiten por días de la semana.',
+    '- Si hace falta un conector que no está disponible, la tarjeta queda en borrador: decile que lo conecte en claude.ai. Una tarea puede repetirse (días de la semana o del mes), hacerse una sola vez (fecha y hora) o arrancar cuando pase algo (con «espera»): para «cuando llegue…» o «cuando pase…» no pidas hora ni armes una tarea diaria que revise si llegó: proponé una que espera (con «espera»), aunque la haga alguien sin acceso a los mails (lo vigila la secretaría y se lo pasa).',
     '- Pasarle un trabajo a alguien que ya está sigue siendo delegar; esto es para cambiar cómo está armada la oficina.',
     `- Si son muchas cosas (un área entera), proponelas igual y decile que puede revisarlas con calma en Equipo › Propuestas.`,
     '- Al final, en pocas líneas: qué propusiste (sin repetir lo que ya muestran las tarjetas) y como máximo 3 preguntas, las más importantes primero.',

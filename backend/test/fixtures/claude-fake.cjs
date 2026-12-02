@@ -26,6 +26,13 @@ const conEsquema = (s) => {
   let o
   try { o = JSON.parse(s) } catch { return s }
   if (!o || o.type !== 'result' || o.is_error === true || typeof o.result !== 'string') return s
+  // la revisión de una tarea que espera (esquema con «ocurrio»): con FAKE_LLEGO en lo que espera, pasó
+  const esquema = args[args.indexOf('--json-schema') + 1] ?? ''
+  if (esquema.includes('"ocurrio"')) {
+    const llego = mensajeFake.includes('FAKE_LLEGO')
+    const sv = { ocurrio: llego, evidencia: llego ? 'Llegó el mail de Bringit: guía ESP-123.' : 'Revisé el correo: nada todavía.' }
+    return JSON.stringify({ ...o, result: JSON.stringify(sv), structured_output: sv })
+  }
   const nada = mensajeFake.includes('NADA_PARA_AVISAR')
   const so = { respuesta: o.result, novedades: !nada, pendientes: false }
   return JSON.stringify({ ...o, result: JSON.stringify(so), structured_output: so })
@@ -126,6 +133,11 @@ async function main() {
   }
   // una respuesta que cierra con la línea de sugerencias de la charla (sugerencias-charla.ts)
   if (m.includes('FAKE_SIGUE')) { salida(JSON.stringify({ type: 'result', result: 'Este es el plan.\n\n[[siguiente: Guardarlo como documento | Armar las tareas]]', is_error: false })); fin(); return 0 }
+  // la secretaría encuentra lo que espera una tarea: «LLEGÓ <id>: …» con el id de la lista de su consigna
+  if (m.includes('FAKE_LLEGO_SEC')) {
+    const id = (/- \[([a-z0-9-]+)\] /.exec(args.join('\n')) ?? [])[1] ?? 'nada'
+    salida(JSON.stringify({ type: 'result', result: `LLEGÓ ${id}: Bringit avisó por mail que salió el envío, guía ESP-123.\n## Para saber\n- **Bringit** · Gmail · 10:00 — Salió el envío.`, is_error: false })); fin(); return 0
+  }
   if (m.includes('FAKE_SIN_NOVEDADES')) { salida('{"type":"result","result":"Sin novedades.","is_error":false}'); fin(); return 0 }
   // una revisión con algo urgente (avisa en el momento) o con notas para el reporte (el reporte: su mensaje empieza así;
   // las instrucciones van como mensaje de sistema)

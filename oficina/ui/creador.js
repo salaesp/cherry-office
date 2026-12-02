@@ -90,6 +90,9 @@ window.App = window.App || {};
     if (clave === 'conectores') return v.map(function (c) { return c.servidor; }).join(', ');
     if (clave === 'pasos') return v.map(function (p) { return p.nombre + (p.quien ? ' (' + nombreDe('agente', p.quien) + ')' : ''); }).join(' → ');
     if (clave === 'diasMes') return App.textoDiasMes(v);
+    if (clave === 'vigila') return v === 'secretaria' ? 'La secretaría' : 'El agente de la tarea';
+    if (clave === 'cadaMinutos') return App.textoCada(v);
+    if (clave === 'hasta') return App.textoDiaCorto(v);
     if (clave === 'meses') return v.map(function (n) { return App.MESES_CORTO[n] || n; }).join(', ');
     if (clave === 'dias') return v.map(function (n) { return (buscar(DIAS, function (d) { return d[0] === n; }) || [0, n])[1]; }).join(', ');
     if (Array.isArray(v)) return listaTxt(v);
@@ -97,7 +100,8 @@ window.App = window.App || {};
   }
   var ETIQUETAS = { nombre: 'Nombre', mision: 'Misión', color: 'Color', rol: 'Rol', departamento: 'Departamento', prompt: 'Instrucciones', description: 'Descripción',
     modelo: 'Modelo', chips: 'Atajos', limites: 'Límites', conectores: 'Conectores', permisos: 'Coordinación', descripcion: 'Descripción', pasos: 'Pasos',
-    texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', diasMes: 'Días del mes', meses: 'Meses', hora: 'Hora', zona: 'Zona', fecha: 'Fecha' };
+    texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', diasMes: 'Días del mes', meses: 'Meses', hora: 'Hora', zona: 'Zona', fecha: 'Fecha',
+    espera: 'Cuando pase', vigila: 'La vigila', cadaMinutos: 'Cada cuánto', hasta: 'Espera hasta' };
 
   /* lo que hay hoy en oficina.json para la tarjeta de modificar */
   function actualDe(t) {
@@ -163,6 +167,9 @@ window.App = window.App || {};
     }
     if (t.tipo === 'regla') return [];
     if (t.tipo === 'conector') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Puede leer', itemsCortos(d.leer, 4)), fila('Puede hacer', itemsCortos(d.actuar, 4))];
+    /* la que espera algo: qué espera va primero (es lo que la distingue), después qué hace y quién la vigila */
+    if (t.tipo === 'tarea' && d.espera) return [fila('Cuando pase', d.espera), fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Hace', d.consigna),
+      fila('La vigila', (d.vigila ? App.textoVigia(d.vigila, d.cadaMinutos, d.agente ? nombreDe('agente', d.agente) : null) : '') + (d.hasta ? ' · hasta el ' + App.textoDiaCorto(d.hasta) : ''))];
     if (t.tipo === 'tarea') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Consigna', d.consigna),
       fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora ? App.hora(d.hora) : '', d.zona || ''].filter(Boolean).join(' · '))];
     return [];
@@ -526,6 +533,25 @@ window.App = window.App || {};
           texto('servidor', 'Conector', { obl: true, ph: 'Ej.: Google Calendar' }),
           chips('leer', 'Puede leer', d.leer, 'Las herramientas que solo consultan.', herr).campo,
           chips('actuar', 'Puede hacer (con aprobación)', d.actuar, 'Las que cambian algo afuera: piden tu visto bueno.', herr).campo);
+      } else if (t.tipo === 'tarea' && d.espera !== undefined) {
+        /* la que espera algo: qué espera, quién lo vigila (y cada cuánto, si es el agente) y hasta cuándo; sin días ni hora */
+        var vig = App.elegir({ forma: 'chips', valor: d.vigila || 'agente', opciones: [
+          { valor: 'secretaria', titulo: 'La secretaría', sub: 'en sus revisiones de mails, WhatsApp y calendario' },
+          { valor: 'agente', titulo: 'El agente de la tarea', sub: 'revisa por su cuenta, con sus herramientas' }],
+          alCambiar: function (v) { cadaCampo.hidden = v !== 'agente'; } });
+        reg('vigila', vig, function () { return vig.valor() || null; });
+        var cada = App.elegir({ forma: 'chips', valor: Number(d.cadaMinutos) || 60, opciones: [15, 60, 240, 1440].concat(
+          [15, 60, 240, 1440].indexOf(Number(d.cadaMinutos)) < 0 && d.cadaMinutos ? [Number(d.cadaMinutos)] : []).map(function (n) { return { valor: n, titulo: App.textoCada(n) }; }) });
+        var cadaCampo = fc('Cada cuánto revisa', reg('cadaMinutos', cada, function () { return vig.valor() === 'agente' ? Number(cada.valor()) || null : null; }));
+        cadaCampo.hidden = (d.vigila || 'agente') !== 'agente';
+        App.add(cont,
+          sel('agente', 'Agente', opcionesRef('agente'), d.agente, { obl: true }),
+          texto('nombre', 'Nombre', { obl: true }),
+          texto('espera', 'Cuando pase', { area: true, filas: 2, obl: true, ayuda: 'Lo que tiene que pasar para que arranque: de quién, por dónde, qué dice.' }),
+          texto('consigna', 'Qué hace entonces', { area: true, filas: 4, obl: true }),
+          fc('Quién lo vigila', vig),
+          cadaCampo,
+          texto('hasta', 'Espera hasta', { tipo: 'date', ayuda: 'Si para ese día no pasó, deja de esperar y te avisa.' }));
       } else if (t.tipo === 'tarea') {
         var dias = {}; (d.dias || []).forEach(function (n) { dias[n] = true; });
         var chipsDias = h('div.creador-dias', DIAS.map(function (x) {

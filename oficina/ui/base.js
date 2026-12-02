@@ -703,6 +703,22 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var m = ordenados(meses);
     return m.length === 4 && m[1] - m[0] === 3 && m[2] - m[1] === 3 && m[3] - m[2] === 3;
   };
+  /* tareas que esperan algo: «cada 1 hora», «cada 30 min»; «31/12» */
+  App.textoCada = function (min) {
+    min = Number(min) || 60;
+    if (min < 60 || min % 60) return 'cada ' + min + ' min';
+    var hs = min / 60;
+    return hs === 24 ? 'una vez por día' : 'cada ' + hs + (hs === 1 ? ' hora' : ' horas');
+  };
+  App.textoDiaCorto = function (aaaammdd) {
+    var p = String(aaaammdd || '').split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] : String(aaaammdd || '');
+  };
+  /* quién vigila una tarea que espera, en palabras */
+  App.textoVigia = function (vigila, cada, agente) {
+    return vigila === 'secretaria' ? 'la secretaría, en sus revisiones'
+      : (agente ? agente : 'el agente de la tarea') + ', ' + App.textoCada(cada);
+  };
   App.textoDiasMes = function (l, meses) {
     l = ordenados(l);
     if (!l.length) return '';

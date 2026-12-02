@@ -1541,9 +1541,21 @@
     if (u && u.estado === 'esperando_permiso') return { ins: App.estado('te_espera'), verPedido: true, texto: 'Frenó: necesita tu permiso para seguir' };
     if (hecha) return { ins: App.estado('listo') };
     if (!activa) return { ins: App.estado('en_pausa') };
+    /* la que espera algo: mientras no pasa, «Esperando» (sus revisiones no son corridas de la tarea) */
+    if (t.tipo === 'espera' && !(t.espera || {}).ocurrio) return { ins: App.estado('por_empezar', { texto: 'Esperando' }) };
     if (u && u.estado === 'error') return { ins: App.estado('fallo'), reintentar: true, texto: 'La última vez falló' + (u.error ? ': ' + u.error : '.') };
     if (!u) return { ins: App.estado('por_empezar') };
     return { ins: App.estado('listo') };
+  }
+  /* la que espera: en qué quedó */
+  function estadoEspera(t, activa, hecha) {
+    var e = t.espera || {}, a = App.agente(t.agente);
+    if (hecha) return 'Pasó y se hizo el ' + fechaCorta(t.hecha, t.zona, false) + '. Su entrega está en Entregas.';
+    if (t.corriendo) return 'Pasó: haciéndola ahora…';
+    if (e.vencio) return 'Dejó de esperar el ' + App.textoDiaCorto(e.hasta) + ': no pasó.';
+    if (e.ocurrio) return 'Pasó: se hace en cuanto se pueda';
+    if (!activa) return 'No espera mientras esté en pausa';
+    return 'Esperando. La vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, a ? a.nombre : null) + ', hasta el ' + App.textoDiaCorto(e.hasta) + '.';
   }
   /* una sola vez: en qué quedó */
   function estadoUnica(t, activa, hecha) {
@@ -1558,13 +1570,16 @@
   function datosTarea(t) {
     var sis = zonaSistema();
     var activa = t.activa !== false;
-    var unica = t.tipo === 'unica', hecha = unica && !!t.hecha;
+    var espera = t.tipo === 'espera', e = t.espera || {};
+    var unica = t.tipo === 'unica' || espera, hecha = unica && !!t.hecha;
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
-    var cuando = unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + App.hora(t.hora))) + zonaTxt
+    var cuando = espera ? 'Cuando pase: ' + (e.que || '')
+      : unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + App.hora(t.hora))) + zonaTxt
       : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + App.hora(t.hora) + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
-    var proxima = unica ? estadoUnica(t, activa, hecha)
+    var proxima = espera ? estadoEspera(t, activa, hecha)
+      : unica ? estadoUnica(t, activa, hecha)
       : (activa ? (t.proxima ? 'Próxima: ' + fechaCorta(t.proxima, t.zona, true) : 'Sin próxima corrida') : 'No corre mientras esté en pausa');
     var ultima = t.ultima && !hecha ? 'Última: ' + fechaCorta(t.ultima.inicio, t.zona, false) + (t.ultima.manual ? (unica ? ' (a mano)' : ' (prueba)') : '') : null;
     return { activa: activa, unica: unica, hecha: hecha, cuando: cuando, modelo: modelo, proxima: proxima, ultima: ultima, est: estadoTarea(t, activa, hecha) };
@@ -1702,6 +1717,7 @@
   function listaY(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]; }
   /* «los lunes y jueves a las 08:00» */
   function fraseCuando(t) {
+    if (t.tipo === 'espera') return 'cuando pase lo que espera';
     if (t.tipo === 'unica') return 'una sola vez';
     var hora = ' a las ' + App.hora(t.hora);
     if (t.diasMes) return App.textoDiasMes(t.diasMes, t.meses) + hora;
@@ -1776,7 +1792,12 @@
         else if (u) { ultSub = diaMes(u.inicio, zonaTarea) + manual; ultEst = App.estado('listo'); }
         else ultSub = 'No corrió nunca';
         var proxTit = 'Próxima', proxSub, proxEst = null;
-        if (d.unica) {
+        if (t.tipo === 'espera') {
+          var es = t.espera || {};
+          proxTit = 'Espera';
+          proxSub = es.que || '';
+          if (es.vencio) proxEst = App.estado('en_pausa');
+        } else if (d.unica) {
           proxTit = d.hecha ? 'Era' : 'Cuándo';
           proxSub = t.cuando ? diaRelativo(t.cuando, zonaTarea) + ' ' + horaDe(t.cuando, zonaTarea) : (t.fecha + ' ' + App.hora(t.hora));
           if (!d.hecha && !d.activa) proxEst = App.estado('en_pausa');
@@ -1941,7 +1962,56 @@
      Con `fecha` (una hora libre de la agenda de Trabajo) viene como «Una sola vez» en esa fecha y hora, y si se pasa a «Se
      repite», con ese día de la semana elegido. */
   /* `padre` (opcional): la hoja desde donde se edita (la vista de la tarea); en el celular, una pantalla de adentro suya */
+  /* editar una tarea que espera algo: nombre, qué hace, qué espera, quién lo vigila (y cada cuánto) y hasta cuándo.
+     Cambiar lo que espera o la fecha la pone a esperar de nuevo. */
+  function hojaEspera(a, t, alGuardar, padre) {
+    var e = t.espera || {};
+    var hj = App.empujar(padre, { titulo: 'Editar tarea', ancho: 520 });
+    var nombre = h('input.campo', { value: t.nombre, maxlength: 80 });
+    var que = h('textarea.campo', { rows: 2, maxlength: 500 }); que.value = e.que || '';
+    var consigna = h('textarea.campo', { rows: 4, maxlength: 4000 }); consigna.value = t.consigna || '';
+    var haySec = !!(App.E.oficina && App.E.oficina.secretaria && App.E.oficina.secretaria.activa !== false);
+    var cadas = [15, 60, 240, 1440];
+    if (e.cada && cadas.indexOf(e.cada) < 0) cadas.push(e.cada);
+    var cada = App.elegir({ forma: 'chips', etiqueta: 'Cada cuánto', valor: e.cada || 60, opciones: cadas.map(function (n) { return { valor: n, titulo: App.textoCada(n) }; }) });
+    var filaCada = h('div', cada);
+    var vigila = App.elegir({ forma: 'segmento', etiqueta: 'Quién lo vigila', valor: e.vigila === 'secretaria' && haySec ? 'secretaria' : 'agente',
+      opciones: (haySec ? [{ valor: 'secretaria', titulo: 'La secretaría' }] : []).concat([{ valor: 'agente', titulo: a.nombre }]),
+      alCambiar: function (v) { filaCada.hidden = v !== 'agente'; } });
+    filaCada.hidden = vigila.valor() !== 'agente';
+    var hasta = h('input.campo', { type: 'date', value: e.hasta || '', 'aria-label': 'Espera hasta' });
+    var err = h('div.error-campo');
+    var estado = e.vencio ? 'Dejó de esperar el ' + App.textoDiaCorto(e.hasta) + '. Cambiale la fecha para que vuelva a esperar.'
+      : t.hecha ? 'Ya pasó y se hizo. Si le cambiás lo que espera o la fecha, vuelve a esperar.'
+      : e.ocurrio ? 'Ya pasó: arranca en cuanto se pueda.' : null;
+    App.add(hj.cuerpo,
+      estado ? App.avisoCaja('info', estado) : null,
+      App.grupoForm([
+        ['Nombre', nombre, { ancho: true }],
+        [h('span.gf-tit', 'Cuando pase'), [h('div.ayuda', 'Lo que tiene que pasar para que arranque: de quién, por dónde, qué dice.'), que], { ancho: true }],
+        [h('span.gf-tit', 'Qué hace entonces'), consigna, { ancho: true }]]),
+      App.seccion('Quién lo vigila', App.grupoForm([
+        ['Lo mira', vigila, { ancho: true }],
+        [h('span.gf-tit', 'Revisa'), filaCada, { ancho: true }],
+        [h('span.gf-tit', 'Espera hasta'), [hasta, h('div.ayuda', 'Si para ese día no pasó, deja de esperar y te avisa.')], { ancho: true }]])),
+      err);
+    var guardar = h('button.btn.primario', { onclick: function () {
+      var cuerpo = { nombre: nombre.value.trim(), consigna: consigna.value.trim(), espera: { que: que.value.trim(), vigila: vigila.valor(), hasta: hasta.value } };
+      if (!cuerpo.nombre) { err.textContent = 'Poné un nombre.'; return; }
+      if (!cuerpo.espera.que) { err.textContent = 'Contá qué tiene que pasar.'; return; }
+      if (!cuerpo.consigna) { err.textContent = 'Escribí qué hace entonces.'; return; }
+      if (!/^\d{4}-\d\d-\d\d$/.test(cuerpo.espera.hasta)) { err.textContent = 'Elegí hasta cuándo espera.'; return; }
+      if (cuerpo.espera.vigila === 'agente') cuerpo.espera.cada = Number(cada.valor()) || 60;
+      guardar.disabled = true; err.textContent = '';
+      api.patch('/api/tareas/' + encodeURIComponent(t.id), cuerpo).then(function () {
+        hj.cerrar(); App.aviso('Cambios guardados.'); if (alGuardar) alGuardar();
+      }).catch(function (x) { err.textContent = x.message; guardar.disabled = false; });
+    } }, 'Guardar');
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
+  }
+
   function hojaTarea(a, t, alGuardar, pre, padre) {
+    if (t && t.tipo === 'espera') { hojaEspera(a || App.agente(t.agente), t, alGuardar, padre); return; }
     pre = pre || {};
     var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
     if (!a && t) a = App.agente(t.agente);
