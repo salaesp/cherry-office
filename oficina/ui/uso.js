@@ -20,7 +20,7 @@
   var ORIGEN = {
     chat: 'Chats', tarea: 'Tareas', reunion: 'Reuniones', sintesis: 'Actas de reuniones', flujo: 'Flujos', consulta: 'Consultas entre agentes',
     memoria: 'Memoria', 'memoria-preguntar': 'Preguntas a la memoria', biblioteca: 'Biblioteca', creador: 'Creador', borrador: 'Borradores',
-    'borrador-flujo': 'Borradores de flujos', 'chat-tareas': 'Chats de tareas', 'chat-skill': 'Skills propias', cambios: 'Cambios',
+    'borrador-flujo': 'Borradores de flujos', 'chat-tareas': 'Chats de tareas', 'chat-skill': 'Skills propias', cambios: 'Cambios', juez: 'Juez de decisiones',
   };
   function usd(n) { return 'US$ ' + (n >= 10 ? n.toFixed(0) : n.toFixed(2)).replace('.', ','); }
   /* los dólares de la oficina en puntos del plan (estimado); null si no hay tasa para esa ventana */
