@@ -26,6 +26,7 @@ import { claves, coincide, palabras, plano, similitud } from './texto-comun.js'
 export { claves, similitud }
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { BuscadorCompuesto, BuscadorPalabras } from './buscador.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -633,10 +634,13 @@ const maxPrevia = 1500
 
 export class Conocimiento implements MemoriaConsultas {
   readonly datos: ConocimientoDatos
+  /** Lo que usan `buscar` (MCP de los agentes y de afuera) y «Preguntale»: palabras más los buscadores que se sumen. */
+  readonly buscador: BuscadorCompuesto
 
   constructor(private readonly s: Servicios, reloj?: () => number) {
     this.datos = new ConocimientoDatos(s.store.db, reloj)
     this.datos.preparar(s.env.HQ_CONOCIMIENTO_SIN_FTS === '1')
+    this.buscador = new BuscadorCompuesto(new BuscadorPalabras(this.datos), (m) => s.log.warn(m))
   }
 
   private leerOficina(carpeta: string): Oficina | undefined {
@@ -745,13 +749,12 @@ Si lo que sabés contradice eso, empezá tu respuesta con [CONTRADICE]; si coinc
     return MCPResultados.ok(prefijo(sanear(jsonCompacto({ tema, expertos: ex.map((e) => this.expertoJSON(e)) })), maxRespuestaMCP))
   }
 
-  buscarMCP(ident: IdentidadMCP, a: Obj): MCPResultado {
+  async buscarMCP(ident: IdentidadMCP, a: Obj): Promise<MCPResultado> {
     const q = (typeof a.pregunta === 'string' ? a.pregunta : '').trim()
     if (q === '') return MCPResultados.error('Falta «pregunta».')
     const limite = Number.isInteger(a.limite) ? (a.limite as number) : 6
-    this.datos.sincronizar(ident.oficina)
     const o = this.leerOficina(ident.oficina)
-    const rs = this.datos.buscar(ident.oficina, prefijo(q, 500), Math.min(limite, 10))
+    const rs = await this.buscador.buscar(ident.oficina, prefijo(q, 500), { limite: Math.min(limite, 10) })
     if (rs.length === 0) return MCPResultados.ok('No encontré nada sobre eso en lo escrito de la oficina. Si hace falta, usá quien_sabe(tema) y consultá a un colega.')
     const resultados = rs.map((r) => this.resultadoJSON(o, ident.oficina, r))
     return MCPResultados.ok(prefijo(sanear(jsonCompacto({

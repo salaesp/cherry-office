@@ -1051,7 +1051,7 @@ export class Memoria {
     const t0 = Date.now()
     try {
       const con = conocimientoDe(this.s)
-      const { texto, fuentes } = this.materialPregunta(carpeta, oficina, pregunta, con)
+      const { texto, fuentes } = await this.materialPregunta(carpeta, oficina, pregunta, con)
       let t: string
       try {
         t = await this.s.motor.sinAgente(Bibliotecario.promptPreguntar({ oficina, pregunta, material: texto }), { timeout: this.timeoutPregunta, cwd: carpeta, obs: caja.observador() })
@@ -1070,7 +1070,7 @@ export class Memoria {
   }
 
   /** Resultados de la búsqueda, `indice.md`, `decisiones.md` y hasta 3 temas enteros, numerados [1], [2]… para citar. */
-  private materialPregunta(carpeta: string, oficina: Oficina, pregunta: string, con: ReturnType<typeof conocimientoDe>): { texto: string; fuentes: Fuente[] } {
+  private async materialPregunta(carpeta: string, oficina: Oficina, pregunta: string, con: ReturnType<typeof conocimientoDe>): Promise<{ texto: string; fuentes: Fuente[] }> {
     const fuentes: Fuente[] = []
     let texto = ''
     const agregar = (f: Fuente, cuerpo: string) => {
@@ -1080,7 +1080,7 @@ export class Memoria {
     const rutasBuscadas = new Set<string>()
     if (con) {
       con.datos.sincronizar(carpeta, true)
-      for (const r of con.datos.buscar(carpeta, prefijo(pregunta, 500), 8)) {
+      for (const r of await con.buscador.buscar(carpeta, prefijo(pregunta, 500), { limite: 8 })) {
         rutasBuscadas.add(r.ruta)
         agregar({ ref: r.ref, ruta: r.ruta, titulo: r.titulo, tipo: r.tipo, fecha: diaLocal(new Date(r.ts * 1000)) }, `${r.autor === '' ? '' : `${con.nombre(oficina, r.autor)}: `}${r.fragmento}`)
       }
