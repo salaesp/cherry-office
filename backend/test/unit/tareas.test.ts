@@ -10,7 +10,8 @@ import { ErrorAPI } from '../../src/errores.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { Ejecuciones, Programador, nombreCorrida, programadorDe } from '../../src/programador.js'
 import { Store } from '../../src/store.js'
-import { Programacion, ValidarTareas, hayQueAvisar, leerAviso, reglaSinNovedades, type TareaProgramada } from '../../src/tareas.js'
+import { Programacion, ValidarTareas, decodificarTarea, esperasDeSecretaria, finEspera, hastaEnDias, hayQueAvisar, leerAviso, leerVigia, reglaSinNovedades, tareaJSON, vigiaEfectivo, type TareaProgramada } from '../../src/tareas.js'
+import { llegadas, secretariaDe } from '../../src/secretaria.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 
 const BA = 'America/Argentina/Buenos_Aires'
@@ -683,5 +684,187 @@ describe('Programador: tareas sin novedades', () => {
     expect(x.sistemaDe(3)).not.toContain(reglaSinNovedades)
     expect((await x.entregas()).map((e) => e.ref)).toContain('delegar-1')
     expect((await x.ejecucionJSON(delegada)).sinNovedades).toBe(false)
+  })
+})
+
+describe('Tareas que esperan algo', () => {
+  const nueva = (b: Backend, extra: Record<string, unknown> = {}) =>
+    llamar(b, 'POST', '/api/tareas', { agente: 'marce', nombre: 'Cargar envío', consigna: 'Cargá el envío en la página del importador', tipo: 'espera', espera: { que: 'Llega el mail de Bringit avisando el despacho', vigila: 'agente' }, zona: BA, ...extra })
+  const tareaDe = (b: Backend, id: string) => b.oficinas.activa()!.oficina.tareas!.find((t) => t.id === id)!
+  const ejecs = (b: Backend, carpeta: string, id: string) => programadorDe(b.servicios)!.ejecuciones.lista(carpeta, id)
+  const quieta = (b: Backend, carpeta: string, ids: string[]) =>
+    esperar(() => ids.every((id) => ejecs(b, carpeta, id).every((x) => x.estado !== 'corriendo')) && ids.every((id) => !programadorDe(b.servicios)!.estaCorriendo(carpeta, id)), 15)
+
+  test('lógica pura: leerVigia, finEspera, validación y JSON', () => {
+    expect(leerVigia({ ocurrio: true, evidencia: ' guía 1 ' })).toEqual({ ocurrio: true, evidencia: 'guía 1' })
+    expect(leerVigia('{"ocurrio":false,"evidencia":"nada"}')).toEqual({ ocurrio: false, evidencia: 'nada' })
+    expect(leerVigia('LLEGÓ: el mail de Bringit').ocurrio).toBe(true)
+    expect(leerVigia('Todavía no llegó').ocurrio).toBe(false)
+    expect(leerVigia(undefined).ocurrio).toBe(false)
+    const t = tarea({ dias: [], hora: '', espera: { que: 'x', vigila: 'agente', hasta: '2026-12-31' } })
+    expect(iso(finEspera(t, 'UTC'))).toBe('2027-01-01T03:00:00.000Z')
+    expect(Programacion.proxima(t, new Date(), 'UTC')).toBeUndefined()
+    expect(Programacion.debeCorrer(t, new Date('2030-01-01'), undefined, 'UTC')).toBeUndefined()
+    const j = tareaJSON(t, 'UTC')
+    expect(j.tipo).toBe('espera')
+    expect(j.espera).toMatchObject({ que: 'x', vigila: 'agente', cada: 60, hasta: '2026-12-31', ocurrio: null })
+    expect(decodificarTarea(JSON.parse(JSON.stringify(t))).espera).toEqual(t.espera)
+    const of = (ts: TareaProgramada[]) => ({ agentes: [{ id: 'marce' }], tareas: ts }) as unknown as Oficina
+    expect(() => ValidarTareas.validar(of([t]))).not.toThrow()
+    expect(() => ValidarTareas.validar(of([{ ...t, dias: [1] }]))).toThrow(/no lleva días/)
+    expect(() => ValidarTareas.validar(of([{ ...t, espera: { ...t.espera!, cada: 2 } }]))).toThrow(/minutos/)
+    expect(() => ValidarTareas.validar(of([{ ...t, espera: { ...t.espera!, que: ' ' } }]))).toThrow(/espera/)
+    expect(() => ValidarTareas.validar(of([{ ...t, espera: { ...t.espera!, hasta: '31/12' } }]))).toThrow(/AAAA-MM-DD/)
+    // las que dejaron de esperar no cuentan para el tope
+    expect(ValidarTareas.vivas([t, { ...t, espera: { ...t.espera!, vencio: '2026-12-01T00:00:00Z' } }, { ...t, hecha: '2026-12-01T00:00:00Z' }])).toBe(1)
+  })
+
+  test('crear: sin días ni hora, con «hasta» a 30 días; validaciones', async () => {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    await oficina(b)
+    const r = await nueva(b, { espera: { que: 'Llega el mail de Bringit FAKE', vigila: 'agente', cada: 120 } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const t = r.obj.tarea as Record<string, any>
+    expect(t.tipo).toBe('espera')
+    expect(t.proxima).toBeNull()
+    expect(t.vigilaAhora).toBe('agente')
+    expect(t.espera.cada).toBe(120)
+    expect(t.espera.hasta).toBe(hastaEnDias(new Date(), BA))
+    const malo = async (extra: Record<string, unknown>) => {
+      const x = await nueva(b, extra)
+      expect(x.status, JSON.stringify(extra)).toBe(400)
+    }
+    await malo({ hora: '08:00' })
+    await malo({ dias: [1] })
+    await malo({ espera: undefined })
+    await malo({ espera: { que: '' } })
+    await malo({ espera: { que: 'x', cada: 1 } })
+    await malo({ espera: { que: 'x', vigila: 'nadie' } })
+    await malo({ espera: { que: 'x', hasta: '2020-01-01' } })
+    await malo({ espera: { que: 'x', vigila: 'secretaria' } })   // no hay secretaría
+    // sin vigila y sin secretaría: el agente
+    const sin = await nueva(b, { nombre: 'Otra', espera: { que: 'algo' } })
+    expect((sin.obj.tarea as Record<string, any>).espera.vigila).toBe('agente')
+    // no se pasa de tipo
+    expect((await llamar(b, 'PATCH', '/api/tareas/cargar-envio', { dias: [1], hora: '08:00' })).status).toBe(400)
+    expect((await llamar(b, 'PATCH', '/api/tareas/cargar-envio', { tipo: 'unica', fecha: '2030-01-01' })).status).toBe(400)
+  })
+
+  test('la vigila su agente: revisa enseguida y cada tanto, con el modelo rápido y sin entrega; cuando pasa, corre una vez con la evidencia y queda hecha', async () => {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    const carpeta = await oficina(b)
+    const prog = programadorDe(b.servicios)!
+    const entregas = () => b.servicios.entregas.lista(carpeta).length
+    const antes = entregas()
+    expect((await nueva(b)).status).toBe(200)
+    // la primera revisión sale al crearla
+    expect(await quieta(b, carpeta, ['vigia:cargar-envio']), 'la revisión termina').toBe(true)
+    let revs = ejecs(b, carpeta, 'vigia:cargar-envio')
+    expect(revs.length).toBe(1)
+    expect(revs[0]!.estado).toBe('ok')
+    const args = sb.llamadas[0]!
+    expect(args.join(' ')).toContain('--json-schema')
+    expect(args.join(' ')).toContain('Lo que se espera: Llega el mail de Bringit')
+    expect(ejecs(b, carpeta, 'cargar-envio')).toEqual([])
+    expect(entregas(), 'una revisión no deja entrega').toBe(antes)
+    // antes de la hora no vuelve a revisar
+    prog.fijarReloj(() => new Date(Date.now() + 30 * 60_000))
+    await prog.revisar()
+    expect(ejecs(b, carpeta, 'vigia:cargar-envio').length).toBe(1)
+    // a la hora, sí; y ahora llega
+    const r = await llamar(b, 'PATCH', '/api/tareas/cargar-envio', { espera: { que: 'Llega el mail de Bringit FAKE_LLEGO' } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    prog.fijarReloj(() => new Date(Date.now() + 61 * 60_000))
+    await prog.revisar()
+    expect(await quieta(b, carpeta, ['vigia:cargar-envio', 'cargar-envio'])).toBe(true)
+    expect(await esperar(() => tareaDe(b, 'cargar-envio').hecha !== undefined, 15), 'queda hecha').toBe(true)
+    await quieta(b, carpeta, ['cargar-envio'])
+    const t = tareaDe(b, 'cargar-envio')
+    expect(t.espera!.ocurrio).toBeDefined()
+    expect(t.espera!.vio).toBe('agente')
+    expect(t.espera!.evidencia).toContain('ESP-123')
+    expect(t.activa).toBe(false)
+    const corrida = ejecs(b, carpeta, 'cargar-envio')
+    expect(corrida.length).toBe(1)
+    expect(corrida[0]!.manual).toBe(false)
+    const ultima = sb.llamadas[sb.llamadas.length - 1]!.join('\n')
+    expect(ultima).toContain('Lo que esperabas ya pasó')
+    expect(ultima).toContain('<evidencia>')
+    expect(ultima).toContain('ESP-123')
+    // no corre de nuevo ni revisa más
+    const n = sb.llamadas.length
+    prog.fijarReloj(() => new Date(Date.now() + 5 * 3600_000))
+    await prog.revisar()
+    await quieta(b, carpeta, ['vigia:cargar-envio', 'cargar-envio'])
+    expect(sb.llamadas.length).toBe(n)
+    revs = ejecs(b, carpeta, 'vigia:cargar-envio')
+    expect(revs.length).toBe(2)
+  })
+
+  test('si se pasa del «hasta», deja de esperar, queda en pausa y avisa; cambiarle la fecha la pone a esperar de nuevo', async () => {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    const carpeta = await oficina(b)
+    const prog = programadorDe(b.servicios)!
+    const hoy = Programacion.textoDia(new Date(), BA)
+    expect((await nueva(b, { espera: { que: 'algo', vigila: 'agente', hasta: hoy } })).status).toBe(200)
+    await quieta(b, carpeta, ['vigia:cargar-envio'])
+    prog.fijarReloj(() => new Date(Date.now() + 2 * 86_400_000))
+    await prog.revisar()
+    const t = tareaDe(b, 'cargar-envio')
+    expect(t.espera!.vencio).toBeDefined()
+    expect(t.activa).toBe(false)
+    expect(b.servicios.avisos.pendientes(carpeta).some((a) => a.texto.includes('dejó de esperar'))).toBe(true)
+    // con otra fecha (o reanudándola mientras el día todavía no terminó) vuelve a esperar
+    prog.fijarReloj(() => new Date())
+    const r = await llamar(b, 'PATCH', '/api/tareas/cargar-envio', { espera: { hasta: hastaEnDias(new Date(), BA, 10) } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const t2 = tareaDe(b, 'cargar-envio')
+    expect(t2.espera!.vencio).toBeUndefined()
+    expect(t2.activa).toBe(true)
+  })
+
+  test('la vigila la secretaría: va en la consigna de su revisión y una línea «LLEGÓ <id>» la hace arrancar, sin ir a las notas', async () => {
+    const sb = new Sandbox()
+    const b = arrancar(sb)
+    onTestFinished(() => b.shutdown())
+    const carpeta = await oficina(b)
+    // una secretaría revisando (la configuración mínima)
+    b.oficinas.modificar((o) => { o.secretaria = { agente: 'nico', activa: true, fuentes: [] } })
+    const r = await nueva(b, { espera: { que: 'Llega el mail de Bringit' } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    expect((r.obj.tarea as Record<string, any>).vigilaAhora).toBe('secretaria')
+    await quieta(b, carpeta, ['vigia:cargar-envio'])
+    expect(ejecs(b, carpeta, 'vigia:cargar-envio'), 'la secretaría no gasta revisiones aparte').toEqual([])
+    const of = b.oficinas.activa()!.oficina
+    expect(esperasDeSecretaria(of).map((t) => t.id)).toEqual(['cargar-envio'])
+    const sec = secretariaDe(b.servicios)!
+    const c = sec.consigna(carpeta, of, of.agentes.find((a) => a.id === 'nico')!, [])
+    expect(c.sistema).toContain('- [cargar-envio] Llega el mail de Bringit')
+    expect(c.sistema).toContain('LLEGÓ <id>:')
+    // lo que devuelve la revisión
+    const ll = llegadas('LLEGÓ cargar-envio: salió el envío, guía 9\nLLEGÓ otra: x\n## Para saber\n- algo', ['cargar-envio'])
+    expect(ll.llegadas).toEqual([{ id: 'cargar-envio', evidencia: 'salió el envío, guía 9' }])
+    expect(ll.resto).toBe('LLEGÓ otra: x\n## Para saber\n- algo')
+    // la revisión termina con la línea: la tarea corre
+    const prog = programadorDe(b.servicios)!
+    const rev = sec.store.crear({ oficina: carpeta, fuentes: ['gmail'], hasta: {}, manual: false, parcial: false })
+    sec.alTerminar({ id: 1, oficina: carpeta, tarea: `secretaria:${rev.id}`, agente: 'nico', programada: 0, inicio: 0, estado: 'ok', sid: 's', resultado: 'LLEGÓ cargar-envio: guía ESP-9', manual: false })
+    expect(await esperar(() => tareaDe(b, 'cargar-envio').hecha !== undefined, 15)).toBe(true)
+    await quieta(b, carpeta, ['cargar-envio'])
+    const t = tareaDe(b, 'cargar-envio')
+    expect(t.espera!.vio).toBe('secretaria')
+    expect(t.espera!.evidencia).toBe('guía ESP-9')
+    expect(sec.store.una(rev.id)!.estado).toBe('ok')
+    expect(sec.store.una(rev.id)!.vacia).toBe(true)
+    expect(prog.ejecuciones.lista(carpeta, 'cargar-envio').length).toBe(1)
+    // si apagan la secretaría, la vigila el agente
+    b.oficinas.modificar((o) => { o.secretaria = { agente: 'nico', activa: false, fuentes: [] } })
+    expect(vigiaEfectivo({ ...t, espera: { ...t.espera!, ocurrio: undefined } }, b.oficinas.activa()!.oficina)).toBe('agente')
   })
 })

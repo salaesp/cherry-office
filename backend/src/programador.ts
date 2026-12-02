@@ -10,7 +10,7 @@ import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { ArchivosEntrega, iso, type Entrega } from './entregas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
-import type { AgenteDef } from './oficina.js'
+import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { contexto } from './permisos.js'
 import {
@@ -24,7 +24,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -265,6 +265,8 @@ export class Programador implements ProgramadorEntregas {
   static readonly prefijoDelegar = 'delegar:'
   /** Una delegación con fecha («mañana a las 9»): queda como tarea programada `delegar-<tarjeta>` (delegar.ts). */
   static readonly prefijoDelegarProgramada = 'delegar-'
+  /** Cada revisión del agente de una tarea que espera algo: `vigia:<tarea>` (sin entrega; si pasó, arranca la tarea). */
+  static readonly prefijoVigia = 'vigia:'
 
   /** ¿La conversación de esta corrida es una charla? Las delegaciones entre agentes sí (se listan en las charlas del que
    *  la recibe); el resto (tareas, encargos, flujos, la secretaría…) no. */
@@ -403,6 +405,7 @@ export class Programador implements ProgramadorEntregas {
         if (!t.activa) continue
         const def = act.oficina.agentes.find((a) => a.id === t.agente)
         if (!def || this.estaCorriendo(act.carpeta, t.id)) continue
+        if (esEspera(t)) { this.revisarEspera(act, t, def, ahora); continue }
         const u = esUnica(t)
           ? this.ejecuciones.ultimaProgramadaDesde(act.carpeta, t.id, (fechaInicio(t)?.getTime() ?? 0) / 1000)
           : this.ejecuciones.ultimaProgramada(act.carpeta, t.id)
@@ -416,6 +419,111 @@ export class Programador implements ProgramadorEntregas {
     } finally {
       this.revisando = false
     }
+  }
+
+  // MARK: tareas que esperan
+
+  /** Una tarea que espera, en cada vuelta: si ya pasó lo que esperaba y todavía no corrió, corre (también si la app se
+   *  cerró entre que se vio y que arrancó); si se le pasó el «hasta», deja de esperar; si la vigila su agente y le toca,
+   *  lanza una revisión. Las que vigila la secretaría las mira ella en sus revisiones (secretaria.ts). */
+  private revisarEspera(act: OficinaActiva, t: TareaProgramada & { espera: EsperaTarea }, def: AgenteDef, ahora: Date) {
+    if (t.hecha !== undefined || t.espera.vencio !== undefined) return
+    const ocurrio = t.espera.ocurrio !== undefined ? Programacion.fecha(t.espera.ocurrio) : undefined
+    if (ocurrio) {
+      const u = this.ejecuciones.ultimaProgramada(act.carpeta, t.id)
+      if (u !== undefined && u >= ocurrio.getTime() / 1000 - 0.001) return
+      try {
+        this.lanzar(act, t, def, ocurrio, false)
+        this.s.log.info(`tarea ${t.id} agente=${def.id} llegó lo que esperaba`)
+      } catch {}
+      return
+    }
+    const fin = finEspera(t, this.sistema)
+    if (fin && ahora >= fin) { this.vencer(act, t, def); return }
+    if (vigiaEfectivo(t, act.oficina) !== 'agente') return
+    const id = Programador.prefijoVigia + t.id
+    if (this.estaCorriendo(act.carpeta, id)) return
+    const u = this.ejecuciones.ultimaProgramada(act.carpeta, id)
+    if (u !== undefined && ahora.getTime() / 1000 - u < cadaEspera(t)) return
+    try {
+      this.vigilar(act, t, def, ahora)
+      this.s.log.info(`tarea ${t.id} agente=${def.id} revisa si pasó lo que espera`)
+    } catch {}
+  }
+
+  /** Una revisión de la tarea que espera: corrida corta con el modelo rápido, sin herramientas de actuar y sin entrega. */
+  private vigilar(act: OficinaActiva, t: TareaProgramada & { espera: EsperaTarea }, def: AgenteDef, ahora: Date): Ejecucion {
+    const persona = act.oficina.duenio.trim() === '' ? 'La persona que dirige la oficina' : act.oficina.duenio.trim()
+    const inicio = fechaInicio(t)
+    const { sistema, mensaje } = consignaVigia(t, persona, inicio ? Programacion.iso(inicio) : undefined)
+    const v: TareaProgramada = {
+      id: Programador.prefijoVigia + t.id, agente: def.id, nombre: `Revisión: ${t.nombre}`, consigna: mensaje, dias: [1], hora: '00:00', activa: false,
+      sistema, esquema: esquemaVigia, ia: { ...(t.ia ?? {}), modelo: 'rapido' },
+    }
+    return this.lanzar(act, v, def, ahora, false)
+  }
+
+  /** «Revisar ahora» de una tarea que espera (la vigile quien la vigile): una revisión de su agente ya. */
+  async vigilarAhora(act: OficinaActiva, t: TareaProgramada, def: AgenteDef): Promise<Ejecucion> {
+    if (!sigueEsperando(t)) throw new ErrorAPI(409, 'Esta tarea ya no está esperando.')
+    if (this.estaCorriendo(act.carpeta, t.id)) throw new ErrorAPI(409, 'Esa tarea ya se está corriendo.')
+    this.verificar(act.carpeta)
+    this.preparar()
+    return this.vigilar(act, t as TareaProgramada & { espera: EsperaTarea }, def, this.reloj())
+  }
+
+  /** Pasó lo que esperaba la tarea `id` (lo vio su agente o la secretaría): lo anota y la corre ya. false si no existe,
+   *  ya no espera o no es de la oficina abierta. */
+  cumplirEspera(carpeta: string, id: string, evidencia: string, vio: VigiaEspera): boolean {
+    const act = this.s.oficinas.activa()
+    if (!act || act.carpeta !== carpeta) return false
+    const ahora = Programacion.iso(this.reloj())
+    let t: TareaProgramada | undefined
+    try {
+      [t] = this.s.oficinas.modificar((o) => {
+        const x = o.tareas?.find((y) => y.id === id)
+        if (!x || !sigueEsperando(x)) return undefined
+        x.espera = { ...x.espera!, ocurrio: ahora, vio, evidencia: prefijo(evidencia.trim(), ValidarTareas.maxEvidencia) }
+        return { ...x }
+      })
+    } catch (e) {
+      this.s.log.error(`tarea ${id}: no pude anotar que llegó lo que esperaba: ${e instanceof Error ? e.message : e}`)
+      return false
+    }
+    if (!t) return false
+    this.s.log.info(`tarea ${id} llegó lo que esperaba (lo vio ${vio === 'secretaria' ? 'la secretaría' : 'su agente'})`)
+    const def = this.s.oficinas.activa()?.oficina.agentes.find((a) => a.id === t!.agente)
+    const a2 = this.s.oficinas.activa()
+    if (def && a2 && !this.estaCorriendo(carpeta, id)) {
+      try { this.lanzar(a2, t, def, Programacion.fecha(ahora)!, false) } catch {}
+    }
+    this.s.motor.actividad.tocar()
+    return true
+  }
+
+  /** Se le pasó el «hasta» sin que pasara lo que esperaba: queda en pausa, con la marca, y te avisa. */
+  private vencer(act: OficinaActiva, t: TareaProgramada, def: AgenteDef) {
+    const ahora = Programacion.iso(this.reloj())
+    try {
+      this.s.oficinas.modificar((o) => {
+        const x = o.tareas?.find((y) => y.id === t.id)
+        if (!x || !sigueEsperando(x)) return
+        x.espera = { ...x.espera!, vencio: ahora }
+        x.activa = false
+      })
+    } catch { return }
+    this.s.log.info(`tarea ${t.id} dejó de esperar (llegó al ${t.espera?.hasta})`)
+    const texto = `«${t.nombre}» dejó de esperar: hasta el ${t.espera?.hasta.split('-').reverse().join('/')} no pasó «${prefijo(t.espera?.que ?? '', 120)}». Si querés que siga, cambiale la fecha.`
+    const av = this.s.avisos.crear({ oficina: act.carpeta, tipo: 'error', agente: def.id, texto, ref: t.id })
+    if (av) this.s.avisos.emitir(av, def.nombre)
+  }
+
+  /** Terminó una revisión de una tarea que espera: si encontró que pasó, la tarea arranca. */
+  alTerminarVigia(e: Ejecucion) {
+    if (!e.tarea.startsWith(Programador.prefijoVigia) || e.estado !== 'ok') return
+    const r = leerVigia(e.resultado)
+    if (!r.ocurrio) return
+    this.cumplirEspera(e.oficina, e.tarea.slice(Programador.prefijoVigia.length), r.evidencia, 'agente')
   }
 
   /** «Probar ahora»: crea la ejecución y devuelve enseguida (la corrida sigue en segundo plano). */
@@ -446,12 +554,14 @@ export class Programador implements ProgramadorEntregas {
 
   /** Marca hecha (y en pausa) una tarea única que terminó bien, si sigue en la oficina abierta y no le cambiaron la fecha. */
   private marcarHecha(carpeta: string, t: TareaProgramada) {
-    if (!esUnica(t) || this.s.oficinas.activa()?.carpeta !== carpeta) return
+    if (!esDeUnaVez(t) || this.s.oficinas.activa()?.carpeta !== carpeta) return
     const ahora = Programacion.iso(this.reloj())
     try {
       this.s.oficinas.modificar((o) => {
         const x = o.tareas?.find((y) => y.id === t.id)
         if (!x || x.fecha !== t.fecha || x.hora !== t.hora) return
+        // la que espera: solo si no la volvieron a poner a esperar mientras corría
+        if (esEspera(t) && (!x.espera || x.espera.ocurrio !== t.espera.ocurrio)) return
         x.hecha = ahora
         x.activa = false
       })
@@ -583,7 +693,7 @@ export class Programador implements ProgramadorEntregas {
   /** Tarea de las de `oficina.json`: ni un encargo, flujo o corrida interna, ni una delegación programada (esa necesita
    *  su entrega para volver a quien delegó). */
   static esComun(id: string): boolean {
-    return Programador.origenEntrega(id) === 'tarea' && !id.startsWith(Programador.prefijoDelegarProgramada)
+    return Programador.origenEntrega(id) === 'tarea' && !id.startsWith(Programador.prefijoDelegarProgramada) && !id.startsWith(Programador.prefijoVigia)
   }
 
   /** Id de tarea de un paso de flujo: `flujo:<corrida>:<paso>:<intento>`. */
@@ -652,9 +762,9 @@ export class Programador implements ProgramadorEntregas {
     // una tarea repetida corre cada horas o días: retomar su conversación saldría más caro (la caché de claude ya venció
     // y habría que reescribir toda la historia). Arranca de cero, con lo que entregó la vez anterior para seguir desde ahí.
     // Va como mensaje de sistema (con la tarea, así lo retoma igual si se frena por permisos): en la charla queda solo la consigna.
-    const previa = esUnica(t) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 30)
+    const previa = esDeUnaVez(t) || t.id.startsWith(Programador.prefijoVigia) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 30)
       .find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '' && x.avisar !== false)
-    const sistema = [t.sistema, this.conAviso(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
+    const sistema = [t.sistema, sistemaLlegada(t), this.conAviso(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
     const tc: TareaProgramada = sistema ? { ...t, sistema } : t
     await this.vuelta(ej, act, tc, def, actuar, { mensaje: mensajeTarea(t), activa: false, reglasExtra: [] })
   }
@@ -676,6 +786,7 @@ export class Programador implements ProgramadorEntregas {
     if (t.sistema) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${t.sistema}` : t.sistema
     // tarea común: la respuesta final viene estructurada, con las marcas de si hay algo para avisar
     if (this.conAviso(ej.tarea)) ctx.esquema = esquemaAviso
+    else if (t.esquema) ctx.esquema = t.esquema
     for (const r of v.reglasExtra) if (!(ctx.reglas ?? []).includes(r)) ctx.reglas = [...(ctx.reglas ?? []), r]
     // MCP también fuera del chat: token con el perfil del agente, que vive lo que dura la corrida
     const mcp = this.s.mcp?.()
@@ -694,8 +805,9 @@ export class Programador implements ProgramadorEntregas {
           (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         // con respuesta estructurada, `texto` es el JSON crudo: en la charla y la entrega va solo `respuesta`
-        const aviso = leerAviso(res.estructurada)
-        const texto = aviso ? aviso.respuesta.trim() : res.texto
+        const aviso = t.esquema ? undefined : leerAviso(res.estructurada)
+        // con un esquema propio (la revisión de una tarea que espera) queda el JSON, que lee quien la lanzó
+        const texto = aviso ? aviso.respuesta.trim() : t.esquema && res.estructurada !== undefined ? JSON.stringify(res.estructurada) : res.texto
         const guardado = texto === '' ? '(sin respuesta)' : texto
         store.agregar(sid, 'a', guardado)
         return aviso ? { texto: guardado, denegados: res.denegados, avisar: hayQueAvisar(aviso) } : { texto: guardado, denegados: res.denegados }
@@ -848,6 +960,7 @@ export function nombreCorrida(id: string): string {
   if (id.startsWith(Programador.prefijoAccion)) return 'Acción aprobada'
   if (id.startsWith(Programador.prefijoCoordinador)) return 'Encargo del coordinador'
   if (id.startsWith(Programador.prefijoParte)) return 'Parte del día'
+  if (id.startsWith(Programador.prefijoVigia)) return 'Revisión de una tarea que espera'
   if (id.startsWith(Programador.prefijoPedido)) return 'Pedido de un colega'
   if (id.startsWith(Programador.prefijoEspera)) return 'Versión completa'
   if (/^secretaria:r\d+$/.test(id)) return 'Reporte de la secretaría'
@@ -897,6 +1010,7 @@ export class TareasRouter implements SubRouter {
     }
     switch (partes[3]) {
       case 'correr': return method === 'POST' ? this.correr(id) : no405
+      case 'revisar': return method === 'POST' ? this.revisarAhora(id) : no405
       case 'ejecuciones': return method === 'GET' ? this.ejecucionesDe(id) : no405
       default: return no404
     }
@@ -920,6 +1034,19 @@ export class TareasRouter implements SubRouter {
     if (esUnica(t)) {
       const c = Programacion.instanteUnica(t, this.sistema)
       o.cuando = c ? Programacion.iso(c) : null
+    }
+    // la que espera: quién la vigila de verdad, hasta cuándo y, si la revisa su agente, la última revisión y la próxima
+    if (esEspera(t)) {
+      const fin = finEspera(t, this.sistema)
+      o.fin = fin ? Programacion.iso(fin) : null
+      const vigia = vigiaEfectivo(t, a.oficina)
+      o.vigilaAhora = vigia
+      const idV = Programador.prefijoVigia + t.id
+      const rev = this.programador.ejecuciones.ultima(a.carpeta, idV)
+      o.revision = rev ? { inicio: iso(rev.inicio), estado: rev.estado, ...(rev.estado === 'error' && rev.error ? { error: rev.error } : {}) } : null
+      o.revisando = this.programador.estaCorriendo(a.carpeta, idV)
+      const u = this.programador.ejecuciones.ultimaProgramada(a.carpeta, idV)
+      o.proximaRevision = sigue && sigueEsperando(t) && vigia === 'agente' ? Programacion.iso(new Date(Math.max(ahora.getTime(), (u ?? 0) * 1000 + cadaEspera(t) * 1000))) : null
     }
     // salió de una charla: con quién era (para «Salió de un chat con…» y abrir esa charla)
     const de = charlaDe(t, a, this.s.store)
@@ -1015,6 +1142,36 @@ export class TareasRouter implements SubRouter {
     throw new ErrorAPI(400, '«tipo» tiene que ser "repetida" o "unica".')
   }
 
+  /** «espera» de una tarea que espera: {que, vigila?, cada?, hasta?} (o solo el texto de lo que espera). `previa`: la que
+   *  ya tenía (al editar, lo que no viene queda como estaba). */
+  private espera(v: unknown, previa: EsperaTarea | undefined, o: Oficina, zona: string): EsperaTarea {
+    const x: Obj = typeof v === 'string' ? { que: v } : esObjeto(v) ? v : (() => { throw new ErrorAPI(400, '«espera» tiene que ser {que, vigila?, cada?, hasta?}.') })()
+    const que = x.que === undefined && previa ? previa.que : Validar.texto(x.que, 'espera.que', ValidarTareas.maxQue)!
+    let vigila: VigiaEspera
+    if (x.vigila === undefined || x.vigila === null) vigila = previa?.vigila ?? (secretariaActiva(o) ? 'secretaria' : 'agente')
+    else if (x.vigila === 'secretaria' || x.vigila === 'agente') vigila = x.vigila
+    else throw new ErrorAPI(400, '«vigila» tiene que ser "secretaria" o "agente".')
+    if (vigila === 'secretaria' && x.vigila === 'secretaria' && !secretariaActiva(o)) {
+      throw new ErrorAPI(400, 'Esta oficina no tiene una secretaría revisando: que la vigile el agente de la tarea («vigila": "agente").')
+    }
+    const e: EsperaTarea = { que, vigila, hasta: '' }
+    if (x.cada === null) { /* vuelve al de siempre */ }
+    else if (x.cada !== undefined) {
+      if (typeof x.cada !== 'number' || !ValidarTareas.cadaValido(x.cada)) throw new ErrorAPI(400, ValidarTareas.mensajeCada)
+      e.cada = x.cada
+    } else if (previa?.cada !== undefined) e.cada = previa.cada
+    if (vigila === 'secretaria') delete e.cada
+    const hoy = Programacion.textoDia(this.reloj(), zona)
+    if (x.hasta === undefined || x.hasta === null) e.hasta = previa?.hasta ?? hastaEnDias(this.reloj(), zona)
+    else {
+      e.hasta = Validar.texto(x.hasta, 'hasta', 10)!
+      if (Programacion.diaCalendario(e.hasta) === undefined) throw new ErrorAPI(400, 'Hasta cuándo esperar va como AAAA-MM-DD (por ejemplo 2026-12-31).')
+    }
+    if (e.hasta < hoy) throw new ErrorAPI(400, 'Hasta cuándo esperar tiene que ser hoy o más adelante.')
+    if (e.hasta > hastaEnDias(this.reloj(), zona, ValidarTareas.maxDias)) throw new ErrorAPI(400, 'Una tarea puede esperar hasta un año.')
+    return e
+  }
+
   private static fecha(v: unknown): string {
     const f = Validar.texto(v, 'fecha', 10)!
     if (Programacion.diaCalendario(f) === undefined) throw new ErrorAPI(400, 'La fecha tiene que ser AAAA-MM-DD (por ejemplo 2026-11-20).')
@@ -1087,7 +1244,15 @@ export class TareasRouter implements SubRouter {
     if (d.meses !== undefined && d.meses !== null && d.diasMes === undefined) throw new ErrorAPI(400, 'Los meses van con días del mes (diasMes): por ejemplo el 1 de enero, abril, julio y octubre.')
     const meses = d.meses === undefined ? null : TareasRouter.meses(d.meses)
     const ahoraPedido = TareasRouter.booleano(d.ahora, 'ahora') ?? false
-    const unica = TareasRouter.tipo(d.tipo) ?? (d.fecha !== undefined || ahoraPedido)
+    // que espera: {tipo: "espera", espera: {que, vigila?, cada?, hasta?}}, sin días, fecha ni hora
+    const conEspera = d.tipo === 'espera' || (d.tipo === undefined && d.espera !== undefined && d.espera !== null)
+    if (conEspera) {
+      if (d.dias !== undefined || d.diasMes !== undefined || d.fecha !== undefined || d.meses !== undefined || d.hora !== undefined || ahoraPedido) {
+        throw new ErrorAPI(400, 'Una tarea que espera algo no lleva días, fecha ni hora: arranca cuando pasa lo que espera.')
+      }
+      if (d.espera === undefined || d.espera === null) throw new ErrorAPI(400, 'Contá qué tiene que pasar para que arranque («espera»).')
+    }
+    const unica = conEspera ? false : TareasRouter.tipo(d.tipo) ?? (d.fecha !== undefined || ahoraPedido)
     if (ahoraPedido && !unica) throw new ErrorAPI(400, '«ahora» es solo para tareas de una sola vez.')
     const zona = TareasRouter.zona(d.zona) ?? this.sistema
     let dias: number[], hora: string, fecha: string | undefined, diasMes: number[] | undefined
@@ -1101,6 +1266,9 @@ export class TareasRouter implements SubRouter {
         fecha = TareasRouter.fecha(d.fecha)
         hora = TareasRouter.hora(d.hora)
       }
+    } else if (conEspera) {
+      dias = []
+      hora = ''
     } else if (d.diasMes !== undefined) {
       dias = []
       diasMes = TareasRouter.diasMes(d.diasMes)
@@ -1109,6 +1277,7 @@ export class TareasRouter implements SubRouter {
       dias = TareasRouter.dias(d.dias)
       hora = TareasRouter.hora(d.hora)
     }
+    const espera = conEspera ? this.espera(d.espera, undefined, this.s.oficinas.requerirActiva().oficina, zona) : undefined
     const activa = TareasRouter.booleano(d.activa, 'activa') ?? true
     const origen = this.origen(d.origen)
     const ia = TareasRouter.ia(d.ia)
@@ -1130,6 +1299,7 @@ export class TareasRouter implements SubRouter {
       if (diasMes !== undefined && meses !== null) t.meses = meses
       if (adjuntos.length > 0) t.archivos = adjuntos
       if (ia) t.ia = ia
+      if (espera) t.espera = espera
       ts.push(t)
       o.tareas = ts
       return t
@@ -1142,6 +1312,8 @@ export class TareasRouter implements SubRouter {
         try { await this.programador.correrUnica(a, t, def) } catch {}
       }
     }
+    // la que vigila su agente: la primera revisión enseguida (puede que ya haya pasado), sin esperar la vuelta
+    if (esEspera(t) && t.activa) await this.programador.revisar()
     return [200, { tarea: this.vista(t, a, this.reloj()) }]
   }
 
@@ -1157,10 +1329,12 @@ export class TareasRouter implements SubRouter {
     const hora = d.hora === undefined ? undefined : TareasRouter.hora(d.hora)
     const zona = TareasRouter.zona(d.zona)
     const activa = TareasRouter.booleano(d.activa, 'activa')
-    const tipo = TareasRouter.tipo(d.tipo)
+    const tipoPedido = d.tipo === 'espera' ? undefined : TareasRouter.tipo(d.tipo)
     if (d.fecha !== undefined && (dias !== undefined || diasMes !== undefined)) throw new ErrorAPI(400, 'Elegí días (si se repite) o una fecha (si es una sola vez), no las dos cosas.')
     const fecha = d.fecha === undefined ? undefined : TareasRouter.fecha(d.fecha)
     const ia = TareasRouter.ia(d.ia)
+    const pideEspera = d.tipo === 'espera'
+    const tipo = pideEspera ? undefined : tipoPedido
     const quitar = TareasRouter.quitar(d.quitarArchivos)
     const nuevos = Adjuntos.leer(d.archivos)
     let adjuntos: string[] = []
@@ -1176,6 +1350,12 @@ export class TareasRouter implements SubRouter {
       if (i < 0) throw new ErrorAPI(404, 'No existe esa tarea.')
       const t: TareaProgramada = { ...o.tareas![i]! }
       let cambioHorario = false
+      // de un tipo al otro solo entre repetida y única: la que espera nace así (y se queda así)
+      if (pideEspera !== esEspera(t) && (pideEspera || tipoPedido !== undefined)) throw new ErrorAPI(400, 'Una tarea que espera algo no se puede pasar a otro tipo (ni al revés): creá otra.')
+      if (esEspera(t) && (dias !== undefined || diasMes !== undefined || meses !== undefined || fecha !== undefined || hora !== undefined)) {
+        throw new ErrorAPI(400, 'Una tarea que espera algo no lleva días, fecha ni hora: cambiale lo que espera o hasta cuándo.')
+      }
+      if (!esEspera(t) && d.espera !== undefined) throw new ErrorAPI(400, '«espera» va solo en una tarea que espera algo.')
       if (quitar.length > 0 || adjuntos.length > 0) {
         const lista = (t.archivos ?? []).filter((r) => !quitar.includes(r)).concat(adjuntos)
         if (lista.length > Adjuntos.maxArchivos) throw new ErrorAPI(400, `Una tarea puede llevar hasta ${Adjuntos.maxArchivos} archivos.`)
@@ -1186,6 +1366,24 @@ export class TareasRouter implements SubRouter {
       if (consigna !== undefined) t.consigna = consigna
       if (ia === null) delete t.ia
       else if (ia !== undefined) t.ia = ia
+      if (esEspera(t)) {
+        // cambiarle lo que espera, quién la vigila o hasta cuándo, o reanudarla, la pone a esperar de nuevo
+        const antes = t.espera
+        const nueva = d.espera !== undefined ? this.espera(d.espera, antes, o, t.zona ?? this.sistema) : antes
+        const cambio = JSON.stringify([nueva.que, nueva.vigila, nueva.cada, nueva.hasta]) !== JSON.stringify([antes.que, antes.vigila, antes.cada, antes.hasta])
+        const reanuda = activa === true && !sigueEsperando(t)
+        if (cambio || reanuda) {
+          if (activa !== false && !o.agentes.some((x) => x.id === t.agente)) throw new ErrorAPI(409, 'El agente de esta tarea ya no está en la oficina.')
+          const hoy = Programacion.textoDia(this.reloj(), t.zona ?? this.sistema)
+          if (nueva.hasta < hoy) throw new ErrorAPI(400, 'Ya pasó el día hasta el que esperaba: elegí otra fecha («espera.hasta»).')
+          t.espera = { que: nueva.que, vigila: nueva.vigila, hasta: nueva.hasta, ...(nueva.cada !== undefined ? { cada: nueva.cada } : {}) }
+          delete t.hecha
+          t.activa = activa ?? true
+          t.desde = ahora
+        } else if (activa !== undefined) t.activa = activa
+        o.tareas![i] = t
+        return t
+      }
       // pasar de un tipo al otro
       const unica = tipo ?? (fecha !== undefined ? true : dias !== undefined || diasMes !== undefined ? false : esUnica(t))
       if (unica && !esUnica(t)) {
@@ -1285,6 +1483,16 @@ export class TareasRouter implements SubRouter {
     return [202, { ejecucion: ejecucionJSON(ej) }]
   }
 
+  private async revisarAhora(id: string): Promise<Resp> {
+    const a = this.s.oficinas.requerirActiva()
+    const t = this.buscar(id, a)
+    if (!esEspera(t)) throw new ErrorAPI(400, 'Solo una tarea que espera algo se revisa.')
+    const def = a.oficina.agentes.find((x) => x.id === t.agente)
+    if (!def) throw new ErrorAPI(409, 'El agente de esta tarea ya no está en la oficina.')
+    const ej = await this.programador.vigilarAhora(a, t, def)
+    return [202, { ejecucion: ejecucionJSON(ej) }]
+  }
+
   private ejecucionesDe(id: string): Resp {
     const a = this.s.oficinas.requerirActiva()
     this.buscar(id, a)
@@ -1311,8 +1519,13 @@ export function instalar(s: Servicios) {
   // una tarea que falla deja un aviso «te necesita» (y la notificación nativa, vía el canal). Las que terminan bien dejan
   // una entrega (la crea el programador), que la reemplaza en la bandeja; salvo una que corrió sola y marcó que no hay
   // novedades ni pendientes.
+  // las revisiones de una tarea que espera no dejan entrega; si encontraron lo que esperaba, la tarea arranca
+  prog.sinEntregar((tarea) => tarea.startsWith(Programador.prefijoVigia))
+  prog.alTerminar((e) => prog.alTerminarVigia(e))
   prog.alTerminar((e) => {
     if (e.estado === 'ok') return
+    // una revisión que falla no avisa cada vez: se ve en la tarea («Última revisión: falló») y se reintenta en la próxima
+    if (e.tarea.startsWith(Programador.prefijoVigia)) return
     const of = s.oficinas.activa()?.oficina
     const t = of?.tareas?.find((x) => x.id === e.tarea)
     const tarea = t?.nombre ?? nombreCorrida(e.tarea)
