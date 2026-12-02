@@ -9,6 +9,7 @@
 .tj.cambio { --tj-tinta: var(--tj-crea); }
 .tj.permiso, .tj.urg { --tj-tinta: var(--aviso); }
 .tj.tarea { --tj-tinta: var(--info); }
+.tj.ap { --tj-tinta: var(--ok); }
 /* el comando que pide correr, tal cual (un pedido de permiso) */
 .tj .permiso-det { display: block; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); border-radius: var(--r-chico);
   padding: 6px 8px; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; color: var(--texto); }
@@ -242,3 +243,9 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 /* sin agente que atienda la secretaría: un «?» en lugar de la cara */
 .mic-sec-cara.sin-cara { display: grid; place-items: center; color: var(--suave); }
 .modo-detalle .aviso-caja { margin: 0 0 8px; }
+
+/* «Para recordar» (App.Tarjetas.aprendizajes): un hecho por renglón, con su tema abajo */
+.tj-ap { display: flex; gap: 8px; align-items: flex-start; padding-top: 8px; border-top: 1px solid var(--linea); }
+.tj-ap-txt { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; line-height: 1.4; }
+.tj-ap.descartada .tj-ap-txt > span:first-child { text-decoration: line-through; color: var(--tenue); }
+.tj-ap > .tj-nota { flex: none; }

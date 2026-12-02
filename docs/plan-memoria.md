@@ -1,6 +1,6 @@
 # Plan: memoria que no crece sin control
 
-> Estado: implementado M1, M2 y M3 (M4 queda fuera de alcance). Sin verificar con el `claude` real: que `anotar` se use sin
+> Estado: implementado M1, M2, M3 y M4 (M4 como sugerencias automáticas, ver su sección). Sin verificar con el `claude` real: que `anotar` se use sin
 > pedir permiso y que los agentes dejen de leer `archivos.md` al empezar (ver «Preguntas abiertas» al final; falta anotarlo
 > en `docs/aprendizajes.md`). Se usaron los valores por defecto propuestos en las preguntas abiertas.
 
@@ -563,10 +563,13 @@ aplicación). README: una línea.
 
 ---
 
-## Fase M4 (fuera de alcance): aprendizajes de una charla
-«Sacar aprendizajes» en el menú del chat, como «Sacar tareas» (`chat-tareas.ts`): `correrSinAgente` con la
-transcripción recortada → propuesta de líneas `{tema, hecho}` → la persona revisa → se anotan con `anotarEnTema`
-(autor = la persona). Nunca se guarda la transcripción en la memoria.
+## Fase M4: aprendizajes de una charla (hecha, distinta de lo planeado)
+En vez de un botón, se dispara solo y queda como sugerencia (`backend/src/aprendizajes-charla.ts`, pedido de la persona el
+2026-12-02): cuando una charla con cualquier agente lleva 20 min quieta y tiene al menos 4 mensajes sin leer, `Motor.sinAgente`
+lee lo nuevo (con un poco de contexto) y propone hasta 5 hechos `{tema, hecho}`. Van como tarjeta «Para recordar» debajo de la
+última respuesta y en «Para la memoria» de la Bandeja; la persona los suma (`anotarEnTema`, autor «<persona> (charla con
+<agente>)») o los descarta. Una charla a la vez, hasta 6 lecturas por hora; solo charlas de los últimos 2 días. Nunca se
+guarda la transcripción en la memoria. HQ_APRENDIZAJES=off lo apaga.
 
 ## Orden de implementación
 1. M1 backend: `memoria-estructura.ts` + tests unit → `plantillas.ts` → `oficinas.ts` (abrir, crear, al arrancar) →
