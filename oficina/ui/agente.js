@@ -327,6 +327,7 @@
   var sueltas = {};         // id -> tarjetas sin respuesta todavía
   var cargadas = {};        // id -> la charla de la que ya se trajeron las tarjetas
   var sondeoTj = null;
+  var firmasTarjetas = {};   // id -> sesión + respuesta de /api/charlas/tarjetas (para repintar solo si cambió)
   /* La propuesta de cambios es una sola mientras espera: va debajo de la última respuesta que la cambió, con su versión
      (cuántas respuestas la armaron) y lo que se sumó o cambió en esa respuesta. Donde estuvo antes queda un rastro.
      Los cambios ya resueltos (creados) quedan en el turno en que se propusieron. */
@@ -343,7 +344,10 @@
     var sid = sesiones[id];
     if (!sid) return Promise.resolve();
     return api.get('/api/charlas/tarjetas', { session: sid }).then(function (r) {
-      if (sesiones[id] !== sid) return;
+      if (sesiones[id] !== sid) return false;
+      /* devuelve si algo cambió desde la última vez: el sondeo no repinta la charla entera si todo sigue igual */
+      var firma = JSON.stringify(r), cambio = firmasTarjetas[id] !== sid + firma;
+      firmasTarjetas[id] = sid + firma;
       var msgs = chats[id] || [];
       msgs.forEach(function (m) { delete m.tarjetas; });
       var items = (r.tarjetas || []).map(function (t) { return { t: t }; }).concat((r.acciones || []).map(function (a) { return { a: a, turno: a.turno }; }));
@@ -371,7 +375,8 @@
       });
       sueltas[id] = resto;
       cargadas[id] = sid;
-    }).catch(function () { /* sin tarjetas: el chat se ve igual */ });
+      return cambio;
+    }).catch(function () { return false; /* sin tarjetas: el chat se ve igual */ });
   }
   function opTarjeta(id) {
     return { alCambiar: function () { cargarTarjetas(id).then(function () { repintar(id); }); }, corregir: function (ac) { corregir(id, ac); } };
@@ -992,8 +997,16 @@
       });
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
-      clearTimeout(sondeoTj);
-      if (hayVivas(a.id)) sondeoTj = setTimeout(function () { if (lista.isConnected && actual === a.id) cargarTarjetas(a.id).then(function () { repintar(a.id); }); }, 3000);
+      /* cada 3 s mira las tarjetas vivas, pero repinta la charla entera solo si cambiaron (si no, parpadeaba) */
+      var armarSondeo = function () {
+        clearTimeout(sondeoTj);
+        if (!hayVivas(a.id)) return;
+        sondeoTj = setTimeout(function () {
+          if (!lista.isConnected || actual !== a.id) return;
+          cargarTarjetas(a.id).then(function (cambio) { if (cambio) repintar(a.id); else armarSondeo(); });
+        }, 3000);
+      };
+      armarSondeo();
       refrescarVivo = null;
       var mira = ajena(a.id);
       if (mira) {
