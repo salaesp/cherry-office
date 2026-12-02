@@ -203,6 +203,7 @@ details.avanzado[open] > summary { margin-bottom: 6px; }
 .preg-op-txt strong { font-weight: 600; }
 .preg-op-txt > * + * { margin-top: 4px; }
 .preg-notas { display: grid; gap: 4px; }
+.preg-pista { font-size: 12px; margin-top: -2px; }
 .preg-notas .prop-nota svg { color: var(--tenue); }
 .rep-sec-nota { font-size: 12px; color: var(--tenue); margin-top: -4px; }
 .rep-cierre { font-size: 13px; }

@@ -411,7 +411,7 @@ export function instalar(s: Servicios) {
   s.corridas = (oficina) => motor.resumenActividad(oficina)
 
   // revisar la entrega vigente de un paso con aprobación hace avanzar la corrida
-  entregasRouterDe(s).alRevisar.push((e, act) => motor.revisada(e, act))
+  entregasRouterDe(s).alRevisar.push((e, act, eleccion) => motor.revisada(e, act, eleccion))
   const prog = programadorDe(s)
   prog?.alTerminar((ej) => motor.alTerminar(ej))
   prog?.alEntregar((e, ej) => motor.alEntregar(e, ej))
