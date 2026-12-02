@@ -348,6 +348,50 @@ describe('rutas', () => {
     expect(JSON.stringify((await llamar(b, 'GET', '/api/avisos')).obj)).not.toContain('desconectado hace')
   })
 
+  test('traer anteriores: pide a la captura desde el más viejo y guarda como contexto, no como novedad', async () => {
+    const { b, capturas, wa } = await preparar()
+    await llamar(b, 'POST', '/api/whatsapp/vincular', { aceptoRiesgo: true })
+    const c = capturas[0]!
+    c.emitir({ tipo: 'chats', chats: [{ jid: MAMA, grupo: false, agenda: 'Mamá' }, { jid: TIO, grupo: false, agenda: 'Tío' }] })
+    const ruta = '/api/whatsapp/chats/' + encodeURIComponent(MAMA) + '/anteriores'
+    // sin conexión, o un chat que no se lee, no
+    await llamar(b, 'PUT', '/api/whatsapp/chats/' + encodeURIComponent(MAMA), { elegido: true })
+    expect((await llamar(b, 'POST', ruta, { dias: 1 })).status).toBe(409)
+    c.emitir({ tipo: 'estado', estado: 'conectado', numero: '5491100000001@s.whatsapp.net' })
+    expect((await llamar(b, 'POST', '/api/whatsapp/chats/' + encodeURIComponent(TIO) + '/anteriores', { dias: 1 })).status).toBe(400)
+    expect((await llamar(b, 'POST', ruta, { dias: 2 })).status).toBe(400)
+    // con un mensaje guardado, ese es el ancla
+    const ahora = Math.floor(Date.now() / 1000)
+    c.emitir({ tipo: 'mensaje', m: { id: 'n1', chat: MAMA, de: MAMA, propio: false, ts: ahora - 60, tipo: 'texto', texto: 'hola' } })
+    const r = await llamar(b, 'POST', ruta, { dias: 1 })
+    expect(r.status).toBe(202)
+    expect(r.obj.chat.anteriores).toMatchObject({ estado: 'trayendo', n: 0 })
+    const pedido = [...c.recibidos].reverse().find((m) => m.tipo === 'anteriores') as Extract<ACaptura, { tipo: 'anteriores' }>
+    expect(pedido).toMatchObject({ chat: MAMA, tope: 500, ancla: { jid: MAMA, id: 'n1', propio: false, ts: ahora - 60 } })
+    expect(pedido.hasta).toBeGreaterThanOrEqual(ahora - 86400 - 2)
+    expect(pedido.hasta).toBeLessThanOrEqual(ahora - 86400 + 2)
+    // otro chat mientras tanto, no
+    await llamar(b, 'PUT', '/api/whatsapp/chats/' + encodeURIComponent(TIO), { elegido: true })
+    expect((await llamar(b, 'POST', '/api/whatsapp/chats/' + encodeURIComponent(TIO) + '/anteriores', { dias: 1 })).status).toBe(409)
+    // llegan dos anteriores (uno repetido no cuenta) y termina
+    c.emitir({ tipo: 'mensaje', m: { id: 'v1', chat: MAMA, de: MAMA, propio: false, ts: ahora - 3600, tipo: 'texto', texto: 'de antes', anterior: true } })
+    c.emitir({ tipo: 'mensaje', m: { id: 'v2', chat: MAMA, de: 'yo', propio: true, ts: ahora - 3000, tipo: 'texto', texto: 'yo antes', anterior: true } })
+    c.emitir({ tipo: 'mensaje', m: { id: 'n1', chat: MAMA, de: MAMA, propio: false, ts: ahora - 60, tipo: 'texto', texto: 'hola', anterior: true } })
+    c.emitir({ tipo: 'anteriores', chat: MAMA, estado: 'listo', n: 3 })
+    const chat = (await llamar(b, 'GET', '/api/whatsapp')).obj.chats.find((x: any) => x.jid === MAMA)
+    expect(chat.anteriores).toMatchObject({ estado: 'listo', n: 2, desde: ahora - 3600 })
+    expect(chat.guardadoDesde).toBe(ahora - 3600)
+    expect(wa.store.mensajes(MAMA, { limite: 10 }).map((m) => m.id)).toEqual(['v1', 'v2', 'n1'])
+    // para la secretaría no son novedades
+    const fila = wa.store.mensajes(MAMA, { limite: 10 }).find((m) => m.id === 'n1')!.fila
+    expect(wa.store.novedades(MAMA, fila).deOtros).toBe(0)
+    expect(wa.store.posteriores(MAMA, fila, 10)).toEqual([])
+    // si la captura se corta en medio, queda como falla
+    await llamar(b, 'POST', '/api/whatsapp/chats/' + encodeURIComponent(TIO) + '/anteriores', { dias: 7 })
+    c.salir(1)
+    expect(wa.anteriores.get(TIO)).toMatchObject({ estado: 'fallo' })
+  })
+
   test('desvincular cierra la sesión y borra todo', async () => {
     const { b, capturas, wa, sb } = await preparar()
     await llamar(b, 'POST', '/api/whatsapp/vincular', { aceptoRiesgo: true })
