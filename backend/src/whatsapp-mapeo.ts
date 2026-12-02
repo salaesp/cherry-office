@@ -20,7 +20,12 @@ export type MensajeWA = {
   borrado?: string
   /** Audio o imagen bajado por la captura (cifrado en `<carpeta de WhatsApp>/media/<archivo>`). */
   media?: MediaWA
+  /** Vino de «Traer anteriores» (historial pedido al teléfono): es contexto, no un mensaje nuevo. */
+  anterior?: boolean
 }
+
+/** Un mensaje desde el que pedir historial: el teléfono manda los que son más viejos que este. */
+export type AnclaWA = { jid: string; id: string; propio: boolean; ts: number }
 
 export type MediaWA = { archivo: string; mime: string; bytes: number }
 
@@ -283,12 +288,17 @@ export type DeCaptura =
   | { tipo: 'miembros'; grupo: string; miembros: MiembroWA[]; modo?: 'reemplazar' | 'sumar' | 'quitar' }
   /** Último momento en que se vio actividad del teléfono (un mensaje propio en cualquier chat, sin su contenido). */
   | { tipo: 'telefono'; ts: number }
+  /** Cómo va un pedido de «Traer anteriores»: `n` mensajes guardados hasta ahora, `desde` el más viejo. */
+  | { tipo: 'anteriores'; chat: string; estado: 'trayendo' | 'listo' | 'fallo'; n: number; desde?: number; error?: string }
   | { tipo: 'cerrada' }
   | { tipo: 'error'; texto: string }
 
 export type ACaptura =
   /** `todos`: leer también cualquier chat individual que escriba, salvo los de `ignorar` (con sus @lid). */
   | { tipo: 'elegidos'; chats: (ElegidoCaptura & { lids: string[] })[]; todos?: { ignorar: string[] } }
+  /** Pedir al teléfono los mensajes de `chat` (con sus otros ids, `jids`) hasta la fecha `hasta` (segundos), en tandas,
+   *  con un tope de `tope` mensajes. `ancla`: el mensaje guardado más viejo, si hay. */
+  | { tipo: 'anteriores'; chat: string; jids: string[]; hasta: number; tope: number; ancla?: AnclaWA }
   | { tipo: 'cerrar_sesion' }
   | { tipo: 'salir' }
 

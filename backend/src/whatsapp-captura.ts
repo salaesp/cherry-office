@@ -17,7 +17,7 @@ import makeWASocket, {
 } from 'baileys'
 import {
   FiltroElegidos, cifrarBytes, mapearMiembros, cifrarSesion, descifrarSesion, esGrupo, maxBytesMedia, mediaQueSeBaja, nombreMedia, mapearMensaje, metaChat, normalizarJid, seIgnora, segundos,
-  type ACaptura, type DeCaptura, type MensajeWA, type MetaChatWA,
+  type ACaptura, type AnclaWA, type DeCaptura, type MensajeWA, type MetaChatWA,
 } from './whatsapp-mapeo.js'
 
 const DIR = process.env.HQ_WA_DIR ?? ''
@@ -167,6 +167,102 @@ function contacto(c: { id?: string; lid?: string; phoneNumber?: string; name?: s
   if (destino && (c.name || c.notify)) anotarChat(destino, { agenda: c.name || undefined, pista: c.notify || undefined })
 }
 
+// MARK: - anclas para «Traer anteriores» (solo id y hora, nunca el contenido)
+// Para pedirle historial al teléfono hace falta un mensaje de ese chat desde el que contar hacia atrás. De cada chat se
+// anota el mensaje más viejo que pasó por acá (del historial que llega al vincular o de los que van llegando), con su id
+// y su hora. Queda en disco (cifrado, si hay clave) para que sirva después de reiniciar.
+
+const ANCLAS = path.join(DIR, 'anclas.json')
+const anclas = new Map<string, AnclaWA>()
+try {
+  const v = JSON.parse(descifrar(fs.readFileSync(ANCLAS, 'utf8'))) as AnclaWA[]
+  for (const a of Array.isArray(v) ? v : []) if (a?.jid && a.id && typeof a.ts === 'number') anclas.set(a.jid, a)
+} catch {}
+let tandaAnclas: NodeJS.Timeout | undefined
+function anotarAncla(k: { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null } | undefined, ts: number | undefined) {
+  const jid = normalizarJid(k?.remoteJid)
+  if (!jid || !k?.id || !ts || seIgnora(jid)) return
+  const previa = anclas.get(jid)
+  if (previa && previa.ts <= ts) return
+  anclas.set(jid, { jid, id: String(k.id), propio: !!k.fromMe, ts })
+  if (!tandaAnclas) tandaAnclas = setTimeout(() => {
+    tandaAnclas = undefined
+    try { fs.writeFileSync(ANCLAS, cifrar(JSON.stringify([...anclas.values()])), { mode: 0o600 }) } catch {}
+  }, 5000)
+}
+
+// MARK: - «Traer anteriores»: historial de un chat elegido, pedido al teléfono en tandas
+// Es lo que hace WhatsApp Web al subir en una charla: tandas de 50, una después de la otra, hasta llegar a la fecha o
+// al tope. Los mensajes salen marcados como `anterior` (contexto, no novedades). Uno por vez.
+
+const porTanda = 50
+const esperaTanda = 30_000
+type Pedido = { chat: string; jids: Set<string>; hasta: number; tope: number; n: number; desde?: number; ancla: AnclaWA; reloj?: NodeJS.Timeout }
+let pedido: Pedido | undefined
+
+function terminarPedido(estado: 'listo' | 'fallo', error?: string) {
+  const p = pedido
+  if (!p) return
+  clearTimeout(p.reloj)
+  pedido = undefined
+  enviar({ tipo: 'anteriores', chat: p.chat, estado, n: p.n, ...(p.desde ? { desde: p.desde } : {}), ...(error ? { error } : {}) })
+}
+
+function pedirTanda() {
+  const p = pedido, s = sock
+  if (!p) return
+  if (!s?.user) return terminarPedido('fallo', 'WhatsApp no está conectado.')
+  clearTimeout(p.reloj)
+  p.reloj = setTimeout(() => terminarPedido(p.n > 0 ? 'listo' : 'fallo', p.n > 0 ? undefined : 'El teléfono no mandó nada: probá con el teléfono prendido y con internet.'), esperaTanda)
+  s.fetchMessageHistory(porTanda, { remoteJid: p.ancla.jid, id: p.ancla.id, fromMe: p.ancla.propio }, p.ancla.ts * 1000)
+    .catch((e) => terminarPedido('fallo', `No pude pedirle los mensajes al teléfono: ${String(e).slice(0, 200)}`))
+}
+
+function empezarPedido(msg: Extract<ACaptura, { tipo: 'anteriores' }>) {
+  if (pedido) { enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'fallo', n: 0, error: 'Ya estoy trayendo los de otro chat: probá en un rato.' }); return }
+  const jids = new Set([msg.chat, ...msg.jids].map((j) => normalizarJid(j)).filter((j): j is string => !!j))
+  // el mensaje más viejo que se conozca de ese chat, con cualquiera de sus ids
+  let ancla = msg.ancla
+  for (const j of jids) { const a = anclas.get(j); if (a && (!ancla || a.ts < ancla.ts)) ancla = a }
+  if (!ancla) { enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'fallo', n: 0, error: 'Todavía no pasó ningún mensaje de este chat por la oficina: cuando llegue uno, se puede traer lo de antes.' }); return }
+  if (ancla.ts <= msg.hasta) { enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'listo', n: 0, desde: ancla.ts }); return }
+  pedido = { chat: msg.chat, jids, hasta: msg.hasta, tope: msg.tope, n: 0, ancla }
+  enviar({ tipo: 'anteriores', chat: msg.chat, estado: 'trayendo', n: 0 })
+  pedirTanda()
+}
+
+/** Una tanda de historial pedido: guarda los del chat (desde la fecha pedida) y decide si pedir otra. */
+function alHistorialPedido(s: WASocket, mensajes: Parameters<typeof mapearMensaje>[0][]) {
+  const p = pedido
+  if (!p) return
+  let masVieja: AnclaWA | undefined
+  let delChat = 0
+  for (const wa of mensajes as any[]) {
+    const k = wa?.key
+    const jid = normalizarJid(k?.remoteJid)
+    if (!jid || !p.jids.has(jid) && !p.jids.has(normalizarJid(k?.remoteJidAlt) ?? '')) continue
+    delChat++
+    const ts = segundos(wa.messageTimestamp)
+    if (ts && k.id && (!masVieja || ts < masVieja.ts)) masVieja = { jid, id: String(k.id), propio: !!k.fromMe, ts }
+    if (!ts || ts < p.hasta) continue
+    const m = mapearMensaje(wa, elegidos)
+    if (!m || m.chat !== p.chat || m.editado || m.borrado) continue
+    m.anterior = true
+    p.n++
+    p.desde = Math.min(p.desde ?? ts, ts)
+    if (mediaQueSeBaja(m.tipo)) void bajarMedia(s, wa, m).finally(() => enviar({ tipo: 'mensaje', m }))
+    else enviar({ tipo: 'mensaje', m })
+  }
+  if (delChat === 0) return   // una tanda de otra cosa: se sigue esperando la nuestra
+  if (masVieja) anotarAncla({ remoteJid: masVieja.jid, id: masVieja.id, fromMe: masVieja.propio }, masVieja.ts)
+  const sigue = masVieja && masVieja.ts > p.hasta && masVieja.id !== p.ancla.id && p.n < p.tope && delChat >= porTanda / 2
+  if (!sigue) return terminarPedido('listo')
+  enviar({ tipo: 'anteriores', chat: p.chat, estado: 'trayendo', n: p.n, ...(p.desde ? { desde: p.desde } : {}) })
+  p.ancla = masVieja!
+  clearTimeout(p.reloj)
+  p.reloj = setTimeout(pedirTanda, 2000)
+}
+
 // MARK: - conexión
 
 const esperas = [5, 30, 120, 600]
@@ -244,7 +340,10 @@ async function conectar() {
 
   // Al vincular llega un pedazo de historial aunque syncFullHistory sea false. Se lee «desde que se elige»: de acá
   // solo salen los metadatos para la lista (nombres, últimos mensajes, ids). El texto se descarta sin guardarse.
-  s.ev.on('messaging-history.set', ({ chats, contacts, lidPnMappings, progress, isLatest }) => {
+  s.ev.on('messaging-history.set', ({ chats, contacts, messages, lidPnMappings, progress, isLatest, syncType }) => {
+    for (const wa of messages ?? []) anotarAncla(wa.key, segundos(wa.messageTimestamp))
+    // la respuesta a «Traer anteriores»: no es la sincronización de la lista
+    if (syncType === proto.HistorySync.HistorySyncType.ON_DEMAND) { alHistorialPedido(s, messages ?? []); return }
     for (const c of contacts ?? []) contacto(c)
     for (const c of chats ?? []) anotarChat(c.id, { agenda: c.name ?? undefined, ultimo: segundos(c.conversationTimestamp) })
     for (const p of lidPnMappings ?? []) alias(p.pn, p.lid)
@@ -269,6 +368,7 @@ async function conectar() {
       const k = wa.key ?? {}
       if (seIgnora(k.remoteJid)) continue
       const ts = segundos(wa.messageTimestamp)
+      anotarAncla(k, ts)
       // un mensaje propio, de cualquier chat, muestra que el teléfono estuvo conectado (solo se manda la hora)
       if (k.fromMe) telefonoVisto(ts)
       // el número y el @lid de quien escribe (para no repetir a nadie en la lista)
@@ -339,6 +439,8 @@ process.on('message', (msg: ACaptura) => {
     elegidos = new FiltroElegidos(msg.chats, msg.todos)
     elegidosNumeros = msg.chats.map((c) => c.jid).filter((j) => j.endsWith('@s.whatsapp.net'))
     if (sock?.user) void resolverLids(sock)
+  } else if (msg?.tipo === 'anteriores') {
+    empezarPedido(msg)
   } else if (msg?.tipo === 'cerrar_sesion') {
     cerrandoSesion = true
     const s = sock
