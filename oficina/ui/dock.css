@@ -67,6 +67,8 @@
     max-width: calc(100% - 28px - var(--hoy-v, 0px)); height: min(calc(100% - 14px - var(--dock-v)), 1000px);
     --panel-max: calc(100cqw - 28px - var(--lista-v) - var(--hoy-v, 0px)); }
   html:not(.modo-movil) .app.lista-plegada.lista-ver .ventana > .lista-col { bottom: 0; }
+  /* el archivo agrandado usa todo el alto (sin el tope de 1000 px de la tarjeta flotante) */
+  html:not(.modo-movil) .app.en-seccion.panel-flotante .ventana:has(> .derecho[data-visor-grande]) { height: calc(100% - 14px - var(--dock-v)); }
 
   /* lo que flota arriba a la derecha de la oficina (los permisos que te piden) se corre a la izquierda de Hoy */
   html:not(.modo-movil) .app.con-hoy .permisos-pila, html:not(.modo-movil) .app.con-hoy .herramientas { right: calc(14px + var(--hoy-v, 0px)); }
