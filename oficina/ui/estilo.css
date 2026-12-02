@@ -1010,6 +1010,8 @@ button.adjunto:hover { background: var(--panel-2); }
 
 /* visor de archivos en la columna del costado (mismo contenido que la hoja: .hoja-cuerpo y .hoja-pie) */
 .lado-visor > .hoja-cuerpo { flex: 1; min-height: 0; overflow: auto; }
+/* la cabecera del visor ocupa toda su columna (no la columna de lectura centrada de la charla) */
+.app.en-seccion .derecho.abierto aside.relacionado.lado-visor > .der-cab { max-width: none; margin-left: 0; margin-right: 0; }
 .lado-visor > .hoja-pie { flex: none; flex-wrap: wrap; padding: 10px 14px; }
 .lado-visor > .hoja-pie .btn.primario { display: none; }
 .lado-visor.hoja-doc > .hoja-cuerpo { padding: 6px 20px 20px; }
