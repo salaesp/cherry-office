@@ -107,6 +107,16 @@ export type Mensaje = {
   corrida?: number
   /** es la entrega de un paso de esa corrida (no un aviso del flujo en sí). No se manda. */
   paso?: boolean
+  /** es una propuesta de acción (se aprueba o se descarta; en WhatsApp se ofrece así). No se manda. */
+  propuesta?: boolean
+}
+
+/** Otro canal por el que salen los mismos avisos (el chat de WhatsApp de la persona): recibe lo que suena, ya juntado, y
+ *  elige qué quiere. No tiene horario de silencio propio. */
+export type CanalExtra = {
+  activo(): boolean
+  quiere(m: Mensaje): boolean
+  enviar(ms: Mensaje[]): Promise<void>
 }
 /** Los canales de avisos de la app de Android (AvisosNativos.kt), de más a menos urgente. */
 export const canales = ['necesitan', 'entregas', 'respuestas', 'avance'] as const
@@ -227,7 +237,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
       : [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }]
     const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
-      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
+      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
       texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`, canal: 'entregas', ...(canalPropio ? { canalPropio } : {}),
       ...(ag ? { agente: agente(ag) } : {}), botones })
   }
@@ -257,6 +267,9 @@ export class AvisosPush {
   /** Sujeto del JWT (lo piden los servicios de push, Apple incluido: tiene que ser mailto: o https:). Es el del proyecto, no
    *  el de la persona; HQ_PUSH_SUJETO lo cambia. */
   sujeto = 'https://github.com/salaesp/cherry-office'
+  /** Canales que reciben los mismos avisos (WhatsApp): con alguno activo se mira la actividad aunque no haya teléfonos. */
+  readonly canalesExtra: CanalExtra[] = []
+  private hayExtras() { return this.canalesExtra.some((c) => { try { return c.activo() } catch { return false } }) }
 
   constructor(private readonly op: {
     dir: string
@@ -312,7 +325,7 @@ export class AvisosPush {
     if (this.subs.length !== antes) this.guardarSubs()
     // la app que estaba esperando se entera ya de que la borraron (le toca un 404) y deja de buscar
     if (typeof endpoint === 'string' && endpoint.startsWith(NATIVO)) this.despertar(endpoint.slice(NATIVO.length), true)
-    if (!this.subs.length) this.parar()
+    if (!this.subs.length && !this.hayExtras()) this.parar()
     return { ok: true }
   }
 
@@ -339,7 +352,7 @@ export class AvisosPush {
 
   /** Arranca a mirar la actividad si hay a quién avisar. */
   vigilar() {
-    if (this.timer || !this.subs.length) return
+    if (this.timer || (!this.subs.length && !this.hayExtras())) return
     this.timer = setInterval(() => void this.mirar(), this.op.cadaMs ?? 8000)
     this.timer.unref?.()
     void this.mirar()
@@ -360,7 +373,7 @@ export class AvisosPush {
    * salvo en su horario de no molestar. Devuelve cuántas novedades vio (no cuántos avisos mandó).
    */
   async mirar(): Promise<number> {
-    if (this.mirando || !this.subs.length) return 0
+    if (this.mirando || (!this.subs.length && !this.hayExtras())) return 0
     this.mirando = true
     try {
       const r = await this.op.router().handle('GET', '/api/actividad', {})
@@ -392,11 +405,19 @@ export class AvisosPush {
       const armado = this.porFlujo([...juntado.filter((m) => vigentes.has(m.tag)), ...sueltas], act, ahora)
       if (!armado.length) return nuevos.length
       const suenan = armado.filter((m) => !m.actualiza), callados = armado.filter((m) => m.actualiza)
-      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _c, corrida: _r, paso: _p, ...m }) => m)
+      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _c, corrida: _r, paso: _p, propuesta: _q, ...m }) => m)
       const fecha = new Date(ahora)
       for (const s of [...this.subs]) {
         if (enSilencio(s.silencio, fecha)) continue
         for (const m of lista) await this.enviar(s, m)
+      }
+      // los otros canales (WhatsApp): solo lo que suena (lo cambiado no se repite), y lo que cada uno quiere
+      for (const c of this.canalesExtra) {
+        try {
+          if (!c.activo()) continue
+          const suyos = suenan.filter((m) => c.quiere(m))
+          if (suyos.length) await c.enviar(suyos.length > 3 ? [varios(suyos)] : suyos)
+        } catch (e) { this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`) }
       }
       return nuevos.length
     } catch (e) {
@@ -499,6 +520,9 @@ export class AvisosPush {
     } else if (tipo === 'entrega') {
       if (!/^\d+$/.test(id)) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
       if (accion === 'visto') await pedir(`/api/entregas/${id}/revisada`, {})
+      // una propuesta de acción: aprobar la ejecuta y descartar la descarta (como «Aprobar y ejecutar» en la app)
+      else if (accion === 'aprobar') await pedir(`/api/entregas/${id}/ejecutar`, {})
+      else if (accion === 'descartar') await pedir(`/api/entregas/${id}/descartar-accion`, {})
       else if (accion === 'no_urgente') {
         // queda revisado y el mismo celular recibe la pregunta de qué no era urgente (callada: lo acabás de tocar)
         const j = await pedir('/api/secretaria/no-urgente', { entrega: Number(id), como: 'marcar' })

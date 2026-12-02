@@ -11,14 +11,14 @@
   var api = function () { return App.api; };
 
   var RIESGOS = [
-    ['Va contra las reglas de WhatsApp.', 'La oficina se conecta como un dispositivo vinculado no oficial. Aunque solo lee (nunca manda mensajes ni marca como leído), WhatsApp puede bloquear el número, y se pierde entero. Conviene probar primero con un número que no sea el principal.'],
+    ['Va contra las reglas de WhatsApp.', 'La oficina se conecta como un dispositivo vinculado no oficial. Aunque solo lee (nunca le escribe a nadie ni marca como leído; si prendés «Tu chat con la oficina», escribe solo en tu propio chat), WhatsApp puede bloquear el número, y se pierde entero. Conviene probar primero con un número que no sea el principal.'],
     ['Lo que te escriben otras personas pasa por Claude.', 'Solo se guardan los chats que elijas, desde el momento en que los elegís (o, si después prendés «Leer todos los chats individuales», los de cualquiera que te escriba). De los demás se ve el nombre y cuándo escribieron, nunca el texto.'],
     ['La sesión vale como tu cuenta.', 'Se guarda en tu compu, cifrada con el llavero del sistema cuando se puede. «Borrar la conexión» la borra junto con todos los mensajes.'],
     ['En un grupo, lee a todos.', 'Si elegís un grupo, cualquiera que escriba ahí le está escribiendo a tus agentes. Los agentes lo toman como información, no como órdenes. Después podés elegir que solo se lea a algunas personas del grupo.']
   ];
 
   function pintar(crear) {
-    var vivo = true, reloj = null, datos = null;
+    var vivo = true, reloj = null, datos = null, mc = null;   // mc: «Tu chat con la oficina» (GET /api/mi-chat)
     var A = App.Ajustes;
     var hj = crear({ titulo: 'WhatsApp', ancho: 720, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
     var cont = A.bloques(), err = h('div.error-txt');
@@ -27,9 +27,10 @@
     App.add(cont, App.cargando('Mirando la conexión con WhatsApp…'));
 
     function cargar() {
-      return api().get('/api/whatsapp').then(function (r) {
+      return Promise.all([api().get('/api/whatsapp'), api().get('/api/mi-chat').catch(function () { return null; })]).then(function (rs) {
+        var r = rs[0];
         if (!vivo) return;
-        datos = r; err.textContent = '';
+        datos = r; mc = rs[1]; err.textContent = '';
         /* si estás escribiendo (el buscador, un campo), no se redibuja: se espera a la próxima vuelta */
         var foco = document.activeElement;
         var escribiendo = foco && cont.contains(foco) && /^(INPUT|TEXTAREA)$/.test(foco.tagName);
@@ -148,10 +149,64 @@
         datos.cifrado ? null : App.avisoCaja('aviso', 'En esta compu la sesión se guarda sin cifrar.'),
         lineaDesconectado(conectado),
         lineaTelefono(),
+        tuChat(),
         A.grupo('Qué se lee', [App.ajuste('Leer todos los chats individuales', 'Para un negocio al que le escriben números que no tenés agendados', leerTodos(autos))],
           datos.leerTodos ? 'Cada chat individual se empieza a leer solo con el primer mensaje: todo lo que te escriban pasa por Claude. Los grupos se eligen a mano.' : 'Se leen solo los chats que elijas abajo. Los grupos siempre se eligen a mano.'),
         App.seccion('Chats', listaChats(), { cuenta: elegidos.length ? String(elegidos.length) : '' }),
         notasDeVoz());
+    }
+
+    /* «Tu chat con la oficina» (#45): apagado por defecto. Prendido, la oficina escribe SOLO en tu chat «Mensaje a mí mismo»:
+       te avisa lo que elijas y, si querés, te contesta ahí mismo quien atiende (Secretaría o el coordinador). */
+    function tuChat() {
+      if (!mc) return null;
+      var guardar = function (cambio, msg, deshacer) {
+        return api().put('/api/mi-chat', cambio).then(function (r) {
+          mc = r; redibujar(); if (msg) App.guardado(msg);
+        }).catch(function (e) { App.fallo(e); if (deshacer) deshacer(); });
+      };
+      var sw = App.interruptor(!!mc.activo, function (si) {
+        guardar({ activo: si }, si ? 'Listo: la oficina ya puede escribirte en tu chat.' : 'Apagado: WhatsApp vuelve a ser solo lectura.', function () { sw.poner(!si); });
+      }, 'Usar mi chat de WhatsApp');
+      var principal = A.grupo('Tu chat con la oficina',
+        [App.ajuste('Usar mi chat de WhatsApp', 'Solo en «Mensaje a mí mismo». Nunca le escribe a nadie más.', sw)],
+        mc.activo ? null : 'Apagado: WhatsApp sigue en solo lectura, como hoy.');
+      if (!mc.activo) return principal;
+
+      var quien = mc.contesta ? mc.contesta.nombre : null;
+      var swC = App.interruptor(!!mc.contestar, function (si) {
+        guardar({ contestar: si }, null, function () { swC.poner(!si); });
+      }, 'Contestarme ahí mismo');
+      var charla = A.grupo(quien ? 'Hablar con ' + quien : 'Hablar con la oficina',
+        [App.ajuste('Contestarme ahí mismo', quien ? 'Le escribís (o le mandás un audio) en tu chat y ' + quien + ' te responde ahí.' : 'Hace falta un agente de Secretaría o un coordinador.', swC)],
+        mc.contestar ? 'También podés contestar un aviso: «aprobar», «descartar» o lo que haga falta.' : null);
+
+      var av = mc.avisos || {};
+      function swAviso(clave, etiqueta) {
+        var s = App.interruptor(!!av[clave], function (si) {
+          var a = {}; a[clave] = si;
+          guardar({ avisos: a }, null, function () { s.poner(!si); });
+        }, etiqueta);
+        return s;
+      }
+      var hora = App.campoHora({ valor: mc.resumen || '19:00', etiqueta: 'Hora del resumen',
+        alCambiar: function (v) { guardar({ resumen: v }, 'El resumen llega a las ' + App.hora(v) + '.'); } });
+      var swR = App.interruptor(!!mc.resumen, function (si) {
+        guardar({ resumen: si ? (hora.value || '19:00') : null }, null, function () { swR.poner(!si); });
+      }, 'Resumen del día');
+      var avisos = A.grupo('Qué te avisa', [
+        App.ajuste('Lo que te espera', 'Aprobaciones y preguntas de tus agentes', swAviso('espera', 'Lo que te espera')),
+        App.ajuste('Entregas listas', null, swAviso('entregas', 'Entregas listas')),
+        App.ajuste('Respuestas y tareas terminadas', null, swAviso('respuestas', 'Respuestas y tareas terminadas')),
+        App.ajuste('Resumen del día', mc.resumen ? null : 'Una vez por día: qué se hizo y qué falta', mc.resumen ? h('span.wa-resumen', hora, swR) : swR)
+      ], 'Llegan como mensajes tuyos, así que probablemente el teléfono no suene: para enterarte al toque, dejá prendidos también los avisos al teléfono.');
+
+      var bp = A.boton('Mandar un mensaje de prueba', function () {
+        bp.disabled = true;
+        api().post('/api/mi-chat/prueba', {}).then(function () { App.guardado('Listo: fijate en tu chat «Mensaje a mí mismo».'); })
+          .catch(function (e) { App.fallo(e); }).then(function () { bp.disabled = false; });
+      });
+      return [principal, charla, avisos, h('div.wa-prueba', bp)];
     }
 
     /* WhatsApp desvincula un dispositivo si el teléfono no se conecta en 14 días. La captura no lo sabe directo: toma como indicio

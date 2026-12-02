@@ -132,8 +132,9 @@ export type ServidorConector = { nombre: string; prefijo: string; estado: string
 export const herramientasMCP = ['mcp__hq__consultar', 'mcp__hq__colegas', 'mcp__hq__quien_sabe', 'mcp__hq__buscar', 'mcp__hq__marcar_obsoleto', 'mcp__hq__anotar']
 /** Pasar trabajo a un colega, preguntarle a la persona (delegar.ts) y arrancar o destrabar flujos (charla-flujos.ts): el
  *  servidor solo las ofrece en una charla con la persona (y `delegar` al coordinador en sus corridas), pero van permitidas
- *  siempre para que no pidan permiso. */
-export const herramientasDelegar = ['mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__armar_cadena', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__resultado_paso']
+ *  siempre para que no pidan permiso. `responder_aviso` (whatsapp-mi-chat.ts) solo se ofrece en la charla de «Tu chat con
+ *  la oficina» por WhatsApp. */
+export const herramientasDelegar = ['mcp__hq__delegar', 'mcp__hq__preguntar', 'mcp__hq__en_curso', 'mcp__hq__arrancar_flujo', 'mcp__hq__armar_cadena', 'mcp__hq__aprobar_paso', 'mcp__hq__pedir_cambios', 'mcp__hq__paso_hecho', 'mcp__hq__resultado_paso', 'mcp__hq__responder_aviso']
 /** Variable de entorno con el token del servidor MCP (así no aparece en los argumentos del proceso). */
 export const variableTokenMCP = 'HQ_MCP_TOKEN'
 /** Lo que un agente puede pedir en un chat (además de lo que ya tiene): comandos y escribir archivos. */
