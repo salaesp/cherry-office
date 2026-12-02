@@ -2,7 +2,8 @@
    está protegida (HQ_AUTH=1). Se vincula con un código de un solo uso: el celular escanea el QR con la app de Android, otro
    navegador abre el enlace. Cada dispositivo tiene su acceso propio y se revoca sin tocar a los demás.
    API: GET /api/dispositivos, POST /api/dispositivos/codigo {tipo, base}, PATCH /api/dispositivos/:id {nombre},
-   DELETE /api/dispositivos/:id. Sin protección la
+   DELETE /api/dispositivos/:id, POST /api/dispositivos/memoria {nombre, base} (acceso de un Claude de afuera a la memoria:
+   devuelve el comando `claude mcp add` con el token, que se ve una sola vez). Sin protección la
    API responde 404 y la sección lo explica. */
 window.App = window.App || {};
 App.Dispositivos = (function () {
@@ -27,8 +28,8 @@ App.Dispositivos = (function () {
     return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
   }
 
-  var TIPOS = { celular: 'Celular', navegador: 'Navegador', charm: 'Charm' };
-  var ICONOS = { celular: 'telefono', navegador: 'enchufe', charm: 'chispa' };
+  var TIPOS = { celular: 'Celular', navegador: 'Navegador', charm: 'Charm', memoria: 'Claude de afuera (solo la memoria)' };
+  var ICONOS = { celular: 'telefono', navegador: 'enchufe', charm: 'chispa', memoria: 'libro' };
 
   function pintar(crear) {
     var vivo = true, lista = null, codigo = null, A = App.Ajustes;
@@ -57,6 +58,18 @@ App.Dispositivos = (function () {
       }).catch(function (e) { err.textContent = e.message || String(e); });
     }
 
+    /* un Claude de otra compu: se crea directo y el token viene dentro del comando, que se muestra una sola vez */
+    function pedirMemoria() {
+      App.preguntar('Conectar un Claude de afuera', 'Un nombre para reconocer esa compu en la lista', 'Notebook').then(function (nombre) {
+        if (!nombre) return;
+        err.textContent = '';
+        return App.api.post('/api/dispositivos/memoria', { nombre: nombre, base: location.origin }).then(function (r) {
+          codigo = { tipo: 'memoria', r: r, hasta: Infinity };
+          return cargar();
+        });
+      }).catch(function (e) { err.textContent = e.message || String(e); });
+    }
+
     function copiar(texto) {
       var ok = navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject(new Error('no'));
       ok.then(function () { App.guardado('Copiado.'); }, function () { App.aviso('No pude copiarlo.', true); });
@@ -65,6 +78,11 @@ App.Dispositivos = (function () {
     function bloqueCodigo() {
       if (!codigo || !codigo.r || Date.now() > codigo.hasta) return null;
       var r = codigo.r, qr = r.qr ? svg(r.qr) : null, celular = codigo.tipo === 'celular';
+      if (codigo.tipo === 'memoria') return h('div.aj-qr', h('div.aj-qr-txt',
+        h('b', 'Pegá esto en la terminal de la otra compu'),
+        h('p', 'Lo conecta a Claude Code: va a poder buscar y leer la memoria de la oficina, y anotar cosas que te llegan a la Bandeja para que las apruebes.'),
+        h('p', 'Copialo ahora: el acceso se muestra una sola vez. Si lo perdés, revocalo y creá otro.'),
+        h('div.aj-url', h('code', r.comando), h('button.btn.chico', { type: 'button', onclick: function () { copiar(r.comando); } }, App.icono('copiar'), 'Copiar'))));
       if (codigo.tipo === 'charm') return h('div.aj-qr', h('div.aj-qr-txt',
         h('b', 'Código para el charm'),
         h('p', 'Se lo escribís (o pegás) en la página de configuración del charm, junto con el wifi y la dirección de la oficina.'),
@@ -101,7 +119,8 @@ App.Dispositivos = (function () {
       var vincular = A.lista(null, [
         App.fila({ marca: 'telefono', titulo: 'Vincular el celular', sub: 'Con el QR de la app de Android', principal: A.boton('Mostrar QR', function () { pedir('celular'); }, true) }),
         App.fila({ marca: 'enchufe', titulo: 'Abrir en otro navegador', sub: 'Un enlace o QR de un solo uso', principal: A.boton('Crear enlace', function () { pedir('navegador'); }) }),
-        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un código de un solo uso para su configuración', principal: A.boton('Crear código', function () { pedir('charm'); }) })],
+        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un código de un solo uso para su configuración', principal: A.boton('Crear código', function () { pedir('charm'); }) }),
+        App.fila({ marca: 'libro', titulo: 'Conectar un Claude de afuera', sub: 'Claude Code en otra compu, solo a la memoria', principal: A.boton('Crear acceso', pedirMemoria) })],
         'Cada dispositivo entra con su propio acceso, así que podés revocar uno sin cambiar nada en los demás.');
       App.add(cont, vincular, bloqueCodigo());
       if (!lista.length) App.add(cont, App.vacio('telefono', 'Todavía no hay dispositivos vinculados', 'Vinculá el celular o abrí la oficina en otro navegador con los botones de arriba.'));

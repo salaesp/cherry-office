@@ -127,7 +127,9 @@ Objetivo: que Claude desktop o Claude Code en otra compu lean la memoria y anote
 - Código: `memoria-externa.ts`. Conectar una compu, en la Pi:
   `HQ_URL_PUBLICA=https://… node backend/dist/src/emparejar.js memoria "Notebook"` imprime el comando
   `claude mcp add --transport http oficina <url>/mcp-memoria --header "Authorization: Bearer <token>"`. El token se ve
-  una sola vez y se revoca desde Ajustes › Dispositivos.
+  una sola vez y se revoca desde Ajustes › Dispositivos. Lo mismo desde la interfaz: Ajustes › Dispositivos › «Conectar un
+  Claude de afuera» (`POST /api/dispositivos/memoria {nombre, base}` → `{id, token, url, comando}`; solo la clave del panel o
+  un dispositivo de alcance total).
 
 ### UI
 - En la Bandeja («Te esperan»), una fila por anotación: el texto, «<compu> (de afuera) · tema · hace…», el botón

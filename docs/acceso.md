@@ -16,6 +16,7 @@ a quien encuentre la dirección.
   `Authorization: Bearer <token>`. No vence hasta que se revoca. El charm tiene alcance `charm`: solo vale en `/api/charm/*`.
 - **Claude de afuera (memoria):** `emparejar.js memoria [nombre]` crea directo un token de alcance `memoria`, que solo vale en
   `POST /mcp-memoria` (la memoria de la oficina por MCP, `memoria-externa.ts`), e imprime el comando `claude mcp add`.
+  Desde la interfaz: Ajustes › Dispositivos › «Conectar un Claude de afuera» (`POST /api/dispositivos/memoria`).
   Ver docs/plan-memoria-compartida.md, etapa 3.
 - **La app del celular** cambia su token por un **ticket de 30 s** (`POST /api/dispositivos/sesion`) y abre `…/entrar/<ticket>`,
   porque Chrome no deja agregar headers a la web.

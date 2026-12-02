@@ -98,8 +98,9 @@ describe('alcance «memoria» en el servidor', () => {
     const disp = new Dispositivos(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'disp-')), 'dispositivos.json'))
     const vistos: string[] = []
     const srv = new ServidorDev({ router: { handle: async () => ({ status: 200, json: Buffer.from('{"ok":true}') }) }, raizUI: '/nada', raizVendor: '/nada', puerto: 8765, dispositivos: disp,
+      claveAdmin: 'clave-del-panel', urlPublica: 'https://of.ts.net/',
       ...(con ? { mcpMemoria: async (_c: Buffer, q: Dispositivo) => { vistos.push(q.id); return '{"jsonrpc":"2.0","id":1,"result":{}}' } } : {}) })
-    const ir = (m: string, u: string, tk?: string, cab: Record<string, string> = {}) => srv.manejar(m, u, { ...H, ...(tk ? { authorization: `Bearer ${tk}` } : {}), ...cab }, Buffer.from('{}'), '1.2.3.4')
+    const ir = (m: string, u: string, tk?: string, cab: Record<string, string> = {}, cuerpo: unknown = {}) => srv.manejar(m, u, { ...H, ...(tk ? { authorization: `Bearer ${tk}` } : {}), ...cab }, Buffer.from(JSON.stringify(cuerpo)), '1.2.3.4')
     return { disp, srv, ir, vistos }
   }
 
@@ -119,8 +120,24 @@ describe('alcance «memoria» en el servidor', () => {
     expect((await ir('POST', '/mcp-memoria', cel.token)).status).toBe(403)
   })
 
+  test('desde Ajustes › Dispositivos: crea el acceso y devuelve el comando con el token; solo con alcance total', async () => {
+    const { disp, ir, vistos } = armar()
+    const r = await ir('POST', '/api/dispositivos/memoria', 'clave-del-panel', {}, { nombre: 'Notebook' })
+    expect(r.status).toBe(200)
+    const o = JSON.parse(r.cuerpo.toString('utf8'))
+    expect(o.url).toBe('https://of.ts.net/mcp-memoria')
+    expect(o.comando).toBe(`claude mcp add --transport http oficina https://of.ts.net/mcp-memoria --header "Authorization: Bearer ${o.token}"`)
+    expect(disp.listar().find((d) => d.id === o.id)).toMatchObject({ nombre: 'Notebook', tipo: 'memoria' })
+    expect((await ir('POST', '/mcp-memoria', o.token)).status).toBe(200)
+    expect(vistos).toEqual([o.id])
+    // un acceso de memoria o un charm no pueden crear otros
+    expect((await ir('POST', '/api/dispositivos/memoria', o.token, {}, {})).status).toBe(403)
+    expect((await ir('POST', '/api/dispositivos/memoria', disp.crearDirecto('charm').token, {}, {})).status).toBe(403)
+  })
+
   test('sin la memoria externa conectada, /mcp-memoria no existe', async () => {
     const { disp, ir } = armar(false)
     expect((await ir('POST', '/mcp-memoria', disp.crearDirecto('memoria').token)).status).toBe(404)
+    expect((await ir('POST', '/api/dispositivos/memoria', 'clave-del-panel', {}, {})).status).toBe(404)
   })
 })

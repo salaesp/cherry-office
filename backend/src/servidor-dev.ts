@@ -222,6 +222,16 @@ export class ServidorDev {
       const qr = url ? await qrSvg(url) : undefined
       return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}) })
     }
+    // acceso para un Claude de afuera (memoria-externa.ts): no hay código que canjear, el token sale acá una sola vez,
+    // dentro del comando `claude mcp add` listo para pegar en la otra compu
+    if (ruta0 === '/api/dispositivos/memoria' && metodo === 'POST') {
+      if (!this.op.mcpMemoria) return json({ error: 'esta oficina no tiene la memoria para los Claude de afuera' }, 404)
+      const d = disp.crearDirecto('memoria', typeof b.nombre === 'string' && b.nombre.trim() !== '' ? b.nombre : 'Claude de afuera')
+      const pedida = typeof b.base === 'string' ? b.base.replace(/\/+$/, '') : ''
+      const base = (this.origenes.has(pedida) ? pedida : this.op.urlPublica ?? '').replace(/\/+$/, '')
+      const url = `${base}/mcp-memoria`
+      return json({ id: d.id, token: d.token, url, comando: `claude mcp add --transport http oficina ${url} --header "Authorization: Bearer ${d.token}"` })
+    }
     if (ruta0 === '/api/dispositivos/sesion' && metodo === 'POST') {
       // la app del celular pide un ticket de 30 s para abrir la web con su sesión: solo un dispositivo, no la clave del panel
       if (!p.quien) return json({ error: 'solo un dispositivo vinculado puede pedirlo' }, 403)
