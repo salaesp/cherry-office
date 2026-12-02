@@ -15,7 +15,7 @@ App.Dock = (function () {
 
   /* la segunda línea de cada botón: lo que hay ahora; [texto, resaltado] o solo texto */
   var DETALLE = {
-    logo: function () { return 'Cambiar de oficina'; },
+    logo: function () { return 'Nombre y quién dirige'; },
     nuevo: function () { return 'Charla, reunión, tarea o flujo'; },
     /* el mismo número que la Bandeja y Hoy (parte.js cuantos); abajo, de qué son */
     bandeja: function () {

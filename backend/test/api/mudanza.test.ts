@@ -60,10 +60,14 @@ describe('Mudanza a otra compu', () => {
     expect(existe(path.join(sb2.datos, 'whatsapp'))).toBe(false)
     expect(existe(path.join(sb2.datos, 'secretos.json'))).toBe(false)
     expect(fs.readdirSync(sb2.datos).filter((n) => n.startsWith('.mudanza-'))).toEqual([])
-    // preferencias y recientes
+    // preferencias, y la oficina que llegó es la de la app
     const cfg = JSON.parse(leerTexto(path.join(sb2.datos, 'config.json')))
     expect(cfg.formato_hora).toBe('12')
     expect(dict((await llamar(b2, 'GET', '/api/preferencias')).obj).formato_hora).toBe('12')
-    expect(cfg.oficinas_recientes.map((x: { carpeta: string }) => x.carpeta)).toContain(carpeta)
+    expect(cfg.oficina_activa).toBe(carpeta)
+    expect('oficinas_recientes' in cfg).toBe(false)
+    // una sola oficina por app: con una ya abierta, no se trae otra mudanza encima
+    const otra = await llamar(b2, 'POST', '/api/mudanza/importar', { body: { archivo, clave: 'mi clave secreta' } })
+    expect(otra.status).toBe(409)
   }, 90_000)
 })

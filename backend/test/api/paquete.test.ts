@@ -158,10 +158,10 @@ describe('Exportar e importar oficinas', () => {
     expect(c.status, JSON.stringify(c.obj)).toBe(200)
     expect(sinPrivate(sb2.cwds.at(-1) ?? '')).toBe(sinPrivate(carpeta))
 
-    // importarla otra vez no pisa la primera
+    // una sola oficina por app: con la importada abierta, otra importación responde 409 y no toca nada
     const r2 = await importar(b2, zip)
-    expect(r2.status).toBe(200)
-    expect(str(r2.obj.carpeta)).toBe(ruta(sb2.oficinasDir, 'Taller_2'))
+    expect(r2.status).toBe(409)
+    expect(listar(sb2.oficinasDir)).toEqual(['Taller'])
   }, 60_000)
 
   test('importar: un .zip hecho a mano con la carpeta (sin índice) también se abre, con aviso', async () => {

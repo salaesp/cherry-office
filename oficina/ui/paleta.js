@@ -76,7 +76,6 @@ App.Paleta = (function () {
      ['Ver toda la oficina', 'edificio', '', 'ver toda encuadrar oficina', function () { App.Oficina.encuadrar(); }]].forEach(function (x) {
       ag('Acciones', 'Acción', x[1], x[0], x[2], x[0] + ' ' + x[3], x[4]);
     });
-    App.opcionesOficina().forEach(function (op) { ag('Acciones', 'Acción', op.icono, op.texto, '', op.texto, op.accion); });
     reuniones.slice(0, 8).forEach(function (r) {
       ag('Recientes', 'Reunión', 'reunion', r.titulo || r.tema, App.fecha ? App.fecha(r.creada) : '', 'reunion ' + (r.titulo || r.tema) + ' ' + (r.tema || ''),
         function () { App.Reunion.ver ? App.Reunion.ver(r.id) : App.Reunion.abrir(); });

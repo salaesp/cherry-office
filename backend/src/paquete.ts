@@ -1,4 +1,5 @@
-// Exportar una oficina a un .zip y volver a importarla (en esta u otra compu) (Paquete.swift).
+// Exportar una oficina a un .zip y volver a importarla (en esta u otra compu) (Paquete.swift). Importar solo se puede en
+// una app sin oficina (hay una sola por app: `Oficinas.exigirSinOficina`).
 //
 //   POST /api/oficina/exportar  {destino?}  → {archivo, nombre, tam, documentos, omitidos:{vinculos, papelera}, avisos}
 //   POST /api/oficinas/importar {archivo}   → {carpeta, oficina, documentos, reprocesar, avisos}
@@ -445,6 +446,7 @@ export class PaqueteRouter implements SubRouter {
     if (!st || st.isDirectory()) throw new ErrorAPI(404, 'No encuentro ese archivo.')
     if (!zip.toLowerCase().endsWith('.zip')) throw new ErrorAPI(400, 'Elegí un archivo .zip exportado desde Oficina.')
     if (st.size > maxZip) throw new ErrorAPI(413, 'El archivo es demasiado grande (máximo 2 GB).')
+    this.oficinas.exigirSinOficina()
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oficina-importar-'))
     try {

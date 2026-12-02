@@ -494,7 +494,7 @@ App.Ajustes = (function () {
     var hj = crear({ titulo: 'Modelos y consumo' });
     var err = h('div.error-txt');
     App.add(hj.cuerpo,
-      grupo('Modelos', cuerpoModelos(err), 'Qué modelo usa cada parte de la app y cuánto gasta la IA. Vale para todas tus oficinas; el modelo y el esfuerzo de cada agente se eligen en su ficha, y cada charla o reunión nueva lo puede cambiar para sí.'),
+      grupo('Modelos', cuerpoModelos(err), 'Qué modelo usa cada parte de la app y cuánto gasta la IA. El modelo y el esfuerzo de cada agente se eligen en su ficha, y cada charla o reunión nueva lo puede cambiar para sí.'),
       cuerpoConsumo(err), err);
   }
 
@@ -507,7 +507,7 @@ App.Ajustes = (function () {
     var err = h('div.error-txt');
     var m = Object.assign({}, (App.E.estado && App.E.estado.motor) || { tipo: 'claude-code', proveedor: 'openrouter', modelos: {}, secreto: 'openrouter', url: '' });
     var precios = {};
-    var INTRO_MOTOR = 'Vale para todas tus oficinas desde la próxima corrida; lo que ya está corriendo termina con el de antes.';
+    var INTRO_MOTOR = 'Vale desde la próxima corrida; lo que ya está corriendo termina con el de antes.';
     var estado = h('div.aj-grupo.aj-motor-estado', h('div.ayuda', INTRO_MOTOR));
     var instalar = h('div.aj-grupo');
     var detalle = bloques();
@@ -864,8 +864,8 @@ App.Ajustes = (function () {
     }
     App.add(hj.cuerpo,
       grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartir esta oficina.', 'Exportar…', function () { App.exportarOficina(); }),
-        fila('Mudanza a otra compu', 'Todas tus oficinas, conversaciones y ajustes, con contraseña.', 'Armar…', function () { App.exportarMudanza(); })]),
-      grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer.'));
+        fila('Mudanza a otra compu', 'La oficina, sus conversaciones y tus ajustes, con contraseña.', 'Armar…', function () { App.exportarMudanza(); })]),
+      grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer. La app tiene una sola oficina: para empezar otra, primero borrá esta.'));
   }
 
   /* Sección «Actualizar» (solo la versión web, GET/POST /api/actualizacion): trae lo último de la rama del clon
@@ -967,7 +967,7 @@ App.Ajustes = (function () {
     }
     var sel = App.interruptor(App.formatoHora() !== '12', function (si) { poner(si ? '24' : '12'); }, 'Hora de 24 horas');
     pintarEjemplo();
-    App.add(hj.cuerpo, grupo(null, [App.ajuste('Hora de 24 horas', ejemplo, sel)], 'Vale para todas tus oficinas, en la compu y en el celular.'), err);
+    App.add(hj.cuerpo, grupo(null, [App.ajuste('Hora de 24 horas', ejemplo, sel)], 'Vale en la compu y en el celular.'), err);
   }
 
   function permisos(crear) {
@@ -975,7 +975,7 @@ App.Ajustes = (function () {
     var hj = crear({ titulo: 'Permisos de los agentes' });
     App.add(hj.cuerpo, grupo(null, [App.ajuste('Modo actual', modoPermisos() || 'Sin elegir',
       h('button.btn.chico', { type: 'button', onclick: function () { App.Permisos.abrirModo(function () { hj.cerrar(); }); } }, 'Cambiar'))],
-      'Vale para todas tus oficinas. Los agentes corren comandos y escriben archivos en tu compu: elegí cuánto querés que te pregunten.'));
+      'Los agentes corren comandos y escriben archivos en tu compu: elegí cuánto querés que te pregunten.'));
   }
 
   /* Ajustes. En la compu, como Ajustes del Sistema: la lista a la izquierda y la sección a la derecha. En el celular, como

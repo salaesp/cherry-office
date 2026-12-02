@@ -1,10 +1,13 @@
 // Port de app/Tests/BackendTests/OficinasTests.swift.
-// Oficinas (crear, abrir, recientes, persistencia, PATCH, 409 sin oficina) y departamentos.
+// Oficinas (crear, abrir, una sola por app, persistencia, PATCH, 409 sin oficina) y departamentos.
 import fs from 'node:fs'
 import { describe, expect, test } from 'vitest'
+import { Oficinas } from '../../src/oficinas.js'
 import { Fix, Sandbox, U, dict, escribir, existe, leerTexto, lista, listar, llamar, str, type Backend, type Obj, type Resp, ruta } from '../support/sandbox.js'
 
 const nueva = (b: Backend, body?: Obj): Promise<Resp> => llamar(b, 'POST', '/api/oficinas', { body })
+const borrar = (b: Backend): Promise<Resp> => llamar(b, 'DELETE', '/api/oficina')
+const sinOficina = async (b: Backend) => (await llamar(b, 'GET', '/api/estado')).obj.oficina === null
 const claves = (o: Obj) => Object.keys(o).sort()
 const leerJSON = (ruta: string): Obj => { try { return JSON.parse(fs.readFileSync(ruta, 'utf8')) } catch { return {} } }
 const esDir = (ruta: string) => { try { return fs.statSync(ruta).isDirectory() } catch { return false } }
@@ -45,7 +48,7 @@ describe('Oficinas y departamentos', () => {
     expect(leerJSON(carpeta + '/oficina.json')).toEqual(of)
   })
 
-  test('crear: queda activa (GET /api/oficina, /api/estado y recientes)', async () => {
+  test('crear: queda activa (GET /api/oficina y /api/estado)', async () => {
     const sb = new Sandbox()
     const b = await sb.backend({ oficina: false })
     const e0 = await llamar(b, 'GET', '/api/estado')
@@ -59,10 +62,8 @@ describe('Oficinas y departamentos', () => {
     const e = await llamar(b, 'GET', '/api/estado')
     expect(dict(e.obj.oficina).carpeta).toBe(carpeta)
     expect(dict(e.obj.oficina).nombre).toBe('Taller')
-    const l = await llamar(b, 'GET', '/api/oficinas')
-    expect(l.obj.activa).toBe(carpeta)
-    expect(lista(l.obj.oficinas).map((o) => str(o.nombre))).toEqual(['Taller'])
-    expect(lista(l.obj.oficinas)[0]?.activa).toBe(true)
+    // ya no hay lista de oficinas: una sola por app
+    expect((await llamar(b, 'GET', '/api/oficinas')).status).toBe(405)
   })
 
   test('crear: departamentos como texto u objeto {nombre, color, id}', async () => {
@@ -95,12 +96,13 @@ describe('Oficinas y departamentos', () => {
     }
     // nada quedó creado ni activo
     expect(listar(sb.oficinasDir)).toEqual([])
-    expect((await llamar(b, 'GET', '/api/oficinas')).obj.activa).toBeNull()
+    expect(await sinOficina(b)).toBe(true)
     // lista vacía o null: usa los de por defecto
     for (const v of [[], null]) {
-      const r = await nueva(b, { nombre: `Vacía ${listar(sb.oficinasDir).length}`, departamentos: v })
+      const r = await nueva(b, { nombre: 'Vacía', departamentos: v })
       expect(r.status).toBe(200)
       expect(lista(dict(r.obj.oficina).departamentos).length).toBe(3)
+      expect((await borrar(b)).status).toBe(200)
     }
   })
 
@@ -126,29 +128,23 @@ describe('Oficinas y departamentos', () => {
   test('crear: nombre ocupado -> «Nombre_2», «Nombre_3»; espacios pasan a «_» y caracteres de ruta a «-»', async () => {
     const sb = new Sandbox()
     const b = await sb.backend({ oficina: false })
-    const a = await nueva(b, { nombre: 'Taller' })
+    // carpetas que ya están en la carpeta de oficinas (de otra instalación, o cualquier cosa del usuario)
+    fs.mkdirSync(ruta(sb.oficinasDir, 'Taller'), { recursive: true })
+    fs.mkdirSync(ruta(sb.oficinasDir, 'Taller_2'))
     const c = await nueva(b, { nombre: 'Taller' })
-    const d = await nueva(b, { nombre: 'Taller' })
-    expect([a, c, d].map((x) => str(x.obj.carpeta))).toEqual([ruta(sb.oficinasDir, 'Taller'), ruta(sb.oficinasDir, 'Taller_2'), ruta(sb.oficinasDir, 'Taller_3')])
+    expect(str(c.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'Taller_3'))
     // el nombre de la oficina queda tal cual aunque la carpeta tenga sufijo
     expect(dict(c.obj.oficina).nombre).toBe('Taller')
+    const libre = (n: string) => Oficinas.carpetaLibre(sb.oficinasDir, n)
     // los espacios del título van como guiones bajos en la carpeta
-    const esp = await nueva(b, { nombre: 'Mi Oficina Linda' })
-    expect(str(esp.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'Mi_Oficina_Linda'))
-    expect(dict(esp.obj.oficina).nombre).toBe('Mi Oficina Linda')
-    const raro = await nueva(b, { nombre: 'A/B:C' })
-    expect(str(raro.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'A-B-C'))
-    const punto = await nueva(b, { nombre: '..oculta' })
-    expect(str(punto.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'oculta'))
-    // sin punto ni espacio al final (Claude Code no aplica las reglas de escritura en esas rutas); el nombre queda igual
-    const inc = await nueva(b, { nombre: 'Luis Inc. . ' })
-    expect(str(inc.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'Luis_Inc'))
-    expect(dict(inc.obj.oficina).nombre).toBe('Luis Inc. .')
-    expect(str((await nueva(b, { nombre: '...' })).obj.carpeta)).toBe(ruta(sb.oficinasDir, 'Oficina'))
-    const ultima = await nueva(b, { nombre: '..oculta' })
-    expect(str(ultima.obj.carpeta)).toBe(ruta(sb.oficinasDir, 'oculta_2'))
-    // la última creada es la activa
-    expect((await llamar(b, 'GET', '/api/oficinas')).obj.activa).toBe(ruta(sb.oficinasDir, 'oculta_2'))
+    expect(libre('Mi Oficina Linda')).toBe(ruta(sb.oficinasDir, 'Mi_Oficina_Linda'))
+    expect(libre('A/B:C')).toBe(ruta(sb.oficinasDir, 'A-B-C'))
+    expect(libre('..oculta')).toBe(ruta(sb.oficinasDir, 'oculta'))
+    // sin punto ni espacio al final (Claude Code no aplica las reglas de escritura en esas rutas)
+    expect(libre('Luis Inc. . ')).toBe(ruta(sb.oficinasDir, 'Luis_Inc'))
+    expect(libre('...')).toBe(ruta(sb.oficinasDir, 'Oficina'))
+    fs.mkdirSync(ruta(sb.oficinasDir, 'oculta'))
+    expect(libre('..oculta')).toBe(ruta(sb.oficinasDir, 'oculta_2'))
   })
 
   test('crear: carpeta explícita (absoluta, con ~ del HOME temporal), relativa -> 400, 409 si ya hay oficina.json', async () => {
@@ -159,21 +155,23 @@ describe('Oficinas y departamentos', () => {
     expect(r.status).toBe(200)
     expect(str(r.obj.carpeta)).toBe(abs)
     expect(existe(abs + '/oficina.json')).toBe(true)
+    expect((await borrar(b)).status).toBe(200)
 
     const tilde = await nueva(b, { nombre: 'Y', carpeta: '~/Casa' })
     expect(tilde.status).toBe(200)
     expect(str(tilde.obj.carpeta)).toBe(ruta(sb.home, 'Casa'))
     expect(existe(sb.home + '/Casa/oficina.json')).toBe(true)
+    expect((await borrar(b)).status).toBe(200)
 
     expect((await nueva(b, { nombre: 'Z', carpeta: 'relativa/carpeta' })).status).toBe(400)
 
-    // ya hay oficina.json: 409 y no se pisa
-    const antes = leerTexto(abs + '/oficina.json')
-    const dup = await nueva(b, { nombre: 'Otra', carpeta: abs })
+    // ya hay oficina.json en esa carpeta: 409 y no se pisa (se abre, no se crea)
+    const ajena = ruta(sb.root, 'ajena')
+    escribir('{"nombre":"Ajena","departamentos":[],"agentes":[]}', ajena + '/oficina.json')
+    const dup = await nueva(b, { nombre: 'Otra', carpeta: ajena })
     expect(dup.status).toBe(409)
-    expect(leerTexto(abs + '/oficina.json')).toBe(antes)
-    // la que sigue activa es la anterior (la del 409 no la cambió)
-    expect((await llamar(b, 'GET', '/api/oficinas')).obj.activa).toBe(ruta(sb.home, 'Casa'))
+    expect(leerTexto(ajena + '/oficina.json')).toBe('{"nombre":"Ajena","departamentos":[],"agentes":[]}')
+    expect(await sinOficina(b)).toBe(true)
   })
 
   test('crear sobre una carpeta que ya existe: no pisa el contenido del usuario', async () => {
@@ -208,7 +206,7 @@ describe('Oficinas y departamentos', () => {
     // un archivo común no es una carpeta
     escribir('x', sb.root + '/archivo.txt')
     expect((await abrir(sb.root + '/archivo.txt')).status).toBe(404)
-    expect((await llamar(b, 'GET', '/api/oficinas')).obj.activa).toBeNull()
+    expect(await sinOficina(b)).toBe(true)
   })
 
   test('abrir: oficina.json inválido -> 400 y no se activa', async () => {
@@ -225,7 +223,7 @@ describe('Oficinas y departamentos', () => {
     expect((await con('e', '{"nombre":"X","departamentos":[{"id":"d","nombre":"D","color":"rojo"}],"agentes":[]}')).status).toBe(400)
     expect((await con('f', '{"nombre":"  ","departamentos":[],"agentes":[]}')).status).toBe(400)
     expect((await con('g', '{"nombre":"X","departamentos":[{"id":"d","nombre":"D","color":"#ffffff"}],"agentes":[{"id":"a","nombre":"A","rol":"r","departamento":"d"},{"id":"a","nombre":"B","rol":"r","departamento":"d"}]}')).status).toBe(400)
-    expect((await llamar(b, 'GET', '/api/oficinas')).obj.activa).toBeNull()
+    expect(await sinOficina(b)).toBe(true)
     expect((await llamar(b, 'GET', '/api/oficina')).status).toBe(409)
   })
 
@@ -245,7 +243,7 @@ describe('Oficinas y departamentos', () => {
     }
     expect(leerTexto(dir + '/conocimiento/archivos.md')).toBe('catálogo propio')
     expect((await llamar(b, 'GET', '/api/oficina')).obj.carpeta).toBe(dir)
-    // con ~ del HOME temporal
+    // volver a abrir la misma (con ~ del HOME temporal) no es otra oficina
     const tilde = await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: '~/../mia' } })
     expect(tilde.status).toBe(200)
     expect(str(tilde.obj.carpeta)).toBe(dir)
@@ -309,50 +307,48 @@ describe('Oficinas y departamentos', () => {
     expect(r.status).toBe(400)
   })
 
-  // MARK: recientes y persistencia
+  // MARK: una sola oficina por app y persistencia
 
-  test('recientes: la más reciente primero, solo una activa, salta las borradas, máximo 10', async () => {
+  test('una sola oficina por app: crear, abrir o importar otra -> 409; después de borrarla se puede empezar otra', async () => {
     const sb = new Sandbox()
     const b = await sb.backend({ oficina: false })
-    const carpetas: string[] = []
-    for (let i = 1; i <= 12; i++) carpetas.push(str((await nueva(b, { nombre: `Of ${i}` })).obj.carpeta))
-    let l = await llamar(b, 'GET', '/api/oficinas')
-    let of = lista(l.obj.oficinas)
-    expect(of.length).toBe(10)
-    expect(of.map((o) => str(o.nombre))).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => `Of ${n}`))
-    expect(of.filter((o) => o.activa === true).length).toBe(1)
-    expect(of[0]?.activa).toBe(true)
-    // abrir una vieja la sube al principio y la hace activa
-    await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: carpetas[5] } })
-    l = await llamar(b, 'GET', '/api/oficinas')
-    of = lista(l.obj.oficinas)
-    expect(str(of[0]?.nombre)).toBe('Of 6')
-    expect(l.obj.activa).toBe(carpetas[5])
-    expect(of.length).toBe(10)
-    // borrar la carpeta de una reciente: se saltea
-    fs.rmSync(carpetas[8]!, { recursive: true })
-    of = lista((await llamar(b, 'GET', '/api/oficinas')).obj.oficinas)
-    expect(of.length).toBe(9)
-    expect(of.map((o) => str(o.carpeta))).not.toContain(carpetas[8])
-  }, 30_000)
+    const uno = str((await nueva(b, { nombre: 'Uno' })).obj.carpeta)
+    const otra = ruta(sb.root, 'otra')
+    escribir('{"version":1,"nombre":"Otra","duenio":"","departamentos":[{"id":"d","nombre":"D","color":"#ffffff"}],"agentes":[]}', otra + '/oficina.json')
 
-  test('persistencia: la oficina activa y los recientes sobreviven a recrear el Backend', async () => {
+    const crear = await nueva(b, { nombre: 'Dos' })
+    expect(crear.status).toBe(409)
+    expect(str(crear.obj.error)).toContain('Ajustes › Avanzado')
+    expect((await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: otra } })).status).toBe(409)
+    escribir('no es un zip de verdad', sb.root + '/otra.zip')
+    expect((await llamar(b, 'POST', '/api/oficinas/importar', { body: { archivo: sb.root + '/otra.zip' } })).status).toBe(409)
+    expect(listar(sb.oficinasDir)).toEqual(['Uno'])
+    expect((await llamar(b, 'GET', '/api/oficina')).obj.carpeta).toBe(uno)
+    // volver a abrir la misma sí
+    expect((await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: uno } })).status).toBe(200)
+
+    expect((await borrar(b)).status).toBe(200)
+    const abierta = await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: otra } })
+    expect(abierta.status).toBe(200)
+    expect((await llamar(b, 'GET', '/api/oficina')).obj.carpeta).toBe(otra)
+  })
+
+  test('persistencia: la oficina sobrevive a recrear el Backend; config.json ya no guarda recientes', async () => {
     const sb = new Sandbox()
+    fs.mkdirSync(sb.datos, { recursive: true })
+    // config.json de cuando había varias oficinas: la lista vieja se borra al guardar
+    escribir('{"oficinas_recientes":[{"carpeta":"/vieja","nombre":"Vieja","abierta":1}]}', sb.datos + '/config.json')
     const b = await sb.backend({ oficina: false })
-    const a = str((await nueva(b, { nombre: 'Uno' })).obj.carpeta)
     const c = str((await nueva(b, { nombre: 'Dos' })).obj.carpeta)
     const cfg = leerJSON(sb.datos + '/config.json')
     expect(cfg.oficina_activa).toBe(c)
-    expect(lista(cfg.oficinas_recientes).map((o) => str(o.carpeta))).toEqual([c, a])
+    expect('oficinas_recientes' in cfg).toBe(false)
 
     await b.cerrar()
     const b2 = await sb.backend({ oficina: false })
     const g = await llamar(b2, 'GET', '/api/oficina')
     expect(g.status).toBe(200)
     expect(g.obj.carpeta).toBe(c)
-    const l = await llamar(b2, 'GET', '/api/oficinas')
-    expect(lista(l.obj.oficinas).map((o) => str(o.nombre))).toEqual(['Dos', 'Uno'])
-    expect(l.obj.activa).toBe(c)
     const e = await llamar(b2, 'GET', '/api/estado')
     expect(dict(e.obj.oficina).nombre).toBe('Dos')
   })
@@ -377,21 +373,19 @@ describe('Oficinas y departamentos', () => {
     expect(leerTexto(sb2.datos + '/config.json')).toBe('{ esto no es json') // y el archivo ilegible queda como estaba
   })
 
-  test('si la oficina activa pierde su oficina.json: 409 y /api/oficinas ya no la marca activa', async () => {
+  test('si la oficina activa pierde su oficina.json: 409, la app queda sin oficina y se puede crear otra', async () => {
     const sb = new Sandbox()
     const b = await sb.backend({ oficina: false })
     const c = str((await nueva(b, { nombre: 'Uno' })).obj.carpeta)
     fs.rmSync(c + '/oficina.json')
     expect((await llamar(b, 'GET', '/api/oficina')).status).toBe(409)
-    const l = await llamar(b, 'GET', '/api/oficinas')
-    expect(lista(l.obj.oficinas)).toEqual([])
-    expect(l.obj.activa).toBeNull()
-    expect((await llamar(b, 'GET', '/api/estado')).obj.oficina).toBeNull()
+    expect(await sinOficina(b)).toBe(true)
+    expect((await nueva(b, { nombre: 'Dos' })).status).toBe(200)
   })
 
   // MARK: PATCH /api/oficina
 
-  test('PATCH oficina: nombre y dueño (se guardan en oficina.json, se recortan y actualizan los recientes)', async () => {
+  test('PATCH oficina: nombre y dueño (se guardan en oficina.json y se recortan)', async () => {
     const f = await Fix.crear({ nombre: 'Viejo', duenio: 'Ana' })
     const r = await f.patch('/api/oficina', { nombre: '  Nuevo  ', duenio: 'Beto' })
     expect(r.status).toBe(200)
@@ -400,7 +394,7 @@ describe('Oficinas y departamentos', () => {
     expect(f.oficinaJSON().nombre).toBe('Nuevo')
     expect(f.oficinaJSON().duenio).toBe('Beto')
     expect(r.obj.carpeta).toBe(f.carpeta)
-    expect(lista((await f.get('/api/oficinas')).obj.oficinas).map((o) => str(o.nombre))).toEqual(['Nuevo'])
+    expect(dict((await f.get('/api/estado')).obj.oficina).nombre).toBe('Nuevo')
     // solo el dueño: el nombre no cambia
     await f.patch('/api/oficina', { duenio: 'Cata' })
     expect(f.oficinaJSON().nombre).toBe('Nuevo')
@@ -424,14 +418,14 @@ describe('Oficinas y departamentos', () => {
     expect((await llamar(f.b, 'PUT', '/api/oficina')).status).toBe(405)
   })
 
-  test('DELETE oficina: la cierra, la saca de recientes y borra su carpeta del disco', async () => {
+  test('DELETE oficina: la cierra y borra su carpeta del disco; después se puede crear otra', async () => {
     const f = await Fix.crear()
     const r = await llamar(f.b, 'DELETE', '/api/oficina')
     expect(r.status).toBe(200)
     expect((await f.get('/api/estado')).obj.oficina).toBeNull()
-    expect(lista((await f.get('/api/oficinas')).obj.oficinas)).toEqual([])
     expect(fs.existsSync(f.carpeta)).toBe(false)
     expect((await llamar(f.b, 'DELETE', '/api/oficina')).status).toBe(409)
+    expect((await nueva(f.b, { nombre: 'Otra' })).status).toBe(200)
   })
 
   // MARK: 409 sin oficina
@@ -470,11 +464,8 @@ describe('Oficinas y departamentos', () => {
       expect(r.status, `${m} ${p} -> ${r.status} ${JSON.stringify(r.obj)}`).toBe(409)
       expect(r.obj.error, `${m} ${p}`).toBe('No hay una oficina abierta')
     }
-    // /api/estado y /api/oficinas funcionan sin oficina
+    // /api/estado funciona sin oficina
     expect((await llamar(b, 'GET', '/api/estado')).status).toBe(200)
-    const l = await llamar(b, 'GET', '/api/oficinas')
-    expect(l.status).toBe(200)
-    expect(l.obj.oficinas).toEqual([])
     // y no se lanzó ningún claude
     expect(sb.llamadas).toEqual([])
   })

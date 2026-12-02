@@ -48,25 +48,23 @@ describe('Perfil de quien dirige', () => {
     expect(dict(p2.avatar).colorTorso).toBe('#141414')
   })
 
-  test('cada oficina tiene su propio director: crear o abrir otra no lo pisa', async () => {
+  test('el director se guarda en oficina.json: una oficina nueva o abierta trae el suyo', async () => {
     const sb = new Sandbox()
-    const b = await sb.backend()
-    await llamar(b, 'PUT', '/api/perfil', { body: { nombre: 'Luis', avatar: { pelo: 'corto' } } })
+    const b = await sb.backend({ oficina: false })
     const n = await llamar(b, 'POST', '/api/oficinas', { body: { nombre: 'Taller', duenio: 'Ana' } })
     expect(dict(n.obj.oficina).duenio).toBe('Ana')
     expect(dict((await llamar(b, 'GET', '/api/perfil')).obj.perfil).nombre).toBe('Ana')
-    await llamar(b, 'PUT', '/api/perfil', { body: { nombre: 'Ana', avatar: { pelo: 'largo' } } })
-    // una oficina vieja con otro dueño: al abrirla lo conserva
+    await llamar(b, 'PUT', '/api/perfil', { body: { nombre: 'Luis', avatar: { pelo: 'corto' } } })
+    const of = leerJSON(path.join(String(n.obj.carpeta), 'oficina.json'))
+    expect(of.duenio).toBe('Luis')
+    expect(dict(of.avatarDuenio).pelo).toBe('corto')
+    // otra oficina (después de borrar esta): al abrirla conserva su dueño
+    expect((await llamar(b, 'DELETE', '/api/oficina')).status).toBe(200)
     const vieja = path.join(sb.home, 'Vieja')
     fs.mkdirSync(vieja, { recursive: true })
     fs.writeFileSync(path.join(vieja, 'oficina.json'), JSON.stringify({ version: 1, nombre: 'Vieja', duenio: 'Juli', departamentos: [], agentes: [] }))
     expect((await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: vieja } })).status).toBe(200)
-    expect(dict((await llamar(b, 'GET', '/api/oficina')).obj.oficina).duenio).toBe('Juli')
-    // volver a la primera: sigue siendo Luis, con su minifig
-    expect((await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: sb.proyecto } })).status).toBe(200)
-    const p = dict((await llamar(b, 'GET', '/api/perfil')).obj.perfil)
-    expect(p.nombre).toBe('Luis')
-    expect(dict(p.avatar).pelo).toBe('corto')
+    expect(dict((await llamar(b, 'GET', '/api/perfil')).obj.perfil).nombre).toBe('Juli')
   })
 
   test('migración: el perfil global viejo le pasa su minifig a las oficinas que dirigía', async () => {

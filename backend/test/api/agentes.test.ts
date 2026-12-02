@@ -684,28 +684,30 @@ describe('Agentes', () => {
   })
 
   test('crear oficina: «vacia» arranca sin departamentos; sin lista van los sugeridos', async () => {
-    const f = await Fix.crear({ nombre: 'Uno', agentes: [] })
-    const v = await llamar(f.b, 'POST', '/api/oficinas', { body: { nombre: 'Charlando', vacia: true } })
+    const sb = new Sandbox()
+    const b = await sb.backend({ oficina: false })
+    const v = await llamar(b, 'POST', '/api/oficinas', { body: { nombre: 'Charlando', vacia: true } })
     expect(v.status).toBe(200)
     expect(dict(v.obj.oficina).departamentos).toEqual([])
-    const s = await llamar(f.b, 'POST', '/api/oficinas', { body: { nombre: 'Clasica' } })
-    expect(dict(s.obj.oficina).departamentos.length).toBe(3)
     // la vacía vuelve a abrir bien
-    const r = await llamar(f.b, 'POST', '/api/oficinas/abrir', { body: { carpeta: str(v.obj.carpeta) } })
+    const r = await llamar(b, 'POST', '/api/oficinas/abrir', { body: { carpeta: str(v.obj.carpeta) } })
     expect(r.status).toBe(200)
+    // una sola oficina por app: para la clásica, primero se borra la vacía
+    expect((await llamar(b, 'DELETE', '/api/oficina')).status).toBe(200)
+    const s = await llamar(b, 'POST', '/api/oficinas', { body: { nombre: 'Clasica' } })
+    expect(dict(s.obj.oficina).departamentos.length).toBe(3)
   })
 
-  test('chat: sesiones aisladas entre oficinas (mismo id de agente en dos oficinas)', async () => {
+  test('chat: borrar la oficina y crear otra con el mismo agente no trae las charlas de la anterior', async () => {
     const f = await Fix.crear({ nombre: 'Uno', agentes: [{ id: 'marce', depto: 'redes' }] })
     await chat(f.b, { agent: 'marce', message: 'mensaje en Uno', session: U.a })
     expect(msgs(await historial(f.b, { agent: 'marce', session: U.a })).length).toBe(2)
-    // segunda oficina con el mismo agente
+    expect((await llamar(f.b, 'DELETE', '/api/oficina')).status).toBe(200)
+    // otra oficina con el mismo agente
     const r2 = await llamar(f.b, 'POST', '/api/oficinas', { body: { nombre: 'Dos', departamentos: ['Redes'] } })
     const dos = str(r2.obj.carpeta)
     await contratar(f.b, { id: 'marce', depto: 'redes' })
-    // la sesión de Uno no se ve ni se puede usar desde Dos
     expect(msgs(await historial(f.b, { agent: 'marce', session: U.a }))).toEqual([])
-    expect((await chat(f.b, { agent: 'marce', message: 'x', session: U.a })).status).toBe(400)
     const sin = await historial(f.b, { agent: 'marce' })
     expect(sin.obj.session).toBeNull()
     expect(msgs(sin)).toEqual([])
@@ -713,17 +715,5 @@ describe('Agentes', () => {
     expect(sinPrivate(f.sb.cwds.at(-1)!)).toBe(sinPrivate(dos))
     expect(msgs(await historial(f.b, { agent: 'marce' })).map((m) => str(m.t))).toEqual(['mensaje en Dos', 'hola marce'])
     expect((await historial(f.b, { agent: 'marce' })).obj.session).toBe(U.b)
-    // volver a Uno: su historial sigue ahí y la de Dos no se ve
-    await llamar(f.b, 'POST', '/api/oficinas/abrir', { body: { carpeta: f.carpeta } })
-    const h = await historial(f.b, { agent: 'marce' })
-    expect(h.obj.session).toBe(U.a)
-    expect(msgs(h).map((m) => str(m.t))).toEqual(['mensaje en Uno', 'hola marce'])
-    expect(msgs(await historial(f.b, { agent: 'marce', session: U.b }))).toEqual([])
-    expect((await chat(f.b, { agent: 'marce', message: 'x', session: U.b })).status).toBe(400)
-    // y la sesión de Uno sigue con --resume en su oficina
-    await chat(f.b, { agent: 'marce', message: 'otra vez', session: U.a })
-    const l = f.sb.llamadas.at(-1)!
-    expect(Sandbox.valor(l, '--resume')).toBe(U.a)
-    expect(sinPrivate(f.sb.cwds.at(-1)!)).toBe(sinPrivate(f.carpeta))
   })
 })
