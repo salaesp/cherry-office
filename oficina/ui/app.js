@@ -524,6 +524,7 @@
     dom.nombre.textContent = o.nombre;
     dom.sub.textContent = (o.duenio ? 'de ' + o.duenio + ' · ' : '') + App.plural(o.agentes.length, 'agente', 'agentes');
     pintarEquipo();
+    if (App.CharmCara) App.CharmCara.sincronizar();   // la cara de la secretaría para el charm, si cambió
     var t0 = performance.now();
     dom.carga.classList.remove('oculto');
     App.Oficina.construir(o, App.Yo.perfil()).then(function () { dom.carga.classList.add('oculto'); if (App.Agente.actual()) App.Oficina.elegir(App.Agente.actual()); })
