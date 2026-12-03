@@ -129,7 +129,9 @@
     return h('div',
       h('div.uso-tit', h('b', 'Uso de Claude'), recargar),
       filas.length ? filas : h('div.uso-nota', uso ? '' : App.cargando('Trayendo tu uso…')),
-      filas.length ? h('button.btn.chico.uso-desglose', { onclick: desglose }, 'En qué gasta la oficina') : null,
+      filas.length ? h('div.uso-acciones',
+        h('button.btn.chico', { onclick: desglose }, 'En qué gasta la oficina'),
+        h('button.btn.chico', { onclick: calculo }, '¿Y con otro modelo?')) : null,
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
@@ -197,7 +199,28 @@
     var cuerpo = !t || !(t.corridas > 0)
       ? h('div.ayuda', 'Todavía no hay datos: la oficina empezó a guardar los tokens de cada trabajo con esta versión. En cuanto corran agentes, acá aparece la cuenta.')
       : h('div.hoja-bloques', campo, lista, manuales, res);
-    return App.seccion('¿Y con otro modelo?', cuerpo);
+    return cuerpo;
+  }
+
+  /* Hoja de la calculadora: el período arriba y, abajo, la cuenta con el modelo que se elija. */
+  function calculo() {
+    if (cierre) cierre.cerrar();
+    var hj = App.hoja({ titulo: '¿Y con otro modelo?', ancho: 520 });
+    var rango = 30, pedido = 0, cont = h('div.hoja-bloques');
+    var periodo = App.elegir({ forma: 'segmento', etiqueta: 'Período', valor: rango, ancho: true,
+      opciones: [{ valor: 7, titulo: 'Últimos 7 días' }, { valor: 30, titulo: 'Últimos 30 días' }],
+      alCambiar: function (v) { rango = v; cargar(); } });
+    App.add(hj.cuerpo, h('div.hoja-bloques', periodo, cont));
+    App.add(hj.pie, App.boton.listo(hj));
+    function cargar() {
+      var n = ++pedido;
+      App.vaciar(cont).appendChild(App.cargando('Sumando…'));
+      api.get('/api/costos?desde=' + Math.floor(Date.now() / 1000 - rango * 86400)).then(function (r) {
+        if (n !== pedido) return;
+        App.vaciar(cont).appendChild(r.tokens ? calculadora(r, rango) : h('div.ayuda', 'No pude traer los tokens.'));
+      }).catch(function (e) { if (n === pedido) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+    }
+    cargar();
   }
 
   /* Hoja con lo que gastó esta oficina: por agente y por tipo de trabajo, en la semana o en el mes. El período se elige
@@ -243,7 +266,6 @@
             return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id, sub: sub });
           })),
           App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); })),
-          r.tokens ? calculadora(r, rango) : null,
           h('div.ayuda', tp !== null
             ? 'Es una estimación: los dólares que informa Claude por cada trabajo (a precio de API) por la tasa medida para tu plan (≈ ' + String(tasas.semana).replace('.', ',') + ' puntos de la semana por dólar). Cuenta solo esta oficina.'
             : 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));

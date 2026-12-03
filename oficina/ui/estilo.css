@@ -237,7 +237,8 @@ select.campo { padding-right: 26px; }
 .uso-nota { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); margin-top: 4px; }
 .uso-nota.mal { color: var(--aviso); }
 .uso-pie { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--linea); }
-.uso-desglose { margin-top: 12px; width: 100%; }
+.uso-acciones { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.uso-acciones .btn { width: 100%; }
 /* la hoja «En qué gasta la oficina»: el total grande y, en la bajada de cada fila, la barra con su parte y el monto */
 .uso-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .uso-total b { font-size: var(--letra-grande); font-weight: 700; font-variant-numeric: tabular-nums; }
