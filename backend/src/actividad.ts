@@ -21,6 +21,10 @@ export type EstadoAgente = {
   vivo?: CajaVivo
 }
 
+/** Lo que se sabe de una corrida al empezar. `ref`: a qué responde (el id de la tarea; `accion:<id>` si es una acción
+ *  aprobada). */
+export type CorridaVista = { oficina: string; agente: string; origen: string; tarea?: string; sid?: string; ref?: string }
+
 /** Tipos de tarjeta del Creador (TarjetasStore.swift). */
 export const tiposTarjeta = ['departamento', 'agente', 'flujo', 'regla', 'conector', 'tarea']
 
@@ -148,9 +152,13 @@ export class ActividadRegistro {
     return { agentes: ags, version: this.version }
   }
 
+  /** Los que quieren ver los eventos de todas las corridas (el registro de «Lo que hicieron»): cada uno devuelve su
+   *  observador para esa corrida, o nada si no le interesa. Un oyente que falla no corta la corrida. */
+  readonly oyentes: ((c: CorridaVista) => Observador | undefined)[] = []
+
   /** Envuelve una corrida: empieza, pasa el observador (más `extra`) y termina pase lo que pase.
    *  Con `sid`, la corrida guarda lo que va haciendo para mirarlo en vivo (en `vivo`, si ya hay una caja; si no, una nueva). */
-  async seguir<T>(p: { oficina: string; agente: string; origen: string; tarea?: string; extra?: Observador; sid?: string; vivo?: CajaVivo },
+  async seguir<T>(p: CorridaVista & { extra?: Observador; vivo?: CajaVivo },
     body: (obs: Observador, token: string) => Promise<T>): Promise<T> {
     const token = this.empezar(p.oficina, p.agente, p.origen, p.tarea, p.sid, p.vivo)
     try {
@@ -159,7 +167,10 @@ export class ActividadRegistro {
       const caja = est?.vivo !== undefined && est.vivo !== p.vivo ? est.vivo.observador() : undefined
       const base = this.observador(p.oficina, p.agente, token)
       const mio: Observador = caja ? (e) => { base(e); caja(e) } : base
-      const obs: Observador = p.extra ? (e) => { mio(e); p.extra!(e) } : mio
+      const conExtra: Observador = p.extra ? (e) => { mio(e); p.extra!(e) } : mio
+      const vista: CorridaVista = { oficina: p.oficina, agente: p.agente, origen: p.origen, tarea: p.tarea, sid: p.sid, ref: p.ref }
+      const otros = this.oyentes.map((f) => { try { return f(vista) } catch { return undefined } }).filter((o): o is Observador => o !== undefined)
+      const obs: Observador = otros.length === 0 ? conExtra : (e) => { conExtra(e); for (const o of otros) { try { o(e) } catch {} } }
       return await body(obs, token)
     } finally {
       this.terminar(p.oficina, p.agente, token)

@@ -25,7 +25,7 @@ import type { IdentidadMCP } from './mcp-protocolo.js'
 import type { Capacidades, Motor, OpcionesSinAgente, PedidoChat, PedidoLectura, PedidoSoloLectura, RespuestaChat } from './motor.js'
 import { argumentos, variableTokenMCP } from './permisos.js'
 import type { PermisosVivos } from './permisos-vivos.js'
-import { detalle as detalleHerramienta, objetivo, type EventoClaude, type Observador } from './stream.js'
+import { detalle as detalleHerramienta, motivoError, objetivo, type EventoClaude, type Observador } from './stream.js'
 import { vedadasDatos } from './datos-vedados.js'
 import { InstaladorOpenCode, binarioInstalado } from './opencode-instalar.js'
 
@@ -669,8 +669,14 @@ export class MotorOpenCode implements Motor {
               const her: EventoClaude = { tipo: 'herramienta', nombre, objetivo: objetivo(claudeInput) }
               const det = detalleHerramienta(nombre, claudeInput)
               if (det !== undefined) her.detalle = det
+              her.id = String(part.id)
               emitir(her)
             }
+          }
+          if (st.status === 'completed') emitir({ tipo: 'herramientaFin', id: String(part.id), error: false })
+          else if (st.status === 'error') {
+            const m = motivoError(typeof st.error === 'string' ? st.error : '')
+            emitir(m ? { tipo: 'herramientaFin', id: String(part.id), error: true, motivo: m } : { tipo: 'herramientaFin', id: String(part.id), error: true })
           }
           if (st.status === 'completed') {
             const rutas = part.tool === 'apply_patch' ? parcheadas : (part.tool === 'write' || part.tool === 'edit') && typeof input.filePath === 'string' ? [input.filePath] : []
