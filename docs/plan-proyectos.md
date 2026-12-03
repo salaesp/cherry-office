@@ -62,18 +62,51 @@ cuando deduce que algo es para un colega («lo que dedujo queda como propuesta»
 
 ## En pantalla
 Menos cosas a la vez (la app ya se ve cargada).
-- **Trabajo** suma un tercer grupo, «Proyectos», con su «+». Cada ficha muestra el título y una línea (estado · próximo
-  hito); la bitácora y lo vinculado van plegados.
-- **La página del proyecto:** objetivo arriba, una acción principal («Pedir revisión»), el resto en ⋯.
-- **En la charla:** un chip chico con el proyecto vinculado bajo el título; tocarlo abre el proyecto.
+- **Sección propia, «Proyectos»**, en el dock (en el celular, en «Más»). No va en Trabajo: Trabajo responde «qué se hace
+  y cuándo» (la agenda, lo que corre a su hora); un proyecto no se ejecuta, responde «hacia dónde va esto y cómo viene».
+- **La lista:** cada proyecto con su título y una línea (estado · próximo hito). Arriba, los trabados.
+- **La página del proyecto:** objetivo arriba, una acción principal («Pedir revisión»), la bitácora y lo vinculado plegados,
+  el resto en ⋯.
+- **En las otras secciones, solo como referencia:** en Trabajo, las tareas y los flujos de un proyecto llevan una etiqueta
+  chica con su nombre (abre el proyecto); en la charla, un chip bajo el título; en Hoy, el aviso de un proyecto trabado.
+
+## Proyectos a partir de lo que ya hay
+Una oficina que ya corre tiene proyectos escondidos en lo que guardó: no tienen que nacer de cero. La primera vez que se
+abre Proyectos (con la lista vacía) la pantalla ofrece **«Buscar proyectos en lo que ya hay»**; después queda en ⋯ como
+«Buscar proyectos nuevos».
+
+**De dónde saca** (lo arma el backend sin IA, como un resumen corto de cada fuente, para no mandar charlas enteras):
+- los **temas en seguimiento** de todos los agentes (`conocimiento/agentes/<id>/temas/`): ya traen estado, fecha, próximo
+  paso y personas, así que son la mejor pista;
+- los **temas de la memoria** de la oficina (`conocimiento/temas/`) y las decisiones vigentes;
+- las **tareas programadas** y los **flujos** (nombre y consigna), con sus últimas corridas;
+- las **entregas** y las **reuniones** de los últimos meses (título y resumen o acta);
+- las **charlas** de los últimos meses: título, agente, fechas en que se retomó y las primeras líneas, no la charla entera;
+- la **memoria privada de la secretaría**, solo si la persona lo prende en esa pantalla (es privada: apagado por defecto).
+
+**Cómo:** una sola corrida aparte (`correrSinAgente`, como `chat-tareas.ts`) agrupa lo que habla de lo mismo y propone
+proyectos candidatos. No gasta cómputo de la Pi: lo hace el motor de siempre. Antes de correr dice cuánto material hay.
+
+**Qué propone, por candidato:** título, objetivo, estado (si todo está quieto hace meses, «pausado»), responsable (el agente
+que más aparece), participantes, próximos hitos si hay fechas, y **de dónde salió** (qué temas, charlas, tareas o flujos),
+para que se entienda por qué lo propone.
+
+**La revisión:** una lista de candidatos, cada uno con su casilla; se puede cambiar el título o el responsable, juntar dos o
+descartar. «Crear los elegidos» crea los proyectos y deja vinculado lo que les dio origen: las charlas quedan vinculadas,
+las tareas y los flujos con la etiqueta del proyecto y los temas en seguimiento enlazados en la bitácora. Lo descartado se
+recuerda y no se vuelve a proponer en la próxima búsqueda.
+
+**Después:** lo nuevo nace solo de las charlas (ver «Que se dé cuenta solo»); la búsqueda queda para cuando se quiera
+repasar todo de nuevo.
 
 ## Etapas
-1. **Proyecto básico:** el archivo, las herramientas MCP, la vista en Trabajo y la página. Las charlas saben que existen
+1. **Proyecto básico:** el archivo, las herramientas MCP, la sección Proyectos y la página. Las charlas saben que existen
    (la sección «Proyectos de la oficina»).
-2. **Charlas ↔ proyectos:** `proponer_proyecto` y su tarjeta (sumar a uno existente o crear uno nuevo), vincular charlas,
+2. **Buscar proyectos en lo que ya hay:** el resumen de las fuentes, la corrida que propone candidatos y la revisión.
+3. **Charlas ↔ proyectos:** `proponer_proyecto` y su tarjeta (sumar a uno existente o crear uno nuevo), vincular charlas,
    el menú ⋯.
-3. **Que se mueva solo:** asociar tareas, flujos y entregas, la bitácora automática y la revisión periódica.
-4. **Avisos:** trabados en el Parte del día y en Hoy, y el respaldo por similitud al cerrar una charla.
+4. **Que se mueva solo:** asociar tareas, flujos y entregas, la bitácora automática y la revisión periódica.
+5. **Avisos:** trabados en el Parte del día y en Hoy, y el respaldo por similitud al cerrar una charla.
 
 ## Preguntas abiertas
 - ¿Alcanza con un responsable o hace falta un equipo con roles?
