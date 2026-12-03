@@ -240,10 +240,12 @@ App.Trabajo = (function () {
     if (!compacta) hijos.push(h('button.btn.chico.fantasma.trab-hechas', { type: 'button', onclick: function () { App.Flujos.abrir('terminadas'); } }, 'Ver las corridas terminadas'));
     return seccionPlegable(compacta ? 'flujos-lado' : 'flujos', 'Flujos', (fs || []).length, compacta ? null : botonNueva('Nuevo flujo', nuevoFlujo), hijos);
   }
+  /* el proyecto al que pertenece (si alguno), como un dato más del renglón: sin chips nuevos */
+  function deProyecto(tipo, id) { var t = App.Proyectos && App.Proyectos.de ? App.Proyectos.de(tipo, id) : ''; return t ? ' · «' + t + '»' : ''; }
   function filaFlujo(f, abiertas, compacta) {
     var n = (f.pasos || []).length, activo = f.activo !== false;
     return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, clase: 'trab-flujo',
-      sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.eventoInfo ? ' · ' + f.eventoInfo.texto : ''),
+      sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.eventoInfo ? ' · ' + f.eventoInfo.texto : '') + deProyecto('flujo', f.id),
       title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
       alTocar: function () { App.Flujos.ficha(f.id); },
       estado: activo ? null : App.estado('en_pausa'),
@@ -389,7 +391,7 @@ App.Trabajo = (function () {
       var ver = ag ? [{ texto: 'Abrir la tarea', icono: 'reloj', accion: function () { App.Agente.verTarea(t.id); } }, '-'] : [];
       App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(ver, App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     };
-    return App.caja([App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · ' + (ag ? ag.nombre : App.humano.quien(t.agente)),
+    return App.caja([App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · ' + (ag ? ag.nombre : App.humano.quien(t.agente)) + deProyecto('tarea', t.id),
       title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre + ' · ' + App.Tareas.cadencia(t),
       estado: CLAVE_AGENDA[it.estado] ? App.estado(CLAVE_AGENDA[it.estado]) : null, flecha: false, alTocar: abrir })], 'trab-blq');
   }
@@ -402,5 +404,5 @@ App.Trabajo = (function () {
   /* la ruta de la vista (la lee nav.js) */
   function ruta() { return '#/trabajo/' + vista; }
 
-  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea };
+  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea, repintar: pintar };
 })();

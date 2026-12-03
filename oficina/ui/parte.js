@@ -118,8 +118,9 @@ App.Parte = (function () {
     var out = [];
     (pend.tarjetas || []).forEach(function (t) {
       var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
-      var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : 'te propone pasárselo a ' + nombre(t.para);
-      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
+      var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'te propone un proyecto' : t.modo === 'hitos' ? 'te propone hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'te propone sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : 'te propone pasárselo a ' + nombre(t.para);
+      var tit = t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'Proyecto nuevo: ' + t.nombre : t.modo === 'hitos' ? 'Hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'Sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : null;
+      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (tit || t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
         title: nombre(t.agente) + ' ' + que + ': ' + (t.texto || t.nombre || ''), texto: preg ? 'Responder' : 'Revisar', accion: ver }));
     });
     (pend.acciones || []).forEach(function (a) {
@@ -189,7 +190,9 @@ App.Parte = (function () {
     return b.tipo === 'espera' ? function () { var x = (esperas || {})[b.ref]; if (x) abrirEspera(x); else abrirEsperaPorId(b.ref); }
       : b.tipo === 'corrida' ? function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(+b.ref); }
       : b.tipo === 'entrega' ? function () { App.Entregables.abrir(+b.ref); }
-      : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); } : null;   // ref = id de la tarea
+      : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); }   // ref = id de la tarea
+      : b.tipo === 'proyecto' ? function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(b.ref)); }   // ref = slug
+      : b.tipo === 'proyectos' ? function () { App.Nav.ir('#/proyectos'); } : null;
   }
 
   /* «Trabajando ahora»: la reunión, quién está trabajando (en vivo, con App.E.actividad) y lo que está en marcha o frenado:
@@ -223,8 +226,10 @@ App.Parte = (function () {
         sub: x.que + ' · ' + est, alTocar: function () { abrirEspera(x); } }));
     });
     (p.bloqueos || []).forEach(function (b) {
-      out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : 'alerta', tono: 'aviso', titulo: b.texto, title: b.texto,
-        sub: typeof b.dias === 'number' ? 'Frenado hace ' + diasTxt(b.dias) : null, alTocar: abreBloqueo(b, porId) }));
+      /* un proyecto: su nombre y el motivo corto (sin «Frenado»: con un hito vencido puede estar moviéndose) */
+      var proy = b.tipo === 'proyecto' || b.tipo === 'proyectos';
+      out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : proy ? 'bandera' : 'alerta', tono: 'aviso', titulo: proy ? b.titulo : b.texto, title: b.texto,
+        sub: proy ? b.motivo : typeof b.dias === 'number' ? 'Frenado hace ' + diasTxt(b.dias) : null, alTocar: abreBloqueo(b, porId) }));
     });
     return out;
   }

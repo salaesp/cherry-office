@@ -23,6 +23,7 @@ App.Trabajos = (function () {
     var a = t.abrir || '';
     if (a.indexOf('ajustes:') === 0 && App.Ajustes) App.Ajustes.abrir(a.slice('ajustes:'.length));
     else if (a === 'memoria' && App.ParaLaMemoria) App.ParaLaMemoria.abrir();
+    else if (a === 'proyectos' && App.Proyectos) { App.Nav.ir('#/proyectos'); if (App.ProyectosBuscar) App.ProyectosBuscar.revisarSiHay(); }
   }
   function puedeAbrir(t) { return typeof t.alTocar === 'function' || !!t.abrir; }
 

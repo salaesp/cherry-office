@@ -4,7 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
-import { Aprendizajes, AprendizajesCharla, aprendizajesDe } from '../../src/aprendizajes-charla.js'
+import { Aprendizajes, AprendizajesCharla, aprendizajesDe, destinoDe } from '../../src/aprendizajes-charla.js'
+import { proyectosDe } from '../../src/proyectos.js'
+import { memoriaDe, proyectoDelTema } from '../../src/memoria.js'
+import { mcpDe } from '../../src/consultas.js'
 import { OficinaStore } from '../../src/oficina.js'
 import { Sandbox } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
@@ -170,5 +173,63 @@ describe('WhatsApp traído con «Traer anteriores»', () => {
     inst.waEstado.set(MAMA, { estado: 'leyendo', propuestos: 2, cuando: Date.now() })
     const chats = (await llamar(b, 'GET', '/api/whatsapp')).obj.chats as Record<string, unknown>[]
     expect(chats.find((c) => c.jid === MAMA)).toMatchObject({ memoria: { estado: 'leyendo', propuestos: 2 } })
+  })
+})
+
+describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
+  test('el modelo marca el proyecto (o se reconoce sin IA); al sumar va a la bitácora, o a la memoria si la persona elige', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online', objetivo: 'Vender por la web', palabras: ['tienda', 'online', 'vender'] })
+    responder('{"aprendizajes": [{"tema": "Tienda", "hecho": "Se eligió Tiendanube para la tienda.", "proyecto": "tienda-online"}, {"tema": "Luis", "hecho": "Luis prefiere WhatsApp.", "proyecto": "no-existe"}, {"tema": "", "hecho": "La tienda online va a vender remeras primero."}, {"tema": "Pagos", "hecho": "Los clientes de la tienda online pagan por transferencia.", "proyecto": ""}, {"tema": "", "hecho": "La landing sale el 20.", "proyecto": "Tienda Online"}]}')
+    const sid = charla(cuatro)
+    expect(await ap.revisar()).toBe(5)
+    expect(pedidos[0]).toContain('- tienda-online: Tienda online')
+    const ps = ap.datos.deCharla(carpeta, sid)
+    // vacío = memoria a propósito (aunque nombre el proyecto); el título en vez del slug también vale
+    expect(ps.map((x) => x.proyecto)).toEqual(['tienda-online', '', 'tienda-online', '', 'tienda-online'])
+    expect(ap.json(ps[0]!)).toMatchObject({ proyecto: 'tienda-online', proyectoTitulo: 'Tienda online' })
+    // sumar: el primero a la bitácora; el tercero, la persona lo manda a la memoria
+    expect(ap.sumar(carpeta, ps[0]!.id)).toMatchObject({ proyecto: 'tienda-online' })
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).toContain('Se eligió Tiendanube para la tienda.')
+    expect(ap.sumar(carpeta, ps[2]!.id, true, true)).toMatchObject({ diario: true })
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).not.toContain('La tienda online va a vender remeras primero.')
+    expect(ap.datos.deCharla(carpeta, sid)[2]!.proyecto).toBe('')   // quedó registrado que fue a la memoria
+    // el proyecto se cerró mientras esperaba: se ve y se suma como de la memoria, avisando
+    g.cambiar(carpeta, OficinaStore.leer(carpeta), 'tienda-online', { estado: 'terminado' })
+    expect(ap.json(ap.datos.deCharla(carpeta, sid)[4]!).proyecto).toBeUndefined()
+    expect(ap.sumar(carpeta, ps[4]!.id)).toMatchObject({ ok: true, aviso: expect.stringContaining('fue a la memoria') })
+  })
+
+  test('destino sin IA: solo si nombra claramente uno; la secretaría puede mandar «proyecto»', async () => {
+    const ps = [{ slug: 'tienda-online', titulo: 'Tienda online', objetivo: '', palabras: ['tienda', 'online'] }, { slug: 'mudanza', titulo: 'Mudanza del local', objetivo: '', palabras: ['mudanza', 'local'] }]
+    expect(destinoDe('Hablamos de la tienda online', undefined, ps)).toBe('tienda-online')
+    expect(destinoDe('Hablamos de la tienda online', '', ps)).toBe('')
+    expect(destinoDe('Luis prefiere WhatsApp', undefined, ps)).toBe('')
+    expect(destinoDe('x', 'otro', ps)).toBe('')
+    const { b, carpeta, ap } = await preparar()
+    proyectosDe(b.servicios)!.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online' })
+    expect(ap.proponerDeFuente({ oficina: carpeta, sid: randomUUID(), agente: 'marce', hecho: 'El proveedor entrega el 10.', tema: '', fuente: 'Gmail', proyecto: 'tienda online' })).toBeUndefined()
+    expect(ap.datos.pendientes(carpeta)[0]!.proyecto).toBe('tienda-online')
+    expect(ap.proponerDeFuente({ oficina: carpeta, sid: randomUUID(), agente: 'marce', hecho: 'Otra cosa.', tema: '', fuente: 'Gmail', proyecto: 'nada que ver' })).toContain('No hay un proyecto')
+  })
+
+  test('anotar con el tema de un proyecto lo manda al proyecto; con memoria: true, a la memoria', async () => {
+    const { b, carpeta } = await preparar()
+    proyectosDe(b.servicios)!.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online' })
+    expect(proyectoDelTema(b.servicios, carpeta, 'Tienda online')).toMatchObject({ slug: 'tienda-online' })
+    expect(proyectoDelTema(b.servicios, carpeta, 'Luis')).toBeUndefined()
+    // por la herramienta: quien no participa deja una sugerencia para el proyecto; con memoria: true, a la memoria
+    const mem = memoriaDe(b.servicios)!
+    const id = { oficina: carpeta, agente: 'marce', sid: randomUUID(), perfil: 'agente' }
+    const tk = mcpDe(b.servicios)!.tokens.emitir(id)
+    const r = mem.anotarMCP(tk, id, { tema: 'Tienda online', hecho: 'Se eligió Tiendanube.' })
+    expect(String((r as any).texto)).toContain('quedó como sugerencia')
+    expect(aprendizajesDe(b.servicios)!.datos.pendientes(carpeta).map((x) => [x.origen, x.proyecto])).toEqual([['agente', 'tienda-online']])
+    const r2 = mem.anotarMCP(tk, id, { tema: 'Tienda online', hecho: 'Los clientes pagan por transferencia.', memoria: true })
+    expect((r2 as any).esError).toBeFalsy()
+    expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'tienda-online.md'))).toBe(true)
+    // un tema que ya existe en la memoria no se frena
+    expect((mem.anotarMCP(tk, id, { tema: 'Tienda online', hecho: 'Otro dato.' }) as any).esError).toBeFalsy()
   })
 })

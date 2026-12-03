@@ -41,6 +41,7 @@ App.Dock = (function () {
       }
       return 'Tareas programadas y flujos';
     },
+    proyectos: function () { return 'Lo que la oficina sigue a largo plazo'; },
     secretaria: function () { return 'Secretaría · tocá para abrir la charla, mantené para grabar'; },
     uso: function (el) { return (el.getAttribute('data-titulo') || '').replace(/^Uso de Claude:?\s*/, '') || 'Cuánto usaste del plan'; },
     buscar: function () { return 'Personas, charlas, archivos y acciones'; },

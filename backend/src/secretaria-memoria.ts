@@ -27,6 +27,8 @@ import { ErrorMemoria, anotarEnTema, diaLocal, horaLocal } from './memoria-estru
 import { OficinaStore, escribirAtomico, type Oficina } from './oficina.js'
 import { MemoriaSecretariaAgente } from './permisos.js'
 import { aprendizajesDe } from './aprendizajes-charla.js'
+import { proyectoDelTema } from './memoria.js'
+import { activos, proyectosDe } from './proyectos.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type SQLiteDB } from './sqlite.js'
@@ -703,9 +705,19 @@ export class MemoriaSecretaria {
   }
 
   /** Pasa un resumen de un tema o ficha a la memoria de la oficina (un aporte sin consolidar en un tema, como `anotar`). */
-  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)'): { tema: string; ruta: string } {
+  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)', proyecto = ''): { tema: string; ruta: string } | { proyecto: string; titulo: string } {
     const { tipo, slug, titulo, hecho } = this.resumenParaCompartir(carpeta, ruta)
     if (hecho === '') throw new ErrorSec('Eso no tiene nada para compartir todavía.')
+    // de un proyecto en curso: a su bitácora en vez de la memoria (docs/plan-proyectos.md, etapa 6)
+    if (proyecto) {
+      const g = proyectosDe(this.s)
+      const pr = g?.leer(carpeta, proyecto)
+      if (!g || !pr) throw new ErrorSec('Ese proyecto ya no existe.', 404)
+      if (!activos.includes(pr.estado)) throw new ErrorSec(`«${pr.titulo}» ya está ${pr.estado}: compartilo con la memoria.`, 409)
+      try { g.anotar(carpeta, pr.slug, prefijo(hecho, 600), autor) } catch (e) { throw new ErrorSec(e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.', 409) }
+      this.quitarSugerencia(carpeta, tipo, slug)
+      return { proyecto: pr.slug, titulo: pr.titulo }
+    }
     let o: Oficina
     try { o = OficinaStore.leer(carpeta) } catch { throw new ErrorSec('No pude leer la oficina.', 500) }
     if ((o.memoria?.version ?? 1) < 2) throw new ErrorSec('La memoria de esta oficina todavía no se migró: no puedo compartir.', 409)
@@ -774,7 +786,7 @@ export class MemoriaSecretaria {
       p.modo === 'revision'
         ? '- Si lo nuevo mueve un tema abierto (se resolvió, cambió la fecha, llegó una respuesta), actualizalo con memoria_tema. El seguimiento de los temas trabados no va en estas notas: lo hacés en el reporte. Si lo único que hay son temas trabados, respondé «Sin novedades».'
         : '- Seguimiento: repasá los temas abiertos. Los que quedaron trabados o sin respuesta (marcados abajo, o que lo nuevo muestra sin avance) van en el reporte en la sección «## Seguimiento», con qué se esperaba y desde cuándo. Si hay temas trabados, no respondas «Sin novedades»: dejá el reporte.',
-      '- Si en una fuente ves un hecho que le sirve a toda la oficina, no solo a ' + p.persona + ' (un dato de un cliente o proveedor, un precio, una fecha de entrega, una decisión), proponelo con memoria_para_oficina: una línea que se entienda sola, con tema y origen. Lo personal de ' + p.persona + ' (salud, familia, plata propia) no va. Si no hay nada así, no propongas nada.',
+      '- Si en una fuente ves un hecho que le sirve a toda la oficina, no solo a ' + p.persona + ' (un dato de un cliente o proveedor, un precio, una fecha de entrega, una decisión), proponelo con memoria_para_oficina: una línea que se entienda sola, con tema y origen. Si es un avance, una decisión o una fecha de un proyecto en curso (proyectos()), mandalo con «proyecto»: va a la bitácora del proyecto, no a la memoria. Lo personal de ' + p.persona + ' (salud, familia, plata propia) no va. Si no hay nada así, no propongas nada.',
       '- Si un tema o una ficha entera de tu memoria le serviría a toda la oficina, no lo compartas por tu cuenta: sugerilo con memoria_sugerir_compartir y ' + p.persona + ' decide.',
     )
     if (trabados.length && p.modo !== 'revision') {
@@ -937,8 +949,8 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
     },
     {
       name: 'memoria_para_oficina',
-      description: 'Proponé un hecho suelto para la memoria de la oficina (que ven todos los agentes), algo que viste en una fuente y le sirve a todos: un dato de un cliente o proveedor, un precio, una fecha, una decisión. Una o dos oraciones que se entiendan solas. Nada personal de la persona. No entra hasta que la persona lo aprueba.',
-      inputSchema: { type: 'object', properties: { hecho: str('lo que la oficina tendría que recordar, con nombres, fechas y cifras'), tema: str('a qué tema va, en pocas palabras (opcional)'), origen: str('de dónde salió, por ejemplo «WhatsApp · Luis» o «Gmail · Proveedor»') }, required: ['hecho'] },
+      description: 'Proponé un hecho suelto para la oficina, algo que viste en una fuente y le sirve a todos: un dato de un cliente o proveedor, un precio, una decisión. Si es un avance, una decisión o una fecha de un proyecto en curso, poné «proyecto»: va a la bitácora de ese proyecto en vez de a la memoria. Una o dos oraciones que se entiendan solas. Nada personal de la persona. No entra hasta que la persona lo aprueba.',
+      inputSchema: { type: 'object', properties: { hecho: str('lo que la oficina tendría que recordar, con nombres, fechas y cifras'), tema: str('a qué tema va, en pocas palabras (opcional)'), origen: str('de dónde salió, por ejemplo «WhatsApp · Luis» o «Gmail · Proveedor»'), proyecto: str('el proyecto en curso del que es un avance, decisión o fecha, por su identificador (opcional)') }, required: ['hecho'] },
     },
   ]
 
@@ -1025,7 +1037,7 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
       case 'memoria_para_oficina': {
         const ap = aprendizajesDe(this.s)
         if (!ap) return MCPResultados.error('Ahora no puedo proponer cosas para la oficina.')
-        const err = ap.proponerDeFuente({ oficina: c, sid: this.sid, agente: this.agente, hecho: typeof a.hecho === 'string' ? a.hecho : '', tema: opc(a.tema) ?? '', fuente: opc(a.origen) ?? '' })
+        const err = ap.proponerDeFuente({ oficina: c, sid: this.sid, agente: this.agente, hecho: typeof a.hecho === 'string' ? a.hecho : '', tema: opc(a.tema) ?? '', fuente: opc(a.origen) ?? '', proyecto: opc(a.proyecto) ?? '' })
         return err ? MCPResultados.error(err) : MCPResultados.ok('Propuesto: la persona lo ve en «Para la memoria» y decide si entra a la memoria de la oficina.')
       }
       default: {   // memoria_sugerir_compartir
@@ -1191,7 +1203,7 @@ export class MemoriaSecretariaRouter implements SubRouter {
     if (sub === '/compartir') {
       if (method !== 'POST') return no405
       const b = objeto(body)
-      const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '')
+      const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '', undefined, typeof b.proyecto === 'string' ? b.proyecto.trim() : '')
       return [200, r]
     }
     if (sub === '/sugerencias') {
@@ -1201,7 +1213,8 @@ export class MemoriaSecretariaRouter implements SubRouter {
         const ruta = `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md`
         let resumen = ''
         try { resumen = this.m.resumenParaCompartir(c, ruta).hecho } catch { /* el archivo ya no está: se ve sin resumen */ }
-        return { ...x, ruta, resumen }
+        const pr = proyectoDelTema(this.s, c, x.titulo)
+        return { ...x, ruta, resumen, ...(pr ? { proyecto: pr.slug, proyectoTitulo: pr.titulo } : {}) }
       }) }]
     }
     if (sub === '/sugerencia/descartar') {

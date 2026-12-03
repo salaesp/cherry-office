@@ -77,7 +77,9 @@ async function main() {
   let kind = ''
   if (agent === '') {
     // primero las de la memoria: su material puede traer cualquier texto (actas, notas…)
-    if (m.includes('Ordenás la memoria de la oficina')) kind = 'memoria'
+    if (m.includes('Buscás proyectos en lo que la oficina ya tiene')) kind = 'proyectosbuscar'
+    if (m.includes('Revisás un proyecto de la oficina')) kind = 'proyectorevision'
+    else if (m.includes('Ordenás la memoria de la oficina')) kind = 'memoria'
     else if (m.includes('Te consultan sobre la memoria de la oficina')) kind = 'preguntale'
     else if (m.includes('ador de equipos')) kind = 'borrador'
     else if (m.includes('Sos quien arma flujos de trabajo')) kind = 'borradorflujo'
@@ -183,6 +185,8 @@ async function main() {
       case 'memoria': salida(String.raw`{"type":"result","result":"{\"temas\":[],\"no_vigentes\":[],\"agentes\":[],\"choques\":[],\"oficina\":null,\"resumen\":\"Nada para ordenar.\"}","is_error":false,"total_cost_usd":0.05}`); break
       case 'preguntale': salida(String.raw`{"type":"result","result":"{\"respuesta\":\"Según lo escrito, no hay más datos. [1]\",\"citas\":[1]}","is_error":false,"total_cost_usd":0.04}`); break
       case 'tareaschat': salida(String.raw`{"type":"result","result":"{\"pendientes\":[{\"quien\":\"Marce\",\"nombre\":\"Calendario de diciembre\",\"consigna\":\"Armá el calendario de publicaciones de diciembre con los reels acordados.\",\"depende_de\":[]},{\"quien\":\"\",\"consigna\":\"Aprobar el presupuesto con el cliente\",\"necesita_usuario\":true,\"depende_de\":[1]}]}","is_error":false,"total_cost_usd":0.01}`); break
+      case 'proyectorevision': salida(String.raw`{"type":"result","result":"{\"como_viene\":\"lento\",\"resumen\":\"Poco movimiento.\",\"proximo_paso\":\"\",\"hitos\":[]}","is_error":false,"total_cost_usd":0.02}`); break
+      case 'proyectosbuscar': salida(String.raw`{"type":"result","result":"{\"proyectos\":[]}","is_error":false,"total_cost_usd":0.03}`); break
       case 'chatskill': salida(String.raw`{"type":"result","result":"{\"nombre\":\"Calendario Mensual\",\"descripcion\":\"Usala cuando te pidan armar el calendario de publicaciones de un mes.\",\"contenido\":\"# Calendario mensual\\n\\n1. Listá las fechas clave.\\n2. Repartí los reels.\"}","is_error":false,"total_cost_usd":0.01}`); break
       case 'ficha': salida(String.raw`{"type":"result","result":"{\"titulo\":\"Ficha de prueba\",\"resumen\":\"Resumen de prueba del documento.\",\"datos_clave\":[\"dato uno\"],\"temas\":[\"pruebas\"],\"util_para\":[\"direccion\"],\"fechas\":[],\"contradicciones\":[]}","is_error":false}`); break
       case 'imagen': salida('{"type":"result","result":"Una imagen de prueba con el texto HOLA MUNDO.","is_error":false}'); break

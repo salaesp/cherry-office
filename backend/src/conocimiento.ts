@@ -123,7 +123,7 @@ export function fuentes(carpeta: string): Fuente[] {
       for (const x of listar(`conocimiento/agentes/${e.name}/${sub}`)) if (x.isFile() && x.name.endsWith('.md') && !x.name.startsWith('.')) agregar(`conocimiento/agentes/${e.name}/${sub}/${x.name}`, 'notas', e.name)
     }
   }
-  for (const [dir, tipo] of [['temas', 'tema'], ['diario', 'diario'], ['decisiones', 'decision']] as const) {
+  for (const [dir, tipo] of [['temas', 'tema'], ['proyectos', 'tema'], ['diario', 'diario'], ['decisiones', 'decision']] as const) {
     for (const e of listar(`conocimiento/${dir}`)) if (e.isFile() && e.name.endsWith('.md') && !e.name.startsWith('.')) agregar(`conocimiento/${dir}/${e.name}`, tipo)
   }
   for (const e of listar('conocimiento/fuentes')) if (e.isFile() && e.name.endsWith('.md')) agregar(`conocimiento/fuentes/${e.name}`, 'ficha')

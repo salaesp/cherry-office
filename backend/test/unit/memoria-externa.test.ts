@@ -8,6 +8,7 @@ import { Dispositivos, type Dispositivo } from '../../src/dispositivos.js'
 import { envolver, LimitesDeAfuera, memoriaExternaDe, sinEtiqueta } from '../../src/memoria-externa.js'
 import { listarTemas, parsearTema } from '../../src/memoria-estructura.js'
 import { OficinaStore } from '../../src/oficina.js'
+import { proyectosDe } from '../../src/proyectos.js'
 import { ServidorDev } from '../../src/servidor-dev.js'
 import { Sandbox } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
@@ -160,5 +161,31 @@ describe('alcance «memoria» en el servidor', () => {
     const { disp, ir } = armar(false)
     expect((await ir('POST', '/mcp-memoria', disp.crearDirecto('memoria').token)).status).toBe(404)
     expect((await ir('POST', '/api/dispositivos/memoria', 'clave-del-panel', {}, {})).status).toBe(404)
+  })
+})
+
+describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
+  test('anotar con proyecto (o nombrándolo claro) queda para el proyecto; al sumar va a su bitácora, o a la memoria si se elige', async () => {
+    const { b, carpeta, mx, mcp } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online', palabras: ['tienda', 'online'] })
+    const r = await mcp('anotar', { texto: 'Se eligió Tiendanube.', proyecto: 'tienda-online' })
+    expect(r.texto).toContain('para el proyecto «Tienda online»')
+    await mcp('anotar', { texto: 'La tienda online vende remeras primero.' })
+    await mcp('anotar', { texto: 'El curso cuesta 95 dólares.', tema: 'Precios del curso' })
+    const pend = (await llamar(b, 'GET', '/api/de-afuera')).obj.anotaciones as any[]
+    const de = (t: string) => pend.find((x) => x.texto.startsWith(t))
+    expect(de('Se eligió')).toMatchObject({ proyecto: 'tienda-online', proyectoTitulo: 'Tienda online' })
+    expect(de('La tienda')).toMatchObject({ proyecto: 'tienda-online' })
+    expect(de('El curso').proyecto).toBeUndefined()
+    expect((await llamar(b, 'POST', `/api/de-afuera/${de('Se eligió').id}/sumar`, {})).obj).toMatchObject({ proyecto: 'tienda-online' })
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.at(-1)).toMatchObject({ texto: 'Se eligió Tiendanube.', origen: 'Notebook (de afuera)' })
+    expect((await llamar(b, 'POST', `/api/de-afuera/${de('La tienda').id}/sumar`, { memoria: true })).obj.proyecto).toBeUndefined()
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).not.toContain('La tienda online vende remeras primero.')
+    // cerrado mientras esperaba: va a la memoria, avisando
+    await mcp('anotar', { texto: 'Otra de Tiendanube.', proyecto: 'tienda-online' })
+    g.cambiar(carpeta, OficinaStore.leer(carpeta), 'tienda-online', { estado: 'terminado' })
+    const x = mx.datos.pendientes(carpeta).find((a) => a.texto.startsWith('Otra'))!
+    expect(mx.sumar(carpeta, x.id)).toMatchObject({ ok: true, aviso: expect.stringContaining('fue a la memoria') })
   })
 })

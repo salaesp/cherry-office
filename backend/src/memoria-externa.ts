@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { sanear } from './consultas.js'
+import { activos, destinoDe, proyectosCortos, proyectosDe } from './proyectos.js'
 import { conocimientoDe } from './conocimiento.js'
 import type { Dispositivo } from './dispositivos.js'
 import { ErrorAPI } from './errores.js'
@@ -48,11 +49,13 @@ ${cuerpo}
 
 const unaLinea = (t: string) => sanear(t).replace(/\s+/g, ' ').trim()
 
-export type Anotacion = { id: number; oficina: string; dispositivo: string; nombre: string; texto: string; tema: string; creada: number }
+/** `proyecto`: si es un avance, una decisión o una fecha de un proyecto en curso (al sumarla va a su bitácora). */
+export type Anotacion = { id: number; oficina: string; dispositivo: string; nombre: string; texto: string; tema: string; creada: number; proyecto: string }
 
 const anotacionDe = (f: Fila): Anotacion => ({
-  id: num(f.id), oficina: txt(f.oficina), dispositivo: txt(f.dispositivo), nombre: txt(f.nombre), texto: txt(f.texto), tema: txt(f.tema), creada: num(f.creada),
+  id: num(f.id), oficina: txt(f.oficina), dispositivo: txt(f.dispositivo), nombre: txt(f.nombre), texto: txt(f.texto), tema: txt(f.tema), creada: num(f.creada), proyecto: txt(f.proyecto),
 })
+const colsAfuera = 'id, oficina, dispositivo, nombre, texto, tema, creada, proyecto'
 
 export class DatosDeAfuera {
   constructor(private readonly db: SQLiteDB, private readonly reloj: () => number = () => Date.now() / 1000) {}
@@ -74,11 +77,13 @@ export class DatosDeAfuera {
       );
       CREATE INDEX IF NOT EXISTS memoria_de_afuera_oficina ON memoria_de_afuera(oficina, estado);
     `)
+    const cs = this.db.query('PRAGMA table_info(memoria_de_afuera)').map((f) => txt(f.name))
+    if (!cs.includes('proyecto')) this.db.exec("ALTER TABLE memoria_de_afuera ADD COLUMN proyecto TEXT NOT NULL DEFAULT ''")
   }
 
-  agregar(a: Omit<Anotacion, 'id' | 'creada'>): number {
-    this.db.run('INSERT INTO memoria_de_afuera(oficina,dispositivo,nombre,texto,tema,creada) VALUES(?,?,?,?,?,?)',
-      [a.oficina, a.dispositivo, a.nombre, a.texto, a.tema, this.ahora()])
+  agregar(a: Omit<Anotacion, 'id' | 'creada' | 'proyecto'> & { proyecto?: string }): number {
+    this.db.run('INSERT INTO memoria_de_afuera(oficina,dispositivo,nombre,texto,tema,creada,proyecto) VALUES(?,?,?,?,?,?,?)',
+      [a.oficina, a.dispositivo, a.nombre, a.texto, a.tema, this.ahora(), a.proyecto ?? ''])
     return num(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
   }
 
@@ -88,13 +93,15 @@ export class DatosDeAfuera {
   }
 
   pendientes(oficina: string): Anotacion[] {
-    return this.db.query("SELECT id, oficina, dispositivo, nombre, texto, tema, creada FROM memoria_de_afuera WHERE oficina=? AND estado='pendiente' ORDER BY creada DESC, id DESC", [oficina]).map(anotacionDe)
+    return this.db.query(`SELECT ${colsAfuera} FROM memoria_de_afuera WHERE oficina=? AND estado='pendiente' ORDER BY creada DESC, id DESC`, [oficina]).map(anotacionDe)
   }
 
   pendiente(oficina: string, id: number): Anotacion | undefined {
-    const f = this.db.query("SELECT id, oficina, dispositivo, nombre, texto, tema, creada FROM memoria_de_afuera WHERE oficina=? AND id=? AND estado='pendiente'", [oficina, id])[0]
+    const f = this.db.query(`SELECT ${colsAfuera} FROM memoria_de_afuera WHERE oficina=? AND id=? AND estado='pendiente'`, [oficina, id])[0]
     return f ? anotacionDe(f) : undefined
   }
+
+  sinProyecto(id: number) { this.db.run("UPDATE memoria_de_afuera SET proyecto='' WHERE id=?", [id]) }
 
   resolver(id: number, estado: 'sumada' | 'descartada') {
     this.db.run('UPDATE memoria_de_afuera SET estado=?, resuelta=? WHERE id=?', [estado, this.ahora(), id])
@@ -173,21 +180,42 @@ export class MemoriaExterna {
     if (!carpeta) return MCPResultados.error('La oficina no está abierta.')
     if (this.datos.delDia(quien.id) >= LimitesDeAfuera.porDia) return MCPResultados.error(`Ya anotaste ${LimitesDeAfuera.porDia} cosas hoy desde esta compu. Probá mañana.`)
     if (this.datos.pendientes(carpeta).length >= LimitesDeAfuera.maxPendientes) return MCPResultados.error('Hay muchas anotaciones esperando que la persona las revise. Probá más tarde.')
-    this.datos.agregar({ oficina: carpeta, dispositivo: quien.id, nombre: quien.nombre, texto, tema })
+    // lo de un proyecto en curso va a su bitácora (docs/plan-proyectos.md, etapa 6): el que nombra, o uno que el texto nombre claro
+    const g = proyectosDe(this.s)
+    const dicho = typeof a.proyecto === 'string' && a.proyecto.trim() !== '' ? a.proyecto.trim() : undefined
+    const proyecto = g ? destinoDe(texto, dicho, proyectosCortos(g, carpeta, Infinity)) : ''
+    this.datos.agregar({ oficina: carpeta, dispositivo: quien.id, nombre: quien.nombre, texto, tema, proyecto })
     this.s.log.info(`memoria-externa: anotación de ${quien.id} (${largo(texto)} caracteres)`)
-    return MCPResultados.ok('Anotado. Queda esperando que la persona lo revise; cuando lo apruebe, entra a la memoria de la oficina.')
+    const pt = proyecto ? g?.leer(carpeta, proyecto)?.titulo : undefined
+    return MCPResultados.ok(pt ? `Anotado para el proyecto «${pt}». Queda esperando que la persona lo revise; cuando lo apruebe, entra a su bitácora.` : 'Anotado. Queda esperando que la persona lo revise; cuando lo apruebe, entra a la memoria de la oficina.')
   }
 
   // MARK: bandeja
 
   pendientesJSON(carpeta: string): Obj[] {
-    return this.datos.pendientes(carpeta).map((x) => ({ id: x.id, texto: x.texto, tema: x.tema, dispositivo: x.nombre, creada: x.creada }))
+    const g = proyectosDe(this.s)
+    const act = new Map((g ? proyectosCortos(g, carpeta, Infinity) : []).map((p) => [p.slug, p.titulo]))
+    return this.datos.pendientes(carpeta).map((x) => ({ id: x.id, texto: x.texto, tema: x.tema, dispositivo: x.nombre, creada: x.creada,
+      ...(x.proyecto && act.has(x.proyecto) ? { proyecto: x.proyecto, proyectoTitulo: act.get(x.proyecto) } : {}) }))
   }
 
   /** Suma una anotación a la memoria: al tema (`tema` del cuerpo, o el que sugirió quien anotó) o, sin tema, al diario. */
-  sumar(carpeta: string, id: number, temaPedido?: string, reindexar = true): Obj {
+  sumar(carpeta: string, id: number, temaPedido?: string, reindexar = true, memoria = false): Obj {
     const x = this.datos.pendiente(carpeta, id)
     if (!x) throw new ErrorAPI(404, 'Esa anotación ya no está pendiente.')
+    // de un proyecto en curso: a su bitácora (si se cerró o se borró, a la memoria, avisando)
+    let aviso = ''
+    const g = proyectosDe(this.s)
+    if (!memoria && x.proyecto && g) {
+      const pr = g.leer(carpeta, x.proyecto)
+      if (pr && activos.includes(pr.estado)) {
+        try { g.anotar(carpeta, pr.slug, x.texto, `${x.nombre || 'Compu'} (de afuera)`) } catch (e) { throw new ErrorAPI(409, e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.') }
+        this.datos.resolver(id, 'sumada')
+        return { ok: true, proyecto: pr.slug, titulo: pr.titulo }
+      }
+      aviso = pr ? `«${pr.titulo}» ya está ${pr.estado}: fue a la memoria.` : 'Ese proyecto ya no existe: fue a la memoria.'
+    }
+    if (x.proyecto) this.datos.sinProyecto(id)
     let oficina
     try { oficina = OficinaStore.leer(carpeta) } catch { throw new ErrorAPI(500, 'No pude leer la oficina.') }
     if ((oficina.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
@@ -203,7 +231,7 @@ export class MemoriaExterna {
     }
     this.datos.resolver(id, 'sumada')
     if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
-    return { ok: true, ...destino }
+    return { ok: true, ...destino, ...(aviso ? { aviso } : {}) }
   }
 
   descartar(carpeta: string, id: number): Obj {
@@ -213,12 +241,12 @@ export class MemoriaExterna {
   }
 
   /** Suma o descarta varias de una vez (las de un tema, o todas). Sigue aunque alguna falle; reindexa una sola vez. */
-  lote(carpeta: string, accion: 'sumar' | 'descartar', ids: number[]): Obj {
+  lote(carpeta: string, accion: 'sumar' | 'descartar', ids: number[], aLaMemoria: number[] = []): Obj {
     let hechas = 0
     const errores: string[] = []
     for (const id of ids) {
       try {
-        if (accion === 'sumar') this.sumar(carpeta, id, undefined, false)
+        if (accion === 'sumar') this.sumar(carpeta, id, undefined, false, aLaMemoria.includes(id))
         else this.descartar(carpeta, id)
         hechas++
       } catch (e) {
@@ -241,7 +269,8 @@ export class MemoriaExterna {
       if (!esObjeto(b) || (b.accion !== 'sumar' && b.accion !== 'descartar')) throw new ErrorAPI(400, '«accion» tiene que ser «sumar» o «descartar».')
       const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is number => Number.isInteger(x) && (x as number) > 0) : []
       if (ids.length === 0 || ids.length > LimitesDeAfuera.maxPendientes) throw new ErrorAPI(400, `Mandá entre 1 y ${LimitesDeAfuera.maxPendientes} anotaciones en «ids».`)
-      return [200, this.lote(carpeta, b.accion, [...new Set(ids)])]
+      const mem = Array.isArray(b.memoria) ? b.memoria.filter((x): x is number => Number.isInteger(x)) : []
+      return [200, this.lote(carpeta, b.accion, [...new Set(ids)], mem)]
     }
     const id = Number(p[2])
     if (p.length !== 4 || !Number.isInteger(id) || id <= 0) return no404
@@ -250,7 +279,7 @@ export class MemoriaExterna {
     if (body && body.length > 0) { try { b = JSON.parse(body.toString('utf8')) } catch { throw new ErrorAPI(400, 'JSON no válido.') } }
     if (p[3] === 'sumar') {
       const tema = esObjeto(b) && typeof b.tema === 'string' ? b.tema : undefined
-      return [200, this.sumar(carpeta, id, tema)]
+      return [200, this.sumar(carpeta, id, tema, true, esObjeto(b) && b.memoria === true)]
     }
     if (p[3] === 'descartar') return [200, this.descartar(carpeta, id)]
     return no404
@@ -286,12 +315,13 @@ export class HerramientasDeAfuera implements MCPHerramientas {
       },
       {
         name: 'anotar',
-        description: 'Deja algo para la memoria de la oficina: un hecho, una decisión o un dato que conviene recordar, en una o dos oraciones. No entra enseguida: la persona lo revisa antes.',
+        description: 'Deja algo para la memoria de la oficina: un hecho, una decisión o un dato que conviene recordar, en una o dos oraciones. Si es un avance, una decisión o una fecha de un proyecto de la oficina, nombralo en «proyecto»: va a su bitácora. No entra enseguida: la persona lo revisa antes.',
         inputSchema: {
           type: 'object',
           properties: {
             texto: { type: 'string', description: `qué hay que recordar (hasta ${LimitesDeAfuera.maxTexto} caracteres)` },
             tema: { type: 'string', description: 'a qué tema va, en pocas palabras (opcional; si ya existe en el índice, usá ese)' },
+            proyecto: { type: 'string', description: 'el proyecto de la oficina del que es un avance, una decisión o una fecha (opcional)' },
           },
           required: ['texto'],
         },

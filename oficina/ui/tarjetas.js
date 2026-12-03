@@ -227,7 +227,69 @@ App.Tarjetas = (function () {
     return el;
   }
 
-  function de(t, op) { return t.tipo === 'pregunta' ? pregunta(t, op) : t.tipo === 'flujo' ? flujo(t, op) : delegacion(t, op); }
+  /* ---- proyectos (charla-proyectos.ts): el agente se dio cuenta de que la charla es de un proyecto, o de que es uno nuevo.
+     Lo que trae para anotar y los hitos se pueden sacar tocándolos; «Sumar»/«Crear» y «No es de ahí». ---- */
+  function proyecto(t, op) {
+    op = op || {};
+    var de = nombre(t.agente), crear = t.modo === 'crear', soloHitos = t.modo === 'hitos', abierta = t.estado === 'propuesta';
+    var nuevo = t.nuevo || {}, titulo = crear ? (nuevo.titulo || t.nombre) : (t.proyectoTitulo || t.nombre);
+    var cab = soloHitos ? (op.enBandeja ? de + ' propone hitos para «' + titulo + '»' : abierta ? '¿Sumamos estos hitos a «' + titulo + '»?'
+        : t.estado === 'hecha' ? 'Hitos sumados a «' + titulo + '»' : 'No se sumaron los hitos')
+      : op.enBandeja ? (crear ? de + ' propone un proyecto' : de + ' propone sumar una charla a «' + titulo + '»')
+      : abierta ? (crear ? '¿Lo armamos como proyecto?' : 'Esto parece de «' + titulo + '»')
+      : t.estado === 'hecha' ? (crear ? 'Se armó el proyecto «' + titulo + '»' : 'Sumada a «' + titulo + '»')
+      : t.caduca ? 'Ese proyecto ya no está' : crear ? 'No se armó como proyecto' : 'No era de «' + titulo + '»';
+    var estado = abierta ? 'te_espera' : t.estado === 'hecha' ? 'listo' : 'descartada';
+    var cuerpo = [];
+    if (crear) {
+      /* el nombre se cambia tocándolo (sin un botón más en la tarjeta) */
+      cuerpo.push(abierta ? h('button.tj-tit.tj-renombrar', { type: 'button', title: 'Tocá para cambiarle el nombre', onclick: function () {
+        App.preguntar('Nombre del proyecto', '', titulo).then(function (v) {
+          if (!v || !v.trim()) return;
+          t.nuevo = Object.assign({}, nuevo, { titulo: v.trim() }); t.nombre = v.trim();
+          /* la misma tarjeta puede estar en la charla y en Bandeja a la vez */
+          document.querySelectorAll('[data-tj-proyecto="' + t.id + '"]').forEach(function (viejo) { viejo.replaceWith(proyecto(t, op)); });
+        });
+      } }, titulo, App.icono('lapiz')) : h('div.tj-tit', titulo));
+      if (nuevo.objetivo) cuerpo.push(h('div', nuevo.objetivo));
+      if (abierta) cuerpo.push(h('div.tj-nota', 'Lo llevaría ' + (nuevo.responsable === 'persona' ? 'vos' : nombre(nuevo.responsable)) + '.'));
+    }
+    if (t.por_que && abierta) cuerpo.push(h('div.tj-nota', t.por_que));
+    /* lo que se anotaría: cada cosa se saca o se vuelve a poner con un toque */
+    var fuera = { notas: {}, hitos: {} };
+    function items(clave, lista, texto) {
+      if (!lista || !lista.length) return null;
+      return h('div.tj-items', lista.map(function (x, i) {
+        var b = h('button.tj-item', { type: 'button', disabled: !abierta, 'aria-pressed': 'true', title: abierta ? 'Tocá para sacarlo' : null, onclick: function () {
+          fuera[clave][i] = !fuera[clave][i];
+          b.classList.toggle('fuera', !!fuera[clave][i]); b.setAttribute('aria-pressed', fuera[clave][i] ? 'false' : 'true');
+        } }, App.icono(clave === 'hitos' ? 'bandera' : 'lapiz'), h('span', texto(x)));
+        return b;
+      }));
+    }
+    var notas = items('notas', t.notas, function (x) { return x; });
+    var hitos = items('hitos', t.hitos, function (x) { return 'Hito: ' + x.texto + (x.fecha ? ' (' + x.fecha.split('-').reverse().join('/') + ')' : ''); });
+    /* resuelta, lo anotado ya está en el proyecto: no se repite acá */
+    if ((notas || hitos) && abierta) cuerpo.push(h('div.tj-nota', crear ? 'Con esto:' : 'Se anota:'), notas, hitos);
+    else if (!crear && !soloHitos && abierta) cuerpo.push(h('div.tj-nota', 'La charla queda vinculada al proyecto.'));
+    function quedan(clave, lista) { return (lista || []).map(function (_, i) { return i; }).filter(function (i) { return !fuera[clave][i]; }); }
+    var bs = [];
+    if (op.enBandeja) bs.push(enlaceCharla(t));
+    if (abierta) {
+      bs.push(boton(crear || soloHitos ? 'No hace falta' : 'No es de ahí', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }));
+      bs.push(boton(crear ? 'Crear proyecto' : soloHitos ? 'Sumar hitos' : 'Sumar', 'primario', function () {
+        var extra = { notas: quedan('notas', t.notas), hitos: quedan('hitos', t.hitos) };
+        if (crear) extra.nuevo = { titulo: t.nuevo && t.nuevo.titulo || titulo };
+        return decidir(t, crear ? 'crear' : 'sumar', undefined, op.alCambiar, extra);
+      }));
+    }
+    if (t.estado === 'hecha' && t.proyecto) bs.push(boton('Ver el proyecto', '', function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(t.proyecto)); }));
+    var el = caja('proy' + (abierta || t.estado === 'hecha' ? '' : '.apagada'), 'bandera', cab, estado, cuerpo, bs);
+    el.setAttribute('data-tj-proyecto', String(t.id));
+    return el;
+  }
+
+  function de(t, op) { return t.tipo === 'pregunta' ? pregunta(t, op) : t.tipo === 'flujo' ? flujo(t, op) : t.tipo === 'proyecto' ? proyecto(t, op) : delegacion(t, op); }
 
   /* ---- cambios en la oficina que propuso la secretaría (docs/plan-secretaria-creadora.md) ----
      Son tarjetas del Creador: hasta 3 y sin nada en borrador se ven enteras (datos clave y la cita); si son más o a alguna le
@@ -375,12 +437,12 @@ App.Tarjetas = (function () {
 
   /* ¿la tarjeta (como la arma la charla: {t}, {a} o {c}) espera algo de la persona? Mientras espere,
      cuenta en el botón con número junto al campo de la charla (agente.js) */
-  var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 } };
+  var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 }, proyecto: { propuesta: 1 } };
   function esperaTuya(x) {
     if (x.ap) return x.ap.some(function (t) { return t.estado === 'pendiente'; });
     if (x.c) return x.c.some(function (t) { return PENDIENTE[t.estado]; });
     if (x.a) return x.a.estado === 'pendiente';
-    if (x.t) return !!(ESPERA_T[x.t.tipo === 'pregunta' || x.t.tipo === 'flujo' ? x.t.tipo : 'delegacion'] || {})[x.t.estado];
+    if (x.t) return !!(ESPERA_T[ESPERA_T[x.t.tipo] ? x.t.tipo : 'delegacion'] || {})[x.t.estado];
     return false;
   }
   /* una línea para nombrarla (el resumen fijo y la marca en el historial) */
@@ -392,6 +454,7 @@ App.Tarjetas = (function () {
       return r ? r.titulo + (vivas.length > 1 ? ' y ' + (vivas.length - 1) + ' más' : '') : 'Propuesta';
     }
     if (x.a) return x.a.resumen || 'Propuesta';
+    if (x.t.tipo === 'proyecto') return x.t.modo === 'crear' ? 'Proyecto nuevo: ' + (x.t.nombre || '') : 'Sumar a «' + (x.t.proyectoTitulo || x.t.nombre) + '»';
     return x.t.tipo === 'pregunta' ? x.t.texto : x.t.nombre || x.t.flujoNombre || 'Propuesta';
   }
   /* cuántas propuestas cuenta (un grupo de cambios de la oficina cuenta cada uno) */
@@ -414,13 +477,14 @@ App.Tarjetas = (function () {
     var filas = lista.map(function (x) {
       var vivo = x.estado === 'pendiente';
       return h('div.tj-ap' + (vivo ? '' : '.' + x.estado),
-        h('div.tj-ap-txt', h('span', x.hecho), h('span.tj-nota', x.tema ? x.tema : 'Sin tema: al diario del día')),
+        h('div.tj-ap-txt', h('span', x.hecho), h('span.tj-nota', x.proyecto ? 'Para el proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.tema ? x.tema : 'Sin tema: al diario del día')),
         vivo ? h('button.btn.fantasma.icono.chico', { type: 'button', title: 'No recordar esto', onclick: function () { return post('/api/aprendizajes/' + x.id + '/descartar'); } }, App.icono('cerrar'))
-          : h('span.tj-nota', x.estado === 'sumada' ? 'En la memoria' : 'Descartado'));
+          : h('span.tj-nota', x.estado === 'sumada' ? (x.proyecto ? 'En el proyecto' : 'En la memoria') : 'Descartado'));
     });
     var bs = pend.length ? [boton('No hace falta', 'fantasma', function () { return lote('descartar'); }),
-      boton(pend.length === 1 ? 'Sumar a la memoria' : 'Sumar las ' + pend.length, 'primario', function () { return lote('sumar'); })] : [];
-    var cuerpo = [pend.length ? h('div.tj-nota', 'De esta charla, para que toda la oficina lo sepa. Nada entra hasta que lo sumás.') : null].concat(filas);
+      boton(pend.length === 1 ? (pend[0].proyecto ? 'Sumar al proyecto' : 'Sumar a la memoria') : 'Sumar las ' + pend.length, 'primario', function () { return lote('sumar'); })] : [];
+    var cuerpo = [pend.length ? h('div.tj-nota', pend.some(function (x) { return x.proyecto; }) ? 'De esta charla: lo de un proyecto va a su bitácora; lo demás, a la memoria. Nada entra hasta que lo sumás.'
+      : 'De esta charla, para que toda la oficina lo sepa. Nada entra hasta que lo sumás.') : null].concat(filas);
     return caja('ap' + (pend.length ? '' : '.apagada'), 'libro', 'Para recordar', pend.length ? 'te_espera' : 'listo', cuerpo, bs);
   }
 
@@ -432,6 +496,6 @@ App.Tarjetas = (function () {
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, de: de, cambios: cambios, aprendizajes: aprendizajes,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, proyecto: proyecto, de: de, cambios: cambios, aprendizajes: aprendizajes,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

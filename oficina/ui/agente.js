@@ -127,6 +127,10 @@
     return [
       '-',
       App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sesiones[a.id]); }) } : null,
+      App.Proyectos ? { texto: 'Sumar a un proyecto…', icono: 'bandera', accion: antes(function () {
+        var m = (chats[a.id] || []).filter(function (x) { return x.r === 'u'; })[0];
+        App.Proyectos.sumarCharla(a, sesiones[a.id], m ? m.t : '');
+      }) } : null,
       App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sesiones[a.id]); }) } : null,
       '-',
       { texto: compu && esFicha(lado) ? 'Cerrar su ficha' : 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () {

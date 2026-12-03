@@ -10,6 +10,8 @@ import { aprendizajesDe } from '../../src/aprendizajes-charla.js'
 import { mcpDe } from '../../src/consultas.js'
 import { HerramientasMCPAgente, MemoriaSecretariaAgente } from '../../src/permisos.js'
 import { diaLocal } from '../../src/memoria-estructura.js'
+import { OficinaStore } from '../../src/oficina.js'
+import { proyectosDe } from '../../src/proyectos.js'
 import { secretariaDe } from '../../src/secretaria.js'
 import {
   ErrorSec, carpetaSecretaria, idOficina, memoriaSecretariaDe, parsearRuta, rangoSemana, semanaDe, sumarDias,
@@ -555,6 +557,25 @@ describe('API', () => {
     mem.sugerir(carpeta, 'ficha', 'mama', 'x')
     expect((await llamar(b, 'POST', raiz + '/sugerencia/descartar', { ruta: 'fichas/mama.md' })).status).toBe(200)
     expect(mem.sugerencias(carpeta)).toEqual([])
+  })
+
+  test('compartir lo de un proyecto en curso va a su bitácora (etapa 6 de proyectos)', async () => {
+    const { b, carpeta, mem } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Mudanza del local' })
+    mem.guardarTema(carpeta, { tema: 'Mudanza del local', estado: 'abierto', proximo: 'firmar el contrato', nota: 'el dueño acepta' })
+    mem.sugerir(carpeta, 'tema', 'mudanza-del-local', 'Le sirve a todos')
+    const sg = (await llamar(b, 'GET', raiz + '/sugerencias')).obj.sugerencias
+    expect(sg[0]).toMatchObject({ proyecto: 'mudanza-del-local', proyectoTitulo: 'Mudanza del local' })
+    const r = await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'mudanza-del-local' })
+    expect(r.obj).toEqual({ proyecto: 'mudanza-del-local', titulo: 'Mudanza del local' })
+    expect(g.leer(carpeta, 'mudanza-del-local')!.bitacora.at(-1)).toMatchObject({ origen: 'Secretaría (compartido)', texto: expect.stringContaining('firmar el contrato') })
+    expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'mudanza-del-local.md'))).toBe(false)
+    expect(mem.sugerencias(carpeta)).toEqual([])
+    // cerrado o inexistente: no se anota (la persona lo comparte con la memoria)
+    g.cambiar(carpeta, OficinaStore.leer(carpeta), 'mudanza-del-local', { estado: 'terminado' })
+    expect((await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'mudanza-del-local' })).status).toBe(409)
+    expect((await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'otro' })).status).toBe(404)
   })
 
   test('borrar toda la memoria; cerrar la secretaría no la borra; borrar la oficina sí', async () => {
