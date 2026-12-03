@@ -145,6 +145,7 @@ export function consignaOrden(p: {
     '   - Si lo leído muestra que un tema se resolvió o se descartó, cambiale el estado y dejá una nota con la fecha de lo que pasó.',
     '   - Si cambió la fecha o el próximo paso, actualizalos.',
     '   - Si un asunto con principio y final (un turno, un trámite, un pedido) aparece en dos días o más y no tiene tema, ni abierto ni cerrado, creálo con su estado según lo último que se sabe.',
+    '   - Un tema abierto o esperando que claramente no tiene nada pendiente (no hay nada que hacer, esperar ni una fecha por venir: era solo para recordar) pasalo a resuelto con una nota «sin nada pendiente: pasó a la ficha» y guardá lo que sirva en la ficha de la persona o cosa. Si dudás, dejalo como está.',
     '   - No borres temas ni cambies uno si lo leído no lo muestra. Si no hay nada que mover, no toques nada.',
     '5. Fichas. Si lo leído trae un dato estable de una persona o cosa que su ficha no tiene (o que cambió), agregalo con memoria_ficha (con «reemplaza» si cambió).',
     'En memoria_tema y memoria_ficha, el origen es «Orden · <de dónde salió>», por ejemplo «Orden · semana 2026-W40» o «Orden · 2026-11-25».',

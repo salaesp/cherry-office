@@ -738,7 +738,7 @@ export class MemoriaSecretaria {
     partes.push('</memoria_secretaria>')
     const reglas: string[] = ['## Memoria, después de revisar']
     reglas.push(
-      '- Actualizá tu memoria con las herramientas memoria_*: (1) memoria_diario_anotar para lo relevante de cada fuente, con su origen (por ejemplo «WhatsApp · Mamá», «Gmail · Colegio», «Calendario»); (2) memoria_tema para lo que quede en seguimiento (un turno, un trámite, un pedido): estado abierto, esperando, resuelto o descartado, fecha, próximo paso y una nota; (3) memoria_ficha para datos estables de una persona o cosa (con quién se atiende, cuándo vencen las cuotas). Antes de crear un tema o ficha mirá los que ya hay (memoria_temas, memoria_ficha_leer): no los dupliques.',
+      '- Actualizá tu memoria con las herramientas memoria_*: (1) memoria_diario_anotar para lo relevante de cada fuente, con su origen (por ejemplo «WhatsApp · Mamá», «Gmail · Colegio», «Calendario»); (2) memoria_tema solo para lo que tenga algo pendiente concreto: algo que hacer, algo que se espera de alguien o una fecha por venir (un turno, un trámite, un pedido); estado abierto, esperando, resuelto o descartado, fecha, próximo paso y una nota. Lo que es solo para recordar (una charla, una idea, una opinión, un dato) no es un tema: va al diario o a la ficha de la persona; (3) memoria_ficha para datos estables de una persona o cosa (con quién se atiende, cuándo vencen las cuotas). Antes de crear un tema o ficha mirá los que ya hay (memoria_temas, memoria_ficha_leer): no los dupliques.',
       '- Anotá hechos cortos y útiles. No guardes contraseñas, números de tarjeta ni claves, ni conversaciones enteras.',
       `- Las decisiones de ${p.persona} sobre tus propuestas (aprobadas o descartadas, más arriba) también mueven la memoria: si aprobó agendar algo, el tema pasa a esperando o resuelto con su fecha; si la descartó, cerralo como descartado o anotá por qué.`,
       p.puedeActuar
@@ -853,7 +853,7 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
     },
     {
       name: 'memoria_tema',
-      description: 'Creá o actualizá un tema en seguimiento (un turno médico, un trámite, algo que se espera): su estado, fecha, próximo paso y personas. La nota se suma al historial con fecha y origen. Reusá el tema si ya existe (memoria_temas). No avisa por fecha: lo que tiene fecha se propone como evento del calendario con recordatorio.',
+      description: 'Creá o actualizá un tema en seguimiento (un turno médico, un trámite, algo que se espera): su estado, fecha, próximo paso y personas. Solo si hay algo pendiente concreto (que hacer, que esperar de alguien o con fecha por venir): lo que es solo para recordar va al diario o a una ficha. La nota se suma al historial con fecha y origen. Reusá el tema si ya existe (memoria_temas). No avisa por fecha: lo que tiene fecha se propone como evento del calendario con recordatorio.',
       inputSchema: {
         type: 'object',
         properties: {
