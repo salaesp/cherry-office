@@ -147,7 +147,7 @@ La app sigue viva con la ventana cerrada (el Dock o la bandeja la vuelven a abri
 
 ## Flujos
 
-Las definiciones viven en `oficina.json` (`flujos`, `FlujoDef` en `backend/src/modelo-flujos.ts`) y las corridas en `hq.db`. Rutas en `FlujosRouter` (`backend/src/flujos.ts`; la lista de rutas está en su cabecera); editor en `oficina/ui/flujos.js` (`#/trabajo/flujos/editar/<id>` o `nuevo`). Sin oficina abierta, 409.
+Las definiciones viven en `oficina.json` (`flujos`, `FlujoDef` en `backend/src/modelo-flujos.ts`) y las corridas en `hq.db`. Rutas en `FlujosRouter` (`backend/src/flujos.ts`; la lista de rutas está en su cabecera); ficha en `oficina/ui/flujos.js` (`#/trabajo/flujos/ver/<id>`: pasos y corridas) y editor (`#/trabajo/flujos/editar/<id>` o `nuevo`). Las tareas también tienen ficha y formulario como páginas: `#/trabajo/tareas/<id>`, `#/trabajo/tareas/<id>/editar` y `#/trabajo/tareas/nueva` (`oficina/ui/agente.js`). Sin oficina abierta, 409.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|

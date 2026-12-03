@@ -245,7 +245,7 @@ App.Trabajo = (function () {
     return App.fila({ marca: 'flujo', tono: 'info', titulo: f.nombre, clase: 'trab-flujo',
       sub: n + (n === 1 ? ' paso' : ' pasos') + (abiertas ? ' · ' + plural(abiertas, 'en marcha', 'en marcha') : '') + (f.eventoInfo ? ' · ' + f.eventoInfo.texto : ''),
       title: f.nombre + (f.descripcion ? ' · ' + f.descripcion : ''),
-      alTocar: function () { App.Flujos.editor(f.id); },
+      alTocar: function () { App.Flujos.ficha(f.id); },
       estado: activo ? null : App.estado('en_pausa'),
       principal: activo && !compacta ? h('button.btn.chico.solo-ancho', { onclick: function () { App.Flujos.nueva(f.id); } }, App.icono('enviar'), 'Correr') : null,
       mas: accionesFlujo(f, compacta), notaMas: f.descripcion || null });
@@ -386,7 +386,7 @@ App.Trabajo = (function () {
     var t = it.t, ag = App.agente(t.agente);
     var abrir = function (ev) {
       if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
-      var ver = ag ? [{ texto: 'Abrir la tarea', icono: 'reloj', accion: function () { App.Agente.verTarea(t.id, recargar); } }, '-'] : [];
+      var ver = ag ? [{ texto: 'Abrir la tarea', icono: 'reloj', accion: function () { App.Agente.verTarea(t.id); } }, '-'] : [];
       App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(ver, App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     };
     return App.caja([App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · ' + (ag ? ag.nombre : App.humano.quien(t.agente)),
