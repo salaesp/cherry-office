@@ -9,13 +9,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   function pedido(metodo, ruta, cuerpo) {
     var op = { method: metodo, headers: {} };
     if (cuerpo !== undefined) { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(cuerpo); }
-    return fetch(ruta, op).then(function (r) {
+    return fetch(ruta, op).catch(function (e) {
+      var err = new Error(claro(e && e.message)); err.red = true; throw err;   // sin conexión: dicho en criollo
+    }).then(function (r) {
       return r.text().then(function (t) {
         var d = null;
         try { d = t ? JSON.parse(t) : {}; } catch (e) { d = null; }
         if (!r.ok) {
-          var err = new Error((d && d.error) || ('Error ' + r.status));
-          err.status = r.status; err.datos = d;
+          var crudo = (d && d.error) || ('Error ' + r.status);
+          var err = new Error(claro(crudo));   // los errores técnicos, dichos en criollo (claro, más abajo)
+          err.status = r.status; err.datos = d; err.crudo = crudo;
           throw err;
         }
         return d || {};
@@ -211,12 +214,30 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   /* ---------------- avisos ---------------- */
   var tostadas = null;
   /* `accion` (opcional): {texto, fn} — un botón en la tostada, p. ej. «Deshacer» */
+  /* los errores técnicos del servidor o de la red, dichos en criollo (los que ya están en criollo pasan igual) */
+  function claro(texto) {
+    var t = String(texto || '');
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(t)) return 'No hay conexión con la oficina. Fijate que esté abierta y probá de nuevo.';
+    if (/^(pedido inválido|JSON no válido\.?|método no permitido)$/i.test(t) || /^«[^»]+» tiene que /.test(t)) return 'No se pudo hacer: algo no cuadró en el pedido. Probá de nuevo; si sigue, recargá la página.';
+    if (/^pedido demasiado grande$/i.test(t)) return 'Es demasiado grande para mandarlo de una vez.';
+    if (/^origen no permitido$/i.test(t)) return 'La oficina no acepta pedidos desde esta dirección.';
+    if (/^error interno$|^Error 5\d\d$/i.test(t)) return 'Algo falló en la oficina. Probá de nuevo en un rato.';
+    if (/^Error 4\d\d$/.test(t)) return 'No se pudo hacer. Probá de nuevo.';
+    return t;
+  }
   App.aviso = function (texto, error, accion) {
     if (!tostadas) { tostadas = h('div.tostadas'); document.body.appendChild(tostadas); }
+    if (error) texto = claro(texto);
+    var dura = error ? 6500 : accion ? 6000 : 3200;
+    /* el mismo aviso otra vez (dos pedidos que fallan juntos, un botón tocado dos veces): no se apila, se queda más */
+    var igual = !accion && Array.prototype.filter.call(tostadas.children, function (x) {
+      return x.textContent === texto && x.classList.contains('error') === !!error;
+    })[0];
+    if (igual) { clearTimeout(igual._fin); igual._fin = setTimeout(function () { igual.remove(); }, dura); return; }
     var t = h('div.tostada' + (error ? '.error' : ''), h('span', texto),
       accion ? h('button.tostada-accion', { onclick: function () { t.remove(); accion.fn(); } }, accion.texto) : null);
     tostadas.appendChild(t);
-    setTimeout(function () { t.remove(); }, error ? 6500 : accion ? 6000 : 3200);
+    t._fin = setTimeout(function () { t.remove(); }, dura);
   };
   /* ajustes que se guardan solos: «Guardado» con «Deshacer» */
   App.guardado = function (texto, deshacer) { App.aviso(texto || 'Guardado.', false, deshacer ? { texto: 'Deshacer', fn: deshacer } : null); };

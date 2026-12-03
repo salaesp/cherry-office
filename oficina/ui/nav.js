@@ -56,6 +56,26 @@ App.Nav = (function () {
     var sec = p[0] === 'reuniones' || p[0] === 'charlas' || SECCIONES.some(function (s) { return s.id === p[0]; }) ? p[0] : 'oficina';
     return { sec: sec, a: p[1] || null, b: p[2] || null, resto: p.slice(2).join('/') };
   }
+  /* la ruta válida más cercana a `r`, o null si `r` ya lleva a algo */
+  var SUBS = {
+    bandeja: ['hoy', 'parte', 'permisos', 'revisar'],
+    archivos: ['biblioteca', 'memoria', 'conocimiento', 'entregables', 'carpeta'],
+    trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'corridas'],
+    equipo: ['departamentos', 'contratar', 'creador', 'reuniones', 'nueva-reunion']
+  };
+  var SESION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function rutaCercana(r) {
+    var primero = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
+    if (primero && r.sec === 'oficina' && primero !== 'oficina') return '#/oficina';
+    var subs = SUBS[r.sec];
+    if (!subs || !r.a || subs.indexOf(r.a) >= 0) return null;
+    if (r.sec !== 'equipo') return '#/' + r.sec;
+    /* Equipo: un agente, su ficha (#/equipo/<id>/<pestaña>) o una charla guardada (#/equipo/<id>/<sesión>) */
+    if (!(App.E.oficina && App.agente(r.a))) return '#/equipo';
+    var base = '#/equipo/' + encodeURIComponent(r.a);
+    if (!r.b || App.Agente.PESTANAS.indexOf(r.b) >= 0 || SESION.test(r.b)) return null;
+    return r.b === 'ficha' ? base + '/perfil' : base;
+  }
   function empujar(ruta, reemplazar, estado) {
     if (location.hash === ruta) return;
     if (reemplazar) history.replaceState(estado || null, '', ruta); else history.pushState(estado || null, '', ruta);
@@ -277,6 +297,10 @@ App.Nav = (function () {
       if (r.sec === 'charlas') {
         empujar(r.a === 'nueva-reunion' ? '#/equipo/nueva-reunion' : r.a ? '#/equipo/' + encodeURIComponent(r.a) + (r.b ? '/' + r.b : '') : '#/equipo', true); r = leer();
       }
+      /* direcciones que no llevan a nada (escritas a mano, de una versión vieja, de un agente que ya no está): a la
+         pantalla válida más cercana, sin aviso */
+      var cerca = rutaCercana(r);
+      if (cerca) { empujar(cerca, true); r = leer(); }
       var enChat = m === 'agente' && App.Agente.pestana() === 'chat';
       if (r.sec === 'oficina') {
         ponerSeccion('oficina');
