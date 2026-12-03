@@ -334,12 +334,19 @@ Un proyecto activo (abierto o esperando) está **trabado** si tiene un hito venc
 - `GET|PATCH|DELETE /api/proyectos/<slug>`: PATCH con `titulo, objetivo, estado, responsable, participan, revision, palabras` (cada cambio deja su línea en la bitácora).
 - `GET /api/proyectos/<slug>/texto` → `{texto, ruta}`.
 - `POST /api/proyectos/<slug>/bitacora` `{texto}`.
-- `POST /api/proyectos/<slug>/hitos` `{texto, fecha?}` · `PATCH|DELETE /api/proyectos/<slug>/hitos/<i>` `{texto?, fecha?, hecho?}`.
-- `POST /api/proyectos/<slug>/vinculos` `{tipo, ref, titulo?}` · `DELETE /api/proyectos/<slug>/vinculos?tipo=&ref=`.
+- `POST /api/proyectos/<slug>/hitos` `{texto, fecha?}` (siempre agrega) · `PATCH /api/proyectos/<slug>/hitos/<i>` `{texto?, fecha?, hecho?, esperado?}` · `DELETE /api/proyectos/<slug>/hitos/<i>?esperado=`. `esperado`: el texto del hito que vio la interfaz; si se movió se busca por ese texto, y si ya no está → 409.
+- `POST /api/proyectos/<slug>/vinculos` `{tipo, ref, titulo?}` · `DELETE /api/proyectos/<slug>/vinculos?tipo=&ref=`. `ref` por tipo: charla `<sesión>:<agente>`, tema `<agente>/<slug>`, entrega el número, tarea/flujo/reunión su id (400 si no).
 
-**Herramientas MCP** (`ProyectosAgente.nombresMCP` en `permisos.ts`; todo agente, la secretaría incluida, menos el Creador): `proyectos(estado?)`, `proyecto_leer(proyecto)` y `proyecto(proyecto, nota?, estado?, hito?, hito_fecha?, hito_hecho?, origen?)`. Cualquiera suma una nota a la bitácora; el estado y los hitos los cambian el responsable y los que participan. Ninguna crea proyectos ni cambia el objetivo. Hasta 20 escrituras por corrida.
+**Buscar proyectos en lo que ya hay** (`proyectos-buscar.ts`): arma un resumen sin IA de los temas en seguimiento, la memoria, las tareas, los flujos y, de los últimos 120 días, las entregas, las reuniones y las charlas (más la memoria de la secretaría solo si se pide), cada cosa con una marca (`T3`, `C12`…), y corre una consulta aparte de fondo (se ve en «Trabajando ahora») que propone hasta 8 proyectos con sus fuentes. El resultado queda en hq.db (`proy_busquedas`) hasta revisarlo; lo descartado se recuerda por título (`proy_descartados`) y no se vuelve a proponer.
+- `GET /api/proyectos/buscar` → `{estado: nada|corriendo|listo|error, creada?, cuentas?, error?, candidatos?: [{indice, titulo, objetivo, estado, responsable, participan, hitos, porQue, parecido?, parecidoSlug?, fuentes: [{marca, tipo, ref, titulo, linea}]}]}`. `parecido`: un proyecto que ya existe con nombre parecido.
+- `GET /api/proyectos/buscar/material?secretaria=1` → `{cuentas, caracteres, hay, secretaria, persona}` (qué se va a mirar).
+- `POST /api/proyectos/buscar` `{secretaria?}` → el estado (`corriendo`). 400 si no hay nada guardado; 409 si ya está buscando.
+- `POST /api/proyectos/buscar/aplicar` `{crear: [candidato editado, fuentes: [marcas]], sumar?: [{proyecto, titulo?, fuentes, porQue?}], descartar: [títulos]}` → `{creados, sumados, fallas}`. Crea con las fuentes vinculadas y una nota en la bitácora; `sumar` vincula las fuentes a un proyecto que ya existe. 409 si no hay búsqueda lista.
+- `DELETE /api/proyectos/buscar` → descarta todos los candidatos.
 
-**En la charla:** las instrucciones llevan la sección «Proyectos de la oficina» con los activos (hasta 15, primero los del agente) dentro de `<proyecto parte="activos">` (`charla-proyectos.ts`).
+**Herramientas MCP** (`ProyectosAgente.nombresMCP` en `permisos.ts`; todo agente, la secretaría incluida, menos el Creador): `proyectos(estado?)`, `proyecto_leer(proyecto)` y `proyecto(proyecto, nota?, estado?, hito?, hito_fecha?, hito_hecho?, origen?)`. `proyecto` escribe solo en los proyectos que el agente lleva o en los que participa, y pide el identificador o el título exacto (con un nombre parecido contesta «¿es X?» sin escribir). El estado puede pasar a abierto, esperando o pausado; terminar o descartar lo decide la persona. Un hito se actualiza si el texto es igual; si no, se agrega. Ninguna herramienta crea proyectos ni cambia el objetivo. Hasta 20 escrituras por corrida.
+
+**En la charla:** las instrucciones llevan la sección «Proyectos de la oficina» con los activos en una línea corta cada uno (identificador, título, próximo hito, trabado; hasta 15, primero los del agente) dentro de `<proyecto parte="activos">` (`charla-proyectos.ts`).
 
 ## Biblioteca
 

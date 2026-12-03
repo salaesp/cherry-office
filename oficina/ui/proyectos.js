@@ -18,7 +18,7 @@ App.Proyectos = (function () {
   var pedido = 0;
   var plegado = { bitacora: true, vinculos: true };
   /* lo que suman otras etapas: acciones de la cabecera de la lista y del proyecto (buscar, revisión…) */
-  var extras = { lista: [], vacio: [], proyecto: [], cuerpo: [] };
+  var extras = { lista: [], vacio: [], proyecto: [], cuerpo: [], arriba: [] };
 
   var ESTADOS = { abierto: 'En curso', esperando: 'Esperando', pausado: 'En pausa', terminado: 'Terminado', descartado: 'Descartado' };
   var REVISION = { no: 'Sin revisión', semanal: 'Cada semana', quincenal: 'Cada 15 días', mensual: 'Cada mes' };
@@ -86,6 +86,7 @@ App.Proyectos = (function () {
     var cuerpo = h('div.cuerpo-panel.proy-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
     var ps = datos.proyectos || [];
     App.add(App.vaciar(der), cabecera(!ps.length), scroller);
+    extras.arriba.forEach(function (f) { var n = f(); if (n) App.add(cuerpo, n); });
     if (!ps.length) {
       var botones = extras.vacio.map(function (f) { return f(); }).filter(Boolean);
       botones.push(h('button.btn' + (botones.length ? '' : '.primario'), { onclick: function () { editar(null); } }, App.icono('mas'), 'Nuevo proyecto'));
@@ -339,8 +340,8 @@ App.Proyectos = (function () {
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },
-    /* para que otros módulos sumen acciones: 'lista' (⋯ de la lista), 'vacio' (botón del vacío), 'proyecto' (⋯ del
-       proyecto, recibe el proyecto) y 'cuerpo' (la acción principal del proyecto) */
+    /* para que otros módulos sumen acciones: 'lista' (⋯ de la lista), 'vacio' (botón del vacío), 'arriba' (un aviso
+       arriba de la lista), 'proyecto' (⋯ del proyecto, recibe el proyecto) y 'cuerpo' (la acción principal del proyecto) */
     sumar: function (donde, f) { extras[donde].push(f); },
     actual: function () { return actual; }, quien: quien, fechaCorta: fechaCorta, ESTADOS: ESTADOS
   };
