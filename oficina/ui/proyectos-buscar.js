@@ -69,7 +69,7 @@ App.ProyectosBuscar = (function () {
   function revisar() {
     if (!est || est.estado !== 'listo') { revisarAlLlegar = true; traer(); return; }
     var cs = (est.candidatos || []).map(function (c) {
-      return { titulo: c.titulo, objetivo: c.objetivo, estado: c.estado, responsable: c.responsable, participan: (c.participan || []).slice(), hitos: (c.hitos || []).slice(),
+      return { indice: c.indice, titulo: c.titulo, objetivo: c.objetivo, estado: c.estado, responsable: c.responsable, participan: (c.participan || []).slice(), hitos: (c.hitos || []).slice(),
         fuentes: (c.fuentes || []).slice(), porQue: c.porQue, parecido: c.parecido, parecidoSlug: c.parecidoSlug,
         /* lo que se hace con él: crear, sumar (al proyecto parecido que ya existe) o nada (se descarta) */
         accion: c.parecidoSlug ? 'sumar' : 'crear', abierto: !!c.parecidoSlug };
@@ -160,13 +160,14 @@ App.ProyectosBuscar = (function () {
       var fuera = cs.filter(function (c) { return c.accion === 'nada'; }).map(function (c) { return c.titulo; });
       crear.disabled = true;
       api().post('/api/proyectos/buscar/aplicar', {
-        crear: elegidos.map(function (c) { return { titulo: c.titulo, objetivo: c.objetivo, estado: c.estado, responsable: c.responsable, participan: c.participan, hitos: c.hitos, porQue: c.porQue, fuentes: c.fuentes.map(function (f) { return f.marca; }) }; }),
-        sumar: sumar.map(function (c) { return { proyecto: c.parecidoSlug, titulo: c.titulo, porQue: c.porQue, fuentes: c.fuentes.map(function (f) { return f.marca; }) }; }),
+        crear: elegidos.map(function (c) { return { indice: c.indice, titulo: c.titulo, objetivo: c.objetivo, estado: c.estado, responsable: c.responsable, participan: c.participan, hitos: c.hitos, porQue: c.porQue, fuentes: c.fuentes.map(function (f) { return f.marca; }) }; }),
+        sumar: sumar.map(function (c) { return { indice: c.indice, proyecto: c.parecidoSlug, titulo: c.titulo, porQue: c.porQue, fuentes: c.fuentes.map(function (f) { return f.marca; }) }; }),
         descartar: fuera
       }).then(function (r) {
         crear.disabled = false;
-        if (r.fallas && r.fallas.length) { App.aviso('No pude crear: ' + r.fallas.join(' · '), true); }
-        else { hj.cerrar(); est = { estado: 'nada' }; }
+        hj.cerrar();
+        if (r.fallas && r.fallas.length) { App.aviso('No pude con: ' + r.fallas.join(' · ') + '. Quedó para revisar.', true); est = null; traer(); }
+        else est = { estado: 'nada' };
         var dicho = [];
         if (r.creados && r.creados.length) dicho.push(r.creados.length === 1 ? 'creé 1 proyecto' : 'creé ' + r.creados.length + ' proyectos');
         if (r.sumados && r.sumados.length) dicho.push(r.sumados.length === 1 ? 'sumé a 1 que ya tenías' : 'sumé a ' + r.sumados.length + ' que ya tenías');
@@ -189,7 +190,8 @@ App.ProyectosBuscar = (function () {
     }
     return null;
   }
-  function puedeBuscar() { return !est || est.estado === 'nada' || est.estado === 'error'; }
+  /* con error, el aviso de arriba ya trae «Probar de nuevo»: no se repite el botón */
+  function puedeBuscar() { return !est || est.estado === 'nada'; }
 
   function instalar() {
     if (!App.Proyectos) return;
@@ -198,7 +200,7 @@ App.ProyectosBuscar = (function () {
       return puedeBuscar() ? h('button.btn.primario', { onclick: empezar }, App.icono('buscar'), 'Buscar en lo que ya tengo') : null;
     });
     App.Proyectos.sumar('lista', function () {
-      return puedeBuscar() ? { texto: 'Buscar proyectos en lo que ya hay', icono: 'buscar', accion: empezar } : null;
+      return puedeBuscar() ? { texto: 'Buscar proyectos nuevos', icono: 'buscar', accion: empezar } : null;
     });
   }
   instalar();

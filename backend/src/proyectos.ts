@@ -329,11 +329,18 @@ export class Proyectos {
       ?? (aproximado ? ps.map((p) => ({ p, x: similitud(p.titulo, q) })).filter((y) => y.x >= 0.5).sort((a, b) => b.x - a.x)[0]?.p.slug : undefined)
   }
 
-  /** El proyecto más parecido a un título entre los que existen (similitud ≥ `umbral`). */
-  parecido(carpeta: string, titulo: string, umbral = 0.6): Proyecto | undefined {
+  /** El proyecto más parecido a un título (y su objetivo, si viene) entre los que existen: por similitud del título
+   *  (≥ `umbral`) o porque comparten al menos dos palabras clave con su título o sus palabras. */
+  parecido(carpeta: string, titulo: string, umbral = 0.6, objetivo = ''): Proyecto | undefined {
+    const mias = new Set(palabrasClave(`${titulo} ${objetivo}`).map((w) => plegar(w)))
     let mejor: { p: Proyecto; s: number } | undefined
     for (const p of this.todos(carpeta)) {
-      const s = similitud(p.titulo, titulo)
+      let s = similitud(p.titulo, titulo)
+      if (s < umbral && mias.size >= 2) {
+        const suyas = new Set([...p.palabras, ...palabrasClave(p.titulo)].map((w) => plegar(w)))
+        const comunes = [...mias].filter((w) => suyas.has(w)).length
+        if (comunes >= 2) s = umbral + comunes / 100
+      }
       if (s >= umbral && (!mejor || s > mejor.s)) mejor = { p, s }
     }
     return mejor?.p
@@ -568,7 +575,7 @@ const str = (descripcion: string) => ({ type: 'string', description: descripcion
 const opc = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 
 export class HerramientasProyectos implements MCPHerramientas {
-  constructor(private readonly g: Proyectos, private readonly s: Servicios, private readonly token: string, private readonly oficina: Oficina, private readonly carpeta: string, private readonly agente: AgenteDef) {}
+  constructor(private readonly g: Proyectos, private readonly s: Servicios, private readonly token: string, private readonly oficina: Oficina, private readonly carpeta: string, private readonly agente: AgenteDef, private readonly sid = '') {}
 
   readonly definiciones: Obj[] = [
     {
@@ -634,9 +641,15 @@ export class HerramientasProyectos implements MCPHerramientas {
     if (nombre === 'proyecto_leer') {
       return MCPResultados.ok(bloqueProyecto(`proyecto ${slug}`, `${armarProyecto(p)}\nResponsable: ${nombreDe(o, p.responsable)}${p.participan.length ? ` · Participan: ${p.participan.map((x) => nombreDe(o, x)).join(', ')}` : ''}`))
     }
-    // proyecto: anotar (solo quien lo lleva o participa; terminar y descartar, nunca)
-    if (!Proyectos.participa(p, this.agente.id)) {
-      return MCPResultados.error(`No participás en «${p.titulo}»: lo llevan ${[p.responsable, ...p.participan].map((x) => nombreDe(o, x)).join(', ')}. Si lo que se habló le sirve, contáselo a la persona.`)
+    // proyecto: anotar. Quien lo lleva o participa: nota, estado e hitos. Una charla vinculada a él: solo notas. El resto,
+    // proponer_proyecto (la persona aprueba). Terminar y descartar, nunca.
+    const participa = Proyectos.participa(p, this.agente.id)
+    const vinculada = this.sid !== '' && p.vinculos.some((v) => v.tipo === 'charla' && v.ref === `${this.sid}:${this.agente.id}`)
+    if (!participa && !vinculada) {
+      return MCPResultados.error(`No participás en «${p.titulo}» y esta charla no está vinculada a él: lo llevan ${[p.responsable, ...p.participan].map((x) => nombreDe(o, x)).join(', ')}. Si lo que se habló es de ahí, proponelo con proponer_proyecto (la persona lo aprueba).`)
+    }
+    if (!participa && (a.estado !== undefined || (typeof a.hito === 'string' && a.hito.trim() !== ''))) {
+      return MCPResultados.error(`El estado y los hitos de «${p.titulo}» los cambian quienes lo llevan. Desde esta charla anotá la novedad como nota, o proponé el hito con proponer_proyecto.`)
     }
     const origen = opc(a.origen) ?? this.agente.nombre
     const nota = unaLinea(opc(a.nota) ?? '')
@@ -667,7 +680,7 @@ export function herramientasProyectos(s: Servicios, token: string, identidad: Id
   try { o = OficinaStore.leer(identidad.oficina) } catch { return undefined }
   const ag = o.agentes.find((a) => a.id === identidad.agente)
   if (!ag) return undefined
-  return new HerramientasProyectos(g, s, token, o, identidad.oficina, ag)
+  return new HerramientasProyectos(g, s, token, o, identidad.oficina, ag, identidad.sid)
 }
 
 export const proyectosDe = (s: Servicios) => s.huecos.proyectos as Proyectos | undefined

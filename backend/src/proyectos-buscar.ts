@@ -16,7 +16,7 @@ import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { diaLocal, listarTemas } from './memoria-estructura.js'
 import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
-import { PERSONA, nombreDe, proyectosDe, proyectosRouterDe, type Hito, type Proyectos, type Vinculo } from './proyectos.js'
+import { PERSONA, nombreDe, proyectosDe, proyectosRouterDe, refValida, type Hito, type Proyectos, type Vinculo } from './proyectos.js'
 import type { Resp } from './router.js'
 import { memoriaSecretariaDe } from './secretaria-memoria.js'
 import { seguimientoDe } from './seguimiento.js'
@@ -24,6 +24,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type SQLiteDB } from './sqlite.js'
 import { CajaCosto } from './stream.js'
 import { largo, plegar, prefijo } from './validar.js'
+import { similitud } from './texto-comun.js'
 
 export const LimitesBuscar = {
   /** Cuánto para atrás se miran charlas, entregas y reuniones (días). */
@@ -55,19 +56,41 @@ const fechaDe = (ms: number) => diaLocal(new Date(ms))
 
 // MARK: - el material (sin IA)
 
+const cacheMaterial = new Map<string, { ms: number; m: Material }>()
+/** El material, con unos segundos de cache (la hoja lo pide al abrir, al prender la secretaría y al buscar). */
+export function materialDe(s: Servicios, act: OficinaActiva, op: { secretaria?: boolean } = {}): Material {
+  // la huella: si entró un mensaje o una entrega, o cambió la oficina, se arma de nuevo
+  let huella = ''
+  try { huella = s.store.db.query('SELECT (SELECT MAX(id) FROM mensajes) AS m, (SELECT MAX(id) FROM entregas) AS e').map((f) => `${num(f.m)}.${num(f.e)}`)[0] ?? '' } catch {}
+  const k = `${act.carpeta}\u001f${op.secretaria ? 1 : 0}\u001f${huella}\u001f${(act.oficina.tareas ?? []).length}.${(act.oficina.flujos ?? []).length}`
+  const x = cacheMaterial.get(k)
+  if (x && Date.now() - x.ms < 20_000) return x.m
+  if (cacheMaterial.size > 20) cacheMaterial.clear()
+  const m = armarMaterial(s, act, op)
+  cacheMaterial.set(k, { ms: Date.now(), m })
+  return m
+}
+
 export function armarMaterial(s: Servicios, act: OficinaActiva, op: { secretaria?: boolean; hoy?: Date } = {}): Material {
   const o = act.oficina, c = act.carpeta
   const hoy = op.hoy ?? new Date()
   const desde = hoy.getTime() / 1000 - L.dias * 86400
   const grupos: Grupo[] = []
   const nombre = (id: string) => o.agentes.find((a) => a.id === id)?.nombre ?? id
+  // lo que produce la secretaría (sus entregas, que traen texto de WhatsApp o del mail, y las charlas con quien la atiende)
+  // entra solo si la persona lo prende, igual que su memoria
+  const agSecretaria = typeof o.secretaria?.agente === 'string' ? o.secretaria.agente : ''
+  const deSecretaria = (agente: string, origen = '') => !op.secretaria && ((agSecretaria !== '' && agente === agSecretaria) || origen === 'secretaria' || origen === 'importacion')
 
   // temas en seguimiento de cada agente
   const temas: Item[] = []
   const seg = seguimientoDe(s)
   if (seg) {
     for (const a of o.agentes) {
-      for (const t of seg.temas(c, a.id, 'todos', hoy)) {
+      if (deSecretaria(a.id)) continue
+      let ts: ReturnType<typeof seg.temas> = []
+      try { ts = seg.temas(c, a.id, 'todos', hoy) } catch {}
+      for (const t of ts) {
         if (temas.length >= L.maxTemas) break
         const partes = [`${t.titulo}`, t.estado, nombre(a.id)]
         if (t.fecha) partes.push(`para ${t.fecha}`)
@@ -88,7 +111,7 @@ export function armarMaterial(s: Servicios, act: OficinaActiva, op: { secretaria
   grupos.push({ clave: 'memoria', titulo: 'Temas de la memoria de la oficina', items: memoria })
 
   // tareas programadas y flujos
-  const tareas: Item[] = (o.tareas ?? []).filter((t) => !t.id.includes(':')).map((t, i) => ({
+  const tareas: Item[] = (o.tareas ?? []).filter((t) => !t.id.includes(':') && !deSecretaria(t.agente)).map((t, i) => ({
     marca: `K${i + 1}`, linea: una(`${t.nombre} · ${nombre(t.agente)} · ${t.activa ? (t.fecha ? `una vez, ${t.fecha}` : 'repetida') : 'pausada'} · ${t.consigna}`),
     vinculo: { tipo: 'tarea', ref: t.id, titulo: t.nombre },
   }))
@@ -103,7 +126,7 @@ export function armarMaterial(s: Servicios, act: OficinaActiva, op: { secretaria
   const entregas: Item[] = []
   try {
     for (const e of s.entregas.lista(c, { limite: L.maxEntregas * 2 })) {
-      if (e.creada < desde || entregas.length >= L.maxEntregas) continue
+      if (e.creada < desde || entregas.length >= L.maxEntregas || deSecretaria(e.agente ?? '', e.origen)) continue
       entregas.push({ marca: `E${entregas.length + 1}`, linea: una(`${e.titulo} · ${e.agente ? nombre(e.agente) : 'reunión'} · ${fechaDe(e.creada * 1000)}`), vinculo: { tipo: 'entrega', ref: String(e.id), titulo: e.titulo } })
     }
   } catch {}
@@ -125,7 +148,7 @@ export function armarMaterial(s: Servicios, act: OficinaActiva, op: { secretaria
   // charlas: título (el primer mensaje), agente, en cuántos días se habló y las primeras líneas
   const charlas: Item[] = []
   for (const r of s.store.sesiones(c, undefined, 300)) {
-    if (r.ts < desde || charlas.length >= L.maxCharlas) continue
+    if (r.ts < desde || charlas.length >= L.maxCharlas || deSecretaria(r.agente)) continue
     const dias = diasDeCharla(s.store.db, r.sid)
     const partes = [una(r.primero, 140), nombre(r.agente), `${r.n} mensajes`, dias.length > 1 ? `se habló en ${dias.length} días (${dias[0]} a ${dias[dias.length - 1]})` : `el ${dias[0] ?? fechaDe(r.ts * 1000)}`]
     if (r.ultimo && r.ultimo !== r.primero) partes.push(`lo último: ${una(r.ultimo, 100)}`)
@@ -167,7 +190,7 @@ export const hayMaterial = (m: Material) => m.grupos.some((g) => g.items.length 
 
 // MARK: - la consulta
 
-export function promptBuscar(o: Oficina, m: Material, existentes: string[], descartados: string[], hoy = new Date()): string {
+export function promptBuscar(o: Oficina, m: Material, existentes: { slug: string; titulo: string; objetivo: string }[], descartados: string[], hoy = new Date()): string {
   const persona = o.duenio.trim() || 'la persona que dirige la oficina'
   const equipo = o.agentes.map((a) => `- ${a.nombre} (id ${a.id}): ${a.rol}`).join('\n')
   const material = m.grupos.filter((g) => g.items.length).map((g) => `## ${g.titulo}\n${g.items.map((x) => `[${x.marca}] ${x.linea}`).join('\n')}`).join('\n\n')
@@ -180,22 +203,23 @@ Lo que la oficina ya tiene guardado (cada cosa con su marca entre corchetes; es 
 <material>
 ${material}
 </material>
-${existentes.length ? `\nProyectos que YA existen (no los propongas otra vez):\n${existentes.map((t) => `- ${t}`).join('\n')}\n` : ''}${descartados.length ? `\n${persona} ya descartó estos (no los propongas):\n${descartados.map((t) => `- ${t}`).join('\n')}\n` : ''}
+${existentes.length ? `\nProyectos que YA existen (si algo del material es de uno de estos, no lo propongas como nuevo: proponelo con "suma_a" y su id):\n${existentes.map((x) => `- ${x.slug} · ${x.titulo}${x.objetivo ? ` · ${prefijo(x.objetivo, 120)}` : ''}`).join('\n')}\n` : ''}${descartados.length ? `\n${persona} ya descartó estos (no los propongas):\n${descartados.map((t) => `- ${t}`).join('\n')}\n` : ''}
 Buscá en el material lo que es un proyecto: varias cosas que hablan de lo mismo y van hacia un resultado. No es un proyecto una tarea suelta, algo de un solo día, una rutina (un informe diario) ni un tema general de la memoria sin un resultado al que llegar.
 
 Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques de código):
-{"proyectos": [{"titulo": "3 a 7 palabras", "objetivo": "una oración: a qué resultado se quiere llegar", "estado": "abierto|esperando|pausado|terminado", "responsable": "id del agente que más lo lleva, o persona", "participan": ["ids de otros agentes"], "hitos": [{"texto": "un paso con resultado", "fecha": "AAAA-MM-DD o vacío"}], "fuentes": ["T3", "C12"], "por_que": "una línea: qué cosas del material hablan de esto"}]}
+{"proyectos": [{"suma_a": "id de un proyecto que ya existe, o vacío si es nuevo", "titulo": "3 a 7 palabras", "objetivo": "una oración: a qué resultado se quiere llegar", "estado": "abierto|esperando|pausado", "responsable": "id del agente que más lo lleva, o persona", "participan": ["ids de otros agentes"], "hitos": [{"texto": "un paso con resultado", "fecha": "AAAA-MM-DD o vacío"}], "fuentes": ["T3", "C12"], "por_que": "una línea: qué cosas del material hablan de esto"}]}
 Reglas:
 - Hasta ${L.maxCandidatos} proyectos, los más claros primero. Si no hay ninguno claro, lista vacía: es mejor no proponer que inventar.
 - "fuentes": las marcas del material de donde sale (al menos dos, salvo que un tema en seguimiento ya sea claramente un proyecto). Solo marcas que existen.
-- "estado": pausado si todo lo que lo nombra está quieto hace más de dos meses; terminado si el material dice que se terminó; esperando si espera algo de otro.
+- "estado": pausado si todo lo que lo nombra está quieto hace más de dos meses; esperando si espera algo de otro. Lo que ya se terminó no lo propongas.
+- "suma_a": si el material habla de un proyecto que ya existe (aunque con otras palabras), su id; así se le suman esas fuentes.
 - "hitos": solo los que el material nombra (con su fecha si la dice); no inventes fechas. Pueden ser cero.
 - "responsable" y "participan": ids exactos del equipo; persona si lo lleva ${persona}.`
 }
 
 const reMarca = /^[TMKFERCS]\d{1,3}$/
 
-export function parsearCandidatos(t: string, o: Oficina, m: Material): Candidato[] | undefined {
+export function parsearCandidatos(t: string, o: Oficina, m: Material, existentes: { slug: string; titulo: string }[] = [], descartados: string[] = []): Candidato[] | undefined {
   const a = t.indexOf('{'), b = t.lastIndexOf('}')
   if (a < 0 || b <= a) return undefined
   let x: unknown
@@ -209,18 +233,25 @@ export function parsearCandidatos(t: string, o: Oficina, m: Material): Candidato
     if (!esObjeto(p)) continue
     const titulo = una(String(p.titulo ?? ''), 80)
     if (titulo === '' || out.some((y) => plegar(y.titulo) === plegar(titulo))) continue
+    // lo descartado no vuelve, aunque el modelo lo repita (mismo título o muy parecido)
+    const junto = (x: string) => plegar(x).replace(/[^\p{L}\p{N}]+/gu, '')
+    if (descartados.some((d) => junto(d) === junto(titulo) || similitud(d, titulo) >= 0.8)) continue
+    const sumaA = typeof p.suma_a === 'string' ? p.suma_a.trim() : ''
+    const suma = sumaA ? existentes.find((x) => x.slug === sumaA) : undefined
+    const igual = existentes.find((x) => plegar(x.titulo) === plegar(titulo))
     const responsable = quien(p.responsable)
     const hitos: Hito[] = (Array.isArray(p.hitos) ? p.hitos : []).filter(esObjeto).map((h) => ({
       hecho: false, fecha: typeof h.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.fecha.trim()) ? h.fecha.trim() : '', texto: una(String(h.texto ?? ''), 200),
     })).filter((h) => h.texto !== '').slice(0, 10)
     out.push({
       titulo, objetivo: una(String(p.objetivo ?? ''), 300),
-      estado: ['abierto', 'esperando', 'pausado', 'terminado'].includes(String(p.estado)) ? String(p.estado) : 'abierto',
+      estado: ['abierto', 'esperando', 'pausado'].includes(String(p.estado)) ? String(p.estado) : 'abierto',
       responsable,
       participan: (Array.isArray(p.participan) ? p.participan : []).map(quien).filter((y, i, l) => y !== PERSONA && y !== responsable && l.indexOf(y) === i).slice(0, 10),
       hitos,
       fuentes: (Array.isArray(p.fuentes) ? p.fuentes : []).map((y) => String(y).trim().replace(/^\[|\]$/g, '')).filter((y, i, l) => reMarca.test(y) && marcas.has(y) && l.indexOf(y) === i),
       porQue: una(String(p.por_que ?? ''), 300),
+      ...((suma ?? igual) ? { parecido: (suma ?? igual)!.titulo, parecidoSlug: (suma ?? igual)!.slug } : {}),
     })
   }
   return out
@@ -279,7 +310,7 @@ export class BuscarProyectos {
   empezar(act: OficinaActiva, op: { secretaria?: boolean }): Obj {
     const c = act.carpeta
     if (this.corriendo.has(c)) throw new ErrorAPI(409, 'Ya estoy buscando proyectos.')
-    const m = armarMaterial(this.s, act, op)
+    const m = materialDe(this.s, act, op)
     if (!hayMaterial(m)) throw new ErrorAPI(400, 'Todavía no hay nada guardado en la oficina para buscar proyectos.')
     const refs: Busqueda['refs'] = {}
     for (const g of m.grupos) for (const i of g.items) refs[i.marca] = { ...(i.vinculo ?? { tipo: 'tema' as const, ref: '', titulo: '' }), linea: i.linea }
@@ -287,16 +318,17 @@ export class BuscarProyectos {
     this.datos.guardar(c, b)
     this.corriendo.add(c)
     const avance = this.s.trabajos.empezar({ id: `proyectos-buscar:${c}`, tipo: 'oficina', titulo: 'Buscando proyectos en lo que ya hay', abrir: 'proyectos' })
-    const existentes = this.g.todos(c).map((p) => p.titulo)
-    const prompt = promptBuscar(act.oficina, m, existentes, this.datos.descartados(c))
+    const existentes = this.g.todos(c).map((p) => ({ slug: p.slug, titulo: p.titulo, objetivo: p.objetivo }))
+    const descartados = this.datos.descartados(c)
+    const prompt = promptBuscar(act.oficina, m, existentes, descartados)
     const caja = new CajaCosto()
     const t0 = Date.now()
     void (async () => {
       try {
         const t = await this.s.motor.sinAgente(prompt, { timeout: Number(this.s.env.HQ_PROYECTOS_TIMEOUT) || L.timeout, cwd: c, obs: caja.observador() })
-        const cs = parsearCandidatos(t, act.oficina, m)
+        const cs = parsearCandidatos(t, act.oficina, m, existentes, descartados)
         if (!cs) throw new Error('No pude leer la propuesta. Probá de nuevo.')
-        for (const x of cs) { const p = this.g.parecido(c, x.titulo); if (p) { x.parecido = p.titulo; x.parecidoSlug = p.slug } }
+        for (const x of cs) { if (x.parecidoSlug) continue; const p = this.g.parecido(c, x.titulo, 0.6, x.objetivo); if (p) { x.parecido = p.titulo; x.parecidoSlug = p.slug } }
         this.datos.guardar(c, { ...b, estado: 'listo', candidatos: cs })
         avance.terminar(cs.length ? (cs.length === 1 ? 'Encontré un proyecto para revisar' : `Encontré ${cs.length} proyectos para revisar`) : 'No encontré proyectos claros', 'proyectos')
         this.s.log.info(`proyectos-buscar candidatos=${cs.length} seg=${((Date.now() - t0) / 1000).toFixed(1)}`)
@@ -319,9 +351,13 @@ export class BuscarProyectos {
     const b = this.datos.leer(c)
     if (!b || b.estado !== 'listo') throw new ErrorAPI(409, 'No hay una búsqueda para revisar.')
     const creados: string[] = [], fallas: string[] = []
+    // los candidatos (por `indice`) que fallaron quedan en la búsqueda para reintentar; los demás salen
+    const quedan = new Set<number>()
+    const indice = (x: Obj) => (typeof x.indice === 'number' && Number.isInteger(x.indice) ? x.indice : -1)
+    const vinculoDe = (m: string) => { const v = b.refs[m]; return v && v.ref !== '' && refValida(v.tipo, v.ref) ? { tipo: v.tipo, ref: v.ref, titulo: v.titulo } : undefined }
     for (const x of p.crear) {
       const marcas = Array.isArray(x.fuentes) ? x.fuentes.map(String) : []
-      const vinculos = marcas.map((m) => b.refs[m]).filter((v) => v && v.ref !== '').map((v) => ({ tipo: v!.tipo, ref: v!.ref, titulo: v!.titulo }))
+      const vinculos = marcas.map(vinculoDe).filter((v): v is Vinculo => v !== undefined)
       const porQue = typeof x.porQue === 'string' && x.porQue.trim() ? ` ${x.porQue.trim()}` : ''
       try {
         const nuevo = this.g.crear(c, act.oficina, {
@@ -333,26 +369,30 @@ export class BuscarProyectos {
         creados.push(nuevo.slug)
       } catch (e) {
         fallas.push(`${String(x.titulo ?? '')}: ${e instanceof Error ? e.message : 'no se pudo crear'}`)
+        quedan.add(indice(x))
       }
     }
     const sumados: string[] = []
     for (const x of p.sumar ?? []) {
       const slug = typeof x.proyecto === 'string' ? this.g.buscar(c, x.proyecto, false) : undefined
-      if (!slug) { fallas.push(`${String(x.proyecto ?? '')}: no existe ese proyecto`); continue }
+      if (!slug) { fallas.push(`${String(x.proyecto ?? '')}: no existe ese proyecto`); quedan.add(indice(x)); continue }
       const marcas = Array.isArray(x.fuentes) ? x.fuentes.map(String) : []
       let n = 0
       for (const m of marcas) {
-        const v = b.refs[m]
-        if (!v || v.ref === '') continue
-        try { this.g.vincular(c, slug, { tipo: v.tipo, ref: v.ref, titulo: v.titulo }); n++ } catch {}
+        const v = vinculoDe(m)
+        if (!v) continue
+        const antes = this.g.requerir(c, slug).vinculos.length
+        try { if (this.g.vincular(c, slug, v).vinculos.length !== antes) n++ } catch {}
       }
       const porQue = typeof x.porQue === 'string' && x.porQue.trim() ? ` ${x.porQue.trim()}` : ''
-      this.g.anotar(c, slug, prefijo(`Se le sumó lo que ya había en la oficina (${n === 1 ? '1 cosa' : `${n} cosas`}).${porQue}`, 600), 'Buscar proyectos')
+      if (n > 0) this.g.anotar(c, slug, prefijo(`Se le sumó lo que ya había en la oficina (${n === 1 ? '1 cosa' : `${n} cosas`}).${porQue}`, 600), 'Buscar proyectos')
       if (typeof x.titulo === 'string' && x.titulo.trim()) this.datos.descartar(c, x.titulo.trim())   // no volver a proponerlo aparte
       sumados.push(slug)
     }
     for (const t of p.descartar) if (typeof t === 'string' && t.trim()) this.datos.descartar(c, t.trim())
-    if (fallas.length === 0) this.datos.borrar(c)
+    const resto = b.candidatos.filter((_, i) => quedan.has(i))
+    if (fallas.length === 0 || resto.length === 0) this.datos.borrar(c)
+    else this.datos.guardar(c, { ...b, candidatos: resto })
     return { creados, sumados, fallas }
   }
 
@@ -379,7 +419,7 @@ function rutas(s: Servicios, bp: BuscarProyectos) {
       return [405, { error: 'método no permitido' }]
     }
     if (partes[1] === 'material' && partes.length === 2 && method === 'GET') {
-      const m = armarMaterial(s, act, { secretaria: q.secretaria === '1' })
+      const m = materialDe(s, act, { secretaria: q.secretaria === '1' })
       return [200, { cuentas: m.cuentas, caracteres: m.caracteres, hay: hayMaterial(m), secretaria: memoriaSecretariaDe(s) !== undefined && act.oficina.secretaria !== undefined, persona: nombreDe(act.oficina, PERSONA) }]
     }
     if (partes[1] === 'aplicar' && partes.length === 2 && method === 'POST') {

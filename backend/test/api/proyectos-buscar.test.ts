@@ -69,7 +69,7 @@ describe('Buscar proyectos en lo que ya hay', () => {
     await f.post('/api/proyectos/buscar', {})
     expect(await esperarFin(f)).toMatchObject({ estado: 'listo', candidatos: [] })
     const p2 = f.sb.prompts.filter((x) => x.includes('Buscás proyectos en lo que la oficina ya tiene')).at(-1) ?? ''
-    expect(p2).toMatchObject(expect.stringContaining('Proyectos que YA existen (no los propongas otra vez):\n- Tienda web'))
+    expect(p2).toContain('\n- tienda-web · Tienda web · Vender por la web')
     expect(p2).toContain('ya descartó estos (no los propongas):\n- Otro')
     // descartar todo
     expect((await f.delete('/api/proyectos/buscar')).status).toBe(200)
