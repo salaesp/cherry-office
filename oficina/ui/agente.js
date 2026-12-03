@@ -33,6 +33,9 @@
   var chats = {};         // id -> [{r, t, e}]  (cache en memoria)
   var siguientes = {};    // id -> {n, op}: qué se puede hacer después de la última respuesta (n = mensajes de la charla en ese momento)
   var enCurso = {};       // id -> true mientras espera respuesta
+  var corriendo = {};     // id -> sesión (charla) de la respuesta en curso: lo en vivo se ve solo en esa charla
+  /* ¿la charla abierta del agente es la que está respondiendo? (si abriste otra, la respuesta sigue, pero no se mezcla) */
+  function corriendoAca(id) { return !!enCurso[id] && corriendo[id] === sesiones[id]; }
   var colas = {};         // id -> [{t, nombres, archivos, eleccion, sesion, guardar}]: mensajes que esperan a que el agente termine
   var pausadas = {};      // id -> true: la cola no sigue sola (lo anterior se cortó o falló) hasta que la persona diga «Seguir»
   var cancelando = {};    // id -> true entre «Detener» y que el agente pare
@@ -60,7 +63,7 @@
         if (!enCurso[id] || !r.activo || r.version === version) return;
         version = r.version;
         vivos[id] = r.pasos || [];
-        if (refrescarVivo && refrescarVivo.id === id && actual === id && pestana === 'chat') refrescarVivo.fn();
+        if (refrescarVivo && refrescarVivo.id === id && actual === id && pestana === 'chat' && corriendoAca(id)) refrescarVivo.fn();
       }).catch(function () {}).then(function () { if (enCurso[id]) setTimeout(paso, 700); });
     }
     setTimeout(paso, 300);
@@ -208,10 +211,10 @@
   var trayendo = {};
   function ponerAlDia(id) {
     var sid = sesiones[id];
-    if (!sid || !chats[id] || enCurso[id] || trayendo[id]) return;
+    if (!sid || !chats[id] || corriendoAca(id) || trayendo[id]) return;
     trayendo[id] = true;
     api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
-      if (sesiones[id] !== sid || enCurso[id] || igualA(chats[id], msgsDe(r))) return;
+      if (sesiones[id] !== sid || corriendoAca(id) || igualA(chats[id], msgsDe(r))) return;
       chats[id] = msgsDe(r); anotarSiguientes(id, r);
       var ult = chats[id][chats[id].length - 1];
       if (ult && !ult.e) delete pausadas[id];   // si el «error» era solo la conexión, la cola puede seguir
@@ -245,12 +248,12 @@
      pintada: la cola sigue andando aunque la persona cambie de pestaña o de agente. */
   function enviarMensaje(id, m) {
     if (!App.agente(id)) return;
-    ocupado(id, true);
+    ocupado(id, true); corriendo[id] = m.sesion;
     delete vivos[id]; delete cancelando[id]; delete pausadas[id];
     seguirVivo(id);
-    var antes = (chats[id] || []).length;
-    delete siguientes[id];
-    (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres });
+    var aca = function () { return sesiones[id] === m.sesion; };   // ¿sigue abierta la charla que mandó esto?
+    var antes = aca() ? (chats[id] || []).length : 0;
+    if (aca()) { delete siguientes[id]; (chats[id] = chats[id] || []).push({ r: 'u', t: m.t, adj: m.nombres }); }
     // la charla entra a la lista ya, no cuando responda: si te vas a otra antes, sigue ahí
     if (App.Nav && App.Nav.anotarCharla) { App.Nav.anotarCharla(id, m.sesion, m.t); if (actual === id) repintarLado('charlas'); }
     repintar(id);
@@ -259,8 +262,7 @@
     if (m.archivos.length) cuerpo.archivos = m.archivos;
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
-      (chats[id] = chats[id] || []).push({ r: 'a', t: r.reply || '(sin respuesta)', pasos: r.pasos });
-      if (sesiones[id] === m.sesion) anotarSiguientes(id, r);
+      if (aca()) { (chats[id] = chats[id] || []).push({ r: 'a', t: r.reply || '(sin respuesta)', pasos: r.pasos }); anotarSiguientes(id, r); }
       if (r.cancelado) pausadas[id] = true;   // lo cortó la persona: lo que sigue en la cola espera su OK
       if (r.contexto && sesiones[id] === m.sesion) App.ChipContexto.fijar(id, r.contexto);
       if (m.guardar) m.guardar(m.archivos);
@@ -271,13 +273,14 @@
         if (msgs[msgs.length - 1].e) pausadas[id] = true;
       }, function (e2) { e2.message = e.message + ' (' + e2.message + ')'; throw e2; })).catch(function (e) {
         pausadas[id] = true;                    // falló: no mandarle más cosas encima sin que la persona lo vea
-        (chats[id] = chats[id] || []).push({ r: 'a', t: 'No pude responder: ' + e.message, e: true });
+        if (aca()) (chats[id] = chats[id] || []).push({ r: 'a', t: 'No pude responder: ' + e.message, e: true });
       });
     }).then(function () { return cargarConsultas(id); }).then(function () {
-      delete vivos[id]; delete cancelando[id];
+      delete vivos[id]; delete cancelando[id]; delete corriendo[id];
       ocupado(id, false);
       if (m.alResponder) { try { m.alResponder(); } catch (e) {} }
       if (actual === id && pestana === 'chat') pintar();   // si no, el aviso llega por /api/actividad (banner y faro)
+      if (aca()) ponerAlDia(id);   // si fuiste a otra charla y volviste, lo de memoria puede haber quedado a medias
       if (App.Nav) App.Nav.refrescar();                    // la lista de charlas: título, último mensaje y orden
       seguirCola(id);
     });
@@ -1052,7 +1055,7 @@
         lista.appendChild(h('div.ayuda.mirando-corrida', h('span.giro'),
           (tAct.origen === 'chat' ? a.nombre + ' está respondiendo esta charla' : a.nombre + ' está trabajando en esto') + ': lo ves en vivo. Podés escribir cuando termine.'));
       }
-      if (enCurso[a.id] || mira) {
+      if (corriendoAca(a.id) || mira) {
         var vivoEl = lista.appendChild(App.ChatRico.burbujaVivo(vivos[a.id], a.nombre));
         /* lo que el agente pide permiso para hacer, justo debajo de lo que está haciendo (lo llena permisos.js) */
         if (sesiones[a.id]) {
@@ -1077,10 +1080,10 @@
       if (av) lista.appendChild(av);
       cuerpo.scrollTop = cuerpo.scrollHeight;
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
-      var ocup = !!enCurso[a.id];
-      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter · Mayús+Enter para otra línea)';
-      txt.placeholder = mira ? 'Esperá a que termine…' : ocup ? 'Dejalo en cola…' : invitacion;
-      parar.classList.toggle('oculto', !ocup);
+      var ocup = !!enCurso[a.id], otra = ocup && !corriendoAca(a.id);   // otra: está respondiendo en otra charla
+      if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : otra ? a.nombre + ' está respondiendo otra charla: esto sale cuando termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter · Mayús+Enter para otra línea)';
+      txt.placeholder = mira ? 'Esperá a que termine…' : otra ? a.nombre + ' está respondiendo otra charla: dejalo en cola…' : ocup ? 'Dejalo en cola…' : invitacion;
+      parar.classList.toggle('oculto', !ocup || otra);   // «Detener» solo en la charla que está respondiendo
       parar.disabled = !!cancelando[a.id];
       parar.title = cancelando[a.id] ? 'Deteniendo…' : 'Detener lo que está haciendo ' + a.nombre;
       var sinCharla = !!enCurso[a.id] || mira || !sesiones[a.id] || !msgs.some(function (m) { return m.r === 'u'; });
