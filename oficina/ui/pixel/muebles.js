@@ -1007,6 +1007,164 @@
     qS(S, .2, .32, .25, .3, '#4fb176');
   };
 
+  /* =================================== AMBIENTES ===================================
+     Lo que distingue la sala de cada departamento según su ambiente (oficina-pixel.js, paredAmbiente y salaDepto). */
+  /* vitrina con trofeos (comercial) */
+  M.huella.vitrina = { w: .9, d: .38 };
+  M.vitrina = (x, y, o) => {
+    o = op(o); const W = .9, D = .38, k = K(x, y, o.mira, W, D), mad = MAT.maderaOsc;
+    k.sombra(0, 0, W, D);
+    k.box(0, 0, W, D, 0, 4, mad);
+    k.box(0, 0, W, D, 4, 9, T('#e8f3f8', '#bfe3f2', '#9ccbe0', O), () => {
+      if (!k.vis('front')) return; const S = k.cara('front', 0, W, D, 4, 13);
+      lS(S, 0, .5, 1, .5, '#8fb8cc');
+      [[.18, .38, '#f2b84b'], [.5, .2, '#d5dae1'], [.8, .4, '#c98a4a'], [.3, .85, '#f2b84b'], [.68, .82, '#f2b84b']].forEach(([s, t, c]) => {
+        const p = S(s, t); N.rect(p[0] - 2, p[1] - 3, 5, 3, c); N.rect(p[0] - 1, p[1], 3, 1, sh(c, .7)); N.rect(p[0] - 2, p[1] + 1, 5, 1, '#5a3c26'); N.px(p[0] - 1, p[1] - 3, sh(c, 1.3)); });
+      N.alpha(.6, () => { lS(S, .1, .1, .25, .02, '#ffffff'); lS(S, .55, .58, .7, .5, '#ffffff'); });
+    });
+    k.box(0, 0, W, D, 13, .6, mad);
+    k.draw();
+  };
+  /* rack de servidores con luces que titilan (tecnología) */
+  M.huella.rack = { w: .5, d: .5 };
+  M.rack = (x, y, o) => {
+    o = op(o); const W = .5, D = .5, k = K(x, y, o.mira, W, D), t = o.t || 0, r = N.rng(R(x * 13 + y * 7));
+    k.sombra(0, 0, W, D);
+    k.box(0, 0, W, D, 0, 17, MAT.negro, () => {
+      if (!k.vis('front')) return; const S = k.cara('front', 0, W, D, 0, 17);
+      for (let i = 0; i < 7; i++) { const t0 = .06 + i * .13; qS(S, .08, .92, t0, t0 + .1, '#30323b'); lS(S, .08, t0 + .1, .92, t0 + .1, '#16171c');
+        for (let j = 0; j < 3; j++) { const on = (r() * 4 + (t >> 1) + i + j) % 4 < 2; pS(S, .65 + j * .09, t0 + .05, on ? ['#4fb176', '#4fb176', '#f2b84b'][j] : '#1f3a2a'); }
+        lS(S, .14, t0 + .05, .45, t0 + .05, '#4a4d58'); }
+    });
+    k.draw();
+  };
+  /* caballete con un lienzo (creativo) */
+  M.huella.caballete = { w: .55, d: .4 };
+  M.caballete = (x, y, o) => {
+    o = op(o); const c = o.color || '#e07a5f';
+    sombra(x + .05, y + .1, .45, .25, .12);
+    const P = (u, v, z) => N.up(N.iso(x + u, y + v), z);
+    N.L(P(.1, .3, 0), P(.27, .2, 16), '#7e4f2f'); N.L(P(.45, .3, 0), P(.27, .2, 16), '#7e4f2f'); N.L(P(.27, .05, 0), P(.27, .2, 15), '#653d23');
+    N.L(P(.08, .28, 5), P(.47, .28, 5), '#7e4f2f');
+    const q = [P(.03, .27, 6), P(.52, .27, 6), P(.52, .27, 14.5), P(.03, .27, 14.5)]; N.poly(q, '#fbf7ef');
+    N.L(q[0], q[1], O); N.L(q[1], q[2], O); N.L(q[2], q[3], O); N.L(q[3], q[0], O);
+    const S = (s, tt) => P(.03 + .49 * s, .27, 14.5 - 8.5 * tt);
+    qS(S, .1, .55, .15, .6, sh(c, 1.1)); qS(S, .45, .9, .4, .85, '#4a80c6'); N.disc(...S(.7, .28), 2, '#f2b84b'); lS(S, .1, .8, .6, .7, '#4fb176');
+  };
+  /* caja fuerte (finanzas) */
+  M.huella.cajaFuerte = { w: .45, d: .45 };
+  M.cajaFuerte = (x, y, o) => {
+    o = op(o); const W = .45, D = .45, k = K(x, y, o.mira, W, D), c = T('#6b7280', '#4b5260', '#3b414d', O, '#8a92a0');
+    k.sombra(0, 0, W, D);
+    k.box(0, 0, W, D, 0, 8, c, () => {
+      if (!k.vis('front')) return; const S = k.cara('front', 0, W, D, 0, 8);
+      qS(S, .1, .9, .1, .9, '#555c69'); lS(S, .1, .1, .9, .1, '#2f343c'); lS(S, .1, .1, .1, .9, '#2f343c');
+      const p = S(.45, .48); N.disc(p[0], p[1], 3, '#d5dae1'); N.disc(p[0], p[1], 1, '#2f343c'); N.rect(p[0] + 5, p[1] - 1, 1, 4, '#e9c46a');
+    });
+    k.draw();
+  };
+  /* cajas de cartón apiladas (operaciones) */
+  M.huella.cajas = { w: .7, d: .5 };
+  M.cajas = (x, y, o) => {
+    const c = T('#d9b07a', '#c49560', '#a87b4a', O, '#ecc995');
+    sombra(x, y, .7, .5, .15);
+    const caja = (u, v, w, d, z, h) => { N.box(x + u, y + v, w, d, z, h, c); const a = N.up(N.iso(x + u + w / 2, y + v + d), z + h * .5); N.rect(a[0] - 3, a[1] - 1, 6, 2, '#efe2c4'); N.L(N.up(N.iso(x + u + w / 2, y + v), z + h), N.up(N.iso(x + u + w / 2, y + v + d), z + h), '#a87b4a'); };
+    caja(0, 0, .38, .45, 0, 5); caja(.38, .05, .3, .4, 0, 4.2); caja(.04, .04, .32, .38, 5, 4.2);
+  };
+  /* auriculares sobre el escritorio (atención) */
+  M.auriculares = (x, y, o) => {
+    const p = N.up(N.iso(x, y), (o && o.z) || 7.6);
+    N.rect(p[0] - 3, p[1] - 4, 7, 1, '#2a2c34'); N.px(p[0] - 4, p[1] - 3, '#2a2c34'); N.px(p[0] + 4, p[1] - 3, '#2a2c34');
+    N.rect(p[0] - 5, p[1] - 2, 3, 3, '#3a3d48'); N.rect(p[0] + 3, p[1] - 2, 3, 3, '#3a3d48'); N.px(p[0] - 4, p[1] - 1, '#e2574c'); N.px(p[0] + 4, p[1] - 1, '#e2574c');
+  };
+
+  /* ---- pared ---- */
+  /* tablero con un modo: 'ventas' (barras que suben y la meta), 'numeros' (planilla), 'dispersion' (puntos y tendencia), 'kanban' */
+  M.pared.tablero = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || 1.4, h = o.h || 9, modo = o.modo || 'ventas';
+    const S = placa(orient, u0, wall, w, z0, h, T('#e4e8ee', '#c3c9d1', '#a8afb9', O));
+    qS(S, .03, .97, .06, .94, '#ffffff');
+    if (modo === 'ventas') {
+      lS(S, .1, .15, .1, .85, '#5d626e'); lS(S, .1, .85, .9, .85, '#5d626e');
+      [.2, .32, .42, .55, .7].forEach((hh, i) => qS(S, .16 + i * .15, .25 + i * .15, .85 - hh, .85, i === 4 ? '#4fb176' : '#7fb6e6'));
+      for (let s = .12; s < .9; s += .06) pS(S, s, .2, '#e2574c');
+      qS(S, .78, .9, .1, .17, '#e2574c');
+    } else if (modo === 'numeros') {
+      for (let i = 0; i < 5; i++) { const t = .16 + i * .15; lS(S, .08, t + .07, .92, t + .07, '#d0d5dc');
+        lS(S, .1, t, .32, t, '#5d626e'); lS(S, .45, t, .6, t, '#5d626e'); lS(S, .72, t, .9, t, i === 4 ? '#4fb176' : i === 2 ? '#e2574c' : '#5d626e'); }
+      lS(S, .4, .1, .4, .9, '#d0d5dc'); lS(S, .68, .1, .68, .9, '#d0d5dc');
+    } else if (modo === 'dispersion') {
+      lS(S, .1, .12, .1, .88, '#5d626e'); lS(S, .1, .88, .92, .88, '#5d626e');
+      const r = N.rng(7); for (let i = 0; i < 14; i++) { const s = .15 + r() * .72, t = .82 - (s - .15) * .8 + (r() - .5) * .25; const p = S(s, t); N.rect(p[0], p[1], 2, 2, i % 3 ? '#4a80c6' : '#f2b84b'); }
+      lS(S, .14, .8, .9, .22, '#e2574c');
+    } else {
+      ['#ffe066', '#9fd3fa', '#b6e88f'].forEach((c, j) => { lS(S, .06 + j * .31, .14, .3 + j * .31, .14, '#5d626e'); for (let i = 0; i < 3 - j % 2; i++) qS(S, .08 + j * .31, .26 + j * .31, .22 + i * .22, .38 + i * .22, c); });
+    }
+  };
+  /* TV de pared con contenido fijo: 'codigo', 'tickets' (cola con colores), 'dash' */
+  M.pared.pantallaPared = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || 1.0, h = o.h || 6.5, t = o.t || 0, modo = o.modo || 'codigo';
+    const S = placa(orient, u0, wall, w, z0, h, T('#3a3d48', '#1f2128', '#18191f', O), .04);
+    const sc = (s, tt) => S(.03 + .94 * s, .06 + .88 * tt);
+    qS(sc, 0, 1, 0, 1, '#1b2030');
+    if (modo === 'codigo') { const r = N.rng(3); for (let i = 0; i < 6; i++) { const ind = [0, .08, .16, .08, .16, 0][i]; lS(sc, .08 + ind, .14 + i * .14, .08 + ind + .2 + r() * .4, .14 + i * .14, ['#c792ea', '#82aaff', '#c3e88d', '#f2b84b', '#82aaff', '#ffffff'][i]); }
+      if ((t >> 2) % 2) { const p = sc(.5, .84); N.rect(p[0], p[1] - 1, 2, 3, '#ffffff'); } }
+    else if (modo === 'tickets') { ['#4fb176', '#4fb176', '#f2b84b', '#e2574c', '#4fb176'].forEach((c, i) => { const tt = .12 + i * .17; qS(sc, .08, .16, tt, tt + .1, c); lS(sc, .22, tt + .05, .7 - (i % 2) * .15, tt + .05, '#aab2c0'); }); }
+    else { [.4, .7, .55, .85].forEach((hh, i) => qS(sc, .08 + i * .12, .15 + i * .12, .9 - hh * .7, .9, ['#4a80c6', '#4fb176', '#f2b84b', '#e2574c'][i])); N.disc(...sc(.78, .4), 4, '#4a80c6'); N.disc(...sc(.78, .4), 2, '#1b2030'); }
+    N.alpha(.45, () => lS(sc, .78, .06, .96, .06, '#ffffff'));
+    if (o.luz > 0) { const p = sc(.5, .5); N.dith(p[0], p[1] + 8, 22, 12, '#dfe9ff', .2 * o.luz); }
+  };
+  /* diploma enmarcado (legal) */
+  M.pared.diploma = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || .45, h = o.h || 5;
+    const S = placa(orient, u0, wall, w, z0, h, T('#3f2a1c', '#2f1f14', '#26180f', O));
+    qS(S, .1, .9, .1, .9, '#fbf4dc'); lS(S, .25, .25, .75, .25, '#5d4a2a'); lS(S, .2, .42, .8, .42, '#a8957a'); lS(S, .2, .55, .8, .55, '#a8957a');
+    const p = S(.7, .75); N.disc(p[0], p[1], 2, '#e2574c');
+  };
+  /* mapa con pines (operaciones) */
+  M.pared.mapa = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || 1.2, h = o.h || 7.5;
+    const S = placa(orient, u0, wall, w, z0, h, MAT.maderaOsc);
+    qS(S, .04, .96, .06, .94, '#a9d4ec');
+    N.poly([S(.1, .2), S(.35, .15), S(.45, .4), S(.3, .7), S(.15, .55)], '#9fcf8a'); N.poly([S(.55, .25), S(.85, .2), S(.9, .5), S(.7, .8), S(.55, .55)], '#9fcf8a');
+    [[.25, .35, '#e2574c'], [.72, .4, '#e2574c'], [.62, .6, '#f2b84b'], [.3, .55, '#4a80c6']].forEach(([s, t, c]) => { const p = S(s, t); N.rect(p[0] - 1, p[1] - 1, 3, 3, c); N.px(p[0], p[1] + 2, O); });
+    lS(S, .25, .35, .72, .4, '#e2574c');
+  };
+  /* corcho con fotos del equipo (personas) */
+  M.pared.fotos = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || 1.1, h = o.h || 8;
+    const S = placa(orient, u0, wall, w, z0, h, MAT.madera);
+    qS(S, .04, .96, .07, .93, '#c99a63');
+    const pieles = ['#f1c7a3', '#c98f65', '#8d5a3b', '#e6b48c', '#a8714d', '#f3d2b5'], pelo = ['#3b2a20', '#c46a2b', '#1f1a17', '#e5c06b', '#5a3a28', '#2a2a2a'];
+    for (let i = 0; i < 6; i++) { const s = .08 + (i % 3) * .3, t = .12 + Math.floor(i / 3) * .42;
+      qS(S, s, s + .24, t, t + .36, '#ffffff'); qS(S, s + .03, s + .21, t + .03, t + .26, '#bfe3f2');
+      const p = S(s + .12, t + .17); N.rect(p[0] - 1, p[1] - 1, 3, 3, pieles[i]); N.rect(p[0] - 1, p[1] - 2, 3, 1, pelo[i]); N.rect(p[0] - 2, p[1] + 2, 5, 2, ['#e2574c', '#4a80c6', '#4fb176', '#f2b84b', '#9c88c0', '#e58a3a'][i]); }
+    const c = S(.86, .5); N.rect(c[0] - 2, c[1] - 6, 1, 4, '#e2574c'); N.disc(c[0] - 2, c[1] - 7, 2, '#ff9ab0');   // globo de cumpleaños
+  };
+  /* cuadro abstracto de colores (creativo) */
+  M.pared.arte = (orient, u0, wall, z0, o) => {
+    o = op(o); const w = o.w || .7, h = o.h || 6.5;
+    const S = placa(orient, u0, wall, w, z0, h, T('#2a2a2a', '#1c1c1c', '#141414', O));
+    qS(S, .08, .92, .08, .92, '#fbf7ef'); qS(S, .14, .55, .14, .5, '#e2574c'); qS(S, .55, .86, .14, .68, '#f2b84b'); qS(S, .14, .55, .5, .86, '#4a80c6'); qS(S, .55, .86, .68, .86, '#2a1f2e');
+  };
+  /* balanza de la justicia sobre una superficie a altura z (legal) */
+  M.balanza = (x, y, o) => {
+    const z = (o && o.z) || 8.2, p = N.up(N.iso(x, y), z), X = p[0], Y = p[1], G = '#e9c46a', D = '#b8892e';
+    N.rect(X - 4, Y - 1, 9, 2, D); N.rect(X - 3, Y - 2, 7, 1, G);
+    N.rect(X, Y - 16, 1, 14, D); N.rect(X + 1, Y - 16, 1, 14, G);
+    N.rect(X - 8, Y - 15, 18, 1, D); N.px(X, Y - 17, G); N.px(X + 1, Y - 17, G);
+    [[-8, 0], [8, 1]].forEach(([dx, k]) => { const bx = X + dx, by = Y - 14 + k * 1;
+      N.L([bx, by], [bx - 3, by + 6], '#8a6a2a'); N.L([bx + 1, by], [bx + 4, by + 6], '#8a6a2a');
+      N.rect(bx - 4, by + 6, 9, 1, D); N.rect(bx - 3, by + 7, 7, 1, G); N.rect(bx - 2, by + 8, 5, 1, D); });
+  };
+  /* pila de expedientes con cinta (legal) */
+  M.huella.expedientes = { w: .5, d: .4 };
+  M.expedientes = (x, y, o) => {
+    sombra(x, y, .5, .4, .15);
+    const cols = ['#d9c08a', '#c9a96e', '#e3cc98', '#cfb27a', '#d9c08a', '#bfa066'];
+    for (let i = 0; i < 6; i++) { const z = i * 1.1, dx = (i % 2) * .03 - .015; N.box(x + .05 + dx, y + .05, .4, .3, z, 1.1, T(sh(cols[i], 1.1), cols[i], sh(cols[i], .8), O));
+      const a = N.up(N.iso(x + .25 + dx, y + .35), z + .55); N.rect(a[0] - 1, a[1] - 1, 2, 2, '#e2574c'); }
+  };
   /* huella ya rotada según mira, para el armado */
   M.huellaDe = (nombre, o) => { const h = M.huella[nombre] || { w: 1, d: 1 }; const w = (o && o.w) || h.w, d = (o && o.d) || h.d; return (o && (o.mira === '+x' || o.mira === '-x')) ? { w: d, d: w } : { w, d }; };
 

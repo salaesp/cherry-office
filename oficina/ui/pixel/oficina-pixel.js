@@ -52,7 +52,7 @@ App.Oficina = (function () {
   var leyoT = false;
   function conT(t, o) { var r = Object.assign({ luz: LUZ }, o); Object.defineProperty(r, 't', { get: function () { leyoT = true; return t; }, enumerable: true, configurable: true }); return r; }
   var ZOCALO = '#a48862', PARED = { t: '#f6efe3', l: '#e8dcc8', r: '#d4c6ae' }, MARCO = { t: '#a3815f', l: '#8f6f51', r: '#7a5d43' };
-  var ANCHO = { pizarra: 1.4, corcho: 1, cuadro: .5, reloj: .5, tv: 1 };
+  var ANCHO = { pizarra: 1.4, corcho: 1, cuadro: .5, reloj: .5, tv: 1, tablero: 1.4, pantallaPared: 1, diploma: .45, mapa: 1.2, fotos: 1.1, arte: .7 };
   function tramos(u0, u1, huecos) {
     var cortes = [u0, u1]; huecos.forEach(function (h) { cortes.push(h[0], h[1]); }); for (var u = Math.ceil(u0 * 2) / 2; u < u1; u += .5) cortes.push(u);
     var cs = cortes.map(function (c) { return R(c * 1000) / 1000; }).filter(function (c, i, a) { return a.indexOf(c) === i && c >= u0 && c <= u1; }).sort(function (p, q) { return p - q; }), out = [];
@@ -104,7 +104,7 @@ App.Oficina = (function () {
     deptos.forEach(function (d) {
       var n = (porDepto[d.id] || []).length, w = anchoDepto(n);
       if (ancho + w > maxAncho && fila.length) { filas.push(fila); fila = []; ancho = 0; }
-      fila.push({ tipo: 'depto', depto: d, nombre: d.nombre, w: w, color: d.color, agentes: porDepto[d.id] || [] }); ancho += w;
+      fila.push({ tipo: 'depto', depto: d, nombre: d.nombre, w: w, color: d.color, ambiente: d.ambiente || ambientePorPalabras(d), agentes: porDepto[d.id] || [] }); ancho += w;
     });
     filas.push(fila);
     var largoFila = function (f) { return f.reduce(function (s, r) { return s + r.w; }, 0); };
@@ -142,7 +142,7 @@ App.Oficina = (function () {
       paredX(y0 + PROF - WT, 0, FX, huecos);
       // paredes entre salas, y la del pasillo lateral
       // la recepción tiene un hueco hacia la entrada de la oficina (la puerta de vidrio de la pared de afuera)
-      paredY(LAT - WT, y0, y0 + PROF - WT, [], f[0].tipo === 'recepcion' ? [entradaDe(f[0])] : []);
+      paredY(LAT - WT, y0, y0 + PROF - WT, f[0].tipo === 'depto' ? decorPared(f[0]) : [], f[0].tipo === 'recepcion' ? [entradaDe(f[0])] : []);
       f.forEach(hojaPuerta);
       f.forEach(function (s, j) { if (j > 0) paredY(s.r[0] - WT, y0, y0 + PROF - WT, decorPared(s)); else if (s.tipo !== 'recepcion') decorPrimera(s); });
     });
@@ -154,7 +154,42 @@ App.Oficina = (function () {
     salas.forEach(function (s) { ({ direccion: salaDireccion, reunion: salaReunion, biblioteca: salaBiblioteca, juegos: salaJuegos, recepcion: salaRecepcion, secretaria: salaSecretaria, depto: salaDepto }[s.tipo])(s, perfil); });
     EST = null;
   }
-  function decorPared(s) { var y0 = s.r[1]; return s.tipo === 'reunion' ? [['pizarra', y0 + 1.4, 3]] : s.tipo === 'depto' ? [['pizarra', y0 + 1.2, 3], ['cuadro', y0 + 3.8, 5, { color: s.color }]] : s.tipo === 'direccion' ? [['cuadro', y0 + 2.2, 5, { color: '#4a80c6' }]] : s.tipo === 'secretaria' ? [['cuadro', y0 + 2.6, 5, { color: '#c47a4a' }]] : []; }
+  function decorPared(s) { var y0 = s.r[1]; return s.tipo === 'reunion' ? [['pizarra', y0 + 1.4, 3]] : s.tipo === 'depto' ? paredAmbiente(s) : s.tipo === 'direccion' ? [['cuadro', y0 + 2.2, 5, { color: '#4a80c6' }]] : s.tipo === 'secretaria' ? [['cuadro', y0 + 2.6, 5, { color: '#c47a4a' }]] : []; }
+  /* ---------- ambientes de los departamentos ----------
+     El backend (ambientes.ts) elige uno con un modelo chico a partir del nombre y la misión, o la persona lo elige a mano.
+     Mientras no hay respuesta (o si falla), se adivina por palabras del nombre. Cambia la pared y un mueble del fondo;
+     la alfombra sigue siendo del color del departamento. */
+  var PALABRAS_AMBIENTE = [
+    ['atencion', /soporte|atencion|cliente|ayuda|posventa|help ?desk|call/],
+    ['comercial', /venta|comercial|negocio|cuenta|sales/],
+    ['tecnologia', /desarroll|sistema|\bit\b|tecnolog|software|ingenier|producto|dev|program|web/],
+    ['creativo', /diseno|marketing|contenido|comunicacion|redes|creativ|publicidad|arte|prensa|marca/],
+    ['finanzas', /administra|contab|finanza|cobranza|impuesto|tesorer|factura|pago/],
+    ['legal', /legal|abogad|contrato|juridic|compliance/],
+    ['operaciones', /operacion|logistic|compra|deposito|produccion|proveedor|stock|envio/],
+    ['personas', /rrhh|recursos humanos|persona|cultura|busqueda|talento|capacitacion|seleccion/],
+    ['datos', /analisis|dato|metrica|investigacion|estadistic|\bbi\b|reporte/]
+  ];
+  function ambientePorPalabras(d) {
+    var t = (String(d.nombre || '') + ' ' + String(d.mision || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    for (var i = 0; i < PALABRAS_AMBIENTE.length; i++) if (PALABRAS_AMBIENTE[i][1].test(t)) return PALABRAS_AMBIENTE[i][0];
+    return 'general';
+  }
+  function paredAmbiente(s) {
+    var y0 = s.r[1];
+    return ({
+      comercial: [['tablero', y0 + 1.2, 3, { modo: 'ventas' }], ['cuadro', y0 + 3.8, 5, { color: s.color }]],
+      tecnologia: [['pantallaPared', y0 + 1.0, 5, { modo: 'codigo' }], ['tablero', y0 + 2.6, 3, { modo: 'kanban' }]],
+      creativo: [['corcho', y0 + 1.1, 4], ['arte', y0 + 2.9, 5], ['arte', y0 + 3.9, 6, {}]],
+      finanzas: [['tablero', y0 + 1.2, 3, { modo: 'numeros' }], ['reloj', y0 + 3.8, 7]],
+      legal: [['diploma', y0 + 1.2, 6], ['diploma', y0 + 1.9, 6], ['diploma', y0 + 2.6, 6], ['cuadro', y0 + 3.8, 5, { color: s.color }]],
+      atencion: [['pantallaPared', y0 + 1.2, 5, { modo: 'tickets' }], ['reloj', y0 + 3.0, 7], ['cuadro', y0 + 3.9, 5, { color: s.color }]],
+      operaciones: [['mapa', y0 + 1.1, 4], ['tablero', y0 + 2.9, 3, { modo: 'kanban' }]],
+      personas: [['fotos', y0 + 1.1, 4], ['cuadro', y0 + 3.0, 5, { color: '#f39ab0' }], ['cuadro', y0 + 3.8, 5, { color: s.color }]],
+      datos: [['pantallaPared', y0 + 1.0, 5, { modo: 'dash' }], ['tablero', y0 + 2.6, 3, { modo: 'dispersion' }]],
+      general: [['pizarra', y0 + 1.2, 3], ['cuadro', y0 + 3.8, 5, { color: s.color }]]
+    })[s.ambiente] || [];
+  }
   function decorPrimera(s) {
     /* tu despacho: reloj con la hora real. Lee t para quedar animado (no se graba como sprite) y así sigue la hora */
     if (s.tipo === 'direccion') { var y0 = s.r[1]; atDecor(LAT + y0 + 2.2, function (t) { var o = conT(t, {}); void o.t; M.pared.reloj('y', y0 + 1.5, LAT, 7, o); }, [LAT, y0 + 1.5, LAT + .03, y0 + 2, WHI]); }
@@ -191,10 +226,21 @@ App.Oficina = (function () {
     put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
     put('muebleBajo', x0 + .25, y0 + 4.3, { mira: '+x' });
     if (s.w > 6) put('planta', s.r[2] - 1.6, y0 + .35, { tipo: 'mediana' });
-    /* menos piso vacío sin llenar el centro: impresora y archivero contra la pared del fondo, a la derecha de las islas
-       (si queda lugar antes del camino a la puerta), tacho al lado del mueble y una planta chica en la esquina */
-    var xi = x0 + .9 + n * 1.75 + .1;
-    if (xi + 1.2 < s.puerta.x - .6) { put('impresora', xi, y0 + .25, { mira: '+y' }); put('archivero', xi + .65, y0 + .2, { mira: '+y' }); }
+    /* el mueble del ambiente va contra la pared del fondo, detrás de las islas (entra en cualquier sala y no corta el
+       camino a la puerta); tacho al lado del mueble bajo y una planta chica en la esquina */
+    var xi = x0 + 1.0;
+    ({
+      comercial: function () { put('vitrina', xi, y0 + .2, { mira: '+y' }); },
+      tecnologia: function () { put('rack', xi, y0 + .2, { mira: '+y' }); put('rack', xi + .55, y0 + .2, { mira: '+y' }); },
+      creativo: function () { put('caballete', xi + .1, y0 + .3, {}); put('puff', xi + .8, y0 + .35, { color: '#f2b84b' }); },
+      finanzas: function () { put('cajaFuerte', xi, y0 + .2, { mira: '+y' }); put('archivero', xi + .55, y0 + .2, { mira: '+y' }); },
+      legal: function () { put('muebleBajo', xi, y0 + .15, { mira: '+y', w: .8 }); at(xi + .4 + y0 + .4 + .01, function () { M.balanza(xi + .4, y0 + .37); }, [xi + .3, y0 + .3, xi + .5, y0 + .45, 14]); put('expedientes', xi + .95, y0 + .2, {}); },
+      atencion: function () { put('dispensador', xi + .1, y0 + .25, {}); put('archivero', xi + .6, y0 + .2, { mira: '+y' }); },
+      operaciones: function () { put('cajas', xi, y0 + .2, {}); put('impresora', xi + .75, y0 + .25, { mira: '+y' }); },
+      personas: function () { put('sillon1', xi, y0 + .25, { mira: '+y', color: '#d9785f' }); put('planta', xi + .75, y0 + .3, { tipo: 'mediana' }); },
+      datos: function () { put('impresora', xi, y0 + .25, { mira: '+y' }); put('archivero', xi + .65, y0 + .2, { mira: '+y' }); },
+      general: function () { put('impresora', xi, y0 + .25, { mira: '+y' }); put('archivero', xi + .65, y0 + .2, { mira: '+y' }); }
+    }[s.ambiente] || function () {})();
     put('tacho', x0 + .3, y0 + 3.85, {}); put('planta', x0 + .3, y0 + 5.2, { tipo: 'chica' });
   }
   function islaDoble(x, y, a1, a2, s) {
@@ -203,8 +249,8 @@ App.Oficina = (function () {
     // puestos cruzados (atrás a la derecha, adelante a la izquierda): en isométrico así los dos monitores quedan lado a
     // lado; en la misma mitad caían en la misma columna de pantalla y parecían un solo monitor alto
     put('escritorioDoble', x, y, {
-      atras: function () { M.monitor(cx - .02, y + .3, { mira: '-y', estado: estadoMonitor(a1 && a1.id), t: T, luz: LUZ, seed: x * 3 }); M.tecladoMouse(cx + .05, y + .1, { mira: '-y' }); if (taza) M.taza(cx - .4, y + .2, { t: T }); },
-      adelante: function () { M.monitor(cx - .52, y + h.d - .42, { mira: '+y', estado: estadoMonitor(a2 && a2.id), t: T, luz: LUZ, seed: x * 5 }); M.tecladoMouse(cx - .45, y + h.d - .24, { mira: '+y' }); if (!taza) M.papeles(cx + .15, y + h.d - .3, {}); }
+      atras: function () { M.monitor(cx - .02, y + .3, { mira: '-y', estado: estadoMonitor(a1 && a1.id), t: T, luz: LUZ, seed: x * 3 }); M.tecladoMouse(cx + .05, y + .1, { mira: '-y' }); if (s.ambiente === 'atencion') M.auriculares(cx + .35, y + .22); if (taza) M.taza(cx - .4, y + .2, { t: T }); },
+      adelante: function () { M.monitor(cx - .52, y + h.d - .42, { mira: '+y', estado: estadoMonitor(a2 && a2.id), t: T, luz: LUZ, seed: x * 5 }); M.tecladoMouse(cx - .45, y + h.d - .24, { mira: '+y' }); if (s.ambiente === 'atencion') M.auriculares(cx - .1, y + h.d - .25); if (!taza) M.papeles(cx + .15, y + h.d - .3, {}); }
     });
     var hueco = x + h.w + .32;   // el lado de atrás se alcanza por el pasillo entre islas, no cruzando el escritorio
     [[{ x: cx + .25, y: y - .38 }, '+y', a1], [{ x: cx - .25, y: y + h.d + .38 }, '-y', a2]].forEach(function (q) {

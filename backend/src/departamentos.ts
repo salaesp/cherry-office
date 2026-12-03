@@ -3,11 +3,11 @@
 // pantalla en oficina/ui/departamentos.js, y el Creador (creador.ts) las usa al aplicar tarjetas de departamento.
 // Son funciones sueltas sobre `Oficinas` (como agentes.ts); de oficinas.ts solo se importan tipos para no crear un ciclo.
 import { ErrorAPI } from './errores.js'
-import { ValidarAgenteExtra, type Departamento } from './oficina.js'
+import { ValidarAgenteExtra, type Ambiente, type Departamento } from './oficina.js'
 import type { Oficinas, OficinaActiva } from './oficinas.js'
 import { Slug, Validar, largo } from './validar.js'
 
-export type DepartamentoNuevo = { id?: string; nombre: string; color?: string; mision?: string }
+export type DepartamentoNuevo = { id?: string; nombre: string; color?: string; mision?: string; ambiente?: Ambiente }
 
 const paleta = ['#ee6da6', '#a88bd6', '#f0a35b', '#e6c22e', '#4aa0dc', '#5fbf8a', '#d9684f', '#7f8fa6']
 export const departamentosSugeridos = ['Dirección', 'Comunicación', 'Operaciones']
@@ -30,6 +30,7 @@ export function armarDepartamento(p: DepartamentoNuevo, indice: number, usados: 
   ValidarAgenteExtra.mision(mision)
   const d: Departamento = { id, nombre: n, color: color.toLowerCase() }
   if (mision) d.mision = mision
+  if (p.ambiente) { d.ambiente = p.ambiente; d.ambienteManual = true }   // elegido a mano; si no, lo clasifica ambientes.ts
   return d
 }
 
@@ -43,7 +44,7 @@ export function crearDepartamento(oficinas: Oficinas, p: DepartamentoNuevo): [De
 }
 
 export function editarDepartamento(
-  oficinas: Oficinas, id: string, cambios: { nombre?: string; color?: string; mision?: string },
+  oficinas: Oficinas, id: string, cambios: { nombre?: string; color?: string; mision?: string; ambiente?: Ambiente | null },
 ): [Departamento, OficinaActiva] {
   return oficinas.modificar((o) => {
     const d = o.departamentos.find((x) => x.id === id)
@@ -63,6 +64,11 @@ export function editarDepartamento(
       if (m === '') delete d.mision
       else d.mision = m
     }
+    // ambiente: un valor lo fija a mano; null vuelve a «automático». Si cambia el nombre o la misión de uno automático,
+    // se olvida para que ambientes.ts lo vuelva a clasificar
+    if (cambios.ambiente === null) { delete d.ambiente; delete d.ambienteManual }
+    else if (cambios.ambiente !== undefined) { d.ambiente = cambios.ambiente; d.ambienteManual = true }
+    else if (!d.ambienteManual && (cambios.nombre !== undefined || cambios.mision !== undefined)) delete d.ambiente
     return { ...d }
   })
 }

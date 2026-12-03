@@ -69,13 +69,14 @@ Código: UI `oficina/ui/departamentos.js`, rutas `backend/src/rutas-departamento
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
-| POST | `/api/departamentos` | `{nombre, color?, id?, mision?}` | `{departamento, oficina}` |
-| PATCH | `/api/departamentos/:id` | `{nombre?, color?, mision?}` | `{departamento, oficina}` |
+| POST | `/api/departamentos` | `{nombre, color?, id?, mision?, ambiente?}` | `{departamento, oficina}` |
+| PATCH | `/api/departamentos/:id` | `{nombre?, color?, mision?, ambiente?}` | `{departamento, oficina}` |
 | DELETE | `/api/departamentos/:id` | `{moverA?}` (o `?moverA=`) | `{ok, oficina}` |
 
 Reglas:
 - Máximo 12 departamentos por oficina (400 al pasarse). Nombre obligatorio, hasta 60 caracteres; `color` tipo `#a88bdc` (si falta, sale de la paleta); `id` es un slug y no puede repetirse (409).
 - `mision`: texto opcional de hasta 600 caracteres. En POST, vacío o ausente no la guarda. En PATCH, ausente no la toca; `null` o `""` la borran.
+- `ambiente`: cómo se decora la sala en la oficina pixel, uno de `comercial`, `tecnologia`, `creativo`, `finanzas`, `legal`, `atencion`, `operaciones`, `personas`, `datos`, `general` (400 si no). Mandarlo lo fija a mano (`ambienteManual: true` en el departamento); en PATCH, `null` lo vuelve a automático. Los automáticos los elige `backend/src/ambientes.ts` con el modelo rápido (todos los pendientes en una consulta) al abrir la oficina y después de crear o editar un departamento; si cambia el nombre o la misión de uno automático, se vuelve a elegir. Si el modelo falla, el departamento queda sin `ambiente` y la oficina lo decora por palabras del nombre. `HQ_AMBIENTES=0` lo apaga.
 - Al borrar, si el departamento tiene agentes, `moverA` es obligatorio (otro departamento existente, distinto del borrado; si no, 409 sin `moverA` y 400 si no es válido) y los agentes pasan a él.
 - No se puede borrar el último departamento (409). 404 si el id no existe.
 - Sin oficina abierta, todas responden `409 {"error":"No hay una oficina abierta"}`.

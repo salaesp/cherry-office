@@ -131,6 +131,12 @@ async function main() {
     if (fs.existsSync(p('resp.juez.json'))) { process.stdout.write(fs.readFileSync(p('resp.juez.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"preguntar":false,"razon":"Reversible y con el dato completo."}', is_error: false })); fin(); return 0
   }
+  // los ambientes de los departamentos (ambientes.ts): resp.ambientes.json si existe; si no, todos «general»
+  if (m.includes('Elegí el ambiente de cada departamento')) {
+    if (fs.existsSync(p('resp.ambientes.json'))) { process.stdout.write(fs.readFileSync(p('resp.ambientes.json'))); fin(); return 0 }
+    const ids = [...m.matchAll(/^- ([a-z0-9-]+): /gm)].map((x) => x[1]).filter((x) => !['comercial', 'tecnologia', 'creativo', 'finanzas', 'legal', 'atencion', 'operaciones', 'personas', 'datos', 'general'].includes(x))
+    salida(JSON.stringify({ type: 'result', result: JSON.stringify(Object.fromEntries(ids.map((i) => [i, 'general']))), is_error: false })); fin(); return 0
+  }
   // una respuesta que cierra con la línea de sugerencias de la charla (sugerencias-charla.ts)
   if (m.includes('FAKE_SIGUE')) { salida(JSON.stringify({ type: 'result', result: 'Este es el plan.\n\n[[siguiente: Guardarlo como documento | Armar las tareas]]', is_error: false })); fin(); return 0 }
   // la secretaría encuentra lo que espera una tarea: «LLEGÓ <id>: …» con el id de la lista de su consigna

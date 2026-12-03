@@ -76,7 +76,8 @@
           });
           return App.fila({ clase: 'dep-fila', marca: muestra, titulo: inp, sub: mis,
             estado: h('span.insignia', n + (n === 1 ? ' agente' : ' agentes')),
-            mas: [{ texto: 'Cambiar color', icono: 'chispa', accion: function () { cambiarColor(muestra); } }, '-',
+            mas: [{ texto: 'Cambiar color', icono: 'chispa', accion: function () { cambiarColor(muestra); } },
+              { texto: 'Decoración de la sala', icono: 'edificio', nota: d.ambienteManual ? AMBIENTES[d.ambiente] : 'Automática', accion: function () { elegirAmbiente(muestra, d, pintar); } }, '-',
               { texto: 'Borrar departamento', icono: 'papelera', peligro: true, accion: function () { borrar(d, n, pintar, hj); } }] });
         });
         lista.appendChild(App.caja(filas));
@@ -91,6 +92,20 @@
     }
   };
   /* `antes` (opcional): los valores de antes; con eso el aviso «Guardado» ofrece «Deshacer» */
+  /* decoración de la sala (ambiente): la elige sola la oficina según el nombre y la misión (backend/src/ambientes.ts),
+     o la persona a mano; «Automática» vuelve a dejarla elegir */
+  var AMBIENTES = { comercial: 'Comercial', tecnologia: 'Tecnología', creativo: 'Creativo', finanzas: 'Finanzas', legal: 'Legal',
+    atencion: 'Atención', operaciones: 'Operaciones', personas: 'Personas', datos: 'Datos', general: 'General' };
+  function elegirAmbiente(ancla, d, alListo) {
+    var antes = d.ambienteManual ? d.ambiente : null;
+    var items = [{ titulo: 'Decoración de la sala' },
+      { texto: 'Automática', nota: d.ambienteManual ? '' : '✓', accion: function () { if (d.ambienteManual) guardar(d.id, { ambiente: null }, alListo, { ambiente: antes }); } }, '-'];
+    Object.keys(AMBIENTES).forEach(function (k) {
+      items.push({ texto: AMBIENTES[k], nota: d.ambienteManual && d.ambiente === k ? '✓' : '', accion: function () { if (antes !== k) guardar(d.id, { ambiente: k }, alListo, { ambiente: antes }); } });
+    });
+    App.menu(ancla, items);
+  }
+
   function guardar(id, cambios, alListo, antes) {
     api.patch('/api/departamentos/' + encodeURIComponent(id), cambios).then(function (r) {
       App.actualizar(r.oficina); if (alListo) alListo();

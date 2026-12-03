@@ -543,6 +543,22 @@
   function actualizar(oficina) {
     if (oficina) E.oficina = oficina;
     pintarTodo();
+    esperarAmbientes();
+  }
+  /* la decoración de cada sala (ambiente) la elige el backend con un modelo chico al rato de abrir la oficina o de crear
+     o renombrar un departamento (backend/src/ambientes.ts); mientras tanto la oficina la adivina por el nombre. Si falta
+     alguno, se vuelve a mirar un par de veces y solo se redibuja si llegó algo */
+  var ambTimer = 0, ambIntentos = 0;
+  function sinAmbiente(o) { return (o.departamentos || []).filter(function (d) { return !d.ambiente; }).map(function (d) { return d.id; }).join(','); }
+  function esperarAmbientes() {
+    if (ambTimer || !E.oficina || !sinAmbiente(E.oficina)) { if (E.oficina && !sinAmbiente(E.oficina)) ambIntentos = 0; return; }
+    if (ambIntentos >= 3) return;
+    ambIntentos++;
+    ambTimer = setTimeout(function () {
+      ambTimer = 0;
+      var antes = sinAmbiente(E.oficina);
+      api.get('/api/oficina').then(function (r) { if (r.oficina && sinAmbiente(r.oficina) !== antes) actualizar(r.oficina); else esperarAmbientes(); }).catch(function () {});
+    }, 12000);
   }
   App.actualizar = actualizar;
   App.recargarOficina = function () { return api.get('/api/oficina').then(function (r) { E.carpeta = r.carpeta; actualizar(r.oficina); return r.oficina; }); };

@@ -20,7 +20,12 @@ export type Avatar = Partial<Record<(typeof clavesAvatar)[number], string>>
 export const clavesAvatar = ['semilla', 'pelo', 'colorPelo', 'cara', 'torso', 'colorTorso', 'colorPiernas', 'colorPiel',
   'colorBrazos', 'colorAccesorio', 'piernas', 'sombrero', 'cuello', 'pxPelo', 'pxArriba', 'pxAbajo', 'pxAccesorio'] as const
 
-export type Departamento = { id: string; nombre: string; color: string; mision?: string }
+/** Ambiente de un departamento: cómo se decora su sala en la oficina pixel (ambientes.ts lo elige con un modelo chico;
+ *  `ambienteManual` = lo eligió la persona y no se vuelve a clasificar). */
+export const AMBIENTES = ['comercial', 'tecnologia', 'creativo', 'finanzas', 'legal', 'atencion', 'operaciones', 'personas', 'datos', 'general'] as const
+export type Ambiente = (typeof AMBIENTES)[number]
+export const esAmbiente = (v: unknown): v is Ambiente => typeof v === 'string' && (AMBIENTES as readonly string[]).includes(v)
+export type Departamento = { id: string; nombre: string; color: string; mision?: string; ambiente?: Ambiente; ambienteManual?: true }
 export type LimitesAgente = { solo?: string[]; proponer?: string[] }
 export type ConectorAsignado = { servidor: string; leer: string[]; actuar: string[] }
 
@@ -128,7 +133,9 @@ export function decodificarAvatar(v: unknown): Avatar {
 
 function decodificarDepartamento(v: unknown): Departamento {
   const o = obj(v)
-  return sinUndefined({ id: str(o.id), nombre: str(o.nombre), color: str(o.color), mision: optStr(o.mision) })
+  // un ambiente que esta versión no conoce se descarta (se vuelve a clasificar) en vez de romper la lectura
+  const amb = esAmbiente(o.ambiente) ? o.ambiente : undefined
+  return sinUndefined({ id: str(o.id), nombre: str(o.nombre), color: str(o.color), mision: optStr(o.mision), ambiente: amb, ambienteManual: amb && o.ambienteManual === true ? true as const : undefined })
 }
 
 function decodificarAgente(v: unknown): AgenteDef {
@@ -426,5 +433,7 @@ export const agenteJSON = (a: AgenteDef): Obj => JSON.parse(JSON.stringify(a))
 export function departamentoJSON(d: Departamento): Obj {
   const r: Obj = { id: d.id, nombre: d.nombre, color: d.color }
   if (d.mision !== undefined) r.mision = d.mision
+  if (d.ambiente !== undefined) r.ambiente = d.ambiente
+  if (d.ambienteManual) r.ambienteManual = true
   return r
 }
