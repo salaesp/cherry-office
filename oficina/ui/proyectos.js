@@ -23,7 +23,7 @@ App.Proyectos = (function () {
   var ESTADOS = { abierto: 'En curso', esperando: 'Esperando', pausado: 'En pausa', terminado: 'Terminado', descartado: 'Descartado' };
   var REVISION = { no: 'Sin revisión', semanal: 'Cada semana', quincenal: 'Cada 15 días', mensual: 'Cada mes' };
   /* la revisión periódica llega con la etapa 4 (docs/plan-proyectos.md): hasta entonces el formulario no la ofrece */
-  var REVISION_ACTIVA = false;
+  var REVISION_ACTIVA = true;
   function enLista() { return App.modoDerecho && App.modoDerecho() === 'proyectos'; }
   function enProyecto() { return App.modoDerecho && App.modoDerecho() === 'proyecto'; }
   function quien(id) {
@@ -143,6 +143,8 @@ App.Proyectos = (function () {
   function menuProyecto() {
     var p = actual, slug = p.slug;
     var items = extras.proyecto.map(function (f) { return f(p); }).filter(Boolean);
+    if (activo(p)) items.unshift({ texto: 'Anotar un avance', icono: 'lapiz', accion: anotar },
+      { texto: 'Vincular una tarea o flujo…', icono: 'reloj', accion: function () { vincularAlgo(p); } });
     if (items.length) items.push('-');
     items.push({ texto: 'Editar', icono: 'lapiz', accion: function () { editar(p); } });
     items.push({ texto: 'Cambiar estado…', icono: 'flecha', accion: function () { cambiarEstado(p); } });
@@ -174,6 +176,67 @@ App.Proyectos = (function () {
     App.add(hj.cuerpo, el);
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
+  function activo(p) { return p.estado === 'abierto' || p.estado === 'esperando' || p.estado === 'pausado'; }
+
+  /* «Pedir revisión»: el responsable mira cómo viene y lo deja en la Bandeja (no cambia el plan solo) */
+  function botonRevision(p) {
+    var url = '/api/proyectos/' + encodeURIComponent(p.slug) + '/revision';
+    var b = h('button.btn.primario.chico', { type: 'button', onclick: function () {
+      b.disabled = true;
+      api().post(url, {}).then(function () {
+        App.aviso((p.responsable === 'persona' ? 'Lo reviso' : quien(p.responsable) + ' lo revisa') + ': te llega a la Bandeja.');
+      }).catch(function (e) { b.disabled = false; fallo(e); });
+    } }, App.icono('chispa'), 'Pedir revisión');
+    api().get(url).then(function (r) { if (r.corriendo) { b.disabled = true; b.title = 'Lo está revisando'; } }).catch(function () {});
+    return b;
+  }
+
+  /* vincular a mano una tarea o un flujo (lo vinculado entra solo a la bitácora) */
+  function vincularAlgo(p) {
+    Promise.all([
+      api().get('/api/tareas').then(function (r) { return r.tareas || []; }).catch(function () { return []; }),
+      api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return []; })
+    ]).then(function (rs) {
+      var ya = {};
+      p.vinculos.forEach(function (v) { ya[v.tipo + ':' + v.ref] = true; });
+      var ops = rs[0].filter(function (t) { return !ya['tarea:' + t.id]; }).map(function (t) { return { valor: 'tarea:' + t.id, titulo: t.nombre, sub: 'Tarea', tit: t.nombre }; })
+        .concat(rs[1].filter(function (f) { return !ya['flujo:' + f.id]; }).map(function (f) { return { valor: 'flujo:' + f.id, titulo: f.nombre, sub: 'Flujo', tit: f.nombre }; }));
+      var hj = App.hoja({ titulo: 'Vincular a «' + p.titulo + '»', ancho: 480 });
+      if (!ops.length) {
+        App.add(hj.cuerpo, h('p.ayuda', 'No hay tareas ni flujos para vincular.'));
+        App.add(hj.pie, App.boton.listo(hj));
+        return;
+      }
+      var el = App.elegir({ forma: 'lista', valor: ops[0].valor, etiqueta: 'Qué', opciones: ops });
+      var ok = h('button.btn.primario', { onclick: function () {
+        var o = ops.filter(function (x) { return x.valor === el.valor(); })[0];
+        if (!o) return;
+        ok.disabled = true;
+        var i = o.valor.indexOf(':');
+        api().post('/api/proyectos/' + encodeURIComponent(p.slug) + '/vinculos', { tipo: o.valor.slice(0, i), ref: o.valor.slice(i + 1), titulo: o.tit })
+          .then(function (r) { hj.cerrar(); etiquetas = {}; poner(r); }).catch(function (e) { ok.disabled = false; fallo(e); });
+      } }, 'Vincular');
+      App.add(hj.cuerpo, h('p.ayuda', 'Cuando corra, termine o se trabe, queda anotado en la bitácora.'), el);
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+    });
+  }
+
+  /* qué proyecto tiene vinculada cada tarea o flujo (para nombrarlo en Trabajo); se trae de a poco y se cachea */
+  var etiquetas = {};
+  function de(tipo, ref) {
+    var c = etiquetas[tipo];
+    if (!c || c.hasta < Date.now()) {
+      if (!c || !c.pidiendo) {
+        etiquetas[tipo] = Object.assign(c || { mapa: {} }, { pidiendo: true, hasta: Date.now() + 60000 });
+        api().get('/api/proyectos/vinculados?tipo=' + encodeURIComponent(tipo)).then(function (r) {
+          etiquetas[tipo] = { mapa: r.vinculados || {}, hasta: Date.now() + 60000 };
+        }).catch(function () { etiquetas[tipo].pidiendo = false; });
+      }
+    }
+    var xs = (etiquetas[tipo] && etiquetas[tipo].mapa[ref]) || [];
+    return xs.length ? xs[0].titulo : '';
+  }
+
   function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
   function pintarProyecto() {
@@ -189,8 +252,9 @@ App.Proyectos = (function () {
     App.add(App.vaciar(der), cab, scroller);
 
     /* el objetivo arriba, con la acción principal */
+    /* la acción principal: pedir que el responsable lo revise (anotar quedó en el ⋯) */
     var principal = (extras.cuerpo.map(function (f) { return f(p); }).filter(Boolean)[0]) ||
-      h('button.btn.primario.chico', { type: 'button', onclick: anotar }, App.icono('lapiz'), 'Anotar un avance');
+      (activo(p) ? botonRevision(p) : h('button.btn.primario.chico', { type: 'button', onclick: anotar }, App.icono('lapiz'), 'Anotar un avance'));
     App.add(cuerpo, h('div.proy-objetivo',
       p.objetivo ? h('p.proy-obj-txt', p.objetivo) : h('p.proy-obj-txt.tenue', 'Sin objetivo todavía. Contá para qué es en «Editar».'),
       p.trabado ? App.avisoCaja('aviso', 'Trabado: ' + p.motivo + '.') : null,
@@ -357,7 +421,7 @@ App.Proyectos = (function () {
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla,
+    abrir: abrir, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },

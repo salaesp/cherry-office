@@ -124,3 +124,18 @@ repasar todo de nuevo.
 - **Palabras:** al crear, si no vienen, salen del título y el objetivo. Las usan los avisos y el parecido.
 - **La revisión periódica** queda escondida en el formulario hasta la etapa 4. Cuando llegue, la tarea que la corre se guarda aparte de los vínculos `tarea`.
 - **En la charla,** cada proyecto ocupa una línea corta: identificador, título, próximo hito, y si está trabado.
+
+## Decisiones después de revisar la etapa 3
+
+- **Una propuesta por charla, de verdad:** si la persona dijo que no a una propuesta de proyecto en una charla, esa charla no recibe otra (ni de otro proyecto ni de uno nuevo con otro nombre), y sus instrucciones dejan de pedir propuestas. Con una propuesta abierta o aprobada, tampoco hay otra.
+- **Charla vinculada:** el agente anota notas directo; los hitos los propone con `proponer_proyecto` (tarjeta «¿Sumamos estos hitos?»). No hay otra forma de proponer otra cosa desde ahí.
+- **Respaldo más estricto:** dos palabras clave en el mismo mensaje (o el título entero), sin contar lo que manda la interfaz («Elijo: …»), con una lista más larga de palabras vacías, y solo después de una respuesta que terminó bien.
+- **Tarjetas que quedan sin piso:** si el proyecto se borró, «Sumar» cierra la tarjeta; si mientras tanto se creó uno con ese nombre, «Crear» suma a ese. No se proponen ni se suman proyectos terminados o descartados.
+- **Títulos en el texto para el agente:** van dentro del bloque de datos o sin marcas (pueden venir de texto de terceros).
+
+## La etapa 4: cómo se mueven solos
+
+- **Lo vinculado entra solo a la bitácora,** como notas (lo reversible va directo): una tarea vinculada que corre o falla, una corrida de un flujo vinculado que termina, se traba o se corta, y una entrega de una tarea o de una charla vinculada (que además queda vinculada). Una línea por cosa y por día. Hitos y estado no cambian solos.
+- **La revisión:** con «Revisión» semanal, quincenal o mensual, cuando le toca, el responsable mira el proyecto y lo que pasó con lo vinculado (una consulta aparte, sin su sesión) y deja una entrega en la Bandeja: cómo viene, el próximo paso, qué tenés que decidir y, si hacen falta, hitos sugeridos (que no se agregan solos). Queda una línea en la bitácora. Se puede pedir a mano: «Pedir revisión» es la acción principal del proyecto; «Anotar un avance» pasó al ⋯.
+- **Cuándo fue la última** vive en hq.db (`proy_revisiones`), no en una tarea programada: no ensucia Trabajo. Un proyecto sin revisión anotada empieza a contar desde que se ve; de a una por pasada, cada hora. Si falla, vuelve a tocar en el próximo período.
+- **En Trabajo,** las tareas y los flujos de un proyecto llevan su nombre al final del renglón (sin chips nuevos). Desde el ⋯ del proyecto se vincula una tarea o un flujo.

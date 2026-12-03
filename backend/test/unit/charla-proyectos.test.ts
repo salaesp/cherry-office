@@ -34,8 +34,12 @@ describe('coincidencia', () => {
   test('el título entero o dos palabras clave; una sola no alcanza', () => {
     const p = { titulo: 'Tienda online', palabras: ['tienda', 'online', 'vender'], objetivo: '' }
     expect(coincidencia(['Arranquemos con la tienda online'], p)).toEqual(['Tienda online'])
-    expect(coincidencia(['hay que vender', 'y armar las tiendas'], p)).toEqual(['tienda', 'vender'])
+    expect(coincidencia(['hay que vender en las tiendas'], p)).toEqual(['tienda', 'vender'])
+    // en mensajes distintos no cuenta
+    expect(coincidencia(['hay que vender', 'y armar las tiendas'], p)).toBeUndefined()
     expect(coincidencia(['una tienda de barrio'], p)).toBeUndefined()
+    // un proyecto de una sola palabra clave solo salta con el título entero (que necesita dos palabras)
+    expect(coincidencia(['la mudanza de mi vieja'], { titulo: 'Mudanza', palabras: [], objetivo: '' })).toBeUndefined()
   })
 })
 
@@ -47,7 +51,7 @@ describe('proponer y decidir', () => {
     expect(texto(await h.llamar('proponer_proyecto', { proyecto: 'tienda', por_que: 'x' }))).toContain('¿Es «Tienda online» (tienda-online)?')
     const r = await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', notas: ['Se eligió Tiendanube', 'Algo de más'], hitos: [{ texto: 'Landing', fecha: '2026-12-20' }], por_que: 'Se habla de la tienda' })
     expect(r!.esError).toBeFalsy()
-    expect(texto(await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'otra vez' }))).toContain('Ya hay una propuesta abierta')
+    expect(texto(await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'otra vez' }))).toContain('Ya hay una propuesta de proyecto')
     const [t] = tarjetas(U.a)
     expect(t).toMatchObject({ estado: 'propuesta', datos: { modo: 'sumar', proyecto: 'tienda-online', nombre: 'Tienda online' } })
     expect((d.pendientesJSON(carpeta).tarjetas as any[]).map((x) => x.tipo)).toContain('proyecto')
@@ -61,20 +65,53 @@ describe('proponer y decidir', () => {
     expect(tarjetas(U.a)[0]!.estado).toBe('hecha')
     // vinculada: las instrucciones lo cuentan y el agente (que no participa) anota notas directo, pero no estado
     const o = OficinaStore.leer(carpeta)
-    expect(d.instrucciones(o, o.agentes.find((a) => a.id === 'marce')!, carpeta, U.a)).toContain('### Esta charla es del proyecto «Tienda online» (tienda-online)')
+    expect(d.instrucciones(o, o.agentes.find((a) => a.id === 'marce')!, carpeta, U.a)).toContain('### Esta charla es de un proyecto (tienda-online)')
     const h2 = charla(U.a, 'marce')
     expect((await h2.llamar('proyecto', { proyecto: 'tienda-online', nota: 'Primer pedido' }))!.esError).toBeFalsy()
     expect((await h2.llamar('proyecto', { proyecto: 'tienda-online', estado: 'pausado' }))!.esError).toBe(true)
     expect(texto(await h2.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'x' }))).toContain('ya está vinculada')
+    // vinculada: con hitos sí propone (tarjeta «hitos»), y al aprobar se suman sin tocar el vínculo
+    expect((await h2.llamar('proponer_proyecto', { proyecto: 'tienda-online', hitos: [{ texto: 'Primer envío' }], por_que: 'salió en la charla' }))!.esError).toBeFalsy()
+    const th = tarjetas(U.a).find((x) => x.datos.modo === 'hitos')!
+    d.terminarCharla(carpeta, 'marce', U.a)
+    await d.decidir(act(), th.id, 'sumar')
+    expect(g.leer(carpeta, 'tienda-online')!.hitos.map((x) => x.texto)).toContain('Primer envío')
+    expect(g.leer(carpeta, 'tienda-online')!.vinculos).toHaveLength(1)
   })
 
-  test('«No es de ahí» se recuerda para esa charla y ese proyecto', async () => {
-    const { d, charla, texto, act, tarjetas } = await preparar()
+  test('el proyecto se borró con la tarjeta abierta: al sumar se cierra; uno terminado no se propone', async () => {
+    const { g, d, carpeta, charla, texto, act, tarjetas } = await preparar()
+    const h = charla(U.a, 'marce', 'Algo')
+    await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'x' })
+    g.borrar(carpeta, 'tienda-online')
+    expect(await d.decidir(act(), tarjetas(U.a)[0]!.id, 'sumar')).toMatchObject({ mensaje: 'Ese proyecto ya no existe.' })
+    expect(tarjetas(U.a)[0]!.estado).toBe('descartada')
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Viejo', estado: 'terminado' })
+    expect(texto(await charla(U.b, 'marce', 'x').llamar('proponer_proyecto', { proyecto: 'viejo', por_que: 'x' }))).toContain('está terminado')
+  })
+
+  test('crear cuando mientras tanto apareció uno con ese nombre: se suma a ese', async () => {
+    const { g, d, carpeta, charla, act, tarjetas } = await preparar()
+    await charla(U.a, 'marce', 'x').llamar('proponer_proyecto', { nuevo: { titulo: 'Habilitación del local' }, por_que: 'x' })
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Habilitación del local' })
+    await d.decidir(act(), tarjetas(U.a)[0]!.id, 'crear')
+    expect(tarjetas(U.a)[0]).toMatchObject({ estado: 'hecha', datos: expect.objectContaining({ modo: 'sumar', proyecto: 'habilitacion-del-local' }) })
+    expect(g.leer(carpeta, 'habilitacion-del-local')!.vinculos.map((v) => v.ref)).toEqual([`${U.a}:marce`])
+  })
+
+  test('«No es de ahí» se recuerda: no hay otra propuesta en esa charla', async () => {
+    const { d, carpeta, charla, texto, act, tarjetas } = await preparar()
     const h = charla(U.b, 'marce', 'Algo')
     await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'x' })
     await d.decidir(act(), tarjetas(U.b)[0]!.id, 'descartar')
     expect(tarjetas(U.b)[0]!.estado).toBe('descartada')
-    expect(texto(await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'x' }))).toContain('ya dijo que esta charla no es de')
+    expect(texto(await h.llamar('proponer_proyecto', { proyecto: 'tienda-online', por_que: 'x' }))).toContain('ya dijo que no')
+    // tampoco otro proyecto, ni uno nuevo con otro nombre; y las instrucciones dejan de pedir propuestas
+    expect(texto(await h.llamar('proponer_proyecto', { nuevo: { titulo: 'Tienda web' }, por_que: 'x' }))).toContain('ya dijo que no')
+    const o = OficinaStore.leer(carpeta)
+    const ins = d.instrucciones(o, o.agentes.find((a) => a.id === 'marce')!, carpeta, U.b)
+    expect(ins).not.toContain('### Proponer un proyecto')
+    expect(ins).toContain('no propongas otra')
   })
 
   test('nuevo: si se parece a uno que existe lo redirige; si no, la persona lo crea (con cambios) y queda vinculada', async () => {
@@ -93,11 +130,15 @@ describe('proponer y decidir', () => {
 
 describe('respaldo', () => {
   test('sin propuesta del agente, si la persona nombra claramente un proyecto sale la tarjeta (una sola vez)', async () => {
-    const { d, carpeta, charla, tarjetas } = await preparar()
+    const { s, d, carpeta, charla, tarjetas } = await preparar()
     charla(U.d, 'marce', 'Pensaba en la tienda online')
     d.terminarCharla(carpeta, 'marce', U.d)
     expect(tarjetas(U.d)).toHaveLength(0)   // un solo mensaje: todavía no
     charla(U.d, 'marce', 'y cómo vender ahí')
+    s.store.agregar(U.d, 'a', 'se cortó', true)
+    d.terminarCharla(carpeta, 'marce', U.d)
+    expect(tarjetas(U.d)).toHaveLength(0)   // la respuesta falló: no mira
+    s.store.agregar(U.d, 'a', 'ok')
     d.terminarCharla(carpeta, 'marce', U.d)
     expect(tarjetas(U.d)).toEqual([expect.objectContaining({ estado: 'propuesta', datos: expect.objectContaining({ proyecto: 'tienda-online', sola: true }) })])
     d.terminarCharla(carpeta, 'marce', U.d)

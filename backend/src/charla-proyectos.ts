@@ -43,6 +43,11 @@ const L = LimitesProyectosCharla
 export const esperanPersonaProyecto = ['propuesta']
 
 const una = (s: unknown, max: number) => prefijo(String(s ?? '').replace(/\s+/g, ' ').trim(), max)
+/** Un título (que puede venir de texto de terceros) dentro de un texto para el agente: una línea, sin marcas de bloque. */
+const seguro = (s: unknown, max = 80) => una(s, max).replace(/[<>`#]/g, '')
+const activo = (p: Proyecto) => p.estado === 'abierto' || p.estado === 'esperando' || p.estado === 'pausado'
+/** Lo que manda la interfaz en nombre de la persona (elegir una opción) no cuenta como hablar del proyecto. */
+const esDeLaInterfaz = (t: string) => /^(Elijo|Elegí|Respuesta):/.test(t.trim())
 const refCharla = (sid: string, agente: string) => `${sid}:${agente}`
 
 // MARK: - lógica pura
@@ -50,28 +55,33 @@ const refCharla = (sid: string, agente: string) => `${sid}:${agente}`
 /** Los mensajes de la persona que nombran claramente un proyecto: el título entero, o al menos dos de sus palabras clave
  *  (o todas si tiene menos). Devuelve las palabras que coinciden, o undefined. */
 export function coincidencia(textos: string[], p: Pick<Proyecto, 'titulo' | 'palabras' | 'objetivo'>): string[] | undefined {
-  const plano = ` ${plegar(textos.join(' \n ')).replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+  const planos = textos.map((t) => ` ${plegar(t).replace(/[^\p{L}\p{N}]+/gu, ' ')} `)
   const titulo = plegar(p.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  if (titulo.split(' ').length >= 2 && plano.includes(` ${titulo} `)) return [p.titulo]
+  if (titulo.split(' ').length >= 2 && planos.some((x) => x.includes(` ${titulo} `))) return [p.titulo]
   const claves = (p.palabras.length ? p.palabras : palabrasClave(`${p.titulo} ${p.objetivo}`)).map((w) => plegar(w).trim()).filter((w) => w.length >= 4)
-  if (claves.length === 0) return undefined
-  // una palabra coincide si aparece entera o como raíz (tienda / tiendas)
-  const hay = claves.filter((w) => plano.includes(` ${w} `) || plano.includes(` ${w}s `) || plano.includes(` ${w}es `))
-  const minimo = Math.min(2, claves.length)
-  return hay.length >= minimo ? hay : undefined
+  if (claves.length < 2) return undefined
+  // dos palabras clave en el MISMO mensaje; una coincide si aparece entera o como raíz (tienda / tiendas)
+  for (const x of planos) {
+    const hay = claves.filter((w) => x.includes(` ${w} `) || x.includes(` ${w}s `) || x.includes(` ${w}es `))
+    if (hay.length >= 2) return hay
+  }
+  return undefined
 }
 
 /** La parte de las instrucciones propia de esta charla: el proyecto al que está vinculada y cuándo proponer. */
-export function instruccionesCharla(g: Proyectos, carpeta: string, o: Oficina, a: AgenteDef, sid: string): string | undefined {
+export function instruccionesCharla(g: Proyectos, carpeta: string, o: Oficina, a: AgenteDef, sid: string, yaPropuso = false): string | undefined {
   const persona = o.duenio.trim() || 'la persona'
   const l: string[] = []
   const vinculados = sid ? g.deVinculo(carpeta, 'charla', refCharla(sid, a.id)) : []
   for (const p of vinculados.slice(0, 2)) {
     const bit = p.bitacora.slice(-L.bitacoraEnCharla).map((e) => `- ${e.cuando} · ${e.origen ? `[${e.origen}] ` : ''}${e.texto}`).join('\n')
-    l.push(`### Esta charla es del proyecto «${p.titulo}» (${p.slug})`)
-    l.push(bloqueProyecto(`vinculado ${p.slug}`, `Objetivo: ${p.objetivo || '(sin objetivo)'}\nEstado: ${p.estado}${p.hitos.length ? `\nHitos: ${p.hitos.map((h) => `${h.hecho ? '[x]' : '[ ]'} ${h.texto}${h.fecha ? ` (${h.fecha})` : ''}`).join(' · ')}` : ''}${bit ? `\nÚltimo en la bitácora:\n${bit}` : ''}`))
-    l.push(`- Cuando haya un avance, una decisión o una fecha, anotalo con proyecto("${p.slug}", nota…) sin preguntar si es de ahí.${Proyectos.participa(p, a.id) ? '' : ' Un hito nuevo, proponelo con proponer_proyecto.'}`)
+    l.push(`### Esta charla es de un proyecto (${p.slug})`)
+    l.push(bloqueProyecto(`vinculado ${p.slug}`, `Título: ${p.titulo}\nObjetivo: ${p.objetivo || '(sin objetivo)'}\nEstado: ${p.estado}${p.hitos.length ? `\nHitos: ${p.hitos.map((h) => `${h.hecho ? '[x]' : '[ ]'} ${h.texto}${h.fecha ? ` (${h.fecha})` : ''}`).join(' · ')}` : ''}${bit ? `\nÚltimo en la bitácora:\n${bit}` : ''}`))
+    l.push(`- Cuando haya un avance, una decisión o una fecha, anotalo con proyecto("${p.slug}", nota…) sin preguntar si es de ahí.${Proyectos.participa(p, a.id) ? '' : ` Un hito nuevo, proponelo con proponer_proyecto(proyecto: "${p.slug}", hitos…).`}`)
   }
+  if (vinculados.length > 0) return l.join('\n')
+  if (yaPropuso) { l.push('### Proyectos y esta charla', 'Ya hubo una propuesta de proyecto en esta charla: no propongas otra.'); return l.join('\n') }
+  if (g.slugs(carpeta).length === 0 && !sid) return undefined
   l.push('### Proponer un proyecto')
   l.push(`Si te das cuenta de que lo que se habla es de un proyecto de la lista y esta charla no está vinculada a él (${persona} ya lo tenía y empezó a hablarlo acá), o de que la charla tiene pinta de proyecto nuevo (algo de semanas: fechas futuras, varias etapas, algo que se retoma, varios agentes) que no se parece a ninguno, llamá a proponer_proyecto. No preguntes antes: queda como tarjeta y ${persona} la aprueba con un toque.`)
   l.push('- Una sola vez por charla y solo cuando es claro. Si se parece a uno que ya existe, proponé sumar a ese, no crear otro.')
@@ -111,31 +121,42 @@ export class ProyectosCharla {
   /** Arma la tarjeta. Devuelve un texto si hay que contestarle al agente con error. */
   proponer(oficina: string, o: Oficina, a: AgenteDef, sid: string, p: Propuesta, puede: () => boolean = () => true): Tarjeta | string {
     const ref = refCharla(sid, a.id)
+    const previas = this.d.store.deCharla(oficina, sid).filter((t) => t.tipo === 'proyecto')
+    // sin insistir: si la persona ya dijo que no a una propuesta en esta charla, no hay otra (ni de otro proyecto ni con otro nombre)
+    if (previas.some((t) => t.estado === 'descartada' && !t.datos.caduca && t.datos.modo !== 'hitos')) return `${nombreDe(o, PERSONA)} ya dijo que no a una propuesta de proyecto en esta charla. No propongas otra.`
     const datos: Obj = { notas: p.notas, hitos: p.hitos, por_que: p.porQue, ...(p.sola ? { sola: true } : {}) }
     if (p.proyecto !== undefined) {
       const slug = this.g.buscar(oficina, p.proyecto, false)
       if (!slug) {
         const cerca = this.g.buscar(oficina, p.proyecto, true)
-        return cerca ? `No hay un proyecto «${una(p.proyecto, 80)}». ¿Es «${this.g.leer(oficina, cerca)?.titulo}» (${cerca})? Volvé a llamar con ese identificador.` : 'No hay un proyecto así. Si es nuevo, mandá «nuevo» en lugar de «proyecto».'
+        return cerca ? `No hay un proyecto «${seguro(p.proyecto)}». ¿Es «${seguro(this.g.leer(oficina, cerca)?.titulo)}» (${cerca})? Volvé a llamar con ese identificador.` : 'No hay un proyecto así. Si es nuevo, mandá «nuevo» en lugar de «proyecto».'
       }
       const pr = this.g.requerir(oficina, slug)
-      if (pr.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref)) return `Esta charla ya está vinculada a «${pr.titulo}»: anotá con proyecto("${slug}", nota…).`
-      if (this.noEs.es(oficina, sid, slug)) return `${nombreDe(o, PERSONA)} ya dijo que esta charla no es de «${pr.titulo}». No lo vuelvas a proponer.`
-      if (this.abiertas(oficina, sid).some((t) => t.datos.proyecto === slug)) return `Ya hay una propuesta abierta para «${pr.titulo}» en esta charla: esperá a que la vea.`
-      Object.assign(datos, { modo: 'sumar', proyecto: slug, proyectoTitulo: pr.titulo, nombre: pr.titulo })
+      if (!activo(pr)) return `«${seguro(pr.titulo)}» está ${pr.estado}: no se le suman charlas.`
+      const abiertas = this.abiertas(oficina, sid)
+      if (pr.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref)) {
+        // ya vinculada: solo se proponen hitos (las notas, anotalas directo)
+        if (p.hitos.length === 0) return `Esta charla ya está vinculada a «${seguro(pr.titulo)}»: anotá con proyecto("${slug}", nota…). Con proponer_proyecto solo se proponen hitos.`
+        if (abiertas.some((t) => t.datos.proyecto === slug)) return 'Ya hay hitos propuestos en esta charla: esperá a que los vea.'
+        Object.assign(datos, { modo: 'hitos', proyecto: slug, proyectoTitulo: pr.titulo, nombre: pr.titulo, notas: [] })
+      } else {
+        if (previas.some((t) => t.estado === 'hecha' || t.estado === 'propuesta')) return 'Ya hay una propuesta de proyecto en esta charla: esperá a que la vea.'
+        if (this.noEs.es(oficina, sid, slug)) return `${nombreDe(o, PERSONA)} ya dijo que esta charla no es de «${seguro(pr.titulo)}». No lo vuelvas a proponer.`
+        Object.assign(datos, { modo: 'sumar', proyecto: slug, proyectoTitulo: pr.titulo, nombre: pr.titulo })
+      }
     } else if (p.nuevo) {
       const igual = this.g.buscar(oficina, p.nuevo.titulo, false), parecido = igual ? undefined : this.g.parecido(oficina, p.nuevo.titulo, 0.6, p.nuevo.objetivo)
       const ya = igual ? this.g.leer(oficina, igual) : parecido
-      if (ya) return `Ya hay un proyecto «${ya.titulo}» (${ya.slug}). Si es eso, proponé sumar a ese («proyecto»: "${ya.slug}"); si es otra cosa, usá un título que no se confunda.`
+      if (previas.some((t) => t.estado === 'hecha' || t.estado === 'propuesta')) return 'Ya hay una propuesta de proyecto en esta charla: esperá a que la vea.'
+      if (ya) return `Ya hay un proyecto «${seguro(ya.titulo)}» (${ya.slug}). Si es eso, proponé sumar a ese («proyecto»: "${ya.slug}"); si es otra cosa, usá un título que no se confunda.`
       const clave = `nuevo:${plegar(p.nuevo.titulo).trim()}`
       if (this.noEs.es(oficina, sid, clave)) return `${nombreDe(o, PERSONA)} ya dijo que no quiere este proyecto. No lo vuelvas a proponer.`
-      if (this.abiertas(oficina, sid).some((t) => t.datos.modo === 'crear')) return 'Ya hay un proyecto nuevo propuesto en esta charla: esperá a que lo vea.'
       Object.assign(datos, { modo: 'crear', nuevo: p.nuevo, nombre: p.nuevo.titulo, clave })
     } else return 'Decí a qué proyecto («proyecto») o mandá uno nuevo («nuevo»).'
     // el tope por respuesta se cobra solo cuando de verdad queda una propuesta (un error no gasta)
     if (!puede()) return 'Ya propusiste suficiente en esta respuesta.'
     const t = this.d.store.crear({ oficina, agente: a.id, sid, turno: this.d.turno(sid), tipo: 'proyecto', estado: 'propuesta', datos })
-    try { this.s.avisos.emitir({ id: `proyecto:${t.id}`, tipo: 'proyecto', agente: a.id, texto: datos.modo === 'crear' ? `${a.nombre} propone un proyecto: ${String(datos.nombre)}` : `${a.nombre} propone sumar la charla a «${String(datos.nombre)}»`, ref: sid, creado: Date.now() / 1000 }, a.nombre) } catch {}
+    try { this.s.avisos.emitir({ id: `proyecto:${t.id}`, tipo: 'proyecto', agente: a.id, texto: datos.modo === 'crear' ? `${a.nombre} propone un proyecto: ${String(datos.nombre)}` : datos.modo === 'hitos' ? `${a.nombre} propone hitos para «${String(datos.nombre)}»` : `${a.nombre} propone sumar la charla a «${String(datos.nombre)}»`, ref: sid, creado: Date.now() / 1000 }, a.nombre) } catch {}
     return t
   }
 
@@ -145,10 +166,11 @@ export class ProyectosCharla {
     const o = act.oficina, c = act.carpeta
     const ag = o.agentes.find((x) => x.id === t.agente)
     const origen = `Charla con ${ag?.nombre ?? t.agente}`
+    const nombreT = seguro(t.datos.nombre)
     if (accion === 'descartar') {
-      this.noEs.anotar(c, t.sid, String(t.datos.modo === 'crear' ? t.datos.clave : t.datos.proyecto))
+      if (t.datos.modo !== 'hitos') this.noEs.anotar(c, t.sid, String(t.datos.modo === 'crear' ? t.datos.clave : t.datos.proyecto))
       this.d.store.poner(t.id, { estado: 'descartada' })
-      this.d.novedad(t, t.datos.modo === 'crear' ? `${nombreDe(o, PERSONA)} no quiso armar «${String(t.datos.nombre)}» como proyecto.` : `${nombreDe(o, PERSONA)} dijo que esta charla no es de «${String(t.datos.nombre)}».`, false)
+      this.d.novedad(t, t.datos.modo === 'crear' ? `${nombreDe(o, PERSONA)} no quiso armar «${nombreT}» como proyecto.` : t.datos.modo === 'hitos' ? `${nombreDe(o, PERSONA)} no quiso sumar esos hitos a «${nombreT}».` : `${nombreDe(o, PERSONA)} dijo que esta charla no es de «${nombreT}».`, false)
       return {}
     }
     if (accion !== 'sumar' && accion !== 'crear') throw new ErrorAPI(400, 'Esa acción no corresponde a esta tarjeta.')
@@ -157,36 +179,57 @@ export class ProyectosCharla {
     const notas = elegir((Array.isArray(t.datos.notas) ? t.datos.notas : []).map(String), 'notas')
     const hitos = elegir((Array.isArray(t.datos.hitos) ? t.datos.hitos : []).filter(esObjeto) as Obj[], 'hitos')
     const titulo = this.tituloCharla(t.sid, ag?.nombre ?? t.agente)
+    const vinculo = { tipo: 'charla' as const, ref: refCharla(t.sid, t.agente), titulo }
+    const anotarNotas = (sl: string) => { for (const x of notas) { try { this.g.anotar(c, sl, una(x, 600), origen) } catch {} } }
     let slug: string
-    if (t.datos.modo === 'crear') {
+    let modo = String(t.datos.modo ?? 'sumar')
+    if (modo === 'crear') {
       const n = esObjeto(t.datos.nuevo) ? t.datos.nuevo : {}
       const e = esObjeto(cuerpo.nuevo) ? cuerpo.nuevo : {}
-      const p = this.g.crear(c, o, {
-        titulo: String(e.titulo ?? n.titulo ?? ''), objetivo: String(e.objetivo ?? n.objetivo ?? ''), responsable: String(e.responsable ?? n.responsable ?? PERSONA),
-        hitos: hitos.map((h) => ({ texto: String(h.texto ?? ''), fecha: String(h.fecha ?? '') })),
-        vinculos: [{ tipo: 'charla', ref: refCharla(t.sid, t.agente), titulo }], nota: `Nació en una charla con ${ag?.nombre ?? t.agente}.`, origen,
-      })
-      slug = p.slug
-      for (const x of notas) this.g.anotar(c, slug, una(x, 600), origen)
+      const tituloN = String(e.titulo ?? n.titulo ?? '')
+      try {
+        slug = this.g.crear(c, o, {
+          titulo: tituloN, objetivo: String(e.objetivo ?? n.objetivo ?? ''), responsable: String(e.responsable ?? n.responsable ?? PERSONA),
+          hitos: hitos.map((h) => ({ texto: String(h.texto ?? ''), fecha: String(h.fecha ?? '') })),
+          vinculos: [vinculo], nota: `Nació en una charla con ${ag?.nombre ?? t.agente}.`, origen,
+        }).slug
+        anotarNotas(slug)
+      } catch (err) {
+        // mientras tanto se creó uno con ese nombre (otra charla, a mano): se suma a ese en lugar de fallar para siempre
+        const ya = (err as { status?: number })?.status === 409 ? this.g.buscar(c, tituloN, false) : undefined
+        if (!ya) throw err
+        slug = ya; modo = 'sumar'
+      }
     } else {
       slug = String(t.datos.proyecto ?? '')
-      if (!this.g.leer(c, slug)) throw new ErrorAPI(404, 'Ese proyecto ya no existe.')
-      this.g.vincular(c, slug, { tipo: 'charla', ref: refCharla(t.sid, t.agente), titulo }, { texto: `Se sumó una charla con ${ag?.nombre ?? t.agente}.`, origen })
-      for (const x of notas) this.g.anotar(c, slug, una(x, 600), origen)
+      const pr = this.g.leer(c, slug)
+      if (!pr) {
+        // lo borraron con la tarjeta abierta: se cierra (no queda «esperándote» para siempre)
+        this.d.store.poner(t.id, { estado: 'descartada', datos: { ...t.datos, caduca: true } })
+        return { mensaje: 'Ese proyecto ya no existe.' }
+      }
+      if (!activo(pr)) throw new ErrorAPI(409, `«${pr.titulo}» está ${pr.estado}: abrilo de nuevo para sumarle cosas.`)
+    }
+    if (modo !== 'crear') {
+      if (modo === 'sumar') this.g.vincular(c, slug, vinculo, { texto: `Se sumó una charla con ${ag?.nombre ?? t.agente}.`, origen })
+      anotarNotas(slug)
       const ya = this.g.requerir(c, slug).hitos
       for (const h of hitos) {
         const tx = String(h.texto ?? '').trim()
-        if (tx && !ya.some((y) => plegar(y.texto) === plegar(tx))) this.g.hito(c, slug, { texto: tx, fecha: String(h.fecha ?? ''), nuevo: true }, origen)
+        if (tx && !ya.some((y) => plegar(y.texto) === plegar(tx))) { try { this.g.hito(c, slug, { texto: tx, fecha: String(h.fecha ?? ''), nuevo: true }, origen) } catch {} }
       }
     }
     const p = this.g.requerir(c, slug)
-    this.d.store.poner(t.id, { estado: 'hecha', datos: { ...t.datos, proyecto: slug, proyectoTitulo: p.titulo } })
-    this.d.novedad(t, t.datos.modo === 'crear' ? `${nombreDe(o, PERSONA)} armó el proyecto «${p.titulo}» (${slug}) con esta charla: desde ahora anotá ahí los avances.` : `${nombreDe(o, PERSONA)} sumó esta charla a «${p.titulo}» (${slug}): desde ahora anotá ahí los avances.`, false)
+    this.d.store.poner(t.id, { estado: 'hecha', datos: { ...t.datos, modo, proyecto: slug, proyectoTitulo: p.titulo } })
+    const tp = seguro(p.titulo)
+    this.d.novedad(t, modo === 'crear' ? `${nombreDe(o, PERSONA)} armó el proyecto «${tp}» (${slug}) con esta charla: desde ahora anotá ahí los avances.` : modo === 'hitos' ? `${nombreDe(o, PERSONA)} sumó los hitos a «${tp}» (${slug}).` : `${nombreDe(o, PERSONA)} sumó esta charla a «${tp}» (${slug}): desde ahora anotá ahí los avances.`, false)
     return {}
   }
 
   private tituloCharla(sid: string, agente: string): string {
-    const m = this.s.store.mensajes(sid, 50).find((x) => x.r === 'u')
+    // el primer mensaje de la persona de toda la charla (no de los últimos)
+    const ms = this.s.store.db.query("SELECT texto FROM mensajes WHERE sid=? AND rol='u' AND error=0 ORDER BY id LIMIT 5", [sid]).map((f) => ({ t: String(f.texto ?? '') }))
+    const m = ms.find((x) => !esDeLaInterfaz(x.t))
     return `${prefijo(una(m?.t ?? 'Charla', 80), 80)} (${agente})`
   }
 
@@ -195,12 +238,15 @@ export class ProyectosCharla {
   respaldo(oficina: string, agente: string, sid: string) {
     if (!sid) return
     const ref = refCharla(sid, agente)
-    const ps = this.g.todos(oficina).filter((p) => ['abierto', 'esperando', 'pausado'].includes(p.estado))
+    const ps = this.g.todos(oficina).filter(activo)
     if (ps.length === 0) return
+    // solo después de una respuesta que terminó bien (no de una cortada o con error)
+    const ult = this.s.store.mensajes(sid, 1).at(-1)
+    if (!ult || ult.r !== 'a' || ult.e) return
     if (ps.some((p) => p.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref))) return
     // ya hubo una propuesta de proyecto en esta charla (abierta o resuelta): no insiste
     if (this.d.store.deCharla(oficina, sid).some((t) => t.tipo === 'proyecto')) return
-    const deLaPersona = this.s.store.mensajes(sid, 200).filter((m) => m.r === 'u' && !m.e).map((m) => m.t)
+    const deLaPersona = this.s.store.mensajes(sid, 200).filter((m) => m.r === 'u' && !m.e && !esDeLaInterfaz(m.t)).map((m) => m.t)
     if (deLaPersona.length < L.minMensajesRespaldo) return
     const textos = deLaPersona.slice(-L.mensajesRespaldo)
     const hits = ps.map((p) => ({ p, w: coincidencia(textos, p) })).filter((x) => x.w && !this.noEs.es(oficina, sid, x.p.slug))
@@ -291,7 +337,8 @@ export function instalar(s: Servicios) {
     if (!carpeta) return undefined
     try {
       const base = instruccionesProyectos(g, carpeta, o, a)
-      const propia = g.slugs(carpeta).length > 0 || sid ? instruccionesCharla(g, carpeta, o, a, sid) : undefined
+      const ya = !!sid && d.store.deCharla(carpeta, sid).some((t) => t.tipo === 'proyecto' && t.datos.modo !== 'hitos')
+      const propia = instruccionesCharla(g, carpeta, o, a, sid, ya)
       return propia ? `${base}\n\n${propia}` : base
     } catch { return undefined }
   })

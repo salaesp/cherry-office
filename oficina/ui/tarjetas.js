@@ -231,12 +231,14 @@ App.Tarjetas = (function () {
      Lo que trae para anotar y los hitos se pueden sacar tocándolos; «Sumar»/«Crear» y «No es de ahí». ---- */
   function proyecto(t, op) {
     op = op || {};
-    var de = nombre(t.agente), crear = t.modo === 'crear', abierta = t.estado === 'propuesta';
+    var de = nombre(t.agente), crear = t.modo === 'crear', soloHitos = t.modo === 'hitos', abierta = t.estado === 'propuesta';
     var nuevo = t.nuevo || {}, titulo = crear ? (nuevo.titulo || t.nombre) : (t.proyectoTitulo || t.nombre);
-    var cab = op.enBandeja ? (crear ? de + ' propone un proyecto' : de + ' propone sumar una charla a «' + titulo + '»')
+    var cab = soloHitos ? (op.enBandeja ? de + ' propone hitos para «' + titulo + '»' : abierta ? '¿Sumamos estos hitos a «' + titulo + '»?'
+        : t.estado === 'hecha' ? 'Hitos sumados a «' + titulo + '»' : 'No se sumaron los hitos')
+      : op.enBandeja ? (crear ? de + ' propone un proyecto' : de + ' propone sumar una charla a «' + titulo + '»')
       : abierta ? (crear ? '¿Lo armamos como proyecto?' : 'Esto parece de «' + titulo + '»')
       : t.estado === 'hecha' ? (crear ? 'Se armó el proyecto «' + titulo + '»' : 'Sumada a «' + titulo + '»')
-      : crear ? 'No se armó como proyecto' : 'No era de «' + titulo + '»';
+      : t.caduca ? 'Ese proyecto ya no está' : crear ? 'No se armó como proyecto' : 'No era de «' + titulo + '»';
     var estado = abierta ? 'te_espera' : t.estado === 'hecha' ? 'listo' : 'descartada';
     var cuerpo = [];
     if (crear) {
@@ -245,8 +247,8 @@ App.Tarjetas = (function () {
         App.preguntar('Nombre del proyecto', '', titulo).then(function (v) {
           if (!v || !v.trim()) return;
           t.nuevo = Object.assign({}, nuevo, { titulo: v.trim() }); t.nombre = v.trim();
-          var el = proyecto(t, op), viejo = document.querySelector('[data-tj-proyecto="' + t.id + '"]');
-          if (viejo) viejo.replaceWith(el);
+          /* la misma tarjeta puede estar en la charla y en Bandeja a la vez */
+          document.querySelectorAll('[data-tj-proyecto="' + t.id + '"]').forEach(function (viejo) { viejo.replaceWith(proyecto(t, op)); });
         });
       } }, titulo, App.icono('lapiz')) : h('div.tj-tit', titulo));
       if (nuevo.objetivo) cuerpo.push(h('div', nuevo.objetivo));
@@ -269,13 +271,13 @@ App.Tarjetas = (function () {
     var hitos = items('hitos', t.hitos, function (x) { return 'Hito: ' + x.texto + (x.fecha ? ' (' + x.fecha.split('-').reverse().join('/') + ')' : ''); });
     /* resuelta, lo anotado ya está en el proyecto: no se repite acá */
     if ((notas || hitos) && abierta) cuerpo.push(h('div.tj-nota', crear ? 'Con esto:' : 'Se anota:'), notas, hitos);
-    else if (!crear && abierta) cuerpo.push(h('div.tj-nota', 'La charla queda vinculada al proyecto.'));
+    else if (!crear && !soloHitos && abierta) cuerpo.push(h('div.tj-nota', 'La charla queda vinculada al proyecto.'));
     function quedan(clave, lista) { return (lista || []).map(function (_, i) { return i; }).filter(function (i) { return !fuera[clave][i]; }); }
     var bs = [];
     if (op.enBandeja) bs.push(enlaceCharla(t));
     if (abierta) {
-      bs.push(boton(crear ? 'No hace falta' : 'No es de ahí', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }));
-      bs.push(boton(crear ? 'Crear proyecto' : 'Sumar', 'primario', function () {
+      bs.push(boton(crear || soloHitos ? 'No hace falta' : 'No es de ahí', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }));
+      bs.push(boton(crear ? 'Crear proyecto' : soloHitos ? 'Sumar hitos' : 'Sumar', 'primario', function () {
         var extra = { notas: quedan('notas', t.notas), hitos: quedan('hitos', t.hitos) };
         if (crear) extra.nuevo = { titulo: t.nuevo && t.nuevo.titulo || titulo };
         return decidir(t, crear ? 'crear' : 'sumar', undefined, op.alCambiar, extra);

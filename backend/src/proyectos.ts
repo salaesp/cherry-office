@@ -232,7 +232,8 @@ function palabrasDe(v: unknown): string[] {
   for (const x of xs) { const t = prefijo(unaLinea(typeof x === 'string' ? x : '').replace(/,/g, ' '), 40); if (t && !out.some((y) => plegar(y) === plegar(t))) out.push(t) }
   return out.slice(0, L.maxPalabras)
 }
-const vacias = new Set(['para', 'como', 'con', 'del', 'las', 'los', 'una', 'uno', 'que', 'por', 'antes', 'despues', 'desde', 'hasta', 'entre', 'sobre', 'este', 'esta', 'nuevo', 'nueva', 'todo', 'todos', 'cada', 'mas', 'muy', 'sin', 'the', 'and'])
+const vacias = new Set(['para', 'como', 'con', 'del', 'las', 'los', 'una', 'uno', 'que', 'por', 'antes', 'despues', 'desde', 'hasta', 'entre', 'sobre', 'este', 'esta', 'estos', 'estas', 'nuevo', 'nueva', 'todo', 'todos', 'toda', 'todas', 'cada', 'mas', 'muy', 'sin', 'the', 'and',
+  'quiero', 'queremos', 'hacer', 'hacerlo', 'tener', 'poder', 'puede', 'seria', 'algo', 'cosa', 'cosas', 'tema', 'temas', 'semana', 'semanas', 'mes', 'meses', 'dia', 'dias', 'hoy', 'manana', 'cliente', 'clientes', 'proyecto', 'proyectos', 'listo', 'lista', 'armar', 'llegar', 'mejor', 'bien', 'otro', 'otra', 'otros', 'mismo', 'misma', 'ahora', 'vez', 'veces', 'parte', 'forma', 'manera', 'with', 'from', 'that', 'this'])
 /** Palabras para reconocer el proyecto en otros textos (la etapa de avisos y las charlas): las de su título y objetivo. */
 export function palabrasClave(t: string): string[] {
   const out: string[] = []
@@ -294,8 +295,15 @@ export class Proyectos {
     return p
   }
 
+  /** Unos segundos de caché: cada turno de charla, los ganchos de la etapa 4 y la revisión leen la lista (la Pi lee lento).
+   *  Se invalida al escribir; un cambio a mano en el archivo se ve a los pocos segundos. */
+  private cache = new Map<string, { hasta: number; ps: Proyecto[] }>()
   todos(carpeta: string): Proyecto[] {
-    return this.slugs(carpeta).map((s) => this.leer(carpeta, s)).filter((p): p is Proyecto => p !== undefined)
+    const c = this.cache.get(carpeta)
+    if (c && c.hasta > Date.now()) return c.ps.slice()
+    const ps = this.slugs(carpeta).map((s) => this.leer(carpeta, s)).filter((p): p is Proyecto => p !== undefined)
+    this.cache.set(carpeta, { hasta: Date.now() + 3000, ps })
+    return ps.slice()
   }
 
   /** Los proyectos para la lista: `estado` uno, `activos` (por defecto) o `todos`. Trabados primero, después lo más reciente. */
@@ -315,6 +323,7 @@ export class Proyectos {
     if (Buffer.byteLength(t) > L.maxArchivo) throw falla(`El proyecto pasaría de ${Math.round(L.maxArchivo / 1024)} KB: resumí la bitácora.`, 413)
     fs.mkdirSync(this.dir(carpeta), { recursive: true })
     escribirAtomico(t, this.archivo(carpeta, p.slug))
+    this.cache.delete(carpeta)
     for (const f of this.alCambiar) { try { f(carpeta, p.slug) } catch {} }
   }
 
@@ -509,6 +518,7 @@ export class Proyectos {
     const arch = this.archivo(carpeta, slug)
     if (!fs.existsSync(arch)) throw falla('Ese proyecto no existe.', 404)
     fs.rmSync(arch)
+    this.cache.delete(carpeta)
     for (const f of this.alCambiar) { try { f(carpeta, slug) } catch {} }
   }
 
