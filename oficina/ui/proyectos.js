@@ -132,10 +132,9 @@ App.Proyectos = (function () {
     var resto = asuntos.filter(function (t) { return !t.trabado; });
     function filaA(t) {
       var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
-      return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo,
-        alTocar: function () { App.MemoriaAgente.verAsunto(a, t, function () { cargar(false); }); } });
+      return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, alCambiar: function () { cargar(false); } });
     }
-    App.add(cuerpo, h('p.ayuda', 'Lo que cada agente tiene en seguimiento. Para cerrar o corregir algo, decíselo en la charla.'));
+    App.add(cuerpo, h('p.ayuda', 'Lo que cada agente tiene en seguimiento.'));
     if (trabados.length) App.add(cuerpo, App.seccion('Sin movimiento', App.caja(trabados.map(filaA)), { cuenta: String(trabados.length) }));
     if (resto.length) App.add(cuerpo, App.seccion('En curso', App.caja(resto.map(filaA)), { cuenta: String(resto.length) }));
   }

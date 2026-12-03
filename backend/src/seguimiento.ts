@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { mcpDe } from './consultas.js'
 import { ErrorAPI } from './errores.js'
-import { type Obj } from './json.js'
+import { objeto, type Obj } from './json.js'
 import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
 import { ErrorMemoria, diaLocal } from './memoria-estructura.js'
 import { OficinaStore, escribirAtomico, type AgenteDef, type Oficina } from './oficina.js'
@@ -390,9 +390,9 @@ export function herramientasSeguimiento(s: Servicios, token: string, identidad: 
 
 export const seguimientoDe = (s: Servicios) => s.huecos.seguimiento as SeguimientoAgentes | undefined
 
-// MARK: - rutas: /api/agentes/:id/seguimiento[/archivo?ruta=temas/x.md]
+// MARK: - rutas: /api/agentes/:id/seguimiento[/archivo?ruta=temas/x.md | /tema]
 
-function atender(s: Servicios, g: SeguimientoAgentes, method: string, p: string[], q: Record<string, string>): Resp | null {
+function atender(s: Servicios, g: SeguimientoAgentes, method: string, p: string[], q: Record<string, string>, body?: Buffer): Resp | null {
   if (p[1] !== 'agentes' || p[3] !== 'seguimiento' || p.length > 5) return null
   const id = p[2]!
   if (!Slug.valido(id)) return no404
@@ -402,6 +402,19 @@ function atender(s: Servicios, g: SeguimientoAgentes, method: string, p: string[
     if (p.length === 4) {
       if (method !== 'GET') return no405
       return [200, { agente: id, carpeta: carpetaAgente(id), temas: g.temas(a.carpeta, id, q.estado ?? 'todos'), fichas: g.fichas(a.carpeta, id) }]
+    }
+    if (p[4] === 'tema') {
+      // la persona cierra (o reabre) un asunto desde la app: queda una línea en el historial a su nombre
+      if (method !== 'POST') return no405
+      const b = objeto(body)
+      const slug = typeof b.slug === 'string' ? b.slug : ''
+      const t = Slug.valido(slug) ? g.leerTema(a.carpeta, id, slug) : undefined
+      if (!t) throw new ErrorAPI(404, 'No encontré ese asunto.')
+      const r = g.guardarTema(a.carpeta, id, {
+        tema: t.titulo, ...(typeof b.estado === 'string' ? { estado: b.estado } : {}), ...(typeof b.nota === 'string' ? { nota: b.nota } : {}),
+        origen: a.oficina.duenio === '' ? 'Vos' : a.oficina.duenio,
+      })
+      return [200, { slug: r.slug, titulo: r.titulo, estado: r.estado }]
     }
     if (p[4] !== 'archivo') return no404
     const ruta = q.ruta ?? ''
@@ -453,7 +466,7 @@ export function instalar(s: Servicios) {
   const g = new SeguimientoAgentes()
   s.huecos.seguimiento = g
   mcpDe(s)?.registrarHerramientas(herramientasSeguimiento)
-  s.router.nucleo.push(async ({ method, partes, query }) => atender(s, g, method, partes, query))
+  s.router.nucleo.push(async ({ method, partes, query, body }) => atender(s, g, method, partes, query, body))
   // GET /api/seguimiento: todos los asuntos abiertos (con los de la secretaría: es para la persona)
   s.router.nucleo.push(async ({ method, partes }) => {
     if (partes[1] !== 'seguimiento' || partes.length !== 2) return null

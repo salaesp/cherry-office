@@ -2,8 +2,8 @@
    - «En seguimiento»: los asuntos con algo pendiente (abiertos y esperando), con su estado como insignia y lo trabado
      primero; lo cerrado (resuelto y descartado), plegado en «Ya cerrado».
    - «Lo que sabe»: personas y cosas, sus notas, lo que respondió a sus colegas y, en la secretaría, sus días. Solo memoria.
-   Es para mirar, no para manejar: si algo hay que cerrarlo o corregirlo, se le dice en la charla. En «⋯», solo borrar (y,
-   en la secretaría, compartir con la oficina).
+   Un asunto abierto se cierra con ✓ (hecho) o ✕ (descartar), en la fila o en su detalle: queda en su historia a nombre
+   de la persona. Corregir otra cosa se le dice en la charla. En «⋯», borrar (y, en la secretaría, compartir).
    Lo mismo para todos; cambia de dónde sale: un agente, de su seguimiento (/api/agentes/<id>/seguimiento, en la carpeta de
    la oficina); la secretaría, de su memoria privada (/api/secretaria/memoria, fuera de la oficina). En pantalla, lo que se
    sigue es un «asunto», para no confundirlo con los temas de la memoria de la oficina (Archivos › Memoria). */
@@ -33,6 +33,7 @@
         lista: function () { return api().get(bs); },
         leer: function (ruta) { return api().get(bs + '/archivo', { ruta: ruta }); },
         borrar: function (ruta) { return api().del(bs + '/archivo?ruta=' + encodeURIComponent(ruta)); },
+        estado: function (slug, e) { return api().post(bs + '/tema', { slug: slug, estado: e }); },
         textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
     }
     var ba = '/api/agentes/' + encodeURIComponent(a.id) + '/seguimiento';
@@ -40,6 +41,7 @@
       lista: function () { return api().get(ba); },
       leer: function (ruta) { return api().get(ba + '/archivo', { ruta: ruta }); },
       borrar: function (ruta) { return api().del(ba + '/archivo?ruta=' + encodeURIComponent(ruta)); },
+      estado: function (slug, e) { return api().post(ba + '/tema', { slug: slug, estado: e }); },
       textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
   }
 
@@ -75,6 +77,27 @@
     return { campos: campos, historial: historial };
   }
 
+  /* la persona lo cierra («Hecho», «Descartar») o lo reabre: queda en la historia a su nombre, así el agente se entera.
+     Con «Deshacer» vuelve al estado de antes */
+  var DICHO = { resuelto: 'quedó como resuelto', descartado: 'quedó descartado', abierto: 'volvió a seguirse' };
+  function cambiar(f, t, e, alCambiar) {
+    var antes = t.estado;
+    return f.estado(t.slug, e).then(function () {
+      App.guardado('«' + t.titulo + '» ' + DICHO[e] + '.', function () {
+        f.estado(t.slug, antes).then(function () { if (alCambiar) alCambiar(); }).catch(App.fallo);
+      });
+      if (alCambiar) alCambiar();
+    }).catch(App.fallo);
+  }
+  /* ✓ y ✕ sin texto, para la fila de un asunto abierto */
+  function botonesFila(f, t, alCambiar) {
+    function b(ico, tit, e) {
+      return h('button.btn.fantasma.icono.mem-accion', { type: 'button', title: tit, 'aria-label': tit + ': ' + t.titulo,
+        onclick: function (ev) { ev.stopPropagation(); this.disabled = true; cambiar(f, t, e, alCambiar); } }, App.icono(ico));
+    }
+    return h('span.mem-acciones', b('ok', 'Hecho', 'resuelto'), b('cerrar', 'Descartar: ya no hace falta seguirlo', 'descartado'));
+  }
+
   /* «⋯» de lo que se puede abrir: compartir (solo la secretaría, que es privada) y borrar */
   function masDe(a, f, ruta, titulo, hj, alCambiar) {
     var mas = [];
@@ -90,27 +113,31 @@
     return mas;
   }
 
-  /* un asunto, para leer: su estado, lo próximo y la historia, ordenada (lo último arriba) */
+  /* un asunto: su estado, lo próximo (con la fecha y con quién) y la historia, lo último arriba. Abajo, «Descartar» y
+     «Hecho» (o «Reabrir» si ya está cerrado); se cierra con Esc o la X */
   function verAsunto(a, f, t, alCambiar) {
     var ruta = 'temas/' + t.slug + '.md';
     var hj = App.hoja({ titulo: t.titulo, ancho: 560, clave: 'memoria-asunto' });
     var zona = h('div.mem-asunto', App.cargando('Trayendo la historia…'));
     App.add(hj.cuerpo, zona);
-    App.add(hj.pie, App.acciones(null, App.boton.listo(hj), { mas: masDe(a, f, ruta, t.titulo, hj, alCambiar) }));
+    function y(fn) { return function () { hj.cerrar(); fn(); }; }
+    var der = abierto(t)
+      ? [h('button.btn', { type: 'button', onclick: y(function () { cambiar(f, t, 'descartado', alCambiar); }) }, 'Descartar'),
+        h('button.btn.primario', { type: 'button', onclick: y(function () { cambiar(f, t, 'resuelto', alCambiar); }) }, App.icono('ok'), 'Hecho')]
+      : [h('button.btn', { type: 'button', onclick: y(function () { cambiar(f, t, 'abierto', alCambiar); }) }, 'Reabrir')];
+    App.add(hj.pie, App.acciones(null, der, { mas: masDe(a, f, ruta, t.titulo, hj, alCambiar) }));
     f.leer(ruta).then(function (r) {
       var d = parsear(r.texto);
-      var sub = [ESTADOS[t.estado] || t.estado];
-      if (t.fecha) sub.push(fecha(t.fecha));
-      if (t.personas && t.personas.length) sub.push('con ' + t.personas.join(', '));
-      sub.push('se movió ' + hace(t.diasSinMovimiento || 0));
+      var rot = t.proximo ? 'Próximo' + (t.fecha ? ' · ' + fecha(t.fecha) : '') : t.fecha ? 'Fecha · ' + fecha(t.fecha) : '';
+      var con = t.personas && t.personas.length ? 'Con ' + (t.personas.length > 1 ? t.personas.slice(0, -1).join(', ') + ' y ' + t.personas[t.personas.length - 1] : t.personas[0]) : '';
       App.vaciar(zona);
       App.add(zona,
-        h('div.mem-asunto-cab', insignia(t), h('span.ayuda', sub.join(' · '))),
-        t.proximo ? App.caja(h('div.mem-proximo', h('div.rot', 'Próximo'), h('div', t.proximo))) : null,
-        App.seccion('Historia', d.historial.length ? App.caja(d.historial.slice().reverse().map(function (e) {
-          return App.fila({ cmp: true, titulo: e.texto, title: e.texto, sub: [e.dia ? fecha(e.dia) : null, e.origen || null].filter(Boolean).join(' · ') || null });
-        })) : h('div.ayuda', 'Todavía no tiene historia.')),
-        abierto(t) ? h('div.ayuda', 'Si ya se resolvió o cambió algo, decíselo a ' + a.nombre + ' en la charla y lo pone al día.') : null);
+        h('div.mem-asunto-cab', insignia(t), abierto(t) ? null : h('span.ayuda', 'Cerrado ' + fecha(t.actualizado))),
+        rot || con ? h('div.mem-proximo', rot ? h('div.mem-rot', rot) : null, t.proximo ? h('div.mem-proximo-txt', t.proximo) : null, con ? h('div.mem-con', con) : null) : null,
+        h('div.mem-rot', 'Historia'),
+        d.historial.length ? h('ul.mem-historia', d.historial.slice().reverse().map(function (e) {
+          return h('li', h('span.mem-dia', e.dia ? fecha(e.dia) : ''), h('div', h('div.mem-hecho', e.texto), e.origen ? h('div.mem-origen', e.origen) : null));
+        })) : h('div.ayuda', 'Todavía no tiene historia.'));
     }).catch(function (e) { App.vaciar(zona).appendChild(App.avisoCaja('error', e.message)); });
   }
 
@@ -175,7 +202,7 @@
       var cerrados = temas.filter(function (t) { return !abierto(t); });
       App.vaciar(seg);
       var filas = abiertos.map(function (t) {
-        return App.fila({ titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, f, t, cargar); } });
+        return App.fila({ titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), principal: botonesFila(f, t, cargar), alTocar: function () { verAsunto(a, f, t, cargar); } });
       });
       if (cerrados.length) {
         filas.push(App.fila({ titulo: 'Ya cerrado (' + cerrados.length + ')', clase: 'mem-plegar' + (cerradosAbiertos ? '.abierto' : ''), etiqueta: (cerradosAbiertos ? 'Ocultar' : 'Ver') + ' lo cerrado',
@@ -218,8 +245,14 @@
       return (r.temas || []).filter(abierto).sort(function (x, y) { return (y.trabado ? 1 : 0) - (x.trabado ? 1 : 0); });
     });
   }
+  /* op.botones: con ✓ y ✕ (op.alCambiar se llama después de cambiarlo) */
   function filaAsunto(a, t, op) {
-    return App.fila(Object.assign({ titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, fuente(a), t); } }, op || {}));
+    op = op || {};
+    var f = fuente(a);
+    var base = { titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, f, t, op.alCambiar); } };
+    if (op.botones && abierto(t)) base.principal = botonesFila(f, t, op.alCambiar);
+    var resto = Object.assign({}, op); delete resto.botones; delete resto.alCambiar;
+    return App.fila(Object.assign(base, resto));
   }
 
   App.MemoriaAgente = { pintar: pintar, abiertos: abiertos, filaAsunto: filaAsunto, verAsunto: function (a, t, alCambiar) { verAsunto(a, fuente(a), t, alCambiar); } };

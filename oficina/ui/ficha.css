@@ -123,6 +123,19 @@
 .fila.mem-plegar.abierto .fila-flecha svg { transform: rotate(90deg); }
 .fila.mem-cerrado .fila-tit { color: var(--suave); }
 .fila.peligro .fila-tit { color: var(--peligro); }
-.mem-asunto { display: flex; flex-direction: column; gap: 16px; }
+.mem-asunto { display: flex; flex-direction: column; gap: 18px; }
 .mem-asunto-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mem-proximo { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; }
+.mem-rot { font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.mem-proximo { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--linea-fuerte); padding: 2px 0 2px 14px; }
+.mem-proximo-txt { font-size: 15px; line-height: 1.45; }
+.mem-con { font-size: 13px; color: var(--suave); }
+.mem-rot + .mem-historia, .mem-rot + .ayuda { margin-top: -12px; }
+.mem-historia { list-style: none; margin: 0; padding: 0; }
+.mem-historia li { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--separador); }
+.mem-historia li:first-child { border-top: 0; }
+.mem-dia { font-size: 13px; color: var(--suave); padding-top: 1px; }
+.mem-hecho { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.mem-origen { font-size: 12.5px; color: var(--suave); margin-top: 2px; }
+/* ✓ y ✕ de la fila de un asunto: sin texto, chicos */
+.mem-acciones { display: inline-flex; gap: 2px; }
+.mem-acciones .btn.mem-accion { width: 30px; height: 30px; min-height: 30px; padding: 0; justify-content: center; }

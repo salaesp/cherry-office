@@ -141,6 +141,25 @@ describe('todos los asuntos juntos', () => {
   })
 })
 
+describe('la persona cierra un asunto', () => {
+  test('POST /api/agentes/:id/seguimiento/tema cambia el estado y lo deja en la historia a su nombre', async () => {
+    const { b, carpeta, g } = await preparar()
+    const { slug } = g.guardarTema(carpeta, 'marce', { tema: 'Presupuesto', nota: 'mandado', estado: 'esperando' })
+    const r = await llamar(b, 'POST', '/api/agentes/marce/seguimiento/tema', { slug, estado: 'resuelto' })
+    expect(r.status).toBe(200)
+    expect(r.obj).toMatchObject({ slug, estado: 'resuelto' })
+    const t = g.leerTema(carpeta, 'marce', slug)!
+    expect(t.estado).toBe('resuelto')
+    expect(t.historial.at(-1)).toMatchObject({ origen: 'Ana', texto: 'Pasó a «resuelto».' })
+    expect((await llamar(b, 'GET', '/api/seguimiento')).obj.asuntos).toHaveLength(0)
+    // deshacer: vuelve a como estaba
+    expect((await llamar(b, 'POST', '/api/agentes/marce/seguimiento/tema', { slug, estado: 'esperando' })).obj.estado).toBe('esperando')
+    expect((await llamar(b, 'POST', '/api/agentes/marce/seguimiento/tema', { slug: 'no-existe', estado: 'resuelto' })).status).toBe(404)
+    expect((await llamar(b, 'POST', '/api/agentes/marce/seguimiento/tema', { slug, estado: 'cualquiera' })).status).toBe(400)
+    expect((await llamar(b, 'GET', '/api/agentes/marce/seguimiento/tema')).status).toBe(405)
+  })
+})
+
 describe('herramientas MCP', () => {
   test('todo agente las tiene menos quien atiende la secretaría y el Creador', async () => {
     const { b, carpeta, herramientas } = await preparar()
