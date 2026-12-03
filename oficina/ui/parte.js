@@ -269,17 +269,12 @@ App.Parte = (function () {
     return { nodos: out, n: n, trabajando: tr };
   }
   /* el pie: filas compactas y tocables (antes eran enlaces subrayados sueltos): el informe del día (lleva a «Actividad»),
-     todas las entregas (Archivos › Entregas) y, en la compu, el uso del plan de Claude (el dock lo muestra solo cerca del tope) */
+     y todas las entregas (Archivos › Entregas). El uso del plan está en el dock (compu) y en «Más» (celular) */
   function pie(p) {
     var filas = [
       App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad }),
       App.fila({ cmp: true, marca: 'bandeja', titulo: 'Entregas', sub: 'Todo lo que entregaron los agentes', alTocar: function () { verEntregas(''); } })
     ];
-    if (App.Uso && App.Uso.hay() && !App.movil && !App.angosto()) {
-      var fu = App.fila({ cmp: true, marca: 'medidor', titulo: 'Uso de Claude', sub: App.Uso.resumen() || 'Cuánto usaste del plan',
-        alTocar: function () { App.Uso.abrir(fu); } });
-      filas.push(fu);
-    }
     return App.caja(filas, 'bandeja-pie');
   }
 

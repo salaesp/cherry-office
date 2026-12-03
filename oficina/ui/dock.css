@@ -33,8 +33,6 @@
   /* la reunión vuelve a verse en Equipo como un punto verde (el globo dice qué es) */
   html:not(.modo-movil) .riel-item .insignia.ok:not(.oculto) { display: block; top: 6px; right: 9px; }
   html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info); border-color: transparent; }
-  /* el medidor de uso sale en el dock solo cuando importa (cerca del tope o en el tope); si no, está al pie de la Bandeja y de Hoy */
-  html:not(.modo-movil) .riel .btn.uso.calmo { display: none; }
   html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 36px; padding: 0 10px; gap: 8px; font-size: 12px; border-radius: var(--r-caja); }
   html:not(.modo-movil) .riel .btn.uso:hover { background: var(--panel-2); }
   html:not(.modo-movil) .riel .btn.uso .uso-txt { flex-direction: row; gap: 4px; line-height: 1; }
