@@ -246,7 +246,7 @@ App.Hoy = (function () {
     if (!c._cierra) {
       c._cierra = true;
       c.addEventListener('click', function (ev) {
-        var t = ev.target.closest('.fila.tocable, .fila .btn, .bandeja-pie .enlace, .seccion-acc .enlace');
+        var t = ev.target.closest('.fila.tocable, .fila .btn, .seccion-acc .enlace');
         if (t && !t.closest('.permiso, .boton-mas') && hojaM) hojaM.cerrar();
       });
     }

@@ -218,8 +218,7 @@
       if (!carpetas.length && !docs.length) {
         zona.appendChild(texto ? App.vacio('buscar', 'No encontré nada con «' + texto + '»', 'Probá con otra palabra.')
           : App.vacio('libro', dueno === 'todo' ? 'Todavía no hay documentos' : 'Todavía no hay documentos ' + deQuien([dueno]),
-            (App.tactil() ? 'Tocá' : 'Arrastrá documentos acá o tocá') + ' «Subir»: van a ' + textoDestino() + '. También podés cambiarle el dueño a uno que ya esté, desde el documento.',
-            [h('button.btn', { type: 'button', onclick: function () { input.click(); } }, App.icono('subir'), 'Subir a ' + textoDestino())]));
+            (App.tactil() ? 'Tocá' : 'Arrastrá documentos acá o tocá') + ' «Subir», arriba: van a ' + textoDestino() + '. También podés cambiarle el dueño a uno que ya esté, desde el documento.'));
         return;
       }
       var cajaDocs = docs.length ? App.caja(docs.map(function (f) { return filaArchivo(f, function () { verDetalle({ tipo: 'archivo', id: f.slug }); }); })) : null;

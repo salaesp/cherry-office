@@ -37,7 +37,7 @@
 .biblio-datos { margin: 0; padding-left: 20px; }
 .biblio-datos li + li { margin-top: 4px; }
 .chips-fila { display: flex; flex-wrap: wrap; gap: 6px; }
-.biblio-texto > summary { cursor: pointer; font-size: var(--letra-rotulo); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); padding: 0 4px; list-style-position: inside; }
+.biblio-texto > summary { cursor: pointer; font-size: var(--letra-rotulo); font-weight: 600; color: var(--suave); padding: 0 4px; list-style-position: inside; }
 .biblio-texto > summary:hover { color: var(--suave); }
 .biblio-texto[open] > summary { margin-bottom: 8px; }
 .texto-largo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--letra-cuerpo); line-height: 1.5; color: var(--suave); background: var(--relleno);
@@ -122,7 +122,7 @@
 }
 
 /* ⌘K: encabezados de grupo */
-.cmdk-grupo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); padding: 8px 10px 4px; }
+.cmdk-grupo { font-size: 12px; font-weight: 600; color: var(--suave); padding: 8px 10px 4px; }
 .cmdk-grupo:first-child { padding-top: 2px; }
 .cmdk-item .insignia { flex: none; }
 

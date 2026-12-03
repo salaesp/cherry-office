@@ -500,7 +500,7 @@
         insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
-          h('button.riel-item.riel-extra', { title: App.Paleta.TEXTO + ' (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', App.atajoMod + 'K')),
+          h('button.riel-item.riel-extra', { title: App.Paleta.TEXTO + ' (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', 'Buscar')),
           h('button.riel-item.riel-extra', { title: 'Ajustes (' + App.atajoMod + ',)', 'data-globo': 'ajustes', onclick: function () { App.Ajustes.abrir(); } }, App.icono('ajustes'), h('span', 'Ajustes'),
             App.Actualizacion ? App.Actualizacion.insignia() : null)
         ]
@@ -758,10 +758,19 @@
     var m = App.modoDerecho(), h2 = m && m !== 'vacio' ? dom.derecho.querySelector('.der-cab h2') : null;
     var tit = h2 ? h2.textContent.trim() : '';
     if (tit === sec) tit = '';   // la vista de la sección misma (Trabajo): no repite «Trabajo › Trabajo»
+    /* la cabecera del panel principal: en la compu esta barra ya dice dónde estás, así que su «‹ Volver» y el ícono en el
+       cuadradito no se ven (dock.css .cab-principal) y el primer tramo de la ruta hace de «volver» */
+    var anterior = dom.derecho.querySelector('.cab-principal'), cab = h2 ? h2.closest('.der-cab') : null;
+    if (anterior && anterior !== cab) anterior.classList.remove('cab-principal');
+    if (cab) cab.classList.add('cab-principal');
     var clave = sec + '\u0000' + tit;
     if (dom.ruta.getAttribute('data-clave') === clave) return;
     dom.ruta.setAttribute('data-clave', clave);
-    App.add(App.vaciar(dom.ruta), tit ? h('span', sec) : h('b', sec), tit ? h('span.sep', '›') : null, tit ? h('b', { title: tit }, tit) : null);
+    var subir = tit ? h('button.ventana-ruta-sec', { type: 'button', title: 'Volver a ' + sec, onclick: function () {
+      var v = dom.derecho.querySelector('.cab-principal > .volver');
+      if (v) v.click(); else App.Nav.ir('#/' + App.Nav.seccion());
+    } }, sec) : h('b', sec);
+    App.add(App.vaciar(dom.ruta), subir, tit ? h('span.sep', '›') : null, tit ? h('b', { title: tit }, tit) : null);
   }
   App.modoDerecho = function () { return dom.derecho && dom.derecho.classList.contains('abierto') ? dom.derecho.getAttribute('data-modo') : null; };
 

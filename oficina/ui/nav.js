@@ -82,7 +82,7 @@ App.Nav = (function () {
     dom.riel = h('nav.riel',
       /* hay una sola oficina por app: el logo lleva a su nombre y quién dirige (Ajustes › General) */
       h('button.riel-logo', { title: 'Nombre y quién dirige', 'data-globo': 'logo', onclick: function () { App.Ajustes.abrir('general'); } }, App.logo()),
-      h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas')),
+      h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas'), h('span', 'Nuevo')),
       h('span.riel-div'),
       items,
       h('button.riel-item.riel-mas', { title: 'Más', onclick: function (ev) { menuMas(ev.currentTarget); } }, App.icono('menu'), h('span', 'Más'),
@@ -161,9 +161,9 @@ App.Nav = (function () {
     App.dom.app.setAttribute('data-ancho', anchoDe(seccion, m));
     acomodar();
   }
-  /* El ancho de la ventana en la compu (dock.css lo convierte en px): «lectura» en la Bandeja y Equipo (la charla con sus
-     detalles, una reunión, contratar, departamentos), «trabajo» en Archivos y Trabajo (y el Creador, que va en Equipo pero
-     es de varias columnas). Uno por clase de sección, para que la ventana no salte al navegar. */
+  /* La clase de la sección para el ancho de la ventana en la compu: «lectura» (Bandeja y Equipo) o «trabajo» (Archivos,
+     Trabajo y el Creador). Hoy dock.css les da el mismo ancho a las dos (la ventana no salta al navegar); queda por si
+     alguna vez hace falta distinguirlas. */
   function anchoDe(sec, modo) {
     return sec === 'archivos' || sec === 'trabajo' || modo === 'creador' ? 'trabajo' : 'lectura';
   }
@@ -228,9 +228,8 @@ App.Nav = (function () {
       archivos: ['carpeta', 'Archivos de la oficina', 'La carpeta de la oficina, la biblioteca, todo lo que entregaron los agentes y lo que sabe la oficina.']
     }[seccion] || ['edificio', '', ''];
     if (seccion === 'equipo' && eqTab === 'reuniones') txt = ['reunion', 'Reuniones', 'Juntá a dos o más agentes a debatir un tema: cada uno aporta desde su rol y al final queda un acta.'];
-    var a = App.movil || seccion !== 'equipo' ? null : accionNueva(eqTab === 'reuniones' ? 'reunion' : 'contratar');
-    var boton = a ? h('button.btn.primario', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto) : null;
-    App.add(App.vaciar(der), App.vacio(txt[0], txt[1], txt[2], boton ? [boton] : null));
+    /* sin botón: el de la cabecera de la lista (Contratar agente / Nueva reunión) ya está a la vista */
+    App.add(App.vaciar(der), App.vacio(txt[0], txt[1], txt[2]));
     marcarDetalle();
   }
 
@@ -450,11 +449,6 @@ App.Nav = (function () {
   }
   /* una acción de la lista única de «Nuevo…» (app.js App.accionesNuevo), por su id */
   function accionNueva(id) { return (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === id; })[0] || null; }
-  /* el «+» de una lista: el texto y el ícono de esa acción; `alTocar(ancla)` reemplaza lo que hace (p. ej. un menú) */
-  function botonNuevo(id, alTocar) {
-    var a = accionNueva(id); if (!a) return null;
-    return h('button.btn.chico', { type: 'button', title: a.texto, onclick: function (ev) { (alTocar || a.accion)(ev.currentTarget); } }, App.icono('mas'), h('span.btn-txt', a.texto));
-  }
   /* una fila de la lista de la sección (lleva a una pantalla): la fila única, con `.sel` si es la abierta */
   function filaLista_(op, elegida) {
     var f = App.fila(op);
@@ -625,7 +619,8 @@ App.Nav = (function () {
     return caja;
   }
   function nombresDe(x) { return (x.agentes || []).map(function (id) { var a = App.agente(id); return a ? a.nombre : id; }); }
-  /* el «+» de Equipo en el celular: una charla nueva con alguien, o una reunión (los nombres, de App.accionesNuevo) */
+  /* el «+ Nuevo» de Equipo (el mismo en la compu y el celular, en las dos pestañas): una charla nueva con alguien, una
+     reunión y, en la compu, contratar (los nombres, de App.accionesNuevo) */
   function menuNueva(ancla) {
     var ags = App.E.oficina.agentes || [], reu = accionNueva('reunion');
     /* sin nadie todavía: contratar, que es de la compu (en la app del celular, solo se avisa) */
@@ -636,6 +631,8 @@ App.Nav = (function () {
     var items = [{ titulo: 'Nueva charla con' }];
     ags.forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
     if (reu) items.push('-', { texto: reu.texto, icono: reu.icono, accion: function () { reu.accion(ancla); } });
+    var con = App.movil ? null : accionNueva('contratar');
+    if (con) items.push({ texto: con.texto, icono: con.icono || 'personas', accion: function () { ir('#/equipo/contratar'); } });
     App.menu(ancla, items);
   }
 
@@ -681,8 +678,9 @@ App.Nav = (function () {
     }
     inp.addEventListener('input', function () { buscarEq = inp.value; llenar(); });
     llenar();
-    /* el «+»: en la compu, contratar (o una reunión nueva); en el celular, una charla nueva con alguien (o una reunión) */
-    var nuevo = eqTab === 'reuniones' ? botonNuevo('reunion') : App.movil ? botonNuevo('charla', menuNueva) : botonNuevo('contratar');
+    /* el «+ Nuevo»: el mismo botón y el mismo menú en la compu y en el celular, en Personas y en Reuniones */
+    var nuevo = h('button.btn.chico', { type: 'button', title: 'Nueva charla, reunión o agente', onclick: function (ev) { menuNueva(ev.currentTarget); } },
+      App.icono('mas'), h('span.btn-txt', 'Nuevo'));
     App.add(App.vaciar(col), cabecera('Equipo', nuevo ? [nuevo] : null),
       h('div.lista-arriba', pestanas, h('div.lista-buscar', App.icono('buscar'), inp)), cuerpo);
     if (App.Yo && App.Yo.refrescar) App.Yo.refrescar();
