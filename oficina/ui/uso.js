@@ -77,7 +77,7 @@
     App.vaciar(txt); App.vaciar(mini);
     chip.classList.remove('cerca', 'limite');
     var partes = VENTANAS.filter(function (w) { return w.corto && uso && pct(uso[w.clave]) !== null; });
-    chip.classList.add('calmo');   // en el dock de la compu sale solo cerca del tope (dock.css)
+    chip.classList.add('calmo');
     if (!partes.length) { txt.appendChild(h('span.uso-nada', '—')); chip.title = 'Uso de Claude'; return; }
     var peor = '';
     partes.forEach(function (w, i) {
