@@ -347,17 +347,23 @@ App.Oficina = (function () {
   /* cuadro del golpe según cuánto falta para que llegue la pelotita (k = 0 es el contacto): atrás, arriba, adelante
      justo al pegarle y después vuelve y espera */
   function fraseRaqueta(k) { return k === 13 || k === 14 ? 0 : k === 15 ? 1 : k <= 1 ? 2 : 3; }
-  /* la pelotita va y viene en arco sobre la mesa mientras juegan los dos; pica una vez en cada mitad */
-  function dibujarPelotas() {
+  /* la pelotita va y viene en arco sobre la mesa mientras juegan los dos; pica una vez en cada mitad. Entra en el orden
+     de dibujo como una figura más (ordenar), así queda detrás de quien está más cerca y delante de quien está más lejos */
+  function pelotas() {
+    var out = [];
     mesasPing.forEach(function (m) {
       if (!jugandoEn(m.a) || !jugandoEn(m.b)) return;
       var fr = (T % 16) / 16, ida = fr < .5, u = ida ? fr * 2 : (fr - .5) * 2, x = ida ? m.x0 + (m.x1 - m.x0) * u : m.x1 - (m.x1 - m.x0) * u;
       /* sale de la raqueta (z 11), pica en la mitad del otro (z 7.8, la mesa) y sube hasta la otra raqueta */
       var z = u < .65 ? 11 + (7.8 - 11) * (u / .65) + Math.sin(u / .65 * Math.PI) * 5 : 7.8 + (11 - 7.8) * ((u - .65) / .35) + Math.sin((u - .65) / .35 * Math.PI) * 2;
-      var sb = iso(x, m.y), pb = up(iso(x, m.y), z);
-      N.alpha(.35, function () { N.rect(R(sb[0]) - 1, R(sb[1] - 7.6 * S), 2, 1, '#1f4d33'); });
-      N.rect(R(pb[0]) - 1, R(pb[1]) - 1, 2, 2, '#ffffff'); N.px(R(pb[0]), R(pb[1]) - 1, '#fff6d0');
+      var y = m.y;
+      out.push({ b: [x - .03, y - .03, x + .03, y + .03, z + 1], d: x + y, encima: true, f: function () {
+        var sb = iso(x, y), pb = up(iso(x, y), z);
+        N.alpha(.35, function () { N.rect(R(sb[0]) - 1, R(sb[1] - 7.6 * S), 2, 1, '#1f4d33'); });
+        N.rect(R(pb[0]) - 1, R(pb[1]) - 1, 2, 2, '#ffffff'); N.px(R(pb[0]), R(pb[1]) - 1, '#fff6d0');
+      } });
     });
+    return out;
   }
   function salaRecepcion(s) {
     var x0 = s.r[0], y0 = s.r[1];
@@ -497,7 +503,7 @@ App.Oficina = (function () {
     if (!sit) { g.fillStyle = 'rgba(40,25,30,.42)'; for (var y = -1; y <= 1; y++) { var w = y === 0 ? 8 : 6; g.fillRect(f.sx - w, f.sy + y, w * 2, 1); } }
     var seat = f.spot && f.spot.sofa ? 3.5 * S : 4 * S, sh = st === 'error' && (t % 16) < 6 ? (t % 2 ? 1 : -1) : 0, ay = sit ? f.sy - R(seat) : f.sy;
     var tc = t + (f.semilla || 0);
-    if (st === 'raqueta') tc = 2 * fraseRaqueta((T - f.spot.golpe + 16) % 16);   // el golpe va con la pelotita (dibujarPelotas)
+    if (st === 'raqueta') tc = 2 * fraseRaqueta((T - f.spot.golpe + 16) % 16);   // el golpe va con la pelotita (pelotas)
     if (f.c) drawChar(g, f.sx + sh, ay, f.c, o[0], sit, o[1], tc, st);
     f.top = sit ? ay - (drawChar.ALTO_SENTADO || 26) : ay - (drawChar.ALTO || 43);
     if (elegido === f.a.id || hover && (hover.tipo === 'agente' && hover.id === f.a.id || f.bib && hover.id === 'bibliotecario')) {
@@ -620,6 +626,7 @@ App.Oficina = (function () {
   function atras(A, B) { return A[2] <= B[0] + 1e-6 || A[3] <= B[1] + 1e-6; }
   function antes(A, B) { var ab = atras(A.b, B.b), ba = atras(B.b, A.b); if (ab && !ba) return true; if (ba && !ab) return false;
     if (!ab && !ba && !!A.enSofa !== !!B.enSofa) return !!B.enSofa;   // quien está sentado en un sillón queda dentro de su caja: se dibuja encima de él
+    if (!ab && !ba && !!A.encima !== !!B.encima) return !!B.encima;   // la pelotita, sobre la mesa de ping-pong
     return A.d < B.d; }
   function prepararEstaticos() {
     var Ls = items.filter(function (i) { return i.b; });
@@ -630,7 +637,7 @@ App.Oficina = (function () {
   function ordenar() {
     if (!EST) prepararEstaticos();
     var Ls = EST.L, n0 = Ls.length;
-    var ags = Object.keys(figs).map(function (id) { var f = figs[id]; return { b: [f.x - .07, f.y - .07, f.x + .07, f.y + .07, 18], d: f.x + f.y, enSofa: !!(f.sit && !f.ruta && f.spot && f.spot.sofa), f: function (t) { dibujarFigura(f, t); } }; });
+    var ags = Object.keys(figs).map(function (id) { var f = figs[id]; return { b: [f.x - .07, f.y - .07, f.x + .07, f.y + .07, 18], d: f.x + f.y, enSofa: !!(f.sit && !f.ruta && f.spot && f.spot.sofa), f: function (t) { dibujarFigura(f, t); } }; }).concat(pelotas());
     var todos = Ls.concat(ags), n = todos.length, ent = new Int32Array(n), extra = [];
     for (var i = 0; i < n; i++) { extra.push([]); if (i < n0) ent[i] = Ls[i].ent0; }
     ags.forEach(function (A, ai) { var ia = n0 + ai; A.sb = caja(A);
@@ -655,7 +662,6 @@ App.Oficina = (function () {
     g.drawImage(pisoPara(FASE.k), 0, 0);
     ordenar().forEach(dibujarItem);
     dibujarPiezas(now);
-    dibujarPelotas();
     var F = FASE;
     if (F.tint) { g.globalCompositeOperation = 'multiply'; if (F.glow > 0) g.drawImage(luzPara(F), 0, 0); else { g.fillStyle = F.tint; g.fillRect(0, 0, W, H); } g.globalCompositeOperation = 'destination-in'; g.drawImage(pisoPara(F.k), 0, 0); g.globalCompositeOperation = 'source-over'; }
     dibujarGlobos();   // después de la luz: de noche se siguen leyendo
