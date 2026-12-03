@@ -135,55 +135,89 @@
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
-  /* ¿Y con otro modelo? Los tokens que gastó la oficina (guardados por corrida) a los precios de otro modelo. Un campo con
-     las sugerencias de OpenRouter; si el modelo no está en su lista, se escriben los precios a mano. */
-  var catalogo = null, catalogoPedido = false;
+  /* ¿Y con otro modelo? Los tokens que gastó la oficina (guardados por corrida) a los precios de otro modelo. Un buscador
+     sobre la lista entera de OpenRouter (por palabras, en el id o en el nombre: «sonnet», «gpt 5», «deepseek»); si el modelo
+     no está, se escriben los precios a mano. */
+  var catalogo = null, catalogoPedido = null;
   function precioCalc() { try { return JSON.parse(localStorage.getItem('uso.calc') || 'null') || {}; } catch (e) { return {}; } }
   function guardarCalc(o) { try { localStorage.setItem('uso.calc', JSON.stringify(o)); } catch (e) {} }
-  /* US$ de unos tokens con un precio por millón; sin precio de caché se cuenta como entrada normal */
+  /* para comparar: minúsculas, sin acentos, y guiones, barras, puntos y dos puntos como espacios («gpt-5.1» ≈ «gpt 5 1») */
+  function plano(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  /* los modelos que tienen todas las palabras buscadas; primero los que empiezan con la búsqueda, después en el orden de la
+     lista (los más nuevos primero) */
+  function buscarModelos(q) {
+    var pal = plano(q).split(' ').filter(Boolean);
+    if (!pal.length || !catalogo) return [];
+    var pq = pal.join(' ');
+    return catalogo.map(function (x, i) {
+      var txt = x._plano || (x._plano = plano(x.id) + ' ' + plano(x.nombre));
+      if (!pal.every(function (p) { return txt.indexOf(p) >= 0; })) return null;
+      var empieza = (' ' + txt).indexOf(' ' + pq) >= 0 ? 0 : 1;
+      return { x: x, orden: empieza * 1e6 + i };
+    }).filter(Boolean).sort(function (a, b) { return a.orden - b.orden; }).map(function (r) { return r.x; });
+  }
   function costoTokens(t, pr) {
     var pl = typeof pr.cacheLeida === 'number' ? pr.cacheLeida : pr.entrada, pw = typeof pr.cacheEscrita === 'number' ? pr.cacheEscrita : pr.entrada;
     return (t.entrada * pr.entrada + t.cacheLeida * pl + t.cacheEscrita * pw + t.salida * pr.salida) / 1e6;
   }
   function calculadora(r, rango) {
     var t = r.tokens, total = r.total || 0;
-    var guardado = precioCalc(), modelo = guardado.modelo || '', manual = guardado.manual || {};
-    var lista = h('datalist', { id: 'uso-calc-modelos' });
-    var campo = h('input.campo', { value: modelo, placeholder: 'proveedor/modelo, por ejemplo openai/…', spellcheck: 'false', autocomplete: 'off', list: 'uso-calc-modelos' });
-    var res = h('div.uso-calc-res'), manuales = h('div.uso-calc-precios');
+    var guardado = precioCalc(), elegido = guardado.modelo || '', manual = guardado.manual || {};
+    var campo = h('input.campo', { type: 'search', value: elegido, placeholder: 'Buscar un modelo: sonnet, gpt 5, deepseek…', spellcheck: 'false', autocomplete: 'off',
+      'aria-label': 'Modelo para comparar' });
+    var sugerencias = h('div.uso-calc-sug'), res = h('div.uso-calc-res'), manuales = h('div.uso-calc-precios');
     function pedirCatalogo() {
       if (catalogo || catalogoPedido) return;
-      catalogoPedido = true;
-      api.get('/api/motor/modelos').then(function (m) {
+      catalogoPedido = api.get('/api/motor/modelos?todos=1').then(function (m) {
         catalogo = m.modelos || [];
-        catalogo.slice(0, 400).forEach(function (x) { lista.appendChild(h('option', { value: x.id }, (x.nombre || x.id) + (x.precio ? ' · US$' + x.precio.entrada.toFixed(2) + ' / ' + x.precio.salida.toFixed(2) : ''))); });
-        pintar();
-      }).catch(function () { catalogoPedido = false; });
+        pintarSug(); pintar();
+      }).catch(function () { catalogoPedido = null; catalogo = []; pintar(); });
     }
+    function delCatalogo(id) { return (catalogo || []).filter(function (m) { return m.id === id; })[0]; }
+    function precioTxt(x) { return x.precio ? 'US$' + x.precio.entrada.toFixed(2) + ' entrada · US$' + x.precio.salida.toFixed(2) + ' salida' : 'Sin precio en la lista'; }
     function precio() {
-      var id = campo.value.trim(), x = (catalogo || []).filter(function (m) { return m.id === id; })[0];
+      var x = delCatalogo(elegido);
       if (x && x.precio) return { pr: x.precio, origen: 'lista' };
       if (typeof manual.entrada === 'number' && typeof manual.salida === 'number') return { pr: manual, origen: 'manual' };
       return null;
+    }
+    function elegir(id) {
+      elegido = id; campo.value = id;
+      guardarCalc({ modelo: elegido, manual: manual });
+      App.vaciar(sugerencias); pintar();
+    }
+    /* mientras se escribe: hasta 8 coincidencias para tocar; lo escrito a mano (un id que no está) también vale */
+    function pintarSug() {
+      App.vaciar(sugerencias);
+      var q = campo.value.trim();
+      if (!q || q === elegido) return;
+      if (!catalogo) { sugerencias.appendChild(h('div.ayuda', 'Buscando la lista de modelos…')); return; }
+      var hallados = buscarModelos(q);
+      if (!hallados.length) { sugerencias.appendChild(h('div.ayuda', 'Ningún modelo de la lista coincide con «' + q + '». Probá con otra palabra, o tocá Enter para usarlo igual con precios a mano.')); return; }
+      sugerencias.appendChild(App.caja(hallados.slice(0, 8).map(function (x) {
+        return App.fila({ titulo: x.nombre || x.id, sub: precioTxt(x), title: x.id, alTocar: function () { elegir(x.id); }, flecha: false });
+      })));
+      if (hallados.length > 8) sugerencias.appendChild(h('div.ayuda', 'Y ' + (hallados.length - 8) + ' más: escribí otra palabra para afinar.'));
     }
     function num(el) { var v = parseFloat(String(el.value).replace(',', '.')); return isFinite(v) && v >= 0 ? v : undefined; }
     var pe = h('input.campo', { type: 'text', inputmode: 'decimal', placeholder: 'US$ por millón', value: manual.entrada !== undefined ? String(manual.entrada) : '' });
     var ps = h('input.campo', { type: 'text', inputmode: 'decimal', placeholder: 'US$ por millón', value: manual.salida !== undefined ? String(manual.salida) : '' });
     App.add(manuales, h('label', 'Entrada', pe), h('label', 'Salida', ps));
     function pintar() {
-      var id = campo.value.trim(), x = (catalogo || []).filter(function (m) { return m.id === id; })[0];
-      manuales.hidden = !id || !!(x && x.precio);
+      var id = elegido, x = delCatalogo(id), escribiendo = campo.value.trim() !== id;
+      manuales.hidden = !id || escribiendo || !!(x && x.precio) || !catalogo;
+      res.hidden = escribiendo && !!campo.value.trim();
       App.vaciar(res);
-      if (!id) { res.appendChild(h('div.ayuda', 'Elegí un modelo para ver cuánto habría gastado la oficina con él.')); return; }
+      if (!id) { res.appendChild(h('div.ayuda', 'Buscá un modelo para ver cuánto habría gastado la oficina con él.')); return; }
       var p = precio();
-      if (!p) { res.appendChild(h('div.ayuda', catalogo ? 'No encontré ese modelo: escribí sus precios por millón de tokens.' : 'Buscando precios…')); return; }
+      if (!p) { res.appendChild(h('div.ayuda', catalogo ? 'No encontré «' + id + '» en la lista de OpenRouter: escribí sus precios por millón de tokens.' : 'Buscando precios…')); return; }
       var calc = costoTokens(t, p.pr);
       // los tokens solo están en las corridas guardadas desde que existe el dato: lo cubierto se proyecta a todo lo gastado
       var cubre = t.usd > 0 ? Math.min(1, t.usd / total) : 0;
       var estimado = cubre > 0 ? calc / cubre : 0;
       var porMes = estimado * 30 / rango;
       App.add(res,
-        h('div.uso-total', h('b', '≈ ' + usd(estimado)), h('span', 'con ' + (App.modeloCorto ? App.modeloCorto(id) : id) + ' · con Claude fue ' + usd(total))),
+        h('div.uso-total', h('b', '≈ ' + usd(estimado)), h('span', 'con ' + (x && x.nombre || (App.modeloCorto ? App.modeloCorto(id) : id)) + ' · con Claude fue ' + usd(total))),
         h('div.uso-nota', 'Por mes, a este ritmo: ', h('b', '≈ ' + usd(porMes))),
         h('div.ayuda', cubre < 0.98
           ? 'Calculado con las ' + t.corridas + ' corridas que guardan sus tokens (' + Math.round(cubre * 100) + '% de lo gastado) y proyectado al resto.'
@@ -191,14 +225,20 @@
         typeof p.pr.cacheLeida !== 'number' ? h('div.ayuda', 'Sin precio de caché: la cuento como entrada normal, así que puede salir de más.') : null);
     }
     campo.addEventListener('focus', pedirCatalogo);
-    campo.addEventListener('input', pintar);
-    campo.addEventListener('change', function () { guardarCalc({ modelo: campo.value.trim(), manual: manual }); pintar(); });
-    function alPrecio() { manual = { entrada: num(pe), salida: num(ps) }; guardarCalc({ modelo: campo.value.trim(), manual: manual }); pintar(); }
+    campo.addEventListener('input', function () { pintarSug(); pintar(); });
+    campo.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      var q = campo.value.trim(), hallados = buscarModelos(q);
+      // Enter: el id exacto si está, si no la primera coincidencia; sin coincidencias, lo escrito (con precios a mano)
+      if (q) elegir(delCatalogo(q) ? q : hallados.length ? hallados[0].id : q);
+    });
+    function alPrecio() { manual = { entrada: num(pe), salida: num(ps) }; guardarCalc({ modelo: elegido, manual: manual }); pintar(); }
     pe.addEventListener('input', alPrecio); ps.addEventListener('input', alPrecio);
     pedirCatalogo(); pintar();
     var cuerpo = !t || !(t.corridas > 0)
       ? h('div.ayuda', 'Todavía no hay datos: la oficina empezó a guardar los tokens de cada trabajo con esta versión. En cuanto corran agentes, acá aparece la cuenta.')
-      : h('div.hoja-bloques', campo, lista, manuales, res);
+      : h('div.hoja-bloques', campo, sugerencias, manuales, res);
     return cuerpo;
   }
 
