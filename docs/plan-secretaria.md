@@ -327,8 +327,8 @@ Detalle (formato de los `.md`, índice, topes, herramientas y API) en la secció
   ella, lo que la persona decide de sus propuestas y las fuentes que vengan). Cada dato lleva su origen
   (`[WhatsApp · Mamá]`) y su fecha.
 - **Privada:** los demás agentes no la ven; no pasa por la Biblioteca ni por la memoria de la oficina salvo que la persona
-  la comparta. Por eso vive en archivos `.md` fuera de la carpeta de la oficina (`<datosDir>/secretaria/<id>/`, con el id
-  derivado de la ruta de la oficina): los agentes trabajan con cwd en la oficina y pueden leer todo lo que hay ahí.
+  la comparta. Por eso vive en archivos `.md` fuera de la carpeta de la oficina (`<datosDir>/secretaria/`; antes
+  `secretaria/<id>/`, con el id derivado de la ruta de la oficina, que se migra solo): los agentes trabajan con cwd en la oficina y pueden leer todo lo que hay ahí.
   No se exporta ni se sincroniza. Las herramientas `memoria_*` son solo de quien atiende la secretaría.
 - **Tres capas:** diario (con resumen de cada día, condensación semanal pasados 30 días y mensual pasados 6 meses; lo
   condensado espera 30 días en un archivo antes de borrarse, por si hay que recuperarlo), temas en seguimiento (abierto, esperando, resuelto, descartado; fecha, próximo

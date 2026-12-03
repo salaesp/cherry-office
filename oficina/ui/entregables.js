@@ -424,7 +424,7 @@ App.Entregables = (function () {
       }).catch(function () { /* sin memoria: las filas quedan sin seguimiento */ });
     };
     /* una importación: con los temas y fichas que dejó, para abrirlos desde acá */
-    var importacion = { ver: verMemoria, abrirMemoria: App.SecretariaMemoria ? function () { App.SecretariaMemoria.abrir(); } : null };
+    var importacion = { ver: verMemoria, abrirMemoria: App.SecretariaMemoria ? function () { App.SecretariaMemoria.verMemoria(); } : null };
     if (e.origen !== 'propuesta' && e.origen !== 'secretaria') pintarTexto(null, []);
     /* una «Acción aprobada»: la acción que ejecutó con la forma de la propuesta (ticket, tabla…) y lo que contó como resultado */
     var idAcc = e.origen === 'accion' && /^accion:(\d+)$/.exec(e.ref || '');

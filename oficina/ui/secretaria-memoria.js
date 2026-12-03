@@ -1,5 +1,7 @@
-/* Memoria privada de la secretaría (docs/plan-secretaria.md, «Memoria de la secretaría»): en Ajustes › Secretaría, el bloque
-   «Memoria» y la hoja con tres vistas: Seguimiento (temas por estado y fecha: cambiar el estado, ver el historial, editar,
+/* Memoria privada de la secretaría (docs/plan-secretaria.md, «Memoria de la secretaría»). Para mirarla, la pestaña «Memoria»
+   de su ficha (memoria-agente.js), como cualquier agente. Acá: el bloque «Memoria» de Ajustes › Secretaría (ir a su ficha,
+   importar notas, mostrar la carpeta, borrarla), la hoja de Días que abre esa pestaña (`abrir({vista:'dias', solo:true})`)
+   y, sin secretaría pero con memoria guardada, la hoja con tres vistas: Seguimiento (temas por estado y fecha: cambiar el estado, ver el historial, editar,
    compartir con la oficina, borrar), Días (el diario, los resúmenes por semana y por mes, el archivo y el estado de la
    pasada diaria de orden, con «Ordenar ahora») y Personas y cosas (fichas). Editar es escribir el .md tal cual. Es privada:
    no pasa por la Biblioteca ni por la memoria de la oficina salvo que se comparta acá.
@@ -89,9 +91,12 @@
     opciones = opciones || {};
     var vivo = true, datos = null, vista = opciones.vista || 'seguimiento', filtro = 'abiertos';
     var A = App.Ajustes;
-    var hj = App.empujar(opciones.padre, { titulo: 'Memoria de la secretaría', ancho: 780, alto: '82vh', clave: 'secretaria-memoria', alCerrar: function () { vivo = false; if (opciones.alCerrar) opciones.alCerrar(); } });
+    /* `solo`: una sola vista, sin elegir otra (la pestaña Memoria de su ficha abre así sus Días) */
+    var solo = !!opciones.solo, sec = App.secretaria ? App.secretaria() : null;
+    var titulo = solo && vista === 'dias' ? 'Días' + (sec ? ' · ' + sec.nombre : ' de la secretaría') : 'Memoria de la secretaría';
+    var hj = App.empujar(opciones.padre, { titulo: titulo, ancho: solo ? 640 : 780, alto: '82vh', clave: 'secretaria-memoria', alCerrar: function () { vivo = false; if (opciones.alCerrar) opciones.alCerrar(); } });
     var vistas = h('div'), caja = A.bloques([App.cargando('Abriendo la memoria…')]);
-    App.add(hj.cuerpo, A.bloques([h('div.aj-grupo', vistas,
+    App.add(hj.cuerpo, A.bloques([solo ? null : h('div.aj-grupo', vistas,
       h('div.ayuda', 'Lo que la secretaría va sabiendo de vos, de todas sus fuentes. Es privada: los demás agentes no la ven ni pasa por la Biblioteca; solo la comparte la oficina si vos lo decidís.')), caja]));
 
     function cargar() {
@@ -100,6 +105,7 @@
     }
     /* tres vistas: control partido */
     function dibujar() {
+      if (solo) { App.vaciar(caja); if (vista === 'dias') dias(); else if (vista === 'fichas') fichas(); else seguimiento(); return; }
       var abiertos = datos.temas.filter(function (t) { return t.estado === 'abierto' || t.estado === 'esperando'; }).length;
       var nDias = datos.dias.length + datos.semanas.length + (datos.meses || []).length;
       App.add(App.vaciar(vistas), App.elegir({ forma: 'segmento', ancho: true, etiqueta: 'Qué ver', valor: vista, opciones: [
@@ -273,7 +279,8 @@
     var masPie = [App.nativo && App.nativo.disco && App.nativo.revelar ? { texto: 'Mostrar la carpeta', icono: 'carpeta', accion: function () {
       api().post(base + '/carpeta', {}).then(function (r) { App.nativo.revelar(r.ruta); }).catch(App.fallo);
     } } : null, '-', { texto: 'Borrar la memoria', icono: 'papelera', peligro: true, accion: function () { borrarTodo(cargar); } }].filter(Boolean);
-    App.add(hj.pie, App.acciones([], [h('button.btn', { type: 'button', onclick: function () { importar(cargar, hj); } }, 'Importar notas…'), App.boton.listo(hj)], { mas: masPie }));
+    if (solo) App.add(hj.pie, App.boton.listo(hj));
+    else App.add(hj.pie, App.acciones([], [h('button.btn', { type: 'button', onclick: function () { importar(cargar, hj); } }, 'Importar notas…'), App.boton.listo(hj)], { mas: masPie }));
     cargar();
   }
 
@@ -421,26 +428,31 @@
   }
 
   /* ---------------- bloque para Ajustes › Secretaría ---------------- */
-  /* Una fila «Lo que fue sabiendo» con el resumen; tocarla abre la memoria e «Importar notas…» va en «⋯».
-     `siempre`: mostrarla aunque todavía no haya nada (con secretaría). Sin eso, solo si hay memoria guardada.
-     `padre`: la sección de Ajustes donde está (en el celular, la memoria y la importación se abren como pantallas suyas) */
+  /* Lo que es configuración de su memoria: ir a verla (su ficha › Memoria), importar notas, mostrar la carpeta y borrarla.
+     `siempre`: mostrarlo aunque todavía no haya nada (con secretaría). Sin eso, solo si hay memoria guardada.
+     `padre`: la sección de Ajustes donde está (en el celular, la importación se abre como pantalla suya) */
   function bloque(siempre, padre) {
     var caja = h('div.aj-grupo'), estadoImp = h('div.ayuda');
     function cargar() {
       api().get(base).then(function (r) {
         App.vaciar(caja);
         var abiertos = r.temas.filter(function (t) { return t.estado === 'abierto' || t.estado === 'esperando'; }).length;
-        var trabados = r.temas.filter(function (t) { return t.trabado; }).length;
         var vacia = !r.temas.length && !r.dias.length && !r.fichas.length && !r.semanas.length;
         if (vacia && !siempre) return;
+        var sec = App.secretaria ? App.secretaria() : null;
         var resumen = vacia ? 'Todavía no anotó nada: empieza en la próxima revisión'
-          : abiertos + (abiertos === 1 ? ' tema abierto' : ' temas abiertos') + (trabados ? ' (' + trabados + (trabados === 1 ? ' trabado' : ' trabados') + ')' : '') + ' · ' + r.fichas.length + (r.fichas.length === 1 ? ' ficha' : ' fichas') + ' · ' + r.dias.length + (r.dias.length === 1 ? ' día' : ' días') + ' en el diario'
-          + (r.sugerencias.length ? ' · ' + r.sugerencias.length + (r.sugerencias.length === 1 ? ' sugerencia para compartir' : ' sugerencias para compartir') : '');
-        var verla = function () { abrir({ alCerrar: cargar, padre: padre }); };
-        App.add(caja, App.seccion('Memoria', [App.caja(App.fila({ marca: 'libro', titulo: 'Lo que fue sabiendo', sub: resumen, alTocar: verla,
-          mas: [{ texto: 'Ver la memoria', icono: 'libro', accion: verla }, { texto: 'Importar notas…', icono: 'abrir', accion: function () { importar(cargar, padre); } }] })),
-          estadoImp,
-          h('div.ayuda', 'Lo que la secretaría va sabiendo de vos, de WhatsApp, Gmail, el calendario y lo que charlan: un diario, los temas en seguimiento y fichas de personas y cosas. Es privada: no la ven los demás agentes ni pasa por la Biblioteca.')]));
+          : abiertos + (abiertos === 1 ? ' asunto en seguimiento' : ' asuntos en seguimiento') + ' · ' + r.fichas.length + (r.fichas.length === 1 ? ' ficha' : ' fichas') + ' · ' + r.dias.length + (r.dias.length === 1 ? ' día' : ' días') + ' en el diario';
+        /* con secretaría, su memoria se mira en su ficha; sin secretaría (quedó memoria de antes), en la hoja de siempre */
+        var verla = sec && App.Agente ? function () { if (App.Ajustes && App.Ajustes.cerrar) App.Ajustes.cerrar(); App.Agente.abrir(sec.id, 'notas'); }
+          : function () { abrir({ alCerrar: cargar, padre: padre }); };
+        var filas = [App.fila({ marca: 'libro', titulo: sec ? 'Ver lo que sigue ' + sec.nombre : 'Ver la memoria', sub: sec ? 'En su ficha, en Memoria · ' + resumen : resumen, alTocar: verla }),
+          App.fila({ marca: 'abrir', titulo: 'Importar notas…', sub: 'De una carpeta de la compu (Obsidian, etc.)', alTocar: function () { importar(cargar, padre); } })];
+        if (App.nativo && App.nativo.disco && App.nativo.revelar) filas.push(App.fila({ marca: 'carpeta', titulo: 'Mostrar la carpeta', alTocar: function () {
+          api().post(base + '/carpeta', {}).then(function (x) { App.nativo.revelar(x.ruta); }).catch(App.fallo);
+        } }));
+        if (!vacia) filas.push(App.fila({ titulo: 'Borrar la memoria', clase: 'peligro', flecha: false, alTocar: function () { borrarTodo(cargar); } }));
+        App.add(caja, App.seccion('Memoria', [App.caja(filas), estadoImp,
+          h('div.ayuda', 'Lo que la secretaría va sabiendo de vos, de WhatsApp, Gmail, el calendario y lo que charlan. Es privada: no la ven los demás agentes ni pasa por la Biblioteca.')]));
       }).catch(function () {});
       api().get(base + imp).then(function (r) {
         var u = r.importacion;
@@ -453,5 +465,11 @@
     return caja;
   }
 
-  App.SecretariaMemoria = { abrir: abrir, bloque: bloque, importar: importar, ver: ver };
+  /* ir a su memoria: la ficha de la secretaría, en Memoria (sin secretaría, la hoja de siempre) */
+  function verMemoria() {
+    var sec = App.secretaria ? App.secretaria() : null;
+    if (sec && App.Agente) App.Agente.abrir(sec.id, 'notas'); else abrir();
+  }
+
+  App.SecretariaMemoria = { abrir: abrir, bloque: bloque, importar: importar, ver: ver, compartir: compartir, verMemoria: verMemoria };
 })();

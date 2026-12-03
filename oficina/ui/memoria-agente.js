@@ -1,0 +1,226 @@
+/* Memoria de un agente: la pestaña «Memoria» de su ficha (bocetos: seguimiento y memoria igual para todos). Dos partes:
+   - «En seguimiento»: los asuntos con algo pendiente (abiertos y esperando), con su estado como insignia y lo trabado
+     primero; lo cerrado (resuelto y descartado), plegado en «Ya cerrado».
+   - «Lo que sabe»: personas y cosas, sus notas, lo que respondió a sus colegas y, en la secretaría, sus días. Solo memoria.
+   Es para mirar, no para manejar: si algo hay que cerrarlo o corregirlo, se le dice en la charla. En «⋯», solo borrar (y,
+   en la secretaría, compartir con la oficina).
+   Lo mismo para todos; cambia de dónde sale: un agente, de su seguimiento (/api/agentes/<id>/seguimiento, en la carpeta de
+   la oficina); la secretaría, de su memoria privada (/api/secretaria/memoria, fuera de la oficina). En pantalla, lo que se
+   sigue es un «asunto», para no confundirlo con los temas de la memoria de la oficina (Archivos › Memoria). */
+(function () {
+  'use strict';
+  var h = App.h;
+  var api = function () { return App.api; };
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var ESTADOS = { abierto: 'Abierto', esperando: 'Esperando', resuelto: 'Resuelto', descartado: 'Descartado' };
+
+  /* «2026-12-04 10:00» -> «4 dic, 10:00» (con el año si no es este) */
+  function fecha(f) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?$/.exec(f || '');
+    if (!m) return f || '';
+    return Number(m[3]) + ' ' + MESES[Number(m[2]) - 1] + (Number(m[1]) !== new Date().getFullYear() ? ' ' + m[1] : '') + (m[4] ? ', ' + m[4] : '');
+  }
+  function hace(n) { return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : 'hace ' + n + ' días'; }
+  function hoy() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function abierto(t) { return t.estado === 'abierto' || t.estado === 'esperando'; }
+  function esSecretaria(a) { var s = App.secretaria && App.secretaria(); return !!(s && s.id === a.id); }
+
+  /* de dónde sale la memoria de cada uno */
+  function fuente(a) {
+    if (esSecretaria(a)) {
+      var bs = '/api/secretaria/memoria';
+      return { privada: true,
+        lista: function () { return api().get(bs); },
+        leer: function (ruta) { return api().get(bs + '/archivo', { ruta: ruta }); },
+        borrar: function (ruta) { return api().del(bs + '/archivo?ruta=' + encodeURIComponent(ruta)); },
+        textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
+    }
+    var ba = '/api/agentes/' + encodeURIComponent(a.id) + '/seguimiento';
+    return { privada: false,
+      lista: function () { return api().get(ba); },
+      leer: function (ruta) { return api().get(ba + '/archivo', { ruta: ruta }); },
+      borrar: function (ruta) { return api().del(ba + '/archivo?ruta=' + encodeURIComponent(ruta)); },
+      textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
+  }
+
+  /* el estado de un asunto como insignia: lo trabado en ámbar (te espera) */
+  function insignia(t) {
+    if (t.trabado) return App.estado('te_espera', { texto: t.fecha && t.fecha.slice(0, 10) < hoy() ? 'Fecha pasada' : 'Sin movimiento' });
+    if (t.estado === 'resuelto') return App.estado('listo', { texto: 'Resuelto' });
+    return App.estado(ESTADOS[t.estado] || t.estado);
+  }
+  /* una sola línea bajo el título: lo próximo (o la fecha), con quién y cuándo se movió */
+  function linea(t) {
+    var p = [];
+    if (t.proximo) p.push('Próximo: ' + t.proximo);
+    else if (t.fecha) p.push(fecha(t.fecha));
+    if (t.personas && t.personas.length) p.push('con ' + t.personas.join(', '));
+    if (abierto(t)) p.push('se movió ' + hace(t.diasSinMovimiento || 0));
+    else p.push('cerrado ' + fecha(t.actualizado));
+    return p.join(' · ');
+  }
+
+  /* el .md de un asunto: campos «Clave: valor» y las líneas «- fecha · [origen] texto» de «## Historial» */
+  function parsear(md) {
+    var campos = {}, historial = [], seccion = null;
+    String(md || '').split('\n').forEach(function (l) {
+      var s = /^##\s+(.*)$/.exec(l);
+      if (s) { seccion = s[1].trim().toLowerCase(); return; }
+      if (!seccion) { var c = /^([A-Za-zÁÉÍÓÚáéíóúñ]+):\s*(.*)$/.exec(l); if (c) campos[c[1].toLowerCase()] = c[2]; return; }
+      if (seccion === 'historial' && /^- /.test(l)) {
+        var m = /^- (\d{4}-\d{2}-\d{2}) · (?:\[([^\]]*)\] )?(.*)$/.exec(l);
+        historial.push(m ? { dia: m[1], origen: m[2] || '', texto: m[3] } : { dia: '', origen: '', texto: l.slice(2) });
+      }
+    });
+    return { campos: campos, historial: historial };
+  }
+
+  /* «⋯» de lo que se puede abrir: compartir (solo la secretaría, que es privada) y borrar */
+  function masDe(a, f, ruta, titulo, hj, alCambiar) {
+    var mas = [];
+    if (f.privada && App.SecretariaMemoria && App.SecretariaMemoria.compartir) mas.push({ texto: 'Compartir con la oficina', icono: 'abrir', accion: function () { hj.cerrar(); App.SecretariaMemoria.compartir(ruta, titulo, alCambiar); } });
+    if (mas.length) mas.push('-');
+    mas.push({ texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
+      hj.cerrar();
+      App.confirmar('¿Borrar «' + titulo + '»?', f.textoBorrar, 'Borrar', true).then(function (si) {
+        if (!si) return;
+        f.borrar(ruta).then(function () { App.guardado('Borrado.'); if (alCambiar) alCambiar(); }).catch(App.fallo);
+      });
+    } });
+    return mas;
+  }
+
+  /* un asunto, para leer: su estado, lo próximo y la historia, ordenada (lo último arriba) */
+  function verAsunto(a, f, t, alCambiar) {
+    var ruta = 'temas/' + t.slug + '.md';
+    var hj = App.hoja({ titulo: t.titulo, ancho: 560, clave: 'memoria-asunto' });
+    var zona = h('div.mem-asunto', App.cargando('Trayendo la historia…'));
+    App.add(hj.cuerpo, zona);
+    App.add(hj.pie, App.acciones(null, App.boton.listo(hj), { mas: masDe(a, f, ruta, t.titulo, hj, alCambiar) }));
+    f.leer(ruta).then(function (r) {
+      var d = parsear(r.texto);
+      var sub = [ESTADOS[t.estado] || t.estado];
+      if (t.fecha) sub.push(fecha(t.fecha));
+      if (t.personas && t.personas.length) sub.push('con ' + t.personas.join(', '));
+      sub.push('se movió ' + hace(t.diasSinMovimiento || 0));
+      App.vaciar(zona);
+      App.add(zona,
+        h('div.mem-asunto-cab', insignia(t), h('span.ayuda', sub.join(' · '))),
+        t.proximo ? App.caja(h('div.mem-proximo', h('div.rot', 'Próximo'), h('div', t.proximo))) : null,
+        App.seccion('Historia', d.historial.length ? App.caja(d.historial.slice().reverse().map(function (e) {
+          return App.fila({ cmp: true, titulo: e.texto, title: e.texto, sub: [e.dia ? fecha(e.dia) : null, e.origen || null].filter(Boolean).join(' · ') || null });
+        })) : h('div.ayuda', 'Todavía no tiene historia.')),
+        abierto(t) ? h('div.ayuda', 'Si ya se resolvió o cambió algo, decíselo a ' + a.nombre + ' en la charla y lo pone al día.') : null);
+    }).catch(function (e) { App.vaciar(zona).appendChild(App.avisoCaja('error', e.message)); });
+  }
+
+  /* un archivo de memoria (una ficha, un día), tal cual, para leer */
+  function verArchivo(a, f, ruta, titulo, alCambiar) {
+    f.leer(ruta).then(function (r) {
+      var hj = App.hoja({ titulo: titulo, ancho: 600, clave: 'memoria-archivo' });
+      App.add(hj.cuerpo, h('div.lectura.texto-plano', r.texto));
+      App.add(hj.pie, App.acciones(null, App.boton.listo(hj), { mas: masDe(a, f, ruta, titulo, hj, alCambiar) }));
+    }).catch(App.fallo);
+  }
+
+  /* listas de «Lo que sabe», cada una en su hoja */
+  function verFichas(a, f, fichas, alCambiar) {
+    var hj = App.hoja({ titulo: 'Personas y cosas · ' + a.nombre, ancho: 560, clave: 'memoria-fichas' });
+    App.add(hj.cuerpo, App.caja(fichas.map(function (x) {
+      return App.fila({ marca: x.tipo === 'cosa' ? 'carpeta' : 'personas', titulo: x.nombre,
+        sub: (x.tipo === 'cosa' ? 'Cosa' : 'Persona') + ' · ' + x.datos + (x.datos === 1 ? ' dato' : ' datos'),
+        alTocar: function () { verArchivo(a, f, 'fichas/' + x.slug + '.md', x.nombre, function () { hj.cerrar(); if (alCambiar) alCambiar(); }); } });
+    })), h('div.ayuda', 'Datos que ' + a.nombre + ' se guarda de las personas y cosas con las que trata.'));
+    App.add(hj.pie, App.boton.listo(hj));
+  }
+  function verNotas(a, texto) {
+    var hj = App.hoja({ titulo: 'Notas de ' + a.nombre, ancho: 640, clave: 'memoria-notas' });
+    App.add(hj.cuerpo, App.htmlSeguro(h('div.md-doc.doc-panel.notas-doc'), App.markdown(texto)));
+    App.add(hj.pie, App.boton.listo(hj));
+  }
+  function verRespuestas(a, ps, alCambiar) {
+    var hj = App.hoja({ titulo: 'Lo que respondió ' + a.nombre, ancho: 600, clave: 'memoria-respuestas' });
+    App.add(hj.cuerpo, App.caja(ps.map(function (p) { return App.Conocimiento.filaPregunta(p, function () { hj.cerrar(); if (alCambiar) alCambiar(); }); })),
+      h('div.ayuda', 'Preguntas de sus colegas que ya contestó. Con «Sabe de» (en su perfil), sirven para saber a quién preguntarle.'));
+    App.add(hj.pie, App.boton.listo(hj));
+  }
+
+  /* las notas que escribió, sin lo que trae la plantilla (título, «Rol: …», «Estado actual de …») */
+  function primeraNota(texto) {
+    var ls = String(texto || '').split('\n').map(function (l) { return l.replace(/^[-*]\s+/, '').trim(); })
+      .filter(function (l) { return l && !/^#/.test(l) && !/^(Rol|Estado actual)\b/i.test(l); });
+    return ls[0] || '';
+  }
+
+  /* la pestaña entera. `vigente()`: si el panel sigue mostrando a este agente (para no pintar tarde) */
+  function pintar(a, cuerpo, vigente) {
+    vigente = vigente || function () { return true; };
+    var f = fuente(a), cerradosAbiertos = false;
+    var seg = h('div', App.cargando('Trayendo lo que está siguiendo…')), sabe = h('div');
+    cuerpo.appendChild(h('div.cuerpo-panel', App.seccion('En seguimiento', seg), App.seccion('Lo que sabe', sabe)));
+
+    function cargar() {
+      var notas = f.privada ? Promise.resolve({ texto: '' }) : api().get('/api/agentes/' + encodeURIComponent(a.id) + '/conocimiento').catch(function () { return { texto: '' }; });
+      var preguntas = App.Conocimiento && App.Conocimiento.filaPregunta ? api().get('/api/conocimiento/preguntas', { agente: a.id }).catch(function () { return { preguntas: [] }; }) : Promise.resolve({ preguntas: [] });
+      Promise.all([f.lista(), notas, preguntas]).then(function (rs) {
+        if (!vigente()) return;
+        pintarSeguimiento(rs[0]);
+        pintarSabe(rs[0], rs[1], (rs[2] && rs[2].preguntas) || []);
+      }).catch(function (e) { if (vigente()) App.vaciar(seg).appendChild(App.avisoCaja('error', e.message)); });
+    }
+
+    function pintarSeguimiento(r) {
+      var temas = r.temas || [];
+      var abiertos = temas.filter(abierto).sort(function (x, y) { return (y.trabado ? 1 : 0) - (x.trabado ? 1 : 0); });
+      var cerrados = temas.filter(function (t) { return !abierto(t); });
+      App.vaciar(seg);
+      var filas = abiertos.map(function (t) {
+        return App.fila({ titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, f, t, cargar); } });
+      });
+      if (cerrados.length) {
+        filas.push(App.fila({ titulo: 'Ya cerrado (' + cerrados.length + ')', clase: 'mem-plegar' + (cerradosAbiertos ? '.abierto' : ''), etiqueta: (cerradosAbiertos ? 'Ocultar' : 'Ver') + ' lo cerrado',
+          alTocar: function () { cerradosAbiertos = !cerradosAbiertos; pintarSeguimiento(r); } }));
+        if (cerradosAbiertos) cerrados.forEach(function (t) {
+          filas.push(App.fila({ titulo: t.titulo, sub: linea(t), estado: insignia(t), clase: 'mem-cerrado', alTocar: function () { verAsunto(a, f, t, cargar); } }));
+        });
+      }
+      if (!abiertos.length) seg.appendChild(App.vacio(temas.length ? 'ok' : 'reloj', temas.length ? 'Todo al día' : 'No está siguiendo nada',
+        temas.length ? 'No tiene nada pendiente.' : f.privada ? 'Arma un asunto cuando algo queda pendiente: un turno, un trámite, una respuesta que espera.' : 'Arma un asunto cuando trabaja en algo que lleva tiempo o espera a alguien.'));
+      if (filas.length) seg.appendChild(App.caja(filas));
+    }
+
+    function pintarSabe(r, notas, ps) {
+      var fichas = r.fichas || [];
+      var filas = [];
+      filas.push(App.fila({ marca: 'personas', titulo: 'Personas y cosas',
+        sub: fichas.length ? fichas.length + (fichas.length === 1 ? ' ficha' : ' fichas') + ' · ' + fichas.slice(0, 3).map(function (x) { return x.nombre; }).join(', ') + (fichas.length > 3 ? '…' : '') : 'Todavía ninguna',
+        alTocar: fichas.length ? function () { verFichas(a, f, fichas, cargar); } : null }));
+      var nota = primeraNota(notas.texto);
+      if (!f.privada) filas.push(App.fila({ marca: 'lapiz', titulo: 'Sus notas', sub: nota || 'Todavía no anotó nada', title: nota || null,
+        alTocar: nota ? function () { verNotas(a, notas.texto); } : null }));
+      if (ps.length) filas.push(App.fila({ marca: 'charla', titulo: 'Lo que respondió', sub: ps.length + (ps.length === 1 ? ' pregunta de sus colegas' : ' preguntas de sus colegas'),
+        alTocar: function () { verRespuestas(a, ps, cargar); } }));
+      if (f.privada) {
+        var nd = (r.dias || []).length + (r.semanas || []).length + (r.meses || []).length;
+        filas.push(App.fila({ marca: 'calendario', titulo: 'Días', sub: nd ? (r.dias || []).length + ((r.dias || []).length === 1 ? ' día' : ' días') + ' en el diario' + ((r.semanas || []).length ? ' · ' + r.semanas.length + (r.semanas.length === 1 ? ' semana resumida' : ' semanas resumidas') : '') : 'Todavía no anotó nada',
+          alTocar: App.SecretariaMemoria ? function () { App.SecretariaMemoria.abrir({ vista: 'dias', solo: true, alCerrar: cargar }); } : null }));
+      }
+      App.vaciar(sabe).appendChild(App.caja(filas));
+      if (f.privada) sabe.appendChild(h('div.ayuda', 'Es privada: los demás agentes no la ven. Importar notas y borrarla, en Ajustes › Secretaría.'));
+    }
+
+    cargar();
+  }
+
+  /* para la columna «Detalles» de la charla: los asuntos abiertos, lo trabado primero */
+  function abiertos(a) {
+    return fuente(a).lista().then(function (r) {
+      return (r.temas || []).filter(abierto).sort(function (x, y) { return (y.trabado ? 1 : 0) - (x.trabado ? 1 : 0); });
+    });
+  }
+  function filaAsunto(a, t, op) {
+    return App.fila(Object.assign({ titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, fuente(a), t); } }, op || {}));
+  }
+
+  App.MemoriaAgente = { pintar: pintar, abiertos: abiertos, filaAsunto: filaAsunto, verAsunto: function (a, t, alCambiar) { verAsunto(a, fuente(a), t, alCambiar); } };
+})();

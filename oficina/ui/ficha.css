@@ -116,3 +116,13 @@
 .hoja-panel.hoja-ver-tarea .der-pie > .acciones, .hoja-panel.hoja-flujo .der-pie > .acciones { flex: 1; }
 .hoja-panel.hoja-ver-tarea .hoja-panel-cuerpo > .ver-tarea { padding: 0; }
 .hoja-panel.hoja-flujo .hoja-panel-cuerpo > .flu-ficha { padding: 0; }
+
+/* Memoria del agente (memoria-agente.js): «Ya cerrado» se pliega; un asunto abierto, con su próximo e historia */
+.fila.mem-plegar .fila-tit { color: var(--suave); }
+.fila.mem-plegar .fila-flecha svg { transition: transform .15s ease; }
+.fila.mem-plegar.abierto .fila-flecha svg { transform: rotate(90deg); }
+.fila.mem-cerrado .fila-tit { color: var(--suave); }
+.fila.peligro .fila-tit { color: var(--peligro); }
+.mem-asunto { display: flex; flex-direction: column; gap: 16px; }
+.mem-asunto-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mem-proximo { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; }

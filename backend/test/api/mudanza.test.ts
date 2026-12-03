@@ -11,8 +11,8 @@ describe('Mudanza a otra compu', () => {
     expect(c.status, JSON.stringify(c.obj)).toBe(200)
     escribir(`Notas. Ver ${f.carpeta}/conocimiento/oficina.md\n`, f.ruta('conocimiento/agentes/betty.md'))
     // memoria de la secretaría y una sesión de WhatsApp de esta compu
-    const { idOficina } = await import('../../src/secretaria-memoria.js')
-    escribir('# Juli\nPrefiere audios.\n', path.join(f.sb.datos, 'secretaria', idOficina(f.carpeta), 'personas', 'juli.md'))
+    escribir('# Juli\nPrefiere audios.\n', path.join(f.sb.datos, 'secretaria', 'fichas', 'juli.md'))
+    escribir('resto viejo', path.join(f.sb.datos, 'secretaria', '0123456789abcdef', 'temas', 'x.md'))
     escribir('llaves', path.join(f.sb.datos, 'whatsapp', 'auth', 'creds.json'))
     escribir('{"x":1}', path.join(f.sb.datos, 'secretos.json'))
     expect((await f.put('/api/preferencias', { formato_hora: '12' })).status).toBe(200)
@@ -61,7 +61,9 @@ describe('Mudanza a otra compu', () => {
     expect(JSON.stringify(h.obj.msgs)).toContain('hola desde la compu vieja')
 
     // memoria de la secretaría en su lugar (carpeta de datos), no dentro de la oficina
-    expect(leerTexto(path.join(sb2.datos, 'secretaria', idOficina(carpeta), 'personas', 'juli.md'))).toContain('Prefiere audios')
+    expect(leerTexto(path.join(sb2.datos, 'secretaria', 'fichas', 'juli.md'))).toContain('Prefiere audios')
+    // lo que no es de la memoria (restos del lugar viejo) no viaja
+    expect(existe(path.join(sb2.datos, 'secretaria', '0123456789abcdef'))).toBe(false)
     // lo atado a la compu vieja no viajó
     expect(existe(path.join(sb2.datos, 'whatsapp'))).toBe(false)
     expect(existe(path.join(sb2.datos, 'secretos.json'))).toBe(false)
