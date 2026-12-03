@@ -211,7 +211,7 @@
   var trayendo = {};
   function ponerAlDia(id) {
     var sid = sesiones[id];
-    if (!sid || !chats[id] || corriendoAca(id) || trayendo[id]) return;
+    if (!sid || !chats[id] || corriendoAca(id) || trayendo[id] || trayendoSes[id] === sid) return;
     trayendo[id] = true;
     api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
       if (sesiones[id] !== sid || corriendoAca(id) || igualA(chats[id], msgsDe(r))) return;
@@ -1008,6 +1008,7 @@
 
     function render() {
       App.vaciar(lista); App.vaciar(sug);
+      if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { lista.appendChild(App.cargando('Trayendo la charla…')); return; }
       var msgs = chats[a.id] || [];
       if (!msgs.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
@@ -1120,6 +1121,7 @@
     function mandar() {
       var t = txt.value.trim();
       if ((!t && !adj.hay()) || leyendo) return;
+      if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { App.aviso('Un segundo: estoy trayendo la charla.'); return; }
       if (ajena(a.id)) { App.aviso(a.nombre + ' todavía está trabajando en esto: escribí cuando termine.'); return; }
       if (!sesiones[a.id]) {
         sesiones[a.id] = App.uuid();
@@ -1958,6 +1960,7 @@
     porSesion[k] = { msgs: chats[id], sig: siguientes[id], sueltas: sueltas[id], firma: firmasTarjetas[id], cargada: cargadas[id], ctx: (porSesion[k] || {}).ctx || ctxSes[k] };
     var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (x) { delete porSesion[x]; });
   }
+  var trayendoSes = {};   // agente -> la charla que se está trayendo (todavía sin mensajes a la vista)
   var ctxSes = {};   // agente|sesión -> el contexto que vino del historial
   function fijarCtx(id, sid, c) { if (sid) ctxSes[id + '|' + sid] = c; App.ChipContexto.fijar(id, c); }
   /* abre la conversación de una ejecución en la pestaña de chat (se puede seguir escribiendo en esa sesión) */
@@ -1981,18 +1984,31 @@
       cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
       return;
     }
-    api.get('/api/historial', { agent: a.id, session: sid }).then(function (r) {
-      sesiones[a.id] = sid; soltarCola(a.id);
-      chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); anotarSiguientes(a.id, r);
-      fijarCtx(a.id, sid, r.contexto);
-      pestana = 'chat';
-      ladoMovil = false;   // celular: abrir una charla la muestra, no deja los detalles encima
-      return cargarConsultas(a.id).then(function () {
-        pintar();
-        if (App.Nav) App.Nav.pintarLista();
+    /* una que todavía no se vio: se pasa a ella enseguida con «Trayendo la charla…» (no queda la anterior a la vista
+       mientras llega), los mensajes se ven apenas llegan y las consultas y tarjetas se suman después */
+    var id = a.id;
+    sesiones[id] = sid; soltarCola(id);
+    chats[id] = []; delete siguientes[id]; sueltas[id] = []; trayendoSes[id] = sid;
+    App.ChipContexto.fijar(id, ctxSes[id + '|' + sid] || null);
+    pestana = 'chat';
+    ladoMovil = false;   // celular: abrir una charla la muestra, no deja los detalles encima
+    pintar();
+    if (App.Nav) App.Nav.pintarLista();
+    api.get('/api/historial', { agent: id, session: sid }).then(function (r) {
+      if (trayendoSes[id] === sid) delete trayendoSes[id];
+      if (sesiones[id] !== sid) return;
+      chats[id] = msgsDe(r); anotarSiguientes(id, r);
+      fijarCtx(id, sid, r.contexto);
+      repintar(id);
+      return cargarConsultas(id).then(function () {
+        if (sesiones[id] !== sid) return;
+        repintar(id);
         if (despues) despues();
       });
-    }).catch(App.fallo);
+    }).catch(function (e) {
+      if (trayendoSes[id] === sid) { delete trayendoSes[id]; repintar(id); }
+      App.fallo(e);
+    });
   }
 
   /* manda `texto` en una charla concreta (p. ej. la opción que elegiste de una pregunta, desde la Bandeja): la abre si hace
