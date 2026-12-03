@@ -3,9 +3,10 @@
 // persona decide de sus propuestas). Es PRIVADA: los demás agentes no la ven y no pasa por la Biblioteca ni por la memoria
 // de la oficina salvo que la persona la comparta (`compartir`).
 //
-// - Vive en archivos `.md` en `<datosDir>/secretaria/<id de la oficina>/`, FUERA de la carpeta de la oficina (los agentes
-//   trabajan ahí con acceso a todo lo que haya; esto no se exporta ni se sincroniza). El id es el sha256 de la ruta de la
-//   carpeta de la oficina, recortado a 16 caracteres hexadecimales: estable mientras la carpeta no cambie de lugar.
+// - Vive en archivos `.md` en `<datosDir>/secretaria/`, FUERA de la carpeta de la oficina (los agentes trabajan ahí con
+//   acceso a todo lo que haya; esto no se exporta ni se sincroniza). Hay una sola oficina por app, así que no lleva id: antes
+//   vivía en `<datosDir>/secretaria/<id>/` (el sha256 de la ruta de la oficina, que cambiaba si la carpeta se movía) y
+//   `carpetaSecretaria` lo pasa solo al lugar nuevo la primera vez.
 // - Tres capas: `diario/AAAA-MM-DD.md` (que se condensa en `semanas/AAAA-Www.md` pasados 30 días, y las semanas en
 //   `meses/AAAA-MM.md` pasados 6 meses), `temas/<slug>.md` (temas en seguimiento) y `fichas/<slug>.md` (personas y cosas).
 //   Lo condensado no se borra enseguida: pasa a `archivo/` y se borra solo a los 30 días. El formato está en backend/API.md.
@@ -138,6 +139,32 @@ export function parsearRuta(ruta: unknown): { clase: Clase; nombre: string } | u
 
 export const idOficina = (carpeta: string) => createHash('sha256').update(path.resolve(carpeta)).digest('hex').slice(0, 16)
 
+/** Las carpetas de la memoria, dentro de `<datosDir>/secretaria/`. */
+export const clasesMemoria: readonly Clase[] = ['diario', 'semanas', 'meses', 'archivo', 'temas', 'fichas']
+const migradas = new Set<string>()
+
+/** Dónde vive la memoria de la secretaría: `<datosDir>/secretaria/` (una oficina por app). Si todavía está en el lugar viejo
+ *  (`<datosDir>/secretaria/<idOficina(carpeta)>/`) y el nuevo no tiene nada, la pasa una vez. Lo que no se pudo mover queda
+ *  donde estaba (no se pierde nada). */
+export function carpetaSecretaria(datosDir: string, carpeta: string): string {
+  const raiz = path.join(datosDir, 'secretaria')
+  const clave = raiz + '\0' + path.resolve(carpeta)
+  if (migradas.has(clave)) return raiz
+  migradas.add(clave)
+  const vieja = path.join(raiz, idOficina(carpeta))
+  try {
+    if (!fs.lstatSync(vieja).isDirectory()) return raiz
+  } catch { return raiz }
+  if (clasesMemoria.some((c) => fs.existsSync(path.join(raiz, c)))) return raiz
+  for (const c of clasesMemoria) {
+    const de = path.join(vieja, c)
+    if (!fs.existsSync(de)) continue
+    try { fs.renameSync(de, path.join(raiz, c)) } catch { /* queda en el lugar viejo */ }
+  }
+  try { fs.rmdirSync(vieja) } catch { /* no estaba vacía: lo que quedó, queda */ }
+  return raiz
+}
+
 // MARK: - resultados
 
 export type InfoTema = { slug: string; titulo: string; estado: Estado; fecha: string; proximo: string; personas: string[]; actualizado: string; diasSinMovimiento: number; trabado: boolean }
@@ -208,7 +235,7 @@ export class MemoriaSecretaria {
 
   // ---- disco
 
-  raiz(carpeta: string) { return path.join(this.s.config.datosDir, 'secretaria', idOficina(carpeta)) }
+  raiz(carpeta: string) { return carpetaSecretaria(this.s.config.datosDir, carpeta) }
   private archivo(carpeta: string, clase: Clase, nombre: string) { return path.join(this.raiz(carpeta), clase, `${nombre}.md`) }
 
   private leer(p: string): string | undefined {
@@ -243,7 +270,7 @@ export class MemoriaSecretaria {
     try { const st = fs.statSync(p); return `${Math.floor(st.mtimeMs)}:${st.size}` } catch { return undefined }
   }
 
-  existe(carpeta: string) { return fs.existsSync(this.raiz(carpeta)) }
+  existe(carpeta: string) { const r = this.raiz(carpeta); return clasesMemoria.some((c) => fs.existsSync(path.join(r, c))) }
 
   // ---- índice
 

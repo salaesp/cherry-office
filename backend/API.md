@@ -552,12 +552,12 @@ Al guardar con `PUT`: los chats de la fuente WhatsApp que todavía no estaban el
 
 Lo que la secretaría va sabiendo de la persona a partir de **todas** sus fuentes (WhatsApp, Gmail, Calendario, la charla con ella, las decisiones de la persona sobre sus propuestas y las que vengan). Es **privada**: los demás agentes no la ven, no pasa por la Biblioteca ni por la memoria de la oficina salvo que la persona la comparta (`compartir`). Código: `backend/src/secretaria-memoria.ts` (se registra después de `secretaria`); pantalla en Ajustes › Secretaría › «Memoria» (`oficina/ui/secretaria-memoria.js`); plan en [docs/plan-secretaria.md](../docs/plan-secretaria.md).
 
-**Dónde.** Archivos `.md` en `<datosDir>/secretaria/<id>/` (en la Mac, `~/Library/Application Support/Próspera HQ/secretaria/<id>/`; en Windows, `%APPDATA%\Próspera HQ\secretaria\<id>\`), **fuera de la carpeta de la oficina**: los agentes trabajan con cwd en la oficina y leen todo lo que hay ahí; esto no se exporta, no se sincroniza y no va en el `.oficina.zip`. `<id>` = sha256 de la ruta de la carpeta de la oficina, en hexadecimal, recortado a 16 caracteres (`idOficina`): estable mientras la carpeta no cambie de lugar (si la mueven, la memoria queda huérfana y la oficina empieza de cero). Estructura:
+**Dónde.** Archivos `.md` en `<datosDir>/secretaria/` (en la Mac, `~/Library/Application Support/Próspera HQ/secretaria/`; en Windows, `%APPDATA%\Próspera HQ\secretaria\`), **fuera de la carpeta de la oficina**: los agentes trabajan con cwd en la oficina y leen todo lo que hay ahí; esto no se exporta, no se sincroniza y no va en el `.oficina.zip`. Hay una sola oficina por app, así que no lleva id. Antes vivía en `secretaria/<id>/` (`idOficina`: sha256 de la ruta de la oficina, que cambiaba si la carpeta se movía); `carpetaSecretaria` la pasa sola al lugar nuevo la primera vez, si el nuevo está vacío. La mudanza lleva solo las carpetas de la memoria. Estructura:
 
 **Privacidad frente a los agentes.** Que la memoria esté fuera de la oficina no alcanza: las corridas llevan `Read`, `Glob` y `Grep` sin ruta, y un agente que conociera la ruta (por ejemplo por una inyección en un mensaje) podría leer `hq.db` o la memoria. Por eso **toda** corrida de claude con herramientas de archivos lleva `--disallowedTools` con `Read`, `Glob`, `Grep`, `Edit` y `Write` sobre `<datosDir>/**` (ver «Carpeta de datos vedada» en Permisos de agentes). Quien atiende la secretaría no la necesita: lee y escribe su memoria y WhatsApp por las herramientas MCP `memoria_*` y `whatsapp_*`, que corren en el backend.
 
 ```
-secretaria/<id>/
+secretaria/
   diario/AAAA-MM-DD.md      un día: resumen (opcional) y entradas
   semanas/AAAA-Www.md       semana ISO condensada (lunes a domingo)
   meses/AAAA-MM.md          mes condensado (sus semanas, pasados 6 meses)
@@ -682,7 +682,7 @@ Pasa una carpeta de notas de la misma máquina (por ejemplo una de Obsidian: res
 | GET / POST | `/api/secretaria/memoria/carpeta` | | `{ruta}` (absoluta). POST además la crea. La carcasa la usa para «Mostrar la carpeta» (`desktop/src/main.ts`: la carpeta de la memoria se acepta solo para mostrar, no para abrir) |
 | DELETE | `/api/secretaria/memoria` | | Como el GET, ya vacío. Borra toda la memoria (archivos e índice) |
 
-Cerrar la secretaría **no** borra la memoria. Borrar la oficina (o crear otra en la misma carpeta) sí: `Oficinas.alOlvidar` borra `secretaria/<id>/` y las filas `sec_*` de esa oficina.
+Cerrar la secretaría **no** borra la memoria. Borrar la oficina (o crear otra en la misma carpeta) sí: `Oficinas.alOlvidar` borra `secretaria/` y las filas `sec_*` de esa oficina.
 
 ## Pasar trabajo, preguntar y hablar por audio en la charla
 

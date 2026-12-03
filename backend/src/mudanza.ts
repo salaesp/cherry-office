@@ -11,7 +11,7 @@
 // mudanza es solo para la misma persona y lleva:
 //   - la oficina, entera;
 //   - `hq.db` entera: conversaciones, reuniones, entregas, costos, tareas, la secretaría y los chats y mensajes de WhatsApp;
-//   - la memoria de la secretaría (`<datosDir>/secretaria/<id>`);
+//   - la memoria de la secretaría (`<datosDir>/secretaria/`, solo sus carpetas de memoria);
 //   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor).
 // No lleva lo que está atado a esta compu o equivale a una sesión iniciada: la sesión vinculada de WhatsApp (sus llaves) y
 // sus audios e imágenes (cifrados con el llavero), los secretos y la sesión de Instagram (cifrados con el llavero), las
@@ -38,7 +38,7 @@ import { Oficinas } from './oficinas.js'
 import { carpetaDestino, cuerpo, moverCarpeta, nombreInvalido, recorrer, reemplazarEnTextos } from './paquete.js'
 import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
-import { idOficina } from './secretaria-memoria.js'
+import { carpetaSecretaria, clasesMemoria } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { bajadasDe } from './bajadas.js'
 import { SQLiteDB, txt, type SQLValor } from './sqlite.js'
@@ -516,8 +516,9 @@ export class MudanzaRouter implements SubRouter {
       const carpetasPaq: [string, string][] = []
       for (const o of oficinas) {
         carpetasPaq.push([o.carpeta, `oficinas/${o.id}`])
-        const sec = path.join(this.s.config.datosDir, 'secretaria', idOficina(o.carpeta))
-        if (esDirectorio(sec)) carpetasPaq.push([sec, `secretaria/${o.id}`])
+        // solo las carpetas de la memoria: lo demás de `secretaria/` (restos del lugar viejo) no viaja
+        const sec = carpetaSecretaria(this.s.config.datosDir, o.carpeta)
+        for (const c of clasesMemoria) if (esDirectorio(path.join(sec, c))) carpetasPaq.push([path.join(sec, c), `secretaria/${o.id}/${c}`])
       }
       let total = 0
       try { total = fs.statSync(base).size } catch {}
@@ -686,7 +687,8 @@ export class MudanzaRouter implements SubRouter {
 
       const sec = path.join(tmp, 'secretaria', o.id)
       if (esDirectorio(sec)) {
-        const destSec = path.join(config.datosDir, 'secretaria', idOficina(dest))
+        // una oficina por app: la memoria va a `secretaria/`; si ya había una, queda al lado como `secretaria.antes-de-mudanza-…`
+        const destSec = path.join(config.datosDir, 'secretaria')
         try {
           if (fs.existsSync(destSec)) fs.renameSync(destSec, `${destSec}.antes-de-mudanza-${sello()}`)
           fs.mkdirSync(path.dirname(destSec), { recursive: true, mode: 0o700 })

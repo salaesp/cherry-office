@@ -3,6 +3,7 @@
 // revisión, la API y el olvido al borrar la oficina.
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { aprendizajesDe } from '../../src/aprendizajes-charla.js'
@@ -11,7 +12,7 @@ import { HerramientasMCPAgente, MemoriaSecretariaAgente } from '../../src/permis
 import { diaLocal } from '../../src/memoria-estructura.js'
 import { secretariaDe } from '../../src/secretaria.js'
 import {
-  ErrorSec, idOficina, memoriaSecretariaDe, parsearRuta, rangoSemana, semanaDe, sumarDias,
+  ErrorSec, carpetaSecretaria, idOficina, memoriaSecretariaDe, parsearRuta, rangoSemana, semanaDe, sumarDias,
 } from '../../src/secretaria-memoria.js'
 import type { ProcesoCaptura } from '../../src/whatsapp.js'
 import type { ACaptura, DeCaptura } from '../../src/whatsapp-mapeo.js'
@@ -45,15 +46,40 @@ const ahora = () => new Date()
 const haceDias = (n: number) => new Date(Date.now() - n * 86400000)
 
 describe('almacén e índice', () => {
-  test('los archivos viven fuera de la carpeta de la oficina, en datosDir/secretaria/<id>', async () => {
+  test('los archivos viven fuera de la carpeta de la oficina, en datosDir/secretaria (una oficina por app)', async () => {
     const { b, carpeta, mem } = await preparar()
     mem.guardarTema(carpeta, { tema: 'Turno cardiólogo de mamá', nota: 'Mamá pidió turno', origen: 'WhatsApp · Mamá' })
     const raiz = mem.raiz(carpeta)
-    expect(raiz).toBe(path.join(b.config.datosDir, 'secretaria', idOficina(carpeta)))
-    expect(idOficina(carpeta)).toMatch(/^[0-9a-f]{16}$/)
+    expect(raiz).toBe(path.join(b.config.datosDir, 'secretaria'))
     expect(path.relative(carpeta, raiz).startsWith('..')).toBe(true)
     expect(fs.existsSync(path.join(raiz, 'temas', 'turno-cardiologo-de-mama.md'))).toBe(true)
-    expect(idOficina(carpeta + '2')).not.toBe(idOficina(carpeta))
+  })
+
+  test('la memoria que estaba en el lugar viejo (secretaria/<id>) pasa sola al nuevo, y una sola vez', () => {
+    const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'sec-mig-'))
+    const carpeta = path.join(datos, 'oficina')
+    const vieja = path.join(datos, 'secretaria', idOficina(carpeta))
+    fs.mkdirSync(path.join(vieja, 'temas'), { recursive: true })
+    fs.mkdirSync(path.join(vieja, 'diario'), { recursive: true })
+    fs.writeFileSync(path.join(vieja, 'temas', 'turno.md'), '# Turno\nEstado: abierto\n')
+    fs.writeFileSync(path.join(vieja, 'diario', '2026-12-01.md'), '# 2026-12-01\n')
+    // otra oficina vieja (de cuando podía haber varias): no se toca
+    const otra = path.join(datos, 'secretaria', idOficina(carpeta + '2'), 'temas')
+    fs.mkdirSync(otra, { recursive: true })
+    const raiz = carpetaSecretaria(datos, carpeta)
+    expect(raiz).toBe(path.join(datos, 'secretaria'))
+    expect(fs.readFileSync(path.join(raiz, 'temas', 'turno.md'), 'utf8')).toContain('# Turno')
+    expect(fs.existsSync(path.join(raiz, 'diario', '2026-12-01.md'))).toBe(true)
+    expect(fs.existsSync(vieja)).toBe(false)
+    expect(fs.existsSync(otra)).toBe(true)
+    // si el lugar nuevo ya tiene memoria, lo viejo no la pisa
+    const datos2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sec-mig-'))
+    fs.mkdirSync(path.join(datos2, 'secretaria', 'temas'), { recursive: true })
+    fs.mkdirSync(path.join(datos2, 'secretaria', idOficina(carpeta), 'temas'), { recursive: true })
+    fs.writeFileSync(path.join(datos2, 'secretaria', idOficina(carpeta), 'temas', 'viejo.md'), '# Viejo\n')
+    carpetaSecretaria(datos2, carpeta)
+    expect(fs.existsSync(path.join(datos2, 'secretaria', 'temas', 'viejo.md'))).toBe(false)
+    expect(fs.existsSync(path.join(datos2, 'secretaria', idOficina(carpeta), 'temas', 'viejo.md'))).toBe(true)
   })
 
   test('crear y actualizar un tema: campos, historial con fecha y origen, índice', async () => {
@@ -549,13 +575,10 @@ describe('API', () => {
     expect(r.obj).toMatchObject({ existe: false, temas: [], fichas: [], dias: [], sugerencias: [] })
     expect(fs.existsSync(raiz1)).toBe(false)
     expect(mem.db.query('SELECT COUNT(*) AS n FROM sec_temas')[0]!.n).toBe(0)
-    // borrar la oficina borra su memoria (y la de otra oficina no se toca)
+    // borrar la oficina borra su memoria (una oficina por app: es la de la app)
     mem.guardarTema(carpeta, { tema: 'Turno', nota: 'x' })
-    mem.guardarTema('/otra/oficina', { tema: 'Ajeno', nota: 'y' })
     b.servicios.oficinas.borrar(carpeta)
     expect(fs.existsSync(raiz1)).toBe(false)
     expect(mem.db.query('SELECT COUNT(*) AS n FROM sec_temas WHERE oficina=?', [carpeta])[0]!.n).toBe(0)
-    expect(fs.existsSync(path.join(mem.raiz('/otra/oficina'), 'temas', 'ajeno.md'))).toBe(true)
-    expect(mem.temas('/otra/oficina')).toHaveLength(1)
   })
 })

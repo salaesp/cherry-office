@@ -780,7 +780,7 @@ App.Nav = (function () {
   function pintarTrabajo(col) { App.vaciar(col); }
 
   /* --- «Detalles»: la columna a la derecha de la charla (en la compu). Sus charlas arriba de todo, y sus tareas,
-     archivos y notas: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna
+     archivos y asuntos en seguimiento: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna
      (App.Agente.verLado), así la columna mide lo mismo con 3 cosas o con 300. --- */
   var MAX_LADO = 3;
   function charlasDe(id) { return (sesiones || []).filter(function (s) { return s.agente === id; }); }
@@ -794,7 +794,7 @@ App.Nav = (function () {
     var caja = h('div.lat-cuerpo');
     if (!a) return caja;
     /* cada cosa: su título con la cantidad y su «+», las primeras en una caja con la fila única, y debajo «Ver todas».
-       Tareas, Archivos y Notas nacen escondidas y aparecen solo si hay algo (sin bloques vacíos:
+       Tareas, Archivos y En seguimiento nacen escondidas y aparecen solo si hay algo (sin bloques vacíos:
        bocetos/charla-agente-descargada.html, A) */
     function seccion_(titulo_, cuenta, mas, cuerpo, ver) {
       var sec = App.seccion(titulo_, [cuerpo, ver || null], { accion: mas || null });
@@ -883,32 +883,23 @@ App.Nav = (function () {
       var v = verTodas('archivos', es.length, 'Ver todos'); if (v) archivosVer.appendChild(v);
     }).catch(function () { App.vaciar(archivos); });
 
-    /* notas: lo que fue anotando (su conocimiento), un renglón por fila */
-    var notas = h('div', App.cargando()), notasVer = h('div.lat-vers');
-    var secNo = seccion_('Notas', cuenta(), null, notas, notasVer);
-    mostrar(secNo, false);
-    caja.appendChild(secNo);
-    api().get('/api/agentes/' + encodeURIComponent(id) + '/conocimiento').then(function (r) {
-      App.vaciar(notas);
-      var renglones = renglonesNotas(r.texto);
-      contar(secNo, renglones.length);
-      mostrar(secNo, renglones.length > 0);
-      if (!renglones.length) return;
-      notas.appendChild(App.caja(renglones.slice(0, MAX_LADO).map(function (l) { return App.fila({ titulo: l, title: l, cmp: true }); })));
-      var v = verTodas('notas', renglones.length); if (v) notasVer.appendChild(v);
-    }).catch(function () { App.vaciar(notas); });
+    /* en seguimiento: sus asuntos abiertos, lo trabado primero (memoria-agente.js); «Ver todo» abre su Memoria */
+    var seg = h('div', App.cargando()), segVer = h('div.lat-vers');
+    var secSeg = seccion_('En seguimiento', cuenta(), null, seg, segVer);
+    mostrar(secSeg, false);
+    caja.appendChild(secSeg);
+    if (App.MemoriaAgente) App.MemoriaAgente.abiertos(a).then(function (ts) {
+      App.vaciar(seg);
+      contar(secSeg, ts.length);
+      mostrar(secSeg, ts.length > 0);
+      if (!ts.length) return;
+      seg.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) { return App.MemoriaAgente.filaAsunto(a, t, { cmp: true }); })));
+      var v = verTodas('notas', ts.length, 'Ver todo'); if (v) segVer.appendChild(v);
+    }).catch(function () { App.vaciar(seg); });
     /* al pie, su ficha (perfil, apariencia, permisos y habilidades) */
     caja.appendChild(h('div.lat-ficha', h('button.btn.fantasma.chico', { type: 'button', onclick: function () { App.Agente.verLado('perfil'); } },
       App.icono('lapiz'), 'Ver la ficha de ' + a.nombre)));
     return caja;
-  }
-  /* los renglones que anotó, sin lo que trae la plantilla de sus notas (el título, «Rol: …» y «Estado actual de …»,
-     backend/src/plantillas.ts notasAgenteMD): si nunca anotó nada, son cero */
-  function renglonesNotas(texto) {
-    return (texto || '').split('\n').filter(function (l) {
-      var t = l.trim();
-      return t && !/^#/.test(t) && !/^Rol:\s/.test(t) && !/^Estado actual de .+: en qué está, qué entregó último/.test(t);
-    }).map(function (l) { return l.replace(/^\s*([-*+]|\d+\.)\s*/, '').replace(/[*_`>]/g, '').trim(); }).filter(Boolean);
   }
   /* todas sus charlas, para «Ver todas» (con buscador) */
   function todasLasCharlas(id, q) {
