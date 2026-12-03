@@ -456,8 +456,13 @@ export class MotorOpenCode implements Motor {
   /** Los modelos de OpenRouter con su precio y ventana (su lista pública, en caché 12 h): sin esto OpenCode no sabe cuánto
    *  cuesta cada corrida (el costo de la oficina queda en 0) ni cuándo compactar. Con otro proveedor, undefined. */
   async catalogoModelos(): Promise<Map<string, InfoModelo> | undefined> {
-    const pref = this.pref
-    if (pref.proveedor !== 'openrouter') return undefined
+    if (this.pref.proveedor !== 'openrouter') return undefined
+    return this.catalogoOpenRouter()
+  }
+
+  /** La lista pública de OpenRouter, sea cual sea el proveedor elegido (no pide clave): la usa la calculadora de Uso
+   *  para comparar precios aunque los agentes corran con Claude Code u otro proveedor. */
+  async catalogoOpenRouter(): Promise<Map<string, InfoModelo> | undefined> {
     if (!this.catalogo || Date.now() - this.catalogo.t > 12 * 3600_000) {
       try {
         const r = await fetch('https://openrouter.ai/api/v1/models', { signal: AbortSignal.timeout(8000) })
