@@ -19,7 +19,7 @@ import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResulta
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { ProyectosAgente } from './permisos.js'
 import type { OficinaActiva } from './oficinas.js'
-import { PERSONA, Proyectos, bloqueProyecto, instruccionesProyectos, nombreDe, palabrasClave, proyectosDe, type Proyecto } from './proyectos.js'
+import { PERSONA, Proyectos, bloqueProyecto, coincidencia, instruccionesProyectos, nombreDe, proyectosDe, type Proyecto } from './proyectos.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { SQLiteDB } from './sqlite.js'
 import { plegar, prefijo } from './validar.js'
@@ -52,21 +52,7 @@ const refCharla = (sid: string, agente: string) => `${sid}:${agente}`
 
 // MARK: - lógica pura
 
-/** Los mensajes de la persona que nombran claramente un proyecto: el título entero, o al menos dos de sus palabras clave
- *  (o todas si tiene menos). Devuelve las palabras que coinciden, o undefined. */
-export function coincidencia(textos: string[], p: Pick<Proyecto, 'titulo' | 'palabras' | 'objetivo'>): string[] | undefined {
-  const planos = textos.map((t) => ` ${plegar(t).replace(/[^\p{L}\p{N}]+/gu, ' ')} `)
-  const titulo = plegar(p.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  if (titulo.split(' ').length >= 2 && planos.some((x) => x.includes(` ${titulo} `))) return [p.titulo]
-  const claves = (p.palabras.length ? p.palabras : palabrasClave(`${p.titulo} ${p.objetivo}`)).map((w) => plegar(w).trim()).filter((w) => w.length >= 4)
-  if (claves.length < 2) return undefined
-  // dos palabras clave en el MISMO mensaje; una coincide si aparece entera o como raíz (tienda / tiendas)
-  for (const x of planos) {
-    const hay = claves.filter((w) => x.includes(` ${w} `) || x.includes(` ${w}s `) || x.includes(` ${w}es `))
-    if (hay.length >= 2) return hay
-  }
-  return undefined
-}
+export { coincidencia } from './proyectos.js'
 
 /** La parte de las instrucciones propia de esta charla: el proyecto al que está vinculada y cuándo proponer. */
 export function instruccionesCharla(g: Proyectos, carpeta: string, o: Oficina, a: AgenteDef, sid: string, yaPropuso = false): string | undefined {

@@ -360,7 +360,7 @@ Desde la etapa 3 revisada: con una propuesta descartada en la charla no hay otra
 
 **Trabados en el parte:** `GET /api/parte` suma a `bloqueos` los proyectos trabados: `{tipo: "proyecto", texto, ref: <slug>, dias}` (hito vencido más viejo o días sin movimiento; los pausados no). Otros módulos pueden sumar los suyos con `bloqueosExtra` (parte.ts).
 
-**Lo de un proyecto, al proyecto** (etapa 6): las sugerencias de `charla_aprendizajes` llevan `proyecto` (slug de un proyecto en curso, o vacío) y el JSON suma `proyecto` y `proyectoTitulo`. `POST /api/aprendizajes/<id>/sumar` lo anota en la bitácora del proyecto (`{ok, proyecto, titulo}`); con `{memoria: true}` va a la memoria como antes. `POST /api/aprendizajes/lote` acepta `memoria: [ids]`. `memoria_para_oficina` (secretaría) acepta `proyecto`. `anotar` rechaza un tema que es un proyecto en curso (dice usar `proyecto`), salvo `memoria: true`.
+**Lo de un proyecto, al proyecto** (etapa 6): las sugerencias de `charla_aprendizajes` llevan `proyecto` (slug de un proyecto en curso, o vacío) y el JSON suma `proyecto` y `proyectoTitulo`. `POST /api/aprendizajes/<id>/sumar` lo anota en la bitácora del proyecto (`{ok, proyecto, titulo}`); con `{memoria: true}` va a la memoria como antes. `POST /api/aprendizajes/lote` acepta `memoria: [ids]`. `memoria_para_oficina` (secretaría) acepta `proyecto`. `anotar` con el tema de un proyecto en curso (que la memoria no tenía): si el agente participa, lo rechaza y dice usar `proyecto`; si no, lo deja como sugerencia `origen: "agente"` para la bitácora; `memoria: true` lo anota en la memoria igual. `proyecto` vacío en la respuesta del modelo = memoria a propósito. Si el proyecto se cerró o se borró, `sumar` lo manda a la memoria y devuelve `aviso`.
 
 ## Biblioteca
 

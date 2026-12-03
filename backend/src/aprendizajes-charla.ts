@@ -25,15 +25,15 @@ import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { ErrorMemoria, LimitesMemoria, anotarEnDiario, anotarEnTema, listarTemas } from './memoria-estructura.js'
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
-import { proyectosDe } from './proyectos.js'
-import { coincidencia } from './charla-proyectos.js'
+import { coincidencia, proyectosDe } from './proyectos.js'
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { Trabajo } from './trabajos.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import type { Mensaje, ResumenSesion } from './store.js'
 import { CajaCosto } from './stream.js'
-import { largo, prefijo, uuidValido } from './validar.js'
+import { largo, plegar, prefijo, uuidValido } from './validar.js'
+import { similitud } from './texto-comun.js'
 
 export const LimitesAprendizajes = {
   /** Cuántos hechos propone como mucho por lectura. */
@@ -56,7 +56,8 @@ export const LimitesAprendizajes = {
 
 export type Aprendizaje = {
   id: number; oficina: string; sid: string; agente: string; turno: number; tema: string; hecho: string; estado: string; creada: number
-  /** «charla» (lo leyó el bucle) o «secretaria» (lo propuso la secretaría desde una fuente). */
+  /** «charla» (lo leyó el bucle), «secretaria» (lo propuso la secretaría desde una fuente) o «agente» (quiso anotarlo en la
+   *  memoria y era de un proyecto en el que no participa). */
   origen: string
   /** De dónde salió, si lo propuso la secretaría: «WhatsApp · Luis», «Gmail · Colegio». */
   fuente: string
@@ -78,8 +79,16 @@ Si un hecho es un avance, una decisión o una fecha de UNO de estos proyectos, p
 }
 /** El destino de un hecho: el que dijo el modelo si es un proyecto de la lista; si no dijo, uno que el hecho nombre claramente
  *  (el título entero o dos palabras clave, sin IA); si no, vacío. */
-export function destinoDe(hecho: string, dicho: string, ps: ProyectoCorto[]): string {
-  if (dicho !== '') return ps.some((p) => p.slug === dicho) ? dicho : ''
+export function destinoDe(hecho: string, dicho: string | undefined, ps: ProyectoCorto[]): string {
+  // vacío: el modelo dijo «memoria» a propósito (lo que vale más allá del proyecto)
+  if (dicho === '') return ''
+  if (dicho !== undefined) {
+    // el identificador, o el título (o algo muy parecido) si no copió bien el slug
+    const d = plegar(dicho).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const p = ps.find((x) => x.slug === dicho) ?? ps.find((x) => x.slug.replace(/-/g, ' ') === d || plegar(x.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === d)
+      ?? (ps.filter((x) => similitud(x.titulo, dicho) >= 0.8).length === 1 ? ps.find((x) => similitud(x.titulo, dicho) >= 0.8) : undefined)
+    if (p) return p.slug
+  }
   const hits = ps.filter((p) => coincidencia([hecho], p))
   return hits.length === 1 ? hits[0]!.slug : ''
 }
@@ -150,6 +159,8 @@ export class DatosAprendizajes {
     const f = this.db.query(`SELECT ${cols} FROM charla_aprendizajes WHERE oficina=? AND id=? AND estado='pendiente'`, [oficina, id])[0]
     return f ? deFila(f) : undefined
   }
+
+  sinProyecto(id: number) { this.db.run("UPDATE charla_aprendizajes SET proyecto='' WHERE id=?", [id]) }
 
   resolver(id: number, estado: 'sumada' | 'descartada') {
     this.db.run('UPDATE charla_aprendizajes SET estado=?, resuelta=? WHERE id=?', [estado, this.ahora(), id])
@@ -224,20 +235,20 @@ Reglas:
   },
 
   /** Respuesta del modelo → hechos válidos. undefined si no se puede leer. */
-  parsear(t: string): { tema: string; hecho: string; proyecto: string }[] | undefined {
+  parsear(t: string): { tema: string; hecho: string; proyecto?: string }[] | undefined {
     const a = t.indexOf('{'), b = t.lastIndexOf('}')
     if (a < 0 || b <= a) return undefined
     let o: unknown
     try { o = JSON.parse(t.slice(a, b + 1)) } catch { return undefined }
     if (!esObjeto(o) || !Array.isArray(o.aprendizajes)) return undefined
-    const out: { tema: string; hecho: string; proyecto: string }[] = []
+    const out: { tema: string; hecho: string; proyecto?: string }[] = []
     const vistos = new Set<string>()
     for (const x of o.aprendizajes) {
       if (!esObjeto(x) || typeof x.hecho !== 'string') continue
       const hecho = unaLinea(x.hecho)
       if (hecho === '' || largo(hecho) > LimitesAprendizajes.maxHecho || vistos.has(hecho.toLowerCase())) continue
       vistos.add(hecho.toLowerCase())
-      out.push({ hecho, tema: prefijo(unaLinea(typeof x.tema === 'string' ? x.tema : ''), LimitesAprendizajes.maxTema), proyecto: typeof x.proyecto === 'string' ? x.proyecto.trim() : '' })
+      out.push({ hecho, tema: prefijo(unaLinea(typeof x.tema === 'string' ? x.tema : ''), LimitesAprendizajes.maxTema), ...(typeof x.proyecto === 'string' ? { proyecto: x.proyecto.trim() } : {}) })
       if (out.length >= LimitesAprendizajes.maxPorLectura) break
     }
     return out
@@ -393,6 +404,7 @@ export class AprendizajesCharla {
       if (conTexto.length > 0) {
         const ya = this.datos.deCharla(carpeta, sid).map((a) => a.hecho).slice(-30)
         const ps = this.proyectosCortos(carpeta)
+        const todosPs = this.proyectosCortos(carpeta, Infinity)
         const prompt = Aprendizajes.promptWhatsApp({ oficina, chat: nombreChat, bloque: h.bloqueRevision(c, [], conTexto), temas, ya, proyectos: ps })
         this.lecturasWA.push(this.datos.ahora())
         const caja = new CajaCosto()
@@ -409,7 +421,7 @@ export class AprendizajesCharla {
         const pend = new Set(this.datos.pendientes(carpeta).map((x) => x.hecho.toLowerCase()))
         for (const x of Aprendizajes.parsear(t) ?? []) {
           if (pend.has(x.hecho.toLowerCase())) continue
-          this.datos.agregar({ oficina: carpeta, sid, agente, turno: 0, tema: x.tema, hecho: x.hecho, origen: 'secretaria', fuente, proyecto: destinoDe(x.hecho, x.proyecto, ps) })
+          this.datos.agregar({ oficina: carpeta, sid, agente, turno: 0, tema: x.tema, hecho: x.hecho, origen: 'secretaria', fuente, proyecto: destinoDe(x.hecho, x.proyecto, todosPs) })
           propuestos++
         }
       }
@@ -462,7 +474,12 @@ export class AprendizajesCharla {
     const temas = listarTemas(carpeta).slice(0, 80).map((t) => t.titulo)
     const ya = this.datos.deCharla(carpeta, sid).map((a) => a.hecho).slice(-20)
     const ps = this.proyectosCortos(carpeta)
+    // lo que el agente ya anotó en el proyecto de esta charla no se vuelve a proponer
+    try {
+      for (const p of proyectosDe(this.s)?.deVinculo(carpeta, 'charla', `${sid}:${agente.id}`) ?? []) ya.push(...p.bitacora.slice(-6).map((e) => e.texto))
+    } catch {}
     const prompt = Aprendizajes.prompt({ oficina, agente, contexto: msgs.slice(Math.max(0, desde - LimitesAprendizajes.contexto), desde), nuevos, temas, ya, proyectos: ps })
+    const todos = this.proyectosCortos(carpeta, Infinity)
     this.lecturas.push(this.datos.ahora())
     const caja = new CajaCosto()
     let t: string
@@ -477,7 +494,7 @@ export class AprendizajesCharla {
     }
     const hechos = Aprendizajes.parsear(t) ?? []
     const turno = total - 1   // debajo de la última respuesta
-    for (const h of hechos) this.datos.agregar({ oficina: carpeta, sid, agente: agente.id, turno, tema: h.tema, hecho: h.hecho, proyecto: destinoDe(h.hecho, h.proyecto, ps) })
+    for (const h of hechos) this.datos.agregar({ oficina: carpeta, sid, agente: agente.id, turno, tema: h.tema, hecho: h.hecho, proyecto: destinoDe(h.hecho, h.proyecto, todos) })
     this.datos.marcarLeidos(carpeta, sid, total)
     this.s.log.info(`aprendizajes: charla ${sid.slice(0, 8)} con ${agente.id}: ${hechos.length} propuestos`)
     return hechos.length
@@ -493,48 +510,56 @@ export class AprendizajesCharla {
     const pend = this.datos.pendientes(p.oficina)
     if (pend.length >= LimitesAprendizajes.maxPendientes) return 'Hay muchas cosas esperando que la persona las revise: dejalo para más adelante.'
     if (pend.some((x) => x.hecho.toLowerCase() === hecho.toLowerCase())) return 'Eso ya está propuesto y espera que la persona lo revise.'
-    const ps = this.proyectosCortos(p.oficina)
+    const ps = this.proyectosCortos(p.oficina, Infinity)
     const dicho = unaLinea(p.proyecto ?? '')
     let proyecto = ''
     if (dicho !== '') {
       const slug = proyectosDe(this.s)?.buscar(p.oficina, dicho, false)
       if (!slug || !ps.some((x) => x.slug === slug)) return `No hay un proyecto en curso «${prefijo(dicho, 60)}». Mandalo sin «proyecto» si es para la memoria.`
       proyecto = slug
-    } else proyecto = destinoDe(hecho, '', ps)
+    } else proyecto = destinoDe(hecho, undefined, ps)
     this.datos.agregar({ oficina: p.oficina, sid: p.sid, agente: p.agente, turno: this.s.store.cuentaMensajes(p.sid), tema, hecho, origen: 'secretaria', fuente, proyecto })
     return undefined
   }
 
   /** Los proyectos en curso, para elegir destino (hasta 20, los que más se movieron primero). */
-  proyectosCortos(carpeta: string): ProyectoCorto[] {
+  proyectosCortos(carpeta: string, max = 20): ProyectoCorto[] {
     const g = proyectosDe(this.s)
     if (!g) return []
     try {
       return g.todos(carpeta).filter((p) => p.estado === 'abierto' || p.estado === 'esperando' || p.estado === 'pausado')
-        .sort((a, b) => b.actualizado.localeCompare(a.actualizado)).slice(0, 20)
+        .sort((a, b) => b.actualizado.localeCompare(a.actualizado)).slice(0, max)
         .map((p) => ({ slug: p.slug, titulo: p.titulo, objetivo: p.objetivo, palabras: p.palabras }))
     } catch { return [] }
   }
 
   // MARK: resolver
 
-  json(a: Aprendizaje, oficina?: Oficina): Obj {
+  json(a: Aprendizaje, oficina?: Oficina, activos?: Map<string, string>): Obj {
     const nombre = oficina?.agentes.find((x) => x.id === a.agente)?.nombre ?? a.agente
-    const pr = a.proyecto && a.oficina ? proyectosDe(this.s)?.leer(a.oficina, a.proyecto) : undefined
+    // solo si el proyecto sigue en curso (si se cerró o se borró, la sugerencia se ve como de la memoria)
+    const mapa = a.proyecto ? activos ?? this.activos(a.oficina) : undefined
+    const pr = a.proyecto && mapa?.has(a.proyecto) ? { slug: a.proyecto, titulo: mapa.get(a.proyecto)! } : undefined
     return { id: a.id, sid: a.sid, agente: a.agente, nombre, turno: a.turno, tema: a.tema, hecho: a.hecho, estado: a.estado, creada: a.creada, origen: a.origen, fuente: a.fuente,
       ...(pr ? { proyecto: pr.slug, proyectoTitulo: pr.titulo } : {}) }
+  }
+
+  private activos(carpeta: string): Map<string, string> {
+    return new Map(this.proyectosCortos(carpeta, Infinity).map((p) => [p.slug, p.titulo]))
   }
 
   private oficina(carpeta: string): Oficina | undefined { try { return OficinaStore.leer(carpeta) } catch { return undefined } }
 
   pendientesJSON(carpeta: string): Obj[] {
     const of = this.oficina(carpeta)
-    return this.datos.pendientes(carpeta).map((a) => this.json(a, of))
+    const act = this.activos(carpeta)
+    return this.datos.pendientes(carpeta).map((a) => this.json(a, of, act))
   }
 
   deCharlaJSON(carpeta: string, sid: string): Obj[] {
     const of = this.oficina(carpeta)
-    return this.datos.deCharla(carpeta, sid).map((a) => this.json(a, of))
+    const act = this.activos(carpeta)
+    return this.datos.deCharla(carpeta, sid).map((a) => this.json(a, of, act))
   }
 
   /** Suma lo propuesto: a la bitácora de su proyecto (si tiene y sigue en curso) o a la memoria. `memoria`: la persona eligió
@@ -544,16 +569,23 @@ export class AprendizajesCharla {
     if (!a) throw new ErrorAPI(404, 'Eso ya no está pendiente.')
     const of = this.oficina(carpeta)
     if (!of) throw new ErrorAPI(500, 'No pude leer la oficina.')
-    if ((of.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
     const nombre = of.agentes.find((x) => x.id === a.agente)?.nombre ?? a.agente
-    const autor = a.origen === 'secretaria' ? (nombre === '' ? `Secretaría${a.fuente === '' ? '' : ` (${a.fuente})`}` : `${nombre} (secretaría${a.fuente === '' ? '' : `, ${a.fuente}`})`) : `${of.duenio === '' ? 'Vos' : of.duenio} (charla con ${nombre})`
+    const autor = a.origen === 'agente' ? nombre : a.origen === 'secretaria' ? (nombre === '' ? `Secretaría${a.fuente === '' ? '' : ` (${a.fuente})`}` : `${nombre} (secretaría${a.fuente === '' ? '' : `, ${a.fuente}`})`) : `${of.duenio === '' ? 'Vos' : of.duenio} (charla con ${nombre})`
     const g = proyectosDe(this.s)
-    const pr = !memoria && a.proyecto && g ? g.leer(carpeta, a.proyecto) : undefined
-    if (pr && ['abierto', 'esperando', 'pausado'].includes(pr.estado)) {
-      try { g!.anotar(carpeta, pr.slug, a.hecho, autor) } catch (e) { throw new ErrorAPI(409, e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.') }
-      this.datos.resolver(id, 'sumada')
-      return { ok: true, proyecto: pr.slug, titulo: pr.titulo }
+    let aviso = ''
+    if (!memoria && a.proyecto && g) {
+      const pr = g.leer(carpeta, a.proyecto)
+      // si se cerró o se borró mientras esperaba, la sugerencia ya se ve como de la memoria (json) y va ahí, avisando
+      if (pr && ['abierto', 'esperando', 'pausado'].includes(pr.estado)) {
+        try { g.anotar(carpeta, pr.slug, a.hecho, autor) } catch (e) { throw new ErrorAPI(409, e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.') }
+        this.datos.resolver(id, 'sumada')
+        return { ok: true, proyecto: pr.slug, titulo: pr.titulo }
+      }
+      aviso = pr ? `«${pr.titulo}» ya está ${pr.estado}: fue a la memoria.` : 'Ese proyecto ya no existe: fue a la memoria.'
     }
+    if ((of.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
+    // a la memoria: queda registrado adónde fue de verdad
+    if (a.proyecto) this.datos.sinProyecto(id)
     let destino: Obj
     try {
       if (a.tema === '') { anotarEnDiario(carpeta, { texto: a.hecho, autor }); destino = { diario: true } }
@@ -564,7 +596,7 @@ export class AprendizajesCharla {
     }
     this.datos.resolver(id, 'sumada')
     if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
-    return { ok: true, ...destino }
+    return { ok: true, ...destino, ...(aviso ? { aviso } : {}) }
   }
 
   descartar(carpeta: string, id: number): Obj {

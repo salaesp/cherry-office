@@ -169,3 +169,12 @@ La persona notó que muchas cosas que se sugieren para la memoria (o que los age
 - **Los agentes:** `anotar` dice que lo de un proyecto va con `proyecto(nota)`. Si el tema que ponen es un proyecto en curso, no anota y les dice dónde va; pueden insistir con `memoria: true` si de verdad vale más allá del proyecto.
 - **Lo que ya está en la memoria no se mueve solo:** «Buscar proyectos» ya lee los temas de la memoria y puede traerlo al armar o sumar un proyecto.
 - **Las fechas** quedan como nota en la bitácora (con la fecha en el texto); los hitos se siguen agregando a mano o con las tarjetas de la charla.
+
+### Decisiones después de revisar la etapa 6
+
+- **«proyecto» vacío es una decisión:** si el modelo deja `proyecto` vacío a propósito (vale más allá del proyecto), va a la memoria aunque nombre el proyecto. La detección sin IA solo actúa si el campo falta. Si en vez del identificador manda el título, se reconoce igual.
+- **Proyecto cerrado o borrado mientras esperaba:** la sugerencia se ve como de la memoria y al sumarla va ahí, con un aviso. Si se manda a la memoria, queda registrado (ya no figura como del proyecto).
+- **Agente que no participa:** si `anotar` trae el tema de un proyecto en el que no participa, queda como sugerencia para su bitácora (la persona la aprueba) en vez de rechazarlo sin salida. Un tema que la memoria ya tenía no se frena. Con tema vacío, si el hecho nombra un proyecto, la respuesta lo sugiere para la próxima.
+- **Las instrucciones de todos los agentes** (la línea de `anotar` y la sección de proyectos) dicen que lo de un proyecto va a su bitácora.
+- **Lo que sale de una charla vinculada** no vuelve a proponerse si el agente ya lo anotó en el proyecto.
+- **Pendiente:** «De afuera» (lo que anotan los Claude de otra compu) y el «Compartir» de los temas de la secretaría todavía van solo a la memoria.
