@@ -149,6 +149,19 @@ describe('push', () => {
     await expect(otra).rejects.toThrow(/anotado/)
     fs.rmSync(dir, { recursive: true, force: true })
   })
+  test('lo que dejó una respuesta en su charla no suena aparte como «Te esperan en la Bandeja»', () => {
+    const nombre = (id: string) => ({ teo: 'Teo' } as Record<string, string>)[id] ?? id
+    // Teo respondió en la charla s1 y dejó un cambio para aprobar (modificar una tarea programada): un solo aviso
+    const act = { avisos: [{ id: 'a9', tipo: 'respuesta', agente: 'teo', texto: 'Te dejé la tarjeta para modificar…', ref: 's1' }], teEsperan: 1 }
+    const m = queAvisar(act, nombre, { preguntas: [], cambios: [{ agente: 'teo', session: 's1', tarjetas: [{}] }] })
+    expect([...m.values()].map((x) => x.titulo)).toEqual(['Teo te respondió'])
+    // al abrir la charla el «te respondió» se marca visto: lo que queda de esa charla tampoco suena (se recuerda la charla)
+    expect([...queAvisar({ avisos: [], teEsperan: 1 }, nombre, { cambios: [{ session: 's1' }], respondidas: ['s1'] }).keys()]).toEqual([])
+    // lo de otra charla sí; y una tarjeta (delegación propuesta) de la charla respondida, no
+    const otra = queAvisar({ ...act, teEsperan: 3 }, nombre, { preguntas: [{ id: 5, tipo: 'delegacion', estado: 'propuesta', session: 's1' }],
+      cambios: [{ session: 's1' }, { session: 's2' }] })
+    expect(otra.get('esperan:1')!.titulo).toBe('Te esperan en la Bandeja')
+  })
   test('avisos armados: preguntas y entregas de a una, con sus botones; lo que queda, contado', () => {
     const nombre = (id: string) => ({ pato: 'Patricia', sofi: 'Sofía' } as Record<string, string>)[id] ?? id
     const m = queAvisar({ avisos: [], permisos: [], teEsperan: 2, entregasSinRevisar: 3 }, nombre, {

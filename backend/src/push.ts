@@ -132,7 +132,11 @@ const canalDe: Record<string, Canal> = {
   skill: 'avance', propuestas: 'avance', pendiente: 'avance',
 }
 /** Lo que hace falta además de la actividad para armar avisos de a uno. */
-export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined; secretaria?: AvisosSecretaria }
+export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string) => string | undefined; secretaria?: AvisosSecretaria
+  /** los cambios en la oficina sin aprobar de /api/charlas/pendientes (uno por charla, con su `session`) */
+  cambios?: Obj[]
+  /** charlas que ya sonaron como «te respondió» hace poco: lo que esa respuesta dejó para contestar no suena otra vez */
+  respondidas?: Iterable<string> }
 /** Lo de la secretaría que cambia sus avisos (GET /api/secretaria/avisos): quién la atiende, si sus propuestas esperan al
  *  reporte y las entregas de reportes que no suenan (solo de fuentes «Sin aviso»). */
 export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[] }
@@ -214,7 +218,14 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
       url: ag ? `${base}/equipo/${encodeURIComponent(ag)}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
       botones: visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })) })
   }
-  const esperan = (Number(act.teEsperan) || 0) - preguntas.length
+  // lo que dejó una respuesta que ya avisa «X te respondió» (una tarjeta, un cambio para aprobar) no vuelve a sonar como
+  // «Te esperan en la Bandeja»: es la misma charla y la respuesta ya lo cuenta («Te dejé la tarjeta para…»)
+  const respondidas = new Set([...(ex.respondidas ?? []),
+    ...((Array.isArray(act.avisos) ? act.avisos : []) as Obj[]).filter((a) => a.tipo === 'respuesta' && a.ref).map((a) => String(a.ref))])
+  const deRespondidas = (x: Obj) => typeof x.session === 'string' && respondidas.has(x.session)
+  const cubiertas = (ex.preguntas ?? []).filter((t) => !(t.tipo === 'pregunta' && t.estado === 'abierta') && deRespondidas(t)).length
+    + (ex.cambios ?? []).filter(deRespondidas).length
+  const esperan = (Number(act.teEsperan) || 0) - preguntas.length - cubiertas
   if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan', canal: 'necesitan', cuenta: esperan })
   // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
@@ -258,6 +269,8 @@ export class AvisosPush {
   private recuerdo = new Map<string, { cuenta: number; ts: number }>()
   /** lo nuevo que espera a que se calme la actividad para salir junto (por tag: lo más nuevo de cada uno) */
   private tanda = new Map<string, Mensaje>()
+  /** charlas que sonaron como «te respondió» y cuándo se vio el aviso por última vez (ver queAvisar, respondidas) */
+  private respondidas = new Map<string, number>()
   private tandaDesde = 0
   private tandaUltimo = 0
   /** entregas de pasos de flujos que siguen andando: se guardan hasta que el flujo te necesite o termine */
@@ -379,8 +392,11 @@ export class AvisosPush {
       const r = await this.op.router().handle('GET', '/api/actividad', {})
       if (r.status !== 200) return 0
       const act = JSON.parse(r.json.toString('utf8')) as Obj
-      const items = queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color })
       const ahora = this.op.reloj?.() ?? Date.now()
+      // las charlas que avisaron «te respondió»: se recuerdan un día, así lo que dejaron no suena cuando abrís la charla
+      for (const a of (Array.isArray(act.avisos) ? act.avisos : []) as Obj[]) if (a.tipo === 'respuesta' && a.ref) this.respondidas.set(String(a.ref), ahora)
+      for (const [sid, ts] of this.respondidas) if (ahora - ts > vidaCola) this.respondidas.delete(sid)
+      const items = queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color, respondidas: this.respondidas.keys() })
       const antes = this.visto
       this.visto = items
       const nuevos = antes ? cambios(antes, items, this.recuerdo, ahora) : []
@@ -490,7 +506,11 @@ export class AvisosPush {
     }
     const ex: Extras = {}
     if ((Number(act.entregasSinRevisar) || 0) > 0) ex.entregas = ((await leer('/api/entregas', { estado: 'sin_revisar', limite: '10' })).entregas ?? []) as Obj[]
-    if ((Number(act.teEsperan) || 0) > 0) ex.preguntas = ((await leer('/api/charlas/pendientes')).tarjetas ?? []) as Obj[]
+    if ((Number(act.teEsperan) || 0) > 0) {
+      const p = await leer('/api/charlas/pendientes')
+      ex.preguntas = (p.tarjetas ?? []) as Obj[]
+      ex.cambios = (Array.isArray(p.cambios) ? p.cambios : []) as Obj[]
+    }
     if ((ex.entregas ?? []).some((e) => e.origen === 'secretaria' || e.origen === 'propuesta')) {
       const a = await leer('/api/secretaria/avisos')
       ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
