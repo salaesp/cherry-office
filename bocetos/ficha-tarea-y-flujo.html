@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tareas y flujos</title>
 <style>
-/* Boceto: mirar una tarea o un flujo = una página en el panel; editar = ventana si el formulario es corto (tarea),
-   página si es un editor grande (flujo). Tokens de oficina/ui/estilo.css y apple.css. */
+/* Boceto: mirar una tarea o un flujo = una página en el panel; editar = otra página, para tareas y flujos. Tokens de oficina/ui/estilo.css y apple.css. */
 :root{
   --fondo:#f2f0ec;--panel:#ffffff;--panel-2:#f8f7f4;--linea:#e4e1db;--linea-fuerte:#d3cfc7;
   --texto:#1d1d1f;--suave:#6d6962;--tenue:#9a958d;--acento:#1d1d1f;--sobre-acento:#ffffff;
@@ -186,8 +185,8 @@ section{display:flex;flex-direction:column;gap:14px}
 <div class="pag">
   <header style="display:flex;flex-direction:column;gap:10px">
     <span class="cap">Boceto · tareas y flujos</span>
-    <h1>Mirar es una página; editar, según el tamaño</h1>
-    <p class="suave">Hoy, tocar una tarea abre una ventana para mirarla, y tocar un flujo te lleva directo a editarlo. La propuesta: tocar cualquiera de los dos abre su <b>ficha</b>, una página en el panel con «‹ Trabajo» para volver. Desde la ficha, «Editar» abre una ventana si el formulario es corto (la tarea) o una página si es un editor grande (el flujo).</p>
+    <h1>Todo en pantalla: ficha para mirar, página para editar</h1>
+    <p class="suave">Hoy, tocar una tarea abre una ventana para mirarla, y tocar un flujo te lleva directo a editarlo. La propuesta: tocar cualquiera de los dos abre su <b>ficha</b>, una página en el panel con «‹ Trabajo» para volver, y desde la ficha «Editar» abre <b>otra página</b>, con «‹ (nombre)» para volver a la ficha. Tareas y flujos funcionan igual y no hay ventanas emergentes.</p>
   </header>
 
   <section>
@@ -198,8 +197,14 @@ section{display:flex;flex-direction:column;gap:14px}
       <div><span class="viejo">ventana</span> → <span class="nuevo">ficha (página)</span></div>
       <div><span class="viejo">editor</span> → <span class="nuevo">ficha (página)</span></div>
       <div class="et">Editar</div>
-      <div>ventana, encima de la ficha <span class="suave">(como hoy)</span></div>
+      <div><span class="viejo">ventana</span> → <span class="nuevo">página</span></div>
       <div>página <span class="suave">(como hoy)</span></div>
+      <div class="et">Nueva</div>
+      <div><span class="viejo">ventana</span> → <span class="nuevo">página</span></div>
+      <div>página <span class="suave">(como hoy)</span></div>
+      <div class="et">Volver</div>
+      <div>Editar › Ficha › Trabajo</div>
+      <div>Editar › Ficha › Trabajo</div>
       <div class="et">Botón principal</div>
       <div>Correr ahora</div>
       <div>Correr</div>
@@ -325,41 +330,42 @@ section{display:flex;flex-direction:column;gap:14px}
 
   <!-- 3 · editar tarea -->
   <section>
-    <h2>3 · Editar la tarea: ventana encima de la ficha</h2>
-    <p class="suave">Igual que hoy: son pocos campos. Al guardar se cierra y la ficha de atrás se actualiza; no perdés el lugar.</p>
+    <h2>3 · Editar la tarea: página, igual que el flujo</h2>
+    <p class="suave">En vez de la ventana, el formulario ocupa la pantalla con «‹ Pastillas de Mamá» para volver a la ficha. Con todo el ancho, cada campo va en su caja con aire y las opciones avanzadas (modelo, archivos, zona horaria) quedan plegadas al final.</p>
     <div class="escena">
       <div class="app">
-        <div class="app-barra"><i></i><span>Trabajo</span><span>›</span><b>Pastillas de Mamá</b></div>
+        <div class="app-barra"><i></i><span>Trabajo</span><span>›</span><span>Pastillas de Mamá</span><span>›</span><b>Editar</b></div>
         <div class="app-cuerpo">
           <nav class="lado"><span>Hoy</span><span>Equipo</span><span class="on">Trabajo</span><span>Bandeja</span><span class="sep"></span><span>Archivos</span><span>Ajustes</span></nav>
           <div class="main">
             <div class="pagina">
-              <span class="miga"><svg><use href="#chev"/></svg>Trabajo</span>
-              <div class="cab"><div class="reloj"><svg><use href="#reloj"/></svg></div><div class="t"><h3>Pastillas de Mamá: turnos y recetas</h3><span class="bajada">Clara · todos los días a las 11:48</span></div></div>
-              <div class="sec"><div class="sec-t">Lo que le pide</div><div class="caja"><div class="texto">Revisá el mail y el calendario de Mamá…</div></div></div>
-            </div>
-          </div>
-        </div>
-        <div class="velo">
-          <div class="hoja">
-            <div class="hoja-cab"><h4>Editar tarea</h4><span class="x"></span></div>
-            <div class="hoja-cuerpo">
-              <label class="campo">Nombre<span class="in">Pastillas de Mamá: turnos y recetas</span></label>
-              <label class="campo">Qué tiene que hacer<span class="in alto">Revisá el mail y el calendario de Mamá: turnos médicos de la semana, recetas por vencer…</span></label>
-              <div class="campo">Cuándo
-                <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="dias"><span class="on">L</span><span class="on">M</span><span class="on">M</span><span class="on">J</span><span class="on">V</span><span class="on">S</span><span class="on">D</span></span><span class="in" style="padding:5px 10px">11:48</span></div>
+              <span class="miga"><svg><use href="#chev"/></svg>Pastillas de Mamá</span>
+              <div class="cab"><div class="t"><h3>Editar tarea</h3><span class="bajada">Los cambios valen desde la próxima corrida</span></div></div>
+              <div class="sec"><div class="sec-t">Quién y qué</div>
+                <div class="caja"><div class="fila"><svg class="cara ch"><use href="#clara"/></svg><span class="tx">Clara<small>Secretaría</small></span><svg class="chev"><use href="#chev"/></svg></div></div>
+                <label class="campo"><span class="in">Pastillas de Mamá: turnos y recetas</span></label>
+                <label class="campo"><span class="in alto">Revisá el mail y el calendario de Mamá: turnos médicos de la semana, recetas por vencer y stock de pastillas con Marina. Avisame solo si hay algo para hacer.</span></label>
               </div>
+              <div class="sec"><div class="sec-t">Cuándo</div>
+                <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="dias"><span class="on">L</span><span class="on">M</span><span class="on">M</span><span class="on">J</span><span class="on">V</span><span class="on">S</span><span class="on">D</span></span><span class="campo"><span class="in" style="padding:5px 10px">11:48</span></span><span class="suave" style="font-size:12.5px">o una sola vez · o cuando pase algo</span></div>
+              </div>
+              <div class="caja"><div class="fila"><span class="tx">Más opciones<small>Modelo, archivos, zona horaria</small></span><svg class="chev" style="transform:rotate(90deg)"><use href="#chev"/></svg></div></div>
             </div>
-            <div class="hoja-pie"><button class="btn">Cancelar</button><button class="btn pri">Guardar</button></div>
+            <div class="pie-pag"><span class="esp"></span><button class="btn">Descartar</button><button class="btn pri">Guardar</button></div>
           </div>
         </div>
       </div>
       <div class="notas">
-        <b>Por qué ventana</b>
+        <b>Qué gana</b>
         <ul>
-          <li>Son tres o cuatro campos: entran sin scroll.</li>
-          <li>La ficha queda atrás, oscurecida: al cerrar volvés justo ahí.</li>
-          <li>Es lo mismo que «Nueva tarea», así que crear y editar se ven igual.</li>
+          <li>Tareas y flujos se editan igual: misma miga, mismo pie (Descartar · <b>Guardar</b>).</li>
+          <li>Más aire: la ventana de 520 px obligaba a apretar los campos.</li>
+          <li>Al guardar volvés a la ficha, ya actualizada. Si salís con cambios sin guardar, pregunta antes (como el editor de flujos).</li>
+          <li>«Nueva tarea» usa la misma página, vacía.</li>
+        </ul>
+        <b>Qué se pierde</b>
+        <ul>
+          <li>Si editás desde el chat de un agente (Detalles › Tareas), el panel cambia de lugar; «‹» te devuelve a donde estabas.</li>
         </ul>
       </div>
     </div>
@@ -368,7 +374,7 @@ section{display:flex;flex-direction:column;gap:14px}
   <!-- 4 · editar flujo -->
   <section>
     <h2>4 · Editar el flujo: página</h2>
-    <p class="suave">Como hoy: tiene pasos, respuestas y condiciones, y no entra en una ventana. Lo único nuevo es la miga: «‹ Publicar en Instagram» vuelve a la ficha y no a la lista.</p>
+    <p class="suave">Como hoy, con la misma forma que la página de la tarea. Lo único nuevo es la miga: «‹ Publicar en Instagram» vuelve a la ficha y no a la lista.</p>
     <div class="escena">
       <div class="app">
         <div class="app-barra"><i></i><span>Trabajo</span><span>›</span><span>Publicar en Instagram</span><span>›</span><b>Editar</b></div>
@@ -390,9 +396,9 @@ section{display:flex;flex-direction:column;gap:14px}
         </div>
       </div>
       <div class="notas">
-        <b>Por qué página</b>
+        <b>Igual que la tarea</b>
         <ul>
-          <li>Cada paso tiene quién, qué, entrega y respuestas que saltan a otros pasos: necesita todo el ancho y scroll.</li>
+          <li>Misma miga, mismo pie (Descartar · Guardar) y los campos en cajas con aire.</li>
           <li>Si salís con cambios sin guardar, pregunta antes (ya lo hace).</li>
         </ul>
       </div>
@@ -402,7 +408,7 @@ section{display:flex;flex-direction:column;gap:14px}
   <!-- 5 · celular -->
   <section>
     <h2>5 · En el celular</h2>
-    <p class="suave">La misma regla. La ficha ocupa la pantalla con «‹ Trabajo» arriba y los botones abajo, al alcance del pulgar. Editar la tarea sube como hoja desde abajo.</p>
+    <p class="suave">La misma regla. La ficha ocupa la pantalla con «‹ Trabajo» arriba y los botones abajo, al alcance del pulgar. Editar también es una pantalla entera, con «‹» para volver a la ficha.</p>
     <div class="escena">
       <div class="tel">
         <div class="top"></div>
