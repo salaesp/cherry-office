@@ -17,7 +17,7 @@ import { ClaudePathResolver, childEnvironment } from './claude-locator.js'
 import type { Config } from './config.js'
 import { esObjeto, type Obj } from './json.js'
 import type { HQLog } from './log.js'
-import { CortadorLineas, parsearEvento, type Observador } from './stream.js'
+import { CortadorLineas, parsearEvento, type Observador, type Tokens } from './stream.js'
 import { largo } from './validar.js'
 import { CatalogoNombres, CatalogoSkills } from './skills.js'
 import { mcpLocalesDe } from './habilitados.js'
@@ -312,7 +312,7 @@ export class ClaudeRunner {
   readonly alLimite: ((info: Obj) => void)[] = []
   /** Reciben el costo de las corridas internas que no pasan por un agente ni por una caja de costo (`/context`, sondeo
    *  de skills, detección de conectores), para que también queden en la tabla `costos`. */
-  readonly alCosto: ((c: { costo: number; origen: string; carpeta?: string; agente?: string; ref?: string }) => void)[] = []
+  readonly alCosto: ((c: { costo: number; origen: string; carpeta?: string; agente?: string; ref?: string; tokens?: Tokens }) => void)[] = []
   private readonly carriles = new Carriles()
   private readonly limite: Limite
   private readonly vivos = new Set<Proceso>()
@@ -426,7 +426,9 @@ export class ClaudeRunner {
   informarCosto(res: ProcResult, d: { origen: string; carpeta?: string; agente?: string; ref?: string }) {
     const c = corrida(res).json?.total_cost_usd
     if (typeof c !== 'number' || !(c > 0) || !Number.isFinite(c)) return
-    for (const f of this.alCosto) { try { f({ costo: c, ...d }) } catch {} }
+    const u = corrida(res).json?.usage, n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+    const tokens = u && typeof u === 'object' ? { entrada: n((u as Record<string, unknown>).input_tokens), cacheLeida: n((u as Record<string, unknown>).cache_read_input_tokens), cacheEscrita: n((u as Record<string, unknown>).cache_creation_input_tokens), salida: n((u as Record<string, unknown>).output_tokens) } : undefined
+    for (const f of this.alCosto) { try { f({ costo: c, ...d, ...(tokens ? { tokens } : {}) }) } catch {} }
   }
 
   // MARK: carriles

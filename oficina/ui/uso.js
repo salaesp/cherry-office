@@ -133,6 +133,73 @@
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
+  /* ¿Y con otro modelo? Los tokens que gastó la oficina (guardados por corrida) a los precios de otro modelo. Un campo con
+     las sugerencias de OpenRouter; si el modelo no está en su lista, se escriben los precios a mano. */
+  var catalogo = null, catalogoPedido = false;
+  function precioCalc() { try { return JSON.parse(localStorage.getItem('uso.calc') || 'null') || {}; } catch (e) { return {}; } }
+  function guardarCalc(o) { try { localStorage.setItem('uso.calc', JSON.stringify(o)); } catch (e) {} }
+  /* US$ de unos tokens con un precio por millón; sin precio de caché se cuenta como entrada normal */
+  function costoTokens(t, pr) {
+    var pl = typeof pr.cacheLeida === 'number' ? pr.cacheLeida : pr.entrada, pw = typeof pr.cacheEscrita === 'number' ? pr.cacheEscrita : pr.entrada;
+    return (t.entrada * pr.entrada + t.cacheLeida * pl + t.cacheEscrita * pw + t.salida * pr.salida) / 1e6;
+  }
+  function calculadora(r, rango) {
+    var t = r.tokens, total = r.total || 0;
+    var guardado = precioCalc(), modelo = guardado.modelo || '', manual = guardado.manual || {};
+    var lista = h('datalist', { id: 'uso-calc-modelos' });
+    var campo = h('input.campo', { value: modelo, placeholder: 'proveedor/modelo, por ejemplo openai/…', spellcheck: 'false', autocomplete: 'off', list: 'uso-calc-modelos' });
+    var res = h('div.uso-calc-res'), manuales = h('div.uso-calc-precios');
+    function pedirCatalogo() {
+      if (catalogo || catalogoPedido) return;
+      catalogoPedido = true;
+      api.get('/api/motor/modelos').then(function (m) {
+        catalogo = m.modelos || [];
+        catalogo.slice(0, 400).forEach(function (x) { lista.appendChild(h('option', { value: x.id }, (x.nombre || x.id) + (x.precio ? ' · US$' + x.precio.entrada.toFixed(2) + ' / ' + x.precio.salida.toFixed(2) : ''))); });
+        pintar();
+      }).catch(function () { catalogoPedido = false; });
+    }
+    function precio() {
+      var id = campo.value.trim(), x = (catalogo || []).filter(function (m) { return m.id === id; })[0];
+      if (x && x.precio) return { pr: x.precio, origen: 'lista' };
+      if (typeof manual.entrada === 'number' && typeof manual.salida === 'number') return { pr: manual, origen: 'manual' };
+      return null;
+    }
+    function num(el) { var v = parseFloat(String(el.value).replace(',', '.')); return isFinite(v) && v >= 0 ? v : undefined; }
+    var pe = h('input.campo', { type: 'text', inputmode: 'decimal', placeholder: 'US$ por millón', value: manual.entrada !== undefined ? String(manual.entrada) : '' });
+    var ps = h('input.campo', { type: 'text', inputmode: 'decimal', placeholder: 'US$ por millón', value: manual.salida !== undefined ? String(manual.salida) : '' });
+    App.add(manuales, h('label', 'Entrada', pe), h('label', 'Salida', ps));
+    function pintar() {
+      var id = campo.value.trim(), x = (catalogo || []).filter(function (m) { return m.id === id; })[0];
+      manuales.hidden = !id || !!(x && x.precio);
+      App.vaciar(res);
+      if (!id) { res.appendChild(h('div.ayuda', 'Elegí un modelo para ver cuánto habría gastado la oficina con él.')); return; }
+      var p = precio();
+      if (!p) { res.appendChild(h('div.ayuda', catalogo ? 'No encontré ese modelo: escribí sus precios por millón de tokens.' : 'Buscando precios…')); return; }
+      var calc = costoTokens(t, p.pr);
+      // los tokens solo están en las corridas guardadas desde que existe el dato: lo cubierto se proyecta a todo lo gastado
+      var cubre = t.usd > 0 ? Math.min(1, t.usd / total) : 0;
+      var estimado = cubre > 0 ? calc / cubre : 0;
+      var porMes = estimado * 30 / rango;
+      App.add(res,
+        h('div.uso-total', h('b', '≈ ' + usd(estimado)), h('span', 'con ' + (App.modeloCorto ? App.modeloCorto(id) : id) + ' · con Claude fue ' + usd(total))),
+        h('div.uso-nota', 'Por mes, a este ritmo: ', h('b', '≈ ' + usd(porMes))),
+        h('div.ayuda', cubre < 0.98
+          ? 'Calculado con las ' + t.corridas + ' corridas que guardan sus tokens (' + Math.round(cubre * 100) + '% de lo gastado) y proyectado al resto.'
+          : 'Calculado con los tokens de ' + t.corridas + ' corridas.'),
+        typeof p.pr.cacheLeida !== 'number' ? h('div.ayuda', 'Sin precio de caché: la cuento como entrada normal, así que puede salir de más.') : null);
+    }
+    campo.addEventListener('focus', pedirCatalogo);
+    campo.addEventListener('input', pintar);
+    campo.addEventListener('change', function () { guardarCalc({ modelo: campo.value.trim(), manual: manual }); pintar(); });
+    function alPrecio() { manual = { entrada: num(pe), salida: num(ps) }; guardarCalc({ modelo: campo.value.trim(), manual: manual }); pintar(); }
+    pe.addEventListener('input', alPrecio); ps.addEventListener('input', alPrecio);
+    pedirCatalogo(); pintar();
+    var cuerpo = !t || !(t.corridas > 0)
+      ? h('div.ayuda', 'Todavía no hay datos: la oficina empezó a guardar los tokens de cada trabajo con esta versión. En cuanto corran agentes, acá aparece la cuenta.')
+      : h('div.hoja-bloques', campo, lista, manuales, res);
+    return App.seccion('¿Y con otro modelo?', cuerpo);
+  }
+
   /* Hoja con lo que gastó esta oficina: por agente y por tipo de trabajo, en la semana o en el mes. El período se elige
      arriba (control partido, armado una vez) y lo de abajo se vuelve a pedir. */
   function desglose() {
@@ -176,6 +243,7 @@
             return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id, sub: sub });
           })),
           App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); })),
+          r.tokens ? calculadora(r, rango) : null,
           h('div.ayuda', tp !== null
             ? 'Es una estimación: los dólares que informa Claude por cada trabajo (a precio de API) por la tasa medida para tu plan (≈ ' + String(tasas.semana).replace('.', ',') + ' puntos de la semana por dólar). Cuenta solo esta oficina.'
             : 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));

@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { SQLiteDB, num, txt } from './sqlite.js'
+import type { Tokens } from './stream.js'
 
 export class Store {
   /** Otras partes del backend agregan sus tablas sobre la misma base. */
@@ -77,6 +78,10 @@ export class Store {
     // v7: `costos.modelo` (el nivel con que corrió: '' = no se sabe). Aditivo con valor por defecto: la app Swift, que comparte
     // la base, sigue insertando sin esa columna.
     if (!db.query('PRAGMA table_info(costos)').some((f) => txt(f.name) === 'modelo')) db.exec("ALTER TABLE costos ADD COLUMN modelo TEXT NOT NULL DEFAULT ''")
+    // v8: los tokens de la corrida (entrada sin caché, caché leída, caché escrita, salida), para recalcular el costo con el precio de
+    // otro modelo. 0 en las filas de antes (y en las de la app Swift): `tok_ok` marca las que sí los traen.
+    for (const c of ['tok_entrada', 'tok_cache_leida', 'tok_cache_escrita', 'tok_salida', 'tok_ok'])
+      if (!db.query('PRAGMA table_info(costos)').some((f) => txt(f.name) === c)) db.exec(`ALTER TABLE costos ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`)
   }
 
   // MARK: meta
@@ -120,10 +125,12 @@ export class Store {
   // MARK: costos
 
   /** Guarda el costo estimado de una corrida. `agente` '' = sin agente; `modelo` = el nivel con que corrió ('' = no se sabe). */
-  registrarCosto({ oficina, agente = '', origen, ref = '', costo, modelo = '' }: { oficina: string; agente?: string; origen: string; ref?: string; costo?: number; modelo?: string }) {
+  registrarCosto({ oficina, agente = '', origen, ref = '', costo, modelo = '', tokens }: { oficina: string; agente?: string; origen: string; ref?: string; costo?: number; modelo?: string; tokens?: Tokens }) {
     if (costo === undefined || !(costo > 0) || !Number.isFinite(costo)) return
+    const t = tokens, ok = t !== undefined && t.entrada + t.cacheLeida + t.cacheEscrita + t.salida > 0
     try {
-      this.db.run('INSERT INTO costos(oficina,agente,origen,ref,costo,ts,modelo) VALUES(?,?,?,?,?,?,?)', [oficina, agente, origen, ref, costo, Date.now() / 1000, modelo])
+      this.db.run('INSERT INTO costos(oficina,agente,origen,ref,costo,ts,modelo,tok_entrada,tok_cache_leida,tok_cache_escrita,tok_salida,tok_ok) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        [oficina, agente, origen, ref, costo, Date.now() / 1000, modelo, ok ? t.entrada : 0, ok ? t.cacheLeida : 0, ok ? t.cacheEscrita : 0, ok ? t.salida : 0, ok ? 1 : 0])
     } catch {}
   }
 
@@ -139,7 +146,10 @@ export class Store {
       }
       return out
     }
-    return { total, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
+    // lo que sirve para recalcular con otro modelo: los tokens de las corridas que los traen y lo que costaron (a precio de Claude)
+    const tk = this.db.query('SELECT COALESCE(SUM(tok_entrada),0) AS e, COALESCE(SUM(tok_cache_leida),0) AS l, COALESCE(SUM(tok_cache_escrita),0) AS w, COALESCE(SUM(tok_salida),0) AS s, COALESCE(SUM(costo),0) AS c, COUNT(*) AS n FROM costos WHERE oficina=? AND ts>=? AND tok_ok=1', p)[0]
+    const tokens = { entrada: num(tk?.e), cacheLeida: num(tk?.l), cacheEscrita: num(tk?.w), salida: num(tk?.s), usd: num(tk?.c), corridas: num(tk?.n) }
+    return { total, tokens, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
   }
 
   // MARK: sesiones

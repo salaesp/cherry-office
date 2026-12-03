@@ -167,7 +167,7 @@ export class SkillsRouter implements SubRouter {
       return [200, { borrador: { ...r, existente: existentes.includes(r.nombre) } }]
     } finally {
       this.enCurso.delete(clave)
-      store.registrarCosto({ oficina: act.carpeta, agente: def.id, origen: 'chat-skill', ref: sid, costo: caja.valor })
+      store.registrarCosto({ oficina: act.carpeta, agente: def.id, origen: 'chat-skill', ref: sid, costo: caja.valor, tokens: caja.tokens })
     }
   }
 }

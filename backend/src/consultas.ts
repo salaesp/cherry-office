@@ -265,7 +265,7 @@ export class ConsultasMCP {
         fallo = 'No pude hacer la consulta.'
       }
     }
-    this.store.registrarCosto({ oficina: ident.oficina, agente: b.id, origen: 'consulta', ref: ident.sid, costo: caja.valor })
+    this.store.registrarCosto({ oficina: ident.oficina, agente: b.id, origen: 'consulta', ref: ident.sid, costo: caja.valor, tokens: caja.tokens })
     consultaRegistrar(this.store, { oficina: ident.oficina, sid: ident.sid, de: ident.agente, a: b.id, pregunta, respuesta, error: fallo, costo: caja.valor })
     if (respuesta !== undefined) return MCPResultados.ok(envolver(b, respuesta))
     return MCPResultados.error(sanear(fallo ?? 'No pude hacer la consulta.'))

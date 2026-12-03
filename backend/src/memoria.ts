@@ -802,7 +802,7 @@ export class Memoria {
       try { this.datos.terminar(id, { estado: 'error', error: 'Algo salió mal al ordenar la memoria.' }) } catch {}
     } finally {
       this.enCurso.delete(carpeta)
-      this.s.store.registrarCosto({ oficina: carpeta, origen: 'memoria', ref: String(id), costo: caja.valor })
+      this.s.store.registrarCosto({ oficina: carpeta, origen: 'memoria', ref: String(id), costo: caja.valor, tokens: caja.tokens })
     }
   }
 
@@ -1091,7 +1091,7 @@ export class Memoria {
       return { respuesta: r.respuesta, citas: r.citas.map((n) => ({ n, ...fuentes[n - 1]! })) }
     } finally {
       this.preguntando.delete(carpeta)
-      this.s.store.registrarCosto({ oficina: carpeta, origen: 'memoria-preguntar', ref: '', costo: caja.valor })
+      this.s.store.registrarCosto({ oficina: carpeta, origen: 'memoria-preguntar', ref: '', costo: caja.valor, tokens: caja.tokens })
     }
   }
 

@@ -2,7 +2,7 @@
 // Lo que se elige se guarda con `PUT /api/preferencias` {motor}; acá solo el estado y la prueba.
 //   GET  /api/motor          → {motor, actual, capacidades, niveles, opencode: {binario?, clave, listo, falta?}, claude: {instalado}}
 //                              `niveles`: [{nivel: rapido|equilibrado|potente, modelo, precio?: {entrada, salida} (US$ por millón), contexto?}]
-//   GET  /api/motor/modelos  → {modelos: [{id, nombre?, precio?, contexto?}]}: los de OpenRouter que usan herramientas
+//   GET  /api/motor/modelos  → {modelos: [{id, nombre?, precio?: {entrada, salida, cacheLeida?, cacheEscrita?}, contexto?}]}: los de OpenRouter que usan herramientas
 //   POST /api/motor/probar   → {ok, niveles: [{nivel, modelo, ok, ms?, error?}]}: una corrida mínima con cada modelo
 //   POST /api/motor/instalar → el estado: baja e instala la versión probada de OpenCode en segundo plano
 //                              (`instalacion: {version, soportada, instalado, instalando, progreso?, error?}`)
@@ -49,7 +49,7 @@ export class MotorRouter implements SubRouter {
         if (method !== 'GET') return no405
         const cat = await this.elegible?.opencode.catalogoModelos()
         const modelos = [...(cat ?? new Map()).entries()].filter(([, i]) => i.herramientas).sort((a, b) => (b[1].creado ?? 0) - (a[1].creado ?? 0))
-          .map(([id, i]) => ({ id, ...(i.nombre ? { nombre: i.nombre } : {}), ...(i.costo ? { precio: { entrada: i.costo.input, salida: i.costo.output } } : {}), ...(i.contexto ? { contexto: i.contexto } : {}) }))
+          .map(([id, i]) => ({ id, ...(i.nombre ? { nombre: i.nombre } : {}), ...(i.costo ? { precio: { entrada: i.costo.input, salida: i.costo.output, ...(i.costo.cache_read !== undefined ? { cacheLeida: i.costo.cache_read } : {}), ...(i.costo.cache_write !== undefined ? { cacheEscrita: i.costo.cache_write } : {}) } } : {}), ...(i.contexto ? { contexto: i.contexto } : {}) }))
         return [200, { modelos }]
       }
       if (p === '/api/motor/instalar') {

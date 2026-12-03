@@ -1116,7 +1116,7 @@ export class ReunionesRouter implements SubRouter {
       } catch (e) {
         throw new ErrorAPI(500, e instanceof ClaudeError ? e.mensaje : 'No pude armar el resumen.')
       } finally {
-        this.s.store.registrarCosto({ oficina: a.carpeta, origen: 'sintesis', ref: id, costo: caja.valor })
+        this.s.store.registrarCosto({ oficina: a.carpeta, origen: 'sintesis', ref: id, costo: caja.valor, tokens: caja.tokens })
       }
       const s = parsearResumenParcial(t)
       if (!s) throw new ErrorAPI(500, 'El resumen no vino en el formato esperado.')
@@ -1151,7 +1151,7 @@ export class ReunionesRouter implements SubRouter {
       } catch (e) {
         errSint = e instanceof ClaudeError ? e.mensaje : 'No pude generar la síntesis.'
       } finally {
-        store.registrarCosto({ oficina: a.carpeta, origen: 'sintesis', ref: id, costo: caja.valor })
+        store.registrarCosto({ oficina: a.carpeta, origen: 'sintesis', ref: id, costo: caja.valor, tokens: caja.tokens })
       }
     }
     const hoy = new Date()
@@ -1390,7 +1390,7 @@ export class ReunionesRouter implements SubRouter {
       }
     } finally {
       if (token !== undefined) { mcp?.revocar(token); mcp?.cancelarPermisos?.(token) }
-      store.registrarCosto({ oficina: carpeta, agente: ag.id, origen: 'reunion', ref: id, costo: caja.valor })
+      store.registrarCosto({ oficina: carpeta, agente: ag.id, origen: 'reunion', ref: id, costo: caja.valor, tokens: caja.tokens })
     }
     try { this.db.turnoAgregar({ reunion: id, oficina: carpeta, ronda, agente: ag.id, texto, error: fallo }) } catch {}
     return { agente: ag.id, texto, fallo, abortada: false }

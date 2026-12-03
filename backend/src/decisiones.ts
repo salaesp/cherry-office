@@ -329,7 +329,7 @@ export const Juez = {
       return
     } finally {
       // lo que gasta el juez se ve en «Uso de Claude», por agente y como su propio tipo de trabajo
-      s.store.registrarCosto({ oficina: d.oficina, agente: d.agente, origen: 'juez', ref: String(d.id), costo: caja.valor })
+      s.store.registrarCosto({ oficina: d.oficina, agente: d.agente, origen: 'juez', ref: String(d.id), costo: caja.valor, tokens: caja.tokens })
     }
     const r = Juez.parsear(t)
     if (r) store.veredicto(d.id, r.veredicto, r.razon)
