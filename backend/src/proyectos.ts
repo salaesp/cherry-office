@@ -761,7 +761,7 @@ export class ProyectosRouter implements SubRouter {
     if (sub === 'vinculos' && partes.length === 2) {
       if (method === 'POST') {
         const b = objeto(body)
-        return [200, { proyecto: this.json(act.oficina, g.vincular(c, slug, { tipo: String(b.tipo) as TipoVinculo, ref: String(b.ref ?? ''), titulo: String(b.titulo ?? '') })) }]
+        return [200, { proyecto: this.json(act.oficina, g.vincular(c, slug, { tipo: String(b.tipo) as TipoVinculo, ref: String(b.ref ?? ''), titulo: String(b.titulo ?? '') }, typeof b.nota === 'string' && b.nota.trim() ? { texto: b.nota, origen: nombreDe(act.oficina, PERSONA) } : undefined)) }]
       }
       if (method === 'DELETE') return [200, { proyecto: this.json(act.oficina, g.desvincular(c, slug, q.tipo ?? '', q.ref ?? '')) }]
       return no405

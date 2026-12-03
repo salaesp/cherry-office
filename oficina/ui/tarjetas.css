@@ -10,6 +10,7 @@
 .tj.permiso, .tj.urg { --tj-tinta: var(--aviso); }
 .tj.tarea { --tj-tinta: var(--info); }
 .tj.ap { --tj-tinta: var(--ok); }
+.tj.proy { --tj-tinta: var(--info); }
 /* el comando que pide correr, tal cual (un pedido de permiso) */
 .tj .permiso-det { display: block; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); border-radius: var(--r-chico);
   padding: 6px 8px; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; color: var(--texto); }
@@ -249,3 +250,13 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-ap-txt { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; line-height: 1.4; }
 .tj-ap.descartada .tj-ap-txt > span:first-child { text-decoration: line-through; color: var(--tenue); }
 .tj-ap > .tj-nota { flex: none; }
+
+/* proyectos (charla-proyectos.ts): lo que se anotaría, cada cosa se saca con un toque */
+.tj-items { display: flex; flex-direction: column; gap: 4px; }
+.tj-item { display: flex; align-items: flex-start; gap: 8px; text-align: left; font: inherit; font-size: calc(13px + var(--mas-letra)); line-height: 1.4; padding: 6px 8px; border-radius: var(--r-control); border: 1px solid var(--linea); background: var(--panel); color: var(--texto); cursor: pointer; }
+.tj-item svg { width: 13px; height: 13px; flex: none; margin-top: 3px; color: var(--suave); }
+.tj-item.fuera { color: var(--tenue); text-decoration: line-through; background: none; }
+.tj-item:disabled { cursor: default; }
+.tj-renombrar { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: calc(13px + var(--mas-letra)); align-self: flex-start; }
+.tj-renombrar svg { width: 12px; height: 12px; color: var(--tenue); }
+.tj-renombrar:hover svg, .tj-renombrar:focus-visible svg { color: var(--acento); }

@@ -281,7 +281,9 @@ export const Seguimiento = {
 /** Los proyectos de la oficina (proyectos.ts): leer y anotar. Todo agente, la secretaría incluida. */
 export const ProyectosAgente = {
   nombresMCP: ['proyectos', 'proyecto_leer', 'proyecto'],
-  herramientasMCP: () => ProyectosAgente.nombresMCP.map((n) => 'mcp__hq__' + n),
+  /** Solo en la charla con la persona (charla-proyectos.ts). */
+  charlaMCP: ['proponer_proyecto'],
+  herramientasMCP: () => [...ProyectosAgente.nombresMCP, ...ProyectosAgente.charlaMCP].map((n) => 'mcp__hq__' + n),
 }
 
 /** Lo que el agente tiene que saber de la secretaría y de WhatsApp en cada corrida (charla, tareas): sin esto solo lo sabe

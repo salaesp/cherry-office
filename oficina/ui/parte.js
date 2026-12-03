@@ -118,8 +118,9 @@ App.Parte = (function () {
     var out = [];
     (pend.tarjetas || []).forEach(function (t) {
       var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
-      var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : 'te propone pasárselo a ' + nombre(t.para);
-      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
+      var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'te propone un proyecto' : 'te propone sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : 'te propone pasárselo a ' + nombre(t.para);
+      var tit = t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'Proyecto nuevo: ' + t.nombre : 'Sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : null;
+      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (tit || t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
         title: nombre(t.agente) + ' ' + que + ': ' + (t.texto || t.nombre || ''), texto: preg ? 'Responder' : 'Revisar', accion: ver }));
     });
     (pend.acciones || []).forEach(function (a) {

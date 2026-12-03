@@ -333,10 +333,31 @@ App.Proyectos = (function () {
     }
   }
 
+  /* el último recurso, desde el ⋯ de la charla (lo normal es que el agente lo proponga solo): vincula la charla a un proyecto */
+  function sumarCharla(a, sid, primero) {
+    if (!sid) return;
+    api().get('/api/proyectos').then(function (r) {
+      var ps = r.proyectos || [];
+      if (!ps.length) { App.aviso('Todavía no hay proyectos.'); return; }
+      var ref = sid + ':' + a.id;
+      var el = App.elegir({ forma: 'lista', valor: ps[0].slug, etiqueta: 'Proyecto', opciones: ps.map(function (p) { return { valor: p.slug, titulo: p.titulo, sub: p.objetivo || '' }; }) });
+      var hj = App.hoja({ titulo: 'Sumar la charla a un proyecto', ancho: 460 });
+      var ok = h('button.btn.primario', { onclick: function () {
+        ok.disabled = true;
+        var titulo = (primero || 'Charla').replace(/\s+/g, ' ').trim().slice(0, 80) + ' (' + a.nombre + ')';
+        api().post('/api/proyectos/' + encodeURIComponent(el.valor()) + '/vinculos', { tipo: 'charla', ref: ref, titulo: titulo, nota: 'Se sumó una charla con ' + a.nombre + '.' }).then(function (x) {
+          hj.cerrar(); datos = null;
+          App.aviso('Sumada a «' + x.proyecto.titulo + '». ' + a.nombre + ' lo va a tener en cuenta.');
+        }).catch(function (e) { ok.disabled = false; fallo(e); });
+      } }, 'Sumar');
+      App.add(hj.cuerpo, h('p.ayuda', a.nombre + ' va a saber que esta charla es de ese proyecto y va a anotar ahí los avances.'), el);
+      App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+    }).catch(fallo);
+  }
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel,
+    abrir: abrir, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },

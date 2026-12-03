@@ -60,7 +60,7 @@ export const LimitesDelegar = {
 }
 const L = LimitesDelegar
 
-export type TipoTarjeta = 'delegacion' | 'pregunta' | 'flujo'
+export type TipoTarjeta = 'delegacion' | 'pregunta' | 'flujo' | 'proyecto'
 /** delegacion: propuesta | esperando | corriendo | programada | hecha | fallida | cancelada · pregunta: abierta | respondida ·
  *  flujo (charla-flujos.ts): propuesta | esperando | programada | en_curso | te_espera | hecha | trabada | cancelada | fallida.
  *  `datos.novedad`: lo que cambió y el agente todavía no supo (se le cuenta en su próximo mensaje de esa charla). */
@@ -273,7 +273,12 @@ export class Delegaciones {
     this.charlas.add(Delegaciones.clave(oficina, agente, sid))
     this.store.responderAbiertas(oficina, sid)
   }
-  terminarCharla(oficina: string, agente: string, sid: string) { this.charlas.delete(Delegaciones.clave(oficina, agente, sid)) }
+  /** Al terminar cada respuesta a la persona (los proyectos miran si la charla es de alguno). Un error no frena nada. */
+  readonly alTerminarCharla: ((oficina: string, agente: string, sid: string) => void)[] = []
+  terminarCharla(oficina: string, agente: string, sid: string) {
+    this.charlas.delete(Delegaciones.clave(oficina, agente, sid))
+    for (const f of this.alTerminarCharla) { try { f(oficina, agente, sid) } catch {} }
+  }
   enCharla(oficina: string, agente: string, sid: string) { return this.charlas.has(Delegaciones.clave(oficina, agente, sid)) }
 
   turno(sid: string) { return this.s.store.cuentaMensajes(sid) }
