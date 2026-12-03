@@ -36,7 +36,7 @@ App.Hoy = (function () {
     if (App.movil || col) return;
     cab = h('div.hoy-cab');
     cuerpo = h('div.hoy-cuerpo');
-    col = h('aside.hoy-col', { 'aria-label': 'Hoy' }, cab, cuerpo);
+    col = h('aside.hoy-col', { 'aria-label': 'Bandeja' }, cab, cuerpo);
     vista.appendChild(col);
     aplicar();
     window.addEventListener('resize', aplicar);
@@ -175,9 +175,9 @@ App.Hoy = (function () {
     if (plegada) {
       /* plegada: una píldora horizontal; toda ella despliega. El número es el de la Bandeja; el escudo, si alguien pide
          permiso; sin nada pendiente ni nadie trabajando, un tilde */
-      App.add(App.vaciar(cab), h('button.hoy-desplegar', { type: 'button', title: 'Mostrar Hoy · ' + (resumen.length ? resumen.join(' · ') : 'Todo al día'),
+      App.add(App.vaciar(cab), h('button.hoy-desplegar', { type: 'button', title: 'Mostrar la Bandeja · ' + (resumen.length ? resumen.join(' · ') : 'Todo al día'),
         'aria-expanded': 'false', onclick: function () { plegar(false); } },
-        h('span.hoy-etiqueta', 'Hoy'),
+        h('span.hoy-etiqueta', 'Bandeja'),
         h('span.hoy-estado',
           np ? h('span.hoy-escudo', App.icono('escudo')) : null,
           n ? h('span.insignia.aviso', String(n)) : null,
@@ -188,7 +188,7 @@ App.Hoy = (function () {
     }
     /* abierta: la cabecera de siempre (App.cabPanel); su × la pliega */
     var fecha = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
-    var c = App.cabPanel({ titulo: 'Hoy', sub: fecha.charAt(0).toUpperCase() + fecha.slice(1) + ' · ' + App.Parte.textoCuenta(n).toLowerCase(), cerrar: function () { plegar(true); } });
+    var c = App.cabPanel({ titulo: 'Bandeja', sub: fecha.charAt(0).toUpperCase() + fecha.slice(1) + ' · ' + App.Parte.textoCuenta(n).toLowerCase(), cerrar: function () { plegar(true); } });
     var x = c.querySelector('.cerrar-panel'); if (x) { x.title = 'Plegar'; x.setAttribute('aria-expanded', 'true'); }
     App.add(App.vaciar(cab), c);
   }
@@ -230,11 +230,11 @@ App.Hoy = (function () {
       act.length + nt ? h('span.hoy-vivo') : null,
       act.length ? h('span.hoy-pil-caras', act.slice(0, 3).map(function (id) { return cara(id); })) : null,
       partes, h('span.hoy-pil-flecha', App.icono('flechaArriba')));
-    pil.title = 'Hoy · ' + pil.textContent;
+    pil.title = 'Bandeja · ' + pil.textContent;
   }
   function abrirHoja() {
     if (hojaM) return;
-    hojaM = App.hoja({ titulo: 'Hoy', ancho: 420, sinPie: true, clase: 'hoja-hoy', alCerrar: function () { hojaM = null; } });
+    hojaM = App.hoja({ titulo: 'Bandeja', ancho: 420, sinPie: true, clase: 'hoja-hoy', alCerrar: function () { hojaM = null; } });
     pintarHoja();
     traer(true);
   }
