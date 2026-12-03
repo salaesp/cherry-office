@@ -356,7 +356,8 @@ App.Oficina = (function () {
     salas.forEach(function (s) { (s.tipo === 'recepcion' ? pisoBaldosa : pisoMadera).apply(null, s.r); });
     pisoBaldosa(0, 0, LAT, FY);
     salas.filter(function (s) { return s.fila === 0 || true; }).forEach(function (s) { pisoBaldosa(0, s.r[3], FX, s.r[3] + PAS); });
-    salas.forEach(function (s) { if (!s.color || s.tipo === 'recepcion') return; var r = s.r, m = .7; if (M.alfombra) M.alfombra(r[0] + m, r[1] + m, r[2] - m, r[3] - m, { color: s.color }); });
+    salas.forEach(function (s) { var z = zonaAlfombra(s); if (!z || !M.alfombra) return; var r = s.r, m = .55, a = .55;   // mediana: la zona de trabajo con aire, sin ir de pared a pared
+      M.alfombra(Math.max(r[0] + m, z[0] - a), Math.max(r[1] + m + .5, z[1] - a), Math.min(r[2] - m, z[2] + a), Math.min(r[3] - m, z[3] + a), { color: s.color }); });
     var b0 = iso(0, FY), b1 = iso(FX, FY), b2 = iso(FX, 0);
     poly([b0, b1, [b1[0], b1[1] + 6], [b0[0], b0[1] + 6]], '#8a6a4a'); poly([b2, b1, [b1[0], b1[1] + 6], [b2[0], b2[1] + 6]], '#6f5238');
     var WALL = '#ece3d3', WALL_L = '#ddd2bf', CAP = '#f7f1e6';
@@ -374,6 +375,18 @@ App.Oficina = (function () {
     if (pu) { M.pared.puertaVidrio('y', pu[0], 0, 0, { w: pu[1] - pu[0] }); M.felpudo(.1, pu[0] + .2, { mira: '+x' }); quad(LAT - WT, pu[0], LAT, pu[1], '#a99f90'); }
     poly([up(iso(0, 0), WH - 2), up(iso(FX, 0), WH - 2), up(iso(FX, 0), WH), up(iso(0, 0), WH)], CAP); poly([up(iso(0, 0), WH - 2), up(iso(0, FY), WH - 2), up(iso(0, FY), WH), up(iso(0, 0), WH)], CAP);
     if (!FASE || !FASE.noche) N.alpha(.1, function () { salas.filter(function (s) { return s.fila === 0; }).forEach(function (s) { for (var u = s.r[0] + .4; u < s.r[2] - 1; u += 1.6) poly([PB(u + .1, 12), PB(u + 1.2, 12), iso(u + 2.4, 3.2), iso(u + .9, 3.2)], '#fff3d0'); }); });
+  }
+  /* dónde se trabaja o se sienta en cada sala; la alfombra se agranda un poco alrededor */
+  function zonaAlfombra(s) {
+    var x0 = s.r[0], y0 = s.r[1];
+    if (!s.color || s.tipo === 'recepcion') return null;
+    if (s.tipo === 'depto') { var n = Math.ceil(Math.max((s.agentes || []).length, 1) / 2); return [x0 + .45, y0 + 1.55, x0 + .9 + (n - 1) * 1.75 + 1.1 + .5, y0 + 4.05]; }
+    if (s.tipo === 'direccion') return [x0 + .8, y0 + 1.5, x0 + 3.1, y0 + 4.1];
+    if (s.tipo === 'secretaria') return [x0 + .6, y0 + 1.5, x0 + 3.3, y0 + 4.1];
+    if (s.tipo === 'reunion') { var xr = x0 + Math.max(0, (s.r[2] - s.r[0] - 6.6) / 2); return [xr + .9, y0 + 1.45, xr + 5.5, y0 + 4.5]; }
+    if (s.tipo === 'biblioteca') return [x0 + 1.0, y0 + 2.0, x0 + 3.0, y0 + 3.8];
+    if (s.tipo === 'juegos') return [x0 + .2, y0 + 2.95, x0 + 2.3, y0 + 4.6];
+    return null;
   }
   var pisos = {};
   function pisoPara(k) { if (pisos[k]) return pisos[k]; var cv = document.createElement('canvas'); cv.width = W; cv.height = H; dibujarPiso(); cv.getContext('2d').drawImage(mundo, 0, 0); pisos[k] = cv; return cv; }
@@ -560,6 +573,94 @@ App.Oficina = (function () {
     dibujarPiezas(now);
     var F = FASE;
     if (F.tint) { g.globalCompositeOperation = 'multiply'; if (F.glow > 0) g.drawImage(luzPara(F), 0, 0); else { g.fillStyle = F.tint; g.fillRect(0, 0, W, H); } g.globalCompositeOperation = 'destination-in'; g.drawImage(pisoPara(F.k), 0, 0); g.globalCompositeOperation = 'source-over'; }
+    dibujarGlobos();   // después de la luz: de noche se siguen leyendo
+  }
+  /* ---------- globitos sobre las cabezas (y sobre la bandeja y la sala de reuniones) ----------
+     Blanco = está haciendo algo; de color y rebotando = algo para vos (amarillo te necesita, rojo error, verde terminó).
+     El ícono se dibuja a 1 px del mundo (18×14) para que tenga detalle. En la vista general reemplazan a las tarjetas. */
+  var G2 = { k: '#2a1f2e', w: '#ffffff', r: '#e2574c', R: '#a83a32', b: '#4a80c6', B: '#2f5a94', l: '#cfe0f5', y: '#f6c64f', Y: '#c98a1f', g: '#4fb176', G: '#2e7d50',
+    p: '#f39ab0', s: '#9aa1ad', S: '#d9dde4', m: '#a0644a', M: '#e8c9a0', o: '#f08a3c' };
+  var GLOBOS2 = { pensando: '#ffffff', escribiendo: '#ffffff', leyendo: '#ffffff', buscando: '#ffffff', consultando: '#ffffff', hablando: '#ffffff', dormir: '#e9eef7',
+    cafe: '#ffffff', libros: '#ffffff', aviso: '#f6c64f', permiso: '#f6c64f', error: '#e2574c', listo: '#4fb176', bandeja: '#f6c64f', reunion: '#f6c64f' };
+  var SALTA2 = { aviso: 1, permiso: 1, error: 1, bandeja: 1, reunion: 1 };
+  function icono2(tipo, X, Y, t) {
+    var C = G2, p = function (x, y, c) { g.fillStyle = c; g.fillRect(X + x, Y + y, 1, 1); }, r = function (x, y, w, h, c) { g.fillStyle = c; g.fillRect(X + x, Y + y, w, h); };
+    var ln = function (x0, y0, x1, y1, c, s) { s = s || 1; var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (var i = 0; i <= n; i++) r(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), s, s, c); };
+    var aro = function (cx, cy, rad, c, relleno) { for (var y = -rad; y <= rad; y++) for (var x = -rad; x <= rad; x++) { var d = x * x + y * y; if (d <= rad * rad + rad) { if (relleno && d <= (rad - 1) * (rad - 1) + rad - 1) p(cx + x, cy + y, relleno); else if (d > (rad - 1) * (rad - 1) + rad - 1) p(cx + x, cy + y, c); } } };
+    var txt = function (filas, x, y, pal) { filas.forEach(function (f, j) { for (var i = 0; i < f.length; i++) if (pal[f[i]]) p(x + i, y + j, pal[f[i]]); }); };
+    switch (tipo) {
+      case 'pensando': for (var i = 0; i < 3; i++) { var on = i <= (t >> 1) % 3; r(2 + i * 5, 5, 4, 4, on ? C.k : C.S); } break;
+      case 'escribiendo':   // lápiz en diagonal y la línea que va dejando
+        ln(2, 9, 11, 0, C.k, 4); ln(3, 10, 12, 1, C.y, 2); ln(4, 9, 12, 1, C.Y, 1); ln(11, 1, 13, -1, C.k, 1);
+        r(11, 1, 2, 2, C.p); r(12, 0, 1, 1, C.p); r(10, 3, 2, 1, C.s); r(3, 10, 2, 2, C.M); p(2, 12, C.k); p(3, 12, C.k);
+        for (var q = 0; q < Math.min(10, 4 + (t % 8)); q++) p(6 + q, 12 + ((q >> 1) % 2), C.b); break;
+      case 'leyendo':       // libro abierto con renglones
+        r(1, 2, 16, 10, C.B); r(2, 2, 7, 9, C.w); r(9, 2, 7, 9, C.w); r(8, 2, 2, 10, C.k); r(2, 11, 14, 1, C.k);
+        for (var j = 0; j < 4; j++) { r(3, 4 + j * 2, 4 + (j % 2), 1, C.s); r(11, 4 + j * 2, 4 - (j % 2), 1, C.s); } break;
+      case 'buscando':      // lupa
+        aro(7, 6, 5, C.k, C.l); p(5, 4, C.w); p(6, 4, C.w); p(5, 5, C.w); ln(11, 10, 15, 13, C.m, 2); ln(10, 9, 11, 10, C.k, 2); break;
+      case 'consultando':   // dos personas y la pregunta entre ellas
+        aro(4, 5, 2, C.B, C.b); r(1, 9, 7, 4, C.b); r(1, 9, 7, 1, C.B); aro(13, 5, 2, C.G, C.g); r(10, 9, 7, 4, C.g); r(10, 9, 7, 1, C.G);
+        txt(['kk', '  k', ' k', '', ' k'], 8, 0, { k: C.k }); break;
+      case 'hablando':      // parlante con ondas
+        r(2, 5, 3, 4, C.k); for (var a = 0; a < 4; a++) r(5 + a, 5 - a, 1, 4 + 2 * a, C.k);
+        var on2 = (t >> 1) % 2; r(11, 5, 1, 4, C.b); p(10, 4, C.b); p(10, 9, C.b);
+        if (on2) { r(14, 3, 1, 8, C.b); p(13, 2, C.b); p(13, 11, C.b); } break;
+      case 'dormir': txt(['kkkkkk', '    k ', '   k  ', '  k   ', ' k    ', 'kkkkkk'], 2, 6, { k: C.B }); txt(['kkkk', '  k ', ' k  ', 'kkkk'], 10, 2, { k: C.B }); txt(['kk', 'kk'], 15, 0, { k: C.B }); break;
+      case 'cafe':          // taza con vapor
+        r(3, 6, 9, 7, C.k); r(4, 6, 7, 6, C.w); r(4, 6, 7, 2, C.m); r(12, 7, 3, 4, C.k); r(12, 8, 2, 2, C.w); r(2, 13, 13, 1, C.s);
+        var v = (t >> 1) % 2; ln(5, 4 - v, 6, 1 - v, C.s); ln(9, 4 - (1 - v), 10, 1 - (1 - v), C.s); break;
+      case 'libros':        // estante con lomos de colores
+        [[1, C.r, 10], [4, C.b, 12], [7, C.g, 9], [10, C.y, 11]].forEach(function (b) { r(b[0], 13 - b[2], 3, b[2], C.k); r(b[0], 14 - b[2], 2, b[2] - 1, b[1]); r(b[0], 10, 2, 1, C.w); });
+        ln(13, 13, 16, 4, C.k, 2); ln(14, 12, 16, 6, C.o, 1); r(0, 13, 18, 1, C.m); break;
+      case 'aviso':         // signo de pregunta
+        txt([' kkkkk ', 'kkkkkkk', 'kk   kk', '     kk', '    kkk', '   kkk ', '   kk  ', '   kk  ', '       ', '   kk  ', '   kk  '], 6, 1, { k: C.k }); break;
+      case 'permiso':       // candado
+        aro(9, 6, 4, C.k); aro(9, 6, 3, C.k); r(7, 5, 5, 2, GLOBOS2.permiso); r(3, 6, 12, 8, C.k); r(4, 7, 10, 6, C.Y); r(4, 7, 10, 1, C.y); r(8, 9, 2, 3, C.k); break;
+      case 'error':         // signo de admiración
+        r(7, 1, 4, 8, C.w); r(8, 9, 2, 1, C.w); r(7, 11, 4, 2, C.w); break;
+      case 'listo':         // tilde grueso
+        ln(2, 7, 6, 11, C.w, 3); ln(6, 11, 14, 2, C.w, 3); break;
+      case 'bandeja':       // bandeja con papeles
+        r(4, 1, 10, 7, C.w); r(4, 1, 10, 1, C.s); r(6, 3, 6, 1, C.s); r(6, 5, 5, 1, C.s); r(1, 8, 16, 6, C.k); r(2, 9, 14, 4, C.m); r(6, 9, 6, 2, C.k); r(7, 9, 4, 1, C.M); break;
+      case 'reunion':       // campana
+        r(8, 0, 2, 2, C.k); r(6, 2, 6, 1, C.k); r(5, 3, 8, 6, C.k); r(6, 3, 5, 6, C.Y); r(7, 3, 2, 5, C.y); r(3, 9, 12, 2, C.k); r(4, 9, 10, 1, C.Y); r(8, 11, 2, 2, C.k);
+        if ((t >> 2) % 2) { ln(1, 3, 2, 1, C.k); ln(16, 3, 15, 1, C.k); } break;
+    }
+  }
+  function globo(cx, by, tipo, t, num) {
+    var fondo = GLOBOS2[tipo]; if (!fondo) return;
+    var w = 24, h = 18, x0 = R(cx - w / 2), y0 = R(by - h - 5) - (SALTA2[tipo] && (t >> 2) % 2 ? 2 : 0), O = '#2a1f2e';
+    var rr = function (x, y, ww, hh, c) { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
+    N.alpha(.25, function () { rr(x0 + 2, y0 + 2, w, h, '#000'); });
+    rr(x0 + 2, y0 - 1, w - 4, h + 2, O); rr(x0 - 1, y0 + 2, w + 2, h - 4, O); rr(x0, y0, w, h, O);
+    rr(x0 + 2, y0, w - 4, h, fondo); rr(x0, y0 + 2, w, h - 4, fondo); rr(x0 + 1, y0 + 1, w - 2, h - 2, fondo);
+    var tx = x0 + R(w / 2) - 3; rr(tx, y0 + h, 6, 1, fondo); rr(tx + 1, y0 + h + 1, 4, 1, fondo); rr(tx + 2, y0 + h + 2, 2, 1, fondo);
+    rr(tx - 1, y0 + h, 1, 1, O); rr(tx + 6, y0 + h, 1, 1, O); rr(tx, y0 + h + 1, 1, 1, O); rr(tx + 5, y0 + h + 1, 1, 1, O); rr(tx + 1, y0 + h + 2, 1, 1, O); rr(tx + 4, y0 + h + 2, 1, 1, O); rr(tx + 2, y0 + h + 3, 2, 1, O);
+    icono2(tipo, x0 + 3, y0 + 2, t);
+    if (num) { var nx = x0 + w - 4, ny = y0 - 5; rr(nx - 1, ny - 1, 9, 9, O); rr(nx, ny, 7, 7, '#e2574c'); digito(nx + 2, ny + 1, Math.min(9, num)); }
+  }
+  var DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
+  function digito(x, y, d) { var s = DIG[d]; g.fillStyle = '#ffffff'; for (var i = 0; i < 15; i++) if (s[i] === '1') g.fillRect(x + i % 3, y + Math.floor(i / 3), 1, 1); }
+  var GLO_EST = { pensando: 'pensando', escribiendo: 'escribiendo', trabajando: 'escribiendo', armando: 'escribiendo', leyendo: 'leyendo', buscando: 'buscando', consultando: 'consultando' };
+  function globoDe(f) {
+    var id = f.a.id;
+    if (f.bib) return bibDatos.pendientes && !bibDatos.corriendo ? 'aviso' : bibDatos.corriendo ? 'libros' : null;
+    if (f.yo) return null;
+    var fa = faroDe[id];
+    if (fa === 'error' || fa === 'permiso') return fa;
+    if (fa === 'respuesta') return 'listo';
+    if (fa && fa !== 'reunion') return 'aviso';
+    if (reunionActual.quien === id) return 'hablando';
+    var t = trabajo[id]; if (t && f.modo === 'puesto') return GLO_EST[t.estado] || 'escribiendo';
+    if (f.modo === 'ocio' && !f.ruta) return f.spot && f.spot.sofa ? 'dormir' : (hashStr(id) % 2 ? 'cafe' : null);
+    return null;
+  }
+  function dibujarGlobos() {
+    Object.keys(figs).forEach(function (id) { var f = figs[id], tp = globoDe(f); if (tp && f.sx != null) globo(f.sx, f.top - 2, tp, T); });
+    if (bandeja && muroDatos.sinRevisar) { var p = up(iso(bandeja.x + .15, bandeja.y + .1), 10); globo(p[0] + 16, p[1], 'bandeja', T, muroDatos.sinRevisar); }
+    var sr = salas.filter(function (s) { return s.tipo === 'reunion'; })[0];
+    if (sr && reunionEspera) { var q = up(iso((sr.r[0] + sr.r[2]) / 2, (sr.r[1] + sr.r[3]) / 2), 24); globo(q[0], q[1], 'reunion', T); }
   }
   /* ---------- sprites de los muebles fijos ----------
      Cada mueble se pinta con miles de fillRect de 1 px. Los que no se animan se graban una vez por fase del día
@@ -718,8 +819,11 @@ App.Oficina = (function () {
       else { var q = up(iso(e.wx, e.wy), e.z); x = q[0]; y = q[1]; }
       var sx = (x * cam.kv + cam.dx) / dpr, sy = (y * cam.kv + cam.dy) / dpr;
       var fuera = sx < -200 || sy < -60 || sx > vista.clientWidth + 200 || sy > vista.clientHeight + 60;
-      e.el.style.display = e.oculta || fuera ? 'none' : '';
-      if (!e.oculta && !fuera) e.el.style.transform = 'translate(' + R(sx) + 'px,' + R(sy) + 'px)';
+      /* el globito dice lo mismo que el faro siempre, y que la tarjeta en la vista general; de cerca la tarjeta sube para dejarlo ver */
+      var cl = e.el.classList, oc = e.oculta || cl.contains('etq-faro') || ((cl.contains('etq-tarea') || cl.contains('etq-bandeja')) && enGeneral());
+      if (cl.contains('etq-tarea')) sy -= 24 / dpr * cam.kv;
+      e.el.style.display = oc || fuera ? 'none' : '';
+      if (!oc && !fuera) e.el.style.transform = 'translate(' + R(sx) + 'px,' + R(sy) + 'px)';
     });
     if (pin) { var pf = figs[pin.id];
       if (!pf || performance.now() > pin.hasta) { pin.el.remove(); pin = null; }
