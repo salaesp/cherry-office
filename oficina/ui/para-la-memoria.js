@@ -74,7 +74,7 @@
       return Promise.all([sec, charlas, afuera, rv]).then(function (rs) { dibujar(rs[0], rs[1], rs[2], rs[3]); })
         .catch(function (e) { App.vaciar(caja).appendChild(App.avisoCaja('error', e.message)); });
     }
-    function listo(msg) { return function (r) { cambio = true; if (r && r.error) App.aviso(r.error, true); else App.aviso(msg); return cargar(); }; }
+    function listo(msg) { return function (r) { cambio = true; if (r && r.error) App.aviso(r.error, true); else App.aviso(r && r.aviso ? r.aviso : msg); return cargar(); }; }
 
     function dibujar(sugs, todos, xs, rv) {
       App.vaciar(caja);
@@ -201,7 +201,7 @@
     /* ---------- de la secretaría ---------- */
     function filaSug(s) {
       return App.fila({ marca: s.tipo === 'ficha' ? 'personas' : 'chispa', titulo: s.titulo,
-        sub: [s.tipo === 'ficha' ? 'Ficha' : 'Tema', s.creada ? App.hace(s.creada) : null].filter(Boolean).join(' · '),
+        sub: [s.tipo === 'ficha' ? 'Ficha' : 'Tema', s.creada ? App.hace(s.creada) : null, s.proyecto ? 'para el proyecto «' + (s.proyectoTitulo || s.proyecto) + '»' : null].filter(Boolean).join(' · '),
         title: s.motivo, alTocar: function () { verSug(s); } });
     }
     function verSug(s) {
@@ -239,6 +239,7 @@
     function suelto(pedido) {
       return pedido.then(function (r) {
         if (r && r.error) { App.aviso(r.error, true); return false; }
+        if (r && r.aviso) App.aviso(r.aviso);   /* p. ej. su proyecto se cerró mientras esperaba: fue a la memoria */
         cambio = true; return true;
       }).catch(function (e) { App.fallo(e); return false; });
     }

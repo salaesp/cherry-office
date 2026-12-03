@@ -148,8 +148,12 @@ export class MemoriaExterna {
     const carpeta = this.carpeta()
     if (!carpeta) return MCPResultados.error('La oficina no está abierta.')
     const t = leer(path.join(carpeta, 'conocimiento', 'indice.md')).trim()
-    if (t === '') return MCPResultados.ok('La memoria de la oficina todavía no tiene índice.')
-    return MCPResultados.ok(envolver('indice', t))
+    // los proyectos en curso, para que «anotar» pueda nombrar uno (docs/plan-proyectos.md, etapa 6)
+    const g = proyectosDe(this.s)
+    const ps = g ? proyectosCortos(g, carpeta, 30) : []
+    const proy = ps.length ? `\n\n## Proyectos en curso (para «proyecto» de anotar)\n${ps.map((p) => `- ${p.slug}: ${p.titulo}`).join('\n')}` : ''
+    if (t === '' && proy === '') return MCPResultados.ok('La memoria de la oficina todavía no tiene índice.')
+    return MCPResultados.ok(envolver('indice', (t === '' ? 'La memoria todavía no tiene índice.' : t) + proy))
   }
 
   leerTema(a: Obj): MCPResultado {
@@ -182,12 +186,15 @@ export class MemoriaExterna {
     if (this.datos.pendientes(carpeta).length >= LimitesDeAfuera.maxPendientes) return MCPResultados.error('Hay muchas anotaciones esperando que la persona las revise. Probá más tarde.')
     // lo de un proyecto en curso va a su bitácora (docs/plan-proyectos.md, etapa 6): el que nombra, o uno que el texto nombre claro
     const g = proyectosDe(this.s)
-    const dicho = typeof a.proyecto === 'string' && a.proyecto.trim() !== '' ? a.proyecto.trim() : undefined
+    // vacío o ausente es lo mismo acá: un Claude de afuera no sabe bien qué hay, así que igual se reconoce por el texto
+    const dicho = typeof a.proyecto === 'string' && a.proyecto.trim() !== '' ? prefijo(a.proyecto.trim(), 120) : undefined
     const proyecto = g ? destinoDe(texto, dicho, proyectosCortos(g, carpeta, Infinity)) : ''
     this.datos.agregar({ oficina: carpeta, dispositivo: quien.id, nombre: quien.nombre, texto, tema, proyecto })
     this.s.log.info(`memoria-externa: anotación de ${quien.id} (${largo(texto)} caracteres)`)
     const pt = proyecto ? g?.leer(carpeta, proyecto)?.titulo : undefined
-    return MCPResultados.ok(pt ? `Anotado para el proyecto «${pt}». Queda esperando que la persona lo revise; cuando lo apruebe, entra a su bitácora.` : 'Anotado. Queda esperando que la persona lo revise; cuando lo apruebe, entra a la memoria de la oficina.')
+    if (pt) return MCPResultados.ok(`Anotado para el proyecto «${pt}». Queda esperando que la persona lo revise; cuando lo apruebe, entra a su bitácora.`)
+    return MCPResultados.ok('Anotado. Queda esperando que la persona lo revise; cuando lo apruebe, entra a la memoria de la oficina.'
+      + (dicho ? ` No hay un proyecto en curso «${dicho}» (los que hay están al final del índice).` : ''))
   }
 
   // MARK: bandeja
@@ -215,7 +222,6 @@ export class MemoriaExterna {
       }
       aviso = pr ? `«${pr.titulo}» ya está ${pr.estado}: fue a la memoria.` : 'Ese proyecto ya no existe: fue a la memoria.'
     }
-    if (x.proyecto) this.datos.sinProyecto(id)
     let oficina
     try { oficina = OficinaStore.leer(carpeta) } catch { throw new ErrorAPI(500, 'No pude leer la oficina.') }
     if ((oficina.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
@@ -229,6 +235,8 @@ export class MemoriaExterna {
       if (e instanceof ErrorMemoria) throw new ErrorAPI(409, e.message)
       throw e
     }
+    // a la memoria: queda registrado adónde fue de verdad (recién ahora, para no perder el proyecto si falló)
+    if (x.proyecto) this.datos.sinProyecto(id)
     this.datos.resolver(id, 'sumada')
     if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
     return { ok: true, ...destino, ...(aviso ? { aviso } : {}) }
@@ -305,7 +313,7 @@ export class HerramientasDeAfuera implements MCPHerramientas {
       },
       {
         name: 'indice',
-        description: 'El índice de la memoria de la oficina: una línea por tema, con su resumen.',
+        description: 'El índice de la memoria de la oficina: una línea por tema, con su resumen, y al final los proyectos en curso.',
         inputSchema: { type: 'object', properties: {} },
       },
       {

@@ -546,10 +546,19 @@ describe('API', () => {
     expect(g.leer(carpeta, 'mudanza-del-local')!.bitacora.at(-1)).toMatchObject({ origen: 'Secretaría (compartido)', texto: expect.stringContaining('firmar el contrato') })
     expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'mudanza-del-local.md'))).toBe(false)
     expect(mem.sugerencias(carpeta)).toEqual([])
-    // cerrado o inexistente: no se anota (la persona lo comparte con la memoria)
+    // una ficha (de una persona) no se ofrece para un proyecto aunque se llame parecido
+    mem.guardarFicha(carpeta, { nombre: 'Mudanza del local', tipo: 'persona', hecho: 'x' })
+    mem.sugerir(carpeta, 'ficha', 'mudanza-del-local', 'x')
+    expect((await llamar(b, 'GET', raiz + '/sugerencias')).obj.sugerencias[0].proyecto).toBeUndefined()
+    // cerrado, inexistente o un nombre que no es slug: va a la memoria como siempre, avisando
     g.cambiar(carpeta, OficinaStore.leer(carpeta), 'mudanza-del-local', { estado: 'terminado' })
-    expect((await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'mudanza-del-local' })).status).toBe(409)
-    expect((await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'otro' })).status).toBe(404)
+    const c = await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto: 'mudanza-del-local' })
+    expect(c.obj).toMatchObject({ tema: 'Mudanza del local', aviso: expect.stringContaining('ya está terminado') })
+    expect(fs.existsSync(path.join(carpeta, 'conocimiento', 'temas', 'mudanza-del-local.md'))).toBe(true)
+    for (const proyecto of ['otro', 'Mudanza del local']) {
+      const r2 = await llamar(b, 'POST', raiz + '/compartir', { ruta: 'temas/mudanza-del-local.md', proyecto })
+      expect([r2.status, r2.obj.aviso]).toEqual([200, 'Ese proyecto ya no existe: fue a la memoria.'])
+    }
   })
 
   test('borrar toda la memoria; cerrar la secretaría no la borra; borrar la oficina sí', async () => {

@@ -25,7 +25,7 @@ import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { ErrorMemoria, LimitesMemoria, anotarEnDiario, anotarEnTema, listarTemas } from './memoria-estructura.js'
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
-import { destinoDe, proyectosCortos, proyectosDe, type ProyectoCorto } from './proyectos.js'
+import { activos, destinoDe, proyectosCortos, proyectosDe, type ProyectoCorto } from './proyectos.js'
 export { destinoDe, type ProyectoCorto } from './proyectos.js'
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
@@ -555,7 +555,7 @@ export class AprendizajesCharla {
     if (!memoria && a.proyecto && g) {
       const pr = g.leer(carpeta, a.proyecto)
       // si se cerró o se borró mientras esperaba, la sugerencia ya se ve como de la memoria (json) y va ahí, avisando
-      if (pr && ['abierto', 'esperando', 'pausado'].includes(pr.estado)) {
+      if (pr && activos.includes(pr.estado)) {
         try { g.anotar(carpeta, pr.slug, a.hecho, autor) } catch (e) { throw new ErrorAPI(409, e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.') }
         this.datos.resolver(id, 'sumada')
         return { ok: true, proyecto: pr.slug, titulo: pr.titulo }
@@ -563,8 +563,6 @@ export class AprendizajesCharla {
       aviso = pr ? `«${pr.titulo}» ya está ${pr.estado}: fue a la memoria.` : 'Ese proyecto ya no existe: fue a la memoria.'
     }
     if ((of.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
-    // a la memoria: queda registrado adónde fue de verdad
-    if (a.proyecto) this.datos.sinProyecto(id)
     let destino: Obj
     try {
       if (a.tema === '') { anotarEnDiario(carpeta, { texto: a.hecho, autor }); destino = { diario: true } }
@@ -573,6 +571,8 @@ export class AprendizajesCharla {
       if (e instanceof ErrorMemoria) throw new ErrorAPI(409, e.message)
       throw e
     }
+    // a la memoria: queda registrado adónde fue de verdad (recién ahora, para no perder el proyecto si falló)
+    if (a.proyecto) this.datos.sinProyecto(id)
     this.datos.resolver(id, 'sumada')
     if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
     return { ok: true, ...destino, ...(aviso ? { aviso } : {}) }

@@ -5,11 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { Dispositivos, type Dispositivo } from '../../src/dispositivos.js'
-import { envolver, LimitesDeAfuera, memoriaExternaDe, sinEtiqueta } from '../../src/memoria-externa.js'
+import { DatosDeAfuera, envolver, LimitesDeAfuera, memoriaExternaDe, sinEtiqueta } from '../../src/memoria-externa.js'
 import { listarTemas, parsearTema } from '../../src/memoria-estructura.js'
 import { OficinaStore } from '../../src/oficina.js'
 import { proyectosDe } from '../../src/proyectos.js'
 import { ServidorDev } from '../../src/servidor-dev.js'
+import { SQLiteDB } from '../../src/sqlite.js'
 import { Sandbox } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -187,5 +188,44 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     g.cambiar(carpeta, OficinaStore.leer(carpeta), 'tienda-online', { estado: 'terminado' })
     const x = mx.datos.pendientes(carpeta).find((a) => a.texto.startsWith('Otra'))!
     expect(mx.sumar(carpeta, x.id)).toMatchObject({ ok: true, aviso: expect.stringContaining('fue a la memoria') })
+  })
+
+  test('el índice lista los proyectos; un nombre que no está se avisa; borrado; lote con «memoria»; si la memoria falla no pierde el proyecto', async () => {
+    const { b, carpeta, mx, mcp } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online' })
+    g.crear(carpeta, o(), { titulo: 'Mudanza del local' })
+    expect((await mcp('indice', {})).texto).toContain('- tienda-online: Tienda online')
+    expect((await mcp('anotar', { texto: 'Algo de otro lado.', proyecto: 'Proyecto fantasma' })).texto).toContain('No hay un proyecto en curso «Proyecto fantasma»')
+    // el título en vez del slug también vale
+    await mcp('anotar', { texto: 'Uno de la tienda.', proyecto: 'Tienda Online' })
+    await mcp('anotar', { texto: 'Dos de la tienda.', proyecto: 'tienda-online' })
+    await mcp('anotar', { texto: 'De la mudanza.', proyecto: 'mudanza-del-local' })
+    const id = (t: string) => mx.datos.pendientes(carpeta).find((a) => a.texto === t)!.id
+    expect(mx.datos.pendientes(carpeta).find((a) => a.texto === 'Uno de la tienda.')!.proyecto).toBe('tienda-online')
+    // lote: uno al proyecto, otro a la memoria
+    expect((await llamar(b, 'POST', '/api/de-afuera/lote', { accion: 'sumar', ids: [id('Uno de la tienda.'), id('Dos de la tienda.')], memoria: [id('Dos de la tienda.')] })).obj).toMatchObject({ ok: true, hechas: 2 })
+    const notas = g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)
+    expect(notas).toContain('Uno de la tienda.')
+    expect(notas).not.toContain('Dos de la tienda.')
+    // memoria sin migrar: «Mejor a la memoria» falla y la anotación sigue siendo del proyecto
+    const m = id('De la mudanza.')
+    OficinaStore.escribir({ ...o(), memoria: { version: 1 } }, carpeta)
+    expect(() => mx.sumar(carpeta, m, undefined, true, true)).toThrow(/no se migró/)
+    expect(mx.datos.pendiente(carpeta, m)!.proyecto).toBe('mudanza-del-local')
+    OficinaStore.escribir({ ...o(), memoria: { version: 2 } }, carpeta)
+    // borrado mientras esperaba
+    g.borrar(carpeta, 'mudanza-del-local')
+    expect(mx.sumar(carpeta, m)).toMatchObject({ ok: true, aviso: 'Ese proyecto ya no existe: fue a la memoria.' })
+  })
+
+  test('una base vieja sin la columna «proyecto» la gana sin perder lo pendiente', () => {
+    const db = new SQLiteDB(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'afuera-')), 'hq.db'))
+    db.exec("CREATE TABLE memoria_de_afuera (id INTEGER PRIMARY KEY AUTOINCREMENT, oficina TEXT NOT NULL, dispositivo TEXT NOT NULL, nombre TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL, tema TEXT NOT NULL DEFAULT '', creada REAL NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelta REAL)")
+    db.run("INSERT INTO memoria_de_afuera(oficina,dispositivo,texto,creada) VALUES('o','d','viejo',1)")
+    const d = new DatosDeAfuera(db)
+    d.preparar()
+    expect(d.pendientes('o')).toEqual([expect.objectContaining({ texto: 'viejo', proyecto: '' })])
   })
 })

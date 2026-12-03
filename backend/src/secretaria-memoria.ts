@@ -678,18 +678,21 @@ export class MemoriaSecretaria {
   }
 
   /** Pasa un resumen de un tema o ficha a la memoria de la oficina (un aporte sin consolidar en un tema, como `anotar`). */
-  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)', proyecto = ''): { tema: string; ruta: string } | { proyecto: string; titulo: string } {
+  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)', proyecto = ''): { tema: string; ruta: string; aviso?: string } | { proyecto: string; titulo: string } {
     const { tipo, slug, titulo, hecho } = this.resumenParaCompartir(carpeta, ruta)
     if (hecho === '') throw new ErrorSec('Eso no tiene nada para compartir todavía.')
     // de un proyecto en curso: a su bitácora en vez de la memoria (docs/plan-proyectos.md, etapa 6)
+    // (si se cerró o se borró mientras tanto, va a la memoria avisando, como las otras sugerencias)
+    let aviso = ''
     if (proyecto) {
       const g = proyectosDe(this.s)
-      const pr = g?.leer(carpeta, proyecto)
-      if (!g || !pr) throw new ErrorSec('Ese proyecto ya no existe.', 404)
-      if (!activos.includes(pr.estado)) throw new ErrorSec(`«${pr.titulo}» ya está ${pr.estado}: compartilo con la memoria.`, 409)
-      try { g.anotar(carpeta, pr.slug, prefijo(hecho, 600), autor) } catch (e) { throw new ErrorSec(e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.', 409) }
-      this.quitarSugerencia(carpeta, tipo, slug)
-      return { proyecto: pr.slug, titulo: pr.titulo }
+      const pr = g && Slug.valido(proyecto) ? g.leer(carpeta, proyecto) : undefined
+      if (g && pr && activos.includes(pr.estado)) {
+        try { g.anotar(carpeta, pr.slug, hecho, autor) } catch (e) { throw new ErrorSec(e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.', 409) }
+        this.quitarSugerencia(carpeta, tipo, slug)
+        return { proyecto: pr.slug, titulo: pr.titulo }
+      }
+      aviso = pr ? `«${pr.titulo}» ya está ${pr.estado}: fue a la memoria.` : 'Ese proyecto ya no existe: fue a la memoria.'
     }
     let o: Oficina
     try { o = OficinaStore.leer(carpeta) } catch { throw new ErrorSec('No pude leer la oficina.', 500) }
@@ -697,7 +700,7 @@ export class MemoriaSecretaria {
     try {
       const x = anotarEnTema(carpeta, { tema: prefijo(titulo, 80), hecho, autor })
       this.quitarSugerencia(carpeta, tipo, slug)
-      return { tema: x.titulo, ruta: `conocimiento/temas/${x.slug}.md` }
+      return { tema: x.titulo, ruta: `conocimiento/temas/${x.slug}.md`, ...(aviso ? { aviso } : {}) }
     } catch (e) {
       if (e instanceof ErrorMemoria) throw new ErrorSec(e.message, 409)
       throw e
@@ -1186,7 +1189,7 @@ export class MemoriaSecretariaRouter implements SubRouter {
         const ruta = `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md`
         let resumen = ''
         try { resumen = this.m.resumenParaCompartir(c, ruta).hecho } catch { /* el archivo ya no está: se ve sin resumen */ }
-        const pr = proyectoDelTema(this.s, c, x.titulo)
+        const pr = x.tipo === 'tema' ? proyectoDelTema(this.s, c, x.titulo) : undefined   // una ficha es de una persona, no de un proyecto
         return { ...x, ruta, resumen, ...(pr ? { proyecto: pr.slug, proyectoTitulo: pr.titulo } : {}) }
       }) }]
     }

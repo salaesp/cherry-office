@@ -28,7 +28,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
 import { CajaCosto } from './stream.js'
 import { Slug, Validar, largo, plegar, prefijo } from './validar.js'
-import { Proyectos, coincidencia, proyectosDe } from './proyectos.js'
+import { Proyectos, activos, coincidencia, proyectosDe } from './proyectos.js'
 import type { AprendizajesCharla } from './aprendizajes-charla.js'
 
 // MARK: - tipos
@@ -1224,7 +1224,7 @@ export function proyectoDelTema(s: Servicios, carpeta: string, tema: string): { 
   if (!g) return undefined
   try {
     const t = plegar(tema).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    const hits = g.todos(carpeta).filter((p) => (p.estado === 'abierto' || p.estado === 'esperando' || p.estado === 'pausado') && (
+    const hits = g.todos(carpeta).filter((p) => activos.includes(p.estado) && (
       plegar(p.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === t || similitud(p.titulo, tema) >= 0.8 || coincidencia([tema], p) !== undefined))
     return hits.length === 1 ? { slug: hits[0]!.slug, titulo: hits[0]!.titulo } : undefined
   } catch { return undefined }
