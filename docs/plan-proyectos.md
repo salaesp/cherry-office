@@ -37,32 +37,28 @@ Una oficina = una instancia: los proyectos son de la oficina, no hay nada por pe
   El detalle se pide con `proyecto_leer`, así no se llena el contexto.
 - Una charla **vinculada** a un proyecto lleva además su objetivo y sus últimas líneas de bitácora.
 
-### Darse cuenta de que una charla es de un proyecto que ya existe
-El caso: ya existía el proyecto y empezaste a hablar del tema en otra charla, sin tocarlo.
-- **Sin otra llamada a la IA:** igual que `[[siguiente: …]]` (`sugerencias-charla.ts`), el agente cierra su respuesta con
-  `[[proyecto: slug]]` cuando lo que se habla es de un proyecto que existe y la charla no está vinculada. La línea se quita
-  del texto y aparece una tarjeta liviana: **«Esto parece de «X». ¿Sumarlo?»** con «Sumar» y «No es de ahí».
-- **Respaldo barato:** si el agente no la pone, al cerrar la charla se compara lo hablado con el título y las palabras clave
-  de cada proyecto (`similitud` / FTS5, como la memoria). No usa embeddings: la Pi no da.
-- «No es de ahí» se recuerda para esa charla y ese proyecto: no se vuelve a sugerir.
+### Que se dé cuenta solo
+Sin botones de «¿Sacamos…?» ni pasos aparte: el agente se da cuenta en medio de la charla, como ya hace con `delegar`
+cuando deduce que algo es para un colega («lo que dedujo queda como propuesta»).
 
-### Sumar lo de una charla a un proyecto
-«Sumar» corre una extracción aparte (`correrSinAgente`, como `chat-tareas.ts`) que propone:
-- líneas para la bitácora (lo que se decidió o avanzó),
-- hitos nuevos o cambios de fecha,
-- tareas (las mismas que «¿Sacamos tareas?», ya asociadas al proyecto),
-- si hace falta, un cambio de objetivo (marcado aparte).
-
-Revisás, sacás lo que no va y aprobás. La charla queda vinculada: lo que siga ahí ya sabe del proyecto, y lo nuevo se
-propone sumar al final de la charla, sin preguntar otra vez si es del proyecto.
-
-### Convertir una charla en proyecto
-- Al final de una charla larga, junto a «¿Sacamos tareas de esta charla?», aparece **«¿Lo armamos como proyecto?»** cuando
-  la charla tiene pinta de largo plazo (fechas futuras, varias etapas, se retomó en días distintos, varios agentes) y no
-  se parece a ningún proyecto existente (si se parece, se sugiere sumarla a ese).
-- La extracción propone título, objetivo, responsable, participantes, hitos y primeras tareas; se aprueba en una sola
-  tarjeta y la charla queda vinculada.
-- También se puede pedir a mano desde el menú ⋯ de la charla («Convertir en proyecto» / «Sumar a un proyecto…»).
+- **Herramienta `proponer_proyecto`:** el agente la llama cuando nota que
+  - lo que se habla es de un proyecto que ya existe y la charla no está vinculada (el caso: ya lo tenías creado y
+    empezaste a hablar del tema en otra charla sin tocarlo), o
+  - la charla ya tiene pinta de proyecto (fechas futuras, varias etapas, algo que se retoma, varios agentes) y no se parece
+    a ninguno existente; si se parece, propone sumarla a ese y no crear otro.
+- **Lo que propone viene armado:** la misma llamada trae qué sumar (líneas de bitácora, hitos o fechas, tareas; un cambio de
+  objetivo va marcado aparte) o, si es nuevo, título, objetivo, responsable e hitos. Lo arma el agente con lo que ya tiene
+  en la charla: no hace falta otra llamada a la IA.
+- **En la charla queda una tarjeta** como las de `delegar`: «Esto parece de «X»: sumo esto» con «Sumar», «Ver» (para sacar
+  algo) y «No es de ahí». Aparece también en Bandeja › Hoy. Lo que cambia el proyecto siempre lo aprobás vos, con un toque.
+- **Sin insistir:** la instrucción le pide proponerlo una sola vez por charla y solo cuando es claro; «No es de ahí» se
+  recuerda para esa charla y ese proyecto y la herramienta lo rechaza si lo vuelve a intentar.
+- **Ya vinculada:** desde ahí la charla sabe del proyecto, y el agente anota los avances con `proyecto(...)` sin volver a
+  preguntar si es de ahí (lo reversible, como una línea de bitácora, va directo; hitos y objetivo, con tarjeta).
+- **Respaldo barato:** si el agente no se dio cuenta, al cerrar la charla se compara lo hablado con el título y las palabras
+  clave de cada proyecto (`similitud` / FTS5, como la memoria) y, si hay coincidencia clara, sale la misma tarjeta. No usa
+  embeddings: la Pi no da.
+- A mano, solo como último recurso, en el menú ⋯ de la charla: «Sumar a un proyecto…».
 
 ## En pantalla
 Menos cosas a la vez (la app ya se ve cargada).
@@ -74,8 +70,8 @@ Menos cosas a la vez (la app ya se ve cargada).
 ## Etapas
 1. **Proyecto básico:** el archivo, las herramientas MCP, la vista en Trabajo y la página. Las charlas saben que existen
    (la sección «Proyectos de la oficina»).
-2. **Charlas ↔ proyectos:** `[[proyecto: slug]]` y la tarjeta «¿Sumarlo?», la extracción para sumar, «¿Lo armamos como
-   proyecto?», vincular charlas, el menú ⋯.
+2. **Charlas ↔ proyectos:** `proponer_proyecto` y su tarjeta (sumar a uno existente o crear uno nuevo), vincular charlas,
+   el menú ⋯.
 3. **Que se mueva solo:** asociar tareas, flujos y entregas, la bitácora automática y la revisión periódica.
 4. **Avisos:** trabados en el Parte del día y en Hoy, y el respaldo por similitud al cerrar una charla.
 
