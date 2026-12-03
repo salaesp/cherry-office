@@ -26,6 +26,8 @@ import { ErrorMemoria, anotarEnTema, diaLocal, horaLocal } from './memoria-estru
 import { OficinaStore, escribirAtomico, type Oficina } from './oficina.js'
 import { MemoriaSecretariaAgente } from './permisos.js'
 import { aprendizajesDe } from './aprendizajes-charla.js'
+import { proyectoDelTema } from './memoria.js'
+import { activos, proyectosDe } from './proyectos.js'
 import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type SQLiteDB } from './sqlite.js'
@@ -676,9 +678,19 @@ export class MemoriaSecretaria {
   }
 
   /** Pasa un resumen de un tema o ficha a la memoria de la oficina (un aporte sin consolidar en un tema, como `anotar`). */
-  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)'): { tema: string; ruta: string } {
+  compartir(carpeta: string, ruta: string, autor = 'Secretaría (compartido)', proyecto = ''): { tema: string; ruta: string } | { proyecto: string; titulo: string } {
     const { tipo, slug, titulo, hecho } = this.resumenParaCompartir(carpeta, ruta)
     if (hecho === '') throw new ErrorSec('Eso no tiene nada para compartir todavía.')
+    // de un proyecto en curso: a su bitácora en vez de la memoria (docs/plan-proyectos.md, etapa 6)
+    if (proyecto) {
+      const g = proyectosDe(this.s)
+      const pr = g?.leer(carpeta, proyecto)
+      if (!g || !pr) throw new ErrorSec('Ese proyecto ya no existe.', 404)
+      if (!activos.includes(pr.estado)) throw new ErrorSec(`«${pr.titulo}» ya está ${pr.estado}: compartilo con la memoria.`, 409)
+      try { g.anotar(carpeta, pr.slug, prefijo(hecho, 600), autor) } catch (e) { throw new ErrorSec(e instanceof Error ? e.message : 'No pude anotarlo en el proyecto.', 409) }
+      this.quitarSugerencia(carpeta, tipo, slug)
+      return { proyecto: pr.slug, titulo: pr.titulo }
+    }
     let o: Oficina
     try { o = OficinaStore.leer(carpeta) } catch { throw new ErrorSec('No pude leer la oficina.', 500) }
     if ((o.memoria?.version ?? 1) < 2) throw new ErrorSec('La memoria de esta oficina todavía no se migró: no puedo compartir.', 409)
@@ -1164,7 +1176,7 @@ export class MemoriaSecretariaRouter implements SubRouter {
     if (sub === '/compartir') {
       if (method !== 'POST') return no405
       const b = objeto(body)
-      const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '')
+      const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '', undefined, typeof b.proyecto === 'string' ? b.proyecto.trim() : '')
       return [200, r]
     }
     if (sub === '/sugerencias') {
@@ -1174,7 +1186,8 @@ export class MemoriaSecretariaRouter implements SubRouter {
         const ruta = `${x.tipo === 'tema' ? 'temas' : 'fichas'}/${x.slug}.md`
         let resumen = ''
         try { resumen = this.m.resumenParaCompartir(c, ruta).hecho } catch { /* el archivo ya no está: se ve sin resumen */ }
-        return { ...x, ruta, resumen }
+        const pr = proyectoDelTema(this.s, c, x.titulo)
+        return { ...x, ruta, resumen, ...(pr ? { proyecto: pr.slug, proyectoTitulo: pr.titulo } : {}) }
       }) }]
     }
     if (sub === '/sugerencia/descartar') {

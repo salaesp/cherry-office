@@ -266,6 +266,31 @@ export function coincidencia(textos: string[], p: Pick<Proyecto, 'titulo' | 'pal
   return undefined
 }
 
+/** Un proyecto activo, como lo ve quien propone (para elegir destino). */
+export type ProyectoCorto = { slug: string; titulo: string; objetivo: string; palabras: string[] }
+/** El destino de un hecho: el que dijo el modelo si es un proyecto de la lista; si no dijo, uno que el hecho nombre claramente
+ *  (el título entero o dos palabras clave, sin IA); si no, vacío. */
+export function destinoDe(hecho: string, dicho: string | undefined, ps: ProyectoCorto[]): string {
+  // vacío: el modelo dijo «memoria» a propósito (lo que vale más allá del proyecto)
+  if (dicho === '') return ''
+  if (dicho !== undefined) {
+    // el identificador, o el título (o algo muy parecido) si no copió bien el slug
+    const d = plegar(dicho).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const p = ps.find((x) => x.slug === dicho) ?? ps.find((x) => x.slug.replace(/-/g, ' ') === d || plegar(x.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === d)
+      ?? (ps.filter((x) => similitud(x.titulo, dicho) >= 0.8).length === 1 ? ps.find((x) => similitud(x.titulo, dicho) >= 0.8) : undefined)
+    if (p) return p.slug
+  }
+  const hits = ps.filter((p) => coincidencia([hecho], p))
+  return hits.length === 1 ? hits[0]!.slug : ''
+}
+/** Los proyectos en curso, en corto (para elegir destino): los que más se movieron primero. */
+export function proyectosCortos(g: Proyectos, carpeta: string, max = 20): ProyectoCorto[] {
+  try {
+    return g.todos(carpeta).filter((p) => activos.includes(p.estado))
+      .sort((a, b) => b.actualizado.localeCompare(a.actualizado)).slice(0, max)
+      .map((p) => ({ slug: p.slug, titulo: p.titulo, objetivo: p.objetivo, palabras: p.palabras }))
+  } catch { return [] }
+}
 /** Cómo es la `ref` de cada tipo de vínculo. */
 export const formatoRef: Record<TipoVinculo, string> = {
   charla: 'sesión:agente', tema: 'agente/slug', tarea: 'el id de la tarea', flujo: 'el id del flujo', entrega: 'el número de la entrega', reunion: 'el id de la reunión',

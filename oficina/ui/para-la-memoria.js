@@ -209,18 +209,24 @@
       var todo = h('div.afuera-todo', App.cargando());
       App.add(p.cuerpo, h('div.afuera-ver',
         s.motivo ? h('div', h('div.rot', 'Por qué lo sugiere'), h('p.afuera-txt', s.motivo)) : null,
-        h('div', h('div.rot', 'Lo que pasa a la memoria de la oficina'),
+        h('div', h('div.rot', s.proyecto ? 'Lo que pasa al proyecto' : 'Lo que pasa a la memoria de la oficina'),
           s.resumen ? h('p.afuera-txt', s.resumen) : h('p.afuera-de', 'No hay un resumen todavía.'),
-          h('div.afuera-de', 'Va al tema «' + s.titulo + '», como un aporte de la secretaría. Su memoria sigue siendo privada.')),
+          h('div.afuera-de', s.proyecto ? 'Va a la bitácora del proyecto «' + (s.proyectoTitulo || s.proyecto) + '», como un aporte de la secretaría. Su memoria sigue siendo privada.'
+            : 'Va al tema «' + s.titulo + '», como un aporte de la secretaría. Su memoria sigue siendo privada.')),
         h('div', h('div.rot', 'Lo que sabe la secretaría'), todo)));
       api().get(SEC + '/archivo', { ruta: s.ruta }).then(function (r) {
         App.vaciar(todo).appendChild(h('p.afuera-txt.chico', limpio(r.texto) || '(vacío)'));
       }).catch(function () { App.vaciar(todo).appendChild(h('p.afuera-de', 'No pude abrirlo.')); });
       var hacer = function (fn) { return function () { p.cerrar(); fn(); }; };
+      var aLaMemoria = hacer(function () { api().post(SEC + '/compartir', { ruta: s.ruta }).then(listo('Compartido con la oficina.')).catch(App.fallo); });
+      /* de un proyecto en curso: va a su bitácora; «Compartir con la memoria» queda en el ⋯ */
       var compartir = App.boton.principal(h('button.btn.primario', { type: 'button', disabled: !s.resumen,
-        onclick: hacer(function () { api().post(SEC + '/compartir', { ruta: s.ruta }).then(listo('Compartido con la oficina.')).catch(App.fallo); }) }, 'Compartir'));
-      App.add(p.pie, App.acciones([], [compartir], { mas: [{ texto: 'Ahora no', icono: 'cerrar',
-        accion: hacer(function () { api().post(SEC + '/sugerencia/descartar', { ruta: s.ruta }).then(listo('Queda solo en la memoria de la secretaría.')).catch(App.fallo); }) }] }));
+        onclick: s.proyecto ? hacer(function () { api().post(SEC + '/compartir', { ruta: s.ruta, proyecto: s.proyecto }).then(listo('Sumado al proyecto «' + (s.proyectoTitulo || s.proyecto) + '».')).catch(App.fallo); }) : aLaMemoria },
+        s.proyecto ? 'Sumar al proyecto' : 'Compartir'));
+      var mas = [{ texto: 'Ahora no', icono: 'cerrar',
+        accion: hacer(function () { api().post(SEC + '/sugerencia/descartar', { ruta: s.ruta }).then(listo('Queda solo en la memoria de la secretaría.')).catch(App.fallo); }) }];
+      if (s.proyecto && s.resumen) mas.unshift({ texto: 'Compartir con la memoria', icono: 'libro', accion: aLaMemoria });
+      App.add(p.pie, App.acciones([], [compartir], { mas: mas }));
     }
 
     /* ---------- de las charlas ---------- */
@@ -276,7 +282,8 @@
       if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/de-afuera/' + ids[0] + '/' + accion, {}) : api().post('/api/de-afuera/lote', { accion: accion, ids: ids });
       if (uno) return suelto(pedido);
-      return pedido.then(listo(accion === 'sumar' ? (n === 1 ? 'Sumada a la memoria.' : App.plural(n, 'sumada', 'sumadas') + ' a la memoria.')
+      var aProy = items.some(function (x) { return x.proyecto; });
+      return pedido.then(listo(accion === 'sumar' ? (aProy ? (n === 1 ? 'Sumada.' : App.plural(n, 'sumada', 'sumadas') + '.') : n === 1 ? 'Sumada a la memoria.' : App.plural(n, 'sumada', 'sumadas') + ' a la memoria.')
         : (n === 1 ? 'Descartada.' : App.plural(n, 'descartada', 'descartadas') + '.'))).catch(App.fallo);
     }
     function grupo(g) {
@@ -292,7 +299,12 @@
     }
     function tarjetaAfuera(x) {
       var origen = h('span.recordar-charla.quieto', h('span.recordar-cara.ico', App.icono('chispa')), h('span.recordar-charla-txt', x.dispositivo || 'Otra compu'));
-      return tarjeta(x, x.texto, origen, function (accion) { return resolver(accion, [x], true); });
+      var mandar = function (accion) {
+        if (accion === 'memoria') return suelto(api().post('/api/de-afuera/' + x.id + '/sumar', { memoria: true }));
+        return resolver(accion, [x], true);
+      };
+      mandar.memoria = true;
+      return tarjeta(x, x.texto, origen, mandar);
     }
 
     /* ---------- la tarjeta que se decide en la lista (charlas y de afuera) ---------- */
