@@ -717,6 +717,7 @@
       const z = 7.6, b = '#f4f4f4', e = .03;
       k.ln([e, e, z], [W - e, e, z], b); k.ln([e, D - e, z], [W - e, D - e, z], b); k.ln([e, e, z], [e, D - e, z], b); k.ln([W - e, e, z], [W - e, D - e, z], b);
       k.ln([e, D / 2, z], [W - e, D / 2, z], b);
+      if (typeof o.enJuego === 'function' && o.enJuego()) return;   // jugando: raquetas y pelota las dibuja la oficina
       const p = k.P(.35, .3, z); N.rect(p[0] - 2, p[1] - 1, 4, 3, O); N.rect(p[0] - 1, p[1], 3, 1, '#e2574c'); N.px(p[0] + 2, p[1] + 1, '#8a5a3a');
       const q = k.P(1.1, .6, z); N.rect(q[0] - 2, q[1] - 1, 4, 3, O); N.rect(q[0] - 1, q[1], 3, 1, '#3a3c46'); N.px(q[0] + 2, q[1] + 1, '#8a5a3a');
       const bl = k.P(.95, .25, z + 3); N.px(bl[0], bl[1], '#ffffff');
@@ -729,18 +730,20 @@
     k.draw();
   };
 
-  /* máquina arcade con pantalla animada (o.t) y marquesina iluminada */
+  /* máquina arcade con pantalla animada (o.t) y marquesina iluminada. o.jugando() (si viene): sin nadie, la pantalla de
+     espera titila; con alguien jugando, el juego corre, la palanca se mueve y los botones se prenden */
   M.huella.arcade = { w: .5, d: .5 };
   M.arcade = (x, y, o) => {
     o = op(o); const W = .5, D = .5, k = K(x, y, o.mira, W, D), c = tono(o.color || '#3a3f8f'), t = o.t || 0, luz = o.luz || 0;
+    const juega = typeof o.jugando === 'function' ? !!o.jugando() : true, lado = juega ? [0, 1, 0, -1][(t >> 1) % 4] : 0;
     k.sombra(0, 0, W, D);
     k.box(0, .02, W, .46, 0, 8.5, c, () => {
       if (k.vis('front')) { const S = k.cara('front', 0, W, .48, 0, 8.5); qS(S, .35, .65, .35, .7, '#22243a'); pS(S, .42, .48, '#f2b84b'); pS(S, .58, .48, '#f2b84b'); lS(S, .05, .05, .95, .05, sh(c.l, 1.3)); }
       ['left', 'right'].forEach(s => { if (!k.vis(s)) return; const S = k.cara(s, .02, .48, s === 'left' ? 0 : W, 0, 8.5); lS(S, .1, .9, .9, .2, '#f2b84b'); lS(S, .1, .95, .9, .25, '#e2574c'); });
     });
     k.box(.02, .3, W - .04, .17, 8.5, 1.2, T('#2e3150', '#23253d', '#1b1d30', O), () => {
-      const p = k.P(.15, .38, 9.7); N.rect(p[0], p[1] - 4, 1, 4, '#2a2a33'); N.rect(p[0] - 1, p[1] - 6, 3, 3, '#e2574c'); N.px(p[0] - 1, p[1] - 6, '#ff9a8f');
-      [[.3, .36, '#4fb176'], [.38, .4, '#f2b84b'], [.3, .43, '#4a80c6']].forEach(([u, v, cc]) => { const q = k.P(u, v, 9.7); N.rect(q[0], q[1] - 1, 2, 1, cc); });
+      const p = k.P(.15, .38, 9.7); N.L([p[0], p[1]], [p[0] + lado, p[1] - 4], '#2a2a33'); N.rect(p[0] - 1 + lado, p[1] - 6, 3, 3, '#e2574c'); N.px(p[0] - 1 + lado, p[1] - 6, '#ff9a8f');
+      [[.3, .36, '#4fb176'], [.38, .4, '#f2b84b'], [.3, .43, '#4a80c6']].forEach(([u, v, cc], i) => { const q = k.P(u, v, 9.7); N.rect(q[0], q[1] - 1, 2, 1, juega && (t + i * 3) % 5 === 0 ? '#ffffff' : cc); });
     });
     k.box(0, .02, W, .28, 8.5, 10.5, c, () => {
       ['left', 'right'].forEach(s => { if (!k.vis(s)) return; const S = k.cara(s, .02, .3, s === 'left' ? 0 : W, 8.5, 19); lS(S, .2, .95, .8, .1, '#f2b84b'); });
@@ -752,10 +755,16 @@
       const S0 = k.cara('front', 0, W, .3, 9.5, 18.5); qS(S0, .06, .94, 0, 1, '#14151f');
       const S = k.cara('front', .06, W - .06, .3, 10.4, 17.6), bg = '#0d0f1a';
       qS(S, 0, 1, 0, 1, bg);
-      const off = ((t >> 1) % 6) / 30, inv = ['#6be08f', '#f06ab0', '#f2c14e'];
-      for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const p = S(.12 + i * .18 + off, .14 + r * .16); N.rect(p[0], p[1], 2, 1, inv[r]); if ((t + i) % 4 < 2) N.px(p[0] - (r % 2), p[1] + 1, inv[r]); }
-      const sx = .5 + Math.sin(t * .4) * .3, pl = S(sx, .86); N.rect(pl[0] - 1, pl[1], 3, 1, '#7fd0ff'); N.px(pl[0], pl[1] - 1, '#7fd0ff');
-      const bt = S(sx, .86 - ((t % 6) / 6) * .6); N.px(bt[0], bt[1] - 2, '#ffffff');
+      if (!juega) {   // pantalla de espera: el título y «apretá start» titilando
+        const a = S(.5, .32); N.rect(a[0] - 4, a[1], 8, 2, (t >> 3) % 2 ? '#f06ab0' : '#c34f8c'); N.rect(a[0] - 3, a[1] + 3, 6, 1, '#6be08f');
+        if ((t >> 2) % 2) { const b = S(.5, .72); N.rect(b[0] - 3, b[1], 6, 1, '#f2c14e'); }
+      } else {
+        const off = ((t >> 1) % 6) / 30, inv = ['#6be08f', '#f06ab0', '#f2c14e'];
+        for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const p = S(.12 + i * .18 + off, .14 + r * .16); N.rect(p[0], p[1], 2, 1, inv[r]); if ((t + i) % 4 < 2) N.px(p[0] - (r % 2), p[1] + 1, inv[r]); }
+        const sx = .5 + Math.sin(t * .4) * .3, pl = S(sx, .86); N.rect(pl[0] - 1, pl[1], 3, 1, '#7fd0ff'); N.px(pl[0], pl[1] - 1, '#7fd0ff');
+        const bt = S(sx, .86 - ((t % 6) / 6) * .6); N.px(bt[0], bt[1] - 2, '#ffffff');
+        if (t % 12 < 2) { const ex = S(.3 + ((t >> 2) % 3) * .2, .3); N.rect(ex[0] - 1, ex[1] - 1, 3, 3, '#ffffff'); }   // un invasor que explota
+      }
       if (luz > 0) { const p = S(.5, .5); N.dith(p[0], p[1] + 4, 12, 8, '#7fd0ff', .25 * luz); }
     });
     k.box(0, 0, W, .36, 19, 2.4, T(sh(c.t, 1.1), c.l, c.r, O), () => {

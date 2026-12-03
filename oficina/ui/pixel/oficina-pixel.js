@@ -12,7 +12,7 @@ App.Oficina = (function () {
   /* ---------- estado del módulo ---------- */
   var cont = null, vista = null, vc = null, capa = null, mundo = null, g = null, W = 800, H = 600, FX = 20, FY = 14;
   var cbAgente = function () {}, cbLugar = function () {}, cbPasar = null;
-  var salas = [], items = [], luces = [], EST = null, figs = {}, orden = [], puestos = {}, sillasReu = [], spotsOcio = [], recepcion = null, despacho = null, bandeja = null, recepcionYo = null, cafeYo = null, puestoBib = null;
+  var salas = [], items = [], luces = [], EST = null, figs = {}, orden = [], puestos = {}, sillasReu = [], spotsOcio = [], mesasPing = [], recepcion = null, despacho = null, bandeja = null, recepcionYo = null, cafeYo = null, puestoBib = null;
   /* el bibliotecario de la memoria: vive detrás del mostrador de la Biblioteca; con la tablet en la mano mientras ordena
      la memoria y con un aviso encima si hay algo para decidir. El estado lo manda la Biblioteca (App.Biblioteca.vigilarEstado) */
   var BIB_ID = '__bibliotecario', bibDatos = { corriendo: false, pendientes: 0 };
@@ -132,7 +132,7 @@ App.Oficina = (function () {
 
   /* ---------- muebles de cada sala ---------- */
   function amueblar(perfil) {
-    items = []; luces = []; puestos = {}; sillasReu = []; spotsOcio = []; recepcion = null; despacho = null; bandeja = null; recepcionYo = null; cafeYo = null; puestoBib = null; if (pisos) delete pisos.zonas;
+    items = []; luces = []; puestos = {}; sillasReu = []; spotsOcio = []; mesasPing = []; recepcion = null; despacho = null; bandeja = null; recepcionYo = null; cafeYo = null; puestoBib = null; if (pisos) delete pisos.zonas;
     var filas = {}; salas.forEach(function (s) { (filas[s.fila] = filas[s.fila] || []).push(s); });
     Object.keys(filas).forEach(function (k) {
       var f = filas[k], y0 = f[0].r[1], i = +k;
@@ -297,36 +297,63 @@ App.Oficina = (function () {
     put('mesada', x0 + .4, y0 + .15, { w: 2.6, mira: '+y' });
     at(40, function (t) { M.cafetera(x0 + .7, y0 + .25, { t: t }); }, [x0 + .7, y0 + .25, x0 + .92, y0 + .45, 18]);
     at(40.1, function (t) { M.microondas(x0 + 2.0, y0 + .25, { t: t }); }, [x0 + 2.0, y0 + .25, x0 + 2.42, y0 + .55, 16]);
-    put('heladera', x0 + 3.15, y0 + .15, {}); put('expendedora', x0 + 3.9, y0 + .15, {}); put('arcade', x0 + 4.75, y0 + .2, { mira: '+y' });
+    put('heladera', x0 + 3.15, y0 + .15, {}); put('expendedora', x0 + 3.9, y0 + .15, {}); arcadeCon(x0 + 4.75, y0 + .2, s);
     put('mesaAlta', x0 + .7, y0 + 1.9, {}); put('banqueta', x0 + .4, y0 + 1.7, {}); put('banqueta', x0 + 1.3, y0 + 2.4, {});
     put('mesaAlta', x0 + 2.4, y0 + 1.9, {}); put('banqueta', x0 + 2.1, y0 + 1.7, {}); put('banqueta', x0 + 3.0, y0 + 2.4, {});
     put('sillon2', x0 + .35, y0 + 3.2, { mira: '+x', color: '#5d7fb3' }); put('mesaRatona', x0 + 1.4, y0 + 3.6, {});
-    put('pingpong', x0 + 2.8, y0 + 3.4, {}); put('puff', x0 + 4.9, y0 + 3.6, { color: '#9c88c0' }); put('puff', x0 + 5.3, y0 + 4.3, { color: '#4fb176' });
+    parPing(x0 + 2.5, x0 + 4.65, y0 + 3.85, x0 + 2.8, y0 + 3.4, s); put('puff', x0 + 4.9, y0 + 3.6, { color: '#9c88c0' }); put('puff', x0 + 5.3, y0 + 4.3, { color: '#4fb176' });
     put('planta', x0 + .3, y0 + 5.2, { tipo: 'mediana' });
     spotsOcio.push({ x: x0 + .75, y: y0 + 3.6, mira: '+x', sit: true, sofa: true, sala: s }, { x: x0 + .75, y: y0 + 4.1, mira: '+x', sit: true, sofa: true, sala: s },
-      { x: x0 + 1.15, y: y0 + 1.6, mira: '+y', sit: false, sala: s }, { x: x0 + 2.9, y: y0 + 1.6, mira: '+y', sit: false, sala: s }, { x: x0 + 2.5, y: y0 + 3.85, mira: '+x', sit: false, sala: s },
-      { x: x0 + 4.65, y: y0 + 3.85, mira: '-x', sit: false, sala: s }, { x: x0 + 1.8, y: y0 + 1.15, mira: '-y', sit: false, sala: s });
+      { x: x0 + 1.15, y: y0 + 1.6, mira: '+y', sit: false, sala: s, act: 'cafe' }, { x: x0 + 2.9, y: y0 + 1.6, mira: '+y', sit: false, sala: s, act: 'cafe' },
+      { x: x0 + 1.8, y: y0 + 1.15, mira: '-y', sit: false, sala: s, act: 'cafe' });
     cafeYo = { x: x0 + .85, y: y0 + .8, mira: '-y', sit: false, sala: s };   // vos, frente a la cafetera
     /* si la sala quedó más ancha (se estiró hasta el borde de su fila), suma rincones de 3.4 de ancho, alternando
        un living (sillón, mesa ratona, sillón chico y dos arcades contra la pared) y un bar (mesas altas, ping-pong
        y expendedora). Cada rincón trae sus lugares para descansar; la franja de abajo queda libre para caminar */
     for (var k = 0, lx = x0 + 6.0; lx + 3.4 <= s.r[2] - .4; k++, lx += 3.4) {
       if (k % 2 === 0) {
-        put('arcade', lx + .4, y0 + .2, { mira: '+y' }); put('arcade', lx + 1.0, y0 + .2, { mira: '+y' }); put('planta', lx + 2.8, y0 + .35, { tipo: 'alta' });
+        arcadeCon(lx + .4, y0 + .2, s); arcadeCon(lx + 1.0, y0 + .2, s); put('planta', lx + 2.8, y0 + .35, { tipo: 'alta' });
         put('sillon2', lx + .3, y0 + 2.2, { mira: '+x', color: ['#7a9a6a', '#5d7fb3', '#a0644a'][(k / 2) % 3] }); put('mesaRatona', lx + 1.15, y0 + 2.6, {});
         put('sillon1', lx + 2.3, y0 + 2.5, { mira: '-x', color: '#c47a4a' }); put('puff', lx + 1.3, y0 + 3.6, { color: '#9c88c0' });
         spotsOcio.push({ x: lx + .7, y: y0 + 2.6, mira: '+x', sit: true, sofa: true, sala: s }, { x: lx + .7, y: y0 + 3.1, mira: '+x', sit: true, sofa: true, sala: s },
-          { x: lx + 2.5, y: y0 + 2.8, mira: '-x', sit: true, sofa: true, sala: s }, { x: lx + .9, y: y0 + 1.0, mira: '-y', sit: false, sala: s });
+          { x: lx + 2.5, y: y0 + 2.8, mira: '-x', sit: true, sofa: true, sala: s });
       } else {
         put('expendedora', lx + .3, y0 + .15, {}); put('dispensador', lx + 1.3, y0 + .3, {});
         put('mesaAlta', lx + .3, y0 + 1.6, {}); put('banqueta', lx + .0, y0 + 1.4, {}); put('banqueta', lx + .9, y0 + 2.1, {});
         put('mesaAlta', lx + 2.0, y0 + 1.6, {}); put('banqueta', lx + 1.7, y0 + 1.4, {}); put('banqueta', lx + 2.6, y0 + 2.1, {});
-        put('pingpong', lx + .9, y0 + 3.3, {});
-        spotsOcio.push({ x: lx + .75, y: y0 + 1.3, mira: '+y', sit: false, sala: s }, { x: lx + 2.45, y: y0 + 1.3, mira: '+y', sit: false, sala: s },
-          { x: lx + .6, y: y0 + 3.75, mira: '+x', sit: false, sala: s }, { x: lx + 2.75, y: y0 + 3.75, mira: '-x', sit: false, sala: s });
+        parPing(lx + .6, lx + 2.75, y0 + 3.75, lx + .9, y0 + 3.3, s);
+        spotsOcio.push({ x: lx + .75, y: y0 + 1.3, mira: '+y', sit: false, sala: s, act: 'cafe' }, { x: lx + 2.45, y: y0 + 1.3, mira: '+y', sit: false, sala: s, act: 'cafe' });
       }
     }
     if (s.r[2] - x0 > 8.6) put('planta', s.r[2] - .7, y0 + .35, { tipo: 'mediana' });
+  }
+  /* ---------- ocio con algo para hacer ----------
+     Cada lugar de descanso puede tener una actividad: «cafe» (de pie con la taza), «arcade» (jugando de espaldas, y la
+     máquina se pone en juego solo mientras alguien juega) o «pingpong» (de a dos: con compañero del otro lado de la mesa
+     pelotean, solo espera con la raqueta en la mano) */
+  function jugandoEn(sp) { return Object.keys(figs).some(function (k) { var f = figs[k]; return f.spot === sp && f.modo === 'ocio' && !f.ruta; }); }
+  function vaA(sp) { return Object.keys(figs).some(function (k) { var f = figs[k]; return f.spot === sp && f.modo === 'ocio'; }); }
+  function arcadeCon(x, y, s) {
+    var sp = { x: x + .25, y: y + .85, mira: '-y', sit: false, sala: s, act: 'arcade' };
+    put('arcade', x, y, { mira: '+y', jugando: function () { return jugandoEn(sp); } });
+    spotsOcio.push(sp);
+  }
+  function parPing(xa, xb, y, mx, my, s) {
+    var a = { x: xa, y: y, mira: '+x', sit: false, sala: s, act: 'pingpong' }, b = { x: xb, y: y, mira: '-x', sit: false, sala: s, act: 'pingpong' };
+    a.par = b; b.par = a; spotsOcio.push(a, b);
+    put('pingpong', mx, my, { enJuego: function () { return jugandoEn(a) && jugandoEn(b); } });   // con los dos jugando, las raquetas están en sus manos
+    mesasPing.push({ a: a, b: b, x0: mx + .1, x1: mx + 1.4, y: my + .42 });
+  }
+  /* la pelotita va y viene en arco sobre la mesa mientras juegan los dos; pica una vez en cada mitad */
+  function dibujarPelotas() {
+    mesasPing.forEach(function (m) {
+      if (!jugandoEn(m.a) || !jugandoEn(m.b)) return;
+      var fr = (T % 16) / 16, ida = fr < .5, u = ida ? fr * 2 : (fr - .5) * 2, x = ida ? m.x0 + (m.x1 - m.x0) * u : m.x1 - (m.x1 - m.x0) * u;
+      var arco = u < .65 ? Math.sin(u / .65 * Math.PI) * 7 : Math.sin((u - .65) / .35 * Math.PI) * 3, z = 7.8 + arco;
+      var sb = iso(x, m.y), pb = up(iso(x, m.y), z);
+      N.alpha(.35, function () { N.rect(R(sb[0]) - 1, R(sb[1] - 7.6 * S), 2, 1, '#1f4d33'); });
+      N.rect(R(pb[0]) - 1, R(pb[1]) - 1, 2, 2, '#ffffff'); N.px(R(pb[0]), R(pb[1]) - 1, '#fff6d0');
+    });
   }
   function salaRecepcion(s) {
     var x0 = s.r[0], y0 = s.r[1];
@@ -449,6 +476,7 @@ App.Oficina = (function () {
   var ESTADO_POSE = { pensando: 'pensar' };
   function poseDe(f) {
     if (f.ruta) return 'caminar';
+    if (f.modo === 'ocio' && f.spot && f.spot.act) { var ac = f.spot.act; if (ac === 'cafe') return 'taza'; if (ac === 'arcade') return 'arcade'; if (ac === 'pingpong') return jugandoEn(f.spot.par) ? 'raqueta' : 'quieto'; }
     if (!f.sit) return f.bib && bibDatos.corriendo ? 'tablet' : f.hablar ? 'hablar' : 'quieto';
     var id = f.a.id;
     if (faroDe[id] === 'error' && f.modo === 'puesto') return 'error';
@@ -523,7 +551,11 @@ App.Oficina = (function () {
       if (f.modo === 'puesto' && !f.ruta && !bloqueado(id) && spotsOcio.length && !reducido && !enMostrador) {
         if (!f.ocioDesde) f.ocioDesde = now + 15000 + (hashStr(id) % 30000);
         else if (now > f.ocioDesde) { var libre = spotsOcio.filter(function (s) { return !Object.keys(figs).some(function (k) { return figs[k].spot === s && figs[k].modo === 'ocio'; }); });
-          if (libre.length) irA(f, libre[hashStr(id) % libre.length], 'ocio'); f.ocioDesde = 0; }
+          /* si alguien espera en el ping-pong, casi siempre va a jugar con él */
+          var conPar = libre.filter(function (sp) { return sp.act === 'pingpong' && vaA(sp.par); });
+          if (conPar.length && hashStr(id + now) % 4) irA(f, conPar[0], 'ocio');
+          else if (libre.length) irA(f, libre[hashStr(id) % libre.length], 'ocio');
+          f.ocioDesde = 0; }
       } else if (f.modo === 'puesto') f.ocioDesde = 0;
     });
   }
@@ -617,6 +649,7 @@ App.Oficina = (function () {
     g.drawImage(pisoPara(FASE.k), 0, 0);
     ordenar().forEach(dibujarItem);
     dibujarPiezas(now);
+    dibujarPelotas();
     var F = FASE;
     if (F.tint) { g.globalCompositeOperation = 'multiply'; if (F.glow > 0) g.drawImage(luzPara(F), 0, 0); else { g.fillStyle = F.tint; g.fillRect(0, 0, W, H); } g.globalCompositeOperation = 'destination-in'; g.drawImage(pisoPara(F.k), 0, 0); g.globalCompositeOperation = 'source-over'; }
     dibujarGlobos();   // después de la luz: de noche se siguen leyendo
@@ -699,7 +732,7 @@ App.Oficina = (function () {
     if (fa && fa !== 'reunion') return 'aviso';
     if (reunionActual.quien === id) return 'hablando';
     var t = trabajo[id]; if (t && f.modo === 'puesto') return GLO_EST[t.estado] || 'escribiendo';
-    if (f.modo === 'ocio' && !f.ruta) return f.spot && f.spot.sofa ? 'dormir' : (hashStr(id) % 2 ? 'cafe' : null);
+    if (f.modo === 'ocio' && !f.ruta) return f.spot && f.spot.sofa ? 'dormir' : f.spot && f.spot.act === 'cafe' ? 'cafe' : null;
     return null;
   }
   function dibujarGlobos() {

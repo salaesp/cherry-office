@@ -298,6 +298,8 @@
   // caminata: 6 cuadros. dx del pie (hacia adelante +), levantado, y sube/baja del cuerpo
   const PASO = { dx: [2, 1, 0, -2, -1, 1], kn: [1, 1, 0, -1, 1, 2], up: [0, 0, 0, 1, 2, 1], bob: [0, 0, -1, 0, 0, -1] };
 
+  /* golpe de raqueta: la mano atrás, arriba, adelante y vuelve (de frente y de espalda) */
+  const RAQ_F = [[-11, -26], [-10, -29], [-5, -31], [-8, -28]], RAQ_B = [[9, -26], [10, -29], [6, -31], [8, -28]];
   function drawChar(g, ax, ay, c, pose, sit, flip, t, state) {
     buf = new Array(BW * BH).fill(null); OX = 0; OY = 0;
     t = t | 0;
@@ -306,7 +308,7 @@
     if (back && state === 'pensar') state = 'tipear';
     if (sit && !SENT.includes(state)) state = 'reposo';
     if (!sit && SENT.includes(state)) state = 'quieto';
-    if (!sit && !['quieto', 'caminar', 'hablar', 'tablet'].includes(state)) state = 'quieto';
+    if (!sit && !['quieto', 'caminar', 'hablar', 'tablet', 'raqueta', 'arcade', 'taza'].includes(state)) state = 'quieto';
 
     const top = c.top || { t: 'remera', c: '#888888' }, leg = c.leg || { t: 'pantalon', c: '#555555' };
     const tt = top.t, lt = leg.t;
@@ -332,7 +334,7 @@
     const f = ((t % 6) + 6) % 6;
     const bob = caminar ? PASO.bob[f] : 0;
     let resp = 0, cabX = 0, cabY = 0, sacX = 0;
-    if (state === 'quieto' || state === 'reposo' || state === 'tablet') resp = Math.floor(t / 6) % 2;
+    if (state === 'quieto' || state === 'reposo' || state === 'tablet' || state === 'taza') resp = Math.floor(t / 6) % 2;
     if (state === 'dormir') { const k = [0, 1, 2, 1][Math.floor(t / 8) % 4]; cabY = k; cabX = k === 2 ? 1 : 0; }
     if (state === 'error') sacX = [0, 1, 0, -1][t % 4];
     if (state === 'tipear' || state === 'hablar') resp = 0;
@@ -359,6 +361,11 @@
           const p = Math.floor(t / 3) % 4, a = [0, -1, -2, -1][p], b = [-1, 0, 1, 0][p];
           A = { n: [[-7, -31], [-7, -25], [-2, -27 + a], [0, -28 + a]], f: [[5, -31], [6, -25], [9, -28 + b], [10, -30 + b]], on: 'f', of: 'f' }; break;
         }
+        /* ocio: raqueta de ping-pong (el brazo cercano va y viene), jugando al arcade (las dos manos en los controles) y
+           tomando café (la taza a la altura del pecho; cada tanto un sorbo) */
+        case 'raqueta': { const H = RAQ_F[Math.floor(t / 2) % 4]; A = { n: [[-7, -31], [-8, -27], [Math.round((H[0] - 8) / 2), Math.round((H[1] - 27) / 2)], H], f: colg(farX, 0), on: 'f', of: 'b' }; break; }
+        case 'arcade': { const k = (t >> 1) % 2; A = { n: [[-7, -31], [-7, -26], [0, -26 - k], [2, -26 - k]], f: [[5, -31], [5, -26], [8, -26 + k], [10, -26 + k]], on: 'f', of: 'f' }; break; }
+        case 'taza': { const sip = Math.floor(t / 12) % 3 === 0, H = sip ? [-2, -35] : [-3, -28]; A = { n: [[-7, -31], [-7, -26], [-5, sip ? -31 : -27], H], f: colg(farX, 0), on: 'f', of: 'b' }; break; }
         case 'tablet': {
           const tap = Math.floor(t / 4) % 3 === 0 ? -1 : 0;
           A = { n: [[-7, -31], [-7, -25], [-2, -25 + tap], [0, -26 + tap]], f: [[5, -31], [5, -25], [4, -26], [3, -27]], on: 'f', of: 'b' }; break;
@@ -377,8 +384,26 @@
           A = { n: [[5, -31], [6, -25], [9, -28 + b], [10, -30 + b]], f: [[-7, -31], [-7, -25], [-4, -26], [-3, -27]], on: 'f', of: 'b' }; break;
         }
         case 'tablet': A = { n: [[5, -31], [5, -25], [5, -27], [4, -28]], f: [[-7, -31], [-7, -25], [-4, -26], [-3, -27]], on: 'f', of: 'b' }; break;
+        case 'raqueta': { const H = RAQ_B[Math.floor(t / 2) % 4]; A = { n: [[5, -31], [6, -27], [Math.round((H[0] + 6) / 2), Math.round((H[1] - 27) / 2)], H], f: colg(farX, 0), on: 'f', of: 'b' }; break; }
+        case 'arcade': { const k = (t >> 1) % 2; A = { n: [[5, -31], [6, -26], [8, -27 - k], [9, -28 - k]], f: [[-7, -31], [-7, -26], [-4, -27 + k], [-3, -28 + k]], on: 'f', of: 'b' }; break; }
+        case 'taza': { const sip = Math.floor(t / 12) % 3 === 0, H = sip ? [3, -35] : [6, -28]; A = { n: [[5, -31], [6, -26], [6, sip ? -31 : -27], H], f: colg(farX, 0), on: 'f', of: 'b' }; break; }
         default: A = { n: colg(near, 0), f: colg(farX, 0), on: 'f', of: 'b' };
       }
+    }
+    /* lo que tiene en la mano (raqueta o taza), en la punta del brazo cercano */
+    function enLaMano() {
+      if (state !== 'raqueta' && state !== 'taza') return;
+      OX = sacX; OY = UY;
+      const [hx, hy] = A.n[3];
+      if (state === 'raqueta') {
+        const e = back ? 1 : -1, cx = hx + e * 2, cy = hy - 3;
+        R(cx - 1, cy - 2, 3, 5, '#2a1f2e'); R(cx - 2, cy - 1, 5, 3, '#2a1f2e'); R(cx - 1, cy - 1, 3, 3, '#e2574c'); P(cx - 1, cy - 1, '#ff8a80');
+        P(hx + e, hy - 1, '#8a5a3a'); P(hx, hy, '#8a5a3a');
+      } else {
+        R(hx - 1, hy - 3, 4, 4, '#2a1f2e'); R(hx, hy - 2, 2, 2, '#ffffff'); P(hx, hy - 3, '#7a4a2a'); P(hx + 1, hy - 3, '#7a4a2a'); P(hx + 3, hy - 2, '#2a1f2e');
+        if (hy > -32 && (t >> 2) % 2) P(hx + 1, hy - 5, '#d9dde4');
+      }
+      OX = 0; OY = 0;
     }
     const reloj = c.watch ? relojT : null;
     const dibBrazo = (cual, capa) => {
@@ -640,8 +665,8 @@
     if (sit) piernasSentado(); else piernasParado();
     torso();
     dibBrazo('n', 'b');
-    if (!back) { dibBrazo('f', 'f'); tablet(); dibBrazo('n', 'f'); }
-    else { tablet(); dibBrazo('f', 'f'); dibBrazo('n', 'f'); }
+    if (!back) { dibBrazo('f', 'f'); tablet(); dibBrazo('n', 'f'); enLaMano(); }
+    else { tablet(); dibBrazo('f', 'f'); dibBrazo('n', 'f'); enLaMano(); }
     cabeza('frente');
     dibBrazo('f', 'h'); dibBrazo('n', 'h');
 
