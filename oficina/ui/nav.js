@@ -146,7 +146,18 @@ App.Nav = (function () {
   /* la última subsección que miraste de cada sección (Archivos › Biblioteca…). Trabajo no tiene: es una sola vista
      (trabajo.js) que recuerda sola si estabas en Agenda o en Todo */
   var ultimaSub = { bandeja: 'hoy', archivos: 'biblioteca' };
+  /* el último agente con el que charlaste (se recuerda en este navegador); si ya no está, la secretaría o el primero */
+  var CLAVE_AGENTE = 'oficina.equipo.ultimo';
+  function ultimoAgente() {
+    if (!App.E.oficina) return null;
+    var id = null; try { id = localStorage.getItem(CLAVE_AGENTE); } catch (e) {}
+    var a = (id && App.agente(id)) || (App.secretaria && App.secretaria()) || (App.E.oficina.agentes || [])[0];
+    return a ? a.id : null;
+  }
+  /* el dock en la compu: Equipo abre la charla con el último agente (no el panel vacío); «Equipo» en la barra de la
+     ventana sigue llevando a la lista (#/equipo), que con una charla abierta queda plegada */
   function rutaSeccion(id) {
+    if (id === 'equipo' && !App.angosto()) { var u = ultimoAgente(); if (u) return '#/equipo/' + encodeURIComponent(u); }
     if (ultimaSub[id]) return '#/' + id + (App.angosto() ? '' : '/' + ultimaSub[id]);
     return '#/' + id;
   }
@@ -325,6 +336,7 @@ App.Nav = (function () {
         else if (r.a === 'reuniones') { eqTab = 'reuniones'; vacio(); }
         else if (r.a && App.agente(r.a)) {
           eqTab = 'personas';
+          try { localStorage.setItem(CLAVE_AGENTE, r.a); } catch (e) {}
           /* #/equipo/<id> es su charla; #/equipo/<id>/<sesión> una charla guardada; #/equipo/<id>/<pestaña> abre su
              ficha (perfil, permisos…): en la compu, al costado de la charla; en el celular, en lugar de la charla */
           var esPest = App.Agente.PESTANAS.indexOf(r.b) >= 0;

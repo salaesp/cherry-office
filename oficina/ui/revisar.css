@@ -10,7 +10,7 @@
 .rev-pestanas .seg { max-width: 100%; }
 .rev-pestanas .seg-op { flex: 0 1 auto; min-width: 0; max-width: 240px; gap: 6px; }
 .rev-arch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rev-cuenta { flex: none; background: var(--rev-marca); color: var(--rev-sobre-marca); border-radius: 999px; font-size: 11px; font-weight: 600; min-width: 18px; padding: 0 4px; line-height: 18px; text-align: center; }
+.rev-cuenta { flex: none; background: var(--rev-marca); color: var(--rev-sobre-marca); border-radius: 999px; font-size: calc(11px + var(--mas-letra)); font-weight: 600; min-width: 18px; padding: 0 4px; line-height: 18px; text-align: center; }
 
 .rev-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: auto; }
 .rev-ayuda { margin: 0; }
@@ -32,7 +32,7 @@
 .modo-marcar .rev-doc ::selection, .modo-marcar .rev-texto::selection { background: var(--rev-marca-suave); }
 
 .rev-tabla { overflow: auto; padding: 12px; }
-.rev-tabla table { border-collapse: collapse; font-size: 13px; background: var(--panel); }
+.rev-tabla table { border-collapse: collapse; font-size: calc(13px + var(--mas-letra)); background: var(--panel); }
 .rev-tabla th, .rev-tabla td { border: 1px solid var(--linea); padding: 4px 8px; text-align: left; vertical-align: top; }
 .rev-tabla th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
 
@@ -48,22 +48,22 @@
 .rev-editor { flex: 1; border: 0; resize: none; padding: 16px 24px; font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--panel); color: var(--texto); outline: none; }
 
 .rev-lateral { width: 300px; flex: none; border-left: 1px solid var(--linea); overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
-.rev-lat-tit { font-weight: 600; font-size: 13px; }
+.rev-lat-tit { font-weight: 600; font-size: calc(13px + var(--mas-letra)); }
 .rev-borrador { border: 1px solid var(--rev-marca); border-radius: var(--r-control); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .rev-borrador textarea { width: 100%; box-sizing: border-box; }
 .rev-borrador-acc { display: flex; justify-content: flex-end; gap: 6px; }
-.rev-donde { font-size: 12px; color: var(--suave); overflow: hidden; text-overflow: ellipsis; }
+.rev-donde { font-size: calc(12px + var(--mas-letra)); color: var(--suave); overflow: hidden; text-overflow: ellipsis; }
 .rev-notas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.rev-nota { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: var(--r-control); cursor: pointer; font-size: 13px; }
+.rev-nota { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: var(--r-control); cursor: pointer; font-size: calc(13px + var(--mas-letra)); }
 .rev-nota:hover { background: rgba(127, 127, 127, .08); }
 .rev-nota-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rev-num { flex: none; min-width: 20px; height: 20px; border-radius: 999px; background: var(--rev-marca); color: var(--rev-sobre-marca); font: 600 12px/20px system-ui, sans-serif; text-align: center; }
 .rev-general { align-self: flex-start; }
-.rev-notas.resumen { list-style: decimal; padding-left: 20px; gap: 4px; margin-bottom: 12px; font-size: 13px; }
+.rev-notas.resumen { list-style: decimal; padding-left: 20px; gap: 4px; margin-bottom: 12px; font-size: calc(13px + var(--mas-letra)); }
 .rev-notas.resumen b { font-weight: 600; color: var(--suave); }
 
 /* en el detalle de la entrega */
-.entrega-pediste { margin: 4px 0 2px; padding: 8px 10px; border-radius: var(--r-control); background: rgba(127, 127, 127, .07); font-size: 12px; }
+.entrega-pediste { margin: 4px 0 2px; padding: 8px 10px; border-radius: var(--r-control); background: rgba(127, 127, 127, .07); font-size: calc(12px + var(--mas-letra)); }
 .entrega-pediste ol { margin: 4px 0 0; padding-left: 16px; }
 
 @media (max-width: 760px) {

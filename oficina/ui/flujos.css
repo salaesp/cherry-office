@@ -2,10 +2,10 @@
    cabecera, los avisos y el pie son las piezas (App.fila, App.cabPanel, App.avisoCaja, App.acciones). */
 
 /* quién: «Vos» o un agente que ya no está (flujos.js marca) */
-.retrato.vos, .retrato.sin-asignar { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600;
+.retrato.vos, .retrato.sin-asignar { display: flex; align-items: center; justify-content: center; font-size: calc(11px + var(--mas-letra)); font-weight: 600;
   background: var(--acento); color: var(--sobre-acento); }
-.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: 13px; }
-.der-cab .retrato.vos { font-size: 13px; }
+.retrato.sin-asignar { background: var(--panel-2); color: var(--peligro); border: 1px dashed var(--peligro); font-size: calc(13px + var(--mas-letra)); }
+.der-cab .retrato.vos { font-size: calc(13px + var(--mas-letra)); }
 
 /* ---------- lista de corridas: el filtro arriba ---------- */
 .flu-filtro { display: flex; margin-bottom: -8px; }
@@ -94,7 +94,7 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
 
 /* ---------- acción propuesta de una entrega: datos legibles y detalle técnico plegado (propuestas.js) ---------- */
 .acc-datos { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel-2); }
-.acc-dato { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: 13px; }
+.acc-dato { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: calc(13px + var(--mas-letra)); }
 .acc-clave { color: var(--suave); }
 .acc-valor { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -122,7 +122,7 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
 .flu-evento { display: flex; flex-direction: column; gap: 10px; }
 .flu-evento > .ayuda { margin: 0; }
 .flu-dir { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.flu-dir code { flex: 1; min-width: 0; word-break: break-all; font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--fondo-2, rgba(127,127,127,.1)); }
+.flu-dir code { flex: 1; min-width: 0; word-break: break-all; font-size: calc(12px + var(--mas-letra)); padding: 4px 8px; border-radius: 6px; background: var(--fondo-2, rgba(127,127,127,.1)); }
 .flu-tope { max-width: 90px; }
 .flu-dir-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .flu-dir-pie .ayuda { margin: 0; text-align: left; }
