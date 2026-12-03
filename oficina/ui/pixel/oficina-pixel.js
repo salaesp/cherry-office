@@ -290,7 +290,8 @@ App.Oficina = (function () {
     puestoBib = { x: x0 + 3.4, y: y0 + 1.25, mira: '+y', sit: false, sala: s };
     put('mesaLectura', x0 + 1.4, y0 + 2.8, {}); put('sillaVisita', x0 + 1.6, y0 + 2.35, { mira: '+y' }); put('sillaVisita', x0 + 2.2, y0 + 2.35, { mira: '+y' });
     put('sillon1', x0 + .5, y0 + 4.5, { mira: '+x', color: '#a0644a' }); put('lamparaPie', x0 + .3, y0 + 4.0, {});
-    spotsOcio.push({ x: x0 + 1.9, y: y0 + 2.35, mira: '+y', sit: true, sala: s });
+    // sentado en la primera silla (centro de su huella de .36), apenas hacia la mesa para que se dibuje después que la silla
+    spotsOcio.push({ x: x0 + 1.8, y: y0 + 2.56, mira: '+y', sit: true, sala: s });
   }
   function salaJuegos(s) {
     var x0 = s.r[0], y0 = s.r[1];
