@@ -730,7 +730,9 @@ App.Nav = (function () {
     var a = App.agente(id);
     var caja = h('div.lat-cuerpo');
     if (!a) return caja;
-    /* cada cosa: su título con la cantidad y su «+», las primeras en una caja con la fila única, y debajo «Ver todas» */
+    /* cada cosa: su título con la cantidad y su «+», las primeras en una caja con la fila única, y debajo «Ver todas».
+       Tareas, Archivos y Notas nacen escondidas y aparecen solo si hay algo (sin bloques vacíos:
+       bocetos/charla-agente-descargada.html, A) */
     function seccion_(titulo_, cuenta, mas, cuerpo, ver) {
       var sec = App.seccion(titulo_, [cuerpo, ver || null], { accion: mas || null });
       sec.querySelector('.seccion-tit').appendChild(h('span.cuenta.lat-cuenta', cuenta));
@@ -739,6 +741,7 @@ App.Nav = (function () {
     function verTodas(cual, n, texto) { return n > MAX_LADO ? h('button.enlace.lat-ver', { type: 'button', onclick: function () { App.Agente.verLado(cual); } }, (texto || 'Ver todas') + ' (' + n + ')') : null; }
     function cuenta() { return ''; }
     function vacioLado(texto) { return h('p.ayuda.lat-ayuda', texto); }
+    function mostrar(sec, si) { sec.classList.toggle('oculto', !si); }
     /* «nuevo» de cada sección: el mismo botón chico, con su texto */
     var botonMas = function (texto, titulo_, accion) { return h('button.btn.chico', { type: 'button', title: titulo_, onclick: accion }, App.icono('mas'), texto); };
     function contar(sec, n) { var c = sec.querySelector('.lat-cuenta'); if (c) c.textContent = n == null ? '' : String(n); }
@@ -751,7 +754,6 @@ App.Nav = (function () {
       var actualSid = App.Agente.sesion(id), ss = historialDe(id), filas = [];
       if (sesiones) contar(secCh, ss.length);
       var actual = ss.filter(function (s) { return s.session === actualSid; })[0];
-      if (!actual && App.Agente.actual() === id) filas.push(filaLista_({ titulo: 'Nueva charla', sub: 'ahora', flecha: false, alTocar: function () { App.Agente.alElegirCharla(); } }, true));
       var vis = ss.slice(0, MAX_LADO + 1);
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { filas.push(s.tarea ? filaDeTarea(id, s, s === actual) : filaCharla(id, s, s === actual)); });
@@ -759,7 +761,8 @@ App.Nav = (function () {
       else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.cargando());
       if (ss.length > MAX_LADO + 1) charlasVer.appendChild(h('button.enlace.lat-ver', { type: 'button', onclick: function () { filtroCharlas = { id: id, f: 'todas' }; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')'));
     }
-    secCh = seccion_('Charlas', cuenta(), botonMas('Nueva charla', 'Empezar de cero con ' + a.nombre + '. Esta charla queda guardada en la lista.', function () { App.Agente.nueva(id); }), charlas, charlasVer);
+    /* sin «Nueva charla» acá: está el «+» de la cabecera de la charla */
+    secCh = seccion_('Charlas', cuenta(), null, charlas, charlasVer);
     caja.appendChild(secCh);
     if (sesiones) pintarCharlas_(); else cargarSesiones().then(pintarCharlas_);
     var antesN = sesTareas[id] ? sesTareas[id].length : -1;
@@ -782,13 +785,15 @@ App.Nav = (function () {
     /* tareas programadas */
     var tareas = h('div', App.cargando()), tareasVer = h('div.lat-vers');
     var secTa = seccion_('Tareas', cuenta(), botonMas('Nueva tarea', 'Nueva tarea para ' + a.nombre, function () { App.Agente.nuevaTarea(id, {}); }), tareas, tareasVer);
+    mostrar(secTa, false);
     caja.appendChild(secTa);
     api().get('/api/tareas').then(function (r) {
       App.vaciar(tareas);
       var ts = (r.tareas || []).filter(function (t) { return t.agente === id; });
       ts.sort(function (x, y) { return (y.activa !== false) - (x.activa !== false); });
       contar(secTa, ts.length);
-      if (!ts.length) { tareas.appendChild(vacioLado('Sin tareas programadas.')); return; }
+      mostrar(secTa, ts.length > 0);
+      if (!ts.length) return;
       tareas.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) {
         return App.fila({ marca: 'reloj', titulo: t.nombre, sub: t.unica ? 'Una vez' : 'Programada',
           estado: t.corriendo ? App.estado('trabajando') : t.activa === false ? App.estado('en_pausa') : null, flecha: false,
@@ -800,12 +805,14 @@ App.Nav = (function () {
     /* archivos que guardó */
     var archivos = h('div', App.cargando()), archivosVer = h('div.lat-vers');
     var secAr = seccion_('Archivos', cuenta(), null, archivos, archivosVer);
+    mostrar(secAr, false);
     caja.appendChild(secAr);
     api().get('/api/biblioteca/entregables', { agente: id }).then(function (r) {
       App.vaciar(archivos);
       var es = r.entregables || [];
       contar(secAr, es.length);
-      if (!es.length) { archivos.appendChild(vacioLado('Lo que ' + a.nombre + ' guarde aparece acá.')); return; }
+      mostrar(secAr, es.length > 0);
+      if (!es.length) return;
       archivos.appendChild(App.caja(es.slice(0, MAX_LADO).map(function (x) {
         return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), flecha: false, mas: App.menuEntregable(id, x),
           alTocar: function () { api().get('/api/biblioteca/entregable', { agente: id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
@@ -816,15 +823,20 @@ App.Nav = (function () {
     /* notas: lo que fue anotando (su conocimiento), un renglón por fila */
     var notas = h('div', App.cargando()), notasVer = h('div.lat-vers');
     var secNo = seccion_('Notas', cuenta(), null, notas, notasVer);
+    mostrar(secNo, false);
     caja.appendChild(secNo);
     api().get('/api/agentes/' + encodeURIComponent(id) + '/conocimiento').then(function (r) {
       App.vaciar(notas);
       var renglones = renglonesNotas(r.texto);
       contar(secNo, renglones.length);
-      if (!renglones.length) { notas.appendChild(vacioLado('Todavía no anotó nada.')); return; }
+      mostrar(secNo, renglones.length > 0);
+      if (!renglones.length) return;
       notas.appendChild(App.caja(renglones.slice(0, MAX_LADO).map(function (l) { return App.fila({ titulo: l, title: l, cmp: true }); })));
       var v = verTodas('notas', renglones.length); if (v) notasVer.appendChild(v);
     }).catch(function () { App.vaciar(notas); });
+    /* al pie, su ficha (perfil, apariencia, permisos y habilidades) */
+    caja.appendChild(h('div.lat-ficha', h('button.btn.fantasma.chico', { type: 'button', onclick: function () { App.Agente.verLado('perfil'); } },
+      App.icono('lapiz'), 'Ver la ficha de ' + a.nombre)));
     return caja;
   }
   /* los renglones que anotó, sin lo que trae la plantilla de sus notas (el título, «Rol: …» y «Estado actual de …»,

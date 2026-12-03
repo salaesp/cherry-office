@@ -10,6 +10,13 @@
   var FICHA_LADO = [['perfil', 'Perfil'], ['permisos', 'Permisos'], ['habilidades', 'Habilidades']];
   function esFicha(l) { return l === 'perfil' || l === 'permisos' || l === 'habilidades'; }
   var lado = 'detalles', ladoFiltro = '';   // la columna al costado de la charla (compu)
+  /* compu: la columna de detalles se abre a pedido con el botón «Detalles» de la cabecera y la app se acuerda (en este
+     navegador) si la dejaste abierta (bocetos/charla-agente-descargada.html, A). La ficha, una lista completa o un archivo
+     la abren igual; al cerrarlos vuelve a como estaba. */
+  var CLAVE_DETALLES = 'oficina.charla.detalles';
+  function detallesAbiertos() { try { return localStorage.getItem(CLAVE_DETALLES) === '1'; } catch (e) { return false; } }
+  function guardarDetalles(v) { try { localStorage.setItem(CLAVE_DETALLES, v ? '1' : '0'); } catch (e) { /* sin almacenamiento */ } }
+  function conColumna() { return lado !== 'detalles' || !!visor || detallesAbiertos(); }
   var ladoMovil = false;   // celular: la columna de detalles abierta encima de la charla
   /* un archivo abierto al costado de la charla, en vez de en una hoja flotante: {caja, obj}. Si entra va como tercera
      columna (charla · detalles · archivo); si no, ocupa el lugar de la columna de detalles */
@@ -118,12 +125,10 @@
     }; };
     var compu = esCompu();
     return [
-      { texto: 'Nueva charla', icono: 'mas', nota: 'esta queda guardada', accion: function () { nueva(a.id); } },
       '-',
       App.ChatTareas ? { texto: 'Sacar tareas', icono: 'reloj', nota: 'lo pendiente, para alguien', accion: antes(function () { App.ChatTareas.abrir(a, sesiones[a.id]); }) } : null,
       App.SkillsPropias ? { texto: 'Convertir en skill', icono: 'libro', nota: 'para la próxima vez', accion: antes(function () { App.SkillsPropias.desdeCharla(a, sesiones[a.id]); }) } : null,
       '-',
-      compu ? null : { texto: 'Charlas, tareas, archivos y notas', icono: 'carpeta', accion: function () { verLado('detalles'); } },
       { texto: compu && esFicha(lado) ? 'Cerrar su ficha' : 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () {
         if (compu) verLado(esFicha(lado) ? 'detalles' : 'perfil'); else verLado('perfil'); } },
       App.Reunion ? { texto: 'Llamar a reunión', icono: 'reunion', accion: function () { App.Reunion.nueva([a.id]); } } : null,
@@ -631,7 +636,7 @@
      ({el, cuerpo, pie, cab, cerrar, titulo}) o null si no hay charla abierta en la compu: entonces va en una hoja. */
   function abrirVisor(op) {
     var der = App.dom.derecho;
-    if (!actual || !esCompu() || App.modoDerecho() !== 'agente' || !der.querySelector(':scope > aside.relacionado:not(.lado-visor), :scope > aside.lado-visor')) return null;
+    if (!actual || !esCompu() || App.modoDerecho() !== 'agente' || !der.hasAttribute('data-charla-compu')) return null;
     var cuerpo = h('div.hoja-cuerpo'), pie = h('div.hoja-pie');
     var cerrada = false;
     function cerrarVisor() {
@@ -676,10 +681,33 @@
   function pintarSoloLado() {
     var a = App.agente(actual), der = App.dom.derecho;
     if (!a || App.modoDerecho() !== 'agente') return;
-    if (esCompu() ? !der.querySelector(':scope > aside.relacionado') : !(ladoMovil && pestana === 'chat')) return;
-    ponerColumnas(a);
+    if (esCompu() ? !der.hasAttribute('data-charla-compu') : !(ladoMovil && pestana === 'chat')) return;
+    if (esCompu() && !conColumna()) quitarColumnas(); else { if (esCompu()) der.classList.add('con-relacionado'); ponerColumnas(a); }
+    var db = der.querySelector('.detalles-btn'); if (db) db.setAttribute('aria-pressed', String(conColumna()));
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();   // cambió el ancho: ¿sigue flotando? y la cámara recentra
     var lp = der.querySelector('.agente-lapiz-btn'); if (lp) lp.setAttribute('aria-pressed', String(esFicha(lado)));
+  }
+  /* compu, sin columna: la charla usa todo el ancho */
+  function quitarColumnas() {
+    var der = App.dom.derecho;
+    Array.prototype.forEach.call(der.querySelectorAll(':scope > aside.relacionado'), function (x) { x.remove(); });
+    der.classList.remove('con-relacionado');
+    ['data-lado', 'data-visor', 'data-visor-angosto', 'data-visor-grande'].forEach(function (k) { der.removeAttribute(k); });
+    plegarEnCharla(actual);
+    actualizarAvisos(actual);
+  }
+  /* el botón «Detalles» de la cabecera: en la compu abre o cierra la columna (y se acuerda); en el celular la abre encima */
+  function alternarDetalles() {
+    if (!esCompu()) { verLado('detalles'); return; }
+    var ver = !conColumna();
+    guardarDetalles(ver);
+    lado = 'detalles'; ladoFiltro = ''; visor = null;
+    pintarSoloLado();
+  }
+  function botonDetalles(a, compu) {
+    return h('button.btn.chico.detalles-btn' + (compu ? '' : '.icono'), { type: 'button', 'aria-pressed': String(compu && conColumna()),
+      title: compu ? 'Mostrar u ocultar sus charlas, tareas, archivos y notas' : 'Charlas, tareas, archivos y notas de ' + a.nombre,
+      onclick: alternarDetalles }, App.icono('lado'), compu ? h('span.btn-txt', 'Detalles') : null);
   }
   /* las columnas al costado de la charla: la de detalles y, si hay un archivo abierto, el visor (al lado o en su lugar) */
   function ponerColumnas(a) {
@@ -729,7 +757,8 @@
         App.Nav.relacionado(a.id));
       return caja;
     }
-    var volver = { texto: 'Detalles', accion: volverDetalles, titulo: 'Volver a los detalles' };
+    var volver = esCompu() && !detallesAbiertos() ? { texto: 'Charla', accion: volverDetalles, titulo: 'Cerrar y volver a la charla' }
+      : { texto: 'Detalles', accion: volverDetalles, titulo: 'Volver a los detalles' };
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
     if (esFicha(lado)) {
       /* la ficha: perfil, permisos o habilidades, elegidos con un control partido */
@@ -822,6 +851,7 @@
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
     var der = App.dom.derecho;
     der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
+    der.removeAttribute('data-charla-compu');
     if (pestana === 'chat') {
       var compu = esCompu();
       /* la foto: en la compu abre su ficha al costado (el lapicito aparece encima); en el celular, sus detalles encima de la
@@ -833,20 +863,23 @@
           App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz')))
         : h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
             'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
-      /* celular: una sola barra arriba (‹, cara, nombre y debajo la charla con su menú, el contexto a la derecha y «⋯»);
-         compu: la cabecera y, debajo, la barra de la charla */
+      /* Una sola cabecera (bocetos/charla-agente-descargada.html, A). Compu: la cara, el nombre y su rol; a la derecha la
+         charla abierta (tocándola, las otras), «+» para una nueva y «Detalles». Celular: «‹ Equipo» arriba con «Detalles» y
+         «⋯»; abajo, el nombre grande y la charla abierta con su menú. «Nueva charla» se ve una sola vez (el «+»; en el
+         celular, en el menú de la charla). */
       var movil = !compu;
+      var nuevaBtn = movil ? null : h('button.btn.chico.icono.nueva-charla-btn', { type: 'button', title: 'Nueva charla con ' + a.nombre + ' (esta queda guardada)',
+        'aria-label': 'Nueva charla', onclick: function () { nueva(a.id); } }, App.icono('mas'));
       App.add(App.vaciar(der),
-        App.cabPanel(Object.assign({ clase: 'agente-cab' + (movil ? ' cab-charla' : ''), icono: foto, titulo: a.nombre,
-          sub: movil ? [tituloMenu(a), a.rol ? h('span.cab-rol', ' · ' + a.rol) : null] : subAgente(a), mas: function () { return itemsCharla(a); } },
-          movil ? { estado: chipContexto(a) } : {})),
-        /* «Nueva charla» está en el menú del título; la charla actual no se pierde: queda en la lista */
-        movil ? null : h('div.charla-barra', tituloMenu(a), chipContexto(a)),
+        App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
+          sub: movil ? [tituloMenu(a), a.rol ? h('span.cab-rol', ' · ' + a.rol) : null] : subAgente(a), estado: chipContexto(a),
+          acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
+          mas: function () { return itemsCharla(a); } }),
         cuerpo, pie);
       if (compu && App.Nav && App.Nav.enSeccion()) {
-        /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha */
-        der.classList.add('con-relacionado');
-        ponerColumnas(a);
+        /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha, si está abierta */
+        der.setAttribute('data-charla-compu', '');
+        if (conColumna()) { der.classList.add('con-relacionado'); ponerColumnas(a); } else der.classList.remove('con-relacionado');
         pintarChat(a, cuerpo, pie);
         return;
       }
@@ -967,9 +1000,9 @@
       var msgs = chats[a.id] || [];
       if (!msgs.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
-        lista.appendChild(h('div.chat-intro', App.retratoImg(a, 'x', 192), h('div.chat-intro-nom', a.nombre), h('div.chat-intro-rol', a.rol),
-          /* la secretaría es a quien se le pide crear cosas (docs/plan-secretaria-creadora.md) */
-          esSec ? h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.') : null));
+        /* la cara y el nombre ya están en la cabecera: acá no se repiten. La secretaría dice qué se le puede pedir
+           (docs/plan-secretaria-creadora.md) */
+        if (esSec) lista.appendChild(h('div.chat-intro', h('div.chat-intro-sec', 'Pedime lo que necesites: contratar a alguien, crear un departamento, programar una tarea o arrancar un flujo. Te lo propongo y nada se crea hasta que lo apruebes.')));
         (a.chips || []).forEach(function (c) { sug.appendChild(h('button.chip', { onclick: function () { txt.value = c; mandar(); } }, c)); });
       }
       var org = renglonOrigen(a);
