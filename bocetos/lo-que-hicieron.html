@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lo que hicieron</title>
+<style>
+/* Boceto del issue #48: registro de lo que ejecutaron los agentes. Ancho real de la hoja de Ajustes (720 px), de la
+   ficha (440 px) y del celular (375 px). Colores de oficina/ui/estilo.css. Datos de ejemplo. */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --peligro: #b3362c; --peligro-suave: #fbecea; --ok: #3b7a4b; --aviso: #a46a12;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --radio: 10px; --radio-chico: 7px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --peligro-suave: #3a2220; --ok: #6cbf80; --aviso: #e0a84a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --peligro: #e0675d; --peligro-suave: #3a2220; --ok: #6cbf80; --aviso: #e0a84a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 13px/1.45 var(--f); margin: 0; }
+.pagina { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 24px; margin: 0 0 6px; }
+.intro { color: var(--suave); max-width: 72ch; margin: 0 0 30px; font-size: 14px; }
+.paso { margin: 0 0 44px; }
+.paso h2 { font-size: 18px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+.paso h2 .num { width: 24px; height: 24px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); font-size: 12px; display: grid; place-items: center; flex: none; }
+.paso .desc { color: var(--suave); max-width: 80ch; margin: 0 0 16px; font-size: 14px; }
+.fila { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.marco { flex: 0 1 720px; width: 720px; max-width: 100%; min-width: 0; }
+.marco.angosto { flex-basis: 440px; width: 440px; }
+.marco.cel { flex-basis: 375px; width: 375px; }
+.marco-titulo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 6px 2px; display: flex; gap: 8px; align-items: center; }
+.tag { font-size: 10px; padding: 1px 7px; border-radius: 8px; background: var(--acento); color: var(--sobre-acento); letter-spacing: .04em; }
+.panel { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; }
+.hoja-cab { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--linea); }
+.hoja-cab .volver { color: var(--suave); font-size: 18px; line-height: 1; }
+.hoja-cab .t { font-weight: 600; font-size: 15px; flex: 1; }
+.hoja-cuerpo { padding: 6px 18px 20px; }
+.notas { margin-top: 14px; font-size: 13px; color: var(--suave); max-width: 80ch; }
+.notas ul { margin: 6px 0 0; padding-left: 18px; }
+.notas li { margin: 4px 0; }
+.notas b { color: var(--texto); }
+
+/* piezas */
+.sec { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin: 22px 0 4px; display: flex; gap: 8px; }
+.sec .n { color: var(--suave); font-weight: 500; }
+.renglon { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--linea); min-height: 54px; }
+.renglon:first-of-type { border-top: 0; }
+.renglon .txt { flex: 1; min-width: 0; }
+.renglon .tt { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon .s { color: var(--suave); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renglon .s.mal { color: var(--peligro); }
+.renglon .chev { color: var(--tenue); font-size: 16px; }
+.renglon.nuevo { background: color-mix(in srgb, var(--ok) 8%, transparent); margin: 0 -18px; padding-left: 18px; padding-right: 18px; border-radius: 0; }
+.caja { border: 1px solid var(--linea); border-radius: var(--radio); padding: 0 14px; }
+.caja .renglon { min-height: 48px; }
+.ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #fff; font-size: 14px; }
+.retrato { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; color: #fff; font-size: 11px; font-weight: 650; position: relative; }
+.retrato .x { position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--peligro); color: #fff; font-size: 10px; display: grid; place-items: center; border: 2px solid var(--panel); }
+.cuenta { color: var(--suave); font-size: 12.5px; }
+.ayuda { color: var(--tenue); font-size: 12px; margin: 8px 0 0; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--linea-fuerte); background: var(--panel); font-size: 12.5px; white-space: nowrap; }
+.chip .v { color: var(--tenue); }
+.seg { display: inline-flex; border: 1px solid var(--linea-fuerte); border-radius: 15px; overflow: hidden; }
+.seg span { padding: 0 12px; height: 28px; display: inline-flex; align-items: center; font-size: 12.5px; color: var(--suave); border-left: 1px solid var(--linea-fuerte); }
+.seg span:first-child { border-left: 0; }
+.seg span.sel { background: var(--acento); color: var(--sobre-acento); font-weight: 500; }
+.mas { margin-left: auto; color: var(--suave); font-size: 18px; padding: 0 6px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radio-chico); border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); font: inherit; font-size: 13px; }
+.btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.pie { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--linea); }
+.pie .btn.primario { flex: 1; }
+
+/* detalle */
+.det-tit { font-size: 17px; font-weight: 600; margin: 16px 0 4px; }
+.det-sub { color: var(--suave); font-size: 13px; margin: 0 0 18px; }
+.estado { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 3px 10px; border-radius: 12px; }
+.estado.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.estado.mal { color: var(--peligro); background: var(--peligro-suave); }
+.dato { padding: 11px 0; border-top: 1px solid var(--linea); }
+.dato .k { font-size: 12px; color: var(--suave); }
+.dato .v { margin-top: 2px; }
+.code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.secreto { background: color-mix(in srgb, var(--aviso) 18%, transparent); color: var(--aviso); border-radius: 4px; padding: 0 4px; }
+details.plegado { border-top: 1px solid var(--linea); padding: 11px 0 0; }
+details.plegado summary { color: var(--suave); font-size: 12.5px; cursor: pointer; }
+
+/* menú ⋯ */
+.menu { position: absolute; right: 14px; top: 46px; background: var(--panel); border: 1px solid var(--linea-fuerte); border-radius: 10px; box-shadow: var(--sombra); width: 250px; padding: 6px; z-index: 2; }
+.menu .tit { font-size: 11px; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px 4px; }
+.menu .op { padding: 7px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
+.menu .op.sel { background: var(--panel-2); }
+.menu .op .ck { color: var(--ok); }
+.menu hr { border: 0; border-top: 1px solid var(--linea); margin: 5px 0; }
+.relativo { position: relative; }
+
+/* celular */
+.cel .panel { border-radius: 26px; }
+.cel-barra { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 600; }
+.cel-volver { padding: 4px 18px 0; color: var(--suave); font-size: 14px; }
+.cel-t { padding: 6px 18px 0; font-size: 24px; font-weight: 700; }
+.cel .hoja-cuerpo { padding-bottom: 28px; }
+.cel .filtros { overflow: hidden; flex-wrap: nowrap; }
+</style>
+</head>
+<body>
+<div class="pagina">
+<h1>Lo que hicieron los agentes</h1>
+<p class="intro">Boceto del issue #48. Es un historial de lo que cada agente hizo de verdad, con o sin tarjeta de por medio. Va al lado de Decisiones, porque Decisiones muestra solo lo que te propusieron y esto muestra lo que se terminó haciendo. Los datos son de ejemplo.</p>
+
+<!-- 1 -->
+<section class="paso">
+  <h2><span class="num">1</span>Dónde está</h2>
+  <p class="desc">Es una fila nueva en <b>Ajustes › Agentes</b>, entre Decisiones y Carpetas de trabajo. La nota de la derecha dice cuántas cosas hicieron hoy y, si algo falló, cuántas fallaron.</p>
+  <div class="fila">
+    <div class="marco">
+      <div class="marco-titulo">Ajustes › Agentes</div>
+      <div class="panel">
+        <div class="hoja-cab"><span class="volver">‹</span><span class="t">Agentes</span></div>
+        <div class="hoja-cuerpo">
+          <div class="caja" style="margin-top:14px">
+            <div class="renglon"><span class="ico" style="background:#5e5ce6">§</span><div class="txt"><div class="tt">Reglas</div></div><span class="chev">›</span></div>
+            <div class="renglon"><span class="ico" style="background:#a2845e">⛨</span><div class="txt"><div class="tt">Decisiones</div></div><span class="chev">›</span></div>
+            <div class="renglon nuevo"><span class="ico" style="background:#34a37a">✓</span><div class="txt"><div class="tt">Lo que hicieron</div></div><span class="cuenta">23 hoy · <span style="color:var(--peligro)">1 falló</span></span><span class="chev">›</span></div>
+            <div class="renglon"><span class="ico" style="background:#0a84ff">▤</span><div class="txt"><div class="tt">Carpetas de trabajo</div></div><span class="cuenta">2</span><span class="chev">›</span></div>
+          </div>
+          <p class="ayuda">Qué tienen que respetar los agentes de esta oficina, dónde trabajan y qué hicieron.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="paso">
+  <h2><span class="num">2</span>La pantalla</h2>
+  <p class="desc">Es una lista por día. Cada fila tiene una sola línea con qué hizo y una bajada con quién, a qué hora y con qué permiso. Arriba hay dos filtros: el agente y el período. De entrada muestra solo lo que <b>sale de la oficina o toca algo tuyo</b>: conectores, comandos, APIs con secretos, mandar cosas. Las lecturas y los archivos internos quedan en el ⋯.</p>
+  <div class="fila">
+    <div class="marco relativo">
+      <div class="marco-titulo">Ajustes › Agentes › Lo que hicieron</div>
+      <div class="panel">
+        <div class="hoja-cab"><span class="volver">‹</span><span class="t">Lo que hicieron</span></div>
+        <div class="hoja-cuerpo">
+          <div class="filtros">
+            <span class="chip">Agente <span class="v">Todos ▾</span></span>
+            <span class="seg"><span class="sel">Hoy</span><span>7 días</span><span>30 días</span></span>
+            <span class="mas">⋯</span>
+          </div>
+
+          <div class="sec">Hoy <span class="n">4</span></div>
+          <div class="renglon"><span class="retrato" style="background:#c0632b">CL</span><div class="txt"><div class="tt">Consultó la API de clientes</div><div class="s mal">Clara · 10:02 · falló: la clave no sirve (401)</div></div><span class="chev">›</span></div>
+          <div class="renglon"><span class="retrato" style="background:#2f6db5">MA</span><div class="txt"><div class="tt">Cargó un gasto en Gastienzos: Verdulería, $12.000</div><div class="s">Martín · 09:14 · lo aprobaste</div></div><span class="chev">›</span></div>
+          <div class="renglon"><span class="retrato" style="background:#2f6db5">MA</span><div class="txt"><div class="tt">Cargó un gasto en Gastienzos: Nafta YPF, $45.000</div><div class="s">Martín · 09:14 · lo aprobaste</div></div><span class="chev">›</span></div>
+          <div class="renglon"><span class="retrato" style="background:#7b5bb5">VE</span><div class="txt"><div class="tt">Creó un evento en el calendario: Reunión con Acme</div><div class="s">Ventas · 08:30 · tarea programada, permitido de antes</div></div><span class="chev">›</span></div>
+
+          <div class="sec">Ayer <span class="n">2</span></div>
+          <div class="renglon"><span class="retrato" style="background:#c0632b">CL</span><div class="txt"><div class="tt">Le pasó a Martín «anotá los gastos de la semana»</div><div class="s">Clara · 19:40 · lo aprobaste</div></div><span class="chev">›</span></div>
+          <div class="renglon"><span class="retrato" style="background:#7b5bb5">VE</span><div class="txt"><div class="tt">Ejecutó un comando: bajar el informe de ventas</div><div class="s">Ventas · 11:05 · permiso de comandos</div></div><span class="chev">›</span></div>
+
+          <p class="ayuda">Se guarda 30 días. Los valores de los secretos nunca se anotan: solo cuál se usó.</p>
+        </div>
+      </div>
+      <div class="menu">
+        <div class="tit">Mostrar</div>
+        <div class="op sel">Lo que sale de la oficina <span class="ck">✓</span></div>
+        <div class="op">También lecturas y archivos</div>
+        <hr>
+        <div class="op">Solo lo que falló</div>
+      </div>
+    </div>
+  </div>
+  <div class="notas">
+    <ul>
+      <li><b>Qué permiso</b> puede ser: «lo aprobaste», «el juez lo dejó pasar» (cuando el juez esté en modo activo), «permitido de antes» o «permiso de comandos o escritura».</li>
+      <li>Si algo <b>falló</b>, la bajada se pone en rojo y dice por qué en pocas palabras. Lo que falló también sube a la nota de la fila del paso 1.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="paso">
+  <h2><span class="num">3</span>Al tocar una fila</h2>
+  <p class="desc">Se abre el detalle. Arriba va el título, una línea y el resultado. Debajo, los datos de a uno, con aire entre ellos. Lo técnico (qué herramienta y qué mandó tal cual) queda plegado. La acción principal es ir a la charla donde pasó.</p>
+  <div class="fila">
+    <div class="marco angosto">
+      <div class="marco-titulo">Detalle · falló</div>
+      <div class="panel">
+        <div class="hoja-cab"><span class="volver">‹</span><span class="t">Lo que hicieron</span><span class="mas">⋯</span></div>
+        <div class="hoja-cuerpo">
+          <div class="det-tit">Consultó la API de clientes</div>
+          <div class="det-sub">Clara · hoy 10:02</div>
+          <span class="estado mal">✕ Falló: la clave no sirve (401)</span>
+          <div style="height:14px"></div>
+          <div class="dato"><div class="k">Con qué permiso</div><div class="v">Permiso de comandos (lo tiene de antes)</div></div>
+          <div class="dato"><div class="k">Secreto que usó</div><div class="v">API clientes › clave</div></div>
+          <div class="dato"><div class="k">Dónde pasó</div><div class="v">Charla «Clientes nuevos de la semana»</div></div>
+          <details class="plegado" open>
+            <summary>Lo técnico</summary>
+            <div class="code">Bash
+curl -H "Authorization: Bearer <span class="secreto">{{secreto.api_clientes.clave}}</span>" \
+  https://api.ejemplo.com/clientes?desde=2026-12-01</div>
+          </details>
+        </div>
+        <div class="pie"><span class="btn primario">Ver en la charla</span></div>
+      </div>
+    </div>
+
+    <div class="marco angosto">
+      <div class="marco-titulo">Detalle · aprobado por vos</div>
+      <div class="panel">
+        <div class="hoja-cab"><span class="volver">‹</span><span class="t">Lo que hicieron</span><span class="mas">⋯</span></div>
+        <div class="hoja-cuerpo">
+          <div class="det-tit">Cargó un gasto en Gastienzos</div>
+          <div class="det-sub">Martín · hoy 09:14</div>
+          <span class="estado ok">✓ Hecho</span>
+          <div style="height:14px"></div>
+          <div class="dato"><div class="k">Qué cargó</div><div class="v">Verdulería · $12.000 · Comida</div></div>
+          <div class="dato"><div class="k">Con qué permiso</div><div class="v">Lo aprobaste en la tarjeta</div></div>
+          <div class="dato"><div class="k">Quién se lo pidió</div><div class="v">Clara, después de que se lo pediste por voz</div></div>
+          <details class="plegado">
+            <summary>Lo técnico</summary>
+          </details>
+        </div>
+        <div class="pie"><span class="btn primario">Ver en la charla</span><span class="btn">Ver la decisión</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notas">
+    <ul>
+      <li>«<b>Ver la decisión</b>» aparece solo cuando hubo tarjeta. Lleva a Ajustes › Decisiones, y desde allá se vuelve a esto con «Ver lo que hizo». Así las dos pantallas quedan unidas sin repetir datos.</li>
+      <li>En el ⋯: «Copiar lo técnico» y «Ver todo lo de Clara».</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="paso">
+  <h2><span class="num">4</span>En la ficha de cada agente</h2>
+  <p class="desc">Es un atajo: una fila en la ficha que abre la misma pantalla del paso 2 ya filtrada por ese agente. No es otra pantalla.</p>
+  <div class="fila">
+    <div class="marco angosto">
+      <div class="marco-titulo">Ficha de Martín</div>
+      <div class="panel">
+        <div class="hoja-cab"><span class="retrato" style="background:#2f6db5">MA</span><span class="t">Martín<br><span style="font-weight:400;color:var(--suave);font-size:12px">Finanzas personales</span></span></div>
+        <div class="hoja-cuerpo">
+          <div class="caja" style="margin-top:14px">
+            <div class="renglon"><div class="txt"><div class="tt">Permisos</div></div><span class="cuenta">Gastienzos, archivos</span><span class="chev">›</span></div>
+            <div class="renglon nuevo"><div class="txt"><div class="tt">Lo que hizo</div></div><span class="cuenta">5 hoy</span><span class="chev">›</span></div>
+            <div class="renglon"><div class="txt"><div class="tt">Modelo</div></div><span class="cuenta">Sonnet</span><span class="chev">›</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="paso">
+  <h2><span class="num">5</span>En el celular</h2>
+  <p class="desc">Es la misma lista. El título va solo en su fila, debajo de «volver», y los filtros se reducen a uno: el período. El agente se elige desde el ⋯.</p>
+  <div class="fila">
+    <div class="marco cel">
+      <div class="panel">
+        <div class="cel-barra"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="cel-volver">‹ Agentes</div>
+        <div class="cel-t">Lo que hicieron</div>
+        <div class="hoja-cuerpo">
+          <div class="filtros">
+            <span class="seg"><span class="sel">Hoy</span><span>7 días</span><span>30 días</span></span>
+            <span class="mas">⋯</span>
+          </div>
+          <div class="sec">Hoy <span class="n">4</span></div>
+          <div class="renglon"><span class="retrato" style="background:#c0632b">CL<span class="x">!</span></span><div class="txt"><div class="tt">Consultó la API de clientes</div><div class="s mal">Clara · 10:02 · falló</div></div></div>
+          <div class="renglon"><span class="retrato" style="background:#2f6db5">MA</span><div class="txt"><div class="tt">Cargó un gasto: Verdulería</div><div class="s">Martín · 09:14 · lo aprobaste</div></div></div>
+          <div class="renglon"><span class="retrato" style="background:#2f6db5">MA</span><div class="txt"><div class="tt">Cargó un gasto: Nafta YPF</div><div class="s">Martín · 09:14 · lo aprobaste</div></div></div>
+          <div class="renglon"><span class="retrato" style="background:#7b5bb5">VE</span><div class="txt"><div class="tt">Creó un evento: Reunión con Acme</div><div class="s">Ventas · 08:30 · permitido de antes</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="paso">
+  <h2>Lo que queda para decidir</h2>
+  <div class="notas" style="margin-top:0">
+    <ul>
+      <li><b>Qué se ve de entrada:</b> propongo solo lo que sale de la oficina. Si preferís verlo todo, se invierte el ⋯.</li>
+      <li><b>Cuánto se guarda:</b> 30 días, para cuidar la tarjeta de la Pi.</li>
+      <li><b>Avisos:</b> ¿querés un aviso push cuando algo falla, o alcanza con que aparezca acá y en la nota de la fila?</li>
+    </ul>
+  </div>
+</section>
+</div>
+</body>
+</html>
