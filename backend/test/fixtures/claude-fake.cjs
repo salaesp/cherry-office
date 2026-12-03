@@ -321,6 +321,23 @@ async function main() {
     fin()
     return 0
   }
+  // «Lo que hicieron» (hechos.ts): herramientas con id y su resultado (un comando que falla, una lectura, un archivo)
+  if (m.includes('HECHOS')) {
+    const usa = (id, name, input) => salida(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } }))
+    const res = (id, err, content) => salida(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: err, content }] } }))
+    salida(JSON.stringify({ type: 'system', subtype: 'init', session_id: `s-${agent}` }))
+    usa('t1', 'Bash', { command: 'curl -H "x: {{secreto.clientes.clave}}" https://api.ejemplo.com', description: 'Trae los clientes' })
+    res('t1', true, '<tool_use_error>Error: 401 no autorizado</tool_use_error>\nmás texto')
+    usa('t2', 'mcp__claude_ai_Gastienzos__list_cards', {})
+    res('t2', false, [{ type: 'text', text: 'tarjetas…' }])
+    usa('t3', 'Read', { file_path: '/x/a.md' })
+    res('t3', false, 'contenido')
+    usa('t4', 'Write', { file_path: '/x/informe.md', content: 'x' })
+    res('t4', false, 'ok')
+    salida(JSON.stringify({ type: 'result', subtype: 'success', result: `hechos ${agent}`, is_error: false, total_cost_usd: 0.01 }))
+    fin()
+    return 0
+  }
   if (m.includes('STREAM')) {
     salida('{"type":"system","subtype":"hook_started","hook_name":"x"}')
     salida(JSON.stringify({ type: 'system', subtype: 'init', session_id: `s-${agent}` }))

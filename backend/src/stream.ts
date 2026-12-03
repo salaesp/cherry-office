@@ -1,6 +1,7 @@
 // Eventos de `claude -p --output-format stream-json --verbose`, reducidos a lo que la oficina muestra (Stream.swift).
 // Nunca llevan contenido de archivos ni resultados de herramientas: solo nombres de herramientas, un objetivo corto y,
-// para el chat, un `detalle` de lo que se le pidió a la herramienta (el comando de Bash, la búsqueda, la URL).
+// para el chat, un `detalle` de lo que se le pidió a la herramienta (el comando de Bash, la búsqueda, la URL). De cada
+// resultado llega solo si falló y, si falló, un motivo corto (`herramientaFin`, para «Lo que hicieron»).
 // El único contenido es el texto que el agente le escribe a la persona (`texto.contenido`), que solo usa la vista en
 // vivo del chat (CajaVivo); la actividad de la oficina lo ignora.
 import path from 'node:path'
@@ -11,7 +12,9 @@ export type EventoClaude =
   | { tipo: 'inicio'; sesion: string }
   | { tipo: 'pensando' }
   /** `detalle`: lo que se le pidió a la herramienta (comando, patrón, URL, encargo), hasta 600 caracteres. Solo el chat. */
-  | { tipo: 'herramienta'; nombre: string; objetivo?: string; detalle?: string }
+  | { tipo: 'herramienta'; nombre: string; objetivo?: string; detalle?: string; id?: string }
+  /** Terminó la herramienta `id` (el de su `herramienta`): si falló y, si falló, la primera línea del error (hasta 160). */
+  | { tipo: 'herramientaFin'; id: string; error: boolean; motivo?: string }
   /** Ruta de un archivo que el agente escribió (Write, Edit, NotebookEdit). Llega después de su `herramienta`. */
   | { tipo: 'archivo'; ruta: string }
   /** Un bloque de texto de la respuesta. `contenido` solo lo lee el chat en vivo; nunca va a /api/actividad. */
@@ -51,15 +54,27 @@ export function parsearEvento(linea: string): EventoClaude[] {
         const input = esObjeto(b.input) ? b.input : {}
         // la respuesta estructurada (`--json-schema`) llega como herramienta: en vivo se ve su texto, como una respuesta más
         if (b.name === 'StructuredOutput') return typeof input.respuesta === 'string' && input.respuesta !== '' ? [{ tipo: 'texto', contenido: input.respuesta }] : []
-        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: b.name === 'mcp__hq__api' ? objetivoAPI(input) : b.name === 'mcp__hq__comando' ? objetivoComando(input) : objetivo(input) }
+        const her: EventoClaude = { tipo: 'herramienta', nombre: b.name, objetivo: b.name === 'mcp__hq__api' ? objetivoAPI(input) : b.name === 'mcp__hq__comando' ? objetivoComando(input) : b.name === 'mcp__hq__delegar' ? objetivoDelegar(input) : objetivo(input) }
         const det = detalle(b.name, input)
         if (det !== undefined) her.detalle = det
+        if (typeof b.id === 'string' && b.id !== '') her.id = b.id
         const out: EventoClaude[] = [her]
         const p = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : ''
         if (escritoras.has(b.name) && p !== '') out.push({ tipo: 'archivo', ruta: p })
         return out
       })
       return ctx ? [ctx, ...evs] : evs
+    }
+    case 'user': {
+      // los resultados de las herramientas: solo si fallaron (nunca el contenido de lo que devolvieron)
+      const msg = esObjeto(o.message) ? o.message : {}
+      const bloques = Array.isArray(msg.content) ? msg.content.filter(esObjeto) : []
+      return bloques.flatMap((b): EventoClaude[] => {
+        if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') return []
+        if (b.is_error !== true) return [{ tipo: 'herramientaFin', id: b.tool_use_id, error: false }]
+        const m = motivoError(b.content)
+        return [m ? { tipo: 'herramientaFin', id: b.tool_use_id, error: true, motivo: m } : { tipo: 'herramientaFin', id: b.tool_use_id, error: true }]
+      })
     }
     case 'result': {
       const r: EventoClaude = { tipo: 'resultado', costo: typeof o.total_cost_usd === 'number' ? o.total_cost_usd : undefined, error: o.is_error === true, tokens: tokensDe(o.usage) }
@@ -70,6 +85,14 @@ export function parsearEvento(linea: string): EventoClaude[] {
     default:
       return []
   }
+}
+
+/** Primera línea con texto de un error de herramienta, sin etiquetas `<tool_use_error>`, hasta 160 caracteres. */
+export function motivoError(c: unknown): string | undefined {
+  const t = typeof c === 'string' ? c : Array.isArray(c) ? c.filter(esObjeto).map((x) => (x.type === 'text' && typeof x.text === 'string' ? x.text : '')).join('\n') : ''
+  const l = t.replace(/<\/?tool_use_error>/g, '').split('\n').map((x) => x.trim()).find((x) => x !== '')
+  if (l === undefined) return undefined
+  return largo(l) > 160 ? prefijo(l, 159) + '…' : l
 }
 
 /** Objetivo legible y corto de una herramienta: nombre de archivo, patrón, dominio o colega. Sin contenido. */
@@ -102,6 +125,14 @@ function objetivoAPI(input: Record<string, unknown>): string | undefined {
     : (/\{\{\s*([a-z0-9_-]+)\./.exec(JSON.stringify(input)) ?? [])[1]
   const t = `${sec ? sec + ' · ' : ''}${(typeof input.metodo === 'string' ? input.metodo : 'GET').toUpperCase()} ${ruta}`
   return largo(t) > 60 ? prefijo(t, 59) + '…' : t
+}
+
+/** `Martín · Anotar los gastos de la semana`: a quién le pasó la tarea y su título (`delegar`). */
+function objetivoDelegar(input: Record<string, unknown>): string | undefined {
+  const a = typeof input.agente === 'string' ? input.agente.trim() : ''
+  const n = typeof input.nombre === 'string' ? input.nombre.trim() : ''
+  const t = [a, n].filter((x) => x !== '').join(' · ')
+  return t === '' ? undefined : largo(t) > 80 ? prefijo(t, 79) + '…' : t
 }
 
 /** El comando que corrió con secretos (`comando`), corto. */

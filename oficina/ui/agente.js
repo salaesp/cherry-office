@@ -1143,7 +1143,7 @@
       var ed = App.EditorAgente(datos, { editar: true });
       ed.el.classList.add('editor-angosto');   // la columna del costado es angosta: el retrato arriba, más chico
       var err = h('div.error-txt');
-      App.add(App.vaciar(cont), ed.el, seccionRespuestas(a), App.Secretaria ? App.Secretaria.seccion(a) : null, err);
+      App.add(App.vaciar(cont), ed.el, App.Hechos ? App.Hechos.seccionAgente(a) : null, seccionRespuestas(a), App.Secretaria ? App.Secretaria.seccion(a) : null, err);
       var guardar = h('button.btn.primario', {
         onclick: function () {
           var m = ed.validar(); if (m) { err.textContent = m; return; }
