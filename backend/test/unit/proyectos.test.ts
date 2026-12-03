@@ -69,7 +69,17 @@ describe('almacén y API', () => {
     expect(ch.obj.proyecto.estado).toBe('pausado')
     expect(ch.obj.proyecto.bitacora.map((e: any) => e.texto)).toEqual(expect.arrayContaining(['Objetivo: Vender por la web', 'Pasó a «pausado».']))
     expect((await llamar(b, 'POST', '/api/proyectos/tienda-online/hitos', { texto: 'Primer venta', fecha: '2027-01-15' })).obj.proyecto.hitos).toHaveLength(2)
-    expect((await llamar(b, 'PATCH', '/api/proyectos/tienda-online/hitos/0', { hecho: true })).obj.proyecto.hitos[0].hecho).toBe(true)
+    expect((await llamar(b, 'PATCH', '/api/proyectos/tienda-online/hitos/0', { hecho: true, esperado: 'Landing' })).obj.proyecto.hitos[0].hecho).toBe(true)
+    // agregar un hito con el mismo texto agrega otro, no pisa la fecha del que hay
+    const dup = await llamar(b, 'POST', '/api/proyectos/tienda-online/hitos', { texto: 'Landing', fecha: '' })
+    expect(dup.obj.proyecto.hitos.map((h: any) => h.fecha)).toEqual(['2026-12-20', '2027-01-15', ''])
+    // el hito se movió: se encuentra por el texto que vio la interfaz; si no está, 409
+    expect((await llamar(b, 'DELETE', '/api/proyectos/tienda-online/hitos/0', undefined, { esperado: 'Primer venta' })).obj.proyecto.hitos.map((h: any) => h.texto)).toEqual(['Landing', 'Landing'])
+    expect((await llamar(b, 'PATCH', '/api/proyectos/tienda-online/hitos/0', { hecho: false, esperado: 'Otra cosa' })).status).toBe(409)
+    await llamar(b, 'DELETE', '/api/proyectos/tienda-online/hitos/1')
+    // hitos que no son lista: 400; ref con formato equivocado: 400
+    expect((await llamar(b, 'POST', '/api/proyectos', { titulo: 'Raro', hitos: 'uno' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/proyectos/tienda-online/vinculos', { tipo: 'charla', ref: 'sinagente' })).status).toBe(400)
     expect((await llamar(b, 'POST', '/api/proyectos/tienda-online/bitacora', { texto: 'Hablé con el diseñador' })).obj.proyecto.bitacora.at(-1)).toMatchObject({ texto: 'Hablé con el diseñador', origen: 'Ana', cuando: diaLocal() })
     expect((await llamar(b, 'POST', '/api/proyectos/tienda-online/vinculos', { tipo: 'tarea', ref: 't-9', titulo: 'Precios' })).obj.proyecto.vinculos).toEqual([{ tipo: 'tarea', ref: 't-9', titulo: 'Precios' }])
     expect((await llamar(b, 'DELETE', '/api/proyectos/tienda-online/vinculos', undefined, { tipo: 'tarea', ref: 't-9' })).obj.proyecto.vinculos).toEqual([])
@@ -102,18 +112,26 @@ describe('herramientas MCP', () => {
 
     const hb = herramientas('betty')
     expect(texto(await hb.llamar('proyectos', {}))).toContain('tienda-online · Tienda online · abierto')
-    // betty no participa: nota sí, estado no
-    expect(texto(await hb.llamar('proyecto', { proyecto: 'tienda', nota: 'Vi una tienda de la competencia' }))).toContain('nota en la bitácora')
-    const r = await hb.llamar('proyecto', { proyecto: 'Tienda online', estado: 'pausado' })
+    // betty no participa: no escribe nada
+    const r = await hb.llamar('proyecto', { proyecto: 'Tienda online', nota: 'Vi una tienda de la competencia', estado: 'pausado' })
     expect(r!.esError).toBe(true)
-    expect(g.leer(carpeta, 'tienda-online')!.estado).toBe('abierto')
-    // sofia participa: estado e hito
+    expect(g.leer(carpeta, 'tienda-online')!).toMatchObject({ estado: 'abierto', bitacora: [expect.objectContaining({ texto: 'Se creó el proyecto.' })] })
+    // sofia participa: un nombre aproximado no escribe, pregunta
     const hs = herramientas('sofia')
+    const aprox = await hs.llamar('proyecto', { proyecto: 'tienda', nota: 'x' })
+    expect(aprox!.esError).toBe(true)
+    expect(texto(aprox)).toContain('¿Es «Tienda online» (tienda-online)?')
+    // terminar o descartar: nunca un agente
+    expect((await hs.llamar('proyecto', { proyecto: 'tienda-online', estado: 'terminado' }))!.esError).toBe(true)
+    await hs.llamar('proyecto', { proyecto: 'tienda-online', nota: 'Vi una tienda de la competencia' })
     expect(texto(await hs.llamar('proyecto', { proyecto: 'tienda-online', estado: 'esperando', hito: 'Landing', hito_fecha: '2026-12-20' }))).toContain('estado esperando, hito')
     await hs.llamar('proyecto', { proyecto: 'tienda-online', hito: 'landing', hito_hecho: true })
     const p = g.leer(carpeta, 'tienda-online')!
     expect(p).toMatchObject({ estado: 'esperando', hitos: [{ texto: 'Landing', fecha: '2026-12-20', hecho: true }] })
-    expect(p.bitacora.find((e) => e.texto === 'Vi una tienda de la competencia')!.origen).toBe('Betty')
+    expect(p.bitacora.find((e) => e.texto === 'Vi una tienda de la competencia')!.origen).toBe('Sofia')
+    // un hito con texto parecido es otro hito (no pisa el que hay)
+    await hs.llamar('proyecto', { proyecto: 'tienda-online', hito: 'Landing nueva' })
+    expect(g.leer(carpeta, 'tienda-online')!.hitos.map((h) => h.texto)).toEqual(['Landing', 'Landing nueva'])
     // un proyecto que no existe no se crea
     expect((await hs.llamar('proyecto', { proyecto: 'Otra cosa', nota: 'x' }))!.esError).toBe(true)
     expect(g.slugs(carpeta)).toEqual(['tienda-online'])

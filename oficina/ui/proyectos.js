@@ -22,6 +22,8 @@ App.Proyectos = (function () {
 
   var ESTADOS = { abierto: 'En curso', esperando: 'Esperando', pausado: 'En pausa', terminado: 'Terminado', descartado: 'Descartado' };
   var REVISION = { no: 'Sin revisión', semanal: 'Cada semana', quincenal: 'Cada 15 días', mensual: 'Cada mes' };
+  /* la revisión periódica llega con la etapa 4 (docs/plan-proyectos.md): hasta entonces el formulario no la ofrece */
+  var REVISION_ACTIVA = false;
   function enLista() { return App.modoDerecho && App.modoDerecho() === 'proyectos'; }
   function enProyecto() { return App.modoDerecho && App.modoDerecho() === 'proyecto'; }
   function quien(id) {
@@ -142,11 +144,7 @@ App.Proyectos = (function () {
     var items = extras.proyecto.map(function (f) { return f(p); }).filter(Boolean);
     if (items.length) items.push('-');
     items.push({ texto: 'Editar', icono: 'lapiz', accion: function () { editar(p); } });
-    var estados = ['abierto', 'esperando', 'pausado', 'terminado', 'descartado'].filter(function (e) { return e !== p.estado; });
-    estados.forEach(function (e) {
-      items.push({ texto: e === 'abierto' ? 'Volver a «En curso»' : 'Pasar a «' + ESTADOS[e] + '»', icono: e === 'terminado' ? 'ok' : e === 'pausado' ? 'parar' : 'flecha',
-        accion: function () { api().patch('/api/proyectos/' + encodeURIComponent(slug), { estado: e }).then(poner).catch(fallo); } });
-    });
+    items.push({ texto: 'Cambiar estado…', icono: 'flecha', accion: function () { cambiarEstado(p); } });
     items.push('-');
     items.push({ texto: 'Ver el archivo', icono: 'parte', accion: function () {
       api().get('/api/proyectos/' + encodeURIComponent(slug) + '/texto').then(function (r) {
@@ -163,6 +161,19 @@ App.Proyectos = (function () {
     } });
     return items;
   }
+
+  function cambiarEstado(p) {
+    var el = App.elegir({ forma: 'lista', valor: p.estado, etiqueta: 'Estado', opciones: ['abierto', 'esperando', 'pausado', 'terminado', 'descartado'].map(function (e) { return { valor: e, titulo: ESTADOS[e] }; }) });
+    var hj = App.hoja({ titulo: 'Estado de «' + p.titulo + '»', ancho: 420 });
+    var ok = h('button.btn.primario', { onclick: function () {
+      if (el.valor() === p.estado) { hj.cerrar(); return; }
+      ok.disabled = true;
+      api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: el.valor() }).then(function (r) { hj.cerrar(); datos = null; poner(r); }).catch(function (e) { ok.disabled = false; fallo(e); });
+    } }, 'Cambiar');
+    App.add(hj.cuerpo, el);
+    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
+  }
+  function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
   function pintarProyecto() {
     if (!enProyecto() || !actual) return;
@@ -196,7 +207,7 @@ App.Proyectos = (function () {
       return h('div.proy-bit', h('span.proy-bit-cuando', fechaCorta(e.cuando)), h('span.proy-bit-txt', e.origen ? h('b', e.origen + ': ') : null, e.texto));
     })));
     if (p.vinculos.length) App.add(cuerpo, plegable('vinculos', 'Vinculado', p.vinculos.length, App.caja(p.vinculos.map(filaVinculo))));
-    App.add(cuerpo, h('p.ayuda.proy-pie', REVISION[p.revision] + ' · se movió ' + (p.diasSinMovimiento === 0 ? 'hoy' : 'hace ' + App.plural(p.diasSinMovimiento, 'día', 'días'))));
+    App.add(cuerpo, h('p.ayuda.proy-pie', (REVISION_ACTIVA ? REVISION[p.revision] + ' · ' : '') + 'Se movió ' + (p.diasSinMovimiento === 0 ? 'hoy' : 'hace ' + App.plural(p.diasSinMovimiento, 'día', 'días'))));
     scroller.scrollTop = scroll;
   }
   function plegable(clave, titulo, cuenta, hijos) {
@@ -212,19 +223,19 @@ App.Proyectos = (function () {
   function filaHito(x, i) {
     var slug = actual.slug;
     var marcar = h('button.proy-check' + (x.hecho ? '.hecho' : ''), { type: 'button', title: x.hecho ? 'Marcar pendiente' : 'Marcar cumplido', 'aria-pressed': x.hecho ? 'true' : 'false',
-      onclick: function (ev) { ev.stopPropagation(); api().patch('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i, { hecho: !x.hecho }).then(poner).catch(fallo); } },
+      onclick: function (ev) { ev.stopPropagation(); api().patch('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i, { hecho: !x.hecho, esperado: x.texto }).then(poner).catch(fallo); } },
       x.hecho ? App.icono('ok') : null);
-    var vencido = !x.hecho && x.fecha && x.fecha < new Date().toISOString().slice(0, 10);
+    var vencido = !x.hecho && x.fecha && x.fecha < hoyLocal();
     return App.fila({ marca: marcar, titulo: x.texto, clase: 'proy-hito' + (x.hecho ? '.hecho' : ''),
       sub: x.fecha ? (vencido ? 'Venció ' : 'Para ') + fechaCorta(x.fecha) : null,
       mas: [
         { texto: 'Cambiar fecha', icono: 'calendario', accion: function () {
           App.preguntar('Fecha del hito', 'AAAA-MM-DD (vacío para sacarla)', x.fecha).then(function (f) {
             if (f === null && !x.fecha) return;
-            api().patch('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i, { fecha: f || '' }).then(poner).catch(fallo);
+            api().patch('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i, { fecha: f || '', esperado: x.texto }).then(poner).catch(fallo);
           });
         } },
-        { texto: 'Sacar hito', icono: 'papelera', peligro: true, accion: function () { api().del('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i).then(poner).catch(fallo); } }
+        { texto: 'Sacar hito', icono: 'papelera', peligro: true, accion: function () { api().del('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i + '?esperado=' + encodeURIComponent(x.texto)).then(poner).catch(fallo); } }
       ] });
   }
   var ICONO_VINCULO = { charla: 'charla', tarea: 'reloj', flujo: 'flujo', entrega: 'bandeja', tema: 'parte', reunion: 'reunion' };
@@ -300,14 +311,14 @@ App.Proyectos = (function () {
       ['Nombre', tit, { ancho: true }],
       ['Objetivo', obj, { ancho: true, opcional: true }],
       ['Responsable', resp, { ancho: true, ayuda: 'Quien lo lleva: anota los avances y lo revisa.' }],
-      ['Participan', part, { ancho: true, opcional: true }],
-      ['Revisión', rev, { ayuda: 'Cada cuánto el responsable mira cómo viene y te propone el próximo paso.' }]
-    ]));
+      ['Participan', part, { ancho: true, opcional: true }]
+    ].concat(REVISION_ACTIVA ? [['Revisión', rev, { ayuda: 'Cada cuánto el responsable mira cómo viene y te propone el próximo paso.' }]] : [])));
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
     setTimeout(function () { tit.focus(); }, 50);
     function guardar() {
       var t = tit.value.trim(); if (!t) { tit.focus(); return; }
-      var cuerpo = { titulo: t, objetivo: obj.value.trim(), responsable: resp.valor(), participan: part.valor().filter(function (x) { return x !== resp.valor(); }), revision: rev.valor() };
+      var cuerpo = { titulo: t, objetivo: obj.value.trim(), responsable: resp.valor(), participan: part.valor().filter(function (x) { return x !== resp.valor(); }) };
+      if (REVISION_ACTIVA) cuerpo.revision = rev.valor();
       if (!p && pre.hitos) cuerpo.hitos = pre.hitos;
       if (!p && pre.vinculos) cuerpo.vinculos = pre.vinculos;
       if (!p && pre.nota) cuerpo.nota = pre.nota;

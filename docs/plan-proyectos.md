@@ -112,3 +112,15 @@ repasar todo de nuevo.
 - ¿Alcanza con un responsable o hace falta un equipo con roles?
 - ¿Cada cuánto conviene la revisión periódica por defecto?
 - ¿Los temas en seguimiento de un agente pueden «subir» a proyecto?
+
+## Decisiones después de revisar la etapa 1
+
+- **Quién escribe directo:** un agente anota (nota, estado, hitos) solo en los proyectos que lleva o en los que participa. El resto se propone con una tarjeta (etapa 3). Ningún agente termina ni descarta un proyecto, ni cambia el objetivo: eso lo hacés vos.
+- **Nombres aproximados:** para escribir, el proyecto se nombra por su identificador o su título exacto. Si el nombre se parece a otro, el agente recibe «¿es X?» y no escribe. Un hito se actualiza solo si el texto es igual; si se parece, es otro hito.
+- **Hitos desde la interfaz:** «Agregar» siempre agrega. Para marcar, cambiar o sacar, la interfaz manda el texto que vio. Si el hito se movió, se busca por ese texto; si ya no está, avisa que cambió.
+- **Formato de los vínculos:** charla `sesión:agente`, tema `agente/slug`, entrega el número, y tarea, flujo y reunión su id. El servidor lo valida.
+- **Dónde vive el vínculo:** solo en el archivo del proyecto. Tareas y flujos no guardan nada; la etiqueta en Trabajo se calcula con `deVinculo`.
+- **Descartes:** van en hq.db, nunca en el archivo del proyecto: los candidatos descartados de la búsqueda (`proy_descartados`) y «No es de ahí» por charla y proyecto (etapa 3).
+- **Palabras:** al crear, si no vienen, salen del título y el objetivo. Las usan los avisos y el parecido.
+- **La revisión periódica** queda escondida en el formulario hasta la etapa 4. Cuando llegue, la tarea que la corre se guarda aparte de los vínculos `tarea`.
+- **En la charla,** cada proyecto ocupa una línea corta: identificador, título, próximo hito, y si está trabado.
