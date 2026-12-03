@@ -304,11 +304,12 @@
       var abierta = h('div.recordar-abierta',
         txt, verTodo,
         h('div.recordar-pie',
-          origen,
-          h('span.recordar-datos', x.creada ? App.hace(x.creada) : null, h('span.recordar-destino', (x.creada ? ' · ' : '') + destino)),
-          h('span.recordar-esp'),
-          h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
-          h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, 'Sumar')));
+          h('div.recordar-info',
+            origen,
+            h('span.recordar-datos', x.creada ? App.hace(x.creada) : null, h('span.recordar-destino', (x.creada ? ' · ' : '') + destino))),
+          h('div.recordar-botones',
+            h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
+            h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, 'Sumar'))));
       var el = h('div.recordar', abierta);
       function decidir(accion) {
         x._decidido = true;
