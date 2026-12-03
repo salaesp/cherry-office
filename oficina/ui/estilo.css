@@ -919,7 +919,7 @@ button.adjunto:hover { background: var(--panel-2); }
   .app.en-seccion:is([data-seccion="bandeja"], [data-seccion="archivos"], [data-seccion="trabajo"]) .derecho:not([data-modo="vacio"]) { width: min(var(--escritorio), calc(var(--panel-max) - 240px)); min-width: min(440px, var(--panel-max)); }
   .app.en-seccion[data-seccion] .derecho.abierto:is([data-modo="biblioteca"], [data-modo="conocimiento"], [data-modo="creador"], [data-modo="flujos-editor"], [data-modo="departamentos"], [data-modo="contratar"]) { width: min(max(640px, calc(var(--panel-max) - 400px)), var(--escritorio-ancho)); max-width: var(--panel-max); }
   /* la charla con su columna al costado: detalles (angosta) o ficha / lista completa (ancha) */
-  .app.en-seccion .derecho.con-relacionado { --det: 290px; display: grid; width: calc(var(--charla) + var(--det)); max-width: var(--panel-max); grid-template-columns: minmax(0, 1fr) var(--det); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .app.en-seccion .derecho.con-relacionado { --det: 290px; display: grid; width: calc(var(--charla) + var(--det)); max-width: var(--panel-max); grid-template-columns: minmax(0, 1fr) var(--det); grid-template-rows: auto minmax(0, 1fr) auto; }
   .app.en-seccion .derecho.con-relacionado[data-lado="ancho"] { --det: 400px; }
   .app.en-seccion .derecho.con-relacionado > :not(.relacionado) { grid-column: 1; }
   .app.en-seccion .derecho.con-relacionado .relacionado { display: flex; flex-direction: column; min-height: 0; grid-column: 2; grid-row: 1 / -1; border-left: 1px solid var(--linea); background: var(--panel-2); overflow: hidden; padding: 0; }
@@ -990,6 +990,13 @@ button.adjunto:hover { background: var(--panel-2); }
 .charla-menu .charla-tit-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .charla-menu svg { width: 14px; height: 14px; flex: none; color: var(--suave); }
 .charla-barra .charla-menu { margin-right: auto; }   /* lo demás (aviso, medidor, «⋯») va a la derecha, aunque falte alguno */
+/* compu: la charla abierta va en la cabecera, junto a «+» y «Detalles» (agente.js pintar) */
+.agente-cab .der-acciones .charla-menu { margin-left: 0; max-width: 220px; height: 30px; font-size: 13px; font-weight: 600; background: var(--relleno); }
+.agente-cab .der-acciones .charla-menu:hover, .agente-cab .der-acciones .charla-menu[aria-expanded="true"] { background: var(--relleno-hover); }
+.detalles-btn[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
+/* celular: la charla abierta es la bajada, bajo el nombre grande */
+.agente-cab .cab-sub .charla-menu { height: 24px; margin-left: -6px; padding: 0 6px; font-weight: 600; }
+.agente-cab .cab-sub-txt { display: inline-flex; align-items: center; min-width: 0; }
 .menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
 .menu-charlas .menu-item:first-child { font-weight: 600; }
 /* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
