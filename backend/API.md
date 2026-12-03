@@ -319,6 +319,7 @@ La sección «Memoria de la oficina» del `.md` de cada agente lleva la línea `
 | GET | `/api/agentes/:id/seguimiento?estado=` | | `{agente, carpeta, temas: [{slug, titulo, estado, fecha, proximo, personas, actualizado, diasSinMovimiento, trabado}], fichas: [{slug, nombre, tipo, datos, actualizado}]}`; `estado` por defecto `todos`; 404 si el agente no existe |
 | GET | `/api/agentes/:id/seguimiento/archivo?ruta=` | | `{ruta, texto}`; `ruta` = `temas/<slug>.md` o `fichas/<slug>.md` (400 si no; 404 si no existe) |
 | DELETE | `/api/agentes/:id/seguimiento/archivo?ruta=` | | `{ok}` |
+| GET | `/api/seguimiento` | | `{asuntos: [{agente, privado, slug, titulo, estado, fecha, proximo, personas, actualizado, diasSinMovimiento, trabado}]}`: los abiertos y esperando de todos los agentes y de la memoria privada de la secretaría (`privado: true`), lo trabado primero. Es para la persona (Proyectos › Asuntos); al parte (`bloqueos`, que leen el coordinador y el parte narrado) van solo los trabados de los agentes, en un renglón `{tipo: 'asuntos', titulo: 'N asuntos sin movimiento', motivo, texto, dias}` |
 
 La interfaz lo muestra en la pestaña «Notas» del agente («Lo que está siguiendo» y «Personas y cosas»): se ve cada archivo y se puede borrar.
 

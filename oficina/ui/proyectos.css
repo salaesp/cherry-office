@@ -41,3 +41,9 @@
 .pb-obj { margin: 0; line-height: 1.45; }
 .pb-fuentes { margin: 0; padding-left: 18px; font-size: var(--letra-bajada, 13px); color: var(--tenue); line-height: 1.5; }
 .pb-detalle .ayuda { margin: 0; }
+
+/* el selector Proyectos | Asuntos arriba de la lista */
+.proy-vista { margin-bottom: 14px; }
+.proy-vista > .seg { display: flex; width: 100%; }
+.proy-vista > .seg .seg-op { flex: 1 1 0; min-width: 0; justify-content: center; }
+.proy-vista + .ayuda { margin-top: 0; }

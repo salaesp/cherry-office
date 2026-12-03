@@ -18,6 +18,7 @@ import { OficinaStore, escribirAtomico, type AgenteDef, type Oficina } from './o
 import { Seguimiento as SeguimientoAgente } from './permisos.js'
 import { no404, no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { bloqueosExtra } from './parte.js'
 import {
   abiertos, actualizarFicha, actualizarTema, armarFicha, armarTema, clave, diasEntre, estados, fichaVacia, hechoValido, parsearFicha,
   parsearTema, temaVacio, tiposFicha, tituloValido, unaLinea, type Estado, type Ficha, type Tema, type TipoFicha,
@@ -413,6 +414,39 @@ function atender(s: Servicios, g: SeguimientoAgentes, method: string, p: string[
   }
 }
 
+// MARK: - todos los asuntos juntos
+
+/** Un asunto abierto de alguien de la oficina (para la vista «Asuntos» de Proyectos y los trabados del parte). */
+export type AsuntoDe = InfoTema & { agente: string; privado: boolean }
+type TemasSecretaria = { temas(carpeta: string, f?: { estado?: string }): InfoTema[] }
+
+/** Los asuntos abiertos y esperando de todos los agentes, lo trabado primero (y entre lo trabado, lo más quieto).
+ *  `conSecretaria`: suma los de la memoria PRIVADA de la secretaría. Solo para mostrárselos a la persona: nunca va a
+ *  algo que lean los agentes (el parte, el coordinador). */
+export function asuntosDeTodos(s: Servicios, g: SeguimientoAgentes, carpeta: string, oficina: Oficina, conSecretaria: boolean, hoy = new Date()): AsuntoDe[] {
+  const out: AsuntoDe[] = []
+  for (const a of oficina.agentes) for (const t of g.temas(carpeta, a.id, 'abiertos', hoy)) out.push({ ...t, agente: a.id, privado: false })
+  const sec = typeof oficina.secretaria?.agente === 'string' ? oficina.secretaria.agente : ''
+  const mem = s.huecos.secretariaMemoria as TemasSecretaria | undefined
+  if (conSecretaria && sec && mem && oficina.agentes.some((a) => a.id === sec)) {
+    for (const t of mem.temas(carpeta)) if (abiertos.includes(t.estado)) out.push({ ...t, agente: sec, privado: true })
+  }
+  return out.sort((a, b) => Number(b.trabado) - Number(a.trabado) || (a.trabado ? b.diasSinMovimiento - a.diasSinMovimiento : b.actualizado.localeCompare(a.actualizado)) || a.titulo.localeCompare(b.titulo))
+}
+
+/** Los asuntos trabados de los agentes, en UN renglón del parte (Hoy): «N asuntos sin movimiento» y los primeros títulos.
+ *  Sin los de la secretaría: son privados y los trabados de ella ya van en su reporte («Seguimiento»). */
+export function bloqueosAsuntos(s: Servicios, g: SeguimientoAgentes, carpeta: string, oficina: Oficina, hoy = new Date()): Obj[] {
+  const tr = asuntosDeTodos(s, g, carpeta, oficina, false, hoy).filter((t) => t.trabado)
+  if (!tr.length) return []
+  const nombre = (id: string) => oficina.agentes.find((a) => a.id === id)?.nombre ?? id
+  const n = tr.length
+  const titulo = n === 1 ? `1 asunto sin movimiento` : `${n} asuntos sin movimiento`
+  const motivo = tr.slice(0, 2).map((t) => prefijo(t.titulo, 50)).join(' · ') + (n > 2 ? ` y ${n - 2} más` : '')
+  const texto = `Asuntos en seguimiento trabados: ${tr.slice(0, 5).map((t) => `«${prefijo(t.titulo, 60)}» (${nombre(t.agente)}, sin movimiento hace ${t.diasSinMovimiento} días)`).join('; ')}${n > 5 ? ` y ${n - 5} más` : ''}.`
+  return [{ tipo: 'asuntos', texto, titulo, motivo, ref: '', dias: Math.max(...tr.map((t) => t.diasSinMovimiento)) }]
+}
+
 // MARK: - instalación
 
 export function instalar(s: Servicios) {
@@ -420,6 +454,14 @@ export function instalar(s: Servicios) {
   s.huecos.seguimiento = g
   mcpDe(s)?.registrarHerramientas(herramientasSeguimiento)
   s.router.nucleo.push(async ({ method, partes, query }) => atender(s, g, method, partes, query))
+  // GET /api/seguimiento: todos los asuntos abiertos (con los de la secretaría: es para la persona)
+  s.router.nucleo.push(async ({ method, partes }) => {
+    if (partes[1] !== 'seguimiento' || partes.length !== 2) return null
+    if (method !== 'GET') return no405
+    const a = s.oficinas.requerirActiva()
+    return [200, { asuntos: asuntosDeTodos(s, g, a.carpeta, a.oficina, true) }]
+  })
+  bloqueosExtra.push((_s, act, ahora) => _s === s ? bloqueosAsuntos(s, g, act.carpeta, act.oficina, ahora) : [])
 }
 
 registrarModulo('seguimiento', 67, instalar)

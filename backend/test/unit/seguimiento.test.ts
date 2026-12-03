@@ -8,7 +8,8 @@ import { mcpDe } from '../../src/consultas.js'
 import { diaLocal } from '../../src/memoria-estructura.js'
 import { HerramientasMCPAgente, Seguimiento } from '../../src/permisos.js'
 import { actualizarMemoria, lineaSeguimiento, seccionMemoria } from '../../src/plantillas.js'
-import { ErrorSeguimiento, LimitesSeguimiento, seguimientoDe } from '../../src/seguimiento.js'
+import { ErrorSeguimiento, LimitesSeguimiento, asuntosDeTodos, bloqueosAsuntos, seguimientoDe } from '../../src/seguimiento.js'
+import { memoriaSecretariaDe } from '../../src/secretaria-memoria.js'
 import { Sandbox, U } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -97,6 +98,46 @@ describe('almacén', () => {
     expect(() => g.guardarTema(carpeta, 'marce', { tema: 'Uno nuevo del todo', nota: 'x' })).toThrow(/Ya tenés 100 temas/)
     // en otro agente no cuenta
     expect(g.guardarTema(carpeta, 'sofia', { tema: 'Uno nuevo del todo', nota: 'x' }).nuevo).toBe(true)
+  })
+})
+
+describe('todos los asuntos juntos', () => {
+  test('/api/seguimiento junta los abiertos de todos (con los de la secretaría), lo trabado primero', async () => {
+    const { b, carpeta, g } = await preparar()
+    await llamar(b, 'PUT', '/api/secretaria', { agente: 'sofia' })
+    g.guardarTema(carpeta, 'marce', { tema: 'Al día', nota: 'hoy' })
+    g.guardarTema(carpeta, 'marce', { tema: 'Quieto', nota: 'arranqué', hoy: haceDias(9) })
+    g.guardarTema(carpeta, 'marce', { tema: 'Terminado', estado: 'resuelto' })
+    memoriaSecretariaDe(b.servicios)!.guardarTema(carpeta, { tema: 'Turno dentista', nota: 'pidió turno', origen: 'Calendario' })
+    const r = await llamar(b, 'GET', '/api/seguimiento')
+    expect(r.status).toBe(200)
+    const as = r.obj.asuntos as any[]
+    expect(as).toHaveLength(3)
+    expect(as.map((t) => t.titulo).sort()).toEqual(['Al día', 'Quieto', 'Turno dentista'])
+    expect(as[0]).toMatchObject({ titulo: 'Quieto', agente: 'marce', trabado: true, privado: false })
+    expect(as.find((t) => t.titulo === 'Turno dentista')).toMatchObject({ agente: 'sofia', privado: true })
+    expect(as.some((t) => t.titulo === 'Terminado')).toBe(false)
+    expect((await llamar(b, 'POST', '/api/seguimiento', {})).status).toBe(405)
+  })
+
+  test('en el parte: un solo renglón con los trabados de los agentes, nunca los de la secretaría', async () => {
+    const { b, carpeta, g } = await preparar()
+    await llamar(b, 'PUT', '/api/secretaria', { agente: 'sofia' })
+    const act = b.servicios.oficinas.requerirActiva()
+    expect(bloqueosAsuntos(b.servicios, g, carpeta, act.oficina)).toEqual([])
+    memoriaSecretariaDe(b.servicios)!.guardarTema(carpeta, { tema: 'Privado y quieto', nota: 'x', origen: 'WhatsApp · Mamá', hoy: haceDias(20) })
+    expect(bloqueosAsuntos(b.servicios, g, carpeta, act.oficina)).toEqual([])
+    g.guardarTema(carpeta, 'marce', { tema: 'Uno', nota: 'x', hoy: haceDias(7) })
+    g.guardarTema(carpeta, 'marce', { tema: 'Dos', nota: 'x', hoy: haceDias(12) })
+    g.guardarTema(carpeta, 'marce', { tema: 'Tres', fecha: '2020-01-01' })
+    const [r] = bloqueosAsuntos(b.servicios, g, carpeta, act.oficina)
+    expect(r).toMatchObject({ tipo: 'asuntos', titulo: '3 asuntos sin movimiento', dias: 12 })
+    expect(String(r!.motivo)).toMatch(/ y 1 más$/)
+    expect(String(r!.texto)).not.toContain('Privado')
+    const parte = await llamar(b, 'GET', '/api/parte')
+    expect(JSON.stringify(parte.obj.bloqueos)).toContain('3 asuntos sin movimiento')
+    expect(JSON.stringify(parte.obj)).not.toContain('Privado y quieto')
+    expect(asuntosDeTodos(b.servicios, g, carpeta, act.oficina, true).some((t) => t.titulo === 'Privado y quieto')).toBe(true)
   })
 })
 
