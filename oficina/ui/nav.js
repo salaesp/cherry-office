@@ -793,6 +793,7 @@ App.Nav = (function () {
      archivos y asuntos en seguimiento: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna
      (App.Agente.verLado), así la columna mide lo mismo con 3 cosas o con 300. --- */
   var MAX_LADO = 3;
+  var ladoCache = {};   // agente -> { tareas|archivos|seguimiento: { lista, js } }: lo último que se trajo para Detalles
   function charlasDe(id) { return (sesiones || []).filter(function (s) { return s.agente === id; }); }
   /* el histórico con alguien: sus charlas con vos y las conversaciones de sus tareas y flujos, la más reciente primero */
   function historialDe(id) {
@@ -855,15 +856,34 @@ App.Nav = (function () {
       caja.appendChild(secT);
     }
 
+    /* tareas, archivos y en seguimiento: lo último que se trajo de cada agente se pinta al instante (al abrir otra charla
+       la columna se rearma entera y no tiene que volver a «cargando»); igual se pide de nuevo, y la sección se repinta
+       solo si algo cambió */
+    var guardado = ladoCache[id] || (ladoCache[id] = {});
+    function alDia(clave, cont, traer, pintar) {
+      var previo = guardado[clave];
+      if (previo) pintar(previo.lista); else cont.appendChild(App.cargando());
+      traer().then(function (lista) {
+        var js = JSON.stringify(lista);
+        if (previo && previo.js === js) return;
+        guardado[clave] = { lista: lista, js: js };
+        if (cont.isConnected || !previo) pintar(lista);
+      }).catch(function () { if (!previo) App.vaciar(cont); });
+    }
+
     /* tareas programadas */
-    var tareas = h('div', App.cargando()), tareasVer = h('div.lat-vers');
+    var tareas = h('div'), tareasVer = h('div.lat-vers');
     var secTa = seccion_('Tareas', cuenta(), botonMas('Nueva tarea', 'Nueva tarea para ' + a.nombre, function () { App.Agente.nuevaTarea(id, {}); }), tareas, tareasVer);
     mostrar(secTa, false);
     caja.appendChild(secTa);
-    api().get('/api/tareas').then(function (r) {
-      App.vaciar(tareas);
-      var ts = (r.tareas || []).filter(function (t) { return t.agente === id; });
-      ts.sort(function (x, y) { return (y.activa !== false) - (x.activa !== false); });
+    alDia('tareas', tareas, function () {
+      return api().get('/api/tareas').then(function (r) {
+        var ts = (r.tareas || []).filter(function (t) { return t.agente === id; });
+        ts.sort(function (x, y) { return (y.activa !== false) - (x.activa !== false); });
+        return ts;
+      });
+    }, function (ts) {
+      App.vaciar(tareas); App.vaciar(tareasVer);
       contar(secTa, ts.length);
       mostrar(secTa, ts.length > 0);
       if (!ts.length) return;
@@ -873,16 +893,17 @@ App.Nav = (function () {
           alTocar: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else App.Agente.verTarea(t.id); } });
       })));
       var v = verTodas('tareas', ts.length); if (v) tareasVer.appendChild(v);
-    }).catch(function () { App.vaciar(tareas); });
+    });
 
     /* archivos que guardó */
-    var archivos = h('div', App.cargando()), archivosVer = h('div.lat-vers');
+    var archivos = h('div'), archivosVer = h('div.lat-vers');
     var secAr = seccion_('Archivos', cuenta(), null, archivos, archivosVer);
     mostrar(secAr, false);
     caja.appendChild(secAr);
-    api().get('/api/biblioteca/entregables', { agente: id }).then(function (r) {
-      App.vaciar(archivos);
-      var es = r.entregables || [];
+    alDia('archivos', archivos, function () {
+      return api().get('/api/biblioteca/entregables', { agente: id }).then(function (r) { return r.entregables || []; });
+    }, function (es) {
+      App.vaciar(archivos); App.vaciar(archivosVer);
       contar(secAr, es.length);
       mostrar(secAr, es.length > 0);
       if (!es.length) return;
@@ -891,21 +912,21 @@ App.Nav = (function () {
           alTocar: function () { api().get('/api/biblioteca/entregable', { agente: id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
       })));
       var v = verTodas('archivos', es.length, 'Ver todos'); if (v) archivosVer.appendChild(v);
-    }).catch(function () { App.vaciar(archivos); });
+    });
 
     /* en seguimiento: sus asuntos abiertos, lo trabado primero (memoria-agente.js); «Ver todo» abre su Memoria */
-    var seg = h('div', App.cargando()), segVer = h('div.lat-vers');
+    var seg = h('div'), segVer = h('div.lat-vers');
     var secSeg = seccion_('En seguimiento', cuenta(), null, seg, segVer);
     mostrar(secSeg, false);
     caja.appendChild(secSeg);
-    if (App.MemoriaAgente) App.MemoriaAgente.abiertos(a).then(function (ts) {
-      App.vaciar(seg);
+    if (App.MemoriaAgente) alDia('seguimiento', seg, function () { return App.MemoriaAgente.abiertos(a); }, function (ts) {
+      App.vaciar(seg); App.vaciar(segVer);
       contar(secSeg, ts.length);
       mostrar(secSeg, ts.length > 0);
       if (!ts.length) return;
       seg.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) { return App.MemoriaAgente.filaAsunto(a, t, { cmp: true }); })));
       var v = verTodas('notas', ts.length, 'Ver todo'); if (v) segVer.appendChild(v);
-    }).catch(function () { App.vaciar(seg); });
+    });
     /* al pie, su ficha (perfil, apariencia, permisos y habilidades) */
     caja.appendChild(h('div.lat-ficha', h('button.btn.fantasma.chico', { type: 'button', onclick: function () { App.Agente.verLado('perfil'); } },
       App.icono('lapiz'), 'Ver la ficha de ' + a.nombre)));
