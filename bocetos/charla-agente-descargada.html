@@ -1,0 +1,373 @@
+<title>Charla con un agente, más liviana</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Boceto: la charla con un agente (Equipo › Ana), con menos cosas a la vez. Hoy y tres maneras de llegar a sus otras
+   charlas, tareas, archivos, notas y ficha sin tenerlo todo abierto. Compu y celular. Mismos colores que la app
+   (oficina/ui/estilo.css). */
+:root {
+  --fondo: #f2f0ec; --panel: #ffffff; --panel-2: #f8f7f4; --linea: #e4e1db; --linea-fuerte: #d3cfc7;
+  --texto: #1d1d1f; --suave: #6d6962; --tenue: #9a958d; --acento: #1d1d1f; --sobre-acento: #ffffff;
+  --relleno: rgba(118,112,102,.12); --marca: #c2410c; --nuevo: #2d7f86; --nuevo-suave: #e3f1f2; --aviso: #a46a12;
+  --sombra: 0 1px 2px rgba(20,18,15,.06), 0 8px 24px rgba(20,18,15,.08);
+  --f: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(235,235,245,.10); --marca: #fb8a50; --nuevo: #6cc3ca; --nuevo-suave: #1c3133; --aviso: #e0a84a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a;
+  --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+  --relleno: rgba(235,235,245,.10); --marca: #fb8a50; --nuevo: #6cc3ca; --nuevo-suave: #1c3133; --aviso: #e0a84a;
+  --sombra: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--fondo); color: var(--texto); font: 14px/1.5 var(--f); -webkit-font-smoothing: antialiased; margin: 0; }
+.pagina { max-width: 1320px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 60px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 24px; margin: 0; } h2 { font-size: 18px; margin: 0; } p { margin: 0; }
+.intro { color: var(--suave); max-width: 72ch; }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; }
+.barra button { font: inherit; font-size: 13px; height: 32px; padding: 0 13px; border-radius: 16px; border: 1px solid var(--linea-fuerte); background: var(--panel); color: var(--texto); cursor: pointer; }
+.barra button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.alt { display: none; flex-direction: column; gap: 10px; margin-top: 8px; }
+.alt.ver { display: flex; }
+.que { color: var(--suave); max-width: 84ch; font-size: 13.5px; }
+.rueda { overflow-x: auto; padding-bottom: 8px; }
+.par { display: flex; gap: 24px; align-items: flex-start; width: max-content; }
+.cambios { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; max-width: 1100px; }
+.cambios li { font-size: 13.5px; color: var(--suave); border-top: 1px solid var(--linea-fuerte); padding-top: 10px; }
+.cambios b { display: block; color: var(--texto); font-size: 14px; }
+.pie { color: var(--suave); font-size: 13px; margin-top: 18px; }
+
+/* ---------- piezas de la app ---------- */
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.compu { width: 900px; height: 540px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.barra-v { flex: none; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; background: var(--panel-2); border-bottom: 1px solid var(--linea); font-size: 13px; color: var(--suave); }
+.barra-v .rojo { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.barra-v b { color: var(--texto); font-weight: 600; }
+.cuerpo { flex: 1; display: flex; min-height: 0; }
+.charla { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cab { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--linea); }
+.cab .nom { flex: 1; min-width: 0; line-height: 1.25; }
+.cab .nom b { display: block; font-size: 17px; }
+.cab .nom span { display: block; font-size: 13px; color: var(--suave); }
+.cara { width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(135deg, #e9c46a, #c08a3e); flex: none; position: relative; }
+.cara::after { content: ''; position: absolute; left: 30%; top: 30%; width: 40%; height: 46%; border-radius: 3px; background: #6b4a33; }
+.cara.chica { width: 26px; height: 26px; border-radius: 7px; }
+.cara.grande { width: 64px; height: 64px; border-radius: 14px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; border: 0; background: var(--relleno); color: var(--texto); font: inherit; font-size: 13px; white-space: nowrap; }
+.btn.fantasma { background: none; }
+.btn.icono { width: 30px; padding: 0; justify-content: center; }
+.btn.sel { background: var(--acento); color: var(--sobre-acento); }
+.selector { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 8px; background: var(--relleno); }
+.msgs { flex: 1; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.msg { max-width: 72%; padding: 9px 13px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--linea); font-size: 13.5px; }
+.msg.yo { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.redactar { margin: 0 16px 14px; border: 1px solid var(--linea-fuerte); border-radius: 18px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; color: var(--tenue); font-size: 13.5px; }
+.redactar span { flex: 1; }
+.redactar span.btn { flex: none; }
+.lado { flex: 0 0 280px; border-left: 1px solid var(--linea); background: var(--panel-2); padding: 16px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; font-size: 13px; }
+.lado h3 { font-size: 15px; margin: 0; }
+.grupo-t { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--suave); }
+.grupo-t.mayus { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; color: var(--tenue); }
+.vacio-t { color: var(--tenue); }
+.fila { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--panel); border: 1px solid var(--linea); }
+.fila div { flex: 1; min-width: 0; line-height: 1.25; }
+.fila b { display: block; font-weight: 500; font-size: 13px; }
+.fila span { font-size: 12px; color: var(--suave); }
+.cnt { font-size: 12px; color: var(--tenue); font-weight: 500; }
+.tabs { display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid var(--linea); }
+.tab { padding: 10px 10px 9px; font-size: 13px; color: var(--suave); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.sel { color: var(--texto); font-weight: 600; border-bottom-color: var(--texto); }
+.tab .cnt { margin-left: 4px; }
+.marca { outline: 2px dashed var(--marca); outline-offset: 3px; border-radius: 8px; }
+.nota { position: absolute; background: var(--marca); color: #fff; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 10px; white-space: nowrap; z-index: 3; }
+.menu { position: absolute; z-index: 4; width: 240px; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; box-shadow: var(--sombra); padding: 6px; font-size: 13px; }
+.menu .mt { font-size: 12px; font-weight: 600; color: var(--suave); padding: 6px 10px 2px; }
+.menu .mi { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; }
+.menu .mi.act { background: var(--relleno); }
+.menu .mi small { margin-left: auto; color: var(--tenue); }
+.menu .sep { height: 1px; background: var(--linea); margin: 4px 6px; }
+.chip-nuevo { color: var(--nuevo); background: var(--nuevo-suave); font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
+.vacio-c { margin: auto; text-align: center; color: var(--suave); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
+.vacio-c b { color: var(--texto); font-size: 15px; }
+.sug { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+
+/* celular */
+.cel { width: 340px; height: 680px; background: var(--panel); border: 1px solid var(--linea); border-radius: 34px; box-shadow: var(--sombra); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.cel .estado { height: 30px; flex: none; }
+.cel .top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; height: 40px; color: var(--suave); font-size: 16px; }
+.cel .top .vol { display: flex; align-items: center; gap: 2px; }
+.cel .tit { padding: 0 16px 10px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--linea); }
+.cel .tit b { font-size: 22px; display: block; line-height: 1.15; }
+.cel .tit span { display: block; font-size: 13px; color: var(--suave); }
+.cel .apretada { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px; border-bottom: 1px solid var(--linea); }
+.cel .apretada .n { flex: 1; min-width: 0; line-height: 1.2; }
+.cel .apretada b { font-size: 16px; display: block; }
+.cel .apretada span { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.cel .msgs { padding: 14px; }
+.cel .msg { max-width: 82%; }
+.cel .redactar { margin: 0 10px 12px; }
+.hoja { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--linea); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20,18,15,.12); padding: 8px 12px 18px; z-index: 4; }
+.hoja .asa { width: 36px; height: 5px; border-radius: 3px; background: var(--linea-fuerte); margin: 0 auto 10px; }
+.hoja .fila { margin-bottom: 6px; }
+.velo { position: absolute; inset: 0; background: rgba(20,18,15,.28); z-index: 3; }
+</style>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="abajo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="puntos" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="lado" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM15 5v14"/></symbol>
+  <symbol id="charla" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="reloj" viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></symbol>
+  <symbol id="carpeta" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="nota" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h5"/></symbol>
+  <symbol id="ficha" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="flecha" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
+
+<div class="pagina">
+  <h1>La charla con un agente, más liviana</h1>
+  <p class="intro">Hoy la pantalla abre con todo a la vista: la cabecera, el selector de charla, la cara repetida y una columna «Detalles» con cuatro bloques, aunque estén vacíos. Las tres propuestas dejan la charla sola y cambian el camino para llegar a lo demás. En todas, «Nueva charla» aparece una sola vez y lo vacío no se muestra.</p>
+  <div class="barra" role="group" aria-label="Elegir propuesta">
+    <button aria-pressed="true" data-ver="hoy">Hoy</button>
+    <button aria-pressed="false" data-ver="a">A · Detalles a pedido</button>
+    <button aria-pressed="false" data-ver="b">B · Pestañas arriba</button>
+    <button aria-pressed="false" data-ver="c">C · Todo en el nombre</button>
+  </div>
+
+  <!-- ================= HOY ================= -->
+  <section class="alt ver" id="hoy">
+    <h2>Hoy</h2>
+    <p class="que">Lo marcado se repite: «Nueva charla» tres veces, la cara de Ana dos veces, y cuatro bloques vacíos en la columna. En el celular, volver, cara, nombre, selector, rol y «⋯» entran apretados en dos renglones.</p>
+    <div class="rueda"><div class="par">
+      <div class="compu">
+        <div class="barra-v"><span class="rojo"></span>Equipo › <b>Ana</b></div>
+        <div class="cuerpo">
+          <div class="charla">
+            <div class="cab" style="flex-wrap:wrap">
+              <span class="cara marca"></span>
+              <div class="nom"><b>Ana</b><span>Redactora · Comunicación</span></div>
+              <button class="btn icono fantasma"><svg class="i"><use href="#puntos"/></svg></button>
+              <div style="flex-basis:100%"><span class="selector marca">Nueva charla <svg class="i"><use href="#abajo"/></svg></span></div>
+            </div>
+            <div class="vacio-c"><span class="cara grande marca"></span><b>Ana</b>Redactora</div>
+            <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><span class="btn">Equilibrado</span><svg class="i"><use href="#mic"/></svg></div>
+          </div>
+          <div class="lado">
+            <h3>Detalles</h3>
+            <div class="grupo-t mayus">Charlas 0 <span class="btn marca" style="text-transform:none;letter-spacing:0;font-size:12px"><svg class="i"><use href="#mas"/></svg>Nueva charla</span></div>
+            <div class="fila marca"><div><b>Nueva charla</b><span>ahora</span></div></div>
+            <div class="grupo-t mayus marca">Tareas 0</div><div class="vacio-t">Sin tareas programadas.</div>
+            <div class="grupo-t mayus marca">Archivos 0</div><div class="vacio-t">Lo que Ana guarde aparece acá.</div>
+            <div class="grupo-t mayus marca">Notas 0</div><div class="vacio-t">Todavía no anotó nada.</div>
+          </div>
+        </div>
+      </div>
+      <div class="cel">
+        <div class="estado"></div>
+        <div class="apretada marca">
+          <svg class="i" style="color:var(--suave)"><use href="#atras"/></svg><span class="cara chica"></span>
+          <div class="n"><b>Ana</b><span>Nueva charla ⌄ · Redactora</span></div>
+          <button class="btn icono"><svg class="i"><use href="#puntos"/></svg></button>
+        </div>
+        <div class="msgs"></div>
+        <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><svg class="i"><use href="#mic"/></svg></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- ================= A ================= -->
+  <section class="alt" id="a">
+    <h2>A · Detalles a pedido</h2>
+    <p class="que">La charla ocupa todo el ancho. Un solo botón a la derecha de la cabecera abre la columna de detalles, y la app se acuerda si la dejaste abierta. Arriba de esa columna van las charlas, y debajo solo los grupos que tienen algo. Si Ana tiene una tarea esperándote, el botón lleva un punto. Es lo más parecido a hoy: casi todo lo que ya existe se reusa.</p>
+    <div class="rueda"><div class="par">
+      <div class="compu">
+        <div class="barra-v"><span class="rojo"></span>Equipo › <b>Ana</b></div>
+        <div class="cuerpo">
+          <div class="charla">
+            <div class="cab">
+              <span class="cara"></span>
+              <div class="nom"><b>Ana</b><span>Redactora · Comunicación</span></div>
+              <span class="selector">Pauta de la semana <svg class="i"><use href="#abajo"/></svg></span>
+              <button class="btn icono" title="Nueva charla"><svg class="i"><use href="#mas"/></svg></button>
+              <button class="btn" style="position:relative"><svg class="i"><use href="#lado"/></svg>Detalles<span style="position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--aviso)"></span></button>
+              <button class="btn icono fantasma"><svg class="i"><use href="#puntos"/></svg></button>
+            </div>
+            <div class="msgs">
+              <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+              <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49». ¿Querés que agende los posteos?</div>
+            </div>
+            <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><span class="btn">Equilibrado</span><svg class="i"><use href="#mic"/></svg></div>
+          </div>
+        </div>
+        <span class="nota" style="right:120px;top:94px">abre / cierra la columna</span>
+      </div>
+      <div class="compu" style="width:900px">
+        <div class="barra-v"><span class="rojo"></span>Equipo › <b>Ana</b> <span style="margin-left:auto;font-size:12px">con la columna abierta</span></div>
+        <div class="cuerpo">
+          <div class="charla">
+            <div class="cab">
+              <span class="cara"></span>
+              <div class="nom"><b>Ana</b><span>Redactora · Comunicación</span></div>
+              <button class="btn sel"><svg class="i"><use href="#lado"/></svg>Detalles</button>
+            </div>
+            <div class="msgs">
+              <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+              <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49».</div>
+            </div>
+            <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><svg class="i"><use href="#mic"/></svg></div>
+          </div>
+          <div class="lado">
+            <div class="grupo-t">Charlas <span class="btn"><svg class="i"><use href="#mas"/></svg>Nueva</span></div>
+            <div class="fila" style="background:var(--relleno)"><div><b>Pauta de la semana</b><span>hace 5 min</span></div></div>
+            <div class="fila"><div><b>Ideas para el newsletter</b><span>ayer</span></div></div>
+            <div class="grupo-t">Tareas <span class="cnt">1</span></div>
+            <div class="fila"><svg class="i"><use href="#reloj"/></svg><div><b>Resumen de redes</b><span>cada lunes 9:00</span></div></div>
+            <div class="grupo-t">Archivos <span class="cnt">1</span></div>
+            <div class="fila"><svg class="i"><use href="#carpeta"/></svg><div><b>Pauta semana 49.md</b><span>hoy</span></div></div>
+            <div style="margin-top:auto"><span class="btn fantasma"><svg class="i"><use href="#ficha"/></svg>Ver ficha de Ana</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cel">
+        <div class="estado"></div>
+        <div class="top"><span class="vol"><svg class="i"><use href="#atras"/></svg>Equipo</span><span style="display:flex;gap:6px"><button class="btn icono"><svg class="i"><use href="#lado"/></svg></button><button class="btn icono"><svg class="i"><use href="#puntos"/></svg></button></span></div>
+        <div class="tit"><span class="cara"></span><div><b>Ana</b><span>Pauta de la semana ⌄</span></div></div>
+        <div class="msgs">
+          <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+          <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49».</div>
+        </div>
+        <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><svg class="i"><use href="#mic"/></svg></div>
+      </div>
+    </div></div>
+    <ul class="cambios">
+      <li><b>Una sola «Nueva charla»</b>El «+» junto al nombre de la charla. En la columna, «Nueva» queda junto a la lista de charlas (la misma acción).</li>
+      <li><b>Sin bloques vacíos</b>Tareas, Archivos y Notas aparecen solo cuando hay algo. Sin nada, la columna muestra solo las charlas.</li>
+      <li><b>Celular</b>«‹ Equipo» en su renglón y el nombre grande abajo. El botón de la columna abre una hoja desde abajo.</li>
+    </ul>
+  </section>
+
+  <!-- ================= B ================= -->
+  <section class="alt" id="b">
+    <h2>B · Pestañas arriba</h2>
+    <p class="que">No hay columna al costado. Debajo del nombre van unas pestañas: Charla · Tareas · Archivos · Notas · Ficha, con el número solo cuando hay algo. Cada pestaña usa el ancho entero de la ventana. Las otras charlas se eligen desde el nombre de la charla. Es lo que más se parece al celular y lo más limpio, pero no se ve un archivo mientras charlás (hoy sí, al costado).</p>
+    <div class="rueda"><div class="par">
+      <div class="compu">
+        <div class="barra-v"><span class="rojo"></span>Equipo › <b>Ana</b></div>
+        <div class="cuerpo">
+          <div class="charla">
+            <div class="cab" style="border-bottom:0;padding-bottom:6px">
+              <span class="cara"></span>
+              <div class="nom"><b>Ana</b><span>Redactora · Comunicación</span></div>
+              <button class="btn icono fantasma"><svg class="i"><use href="#puntos"/></svg></button>
+            </div>
+            <div class="tabs">
+              <span class="tab sel">Charla</span><span class="tab">Tareas<span class="cnt">1</span></span><span class="tab">Archivos<span class="cnt">1</span></span><span class="tab">Notas</span><span class="tab">Ficha</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;padding:10px 18px 0">
+              <span class="selector">Pauta de la semana <svg class="i"><use href="#abajo"/></svg></span>
+              <button class="btn icono" title="Nueva charla"><svg class="i"><use href="#mas"/></svg></button>
+            </div>
+            <div class="msgs">
+              <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+              <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49». ¿Querés que agende los posteos?</div>
+            </div>
+            <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><span class="btn">Equilibrado</span><svg class="i"><use href="#mic"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="cel">
+        <div class="estado"></div>
+        <div class="top"><span class="vol"><svg class="i"><use href="#atras"/></svg>Equipo</span><button class="btn icono"><svg class="i"><use href="#puntos"/></svg></button></div>
+        <div class="tit" style="border-bottom:0"><span class="cara"></span><div><b>Ana</b><span>Redactora</span></div></div>
+        <div class="tabs" style="padding:0 10px;overflow:hidden"><span class="tab sel">Charla</span><span class="tab">Tareas<span class="cnt">1</span></span><span class="tab">Archivos<span class="cnt">1</span></span><span class="tab">Ficha</span></div>
+        <div class="msgs">
+          <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+          <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49».</div>
+        </div>
+        <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><svg class="i"><use href="#mic"/></svg></div>
+      </div>
+    </div></div>
+    <ul class="cambios">
+      <li><b>Todo a un toque</b>Cada cosa tiene su pestaña con su nombre; no hay que adivinar dónde está.</li>
+      <li><b>La ficha deja de ser una columna</b>Hoy la ficha ensancha la ventana. Como pestaña, usa el mismo ancho que todo lo demás.</li>
+      <li><b>Lo que se pierde</b>Ver un archivo al lado de la charla. Se podría mantener abriéndolo como hoy, con «Ver al costado».</li>
+    </ul>
+  </section>
+
+  <!-- ================= C ================= -->
+  <section class="alt" id="c">
+    <h2>C · Todo en el nombre</h2>
+    <p class="que">La más descargada: la cabecera es la cara y el nombre de la charla, nada más. Tocar el nombre de Ana abre un menú con sus charlas (y «Nueva charla» arriba), y debajo Tareas, Archivos, Notas y Ficha, con su número. Lo demás se abre como hoja encima de la charla y se cierra para volver. En el celular es la misma idea, con una hoja que sube desde abajo. Es la más limpia, pero lo de cada agente queda a un toque más y se descubre menos.</p>
+    <div class="rueda"><div class="par">
+      <div class="compu">
+        <div class="barra-v"><span class="rojo"></span>Equipo › <b>Ana</b></div>
+        <div class="cuerpo">
+          <div class="charla">
+            <div class="cab">
+              <span class="cara"></span>
+              <div class="nom"><b style="display:inline-flex;align-items:center;gap:4px">Ana <svg class="i"><use href="#abajo"/></svg></b><span>Pauta de la semana</span></div>
+              <button class="btn icono fantasma"><svg class="i"><use href="#puntos"/></svg></button>
+            </div>
+            <div class="msgs">
+              <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+              <div class="msg">Listo, te dejé tres ideas en «Pauta semana 49». ¿Querés que agende los posteos?</div>
+            </div>
+            <div class="redactar"><svg class="i"><use href="#mas"/></svg><span>Escribile a Ana…</span><span class="btn">Equilibrado</span><svg class="i"><use href="#mic"/></svg></div>
+          </div>
+        </div>
+        <div class="menu" style="left:66px;top:94px">
+          <div class="mi"><svg class="i"><use href="#mas"/></svg>Nueva charla</div>
+          <div class="mt">Charlas</div>
+          <div class="mi act"><svg class="i"><use href="#charla"/></svg>Pauta de la semana<small>5 min</small></div>
+          <div class="mi"><svg class="i"><use href="#charla"/></svg>Ideas para el newsletter<small>ayer</small></div>
+          <div class="sep"></div>
+          <div class="mi"><svg class="i"><use href="#reloj"/></svg>Tareas<small>1</small></div>
+          <div class="mi"><svg class="i"><use href="#carpeta"/></svg>Archivos<small>1</small></div>
+          <div class="mi"><svg class="i"><use href="#nota"/></svg>Notas</div>
+          <div class="mi"><svg class="i"><use href="#ficha"/></svg>Ficha de Ana</div>
+        </div>
+      </div>
+      <div class="cel">
+        <div class="estado"></div>
+        <div class="top"><span class="vol"><svg class="i"><use href="#atras"/></svg>Equipo</span><button class="btn icono"><svg class="i"><use href="#puntos"/></svg></button></div>
+        <div class="tit"><span class="cara"></span><div><b style="display:inline-flex;align-items:center;gap:4px">Ana <svg class="i"><use href="#abajo"/></svg></b><span>Pauta de la semana</span></div></div>
+        <div class="msgs">
+          <div class="msg yo">¿Me armás la pauta de esta semana?</div>
+        </div>
+        <div class="velo"></div>
+        <div class="hoja">
+          <div class="asa"></div>
+          <div class="fila"><svg class="i"><use href="#mas"/></svg><div><b>Nueva charla</b></div></div>
+          <div class="fila" style="background:var(--relleno)"><svg class="i"><use href="#charla"/></svg><div><b>Pauta de la semana</b><span>hace 5 min</span></div></div>
+          <div class="fila"><svg class="i"><use href="#charla"/></svg><div><b>Ideas para el newsletter</b><span>ayer</span></div></div>
+          <div class="fila"><svg class="i"><use href="#reloj"/></svg><div><b>Tareas</b><span>1 programada</span></div><svg class="i"><use href="#flecha"/></svg></div>
+          <div class="fila"><svg class="i"><use href="#carpeta"/></svg><div><b>Archivos</b><span>1</span></div><svg class="i"><use href="#flecha"/></svg></div>
+          <div class="fila"><svg class="i"><use href="#ficha"/></svg><div><b>Ficha de Ana</b></div><svg class="i"><use href="#flecha"/></svg></div>
+        </div>
+      </div>
+    </div></div>
+    <ul class="cambios">
+      <li><b>Una sola puerta</b>Todo lo de Ana sale de su nombre. La cabecera queda en un renglón.</li>
+      <li><b>Mismo gesto en compu y celular</b>Menú en la compu, hoja desde abajo en el celular, con las mismas filas.</li>
+      <li><b>Lo que se pierde</b>Ver de un vistazo que Ana tiene algo nuevo. Se compensa con un punto junto al nombre cuando hay tareas que te esperan o archivos nuevos.</li>
+    </ul>
+  </section>
+
+  <p class="pie">Mi recomendación: <b>A</b>. Descarga la pantalla casi tanto como C, no esconde nada detrás de un menú y reusa la columna que ya existe, así que es la de menos trabajo. B conviene si querés que la compu se parezca más al celular.</p>
+</div>
+
+<script>
+document.querySelectorAll('.barra button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('.barra button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    document.querySelectorAll('.alt').forEach(function (s) { s.classList.toggle('ver', s.id === b.dataset.ver); });
+  });
+});
+</script>
