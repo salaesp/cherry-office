@@ -256,7 +256,7 @@ export class HerramientasSeguimiento implements MCPHerramientas {
   readonly definiciones: Obj[] = [
     {
       name: 'seguimiento',
-      description: 'Creá o actualizá un tema que estás siguiendo (un encargo en curso, algo que esperás de alguien, un trámite): su estado, fecha, próximo paso y personas. Solo si hay algo pendiente concreto (que hacer, que esperar o con fecha por venir): lo que es solo para recordar va a una ficha (ficha_anotar). La nota se suma al historial con fecha. Reusá el tema si ya existe (seguimientos). Lo ven los demás agentes, pero solo vos lo escribís. Para lo que le sirve a toda la oficina usá anotar.',
+      description: 'Creá o actualizá un tema que estás siguiendo (un encargo en curso, algo que esperás de alguien, un trámite): su estado, fecha, próximo paso y personas. Solo si hay algo pendiente concreto (que hacer, que esperar o con fecha por venir): lo que es solo para recordar va a una ficha (ficha_anotar). Lo que se repite (una revisión diaria, un informe semanal) no es un tema: es una tarea programada; si no existe, proponésela a la persona. Cómo se hace queda en esa tarea o en tus notas. La nota se suma al historial con fecha. Reusá el tema si ya existe (seguimientos). Lo ven los demás agentes, pero solo vos lo escribís. Para lo que le sirve a toda la oficina usá anotar.',
       inputSchema: {
         type: 'object',
         properties: {

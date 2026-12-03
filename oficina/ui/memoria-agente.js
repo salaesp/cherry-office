@@ -62,6 +62,15 @@
     return p.join(' · ');
   }
 
+  /* «03/12: revisión hecha» el 3 dic -> «Revisión hecha»: la fecha ya va al costado. Solo si es el mismo día */
+  function sinFecha(texto, dia) {
+    var m = /^\s*(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\s*[:·–-]\s*/.exec(texto || '');
+    var d = /^\d{4}-(\d{2})-(\d{2})$/.exec(dia || '');
+    if (!m || !d || Number(m[1]) !== Number(d[2]) || Number(m[2]) !== Number(d[1])) return texto;
+    var resto = texto.slice(m[0].length);
+    return resto ? resto.charAt(0).toUpperCase() + resto.slice(1) : texto;
+  }
+
   /* el .md de un asunto: campos «Clave: valor» y las líneas «- fecha · [origen] texto» de «## Historial» */
   function parsear(md) {
     var campos = {}, historial = [], seccion = null;
@@ -136,7 +145,7 @@
         rot || con ? h('div.mem-proximo', rot ? h('div.mem-rot', rot) : null, t.proximo ? h('div.mem-proximo-txt', t.proximo) : null, con ? h('div.mem-con', con) : null) : null,
         h('div.mem-rot', 'Historia'),
         d.historial.length ? h('ul.mem-historia', d.historial.slice().reverse().map(function (e) {
-          return h('li', h('span.mem-dia', e.dia ? fecha(e.dia) : ''), h('div', h('div.mem-hecho', e.texto), e.origen ? h('div.mem-origen', e.origen) : null));
+          return h('li', h('span.mem-dia', e.dia ? fecha(e.dia) : ''), h('div', h('div.mem-hecho', sinFecha(e.texto, e.dia)), e.origen ? h('div.mem-origen', e.origen) : null));
         })) : h('div.ayuda', 'Todavía no tiene historia.'));
     }).catch(function (e) { App.vaciar(zona).appendChild(App.avisoCaja('error', e.message)); });
   }
