@@ -340,16 +340,20 @@ App.Oficina = (function () {
   }
   function parPing(xa, xb, y, mx, my, s) {
     var a = { x: xa, y: y, mira: '+x', sit: false, sala: s, act: 'pingpong' }, b = { x: xb, y: y, mira: '-x', sit: false, sala: s, act: 'pingpong' };
-    a.par = b; b.par = a; spotsOcio.push(a, b);
+    a.par = b; b.par = a; a.golpe = 0; b.golpe = 8; spotsOcio.push(a, b);   // cuadro (de 16) en que la pelotita llega a cada uno
     put('pingpong', mx, my, { enJuego: function () { return jugandoEn(a) && jugandoEn(b); } });   // con los dos jugando, las raquetas están en sus manos
     mesasPing.push({ a: a, b: b, x0: mx + .1, x1: mx + 1.4, y: my + .42 });
   }
+  /* cuadro del golpe según cuánto falta para que llegue la pelotita (k = 0 es el contacto): atrás, arriba, adelante
+     justo al pegarle y después vuelve y espera */
+  function fraseRaqueta(k) { return k === 13 || k === 14 ? 0 : k === 15 ? 1 : k <= 1 ? 2 : 3; }
   /* la pelotita va y viene en arco sobre la mesa mientras juegan los dos; pica una vez en cada mitad */
   function dibujarPelotas() {
     mesasPing.forEach(function (m) {
       if (!jugandoEn(m.a) || !jugandoEn(m.b)) return;
       var fr = (T % 16) / 16, ida = fr < .5, u = ida ? fr * 2 : (fr - .5) * 2, x = ida ? m.x0 + (m.x1 - m.x0) * u : m.x1 - (m.x1 - m.x0) * u;
-      var arco = u < .65 ? Math.sin(u / .65 * Math.PI) * 7 : Math.sin((u - .65) / .35 * Math.PI) * 3, z = 7.8 + arco;
+      /* sale de la raqueta (z 11), pica en la mitad del otro (z 7.8, la mesa) y sube hasta la otra raqueta */
+      var z = u < .65 ? 11 + (7.8 - 11) * (u / .65) + Math.sin(u / .65 * Math.PI) * 5 : 7.8 + (11 - 7.8) * ((u - .65) / .35) + Math.sin((u - .65) / .35 * Math.PI) * 2;
       var sb = iso(x, m.y), pb = up(iso(x, m.y), z);
       N.alpha(.35, function () { N.rect(R(sb[0]) - 1, R(sb[1] - 7.6 * S), 2, 1, '#1f4d33'); });
       N.rect(R(pb[0]) - 1, R(pb[1]) - 1, 2, 2, '#ffffff'); N.px(R(pb[0]), R(pb[1]) - 1, '#fff6d0');
@@ -492,7 +496,9 @@ App.Oficina = (function () {
     var o = orient(f.mira);
     if (!sit) { g.fillStyle = 'rgba(40,25,30,.42)'; for (var y = -1; y <= 1; y++) { var w = y === 0 ? 8 : 6; g.fillRect(f.sx - w, f.sy + y, w * 2, 1); } }
     var seat = f.spot && f.spot.sofa ? 3.5 * S : 4 * S, sh = st === 'error' && (t % 16) < 6 ? (t % 2 ? 1 : -1) : 0, ay = sit ? f.sy - R(seat) : f.sy;
-    if (f.c) drawChar(g, f.sx + sh, ay, f.c, o[0], sit, o[1], t + (f.semilla || 0), st);
+    var tc = t + (f.semilla || 0);
+    if (st === 'raqueta') tc = 2 * fraseRaqueta((T - f.spot.golpe + 16) % 16);   // el golpe va con la pelotita (dibujarPelotas)
+    if (f.c) drawChar(g, f.sx + sh, ay, f.c, o[0], sit, o[1], tc, st);
     f.top = sit ? ay - (drawChar.ALTO_SENTADO || 26) : ay - (drawChar.ALTO || 43);
     if (elegido === f.a.id || hover && (hover.tipo === 'agente' && hover.id === f.a.id || f.bib && hover.id === 'bibliotecario')) {
       var c = elegido === f.a.id ? '#ffcf5a' : '#ffffff', sx = f.sx, sy0 = f.sy;
