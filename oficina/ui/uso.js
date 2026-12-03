@@ -77,6 +77,7 @@
     App.vaciar(txt); App.vaciar(mini);
     chip.classList.remove('cerca', 'limite');
     var partes = VENTANAS.filter(function (w) { return w.corto && uso && pct(uso[w.clave]) !== null; });
+    chip.classList.add('calmo');   // en el dock de la compu sale solo cerca del tope (dock.css)
     if (!partes.length) { txt.appendChild(h('span.uso-nada', '—')); chip.title = 'Uso de Claude'; return; }
     var peor = '';
     partes.forEach(function (w, i) {
@@ -92,7 +93,7 @@
       if (ofi > 0) b.appendChild(h('i.of', { style: { width: ofi + '%' } }));
       mini.appendChild(b);
     });
-    if (peor) chip.classList.add(peor);
+    if (peor) { chip.classList.add(peor); chip.classList.remove('calmo'); }
     chip.title = 'Uso de Claude: ' + partes.map(function (w) { return w.nombre.toLowerCase() + ' ' + pct(uso[w.clave]) + '%'; }).join(', ');
   }
 
@@ -186,8 +187,10 @@
   /* en el celular es una hoja de acciones con la misma forma que los demás menús (la clase «menu» le pone el «Cancelar»
      aparte); en la compu, el globo de siempre pegado al chip */
   var cierre = null;
-  function abrir() {
-    cierre = App.emergente(chip, contenido(), App.angosto() ? 'menu.uso-pop' : 'uso-pop');
+  /* `ancla`: desde dónde se abre (la fila del pie de la Bandeja o de Hoy); sin ella, el chip del dock */
+  function abrir(ancla) {
+    var a = ancla && ancla.nodeType ? ancla : chip;
+    cierre = App.emergente(a, contenido(), App.angosto() ? 'menu.uso-pop' : 'uso-pop');
     refrescar();
   }
 
@@ -220,7 +223,13 @@
     refrescar();
     return chip;
   }
-  App.Uso = { boton: boton, refrescar: refrescar, abrir: function () { if (chip) abrir(); }, repintar: function () { pintarChip(); },
+  /* «5 horas 32% · semana 10%» para la fila del pie (parte.js); '' sin datos */
+  function resumen() {
+    if (!uso) return '';
+    return VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; })
+      .map(function (w) { return w.corto + ' ' + pct(uso[w.clave]) + '%'; }).join(' · ');
+  }
+  App.Uso = { boton: boton, refrescar: refrescar, resumen: resumen, abrir: function (ancla) { if (chip) abrir(ancla); }, repintar: function () { pintarChip(); },
     /* para el «Más» del celular (ahí el chip no entra en la barra): con OpenCode no va */
     hay: function () { return !(App.esOpenCode && App.esOpenCode()); } };
 })();

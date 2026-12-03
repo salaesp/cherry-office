@@ -149,7 +149,7 @@
 @media (max-width: 720px) {
   .aj { grid-template-columns: minmax(0, 1fr); }
   .aj-nav { border-right: 0; background: var(--fondo); padding: 4px 16px 16px; gap: 0; }
-  .aj-grupo-nav { padding: 16px 16px 8px; text-transform: uppercase; font-weight: 400; font-size: var(--letra-bajada); }
+  .aj-grupo-nav { padding: 16px 16px 8px; font-weight: 600; font-size: var(--letra-bajada); }
   .hoja-ajustes .aj-item { position: relative; background: var(--panel); border-radius: 0; min-height: 48px; padding: 0 16px; font-size: var(--letra-cuerpo); }
   .hoja-ajustes .aj-item + .aj-item::before { content: ''; position: absolute; top: 0; right: 0; left: 53px; border-top: 1px solid var(--separador); }
   .hoja-ajustes .aj-grupo-nav + .aj-item { border-top-left-radius: var(--r-caja); border-top-right-radius: var(--r-caja); }

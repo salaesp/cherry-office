@@ -23,7 +23,7 @@
 
 /* entregables: flujo y acción */
 .entrega-accion { margin: 12px 14px 0; padding: 10px 12px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-control); background: var(--panel-2); }
-.entrega-accion h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin-bottom: 4px; }
+.entrega-accion h4 { font-size: var(--letra-bajada); font-weight: 600; color: var(--suave); margin-bottom: 4px; }
 .entrega-accion pre { font: 12px ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-control); padding: 8px; margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 
 /* propuestas y reporte de la secretaría (propuestas.js): cada tipo de acción con su forma y el reporte por secciones */
@@ -85,7 +85,7 @@
 .rep-resumen { font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .rep-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .rep-sec { display: grid; gap: 8px; }
-.rep-sec h3 { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); }
+.rep-sec h3 { display: flex; align-items: center; gap: 8px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--suave); }
 .rep-sec h3::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
 .rep-lista { display: grid; gap: 8px; }
 .rep-prop { display: flex; align-items: center; gap: 10px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-control); padding: 8px 10px; }
@@ -155,7 +155,7 @@ button.qp-cifra:hover { border-color: var(--linea-fuerte); background: var(--pan
 .qp-cifra.error { border-color: color-mix(in srgb, var(--peligro) 35%, var(--linea)); background: var(--peligro-suave); }
 .qp-cifra.error b, .qp-cifra.error span { color: var(--peligro); }
 .qp-cifra.costo b { font-size: 17px; padding-top: 4px; }
-.qp-sub { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 14px 0 6px; }
+.qp-sub { font-size: var(--letra-rotulo); font-weight: 600; color: var(--suave); margin: 14px 0 6px; }
 .qp-errores, .qp-gastos { display: grid; gap: 6px; }
 .qp-error { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); text-align: left; font: inherit; color: inherit; width: 100%; }
 button.qp-error { cursor: pointer; }
