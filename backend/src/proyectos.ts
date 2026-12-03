@@ -133,7 +133,8 @@ export function parsearProyecto(texto: string, slug: string, mtimeMs = Date.now(
   }
   const bitacora = entradasDe(seccion(doc, 'Bitácora'))
   let ultimo = doc.campos.actualizado && reDia.test(doc.campos.actualizado) ? doc.campos.actualizado : ''
-  for (const e of bitacora) if (reDia.test(e.cuando) && e.cuando > ultimo) ultimo = e.cuando
+  // lo automático (tareas, flujos, revisiones) no cuenta como movimiento
+  for (const e of bitacora) if (reDia.test(e.cuando) && e.cuando > ultimo && !esOrigenSolo(e.origen)) ultimo = e.cuando
   return {
     slug,
     titulo: doc.titulo || slug,
@@ -198,6 +199,9 @@ function texto(v: unknown, campo: string, max: number, obligatorio = true): stri
   if (largo(t) > max) throw falla(`«${campo}» es demasiado largo (hasta ${max} caracteres).`)
   return t
 }
+/** Las líneas que escribe la oficina sola (proyectos-solos.ts): «Tarea …», «Flujo …», «Revisión». Al hacer lugar se van
+ *  primero, y no cuentan como movimiento (un proyecto con una tarea diaria también puede estar quieto). */
+export const esOrigenSolo = (o: string) => /^(Tarea|Flujo|Revisión)( |$)/.test(o)
 const origenDe = (v: unknown) => prefijo(unaLinea(typeof v === 'string' ? v : '').replace(/[[\]]/g, ''), L.maxOrigen)
 const tituloDe = (v: unknown) => texto(v, 'titulo', L.maxTitulo).replace(/^#+\s*/, '')
 
@@ -374,7 +378,7 @@ export class Proyectos {
       objetivo: texto(n.objetivo, 'objetivo', L.maxObjetivo, false),
       responsable: responsableDe(o, n.responsable),
       participan: participanDe(o, n.participan),
-      revision: n.revision === undefined ? 'no' : (revisionDe(n.revision) ?? (() => { throw falla(`La revisión es una de: ${revisiones.join(', ')}.`) })()),
+      revision: n.revision === undefined ? 'semanal' : (revisionDe(n.revision) ?? (() => { throw falla(`La revisión es una de: ${revisiones.join(', ')}.`) })()),
       actualizado: hoy,
       palabras: n.palabras !== undefined && palabrasDe(n.palabras).length ? palabrasDe(n.palabras) : palabrasClave(`${titulo} ${typeof n.objetivo === 'string' ? n.objetivo : ''}`),
       hitos,
@@ -431,7 +435,33 @@ export class Proyectos {
 
   private sumarNota(p: Proyecto, nota: string, origen: string | undefined, hoy: string) {
     p.bitacora.push({ cuando: hoy, origen: origenDe(origen), texto: nota })
-    if (p.bitacora.length > L.maxBitacora) p.bitacora.splice(0, p.bitacora.length - L.maxBitacora)
+    while (p.bitacora.length > L.maxBitacora) this.sacarVieja(p)
+  }
+  /** Saca la línea más vieja de la bitácora: primero las automáticas, así nunca desalojan lo de la persona. */
+  private sacarVieja(p: Proyecto): boolean {
+    const i = p.bitacora.findIndex((e) => esOrigenSolo(e.origen))
+    if (i >= 0) { p.bitacora.splice(i, 1); return true }
+    if (p.bitacora.length === 0) return false
+    p.bitacora.shift(); return true
+  }
+
+  /** La línea que deja la oficina sola: una por origen y por día (la de hoy se reemplaza por la última novedad, con cuántas
+   *  van), no cuenta como movimiento y, si el archivo no entra, hace lugar sacando automáticas viejas en vez de fallar. */
+  anotarSolo(carpeta: string, slug: string, nota0: string, origen: string, hoy0 = new Date()): Proyecto {
+    const p = this.requerir(carpeta, slug)
+    const nota = texto(nota0, 'nota', L.maxNota)
+    const hoy = diaLocal(hoy0), o = origenDe(origen)
+    const i = p.bitacora.findIndex((e) => e.cuando === hoy && e.origen === o)
+    if (i >= 0) {
+      const m = /\(van (\d+) hoy\)$/.exec(p.bitacora[i]!.texto)
+      const n = (m ? Number(m[1]) : 1) + 1
+      p.bitacora.splice(i, 1)
+      p.bitacora.push({ cuando: hoy, origen: o, texto: prefijo(`${nota} (van ${n} hoy)`, L.maxNota + 20) })
+    } else this.sumarNota(p, nota, o, hoy)
+    // sin tocar `actualizado`: lo automático no es movimiento
+    while (Buffer.byteLength(armarProyecto(p)) > L.maxArchivo && p.bitacora.some((e) => esOrigenSolo(e.origen))) this.sacarVieja(p)
+    this.guardar(carpeta, p)
+    return p
   }
 
   /** Suma una línea a la bitácora. */
@@ -487,7 +517,12 @@ export class Proyectos {
     if (ref === '' || ref.length > 120) throw falla('Falta «ref».')
     if (!refValida(v.tipo, ref)) throw falla(`«ref» de ${v.tipo}: ${formatoRef[v.tipo]}.`)
     if (p.vinculos.some((x) => x.tipo === v.tipo && x.ref === ref)) return false
-    if (p.vinculos.length >= L.maxVinculos) p.vinculos.shift()
+    if (p.vinculos.length >= L.maxVinculos) {
+      // se van primero las entregas viejas: nunca la tarea, el flujo o la charla que da vida al proyecto
+      const i = p.vinculos.findIndex((x) => x.tipo === 'entrega')
+      if (i >= 0) p.vinculos.splice(i, 1)
+      else throw falla(`El proyecto ya tiene ${L.maxVinculos} vínculos: sacá alguno.`)
+    }
     p.vinculos.push({ tipo: v.tipo, ref, titulo: prefijo(unaLinea(v.titulo ?? '').replace(/·/g, '-'), 120) })
     return true
   }

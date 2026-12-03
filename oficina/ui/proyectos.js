@@ -137,7 +137,7 @@ App.Proyectos = (function () {
     });
   }
   function volverLista() { return { texto: 'Proyectos', accion: function () { App.Nav.ir('#/proyectos'); } }; }
-  function poner(r) { if (r && r.proyecto) { actual = r.proyecto; datos = null; pintarProyecto(); } }
+  function poner(r) { if (r && r.proyecto) { actual = r.proyecto; datos = null; etiquetas = {}; pintarProyecto(); } }
   function fallo(e) { App.aviso(e.message || 'No pude guardar.', true); }
 
   function menuProyecto() {
@@ -229,7 +229,10 @@ App.Proyectos = (function () {
       if (!c || !c.pidiendo) {
         etiquetas[tipo] = Object.assign(c || { mapa: {} }, { pidiendo: true, hasta: Date.now() + 60000 });
         api().get('/api/proyectos/vinculados?tipo=' + encodeURIComponent(tipo)).then(function (r) {
-          etiquetas[tipo] = { mapa: r.vinculados || {}, hasta: Date.now() + 60000 };
+          var antes = JSON.stringify((etiquetas[tipo] || {}).mapa || {}), mapa = r.vinculados || {};
+          etiquetas[tipo] = { mapa: mapa, hasta: Date.now() + 60000 };
+          /* llegaron (o cambiaron): Trabajo se vuelve a pintar con lo que ya tiene, sin pedir nada */
+          if (JSON.stringify(mapa) !== antes && App.Trabajo && App.Trabajo.repintar) App.Trabajo.repintar();
         }).catch(function () { etiquetas[tipo].pidiendo = false; });
       }
     }
@@ -254,7 +257,9 @@ App.Proyectos = (function () {
     /* el objetivo arriba, con la acción principal */
     /* la acción principal: pedir que el responsable lo revise (anotar quedó en el ⋯) */
     var principal = (extras.cuerpo.map(function (f) { return f(p); }).filter(Boolean)[0]) ||
-      (activo(p) ? botonRevision(p) : h('button.btn.primario.chico', { type: 'button', onclick: anotar }, App.icono('lapiz'), 'Anotar un avance'));
+      (activo(p) ? botonRevision(p) : h('button.btn.chico', { type: 'button', onclick: function () {
+        api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: 'abierto' }).then(function (r) { datos = null; poner(r); }).catch(fallo);
+      } }, App.icono('recargar'), 'Reabrir'));
     App.add(cuerpo, h('div.proy-objetivo',
       p.objetivo ? h('p.proy-obj-txt', p.objetivo) : h('p.proy-obj-txt.tenue', 'Sin objetivo todavía. Contá para qué es en «Editar».'),
       p.trabado ? App.avisoCaja('aviso', 'Trabado: ' + p.motivo + '.') : null,
@@ -368,7 +373,7 @@ App.Proyectos = (function () {
     var obj = h('textarea.campo', { rows: 2, placeholder: 'Para qué es, en una o dos líneas', maxlength: 300 }, base.objetivo || '');
     var resp = App.elegir({ forma: 'chips', valor: base.responsable || (App.secretaria && App.secretaria() ? App.secretaria().id : 'persona'), opciones: opcionesQuien(), etiqueta: 'Responsable' });
     var part = App.elegir({ forma: 'chips', multiple: true, valor: (base.participan || []).slice(), opciones: opcionesQuien().slice(1), etiqueta: 'Participan' });
-    var rev = App.elegir({ forma: 'segmento', valor: base.revision || 'no', etiqueta: 'Revisión',
+    var rev = App.elegir({ forma: 'segmento', valor: base.revision || 'semanal', etiqueta: 'Revisión',
       opciones: [{ valor: 'no', titulo: 'No' }, { valor: 'semanal', titulo: 'Semanal' }, { valor: 'quincenal', titulo: '15 días' }, { valor: 'mensual', titulo: 'Mensual' }] });
     var hj = App.hoja({ titulo: p ? 'Editar proyecto' : 'Nuevo proyecto', ancho: 560 });
     var ok = h('button.btn.primario', { onclick: guardar }, p ? 'Guardar' : 'Crear');

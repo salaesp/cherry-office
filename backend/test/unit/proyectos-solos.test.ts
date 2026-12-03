@@ -2,7 +2,7 @@
 // entregas) y la revisión periódica llega a la Bandeja sin cambiar el plan.
 import { describe, expect, test } from 'vitest'
 import { OficinaStore } from '../../src/oficina.js'
-import { proyectosDe } from '../../src/proyectos.js'
+import { infoDe, proyectosDe } from '../../src/proyectos.js'
 import { BitacoraSola, LimitesSolos, parsearRevision, revisionProyectosDe, textoRevision } from '../../src/proyectos-solos.js'
 import { Sandbox, U } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
@@ -32,7 +32,23 @@ describe('la bitácora sola', () => {
     bs.alTerminarTarea({ ...ej, estado: 'corriendo' })
     expect(notas().filter((t) => t.includes('Subí 12 fotos'))).toHaveLength(1)
     bs.alTerminarTarea({ ...ej, estado: 'error' })
-    expect(notas().some((t) => t.includes('no pudo terminar'))).toBe(true)
+    // una línea por tarea y por día: la última novedad, con cuántas van
+    expect(notas().filter((t) => t.includes('Fotos') || t.includes('t1') || t.includes('pudo'))).toHaveLength(1)
+    expect(notas().at(-1)).toMatch(/no pudo terminar\. \(van 3 hoy\)$/)
+  })
+
+  test('una tarea que corre cada hora no inunda la bitácora ni la mueve: puede quedar trabada igual', async () => {
+    const { s, g, carpeta, slug } = await preparar()
+    const bs = new BitacoraSola(s, g)
+    const n0 = g.leer(carpeta, slug)!.bitacora.length
+    for (let i = 0; i < 24; i++) bs.alTerminarTarea({ id: i, oficina: carpeta, tarea: 't1', agente: 'marce', programada: 0, inicio: 0, estado: 'ok', sid: '', resultado: `Revisé ${i}`, manual: false })
+    expect(g.leer(carpeta, slug)!.bitacora.length).toBe(n0 + 1)
+    // lo automático no cuenta como movimiento
+    const p = g.leer(carpeta, slug)!
+    const en20 = new Date(Date.now() + 20 * 86400_000)
+    g.anotarSolo(carpeta, slug, 'Corrió otra vez', 'Tarea Fotos', en20)
+    expect(infoDe(g.leer(carpeta, slug)!, en20)).toMatchObject({ trabado: true, motivo: expect.stringContaining('sin movimiento') })
+    expect(g.leer(carpeta, slug)!.actualizado).toBe(p.actualizado)
   })
 
   test('una corrida de un flujo vinculado que termina o se traba; otros estados no', async () => {
@@ -49,6 +65,8 @@ describe('la bitácora sola', () => {
     s.entregas.registrar({ oficina: carpeta, agente: 'marce', nombre: 'Marce', origen: 'chat', ref: '', titulo: 'Catálogo listo', texto: 'x', sid: U.a, silenciosa: true })
     s.entregas.registrar({ oficina: carpeta, agente: 'marce', nombre: 'Marce', origen: 'secretaria', ref: '', titulo: 'Resumen', texto: 'x', sid: U.a, silenciosa: true })
     s.entregas.registrar({ oficina: carpeta, agente: 'marce', nombre: 'Marce', origen: 'chat', ref: '', titulo: 'De otra charla', texto: 'x', sid: U.b, silenciosa: true })
+    // la de una tarea vinculada no se vincula (ya queda la línea «Tarea …»)
+    s.entregas.registrar({ oficina: carpeta, agente: 'marce', nombre: 'Marce', origen: 'tarea', ref: 't1', titulo: 'Fotos del día', texto: 'x', silenciosa: true })
     expect(notas()).toContain('Entrega: Catálogo listo')
     const ents = g.leer(carpeta, slug)!.vinculos.filter((v) => v.tipo === 'entrega')
     expect(ents.map((v) => v.titulo)).toEqual(['Catálogo listo'])
@@ -69,12 +87,14 @@ describe('la revisión', () => {
     const { s, carpeta, slug, notas, b } = await preparar()
     const rv = revisionProyectosDe(s)!
     expect(rv.tocan(carpeta)).toEqual([])   // recién: empieza a contar
+    expect((await llamar(b, 'GET', `/api/proyectos/${slug}/revision`)).obj).toEqual({ corriendo: false })   // visto no es revisado
     expect(rv.tocan(carpeta, Date.now() + (LimitesSolos.dias.semanal! + 1) * 86400_000)).toEqual([slug])
     const r = await llamar(b, 'POST', `/api/proyectos/${slug}/revision`, {})
     expect(r.status).toBe(200)
     expect((await llamar(b, 'POST', `/api/proyectos/${slug}/revision`, {})).status).toBe(409)
     for (let i = 0; i < 100 && rv.estado(carpeta, slug).corriendo; i++) await new Promise((ok) => setTimeout(ok, 50))
-    expect(notas().some((t) => t.startsWith('Revisión: Poco movimiento.'))).toBe(true)
+    expect(proyectosDe(s)!.leer(carpeta, slug)!.bitacora.some((e) => e.origen === 'Revisión' && e.texto.startsWith('Poco movimiento.'))).toBe(true)
+    expect(notas).toBeTruthy()
     const e = s.entregas.lista(carpeta).find((x) => x.origen === 'proyecto')
     expect(e).toMatchObject({ ref: slug, titulo: 'Revisión de «Tienda online»' })
     // la entrega de la revisión no se vuelve a vincular sola

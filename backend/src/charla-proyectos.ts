@@ -123,7 +123,8 @@ export class ProyectosCharla {
     const ref = refCharla(sid, a.id)
     const previas = this.d.store.deCharla(oficina, sid).filter((t) => t.tipo === 'proyecto')
     // sin insistir: si la persona ya dijo que no a una propuesta en esta charla, no hay otra (ni de otro proyecto ni con otro nombre)
-    if (previas.some((t) => t.estado === 'descartada' && !t.datos.caduca && t.datos.modo !== 'hitos')) return `${nombreDe(o, PERSONA)} ya dijo que no a una propuesta de proyecto en esta charla. No propongas otra.`
+    const vinculada = this.g.deVinculo(oficina, 'charla', ref).length > 0
+    if (!vinculada && previas.some((t) => t.estado === 'descartada' && !t.datos.caduca && t.datos.modo !== 'hitos')) return `${nombreDe(o, PERSONA)} ya dijo que no a una propuesta de proyecto en esta charla. No propongas otra.`
     const datos: Obj = { notas: p.notas, hitos: p.hitos, por_que: p.porQue, ...(p.sola ? { sola: true } : {}) }
     if (p.proyecto !== undefined) {
       const slug = this.g.buscar(oficina, p.proyecto, false)
@@ -198,6 +199,8 @@ export class ProyectosCharla {
         // mientras tanto se creó uno con ese nombre (otra charla, a mano): se suma a ese en lugar de fallar para siempre
         const ya = (err as { status?: number })?.status === 409 ? this.g.buscar(c, tituloN, false) : undefined
         if (!ya) throw err
+        const otro = this.g.leer(c, ya)
+        if (otro && !activo(otro)) throw new ErrorAPI(409, `Ya hay un proyecto «${otro.titulo}» y está ${otro.estado}: abrilo de nuevo o usá otro nombre.`)
         slug = ya; modo = 'sumar'
       }
     } else {

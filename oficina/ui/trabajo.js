@@ -404,5 +404,5 @@ App.Trabajo = (function () {
   /* la ruta de la vista (la lee nav.js) */
   function ruta() { return '#/trabajo/' + vista; }
 
-  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea };
+  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea, repintar: pintar };
 })();

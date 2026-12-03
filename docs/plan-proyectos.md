@@ -145,3 +145,10 @@ repasar todo de nuevo.
 - **Dónde:** un proyecto trabado (en marcha con un hito vencido, o más de 14 días sin movimiento; uno pausado no) entra a los bloqueos del Parte del día: se ve en Bandeja › Hoy (tocarlo abre el proyecto), lo cuenta el parte narrado y lo ve el coordinador con `bloqueos`. Se ordena con el resto por antigüedad (desde el hito vencido más viejo, o los días quieto).
 - **Sin avisos push:** no se manda una notificación por cada proyecto trabado; aparece donde ya mirás lo trabado. La lista de proyectos los sigue mostrando arriba.
 - **El respaldo por similitud** al terminar una charla quedó en la etapa 3.
+
+## Decisiones después de revisar la etapa 4
+
+- **Lo automático, una línea por origen y por día:** «Tarea X» o «Flujo Y» dejan una sola línea diaria con la última novedad y cuántas van («(van 3 hoy)»). No cuenta como movimiento (un proyecto con una tarea diaria también puede quedar quieto y avisarse como trabado). Al hacer lugar en la bitácora se van primero las líneas automáticas y, si el archivo no entra, se compactan en vez de fallar.
+- **Entregas:** la de una tarea vinculada no se vincula (ya está su línea); la de una charla vinculada sí. Si se llega al tope de vínculos, se van las entregas viejas, nunca tareas, flujos ni charlas.
+- **La revisión arranca semanal** en los proyectos nuevos (se cambia en «Editar»). La hace una consulta aparte con la voz del responsable, sin su memoria ni su sesión: es más barata y no tiene herramientas. Primero se registra la entrega y después la línea en la bitácora; «última revisión» es solo la que llegó (ver el proyecto por primera vez no cuenta).
+- **El texto de terceros** que entra a la revisión va dentro del bloque de datos, saneado como en las charlas.
