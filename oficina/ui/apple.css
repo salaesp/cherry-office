@@ -89,7 +89,7 @@
   .hoja.hoja-ios .hoja-pie :is(.hoja-cancelar, .hoja-principal, .hoja-listo) { display: none !important; }
   .hoja.hoja-ios .hoja-pie.solo-roles { display: none; }
   /* la acción fija abajo (App.boton.principal(b, {abajo: true})): llena, azul y de ancho completo; arriba queda solo «‹» */
-  .hoja.hoja-ios .hoja-pie .hoja-principal.abajo { display: inline-flex !important; flex: 1 1 100%; border-color: var(--accion); background: var(--accion); color: #fff; }
+  .hoja.hoja-ios .hoja-pie .hoja-principal.abajo { display: inline-flex !important; flex: 1 1 100%; border-color: var(--acento); background: var(--acento); color: var(--sobre-acento); }
   .hoja.hoja-ios .hoja-pie .hoja-principal.abajo:disabled { opacity: .45; }
   /* con otros botones en el pie (App.acciones: «Borrar», «Probar», «Nueva regla»), van en su fila y la acción abajo de todo */
   .hoja.hoja-ios .hoja-pie .acciones:has(.abajo), .hoja.hoja-ios .hoja-pie .acciones:has(.abajo) > .izq { flex: 1 1 100%; margin-right: 0; }

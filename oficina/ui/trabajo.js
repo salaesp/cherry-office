@@ -97,10 +97,11 @@ App.Trabajo = (function () {
 
   /* ---------------- cabecera y barra ---------------- */
   /* «Trabajo» y el «+ Nuevo» (en el celular, el título grande con un «+» redondo arriba a la derecha) */
-  function cabecera() {
-    var nuevo = h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea o un flujo', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
+  /* `sinNuevo`: con todo vacío el «+ Nuevo» no va arriba (los dos botones del vacío ya dicen qué se puede crear) */
+  function cabecera(sinNuevo) {
+    var nuevo = sinNuevo ? null : h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea o un flujo', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
-    return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', acciones: [nuevo], clase: 'trab-cab' });
+    return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', acciones: nuevo ? [nuevo] : null, clase: 'trab-cab' });
   }
   /* Agenda | Todo: el control partido. Las opciones son pestañas (role tab + aria-selected): así las encuentra también
      el gesto de costado (gestos.js) */
@@ -137,9 +138,9 @@ App.Trabajo = (function () {
     var der = App.dom.derecho;
     var viejo = der.querySelector('.der-cuerpo'), scroll = viejo ? viejo.scrollTop : 0;
     var cuerpo = h('div.cuerpo-panel.trab-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
-    App.add(App.vaciar(der), cabecera(), scroller);
-    App.add(cuerpo, barra());
     var vacioTodo = !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length;
+    App.add(App.vaciar(der), cabecera(vacioTodo), scroller);
+    App.add(cuerpo, barra());
     if (vacioTodo) {
       App.add(cuerpo, App.vacio('reloj', 'Todavía no hay trabajo programado',
         'Una tarea es algo que un agente hace solo, una vez o cada tanto (un informe cada mañana). Un flujo pasa un trabajo de agente en agente, con tu aprobación donde haga falta.',

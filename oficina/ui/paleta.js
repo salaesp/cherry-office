@@ -43,7 +43,7 @@ App.Paleta = (function () {
     /* un solo lugar por agente: su charla (la ficha se abre desde ahí o desde Equipo) */
     o.agentes.forEach(function (a) {
       var t = act[a.id], d = App.depto(a.departamento);
-      ag('Equipo', 'Charla', 'charla', a.nombre, (t ? (t.tarea || t.estado) : a.rol + (d ? ' · ' + d.nombre : '')) + ' · charla · ficha en Equipo',
+      ag('Equipo', 'Charla', 'charla', a.nombre, t ? (t.tarea || t.estado) : a.rol + (d ? ' · ' + d.nombre : ''),
         a.nombre + ' ' + a.rol + ' ' + (d ? d.nombre : '') + ' ficha perfil editar charla hablar',
         function () { App.Oficina.enfocarAgente(a.id); App.Agente.abrir(a.id); }, { activo: !!t });
     });
@@ -101,7 +101,8 @@ App.Paleta = (function () {
     var inp = h('input.cmdk-buscar', { placeholder: TEXTO, 'aria-label': TEXTO, autocomplete: 'off', spellcheck: false });
     var lista = h('div.cmdk-lista');
     var caja = h('div.cmdk', { onclick: function (e) { e.stopPropagation(); } }, h('div.cmdk-cab', App.icono('buscar'), inp), lista,
-      h('div.cmdk-pie', h('span', h('kbd', '↑'), h('kbd', '↓'), ' elegir'), h('span', h('kbd', '↵'), ' abrir'), h('span', h('kbd', 'esc'), ' cerrar')));
+      /* los atajos de teclado, solo donde hay teclado (en una pantalla táctil no sirven) */
+      App.tactil() ? null : h('div.cmdk-pie', h('span', h('kbd', '↑'), h('kbd', '↓'), ' elegir'), h('span', h('kbd', '↵'), ' abrir'), h('span', h('kbd', 'esc'), ' cerrar')));
     velo = h('div.velo.cmdk-velo', { onclick: cerrar }, caja);
     document.body.appendChild(velo);
     function filtrar() {
@@ -127,7 +128,7 @@ App.Paleta = (function () {
       filtrados.forEach(function (x, i) {
         if (x.grupo !== previo) { previo = x.grupo; lista.appendChild(h('div.cmdk-grupo', x.grupo)); }
         var fila = h('div.cmdk-item' + (i === sel ? '.sel' : ''), { onmousemove: function () { if (sel !== i) { sel = i; pintar(); } }, onclick: function () { elegir(i); } },
-          App.icono(x.icono), h('div.cmdk-txt', h('b', x.txt), x.sub ? h('small', x.sub) : null), x.pendiente ? h('span.insignia.aviso', String(x.pendiente)) : h('span.cmdk-tipo', x.tipo));
+          App.icono(x.icono), h('div.cmdk-txt', h('b', x.txt), x.sub ? h('small', x.sub) : null), x.pendiente ? h('span.insignia.aviso', String(x.pendiente)) : null);   // el tipo ya lo dice el título del grupo
         lista.appendChild(fila);
       });
       var s = lista.querySelector('.sel'); if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });

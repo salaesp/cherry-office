@@ -1,8 +1,8 @@
 /* Navegación: dock y columna Hoy (dock.js, hoy.js; boceto en bocetos/menu-dock-y-hoy.html), la ventana de sección, las
    listas de la columna de sección (nav.js) y la pantalla de inicio (app.js). El dock y Hoy son solo de la compu: en el celular
    el riel sigue siendo la barra de abajo de siempre (estilo.css, apple.css) y no hay Hoy.
-   - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Los nombres
-     salen en un globo al pasar el mouse (dock.js); los textos debajo de los íconos se esconden.
+   - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Cada botón
+     lleva su nombre corto debajo del ícono (como la barra del celular); el globo (dock.js) suma el atajo y lo que hay.
    - La ventana termina arriba del dock (--dock-v) y, con Hoy, a su izquierda (--hoy-v, que pone hoy.js). */
 .riel-sec, .riel-div, .hoy-col, .globo-dock { display: none; }
 
@@ -17,19 +17,24 @@
     background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta); }
   html:not(.modo-movil) .riel-logo { margin: 0; padding: 0; width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--r-caja); }
   html:not(.modo-movil) .riel-logo img, html:not(.modo-movil) .riel-logo svg { width: 24px; height: 24px; }
-  html:not(.modo-movil) .riel-nuevo { width: 42px; height: 42px; margin: 0; border: 0; border-radius: var(--r-caja); background: none; }
+  html:not(.modo-movil) .riel-nuevo { display: flex; align-items: center; margin: 0; border: 0; background: none; color: var(--texto); }
   html:not(.modo-movil) .riel-nuevo:hover { background: var(--panel-2); }
-  html:not(.modo-movil) .riel-div, html:not(.modo-movil) .riel-sep { display: block; flex: none; width: 1px; min-height: 0; height: 30px; margin: 0 4px; background: var(--linea); }
-  html:not(.modo-movil) .riel-item { width: auto; min-width: 42px; min-height: 0; height: 42px; padding: 0 8px; gap: 0; border-radius: var(--r-caja); }
-  html:not(.modo-movil) .riel-item > span:not(.insignia) { display: none; }
+  html:not(.modo-movil) .riel-div, html:not(.modo-movil) .riel-sep { display: block; flex: none; width: 1px; min-height: 0; height: 36px; margin: 0 4px; background: var(--linea); }
+  /* ícono arriba y nombre abajo: 50 de alto; el nombre en 11 px y gris, oscuro en la sección abierta */
+  html:not(.modo-movil) .riel-item, html:not(.modo-movil) .riel-nuevo { flex-direction: column; justify-content: center; width: auto; min-width: 56px; min-height: 0; height: 50px;
+    padding: 0 6px; gap: 3px; border-radius: var(--r-caja); }
+  html:not(.modo-movil) .riel-item > span:not(.insignia), html:not(.modo-movil) .riel-nuevo > span { display: block; font-size: 11px; font-weight: 500; line-height: 1; color: var(--suave); white-space: nowrap; }
+  html:not(.modo-movil) .riel-item.sel > span:not(.insignia) { color: var(--texto); font-weight: 600; }
   html:not(.modo-movil) .riel-item svg, html:not(.modo-movil) .riel-nuevo svg { width: 20px; height: 20px; stroke-width: 1.8; }
   html:not(.modo-movil) .riel-item.sel { background: none; box-shadow: none; color: var(--texto); }
-  html:not(.modo-movil) .riel-item.sel::after { content: ''; position: absolute; bottom: -2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--texto); }
+  html:not(.modo-movil) .riel-item.sel { background: var(--relleno); }
   html:not(.modo-movil) .riel-item:hover, html:not(.modo-movil) .riel-item.sel:hover { background: var(--panel-2); color: var(--texto); }
   html:not(.modo-movil) .riel-item .insignia { top: 1px; right: 1px; }
   /* la reunión vuelve a verse en Equipo como un punto verde (el globo dice qué es) */
   html:not(.modo-movil) .riel-item .insignia.ok:not(.oculto) { display: block; top: 6px; right: 9px; }
   html:not(.modo-movil) .riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 9px; background: var(--info); border-color: transparent; }
+  /* el medidor de uso sale en el dock solo cuando importa (cerca del tope o en el tope); si no, está al pie de la Bandeja y de Hoy */
+  html:not(.modo-movil) .riel .btn.uso.calmo { display: none; }
   html:not(.modo-movil) .riel .btn.uso { flex-direction: row; width: auto; height: 36px; padding: 0 10px; gap: 8px; font-size: 12px; border-radius: var(--r-caja); }
   html:not(.modo-movil) .riel .btn.uso:hover { background: var(--panel-2); }
   html:not(.modo-movil) .riel .btn.uso .uso-txt { flex-direction: row; gap: 4px; line-height: 1; }
@@ -166,23 +171,18 @@
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } .hoy-escudo, .hoy-col.abriendo, .hoy-col.cerrando { animation: none; } }
 
-/* ---------------- la ventana de sección (compu): dos anchos ----------------
-   nav.js pone data-ancho en .app según la sección: «lectura» (Bandeja y Equipo: la charla con sus detalles, las
-   reuniones) o «trabajo» (Archivos y Trabajo, y el Creador). Así la ventana no cambia de ancho al pasar de una sección
-   a otra de la misma clase. Lo que se abre a propósito más ancho (un archivo al costado de la charla, la ficha del
-   agente) sigue con su ancho. Los dos valores se deciden acá y en ningún otro lado. */
+/* ---------------- la ventana de sección (compu): un solo ancho ----------------
+   Todas las secciones abren la ventana del mismo ancho (antes eran dos: Bandeja y Equipo más angostas que Archivos y
+   Trabajo, y la ventana saltaba al pasar de una a otra). nav.js sigue poniendo data-ancho en .app; acá ya no cambia nada.
+   La ficha del agente entra en ese mismo ancho; solo un archivo abierto al costado de la charla la agranda. El valor se decide acá. */
 @media (min-width: 721px) {
-  html:not(.modo-movil) .app.en-seccion { --ventana-v: 760px; }
-  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ventana-v: 960px; }
-  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]):not([data-lado="ancho"]) { width: min(var(--ventana-v), var(--panel-max)); min-width: 0; max-width: var(--panel-max); }
-  /* en la ventana ancha, la columna de lectura (estilo.css: cabecera, cuerpo y pie a --ancho-lectura) usa todo el ancho */
-  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ancho-lectura: calc(var(--ventana-v) - 32px); }
+  html:not(.modo-movil) .app.en-seccion { --ventana-v: 960px; --ancho-lectura: calc(var(--ventana-v) - 32px); }
+  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]) { width: min(var(--ventana-v), var(--panel-max)); min-width: 0; max-width: var(--panel-max); }
   /* nada elegido todavía (Equipo con su lista): la lista y el vacío suman el mismo ancho */
-  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto[data-modo="vacio"]:not([data-visor]):not([data-lado="ancho"]) { width: min(max(360px, calc(var(--ventana-v) - var(--lista-v))), var(--panel-max)); }
+  html:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto[data-modo="vacio"]:not([data-visor]) { width: min(max(360px, calc(var(--ventana-v) - var(--lista-v))), var(--panel-max)); }
 }
 @media (min-width: 1900px) {
-  html:not(.modo-movil) .app.en-seccion { --ventana-v: 860px; }
-  html:not(.modo-movil) .app.en-seccion[data-ancho="trabajo"] { --ventana-v: 1120px; }
+  html:not(.modo-movil) .app.en-seccion { --ventana-v: 1120px; }
 }
 
 /* ---------------- listas de la columna de sección (nav.js: Equipo y Archivos) ----------------
@@ -216,9 +216,8 @@
 }
 
 /* ---------------- la Bandeja (parte.js) ---------------- */
-.bandeja-pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 0 4px; font-size: var(--letra-bajada); }
-.bandeja-pie .enlace { color: var(--suave); text-align: left; white-space: normal; min-width: 0; max-width: 100%; }
-.bandeja-pie .enlace:hover { color: var(--texto); }
+/* el pie de la Bandeja y de Hoy: una caja de filas compactas (parte.js pie) */
+.caja.bandeja-pie { margin-top: 8px; }
 
 /* ---------------- uso de Claude (uso.js): en el celular, una hoja como los demás menús ---------------- */
 @media (max-width: 720px) {

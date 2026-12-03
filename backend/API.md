@@ -414,6 +414,17 @@ Cada `proponer_accion` deja una decisión registrada (`src/decisiones.ts`). Lo i
 
 La pantalla es Ajustes › Decisiones (`oficina/ui/decisiones.js`).
 
+## Lo que hicieron (registro de lo ejecutado)
+
+Lo que los agentes **ejecutaron**, con o sin tarjeta (`src/hechos.ts`, issue #48). Escucha todas las corridas (`ActividadRegistro.oyentes`) y anota cada herramienta que cuenta, con el permiso y cómo terminó (el parser lee de cada `tool_result` solo si falló y la primera línea del error: `herramientaFin` en `stream.ts`). Clases: `afuera` (Bash, `comando`, `api`, `delegar`, `arrancar_flujo`, acciones de conectores —solo pasan en una acción aprobada, `origen: accion`— y MCP de terceros), `lectura` (leer un conector, WebFetch, WebSearch) y `archivo` (Write, Edit…). Read/Grep/Glob y las herramientas internas no se anotan. Nunca guarda valores de secretos (solo cuál se usó) ni resultados. Se borra lo de más de 30 días.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| GET | `/api/hechos?agente=&dias=1\|7\|30&ver=afuera\|todo\|errores&limite=` | | `{hechos: [Hecho]}`, de lo más nuevo a lo más viejo. `dias=1` (por defecto) es desde las 0 h; 7 y 30, los últimos días contando hoy. `ver=afuera` (por defecto) solo la clase `afuera`; `todo` todas; `errores` lo que falló. `Hecho`: `{id, agente, origen, sid, accion, herramienta, clase: afuera\|lectura\|archivo, permiso: aprobada\|comandos\|secreto\|conector\|escritura\|oficina\|mcp\|web, titulo, detalle, secreto, estado: en_curso\|ok\|error\|sin_dato, motivo, creado}`. 400 con otro `dias` o `ver` |
+| GET | `/api/hechos/resumen?agente=` | | `{hoy, fallaron}`: lo de afuera desde las 0 h (la nota de la fila en Ajustes › Agentes y en la ficha) |
+
+La pantalla es Ajustes › Agentes › Lo que hicieron (`oficina/ui/hechos.js`); la ficha del agente tiene una fila «Lo que hizo» que la abre filtrada.
+
 ## Uso del plan de Claude
 `GET /api/uso-claude[?forzar=1]` → `{disponible, fuente?, cinco_horas?, semana?, semana_opus?, actualizado?, motivo?}`. Cada ventana es `{pct (0–100), reinicia (ISO), estado: ok|cerca|limite}`. Lo usa el chip de la barra de herramientas (`oficina/ui/uso.js`). Funciona con o sin oficina abierta.
 - **`fuente: 'cuenta'`**: el endpoint que usa `/usage` de Claude Code (`api.anthropic.com/api/oauth/usage`, no documentado), con el token de Claude Code: en macOS sale del llavero («Claude Code-credentials», solo si HOME es el del usuario real y no hay `CLAUDE_CONFIG_DIR`); si no, de `<CLAUDE_CONFIG_DIR o ~/.claude>/.credentials.json`. El token no se loguea, no sale en ninguna respuesta y no se renueva acá. Caché de 90 s; `forzar` la saltea, pero nunca pide más de una vez cada 30 s.

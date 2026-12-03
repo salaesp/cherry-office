@@ -386,6 +386,9 @@ App.Ajustes = (function () {
   var SUB = {
     reglas: { texto: 'Reglas', icono: 'regla', pintar: function (c) { reglas(c); } },
     decisiones: { texto: 'Decisiones', icono: 'escudo', visible: function () { return !!App.Decisiones; }, pintar: function (c) { App.Decisiones.pintar(c); } },
+    /* lo que ejecutaron (hechos.js): la nota dice cuántas cosas hicieron hoy y cuántas fallaron */
+    hechos: { texto: 'Lo que hicieron', icono: 'ok', visible: function () { return !!App.Hechos; }, pintar: function (c) { App.Hechos.pintar(c); },
+      nota: function () { return App.Hechos.nota(); } },
     trabajo: { texto: 'Carpetas de trabajo', icono: 'carpeta', pintar: carpetasTrabajo,
       nota: function () { var n = ((App.E.oficina && App.E.oficina.carpetasTrabajo) || []).length; return n ? String(n) : ''; } },
     motor: { texto: 'Motor de agentes', icono: 'capas', pintar: motorAjustes, nota: nombreMotor },
@@ -417,8 +420,8 @@ App.Ajustes = (function () {
   var SECCIONES = [
     { id: 'general', grupo: 'oficina', texto: 'General', icono: 'edificio', pintar: generalYAvanzado },
     { id: 'secretaria', grupo: 'oficina', texto: 'Secretaría', icono: 'bandeja', visible: function () { return !!App.Secretaria; }, pintar: function (c) { App.Secretaria.pintar(c); } },
-    { id: 'agentes', grupo: 'oficina', texto: 'Agentes', icono: 'personas', hijos: ['reglas', 'decisiones', 'trabajo'],
-      ayuda: 'Qué tienen que respetar los agentes de esta oficina y dónde trabajan.' },
+    { id: 'agentes', grupo: 'oficina', texto: 'Agentes', icono: 'personas', hijos: ['reglas', 'decisiones', 'hechos', 'trabajo'],
+      ayuda: 'Qué tienen que respetar los agentes de esta oficina, dónde trabajan y qué hicieron.' },
     { id: 'conectores', grupo: 'oficina', texto: 'Conectores', icono: 'enchufe', pintar: function (c) { conectores(c); } },
     { id: 'habilitados', grupo: 'oficina', texto: 'Skills y MCP', icono: 'chispa', pintar: habilitados },
     /* redes: una sola conexión para toda la app (WhatsApp por QR; Instagram por Apify) */
@@ -486,7 +489,7 @@ App.Ajustes = (function () {
   /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
   var COLORES = { general: '#8e8e93', secretaria: '#ff9f0a', agentes: '#5e5ce6', conectores: '#30b0c7', habilitados: '#af52de',
     whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', dispositivos: '#32ade6', sistema: '#8e8e93',
-    reglas: '#5e5ce6', decisiones: '#a2845e', trabajo: '#0a84ff', motor: '#8e8e93', ia: '#ff375f', permisos: '#34c759', actualizar: '#0a84ff' };
+    reglas: '#5e5ce6', decisiones: '#a2845e', hechos: '#34a37a', trabajo: '#0a84ff', motor: '#8e8e93', ia: '#ff375f', permisos: '#34c759', actualizar: '#0a84ff' };
 
   /* Sección «Modelos y consumo» (toda la app, PUT /api/preferencias): qué modelo usa cada proceso que no es un agente y
      cuánto gasta la IA. El modelo y el esfuerzo de cada agente se eligen en su ficha. Se guarda al elegir. */

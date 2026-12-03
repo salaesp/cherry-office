@@ -268,11 +268,19 @@ App.Parte = (function () {
     if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
     return { nodos: out, n: n, trabajando: tr };
   }
-  /* el pie: el informe del día en una línea (lleva a «Actividad») y todas las entregas (Archivos › Entregas) */
+  /* el pie: filas compactas y tocables (antes eran enlaces subrayados sueltos): el informe del día (lleva a «Actividad»),
+     todas las entregas (Archivos › Entregas) y, en la compu, el uso del plan de Claude (el dock lo muestra solo cerca del tope) */
   function pie(p) {
-    return h('div.bandeja-pie',
-      h('button.enlace', { type: 'button', onclick: irActividad }, resumenPaso((p || {}).paso)),
-      h('button.enlace', { type: 'button', onclick: function () { verEntregas(''); } }, 'Entregas'));
+    var filas = [
+      App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad }),
+      App.fila({ cmp: true, marca: 'bandeja', titulo: 'Entregas', sub: 'Todo lo que entregaron los agentes', alTocar: function () { verEntregas(''); } })
+    ];
+    if (App.Uso && App.Uso.hay() && !App.movil && !App.angosto()) {
+      var fu = App.fila({ cmp: true, marca: 'medidor', titulo: 'Uso de Claude', sub: App.Uso.resumen() || 'Cuánto usaste del plan',
+        alTocar: function () { App.Uso.abrir(fu); } });
+      filas.push(fu);
+    }
+    return App.caja(filas, 'bandeja-pie');
   }
 
   /* una cadena que se repite (A espera seguido a B): se ofrece pasarla a flujo; el borrador se abre en el editor y se guarda ahí */
@@ -304,14 +312,14 @@ App.Parte = (function () {
     if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
   }); });
 
-  /* «Hoy: 3 tareas hechas · 1 con error · US$ 0,40»: el pie de la Bandeja y de la columna Hoy */
+  /* «Hoy: 3 tareas hechas · 1 con error · US$ 0,40»: la bajada de «Actividad» en el pie de la Bandeja y de Hoy */
   function resumenPaso(paso) {
     var partes = [];
     paso = paso || {};
     if (paso.ejecucionesOk) partes.push(App.plural(paso.ejecucionesOk, 'tarea hecha', 'tareas hechas'));
     if (paso.ejecucionesError) partes.push(App.plural(paso.ejecucionesError, 'con error', 'con error'));
     if (typeof paso.costo === 'number' && paso.costo > 0) partes.push('US$ ' + paso.costo.toFixed(2).replace('.', ','));
-    return partes.length ? 'Hoy: ' + partes.join(' · ') + ' · Ver actividad' : 'Ver actividad';
+    return partes.length ? 'Hoy: ' + partes.join(' · ') : 'Qué pasó hoy';
   }
 
   /* «Qué pasó»: cifras grandes (entregas, tareas hechas, con error, gasto), lo que falló con su motivo y quién trabajó */
