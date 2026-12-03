@@ -358,6 +358,8 @@ Desde la etapa 3 revisada: con una propuesta descartada en la charla no hay otra
 - `POST /api/proyectos/<slug>/revision` → empieza la revisión de fondo (409 si ya corre). El resultado llega como entrega `origen: "proyecto"`, `ref: <slug>`, «Revisión de «X»», y una nota en la bitácora. Los hitos sugeridos van solo en el texto. Sola, cada hora mira qué proyecto con `revision` semanal | quincenal | mensual está vencido (`proy_revisiones` en hq.db; no corre con `HQ_PROGRAMADOR=0`). `HQ_PROYECTOS_TIMEOUT` (s).
 - `GET /api/proyectos/vinculados?tipo=tarea|flujo|…` → `{vinculados: {<ref>: [{slug, titulo}]}}` (solo proyectos activos), para nombrarlos en Trabajo.
 
+**Trabados en el parte:** `GET /api/parte` suma a `bloqueos` los proyectos trabados: `{tipo: "proyecto", texto, ref: <slug>, dias}` (hito vencido más viejo o días sin movimiento; los pausados no). Otros módulos pueden sumar los suyos con `bloqueosExtra` (parte.ts).
+
 ## Biblioteca
 
 Archivos y conocimiento de la oficina activa: se suben o se vinculan carpetas externas, un «bibliotecario» (un `claude -p` sin agente) ficha cada documento, y los agentes lo leen por rol. Código: `backend/src/biblioteca.ts` (`BibliotecaRouter`) y `extraccion.ts` y panel en `oficina/ui/biblioteca.js` (`App.Biblioteca.abrir()`: botón «Biblioteca», estantería de la sala de la biblioteca en el 3D, o arrastrar archivos sobre el panel o la vista 3D).

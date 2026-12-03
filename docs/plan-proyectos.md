@@ -139,3 +139,9 @@ repasar todo de nuevo.
 - **La revisión:** con «Revisión» semanal, quincenal o mensual, cuando le toca, el responsable mira el proyecto y lo que pasó con lo vinculado (una consulta aparte, sin su sesión) y deja una entrega en la Bandeja: cómo viene, el próximo paso, qué tenés que decidir y, si hacen falta, hitos sugeridos (que no se agregan solos). Queda una línea en la bitácora. Se puede pedir a mano: «Pedir revisión» es la acción principal del proyecto; «Anotar un avance» pasó al ⋯.
 - **Cuándo fue la última** vive en hq.db (`proy_revisiones`), no en una tarea programada: no ensucia Trabajo. Un proyecto sin revisión anotada empieza a contar desde que se ve; de a una por pasada, cada hora. Si falla, vuelve a tocar en el próximo período.
 - **En Trabajo,** las tareas y los flujos de un proyecto llevan su nombre al final del renglón (sin chips nuevos). Desde el ⋯ del proyecto se vincula una tarea o un flujo.
+
+## La etapa 5: avisos de trabados
+
+- **Dónde:** un proyecto trabado (en marcha con un hito vencido, o más de 14 días sin movimiento; uno pausado no) entra a los bloqueos del Parte del día: se ve en Bandeja › Hoy (tocarlo abre el proyecto), lo cuenta el parte narrado y lo ve el coordinador con `bloqueos`. Se ordena con el resto por antigüedad (desde el hito vencido más viejo, o los días quieto).
+- **Sin avisos push:** no se manda una notificación por cada proyecto trabado; aparece donde ya mirás lo trabado. La lista de proyectos los sigue mostrando arriba.
+- **El respaldo por similitud** al terminar una charla quedó en la etapa 3.

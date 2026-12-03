@@ -190,7 +190,8 @@ App.Parte = (function () {
     return b.tipo === 'espera' ? function () { var x = (esperas || {})[b.ref]; if (x) abrirEspera(x); else abrirEsperaPorId(b.ref); }
       : b.tipo === 'corrida' ? function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(+b.ref); }
       : b.tipo === 'entrega' ? function () { App.Entregables.abrir(+b.ref); }
-      : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); } : null;   // ref = id de la tarea
+      : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); }   // ref = id de la tarea
+      : b.tipo === 'proyecto' ? function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(b.ref)); } : null;   // ref = slug
   }
 
   /* «Trabajando ahora»: la reunión, quién está trabajando (en vivo, con App.E.actividad) y lo que está en marcha o frenado:
@@ -224,7 +225,7 @@ App.Parte = (function () {
         sub: x.que + ' · ' + est, alTocar: function () { abrirEspera(x); } }));
     });
     (p.bloqueos || []).forEach(function (b) {
-      out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : 'alerta', tono: 'aviso', titulo: b.texto, title: b.texto,
+      out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' ? 'reloj' : b.tipo === 'proyecto' ? 'bandera' : 'alerta', tono: 'aviso', titulo: b.texto, title: b.texto,
         sub: typeof b.dias === 'number' ? 'Frenado hace ' + diasTxt(b.dias) : null, alTocar: abreBloqueo(b, porId) }));
     });
     return out;

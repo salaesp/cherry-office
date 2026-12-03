@@ -17,8 +17,10 @@ import { esObjeto, type Obj } from './json.js'
 import { diaLocal } from './memoria-estructura.js'
 import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
+import { bloqueosExtra } from './parte.js'
+import { diasEntre } from './seguimiento-formato.js'
 import { programadorDe, type Ejecucion } from './programador.js'
-import { PERSONA, armarProyecto, nombreDe, proyectosDe, proyectosRouterDe, type Proyecto, type Proyectos } from './proyectos.js'
+import { PERSONA, armarProyecto, infoDe, nombreDe, proyectosDe, proyectosRouterDe, type Proyecto, type Proyectos } from './proyectos.js'
 import type { Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type SQLiteDB } from './sqlite.js'
@@ -244,6 +246,23 @@ export class RevisionProyectos {
 
 export const revisionProyectosDe = (s: Servicios) => s.huecos.proyectosRevision as RevisionProyectos | undefined
 
+// MARK: - los trabados (etapa 5): en el Parte del día y en Bandeja › Hoy
+
+/** Los proyectos trabados (hito vencido o mucho tiempo quietos; uno pausado no) como bloqueos del parte. `dias`: desde el
+ *  hito vencido más viejo, o los días sin movimiento. */
+export function bloqueosProyectos(g: Proyectos, carpeta: string, ahora = new Date()): Obj[] {
+  const hoy = diaLocal(ahora)
+  const out: Obj[] = []
+  for (const p of g.todos(carpeta)) {
+    const i = infoDe(p, ahora)
+    if (!i.trabado) continue
+    const vencido = p.hitos.filter((h) => !h.hecho && h.fecha !== '' && h.fecha < hoy).map((h) => h.fecha).sort()[0]
+    const dias = vencido ? Math.max(0, diasEntre(vencido, hoy)) : i.diasSinMovimiento
+    out.push({ tipo: 'proyecto', texto: `El proyecto «${una(p.titulo, 80)}» está trabado: ${i.motivo}.`, ref: p.slug, dias })
+  }
+  return out
+}
+
 // MARK: - rutas: /api/proyectos/<slug>/revision · /api/proyectos/vinculados?tipo=
 
 function rutas(s: Servicios, g: Proyectos, rv: RevisionProyectos) {
@@ -281,6 +300,7 @@ export function instalar(s: Servicios) {
   motorDe(s)?.alCambiar.push((c) => b.alCambiarCorrida(c))
   s.entregas.alRegistrar.push((e) => b.alRegistrarEntrega(e))
   s.oficinas.alOlvidar.push((dir) => rv.datos.olvidar(dir))
+  bloqueosExtra.push((_s, act, ahora) => s === _s ? bloqueosProyectos(g, act.carpeta, ahora) : [])
   s.alArrancar.push(() => rv.arrancar())
   s.alCerrar.unshift(() => rv.detener())
 }

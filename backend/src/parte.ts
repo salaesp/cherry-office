@@ -149,6 +149,9 @@ export const Bloqueos = {
   },
 }
 
+/** Otros módulos suman lo suyo a lo trabado (los proyectos, por ejemplo): cada cosa con el mismo `{tipo, texto, ref, dias}`. */
+export const bloqueosExtra: ((s: Servicios, act: OficinaActiva, ahora: Date) => Obj[])[] = []
+
 // MARK: - Armado del parte
 
 export const Parte = {
@@ -176,7 +179,12 @@ export const Parte = {
       if (!e || e.estado !== 'error') continue
       conError.push({ id: t.id, nombre: t.nombre, agente: t.agente, error: e.error ?? '', desde: e.fin ?? e.inicio })
     }
-    return Bloqueos.calcular(abiertas, sin, conError, ahora, esperasVencidas(s, act.carpeta, ahora))
+    const base = Bloqueos.calcular(abiertas, sin, conError, ahora, esperasVencidas(s, act.carpeta, ahora))
+    const extra: Obj[] = []
+    for (const f of bloqueosExtra) { try { extra.push(...f(s, act, ahora)) } catch {} }
+    if (extra.length === 0) return base
+    // del más viejo al más nuevo, mezclando (sort estable: a igual antigüedad, primero lo de siempre)
+    return [...base, ...extra].sort((x, y) => Number(y.dias ?? 0) - Number(x.dias ?? 0))
   },
 
   /** El JSON de §10. */

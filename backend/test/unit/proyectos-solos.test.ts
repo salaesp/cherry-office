@@ -88,3 +88,17 @@ describe('la revisión', () => {
     expect(r.obj.vinculados).toEqual({ t1: [{ slug, titulo: 'Tienda online' }] })
   })
 })
+
+describe('los trabados (etapa 5)', () => {
+  test('un hito vencido sale en los bloqueos del parte (y en Hoy); uno pausado no', async () => {
+    const { b, s, g, carpeta } = await preparar()
+    const o = OficinaStore.leer(carpeta)
+    g.crear(carpeta, o, { titulo: 'Habilitación', hitos: [{ texto: 'Presentar papeles', fecha: '2020-01-10' }] })
+    g.crear(carpeta, o, { titulo: 'Quieto a propósito', estado: 'pausado', hitos: [{ texto: 'Algo', fecha: '2020-01-10' }] })
+    const r = await llamar(b, 'GET', '/api/parte')
+    const ps = (r.obj.bloqueos as any[]).filter((x) => x.tipo === 'proyecto')
+    expect(ps).toEqual([expect.objectContaining({ ref: 'habilitacion', texto: 'El proyecto «Habilitación» está trabado: el hito «Presentar papeles» está vencido.' })])
+    expect(ps[0].dias).toBeGreaterThan(300)
+    expect(s).toBeTruthy()
+  })
+})
