@@ -818,7 +818,7 @@ export class Programador implements ProgramadorEntregas {
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
         store.agregar(sid, 'u', v.mensaje)
-        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, sid, extra: caja.observador(escritos.observador()) },
+        const res = await motor.actividad.seguir({ oficina: carpeta, agente, origen, tarea: nombre, sid, ref: ej.tarea, extra: caja.observador(escritos.observador()) },
           (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         // con respuesta estructurada, `texto` es el JSON crudo: en la charla y la entrega va solo `respuesta`
