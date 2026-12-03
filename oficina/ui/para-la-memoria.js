@@ -241,7 +241,8 @@
       if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/aprendizajes/' + ids[0] + '/' + accion, {}) : api().post('/api/aprendizajes/lote', { accion: accion, ids: ids });
       if (uno) return suelto(pedido);
-      return pedido.then(listo(accion === 'sumar' ? (n === 1 ? 'Sumado a la memoria.' : App.plural(n, 'sumado', 'sumados') + ' a la memoria.')
+      var aProy = items.some(function (x) { return x.proyecto; });
+      return pedido.then(listo(accion === 'sumar' ? (aProy ? (n === 1 ? 'Sumado.' : App.plural(n, 'sumado', 'sumados') + '.') : n === 1 ? 'Sumado a la memoria.' : App.plural(n, 'sumado', 'sumados') + ' a la memoria.')
         : (n === 1 ? 'Descartado.' : App.plural(n, 'descartado', 'descartados') + '.'))).catch(App.fallo);
     }
     function grupoCharla(g) {
@@ -261,7 +262,12 @@
             onclick: function (ev) { ev.preventDefault(); hj.cerrar(); App.Agente.abrirSesion(x.agente, x.sid); } },
           cara, h('span.recordar-charla-txt', 'Charla con ' + quien), App.icono('abrir'))
         : h('span.recordar-charla.quieto', cara, h('span.recordar-charla-txt', deSec ? 'Leído en ' + (x.fuente || 'sus fuentes') : 'Charla con ' + quien));
-      return tarjeta(x, x.hecho, origen, function (accion) { return resolverCharla(accion, [x], true); });
+      var mandar = function (accion) {
+        if (accion === 'memoria') return suelto(api().post('/api/aprendizajes/' + x.id + '/sumar', { memoria: true }));
+        return resolverCharla(accion, [x], true);
+      };
+      mandar.memoria = true;
+      return tarjeta(x, x.hecho, origen, mandar);
     }
 
     /* ---------- de afuera ---------- */
@@ -297,7 +303,8 @@
     }
     /* x: el pendiente (con tema y creada); texto: lo que se recuerda; origen: el nodo de dónde salió; mandar(accion) → promesa */
     function tarjeta(x, texto, origen, mandar) {
-      var destino = x.tema ? 'tema «' + x.tema + '»' : 'al diario';
+      /* lo de un proyecto va a su bitácora; «Mejor a la memoria» queda en el ⋯ */
+      var destino = x.proyecto ? 'proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.tema ? 'tema «' + x.tema + '»' : 'al diario';
       var largo = String(texto || '').length > 320;
       var txt = h('p.recordar-txt' + (largo ? '.cortado' : ''), texto);
       var verTodo = largo ? h('button.enlace.recordar-ver', { type: 'button', onclick: function () { txt.classList.remove('cortado'); verTodo.remove(); } }, 'Ver todo') : null;
@@ -309,17 +316,19 @@
             h('span.recordar-datos', x.creada ? App.hace(x.creada) : null, h('span.recordar-destino', (x.creada ? ' · ' : '') + destino))),
           h('div.recordar-botones',
             h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
-            h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, 'Sumar'))));
+            h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, x.proyecto ? 'Sumar al proyecto' : 'Sumar'),
+            x.proyecto && mandar.memoria ? App.botonMas([{ texto: 'Mejor a la memoria', icono: 'libro', accion: function () { decidir('memoria'); } }], { titulo: 'Adónde va' }) : null)));
       var el = h('div.recordar', abierta);
       function decidir(accion) {
         x._decidido = true;
-        var dicho = accion === 'sumar' ? (x.tema ? 'Sumado a «' + x.tema + '»' : 'Sumado al diario del día') : 'Descartado';
+        var dicho = accion === 'sumar' && x.proyecto ? 'Sumado al proyecto «' + (x.proyectoTitulo || x.proyecto) + '»'
+          : accion === 'sumar' || accion === 'memoria' ? (x.tema ? 'Sumado a «' + x.tema + '»' : 'Sumado al diario del día') : 'Descartado';
         var item = { timer: 0, mandar: null };
         var deshacer = h('button.enlace', { type: 'button', onclick: function () {
           clearTimeout(item.timer); var i = cola.indexOf(item); if (i >= 0) cola.splice(i, 1);
           x._decidido = false; App.vaciar(el).appendChild(abierta); el.classList.remove('hecha');
         } }, 'Deshacer');
-        var linea = h('div.recordar-linea', App.icono(accion === 'sumar' ? 'ok' : 'papelera'), h('span', dicho), deshacer);
+        var linea = h('div.recordar-linea', App.icono(accion === 'descartar' ? 'papelera' : 'ok'), h('span', dicho), deshacer);
         App.vaciar(el).appendChild(linea); el.classList.add('hecha');
         item.mandar = function () {
           deshacer.remove();

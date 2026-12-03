@@ -159,3 +159,13 @@ repasar todo de nuevo.
 - **Cómo se apaga:** pedir una revisión a mano cuenta como movimiento (la periódica, no). Si un proyecto lo llevan tareas o flujos y está bien así, «Sigue bien así» en el ⋯ (solo aparece si está trabado) deja una nota y saca el aviso.
 - **Esperando:** un proyecto que espera a un tercero se avisa por quieto al doble de días (28).
 - **Al importar** («Buscar proyectos»), un hito con fecha pasada entra como hecho: el proyecto no nace trabado.
+
+## Etapa 6: lo de un proyecto va al proyecto, no a la memoria
+
+La persona notó que muchas cosas que se sugieren para la memoria (o que los agentes anotan ahí) son avances, decisiones o fechas de un proyecto.
+
+- **Sugerencias con destino:** al leer una charla quieta (y lo traído de WhatsApp), el modelo recibe la lista corta de proyectos en curso y marca cada hecho con `proyecto` si es de uno. Si no lo marca, se reconoce sin IA cuando el hecho nombra claramente un solo proyecto (su título entero o dos palabras clave). En la charla y en Bandeja › Para la memoria se ve «Para el proyecto «X»»; «Sumar al proyecto» lo deja en la bitácora. «Mejor a la memoria» (en el ⋯) lo manda a la memoria igual. Nada entra sin aprobación, como antes.
+- **La secretaría:** `memoria_para_oficina` acepta `proyecto`, y su consigna le pide usarlo para avances, decisiones y fechas de un proyecto.
+- **Los agentes:** `anotar` dice que lo de un proyecto va con `proyecto(nota)`. Si el tema que ponen es un proyecto en curso, no anota y les dice dónde va; pueden insistir con `memoria: true` si de verdad vale más allá del proyecto.
+- **Lo que ya está en la memoria no se mueve solo:** «Buscar proyectos» ya lee los temas de la memoria y puede traerlo al armar o sumar un proyecto.
+- **Las fechas** quedan como nota en la bitácora (con la fecha en el texto); los hitos se siguen agregando a mano o con las tarjetas de la charla.

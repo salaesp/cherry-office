@@ -747,7 +747,7 @@ export class MemoriaSecretaria {
       p.modo === 'revision'
         ? '- Si lo nuevo mueve un tema abierto (se resolvió, cambió la fecha, llegó una respuesta), actualizalo con memoria_tema. El seguimiento de los temas trabados no va en estas notas: lo hacés en el reporte. Si lo único que hay son temas trabados, respondé «Sin novedades».'
         : '- Seguimiento: repasá los temas abiertos. Los que quedaron trabados o sin respuesta (marcados abajo, o que lo nuevo muestra sin avance) van en el reporte en la sección «## Seguimiento», con qué se esperaba y desde cuándo. Si hay temas trabados, no respondas «Sin novedades»: dejá el reporte.',
-      '- Si en una fuente ves un hecho que le sirve a toda la oficina, no solo a ' + p.persona + ' (un dato de un cliente o proveedor, un precio, una fecha de entrega, una decisión), proponelo con memoria_para_oficina: una línea que se entienda sola, con tema y origen. Lo personal de ' + p.persona + ' (salud, familia, plata propia) no va. Si no hay nada así, no propongas nada.',
+      '- Si en una fuente ves un hecho que le sirve a toda la oficina, no solo a ' + p.persona + ' (un dato de un cliente o proveedor, un precio, una fecha de entrega, una decisión), proponelo con memoria_para_oficina: una línea que se entienda sola, con tema y origen. Si es un avance, una decisión o una fecha de un proyecto en curso (proyectos()), mandalo con «proyecto»: va a la bitácora del proyecto, no a la memoria. Lo personal de ' + p.persona + ' (salud, familia, plata propia) no va. Si no hay nada así, no propongas nada.',
       '- Si un tema o una ficha entera de tu memoria le serviría a toda la oficina, no lo compartas por tu cuenta: sugerilo con memoria_sugerir_compartir y ' + p.persona + ' decide.',
     )
     if (trabados.length && p.modo !== 'revision') {
@@ -910,8 +910,8 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
     },
     {
       name: 'memoria_para_oficina',
-      description: 'Proponé un hecho suelto para la memoria de la oficina (que ven todos los agentes), algo que viste en una fuente y le sirve a todos: un dato de un cliente o proveedor, un precio, una fecha, una decisión. Una o dos oraciones que se entiendan solas. Nada personal de la persona. No entra hasta que la persona lo aprueba.',
-      inputSchema: { type: 'object', properties: { hecho: str('lo que la oficina tendría que recordar, con nombres, fechas y cifras'), tema: str('a qué tema va, en pocas palabras (opcional)'), origen: str('de dónde salió, por ejemplo «WhatsApp · Luis» o «Gmail · Proveedor»') }, required: ['hecho'] },
+      description: 'Proponé un hecho suelto para la oficina, algo que viste en una fuente y le sirve a todos: un dato de un cliente o proveedor, un precio, una decisión. Si es un avance, una decisión o una fecha de un proyecto en curso, poné «proyecto»: va a la bitácora de ese proyecto en vez de a la memoria. Una o dos oraciones que se entiendan solas. Nada personal de la persona. No entra hasta que la persona lo aprueba.',
+      inputSchema: { type: 'object', properties: { hecho: str('lo que la oficina tendría que recordar, con nombres, fechas y cifras'), tema: str('a qué tema va, en pocas palabras (opcional)'), origen: str('de dónde salió, por ejemplo «WhatsApp · Luis» o «Gmail · Proveedor»'), proyecto: str('el proyecto en curso del que es un avance, decisión o fecha, por su identificador (opcional)') }, required: ['hecho'] },
     },
   ]
 
@@ -998,7 +998,7 @@ export class HerramientasMemoriaSecretaria implements MCPHerramientas {
       case 'memoria_para_oficina': {
         const ap = aprendizajesDe(this.s)
         if (!ap) return MCPResultados.error('Ahora no puedo proponer cosas para la oficina.')
-        const err = ap.proponerDeFuente({ oficina: c, sid: this.sid, agente: this.agente, hecho: typeof a.hecho === 'string' ? a.hecho : '', tema: opc(a.tema) ?? '', fuente: opc(a.origen) ?? '' })
+        const err = ap.proponerDeFuente({ oficina: c, sid: this.sid, agente: this.agente, hecho: typeof a.hecho === 'string' ? a.hecho : '', tema: opc(a.tema) ?? '', fuente: opc(a.origen) ?? '', proyecto: opc(a.proyecto) ?? '' })
         return err ? MCPResultados.error(err) : MCPResultados.ok('Propuesto: la persona lo ve en «Para la memoria» y decide si entra a la memoria de la oficina.')
       }
       default: {   // memoria_sugerir_compartir

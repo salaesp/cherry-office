@@ -27,7 +27,9 @@ import { no405, type Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB, type SQLValor } from './sqlite.js'
 import { CajaCosto } from './stream.js'
-import { Slug, Validar, largo, prefijo } from './validar.js'
+import { Slug, Validar, largo, plegar, prefijo } from './validar.js'
+import { proyectosDe } from './proyectos.js'
+import { coincidencia } from './charla-proyectos.js'
 
 // MARK: - tipos
 
@@ -1134,6 +1136,11 @@ export class Memoria {
     let oficina: Oficina
     try { oficina = OficinaStore.leer(ident.oficina) } catch { return MCPResultados.error('No pude leer la oficina.') }
     if ((oficina.memoria?.version ?? 1) < 2) return MCPResultados.error('La memoria de esta oficina todavía no se migró: no puedo anotar.')
+    // lo de un proyecto va a su bitácora, no a la memoria (docs/plan-proyectos.md, etapa 6)
+    if (a.memoria !== true && tema !== '') {
+      const p = proyectoDelTema(this.s, ident.oficina, tema)
+      if (p) return MCPResultados.error(`«${tema}» parece el proyecto «${p.titulo}» (${p.slug}). Si es un avance, una decisión o una fecha, anotalo ahí con proyecto("${p.slug}", nota: …). Si es algo que vale más allá del proyecto (cómo es un cliente, un precio), volvé a llamar con memoria: true.`)
+    }
     const tokens = mcpDe(this.s)?.tokens
     if (tokens && !tokens.tomar(token, claveCupo, maxAnotacionesPorCorrida)) {
       return MCPResultados.error(`Ya anotaste ${maxAnotacionesPorCorrida} cosas en esta corrida: juntá lo que falta en una sola línea.`)
@@ -1161,12 +1168,13 @@ export class HerramientasMemoria implements MCPHerramientas {
   get definiciones(): Obj[] {
     return [{
       name: 'anotar',
-      description: 'Deja anotado un hecho que la oficina tiene que recordar (un dato, un cambio, algo que aprendiste), en el tema que corresponde. Una línea, solo hechos. No reescribe nada: el bibliotecario lo ordena después. Para tu estado de trabajo usá tus notas, no esto.',
+      description: 'Deja anotado un hecho que la oficina tiene que recordar y que dura (un dato de un cliente, un precio, cómo se hace algo, algo que aprendiste), en el tema que corresponde. Una línea, solo hechos. No reescribe nada: el bibliotecario lo ordena después. Los avances, decisiones y fechas de un proyecto en curso NO van acá: van con proyecto(nota). Para tu estado de trabajo usá tus notas, no esto.',
       inputSchema: {
         type: 'object',
         properties: {
           tema: { type: 'string', description: 'el tema, en pocas palabras (usá uno del índice si ya existe); vacío = va al diario del día' },
           hecho: { type: 'string', description: 'lo que hay que recordar, en una o dos oraciones, con fechas o cifras si las hay' },
+          memoria: { type: 'boolean', description: 'true si el tema se parece a un proyecto pero esto vale más allá de él' },
         },
         required: ['hecho'],
       },
@@ -1194,3 +1202,15 @@ export function instalar(s: Servicios) {
 }
 
 registrarModulo('memoria', 66, instalar)
+
+/** El proyecto en curso al que el tema de una anotación claramente se refiere (su título, o dos de sus palabras clave). */
+export function proyectoDelTema(s: Servicios, carpeta: string, tema: string): { slug: string; titulo: string } | undefined {
+  const g = proyectosDe(s)
+  if (!g) return undefined
+  try {
+    const t = plegar(tema).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const hits = g.todos(carpeta).filter((p) => (p.estado === 'abierto' || p.estado === 'esperando' || p.estado === 'pausado') && (
+      plegar(p.titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === t || similitud(p.titulo, tema) >= 0.8 || coincidencia([tema], p) !== undefined))
+    return hits.length === 1 ? { slug: hits[0]!.slug, titulo: hits[0]!.titulo } : undefined
+  } catch { return undefined }
+}
