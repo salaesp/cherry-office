@@ -255,7 +255,7 @@ export class FlujosRouter implements SubRouter {
       }
       throw e
     }
-    this.s.store.registrarCosto({ oficina: act.carpeta, origen: 'borrador-flujo', costo: caja.valor })
+    this.s.store.registrarCosto({ oficina: act.carpeta, origen: 'borrador-flujo', costo: caja.valor, tokens: caja.tokens })
     // la oficina se vuelve a leer por si cambió mientras Claude pensaba (agentes nuevos o despedidos)
     const ahora = this.s.oficinas.activa()
     const o = ahora && ahora.carpeta === act.carpeta ? ahora.oficina : act.oficina

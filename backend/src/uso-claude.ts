@@ -219,7 +219,7 @@ registrarModulo('uso-claude', 74, (s: Servicios) => {
   const medidor = new MedidorUso({ home: s.config.home, env: s.env, log: s.log })
   s.runner.alLimite.push((info) => medidor.registrarLimite(info))
   // las corridas internas sin caja de costo (`/context`, sondeos) también cuentan en la tabla `costos`
-  s.runner.alCosto.push((c) => s.store.registrarCosto({ oficina: c.carpeta ?? s.oficinas.activa()?.carpeta ?? '', agente: c.agente, origen: c.origen, ref: c.ref, costo: c.costo }))
+  s.runner.alCosto.push((c) => s.store.registrarCosto({ oficina: c.carpeta ?? s.oficinas.activa()?.carpeta ?? '', agente: c.agente, origen: c.origen, ref: c.ref, costo: c.costo, tokens: c.tokens }))
   s.huecos.usoClaude = medidor
   s.router.registrarExtra(new UsoRouter(medidor))
 })

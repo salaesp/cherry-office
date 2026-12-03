@@ -761,7 +761,7 @@ export class Biblioteca {
       } catch (e) {
         r.aviso = e instanceof ClaudeError ? `No pude describir la imagen: ${e.mensaje}` : 'No pude describir la imagen.'
       } finally {
-        s.store.registrarCosto({ oficina: carpeta, origen: 'biblioteca', ref: slug, costo: caja.valor })
+        s.store.registrarCosto({ oficina: carpeta, origen: 'biblioteca', ref: slug, costo: caja.valor, tokens: caja.tokens })
       }
     }
     if (this.cerrado || !this.sigue(f)) return
@@ -792,7 +792,7 @@ export class Biblioteca {
     } catch (e) {
       errorFicha = e instanceof ClaudeError ? e.mensaje : 'No pude fichar el documento.'
     } finally {
-      s.store.registrarCosto({ oficina: carpeta, origen: 'biblioteca', ref: slug, costo: caja.valor })
+      s.store.registrarCosto({ oficina: carpeta, origen: 'biblioteca', ref: slug, costo: caja.valor, tokens: caja.tokens })
     }
     if (this.cerrado || !this.sigue(f)) return
     // 4) indexar (con o sin ficha: el texto siempre es buscable)
@@ -872,7 +872,7 @@ export class Biblioteca {
             resultados[id] = 'error: ' + e.mensaje
           } else resultados[id] = 'error: no pude correr al agente'
         } finally {
-          s.store.registrarCosto({ oficina: carpeta, agente: id, origen: 'biblioteca', ref: slug, costo: caja.valor })
+          s.store.registrarCosto({ oficina: carpeta, agente: id, origen: 'biblioteca', ref: slug, costo: caja.valor, tokens: caja.tokens })
         }
         try { datos.archivoLeer(slug, carpeta, ids.slice(i + 1), resultados) } catch {}
       }

@@ -104,7 +104,7 @@ export class Clasificador {
       this.s.log.info(`ambientes: no se pudieron clasificar los departamentos${e instanceof ClaudeError ? ': ' + e.mensaje : ''}`)
       return
     } finally {
-      this.s.store.registrarCosto({ oficina: a.carpeta, origen: 'ambientes', costo: caja.valor })
+      this.s.store.registrarCosto({ oficina: a.carpeta, origen: 'ambientes', costo: caja.valor, tokens: caja.tokens })
     }
     const r = Ambientes.parsear(t, deps.map((d) => d.id))
     for (const d of deps) if (!r[d.id]) this.fallos.set(firma(d), ahora)

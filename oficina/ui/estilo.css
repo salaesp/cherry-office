@@ -237,11 +237,17 @@ select.campo { padding-right: 26px; }
 .uso-nota { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); margin-top: 4px; }
 .uso-nota.mal { color: var(--aviso); }
 .uso-pie { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--linea); }
-.uso-desglose { margin-top: 12px; width: 100%; }
+.uso-acciones { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.uso-acciones .btn { width: 100%; }
 /* la hoja «En qué gasta la oficina»: el total grande y, en la bajada de cada fila, la barra con su parte y el monto */
-.uso-total { display: flex; align-items: baseline; gap: 8px; }
+.uso-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .uso-total b { font-size: var(--letra-grande); font-weight: 700; font-variant-numeric: tabular-nums; }
 .uso-total span { font-size: var(--letra-bajada); color: var(--suave); }
+/* «¿Y con otro modelo?»: el campo, los dos precios a mano (solo si el modelo no está en la lista) y la cuenta, con aire entre cada cosa */
+.uso-calc-res { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.uso-calc-precios { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.uso-calc-precios[hidden] { display: none; }
+.uso-calc-precios label { display: flex; flex-direction: column; gap: 4px; font-size: var(--letra-bajada); color: var(--suave); }
 .uso-parte { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .uso-parte .uso-barra { width: 96px; flex: none; }
 /* chip de contexto de la charla (contexto.js) */

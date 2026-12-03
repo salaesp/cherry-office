@@ -341,7 +341,7 @@ export class BuscarProyectos {
         avance.fallar(msg)
       } finally {
         this.corriendo.delete(c)
-        try { this.s.store.registrarCosto({ oficina: c, origen: 'proyectos-buscar', costo: caja.valor }) } catch {}
+        try { this.s.store.registrarCosto({ oficina: c, origen: 'proyectos-buscar', costo: caja.valor, tokens: caja.tokens }) } catch {}
       }
     })()
     return this.json(c)

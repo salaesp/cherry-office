@@ -400,7 +400,7 @@ export class AprendizajesCharla {
           this.waEstado.set(c.jid, { estado: 'fallo', propuestos, cuando: Date.now() })
           return propuestos
         } finally {
-          this.s.store.registrarCosto({ oficina: carpeta, agente, origen: 'aprendizajes', ref: sid, costo: caja.valor })
+          this.s.store.registrarCosto({ oficina: carpeta, agente, origen: 'aprendizajes', ref: sid, costo: caja.valor, tokens: caja.tokens })
         }
         const pend = new Set(this.datos.pendientes(carpeta).map((x) => x.hecho.toLowerCase()))
         for (const x of Aprendizajes.parsear(t) ?? []) {
@@ -474,7 +474,7 @@ export class AprendizajesCharla {
       this.s.log.warn(`aprendizajes: no pude leer la charla ${sid.slice(0, 8)}: ${e instanceof ClaudeError ? e.mensaje : e}`)
       return 0
     } finally {
-      this.s.store.registrarCosto({ oficina: carpeta, agente: agente.id, origen: 'aprendizajes', ref: sid, costo: caja.valor })
+      this.s.store.registrarCosto({ oficina: carpeta, agente: agente.id, origen: 'aprendizajes', ref: sid, costo: caja.valor, tokens: caja.tokens })
     }
     const hechos = Aprendizajes.parsear(t) ?? []
     const turno = total - 1   // debajo de la última respuesta

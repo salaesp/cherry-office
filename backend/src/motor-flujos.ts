@@ -459,7 +459,7 @@ export class MotorFlujos {
         this.trabarSiSigue(oficina, corrida, pasoId, 'No pude contestar la condición' + (e instanceof ClaudeError ? ': ' + e.mensaje : '') + '. Reintentala o elegí la respuesta.')
         return
       } finally {
-        this.s.store.registrarCosto({ oficina, origen: 'flujo', ref: Programador.idFlujo({ corrida, paso: p.paso, intento: p.intento }), costo: caja.valor })
+        this.s.store.registrarCosto({ oficina, origen: 'flujo', ref: Programador.idFlujo({ corrida, paso: p.paso, intento: p.intento }), costo: caja.valor, tokens: caja.tokens })
       }
       const r = CondicionTexto.parsear(t, paso.respuestas ?? [])
       if (!r) { this.trabarSiSigue(oficina, corrida, pasoId, 'No se entendió qué respuesta eligió la condición. Reintentala o elegí la respuesta.'); return }

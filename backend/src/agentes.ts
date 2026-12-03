@@ -586,7 +586,7 @@ export function instalar(s: Servicios) {
       }
       throw e
     }
-    store.registrarCosto({ oficina: a.carpeta, origen: 'borrador', costo: caja.valor })
+    store.registrarCosto({ oficina: a.carpeta, origen: 'borrador', costo: caja.valor, tokens: caja.tokens })
     // los ids ocupados se recalculan por si cambió la oficina mientras Claude pensaba
     const ocupados = new Set((oficinas.activa()?.oficina ?? a.oficina).agentes.map((x) => x.id))
     const b = Borrador.parsear(texto, ocupados)

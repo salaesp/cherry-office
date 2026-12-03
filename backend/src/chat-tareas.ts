@@ -144,7 +144,7 @@ export class ChatTareasRouter implements SubRouter {
         return [200, { pendientes: ps.map(ChatTareas.json) }]
       } finally {
         this.enCurso.delete(clave)
-        store.registrarCosto({ oficina: act.carpeta, agente: def.id, origen: 'chat-tareas', ref: sid, costo: caja.valor })
+        store.registrarCosto({ oficina: act.carpeta, agente: def.id, origen: 'chat-tareas', ref: sid, costo: caja.valor, tokens: caja.tokens })
       }
     })
   }

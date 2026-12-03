@@ -220,7 +220,7 @@ export class RevisionProyectos {
         avance.fallar(e instanceof ClaudeError ? e.mensaje : e instanceof Error ? e.message : 'No pude revisar el proyecto.')
       } finally {
         this.corriendo.delete(k)
-        try { this.s.store.registrarCosto({ oficina: c, origen: 'proyecto-revision', costo: caja.valor }) } catch {}
+        try { this.s.store.registrarCosto({ oficina: c, origen: 'proyecto-revision', costo: caja.valor, tokens: caja.tokens }) } catch {}
       }
     })()
     return this.estado(c, slug)

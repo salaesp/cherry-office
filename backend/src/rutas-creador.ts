@@ -146,7 +146,7 @@ export class CreadorRouter implements SubRouter {
         if (resultado.texto !== undefined) store.agregar(sid, 'a', resultado.texto)
         else store.agregar(sid, 'a', 'No pude responder: ' + (resultado.error ?? 'error'), true)
       } catch {}
-      store.registrarCosto({ oficina: carpeta, agente: Creador.idAgente, origen: 'creador', ref: sid, costo: caja.valor })
+      store.registrarCosto({ oficina: carpeta, agente: Creador.idAgente, origen: 'creador', ref: sid, costo: caja.valor, tokens: caja.tokens })
     } finally {
       corridas.terminar(carpeta, sid)
       version.subir(carpeta)
