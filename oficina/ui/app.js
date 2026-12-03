@@ -779,13 +779,16 @@
     var anterior = dom.derecho.querySelector('.cab-principal'), cab = h2 ? h2.closest('.der-cab') : null;
     if (anterior && anterior !== cab) anterior.classList.remove('cab-principal');
     if (cab) cab.classList.add('cab-principal');
-    var clave = sec + '\u0000' + tit;
+    /* el primer tramo dice adónde vuelve: el «‹» escondido del panel si lo tiene (la ficha de una tarea vuelve a la charla
+       de Clara: «Clara › …»; su formulario, a la ficha), si no la sección */
+    var vtxt = cab && cab.querySelector(':scope > .volver .volver-txt'), atras = vtxt && vtxt.textContent.trim() ? vtxt.textContent.trim() : sec;
+    var clave = sec + '\u0000' + atras + '\u0000' + tit;
     if (dom.ruta.getAttribute('data-clave') === clave) return;
     dom.ruta.setAttribute('data-clave', clave);
-    var subir = tit ? h('button.ventana-ruta-sec', { type: 'button', title: 'Volver a ' + sec, onclick: function () {
+    var subir = tit ? h('button.ventana-ruta-sec', { type: 'button', title: 'Volver a ' + atras, onclick: function () {
       var v = dom.derecho.querySelector('.cab-principal > .volver');
       if (v) v.click(); else App.Nav.ir('#/' + App.Nav.seccion());
-    } }, sec) : h('b', sec);
+    } }, atras) : h('b', sec);
     App.add(App.vaciar(dom.ruta), subir, tit ? h('span.sep', '›') : null, tit ? h('b', { title: tit }, tit) : null);
   }
   App.modoDerecho = function () { return dom.derecho && dom.derecho.classList.contains('abierto') ? dom.derecho.getAttribute('data-modo') : null; };

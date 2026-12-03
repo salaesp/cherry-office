@@ -31,6 +31,7 @@ App.Nav = (function () {
     entregables: ['bandeja', 'revisar'], permisos: ['bandeja', 'permisos'], parte: ['bandeja', 'hoy'],
     departamentos: ['equipo', 'departamentos'], contratar: ['equipo', 'contratar'], creador: ['equipo', 'creador'],
     'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'], trabajo: ['trabajo'],
+    tarea: ['trabajo'], 'tarea-editor': ['trabajo'], flujo: ['trabajo', 'flujos'],
     biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'memoria'], carpeta: ['archivos', 'carpeta'],
     flujos: ['trabajo', 'flujos']
   };
@@ -279,6 +280,18 @@ App.Nav = (function () {
       });
       return;
     }
+    /* lo mismo con el formulario de una tarea (#/trabajo/tareas/<id>/editar o /nueva) */
+    var tp = App.Agente.tareaEnPanel ? App.Agente.tareaEnPanel() : {};
+    if (m === 'tarea-editor' && App.Agente.tareaConCambios() && location.hash !== rutaDe('tarea-editor')) {
+      var dest = location.hash;
+      empujar(rutaDe('tarea-editor'));
+      App.confirmar('Descartar los cambios', 'Tenés cambios sin guardar en esta tarea.', 'Descartar').then(function (si) {
+        if (!si) return;
+        App.Agente.descartarTarea();
+        ir(dest);
+      });
+      return;
+    }
     aplicando = true;
     try {
       /* #/compartir: lo que llegó desde «Compartir» de otra app (sw.js); se elige qué hacer en una hoja, sobre la Bandeja */
@@ -366,12 +379,20 @@ App.Nav = (function () {
         else vacio();
       } else if (r.sec === 'trabajo') {
         /* rutas viejas: Trabajo › Tareas y la lista de Flujos son ahora la vista «Todo» */
-        if (r.a === 'tareas' || (r.a === 'flujos' && !r.b)) { empujar('#/trabajo/todo', true); r = leer(); }
+        if ((r.a === 'tareas' && !r.b) || (r.a === 'flujos' && !r.b)) { empujar('#/trabajo/todo', true); r = leer(); }
         ponerSeccion('trabajo', r.a === 'flujos' || r.a === 'corridas' ? 'flujos' : null);
         if (!r.a || r.a === 'agenda' || r.a === 'todo') {
           var vt = r.a || null;
           if (m !== 'trabajo' || (vt && App.Trabajo.vista() !== vt)) App.Trabajo.abrir(vt);
           else if (traer === true) App.Trabajo.abrir(vt);
+        } else if (r.a === 'tareas') {
+          /* una tarea: su ficha, su formulario o una nueva */
+          if (r.b === 'nueva') { if (!(m === 'tarea-editor' && !tp.id)) App.Tareas.nueva(); }
+          else if (r.resto.split('/')[1] === 'editar') { if (!(m === 'tarea-editor' && tp.id === r.b)) App.Agente.editarTareaId(r.b); }
+          else if (!(m === 'tarea' && tp.id === r.b) || traer === true) App.Agente.verTarea(r.b);
+        } else if (r.a === 'flujos' && r.b === 'ver') {
+          var fv = r.resto.split('/')[1] || '';
+          if (!(m === 'flujo' && App.Flujos.fichaAbierta() === fv) || traer === true) App.Flujos.ficha(fv);
         } else if (r.a === 'corridas') { if (m !== 'flujos' || App.Flujos.corridaAbierta()) App.Flujos.abrir(); }
         else if (r.a === 'flujos' && r.b === 'editar') {
           var ed = m === 'flujos-editor' && App.Flujos.editando ? App.Flujos.editando() : undefined;
@@ -406,6 +427,12 @@ App.Nav = (function () {
     if (modo === 'creador') return '#/equipo/creador';
     if (modo === 'reunion-nueva') return '#/equipo/nueva-reunion';
     if (modo === 'flujos-editor') { var fe = App.Flujos.editando && App.Flujos.editando(); return '#/trabajo/flujos/editar' + (fe ? '/' + encodeURIComponent(fe) : ''); }
+    if (modo === 'tarea' || modo === 'tarea-editor') {
+      var tq = App.Agente.tareaEnPanel(), base = '#/trabajo/tareas/';
+      if (modo === 'tarea') return base + encodeURIComponent(tq.id || '');
+      return tq.id ? base + encodeURIComponent(tq.id) + '/editar' : base + 'nueva';
+    }
+    if (modo === 'flujo') return '#/trabajo/flujos/ver/' + encodeURIComponent(App.Flujos.fichaAbierta() || '');
     if (modo === 'biblioteca') return '#/archivos/biblioteca';
     if (modo === 'conocimiento') return '#/archivos/memoria';
     if (modo === 'carpeta') { var c = App.Carpeta.ruta(); return '#/archivos/carpeta' + (c ? '/' + c.split('/').map(encodeURIComponent).join('/') : ''); }

@@ -1727,7 +1727,7 @@
       var urge = d.est.verPedido || d.est.reintentar || t.corriendo;
       var correr = urge ? null : botonPrincipal(t, d, cargar);
       var filaT = App.fila({
-        marca: 'reloj', titulo: t.nombre, alTocar: function () { verTarea(t.id, cargar); }, estado: urge ? null : d.est.ins, principal: urge ? botonPrincipal(t, d, cargar) : null,
+        marca: 'reloj', titulo: t.nombre, alTocar: function () { verTarea(t.id); }, estado: urge ? null : d.est.ins, principal: urge ? botonPrincipal(t, d, cargar) : null,
         sub: d.cuando + (d.proxima ? ' · ' + d.proxima : ''), title: [d.cuando, d.modelo, d.proxima, d.ultima].filter(Boolean).join(' · '),
         notaMas: [d.modelo, d.ultima].filter(Boolean).join(' · ') || null,
         mas: [
@@ -1794,15 +1794,46 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  /* `alCerrar`: para que la lista de donde se llegó se ponga al día (pudo editarse, pausarse o borrarse) */
-  function verTarea(tid, alCerrar) {
+  /* ---------------- la tarea en el panel: su ficha (modo «tarea») y su formulario (modo «tarea-editor») ----------------
+     Son páginas, como el editor de flujos (bocetos/ficha-tarea-y-flujo.html): tocar una tarea abre su ficha; «Editar» y
+     «Nueva tarea», el formulario. La ficha vuelve a donde se llegó (Trabajo, la charla de un agente, Hoy…); el
+     formulario vuelve a la ficha (o, si era una nueva, a donde se llegó). Rutas: #/trabajo/tareas/<id>[/editar] y
+     #/trabajo/tareas/nueva (nav.js). */
+  var tareaPanel = { id: null, editando: false };   // lo que muestra el panel (lo lee la ruta)
+  var vueltaTarea = null;                             // {ruta, texto}: adónde vuelve la ficha
+  var sucioTarea = null;                              // el formulario abierto: () → ¿tiene cambios sin guardar?
+  function enPaginaTarea() { var m = App.modoDerecho && App.modoDerecho(); return m === 'tarea' || m === 'tarea-editor'; }
+  /* se anota de dónde se llegó, una vez (moverse entre la ficha y el formulario no lo pisa) */
+  function anotarVuelta() {
+    if (enPaginaTarea()) return;
+    var m = App.modoDerecho && App.modoDerecho(), ruta = location.hash || '';
+    if (!ruta || /^#\/trabajo\/tareas\//.test(ruta)) { vueltaTarea = { ruta: '#/trabajo', texto: 'Trabajo' }; return; }
+    var ag = m === 'agente' && actual ? App.agente(actual) : null;
+    var texto = ag ? ag.nombre : { parte: 'Hoy', reunion: 'Reunión', entregables: 'Revisar', permisos: 'Permisos', flujos: 'Trabajo', 'flujos-editor': 'Trabajo' }[m]
+      || (/^#\/trabajo/.test(ruta) ? 'Trabajo' : /^#\/bandeja/.test(ruta) ? 'Bandeja' : 'Volver');
+    vueltaTarea = { ruta: ruta, texto: texto };
+  }
+  function volverDeTarea() { App.Nav.ir(vueltaTarea ? vueltaTarea.ruta : '#/trabajo'); }
+  function textoVuelta() { return vueltaTarea ? vueltaTarea.texto : 'Trabajo'; }
+  /* la página en el panel (la charla de un agente, si estaba abierta, se suelta como al ir a cualquier otro lado) */
+  function paginaTarea(op, modo) {
+    if (App.modoDerecho && App.modoDerecho() === 'agente') alCerrar();
+    if (!op.volver) op.volver = { texto: textoVuelta(), titulo: 'Volver a ' + textoVuelta(), accion: volverDeTarea };
+    var hj = App.hojaEnPanel(op, modo);
+    hj.el.classList.add('hoja-tarea');
+    return hj;
+  }
+
+  function verTarea(tid) {
     if (!tid) return;
+    anotarVuelta();
     api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r) {
       var t = r.tarea, a = t && App.agente(t.agente);
       if (!a) { App.aviso('Esa tarea ya no está.', true); return; }
       var sondeo = null, verTodas = false;
-      var hj = App.hoja({ titulo: t.nombre, ancho: 520, clave: 'ver-tarea', alCerrar: function () { clearTimeout(sondeo); if (alCerrar) alCerrar(); } });
-      hj.el.classList.add('hoja-tarea', 'hoja-ver-tarea');
+      tareaPanel = { id: t.id, editando: false }; sucioTarea = null;
+      var hj = paginaTarea({ titulo: t.nombre, icono: 'reloj' }, 'tarea');
+      hj.el.classList.add('hoja-ver-tarea');
       function abierta() { return hj.el.isConnected; }
       function recargar() {
         api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r2) { if (abierta() && r2.tarea) { t = r2.tarea; pintarHoja(); } })
@@ -1826,7 +1857,7 @@
         var d = datosTarea(t), u = t.ultima;
         var zonaTarea = t.zona || null;
         hj.titulo(t.nombre);
-        function verFicha() { hj.cerrar(); tareaFoco = t.id; abrir(a.id, 'tareas'); }
+        function verFicha() { tareaFoco = t.id; abrir(a.id, 'tareas'); }
 
         var otraZona = t.zona && t.zona !== zonaSistema() ? ' (hora de ' + t.zona.split('/').pop().replace(/_/g, ' ') + ')' : '';
         var fraseQuien = fraseCuando(t);
@@ -1896,13 +1927,13 @@
             { texto: 'Borrar', icono: 'papelera', peligro: true, accion: function () {
               App.confirmar('¿Borrar «' + t.nombre + '»?', 'Deja de correr y se borra su historial de ejecuciones. Las conversaciones que ya generó quedan en el chat de ' + a.nombre + '.', 'Borrar', true).then(function (si) {
                 if (!si) return;
-                api.del('/api/tareas/' + encodeURIComponent(t.id)).then(function () { App.aviso('Tarea borrada.'); hj.cerrar(); }).catch(App.fallo);
+                api.del('/api/tareas/' + encodeURIComponent(t.id)).then(function () { App.aviso('Tarea borrada.'); volverDeTarea(); }).catch(App.fallo);
               });
             } }].filter(Boolean);
         }, { nota: function () { return ['Modelo: ' + (d.modelo || App.tituloModelo(a.modelo)), costoVez].filter(Boolean).join(' · '); } });
         App.add(App.vaciar(hj.pie), App.acciones([mas], [
-          h('button.btn', { onclick: function () { hojaTarea(a, t, recargar, null, hj); } }, App.icono('lapiz'), 'Editar'),
-          botonPrincipal(t, d, recargar, true, hj.cerrar)]));
+          h('button.btn', { onclick: function () { hojaTarea(a, t); } }, App.icono('lapiz'), 'Editar'),
+          botonPrincipal(t, d, recargar, true)]));
         if (t.corriendo) sondeo = setTimeout(function () { if (abierta()) recargar(); }, 3000);
       }
 
@@ -1914,7 +1945,7 @@
           return;
         }
         function irChat(texto) {
-          return e.sid ? h('button.btn.chico', { type: 'button', onclick: function () { hj.cerrar(); App.Agente.abrirSesion(a.id, e.sid); } }, texto) : null;
+          return e.sid ? h('button.btn.chico', { type: 'button', onclick: function () { App.Agente.abrirSesion(a.id, e.sid); } }, texto) : null;
         }
         if (e.estado === 'corriendo') { caja.appendChild(App.avisoCaja('info', 'Está trabajando en esto ahora. La respuesta aparece acá cuando termine.', { giro: true, acciones: [irChat('Mirar en vivo')].filter(Boolean) })); return; }
         if (e.estado === 'esperando_permiso') {
@@ -1933,7 +1964,7 @@
       function pintarCorridas(caja, es) {
         App.vaciar(caja);
         if (!es.length) return;
-        var filas = es.map(function (e) { return App.Tareas.renglonCorrida(a.id, e, { tid: t.id, antes: hj.cerrar, unica: t.tipo === 'unica' }); });
+        var filas = es.map(function (e) { return App.Tareas.renglonCorrida(a.id, e, { tid: t.id, unica: t.tipo === 'unica' }); });
         var lista = App.caja(filas.slice(0, verTodas ? filas.length : 3));
         var ver = es.length > 3 ? h('button.btn.fantasma.chico', { type: 'button', 'aria-expanded': String(verTodas), onclick: function () {
           verTodas = !verTodas; pintarCorridas(caja, es);
@@ -2014,9 +2045,37 @@
   /* `padre` (opcional): la hoja desde donde se edita (la vista de la tarea); en el celular, una pantalla de adentro suya */
   /* editar una tarea que espera algo: nombre, qué hace, qué espera, quién lo vigila (y cada cuánto) y hasta cuándo.
      Cambiar lo que espera o la fecha la pone a esperar de nuevo. */
-  function hojaEspera(a, t, alGuardar, padre) {
+  /* el formulario de una tarea, en su página: «‹» y «Cancelar» vuelven a la ficha (una nueva, a donde se llegó),
+     preguntando antes si hay cambios sin guardar; al guardar va a la ficha de la tarea. Devuelve la página con
+     .terminar(id) para después de guardar */
+  function paginaFormTarea(t, titulo) {
+    anotarVuelta();
+    tareaPanel = { id: t ? t.id : null, editando: true };
+    var sucio = false, hj = null;
+    function atras() { if (t) verTarea(t.id); else volverDeTarea(); }
+    function salir(fn) {
+      if (!sucio) { fn(); return; }
+      App.confirmar('Descartar los cambios', 'Tenés cambios sin guardar en esta tarea.', 'Descartar').then(function (si) { if (si) { sucio = false; fn(); } });
+    }
+    hj = paginaTarea({ titulo: titulo, icono: 'reloj', volver: t ? { texto: t.nombre, titulo: 'Volver a la tarea', accion: function () { salir(atras); } }
+      : { texto: textoVuelta(), titulo: 'Volver a ' + textoVuelta(), accion: function () { salir(atras); } } }, 'tarea-editor');
+    hj.el.classList.add('hoja-form-tarea');
+    function marcar(ev) {
+      var x = ev.target;
+      if (ev.type === 'click' && !(x.closest && x.closest('.elegir, .seg, .chips, .interruptor, [role="switch"], [aria-pressed], .adjuntos-quitar'))) return;
+      sucio = true;
+    }
+    ['input', 'change', 'click'].forEach(function (tipo) { hj.cuerpo.addEventListener(tipo, marcar, true); });
+    sucioTarea = function () { return sucio && hj.el.isConnected; };
+    hj.descartar = function () { sucio = false; };
+    hj.cerrar = function () { salir(atras); };            // «Cancelar»
+    hj.terminar = function (id) { sucio = false; if (id) verTarea(id); else atras(); };
+    return hj;
+  }
+
+  function hojaEspera(a, t, alGuardar) {
     var e = t.espera || {};
-    var hj = App.empujar(padre, { titulo: 'Editar tarea', ancho: 520 });
+    var hj = paginaFormTarea(t, 'Editar tarea');
     var nombre = h('input.campo', { value: t.nombre, maxlength: 80 });
     var que = h('textarea.campo', { rows: 2, maxlength: 500 }); que.value = e.que || '';
     var consigna = h('textarea.campo', { rows: 4, maxlength: 4000 }); consigna.value = t.consigna || '';
@@ -2063,21 +2122,21 @@
       if (cuerpo.espera.vigila === 'agente') cuerpo.espera.cada = Number(cada.valor()) || 60;
       guardar.disabled = true; err.textContent = '';
       api.patch('/api/tareas/' + encodeURIComponent(t.id), cuerpo).then(function () {
-        hj.cerrar(); App.aviso('Cambios guardados.'); if (alGuardar) alGuardar();
+        hj.terminar(t.id); App.aviso('Cambios guardados.'); if (alGuardar) alGuardar();
       }).catch(function (x) { err.textContent = x.message; guardar.disabled = false; });
     } }, 'Guardar');
-    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
+    App.add(hj.pie, App.acciones(null, [App.boton.cancelar(hj), guardar]));
   }
 
-  function hojaTarea(a, t, alGuardar, pre, padre) {
-    if (t && t.tipo === 'espera') { hojaEspera(a || App.agente(t.agente), t, alGuardar, padre); return; }
+  function hojaTarea(a, t, alGuardar, pre) {
+    if (t && t.tipo === 'espera') { hojaEspera(a || App.agente(t.agente), t, alGuardar); return; }
     pre = pre || {};
     var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
     if (!a && t) a = App.agente(t.agente);
     var elegido = a || (agentes.length === 1 ? agentes[0] : null);
     function nom() { return elegido ? elegido.nombre : 'el agente'; }
     function tituloHoja() { return t ? 'Editar tarea' : (elegido ? 'Nueva tarea de ' + elegido.nombre : 'Nueva tarea'); }
-    var hj = App.empujar(padre, { titulo: tituloHoja(), ancho: 520 });
+    var hj = paginaFormTarea(t, tituloHoja());
     var nombre = h('input.campo', { value: t ? t.nombre : (pre.nombre || ''), maxlength: 80, placeholder: 'Por ejemplo: Informe de la mañana', autofocus: true });
     var consigna = h('textarea.campo', { rows: 4, maxlength: 4000 });
     consigna.value = t ? t.consigna : (pre.consigna || '');
@@ -2198,10 +2257,9 @@
 
     /* salió de una charla: con quién, y un botón para volver a ella */
     var filaCharla = t && t.charla && t.origen && t.origen.chat ? App.avisoCaja('info', ['Salió de una charla con ', h('b', t.charla.nombre), '.'], { icono: 'charla',
-      acciones: [h('button.btn.chico', { type: 'button', onclick: function () { hj.cerrar(); App.Agente.abrirSesion(t.charla.agente, t.origen.chat); } }, 'Ver la charla')] }) : null;
+      acciones: [h('button.btn.chico', { type: 'button', onclick: function () { hj.descartar(); App.Agente.abrirSesion(t.charla.agente, t.origen.chat); } }, 'Ver la charla')] }) : null;
     /* una tarea nueva también se le puede pedir a la secretaría (docs/plan-secretaria-creadora.md) */
-    if (!t && App.pistaSecretaria) App.add(hj.cuerpo, App.pistaSecretaria('Decile qué querés que se haga y cuándo.', hj.cerrar));
-    hj.el.classList.add('hoja-tarea');
+    if (!t && App.pistaSecretaria) App.add(hj.cuerpo, App.pistaSecretaria('Decile qué querés que se haga y cuándo.', hj.descartar));
     /* un solo sistema (App.grupoForm): qué y para quién en una caja, cuándo en otra; archivos y modelo en «Más opciones» */
     App.add(hj.cuerpo,
       filaCharla,
@@ -2256,14 +2314,14 @@
         return t ? api.patch('/api/tareas/' + encodeURIComponent(t.id), cuerpo)
           : api.post('/api/tareas', Object.assign({ agente: elegido.id }, pre.origen ? { origen: pre.origen } : {}, cuerpo));
       }).then(function (r) { adj.guardarEnBiblioteca(leidos); return r; });
-      p.then(function () {
-        hj.cerrar();
+      p.then(function (r) {
+        hj.terminar((r && r.tarea && r.tarea.id) || (t && t.id));
         App.aviso(t ? 'Cambios guardados.' : (cuerpo.ahora ? elegido.nombre + ' se puso a trabajar en eso.' : 'Tarea creada.'));
         if (cuerpo.ahora && App.Actividad) setTimeout(App.Actividad.ya, 300);
         if (alGuardar) alGuardar();
       }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
     } }, t ? 'Guardar' : 'Crear tarea');
-    App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(guardar, { abajo: true }));
+    App.add(hj.pie, App.acciones(null, [App.boton.cancelar(hj), guardar]));
     pintarTipo();
   }
 
@@ -2297,6 +2355,16 @@
     pestana: function () { return actual ? pestana : 'chat'; },
     lado: function () { return pestana === 'chat' ? lado : pestana; }, verLado: verLado, repintarLado: repintarLado, PESTANAS: PESTANAS,
     verTarea: verTarea, verCorriendo: verCorriendo,
+    /* la tarea que muestra el panel ({id, editando}), para la ruta; editarla por id (#/trabajo/tareas/<id>/editar) */
+    tareaEnPanel: function () { return tareaPanel; },
+    editarTareaId: function (tid) {
+      api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r) {
+        if (!r.tarea || !App.agente(r.tarea.agente)) { App.aviso('Esa tarea ya no está.', true); return; }
+        hojaTarea(App.agente(r.tarea.agente), r.tarea);
+      }).catch(App.fallo);
+    },
+    tareaConCambios: function () { return !!(sucioTarea && sucioTarea()); },
+    descartarTarea: function () { sucioTarea = null; },
     /* elegiste una charla en la columna de detalles: en la compu la columna vuelve a «Detalles»; en el celular se cierra
        (estaba encima de la charla) y queda la charla a la vista */
     alElegirCharla: function () { if (esCompu()) verLado('detalles'); else if (ladoMovil) cerrarLadoMovil(); } };

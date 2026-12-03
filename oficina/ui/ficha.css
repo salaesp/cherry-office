@@ -108,3 +108,11 @@
 .btn .abre-chev svg { width: 13px; height: 13px; }
 .ficha-abierto { display: grid; gap: 10px; padding: 0 12px 12px; }
 .ficha-abierto + .fila::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; height: 1px; background: var(--separador); }
+
+/* la ficha y el formulario de una tarea (y la ficha de un flujo) como páginas del panel (bocetos/ficha-tarea-y-flujo.html):
+   sobre el gris, con las cajas blancas */
+.hoja-panel.hoja-tarea .hoja-panel-cuerpo, .hoja-panel.hoja-flujo .hoja-panel-cuerpo { background: var(--fondo); padding-top: 14px; }
+.hoja-panel.hoja-tarea .der-pie, .hoja-panel.hoja-flujo .der-pie { background: var(--fondo); }
+.hoja-panel.hoja-ver-tarea .der-pie > .acciones, .hoja-panel.hoja-flujo .der-pie > .acciones { flex: 1; }
+.hoja-panel.hoja-ver-tarea .hoja-panel-cuerpo > .ver-tarea { padding: 0; }
+.hoja-panel.hoja-flujo .hoja-panel-cuerpo > .flu-ficha { padding: 0; }
