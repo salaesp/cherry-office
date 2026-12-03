@@ -278,6 +278,12 @@ export const Seguimiento = {
   herramientasMCP: (o: Oficina, a: AgenteDef) => (Seguimiento.tiene(o, a) ? Seguimiento.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
 }
 
+/** Los proyectos de la oficina (proyectos.ts): leer y anotar. Todo agente, la secretaría incluida. */
+export const ProyectosAgente = {
+  nombresMCP: ['proyectos', 'proyecto_leer', 'proyecto'],
+  herramientasMCP: () => ProyectosAgente.nombresMCP.map((n) => 'mcp__hq__' + n),
+}
+
 /** Lo que el agente tiene que saber de la secretaría y de WhatsApp en cada corrida (charla, tareas): sin esto solo lo sabe
  *  si su prompt lo dice (el de «Contratar» lo dice; el de un agente al que se le pasó la secretaría, no) y contesta que no
  *  atiende la secretaría o que no puede leer WhatsApp aunque tenga las herramientas. */
@@ -315,7 +321,7 @@ export const herramientaProponerSkill = 'mcp__hq__proponer_skill'
 export const HerramientasMCPAgente = {
   lista(o: Oficina, a: AgenteDef): string[] {
     const out: string[] = []
-    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...InstagramAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
+    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...InstagramAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...ProyectosAgente.herramientasMCP(), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
     return out
   },
 }

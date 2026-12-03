@@ -1,0 +1,35 @@
+/* Proyectos (proyectos.js): la lista y la página de un proyecto. Las filas y las secciones son las de siempre (App.fila,
+   App.seccion); acá queda lo propio, con aire entre bloques: la app ya se ve cargada. */
+
+/* Proyectos no tiene columna de lista: la vista es una sola, como Trabajo */
+.app[data-seccion="proyectos"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) {
+  .app.en-seccion[data-seccion="proyectos"] .ventana { --lista-v: 0px; }
+}
+.modo-movil .app[data-seccion="proyectos"] .derecho[data-modo="proyectos"] .cerrar-panel { display: none; }
+
+.proy-nuevo svg { width: 14px; height: 14px; }
+.proy-cuerpo, .proy-ficha { display: flex; flex-direction: column; gap: 28px; }
+.proy-cerrados { align-self: flex-start; }
+
+/* el objetivo arriba de todo, con la acción principal */
+.proy-objetivo { display: flex; flex-direction: column; gap: 12px; }
+.proy-obj-txt { margin: 0; font-size: var(--letra-cuerpo, 15px); line-height: 1.5; }
+.proy-obj-txt.tenue { color: var(--tenue); }
+.proy-obj-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.proy-obj-acc svg { width: 14px; height: 14px; }
+
+/* hitos: un círculo para marcar cumplido en lugar de la marca */
+.fila .fila-marca.proy-check, .proy-check { width: 22px; min-width: 22px; margin: 0 5px; height: 22px; border-radius: 50%; border: 1.5px solid var(--linea-fuerte); background: none; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #fff; flex: none; }
+.proy-check:hover { border-color: var(--acento); }
+.fila .fila-marca.proy-check.hecho, .proy-check.hecho { background: var(--ok); border-color: var(--ok); }
+.proy-check svg { width: 14px; height: 14px; }
+.proy-hito.hecho .fila-tit { text-decoration: line-through; color: var(--tenue); }
+
+/* bitácora: una línea por novedad, la fecha chica a la izquierda */
+.proy-plegable { display: flex; flex-direction: column; gap: 10px; }
+.proy-bit { display: grid; grid-template-columns: 64px 1fr; gap: 12px; font-size: var(--letra-bajada, 13px); line-height: 1.45; }
+.proy-bit-cuando { color: var(--tenue); }
+.proy-bit-txt b { font-weight: 600; }
+.proy-pie { margin: 0; }
+.proy-texto { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; max-height: 60vh; overflow: auto; margin: 0; }

@@ -58,6 +58,10 @@ de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](doc
   cada corrida en vivo y una pieza viaja por la maqueta. Un flujo puede **seguir con otro** al terminar («Al terminar,
   seguir con…»): arranca solo una corrida del segundo con lo último que se entregó, y los cambios del segundo valen
   también cuando se corre solo.
+- **Proyectos:** lo que la oficina sigue a largo plazo (lanzar algo, llevar una cuenta, un trámite largo), en su propia sección
+  del dock (en el celular, en «Más»). Cada proyecto tiene objetivo, responsable, hitos con fecha y una bitácora que los agentes
+  van llenando; los que tienen un hito vencido o llevan días sin moverse aparecen arriba como trabados. Se guarda en
+  `conocimiento/proyectos/` y las charlas saben qué proyectos hay (ver [docs/plan-proyectos.md](docs/plan-proyectos.md)).
 - **Trabajo:** las tareas programadas y los flujos en una sola vista, en la compu y en el celular. La **Agenda** muestra lo
   que pasa cada día hora por hora (tocar una hora libre crea una tarea a esa hora) y **Todo** lista tus tareas y tus flujos,
   cada grupo con su «+». Arriba de todo, lo que te necesita. Cada tarea lleva un reloj gris y cada flujo dos cajitas azules.
@@ -93,6 +97,7 @@ de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](doc
 | Skills propias de cada agente (ficha, «Convertir en skill», `proponer_skill`) | `backend/src/skills-propias.ts`, `backend/src/rutas-skills.ts`, UI en `oficina/ui/skills-propias.js` · API: [backend/API.md#skills-propias](backend/API.md#skills-propias) |
 | Armar la oficina con tarjetas (la secretaría en la charla; el Creador en las oficinas sin secretaría) | `backend/src/secretaria-creadora.ts`, `backend/src/creador.ts`, `backend/src/rutas-creador.ts`, `oficina/ui/creador.js` |
 | Flujos (y «Proponer pasos» con Claude) | `backend/src/flujos.ts`, `backend/src/motor-flujos.ts`, `backend/src/borrador-flujo.ts`, `oficina/ui/flujos.js` · API: [backend/API.md#flujos](backend/API.md#flujos) |
+| Proyectos | `backend/src/proyectos.ts`, `backend/src/charla-proyectos.ts`, UI en `oficina/ui/proyectos.js` · API: [backend/API.md#proyectos](backend/API.md#proyectos) · plan: [docs/plan-proyectos.md](docs/plan-proyectos.md) |
 | Biblioteca | `backend/src/biblioteca.ts`, `oficina/ui/biblioteca.js` |
 | Reuniones | `backend/src/reuniones.ts`, `oficina/ui/reunion.js` |
 | Tareas programadas | `backend/src/programador.ts`, `backend/src/tareas.ts`, `oficina/ui/tareas.js` |

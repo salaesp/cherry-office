@@ -432,6 +432,7 @@
       { id: 'reunion', grupo: 'empezar', movil: true, texto: 'Nueva reunión', icono: 'reunion', buscar: 'llamar reunion juntar debatir', accion: function () { App.Reunion.nueva(); } },
       { id: 'tarea', grupo: 'empezar', movil: true, texto: 'Nueva tarea', icono: 'reloj', buscar: 'programar tarea encargar', accion: function () { App.Agente.nuevaTarea(null, {}); } },
       { id: 'correr', grupo: 'empezar', movil: true, texto: 'Correr un flujo', icono: 'enviar', buscar: 'corrida flujo arrancar', accion: function () { App.Flujos.nueva(); } },
+      { id: 'proyecto', grupo: 'empezar', movil: true, texto: 'Nuevo proyecto', icono: 'bandera', buscar: 'proyecto largo plazo objetivo hitos', accion: function () { App.Proyectos.editar(null); } },
       { id: 'flujo', grupo: 'armar', texto: 'Nuevo flujo', icono: 'flujo', buscar: 'armar flujo pasos editor', accion: function () { App.Nav.ir('#/trabajo/flujos/editar/nuevo'); } },
       { id: 'contratar', grupo: 'armar', texto: 'Contratar agente', icono: 'personas', buscar: 'contratar agente sumar nuevo', accion: function () { App.Nav.ir('#/equipo/contratar'); } },
       { id: 'departamento', grupo: 'armar', texto: 'Nuevo departamento', icono: 'capas', buscar: 'departamento sala', accion: function () { App.Departamentos.agregar(); } },
@@ -703,6 +704,7 @@
     else if (m === 'entregables' && App.Entregables) App.Entregables.alCerrarPanel();
     else if (m === 'parte' && App.Parte && App.Parte.alCerrarPanel) App.Parte.alCerrarPanel();
     else if (m === 'trabajo' && App.Trabajo) App.Trabajo.alCerrarPanel();
+    else if ((m === 'proyectos' || m === 'proyecto') && App.Proyectos) App.Proyectos.alCerrarPanel();
     else if (m === 'flujos' && App.Flujos && App.Flujos.alCerrarPanel) App.Flujos.alCerrarPanel();
   };
   /* La × de cada ventana (Biblioteca, una charla, Tareas…): el riel abre ventanas de a una y la × la cierra. En la compu

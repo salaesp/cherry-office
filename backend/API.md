@@ -322,6 +322,25 @@ La sección «Memoria de la oficina» del `.md` de cada agente lleva la línea `
 
 La interfaz lo muestra en la pestaña «Notas» del agente («Lo que está siguiendo» y «Personas y cosas»): se ve cada archivo y se puede borrar.
 
+## Proyectos
+
+Cosas de semanas o meses que la oficina sigue (docs/plan-proyectos.md). Un archivo por proyecto, `conocimiento/proyectos/<slug>.md`, con el formato de los temas en seguimiento: título, campos `Estado` (abierto | esperando | pausado | terminado | descartado), `Objetivo`, `Responsable` (id de un agente o `persona`), `Participan`, `Revisión` (semanal | quincenal | mensual | no), `Actualizado` y `Palabras`; secciones `## Hitos` (`- [ ] AAAA-MM-DD · texto`), `## Bitácora` (`- AAAA-MM-DD · [origen] texto`) y `## Vinculado` (`- <tipo> <ref> · título`, tipo charla | tarea | flujo | entrega | tema | reunion; una charla es `<sesión>:<agente>`). Lo que la persona escriba a mano en otras secciones se conserva. Entra en `buscar`. Código: `backend/src/proyectos.ts`.
+
+Un proyecto activo (abierto o esperando) está **trabado** si tiene un hito vencido o lleva más de 14 días sin movimiento; uno pausado nunca.
+
+**Rutas:**
+- `GET /api/proyectos?estado=activos|todos|<estado>` → `{proyectos: [info], total}`. `info`: `slug, titulo, estado, objetivo, responsable, participan, revision, actualizado, diasSinMovimiento, proximoHito, hitos: {hechos, total}, vinculos, trabado, motivo`. Trabados primero.
+- `POST /api/proyectos` `{titulo, objetivo?, responsable?, participan?, revision?, estado?, palabras?, hitos?: [{texto, fecha?}], nota?, vinculos?}` → `{proyecto}` (409 si ya hay uno con ese nombre).
+- `GET|PATCH|DELETE /api/proyectos/<slug>`: PATCH con `titulo, objetivo, estado, responsable, participan, revision, palabras` (cada cambio deja su línea en la bitácora).
+- `GET /api/proyectos/<slug>/texto` → `{texto, ruta}`.
+- `POST /api/proyectos/<slug>/bitacora` `{texto}`.
+- `POST /api/proyectos/<slug>/hitos` `{texto, fecha?}` · `PATCH|DELETE /api/proyectos/<slug>/hitos/<i>` `{texto?, fecha?, hecho?}`.
+- `POST /api/proyectos/<slug>/vinculos` `{tipo, ref, titulo?}` · `DELETE /api/proyectos/<slug>/vinculos?tipo=&ref=`.
+
+**Herramientas MCP** (`ProyectosAgente.nombresMCP` en `permisos.ts`; todo agente, la secretaría incluida, menos el Creador): `proyectos(estado?)`, `proyecto_leer(proyecto)` y `proyecto(proyecto, nota?, estado?, hito?, hito_fecha?, hito_hecho?, origen?)`. Cualquiera suma una nota a la bitácora; el estado y los hitos los cambian el responsable y los que participan. Ninguna crea proyectos ni cambia el objetivo. Hasta 20 escrituras por corrida.
+
+**En la charla:** las instrucciones llevan la sección «Proyectos de la oficina» con los activos (hasta 15, primero los del agente) dentro de `<proyecto parte="activos">` (`charla-proyectos.ts`).
+
 ## Biblioteca
 
 Archivos y conocimiento de la oficina activa: se suben o se vinculan carpetas externas, un «bibliotecario» (un `claude -p` sin agente) ficha cada documento, y los agentes lo leen por rol. Código: `backend/src/biblioteca.ts` (`BibliotecaRouter`) y `extraccion.ts` y panel en `oficina/ui/biblioteca.js` (`App.Biblioteca.abrir()`: botón «Biblioteca», estantería de la sala de la biblioteca en el 3D, o arrastrar archivos sobre el panel o la vista 3D).
