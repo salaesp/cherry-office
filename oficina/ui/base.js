@@ -132,6 +132,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     bombilla: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z',
     libro: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3',
     capas: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+    lado: 'M4 5h16v14H4zM15 5v14',
     carpeta: 'M3 6h6l2 2h10v11H3z',
     subir: 'M12 16V4M7 9l5-5 5 5M5 20h14',
     flechaArriba: 'M12 19V5M6 11l6-6 6 6',
