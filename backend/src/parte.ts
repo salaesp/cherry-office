@@ -181,10 +181,9 @@ export const Parte = {
     }
     const base = Bloqueos.calcular(abiertas, sin, conError, ahora, esperasVencidas(s, act.carpeta, ahora))
     const extra: Obj[] = []
-    for (const f of bloqueosExtra) { try { extra.push(...f(s, act, ahora)) } catch {} }
-    if (extra.length === 0) return base
-    // del más viejo al más nuevo, mezclando (sort estable: a igual antigüedad, primero lo de siempre)
-    return [...base, ...extra].sort((x, y) => Number(y.dias ?? 0) - Number(x.dias ?? 0))
+    for (const f of bloqueosExtra) { try { extra.push(...f(s, act, ahora)) } catch (e) { s.log.info(`parte: un módulo no pudo sumar bloqueos (${String(e)})`) } }
+    // lo operativo (corridas, entregas, tareas, esperas) primero: se resuelve hoy; lo de los módulos (proyectos) después
+    return extra.length === 0 ? base : [...base, ...extra]
   },
 
   /** El JSON de §10. */

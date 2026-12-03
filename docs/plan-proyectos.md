@@ -152,3 +152,10 @@ repasar todo de nuevo.
 - **Entregas:** la de una tarea vinculada no se vincula (ya está su línea); la de una charla vinculada sí. Si se llega al tope de vínculos, se van las entregas viejas, nunca tareas, flujos ni charlas.
 - **La revisión arranca semanal** en los proyectos nuevos (se cambia en «Editar»). La hace una consulta aparte con la voz del responsable, sin su memoria ni su sesión: es más barata y no tiene herramientas. Primero se registra la entrega y después la línea en la bitácora; «última revisión» es solo la que llegó (ver el proyecto por primera vez no cuenta).
 - **El texto de terceros** que entra a la revisión va dentro del bloque de datos, saneado como en las charlas.
+
+## Decisiones después de revisar la etapa 5
+
+- **Pocos a la vez y después de lo urgente:** en Hoy van hasta 3 proyectos trabados (los de más días) y un renglón «N más» que abre Proyectos. Van después de lo operativo (corridas, entregas, tareas, esperas), que se resuelve hoy. El renglón es corto: el nombre del proyecto y «Hito «X» vencido hace N días» o «Quieto hace N días».
+- **Cómo se apaga:** pedir una revisión a mano cuenta como movimiento (la periódica, no). Si un proyecto lo llevan tareas o flujos y está bien así, «Sigue bien así» en el ⋯ (solo aparece si está trabado) deja una nota y saca el aviso.
+- **Esperando:** un proyecto que espera a un tercero se avisa por quieto al doble de días (28).
+- **Al importar** («Buscar proyectos»), un hito con fecha pasada entra como hecho: el proyecto no nace trabado.

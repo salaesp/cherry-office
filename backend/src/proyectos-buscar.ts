@@ -240,9 +240,12 @@ export function parsearCandidatos(t: string, o: Oficina, m: Material, existentes
     const suma = sumaA ? existentes.find((x) => x.slug === sumaA) : undefined
     const igual = existentes.find((x) => plegar(x.titulo) === plegar(titulo))
     const responsable = quien(p.responsable)
-    const hitos: Hito[] = (Array.isArray(p.hitos) ? p.hitos : []).filter(esObjeto).map((h) => ({
-      hecho: false, fecha: typeof h.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.fecha.trim()) ? h.fecha.trim() : '', texto: una(String(h.texto ?? ''), 200),
-    })).filter((h) => h.texto !== '').slice(0, 10)
+    // un hito con fecha pasada en el material ya ocurrió: entra hecho (si no, el proyecto nacería trabado)
+    const hoyDia = diaLocal(new Date())
+    const hitos: Hito[] = (Array.isArray(p.hitos) ? p.hitos : []).filter(esObjeto).map((h) => {
+      const fecha = typeof h.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.fecha.trim()) ? h.fecha.trim() : ''
+      return { hecho: fecha !== '' && fecha < hoyDia, fecha, texto: una(String(h.texto ?? ''), 200) }
+    }).filter((h) => h.texto !== '').slice(0, 10)
     out.push({
       titulo, objetivo: una(String(p.objetivo ?? ''), 300),
       estado: ['abierto', 'esperando', 'pausado'].includes(String(p.estado)) ? String(p.estado) : 'abierto',

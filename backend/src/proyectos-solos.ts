@@ -35,6 +35,8 @@ export const LimitesSolos = {
   intervalo: 60 * 60 * 1000,
   timeout: 240,
   maxHitosSugeridos: 3,
+  /** Cuántos proyectos trabados van en el parte (el resto, en un renglón «N más»). */
+  maxEnParte: 3,
 }
 const L = LimitesSolos
 const una = (s: unknown, max: number) => prefijo(String(s ?? '').replace(/\s+/g, ' ').trim(), max)
@@ -209,7 +211,9 @@ export class RevisionProyectos {
         // primero la entrega (lo pagado no se pierde aunque la bitácora no entre o el proyecto se haya borrado)
         this.s.entregas.registrar({ oficina: c, agente: quien, nombre: quien ? nombre : 'Proyectos', origen: 'proyecto', ref: slug, titulo: `Revisión de «${fresco.titulo}»`, texto: textoRevision(fresco, r), costo: caja.valor })
         this.datos.poner(c, slug, Date.now(), true)
-        try { this.g.anotarSolo(c, slug, una(`${r.resumen}${r.proximoPaso ? ` Próximo paso: ${r.proximoPaso}` : ''}`, 600), 'Revisión') } catch {}
+        // la pedida a mano es movimiento (la persona miró el proyecto); la periódica, no
+        const linea = una(`${r.resumen}${r.proximoPaso ? ` Próximo paso: ${r.proximoPaso}` : ''}`, 600)
+        try { if (manual) this.g.anotar(c, slug, `Revisión: ${linea}`, quien ? nombre : 'Proyectos'); else this.g.anotarSolo(c, slug, linea, 'Revisión') } catch {}
         avance.terminar(`Revisé «${fresco.titulo}»`, 'proyectos')
         this.s.log.info(`proyecto-revision ${slug} manual=${manual} como=${r.comoViene}`)
       } catch (e) {
@@ -258,17 +262,26 @@ export const revisionProyectosDe = (s: Servicios) => s.huecos.proyectosRevision 
 
 /** Los proyectos trabados (hito vencido o mucho tiempo quietos; uno pausado no) como bloqueos del parte. `dias`: desde el
  *  hito vencido más viejo, o los días sin movimiento. */
-export function bloqueosProyectos(g: Proyectos, carpeta: string, ahora = new Date()): Obj[] {
+export function bloqueosProyectos(g: Proyectos, carpeta: string, ahora = new Date(), max = LimitesSolos.maxEnParte): Obj[] {
   const hoy = diaLocal(ahora)
-  const out: Obj[] = []
+  const todos: Obj[] = []
   for (const p of g.todos(carpeta)) {
     const i = infoDe(p, ahora)
     if (!i.trabado) continue
-    const vencido = p.hitos.filter((h) => !h.hecho && h.fecha !== '' && h.fecha < hoy).map((h) => h.fecha).sort()[0]
-    const dias = vencido ? Math.max(0, diasEntre(vencido, hoy)) : i.diasSinMovimiento
-    out.push({ tipo: 'proyecto', texto: `El proyecto «${una(p.titulo, 80)}» está trabado: ${i.motivo}.`, ref: p.slug, dias })
+    const vencidos = p.hitos.filter((h) => !h.hecho && h.fecha !== '' && h.fecha < hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))
+    const dv = vencidos[0] ? Math.max(0, diasEntre(vencidos[0].fecha, hoy)) : 0
+    const quieto = i.motivo.includes('sin movimiento')
+    const dias = Math.max(dv, quieto ? i.diasSinMovimiento : 0)
+    // `texto` completo (para el coordinador y el parte narrado); `titulo` y `motivo` cortos para el renglón de Hoy
+    const motivo = vencidos[0] ? `Hito «${una(vencidos[0].texto, 60)}» vencido hace ${dv === 1 ? '1 día' : `${dv} días`}${vencidos.length > 1 ? ` (y ${vencidos.length - 1} más)` : ''}`
+      : `Quieto hace ${i.diasSinMovimiento} días`
+    todos.push({ tipo: 'proyecto', texto: `El proyecto «${una(p.titulo, 80)}» está trabado: ${i.motivo}.`, titulo: una(p.titulo, 80), motivo, ref: p.slug, dias })
   }
-  return out
+  todos.sort((a, b) => Number(b.dias) - Number(a.dias))
+  if (todos.length <= max) return todos
+  // pocos a la vez: el resto se ve en Proyectos (ahí los trabados van arriba)
+  const n = todos.length - max
+  return [...todos.slice(0, max), { tipo: 'proyectos', texto: `Hay ${n} proyecto${n === 1 ? '' : 's'} trabado${n === 1 ? '' : 's'} más.`, titulo: `${n} proyecto${n === 1 ? '' : 's'} trabado${n === 1 ? '' : 's'} más`, motivo: 'Están arriba en Proyectos', ref: '', dias: 0 }]
 }
 
 // MARK: - rutas: /api/proyectos/<slug>/revision · /api/proyectos/vinculados?tipo=

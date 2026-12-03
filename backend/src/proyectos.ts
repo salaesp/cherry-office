@@ -182,7 +182,8 @@ export function infoDe(p: Proyecto, hoy = new Date()): InfoProyecto {
   const motivos: string[] = []
   if (enMarcha.includes(p.estado)) {
     if (vencidos.length) motivos.push(vencidos.length === 1 ? `el hito «${prefijo(vencidos[0]!.texto, 60)}» está vencido` : `${vencidos.length} hitos vencidos`)
-    if (sin > L.diasSinMovimiento) motivos.push(`sin movimiento hace ${sin} días`)
+    // uno que espera a un tercero está quieto por naturaleza: el doble de margen
+    if (sin > L.diasSinMovimiento * (p.estado === 'esperando' ? 2 : 1)) motivos.push(`sin movimiento hace ${sin} días`)
   }
   return {
     slug: p.slug, titulo: p.titulo, estado: p.estado, objetivo: p.objetivo, responsable: p.responsable, participan: p.participan, revision: p.revision,

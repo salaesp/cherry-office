@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { OficinaStore } from '../../src/oficina.js'
 import { infoDe, proyectosDe } from '../../src/proyectos.js'
-import { BitacoraSola, LimitesSolos, parsearRevision, revisionProyectosDe, textoRevision } from '../../src/proyectos-solos.js'
+import { BitacoraSola, LimitesSolos, bloqueosProyectos, parsearRevision, revisionProyectosDe, textoRevision } from '../../src/proyectos-solos.js'
 import { Sandbox, U } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -93,7 +93,7 @@ describe('la revisión', () => {
     expect(r.status).toBe(200)
     expect((await llamar(b, 'POST', `/api/proyectos/${slug}/revision`, {})).status).toBe(409)
     for (let i = 0; i < 100 && rv.estado(carpeta, slug).corriendo; i++) await new Promise((ok) => setTimeout(ok, 50))
-    expect(proyectosDe(s)!.leer(carpeta, slug)!.bitacora.some((e) => e.origen === 'Revisión' && e.texto.startsWith('Poco movimiento.'))).toBe(true)
+    expect(proyectosDe(s)!.leer(carpeta, slug)!.bitacora.some((e) => e.origen === 'Sofia' && e.texto.startsWith('Revisión: Poco movimiento.'))).toBe(true)
     expect(notas).toBeTruthy()
     const e = s.entregas.lista(carpeta).find((x) => x.origen === 'proyecto')
     expect(e).toMatchObject({ ref: slug, titulo: 'Revisión de «Tienda online»' })
@@ -118,7 +118,28 @@ describe('los trabados (etapa 5)', () => {
     const r = await llamar(b, 'GET', '/api/parte')
     const ps = (r.obj.bloqueos as any[]).filter((x) => x.tipo === 'proyecto')
     expect(ps).toEqual([expect.objectContaining({ ref: 'habilitacion', texto: 'El proyecto «Habilitación» está trabado: el hito «Presentar papeles» está vencido.' })])
+    expect(ps[0]).toMatchObject({ titulo: 'Habilitación', motivo: expect.stringMatching(/^Hito «Presentar papeles» vencido hace \d+ días$/) })
     expect(ps[0].dias).toBeGreaterThan(300)
     expect(s).toBeTruthy()
+  })
+
+  test('quieto: a los 14 días (esperando, al doble); lo automático no reinicia el reloj; pocos a la vez y después de lo operativo', async () => {
+    const { g, carpeta, slug } = await preparar()
+    const o = OficinaStore.leer(carpeta)
+    const en20 = new Date(Date.now() + 20 * 86400_000)
+    g.anotarSolo(carpeta, slug, 'Corrió', 'Tarea Fotos', en20)
+    g.anotarSolo(carpeta, slug, 'Viene bien', 'Revisión', en20)
+    g.crear(carpeta, o, { titulo: 'Esperando al banco', estado: 'esperando' })
+    let bs = bloqueosProyectos(g, carpeta, en20)
+    expect(bs.map((x) => x.ref)).toEqual([slug])
+    expect(bs[0]).toMatchObject({ motivo: 'Quieto hace 20 días', dias: 20 })
+    expect(bloqueosProyectos(g, carpeta, new Date(Date.now() + 30 * 86400_000)).map((x) => x.ref)).toContain('esperando-al-banco')
+    // uno terminado no se avisa; más de 3, un renglón «N más»
+    g.crear(carpeta, o, { titulo: 'Cerrado', estado: 'terminado', hitos: [{ texto: 'x', fecha: '2020-01-01' }] })
+    for (const t of ['Uno', 'Dos', 'Tres']) g.crear(carpeta, o, { titulo: t, hitos: [{ texto: 'x', fecha: '2020-01-01' }] })
+    bs = bloqueosProyectos(g, carpeta, en20)
+    expect(bs).toHaveLength(4)
+    expect(bs.at(-1)).toMatchObject({ tipo: 'proyectos', titulo: '1 proyecto trabado más' })
+    expect(bs.map((x) => x.ref)).not.toContain('cerrado')
   })
 })

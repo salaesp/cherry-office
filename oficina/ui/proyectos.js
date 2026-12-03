@@ -143,6 +143,9 @@ App.Proyectos = (function () {
   function menuProyecto() {
     var p = actual, slug = p.slug;
     var items = extras.proyecto.map(function (f) { return f(p); }).filter(Boolean);
+    if (p.trabado) items.unshift({ texto: 'Sigue bien así', icono: 'ok', nota: 'saca el aviso de trabado', accion: function () {
+      api().post('/api/proyectos/' + encodeURIComponent(p.slug) + '/bitacora', { texto: 'Lo miré: sigue bien así.' }).then(function (r) { datos = null; poner(r); }).catch(fallo);
+    } });
     if (activo(p)) items.unshift({ texto: 'Anotar un avance', icono: 'lapiz', accion: anotar },
       { texto: 'Vincular una tarea o flujo…', icono: 'reloj', accion: function () { vincularAlgo(p); } });
     if (items.length) items.push('-');
