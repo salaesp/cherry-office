@@ -1721,12 +1721,13 @@
         if (abiertoHist) cargarHistorial(a, t, historial, null, { pie: h('button.corr-todas', { type: 'button', onclick: verHistorial }, 'Ver menos') });
       }
       function editar() { hojaTarea(a, t, cargar); }
-      /* una sola línea: cuándo corre y la próxima; a la derecha una sola cosa: el botón si hay algo para hacer (ver el
+      /* tocarla abre la tarea sola en su hoja (lo que le pide, lo último que entregó, sus corridas); editar, en «⋯».
+         una sola línea: cuándo corre y la próxima; a la derecha una sola cosa: el botón si hay algo para hacer (ver el
          pedido, reintentar, mirarla en vivo) o, si no, la insignia. «Probar ahora» y lo demás, en «⋯» */
       var urge = d.est.verPedido || d.est.reintentar || t.corriendo;
       var correr = urge ? null : botonPrincipal(t, d, cargar);
       var filaT = App.fila({
-        marca: 'reloj', titulo: t.nombre, alTocar: editar, estado: urge ? null : d.est.ins, principal: urge ? botonPrincipal(t, d, cargar) : null,
+        marca: 'reloj', titulo: t.nombre, alTocar: function () { verTarea(t.id, cargar); }, estado: urge ? null : d.est.ins, principal: urge ? botonPrincipal(t, d, cargar) : null,
         sub: d.cuando + (d.proxima ? ' · ' + d.proxima : ''), title: [d.cuando, d.modelo, d.proxima, d.ultima].filter(Boolean).join(' · '),
         notaMas: [d.modelo, d.ultima].filter(Boolean).join(' · ') || null,
         mas: [
@@ -1793,13 +1794,14 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  function verTarea(tid) {
+  /* `alCerrar`: para que la lista de donde se llegó se ponga al día (pudo editarse, pausarse o borrarse) */
+  function verTarea(tid, alCerrar) {
     if (!tid) return;
     api.get('/api/tareas/' + encodeURIComponent(tid)).then(function (r) {
       var t = r.tarea, a = t && App.agente(t.agente);
       if (!a) { App.aviso('Esa tarea ya no está.', true); return; }
       var sondeo = null, verTodas = false;
-      var hj = App.hoja({ titulo: t.nombre, ancho: 520, clave: 'ver-tarea', alCerrar: function () { clearTimeout(sondeo); } });
+      var hj = App.hoja({ titulo: t.nombre, ancho: 520, clave: 'ver-tarea', alCerrar: function () { clearTimeout(sondeo); if (alCerrar) alCerrar(); } });
       hj.el.classList.add('hoja-tarea', 'hoja-ver-tarea');
       function abierta() { return hj.el.isConnected; }
       function recargar() {

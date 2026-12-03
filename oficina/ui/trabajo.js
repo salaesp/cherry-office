@@ -386,7 +386,8 @@ App.Trabajo = (function () {
     var t = it.t, ag = App.agente(t.agente);
     var abrir = function (ev) {
       if (it.estado === 'corriendo') { App.Agente.verCorriendo(t.id); return; }   // corriendo: su charla, en vivo
-      App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
+      var ver = ag ? [{ texto: 'Abrir la tarea', icono: 'reloj', accion: function () { App.Agente.verTarea(t.id, recargar); } }, '-'] : [];
+      App.menu(ev.currentTarget, [{ titulo: t.nombre + ' · ' + verHora(it.min) }].concat(ver, App.Tareas.acciones(t, it.g, recargar, true)), 'menu-trabajo');
     };
     return App.caja([App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · ' + (ag ? ag.nombre : App.humano.quien(t.agente)),
       title: it.estado === 'corriendo' ? t.nombre + ' · mirar en vivo' : t.nombre + ' · ' + App.Tareas.cadencia(t),

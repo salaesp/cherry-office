@@ -833,7 +833,7 @@ App.Nav = (function () {
       tareas.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) {
         return App.fila({ marca: 'reloj', titulo: t.nombre, sub: t.unica ? 'Una vez' : 'Programada',
           estado: t.corriendo ? App.estado('trabajando') : t.activa === false ? App.estado('en_pausa') : null, flecha: false,
-          alTocar: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else if (App.movil || App.angosto()) App.Agente.verTarea(t.id); else App.Agente.verLado('tareas'); } });
+          alTocar: function () { if (t.corriendo) App.Agente.verCorriendo(t.id); else App.Agente.verTarea(t.id); } });
       })));
       var v = verTodas('tareas', ts.length); if (v) tareasVer.appendChild(v);
     }).catch(function () { App.vaciar(tareas); });

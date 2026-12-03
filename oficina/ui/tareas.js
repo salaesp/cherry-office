@@ -1,8 +1,8 @@
 /* Tareas programadas de toda la oficina: cómo se clasifican (corriendo, esperando tu permiso, con error, por hacer, en pausa,
    hechas), sus textos y sus filas (App.fila: quién · cuándo corre la próxima vez, «Correr ahora» y lo demás en «⋯»), más
    los renglones de sus corridas (cada uno abre su charla; los usa la ficha del agente). Las muestra la vista de Trabajo (trabajo.js),
-   que junta tareas y flujos; acá queda además la insignia de Trabajo en la barra. Editar y crear reusan la hoja de la ficha
-   del agente (App.Agente.editarTarea / nuevaTarea). */
+   que junta tareas y flujos; acá queda además la insignia de Trabajo en la barra. Tocar una tarea abre su hoja propia
+   (App.Agente.verTarea); editar y crear reusan la hoja de la ficha del agente (App.Agente.editarTarea / nuevaTarea). */
 window.App = window.App || {};
 App.Tareas = (function () {
   'use strict';
@@ -115,15 +115,13 @@ App.Tareas = (function () {
       alTocar: puede ? function () { irACorrida(agente, e, op.tid, op.antes); } : null });
   }
   /* ---------------- filas ---------------- */
-  /* abrir una tarea: en el celular, la tarea sola en su hoja (como desde la Bandeja); en la compu, la ficha del agente con
-     la tarea destacada. Corriendo, su charla en vivo. */
-  function verTarea(t) {
-    if (App.angosto()) App.Agente.verTarea(t.id); else App.Agente.abrir(t.agente, 'tareas', t.id);
-  }
-  function abrirFicha(t) {
+  /* abrir una tarea: la tarea sola en su hoja (en la compu y en el celular), sin dejar lo que se estaba mirando.
+     Corriendo, su charla en vivo. La ficha del agente con la tarea destacada queda en «⋯» (verEnFicha). */
+  function verEnFicha(t) { App.Agente.abrir(t.agente, 'tareas', t.id); }
+  function abrirFicha(t, alCambiar) {
     if (!App.agente(t.agente)) return;
     if (t.corriendo) { App.Agente.verCorriendo(t.id); return; }
-    verTarea(t);
+    App.Agente.verTarea(t.id, alCambiar);
   }
   function correr(t, alCambiar, boton) {
     var ag = App.agente(t.agente);
@@ -156,10 +154,10 @@ App.Tareas = (function () {
     /* sus charlas: la de la última corrida y todas las corridas (la hoja de la tarea) */
     var u = t.ultima;
     if (ag && u && u.sid && g !== 'corriendo' && u.estado !== 'corriendo') mas.push({ texto: 'Ver la última charla', icono: 'charla', nota: cuando(u.inicio), accion: function () { irACorrida(t.agente, u, t.id); } });
-    if (ag && t.corridas > 0) mas.push({ texto: 'Todas las corridas…', icono: 'reloj', nota: String(t.corridas), accion: function () { App.Agente.verTarea(t.id); } });
+    if (ag && t.corridas > 0) mas.push({ texto: 'Todas las corridas…', icono: 'reloj', nota: String(t.corridas), accion: function () { App.Agente.verTarea(t.id, alCambiar); } });
     if (mas.length) mas.push('-');
     if (ag) mas.push({ texto: 'Editar…', icono: 'lapiz', accion: function () { App.Agente.editarTarea(t, cargar); } });
-    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { verTarea(t); } });
+    if (ag) mas.push({ texto: 'Ver en la ficha de ' + ag.nombre, icono: 'personas', accion: function () { verEnFicha(t); } });
     if (g !== 'hechas') mas.push({ texto: activa ? 'Pausar' : 'Reanudar', icono: 'reloj', accion: function () {
       api().patch('/api/tareas/' + encodeURIComponent(t.id), { activa: !activa }).then(function () {
         App.aviso(activa ? 'Tarea en pausa.' : 'Tarea reanudada.'); cargar();
@@ -218,7 +216,7 @@ App.Tareas = (function () {
     return App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: quien + (cu ? ' · ' + cu : ''), title: t.nombre + ' · ' + cadencia(t),
       estado: estado, principal: principal, mas: acciones(t, g, alCambiar, correrEnMas),
       notaMas: (t.tipo === 'espera' ? (t.espera && t.espera.repite ? 'Cada vez que pase: ' + t.espera.que : 'Cuando pase: ' + esperaTxt(t)) : t.tipo === 'unica' ? 'Una sola vez' : 'Se repite: ' + cadencia(t)) + textoIA(t),
-      alTocar: ag ? function () { abrirFicha(t); } : null, clase: 'tarea-fila' });
+      alTocar: ag ? function () { abrirFicha(t, alCambiar); } : null, clase: 'tarea-fila' });
   }
 
   /* «Nueva tarea»: la hoja elige el agente arriba, con sus caras (si hay uno solo, ya viene elegido).
