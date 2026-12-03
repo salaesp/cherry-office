@@ -51,7 +51,7 @@ App.Oficina = (function () {
   /* opciones de un mueble con t de solo lectura: si el mueble la lee, es animado y no se guarda como sprite */
   var leyoT = false;
   function conT(t, o) { var r = Object.assign({ luz: LUZ }, o); Object.defineProperty(r, 't', { get: function () { leyoT = true; return t; }, enumerable: true, configurable: true }); return r; }
-  var PARED = { t: '#f6efe3', l: '#e8dcc8', r: '#d4c6ae' }, MARCO = { t: '#a3815f', l: '#8f6f51', r: '#7a5d43' };
+  var ZOCALO = '#a48862', PARED = { t: '#f6efe3', l: '#e8dcc8', r: '#d4c6ae' }, MARCO = { t: '#a3815f', l: '#8f6f51', r: '#7a5d43' };
   var ANCHO = { pizarra: 1.4, corcho: 1, cuadro: .5, reloj: .5, tv: 1 };
   function tramos(u0, u1, huecos) {
     var cortes = [u0, u1]; huecos.forEach(function (h) { cortes.push(h[0], h[1]); }); for (var u = Math.ceil(u0 * 2) / 2; u < u1; u += .5) cortes.push(u);
@@ -60,7 +60,7 @@ App.Oficina = (function () {
     return out;
   }
   function paredX(y, x0, x1, huecos, decor) {
-    tramos(x0, x1, huecos).forEach(function (s) { at((s[0] + s[1]) / 2 + y + WT / 2, function () { box(s[0], y, s[1] - s[0], WT, 0, WHI, PARED); }, [s[0], y, s[1], y + WT, WHI]); });
+    tramos(x0, x1, huecos).forEach(function (s) { at((s[0] + s[1]) / 2 + y + WT / 2, function () { box(s[0], y, s[1] - s[0], WT, 0, WHI, PARED); N.panelX(s[0], s[1], y + WT, 0, 1.4, ZOCALO); }, [s[0], y, s[1], y + WT, WHI]); });
     huecos.forEach(function (h) {
       at(h[0] + y + WT / 2, function () { box(h[0] - .04, y, .04, WT + .03, 0, WHI - 2, MARCO); }, [h[0] - .04, y, h[0], y + WT + .03, WHI]);
       at(h[1] + y + WT / 2, function () { box(h[1], y, .04, WT + .03, 0, WHI - 2, MARCO); }, [h[1], y, h[1] + .04, y + WT + .03, WHI]);
@@ -68,8 +68,13 @@ App.Oficina = (function () {
     (decor || []).forEach(function (dc) { var fn = dc[0], u = dc[1], z = dc[2], o = dc[3] || {}, w = ANCHO[fn] || .6;
       atDecor(u + w + .3 + y + WT, function (t) { if (M.pared && M.pared[fn]) M.pared[fn]('x', u, y + WT, z, conT(t, o)); }, [u, y + WT, u + w, y + WT + .03, WHI]); });
   }
-  function paredY(x, y0, y1, decor) {
-    tramos(y0, y1, []).forEach(function (s) { at(x + WT / 2 + (s[0] + s[1]) / 2, function () { box(x, s[0], WT, s[1] - s[0], 0, WHI, PARED); }, [x, s[0], x + WT, s[1], WHI]); });
+  function paredY(x, y0, y1, decor, huecos) {
+    huecos = huecos || [];
+    tramos(y0, y1, huecos).forEach(function (s) { at(x + WT / 2 + (s[0] + s[1]) / 2, function () { box(x, s[0], WT, s[1] - s[0], 0, WHI, PARED); N.panelY(s[0], s[1], x + WT, 0, 1.4, ZOCALO); }, [x, s[0], x + WT, s[1], WHI]); });
+    huecos.forEach(function (h) {
+      at(x + WT / 2 + h[0], function () { box(x, h[0] - .04, WT + .03, .04, 0, WHI - 2, MARCO); }, [x, h[0] - .04, x + WT + .03, h[0], WHI]);
+      at(x + WT / 2 + h[1], function () { box(x, h[1], WT + .03, .04, 0, WHI - 2, MARCO); }, [x, h[1], x + WT + .03, h[1] + .04, WHI]);
+    });
     (decor || []).forEach(function (dc) { var fn = dc[0], u = dc[1], z = dc[2], o = dc[3] || {}, w = ANCHO[fn] || .6;
       atDecor(x + WT + u + w + .3, function (t) { if (M.pared && M.pared[fn]) M.pared[fn]('y', u, x + WT, z, conT(t, o)); }, [x + WT, u, x + WT + .03, u + w, WHI]); });
   }
@@ -127,7 +132,7 @@ App.Oficina = (function () {
 
   /* ---------- muebles de cada sala ---------- */
   function amueblar(perfil) {
-    items = []; luces = []; puestos = {}; sillasReu = []; spotsOcio = []; recepcion = null; despacho = null; bandeja = null; recepcionYo = null; cafeYo = null; puestoBib = null;
+    items = []; luces = []; puestos = {}; sillasReu = []; spotsOcio = []; recepcion = null; despacho = null; bandeja = null; recepcionYo = null; cafeYo = null; puestoBib = null; if (pisos) delete pisos.zonas;
     var filas = {}; salas.forEach(function (s) { (filas[s.fila] = filas[s.fila] || []).push(s); });
     Object.keys(filas).forEach(function (k) {
       var f = filas[k], y0 = f[0].r[1], i = +k;
@@ -136,14 +141,47 @@ App.Oficina = (function () {
       var huecos = f.map(function (s) { return [s.puerta.x - .45, s.puerta.x + .45]; }); huecos.push([0, LAT]);
       paredX(y0 + PROF - WT, 0, FX, huecos);
       // paredes entre salas, y la del pasillo lateral
-      paredY(LAT - WT, y0, y0 + PROF - WT, []);
+      // la recepción tiene un hueco hacia la entrada de la oficina (la puerta de vidrio de la pared de afuera)
+      paredY(LAT - WT, y0, y0 + PROF - WT, [], f[0].tipo === 'recepcion' ? [entradaDe(f[0])] : []);
+      f.forEach(hojaPuerta);
       f.forEach(function (s, j) { if (j > 0) paredY(s.r[0] - WT, y0, y0 + PROF - WT, decorPared(s)); else if (s.tipo !== 'recepcion') decorPrimera(s); });
+    });
+    /* pasillos: una planta chica o un tacho cada tanto, pegados a la pared de la sala y lejos de su puerta; la franja
+       del medio queda libre para caminar */
+    salas.forEach(function (s) {
+      for (var x = s.r[0] + .6, k = 0; x < s.r[2] - .5; x += 3.6, k++) { if (Math.abs(x - s.puerta.x) < 1) continue; put(k % 2 ? 'tacho' : 'planta', x, s.r[3] + .12, { tipo: 'chica' }); }
     });
     salas.forEach(function (s) { ({ direccion: salaDireccion, reunion: salaReunion, biblioteca: salaBiblioteca, juegos: salaJuegos, recepcion: salaRecepcion, secretaria: salaSecretaria, depto: salaDepto }[s.tipo])(s, perfil); });
     EST = null;
   }
   function decorPared(s) { var y0 = s.r[1]; return s.tipo === 'reunion' ? [['pizarra', y0 + 1.4, 3]] : s.tipo === 'depto' ? [['pizarra', y0 + 1.2, 3], ['cuadro', y0 + 3.8, 5, { color: s.color }]] : s.tipo === 'direccion' ? [['cuadro', y0 + 2.2, 5, { color: '#4a80c6' }]] : s.tipo === 'secretaria' ? [['cuadro', y0 + 2.6, 5, { color: '#c47a4a' }]] : []; }
-  function decorPrimera(s) { }
+  function decorPrimera(s) {
+    /* tu despacho: reloj con la hora real. Lee t para quedar animado (no se graba como sprite) y así sigue la hora */
+    if (s.tipo === 'direccion') { var y0 = s.r[1]; atDecor(LAT + y0 + 2.2, function (t) { var o = conT(t, {}); void o.t; M.pared.reloj('y', y0 + 1.5, LAT, 7, o); }, [LAT, y0 + 1.5, LAT + .03, y0 + 2, WHI]); }
+  }
+  /* puerta de cada sala: la hoja abierta hacia adentro, del lado izquierdo del hueco (del derecho la tapa la pared de
+     adelante). Se camina por el medio del hueco (salida(): x = puerta.x) y los pasillos de adentro van más arriba
+     (y ≤ r[3] − 1.5), así que nadie la cruza */
+  function hojaPuerta(s) {
+    var y = s.r[3] - WT, x = s.puerta.x - .45;
+    at(x + y - .4, function () { box(x, y - .82, .05, .82, 0, WHI - 1.5, { t: '#d9a46c', l: '#c48d55', r: '#a06d3d', o: N.OUT });
+      var p = up(iso(x + .05, y - .7), 6); px(p[0], p[1], '#f2d27a'); px(p[0] + 1, p[1], '#f2d27a'); }, [x, y - .82, x + .05, y, WHI - 1.5]);
+  }
+  function entradaDe(s) { return [s.r[1] + 1.7, s.r[1] + 2.9]; }
+  /* cartel con el nombre de la oficina en la recepción: letras de 3×5 inclinadas como la pared */
+  var FUENTE = { A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111', ' ': '000000000000000',
+    0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111' };
+  function textoCartel(nombre, ancho) {   // ancho en baldosas; cada letra ocupa 8 px (3 puntos de 2 px y uno de aire)
+    var t = String(nombre || '').toUpperCase().normalize('NFD').replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    return t.slice(0, Math.max(0, Math.floor((ancho * 12 * S - 6) / 8))).trim();
+  }
+  function cartelNombre(u0, wall, z0, texto) {
+    var e = 2, w = ((texto.length * 4 - 1) * e + 8) / (12 * S);
+    box(u0, wall, w, .03, z0, 8, { t: '#3a3c46', l: '#2a2b33', r: '#1f2026', o: N.OUT });
+    var o = up(iso(u0, wall + .03), z0 + 6.4);
+    for (var i = 0; i < texto.length; i++) { var gl = FUENTE[texto[i]] || FUENTE[' '];
+      for (var k = 0; k < 15; k++) if (gl[k] === '1') { var cx = 4 + (i * 4 + k % 3) * e, cy = Math.floor(k / 3) * e; rect(o[0] + cx, o[1] + cy + R(cx / 2), e, e + 1, '#f2c14e'); } }
+  }
   function silla(p, mira) { at(p.x + p.y + (mira === '+y' ? -.15 : .12), function () { M.sillaOficina(p.x - .2, p.y - .2, { mira: mira }); }, [p.x - .2, p.y - .2, p.x + .2, p.y + .2, 10]); }
   var EST_MON = { pensando: 'pensando', leyendo: 'herramienta', buscando: 'herramienta', consultando: 'herramienta', escribiendo: 'trabajando', trabajando: 'trabajando', armando: 'trabajando' };
   function estadoMonitor(id) { if (!id) return 'inactivo'; if (faroDe[id] === 'error') return 'error'; var t = trabajo[id]; return t ? (EST_MON[t.estado] || 'trabajando') : 'inactivo'; }
@@ -153,6 +191,11 @@ App.Oficina = (function () {
     put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
     put('muebleBajo', x0 + .25, y0 + 4.3, { mira: '+x' });
     if (s.w > 6) put('planta', s.r[2] - 1.6, y0 + .35, { tipo: 'mediana' });
+    /* menos piso vacío sin llenar el centro: impresora y archivero contra la pared del fondo, a la derecha de las islas
+       (si queda lugar antes del camino a la puerta), tacho al lado del mueble y una planta chica en la esquina */
+    var xi = x0 + .9 + n * 1.75 + .1;
+    if (xi + 1.2 < s.puerta.x - .6) { put('impresora', xi, y0 + .25, { mira: '+y' }); put('archivero', xi + .65, y0 + .2, { mira: '+y' }); }
+    put('tacho', x0 + .3, y0 + 3.85, {}); put('planta', x0 + .3, y0 + 5.2, { tipo: 'chica' });
   }
   function islaDoble(x, y, a1, a2, s) {
     var h = hu('escritorioDoble', {}), cx = x + h.w / 2, taza = (R(x * 7)) % 3 === 0;
@@ -179,7 +222,7 @@ App.Oficina = (function () {
     }
     put('tvPie', x0 + 5.9, y0 + 2.4, { mira: '-x' }); put('planta', s.r[0] + .3, y0 + .35, { tipo: 'alta' });
     luces.push({ x: x0 + 2.2, y: y0 + 2.9, z: 20, r: 2.2 }, { x: x0 + 3.9, y: y0 + 2.9, z: 20, r: 2.2 });
-    at(9999, function () { M.lamparaColgante(x0 + 2.2, y0 + 2.9, { zTecho: WH - 4, luz: LUZ }); M.lamparaColgante(x0 + 3.9, y0 + 2.9, { zTecho: WH - 4, luz: LUZ }); });
+    at(9999, function () { M.lamparaColgante(x0 + 2.2, y0 + 2.9, { zTecho: 29, luz: LUZ }); M.lamparaColgante(x0 + 3.9, y0 + 2.9, { zTecho: 29, luz: LUZ }); });   // cable corto: no hay techo del que colgar
   }
   function salaDireccion(s, perfil) {
     var x0 = s.r[0], y0 = s.r[1];
@@ -241,8 +284,10 @@ App.Oficina = (function () {
   }
   function salaRecepcion(s) {
     var x0 = s.r[0], y0 = s.r[1];
-    put('mostrador', x0 + 1.0, y0 + 2.0, { mira: '+y' }); put('dispensador', x0 + 3.2, y0 + .3, {}); put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
-    put('sillaVisita', x0 + .35, y0 + 3.9, { mira: '+x' }); put('sillaVisita', x0 + .35, y0 + 4.6, { mira: '+x' }); put('planta', x0 + 2.5, y0 + 5.0, { tipo: 'mediana' });
+    put('mostrador', x0 + 1.0, y0 + 2.0, { mira: '+y' }); put('dispensador', x0 + 3.45, y0 + .3, {}); put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
+    put('sillon2', x0 + .3, y0 + 4.2, { mira: '+x', color: '#5d7fb3' }); put('planta', x0 + .35, y0 + 3.6, { tipo: 'chica' }); put('planta', x0 + 2.5, y0 + 5.0, { tipo: 'mediana' });
+    var texto = textoCartel(oficinaNombre, 3.45 - .1 - .75);
+    if (texto) atDecor(x0 + y0 + 1.5, function () { cartelNombre(x0 + .75, y0, 3.5, texto); }, [x0 + .75, y0, x0 + 3.3, y0 + .03, WHI]);
     recepcion = { x: x0 + 1.8, y: y0 + 2.9, sala: s };
     recepcionYo = { x: x0 + 2.6, y: y0 + 3.3, mira: '-x', sit: false, sala: s };   // vos, recibiendo al lado del mostrador
   }
@@ -289,14 +334,17 @@ App.Oficina = (function () {
   function ventanal(Pf, u0, u1, s) {
     var F = FASE || FASES[3], r = rng(s * 37), MC = '#535a68';
     poly([Pf(u0, 9), Pf(u1, 9), Pf(u1, 41), Pf(u0, 41)], MC); poly([Pf(u0 + .05, 10), Pf(u1 - .05, 10), Pf(u1 - .05, 40), Pf(u0 + .05, 40)], F.sky);
-    var BC = { noche: ['#1a2140', '#232b4e'], anochecer: ['#3a3466', '#463e72'], atardecer: ['#a06c78', '#b07e84'], amanecer: ['#b99bad', '#c6aab8'], tarde: ['#a9b2c2', '#98a3b6'] }[F.k] || ['#9db1ca', '#8aa0bd'];
+    var BC = { noche: ['#2c3866', '#38457a'], anochecer: ['#3a3466', '#463e72'], atardecer: ['#a06c78', '#b07e84'], amanecer: ['#b99bad', '#c6aab8'], tarde: ['#a9b2c2', '#98a3b6'] }[F.k] || ['#9db1ca', '#8aa0bd'];
     var lit = F.noche || F.k === 'anochecer' || F.k === 'atardecer', c, k;
     if (!lit) { for (k = 0; k < 2; k++) { c = Pf(u0 + .4 + r() * (u1 - u0 - .8), 33 + r() * 4); rect(c[0] - 4, c[1], 10, 1, '#ffffff'); rect(c[0] - 2, c[1] - 1, 5, 1, '#ffffff'); } }
-    else if (F.noche) { for (k = 0; k < 8; k++) { c = Pf(u0 + .1 + r() * (u1 - u0 - .2), 30 + r() * 9); px(c[0], c[1], '#fff6c8'); } }
+    else if (F.noche) { for (k = 0; k < 8; k++) { c = Pf(u0 + .1 + r() * (u1 - u0 - .2), 30 + r() * 9); px(c[0], c[1], '#fff6c8'); }
+      if (s === 1) { c = Pf(u0 + (u1 - u0) * .7, 36); disc(c[0], c[1], 4, '#fff3c8'); disc(c[0] + 2, c[1] - 1, 3, F.sky); } }   // luna, en la primera ventana
     for (var u = u0 + .05; u < u1 - .06;) {
       var w = .16 + r() * .3, h = 7 + r() * 18, ue = Math.min(u + w, u1 - .05), col = BC[(r() * 2) | 0];
       poly([Pf(u, 10), Pf(ue, 10), Pf(ue, 10 + h), Pf(u, 10 + h)], col);
-      for (var z = 13; z < 8 + h; z += 3) for (var q = u + .04; q < ue - .03; q += .08) if (r() < (lit ? .35 : .18)) { c = Pf(q, z); px(c[0], c[1], lit ? '#ffd77a' : shade(col, 1.18)); }
+      /* de noche hay más ventanas prendidas (y de 2 px, para que se vean) y el borde de arriba de cada edificio se aclara */
+      for (var z = 13; z < 8 + h; z += 3) for (var q = u + .04; q < ue - .03; q += .08) if (r() < (lit ? (F.noche ? .55 : .35) : .18)) { c = Pf(q, z); px(c[0], c[1], lit ? '#ffd77a' : shade(col, 1.18)); if (F.noche) px(c[0] + 1, c[1], '#ffd77a'); }
+      if (F.noche) L(Pf(u, 10 + h), Pf(ue, 10 + h), shade(col, 1.35));
       u = ue + .015;
     }
     var TC = { noche: '#22382c', anochecer: '#33424a', atardecer: '#5e6a48', amanecer: '#7a8a6a' }[F.k] || '#6f9e64';
@@ -317,7 +365,13 @@ App.Oficina = (function () {
     poly([iso(0, 0), iso(FX, 0), up(iso(FX, 0), 4), up(iso(0, 0), 4)], '#8a7357'); poly([iso(0, 0), iso(0, FY), up(iso(0, FY), 4), up(iso(0, 0), 4)], '#6f5b44');
     var PB = function (u, z) { return up(iso(u, 0), z); }, PL = function (u, z) { return up(iso(0, u), z); }, sd = 1;
     salas.filter(function (s) { return s.fila === 0; }).forEach(function (s) { ventanal(PB, s.r[0] + .4, s.r[2] - .4, sd++); });
-    for (var y = .4; y < FY - 1; y += PROF + PAS) ventanal(PL, y, Math.min(y + PROF - .8, FY - .4), sd++);
+    /* la entrada de la oficina: puerta de vidrio en la pared de afuera, a la altura del hueco de la recepción, con felpudo */
+    var recS = salas.filter(function (s) { return s.tipo === 'recepcion'; })[0], pu = recS ? entradaDe(recS) : null;
+    for (var y = .4; y < FY - 1; y += PROF + PAS) { var y1v = Math.min(y + PROF - .8, FY - .4);
+      if (pu && pu[0] > y && pu[1] < y1v) { ventanal(PL, y, pu[0] - .25, sd++); if (y1v - pu[1] > .8) ventanal(PL, pu[1] + .25, y1v, sd++); }
+      else ventanal(PL, y, y1v, sd++); }
+    salas.forEach(function (s) { quad(s.puerta.x - .45, s.r[3] - WT, s.puerta.x + .45, s.r[3], '#9a7a56'); });   // umbral de cada puerta
+    if (pu) { M.pared.puertaVidrio('y', pu[0], 0, 0, { w: pu[1] - pu[0] }); M.felpudo(.1, pu[0] + .2, { mira: '+x' }); quad(LAT - WT, pu[0], LAT, pu[1], '#a99f90'); }
     poly([up(iso(0, 0), WH - 2), up(iso(FX, 0), WH - 2), up(iso(FX, 0), WH), up(iso(0, 0), WH)], CAP); poly([up(iso(0, 0), WH - 2), up(iso(0, FY), WH - 2), up(iso(0, FY), WH), up(iso(0, 0), WH)], CAP);
     if (!FASE || !FASE.noche) N.alpha(.1, function () { salas.filter(function (s) { return s.fila === 0; }).forEach(function (s) { for (var u = s.r[0] + .4; u < s.r[2] - 1; u += 1.6) poly([PB(u + .1, 12), PB(u + 1.2, 12), iso(u + 2.4, 3.2), iso(u + .9, 3.2)], '#fff3d0'); }); });
   }
@@ -349,7 +403,7 @@ App.Oficina = (function () {
     var st = poseDe(f), sit = f.sit && !f.ruta;
     if ((f.mira === '-y' || f.mira === '-x') && st === 'pensar') st = 'tipear';
     var o = orient(f.mira);
-    if (!sit) { g.fillStyle = 'rgba(40,25,30,.28)'; for (var y = -1; y <= 1; y++) { var w = y === 0 ? 8 : 6; g.fillRect(f.sx - w, f.sy + y, w * 2, 1); } }
+    if (!sit) { g.fillStyle = 'rgba(40,25,30,.42)'; for (var y = -1; y <= 1; y++) { var w = y === 0 ? 8 : 6; g.fillRect(f.sx - w, f.sy + y, w * 2, 1); } }
     var seat = f.spot && f.spot.sofa ? 3.5 * S : 4 * S, sh = st === 'error' && (t % 16) < 6 ? (t % 2 ? 1 : -1) : 0, ay = sit ? f.sy - R(seat) : f.sy;
     if (f.c) drawChar(g, f.sx + sh, ay, f.c, o[0], sit, o[1], t + (f.semilla || 0), st);
     f.top = sit ? ay - (drawChar.ALTO_SENTADO || 26) : ay - (drawChar.ALTO || 43);
@@ -570,8 +624,10 @@ App.Oficina = (function () {
     return { Z: Z, lista: lista };
   }
   function luzPara(F) {
-    var key = 'luz:' + F.k; if (pisos[key]) return pisos[key];
-    var I = new Float32Array(W * H), zz = zonas(), Z = zz.Z, piso = [0];
+    var conMonitor = Object.keys(trabajo).filter(function (id) { return puestos[id]; }).sort();
+    var key = 'luz:' + F.k + ':' + conMonitor.join(','); if (pisos[key]) return pisos[key];
+    Object.keys(pisos).forEach(function (k) { if (k.indexOf('luz:') === 0) delete pisos[k]; });   // cambia con quién trabaja: no se acumulan
+    var zz = pisos.zonas || (pisos.zonas = zonas()), I = new Float32Array(W * H), Z = zz.Z, piso = [0];
     zz.lista.forEach(function (z) { piso[z.id] = z.pasillo ? .12 : .22; });   // luz mínima de cada zona, en toda la zona
     for (var o0 = 0; o0 < I.length; o0++) I[o0] = piso[Z[o0]] || 0;
     function charco(id, cx, cy, rx, ry, fuerza) {
@@ -588,14 +644,25 @@ App.Oficina = (function () {
         var n = Math.max(1, Math.round(w / 5)), ancho = w / n + PROF, cy = (r[1] + r[3]) / 2;
         for (i = 0; i < n; i++) { p = up(iso(r[0] + w * (i + .5) / n, cy), 8); charco(z.id, p[0], p[1], ancho * 12 * S * .62, ancho * 6 * S * .9, 1); }
         luces.forEach(function (l) { if (l.x < r[0] || l.x > r[2] || l.y < r[1] || l.y > r[3]) return; var q = up(iso(l.x, l.y), l.z * .4); charco(z.id, q[0], q[1], l.r * 12 * S * 1.2, l.r * 6 * S * 1.5, 1.15); });
-      } else {            // pasillos: spots más tenues, uno cada ~3.5 baldosas
-        var largo = z.lateral ? h : w, m = Math.max(1, Math.round(largo / 3.5)), rr = largo / m;
-        for (i = 0; i < m; i++) { p = up(z.lateral ? iso((r[0] + r[2]) / 2, r[1] + rr * (i + .5)) : iso(r[0] + rr * (i + .5), (r[1] + r[3]) / 2), 3); charco(z.id, p[0], p[1], rr * 12 * S * .75, rr * 6 * S * .9, .6); }
+      } else {            // pasillos: luz pareja (los spots dejaban anillos sobre las paredes)
+        for (var o3 = 0; o3 < I.length; o3++) if (Z[o3] === z.id) I[o3] = .3;
       }
     });
-    var t = hex(F.tint), c = hex('#fff1dc'), k = .8 * F.glow, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    /* cada monitor de quien está trabajando tira un charco frío sobre su escritorio y su persona */
+    var Bl = new Float32Array(W * H);
+    conMonitor.forEach(function (id) {
+      var p = puestos[id], q = up(iso(p.x, p.y + (p.mira === '+y' ? .45 : -.45)), 9), zid = Z[R(q[1]) * W + R(q[0])], rx = 1.3 * 12 * S, ry = 1.3 * 6 * S * 1.6;
+      for (var y = Math.max(0, R(q[1] - ry)); y <= Math.min(H - 1, R(q[1] + ry)); y++) for (var x = Math.max(0, R(q[0] - rx)); x <= Math.min(W - 1, R(q[0] + rx)); x++) {
+        var o2 = y * W + x; if (Z[o2] !== zid) continue; var ddx = (x - q[0]) / rx, ddy = (y - q[1]) / ry, d2 = ddx * ddx + ddy * ddy; if (d2 < 1) Bl[o2] = Math.max(Bl[o2], 1 - d2); }
+    });
+    /* la luz va en 4 escalones; solo en el borde entre dos, un tramado 2×2 fijo, que escalado a entero se ve pixel y no ruido */
+    var BAYER = [0, .5, .75, .25], esc = function (v, x, y) { var n = 4, s = v * n, b = Math.floor(s), ed = (s - b - .78) / .22; return Math.min(n, b + (ed > 0 && ed > BAYER[(x & 1) + 2 * (y & 1)] ? 1 : 0)) / n; };
+    var t = hex(F.tint), c = hex('#fff1dc'), cb = hex('#9cc4ff'), k = .8 * F.glow, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), dd = img.data;
-    for (var o = 0, j = 0; o < I.length; o++, j += 4) { var m = Math.min(1, I[o]) * k; dd[j] = t[0] + (c[0] - t[0]) * m; dd[j + 1] = t[1] + (c[1] - t[1]) * m; dd[j + 2] = t[2] + (c[2] - t[2]) * m; dd[j + 3] = 255; }
+    for (var o = 0, j = 0; o < I.length; o++, j += 4) { var xx = o % W, yy = (o / W) | 0, m = esc(Math.min(1, I[o]), xx, yy) * k;
+      var r0 = t[0] + (c[0] - t[0]) * m, g0 = t[1] + (c[1] - t[1]) * m, b0 = t[2] + (c[2] - t[2]) * m;
+      if (Bl[o] > 0) { var mb = esc(Bl[o], xx, yy) * .95 * F.glow; r0 += (cb[0] - r0) * mb; g0 += (cb[1] - g0) * mb; b0 += (cb[2] - b0) * mb; }
+      dd[j] = r0; dd[j + 1] = g0; dd[j + 2] = b0; dd[j + 3] = 255; }
     ctx.putImageData(img, 0, 0); pisos[key] = cv; return cv;
   }
 
@@ -610,7 +677,7 @@ App.Oficina = (function () {
   var VERBO = { pensando: 'pensando', leyendo: 'leyendo', escribiendo: 'escribiendo', buscando: 'buscando', consultando: 'consultando a', trabajando: 'trabajando', armando: 'armando' };
   function armarEtiquetas() {
     etiquetas.forEach(function (e) { if (e.el.parentNode) e.el.parentNode.removeChild(e.el); }); etiquetas = []; etqSalas = [];
-    salas.forEach(function (s) { var e = etiqueta('sala', s.nombre, s.tipo === 'depto' ? s.color : null); e.sala = s; e.wx = s.r[0] + .5; e.wy = s.r[1] + .3; e.z = 18; etqSalas.push(e); s.etq = e; });
+    salas.forEach(function (s) { var e = etiqueta('sala', s.tipo === 'recepcion' && textoCartel(oficinaNombre, 2.6) ? 'Recepción' : s.nombre, s.tipo === 'depto' ? s.color : null); e.sala = s; e.wx = s.r[0] + .5; e.wy = s.r[1] + .3; e.z = 18; etqSalas.push(e); s.etq = e; });
     /* con secretaría, la recepción no lleva el cartel del Creador: se le pide a ella (docs/plan-secretaria-creadora.md) */
     if (recepcion && !(App.secretaria && App.secretaria())) { var c = etiqueta('sala', 'Armar con el Creador', '#f2c14e'); c.wx = recepcion.x - .4; c.wy = recepcion.y - .6; c.z = 16; c.creador = true; }
     Object.keys(figs).forEach(function (id) { var f = figs[id];
@@ -694,7 +761,7 @@ App.Oficina = (function () {
     cw = vista.width = Math.max(1, R(cssW * dpr)); ch = vista.height = Math.max(1, R(cssH * dpr));
     var fit = Math.min(cw / W, ch / H);
     kLejos = Math.max(1, Math.min(Math.floor(cw / W), Math.floor(ch / H)));
-    kMin = fit < 1 ? fit : kLejos;
+    kMin = fit < 1 ? (fit > .9 ? 1 : fit) : kLejos;   // si casi entra, a 1× (nítido) y se recortan unos píxeles del margen
     kCerca = Math.max(kLejos + 1, Math.floor(cw / 420));
     if (era || cam.k < kMin) cam.k = kMin; else if (cam.k > kMax()) cam.k = kMax();
     limitar(); presentar(); if (items.length) pedir(); else sucio = true;   // antes de construir no hay mundo que dibujar

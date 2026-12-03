@@ -123,7 +123,7 @@
     pensando: { bg: '#f9dd8f', fg: '#a0700f', led: '#f2c14e' },
     herramienta: { bg: '#a9cdf7', fg: '#2f63b8', led: '#5a9cf0' },
     error: { bg: '#f59a92', fg: '#ffffff', led: '#f0564c' },
-    inactivo: { bg: '#1b1d27', fg: '#5a6080', led: '#3a3d4a' },
+    inactivo: { bg: '#4a5163', fg: '#6b7388', led: '#3a3d4a' },   // apagado: gris oscuro con reflejo (el negro puro pesaba mucho)
   };
   function pantalla(S, estado, t, seed, luz) {
     const e = EST[estado] || EST.inactivo; t = t || 0; seed = seed || 0;
@@ -147,7 +147,7 @@
     } else if (estado === 'error') {
       lS(S, .5, .2, .5, .58, e.fg); pS(S, .5, .78, e.fg);
     } else {
-      const u = ((t + seed) % 16) / 16; pS(S, .15 + u * .7, .3 + ((t >> 2) % 3) * .2, e.fg);
+      N.alpha(.35, () => { lS(S, .1, .9, .55, .1, '#c9d2e3'); lS(S, .25, .9, .7, .1, '#c9d2e3'); });
     }
     N.alpha(.55, () => { lS(S, .76, .08, .94, .08, '#ffffff'); pS(S, .94, .2, '#ffffff'); });
     if (luz > 0 && estado && estado !== 'inactivo') {
@@ -338,10 +338,11 @@
 
   /* =================================== ASIENTOS =================================== */
 
-  /* silla de oficina: base de 5 rayos con ruedas, pistón, asiento, respaldo y apoyabrazos */
+  /* silla de oficina: base de 5 rayos con ruedas, pistón, asiento, respaldo y apoyabrazos. Tela gris azulada clara por
+     defecto: con la casi negra de antes, el pelo y la ropa oscura de quien se sentaba se perdían contra el respaldo */
   M.huella.sillaOficina = { w: .4, d: .4 };
   M.sillaOficina = (x, y, o) => {
-    o = op(o); const W = .4, D = .4, k = K(x, y, o.mira, W, D), c = o.color || '#434a62';
+    o = op(o); const W = .4, D = .4, k = K(x, y, o.mira, W, D), c = o.color || '#8d97ad';
     const tela = T(sh(c, 1.18), c, sh(c, .76), O, sh(c, 1.35)), tela2 = T(sh(c, 1.05), sh(c, .88), sh(c, .68), O);
     k.sombra(.04, .04, .32, .32, .16);
     k.fn(.02, .02, .36, .36, 0, 1.2, () => {
