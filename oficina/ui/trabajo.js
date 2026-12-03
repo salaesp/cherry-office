@@ -37,7 +37,8 @@ App.Trabajo = (function () {
     if (m === 'flujos' && App.Flujos && App.Flujos.alCerrarPanel) App.Flujos.alCerrarPanel();
     var yaAbierto = abiertoPanel();
     App.abrirDerecho('trabajo');
-    if (yaAbierto && datos) { pintar(); App.Nav.alAbrir('trabajo'); cargar(false); }
+    /* lo que ya se trajo se muestra al instante (sin «Trayendo…») y se pone al día por detrás */
+    if (datos) { ultimoPintado = Date.now(); pintar(); if (yaAbierto) App.Nav.alAbrir('trabajo'); cargar(false); }
     else cargar(true);
   }
   function alCerrarPanel() { clearTimeout(sondeo); sondeo = null; pedido++; }
@@ -49,6 +50,7 @@ App.Trabajo = (function () {
   }
 
   /* ---------------- datos ---------------- */
+  var ultimoJs = null, ultimoPintado = 0;
   function cargar(conGiro) {
     if (!abiertoPanel()) return;
     clearTimeout(sondeo);
@@ -60,10 +62,13 @@ App.Trabajo = (function () {
       api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; })
     ]).then(function (rs) {
       if (n !== pedido || !abiertoPanel()) return;
+      /* el refresco solo no rearma la pantalla si nada cambió (la línea de «ahora» de la agenda se corre cada 5 min) */
+      var js = JSON.stringify(rs), igual = !conGiro && datos && js === ultimoJs && Date.now() - ultimoPintado < 5 * 60000;
+      ultimoJs = js;
       datos = { tareas: rs[0], corridas: rs[1], flujos: rs[2] };
       firmaCorridas = firma(rs[1]);
       if (App.Tareas) App.Tareas.insignia(rs[0]);
-      pintar();
+      if (!igual) { ultimoPintado = Date.now(); pintar(); }
       /* mientras alguna tarea corre, cada 3 s; si no, cada 30 s (para que «próxima» y los estados no queden viejos) */
       var corre = rs[0].some(function (t) { return t.corriendo; });
       sondeo = setTimeout(refrescar, corre ? 3000 : 30000);

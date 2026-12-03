@@ -192,17 +192,18 @@
   function pintar(a, cuerpo, vigente) {
     vigente = vigente || function () { return true; };
     var f = fuente(a), cerradosAbiertos = false;
-    var seg = h('div', App.cargando('Trayendo lo que está siguiendo…')), sabe = h('div');
+    var seg = h('div'), sabe = h('div');
     cuerpo.appendChild(h('div.cuerpo-panel', App.seccion('En seguimiento', seg), App.seccion('Lo que sabe', sabe)));
+    /* lo último que se vio se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
+    var k = 'agente-memoria:' + a.id, previo = App.recordar.ver(k);
+    function mostrar(rs) { pintarSeguimiento(rs[0]); pintarSabe(rs[0], rs[1], (rs[2] && rs[2].preguntas) || []); }
 
     function cargar() {
       var notas = f.privada ? Promise.resolve({ texto: '' }) : api().get('/api/agentes/' + encodeURIComponent(a.id) + '/conocimiento').catch(function () { return { texto: '' }; });
       var preguntas = App.Conocimiento && App.Conocimiento.filaPregunta ? api().get('/api/conocimiento/preguntas', { agente: a.id }).catch(function () { return { preguntas: [] }; }) : Promise.resolve({ preguntas: [] });
       Promise.all([f.lista(), notas, preguntas]).then(function (rs) {
-        if (!vigente()) return;
-        pintarSeguimiento(rs[0]);
-        pintarSabe(rs[0], rs[1], (rs[2] && rs[2].preguntas) || []);
-      }).catch(function (e) { if (vigente()) App.vaciar(seg).appendChild(App.avisoCaja('error', e.message)); });
+        if (App.recordar.poner(k, rs) && vigente() && seg.isConnected) mostrar(rs);
+      }).catch(function (e) { if (vigente() && !App.recordar.ver(k)) App.vaciar(seg).appendChild(App.avisoCaja('error', e.message)); });
     }
 
     function pintarSeguimiento(r) {
@@ -245,6 +246,7 @@
       if (f.privada) sabe.appendChild(h('div.ayuda', 'Es privada: los demás agentes no la ven. Importar notas y borrarla, en Ajustes › Secretaría.'));
     }
 
+    if (previo) mostrar(previo); else seg.appendChild(App.cargando('Trayendo lo que está siguiendo…'));
     cargar();
   }
 

@@ -589,15 +589,21 @@ App.Nav = (function () {
     if (si) esperanEn[sid] = true; else delete esperanEn[sid];
     if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
   }
+  /* la lista del equipo se pinta varias veces por navegación: un pedido en curso (o de hace menos de 2 s) sirve para todas */
+  var preguntando = null, preguntadoEn = 0;
   function cargarPreguntas() {
-    return api().get('/api/charlas/pendientes').then(function (r) {
+    if (preguntando) return preguntando;
+    if (Date.now() - preguntadoEn < 2000) return Promise.resolve();
+    preguntadoEn = Date.now();
+    preguntando = api().get('/api/charlas/pendientes').then(function (r) {
       preguntan = {}; esperanEn = {};
       (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; });
       (r.acciones || []).forEach(function (x) { if (x.sid) esperanEn[x.sid] = true; });
       (r.cambios || []).forEach(function (g) { if (g.session) esperanEn[g.session] = true; });
       pintarUltimos();
       if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
-    }).catch(function () {});
+    }).catch(function () {}).then(function () { preguntando = null; preguntadoEn = Date.now(); });
+    return preguntando;
   }
   /* mandaste un mensaje: si es la primera de esa charla, va a la lista ya (con tu mensaje de título) */
   function anotarCharla(agente, sid, texto) {
@@ -793,6 +799,14 @@ App.Nav = (function () {
      archivos y asuntos en seguimiento: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna
      (App.Agente.verLado), así la columna mide lo mismo con 3 cosas o con 300. --- */
   var MAX_LADO = 3;
+  var ladoCharlas = null;   // {id, caja, fn}: la sección Charlas de los Detalles abiertos, para repintar solo esa
+  /* cambió la lista de charlas: si los Detalles de ese agente están a la vista, se repinta solo su sección Charlas (sin
+     rearmar la columna, que volvería a pedir tareas, archivos y seguimiento). Devuelve si pudo */
+  function repintarCharlas(id) {
+    if (!ladoCharlas || ladoCharlas.id !== id || !ladoCharlas.caja.isConnected) return false;
+    ladoCharlas.fn();
+    return true;
+  }
   var ladoCache = {};   // agente -> { tareas|archivos|seguimiento: { lista, js } }: lo último que se trajo para Detalles
   function charlasDe(id) { return (sesiones || []).filter(function (s) { return s.agente === id; }); }
   /* el histórico con alguien: sus charlas con vos y las conversaciones de sus tareas y flujos, la más reciente primero */
@@ -838,6 +852,7 @@ App.Nav = (function () {
     /* sin «Nueva charla» acá: está el «+» de la cabecera de la charla */
     secCh = seccion_('Charlas', cuenta(), null, charlas, charlasVer);
     caja.appendChild(secCh);
+    ladoCharlas = { id: id, caja: caja, fn: pintarCharlas_ };
     if (sesiones) pintarCharlas_(); else cargarSesiones().then(pintarCharlas_);
     var antesN = sesTareas[id] ? sesTareas[id].length : -1;
     cargarDeTareas(id).then(function (l) { if (charlas.isConnected && l.length !== antesN) pintarCharlas_(); });
@@ -1057,7 +1072,7 @@ App.Nav = (function () {
       if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'proyectos' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
-    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, ladoPersona: ladoPersona,
+    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, ladoPersona: ladoPersona,
     todasLasCharlas: todasLasCharlas, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

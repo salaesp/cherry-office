@@ -218,7 +218,7 @@
       chats[id] = msgsDe(r); anotarSiguientes(id, r);
       var ult = chats[id][chats[id].length - 1];
       if (ult && !ult.e) delete pausadas[id];   // si el «error» era solo la conexión, la cola puede seguir
-      if (r.contexto) App.ChipContexto.fijar(id, r.contexto);
+      if (r.contexto) fijarCtx(id, sid, r.contexto);
       return cargarConsultas(id).then(function () { repintar(id); if (App.Nav) App.Nav.refrescar(); });
     }).catch(function () { /* sin red: queda lo que había */ }).then(function () { delete trayendo[id]; });
   }
@@ -798,7 +798,11 @@
   function repintarLado(cual) {
     if (App.modoDerecho() !== 'agente' || !actual) return;
     var t = App.dom.derecho.querySelector('.charla-tit-txt'); if (t && App.Nav.tituloCharla) t.textContent = App.Nav.tituloCharla(actual);
-    if (lado === 'detalles' || lado === cual) pintarSoloLado();
+    if (lado === cual) { pintarSoloLado(); return; }
+    if (lado !== 'detalles') return;
+    /* en Detalles alcanza con la sección Charlas, si está a la vista (si no, por ejemplo con un archivo encima, todo) */
+    if (cual === 'charlas' && App.Nav.repintarCharlas && App.Nav.repintarCharlas(actual)) return;
+    pintarSoloLado();
   }
   /* chip de contexto de la charla (contexto.js): el desglose se pide con lo elegido en la charla (modelo, esfuerzo…) */
   /* Volviste a una charla vieja (bocetos/nueva-charla.html, D): al final, «La última charla con Lucía es de ayer a las
@@ -1145,7 +1149,7 @@
       api.get('/api/historial', { agent: a.id }).then(function (r) {
         if (r.session) sesiones[a.id] = r.session;
         chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); anotarSiguientes(a.id, r);
-        App.ChipContexto.fijar(a.id, r.contexto);
+        fijarCtx(a.id, r.session, r.contexto);
         if (App.Nav) App.Nav.pintarLista();    // ya se sabe qué charla es: se marca en la lista
         if (actual === a.id) repintarLado('charlas');   // y en Detalles (si no, queda «Nueva charla» aunque estés en la última)
         return cargarConsultas(a.id).then(function () { if (actual === a.id && pestana === 'chat') render(); });
@@ -1175,10 +1179,13 @@
 
   /* ---------------- perfil ---------------- */
   function pintarPerfil(a, cuerpo, pie) {
-    var cont = h('div.cuerpo-panel', App.cargando('Trayendo el perfil…'));
-    cuerpo.appendChild(cont);
-    api.get('/api/agentes/' + encodeURIComponent(a.id)).then(function (r) {
-      if (actual !== a.id || !viendo('perfil')) return;
+    var cont = h('div.cuerpo-panel'), pieZona = h('div');
+    cuerpo.appendChild(cont); pie.appendChild(pieZona);
+    /* lo último que se vio se muestra al instante; si al llegar lo nuevo cambió, se rearma, salvo que ya estés escribiendo */
+    var k = 'agente-perfil:' + a.id, previo = App.recordar.ver(k), tocado = false;
+    cont.addEventListener('input', function () { tocado = true; });
+    cont.addEventListener('change', function () { tocado = true; });
+    function mostrar(r) {
       var datos = Object.assign({}, r.agente, { prompt: r.prompt, description: r.description || (r.agente && r.agente.description) });
       var ed = App.EditorAgente(datos, { editar: true });
       ed.el.classList.add('editor-angosto');   // la columna del costado es angosta: el retrato arriba, más chico
@@ -1197,9 +1204,16 @@
         }
       }, 'Guardar');
       /* despedirlo es lo destructivo: va en «⋯», en rojo, no al lado de «Guardar» */
-      App.add(pie, App.acciones(null, guardar, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
-    }).catch(function (e) { App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+      App.add(App.vaciar(pieZona), App.acciones(null, guardar, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
+    }
+    if (previo) mostrar(previo); else cont.appendChild(App.cargando('Trayendo el perfil…'));
+    api.get('/api/agentes/' + encodeURIComponent(a.id)).then(function (r) {
+      var cambio = App.recordar.poner(k, r);
+      if (actual !== a.id || !viendo('perfil') || !cont.isConnected) return;
+      if (!previo || (cambio && !tocado)) mostrar(r);
+    }).catch(function (e) { if (!previo) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
   }
+
 
   /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
      y se guarda al tocarlo, con «Deshacer». */
@@ -1467,11 +1481,13 @@
 
   /* ---------------- archivos que guardó (su carpeta de entregables) ---------------- */
   function pintarArchivos(a, cuerpo, pie) {
-    var ent = h('div', App.cargando('Trayendo sus archivos…'));
+    var ent = h('div'), pieZona = h('div');
     cuerpo.appendChild(h('div.cuerpo-panel', App.seccion('Archivos que guardó', ent)));
-    api.get('/api/biblioteca/entregables', { agente: a.id }).then(function (r) {
-      App.vaciar(ent);
-      if (r.carpeta) App.add(pie, App.acciones(null, h('button.btn', { title: r.carpeta, onclick: function () {
+    pie.appendChild(pieZona);
+    var k = 'agente-archivos:' + a.id, previo = App.recordar.ver(k);
+    function mostrar(r) {
+      App.vaciar(ent); App.vaciar(pieZona);
+      if (r.carpeta) App.add(pieZona, App.acciones(null, h('button.btn', { title: r.carpeta, onclick: function () {
         if (App.nativo.disco && App.E.carpeta) App.nativo.revelar(App.E.carpeta.replace(/\/$/, '') + '/' + r.carpeta);
         else App.Nav.ir('#/archivos/carpeta/' + r.carpeta.split('/').map(encodeURIComponent).join('/'));
       } }, App.icono('carpeta'), App.nativo.disco ? 'Mostrar ' + App.nativo.enExplorador : 'Ver la carpeta')));
@@ -1480,7 +1496,11 @@
         return App.fila({ marca: 'parte', titulo: x.nombre, sub: App.tam(x.tam || 0), mas: App.menuEntregable(a.id, x),
           alTocar: function () { api.get('/api/biblioteca/entregable', { agente: a.id, ruta: x.ruta }).then(App.abrirContenido).catch(App.fallo); } });
       })));
-    }).catch(function () { App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer sus archivos.')); });
+    }
+    if (previo) mostrar(previo); else ent.appendChild(App.cargando('Trayendo sus archivos…'));
+    api.get('/api/biblioteca/entregables', { agente: a.id }).then(function (r) {
+      if (App.recordar.poner(k, r) && ent.isConnected) mostrar(r);
+    }).catch(function () { if (!previo) App.vaciar(ent).appendChild(App.avisoCaja('error', 'No pude leer sus archivos.')); });
   }
 
   /* ---------------- tareas programadas ---------------- */
@@ -1593,20 +1613,22 @@
   }
   var tareaFoco = null;   // la tarea a destacar al abrir la pestaña Tareas (se llegó tocándola en otro lado)
   function pintarTareas(a, cuerpo, pie) {
-    var cont = h('div.cuerpo-panel', App.cargando('Trayendo las tareas…'));
+    var cont = h('div.cuerpo-panel');
     cuerpo.appendChild(cont);
     var id = a.id;
     var foco = tareaFoco; tareaFoco = null;
     function vigente() { return actual === id && viendo('tareas') && cont.isConnected; }
+    /* lo último que se vio se pinta al instante; al llegar lo nuevo (o en cada sondeo) se repinta solo si cambió */
+    var kT = 'agente-tareas:' + id, previoT = App.recordar.ver(kT);
     function cargar() {
       clearTimeout(sondeoTareas);
       api.get('/api/tareas').then(function (r) {
         if (!vigente()) return;
         var mias = (r.tareas || []).filter(function (t) { return t.agente === id; });
-        listar(mias);
+        if (App.recordar.poner(kT, mias) || !cont.firstChild) listar(mias);
         // mientras una corre, se vuelve a mirar cada 3 s
         if (mias.some(function (t) { return t.corriendo; })) sondeoTareas = setTimeout(function () { if (vigente()) cargar(); }, 3000);
-      }).catch(function (e) { if (vigente()) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+      }).catch(function (e) { if (vigente() && !previoT) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
     }
     var verAyuda = false;
     function listar(ts) {
@@ -1683,6 +1705,7 @@
         t.archivos && t.archivos.length ? h('div.tarea-archivos', App.Adjuntos.chips(t.archivos)) : null, corridas, historial);
     }
 
+    if (previoT) listar(previoT); else cont.appendChild(App.cargando('Trayendo las tareas…'));
     cargar();
     App.add(pie, App.acciones(null, h('button.btn.primario', { onclick: function () { hojaTarea(a, null, cargar); } }, 'Nueva tarea')));
   }
@@ -1915,6 +1938,7 @@
   /* charla nueva con el agente: sesión nueva y vacía (la anterior queda en la lista de charlas) */
   function nueva(id) {
     if (!App.agente(id)) return;
+    guardarSesion(id);
     sesiones[id] = App.uuid(); chats[id] = []; delete siguientes[id]; delete borradores[id]; soltarCola(id);
     App.ChipContexto.fijar(id, null);
     ladoMovil = false;
@@ -1923,12 +1947,44 @@
     else abrir(id, 'chat');
   }
 
+  /* Charlas ya vistas, por sesión: al volver a una se ve al instante lo que había (mensajes con sus consultas y tarjetas,
+     sugerencias y contexto) y se pone al día por detrás, repintando solo si cambió algo. Las últimas MAX_SES. */
+  var porSesion = {}, MAX_SES = 30;
+  function guardarSesion(id) {
+    var sid = sesiones[id];
+    if (!sid || !chats[id] || !chats[id].length) return;
+    var k = id + '|' + sid;
+    delete porSesion[k];   // al final: la más reciente
+    porSesion[k] = { msgs: chats[id], sig: siguientes[id], sueltas: sueltas[id], firma: firmasTarjetas[id], cargada: cargadas[id], ctx: (porSesion[k] || {}).ctx || ctxSes[k] };
+    var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (x) { delete porSesion[x]; });
+  }
+  var ctxSes = {};   // agente|sesión -> el contexto que vino del historial
+  function fijarCtx(id, sid, c) { if (sid) ctxSes[id + '|' + sid] = c; App.ChipContexto.fijar(id, c); }
   /* abre la conversación de una ejecución en la pestaña de chat (se puede seguir escribiendo en esa sesión) */
   function abrirSesion(a, sid, despues) {
+    guardarSesion(a.id);
+    var g = porSesion[a.id + '|' + sid];
+    /* con el agente respondiendo, lo guardado puede estar a medias: se trae de nuevo */
+    if (g && !enCurso[a.id]) {
+      var id = a.id;
+      sesiones[id] = sid; soltarCola(id);
+      chats[id] = g.msgs; sueltas[id] = g.sueltas || [];
+      if (g.sig) siguientes[id] = g.sig; else delete siguientes[id];
+      firmasTarjetas[id] = g.firma; cargadas[id] = g.cargada;
+      App.ChipContexto.fijar(id, ctxSes[id + '|' + sid] || null);
+      pestana = 'chat';
+      ladoMovil = false;
+      pintar();
+      if (App.Nav) App.Nav.pintarLista();
+      if (despues) despues();
+      ponerAlDia(id);
+      cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
+      return;
+    }
     api.get('/api/historial', { agent: a.id, session: sid }).then(function (r) {
       sesiones[a.id] = sid; soltarCola(a.id);
       chats[a.id] = (r.msgs || []).map(function (m) { return { r: m.r, t: m.t, e: !!m.e }; }); anotarSiguientes(a.id, r);
-      App.ChipContexto.fijar(a.id, r.contexto);
+      fijarCtx(a.id, sid, r.contexto);
       pestana = 'chat';
       ladoMovil = false;   // celular: abrir una charla la muestra, no deja los detalles encima
       return cargarConsultas(a.id).then(function () {
@@ -1959,6 +2015,7 @@
       if (!App.agente(id)) return;
       if (enCurso[id]) { setTimeout(intentar, 1000); return; }
       var viendo = actual === id && App.modoDerecho() === 'agente';
+      guardarSesion(id);
       sesiones[id] = sid; soltarCola(id); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
       if (viendo) { sesionFija = sid; pestana = 'chat'; pintar(); }
       enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function () { if (alResponder) alResponder(sid); } });

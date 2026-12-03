@@ -70,14 +70,20 @@ App.Flujos = (function () {
     if (!abiertoPanel()) return;
     clearTimeout(relojDetalle);
     if (abierta !== null) { abierta = null; App.Nav.alAbrir('flujos'); }
-    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel', App.cargando('Trayendo las corridas y los flujos…')), pie = h('div.der-pie');
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel'), pie = h('div.der-pie');
     App.add(App.vaciar(der), App.cabPanel({ icono: 'flujo', titulo: 'Corridas de flujos', volver: volverTrabajo() }), h('div.der-cuerpo', cuerpo), pie);
     App.add(pie, App.acciones(null, h('button.btn.primario', { onclick: function () { nuevaCorrida(); } }, App.icono('enviar'), 'Correr un flujo')));
+    /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
+    var k = 'flujos-corridas:' + filtro, previo = App.recordar.ver(k);
+    if (previo) mostrar(previo); else cuerpo.appendChild(App.cargando('Trayendo las corridas y los flujos…'));
     Promise.all([
       api().get('/api/flujos/corridas', { estado: filtro, limite: 100 }),
       api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; })
     ]).then(function (rs) {
-      if (!abiertoPanel() || abierta !== null) return;
+      if (!abiertoPanel() || abierta !== null || !cuerpo.isConnected) return;
+      if (App.recordar.poner(k, rs) || !previo) mostrar(rs);
+    }).catch(function (e) { if (!previo) App.vaciar(cuerpo).appendChild(App.avisoCaja('error', e.message)); });
+    function mostrar(rs) {
       var cs = rs[0].corridas || [], fs = rs[1];
       var seg = App.elegir({ forma: 'segmento', etiqueta: 'Qué corridas', valor: filtro, alCambiar: function (v) { filtro = v; pintarLista(); },
         opciones: [{ valor: 'abiertas', titulo: 'En curso' }, { valor: 'terminadas', titulo: 'Terminadas' }, { valor: 'todas', titulo: 'Todas' }] });
@@ -94,7 +100,7 @@ App.Flujos = (function () {
         h('div.flu-filtro', seg),
         App.seccion('Corridas', lista, { cuenta: cs.length ? String(cs.length) : null }),
         App.seccion('Flujos de la oficina', catalogo, { accion: fs && fs.length ? h('button.btn.chico.fantasma', { onclick: function () { editor(null); } }, App.icono('mas'), 'Nuevo flujo') : null }));
-    }).catch(function (e) { App.vaciar(cuerpo).appendChild(App.avisoCaja('error', e.message)); });
+    }
   }
 
   /* un flujo definido: «N pasos», «Correr» (en el celular, en el «⋯») y lo demás en el «⋯» */

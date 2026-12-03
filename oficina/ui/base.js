@@ -719,6 +719,15 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
+  /* Lo último que se trajo de cada lista o pantalla, para no volver a «cargando» cada vez que se entra: se pinta lo
+     guardado al instante, se pide de nuevo y se repinta solo si cambió. `poner` devuelve si cambió (o si no había nada). */
+  App.recordar = (function () {
+    var m = {};
+    return {
+      ver: function (k) { return m[k] ? m[k].d : undefined; },
+      poner: function (k, d) { var js = JSON.stringify(d), cambio = !m[k] || m[k].js !== js; m[k] = { d: d, js: js }; return cambio; }
+    };
+  })();
 
   /* días del mes de una tarea que se repite por mes, y sus meses si no son todos: «el 1 y 15 de cada mes»,
      «el 1, cada 3 meses (ene, abr, jul y oct)», «el 10 de mar y sep» */

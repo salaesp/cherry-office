@@ -114,7 +114,7 @@ App.Entregables = (function () {
     if (abierta !== null) { abierta = null; App.Nav.alAbrir('entregables'); }
     if (donde === 'archivos') { pintarArchivo(); return; }
     recargarArchivo = null;
-    var der = App.dom.derecho, lista = h('div.entregas', App.cargando('Trayendo las entregas…'));
+    var der = App.dom.derecho, lista = h('div.entregas');
     App.add(App.vaciar(der),
       cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? plural(sinRevisar, 'sin revisar', 'sin revisar') : 'Todo al día',
         /* la Bandeja es una sola lista (parte.js): el historial de entregas se abre desde ahí y vuelve ahí */
@@ -122,7 +122,13 @@ App.Entregables = (function () {
       h('div.der-cuerpo', h('div.cuerpo-panel',
         barraFiltros([{ valor: 'sin_revisar', titulo: 'Sin revisar' + (sinRevisar ? ' (' + sinRevisar + ')' : '') }, { valor: '', titulo: 'Todas' }], pintarLista),
         lista)));
-    api().get('/api/entregas', consulta(100)).then(function (r) {
+    /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
+    var q = consulta(100), k = 'entregas:' + JSON.stringify(q), previo = App.recordar.ver(k);
+    if (previo) mostrar(previo); else lista.appendChild(App.cargando('Trayendo las entregas…'));
+    api().get('/api/entregas', q).then(function (r) {
+      if (App.recordar.poner(k, r) && lista.isConnected) mostrar(r);
+    }).catch(function (e) { if (!previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+    function mostrar(r) {
       var es = soloActas(r.entregas || []);
       if (!es.length) {
         App.vaciar(lista).appendChild(filtro.estado === 'sin_revisar' && !filtro.agente && !filtro.origen
@@ -132,7 +138,7 @@ App.Entregables = (function () {
         return;
       }
       pintarTarjetas(lista, es, pintarLista);
-    }).catch(function (e) { App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+    }
   }
 
   /* la marca de la fila: la cara de quien la hizo; un ícono si no hay agente (tuya, un flujo, una reunión) */
@@ -168,26 +174,31 @@ App.Entregables = (function () {
       App.add(App.vaciar(filtrosCaja), barraFiltros([{ valor: '', titulo: 'Todas' }, { valor: 'sin_revisar', titulo: 'Sin revisar' }, { valor: 'revisada', titulo: 'Revisadas' }],
         function () { limite = 100; pintarFiltros(); cargar(); }));
     }
+    /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
     function cargar() {
-      var n = ++pedido;
-      if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo las entregas…'));
-      api().get('/api/entregas', consulta(limite)).then(function (r) {
+      var n = ++pedido, lim = limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
+      if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo las entregas…'));
+      api().get('/api/entregas', q).then(function (r) {
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
-        var todas = r.entregas || [], es = soloActas(todas);
-        var hayMas = todas.length >= limite && limite < 500;
-        cab.ponerSub(!es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
-          : (es.length === 1 ? '1 entrega' : es.length + (hayMas ? '+' : '') + ' entregas') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : ''));
-        App.vaciar(mas);
-        if (!es.length) {
-          App.vaciar(lista).appendChild(filtro.q ? App.vacio('buscar', 'No encontré entregas con «' + filtro.q + '»', 'Probá con otra palabra.')
-            : filtro.estado || filtro.agente || filtro.origen ? App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.')
-              : App.vacio('bandeja', 'Todavía no hay entregas', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
-          return;
-        }
-        pintarTarjetas(lista, es, cargar, { porDia: true });
-        if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limite = Math.min(500, limite + 100); cargar(); } }, 'Ver más'));
-      }).catch(function (e) { if (n === pedido) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+        if (App.recordar.poner(k, r) || !previo) mostrar(r, lim);
+      }).catch(function (e) { if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
     }
+    function mostrar(r, limite) {
+      var todas = r.entregas || [], es = soloActas(todas);
+      var hayMas = todas.length >= limite && limite < 500;
+      cab.ponerSub(!es.length ? (filtro.q || filtro.estado || filtro.agente || filtro.origen ? 'Nada con ese filtro' : 'Todavía no hay')
+        : (es.length === 1 ? '1 entrega' : es.length + (hayMas ? '+' : '') + ' entregas') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : ''));
+      App.vaciar(mas);
+      if (!es.length) {
+        App.vaciar(lista).appendChild(filtro.q ? App.vacio('buscar', 'No encontré entregas con «' + filtro.q + '»', 'Probá con otra palabra.')
+          : filtro.estado || filtro.agente || filtro.origen ? App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.')
+            : App.vacio('bandeja', 'Todavía no hay entregas', 'Lo que terminen los agentes (tareas, encargos, actas de reunión y charlas que dejan archivos) queda acá, revisado o no.'));
+        return;
+      }
+      pintarTarjetas(lista, es, cargar, { porDia: true });
+      if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limiteMas(); } }, 'Ver más'));
+    }
+    function limiteMas() { limite = Math.min(500, limite + 100); cargar(); }
     recargarArchivo = function () { pintarFiltros(); cargar(); };
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
       h('div.entregas-cab', h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja), lista, mas)));
