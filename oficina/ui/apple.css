@@ -18,7 +18,7 @@
 .hoja.alerta { width: 300px !important; height: auto !important; border-radius: var(--r-hoja); }
 .hoja.alerta .hoja-cab, .hoja.alerta .hoja-borde { display: none; }
 .hoja.alerta .hoja-cuerpo { padding: 24px 20px 6px; text-align: center; }
-.alerta-tit { font-weight: 600; font-size: 13px; line-height: 1.3; }
+.alerta-tit { font-weight: 600; font-size: calc(13px + var(--mas-letra)); line-height: 1.3; }
 .alerta-txt { color: var(--suave); margin-top: 6px; line-height: 1.4; }
 .hoja.alerta .hoja-cuerpo .campo { margin-top: 12px; text-align: left; }
 .hoja.alerta .hoja-pie { border-top: 0; padding: 12px 16px 16px; flex-direction: column-reverse; gap: 8px; }
@@ -30,7 +30,7 @@
 .borrar-charla-op small { display: block; color: var(--suave); margin-top: 2px; }
 .borrar-charla-tocados { text-align: left; margin-top: 14px; color: var(--suave); }
 .borrar-charla-tocados summary { cursor: pointer; }
-.borrar-charla-tocados ul { margin: 6px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; word-break: break-all; font-size: 12px; }
+.borrar-charla-tocados ul { margin: 6px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; word-break: break-all; font-size: calc(12px + var(--mas-letra)); }
 
 /* ---------------- hojas: en la compu, la barra de la ventana; la de iOS (izquierda · título · derecha) solo en el celular ---------------- */
 .hoja-izq, .hoja-der { display: none; }
@@ -54,7 +54,7 @@
   /* hojas: el cerrar a la izquierda y el título centrado, como una ventana de macOS */
   .so-mac .hoja-cab { padding: 0 12px; }
   .so-mac .hoja-cab .hoja-cerrar { order: -1; }
-  .so-mac .hoja-cab h2 { text-align: center; padding-right: 21px; font-size: 13px; font-weight: 600; }
+  .so-mac .hoja-cab h2 { text-align: center; padding-right: 21px; font-size: calc(13px + var(--mas-letra)); font-weight: 600; }
 
 }
 /* grupos de filas (App.grupoForm) y filas de ajustes seguidas: cajas redondeadas con separadores finos */
@@ -110,7 +110,7 @@
   .hoja.alerta { width: 280px !important; border-radius: var(--r-hoja); overflow: hidden; }
   .hoja.alerta .hoja-cuerpo { padding: 20px 16px 16px; }
   .alerta-tit { font-size: 17px; font-weight: 600; }
-  .alerta-txt { font-size: 13px; }
+  .alerta-txt { font-size: calc(13px + var(--mas-letra)); }
   .hoja.alerta .hoja-pie { flex-direction: row; gap: 0; padding: 0; border-top: 1px solid var(--separador); }
   .hoja.alerta .hoja-pie .btn { flex: 1; height: 46px; border: 0; border-radius: 0; background: none; color: var(--texto); font-weight: 400; font-size: 17px; }
   .hoja.alerta .hoja-pie .btn + .btn { border-left: 1px solid var(--separador); }
@@ -134,7 +134,7 @@
 .hoja-tarea .elegir-chips:not(.ft-dias) { gap: 6px; }
 .ft-cuando .grupo-form-caja, .ft-cuando { margin-bottom: 0; }
 .ft-dias { gap: 4px; flex-wrap: nowrap; }
-.ft-dias .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-dias .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: calc(12px + var(--mas-letra)); }
 .ft-zona-link .enlace { color: var(--suave); }
 /* «Más opciones»: una fila de caja agrupada que se despliega en el lugar */
 .ft-mas { margin-bottom: 8px; }
@@ -178,18 +178,18 @@
 .modo-op.sel .modo-ck svg { visibility: visible; }
 .modo-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .modo-txt b { font-weight: 600; }
-.modo-txt small { font-size: 12px; color: var(--suave); line-height: 1.35; }
+.modo-txt small { font-size: calc(12px + var(--mas-letra)); color: var(--suave); line-height: 1.35; }
 .modo-pie { margin: 8px 0 4px; }
-.modo-ayuda { margin: 0; padding: 0 14px; font-size: 12px; color: var(--tenue); line-height: 1.45; }
+.modo-ayuda { margin: 0; padding: 0 14px; font-size: calc(12px + var(--mas-letra)); color: var(--tenue); line-height: 1.45; }
 .modo-ayuda .enlace { color: var(--suave); }
-.modo-detalle { margin-top: 10px; padding: 0 2px; font-size: 12px; color: var(--suave); }
+.modo-detalle { margin-top: 10px; padding: 0 2px; font-size: calc(12px + var(--mas-letra)); color: var(--suave); }
 .modo-detalle > p { margin: 0 0 8px; padding: 0 12px; }
 @media (max-width: 720px) {
   .modo-preg { font-size: 17px; }
   .hoja-modo .modo-preg { font-size: 22px; text-align: center; margin: 4px 8px 14px; }
   .modo-op { padding: 12px 14px 12px 12px; font-size: 15px; }
-  .modo-txt small { font-size: 13px; }
-  .modo-ayuda { font-size: 13px; }
+  .modo-txt small { font-size: calc(13px + var(--mas-letra)); }
+  .modo-ayuda { font-size: calc(13px + var(--mas-letra)); }
 }
 
 /* 8 · Llamar a reunión: participantes como chips con cara y «Cómo se habla» como filas que muestran lo elegido y
@@ -213,7 +213,7 @@
 .rn-panel { padding: 4px 0 8px; background: var(--panel-2); }
 .rn-panel .modo-op { padding-left: 14px; }
 .rn-panel .modo-op + .modo-op { border-top-color: transparent; }
-.rn-panel-nota { padding: 6px 14px 4px; font-size: 12px; color: var(--tenue); }
+.rn-panel-nota { padding: 6px 14px 4px; font-size: calc(12px + var(--mas-letra)); color: var(--tenue); }
 .rn-panel-chips, .rn-bandos { padding: 4px 14px 2px; }
 .rn-bandos { display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 720px) {
@@ -242,9 +242,9 @@
 }
 /* días del mes (1…31): círculos chicos que se acomodan en filas */
 .ft-dias-mes { gap: 4px; flex-wrap: wrap; max-width: 260px; }
-.ft-dias-mes .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: 12px; }
+.ft-dias-mes .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: calc(12px + var(--mas-letra)); }
 @media (max-width: 720px) { .ft-dias-mes .chip { width: 32px; height: 32px; } }
 .ft-meses { gap: 4px; flex-wrap: wrap; max-width: 260px; }
-.ft-meses .chip { height: 28px; padding: 0 8px; font-size: 12px; }
+.ft-meses .chip { height: 28px; padding: 0 8px; font-size: calc(12px + var(--mas-letra)); }
 /* la hora de la hoja de tarea es un App.campoHora: mismo relleno que la fecha */
 .campo.campo-hora.ft-valor { height: 30px; border: 0; background: var(--relleno); padding: 0 4px; }
