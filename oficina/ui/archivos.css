@@ -122,7 +122,7 @@
 }
 
 /* ⌘K: encabezados de grupo */
-.cmdk-grupo { font-size: 12px; font-weight: 600; color: var(--suave); padding: 8px 10px 4px; }
+.cmdk-grupo { font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--suave); padding: 8px 10px 4px; }
 .cmdk-grupo:first-child { padding-top: 2px; }
 .cmdk-item .insignia { flex: none; }
 
