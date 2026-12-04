@@ -614,19 +614,50 @@ App.Oficina = (function () {
       } else if (f.modo === 'puesto') f.ocioDesde = 0;
     });
   }
-  /* vos: en el despacho, salvo que estés con un agente abierto (visita), armando con el Creador (recepción)
-     o un rato sin tocar nada con la oficina a la vista (café). Las piezas y la bandeja siguen yendo al despacho */
+  /* vos: en el despacho, salvo que estés con un agente abierto (visita), armando con el Creador (recepción),
+     sin nada que hacer ni revisar (te vas a descansar con los demás) o un rato sin tocar nada con la oficina a la
+     vista (café). Las piezas y la bandeja siguen yendo al despacho */
   var VISITA_MS = 3000, CAFE_MS = 5 * 60000, elegidoDesde = 0, ultimaActividad = performance.now();
+  var OCIO_YO_MS = 20000, ROTA_YO_MS = 150000, libreYoDesde = 0, ocioYo = null;
   function visitaDe(f) {
     var h = f.home; if (!h || !h.aisle) return null;
     var norte = h.mira === '+y', x = h.x + (norte ? .6 : -.6), y = h.y + (norte ? -.15 : .15);
     return { x: x, y: y, mira: norte ? '-x' : '+x', sit: false, sala: h.sala, aisle: { x: norte ? h.aisle.x : x, y: h.aisle.y } };
   }
   function creadorAbierto() { try { return !!(App.Creador && App.Creador.abierta && App.Creador.abierta()); } catch (e) { return false; } }
+  /* algo esperándote: un agente con aviso (pregunta, permiso, error, respuesta), la bandeja, una reunión o la biblioteca */
+  function pendienteYo() {
+    if (muroDatos.sinRevisar || reunionEspera || (bibDatos.pendientes && !bibDatos.corriendo)) return true;
+    return Object.keys(faroDe).some(function (k) { return !!faroDe[k]; });
+  }
+  /* adónde ir a descansar: a jugar con quien espera en el ping-pong, si no a un lugar libre cerca de los que ya están
+     descansando y, si no hay nadie, a cualquiera (al café, al arcade...). Los sillones no: ahí se duerme */
+  function elegirOcioYo(antes) {
+    var otros = Object.keys(figs).map(function (k) { return figs[k]; }).filter(function (f) { return !f.yo && f.modo === 'ocio' && f.spot; });
+    var libres = spotsOcio.filter(function (sp) { return !sp.sofa && sp !== antes && !otros.some(function (f) { return f.spot === sp; }); });
+    if (!libres.length) return antes && spotsOcio.indexOf(antes) >= 0 ? antes : null;
+    var conPar = libres.filter(function (sp) { return sp.act === 'pingpong' && otros.some(function (f) { return f.spot === sp.par; }); });
+    if (conPar.length) return conPar[0];
+    var cerca = otros.length ? libres.map(function (sp) {
+      var d = Math.min.apply(null, otros.map(function (f) { return f.spot.sala === sp.sala ? Math.hypot(f.spot.x - sp.x, f.spot.y - sp.y) : 99; }));
+      return { sp: sp, d: d };
+    }).filter(function (o) { return o.d < 99; }).sort(function (p, q) { return p.d - q.d; }) : [];
+    if (cerca.length) return cerca[Math.floor(Math.random() * Math.min(3, cerca.length))].sp;
+    return libres[Math.floor(Math.random() * libres.length)];
+  }
   function destinoYo(now) {
-    if (recepcionYo && creadorAbierto()) return { clave: 'recepcion', modo: 'recepcion', spot: recepcionYo };
+    if (recepcionYo && creadorAbierto()) { libreYoDesde = 0; return { clave: 'recepcion', modo: 'recepcion', spot: recepcionYo }; }
     var a = elegido && figs[elegido];
-    if (a && !a.yo && a.modo !== 'reunion' && now - elegidoDesde >= VISITA_MS) { var v = visitaDe(a); if (v) return { clave: 'visita:' + elegido, modo: 'visita', spot: v }; }
+    if (a && !a.yo && a.modo !== 'reunion' && now - elegidoDesde >= VISITA_MS) { var v = visitaDe(a); if (v) { libreYoDesde = 0; return { clave: 'visita:' + elegido, modo: 'visita', spot: v }; } }
+    if (elegido || reducido || !spotsOcio.length || pendienteYo()) { libreYoDesde = 0; ocioYo = null; }
+    else {
+      if (!libreYoDesde) libreYoDesde = now;
+      if (now - libreYoDesde >= OCIO_YO_MS) {
+        var sigue = ocioYo && spotsOcio.indexOf(ocioYo.spot) >= 0 && now - ocioYo.desde < ROTA_YO_MS;
+        if (!sigue) { var sp = elegirOcioYo(ocioYo && ocioYo.spot); ocioYo = sp ? { spot: sp, desde: now } : null; }
+        if (ocioYo) return { clave: 'ocio:' + spotsOcio.indexOf(ocioYo.spot), modo: 'ocio', spot: ocioYo.spot };
+      }
+    }
     if (cafeYo && now - ultimaActividad >= CAFE_MS) return { clave: 'cafe', modo: 'cafe', spot: cafeYo };
     return null;
   }
@@ -1209,13 +1240,13 @@ App.Oficina = (function () {
   function finReunion() { reunion([], null); }
   /* `si`: hay una reunión esperándote (avisos.js). Muestra «Te esperan» sobre la sala */
   function salaEspera(si) { if (reunionEspera === !!si) return; reunionEspera = !!si; pintarEtiquetas(); revisar(performance.now()); pedir(); }
-  function muro(entregas, sinRevisar) { muroDatos = { entregas: entregas || [], sinRevisar: sinRevisar || 0 }; pintarEtiquetas(); pedir(); }
+  function muro(entregas, sinRevisar) { muroDatos = { entregas: entregas || [], sinRevisar: sinRevisar || 0 }; pintarEtiquetas(); revisar(performance.now()); pedir(); }
   /* lo que sabe la Biblioteca de la memoria: {corriendo, propuesta, choques} (lo mismo que devuelve /api/memoria) */
   function bibliotecario(st) {
     st = st || {};
     var nuevo = { corriendo: !!st.corriendo, pendientes: (st.choques || 0) + (st.propuesta ? 1 : 0) };
     if (nuevo.corriendo === bibDatos.corriendo && nuevo.pendientes === bibDatos.pendientes) return;
-    bibDatos = nuevo; pintarEtiquetas(); pedir();
+    bibDatos = nuevo; pintarEtiquetas(); revisar(performance.now()); pedir();
   }
   function pausar(si) { pausado = !!si; if (pausado && dormido) { clearTimeout(dormido); dormido = 0; } if (!pausado) pedir(); }
 
