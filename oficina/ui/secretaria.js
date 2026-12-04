@@ -1,6 +1,6 @@
 /* Secretaría (docs/plan-secretaria.md): Ajustes › Secretaría. Se contrata en un paso (tiene su despacho al lado del tuyo, ya
    configurada con los chats elegidos de WhatsApp y, si están conectados, Gmail y el calendario) y se configura todo acá:
-   qué chats revisa (de la lista completa: elegir uno acá lo elige también en Ajustes › WhatsApp), cada cuánto, Gmail y
+   qué chats revisa (de la lista completa: elegir uno acá lo elige también en Ajustes › Conectores › WhatsApp), cada cuánto, Gmail y
    Calendario (prenderlos le asigna el conector), la franja horaria y «Revisar ahora». Cada fuente es un renglón con su
    resumen que se abre de a uno; los chats elegidos son chips; el historial de revisiones y reportes va en una hoja aparte
    («Historial») y en la pantalla queda solo como una tira de puntos. En la ficha del agente queda un
@@ -65,7 +65,7 @@
       } }, 'Contratar');
       App.add(caja,
         A.lista('Va a revisar', [
-          item('whatsapp', wa, 'WhatsApp', wa ? (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'Los chats que elijas') : 'Cuando lo conectes en Ajustes › WhatsApp'),
+          item('whatsapp', wa, 'WhatsApp', wa ? (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'Los chats que elijas') : 'Cuando lo conectes en Ajustes › Conectores › WhatsApp'),
           item('gmail', gm && gm.disponible && !oc, 'Gmail', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : gm && gm.disponible ? 'Los mails importantes' : 'Si lo conectás en claude.ai'),
           item('calendario', cal && cal.disponible && !oc, 'Calendario', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda, y puede proponerte eventos' : 'Si lo conectás en claude.ai')],
           'Alguien en la secretaría, al lado de tu despacho, que está al tanto de lo que te llega y te deja un reporte en la bandeja, con sugerencias que vos aprobás: por ejemplo, si tu mamá te avisa que tiene turno con el médico, te propone agendarlo.'),
@@ -164,7 +164,7 @@
         });
         var por = [];
         if (ag.departamento !== 'recepcion') por.push('se sienta en la secretaría, al lado de tu despacho');
-        if ((ag.permisos || []).indexOf('whatsapp') >= 0) por.push('le saca «Puede leer WhatsApp», que ya no hace falta');
+        if ((ag.permisos || []).indexOf('whatsapp') >= 0) por.push('le saca el permiso de leer WhatsApp, que ya no hace falta');
         App.add(caja, App.avisoCaja('info', 'Acomodar a ' + ag.nombre + ': con esto ' + por.join(' y ') + '.', { acciones: [acomodar] }));
       }
 
@@ -257,7 +257,7 @@
 
       var cuerpo = [par('Todos', App.interruptor(todosWa, function (si) {
         guardarWa({ todos: si }, si ? 'Revisa todos los chats que se leen.' : 'Revisa solo los chats que elijas.');
-      }, 'Revisar todos los chats que se leen'), datos.whatsappLeerTodos ? 'todos los que se leen, también los que entran solos' : 'todos los elegidos en Ajustes › WhatsApp')];
+      }, 'Revisar todos los chats que se leen'), datos.whatsappLeerTodos ? 'todos los que se leen, también los que entran solos' : 'todos los elegidos en Ajustes › Conectores › WhatsApp')];
       if (!todosWa) {
         var porJid = {}; todos.forEach(function (c) { porJid[c.jid] = c; });
         var suyos = marcados.map(function (j) { return porJid[j] || { jid: j, nombre: j.split('@')[0] }; });

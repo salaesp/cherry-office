@@ -37,7 +37,7 @@ import { numeroVisible } from './whatsapp-mapeo.js'
 // MARK: - configuración
 
 export type CadaFuente = { valor: number; unidad: 'minutos' | 'horas' }
-/** `todos` (solo WhatsApp): revisa todos los chats que se leen en Ajustes › WhatsApp, también los que entran solos con «leer
+/** `todos` (solo WhatsApp): revisa todos los chats que se leen en Ajustes › Conectores › WhatsApp, también los que entran solos con «leer
  *  todos los chats individuales», además de `chats`. */
 export type FuenteCfg = { id: string; cada: CadaFuente; chats?: string[]; todos?: boolean; indicacion?: string; aviso?: AvisoFuente; interrumpen?: string[]; aprendido?: Aprendido[] }
 /** Cómo avisa una fuente: «momento» (lo urgente sale enseguida; es lo de siempre), «reporte» (nada urgente: todo espera al
@@ -246,17 +246,17 @@ export const fuenteWhatsApp: Fuente = {
   },
   problema({ s, cfg }) {
     const wa = whatsappDe(s)
-    if (!wa || wa.estado === 'apagado') return 'WhatsApp no está vinculado: vinculalo en Ajustes › WhatsApp.'
-    if (wa.estado === 'revocado') return 'WhatsApp cerró la sesión: volvé a vincularlo en Ajustes › WhatsApp.'
+    if (!wa || wa.estado === 'apagado') return 'WhatsApp no está vinculado: vinculalo en Ajustes › Conectores › WhatsApp.'
+    if (wa.estado === 'revocado') return 'WhatsApp cerró la sesión: volvé a vincularlo en Ajustes › Conectores › WhatsApp.'
     if (wa.estado === 'caido') return 'La conexión con WhatsApp se cayó.'
     const elegidos = new Set(wa.store.elegidos().map((c) => c.jid))
-    if (cfg.todos) return elegidos.size || wa.leerTodos ? undefined : 'No hay chats para revisar: elegilos en Ajustes › WhatsApp o prendé «Leer todos los chats individuales».'
-    if (!(cfg.chats ?? []).some((j) => elegidos.has(j))) return 'No hay chats para revisar: elegilos acá (y en Ajustes › WhatsApp).'
+    if (cfg.todos) return elegidos.size || wa.leerTodos ? undefined : 'No hay chats para revisar: elegilos en Ajustes › Conectores › WhatsApp o prendé «Leer todos los chats individuales».'
+    if (!(cfg.chats ?? []).some((j) => elegidos.has(j))) return 'No hay chats para revisar: elegilos acá (y en Ajustes › Conectores › WhatsApp).'
     return undefined
   },
 }
 
-/** Los chats de la fuente que siguen elegidos en Ajustes › WhatsApp (con `todos`, todos los que se leen). */
+/** Los chats de la fuente que siguen elegidos en Ajustes › Conectores › WhatsApp (con `todos`, todos los que se leen). */
 function chatsDe(c: ContextoFuente): ChatWA[] {
   const wa = whatsappDe(c.s)
   if (!wa) return []
@@ -1237,7 +1237,7 @@ export class SecretariaRouter implements SubRouter {
         propuestas: b.propuestas === undefined ? previa?.propuestas : b.propuestas,
       }
       const cfg = decodificarSecretaria(nueva, act.oficina, this.sec.ids)
-      // los chats que se eligen acá quedan elegidos también en Ajustes › WhatsApp (se guardan desde ahora)
+      // los chats que se eligen acá quedan elegidos también en Ajustes › Conectores › WhatsApp (se guardan desde ahora)
       const wa = whatsappDe(this.s)
       const fWa = cfg.fuentes.find((f) => f.id === 'whatsapp')
       if (wa && fWa?.chats) {

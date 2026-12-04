@@ -1046,7 +1046,7 @@ App.Flujos = (function () {
           sel.innerHTML = '';
           var lista = (chatsWA || []).slice();
           if (e.chat && !lista.some(function (c) { return c.jid === e.chat; })) lista.unshift({ jid: e.chat, nombre: (ed.eventoInfo && ed.eventoInfo.chatNombre) || e.chat });
-          sel.appendChild(h('option', { value: '' }, lista.length ? 'Elegí un chat' : 'No hay chats elegidos en Ajustes › WhatsApp'));
+          sel.appendChild(h('option', { value: '' }, lista.length ? 'Elegí un chat' : 'No hay chats elegidos en Ajustes › Conectores › WhatsApp'));
           lista.forEach(function (c) { sel.appendChild(h('option', { value: c.jid, selected: c.jid === e.chat }, c.nombre || c.jid)); });
         };
         if (chatsWA) llenar();

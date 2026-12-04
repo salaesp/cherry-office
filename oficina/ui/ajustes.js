@@ -1,6 +1,7 @@
 /* Ajustes de la oficina (docs/plan-creador-flujos.md §9 y §12): hojas «Reglas de la oficina» y «Conectores».
-   Reglas: lista editable que se guarda entera con PUT /api/reglas. Conectores: lo que detectó claude en claude.ai y la tabla
-   agente × servidor con Leer y Actuar (cada check asigna todas las herramientas de ese tipo). */
+   Reglas: lista editable que se guarda entera con PUT /api/reglas. Conectores: agrupados por origen; los de la oficina
+   (WhatsApp, Instagram) y lo que detectó claude en claude.ai, con la tabla agente × servidor con Leer y Actuar (cada check
+   asigna todas las herramientas de ese tipo). */
 window.App = window.App || {};
 /* ¿Hay una versión nueva? (solo la versión web: GET /api/actualizacion, que corre `git fetch`). Se pregunta al arrancar,
    cada media hora y al abrir Ajustes. Lo usan la sección Actualizar y los números que avisan afuera (`insignia()`). */
@@ -223,19 +224,61 @@ App.Ajustes = (function () {
   }
 
   /* ---------------- conectores ----------------
-     Arriba la decisión (todos usan todos / elegir por agente); después cada servidor detectado, con su detalle plegado; y,
-     si se elige por agente, qué usa cada uno. Todo se guarda al tocarlo (con «Deshacer»). */
+     Agrupados por origen. «De la oficina»: los que trae la app (WhatsApp, Instagram), andan con cualquier motor y cada uno
+     se abre en su pantalla de adentro (SUB). «De tu cuenta de Claude»: los que detectó claude en claude.ai (solo con Claude
+     Code), con la decisión de acceso (todos usan todos / elegir por agente), cada servidor con su detalle plegado y, si se
+     elige por agente, qué usa cada uno. Todo se guarda al tocarlo (con «Deshacer»). */
   function conectores(crear) {
     var vivo = true, reloj = null;
-    /* «Actualizar» va en el título de la lista de conectores: el mismo lugar en la compu y en el celular */
+    /* «Actualizar» va en el título de la lista de conectores de Claude: el mismo lugar en la compu y en el celular */
     var actualizar = h('button.btn.chico', { type: 'button', onclick: refrescar }, App.icono('recargar'), 'Actualizar');
     var hj = crear({ titulo: 'Conectores', ancho: 760, alCerrar: function () { vivo = false; clearTimeout(reloj); } });
-    var cont = bloques(), err = h('div.error-txt');
+    var zonaPropios = bloques(), cont = bloques(), err = h('div.error-txt');
     var datos = null;
     var cola = Promise.resolve();   // los guardados de a uno: cada uno parte de lo que quedó guardado
-    App.add(hj.cuerpo, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude. Lo que elijas acá vale cuando vuelvas a Claude Code.'), cont, err);
+    App.add(hj.cuerpo, bloques([zonaPropios, cont]), err);
     pieListo(hj);
     App.add(cont, App.cargando('Trayendo los conectores…'));
+
+    /* ---- de la oficina: una fila por conector propio, con su estado; al tocarla se entra a su pantalla ---- */
+    var PROPIOS = [
+      { id: 'whatsapp', ruta: '/api/whatsapp', icono: 'charla', estado: estadoWhatsApp },
+      { id: 'instagram', ruta: '/api/instagram', icono: 'camara', estado: estadoInstagram }
+    ];
+    function estadoWhatsApp(r) {
+      var e = r && r.estado;
+      if (e === 'conectado') return { clave: 'conectado', sub: r.numero || 'Lee los chats que elegiste' };
+      if (e === 'esperando_qr' || e === 'conectando') return { clave: 'conectando', sub: r.numero || 'Abriendo la sesión…' };
+      if (e === 'revocado') return { clave: 'error', texto: 'Sesión cerrada', sub: 'WhatsApp cerró la sesión de la oficina' };
+      if (e === 'caido') return { clave: 'error', texto: 'Desconectado', sub: 'Dejó de intentar conectarse' };
+      return { clave: 'sin', sub: 'Lee los chats que elijas, sin mandar mensajes' };
+    }
+    function estadoInstagram(r) {
+      if (!r || !r.configurada) return { clave: 'sin', sub: 'Lee cuentas públicas, por Apify' };
+      if (!r.legible) return { clave: 'error', texto: 'No se puede leer', sub: 'La clave guardada no se puede leer en esta compu' };
+      if (r.estado === 'invalido') return { clave: 'error', texto: 'Clave rechazada', sub: 'Apify rechazó la clave' };
+      if (r.estado === 'valido') return { clave: 'conectado', sub: 'Cuentas públicas, por Apify' };
+      return { clave: 'sin', texto: 'Sin probar', sub: 'Clave guardada, falta probarla' };
+    }
+    function propios() {
+      var vis = PROPIOS.filter(function (p) { return subVisible(p.id); });
+      if (!vis.length) return;
+      var filas = vis.map(function (p) {
+        var x = SUB[p.id], est = h('span'), sub = h('span', 'Mirando…');
+        var f = App.fila({ marca: h('span.aj-ico', { style: { background: COLORES[p.id] || '#8e8e93' } }, App.icono(p.icono)), titulo: x.texto,
+          sub: sub, estado: est, flecha: true, alTocar: function () { hj.entrar(p.id); } });
+        api().get(p.ruta).then(function (r) {
+          if (!vivo) return;
+          var e = p.estado(r);
+          sub.textContent = e.sub;
+          App.vaciar(est).appendChild(estadoConexion(e.clave, e.texto));
+        }).catch(function () { if (vivo) sub.textContent = 'No se pudo ver el estado'; });
+        return f;
+      });
+      App.vaciar(zonaPropios).appendChild(App.seccion('De la oficina', [App.caja(filas),
+        h('div.ayuda', 'Andan con cualquier motor. Qué agente los usa se elige en su ficha, en Permisos.')]));
+    }
+    propios();
 
     function cargar() {
       api().get('/api/conectores').then(function (r) {
@@ -277,6 +320,7 @@ App.Ajustes = (function () {
         tools.length ? h('div.cx-herr.aj-cx-herr', tools.map(function (t) { return h('span', insigniaTipo(t.tipo), t.corto); })) : null);
     }
 
+    var SOLO_CLAUDE = 'Solo con Claude Code: son de tu cuenta de claude.ai.';
     function pintar() {
       App.vaciar(cont);
       var servs = (datos && datos.servidores) || [];
@@ -284,16 +328,20 @@ App.Ajustes = (function () {
         : datos.detectado ? 'Detectado ' + App.hace(datos.detectado) + '.' : '';
       var disp = servs.filter(function (s) { return s.disponible; });
       var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
+      var nota = App.notaSoloClaude('Lo que elijas acá vale cuando vuelvas a Claude Code.');
       if (!servs.length) {
-        if (datos.detectando) cont.appendChild(App.avisoCaja('info', cuando, { giro: true }));
-        else cont.appendChild(App.vacio('enchufe', 'No se detectó ningún conector', 'Conectalos en claude.ai y tocá «Actualizar».', [actualizar]));
+        cont.appendChild(App.seccion('De tu cuenta de Claude', [nota,
+          datos.detectando ? App.avisoCaja('info', cuando, { giro: true })
+            : App.caja(App.fila({ marca: 'enchufe', titulo: 'No se detectó ningún conector', sub: 'Conectalos en claude.ai y tocá «Actualizar»' }))],
+          { accion: actualizar, ayuda: SOLO_CLAUDE }));
         return;
       }
-      if (datos.detectando) cont.appendChild(App.avisoCaja('info', cuando, { giro: true }));
-      if (disp.length && agentes.length) cont.appendChild(eleccionAcceso());
-      cont.appendChild(App.seccion('Conectores detectados', [h('div.caja', servs.map(filaServidor)),
+      cont.appendChild(App.seccion('De tu cuenta de Claude', [nota,
+        datos.detectando ? App.avisoCaja('info', cuando, { giro: true }) : null,
+        h('div.caja', servs.map(filaServidor)),
         h('div.ayuda', (datos.detectado && !datos.detectando ? cuando + ' ' : '') + 'Leer son las herramientas que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')],
-        { accion: actualizar }));
+        { accion: actualizar, ayuda: SOLO_CLAUDE }));
+      if (disp.length && agentes.length) cont.appendChild(eleccionAcceso());
       if (!disp.length || !agentes.length || modoAcceso() === 'todos') return;
       var cab1 = h('tr', h('th', 'Agente'), disp.map(function (s) { return h('th', { colspan: 2 }, nombreServidor(s.nombre)); }));
       var cab2 = h('tr.cx-sub', h('th'), disp.map(function () { return [h('th', 'Leer'), h('th', 'Actuar')]; }));
@@ -301,21 +349,21 @@ App.Ajustes = (function () {
         return h('tr', h('td', h('span.cx-agente', App.retratoImg(a, 'retrato', 64), a.nombre)),
           disp.map(function (s) { return [celda(a, s, 'leer'), celda(a, s, 'actuar')]; }));
       });
-      cont.appendChild(App.seccion('Qué usa cada agente', h('div.cx-tabla-caja', h('table.cx-tabla', h('thead', cab1, cab2), h('tbody', filas)))));
+      cont.appendChild(App.seccion('Qué conectores de Claude usa cada agente', h('div.cx-tabla-caja', h('table.cx-tabla', h('thead', cab1, cab2), h('tbody', filas)))));
     }
 
     /* `conectores_agentes` (toda la app, PUT /api/preferencias): «todos» = cada agente usa todos los conectores
        conectados (leer libre; actuar siempre como propuesta que aprobás); «por_agente» = la tabla de abajo. */
     function modoAcceso() { return (App.E.estado && App.E.estado.conectores_agentes) || 'por_agente'; }
     var ACCESOS = [
-      { valor: 'todos', titulo: 'Todos los agentes usan todos los conectores · más simple',
-        sub: 'Cada agente puede leer con cualquier conector conectado. Mandar, publicar o crear algo afuera sigue siendo una propuesta que aprobás vos.' },
+      { valor: 'todos', titulo: 'Todos los agentes usan todos · más simple',
+        sub: 'Cada agente puede leer con cualquier conector de Claude conectado. Mandar, publicar o crear algo afuera sigue siendo una propuesta que aprobás vos.' },
       { valor: 'por_agente', titulo: 'Elegir por agente',
-        sub: 'Marcás en una tabla qué conectores usa cada agente, para leer y para actuar.' },
+        sub: 'Marcás en una tabla qué conectores de Claude usa cada agente, para leer y para actuar.' },
     ];
     function eleccionAcceso() {
-      var el = App.elegir({ forma: 'lista', etiqueta: 'Acceso de los agentes', opciones: ACCESOS, valor: modoAcceso(), alCambiar: elegirAcceso });
-      return App.seccion('Acceso de los agentes', el);
+      var el = App.elegir({ forma: 'lista', etiqueta: 'Quién usa los conectores de Claude', opciones: ACCESOS, valor: modoAcceso(), alCambiar: elegirAcceso });
+      return App.seccion('Quién usa los conectores de Claude', el);
     }
     function elegirAcceso(id) {
       var antes = modoAcceso();
@@ -325,7 +373,7 @@ App.Ajustes = (function () {
         return api().put('/api/preferencias', { conectores_agentes: v }).then(function (r) {
           if (App.E && App.E.estado) App.E.estado.conectores_agentes = r.conectores_agentes;
           if (!vivo) return;
-          if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores.' : 'Elegís qué conectores usa cada agente.', function () { poner(antes, true); });
+          if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores de Claude.' : 'Elegís qué conectores de Claude usa cada agente.', function () { poner(antes, true); });
           pintar();
         }).catch(function (e) { if (vivo) { err.textContent = e.message; pintar(); } });
       }
@@ -395,7 +443,11 @@ App.Ajustes = (function () {
     ia: { texto: 'Modelos y consumo', icono: 'medidor', pintar: iaAjustes },
     /* la elige la persona la primera vez que abre la app (permisos.js); acá se ve y se cambia */
     permisos: { texto: 'Permisos', icono: 'escudo', nota: modoPermisos,
-      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos }
+      visible: function () { return !!(App.Permisos && (App.Permisos.pintarModo || App.Permisos.abrirModo)); }, pintar: permisos },
+    /* conectores de la oficina (una sola conexión para toda la app: WhatsApp por QR, Instagram por Apify); se entra desde
+       Conectores, que dibuja sus filas con el estado (no usa `hijos`: Conectores tiene su propia pantalla) */
+    whatsapp: { texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
+    instagram: { texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } }
   };
   Object.keys(SUB).forEach(function (k) { SUB[k].id = k; });
   /* Actualizar no es una pantalla de adentro: se ve directo en Sistema. Solo en la versión web (en el navegador): la app
@@ -422,14 +474,13 @@ App.Ajustes = (function () {
     { id: 'secretaria', grupo: 'oficina', texto: 'Secretaría', icono: 'bandeja', visible: function () { return !!App.Secretaria; }, pintar: function (c) { App.Secretaria.pintar(c); } },
     { id: 'agentes', grupo: 'oficina', texto: 'Agentes', icono: 'personas', hijos: ['reglas', 'decisiones', 'hechos', 'trabajo'],
       ayuda: 'Qué tienen que respetar los agentes de esta oficina, dónde trabajan y qué hicieron.' },
+    /* WhatsApp e Instagram están adentro de Conectores (SUB, «De la oficina») */
     { id: 'conectores', grupo: 'oficina', texto: 'Conectores', icono: 'enchufe', pintar: function (c) { conectores(c); } },
     { id: 'habilitados', grupo: 'oficina', texto: 'Skills y MCP', icono: 'chispa', pintar: habilitados },
-    /* redes: una sola conexión para toda la app (WhatsApp por QR; Instagram por Apify) */
-    { id: 'whatsapp', grupo: 'app', texto: 'WhatsApp', icono: 'charla', visible: function () { return !!App.WhatsApp; }, pintar: function (c) { App.WhatsApp.pintar(c); } },
-    { id: 'instagram', grupo: 'app', texto: 'Instagram', icono: 'camara', visible: function () { return !!App.Instagram; }, pintar: function (c) { App.Instagram.pintar(c); } },
     { id: 'agentesIA', grupo: 'app', texto: 'Agentes e IA', icono: 'chispa', hijos: ['motor', 'ia', 'permisos'], nota: nombreMotor,
       ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan.' },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
+    { id: 'voz', grupo: 'app', texto: 'Voz', icono: 'charla', visible: function () { return !!App.Voz; }, pintar: function (c) { App.Voz.pintar(c); } },
     { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return partesDispositivos().length > 0; },
       nota: function () { return App.Celular && App.nativo.hay && !App.nativo.remoto ? App.Celular.nota() : ''; },
       pintar: function (c) { juntar('Dispositivos', partesDispositivos())(c); } },
@@ -438,7 +489,7 @@ App.Ajustes = (function () {
       insignia: true, nota: function () { return hayActualizar() ? notaActualizar() : ''; } }
   ];
   /* dónde quedó cada sección de antes que ya no está en la lista (para App.Ajustes.abrir(id) desde otras partes) */
-  var PADRE = { hora: 'sistema', actualizar: 'sistema', avisos: 'dispositivos', celular: 'dispositivos', avanzado: 'general' };
+  var PADRE = { hora: 'sistema', actualizar: 'sistema', avisos: 'dispositivos', celular: 'dispositivos', avanzado: 'general', whatsapp: 'conectores', instagram: 'conectores' };
   SECCIONES.forEach(function (s) { (s.hijos || []).forEach(function (k) { PADRE[k] = s.id; }); });
 
   /* Varias secciones en una sola pantalla, una debajo de la otra: cada una dibuja en su propio bloque como si fuera la
@@ -488,7 +539,7 @@ App.Ajustes = (function () {
   SECCIONES.forEach(function (s) { if (s.hijos) s.pintar = submenu(s); });
   /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
   var COLORES = { general: '#8e8e93', secretaria: '#ff9f0a', agentes: '#5e5ce6', conectores: '#30b0c7', habilitados: '#af52de',
-    whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', dispositivos: '#32ade6', sistema: '#8e8e93',
+    whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', voz: '#5e5ce6', dispositivos: '#32ade6', sistema: '#8e8e93',
     reglas: '#5e5ce6', decisiones: '#a2845e', hechos: '#34a37a', trabajo: '#0a84ff', motor: '#8e8e93', ia: '#ff375f', permisos: '#34c759', actualizar: '#0a84ff' };
 
   /* Sección «Modelos y consumo» (toda la app, PUT /api/preferencias): qué modelo usa cada proceso que no es un agente y

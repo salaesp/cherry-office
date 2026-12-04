@@ -52,7 +52,7 @@ export type FlujoDef = {
 }
 
 /** `mail`: lo vigila la secretaría en sus revisiones de mails (`de` y/o `asunto`, en palabras). `whatsapp`: los mensajes
- *  nuevos de otros en el chat `chat` (uno elegido en Ajustes › WhatsApp), opcionalmente solo los que dicen `contiene`.
+ *  nuevos de otros en el chat `chat` (uno elegido en Ajustes › Conectores › WhatsApp), opcionalmente solo los que dicen `contiene`.
  *  `url`: un POST a /api/eventos/<token>. `maxPorHora`: cuántas corridas puede arrancar en una hora (5 si no se dice). */
 export type EventoFlujo =
   | { tipo: 'mail'; de?: string; asunto?: string; maxPorHora?: number }

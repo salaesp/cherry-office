@@ -1,6 +1,6 @@
-/* Ajustes › WhatsApp (docs/plan-secretaria.md, fase S1): conectar por QR, elegir qué chats se leen y borrar la conexión.
+/* Ajustes › Conectores › WhatsApp (docs/plan-secretaria.md, fase S1): conectar por QR, elegir qué chats se leen y borrar la conexión.
    La conexión es de toda la app (hay un solo WhatsApp). Qué agente lee estos chats se decide en su ficha
-   («Puede leer WhatsApp»). API: GET /api/whatsapp, GET /api/whatsapp/qr, POST /api/whatsapp/vincular,
+   (Permisos › Conectores de la oficina). API: GET /api/whatsapp, GET /api/whatsapp/qr, POST /api/whatsapp/vincular,
    POST /api/whatsapp/desvincular, PUT /api/whatsapp/ajustes (transcripción: modelo e idioma), POST /api/whatsapp/chats,
    PUT /api/whatsapp/chats/:jid (en un grupo, `solo`: a quiénes se lee). «Leer todos los chats individuales» (`leerTodos` en
    PUT /api/whatsapp/ajustes): para un negocio que no tiene agendados a quienes le escriben; cada chat individual nuevo se
