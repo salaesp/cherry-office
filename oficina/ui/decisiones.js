@@ -2,8 +2,12 @@
    (lo haría sin preguntarte, o te preguntaría) pero NO cambia nada; sirve para ver, durante unos días, cuánto coincide
    con lo que vos hacés de verdad. En cada decisión le podés enseñar cómo la querías: sin que te pregunte, o preguntándote
    (aprobar no le dice eso). El juez ve esos casos primero cuando llega uno parecido.
-   Lo enseñado va aparte, arriba («Lo que le enseñaste»), con la lamparita y una insignia de color en vez de la bajada.
-   API: GET /api/decisiones (?ensenada=1|0), GET /api/decisiones/resumen, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
+   La pantalla: «Lo que aprendió» (lo enseñado agrupado por herramienta: crece por herramientas, no por casos, con una
+   barrita verde/azul), «Últimas» (las 10 más nuevas) y «Ver todas las decisiones» (otra pantalla: buscador, por día, de a
+   30). Lo enseñado se marca con un puntito sobre el ícono de la fila: verde con tilde (sin preguntar) o azul con signo de
+   pregunta (que pregunte). Tocar una herramienta de «Lo que aprendió» abre «Ver todas» filtrada a lo enseñado de esa.
+   API: GET /api/decisiones (?limite, ensenada=1|0, herramienta, q, antes=<id>), GET /api/decisiones/resumen (con `todas`),
+   GET /api/decisiones/aprendido, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
    POST /api/decisiones/:id/piso {liberar: bool},
    POST /api/decisiones/:id/revocar {revocada?, nota?}. */
 window.App = window.App || {};
@@ -13,8 +17,11 @@ App.Decisiones = (function () {
 
   var JUEZ = { ejecutar: 'lo habría hecho sin preguntarte', preguntar: 'te habría preguntado' };
   var VOS = { aprobada: 'Lo aprobaste', descartada: 'Lo descartaste', pendiente: 'Esperando tu respuesta' };
-  /* lo enseñado se ve de lejos: lamparita del color del criterio + insignia (verde: sin preguntar, azul: que pregunte) */
-  var CRITERIO = { directo: { texto: 'Sin preguntar', tono: 'ok' }, preguntar: { texto: 'Que pregunte', tono: 'info' } };
+  var PUNTO = {
+    directo: { tono: 'ok', icono: 'ok', texto: 'Le enseñaste: sin preguntar' },
+    preguntar: { tono: 'info', icono: 'pregunta', texto: 'Le enseñaste: que pregunte' }
+  };
+  var ULTIMAS = 10, PAGINA = 30;
 
   function sub(d) {
     var juez = d.clase === 'irreversible'
@@ -24,36 +31,68 @@ App.Decisiones = (function () {
     return juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
   }
 
+  /* el puntito sobre el ícono de una fila (App.fila ya armada) */
+  function ponerPunto(f, criterio) {
+    var p = PUNTO[criterio], m = p && f.querySelector('.fila-marca');
+    if (!m) return f;
+    m.classList.add('dec-con-punto');
+    m.appendChild(h('span.dec-punto.' + p.tono, { title: p.texto, 'aria-label': p.texto }, App.icono(p.icono)));
+    return f;
+  }
+
+  /* «mcp__Gastienzos__add_expense» → {accion: 'Add expense', app: 'Gastienzos'} */
+  function nombreHerramienta(n) {
+    var t = App.humano.herramienta(n), i = t.indexOf(': ');
+    if (i < 0) return { accion: t, app: '' };
+    var a = t.slice(i + 2);
+    return { accion: a.charAt(0).toUpperCase() + a.slice(1), app: t.slice(0, i) };
+  }
+
+  /* el título del día: Hoy, Ayer, el día de la semana (esta semana) o la fecha */
+  function tituloDia(iso) {
+    var d = new Date(iso), hoy = new Date();
+    var cero = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var dias = Math.round((cero(hoy) - cero(d)) / 86400000);
+    if (dias <= 0) return 'Hoy';
+    if (dias === 1) return 'Ayer';
+    var t = dias < 7 ? d.toLocaleDateString('es', { weekday: 'long' })
+      : d.toLocaleDateString('es', d.getFullYear() === hoy.getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
   function pintar(crear) {
-    var vivo = true, A = App.Ajustes;
-    var hj = crear({ titulo: 'Decisiones', ancho: 720, alCerrar: function () { vivo = false; } });
+    var vivo = true, A = App.Ajustes, todas = null;
+    var hj = crear({ titulo: 'Decisiones', ancho: 720, alCerrar: function () { vivo = false; if (todas) todas.cerrar(); } });
     var cont = A.bloques(), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
     A.pieListo(hj);
     App.add(cont, App.cargando('Trayendo las decisiones…'));
 
     function cargar() {
-      return Promise.all([App.api.get('/api/decisiones', { limite: '40', ensenada: '0' }), App.api.get('/api/decisiones/resumen'),
-        App.api.get('/api/decisiones', { limite: '100', ensenada: '1' })]).then(function (r) {
+      return Promise.all([App.api.get('/api/decisiones', { limite: String(ULTIMAS) }), App.api.get('/api/decisiones/resumen'),
+        App.api.get('/api/decisiones/aprendido')]).then(function (r) {
         if (!vivo) return;
         err.textContent = '';
-        dibujar(r[0].decisiones || [], r[1] || {}, r[2].decisiones || []);
+        dibujar(r[0].decisiones || [], r[1] || {}, r[2].grupos || []);
       }).catch(function (e) { if (vivo) { App.vaciar(cont); err.textContent = e.message || String(e); } });
     }
+    /* después de cambiar algo (desde esta pantalla o desde «Ver todas»), se ponen al día las dos */
+    function refrescar() { if (todas) todas.recargar(); return cargar(); }
+    function fallo(e) { err.textContent = e.message || String(e); if (todas) todas.error(e); }
 
     function revocar(d) {
       var nueva = !d.revocada;
       App.api.post('/api/decisiones/' + d.id + '/revocar', { revocada: nueva }).then(function () {
         App.guardado(nueva ? 'Revocada.' : 'Se quitó la revocación.');
-        return cargar();
-      }).catch(function (e) { err.textContent = e.message || String(e); });
+        return refrescar();
+      }).catch(fallo);
     }
 
     function ensenar(d, criterio) {
       App.api.post('/api/decisiones/' + d.id + '/criterio', { criterio: criterio }).then(function () {
         App.guardado(criterio ? 'El juez lo va a tener en cuenta.' : 'Listo, lo olvidó.');
-        return cargar();
-      }).catch(function (e) { err.textContent = e.message || String(e); });
+        return refrescar();
+      }).catch(fallo);
     }
 
     /* «Esto no sale al exterior»: saca la herramienta del piso en esta oficina (desde ahí la juzga el juez); lo que invite o
@@ -63,8 +102,8 @@ App.Decisiones = (function () {
       var ir = function () {
         return App.api.post('/api/decisiones/' + d.id + '/piso', { liberar: liberar }).then(function () {
           App.guardado(liberar ? 'Listo: desde ahora lo juzga el juez.' : 'Listo: te lo vuelve a preguntar siempre.');
-          return cargar();
-        }).catch(function (e) { err.textContent = e.message || String(e); });
+          return refrescar();
+        }).catch(fallo);
       };
       if (!liberar) return ir();
       App.confirmar('¿Que el juez decida «' + corto + '»?',
@@ -80,7 +119,7 @@ App.Decisiones = (function () {
         m.push({ texto: 'Esto no sale al exterior', nota: 'que lo juzgue el juez', accion: function () { piso(d, true); } });
       }
       if (d.clase !== 'irreversible') {
-        var op = function (c, texto) { return { texto: texto, nota: d.criterio === c ? 'Elegido' : '', accion: function () { if (d.criterio !== c) ensenar(d, c); } }; };
+        var op = function (c, texto) { return { texto: texto, icono: PUNTO[c].icono, nota: d.criterio === c ? 'Elegido' : '', accion: function () { if (d.criterio !== c) ensenar(d, c); } }; };
         m.push({ titulo: '¿Cómo lo querías?' }, op('directo', 'Sin que me pregunte'), op('preguntar', 'Que me pregunte'));
         if (d.criterio) m.push({ texto: 'Olvidar lo que le enseñé', accion: function () { ensenar(d, null); } });
       }
@@ -90,24 +129,112 @@ App.Decisiones = (function () {
     }
 
     function fila(d) {
-      var c = d.criterio && CRITERIO[d.criterio];
-      if (c) return App.fila({ marca: 'bombilla', tono: c.tono, titulo: d.resumen, sub: sub(d), mas: menu(d),
-        estado: h('span.insignia.' + c.tono, { title: 'Se lo enseñaste: ' + (d.criterio === 'directo' ? 'hacelo sin preguntarme' : 'preguntame siempre') }, App.icono('bombilla'), c.texto) });
-      return App.fila({ marca: d.clase === 'irreversible' ? 'escudo' : 'regla', titulo: d.resumen, sub: sub(d), mas: menu(d) });
+      var f = App.fila({ marca: d.clase === 'irreversible' ? 'escudo' : 'regla', titulo: d.resumen, sub: sub(d), mas: menu(d) });
+      return d.criterio ? ponerPunto(f, d.criterio) : f;
     }
 
-    function dibujar(lista, r, ensenadas) {
+    /* una herramienta de «Lo que aprendió»: el puntito es el del criterio que más tiene; la barrita, la proporción */
+    function filaAprendido(g) {
+      var n = nombreHerramienta(g.herramienta), partes = [];
+      if (g.directo) partes.push(h('b.dec-t-ok', g.directo + ' sin preguntar'));
+      if (g.preguntar) partes.push(h('b.dec-t-info', g.preguntar + ' que pregunte'));
+      var bajada = h('span', n.app ? n.app + ' · ' : null, partes[0] || null, partes[1] ? ' · ' : null, partes[1] || null);
+      var f = App.fila({ marca: 'regla', titulo: n.accion, sub: bajada, title: App.humano.herramienta(g.herramienta),
+        etiqueta: 'Ver lo que le enseñaste de ' + n.accion,
+        alTocar: function () { abrirTodas({ herramienta: g.herramienta, nombre: n.accion }); } });
+      f.querySelector('.fila-txt').appendChild(h('div.dec-barra', { 'aria-hidden': 'true' },
+        g.directo ? h('span.ok', { style: { flex: String(g.directo) } }) : null,
+        g.preguntar ? h('span.info', { style: { flex: String(g.preguntar) } }) : null));
+      return ponerPunto(f, g.directo >= g.preguntar ? 'directo' : 'preguntar');
+    }
+
+    function dibujar(lista, r, grupos) {
       App.vaciar(cont);
-      var aprendio = ensenadas.length ? A.lista('Lo que le enseñaste', ensenadas.map(fila),
-        'El juez mira estos casos primero cuando llega uno parecido. Desde el ⋯ lo cambiás o se lo hacés olvidar.', { cuenta: String(ensenadas.length) }) : null;
+      if (!lista.length) {
+        App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
+        return;
+      }
       var resueltas = r.ejecutarSabidas || 0;
-      var cabeza = !lista.length && !ensenadas.length ? null : A.lista(null, [App.fila({
+      var cabeza = A.lista(null, [App.fila({
         marca: 'escudo', titulo: 'El juez está en modo observador',
         sub: resueltas ? 'De lo que habría hecho sin preguntarte, acertó ' + Math.round((r.aciertoEjecutar || 0) * 100) + '% (' + App.plural(resueltas, 'caso', 'casos') + ')'
           : 'Todavía no hay suficientes decisiones resueltas para medirlo' })],
         'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
-      if (!lista.length && !ensenadas.length) App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
-      else App.add(cont, cabeza, aprendio, !lista.length ? null : A.lista('Últimas', lista.map(fila), 'En el ⋯ de cada una le enseñás si la querías sin que te pregunte. El escudo es lo que siempre te pregunta; si no sale al exterior, desde su ⋯ se lo podés pasar al juez.', { cuenta: String(lista.length) }));
+      var casos = grupos.reduce(function (s, g) { return s + g.directo + g.preguntar; }, 0);
+      var aprendio = grupos.length ? A.lista('Lo que aprendió', grupos.map(filaAprendido),
+        'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y cambiarlos desde su ⋯.', { cuenta: App.plural(casos, 'caso', 'casos') }) : null;
+      var total = r.todas || lista.length;
+      var ver = total > lista.length || grupos.length
+        ? h('button.btn.dec-ver', { type: 'button', onclick: function () { abrirTodas(null); } }, 'Ver todas las decisiones', h('small', String(total)), App.icono('flecha'))
+        : null;
+      App.add(cont, cabeza, aprendio,
+        h('div', A.lista('Últimas', lista.map(fila),
+          'En el ⋯ de cada una le enseñás si la querías sin que te pregunte: el puntito verde (✓) es «sin preguntar» y el azul (?) «que pregunte». El escudo es lo que siempre te pregunta; si no sale al exterior, desde su ⋯ se lo podés pasar al juez.'),
+          ver ? h('div', { style: { marginTop: '12px' } }, ver) : null));
+    }
+
+    /* «Ver todas las decisiones»: otra pantalla (encima en la compu, una pantalla más en el celular) con un buscador, por
+       día y de a 30 (trae más al llegar abajo). `filtro` {herramienta, nombre}: solo lo enseñado de esa herramienta, con
+       una pastilla para sacarlo. */
+    function abrirTodas(filtro) {
+      if (todas) todas.cerrar();
+      var hp = App.empujar(hj, { titulo: 'Todas las decisiones', ancho: 720, alCerrar: function () { if (todas === yo) todas = null; obs.disconnect(); } });
+      var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar «verdulería», «Steam», «mail»…', 'aria-label': 'Buscar en las decisiones' });
+      var pastilla = h('div'), lista = h('div.aj-bloques'), mas = h('div.dec-mas'), e2 = h('div.error-txt');
+      /* el buscador va envuelto: .aj-bloques esconde lo :empty, y un <input> siempre lo es */
+      var cuerpo = A.bloques([h('div.dec-arriba', buscar, pastilla), lista, mas, e2]);
+      App.add(hp.cuerpo, cuerpo);
+      var estado = { q: '', ultimo: null, fin: false, pidiendo: 0, cajas: {}, hay: 0 };
+      var obs = new IntersectionObserver(function (xs) { if (xs.some(function (x) { return x.isIntersecting; })) traer(); });
+      var reloj = 0;
+      buscar.addEventListener('input', function () { clearTimeout(reloj); reloj = setTimeout(function () { estado.q = buscar.value.trim(); reiniciar(); }, 300); });
+
+      function pintarPastilla() {
+        App.vaciar(pastilla);
+        if (!filtro) return;
+        App.add(pastilla, h('button.dec-filtro', { type: 'button', title: 'Sacar el filtro', onclick: function () { filtro = null; pintarPastilla(); reiniciar(); } }, 'Lo enseñado de «' + filtro.nombre + '»', App.icono('cerrar')));
+      }
+      function reiniciar() {
+        estado.ultimo = null; estado.fin = false; estado.cajas = {}; estado.hay = 0; estado.pidiendo++;
+        App.vaciar(lista); App.vaciar(mas); e2.textContent = '';
+        App.add(lista, App.cargando('Trayendo las decisiones…'));
+        traer(true);
+      }
+      function traer(primera) {
+        if (estado.fin || (estado.cargando && !primera)) return;
+        var yoPido = estado.pidiendo, q = { limite: String(PAGINA) };
+        if (estado.q) q.q = estado.q;
+        if (filtro) { q.herramienta = filtro.herramienta; q.ensenada = '1'; }
+        if (estado.ultimo) q.antes = String(estado.ultimo);
+        estado.cargando = true;
+        App.api.get('/api/decisiones', q).then(function (r) {
+          if (yoPido !== estado.pidiendo) return;
+          estado.cargando = false;
+          if (!estado.ultimo) App.vaciar(lista);
+          var ds = r.decisiones || [];
+          ds.forEach(function (d) {
+            var dia = tituloDia(d.creada), c = estado.cajas[dia];
+            if (!c) { c = estado.cajas[dia] = App.caja([]); App.add(lista, App.seccion(dia, c)); }
+            c.appendChild(fila(d));
+          });
+          estado.hay += ds.length;
+          if (ds.length) estado.ultimo = ds[ds.length - 1].id;
+          estado.fin = ds.length < PAGINA;
+          App.vaciar(mas);
+          if (!estado.hay) App.add(lista, App.vacio('buscar', 'No hay nada', estado.q ? 'Ninguna decisión dice «' + estado.q + '».' : 'Todavía no hay decisiones acá.'));
+          else if (!estado.fin) { mas.textContent = 'Trayendo más al llegar abajo…'; obs.observe(mas); }
+          else obs.unobserve(mas);
+        }).catch(function (e) {
+          if (yoPido !== estado.pidiendo) return;
+          estado.cargando = false;
+          if (!estado.ultimo) App.vaciar(lista);
+          e2.textContent = e.message || String(e);
+        });
+      }
+      var yo = { cerrar: function () { hp.cerrar(); }, recargar: reiniciar, error: function (e) { e2.textContent = e.message || String(e); } };
+      todas = yo;
+      pintarPastilla();
+      reiniciar();
     }
     cargar();
   }

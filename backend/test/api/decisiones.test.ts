@@ -200,6 +200,22 @@ describe('Decisiones (API)', () => {
     expect((await f.get('/api/decisiones', { resultado: 'rara' })).status).toBe(400)
   })
 
+  test('ver todas: buscar, por herramienta y de a páginas', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    for (const t of ['Cargar verdulería', 'Cargar Steam USD 10', 'Cargar nafta']) await proponer(f, gasto, t)
+    const todas = await decisiones(f)
+    expect(todas.length).toBe(3)
+    expect((await decisiones(f, { q: 'STEAM' })).map((d) => d.resumen)).toEqual(['Cargar Steam USD 10'])
+    expect((await decisiones(f, { herramienta: gasto })).length).toBe(3)
+    expect((await decisiones(f, { herramienta: 'otra' })).length).toBe(0)
+    const pag1 = await decisiones(f, { limite: '2' })
+    expect(pag1.length).toBe(2)
+    const pag2 = await decisiones(f, { limite: '2', antes: String(pag1[1]!.id) })
+    expect(pag2.map((d) => d.id)).toEqual([todas[2]!.id])
+    expect((await f.get('/api/decisiones/aprendido')).obj.grupos).toEqual([])
+  })
+
   test('enseñarle al juez: el criterio queda en la decisión y el juez lo ve en la próxima parecida', async () => {
     const f = await fix()
     expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
@@ -212,6 +228,11 @@ describe('Decisiones (API)', () => {
     // la pantalla trae lo enseñado aparte
     expect((await decisiones(f, { ensenada: '1' })).map((d) => d.id)).toEqual([id])
     expect((await decisiones(f, { ensenada: '0' })).length).toBe(0)
+    // agrupado por herramienta, para «Lo que aprendió»
+    const ap = (await f.get('/api/decisiones/aprendido')).obj.grupos as Record<string, unknown>[]
+    expect(ap.length).toBe(1)
+    expect(ap[0]).toMatchObject({ herramienta: gasto, directo: 1, preguntar: 0 })
+    expect((await f.get('/api/decisiones/resumen')).obj.todas).toBe(1)
 
     await proponer(f, gasto, 'Cargar Steam USD 10')
     expect(await esperar(async () => f.sb.llamadas.some((a) => a.join(' ').includes('esto hacelo DIRECTO')), 15)).toBe(true)

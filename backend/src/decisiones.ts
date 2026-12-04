@@ -201,7 +201,7 @@ export class DecisionesStore {
   }
 
   /** De la más nueva a la más vieja. */
-  lista(oficina: string, f: { resultado?: ResultadoDecision; revocada?: boolean; ensenada?: boolean; limite?: number } = {}): Decision[] {
+  lista(oficina: string, f: { resultado?: ResultadoDecision; revocada?: boolean; ensenada?: boolean; herramienta?: string; q?: string; antes?: number; limite?: number } = {}): Decision[] {
     try {
       this.preparar()
       let sql = `SELECT ${columnas} FROM decisiones WHERE oficina=?`
@@ -209,9 +209,38 @@ export class DecisionesStore {
       if (f.resultado) { sql += ' AND resultado=?'; p.push(f.resultado) }
       if (f.revocada !== undefined) { sql += ' AND revocada=?'; p.push(f.revocada ? 1 : 0) }
       if (f.ensenada !== undefined) sql += f.ensenada ? ' AND criterio IS NOT NULL' : ' AND criterio IS NULL'
+      if (f.herramienta) { sql += ' AND herramienta=?'; p.push(f.herramienta) }
+      // buscar sin comodines de LIKE: instr sobre el texto en minúsculas (resumen y herramienta)
+      if (f.q) { sql += " AND (instr(lower(resumen), ?) > 0 OR instr(lower(herramienta), ?) > 0)"; p.push(f.q.toLowerCase(), f.q.toLowerCase()) }
+      if (f.antes !== undefined) { sql += ' AND id<?'; p.push(f.antes) }
       sql += ' ORDER BY id DESC LIMIT ?'
       p.push(Math.max(1, Math.min(f.limite ?? 100, 500)))
       return this.store.db.query(sql, p).map(deFila)
+    } catch {
+      return []
+    }
+  }
+
+  /** Cuántas decisiones hay en total en la oficina (para «Ver todas»). */
+  contar(oficina: string): number {
+    try {
+      this.preparar()
+      const f = this.store.db.query('SELECT COUNT(*) AS n FROM decisiones WHERE oficina=?', [oficina])[0]
+      return Number(f?.n ?? 0)
+    } catch {
+      return 0
+    }
+  }
+
+  /** Lo enseñado agrupado por herramienta: cuántas «directo» y cuántas «preguntar», de la que tiene la enseñada más nueva a
+   *  la más vieja. Crece por herramientas, no por casos. */
+  aprendido(oficina: string): { herramienta: string; directo: number; preguntar: number; ultima: number }[] {
+    try {
+      this.preparar()
+      return this.store.db.query(
+        `SELECT herramienta, SUM(criterio='directo') AS directo, SUM(criterio='preguntar') AS preguntar, MAX(actualizada) AS ultima
+           FROM decisiones WHERE oficina=? AND criterio IS NOT NULL GROUP BY herramienta ORDER BY ultima DESC`, [oficina])
+        .map((f) => ({ herramienta: String(f.herramienta ?? ''), directo: Number(f.directo ?? 0), preguntar: Number(f.preguntar ?? 0), ultima: Number(f.ultima ?? 0) }))
     } catch {
       return []
     }
@@ -443,6 +472,8 @@ export const Juez = {
 // MARK: - rutas
 //   GET  /api/decisiones?resultado=pendiente|aprobada|descartada&revocada=1|0&ensenada=1|0&limite=  → {decisiones}
 //        (ensenada=1: solo las que la persona le enseñó con un criterio)
+//        &herramienta=<nombre>&q=<texto en el resumen o la herramienta>&antes=<id>: para «Ver todas», de a páginas
+//   GET  /api/decisiones/aprendido                                                     → {grupos: [{herramienta, directo, preguntar, ultima}]}
 //   GET  /api/decisiones/resumen                                                       → {total, conVeredicto, ejecutar:{aprobadas,descartadas,pendientes}, ...}
 //   POST /api/decisiones/:id/revocar  {revocada?: bool (true), nota?}                  → {decision}
 //   POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null, nota?}        → {decision}
@@ -466,6 +497,9 @@ export class DecisionesRouter implements SubRouter {
           ...(r ? { resultado: r as ResultadoDecision } : {}),
           ...(query.revocada === '1' ? { revocada: true } : query.revocada === '0' ? { revocada: false } : {}),
           ...(query.ensenada === '1' ? { ensenada: true } : query.ensenada === '0' ? { ensenada: false } : {}),
+          ...(query.herramienta ? { herramienta: query.herramienta } : {}),
+          ...(query.q && query.q.trim() ? { q: query.q.trim().slice(0, 100) } : {}),
+          ...(query.antes !== undefined && /^\d+$/.test(query.antes) ? { antes: Number(query.antes) } : {}),
           ...(lim !== undefined ? { limite: lim } : {}),
         })
         const lib = this.store.liberadas(a.carpeta)
@@ -473,7 +507,11 @@ export class DecisionesRouter implements SubRouter {
       }
       if (partes.length === 3 && partes[2] === 'resumen') {
         if (method !== 'GET') return no405
-        return [200, resumenDe(this.store.lista(a.carpeta, { limite: 500 }))]
+        return [200, { ...resumenDe(this.store.lista(a.carpeta, { limite: 500 })), todas: this.store.contar(a.carpeta) }]
+      }
+      if (partes.length === 3 && partes[2] === 'aprendido') {
+        if (method !== 'GET') return no405
+        return [200, { grupos: this.store.aprendido(a.carpeta).map((g) => ({ ...g, ultima: new Date(g.ultima * 1000).toISOString() })) }]
       }
       if (partes.length === 4 && partes[3] === 'criterio') {
         if (method !== 'POST') return no405
