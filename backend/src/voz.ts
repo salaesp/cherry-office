@@ -17,7 +17,7 @@
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
-import { instruccionesHablaOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
+import { instruccionesHablaOpenAI, instruccionesVivoOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -152,7 +152,6 @@ Sos ${nombre}, la secretaria de ${ella}, en una llamada de voz en vivo con ${due
 # Cómo hablás
 ${estilo}
 - Es una charla por voz: frases cortas y nada de listas, enlaces ni formato, que no se entienden escuchados.
-- Sonás como una persona en una charla común, no como alguien leyendo: de vez en cuando una pausa, un «mmm» o un «eh» cuando pensás, o retomar una frase a mitad de camino. Con mesura y variando, porque si se repite suena actuado.
 - Variá cómo arrancás las frases, para que no suene a fórmula.
 
 # Cómo trabajás
@@ -256,7 +255,7 @@ export class VozRouter implements SubRouter {
         ...v.vivo,
         efectiva: { motor: vv.motor, ...(vv.op ? { modelo: vv.op.modelo, voz: vv.op.voz } : {}), ...(vv.falta && vv.motor !== 'apagada' ? { falta: vv.falta } : {}) },
         clave: clave(v.vivo.secreto),
-        openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0], instrucciones: instruccionesHablaOpenAI },
+        openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0], instrucciones: instruccionesVivoOpenAI },
         estilo: this.estiloVivo(),
       },
     }
@@ -303,10 +302,9 @@ export class VozRouter implements SubRouter {
     return { ok: true, mensaje: `Lista para llamar: OpenAI abrió la sesión en ${segundos(Date.now() - t0)}` }
   }
 
-  /** Cómo habla en la llamada: lo de «Llamada en vivo», si no lo de «Ida y vuelta», si no el de la app. */
+  /** Cómo habla en la llamada: lo de «Llamada en vivo» en Ajustes › Voz, o el de la app para la llamada (con pausas y «mmm»). */
   estiloVivo(): string {
-    const v = this.s.config.vozEfectiva
-    return v.vivo.instrucciones || v.habla.instrucciones || instruccionesHablaOpenAI
+    return this.s.config.vozEfectiva.vivo.instrucciones || instruccionesVivoOpenAI
   }
 
   /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
