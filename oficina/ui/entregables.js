@@ -116,7 +116,8 @@ App.Entregables = (function () {
     recargarArchivo = null;
     var der = App.dom.derecho, lista = h('div.entregas');
     App.add(App.vaciar(der),
-      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', sinRevisar ? plural(sinRevisar, 'sin revisar', 'sin revisar') : 'Todo al día',
+      cabecera(filtro.estado ? 'Para revisar' : 'Todas las entregas', /* el número ya está en el filtro «Sin revisar (N)»: acá solo se dice cuando no queda nada */
+        sinRevisar ? '' : 'Todo al día',
         /* la Bandeja es una sola lista (parte.js): el historial de entregas se abre desde ahí y vuelve ahí */
         { texto: 'Bandeja', accion: function () { App.Nav.ir('#/bandeja/hoy'); } }),
       h('div.der-cuerpo', h('div.cuerpo-panel',
