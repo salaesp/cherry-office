@@ -18,6 +18,7 @@
   --hover-fila: rgba(118, 112, 102, .08);
   --pulgar: #ffffff;
   --burbuja: #ebe9e4;
+  --burbuja-yo: #5f5a53;   /* mis mensajes: gris cálido, no el negro del acento (se veían muy pesados) */
   --vidrio: color-mix(in srgb, var(--panel-2) 90%, transparent);
   --velo: rgba(20, 18, 15, .32);
   --oficina: var(--tj-crea);   /* la parte de la oficina en el medidor de uso (turquesa en claro y oscuro) */
@@ -97,7 +98,7 @@
     --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a; --separador: rgba(255, 255, 255, .10);
     --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
     --relleno: rgba(235, 235, 245, .10); --relleno-hover: rgba(235, 235, 245, .16); --seleccion: rgba(235, 235, 245, .13);
-    --hover-fila: rgba(235, 235, 245, .06); --pulgar: #5a5a5f; --burbuja: #2e2e32; --foco: rgba(255, 255, 255, .2);
+    --hover-fila: rgba(235, 235, 245, .06); --pulgar: #5a5a5f; --burbuja: #2e2e32; --burbuja-yo: var(--acento); --foco: rgba(255, 255, 255, .2);
     --switch-on: #30d158;
     --ok: #6cbf80; --ok-suave: #1c3023; --aviso: #e0a84a; --aviso-suave: #352a18; --peligro: #e0675d; --peligro-suave: #3a2220;
     --info: #7fb0ea; --info-suave: #1f2b3a;
@@ -334,7 +335,7 @@ select.campo { padding-right: 26px; }
 .chat, .sugerencias { max-width: 780px; margin-left: auto; margin-right: auto; width: 100%; box-sizing: border-box; }
 .der-pie.pie-chat > * { max-width: 752px; margin-left: auto; margin-right: auto; }
 .msg { max-width: 88%; padding: 8px 13px; border-radius: 18px; line-height: 1.5; overflow-wrap: anywhere; }
-.msg.u { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-bottom-right-radius: 6px; white-space: pre-wrap; }
+.msg.u { align-self: flex-end; background: var(--burbuja-yo); color: var(--sobre-acento); border-bottom-right-radius: 6px; white-space: pre-wrap; }
 /* la selección global (--foco) no se ve sobre el fondo de acento: acá se resalta con el color del texto de la burbuja */
 .msg.u::selection, .msg.u ::selection { background: color-mix(in srgb, var(--sobre-acento) 38%, transparent); color: var(--sobre-acento); }
 .msg.a { align-self: flex-start; background: var(--burbuja); border: 1px solid transparent; border-bottom-left-radius: 6px; }
