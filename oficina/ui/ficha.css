@@ -65,12 +65,23 @@
 .corr-todas:hover { color: var(--texto); }
 .corr-todas:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 
-/* la cabecera de la charla y de la ficha (agente.js, App.cabPanel): la foto es un botón (en la compu abre su ficha al
-   costado; en el celular, sus detalles), el departamento con su punto de color en la bajada */
+/* la cabecera de la charla y de la ficha (agente.js, App.cabPanel): la foto es un botón (abre sus detalles), el departamento con su punto de color en la bajada */
 .agente-cab > .agente-foto-btn.cab-marca { padding: 0; border-radius: 10px; }
 .agente-cab > .agente-foto-btn.cab-marca .retrato { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .cab-dep { display: inline-flex; align-items: center; gap: 4px; }
 .cab-dep .punto { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* arriba de Detalles (agente.js, perfilDetalles): la cara con el lápiz siempre a la vista, nombre y rol al lado, y
+   «Editar perfil» a lo ancho (como el perfil de Slack) */
+.det-perfil { display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 0; }
+.det-perfil-fila { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.det-perfil-foto .retrato { display: block; width: 64px; height: 64px; border-radius: 12px; }
+.det-perfil-foto .agente-foto-lapiz { width: 24px; height: 24px; opacity: 1; transform: none; }
+.det-perfil-foto .agente-foto-lapiz svg { width: 13px; height: 13px; }
+.det-perfil-txt { min-width: 0; }
+.det-perfil-nom { font-size: var(--letra-titulo); font-weight: 600; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.det-perfil-rol { margin-top: 2px; font-size: var(--letra-bajada); color: var(--suave); }
+.det-perfil-editar { width: 100%; justify-content: center; height: 34px; background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte); }
+.det-perfil-editar:hover { background: var(--hover-fila); }
 /* la columna del costado: su cabecera es la de un panel; la ficha elige perfil, permisos o habilidades con un control partido */
 .relacionado > .lat-cab-panel { flex: none; }
 .lat-seg { flex: none; padding: 0 16px 12px; }

@@ -109,3 +109,51 @@ describe('voz: motor de la transcripción', () => {
     expect((p.obj as { mensaje: string }).mensaje).toMatch(/401.*revisá la clave/)
   })
 })
+
+describe('voz hablada', () => {
+  const mp3 = (_q: http.IncomingMessage, res: http.ServerResponse) => { res.setHeader('content-type', 'audio/mpeg'); res.end(Buffer.from('ID3-audio-falso')) }
+
+  test('validar lo que se guarda: motor, voz y url', () => {
+    expect(vozPedida({ habla: { motor: 'servidor', url: 'http://localhost:8880/v1', voz: 'ef_dora', modelo: 'kokoro' } })).toEqual({ habla: { motor: 'servidor', url: 'http://localhost:8880/v1', voz: 'ef_dora', modelo: 'kokoro' } })
+    expect(vozPedida({ habla: { motor: 'local', voz: 'con espacio' } })).toEqual({})
+  })
+
+  test('apagada: hablar responde 503 y dice qué falta; con servidor local (sin clave) devuelve el audio', async () => {
+    const { base, vistos } = await falso(mp3)
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    expect((await llamar(b, 'POST', '/api/voz/hablar', { texto: 'Hola' })).status).toBe(503)
+    expect((await llamar(b, 'PUT', '/api/preferencias', { voz: { habla: { motor: 'servidor', url: base, modelo: 'kokoro', voz: 'ef_dora', secreto: '' } } })).status).toBe(200)
+    const r = await llamar(b, 'POST', '/api/voz/hablar', { texto: '  Hola,\n  ¿cómo estás?  ' })
+    expect(r.status).toBe(200)
+    expect(Buffer.from(r.obj.audio, 'base64').toString()).toBe('ID3-audio-falso')
+    expect(r.obj.mime).toBe('audio/mpeg')
+    expect(vistos[0]).toMatchObject({ url: '/v1/audio/speech' })
+    expect(vistos[0]!.auth).toBeUndefined()
+    // la transcripción no cambió: cada voz va por separado
+    expect((await llamar(b, 'GET', '/api/voz')).obj).toMatchObject({ transcripcion: { motor: 'local' }, habla: { motor: 'servidor', efectiva: { voz: 'ef_dora' } } })
+    expect((await llamar(b, 'POST', '/api/voz/hablar', { texto: 'x'.repeat(1001) })).status).toBe(400)
+  })
+
+  test('probar la voz hablada con lo que está en pantalla devuelve un saludo en audio, sin guardar', async () => {
+    const { base, vistos } = await falso(mp3)
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    const p = await llamar(b, 'POST', '/api/voz/probar', { voz: 'habla', motor: 'servidor', url: base, voz_nombre: 'ef_dora', clave: 'k-1' })
+    expect(p.obj).toMatchObject({ ok: true, mime: 'audio/mpeg' })
+    expect(p.obj.audio).toBeTruthy()
+    expect(vistos[0]!.auth).toBe('Bearer k-1')
+    expect((await llamar(b, 'GET', '/api/voz')).obj.habla.motor).toBe('apagada')
+    // OpenAI sin clave: dice que falta, sin llamar a nadie
+    expect((await llamar(b, 'POST', '/api/voz/probar', { voz: 'habla', motor: 'openai' })).obj).toMatchObject({ ok: false, mensaje: expect.stringMatching(/Falta la clave de OpenAI/) })
+  })
+
+  test('el error de un modelo o voz que no existe llega con el detalle del servidor', async () => {
+    const { base } = await falso((_q, res) => { res.statusCode = 400; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ error: { message: 'Voice not found' } })) })
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    const p = await llamar(b, 'POST', '/api/voz/probar', { voz: 'habla', motor: 'servidor', url: base })
+    expect(p.obj).toMatchObject({ ok: false, mensaje: expect.stringMatching(/400: Voice not found/) })
+  })
+})
+
