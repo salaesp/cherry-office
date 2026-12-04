@@ -20,3 +20,12 @@ test('la línea [[siguiente: …]] sale de la respuesta y de lo guardado, y viaj
   const h2 = await historial(b, { session: U.a })
   expect(h2.obj.sugerencias).toBeUndefined()
 })
+
+test('en modo conversación (voz: true) el agente recibe la instrucción de hablar; sin eso, no', async () => {
+  const sb = new Sandbox()
+  const b = await sb.backend()
+  await chat(b, { message: 'hola', voz: true })
+  expect(sb.llamadas[0]!.join(' ')).toContain('Esta charla es por voz')
+  await chat(b, { message: 'chau' })
+  expect(sb.llamadas[1]!.join(' ')).not.toContain('Esta charla es por voz')
+})

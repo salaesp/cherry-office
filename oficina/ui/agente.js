@@ -260,6 +260,7 @@
     if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     var cuerpo = Object.assign({ agent: id, message: m.t, session: m.sesion }, m.eleccion);
     if (m.archivos.length) cuerpo.archivos = m.archivos;
+    if (m.voz) cuerpo.voz = true;   // modo conversación: el agente sabe que lo que escribe se dice en voz alta
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
       m.respuesta = r.reply || '';
@@ -2119,7 +2120,7 @@
     }
     var sid = sesiones[id];
     avisoVisto[sid] = true;
-    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder };
+    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder, voz: true };
     if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
     else enviarMensaje(id, m);
   }

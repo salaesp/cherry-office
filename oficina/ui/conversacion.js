@@ -1,7 +1,7 @@
 /* Modo conversación con la secretaría (issue #69): un ida y vuelta por voz, manos libres, sin salir de la charla.
    Al tocar «Conversar», el campo de texto se vuelve una franja con el estado y «Cortar»; lo que decís y lo que contesta queda
    escrito en la charla de siempre (nada se repite aparte).
-   - Escuchar: graba con App.Grabadora y mira el volumen cada 100 ms; corta tras ~1,3 s de silencio. El umbral se ajusta al
+   - Escuchar: graba con App.Grabadora y mira el volumen cada 100 ms; corta tras ~0,8 s de silencio. El umbral se ajusta al
      ruido del lugar. Un tonito al empezar a escucharte y otro al recibir lo que dijiste.
    - Pensando: se pasa a texto (Ajustes › Voz › Transcripción) y le llega como nota de voz. Mientras trabaja, lee en voz alta lo que
      va escribiendo entre paso y paso (GET /api/chat/vivo, vía App.Agente.vivo); si no dice nada, suena «Dale, ya lo veo.» y,
@@ -14,7 +14,7 @@ App.Conversacion = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var CHEQUEO = 100;        // ms entre mediciones de volumen
-  var SILENCIO = 1300;      // ms callado para dar por terminado lo que dijiste
+  var SILENCIO = 800;       // ms callado para dar por terminado lo que dijiste
   var PRIMER_RELLENO = 1500; // ms pensando, sin decir nada, antes de «Dale, ya lo veo.»
   var OTRO_RELLENO = 9000;   // ms sin decir nada antes de otro relleno
   var RELLENOS = ['Dale, ya lo veo.', 'Sigo con esto, un momento.', 'Ya casi lo tengo.'];
