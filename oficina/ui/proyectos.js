@@ -455,6 +455,7 @@ App.Proyectos = (function () {
      de uno nuevo; si se escribe un nombre, manda. op: {sobre?: hoja sobre la que se apila, proyecto?: slug ya puesto,
      nuevo?: nombre ya sugerido, principal?: [texto si es uno en curso, texto si es nuevo]}. alElegir({proyecto: slug} |
      {nuevo: título}, título). No crea ni cambia nada: eso lo hace quien llama. */
+  function pleg(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function elegirDestino(op, alElegir) {
     op = op || {};
     var txt = op.principal || ['Sumar', 'Crear'];
@@ -462,8 +463,16 @@ App.Proyectos = (function () {
     App.add(p.cuerpo, App.cargando());
     api().get('/api/proyectos').then(function (r) {
       var ps = r.proyectos || [];
+      /* op.enCamino: títulos de proyectos que se van a crear en un momento (otra tarjeta ya lo pidió y corre su «Deshacer»):
+         se ofrecen como uno más; elegirlo manda {nuevo: título}, que el servidor resuelve al mismo proyecto si ya se creó */
+      var ya = {};
+      ps.forEach(function (q) { ya[pleg(q.titulo)] = true; });
+      var EN = 'nuevo:';
+      (op.enCamino || []).forEach(function (t) { if (t && !ya[pleg(t)]) { ya[pleg(t)] = true; ps = [{ slug: EN + t, titulo: t, objetivo: 'Se crea al sumar la otra tarjeta' }].concat(ps); } });
       var nuevo = h('input.campo', { placeholder: 'Por ejemplo: Integrar Google Tasks', maxlength: 80, value: op.nuevo || '' });
-      var lista = ps.length ? App.elegir({ forma: 'lista', etiqueta: 'Proyecto', valor: op.proyecto && ps.some(function (q) { return q.slug === op.proyecto; }) ? op.proyecto : '',
+      var enLista = op.nuevo ? ps.filter(function (q) { return pleg(q.titulo) === pleg(op.nuevo); })[0] : null;
+      if (enLista) nuevo.value = '';
+      var lista = ps.length ? App.elegir({ forma: 'lista', etiqueta: 'Proyecto', valor: enLista ? enLista.slug : op.proyecto && ps.some(function (q) { return q.slug === op.proyecto; }) ? op.proyecto : '',
         opciones: ps.map(function (q) { return { valor: q.slug, titulo: q.titulo, sub: q.objetivo || '' }; }), alCambiar: function () { nuevo.value = ''; pintar(); } }) : null;
       var ok = h('button.btn.primario', { type: 'button', onclick: function () {
         var d = destino();
@@ -475,6 +484,7 @@ App.Proyectos = (function () {
         var t = nuevo.value.replace(/\s+/g, ' ').trim();
         if (t) return { nuevo: t };
         var v = lista ? lista.valor() : '';
+        if (v && v.indexOf(EN) === 0) return { nuevo: v.slice(EN.length) };
         return v ? { proyecto: v } : null;
       }
       function pintar() {

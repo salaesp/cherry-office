@@ -81,6 +81,7 @@
 
     function dibujar(sugs, todos, xs, rv) {
       App.vaciar(caja);
+      fichas = []; creando = {};   /* lo que estaba en camino ya se mandó (cargar vacía la cola antes de traer) */
       var deSec = todos.filter(function (x) { return x.origen === 'secretaria'; });
       var aps = todos.filter(function (x) { return x.origen !== 'secretaria'; });
       var nBib = (rv.propuesta ? 1 : 0) + rv.choques.length + rv.docs.length, nResp = rv.pend.length + rv.venc.length + rv.obs.length;
@@ -317,7 +318,9 @@
     /* La hoja de App.Proyectos.elegirDestino, apilada sobre esta: los proyectos en curso o el nombre de uno nuevo. Lo
        sugerido (el proyecto o el nombre nuevo) viene ya puesto. */
     function elegirProyecto(x, alElegir) {
-      App.Proyectos.elegirDestino({ sobre: hj, proyecto: x.proyecto, nuevo: x.proyectoNuevo, ayuda: 'Si escribís un nombre, se crea con esto como primera nota.' },
+      /* los proyectos nuevos que otra tarjeta de esta hoja ya mandó a crear (todavía en su «Deshacer»): se ofrecen como uno más */
+      var enCamino = Object.keys(creando).map(function (k) { return creando[k]; });
+      App.Proyectos.elegirDestino({ sobre: hj, proyecto: x.proyecto, nuevo: x.proyectoNuevo, enCamino: enCamino, ayuda: 'Si escribís un nombre, se crea con esto como primera nota.' },
         function (d, tit) { if (d.proyecto) titulos[d.proyecto] = tit; alElegir(d); });
     }
 
@@ -329,6 +332,10 @@
     }
     /* x: el pendiente (con tema y creada); texto: lo que se recuerda; origen: el nodo de dónde salió; mandar(accion, destino?) → promesa */
     function tarjeta(x, texto, origen, mandar) {
+      var el = h('div.recordar'), abierta = armar();
+      el.appendChild(abierta);
+      fichas.push({ x: x, repintar: function () { var nueva = armar(); if (abierta.parentNode === el) el.replaceChild(nueva, abierta); abierta = nueva; } });
+      function armar() {
       /* lo de un proyecto va a su bitácora; lo de un proyecto nuevo lo crea al sumar; «Mejor a la memoria» y «A un proyecto…» quedan en el ⋯ */
       var destino = x.proyecto ? 'proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.proyectoNuevo ? 'proyecto nuevo «' + x.proyectoNuevo + '»' : x.tema ? 'tema «' + x.tema + '»' : 'al diario';
       var largo = String(texto || '').length > 320;
@@ -339,7 +346,7 @@
       if (mandar.proyecto) mas.push({ texto: x.proyecto ? 'A otro proyecto…' : 'A un proyecto…', icono: 'carpeta', accion: function () {
         elegirProyecto(x, function (d) { decidir('proyecto', d); });
       } });
-      var abierta = h('div.recordar-abierta',
+      return h('div.recordar-abierta',
         txt, verTodo,
         h('div.recordar-pie',
           h('div.recordar-info',
@@ -349,9 +356,13 @@
             h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
             h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, x.proyecto ? 'Sumar al proyecto' : x.proyectoNuevo ? 'Crear proyecto y sumar' : 'Sumar'),
             mas.length ? App.botonMas(mas, { titulo: 'Adónde va' }) : null)));
-      var el = h('div.recordar', abierta);
+      }
       function decidir(accion, d) {
         x._decidido = true;
+        /* «Sumar» en una tarjeta que otra ya llevó a un proyecto (en esta hoja): va ahí, no a lo que sugirió el lector */
+        if (accion === 'sumar' && x._destino) { d = x._destino; accion = 'proyecto'; }
+        var va = aDonde(x, accion, d);
+        if (va) llevarIguales(x, va);
         var dicho = accion === 'proyecto' ? (d.nuevo ? 'Creado el proyecto «' + d.nuevo + '» y sumado' : 'Sumado al proyecto «' + nombreProyecto(d.proyecto) + '»')
           : accion === 'sumar' && x.proyecto ? 'Sumado al proyecto «' + (x.proyectoTitulo || x.proyecto) + '»'
           : accion === 'sumar' && x.proyectoNuevo ? 'Creado el proyecto «' + x.proyectoNuevo + '» y sumado'
@@ -359,6 +370,7 @@
         var item = { timer: 0, mandar: null };
         var deshacer = h('button.enlace', { type: 'button', onclick: function () {
           clearTimeout(item.timer); var i = cola.indexOf(item); if (i >= 0) cola.splice(i, 1);
+          if (va && va.nuevo) delete creando[plegar(va.nuevo)];
           x._decidido = false; App.vaciar(el).appendChild(abierta); el.classList.remove('hecha');
         } }, 'Deshacer');
         var linea = h('div.recordar-linea', App.icono(accion === 'descartar' ? 'papelera' : 'ok'), h('span', dicho), deshacer);
@@ -374,6 +386,30 @@
       }
       return el;
     }
+    /* Adónde lleva a un proyecto una decisión ({nuevo} o {proyecto, titulo}), o null si va a la memoria o se descarta. */
+    function aDonde(x, accion, d) {
+      if (accion === 'proyecto' && d) return d.nuevo ? { nuevo: d.nuevo } : { proyecto: d.proyecto, titulo: nombreProyecto(d.proyecto) };
+      if (accion === 'sumar' && x.proyecto) return { proyecto: x.proyecto, titulo: x.proyectoTitulo || x.proyecto };
+      if (accion === 'sumar' && x.proyectoNuevo) return { nuevo: x.proyectoNuevo };
+      return null;
+    }
+    /* Una tarjeta fue a un proyecto: las otras de la hoja que sugerían el mismo «proyecto nuevo» (o que no tenían destino de
+       proyecto y venían de la misma charla con sugerencia nueva) pasan a ese, y el proyecto que se está creando se ofrece en «A un
+       proyecto…» aunque todavía no exista (se crea cuando termina el «Deshacer»). */
+    function llevarIguales(x, va) {
+      if (va.nuevo) creando[plegar(va.nuevo)] = va.nuevo;
+      var era = x.proyectoNuevo ? plegar(x.proyectoNuevo) : '';
+      if (!era) return;
+      fichas.forEach(function (f) {
+        var o = f.x;
+        if (o === x || o._decidido || o.proyecto || !o.proyectoNuevo || plegar(o.proyectoNuevo) !== era) return;
+        if (va.nuevo) { o.proyectoNuevo = va.nuevo; o._destino = { nuevo: va.nuevo }; }
+        else { o.proyectoNuevo = ''; o.proyecto = va.proyecto; o.proyectoTitulo = va.titulo; o._destino = { proyecto: va.proyecto }; }
+        f.repintar();
+      });
+    }
+    function plegar(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+    var fichas = [], creando = {};
     /* el título de un proyecto elegido en la hoja (para decir adónde fue) */
     var titulos = {};
     function nombreProyecto(slug) { return titulos[slug] || slug; }

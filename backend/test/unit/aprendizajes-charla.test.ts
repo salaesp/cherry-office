@@ -247,6 +247,38 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect(g.todos(carpeta).filter((x) => x.titulo.toLowerCase() === 'integrar google tasks')).toHaveLength(1)
   })
 
+  test('proyecto nuevo con otro nombre en otra vuelta: va al que ya esperaba; al crearlo, las demás que lo esperaban pasan a ese', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const sid = charla(cuatro)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Uno.", "proyecto_nuevo": "Integrar Google Tasks"}, {"tema": "", "hecho": "Dos.", "proyecto_nuevo": "Mudanza al centro"}]}')
+    expect(await ap.revisar()).toBe(2)
+    // en una misma lectura, dos títulos distintos son dos proyectos
+    expect(ap.datos.deCharla(carpeta, sid).map((x) => x.proyectoNuevo)).toEqual(['Integrar Google Tasks', 'Mudanza al centro'])
+    // otra vuelta de la misma charla, con otro nombre: el que ya esperaba de ella (y el lector ve los que esperan)
+    ap.datos.marcarLeidos(carpeta, sid, 0)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Tres.", "proyecto_nuevo": "Integración con Google Tasks"}]}')
+    expect(await ap.revisar()).toBe(1)
+    expect(pedidos[1]).toContain('Proyectos nuevos ya sugeridos')
+    expect(pedidos[1]).toContain('- Integrar Google Tasks')
+    const tres = ap.datos.deCharla(carpeta, sid)[2]!
+    expect(tres.proyectoNuevo).toBe('Integrar Google Tasks')
+    // de otra charla, un título parecido: el que ya esperaba
+    const s2 = charla(cuatro)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Cuatro.", "proyecto_nuevo": "Integrar Google Task"}]}')
+    expect(await ap.revisar()).toBe(1)
+    expect(ap.datos.deCharla(carpeta, s2)[0]!.proyectoNuevo).toBe('Integrar Google Tasks')
+    // la persona lleva una a un proyecto con otro nombre: las otras que esperaban «Integrar Google Tasks» van a ese, sin crear otro
+    const uno = ap.datos.deCharla(carpeta, sid)[0]!
+    expect(ap.sumar(carpeta, uno.id, true, false, { nuevo: 'Tasks en la oficina' })).toMatchObject({ proyecto: 'tasks-en-la-oficina', creado: true })
+    const cuatroP = ap.datos.deCharla(carpeta, s2)[0]!
+    expect(cuatroP).toMatchObject({ estado: 'pendiente', proyecto: 'tasks-en-la-oficina', proyectoNuevo: '' })
+    expect(ap.json(cuatroP)).toMatchObject({ proyecto: 'tasks-en-la-oficina', proyectoTitulo: 'Tasks en la oficina' })
+    expect(ap.datos.deCharla(carpeta, sid)[1]!.proyectoNuevo).toBe('Mudanza al centro')
+    ap.sumar(carpeta, cuatroP.id)
+    expect(g.todos(carpeta).map((x) => x.slug)).toEqual(['tasks-en-la-oficina'])
+  })
+
   test('la persona corrige el destino: memoria → proyecto, proyecto → otro, proyecto nuevo → uno que existe, o uno nuevo con otro título', async () => {
     const { b, carpeta, ap, charla, responder } = await preparar()
     const g = proyectosDe(b.servicios)!
