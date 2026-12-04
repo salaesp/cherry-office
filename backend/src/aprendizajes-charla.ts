@@ -486,7 +486,13 @@ export class AprendizajesCharla {
     }
     const hechos = Aprendizajes.parsear(t) ?? []
     const turno = total - 1   // debajo de la última respuesta
-    for (const h of hechos) this.datos.agregar({ oficina: carpeta, sid, agente: agente.id, turno, tema: h.tema, hecho: h.hecho, ...this.destinoModelo(carpeta, h, todos) })
+    const charla = this.propuestaDeCharla(carpeta, sid)
+    for (const h of hechos) {
+      const d = this.destinoModelo(carpeta, h, todos)
+      // el agente ya propuso armar un proyecto con esta charla y espera: el mismo título (no dos proyectos); la persona ya dijo que no: no se insiste
+      if (d.proyectoNuevo !== '') d.proyectoNuevo = charla.no ? '' : charla.titulo ?? d.proyectoNuevo
+      this.datos.agregar({ oficina: carpeta, sid, agente: agente.id, turno, tema: h.tema, hecho: h.hecho, ...d })
+    }
     this.datos.marcarLeidos(carpeta, sid, total)
     this.s.log.info(`aprendizajes: charla ${sid.slice(0, 8)} con ${agente.id}: ${hechos.length} propuestos`)
     return hechos.length
@@ -524,6 +530,18 @@ export class AprendizajesCharla {
     if (!p) return { proyecto: '', proyectoNuevo: titulo }
     // se parece a uno que ya existe: a ese si sigue en curso; si está cerrado, no se insiste (va a la memoria)
     return { proyecto: activos.includes(p.estado) ? p.slug : '', proyectoNuevo: '' }
+  }
+
+  /** Lo que ya pasó con proponer_proyecto en esta charla (las tarjetas de charla-proyectos.ts): `titulo`, el del proyecto nuevo que
+   *  el agente propuso y todavía espera; `no`, la persona ya rechazó una propuesta acá («sin insistir» vale también para el lector). */
+  propuestaDeCharla(carpeta: string, sid: string): { titulo?: string; no: boolean } {
+    type T = { tipo: string; estado: string; datos: Obj }
+    const d = this.s.huecos.delegaciones as { store: { deCharla(oficina: string, sid: string): T[] } } | undefined
+    let ts: T[] = []
+    try { ts = (d?.store.deCharla(carpeta, sid) ?? []).filter((t) => t.tipo === 'proyecto' && t.datos.modo !== 'hitos') } catch {}
+    const abierta = ts.find((t) => t.estado === 'propuesta' && t.datos.modo === 'crear')
+    const titulo = abierta ? unaLinea(String(abierta.datos.nombre ?? '')) : ''
+    return { ...(titulo !== '' ? { titulo: prefijo(titulo, LimitesAprendizajes.maxTema) } : {}), no: ts.some((t) => t.estado === 'descartada' && !t.datos.caduca) }
   }
 
   /** Los proyectos en curso, para elegir destino (hasta 20, los que más se movieron primero). */
@@ -615,6 +633,11 @@ export class AprendizajesCharla {
     try {
       const { proyecto: pr, creado } = g.destinoElegido(carpeta, of, d)
       g.anotar(carpeta, pr.slug, a.hecho, autor)
+      // nació de una charla: queda vinculada, como con proponer_proyecto (el agente lo ve y anota ahí lo que siga)
+      if (creado && a.origen !== 'secretaria' && uuidValido(a.sid) && a.agente !== '') {
+        const nombre = of.agentes.find((x) => x.id === a.agente)?.nombre ?? a.agente
+        try { g.vincular(carpeta, pr.slug, { tipo: 'charla', ref: `${a.sid}:${a.agente}`, titulo: `Charla con ${nombre}` }, { texto: `Nació de lo que se habló con ${nombre}.`, origen: autor }) } catch {}
+      }
       this.datos.aProyecto(a.id, pr.slug)
       this.datos.resolver(a.id, 'sumada')
       return { ok: true, proyecto: pr.slug, titulo: pr.titulo, ...(creado ? { creado: true } : {}) }

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { Aprendizajes, AprendizajesCharla, aprendizajesDe, destinoDe } from '../../src/aprendizajes-charla.js'
 import { proyectosDe } from '../../src/proyectos.js'
+import { proyectosCharlaDe } from '../../src/charla-proyectos.js'
 import { memoriaDe, proyectoDelTema } from '../../src/memoria.js'
 import { mcpDe } from '../../src/consultas.js'
 import { OficinaStore } from '../../src/oficina.js'
@@ -288,6 +289,31 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect(ap.sumar(carpeta, a1!.id, true, true)).toMatchObject({ ok: true, diario: true })
     expect(g.leer(carpeta, 'algo-nuevo')).toBeUndefined()
     expect(ap.datos.deCharla(carpeta, sid)[0]).toMatchObject({ estado: 'sumada', proyecto: '', proyectoNuevo: '' })
+  })
+
+  test('con proponer_proyecto en la misma charla: una propuesta que espera presta su título; un «no» de la persona no se insiste; lo creado queda vinculado', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const pc = proyectosCharlaDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    const marce = () => o().agentes.find((x) => x.id === 'marce')!
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Uno.", "proyecto_nuevo": "Integración con Tasks"}]}')
+    // 1) el agente ya propuso «Integrar Google Tasks» y espera: el lector usa ese título
+    const s1 = charla(cuatro)
+    const t1 = pc.proponer(carpeta, o(), marce(), s1, { nuevo: { titulo: 'Integrar Google Tasks', objetivo: '', responsable: 'persona' }, notas: [], hitos: [], porQue: 'x' })
+    expect(typeof t1).not.toBe('string')
+    await ap.revisar()
+    expect(ap.datos.deCharla(carpeta, s1)[0]!.proyectoNuevo).toBe('Integrar Google Tasks')
+    // al sumarlo se crea y la charla queda vinculada
+    expect(ap.sumar(carpeta, ap.datos.deCharla(carpeta, s1)[0]!.id)).toMatchObject({ proyecto: 'integrar-google-tasks', creado: true })
+    expect(g.deVinculo(carpeta, 'charla', `${s1}:marce`).map((p) => p.slug)).toEqual(['integrar-google-tasks'])
+    // 2) en otra charla la persona dijo que no a un proyecto: el lector no propone otro ahí (va como de la memoria)
+    const s2 = charla(cuatro)
+    const t2 = pc.proponer(carpeta, o(), marce(), s2, { nuevo: { titulo: 'Viaje a Mendoza', objetivo: '', responsable: 'persona' }, notas: [], hitos: [], porQue: 'x' })
+    await pc.decidir(b.servicios.oficinas.requerirActiva(), t2 as any, 'descartar', {})
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Dos.", "proyecto_nuevo": "Viaje a Mendoza"}]}')
+    await ap.revisar()
+    expect(ap.datos.deCharla(carpeta, s2)[0]).toMatchObject({ proyecto: '', proyectoNuevo: '' })
   })
 
   test('por la API: sumar con «proyecto» o «nuevo», y en lote', async () => {

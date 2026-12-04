@@ -465,7 +465,9 @@ App.Tarjetas = (function () {
   }
   /* «Para recordar» (backend aprendizajes-charla.ts): lo que se propone sumar a la memoria de la oficina después de una
      charla. Se dispara solo cuando la charla queda quieta; la persona decide. Cada hecho en su renglón con «×» para sacarlo;
-     abajo «No hace falta» (descarta los que quedan) y «Sumar a la memoria». Lo resuelto queda tachado o con su marca. */
+     abajo «No hace falta» (descarta los que quedan) y «Sumar a la memoria». Lo resuelto queda tachado o con su marca.
+     Cada renglón dice adónde va: un tema, un proyecto en curso o uno nuevo (`proyectoNuevo`: se crea al sumar). Cambiar el
+     destino de uno se hace en «Para la memoria» (para-la-memoria.js), no acá. */
   function aprendizajes(lista, op) {
     op = op || {};
     var pend = lista.filter(function (x) { return x.estado === 'pendiente'; });
@@ -477,13 +479,14 @@ App.Tarjetas = (function () {
     var filas = lista.map(function (x) {
       var vivo = x.estado === 'pendiente';
       return h('div.tj-ap' + (vivo ? '' : '.' + x.estado),
-        h('div.tj-ap-txt', h('span', x.hecho), h('span.tj-nota', x.proyecto ? 'Para el proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.tema ? x.tema : 'Sin tema: al diario del día')),
+        h('div.tj-ap-txt', h('span', x.hecho), h('span.tj-nota', x.proyecto ? 'Para el proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.proyectoNuevo && vivo ? 'Para un proyecto nuevo: «' + x.proyectoNuevo + '»' : x.tema ? x.tema : 'Sin tema: al diario del día')),
         vivo ? h('button.btn.fantasma.icono.chico', { type: 'button', title: 'No recordar esto', onclick: function () { return post('/api/aprendizajes/' + x.id + '/descartar'); } }, App.icono('cerrar'))
           : h('span.tj-nota', x.estado === 'sumada' ? (x.proyecto ? 'En el proyecto' : 'En la memoria') : 'Descartado'));
     });
     var bs = pend.length ? [boton('No hace falta', 'fantasma', function () { return lote('descartar'); }),
-      boton(pend.length === 1 ? (pend[0].proyecto ? 'Sumar al proyecto' : 'Sumar a la memoria') : 'Sumar las ' + pend.length, 'primario', function () { return lote('sumar'); })] : [];
-    var cuerpo = [pend.length ? h('div.tj-nota', pend.some(function (x) { return x.proyecto; }) ? 'De esta charla: lo de un proyecto va a su bitácora; lo demás, a la memoria. Nada entra hasta que lo sumás.'
+      boton(pend.length === 1 ? (pend[0].proyecto ? 'Sumar al proyecto' : pend[0].proyectoNuevo ? 'Crear proyecto y sumar' : 'Sumar a la memoria') : 'Sumar las ' + pend.length, 'primario', function () { return lote('sumar'); })] : [];
+    var cuerpo = [pend.length ? h('div.tj-nota', pend.some(function (x) { return x.proyectoNuevo; }) ? 'De esta charla: lo de un proyecto va a su bitácora (el proyecto nuevo se crea al sumar); lo demás, a la memoria. Para cambiar adónde va cada cosa: Bandeja › Para la memoria.'
+      : pend.some(function (x) { return x.proyecto; }) ? 'De esta charla: lo de un proyecto va a su bitácora; lo demás, a la memoria. Nada entra hasta que lo sumás.'
       : 'De esta charla, para que toda la oficina lo sepa. Nada entra hasta que lo sumás.') : null].concat(filas);
     return caja('ap' + (pend.length ? '' : '.apagada'), 'libro', 'Para recordar', pend.length ? 'te_espera' : 'listo', cuerpo, bs);
   }
