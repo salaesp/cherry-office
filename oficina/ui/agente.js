@@ -1024,9 +1024,9 @@
       franja = App.Grabadora.franja({ para: 'Para ' + a.nombre, grabacion: g, alCancelar: function () { g.cancelar(); volver(); }, alMandar: terminar });
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
-    /* si estás conversando por voz con ella, en lugar del campo va la franja de la conversación (conversacion.js) */
-    var franjaConv = App.Conversacion ? App.Conversacion.montar(a, redactar) : null;
-    App.add(pie, adj.lista, adj.error, adj.input, franjaConv || redactar);
+    /* si estás conversando por voz con ella, «Detener» va en la barra en lugar del botón de ondas (conversacion.js) */
+    if (App.Conversacion) App.Conversacion.montar(a, redactar);
+    App.add(pie, adj.lista, adj.error, adj.input, redactar);
     pie.classList.add('pie-chat');
 
     function render() {
