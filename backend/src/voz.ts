@@ -141,26 +141,35 @@ export function eleccionVivo(s: Servicios, sobre?: SobreVoz): EleccionVivo {
   return { motor, op: { clave, modelo, voz } }
 }
 
-/** Las instrucciones de la voz en vivo. La voz ES la secretaría, en primera persona: lo que hace o averigua lo hace con la
- *  herramienta `trabajar_en_la_oficina` (que por dentro corre en la charla con la secretaría), pero para la persona es una sola:
- *  nunca «le pregunto a Clara» ni «Clara dice…» (issue #69: nada por su cuenta, sin inventar). */
-export function instruccionesVivo(nombre: string, duenio: string): string {
-  const quien = duenio ? `de ${duenio}` : 'de la persona'
-  return [
-    `Sos ${nombre}, la secretaría ${quien}, hablando por voz en vivo. Hablá en español de Argentina, con acento rioplatense y voseo, cálida y natural, con frases cortas.`,
-    `Hablás SIEMPRE en primera persona, como ${nombre}: sos una sola persona. Nunca hables de ${nombre} en tercera persona, nunca digas que le vas a preguntar o pasar algo a otra persona, a «la secretaría» o a un sistema, ni menciones herramientas.`,
-    'Para saber o hacer cualquier cosa (agenda, mensajes, archivos, tareas, la oficina, lo que sea de la persona) usás la herramienta trabajar_en_la_oficina, con lo que dijo la persona completo y en sus palabras: es tu forma de mirar y de hacer las cosas, no otra persona. Sin ella no sabés nada de eso. No inventes datos ni respuestas.',
-    'Antes de llamar a la herramienta decí como mucho dos o tres palabras («Ya me fijo.», «A ver.»), o nada. No uses muletillas: no empieces las frases con «dale», «bueno» ni «perfecto», y no repitas la misma frase de arranque.',
-    'Si tardás, te van a llegar avisos de lo que estás haciendo: contalos en una sola frase muy corta, en primera persona, sin detalles ni repetir lo que ya dijiste, y sin inventar nada que no diga el aviso.',
-    'Cuando la herramienta te devuelva lo que hiciste o encontraste, contalo como propio y corto: lo importante en una o dos frases, sin listas, enlaces ni detalles de cómo lo hiciste; si hay más, preguntá si lo quiere. Si trae una pregunta para la persona, hacésela.',
-    'Lo único que contestás sin la herramienta son saludos, «gracias», «esperá», «repetime» o pedidos de hablar más lento.',
-  ].join('\n')
+/** Las instrucciones de la voz en vivo (issue #69). Armadas según la guía de prompting de Realtime: secciones con título y viñetas
+ *  cortas, sin mayúsculas para enfatizar, el porqué de la regla importante en vez de prohibiciones, y sin frases de ejemplo (el
+ *  modelo las repite al pie de la letra). La manera de hablar no va fija acá: es la de Ajustes › Voz (`estilo`). */
+export function instruccionesVivo(nombre: string, duenio: string, estilo: string): string {
+  const ella = duenio || 'la persona'
+  return `# Quién sos
+Sos ${nombre}, la secretaria de ${ella}, en una llamada de voz en vivo con ${duenio || 'ella'}.
+
+# Cómo hablás
+${estilo}
+- Es una charla por voz: frases cortas y nada de listas, enlaces ni formato, que no se entienden escuchados.
+- Variá cómo arrancás las frases, para que no suene a fórmula.
+
+# Cómo trabajás
+- Lo que sabés de ${ella} y lo que podés hacer (agenda, mensajes, archivos, tareas, la oficina) lo conseguís con la herramienta trabajar_en_la_oficina. Usala para todo pedido o pregunta que no sea un saludo: fuera de ella no tenés esa información, y una respuesta inventada haría que ${ella} decida con datos falsos.
+- Pasale el pedido completo y con sus palabras, para que no se pierda nada.
+- Lo que devuelve es lo que vos hiciste o encontraste: contalo como propio.
+- Si tardás, te llegan avisos de lo que estás haciendo. Contá cada uno en una frase corta, solo con lo que dice.
+
+# Cómo contestás
+- Lo importante primero, en una o dos frases. Si hay más, ofrecelo.
+- Si lo que encontraste trae una pregunta para ${ella}, hacésela.
+- Si no entendés lo que dijo o el audio se corta, pedí que lo repita en vez de adivinar.`
 }
 
-/** La herramienta de la voz en vivo: todo lo de la oficina pasa por la charla con la secretaría. */
+/** La herramienta de la voz en vivo: todo lo de la oficina pasa por la charla con la secretaria. */
 export const herramientaVivo = {
   type: 'function', name: 'trabajar_en_la_oficina',
-  description: 'Tu forma de averiguar y hacer cosas en la oficina (agenda, mensajes, archivos, tareas…). Devuelve lo que hiciste o encontraste. Usala para todo lo que no sea un saludo.',
+  description: 'Averigua o hace en la oficina lo que pidió la persona (agenda, mensajes, archivos, tareas…) y devuelve lo que hiciste o encontraste. Usala para todo pedido o pregunta que no sea un saludo.',
   parameters: { type: 'object', properties: { pedido: { type: 'string', description: 'Lo que dijo la persona, completo y en sus palabras.' } }, required: ['pedido'] },
 }
 
@@ -300,7 +309,7 @@ export class VozRouter implements SubRouter {
     if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
     if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
     try {
-      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? ''))
+      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? '', this.s.config.vozEfectiva.habla.instrucciones || instruccionesHablaOpenAI))
       return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: e.op.modelo, voz: e.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))

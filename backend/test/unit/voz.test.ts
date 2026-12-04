@@ -249,13 +249,12 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(String(r.obj.mensaje)).toMatch(/401.*revisá la clave.*Incorrect API key/)
   })
 
-  test('las instrucciones: es la secretaría en primera persona, sin inventar, en rioplatense', () => {
-    const t = instruccionesVivo('Clara', 'Ana')
-    expect(t).toContain('Sos Clara, la secretaría de Ana')
-    expect(t).not.toContain('la voz de Clara')
-    expect(t).toMatch(/primera persona/)
-    expect(t).toMatch(/Nunca hables de Clara en tercera persona/)
-    expect(t).toMatch(/voseo/)
-    expect(t).toMatch(/No inventes/)
+  test('las instrucciones: es la secretaria, habla como dice Ajustes › Voz y no inventa', () => {
+    const t = instruccionesVivo('Clara', 'Ana', 'Hablá con acento cordobés.')
+    expect(t).toContain('Sos Clara, la secretaria de Ana')
+    expect(t).toContain('Hablá con acento cordobés.')
+    expect(t).toContain('trabajar_en_la_oficina')
+    expect(t).not.toMatch(/dale/i)
+    expect(t).toMatch(/inventada/)
   })
 })

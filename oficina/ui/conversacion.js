@@ -383,11 +383,11 @@ App.Conversacion = (function () {
         if (!libre() || ahora - inicio < PRIMER_AVISO) return;
         var desde = ultimo || inicio;
         if (nuevo.length && (!ultimo || ahora - ultimo >= AVISO_CADA)) {
-          sistema('Seguís trabajando. Lo que hiciste desde el último aviso (vos misma): ' + nuevo.slice(-5).join('; ') + '. Contalo en UNA frase de no más de 8 palabras, en primera persona, solo lo más importante (por ejemplo «Estoy revisando tus mails.»). Sin muletillas como «dale», sin detalles, sin repetir lo que ya dijiste y sin dar resultados que no tengas.');
+          sistema('Aviso: seguís trabajando. Lo que hiciste desde el último aviso: ' + nuevo.slice(-5).join('; ') + '. Contá solo lo principal, en pocas palabras y sin repetir lo que ya dijiste.');
           nuevo = []; ultimo = ahora; avisos++;
           pedirRespuesta();
         } else if (ahora - desde >= SILENCIO_MAX && avisos < 3) {
-          sistema('Seguís trabajando y no hay nada nuevo. Decí solo «Sigo con eso.» o algo igual de corto, sin muletillas.');
+          sistema('Aviso: seguís trabajando y no hay nada nuevo. Avisá en pocas palabras que seguís.');
           ultimo = ahora; avisos++;
           pedirRespuesta();
         }
@@ -397,7 +397,7 @@ App.Conversacion = (function () {
         clearInterval(sondeo);
         pendientes = Math.max(0, pendientes - 1);
         if (!vivo) return;
-        var salida = !resp ? { error: 'No pudiste terminar esto. Decile a la persona, en primera persona, que lo mire en la charla.' }
+        var salida = !resp ? { error: 'No pudiste terminar esto. Pedile que lo mire en la charla.' }
           : { lo_que_hiciste: resp.trim() || '(Listo, sin nada para contar.)' };
         enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: callId, output: JSON.stringify(salida) } });
         pedirRespuesta();
