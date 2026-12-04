@@ -330,3 +330,19 @@
 .dec-mas { text-align: center; color: var(--tenue); font-size: calc(12px + var(--mas-letra)); padding: 4px 0 8px; }
 .dec-arriba { display: flex; flex-direction: column; gap: 10px; }
 .dec-arriba > :empty:not(input) { display: none; }
+/* Voz › Transcripción con OpenAI: qué clave usa y los botones, en una línea */
+.voz-clave-linea { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.voz-clave-linea .voz-acciones { margin: 0 0 0 auto; }
+.voz-clave-estado { color: var(--suave); }
+.voz-clave-estado.si::before { content: "✓ "; color: var(--ok); font-weight: 600; }
+/* el resultado de «Probar»: chico, a la izquierda de los botones */
+.voz-acciones { align-items: center; }
+.voz-resultado { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; min-width: 0; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.voz-resultado:empty { display: none; }
+.voz-resultado.ok { color: var(--ok); }
+.voz-resultado.ok::before { content: "✓"; font-weight: 700; }
+.voz-resultado.error { color: var(--peligro, #d70015); }
+.voz-resultado.aviso { color: var(--aviso, #b25000); }
+.voz-resultado .giro { width: 12px; height: 12px; }
+.voz-clave-linea .voz-acciones { flex: 1; justify-content: flex-end; }
+.voz-clave-linea .voz-resultado { margin-right: 0; margin-left: auto; }

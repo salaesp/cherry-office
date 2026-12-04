@@ -257,7 +257,7 @@ export class VozRouter implements SubRouter {
       return { ok: false, mensaje: mensajeError(err, e.motor === 'openai') }
     }
     const ms = Date.now() - t0
-    return { ok: true, mensaje: `Funciona (${e.motor === 'openai' ? 'OpenAI' : 'el servidor'} contestó en ${segundos(ms)}).`, ms }
+    return { ok: true, mensaje: `Anda bien · ${segundos(ms)}`, ms }
   }
 
   async probarHabla(sobre?: SobreVoz): Promise<Obj> {
@@ -267,7 +267,7 @@ export class VozRouter implements SubRouter {
     try {
       const r = await hablarRemoto({ ...e.op, tiempoMax: 30_000 }, 'Hola, ¿cómo andás? Así suena mi voz. Cuando quieras, contame qué necesitás.')
       const ms = Date.now() - t0
-      return { ok: true, mensaje: `Funciona (${e.motor === 'openai' ? 'OpenAI' : 'el servidor'} contestó en ${segundos(ms)}).`, ms, audio: r.audio.toString('base64'), mime: r.mime }
+      return { ok: true, mensaje: `Así suena · ${segundos(ms)}`, ms, audio: r.audio.toString('base64'), mime: r.mime }
     } catch (err) {
       return { ok: false, mensaje: mensajeError(err, e.motor === 'openai') }
     }
@@ -284,7 +284,7 @@ export class VozRouter implements SubRouter {
     } catch (err) {
       return { ok: false, mensaje: err instanceof Error ? err.message : String(err) }
     }
-    return { ok: true, mensaje: `Funciona (OpenAI contestó en ${segundos(Date.now() - t0)}). Se cobra por minuto de charla.` }
+    return { ok: true, mensaje: `Lista para llamar: OpenAI abrió la sesión en ${segundos(Date.now() - t0)}` }
   }
 
   /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
