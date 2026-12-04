@@ -1013,9 +1013,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .agente-cab .der-acciones .charla-menu { margin-left: 0; max-width: 220px; height: 30px; font-size: calc(13px + var(--mas-letra)); font-weight: 600; background: var(--relleno); }
 .agente-cab .der-acciones .charla-menu:hover, .agente-cab .der-acciones .charla-menu[aria-expanded="true"] { background: var(--relleno-hover); }
 .detalles-btn[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
-/* celular: la charla abierta es la bajada, bajo el nombre grande */
-.agente-cab .cab-sub .charla-menu { height: 24px; margin-left: -6px; padding: 0 6px; font-weight: 600; }
-.agente-cab .cab-sub-txt { display: inline-flex; align-items: center; min-width: 0; }
 .menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
 .menu-charlas .menu-item:first-child { font-weight: 600; }
 /* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
@@ -1351,15 +1348,23 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .cab-panel .cab-estado .insignia { height: 22px; font-size: calc(12px + var(--mas-letra)); }
   .cab-panel > .cab-der .btn.icono { width: 32px; height: 32px; border-radius: 50%; background: var(--relleno); }
   .cab-panel > .cab-der .btn.icono.cerrar-panel:not(.con-atras) { background: none; }
-  /* la ficha de una persona en el celular: arriba «‹ Equipo», al medio la cara con el nombre y a la derecha los botones;
-     abajo, en su propia línea, el selector de charlas con el rol */
-  .cab-panel.agente-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, auto) minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 4px 12px 8px 8px; }
+  /* la charla con una persona en el celular (bocetos de la cabecera, A): arriba «‹», la cara, el nombre con el rol
+     debajo y los botones; abajo, en su propia fila y a todo lo ancho, la charla abierta (su menú) y el contexto */
+  .cab-panel.agente-cab { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 10px 4px; }
   .cab-panel.agente-cab::after { display: none; }
-  .cab-panel.agente-cab > .volver { grid-column: 1; grid-row: 1; justify-self: start; }
-  .cab-panel.agente-cab > .cab-marca, .cab-panel.agente-cab > .agente-foto-btn.cab-marca { grid-column: 2; grid-row: 1; width: 30px; height: 30px; margin: 0; border-radius: 8px; }
-  .cab-panel.agente-cab .cab-tit { grid-column: 3; grid-row: 1; flex: none; margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .cab-panel.agente-cab > .cab-der { grid-column: 4; grid-row: 1; justify-self: end; margin-right: 0; }
-  .cab-panel.agente-cab .cab-sub { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0 4px; }
+  .cab-panel.agente-cab > .volver { grid-column: 1; grid-row: 1; }
+  .cab-panel.agente-cab > .volver .volver-txt { display: none; }
+  .cab-panel.agente-cab > .cab-marca, .cab-panel.agente-cab > .agente-foto-btn.cab-marca { grid-column: 2; grid-row: 1; width: 36px; height: 36px; margin: 0; border-radius: 10px; }
+  .cab-panel.agente-cab > .der-tit { display: block; grid-column: 3; grid-row: 1; min-width: 0; }
+  .cab-panel.agente-cab .cab-tit { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cab-panel.agente-cab .cab-sub { margin: 1px 0 0; font-size: calc(13px + var(--mas-letra)); }
+  .cab-panel.agente-cab > .cab-der { grid-column: 4; grid-row: 1; margin-right: 0; min-height: 0; }
+  .agente-charla-fila { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 10px 0 0 8px; }
+  .agente-charla-fila .charla-menu { flex: 1 1 0; min-width: 0; max-width: none; height: 38px; margin: 0; padding: 0 12px; border-radius: var(--r-control);
+    background: var(--relleno); font-size: calc(14.5px + var(--mas-letra)); font-weight: 600; }
+  .agente-charla-fila .charla-menu:hover, .agente-charla-fila .charla-menu[aria-expanded="true"] { background: var(--relleno-hover); }
+  .agente-charla-fila .charla-tit-txt { flex: 1 1 auto; white-space: nowrap; }
+  .agente-charla-fila .cab-estado, .agente-charla-fila > :not(.charla-menu) { flex: none; }
 }
 
 /* ---- cuerpo de un panel migrado: bloques separados 24, relleno 16 ---- */

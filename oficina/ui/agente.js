@@ -899,12 +899,14 @@
       var movil = !compu;
       var nuevaBtn = movil ? null : h('button.btn.chico.icono.nueva-charla-btn', { type: 'button', title: 'Nueva charla con ' + a.nombre + ' (esta queda guardada)',
         'aria-label': 'Nueva charla', onclick: function () { nueva(a.id); } }, App.icono('mas'));
-      App.add(App.vaciar(der),
-        App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
-          sub: movil ? [tituloMenu(a), a.rol ? h('span.cab-rol', ' · ' + a.rol) : null] : subAgente(a), estado: chipContexto(a),
-          acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
-          mas: function () { return itemsCharla(a); } }),
-        cuerpo, pie);
+      /* celular (bocetos de la cabecera, A): arriba «‹», la cara, el nombre con el rol debajo y los botones; abajo, la
+         charla abierta a todo lo ancho (tocándola, las otras) con lo que lleva de contexto al lado */
+      var cab = App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
+        sub: movil ? (a.rol || '') : subAgente(a), estado: movil ? null : chipContexto(a),
+        acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
+        mas: function () { return itemsCharla(a); } });
+      if (movil) cab.appendChild(h('div.agente-charla-fila', tituloMenu(a), chipContexto(a)));
+      App.add(App.vaciar(der), cab, cuerpo, pie);
       if (compu && App.Nav && App.Nav.enSeccion()) {
         /* compu: al costado, la columna de detalles (charlas, tareas, archivos, notas) o su ficha, si está abierta */
         der.setAttribute('data-charla-compu', '');
