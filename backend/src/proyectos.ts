@@ -306,6 +306,16 @@ function hitoDe(v: unknown): Hito {
   return { hecho: o.hecho === true, fecha: fechaDe(o.fecha), texto: texto(o.texto, 'hito', L.maxHito) }
 }
 
+/** Lo que elige la persona al llevar algo a un proyecto: uno que existe (su slug) o uno nuevo (su título). */
+export type DestinoElegido = { proyecto?: string; nuevo?: string }
+/** El destino que manda la interfaz en el cuerpo de un pedido: `proyecto` (identificador de uno en curso) o `nuevo` (título de uno nuevo). */
+export function destinoDeCuerpo(b: unknown): DestinoElegido | undefined {
+  if (typeof b !== 'object' || b === null) return undefined
+  const x = b as { proyecto?: unknown; nuevo?: unknown }
+  const proyecto = typeof x.proyecto === 'string' ? x.proyecto.trim() : ''
+  const nuevo = typeof x.nuevo === 'string' ? x.nuevo.replace(/\s+/g, ' ').trim().slice(0, L.maxTitulo) : ''
+  return proyecto === '' && nuevo === '' ? undefined : { ...(proyecto !== '' ? { proyecto } : {}), ...(nuevo !== '' ? { nuevo } : {}) }
+}
 export type NuevoProyecto = { titulo: string; objetivo?: string; responsable?: string; participan?: string[] | string; revision?: string; estado?: string; palabras?: string[] | string; hitos?: (Hito | string | Obj)[]; nota?: string; origen?: string; vinculos?: Vinculo[] }
 export type CambioProyecto = { titulo?: string; objetivo?: string; estado?: string; responsable?: string; participan?: string[] | string; revision?: string; palabras?: string[] | string }
 
@@ -399,6 +409,25 @@ export class Proyectos {
       if (s >= umbral && (!mejor || s > mejor.s)) mejor = { p, s }
     }
     return mejor?.p
+  }
+
+  /** Adónde lleva la persona un aporte suelto (una sugerencia de memoria): un proyecto en curso que elige (`proyecto`) o uno
+   *  nuevo con ese título (`nuevo`; si ya hay uno en curso con ese título, ese: así varias sugerencias del mismo proyecto
+   *  nuevo no lo duplican). Un proyecto cerrado o borrado no recibe aportes: falla, no se desvía a otro lado. */
+  destinoElegido(carpeta: string, o: Oficina, d: DestinoElegido): { proyecto: Proyecto; creado: boolean } {
+    if (d.proyecto !== undefined && d.proyecto !== '') {
+      const p = Slug.valido(d.proyecto) ? this.leer(carpeta, d.proyecto) : undefined
+      if (!p) throw falla('Ese proyecto ya no existe.', 404)
+      if (!activos.includes(p.estado)) throw falla(`«${p.titulo}» ya está ${p.estado}: elegí otro.`, 409)
+      return { proyecto: p, creado: false }
+    }
+    const titulo = tituloDe(d.nuevo ?? '')
+    const igual = this.todos(carpeta).find((p) => plegar(p.titulo) === plegar(titulo))
+    if (igual) {
+      if (!activos.includes(igual.estado)) throw falla(`Ya hay un proyecto «${igual.titulo}» (${igual.estado}): elegí ese u otro nombre.`, 409)
+      return { proyecto: igual, creado: false }
+    }
+    return { proyecto: this.crear(carpeta, o, { titulo }), creado: true }
   }
 
   crear(carpeta: string, o: Oficina, n: NuevoProyecto, hoy0 = new Date()): Proyecto {

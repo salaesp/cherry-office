@@ -190,6 +190,32 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect(mx.sumar(carpeta, x.id)).toMatchObject({ ok: true, aviso: expect.stringContaining('fue a la memoria') })
   })
 
+  test('la persona elige el proyecto al sumar: uno que existe, uno nuevo, y falla si está cerrado', async () => {
+    const { b, carpeta, mx, mcp } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online' })
+    g.crear(carpeta, o(), { titulo: 'Mudanza del local' })
+    await mcp('anotar', { texto: 'Se eligió Tiendanube.', proyecto: 'tienda-online' })
+    await mcp('anotar', { texto: 'El curso cuesta 95 dólares.', tema: 'Precios del curso' })
+    await mcp('anotar', { texto: 'Una tercera.' })
+    const pend = () => mx.datos.pendientes(carpeta)
+    const id = (t: string) => pend().find((x) => x.texto.startsWith(t))!.id
+    // de un proyecto a otro, y de la memoria a un proyecto
+    expect((await llamar(b, 'POST', `/api/de-afuera/${id('Se eligió')}/sumar`, { proyecto: 'mudanza-del-local' })).obj).toMatchObject({ ok: true, proyecto: 'mudanza-del-local' })
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).not.toContain('Se eligió Tiendanube.')
+    expect(g.leer(carpeta, 'mudanza-del-local')!.bitacora.map((e) => e.texto)).toContain('Se eligió Tiendanube.')
+    expect((await llamar(b, 'POST', `/api/de-afuera/${id('El curso')}/sumar`, { proyecto: 'mudanza-del-local' })).obj).toMatchObject({ proyecto: 'mudanza-del-local' })
+    // a un proyecto nuevo
+    expect((await llamar(b, 'POST', `/api/de-afuera/${id('Una tercera')}/sumar`, { nuevo: 'Viaje a Mendoza' })).obj).toMatchObject({ ok: true, proyecto: 'viaje-a-mendoza', creado: true })
+    // cerrado: falla y sigue pendiente
+    await mcp('anotar', { texto: 'Una cuarta.' })
+    g.cambiar(carpeta, o(), 'tienda-online', { estado: 'terminado' })
+    const r = await llamar(b, 'POST', `/api/de-afuera/${id('Una cuarta')}/sumar`, { proyecto: 'tienda-online' })
+    expect(r.status).toBe(409)
+    expect(pend().some((x) => x.texto === 'Una cuarta.')).toBe(true)
+  })
+
   test('el índice lista los proyectos; un nombre que no está se avisa; borrado; lote con «memoria»; si la memoria falla no pierde el proyecto', async () => {
     const { b, carpeta, mx, mcp } = await preparar()
     const g = proyectosDe(b.servicios)!
