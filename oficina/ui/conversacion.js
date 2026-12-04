@@ -8,7 +8,11 @@
      cada tanto, algo como «Sigo con esto».
    - Hablando: cada texto se parte en frases y se pide de a una (POST /api/voz/hablar), con la siguiente pedida mientras suena la
      anterior. Si hablás fuerte mientras habla (o tocás «Interrumpir»), se calla y te escucha.
-   Se corta con «Cortar» o yendo a otra charla. */
+   Se corta con «Cortar» o yendo a otra charla.
+   En vivo (Ajustes › Voz › Conversación en vivo = OpenAI): en vez de todo lo de arriba, una llamada por WebRTC con OpenAI Realtime
+   (`iniciarVivo`). El backend da una clave efímera (POST /api/voz/vivo; la de OpenAI nunca llega acá). La voz en vivo solo escucha
+   y habla: lo que pedís se lo pasa a la secretaría con la herramienta `pasar_a_secretaria` (va a la charla como nota de voz), le
+   llegan las novedades mientras trabaja y cuenta la respuesta. Interrumpir es hablarle encima. */
 window.App = window.App || {};
 App.Conversacion = (function () {
   'use strict';
@@ -27,20 +31,23 @@ App.Conversacion = (function () {
     s.innerHTML = '<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>';
     return s;
   }
-  function vozLista() { var v = App.E && App.E.estado && App.E.estado.voz; return !!(v && v.habla && v.habla.motor !== 'apagada'); }
+  function vozDe() { return App.E && App.E.estado && App.E.estado.voz; }
+  function enVivo() { var v = vozDe(); return !!(v && v.vivo && v.vivo.motor === 'openai'); }
+  function vozLista() { var v = vozDe(); return enVivo() || !!(v && v.habla && v.habla.motor !== 'apagada'); }
+  function arrancar(a, redactar) { if (enVivo() && window.RTCPeerConnection) iniciarVivo(a, redactar); else iniciar(a, redactar); }
 
   /* El botón de la charla con la secretaría: cambia el campo de texto por la franja de la conversación. */
   function boton(a) {
     var b = h('button.btn.fantasma.chico.redactar-conversar', { type: 'button', title: 'Conversar con ' + a.nombre + ' por voz', onclick: function () {
       var redactar = b.closest('.redactar');
       if (!redactar) return;
-      if (vozLista()) { iniciar(a, redactar); return; }
+      if (vozLista()) { arrancar(a, redactar); return; }
       // lo guardado puede ser más nuevo que lo que cargó la página: preguntar antes de mandar a Ajustes
       App.api.get('/api/preferencias').then(function (r) {
         if (r && r.voz && App.E && App.E.estado) App.E.estado.voz = r.voz;
       }).catch(function () {}).then(function () {
-        if (vozLista()) { iniciar(a, redactar); return; }
-        App.aviso('Para conversar, elegí con qué habla ' + a.nombre + ' en Ajustes › Voz › Voz hablada.', true);
+        if (vozLista()) { arrancar(a, redactar); return; }
+        App.aviso('Para conversar, elegí con qué habla ' + a.nombre + ' en Ajustes › Voz (Voz hablada o Conversación en vivo).', true);
         App.Ajustes.abrir('voz');
       });
     } }, icono(), h('span', 'Conversar'));
@@ -301,6 +308,170 @@ App.Conversacion = (function () {
     }
 
     escuchar();
+  }
+
+  /* La conversación en vivo con OpenAI Realtime (ver arriba). Usa la misma franja: pelotita, estado y «Cortar». */
+  function iniciarVivo(a, redactar) {
+    if (activa) activa.terminar();
+    var vivo = true, estado = '', pc = null, dc = null, mic = null, ctx = null, cuadro = 0, despegada = 0;
+    var hablaElla = false, hablasVos = false, pendientes = 0, respActiva = false, otraRespuesta = false, sondeos = [];
+    var rotulo = h('span.conv-estado'), pelota = h('span.conv-pelota', { 'aria-hidden': 'true' });
+    var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
+    var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' }, pelota, rotulo, h('span.redactar-hueco'), cortar);
+    var sal = new Audio(); sal.autoplay = true;
+    activa = { a: a, el: el, redactar: redactar, terminar: terminar };
+    redactar.replaceWith(el);
+
+    function poner(e, texto) {
+      estado = e; el.dataset.estado = e; rotulo.textContent = texto;
+      if (e !== 'escuchando') { pelota.style.transform = ''; pelota.classList.remove('habla'); }
+    }
+    function actualizar() {
+      if (!vivo || estado === 'pausa') return;
+      if (hablaElla) poner('hablando', a.nombre + ' te está hablando…');
+      else if (pendientes > 0 && !hablasVos) poner('pensando', a.nombre + ' lo está viendo…');
+      else poner('escuchando', 'Te escucho…');
+    }
+    function enviar(o) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(o)); }
+    /* que hable; si ya está con una respuesta, cuando termine (OpenAI no deja dos a la vez) */
+    function pedirRespuesta() {
+      if (respActiva) { otraRespuesta = true; return; }
+      respActiva = true;
+      enviar({ type: 'response.create' });
+    }
+    function sistema(texto) { enviar({ type: 'conversation.item.create', item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: texto }] } }); }
+
+    /* la pelotita sigue el volumen del micrófono mientras te escucha */
+    function medirMic(st) {
+      try {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var an = ctx.createAnalyser(); an.fftSize = 512;
+        ctx.createMediaStreamSource(st).connect(an);
+        var buf = new Uint8Array(an.fftSize);
+        (function paso() {
+          if (!vivo) return;
+          an.getByteTimeDomainData(buf);
+          var suma = 0; for (var i = 0; i < buf.length; i++) { var x = (buf[i] - 128) / 128; suma += x * x; }
+          var v = Math.min(1, Math.sqrt(suma / buf.length) * 4);
+          if (estado === 'escuchando') { pelota.style.transform = 'scale(' + (1 + v * 0.8).toFixed(2) + ')'; pelota.classList.toggle('habla', hablasVos); }
+          cuadro = requestAnimationFrame(paso);
+        })();
+      } catch (e) {}
+    }
+
+    /* Lo que pidió la persona va a la secretaría (a la charla, como nota de voz). Mientras trabaja, lo que va escribiendo le llega a la
+       voz como novedad; al final, la respuesta (sin lo ya contado) como resultado de la herramienta. */
+    function pasar(callId, pedido) {
+      pendientes++; actualizar();
+      var dichos = [], visto = 0;
+      var sondeo = setInterval(function () {
+        if (!vivo) return;
+        var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
+        if (pasos.length < visto) visto = 0;
+        for (; visto < pasos.length; visto++) {
+          var p = pasos[visto];
+          if (p && p.t === 'texto' && p.c && p.c.trim()) {
+            dichos.push(p.c);
+            sistema('Novedad de ' + a.nombre + ' mientras trabaja en lo que pidió la persona. Contala en una frase corta, con tus palabras, sin agregar nada: «' + p.c + '»');
+            pedirRespuesta();
+          }
+        }
+      }, 700);
+      sondeos.push(sondeo);
+      App.Agente.conversar(a.id, App.Grabadora.MARCA + pedido, function (resp) {
+        clearInterval(sondeo);
+        pendientes = Math.max(0, pendientes - 1);
+        if (!vivo) return;
+        var resto = restante(resp, dichos).trim();
+        var salida = !resp ? { error: a.nombre + ' no pudo responder. Decile a la persona que mire la charla.' }
+          : { respuesta: resto || '(Ya contaste todo lo que dijo.)', ya_contado: dichos.length ? dichos.join(' ') : undefined };
+        enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: callId, output: JSON.stringify(salida) } });
+        pedirRespuesta();
+        actualizar();
+      });
+    }
+
+    function evento(ev) {
+      if (!vivo || !ev || !ev.type) return;
+      switch (ev.type) {
+        case 'input_audio_buffer.speech_started': hablasVos = true; actualizar(); break;
+        case 'input_audio_buffer.speech_stopped': hablasVos = false; tono(RECIBIDO); actualizar(); break;
+        case 'response.created': respActiva = true; break;
+        case 'response.done':
+          respActiva = false;
+          if (otraRespuesta) { otraRespuesta = false; pedirRespuesta(); }
+          break;
+        case 'output_audio_buffer.started': hablaElla = true; actualizar(); break;
+        case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared': hablaElla = false; actualizar(); break;
+        case 'response.function_call_arguments.done':
+          if (ev.name !== 'pasar_a_secretaria') break;
+          var args = {}; try { args = JSON.parse(ev.arguments || '{}'); } catch (e) {}
+          var pedido = String(args.pedido || '').trim();
+          if (pedido) pasar(ev.call_id, pedido);
+          else { enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: ev.call_id, output: JSON.stringify({ error: 'Faltó el pedido: preguntale a la persona qué necesita.' }) } }); pedirRespuesta(); }
+          break;
+        case 'error':
+          // dos respuestas a la vez: se pide de nuevo cuando termine la que está
+          if (ev.error && ev.error.code === 'conversation_already_has_active_response') { otraRespuesta = true; break; }
+          if (window.console) console.warn('Realtime:', ev.error && ev.error.message);
+          break;
+      }
+    }
+
+    function conectar(clave) {
+      pc = new RTCPeerConnection();
+      pc.ontrack = function (e) { sal.srcObject = e.streams[0]; };
+      pc.onconnectionstatechange = function () {
+        if (vivo && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected'))
+          poner('pausa', 'Se cortó la conexión con OpenAI. Tocá «Cortar» y volvé a conversar.');
+      };
+      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
+        if (!vivo) { st.getTracks().forEach(function (t) { t.stop(); }); return null; }
+        mic = st;
+        pc.addTrack(st.getTracks()[0], st);
+        medirMic(st);
+        dc = pc.createDataChannel('oai-events');
+        dc.onmessage = function (e) { var ev; try { ev = JSON.parse(e.data); } catch (x) { return; } evento(ev); };
+        dc.onopen = function () { tono(ESCUCHO); actualizar(); };
+        return pc.createOffer();
+      }).then(function (oferta) {
+        if (!oferta || !vivo) return null;
+        return pc.setLocalDescription(oferta).then(function () {
+          // directo a OpenAI con la clave efímera
+          return fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', body: oferta.sdp, headers: { Authorization: 'Bearer ' + clave, 'Content-Type': 'application/sdp' } });
+        });
+      }).then(function (res) {
+        if (!res || !vivo) return null;
+        if (!res.ok) throw new Error('OpenAI no aceptó la conexión (' + res.status + ').');
+        return res.text().then(function (sdp) { if (vivo) return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); });
+      });
+    }
+
+    var vigia = setInterval(function () {
+      if (!vivo) return;
+      // fuiste a otra charla: se corta
+      if (el.isConnected) despegada = 0; else if (++despegada >= 3) terminar();
+    }, 300);
+
+    function terminar() {
+      if (!vivo) return;
+      vivo = false;
+      clearInterval(vigia); sondeos.forEach(clearInterval);
+      cancelAnimationFrame(cuadro);
+      try { if (dc) dc.close(); } catch (e) {}
+      try { if (pc) pc.close(); } catch (e) {}
+      if (mic) mic.getTracks().forEach(function (t) { t.stop(); });
+      try { sal.pause(); sal.srcObject = null; } catch (e) {}
+      try { if (ctx) ctx.close(); } catch (e) {}
+      if (activa && activa.el === el) {
+        if (el.isConnected && activa.redactar) el.replaceWith(activa.redactar);
+        activa = null;
+      }
+    }
+
+    poner('pensando', 'Conectando…');
+    App.api.post('/api/voz/vivo', { agente: a.id }).then(function (r) { if (vivo) return conectar(r.clave); })
+      .catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
   }
 
   return { boton: boton, montar: montar, frases: frases, restante: restante };
