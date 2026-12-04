@@ -302,7 +302,7 @@ export class VozRouter implements SubRouter {
     return { ok: true, mensaje: `Lista para llamar: OpenAI abrió la sesión en ${segundos(Date.now() - t0)}` }
   }
 
-  /** Cómo habla en la llamada: lo de «Llamada en vivo» en Ajustes › Voz, o el de la app para la llamada (con pausas y «mmm»). */
+  /** Cómo habla en la llamada: lo de «Llamada en vivo» en Ajustes › Voz, o el de la app para la llamada (con pausas, como en una charla). */
   estiloVivo(): string {
     return this.s.config.vozEfectiva.vivo.instrucciones || instruccionesVivoOpenAI
   }
