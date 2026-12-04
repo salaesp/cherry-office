@@ -214,6 +214,95 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect(ap.proponerDeFuente({ oficina: carpeta, sid: randomUUID(), agente: 'marce', hecho: 'Otra cosa.', tema: '', fuente: 'Gmail', proyecto: 'nada que ver' })).toContain('No hay un proyecto')
   })
 
+  test('proyecto nuevo sugerido: se crea recién al sumar, una sola vez; si se parece a uno que existe, va a ese', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Mudanza del local' })
+    responder('{"aprendizajes": [{"tema": "Tasks", "hecho": "Google tiene un servidor MCP de Tasks.", "proyecto_nuevo": "Integrar Google Tasks"}, {"tema": "Tasks", "hecho": "La API guarda la fecha pero no la hora.", "proyecto_nuevo": "Integrar Google Tasks"}, {"tema": "", "hecho": "El camión llega el 3.", "proyecto_nuevo": "Mudanza local"}, {"tema": "Luis", "hecho": "Luis prefiere WhatsApp.", "proyecto_nuevo": ""}]}')
+    const sid = charla(cuatro)
+    expect(await ap.revisar()).toBe(4)
+    expect(pedidos[0]).toContain('Proyecto nuevo:')
+    expect(pedidos[0]).toContain('"proyecto_nuevo"')
+    const ps = ap.datos.deCharla(carpeta, sid)
+    // el tercero se parece a un proyecto que ya existe: va a ese, no a uno nuevo
+    expect(ps.map((x) => [x.proyecto, x.proyectoNuevo])).toEqual([['', 'Integrar Google Tasks'], ['', 'Integrar Google Tasks'], ['mudanza-del-local', ''], ['', '']])
+    expect(ap.json(ps[0]!)).toMatchObject({ proyectoNuevo: 'Integrar Google Tasks' })
+    expect(ap.json(ps[0]!).proyecto).toBeUndefined()
+    // todavía no existe: nada se crea hasta que la persona suma
+    expect(g.leer(carpeta, 'integrar-google-tasks')).toBeUndefined()
+    expect(ap.lote(carpeta, 'sumar', [ps[0]!.id, ps[1]!.id])).toMatchObject({ ok: true, hechas: 2 })
+    expect(g.todos(carpeta).filter((x) => x.titulo === 'Integrar Google Tasks')).toHaveLength(1)
+    expect(g.leer(carpeta, 'integrar-google-tasks')!.bitacora.map((e) => e.texto)).toEqual(expect.arrayContaining(['Google tiene un servidor MCP de Tasks.', 'La API guarda la fecha pero no la hora.']))
+    expect(ap.datos.deCharla(carpeta, sid)[0]).toMatchObject({ estado: 'sumada', proyecto: 'integrar-google-tasks', proyectoNuevo: '' })
+    // otra del mismo tema que llega cuando el proyecto ya existe: se ve (y se suma) como de ese proyecto, sin crear otro
+    const sid2 = charla(cuatro)
+    responder('{"aprendizajes": [{"tema": "Tasks", "hecho": "El permiso es tasks.readonly o tasks.", "proyecto_nuevo": "integrar google tasks"}]}')
+    expect(await ap.revisar()).toBe(1)
+    const tardia = ap.datos.deCharla(carpeta, sid2)[0]!
+    expect(ap.json(tardia)).toMatchObject({ proyecto: 'integrar-google-tasks', proyectoTitulo: 'Integrar Google Tasks' })
+    expect(ap.json(tardia).proyectoNuevo).toBeUndefined()
+    expect(ap.sumar(carpeta, tardia.id)).toMatchObject({ proyecto: 'integrar-google-tasks' })
+    expect(g.todos(carpeta).filter((x) => x.titulo.toLowerCase() === 'integrar google tasks')).toHaveLength(1)
+  })
+
+  test('la persona corrige el destino: memoria → proyecto, proyecto → otro, proyecto nuevo → uno que existe, o uno nuevo con otro título', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online', palabras: ['tienda', 'online'] })
+    g.crear(carpeta, o(), { titulo: 'Mudanza del local' })
+    responder('{"aprendizajes": [{"tema": "Luis", "hecho": "Uno de memoria."}, {"tema": "", "hecho": "Dos de la tienda online.", "proyecto": "tienda-online"}, {"tema": "", "hecho": "Tres sugiere nuevo.", "proyecto_nuevo": "Algo nuevo"}, {"tema": "", "hecho": "Cuatro sugiere nuevo."}]}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const [m, t, n, c] = ap.datos.deCharla(carpeta, sid)
+    // de la memoria a un proyecto
+    expect(ap.sumar(carpeta, m!.id, true, false, { proyecto: 'mudanza-del-local' })).toMatchObject({ ok: true, proyecto: 'mudanza-del-local' })
+    expect(g.leer(carpeta, 'mudanza-del-local')!.bitacora.map((e) => e.texto)).toContain('Uno de memoria.')
+    // de un proyecto a otro
+    expect(ap.sumar(carpeta, t!.id, true, false, { proyecto: 'mudanza-del-local' })).toMatchObject({ proyecto: 'mudanza-del-local' })
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).not.toContain('Dos de la tienda online.')
+    expect(ap.datos.deCharla(carpeta, sid)[1]).toMatchObject({ estado: 'sumada', proyecto: 'mudanza-del-local' })
+    // de «proyecto nuevo» a uno que existe: no se crea el nuevo
+    expect(ap.sumar(carpeta, n!.id, true, false, { proyecto: 'tienda-online' })).toMatchObject({ proyecto: 'tienda-online' })
+    expect(g.leer(carpeta, 'algo-nuevo')).toBeUndefined()
+    // sin sugerencia, pero la persona pide uno nuevo con su título
+    expect(ap.sumar(carpeta, c!.id, true, false, { nuevo: 'Otro proyecto' })).toMatchObject({ ok: true, proyecto: 'otro-proyecto', creado: true })
+    expect(g.leer(carpeta, 'otro-proyecto')!.bitacora.map((e) => e.texto)).toContain('Cuatro sugiere nuevo.')
+  })
+
+  test('lo elegido no se desvía: un proyecto cerrado o borrado falla (y lo propuesto sigue pendiente); «memoria» manda sobre el proyecto nuevo sugerido', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online' })
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Uno.", "proyecto_nuevo": "Algo nuevo"}, {"tema": "", "hecho": "Dos."}]}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const [a1, a2] = ap.datos.deCharla(carpeta, sid)
+    g.cambiar(carpeta, o(), 'tienda-online', { estado: 'terminado' })
+    expect(() => ap.sumar(carpeta, a2!.id, true, false, { proyecto: 'tienda-online' })).toThrow(/ya está terminado/)
+    expect(() => ap.sumar(carpeta, a2!.id, true, false, { proyecto: 'no-existe' })).toThrow(/ya no existe/)
+    expect(ap.datos.pendiente(carpeta, a2!.id)).toBeTruthy()
+    // la memoria manda sobre el proyecto nuevo sugerido, y no se crea
+    expect(ap.sumar(carpeta, a1!.id, true, true)).toMatchObject({ ok: true, diario: true })
+    expect(g.leer(carpeta, 'algo-nuevo')).toBeUndefined()
+    expect(ap.datos.deCharla(carpeta, sid)[0]).toMatchObject({ estado: 'sumada', proyecto: '', proyectoNuevo: '' })
+  })
+
+  test('por la API: sumar con «proyecto» o «nuevo», y en lote', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Mudanza del local' })
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Uno."}, {"tema": "", "hecho": "Dos."}, {"tema": "", "hecho": "Tres."}]}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const [a1, a2, a3] = ap.datos.deCharla(carpeta, sid)
+    expect((await llamar(b, 'POST', `/api/aprendizajes/${a1!.id}/sumar`, { proyecto: 'mudanza-del-local' })).obj).toMatchObject({ ok: true, proyecto: 'mudanza-del-local' })
+    expect((await llamar(b, 'POST', `/api/aprendizajes/lote`, { accion: 'sumar', ids: [a2!.id, a3!.id], nuevo: 'Viaje a Mendoza' })).obj).toMatchObject({ ok: true, hechas: 2 })
+    expect(g.leer(carpeta, 'viaje-a-mendoza')!.bitacora.map((e) => e.texto)).toEqual(expect.arrayContaining(['Dos.', 'Tres.']))
+  })
+
   test('anotar con el tema de un proyecto lo manda al proyecto; con memoria: true, a la memoria', async () => {
     const { b, carpeta } = await preparar()
     proyectosDe(b.servicios)!.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online' })

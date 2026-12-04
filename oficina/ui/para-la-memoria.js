@@ -14,6 +14,9 @@
      y los documentos que contradicen lo anotado. Antes vivían en Biblioteca › Memoria y Biblioteca › Propuestas.
    - Respuestas para revisar (conocimiento.ts): las que no coinciden entre dos agentes, las vencidas y lo marcado como
      desactualizado; y las sugerencias para el «Sabe de» de cada agente. Antes, Conocimiento › Sugerencias.
+   Cada tarjeta se puede corregir antes de sumarla: «⋯ › A un proyecto…» la lleva a uno en curso o a uno nuevo (el que se
+   sugirió, otro, o uno que la persona nombra) aunque iba a la memoria o a otro proyecto; «Mejor a la memoria» la deja ahí.
+   Lo que el lector ve como parte de algo que todavía no es un proyecto viene con «proyecto nuevo» y «Crear proyecto y sumar».
    Al decidir una tarjeta se pliega a «Sumado al diario · Deshacer» y el pedido sale a los DEMORA ms (o al cerrar la
    hoja): «Deshacer» lo cancela antes de mandarlo, sin que el servidor tenga que deshacer nada.
    Lo demás son las filas de siempre (App.fila); al resolver algo la hoja se vuelve a cargar y, al cerrarla, la Bandeja se repinta.
@@ -248,7 +251,7 @@
       if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/aprendizajes/' + ids[0] + '/' + accion, {}) : api().post('/api/aprendizajes/lote', { accion: accion, ids: ids });
       if (uno) return suelto(pedido);
-      var aProy = items.some(function (x) { return x.proyecto; });
+      var aProy = items.some(function (x) { return x.proyecto || x.proyectoNuevo; });
       return pedido.then(listo(accion === 'sumar' ? (aProy ? (n === 1 ? 'Sumado.' : App.plural(n, 'sumado', 'sumados') + '.') : n === 1 ? 'Sumado a la memoria.' : App.plural(n, 'sumado', 'sumados') + ' a la memoria.')
         : (n === 1 ? 'Descartado.' : App.plural(n, 'descartado', 'descartados') + '.'))).catch(App.fallo);
     }
@@ -269,11 +272,12 @@
             onclick: function (ev) { ev.preventDefault(); hj.cerrar(); App.Agente.abrirSesion(x.agente, x.sid); } },
           cara, h('span.recordar-charla-txt', 'Charla con ' + quien), App.icono('abrir'))
         : h('span.recordar-charla.quieto', cara, h('span.recordar-charla-txt', deSec ? 'Leído en ' + (x.fuente || 'sus fuentes') : 'Charla con ' + quien));
-      var mandar = function (accion) {
+      var mandar = function (accion, destino) {
         if (accion === 'memoria') return suelto(api().post('/api/aprendizajes/' + x.id + '/sumar', { memoria: true }));
+        if (accion === 'proyecto') return suelto(api().post('/api/aprendizajes/' + x.id + '/sumar', destino));
         return resolverCharla(accion, [x], true);
       };
-      mandar.memoria = true;
+      mandar.memoria = true; mandar.proyecto = true;
       return tarjeta(x, x.hecho, origen, mandar);
     }
 
@@ -283,7 +287,7 @@
       if (!n) return Promise.resolve();
       var pedido = n === 1 ? api().post('/api/de-afuera/' + ids[0] + '/' + accion, {}) : api().post('/api/de-afuera/lote', { accion: accion, ids: ids });
       if (uno) return suelto(pedido);
-      var aProy = items.some(function (x) { return x.proyecto; });
+      var aProy = items.some(function (x) { return x.proyecto || x.proyectoNuevo; });
       return pedido.then(listo(accion === 'sumar' ? (aProy ? (n === 1 ? 'Sumada.' : App.plural(n, 'sumada', 'sumadas') + '.') : n === 1 ? 'Sumada a la memoria.' : App.plural(n, 'sumada', 'sumadas') + ' a la memoria.')
         : (n === 1 ? 'Descartada.' : App.plural(n, 'descartada', 'descartadas') + '.'))).catch(App.fallo);
     }
@@ -300,12 +304,53 @@
     }
     function tarjetaAfuera(x) {
       var origen = h('span.recordar-charla.quieto', h('span.recordar-cara.ico', App.icono('chispa')), h('span.recordar-charla-txt', x.dispositivo || 'Otra compu'));
-      var mandar = function (accion) {
+      var mandar = function (accion, destino) {
         if (accion === 'memoria') return suelto(api().post('/api/de-afuera/' + x.id + '/sumar', { memoria: true }));
+        if (accion === 'proyecto') return suelto(api().post('/api/de-afuera/' + x.id + '/sumar', destino));
         return resolver(accion, [x], true);
       };
-      mandar.memoria = true;
+      mandar.memoria = true; mandar.proyecto = true;
       return tarjeta(x, x.texto, origen, mandar);
+    }
+
+    /* ---------- llevar una tarjeta a un proyecto ---------- */
+    /* Una hoja simple: los proyectos en curso para elegir, o el nombre de uno nuevo (si escribís uno, manda). Devuelve
+       {proyecto: slug} o {nuevo: título} a `alElegir`. Lo sugerido (el proyecto o el nombre nuevo) viene ya puesto. */
+    function elegirProyecto(x, alElegir) {
+      var p = App.empujar(hj, { titulo: 'A un proyecto', ancho: 520 });
+      App.add(p.cuerpo, App.cargando());
+      api().get('/api/proyectos').then(function (r) {
+        var ps = r.proyectos || [];
+        ps.forEach(function (q) { titulos[q.slug] = q.titulo; });
+        var nuevo = h('input.campo', { placeholder: 'Por ejemplo: Integrar Google Tasks', maxlength: 80, value: x.proyectoNuevo || '' });
+        var lista = ps.length ? App.elegir({ forma: 'lista', etiqueta: 'Proyecto', valor: x.proyecto && ps.some(function (q) { return q.slug === x.proyecto; }) ? x.proyecto : '',
+          opciones: ps.map(function (q) { return { valor: q.slug, titulo: q.titulo, sub: q.objetivo || '' }; }), alCambiar: function () { nuevo.value = ''; pintar(); } }) : null;
+        var ok = h('button.btn.primario', { type: 'button', onclick: function () {
+          var d = destino();
+          if (!d) return;
+          p.cerrar(); alElegir(d);
+        } });
+        function destino() {
+          var t = nuevo.value.replace(/\s+/g, ' ').trim();
+          if (t) return { nuevo: t };
+          var v = lista ? lista.valor() : '';
+          return v ? { proyecto: v } : null;
+        }
+        function pintar() {
+          var d = destino();
+          ok.disabled = !d;
+          ok.textContent = d && d.nuevo ? 'Crear' : 'Sumar';
+        }
+        nuevo.addEventListener('input', function () { if (lista && nuevo.value.trim()) lista.poner(''); pintar(); });
+        App.vaciar(p.cuerpo);
+        App.add(p.cuerpo, App.grupoForm([].concat(
+          lista ? [['Proyecto', lista, { ancho: true }]] : [],
+          [[lista ? 'O uno nuevo' : 'Proyecto nuevo', nuevo, { ancho: true, opcional: !!lista,
+            ayuda: ps.length ? 'Si escribís un nombre, se crea con eso como primera nota.' : 'Todavía no hay proyectos: se crea con esto como primera nota.' }]])));
+        App.add(p.pie, App.acciones([], [App.boton.principal(ok)]));
+        pintar();
+        if (!lista) setTimeout(function () { nuevo.focus(); }, 50);
+      }).catch(function (e) { App.vaciar(p.cuerpo); App.add(p.cuerpo, App.avisoCaja('error', e.message)); });
     }
 
     /* ---------- la tarjeta que se decide en la lista (charlas y de afuera) ---------- */
@@ -314,13 +359,18 @@
       var va = cola.splice(0);
       return Promise.all(va.map(function (c) { clearTimeout(c.timer); return c.mandar(); }));
     }
-    /* x: el pendiente (con tema y creada); texto: lo que se recuerda; origen: el nodo de dónde salió; mandar(accion) → promesa */
+    /* x: el pendiente (con tema y creada); texto: lo que se recuerda; origen: el nodo de dónde salió; mandar(accion, destino?) → promesa */
     function tarjeta(x, texto, origen, mandar) {
-      /* lo de un proyecto va a su bitácora; «Mejor a la memoria» queda en el ⋯ */
-      var destino = x.proyecto ? 'proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.tema ? 'tema «' + x.tema + '»' : 'al diario';
+      /* lo de un proyecto va a su bitácora; lo de un proyecto nuevo lo crea al sumar; «Mejor a la memoria» y «A un proyecto…» quedan en el ⋯ */
+      var destino = x.proyecto ? 'proyecto «' + (x.proyectoTitulo || x.proyecto) + '»' : x.proyectoNuevo ? 'proyecto nuevo «' + x.proyectoNuevo + '»' : x.tema ? 'tema «' + x.tema + '»' : 'al diario';
       var largo = String(texto || '').length > 320;
       var txt = h('p.recordar-txt' + (largo ? '.cortado' : ''), texto);
       var verTodo = largo ? h('button.enlace.recordar-ver', { type: 'button', onclick: function () { txt.classList.remove('cortado'); verTodo.remove(); } }, 'Ver todo') : null;
+      var mas = [];
+      if ((x.proyecto || x.proyectoNuevo) && mandar.memoria) mas.push({ texto: 'Mejor a la memoria', icono: 'libro', accion: function () { decidir('memoria'); } });
+      if (mandar.proyecto) mas.push({ texto: x.proyecto ? 'A otro proyecto…' : 'A un proyecto…', icono: 'carpeta', accion: function () {
+        elegirProyecto(x, function (d) { decidir('proyecto', d); });
+      } });
       var abierta = h('div.recordar-abierta',
         txt, verTodo,
         h('div.recordar-pie',
@@ -329,12 +379,14 @@
             h('span.recordar-datos', x.creada ? App.hace(x.creada) : null, h('span.recordar-destino', (x.creada ? ' · ' : '') + destino))),
           h('div.recordar-botones',
             h('button.btn.fantasma', { type: 'button', onclick: function () { decidir('descartar'); } }, 'Descartar'),
-            h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, x.proyecto ? 'Sumar al proyecto' : 'Sumar'),
-            x.proyecto && mandar.memoria ? App.botonMas([{ texto: 'Mejor a la memoria', icono: 'libro', accion: function () { decidir('memoria'); } }], { titulo: 'Adónde va' }) : null)));
+            h('button.btn.primario', { type: 'button', onclick: function () { decidir('sumar'); } }, x.proyecto ? 'Sumar al proyecto' : x.proyectoNuevo ? 'Crear proyecto y sumar' : 'Sumar'),
+            mas.length ? App.botonMas(mas, { titulo: 'Adónde va' }) : null)));
       var el = h('div.recordar', abierta);
-      function decidir(accion) {
+      function decidir(accion, d) {
         x._decidido = true;
-        var dicho = accion === 'sumar' && x.proyecto ? 'Sumado al proyecto «' + (x.proyectoTitulo || x.proyecto) + '»'
+        var dicho = accion === 'proyecto' ? (d.nuevo ? 'Creado el proyecto «' + d.nuevo + '» y sumado' : 'Sumado al proyecto «' + nombreProyecto(d.proyecto) + '»')
+          : accion === 'sumar' && x.proyecto ? 'Sumado al proyecto «' + (x.proyectoTitulo || x.proyecto) + '»'
+          : accion === 'sumar' && x.proyectoNuevo ? 'Creado el proyecto «' + x.proyectoNuevo + '» y sumado'
           : accion === 'sumar' || accion === 'memoria' ? (x.tema ? 'Sumado a «' + x.tema + '»' : 'Sumado al diario del día') : 'Descartado';
         var item = { timer: 0, mandar: null };
         var deshacer = h('button.enlace', { type: 'button', onclick: function () {
@@ -345,7 +397,7 @@
         App.vaciar(el).appendChild(linea); el.classList.add('hecha');
         item.mandar = function () {
           deshacer.remove();
-          return mandar(accion).then(function (ok) {
+          return mandar(accion, d).then(function (ok) {
             if (ok === false) { x._decidido = false; App.vaciar(el).appendChild(abierta); el.classList.remove('hecha'); }
           });
         };
@@ -354,6 +406,9 @@
       }
       return el;
     }
+    /* el título de un proyecto elegido en la hoja (para decir adónde fue) */
+    var titulos = {};
+    function nombreProyecto(slug) { return titulos[slug] || slug; }
 
     cargar();
     return hj;
