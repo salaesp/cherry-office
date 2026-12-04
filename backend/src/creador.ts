@@ -1181,7 +1181,7 @@ export class HerramientasCreador implements MCPHerramientas {
       },
       {
         name: 'listar_conectores',
-        description: 'Los conectores de la cuenta de claude.ai (Calendar, Gmail, Drive…) con sus herramientas y si están disponibles. Instagram no es un conector: para leer cuentas públicas de Instagram (métricas, reels), dale al agente permisos ["instagram"] (la persona lo configura en Ajustes › Instagram con su clave de Apify).',
+        description: 'Los conectores de la cuenta de claude.ai (Calendar, Gmail, Drive…) con sus herramientas y si están disponibles. WhatsApp e Instagram son conectores de la oficina, no de claude.ai, y no aparecen acá: para leer cuentas públicas de Instagram (métricas, reels), dale al agente permisos ["instagram"] (la persona lo configura en Ajustes › Conectores › Instagram con su clave de Apify).',
         inputSchema: { type: 'object', properties: {} },
       },
       defProponer('departamento', 'departamento', '{id?, nombre*, mision?, color?}'),

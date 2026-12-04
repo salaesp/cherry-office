@@ -1,4 +1,4 @@
-// Instagram (Ajustes › Instagram): leer cuentas públicas y desarmar sus reels, por Apify. Sale del spike de
+// Instagram (Ajustes › Conectores › Instagram): leer cuentas públicas y desarmar sus reels, por Apify. Sale del spike de
 // tools/instagram-spike: Instagram no deja leer sin sesión desde una casa, y la API oficial exige registrar una app en Meta;
 // Apify (`apify/instagram-scraper`) lee desde sus servidores y se paga por resultado (unos USD 0,0027 cada uno).
 //
@@ -237,7 +237,7 @@ export class ServicioInstagram {
 
   private async apify(metodo: 'GET' | 'POST', ruta: string, cuerpo?: Obj): Promise<unknown> {
     const k = this.clave()
-    if (!k) throw new ErrorInstagram('Instagram no está configurado: falta la clave de Apify en Ajustes › Instagram.')
+    if (!k) throw new ErrorInstagram('Instagram no está configurado: falta la clave de Apify en Ajustes › Conectores › Instagram.')
     let r: Response
     try {
       r = await this.hacerFetch(`${API}${ruta}`, {
@@ -254,7 +254,7 @@ export class ServicioInstagram {
     try { j = JSON.parse(texto) } catch {}
     if (r.status === 401 || r.status === 403) {
       this.cambiar((c) => { c.estado = 'invalido'; c.verificado = Math.floor(Date.now() / 1000) })
-      throw new ErrorInstagram('Apify rechazó la clave: revisala en Ajustes › Instagram.')
+      throw new ErrorInstagram('Apify rechazó la clave: revisala en Ajustes › Conectores › Instagram.')
     }
     if (r.status === 402) throw new ErrorInstagram('La cuenta de Apify se quedó sin crédito.')
     if (!r.ok) {
@@ -302,7 +302,7 @@ export class ServicioInstagram {
     const estimado = (1 + publicaciones) * LimitesInstagram.usdPorResultado
     const restante = this.config().topeDiarioUsd - this.gastoHoy()
     if (estimado > restante) {
-      throw new ErrorInstagram(`Leer @${cuenta} costaría unos USD ${estimado.toFixed(3)} y hoy quedan USD ${Math.max(0, restante).toFixed(3)} del tope diario (Ajustes › Instagram).`
+      throw new ErrorInstagram(`Leer @${cuenta} costaría unos USD ${estimado.toFixed(3)} y hoy quedan USD ${Math.max(0, restante).toFixed(3)} del tope diario (Ajustes › Conectores › Instagram).`
         + (guardada ? ' Hay una lectura anterior: pedila sin «actualizar».' : ''))
     }
     const url = `https://www.instagram.com/${cuenta}/`
@@ -634,7 +634,7 @@ export function instalar(s: Servicios) {
     const c = sv.config()
     if (c.clave && c.estado === 'invalido') {
       return [{ id: 'instagram:clave', tipo: 'secreto', agente: '', ref: 'instagram', creado: c.verificado ?? Math.floor(Date.now() / 1000),
-        texto: 'Apify rechazó la clave de Instagram: revisala en Ajustes › Instagram.' }]
+        texto: 'Apify rechazó la clave de Instagram: revisala en Ajustes › Conectores › Instagram.' }]
     }
     return []
   })
