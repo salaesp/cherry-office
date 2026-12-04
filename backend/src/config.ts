@@ -112,13 +112,14 @@ export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string
 /** `vivo`: la conversación en vivo (OpenAI Realtime) como oído y boca de la secretaría; `apagada` = el ida y vuelta de siempre. */
 export type MotorVivo = 'apagada' | 'openai'
 export const motoresVivo: MotorVivo[] = ['apagada', 'openai']
-export type PreferenciasVivo = { motor: MotorVivo; modelo: string; voz: string; secreto: string }
+/** `instrucciones`: cómo habla en la llamada (acento, tono); vacío = el de la voz hablada o el de la app. */
+export type PreferenciasVivo = { motor: MotorVivo; modelo: string; voz: string; instrucciones: string; secreto: string }
 export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla; vivo: PreferenciasVivo }
 export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio>; habla?: Partial<PreferenciasHabla>; vivo?: Partial<PreferenciasVivo> }
 export const vozPorDefecto: PreferenciasVoz = {
   transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' },
   habla: { motor: 'apagada', url: '', modelo: '', voz: '', instrucciones: '', secreto: 'openai' },
-  vivo: { motor: 'apagada', modelo: '', voz: '', secreto: 'openai' },
+  vivo: { motor: 'apagada', modelo: '', voz: '', instrucciones: '', secreto: 'openai' },
 }
 /** La API de OpenAI y los modelos que se usan si la persona no elige otros. */
 export const urlOpenAI = 'https://api.openai.com/v1'
@@ -409,6 +410,8 @@ export function vozPedida(o: Record<string, unknown>): VozGuardada {
     if (c.modelo !== undefined) t.modelo = c.modelo
     if (c.secreto !== undefined) t.secreto = c.secreto
     if (motoresVivo.includes(x.motor as MotorVivo)) t.motor = x.motor as MotorVivo
+    const ins = typeof x.instrucciones === 'string' && x.instrucciones.trim().length <= 500 ? x.instrucciones.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : undefined
+    if (ins !== undefined) t.instrucciones = ins
     const voz = txt(x.voz, 60)
     if (voz !== undefined && (voz === '' || /^[A-Za-z0-9._+-]+$/.test(voz))) t.voz = voz
     if (Object.keys(t).length > 0) r.vivo = t

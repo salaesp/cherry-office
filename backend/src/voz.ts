@@ -255,7 +255,8 @@ export class VozRouter implements SubRouter {
         ...v.vivo,
         efectiva: { motor: vv.motor, ...(vv.op ? { modelo: vv.op.modelo, voz: vv.op.voz } : {}), ...(vv.falta && vv.motor !== 'apagada' ? { falta: vv.falta } : {}) },
         clave: clave(v.vivo.secreto),
-        openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0] },
+        openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0], instrucciones: instruccionesHablaOpenAI },
+        estilo: this.estiloVivo(),
       },
     }
   }
@@ -301,6 +302,12 @@ export class VozRouter implements SubRouter {
     return { ok: true, mensaje: `Lista para llamar: OpenAI abrió la sesión en ${segundos(Date.now() - t0)}` }
   }
 
+  /** Cómo habla en la llamada: lo de «Llamada en vivo», si no lo de «Ida y vuelta», si no el de la app. */
+  estiloVivo(): string {
+    const v = this.s.config.vozEfectiva
+    return v.vivo.instrucciones || v.habla.instrucciones || instruccionesHablaOpenAI
+  }
+
   /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
   async vivo(agente: string): Promise<Obj> {
     const act = this.s.oficinas.requerirActiva()
@@ -310,7 +317,7 @@ export class VozRouter implements SubRouter {
     if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
     if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
     try {
-      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? '', this.s.config.vozEfectiva.habla.instrucciones || instruccionesHablaOpenAI))
+      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? '', this.estiloVivo()))
       return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: e.op.modelo, voz: e.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
