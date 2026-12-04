@@ -130,7 +130,7 @@ export const vozHablaOpenAI = 'coral'
 export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con acento rioplatense y voseo. Tono cálido, natural y cercano, como una secretaria de confianza.'
 /** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
 /** La conversación en vivo: modelos de Realtime (el primero, por defecto) y sus voces (marin y cedar son las más naturales). */
-export const modelosVivoOpenAI = ['gpt-realtime-2.1', 'gpt-realtime-2.1-mini']
+export const modelosVivoOpenAI = ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']
 export const vocesVivoOpenAI = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse']
 export const vocesOpenAI = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse']
 /** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
