@@ -40,7 +40,7 @@ App.Parte = (function () {
     cargar(true);
     if (quiereActividad) { quiereActividad = false; verActividad(); }
   }
-  /* «Ver actividad» desde afuera (la columna Hoy): abre la Bandeja y entra a Actividad, con Atrás que vuelve a la lista */
+  /* «Ver actividad» desde afuera (la lista Hoy del dock): abre la Bandeja y entra a Actividad, con Atrás que vuelve a la lista */
   var quiereActividad = false;
   function irActividad() {
     if (abiertoPanel()) { if (vista !== 'actividad') verActividad(); return; }
@@ -77,7 +77,7 @@ App.Parte = (function () {
     });
   }
 
-  /* ---------------- lo mismo en la Bandeja y en la columna Hoy (hoy.js) ----------------
+  /* ---------------- lo mismo en la Bandeja y en la lista Hoy del dock (hoy.js) ----------------
      Las dos muestran lo mismo, en el mismo orden, con la misma fila (App.fila en App.caja), los mismos rótulos, las mismas
      palabras de estado y el mismo vacío:
        «Te piden permiso» (las tarjetas de permisos.js, con sus botones: se responden ahí mismo) · «Te esperan» (preguntas,
@@ -475,6 +475,6 @@ App.Parte = (function () {
 
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
-    /* lo mismo en la columna Hoy (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
+    /* lo mismo en la lista Hoy del dock (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
     grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, textoCuenta: textoCuenta };
 })();
