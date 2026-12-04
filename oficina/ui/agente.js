@@ -1,6 +1,6 @@
 /* Panel del agente: su charla y, en la compu, una columna al costado («lado»): sus detalles (charlas, tareas, archivos y
-   notas, con «Ver todas») o, desde el lápiz, su ficha (perfil y apariencia, permisos). En el celular esa misma columna se
-   abre a pantalla completa encima de la charla con el botón «Detalles»; la ficha con pestañas sale tocando la cara. */
+   notas, con «Ver todas») o, desde la cara con el lápiz arriba de Detalles, su ficha (perfil y apariencia, permisos). En el
+   celular esa misma columna se abre a pantalla completa encima de la charla con el botón «Detalles» o tocando la cara. */
 (function () {
   'use strict';
   var h = App.h, api = App.api;
@@ -622,7 +622,7 @@
   }
 
   /* Dos caras: la charla (limpia, sin pestañas; en Charlas) y la ficha del agente (en Equipo, con su ruta por pestaña).
-     Desde la charla se llega a la ficha de una sola forma: tocando la cara, como en una app de mensajes. */
+     Desde la charla se llega a la ficha de una sola forma: la cara con el lápiz (o «Editar perfil») arriba de Detalles. */
   var FICHA = FICHA_LADO.concat([['notas', 'Memoria'], ['tareas', 'Tareas'], ['archivos', 'Archivos']]);
   /* cambia de cara o de pestaña: primero la sección y la ruta (Charlas o Equipo), después el panel */
   function irPestana(p) {
@@ -694,7 +694,6 @@
     if (esCompu() && !conColumna()) quitarColumnas(); else { if (esCompu()) der.classList.add('con-relacionado'); ponerColumnas(a); }
     var db = der.querySelector('.detalles-btn'); if (db) db.setAttribute('aria-pressed', String(conColumna()));
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();   // cambió el ancho: ¿sigue flotando? y la cámara recentra
-    var lp = der.querySelector('.agente-lapiz-btn'); if (lp) lp.setAttribute('aria-pressed', String(esFicha(lado)));
   }
   /* compu, sin columna: la charla usa todo el ancho */
   function quitarColumnas() {
@@ -710,6 +709,13 @@
     if (!esCompu()) { verLado('detalles'); return; }
     var ver = !conColumna();
     guardarDetalles(ver);
+    lado = 'detalles'; ladoFiltro = ''; visor = null;
+    pintarSoloLado();
+  }
+  /* la cara de la cabecera: abre los detalles (si ya están a la vista, no los cierra) */
+  function abrirDetalles() {
+    if (!esCompu()) { verLado('detalles'); return; }
+    guardarDetalles(true);
     lado = 'detalles'; ladoFiltro = ''; visor = null;
     pintarSoloLado();
   }
@@ -757,13 +763,26 @@
   function volverDetalles() {
     if (!esCompu() && history.state && history.state.lado && history.state.n > 1) history.back(); else verLado('detalles');
   }
+  /* arriba de Detalles, quién es: la cara con el lápiz, el nombre y su rol al lado, y debajo «Editar perfil» (como el
+     perfil de Slack). La cara y el botón hacen lo mismo: abren su ficha (perfil, apariencia y permisos) */
+  function perfilDetalles(a) {
+    var titulo = 'Editar perfil, apariencia y permisos de ' + a.nombre;
+    var editar = function () { verLado('perfil'); };
+    return h('div.det-perfil',
+      h('div.det-perfil-fila',
+        h('button.agente-foto-btn.det-perfil-foto', { type: 'button', title: titulo, 'aria-label': titulo, onclick: editar },
+          App.retratoImg(a, 'retrato', 128), h('span.agente-foto-lapiz', App.icono('lapiz'))),
+        h('div.det-perfil-txt', h('div.det-perfil-nom', a.nombre), h('div.det-perfil-rol', subAgente(a)))),
+      h('button.btn.det-perfil-editar', { type: 'button', title: titulo, onclick: editar }, App.icono('lapiz'), 'Editar perfil'));
+  }
   function columnaLado(a) {
     var caja = h('aside.relacionado');
     if (lado === 'detalles') {
+      var cuerpoDet = App.Nav.relacionado(a.id);
+      cuerpoDet.insertBefore(perfilDetalles(a), cuerpoDet.firstChild);
       App.add(caja, cabLado({ titulo: 'Detalles',
-        volver: esCompu() ? null : { texto: 'Charla', accion: function () { cerrarLadoMovil(); }, titulo: 'Volver a la charla' },
-        mas: esCompu() ? null : [{ texto: 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () { verLado('perfil'); } }] }),
-        App.Nav.relacionado(a.id));
+        volver: esCompu() ? null : { texto: 'Charla', accion: function () { cerrarLadoMovil(); }, titulo: 'Volver a la charla' } }),
+        cuerpoDet);
       return caja;
     }
     var volver = esCompu() && !detallesAbiertos() ? { texto: 'Charla', accion: volverDetalles, titulo: 'Cerrar y volver a la charla' }
@@ -867,15 +886,10 @@
     der.removeAttribute('data-charla-compu');
     if (pestana === 'chat') {
       var compu = esCompu();
-      /* la foto: en la compu abre su ficha al costado (el lapicito aparece encima); en el celular, sus detalles encima de la
-         charla, como en una app de mensajes */
-      var foto = compu
-        ? h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
-            'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
-            onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
-          App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz')))
-        : h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
-            'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
+      /* la foto: abre sus detalles (en la compu, la columna al costado; en el celular, encima de la charla, como en una app
+         de mensajes). Editarlo se hace desde arriba de Detalles: la cara con el lápiz y «Editar perfil», como en Slack */
+      var foto = h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
+        'aria-label': 'Detalles de ' + a.nombre, onclick: function () { abrirDetalles(); } }, App.retratoImg(a, 'retrato', 120));
       /* Una sola cabecera (bocetos/charla-agente-descargada.html, A). Compu: la cara, el nombre y su rol; a la derecha la
          charla abierta (tocándola, las otras), «+» para una nueva y «Detalles». Celular: «‹ Equipo» arriba con «Detalles» y
          «⋯», y al medio la cara con el nombre; abajo, la charla abierta con su menú y el rol. «Nueva charla» se ve una sola vez (el «+»; en el
