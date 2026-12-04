@@ -267,13 +267,16 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
   border-radius: 999px; background: var(--panel); }
 .conv-franja .redactar-hueco { flex: 1; }
 .conv-franja .btn { flex: none; border-radius: 999px; }
-.conv-punto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--linea-fuerte); transition: background .3s; }
-.conv-franja[data-estado="escuchando"] .conv-punto { background: var(--acento); animation: conv-latir 1.4s ease-in-out infinite; }
-.conv-franja[data-estado="hablando"] .conv-punto { background: var(--info); animation: conv-latir .8s ease-in-out infinite; }
-.conv-franja[data-estado="pensando"] .conv-punto { animation: conv-pensar 1.2s ease-in-out infinite; }
-@keyframes conv-latir { 50% { transform: scale(1.5); opacity: .7; } }
 @keyframes conv-pensar { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .conv-punto { animation: none !important; } }
+/* la pelotita (como la de los asistentes de voz): escuchando, crece con tu volumen (lo pone conversacion.js) y se pinta del acento
+   cuando te toma como habla; hablando, late en azul; pensando, respira */
+.conv-pelota { flex: none; width: 18px; height: 18px; margin: 0 4px 0 -2px; border-radius: 50%; background: var(--linea-fuerte);
+  transition: transform 90ms linear, background .2s; }
+.conv-pelota.habla { background: var(--acento); }
+.conv-franja[data-estado="hablando"] .conv-pelota { background: var(--info); animation: conv-latir .8s ease-in-out infinite; }
+.conv-franja[data-estado="pensando"] .conv-pelota { animation: conv-pensar 1.2s ease-in-out infinite; }
+@keyframes conv-latir { 50% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .conv-pelota { animation: none !important; } }
 .conv-estado { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px + var(--mas-letra)); }
 /* el botón «Conversar» en la barra de la charla con la secretaría */
 .redactar-barra .redactar-conversar { display: inline-flex; align-items: center; gap: 6px; width: auto; min-width: 0; height: 32px; padding: 0 12px;

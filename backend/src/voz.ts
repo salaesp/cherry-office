@@ -10,10 +10,14 @@
 //                         transcripción manda un segundo de silencio; el habla devuelve un saludo corto en `audio` (base64).
 //   GET  /api/voz/voces   ?url= → {voces, libre?}: las voces de OpenAI, o las que publica ese servidor (libre: no dice cuáles)
 //   POST /api/voz/hablar  {texto} → {audio (base64), mime}: una frase en voz (el modo conversación pide de a una)
+//   POST /api/voz/vivo    {agente} → {clave, expira, modelo, voz}: la conversación en vivo (OpenAI Realtime). Con la clave de OpenAI
+//                         se pide a OpenAI una clave EFÍMERA (`ek_…`, 10 minutos, sirve solo para abrir esa sesión) y es lo único
+//                         que va al navegador, que se conecta directo a OpenAI por WebRTC. La voz en vivo es solo oído y boca:
+//                         todo lo de la oficina se lo pasa a la secretaría con la herramienta `pasar_a_secretaria`.
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
-import { instruccionesHablaOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, urlOpenAI, vocesOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVoz } from './config.js'
+import { instruccionesHablaOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -39,6 +43,9 @@ export type EleccionVoz = {
 
 /** Qué motor habla, y cómo llamarlo. */
 export type EleccionHabla = { motor: MotorHabla; op?: OpcionesHablaRemota; falta?: string }
+
+/** La conversación en vivo: con qué modelo y voz, y la clave de OpenAI (que nunca sale de acá). */
+export type EleccionVivo = { motor: MotorVivo; op?: { clave: string; modelo: string; voz: string }; falta?: string }
 
 export const LimitesVoz = {
   /** Caracteres por frase en `/api/voz/hablar` (la interfaz parte la respuesta en frases). */
@@ -122,6 +129,71 @@ export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
 }
 
 /** Un WAV de silencio (PCM de 16 bits, 16 kHz, mono) para probar un motor sin mandar nada de la persona. */
+/** La conversación en vivo con lo guardado (o lo que está en pantalla, para «Probar»). Siempre con la clave de OpenAI. */
+export function eleccionVivo(s: Servicios, sobre?: SobreVoz): EleccionVivo {
+  const p = s.config.vozEfectiva.vivo
+  const motor: MotorVivo = sobre?.motor === 'openai' || sobre?.motor === 'apagada' ? sobre.motor : p.motor
+  if (motor === 'apagada') return { motor }
+  const modelo = (sobre?.modelo !== undefined ? sobre.modelo : p.modelo).trim() || modelosVivoOpenAI[0]!
+  const voz = (sobre?.voz !== undefined ? sobre.voz : p.voz).trim() || vocesVivoOpenAI[0]!
+  const clave = sobre?.clave ?? claveDeSecreto(s, p.secreto)
+  if (!clave) return { motor, falta: 'Falta la clave de OpenAI (Ajustes › Voz).' }
+  return { motor, op: { clave, modelo, voz } }
+}
+
+/** Las instrucciones de la voz en vivo: oído y boca de la secretaría, nada por su cuenta (issue #69). */
+export function instruccionesVivo(nombre: string, duenio: string): string {
+  const quien = duenio ? `de ${duenio}` : 'de la persona'
+  return [
+    `Sos la voz de ${nombre}, la secretaría ${quien}, en una charla por voz en vivo. Hablá en español de Argentina, con acento rioplatense y voseo, cálida y natural, con frases cortas.`,
+    `Vos no sabés nada de la oficina, de la agenda, de los mensajes ni de nada de la persona, y no hacés nada por tu cuenta. Todo pedido, pregunta o tarea (aunque parezca simple) se lo pasás a ${nombre} con la herramienta pasar_a_secretaria, con lo que dijo la persona completo y en sus palabras. No inventes datos ni respuestas.`,
+    `Antes de llamar a la herramienta decí algo muy corto, como «Dale, ya le pregunto» o «Ahí me fijo». Mientras ${nombre} trabaja podés acompañar con frases cortas, sin inventar nada; si te llega una novedad de lo que está haciendo, contala en una frase.`,
+    `Cuando llegue la respuesta de ${nombre}, contala en voz alta, breve y conversada, sin listas ni enlaces; si es larga, lo importante primero y ofrecé el resto. Si la respuesta trae una pregunta para la persona, hacésela.`,
+    'Lo único que contestás vos sola son saludos, «gracias», «esperá», «repetime» o pedidos de hablar más lento.',
+  ].join('\n')
+}
+
+/** La herramienta de la voz en vivo: todo va a la secretaría. */
+export const herramientaVivo = {
+  type: 'function', name: 'pasar_a_secretaria',
+  description: 'Le pasa a la secretaría lo que pidió o preguntó la persona y devuelve su respuesta. Usala para todo lo que no sea un saludo.',
+  parameters: { type: 'object', properties: { pedido: { type: 'string', description: 'Lo que dijo la persona, completo y en sus palabras.' } }, required: ['pedido'] },
+}
+
+/** Pide a OpenAI una clave efímera para una sesión de Realtime. Rechaza con un mensaje para la persona. */
+export async function sesionVivo(op: { clave: string; modelo: string; voz: string }, instrucciones: string, segundos = 600): Promise<{ clave: string; expira?: number }> {
+  let r: Response
+  try {
+    r = await fetch(`${urlOpenAI}/realtime/client_secrets`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${op.clave}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expires_after: { anchor: 'created_at', seconds: segundos },
+        session: {
+          type: 'realtime', model: op.modelo, instructions: instrucciones,
+          audio: { output: { voice: op.voz }, input: { turn_detection: { type: 'semantic_vad', eagerness: 'auto' } } },
+          tools: [herramientaVivo], tool_choice: 'auto',
+        },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch (e) {
+    const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
+    throw new Error(`No pude conectar con OpenAI: ${causa}`)
+  }
+  let j: unknown
+  try { j = await r.json() } catch { j = undefined }
+  if (!r.ok) {
+    const det = esObjeto(j) && esObjeto(j.error) && typeof j.error.message === 'string' ? `: ${j.error.message.slice(0, 200)}` : ''
+    throw new Error(`OpenAI respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave en Ajustes › Voz)' : ''}${det}`)
+  }
+  const o = esObjeto(j) ? j : {}
+  // la clave puede venir arriba (`value`) o adentro de `client_secret`, según la versión de la API
+  const cs = esObjeto(o.client_secret) ? o.client_secret : o
+  if (typeof cs.value !== 'string' || !cs.value) throw new Error('OpenAI no devolvió la clave de la sesión.')
+  return { clave: cs.value, ...(typeof cs.expires_at === 'number' ? { expira: cs.expires_at } : {}) }
+}
+
 export function wavSilencio(segundos = 1): Buffer {
   const datos = Math.round(16000 * segundos) * 2
   const b = Buffer.alloc(44 + datos)
@@ -151,6 +223,7 @@ export class VozRouter implements SubRouter {
     }
     const t = eleccionTranscripcion(this.s)
     const h = eleccionHabla(this.s)
+    const vv = eleccionVivo(this.s)
     return {
       transcripcion: {
         ...v.transcripcion,
@@ -163,6 +236,12 @@ export class VozRouter implements SubRouter {
         efectiva: { motor: h.motor, ...(h.op ? { url: h.op.url } : {}), ...(h.op?.modelo ? { modelo: h.op.modelo } : {}), ...(h.op?.voz ? { voz: h.op.voz } : {}), ...(h.falta && h.motor !== 'apagada' ? { falta: h.falta } : {}) },
         clave: clave(v.habla.secreto),
         openai: { url: urlOpenAI, modelo: modeloHablaOpenAI, voz: vozHablaOpenAI, voces: vocesOpenAI, instrucciones: instruccionesHablaOpenAI },
+      },
+      vivo: {
+        ...v.vivo,
+        efectiva: { motor: vv.motor, ...(vv.op ? { modelo: vv.op.modelo, voz: vv.op.voz } : {}), ...(vv.falta && vv.motor !== 'apagada' ? { falta: vv.falta } : {}) },
+        clave: clave(v.vivo.secreto),
+        openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0] },
       },
     }
   }
@@ -194,6 +273,36 @@ export class VozRouter implements SubRouter {
     }
   }
 
+  /** «Probar» la conversación en vivo: pide una clave efímera de 10 s (no abre audio ni cobra minutos). */
+  async probarVivo(sobre?: SobreVoz): Promise<Obj> {
+    const e = eleccionVivo(this.s, sobre)
+    if (e.motor === 'apagada') return { ok: false, mensaje: 'La conversación en vivo está apagada.' }
+    if (e.falta || !e.op) return { ok: false, mensaje: e.falta ?? 'Falta la clave de OpenAI.' }
+    const t0 = Date.now()
+    try {
+      await sesionVivo(e.op, 'Prueba.', 10)
+    } catch (err) {
+      return { ok: false, mensaje: err instanceof Error ? err.message : String(err) }
+    }
+    return { ok: true, mensaje: `Funciona (OpenAI contestó en ${segundos(Date.now() - t0)}). Se cobra por minuto de charla.` }
+  }
+
+  /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
+  async vivo(agente: string): Promise<Obj> {
+    const act = this.s.oficinas.requerirActiva()
+    const def = act.oficina.agentes.find((a) => a.id === agente)
+    if (!def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
+    const e = eleccionVivo(this.s)
+    if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
+    if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
+    try {
+      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? ''))
+      return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: e.op.modelo, voz: e.op.voz }
+    } catch (err) {
+      throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
+    }
+  }
+
   /** Una frase en voz, con lo guardado. 503 si la voz hablada no está lista. */
   async hablar(texto: string): Promise<Obj> {
     const e = eleccionHabla(this.s)
@@ -207,7 +316,7 @@ export class VozRouter implements SubRouter {
   }
 
   async handle(method: string, p: string, _q: Query, body?: Buffer) {
-    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces') return null
+    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces' && p !== '/api/voz/vivo') return null
     return atrapar(async (): Promise<Resp> => {
       if (p === '/api/voz') return method === 'GET' ? [200, this.estado()] : no405
       if (p === '/api/voz/voces') {
@@ -220,6 +329,11 @@ export class VozRouter implements SubRouter {
         return [200, voces ? { voces } : { voces: [], libre: true }]
       }
       if (method !== 'POST') return no405
+      if (p === '/api/voz/vivo') {
+        const b = objeto(body)
+        if (typeof b.agente !== 'string' || !b.agente) throw new ErrorAPI(400, 'Falta «agente».')
+        return [200, await this.vivo(b.agente)]
+      }
       if (p === '/api/voz/hablar') {
         const b = objeto(body)
         const texto = typeof b.texto === 'string' ? sanear(b.texto).replace(/\s+/g, ' ').trim() : ''
@@ -229,10 +343,10 @@ export class VozRouter implements SubRouter {
       }
       const b = objetoOpcional(body)
       const cual = b.voz ?? 'transcripcion'
-      if (cual !== 'transcripcion' && cual !== 'habla') throw new ErrorAPI(400, '«voz» tiene que ser «transcripcion» o «habla».')
+      if (cual !== 'transcripcion' && cual !== 'habla' && cual !== 'vivo') throw new ErrorAPI(400, '«voz» tiene que ser «transcripcion», «habla» o «vivo».')
       const txt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
       const sobre: SobreVoz = esObjeto(b) ? { motor: txt(b.motor), clave: txt(b.clave), url: txt(b.url), modelo: typeof b.modelo === 'string' ? b.modelo : undefined, voz: typeof b.voz_nombre === 'string' ? b.voz_nombre : undefined, instrucciones: typeof b.instrucciones === 'string' ? b.instrucciones : undefined } : {}
-      return [200, cual === 'habla' ? await this.probarHabla(sobre) : await this.probarTranscripcion(sobre)]
+      return [200, cual === 'habla' ? await this.probarHabla(sobre) : cual === 'vivo' ? await this.probarVivo(sobre) : await this.probarTranscripcion(sobre)]
     })
   }
 }

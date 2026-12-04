@@ -779,7 +779,7 @@ App.Oficina = (function () {
         [[1, C.r, 10], [4, C.b, 12], [7, C.g, 9], [10, C.y, 11]].forEach(function (b) { r(b[0], 13 - b[2], 3, b[2], C.k); r(b[0], 14 - b[2], 2, b[2] - 1, b[1]); r(b[0], 10, 2, 1, C.w); });
         ln(13, 13, 16, 4, C.k, 2); ln(14, 12, 16, 6, C.o, 1); r(0, 13, 18, 1, C.m); break;
       case 'aviso':         // signo de pregunta
-        txt([' kkkkk ', 'kkkkkkk', 'kk   kk', '     kk', '    kkk', '   kkk ', '   kk  ', '   kk  ', '       ', '   kk  ', '   kk  '], 6, 1, { k: C.k }); break;
+        txt([' kkkkk ', 'kkkkkkk', 'kk   kk', '     kk', '    kkk', '   kkk ', '   kk  ', '   kk  ', '       ', '   kk  ', '   kk  '], 5, 1, { k: C.k }); break;   // x=5: el palito y el punto quedan en el centro del globo y sobre la punta
       case 'permiso':       // candado
         aro(9, 6, 4, C.k); aro(9, 6, 3, C.k); r(7, 5, 5, 2, GLOBOS2.permiso); r(3, 6, 12, 8, C.k); r(4, 7, 10, 6, C.Y); r(4, 7, 10, 1, C.y); r(8, 9, 2, 3, C.k); break;
       case 'error':         // signo de admiración
