@@ -4,7 +4,11 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { Fix, chat, dict, esperar, lista, str, type Obj } from '../support/sandbox.js'
-import { Juez, clasificarAccion, coincide, resumenDe, type Decision } from '../../src/decisiones.js'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DecisionesStore, Juez, avisaAOtros, clasificarAccion, coincide, motivoPiso, resumenDe, type Decision } from '../../src/decisiones.js'
+import { Store } from '../../src/store.js'
 
 const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
 const leerGasto = 'mcp__claude_ai_Gastienzos__list_cards'
@@ -22,13 +26,49 @@ const decisiones = async (f: Fix, q: Record<string, string> = {}) => lista((awai
 
 describe('clasificarAccion (piso duro)', () => {
   test('lo que sale al exterior, mueve plata o borra es irreversible; cargar un gasto, no', () => {
-    for (const h of [crearCal, 'mcp__x__send_message', 'mcp__x__delete_account', 'mcp__x__add_transfer', 'mcp__x__add_settlement', 'mcp__x__trash_thread',
+    for (const h of ['mcp__x__send_message', 'mcp__x__delete_account', 'mcp__x__add_transfer', 'mcp__x__add_settlement', 'mcp__x__trash_thread',
       'mcp__x__batch_clear_values', 'mcp__x__sendMessage', 'mcp__x__cancelOrder']) {
       expect(clasificarAccion(h), h).toBe('irreversible')
     }
     for (const h of [gasto, 'mcp__x__add_shared_expense', 'mcp__x__update_expense', 'mcp__x__recategorize_expenses', 'mcp__x__untrash_message', 'mcp__x__create_draft']) {
       expect(clasificarAccion(h), h).toBe('reversible')
     }
+  })
+
+  test('un evento en tu calendario es reversible; con invitados o avisos, siempre irreversible', () => {
+    expect(clasificarAccion(crearCal, { summary: 'Comprar imanes para la cortina', start: '2026-12-04T09:00' })).toBe('reversible')
+    expect(motivoPiso(crearCal, { summary: 'Reunión', attendees: [{ email: 'ro@x.com' }] })).toBe('invitados')
+    expect(motivoPiso(crearCal, '{"event":{"summary":"x","attendees":["ro@x.com"]}}')).toBe('invitados')
+    expect(motivoPiso(crearCal, { summary: 'x', sendUpdates: 'all' })).toBe('invitados')
+    expect(motivoPiso(crearCal, { summary: 'x', sendUpdates: 'none', attendees: [] })).toBeUndefined()
+    // un borrador con destinatario no manda nada
+    expect(avisaAOtros({ to: 'ro@x.com', body: 'hola' })).toBe(false)
+    expect(avisaAOtros('no es json')).toBe(false)
+  })
+
+  test('liberar una herramienta la saca del piso, salvo que la acción invite o avise a otros', () => {
+    const post = 'mcp__x__post_note'
+    expect(motivoPiso(post, {})).toBe('herramienta')
+    expect(motivoPiso(post, {}, new Set([post]))).toBeUndefined()
+    expect(motivoPiso(post, { guests: ['a@b.c'] }, new Set([post]))).toBe('invitados')
+  })
+
+  test('reclasificar pone al día lo registrado con las reglas viejas', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decis-'))
+    const st = new DecisionesStore(new Store(path.join(dir, 'hq.db')))
+    // registrado con la regla vieja (create_event era irreversible) y con «preguntar» enseñado
+    const vieja = st.registrar({ oficina: 'o', agente: 'clara', herramienta: crearCal, resumen: 'Recordatorio: imanes', detalle: '{"summary":"imanes"}', clase: 'irreversible', decidio: 'piso', veredicto: 'preguntar', razon: 'Piso' })!
+    // un evento con invitados que alguien hubiera marcado reversible
+    const conGente = st.registrar({ oficina: 'o', agente: 'clara', herramienta: crearCal, resumen: 'Reunión con Ro', detalle: '{"attendees":["ro@x.com"]}', clase: 'reversible', decidio: 'juez', veredicto: 'ejecutar', razon: 'ok' })!
+    st.ensenar('o', conGente.id, 'directo')
+    expect(st.reclasificar()).toBe(2)
+    const a = st.una('o', vieja.id)!
+    expect([a.clase, a.decidio, a.veredicto, a.reclasificada]).toEqual(['reversible', 'juez', undefined, true])
+    const b = st.una('o', conGente.id)!
+    expect([b.clase, b.decidio, b.veredicto, b.criterio]).toEqual(['irreversible', 'piso', 'preguntar', undefined])
+    expect(st.reclasificar()).toBe(0)
+    expect(resumenDe(st.lista('o')).reclasificadas).toBe(1)
+    expect(resumenDe(st.lista('o')).sinOpinion).toBe(0)
   })
 })
 
@@ -45,7 +85,7 @@ describe('Juez.parsear', () => {
 })
 
 describe('resumenDe', () => {
-  const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', veredicto: v, resultado: r, revocada: false, creada: 0, actualizada: 0 })
+  const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', veredicto: v, resultado: r, revocada: false, reclasificada: false, creada: 0, actualizada: 0 })
   test('acierto de «ejecutar»: aprobadas sobre resueltas', () => {
     const r = resumenDe([d('ejecutar', 'aprobada'), d('ejecutar', 'aprobada'), d('ejecutar', 'descartada'), d('ejecutar', 'pendiente'), d('preguntar', 'aprobada')])
     expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
@@ -64,7 +104,7 @@ describe('resumenDe', () => {
 })
 
 describe('Juez.prompt', () => {
-  const d = (resumen: string, extra: Partial<Decision>): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen, detalle: '{}', decidio: 'juez', modo: 'observador', resultado: 'aprobada', revocada: false, creada: 0, actualizada: 0, ...extra })
+  const d = (resumen: string, extra: Partial<Decision>): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen, detalle: '{}', decidio: 'juez', modo: 'observador', resultado: 'aprobada', revocada: false, reclasificada: false, creada: 0, actualizada: 0, ...extra })
   test('los casos enseñados van aparte y antes que las aprobaciones sueltas', () => {
     const t = Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'mcp__x__add_expense', resumen: 'Cargar Steam USD 10', detalle: '{}',
       antecedentes: { ensenadas: [d('Cargar Humble Bundle USD 14,99', { criterio: 'directo', nota: 'los gastos cargalos directo' })], resueltas: [d('Panadería', {})] } })
@@ -106,10 +146,11 @@ describe('Decisiones (API)', () => {
     const f = await fix()
     expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crearCal] }] })).status).toBe(200)
     const antes = f.sb.llamadas.length
-    await proponer(f, crearCal, 'Crear la reunión del lunes')
+    await proponer(f, crearCal, 'Crear la reunión del lunes', { summary: 'Reunión', attendees: ['ro@x.com'] })
     const d = (await decisiones(f))[0]!
     expect(str(d.clase)).toBe('irreversible')
     expect(str(d.decidio)).toBe('piso')
+    expect(str(d.motivoPiso)).toBe('invitados')
     expect(str(d.veredicto)).toBe('preguntar')
     // una sola llamada al claude falso (el chat del agente): ninguna del juez
     expect(f.sb.llamadas.length).toBe(antes + 1)
@@ -178,9 +219,42 @@ describe('Decisiones (API)', () => {
     expect((await f.post(`/api/decisiones/${id}/criterio`, { criterio: 'siempre' })).status).toBe(400)
     expect((await f.post('/api/decisiones/999/criterio', { criterio: 'directo' })).status).toBe(404)
     expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crearCal] }] })).status).toBe(200)
-    await proponer(f, crearCal, 'Recordatorio: escribirle a Shaila')
+    await proponer(f, crearCal, 'Reunión con Shaila', { summary: 'Reunión', attendees: ['shaila@x.com'] })
     const cal = (await decisiones(f))[0]!.id as number
     expect((await f.post(`/api/decisiones/${cal}/criterio`, { criterio: 'directo' })).status).toBe(409)
     expect((await f.post(`/api/decisiones/${cal}/criterio`, { criterio: 'preguntar' })).status).toBe(200)
+  })
+
+  test('«Esto no sale al exterior»: libera la herramienta, reclasifica y desde ahí opina el juez; con invitados sigue el piso', async () => {
+    const f = await fix()
+    const nota = 'mcp__claude_ai_Notas__post_note'
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Notas', leer: [], actuar: [nota] }] })).status).toBe(200)
+    await proponer(f, nota, 'Nota: comprar imanes')
+    const id = (await decisiones(f))[0]!.id as number
+    let d = (await decisiones(f))[0]!
+    expect([str(d.clase), str(d.motivoPiso), d.liberada]).toEqual(['irreversible', 'herramienta', false])
+
+    const r = await f.post(`/api/decisiones/${id}/piso`, { liberar: true })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    expect(r.obj.liberada).toBe(true)
+    d = dict(r.obj.decision)
+    expect([str(d.clase), str(d.decidio), d.veredicto, d.reclasificada, d.liberada, d.motivoPiso]).toEqual(['reversible', 'juez', null, true, true, null])
+    // ahora se le puede enseñar «directo»
+    expect((await f.post(`/api/decisiones/${id}/criterio`, { criterio: 'directo' })).status).toBe(200)
+
+    // la próxima la juzga el juez
+    await proponer(f, nota, 'Nota: llamar al plomero')
+    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'ejecutar', 15)).toBe(true)
+    // con invitados, el piso aunque esté liberada
+    await proponer(f, nota, 'Nota compartida con Ro', { invitados: ['ro@x.com'] })
+    expect(str((await decisiones(f))[0]!.motivoPiso)).toBe('invitados')
+
+    // volver a poner el piso: lo registrado vuelve a irreversible y se borra el «directo»
+    const v = await f.post(`/api/decisiones/${id}/piso`, { liberar: false })
+    expect(v.obj.liberada).toBe(false)
+    d = dict(v.obj.decision)
+    expect([str(d.clase), str(d.decidio), d.criterio]).toEqual(['irreversible', 'piso', null])
+    expect((await f.post(`/api/decisiones/${id}/piso`, {})).status).toBe(400)
+    expect((await f.post('/api/decisiones/999/piso', { liberar: true })).status).toBe(404)
   })
 })

@@ -38,6 +38,9 @@ const llamarReglas = (f: Fix, reglas: Obj[]) => llamar(f.b, 'PUT', '/api/reglas'
 // Swift (Foundation) pasa los argumentos de proceso en NFD en macOS: se normalizan a NFC para comparar texto con tildes.
 const nfc = (l: string[]) => l.map((x) => x.normalize('NFC'))
 const ultima = (f: Fix) => nfc(f.sb.llamadas.at(-1)!)
+/** Cuántas veces se lanzó claude sin contar al juez de decisiones (decisiones.ts): opina en segundo plano sobre cada propuesta
+ *  reversible y puede llegar en cualquier momento. */
+const sinJuez = (f: Fix) => f.sb.llamadas.filter((l) => !(l.at(-1) ?? '').includes('Sos el juez de una oficina')).length
 const conPrompt = (f: Fix, t: string) => f.sb.llamadas.map(nfc).filter((a) => (a.at(-1) ?? '').includes(t))
 
 const initCatalogo = String.raw`{"type":"system","subtype":"init","mcp_servers":[{"name":"claude.ai Google Calendar","status":"connected","source":"claudeai"},{"name":"claude.ai Gmail","status":"connected","source":"claudeai"},{"name":"hq","status":"connected","source":"project"}],"tools":["Read","${leerCal}","${verCal}","${crearCal}","${leerMail}","${enviarMail}","mcp__hq__colegas"]}`
@@ -381,12 +384,12 @@ describe('Gobierno: instrucciones, conectores y acciones', () => {
     const e = (await entregas(f)).find((x) => str(x.origen) === 'propuesta')!
     const id = e.id as number
     await asignar(f, [conectoresCalendar(false)])
-    const antes = f.sb.llamadas.length
+    const antes = sinJuez(f)
     expect((await f.post(`/api/entregas/${id}/ejecutar`)).status).toBe(409)
     expect(str((await accionDe(f, id)).estado)).toBe('pendiente')
     expect(str((await entregaDe(f, id)).estado)).toBe('sin_revisar')
     expect(conPrompt(f, 'Acción aprobada (')).toEqual([])
-    expect(f.sb.llamadas.length).toBe(antes)
+    expect(sinJuez(f)).toBe(antes)
     expect((await llamar(f.b, 'GET', `/api/entregas/${id}/ejecutar`)).status).toBe(405)
     // otras rutas de entregas siguen siendo del router de entregas
     expect((await f.post(`/api/entregas/${id}/revisada`)).status).toBe(200)
@@ -410,12 +413,12 @@ describe('Gobierno: instrucciones, conectores y acciones', () => {
     await proponer(f)
     const e = (await entregas(f))[0]!
     const id = e.id as number
-    const antes = f.sb.llamadas.length   // (la propuesta salió de un chat del agente)
+    const antes = sinJuez(f)   // (la propuesta salió de un chat del agente)
     const r = await f.post(`/api/entregas/${id}/descartar-accion`)
     expect(r.status).toBe(200)
     expect(str(dict(r.obj.accion).estado)).toBe('descartada')
     expect(str((await entregaDe(f, id)).estado)).toBe('revisada')
-    expect(f.sb.llamadas.length).toBe(antes)
+    expect(sinJuez(f)).toBe(antes)
     expect((await f.post(`/api/entregas/${id}/ejecutar`)).status).toBe(409)
     expect(lista((await f.get('/api/acciones', { estado: 'descartada' })).obj.acciones).length).toBe(1)
     expect((await f.get('/api/acciones', { entrega: 'x' })).status).toBe(400)

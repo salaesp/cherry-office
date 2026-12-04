@@ -260,6 +260,7 @@
     if (App.Actividad) setTimeout(App.Actividad.ya, 300);
     var cuerpo = Object.assign({ agent: id, message: m.t, session: m.sesion }, m.eleccion);
     if (m.archivos.length) cuerpo.archivos = m.archivos;
+    if (m.voz) cuerpo.voz = true;   // modo conversación: el agente sabe que lo que escribe se dice en voz alta
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
       m.respuesta = r.reply || '';
@@ -1001,7 +1002,7 @@
     App.add(App.vaciar(adj.boton), App.icono('mas'));
     [adj.boton, selector].forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
     /* con la secretaría: «Conversar» (conversacion.js), si hay micrófono y la voz hablada está lista (Ajustes › Voz) */
-    var conversar = esSecretaria && puedeGrabar && App.Conversacion ? App.Conversacion.boton(a, function () { return sesiones[a.id] || null; }) : null;
+    var conversar = esSecretaria && puedeGrabar && App.Conversacion ? App.Conversacion.boton(a) : null;
     if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
     var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
@@ -1023,7 +1024,9 @@
       franja = App.Grabadora.franja({ para: 'Para ' + a.nombre, grabacion: g, alCancelar: function () { g.cancelar(); volver(); }, alMandar: terminar });
       g.empezar().then(function () { redactar.replaceWith(franja.el); }).catch(function (e) { App.aviso(e.message, true); });
     }
-    App.add(pie, adj.lista, adj.error, adj.input, redactar);
+    /* si estás conversando por voz con ella, en lugar del campo va la franja de la conversación (conversacion.js) */
+    var franjaConv = App.Conversacion ? App.Conversacion.montar(a, redactar) : null;
+    App.add(pie, adj.lista, adj.error, adj.input, franjaConv || redactar);
     pie.classList.add('pie-chat');
 
     function render() {
@@ -2107,6 +2110,22 @@
     abrirSesion(a, sid, ya);
   }
 
+  /* el modo conversación (conversacion.js): manda `texto` en la charla abierta de `id` (o en una nueva, si no hay), como si lo
+     hubieras escrito; `alResponder(respuesta)` cuando contesta. `vivo(id)`: lo que va escribiendo y haciendo ahora. */
+  function conversar(id, texto, alResponder) {
+    if (!App.agente(id)) return;
+    if (!sesiones[id]) {
+      sesiones[id] = App.uuid();
+      guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);
+    }
+    var sid = sesiones[id];
+    avisoVisto[sid] = true;
+    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder, voz: true };
+    if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
+    else enviarMensaje(id, m);
+  }
+  function vivo(id) { return vivos[id] || []; }
+
   /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid, respuesta)` cuando contesta.
      Si el agente está respondiendo otra cosa, espera a que termine. */
   function hablarNueva(id, texto, alResponder) {
@@ -2435,7 +2454,7 @@
       var a = App.agente(id); if (!a) return;
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
-    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, precargar: precargar,
+    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, conversar: conversar, vivo: vivo, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },
     sesionFija: function () { return sesionFija; },

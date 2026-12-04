@@ -108,6 +108,14 @@ export function infoClaude(runner: ClaudeRunner): InfoClaude {
   return { claudePath: () => runner.claudePath, auth: () => cache.valor() }
 }
 
+/** Para el modo conversación por voz (oficina/ui/conversacion.js): cada texto que escribe se lee en voz alta apenas aparece,
+ *  también los de entre herramientas. Así no queda callada mientras trabaja y la respuesta se escucha bien. */
+export const instruccionVoz = [
+  'Esta charla es por voz: todo lo que escribís se lee en voz alta apenas lo escribís, también lo que ponés entre una herramienta y otra.',
+  'Si vas a usar herramientas, antes escribí una frase corta y natural que diga qué vas a hacer (por ejemplo: «Dale, me fijo en tu agenda.»). Si tarda, podés contar en una frase lo que vas encontrando.',
+  'Respondé breve y conversado, como hablando: sin listas, tablas, títulos, código ni enlaces. Si hay mucho, contá lo importante y ofrecé el resto.',
+].join(' ')
+
 /** Un paso en vivo para el front: los archivos van relativos a la oficina (`rel`), absolutos si caen en una carpeta de
  *  trabajo (trabajo.ts; el front los pide igual) o, si caen afuera, con su nombre y su `ruta` absoluta (sin `rel`).
  *  Las notas internas (`ArchivosEntrega.ignorados`, como las notas del propio agente) no van: undefined. */
@@ -332,7 +340,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     aplicarEleccion(ctx, eleccion)
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias].filter((x) => x).join('\n\n')
+    // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp

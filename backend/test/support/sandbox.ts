@@ -365,8 +365,8 @@ export async function llamar(b: Backend, metodo: string, ruta: string, op: { que
   return { status: r.status, obj: r.obj }
 }
 
-export function chat(b: Backend, { agent = 'betty', message = 'hola', session = U.a as string } = {}) {
-  return llamar(b, 'POST', '/api/chat', { body: { agent, message, session } })
+export function chat(b: Backend, { agent = 'betty', message = 'hola', session = U.a as string, voz }: { agent?: string; message?: string; session?: string; voz?: boolean } = {}) {
+  return llamar(b, 'POST', '/api/chat', { body: voz === undefined ? { agent, message, session } : { agent, message, session, voz } })
 }
 
 export function historial(b: Backend, { agent = 'betty', session }: { agent?: string; session?: string } = {}) {
