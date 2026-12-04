@@ -23,9 +23,9 @@ App.Nav = (function () {
     { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina', soloCompu: true },
     { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', barra: true },
     { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', barra: !App.movil },
-    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', barra: !!App.movil },
-    /* Proyectos (proyectos.js): lo que la oficina sigue a largo plazo. En el celular, en «Más» */
-    { id: 'proyectos', texto: 'Proyectos', icono: 'bandera', ruta: '#/proyectos', barra: false }
+    /* Trabajo lleva también los proyectos (proyectos.js): arriba de su vista va la franja, y la lista y cada proyecto
+       viven en #/trabajo/proyectos */
+    { id: 'trabajo', texto: 'Trabajo', icono: 'reloj', ruta: '#/trabajo', barra: !!App.movil }
   ].filter(function (s) { return !(App.movil && s.soloCompu); });
   /* modo del panel -> sección y subsección (el agente depende de la pestaña: la charla en Charlas, la ficha en Equipo) */
   var LUGAR = {
@@ -35,7 +35,7 @@ App.Nav = (function () {
     'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'], trabajo: ['trabajo'],
     tarea: ['trabajo'], 'tarea-editor': ['trabajo'], flujo: ['trabajo', 'flujos'],
     biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'memoria'], carpeta: ['archivos', 'carpeta'],
-    flujos: ['trabajo', 'flujos'], proyectos: ['proyectos'], proyecto: ['proyectos']
+    flujos: ['trabajo', 'flujos'], proyectos: ['trabajo'], proyecto: ['trabajo']
   };
   function lugarDe(modo) {
     if (modo === 'agente') return ['equipo'];
@@ -55,15 +55,15 @@ App.Nav = (function () {
   function leer() {
     var p = (location.hash || '').replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     // #/reuniones/<id> es una reunión: se ve dentro de Equipo › Reuniones
-    // #/charlas/… es una ruta vieja (se redirige a Equipo en aplicar)
-    var sec = p[0] === 'reuniones' || p[0] === 'charlas' || SECCIONES.some(function (s) { return s.id === p[0]; }) ? p[0] : 'oficina';
+    // #/charlas/… y #/proyectos/… son rutas viejas (se redirigen a Equipo y a Trabajo en aplicar)
+    var sec = p[0] === 'reuniones' || p[0] === 'charlas' || p[0] === 'proyectos' || SECCIONES.some(function (s) { return s.id === p[0]; }) ? p[0] : 'oficina';
     return { sec: sec, a: p[1] || null, b: p[2] || null, resto: p.slice(2).join('/') };
   }
   /* la ruta válida más cercana a `r`, o null si `r` ya lleva a algo */
   var SUBS = {
     bandeja: ['hoy', 'parte', 'permisos', 'revisar'],
     archivos: ['biblioteca', 'memoria', 'conocimiento', 'entregables', 'carpeta'],
-    trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'corridas'],
+    trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'corridas', 'proyectos'],
     equipo: ['departamentos', 'contratar', 'creador', 'reuniones', 'nueva-reunion']
   };
   var SESION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -200,7 +200,7 @@ App.Nav = (function () {
      Trabajo y el Creador). Hoy dock.css les da el mismo ancho a las dos (la ventana no salta al navegar); queda por si
      alguna vez hace falta distinguirlas. */
   function anchoDe(sec, modo) {
-    return sec === 'archivos' || sec === 'trabajo' || sec === 'proyectos' || modo === 'creador' ? 'trabajo' : 'lectura';
+    return sec === 'archivos' || sec === 'trabajo' || modo === 'creador' ? 'trabajo' : 'lectura';
   }
   /* En la compu, la forma de la ventana (lista + panel) según cuánta oficina deja libre:
      - LIBRE px o más: flota centrada como una tarjeta, con la oficina a los costados;
@@ -252,7 +252,6 @@ App.Nav = (function () {
   /* El panel vacío de una sección (nada elegido todavía). Cierra lo que hubiera con su limpieza de siempre. */
   function vacio() {
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // Trabajo no tiene lista ni panel vacío: es su vista
-    if (seccion === 'proyectos') { App.Proyectos.abrir(); return; }   // Proyectos tampoco: la lista es su vista
     if (seccion === 'bandeja') { if (App.modoDerecho() !== 'parte') App.Parte.abrir(); return; }   // la Bandeja tampoco: es su lista (parte.js)
     if (App.modoDerecho() && App.modoDerecho() !== 'vacio') App.cerrarDerecho(true);
     var der = App.dom.derecho;
@@ -324,6 +323,8 @@ App.Nav = (function () {
       if (r.sec === 'charlas') {
         empujar(r.a === 'nueva-reunion' ? '#/equipo/nueva-reunion' : r.a ? '#/equipo/' + encodeURIComponent(r.a) + (r.b ? '/' + r.b : '') : '#/equipo', true); r = leer();
       }
+      /* rutas viejas: Proyectos era una sección; ahora vive dentro de Trabajo */
+      if (r.sec === 'proyectos') { empujar('#/trabajo/proyectos' + (r.a ? '/' + encodeURIComponent(r.a) : ''), true); r = leer(); }
       /* direcciones que no llevan a nada (escritas a mano, de una versión vieja, de un agente que ya no está): a la
          pantalla válida más cercana, sin aviso */
       var cerca = rutaCercana(r);
@@ -384,7 +385,11 @@ App.Nav = (function () {
         /* rutas viejas: Trabajo › Tareas y la lista de Flujos son ahora la vista «Todo» */
         if ((r.a === 'tareas' && !r.b) || (r.a === 'flujos' && !r.b)) { empujar('#/trabajo/todo', true); r = leer(); }
         ponerSeccion('trabajo', r.a === 'flujos' || r.a === 'corridas' ? 'flujos' : null);
-        if (!r.a || r.a === 'agenda' || r.a === 'todo') {
+        if (r.a === 'proyectos') {
+          /* #/trabajo/proyectos es la lista entera («Ver todos»); #/trabajo/proyectos/<slug>, un proyecto */
+          if (r.b) { if (!(m === 'proyecto' && App.Proyectos.abierto() === r.b) || traer === true) App.Proyectos.ver(r.b); }
+          else if (m !== 'proyectos' || traer === true) App.Proyectos.abrir();
+        } else if (!r.a || r.a === 'agenda' || r.a === 'todo') {
           var vt = r.a || null;
           if (m !== 'trabajo' || (vt && App.Trabajo.vista() !== vt)) App.Trabajo.abrir(vt);
           else if (traer === true) App.Trabajo.abrir(vt);
@@ -405,11 +410,6 @@ App.Nav = (function () {
           if (co !== +r.b) App.Flujos.verCorrida(r.b);
         }
         else App.Trabajo.abrir();
-      } else if (r.sec === 'proyectos') {
-        /* #/proyectos es la lista; #/proyectos/<slug> un proyecto */
-        ponerSeccion('proyectos');
-        if (r.a) { if (!(m === 'proyecto' && App.Proyectos.abierto() === r.a) || traer === true) App.Proyectos.ver(r.a); }
-        else if (m !== 'proyectos' || traer === true) App.Proyectos.abrir();
       }
     } finally { aplicando = false; }
     marcarDetalle();
@@ -466,7 +466,6 @@ App.Nav = (function () {
     if (seccion === 'oficina' || silencioso) { marcarDetalle(); return; }
     if (!aplicando && history.state && history.state.volver) { history.back(); return; }
     if (seccion === 'trabajo') { App.Trabajo.abrir(); return; }   // cerrar una corrida o el editor vuelve a Trabajo
-    if (seccion === 'proyectos') { if (!aplicando) empujar('#/proyectos', true); App.Proyectos.abrir(); return; }
     /* cerrar una entrega o el historial vuelve a la Bandeja (no tiene columna de lista a la que volver) */
     if (seccion === 'bandeja') { if (!aplicando) empujar('#/bandeja/hoy', true); App.Parte.abrir(); return; }
     vacio();
@@ -511,7 +510,7 @@ App.Nav = (function () {
     if (seccion === 'bandeja') pintarBandeja(col);
     else if (seccion === 'equipo') pintarEquipo(col);
     else if (seccion === 'archivos') pintarArchivos(col);
-    else if (seccion === 'trabajo' || seccion === 'proyectos') pintarTrabajo(col);
+    else if (seccion === 'trabajo') pintarTrabajo(col);
     else App.vaciar(col);
   }
   /* La cabecera de una lista (Equipo, Archivos): la misma pieza que la de un panel (App.cabPanel), con el nombre de la
@@ -1083,7 +1082,7 @@ App.Nav = (function () {
     /* el nombre de la lista a la que vuelve «‹» en el celular, o null si la sección no tiene lista (Trabajo; la Bandeja
        del modo celular, que es Hoy) */
     listaPadre: function () {
-      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'proyectos' || seccion === 'bandeja') return null;
+      if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,

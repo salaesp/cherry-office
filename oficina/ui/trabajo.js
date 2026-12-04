@@ -1,13 +1,19 @@
-/* Trabajo (bocetos/trabajo-agenda-lista.html): una sola vista con las tareas programadas y los flujos, sin el paso intermedio
-   de elegir «Tareas» o «Flujos». Panel derecho en modo «trabajo», con dos vistas que se cambian arriba:
+/* Trabajo (bocetos/trabajo-agenda-lista.html): una sola vista con los proyectos, las tareas programadas y los flujos, sin el
+   paso intermedio de elegir «Tareas» o «Flujos». Panel derecho en modo «trabajo».
+   Arriba de todo, la franja de Proyectos: una tarjeta por proyecto activo (los trabados primero, en naranja) con su
+   próximo hito y una barrita de cuántos hitos van cumplidos; tocarla abre el proyecto y «Ver todos» la lista entera
+   (proyectos.js, #/trabajo/proyectos). Debajo, dos vistas que se cambian con la barra (que queda pegada arriba al bajar):
    - Agenda: lo que pasa cada día, hora por hora (las tareas a su hora y las corridas de flujos en marcha en «ahora»). Las
      horas libres seguidas van juntas en un renglón («08:00 a 13:00 · libre», «Resto del día · libre») que se toca para crear
      una tarea a esa hora. En la compu ancha, al costado van tus tareas y tus flujos.
    - Todo: dos secciones que se pliegan, Tareas y Flujos, cada una con su «+»; bajo cada flujo, sus corridas abiertas.
-   Arriba de las dos, «Te esperan»: tareas con error o esperando tu permiso y corridas que esperan algo tuyo.
+   Arriba de las dos, «Te esperan»: tareas con error o esperando tu permiso, corridas que esperan algo tuyo y hitos de
+   proyectos vencidos. Los hitos con fecha van también en la agenda, arriba de las horas del día en que vencen, con un
+   círculo para marcarlos cumplidos ahí mismo.
    Todo es la fila de siempre (App.fila en una caja): cada tarea lleva la cara de quien la hace y cada flujo su ícono azul;
    las corridas van debajo de su flujo en la fila compacta, con su estado como insignia. En la agenda, los mismos bloques.
-   El «+ Nuevo» de la cabecera pregunta qué crear. Los datos: GET /api/tareas, /api/flujos/corridas y /api/flujos. */
+   El «+ Nuevo» de la cabecera pregunta qué crear (tarea, flujo o proyecto). Los datos: GET /api/tareas,
+   /api/flujos/corridas, /api/flujos y /api/proyectos. */
 window.App = window.App || {};
 App.Trabajo = (function () {
   'use strict';
@@ -19,7 +25,7 @@ App.Trabajo = (function () {
   try { plegado = JSON.parse(leerLS(LS_PLEGADO) || '{}') || {}; } catch (e) { plegado = {}; }
   var dia = 0;              // días desde hoy que muestra la agenda (0 = hoy)
   var DIAS_AGENDA = 7;
-  var datos = null;         // {tareas, corridas, flujos} de la última carga
+  var datos = null;         // {tareas, corridas, flujos, proyectos} de la última carga (proyectos: null si no se pudo)
   var pedido = 0, sondeo = null, firmaCorridas = '';
   var verHechas = false;
 
@@ -59,13 +65,14 @@ App.Trabajo = (function () {
     Promise.all([
       api().get('/api/tareas').then(function (r) { return r.tareas || []; }),
       api().get('/api/flujos/corridas', { estado: 'abiertas', limite: 100 }).then(function (r) { return r.corridas || []; }).catch(function () { return []; }),
-      api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; })
+      api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; }),
+      api().get('/api/proyectos').then(function (r) { return r.proyectos || []; }).catch(function () { return null; })
     ]).then(function (rs) {
       if (n !== pedido || !abiertoPanel()) return;
       /* el refresco solo no rearma la pantalla si nada cambió (la línea de «ahora» de la agenda se corre cada 5 min) */
       var js = JSON.stringify(rs), igual = !conGiro && datos && js === ultimoJs && Date.now() - ultimoPintado < 5 * 60000;
       ultimoJs = js;
-      datos = { tareas: rs[0], corridas: rs[1], flujos: rs[2] };
+      datos = { tareas: rs[0], corridas: rs[1], flujos: rs[2], proyectos: rs[3] };
       firmaCorridas = firma(rs[1]);
       if (App.Tareas) App.Tareas.insignia(rs[0]);
       if (!igual) { ultimoPintado = Date.now(); pintar(); }
@@ -97,14 +104,87 @@ App.Trabajo = (function () {
   function teEsperan() {
     var ts = datos.tareas.filter(function (t) { var g = grupoT(t); return g === 'permiso' || g === 'error'; });
     var cs = datos.corridas.filter(function (c) { return TOCA[c.estado]; });
-    return { tareas: ts, corridas: cs };
+    return { tareas: ts, corridas: cs, hitos: hitosVencidos() };
+  }
+
+  /* ---------------- proyectos: la franja y los hitos ---------------- */
+  function proyectosActivos() {
+    var ps = (datos.proyectos || []).filter(function (p) { return p.estado !== 'terminado' && p.estado !== 'descartado'; });
+    /* los trabados primero y los pausados al final; en el medio, el que tiene el próximo hito más cerca (los que no
+       tienen fecha, después, como vienen: lo que se movió hace menos, antes) */
+    function peso(p) { return p.trabado ? 0 : p.estado === 'pausado' ? 2 : 1; }
+    function fecha(p) { return (p.proximoHito && p.proximoHito.fecha) || '9999'; }
+    return ps.map(function (p, i) { return { p: p, i: i }; })
+      .sort(function (a, b) { return peso(a.p) - peso(b.p) || fecha(a.p).localeCompare(fecha(b.p)) || a.i - b.i; }).map(function (x) { return x.p; });
+  }
+  /* los hitos con fecha de los proyectos que están en marcha (uno pausado está quieto a propósito) */
+  function hitosDe(cond) {
+    var xs = [];
+    (datos.proyectos || []).forEach(function (p) {
+      if (p.estado !== 'abierto' && p.estado !== 'esperando') return;
+      (p.hitosConFecha || []).forEach(function (x) { if (cond(x.fecha)) xs.push({ p: p, x: x }); });
+    });
+    return xs.sort(function (a, b) { return a.x.fecha.localeCompare(b.x.fecha); });
+  }
+  function hitosVencidos() { var hoy = ymd(new Date()); return hitosDe(function (f) { return f < hoy; }); }
+  function abrirProyecto(slug) { App.Proyectos.desdeTrabajo(slug); }
+  function fechaCorta(f) { return App.Proyectos && App.Proyectos.fechaCorta ? App.Proyectos.fechaCorta(f) : f; }
+
+  /* la franja: una tarjeta por proyecto activo. Sin proyectos, una sola línea para empezar uno */
+  function franja() {
+    if (!datos.proyectos || !App.Proyectos) return null;   // no se pudieron traer: no se muestra
+    var ps = proyectosActivos();
+    var todos = h('button.btn.chico.fantasma.trab-proy-todos', { type: 'button', onclick: function () { App.Nav.ir('#/trabajo/proyectos'); } }, 'Ver todos');
+    if (!ps.length) {
+      return App.seccion('Proyectos', h('button.trab-proy-vacio', { type: 'button', onclick: function () { App.Proyectos.editar(null); } },
+        App.icono('mas'), h('span', 'Empezar un proyecto'), h('span.trab-proy-vacio-txt', 'algo de semanas o meses que la oficina sigue')),
+        { accion: datos.proyectos.length ? todos : null });
+    }
+    var hoy = ymd(new Date());
+    function mayus(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+    var tarjetas = ps.map(function (p) {
+      var prox = p.proximoHito, total = p.hitos ? p.hitos.total : 0;
+      /* una línea corta: lo vencido, o la fecha del próximo hito primero (lo que se corta al final es el texto) */
+      var vencido = (p.hitosConFecha || []).filter(function (x) { return x.fecha < hoy; })[0];
+      var sub = p.trabado ? (vencido ? 'Venció: ' + vencido.texto : mayus(p.motivo))
+        : prox ? (prox.fecha ? mayus(fechaCorta(prox.fecha)) + ' · ' : '') + prox.texto
+        : (App.Proyectos.ESTADOS[p.estado] || p.estado);
+      return h('button.trab-proy' + (p.trabado ? '.trabado' : '') + (p.estado === 'pausado' ? '.pausado' : ''), { type: 'button',
+        title: p.titulo + (p.objetivo ? ' · ' + p.objetivo : '') + (p.trabado ? ' · trabado: ' + p.motivo : ''), onclick: function () { abrirProyecto(p.slug); } },
+        h('span.trab-proy-tit', p.trabado ? h('span.trab-proy-pto') : null, h('span.trab-proy-nom', p.titulo)),
+        h('span.trab-proy-sub', p.estado === 'pausado' && !p.trabado ? 'En pausa' : sub),
+        total ? h('span.trab-proy-avance', { title: p.hitos.hechos + ' de ' + total + ' hitos cumplidos' }, h('b', { style: 'width:' + Math.round(100 * p.hitos.hechos / total) + '%' })) : null);
+    });
+    return App.seccion('Proyectos', h('div.trab-franja', tarjetas), { cuenta: String(ps.length), accion: todos });
+  }
+
+  /* el círculo de un hito: lo marca cumplido sin abrir el proyecto */
+  function marcarHito(p, x) {
+    var b = h('button.proy-check', { type: 'button', title: 'Marcar cumplido', 'aria-label': 'Marcar cumplido', onclick: function (ev) {
+      ev.stopPropagation();
+      b.disabled = true;
+      api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }).then(function () {
+        App.aviso('Cumplido: «' + x.texto + '».');
+        recargar();
+      }).catch(function (e) { b.disabled = false; App.aviso(e.message || 'No pude marcarlo.', true); });
+    } });
+    return b;
+  }
+  /* un hito en la agenda (vence ese día) o en «Te esperan» (vencido) */
+  function filaHito(it, vencido, relleno) {
+    var p = it.p, x = it.x, abrir = function () { abrirProyecto(p.slug); };
+    return App.fila({ marca: 'bandera', tono: vencido ? 'aviso' : 'ok', titulo: x.texto, clase: 'trab-hito' + (vencido ? '.vencido' : ''),
+      sub: 'Hito de «' + p.titulo + '»' + (vencido ? ' · venció ' + fechaCorta(x.fecha) : ''),
+      title: p.titulo + ' · ' + x.texto, alTocar: abrir, flecha: false,
+      principal: vencido ? h('button.btn.chico' + (relleno ? '.primario' : ''), { type: 'button', onclick: function (ev) { ev.stopPropagation(); abrir(); } }, 'Ver') : marcarHito(p, x),
+      mas: vencido ? [{ texto: 'Marcar cumplido', icono: 'ok', accion: function () { marcarHito(p, x).click(); } }] : null });
   }
 
   /* ---------------- cabecera y barra ---------------- */
   /* «Trabajo» y el «+ Nuevo» (en el celular, el título grande con un «+» redondo arriba a la derecha) */
   /* `sinNuevo`: con todo vacío el «+ Nuevo» no va arriba (los dos botones del vacío ya dicen qué se puede crear) */
   function cabecera(sinNuevo) {
-    var nuevo = sinNuevo ? null : h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea o un flujo', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
+    var nuevo = sinNuevo ? null : h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea, un flujo o un proyecto', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
     return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', acciones: nuevo ? [nuevo] : null, clase: 'trab-cab' });
   }
@@ -127,6 +207,7 @@ App.Trabajo = (function () {
     var items = [
       { texto: 'Nueva tarea', icono: 'reloj', nota: 'Un agente hace algo solo, una vez o cada tanto', accion: function () { nuevaTarea(); } },
       { texto: 'Nuevo flujo', icono: 'flujo', nota: 'Pasos que van de un agente a otro', accion: nuevoFlujo },
+      { texto: 'Nuevo proyecto', icono: 'bandera', nota: 'Algo de semanas o meses que la oficina sigue', accion: function () { App.Proyectos.editar(null); } },
       '-',
       { texto: 'Correr un flujo…', icono: 'enviar', accion: function () { App.Flujos.nueva(); } }
     ];
@@ -143,8 +224,11 @@ App.Trabajo = (function () {
     var der = App.dom.derecho;
     var viejo = der.querySelector('.der-cuerpo'), scroll = viejo ? viejo.scrollTop : 0;
     var cuerpo = h('div.cuerpo-panel.trab-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
-    var vacioTodo = !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length;
+    /* sin tareas, flujos ni corridas, pero con hitos con fecha: la agenda igual tiene algo que mostrar */
+    var vacioTodo = !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length && !hitosDe(function () { return true; }).length;
     App.add(App.vaciar(der), cabecera(vacioTodo), scroller);
+    var fr = franja();
+    if (fr) App.add(cuerpo, fr);
     App.add(cuerpo, barra());
     if (vacioTodo) {
       App.add(cuerpo, App.vacio('reloj', 'Todavía no hay trabajo programado',
@@ -154,7 +238,7 @@ App.Trabajo = (function () {
       return;
     }
     var tn = teEsperan();
-    if (tn.tareas.length || tn.corridas.length) App.add(cuerpo, seccionTeEsperan(tn));
+    if (tn.tareas.length || tn.corridas.length || tn.hitos.length) App.add(cuerpo, seccionTeEsperan(tn));
     if (vista === 'agenda') {
       App.add(cuerpo, h('div.trab-dos', h('div.trab-principal', agenda()), h('aside.trab-lado', listaTareas(true), listaFlujos(true))));
     } else {
@@ -165,9 +249,10 @@ App.Trabajo = (function () {
 
   /* --- Te esperan: una caja con una fila por cosa; el botón dice qué hay que hacer --- */
   function seccionTeEsperan(tn) {
-    var n = tn.corridas.length + tn.tareas.length, relleno = n === 1;   // relleno solo si es una: uno solo relleno a la vista
+    var n = tn.corridas.length + tn.tareas.length + tn.hitos.length, relleno = n === 1;   // relleno solo si es una: uno solo relleno a la vista
     var filas = tn.corridas.map(function (c) { return filaCorridaToca(c, relleno); })
-      .concat(tn.tareas.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar, { espera: true, relleno: relleno }); }));
+      .concat(tn.tareas.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar, { espera: true, relleno: relleno }); }))
+      .concat(tn.hitos.map(function (it) { return filaHito(it, true, relleno); }));
     return App.seccion('Te esperan', App.caja(filas), { cuenta: String(n) });
   }
   function filaCorridaToca(c, relleno) {
@@ -321,12 +406,14 @@ App.Trabajo = (function () {
     return items.sort(function (a, b) { return a.min - b.min; });
   }
 
+  function hitosDelDia(fecha) { var clave = ymd(fecha); return hitosDe(function (f) { return f === clave; }); }
+
   function agenda() {
     var caja = h('div.trab-agenda' + (App.formatoHora() === '12' ? '.h12' : ''));
     /* los 7 días, con un puntito si ese día tiene algo */
     var dias = h('div.trab-dias', { role: 'tablist', 'aria-label': 'Día' });
     for (var i = 0; i < DIAS_AGENDA; i++) (function (n) {
-      var f = fechaDia(n), hay = delDia(f).length || (n === 0 && datos.corridas.length);
+      var f = fechaDia(n), hay = delDia(f).length || hitosDelDia(f).length || (n === 0 && datos.corridas.length);
       dias.appendChild(h('button.trab-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
         title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
         h('span.trab-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
@@ -335,6 +422,9 @@ App.Trabajo = (function () {
     caja.appendChild(dias);
 
     var fecha = fechaDia(dia), hoy = dia === 0, items = delDia(fecha);
+    /* los hitos que vencen ese día, arriba de las horas */
+    var hs = hitosDelDia(fecha);
+    if (hs.length) caja.appendChild(h('div.trab-hitos', App.caja(hs.map(function (it) { return filaHito(it, false); }))));
     var ahora = new Date(), ahoraMin = ahora.getHours() * 60 + ahora.getMinutes(), horaAhora = ahora.getHours();
     /* las horas con algo (y la de ahora) van una por una; las vacías seguidas se juntan en un renglón «libre».
        El día arranca a las 8 (o antes, si hay algo antes) y lo que queda después de lo último es «Resto del día». */

@@ -1,8 +1,8 @@
-/* Proyectos (docs/plan-proyectos.md): cosas de semanas o meses que la oficina sigue. Sección propia del dock (en el celular,
-   en «Más»): no va en Trabajo, que responde «qué se hace y cuándo»; un proyecto no se ejecuta, responde «hacia dónde va
-   esto y cómo viene».
-   - La lista (modo «proyectos»): arriba los trabados, después los que están en curso y los pausados; los terminados y
-     descartados, con «Ver terminados». Cada fila: el título y UNA línea (estado · próximo hito, o por qué está trabado).
+/* Proyectos (docs/plan-proyectos.md): cosas de semanas o meses que la oficina sigue. Viven dentro de Trabajo: arriba de
+   su vista va una franja con los activos (trabajo.js) y los hitos aparecen en la agenda el día que vencen. Desde ahí:
+   - La lista entera (modo «proyectos», #/trabajo/proyectos, «Ver todos»): arriba los trabados, después los que están en
+     curso y los pausados; plegados al pie, los terminados y los asuntos que siguen los agentes. Cada fila: el título y
+     UNA línea (estado · próximo hito, o por qué está trabado).
    - La página de un proyecto (modo «proyecto»): el objetivo arriba, los hitos, y la bitácora y lo vinculado plegados; el
      resto en «⋯». Menos cosas a la vez: la app ya se ve cargada.
    Los datos: GET /api/proyectos y /api/proyectos/<slug> (backend/src/proyectos.ts). */
@@ -14,11 +14,11 @@ App.Proyectos = (function () {
   var datos = null;          // {proyectos, total} de la última carga
   var abierto = null;        // slug del proyecto que se ve
   var actual = null;         // el proyecto que se ve (completo)
-  var verCerrados = false;
-  var vista = 'proyectos';   // la lista muestra los proyectos o los asuntos que siguen los agentes
   var asuntos = null;        // GET /api/seguimiento: lo que los agentes tienen en seguimiento
   var pedido = 0;
-  var plegado = { bitacora: true, vinculos: true };
+  var plegado = { bitacora: true, vinculos: true, cerrados: true, asuntos: true };
+  var desdeTrabajo = false;  // el proyecto se abrió desde la franja de Trabajo: «‹» vuelve ahí y no a la lista
+  var desdeSlug = null;      // el que se pidió desde la franja y todavía no se abrió
   /* lo que suman otras etapas: acciones de la cabecera de la lista y del proyecto (buscar, revisión…) */
   var extras = { lista: [], vacio: [], proyecto: [], cuerpo: [], arriba: [] };
 
@@ -57,7 +57,7 @@ App.Proyectos = (function () {
   function abrir() {
     var m = App.modoDerecho && App.modoDerecho();
     if (m === 'agente' && App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
-    abierto = null; actual = null;
+    abierto = null; actual = null; desdeTrabajo = false;
     App.abrirDerecho('proyectos');
     cargar(!datos);
   }
@@ -80,7 +80,7 @@ App.Proyectos = (function () {
     var nuevo = sinNuevo ? null : h('button.btn.primario.chico.proy-nuevo', { title: 'Nuevo proyecto', 'aria-label': 'Nuevo proyecto', onclick: function () { editar(null); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
     var mas = extras.lista.length ? function () { return extras.lista.map(function (f) { return f(); }).filter(Boolean); } : null;
-    return App.cabPanel({ icono: 'bandera', titulo: 'Proyectos', acciones: nuevo ? [nuevo] : null, mas: mas, clase: 'proy-cab' });
+    return App.cabPanel({ icono: 'bandera', titulo: 'Proyectos', volver: volverTrabajo(), acciones: nuevo ? [nuevo] : null, mas: mas, clase: 'proy-cab' });
   }
   function pintar() {
     if (!enLista() || !datos) return;
@@ -88,17 +88,7 @@ App.Proyectos = (function () {
     var viejo = der.querySelector('.der-cuerpo'), scroll = viejo ? viejo.scrollTop : 0;
     var cuerpo = h('div.cuerpo-panel.proy-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
     var ps = datos.proyectos || [];
-    var hayAsuntos = asuntos && asuntos.length;
-    if (!hayAsuntos) vista = 'proyectos';
-    App.add(App.vaciar(der), cabecera(!ps.length || vista === 'asuntos'), scroller);
-    if (hayAsuntos) {
-      var trabados0 = asuntos.filter(function (t) { return t.trabado; }).length;
-      App.add(cuerpo, h('div.proy-vista', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver', valor: vista, ancho: true,
-        opciones: [{ valor: 'proyectos', titulo: 'Proyectos' },
-          { valor: 'asuntos', titulo: 'Asuntos (' + asuntos.length + ')', sub: trabados0 ? trabados0 + ' sin movimiento' : 'Lo que siguen los agentes' }],
-        alCambiar: function (v) { vista = v; pintar(); } })));
-    }
-    if (vista === 'asuntos') { pintarAsuntos(cuerpo); scroller.scrollTop = scroll; return; }
+    App.add(App.vaciar(der), cabecera(!ps.length), scroller);
     extras.arriba.forEach(function (f) { var n = f(); if (n) App.add(cuerpo, n); });
     if (!ps.length) {
       var botones = extras.vacio.map(function (f) { return f(); }).filter(Boolean);
@@ -106,6 +96,7 @@ App.Proyectos = (function () {
       App.add(cuerpo, App.vacio('bandera', 'Todavía no hay proyectos',
         'Un proyecto es algo de semanas o meses (lanzar algo, llevar una cuenta, un trámite largo): junta las tareas, los flujos, las entregas y las charlas que tienen que ver, y va contando cómo viene.',
         botones));
+      if (asuntos && asuntos.length) App.add(cuerpo, seccionAsuntos());
       return;
     }
     var activos = ps.filter(function (p) { return p.estado !== 'terminado' && p.estado !== 'descartado'; });
@@ -117,26 +108,24 @@ App.Proyectos = (function () {
     if (enCurso.length) App.add(cuerpo, App.seccion('En curso', App.caja(enCurso.map(fila)), { cuenta: String(enCurso.length) }));
     if (pausados.length) App.add(cuerpo, App.seccion('En pausa', App.caja(pausados.map(fila)), { cuenta: String(pausados.length) }));
     if (!activos.length) App.add(cuerpo, h('p.ayuda', 'No hay proyectos en curso.'));
-    if (cerrados.length) {
-      var btn = h('button.btn.chico.fantasma.proy-cerrados', { type: 'button', onclick: function () { verCerrados = !verCerrados; pintar(); } },
-        verCerrados ? 'Ocultar terminados' : 'Ver terminados (' + cerrados.length + ')');
-      App.add(cuerpo, btn);
-      if (verCerrados) App.add(cuerpo, App.seccion('Terminados', App.caja(cerrados.map(fila)), { cuenta: String(cerrados.length) }));
-    }
+    /* al pie y plegados: los terminados y los asuntos de los agentes */
+    if (cerrados.length) App.add(cuerpo, plegable('cerrados', 'Terminados', cerrados.length, App.caja(cerrados.map(fila))));
+    if (asuntos && asuntos.length) App.add(cuerpo, seccionAsuntos());
     scroller.scrollTop = scroll;
   }
-  /* los asuntos de todos los agentes juntos: lo que quedó sin movimiento arriba. Los de la secretaría son privados:
-     se ven acá (son tuyos) pero no van al parte ni los lee el coordinador */
-  function pintarAsuntos(cuerpo) {
+  /* los asuntos de todos los agentes juntos, plegados al pie de la lista: lo que quedó sin movimiento arriba. Los de la
+     secretaría son privados: se ven acá (son tuyos) pero no van al parte ni los lee el coordinador */
+  function seccionAsuntos() {
     var trabados = asuntos.filter(function (t) { return t.trabado; });
     var resto = asuntos.filter(function (t) { return !t.trabado; });
     function filaA(t) {
       var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
       return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, alCambiar: function () { cargar(false); } });
     }
-    App.add(cuerpo, h('p.ayuda', 'Lo que cada agente tiene en seguimiento.'));
-    if (trabados.length) App.add(cuerpo, App.seccion('Sin movimiento', App.caja(trabados.map(filaA)), { cuenta: String(trabados.length) }));
-    if (resto.length) App.add(cuerpo, App.seccion('En curso', App.caja(resto.map(filaA)), { cuenta: String(resto.length) }));
+    var hijos = [h('p.ayuda', 'Lo que cada agente tiene en seguimiento.' + (trabados.length ? ' Arriba, lo que quedó sin movimiento.' : ''))];
+    if (trabados.length) hijos.push(App.caja(trabados.map(filaA)));
+    if (resto.length) hijos.push(App.caja(resto.map(filaA)));
+    return plegable('asuntos', 'Asuntos de los agentes', asuntos.length, hijos);
   }
   function fila(p) {
     return App.fila({ marca: 'bandera', tono: p.trabado ? 'aviso' : p.estado === 'terminado' ? 'ok' : null, titulo: p.titulo, sub: bajada(p),
@@ -147,6 +136,8 @@ App.Proyectos = (function () {
   function ver(slug, sinGiro) {
     var m = App.modoDerecho && App.modoDerecho();
     if (m === 'agente' && App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
+    if (slug !== abierto || !enProyecto()) desdeTrabajo = desdeSlug === slug;
+    desdeSlug = null;
     abierto = slug;
     var n = ++pedido, der = App.dom.derecho;
     App.abrirDerecho('proyecto');
@@ -162,7 +153,8 @@ App.Proyectos = (function () {
       App.add(App.vaciar(der), App.cabPanel({ icono: 'bandera', titulo: 'Proyecto', volver: volverLista() }), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
   }
-  function volverLista() { return { texto: 'Proyectos', accion: function () { App.Nav.ir('#/proyectos'); } }; }
+  function volverTrabajo() { return { texto: 'Trabajo', accion: function () { App.Nav.ir('#/trabajo'); } }; }
+  function volverLista() { return desdeTrabajo ? volverTrabajo() : { texto: 'Proyectos', accion: function () { App.Nav.ir('#/trabajo/proyectos'); } }; }
   function poner(r) { if (r && r.proyecto) { actual = r.proyecto; datos = null; etiquetas = {}; pintarProyecto(); } }
   function fallo(e) { App.aviso(e.message || 'No pude guardar.', true); }
 
@@ -188,7 +180,7 @@ App.Proyectos = (function () {
     items.push({ texto: 'Borrar proyecto', icono: 'papelera', peligro: true, accion: function () {
       App.confirmar('¿Borrar «' + p.titulo + '»?', 'Se borra el proyecto con su bitácora. Las tareas, flujos y charlas vinculadas no se tocan. No se puede deshacer.', 'Borrar', true).then(function (si) {
         if (!si) return;
-        api().del('/api/proyectos/' + encodeURIComponent(slug)).then(function () { datos = null; App.Nav.ir('#/proyectos'); }).catch(fallo);
+        api().del('/api/proyectos/' + encodeURIComponent(slug)).then(function () { datos = null; App.Nav.ir('#/trabajo/proyectos'); }).catch(fallo);
       });
     } });
     return items;
@@ -432,7 +424,7 @@ App.Proyectos = (function () {
       var pedidoGuardar = p ? api().patch('/api/proyectos/' + encodeURIComponent(p.slug), cuerpo) : api().post('/api/proyectos', cuerpo);
       pedidoGuardar.then(function (r) {
         hj.cerrar(); datos = null;
-        if (p) poner(r); else App.Nav.ir('#/proyectos/' + encodeURIComponent(r.proyecto.slug));
+        if (p) poner(r); else App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(r.proyecto.slug));
         if (pre.alCrear) pre.alCrear(r.proyecto);
       }).catch(function (e) { ok.disabled = false; fallo(e); });
     }
@@ -520,9 +512,11 @@ App.Proyectos = (function () {
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, verAsuntos: function () { vista = 'asuntos'; if (!enLista()) App.Nav.ir('#/proyectos'); else if (datos) cargar(false); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
+    abrir: abrir, verAsuntos: function () { plegado.asuntos = false; if (!enLista()) App.Nav.ir('#/trabajo/proyectos'); else if (datos) pintar(); },
+    /* desde la franja de Trabajo: abre el proyecto y su «‹» vuelve a Trabajo */
+    desdeTrabajo: function (slug) { desdeSlug = slug; App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(slug)); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
-    ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
+    ruta: function () { return enProyecto() && abierto ? '#/trabajo/proyectos/' + encodeURIComponent(abierto) : '#/trabajo/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },
     /* para que otros módulos sumen acciones: 'lista' (⋯ de la lista), 'vacio' (botón del vacío), 'arriba' (un aviso
        arriba de la lista), 'proyecto' (⋯ del proyecto, recibe el proyecto) y 'cuerpo' (la acción principal del proyecto) */

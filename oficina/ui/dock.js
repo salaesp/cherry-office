@@ -39,9 +39,8 @@ App.Dock = (function () {
       if (b && !b.classList.contains('oculto') && b.textContent) {
         return b.classList.contains('aviso') ? [b.title || plural(+b.textContent, 'cosa te espera', 'cosas te esperan')] : ['Hay tareas corriendo'];
       }
-      return 'Tareas programadas y flujos';
+      return 'Proyectos, tareas y flujos';
     },
-    proyectos: function () { return 'Lo que la oficina sigue a largo plazo'; },
     secretaria: function () { return 'Secretaría · tocá para abrir la charla, mantené para grabar'; },
     uso: function (el) { return (el.getAttribute('data-titulo') || '').replace(/^Uso de Claude:?\s*/, '') || 'Cuánto usaste del plan'; },
     buscar: function () { return 'Personas, charlas, archivos y acciones'; },

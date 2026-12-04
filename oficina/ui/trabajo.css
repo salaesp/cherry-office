@@ -14,6 +14,38 @@
 /* barra: Agenda | Todo (el control partido), pegada arriba al bajar */
 .trab-barra { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2; margin: -8px 0 -8px; padding: 8px 0; background: var(--panel); }
 
+/* la franja de Proyectos, arriba de todo: una tarjeta por proyecto que se desliza de costado. Al bajar se va con el
+   resto y la barra Agenda | Todo queda pegada arriba */
+.trab-cuerpo > .seccion-ui:first-child { margin-top: 0; }
+.trab-franja { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -2px; padding: 2px 2px 4px; }
+.trab-franja::-webkit-scrollbar { display: none; }
+.trab-proy { flex: 0 0 176px; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 12px 11px;
+  border: 0; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: background var(--t-rapida); }
+.trab-proy:hover { background: var(--hover-fila); }
+.trab-proy:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.trab-proy-tit { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+.trab-proy-nom { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trab-proy-pto { width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); flex: none; }
+.trab-proy-sub { font-size: var(--letra-bajada); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trab-proy-avance { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--relleno); overflow: hidden; }
+.trab-proy-avance > b { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
+.trab-proy.trabado { background: var(--aviso-suave); box-shadow: none; }
+.trab-proy.trabado:hover { background: color-mix(in srgb, var(--aviso-suave) 85%, var(--aviso)); }
+.trab-proy.trabado .trab-proy-sub { color: var(--aviso); }
+.trab-proy.trabado .trab-proy-avance > b { background: var(--aviso); }
+.trab-proy.pausado { opacity: .7; }
+.trab-proy-vacio { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px dashed var(--linea-fuerte); border-radius: var(--r-caja);
+  background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.trab-proy-vacio:hover { background: var(--hover-fila); }
+.trab-proy-vacio svg { width: 15px; height: 15px; flex: none; color: var(--suave); }
+.trab-proy-vacio-txt { color: var(--tenue); font-size: var(--letra-bajada); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* los hitos que vencen ese día, arriba de las horas de la agenda (en verde); el vencido va en «Te esperan» */
+.trab-hitos { margin: 0 0 8px; }
+.fila.trab-hito:not(.vencido) { background: color-mix(in srgb, var(--ok-suave) 55%, transparent); }
+.fila.trab-hito:not(.vencido).tocable:hover { background: var(--ok-suave); }
+.fila.trab-hito .proy-check { margin: 0 2px 0 0; }
+
 /* las secciones que se pliegan tocando su título (Tareas, Flujos) */
 .trab-plegar { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .trab-plegar > svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform var(--t-rapida); }
@@ -89,6 +121,8 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
   .trab-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
   .trab-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
   .trab-hora-n { width: 36px; }
+  .trab-proy { flex-basis: 150px; }
+  .trab-proy-vacio-txt { display: none; }
 }
 /* en el celular no hay lista detrás de Trabajo: su × no lleva a ningún lado */
 .modo-movil .app[data-seccion="trabajo"] .derecho[data-modo="trabajo"] .cerrar-panel { display: none; }

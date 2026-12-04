@@ -245,8 +245,8 @@ App.Parte = (function () {
       : b.tipo === 'corrida' ? function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(+b.ref); }
       : b.tipo === 'entrega' ? function () { App.Entregables.abrir(+b.ref); }
       : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); }   // ref = id de la tarea
-      : b.tipo === 'proyecto' ? function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(b.ref)); }   // ref = slug
-      : b.tipo === 'proyectos' ? function () { App.Nav.ir('#/proyectos'); }
+      : b.tipo === 'proyecto' ? function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(b.ref)); }   // ref = slug
+      : b.tipo === 'proyectos' ? function () { App.Nav.ir('#/trabajo/proyectos'); }
       : b.tipo === 'asuntos' ? function () { App.Proyectos.verAsuntos(); } : null;
   }
 

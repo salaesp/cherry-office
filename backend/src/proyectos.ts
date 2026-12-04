@@ -106,6 +106,8 @@ export type InfoProyecto = {
   slug: string; titulo: string; estado: EstadoProyecto; objetivo: string; responsable: string; participan: string[]; revision: Revision
   actualizado: string; diasSinMovimiento: number; proximoHito: Hito | null; hitos: { hechos: number; total: number }
   vinculos: number; trabado: boolean; motivo: string
+  /** Los hitos sin hacer que tienen fecha, con su posición en la lista (para marcarlos desde la agenda de Trabajo). */
+  hitosConFecha: { i: number; fecha: string; texto: string }[]
 }
 
 // MARK: - formato
@@ -191,6 +193,7 @@ export function infoDe(p: Proyecto, hoy = new Date()): InfoProyecto {
     slug: p.slug, titulo: p.titulo, estado: p.estado, objetivo: p.objetivo, responsable: p.responsable, participan: p.participan, revision: p.revision,
     actualizado: p.actualizado, diasSinMovimiento: sin, proximoHito: prox, hitos: { hechos: p.hitos.filter((x) => x.hecho).length, total: p.hitos.length },
     vinculos: p.vinculos.length, trabado: motivos.length > 0, motivo: motivos.join(' y '),
+    hitosConFecha: p.hitos.flatMap((x, i) => (!x.hecho && x.fecha !== '' ? [{ i, fecha: x.fecha, texto: x.texto }] : [])),
   }
 }
 

@@ -172,7 +172,7 @@ App.ProyectosBuscar = (function () {
         if (r.creados && r.creados.length) dicho.push(r.creados.length === 1 ? 'creé 1 proyecto' : 'creé ' + r.creados.length + ' proyectos');
         if (r.sumados && r.sumados.length) dicho.push(r.sumados.length === 1 ? 'sumé a 1 que ya tenías' : 'sumé a ' + r.sumados.length + ' que ya tenías');
         if (dicho.length) App.aviso(dicho.join(' y ').replace(/^./, function (x) { return x.toUpperCase(); }) + '.');
-        if (App.Proyectos) { if (r.creados && r.creados.length === 1 && !(r.fallas && r.fallas.length)) App.Nav.ir('#/proyectos/' + encodeURIComponent(r.creados[0])); else App.Proyectos.recargar(); }
+        if (App.Proyectos) { if (r.creados && r.creados.length === 1 && !(r.fallas && r.fallas.length)) App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(r.creados[0])); else App.Proyectos.recargar(); }
       }).catch(function (e) { crear.disabled = false; App.aviso(e.message, true); });
     }
   }
