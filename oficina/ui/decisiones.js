@@ -3,6 +3,7 @@
    con lo que vos hacés de verdad. En cada decisión le podés enseñar cómo la querías: sin que te pregunte, o preguntándote
    (aprobar no le dice eso). El juez ve esos casos primero cuando llega uno parecido.
    API: GET /api/decisiones, GET /api/decisiones/resumen, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
+   POST /api/decisiones/:id/piso {liberar: bool},
    POST /api/decisiones/:id/revocar {revocada?, nota?}. */
 window.App = window.App || {};
 App.Decisiones = (function () {
@@ -14,8 +15,10 @@ App.Decisiones = (function () {
   var CRITERIO = { directo: 'Le enseñaste: sin preguntarte', preguntar: 'Le enseñaste: preguntarte' };
 
   function sub(d) {
-    var juez = d.clase === 'irreversible' ? 'Siempre te pregunta (sale al exterior o mueve plata)'
-      : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
+    var juez = d.clase === 'irreversible'
+      ? (d.motivoPiso === 'invitados' ? 'Siempre te pregunta (invita o le avisa a otras personas)' : 'Siempre te pregunta (sale al exterior o mueve plata)')
+      : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.reclasificada ? 'El juez no la vio (antes la decidía el piso)'
+      : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
     return juez + ' · ' + (d.criterio ? CRITERIO[d.criterio] : VOS[d.resultado]) + (d.revocada ? ' · revocada' : '');
   }
 
@@ -50,14 +53,35 @@ App.Decisiones = (function () {
       }).catch(function (e) { err.textContent = e.message || String(e); });
     }
 
-    /* lo irreversible lo decide el piso (siempre te lo propone): no hay nada que enseñarle */
+    /* «Esto no sale al exterior»: saca la herramienta del piso en esta oficina (desde ahí la juzga el juez); lo que invite o
+       avise a otras personas lo sigue frenando el piso. `liberar` false la vuelve a poner. */
+    function piso(d, liberar) {
+      var corto = String(d.herramienta || '').split('__').pop();
+      var ir = function () {
+        return App.api.post('/api/decisiones/' + d.id + '/piso', { liberar: liberar }).then(function () {
+          App.guardado(liberar ? 'Listo: desde ahora lo juzga el juez.' : 'Listo: te lo vuelve a preguntar siempre.');
+          return cargar();
+        }).catch(function (e) { err.textContent = e.message || String(e); });
+      };
+      if (!liberar) return ir();
+      App.confirmar('¿Que el juez decida «' + corto + '»?',
+        'Hasta ahora te lo preguntaba siempre porque el nombre parece algo que sale al exterior o mueve plata. Desde ahora lo juzga el juez (y le podés enseñar). Si alguna vez invita o le avisa a otras personas, te lo sigue preguntando siempre.',
+        'Que lo juzgue el juez').then(function (si) { if (si) ir(); });
+    }
+
+    /* lo que el piso frena por invitar o avisar a otros no se puede liberar ni enseñar; lo que frena por el nombre de la
+       herramienta, sí se puede liberar */
     function menu(d) {
       var m = [];
+      if (d.clase === 'irreversible' && d.motivoPiso === 'herramienta') {
+        m.push({ texto: 'Esto no sale al exterior', nota: 'que lo juzgue el juez', accion: function () { piso(d, true); } });
+      }
       if (d.clase !== 'irreversible') {
         var op = function (c, texto) { return { texto: texto, nota: d.criterio === c ? 'Elegido' : '', accion: function () { if (d.criterio !== c) ensenar(d, c); } }; };
         m.push({ titulo: '¿Cómo lo querías?' }, op('directo', 'Sin que me pregunte'), op('preguntar', 'Que me pregunte'));
         if (d.criterio) m.push({ texto: 'Olvidar lo que le enseñé', accion: function () { ensenar(d, null); } });
       }
+      if (d.liberada && d.clase !== 'irreversible') m.push('-', { texto: 'Que me pregunte siempre con esta herramienta', accion: function () { piso(d, false); } });
       if (d.revocada) m.push('-', { texto: 'Quitar la revocación', icono: 'cerrar', accion: function () { revocar(d); } });
       return m.length ? m : null;
     }
@@ -75,7 +99,7 @@ App.Decisiones = (function () {
           : 'Todavía no hay suficientes decisiones resueltas para medirlo' })],
         'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
       if (!lista.length) App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
-      else App.add(cont, cabeza, A.lista('Últimas', lista.map(fila), 'En el ⋯ de cada una le enseñás si la querías sin que te pregunte. Lo que dice el escudo sale al exterior o mueve plata: eso siempre te lo pregunta.', { cuenta: String(lista.length) }));
+      else App.add(cont, cabeza, A.lista('Últimas', lista.map(fila), 'En el ⋯ de cada una le enseñás si la querías sin que te pregunte. El escudo es lo que siempre te pregunta; si no sale al exterior, desde su ⋯ se lo podés pasar al juez.', { cuenta: String(lista.length) }));
     }
     cargar();
   }

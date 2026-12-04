@@ -32,17 +32,61 @@ export type ResultadoDecision = 'pendiente' | 'aprobada' | 'descartada'
 export type Criterio = 'directo' | 'preguntar'
 
 /** Palabras (enteras) del nombre corto de la herramienta que marcan algo que sale al exterior, mueve plata o no se deshace. */
+// (no va «event»: un evento en tu calendario se borra y no le llega a nadie; si invita a otros, lo frenan los argumentos)
 const palabrasIrreversibles = new Set(['send', 'delete', 'trash', 'remove', 'forward', 'reply', 'respond', 'share', 'publish', 'post', 'invite',
-  'transfer', 'settle', 'settlement', 'pay', 'payment', 'balance', 'savings', 'spam', 'event', 'series', 'request', 'permission', 'permissions',
+  'transfer', 'settle', 'settlement', 'pay', 'payment', 'balance', 'savings', 'spam', 'series', 'request', 'permission', 'permissions',
   // pisan o borran datos que no quedan en otro lado, o son compras y movimientos de plata
   'clear', 'purge', 'overwrite', 'cancel', 'revoke', 'unsubscribe', 'buy', 'purchase', 'order', 'checkout', 'charge', 'refund', 'withdraw'])
 
-/** El piso duro: lo irreversible o que sale al exterior siempre se le propone a la persona, nunca lo decide el juez. Se
- *  compara por palabras enteras del nombre (snake_case o camelCase): `add_shared_expense` no es `share`. */
-export function clasificarAccion(herramienta: string): ClaseAccion {
-  const palabras = cortoHerramienta(herramienta).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter((x) => x !== '')
-  return palabras.some((x) => palabrasIrreversibles.has(x)) ? 'irreversible' : 'reversible'
+/** Claves de argumentos que suman a otras personas (invitados de un evento…) o les mandan un aviso. No van to/cc: los
+ *  borradores los llevan y no mandan nada; las herramientas que mandan ya tienen send/reply/forward en el nombre. */
+const clavesInvitados = new Set(['attendees', 'optionalattendees', 'requiredattendees', 'guests', 'invitees', 'invitados', 'participants', 'participantes'])
+const clavesAvisar = new Set(['sendupdates', 'sendnotifications', 'notify', 'notifyattendees', 'notifyguests', 'sendinvites', 'sendinvitations'])
+
+/** ¿Los argumentos invitan o le avisan a otras personas? Recorre el objeto (hasta unos niveles) buscando esas claves con un
+ *  valor que haga algo: una lista o texto no vacíos, o un aviso que no sea «none»/false. */
+export function avisaAOtros(detalle: unknown): boolean {
+  let d = detalle
+  if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return false } }
+  const lleno = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === 'string' ? v.trim() !== '' : esObjeto(v) ? Object.keys(v).length > 0 : false)
+  const avisa = (v: unknown) => v === true || (typeof v === 'string' && !['', 'none', 'false', 'no', 'never'].includes(v.trim().toLowerCase())) || (typeof v === 'number' && v !== 0)
+  const ver = (v: unknown, nivel: number): boolean => {
+    if (nivel > 6) return false
+    if (Array.isArray(v)) return v.some((x) => ver(x, nivel + 1))
+    if (!esObjeto(v)) return false
+    for (const [k, x] of Object.entries(v)) {
+      const c = k.toLowerCase().replace(/[^a-z]/g, '')
+      if (clavesInvitados.has(c) && lleno(x)) return true
+      if (clavesAvisar.has(c) && avisa(x)) return true
+      if (ver(x, nivel + 1)) return true
+    }
+    return false
+  }
+  return ver(d, 0)
 }
+
+/** Por qué una acción es irreversible: le llega a otras personas (por sus argumentos) o lo dice el nombre de la herramienta.
+ *  undefined = reversible. */
+export type MotivoPiso = 'invitados' | 'herramienta'
+
+/** El piso duro: lo irreversible o que sale al exterior siempre se le propone a la persona, nunca lo decide el juez.
+ *  - Si los argumentos invitan o avisan a otras personas: siempre irreversible (aunque la herramienta esté liberada).
+ *  - Si la persona liberó la herramienta en esta oficina («esto no sale al exterior»): reversible, la decide el juez.
+ *  - Si no, por palabras enteras del nombre (snake_case o camelCase): `add_shared_expense` no es `share`. */
+export function motivoPiso(herramienta: string, detalle?: unknown, liberadas?: Set<string>): MotivoPiso | undefined {
+  if (detalle !== undefined && avisaAOtros(detalle)) return 'invitados'
+  if (liberadas?.has(herramienta)) return undefined
+  const palabras = cortoHerramienta(herramienta).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter((x) => x !== '')
+  return palabras.some((x) => palabrasIrreversibles.has(x)) ? 'herramienta' : undefined
+}
+
+export function clasificarAccion(herramienta: string, detalle?: unknown, liberadas?: Set<string>): ClaseAccion {
+  return motivoPiso(herramienta, detalle, liberadas) ? 'irreversible' : 'reversible'
+}
+
+const razonPiso = (m: MotivoPiso) => m === 'invitados'
+  ? 'Piso: invita o le avisa a otras personas; siempre lo aprueba la persona.'
+  : 'Piso: sale al exterior, mueve plata o no se deshace; siempre lo aprueba la persona.'
 
 // MARK: - store
 
@@ -65,11 +109,13 @@ export type Decision = {
   revocada: boolean
   nota?: string
   criterio?: Criterio
+  /** La decidía el piso y una regla nueva (o liberar la herramienta) la pasó al juez: el juez no la vio en su momento. */
+  reclasificada: boolean
   creada: number
   actualizada: number
 }
 
-const columnas = 'id,oficina,agente,accion,herramienta,clase,resumen,detalle,origen,decidio,modo,veredicto,razon,resultado,revocada,nota,criterio,creada,actualizada'
+const columnas = 'id,oficina,agente,accion,herramienta,clase,resumen,detalle,origen,decidio,modo,veredicto,razon,resultado,revocada,nota,criterio,reclasificada,creada,actualizada'
 
 function deFila(f: Fila): Decision {
   const d: Decision = {
@@ -77,7 +123,7 @@ function deFila(f: Fila): Decision {
     clase: txt(f.clase) === 'irreversible' ? 'irreversible' : 'reversible', resumen: txt(f.resumen), detalle: txt(f.detalle),
     decidio: txt(f.decidio) === 'juez' ? 'juez' : 'piso', modo: 'observador',
     resultado: txt(f.resultado) === 'aprobada' ? 'aprobada' : txt(f.resultado) === 'descartada' ? 'descartada' : 'pendiente',
-    revocada: num(f.revocada) !== 0, creada: num(f.creada), actualizada: num(f.actualizada),
+    revocada: num(f.revocada) !== 0, reclasificada: num(f.reclasificada ?? 0) !== 0, creada: num(f.creada), actualizada: num(f.actualizada),
   }
   if (f.accion !== null && f.accion !== undefined) d.accion = num(f.accion)
   if (f.origen !== null && f.origen !== undefined && txt(f.origen) !== '') d.origen = txt(f.origen)
@@ -121,6 +167,9 @@ export class DecisionesStore {
     // el criterio llegó después: las bases viejas no lo tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('decisiones')").map((f) => txt(f.name))
     if (!cols.includes('criterio')) this.store.db.exec('ALTER TABLE decisiones ADD COLUMN criterio TEXT')
+    if (!cols.includes('reclasificada')) this.store.db.exec('ALTER TABLE decisiones ADD COLUMN reclasificada INTEGER NOT NULL DEFAULT 0')
+    // herramientas que la persona sacó del piso en una oficina («esto no sale al exterior»)
+    this.store.db.exec('CREATE TABLE IF NOT EXISTS decisiones_liberadas (oficina TEXT NOT NULL, herramienta TEXT NOT NULL, creada REAL NOT NULL, PRIMARY KEY(oficina, herramienta))')
     // «proponer» y «preguntar» eran lo mismo (los dos terminan en la tarjeta): ahora es solo «preguntar»
     this.store.db.run("UPDATE decisiones SET veredicto='preguntar' WHERE veredicto='proponer'")
     this.columnasListas = true
@@ -184,6 +233,55 @@ export class DecisionesStore {
     }
   }
 
+  /** Herramientas que la persona sacó del piso en esta oficina. */
+  liberadas(oficina: string): Set<string> {
+    try {
+      this.preparar()
+      return new Set(this.store.db.query('SELECT herramienta FROM decisiones_liberadas WHERE oficina=?', [oficina]).map((f) => txt(f.herramienta)))
+    } catch {
+      return new Set()
+    }
+  }
+
+  /** Saca (o vuelve a poner) una herramienta bajo el piso y reclasifica lo ya registrado de esa oficina. */
+  liberar(oficina: string, herramienta: string, liberar: boolean) {
+    try {
+      this.preparar()
+      if (liberar) this.store.db.run('INSERT OR IGNORE INTO decisiones_liberadas(oficina,herramienta,creada) VALUES(?,?,?)', [oficina, herramienta, Date.now() / 1000])
+      else this.store.db.run('DELETE FROM decisiones_liberadas WHERE oficina=? AND herramienta=?', [oficina, herramienta])
+    } catch {}
+    this.reclasificar(oficina)
+  }
+
+  /** Vuelve a clasificar lo registrado con las reglas de hoy (y las herramientas liberadas de cada oficina). Lo que pasa del
+   *  piso al juez queda sin veredicto y marcado como reclasificado (el juez no lo vio); lo que pasa al piso queda decidido
+   *  por el piso, y si tenía «directo» enseñado, se borra (lo irreversible siempre se pregunta). Devuelve cuántas cambiaron. */
+  reclasificar(oficina?: string): number {
+    let n = 0
+    try {
+      this.preparar()
+      const filas = (oficina === undefined
+        ? this.store.db.query(`SELECT ${columnas} FROM decisiones`)
+        : this.store.db.query(`SELECT ${columnas} FROM decisiones WHERE oficina=?`, [oficina])).map(deFila)
+      const libres = new Map<string, Set<string>>()
+      const ahora = Date.now() / 1000
+      for (const d of filas) {
+        if (!libres.has(d.oficina)) libres.set(d.oficina, this.liberadas(d.oficina))
+        const m = motivoPiso(d.herramienta, d.detalle, libres.get(d.oficina))
+        const clase: ClaseAccion = m ? 'irreversible' : 'reversible'
+        if (clase === d.clase) continue
+        n++
+        if (m) {
+          this.store.db.run(`UPDATE decisiones SET clase='irreversible', decidio='piso', veredicto='preguntar', razon=?, reclasificada=0,
+            criterio=CASE WHEN criterio='directo' THEN NULL ELSE criterio END, actualizada=? WHERE id=?`, [razonPiso(m), ahora, d.id])
+        } else {
+          this.store.db.run("UPDATE decisiones SET clase='reversible', decidio='juez', veredicto=NULL, razon=NULL, reclasificada=1, actualizada=? WHERE id=?", [ahora, d.id])
+        }
+      }
+    } catch {}
+    return n
+  }
+
   /** Lo que la persona le enseña al juez sobre esta acción (undefined lo borra). */
   ensenar(oficina: string, id: number, criterio: Criterio | undefined, nota?: string): Decision | undefined {
     try {
@@ -229,7 +327,7 @@ export class DecisionesStore {
 
 export const decisionesDe = (s: Servicios) => s.huecos.decisiones as DecisionesStore | undefined
 
-export function decisionJSON(d: Decision): Obj {
+export function decisionJSON(d: Decision, liberadas?: Set<string>): Obj {
   let detalle: unknown = {}
   try { const x = JSON.parse(d.detalle); if (esObjeto(x)) detalle = x } catch {}
   let origen: unknown = null
@@ -238,6 +336,9 @@ export function decisionJSON(d: Decision): Obj {
     id: d.id, agente: d.agente, accion: d.accion ?? null, herramienta: d.herramienta, clase: d.clase, resumen: d.resumen, detalle, origen,
     decidio: d.decidio, modo: d.modo, veredicto: d.veredicto ?? null, razon: d.razon ?? null, resultado: d.resultado,
     coincide: coincide(d) ?? null, revocada: d.revocada, nota: d.nota ?? null, criterio: d.criterio ?? null, creada: iso(d.creada), actualizada: iso(d.actualizada),
+    // por qué la decide el piso (invitados | herramienta), si la persona liberó la herramienta y si pasó del piso al juez
+    motivoPiso: d.clase === 'irreversible' ? motivoPiso(d.herramienta, d.detalle, liberadas) ?? 'herramienta' : null,
+    liberada: liberadas?.has(d.herramienta) ?? false, reclasificada: d.reclasificada,
   }
 }
 
@@ -302,9 +403,10 @@ export const Juez = {
     const store = decisionesDe(s)
     if (!store) return
     try {
-      const clase = clasificarAccion(p.herramienta)
-      if (clase === 'irreversible') {
-        store.registrar({ ...p, clase, decidio: 'piso', veredicto: 'preguntar', razon: 'Piso: sale al exterior, mueve plata o no se deshace; siempre lo aprueba la persona.' })
+      const m = motivoPiso(p.herramienta, p.detalle, store.liberadas(p.oficina))
+      const clase: ClaseAccion = m ? 'irreversible' : 'reversible'
+      if (m) {
+        store.registrar({ ...p, clase, decidio: 'piso', veredicto: 'preguntar', razon: razonPiso(m) })
         return
       }
       // reversible: lo decide el juez (en observador, solo opina); el veredicto llega después
@@ -342,6 +444,8 @@ export const Juez = {
 //   GET  /api/decisiones/resumen                                                       → {total, conVeredicto, ejecutar:{aprobadas,descartadas,pendientes}, ...}
 //   POST /api/decisiones/:id/revocar  {revocada?: bool (true), nota?}                  → {decision}
 //   POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null, nota?}        → {decision}
+//   POST /api/decisiones/:id/piso     {liberar: bool}                                  → {decision, liberada}: saca (o vuelve
+//        a poner) la herramienta de esa decisión bajo el piso en esta oficina y reclasifica lo registrado
 
 export class DecisionesRouter implements SubRouter {
   constructor(private readonly s: Servicios, private readonly store: DecisionesStore) {}
@@ -361,7 +465,8 @@ export class DecisionesRouter implements SubRouter {
           ...(query.revocada === '1' ? { revocada: true } : query.revocada === '0' ? { revocada: false } : {}),
           ...(lim !== undefined ? { limite: lim } : {}),
         })
-        return [200, { decisiones: l.map(decisionJSON) }]
+        const lib = this.store.liberadas(a.carpeta)
+        return [200, { decisiones: l.map((d) => decisionJSON(d, lib)) }]
       }
       if (partes.length === 3 && partes[2] === 'resumen') {
         if (method !== 'GET') return no405
@@ -379,7 +484,20 @@ export class DecisionesRouter implements SubRouter {
         const nota = typeof o.nota === 'string' && o.nota.trim() !== '' ? o.nota.trim().slice(0, 300) : undefined
         const d = this.store.ensenar(a.carpeta, id, c ?? undefined, nota)
         if (!d) throw new ErrorAPI(500, 'No pude guardar.')
-        return [200, { decision: decisionJSON(d) }]
+        return [200, { decision: decisionJSON(d, this.store.liberadas(a.carpeta)) }]
+      }
+      if (partes.length === 4 && partes[3] === 'piso') {
+        if (method !== 'POST') return no405
+        const id = /^\d+$/.test(partes[2]!) ? Number(partes[2]) : 0
+        const d0 = id > 0 ? this.store.una(a.carpeta, id) : undefined
+        if (!d0) throw new ErrorAPI(404, 'No existe esa decisión.')
+        const o = body && body.length > 0 ? objeto(body) : {}
+        if (typeof o.liberar !== 'boolean') throw new ErrorAPI(400, '«liberar» tiene que ser true o false.')
+        this.store.liberar(a.carpeta, d0.herramienta, o.liberar)
+        const d = this.store.una(a.carpeta, id)
+        if (!d) throw new ErrorAPI(500, 'No pude guardar.')
+        const lib = this.store.liberadas(a.carpeta)
+        return [200, { decision: decisionJSON(d, lib), liberada: lib.has(d0.herramienta) }]
       }
       if (partes.length === 4 && partes[3] === 'revocar') {
         if (method !== 'POST') return no405
@@ -394,7 +512,7 @@ export class DecisionesRouter implements SubRouter {
         }
         const d = this.store.revocar(a.carpeta, id, revocada, nota)
         if (!d) throw new ErrorAPI(500, 'No pude guardar.')
-        return [200, { decision: decisionJSON(d) }]
+        return [200, { decision: decisionJSON(d, this.store.liberadas(a.carpeta)) }]
       }
       return null
     })
@@ -413,7 +531,8 @@ export function resumenDe(l: Decision[]): Obj {
   return {
     total: l.length, irreversibles: l.filter((d) => d.clase === 'irreversible').length, conVeredicto: con.length,
     ejecutar: ej, preguntar: por('preguntar'), revocadas: l.filter((d) => d.revocada).length,
-    sinOpinion: l.filter((d) => d.decidio === 'juez' && d.veredicto === undefined && d.razon !== undefined).length,
+    sinOpinion: l.filter((d) => d.decidio === 'juez' && d.veredicto === undefined && d.razon !== undefined && !d.reclasificada).length,
+    reclasificadas: l.filter((d) => d.reclasificada).length,
     coincidencias: con.filter((d) => coincide(d) === true).length, resueltas: con.filter((d) => coincide(d) !== undefined).length,
     // de las que el juez habría ejecutado directo y la persona ya resolvió: ¿qué parte aprobó? (cerca de 1 = el juez acierta)
     // (si la persona le enseñó un criterio, cuenta eso en vez de si lo aprobó)
@@ -426,6 +545,9 @@ export function resumenDe(l: Decision[]): Obj {
 export function instalar(s: Servicios) {
   const store = new DecisionesStore(s.store)
   s.huecos.decisiones = store
+  // las reglas del piso cambian (p. ej. un evento propio dejó de ser irreversible): lo ya registrado se pone al día
+  const n = store.reclasificar()
+  if (n > 0) s.log.info(`decisiones: ${n} reclasificadas con las reglas de hoy`)
   s.router.registrarExtra(new DecisionesRouter(s, store))
 }
 
