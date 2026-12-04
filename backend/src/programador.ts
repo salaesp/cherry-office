@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { Adjuntos, type Adjunto } from './adjuntos.js'
 import { aplicarEleccion, eleccionCharla } from './agentes.js'
 import { ClaudeError } from './claude-runner.js'
+import { tocaDatos } from './datos-vedados.js'
 import { ErrorAPI } from './errores.js'
 import { ArchivosEntrega, iso, type Entrega } from './entregas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
@@ -842,7 +843,14 @@ export class Programador implements ProgramadorEntregas {
     for (const a of escritos.valor) if (!archivos.includes(a)) archivos.push(a)
 
     if (r.error === undefined) {
-      const pedidos = pedidosDe(r.denegados, { ejecucion: ej.id, oficina: carpeta, agente })
+      // lo vedado (carpeta de datos) o lo ya permitido que volvió a chocar no se pregunta otra vez: la persona aprobaría
+      // y el agente chocaría de nuevo, en bucle
+      let anteriores: PedidoTarea[] = []
+      if (v.previo) { try { anteriores = this.permisos.pedidosDe(ej.id) } catch {} }
+      const pedidos = pedidosDe(r.denegados, { ejecucion: ej.id, oficina: carpeta, agente }, {
+        anteriores, vedado: (h, input) => tocaDatos(config.datosDir, config.home, h, input),
+      })
+      if (pedidos.omitidos) this.s.log.info(`tarea ${ej.tarea} agente=${agente} permisos_sin_preguntar=${pedidos.omitidos} (vedados o ya permitidos antes)`)
       if (pedidos.length > 0) {
         this.esperarPermisos({ ejecucion: ej.id, oficina: carpeta, tarea: t, actuar, archivos, costo: costo ?? 0, texto: r.texto }, pedidos, def)
         return

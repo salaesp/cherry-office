@@ -54,17 +54,31 @@ export function pedidoTareaJSON(p: PedidoTarea, tarea: string): Obj {
   return d
 }
 
-/** Pedidos a partir de los rechazos de una vuelta: solo las herramientas anotables, sin repetir, hasta `maxPedidosPorVuelta`. */
-export function pedidosDe(denegados: Denegacion[], p: { ejecucion: number; oficina: string; agente: string }): PedidoTarea[] {
-  const out: PedidoTarea[] = []
+/** Qué rechazos no se vuelven a preguntar: los vedados (la carpeta de datos, donde un veto le gana a cualquier permiso) y
+ *  los que la persona ya permitió en una vuelta anterior de la misma ejecución y volvieron a chocar (algo por encima del
+ *  permiso los frena: preguntar de nuevo solo repite la tarjeta). */
+export type FiltroPedidos = {
+  vedado?: (herramienta: string, input: Obj) => boolean
+  anteriores?: PedidoTarea[]
+}
+
+const claveDe = (herramienta: string, detalle: string) => herramienta + '\u001f' + detalle
+
+/** Pedidos a partir de los rechazos de una vuelta: solo las herramientas anotables, sin repetir, hasta `maxPedidosPorVuelta`.
+ *  `omitidos` cuenta los que el filtro sacó (vedados o ya permitidos antes). */
+export function pedidosDe(denegados: Denegacion[], p: { ejecucion: number; oficina: string; agente: string }, filtro: FiltroPedidos = {}): PedidoTarea[] & { omitidos?: number } {
+  const out: PedidoTarea[] & { omitidos?: number } = []
   const vistos = new Set<string>()
+  const permitidos = new Set((filtro.anteriores ?? []).filter((x) => x.decision === 'una_vez' || x.decision === 'siempre').map((x) => claveDe(x.herramienta, x.detalle)))
+  let omitidos = 0
   const ts = Date.now() / 1000
   for (const d of denegados) {
     if (!herramientasAnotables.includes(d.herramienta)) continue
     const detalle = PermisosVivos.detalle(d.herramienta, d.input)
-    const clave = d.herramienta + '\u001f' + detalle
+    const clave = claveDe(d.herramienta, detalle)
     if (vistos.has(clave)) continue
     vistos.add(clave)
+    if (permitidos.has(clave) || filtro.vedado?.(d.herramienta, d.input)) { omitidos++; continue }
     const pedido: PedidoTarea = {
       id: randomUUID().toLowerCase(), ejecucion: p.ejecucion, oficina: p.oficina, agente: p.agente, herramienta: d.herramienta, detalle,
       input: d.input, reglas: PermisosVivos.reglasSugeridas(d.herramienta, d.input), ts,
@@ -73,6 +87,7 @@ export function pedidosDe(denegados: Denegacion[], p: { ejecucion: number; ofici
     out.push(pedido)
     if (out.length >= maxPedidosPorVuelta) break
   }
+  if (omitidos > 0) out.omitidos = omitidos
   return out
 }
 
