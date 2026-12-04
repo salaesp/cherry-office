@@ -1145,6 +1145,7 @@
     }
 
     repintarChat = { id: a.id, fn: function () { if (lista.isConnected) render(); } };
+    if (App.Nav && App.Nav.precargarCharlas) App.Nav.precargarCharlas(a.id);   // sus otras charlas, por detrás
     if (chats[a.id]) { render(); ponerAlDia(a.id); }   // se ve lo que había y, si cambió algo mientras tanto, se repinta
     else {
       lista.appendChild(App.cargando('Trayendo la charla…'));
@@ -1984,6 +1985,32 @@
     porSesion[k] = { msgs: chats[id], sig: siguientes[id], sueltas: sueltas[id], firma: firmasTarjetas[id], cargada: cargadas[id], ctx: (porSesion[k] || {}).ctx || ctxSes[k] };
     var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (x) { delete porSesion[x]; });
   }
+  /* Precarga: las charlas que se ven en la lista (Detalles, el menú del título) se traen por detrás, de a una, así al
+     tocarlas ya están. Quedan como «parcial» (sin consultas ni tarjetas: se suman al abrirla) */
+  var precargando = {}, colaPre = [], corriendoPre = false;
+  function precargar(id, sids) {
+    (sids || []).slice(0, 6).forEach(function (sid) {
+      var k = id + '|' + sid;
+      if (!sid || sid === sesiones[id] || porSesion[k] || precargando[k]) return;
+      precargando[k] = true; colaPre.push({ id: id, sid: sid, k: k });
+    });
+    siguientePre();
+  }
+  function siguientePre() {
+    if (corriendoPre || !colaPre.length) return;
+    var x = colaPre.shift(); corriendoPre = true;
+    api.get('/api/historial', { agent: x.id, session: x.sid }).then(function (r) {
+      if (porSesion[x.k] || sesiones[x.id] === x.sid) return;
+      var msgs = msgsDe(r);
+      var op = (r.sugerencias || []).filter(function (t) { return typeof t === 'string' && t.trim(); }).slice(0, 3);
+      porSesion[x.k] = { msgs: msgs, sig: op.length && msgs.length ? { n: msgs.length, op: op } : null, sueltas: [], parcial: true };
+      if (r.contexto) ctxSes[x.k] = r.contexto;
+      var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (y) { delete porSesion[y]; });
+    }).catch(function () { /* se trae al abrirla */ }).then(function () {
+      delete precargando[x.k]; corriendoPre = false;
+      setTimeout(siguientePre, 50);
+    });
+  }
   var trayendoSes = {};   // agente -> la charla que se está trayendo (todavía sin mensajes a la vista)
   var ctxSes = {};   // agente|sesión -> el contexto que vino del historial
   function fijarCtx(id, sid, c) { if (sid) ctxSes[id + '|' + sid] = c; App.ChipContexto.fijar(id, c); }
@@ -2005,7 +2032,9 @@
       if (App.Nav) App.Nav.pintarLista();
       if (despues) despues();
       ponerAlDia(id);
-      cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
+      /* precargada: le faltan las consultas y las tarjetas */
+      if (g.parcial) { delete g.parcial; cargarConsultas(id).then(function () { if (sesiones[id] === sid) repintar(id); }); }
+      else cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
       return;
     }
     /* una que todavía no se vio: se pasa a ella enseguida con «Trayendo la charla…» (no queda la anterior a la vista
@@ -2374,7 +2403,7 @@
       var a = App.agente(id); if (!a) return;
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
-    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva,
+    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },
     sesionFija: function () { return sesionFija; },

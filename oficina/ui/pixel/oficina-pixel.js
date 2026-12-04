@@ -913,6 +913,9 @@ App.Oficina = (function () {
       var fuera = sx < -200 || sy < -60 || sx > vista.clientWidth + 200 || sy > vista.clientHeight + 60;
       /* el globito dice lo mismo que el faro siempre, y que la tarjeta en la vista general; de cerca la tarjeta sube para dejarlo ver */
       var cl = e.el.classList, oc = e.oculta || cl.contains('etq-faro') || ((cl.contains('etq-tarea') || cl.contains('etq-bandeja')) && enGeneral());
+      /* el globo pixel ya dice «hay algo» (ícono y número): el cartel con el texto solo aparece al apuntarlo, no siempre.
+         «Bandeja al día» queda fijo porque en ese caso no hay globo. */
+      if (!oc && cl.contains('etq-bandeja') && !cl.contains('al-dia')) oc = !(hover && hover.tipo === (cl.contains('etq-reunion-espera') ? 'reunion' : 'entregables'));
       if (cl.contains('etq-tarea')) sy -= 24 / dpr * cam.kv;
       e.el.style.display = oc || fuera ? 'none' : '';
       if (!oc && !fuera) e.el.style.transform = 'translate(' + R(sx) + 'px,' + R(sy) + 'px)';
