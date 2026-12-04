@@ -8,6 +8,7 @@ import { Delegaciones, delegacionesDe } from '../../src/delegar.js'
 import { motorDe } from '../../src/flujos.js'
 import type { FlujoDef } from '../../src/modelo-flujos.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
+import { proyectosDe } from '../../src/proyectos.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -335,6 +336,126 @@ describe('cadena de una vez y resultado de un paso', () => {
     expect(term[0]).toMatchObject({ id: c.id, estado: 'cortada', flujoNombre: 'Cadena de una vez' })
     // una corrida cortada ya no se puede cancelar ni volver
     expect((await llamar(b, 'POST', `/api/flujos/corridas/${c.id}/cancelar`)).status).toBe(409)
+  })
+
+  test('con proyecto_nuevo: el proyecto se crea al confirmar, la corrida y la charla quedan vinculadas y cada entrega entra a la bitácora', async () => {
+    const { sb, b, carpeta, chat, tarjetas, decidir, salida, sistema } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    sb.llamadasMCP('marce', [cadena({ proyecto_nuevo: { titulo: 'Bot de atención del negocio', objetivo: 'Que el negocio atienda consultas por WhatsApp sin una persona' } })])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    expect(salida().error).toBe(false)
+    let t = (await tarjetas())[0]
+    expect(t).toMatchObject({ estado: 'propuesta', proyectoNuevo: { titulo: 'Bot de atención del negocio' } })
+    // hasta que la persona confirma no hay proyecto
+    expect(g.slugs(carpeta)).toEqual([])
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'hecha', 30)).toBe(true)
+    t = (await tarjetas())[0]
+    expect(t).toMatchObject({ proyecto: 'bot-de-atencion-del-negocio', proyectoTitulo: 'Bot de atención del negocio' })
+    expect(t.proyectoNuevo).toBeUndefined()
+    const p = g.leer(carpeta, 'bot-de-atencion-del-negocio')!
+    expect(p).toMatchObject({ objetivo: 'Que el negocio atienda consultas por WhatsApp sin una persona', responsable: 'marce' })
+    expect(p.vinculos.filter((v) => v.tipo === 'corrida').map((v) => v.ref)).toEqual([String(t.corrida)])
+    expect(p.vinculos.some((v) => v.tipo === 'charla' && v.ref === `${S1}:marce`)).toBe(true)
+    expect(p.vinculos.filter((v) => v.tipo === 'entrega')).toHaveLength(2)
+    const bit = p.bitacora.map((e) => e.texto)
+    expect(bit.some((x) => x.startsWith('Arrancó la cadena «Bot de WhatsApp». Pasos: Validar si suma (Lucia) → Plan (Alberto).'))).toBe(true)
+    expect(bit.filter((x) => x.startsWith('Entrega: '))).toHaveLength(2)
+    expect(bit).toContain('«Bot de WhatsApp» terminó.')
+    // cada paso supo de qué proyecto es
+    expect(sb.llamadas.filter((a) => a.includes('lucia')).at(-1)!.join(' ')).toContain('Es parte del proyecto «Bot de atención del negocio»')
+    // y la charla, desde ahora, es de ese proyecto
+    await chat('¿y?')
+    expect(sistema()).toContain('### Esta charla es de un proyecto (bot-de-atencion-del-negocio)')
+  })
+
+  test('con proyecto: uno en curso, uno que no existe, uno parecido a un «nuevo» y el de la charla ya vinculada', async () => {
+    const { sb, b, carpeta, chat, tarjetas, salida } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online' })
+    sb.llamadasMCP('marce', [cadena({ proyecto: 'no-existe' }), cadena({ proyecto: 'tienda-online' })])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    expect(salida('marce', -2).texto).toContain('No hay un proyecto así')
+    expect((await tarjetas())[0]).toMatchObject({ proyecto: 'tienda-online', proyectoTitulo: 'Tienda online' })
+    // un «nuevo» que se parece a uno en curso es ese (no se arma otro)
+    const S2 = '22222222-2222-4222-8222-222222222222'
+    sb.llamadasMCP('marce', [cadena({ proyecto_nuevo: { titulo: 'Tienda Online' } })])
+    await chat('MCP_LLAMAR otra cosa', { session: S2 })
+    expect((await tarjetas(S2))[0]).toMatchObject({ proyecto: 'tienda-online' })
+    expect((await tarjetas(S2))[0].proyectoNuevo).toBeUndefined()
+    // sin decir nada, en una charla que ya es de un proyecto: ese
+    const S3 = '33333333-3333-4333-8333-333333333333'
+    g.crear(carpeta, o(), { titulo: 'Mudanza del local', vinculos: [{ tipo: 'charla', ref: `${S3}:marce`, titulo: 'x' }] })
+    sb.llamadasMCP('marce', [cadena()])
+    await chat('MCP_LLAMAR y esto', { session: S3 })
+    expect((await tarjetas(S3))[0]).toMatchObject({ proyecto: 'mudanza-del-local' })
+    // y en una charla suelta, sin proyecto
+    const S4 = '44444444-4444-4444-8444-444444444444'
+    sb.llamadasMCP('marce', [cadena()])
+    await chat('MCP_LLAMAR y esto otro', { session: S4 })
+    const t4 = (await tarjetas(S4))[0]
+    expect(t4.proyecto).toBeUndefined()
+    expect(t4.proyectoNuevo).toBeUndefined()
+  })
+
+  test('al confirmar la persona elige: sin proyecto, otro en curso o uno nuevo; uno cerrado falla y la propuesta sigue', async () => {
+    const { sb, b, carpeta, chat, tarjetas, decidir } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    const o = () => OficinaStore.leer(carpeta)
+    g.crear(carpeta, o(), { titulo: 'Tienda online' })
+    g.crear(carpeta, o(), { titulo: 'Proyecto viejo', estado: 'terminado' })
+    const nueva = async (session: string, extra: Record<string, unknown> = {}) => {
+      sb.llamadasMCP('marce', [cadena(extra)])
+      await chat('MCP_LLAMAR quiero un bot de atención para mi negocio', { session })
+      return (await tarjetas(session))[0]
+    }
+    const hecha = (session: string) => esperar(async () => (await tarjetas(session))[0]?.estado === 'hecha', 30)
+    // 1) la sugerencia de proyecto nuevo, sacada
+    const SA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const ta = await nueva(SA, { proyecto_nuevo: { titulo: 'Bot del negocio' } })
+    expect((await decidir(ta.id, 'confirmar', { sinProyecto: true })).status).toBe(200)
+    expect(await hecha(SA)).toBe(true)
+    expect(g.leer(carpeta, 'bot-del-negocio')).toBeUndefined()
+    expect((await tarjetas(SA))[0].proyecto).toBeUndefined()
+    // 2) uno cerrado: falla y sigue siendo una propuesta
+    const SB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const tb = await nueva(SB)
+    expect((await decidir(tb.id, 'confirmar', { proyecto: 'proyecto-viejo' })).status).toBe(409)
+    expect((await tarjetas(SB))[0].estado).toBe('propuesta')
+    // …y con uno en curso, va a ese
+    expect((await decidir(tb.id, 'confirmar', { proyecto: 'tienda-online' })).status).toBe(200)
+    expect(await hecha(SB)).toBe(true)
+    expect(g.leer(carpeta, 'tienda-online')!.vinculos.some((v) => v.tipo === 'corrida')).toBe(true)
+    // 3) sin sugerencia, la persona pide uno nuevo
+    const SC = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const tc = await nueva(SC)
+    expect((await decidir(tc.id, 'confirmar', { nuevo: 'Atención por WhatsApp' })).status).toBe(200)
+    expect(await hecha(SC)).toBe(true)
+    expect(g.leer(carpeta, 'atencion-por-whatsapp')!.bitacora.map((e) => e.texto)).toContain('«Bot de WhatsApp» terminó.')
+  })
+
+  test('una cadena cortada lo deja dicho en el proyecto; una corrida suelta se puede sumar a un proyecto después', async () => {
+    const { sb, b, carpeta, chat, tarjetas, decidir } = await preparar()
+    const g = proyectosDe(b.servicios)!
+    g.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online' })
+    sb.llamadasMCP('marce', [cadena({ proyecto: 'tienda-online' })])
+    await chat('MCP_LLAMAR quiero un bot de atención para mi negocio')
+    sb.llamadasMCP('lucia', [{ name: 'resultado_paso', arguments: { resultado: 'cortar', motivo: 'El negocio recibe dos consultas por semana: no justifica un bot.' } }])
+    await decidir((await tarjetas())[0].id, 'confirmar')
+    expect(await esperar(async () => (await tarjetas())[0]?.estado === 'cortada', 20)).toBe(true)
+    expect(g.leer(carpeta, 'tienda-online')!.bitacora.map((e) => e.texto)).toContain('«Bot de WhatsApp» se cortó: Validar si suma.')
+    // una corrida que arrancó sin proyecto: se vincula a mano (lo que hace «Sumar a un proyecto» de la corrida)
+    const S2 = '22222222-2222-4222-8222-222222222222'
+    sb.llamadasMCP('marce', [cadena()])
+    await chat('MCP_LLAMAR otra', { session: S2 })
+    await decidir((await tarjetas(S2))[0].id, 'confirmar')
+    expect(await esperar(async () => (await tarjetas(S2))[0]?.estado === 'hecha', 30)).toBe(true)
+    const corrida = (await tarjetas(S2))[0].corrida
+    const r = await llamar(b, 'POST', '/api/proyectos', { titulo: 'Bot del negocio', vinculos: [{ tipo: 'corrida', ref: String(corrida), titulo: 'Bot de WhatsApp' }] })
+    expect(r.status).toBe(200)
+    expect(r.obj.proyecto.vinculos).toEqual([{ tipo: 'corrida', ref: String(corrida), titulo: 'Bot de WhatsApp' }])
+    expect((await llamar(b, 'POST', '/api/proyectos/tienda-online/vinculos', { tipo: 'corrida', ref: 'abc' })).status).toBe(400)
   })
 
   test('devolver: el paso anterior se rehace con la nota, vuelve al que devolvió y la cadena termina', async () => {

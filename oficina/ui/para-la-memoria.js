@@ -314,43 +314,11 @@
     }
 
     /* ---------- llevar una tarjeta a un proyecto ---------- */
-    /* Una hoja simple: los proyectos en curso para elegir, o el nombre de uno nuevo (si escribís uno, manda). Devuelve
-       {proyecto: slug} o {nuevo: título} a `alElegir`. Lo sugerido (el proyecto o el nombre nuevo) viene ya puesto. */
+    /* La hoja de App.Proyectos.elegirDestino, apilada sobre esta: los proyectos en curso o el nombre de uno nuevo. Lo
+       sugerido (el proyecto o el nombre nuevo) viene ya puesto. */
     function elegirProyecto(x, alElegir) {
-      var p = App.empujar(hj, { titulo: 'A un proyecto', ancho: 520 });
-      App.add(p.cuerpo, App.cargando());
-      api().get('/api/proyectos').then(function (r) {
-        var ps = r.proyectos || [];
-        ps.forEach(function (q) { titulos[q.slug] = q.titulo; });
-        var nuevo = h('input.campo', { placeholder: 'Por ejemplo: Integrar Google Tasks', maxlength: 80, value: x.proyectoNuevo || '' });
-        var lista = ps.length ? App.elegir({ forma: 'lista', etiqueta: 'Proyecto', valor: x.proyecto && ps.some(function (q) { return q.slug === x.proyecto; }) ? x.proyecto : '',
-          opciones: ps.map(function (q) { return { valor: q.slug, titulo: q.titulo, sub: q.objetivo || '' }; }), alCambiar: function () { nuevo.value = ''; pintar(); } }) : null;
-        var ok = h('button.btn.primario', { type: 'button', onclick: function () {
-          var d = destino();
-          if (!d) return;
-          p.cerrar(); alElegir(d);
-        } });
-        function destino() {
-          var t = nuevo.value.replace(/\s+/g, ' ').trim();
-          if (t) return { nuevo: t };
-          var v = lista ? lista.valor() : '';
-          return v ? { proyecto: v } : null;
-        }
-        function pintar() {
-          var d = destino();
-          ok.disabled = !d;
-          ok.textContent = d && d.nuevo ? 'Crear' : 'Sumar';
-        }
-        nuevo.addEventListener('input', function () { if (lista && nuevo.value.trim()) lista.poner(''); pintar(); });
-        App.vaciar(p.cuerpo);
-        App.add(p.cuerpo, App.grupoForm([].concat(
-          lista ? [['Proyecto', lista, { ancho: true }]] : [],
-          [[lista ? 'O uno nuevo' : 'Proyecto nuevo', nuevo, { ancho: true, opcional: !!lista,
-            ayuda: ps.length ? 'Si escribís un nombre, se crea con eso como primera nota.' : 'Todavía no hay proyectos: se crea con esto como primera nota.' }]])));
-        App.add(p.pie, App.acciones([], [App.boton.principal(ok)]));
-        pintar();
-        if (!lista) setTimeout(function () { nuevo.focus(); }, 50);
-      }).catch(function (e) { App.vaciar(p.cuerpo); App.add(p.cuerpo, App.avisoCaja('error', e.message)); });
+      App.Proyectos.elegirDestino({ sobre: hj, proyecto: x.proyecto, nuevo: x.proyectoNuevo, ayuda: 'Si escribís un nombre, se crea con esto como primera nota.' },
+        function (d, tit) { if (d.proyecto) titulos[d.proyecto] = tit; alElegir(d); });
     }
 
     /* ---------- la tarjeta que se decide en la lista (charlas y de afuera) ---------- */

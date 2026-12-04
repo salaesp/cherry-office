@@ -243,8 +243,13 @@ App.Flujos = (function () {
     var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho;
     var abiertaC = !estaCerrada(c);
     var cuerpo = h('div.cuerpo-panel.flu-detalle');
-    var mas = abiertaC ? [{ texto: 'Cancelar la corrida…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } }] : null;
-    var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + ' · ' + (c.disparo ? textoDisparo(c.disparo) + ' ' : '') + App.hace(c.creada), estado: insigniaCorrida(c.estado),
+    /* su proyecto, si está en uno (se trae aparte y se cachea: App.Proyectos.de); si no, «Sumar a un proyecto…» en el ⋯ */
+    var proy = App.Proyectos && App.Proyectos.de ? App.Proyectos.de('corrida', String(c.id)) : '';
+    var mas = [];
+    if (!proy && App.Proyectos && App.Proyectos.sumarCorrida) mas.push({ texto: 'Sumar a un proyecto…', icono: 'carpeta', accion: function () { App.Proyectos.sumarCorrida(c, function () { App.Proyectos.de('corrida', String(c.id)); cargarDetalle(c.id, true); }); } });
+    if (abiertaC) mas.push({ texto: 'Cancelar la corrida…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } });
+    if (!mas.length) mas = null;
+    var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + (proy ? ' · «' + proy + '»' : '') + ' · ' + (c.disparo ? textoDisparo(c.disparo) + ' ' : '') + App.hace(c.creada), estado: insigniaCorrida(c.estado),
       volver: volverTrabajo(), mas: mas });
     var pie = abiertaC && pasos.length ? h('div.der-pie', App.acciones([h('button.btn', { onclick: function () { volverAPaso(c, pasos); } }, 'Volver a un paso…')], null)) : null;
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo), pie);
@@ -1168,6 +1173,8 @@ App.Flujos = (function () {
   return {
     abrir: abrir,
     verCorrida: verCorrida,
+    /* llegaron las etiquetas de proyecto de las corridas: la que está abierta se vuelve a pintar */
+    alEtiquetas: function () { if (abierta && abiertoPanel()) cargarDetalle(abierta, true); },
     borrar: confirmarBorrar,
     marca: marca,
     insigniaCorrida: insigniaCorrida,

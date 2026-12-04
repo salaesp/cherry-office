@@ -262,6 +262,7 @@ App.Proyectos = (function () {
           etiquetas[tipo] = { mapa: mapa, hasta: Date.now() + 60000 };
           /* llegaron (o cambiaron): Trabajo se vuelve a pintar con lo que ya tiene, sin pedir nada */
           if (JSON.stringify(mapa) !== antes && App.Trabajo && App.Trabajo.repintar) App.Trabajo.repintar();
+          if (JSON.stringify(mapa) !== antes && tipo === 'corrida' && App.Flujos && App.Flujos.alEtiquetas) App.Flujos.alEtiquetas();
         }).catch(function () { etiquetas[tipo].pidiendo = false; });
       }
     }
@@ -337,11 +338,12 @@ App.Proyectos = (function () {
         { texto: 'Sacar hito', icono: 'papelera', peligro: true, accion: function () { api().del('/api/proyectos/' + encodeURIComponent(slug) + '/hitos/' + i + '?esperado=' + encodeURIComponent(x.texto)).then(poner).catch(fallo); } }
       ] });
   }
-  var ICONO_VINCULO = { charla: 'charla', tarea: 'reloj', flujo: 'flujo', entrega: 'bandeja', tema: 'parte', reunion: 'reunion' };
-  var NOMBRE_VINCULO = { charla: 'Charla', tarea: 'Tarea', flujo: 'Flujo', entrega: 'Entrega', tema: 'Seguimiento', reunion: 'Reunión' };
+  var ICONO_VINCULO = { charla: 'charla', tarea: 'reloj', flujo: 'flujo', corrida: 'flujo', entrega: 'bandeja', tema: 'parte', reunion: 'reunion' };
+  var NOMBRE_VINCULO = { charla: 'Charla', tarea: 'Tarea', flujo: 'Flujo', corrida: 'Cadena', entrega: 'Entrega', tema: 'Seguimiento', reunion: 'Reunión' };
   function abrirVinculo(v) {
     if (v.tipo === 'tarea') App.Nav.ir('#/trabajo/tareas/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'flujo') App.Nav.ir('#/trabajo/flujos/ver/' + encodeURIComponent(v.ref));
+    else if (v.tipo === 'corrida') App.Nav.ir('#/trabajo/flujos/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'entrega') App.Nav.ir('#/archivos/entregables/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'reunion') App.Nav.ir('#/reuniones/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'charla') {
@@ -452,10 +454,68 @@ App.Proyectos = (function () {
       App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
     }).catch(fallo);
   }
+  /* Elegir a qué proyecto va algo (una sugerencia de memoria, una cadena, una corrida): los que están en curso o el nombre
+     de uno nuevo; si se escribe un nombre, manda. op: {sobre?: hoja sobre la que se apila, proyecto?: slug ya puesto,
+     nuevo?: nombre ya sugerido, principal?: [texto si es uno en curso, texto si es nuevo]}. alElegir({proyecto: slug} |
+     {nuevo: título}, título). No crea ni cambia nada: eso lo hace quien llama. */
+  function elegirDestino(op, alElegir) {
+    op = op || {};
+    var txt = op.principal || ['Sumar', 'Crear'];
+    var p = App.empujar(op.sobre, { titulo: 'A un proyecto', ancho: 520 });
+    App.add(p.cuerpo, App.cargando());
+    api().get('/api/proyectos').then(function (r) {
+      var ps = r.proyectos || [];
+      var nuevo = h('input.campo', { placeholder: 'Por ejemplo: Integrar Google Tasks', maxlength: 80, value: op.nuevo || '' });
+      var lista = ps.length ? App.elegir({ forma: 'lista', etiqueta: 'Proyecto', valor: op.proyecto && ps.some(function (q) { return q.slug === op.proyecto; }) ? op.proyecto : '',
+        opciones: ps.map(function (q) { return { valor: q.slug, titulo: q.titulo, sub: q.objetivo || '' }; }), alCambiar: function () { nuevo.value = ''; pintar(); } }) : null;
+      var ok = h('button.btn.primario', { type: 'button', onclick: function () {
+        var d = destino();
+        if (!d) return;
+        var tit = d.nuevo || (ps.filter(function (q) { return q.slug === d.proyecto; })[0] || {}).titulo || d.proyecto;
+        p.cerrar(); alElegir(d, tit);
+      } });
+      function destino() {
+        var t = nuevo.value.replace(/\s+/g, ' ').trim();
+        if (t) return { nuevo: t };
+        var v = lista ? lista.valor() : '';
+        return v ? { proyecto: v } : null;
+      }
+      function pintar() {
+        var d = destino();
+        ok.disabled = !d;
+        ok.textContent = d && d.nuevo ? txt[1] : txt[0];
+      }
+      nuevo.addEventListener('input', function () { if (lista && nuevo.value.trim()) lista.poner(''); pintar(); });
+      App.vaciar(p.cuerpo);
+      App.add(p.cuerpo, App.grupoForm([].concat(
+        lista ? [['Proyecto', lista, { ancho: true }]] : [],
+        [[lista ? 'O uno nuevo' : 'Proyecto nuevo', nuevo, { ancho: true, opcional: !!lista,
+          ayuda: op.ayuda || (ps.length ? 'Si escribís un nombre, se crea un proyecto con ese nombre.' : 'Todavía no hay proyectos: se crea uno con ese nombre.') }]])));
+      App.add(p.pie, App.acciones([], [App.boton.principal(ok)]));
+      pintar();
+      if (!lista) setTimeout(function () { nuevo.focus(); }, 50);
+    }).catch(function (e) { App.vaciar(p.cuerpo); App.add(p.cuerpo, App.avisoCaja('error', e.message)); });
+  }
+  /* Una corrida que ya existe (una cadena que arrancó sin proyecto) pasa a un proyecto: uno en curso o uno nuevo. */
+  function sumarCorrida(c, alListo) {
+    elegirDestino({}, function (d, tit) {
+      var v = { tipo: 'corrida', ref: String(c.id), titulo: c.nombre };
+      var pedidoV = d.nuevo ? api().post('/api/proyectos', { titulo: d.nuevo, vinculos: [v], nota: 'Nació con «' + c.nombre + '».' })
+        : api().post('/api/proyectos/' + encodeURIComponent(d.proyecto) + '/vinculos', Object.assign({ nota: 'Se sumó «' + c.nombre + '».' }, v));
+      pedidoV.then(function (r) {
+        /* la etiqueta de esta corrida queda ya puesta: quien repinta enseguida (la corrida abierta) la ve sin esperar */
+        var et = etiquetas.corrida || { mapa: {}, hasta: 0 };
+        et.mapa[String(c.id)] = [{ slug: (r.proyecto || {}).slug || d.proyecto, titulo: (r.proyecto || {}).titulo || tit }];
+        etiquetas.corrida = et; datos = null;
+        App.aviso((d.nuevo ? 'Creado «' : 'Sumada a «') + ((r.proyecto && r.proyecto.titulo) || tit) + '». Lo que entregue cada paso va a su bitácora.');
+        if (alListo) alListo(r.proyecto);
+      }).catch(fallo);
+    });
+  }
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, verAsuntos: function () { vista = 'asuntos'; if (!enLista()) App.Nav.ir('#/proyectos'); else if (datos) cargar(false); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, de: de,
+    abrir: abrir, verAsuntos: function () { vista = 'asuntos'; if (!enLista()) App.Nav.ir('#/proyectos'); else if (datos) cargar(false); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },

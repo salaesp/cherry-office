@@ -11,7 +11,7 @@ App.ProyectosBuscar = (function () {
 
   var NOMBRES = { temas: ['tema en seguimiento', 'temas en seguimiento'], memoria: ['tema de la memoria', 'temas de la memoria'], tareas: ['tarea', 'tareas'],
     flujos: ['flujo', 'flujos'], entregas: ['entrega', 'entregas'], reuniones: ['reunión', 'reuniones'], charlas: ['charla', 'charlas'], secretaria: ['nota de la secretaría', 'notas de la secretaría'] };
-  var NOMBRE_TIPO = { charla: 'Charla', tarea: 'Tarea', flujo: 'Flujo', entrega: 'Entrega', tema: 'Seguimiento', reunion: 'Reunión' };
+  var NOMBRE_TIPO = { charla: 'Charla', tarea: 'Tarea', flujo: 'Flujo', corrida: 'Cadena', entrega: 'Entrega', tema: 'Seguimiento', reunion: 'Reunión' };
   function cuantas(cuentas) {
     return Object.keys(NOMBRES).filter(function (k) { return cuentas && cuentas[k]; }).map(function (k) { return App.plural(cuentas[k], NOMBRES[k][0], NOMBRES[k][1]); });
   }
