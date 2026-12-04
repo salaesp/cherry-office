@@ -1217,8 +1217,8 @@
   }
 
 
-  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
-     y se guarda al tocarlo, con «Deshacer». */
+  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a). Cada uno conserva los demás permisos y se guarda al
+     tocarlo, con «Deshacer». Leer WhatsApp e Instagram están en «Conectores de la oficina» (pintarPermisos). */
   function seccionOficina(a) {
     var id = a.id;
     function fila(permiso, titulo, sub, siTxt, noTxt) {
@@ -1233,24 +1233,19 @@
     }
     /* una caja agrupada, como Ajustes: cada permiso con su ayuda y el interruptor a la derecha */
     return App.seccion('En la oficina', App.grupoForm([
-      fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
-      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]));
+      fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.')]));
   }
 
-  /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que
-     parece «no puede»), se muestra prendido y fijo, cuántos chats lee y desde dónde se eligen. Si además tiene el permiso
-     (de antes), queda el interruptor normal para poder sacárselo. */
-  function filaWhatsAppSecretaria(a) {
+  /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un «No» (que parece «no
+     puede»), la fila dice que lee por la secretaría, cuántos chats y desde dónde se eligen. Si además tiene el permiso (de
+     antes), queda el control normal para poder sacárselo. Devuelve la bajada, o null. */
+  function whatsAppPorSecretaria(a) {
     var sec = (App.E.oficina || {}).secretaria;
     if (!sec || sec.agente !== a.id || ((App.agente(a.id) || a).permisos || []).indexOf('whatsapp') >= 0) return null;
     var f = (sec.fuentes || []).filter(function (x) { return x && x.id === 'whatsapp'; })[0];
     if (!f) return null;
     var n = (f.chats || []).length;
-    var cuantos = f.todos ? 'todos los chats que se leen' : n === 0 ? 'ningún chat todavía' : n === 1 ? '1 chat' : n + ' chats';
-    var fijo = App.interruptor(true, null, 'Lee WhatsApp por la secretaría', true);
-    fijo.title = 'Lo da la secretaría: se cambia en Ajustes › Secretaría';
-    return ['Leer WhatsApp', [h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats'), fijo], { ayuda: 'Por la secretaría · ' + cuantos }];
+    return 'Lee por la secretaría · ' + (f.todos ? 'todos los chats que se leen' : n === 0 ? 'ningún chat todavía' : n === 1 ? '1 chat' : n + ' chats');
   }
 
   function despedir(a) {
@@ -1265,8 +1260,9 @@
   }
 
   /* ---------------- permisos (docs/plan-creador-flujos.md §12, docs/plan-ui-presentacion.md §3 y §4) ----------------
-     Lo que puede hacer, agrupado por cuánto te consulta: «En la oficina» (coordinador/a, leer WhatsApp), «Sin preguntarte»
-     (dónde escribe, qué comandos corre, qué hace solo), «Te consulta antes» y los conectores. Lo que sabe hacer (skills y
+     Lo que puede hacer, agrupado por cuánto te consulta: «En la oficina» (coordinador/a), «Sin preguntarte» (dónde
+     escribe, qué comandos corre, qué hace solo), «Te consulta antes» y los conectores, por origen: los de la oficina
+     (WhatsApp, Instagram) y los de tu cuenta de Claude. Lo que sabe hacer (skills y
      MCP) está en «Habilidades». Todo se guarda al cambiarlo (PATCH + «Guardado · Deshacer»). Las reglas crudas
      («Bash(git pull:*)») solo van en el title. */
   var sondeoPermisos = null;
@@ -1335,7 +1331,33 @@
         hay ? grupoPerm('Otros que guardaste con «Siempre»', chipsDeReglas(['conector', 'otro'], '')) : null);
     }
 
-    /* conectores: «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar */
+    /* conectores de la oficina (WhatsApp, Instagram): por ahora solo leen; cada uno es un permiso del agente
+       (`permisos`), con No · Leer como los de Claude */
+    function cambiarPermiso(permiso, si, texto) {
+      var antes = copia(ag().permisos || []);
+      guardar(function () { return { permisos: (ag().permisos || []).filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : []) }; },
+        texto, { permisos: antes });
+    }
+    function seccionPropios() {
+      var tiene = function (p) { return (ag().permisos || []).indexOf(p) >= 0; };
+      var nombre = ag().nombre;
+      function filaPropio(permiso, titulo, icono, sub, extra) {
+        var ctl = extra || App.elegir({ forma: 'segmento', etiqueta: titulo, opciones: [{ valor: 'no', titulo: 'No' }, { valor: 'leer', titulo: 'Leer' }],
+          valor: tiene(permiso) ? 'leer' : 'no', alCambiar: function (v) {
+            cambiarPermiso(permiso, v === 'leer', v === 'leer' ? nombre + ' puede leer ' + titulo + '.' : nombre + ' ya no lee ' + titulo + '.');
+          } });
+        return App.fila({ marca: icono, titulo: titulo, sub: sub, principal: ctl });
+      }
+      var porSec = whatsAppPorSecretaria(a);
+      var filas = [
+        filaPropio('whatsapp', 'WhatsApp', 'charla', porSec || 'Los chats que elegiste',
+          porSec ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats') : null),
+        filaPropio('instagram', 'Instagram', 'camara', 'Cuentas públicas, por Apify')];
+      var ir = h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Ajustes');
+      return App.seccion('Conectores de la oficina', [App.caja(filas), h('div.ayuda', 'Andan con cualquier motor. Se conectan en Ajustes › Conectores.')], { accion: ir });
+    }
+
+    /* conectores de Claude: «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar */
     function nivelActual(s) {
       var o = (ag().conectores || []).filter(function (c) { return c.servidor === s.nombre; })[0] || { leer: [], actuar: [] };
       var tiene = function (tipo) { return App.Ajustes.delTipo(s, tipo).filter(function (n) { return (o[tipo] || []).indexOf(n) >= 0; }).length; };
@@ -1349,15 +1371,16 @@
       guardar(function () { return { conectores: App.Ajustes.nuevosConectores(ag(), catalogo.servidores, porServ) }; },
         nombreServ(s.nombre) + ': ' + (nivel === 'no' ? 'sin acceso' : nivel === 'leer' ? 'solo leer' : 'leer y actuar') + '.', previo);
     }
+    var TIT_CLAUDE = 'Conectores de tu cuenta de Claude';
     function pintarConectores() {
       App.vaciar(zonaConectores);
       App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
       var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
       if (global) {
-        App.add(zonaConectores, App.seccion('Conectores', App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
+        App.add(zonaConectores, App.seccion(TIT_CLAUDE, App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
         return;
       }
-      if (!catalogo) { zonaConectores.appendChild(App.seccion('Conectores', App.cargando('Trayendo tus conectores…'))); return; }
+      if (!catalogo) { zonaConectores.appendChild(App.seccion(TIT_CLAUDE, App.cargando('Trayendo tus conectores…'))); return; }
       var iaOf = (App.E.oficina && App.E.oficina.ia) || {};
       var habilitado = function (n) { return !iaOf.conectores || iaOf.conectores.some(function (x) { return normServ(x) === normServ(n); }); };
       var todosServs = catalogo.servidores || [], asig = ag().conectores || [];
@@ -1380,7 +1403,7 @@
         }
         return App.fila({ marca: 'enchufe', titulo: nombreServ(s.nombre), sub: sub, principal: control });
       });
-      App.add(zonaConectores, App.seccion('Conectores', [
+      App.add(zonaConectores, App.seccion(TIT_CLAUDE, [
         catalogo.detectando ? App.avisoCaja('info', 'Mirando tus conectores de claude.ai… puede tardar un minuto.', { giro: true }) : null,
         todos.length ? App.caja(filas) : catalogo.detectando ? null : h('div.ayuda', fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
         todos.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
@@ -1414,6 +1437,7 @@
       App.Secretos ? App.Secretos.seccionAgente(a) : null,
       App.seccion('Sin preguntarte', [zonaReglas, grupoPerm('Hace', chipsSolo)]),
       App.seccion('Te consulta antes', chipsProponer),
+      seccionPropios(),
       zonaConectores);
     pintarReglas(); pintarConectores();
     if (!global) cargarCatalogo();

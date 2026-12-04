@@ -1,7 +1,7 @@
-/* Ajustes › Redes › Instagram (backend/src/instagram.ts): conectar Apify para que los agentes lean cuentas públicas de
+/* Ajustes › Conectores › Instagram (backend/src/instagram.ts): conectar Apify para que los agentes lean cuentas públicas de
    Instagram y desarmen sus reels. Todo en un solo lugar: la clave de Apify se pega acá (se guarda cifrada, ningún agente la
    ve), el tope de gasto por día, si se pueden desarmar reels (ffmpeg y el transcriptor) y quién la usa. Qué agente lee
-   Instagram se decide en su ficha («Leer Instagram»). API: GET/PUT /api/instagram, POST /api/instagram/probar,
+   Instagram se decide en su ficha (Permisos › Conectores de la oficina). API: GET/PUT /api/instagram, POST /api/instagram/probar,
    DELETE /api/instagram/clave. */
 (function () {
   var h = App.h;
@@ -111,7 +111,7 @@
     /* ---- quién la usa ---- */
     function seccionAgentes() {
       var ags = datos.agentes || [];
-      var donde = 'Se cambia en la ficha de cada agente: Permisos › En la oficina › «Leer Instagram».';
+      var donde = 'Se cambia en la ficha de cada agente: Permisos › Conectores de la oficina.';
       if (!ags.length) return App.seccion('Quién lo usa', h('div.ayuda', 'Todavía ningún agente lee Instagram. ' + donde));
       return A.lista('Quién lo usa', ags.map(function (a) {
         var ag = App.agente ? App.agente(a.id) : null;

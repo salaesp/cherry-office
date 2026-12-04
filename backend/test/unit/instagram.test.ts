@@ -156,7 +156,7 @@ describe('Instagram: clave, permiso y lecturas', () => {
     const h = x.tools('ana')
     const sin = await h.llamar('instagram_perfil', { cuenta: '@cuenta.prueba' })
     expect(sin!.esError).toBe(true)
-    expect(sin!.texto).toMatch(/Ajustes › Instagram/)
+    expect(sin!.texto).toMatch(/Ajustes › Conectores › Instagram/)
     await llamar(x.b, 'PUT', '/api/instagram', { clave: CLAVE_APIFY })
     const r = await h.llamar('instagram_perfil', { cuenta: 'https://www.instagram.com/cuenta.prueba/' })
     expect(r!.esError).toBe(false)

@@ -721,7 +721,7 @@ export class MudanzaRouter implements SubRouter {
         if (faltan.length > 0) avisos.push(`«${x.nombre}» usa carpetas que no están en esta compu (por ejemplo ${faltan[0]}). Volvé a elegirlas desde la oficina.`)
       } catch {}
     }
-    avisos.push('Volvé a vincular WhatsApp (Ajustes › WhatsApp) y a cargar los secretos: por seguridad no viajan.')
+    avisos.push('Volvé a vincular WhatsApp (Ajustes › Conectores › WhatsApp) y a cargar los secretos: por seguridad no viajan.')
 
     let abierta: Obj = {}
     try {
