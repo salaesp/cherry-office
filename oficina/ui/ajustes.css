@@ -284,3 +284,27 @@
 .voz-acciones { margin-top: 12px; }
 .voz-nota:empty { display: none; }
 .aj-esperando { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
+/* Ajustes › Voz › Conversar (voz.js): una sola forma, elegida entre tarjetas con un circulito; la elegida se marca con el color de
+   la sección y abre sus ajustes adentro */
+.voz-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, #5e5ce6 12%, transparent);
+  color: #5e5ce6; font-size: calc(12px + var(--mas-letra)); font-weight: 500; vertical-align: 1px; }
+.voz-opciones { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.voz-opcion { border: 1.5px solid var(--separador); border-radius: 12px; background: var(--panel); transition: border-color var(--t-rapida), background var(--t-rapida); }
+.voz-opcion.si { border-color: #5e5ce6; background: color-mix(in srgb, #5e5ce6 4%, var(--panel)); }
+.voz-opcion-cab { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 13px 14px; border: 0; background: none; text-align: left; color: inherit;
+  font: inherit; cursor: pointer; border-radius: 12px; }
+.voz-opcion.si .voz-opcion-cab { cursor: default; }
+.voz-radio { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--linea-fuerte); box-sizing: border-box; }
+.voz-opcion.si .voz-radio { border: 5px solid #5e5ce6; }
+.voz-opcion-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.voz-opcion-txt b { font-weight: 600; }
+.voz-opcion-txt small { color: var(--suave); font-size: calc(13px + var(--mas-letra)); line-height: 1.4; }
+.voz-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.voz-etq { padding: 2px 8px; border-radius: 999px; background: var(--relleno); color: var(--suave); font-size: calc(11.5px + var(--mas-letra)); }
+.voz-opcion-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 2px 14px 14px 44px; }
+.voz-campo { display: flex; flex-direction: column; gap: 6px; }
+.voz-campo > label { font-weight: 500; }
+.voz-campo > .ayuda.antes { margin: 0; }
+.voz-opcion-cuerpo .voz-acciones { margin-top: 0; }
+.voz-opcion-cuerpo .grupo-form-caja { margin: 0; }
+@media (max-width: 720px) { .voz-opcion-cuerpo { padding-left: 14px; } }
