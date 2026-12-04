@@ -204,9 +204,9 @@ export const Parte = {
     const flujos = abiertas.map((c) => {
       const j = corridaJSON(c)
       // quién lo arrancó desde una charla (charla-flujos.ts): la Bandeja muestra su cara en la fila del flujo
-      const arranco = deleg?.store.porCorrida(carpeta, c.id)?.agente
+      const t0 = deleg?.store.porCorrida(carpeta, c.id), arranco = t0?.agente
       return {
-        total: j.total ?? 0, ...(arranco ? { arranco } : {}),
+        total: j.total ?? 0, ...(arranco ? { arranco, arrancoSid: t0!.sid } : {}),
         corrida: c.id, nombre: c.nombre, flujo: c.flujo, flujoNombre: j.flujoNombre ?? c.flujo, paso: c.paso, pasoNombre: j.pasoNombre ?? '',
         quien: j.quien ?? '', estado: c.estado, desde: iso(c.actualizada), dias: Math.round((Math.max(0, t - c.actualizada) / 86400) * 10) / 10,
       }

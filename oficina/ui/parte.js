@@ -105,13 +105,14 @@ App.Parte = (function () {
   }
   function cuantos() {
     var E = App.Entregables || {};
-    return Math.max(0, (E.sinRevisar ? E.sinRevisar() : 0) - (E.dobles ? E.dobles() : 0)) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length;
+    return Math.max(0, (E.sinRevisar ? E.sinRevisar() : 0) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length - (E.dobles ? E.dobles() : 0));
   }
   function textoCuenta(n) { return n ? App.plural(n, 'te espera', 'te esperan') : 'Todo al día'; }
 
   /* Un flujo abierto va en UNA fila: en «Te esperan» si te toca a vos (un paso tuyo o una aprobación) y en «Trabajando
      ahora» si no. Lo que antes salía aparte por esa corrida (la tarjeta de la charla que lo arrancó, su aviso «te
-     necesita» / «espera tu aprobación», la entrega del paso que espera aprobación, el bloqueo de «hace N días») no va:
+     necesita» / «espera tu aprobación», la respuesta de la charla que lo arrancó, la entrega del paso que espera aprobación,
+     el bloqueo de «hace N días») no va:
      se ve al abrir el flujo (flujos.js). */
   var FLUJO_TE_ESPERA = { esperando_persona: true, esperando_aprobacion: true };
   function flujosAbiertos(p) {
@@ -119,14 +120,20 @@ App.Parte = (function () {
     ((p || {}).flujos || []).forEach(function (f) { ids[String(f.corrida)] = f; });
     return ids;
   }
+  /* las charlas que arrancaron un flujo abierto: su aviso «te respondió» no va aparte (se abre desde el «⋯» del flujo) */
+  function charlasDeFlujos(p) {
+    var sids = {};
+    ((p || {}).flujos || []).forEach(function (f) { if (f.arrancoSid) sids[f.arrancoSid] = true; });
+    return sids;
+  }
   function corridaDeEntrega(e) { var m = /^flujo:(\d+):/.exec(String((e && e.ref) || '')); return m ? m[1] : null; }
   function sinFlujos(p, pend) {
-    var ab = flujosAbiertos(p);
+    var ab = flujosAbiertos(p), sids = charlasDeFlujos(p);
     return {
       abiertos: ab,
       esperan: ((p || {}).flujos || []).filter(function (f) { return FLUJO_TE_ESPERA[f.estado]; }),
       tarjetas: ((pend || {}).tarjetas || []).filter(function (t) { return !(t.tipo === 'flujo' && t.corrida != null && ab[String(t.corrida)]); }),
-      avisos: ((p || {}).teNecesita || []).filter(function (a) { return !(a.tipo === 'flujo' && ab[String(a.ref)]); }),
+      avisos: ((p || {}).teNecesita || []).filter(function (a) { return !(a.tipo === 'flujo' && ab[String(a.ref)]) && !(a.tipo === 'respuesta' && sids[String(a.ref)]); }),
       entregas: (((p || {}).paraRevisar || {}).entregas || []).filter(function (e) { var c = corridaDeEntrega(e); return !(c && ab[c]); })
     };
   }

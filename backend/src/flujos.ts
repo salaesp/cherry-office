@@ -422,7 +422,12 @@ export function instalar(s: Servicios) {
     id: `flujo:${c.id}`, tipo: 'flujo', agente: '', texto: `«${c.nombre}» te necesita: ${resumenPaso(c).nombre}`, ref: String(c.id), creado: c.actualizada,
   })))
   s.avisos.marcarCorridaVista = (oficina, id) => store.corridaVista(oficina, id)
-  s.corridas = (oficina) => motor.resumenActividad(oficina)
+  // con la charla que lo arrancó (charla-flujos.ts), si vino de una: la Bandeja no cuenta aparte la respuesta de esa charla
+  s.corridas = (oficina) => {
+    const sids = new Map((delegacionesDe(s)?.store.enEstado(oficina, 'flujo', ['en_curso', 'te_espera', 'trabada']) ?? [])
+      .map((t) => [Number(t.datos.corrida), t.sid] as const))
+    return motor.resumenActividad(oficina).map((c) => { const sid = sids.get(Number(c.id)); return sid ? { ...c, sid } : c })
+  }
 
   // revisar la entrega vigente de un paso con aprobación hace avanzar la corrida
   entregasRouterDe(s).alRevisar.push((e, act, eleccion) => motor.revisada(e, act, eleccion))

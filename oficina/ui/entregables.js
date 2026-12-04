@@ -28,18 +28,22 @@ App.Entregables = (function () {
 
   /* ---------------- contador (con cada /api/actividad) ---------------- */
   var teEsperan = 0;   // preguntas y delegaciones propuestas de las charlas (las propuestas de acción ya son entregas)
-  /* un flujo que espera tu aprobación tiene su aviso («espera tu aprobación») Y su entrega sin revisar: en la Bandeja es
-     una sola fila (parte.js), así que en el número cuenta una vez */
-  var aprobando = [];
+  /* En la Bandeja un flujo abierto es UNA fila (parte.js): lo que cuenta de más en el número se resta. Un flujo que espera
+     tu aprobación tiene su aviso («espera tu aprobación») Y su entrega sin revisar; y la charla que lo arrancó, su aviso
+     «te respondió». */
+  var aprobando = [], sidsFlujo = {};
   function dobles() {
     var avs = App.Avisos && App.Avisos.lista ? App.Avisos.lista() : [];
-    return aprobando.filter(function (id) { return avs.some(function (a) { return a.tipo === 'flujo' && String(a.ref) === id; }); }).length;
+    return aprobando.filter(function (id) { return avs.some(function (a) { return a.tipo === 'flujo' && String(a.ref) === id; }); }).length
+      + avs.filter(function (a) { return a.tipo === 'respuesta' && sidsFlujo[String(a.ref)]; }).length;
   }
   function alActividad(r) {
     var n = r.entregasSinRevisar | 0, te = r.teEsperan | 0;
     var ap = (r.corridas || []).filter(function (c) { return c.estado === 'esperando_aprobacion'; }).map(function (c) { return String(c.id); });
-    var cambioAp = ap.join(',') !== aprobando.join(',');
-    aprobando = ap;
+    var sids = {};
+    (r.corridas || []).forEach(function (c) { if (c.sid) sids[c.sid] = true; });
+    var cambioAp = ap.join(',') !== aprobando.join(',') || Object.keys(sids).join(',') !== Object.keys(sidsFlujo).join(',');
+    aprobando = ap; sidsFlujo = sids;
     if (te !== teEsperan || cambioAp) { teEsperan = te; pintarContador(); }
     if (n === sinRevisar && firma !== null) return;
     sinRevisar = n;
@@ -58,7 +62,7 @@ App.Entregables = (function () {
   /* un solo número en el riel para todo lo que te espera: entregas, preguntas, avisos y permisos (docs/plan-estilo-apple.md) */
   function pintarNumero() {
     var b = App.dom && App.dom.navEnt;
-    var total = Math.max(0, sinRevisar - dobles()) + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
+    var total = Math.max(0, sinRevisar + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0) - dobles());
     if (b && b.textContent !== String(total)) b.textContent = total;
     if (b) b.classList.toggle('oculto', !total);
   }
