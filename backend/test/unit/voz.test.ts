@@ -216,7 +216,7 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     const { b } = preparar()
     await oficina(b, ['ana'])
     await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })
-    await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai', voz: 'cedar' } } })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai', voz: 'cedar', instrucciones: 'Hablá con acento cordobés.' } } })
     const vistos = openaiFalso(() => ({ status: 200, json: { value: 'ek_EFIMERA', expires_at: 1900000000, session: {} } }))
     const r = await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })
     expect(r.status).toBe(200)
@@ -228,6 +228,8 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(ses).toMatchObject({ type: 'realtime', model: 'gpt-realtime-2.1', audio: { output: { voice: 'cedar' } } })
     expect(ses.tools.map((t: { name: string }) => t.name)).toEqual(['trabajar_en_la_oficina'])
     expect(ses.instructions).toContain('trabajar_en_la_oficina')
+    expect(ses.instructions).toContain('Hablá con acento cordobés.')
+    expect(ses.audio.input.transcription).toMatchObject({ model: 'gpt-4o-mini-transcribe' })
     // el estado de Ajustes no trae ninguna clave
     const g = await llamar(b, 'GET', '/api/voz')
     expect(g.obj).toMatchObject({ vivo: { motor: 'openai', efectiva: { motor: 'openai', modelo: 'gpt-realtime-2.1', voz: 'cedar' }, clave: { hay: true } } })
@@ -249,13 +251,12 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(String(r.obj.mensaje)).toMatch(/401.*revisá la clave.*Incorrect API key/)
   })
 
-  test('las instrucciones: es la secretaría en primera persona, sin inventar, en rioplatense', () => {
-    const t = instruccionesVivo('Clara', 'Ana')
-    expect(t).toContain('Sos Clara, la secretaría de Ana')
-    expect(t).not.toContain('la voz de Clara')
-    expect(t).toMatch(/primera persona/)
-    expect(t).toMatch(/Nunca hables de Clara en tercera persona/)
-    expect(t).toMatch(/voseo/)
-    expect(t).toMatch(/No inventes/)
+  test('las instrucciones: es la secretaria, habla como dice Ajustes › Voz y no inventa', () => {
+    const t = instruccionesVivo('Clara', 'Ana', 'Hablá con acento cordobés.')
+    expect(t).toContain('Sos Clara, la secretaria de Ana')
+    expect(t).toContain('Hablá con acento cordobés.')
+    expect(t).toContain('trabajar_en_la_oficina')
+    expect(t).not.toMatch(/dale/i)
+    expect(t).toMatch(/inventada/)
   })
 })

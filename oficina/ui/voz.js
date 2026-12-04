@@ -267,13 +267,17 @@ App.Voz = (function () {
       voz.poner(t.openai.voces);
       var modelo = h('select.campo', t.openai.modelos.map(function (m) { return h('option', { value: m }, MODELOS_VIVO[m] || m); }));
       modelo.value = (activa && t.modelo) || t.openai.modelo;
+      // cómo habla (acento, tono): va en las instrucciones de la llamada; lo que es igual al de la app se guarda vacío
+      var como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.estilo || t.openai.instrucciones);
+      var instrucciones = function () { var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; };
       var probar = botonProbar('vivo', res, function () { return { motor: 'openai', modelo: modelo.value, voz_nombre: voz.valor() }; });
       var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
-        return guardar({ vivo: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), modelo: modelo.value === t.openai.modelo ? '' : modelo.value } }, 'Llamada en vivo activada.');
+        return guardar({ vivo: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === t.openai.modelo ? '' : modelo.value } }, 'Llamada en vivo activada.');
       });
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
-        h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Marin y Cedar son las más naturales. Con cualquiera, se le pide que hable en rioplatense.'), voz),
+        h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Marin y Cedar son las más naturales.'), voz),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'Acento, tono, idioma. Se lo dice al empezar cada llamada.'), como),
         h('div.voz-campo', h('label', 'Modelo'), modelo),
         acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
     }
