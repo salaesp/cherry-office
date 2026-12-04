@@ -63,6 +63,9 @@
 .obra-inaug-grande { font: 700 clamp(22px, 4vw, 38px)/1.1 var(--obra-pixel); color: var(--obra-osc); margin: 4px 0 6px; overflow-wrap: anywhere; }
 .obra-inaug-sub { font-size: calc(13px + var(--mas-letra)); color: var(--obra-tinta); }
 
+/* la tapa que deja la app inutilizable mientras dura la obra (obra.js bloquear) */
+.obra-tapa { position: fixed; inset: 0; z-index: 2147483000; background: transparent; cursor: progress; touch-action: none; }
+
 /* mientras está la obra, los rótulos de las salas se apagan un poco */
 .vista.en-obra .etq-sala .etq-in { opacity: .55; transition: opacity .4s; }
 

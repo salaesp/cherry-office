@@ -20,6 +20,33 @@ App.Obra = (function () {
   var LOG = { planos: '› Buscando cambios…', materiales: '› Instalando dependencias…', construyendo: '› Compilando…', reinicio: '› Reiniciando el servidor…' };
   var MAX = 10 * 60000;
   var el = null, r = {}, activa = false, antes = null, desde = 0, cuantos = 0, espera = null, reloj = null, pasos = [];
+  var tapa = null, inertes = [];
+
+  /* mientras dura la obra la app no se usa: una tapa transparente encima de todo se come los clics, el resto queda
+     inerte (ni foco ni Tab) y las teclas no llegan a los atajos. Se suelta si la obra falla (el cartel deja reintentar)
+     o termina. */
+  function tragarTecla(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+  function bloquear() {
+    if (tapa) return;
+    var ae = document.activeElement; if (ae && ae.blur) ae.blur();
+    tapa = h('div.obra-tapa', { 'aria-hidden': 'true' });
+    [].forEach.call(document.body.children, function (n) {
+      if (n === el || n.inert || n.tagName === 'SCRIPT') return;
+      n.inert = true; inertes.push(n);
+    });
+    document.body.appendChild(tapa);
+    window.addEventListener('keydown', tragarTecla, true);
+    window.addEventListener('keyup', tragarTecla, true);
+    document.documentElement.classList.add('en-obra');
+  }
+  function soltar() {
+    if (!tapa) return;
+    inertes.forEach(function (n) { n.inert = false; }); inertes = [];
+    if (tapa.parentNode) tapa.parentNode.removeChild(tapa); tapa = null;
+    window.removeEventListener('keydown', tragarTecla, true);
+    window.removeEventListener('keyup', tragarTecla, true);
+    document.documentElement.classList.remove('en-obra');
+  }
 
   function montar() {
     /* en el celular no se ve la oficina: el cartel va fijo en la pantalla, arriba de la barra de abajo */
@@ -75,6 +102,7 @@ App.Obra = (function () {
     cinta('EN OBRA · ACTUALIZANDO' + (cuantos ? ' · ' + plural(cuantos).toUpperCase() : '') + ' · VOLVEMOS EN UN RATO');
     poner('planos');
     vistaDe().classList.add('en-obra');
+    bloquear();
     if (App.Oficina && App.Oficina.encuadrar) App.Oficina.encuadrar();
     void el.offsetWidth;   // para que la cinta y el cartel entren con su transición
     el.classList.add('ver');
@@ -116,6 +144,7 @@ App.Obra = (function () {
   function falla(u) {
     clearTimeout(espera); clearInterval(reloj);
     var lineas = String(u.salida || '').trim().split('\n').filter(function (l) { return l.trim(); });
+    soltar();
     cinta('OBRA SUSPENDIDA · LA ACTUALIZACIÓN NO TERMINÓ');
     poner('falla', lineas.length ? '› ' + lineas[lineas.length - 1].trim() : '');
     r.reintentar.disabled = false;
@@ -129,6 +158,7 @@ App.Obra = (function () {
   function verQuePaso() { terminar(); if (App.Ajustes) App.Ajustes.abrir('actualizar'); }
   function terminar(yaMismo) {
     activa = false; clearTimeout(espera); clearInterval(reloj);
+    soltar();
     if (!el) return;
     if (vistaDe()) vistaDe().classList.remove('en-obra');
     el.classList.remove('ver');
