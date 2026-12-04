@@ -107,18 +107,23 @@ export const motoresVoz: MotorVoz[] = ['local', 'openai', 'servidor']
 export type MotorHabla = 'apagada' | 'openai' | 'servidor'
 export const motoresHabla: MotorHabla[] = ['apagada', 'openai', 'servidor']
 export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: string; secreto: string }
-export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; secreto: string }
+/** `instrucciones`: cómo habla (acento, tono). Solo con OpenAI y modelos que las aceptan (gpt-4o-mini-tts…). */
+export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; instrucciones: string; secreto: string }
 export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla }
 export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio>; habla?: Partial<PreferenciasHabla> }
 export const vozPorDefecto: PreferenciasVoz = {
   transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' },
-  habla: { motor: 'apagada', url: '', modelo: '', voz: '', secreto: 'openai' },
+  habla: { motor: 'apagada', url: '', modelo: '', voz: '', instrucciones: '', secreto: 'openai' },
 }
 /** La API de OpenAI y los modelos que se usan si la persona no elige otros. */
 export const urlOpenAI = 'https://api.openai.com/v1'
 export const modeloTranscripcionOpenAI = 'whisper-1'
 export const modeloHablaOpenAI = 'gpt-4o-mini-tts'
-export const vozHablaOpenAI = 'alloy'
+export const vozHablaOpenAI = 'coral'
+/** Cómo habla con OpenAI si la persona no escribe otra cosa: que no suene a España. */
+export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con acento rioplatense y voseo. Tono cálido, natural y cercano, como una secretaría de confianza.'
+/** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
+export const vocesOpenAI = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse']
 /** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
 export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {
   return {
@@ -382,6 +387,8 @@ export function vozPedida(o: Record<string, unknown>): VozGuardada {
     const x = o.habla
     const t: Partial<PreferenciasHabla> = comunes(x)
     if (motoresHabla.includes(x.motor as MotorHabla)) t.motor = x.motor as MotorHabla
+    const ins = typeof x.instrucciones === 'string' && x.instrucciones.trim().length <= 500 ? x.instrucciones.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : undefined
+    if (ins !== undefined) t.instrucciones = ins
     const voz = txt(x.voz, 60)
     if (voz !== undefined && (voz === '' || /^[A-Za-z0-9._+-]+$/.test(voz))) t.voz = voz
     if (Object.keys(t).length > 0) r.habla = t

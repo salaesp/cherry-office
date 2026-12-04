@@ -61,7 +61,7 @@ export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mi
 // MARK: - voz hablada (texto → voz)
 
 /** Para hablar: la base del servidor (OpenAI, Kokoro-FastAPI, LocalAI…), el modelo, la voz y la clave. */
-export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; clave?: string; tiempoMax?: number }
+export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; instrucciones?: string; clave?: string; tiempoMax?: number }
 
 /** La URL completa del endpoint de voz hablada, venga la base con `/v1`, sin ella o ya completa. */
 export function urlHabla(base: string): string {
@@ -75,6 +75,7 @@ export async function hablarRemoto(op: OpcionesHablaRemota, texto: string): Prom
   const cuerpo: Record<string, string> = { input: texto, response_format: 'mp3' }
   if (op.modelo) cuerpo.model = op.modelo
   if (op.voz) cuerpo.voice = op.voz
+  if (op.instrucciones) cuerpo.instructions = op.instrucciones
   let r: Response
   try {
     r = await fetch(urlHabla(op.url), {
@@ -95,4 +96,21 @@ export async function hablarRemoto(op: OpcionesHablaRemota, texto: string): Prom
   const audio = Buffer.from(await r.arrayBuffer())
   if (audio.length === 0) throw new Error('El servidor de voz no devolvió audio.')
   return { audio, mime: (r.headers.get('content-type') ?? 'audio/mpeg').split(';')[0]!.trim() || 'audio/mpeg' }
+}
+
+/** Las voces que ofrece un servidor (Kokoro-FastAPI y otros publican `GET /v1/audio/voices`). undefined si no dice cuáles. */
+export async function vocesRemotas(base: string, clave?: string): Promise<string[] | undefined> {
+  const url = urlHabla(base).replace(/\/speech$/, '/voices')
+  try {
+    const r = await fetch(url, { headers: clave ? { Authorization: `Bearer ${clave}` } : {}, signal: AbortSignal.timeout(5000) })
+    if (!r.ok) return undefined
+    const j = (await r.json()) as unknown
+    const lista = Array.isArray(j) ? j : (j as { voices?: unknown; data?: unknown } | null)?.voices ?? (j as { data?: unknown } | null)?.data
+    if (!Array.isArray(lista)) return undefined
+    const nombres = lista.map((v) => (typeof v === 'string' ? v : (v as { id?: unknown; name?: unknown } | null)?.id ?? (v as { name?: unknown } | null)?.name))
+      .filter((v): v is string => typeof v === 'string' && /^[A-Za-z0-9._+-]{1,60}$/.test(v))
+    return nombres.length ? [...new Set(nombres)].slice(0, 300) : undefined
+  } catch {
+    return undefined
+  }
 }
