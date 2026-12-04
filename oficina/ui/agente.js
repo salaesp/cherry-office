@@ -1029,6 +1029,7 @@
       App.vaciar(lista); App.vaciar(sug);
       if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { lista.appendChild(App.cargando('Trayendo la charla…')); return; }
       var msgs = chats[a.id] || [];
+      sug.classList.toggle('al-centro', !msgs.length);
       if (!msgs.length) {
         var esSec = App.secretaria && App.secretaria() && App.secretaria().id === a.id;
         /* la cara y el nombre ya están en la cabecera: acá no se repiten. La secretaría dice qué se le puede pedir
