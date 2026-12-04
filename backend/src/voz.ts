@@ -184,7 +184,8 @@ export async function sesionVivo(op: { clave: string; modelo: string; voz: strin
         expires_after: { anchor: 'created_at', seconds: segundos },
         session: {
           type: 'realtime', model: op.modelo, instructions: instrucciones,
-          audio: { output: { voice: op.voz }, input: { turn_detection: { type: 'semantic_vad', eagerness: 'auto' } } },
+          audio: { output: { voice: op.voz }, input: { transcription: { model: 'gpt-4o-mini-transcribe' }, turn_detection: { type: 'semantic_vad', eagerness: 'auto' } } },
+          // la transcripción de lo que dijo la persona es lo que va a la charla (la voz, al llamar a la herramienta, lo reescribe)
           tools: [herramientaVivo], tool_choice: 'auto',
         },
       }),

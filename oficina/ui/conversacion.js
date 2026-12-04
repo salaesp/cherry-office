@@ -315,6 +315,9 @@ App.Conversacion = (function () {
     if (activa) activa.terminar();
     var vivo = true, estado = '', pc = null, dc = null, mic = null, ctx = null, cuadro = 0, despegada = 0;
     var hablaElla = false, hablasVos = false, pendientes = 0, respActiva = false, otraRespuesta = false, sondeos = [];
+    /* lo que dijo la persona, transcripto por OpenAI (no lo que la voz arma al llamar a la herramienta, que lo reescribe): lo
+       dicho desde el último pedido es la nota de voz. `porOir`: audios que ya cortaron y cuya transcripción todavía no llegó. */
+    var oido = [], porOir = 0;
     var rotulo = h('span.conv-estado'), pelota = h('span.conv-pelota', { 'aria-hidden': 'true' });
     var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
     var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' }, pelota, rotulo, h('span.redactar-hueco'), cortar);
@@ -405,10 +408,29 @@ App.Conversacion = (function () {
       });
     }
 
+    /* la transcripción suele llegar un poco después que la llamada a la herramienta: se espera hasta 3 s; si no llega, va el pedido
+       que armó la voz */
+    function conLoDicho(callId, pedido) {
+      var t0 = Date.now();
+      (function esperar() {
+        if (!vivo) return;
+        if (porOir > 0 && Date.now() - t0 < 3000) { setTimeout(esperar, 100); return; }
+        var dicho = oido.join(' ').trim();
+        oido = []; porOir = 0;
+        pasar(callId, dicho || pedido);
+      })();
+    }
+
     function evento(ev) {
       if (!vivo || !ev || !ev.type) return;
       switch (ev.type) {
         case 'input_audio_buffer.speech_started': hablasVos = true; actualizar(); break;
+        case 'input_audio_buffer.committed': porOir++; break;
+        case 'conversation.item.input_audio_transcription.completed':
+          porOir = Math.max(0, porOir - 1);
+          if (ev.transcript && ev.transcript.trim()) oido.push(ev.transcript.trim());
+          break;
+        case 'conversation.item.input_audio_transcription.failed': porOir = Math.max(0, porOir - 1); break;
         case 'input_audio_buffer.speech_stopped': hablasVos = false; tono(RECIBIDO); actualizar(); break;
         case 'response.created': respActiva = true; break;
         case 'response.done':
@@ -422,7 +444,7 @@ App.Conversacion = (function () {
           if (ev.name !== 'trabajar_en_la_oficina' && ev.name !== 'pasar_a_secretaria') break;
           var args = {}; try { args = JSON.parse(ev.arguments || '{}'); } catch (e) {}
           var pedido = String(args.pedido || '').trim();
-          if (pedido) pasar(ev.call_id, pedido);
+          if (pedido) conLoDicho(ev.call_id, pedido);
           else { enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: ev.call_id, output: JSON.stringify({ error: 'Faltó el pedido: preguntale a la persona qué necesita.' }) } }); pedirRespuesta(); }
           break;
         case 'error':
