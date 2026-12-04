@@ -2,7 +2,8 @@
    (lo haría sin preguntarte, o te preguntaría) pero NO cambia nada; sirve para ver, durante unos días, cuánto coincide
    con lo que vos hacés de verdad. En cada decisión le podés enseñar cómo la querías: sin que te pregunte, o preguntándote
    (aprobar no le dice eso). El juez ve esos casos primero cuando llega uno parecido.
-   API: GET /api/decisiones, GET /api/decisiones/resumen, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
+   Lo enseñado va aparte, arriba («Lo que le enseñaste»), con la lamparita y una insignia de color en vez de la bajada.
+   API: GET /api/decisiones (?ensenada=1|0), GET /api/decisiones/resumen, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
    POST /api/decisiones/:id/piso {liberar: bool},
    POST /api/decisiones/:id/revocar {revocada?, nota?}. */
 window.App = window.App || {};
@@ -12,14 +13,15 @@ App.Decisiones = (function () {
 
   var JUEZ = { ejecutar: 'lo habría hecho sin preguntarte', preguntar: 'te habría preguntado' };
   var VOS = { aprobada: 'Lo aprobaste', descartada: 'Lo descartaste', pendiente: 'Esperando tu respuesta' };
-  var CRITERIO = { directo: 'Le enseñaste: sin preguntarte', preguntar: 'Le enseñaste: preguntarte' };
+  /* lo enseñado se ve de lejos: lamparita del color del criterio + insignia (verde: sin preguntar, azul: que pregunte) */
+  var CRITERIO = { directo: { texto: 'Sin preguntar', tono: 'ok' }, preguntar: { texto: 'Que pregunte', tono: 'info' } };
 
   function sub(d) {
     var juez = d.clase === 'irreversible'
       ? (d.motivoPiso === 'invitados' ? 'Siempre te pregunta (invita o le avisa a otras personas)' : 'Siempre te pregunta (sale al exterior o mueve plata)')
       : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.reclasificada ? 'El juez no la vio (antes la decidía el piso)'
       : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
-    return juez + ' · ' + (d.criterio ? CRITERIO[d.criterio] : VOS[d.resultado]) + (d.revocada ? ' · revocada' : '');
+    return juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
   }
 
   function pintar(crear) {
@@ -31,10 +33,11 @@ App.Decisiones = (function () {
     App.add(cont, App.cargando('Trayendo las decisiones…'));
 
     function cargar() {
-      return Promise.all([App.api.get('/api/decisiones', { limite: '40' }), App.api.get('/api/decisiones/resumen')]).then(function (r) {
+      return Promise.all([App.api.get('/api/decisiones', { limite: '40', ensenada: '0' }), App.api.get('/api/decisiones/resumen'),
+        App.api.get('/api/decisiones', { limite: '100', ensenada: '1' })]).then(function (r) {
         if (!vivo) return;
         err.textContent = '';
-        dibujar(r[0].decisiones || [], r[1] || {});
+        dibujar(r[0].decisiones || [], r[1] || {}, r[2].decisiones || []);
       }).catch(function (e) { if (vivo) { App.vaciar(cont); err.textContent = e.message || String(e); } });
     }
 
@@ -87,19 +90,24 @@ App.Decisiones = (function () {
     }
 
     function fila(d) {
+      var c = d.criterio && CRITERIO[d.criterio];
+      if (c) return App.fila({ marca: 'bombilla', tono: c.tono, titulo: d.resumen, sub: sub(d), mas: menu(d),
+        estado: h('span.insignia.' + c.tono, { title: 'Se lo enseñaste: ' + (d.criterio === 'directo' ? 'hacelo sin preguntarme' : 'preguntame siempre') }, App.icono('bombilla'), c.texto) });
       return App.fila({ marca: d.clase === 'irreversible' ? 'escudo' : 'regla', titulo: d.resumen, sub: sub(d), mas: menu(d) });
     }
 
-    function dibujar(lista, r) {
+    function dibujar(lista, r, ensenadas) {
       App.vaciar(cont);
+      var aprendio = ensenadas.length ? A.lista('Lo que le enseñaste', ensenadas.map(fila),
+        'El juez mira estos casos primero cuando llega uno parecido. Desde el ⋯ lo cambiás o se lo hacés olvidar.', { cuenta: String(ensenadas.length) }) : null;
       var resueltas = r.ejecutarSabidas || 0;
-      var cabeza = !lista.length ? null : A.lista(null, [App.fila({
+      var cabeza = !lista.length && !ensenadas.length ? null : A.lista(null, [App.fila({
         marca: 'escudo', titulo: 'El juez está en modo observador',
         sub: resueltas ? 'De lo que habría hecho sin preguntarte, acertó ' + Math.round((r.aciertoEjecutar || 0) * 100) + '% (' + App.plural(resueltas, 'caso', 'casos') + ')'
           : 'Todavía no hay suficientes decisiones resueltas para medirlo' })],
         'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
-      if (!lista.length) App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
-      else App.add(cont, cabeza, A.lista('Últimas', lista.map(fila), 'En el ⋯ de cada una le enseñás si la querías sin que te pregunte. El escudo es lo que siempre te pregunta; si no sale al exterior, desde su ⋯ se lo podés pasar al juez.', { cuenta: String(lista.length) }));
+      if (!lista.length && !ensenadas.length) App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
+      else App.add(cont, cabeza, aprendio, !lista.length ? null : A.lista('Últimas', lista.map(fila), 'En el ⋯ de cada una le enseñás si la querías sin que te pregunte. El escudo es lo que siempre te pregunta; si no sale al exterior, desde su ⋯ se lo podés pasar al juez.', { cuenta: String(lista.length) }));
     }
     cargar();
   }

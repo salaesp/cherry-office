@@ -201,13 +201,14 @@ export class DecisionesStore {
   }
 
   /** De la más nueva a la más vieja. */
-  lista(oficina: string, f: { resultado?: ResultadoDecision; revocada?: boolean; limite?: number } = {}): Decision[] {
+  lista(oficina: string, f: { resultado?: ResultadoDecision; revocada?: boolean; ensenada?: boolean; limite?: number } = {}): Decision[] {
     try {
       this.preparar()
       let sql = `SELECT ${columnas} FROM decisiones WHERE oficina=?`
       const p: SQLValor[] = [oficina]
       if (f.resultado) { sql += ' AND resultado=?'; p.push(f.resultado) }
       if (f.revocada !== undefined) { sql += ' AND revocada=?'; p.push(f.revocada ? 1 : 0) }
+      if (f.ensenada !== undefined) sql += f.ensenada ? ' AND criterio IS NOT NULL' : ' AND criterio IS NULL'
       sql += ' ORDER BY id DESC LIMIT ?'
       p.push(Math.max(1, Math.min(f.limite ?? 100, 500)))
       return this.store.db.query(sql, p).map(deFila)
@@ -440,7 +441,8 @@ export const Juez = {
 }
 
 // MARK: - rutas
-//   GET  /api/decisiones?resultado=pendiente|aprobada|descartada&revocada=1|0&limite=  → {decisiones}
+//   GET  /api/decisiones?resultado=pendiente|aprobada|descartada&revocada=1|0&ensenada=1|0&limite=  → {decisiones}
+//        (ensenada=1: solo las que la persona le enseñó con un criterio)
 //   GET  /api/decisiones/resumen                                                       → {total, conVeredicto, ejecutar:{aprobadas,descartadas,pendientes}, ...}
 //   POST /api/decisiones/:id/revocar  {revocada?: bool (true), nota?}                  → {decision}
 //   POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null, nota?}        → {decision}
@@ -463,6 +465,7 @@ export class DecisionesRouter implements SubRouter {
         const l = this.store.lista(a.carpeta, {
           ...(r ? { resultado: r as ResultadoDecision } : {}),
           ...(query.revocada === '1' ? { revocada: true } : query.revocada === '0' ? { revocada: false } : {}),
+          ...(query.ensenada === '1' ? { ensenada: true } : query.ensenada === '0' ? { ensenada: false } : {}),
           ...(lim !== undefined ? { limite: lim } : {}),
         })
         const lib = this.store.liberadas(a.carpeta)

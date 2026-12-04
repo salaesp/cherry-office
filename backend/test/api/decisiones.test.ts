@@ -209,6 +209,9 @@ describe('Decisiones (API)', () => {
     expect(r.status).toBe(200)
     expect(str(dict(r.obj.decision).criterio)).toBe('directo')
     expect((await f.get('/api/decisiones/resumen')).obj.ensenadas).toBe(1)
+    // la pantalla trae lo enseñado aparte
+    expect((await decisiones(f, { ensenada: '1' })).map((d) => d.id)).toEqual([id])
+    expect((await decisiones(f, { ensenada: '0' })).length).toBe(0)
 
     await proponer(f, gasto, 'Cargar Steam USD 10')
     expect(await esperar(async () => f.sb.llamadas.some((a) => a.join(' ').includes('esto hacelo DIRECTO')), 15)).toBe(true)
