@@ -12,7 +12,7 @@ App.Oficina = (function () {
   /* ---------- estado del módulo ---------- */
   var cont = null, vista = null, vc = null, capa = null, mundo = null, g = null, W = 800, H = 600, FX = 20, FY = 14;
   var cbAgente = function () {}, cbLugar = function () {}, cbPasar = null;
-  var salas = [], items = [], luces = [], EST = null, figs = {}, orden = [], puestos = {}, sillasReu = [], spotsOcio = [], mesasPing = [], recepcion = null, despacho = null, bandeja = null, recepcionYo = null, cafeYo = null, puestoBib = null;
+  var salas = [], pasillos = [], tramosFila = [], items = [], luces = [], EST = null, figs = {}, orden = [], puestos = {}, sillasReu = [], spotsOcio = [], mesasPing = [], recepcion = null, despacho = null, bandeja = null, recepcionYo = null, cafeYo = null, puestoBib = null;
   /* el bibliotecario de la memoria: vive detrás del mostrador de la Biblioteca; con la tablet en la mano mientras ordena
      la memoria y con un aviso encima si hay algo para decidir. El estado lo manda la Biblioteca (App.Biblioteca.vigilarEstado) */
   var BIB_ID = '__bibliotecario', bibDatos = { corriendo: false, pendientes: 0 };
@@ -120,14 +120,23 @@ App.Oficina = (function () {
       var total = largoFila(f); f.forEach(function (r) { r.w += falta * r.w / total; });
     });
     FX = LAT + maxFila;
-    FY = filas.length * (PROF + PAS);
-    salas = [];
+    /* las filas van de a dos, enfrentadas, con un solo pasillo en el medio: la de arriba con las puertas abajo y la de
+       abajo con las puertas arriba. Si sobra una fila (cantidad impar), mira hacia arriba a un pasillo propio, así la
+       oficina termina en salas y no en un pasillo que solo sirve para llegar a ellas. Con una sola fila, pasillo abajo */
+    var n = filas.length, y = 0;
+    var arriba = function (i) { return i % 2 === 1 || (i === n - 1 && n > 1); };
+    salas = []; pasillos = []; tramosFila = [];
     filas.forEach(function (f, i) {
-      var y0 = i * (PROF + PAS), x = LAT;
-      f.forEach(function (r) { r.r = [x, y0, x + r.w, y0 + PROF]; r.fila = i; r.puerta = { x: x + r.w - .8 }; r.pasilloY = y0 + PROF + PAS / 2; x += r.w; salas.push(r); });
+      var norte = arriba(i), pY;
+      if (norte) { pasillos.push([y, y + PAS]); pY = y + PAS / 2; y += PAS; }
+      var y0 = y, x = LAT; y += PROF;
+      if (!norte) { if (arriba(i + 1) && i + 1 < n) pY = y + PAS / 2; else { pasillos.push([y, y + PAS]); pY = y + PAS / 2; y += PAS; } }
+      tramosFila.push([y0, y0 + PROF]);
+      f.forEach(function (r) { r.r = [x, y0, x + r.w, y0 + PROF]; r.fila = i; r.norte = norte; r.puerta = { x: x + r.w - .8 }; r.pasilloY = pY; x += r.w; salas.push(r); });
       // la última sala de cada fila llega hasta el borde derecho
       var ult = f[f.length - 1]; ult.r[2] = FX; ult.w = FX - ult.r[0]; ult.puerta.x = FX - .8;
     });
+    FY = y;
   }
 
   /* ---------- muebles de cada sala ---------- */
@@ -135,21 +144,23 @@ App.Oficina = (function () {
     items = []; luces = []; puestos = {}; sillasReu = []; spotsOcio = []; mesasPing = []; recepcion = null; despacho = null; bandeja = null; recepcionYo = null; cafeYo = null; puestoBib = null; if (pisos) delete pisos.zonas;
     var filas = {}; salas.forEach(function (s) { (filas[s.fila] = filas[s.fila] || []).push(s); });
     Object.keys(filas).forEach(function (k) {
-      var f = filas[k], y0 = f[0].r[1], i = +k;
-      // pared norte (la fila 0 apoya en la pared exterior) y pared sur con una puerta por sala
-      if (i > 0) paredX(y0 - WT, 0, FX, [[0, LAT]]);
+      var f = filas[k], y0 = f[0].r[1], norte = f[0].norte;
+      /* pared norte (si hay un pasillo arriba; la fila 0 apoya en la pared exterior y una fila pegada a la de arriba
+         comparte su pared sur) y pared sur; las puertas, en la que da al pasillo de la fila */
       var huecos = f.map(function (s) { return [s.puerta.x - .45, s.puerta.x + .45]; }); huecos.push([0, LAT]);
-      paredX(y0 + PROF - WT, 0, FX, huecos);
+      if (norte) paredX(y0 - WT, 0, FX, huecos);
+      paredX(y0 + PROF - WT, 0, FX, norte ? [[0, LAT]] : huecos);
       // paredes entre salas, y la del pasillo lateral
       // la recepción tiene un hueco hacia la entrada de la oficina (la puerta de vidrio de la pared de afuera)
       paredY(LAT - WT, y0, y0 + PROF - WT, f[0].tipo === 'depto' ? decorPared(f[0]) : [], f[0].tipo === 'recepcion' ? [entradaDe(f[0])] : []);
       f.forEach(hojaPuerta);
       f.forEach(function (s, j) { if (j > 0) paredY(s.r[0] - WT, y0, y0 + PROF - WT, decorPared(s)); else if (s.tipo !== 'recepcion') decorPrimera(s); });
     });
-    /* pasillos: una planta chica o un tacho cada tanto, pegados a la pared de la sala y lejos de su puerta; la franja
-       del medio queda libre para caminar */
-    salas.forEach(function (s) {
-      for (var x = s.r[0] + .6, k = 0; x < s.r[2] - .5; x += 3.6, k++) { if (Math.abs(x - s.puerta.x) < 1) continue; put(k % 2 ? 'tacho' : 'planta', x, s.r[3] + .12, { tipo: 'chica' }); }
+    /* pasillos: una planta chica o un tacho cada tanto, pegados a la pared de arriba y lejos de las puertas de los dos
+       lados; la franja del medio queda libre para caminar */
+    pasillos.forEach(function (p) {
+      var puertas = salas.filter(function (s) { return Math.abs(s.pasilloY - (p[0] + p[1]) / 2) < 1e-6; }).map(function (s) { return s.puerta.x; });
+      for (var x = LAT + .6, k = 0; x < FX - .5; x += 3.6, k++) { if (puertas.some(function (px) { return Math.abs(x - px) < 1; })) continue; put(k % 2 ? 'tacho' : 'planta', x, p[0] + .12, { tipo: 'chica' }); }
     });
     salas.forEach(function (s) { ({ direccion: salaDireccion, reunion: salaReunion, biblioteca: salaBiblioteca, juegos: salaJuegos, recepcion: salaRecepcion, secretaria: salaSecretaria, depto: salaDepto }[s.tipo])(s, perfil); });
     EST = null;
@@ -195,10 +206,17 @@ App.Oficina = (function () {
     if (s.tipo === 'direccion') { var y0 = s.r[1]; atDecor(LAT + y0 + 2.2, function (t) { var o = conT(t, {}); void o.t; M.pared.reloj('y', y0 + 1.5, LAT, 7, o); }, [LAT, y0 + 1.5, LAT + .03, y0 + 2, WHI]); }
   }
   /* puerta de cada sala: la hoja abierta hacia adentro, del lado izquierdo del hueco (del derecho la tapa la pared de
-     adelante). Se camina por el medio del hueco (salida(): x = puerta.x) y los pasillos de adentro van más arriba
-     (y ≤ r[3] − 1.5), así que nadie la cruza */
+     adelante). Se camina por el medio del hueco (salida(): x = puerta.x) y los pasillos de adentro quedan a más de
+     una baldosa de la pared de la puerta, así que nadie la cruza */
   function hojaPuerta(s) {
-    var y = s.r[3] - WT, x = s.puerta.x - .45;
+    var x = s.puerta.x - .45;
+    if (s.norte) {   // pared de arriba: la hoja va desde la pared hacia la sala y se ve entera
+      var yn = s.r[1];
+      at(x + yn + .41, function () { box(x, yn, .05, .82, 0, WHI - 1.5, { t: '#d9a46c', l: '#c48d55', r: '#a06d3d', o: N.OUT });
+        var p = up(iso(x + .05, yn + .7), 6); px(p[0], p[1], '#f2d27a'); px(p[0] + 1, p[1], '#f2d27a'); }, [x, yn, x + .05, yn + .82, WHI - 1.5]);
+      return;
+    }
+    var y = s.r[3] - WT;
     at(x + y - .4, function () { box(x, y - .82, .05, .82, 0, WHI - 1.5, { t: '#d9a46c', l: '#c48d55', r: '#a06d3d', o: N.OUT });
       var p = up(iso(x + .05, y - .7), 6); px(p[0], p[1], '#f2d27a'); px(p[0] + 1, p[1], '#f2d27a'); }, [x, y - .82, x + .05, y, WHI - 1.5]);
   }
@@ -225,7 +243,7 @@ App.Oficina = (function () {
     for (var i = 0; i < n; i++) islaDoble(x0 + .9 + i * 1.75, y0 + 2.3, ag[i * 2], ag[i * 2 + 1], s);
     put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
     put('muebleBajo', x0 + .25, y0 + 4.3, { mira: '+x' });
-    if (s.w > 6) put('planta', s.r[2] - 1.6, y0 + .35, { tipo: 'mediana' });
+    if (s.w > 6) put('planta', s.r[2] - (s.norte ? 2.2 : 1.6), y0 + .35, { tipo: 'mediana' });   // con la puerta arriba, lejos del hueco
     /* el mueble del ambiente va contra la pared del fondo, detrás de las islas (entra en cualquier sala y no corta el
        camino a la puerta); tacho al lado del mueble bajo y una planta chica en la esquina */
     var xi = x0 + 1.0;
@@ -311,7 +329,8 @@ App.Oficina = (function () {
     /* si la sala quedó más ancha (se estiró hasta el borde de su fila), suma rincones de 3.4 de ancho, alternando
        un living (sillón, mesa ratona, sillón chico y dos arcades contra la pared) y un bar (mesas altas, ping-pong
        y expendedora). Cada rincón trae sus lugares para descansar; la franja de abajo queda libre para caminar */
-    for (var k = 0, lx = x0 + 6.0; lx + 3.4 <= s.r[2] - .4; k++, lx += 3.4) {
+    var fin = s.r[2] - (s.norte ? 1.4 : .4);   // con la puerta arriba, la esquina de la puerta queda libre
+    for (var k = 0, lx = x0 + 6.0; lx + 3.4 <= fin; k++, lx += 3.4) {
       if (k % 2 === 0) {
         arcadeCon(lx + .4, y0 + .2, s); arcadeCon(lx + 1.0, y0 + .2, s); put('planta', lx + 2.8, y0 + .35, { tipo: 'alta' });
         put('sillon2', lx + .3, y0 + 2.2, { mira: '+x', color: ['#7a9a6a', '#5d7fb3', '#a0644a'][(k / 2) % 3] }); put('mesaRatona', lx + 1.15, y0 + 2.6, {});
@@ -326,7 +345,7 @@ App.Oficina = (function () {
         spotsOcio.push({ x: lx + .75, y: y0 + 1.3, mira: '+y', sit: false, sala: s, act: 'cafe' }, { x: lx + 2.45, y: y0 + 1.3, mira: '+y', sit: false, sala: s, act: 'cafe' });
       }
     }
-    if (s.r[2] - x0 > 8.6) put('planta', s.r[2] - .7, y0 + .35, { tipo: 'mediana' });
+    if (s.r[2] - x0 > 8.6) put('planta', s.r[2] - .7, s.norte ? y0 + 5.2 : y0 + .35, { tipo: 'mediana' });
   }
   /* ---------- ocio con algo para hacer ----------
      Cada lugar de descanso puede tener una actividad: «cafe» (de pie con la taza), «arcade» (jugando de espaldas, y la
@@ -368,7 +387,7 @@ App.Oficina = (function () {
   }
   function salaRecepcion(s) {
     var x0 = s.r[0], y0 = s.r[1];
-    put('mostrador', x0 + 1.0, y0 + 2.0, { mira: '+y' }); put('dispensador', x0 + 3.45, y0 + .3, {}); put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
+    put('mostrador', x0 + 1.0, y0 + 2.0, { mira: '+y' }); put('dispensador', x0 + 3.45, s.norte ? y0 + 5.2 : y0 + .3, {});   // con la puerta arriba, el dispensador baja put('planta', x0 + .3, y0 + .35, { tipo: 'alta' });
     put('sillon2', x0 + .3, y0 + 4.2, { mira: '+x', color: '#5d7fb3' }); put('planta', x0 + .35, y0 + 3.6, { tipo: 'chica' }); put('planta', x0 + 2.5, y0 + 5.0, { tipo: 'mediana' });
     var texto = textoCartel(oficinaNombre, 3.45 - .1 - .75);
     if (texto) atDecor(x0 + y0 + 1.5, function () { cartelNombre(x0 + .75, y0, 3.5, texto); }, [x0 + .75, y0, x0 + 3.3, y0 + .03, WHI]);
@@ -439,7 +458,7 @@ App.Oficina = (function () {
     g.clearRect(0, 0, W, H);
     salas.forEach(function (s) { (s.tipo === 'recepcion' ? pisoBaldosa : pisoMadera).apply(null, s.r); });
     pisoBaldosa(0, 0, LAT, FY);
-    salas.filter(function (s) { return s.fila === 0 || true; }).forEach(function (s) { pisoBaldosa(0, s.r[3], FX, s.r[3] + PAS); });
+    pasillos.forEach(function (p) { pisoBaldosa(0, p[0], FX, p[1]); });
     salas.forEach(function (s) { var z = zonaAlfombra(s); if (!z || !M.alfombra) return; var r = s.r, m = .55, a = .55;   // mediana: la zona de trabajo con aire, sin ir de pared a pared
       M.alfombra(Math.max(r[0] + m, z[0] - a), Math.max(r[1] + m + .5, z[1] - a), Math.min(r[2] - m, z[2] + a), Math.min(r[3] - m, z[3] + a), { color: s.color }); });
     var b0 = iso(0, FY), b1 = iso(FX, FY), b2 = iso(FX, 0);
@@ -452,10 +471,10 @@ App.Oficina = (function () {
     salas.filter(function (s) { return s.fila === 0; }).forEach(function (s) { ventanal(PB, s.r[0] + .4, s.r[2] - .4, sd++); });
     /* la entrada de la oficina: puerta de vidrio en la pared de afuera, a la altura del hueco de la recepción, con felpudo */
     var recS = salas.filter(function (s) { return s.tipo === 'recepcion'; })[0], pu = recS ? entradaDe(recS) : null;
-    for (var y = .4; y < FY - 1; y += PROF + PAS) { var y1v = Math.min(y + PROF - .8, FY - .4);
+    for (var it = 0; it < tramosFila.length; it++) { var y = tramosFila[it][0] + .4, y1v = Math.min(tramosFila[it][1] - .8, FY - .4);
       if (pu && pu[0] > y && pu[1] < y1v) { ventanal(PL, y, pu[0] - .25, sd++); if (y1v - pu[1] > .8) ventanal(PL, pu[1] + .25, y1v, sd++); }
       else ventanal(PL, y, y1v, sd++); }
-    salas.forEach(function (s) { quad(s.puerta.x - .45, s.r[3] - WT, s.puerta.x + .45, s.r[3], '#9a7a56'); });   // umbral de cada puerta
+    salas.forEach(function (s) { var yu = s.norte ? s.r[1] - WT : s.r[3] - WT; quad(s.puerta.x - .45, yu, s.puerta.x + .45, yu + WT, '#9a7a56'); });   // umbral de cada puerta
     if (pu) { M.pared.puertaVidrio('y', pu[0], 0, 0, { w: pu[1] - pu[0] }); M.felpudo(.1, pu[0] + .2, { mira: '+x' }); quad(LAT - WT, pu[0], LAT, pu[1], '#a99f90'); }
     poly([up(iso(0, 0), WH - 2), up(iso(FX, 0), WH - 2), up(iso(FX, 0), WH), up(iso(0, 0), WH)], CAP); poly([up(iso(0, 0), WH - 2), up(iso(0, FY), WH - 2), up(iso(0, FY), WH), up(iso(0, 0), WH)], CAP);
     if (!FASE || !FASE.noche) N.alpha(.1, function () { salas.filter(function (s) { return s.fila === 0; }).forEach(function (s) { for (var u = s.r[0] + .4; u < s.r[2] - 1; u += 1.6) poly([PB(u + .1, 12), PB(u + 1.2, 12), iso(u + 2.4, 3.2), iso(u + .9, 3.2)], '#fff3d0'); }); });
@@ -538,7 +557,7 @@ App.Oficina = (function () {
 
   /* ---------- caminatas ---------- */
   var VEL = 1.6;
-  function salida(s) { return { x: s.puerta.x, yIn: s.r[3] - .7, yOut: s.pasilloY }; }
+  function salida(s) { return { x: s.puerta.x, yIn: s.norte ? s.r[1] + .7 : s.r[3] - .7, yOut: s.pasilloY }; }
   function ruta(desde, hacia) {
     // desde/hacia: {x, y, sala, aisle?}
     var pts = [], a = salida(desde.sala), b = salida(hacia.sala);
@@ -546,7 +565,7 @@ App.Oficina = (function () {
     var ay = desde.aisle ? desde.aisle.y : desde.y;
     if (desde.sala === hacia.sala) { if (hacia.aisle) pts.push({ x: hacia.aisle.x, y: ay }, hacia.aisle); pts.push({ x: hacia.x, y: hacia.y }); return pts; }
     pts.push({ x: a.x, y: ay }, { x: a.x, y: a.yIn }, { x: a.x, y: a.yOut });
-    if (desde.sala.fila !== hacia.sala.fila) pts.push({ x: LAT / 2, y: a.yOut }, { x: LAT / 2, y: b.yOut });
+    if (Math.abs(a.yOut - b.yOut) > 1e-6) pts.push({ x: LAT / 2, y: a.yOut }, { x: LAT / 2, y: b.yOut });
     pts.push({ x: b.x, y: b.yOut }, { x: b.x, y: b.yIn });
     var hy = hacia.aisle ? hacia.aisle.y : hacia.y;
     pts.push({ x: hacia.aisle ? hacia.aisle.x : hacia.x, y: b.yIn }, { x: hacia.aisle ? hacia.aisle.x : hacia.x, y: hy });
@@ -820,10 +839,10 @@ App.Oficina = (function () {
   /* qué zona (sala o pasillo) se ve en cada píxel: se pintan los pisos y después la caja de cada mueble y pared en el
      orden de dibujo, cada una con el número de la zona hacia donde mira su cara visible. Así la luz respeta las paredes. */
   function zonas() {
-    var filas = [], lista = [];
-    salas.forEach(function (s, i) { lista.push({ r: s.r, id: i + 1 }); if (filas.indexOf(s.r[3]) < 0) filas.push(s.r[3]); });
-    filas.forEach(function (y, i) { lista.push({ r: [LAT, y, FX, y + PAS], id: salas.length + 1 + i, pasillo: true }); });
-    lista.push({ r: [0, 0, LAT, FY], id: salas.length + 1 + filas.length, pasillo: true, lateral: true });
+    var lista = [];
+    salas.forEach(function (s, i) { lista.push({ r: s.r, id: i + 1 }); });
+    pasillos.forEach(function (p, i) { lista.push({ r: [LAT, p[0], FX, p[1]], id: salas.length + 1 + i, pasillo: true }); });
+    lista.push({ r: [0, 0, LAT, FY], id: salas.length + 1 + pasillos.length, pasillo: true, lateral: true });
     function zonaEn(x, y) { for (var i = 0; i < lista.length; i++) { var r = lista[i].r; if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) return lista[i].id; } return 0; }
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var ctx = cv.getContext('2d'), g0 = N.g; N.g = ctx;
     var col = function (id) { return 'rgb(' + id + ',0,0)'; };
