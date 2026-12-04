@@ -129,8 +129,8 @@ export const vozHablaOpenAI = 'coral'
 /** Cómo habla con OpenAI si la persona no escribe otra cosa: que no suene a España. */
 export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con acento rioplatense y voseo. Tono cálido, natural y cercano, como una secretaria de confianza.'
 /** Cómo habla la llamada en vivo si no se elige otra cosa: como el de la voz hablada, más lo de una charla común (ahí la voz y el
- *  texto salen juntos del modelo, y una pausa o un «eh» suenan naturales; leídos por la voz hablada, no). */
-export const instruccionesVivoOpenAI = instruccionesHablaOpenAI + ' Como en una charla común: de vez en cuando una pausa, un «mmm» o un «eh» cuando pensás, o retomar una frase a mitad de camino, sin abusar.'
+ *  texto salen juntos del modelo, y una pausa suena natural; leídos por la voz hablada, no). */
+export const instruccionesVivoOpenAI = instruccionesHablaOpenAI + ' Como en una charla común: de vez en cuando una pausa cuando pensás, o retomar una frase a mitad de camino, sin abusar.'
 /** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
 /** La conversación en vivo: modelos de Realtime (el primero, por defecto) y sus voces (marin y cedar son las más naturales). */
 export const modelosVivoOpenAI = ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']
