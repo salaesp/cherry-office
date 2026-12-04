@@ -915,6 +915,8 @@ App.Oficina = (function () {
       var cl = e.el.classList, oc = e.oculta || cl.contains('etq-faro') || ((cl.contains('etq-tarea') || cl.contains('etq-bandeja')) && enGeneral());
       /* el globo pixel ya dice «hay algo» (ícono y número): el cartel con el texto solo aparece al apuntarlo, no siempre.
          «Bandeja al día» queda fijo porque en ese caso no hay globo. */
+      /* igual con la tarjeta de tarea: el globo (lápiz, lupa…) ya dice qué hace; la tarjeta con el detalle va al apuntarlo o elegirlo */
+      if (!oc && cl.contains('etq-tarea') && e.fig) { var ti = e.fig.a.id; oc = !(elegido === ti || ocupados[ti] || (hover && (hover.tipo === 'agente' && hover.id === ti || e.fig.bib && hover.id === 'bibliotecario'))); }
       if (!oc && cl.contains('etq-bandeja') && !cl.contains('al-dia')) oc = !(hover && hover.tipo === (cl.contains('etq-reunion-espera') ? 'reunion' : 'entregables'));
       if (cl.contains('etq-tarea')) sy -= 24 / dpr * cam.kv;
       e.el.style.display = oc || fuera ? 'none' : '';
