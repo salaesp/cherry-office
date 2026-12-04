@@ -75,8 +75,6 @@
 .det-perfil { display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 0; }
 .det-perfil-fila { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .det-perfil-foto .retrato { display: block; width: 64px; height: 64px; border-radius: 12px; }
-.det-perfil-foto .agente-foto-lapiz { width: 24px; height: 24px; opacity: 1; transform: none; }
-.det-perfil-foto .agente-foto-lapiz svg { width: 13px; height: 13px; }
 .det-perfil-txt { min-width: 0; }
 .det-perfil-nom { font-size: var(--letra-titulo); font-weight: 600; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
 .det-perfil-rol { margin-top: 2px; font-size: var(--letra-bajada); color: var(--suave); }

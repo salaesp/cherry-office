@@ -622,7 +622,7 @@
   }
 
   /* Dos caras: la charla (limpia, sin pestañas; en Charlas) y la ficha del agente (en Equipo, con su ruta por pestaña).
-     Desde la charla se llega a la ficha de una sola forma: la cara con el lápiz (o «Editar perfil») arriba de Detalles. */
+     Desde la charla se llega a la ficha de una sola forma: la cara (o «Editar perfil») arriba de Detalles. */
   var FICHA = FICHA_LADO.concat([['notas', 'Memoria'], ['tareas', 'Tareas'], ['archivos', 'Archivos']]);
   /* cambia de cara o de pestaña: primero la sección y la ruta (Charlas o Equipo), después el panel */
   function irPestana(p) {
@@ -763,15 +763,16 @@
   function volverDetalles() {
     if (!esCompu() && history.state && history.state.lado && history.state.n > 1) history.back(); else verLado('detalles');
   }
-  /* arriba de Detalles, quién es: la cara con el lápiz, el nombre y su rol al lado, y debajo «Editar perfil» (como el
-     perfil de Slack). La cara y el botón hacen lo mismo: abren su ficha (perfil, apariencia y permisos) */
+  /* arriba de Detalles, quién es: la cara, el nombre y su rol al lado, y debajo «Editar perfil» (como el perfil de
+     Slack). La cara y el botón hacen lo mismo: abren su ficha (perfil, apariencia y permisos). La cara no lleva lápiz:
+     con el del botón alcanza */
   function perfilDetalles(a) {
     var titulo = 'Editar perfil, apariencia y permisos de ' + a.nombre;
     var editar = function () { verLado('perfil'); };
     return h('div.det-perfil',
       h('div.det-perfil-fila',
         h('button.agente-foto-btn.det-perfil-foto', { type: 'button', title: titulo, 'aria-label': titulo, onclick: editar },
-          App.retratoImg(a, 'retrato', 128), h('span.agente-foto-lapiz', App.icono('lapiz'))),
+          App.retratoImg(a, 'retrato', 128)),
         h('div.det-perfil-txt', h('div.det-perfil-nom', a.nombre), h('div.det-perfil-rol', subAgente(a)))),
       h('button.btn.det-perfil-editar', { type: 'button', title: titulo, onclick: editar }, App.icono('lapiz'), 'Editar perfil'));
   }
@@ -887,7 +888,7 @@
     if (pestana === 'chat') {
       var compu = esCompu();
       /* la foto: abre sus detalles (en la compu, la columna al costado; en el celular, encima de la charla, como en una app
-         de mensajes). Editarlo se hace desde arriba de Detalles: la cara con el lápiz y «Editar perfil», como en Slack */
+         de mensajes). Editarlo se hace desde arriba de Detalles: la cara y «Editar perfil», como en Slack */
       var foto = h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
         'aria-label': 'Detalles de ' + a.nombre, onclick: function () { abrirDetalles(); } }, App.retratoImg(a, 'retrato', 120));
       /* Una sola cabecera (bocetos/charla-agente-descargada.html, A). Compu: la cara, el nombre y su rol; a la derecha la

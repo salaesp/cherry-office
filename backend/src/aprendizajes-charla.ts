@@ -537,10 +537,13 @@ export class AprendizajesCharla {
   propuestaDeCharla(carpeta: string, sid: string): { titulo?: string; no: boolean } {
     type T = { tipo: string; estado: string; datos: Obj }
     const d = this.s.huecos.delegaciones as { store: { deCharla(oficina: string, sid: string): T[] } } | undefined
-    let ts: T[] = []
-    try { ts = (d?.store.deCharla(carpeta, sid) ?? []).filter((t) => t.tipo === 'proyecto' && t.datos.modo !== 'hitos') } catch {}
+    let todas: T[] = []
+    try { todas = d?.store.deCharla(carpeta, sid) ?? [] } catch {}
+    const ts = todas.filter((t) => t.tipo === 'proyecto' && t.datos.modo !== 'hitos')
     const abierta = ts.find((t) => t.estado === 'propuesta' && t.datos.modo === 'crear')
-    const titulo = abierta ? unaLinea(String(abierta.datos.nombre ?? '')) : ''
+    // o una cadena propuesta que, al confirmarse, arma un proyecto (charla-flujos.ts)
+    const cadena = todas.find((t) => t.tipo === 'flujo' && t.estado === 'propuesta' && esObjeto(t.datos.proyectoNuevo))
+    const titulo = abierta ? unaLinea(String(abierta.datos.nombre ?? '')) : cadena && esObjeto(cadena.datos.proyectoNuevo) ? unaLinea(String(cadena.datos.proyectoNuevo.titulo ?? '')) : ''
     return { ...(titulo !== '' ? { titulo: prefijo(titulo, LimitesAprendizajes.maxTema) } : {}), no: ts.some((t) => t.estado === 'descartada' && !t.datos.caduca) }
   }
 

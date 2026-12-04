@@ -3,6 +3,8 @@
 // - Lo vinculado entra solo a la bitácora: cuando termina (o falla) una tarea vinculada, cuando una corrida de un flujo
 //   vinculado termina, se traba o se corta, y cuando llega una entrega de una tarea vinculada o de una charla vinculada (la
 //   entrega queda vinculada también). Una línea por cosa y por día (`anotar` no repite).
+//   Una corrida vinculada sola (vínculo `corrida`: una cadena de una vez, o un flujo arrancado para el proyecto; la vincula
+//   charla-flujos.ts al arrancarla) deja además cuándo le toca a la persona y, por cada paso, su entrega (vinculada).
 // - Revisión: cada proyecto con «Revisión» semanal, quincenal o mensual recibe, cuando le toca, una mirada de su
 //   responsable: una consulta aparte (`motor.sinAgente`, sin la sesión del agente) con el archivo del proyecto y lo que pasó
 //   con lo vinculado, que devuelve cómo viene, el próximo paso y, si hace falta, hitos sugeridos. Llega a la Bandeja como
@@ -19,7 +21,8 @@ import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { bloqueosExtra } from './parte.js'
 import { diasEntre } from './seguimiento-formato.js'
-import { programadorDe, type Ejecucion } from './programador.js'
+import { Programador, programadorDe, type Ejecucion } from './programador.js'
+import { corridasAbiertas, resumenPaso } from './corridas-store.js'
 import { PERSONA, armarProyecto, bloqueProyecto, infoDe, nombreDe, proyectosDe, proyectosRouterDe, type Proyecto, type Proyectos } from './proyectos.js'
 import type { Resp } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
@@ -61,7 +64,8 @@ export class BitacoraSola {
     for (const p of ps) { try { this.g.anotarSolo(ej.oficina, p.slug, nota, `Tarea ${nombre}`) } catch (e) { this.s.log.info(`proyecto ${p.slug}: no pude anotar la tarea (${String(e)})`) } }
   }
 
-  alCambiarCorrida(c: { oficina: string; flujo: string; nombre: string; estado: string }) {
+  alCambiarCorrida(c: { id?: number; oficina: string; flujo: string; nombre: string; estado: string }) {
+    this.alCambiarVinculada(c)
     const que = c.estado === 'terminada' ? 'terminó' : c.estado === 'trabada' ? 'se trabó' : c.estado === 'cortada' ? 'se cortó' : ''
     if (!que) return
     const ps = this.g.deVinculo(c.oficina, 'flujo', c.flujo).filter(activo)
@@ -71,10 +75,28 @@ export class BitacoraSola {
     for (const p of ps) { try { this.g.anotarSolo(c.oficina, p.slug, `La corrida «${una(c.nombre, 100)}» ${que}.`, `Flujo ${flujo}`) } catch (e) { this.s.log.info(`proyecto ${p.slug}: no pude anotar el flujo (${String(e)})`) } }
   }
 
+  /** Una corrida vinculada sola (no por su flujo): cuándo le toca a la persona y cómo terminó. `anotar` no repite la misma
+   *  línea el mismo día. */
+  private alCambiarVinculada(c: { id?: number; oficina: string; nombre: string; estado: string }) {
+    if (c.id === undefined) return
+    const que = c.estado === 'terminada' ? 'terminó' : c.estado === 'trabada' ? 'se trabó' : c.estado === 'cortada' ? 'se cortó'
+      : c.estado === 'esperando_persona' ? 'llegó a un paso tuyo' : c.estado === 'esperando_aprobacion' ? 'espera tu aprobación' : ''
+    if (!que) return
+    const ps = this.g.deVinculo(c.oficina, 'corrida', String(c.id)).filter(activo)
+    if (ps.length === 0) return
+    let paso = ''
+    try { const r = motorDe(this.s)?.store.corrida(c.oficina, c.id); if (r && c.estado !== 'terminada') paso = resumenPaso(r).nombre } catch {}
+    const nota = `«${una(c.nombre, 100)}» ${que}${paso ? `: ${una(paso, 80)}` : ''}.`
+    for (const p of ps) { try { this.g.anotar(c.oficina, p.slug, nota, 'Cadena') } catch (e) { this.s.log.info(`proyecto ${p.slug}: no pude anotar la corrida (${String(e)})`) } }
+  }
+
   alRegistrarEntrega(e: { id: number; oficina: string; origen: string; ref: string; sid: string; titulo: string; agente: string }) {
     // la entrega de una tarea vinculada ya queda en su línea «Tarea …» (y vincular cada una llenaría los vínculos)
     if (e.origen === 'secretaria' || e.origen === 'importacion' || e.origen === 'proyecto' || e.origen === 'tarea' || e.origen === 'parte') return
     const ps = new Map<string, Proyecto>()
+    // la entrega del paso de una corrida vinculada sola (una cadena del proyecto)
+    const paso = Programador.deFlujo(e.ref)
+    if (paso) for (const p of this.g.deVinculo(e.oficina, 'corrida', String(paso[0]))) ps.set(p.slug, p)
     if (e.sid) {
       for (const p of this.g.todos(e.oficina)) {
         if (p.vinculos.some((v) => v.tipo === 'charla' && v.ref.startsWith(`${e.sid}:`))) ps.set(p.slug, p)
@@ -175,6 +197,9 @@ export class RevisionProyectos {
           for (const e of ej) l.push(`- Tarea «${v.titulo || v.ref}» (${diaLocal(new Date(e.inicio * 1000))}): ${e.estado === 'ok' ? una(e.resultado, 200) || 'corrió' : 'falló'}`)
         } else if (v.tipo === 'flujo' && motor) {
           for (const c of motor.store.corridas(act.carpeta, { flujo: v.ref, limite: 3 }).filter((x) => x.actualizada >= desde)) l.push(`- Flujo «${v.titulo || v.ref}», corrida «${una(c.nombre, 80)}»: ${c.estado}`)
+        } else if (v.tipo === 'corrida' && motor) {
+          const c = motor.store.corrida(act.carpeta, Number(v.ref))
+          if (c && c.actualizada >= desde) l.push(`- Cadena «${una(c.nombre, 80)}»: ${c.estado}${corridasAbiertas.includes(c.estado) ? ` (en «${una(resumenPaso(c).nombre, 60)}»)` : ''}`)
         } else if (v.tipo === 'entrega') {
           const e = this.s.entregas.una(act.carpeta, Number(v.ref))
           if (e && e.creada >= desde) l.push(`- Entrega (${diaLocal(new Date(e.creada * 1000))}): ${una(e.titulo, 160)}`)
