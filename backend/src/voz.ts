@@ -180,7 +180,7 @@ export const herramientaVivo = {
 }
 
 /** Pide a OpenAI una clave efímera para una sesión de Realtime. Rechaza con un mensaje para la persona. */
-export async function sesionVivo(op: { clave: string; modelo: string; voz: string }, instrucciones: string, segundos = 600): Promise<{ clave: string; expira?: number }> {
+export async function sesionVivo(op: { clave: string; modelo: string; voz: string }, instrucciones: string, segundos = 600, herramientas = true): Promise<{ clave: string; expira?: number }> {
   let r: Response
   try {
     r = await fetch(`${urlOpenAI}/realtime/client_secrets`, {
@@ -192,7 +192,7 @@ export async function sesionVivo(op: { clave: string; modelo: string; voz: strin
           type: 'realtime', model: op.modelo, instructions: instrucciones,
           audio: { output: { voice: op.voz }, input: { transcription: { model: 'gpt-4o-mini-transcribe' }, turn_detection: { type: 'semantic_vad', eagerness: 'auto' } } },
           // la transcripción de lo que dijo la persona es lo que va a la charla (la voz, al llamar a la herramienta, lo reescribe)
-          tools: [herramientaVivo], tool_choice: 'auto',
+          ...(herramientas ? { tools: [herramientaVivo], tool_choice: 'auto' } : {}),
         },
       }),
       signal: AbortSignal.timeout(20_000),
@@ -245,7 +245,11 @@ Do not guess the result while waiting.`
 
 /** Abre una sesión de GPT-Live: cambia la oferta SDP del navegador por la respuesta de OpenAI (la clave no sale de acá). En
  *  reposo (20 s sin que nadie hable) deja de inferir y cobra menos; vuelve sola cuando la persona habla. */
-export async function sesionLive(op: { clave: string; modelo: string; voz: string }, instrucciones: string, sdp: string): Promise<{ sdp: string; id?: string }> {
+export async function sesionLive(op: { clave: string; modelo: string; voz: string }, instrucciones: string, sdp: string, saludo?: string): Promise<{ sdp: string; id?: string }> {
+  // `saludo` («Probar»): arranca hablando, sin esperar a que la persona diga algo ni delegar nada
+  const sesion = saludo
+    ? { input: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: saludo }] }] }
+    : { delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 20 }
   let r: Response
   try {
     r = await fetch(`${urlOpenAI}/live/sessions`, {
@@ -253,8 +257,7 @@ export async function sesionLive(op: { clave: string; modelo: string; voz: strin
       headers: { Authorization: `Bearer ${op.clave}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         session: {
-          model: op.modelo, instructions: instrucciones, audio: { output: { voice: op.voz } },
-          delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 20,
+          model: op.modelo, instructions: instrucciones, audio: { output: { voice: op.voz } }, ...sesion,
         },
         transport: { type: 'webrtc', sdp },
       }),
@@ -305,6 +308,17 @@ function mensajeError(err: unknown, openai: boolean): string {
   return (openai ? m.replace('No pude conectar con el servidor de voz', 'No pude conectar con OpenAI').replace('El servidor de voz', 'OpenAI') : m).replace(' en Ajustes › Voz', '')
 }
 const segundos = (ms: number) => `${Math.max(0.1, Math.round(ms / 100) / 10)} s`.replace('.', ',')
+
+/** `prueba` de /api/voz/vivo y /api/voz/live: lo que está en pantalla en Ajustes › Voz (modelo, voz, cómo habla). */
+function pruebaDe(x: unknown): SobreVoz | undefined {
+  if (!esObjeto(x)) return undefined
+  const ins = typeof x.instrucciones === 'string' && x.instrucciones.length <= 500 ? x.instrucciones.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : undefined
+  return { modelo: typeof x.modelo === 'string' ? x.modelo : undefined, voz: typeof x.voz === 'string' ? x.voz : undefined, instrucciones: ins }
+}
+
+/** «Probar» una llamada: se abre de verdad unos segundos, saluda y se corta (así se escucha la voz y cómo habla). */
+const PRUEBA_VOZ = 'Esto es una prueba de voz, no una conversación: no hay nada que averiguar ni que hacer.'
+export const SALUDO_PRUEBA = 'Saludá ahora en una sola frase corta, y decí que así vas a sonar en las llamadas. Después quedate en silencio.'
 
 export class VozRouter implements SubRouter {
   constructor(private readonly s: Servicios) {}
@@ -393,34 +407,38 @@ export class VozRouter implements SubRouter {
     return this.s.config.vozEfectiva.vivo.instrucciones || instruccionesVivoOpenAI
   }
 
-  /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
-  async vivo(agente: string): Promise<Obj> {
+  /** Lo que hace falta para abrir una llamada: de verdad, con `agente` y lo guardado; de prueba («Probar» en Ajustes › Voz), con
+   *  lo que está en pantalla, sin nadie de la oficina y con instrucciones de solo saludar. */
+  private llamada(motor: 'openai' | 'live', agente: string | undefined, prueba?: SobreVoz) {
     const act = this.s.oficinas.requerirActiva()
-    const def = act.oficina.agentes.find((a) => a.id === agente)
-    if (!def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
-    const e = eleccionVivo(this.s)
+    const def = prueba ? undefined : act.oficina.agentes.find((a) => a.id === agente)
+    if (!prueba && !def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
+    const e = eleccionVivo(this.s, prueba ? { motor, modelo: prueba.modelo, voz: prueba.voz } : undefined)
     if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
+    if (e.motor !== motor) throw new ErrorAPI(409, motor === 'live' ? 'La llamada con GPT-Live no está elegida (Ajustes › Voz).' : 'La llamada está puesta en GPT-Live: se abre con /api/voz/live.')
     if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
-    if (e.motor === 'live') throw new ErrorAPI(409, 'La llamada está puesta en GPT-Live: se abre con /api/voz/live.')
+    const estilo = prueba ? prueba.instrucciones?.trim() || instruccionesVivoOpenAI : this.estiloVivo()
+    const duenio = act.oficina.duenio ?? ''
+    return { op: e.op, estilo, nombre: def?.nombre ?? '', duenio }
+  }
+
+  /** Abre una conversación en vivo con `agente` (la secretaría): la clave efímera para el navegador. */
+  async vivo(agente: string | undefined, prueba?: SobreVoz): Promise<Obj> {
+    const l = this.llamada('openai', agente, prueba)
     try {
-      const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? '', this.estiloVivo()))
-      return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: e.op.modelo, voz: e.op.voz }
+      const r = prueba ? await sesionVivo(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, 60, false) : await sesionVivo(l.op, instruccionesVivo(l.nombre, l.duenio, l.estilo))
+      return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: l.op.modelo, voz: l.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
     }
   }
 
   /** Abre una llamada de GPT-Live con `agente`: devuelve la respuesta SDP para la oferta del navegador. */
-  async live(agente: string, sdp: string): Promise<Obj> {
-    const act = this.s.oficinas.requerirActiva()
-    const def = act.oficina.agentes.find((a) => a.id === agente)
-    if (!def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
-    const e = eleccionVivo(this.s)
-    if (e.motor !== 'live') throw new ErrorAPI(409, 'La llamada con GPT-Live no está elegida (Ajustes › Voz).')
-    if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
+  async live(agente: string | undefined, sdp: string, prueba?: SobreVoz): Promise<Obj> {
+    const l = this.llamada('live', agente, prueba)
     try {
-      const r = await sesionLive(e.op, instruccionesLive(def.nombre, act.oficina.duenio ?? '', this.estiloVivo()), sdp)
-      return { sdp: r.sdp, ...(r.id ? { id: r.id } : {}), modelo: e.op.modelo, voz: e.op.voz }
+      const r = prueba ? await sesionLive(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, sdp, SALUDO_PRUEBA) : await sesionLive(l.op, instruccionesLive(l.nombre, l.duenio, l.estilo), sdp)
+      return { sdp: r.sdp, ...(r.id ? { id: r.id } : {}), modelo: l.op.modelo, voz: l.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
     }
@@ -454,14 +472,16 @@ export class VozRouter implements SubRouter {
       if (method !== 'POST') return no405
       if (p === '/api/voz/vivo') {
         const b = objeto(body)
-        if (typeof b.agente !== 'string' || !b.agente) throw new ErrorAPI(400, 'Falta «agente».')
-        return [200, await this.vivo(b.agente)]
+        const prueba = pruebaDe(b.prueba)
+        if (!prueba && (typeof b.agente !== 'string' || !b.agente)) throw new ErrorAPI(400, 'Falta «agente».')
+        return [200, await this.vivo(prueba ? undefined : String(b.agente), prueba)]
       }
       if (p === '/api/voz/live') {
         const b = objeto(body)
-        if (typeof b.agente !== 'string' || !b.agente) throw new ErrorAPI(400, 'Falta «agente».')
+        const prueba = pruebaDe(b.prueba)
+        if (!prueba && (typeof b.agente !== 'string' || !b.agente)) throw new ErrorAPI(400, 'Falta «agente».')
         if (typeof b.sdp !== 'string' || !/^v=0/.test(b.sdp) || b.sdp.length > 60_000) throw new ErrorAPI(400, '«sdp» tiene que ser la oferta de WebRTC.')
-        return [200, await this.live(b.agente, b.sdp)]
+        return [200, await this.live(prueba ? undefined : String(b.agente), b.sdp, prueba)]
       }
       if (p === '/api/voz/hablar') {
         const b = objeto(body)

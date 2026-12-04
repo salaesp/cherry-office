@@ -62,6 +62,10 @@ App.Voz = (function () {
     return el;
   }
 
+  /* «Cómo habla»: lo que escribió la persona; vacío, vale el de la app, que se ve en gris de fondo */
+  var AYUDA_COMO = 'Acento, tono, idioma. Si lo dejás vacío, usa el de la app (el texto en gris).';
+  function campoComo(valor, deFabrica) { return h('textarea.campo', { rows: 3, maxlength: 500, placeholder: deFabrica }, valor || ''); }
+
   function pintar(crear) {
     var hj = crear({ titulo: 'Voz' });
     var estado = null;
@@ -106,6 +110,72 @@ App.Voz = (function () {
         }).catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { b.disabled = false; });
       } }, 'Probar');
       return b;
+    }
+    /* «Probar» una llamada en vivo: la abre de verdad unos segundos con lo que está en pantalla, saluda y se corta sola. El
+       micrófono no se usa (va una pista muda). `motor`: 'openai' (Realtime, con clave efímera) o 'live' (GPT-Live, por el backend). */
+    function botonProbarLlamada(motor, resultado, sobre) {
+      var b = h('button.btn.chico', { type: 'button', onclick: function () {
+        if (!hayClave()) { resultado.mostrar('aviso', 'Primero pegá la clave de OpenAI, arriba de todo.'); return; }
+        if (!window.RTCPeerConnection) { resultado.mostrar('error', 'Este navegador no puede hacer llamadas.'); return; }
+        b.disabled = true; resultado.mostrar('info', 'Llamando…', { giro: true });
+        llamadaDePrueba(motor, sobre(), function () { resultado.mostrar('info', 'Escuchá: así suena…', { giro: true }); })
+          .then(function () { resultado.mostrar('info', 'Así suena', { icono: 'ok' }); })
+          .catch(function (e) { resultado.mostrar('error', (e && e.message) || 'No pude llamar.'); })
+          .then(function () { b.disabled = false; });
+      } }, 'Probar');
+      return b;
+    }
+    function llamadaDePrueba(motor, prueba, alHablar) {
+      var pc = new RTCPeerConnection(), dc = null, ctx = null, sal = new Audio(), cerrado = false;
+      sal.autoplay = true;
+      pc.ontrack = function (e) { sal.srcObject = e.streams[0]; };
+      function cerrar() {
+        if (cerrado) return; cerrado = true;
+        try { if (motor === 'live' && dc && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'session.close', event_id: 'prueba_cerrar' })); } catch (e) {}
+        setTimeout(function () { try { pc.close(); } catch (e) {} try { sal.pause(); sal.srcObject = null; } catch (e) {} try { if (ctx) ctx.close(); } catch (e) {} }, 400);
+      }
+      return new Promise(function (ok, mal) {
+        var hablo = false, fin = null;
+        var tope = setTimeout(function () { cerrar(); if (hablo) ok(); else mal(new Error('Conectó, pero no llegó a hablar. Probá de nuevo.')); }, 25000);
+        function listo() { clearTimeout(tope); clearTimeout(fin); cerrar(); ok(); }
+        function falla(e) { clearTimeout(tope); clearTimeout(fin); cerrar(); mal(e); }
+        function habla() { if (!hablo) { hablo = true; alHablar(); } }
+        try {
+          // una pista de audio muda: la llamada necesita una, pero la prueba no escucha
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          var mudo = ctx.createMediaStreamDestination().stream;
+          pc.addTrack(mudo.getAudioTracks()[0], mudo);
+        } catch (e) { falla(new Error('Este navegador no puede armar la llamada de prueba.')); return; }
+        dc = pc.createDataChannel('oai-events');
+        dc.onmessage = function (m) {
+          var ev; try { ev = JSON.parse(m.data); } catch (x) { return; }
+          if (ev.type === 'error') { falla(new Error((ev.error && ev.error.message) || 'OpenAI devolvió un error.')); return; }
+          if (motor === 'openai') {
+            if (ev.type === 'output_audio_buffer.started') habla();
+            if (ev.type === 'output_audio_buffer.stopped') listo();
+          } else if (ev.type === 'session.output_transcript.delta') {
+            // GPT-Live no avisa cuándo termina de hablar: 2,5 s sin texto nuevo
+            habla(); clearTimeout(fin); fin = setTimeout(listo, 2500);
+          } else if (ev.type === 'session.closed') { if (hablo) listo(); else falla(new Error('OpenAI cortó la llamada antes de hablar.')); }
+        };
+        if (motor === 'openai') dc.onopen = function () { dc.send(JSON.stringify({ type: 'response.create', response: { instructions: 'Saludá ahora en una sola frase corta, y decí que así vas a sonar en las llamadas.' } })); };
+        pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).then(function () {
+          if (motor === 'openai') {
+            return api().post('/api/voz/vivo', { prueba: prueba }).then(function (r) {
+              return fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', body: pc.localDescription.sdp, headers: { Authorization: 'Bearer ' + r.clave, 'Content-Type': 'application/sdp' } });
+            }).then(function (res) {
+              if (!res.ok) throw new Error('OpenAI no aceptó la conexión (' + res.status + ').');
+              return res.text();
+            });
+          }
+          // GPT-Live quiere la oferta completa (con los candidatos): hasta 4 s
+          return new Promise(function (sigue) {
+            if (pc.iceGatheringState === 'complete') { sigue(); return; }
+            var t = setTimeout(sigue, 4000);
+            pc.addEventListener('icegatheringstatechange', function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); sigue(); } });
+          }).then(function () { return api().post('/api/voz/live', { prueba: prueba, sdp: pc.localDescription.sdp }); }).then(function (r) { return r.sdp; });
+        }).then(function (sdp) { if (!cerrado) return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); }).catch(falla);
+      });
     }
     /* un botón primario que, si hace falta la clave y no está, lo dice en vez de guardar */
     function botonGuardar(texto, resultado, conClave, hacer) {
@@ -273,16 +343,16 @@ App.Voz = (function () {
       var modelo = h('select.campo', t.openai.modelos.map(function (m) { return h('option', { value: m }, MODELOS_VIVO[m] || m); }));
       modelo.value = (activa && t.modelo) || t.openai.modelo;
       // cómo habla (acento, tono): va en las instrucciones de la llamada; lo que es igual al de la app se guarda vacío
-      var como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.estilo || t.openai.instrucciones);
-      var instrucciones = function () { var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; };
-      var probar = botonProbar('vivo', res, function () { return { motor: 'openai', modelo: modelo.value, voz_nombre: voz.valor() }; });
+      var como = campoComo(t.instrucciones, t.openai.instrucciones);
+      var instrucciones = function () { return como.value.trim(); };
+      var probar = botonProbarLlamada('openai', res, function () { return { modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }; });
       var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
         return guardar({ vivo: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === t.openai.modelo ? '' : modelo.value } }, 'Llamada en vivo activada.');
       });
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Marin y Cedar son las más naturales.'), voz),
-        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'Acento, tono, idioma. Se lo dice al empezar cada llamada.'), como),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
         h('div.voz-campo', h('label', 'Modelo'), modelo),
         acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
     }
@@ -294,16 +364,16 @@ App.Voz = (function () {
       voz.poner(L.voces);
       var modelo = h('select.campo', L.modelos.map(function (m) { return h('option', { value: m }, MODELOS_LIVE[m] || m); }));
       modelo.value = (activa && t.modelo) || L.modelo;
-      var como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.estilo || t.openai.instrucciones);
-      var instrucciones = function () { var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; };
-      var probar = botonProbar('vivo', res, function () { return { motor: 'live', modelo: modelo.value, voz_nombre: voz.valor() }; });
+      var como = campoComo(t.instrucciones, t.openai.instrucciones);
+      var instrucciones = function () { return como.value.trim(); };
+      var probar = botonProbarLlamada('live', res, function () { return { modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }; });
       var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
         return guardar({ vivo: { motor: 'live', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === L.modelo ? '' : modelo.value } }, 'Llamada con GPT-Live activada.');
       });
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Calandria, Hornero y Compás son argentinas; Luciérnaga y Destello, mexicanas.'), voz),
-        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'Acento, tono, idioma. Se lo dice al empezar cada llamada.'), como),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
         h('div.voz-campo', h('label', 'Modelo'), modelo),
         acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
     }
@@ -320,8 +390,8 @@ App.Voz = (function () {
         var voz = selectorVoz(t.motor === 'openai' ? t.voz : '', t.openai.voz);
         voz.poner(t.openai.voces);
         // cómo habla (acento, tono): OpenAI lo sigue con gpt-4o-mini-tts; vacío = el de la app (español de Argentina)
-        var como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.motor === 'openai' && t.instrucciones ? t.instrucciones : t.openai.instrucciones);
-        var instrucciones = function () { var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; };
+        var como = campoComo(t.motor === 'openai' ? t.instrucciones : '', t.openai.instrucciones);
+        var instrucciones = function () { return como.value.trim(); };
         var probar = botonProbar('habla', res, function () { return { motor: 'openai', voz_nombre: voz.valor(), instrucciones: instrucciones() || t.openai.instrucciones }; });
         var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
           return guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones() } }, 'Ida y vuelta con OpenAI activado.');
@@ -329,7 +399,7 @@ App.Voz = (function () {
         var falta = activa && t.efectiva && t.efectiva.falta;
         App.add(caja, [
           h('div.voz-campo', h('label', 'Voz'), voz),
-          h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'El acento y el tono. Por ejemplo: español de Argentina, rioplatense, con voseo.'), como),
+          h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
           acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null]);
       } else {
         App.add(caja, formServidor('habla', t, true, function (c) { return { vivo: { motor: 'apagada' }, habla: c }; }, 'Ida y vuelta con tu servidor activado.'));

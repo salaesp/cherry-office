@@ -287,6 +287,27 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'v=0' })).status).toBe(409)
   })
 
+  test('«Probar» una llamada: con lo de la pantalla, sin agente, solo para saludar', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })
+    // sin nada guardado (la llamada está apagada): la prueba igual abre con lo de la pantalla
+    const vistos = openaiFalso((c) => (c.transport ? { status: 201, json: { session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'v=0 R' } } } : { status: 200, json: { value: 'ek_P' } }))
+    let r = await llamar(b, 'POST', '/api/voz/live', { sdp: 'v=0 O', prueba: { voz: 'hornero', instrucciones: 'Hablá con acento cordobés.' } })
+    expect(r.obj).toMatchObject({ sdp: 'v=0 R', voz: 'hornero', modelo: 'gpt-live-1.1' })
+    const ses = vistos[0]!.cuerpo.session
+    expect(ses.instructions).toContain('Hablá con acento cordobés.')
+    expect(ses.input[0]).toMatchObject({ type: 'message', role: 'developer' })
+    expect(ses.delegation).toBeUndefined()
+    expect(ses.wake_policy).toBeUndefined()
+    r = await llamar(b, 'POST', '/api/voz/vivo', { prueba: { voz: 'marin', modelo: 'gpt-realtime-2.1', instrucciones: '' } })
+    expect(r.obj).toMatchObject({ clave: 'ek_P', voz: 'marin', modelo: 'gpt-realtime-2.1' })
+    expect(vistos[1]!.cuerpo.session.tools).toBeUndefined()
+    expect(vistos[1]!.cuerpo.session.instructions).toContain('rioplatense')
+    // sin `prueba` sigue pidiendo el agente
+    expect((await llamar(b, 'POST', '/api/voz/live', { sdp: 'v=0 O' })).status).toBe(400)
+  })
+
   test('las instrucciones de GPT-Live: la plantilla de su guía, con el estilo de Ajustes › Voz', () => {
     const t = instruccionesLive('Clara', 'Ana', 'Hablá con acento cordobés.')
     expect(t).toContain('Sos Clara, la secretaria de Ana')
