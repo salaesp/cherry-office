@@ -23,6 +23,8 @@ import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { CajaCosto } from './stream.js'
 import { entregasRouterDe } from './rutas-entregas.js'
+import { delegacionesDe } from './delegar.js'
+import { TextoEntrega } from './entregas.js'
 import { esObjeto, type Obj } from './json.js'
 import { LecturaAPI, ValidarFlujos, ValidarReglas, flujoDesde, flujoJSON, pasoJSON as defPasoJSON, pasoSinAgente, type FlujoDef, type PasoFlujo } from './modelo-flujos.js'
 import { MotorFlujos, defDeCorrida } from './motor-flujos.js'
@@ -198,7 +200,7 @@ export class FlujosRouter implements SubRouter {
       const lista = intentos.filter((p) => p.paso === i).map((p) => {
         const j = pasoJSON(p)
         const e = p.entrega === undefined ? undefined : this.s.entregas.una(act.carpeta, p.entrega)
-        j.entrega = e ? { id: e.id, titulo: e.titulo, estado: e.estado } : null
+        j.entrega = e ? { id: e.id, titulo: e.titulo, estado: e.estado, resumen: TextoEntrega.resumen(e.texto) } : null
         // la conversación del intento (está desde que arranca: el pedido se guarda antes de correr) y sus consultas a colegas
         const ej = p.ejecucion === undefined ? undefined : prog?.ejecuciones.una(p.ejecucion)
         if (ej) {
@@ -223,7 +225,10 @@ export class FlujosRouter implements SubRouter {
         intentos: lista,
       }
     })
-    return [200, { corrida: corridaJSON(c), pasos }]
+    // quién lo arrancó desde una charla (charla-flujos.ts): la cabecera lo dice y el «⋯» abre esa charla
+    const t = delegacionesDe(this.s)?.store.porCorrida(act.carpeta, c.id)
+    const arranco = t ? { agente: t.agente, nombre: nombre(t.agente), sid: t.sid } : null
+    return [200, { corrida: corridaJSON(c), pasos, arranco }]
   }
 
   // MARK: definiciones
@@ -417,7 +422,12 @@ export function instalar(s: Servicios) {
     id: `flujo:${c.id}`, tipo: 'flujo', agente: '', texto: `«${c.nombre}» te necesita: ${resumenPaso(c).nombre}`, ref: String(c.id), creado: c.actualizada,
   })))
   s.avisos.marcarCorridaVista = (oficina, id) => store.corridaVista(oficina, id)
-  s.corridas = (oficina) => motor.resumenActividad(oficina)
+  // con la charla que lo arrancó (charla-flujos.ts), si vino de una: la Bandeja no cuenta aparte la respuesta de esa charla
+  s.corridas = (oficina) => {
+    const sids = new Map((delegacionesDe(s)?.store.enEstado(oficina, 'flujo', ['en_curso', 'te_espera', 'trabada']) ?? [])
+      .map((t) => [Number(t.datos.corrida), t.sid] as const))
+    return motor.resumenActividad(oficina).map((c) => { const sid = sids.get(Number(c.id)); return sid ? { ...c, sid } : c })
+  }
 
   // revisar la entrega vigente de un paso con aprobación hace avanzar la corrida
   entregasRouterDe(s).alRevisar.push((e, act, eleccion) => motor.revisada(e, act, eleccion))
