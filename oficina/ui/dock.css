@@ -220,7 +220,6 @@
 .lat-cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 4px 12px 16px; }
 .lat-cuerpo .seccion-ui, .lat-lista .seccion-ui { margin: 0; padding: 0; }
 .lat-cuerpo .seccion-tit, .lat-lista .seccion-tit { margin: 0 4px 8px; min-height: 26px; }
-.lat-ficha { margin-top: auto; padding: 0 4px; }
 .lat-cuerpo .seccion-tit > span:first-child { order: 0; }
 .lat-cuenta { order: 1; font-weight: 500; }
 .lat-cuerpo .seccion-tit .seccion-acc { order: 2; margin-left: auto; }
