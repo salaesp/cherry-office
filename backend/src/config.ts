@@ -109,11 +109,16 @@ export const motoresHabla: MotorHabla[] = ['apagada', 'openai', 'servidor']
 export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: string; secreto: string }
 /** `instrucciones`: cómo habla (acento, tono). Solo con OpenAI y modelos que las aceptan (gpt-4o-mini-tts…). */
 export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; instrucciones: string; secreto: string }
-export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla }
-export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio>; habla?: Partial<PreferenciasHabla> }
+/** `vivo`: la conversación en vivo (OpenAI Realtime) como oído y boca de la secretaría; `apagada` = el ida y vuelta de siempre. */
+export type MotorVivo = 'apagada' | 'openai'
+export const motoresVivo: MotorVivo[] = ['apagada', 'openai']
+export type PreferenciasVivo = { motor: MotorVivo; modelo: string; voz: string; secreto: string }
+export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla; vivo: PreferenciasVivo }
+export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio>; habla?: Partial<PreferenciasHabla>; vivo?: Partial<PreferenciasVivo> }
 export const vozPorDefecto: PreferenciasVoz = {
   transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' },
   habla: { motor: 'apagada', url: '', modelo: '', voz: '', instrucciones: '', secreto: 'openai' },
+  vivo: { motor: 'apagada', modelo: '', voz: '', secreto: 'openai' },
 }
 /** La API de OpenAI y los modelos que se usan si la persona no elige otros. */
 export const urlOpenAI = 'https://api.openai.com/v1'
@@ -123,6 +128,9 @@ export const vozHablaOpenAI = 'coral'
 /** Cómo habla con OpenAI si la persona no escribe otra cosa: que no suene a España. */
 export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con acento rioplatense y voseo. Tono cálido, natural y cercano, como una secretaría de confianza.'
 /** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
+/** La conversación en vivo: modelos de Realtime (el primero, por defecto) y sus voces (marin y cedar son las más naturales). */
+export const modelosVivoOpenAI = ['gpt-realtime-2.1', 'gpt-realtime-2.1-mini']
+export const vocesVivoOpenAI = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse']
 export const vocesOpenAI = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse']
 /** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
 export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {
@@ -130,6 +138,7 @@ export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {
     ...base,
     ...(v.transcripcion ? { transcripcion: { ...base.transcripcion, ...v.transcripcion } } : {}),
     ...(v.habla ? { habla: { ...base.habla, ...v.habla } } : {}),
+    ...(v.vivo ? { vivo: { ...base.vivo, ...v.vivo } } : {}),
   }
 }
 
@@ -181,7 +190,7 @@ export class Config {
   /** Solo lo que la persona cambió; lo demás sale de `vozPorDefecto`. */
   voz: VozGuardada = {}
   get vozEfectiva(): PreferenciasVoz {
-    return { transcripcion: { ...vozPorDefecto.transcripcion, ...this.voz.transcripcion }, habla: { ...vozPorDefecto.habla, ...this.voz.habla } }
+    return { transcripcion: { ...vozPorDefecto.transcripcion, ...this.voz.transcripcion }, habla: { ...vozPorDefecto.habla, ...this.voz.habla }, vivo: { ...vozPorDefecto.vivo, ...this.voz.vivo } }
   }
   get motorEfectivo(): PreferenciasMotor {
     return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos }, claude: { ...motorPorDefecto.claude, ...this.motor.claude } }
@@ -392,6 +401,17 @@ export function vozPedida(o: Record<string, unknown>): VozGuardada {
     const voz = txt(x.voz, 60)
     if (voz !== undefined && (voz === '' || /^[A-Za-z0-9._+-]+$/.test(voz))) t.voz = voz
     if (Object.keys(t).length > 0) r.habla = t
+  }
+  if (esObjeto(o.vivo)) {
+    const x = o.vivo
+    const c = comunes(x)
+    const t: Partial<PreferenciasVivo> = {}
+    if (c.modelo !== undefined) t.modelo = c.modelo
+    if (c.secreto !== undefined) t.secreto = c.secreto
+    if (motoresVivo.includes(x.motor as MotorVivo)) t.motor = x.motor as MotorVivo
+    const voz = txt(x.voz, 60)
+    if (voz !== undefined && (voz === '' || /^[A-Za-z0-9._+-]+$/.test(voz))) t.voz = voz
+    if (Object.keys(t).length > 0) r.vivo = t
   }
   return r
 }

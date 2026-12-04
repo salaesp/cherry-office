@@ -2,11 +2,11 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createBackend } from '../../src/backend.js'
 import { Config, vozPedida } from '../../src/config.js'
 import { audioDe } from '../../src/audio.js'
-import { eleccionHabla, eleccionTranscripcion, wavSilencio } from '../../src/voz.js'
+import { eleccionHabla, eleccionTranscripcion, eleccionVivo, instruccionesVivo, wavSilencio } from '../../src/voz.js'
 import { leerWav, sinAlucinaciones } from '../../src/audio.js'
 import { Sandbox } from '../support/sandbox.js'
 import { llamar, oficina } from '../support/en-proceso.js'
@@ -183,4 +183,76 @@ test('sinAlucinaciones: saca lo que Whisper inventa con audio sin voz y deja lo 
   // dicho en medio de otra cosa, queda
   expect(sinAlucinaciones('Mandale gracias por ver el video a Juan')).toBe('Mandale gracias por ver el video a Juan')
   expect(sinAlucinaciones('Gracias')).toBe('Gracias')
+})
+
+describe('voz: conversación en vivo (OpenAI Realtime)', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  /** fetch de mentira solo para api.openai.com (lo demás pasa) */
+  function openaiFalso(responder: (cuerpo: any) => { status: number; json: unknown }) {
+    const vistos: { url: string; auth?: string; cuerpo: any }[] = []
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', async (u: string | URL, init?: RequestInit) => {
+      const url = String(u)
+      if (!url.startsWith('https://api.openai.com/')) return real(u, init)
+      const cuerpo = JSON.parse(String(init?.body ?? '{}'))
+      vistos.push({ url, auth: (init?.headers as Record<string, string>)?.Authorization, cuerpo })
+      const r = responder(cuerpo)
+      return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'content-type': 'application/json' } })
+    })
+    return vistos
+  }
+
+  test('apagada por defecto; con OpenAI sin clave dice qué falta', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    expect(eleccionVivo(b.servicios).motor).toBe('apagada')
+    expect((await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai', voz: 'cedar' } } })).status).toBe(200)
+    expect(eleccionVivo(b.servicios).falta).toMatch(/Falta la clave de OpenAI/)
+    expect((await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })).status).toBe(503)
+    expect((await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'nube' } } })).status).toBe(400)
+  })
+
+  test('abre la sesión: pide una clave efímera con la clave de OpenAI y al navegador va solo la efímera', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai', voz: 'cedar' } } })
+    const vistos = openaiFalso(() => ({ status: 200, json: { value: 'ek_EFIMERA', expires_at: 1900000000, session: {} } }))
+    const r = await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })
+    expect(r.status).toBe(200)
+    expect(r.obj).toEqual({ clave: 'ek_EFIMERA', expira: 1900000000, modelo: 'gpt-realtime-2.1', voz: 'cedar' })
+    expect(JSON.stringify(r.obj)).not.toContain('sk-PRUEBA')
+    expect(vistos[0]!.url).toBe('https://api.openai.com/v1/realtime/client_secrets')
+    expect(vistos[0]!.auth).toBe('Bearer sk-PRUEBA-123456')
+    const ses = vistos[0]!.cuerpo.session
+    expect(ses).toMatchObject({ type: 'realtime', model: 'gpt-realtime-2.1', audio: { output: { voice: 'cedar' } } })
+    expect(ses.tools.map((t: { name: string }) => t.name)).toEqual(['pasar_a_secretaria'])
+    expect(ses.instructions).toContain('pasar_a_secretaria')
+    // el estado de Ajustes no trae ninguna clave
+    const g = await llamar(b, 'GET', '/api/voz')
+    expect(g.obj).toMatchObject({ vivo: { motor: 'openai', efectiva: { motor: 'openai', modelo: 'gpt-realtime-2.1', voz: 'cedar' }, clave: { hay: true } } })
+    expect(JSON.stringify(g.obj)).not.toContain('sk-PRUEBA')
+    expect((await llamar(b, 'POST', '/api/voz/vivo', { agente: 'nadie' })).status).toBe(404)
+  })
+
+  test('probar pide una clave de 10 s con lo de la pantalla; un 401 dice que revises la clave', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    let status = 200
+    const vistos = openaiFalso(() => (status === 200 ? { status, json: { value: 'ek_x' } } : { status, json: { error: { message: 'Incorrect API key' } } }))
+    let r = await llamar(b, 'POST', '/api/voz/probar', { voz: 'vivo', motor: 'openai', clave: 'sk-PANTALLA', modelo: 'gpt-realtime-2.1-mini' })
+    expect(r.obj).toMatchObject({ ok: true })
+    expect(vistos[0]).toMatchObject({ auth: 'Bearer sk-PANTALLA', cuerpo: { expires_after: { seconds: 10 }, session: { model: 'gpt-realtime-2.1-mini' } } })
+    status = 401
+    r = await llamar(b, 'POST', '/api/voz/probar', { voz: 'vivo', motor: 'openai', clave: 'sk-MALA' })
+    expect(r.obj).toMatchObject({ ok: false })
+    expect(String(r.obj.mensaje)).toMatch(/401.*revisá la clave.*Incorrect API key/)
+  })
+
+  test('las instrucciones: oído y boca, todo a la secretaría, en rioplatense', () => {
+    const t = instruccionesVivo('Clara', 'Ana')
+    expect(t).toContain('Sos la voz de Clara, la secretaría de Ana')
+    expect(t).toMatch(/voseo/)
+    expect(t).toMatch(/No inventes/)
+  })
 })
