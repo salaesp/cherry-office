@@ -12,7 +12,7 @@
 //   - la oficina, entera;
 //   - `hq.db` entera: conversaciones, reuniones, entregas, costos, tareas, la secretaría y los chats y mensajes de WhatsApp;
 //   - la memoria de la secretaría (`<datosDir>/secretaria/`, solo sus carpetas de memoria);
-//   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor).
+//   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor, voz).
 // No lleva lo que está atado a esta compu o equivale a una sesión iniciada: la sesión vinculada de WhatsApp (sus llaves) y
 // sus audios e imágenes (cifrados con el llavero), los secretos y la sesión de Instagram (cifrados con el llavero), las
 // rutas propias de esta compu en config.json, los modelos descargados ni los registros.
@@ -48,7 +48,7 @@ import { Validar } from './validar.js'
 export const extensionMudanza = '.oficina-mudanza'
 export const minClave = 8
 /** Preferencias de config.json que viajan (el resto son rutas o datos de esta compu). */
-export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'modelos', 'ia', 'motor'] as const
+export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'modelos', 'ia', 'motor', 'voz'] as const
 /** Claves de `wa_estado` que describen la sesión vinculada: no viajan (en la compu nueva se vuelve a escanear el QR). */
 export const estadoSesionWA = ['activo', 'numero', 'revocado', 'telefonoVisto']
 const maxTotal = 64 * 1024 * 1024 * 1024

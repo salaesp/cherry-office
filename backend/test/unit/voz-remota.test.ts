@@ -65,7 +65,7 @@ describe('voz remota', () => {
   test('errores legibles: servidor caído, clave mala, respuesta sin texto', async () => {
     await expect(transcribirRemoto({ url: 'http://127.0.0.1:1' }, Buffer.from('x'), 'audio/wav')).rejects.toThrow(/No pude conectar con el servidor de voz/)
     const a = await servidor((res) => { res.statusCode = 401; res.end('no') })
-    await expect(transcribirRemoto({ url: a.base }, Buffer.from('x'), 'audio/wav')).rejects.toThrow(/401.*HQ_VOZ_CLAVE/)
+    await expect(transcribirRemoto({ url: a.base }, Buffer.from('x'), 'audio/wav')).rejects.toThrow(/401.*revisá la clave/)
     await new Promise<void>((ok) => server!.close(() => ok()))
     const b = await servidor(json({ otra: 1 }))
     await expect(transcribirRemoto({ url: b.base }, Buffer.from('x'), 'audio/wav')).rejects.toThrow(/no devolvió el texto/)

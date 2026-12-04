@@ -12,7 +12,9 @@ import { atrapar, no404, no405, type Query, type Resp, type SubRouter } from './
 import { registrarModulo, type Servicios } from './servicios.js'
 import { prefijo } from './validar.js'
 import { cifrarBytes } from './whatsapp-mapeo.js'
-import { whatsappDe } from './whatsapp.js'
+import { eleccionTranscripcion } from './voz.js'
+import { transcribirRemoto } from './voz-remota.js'
+import { idiomasTranscripcion, whatsappDe } from './whatsapp.js'
 
 export const LimitesAudio = {
   /** Segundos de audio (WAV 16 kHz mono, 16 bits: 32 KB por segundo). */
@@ -54,19 +56,28 @@ export class Audio {
     if (!info) throw new ErrorAPI(400, 'El audio tiene que ser WAV PCM de 16 bits.')
     if (info.segundos > LimitesAudio.maxSegundos) throw new ErrorAPI(400, `El audio dura más de ${LimitesAudio.maxSegundos / 60} minutos.`)
     if (info.segundos < LimitesAudio.minSegundos) throw new ErrorAPI(400, 'El audio está vacío.')
+    // Ajustes › Voz: con OpenAI (o un servidor propio) el audio se manda directo, sin pasar por el Whisper de la compu
+    const wa = whatsappDe(this.s)
+    const e = eleccionTranscripcion(this.s, idiomasTranscripcion[wa?.idioma ?? 'es'].env)
+    if (e.falta) throw new ErrorAPI(503, e.falta)
     const tr = this.transcribir
-    if (!tr) throw new ErrorAPI(503, 'No hay transcriptor de audio en esta instalación.')
-    fs.mkdirSync(this.dir, { recursive: true })
+    if (!e.op && !tr) throw new ErrorAPI(503, 'No hay transcriptor de audio en esta instalación.')
     const archivo = path.join(this.dir, `${Date.now()}-${randomUUID().slice(0, 8)}.wav`)
-    const c = whatsappDe(this.s)?.claveMedios()
-    fs.writeFileSync(archivo, cifrarBytes(wav, c ? Buffer.from(c, 'hex') : undefined))
     try {
-      const t = sanear(await tr(archivo)).replace(/\s+/g, ' ').trim()
+      let crudo: string
+      if (e.op) crudo = await transcribirRemoto(e.op, wav, 'audio/wav')
+      else {
+        fs.mkdirSync(this.dir, { recursive: true })
+        const c = wa?.claveMedios()
+        fs.writeFileSync(archivo, cifrarBytes(wav, c ? Buffer.from(c, 'hex') : undefined))
+        crudo = await tr!(archivo)
+      }
+      const t = sanear(crudo).replace(/\s+/g, ' ').trim()
       if (t === '') throw new ErrorAPI(422, 'No se entendió nada en el audio.')
       return t
-    } catch (e) {
-      if (e instanceof ErrorAPI) throw e
-      throw new ErrorAPI(503, 'No pude transcribir el audio: ' + prefijo(e instanceof Error ? e.message : String(e), 200))
+    } catch (err) {
+      if (err instanceof ErrorAPI) throw err
+      throw new ErrorAPI(503, 'No pude transcribir el audio: ' + prefijo(err instanceof Error ? err.message : String(err), 200))
     } finally {
       try { fs.rmSync(archivo, { force: true }) } catch {}
     }

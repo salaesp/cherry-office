@@ -1,7 +1,7 @@
 // Rutas del núcleo para oficinas (Router.despachar de Swift): estado, crear o abrir la oficina, oficina, perfil y la
 // lista de agentes (los departamentos viven en rutas-departamentos.ts). Hay una sola oficina por app: crear y abrir
 // responden 409 si ya hay una (`Oficinas.exigirSinOficina`). Contratar/editar/despedir agentes, chat e historial se suman al portar sus módulos.
-import { clavesModelo, esConectoresAgentes, esFormatoHora, esMemoriaIA, esModoPermisos, motorPedido, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
+import { clavesModelo, esConectoresAgentes, esFormatoHora, esMemoriaIA, esModoPermisos, motorPedido, vozPedida, normalizarModelo, type ClaveModelo, type Config, type PreferenciasIA } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { ValidarAgenteExtra, agenteJSON, departamentoJSON, oficinaJSON } from './oficina.js'
@@ -78,7 +78,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       claudePath: bin ?? null, ...(loginWeb ? { login_web: true } : {}), oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,
       conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24',
-      modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo,
+      modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo, voz: config.vozEfectiva,
     }
   }
 
@@ -119,7 +119,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       return no405
     }
     if (seccion === 'preferencias' && n === 2) {
-      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo })
+      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo, voz: config.vozEfectiva })
       if (method === 'GET') return [200, prefs()]
       if (method === 'PUT') {
         const d = objeto(body)
@@ -128,8 +128,9 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         const hayModelos = d.modelos !== undefined
         const hayIA = d.ia !== undefined
         const hayMotor = d.motor !== undefined
+        const hayVoz = d.voz !== undefined
         const hayFormato = d.formato_hora !== undefined
-        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor && !hayFormato) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «formato_hora», «modelos», «ia» o «motor».')
+        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor && !hayVoz && !hayFormato) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «formato_hora», «modelos», «ia», «motor» o «voz».')
         let motor: ReturnType<typeof motorPedido> | undefined
         if (hayMotor) {
           if (!esObjeto(d.motor)) throw new ErrorAPI(400, '«motor» tiene que ser un objeto.')
@@ -148,6 +149,17 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
             if (!ok) throw new ErrorAPI(400, `«motor.${k}» no es válido.`)
           }
         }
+        let voz: ReturnType<typeof vozPedida> | undefined
+        if (hayVoz) {
+          if (!esObjeto(d.voz)) throw new ErrorAPI(400, '«voz» tiene que ser un objeto.')
+          voz = vozPedida(d.voz)
+          for (const [k, v] of Object.entries(d.voz)) {
+            if (k !== 'transcripcion') throw new ErrorAPI(400, `«voz.${k}» no existe (transcripcion).`)
+            if (!esObjeto(v)) throw new ErrorAPI(400, '«voz.transcripcion» tiene que ser un objeto.')
+            for (const c of Object.keys(v)) if (!(c in (voz.transcripcion ?? {}))) throw new ErrorAPI(400, `«voz.transcripcion.${c}» no es válido.`)
+            if (voz.transcripcion?.motor === 'servidor' && !(voz.transcripcion.url || config.vozEfectiva.transcripcion.url)) throw new ErrorAPI(400, 'Con «servidor» hace falta la «url».')
+          }
+        }
         const modelos = hayModelos ? modelosPedidos(d.modelos) : undefined
         const ia = hayIA ? iaPedida(d.ia) : undefined
         if (hayModo && !esModoPermisos(d.modo_permisos)) throw new ErrorAPI(400, '«modo_permisos» tiene que ser "auto" o "preguntar".')
@@ -159,6 +171,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         if (modelos) oficinas.guardarModelos(modelos)
         if (ia) oficinas.guardarIA(ia)
         if (motor) oficinas.guardarMotor(motor)
+        if (voz) oficinas.guardarVoz(voz)
         return [200, prefs()]
       }
       return no405

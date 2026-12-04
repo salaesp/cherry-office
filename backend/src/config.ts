@@ -95,6 +95,24 @@ export function unirMotor(base: MotorGuardado, m: MotorGuardado): MotorGuardado 
 export const tiposMotor: TipoMotor[] = ['claude-code', 'opencode']
 export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
 
+/** La voz (clave `voz` de config.json, toda la app; Ajustes › Voz). Cada voz se elige POR SEPARADO, con su motor, su modelo y su
+ *  clave: `local` (en esta compu), `openai` (api.openai.com) o `servidor` (uno propio con la API de OpenAI: whisper.cpp, LM Studio,
+ *  Kokoro…). `secreto`: el nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo); vacío = sin clave.
+ *  Hoy solo hay `transcripcion` (voz → texto); la voz hablada (texto → voz) va a vivir al lado, con la misma forma. */
+export type MotorVoz = 'local' | 'openai' | 'servidor'
+export const motoresVoz: MotorVoz[] = ['local', 'openai', 'servidor']
+export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: string; secreto: string }
+export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio }
+export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio> }
+export const vozPorDefecto: PreferenciasVoz = { transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' } }
+/** La API de OpenAI y el modelo de transcripción que se usa si la persona no elige otro. */
+export const urlOpenAI = 'https://api.openai.com/v1'
+export const modeloTranscripcionOpenAI = 'whisper-1'
+/** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
+export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {
+  return v.transcripcion ? { ...base, transcripcion: { ...base.transcripcion, ...v.transcripcion } } : { ...base }
+}
+
 export class Config {
   proyecto: string
   dirsExtra: string[]
@@ -140,6 +158,11 @@ export class Config {
   get iaEfectiva(): PreferenciasIA { return { ...iaPorDefecto, ...this.ia } }
   /** Solo lo que la persona cambió; lo demás sale de `motorPorDefecto`. */
   motor: MotorGuardado = {}
+  /** Solo lo que la persona cambió; lo demás sale de `vozPorDefecto`. */
+  voz: VozGuardada = {}
+  get vozEfectiva(): PreferenciasVoz {
+    return { transcripcion: { ...vozPorDefecto.transcripcion, ...this.voz.transcripcion } }
+  }
   get motorEfectivo(): PreferenciasMotor {
     return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos }, claude: { ...motorPorDefecto.claude, ...this.motor.claude } }
   }
@@ -261,6 +284,9 @@ export class Config {
     if (esObjeto(o.motor)) {
       this.motor = unirMotor(this.motor, motorPedido(o.motor))
     }
+    if (esObjeto(o.voz)) {
+      this.voz = unirVoz(this.voz, vozPedida(o.voz))
+    }
     if (lista(o.legacy_dirs)) this.legacyDirs = [...o.legacy_dirs.map((d) => Config.ruta(d, home)), ...this.legacyDirs]
   }
 
@@ -313,5 +339,24 @@ export function motorPedido(o: Record<string, unknown>): MotorGuardado {
   if (secreto && /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto)) r.secreto = secreto
   const bin = txt(o.bin, 1024)
   if (bin !== undefined) r.bin = bin
+  return r
+}
+
+/** Lo válido de un `voz` (de config.json o de `PUT /api/preferencias`); lo que no vale se ignora. */
+export function vozPedida(o: Record<string, unknown>): VozGuardada {
+  const r: VozGuardada = {}
+  if (esObjeto(o.transcripcion)) {
+    const x = o.transcripcion
+    const t: Partial<PreferenciasVozServicio> = {}
+    const txt = (v: unknown, max: number) => typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined
+    if (motoresVoz.includes(x.motor as MotorVoz)) t.motor = x.motor as MotorVoz
+    const url = txt(x.url, 300)
+    if (url !== undefined && (url === '' || /^https?:\/\/[^\s]+$/.test(url))) t.url = url.replace(/\/+$/, '')
+    const modelo = txt(x.modelo, 120)
+    if (modelo !== undefined && (modelo === '' || /^[A-Za-z0-9._:/@-]+$/.test(modelo))) t.modelo = modelo
+    const secreto = txt(x.secreto, 40)
+    if (secreto !== undefined && (secreto === '' || /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto))) t.secreto = secreto
+    if (Object.keys(t).length > 0) r.transcripcion = t
+  }
   return r
 }

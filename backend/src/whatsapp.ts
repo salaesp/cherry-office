@@ -6,6 +6,7 @@
 //   `<datosDir>/whatsapp/` (cifrada si la carcasa da una clave) y los chats y mensajes en `hq.db`.
 // - Los agentes con el permiso «whatsapp» leen los chats elegidos con `whatsapp_chats`, `whatsapp_leer` y
 //   `whatsapp_buscar`. Los mensajes les llegan delimitados como texto de terceros: son datos, no instrucciones.
+import { eleccionTranscripcion } from './voz.js'
 import { fork } from 'node:child_process'
 import type { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -738,14 +739,29 @@ export class ServicioWhatsApp {
     if (!cambia) return
     if (modelo !== undefined) this.store.ponerEstado('modelo', modelo === 'normal' ? undefined : modelo)
     if (idioma !== undefined) this.store.ponerEstado('idioma', idioma === 'es' ? undefined : idioma)
+    this.cortarTranscriptor('Cambió el modelo de transcripción: probá de nuevo.')
+    try { this.transcribirPendientes() } catch {}
+  }
+
+  private cortarTranscriptor(motivo: string) {
     const p = this.procTr
     clearTimeout(this.ocioso)
     this.procTr = undefined
-    this.fallarSueltos('Cambió el modelo de transcripción: probá de nuevo.')
+    this.fallarSueltos(motivo)
     this.enCola.clear()
     this.transcriptor = { estado: 'apagado' }
     if (p) { p.removeAllListeners('message'); try { p.kill() } catch {} }
-    try { this.transcribirPendientes() } catch {}
+  }
+
+  /** Si Ajustes › Voz cambió desde que arrancó el transcriptor, lo corta: el próximo arranca con lo nuevo. */
+  private firmaVoz?: string
+  private revisarVoz() {
+    const e = eleccionTranscripcion(this.s, idiomasTranscripcion[this.idioma].env)
+    const firma = JSON.stringify([e.op ?? null, e.falta ?? null])
+    if (this.firmaVoz !== undefined && firma !== this.firmaVoz) {
+      this.cortarTranscriptor('Cambió la voz elegida: probá de nuevo.')
+    }
+    this.firmaVoz = firma
   }
 
   ponerTranscribir(si: boolean) {
@@ -762,6 +778,7 @@ export class ServicioWhatsApp {
   /** Transcribe un archivo WAV (cifrado con la clave de los medios, si hay) con el mismo transcriptor, aunque la
    *  transcripción de WhatsApp esté apagada: lo pidió la persona al mandar el audio. */
   transcribirArchivo(archivo: string, mime = 'audio/wav'): Promise<string> {
+    this.revisarVoz()
     return new Promise<string>((ok, mal) => {
       if (this.transcriptor.estado === 'sin_motor') this.transcriptor = { estado: 'apagado' }
       const id = String(++this.contadorSueltos)
@@ -788,6 +805,7 @@ export class ServicioWhatsApp {
 
   /** Manda al transcriptor los audios pendientes (lo lanza si hace falta). */
   private transcribirPendientes() {
+    this.revisarVoz()
     if (!this.transcribir || this.transcriptor.estado === 'sin_motor') return
     const pend = this.store.porTranscribir().filter((m) => !this.enCola.has(m.chat + '\u0000' + m.id))
     if (pend.length === 0) return
@@ -805,8 +823,10 @@ export class ServicioWhatsApp {
 
   private lanzarTranscriptor(): ProcesoCaptura | undefined {
     const host = hostWhatsApp(this.s)
-    // con HQ_VOZ_URL el audio se manda a un servidor de voz compartido (voz-remota.ts) en vez de cargar Whisper acá
-    const remoto = (this.s.env.HQ_VOZ_URL ?? '').trim() !== ''
+    // con OpenAI o un servidor de voz (Ajustes › Voz, o HQ_VOZ_URL) el audio se manda afuera (voz-remota.ts) en vez de cargar Whisper acá
+    const eleccion = eleccionTranscripcion(this.s, idiomasTranscripcion[this.idioma].env)
+    if (eleccion.falta) { this.transcriptor = { estado: 'sin_motor', error: eleccion.falta }; return undefined }
+    const remoto = eleccion.op !== undefined
     const ruta = remoto ? rutaPorDefecto('whatsapp-transcriptor-remoto.js') : host?.transcriptor?.script ?? rutaPorDefecto('whatsapp-transcriptor.js')
     if (!ruta || (!host?.lanzarTranscriptor && !fs.existsSync(ruta))) {
       this.transcriptor = { estado: 'sin_motor', error: 'No encuentro el transcriptor.' }
@@ -817,6 +837,11 @@ export class ServicioWhatsApp {
       HQ_WA_MODELO: modelosTranscripcion[this.modelo].modelo, HQ_WA_IDIOMA: idiomasTranscripcion[this.idioma].env,
     }
     delete env.HQ_WA_CLAVE
+    if (eleccion.op) {
+      env.HQ_VOZ_URL = eleccion.op.url
+      env.HQ_VOZ_MODELO = eleccion.op.modelo ?? ''
+      if (eleccion.op.clave) env.HQ_VOZ_CLAVE = eleccion.op.clave; else delete env.HQ_VOZ_CLAVE
+    }
     const clave = this.clave()
     if (clave) env.HQ_WA_CLAVE = clave
     let p: ProcesoCaptura
