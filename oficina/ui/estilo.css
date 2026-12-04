@@ -523,7 +523,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body, #raiz { height: 100dvh; }
   /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
      «Actualizar»), Chrome puede dejar 100dvh más alto que lo que se ve y la barra de abajo quedaba fuera de la pantalla */
-  #raiz { position: fixed; top: 0; left: 0; right: 0; height: var(--alto-app, 100dvh); }
+  /* con el teclado abierto, --alto-app es lo que queda visible y --tope-app lo que el navegador corrió la página (Safari) */
+  #raiz { position: fixed; top: var(--tope-app, 0px); left: 0; right: 0; height: var(--alto-app, 100dvh); }
   /* iOS hace zoom al enfocar un campo con letra de menos de 16px */
   input.campo, select.campo, textarea.campo, .campo-hora, .cmdk-buscar { font-size: 16px; }
   .btn { height: 36px; }
@@ -1345,6 +1346,15 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   .cab-panel .cab-estado .insignia { height: 22px; font-size: calc(12px + var(--mas-letra)); }
   .cab-panel > .cab-der .btn.icono { width: 32px; height: 32px; border-radius: 50%; background: var(--relleno); }
   .cab-panel > .cab-der .btn.icono.cerrar-panel:not(.con-atras) { background: none; }
+  /* la ficha de una persona en el celular: arriba «‹ Equipo», al medio la cara con el nombre y a la derecha los botones;
+     abajo, en su propia línea, el selector de charlas con el rol */
+  .cab-panel.agente-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, auto) minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 4px 12px 8px 8px; }
+  .cab-panel.agente-cab::after { display: none; }
+  .cab-panel.agente-cab > .volver { grid-column: 1; grid-row: 1; justify-self: start; }
+  .cab-panel.agente-cab > .cab-marca, .cab-panel.agente-cab > .agente-foto-btn.cab-marca { grid-column: 2; grid-row: 1; width: 30px; height: 30px; margin: 0; border-radius: 8px; }
+  .cab-panel.agente-cab .cab-tit { grid-column: 3; grid-row: 1; flex: none; margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cab-panel.agente-cab > .cab-der { grid-column: 4; grid-row: 1; justify-self: end; margin-right: 0; }
+  .cab-panel.agente-cab .cab-sub { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0 4px; }
 }
 
 /* ---- cuerpo de un panel migrado: bloques separados 24, relleno 16 ---- */

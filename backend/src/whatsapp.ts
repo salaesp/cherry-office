@@ -514,7 +514,7 @@ export function textoMotivo(motivo: string | undefined): string | undefined {
   }
 }
 
-/** «Tu chat con la oficina» (Ajustes › WhatsApp): avisos y charla en el chat propio de la persona. Apagado por defecto.
+/** «Tu chat con la oficina» (Ajustes › Conectores › WhatsApp): avisos y charla en el chat propio de la persona. Apagado por defecto.
  *  `avisos`: qué tipos de aviso van por WhatsApp; `resumen`: hora del resumen del día ("HH:MM") o null. */
 export type ConfigMiChat = {
   activo: boolean
@@ -718,7 +718,7 @@ export class ServicioWhatsApp {
     this.enviarElegidos()
   }
 
-  /** La persona activó la transcripción en Ajustes › WhatsApp. */
+  /** La persona activó la transcripción en Ajustes › Conectores › WhatsApp. */
   get transcribir() { return this.store.estado('transcribir') === '1' }
   transcriptor: { estado: 'apagado' | 'cargando' | 'listo' | 'trabajando' | 'sin_motor'; progreso?: number | null; error?: string } = { estado: 'apagado' }
   private procTr?: ProcesoCaptura
@@ -1637,7 +1637,7 @@ export function instalar(s: Servicios) {
     if (wa.estado !== 'revocado' && wa.estado !== 'caido') return []
     return [{
       id: 'whatsapp', tipo: 'whatsapp', agente: '', ref: '', creado: Date.now() / 1000,
-      texto: wa.estado === 'revocado' ? 'WhatsApp cerró la sesión de la oficina: volvé a vincularlo en Ajustes › WhatsApp.' : 'La conexión con WhatsApp se cayó varias veces: revisala en Ajustes › WhatsApp.',
+      texto: wa.estado === 'revocado' ? 'WhatsApp cerró la sesión de la oficina: volvé a vincularlo en Ajustes › Conectores › WhatsApp.' : 'La conexión con WhatsApp se cayó varias veces: revisala en Ajustes › Conectores › WhatsApp.',
     }]
   })
   // la captura reintenta sola sin rendirse; si la sesión vinculada no vuelve en un rato, se avisa
@@ -1649,7 +1649,7 @@ export function instalar(s: Servicios) {
     const hace = min < 120 ? `${min} minutos` : min < 48 * 60 ? `${Math.floor(min / 60)} horas` : `${Math.floor(min / 1440)} días`
     return [{
       id: 'whatsapp-desconectado', tipo: 'whatsapp', agente: '', ref: '', creado: desde / 1000 + minutosAvisoDesconectado * 60,
-      texto: `WhatsApp está desconectado hace ${hace} y no vuelve solo${wa.motivo ? `: ${wa.motivo}` : ''}. Revisalo en Ajustes › WhatsApp.`,
+      texto: `WhatsApp está desconectado hace ${hace} y no vuelve solo${wa.motivo ? `: ${wa.motivo}` : ''}. Revisalo en Ajustes › Conectores › WhatsApp.`,
     }]
   })
   // WhatsApp desvincula un dispositivo si el teléfono no se conecta en 14 días: se avisa a los 12, con lo que se alcanza a ver

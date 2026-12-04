@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { sanear } from './consultas.js'
-import { activos, destinoDe, proyectosCortos, proyectosDe } from './proyectos.js'
+import { ErrorProyecto, activos, destinoDe, destinoDeCuerpo, proyectosCortos, proyectosDe, type DestinoElegido } from './proyectos.js'
 import { conocimientoDe } from './conocimiento.js'
 import type { Dispositivo } from './dispositivos.js'
 import { ErrorAPI } from './errores.js'
@@ -102,6 +102,7 @@ export class DatosDeAfuera {
   }
 
   sinProyecto(id: number) { this.db.run("UPDATE memoria_de_afuera SET proyecto='' WHERE id=?", [id]) }
+  aProyecto(id: number, slug: string) { this.db.run('UPDATE memoria_de_afuera SET proyecto=? WHERE id=?', [slug, id]) }
 
   resolver(id: number, estado: 'sumada' | 'descartada') {
     this.db.run('UPDATE memoria_de_afuera SET estado=?, resuelta=? WHERE id=?', [estado, this.ahora(), id])
@@ -207,12 +208,27 @@ export class MemoriaExterna {
   }
 
   /** Suma una anotación a la memoria: al tema (`tema` del cuerpo, o el que sugirió quien anotó) o, sin tema, al diario. */
-  sumar(carpeta: string, id: number, temaPedido?: string, reindexar = true, memoria = false): Obj {
+  sumar(carpeta: string, id: number, temaPedido?: string, reindexar = true, memoria = false, destino?: DestinoElegido): Obj {
     const x = this.datos.pendiente(carpeta, id)
     if (!x) throw new ErrorAPI(404, 'Esa anotación ya no está pendiente.')
     // de un proyecto en curso: a su bitácora (si se cerró o se borró, a la memoria, avisando)
     let aviso = ''
     const g = proyectosDe(this.s)
+    // la persona eligió un proyecto en curso (otro que el sugerido, o uno cuando iba a la memoria) o uno nuevo: manda sobre lo sugerido
+    if (!memoria && destino && g) {
+      let of
+      try { of = OficinaStore.leer(carpeta) } catch { throw new ErrorAPI(500, 'No pude leer la oficina.') }
+      try {
+        const { proyecto: pr, creado } = g.destinoElegido(carpeta, of, destino)
+        g.anotar(carpeta, pr.slug, x.texto, `${x.nombre || 'Compu'} (de afuera)`)
+        this.datos.aProyecto(id, pr.slug)
+        this.datos.resolver(id, 'sumada')
+        return { ok: true, proyecto: pr.slug, titulo: pr.titulo, ...(creado ? { creado: true } : {}) }
+      } catch (e) {
+        if (e instanceof ErrorProyecto) throw new ErrorAPI(e.status, e.message)
+        throw e
+      }
+    }
     if (!memoria && x.proyecto && g) {
       const pr = g.leer(carpeta, x.proyecto)
       if (pr && activos.includes(pr.estado)) {
@@ -227,10 +243,10 @@ export class MemoriaExterna {
     if ((oficina.memoria?.version ?? 1) < 2) throw new ErrorAPI(409, 'La memoria de esta oficina todavía no se migró.')
     const tema = prefijo(unaLinea(temaPedido ?? x.tema), LimitesDeAfuera.maxTema)
     const autor = `${x.nombre || 'Compu'} (de afuera)`
-    let destino: Obj
+    let aDonde: Obj
     try {
-      if (tema === '') { anotarEnDiario(carpeta, { texto: x.texto, autor }); destino = { diario: true } }
-      else { const r = anotarEnTema(carpeta, { tema, hecho: x.texto, autor }); destino = { tema: r.slug, titulo: r.titulo } }
+      if (tema === '') { anotarEnDiario(carpeta, { texto: x.texto, autor }); aDonde = { diario: true } }
+      else { const r = anotarEnTema(carpeta, { tema, hecho: x.texto, autor }); aDonde = { tema: r.slug, titulo: r.titulo } }
     } catch (e) {
       if (e instanceof ErrorMemoria) throw new ErrorAPI(409, e.message)
       throw e
@@ -239,7 +255,7 @@ export class MemoriaExterna {
     if (x.proyecto) this.datos.sinProyecto(id)
     this.datos.resolver(id, 'sumada')
     if (reindexar) conocimientoDe(this.s)?.datos.sincronizar(carpeta, true)
-    return { ok: true, ...destino, ...(aviso ? { aviso } : {}) }
+    return { ok: true, ...aDonde, ...(aviso ? { aviso } : {}) }
   }
 
   descartar(carpeta: string, id: number): Obj {
@@ -249,12 +265,12 @@ export class MemoriaExterna {
   }
 
   /** Suma o descarta varias de una vez (las de un tema, o todas). Sigue aunque alguna falle; reindexa una sola vez. */
-  lote(carpeta: string, accion: 'sumar' | 'descartar', ids: number[], aLaMemoria: number[] = []): Obj {
+  lote(carpeta: string, accion: 'sumar' | 'descartar', ids: number[], aLaMemoria: number[] = [], destino?: DestinoElegido): Obj {
     let hechas = 0
     const errores: string[] = []
     for (const id of ids) {
       try {
-        if (accion === 'sumar') this.sumar(carpeta, id, undefined, false, aLaMemoria.includes(id))
+        if (accion === 'sumar') this.sumar(carpeta, id, undefined, false, aLaMemoria.includes(id), destino)
         else this.descartar(carpeta, id)
         hechas++
       } catch (e) {
@@ -278,7 +294,7 @@ export class MemoriaExterna {
       const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is number => Number.isInteger(x) && (x as number) > 0) : []
       if (ids.length === 0 || ids.length > LimitesDeAfuera.maxPendientes) throw new ErrorAPI(400, `Mandá entre 1 y ${LimitesDeAfuera.maxPendientes} anotaciones en «ids».`)
       const mem = Array.isArray(b.memoria) ? b.memoria.filter((x): x is number => Number.isInteger(x)) : []
-      return [200, this.lote(carpeta, b.accion, [...new Set(ids)], mem)]
+      return [200, this.lote(carpeta, b.accion, [...new Set(ids)], mem, destinoDeCuerpo(b))]
     }
     const id = Number(p[2])
     if (p.length !== 4 || !Number.isInteger(id) || id <= 0) return no404
@@ -287,7 +303,7 @@ export class MemoriaExterna {
     if (body && body.length > 0) { try { b = JSON.parse(body.toString('utf8')) } catch { throw new ErrorAPI(400, 'JSON no válido.') } }
     if (p[3] === 'sumar') {
       const tema = esObjeto(b) && typeof b.tema === 'string' ? b.tema : undefined
-      return [200, this.sumar(carpeta, id, tema, true, esObjeto(b) && b.memoria === true)]
+      return [200, this.sumar(carpeta, id, tema, true, esObjeto(b) && b.memoria === true, destinoDeCuerpo(b))]
     }
     if (p[3] === 'descartar') return [200, this.descartar(carpeta, id)]
     return no404
