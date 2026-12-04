@@ -134,8 +134,12 @@ App.Ajustes = (function () {
   /* fuera de la ventana de Ajustes (una sección abierta en su propia hoja) el pie lleva «Listo»; adentro, nada */
   function pieListo(hj, extra) { if (!hj.enVentana) App.add(hj.pie, extra || null, App.boton.listo(hj)); }
 
-  /* «claude_ai_Gmail» → «Gmail»: el nombre del servidor como se lo dirías a alguien */
+  /* «claude_ai_Gmail» → «Gmail»: el nombre del servidor como se lo dirías a alguien. Los MCP agregados (`ofi_<id>`) tienen
+     su propio nombre, que se recuerda cada vez que llega la lista de conectores (recordarTitulos). */
+  var titulos = {};
+  function recordarTitulos(servidores) { (servidores || []).forEach(function (x) { if (x && x.titulo) titulos[x.nombre] = x.titulo; }); }
   function nombreServidor(n) {
+    if (titulos[n]) return titulos[n];
     var t = String(n || '').replace(/^claude[_ .-]?ai[_ .-]+/i, '').replace(/^plugin_[^_]+_/, '').replace(/[_-]+/g, ' ').trim();
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : String(n || '');
   }
@@ -224,10 +228,11 @@ App.Ajustes = (function () {
   }
 
   /* ---------------- conectores ----------------
-     Agrupados por origen. «De la oficina»: los que trae la app (WhatsApp, Instagram), andan con cualquier motor y cada uno
-     se abre en su pantalla de adentro (SUB). «De tu cuenta de Claude»: los que detectó claude en claude.ai (solo con Claude
-     Code), con la decisión de acceso (todos usan todos / elegir por agente), cada servidor con su detalle plegado y, si se
-     elige por agente, qué usa cada uno. Todo se guarda al tocarlo (con «Deshacer»). */
+     Agrupados por origen. «De la oficina»: los que trae la app (WhatsApp, Instagram, cada uno en su pantalla de adentro,
+     SUB) y los MCP que agregó la persona (conectores-mcp.ts: URL y clave, con su pantalla encima); andan con cualquier
+     motor. «De tu cuenta de Claude»: los que detectó claude en claude.ai (solo con Claude Code), cada uno con su detalle
+     plegado. Abajo, para los que tienen leer y actuar (los de Claude y los MCP agregados), la decisión de acceso (todos
+     usan todos / elegir por agente) y, si se elige por agente, qué usa cada uno. Todo se guarda al tocarlo (con «Deshacer»). */
   function conectores(crear) {
     var vivo = true, reloj = null;
     /* «Actualizar» va en el título de la lista de conectores de Claude: el mismo lugar en la compu y en el celular */
@@ -260,30 +265,142 @@ App.Ajustes = (function () {
       if (r.estado === 'valido') return { clave: 'conectado', sub: 'Cuentas públicas, por Apify' };
       return { clave: 'sin', texto: 'Sin probar', sub: 'Clave guardada, falta probarla' };
     }
-    function propios() {
-      var vis = PROPIOS.filter(function (p) { return subVisible(p.id); });
-      if (!vis.length) return;
-      var filas = vis.map(function (p) {
-        var x = SUB[p.id], est = h('span'), sub = h('span', 'Mirando…');
-        var f = App.fila({ marca: h('span.aj-ico', { style: { background: COLORES[p.id] || '#8e8e93' } }, App.icono(p.icono)), titulo: x.texto,
-          sub: sub, estado: est, flecha: true, alTocar: function () { hj.entrar(p.id); } });
-        api().get(p.ruta).then(function (r) {
-          if (!vivo) return;
-          var e = p.estado(r);
-          sub.textContent = e.sub;
-          App.vaciar(est).appendChild(estadoConexion(e.clave, e.texto));
-        }).catch(function () { if (vivo) sub.textContent = 'No se pudo ver el estado'; });
-        return f;
+    var estadosPropios = {};   // id → {clave, texto?, sub}: se piden una vez al abrir
+    function cargarPropios() {
+      PROPIOS.forEach(function (p) {
+        if (!subVisible(p.id)) return;
+        api().get(p.ruta).then(function (r) { if (vivo) { estadosPropios[p.id] = p.estado(r); pintarPropios(); } })
+          .catch(function () { if (vivo) { estadosPropios[p.id] = { clave: 'sin', sub: 'No se pudo ver el estado' }; pintarPropios(); } });
       });
-      App.vaciar(zonaPropios).appendChild(App.seccion('De la oficina', [App.caja(filas),
-        h('div.ayuda', 'Andan con cualquier motor. Qué agente los usa se elige en su ficha, en Permisos.')]));
     }
-    propios();
+    /* un MCP agregado: su estado según la última prueba */
+    function estadoMCP(s) {
+      if (s.disponible) return { clave: 'conectado', sub: resumen(s) };
+      if (s.estado === 'failed') return { clave: 'error', texto: 'No anda', sub: 'Tocá para ver qué pasó' };
+      return { clave: 'sin', texto: 'Sin probar', sub: 'Tocá para probarlo' };
+    }
+    function pintarPropios() {
+      var filas = PROPIOS.filter(function (p) { return subVisible(p.id); }).map(function (p) {
+        var e = estadosPropios[p.id];
+        return App.fila({ marca: h('span.aj-ico', { style: { background: COLORES[p.id] || '#8e8e93' } }, App.icono(p.icono)), titulo: SUB[p.id].texto,
+          sub: e ? e.sub : 'Mirando…', estado: e ? estadoConexion(e.clave, e.texto) : null, flecha: true, alTocar: function () { hj.entrar(p.id); } });
+      });
+      agregados().forEach(function (s) {
+        var e = estadoMCP(s);
+        filas.push(App.fila({ marca: h('span.aj-ico', { style: { background: '#6e6a63' } }, App.icono('enchufe')), titulo: s.titulo || nombreServidor(s.nombre),
+          sub: e.sub, estado: estadoConexion(e.clave, e.texto), flecha: true, alTocar: function () { abrirMCP(s.nombre.replace(/^ofi_/, '')); } }));
+      });
+      filas.push(App.fila({ marca: 'mas', titulo: 'Agregar un conector MCP', sub: 'Un servidor MCP remoto, con su dirección y su clave', flecha: true, alTocar: function () { formularioMCP(); } }));
+      App.vaciar(zonaPropios).appendChild(App.seccion('De la oficina', [App.caja(filas),
+        h('div.ayuda', 'Andan con cualquier motor. WhatsApp e Instagram se asignan en la ficha de cada agente; los MCP agregados, también en la tabla de abajo.')]));
+    }
+    function agregados() { return ((datos && datos.servidores) || []).filter(function (s) { return s.origen === 'mcp'; }); }
+
+    /* ---- MCP agregados: agregar uno (POST /api/conectores/mcp) y su pantalla (probar, cambiar la clave, sacarlo) ---- */
+    function formularioMCP() {
+      var hp = App.empujar(hj, { titulo: 'Agregar un conector MCP', ancho: 560 });
+      var nombre = h('input.campo', { maxlength: 40, placeholder: 'Notion, Linear, mi servidor…', autocomplete: 'off' });
+      var url = h('input.campo', { type: 'url', placeholder: 'https://…/mcp', spellcheck: 'false', autocomplete: 'off' });
+      var clave = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: 'Si el servidor pide una' });
+      var encab = h('input.campo', { placeholder: 'Authorization', spellcheck: 'false', autocomplete: 'off', maxlength: 40 });
+      var e2 = h('div.error-txt');
+      var agregar = h('button.btn.primario', { onclick: function () {
+        if (!nombre.value.trim()) { nombre.focus(); return; }
+        if (!url.value.trim()) { url.focus(); return; }
+        var c = { nombre: nombre.value, url: url.value };
+        if (clave.value.trim()) c.clave = clave.value;
+        if (encab.value.trim()) c.encabezado = encab.value.trim();
+        e2.textContent = ''; agregar.disabled = true; agregar.textContent = 'Probando…';
+        api().post('/api/conectores/mcp', c).then(function (r) {
+          clave.value = '';
+          App.guardado(r.mensaje || 'Agregado.');
+          hp.cerrar(); if (vivo) cargar();
+        }).catch(function (e) { e2.textContent = e.message; agregar.disabled = false; agregar.textContent = 'Agregar'; });
+      } }, 'Agregar');
+      App.add(hp.cuerpo, bloques([
+        App.grupoForm([['Nombre', nombre], ['Dirección', url], ['Clave o token', clave, { opcional: true }]],
+          'La pruebo al agregarlo y queda guardada en tu compu, cifrada. Ningún agente la ve.'),
+        h('details.aj-detalle', h('summary', 'La clave va en otro encabezado'),
+          App.grupoForm([['Encabezado', encab]], 'Por defecto va en Authorization, como «Bearer <clave>». Si el servicio pide otro (por ejemplo X-Api-Key), escribilo acá y la clave va sola.')),
+        App.avisoCaja('info', 'Por ahora, solo servidores que se conectan con una clave o un token. Los que piden iniciar sesión (OAuth) todavía no.'),
+        e2]));
+      App.add(hp.pie, App.acciones([], [App.boton.cancelar(hp, 'Cancelar', function () { clave.value = ''; hp.cerrar(); }), App.boton.principal(agregar, { abajo: true })]));
+      setTimeout(function () { nombre.focus(); }, 0);
+    }
+    function abrirMCP(id) {
+      var hp = App.empujar(hj, { titulo: 'Conector MCP', ancho: 600 });
+      var zona = bloques(), e2 = h('div.error-txt'), sv = null, mensaje = '';
+      App.add(hp.cuerpo, zona, e2);
+      App.add(hp.pie, App.acciones([], [App.boton.listo(hp)]));
+      App.add(zona, App.cargando('Trayendo el conector…'));
+      function traer() {
+        api().get('/api/conectores/mcp').then(function (r) {
+          sv = (r.servidores || []).filter(function (x) { return x.id === id; })[0];
+          if (!sv) { App.vaciar(zona).appendChild(App.avisoCaja('aviso', 'Ese conector ya no está.')); return; }
+          dibujar();
+        }).catch(function (e) { e2.textContent = e.message; });
+      }
+      function poner(r) { if (r.servidor) sv = r.servidor; mensaje = r.mensaje || ''; dibujar(); if (vivo) cargar(); }
+      function probar(b) {
+        if (b) b.disabled = true;
+        api().post('/api/conectores/mcp/' + id + '/probar').then(function (r) { poner(r); if (sv.estado === 'ok') App.guardado(r.mensaje || 'Anda.'); })
+          .catch(function (e) { e2.textContent = e.message; if (b) b.disabled = false; });
+      }
+      function cambiarClave() {
+        var campo = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: 'La clave nueva', 'aria-label': 'Clave nueva' });
+        var ok = h('button.btn.primario', { type: 'submit' }, 'Guardar');
+        var form = h('form.aj-form-clave', { onsubmit: function (ev) {
+          ev.preventDefault();
+          if (!campo.value.trim()) { campo.focus(); return; }
+          ok.disabled = true; ok.textContent = 'Probando…';
+          api().patch('/api/conectores/mcp/' + id, { clave: campo.value }).then(function (r) { campo.value = ''; poner(r); App.guardado('Clave cambiada.'); })
+            .catch(function (e) { e2.textContent = e.message; ok.disabled = false; ok.textContent = 'Guardar'; });
+        } }, campo, h('button.btn', { type: 'button', onclick: function () { dibujar(); } }, 'Cancelar'), ok);
+        App.vaciar(zona).appendChild(App.seccion('Cambiar la clave de ' + sv.nombre, h('div.aj-grupo', form)));
+        setTimeout(function () { campo.focus(); }, 0);
+      }
+      function quitar() {
+        var n = (sv.agentes || []).length;
+        App.confirmar('¿Sacar «' + sv.nombre + '»?', (n ? (n === 1 ? 'Un agente lo usa: deja de tenerlo. ' : n + ' agentes lo usan: dejan de tenerlo. ') : '') + 'La clave se borra de tu compu.', 'Sacar', true).then(function (si) {
+          if (!si) return;
+          api().del('/api/conectores/mcp/' + id).then(function () {
+            App.guardado('Se sacó «' + sv.nombre + '».');
+            hp.cerrar(); if (vivo) cargar();
+            api().get('/api/estado').then(function (r) { if (r && r.oficina) App.actualizar(r.oficina); }).catch(function () {});
+          }).catch(App.fallo);
+        });
+      }
+      function dibujar() {
+        e2.textContent = '';
+        hp.titulo && hp.titulo(sv.nombre);
+        var est = sv.estado === 'ok' ? 'conectado' : sv.estado === 'error' ? 'error' : 'sin';
+        var sub = sv.url.replace(/^https?:\/\//, '');
+        var bProbar = boton('Probar', function (ev) { probar(ev.currentTarget); }, sv.estado !== 'ok');
+        var fila = conexion({ icono: 'enchufe', titulo: sv.nombre, sub: sub, estado: est, textoEstado: est === 'error' ? 'No anda' : est === 'sin' ? 'Sin probar' : null,
+          principal: bProbar, mas: [{ texto: sv.conClave ? 'Cambiar la clave' : 'Ponerle una clave', icono: 'llave', accion: cambiarClave }, '-',
+            { texto: 'Sacar el conector', icono: 'papelera', peligro: true, accion: quitar }] });
+        var tools = sv.herramientas || [];
+        var nAg = (sv.agentes || []).length;
+        App.add(App.vaciar(zona),
+          h('div.aj-grupo', App.caja(fila),
+            sv.estado === 'error' && sv.error ? App.avisoCaja('error', sv.error) : mensaje && sv.estado === 'ok' ? App.avisoCaja('info', mensaje, { icono: 'ok' }) : null,
+            h('div.ayuda', (sv.conClave ? (sv.cifrada ? 'Clave guardada y cifrada en tu compu. ' : 'Clave guardada en tu compu. ') : 'Sin clave. ') + 'Anda con Claude Code y con OpenCode.')),
+          tools.length ? App.seccion('Herramientas', [h('div.cx-herr.aj-mcp-herr', tools.map(function (t) {
+            return h('span', { title: t.descripcion || '' }, insigniaTipo(t.tipo), t.nombre);
+          })), h('div.ayuda', 'Leer son las que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')], { cuenta: String(tools.length) }) : null,
+          App.seccion('Quién lo usa', [nAg ? App.caja(sv.agentes.map(function (a) {
+            var ag = App.agente ? App.agente(a.id) : null;
+            return App.fila({ marca: ag || 'personas', titulo: a.nombre, alTocar: App.Agente && App.Agente.abrir ? function () { App.Agente.abrir(a.id); } : null });
+          })) : null, h('div.ayuda', (nAg ? '' : 'Todavía ningún agente lo usa. ') + 'Se asigna en la ficha de cada agente (Permisos) o en la tabla de Conectores.')]));
+      }
+      traer();
+    }
 
     function cargar() {
       api().get('/api/conectores').then(function (r) {
         if (!vivo) return;
         datos = r;
+        recordarTitulos(r.servidores);
         pintar();
         // mientras detecta, se vuelve a preguntar cada 2 s
         clearTimeout(reloj);
@@ -297,7 +414,7 @@ App.Ajustes = (function () {
       api().post('/api/conectores/actualizar').then(function (r) {
         if (!vivo) return;
         if (r.error) err.textContent = r.error;
-        datos = r; pintar();
+        datos = r; recordarTitulos(r.servidores); pintar();
       }).catch(function (e) { if (vivo) { err.textContent = e.message; if (datos) { datos.detectando = false; pintar(); } } })
         .then(function () { actualizar.disabled = false; });
     }
@@ -323,10 +440,13 @@ App.Ajustes = (function () {
     var SOLO_CLAUDE = 'Solo con Claude Code: son de tu cuenta de claude.ai.';
     function pintar() {
       App.vaciar(cont);
-      var servs = (datos && datos.servidores) || [];
+      pintarPropios();
+      var todosServs = (datos && datos.servidores) || [];
+      var servs = todosServs.filter(function (s) { return s.origen !== 'mcp'; });
       var cuando = datos.detectando ? 'Mirando qué conectores tenés en claude.ai… puede tardar un minuto. Mientras tanto ves lo último que se detectó.'
         : datos.detectado ? 'Detectado ' + App.hace(datos.detectado) + '.' : '';
-      var disp = servs.filter(function (s) { return s.disponible; });
+      // la tabla y «todos usan todos» valen para los de Claude y los MCP agregados (los que tienen leer y actuar)
+      var disp = todosServs.filter(function (s) { return s.disponible; });
       var agentes = (App.E.oficina && App.E.oficina.agentes) || [];
       var nota = App.notaSoloClaude('Lo que elijas acá vale cuando vuelvas a Claude Code.');
       if (!servs.length) {
@@ -334,22 +454,22 @@ App.Ajustes = (function () {
           datos.detectando ? App.avisoCaja('info', cuando, { giro: true })
             : App.caja(App.fila({ marca: 'enchufe', titulo: 'No se detectó ningún conector', sub: 'Conectalos en claude.ai y tocá «Actualizar»' }))],
           { accion: actualizar, ayuda: SOLO_CLAUDE }));
-        return;
+      } else {
+        cont.appendChild(App.seccion('De tu cuenta de Claude', [nota,
+          datos.detectando ? App.avisoCaja('info', cuando, { giro: true }) : null,
+          h('div.caja', servs.map(filaServidor)),
+          h('div.ayuda', (datos.detectado && !datos.detectando ? cuando + ' ' : '') + 'Leer son las herramientas que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')],
+          { accion: actualizar, ayuda: SOLO_CLAUDE }));
       }
-      cont.appendChild(App.seccion('De tu cuenta de Claude', [nota,
-        datos.detectando ? App.avisoCaja('info', cuando, { giro: true }) : null,
-        h('div.caja', servs.map(filaServidor)),
-        h('div.ayuda', (datos.detectado && !datos.detectando ? cuando + ' ' : '') + 'Leer son las herramientas que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')],
-        { accion: actualizar, ayuda: SOLO_CLAUDE }));
       if (disp.length && agentes.length) cont.appendChild(eleccionAcceso());
       if (!disp.length || !agentes.length || modoAcceso() === 'todos') return;
-      var cab1 = h('tr', h('th', 'Agente'), disp.map(function (s) { return h('th', { colspan: 2 }, nombreServidor(s.nombre)); }));
+      var cab1 = h('tr', h('th', 'Agente'), disp.map(function (s) { return h('th', { colspan: 2 }, s.titulo || nombreServidor(s.nombre)); }));
       var cab2 = h('tr.cx-sub', h('th'), disp.map(function () { return [h('th', 'Leer'), h('th', 'Actuar')]; }));
       var filas = agentes.map(function (a) {
         return h('tr', h('td', h('span.cx-agente', App.retratoImg(a, 'retrato', 64), a.nombre)),
           disp.map(function (s) { return [celda(a, s, 'leer'), celda(a, s, 'actuar')]; }));
       });
-      cont.appendChild(App.seccion('Qué conectores de Claude usa cada agente', h('div.cx-tabla-caja', h('table.cx-tabla', h('thead', cab1, cab2), h('tbody', filas)))));
+      cont.appendChild(App.seccion('Qué conectores usa cada agente', h('div.cx-tabla-caja', h('table.cx-tabla', h('thead', cab1, cab2), h('tbody', filas)))));
     }
 
     /* `conectores_agentes` (toda la app, PUT /api/preferencias): «todos» = cada agente usa todos los conectores
@@ -357,13 +477,13 @@ App.Ajustes = (function () {
     function modoAcceso() { return (App.E.estado && App.E.estado.conectores_agentes) || 'por_agente'; }
     var ACCESOS = [
       { valor: 'todos', titulo: 'Todos los agentes usan todos · más simple',
-        sub: 'Cada agente puede leer con cualquier conector de Claude conectado. Mandar, publicar o crear algo afuera sigue siendo una propuesta que aprobás vos.' },
+        sub: 'Cada agente puede leer con cualquier conector conectado. Mandar, publicar o crear algo afuera sigue siendo una propuesta que aprobás vos.' },
       { valor: 'por_agente', titulo: 'Elegir por agente',
-        sub: 'Marcás en una tabla qué conectores de Claude usa cada agente, para leer y para actuar.' },
+        sub: 'Marcás en una tabla qué conectores usa cada agente, para leer y para actuar.' },
     ];
     function eleccionAcceso() {
-      var el = App.elegir({ forma: 'lista', etiqueta: 'Quién usa los conectores de Claude', opciones: ACCESOS, valor: modoAcceso(), alCambiar: elegirAcceso });
-      return App.seccion('Quién usa los conectores de Claude', el);
+      var el = App.elegir({ forma: 'lista', etiqueta: 'Quién usa los conectores', opciones: ACCESOS, valor: modoAcceso(), alCambiar: elegirAcceso });
+      return App.seccion('Quién usa los conectores', [el, h('div.ayuda', 'Los de tu cuenta de Claude y los MCP agregados. WhatsApp e Instagram se eligen siempre en la ficha de cada agente.')]);
     }
     function elegirAcceso(id) {
       var antes = modoAcceso();
@@ -373,7 +493,7 @@ App.Ajustes = (function () {
         return api().put('/api/preferencias', { conectores_agentes: v }).then(function (r) {
           if (App.E && App.E.estado) App.E.estado.conectores_agentes = r.conectores_agentes;
           if (!vivo) return;
-          if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores de Claude.' : 'Elegís qué conectores de Claude usa cada agente.', function () { poner(antes, true); });
+          if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores.' : 'Elegís qué conectores usa cada agente.', function () { poner(antes, true); });
           pintar();
         }).catch(function (e) { if (vivo) { err.textContent = e.message; pintar(); } });
       }
@@ -415,6 +535,8 @@ App.Ajustes = (function () {
       }).catch(function (e) { App.fallo(e); ck.checked = !valor; });
     }
 
+    pintarPropios();
+    cargarPropios();
     cargar();
   }
 
@@ -846,7 +968,7 @@ App.Ajustes = (function () {
   var TIPOS_HAB = {
     skills: { titulo: 'Skills', uno: 'skill', ayuda: 'Las skills y plugins de tu Claude Code que pueden usar los agentes de esta oficina. Cada una suma su descripción en cada paso.' },
     mcp: { titulo: 'Servidores MCP', uno: 'servidor', ayuda: 'Los MCP que instalaste en Claude Code. Cada uno suma sus herramientas en cada paso.' },
-    conectores: { titulo: 'Conectores de claude.ai', uno: 'conector', ayuda: 'Lo que no habilites acá no lo usa ningún agente, aunque se lo hayas asignado.' }
+    conectores: { titulo: 'Conectores', uno: 'conector', ayuda: 'Lo que no habilites acá no lo usa ningún agente, aunque se lo hayas asignado.' }
   };
   function habilitados(crear) {
     var hj = crear({ titulo: 'Skills y MCP' });
@@ -883,7 +1005,10 @@ App.Ajustes = (function () {
       api().get('/api/conectores').catch(function () { return { servidores: [] }; })
     ]).then(function (rs) {
       App.vaciar(zona);
-      var cx = (rs[1].servidores || []).map(function (s) { return { valor: s.nombre, titulo: nombreServidor(s.nombre), sub: s.disponible ? '' : 'No disponible · conectalo en claude.ai' }; });
+      recordarTitulos(rs[1].servidores);
+      var cx = (rs[1].servidores || []).map(function (s) {
+        return { valor: s.nombre, titulo: s.titulo || nombreServidor(s.nombre), sub: s.origen === 'mcp' ? (s.disponible ? 'MCP agregado' : 'MCP agregado · no anda') : s.disponible ? 'De tu cuenta de Claude' : 'No disponible · conectalo en claude.ai' };
+      });
       App.add(zona, h('div.aj-filas',
         fila('skills', opcionesNombres(rs[0].skills), 'No encontré skills instaladas en tu Claude Code.'),
         fila('mcp', opcionesNombres(rs[0].mcp).map(function (o) { o.titulo = nombreServidor(o.sub.replace(/^plugin:[^:]+:/, '')); return o; }),
@@ -1247,7 +1372,7 @@ App.Ajustes = (function () {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && App.E.oficina && !(App.hojaAbierta && App.hojaAbierta())) { e.preventDefault(); abrir(); }
   });
 
-  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, abrir: abrir, atajo: atajo, cerrar: function () { if (hojaAjustes) hojaAjustes.cerrar(); },
+  return { reglas: reglas, conectores: conectores, selector: selector, opcionesNombres: opcionesNombres, nuevosConectores: nuevosConectores, delTipo: delTipo, nombreServidor: nombreServidor, recordarTitulos: recordarTitulos, abrir: abrir, atajo: atajo, cerrar: function () { if (hojaAjustes) hojaAjustes.cerrar(); },
     /* el molde de las secciones (lo usan whatsapp.js, instagram.js, secretos.js, secretaria.js, celular.js y push.js) */
     bloques: bloques, grupo: grupo, lista: lista, conexion: conexion, estadoConexion: estadoConexion, boton: boton, desplegable: desplegable, pieListo: pieListo };
 })();

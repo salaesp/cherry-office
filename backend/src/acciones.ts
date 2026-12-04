@@ -336,7 +336,7 @@ export class HerramientasAcciones implements MCPHerramientas {
       inputSchema: {
         type: 'object',
         properties: {
-          herramienta: { type: 'string', description: 'nombre completo de la herramienta (mcp__claude_ai_...)' },
+          herramienta: { type: 'string', description: 'nombre completo de la herramienta (mcp__claude_ai_... o, de un MCP agregado, mcp__ofi_...)' },
           resumen: { type: 'string', description: 'qué querés hacer, en una frase corta (hasta unos 70 caracteres): es el título que ve la persona en su bandeja; los detalles van en «detalle» y «nota»' },
           detalle: { type: 'object', description: 'los argumentos exactos con los que se llamaría a la herramienta' },
           origen: {
