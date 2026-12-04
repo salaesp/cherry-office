@@ -64,6 +64,7 @@ describe('almacén y API', () => {
     const l = await llamar(b, 'GET', '/api/proyectos')
     expect(l.obj.proyectos.map((x: any) => x.slug)).toEqual(['tienda-online'])
     expect(l.obj.proyectos[0].proximoHito).toEqual({ hecho: false, fecha: '2026-12-20', texto: 'Landing' })
+    expect(l.obj.proyectos[0].hitosConFecha).toEqual([{ i: 0, fecha: '2026-12-20', texto: 'Landing' }])
 
     const ch = await llamar(b, 'PATCH', '/api/proyectos/tienda-online', { estado: 'pausado', objetivo: 'Vender por la web' })
     expect(ch.obj.proyecto.estado).toBe('pausado')

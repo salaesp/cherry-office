@@ -338,7 +338,7 @@ Cosas de semanas o meses que la oficina sigue (docs/plan-proyectos.md). Un archi
 Un proyecto activo (abierto o esperando) está **trabado** si tiene un hito vencido o lleva más de 14 días sin movimiento; uno pausado nunca.
 
 **Rutas:**
-- `GET /api/proyectos?estado=activos|todos|<estado>` → `{proyectos: [info], total}`. `info`: `slug, titulo, estado, objetivo, responsable, participan, revision, actualizado, diasSinMovimiento, proximoHito, hitos: {hechos, total}, vinculos, trabado, motivo`. Trabados primero.
+- `GET /api/proyectos?estado=activos|todos|<estado>` → `{proyectos: [info], total}`. `info`: `slug, titulo, estado, objetivo, responsable, participan, revision, actualizado, diasSinMovimiento, proximoHito, hitos: {hechos, total}, vinculos, trabado, motivo, hitosConFecha: [{i, fecha, texto}]` (`hitosConFecha`: los hitos sin hacer que tienen fecha, con su índice; la agenda de Trabajo los muestra en su día). Trabados primero.
 - `POST /api/proyectos` `{titulo, objetivo?, responsable?, participan?, revision?, estado?, palabras?, hitos?: [{texto, fecha?}], nota?, vinculos?}` → `{proyecto}` (409 si ya hay uno con ese nombre).
 - `GET|PATCH|DELETE /api/proyectos/<slug>`: PATCH con `titulo, objetivo, estado, responsable, participan, revision, palabras` (cada cambio deja su línea en la bitácora).
 - `GET /api/proyectos/<slug>/texto` → `{texto, ruta}`.

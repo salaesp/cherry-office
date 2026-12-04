@@ -1,16 +1,8 @@
-/* Proyectos (proyectos.js): la lista y la página de un proyecto. Las filas y las secciones son las de siempre (App.fila,
+/* Proyectos (proyectos.js): la lista y la página de un proyecto, dentro de Trabajo (la franja y los hitos de la agenda, en trabajo.css). Las filas y las secciones son las de siempre (App.fila,
    App.seccion); acá queda lo propio, con aire entre bloques: la app ya se ve cargada. */
-
-/* Proyectos no tiene columna de lista: la vista es una sola, como Trabajo */
-.app[data-seccion="proyectos"] .ventana > .lista-col { display: none !important; }
-@media (min-width: 721px) {
-  .app.en-seccion[data-seccion="proyectos"] .ventana { --lista-v: 0px; }
-}
-.modo-movil .app[data-seccion="proyectos"] .derecho[data-modo="proyectos"] .cerrar-panel { display: none; }
 
 .proy-nuevo svg { width: 14px; height: 14px; }
 .proy-cuerpo, .proy-ficha { display: flex; flex-direction: column; gap: 28px; }
-.proy-cerrados { align-self: flex-start; }
 
 /* el objetivo arriba de todo, con la acción principal */
 .proy-objetivo { display: flex; flex-direction: column; gap: 12px; }
@@ -42,8 +34,3 @@
 .pb-fuentes { margin: 0; padding-left: 18px; font-size: var(--letra-bajada, 13px); color: var(--tenue); line-height: 1.5; }
 .pb-detalle .ayuda { margin: 0; }
 
-/* el selector Proyectos | Asuntos arriba de la lista */
-.proy-vista { margin-bottom: 14px; }
-.proy-vista > .seg { display: flex; width: 100%; }
-.proy-vista > .seg .seg-op { flex: 1 1 0; min-width: 0; justify-content: center; }
-.proy-vista + .ayuda { margin-top: 0; }

@@ -200,7 +200,7 @@ App.Tarjetas = (function () {
       var titulo = eleccion ? eleccion.titulo : t.proyectoTitulo;
       if (t.estado !== 'propuesta') {
         if (!t.proyecto) { lineaProy.hidden = true; return; }
-        App.add(lineaProy, 'Proyecto: ', enlace('«' + (t.proyectoTitulo || t.proyecto) + '»', function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(t.proyecto)); }));
+        App.add(lineaProy, 'Proyecto: ', enlace('«' + (t.proyectoTitulo || t.proyecto) + '»', function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(t.proyecto)); }));
         return;
       }
       var elegir = function () {
@@ -309,7 +309,7 @@ App.Tarjetas = (function () {
         return decidir(t, crear ? 'crear' : 'sumar', undefined, op.alCambiar, extra);
       }));
     }
-    if (t.estado === 'hecha' && t.proyecto) bs.push(boton('Ver el proyecto', '', function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(t.proyecto)); }));
+    if (t.estado === 'hecha' && t.proyecto) bs.push(boton('Ver el proyecto', '', function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(t.proyecto)); }));
     var el = caja('proy' + (abierta || t.estado === 'hecha' ? '' : '.apagada'), 'bandera', cab, estado, cuerpo, bs);
     el.setAttribute('data-tj-proyecto', String(t.id));
     return el;

@@ -62,9 +62,13 @@ cuando deduce que algo es para un colega («lo que dedujo queda como propuesta»
 
 ## En pantalla
 Menos cosas a la vez (la app ya se ve cargada).
-- **Sección propia, «Proyectos»**, en el dock (en el celular, en «Más»). No va en Trabajo: Trabajo responde «qué se hace
-  y cuándo» (la agenda, lo que corre a su hora); un proyecto no se ejecuta, responde «hacia dónde va esto y cómo viene».
-- **La lista:** cada proyecto con su título y una línea (estado · próximo hito). Arriba, los trabados.
+- **Dentro de Trabajo** (antes era una sección propia del dock, escondida en «Más» en el celular; se juntaron el
+  2026-12-04). Arriba de Trabajo, una **franja** con una tarjeta por proyecto activo: título, próximo hito y una barrita
+  de hitos cumplidos; los trabados primero, en naranja. Debajo sigue Agenda · Todo, y **la agenda muestra los hitos** el
+  día que vencen (en verde, con un círculo para marcarlos cumplidos); un hito vencido sube a «Te esperan». El «+ Nuevo»
+  de Trabajo ofrece también «Nuevo proyecto».
+- **La lista** («Ver todos», `#/trabajo/proyectos`): cada proyecto con su título y una línea (estado · próximo hito).
+  Arriba, los trabados; plegados al pie, los terminados y los asuntos que siguen los agentes.
 - **La página del proyecto:** objetivo arriba, una acción principal («Pedir revisión»), la bitácora y lo vinculado plegados,
   el resto en ⋯.
 - **En las otras secciones, solo como referencia:** en Trabajo, las tareas y los flujos de un proyecto llevan una etiqueta
