@@ -249,6 +249,10 @@ App.Flujos = (function () {
     var mas = [];
     if (arr && arr.sid && App.agente(arr.agente)) mas.push({ texto: 'Ver la charla con ' + (arr.nombre || nombreQuien(arr.agente)), icono: 'reunion', accion: function () { App.Agente.abrirSesion(arr.agente, arr.sid); } });
     if (c.contexto) mas.push({ texto: 'Ver el contexto', icono: 'abrir', accion: function () { verContexto(c); } });
+    /* su proyecto, si está en uno (se trae aparte y se cachea: App.Proyectos.de); si no, se puede sumar a uno */
+    var proy = App.Proyectos && App.Proyectos.vinculado ? App.Proyectos.vinculado('corrida', String(c.id)) : null;
+    if (proy) mas.push({ texto: 'Ver el proyecto «' + proy.titulo + '»', icono: 'bandera', accion: function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(proy.slug)); } });
+    else if (App.Proyectos && App.Proyectos.sumarCorrida) mas.push({ texto: 'Sumar a un proyecto…', icono: 'bandera', accion: function () { App.Proyectos.sumarCorrida(c, function () { cargarDetalle(c.id, true); }); } });
     if (abiertaC && pasos.length) mas.push({ texto: 'Volver a un paso…', icono: 'atras', accion: function () { volverAPaso(c, pasos); } });
     if (abiertaC) { if (mas.length) mas.push('-'); mas.push({ texto: 'Cancelar el flujo…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } }); }
     var sub = arr ? 'Lo arrancó ' + (arr.nombre || nombreQuien(arr.agente)) + ' · ' + App.hace(c.creada)
@@ -1213,6 +1217,8 @@ App.Flujos = (function () {
   return {
     abrir: abrir,
     verCorrida: verCorrida,
+    /* llegaron las etiquetas de proyecto de las corridas: la que está abierta se vuelve a pintar */
+    alEtiquetas: function () { if (abierta && abiertoPanel()) cargarDetalle(abierta, true); },
     borrar: confirmarBorrar,
     marca: marca,
     insigniaCorrida: insigniaCorrida,

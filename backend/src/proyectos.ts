@@ -73,7 +73,9 @@ export const activos: EstadoProyecto[] = ['abierto', 'esperando', 'pausado']
 const enMarcha: EstadoProyecto[] = ['abierto', 'esperando']
 export const revisiones = ['semanal', 'quincenal', 'mensual', 'no'] as const
 export type Revision = (typeof revisiones)[number]
-export const tiposVinculo = ['charla', 'tarea', 'flujo', 'entrega', 'tema', 'reunion'] as const
+/** `flujo` es un flujo de la oficina (todas sus corridas); `corrida`, una sola corrida: la de una cadena de una vez o la de un
+ *  flujo que se arrancó para este proyecto. */
+export const tiposVinculo = ['charla', 'tarea', 'flujo', 'corrida', 'entrega', 'tema', 'reunion'] as const
 export type TipoVinculo = (typeof tiposVinculo)[number]
 /** Responsable cuando no es un agente. */
 export const PERSONA = 'persona'
@@ -112,7 +114,7 @@ const claves = ['estado', 'objetivo', 'responsable', 'participan', 'revision', '
 const orden: [string, string][] = [['estado', 'Estado'], ['objetivo', 'Objetivo'], ['responsable', 'Responsable'], ['participan', 'Participan'],
   ['revision', 'Revisión'], ['actualizado', 'Actualizado'], ['palabras', 'Palabras']]
 const reHito = /^- \[( |x|X)\] (?:(\d{4}-\d{2}-\d{2}) · )?(.*)$/
-const reVinculo = /^- (charla|tarea|flujo|entrega|tema|reunion) (\S+)(?: · (.*))?$/
+const reVinculo = /^- (charla|tarea|flujo|corrida|entrega|tema|reunion) (\S+)(?: · (.*))?$/
 const lista = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 const reDia = /^\d{4}-\d{2}-\d{2}$/
 
@@ -293,12 +295,12 @@ export function proyectosCortos(g: Proyectos, carpeta: string, max = 20): Proyec
 }
 /** Cómo es la `ref` de cada tipo de vínculo. */
 export const formatoRef: Record<TipoVinculo, string> = {
-  charla: 'sesión:agente', tema: 'agente/slug', tarea: 'el id de la tarea', flujo: 'el id del flujo', entrega: 'el número de la entrega', reunion: 'el id de la reunión',
+  charla: 'sesión:agente', tema: 'agente/slug', tarea: 'el id de la tarea', flujo: 'el id del flujo', corrida: 'el número de la corrida', entrega: 'el número de la entrega', reunion: 'el id de la reunión',
 }
 export function refValida(tipo: TipoVinculo, ref: string): boolean {
   if (tipo === 'charla') return /^[\w.-]+:[\w.-]+$/.test(ref)
   if (tipo === 'tema') return /^[\w.-]+\/[\w.-]+$/.test(ref)
-  if (tipo === 'entrega') return /^\d+$/.test(ref)
+  if (tipo === 'entrega' || tipo === 'corrida') return /^\d+$/.test(ref)
   return /^[\w.:-]+$/.test(ref)
 }
 function hitoDe(v: unknown): Hito {
@@ -414,7 +416,7 @@ export class Proyectos {
   /** Adónde lleva la persona un aporte suelto (una sugerencia de memoria): un proyecto en curso que elige (`proyecto`) o uno
    *  nuevo con ese título (`nuevo`; si ya hay uno en curso con ese título, ese: así varias sugerencias del mismo proyecto
    *  nuevo no lo duplican). Un proyecto cerrado o borrado no recibe aportes: falla, no se desvía a otro lado. */
-  destinoElegido(carpeta: string, o: Oficina, d: DestinoElegido): { proyecto: Proyecto; creado: boolean } {
+  destinoElegido(carpeta: string, o: Oficina, d: DestinoElegido, nuevo: Pick<NuevoProyecto, 'objetivo' | 'responsable' | 'nota' | 'origen'> = {}): { proyecto: Proyecto; creado: boolean } {
     if (d.proyecto !== undefined && d.proyecto !== '') {
       const p = Slug.valido(d.proyecto) ? this.leer(carpeta, d.proyecto) : undefined
       if (!p) throw falla('Ese proyecto ya no existe.', 404)
@@ -427,7 +429,7 @@ export class Proyectos {
       if (!activos.includes(igual.estado)) throw falla(`Ya hay un proyecto «${igual.titulo}» (${igual.estado}): elegí ese u otro nombre.`, 409)
       return { proyecto: igual, creado: false }
     }
-    return { proyecto: this.crear(carpeta, o, { titulo }), creado: true }
+    return { proyecto: this.crear(carpeta, o, { ...nuevo, titulo }), creado: true }
   }
 
   crear(carpeta: string, o: Oficina, n: NuevoProyecto, hoy0 = new Date()): Proyecto {
@@ -589,7 +591,7 @@ export class Proyectos {
     if (!refValida(v.tipo, ref)) throw falla(`«ref» de ${v.tipo}: ${formatoRef[v.tipo]}.`)
     if (p.vinculos.some((x) => x.tipo === v.tipo && x.ref === ref)) return false
     if (p.vinculos.length >= L.maxVinculos) {
-      // se van primero las entregas viejas: nunca la tarea, el flujo o la charla que da vida al proyecto
+      // se van primero las entregas viejas: nunca la tarea, el flujo, la corrida o la charla que da vida al proyecto
       const i = p.vinculos.findIndex((x) => x.tipo === 'entrega')
       if (i >= 0) p.vinculos.splice(i, 1)
       else throw falla(`El proyecto ya tiene ${L.maxVinculos} vínculos: sacá alguno.`)

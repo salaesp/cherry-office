@@ -350,6 +350,7 @@ select.campo { padding-right: 26px; }
 .puntos i:nth-child(2) { animation-delay: .15s; } .puntos i:nth-child(3) { animation-delay: .3s; }
 @keyframes rebote { 0%, 80%, 100% { opacity: .3; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
 .sugerencias { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 12px; }
+.sugerencias.al-centro { justify-content: center; } /* charla vacía: las sugerencias van centradas bajo el texto de bienvenida */
 .sugerencias .chip { white-space: normal; height: auto; min-height: 26px; padding: 4px 10px; text-align: left; line-height: 1.35; }
 .sugerencias .sug-tareas { display: inline-flex; align-items: center; gap: 6px; }
 .sugerencias .sug-tareas svg { width: 14px; height: 14px; flex: none; }
@@ -1097,7 +1098,7 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .comp-vista .adjunto small { margin-left: auto; color: var(--tenue); }
 
 .enlace { font: inherit; color: var(--texto); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; }
-.chat-intro-sec { max-width: 40ch; margin-top: 8px; font-size: calc(13px + var(--mas-letra)); line-height: 1.45; color: var(--suave); text-align: center; }
+.chat-intro-sec { max-width: 52ch; margin: 8px auto 0; font-size: calc(13px + var(--mas-letra)); line-height: 1.45; color: var(--suave); text-align: center; }
 
 /* ---------- celular: arreglos de la revisión de uso con el teléfono ---------- */
 /* el cuadro de la charla no aplasta Adjuntar ni Enviar */

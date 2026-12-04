@@ -15,6 +15,11 @@
 //   agente propone los pasos ahí mismo. Es siempre una propuesta; al confirmarla corre con el motor de flujos (la definición
 //   viaja en la tarjeta y en la corrida, con id de flujo `cadena`) y no queda guardada en la oficina. Guardarla como flujo
 //   es un cambio de la oficina: lo propone la secretaría (ver_oficina le muestra las cadenas que corrieron).
+// - Con proyecto: una cadena o un flujo puede arrancar dentro de un proyecto de la oficina. El agente lo dice con `proyecto`
+//   (uno en curso) o `proyecto_nuevo` (título y objetivo: se crea recién al arrancar); si no dice nada y la charla ya es de
+//   un proyecto, es ese. La tarjeta lo muestra y la persona puede cambiarlo o sacarlo al confirmar (`proyecto`, `nuevo` o
+//   `sinProyecto` en el cuerpo). Al arrancar, la corrida y la charla quedan vinculadas al proyecto (vínculo `corrida`) y
+//   proyectos-solos.ts anota en su bitácora cada entrega de paso, cuándo le toca a la persona y cómo terminó.
 import { normalizar, mcpDe, sanear } from './consultas.js'
 import { corridasAbiertas, idCadena, resumenPaso, type Corrida } from './corridas-store.js'
 import { Delegaciones, delegacionesDe, leerCuando, type Tarjeta } from './delegar.js'
@@ -27,6 +32,7 @@ import { MotorFlujos } from './motor-flujos.js'
 import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { entregasRouterDe } from './rutas-entregas.js'
+import { ErrorProyecto, activos as proyectosActivos, destinoDeCuerpo, proyectosDe, type Proyecto } from './proyectos.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { largo, plegar, prefijo } from './validar.js'
 import { formatearHora } from './hora.js'
@@ -95,6 +101,7 @@ export function instruccionesFlujos(o: Oficina, a: AgenteDef): string | undefine
       `- modo "directo" solo si ${persona} nombró el flujo o usó una de sus frases; si lo deducís vos, "propuesta" (lo confirma). Para más adelante, usá cuando.`,
       '- El contexto lo lee el primer paso, que NO vio la charla: qué se pide, para qué y con qué datos. Si falta un dato obligatorio (marcado con *), preguntalo antes de arrancar.',
       `- aprobar_paso, pedir_cambios y paso_hecho solo cuando ${persona} te lo pide en este mensaje («aprobale el boceto a Sofía»). Si hay más de una corrida que encaja, preguntale cuál.`,
+      '- Si el pedido es de un proyecto de la oficina, pasá «proyecto» (su identificador): la corrida queda en el proyecto y lo que entregue cada paso entra solo a su bitácora. Si esta charla ya es de un proyecto, queda en ese sin que lo digas.',
       '', 'Flujos:',
     )
     for (const f of activos) {
@@ -114,6 +121,7 @@ export function instruccionesFlujos(o: Oficina, a: AgenteDef): string | undefine
       `- Vos podés ser uno de los pasos. ${persona} también («persona»), si hay algo que solo puede hacer o decidir.`,
       '- Cada consigna tiene que entenderse sola: quien hace el paso no vio esta charla, solo el contexto y lo que entregó el paso anterior.',
       '- Es de una vez: no queda guardada como flujo de la oficina.',
+      `- Proyecto: si la cadena es el arranque de algo que va a seguir (semanas, varias etapas, un paso de ${persona}, algo que se retoma) y no es de ningún proyecto de la lista, mandá «proyecto_nuevo» (título y objetivo): al confirmarla queda armado el proyecto con la cadena y esta charla adentro, y lo que entregue cada paso va a su bitácora en vez de perderse. Si es de un proyecto que ya existe, «proyecto». Un mandado de una vez no lleva proyecto. No llames además a proponer_proyecto por lo mismo.`,
     )
   }
   return l.join('\n')
@@ -145,12 +153,14 @@ export class FlujosCharla {
   }
 
   /** Registra el arranque: directo (espera la ventana o `cuando`) o propuesta. */
-  arrancar(act: OficinaActiva, de: AgenteDef, sid: string, p: { flujo: FlujoDef; nombre: string; contexto: string; datos: Record<string, string>; porQue: string; directo: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] }; cadena?: boolean }): Tarjeta {
+  arrancar(act: OficinaActiva, de: AgenteDef, sid: string, p: { flujo: FlujoDef; nombre: string; contexto: string; datos: Record<string, string>; porQue: string; directo: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] }; cadena?: boolean; proyecto?: Obj }): Tarjeta {
     const datos: Obj = {
       flujo: p.flujo.id, flujoNombre: p.flujo.nombre, nombre: p.nombre, contexto: p.contexto, datos: p.datos, por_que: p.porQue,
       pasos: p.flujo.pasos.map((x) => x.nombre), ...(p.cuando ? { cuando: p.cuando } : {}), ...(p.citas ? { citado: p.citas.texto, compartido: p.citas.compartido } : {}),
       // una cadena de una vez lleva su definición (no está en la oficina) y quién hace cada paso, para mostrarlo
       ...(p.cadena ? { cadena: true, def: flujoJSON(p.flujo), quienes: p.flujo.pasos.map((x) => x.quien) } : {}),
+      // el proyecto en el que corre: `proyecto` + `proyectoTitulo` (uno en curso) o `proyectoNuevo` {titulo, objetivo} (se crea al arrancar)
+      ...(p.proyecto ?? {}),
     }
     const base = { oficina: act.carpeta, agente: de.id, sid, turno: this.d.turno(sid), tipo: 'flujo' as const }
     if (!p.directo) return this.d.store.crear({ ...base, estado: 'propuesta', datos })
@@ -202,18 +212,116 @@ export class FlujosCharla {
     }
     const datos = esObjeto(t.datos.datos) ? Object.fromEntries(Object.entries(t.datos.datos).map(([k, v]) => [k, String(v)])) : {}
     const citado = typeof t.datos.citado === 'string' ? `\n\n${t.datos.citado}` : ''
-    const contexto = prefijo(contextoCorrida(String(t.datos.contexto ?? ''), datos) + citado, MotorFlujos.maxContexto)
+    // el proyecto en el que corre (se crea ahora si es nuevo): los pasos lo saben por el contexto
+    const pr = this.resolverProyecto(act, t)
+    const deProyecto = pr ? `\n\nEs parte del proyecto «${pr.proyecto.titulo}» de la oficina (${pr.proyecto.slug}): con proyecto_leer ves su objetivo y lo que ya se sabe.` : ''
+    const contexto = prefijo(contextoCorrida(String(t.datos.contexto ?? ''), datos) + citado, MotorFlujos.maxContexto - largo(deProyecto)) + deProyecto
     try {
       // la tarjeta queda atada antes de iniciar: el primer paso ya puede cambiar la corrida (y avisar a esta tarjeta)
       this.d.store.poner(id, { estado: 'en_curso' })
       const c = await this.motor.iniciar(act, f, prefijo(String(t.datos.nombre), MotorFlujos.maxNombre), contexto)
       const x = this.d.store.una(id)!
-      this.d.store.poner(id, { datos: { ...x.datos, corrida: c.id } })
+      const dp: Obj = { ...x.datos, corrida: c.id }
+      delete dp.proyectoNuevo
+      if (pr) Object.assign(dp, { proyecto: pr.proyecto.slug, proyectoTitulo: pr.proyecto.titulo })
+      else { delete dp.proyecto; delete dp.proyectoTitulo }
+      this.d.store.poner(id, { datos: dp })
+      if (pr) this.vincularProyecto(act, this.d.store.una(id)!, c, f, pr.proyecto)
       this.alCambiar(this.motor.store.corrida(act.carpeta, c.id) ?? c)
     } catch (e) {
+      // no arrancó: un proyecto que se creó solo para esto no queda vacío
+      if (pr?.creado) { try { proyectosDe(this.s)?.borrar(act.carpeta, pr.proyecto.slug) } catch {} }
       return falla(e instanceof ErrorAPI ? e.mensaje : 'No pude arrancarlo.')
     }
     return this.d.store.una(id)
+  }
+
+  // MARK: proyecto
+
+  /** El proyecto con el que el agente arranca una cadena o un flujo: el que nombra (`proyecto`, uno en curso), uno nuevo
+   *  (`proyecto_nuevo`: si se parece a uno que ya existe en curso, ese) o, si no dice nada, el de la charla cuando ya está
+   *  vinculada a uno. Devuelve lo que va en la tarjeta, o un texto para contestarle con error. */
+  proyectoPara(carpeta: string, sid: string, agente: string, a: Obj): Obj | string {
+    const g = proyectosDe(this.s)
+    if (!g) return {}
+    const de = (p: Proyecto) => ({ proyecto: p.slug, proyectoTitulo: p.titulo })
+    const dicho = texto(a.proyecto).replace(/\s+/g, ' ')
+    if (dicho !== '') {
+      const slug = g.buscar(carpeta, dicho, false)
+      const p = slug ? g.leer(carpeta, slug) : undefined
+      if (!p) {
+        const cerca = g.buscar(carpeta, dicho, true)
+        return cerca ? `No hay un proyecto «${prefijo(dicho, 80)}». ¿Es «${g.leer(carpeta, cerca)?.titulo ?? cerca}» (${cerca})? Volvé a llamar con ese identificador.` : 'No hay un proyecto así. Si es nuevo, mandá «proyecto_nuevo» con su título.'
+      }
+      if (!proyectosActivos.includes(p.estado)) return `«${p.titulo}» está ${p.estado}: no se le suma trabajo. Arrancalo sin proyecto o preguntale a la persona.`
+      return de(p)
+    }
+    const n = esObjeto(a.proyecto_nuevo) ? a.proyecto_nuevo : undefined
+    const titulo = prefijo(texto(n?.titulo).replace(/\s+/g, ' '), 80)
+    if (titulo !== '') {
+      const objetivo = prefijo(texto(n?.objetivo).replace(/\s+/g, ' '), 300)
+      const igual = g.buscar(carpeta, titulo, false)
+      const ya = igual ? g.leer(carpeta, igual) : g.parecido(carpeta, titulo, 0.6, objetivo)
+      if (ya) return proyectosActivos.includes(ya.estado) ? de(ya) : `Ya hay un proyecto «${ya.titulo}» y está ${ya.estado}: usá otro título o arrancalo sin proyecto.`
+      return { proyectoNuevo: { titulo, objetivo } }
+    }
+    const suyos = sid ? g.deVinculo(carpeta, 'charla', `${sid}:${agente}`).filter((p) => proyectosActivos.includes(p.estado)) : []
+    return suyos.length > 0 ? de(suyos[0]!) : {}
+  }
+
+  /** El proyecto de una tarjeta que arranca: el que existe, o el nuevo (se crea acá). Si ya no se puede (se cerró, se borró,
+   *  no entra otro), la corrida arranca igual, sin proyecto. */
+  private resolverProyecto(act: OficinaActiva, t: Tarjeta): { proyecto: Proyecto; creado: boolean } | undefined {
+    const g = proyectosDe(this.s)
+    if (!g) return undefined
+    const de = act.oficina.agentes.find((x) => x.id === t.agente)
+    try {
+      if (typeof t.datos.proyecto === 'string' && t.datos.proyecto !== '') return g.destinoElegido(act.carpeta, act.oficina, { proyecto: t.datos.proyecto })
+      const n = esObjeto(t.datos.proyectoNuevo) ? t.datos.proyectoNuevo : undefined
+      const titulo = typeof n?.titulo === 'string' ? n.titulo.trim() : ''
+      if (titulo === '') return undefined
+      return g.destinoElegido(act.carpeta, act.oficina, { nuevo: titulo }, {
+        objetivo: typeof n?.objetivo === 'string' ? n.objetivo : '', ...(de ? { responsable: de.id } : {}),
+        nota: `Nació con ${t.datos.cadena === true ? 'una cadena' : 'un flujo'} que armó ${de?.nombre ?? t.agente} en una charla.`, origen: `Charla con ${de?.nombre ?? t.agente}`,
+      })
+    } catch (e) {
+      this.s.log.info(`charla-flujos: la tarjeta ${t.id} arranca sin proyecto (${e instanceof ErrorProyecto ? e.message : String(e)})`)
+      return undefined
+    }
+  }
+
+  /** La corrida y la charla quedan en el proyecto, con una línea en la bitácora que dice qué arrancó y quién hace cada paso. */
+  private vincularProyecto(act: OficinaActiva, t: Tarjeta, c: Corrida, f: FlujoDef, p: Proyecto) {
+    const g = proyectosDe(this.s)
+    if (!g) return
+    const o = act.oficina
+    const persona = o.duenio.trim() || 'vos'
+    const quien = (id: string) => (id === 'persona' ? persona : o.agentes.find((x) => x.id === id)?.nombre ?? id)
+    const de = quien(t.agente)
+    const pasos = f.pasos.filter((x) => !esCondicion(x)).map((x) => `${x.nombre} (${quien(x.quien)})`).join(' → ')
+    const que = t.datos.cadena === true ? 'la cadena' : `el flujo «${f.nombre}»:`
+    try {
+      g.vincular(act.carpeta, p.slug, { tipo: 'corrida', ref: String(c.id), titulo: c.nombre }, { texto: prefijo(`Arrancó ${que} «${c.nombre}». Pasos: ${pasos}.`, 600), origen: `Charla con ${de}` })
+      if (t.sid) g.vincular(act.carpeta, p.slug, { tipo: 'charla', ref: `${t.sid}:${t.agente}`, titulo: `${prefijo(c.nombre, 80)} (${de})` })
+    } catch (e) {
+      this.s.log.info(`charla-flujos: no pude vincular la corrida ${c.id} a ${p.slug} (${String(e)})`)
+    }
+  }
+
+  /** Lo que la persona eligió al confirmar: otro proyecto, uno nuevo o ninguno. Deja la tarjeta con eso. */
+  private elegirProyecto(act: OficinaActiva, t: Tarjeta, cuerpo: Obj): Obj {
+    const datos = { ...t.datos }
+    const d = destinoDeCuerpo(cuerpo)
+    if (cuerpo.sinProyecto !== true && !d) return datos
+    delete datos.proyecto; delete datos.proyectoTitulo; delete datos.proyectoNuevo
+    if (cuerpo.sinProyecto === true || !d) return datos
+    if (d.proyecto) {
+      const p = proyectosDe(this.s)?.leer(act.carpeta, d.proyecto)
+      if (!p) throw new ErrorAPI(404, 'Ese proyecto ya no existe.')
+      if (!proyectosActivos.includes(p.estado)) throw new ErrorAPI(409, `«${p.titulo}» ya está ${p.estado}: elegí otro.`)
+      return { ...datos, proyecto: p.slug, proyectoTitulo: p.titulo }
+    }
+    return { ...datos, proyectoNuevo: { titulo: d.nuevo!, objetivo: '' } }
   }
 
   /** Al abrir la oficina o arrancar: lo que esperaba se vuelve a programar. */
@@ -333,8 +441,10 @@ export class FlujosCharla {
       case 'ya': {
         if (accion === 'confirmar' && t.estado !== 'propuesta') throw new ErrorAPI(409, 'Ese flujo ya no es una propuesta.')
         if (accion === 'ya' && t.estado !== 'esperando' && t.estado !== 'programada') throw new ErrorAPI(409, 'Ese flujo no está esperando.')
+        // al confirmar una propuesta, la persona puede cambiar el proyecto o sacarlo
+        const datos = accion === 'confirmar' ? this.elegirProyecto(act, t, cuerpo) : { ...t.datos }
         clearTimeout(this.timers.get(t.id)); this.timers.delete(t.id)
-        this.d.store.poner(t.id, { estado: 'esperando', datos: { ...t.datos, empieza: ahoraSeg() } })
+        this.d.store.poner(t.id, { estado: 'esperando', datos: { ...datos, empieza: ahoraSeg() } })
         await this.lanzar(t.id)
         return {}
       }
@@ -384,6 +494,7 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
           contexto: { type: 'string', description: 'qué se pide, para qué y con qué datos: lo lee el primer paso, que no vio la charla' },
           datos: { type: 'object', description: 'los datos que pide el flujo, nombre → valor', additionalProperties: { type: 'string' } },
           cuando: { type: 'string', description: 'opcional: para más adelante, «AAAA-MM-DDTHH:MM» (hora local)' },
+          proyecto: { type: 'string', description: 'opcional: el proyecto de la oficina del que es esto, por su identificador (queda vinculado y sus entregas van a la bitácora)' },
           citas: { type: 'array', items: { type: 'number' }, description: `opcional: mensajes de WhatsApp que el flujo necesita, por su N de [wa:N] (hasta ${Delegaciones.maxCitas}). Va solo eso, no el chat` },
         },
         required: ['flujo', 'nombre', 'modo', 'contexto'],
@@ -411,6 +522,12 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
               },
               required: ['quien', 'nombre', 'consigna', 'entrega'],
             },
+          },
+          proyecto: { type: 'string', description: 'opcional: el proyecto de la oficina del que es esto, por su identificador (queda vinculado y sus entregas van a la bitácora)' },
+          proyecto_nuevo: {
+            type: 'object', description: 'opcional, en lugar de «proyecto»: si la cadena arranca algo que va a seguir y no es de ningún proyecto. Se crea cuando la persona confirma la cadena',
+            properties: { titulo: { type: 'string', description: '3 a 7 palabras' }, objetivo: { type: 'string', description: 'una oración: a qué resultado se quiere llegar' } },
+            required: ['titulo'],
           },
           citas: { type: 'array', items: { type: 'number' }, description: `opcional: mensajes de WhatsApp que la cadena necesita, por su N de [wa:N] (hasta ${Delegaciones.maxCitas})` },
         },
@@ -524,13 +641,15 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const citas = this.d.citas(act.oficina, de, a.citas)
     if (typeof citas === 'string') return MCPResultados.error(citas)
     if (largo(contextoCorrida(contexto, datos) + (citas ? `\n\n${citas.texto}` : '')) > MotorFlujos.maxContexto) return MCPResultados.error(`El contexto con los datos es demasiado largo (máximo ${MotorFlujos.maxContexto} caracteres).`)
+    const proyecto = this.fc.proyectoPara(act.carpeta, this.identidad.sid, de.id, { proyecto: a.proyecto })
+    if (typeof proyecto === 'string') return MCPResultados.error(proyecto)
     const tokens = mcpDe(this.s)?.tokens
     if (!tokens || !tokens.tomar(this.token, 'arrancar_flujo', L.maxArranques)) return MCPResultados.error(`Ya arrancaste ${L.maxArranques} flujos en este mensaje.`)
     // «directo» solo si la persona nombró el flujo: si no, la tarjeta sale como propuesta
     const nombrado = nombraFlujo(this.ultimoMensaje(), f)
     const directo = a.modo === 'directo' && nombrado
     const t = this.fc.arrancar(act, de, this.identidad.sid, {
-      flujo: f, nombre: prefijo(nombre, MotorFlujos.maxNombre), contexto, datos, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}),
+      flujo: f, nombre: prefijo(nombre, MotorFlujos.maxNombre), contexto, datos, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}), proyecto,
     })
     const jefe = act.oficina.duenio.trim() || 'la persona'
     const aviso = t.estado === 'propuesta'
@@ -578,10 +697,12 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const citas = this.d.citas(o, de, a.citas)
     if (typeof citas === 'string') return MCPResultados.error(citas)
     if (largo(contexto + (citas ? `\n\n${citas.texto}` : '')) > MotorFlujos.maxContexto) return MCPResultados.error(`El contexto es demasiado largo (máximo ${MotorFlujos.maxContexto} caracteres).`)
+    const proyecto = this.fc.proyectoPara(act.carpeta, this.identidad.sid, de.id, a)
+    if (typeof proyecto === 'string') return MCPResultados.error(proyecto)
     const tokens = mcpDe(this.s)?.tokens
     if (!tokens || !tokens.tomar(this.token, 'armar_cadena', L.maxCadenas)) return MCPResultados.error('Ya propusiste una cadena en este mensaje.')
     const t = this.fc.arrancar(act, de, this.identidad.sid, {
-      flujo: def, nombre, contexto, datos: {}, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo: false, cadena: true, ...(citas ? { citas } : {}),
+      flujo: def, nombre, contexto, datos: {}, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo: false, cadena: true, ...(citas ? { citas } : {}), proyecto,
     })
     const jefe = o.duenio.trim() || 'la persona'
     return MCPResultados.ok(JSON.stringify({ ok: true, tarjeta: t.id, estado: t.estado, aviso: `Quedó como propuesta: ${jefe} la confirma o la descarta. En tu respuesta contale en una línea qué pasos son y quién hace cada uno; no hagas vos ningún paso todavía.` }))
