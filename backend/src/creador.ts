@@ -4,7 +4,7 @@
 // tarjetas en SQLite. Las rutas (/api/creador/*) están en rutas-creador.ts.
 import { tiposTarjeta } from './actividad.js'
 import { cambiosAgenteDesde, conectoresValidos, contratar, despedir, detalleAgente, editarAgente, nuevoAgenteDesde, ahoraISO } from './agentes.js'
-import { catalogoDe, disponible } from './conectores.js'
+import { disponible } from './conectores.js'
 import { mcpDe, normalizar, sanear } from './consultas.js'
 import { idCadena, type CorridasStore } from './corridas-store.js'
 import { iso } from './entregas.js'
@@ -309,6 +309,7 @@ export const Creador = {
     const s = Creador.servidor(nombre, catalogo)
     if (s) {
       if (disponible(s)) return undefined
+      if (s.origen === 'mcp') return Creador.faltante(campo, `Revisá ${s.titulo ?? nombre} en Ajustes › Conectores: la última vez que se probó no anduvo.`)
       return Creador.faltante(campo, `Conectá ${nombre} en claude.ai: está en tu cuenta pero necesita que lo autorices.`)
     }
     if (catalogo === undefined) {
@@ -646,7 +647,7 @@ export const Creador = {
     for (const [k, v] of Object.entries(datos)) base[k] = v
     const otras = tarjetas.lista(carpeta, ['borrador', 'lista', 'creada', 'error']).filter((x) => x.id !== existente?.id)
     const { datos: limpios, faltantes: calculados } = Creador.evaluar({
-      tipo, accion: accionF, datos: base, oficina: o, tarjetas: otras, catalogo: catalogoDe(s)?.servidores(), ...(objetivoF !== undefined ? { objetivo: objetivoF } : {}),
+      tipo, accion: accionF, datos: base, oficina: o, tarjetas: otras, catalogo: s.catalogo?.(), ...(objetivoF !== undefined ? { objetivo: objetivoF } : {}),
     })
     const faltantes = [...calculados]
     if (existente) {
@@ -1127,7 +1128,9 @@ export const Creador = {
         servidores: [],
       }
     }
-    return { detectado: true, servidores: catalogo.map((c) => ({ nombre: c.nombre, estado: c.estado, disponible: disponible(c), herramientas: c.herramientas })) }
+    return { detectado: true, servidores: catalogo.map((c) => ({
+      nombre: c.nombre, ...(c.titulo ? { titulo: c.titulo } : {}), origen: c.origen ?? 'claude', estado: c.estado, disponible: disponible(c), herramientas: c.herramientas,
+    })) }
   },
 }
 
@@ -1181,7 +1184,7 @@ export class HerramientasCreador implements MCPHerramientas {
       },
       {
         name: 'listar_conectores',
-        description: 'Los conectores de la cuenta de claude.ai (Calendar, Gmail, Drive…) con sus herramientas y si están disponibles. WhatsApp e Instagram son conectores de la oficina, no de claude.ai, y no aparecen acá: para leer cuentas públicas de Instagram (métricas, reels), dale al agente permisos ["instagram"] (la persona lo configura en Ajustes › Conectores › Instagram con su clave de Apify).',
+        description: 'Los conectores con herramientas que se asignan por agente: los de la cuenta de claude.ai (Calendar, Gmail, Drive…; solo con Claude Code) y los MCP que la persona agregó en Ajustes › Conectores (origen "mcp", con su titulo; andan con cualquier motor), con sus herramientas y si están disponibles. WhatsApp e Instagram son conectores de la oficina que no aparecen acá: para leer cuentas públicas de Instagram (métricas, reels), dale al agente permisos ["instagram"] (la persona lo configura en Ajustes › Conectores › Instagram con su clave de Apify).',
         inputSchema: { type: 'object', properties: {} },
       },
       defProponer('departamento', 'departamento', '{id?, nombre*, mision?, color?}'),
@@ -1223,7 +1226,7 @@ export class HerramientasCreador implements MCPHerramientas {
     switch (nombre) {
       case 'ver_oficina': return this.verOficina()
       case 'ver_detalle': return this.verDetalle(argumentos)
-      case 'listar_conectores': return MCPResultados.ok(Creador.json(Creador.conectoresJSON(catalogoDe(this.s)?.servidores())))
+      case 'listar_conectores': return MCPResultados.ok(Creador.json(Creador.conectoresJSON(this.s.catalogo?.())))
       case 'marcar_faltante': return this.marcar(argumentos)
       case 'descartar_tarjeta': return this.descartar(argumentos)
       default: {
