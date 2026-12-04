@@ -8,21 +8,22 @@
 //   POST /api/voz/probar  {voz?: transcripcion|habla, motor?, clave?, url?, modelo?, voz?} → {ok, mensaje, ms?, audio?, mime?}
 //                         Prueba lo que la persona tiene en pantalla (sin guardarlo); sin esos campos, lo guardado. La
 //                         transcripción manda un segundo de silencio; el habla devuelve un saludo corto en `audio` (base64).
+//   GET  /api/voz/voces   ?url= → {voces, libre?}: las voces de OpenAI, o las que publica ese servidor (libre: no dice cuáles)
 //   POST /api/voz/hablar  {texto} → {audio (base64), mime}: una frase en voz (el modo conversación pide de a una)
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
-import { modeloHablaOpenAI, modeloTranscripcionOpenAI, urlOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVoz } from './config.js'
+import { instruccionesHablaOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, urlOpenAI, vocesOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVoz } from './config.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { atrapar, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { secretosDe } from './secretos.js'
 import { registrarModulo, type Servicios } from './servicios.js'
-import { hablarRemoto, transcribirRemoto, type OpcionesHablaRemota, type OpcionesVozRemota } from './voz-remota.js'
+import { hablarRemoto, transcribirRemoto, vocesRemotas, type OpcionesHablaRemota, type OpcionesVozRemota } from './voz-remota.js'
 
 /** Lo que la persona tiene en pantalla sin guardar (solo para «Probar»). */
-export type SobreVoz = { motor?: string; clave?: string; url?: string; modelo?: string; voz?: string }
+export type SobreVoz = { motor?: string; clave?: string; url?: string; modelo?: string; voz?: string; instrucciones?: string }
 
 /** Qué motor quedó para la transcripción, y cómo llamarlo. */
 export type EleccionVoz = {
@@ -104,11 +105,15 @@ export function eleccionTranscripcion(s: Servicios, idioma?: string, sobre?: Sob
 export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
   const p = conSobre(s.config.vozEfectiva.habla, ['apagada', 'openai', 'servidor'], sobre)
   if (typeof sobre?.voz === 'string' && /^[A-Za-z0-9._+-]{0,60}$/.test(sobre.voz.trim())) p.voz = sobre.voz.trim()
+  if (typeof sobre?.instrucciones === 'string' && sobre.instrucciones.length <= 500) p.instrucciones = sobre.instrucciones.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   if (p.motor === 'apagada') return { motor: 'apagada', falta: 'La voz hablada está apagada: elegí con qué habla en Ajustes › Voz.' }
   if (p.motor === 'openai') {
     const clave = sobre?.clave || claveDeSecreto(s, p.secreto)
     if (!clave) return { motor: 'openai', falta: faltaClaveOpenAI(p.secreto) }
-    return { motor: 'openai', op: { url: urlOpenAI, modelo: p.modelo || modeloHablaOpenAI, voz: p.voz || vozHablaOpenAI, clave } }
+    const modelo = p.modelo || modeloHablaOpenAI
+    // las instrucciones (acento, tono) solo las aceptan los modelos nuevos (gpt-4o-mini-tts…), no tts-1
+    const instrucciones = /^gpt-/.test(modelo) ? p.instrucciones || instruccionesHablaOpenAI : undefined
+    return { motor: 'openai', op: { url: urlOpenAI, modelo, voz: p.voz || vozHablaOpenAI, instrucciones, clave } }
   }
   if (!p.url) return { motor: 'servidor', falta: 'Falta la dirección del servidor de voz hablada (Ajustes › Voz).' }
   const c = claveServidor(s, p.secreto, sobre)
@@ -157,7 +162,7 @@ export class VozRouter implements SubRouter {
         ...v.habla,
         efectiva: { motor: h.motor, ...(h.op ? { url: h.op.url } : {}), ...(h.op?.modelo ? { modelo: h.op.modelo } : {}), ...(h.op?.voz ? { voz: h.op.voz } : {}), ...(h.falta && h.motor !== 'apagada' ? { falta: h.falta } : {}) },
         clave: clave(v.habla.secreto),
-        openai: { url: urlOpenAI, modelo: modeloHablaOpenAI, voz: vozHablaOpenAI },
+        openai: { url: urlOpenAI, modelo: modeloHablaOpenAI, voz: vozHablaOpenAI, voces: vocesOpenAI, instrucciones: instruccionesHablaOpenAI },
       },
     }
   }
@@ -181,7 +186,7 @@ export class VozRouter implements SubRouter {
     if (e.falta || !e.op) return { ok: false, mensaje: e.falta ?? 'La voz hablada está apagada.' }
     const t0 = Date.now()
     try {
-      const r = await hablarRemoto({ ...e.op, tiempoMax: 30_000 }, 'Hola, así suena mi voz.')
+      const r = await hablarRemoto({ ...e.op, tiempoMax: 30_000 }, 'Hola, ¿cómo andás? Así suena mi voz. Cuando quieras, contame qué necesitás.')
       const ms = Date.now() - t0
       return { ok: true, mensaje: `Funciona (${e.motor === 'openai' ? 'OpenAI' : 'el servidor'} contestó en ${segundos(ms)}).`, ms, audio: r.audio.toString('base64'), mime: r.mime }
     } catch (err) {
@@ -202,9 +207,18 @@ export class VozRouter implements SubRouter {
   }
 
   async handle(method: string, p: string, _q: Query, body?: Buffer) {
-    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar') return null
+    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces') return null
     return atrapar(async (): Promise<Resp> => {
       if (p === '/api/voz') return method === 'GET' ? [200, this.estado()] : no405
+      if (p === '/api/voz/voces') {
+        // ?url=… : las de ese servidor (lo que está en pantalla); sin url, las de OpenAI
+        if (method !== 'GET') return no405
+        const url = typeof _q.url === 'string' ? _q.url.trim() : ''
+        if (!url) return [200, { voces: vocesOpenAI }]
+        if (!/^https?:\/\/[^\s]+$/.test(url)) throw new ErrorAPI(400, '«url» no sirve.')
+        const voces = await vocesRemotas(url)
+        return [200, voces ? { voces } : { voces: [], libre: true }]
+      }
       if (method !== 'POST') return no405
       if (p === '/api/voz/hablar') {
         const b = objeto(body)
@@ -217,7 +231,7 @@ export class VozRouter implements SubRouter {
       const cual = b.voz ?? 'transcripcion'
       if (cual !== 'transcripcion' && cual !== 'habla') throw new ErrorAPI(400, '«voz» tiene que ser «transcripcion» o «habla».')
       const txt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
-      const sobre: SobreVoz = esObjeto(b) ? { motor: txt(b.motor), clave: txt(b.clave), url: txt(b.url), modelo: typeof b.modelo === 'string' ? b.modelo : undefined, voz: typeof b.voz_nombre === 'string' ? b.voz_nombre : undefined } : {}
+      const sobre: SobreVoz = esObjeto(b) ? { motor: txt(b.motor), clave: txt(b.clave), url: txt(b.url), modelo: typeof b.modelo === 'string' ? b.modelo : undefined, voz: typeof b.voz_nombre === 'string' ? b.voz_nombre : undefined, instrucciones: typeof b.instrucciones === 'string' ? b.instrucciones : undefined } : {}
       return [200, cual === 'habla' ? await this.probarHabla(sobre) : await this.probarTranscripcion(sobre)]
     })
   }

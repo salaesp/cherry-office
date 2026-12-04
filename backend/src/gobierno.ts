@@ -6,6 +6,8 @@
 // Es un router «extra»: atiende antes que el de entregas (que sigue siendo dueño del resto de /api/entregas/*).
 import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones } from './acciones.js'
 import { CatalogoConectores, Conectores } from './conectores.js'
+import { mcpAgregadosDe } from './conectores-mcp.js'
+import { tipoDe } from './permisos.js'
 import { mcpDe } from './consultas.js'
 import { decisionesDe } from './decisiones.js'
 import { ClaudeError } from './claude-runner.js'
@@ -105,18 +107,17 @@ export class GobiernoRouter implements SubRouter {
 
   // MARK: conectores
 
+  /** Los de claude.ai (`origen: "claude"`, de la última detección) y los MCP agregados (`origen: "mcp"`, conectores-mcp.ts). */
   private vistaConectores(error?: string): Obj {
-    const lista = this.catalogo.servidores() ?? []
+    const deClaude = (this.catalogo.servidores() ?? []).map((s) => ({ ...s, origen: 'claude' as const }))
+    const agregados = mcpAgregadosDe(this.s)?.catalogo() ?? []
     const det = this.catalogo.detectado()
     const o: Obj = {
       detectado: det ? Programacion.iso(det) : null,
       detectando: this.catalogo.detectando,
-      servidores: lista.map((s) => ({
-        nombre: s.nombre, prefijo: s.prefijo, estado: s.estado, disponible: s.estado === 'connected',
-        herramientas: s.herramientas.map((h) => {
-          const c = Conectores.corto(h)
-          return { nombre: h, corto: c, tipo: Conectores.clasificar(c) }
-        }),
+      servidores: [...deClaude, ...agregados].map((s) => ({
+        nombre: s.nombre, ...(s.titulo ? { titulo: s.titulo } : {}), origen: s.origen ?? 'claude', prefijo: s.prefijo, estado: s.estado, disponible: s.estado === 'connected',
+        herramientas: s.herramientas.map((h) => ({ nombre: h, corto: Conectores.corto(h), tipo: tipoDe(s, h) })),
       })),
     }
     if (error !== undefined) o.error = error

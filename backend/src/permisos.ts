@@ -66,7 +66,13 @@ export type ContextoOficina = {
   skillsAjenas?: string[]
   /** Servidores MCP de Claude Code que puede usar el agente (oficina + ficha). undefined = todos. */
   mcpElegidos?: string[]
+  /** Conectores MCP agregados (conectores-mcp.ts) que carga esta corrida: los que tienen alguna herramienta permitida. */
+  mcpExtra?: ServidorExtra[]
 }
+
+/** Un conector MCP agregado tal como lo carga una corrida: la clave (con «Bearer » si hace falta) va en la variable
+ *  `variable` del hijo; en la configuración solo va la referencia (`${VAR}` en Claude Code, `{env:VAR}` en OpenCode). */
+export type ServidorExtra = { nombre: string; url: string; encabezado: string; variable: string; valor?: string }
 
 /** Herramientas MCP para hablar con colegas (consultar, pedir, esperar): se sacan con «Consultar a colegas» apagado. */
 export const herramientasColegas = ['consultar', 'colegas', 'quien_sabe', 'pedir', 'quedo_esperando', 'cancelar_espera'].map((n) => 'mcp__hq__' + n)
@@ -124,8 +130,20 @@ function mcpDe(cfg: Config, ctx: ContextoOficina): string[] {
   return opcionesEfectivas(cfg, ctx).colegas ? l : l.filter((h) => !herramientasColegas.includes(h))
 }
 
-/** Un servidor MCP de la cuenta (catálogo de conectores de claude.ai). */
-export type ServidorConector = { nombre: string; prefijo: string; estado: string; herramientas: string[] }
+/** Cómo se conecta una corrida a un conector MCP agregado (la clave se pide recién al armar la corrida). */
+export type ConexionMCP = { url: string; encabezado: string; variable: string; valor: () => string | undefined }
+
+/** Un conector del catálogo: de la cuenta de claude.ai (`origen` ausente o `claude`) o un MCP agregado (`mcp`, con
+ *  `conexion`, `titulo` para mostrar y el tipo de cada herramienta según sus anotaciones). */
+export type ServidorConector = {
+  nombre: string; prefijo: string; estado: string; herramientas: string[]
+  origen?: 'claude' | 'mcp'; titulo?: string; tipos?: Record<string, 'leer' | 'actuar'>; conexion?: ConexionMCP
+}
+
+/** Leer o actuar: lo que diga el conector (las anotaciones de un MCP agregado) o, si no, por el nombre. */
+export function tipoDe(s: ServidorConector, h: string): 'leer' | 'actuar' {
+  return s.tipos?.[h] ?? clasificarHerramienta(cortoHerramienta(h))
+}
 
 /** Herramientas MCP del servidor propio (`hq`): consultar a un colega, ver quiénes son, saber quién sabe de un tema,
  *  buscar en lo que ya se sabe y marcar algo como desactualizado (estas tres las sirve conocimiento.ts). */
@@ -187,8 +205,8 @@ export const TodosConectores = {
     if (!TodosConectores.activo(cfg) || !catalogo) return o ? Habilitados.conectoresAgente(o, a) : a
     const conectores = catalogo.filter((s) => s.estado === 'connected' && s.herramientas.length > 0 && (!o || Habilitados.conectorHabilitado(o, s.nombre))).map((s) => ({
       servidor: s.nombre,
-      leer: s.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'leer'),
-      actuar: s.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'actuar'),
+      leer: s.herramientas.filter((h) => tipoDe(s, h) === 'leer'),
+      actuar: s.herramientas.filter((h) => tipoDe(s, h) === 'actuar'),
     }))
     return { ...a, conectores }
   },
@@ -367,7 +385,7 @@ export const Instrucciones = {
     + '- Páginas, gráficos y diagramas: un bloque de código ```html, ```svg o ```mermaid se ve como vista previa que se abre con un clic. El HTML tiene que ser autocontenido: estilos y scripts en línea, imágenes en línea (data:) o por https; no carga archivos locales ni llega a localhost.\n'
     + '- Los archivos que escribís dentro de la carpeta de la oficina aparecen como tarjetas al pie de tu respuesta; las imágenes y los .html, .svg y .mmd se abren ahí mismo.',
   /** `formatoHora`: cómo ve las horas la persona (Ajustes › Fecha y hora); con `enApp`, se le pide escribirlas igual. */
-  para(o: Oficina, a: AgenteDef, { conMCP = false, todos = false, enApp = conMCP, formatoHora }: { conMCP?: boolean; todos?: boolean; enApp?: boolean; formatoHora?: FormatoHora } = {}): string | undefined {
+  para(o: Oficina, a: AgenteDef, { conMCP = false, todos = false, enApp = conMCP, formatoHora, titulos = {} }: { conMCP?: boolean; todos?: boolean; enApp?: boolean; formatoHora?: FormatoHora; titulos?: Record<string, string> } = {}): string | undefined {
     const d = o.duenio.trim()
     const jefe = d === '' ? 'la persona' : d
     const secciones: string[] = []
@@ -390,15 +408,17 @@ export const Instrucciones = {
 
     const c: string[] = []
     if (todos) {
-      const nombres = conectores.map((x) => x.servidor)
+      const nombres = conectores.map((x) => titulos[x.servidor] ? `${titulos[x.servidor]} (${x.servidor})` : x.servidor)
       if (nombres.length > 0) c.push('Tenés todos los conectores de la cuenta: ' + nombres.join(', ') + '. Leer y buscar, libre.')
       if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta.`)
     }
+    // un MCP agregado se nombra como lo llamó la persona, con el servidor para reconocer sus herramientas
+    const cual = (x: { servidor: string }, h: string[]) => titulos[x.servidor] ? `${titulos[x.servidor]} (servidor ${x.servidor}: ${h.map(cortoHerramienta).join(', ')})` : `${x.servidor} (${h.map(cortoHerramienta).join(', ')})`
     const leen = todos ? [] : conectores.filter((x) => x.leer.length > 0)
-    if (leen.length > 0) c.push('Podés leer con: ' + leen.map((x) => `${x.servidor} (${x.leer.map(cortoHerramienta).join(', ')})`).join('; ') + '.')
+    if (leen.length > 0) c.push('Podés leer con: ' + leen.map((x) => cual(x, x.leer)).join('; ') + '.')
     const actuan = todos ? [] : conectores.filter((x) => x.actuar.length > 0)
     if (actuan.length > 0) {
-      c.push('Para actuar con ' + actuan.map((x) => `${x.servidor} (${x.actuar.map(cortoHerramienta).join(', ')})`).join('; ')
+      c.push('Para actuar con ' + actuan.map((x) => cual(x, x.actuar)).join('; ')
         + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta.`)
     }
     if (c.length > 0) secciones.push('## Conectores\n' + c.join('\n'))
@@ -451,12 +471,33 @@ export function rutasEscritura(cfg: Config, agente: string): string[] {
 
 export { regla }
 
-/** `--mcp-config` (JSON inline) del servidor `hq`: `Authorization: Bearer ${HQ_MCP_TOKEN}`, que claude expande. */
-export function configMCP(url: string): string {
-  return jsonCompacto({ mcpServers: { hq: { type: 'http', url, headers: { Authorization: `Bearer \${${variableTokenMCP}}` } } } })
+/** `--mcp-config` (JSON inline) del servidor `hq` (`Authorization: Bearer ${HQ_MCP_TOKEN}`, que claude expande) y de los
+ *  conectores MCP agregados de la corrida (su clave, también por variable). */
+export function configMCP(url: string | undefined, extra: ServidorExtra[] = []): string {
+  const servidores: Record<string, unknown> = {}
+  if (url !== undefined) servidores.hq = { type: 'http', url, headers: { Authorization: `Bearer \${${variableTokenMCP}}` } }
+  for (const x of extra) servidores[x.nombre] = { type: 'http', url: x.url, ...(x.valor ? { headers: { [x.encabezado]: `\${${x.variable}}` } } : {}) }
+  return jsonCompacto({ mcpServers: servidores })
+}
+
+/** Los conectores MCP agregados que carga una corrida: los del catálogo con alguna herramienta permitida. */
+export function servidoresExtra(catalogo: ServidorConector[] | undefined, permitidas: string[]): ServidorExtra[] {
+  const out: ServidorExtra[] = []
+  for (const s of catalogo ?? []) {
+    const c = s.conexion
+    if (!c || !permitidas.some((p) => p.startsWith(s.prefijo + '__'))) continue
+    const valor = c.valor()
+    out.push({ nombre: s.nombre, url: c.url, encabezado: c.encabezado, variable: c.variable, ...(valor ? { valor } : {}) })
+  }
+  return out
 }
 
 // MARK: - oficinas
+
+/** Nombre que la persona le puso a cada MCP agregado (los de claude.ai ya se llaman como el conector). */
+function titulosMCP(catalogo: ServidorConector[] | undefined): Record<string, string> {
+  return Object.fromEntries((catalogo ?? []).filter((s) => s.origen === 'mcp' && s.titulo).map((s) => [s.nombre, s.titulo!]))
+}
 
 /** Dónde corre un agente de oficina y qué puede escribir (rutas absolutas). */
 export function contexto(a: OficinaActiva, def: AgenteDef, { dirsExtra = [], actuar = [], catalogo, config }: { dirsExtra?: string[]; actuar?: string[]; catalogo?: ServidorConector[]; config?: Config } = {}): ContextoOficina {
@@ -474,9 +515,10 @@ export function contexto(a: OficinaActiva, def: AgenteDef, { dirsExtra = [], act
   for (const d of trabajo) rutas.push(d + '/**')
   // modo «todos» sin catálogo todavía (no se detectó): no se veda nada; lo que no está permitido se pregunta o se rechaza
   const { permitidas, vedadas } = todos && !catalogo ? { permitidas: [], vedadas: [] } : ConectoresAgente.herramientas(a.oficina, agente, catalogo, actuar)
+  const mcpExtra = servidoresExtra(catalogo, permitidas)
   return {
     carpeta: a.carpeta, escritura: rutas, dirsExtra: [...dirsExtra, ...dirsVinculos(a.oficina, agente), ...trabajo],
-    instrucciones: Instrucciones.para(a.oficina, agente, { conMCP: true, todos, formatoHora: config?.formatoHora }), permitidas, vedadas,
+    instrucciones: Instrucciones.para(a.oficina, agente, { conMCP: true, todos, formatoHora: config?.formatoHora, titulos: titulosMCP(catalogo) }), permitidas, vedadas,
     herramientasMCP: HerramientasMCPAgente.lista(a.oficina, agente), perfilMCP: Coordinador.perfil(a.oficina, agente),
     reglas: agente.reglas ?? [], preguntar: false, ...(todos ? { todosConectores: true } : {}),
     ...(esfuerzoDe(agente) !== undefined ? { esfuerzo: esfuerzoDe(agente) } : {}),
@@ -485,6 +527,7 @@ export function contexto(a: OficinaActiva, def: AgenteDef, { dirsExtra = [], act
     ...(skillsPropias.length > 0 ? { skillsPropias } : {}),
     ...(skillsAjenas.length > 0 ? { skillsAjenas } : {}),
     ...(mcpElegidos !== undefined ? { mcpElegidos } : {}),
+    ...(mcpExtra.length > 0 ? { mcpExtra } : {}),
   }
 }
 
@@ -585,7 +628,7 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
   // permitido se rechaza (en auto, solo lo que frena el clasificador)
   a.push('--permission-mode', modoPermiso(cfg, puedePreguntar(ctx)))
   if (puedePreguntar(ctx)) a.push('--permission-prompt-tool', herramientaPermiso)
-  if (ctx.mcpUrl !== undefined) a.push('--mcp-config', configMCP(ctx.mcpUrl))
+  if (ctx.mcpUrl !== undefined || ctx.mcpExtra?.length) a.push('--mcp-config', configMCP(ctx.mcpUrl, ctx.mcpExtra))
   for (const d of ctx.dirsExtra) a.push('--add-dir', d)
   a.push('--allowedTools')
   for (const h of baseOficina(cfg, ctx, p.agente).split(',').map((x) => x.trim())) if (h !== '') a.push(h)
@@ -622,11 +665,13 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
  * («The operation timed out»), y la persona puede tardar más (docs/aprendizajes.md). 15 min, más que cualquier turno. */
 export const esperaHerramientaMCP = '900000'
 
-/** Variables extra del hijo: con conectores de claude.ai asignados hay que esperar a que se conecten; si pide permiso
+/** Variables extra del hijo: con conectores asignados hay que esperar a que se conecten; si pide permiso
  * en vivo, claude tiene que esperar a la persona más de 60 s. */
 export function entorno(ctx: ContextoOficina): Record<string, string> {
   const e: Record<string, string> = {}
-  if (ctx.todosConectores || ctx.permitidas.some((p) => p.startsWith('mcp__claude_ai_'))) e.MCP_CONNECTION_NONBLOCKING = 'false'
+  if (ctx.todosConectores || ctx.mcpExtra?.length || ctx.permitidas.some((p) => p.startsWith('mcp__claude_ai_'))) e.MCP_CONNECTION_NONBLOCKING = 'false'
+  // la clave de cada conector MCP agregado: claude la expande en --mcp-config (OpenCode la lee de su propio entorno)
+  for (const x of ctx.mcpExtra ?? []) if (x.valor) e[x.variable] = x.valor
   if (puedePreguntar(ctx)) e.MCP_TOOL_TIMEOUT = esperaHerramientaMCP
   return e
 }

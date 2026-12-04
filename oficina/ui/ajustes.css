@@ -110,6 +110,7 @@
 .aj-cx[open] > summary .fila-flecha { transform: rotate(180deg); }
 .aj-cx-herr { padding: 0 12px 12px 56px; margin-top: 0; }
 @media (max-width: 720px) { .aj-cx + .aj-cx::before { left: 60px; } .aj-cx-herr { padding-left: 60px; } }
+.aj-mcp-herr { padding: 0 4px; margin-top: 0; }
 
 /* ---------------- Actualizar ---------------- */
 .act-salida summary { margin-top: 8px; cursor: pointer; color: var(--suave); }
@@ -281,3 +282,4 @@
 
 /* Ajustes › Voz (voz.js): los botones van debajo del campo de la clave, separados */
 .voz-acciones { margin-top: 12px; }
+.voz-nota:empty { display: none; }

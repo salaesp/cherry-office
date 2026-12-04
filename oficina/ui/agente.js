@@ -1353,33 +1353,15 @@
         hay ? grupoPerm('Otros que guardaste con «Siempre»', chipsDeReglas(['conector', 'otro'], '')) : null);
     }
 
-    /* conectores de la oficina (WhatsApp, Instagram): por ahora solo leen; cada uno es un permiso del agente
-       (`permisos`), con No · Leer como los de Claude */
+    /* conectores de la oficina: WhatsApp e Instagram (por ahora solo leen; cada uno es un permiso del agente, `permisos`,
+       con No · Leer) y los MCP agregados (conectores-mcp.ts: como los de Claude, `conectores`, con No · Leer · Actuar) */
     function cambiarPermiso(permiso, si, texto) {
       var antes = copia(ag().permisos || []);
       guardar(function () { return { permisos: (ag().permisos || []).filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : []) }; },
         texto, { permisos: antes });
     }
-    function seccionPropios() {
-      var tiene = function (p) { return (ag().permisos || []).indexOf(p) >= 0; };
-      var nombre = ag().nombre;
-      function filaPropio(permiso, titulo, icono, sub, extra) {
-        var ctl = extra || App.elegir({ forma: 'segmento', etiqueta: titulo, opciones: [{ valor: 'no', titulo: 'No' }, { valor: 'leer', titulo: 'Leer' }],
-          valor: tiene(permiso) ? 'leer' : 'no', alCambiar: function (v) {
-            cambiarPermiso(permiso, v === 'leer', v === 'leer' ? nombre + ' puede leer ' + titulo + '.' : nombre + ' ya no lee ' + titulo + '.');
-          } });
-        return App.fila({ marca: icono, titulo: titulo, sub: sub, principal: ctl });
-      }
-      var porSec = whatsAppPorSecretaria(a);
-      var filas = [
-        filaPropio('whatsapp', 'WhatsApp', 'charla', porSec || 'Los chats que elegiste',
-          porSec ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats') : null),
-        filaPropio('instagram', 'Instagram', 'camara', 'Cuentas públicas, por Apify')];
-      var ir = h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Ajustes');
-      return App.seccion('Conectores de la oficina', [App.caja(filas), h('div.ayuda', 'Andan con cualquier motor. Se conectan en Ajustes › Conectores.')], { accion: ir });
-    }
 
-    /* conectores de Claude: «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar */
+    /* «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar (los de Claude y los MCP agregados) */
     function nivelActual(s) {
       var o = (ag().conectores || []).filter(function (c) { return c.servidor === s.nombre; })[0] || { leer: [], actuar: [] };
       var tiene = function (tipo) { return App.Ajustes.delTipo(s, tipo).filter(function (n) { return (o[tipo] || []).indexOf(n) >= 0; }).length; };
@@ -1391,44 +1373,73 @@
       var t = { leer: nivel !== 'no', actuar: nivel === 'actuar' };
       var porServ = {}; porServ[s.nombre] = t;
       guardar(function () { return { conectores: App.Ajustes.nuevosConectores(ag(), catalogo.servidores, porServ) }; },
-        nombreServ(s.nombre) + ': ' + (nivel === 'no' ? 'sin acceso' : nivel === 'leer' ? 'solo leer' : 'leer y actuar') + '.', previo);
+        tituloServ(s) + ': ' + (nivel === 'no' ? 'sin acceso' : nivel === 'leer' ? 'solo leer' : 'leer y actuar') + '.', previo);
     }
-    var TIT_CLAUDE = 'Conectores de tu cuenta de Claude';
-    function pintarConectores() {
-      App.vaciar(zonaConectores);
-      App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
-      var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
-      if (global) {
-        App.add(zonaConectores, App.seccion(TIT_CLAUDE, App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
-        return;
+    function tituloServ(s) { return s.titulo || nombreServ(s.nombre); }
+    var esMCP = function (s) { return s.origen === 'mcp' || /^ofi_/.test(s.nombre); };
+    /* un renglón de un conector con herramientas (de Claude o MCP agregado) */
+    function filaConector(s) {
+      var hayLeer = s._viejo || App.Ajustes.delTipo(s, 'leer').length, hayActuar = s._viejo || App.Ajustes.delTipo(s, 'actuar').length;
+      var control = null, sub = null;
+      if (!s.disponible) sub = s._viejo ? 'Ya no aparece en tus conectores' : esMCP(s) ? 'No anda · revisalo en Ajustes › Conectores' : 'No disponible · conectalo en claude.ai';
+      else {
+        var ops = [{ valor: 'no', titulo: 'No' }];
+        if (hayLeer) ops.push({ valor: 'leer', titulo: 'Leer' });
+        if (hayActuar) ops.push({ valor: 'actuar', titulo: 'Actuar', sub: hayLeer ? 'Leer y actuar. Actuar siempre pide tu aprobación' : 'Actuar siempre pide tu aprobación' });
+        control = App.elegir({ forma: 'segmento', etiqueta: tituloServ(s), opciones: ops, valor: nivelActual(s), alCambiar: function (v) { cambiarConector(s, v); } });
       }
-      if (!catalogo) { zonaConectores.appendChild(App.seccion(TIT_CLAUDE, App.cargando('Trayendo tus conectores…'))); return; }
+      return App.fila({ marca: 'enchufe', titulo: tituloServ(s), sub: sub, principal: control });
+    }
+    /* los conectores con herramientas que se le ofrecen: los que habilita la oficina y los asignados que ya no aparecen */
+    function conectoresOfrecidos() {
       var iaOf = (App.E.oficina && App.E.oficina.ia) || {};
       var habilitado = function (n) { return !iaOf.conectores || iaOf.conectores.some(function (x) { return normServ(x) === normServ(n); }); };
-      var todosServs = catalogo.servidores || [], asig = ag().conectores || [];
+      var todosServs = (catalogo && catalogo.servidores) || [], asig = ag().conectores || [];
       // los que la oficina no habilita no se ofrecen (Ajustes › Skills y MCP)
       var servs = todosServs.filter(function (s) { return habilitado(s.nombre); });
-      var fuera = todosServs.length - servs.length;
       // servidores asignados que ya no aparecen en el catálogo: se muestran apagados y se conservan
       var extra = asig.filter(function (c) { return habilitado(c.servidor) && !todosServs.some(function (s) { return s.nombre === c.servidor; }); })
         .map(function (c) { return { nombre: c.servidor, disponible: false, herramientas: [], _viejo: c }; });
-      var todos = servs.concat(extra);
-      var filas = todos.map(function (s) {
-        var hayLeer = s._viejo || App.Ajustes.delTipo(s, 'leer').length, hayActuar = s._viejo || App.Ajustes.delTipo(s, 'actuar').length;
-        var control = null, sub = null;
-        if (!s.disponible) sub = s._viejo ? 'Ya no aparece en tus conectores' : 'No disponible · conectalo en claude.ai';
-        else {
-          var ops = [{ valor: 'no', titulo: 'No' }];
-          if (hayLeer) ops.push({ valor: 'leer', titulo: 'Leer' });
-          if (hayActuar) ops.push({ valor: 'actuar', titulo: 'Actuar', sub: hayLeer ? 'Leer y actuar. Actuar siempre pide tu aprobación' : 'Actuar siempre pide tu aprobación' });
-          control = App.elegir({ forma: 'segmento', etiqueta: nombreServ(s.nombre), opciones: ops, valor: nivelActual(s), alCambiar: function (v) { cambiarConector(s, v); } });
-        }
-        return App.fila({ marca: 'enchufe', titulo: nombreServ(s.nombre), sub: sub, principal: control });
-      });
+      return { lista: servs.concat(extra), fuera: todosServs.length - servs.length };
+    }
+
+    var TIT_CLAUDE = 'Conectores de tu cuenta de Claude';
+    function pintarConectores() {
+      App.vaciar(zonaConectores);
+      var tieneP = function (p) { return (ag().permisos || []).indexOf(p) >= 0; };
+      var nombre = ag().nombre;
+      function filaPropio(permiso, titulo, icono, sub, extra) {
+        var ctl = extra || App.elegir({ forma: 'segmento', etiqueta: titulo, opciones: [{ valor: 'no', titulo: 'No' }, { valor: 'leer', titulo: 'Leer' }],
+          valor: tieneP(permiso) ? 'leer' : 'no', alCambiar: function (v) {
+            cambiarPermiso(permiso, v === 'leer', v === 'leer' ? nombre + ' puede leer ' + titulo + '.' : nombre + ' ya no lee ' + titulo + '.');
+          } });
+        return App.fila({ marca: icono, titulo: titulo, sub: sub, principal: ctl });
+      }
+      var porSec = whatsAppPorSecretaria(a);
+      var propios = [
+        filaPropio('whatsapp', 'WhatsApp', 'charla', porSec || 'Los chats que elegiste',
+          porSec ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats') : null),
+        filaPropio('instagram', 'Instagram', 'camara', 'Cuentas públicas, por Apify')];
+      var of = conectoresOfrecidos();
+      if (!global) of.lista.filter(esMCP).forEach(function (s) { propios.push(filaConector(s)); });
+      var ir = h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Ajustes');
+      App.add(zonaConectores, App.seccion('Conectores de la oficina', [App.caja(propios),
+        h('div.ayuda', 'Andan con cualquier motor. Se conectan en Ajustes › Conectores; ahí también se agregan servidores MCP.')], { accion: ir }));
+
+      var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
+      if (global) {
+        App.add(zonaConectores, App.seccion('Los demás conectores', App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados',
+          sub: 'Los de tu cuenta de Claude y los MCP agregados: está elegido para toda la oficina' })), { accion: todosBtn }));
+        return;
+      }
+      App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
+      if (!catalogo) { zonaConectores.appendChild(App.seccion(TIT_CLAUDE, App.cargando('Trayendo tus conectores…'))); return; }
+      var deClaude = of.lista.filter(function (s) { return !esMCP(s); });
+      var fuera = of.fuera;
       App.add(zonaConectores, App.seccion(TIT_CLAUDE, [
         catalogo.detectando ? App.avisoCaja('info', 'Mirando tus conectores de claude.ai… puede tardar un minuto.', { giro: true }) : null,
-        todos.length ? App.caja(filas) : catalogo.detectando ? null : h('div.ayuda', fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
-        todos.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
+        deClaude.length ? App.caja(deClaude.map(filaConector)) : catalogo.detectando ? null : h('div.ayuda', fuera ? 'La oficina no habilita ningún conector de Claude.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
+        of.lista.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
         fuera ? h('div.ayuda', (fuera === 1 ? 'Hay 1 conector que la oficina no habilita. ' : 'Hay ' + fuera + ' conectores que la oficina no habilita. '),
           h('button.enlace', { type: 'button', onclick: function () { App.Ajustes.abrir('habilitados'); } }, 'Cambiarlo')) : null],
         { accion: todosBtn }));
@@ -1438,7 +1449,7 @@
       clearTimeout(sondeoPermisos);
       api.get('/api/conectores').then(function (r) {
         if (!vigente()) return;
-        catalogo = r; pintarConectores();
+        catalogo = r; App.Ajustes.recordarTitulos(r.servidores); pintarConectores();
         if (r.detectando) sondeoPermisos = setTimeout(function () { if (vigente()) cargarCatalogo(); }, 2000);
       }).catch(function () { if (vigente()) { catalogo = { servidores: [] }; pintarConectores(); } });
     }
@@ -1459,7 +1470,6 @@
       App.Secretos ? App.Secretos.seccionAgente(a) : null,
       App.seccion('Sin preguntarte', [zonaReglas, grupoPerm('Hace', chipsSolo)]),
       App.seccion('Te consulta antes', chipsProponer),
-      seccionPropios(),
       zonaConectores);
     pintarReglas(); pintarConectores();
     if (!global) cargarCatalogo();
