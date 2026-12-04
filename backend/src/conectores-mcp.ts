@@ -10,8 +10,11 @@
 //   nombre, como los de claude.ai). Las de actuar pasan, como siempre, por `proponer_accion` y la aprobación de la persona.
 // - Entran al mismo catálogo que los de claude.ai (`catalogoCompleto`) con `origen: "mcp"` y nombre `ofi_<id>`: la tabla
 //   por agente, «todos usan todos», lo que habilita la oficina y las acciones los tratan igual.
+// - Si el servidor pide iniciar sesión (OAuth) en vez de una clave, conectores-mcp-oauth.ts hace el inicio de sesión; los
+//   tokens se guardan cifrados igual que una clave y el de acceso llega a la corrida como `Authorization: Bearer …`.
 import fs from 'node:fs'
 import path from 'node:path'
+import { descubrir, LimitesOAuth, OAuthPuro, pedirTokens, registrar, VueltaLocal, type Cliente, type Descubierto, type MetodoCliente, type Tokens } from './conectores-mcp-oauth.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { clasificarHerramienta, type ConexionMCP, type ServidorConector } from './permisos.js'
@@ -31,12 +34,26 @@ export type ServidorMCPAgregado = {
   /** `v1:…` cifrada con la clave del llavero, o `claro:…` sin ella. */
   clave?: string
   herramientas: HerramientaMCPAgregada[]
-  estado: 'ok' | 'error' | 'sin_probar'
+  /** `oauth` = se entra iniciando sesión (sin clave). */
+  auth?: 'oauth'
+  oauth?: SesionOAuth
+  estado: 'ok' | 'error' | 'sin_probar' | 'sin_sesion'
   error?: string
   probado?: number
   creado: number
 }
+/** Lo guardado del inicio de sesión: secretos (`secreto`, `acceso`, `renovar`) cifrados como la clave. */
+export type SesionOAuth = {
+  d?: Descubierto
+  cliente?: { id: string; secreto?: string; metodo: MetodoCliente; redireccion: string }
+  acceso?: string
+  renovar?: string
+  vence?: number
+  alcance?: string
+}
 type Archivo = { version: 1; servidores: ServidorMCPAgregado[] }
+type Pendiente = { id: string; verificador: string; redireccion: string; vence: number }
+export type FaseSesion = { fase: 'esperando' | 'ok' | 'error'; mensaje?: string }
 
 export const LimitesMCP = {
   maxServidores: 20,
@@ -106,6 +123,29 @@ export const MCPAgregadosPuro = {
   variable: (id: string) => 'HQ_MCP_OFI_' + id.toUpperCase(),
 }
 
+/** Lo guardado del inicio de sesión, validado (lo que no cierra se descarta: habrá que volver a iniciarla). */
+function leerSesion(x: unknown): SesionOAuth {
+  if (!esObjeto(x)) return {}
+  const o: SesionOAuth = {}
+  const d = x.d
+  if (esObjeto(d) && OAuthPuro.urlSegura(d.autorizacion) && OAuthPuro.urlSegura(d.token) && typeof d.recurso === 'string') {
+    o.d = {
+      autorizacion: d.autorizacion, token: d.token, recurso: d.recurso, ...(OAuthPuro.urlSegura(d.registro) ? { registro: d.registro } : {}),
+      ...(typeof d.alcance === 'string' ? { alcance: d.alcance } : {}),
+      ...(Array.isArray(d.metodos) ? { metodos: d.metodos.filter((m): m is string => typeof m === 'string') } : {}),
+    }
+  }
+  const c = x.cliente
+  if (esObjeto(c) && typeof c.id === 'string' && typeof c.redireccion === 'string' && (c.metodo === 'none' || c.metodo === 'client_secret_post' || c.metodo === 'client_secret_basic')) {
+    o.cliente = { id: c.id, metodo: c.metodo, redireccion: c.redireccion, ...(typeof c.secreto === 'string' ? { secreto: c.secreto } : {}) }
+  }
+  if (typeof x.acceso === 'string') o.acceso = x.acceso
+  if (typeof x.renovar === 'string') o.renovar = x.renovar
+  if (typeof x.vence === 'number') o.vence = x.vence
+  if (typeof x.alcance === 'string') o.alcance = x.alcance
+  return o
+}
+
 // MARK: - cliente MCP (lo justo para listar herramientas)
 
 export type ResultadoPrueba = { ok: true; herramientas: HerramientaMCPAgregada[]; servidor?: string } | { ok: false; estado: number; mensaje: string }
@@ -129,7 +169,7 @@ export async function listarHerramientas(url: string, encabezados: Record<string
   const respuesta = (m: Obj[], i: number) => m.find((x) => x.id === i)
   const fallo = (estado: number): ResultadoPrueba => ({
     ok: false, estado,
-    mensaje: estado === 401 || estado === 403 ? 'El servidor rechazó la clave (o pide iniciar sesión, que todavía no se puede desde la app).'
+    mensaje: estado === 401 || estado === 403 ? 'El servidor rechazó la clave.'
       : estado === 404 ? 'En esa dirección no hay un servidor MCP (respondió 404). Revisá la URL.'
       : `El servidor respondió ${estado}.`,
   })
@@ -168,6 +208,15 @@ export class ServicioMCPAgregados {
   /** Las pruebas lo reemplazan. */
   hacerFetch: typeof fetch
 
+  /** Inicios de sesión esperando la vuelta del navegador, por `state` (de un solo uso). */
+  private readonly pendientes = new Map<string, Pendiente>()
+  /** Cómo va el último inicio de sesión de cada servidor (la interfaz lo consulta mientras espera). */
+  private readonly fases = new Map<string, FaseSesion>()
+  /** Renovaciones en curso: una sola por servidor (el token de renovación puede cambiar en cada una). */
+  private readonly renovando = new Map<string, Promise<void>>()
+  /** La vuelta en la app de escritorio (127.0.0.1). */
+  readonly vueltaLocal = new VueltaLocal(async (q) => this.vuelta(Object.fromEntries(q)))
+
   constructor(private readonly s: Servicios, private readonly host: HostSecretos = {}) {
     this.archivo = path.join(s.config.datosDir, 'conectores-mcp.json')
     this.hacerFetch = host.fetch ?? fetch
@@ -190,7 +239,8 @@ export class ServicioMCPAgregados {
           ...(typeof x.clave === 'string' ? { clave: x.clave } : {}),
           herramientas: Array.isArray(x.herramientas) ? x.herramientas.filter((t): t is HerramientaMCPAgregada => esObjeto(t) && typeof t.nombre === 'string'
             && MCPAgregadosPuro.nombreHerramientaValido(t.nombre) && (t.tipo === 'leer' || t.tipo === 'actuar')) : [],
-          estado: x.estado === 'ok' || x.estado === 'error' ? x.estado : 'sin_probar',
+          ...(x.auth === 'oauth' ? { auth: 'oauth' as const, oauth: leerSesion(x.oauth) } : {}),
+          estado: x.estado === 'ok' || x.estado === 'error' || x.estado === 'sin_sesion' ? x.estado : 'sin_probar',
           ...(typeof x.error === 'string' ? { error: x.error } : {}),
           ...(typeof x.probado === 'number' ? { probado: x.probado } : {}),
           creado: typeof x.creado === 'number' ? x.creado : 0,
@@ -211,6 +261,10 @@ export class ServicioMCPAgregados {
 
   /** El valor del encabezado (con «Bearer » si va en Authorization), en claro: solo para una corrida o una prueba. */
   private valor(sv: ServidorMCPAgregado): string | undefined {
+    if (sv.auth === 'oauth') {
+      const a = sv.oauth?.acceso ? SecretosPuros.descifrar(sv.oauth.acceso, this.claveLlavero()) : undefined
+      return a ? `Bearer ${a}` : undefined
+    }
     if (!sv.clave) return undefined
     const k = SecretosPuros.descifrar(sv.clave, this.claveLlavero())
     if (k === undefined) return undefined
@@ -219,17 +273,19 @@ export class ServicioMCPAgregados {
 
   private encabezados(sv: ServidorMCPAgregado): Record<string, string> {
     const v = this.valor(sv)
-    return v ? { [sv.encabezado]: v } : {}
+    return v ? { [this.encabezado(sv)]: v } : {}
   }
+
+  private encabezado = (sv: ServidorMCPAgregado) => (sv.auth === 'oauth' ? 'Authorization' : sv.encabezado)
 
   /** Para el catálogo de conectores (permisos.ts): conectado si la última prueba anduvo. */
   catalogo(): ServidorConector[] {
     return this.lista().map((sv) => {
       const pref = MCPAgregadosPuro.prefijo(sv.id)
-      const conexion: ConexionMCP = { url: sv.url, encabezado: sv.encabezado, variable: MCPAgregadosPuro.variable(sv.id), valor: () => this.valor(sv) }
+      const conexion: ConexionMCP = { url: sv.url, encabezado: this.encabezado(sv), variable: MCPAgregadosPuro.variable(sv.id), valor: () => this.valor(sv) }
       return {
         nombre: MCPAgregadosPuro.nombreServidor(sv.id), titulo: sv.nombre, origen: 'mcp' as const, prefijo: pref,
-        estado: sv.estado === 'ok' ? 'connected' : sv.estado === 'error' ? 'failed' : 'pending',
+        estado: sv.estado === 'ok' ? 'connected' : sv.estado === 'error' ? 'failed' : sv.estado === 'sin_sesion' ? 'needs-auth' : 'pending',
         herramientas: sv.herramientas.map((t) => `${pref}__${t.nombre}`),
         tipos: Object.fromEntries(sv.herramientas.map((t) => [`${pref}__${t.nombre}`, t.tipo])),
         conexion,
@@ -242,8 +298,10 @@ export class ServicioMCPAgregados {
     const nombre = MCPAgregadosPuro.nombreServidor(sv.id)
     const agentes = act ? act.oficina.agentes.filter((a) => (a.conectores ?? []).some((c) => c.servidor === nombre && (c.leer.length > 0 || c.actuar.length > 0))) : []
     return {
-      id: sv.id, nombre: sv.nombre, servidor: nombre, url: sv.url, encabezado: sv.encabezado, conClave: !!sv.clave,
-      legible: !sv.clave || this.valor(sv) !== undefined, cifrada: !!sv.clave && sv.clave.startsWith('v1:'),
+      id: sv.id, nombre: sv.nombre, servidor: nombre, url: sv.url, encabezado: this.encabezado(sv), conClave: !!sv.clave,
+      legible: sv.auth === 'oauth' ? !sv.oauth?.acceso || this.valor(sv) !== undefined : !sv.clave || this.valor(sv) !== undefined,
+      cifrada: sv.auth === 'oauth' ? !!sv.oauth?.acceso?.startsWith('v1:') : !!sv.clave && sv.clave.startsWith('v1:'),
+      ...(sv.auth === 'oauth' ? { auth: 'oauth', sesion: sv.oauth?.acceso ? 'iniciada' : 'falta', ...(sv.oauth?.vence ? { vence: sv.oauth.vence } : {}), ...(sv.oauth?.renovar ? { renovable: true } : {}) } : {}),
       estado: sv.estado, ...(sv.error ? { error: sv.error } : {}), ...(sv.probado ? { probado: sv.probado } : {}),
       herramientas: sv.herramientas, agentes: agentes.map((a) => ({ id: a.id, nombre: a.nombre })),
     }
@@ -252,6 +310,7 @@ export class ServicioMCPAgregados {
   private aplicarPrueba(sv: ServidorMCPAgregado, p: ResultadoPrueba) {
     sv.probado = Math.floor(Date.now() / 1000)
     if (p.ok) { sv.estado = 'ok'; sv.herramientas = p.herramientas; delete sv.error }
+    else if (sv.auth === 'oauth' && (p.estado === 401 || p.estado === 403)) { sv.estado = 'sin_sesion'; sv.error = 'La sesión venció o se cerró: volvé a iniciarla.' }
     else { sv.estado = 'error'; sv.error = p.mensaje }
   }
 
@@ -273,7 +332,7 @@ export class ServicioMCPAgregados {
   }
 
   /** POST /api/conectores/mcp: lo prueba antes de guardar; si no anda por la clave, no se guarda. */
-  async agregar(b: Obj): Promise<{ servidor: Obj; mensaje: string }> {
+  async agregar(b: Obj): Promise<{ servidor: Obj; mensaje: string; sesion?: boolean }> {
     const l = this.lista()
     if (l.length >= LimitesMCP.maxServidores) throw new ErrorAPI(409, `Hasta ${LimitesMCP.maxServidores} conectores MCP.`)
     const d = this.datos(b)
@@ -284,6 +343,17 @@ export class ServicioMCPAgregados {
       herramientas: [], estado: 'sin_probar', creado: Math.floor(Date.now() / 1000),
     }
     const p = await listarHerramientas(sv.url, this.encabezados(sv), this.hacerFetch)
+    if (!p.ok && p.estado === 401 && !sv.clave) {
+      // sin clave y pide credenciales: ¿se inicia sesión? (si no, falta una clave)
+      const d = await descubrir(sv.url, this.hacerFetch)
+      if (!d.ok) throw new ErrorAPI(400, d.mensaje)
+      sv.auth = 'oauth'
+      sv.oauth = { d: d.d }
+      sv.estado = 'sin_sesion'
+      sv.error = 'Falta iniciar sesión.'
+      this.guardar([...l, sv])
+      return { servidor: this.vista(sv), mensaje: `${sv.nombre} pide iniciar sesión.`, sesion: true }
+    }
     if (!p.ok && (p.estado === 401 || p.estado === 403)) throw new ErrorAPI(400, p.mensaje)
     this.aplicarPrueba(sv, p)
     this.guardar([...l, sv])
@@ -306,8 +376,16 @@ export class ServicioMCPAgregados {
     const nuevo: ServidorMCPAgregado = { ...sv, nombre: d.nombre, url: d.url, encabezado: d.encabezado }
     if (d.clave === null) delete nuevo.clave
     else if (d.clave !== undefined) nuevo.clave = SecretosPuros.cifrar(d.clave, this.claveLlavero())
+    // con clave se deja de iniciar sesión; con otra dirección la sesión (y el cliente registrado) ya no valen
+    if (nuevo.clave) { delete nuevo.auth; delete nuevo.oauth }
     let mensaje: string | undefined
-    if (conexion) {
+    if (nuevo.auth === 'oauth' && d.url !== sv.url) {
+      nuevo.oauth = {}
+      nuevo.estado = 'sin_sesion'
+      nuevo.error = 'Falta iniciar sesión.'
+      nuevo.herramientas = []
+      mensaje = 'Cambió la dirección: volvé a iniciar sesión.'
+    } else if (conexion) {
       const p = await listarHerramientas(nuevo.url, this.encabezados(nuevo), this.hacerFetch)
       if (!p.ok && (p.estado === 401 || p.estado === 403) && d.clave) throw new ErrorAPI(400, p.mensaje)
       this.aplicarPrueba(nuevo, p)
@@ -319,11 +397,163 @@ export class ServicioMCPAgregados {
 
   /** POST /api/conectores/mcp/:id/probar: vuelve a pedir la lista de herramientas. */
   async probar(id: string): Promise<{ servidor: Obj; mensaje: string }> {
+    if (this.buscar(id).sv.auth === 'oauth') await this.renovar(id)
     const { l, sv } = this.buscar(id)
+    if (sv.auth === 'oauth' && !sv.oauth?.acceso) {
+      return { servidor: this.vista(sv), mensaje: sv.error ?? 'Falta iniciar sesión.' }
+    }
     const p = await listarHerramientas(sv.url, this.encabezados(sv), this.hacerFetch)
     this.aplicarPrueba(sv, p)
     this.guardar(l)
     return { servidor: this.vista(sv), mensaje: p.ok ? `Anda: ${p.herramientas.length === 1 ? '1 herramienta' : p.herramientas.length + ' herramientas'}.` : p.mensaje }
+  }
+
+  // MARK: inicio de sesión
+
+  private sesion(sv: ServidorMCPAgregado): { d?: Descubierto; c?: Cliente; t?: Tokens } {
+    const o = sv.oauth ?? {}
+    const k = this.claveLlavero()
+    const des = (x: string | undefined) => (x ? SecretosPuros.descifrar(x, k) : undefined)
+    const secreto = des(o.cliente?.secreto)
+    const acceso = des(o.acceso)
+    const renovar = des(o.renovar)
+    return {
+      ...(o.d ? { d: o.d } : {}),
+      ...(o.cliente ? { c: { id: o.cliente.id, metodo: o.cliente.metodo, redireccion: o.cliente.redireccion, ...(secreto ? { secreto } : {}) } } : {}),
+      ...(acceso ? { t: { acceso, ...(renovar ? { renovar } : {}), ...(o.vence ? { vence: o.vence } : {}), ...(o.alcance ? { alcance: o.alcance } : {}) } } : {}),
+    }
+  }
+
+  private ponerTokens(sv: ServidorMCPAgregado, t: Tokens) {
+    const k = this.claveLlavero()
+    const o: SesionOAuth = { ...(sv.oauth ?? {}), acceso: SecretosPuros.cifrar(t.acceso, k) }
+    if (t.renovar) o.renovar = SecretosPuros.cifrar(t.renovar, k); else delete o.renovar
+    if (t.vence) o.vence = t.vence; else delete o.vence
+    if (t.alcance) o.alcance = t.alcance; else delete o.alcance
+    sv.oauth = o
+  }
+
+  private sacarTokens(sv: ServidorMCPAgregado, motivo: string) {
+    if (sv.oauth) { delete sv.oauth.acceso; delete sv.oauth.renovar; delete sv.oauth.vence; delete sv.oauth.alcance }
+    sv.estado = 'sin_sesion'
+    sv.error = motivo
+  }
+
+  /** POST /api/conectores/mcp/:id/sesion `{base?}`: arranca el inicio de sesión y devuelve la página a abrir en el navegador.
+   *  `base` = el origen de la oficina tal como la ve el navegador (sin él, la vuelta es en 127.0.0.1: app de escritorio). */
+  async iniciarSesion(id: string, b: Obj): Promise<{ url: string }> {
+    const { l, sv } = this.buscar(id)
+    let base: string | undefined
+    if (b.base !== undefined && b.base !== null && b.base !== '') {
+      if (typeof b.base !== 'string' || !/^https?:\/\/[A-Za-z0-9.\-[\]:]+$/.test(b.base.replace(/\/+$/, ''))) throw new ErrorAPI(400, 'base no válida')
+      base = b.base.replace(/\/+$/, '')
+    }
+    let d = sv.oauth?.d
+    if (!d) {
+      const r = await descubrir(sv.url, this.hacerFetch)
+      if (!r.ok) throw new ErrorAPI(400, r.mensaje)
+      d = r.d
+    }
+    const redireccion = base ? `${base}/oauth/mcp/vuelta` : await this.vueltaLocal.direccion()
+    let c = this.sesion(sv).c
+    if (!c || c.redireccion !== redireccion) {
+      const r = await registrar(d, redireccion, this.hacerFetch)
+      if (!r.ok) throw new ErrorAPI(400, r.mensaje)
+      c = r.c
+    }
+    // pasa a ser de inicio de sesión (si tenía clave, deja de usarla)
+    delete sv.clave
+    sv.auth = 'oauth'
+    sv.oauth = {
+      ...(sv.oauth ?? {}), d,
+      cliente: { id: c.id, metodo: c.metodo, redireccion: c.redireccion, ...(c.secreto ? { secreto: SecretosPuros.cifrar(c.secreto, this.claveLlavero()) } : {}) },
+    }
+    if (!sv.oauth.acceso) { sv.estado = 'sin_sesion'; sv.error = 'Falta iniciar sesión.' }
+    this.guardar(l)
+    const ahora = Date.now()
+    for (const [k, p] of this.pendientes) if (p.vence < ahora || p.id === id) this.pendientes.delete(k)
+    const verificador = OAuthPuro.verificador()
+    const estado = OAuthPuro.estado()
+    this.pendientes.set(estado, { id, verificador, redireccion, vence: ahora + LimitesOAuth.pendienteMs })
+    this.fases.set(id, { fase: 'esperando' })
+    return { url: OAuthPuro.urlAutorizacion(d, c, estado, OAuthPuro.desafio(verificador)) }
+  }
+
+  /** La vuelta del navegador (`?code&state` o `?error`): canjea el código y prueba el servidor. Devuelve la página a mostrar. */
+  async vuelta(q: Query): Promise<{ ok: boolean; titulo: string; texto: string }> {
+    const p = typeof q.state === 'string' ? this.pendientes.get(q.state) : undefined
+    if (!p || p.vence < Date.now()) return { ok: false, titulo: 'Este enlace ya no sirve', texto: 'El inicio de sesión venció o ya se usó. Volvé a la oficina y probá de nuevo.' }
+    this.pendientes.delete(q.state!)
+    const fallar = (texto: string) => { this.fases.set(p.id, { fase: 'error', mensaje: texto }); return { ok: false, titulo: 'No se pudo iniciar sesión', texto } }
+    if (q.error) return fallar(q.error === 'access_denied' ? 'No se aprobó el acceso.' : 'El servidor dijo: ' + prefijo(String(q.error_description || q.error), 200))
+    if (!q.code) return fallar('La vuelta no trajo el código.')
+    let sv: ServidorMCPAgregado
+    try { sv = this.buscar(p.id).sv } catch { return fallar('El conector ya no está.') }
+    const { d, c } = this.sesion(sv)
+    if (!d || !c || c.redireccion !== p.redireccion) return fallar('Cambió la configuración del conector mientras tanto: probá de nuevo.')
+    const r = await pedirTokens(d, c, { grant_type: 'authorization_code', code: q.code, redirect_uri: p.redireccion, code_verifier: p.verificador }, undefined, this.hacerFetch)
+    if (!r.ok) return fallar('No pude canjear el código: ' + r.mensaje)
+    // se vuelve a leer: pudo cambiar mientras se esperaba
+    const { l, sv: actual } = this.buscar(p.id)
+    this.ponerTokens(actual, r.t)
+    const prueba = await listarHerramientas(actual.url, this.encabezados(actual), this.hacerFetch)
+    this.aplicarPrueba(actual, prueba)
+    this.guardar(l)
+    if (!prueba.ok) {
+      this.fases.set(p.id, { fase: 'error', mensaje: actual.error ?? prueba.mensaje })
+      return { ok: false, titulo: 'Se inició la sesión, pero el servidor no responde bien', texto: actual.error ?? prueba.mensaje }
+    }
+    const n = prueba.herramientas.length
+    const mensaje = `${actual.nombre} conectado: ${n === 1 ? '1 herramienta' : n + ' herramientas'}.`
+    this.fases.set(p.id, { fase: 'ok', mensaje })
+    if (![...this.pendientes.values()].some((x) => x.redireccion.startsWith('http://127.0.0.1:'))) this.vueltaLocal.cerrar()
+    return { ok: true, titulo: 'Listo, ya podés volver a la oficina', texto: `${mensaje} Podés cerrar esta pestaña.` }
+  }
+
+  /** GET /api/conectores/mcp/:id/sesion: cómo va el inicio de sesión. */
+  faseSesion(id: string): Obj {
+    const { sv } = this.buscar(id)
+    const f = this.fases.get(id)
+    return { ...(f ?? { fase: sv.oauth?.acceso ? 'ok' : 'inactivo' }), servidor: this.vista(sv) }
+  }
+
+  /** DELETE /api/conectores/mcp/:id/sesion: cierra la sesión (se olvidan los tokens; el servidor sigue agregado). */
+  cerrarSesion(id: string): { servidor: Obj } {
+    const { l, sv } = this.buscar(id)
+    if (sv.auth !== 'oauth') throw new ErrorAPI(400, 'Este conector usa una clave, no una sesión.')
+    this.sacarTokens(sv, 'Cerraste la sesión.')
+    this.fases.delete(id)
+    this.guardar(l)
+    return { servidor: this.vista(sv) }
+  }
+
+  /** Renueva el token de acceso si está por vencer (sin vencimiento conocido, nada). Una sola renovación por servidor a la vez. */
+  async renovar(id: string): Promise<void> {
+    const ya = this.renovando.get(id)
+    if (ya) return ya
+    const p = (async () => {
+      let sv: ServidorMCPAgregado
+      try { sv = this.buscar(id).sv } catch { return }
+      const { d, c, t } = this.sesion(sv)
+      if (sv.auth !== 'oauth' || !d || !c || !t || !OAuthPuro.porVencer(t)) return
+      if (!t.renovar) {
+        if (t.vence! <= Math.floor(Date.now() / 1000)) { const { l, sv: x } = this.buscar(id); this.sacarTokens(x, 'La sesión venció: volvé a iniciarla.'); this.guardar(l) }
+        return
+      }
+      const r = await pedirTokens(d, c, { grant_type: 'refresh_token', refresh_token: t.renovar }, t, this.hacerFetch)
+      const { l, sv: x } = this.buscar(id)
+      if (r.ok) this.ponerTokens(x, r.t)
+      else if (r.invalido) this.sacarTokens(x, 'La sesión venció o se cerró: volvé a iniciarla.')
+      else return // el servidor no respondió: se reintenta en la próxima vuelta del reloj
+      this.guardar(l)
+    })().catch(() => undefined).finally(() => this.renovando.delete(id))
+    this.renovando.set(id, p)
+    return p
+  }
+
+  /** El reloj (cada minuto): renueva los tokens que están por vencer. */
+  async renovarTodos() {
+    for (const sv of this.lista()) if (sv.auth === 'oauth' && sv.oauth?.acceso && OAuthPuro.porVencer(sv.oauth)) await this.renovar(sv.id)
   }
 
   /** DELETE /api/conectores/mcp/:id: lo saca y se lo saca a los agentes que lo tenían. */
@@ -352,7 +582,7 @@ export class ServicioMCPAgregados {
 export class MCPAgregadosRouter implements SubRouter {
   constructor(private readonly sv: ServicioMCPAgregados) {}
 
-  async handle(method: string, p: string, _q: Query, body?: Buffer) {
+  async handle(method: string, p: string, q: Query, body?: Buffer) {
     if (p !== '/api/conectores/mcp' && !p.startsWith('/api/conectores/mcp/')) return null
     return atrapar(async (): Promise<Resp> => {
       const partes = p.slice('/api/conectores/mcp'.length).split('/').filter((x) => x !== '')
@@ -360,6 +590,12 @@ export class MCPAgregadosRouter implements SubRouter {
         if (method === 'GET') return [200, { servidores: this.sv.lista().map((x) => this.sv.vista(x)) }]
         if (method === 'POST') return [200, await this.sv.agregar(objeto(body))]
         return no405
+      }
+      // la vuelta del navegador (servidor-dev.ts la atiende en /oauth/mcp/vuelta, sin sesión: la protege el state)
+      if (partes.length === 2 && partes[0] === 'oauth' && partes[1] === 'vuelta') {
+        if (method !== 'GET') return no405
+        const r = await this.sv.vuelta(q)
+        return [r.ok ? 200 : 400, r]
       }
       const id = partes[0]!
       if (!/^[a-z0-9]{1,30}$/.test(id)) return [404, { error: 'no' }]
@@ -369,6 +605,12 @@ export class MCPAgregadosRouter implements SubRouter {
         return no405
       }
       if (partes.length === 2 && partes[1] === 'probar') return method === 'POST' ? [200, await this.sv.probar(id)] : no405
+      if (partes.length === 2 && partes[1] === 'sesion') {
+        if (method === 'POST') return [200, await this.sv.iniciarSesion(id, objetoOpcional(body))]
+        if (method === 'GET') return [200, this.sv.faseSesion(id)]
+        if (method === 'DELETE') return [200, this.sv.cerrarSesion(id)]
+        return no405
+      }
       return [404, { error: 'no' }]
     })
   }
@@ -382,6 +624,8 @@ export function instalar(s: Servicios) {
   const sv = new ServicioMCPAgregados(s, s.huecos.secretosHost as HostSecretos | undefined)
   s.huecos.mcpAgregados = sv
   s.router.registrarExtra(new MCPAgregadosRouter(sv))
+  // mantiene vigentes los tokens de los que se entra con sesión (las corridas leen el de acceso tal como está)
+  setInterval(() => { void sv.renovarTodos() }, 60_000).unref()
   // el catálogo de las corridas suma los MCP agregados a los de claude.ai (gobierno.ts lo armó antes)
   const deClaude = s.catalogo
   s.catalogo = () => {

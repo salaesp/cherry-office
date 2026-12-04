@@ -115,6 +115,19 @@ export class ServidorDev {
       if (r.status === 404) this.limite.falla(cliente)
       return { status: r.status, tipo: 'application/json; charset=utf-8', cuerpo: r.json }
     }
+    // la vuelta del inicio de sesión de un conector MCP (conectores-mcp-oauth.ts): el navegador viene del servidor de
+    // autorización y puede no tener sesión de la oficina (otra compu, el navegador del sistema); la protege el `state`
+    if (ruta === '/oauth/mcp/vuelta') {
+      const cliente = String(cabeceras['x-forwarded-for'] ?? '').split(',')[0]?.trim() || origen
+      if (this.limite.bloqueado(cliente)) return paginaAcceso(429, 'Demasiados intentos', 'Esperá un minuto y probá de nuevo.')
+      if (metodo !== 'GET') return json({ error: 'método no permitido' }, 405)
+      const r = await this.op.router.handle('GET', '/api/conectores/mcp/oauth/vuelta', query)
+      let o: { titulo?: unknown; texto?: unknown } = {}
+      try { o = JSON.parse(r.json.toString('utf8')) as typeof o } catch { /* respuesta rara */ }
+      if (r.status === 400 && o.titulo === 'Este enlace ya no sirve') this.limite.falla(cliente)
+      const salida = paginaAcceso(r.status === 200 ? 200 : 400, typeof o.titulo === 'string' ? o.titulo : 'No se pudo iniciar sesión', typeof o.texto === 'string' ? o.texto : 'Volvé a la oficina y probá de nuevo.')
+      return { ...salida, cabeceras: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } }
+    }
     let porToken = false
     let quien: Dispositivo | undefined
     if (this.op.dispositivos) {

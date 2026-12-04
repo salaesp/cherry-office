@@ -208,7 +208,8 @@ async function crearVentana() {
       // visor de PDF de Chromium para la vista previa de entregas (revisar.js)
       plugins: true,
       // el preload le cuenta a la página que la oficina es remota (window.oficinaApp.remoto)
-      additionalArguments: modo === 'remoto' ? ['--oficina-remoto'] : [] },
+      // y su dirección (la vuelta del inicio de sesión de un conector MCP, conectores-mcp-oauth.ts, va a la oficina)
+      additionalArguments: modo === 'remoto' ? ['--oficina-remoto', ...origenRemoto(remota?.url ?? guardadoRemoto.url)] : [] },
   })
   ventana = w
   const guardar = () => { try { if (!w.isMinimized() && !w.isMaximized()) fs.writeFileSync(archivoVentana(), JSON.stringify(w.getBounds())) } catch {} }
@@ -261,6 +262,11 @@ async function paginaInicial(): Promise<string> {
 
 async function cargarPagina() {
   if (ventana) await ventana.loadURL(`${ORIGEN}/${await paginaInicial()}`)
+}
+
+/** `--oficina-url=<origen>` de la oficina remota, si la dirección es válida. */
+function origenRemoto(url: string | undefined): string[] {
+  try { return url ? [`--oficina-url=${new URL(url).origin}`] : [] } catch { return [] }
 }
 
 function abrirAfuera(url: string) {

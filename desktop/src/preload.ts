@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('webkit', {
 
 // Para que el front sepa en qué sistema corre (textos como «Mostrar en Finder» / «en el Explorador») y si la oficina es
 // remota (main.ts lo pasa como argumento: la oficina está en otra máquina, docs/plan-oficina-remota.md).
-contextBridge.exposeInMainWorld('oficinaApp', { plataforma: process.platform, remoto: process.argv.includes('--oficina-remoto') })
+const url = process.argv.find((a) => a.startsWith('--oficina-url='))?.slice('--oficina-url='.length)
+contextBridge.exposeInMainWorld('oficinaApp', { plataforma: process.platform, remoto: process.argv.includes('--oficina-remoto'), ...(url ? { url } : {}) })
