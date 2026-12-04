@@ -72,7 +72,7 @@ export class Audio {
         fs.writeFileSync(archivo, cifrarBytes(wav, c ? Buffer.from(c, 'hex') : undefined))
         crudo = await tr!(archivo)
       }
-      const t = sanear(crudo).replace(/\s+/g, ' ').trim()
+      const t = sinAlucinaciones(sanear(crudo).replace(/\s+/g, ' ').trim())
       if (t === '') throw new ErrorAPI(422, 'No se entendió nada en el audio.')
       return t
     } catch (err) {
@@ -85,6 +85,16 @@ export class Audio {
 
   /** Lo que haya quedado de una transcripción cortada (la app se cerró). */
   limpiar() { try { fs.rmSync(this.dir, { recursive: true, force: true }) } catch {} }
+}
+
+/** Lo que Whisper «inventa» cuando el audio no trae voz (ruido, silencio, el eco de los parlantes): frases de los subtítulos con
+ *  los que se entrenó. Las de Amara.org se sacan donde estén; las otras, solo si son todo lo que dijo (podrías decirlas de verdad
+ *  en medio de otra cosa). Queda '' si no había nada más. */
+const deSubtitulos = /\s*(?:subt[ií]tulos?|subtitulado|subtitles?)(?: realizados?| hechos?)? (?:por|by)(?: la| the)? (?:comunidad de |community of )?amara\.org(?: community)?[.!]?/gi
+const soloEso = /^(?:[¡!]?\s*(?:gracias por ver(?: el v[ií]deo)?|suscr[ií]bete(?: al canal)?(?: y dale like)?|thanks? (?:you )?for watching|subscribe to (?:my|the) channel)\s*[.!]*\s*)+$/i
+export function sinAlucinaciones(t: string): string {
+  const s = t.replace(deSubtitulos, ' ').replace(/\s+/g, ' ').trim()
+  return soloEso.test(s) ? '' : s
 }
 
 /** El audio viaja en base64 en el JSON: 5 minutos de WAV 16 kHz son ~13 MB. */

@@ -115,10 +115,17 @@ App.Conversacion = (function () {
     var estado = '', vivo = true, grab = null, timer = null, audio = null, sonando = false, turno = 0;
     var cola = [], dichos = [], visto = 0, esperando = false, ultimoSonido = 0, rellenos = [], nRelleno = 0, despegada = 0, sondeo = null;
     var rotulo = h('span.conv-estado');
+    // la pelotita: mientras te escucha crece con tu voz y se pinta cuando te toma como habla; si no, late según el estado
+    var pelota = h('span.conv-pelota', { 'aria-hidden': 'true' });
+    function pintarNivel(v, habla) {
+      var a = Math.min(1, Math.sqrt(Math.max(0, v)) * 1.6);
+      pelota.style.transform = estado === 'escuchando' ? 'scale(' + (1 + a * 0.8).toFixed(2) + ')' : '';
+      pelota.classList.toggle('habla', !!habla);
+    }
     var seguir = h('button.btn.fantasma.chico', { type: 'button', onclick: function () { escuchar(); } }, 'Interrumpir');
     var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
     var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' },
-      h('span.conv-punto', { 'aria-hidden': 'true' }), rotulo, h('span.redactar-hueco'), seguir, cortar);
+      pelota, rotulo, h('span.redactar-hueco'), seguir, cortar);
     activa = { a: a, el: el, redactar: redactar, terminar: terminar };
     redactar.replaceWith(el);
     // los rellenos con la misma voz, pedidos una sola vez
@@ -138,6 +145,7 @@ App.Conversacion = (function () {
     function poner(e, texto) {
       estado = e;
       el.dataset.estado = e;
+      if (e !== 'escuchando') { pelota.style.transform = ''; pelota.classList.remove('habla'); }
       rotulo.textContent = texto;
       seguir.textContent = e === 'pausa' ? 'Seguir' : 'Interrumpir';
       seguir.classList.toggle('oculto', e !== 'hablando' && e !== 'pausa');
@@ -150,19 +158,25 @@ App.Conversacion = (function () {
        interrumpir mientras suena su voz (umbral más alto y sostenido, por el eco de los parlantes). */
     function medir(g, op) {
       // `yaHablo`: venías hablando (interrumpiste): no se calibra con tu voz, se usa un piso fijo
-      var inicio = op.yaHablo ? 0 : Date.now(), piso = op.yaHablo ? 0.04 : 0, n = 0, hablo = !!op.yaHablo, ultimaVoz = Date.now(), seguidas = 0;
+      var inicio = op.yaHablo ? 0 : Date.now(), piso = op.yaHablo ? 0.04 : 0, n = 0, hablo = !!op.yaHablo, ultimaVoz = Date.now(), seguidas = 0, conVoz = 0;
       clearInterval(timer);
       timer = setInterval(function () {
         if (!vivo || grab !== g) return;
         var v = g.nivel(), ahora = Date.now();
-        if (ahora - inicio < 500) { piso = (piso * n + v) / (++n); return; }
+        if (ahora - inicio < 500) { piso = (piso * n + v) / (++n); if (!op.fuerte) pintarNivel(v, false); return; }
         var umbral = op.fuerte ? Math.max(0.35, piso * 5) : Math.max(0.1, piso * 2.5);
+        if (!op.fuerte) pintarNivel(v, v > umbral);
         if (v > umbral) {
-          seguidas++;
-          if (!hablo && seguidas >= (op.fuerte ? 3 : 1)) { hablo = true; if (op.alHablar) op.alHablar(); }
+          seguidas++; conVoz++;
+          if (!hablo && seguidas >= (op.fuerte ? 3 : 2)) { hablo = true; if (op.alHablar) op.alHablar(); }
           ultimaVoz = ahora;
         } else seguidas = 0;
-        if (hablo && op.alCallar && ahora - ultimaVoz > SILENCIO) op.alCallar();
+        if (hablo && op.alCallar && ahora - ultimaVoz > SILENCIO) {
+          // un golpe o un ruido corto (menos de ~0,4 s con voz) no es que hablaste: se sigue escuchando. Si no, Whisper
+          // «inventa» algo con el silencio (p. ej. «Subtítulos realizados por la comunidad de Amara.org»)
+          if (!op.yaHablo && conVoz < 4) { hablo = false; conVoz = 0; return; }
+          op.alCallar();
+        }
       }, CHEQUEO);
     }
 
@@ -172,6 +186,7 @@ App.Conversacion = (function () {
       pararAudio(); cola = []; esperando = false; pararSondeo();
       var mio = ++turno;
       poner('escuchando', 'Te escucho…');
+      pintarNivel(0, false);
       if (g) { grab = g; medir(g, { yaHablo: true, alCallar: terminarTurno }); return; }
       soltarGrab();
       tono(ESCUCHO);
@@ -210,7 +225,11 @@ App.Conversacion = (function () {
           else if (!sonando) escuchar();
         });
         sondeo = setInterval(function () { leerVivo(mio); }, 500);
-      }).catch(function (e) { if (vivo && mio === turno) poner('pausa', e.message); });
+      }).catch(function (e) {
+        if (!vivo || mio !== turno) return;
+        if (e.status === 422) { escuchar(); return; }   // no había voz (o solo lo que Whisper inventa): se sigue escuchando
+        poner('pausa', e.message);
+      });
     }
 
     /* Lo que va escribiendo mientras trabaja (entre herramientas): se lee en voz alta apenas aparece. */

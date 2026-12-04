@@ -117,7 +117,7 @@ export const vozPorDefecto: PreferenciasVoz = {
 }
 /** La API de OpenAI y los modelos que se usan si la persona no elige otros. */
 export const urlOpenAI = 'https://api.openai.com/v1'
-export const modeloTranscripcionOpenAI = 'whisper-1'
+export const modeloTranscripcionOpenAI = 'gpt-4o-mini-transcribe'
 export const modeloHablaOpenAI = 'gpt-4o-mini-tts'
 export const vozHablaOpenAI = 'coral'
 /** Cómo habla con OpenAI si la persona no escribe otra cosa: que no suene a España. */

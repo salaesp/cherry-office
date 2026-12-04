@@ -7,7 +7,7 @@ import { createBackend } from '../../src/backend.js'
 import { Config, vozPedida } from '../../src/config.js'
 import { audioDe } from '../../src/audio.js'
 import { eleccionHabla, eleccionTranscripcion, wavSilencio } from '../../src/voz.js'
-import { leerWav } from '../../src/audio.js'
+import { leerWav, sinAlucinaciones } from '../../src/audio.js'
 import { Sandbox } from '../support/sandbox.js'
 import { llamar, oficina } from '../support/en-proceso.js'
 
@@ -60,7 +60,7 @@ describe('voz: motor de la transcripción', () => {
 
     expect((await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })).status).toBe(200)
     const e = eleccionTranscripcion(b.servicios)
-    expect(e.op).toMatchObject({ url: 'https://api.openai.com/v1', modelo: 'whisper-1', clave: 'sk-PRUEBA-123456' })
+    expect(e.op).toMatchObject({ url: 'https://api.openai.com/v1', modelo: 'gpt-4o-mini-transcribe', clave: 'sk-PRUEBA-123456' })
     // la API nunca devuelve la clave
     const g = await llamar(b, 'GET', '/api/voz')
     expect(JSON.stringify(g.obj)).not.toContain('sk-PRUEBA')
@@ -173,3 +173,14 @@ describe('voz hablada', () => {
   })
 })
 
+
+test('sinAlucinaciones: saca lo que Whisper inventa con audio sin voz y deja lo dicho de verdad', () => {
+  expect(sinAlucinaciones('Subtítulos realizados por la comunidad de Amara.org Subtítulos realizados por la comunidad de Amara.org')).toBe('')
+  expect(sinAlucinaciones('¿Qué tengo mañana? Subtítulos realizados por la comunidad de Amara.org')).toBe('¿Qué tengo mañana?')
+  expect(sinAlucinaciones('Subtitles by the Amara.org community')).toBe('')
+  expect(sinAlucinaciones('¡Gracias por ver el video!')).toBe('')
+  expect(sinAlucinaciones('Suscríbete al canal.')).toBe('')
+  // dicho en medio de otra cosa, queda
+  expect(sinAlucinaciones('Mandale gracias por ver el video a Juan')).toBe('Mandale gracias por ver el video a Juan')
+  expect(sinAlucinaciones('Gracias')).toBe('Gracias')
+})
