@@ -219,6 +219,21 @@ export class Store {
       .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), primero: txt(f.primero), ultimo: txt(f.ultimo), rol: txt(f.rol), ts: num(f.ts), n: num(f.n) }))
   }
 
+  /** Charlas de la oficina (las de `sesiones`, sin límite) cuyo último mensaje es anterior a `antes` (segundos epoch): las
+   *  que «Limpiar charlas viejas» se llevaría. `agente` filtra. La más vieja primero. */
+  sesionesAntesDe(oficina: string, antes: number, agente?: string): { sid: string; agente: string; ts: number; n: number }[] {
+    const p: (string | number)[] = [oficina]
+    if (agente !== undefined) p.push(agente)
+    p.push(antes)
+    return this.db.query(`
+      SELECT s.id, s.agente, MAX(m.ts) AS ts, COUNT(*) AS n
+      FROM sesiones s JOIN mensajes m ON m.sid=s.id
+      WHERE s.oficina=? AND s.tarea=0 ${agente !== undefined ? 'AND s.agente=?' : ''}
+      GROUP BY s.id HAVING MAX(m.ts) < ?
+      ORDER BY ts`, p)
+      .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), ts: num(f.ts), n: num(f.n) }))
+  }
+
   /** Conversaciones de las corridas sin la persona (las que `sesiones` deja afuera), la más reciente primero: una por
    *  sesión, con la tarea y cómo terminó su última corrida. Las tareas de `oficina.json` (sin «:» en el id) y también los
    *  pasos de flujo, encargos, pedidos de colegas y demás (llevan prefijo), salvo las delegaciones (ya son charlas) y lo

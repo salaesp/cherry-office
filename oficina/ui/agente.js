@@ -2447,6 +2447,10 @@
   }
 
   App.Agente = { abrir: abrir, abrirVisor: abrirVisor,
+    /* «Limpiar charlas viejas» borró estas sesiones: la que estaba abierta de algún agente pasa a una charla nueva */
+    alBorrarCharlas: function (sids) {
+      Object.keys(sesiones).forEach(function (id) { if (sids.indexOf(sesiones[id]) >= 0 && !enCurso[id]) nueva(id); });
+    },
     /* llegó o se respondió un pedido de permiso (permisos.js): el número junto al campo y su lista */
     alCambiarPermisos: function () { if (actual) { actualizarAvisos(actual); llenarEsperan(actual); } }, cerrar: cerrar, alCerrar: alCerrar, actual: function () { return actual; }, nuevaTarea: nuevaTarea, editarTarea: editarTarea,
     /* abre una conversación concreta del agente (p. ej. la de una entrega) en su pestaña de chat */

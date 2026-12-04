@@ -980,6 +980,8 @@ App.Nav = (function () {
     /* agrupadas por día (Hoy, Ayer, Esta semana, Antes), cada día en su caja */
     porDia(caja, ss, function (s) { return s.tarea ? filaDeTarea(id, s, s.session === actualSid) : filaLista(id, s, s.session === actualSid, true); });
     if (!ss.length) caja.appendChild(h('p.ayuda.lat-ayuda', q ? 'Nada con «' + q + '».' : 'Todavía no charlaron.'));
+    /* al pie, lejos de las charlas: borrar de una vez las que hace mucho que no se tocan (limpiar-charlas.js) */
+    else if (!q) caja.appendChild(h('div.lat-vers', h('button.enlace.lat-ver', { type: 'button', onclick: function () { App.limpiarCharlas(id); } }, 'Limpiar charlas viejas…')));
     return caja;
   }
   /* las charlas en una caja por día, con el día de título (App.seccion) */

@@ -62,6 +62,8 @@ App.Decisiones = (function () {
 
   function pintar(crear) {
     var vivo = true, A = App.Ajustes, todas = null;
+    var filas = {};               // id de la decisión → sus filas en pantalla (en «Últimas» y en «Ver todas»)
+    var arriba = null;            // {cabeza, aprendio}: lo de arriba de la pantalla, para ponerlo al día sin redibujar
     var hj = crear({ titulo: 'Decisiones', ancho: 720, alCerrar: function () { vivo = false; if (todas) todas.cerrar(); } });
     var cont = A.bloques(), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
@@ -79,19 +81,29 @@ App.Decisiones = (function () {
     /* después de cambiar algo (desde esta pantalla o desde «Ver todas»), se ponen al día las dos */
     function refrescar() { if (todas) todas.recargar(); return cargar(); }
     function fallo(e) { err.textContent = e.message || String(e); if (todas) todas.error(e); }
+    /* enseñar o revocar cambia UNA decisión: se cambia su fila donde esté (sin vaciar las listas ni mover el scroll) y
+       se ponen al día, por detrás, el resumen del juez y «Lo que aprendió» */
+    function cambiada(d) {
+      (filas[d.id] || []).forEach(function (f) { if (f.isConnected) f.replaceWith(fila(d)); });
+      filas[d.id] = (filas[d.id] || []).filter(function (f) { return f.isConnected; });
+      if (!arriba) return cargar();
+      return Promise.all([App.api.get('/api/decisiones/resumen'), App.api.get('/api/decisiones/aprendido')]).then(function (r) {
+        if (vivo && arriba) pintarArriba(r[0] || {}, r[1].grupos || []);
+      }).catch(fallo);
+    }
 
     function revocar(d) {
       var nueva = !d.revocada;
-      App.api.post('/api/decisiones/' + d.id + '/revocar', { revocada: nueva }).then(function () {
+      App.api.post('/api/decisiones/' + d.id + '/revocar', { revocada: nueva }).then(function (r) {
         App.guardado(nueva ? 'Revocada.' : 'Se quitó la revocación.');
-        return refrescar();
+        return r && r.decision ? cambiada(r.decision) : refrescar();
       }).catch(fallo);
     }
 
     function ensenar(d, criterio) {
-      App.api.post('/api/decisiones/' + d.id + '/criterio', { criterio: criterio }).then(function () {
+      App.api.post('/api/decisiones/' + d.id + '/criterio', { criterio: criterio }).then(function (r) {
         App.guardado(criterio ? 'El juez lo va a tener en cuenta.' : 'Listo, lo olvidó.');
-        return refrescar();
+        return r && r.decision ? cambiada(r.decision) : refrescar();
       }).catch(fallo);
     }
 
@@ -130,6 +142,7 @@ App.Decisiones = (function () {
 
     function fila(d) {
       var f = App.fila({ marca: d.clase === 'irreversible' ? 'escudo' : 'regla', titulo: d.resumen, sub: sub(d), mas: menu(d) });
+      (filas[d.id] = (filas[d.id] || []).filter(function (x) { return x.isConnected; })).push(f);
       return d.criterio ? ponerPunto(f, d.criterio) : f;
     }
 
@@ -148,12 +161,8 @@ App.Decisiones = (function () {
       return ponerPunto(f, g.directo >= g.preguntar ? 'directo' : 'preguntar');
     }
 
-    function dibujar(lista, r, grupos) {
-      App.vaciar(cont);
-      if (!lista.length) {
-        App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
-        return;
-      }
+    /* la cabecera (el juez en observador) y «Lo que aprendió»; si ya estaban, se reemplazan en su lugar */
+    function pintarArriba(r, grupos) {
       var resueltas = r.ejecutarSabidas || 0;
       var cabeza = A.lista(null, [App.fila({
         marca: 'escudo', titulo: 'El juez está en modo observador',
@@ -162,7 +171,20 @@ App.Decisiones = (function () {
         'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
       var casos = grupos.reduce(function (s, g) { return s + g.directo + g.preguntar; }, 0);
       var aprendio = grupos.length ? A.lista('Lo que aprendió', grupos.map(filaAprendido),
-        'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y cambiarlos desde su ⋯.', { cuenta: App.plural(casos, 'caso', 'casos') }) : null;
+        'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y cambiarlos desde su ⋯.', { cuenta: App.plural(casos, 'caso', 'casos') }) : h('div');
+      if (arriba) { arriba.cabeza.replaceWith(cabeza); arriba.aprendio.replaceWith(aprendio); }
+      arriba = { cabeza: cabeza, aprendio: aprendio };
+      return arriba;
+    }
+
+    function dibujar(lista, r, grupos) {
+      App.vaciar(cont);
+      arriba = null;
+      if (!lista.length) {
+        App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
+        return;
+      }
+      var ar = pintarArriba(r, grupos), cabeza = ar.cabeza, aprendio = ar.aprendio;
       var total = r.todas || lista.length;
       var ver = total > lista.length || grupos.length
         ? h('button.btn.dec-ver', { type: 'button', onclick: function () { abrirTodas(null); } }, 'Ver todas las decisiones', h('small', String(total)), App.icono('flecha'))

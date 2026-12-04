@@ -27,6 +27,7 @@ import { parsearContexto } from './contexto.js'
 import { enCarpetaTrabajo } from './trabajo.js'
 import type { Oficina } from './oficina.js'
 import { largo, uuidValido } from './validar.js'
+import { txt } from './sqlite.js'
 import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
 
@@ -228,16 +229,22 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     }]
   }
 
+  /** Las charlas que están trabajando ahora (un turno en vivo o una corrida en marcha o esperando permiso): no se borran. */
+  function trabajando(carpeta: string): Set<string> {
+    const r = new Set([...vivos.values()].map((v) => v.sid))
+    if (store.db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ejecuciones'").length > 0) {
+      for (const f of store.db.query("SELECT sid FROM ejecuciones WHERE oficina=? AND sid<>'' AND estado IN ('corriendo','esperando_permiso')", [carpeta])) r.add(txt(f.sid))
+    }
+    return r
+  }
+
   /** La charla `sidRaw` de la oficina activa, si se puede borrar ahora. */
   function charlaABorrar(sidRaw: string): { sid: string } | Resp {
     const act = oficinas.requerirActiva()
     if (!uuidValido(sidRaw)) return invalido
     const sid = sidRaw.toLowerCase()
     if (!borrador.existe(act.carpeta, sid)) return [404, { error: 'Esa charla ya no está.' }]
-    const corre = [...vivos.values()].some((v) => v.sid === sid)
-      || store.db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ejecuciones'").length > 0
-        && store.db.query("SELECT 1 FROM ejecuciones WHERE oficina=? AND sid=? AND estado IN ('corriendo','esperando_permiso')", [act.carpeta, sid]).length > 0
-    if (corre) return [409, { error: 'Esa charla está trabajando ahora: esperá a que termine para borrarla.' }]
+    if (trabajando(act.carpeta).has(sid)) return [409, { error: 'Esa charla está trabajando ahora: esperá a que termine para borrarla.' }]
     return { sid }
   }
 
@@ -262,6 +269,61 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     })
     log.info(`charla borrada sid=${c.sid.slice(0, 8)} mensajes=${r.mensajes} entregas=${r.entregas.length} archivos=${r.archivos.length} tareas=${r.tareas.length}`)
     return [200, { ok: true, ...r }]
+  }
+
+  /** Las charlas viejas que «Limpiar charlas viejas» se llevaría: sin mensajes hace más de `dias` días (de `agente`, o de
+   *  todos), salvo las que trabajan ahora o tienen algo que espera a la persona (esas se cuentan aparte). */
+  function viejas(dias: unknown, agente: unknown): { sids: { sid: string; agente: string; n: number }[]; esperan: number; trabajan: number } | Resp {
+    const act = oficinas.requerirActiva()
+    const dd = typeof dias === 'string' ? Number(dias) : dias
+    if (typeof dd !== 'number' || !Number.isInteger(dd) || dd < 1 || dd > 3650) return invalido
+    if (agente !== undefined && (typeof agente !== 'string' || !act.oficina.agentes.some((a) => a.id === agente))) return invalido
+    const ids = new Set(act.oficina.agentes.map((a) => a.id))
+    const todas = store.sesionesAntesDe(act.carpeta, Date.now() / 1000 - dd * 86400, agente as string | undefined).filter((s) => ids.has(s.agente))
+    const esperanEn = d.charla?.()?.charlasQueEsperan?.(act.carpeta) ?? new Set<string>()
+    const corren = trabajando(act.carpeta)
+    const esperan = todas.filter((s) => esperanEn.has(s.sid)).length
+    const trabajan = todas.filter((s) => !esperanEn.has(s.sid) && corren.has(s.sid)).length
+    return { sids: todas.filter((s) => !esperanEn.has(s.sid) && !corren.has(s.sid)), esperan, trabajan }
+  }
+
+  /** `GET /api/sesiones/viejas?dias=&agent=`: qué se llevaría limpiar (`{charlas, mensajes, entregas, porAgente, esperan, trabajan}`). */
+  function planViejas(q: Record<string, string>): Resp {
+    const v = viejas(q.dias, q.agent)
+    if (Array.isArray(v)) return v
+    const act = oficinas.requerirActiva()
+    const porAgente: Record<string, number> = {}
+    let mensajes = 0, entregas = 0
+    for (const s of v.sids) {
+      porAgente[s.agente] = (porAgente[s.agente] ?? 0) + 1
+      mensajes += s.n
+      entregas += borrador.plan(act.carpeta, act.oficina, s.sid).entregas.length
+    }
+    return [200, { charlas: v.sids.length, mensajes, entregas, porAgente, esperan: v.esperan, trabajan: v.trabajan }]
+  }
+
+  /** `POST /api/sesiones/limpiar` `{dias, agent?, entregas?}`: borra las charlas viejas como «Borrar charla», una por una.
+   *  Las tareas que salieron de ellas quedan siempre; sus entregas también, salvo `entregas: true`. */
+  function limpiar(body?: Buffer): Resp {
+    let b: unknown
+    try { b = body ? JSON.parse(body.toString('utf8')) : undefined } catch { b = undefined }
+    if (!esObjeto(b) || (b.entregas !== undefined && typeof b.entregas !== 'boolean')) return invalido
+    const v = viejas(b.dias, b.agent)
+    if (Array.isArray(v)) return v
+    const act = oficinas.requerirActiva()
+    const borradas: string[] = []
+    let mensajes = 0, entregas = 0, archivos = 0
+    for (const s of v.sids) {
+      try {
+        const r = borrador.borrar(act.carpeta, act.oficina, s.sid, { tareas: false, entregas: b.entregas === true })
+        borradas.push(s.sid)
+        mensajes += r.mensajes; entregas += r.entregas.length; archivos += r.archivos.length + r.adjuntos.length
+      } catch (e) {
+        log.warn(`limpiar: no se pudo borrar sid=${s.sid.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    log.info(`charlas viejas borradas=${borradas.length} dias=${String(b.dias)} agente=${typeof b.agent === 'string' ? b.agent : 'todos'} mensajes=${mensajes} entregas=${entregas}`)
+    return [200, { ok: true, charlas: borradas.length, sesiones: borradas, mensajes, entregas, archivos, esperan: v.esperan, trabajan: v.trabajan }]
   }
 
   async function chat(body?: Buffer): Promise<Resp> {
@@ -510,6 +572,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     const n = partes.length
     if (seccion === 'historial' && n === 2) return method === 'GET' ? historial(query) : no405
     if (seccion === 'sesiones' && n === 2) return method === 'GET' ? sesiones(query) : no405
+    if (seccion === 'sesiones' && n === 3 && a2 === 'viejas') return method === 'GET' ? planViejas(query) : no405
+    if (seccion === 'sesiones' && n === 3 && a2 === 'limpiar') return method === 'POST' ? limpiar(body) : no405
     if (seccion === 'sesiones' && n === 3) return method === 'DELETE' ? borrarCharla(a2!, query) : no405
     if (seccion === 'sesiones' && n === 4 && partes[3] === 'borrar') return method === 'GET' ? planBorrar(a2!) : no405
     if (seccion === 'chat' && n === 2) return method === 'POST' ? chat(body) : no405

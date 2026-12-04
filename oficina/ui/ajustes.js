@@ -1194,6 +1194,7 @@ App.Ajustes = (function () {
     App.add(hj.cuerpo,
       grupo(null, [fila('Exportar oficina', 'Un archivo .zip para compartir esta oficina.', 'Exportar…', function () { App.exportarOficina(); }),
         fila('Mudanza a otra compu', 'La oficina, sus conversaciones y tus ajustes, con contraseña.', 'Armar…', function () { App.exportarMudanza(); })]),
+      grupo(null, [fila('Limpiar charlas viejas', 'Borra las charlas que no tienen mensajes hace un tiempo.', 'Limpiar…', function () { App.limpiarCharlas(); })]),
       // conectada a una oficina remota no se borra desde acá (docs/plan-oficina-remota.md)
       App.nativo.remoto ? null : grupo(null, [fila('Borrar oficina', 'Se borran sus conversaciones y tareas, y su carpeta del disco.', 'Borrar…', function () { App.borrarOficina(); }, true)], 'No se puede deshacer. La app tiene una sola oficina: para empezar otra, primero borrá esta.'));
   }
