@@ -2,9 +2,11 @@
 // Defensas: por defecto solo escucha en 127.0.0.1 (HQ_BIND lo cambia), `Host` de loopback (contra DNS rebinding), `Origin` propio y
 // `Content-Type: application/json` en las escrituras, estáticos en lista blanca con contención por realpath.
 // Diferencia buscada con Swift: sin límite de tiempo por pedido (Swift cortaba a los 120 s y eso mataba chats largos).
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { assetLinks } from './app-android.js'
 import { ErrorDispositivos, esTipo, igualesSeguro, LimiteIntentos, type Dispositivo, type Dispositivos } from './dispositivos.js'
 import { codificar } from './json.js'
@@ -150,14 +152,42 @@ export class ServidorDev {
     // la app de Android (Trusted Web Activity): ver app-android.ts
     if (ruta === '/.well-known/assetlinks.json') return json(assetLinks())
     const f = this.archivo(ruta)
-    let datos: Buffer
+    let a: Estatico
     try {
       if (!f) throw new Error()
-      datos = fs.readFileSync(f)
+      a = this.cache.leer(f, ruta === '/' || ruta === '/index.html' ? (html) => this.versionar(html) : undefined)
     } catch {
       return json({ error: 'no' }, 404)
     }
-    return { status: 200, tipo: mime(f!), cuerpo: metodo === 'HEAD' ? Buffer.alloc(0) : datos }
+    // Lo que se pide con ?v=<hash> (index.html lo agrega a cada .js y .css de ui/) no cambia nunca: el navegador lo guarda
+    // un año y no vuelve a preguntar. Lo demás se guarda pero se revalida cada vez (ETag → 304 sin cuerpo).
+    const fijo = query.v !== undefined && query.v === a.hash
+    const cab: Record<string, string> = {
+      'Cache-Control': fijo ? 'private, max-age=31536000, immutable' : 'no-cache',
+      ETag: `"${a.hash}"`, Vary: 'Accept-Encoding',
+    }
+    if (!fijo && String(cabeceras['if-none-match'] ?? '').split(',').some((x) => x.trim().replace(/^W\//, '') === `"${a.hash}"`)) {
+      return { status: 304, tipo: a.tipo, cuerpo: Buffer.alloc(0), cabeceras: cab }
+    }
+    const gz = a.gz && /\bgzip\b/.test(String(cabeceras['accept-encoding'] ?? '')) ? a.gz : undefined
+    if (gz) cab['Content-Encoding'] = 'gzip'
+    const datos = gz ?? a.datos
+    return { status: 200, tipo: a.tipo, cuerpo: metodo === 'HEAD' ? Buffer.alloc(0) : datos, cabeceras: cab }
+  }
+
+  private readonly cache = new CacheEstaticos()
+
+  /** index.html con `?v=<hash del contenido>` en cada `ui/….js` y `ui/….css`: al cambiar un archivo cambia su dirección. */
+  private versionar(html: string): string {
+    return html.replace(/(\s(?:src|href)=")(ui\/[^"?#]+\.(?:js|css))"/g, (todo, pre: string, rel: string) => {
+      const f = this.archivo('/' + rel)
+      if (!f) return todo
+      try {
+        return `${pre}${rel}?v=${this.cache.leer(f).hash}"`
+      } catch {
+        return todo
+      }
+    })
   }
 
 
@@ -283,6 +313,33 @@ export class ServidorDev {
 }
 
 type Salida = { status: number; tipo: string; cuerpo: Buffer; cabeceras?: Record<string, string> }
+
+type Estatico = { clave: string; tipo: string; datos: Buffer; gz?: Buffer; hash: string }
+
+/** Los archivos de la interfaz ya leídos, con su hash y su versión comprimida, mientras no cambien (tamaño y fecha). Antes
+ *  cada carga leía y mandaba los ~75 archivos enteros sin comprimir (2 MB) y sin dejar que el navegador los guarde. */
+class CacheEstaticos {
+  private readonly m = new Map<string, Estatico>()
+
+  leer(f: string, transformar?: (texto: string) => string): Estatico {
+    const st = fs.statSync(f)
+    const clave = `${st.size}:${st.mtimeMs}`
+    const tipo = mime(f)
+    // index.html depende de los otros archivos: se rearma siempre (es uno solo y chico)
+    if (!transformar) {
+      const ya = this.m.get(f)
+      if (ya && ya.clave === clave) return ya
+    }
+    let datos = fs.readFileSync(f)
+    if (transformar) datos = Buffer.from(transformar(datos.toString('utf8')))
+    const hash = crypto.createHash('sha1').update(datos).digest('hex').slice(0, 12)
+    const texto = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/.test(tipo)
+    const gz = texto && datos.length > 1024 ? zlib.gzipSync(datos, { level: 6 }) : undefined
+    const e: Estatico = { clave, tipo, datos, hash, ...(gz ? { gz } : {}) }
+    if (!transformar) this.m.set(f, e)
+    return e
+  }
+}
 type Pase = { porToken: boolean; dispositivos?: boolean; admin?: boolean; quien?: Dispositivo }
 
 /** Una página sencilla para quien llega sin vínculo (no depende de nada de la interfaz). */

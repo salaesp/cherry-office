@@ -3,10 +3,12 @@
      así `actualizar.sh` o una versión nueva de la app de escritorio se ven al recargar, sin quedar pegado a JS viejo;
    - sin conexión, en vez del error del navegador, muestra la última copia o una pantalla que explica qué pasa.
    /api/* no se toca nunca: va directo a la red.
+   Excepción: un .js o .css pedido con ?v=<hash> (index.html se lo pone a cada uno según su contenido, servidor-dev.ts) no cambia
+   nunca, así que sale directo de la copia guardada, sin esperar a la red; al cambiar el archivo cambia el ?v y se baja de nuevo.
    Además (fase 3) muestra los avisos push que manda la oficina (backend/src/push.ts) y, al tocarlos, abre la app en lo
    que corresponde; un permiso se puede contestar desde el aviso (Permitir / No) donde el sistema muestra botones. */
 'use strict';
-var CACHE = 'oficina-ui-v1';
+var CACHE = 'oficina-ui-v2';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (ev) {
@@ -60,12 +62,31 @@ function recibirCompartido(req) {
     function () { return Response.redirect('/?movil=1#/compartir/error', 303); });
 }
 
+/* un archivo con ?v=: la copia guardada si está; si no, de la red, y se borran las versiones viejas del mismo archivo */
+function versionado(req, url) {
+  return caches.open(CACHE).then(function (c) {
+    return c.match(req).then(function (r) {
+      if (r) return r;
+      return fetch(req).then(function (res) {
+        if (res.ok) {
+          var copia = res.clone();
+          c.keys().then(function (ks) {
+            ks.forEach(function (k) { var u = new URL(k.url); if (u.pathname === url.pathname && u.search !== url.search) c.delete(k); });
+          }).then(function () { return c.put(req, copia); });
+        }
+        return res;
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (ev) {
   var req = ev.request;
   if (req.method === 'POST' && new URL(req.url).pathname === '/compartir') { ev.respondWith(recibirCompartido(req)); return; }
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.pathname.indexOf('/api/') === 0 || !deLaInterfaz(url)) return;
+  if (url.searchParams.has('v') && url.pathname.indexOf('/ui/') === 0) { ev.respondWith(versionado(req, url)); return; }
   ev.respondWith(fetch(req).then(function (res) {
     if (res.ok) { var copia = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copia); }); }
     /* con la app de escritorio cerrada, `tailscale serve` contesta 502: es lo mismo que no tener conexión */

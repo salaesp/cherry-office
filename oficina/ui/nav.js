@@ -955,7 +955,7 @@ App.Nav = (function () {
       seg.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) { return App.MemoriaAgente.filaAsunto(a, t, { cmp: true }); })));
       var v = verTodas('notas', ts.length, 'Ver todo'); if (v) segVer.appendChild(v);
     });
-    /* su ficha se abre desde arriba de Detalles: la cara con el lápiz y «Editar perfil» (agente.js, perfilDetalles) */
+    /* su ficha se abre desde arriba de Detalles: la cara y «Editar perfil» (agente.js, perfilDetalles) */
     return caja;
   }
   /* todas sus charlas, para «Ver todas» (con buscador) */
