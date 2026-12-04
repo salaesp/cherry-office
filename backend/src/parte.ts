@@ -13,6 +13,7 @@ import type { Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { programadorDe, ejecucionJSON, nombreCorrida, Programador, type Ejecucion } from './programador.js'
 import { esCoordinador } from './permisos.js'
+import { delegacionesDe } from './delegar.js'
 import { dependenciasDe, esperasVencidas, type EsperaVencida } from './dependencias.js'
 import { atrapar, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
@@ -199,9 +200,13 @@ export const Parte = {
     const paraRevisar = s.entregas.lista(carpeta, { estado: 'sin_revisar', limite: 5 }).map(entregaJSON)
 
     const abiertas = corridasDe(s).corridas(carpeta, { estados: corridasAbiertas, limite: 100 })
+    const deleg = delegacionesDe(s)
     const flujos = abiertas.map((c) => {
       const j = corridaJSON(c)
+      // quién lo arrancó desde una charla (charla-flujos.ts): la Bandeja muestra su cara en la fila del flujo
+      const arranco = deleg?.store.porCorrida(carpeta, c.id)?.agente
       return {
+        total: j.total ?? 0, ...(arranco ? { arranco } : {}),
         corrida: c.id, nombre: c.nombre, flujo: c.flujo, flujoNombre: j.flujoNombre ?? c.flujo, paso: c.paso, pasoNombre: j.pasoNombre ?? '',
         quien: j.quien ?? '', estado: c.estado, desde: iso(c.actualizada), dias: Math.round((Math.max(0, t - c.actualizada) / 86400) * 10) / 10,
       }

@@ -560,6 +560,10 @@ export class MotorFlujos {
       } else {
         this.store.pasoActualizar(p.id, { estado: 'listo', ejecucion, entrega: e.id, fin: ahoraSeg(), sumarCosto: e.costo })
         await this.cerrarPaso(c, p)
+        // si el flujo siguió, esa entrega ya la tomó el paso siguiente: no queda para revisar en la Bandeja (se ve en la
+        // corrida). Si con ella terminó, sí: es el resultado.
+        const d = this.store.corrida(oficina, c.id)
+        if (d && corridasAbiertas.includes(d.estado) && e.estado === 'sin_revisar') this.s.entregas.marcar(oficina, e.id, 'revisada')
       }
     } finally {
       this.lanzando.delete(-p0.id)
