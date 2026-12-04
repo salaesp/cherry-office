@@ -105,7 +105,7 @@ App.Parte = (function () {
   }
   function cuantos() {
     var E = App.Entregables || {};
-    return (E.sinRevisar ? E.sinRevisar() : 0) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length;
+    return Math.max(0, (E.sinRevisar ? E.sinRevisar() : 0) - (E.dobles ? E.dobles() : 0)) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length;
   }
   function textoCuenta(n) { return n ? App.plural(n, 'te espera', 'te esperan') : 'Todo al día'; }
 

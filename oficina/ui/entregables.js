@@ -28,9 +28,19 @@ App.Entregables = (function () {
 
   /* ---------------- contador (con cada /api/actividad) ---------------- */
   var teEsperan = 0;   // preguntas y delegaciones propuestas de las charlas (las propuestas de acción ya son entregas)
+  /* un flujo que espera tu aprobación tiene su aviso («espera tu aprobación») Y su entrega sin revisar: en la Bandeja es
+     una sola fila (parte.js), así que en el número cuenta una vez */
+  var aprobando = [];
+  function dobles() {
+    var avs = App.Avisos && App.Avisos.lista ? App.Avisos.lista() : [];
+    return aprobando.filter(function (id) { return avs.some(function (a) { return a.tipo === 'flujo' && String(a.ref) === id; }); }).length;
+  }
   function alActividad(r) {
     var n = r.entregasSinRevisar | 0, te = r.teEsperan | 0;
-    if (te !== teEsperan) { teEsperan = te; pintarContador(); }
+    var ap = (r.corridas || []).filter(function (c) { return c.estado === 'esperando_aprobacion'; }).map(function (c) { return String(c.id); });
+    var cambioAp = ap.join(',') !== aprobando.join(',');
+    aprobando = ap;
+    if (te !== teEsperan || cambioAp) { teEsperan = te; pintarContador(); }
     if (n === sinRevisar && firma !== null) return;
     sinRevisar = n;
     refrescarUltimas();
@@ -48,7 +58,7 @@ App.Entregables = (function () {
   /* un solo número en el riel para todo lo que te espera: entregas, preguntas, avisos y permisos (docs/plan-estilo-apple.md) */
   function pintarNumero() {
     var b = App.dom && App.dom.navEnt;
-    var total = sinRevisar + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
+    var total = Math.max(0, sinRevisar - dobles()) + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0);
     if (b && b.textContent !== String(total)) b.textContent = total;
     if (b) b.classList.toggle('oculto', !total);
   }
@@ -995,7 +1005,7 @@ App.Entregables = (function () {
     abrir: abrir, archivo: archivo, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
     abierta: function () { return abierta; },
     donde: function () { return donde; },
-    sinRevisar: function () { return sinRevisar; },
+    sinRevisar: function () { return sinRevisar; }, dobles: dobles,
     teEsperan: function () { return teEsperan; },
     /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
     contador: function () { setTimeout(pintarNumero, 0); },
