@@ -45,7 +45,9 @@ export const LimitesFlujosCharla = {
 const L = LimitesFlujosCharla
 
 /** Estados de la tarjeta de flujo que esperan a la persona. */
-export const esperanPersonaFlujo = ['propuesta', 'te_espera']
+// una corrida que te espera (te_espera) no va: ya está su aviso «te necesita» / «espera tu aprobación» y la fila del flujo
+// en la Bandeja (parte.js); contarla también la haría aparecer dos veces
+export const esperanPersonaFlujo = ['propuesta']
 
 /** Nombre del «flujo» de una cadena de una vez (lo que se ve donde las demás corridas muestran su flujo). */
 export const nombreCadena = 'Cadena de una vez'

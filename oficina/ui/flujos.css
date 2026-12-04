@@ -137,3 +137,11 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
 .flu-esl-que { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .flu-esl-nota { color: var(--suave); font-size: var(--letra-bajada); }
 @media (max-width: 720px) { .flu-cadena { grid-template-columns: 1fr; gap: 8px; } }
+
+/* la corrida abierta (pintarDetalle): «Paso 2 de 3» con su barrita, lo de ahora arriba y el principio de cada entrega hecha */
+.flu-progreso { margin: 2px 2px 4px; }
+.flu-progreso .fila-pasos { max-width: none; margin-top: 0; }
+.flu-progreso-txt { font-size: var(--letra-bajada); color: var(--tenue); margin-top: 6px; }
+.caja.flu-ahora.te-espera { border-color: color-mix(in srgb, var(--aviso) 40%, transparent); }
+.paso-extracto { font-size: var(--letra-bajada); color: var(--suave); border-left: 2px solid var(--linea-fuerte); padding-left: 8px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
