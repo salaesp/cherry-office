@@ -27,7 +27,7 @@ App.Permisos = (function () {
     var modo = App.modoDerecho && App.modoDerecho();
     if (modo === 'permisos') pintarPanel();
     else if (modo === 'parte') { if (!soloPila && App.Parte && App.Parte.recargar) App.Parte.recargar(); }
-    /* con la columna Hoy a la vista (hoy.js), van ahí arriba de todo y no flotan. Los de la charla abierta van adentro de
+    /* con la lista de Hoy abierta (hoy.js, sube del botón Bandeja del dock), van ahí arriba de todo y no flotan. Los de la charla abierta van adentro de
        la charla, debajo de lo que está haciendo el agente (agente.js), y no flotan */
     var enCharla = pintarEnCharlas();
     if (modo !== 'permisos' && modo !== 'parte' && !(App.Hoy && App.Hoy.muestraPermisos())) lista.forEach(function (p) { if (!enCharla[p.id]) pila.appendChild(tarjeta(p)); });

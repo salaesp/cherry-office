@@ -90,6 +90,7 @@ App.Nav = (function () {
     dom.items = {};
     var items = SECCIONES.map(function (s, i) {
       var b = h('button.riel-item' + (s.barra ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
+        if (s.id === 'bandeja' && App.Hoy && App.Hoy.alTocar && App.Hoy.alTocar()) return;   // en la compu, la lista de Hoy sube del dock (hoy.js)
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
         if (s.id === seccion && app.classList.contains('lista-plegada')) { app.classList.toggle('lista-ver'); return; }
         ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));
@@ -220,8 +221,7 @@ App.Nav = (function () {
       var lista = app.classList.contains('lista-ver');
       var flotaba = app.classList.contains('panel-flotante');
       app.classList.remove('lista-plegada', 'panel-flotante');   // se mide la ventana entera, pegada al riel
-      var hoy = App.Hoy ? App.Hoy.ancho() : 0;   // la columna Hoy (hoy.js), a la derecha en pantallas muy anchas
-      var libre = vista.offsetWidth - hoy - (enSec ? ven.offsetWidth : 0);
+      var libre = vista.offsetWidth - (enSec ? ven.offsetWidth : 0);
       var flota = enSec && libre >= LIBRE;
       var plegar = enSec && !flota && app.classList.contains('con-detalle');
       var der = App.dom.derecho, conVisor = !!(der && der.hasAttribute('data-visor'));
@@ -243,8 +243,8 @@ App.Nav = (function () {
       app.classList.toggle('panel-flotante', flota);
       /* la barra de arriba siempre entera a la vista: pegada al riel no se corre; flotando, se corrige el corrimiento */
       if (App.ajustarVentana) requestAnimationFrame(function () { App.ajustarVentana(!flota); });
-      /* la cámara centra en el hueco entre la ventana (a la izquierda) y Hoy (a la derecha) */
-      if (App.Oficina && App.Oficina.margen) App.Oficina.margen((enSec ? ven.offsetLeft + ven.offsetWidth : 0) - hoy);
+      /* la cámara centra en el hueco a la derecha de la ventana */
+      if (App.Oficina && App.Oficina.margen) App.Oficina.margen(enSec ? ven.offsetLeft + ven.offsetWidth : 0);
     });
   }
   window.addEventListener('resize', function () { if (App.dom && App.dom.app) acomodar(); });
