@@ -493,6 +493,15 @@ export class Delegaciones {
     return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria + revisar > 0 ? 1 : 0)
   }
 
+  /** Las charlas que tienen algo esperando a la persona (las mismas que la lista marca «Te espera»). */
+  charlasQueEsperan(oficina: string): Set<string> {
+    const r = new Set<string>()
+    for (const t of this.esperando(oficina)) if (t.sid) r.add(t.sid)
+    for (const a of accionesDe(this.s)?.lista(oficina, ['pendiente']) ?? []) if (a.sid) r.add(a.sid)
+    for (const g of cambiosPendientes(this.s, oficina)) if (typeof g.session === 'string' && g.session) r.add(g.session)
+    return r
+  }
+
   private esperando(oficina: string): Tarjeta[] {
     return [...this.esperanPersona].flatMap(([tipo, estados]) => this.store.enEstado(oficina, tipo, estados))
   }
@@ -634,6 +643,8 @@ export type GanchosCharla = {
   empezar(oficina: string, agente: string, sid: string): void
   terminar(oficina: string, agente: string, sid: string): void
   teEsperan(oficina: string): number
+  /** Las charlas con algo que espera a la persona (pregunta, propuesta de acción o cambio sin aprobar): limpiar no las toca. */
+  charlasQueEsperan?(oficina: string): Set<string>
   /** La respuesta del agente lista para guardar y mostrar. */
   respuesta?(o: Oficina, a: AgenteDef, texto: string): string
 }
@@ -686,6 +697,7 @@ export function instalar(s: Servicios) {
     empezar: (o, a, sid) => d.empezarCharla(o, a, sid),
     terminar: (o, a, sid) => d.terminarCharla(o, a, sid),
     teEsperan: (o) => d.teEsperan(o),
+    charlasQueEsperan: (o) => d.charlasQueEsperan(o),
     respuesta: (o, a, t) => d.respuesta(o, a, t),
   })
   const prog = programadorDe(s)
