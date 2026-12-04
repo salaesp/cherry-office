@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { createBackend } from '../../src/backend.js'
 import { Config, vozPedida } from '../../src/config.js'
 import { audioDe } from '../../src/audio.js'
-import { eleccionTranscripcion, wavSilencio } from '../../src/voz.js'
+import { eleccionHabla, eleccionTranscripcion, wavSilencio } from '../../src/voz.js'
 import { leerWav } from '../../src/audio.js'
 import { Sandbox } from '../support/sandbox.js'
 import { llamar, oficina } from '../support/en-proceso.js'
@@ -154,6 +154,22 @@ describe('voz hablada', () => {
     await oficina(b, ['ana'])
     const p = await llamar(b, 'POST', '/api/voz/probar', { voz: 'habla', motor: 'servidor', url: base })
     expect(p.obj).toMatchObject({ ok: false, mensaje: expect.stringMatching(/400: Voice not found/) })
+  })
+
+  test('las instrucciones (acento) van solo a OpenAI con modelos que las aceptan; las voces de un servidor salen de /v1/audio/voices', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { habla: { motor: 'openai' } } })
+    expect(eleccionHabla(b.servicios).op).toMatchObject({ modelo: 'gpt-4o-mini-tts', voz: 'coral', instrucciones: expect.stringMatching(/rioplatense/) })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { habla: { modelo: 'tts-1', instrucciones: 'Con calma.' } } })
+    expect(eleccionHabla(b.servicios).op?.instrucciones).toBeUndefined()
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { habla: { modelo: '' } } })
+    expect(eleccionHabla(b.servicios).op?.instrucciones).toBe('Con calma.')
+    expect((await llamar(b, 'GET', '/api/voz/voces')).obj.voces).toContain('coral')
+
+    const { base } = await falso((_q, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ voices: ['ef_dora', 'em_alex', 'af_heart'] })) })
+    expect((await llamar(b, 'GET', '/api/voz/voces', undefined, { url: base + '/v1' })).obj).toEqual({ voces: ['ef_dora', 'em_alex', 'af_heart'] })
   })
 })
 

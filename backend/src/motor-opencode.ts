@@ -23,7 +23,7 @@ import { esObjeto, type Obj } from './json.js'
 import type { HQLog } from './log.js'
 import type { IdentidadMCP } from './mcp-protocolo.js'
 import type { Capacidades, Motor, OpcionesSinAgente, PedidoChat, PedidoLectura, PedidoSoloLectura, RespuestaChat } from './motor.js'
-import { argumentos, variableTokenMCP } from './permisos.js'
+import { argumentos, variableTokenMCP, type ServidorExtra } from './permisos.js'
 import type { PermisosVivos } from './permisos-vivos.js'
 import { detalle as detalleHerramienta, motivoError, objetivo, type EventoClaude, type Observador } from './stream.js'
 import { vedadasDatos } from './datos-vedados.js'
@@ -54,7 +54,8 @@ export function ubicarOpenCode(pref: string, env: NodeJS.ProcessEnv, home: strin
 export type PermisoOC = Record<string, string | Record<string, string>>
 
 /** Herramienta de Claude Code → permiso de OpenCode. undefined = no existe en OpenCode (conectores de claude.ai, MCP de la
- *  persona): se ignora. */
+ *  persona): se ignora. Los conectores MCP agregados (`mcp__ofi_<id>__<herramienta>`) son `ofi_<id>_<herramienta>`; el
+ *  servidor entero (`mcp__ofi_<id>`), `ofi_<id>_*`. */
 export function permisoDe(h: string): string | undefined {
   switch (h) {
     case 'Read': return 'read'
@@ -67,6 +68,11 @@ export function permisoDe(h: string): string | undefined {
     case 'Skill': return 'skill'
   }
   if (h.startsWith('mcp__hq__')) return 'hq_' + h.slice('mcp__hq__'.length)
+  if (h.startsWith('mcp__ofi_')) {
+    const r = h.slice('mcp__'.length)
+    const i = r.indexOf('__')
+    return i < 0 ? r + '_*' : r.slice(0, i) + '_' + r.slice(i + 2)
+  }
   return undefined
 }
 
@@ -75,6 +81,9 @@ export function nombreClaude(t: string): string {
   const m: Record<string, string> = { read: 'Read', glob: 'Glob', grep: 'Grep', list: 'Glob', edit: 'Edit', write: 'Write', apply_patch: 'Edit', bash: 'Bash', webfetch: 'WebFetch', websearch: 'WebSearch', skill: 'Skill', todowrite: 'TodoWrite', task: 'Task' }
   if (m[t]) return m[t]
   if (t.startsWith('hq_')) return 'mcp__hq__' + t.slice(3)
+  // el id de un MCP agregado no lleva `_`: el primero después de `ofi_` separa servidor y herramienta
+  const o = /^ofi_([a-z0-9]+)_(.+)$/.exec(t)
+  if (o) return `mcp__ofi_${o[1]}__${o[2]}`
   return t
 }
 
@@ -85,6 +94,15 @@ function rutaDeRegla(spec: string): { abs: string; carpeta: boolean } | undefine
   const carpeta = p.endsWith('/**') || p.endsWith('/*')
   if (carpeta) p = p.replace(/\/\*\*?$/, '')
   return { abs: p, carpeta }
+}
+
+/** `mcp` de la configuración de OpenCode: el servidor `hq` de la oficina y los conectores MCP agregados, todos remotos y
+ *  sin OAuth; las claves, por variable de entorno (`{env:VAR}`), nunca en la configuración. */
+export function configMCPOpenCode(hq: { url: string } | undefined, extra: ServidorExtra[] = []): Record<string, Obj> {
+  const out: Record<string, Obj> = {}
+  if (hq) out.hq = { type: 'remote', url: hq.url, headers: { Authorization: `Bearer {env:${variableTokenMCP}}` }, oauth: false, timeout: 900000 }
+  for (const x of extra) out[x.nombre] = { type: 'remote', url: x.url, ...(x.valor ? { headers: { [x.encabezado]: `{env:${x.variable}}` } } : {}), oauth: false }
+  return out
 }
 
 /** Patrón de OpenCode para una ruta: relativo a la raíz del proyecto (sin git, `/`), con `/*` si es carpeta. */
@@ -201,7 +219,8 @@ export function traducirPermisos(p: { herramientas: string[]; permitidas: string
   }
   for (const regla of p.permitidas) {
     const r = reglaOC(regla, p.raiz)
-    if (!r || !visibles.has(r.permiso)) continue
+    // las herramientas de un conector MCP agregado no van en --tools: se permiten de a una
+    if (!r || (!visibles.has(r.permiso) && !r.permiso.startsWith('ofi_'))) continue
     poner(r.permiso, r.patron, 'allow')
     if (r.permiso === 'read' && r.patron === undefined) base.list = 'allow'
     if (r.dir && fuera(r.dir)) externos.add(r.dir)
@@ -291,6 +310,8 @@ type Turno = {
   carpeta: string
   dirs?: string[]
   mcp?: { url: string; token: string }
+  /** Conectores MCP agregados de la corrida (permisos.ts, `mcpExtra`): van a `mcp` con su clave por variable. */
+  mcpExtra?: ServidorExtra[]
   /** Con la persona presente: la tarjeta de permiso (identidad del token interactivo). */
   preguntar?: { token: string }
   sesion?: { sid: string; retomar: boolean }
@@ -368,6 +389,7 @@ export class MotorOpenCode implements Motor {
     const r = await this.turno({
       agente: 'oficina', prompt, permiso, nivel: nivelDe(a.modelo ?? def?.modelo), mensaje: p.mensaje, instrucciones: a.instrucciones, carpeta, dirs: a.dirs,
       ...(a.mcpUrl && p.tokenMCP ? { mcp: { url: a.mcpUrl, token: p.tokenMCP } } : {}),
+      ...(p.ctx.mcpExtra?.length ? { mcpExtra: p.ctx.mcpExtra } : {}),
       ...(a.preguntar && p.tokenMCP ? { preguntar: { token: p.tokenMCP } } : {}),
       sesion: { sid: p.sid, retomar: p.activa }, esfuerzo: a.esfuerzo, timeout: this.d.config.timeout, obs: p.obs, cancelacion: p.cancelacion,
     })
@@ -521,7 +543,7 @@ export class MotorOpenCode implements Motor {
       compaction: { auto: true },
       // las skills de la oficina (las propias de cada agente): OpenCode lee `.claude/skills` del proyecto
       skills: { paths: ['.claude/skills'] },
-      mcp: t.mcp ? { hq: { type: 'remote', url: t.mcp.url, headers: { Authorization: `Bearer {env:${variableTokenMCP}}` }, oauth: false, timeout: 900000 } } : {},
+      mcp: configMCPOpenCode(t.mcp, t.mcpExtra),
       agent: { [t.agente]: agente },
     }
   }
@@ -548,6 +570,7 @@ export class MotorOpenCode implements Motor {
     })
     delete env[variableTokenMCP]
     if (t.mcp) env[variableTokenMCP] = t.mcp.token
+    for (const x of t.mcpExtra ?? []) { delete env[x.variable]; if (x.valor) env[x.variable] = x.valor }
     // el servidor de OpenCode y el `hq` están en loopback: que un proxy de la persona no se meta
     if (env.HTTPS_PROXY || env.HTTP_PROXY) env.NO_PROXY = [env.NO_PROXY, '127.0.0.1', 'localhost'].filter(Boolean).join(',')
 

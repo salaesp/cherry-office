@@ -30,6 +30,43 @@ App.Voz = (function () {
     }
   };
 
+  /* El desplegable de voces. Kokoro y otros nombran sus voces «ef_dora»: idioma (e = español) y f/m (mujer/hombre); esas se
+     agrupan, con las de español primero. «Otra…» deja escribir el nombre; sin lista (el servidor no la publica), solo el campo.
+     Devuelve el elemento con .valor() y .poner(lista). */
+  var IDIOMAS = { e: 'Español', p: 'Portugués', a: 'Inglés (EE. UU.)', b: 'Inglés (Reino Unido)', f: 'Francés', i: 'Italiano', h: 'Hindi', j: 'Japonés', z: 'Chino' };
+  function nombreVoz(v) {
+    var m = /^([a-z])([fm])_(.+)$/.exec(v);
+    if (!m) return v.charAt(0).toUpperCase() + v.slice(1);
+    return m[3].charAt(0).toUpperCase() + m[3].slice(1).replace(/_/g, ' ') + ' · ' + (m[2] === 'f' ? 'mujer' : 'hombre');
+  }
+  function selectorVoz(valor, porDefecto) {
+    var OTRA = '\u0000otra';
+    var sel = h('select.campo');
+    var libre = h('input.campo.oculto', { value: valor || '', placeholder: 'el nombre de la voz', spellcheck: 'false', autocomplete: 'off', maxlength: 60 });
+    var el = h('div.voz-elegir', sel, libre);
+    sel.addEventListener('change', function () { libre.classList.toggle('oculto', sel.value !== OTRA); if (sel.value === OTRA) libre.focus(); });
+    el.valor = function () { return sel.value === OTRA || sel.classList.contains('oculto') ? libre.value.trim() : sel.value; };
+    el.poner = function (lista) {
+      var actual = el.valor() || valor || '';
+      App.vaciar(sel);
+      if (!lista || !lista.length) { sel.classList.add('oculto'); libre.classList.remove('oculto'); libre.value = actual; return; }
+      sel.classList.remove('oculto');
+      var grupos = {};
+      lista.forEach(function (v) { var m = /^([a-z])[fm]_/.exec(v); var g = m ? IDIOMAS[m[1]] || 'Otros idiomas' : ''; (grupos[g] = grupos[g] || []).push(v); });
+      var orden = Object.keys(grupos).sort(function (x, y) { return (x === 'Español' ? -1 : y === 'Español' ? 1 : x === '' ? -1 : y === '' ? 1 : x.localeCompare(y)); });
+      orden.forEach(function (g) {
+        var ops = grupos[g].map(function (v) { return h('option', { value: v }, nombreVoz(v) + (v === porDefecto ? ' (recomendada)' : '')); });
+        App.add(sel, g ? h('optgroup', { label: g }, ops) : ops);
+      });
+      sel.appendChild(h('option', { value: OTRA }, 'Otra…'));
+      var hay = lista.indexOf(actual) >= 0;
+      sel.value = hay ? actual : actual ? OTRA : (porDefecto && lista.indexOf(porDefecto) >= 0 ? porDefecto : lista[0]);
+      libre.value = hay ? '' : actual;
+      libre.classList.toggle('oculto', sel.value !== OTRA);
+    };
+    return el;
+  }
+
   function pintar(crear) {
     var hj = crear({ titulo: 'Voz' });
     var estado = null;
@@ -84,7 +121,14 @@ App.Voz = (function () {
       var resultado = cajaResultado();
       var clave = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false',
         placeholder: hay ? 'Ya está guardada (pegá otra para cambiarla)' : 'Pegá tu clave de OpenAI (sk-…)' });
-      var voz = VOCES[cual].voz ? h('input.campo', { value: t.voz || '', placeholder: t.openai.voz + ' (coral, nova, shimmer…)', spellcheck: 'false', autocomplete: 'off', maxlength: 60 }) : null;
+      var voz = null, como = null;
+      if (VOCES[cual].voz) {
+        voz = selectorVoz(t.motor === 'openai' ? t.voz : '', t.openai.voz);
+        voz.poner(t.openai.voces);
+        // cómo habla (acento, tono): OpenAI lo sigue con gpt-4o-mini-tts; vacío = el de la app (español de Argentina)
+        como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.motor === 'openai' && t.instrucciones ? t.instrucciones : t.openai.instrucciones);
+      }
+      function instrucciones() { if (!como) return undefined; var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; }
       var guardarB = h('button.btn.primario.chico', { type: 'button', onclick: function () {
         var v = clave.value.trim();
         if (!v && !hay) { resultado.mostrar('aviso', 'Pegá la clave primero.'); return; }
@@ -93,13 +137,16 @@ App.Voz = (function () {
           : (estadoSecreto() ? api().put('/api/secretos/' + NOMBRE, { campos: { token: v } })
             : api().post('/api/secretos', { nombre: NOMBRE, servicio: 'openai', campos: { token: v } }));
         var cambios = { motor: 'openai', secreto: NOMBRE };
-        if (voz) cambios.voz = voz.value.trim();
+        if (voz) { cambios.voz = voz.valor(); cambios.instrucciones = instrucciones(); }
         pedido.then(function () { return guardar(cual, cambios, VOCES[cual].titulo + ' con OpenAI activada.'); })
           .catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { guardarB.disabled = false; });
       } }, hay ? 'Guardar' : 'Guardar y activar');
-      var probar = botonProbar(cual, resultado, function () { return { motor: 'openai', clave: clave.value.trim(), voz_nombre: voz ? voz.value.trim() : undefined }; });
+      var probar = botonProbar(cual, resultado, function () { return { motor: 'openai', clave: clave.value.trim(), voz_nombre: voz ? voz.valor() : undefined, instrucciones: como ? (instrucciones() || t.openai.instrucciones) : undefined }; });
       var filas = [['Clave de OpenAI', clave, { ancho: true }]];
-      if (voz) filas.push(['Voz', voz, { ancho: true }]);
+      if (voz) {
+        filas.push(['Voz', voz, { ancho: true }]);
+        filas.push(['Cómo habla', como, { ancho: true, ayuda: 'El acento y el tono. Por ejemplo: español de Argentina, rioplatense, con voseo.' }]);
+      }
       filas[filas.length - 1][1] = [filas[filas.length - 1][1], h('div.acciones.voz-acciones', probar, guardarB)];
       var falta = t.motor === 'openai' && t.efectiva && t.efectiva.falta;
       return [App.grupoForm(filas, 'La clave se guarda cifrada en Ajustes › Secretos (como «' + NOMBRE + '»), sirve para las dos voces y no se vuelve a mostrar.'),
@@ -111,21 +158,36 @@ App.Voz = (function () {
       var resultado = cajaResultado();
       var url = h('input.campo', { value: t.motor === 'servidor' ? t.url : '', placeholder: cfg.ejemploUrl, spellcheck: 'false', autocomplete: 'off', maxlength: 300 });
       var modelo = h('input.campo', { value: t.motor === 'servidor' ? t.modelo : '', placeholder: cfg.ejemploModelo, spellcheck: 'false', autocomplete: 'off', maxlength: 120 });
-      var voz = cfg.voz ? h('input.campo', { value: t.motor === 'servidor' ? (t.voz || '') : '', placeholder: cfg.ejemploVoz, spellcheck: 'false', autocomplete: 'off', maxlength: 60 }) : null;
-      function sobre() { return { motor: 'servidor', url: url.value.trim(), modelo: modelo.value.trim(), voz_nombre: voz ? voz.value.trim() : undefined }; }
+      var voz = cfg.voz ? selectorVoz(t.motor === 'servidor' ? t.voz : '', '') : null;
+      var notaVoces = h('div.ayuda.antes.voz-nota');
+      /* las voces las dice el servidor (Kokoro-FastAPI publica /v1/audio/voices); si no, se escribe el nombre */
+      function cargarVoces() {
+        if (!voz) return;
+        var u = url.value.trim();
+        if (!/^https?:\/\/\S+$/.test(u)) { voz.poner([]); notaVoces.textContent = ''; return; }
+        notaVoces.textContent = 'Buscando las voces del servidor…';
+        api().get('/api/voz/voces', { url: u }).then(function (r) {
+          voz.poner(r.voces);
+          notaVoces.textContent = r.voces.length ? '' : 'El servidor no dice qué voces tiene: escribí el nombre (por ejemplo ' + cfg.ejemploVoz + ').';
+        }).catch(function () { voz.poner([]); notaVoces.textContent = ''; });
+      }
+      if (voz) { url.addEventListener('change', cargarVoces); cargarVoces(); }
+      function sobre() { return { motor: 'servidor', url: url.value.trim(), modelo: modelo.value.trim(), voz_nombre: voz ? voz.valor() : undefined }; }
       var guardarB = h('button.btn.primario.chico', { type: 'button', onclick: function () {
         if (!url.value.trim()) { resultado.mostrar('aviso', 'Poné la dirección del servidor.'); return; }
         resultado.limpiar(); guardarB.disabled = true;
         var cambios = { motor: 'servidor', url: url.value.trim(), modelo: modelo.value.trim(), secreto: '' };
-        if (voz) cambios.voz = voz.value.trim();
+        if (voz) cambios.voz = voz.valor();
         guardar(cual, cambios, VOCES[cual].titulo + ' con tu servidor activada.')
           .catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { guardarB.disabled = false; });
       } }, t.motor === 'servidor' ? 'Guardar' : 'Guardar y activar');
       var filas = [['Dirección', url, { ancho: true }], ['Modelo', modelo, { ancho: true, opcional: true }]];
-      if (voz) filas.push(['Voz', voz, { ancho: true, opcional: true }]);
+      if (voz) filas.push(['Voz', [notaVoces, voz], { ancho: true, opcional: true }]);
       filas[filas.length - 1][1] = [filas[filas.length - 1][1], h('div.acciones.voz-acciones', botonProbar(cual, resultado, sobre), guardarB)];
       var falta = t.motor === 'servidor' && t.efectiva && t.efectiva.falta;
-      return [App.grupoForm(filas, 'Tiene que hablar la API de OpenAI. Si corre en tu compu, lo que decís no sale de ella.'),
+      var pie = 'Tiene que hablar la API de OpenAI. Si corre en tu compu, lo que decís no sale de ella.' +
+        (cfg.voz ? ' Las voces en español de Kokoro suenan españolas; para acento argentino, Piper tiene una voz rioplatense (es_AR-daniela-high).' : '');
+      return [App.grupoForm(filas, pie),
         falta ? App.avisoCaja('aviso', falta) : null, resultado];
     }
 

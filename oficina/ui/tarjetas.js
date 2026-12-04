@@ -190,6 +190,32 @@ App.Tarjetas = (function () {
         return h('span.tj-paso' + cls, p + q);
       })));
     }
+    /* el proyecto en el que corre: en la propuesta se puede cambiar o sacar (va con «Arrancarlo»); después, se abre */
+    var eleccion = null;   // lo que eligió la persona acá: {proyecto} | {nuevo} | {sinProyecto: true}; null = como vino
+    var lineaProy = h('div.tj-nota.tj-proy');
+    function pintarProy() {
+      App.vaciar(lineaProy);
+      var enlace = function (texto, fn) { return h('button.enlace', { type: 'button', onclick: fn }, texto); };
+      var slug = eleccion ? eleccion.proyecto : t.proyecto, nuevo = eleccion ? eleccion.nuevo : (t.proyectoNuevo || {}).titulo;
+      var titulo = eleccion ? eleccion.titulo : t.proyectoTitulo;
+      if (t.estado !== 'propuesta') {
+        if (!t.proyecto) { lineaProy.hidden = true; return; }
+        App.add(lineaProy, 'Proyecto: ', enlace('«' + (t.proyectoTitulo || t.proyecto) + '»', function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(t.proyecto)); }));
+        return;
+      }
+      var elegir = function () {
+        if (!App.Proyectos || !App.Proyectos.elegirDestino) return;
+        App.Proyectos.elegirDestino({ proyecto: slug, nuevo: nuevo, principal: ['Elegir', 'Elegir'], ayuda: 'Se crea cuando arranca.' },
+          function (d, tit) { eleccion = d.nuevo ? { nuevo: d.nuevo } : { proyecto: d.proyecto, titulo: tit }; pintarProy(); });
+      };
+      if (slug) App.add(lineaProy, 'Va al proyecto «' + (titulo || slug) + '». ');
+      else if (nuevo) App.add(lineaProy, 'Arma el proyecto «' + nuevo + '». ');
+      if (slug || nuevo) App.add(lineaProy, enlace('Cambiar', elegir), ' · ', enlace('Sin proyecto', function () { eleccion = { sinProyecto: true }; pintarProy(); }));
+      else App.add(lineaProy, enlace('Llevar a un proyecto…', elegir));
+    }
+    pintarProy();
+    cuerpo.push(lineaProy);
+    var conProyecto = function () { return !eleccion ? undefined : eleccion.sinProyecto ? { sinProyecto: true } : eleccion.nuevo ? { nuevo: eleccion.nuevo } : { proyecto: eleccion.proyecto }; };
     if (t.estado === 'te_espera') cuerpo.push(h('div.tj-nota', t.espera === 'aprobacion' ? (nombre(t.quien) + ' terminó «' + t.pasoNombre + '»: falta tu aprobación.') : 'Te toca: ' + t.pasoNombre + '.'));
     else if (t.estado === 'en_curso' && t.pasoNombre) cuerpo.push(h('div.tj-nota', 'Ahora: ' + t.pasoNombre + (t.quien ? ' (' + nombre(t.quien) + ')' : '') + '.'));
     if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + fecha(t.cuando) + '.'));
@@ -213,7 +239,7 @@ App.Tarjetas = (function () {
     var bs = [];
     if (op.enBandeja) bs.push(enlaceCharla(t));
     else if (t.corrida && App.Flujos && App.Flujos.verCorrida) bs.push(h('button.tj-ver', { onclick: function () { App.Flujos.verCorrida(t.corrida); } }, 'Ver la corrida'));
-    if (t.estado === 'propuesta') bs.push(boton('Descartar', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }), boton('Arrancarlo', 'primario', function () { return decidir(t, 'confirmar', undefined, op.alCambiar); }));
+    if (t.estado === 'propuesta') bs.push(boton('Descartar', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }), boton('Arrancarlo', 'primario', function () { return decidir(t, 'confirmar', undefined, op.alCambiar, conProyecto()); }));
     if (t.estado === 'esperando') bs.push(boton('Deshacer', '', function () { return decidir(t, 'cancelar', undefined, op.alCambiar); }), boton('Empezar ya', 'primario', function () { return decidir(t, 'ya', undefined, op.alCambiar); }));
     if (t.estado === 'programada') bs.push(boton('Cancelar', 'fantasma', function () { return decidir(t, 'cancelar', undefined, op.alCambiar); }), boton('Arrancar ya', '', function () { return decidir(t, 'ya', undefined, op.alCambiar); }));
     if (t.estado === 'te_espera' && t.espera === 'aprobacion') {
