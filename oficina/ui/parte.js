@@ -205,8 +205,16 @@ App.Parte = (function () {
       out.push(App.fila({ marca: 'reunion', titulo: r.titulo || r.tema || 'Reunión', sub: (r.agentes || []).map(nombre).join(', '),
         estado: App.estado(r.estado === 'en_curso' ? 'trabajando' : 'te_espera'), alTocar: function () { App.Reunion.ver(r.id); } }));
     }
+    /* el agente que corre un paso de un flujo (su tarea es «‹corrida› · ‹paso›», motor-flujos.ts) no va en fila propia:
+       se dice en la del flujo, que abre la corrida (y desde ahí, «Ver la conversación») */
+    var enFlujo = {};
+    (p.flujos || []).forEach(function (f) {
+      var t = act[f.quien], nom = f.nombre || f.flujoNombre || '';
+      if (t && !ESTADO_FLUJO[f.estado] && nom && String(t.tarea || '').indexOf(nom) === 0) enFlujo[f.quien] = f.corrida;
+    });
     Object.keys(act).forEach(function (id) {
       if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en la fila de la reunión
+      if (enFlujo[id] !== undefined) return;   // ya está en la fila de su flujo
       var t = act[id] || {}, frenado = ps.some(function (x) { return x.agente === id; });
       /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no, la del agente */
       out.push(App.fila({ marca: App.agente(id) || 'personas', titulo: nombre(id), sub: frenado ? 'Pide permiso' : t.tarea || 'Trabajando',
@@ -217,9 +225,11 @@ App.Parte = (function () {
     var esperas = p.esperas || [], porId = {};
     esperas.forEach(function (x) { porId[String(x.id)] = x; });
     (p.flujos || []).forEach(function (f) {
+      var suyo = enFlujo[f.quien] === f.corrida, frenado = suyo && ps.some(function (x) { return x.agente === f.quien; });
+      var paso = 'Paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '');
       out.push(App.fila({ marca: App.agente(f.quien) || 'flujo', titulo: f.nombre || f.flujoNombre,
-        sub: 'Paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '') + (f.dias > 1 ? ' · hace ' + diasTxt(f.dias) : ''),
-        estado: App.estado(ESTADO_FLUJO[f.estado] || 'trabajando'), alTocar: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }));
+        sub: suyo ? nombre(f.quien) + (frenado ? ' pide permiso' : '') + ' · ' + paso : paso + (f.dias > 1 ? ' · hace ' + diasTxt(f.dias) : ''),
+        estado: App.estado(frenado ? 'te_espera' : ESTADO_FLUJO[f.estado] || 'trabajando'), alTocar: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }));
     });
     esperas.forEach(function (x) {
       var est = x.estado === 'lista' ? 'ya llegó, falta relanzar' : x.estado === 'relanzada' ? 'haciendo la versión completa' : (x.vencida ? 'vencida hace ' + diasTxt(x.dias) : App.hace(x.creada));
