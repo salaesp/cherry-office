@@ -389,6 +389,13 @@
     if (!ult) return null;
     return ult.t === 'herramienta' ? (GERUNDIOS[ult.nombre] || (/^mcp__.*(consult|colega)/i.test(ult.nombre) ? 'Consultando a un colega' : 'Trabajando')) + (objetivoCorto(ult) ? ' ' + objetivoCorto(ult) : '') + '…' : 'escribiendo…';
   }
+  /* un paso de herramienta dicho como «lo que está haciendo ahora» (la llamada en vivo lo cuenta en voz alta) */
+  function pasoEnCurso(p) {
+    if (!p || p.t !== 'herramienta') return '';
+    var n = p.nombre || '', o = objetivoCorto(p);
+    var g = GERUNDIOS[n] || (/^mcp__.*(consult|colega)/i.test(n) ? 'Consultando a un colega' : /^mcp__/.test(n) ? 'Usando ' + App.humano.herramienta(n) : 'Trabajando');
+    return g + (o ? ' ' + o : '');
+  }
   function nodoPaso(p) {
     if (p.t === 'texto') return App.htmlSeguro(h('div.paso-texto'), App.markdown(p.c));
     if (p.t === 'herramienta') return lineaHerramienta(p);
@@ -440,6 +447,6 @@
 
   App.ChatRico = {
     hidratar: hidratar, relOficina: relOficina, verArtefacto: verArtefacto, verImagen: verImagen, abrirArchivo: abrirArchivo,
-    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, documento: documento
+    pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, pasoEnCurso: pasoEnCurso, documento: documento
   };
 })();

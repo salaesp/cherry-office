@@ -226,8 +226,8 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(vistos[0]!.auth).toBe('Bearer sk-PRUEBA-123456')
     const ses = vistos[0]!.cuerpo.session
     expect(ses).toMatchObject({ type: 'realtime', model: 'gpt-realtime-2.1', audio: { output: { voice: 'cedar' } } })
-    expect(ses.tools.map((t: { name: string }) => t.name)).toEqual(['pasar_a_secretaria'])
-    expect(ses.instructions).toContain('pasar_a_secretaria')
+    expect(ses.tools.map((t: { name: string }) => t.name)).toEqual(['trabajar_en_la_oficina'])
+    expect(ses.instructions).toContain('trabajar_en_la_oficina')
     // el estado de Ajustes no trae ninguna clave
     const g = await llamar(b, 'GET', '/api/voz')
     expect(g.obj).toMatchObject({ vivo: { motor: 'openai', efectiva: { motor: 'openai', modelo: 'gpt-realtime-2.1', voz: 'cedar' }, clave: { hay: true } } })
@@ -249,9 +249,12 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(String(r.obj.mensaje)).toMatch(/401.*revisá la clave.*Incorrect API key/)
   })
 
-  test('las instrucciones: oído y boca, todo a la secretaría, en rioplatense', () => {
+  test('las instrucciones: es la secretaría en primera persona, sin inventar, en rioplatense', () => {
     const t = instruccionesVivo('Clara', 'Ana')
-    expect(t).toContain('Sos la voz de Clara, la secretaría de Ana')
+    expect(t).toContain('Sos Clara, la secretaría de Ana')
+    expect(t).not.toContain('la voz de Clara')
+    expect(t).toMatch(/primera persona/)
+    expect(t).toMatch(/Nunca hables de Clara en tercera persona/)
     expect(t).toMatch(/voseo/)
     expect(t).toMatch(/No inventes/)
   })

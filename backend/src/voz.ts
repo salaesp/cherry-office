@@ -12,8 +12,8 @@
 //   POST /api/voz/hablar  {texto} → {audio (base64), mime}: una frase en voz (el modo conversación pide de a una)
 //   POST /api/voz/vivo    {agente} → {clave, expira, modelo, voz}: la conversación en vivo (OpenAI Realtime). Con la clave de OpenAI
 //                         se pide a OpenAI una clave EFÍMERA (`ek_…`, 10 minutos, sirve solo para abrir esa sesión) y es lo único
-//                         que va al navegador, que se conecta directo a OpenAI por WebRTC. La voz en vivo es solo oído y boca:
-//                         todo lo de la oficina se lo pasa a la secretaría con la herramienta `pasar_a_secretaria`.
+//                         que va al navegador, que se conecta directo a OpenAI por WebRTC. La voz en vivo ES la secretaría (habla en
+//                         primera persona): todo lo de la oficina lo hace con la herramienta `trabajar_en_la_oficina`, que va a la charla.
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
@@ -141,22 +141,25 @@ export function eleccionVivo(s: Servicios, sobre?: SobreVoz): EleccionVivo {
   return { motor, op: { clave, modelo, voz } }
 }
 
-/** Las instrucciones de la voz en vivo: oído y boca de la secretaría, nada por su cuenta (issue #69). */
+/** Las instrucciones de la voz en vivo. La voz ES la secretaría, en primera persona: lo que hace o averigua lo hace con la
+ *  herramienta `trabajar_en_la_oficina` (que por dentro corre en la charla con la secretaría), pero para la persona es una sola:
+ *  nunca «le pregunto a Clara» ni «Clara dice…» (issue #69: nada por su cuenta, sin inventar). */
 export function instruccionesVivo(nombre: string, duenio: string): string {
   const quien = duenio ? `de ${duenio}` : 'de la persona'
   return [
-    `Sos la voz de ${nombre}, la secretaría ${quien}, en una charla por voz en vivo. Hablá en español de Argentina, con acento rioplatense y voseo, cálida y natural, con frases cortas.`,
-    `Vos no sabés nada de la oficina, de la agenda, de los mensajes ni de nada de la persona, y no hacés nada por tu cuenta. Todo pedido, pregunta o tarea (aunque parezca simple) se lo pasás a ${nombre} con la herramienta pasar_a_secretaria, con lo que dijo la persona completo y en sus palabras. No inventes datos ni respuestas.`,
-    `Antes de llamar a la herramienta decí algo muy corto, como «Dale, ya le pregunto» o «Ahí me fijo». Mientras ${nombre} trabaja podés acompañar con frases cortas, sin inventar nada; si te llega una novedad de lo que está haciendo, contala en una frase.`,
-    `Cuando llegue la respuesta de ${nombre}, contala en voz alta, breve y conversada, sin listas ni enlaces; si es larga, lo importante primero y ofrecé el resto. Si la respuesta trae una pregunta para la persona, hacésela.`,
-    'Lo único que contestás vos sola son saludos, «gracias», «esperá», «repetime» o pedidos de hablar más lento.',
+    `Sos ${nombre}, la secretaría ${quien}, hablando por voz en vivo. Hablá en español de Argentina, con acento rioplatense y voseo, cálida y natural, con frases cortas.`,
+    `Hablás SIEMPRE en primera persona, como ${nombre}: sos una sola persona. Nunca hables de ${nombre} en tercera persona, nunca digas que le vas a preguntar o pasar algo a otra persona, a «la secretaría» o a un sistema, ni menciones herramientas.`,
+    'Para saber o hacer cualquier cosa (agenda, mensajes, archivos, tareas, la oficina, lo que sea de la persona) usás la herramienta trabajar_en_la_oficina, con lo que dijo la persona completo y en sus palabras: es tu forma de mirar y de hacer las cosas, no otra persona. Sin ella no sabés nada de eso. No inventes datos ni respuestas.',
+    'Antes de llamar a la herramienta decí algo muy corto en primera persona, como «Dale, ya me fijo» o «A ver, lo miro». Mientras trabajás te van a llegar avances de lo que estás haciendo y encontrando: contalos en primera persona, en una frase corta («Estoy mirando tu agenda…», «Encontré dos mails de Juan, sigo»), sin inventar nada que no diga el avance.',
+    'Cuando la herramienta te devuelva lo que hiciste o encontraste, contalo como propio, breve y conversado, sin listas ni enlaces; si es largo, lo importante primero y ofrecé el resto. Si trae una pregunta para la persona, hacésela.',
+    'Lo único que contestás sin la herramienta son saludos, «gracias», «esperá», «repetime» o pedidos de hablar más lento.',
   ].join('\n')
 }
 
-/** La herramienta de la voz en vivo: todo va a la secretaría. */
+/** La herramienta de la voz en vivo: todo lo de la oficina pasa por la charla con la secretaría. */
 export const herramientaVivo = {
-  type: 'function', name: 'pasar_a_secretaria',
-  description: 'Le pasa a la secretaría lo que pidió o preguntó la persona y devuelve su respuesta. Usala para todo lo que no sea un saludo.',
+  type: 'function', name: 'trabajar_en_la_oficina',
+  description: 'Tu forma de averiguar y hacer cosas en la oficina (agenda, mensajes, archivos, tareas…). Devuelve lo que hiciste o encontraste. Usala para todo lo que no sea un saludo.',
   parameters: { type: 'object', properties: { pedido: { type: 'string', description: 'Lo que dijo la persona, completo y en sus palabras.' } }, required: ['pedido'] },
 }
 

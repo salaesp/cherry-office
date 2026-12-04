@@ -11,8 +11,8 @@
    Se corta con «Cortar» o yendo a otra charla.
    En vivo (Ajustes › Voz › Conversación en vivo = OpenAI): en vez de todo lo de arriba, una llamada por WebRTC con OpenAI Realtime
    (`iniciarVivo`). El backend da una clave efímera (POST /api/voz/vivo; la de OpenAI nunca llega acá). La voz en vivo solo escucha
-   y habla: lo que pedís se lo pasa a la secretaría con la herramienta `pasar_a_secretaria` (va a la charla como nota de voz), le
-   llegan las novedades mientras trabaja y cuenta la respuesta. Interrumpir es hablarle encima. */
+   y habla, pero es la misma secretaría en primera persona: lo que pedís lo hace con la herramienta `trabajar_en_la_oficina` (va a la
+   charla como nota de voz), va contando avances mientras trabaja y después la respuesta. Interrumpir es hablarle encima. */
 window.App = window.App || {};
 App.Conversacion = (function () {
   'use strict';
@@ -359,11 +359,15 @@ App.Conversacion = (function () {
       } catch (e) {}
     }
 
-    /* Lo que pidió la persona va a la secretaría (a la charla, como nota de voz). Mientras trabaja, lo que va escribiendo le llega a la
-       voz como novedad; al final, la respuesta (sin lo ya contado) como resultado de la herramienta. */
+    /* Lo que pidió la persona va a la charla con la secretaría (como nota de voz); para la persona es la misma que habla, así que
+       todo se le cuenta a la voz en primera persona. Mientras trabaja, la voz va contando avances: lo que escribe entre paso y paso
+       (lo que encuentra) apenas llega, y lo que está haciendo (las herramientas que usa) en resumen, cada AVISO_CADA ms como mucho;
+       si pasa SILENCIO_MAX sin nada nuevo, dice que sigue. Nunca encima de la persona ni de una respuesta que ya está sonando. */
+    var AVISO_CADA = 9000, SILENCIO_MAX = 20000;
     function pasar(callId, pedido) {
       pendientes++; actualizar();
-      var dichos = [], visto = 0;
+      var dichos = [], visto = 0, haciendo = [], ultimo = Date.now();
+      function libre() { return !hablaElla && !hablasVos && !respActiva; }
       var sondeo = setInterval(function () {
         if (!vivo) return;
         var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
@@ -371,10 +375,24 @@ App.Conversacion = (function () {
         for (; visto < pasos.length; visto++) {
           var p = pasos[visto];
           if (p && p.t === 'texto' && p.c && p.c.trim()) {
-            dichos.push(p.c);
-            sistema('Novedad de ' + a.nombre + ' mientras trabaja en lo que pidió la persona. Contala en una frase corta, con tus palabras, sin agregar nada: «' + p.c + '»');
+            dichos.push(p.c); haciendo = []; ultimo = Date.now();
+            sistema('Avance de lo que estás haciendo vos (no otra persona): «' + p.c + '». Contalo en primera persona, en una frase corta y con tus palabras, sin agregar nada. Todavía no terminaste.');
             pedirRespuesta();
+          } else if (p && p.t === 'herramienta') {
+            var d = App.ChatRico.pasoEnCurso ? App.ChatRico.pasoEnCurso(p) : '';
+            if (d && haciendo.indexOf(d) < 0) haciendo.push(d);
           }
+        }
+        var ahora = Date.now();
+        if (!libre()) return;
+        if (haciendo.length && ahora - ultimo >= AVISO_CADA) {
+          sistema('Lo que estuviste haciendo desde el último aviso (vos misma): ' + haciendo.slice(-4).join('; ') + '. Resumilo en primera persona en una frase muy corta y natural, sin nombres técnicos ni rutas largas (por ejemplo «Estoy revisando tus mails…»). No digas resultados que no tengas. Todavía no terminaste.');
+          haciendo = []; ultimo = ahora;
+          pedirRespuesta();
+        } else if (ahora - ultimo >= SILENCIO_MAX) {
+          sistema('Seguís trabajando en lo que pidió la persona y todavía no hay nada nuevo para contar. Decí algo muy corto en primera persona para que sepa que seguís, como «Sigo con eso, ya casi».');
+          ultimo = ahora;
+          pedirRespuesta();
         }
       }, 700);
       sondeos.push(sondeo);
@@ -383,8 +401,8 @@ App.Conversacion = (function () {
         pendientes = Math.max(0, pendientes - 1);
         if (!vivo) return;
         var resto = restante(resp, dichos).trim();
-        var salida = !resp ? { error: a.nombre + ' no pudo responder. Decile a la persona que mire la charla.' }
-          : { respuesta: resto || '(Ya contaste todo lo que dijo.)', ya_contado: dichos.length ? dichos.join(' ') : undefined };
+        var salida = !resp ? { error: 'No pudiste terminar esto. Decile a la persona, en primera persona, que lo mire en la charla.' }
+          : { lo_que_hiciste: resto || '(Ya contaste todo.)', ya_contado: dichos.length ? dichos.join(' ') : undefined };
         enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: callId, output: JSON.stringify(salida) } });
         pedirRespuesta();
         actualizar();
@@ -404,7 +422,8 @@ App.Conversacion = (function () {
         case 'output_audio_buffer.started': hablaElla = true; actualizar(); break;
         case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared': hablaElla = false; actualizar(); break;
         case 'response.function_call_arguments.done':
-          if (ev.name !== 'pasar_a_secretaria') break;
+          // `pasar_a_secretaria`: el nombre de antes, por si una sesión vieja sigue abierta
+          if (ev.name !== 'trabajar_en_la_oficina' && ev.name !== 'pasar_a_secretaria') break;
           var args = {}; try { args = JSON.parse(ev.arguments || '{}'); } catch (e) {}
           var pedido = String(args.pedido || '').trim();
           if (pedido) pasar(ev.call_id, pedido);
