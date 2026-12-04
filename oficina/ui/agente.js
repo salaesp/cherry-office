@@ -876,7 +876,7 @@
             'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
       /* Una sola cabecera (bocetos/charla-agente-descargada.html, A). Compu: la cara, el nombre y su rol; a la derecha la
          charla abierta (tocándola, las otras), «+» para una nueva y «Detalles». Celular: «‹ Equipo» arriba con «Detalles» y
-         «⋯»; abajo, el nombre grande y la charla abierta con su menú. «Nueva charla» se ve una sola vez (el «+»; en el
+         «⋯», y al medio la cara con el nombre; abajo, la charla abierta con su menú y el rol. «Nueva charla» se ve una sola vez (el «+»; en el
          celular, en el menú de la charla). */
       var movil = !compu;
       var nuevaBtn = movil ? null : h('button.btn.chico.icono.nueva-charla-btn', { type: 'button', title: 'Nueva charla con ' + a.nombre + ' (esta queda guardada)',
