@@ -154,10 +154,11 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
           if (!esObjeto(d.voz)) throw new ErrorAPI(400, '«voz» tiene que ser un objeto.')
           voz = vozPedida(d.voz)
           for (const [k, v] of Object.entries(d.voz)) {
-            if (k !== 'transcripcion') throw new ErrorAPI(400, `«voz.${k}» no existe (transcripcion).`)
-            if (!esObjeto(v)) throw new ErrorAPI(400, '«voz.transcripcion» tiene que ser un objeto.')
-            for (const c of Object.keys(v)) if (!(c in (voz.transcripcion ?? {}))) throw new ErrorAPI(400, `«voz.transcripcion.${c}» no es válido.`)
-            if (voz.transcripcion?.motor === 'servidor' && !(voz.transcripcion.url || config.vozEfectiva.transcripcion.url)) throw new ErrorAPI(400, 'Con «servidor» hace falta la «url».')
+            if (k !== 'transcripcion' && k !== 'habla') throw new ErrorAPI(400, `«voz.${k}» no existe (transcripcion, habla).`)
+            if (!esObjeto(v)) throw new ErrorAPI(400, `«voz.${k}» tiene que ser un objeto.`)
+            const pedido: Record<string, unknown> = voz[k] ?? {}
+            for (const c of Object.keys(v)) if (!(c in pedido)) throw new ErrorAPI(400, `«voz.${k}.${c}» no es válido.`)
+            if (pedido.motor === 'servidor' && !(pedido.url || config.vozEfectiva[k].url)) throw new ErrorAPI(400, 'Con «servidor» hace falta la «url».')
           }
         }
         const modelos = hayModelos ? modelosPedidos(d.modelos) : undefined

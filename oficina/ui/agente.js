@@ -262,6 +262,7 @@
     if (m.archivos.length) cuerpo.archivos = m.archivos;
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
+      m.respuesta = r.reply || '';
       if (aca()) { (chats[id] = chats[id] || []).push({ r: 'a', t: r.reply || '(sin respuesta)', pasos: r.pasos }); anotarSiguientes(id, r); }
       if (r.cancelado) pausadas[id] = true;   // lo cortó la persona: lo que sigue en la cola espera su OK
       if (r.contexto && sesiones[id] === m.sesion) App.ChipContexto.fijar(id, r.contexto);
@@ -270,6 +271,7 @@
       // sin e.status es la red (p. ej. la app quedó en segundo plano): la oficina sigue respondiendo, se espera y se trae
       return (e.status ? Promise.reject(e) : esperarRespuesta(id, m.sesion, antes + 2).then(function (msgs) {
         if (sesiones[id] === m.sesion) chats[id] = msgs;
+        m.respuesta = msgs[msgs.length - 1].e ? '' : msgs[msgs.length - 1].t || '';
         if (msgs[msgs.length - 1].e) pausadas[id] = true;
       }, function (e2) { e2.message = e.message + ' (' + e2.message + ')'; throw e2; })).catch(function (e) {
         pausadas[id] = true;                    // falló: no mandarle más cosas encima sin que la persona lo vea
@@ -278,7 +280,7 @@
     }).then(function () { return cargarConsultas(id); }).then(function () {
       delete vivos[id]; delete cancelando[id]; delete corriendo[id];
       ocupado(id, false);
-      if (m.alResponder) { try { m.alResponder(); } catch (e) {} }
+      if (m.alResponder) { try { m.alResponder(m.respuesta || ''); } catch (e) {} }
       if (actual === id && pestana === 'chat') pintar();   // si no, el aviso llega por /api/actividad (banner y faro)
       if (aca()) ponerAlDia(id);   // si fuiste a otra charla y volviste, lo de memoria puede haber quedado a medias
       if (App.Nav) App.Nav.refrescar();                    // la lista de charlas: título, último mensaje y orden
@@ -983,7 +985,10 @@
     /* «+» en vez del clip: queda lugar para un submenú (foto, archivo, lo que venga) */
     App.add(App.vaciar(adj.boton), App.icono('mas'));
     [adj.boton, selector].forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
-    var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, parar, enviar);
+    /* con la secretaría: «Conversar» (conversacion.js), si hay micrófono y la voz hablada está lista (Ajustes › Voz) */
+    var conversar = esSecretaria && puedeGrabar && App.Conversacion ? App.Conversacion.boton(a, function () { return sesiones[a.id] || null; }) : null;
+    if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
@@ -2066,16 +2071,17 @@
 
   /* manda `texto` en una charla concreta (p. ej. la opción que elegiste de una pregunta, desde la Bandeja): la abre si hace
      falta y, si el agente está respondiendo, lo deja en la cola */
-  function enviarEn(id, sid, texto) {
+  /* `alResponder(texto)` (opcional): cuando contesta, con el texto de la respuesta ('' si falló) */
+  function enviarEn(id, sid, texto, alResponder) {
     var a = App.agente(id); if (!a) return;
-    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid };
+    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder };
     function ya() { if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); } else enviarMensaje(id, m); }
     if (actual === id && sesiones[id] === sid && App.modoDerecho() === 'agente') { pestana = 'chat'; ya(); return; }
     actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); App.marcarEstados();
     abrirSesion(a, sid, ya);
   }
 
-  /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid)` cuando contesta.
+  /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid, respuesta)` cuando contesta.
      Si el agente está respondiendo otra cosa, espera a que termine. */
   function hablarNueva(id, texto, alResponder) {
     var a = App.agente(id); if (!a) return null;
@@ -2087,7 +2093,7 @@
       guardarSesion(id);
       sesiones[id] = sid; soltarCola(id); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
       if (viendo) { sesionFija = sid; pestana = 'chat'; pintar(); }
-      enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function () { if (alResponder) alResponder(sid); } });
+      enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function (r) { if (alResponder) alResponder(sid, r); } });
     }
     intentar();
     return sid;

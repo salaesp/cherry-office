@@ -96,21 +96,36 @@ export const tiposMotor: TipoMotor[] = ['claude-code', 'opencode']
 export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
 
 /** La voz (clave `voz` de config.json, toda la app; Ajustes › Voz). Cada voz se elige POR SEPARADO, con su motor, su modelo y su
- *  clave: `local` (en esta compu), `openai` (api.openai.com) o `servidor` (uno propio con la API de OpenAI: whisper.cpp, LM Studio,
- *  Kokoro…). `secreto`: el nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo); vacío = sin clave.
- *  Hoy solo hay `transcripcion` (voz → texto); la voz hablada (texto → voz) va a vivir al lado, con la misma forma. */
+ *  clave, así una puede correr en la compu y la otra en OpenAI:
+ *  - `transcripcion` (voz → texto): `local` (Whisper en esta compu), `openai` (api.openai.com) o `servidor` (uno propio con la API de
+ *    OpenAI: whisper.cpp, LM Studio, faster-whisper-server…).
+ *  - `habla` (texto → voz, para el modo conversación): `apagada`, `openai` o `servidor` (Kokoro-FastAPI, LocalAI… con
+ *    `/v1/audio/speech`). `voz`: el nombre de la voz (alloy, coral… en OpenAI; la que tenga el servidor).
+ *  `secreto`: el nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo); vacío = sin clave. */
 export type MotorVoz = 'local' | 'openai' | 'servidor'
 export const motoresVoz: MotorVoz[] = ['local', 'openai', 'servidor']
+export type MotorHabla = 'apagada' | 'openai' | 'servidor'
+export const motoresHabla: MotorHabla[] = ['apagada', 'openai', 'servidor']
 export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: string; secreto: string }
-export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio }
-export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio> }
-export const vozPorDefecto: PreferenciasVoz = { transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' } }
-/** La API de OpenAI y el modelo de transcripción que se usa si la persona no elige otro. */
+export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; secreto: string }
+export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla }
+export type VozGuardada = { transcripcion?: Partial<PreferenciasVozServicio>; habla?: Partial<PreferenciasHabla> }
+export const vozPorDefecto: PreferenciasVoz = {
+  transcripcion: { motor: 'local', url: '', modelo: '', secreto: 'openai' },
+  habla: { motor: 'apagada', url: '', modelo: '', voz: '', secreto: 'openai' },
+}
+/** La API de OpenAI y los modelos que se usan si la persona no elige otros. */
 export const urlOpenAI = 'https://api.openai.com/v1'
 export const modeloTranscripcionOpenAI = 'whisper-1'
+export const modeloHablaOpenAI = 'gpt-4o-mini-tts'
+export const vozHablaOpenAI = 'alloy'
 /** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
 export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {
-  return v.transcripcion ? { ...base, transcripcion: { ...base.transcripcion, ...v.transcripcion } } : { ...base }
+  return {
+    ...base,
+    ...(v.transcripcion ? { transcripcion: { ...base.transcripcion, ...v.transcripcion } } : {}),
+    ...(v.habla ? { habla: { ...base.habla, ...v.habla } } : {}),
+  }
 }
 
 export class Config {
@@ -161,7 +176,7 @@ export class Config {
   /** Solo lo que la persona cambió; lo demás sale de `vozPorDefecto`. */
   voz: VozGuardada = {}
   get vozEfectiva(): PreferenciasVoz {
-    return { transcripcion: { ...vozPorDefecto.transcripcion, ...this.voz.transcripcion } }
+    return { transcripcion: { ...vozPorDefecto.transcripcion, ...this.voz.transcripcion }, habla: { ...vozPorDefecto.habla, ...this.voz.habla } }
   }
   get motorEfectivo(): PreferenciasMotor {
     return { ...motorPorDefecto, ...this.motor, modelos: { ...motorPorDefecto.modelos, ...this.motor.modelos }, claude: { ...motorPorDefecto.claude, ...this.motor.claude } }
@@ -345,18 +360,31 @@ export function motorPedido(o: Record<string, unknown>): MotorGuardado {
 /** Lo válido de un `voz` (de config.json o de `PUT /api/preferencias`); lo que no vale se ignora. */
 export function vozPedida(o: Record<string, unknown>): VozGuardada {
   const r: VozGuardada = {}
+  const txt = (v: unknown, max: number) => typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined
+  /** url, modelo y secreto: lo mismo para las dos voces ('' borra) */
+  const comunes = (x: Record<string, unknown>) => {
+    const c: { url?: string; modelo?: string; secreto?: string } = {}
+    const url = txt(x.url, 300)
+    if (url !== undefined && (url === '' || /^https?:\/\/[^\s]+$/.test(url))) c.url = url.replace(/\/+$/, '')
+    const modelo = txt(x.modelo, 120)
+    if (modelo !== undefined && (modelo === '' || /^[A-Za-z0-9._:/@-]+$/.test(modelo))) c.modelo = modelo
+    const secreto = txt(x.secreto, 40)
+    if (secreto !== undefined && (secreto === '' || /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto))) c.secreto = secreto
+    return c
+  }
   if (esObjeto(o.transcripcion)) {
     const x = o.transcripcion
-    const t: Partial<PreferenciasVozServicio> = {}
-    const txt = (v: unknown, max: number) => typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined
+    const t: Partial<PreferenciasVozServicio> = comunes(x)
     if (motoresVoz.includes(x.motor as MotorVoz)) t.motor = x.motor as MotorVoz
-    const url = txt(x.url, 300)
-    if (url !== undefined && (url === '' || /^https?:\/\/[^\s]+$/.test(url))) t.url = url.replace(/\/+$/, '')
-    const modelo = txt(x.modelo, 120)
-    if (modelo !== undefined && (modelo === '' || /^[A-Za-z0-9._:/@-]+$/.test(modelo))) t.modelo = modelo
-    const secreto = txt(x.secreto, 40)
-    if (secreto !== undefined && (secreto === '' || /^[a-z0-9][a-z0-9_-]{0,39}$/.test(secreto))) t.secreto = secreto
     if (Object.keys(t).length > 0) r.transcripcion = t
+  }
+  if (esObjeto(o.habla)) {
+    const x = o.habla
+    const t: Partial<PreferenciasHabla> = comunes(x)
+    if (motoresHabla.includes(x.motor as MotorHabla)) t.motor = x.motor as MotorHabla
+    const voz = txt(x.voz, 60)
+    if (voz !== undefined && (voz === '' || /^[A-Za-z0-9._+-]+$/.test(voz))) t.voz = voz
+    if (Object.keys(t).length > 0) r.habla = t
   }
   return r
 }
