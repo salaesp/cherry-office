@@ -523,7 +523,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body, #raiz { height: 100dvh; }
   /* el alto lo mide movil.js (--alto-app = innerHeight): en la app de Android, tras recargar (p. ej. al terminar
      «Actualizar»), Chrome puede dejar 100dvh más alto que lo que se ve y la barra de abajo quedaba fuera de la pantalla */
-  #raiz { position: fixed; top: 0; left: 0; right: 0; height: var(--alto-app, 100dvh); }
+  /* con el teclado abierto, --alto-app es lo que queda visible y --tope-app lo que el navegador corrió la página (Safari) */
+  #raiz { position: fixed; top: var(--tope-app, 0px); left: 0; right: 0; height: var(--alto-app, 100dvh); }
   /* iOS hace zoom al enfocar un campo con letra de menos de 16px */
   input.campo, select.campo, textarea.campo, .campo-hora, .cmdk-buscar { font-size: 16px; }
   .btn { height: 36px; }
