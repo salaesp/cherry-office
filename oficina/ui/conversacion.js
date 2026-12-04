@@ -360,38 +360,35 @@ App.Conversacion = (function () {
     }
 
     /* Lo que pidió la persona va a la charla con la secretaría (como nota de voz); para la persona es la misma que habla, así que
-       todo se le cuenta a la voz en primera persona. Mientras trabaja, la voz va contando avances: lo que escribe entre paso y paso
-       (lo que encuentra) apenas llega, y lo que está haciendo (las herramientas que usa) en resumen, cada AVISO_CADA ms como mucho;
-       si pasa SILENCIO_MAX sin nada nuevo, dice que sigue. Nunca encima de la persona ni de una respuesta que ya está sonando. */
-    var AVISO_CADA = 9000, SILENCIO_MAX = 20000;
+       todo se le cuenta a la voz en primera persona. Si tarda, la voz da UN aviso cortito cada tanto, no un relato: lo que escribió
+       y las herramientas que usó desde el último aviso se juntan y se resumen en pocas palabras, recién a PRIMER_AVISO del pedido y
+       después cada AVISO_CADA como mucho; si no hubo nada nuevo en SILENCIO_MAX, dice que sigue. Nunca encima de la persona ni de
+       una respuesta que ya está sonando. Lo que se resume no se descuenta de la respuesta final (no se leyó tal cual). */
+    var PRIMER_AVISO = 12000, AVISO_CADA = 25000, SILENCIO_MAX = 45000;
     function pasar(callId, pedido) {
       pendientes++; actualizar();
-      var dichos = [], visto = 0, haciendo = [], ultimo = Date.now();
+      var visto = 0, nuevo = [], inicio = Date.now(), ultimo = 0, avisos = 0;
       function libre() { return !hablaElla && !hablasVos && !respActiva; }
       var sondeo = setInterval(function () {
         if (!vivo) return;
         var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
         if (pasos.length < visto) visto = 0;
         for (; visto < pasos.length; visto++) {
-          var p = pasos[visto];
-          if (p && p.t === 'texto' && p.c && p.c.trim()) {
-            dichos.push(p.c); haciendo = []; ultimo = Date.now();
-            sistema('Avance de lo que estás haciendo vos (no otra persona): «' + p.c + '». Contalo en primera persona, en una frase corta y con tus palabras, sin agregar nada. Todavía no terminaste.');
-            pedirRespuesta();
-          } else if (p && p.t === 'herramienta') {
-            var d = App.ChatRico.pasoEnCurso ? App.ChatRico.pasoEnCurso(p) : '';
-            if (d && haciendo.indexOf(d) < 0) haciendo.push(d);
-          }
+          var p = pasos[visto], d = '';
+          if (p && p.t === 'texto' && p.c && p.c.trim()) d = 'escribiste: «' + p.c.trim().slice(0, 300) + '»';
+          else if (p && p.t === 'herramienta' && App.ChatRico.pasoEnCurso) d = App.ChatRico.pasoEnCurso(p);
+          if (d && nuevo.indexOf(d) < 0) nuevo.push(d);
         }
         var ahora = Date.now();
-        if (!libre()) return;
-        if (haciendo.length && ahora - ultimo >= AVISO_CADA) {
-          sistema('Lo que estuviste haciendo desde el último aviso (vos misma): ' + haciendo.slice(-4).join('; ') + '. Resumilo en primera persona en una frase muy corta y natural, sin nombres técnicos ni rutas largas (por ejemplo «Estoy revisando tus mails…»). No digas resultados que no tengas. Todavía no terminaste.');
-          haciendo = []; ultimo = ahora;
+        if (!libre() || ahora - inicio < PRIMER_AVISO) return;
+        var desde = ultimo || inicio;
+        if (nuevo.length && (!ultimo || ahora - ultimo >= AVISO_CADA)) {
+          sistema('Seguís trabajando. Lo que hiciste desde el último aviso (vos misma): ' + nuevo.slice(-5).join('; ') + '. Contalo en UNA frase de no más de 8 palabras, en primera persona, solo lo más importante (por ejemplo «Estoy revisando tus mails.»). Sin muletillas como «dale», sin detalles, sin repetir lo que ya dijiste y sin dar resultados que no tengas.');
+          nuevo = []; ultimo = ahora; avisos++;
           pedirRespuesta();
-        } else if (ahora - ultimo >= SILENCIO_MAX) {
-          sistema('Seguís trabajando en lo que pidió la persona y todavía no hay nada nuevo para contar. Decí algo muy corto en primera persona para que sepa que seguís, como «Sigo con eso, ya casi».');
-          ultimo = ahora;
+        } else if (ahora - desde >= SILENCIO_MAX && avisos < 3) {
+          sistema('Seguís trabajando y no hay nada nuevo. Decí solo «Sigo con eso.» o algo igual de corto, sin muletillas.');
+          ultimo = ahora; avisos++;
           pedirRespuesta();
         }
       }, 700);
@@ -400,9 +397,8 @@ App.Conversacion = (function () {
         clearInterval(sondeo);
         pendientes = Math.max(0, pendientes - 1);
         if (!vivo) return;
-        var resto = restante(resp, dichos).trim();
         var salida = !resp ? { error: 'No pudiste terminar esto. Decile a la persona, en primera persona, que lo mire en la charla.' }
-          : { lo_que_hiciste: resto || '(Ya contaste todo.)', ya_contado: dichos.length ? dichos.join(' ') : undefined };
+          : { lo_que_hiciste: resp.trim() || '(Listo, sin nada para contar.)' };
         enviar({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: callId, output: JSON.stringify(salida) } });
         pedirRespuesta();
         actualizar();
