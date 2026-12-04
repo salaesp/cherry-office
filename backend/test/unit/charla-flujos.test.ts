@@ -99,9 +99,9 @@ describe('arrancar un flujo desde la charla', () => {
     const c = motor.store.corrida(carpeta, t.corrida)!
     expect(c.contexto).toContain(contexto)
     expect(c.contexto).toContain('- repositorio: salaesp/wheres-julio')
-    // aviso guardado (con notificación) y en «Te esperan»
+    // aviso guardado (con notificación): es lo que va en «Te esperan»; la tarjeta no, para que no aparezca dos veces
     expect(b.servicios.avisos.pendientes(carpeta).some((a) => a.tipo === 'flujo' && a.texto.includes('espera tu aprobación'))).toBe(true)
-    expect((await llamar(b, 'GET', '/api/charlas/pendientes')).obj.tarjetas.map((x: any) => x.id)).toContain(t.id)
+    expect((await llamar(b, 'GET', '/api/charlas/pendientes')).obj.tarjetas.map((x: any) => x.id)).not.toContain(t.id)
     // aprobar desde la tarjeta: la entrega queda revisada y el flujo pasa al paso de la persona
     expect((await decidir(t.id, 'aprobar')).status).toBe(200)
     expect(b.servicios.entregas.una(carpeta, t.entrega)?.estado).toBe('revisada')

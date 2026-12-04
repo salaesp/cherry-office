@@ -239,25 +239,65 @@ App.Flujos = (function () {
 
   /* la corrida: cabecera (flujo · cuándo + su estado; «Cancelar la corrida» en el «⋯»), el contexto y los pasos, cada uno
      una fila con su estado y, debajo, lo que hay que hacer en el paso actual. Al pie, «Volver a un paso…» */
+  /* Abierta: lo de ahora arriba (lo que te toca, la aprobación, el agente trabajando o lo trabado), después «Ya hecho» y
+     «Después». Cerrada: todos los pasos. La cabecera dice quién la arrancó (desde una charla) o de qué flujo es; la charla
+     que la arrancó, el contexto, «Volver a un paso…» y cancelar van en el «⋯». */
   function pintarDetalle(r) {
-    var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho;
+    var c = r.corrida, pasos = r.pasos || [], der = App.dom.derecho, arr = r.arranco;
     var abiertaC = !estaCerrada(c);
     var cuerpo = h('div.cuerpo-panel.flu-detalle');
-    /* su proyecto, si está en uno (se trae aparte y se cachea: App.Proyectos.de); si no, «Sumar a un proyecto…» en el ⋯ */
-    var proy = App.Proyectos && App.Proyectos.de ? App.Proyectos.de('corrida', String(c.id)) : '';
     var mas = [];
-    if (!proy && App.Proyectos && App.Proyectos.sumarCorrida) mas.push({ texto: 'Sumar a un proyecto…', icono: 'carpeta', accion: function () { App.Proyectos.sumarCorrida(c, function () { App.Proyectos.de('corrida', String(c.id)); cargarDetalle(c.id, true); }); } });
-    if (abiertaC) mas.push({ texto: 'Cancelar la corrida…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } });
-    if (!mas.length) mas = null;
-    var cab = App.cabPanel({ icono: 'flujo', titulo: c.nombre, sub: (c.flujoNombre || c.flujo) + (proy ? ' · «' + proy + '»' : '') + ' · ' + (c.disparo ? textoDisparo(c.disparo) + ' ' : '') + App.hace(c.creada), estado: insigniaCorrida(c.estado),
-      volver: volverTrabajo(), mas: mas });
-    var pie = abiertaC && pasos.length ? h('div.der-pie', App.acciones([h('button.btn', { onclick: function () { volverAPaso(c, pasos); } }, 'Volver a un paso…')], null)) : null;
-    App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo), pie);
-    if (c.contexto) {
-      var sp = App.Adjuntos.separar(c.contexto);
-      App.add(cuerpo, App.seccion('Contexto', h('div.caja.flu-contexto', sp.texto ? h('div', sp.texto) : null, sp.rutas.length ? App.Adjuntos.chips(sp.rutas) : null)));
+    if (arr && arr.sid && App.agente(arr.agente)) mas.push({ texto: 'Ver la charla con ' + (arr.nombre || nombreQuien(arr.agente)), icono: 'reunion', accion: function () { App.Agente.abrirSesion(arr.agente, arr.sid); } });
+    if (c.contexto) mas.push({ texto: 'Ver el contexto', icono: 'abrir', accion: function () { verContexto(c); } });
+    /* su proyecto, si está en uno (se trae aparte y se cachea: App.Proyectos.de); si no, se puede sumar a uno */
+    var proy = App.Proyectos && App.Proyectos.vinculado ? App.Proyectos.vinculado('corrida', String(c.id)) : null;
+    if (proy) mas.push({ texto: 'Ver el proyecto «' + proy.titulo + '»', icono: 'bandera', accion: function () { App.Nav.ir('#/proyectos/' + encodeURIComponent(proy.slug)); } });
+    else if (App.Proyectos && App.Proyectos.sumarCorrida) mas.push({ texto: 'Sumar a un proyecto…', icono: 'bandera', accion: function () { App.Proyectos.sumarCorrida(c, function () { cargarDetalle(c.id, true); }); } });
+    if (abiertaC && pasos.length) mas.push({ texto: 'Volver a un paso…', icono: 'atras', accion: function () { volverAPaso(c, pasos); } });
+    if (abiertaC) { if (mas.length) mas.push('-'); mas.push({ texto: 'Cancelar el flujo…', icono: 'cerrar', peligro: true, accion: function () { cancelar(c); } }); }
+    var sub = arr ? 'Lo arrancó ' + (arr.nombre || nombreQuien(arr.agente)) + ' · ' + App.hace(c.creada)
+      : (c.flujoNombre || c.flujo) + ' · ' + (c.disparo ? textoDisparo(c.disparo) + ' ' : '') + App.hace(c.creada);
+    var cab = App.cabPanel({ icono: (arr && App.agente(arr.agente)) || 'flujo', titulo: c.nombre, sub: sub,
+      estado: insigniaCorrida(c.estado), volver: volverTrabajo(), mas: mas.length ? mas : null });
+    App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo));
+    if (!pasos.length) return;
+    App.add(cuerpo, barraCorrida(c, pasos));
+    if (!abiertaC) {
+      App.add(cuerpo, App.seccion('Pasos', h('div.caja.flu-pasos', pasos.map(function (p, i) { return pasoItem(c, p, i, pasos); }))));
+      return;
     }
-    App.add(cuerpo, App.seccion('Pasos', h('div.caja.flu-pasos', pasos.map(function (p, i) { return pasoItem(c, p, i, pasos); }))));
+    var actual = pasos[c.paso], hechos = [], despues = [];
+    pasos.forEach(function (p, i) {
+      if (i === c.paso) return;
+      if (i < c.paso) { if (ultimoIntento(p)) hechos.push(pasoItem(c, p, i, pasos, { hecho: true })); }
+      else if (!noTomado(pasos, i)) despues.push(pasoDespues(p, i));
+    });
+    var est = actual ? (ultimoIntento(actual) || {}).estado : '';
+    var titAhora = c.estado === 'esperando_persona' ? 'Te toca' : c.estado === 'esperando_aprobacion' ? 'Para aprobar' : c.estado === 'trabada' || est === 'error' ? 'Se trabó' : 'Ahora';
+    if (actual) App.add(cuerpo, App.seccion(titAhora, h('div.caja.flu-pasos.flu-ahora' + (titAhora === 'Te toca' || titAhora === 'Para aprobar' ? '.te-espera' : ''), pasoItem(c, actual, c.paso, pasos))));
+    if (hechos.length) App.add(cuerpo, App.seccion('Ya hecho', h('div.caja.flu-pasos', hechos)));
+    if (despues.length) App.add(cuerpo, App.seccion('Después', h('div.caja.flu-pasos', despues)));
+  }
+  /* «Paso 2 de 3» con una barrita por paso (hechos en verde, el actual en el color de su estado) */
+  function barraCorrida(c, pasos) {
+    var n = pasos.length, cerrada = estaCerrada(c), clase = c.estado === 'esperando_persona' || c.estado === 'esperando_aprobacion' ? 'espera' : c.estado === 'trabada' ? 'falla' : 'trab';
+    var marcas = pasos.map(function (p, i) {
+      var u = ultimoIntento(p), hecho = u && (u.estado === 'listo' || u.estado === 'saltado');
+      return h('i' + (cerrada ? (hecho ? '.ok' : '') : i < c.paso ? (noTomado(pasos, i) ? '' : '.ok') : i === c.paso ? '.' + clase : ''));
+    });
+    var txt = cerrada ? (c.estado === 'terminada' ? 'Terminó' : c.estado === 'cortada' ? 'Se cortó en el paso ' + (c.paso + 1) : 'Cancelado en el paso ' + (c.paso + 1)) : 'Paso ' + (c.paso + 1) + ' de ' + n;
+    return h('div.flu-progreso', h('div.fila-pasos', marcas), h('div.flu-progreso-txt', txt));
+  }
+  /* un paso que todavía no llegó: número, nombre y quién */
+  function pasoDespues(p, i) {
+    var def = p.def || {}, cond = def.tipo === 'condicion';
+    return App.fila({ marca: cond ? h('span.ico.flu-rombo', '◇') : marca(def.quien, 48), titulo: (i + 1) + '. ' + (def.nombre || (cond ? 'Condición' : 'Paso')),
+      sub: cond ? 'Se decide' : nombreQuien(def.quien) || 'Sin asignar', clase: 'paso-fila.flu-despues' });
+  }
+  function verContexto(c) {
+    var sp = App.Adjuntos.separar(c.contexto || '');
+    var hj = App.hoja({ titulo: 'Contexto', sinPie: true });
+    App.add(hj.cuerpo, h('div.caja.flu-contexto', sp.texto ? h('div', sp.texto) : null, sp.rutas.length ? App.Adjuntos.chips(sp.rutas) : null));
   }
 
   /* un paso: la fila (quién · cuándo y su estado; la conversación, la entrega y los datos del paso en su «⋯») y, debajo,
@@ -307,7 +347,9 @@ App.Flujos = (function () {
     return h('div.paso-bloque' + (actual ? '.actual' : ''), filaP, det.childNodes.length ? det : null);
   }
 
-  function pasoItem(c, p, i, pasos) {
+  /* op.hecho: en «Ya hecho»: sin la insignia «Listo» y con el principio de la entrega debajo */
+  function pasoItem(c, p, i, pasos, op) {
+    op = op || {};
     if ((p.def || {}).tipo === 'condicion') return pasoCondicion(c, p, i);
     var def = p.def || {}, ult = ultimoIntento(p), cerrada = estaCerrada(c);
     var est = ult ? ult.estado : '', actual = i === c.paso && !cerrada;
@@ -323,16 +365,17 @@ App.Flujos = (function () {
       if (it.sid && it.agente) mas.push({ texto: 'Ver la conversación' + n, icono: 'reunion', nota: detalle, accion: function () { App.Agente.abrirSesion(it.agente, it.sid); } });
       if (it.entrega) mas.push({ texto: 'Ver la entrega' + n, icono: 'abrir', nota: detalle, accion: function () { App.Entregables.abrir(it.entrega.id); } });
     });
-    /* tocar el paso abre lo que hizo su agente: la conversación del último intento (o su entrega, si no hay conversación);
-       los intentos anteriores siguen en el «⋯» */
+    /* tocar el paso abre lo que hizo su agente: la entrega del último intento (o su conversación, si todavía no entregó);
+       los intentos anteriores y la conversación siguen en el «⋯» */
     var conSid = ints.filter(function (it) { return it.sid && it.agente && App.agente(it.agente); }), ultC = conSid[conSid.length - 1];
-    var alTocar = ultC ? function () { App.Agente.abrirSesion(ultC.agente, ultC.sid); }
-      : ult && ult.entrega ? function () { App.Entregables.abrir(ult.entrega.id); } : null;
+    var alTocar = ult && ult.entrega ? function () { App.Entregables.abrir(ult.entrega.id); }
+      : ultC ? function () { App.Agente.abrirSesion(ultC.agente, ultC.sid); } : null;
     var fuera = !ult && pasos && noTomado(pasos, i);
     var filaP = App.fila({ marca: marca(quien, 48), titulo: (i + 1) + '. ' + (def.nombre || 'Paso'), sub: fuera ? 'Rama no tomada' : (sin ? 'Sin asignar' : nom) + (cuando ? ' · ' + cuando : ''),
-      estado: est ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin && !fuera ? '.sin' : '') + (fuera ? '.flu-no-tomada' : ''),
-      alTocar: alTocar, title: ultC ? 'Ver la conversación de ' + (nombreQuien(ultC.agente) || 'su agente') : null });
+      estado: est && !(op.hecho && est === 'listo') && !(actual && (est === 'esperando_persona' || est === 'esperando_aprobacion')) ? App.estado(ESTADO_PASO[est] || est) : null, mas: mas.length || nota ? mas : null, notaMas: nota || null, clase: 'paso-fila' + (sin && !fuera ? '.sin' : '') + (fuera ? '.flu-no-tomada' : ''),
+      alTocar: alTocar, title: ult && ult.entrega ? 'Ver la entrega' : ultC ? 'Ver la conversación de ' + (nombreQuien(ultC.agente) || 'su agente') : null });
     var det = h('div.paso-det');
+    if (op.hecho && ult && ult.entrega && ult.entrega.resumen) det.appendChild(h('div.paso-extracto', '«' + ult.entrega.resumen + '»'));
     ints.forEach(function (it) {
       if (it.estado === 'corriendo') {
         var vivo = h('div.paso-vivo', { 'data-agente': it.agente || def.quien });
@@ -407,7 +450,8 @@ App.Flujos = (function () {
       }).catch(function (e) { adj.error.textContent = e.message; ok.disabled = false; });
     }
     var bloque = h('div.te-toca',
-      App.avisoCaja('aviso', def.entrega ? 'Te toca a vos. Entregá: ' + def.entrega + '.' : 'Te toca a vos. Cuando termines, marcalo como hecho.', { icono: 'personas' }),
+      /* el título de la sección ya dice «Te toca»: acá solo qué entregar */
+      h('div.ayuda', def.entrega ? 'Entregá: ' + def.entrega + '.' : 'Cuando termines, marcalo como hecho.'),
       nota, adj.lista, adj.error, App.acciones([adj.boton, adj.input], ok));
     adj.zona(bloque, nota);
     return bloque;
@@ -1006,7 +1050,7 @@ App.Flujos = (function () {
           sel.innerHTML = '';
           var lista = (chatsWA || []).slice();
           if (e.chat && !lista.some(function (c) { return c.jid === e.chat; })) lista.unshift({ jid: e.chat, nombre: (ed.eventoInfo && ed.eventoInfo.chatNombre) || e.chat });
-          sel.appendChild(h('option', { value: '' }, lista.length ? 'Elegí un chat' : 'No hay chats elegidos en Ajustes › WhatsApp'));
+          sel.appendChild(h('option', { value: '' }, lista.length ? 'Elegí un chat' : 'No hay chats elegidos en Ajustes › Conectores › WhatsApp'));
           lista.forEach(function (c) { sel.appendChild(h('option', { value: c.jid, selected: c.jid === e.chat }, c.nombre || c.jid)); });
         };
         if (chatsWA) llenar();

@@ -269,6 +269,11 @@ App.Proyectos = (function () {
     var xs = (etiquetas[tipo] && etiquetas[tipo].mapa[ref]) || [];
     return xs.length ? xs[0].titulo : '';
   }
+  /* lo mismo, con el slug para poder abrirlo: {slug, titulo} | null */
+  function vinculado(tipo, ref) {
+    if (!de(tipo, ref)) return null;
+    return etiquetas[tipo].mapa[ref][0];
+  }
 
   function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
@@ -515,7 +520,7 @@ App.Proyectos = (function () {
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, verAsuntos: function () { vista = 'asuntos'; if (!enLista()) App.Nav.ir('#/proyectos'); else if (datos) cargar(false); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, elegirDestino: elegirDestino, de: de,
+    abrir: abrir, verAsuntos: function () { vista = 'asuntos'; if (!enLista()) App.Nav.ir('#/proyectos'); else if (datos) cargar(false); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/proyectos/' + encodeURIComponent(abierto) : '#/proyectos'; },
     lista: function () { return datos ? datos.proyectos || [] : null; },

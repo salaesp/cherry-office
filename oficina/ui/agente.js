@@ -1,6 +1,6 @@
 /* Panel del agente: su charla y, en la compu, una columna al costado («lado»): sus detalles (charlas, tareas, archivos y
-   notas, con «Ver todas») o, desde el lápiz, su ficha (perfil y apariencia, permisos). En el celular esa misma columna se
-   abre a pantalla completa encima de la charla con el botón «Detalles»; la ficha con pestañas sale tocando la cara. */
+   notas, con «Ver todas») o, desde la cara con el lápiz arriba de Detalles, su ficha (perfil y apariencia, permisos). En el
+   celular esa misma columna se abre a pantalla completa encima de la charla con el botón «Detalles» o tocando la cara. */
 (function () {
   'use strict';
   var h = App.h, api = App.api;
@@ -262,6 +262,7 @@
     if (m.archivos.length) cuerpo.archivos = m.archivos;
     api.post('/api/chat', cuerpo).then(function (r) {
       if (App.Actividad) App.Actividad.ya();
+      m.respuesta = r.reply || '';
       if (aca()) { (chats[id] = chats[id] || []).push({ r: 'a', t: r.reply || '(sin respuesta)', pasos: r.pasos }); anotarSiguientes(id, r); }
       if (r.cancelado) pausadas[id] = true;   // lo cortó la persona: lo que sigue en la cola espera su OK
       if (r.contexto && sesiones[id] === m.sesion) App.ChipContexto.fijar(id, r.contexto);
@@ -270,6 +271,7 @@
       // sin e.status es la red (p. ej. la app quedó en segundo plano): la oficina sigue respondiendo, se espera y se trae
       return (e.status ? Promise.reject(e) : esperarRespuesta(id, m.sesion, antes + 2).then(function (msgs) {
         if (sesiones[id] === m.sesion) chats[id] = msgs;
+        m.respuesta = msgs[msgs.length - 1].e ? '' : msgs[msgs.length - 1].t || '';
         if (msgs[msgs.length - 1].e) pausadas[id] = true;
       }, function (e2) { e2.message = e.message + ' (' + e2.message + ')'; throw e2; })).catch(function (e) {
         pausadas[id] = true;                    // falló: no mandarle más cosas encima sin que la persona lo vea
@@ -278,7 +280,7 @@
     }).then(function () { return cargarConsultas(id); }).then(function () {
       delete vivos[id]; delete cancelando[id]; delete corriendo[id];
       ocupado(id, false);
-      if (m.alResponder) { try { m.alResponder(); } catch (e) {} }
+      if (m.alResponder) { try { m.alResponder(m.respuesta || ''); } catch (e) {} }
       if (actual === id && pestana === 'chat') pintar();   // si no, el aviso llega por /api/actividad (banner y faro)
       if (aca()) ponerAlDia(id);   // si fuiste a otra charla y volviste, lo de memoria puede haber quedado a medias
       if (App.Nav) App.Nav.refrescar();                    // la lista de charlas: título, último mensaje y orden
@@ -620,7 +622,7 @@
   }
 
   /* Dos caras: la charla (limpia, sin pestañas; en Charlas) y la ficha del agente (en Equipo, con su ruta por pestaña).
-     Desde la charla se llega a la ficha de una sola forma: tocando la cara, como en una app de mensajes. */
+     Desde la charla se llega a la ficha de una sola forma: la cara con el lápiz (o «Editar perfil») arriba de Detalles. */
   var FICHA = FICHA_LADO.concat([['notas', 'Memoria'], ['tareas', 'Tareas'], ['archivos', 'Archivos']]);
   /* cambia de cara o de pestaña: primero la sección y la ruta (Charlas o Equipo), después el panel */
   function irPestana(p) {
@@ -692,7 +694,6 @@
     if (esCompu() && !conColumna()) quitarColumnas(); else { if (esCompu()) der.classList.add('con-relacionado'); ponerColumnas(a); }
     var db = der.querySelector('.detalles-btn'); if (db) db.setAttribute('aria-pressed', String(conColumna()));
     if (App.Nav && App.Nav.acomodar) App.Nav.acomodar();   // cambió el ancho: ¿sigue flotando? y la cámara recentra
-    var lp = der.querySelector('.agente-lapiz-btn'); if (lp) lp.setAttribute('aria-pressed', String(esFicha(lado)));
   }
   /* compu, sin columna: la charla usa todo el ancho */
   function quitarColumnas() {
@@ -708,6 +709,13 @@
     if (!esCompu()) { verLado('detalles'); return; }
     var ver = !conColumna();
     guardarDetalles(ver);
+    lado = 'detalles'; ladoFiltro = ''; visor = null;
+    pintarSoloLado();
+  }
+  /* la cara de la cabecera: abre los detalles (si ya están a la vista, no los cierra) */
+  function abrirDetalles() {
+    if (!esCompu()) { verLado('detalles'); return; }
+    guardarDetalles(true);
     lado = 'detalles'; ladoFiltro = ''; visor = null;
     pintarSoloLado();
   }
@@ -755,13 +763,26 @@
   function volverDetalles() {
     if (!esCompu() && history.state && history.state.lado && history.state.n > 1) history.back(); else verLado('detalles');
   }
+  /* arriba de Detalles, quién es: la cara con el lápiz, el nombre y su rol al lado, y debajo «Editar perfil» (como el
+     perfil de Slack). La cara y el botón hacen lo mismo: abren su ficha (perfil, apariencia y permisos) */
+  function perfilDetalles(a) {
+    var titulo = 'Editar perfil, apariencia y permisos de ' + a.nombre;
+    var editar = function () { verLado('perfil'); };
+    return h('div.det-perfil',
+      h('div.det-perfil-fila',
+        h('button.agente-foto-btn.det-perfil-foto', { type: 'button', title: titulo, 'aria-label': titulo, onclick: editar },
+          App.retratoImg(a, 'retrato', 128), h('span.agente-foto-lapiz', App.icono('lapiz'))),
+        h('div.det-perfil-txt', h('div.det-perfil-nom', a.nombre), h('div.det-perfil-rol', subAgente(a)))),
+      h('button.btn.det-perfil-editar', { type: 'button', title: titulo, onclick: editar }, App.icono('lapiz'), 'Editar perfil'));
+  }
   function columnaLado(a) {
     var caja = h('aside.relacionado');
     if (lado === 'detalles') {
+      var cuerpoDet = App.Nav.relacionado(a.id);
+      cuerpoDet.insertBefore(perfilDetalles(a), cuerpoDet.firstChild);
       App.add(caja, cabLado({ titulo: 'Detalles',
-        volver: esCompu() ? null : { texto: 'Charla', accion: function () { cerrarLadoMovil(); }, titulo: 'Volver a la charla' },
-        mas: esCompu() ? null : [{ texto: 'Perfil, apariencia y permisos', icono: 'lapiz', accion: function () { verLado('perfil'); } }] }),
-        App.Nav.relacionado(a.id));
+        volver: esCompu() ? null : { texto: 'Charla', accion: function () { cerrarLadoMovil(); }, titulo: 'Volver a la charla' } }),
+        cuerpoDet);
       return caja;
     }
     var volver = esCompu() && !detallesAbiertos() ? { texto: 'Charla', accion: volverDetalles, titulo: 'Cerrar y volver a la charla' }
@@ -865,15 +886,10 @@
     der.removeAttribute('data-charla-compu');
     if (pestana === 'chat') {
       var compu = esCompu();
-      /* la foto: en la compu abre su ficha al costado (el lapicito aparece encima); en el celular, sus detalles encima de la
-         charla, como en una app de mensajes */
-      var foto = compu
-        ? h('button.agente-foto-btn.agente-lapiz-btn', { type: 'button', title: 'Editar perfil, apariencia y permisos de ' + a.nombre,
-            'aria-label': 'Editar perfil, apariencia y permisos de ' + a.nombre, 'aria-pressed': String(esFicha(lado)),
-            onclick: function () { verLado(esFicha(lado) ? 'detalles' : 'perfil'); } },
-          App.retratoImg(a, 'retrato', 120), h('span.agente-foto-lapiz', App.icono('lapiz')))
-        : h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
-            'aria-label': 'Detalles de ' + a.nombre, onclick: function () { verLado('detalles'); } }, App.retratoImg(a, 'retrato', 120));
+      /* la foto: abre sus detalles (en la compu, la columna al costado; en el celular, encima de la charla, como en una app
+         de mensajes). Editarlo se hace desde arriba de Detalles: la cara con el lápiz y «Editar perfil», como en Slack */
+      var foto = h('button.agente-foto-btn', { type: 'button', title: 'Detalles de ' + a.nombre + ': charlas, tareas, archivos, notas, perfil y permisos',
+        'aria-label': 'Detalles de ' + a.nombre, onclick: function () { abrirDetalles(); } }, App.retratoImg(a, 'retrato', 120));
       /* Una sola cabecera (bocetos/charla-agente-descargada.html, A). Compu: la cara, el nombre y su rol; a la derecha la
          charla abierta (tocándola, las otras), «+» para una nueva y «Detalles». Celular: «‹ Equipo» arriba con «Detalles» y
          «⋯», y al medio la cara con el nombre; abajo, la charla abierta con su menú y el rol. «Nueva charla» se ve una sola vez (el «+»; en el
@@ -983,7 +999,10 @@
     /* «+» en vez del clip: queda lugar para un submenú (foto, archivo, lo que venga) */
     App.add(App.vaciar(adj.boton), App.icono('mas'));
     [adj.boton, selector].forEach(function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); });
-    var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, parar, enviar);
+    /* con la secretaría: «Conversar» (conversacion.js), si hay micrófono y la voz hablada está lista (Ajustes › Voz) */
+    var conversar = esSecretaria && puedeGrabar && App.Conversacion ? App.Conversacion.boton(a, function () { return sesiones[a.id] || null; }) : null;
+    if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
@@ -1145,6 +1164,7 @@
     }
 
     repintarChat = { id: a.id, fn: function () { if (lista.isConnected) render(); } };
+    if (App.Nav && App.Nav.precargarCharlas) App.Nav.precargarCharlas(a.id);   // sus otras charlas, por detrás
     if (chats[a.id]) { render(); ponerAlDia(a.id); }   // se ve lo que había y, si cambió algo mientras tanto, se repinta
     else {
       lista.appendChild(App.cargando('Trayendo la charla…'));
@@ -1217,8 +1237,8 @@
   }
 
 
-  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a, leer WhatsApp, leer Instagram). Cada uno conserva los demás permisos
-     y se guarda al tocarlo, con «Deshacer». */
+  /* «En la oficina»: permisos que se prenden y apagan (coordinador/a). Cada uno conserva los demás permisos y se guarda al
+     tocarlo, con «Deshacer». Leer WhatsApp e Instagram están en «Conectores de la oficina» (pintarPermisos). */
   function seccionOficina(a) {
     var id = a.id;
     function fila(permiso, titulo, sub, siTxt, noTxt) {
@@ -1233,24 +1253,19 @@
     }
     /* una caja agrupada, como Ajustes: cada permiso con su ayuda y el interruptor a la derecha */
     return App.seccion('En la oficina', App.grupoForm([
-      fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.'),
-      filaWhatsAppSecretaria(a) || fila('whatsapp', 'Leer WhatsApp', 'Los chats elegidos en Ajustes › WhatsApp', a.nombre + ' puede leer WhatsApp.', a.nombre + ' ya no lee WhatsApp.'),
-      fila('instagram', 'Leer Instagram', 'Cuentas públicas y sus reels, por Apify (Ajustes › Instagram)', a.nombre + ' puede leer Instagram.', a.nombre + ' ya no lee Instagram.')]));
+      fila('coordinador', 'Coordinador/a', 'Ve el trabajo de todos y reparte encargos', a.nombre + ' coordina la oficina.', a.nombre + ' ya no coordina.')]));
   }
 
-  /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un interruptor apagado (que
-     parece «no puede»), se muestra prendido y fijo, cuántos chats lee y desde dónde se eligen. Si además tiene el permiso
-     (de antes), queda el interruptor normal para poder sacárselo. */
-  function filaWhatsAppSecretaria(a) {
+  /* Quien atiende la secretaría ya lee los chats de su fuente WhatsApp sin el permiso: en vez de un «No» (que parece «no
+     puede»), la fila dice que lee por la secretaría, cuántos chats y desde dónde se eligen. Si además tiene el permiso (de
+     antes), queda el control normal para poder sacárselo. Devuelve la bajada, o null. */
+  function whatsAppPorSecretaria(a) {
     var sec = (App.E.oficina || {}).secretaria;
     if (!sec || sec.agente !== a.id || ((App.agente(a.id) || a).permisos || []).indexOf('whatsapp') >= 0) return null;
     var f = (sec.fuentes || []).filter(function (x) { return x && x.id === 'whatsapp'; })[0];
     if (!f) return null;
     var n = (f.chats || []).length;
-    var cuantos = f.todos ? 'todos los chats que se leen' : n === 0 ? 'ningún chat todavía' : n === 1 ? '1 chat' : n + ' chats';
-    var fijo = App.interruptor(true, null, 'Lee WhatsApp por la secretaría', true);
-    fijo.title = 'Lo da la secretaría: se cambia en Ajustes › Secretaría';
-    return ['Leer WhatsApp', [h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats'), fijo], { ayuda: 'Por la secretaría · ' + cuantos }];
+    return 'Lee por la secretaría · ' + (f.todos ? 'todos los chats que se leen' : n === 0 ? 'ningún chat todavía' : n === 1 ? '1 chat' : n + ' chats');
   }
 
   function despedir(a) {
@@ -1265,8 +1280,9 @@
   }
 
   /* ---------------- permisos (docs/plan-creador-flujos.md §12, docs/plan-ui-presentacion.md §3 y §4) ----------------
-     Lo que puede hacer, agrupado por cuánto te consulta: «En la oficina» (coordinador/a, leer WhatsApp), «Sin preguntarte»
-     (dónde escribe, qué comandos corre, qué hace solo), «Te consulta antes» y los conectores. Lo que sabe hacer (skills y
+     Lo que puede hacer, agrupado por cuánto te consulta: «En la oficina» (coordinador/a), «Sin preguntarte» (dónde
+     escribe, qué comandos corre, qué hace solo), «Te consulta antes» y los conectores, por origen: los de la oficina
+     (WhatsApp, Instagram) y los de tu cuenta de Claude. Lo que sabe hacer (skills y
      MCP) está en «Habilidades». Todo se guarda al cambiarlo (PATCH + «Guardado · Deshacer»). Las reglas crudas
      («Bash(git pull:*)») solo van en el title. */
   var sondeoPermisos = null;
@@ -1335,7 +1351,33 @@
         hay ? grupoPerm('Otros que guardaste con «Siempre»', chipsDeReglas(['conector', 'otro'], '')) : null);
     }
 
-    /* conectores: «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar */
+    /* conectores de la oficina (WhatsApp, Instagram): por ahora solo leen; cada uno es un permiso del agente
+       (`permisos`), con No · Leer como los de Claude */
+    function cambiarPermiso(permiso, si, texto) {
+      var antes = copia(ag().permisos || []);
+      guardar(function () { return { permisos: (ag().permisos || []).filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : []) }; },
+        texto, { permisos: antes });
+    }
+    function seccionPropios() {
+      var tiene = function (p) { return (ag().permisos || []).indexOf(p) >= 0; };
+      var nombre = ag().nombre;
+      function filaPropio(permiso, titulo, icono, sub, extra) {
+        var ctl = extra || App.elegir({ forma: 'segmento', etiqueta: titulo, opciones: [{ valor: 'no', titulo: 'No' }, { valor: 'leer', titulo: 'Leer' }],
+          valor: tiene(permiso) ? 'leer' : 'no', alCambiar: function (v) {
+            cambiarPermiso(permiso, v === 'leer', v === 'leer' ? nombre + ' puede leer ' + titulo + '.' : nombre + ' ya no lee ' + titulo + '.');
+          } });
+        return App.fila({ marca: icono, titulo: titulo, sub: sub, principal: ctl });
+      }
+      var porSec = whatsAppPorSecretaria(a);
+      var filas = [
+        filaPropio('whatsapp', 'WhatsApp', 'charla', porSec || 'Los chats que elegiste',
+          porSec ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('secretaria'); } }, 'Elegir chats') : null),
+        filaPropio('instagram', 'Instagram', 'camara', 'Cuentas públicas, por Apify')];
+      var ir = h('button.btn.chico.fantasma', { type: 'button', onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Ajustes');
+      return App.seccion('Conectores de la oficina', [App.caja(filas), h('div.ayuda', 'Andan con cualquier motor. Se conectan en Ajustes › Conectores.')], { accion: ir });
+    }
+
+    /* conectores de Claude: «todos» es una línea; por agente, un renglón por servidor con No · Leer · Actuar */
     function nivelActual(s) {
       var o = (ag().conectores || []).filter(function (c) { return c.servidor === s.nombre; })[0] || { leer: [], actuar: [] };
       var tiene = function (tipo) { return App.Ajustes.delTipo(s, tipo).filter(function (n) { return (o[tipo] || []).indexOf(n) >= 0; }).length; };
@@ -1349,15 +1391,16 @@
       guardar(function () { return { conectores: App.Ajustes.nuevosConectores(ag(), catalogo.servidores, porServ) }; },
         nombreServ(s.nombre) + ': ' + (nivel === 'no' ? 'sin acceso' : nivel === 'leer' ? 'solo leer' : 'leer y actuar') + '.', previo);
     }
+    var TIT_CLAUDE = 'Conectores de tu cuenta de Claude';
     function pintarConectores() {
       App.vaciar(zonaConectores);
       App.add(zonaConectores, App.notaSoloClaude('Los conectores de claude.ai son de tu cuenta de Claude: lo que elijas vale cuando vuelvas a Claude Code.'));
       var todosBtn = h('button.btn.chico.fantasma', { onclick: function () { App.Ajustes.abrir('conectores'); } }, 'Todos');
       if (global) {
-        App.add(zonaConectores, App.seccion('Conectores', App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
+        App.add(zonaConectores, App.seccion(TIT_CLAUDE, App.caja(App.fila({ marca: 'enchufe', titulo: 'Usa todos los conectados', sub: 'Está elegido para toda la oficina' })), { accion: todosBtn }));
         return;
       }
-      if (!catalogo) { zonaConectores.appendChild(App.seccion('Conectores', App.cargando('Trayendo tus conectores…'))); return; }
+      if (!catalogo) { zonaConectores.appendChild(App.seccion(TIT_CLAUDE, App.cargando('Trayendo tus conectores…'))); return; }
       var iaOf = (App.E.oficina && App.E.oficina.ia) || {};
       var habilitado = function (n) { return !iaOf.conectores || iaOf.conectores.some(function (x) { return normServ(x) === normServ(n); }); };
       var todosServs = catalogo.servidores || [], asig = ag().conectores || [];
@@ -1380,7 +1423,7 @@
         }
         return App.fila({ marca: 'enchufe', titulo: nombreServ(s.nombre), sub: sub, principal: control });
       });
-      App.add(zonaConectores, App.seccion('Conectores', [
+      App.add(zonaConectores, App.seccion(TIT_CLAUDE, [
         catalogo.detectando ? App.avisoCaja('info', 'Mirando tus conectores de claude.ai… puede tardar un minuto.', { giro: true }) : null,
         todos.length ? App.caja(filas) : catalogo.detectando ? null : h('div.ayuda', fuera ? 'La oficina no habilita ningún conector.' : 'No hay conectores detectados. Conectalos en claude.ai y actualizá la lista en Ajustes › Conectores.'),
         todos.length ? h('div.ayuda', 'Actuar (mandar, publicar, crear) siempre queda como propuesta que aprobás vos.') : null,
@@ -1414,6 +1457,7 @@
       App.Secretos ? App.Secretos.seccionAgente(a) : null,
       App.seccion('Sin preguntarte', [zonaReglas, grupoPerm('Hace', chipsSolo)]),
       App.seccion('Te consulta antes', chipsProponer),
+      seccionPropios(),
       zonaConectores);
     pintarReglas(); pintarConectores();
     if (!global) cargarCatalogo();
@@ -1960,6 +2004,32 @@
     porSesion[k] = { msgs: chats[id], sig: siguientes[id], sueltas: sueltas[id], firma: firmasTarjetas[id], cargada: cargadas[id], ctx: (porSesion[k] || {}).ctx || ctxSes[k] };
     var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (x) { delete porSesion[x]; });
   }
+  /* Precarga: las charlas que se ven en la lista (Detalles, el menú del título) se traen por detrás, de a una, así al
+     tocarlas ya están. Quedan como «parcial» (sin consultas ni tarjetas: se suman al abrirla) */
+  var precargando = {}, colaPre = [], corriendoPre = false;
+  function precargar(id, sids) {
+    (sids || []).slice(0, 6).forEach(function (sid) {
+      var k = id + '|' + sid;
+      if (!sid || sid === sesiones[id] || porSesion[k] || precargando[k]) return;
+      precargando[k] = true; colaPre.push({ id: id, sid: sid, k: k });
+    });
+    siguientePre();
+  }
+  function siguientePre() {
+    if (corriendoPre || !colaPre.length) return;
+    var x = colaPre.shift(); corriendoPre = true;
+    api.get('/api/historial', { agent: x.id, session: x.sid }).then(function (r) {
+      if (porSesion[x.k] || sesiones[x.id] === x.sid) return;
+      var msgs = msgsDe(r);
+      var op = (r.sugerencias || []).filter(function (t) { return typeof t === 'string' && t.trim(); }).slice(0, 3);
+      porSesion[x.k] = { msgs: msgs, sig: op.length && msgs.length ? { n: msgs.length, op: op } : null, sueltas: [], parcial: true };
+      if (r.contexto) ctxSes[x.k] = r.contexto;
+      var ks = Object.keys(porSesion); if (ks.length > MAX_SES) ks.slice(0, ks.length - MAX_SES).forEach(function (y) { delete porSesion[y]; });
+    }).catch(function () { /* se trae al abrirla */ }).then(function () {
+      delete precargando[x.k]; corriendoPre = false;
+      setTimeout(siguientePre, 50);
+    });
+  }
   var trayendoSes = {};   // agente -> la charla que se está trayendo (todavía sin mensajes a la vista)
   var ctxSes = {};   // agente|sesión -> el contexto que vino del historial
   function fijarCtx(id, sid, c) { if (sid) ctxSes[id + '|' + sid] = c; App.ChipContexto.fijar(id, c); }
@@ -1981,7 +2051,9 @@
       if (App.Nav) App.Nav.pintarLista();
       if (despues) despues();
       ponerAlDia(id);
-      cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
+      /* precargada: le faltan las consultas y las tarjetas */
+      if (g.parcial) { delete g.parcial; cargarConsultas(id).then(function () { if (sesiones[id] === sid) repintar(id); }); }
+      else cargarTarjetas(id).then(function (cambio) { if (cambio && sesiones[id] === sid) repintar(id); });
       return;
     }
     /* una que todavía no se vio: se pasa a ella enseguida con «Trayendo la charla…» (no queda la anterior a la vista
@@ -2013,16 +2085,17 @@
 
   /* manda `texto` en una charla concreta (p. ej. la opción que elegiste de una pregunta, desde la Bandeja): la abre si hace
      falta y, si el agente está respondiendo, lo deja en la cola */
-  function enviarEn(id, sid, texto) {
+  /* `alResponder(texto)` (opcional): cuando contesta, con el texto de la respuesta ('' si falló) */
+  function enviarEn(id, sid, texto, alResponder) {
     var a = App.agente(id); if (!a) return;
-    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid };
+    var m = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sid), sesion: sid, alResponder: alResponder };
     function ya() { if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); } else enviarMensaje(id, m); }
     if (actual === id && sesiones[id] === sid && App.modoDerecho() === 'agente') { pestana = 'chat'; ya(); return; }
     actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); App.marcarEstados();
     abrirSesion(a, sid, ya);
   }
 
-  /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid)` cuando contesta.
+  /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid, respuesta)` cuando contesta.
      Si el agente está respondiendo otra cosa, espera a que termine. */
   function hablarNueva(id, texto, alResponder) {
     var a = App.agente(id); if (!a) return null;
@@ -2034,7 +2107,7 @@
       guardarSesion(id);
       sesiones[id] = sid; soltarCola(id); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
       if (viendo) { sesionFija = sid; pestana = 'chat'; pintar(); }
-      enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function () { if (alResponder) alResponder(sid); } });
+      enviarMensaje(id, { t: texto, nombres: [], archivos: [], eleccion: {}, sesion: sid, alResponder: function (r) { if (alResponder) alResponder(sid, r); } });
     }
     intentar();
     return sid;
@@ -2350,7 +2423,7 @@
       var a = App.agente(id); if (!a) return;
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
-    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva,
+    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },
     sesionFija: function () { return sesionFija; },

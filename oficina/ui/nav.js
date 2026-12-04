@@ -90,6 +90,7 @@ App.Nav = (function () {
     dom.items = {};
     var items = SECCIONES.map(function (s, i) {
       var b = h('button.riel-item' + (s.barra ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
+        if (s.id === 'bandeja' && App.Hoy && App.Hoy.alTocar && App.Hoy.alTocar()) return;   // en la compu, la lista de Hoy sube del dock (hoy.js)
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
         if (s.id === seccion && app.classList.contains('lista-plegada')) { app.classList.toggle('lista-ver'); return; }
         ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));
@@ -220,8 +221,7 @@ App.Nav = (function () {
       var lista = app.classList.contains('lista-ver');
       var flotaba = app.classList.contains('panel-flotante');
       app.classList.remove('lista-plegada', 'panel-flotante');   // se mide la ventana entera, pegada al riel
-      var hoy = App.Hoy ? App.Hoy.ancho() : 0;   // la columna Hoy (hoy.js), a la derecha en pantallas muy anchas
-      var libre = vista.offsetWidth - hoy - (enSec ? ven.offsetWidth : 0);
+      var libre = vista.offsetWidth - (enSec ? ven.offsetWidth : 0);
       var flota = enSec && libre >= LIBRE;
       var plegar = enSec && !flota && app.classList.contains('con-detalle');
       var der = App.dom.derecho, conVisor = !!(der && der.hasAttribute('data-visor'));
@@ -243,8 +243,8 @@ App.Nav = (function () {
       app.classList.toggle('panel-flotante', flota);
       /* la barra de arriba siempre entera a la vista: pegada al riel no se corre; flotando, se corrige el corrimiento */
       if (App.ajustarVentana) requestAnimationFrame(function () { App.ajustarVentana(!flota); });
-      /* la cámara centra en el hueco entre la ventana (a la izquierda) y Hoy (a la derecha) */
-      if (App.Oficina && App.Oficina.margen) App.Oficina.margen((enSec ? ven.offsetLeft + ven.offsetWidth : 0) - hoy);
+      /* la cámara centra en el hueco a la derecha de la ventana */
+      if (App.Oficina && App.Oficina.margen) App.Oficina.margen(enSec ? ven.offsetLeft + ven.offsetWidth : 0);
     });
   }
   window.addEventListener('resize', function () { if (App.dom && App.dom.app) acomodar(); });
@@ -540,12 +540,15 @@ App.Nav = (function () {
     var extra = Object.keys(pendientes).map(function (k) { return pendientes[k]; }).filter(function (s) { return !hay[s.session]; });
     return extra.length ? extra.concat(lista).sort(function (x, y) { return y.ts - x.ts; }) : lista;
   }
+  var pidiendoSesiones = null;   // un pedido en curso sirve para todos los que lo piden a la vez
   function cargarSesiones() {
-    return api().get('/api/sesiones').then(function (r) {
+    if (pidiendoSesiones) return pidiendoSesiones;
+    pidiendoSesiones = api().get('/api/sesiones').then(function (r) {
       sesiones = conPendientes(r.sesiones || []);
       pintarUltimos();
       return sesiones;
-    }).catch(function () { sesiones = sesiones || conPendientes([]); });
+    }).catch(function () { sesiones = sesiones || conPendientes([]); }).then(function (x) { pidiendoSesiones = null; return x; });
+    return pidiendoSesiones;
   }
   /* Charlas, como Mensajes: debajo del nombre de cada persona va lo último que se dijeron y cuándo (en lugar del rol, que
      se ve al abrir su charla), y «Te pregunta» si tiene una pregunta abierta para vos. El punto de «sin leer» es el aviso
@@ -799,6 +802,13 @@ App.Nav = (function () {
      archivos y asuntos en seguimiento: de cada cosa se ven las primeras y «Ver todas» abre la lista completa en esa misma columna
      (App.Agente.verLado), así la columna mide lo mismo con 3 cosas o con 300. --- */
   var MAX_LADO = 3;
+  /* al abrir la charla de alguien: sus últimas charlas se traen por detrás (agente.js), aunque los Detalles estén cerrados */
+  function precargarCharlas(id) {
+    (sesiones ? Promise.resolve() : cargarSesiones()).then(function () {
+      var ss = historialDe(id).slice(0, MAX_LADO + 2).map(function (s) { return s.session; });
+      if (ss.length) setTimeout(function () { if (App.Agente.precargar) App.Agente.precargar(id, ss); }, 600);
+    });
+  }
   var ladoCharlas = null;   // {id, caja, fn}: la sección Charlas de los Detalles abiertos, para repintar solo esa
   /* cambió la lista de charlas: si los Detalles de ese agente están a la vista, se repinta solo su sección Charlas (sin
      rearmar la columna, que volvería a pedir tareas, archivos y seguimiento). Devuelve si pudo */
@@ -847,6 +857,9 @@ App.Nav = (function () {
       vis.forEach(function (s) { filas.push(s.tarea ? filaDeTarea(id, s, s === actual) : filaCharla(id, s, s === actual)); });
       if (filas.length) charlas.appendChild(App.caja(filas));
       else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.cargando());
+      /* las que se ven, por detrás: al tocarlas ya están (después de lo que pide la charla abierta) */
+      var aPre = vis.map(function (s) { return s.session; });
+      setTimeout(function () { if (App.Agente.precargar) App.Agente.precargar(id, aPre); }, 600);
       if (ss.length > MAX_LADO + 1) charlasVer.appendChild(h('button.enlace.lat-ver', { type: 'button', onclick: function () { filtroCharlas = { id: id, f: 'todas' }; App.Agente.verLado('charlas'); } }, 'Ver todas (' + ss.length + ')'));
     }
     /* sin «Nueva charla» acá: está el «+» de la cabecera de la charla */
@@ -942,9 +955,7 @@ App.Nav = (function () {
       seg.appendChild(App.caja(ts.slice(0, MAX_LADO).map(function (t) { return App.MemoriaAgente.filaAsunto(a, t, { cmp: true }); })));
       var v = verTodas('notas', ts.length, 'Ver todo'); if (v) segVer.appendChild(v);
     });
-    /* al pie, su ficha (perfil, apariencia, permisos y habilidades) */
-    caja.appendChild(h('div.lat-ficha', h('button.btn.fantasma.chico', { type: 'button', onclick: function () { App.Agente.verLado('perfil'); } },
-      App.icono('lapiz'), 'Ver la ficha de ' + a.nombre)));
+    /* su ficha se abre desde arriba de Detalles: la cara con el lápiz y «Editar perfil» (agente.js, perfilDetalles) */
     return caja;
   }
   /* todas sus charlas, para «Ver todas» (con buscador) */
@@ -1038,6 +1049,7 @@ App.Nav = (function () {
             App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session);
           } });
         });
+        if (App.Agente.precargar) App.Agente.precargar(id, vis.map(function (s) { return s.session; }));
         if (ss.length > MAX_MENU) items.push({ texto: 'Ver las ' + ss.length + ' charlas', icono: 'flecha', accion: function () { App.Agente.verLado('charlas'); } });
       }
       App.menu(ancla, items, 'menu-charlas');
@@ -1072,7 +1084,7 @@ App.Nav = (function () {
       if (!seccion || seccion === 'oficina' || seccion === 'trabajo' || seccion === 'proyectos' || seccion === 'bandeja') return null;
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
-    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, ladoPersona: ladoPersona,
+    pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,
     todasLasCharlas: todasLasCharlas, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

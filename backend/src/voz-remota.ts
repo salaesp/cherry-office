@@ -50,10 +50,49 @@ export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mi
     const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
     throw new Error(`No pude conectar con el servidor de voz (${op.url}): ${causa}`)
   }
-  if (!r.ok) throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave HQ_VOZ_CLAVE)' : ''}.`)
+  if (!r.ok) throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave en Ajustes › Voz)' : ''}.`)
   let j: unknown
   try { j = await r.json() } catch { throw new Error('El servidor de voz no devolvió un JSON.') }
   const texto = (j as { text?: unknown } | null)?.text
   if (typeof texto !== 'string') throw new Error('El servidor de voz no devolvió el texto.')
   return texto.replace(/\s+/g, ' ').trim()
+}
+
+// MARK: - voz hablada (texto → voz)
+
+/** Para hablar: la base del servidor (OpenAI, Kokoro-FastAPI, LocalAI…), el modelo, la voz y la clave. */
+export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; clave?: string; tiempoMax?: number }
+
+/** La URL completa del endpoint de voz hablada, venga la base con `/v1`, sin ella o ya completa. */
+export function urlHabla(base: string): string {
+  const b = base.trim().replace(/\/+$/, '')
+  if (/\/audio\/speech$/.test(b)) return b
+  return (/\/v1$/.test(b) ? b : b + '/v1') + '/audio/speech'
+}
+
+/** Pasa un texto a voz (MP3). Rechaza con un mensaje que la persona pueda leer. */
+export async function hablarRemoto(op: OpcionesHablaRemota, texto: string): Promise<{ audio: Buffer; mime: string }> {
+  const cuerpo: Record<string, string> = { input: texto, response_format: 'mp3' }
+  if (op.modelo) cuerpo.model = op.modelo
+  if (op.voz) cuerpo.voice = op.voz
+  let r: Response
+  try {
+    r = await fetch(urlHabla(op.url), {
+      method: 'POST', body: JSON.stringify(cuerpo),
+      headers: { 'Content-Type': 'application/json', ...(op.clave ? { Authorization: `Bearer ${op.clave}` } : {}) },
+      signal: AbortSignal.timeout(op.tiempoMax ?? 60_000),
+    })
+  } catch (e) {
+    const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
+    throw new Error(`No pude conectar con el servidor de voz (${op.url}): ${causa}`)
+  }
+  if (!r.ok) {
+    // el detalle del error (OpenAI dice qué modelo o voz no existe), corto y sin saltos de línea
+    let detalle = ''
+    try { const j = (await r.json()) as { error?: { message?: unknown } | string; detail?: unknown }; const m = typeof j.error === 'string' ? j.error : j.error?.message ?? j.detail; if (typeof m === 'string') detalle = ': ' + m.replace(/\s+/g, ' ').slice(0, 200) } catch {}
+    throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave en Ajustes › Voz)' : ''}${detalle}.`)
+  }
+  const audio = Buffer.from(await r.arrayBuffer())
+  if (audio.length === 0) throw new Error('El servidor de voz no devolvió audio.')
+  return { audio, mime: (r.headers.get('content-type') ?? 'audio/mpeg').split(';')[0]!.trim() || 'audio/mpeg' }
 }

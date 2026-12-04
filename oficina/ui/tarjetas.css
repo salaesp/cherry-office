@@ -260,3 +260,24 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-renombrar { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: calc(13px + var(--mas-letra)); align-self: flex-start; }
 .tj-renombrar svg { width: 12px; height: 12px; color: var(--tenue); }
 .tj-renombrar:hover svg, .tj-renombrar:focus-visible svg { color: var(--acento); }
+
+/* Modo conversación con la secretaría (conversacion.js): la cara grande con un anillo que late según el estado,
+   una línea de estado, lo último que dijiste y lo que contesta, y dos botones. */
+.conv { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 18px 8px 8px; }
+.conv-anillo { width: 132px; height: 132px; border-radius: 50%; padding: 6px; box-shadow: 0 0 0 3px var(--linea); transition: box-shadow .3s; }
+.conv-anillo .conv-cara { width: 120px; height: 120px; border-radius: 50%; display: block; object-fit: cover; }
+.conversacion[data-estado="escuchando"] .conv-anillo { box-shadow: 0 0 0 3px var(--acento); animation: conv-latir 1.6s ease-in-out infinite; }
+.conversacion[data-estado="hablando"] .conv-anillo { box-shadow: 0 0 0 5px var(--info); animation: conv-latir .9s ease-in-out infinite; }
+.conversacion[data-estado="pensando"] .conv-anillo { box-shadow: 0 0 0 3px var(--linea-fuerte); opacity: .85; }
+@keyframes conv-latir { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .conv-anillo { animation: none !important; } }
+.conv-estado { font-size: calc(17px + var(--mas-letra)); font-weight: 600; }
+.conv-dijiste { color: var(--suave); max-width: 34ch; }
+.conv-dice { max-width: 38ch; max-height: 9.5em; overflow-y: auto; line-height: 1.45; }
+.conv-dijiste:empty, .conv-dice:empty { display: none; }
+.conv-acciones { justify-content: center; margin-top: 6px; }
+.conv-ayuda { max-width: 36ch; }
+/* el botón «Conversar» en la barra de la charla con la secretaría */
+.redactar-barra .redactar-conversar { display: inline-flex; align-items: center; gap: 6px; width: auto; min-width: 0; height: 32px; padding: 0 12px;
+  border-radius: 999px; background: var(--relleno); color: var(--suave); font-size: calc(13px + var(--mas-letra)); white-space: nowrap; }
+.redactar-barra .redactar-conversar:hover { color: var(--texto); }

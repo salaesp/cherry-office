@@ -4,7 +4,7 @@
 // en el actor. Si un método necesita esperar algo en el medio (claude), tiene que releer la oficina después.
 import fs from 'node:fs'
 import path from 'node:path'
-import { Config, unirMotor, type ClaveModelo, type PreferenciasIA, type MotorGuardado, type ConectoresAgentes, type FormatoHora, type ModoPermisos } from './config.js'
+import { Config, unirMotor, unirVoz, type VozGuardada, type ClaveModelo, type PreferenciasIA, type MotorGuardado, type ConectoresAgentes, type FormatoHora, type ModoPermisos } from './config.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, type Obj } from './json.js'
 import { jsonSwift } from './json-swift.js'
@@ -314,6 +314,13 @@ export class Oficinas {
     this.log.info(`motor: ${JSON.stringify(this.config.motor)}`)
   }
 
+  /** La voz (transcripción: local, OpenAI o un servidor propio). Vale desde el próximo audio. */
+  guardarVoz(v: VozGuardada) {
+    this.config.voz = unirVoz(this.config.voz, v)
+    this.guardarEstado()
+    this.log.info(`voz: ${JSON.stringify(this.config.voz)}`)
+  }
+
   private guardarEstado() {
     let o: Obj = {}
     if (fs.existsSync(this.estadoPath)) {
@@ -334,6 +341,7 @@ export class Oficinas {
     if (Object.keys(this.config.modelos).length) o.modelos = { ...this.config.modelos }
     if (Object.keys(this.config.ia).length) o.ia = { ...this.config.ia }
     if (Object.keys(this.config.motor).length) o.motor = { ...this.config.motor }
+    if (Object.keys(this.config.voz).length) o.voz = { ...this.config.voz }
     delete o.oficinas_recientes // de cuando la app tenía varias oficinas
     try {
       fs.mkdirSync(this.config.datosDir, { recursive: true })

@@ -3,8 +3,9 @@
    el riel sigue siendo la barra de abajo de siempre (estilo.css, apple.css) y no hay Hoy.
    - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Cada botón
      lleva su nombre corto debajo del ícono (como la barra del celular); el globo (dock.js) suma el atajo y lo que hay.
-   - La ventana termina arriba del dock (--dock-v) y, con Hoy, a su izquierda (--hoy-v, que pone hoy.js). */
-.riel-sec, .riel-div, .hoy-col, .globo-dock { display: none; }
+   - La ventana termina arriba del dock (--dock-v). Hoy (hoy.js) es el botón Bandeja del dock: tocarlo sube una lista
+     chica pegada a él (.hoy-pop); ya no hay columna a la derecha. */
+.riel-sec, .riel-div, .hoy-pop, .globo-dock { display: none; }
 
 @media (min-width: 721px) {
   html:not(.modo-movil) .app { position: relative; }
@@ -63,19 +64,12 @@
   /* lo que flotaba abajo al centro sube arriba del dock */
   html:not(.modo-movil) .tostadas { bottom: calc(var(--dock-v) + 8px); }
 
-  /* ---------------- la ventana le deja lugar al dock y a Hoy ---------------- */
-  html:not(.modo-movil) .app.en-seccion .ventana { bottom: var(--dock-v); max-width: calc(100% - var(--hoy-v, 0px)); }
-  html:not(.modo-movil) .app.en-seccion .ventana { --panel-max: calc(100cqw - var(--lista-v) - var(--hoy-v, 0px)); }
-  html:not(.modo-movil) .app.en-seccion.panel-flotante .ventana { bottom: var(--dock-v); right: calc(14px + var(--hoy-v, 0px));
-    max-width: calc(100% - 28px - var(--hoy-v, 0px)); height: min(calc(100% - 14px - var(--dock-v)), 1000px);
-    --panel-max: calc(100cqw - 28px - var(--lista-v) - var(--hoy-v, 0px)); }
+  /* ---------------- la ventana le deja lugar al dock ---------------- */
+  html:not(.modo-movil) .app.en-seccion .ventana { bottom: var(--dock-v); }
+  html:not(.modo-movil) .app.en-seccion.panel-flotante .ventana { bottom: var(--dock-v); height: min(calc(100% - 14px - var(--dock-v)), 1000px); }
   html:not(.modo-movil) .app.lista-plegada.lista-ver .ventana > .lista-col { bottom: 0; }
   /* el archivo agrandado usa todo el alto (sin el tope de 1000 px de la tarjeta flotante) */
   html:not(.modo-movil) .app.en-seccion.panel-flotante .ventana:has(> .derecho[data-visor-grande]) { height: calc(100% - 14px - var(--dock-v)); }
-
-  /* lo que flota arriba a la derecha de la oficina (los permisos que te piden) se corre a la izquierda de Hoy */
-  html:not(.modo-movil) .app.con-hoy .permisos-pila, html:not(.modo-movil) .app.con-hoy .herramientas { right: calc(14px + var(--hoy-v, 0px)); }
-  html:not(.modo-movil) .app.con-hoy.en-seccion .permisos-pila { right: calc(20px + var(--hoy-v, 0px)); }
 
   /* ---------------- globo ---------------- */
   .globo-dock { display: block; position: fixed; z-index: var(--z-globo); left: 0; top: 0; max-width: 320px; padding: 8px 12px; border-radius: var(--r-control);
@@ -89,55 +83,32 @@
   .globo-dock small { display: block; margin-top: 2px; font-size: 12px; color: color-mix(in srgb, var(--fondo) 62%, var(--texto)); }
   .globo-dock small em { font-style: normal; color: var(--fondo); }
 
-  /* ---------------- columna Hoy ---------------- */
-  html:not(.modo-movil) .app.con-hoy .hoy-col { display: flex; flex-direction: column; position: absolute; z-index: calc(var(--z-ventana) + 2); top: 14px; right: 14px; bottom: 14px;
-    width: 340px; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta); overflow: hidden; }
-  /* plegada: una píldora horizontal arriba a la derecha (hoy.js FINA = su ancho); se despliega hacia abajo */
-  html:not(.modo-movil) .app.con-hoy .hoy-col.plegada { width: 150px; bottom: auto; border-radius: 999px; }
-  /* desplegada en una pantalla más angosta que hoy.js ANCHO: flota encima de la ventana, más alta que ella */
-  html:not(.modo-movil) .app.con-hoy .hoy-col.flota { z-index: calc(var(--z-dock) + 1); max-height: min(720px, calc(100% - 28px)); bottom: auto; }
-  .hoy-col.abriendo { animation: hoy-abrir var(--t-media) cubic-bezier(.2, .8, .2, 1); }
-  .hoy-col.cerrando { animation: hoy-cerrar .17s ease-in forwards; }
-  .hoy-col.abriendo > *, .hoy-col.cerrando > * { pointer-events: none; }
-  @keyframes hoy-abrir { from { clip-path: inset(0 0 calc(100% - 44px) calc(100% - 150px) round 22px); } to { clip-path: inset(0 0 0 0 round 16px); } }
-  @keyframes hoy-cerrar { from { clip-path: inset(0 0 0 0 round 16px); } to { clip-path: inset(0 0 calc(100% - 44px) calc(100% - 150px) round 22px); } }
-  /* con Hoy, el botón Bandeja del dock no va (abierta o plegada): Hoy muestra lo mismo y sus «Ver todos» llevan a la
-     Bandeja. Vuelve solo en la versión de celular, donde no hay Hoy. */
-  html:not(.modo-movil) .app.con-hoy .riel-item[data-globo="bandeja"] { display: none; }
-  /* la cabecera abierta es la de siempre (App.cabPanel: «Hoy», la fecha y cuántas cosas te esperan; su × pliega) */
-  .hoy-cab { flex: none; border-bottom: 1px solid var(--separador); }
-  .hoy-cab > .cab-panel { padding: 12px 12px 12px 16px; }
-  .hoy-col.plegada .hoy-cab { border-bottom: 0; }
-  .hoy-desplegar { display: flex; align-items: center; gap: 8px; width: 100%; height: 42px; padding: 0 12px 0 16px; border: 0; background: none; color: var(--suave); font: inherit; cursor: pointer; }
-  .hoy-desplegar:hover { background: var(--panel-2); color: var(--texto); }
-  .hoy-desplegar:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; border-radius: 999px; }
-  .hoy-etiqueta { font-size: 13px; font-weight: 600; color: var(--texto); }
-  .hoy-estado { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
-  .hoy-estado .insignia { position: static; }
-  .hoy-estado .hoy-vivo { margin: 0 3px; }
-  .hoy-estado .hoy-escudo { width: 24px; height: 24px; }
-  .hoy-estado .hoy-escudo svg { width: 13px; height: 13px; }
-  .hoy-al-dia { display: grid; place-items: center; color: var(--ok); }
-  .hoy-al-dia svg { width: 15px; height: 15px; }
-  .hoy-chevron { display: grid; place-items: center; flex: none; }
-  .hoy-chevron svg { width: 15px; height: 15px; transform: rotate(90deg); }
-  .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px 20px; }
-  .hoy-col.plegada .hoy-cuerpo { display: none; }
-
+  /* ---------------- Hoy: la lista que sube del botón Bandeja ---------------- */
+  /* hoy.js la ubica arriba del botón (left, bottom, ancho, alto tope y --flecha), contra la ventana del navegador */
+  html:not(.modo-movil) .hoy-pop.abierta { display: flex; flex-direction: column; position: fixed; z-index: calc(var(--z-dock) + 1);
+    background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-hoja);
+    box-shadow: var(--sombra-alta); animation: hoy-subir var(--t-media) cubic-bezier(.2, .8, .2, 1); transform-origin: var(--flecha, 50%) 100%; }
+  .hoy-pop::after { content: ''; position: absolute; top: 100%; left: var(--flecha, 50%); margin-left: -8px; border: 8px solid transparent; border-top-color: var(--panel); }
+  @keyframes hoy-subir { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { .hoy-pop.abierta { animation: none; } }
+  .hoy-cab { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 12px 16px; border-bottom: 1px solid var(--separador); }
+  .hoy-tit { flex: 1; min-width: 0; }
+  .hoy-tit b { display: block; font-size: 15px; font-weight: 600; }
+  .hoy-tit small { display: block; margin-top: 2px; font-size: 12px; color: var(--suave); }
+  .hoy-todo { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-top: 1px; font-size: 13px; white-space: nowrap; }
+  .hoy-todo svg { width: 13px; height: 13px; }
+  .hoy-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px 16px; border-radius: 0 0 var(--r-hoja) var(--r-hoja); }
   /* los permisos en Hoy: la tarjeta de siempre (permisos.js), con un tope de alto para el comando */
-  .hoy-col .permiso .permiso-det { max-height: 110px; }
-  .hoy-escudo { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-    background: color-mix(in srgb, var(--aviso) 18%, var(--panel)); color: var(--aviso); box-shadow: 0 0 0 2px var(--aviso); animation: hoy-late 1.6s ease-in-out 3; }
-  .hoy-escudo svg { width: 16px; height: 16px; }
-  .hoy-escudo:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
-  @keyframes hoy-late { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--aviso) 30%, transparent); } }
-  html:not(.modo-movil) .app.con-hoy .hoy-globo { display: block; position: absolute; z-index: calc(var(--z-ventana) + 3); top: calc(14px + 44px + 10px); right: 14px; max-width: 260px;
-    padding: 8px 12px; border-radius: var(--r-control); background: var(--texto); color: var(--fondo); font-size: 13px; line-height: 1.35; box-shadow: var(--sombra-alta); animation: subir var(--t-rapida) ease; }
-  .hoy-globo { display: none; }
-  .hoy-globo::after { content: ''; position: absolute; bottom: 100%; right: 24px; border: 6px solid transparent; border-bottom-color: var(--texto); }
-  .hoy-globo small { display: block; font-size: 12px; color: color-mix(in srgb, var(--fondo) 62%, var(--texto)); }
+  .hoy-pop .permiso .permiso-det { max-height: 110px; }
+
+  /* el botón Bandeja del dock: su número de siempre y, si alguien está trabajando, un punto verde arriba a la izquierda */
+  .hoy-dock-vivo { position: absolute; top: 6px; left: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+    box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); pointer-events: none; }
+  .hoy-dock-vivo.oculto { display: none; }
+  html:not(.modo-movil) .riel-item.hoy-abierto { background: var(--relleno); }
+  html:not(.modo-movil) .riel-item.hoy-abierto > span:not(.insignia) { color: var(--texto); font-weight: 600; }
 }
-/* Hoy (la columna de la compu y la hoja del celular): los grupos de la Bandeja (parte.js), separados 24 */
+/* Hoy (la lista del dock en la compu y la hoja del celular): los grupos de la Bandeja (parte.js), separados 24 */
 .hoy-bloques { display: flex; flex-direction: column; gap: 24px; }
 .hoy-bloques > .seccion-ui { margin: 0; padding: 0; }
 .hoy-bloques .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
@@ -167,7 +138,7 @@
 }
 @keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } .hoy-escudo, .hoy-col.abriendo, .hoy-col.cerrando { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } }
 
 /* ---------------- la ventana de sección (compu): un solo ancho ----------------
    Todas las secciones abren la ventana del mismo ancho (antes eran dos: Bandeja y Equipo más angostas que Archivos y
@@ -249,7 +220,6 @@
 .lat-cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 4px 12px 16px; }
 .lat-cuerpo .seccion-ui, .lat-lista .seccion-ui { margin: 0; padding: 0; }
 .lat-cuerpo .seccion-tit, .lat-lista .seccion-tit { margin: 0 4px 8px; min-height: 26px; }
-.lat-ficha { margin-top: auto; padding: 0 4px; }
 .lat-cuerpo .seccion-tit > span:first-child { order: 0; }
 .lat-cuenta { order: 1; font-weight: 500; }
 .lat-cuerpo .seccion-tit .seccion-acc { order: 2; margin-left: auto; }

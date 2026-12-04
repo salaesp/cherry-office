@@ -67,7 +67,7 @@ export function problemaEvento(s: Servicios, o: Oficina, e: EventoFlujo): string
     const wa = whatsappDe(s)
     if (!wa) return 'WhatsApp no está disponible en esta compu.'
     const c = wa.store.chat(e.chat)
-    if (!c || !c.elegido) return 'Ese chat ya no se lee: elegilo de nuevo en Ajustes › WhatsApp.'
+    if (!c || !c.elegido) return 'Ese chat ya no se lee: elegilo de nuevo en Ajustes › Conectores › WhatsApp.'
     if (wa.estado !== 'conectado') return 'WhatsApp no está conectado: mientras tanto no arranca.'
     return undefined
   }

@@ -50,6 +50,8 @@ export const ServiciosConocidos: Record<string, { titulo: string; sub: string; c
     encabezados: [{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }], prueba: '/client/v4/user/tokens/verify' },
   'cloudflare-global': { titulo: 'Cloudflare', sub: 'email y Global API Key', campos: ['email', 'clave'], hosts: ['api.cloudflare.com'],
     encabezados: [{ cabecera: 'X-Auth-Email', valor: '{{email}}' }, { cabecera: 'X-Auth-Key', valor: '{{clave}}' }], prueba: '/client/v4/user' },
+  openai: { titulo: 'OpenAI', sub: 'API key', campos: ['token'], hosts: ['api.openai.com'],
+    encabezados: [{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }], prueba: '/v1/models' },
   github: { titulo: 'GitHub', sub: 'token', campos: ['token'], hosts: ['api.github.com'],
     encabezados: [{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }], prueba: '/user' },
 }
