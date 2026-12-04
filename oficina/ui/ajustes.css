@@ -281,3 +281,4 @@
 
 /* Ajustes › Voz (voz.js): los botones van debajo del campo de la clave, separados */
 .voz-acciones { margin-top: 12px; }
+.voz-nota:empty { display: none; }
