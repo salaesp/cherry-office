@@ -50,7 +50,7 @@ export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mi
     const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
     throw new Error(`No pude conectar con el servidor de voz (${op.url}): ${causa}`)
   }
-  if (!r.ok) throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave HQ_VOZ_CLAVE)' : ''}.`)
+  if (!r.ok) throw new Error(`El servidor de voz respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave en Ajustes › Voz)' : ''}.`)
   let j: unknown
   try { j = await r.json() } catch { throw new Error('El servidor de voz no devolvió un JSON.') }
   const texto = (j as { text?: unknown } | null)?.text

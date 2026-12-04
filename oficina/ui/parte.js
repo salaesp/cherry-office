@@ -99,14 +99,56 @@ App.Parte = (function () {
   }
   function cuenta(p, pend) {
     p = p || {}; pend = pend || {};
-    var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length;
-    return perms().length + (pend.tarjetas || []).length + (pend.cambios || []).length + ((pend.deAfuera || []).length + (pend.paraCompartir || []).length + (pend.deCharlas || []).length + revisar(pend).total ? 1 : 0) + (p.teNecesita || []).length + ((p.paraRevisar || {}).total || 0) + sueltas;
+    var sueltas = (pend.acciones || []).filter(function (a) { return !a.entrega; }).length, sf = sinFlujos(p, pend);
+    var rev = (p.paraRevisar || {}), ocultas = (rev.entregas || []).length - sf.entregas.length;
+    return perms().length + sf.tarjetas.length + (pend.cambios || []).length + ((pend.deAfuera || []).length + (pend.paraCompartir || []).length + (pend.deCharlas || []).length + revisar(pend).total ? 1 : 0) + sf.avisos.length + sf.esperan.length + Math.max(0, (rev.total || 0) - ocultas) + sueltas;
   }
   function cuantos() {
     var E = App.Entregables || {};
-    return (E.sinRevisar ? E.sinRevisar() : 0) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length;
+    return Math.max(0, (E.sinRevisar ? E.sinRevisar() : 0) + (E.teEsperan ? E.teEsperan() : 0) + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + perms().length - (E.dobles ? E.dobles() : 0));
   }
   function textoCuenta(n) { return n ? App.plural(n, 'te espera', 'te esperan') : 'Todo al día'; }
+
+  /* Un flujo abierto va en UNA fila: en «Te esperan» si te toca a vos (un paso tuyo o una aprobación) y en «Trabajando
+     ahora» si no. Lo que antes salía aparte por esa corrida (la tarjeta de la charla que lo arrancó, su aviso «te
+     necesita» / «espera tu aprobación», la respuesta de la charla que lo arrancó, la entrega del paso que espera aprobación,
+     el bloqueo de «hace N días») no va:
+     se ve al abrir el flujo (flujos.js). */
+  var FLUJO_TE_ESPERA = { esperando_persona: true, esperando_aprobacion: true };
+  function flujosAbiertos(p) {
+    var ids = {};
+    ((p || {}).flujos || []).forEach(function (f) { ids[String(f.corrida)] = f; });
+    return ids;
+  }
+  /* las charlas que arrancaron un flujo abierto: su aviso «te respondió» no va aparte (se abre desde el «⋯» del flujo) */
+  function charlasDeFlujos(p) {
+    var sids = {};
+    ((p || {}).flujos || []).forEach(function (f) { if (f.arrancoSid) sids[f.arrancoSid] = true; });
+    return sids;
+  }
+  function corridaDeEntrega(e) { var m = /^flujo:(\d+):/.exec(String((e && e.ref) || '')); return m ? m[1] : null; }
+  function sinFlujos(p, pend) {
+    var ab = flujosAbiertos(p), sids = charlasDeFlujos(p);
+    return {
+      abiertos: ab,
+      esperan: ((p || {}).flujos || []).filter(function (f) { return FLUJO_TE_ESPERA[f.estado]; }),
+      tarjetas: ((pend || {}).tarjetas || []).filter(function (t) { return !(t.tipo === 'flujo' && t.corrida != null && ab[String(t.corrida)]); }),
+      avisos: ((p || {}).teNecesita || []).filter(function (a) { return !(a.tipo === 'flujo' && ab[String(a.ref)]) && !(a.tipo === 'respuesta' && sids[String(a.ref)]); }),
+      entregas: (((p || {}).paraRevisar || {}).entregas || []).filter(function (e) { var c = corridaDeEntrega(e); return !(c && ab[c]); })
+    };
+  }
+  /* la barrita de pasos bajo la bajada: hechos en verde, el actual en el color de su estado */
+  function barraPasos(f, clase) {
+    var n = Math.max(f.total | 0, (f.paso | 0) + 1), out = [];
+    if (n < 2) return null;
+    for (var i = 0; i < n; i++) out.push(h('i' + (i < f.paso ? '.ok' : i === f.paso ? '.' + clase : '')));
+    return h('div.fila-pasos', { 'aria-label': 'Paso ' + (f.paso + 1) + ' de ' + n }, out);
+  }
+  function conBarra(fila, f, clase) {
+    var b = barraPasos(f, clase), txt = fila.querySelector('.fila-txt');
+    if (b && txt) txt.appendChild(b);
+    return fila;
+  }
 
   /* una fila de «Te esperan»: tocarla hace lo mismo que su botón */
   function filaEspera(op) {
@@ -115,8 +157,8 @@ App.Parte = (function () {
       principal: h('button.btn.chico', { type: 'button', onclick: op.accion }, op.texto), alTocar: op.accion });
   }
   function filasEsperan(p, pend, alCambiar) {
-    var out = [];
-    (pend.tarjetas || []).forEach(function (t) {
+    var out = [], sf = sinFlujos(p, pend);
+    (sf.tarjetas).forEach(function (t) {
       var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
       var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'te propone un proyecto' : t.modo === 'hitos' ? 'te propone hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'te propone sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : 'te propone pasárselo a ' + nombre(t.para);
       var tit = t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'Proyecto nuevo: ' + t.nombre : t.modo === 'hitos' ? 'Hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'Sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : null;
@@ -147,7 +189,18 @@ App.Parte = (function () {
         sub: partes.length > 2 ? App.plural(charlas + sugs + afuera + rv.total, 'cosa', 'cosas') + ' para leer y decidir' : partes.join(' · '),
         title: partes.join(' · ') + ': leelo antes de aprobarlo', texto: 'Leer', accion: leer }));
     }
-    (p.teNecesita || []).forEach(function (a) {
+    /* los flujos que te esperan: una fila cada uno, con la cara de quien lo arrancó; «Ver» abre la corrida */
+    var avisoDe = {};
+    (p.teNecesita || []).forEach(function (a) { if (a.tipo === 'flujo') avisoDe[String(a.ref)] = a; });
+    sf.esperan.forEach(function (f) {
+      var a = avisoDe[String(f.corrida)];
+      var ver = function () { if (a) abrirAviso(a); else if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); };
+      var que = f.estado === 'esperando_aprobacion' ? 'Para aprobar: ' : 'Te toca: ';
+      out.push(conBarra(filaEspera({ agente: f.arranco || f.quien, marca: App.agente(f.arranco) || App.agente(f.quien) ? null : 'flujo',
+        titulo: f.nombre || f.flujoNombre, sub: que + (f.pasoNombre || 'paso ' + (f.paso + 1)) + (f.dias > 1 ? ' · hace ' + diasTxt(f.dias) : ''),
+        texto: 'Ver', accion: ver }), f, 'espera'));
+    });
+    (sf.avisos).forEach(function (a) {
       var ag = a.agente && App.agente(a.agente);
       out.push(filaEspera({ agente: a.agente, marca: ag ? null : a.tipo === 'flujo' ? 'flujo' : 'campana', titulo: a.texto, sub: quienCuando(ag ? a.agente : null, a.creado),
         texto: 'Ver', accion: function () { abrirAviso(a); } }));
@@ -163,14 +216,15 @@ App.Parte = (function () {
   /* «Para revisar»: las entregas sin revisar con la lista de entregas (entregables.js); las propuestas de acción ya están
      en «Te esperan». Si hay más de las que trae el parte, «Ver las N» al lado del título. */
   function seccionRevisar(p, pend, alCambiar) {
-    var rev = p.paraRevisar || { total: 0, entregas: [] }, en = {};
+    var rev = p.paraRevisar || { total: 0, entregas: [] }, en = {}, sf = sinFlujos(p, pend);
     (pend.acciones || []).forEach(function (a) { if (a.entrega) en[a.entrega] = true; });
-    var es = (rev.entregas || []).filter(function (e) { return !en[e.id]; });
+    var es = sf.entregas.filter(function (e) { return !en[e.id]; });
     if (!es.length || !App.Entregables || !App.Entregables.pintarTarjetas) return null;
     var cont = h('div.entregas');
     App.Entregables.pintarTarjetas(cont, es, alCambiar);
     var mas = (rev.total || 0) > (rev.entregas || []).length ? h('button.enlace', { type: 'button', onclick: function () { verEntregas('sin_revisar'); } }, 'Ver las ' + rev.total) : null;
-    return App.seccion('Para revisar', cont, { cuenta: String(rev.total || es.length), accion: mas });
+    var total = Math.max(es.length, (rev.total || 0) - ((rev.entregas || []).length - sf.entregas.length));
+    return App.seccion('Para revisar', cont, { cuenta: String(total), accion: mas });
   }
 
   /* la espera con la v1 que la dejó esperando: abre esa entrega, o la reunión si el pendiente es de una reunión */
@@ -225,18 +279,21 @@ App.Parte = (function () {
     var esperas = p.esperas || [], porId = {};
     esperas.forEach(function (x) { porId[String(x.id)] = x; });
     (p.flujos || []).forEach(function (f) {
+      if (FLUJO_TE_ESPERA[f.estado]) return;   // va en «Te esperan»
       var suyo = enFlujo[f.quien] === f.corrida, frenado = suyo && ps.some(function (x) { return x.agente === f.quien; });
       var paso = 'Paso ' + (f.paso + 1) + (f.pasoNombre ? ': ' + f.pasoNombre : '');
-      out.push(App.fila({ marca: App.agente(f.quien) || 'flujo', titulo: f.nombre || f.flujoNombre,
+      out.push(conBarra(App.fila({ marca: (suyo ? App.agente(f.quien) : App.agente(f.arranco) || App.agente(f.quien)) || 'flujo', titulo: f.nombre || f.flujoNombre,
         sub: suyo ? nombre(f.quien) + (frenado ? ' pide permiso' : '') + ' · ' + paso : paso + (f.dias > 1 ? ' · hace ' + diasTxt(f.dias) : ''),
-        estado: App.estado(frenado ? 'te_espera' : ESTADO_FLUJO[f.estado] || 'trabajando'), alTocar: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }));
+        estado: App.estado(frenado ? 'te_espera' : ESTADO_FLUJO[f.estado] || 'trabajando'), alTocar: function () { if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }), f, f.estado === 'trabada' ? 'falla' : 'trab'));
     });
     esperas.forEach(function (x) {
       var est = x.estado === 'lista' ? 'ya llegó, falta relanzar' : x.estado === 'relanzada' ? 'haciendo la versión completa' : (x.vencida ? 'vencida hace ' + diasTxt(x.dias) : App.hace(x.creada));
       out.push(App.fila({ marca: App.agente(x.agente) || 'reloj', titulo: (x.agenteNombre || nombre(x.agente)) + ' espera a ' + (x.esperaANombre || nombre(x.esperaA)),
         sub: x.que + ' · ' + est, alTocar: function () { abrirEspera(x); } }));
     });
+    var abiertos = flujosAbiertos(p);
     (p.bloqueos || []).forEach(function (b) {
+      if (b.tipo === 'corrida' && abiertos[String(b.ref)]) return;   // ya está en la fila de su flujo (con «hace N días»)
       /* un proyecto: su nombre y el motivo corto (sin «Frenado»: con un hito vencido puede estar moviéndose) */
       var proy = b.tipo === 'proyecto' || b.tipo === 'proyectos' || b.tipo === 'asuntos';
       out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' || b.tipo === 'asuntos' ? 'reloj' : proy ? 'bandera' : 'alerta', tono: 'aviso', titulo: proy ? b.titulo : b.texto, title: b.texto,

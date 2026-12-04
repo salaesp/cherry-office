@@ -480,6 +480,7 @@ App.Ajustes = (function () {
     { id: 'agentesIA', grupo: 'app', texto: 'Agentes e IA', icono: 'chispa', hijos: ['motor', 'ia', 'permisos'], nota: nombreMotor,
       ayuda: 'Con qué corren los agentes, cuánto gastan y cuánto te consultan.' },
     { id: 'secretos', grupo: 'app', texto: 'Secretos', icono: 'llave', visible: function () { return !!App.Secretos; }, pintar: function (c) { App.Secretos.pintar(c); } },
+    { id: 'voz', grupo: 'app', texto: 'Voz', icono: 'charla', visible: function () { return !!App.Voz; }, pintar: function (c) { App.Voz.pintar(c); } },
     { id: 'dispositivos', grupo: 'app', texto: 'Dispositivos', icono: 'telefono', visible: function () { return partesDispositivos().length > 0; },
       nota: function () { return App.Celular && App.nativo.hay && !App.nativo.remoto ? App.Celular.nota() : ''; },
       pintar: function (c) { juntar('Dispositivos', partesDispositivos())(c); } },
@@ -538,7 +539,7 @@ App.Ajustes = (function () {
   SECCIONES.forEach(function (s) { if (s.hijos) s.pintar = submenu(s); });
   /* cada sección con su ícono en un cuadradito de color, como Ajustes del Sistema y Ajustes de iOS */
   var COLORES = { general: '#8e8e93', secretaria: '#ff9f0a', agentes: '#5e5ce6', conectores: '#30b0c7', habilitados: '#af52de',
-    whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', dispositivos: '#32ade6', sistema: '#8e8e93',
+    whatsapp: '#30b85a', instagram: '#d6336c', agentesIA: '#ff375f', secretos: '#ff9500', voz: '#5e5ce6', dispositivos: '#32ade6', sistema: '#8e8e93',
     reglas: '#5e5ce6', decisiones: '#a2845e', hechos: '#34a37a', trabajo: '#0a84ff', motor: '#8e8e93', ia: '#ff375f', permisos: '#34c759', actualizar: '#0a84ff' };
 
   /* Sección «Modelos y consumo» (toda la app, PUT /api/preferencias): qué modelo usa cada proceso que no es un agente y

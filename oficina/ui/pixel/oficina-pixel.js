@@ -476,8 +476,31 @@ App.Oficina = (function () {
   function pisoPara(k) { if (pisos[k]) return pisos[k]; var cv = document.createElement('canvas'); cv.width = W; cv.height = H; dibujarPiso(); cv.getContext('2d').drawImage(mundo, 0, 0); pisos[k] = cv; return cv; }
 
   /* ---------- figuras: agentes y vos ---------- */
+  /* al reconstruir (se agregan o sacan departamentos) las salas son objetos nuevos y pueden haberse corrido.
+     salaIgual busca la sala nueva que ocupa el mismo lugar que una vieja; si no hay, la vieja ya no existe */
+  function salaIgual(s) {
+    if (!s) return null; if (salas.indexOf(s) >= 0) return s;
+    for (var i = 0; i < salas.length; i++) { var n = salas[i]; if (n.tipo === s.tipo && n.r.every(function (v, j) { return Math.abs(v - s.r[j]) < 1e-3; })) return n; }
+    return null;
+  }
+  function mismoLugar(p, q) { return Math.abs(p.x - q.x) < 1e-3 && Math.abs(p.y - q.y) < 1e-3; }
+  /* el lugar `sp` (de la oficina de antes) en la oficina de ahora, o null si su sala se movió o desapareció */
+  function lugarNuevo(sp) {
+    var ns = salaIgual(sp.sala); if (!ns) return null;
+    for (var i = 0; i < spotsOcio.length; i++) if (spotsOcio[i].sala === ns && mismoLugar(spotsOcio[i], sp)) return spotsOcio[i];   // el ping-pong y el café se reconocen por identidad
+    return Object.assign({}, sp, { sala: ns });
+  }
+  /* quien estaba caminando, descansando, en una reunión o de visita guarda la ruta y el lugar del plano viejo:
+     si su puesto o el lugar adonde iba se movieron, vuelve a su puesto nuevo (revisar lo vuelve a mandar si hace falta) */
+  function reubicar(f, home) {
+    var sp = f.spot ? lugarNuevo(f.spot) : null;
+    if (mismoLugar(f.home, home) && salaIgual(f.home.sala) && (!f.spot || sp)) { f.spot = sp; return; }
+    f.ruta = null; f.k = 0; f.spot = null; f.modo = 'puesto'; f.hablar = false; f.ocioDesde = 0; f.destYo = 'puesto';
+    f.x = home.x; f.y = home.y; f.mira = home.mira; f.sit = home.sit !== false;
+  }
   function figura(a, home, esYo) {
     var f = figs[a.id] || { a: a, x: home.x, y: home.y, mira: home.mira, sit: true, modo: 'puesto', ruta: null, k: 0, ocioDesde: 0, destYo: 'puesto' };
+    if (f.home) reubicar(f, home);
     f.a = a; f.home = home; f.yo = !!esYo; f.c = App.Pixel ? App.Pixel.spec(a.avatar, a.id) : null;
     if (f.modo === 'puesto' && !f.ruta) { f.x = home.x; f.y = home.y; f.mira = home.mira; f.sit = home.sit !== false; }
     f.bib = a.id === BIB_ID;
@@ -1150,6 +1173,9 @@ App.Oficina = (function () {
       if (despacho) { figura({ id: '__yo', nombre: (perfil && perfil.nombre) || 'Vos', avatar: perfil && perfil.avatar }, Object.assign({ sit: true }, despacho), true); vivos.__yo = 1; }
       if (puestoBib) { figura({ id: BIB_ID, nombre: 'Bibliotecario', avatar: BIB_AVATAR }, puestoBib).semilla = 7; vivos[BIB_ID] = 1; }
       Object.keys(figs).forEach(function (id) { if (!vivos[id]) delete figs[id]; });
+      /* si estabas de visita y el agente cambió de lugar, revisarYo te lleva adonde está ahora */
+      var yo = figs.__yo, ag = elegido && figs[elegido];
+      if (yo && yo.modo === 'visita' && !yo.ruta) { var v = ag && visitaDe(ag); if (!v || !yo.spot || !mismoLugar(v, yo.spot)) yo.destYo = ''; }
       armarEtiquetas();
       if (cambio || !cam.k) Object.assign(cam, encuadreGeneral());
       ajustar(); revisar(performance.now()); pedir();
