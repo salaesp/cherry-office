@@ -1,6 +1,6 @@
 /* Modo conversación con la secretaría (issue #69): un ida y vuelta por voz, manos libres, sin salir de la charla.
-   Al tocar «Conversar», el campo de texto se vuelve una franja con el estado y «Cortar»; lo que decís y lo que contesta queda
-   escrito en la charla de siempre (nada se repite aparte).
+   Al tocar el botón de ondas, el campo de texto queda y ese botón se vuelve la pastilla «••• Detener» (como Claude); lo que decís
+   y lo que contesta queda escrito en la charla de siempre (nada se repite aparte).
    - Escuchar: graba con App.Grabadora y mira el volumen cada 100 ms; corta tras ~0,8 s de silencio. El umbral se ajusta al
      ruido del lugar. Un tonito al empezar a escucharte y otro al recibir lo que dijiste.
    - Pensando: se pasa a texto (Ajustes › Voz › Transcripción) y le llega como nota de voz. Mientras trabaja, lee en voz alta lo que
@@ -8,7 +8,7 @@
      cada tanto, algo como «Sigo con esto».
    - Hablando: cada texto se parte en frases y se pide de a una (POST /api/voz/hablar), con la siguiente pedida mientras suena la
      anterior. Si hablás fuerte mientras habla (o tocás «Interrumpir»), se calla y te escucha.
-   Se corta con «Cortar» o yendo a otra charla.
+   Se corta con «Detener» o yendo a otra charla.
    En vivo (Ajustes › Voz › Conversación en vivo = OpenAI): en vez de todo lo de arriba, una llamada por WebRTC con OpenAI Realtime
    (`iniciarVivo`). El backend da una clave efímera (POST /api/voz/vivo; la de OpenAI nunca llega acá). La voz en vivo solo escucha
    y habla, pero es la misma secretaría en primera persona: lo que pedís lo hace con la herramienta `trabajar_en_la_oficina` (va a la
@@ -35,10 +35,55 @@ App.Conversacion = (function () {
   function enVivo() { var v = vozDe(); return !!(v && v.vivo && v.vivo.motor === 'openai'); }
   function vozLista() { var v = vozDe(); return enVivo() || !!(v && v.habla && v.habla.motor !== 'apagada'); }
   function arrancar(a, redactar) { if (enVivo() && window.RTCPeerConnection) iniciarVivo(a, redactar); else iniciar(a, redactar); }
+  function prevenir(e) { e.preventDefault(); }
+
+  /* Lo que se ve mientras conversás (como Claude): el campo de texto queda y el botón de ondas se vuelve la pastilla «••• Detener».
+     Los puntitos hacen de pelotita: escuchando, crecen con tu voz; hablando, saltan; pensando, respiran. `extra`: botones que
+     van a su lado («Interrumpir» / «Seguir»). Devuelve {el, poner(estado, texto), nivel(0..1, hablás)}. */
+  function vista(terminar, extra) {
+    var pts = [h('i'), h('i'), h('i')];
+    var lector = h('span.oculto-lector');
+    var detener = h('button.btn.conv-detener', { type: 'button', onmousedown: prevenir, onclick: function () { terminar(); } },
+      h('span.conv-puntos', { 'aria-hidden': 'true' }, pts), h('span', 'Detener'));
+    var el = h('span.conv-controles', extra || null, detener, h('span', { role: 'status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)' }, lector));
+    var ultimo = '';
+    return {
+      el: el,
+      poner: function (e, texto) {
+        el.dataset.estado = e;
+        detener.title = texto + ' · Tocá para terminar';
+        lector.textContent = texto;
+        if (e !== 'escuchando') pts.forEach(function (p) { p.style.height = ''; });
+        detener.classList.remove('habla');
+        // lo que falla se avisa una vez (en la pastilla no entra)
+        if (e === 'pausa' && texto !== ultimo) App.aviso(texto, true);
+        ultimo = e === 'pausa' ? texto : '';
+      },
+      nivel: function (v, habla) {
+        var k = Math.min(1, Math.sqrt(Math.max(0, v)) * 1.6);
+        [0.6, 1, 0.6].forEach(function (f, i) { pts[i].style.height = (5 + k * f * 11).toFixed(1) + 'px'; });
+        detener.classList.toggle('habla', !!habla);
+      }
+    };
+  }
+  /* pone los controles en la barra de `redactar` en lugar del botón de ondas */
+  function colocar(el, redactar) {
+    redactar.classList.add('conversando');
+    var conv = redactar.querySelector('.redactar-conversar');
+    if (conv) { conv.classList.add('oculto'); conv.after(el); }
+    else { var barra = redactar.querySelector('.redactar-barra'); if (barra) barra.appendChild(el); }
+  }
+  function sacar(el, redactar) {
+    el.remove();
+    if (!redactar) return;
+    redactar.classList.remove('conversando');
+    var conv = redactar.querySelector('.redactar-conversar');
+    if (conv) conv.classList.remove('oculto');
+  }
 
   /* El botón de la charla con la secretaría: cambia el campo de texto por la franja de la conversación. */
   function boton(a) {
-    var b = h('button.btn.fantasma.chico.redactar-conversar', { type: 'button', title: 'Conversar con ' + a.nombre + ' por voz', onclick: function () {
+    var b = h('button.btn.fantasma.icono.redactar-conversar', { type: 'button', title: 'Conversar con ' + a.nombre + ' por voz', onclick: function () {
       var redactar = b.closest('.redactar');
       if (!redactar) return;
       if (vozLista()) { arrancar(a, redactar); return; }
@@ -50,15 +95,15 @@ App.Conversacion = (function () {
         App.aviso('Para conversar, elegí con qué habla ' + a.nombre + ' en Ajustes › Voz (Voz hablada o Conversación en vivo).', true);
         App.Ajustes.abrir('voz');
       });
-    } }, icono(), h('span', 'Conversar'));
+    }, 'aria-label': 'Conversar por voz' }, icono());
     return b;
   }
 
-  /* Al repintar la charla (agente.js arma el pie de nuevo): si hay una conversación con `a`, va su franja en lugar de `redactar`. */
+  /* Al repintar la charla (agente.js arma el pie de nuevo): si hay una conversación con `a`, sus controles pasan al campo nuevo. */
   function montar(a, redactar) {
-    if (!activa || activa.a.id !== a.id) return null;
+    if (!activa || activa.a.id !== a.id) return;
     activa.redactar = redactar;
-    return activa.el;
+    colocar(activa.el, redactar);
   }
 
   /* El texto de una respuesta, para decirlo: sin markdown, sin código ni enlaces, partido en frases cortas. */
@@ -121,20 +166,11 @@ App.Conversacion = (function () {
     if (activa) activa.terminar();
     var estado = '', vivo = true, grab = null, timer = null, audio = null, sonando = false, turno = 0;
     var cola = [], dichos = [], visto = 0, esperando = false, ultimoSonido = 0, rellenos = [], nRelleno = 0, despegada = 0, sondeo = null;
-    var rotulo = h('span.conv-estado');
-    // la pelotita: mientras te escucha crece con tu voz y se pinta cuando te toma como habla; si no, late según el estado
-    var pelota = h('span.conv-pelota', { 'aria-hidden': 'true' });
-    function pintarNivel(v, habla) {
-      var a = Math.min(1, Math.sqrt(Math.max(0, v)) * 1.6);
-      pelota.style.transform = estado === 'escuchando' ? 'scale(' + (1 + a * 0.8).toFixed(2) + ')' : '';
-      pelota.classList.toggle('habla', !!habla);
-    }
-    var seguir = h('button.btn.fantasma.chico', { type: 'button', onclick: function () { escuchar(); } }, 'Interrumpir');
-    var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
-    var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' },
-      pelota, rotulo, h('span.redactar-hueco'), seguir, cortar);
+    var seguir = h('button.btn.fantasma.chico.conv-seguir.oculto', { type: 'button', onmousedown: prevenir, onclick: function () { escuchar(); } }, 'Interrumpir');
+    var v = vista(terminar, seguir), el = v.el;
+    function pintarNivel(n, habla) { if (estado === 'escuchando') v.nivel(n, habla); }
     activa = { a: a, el: el, redactar: redactar, terminar: terminar };
-    redactar.replaceWith(el);
+    colocar(el, redactar);
     // los rellenos con la misma voz, pedidos una sola vez
     RELLENOS.forEach(function (t, i) { hablar(t).then(function (u) { rellenos[i] = u; }).catch(function () {}); });
 
@@ -151,9 +187,7 @@ App.Conversacion = (function () {
 
     function poner(e, texto) {
       estado = e;
-      el.dataset.estado = e;
-      if (e !== 'escuchando') { pelota.style.transform = ''; pelota.classList.remove('habla'); }
-      rotulo.textContent = texto;
+      v.poner(e, texto);
       seguir.textContent = e === 'pausa' ? 'Seguir' : 'Interrumpir';
       seguir.classList.toggle('oculto', e !== 'hablando' && e !== 'pausa');
     }
@@ -301,10 +335,7 @@ App.Conversacion = (function () {
       clearInterval(vigia); pararSondeo();
       pararAudio(); cola = [];
       soltarGrab();
-      if (activa && activa.el === el) {
-        if (el.isConnected && activa.redactar) el.replaceWith(activa.redactar);
-        activa = null;
-      }
+      if (activa && activa.el === el) { sacar(el, activa.redactar); activa = null; }
     }
 
     escuchar();
@@ -318,17 +349,12 @@ App.Conversacion = (function () {
     /* lo que dijo la persona, transcripto por OpenAI (no lo que la voz arma al llamar a la herramienta, que lo reescribe): lo
        dicho desde el último pedido es la nota de voz. `porOir`: audios que ya cortaron y cuya transcripción todavía no llegó. */
     var oido = [], porOir = 0;
-    var rotulo = h('span.conv-estado'), pelota = h('span.conv-pelota', { 'aria-hidden': 'true' });
-    var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
-    var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' }, pelota, rotulo, h('span.redactar-hueco'), cortar);
+    var v = vista(terminar), el = v.el;
     var sal = new Audio(); sal.autoplay = true;
     activa = { a: a, el: el, redactar: redactar, terminar: terminar };
-    redactar.replaceWith(el);
+    colocar(el, redactar);
 
-    function poner(e, texto) {
-      estado = e; el.dataset.estado = e; rotulo.textContent = texto;
-      if (e !== 'escuchando') { pelota.style.transform = ''; pelota.classList.remove('habla'); }
-    }
+    function poner(e, texto) { estado = e; v.poner(e, texto); }
     function actualizar() {
       if (!vivo || estado === 'pausa') return;
       if (hablaElla) poner('hablando', a.nombre + ' te está hablando…');
@@ -355,8 +381,8 @@ App.Conversacion = (function () {
           if (!vivo) return;
           an.getByteTimeDomainData(buf);
           var suma = 0; for (var i = 0; i < buf.length; i++) { var x = (buf[i] - 128) / 128; suma += x * x; }
-          var v = Math.min(1, Math.sqrt(suma / buf.length) * 4);
-          if (estado === 'escuchando') { pelota.style.transform = 'scale(' + (1 + v * 0.8).toFixed(2) + ')'; pelota.classList.toggle('habla', hablasVos); }
+          var n = Math.min(1, Math.sqrt(suma / buf.length) * 2);
+          if (estado === 'escuchando') v.nivel(n, hablasVos);
           cuadro = requestAnimationFrame(paso);
         })();
       } catch (e) {}
@@ -460,7 +486,7 @@ App.Conversacion = (function () {
       pc.ontrack = function (e) { sal.srcObject = e.streams[0]; };
       pc.onconnectionstatechange = function () {
         if (vivo && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected'))
-          poner('pausa', 'Se cortó la conexión con OpenAI. Tocá «Cortar» y volvé a conversar.');
+          poner('pausa', 'Se cortó la conexión con OpenAI. Tocá «Detener» y volvé a conversar.');
       };
       return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
         if (!vivo) { st.getTracks().forEach(function (t) { t.stop(); }); return null; }
@@ -500,10 +526,7 @@ App.Conversacion = (function () {
       if (mic) mic.getTracks().forEach(function (t) { t.stop(); });
       try { sal.pause(); sal.srcObject = null; } catch (e) {}
       try { if (ctx) ctx.close(); } catch (e) {}
-      if (activa && activa.el === el) {
-        if (el.isConnected && activa.redactar) el.replaceWith(activa.redactar);
-        activa = null;
-      }
+      if (activa && activa.el === el) { sacar(el, activa.redactar); activa = null; }
     }
 
     poner('pensando', 'Conectando…');
