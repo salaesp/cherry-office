@@ -32,24 +32,31 @@ App.Voz = (function () {
     function filaOpenAI(t) {
       var hay = t.clave && t.clave.hay;
       var clave = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: hay ? 'Ya hay una clave guardada (pegá otra para cambiarla)' : 'Pegá tu clave de OpenAI (sk-…)' });
-      var msg = h('div.ayuda');
+      var resultado = h('div');
+      function mostrar(tono, texto, op) { App.add(App.vaciar(resultado), App.avisoCaja(tono, texto, op)); }
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
-        probar.disabled = true; msg.textContent = 'Probando…';
-        api().post('/api/voz/probar', { voz: 'transcripcion' }).then(function (r) { msg.textContent = r.mensaje; msg.className = 'ayuda' + (r.ok ? '' : ' error-txt'); })
-          .catch(function (e) { msg.textContent = e.message; }).then(function () { probar.disabled = false; });
+        probar.disabled = true; mostrar('info', 'Probando…', { giro: true });
+        // prueba lo que está en pantalla (OpenAI y la clave escrita), sin guardar nada
+        api().post('/api/voz/probar', { voz: 'transcripcion', motor: 'openai', clave: clave.value.trim() })
+          .then(function (r) { mostrar(r.ok ? 'info' : 'error', r.mensaje, r.ok ? { icono: 'ok' } : null); })
+          .catch(function (e) { mostrar('error', e.message); }).then(function () { probar.disabled = false; });
       } }, 'Probar');
       var guardar = h('button.btn.primario.chico', { type: 'button', onclick: function () {
         var v = clave.value.trim();
-        if (!v && !hay) { err.textContent = 'Pegá la clave primero.'; return; }
-        err.textContent = ''; guardar.disabled = true;
+        if (!v && !hay) { mostrar('aviso', 'Pegá la clave primero.'); return; }
+        App.vaciar(resultado); guardar.disabled = true;
         var pedido = !v ? Promise.resolve()
           : hay ? api().put('/api/secretos/' + NOMBRE, { campos: { token: v } })
           : api().post('/api/secretos', { nombre: NOMBRE, servicio: 'openai', campos: { token: v } });
         pedido.then(function () { return guardarMotor('openai'); }).then(function () { App.guardado('Transcripción con OpenAI activada.'); })
-          .catch(function (e) { err.textContent = e.message; }).then(function () { guardar.disabled = false; });
+          .catch(function (e) { mostrar('error', e.message); }).then(function () { guardar.disabled = false; });
       } }, hay ? 'Guardar' : 'Guardar y activar');
-      return [App.grupoForm([['Clave', clave, { ancho: true }], ['', h('div.aj-acciones', guardar, probar)]],
-        'Se guarda cifrada como el secreto «' + NOMBRE + '» y no se vuelve a mostrar. Los audios se mandan a OpenAI para transcribirlos. ' + (t.efectiva && t.efectiva.falta ? t.efectiva.falta : '')), msg];
+      var falta = t.motor === 'openai' && t.efectiva && t.efectiva.falta;
+      return [
+        App.grupoForm([['Clave de OpenAI', [clave, h('div.acciones.voz-acciones', probar, guardar)], { ancho: true }]],
+          'Se guarda cifrada en Ajustes › Secretos (como «' + NOMBRE + '») y no se vuelve a mostrar. Los audios se mandan a OpenAI para transcribirlos.'),
+        falta ? App.avisoCaja('aviso', falta) : null,
+        resultado];
     }
 
     var selector = App.elegir({ forma: 'segmento', etiqueta: 'Transcripción', valor: 'local', opciones: [
@@ -58,9 +65,9 @@ App.Voz = (function () {
       else { estado = Object.assign({}, estado, { motor: 'openai' }); dibujar(); }
     } });
     App.add(hj.cuerpo, [
-      App.ajuste('Transcripción', 'Pasar tus audios a texto (el micrófono y las notas de voz de WhatsApp). En esta compu es gratis y privado; con OpenAI es más rápido y se paga por uso.', selector),
+      h('div.aj-grupo', h('div.aj-filas', App.ajuste('Transcripción', 'Pasar tus audios a texto (el micrófono y las notas de voz de WhatsApp). En esta compu es gratis y privado; con OpenAI es más rápido y se paga por uso.', selector))),
       detalle, err,
-      h('div.ayuda', 'Voz hablada (que la app te lea en voz alta): todavía no existe; va a tener su propio ajuste acá.')]);
+      h('div.aj-grupo', h('div.aj-filas', App.ajuste('Voz hablada', 'Que la app te lea en voz alta. Va a tener su propio ajuste, aparte de la transcripción.', h('span.chip', 'Próximamente'))))]);
     refrescar().then(function () { if (estado && estado.motor === 'openai') selector.poner('openai'); });
     return hj;
   }

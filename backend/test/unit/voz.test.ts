@@ -82,6 +82,23 @@ describe('voz: motor de la transcripción', () => {
     expect(vistos.every((v) => v.auth === 'Bearer k-123456' && v.url === '/v1/audio/transcriptions')).toBe(true)
   })
 
+  test('probar usa el motor y la clave que se mandan, sin guardar nada', async () => {
+    const { base, vistos } = await falso(texto(''))
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    // guardado: local. En pantalla: servidor con una clave escrita
+    expect((await llamar(b, 'POST', '/api/voz/probar', { motor: 'local' })).obj.mensaje).toMatch(/No hace falta probarlo/)
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { transcripcion: { motor: 'servidor', url: base, secreto: '' } } })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { transcripcion: { motor: 'local' } } })
+    expect((await llamar(b, 'POST', '/api/voz/probar', {})).obj.mensaje).toMatch(/No hace falta probarlo/)
+    const p = await llamar(b, 'POST', '/api/voz/probar', { motor: 'servidor', clave: 'escrita-123' })
+    expect(p.obj.ok).toBe(true)
+    expect(vistos[0]!.auth).toBe('Bearer escrita-123')
+    expect((await llamar(b, 'GET', '/api/voz')).obj.transcripcion.motor).toBe('local')
+    // OpenAI sin clave guardada pero con una escrita: la usa (no dice que falta)
+    expect((await llamar(b, 'POST', '/api/voz/probar', { motor: 'openai' })).obj.mensaje).toMatch(/Falta la clave/)
+  })
+
   test('un servidor que rechaza la clave dice qué revisar', async () => {
     const { base } = await falso((_q, res) => { res.statusCode = 401; res.end('{}') })
     const { b } = preparar()

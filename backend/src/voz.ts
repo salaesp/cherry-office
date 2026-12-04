@@ -4,7 +4,8 @@
 //
 //   GET  /api/voz         → {transcripcion: {motor, url, modelo, secreto, efectiva: {motor, origen, url?, modelo?, falta?},
 //                            clave: {nombre, hay, legible}, openai: {url, modelo}}}
-//   POST /api/voz/probar  → {ok, mensaje, ms?}: manda un segundo de silencio al motor elegido y mira que conteste
+//   POST /api/voz/probar  {voz?, motor?, clave?} → {ok, mensaje, ms?}: manda un segundo de silencio y mira que conteste. `motor` y `clave`
+//                            (opcionales) prueban lo que la persona tiene en pantalla sin guardarlo; sin ellos, lo guardado
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion: {...}}}. La clave no pasa por acá: es un secreto de
 // Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
@@ -41,8 +42,9 @@ export function claveDeSecreto(s: Servicios, nombre: string): string | undefined
 }
 
 /** Qué motor hace la transcripción ahora. `idioma`: el nombre de Whisper («spanish» o «auto») para el servidor remoto. */
-export function eleccionTranscripcion(s: Servicios, idioma?: string): EleccionVoz {
-  const p = s.config.vozEfectiva.transcripcion
+export function eleccionTranscripcion(s: Servicios, idioma?: string, sobre?: { motor?: MotorVoz; clave?: string }): EleccionVoz {
+  // `sobre`: lo que la persona tiene en pantalla sin guardar (solo para probar)
+  const p = { ...s.config.vozEfectiva.transcripcion, ...(sobre?.motor ? { motor: sobre.motor } : {}) }
   if (p.motor === 'local') {
     // sin elegir nada, HQ_VOZ_URL (Docker, o el panel que comparte un Whisper entre oficinas) sigue valiendo
     const url = (s.env.HQ_VOZ_URL ?? '').trim()
@@ -50,7 +52,7 @@ export function eleccionTranscripcion(s: Servicios, idioma?: string): EleccionVo
     return { motor: 'servidor', origen: 'entorno', op: { url, modelo: s.env.HQ_VOZ_MODELO || undefined, clave: s.env.HQ_VOZ_CLAVE || undefined, idioma } }
   }
   if (p.motor === 'openai') {
-    const clave = claveDeSecreto(s, p.secreto)
+    const clave = sobre?.clave || claveDeSecreto(s, p.secreto)
     if (!clave) {
       return { motor: 'openai', origen: 'ajuste', falta: p.secreto
         ? `Falta la clave de OpenAI: guardala en Ajustes › Secretos con el nombre «${p.secreto}».`
@@ -59,7 +61,7 @@ export function eleccionTranscripcion(s: Servicios, idioma?: string): EleccionVo
     return { motor: 'openai', origen: 'ajuste', op: { url: urlOpenAI, modelo: p.modelo || modeloTranscripcionOpenAI, clave, idioma } }
   }
   if (!p.url) return { motor: 'servidor', origen: 'ajuste', falta: 'Falta la dirección del servidor de voz (Ajustes › Voz).' }
-  const clave = p.secreto ? claveDeSecreto(s, p.secreto) : undefined
+  const clave = sobre?.clave || (p.secreto ? claveDeSecreto(s, p.secreto) : undefined)
   if (p.secreto && !clave && secretosDe(s)?.almacen.get(p.secreto) === undefined) {
     return { motor: 'servidor', origen: 'ajuste', falta: `No encuentro el secreto «${p.secreto}» en Ajustes › Secretos. Cargalo, o dejá la clave vacía si el servidor no pide una.` }
   }
@@ -95,15 +97,17 @@ export class VozRouter implements SubRouter {
     }
   }
 
-  async probar(): Promise<Obj> {
-    const e = eleccionTranscripcion(this.s)
+  async probar(sobre?: { motor?: MotorVoz; clave?: string }): Promise<Obj> {
+    const e = eleccionTranscripcion(this.s, undefined, sobre)
     if (e.falta) return { ok: false, mensaje: e.falta }
     if (!e.op) return { ok: true, mensaje: 'Corre en esta compu, con Whisper. No hace falta probarlo.' }
     const t0 = Date.now()
     try {
       await transcribirRemoto({ ...e.op, tiempoMax: 30_000 }, wavSilencio(), 'audio/wav')
     } catch (err) {
-      return { ok: false, mensaje: err instanceof Error ? err.message : String(err) }
+      const m = err instanceof Error ? err.message : String(err)
+      // en Ajustes › Voz: decir quién contestó, sin mandar a la persona a la pantalla donde ya está
+      return { ok: false, mensaje: (e.motor === 'openai' ? m.replace('El servidor de voz', 'OpenAI').replace('No pude conectar con el servidor de voz', 'No pude conectar con OpenAI') : m).replace(' en Ajustes › Voz', '') }
     }
     return { ok: true, mensaje: `Funciona (${e.motor === 'openai' ? 'OpenAI' : 'el servidor'} contestó en ${Math.max(1, Math.round((Date.now() - t0) / 100) / 10)} s).`, ms: Date.now() - t0 }
   }
@@ -115,7 +119,9 @@ export class VozRouter implements SubRouter {
       if (method !== 'POST') return no405
       const b = objetoOpcional(body)
       if (b && esObjeto(b) && b.voz !== undefined && b.voz !== 'transcripcion') throw new ErrorAPI(400, '«voz» tiene que ser «transcripcion».')
-      return [200, await this.probar()]
+      const motor = b?.motor === 'local' || b?.motor === 'openai' || b?.motor === 'servidor' ? b.motor : undefined
+      const clave = typeof b?.clave === 'string' && b.clave.trim() !== '' ? b.clave.trim() : undefined
+      return [200, await this.probar({ motor, clave })]
     })
   }
 }
