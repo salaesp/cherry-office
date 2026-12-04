@@ -277,6 +277,7 @@ App.Ajustes = (function () {
     function estadoMCP(s) {
       if (s.disponible) return { clave: 'conectado', sub: resumen(s) };
       if (s.estado === 'failed') return { clave: 'error', texto: 'No anda', sub: 'Tocá para ver qué pasó' };
+      if (s.estado === 'needs-auth') return { clave: 'sin', texto: 'Falta iniciar sesión', sub: 'Tocá para iniciarla' };
       return { clave: 'sin', texto: 'Sin probar', sub: 'Tocá para probarlo' };
     }
     function pintarPropios() {
@@ -290,7 +291,7 @@ App.Ajustes = (function () {
         filas.push(App.fila({ marca: h('span.aj-ico', { style: { background: '#6e6a63' } }, App.icono('enchufe')), titulo: s.titulo || nombreServidor(s.nombre),
           sub: e.sub, estado: estadoConexion(e.clave, e.texto), flecha: true, alTocar: function () { abrirMCP(s.nombre.replace(/^ofi_/, '')); } }));
       });
-      filas.push(App.fila({ marca: 'mas', titulo: 'Agregar un conector MCP', sub: 'Un servidor MCP remoto, con su dirección y su clave', flecha: true, alTocar: function () { formularioMCP(); } }));
+      filas.push(App.fila({ marca: 'mas', titulo: 'Agregar un conector MCP', sub: 'Un servidor MCP remoto: su dirección y una clave o iniciar sesión', flecha: true, alTocar: function () { formularioMCP(); } }));
       App.vaciar(zonaPropios).appendChild(App.seccion('De la oficina', [App.caja(filas),
         h('div.ayuda', 'Andan con cualquier motor. WhatsApp e Instagram se asignan en la ficha de cada agente; los MCP agregados, también en la tabla de abajo.')]));
     }
@@ -313,19 +314,78 @@ App.Ajustes = (function () {
         e2.textContent = ''; agregar.disabled = true; agregar.textContent = 'Probando…';
         api().post('/api/conectores/mcp', c).then(function (r) {
           clave.value = '';
+          if (vivo) cargar();
+          /* pide iniciar sesión: el paso sigue en esta misma hoja (cerrarla y abrir otra a la vez desordena el historial) */
+          if (r.sesion && r.servidor) { sesionMCP(r.servidor, function () { if (vivo) cargar(); }, hp); return; }
+          hp.cerrar();
           App.guardado(r.mensaje || 'Agregado.');
-          hp.cerrar(); if (vivo) cargar();
         }).catch(function (e) { e2.textContent = e.message; agregar.disabled = false; agregar.textContent = 'Agregar'; });
       } }, 'Agregar');
       App.add(hp.cuerpo, bloques([
         App.grupoForm([['Nombre', nombre], ['Dirección', url], ['Clave o token', clave, { opcional: true }]],
-          'La pruebo al agregarlo y queda guardada en tu compu, cifrada. Ningún agente la ve.'),
+          'La pruebo al agregarlo y queda guardada en tu compu, cifrada. Ningún agente la ve. Si el servidor pide iniciar sesión, dejala vacía: te llevo a iniciarla.'),
         h('details.aj-detalle', h('summary', 'La clave va en otro encabezado'),
           App.grupoForm([['Encabezado', encab]], 'Por defecto va en Authorization, como «Bearer <clave>». Si el servicio pide otro (por ejemplo X-Api-Key), escribilo acá y la clave va sola.')),
-        App.avisoCaja('info', 'Por ahora, solo servidores que se conectan con una clave o un token. Los que piden iniciar sesión (OAuth) todavía no.'),
         e2]));
       App.add(hp.pie, App.acciones([], [App.boton.cancelar(hp, 'Cancelar', function () { clave.value = ''; hp.cerrar(); }), App.boton.principal(agregar, { abajo: true })]));
       setTimeout(function () { nombre.focus(); }, 0);
+    }
+    /* Iniciar sesión en un MCP agregado (POST/GET /api/conectores/mcp/:id/sesion): se abre la página del servicio en el navegador,
+       la persona aprueba y el navegador vuelve a la oficina; acá se espera mirando cómo va. */
+    function sesionMCP(sv, alListo, dentro) {
+      /* `dentro`: una hoja que ya está abierta (la del formulario de agregar) */
+      var hs = dentro || App.hoja({ titulo: 'Iniciar sesión en ' + sv.nombre, ancho: 500, modal: true });
+      if (dentro && dentro.titulo) dentro.titulo('Iniciar sesión en ' + sv.nombre);
+      var pestana = null, sondeo = null, muerta = false, url = '';
+      function parar() { if (sondeo) { clearTimeout(sondeo); sondeo = null; } }
+      function cerrar() { muerta = true; parar(); hs.cerrar(); }
+      function vista(nodos, botones) {
+        App.vaciar(hs.cuerpo); nodos.forEach(function (n) { if (n) hs.cuerpo.appendChild(n); });
+        App.vaciar(hs.pie); hs.pie.appendChild(App.acciones([], botones));
+      }
+      function cancelar() { return h('button.btn.hoja-cancelar', { type: 'button', onclick: cerrar }, dentro ? 'Ahora no' : 'Cancelar'); }
+      /* a dónde vuelve el navegador: la dirección de la oficina tal como la ve (en la app de escritorio local, la arma el servidor) */
+      function base() {
+        if (/^https?:$/.test(location.protocol)) return location.origin;
+        return (window.oficinaApp && window.oficinaApp.url) || undefined;
+      }
+      function inicio(error) {
+        var b = h('button.btn.primario.hoja-principal', { type: 'button', onclick: empezar }, 'Iniciar sesión');
+        vista([h('p', (dentro ? 'Lo agregué. ' : '') + sv.nombre + ' se conecta con tu cuenta del servicio, sin clave. Se abre su página en el navegador: iniciás sesión, aprobás el acceso y volvés acá.'),
+          dentro ? h('div.ayuda', 'Si lo dejás para después, queda en la lista como «Falta iniciar sesión».') : null,
+          h('div.ayuda', 'La sesión queda cifrada en tu compu y se renueva sola. Ningún agente la ve.'),
+          error ? App.avisoCaja('error', error) : null], [cancelar(), b]);
+      }
+      function empezar() {
+        /* la pestaña se abre dentro del clic (después de esperar, el navegador la bloquea); en la app de escritorio se abre el navegador del sistema */
+        if (/^https?:$/.test(location.protocol)) { try { pestana = window.open('', '_blank'); } catch (e) { pestana = null; } }
+        vista([h('p.aj-esperando', h('span.giro'), 'Preparando…')], [cancelar()]);
+        var cuerpo = {}; var b = base(); if (b) cuerpo.base = b;
+        api().post('/api/conectores/mcp/' + sv.id + '/sesion', cuerpo).then(function (r) {
+          if (muerta) { try { if (pestana) pestana.close(); } catch (e) {} return; }
+          url = r.url;
+          if (pestana) { try { pestana.location.href = url; } catch (e) { pestana = null; } }
+          if (!pestana) window.open(url, '_blank', 'noopener');
+          esperando();
+        }).catch(function (e) { try { if (pestana) pestana.close(); } catch (e2) {} pestana = null; inicio(e.message); });
+      }
+      function esperando() {
+        vista([h('p.aj-esperando', h('span.giro'), 'Esperando que inicies sesión en el navegador…'),
+          h('div.ayuda', '¿No se abrió? ', h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Abrila acá'), '.')], [cancelar()]);
+        mirar();
+      }
+      function mirar() {
+        parar();
+        sondeo = setTimeout(function () {
+          api().get('/api/conectores/mcp/' + sv.id + '/sesion').then(function (r) {
+            if (muerta) return;
+            if (r.fase === 'ok') { cerrar(); App.guardado(r.mensaje || 'Sesión iniciada.'); if (alListo) alListo(); return; }
+            if (r.fase === 'error') { inicio(r.mensaje || 'No se pudo iniciar sesión.'); return; }
+            mirar();
+          }).catch(function () { if (!muerta) mirar(); });
+        }, 1200);
+      }
+      inicio();
     }
     function abrirMCP(id) {
       var hp = App.empujar(hj, { titulo: 'Conector MCP', ancho: 600 });
@@ -359,9 +419,16 @@ App.Ajustes = (function () {
         App.vaciar(zona).appendChild(App.seccion('Cambiar la clave de ' + sv.nombre, h('div.aj-grupo', form)));
         setTimeout(function () { campo.focus(); }, 0);
       }
+      function iniciar() { sesionMCP(sv, function () { traer(); if (vivo) cargar(); }); }
+      function cerrarSesion() {
+        App.confirmar('¿Cerrar la sesión de «' + sv.nombre + '»?', 'Los agentes dejan de poder usarlo hasta que la vuelvas a iniciar. El conector y sus asignaciones quedan.', 'Cerrar sesión', true).then(function (si) {
+          if (!si) return;
+          api().del('/api/conectores/mcp/' + id + '/sesion').then(function (r) { poner(r); App.guardado('Sesión cerrada.'); }).catch(App.fallo);
+        });
+      }
       function quitar() {
         var n = (sv.agentes || []).length;
-        App.confirmar('¿Sacar «' + sv.nombre + '»?', (n ? (n === 1 ? 'Un agente lo usa: deja de tenerlo. ' : n + ' agentes lo usan: dejan de tenerlo. ') : '') + 'La clave se borra de tu compu.', 'Sacar', true).then(function (si) {
+        App.confirmar('¿Sacar «' + sv.nombre + '»?', (n ? (n === 1 ? 'Un agente lo usa: deja de tenerlo. ' : n + ' agentes lo usan: dejan de tenerlo. ') : '') + (sv.auth === 'oauth' ? 'La sesión se borra de tu compu.' : 'La clave se borra de tu compu.'), 'Sacar', true).then(function (si) {
           if (!si) return;
           api().del('/api/conectores/mcp/' + id).then(function () {
             App.guardado('Se sacó «' + sv.nombre + '».');
@@ -373,18 +440,28 @@ App.Ajustes = (function () {
       function dibujar() {
         e2.textContent = '';
         hp.titulo && hp.titulo(sv.nombre);
+        var oauth = sv.auth === 'oauth', falta = oauth && sv.sesion !== 'iniciada';
         var est = sv.estado === 'ok' ? 'conectado' : sv.estado === 'error' ? 'error' : 'sin';
         var sub = sv.url.replace(/^https?:\/\//, '');
-        var bProbar = boton('Probar', function (ev) { probar(ev.currentTarget); }, sv.estado !== 'ok');
-        var fila = conexion({ icono: 'enchufe', titulo: sv.nombre, sub: sub, estado: est, textoEstado: est === 'error' ? 'No anda' : est === 'sin' ? 'Sin probar' : null,
-          principal: bProbar, mas: [{ texto: sv.conClave ? 'Cambiar la clave' : 'Ponerle una clave', icono: 'llave', accion: cambiarClave }, '-',
-            { texto: 'Sacar el conector', icono: 'papelera', peligro: true, accion: quitar }] });
+        var principal = falta ? boton('Iniciar sesión', iniciar, true) : boton('Probar', function (ev) { probar(ev.currentTarget); }, sv.estado !== 'ok');
+        var mas = oauth
+          ? (falta ? [] : [{ texto: 'Iniciar sesión de nuevo', icono: 'llave', accion: iniciar }, { texto: 'Cerrar sesión', icono: 'candado', accion: cerrarSesion }, '-'])
+          : [{ texto: sv.conClave ? 'Cambiar la clave' : 'Ponerle una clave', icono: 'llave', accion: cambiarClave }, '-'];
+        mas.push({ texto: 'Sacar el conector', icono: 'papelera', peligro: true, accion: quitar });
+        var fila = conexion({ icono: 'enchufe', titulo: sv.nombre, sub: sub, estado: est,
+          textoEstado: est === 'error' ? 'No anda' : sv.estado === 'sin_sesion' ? 'Falta iniciar sesión' : est === 'sin' ? 'Sin probar' : null,
+          principal: principal, mas: mas });
+        var ayuda = oauth
+          ? (falta ? 'Este servidor se conecta iniciando sesión con tu cuenta, sin clave. ' : 'Sesión iniciada; se renueva sola y queda cifrada en tu compu. ')
+          : (sv.conClave ? (sv.cifrada ? 'Clave guardada y cifrada en tu compu. ' : 'Clave guardada en tu compu. ') : 'Sin clave. ');
+        var aviso = sv.estado === 'error' && sv.error ? App.avisoCaja('error', sv.error)
+          : sv.estado === 'sin_sesion' && sv.error && sv.error !== 'Falta iniciar sesión.' ? App.avisoCaja('aviso', sv.error)
+          : mensaje && sv.estado === 'ok' ? App.avisoCaja('info', mensaje, { icono: 'ok' }) : null;
         var tools = sv.herramientas || [];
         var nAg = (sv.agentes || []).length;
         App.add(App.vaciar(zona),
           h('div.aj-grupo', App.caja(fila),
-            sv.estado === 'error' && sv.error ? App.avisoCaja('error', sv.error) : mensaje && sv.estado === 'ok' ? App.avisoCaja('info', mensaje, { icono: 'ok' }) : null,
-            h('div.ayuda', (sv.conClave ? (sv.cifrada ? 'Clave guardada y cifrada en tu compu. ' : 'Clave guardada en tu compu. ') : 'Sin clave. ') + 'Anda con Claude Code y con OpenCode.')),
+            aviso, h('div.ayuda', ayuda + 'Anda con Claude Code y con OpenCode.')),
           tools.length ? App.seccion('Herramientas', [h('div.cx-herr.aj-mcp-herr', tools.map(function (t) {
             return h('span', { title: t.descripcion || '' }, insigniaTipo(t.tipo), t.nombre);
           })), h('div.ayuda', 'Leer son las que solo consultan. Actuar son las que hacen algo afuera, y siempre piden tu aprobación.')], { cuenta: String(tools.length) }) : null,
