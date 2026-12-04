@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createBackend } from '../../src/backend.js'
 import { Config, vozPedida } from '../../src/config.js'
 import { audioDe } from '../../src/audio.js'
-import { eleccionHabla, eleccionTranscripcion, eleccionVivo, instruccionesVivo, wavSilencio } from '../../src/voz.js'
+import { eleccionHabla, eleccionTranscripcion, eleccionVivo, instruccionesLive, instruccionesVivo, wavSilencio } from '../../src/voz.js'
 import { leerWav, sinAlucinaciones } from '../../src/audio.js'
 import { Sandbox } from '../support/sandbox.js'
 import { llamar, oficina } from '../support/en-proceso.js'
@@ -258,5 +258,39 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect(t).toContain('trabajar_en_la_oficina')
     expect(t).not.toMatch(/dale/i)
     expect(t).toMatch(/inventada/)
+  })
+  test('GPT-Live: cambia la oferta del navegador por la respuesta de OpenAI, con delegación a la app y sin sacar la clave', async () => {
+    const { b } = preparar()
+    await oficina(b, ['ana'])
+    await llamar(b, 'POST', '/api/secretos', { nombre: 'openai', servicio: 'openai', campos: { token: 'sk-PRUEBA-123456' } })
+    // la voz guardada para Realtime no existe en GPT-Live: va la de fábrica
+    expect((await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'live', voz: 'no-existe' } } })).status).toBe(200)
+    const vistos = openaiFalso(() => ({ status: 201, json: { session: { id: 'live_123' }, transport: { type: 'webrtc', sdp: 'v=0 RESPUESTA' } } }))
+    const r = await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'v=0 OFERTA' })
+    expect(r.status).toBe(200)
+    expect(r.obj).toEqual({ sdp: 'v=0 RESPUESTA', id: 'live_123', modelo: 'gpt-live-1.1', voz: 'calandria' })
+    expect(JSON.stringify(r.obj)).not.toContain('sk-PRUEBA')
+    expect(vistos[0]!.url).toBe('https://api.openai.com/v1/live/sessions')
+    expect(vistos[0]!.auth).toBe('Bearer sk-PRUEBA-123456')
+    expect(vistos[0]!.cuerpo).toMatchObject({
+      session: { model: 'gpt-live-1.1', audio: { output: { voice: 'calandria' } }, delegation: { type: 'client' }, wake_policy: { type: 'speech' } },
+      transport: { type: 'webrtc', sdp: 'v=0 OFERTA' },
+    })
+    expect(vistos[0]!.cuerpo.session.instructions).toContain('Delegation policy:')
+    // cada forma con su puerta
+    expect((await llamar(b, 'POST', '/api/voz/vivo', { agente: 'ana' })).status).toBe(409)
+    expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'no es sdp' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'nadie', sdp: 'v=0' })).status).toBe(404)
+    const g = await llamar(b, 'GET', '/api/voz')
+    expect(g.obj).toMatchObject({ vivo: { motor: 'live', efectiva: { motor: 'live', modelo: 'gpt-live-1.1', voz: 'calandria' }, live: { voz: 'calandria' } } })
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai' } } })
+    expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'v=0' })).status).toBe(409)
+  })
+
+  test('las instrucciones de GPT-Live: la plantilla de su guía, con el estilo de Ajustes › Voz', () => {
+    const t = instruccionesLive('Clara', 'Ana', 'Hablá con acento cordobés.')
+    expect(t).toContain('Sos Clara, la secretaria de Ana')
+    expect(t).toContain('Hablá con acento cordobés.')
+    for (const titulo of ['Backchannel policy:', 'Interruption policy:', 'Delegation policy:', 'Do not guess the result while waiting.']) expect(t).toContain(titulo)
   })
 })

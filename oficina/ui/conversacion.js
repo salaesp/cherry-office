@@ -32,9 +32,10 @@ App.Conversacion = (function () {
     return s;
   }
   function vozDe() { return App.E && App.E.estado && App.E.estado.voz; }
-  function enVivo() { var v = vozDe(); return !!(v && v.vivo && v.vivo.motor === 'openai'); }
+  function motorVivo() { var v = vozDe(); return (v && v.vivo && v.vivo.motor) || 'apagada'; }
+  function enVivo() { var m = motorVivo(); return m === 'openai' || m === 'live'; }
   function vozLista() { var v = vozDe(); return enVivo() || !!(v && v.habla && v.habla.motor !== 'apagada'); }
-  function arrancar(a, redactar) { if (enVivo() && window.RTCPeerConnection) iniciarVivo(a, redactar); else iniciar(a, redactar); }
+  function arrancar(a, redactar) { if (enVivo() && window.RTCPeerConnection) (motorVivo() === 'live' ? iniciarLive : iniciarVivo)(a, redactar); else iniciar(a, redactar); }
   function prevenir(e) { e.preventDefault(); }
 
   /* Lo que se ve mientras conversás (como Claude): el campo de texto queda y el botón de ondas se vuelve la pastilla «••• Detener».
@@ -532,6 +533,192 @@ App.Conversacion = (function () {
     poner('pensando', 'Conectando…');
     App.api.post('/api/voz/vivo', { agente: a.id }).then(function (r) { if (vivo) return conectar(r.clave); })
       .catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
+  }
+
+  /* La llamada con GPT-Live (Ajustes › Voz › Llamada en vivo con GPT-Live): escucha y habla a la vez. El navegador arma la oferta de
+     WebRTC, el backend la cambia por la respuesta de OpenAI (POST /api/voz/live; la clave no llega acá) y los eventos van por el
+     canal `oai-events`. La voz conversa sola; cuando hace falta algo de la oficina avisa con `session.delegation.created`, que no
+     trae el pedido: el pedido es lo que dijo la persona desde la delegación anterior (`session.input_transcript.delta`), y va a la
+     charla como nota de voz. A la voz se le devuelve con `session.commentary.append` (lo dice, con sus palabras) y
+     `session.thinking.append` (lo sabe, sin decirlo): lo que la secretaria va haciendo le llega en silencio (por si le preguntás
+     cómo va) y, si tarda, un avance hablado cada tanto; al final, la respuesta. */
+  function iniciarLive(a, redactar) {
+    if (activa) activa.terminar();
+    var vivo = true, estado = '', pc = null, dc = null, mic = null, ctx = null, cuadro = 0, despegada = 0, lista = false, nEv = 0;
+    var hablaElla = false, hablasVos = false, tElla = null, tVos = null, pendientes = 0, sondeos = [];
+    var dicho = '', ultDelta = 0;
+    var v = vista(terminar), el = v.el;
+    var sal = new Audio(); sal.autoplay = true;
+    activa = { a: a, el: el, redactar: redactar, terminar: terminar };
+    colocar(el, redactar);
+
+    function poner(e, texto) { estado = e; v.poner(e, texto); }
+    function actualizar() {
+      if (!vivo || estado === 'pausa' || !lista) return;
+      if (hablaElla) poner('hablando', a.nombre + ' te está hablando…');
+      else if (pendientes > 0 && !hablasVos) poner('pensando', a.nombre + ' lo está viendo…');
+      else poner('escuchando', 'Te escucho…');
+    }
+    function enviar(o) { o.event_id = 'app_' + (++nEv); if (dc && dc.readyState === 'open') dc.send(JSON.stringify(o)); }
+    /* hasta 500 tokens por mensaje: se corta con margen */
+    var MAX = 1200;
+    function decir(id, texto) { enviar({ type: 'session.commentary.append', delegation_id: id, content: String(texto).slice(0, MAX) }); }
+    function saber(id, texto) { enviar({ type: 'session.thinking.append', delegation_id: id, content: String(texto).slice(0, MAX) }); }
+
+    function medirMic(st) {
+      try {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var an = ctx.createAnalyser(); an.fftSize = 512;
+        ctx.createMediaStreamSource(st).connect(an);
+        var buf = new Uint8Array(an.fftSize);
+        (function paso() {
+          if (!vivo) return;
+          an.getByteTimeDomainData(buf);
+          var suma = 0; for (var i = 0; i < buf.length; i++) { var x = (buf[i] - 128) / 128; suma += x * x; }
+          var n = Math.min(1, Math.sqrt(suma / buf.length) * 2);
+          if (estado === 'escuchando') v.nivel(n, hablasVos);
+          cuadro = requestAnimationFrame(paso);
+        })();
+      } catch (e) {}
+    }
+
+    /* la delegación llega mientras todavía se transcribe lo último que dijiste: se espera a que no llegue texto por 0,7 s (3 s máx.) */
+    function delegar(id) {
+      var t0 = Date.now();
+      pendientes++; actualizar();
+      (function esperar() {
+        if (!vivo) return;
+        var ahora = Date.now();
+        if (ahora - t0 < 3000 && (ahora - ultDelta < 700 || (!dicho.trim() && ahora - t0 < 1500))) { setTimeout(esperar, 100); return; }
+        var pedido = dicho.replace(/\s+/g, ' ').trim();
+        dicho = '';
+        if (!pedido) { pendientes = Math.max(0, pendientes - 1); decir(id, 'No llegué a entender el pedido. Pedile que lo repita.'); actualizar(); return; }
+        trabajar(id, pedido);
+      })();
+    }
+    var PRIMER_AVISO = 12000, AVISO_CADA = 25000;
+    function trabajar(id, pedido) {
+      var visto = 0, nuevo = [], inicio = Date.now(), ultimo = 0;
+      var sondeo = setInterval(function () {
+        if (!vivo) return;
+        var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
+        if (pasos.length < visto) visto = 0;
+        var frescos = [];
+        for (; visto < pasos.length; visto++) {
+          var p = pasos[visto], d = '';
+          if (p && p.t === 'texto' && p.c && p.c.trim()) d = frases(p.c).join(' ').slice(0, 300);
+          else if (p && p.t === 'herramienta' && App.ChatRico.pasoEnCurso) d = App.ChatRico.pasoEnCurso(p);
+          if (d && nuevo.indexOf(d) < 0) { nuevo.push(d); frescos.push(d); }
+        }
+        // en silencio, para que sepa por dónde va si le preguntás
+        if (frescos.length) saber(id, 'Todavía trabajando en el pedido. Ahora: ' + frescos.join('; ') + '.');
+        var ahora = Date.now();
+        if (hablaElla || hablasVos || ahora - inicio < PRIMER_AVISO) return;
+        if (nuevo.length && (!ultimo || ahora - ultimo >= AVISO_CADA)) {
+          decir(id, 'Sigo con eso, todavía no terminé. Por ahora: ' + nuevo.slice(-3).join('; ') + '.');
+          nuevo = []; ultimo = ahora;
+        }
+      }, 700);
+      sondeos.push(sondeo);
+      App.Agente.conversar(a.id, App.Grabadora.MARCA + pedido, function (resp) {
+        clearInterval(sondeo);
+        pendientes = Math.max(0, pendientes - 1);
+        if (!vivo) return;
+        var texto = frases(resp || '').join(' ').trim();
+        if (!texto) decir(id, 'No pude terminar esto. Fijate en la charla, que ahí quedó.');
+        else {
+          // lo primero lo dice; el resto lo sabe, por si le pedís más
+          decir(id, 'Terminé. Resultado: ' + texto.slice(0, MAX - 30));
+          for (var i = MAX - 30, n = 0; i < texto.length && n < 4; i += MAX - 40, n++) saber(id, 'Sigue el resultado: ' + texto.slice(i, i + MAX - 40));
+        }
+        actualizar();
+      });
+    }
+
+    function evento(ev) {
+      if (!vivo || !ev || !ev.type) return;
+      switch (ev.type) {
+        case 'session.started': case 'session.resumed':
+          if (!lista) { lista = true; tono(ESCUCHO); }
+          actualizar(); break;
+        case 'session.input_transcript.delta':
+          dicho += ev.delta || ''; ultDelta = Date.now();
+          if (!hablasVos) { hablasVos = true; actualizar(); }
+          clearTimeout(tVos); tVos = setTimeout(function () { hablasVos = false; actualizar(); }, 900);
+          break;
+        case 'session.output_transcript.delta':
+          if (!hablaElla) { hablaElla = true; actualizar(); }
+          clearTimeout(tElla); tElla = setTimeout(function () { hablaElla = false; actualizar(); }, 1200);
+          break;
+        case 'session.delegation.created':
+          if (ev.delegation && ev.delegation.id) delegar(ev.delegation.id);
+          break;
+        case 'session.closed':
+          if (ev.reason && ev.reason !== 'close_requested') poner('pausa', ev.reason === 'expired' ? 'La llamada llegó a su límite de tiempo. Tocá «Detener» y volvé a conversar.' : 'OpenAI cortó la llamada. Tocá «Detener» y volvé a conversar.');
+          break;
+        case 'error':
+          if (window.console) console.warn('GPT-Live:', ev.error && (ev.error.code || '') + ' ' + (ev.error.message || ''));
+          break;
+      }
+    }
+
+    /* la oferta va completa (con los candidatos ICE): se espera a que termine de juntarlos, 4 s como mucho */
+    function ofertaCompleta() {
+      return new Promise(function (ok) {
+        if (pc.iceGatheringState === 'complete') { ok(); return; }
+        var t = setTimeout(ok, 4000);
+        pc.addEventListener('icegatheringstatechange', function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+      });
+    }
+    function conectar() {
+      pc = new RTCPeerConnection();
+      pc.ontrack = function (e) { sal.srcObject = e.streams[0]; };
+      pc.onconnectionstatechange = function () {
+        if (vivo && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected'))
+          poner('pausa', 'Se cortó la conexión con OpenAI. Tocá «Detener» y volvé a conversar.');
+      };
+      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
+        if (!vivo) { st.getTracks().forEach(function (t) { t.stop(); }); return null; }
+        mic = st;
+        pc.addTrack(st.getTracks()[0], st);
+        medirMic(st);
+        dc = pc.createDataChannel('oai-events');
+        dc.onmessage = function (e) { var ev; try { ev = JSON.parse(e.data); } catch (x) { return; } evento(ev); };
+        return pc.createOffer();
+      }).then(function (oferta) {
+        if (!oferta || !vivo) return null;
+        return pc.setLocalDescription(oferta).then(ofertaCompleta).then(function () {
+          if (!vivo) return null;
+          return App.api.post('/api/voz/live', { agente: a.id, sdp: pc.localDescription.sdp });
+        });
+      }).then(function (r) {
+        if (!r || !vivo) return null;
+        return pc.setRemoteDescription({ type: 'answer', sdp: r.sdp });
+      });
+    }
+
+    var vigia = setInterval(function () {
+      if (!vivo) return;
+      if (el.isConnected) despegada = 0; else if (++despegada >= 3) terminar();
+    }, 300);
+
+    function terminar() {
+      if (!vivo) return;
+      vivo = false;
+      clearInterval(vigia); sondeos.forEach(clearInterval); clearTimeout(tVos); clearTimeout(tElla);
+      cancelAnimationFrame(cuadro);
+      // que OpenAI cierre la sesión (deja de cobrar) antes de soltar la conexión
+      try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'session.close', event_id: 'app_cerrar' })); } catch (e) {}
+      var c = dc, p = pc;
+      setTimeout(function () { try { if (c) c.close(); } catch (e) {} try { if (p) p.close(); } catch (e) {} }, 400);
+      if (mic) mic.getTracks().forEach(function (t) { t.stop(); });
+      try { sal.pause(); sal.srcObject = null; } catch (e) {}
+      try { if (ctx) ctx.close(); } catch (e) {}
+      if (activa && activa.el === el) { sacar(el, activa.redactar); activa = null; }
+    }
+
+    poner('pensando', 'Conectando…');
+    conectar().catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
   }
 
   return { boton: boton, montar: montar, frases: frases, restante: restante };

@@ -110,8 +110,9 @@ export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: st
 /** `instrucciones`: cómo habla (acento, tono). Solo con OpenAI y modelos que las aceptan (gpt-4o-mini-tts…). */
 export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; instrucciones: string; secreto: string }
 /** `vivo`: la conversación en vivo (OpenAI Realtime) como oído y boca de la secretaría; `apagada` = el ida y vuelta de siempre. */
-export type MotorVivo = 'apagada' | 'openai'
-export const motoresVivo: MotorVivo[] = ['apagada', 'openai']
+/** `openai`: Realtime (por turnos). `live`: GPT-Live (escucha y habla a la vez; el trabajo se lo delega a la secretaria). */
+export type MotorVivo = 'apagada' | 'openai' | 'live'
+export const motoresVivo: MotorVivo[] = ['apagada', 'openai', 'live']
 /** `instrucciones`: cómo habla en la llamada (acento, tono); vacío = el de la app para la llamada (instruccionesVivoOpenAI). */
 export type PreferenciasVivo = { motor: MotorVivo; modelo: string; voz: string; instrucciones: string; secreto: string }
 export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla; vivo: PreferenciasVivo }
@@ -131,6 +132,10 @@ export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con ac
 /** Cómo habla la llamada en vivo si no se elige otra cosa: como el de la voz hablada, más lo de una charla común (ahí la voz y el
  *  texto salen juntos del modelo, y una pausa suena natural; leídos por la voz hablada, no). */
 export const instruccionesVivoOpenAI = instruccionesHablaOpenAI + ' Como en una charla común: de vez en cuando una pausa cuando pensás, o retomar una frase a mitad de camino, sin abusar.'
+/** GPT-Live: modelos (el primero, por defecto) y voces (primero las de habla hispana; `calandria`, argentina, por defecto). */
+export const modelosLiveOpenAI = ['gpt-live-1.1', 'gpt-live-1']
+export const vocesLiveOpenAI = ['calandria', 'hornero', 'compas', 'luciernaga', 'destello', 'marin', 'cedar', 'alloy', 'ash', 'ballad', 'beacon', 'bossa', 'brise', 'cinder', 'coral', 'delta', 'echo',
+  'flitz', 'gleam', 'halo', 'harema', 'juni', 'meridian', 'nira', 'noeul', 'nuri', 'pearl', 'quartz', 'ripple', 'sage', 'shida', 'shimmer', 'sillage', 'stone', 'tempo', 'verse', 'vesper', 'willow']
 /** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
 /** La conversación en vivo: modelos de Realtime (el primero, por defecto) y sus voces (marin y cedar son las más naturales). */
 export const modelosVivoOpenAI = ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']

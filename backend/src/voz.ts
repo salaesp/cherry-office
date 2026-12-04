@@ -10,6 +10,9 @@
 //                         transcripción manda un segundo de silencio; el habla devuelve un saludo corto en `audio` (base64).
 //   GET  /api/voz/voces   ?url= → {voces, libre?}: las voces de OpenAI, o las que publica ese servidor (libre: no dice cuáles)
 //   POST /api/voz/hablar  {texto} → {audio (base64), mime}: una frase en voz (el modo conversación pide de a una)
+//   POST /api/voz/live    {agente, sdp} → {sdp, id?, modelo, voz}: la llamada con GPT-Live (escucha y habla a la vez). El navegador
+//                         manda su oferta de WebRTC y acá se cambia por la respuesta de OpenAI (`POST /v1/live/sessions`); la clave
+//                         no sale del servidor. El trabajo se delega a la app (delegación `client`), que se lo pasa a la secretaria.
 //   POST /api/voz/vivo    {agente} → {clave, expira, modelo, voz}: la conversación en vivo (OpenAI Realtime). Con la clave de OpenAI
 //                         se pide a OpenAI una clave EFÍMERA (`ek_…`, 10 minutos, sirve solo para abrir esa sesión) y es lo único
 //                         que va al navegador, que se conecta directo a OpenAI por WebRTC. La voz en vivo ES la secretaría (habla en
@@ -17,7 +20,7 @@
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
-import { instruccionesHablaOpenAI, instruccionesVivoOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
+import { instruccionesHablaOpenAI, instruccionesVivoOpenAI, modelosLiveOpenAI, vocesLiveOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -132,10 +135,13 @@ export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
 /** La conversación en vivo con lo guardado (o lo que está en pantalla, para «Probar»). Siempre con la clave de OpenAI. */
 export function eleccionVivo(s: Servicios, sobre?: SobreVoz): EleccionVivo {
   const p = s.config.vozEfectiva.vivo
-  const motor: MotorVivo = sobre?.motor === 'openai' || sobre?.motor === 'apagada' ? sobre.motor : p.motor
+  const motor: MotorVivo = sobre?.motor === 'openai' || sobre?.motor === 'live' || sobre?.motor === 'apagada' ? sobre.motor : p.motor
   if (motor === 'apagada') return { motor }
-  const modelo = (sobre?.modelo !== undefined ? sobre.modelo : p.modelo).trim() || modelosVivoOpenAI[0]!
-  const voz = (sobre?.voz !== undefined ? sobre.voz : p.voz).trim() || vocesVivoOpenAI[0]!
+  // cada forma tiene sus modelos y voces: lo guardado para la otra no sirve acá
+  const [modelos, voces] = motor === 'live' ? [modelosLiveOpenAI, vocesLiveOpenAI] : [modelosVivoOpenAI, vocesVivoOpenAI]
+  const de = (v: string, lista: string[]) => (lista.includes(v.trim()) ? v.trim() : lista[0]!)
+  const modelo = de(sobre?.modelo !== undefined ? sobre.modelo : p.modelo, modelos)
+  const voz = de(sobre?.voz !== undefined ? sobre.voz : p.voz, voces)
   const clave = sobre?.clave ?? claveDeSecreto(s, p.secreto)
   if (!clave) return { motor, falta: 'Falta la clave de OpenAI (Ajustes › Voz).' }
   return { motor, op: { clave, modelo, voz } }
@@ -208,6 +214,81 @@ export async function sesionVivo(op: { clave: string; modelo: string; voz: strin
   return { clave: cs.value, ...(typeof cs.expires_at === 'number' ? { expira: cs.expires_at } : {}) }
 }
 
+/** Las instrucciones de GPT-Live, con la plantilla de su guía de prompting (los títulos «Backchannel policy», «Interruption policy»
+ *  y «Delegation policy» van tal cual: el modelo está entrenado con ellos). La voz conversa; todo lo de la oficina se lo delega
+ *  a la app, que se lo pasa a la secretaria y le devuelve lo que hizo (delegación `client`). */
+export function instruccionesLive(nombre: string, duenio: string, estilo: string): string {
+  const ella = duenio || 'la persona'
+  return `Sos ${nombre}, la secretaria de ${ella}, en una llamada de voz con ${duenio || 'ella'}.
+${estilo}
+Frases cortas, sin listas ni enlaces. Lo que te llega del backend es lo que vos hiciste o encontraste: contalo como propio, lo importante primero y en una o dos frases; si hay más, ofrecelo.
+
+Backchannel policy: Usá pocos acompañamientos («ajá», «claro») mientras ${ella} habla, sin pisar lo que dice.
+
+Interruption policy: Si ${ella} te interrumpe, callate y escuchá.
+
+Delegation policy:
+Backend tools:
+- La oficina de ${ella}: agenda, mensajes y mails, archivos, tareas, notas, y todo lo que haya que averiguar o hacer por ${ella}.
+
+Delegate to the backend when:
+- ${ella} pide o pregunta algo de su oficina, de sus cosas o de su trabajo, aunque parezca simple.
+- Una corrección cambia un pedido que ya está en curso.
+
+Do not delegate when:
+- Es un saludo, un «gracias», o pide que repitas algo que ya dijiste.
+- No se entiende qué pide: preguntale antes.
+
+Delegate to the backend before giving an answer that depends on backend work.
+Do not guess the result while waiting.`
+}
+
+/** Abre una sesión de GPT-Live: cambia la oferta SDP del navegador por la respuesta de OpenAI (la clave no sale de acá). En
+ *  reposo (20 s sin que nadie hable) deja de inferir y cobra menos; vuelve sola cuando la persona habla. */
+export async function sesionLive(op: { clave: string; modelo: string; voz: string }, instrucciones: string, sdp: string): Promise<{ sdp: string; id?: string }> {
+  let r: Response
+  try {
+    r = await fetch(`${urlOpenAI}/live/sessions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${op.clave}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session: {
+          model: op.modelo, instructions: instrucciones, audio: { output: { voice: op.voz } },
+          delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 20,
+        },
+        transport: { type: 'webrtc', sdp },
+      }),
+      signal: AbortSignal.timeout(30_000),
+    })
+  } catch (e) {
+    const causa = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e)
+    throw new Error(`No pude conectar con OpenAI: ${causa}`)
+  }
+  let j: unknown
+  try { j = await r.json() } catch { j = undefined }
+  if (!r.ok) {
+    const det = esObjeto(j) && esObjeto(j.error) && typeof j.error.message === 'string' ? `: ${j.error.message.slice(0, 200)}` : ''
+    throw new Error(`OpenAI respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave en Ajustes › Voz, y que tu cuenta tenga acceso a GPT-Live)' : ''}${det}`)
+  }
+  const o = esObjeto(j) ? j : {}
+  const t = esObjeto(o.transport) ? o.transport : {}
+  if (typeof t.sdp !== 'string' || !t.sdp) throw new Error('OpenAI no devolvió la conexión de la sesión.')
+  return { sdp: t.sdp, ...(esObjeto(o.session) && typeof o.session.id === 'string' ? { id: o.session.id } : {}) }
+}
+
+/** «Probar» GPT-Live sin abrir una llamada (que cobra): que la clave vea el modelo. */
+export async function probarModeloOpenAI(clave: string, modelo: string): Promise<void> {
+  let r: Response
+  try {
+    r = await fetch(`${urlOpenAI}/models/${encodeURIComponent(modelo)}`, { headers: { Authorization: `Bearer ${clave}` }, signal: AbortSignal.timeout(20_000) })
+  } catch (e) {
+    throw new Error(`No pude conectar con OpenAI: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  if (r.ok) return
+  if (r.status === 404) throw new Error(`Tu cuenta de OpenAI no tiene acceso a ${modelo}.`)
+  throw new Error(`OpenAI respondió ${r.status}${r.status === 401 || r.status === 403 ? ' (revisá la clave)' : ''}`)
+}
+
 export function wavSilencio(segundos = 1): Buffer {
   const datos = Math.round(16000 * segundos) * 2
   const b = Buffer.alloc(44 + datos)
@@ -256,6 +337,7 @@ export class VozRouter implements SubRouter {
         efectiva: { motor: vv.motor, ...(vv.op ? { modelo: vv.op.modelo, voz: vv.op.voz } : {}), ...(vv.falta && vv.motor !== 'apagada' ? { falta: vv.falta } : {}) },
         clave: clave(v.vivo.secreto),
         openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0], instrucciones: instruccionesVivoOpenAI },
+        live: { modelos: modelosLiveOpenAI, modelo: modelosLiveOpenAI[0], voces: vocesLiveOpenAI, voz: vocesLiveOpenAI[0] },
         estilo: this.estiloVivo(),
       },
     }
@@ -295,6 +377,10 @@ export class VozRouter implements SubRouter {
     if (e.falta || !e.op) return { ok: false, mensaje: e.falta ?? 'Falta la clave de OpenAI.' }
     const t0 = Date.now()
     try {
+      if (e.motor === 'live') {
+        await probarModeloOpenAI(e.op.clave, e.op.modelo)
+        return { ok: true, mensaje: `Lista para llamar: tu clave tiene acceso a ${e.op.modelo}` }
+      }
       await sesionVivo(e.op, 'Prueba.', 10)
     } catch (err) {
       return { ok: false, mensaje: err instanceof Error ? err.message : String(err) }
@@ -315,9 +401,26 @@ export class VozRouter implements SubRouter {
     const e = eleccionVivo(this.s)
     if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
     if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
+    if (e.motor === 'live') throw new ErrorAPI(409, 'La llamada está puesta en GPT-Live: se abre con /api/voz/live.')
     try {
       const r = await sesionVivo(e.op, instruccionesVivo(def.nombre, act.oficina.duenio ?? '', this.estiloVivo()))
       return { clave: r.clave, ...(r.expira ? { expira: r.expira } : {}), modelo: e.op.modelo, voz: e.op.voz }
+    } catch (err) {
+      throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  /** Abre una llamada de GPT-Live con `agente`: devuelve la respuesta SDP para la oferta del navegador. */
+  async live(agente: string, sdp: string): Promise<Obj> {
+    const act = this.s.oficinas.requerirActiva()
+    const def = act.oficina.agentes.find((a) => a.id === agente)
+    if (!def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
+    const e = eleccionVivo(this.s)
+    if (e.motor !== 'live') throw new ErrorAPI(409, 'La llamada con GPT-Live no está elegida (Ajustes › Voz).')
+    if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
+    try {
+      const r = await sesionLive(e.op, instruccionesLive(def.nombre, act.oficina.duenio ?? '', this.estiloVivo()), sdp)
+      return { sdp: r.sdp, ...(r.id ? { id: r.id } : {}), modelo: e.op.modelo, voz: e.op.voz }
     } catch (err) {
       throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
     }
@@ -336,7 +439,7 @@ export class VozRouter implements SubRouter {
   }
 
   async handle(method: string, p: string, _q: Query, body?: Buffer) {
-    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces' && p !== '/api/voz/vivo') return null
+    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces' && p !== '/api/voz/vivo' && p !== '/api/voz/live') return null
     return atrapar(async (): Promise<Resp> => {
       if (p === '/api/voz') return method === 'GET' ? [200, this.estado()] : no405
       if (p === '/api/voz/voces') {
@@ -353,6 +456,12 @@ export class VozRouter implements SubRouter {
         const b = objeto(body)
         if (typeof b.agente !== 'string' || !b.agente) throw new ErrorAPI(400, 'Falta «agente».')
         return [200, await this.vivo(b.agente)]
+      }
+      if (p === '/api/voz/live') {
+        const b = objeto(body)
+        if (typeof b.agente !== 'string' || !b.agente) throw new ErrorAPI(400, 'Falta «agente».')
+        if (typeof b.sdp !== 'string' || !/^v=0/.test(b.sdp) || b.sdp.length > 60_000) throw new ErrorAPI(400, '«sdp» tiene que ser la oferta de WebRTC.')
+        return [200, await this.live(b.agente, b.sdp)]
       }
       if (p === '/api/voz/hablar') {
         const b = objeto(body)

@@ -3,6 +3,7 @@
      a mostrar. A un servidor local no se le manda.
    - Transcripción (tus audios → texto, para el micrófono y WhatsApp): en esta compu (Whisper), OpenAI o un servidor local.
    - Conversar con la secretaría («Conversar» en la charla): se elige UNA forma entre tarjetas que dicen qué tiene cada una.
+       · Llamada en vivo con GPT-Live: escucha y habla a la vez (voz, cómo habla y modelo); `vivo.motor = live`.
        · Llamada en vivo: OpenAI Realtime (voz y modelo). Lo natural; solo OpenAI; se paga por minuto.
        · Ida y vuelta: tu voz pasa a texto (la transcripción de arriba) y la respuesta se lee con una voz de OpenAI o de un servidor
          local (Kokoro-FastAPI, LocalAI…).
@@ -16,6 +17,7 @@ App.Voz = (function () {
   var h = App.h;
   var api = function () { return App.api; };
   var NOMBRE = 'openai';
+  var MODELOS_LIVE = { 'gpt-live-1.1': 'El más nuevo (gpt-live-1.1)', 'gpt-live-1': 'El anterior (gpt-live-1)' };
   var MODELOS_VIVO = { 'gpt-realtime-2.1': 'La mejor (gpt-realtime-2.1)', 'gpt-realtime-2.1-mini': 'Más barata (gpt-realtime-2.1-mini)' };
   var TRANSCRIPCION = {
     opciones: [{ valor: 'local', titulo: 'En esta compu' }, { valor: 'openai', titulo: 'OpenAI' }, { valor: 'servidor', titulo: 'Servidor local' }],
@@ -229,10 +231,13 @@ App.Voz = (function () {
 
     /* ---- conversar con la secretaría: una sola forma ---- */
     function formaGuardada() {
+      if (estado.vivo && estado.vivo.motor === 'live') return 'live';
       if (estado.vivo && estado.vivo.motor === 'openai') return 'vivo';
       return estado.habla.motor !== 'apagada' ? 'ida' : 'apagado';
     }
     var FORMAS = [
+      { valor: 'live', titulo: 'Llamada en vivo con GPT-Live', bajada: 'El modelo nuevo de OpenAI: te escucha mientras habla, acompaña con un «ajá» y la interrumpís sin cortes. Todo lo de la oficina lo sigue haciendo ella.',
+        etiquetas: ['Nuevo', 'Solo OpenAI', 'Se paga por minuto de llamada'] },
       { valor: 'vivo', titulo: 'Llamada en vivo', bajada: 'Como hablar por teléfono: contesta al toque y la podés interrumpir. Todo lo de la oficina lo sigue haciendo ella.',
         etiquetas: ['Lo más natural', 'Solo OpenAI', 'Se paga por minuto'] },
       { valor: 'ida', titulo: 'Ida y vuelta', bajada: 'Hablás, se pasa a texto (con la transcripción de arriba), te contesta y te lo lee en voz alta.',
@@ -253,7 +258,7 @@ App.Voz = (function () {
         } }, h('span.voz-radio'), h('span.voz-opcion-txt', h('b', f.titulo, f.valor === guardada && f.valor !== 'apagado' ? h('span.voz-chip', 'activa') : null),
           h('small', f.bajada),
           f.etiquetas.length ? h('span.voz-etiquetas', f.etiquetas.map(function (e) { return h('span.voz-etq', e); })) : null));
-        var cuerpo = si && f.valor === 'vivo' ? formVivo() : si && f.valor === 'ida' ? formIda() : null;
+        var cuerpo = si && f.valor === 'vivo' ? formVivo() : si && f.valor === 'live' ? formLive() : si && f.valor === 'ida' ? formIda() : null;
         lista.appendChild(h('div.voz-opcion' + (si ? '.si' : ''), cab, cuerpo ? h('div.voz-opcion-cuerpo', cuerpo) : null));
       });
       App.add(App.vaciar(cajas.conversar), App.grupoForm([['Conversar con ' + nombreSec(), lista,
@@ -277,6 +282,27 @@ App.Voz = (function () {
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Marin y Cedar son las más naturales.'), voz),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'Acento, tono, idioma. Se lo dice al empezar cada llamada.'), como),
+        h('div.voz-campo', h('label', 'Modelo'), modelo),
+        acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
+    }
+
+    /* la llamada con GPT-Live: voz (las primeras son de habla hispana), cómo habla y modelo */
+    function formLive() {
+      var t = estado.vivo, L = t.live || { modelos: [], voces: [], modelo: '', voz: '' }, res = cajaResultado(), activa = t.motor === 'live';
+      var voz = selectorVoz(activa ? t.voz : '', L.voz);
+      voz.poner(L.voces);
+      var modelo = h('select.campo', L.modelos.map(function (m) { return h('option', { value: m }, MODELOS_LIVE[m] || m); }));
+      modelo.value = (activa && t.modelo) || L.modelo;
+      var como = h('textarea.campo', { rows: 2, maxlength: 500, placeholder: t.openai.instrucciones }, t.estilo || t.openai.instrucciones);
+      var instrucciones = function () { var v = como.value.trim(); return v === t.openai.instrucciones ? '' : v; };
+      var probar = botonProbar('vivo', res, function () { return { motor: 'live', modelo: modelo.value, voz_nombre: voz.valor() }; });
+      var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
+        return guardar({ vivo: { motor: 'live', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === L.modelo ? '' : modelo.value } }, 'Llamada con GPT-Live activada.');
+      });
+      var falta = activa && t.efectiva && t.efectiva.falta;
+      return [
+        h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Calandria, Hornero y Compás son argentinas; Luciérnaga y Destello, mexicanas.'), voz),
         h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', 'Acento, tono, idioma. Se lo dice al empezar cada llamada.'), como),
         h('div.voz-campo', h('label', 'Modelo'), modelo),
         acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
