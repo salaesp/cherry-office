@@ -1,20 +1,24 @@
-/* Modo conversación con la secretaría (issue #69): un ida y vuelta por voz, manos libres. Hablás → cuando te callás se pasa a
-   texto (Ajustes › Voz › Transcripción) → le llega a la secretaría como nota de voz en la charla → su respuesta se lee en voz alta
-   (Ajustes › Voz › Voz hablada) → vuelve a escucharte. La secretaría es la de siempre: todo queda escrito en la charla.
-   - Escuchar: graba con App.Grabadora y mira el volumen cada 100 ms; arranca a contar cuando hablás y corta tras ~1,3 s de silencio.
-     El umbral se ajusta al ruido del lugar (el primer medio segundo).
-   - Pensando: si tarda, suena «Dale, ya lo veo.» (se pide una vez al abrir).
-   - Hablando: la respuesta se parte en frases y se pide de a una (POST /api/voz/hablar), pidiendo la siguiente mientras suena la
-     anterior. Si hablás fuerte mientras te lee (o tocás «Interrumpir»), se calla y te escucha.
-   Se abre desde «Conversar» en la charla con la secretaría. */
+/* Modo conversación con la secretaría (issue #69): un ida y vuelta por voz, manos libres, sin salir de la charla.
+   Al tocar «Conversar», el campo de texto se vuelve una franja con el estado y «Cortar»; lo que decís y lo que contesta queda
+   escrito en la charla de siempre (nada se repite aparte).
+   - Escuchar: graba con App.Grabadora y mira el volumen cada 100 ms; corta tras ~1,3 s de silencio. El umbral se ajusta al
+     ruido del lugar. Un tonito al empezar a escucharte y otro al recibir lo que dijiste.
+   - Pensando: se pasa a texto (Ajustes › Voz › Transcripción) y le llega como nota de voz. Mientras trabaja, lee en voz alta lo que
+     va escribiendo entre paso y paso (GET /api/chat/vivo, vía App.Agente.vivo); si no dice nada, suena «Dale, ya lo veo.» y,
+     cada tanto, algo como «Sigo con esto».
+   - Hablando: cada texto se parte en frases y se pide de a una (POST /api/voz/hablar), con la siguiente pedida mientras suena la
+     anterior. Si hablás fuerte mientras habla (o tocás «Interrumpir»), se calla y te escucha.
+   Se corta con «Cortar» o yendo a otra charla. */
 window.App = window.App || {};
 App.Conversacion = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
-  var CHEQUEO = 100;       // ms entre mediciones de volumen
-  var SILENCIO = 1300;     // ms callado para dar por terminado lo que dijiste
-  var ESPERA_ACUSE = 1500; // ms pensando antes de decir «Dale, ya lo veo.»
-  var ACUSE = 'Dale, ya lo veo.';
+  var CHEQUEO = 100;        // ms entre mediciones de volumen
+  var SILENCIO = 1300;      // ms callado para dar por terminado lo que dijiste
+  var PRIMER_RELLENO = 1500; // ms pensando, sin decir nada, antes de «Dale, ya lo veo.»
+  var OTRO_RELLENO = 9000;   // ms sin decir nada antes de otro relleno
+  var RELLENOS = ['Dale, ya lo veo.', 'Sigo con esto, un momento.', 'Ya casi lo tengo.'];
+  var activa = null;        // la conversación en curso: {a, el, redactar, terminar}
 
   function icono() {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -25,16 +29,29 @@ App.Conversacion = (function () {
   }
   function vozLista() { var v = App.E && App.E.estado && App.E.estado.voz; return !!(v && v.habla && v.habla.motor !== 'apagada'); }
 
-  /* El botón de la charla con la secretaría. `sesion()` da la charla abierta (null si es nueva). */
-  function boton(a, sesion) {
-    return h('button.btn.fantasma.chico.redactar-conversar', { type: 'button', title: 'Conversar con ' + a.nombre + ' por voz', onclick: function () {
-      if (!vozLista()) {
+  /* El botón de la charla con la secretaría: cambia el campo de texto por la franja de la conversación. */
+  function boton(a) {
+    var b = h('button.btn.fantasma.chico.redactar-conversar', { type: 'button', title: 'Conversar con ' + a.nombre + ' por voz', onclick: function () {
+      var redactar = b.closest('.redactar');
+      if (!redactar) return;
+      if (vozLista()) { iniciar(a, redactar); return; }
+      // lo guardado puede ser más nuevo que lo que cargó la página: preguntar antes de mandar a Ajustes
+      App.api.get('/api/preferencias').then(function (r) {
+        if (r && r.voz && App.E && App.E.estado) App.E.estado.voz = r.voz;
+      }).catch(function () {}).then(function () {
+        if (vozLista()) { iniciar(a, redactar); return; }
         App.aviso('Para conversar, elegí con qué habla ' + a.nombre + ' en Ajustes › Voz › Voz hablada.', true);
         App.Ajustes.abrir('voz');
-        return;
-      }
-      abrir(a, sesion());
+      });
     } }, icono(), h('span', 'Conversar'));
+    return b;
+  }
+
+  /* Al repintar la charla (agente.js arma el pie de nuevo): si hay una conversación con `a`, va su franja en lugar de `redactar`. */
+  function montar(a, redactar) {
+    if (!activa || activa.a.id !== a.id) return null;
+    activa.redactar = redactar;
+    return activa.el;
   }
 
   /* El texto de una respuesta, para decirlo: sin markdown, sin código ni enlaces, partido en frases cortas. */
@@ -60,32 +77,74 @@ App.Conversacion = (function () {
     return out;
   }
 
+  /* Lo que falta decir de la respuesta final: le saca los textos que ya se leyeron mientras trabajaba. */
+  function restante(respuesta, dichos) {
+    var r = String(respuesta || '');
+    dichos.forEach(function (d) {
+      d = String(d || '').trim();
+      if (!d) return;
+      var i = r.indexOf(d);
+      if (i >= 0) r = r.slice(0, i) + r.slice(i + d.length);
+    });
+    return r;
+  }
+
   function hablar(texto) {
     return App.api.post('/api/voz/hablar', { texto: texto }).then(function (r) { return 'data:' + (r.mime || 'audio/mpeg') + ';base64,' + r.audio; });
   }
 
-  function abrir(a, sidInicial) {
-    var sid = sidInicial;
-    var estado = 'escuchando', vivo = true, grab = null, timer = null, audio = null, acuse = null, turno = 0;
-    var cara = App.retratoImg(a, 'conv-cara', 160);
-    var rotulo = h('div.conv-estado'), vos = h('div.conv-dijiste'), ella = h('div.conv-dice');
-    var interrumpir = h('button.btn.chico', { type: 'button', onclick: function () { if (estado === 'hablando') escuchar(); else if (estado === 'pausa') escuchar(); } }, 'Interrumpir');
-    var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { hj.cerrar(); } }, 'Cortar');
-    var hj = App.hoja({ titulo: 'Conversación con ' + a.nombre, ancho: 440, sinPie: true, clase: 'conversacion', alCerrar: terminar });
-    App.add(hj.cuerpo, h('div.conv', h('div.conv-anillo', cara), rotulo, vos, ella, h('div.acciones.conv-acciones', interrumpir, cortar),
-      h('div.ayuda.conv-ayuda', 'Hablá cuando quieras: cuando te callás, se lo paso a ' + a.nombre + '. Todo queda en la charla.')));
-    // «Dale, ya lo veo.» con la misma voz, pedido una sola vez
-    hablar(ACUSE).then(function (u) { acuse = u; }).catch(function () {});
+  /* Tonitos cortos (sin archivos): `escucho` sube, `recibido` baja. */
+  var ctxAudio = null;
+  function tono(notas) {
+    try {
+      ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctxAudio.state === 'suspended') ctxAudio.resume();
+      var t0 = ctxAudio.currentTime + 0.01, dur = 0.09;
+      notas.forEach(function (f, i) {
+        var o = ctxAudio.createOscillator(), g = ctxAudio.createGain(), s = t0 + i * dur;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.12, s + 0.015); g.gain.exponentialRampToValueAtTime(0.001, s + dur);
+        o.connect(g); g.connect(ctxAudio.destination); o.start(s); o.stop(s + dur + 0.02);
+      });
+    } catch (e) {}
+  }
+  var ESCUCHO = [660, 880], RECIBIDO = [880, 660];
+
+  function iniciar(a, redactar) {
+    if (activa) activa.terminar();
+    var estado = '', vivo = true, grab = null, timer = null, audio = null, sonando = false, turno = 0;
+    var cola = [], dichos = [], visto = 0, esperando = false, ultimoSonido = 0, rellenos = [], nRelleno = 0, despegada = 0, sondeo = null;
+    var rotulo = h('span.conv-estado');
+    var seguir = h('button.btn.fantasma.chico', { type: 'button', onclick: function () { escuchar(); } }, 'Interrumpir');
+    var cortar = h('button.btn.peligro.chico', { type: 'button', onclick: function () { terminar(); } }, 'Cortar');
+    var el = h('div.conv-franja', { role: 'status', 'aria-live': 'polite' },
+      h('span.conv-punto', { 'aria-hidden': 'true' }), rotulo, h('span.redactar-hueco'), seguir, cortar);
+    activa = { a: a, el: el, redactar: redactar, terminar: terminar };
+    redactar.replaceWith(el);
+    // los rellenos con la misma voz, pedidos una sola vez
+    RELLENOS.forEach(function (t, i) { hablar(t).then(function (u) { rellenos[i] = u; }).catch(function () {}); });
+
+    var vigia = setInterval(function () {
+      if (!vivo) return;
+      // fuiste a otra charla (la franja quedó afuera aunque se repinte): se corta
+      if (el.isConnected) despegada = 0; else if (++despegada >= 3) { terminar(); return; }
+      if (esperando && !sonando && estado === 'pensando') {
+        var espera = nRelleno ? OTRO_RELLENO : PRIMER_RELLENO;
+        var i = nRelleno ? 1 + ((nRelleno - 1) % (RELLENOS.length - 1)) : 0;
+        if (Date.now() - ultimoSonido > espera && rellenos[i]) { nRelleno++; encolar([{ url: rellenos[i] }]); }
+      }
+    }, 300);
 
     function poner(e, texto) {
       estado = e;
-      hj.el.dataset.estado = e;
+      el.dataset.estado = e;
       rotulo.textContent = texto;
-      interrumpir.textContent = e === 'pausa' ? 'Seguir' : 'Interrumpir';
-      interrumpir.classList.toggle('oculto', e !== 'hablando' && e !== 'pausa');
+      seguir.textContent = e === 'pausa' ? 'Seguir' : 'Interrumpir';
+      seguir.classList.toggle('oculto', e !== 'hablando' && e !== 'pausa');
     }
-    function pararAudio() { if (audio) { try { audio.pause(); } catch (e) {} audio = null; } }
+    function pararAudio() { sonando = false; if (audio) { try { audio.pause(); } catch (e) {} audio = null; } }
     function soltarGrab() { clearInterval(timer); timer = null; if (grab) { try { grab.cancelar(); } catch (e) {} grab = null; } }
+    function pararSondeo() { clearInterval(sondeo); sondeo = null; }
 
     /* Mide el volumen de `g` y llama a `alHablar()` cuando empezás a hablar y a `alCallar()` tras el silencio. `fuerte`: para
        interrumpir mientras suena su voz (umbral más alto y sostenido, por el eco de los parlantes). */
@@ -110,19 +169,20 @@ App.Conversacion = (function () {
     /* Escuchar. `g` (opcional): una grabación ya andando (la que detectó que la interrumpiste). */
     function escuchar(g) {
       if (!vivo) return;
-      pararAudio();
-      turno++;
+      pararAudio(); cola = []; esperando = false; pararSondeo();
+      var mio = ++turno;
       poner('escuchando', 'Te escucho…');
-      if (g) { seguirEscuchando(g, true); return; }
+      if (g) { grab = g; medir(g, { yaHablo: true, alCallar: terminarTurno }); return; }
       soltarGrab();
-      var nueva = App.Grabadora.crear({ alTope: function () { if (grab === nueva) terminarTurno(); } });
-      grab = nueva;
-      nueva.empezar().then(function () { if (grab === nueva) seguirEscuchando(nueva, false); })
-        .catch(function (e) { grab = null; poner('pausa', e.message); });
-    }
-    function seguirEscuchando(g, yaHablo) {
-      grab = g;
-      medir(g, { yaHablo: yaHablo, alCallar: terminarTurno });
+      tono(ESCUCHO);
+      // un instante, para que el tonito no entre en la medición del ruido
+      setTimeout(function () {
+        if (!vivo || mio !== turno) return;
+        var nueva = App.Grabadora.crear({ alTope: function () { if (grab === nueva) terminarTurno(); } });
+        grab = nueva;
+        nueva.empezar().then(function () { if (grab === nueva) medir(nueva, { alCallar: terminarTurno }); })
+          .catch(function (e) { if (grab === nueva) grab = null; poner('pausa', e.message); });
+      }, 220);
     }
 
     function terminarTurno() {
@@ -132,63 +192,97 @@ App.Conversacion = (function () {
       var wav = g.terminar();
       if (!wav) { escuchar(); return; }
       var mio = ++turno;
-      poner('pensando', 'Pasando lo que dijiste a texto…');
+      tono(RECIBIDO);
+      poner('pensando', 'Te escuché. Pasándolo a texto…');
       App.Grabadora.transcribir(wav).then(function (texto) {
         if (!vivo || mio !== turno) return;
         texto = String(texto || '').trim();
         if (!texto) { escuchar(); return; }
-        vos.textContent = '«' + texto + '»';
-        ella.textContent = '';
-        poner('pensando', a.nombre + ' está pensando…');
-        var acusar = setTimeout(function () {
-          if (vivo && mio === turno && estado === 'pensando' && acuse) { audio = new Audio(acuse); audio.play().catch(function () {}); }
-        }, ESPERA_ACUSE);
-        var listo = function (respuesta) { clearTimeout(acusar); if (vivo && mio === turno) responder(respuesta, mio); };
-        var mensaje = App.Grabadora.MARCA + texto;
-        if (sid) App.Agente.enviarEn(a.id, sid, mensaje, listo);
-        else sid = App.Agente.hablarNueva(a.id, mensaje, function (s, r) { listo(r); });
+        poner('pensando', a.nombre + ' lo está viendo…');
+        dichos = []; visto = 0; esperando = true; nRelleno = 0; ultimoSonido = Date.now();
+        App.Agente.conversar(a.id, App.Grabadora.MARCA + texto, function (respuesta) {
+          if (!vivo || mio !== turno) return;
+          leerVivo(mio);
+          esperando = false; pararSondeo();
+          var resto = frases(restante(respuesta, dichos));
+          if (!resto.length && !dichos.length) { pararAudio(); cola = []; soltarGrab(); poner('pausa', 'No pude responder. Mirá la charla y tocá «Seguir» para volver a hablar.'); return; }
+          if (resto.length) encolar(resto.map(function (t) { return { t: t }; }));
+          else if (!sonando) escuchar();
+        });
+        sondeo = setInterval(function () { leerVivo(mio); }, 500);
       }).catch(function (e) { if (vivo && mio === turno) poner('pausa', e.message); });
     }
 
-    /* Leer la respuesta frase por frase; mientras suena, si hablás fuerte, se calla y te escucha. */
-    function responder(respuesta, mio) {
-      var lista = frases(respuesta);
-      if (!lista.length) { poner('pausa', 'No pude responder. Mirá la charla, y tocá «Seguir» para volver a hablar.'); return; }
-      ella.textContent = lista.join(' ');
-      poner('hablando', a.nombre + ' te está contestando…');
-      // mientras habla, se sigue escuchando por si la interrumpís
-      soltarGrab();
-      var det = App.Grabadora.crear({});
-      grab = det;
-      det.empezar().then(function () { if (grab === det) medir(det, { fuerte: true, alHablar: function () { if (estado === 'hablando' && mio === turno) escuchar(det); } }); }).catch(function () {});
-      var pedidos = [];
-      function pedir(i) { if (i < lista.length && !pedidos[i]) pedidos[i] = hablar(lista[i]); return pedidos[i]; }
-      function tocar(i) {
-        if (!vivo || mio !== turno || estado !== 'hablando') return;
-        if (i >= lista.length) { escuchar(); return; }
-        pedir(i).then(function (url) {
-          if (!vivo || mio !== turno || estado !== 'hablando') return;
-          pedir(i + 1);
-          pararAudio();
-          var este = audio = new Audio(url);
-          este.onended = function () { if (audio === este) tocar(i + 1); };
-          este.onerror = function () { if (audio === este) tocar(i + 1); };
-          este.play().catch(function () { if (audio === este) poner('pausa', 'El navegador no dejó reproducir el audio. Tocá «Seguir».'); });
-        }).catch(function (e) { if (vivo && mio === turno) poner('pausa', e.message); });
+    /* Lo que va escribiendo mientras trabaja (entre herramientas): se lee en voz alta apenas aparece. */
+    function leerVivo(mio) {
+      if (!vivo || mio !== turno || !esperando) return;
+      var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
+      if (pasos.length < visto) visto = 0;   // empezó otra corrida
+      var nuevos = [];
+      for (; visto < pasos.length; visto++) {
+        var p = pasos[visto];
+        if (p && p.t === 'texto' && p.c && p.c.trim()) { dichos.push(p.c); nuevos = nuevos.concat(frases(p.c)); }
       }
-      tocar(0);
+      if (nuevos.length) encolar(nuevos.map(function (t) { return { t: t }; }));
+    }
+
+    /* La cola de lo que tiene que decir: `{t}` (se pide la voz) o `{url}` (ya pedida, p. ej. un relleno). */
+    function encolar(items) {
+      items.forEach(function (x) { cola.push(x); });
+      pedirAdelante();
+      if (!sonando) tocarSiguiente();
+    }
+    function pedirAdelante() {
+      for (var i = 0; i < Math.min(2, cola.length); i++) {
+        var x = cola[i];
+        if (!x.p) x.p = x.url ? Promise.resolve(x.url) : hablar(x.t);
+      }
+    }
+    function tocarSiguiente() {
+      if (!vivo) return;
+      if (!cola.length) {
+        sonando = false; audio = null; ultimoSonido = Date.now();
+        if (esperando) { soltarGrab(); poner('pensando', a.nombre + ' sigue con esto…'); }
+        else if (estado === 'hablando') escuchar();
+        return;
+      }
+      var x = cola.shift(), mio = turno;
+      pedirAdelante();
+      sonando = true;
+      if (estado !== 'hablando') { poner('hablando', a.nombre + ' te está hablando…'); detectar(); }
+      x.p.then(function (url) {
+        if (!vivo || mio !== turno || !sonando) return;
+        var este = audio = new Audio(url);
+        var fin = function () { if (audio === este) { audio = null; tocarSiguiente(); } };
+        este.onended = fin; este.onerror = fin;
+        este.play().catch(function () { if (audio === este) { pararAudio(); soltarGrab(); poner('pausa', 'El navegador no dejó reproducir el audio. Tocá «Seguir».'); } });
+      }).catch(function (e) { if (vivo && mio === turno) { pararAudio(); cola = []; soltarGrab(); poner('pausa', e.message); } });
+    }
+    /* Mientras habla, se sigue escuchando por si la interrumpís. */
+    function detectar() {
+      soltarGrab();
+      var mio = turno, det = App.Grabadora.crear({});
+      grab = det;
+      det.empezar().then(function () {
+        if (grab === det) medir(det, { fuerte: true, alHablar: function () { if (estado === 'hablando' && mio === turno) escuchar(det); } });
+      }).catch(function () {});
     }
 
     function terminar() {
+      if (!vivo) return;
       vivo = false;
       turno++;
-      pararAudio();
+      clearInterval(vigia); pararSondeo();
+      pararAudio(); cola = [];
       soltarGrab();
-      if (sid && sid !== sidInicial) App.Agente.abrirSesion(a.id, sid);
+      if (activa && activa.el === el) {
+        if (el.isConnected && activa.redactar) el.replaceWith(activa.redactar);
+        activa = null;
+      }
     }
 
     escuchar();
   }
 
-  return { boton: boton, abrir: abrir, frases: frases };
+  return { boton: boton, montar: montar, frases: frases, restante: restante };
 })();

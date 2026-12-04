@@ -79,7 +79,10 @@ App.Voz = (function () {
     }
     function guardar(cual, cambios, texto) {
       var c = {}; c[cual] = cambios;
-      return api().put('/api/preferencias', { voz: c }).then(function () { if (texto) App.guardado(texto); return refrescar(); });
+      return api().put('/api/preferencias', { voz: c }).then(function (r) {
+        // que el resto de la app (p. ej. «Conversar») vea el cambio sin recargar
+        if (r && r.voz && App.E && App.E.estado) App.E.estado.voz = r.voz;
+        if (texto) App.guardado(texto); return refrescar(); });
     }
 
     /* el detalle de una voz según lo elegido en el selector (que puede no estar guardado todavía) */

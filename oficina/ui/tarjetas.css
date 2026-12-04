@@ -261,22 +261,20 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-renombrar svg { width: 12px; height: 12px; color: var(--tenue); }
 .tj-renombrar:hover svg, .tj-renombrar:focus-visible svg { color: var(--acento); }
 
-/* Modo conversación con la secretaría (conversacion.js): la cara grande con un anillo que late según el estado,
-   una línea de estado, lo último que dijiste y lo que contesta, y dos botones. */
-.conv { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 18px 8px 8px; }
-.conv-anillo { width: 132px; height: 132px; border-radius: 50%; padding: 6px; box-shadow: 0 0 0 3px var(--linea); transition: box-shadow .3s; }
-.conv-anillo .conv-cara { width: 120px; height: 120px; border-radius: 50%; display: block; object-fit: cover; }
-.conversacion[data-estado="escuchando"] .conv-anillo { box-shadow: 0 0 0 3px var(--acento); animation: conv-latir 1.6s ease-in-out infinite; }
-.conversacion[data-estado="hablando"] .conv-anillo { box-shadow: 0 0 0 5px var(--info); animation: conv-latir .9s ease-in-out infinite; }
-.conversacion[data-estado="pensando"] .conv-anillo { box-shadow: 0 0 0 3px var(--linea-fuerte); opacity: .85; }
-@keyframes conv-latir { 50% { transform: scale(1.04); } }
-@media (prefers-reduced-motion: reduce) { .conv-anillo { animation: none !important; } }
-.conv-estado { font-size: calc(17px + var(--mas-letra)); font-weight: 600; }
-.conv-dijiste { color: var(--suave); max-width: 34ch; }
-.conv-dice { max-width: 38ch; max-height: 9.5em; overflow-y: auto; line-height: 1.45; }
-.conv-dijiste:empty, .conv-dice:empty { display: none; }
-.conv-acciones { justify-content: center; margin-top: 6px; }
-.conv-ayuda { max-width: 36ch; }
+/* Modo conversación con la secretaría (conversacion.js): en lugar del campo de la charla, una franja con un punto que late
+   según el estado, el estado en palabras e «Interrumpir» / «Cortar». Lo dicho queda en la charla. */
+.conv-franja { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 6px 4px 16px; border: 1px solid var(--separador);
+  border-radius: 999px; background: var(--panel); }
+.conv-franja .redactar-hueco { flex: 1; }
+.conv-franja .btn { flex: none; border-radius: 999px; }
+.conv-punto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--linea-fuerte); transition: background .3s; }
+.conv-franja[data-estado="escuchando"] .conv-punto { background: var(--acento); animation: conv-latir 1.4s ease-in-out infinite; }
+.conv-franja[data-estado="hablando"] .conv-punto { background: var(--info); animation: conv-latir .8s ease-in-out infinite; }
+.conv-franja[data-estado="pensando"] .conv-punto { animation: conv-pensar 1.2s ease-in-out infinite; }
+@keyframes conv-latir { 50% { transform: scale(1.5); opacity: .7; } }
+@keyframes conv-pensar { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .conv-punto { animation: none !important; } }
+.conv-estado { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px + var(--mas-letra)); }
 /* el botón «Conversar» en la barra de la charla con la secretaría */
 .redactar-barra .redactar-conversar { display: inline-flex; align-items: center; gap: 6px; width: auto; min-width: 0; height: 32px; padding: 0 12px;
   border-radius: 999px; background: var(--relleno); color: var(--suave); font-size: calc(13px + var(--mas-letra)); white-space: nowrap; }
