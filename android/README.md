@@ -21,8 +21,9 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   aparte desde Ajustes › Apps › Oficina › Notificaciones (o «Qué avisos suenan» en «Avisos en este teléfono»). Uno que
   llega con `actualiza` reemplaza al que sigue en pantalla sin sonar, y si ya lo sacaste no vuelve.
 - **Llamada en vivo con la secretaría** (`Llamada.kt`, `LlamadaActivity.kt`): la llamada con GPT-Live de Ajustes › Voz,
-  nativa. Sigue con la pantalla apagada o mientras usás otra app, con un aviso fijo de llamada y su botón para colgar, y va
-  por los auriculares (Bluetooth o con cable) si hay, o si no por el parlante. El audio va directo entre el teléfono y
+  nativa y como una llamada de teléfono. Sigue con la pantalla apagada o mientras usás otra app, con un aviso fijo de llamada
+  y su botón para colgar. Suena por el auricular del teléfono (acercarlo a la oreja apaga la pantalla) o por los auriculares
+  Bluetooth o con cable si hay, y se pasa sola si conectás o sacás uno; en la pantalla, Silenciar, Altavoz, Bluetooth y Colgar. El audio va directo entre el teléfono y
   OpenAI por WebRTC (`io.getstream:stream-webrtc-android`); la oficina cambia la oferta por la respuesta de OpenAI
   (`POST /api/voz/live`, la clave no sale de la compu). Lo que la llamada delega se le pasa a la oficina
   (`POST /api/voz/llamada/pedido`), que se lo da a la secretaria y manda avances y resultado (`GET /api/voz/llamada/esperar`,

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -36,8 +37,18 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.concurrent.thread
 
-/** Cómo va la llamada, para la pantalla (LlamadaActivity) y el aviso fijo. */
-data class EstadoLlamada(val fase: Fase, val texto: String) {
+/** Por dónde suena la llamada. */
+enum class Ruta { AURICULAR, ALTAVOZ, BLUETOOTH, CABLE }
+
+/** Cómo va la llamada, para la pantalla (LlamadaActivity) y el aviso fijo: la fase, si el micrófono está silenciado, por
+ *  dónde suena y si hay un auricular Bluetooth para elegir. */
+data class EstadoLlamada(
+    val fase: Fase,
+    val texto: String,
+    val silenciado: Boolean = false,
+    val ruta: Ruta = Ruta.AURICULAR,
+    val bluetooth: Boolean = false,
+) {
     enum class Fase { CONECTANDO, ESCUCHANDO, PENSANDO, HABLANDO, TERMINADA, ERROR }
     val activa get() = fase != Fase.TERMINADA && fase != Fase.ERROR
 }
@@ -80,6 +91,13 @@ class Llamada : Service() {
     private var desdeOficina = 0L
 
     private var audio: AudioManager? = null
+    private var mic: org.webrtc.AudioTrack? = null
+    private var silenciado = false
+    private var ruta = Ruta.AURICULAR
+    private var hayBluetooth = false
+    private var fase = EstadoLlamada.Fase.CONECTANDO
+    private var texto = ""
+    private var proximidad: PowerManager.WakeLock? = null
     private var modoAntes = AudioManager.MODE_NORMAL
     private var tonos: ToneGenerator? = null
 
@@ -92,7 +110,12 @@ class Llamada : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == COLGAR) { h.post { terminar(null) }; return START_NOT_STICKY }
+        when (intent?.action) {
+            COLGAR -> { h.post { terminar(null) }; return START_NOT_STICKY }
+            SILENCIAR -> { h.post { if (viva) silenciar(!silenciado) else stopSelf() }; return START_NOT_STICKY }
+            ALTAVOZ -> { h.post { if (viva) ponerRuta(if (ruta == Ruta.ALTAVOZ) rutaCerca() else Ruta.ALTAVOZ) else stopSelf() }; return START_NOT_STICKY }
+            BLUETOOTH -> { h.post { if (viva) ponerRuta(if (ruta == Ruta.BLUETOOTH) rutaCerca(sinBluetooth = true) else Ruta.BLUETOOTH) else stopSelf() }; return START_NOT_STICKY }
+        }
         if (viva) return START_NOT_STICKY
         val p = Prefs(this)
         val base = p.base
@@ -141,8 +164,10 @@ class Llamada : Service() {
         val conf = PeerConnection.RTCConfiguration(emptyList()).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
         val p = f.createPeerConnection(conf, observador) ?: return terminar("No pude preparar la llamada.")
         pc = p
-        val mic = f.createAudioTrack("mic", f.createAudioSource(MediaConstraints()))
-        p.addTrack(mic, listOf("oficina"))
+        val pista = f.createAudioTrack("mic", f.createAudioSource(MediaConstraints()))
+        mic = pista
+        pista.setEnabled(!silenciado)
+        p.addTrack(pista, listOf("oficina"))
         val canal = p.createDataChannel("oai-events", DataChannel.Init())
         dc = canal
         canal.registerObserver(object : DataChannel.Observer {
@@ -355,33 +380,104 @@ class Llamada : Service() {
 
     // MARK: - Audio
 
-    /** Modo llamada (cancelación de eco del teléfono) por los auriculares si hay, si no por el parlante. */
+    /**
+     * Como una llamada: modo llamada (cancelación de eco del teléfono) y por el auricular del teléfono, salvo que haya
+     * auriculares Bluetooth o con cable. Por el auricular, acercar el teléfono a la oreja apaga la pantalla. Si en plena
+     * llamada se conecta o se saca un auricular, el sonido se pasa solo.
+     */
     private fun prepararAudio() {
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
         audio = am
         modoAntes = am.mode
         am.mode = AudioManager.MODE_IN_COMMUNICATION
-        if (Build.VERSION.SDK_INT >= 31) {
-            val orden = listOf(
-                AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-            )
-            val disp = am.availableCommunicationDevices
-            orden.firstNotNullOfOrNull { t -> disp.firstOrNull { it.type == t } }?.let { am.setCommunicationDevice(it) }
-        } else {
-            parlanteViejo(am, true)
+        am.registerAudioDeviceCallback(cambiosDeAuriculares, h)
+        ponerRuta(rutaCerca())
+    }
+
+    private val cambiosDeAuriculares = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            if (!viva) return
+            // se conectó un auricular: la llamada se pasa a él
+            if (added.any { rutaDe(it.type) == Ruta.BLUETOOTH || rutaDe(it.type) == Ruta.CABLE }) ponerRuta(rutaCerca()) else publicar()
+        }
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (!viva) return
+            if (removed.any { rutaDe(it.type) == ruta }) ponerRuta(rutaCerca()) else publicar()
         }
     }
 
-    /** Android 11 o menos: el parlante, salvo que haya auriculares. */
+    private fun rutaDe(tipo: Int): Ruta? = when (tipo) {
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Ruta.AURICULAR
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> Ruta.ALTAVOZ
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> Ruta.BLUETOOTH
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET -> Ruta.CABLE
+        else -> if (Build.VERSION.SDK_INT >= 31 && tipo == AudioDeviceInfo.TYPE_BLE_HEADSET) Ruta.BLUETOOTH else null
+    }
+
+    /** Los aparatos por donde puede sonar ahora la llamada. */
+    private fun disponibles(): List<AudioDeviceInfo> {
+        val am = audio ?: return emptyList()
+        return if (Build.VERSION.SDK_INT >= 31) am.availableCommunicationDevices else am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+    }
+
+    /** Lo que no es el altavoz: el Bluetooth, si hay; si no, los de cable; si no, el auricular del teléfono. */
+    private fun rutaCerca(sinBluetooth: Boolean = false): Ruta {
+        val hay = disponibles().mapNotNull { rutaDe(it.type) }.toSet()
+        return when {
+            !sinBluetooth && Ruta.BLUETOOTH in hay -> Ruta.BLUETOOTH
+            Ruta.CABLE in hay -> Ruta.CABLE
+            else -> Ruta.AURICULAR
+        }
+    }
+
+    private fun ponerRuta(r: Ruta) {
+        val am = audio ?: return
+        val disp = disponibles()
+        if (Build.VERSION.SDK_INT >= 31) {
+            val d = disp.firstOrNull { rutaDe(it.type) == r } ?: disp.firstOrNull { rutaDe(it.type) == Ruta.AURICULAR }
+            if (d != null) am.setCommunicationDevice(d)
+            ruta = d?.let { rutaDe(it.type) } ?: r
+        } else {
+            rutaVieja(am, r)
+            ruta = r
+        }
+        // por el auricular del teléfono, acercarlo a la oreja apaga la pantalla (como en una llamada)
+        if (ruta == Ruta.AURICULAR) prenderProximidad() else soltarProximidad()
+        publicar()
+    }
+
+    /** Android 11 o menos: altavoz y Bluetooth a la antigua. */
     @Suppress("DEPRECATION")
-    private fun parlanteViejo(am: AudioManager, prender: Boolean) {
-        am.isSpeakerphoneOn = prender && !am.isWiredHeadsetOn && !am.isBluetoothScoOn
+    private fun rutaVieja(am: AudioManager, r: Ruta) {
+        am.isSpeakerphoneOn = r == Ruta.ALTAVOZ
+        if (r == Ruta.BLUETOOTH) { am.startBluetoothSco(); am.isBluetoothScoOn = true }
+        else if (am.isBluetoothScoOn) { am.isBluetoothScoOn = false; am.stopBluetoothSco() }
+    }
+
+    private fun prenderProximidad() {
+        if (proximidad?.isHeld == true) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (!pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        proximidad = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "oficina:llamada").also { it.acquire(4 * 60 * 60_000L) }
+    }
+
+    private fun soltarProximidad() {
+        try { proximidad?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
+        proximidad = null
+    }
+
+    private fun silenciar(si: Boolean) {
+        if (!viva) return
+        silenciado = si
+        mic?.setEnabled(!si)
+        publicar()
     }
 
     private fun soltarAudio() {
+        soltarProximidad()
         val am = audio ?: return
-        if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice() else parlanteViejo(am, false)
+        try { am.unregisterAudioDeviceCallback(cambiosDeAuriculares) } catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice() else rutaVieja(am, Ruta.AURICULAR)
         am.mode = modoAntes
         audio = null
     }
@@ -425,10 +521,15 @@ class Llamada : Service() {
     }
 
     private fun poner(fase: EstadoLlamada.Fase, texto: String) {
-        val nuevo = EstadoLlamada(fase, texto)
-        if (estado.value == nuevo) return
-        estado.value = nuevo
-        if (nuevo.activa) notificar(aviso(texto))
+        val cambia = fase != this.fase || texto != this.texto
+        this.fase = fase; this.texto = texto
+        publicar()
+        if (cambia && estado.value.activa) notificar(aviso(texto))
+    }
+
+    private fun publicar() {
+        hayBluetooth = disponibles().any { rutaDe(it.type) == Ruta.BLUETOOTH }
+        estado.value = EstadoLlamada(fase, texto, silenciado, ruta, hayBluetooth)
     }
 
     // MARK: - Aviso fijo
@@ -465,6 +566,9 @@ class Llamada : Service() {
     companion object {
         const val AGENTE = "agente"
         const val COLGAR = "app.oficina.android.COLGAR"
+        private const val SILENCIAR = "app.oficina.android.SILENCIAR"
+        private const val ALTAVOZ = "app.oficina.android.ALTAVOZ"
+        private const val BLUETOOTH = "app.oficina.android.BLUETOOTH"
         private const val CANAL = "llamada"
         private const val ID_AVISO = 7301
         /** GPT-Live acepta hasta 500 tokens por mensaje: se corta con margen (como la web). */
@@ -481,6 +585,11 @@ class Llamada : Service() {
         fun colgar(ctx: Context) {
             ctx.startService(Intent(ctx, Llamada::class.java).setAction(COLGAR))
         }
+
+        /** Los botones de la pantalla de la llamada (solo con la llamada en curso). */
+        fun silenciar(ctx: Context) = ctx.startService(Intent(ctx, Llamada::class.java).setAction(SILENCIAR))
+        fun altavoz(ctx: Context) = ctx.startService(Intent(ctx, Llamada::class.java).setAction(ALTAVOZ))
+        fun bluetooth(ctx: Context) = ctx.startService(Intent(ctx, Llamada::class.java).setAction(BLUETOOTH))
 
         private fun crearCanal(ctx: Context) {
             if (Build.VERSION.SDK_INT < 26) return

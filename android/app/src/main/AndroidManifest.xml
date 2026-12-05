@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Por el auricular, acercar el teléfono a la oreja apaga la pantalla (sensor de proximidad) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Android 11+: para encontrar Chrome (u otro navegador con Trusted Web Activity) -->
     <queries>
