@@ -27,6 +27,7 @@ import { parsearContexto } from './contexto.js'
 import { enCarpetaTrabajo } from './trabajo.js'
 import type { Oficina } from './oficina.js'
 import { largo, uuidValido } from './validar.js'
+import { lineaAhora } from './hora.js'
 import { txt } from './sqlite.js'
 import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
@@ -418,7 +419,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           const activa = store.estaActiva(sid)
           // el cartel: fijo arriba («Respondiéndote») y abajo lo que va haciendo en vivo (sin IA)
           let texto = await motor.actividad.seguir({ oficina: carpeta, agente, origen: 'chat', tarea: 'Respondiéndote', sid, vivo: enVivo, extra: caja.observador(escritos.observador(uso.observador(enVivo.observador()))) },
-            async (obs) => (await motor.chat({ agente, mensaje, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
+            // la fecha y la hora van delante de lo que lee el agente (no en lo guardado): así no las averigua con una herramienta
+            async (obs) => (await motor.chat({ agente, mensaje: `${lineaAhora(new Date(), config.formatoHora)}\n\n${mensaje}`, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
           store.marcarActiva(sid)
           // la línea «[[siguiente: …]]» del final es para la pantalla: no se guarda con la respuesta ni va en los avisos
           const sug = separarSugerencias(texto)

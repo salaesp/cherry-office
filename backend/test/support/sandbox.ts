@@ -119,8 +119,10 @@ export class Sandbox {
   /** Llamadas de chat al claude falso, cada una como lista de argumentos.
    *  En NFC: Swift (Process) en macOS pasa los argumentos en NFD y su `==` compara por equivalencia canónica; JS no. */
   get llamadas(): string[][] {
-    // sin las reglas que vedan la carpeta de datos: están en todas las corridas y se prueban aparte (datos-vedados.test.ts)
-    return this.llamadasCrudas.map((a) => a.filter((x) => !(/^(Read|Glob|Grep|Edit|Write|Bash)\(/.test(x) && x.includes(this.datos.replace(/\\/g, '/').replace(/^\/+/, '')))))
+    // sin las reglas que vedan la carpeta de datos: están en todas las corridas y se prueban aparte (datos-vedados.test.ts);
+    // tampoco la línea «[Ahora es …]» que el chat pone delante del mensaje (cambia a cada minuto; se prueba en ahora-chat.test.ts)
+    return this.llamadasCrudas.map((a) => a.filter((x) => !(/^(Read|Glob|Grep|Edit|Write|Bash)\(/.test(x) && x.includes(this.datos.replace(/\\/g, '/').replace(/^\/+/, ''))))
+      .map((x, i, l) => (i === l.length - 1 ? x.replace(/^\[Ahora es [^\n]*\]\n\n/, '') : x)))
   }
 
   /** Como `llamadas`, con todos los argumentos tal cual los recibió el claude falso. */
