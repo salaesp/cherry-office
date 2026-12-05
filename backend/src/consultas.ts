@@ -131,7 +131,7 @@ export function conectoresLectura(s: Servicios, o: Oficina, b: AgenteDef): Conec
   const extra = servidoresExtra(catalogo, permitidas)
   const env: Record<string, string> = {}
   for (const x of extra) if (x.valor) env[x.variable] = x.valor
-  return { permitidas, vedadas, ...(extra.length ? { mcpConfig: configMCP(undefined, extra), env } : {}) }
+  return { permitidas, vedadas, ...(extra.length ? { mcpConfig: configMCP(undefined, extra), env, extra } : {}) }
 }
 
 /** Lógica de las dos herramientas que ve un agente durante un chat. Una consulta es de un solo salto: corre como turno de

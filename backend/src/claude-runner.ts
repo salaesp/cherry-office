@@ -22,6 +22,7 @@ import { largo } from './validar.js'
 import { CatalogoNombres, CatalogoSkills } from './skills.js'
 import { mcpLocalesDe } from './habilitados.js'
 import { fijarAvisoDatos, vedadasDatos } from './datos-vedados.js'
+import type { ServidorExtra } from './permisos.js'
 
 const esWindows = process.platform === 'win32'
 /** Ruta completa: no depender del PATH que tenga la app (o el entorno de un test). */
@@ -30,8 +31,8 @@ const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 
 // MARK: - errores
 
 /** Conectores de leer de un turno de solo lectura: herramientas permitidas, vedadas (el resto del catálogo), la config
- *  de los MCP agregados (`--mcp-config`) y sus claves (entorno). */
-export type ConectoresLectura = { permitidas: string[]; vedadas: string[]; mcpConfig?: string; env?: Record<string, string> }
+ *  de los MCP agregados (`--mcp-config`) y sus claves (entorno); `extra`, los mismos MCP para OpenCode. */
+export type ConectoresLectura = { permitidas: string[]; vedadas: string[]; mcpConfig?: string; env?: Record<string, string>; extra?: ServidorExtra[] }
 
 /** Lo que recibe un turno de solo lectura (consulta o reunión). */
 type PedidoLectura = {
