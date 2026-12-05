@@ -20,7 +20,8 @@ App.Nav = (function () {
      Bandeja · Equipo · Trabajo y Archivos va en «Más»; en un navegador angosto, Bandeja · Equipo · Archivos. */
   var SECCIONES = [
     { id: 'bandeja', texto: 'Bandeja', icono: 'bandeja', ruta: '#/bandeja', barra: true },
-    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina', soloCompu: true },
+    /* la maqueta: es lo que queda al cerrar la ventana (el punto rojo o Esc), así que no lleva botón en el dock (`dock: false`) */
+    { id: 'oficina', texto: 'Oficina', icono: 'edificio', ruta: '#/oficina', soloCompu: true, dock: false },
     { id: 'equipo', texto: 'Equipo', icono: 'personas', ruta: '#/equipo', barra: true },
     { id: 'archivos', texto: 'Archivos', icono: 'carpeta', ruta: '#/archivos', barra: !App.movil },
     /* Trabajo lleva también los proyectos (proyectos.js): arriba de su vista va la franja, y la lista y cada proyecto
@@ -63,7 +64,7 @@ App.Nav = (function () {
   var SUBS = {
     bandeja: ['hoy', 'parte', 'permisos', 'revisar'],
     archivos: ['biblioteca', 'memoria', 'conocimiento', 'entregables', 'carpeta'],
-    trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'corridas', 'proyectos'],
+    trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'asuntos', 'corridas', 'proyectos'],
     equipo: ['departamentos', 'contratar', 'creador', 'reuniones', 'nueva-reunion']
   };
   var SESION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,10 +86,12 @@ App.Nav = (function () {
   }
 
   /* ---------------- riel ---------------- */
+  /* las secciones con botón en el dock (y con atajo ⌘1…, en ese orden) */
+  function enDock() { return SECCIONES.filter(function (s) { return s.dock !== false; }); }
   /* `op`: {menuNuevo(ancla), insignias: {seccion: elemento}, extra: [elementos abajo]} */
   function riel(op) {
     dom.items = {};
-    var items = SECCIONES.map(function (s, i) {
+    var items = enDock().map(function (s, i) {
       var b = h('button.riel-item' + (s.barra ? '' : '.riel-no-movil'), { title: s.texto + ' (' + (App.atajoMod || '⌘') + (i + 1) + ')', 'data-globo': s.id, onclick: function () {
         if (s.id === 'bandeja' && App.Hoy && App.Hoy.alTocar && App.Hoy.alTocar()) return;   // en la compu, la lista de Hoy sube del dock (hoy.js)
         var app = App.dom.app;   // con la lista plegada, tocar la sección en la que estás la muestra encima
@@ -104,8 +107,7 @@ App.Nav = (function () {
     /* en el celular también va al medio, entre Equipo y Trabajo, del tamaño de un botón más (bocetos/movil/secretaria-y-hoy.html) */
     else { dom.sec = h('div.riel-sec-movil'); items.splice(2, 0, dom.sec); }
     dom.riel = h('nav.riel',
-      /* hay una sola oficina por app: el logo lleva a su nombre y quién dirige (Ajustes › General) */
-      h('button.riel-logo', { title: 'Nombre y quién dirige', 'data-globo': 'logo', onclick: function () { App.Ajustes.abrir('general'); } }, App.logo()),
+      /* sin logo: llevaba a Ajustes › General, lo mismo que el botón Ajustes */
       h('button.riel-nuevo', { title: 'Nuevo…', 'data-globo': 'nuevo', onclick: function (ev) { op.menuNuevo(ev.currentTarget); } }, App.icono('mas'), h('span', 'Nuevo')),
       h('span.riel-div'),
       items,
@@ -323,6 +325,9 @@ App.Nav = (function () {
       if (r.sec === 'charlas') {
         empujar(r.a === 'nueva-reunion' ? '#/equipo/nueva-reunion' : r.a ? '#/equipo/' + encodeURIComponent(r.a) + (r.b ? '/' + r.b : '') : '#/equipo', true); r = leer();
       }
+      /* rutas viejas: la agenda de Trabajo está ahora en la Bandeja y «Todo» es el inicio de Trabajo */
+      if (r.sec === 'trabajo' && r.a === 'agenda') { empujar('#/bandeja/hoy', true); r = leer(); }
+      if (r.sec === 'trabajo' && r.a === 'todo') { empujar('#/trabajo', true); r = leer(); }
       /* rutas viejas: Proyectos era una sección; ahora vive dentro de Trabajo */
       if (r.sec === 'proyectos') { empujar('#/trabajo/proyectos' + (r.a ? '/' + encodeURIComponent(r.a) : ''), true); r = leer(); }
       /* direcciones que no llevan a nada (escritas a mano, de una versión vieja, de un agente que ya no está): a la
@@ -382,17 +387,15 @@ App.Nav = (function () {
         else if (r.a === 'carpeta') { if (!(m === 'carpeta' && App.Carpeta.ruta() === (r.resto || ''))) App.Carpeta.abrir(r.resto || ''); }
         else vacio();
       } else if (r.sec === 'trabajo') {
-        /* rutas viejas: Trabajo › Tareas y la lista de Flujos son ahora la vista «Todo» */
-        if ((r.a === 'tareas' && !r.b) || (r.a === 'flujos' && !r.b)) { empujar('#/trabajo/todo', true); r = leer(); }
         ponerSeccion('trabajo', r.a === 'flujos' || r.a === 'corridas' ? 'flujos' : null);
         if (r.a === 'proyectos') {
           /* #/trabajo/proyectos es la lista entera («Ver todos»); #/trabajo/proyectos/<slug>, un proyecto */
           if (r.b) { if (!(m === 'proyecto' && App.Proyectos.abierto() === r.b) || traer === true) App.Proyectos.ver(r.b); }
           else if (m !== 'proyectos' || traer === true) App.Proyectos.abrir();
-        } else if (!r.a || r.a === 'agenda' || r.a === 'todo') {
-          var vt = r.a || null;
-          if (m !== 'trabajo' || (vt && App.Trabajo.vista() !== vt)) App.Trabajo.abrir(vt);
-          else if (traer === true) App.Trabajo.abrir(vt);
+        } else if (!r.a || (!r.b && (r.a === 'tareas' || r.a === 'flujos' || r.a === 'asuntos'))) {
+          /* el inicio (los cuatro cuadros) o la lista entera de tareas, flujos o asuntos */
+          var vt = r.a || 'inicio';
+          if (m !== 'trabajo' || App.Trabajo.vista() !== vt || traer === true) App.Trabajo.abrir(vt);
         } else if (r.a === 'tareas') {
           /* una tarea: su ficha, su formulario o una nueva */
           if (r.b === 'nueva') { if (!(m === 'tarea-editor' && !tp.id)) App.Tareas.nueva(); }
@@ -1069,7 +1072,7 @@ App.Nav = (function () {
   document.addEventListener('keydown', function (e) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !/^[1-7]$/.test(e.key)) return;
     if (!App.dom || !App.dom.app || (App.hojaAbierta && App.hojaAbierta())) return;
-    var s = SECCIONES[+e.key - 1];
+    var s = enDock()[+e.key - 1];
     if (!s) return;
     e.preventDefault();
     ir(s.id === 'oficina' ? s.ruta : rutaSeccion(s.id));

@@ -16,8 +16,6 @@
   html:not(.modo-movil) .riel { position: absolute; z-index: var(--z-dock); left: 50%; bottom: 14px; transform: translateX(-50%); grid-column: auto;
     flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; min-height: 0; max-width: calc(100% - 24px); overflow: visible;
     background: var(--panel); border: 1px solid var(--linea); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta); }
-  html:not(.modo-movil) .riel-logo { margin: 0; padding: 0; width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--r-caja); }
-  html:not(.modo-movil) .riel-logo img, html:not(.modo-movil) .riel-logo svg { width: 24px; height: 24px; }
   html:not(.modo-movil) .riel-nuevo { display: flex; align-items: center; margin: 0; border: 0; background: none; color: var(--texto); }
   html:not(.modo-movil) .riel-nuevo:hover { background: var(--panel-2); }
   html:not(.modo-movil) .riel-div, html:not(.modo-movil) .riel-sep { display: block; flex: none; width: 1px; min-height: 0; height: 36px; margin: 0 4px; background: var(--linea); }

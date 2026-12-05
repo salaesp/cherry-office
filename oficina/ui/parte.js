@@ -247,7 +247,7 @@ App.Parte = (function () {
       : b.tipo === 'tarea' ? function () { App.Agente.verTarea(b.ref); }   // ref = id de la tarea
       : b.tipo === 'proyecto' ? function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(b.ref)); }   // ref = slug
       : b.tipo === 'proyectos' ? function () { App.Nav.ir('#/trabajo/proyectos'); }
-      : b.tipo === 'asuntos' ? function () { App.Proyectos.verAsuntos(); } : null;
+      : b.tipo === 'asuntos' ? function () { App.Nav.ir('#/trabajo/asuntos'); } : null;
   }
 
   /* «Trabajando ahora»: la reunión, quién está trabajando (en vivo, con App.E.actividad) y lo que está en marcha o frenado:
@@ -458,7 +458,7 @@ App.Parte = (function () {
      para empezar algo (de la lista única de «Nuevo…», app.js) */
   function pintar(p, pend) {
     if (vista === 'actividad') { pintarActividad(p); return; }
-    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel');
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel.band-cuerpo');
     var recargar = function () { cargar(false); };
     var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
       return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
@@ -470,7 +470,10 @@ App.Parte = (function () {
     var patrones = h('div');
     /* en el celular, una vez: instalar la app o prender los avisos (push.js); va al final para no tapar lo pendiente */
     var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(recargar) : null;
-    App.add(cuerpo, primerosPasos(recargar), g.nodos, patrones, pie(p), tjPush);
+    /* lo que te espera a la izquierda y tu agenda a la derecha; en lo angosto, una debajo de la otra (parte.css) */
+    var izq = h('div.band-izq');
+    App.add(izq, primerosPasos(recargar), g.nodos, patrones, pie(p), tjPush);
+    App.add(cuerpo, h('div.band-dos', izq, App.Agenda ? h('aside.band-der', App.Agenda.seccion()) : null));
     pintarPatrones(patrones);
   }
 

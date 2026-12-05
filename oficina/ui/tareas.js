@@ -12,8 +12,8 @@ App.Tareas = (function () {
 
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'trabajo'; }
-  /* la vista vieja de Tareas ahora es Trabajo › Todo */
-  function abrir() { App.Trabajo.abrir('todo'); }
+  /* la vista vieja de Tareas ahora es Trabajo › Tareas */
+  function abrir() { App.Trabajo.abrir('tareas'); }
 
   /* ---------------- clasificación ---------------- */
   function grupo(t) {

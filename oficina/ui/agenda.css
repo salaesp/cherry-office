@@ -1,0 +1,26 @@
+/* Tu agenda (agenda.js), en la Bandeja: la tira de 7 días, «Para este día» y «A su hora». En la compu ancha va a la
+   derecha de lo que te espera (parte.css arma las dos columnas). */
+.ag .seccion-tit { margin-bottom: 8px; }
+.ag-dias { display: flex; gap: 4px; margin-bottom: 12px; }
+.ag-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 5px 0 6px; border-radius: var(--r-control);
+  cursor: pointer; color: var(--suave); font: inherit; font-size: var(--letra-rotulo); }
+.ag-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
+.ag-dia:hover { background: var(--hover-fila); }
+.ag-dia.sel { background: var(--relleno); color: var(--texto); }
+.ag-pts { display: flex; gap: 3px; height: 5px; }
+.ag-pts i { width: 5px; height: 5px; border-radius: 50%; }
+.ag-pts i.ev { background: var(--ok); }
+.ag-pts i.para { background: var(--aviso); }
+.ag-rot { margin: 4px 4px 6px; font-size: var(--letra-rotulo); color: var(--tenue); }
+.ag-caja { margin-bottom: 12px; }
+.ag-fila .proy-check { margin: 0 2px 0 0; }
+
+/* «A su hora»: la hora, una barra (verde: tu calendario; gris: una tarea de la oficina) y el texto */
+.fila.ag-hora { display: flex; align-items: center; gap: 10px; }
+.ag-h { width: 52px; flex: none; font-size: var(--letra-bajada); color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ag-barra { align-self: stretch; width: 3px; min-height: 28px; border-radius: 2px; flex: none; background: var(--ok); }
+.ag-rutina .ag-barra { background: var(--linea-fuerte); }
+.ag-rutina .fila-tit { color: var(--suave); font-size: var(--letra-bajada); }
+.ag-rutina .fila-sub { font-size: var(--letra-rotulo); }
+.ag-nada { padding: 12px 4px; color: var(--tenue); font-size: var(--letra-bajada); }
+.ag-pie { margin: 4px 4px 0; text-align: center; }

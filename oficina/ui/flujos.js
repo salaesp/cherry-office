@@ -577,7 +577,7 @@ App.Flujos = (function () {
     var hj = App.hojaEnPanel({ titulo: 'Flujo', icono: 'flujo', mas: function () { return itemsMas(); },
       /* «‹»: a la ficha del flujo (uno nuevo, sin guardar: a Trabajo); el texto se pone al día en pintar() */
       volver: { texto: idInicial && idInicial !== 'nuevo' ? 'Flujo' : 'Trabajo', titulo: 'Volver', accion: function () {
-        cambiarA(function () { sucio = false; if (ed && ed.id) ficha(ed.id); else App.Trabajo.abrir('todo'); }); } } }, 'flujos-editor');
+        cambiarA(function () { sucio = false; if (ed && ed.id) ficha(ed.id); else App.Trabajo.abrir('flujos'); }); } } }, 'flujos-editor');
     var flujos = [], ed = null, sucio = false, err = h('div.error-txt'), borradorPendiente = borrador || null;
     var formulario = h('div.cuerpo-panel.flu-editor'), pie = hj.pie;
     App.add(hj.cuerpo, formulario);

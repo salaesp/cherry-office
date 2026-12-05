@@ -1,7 +1,7 @@
-/* Proyectos (docs/plan-proyectos.md): cosas de semanas o meses que la oficina sigue. Viven dentro de Trabajo: arriba de
-   su vista va una franja con los activos (trabajo.js) y los hitos aparecen en la agenda el día que vencen. Desde ahí:
-   - La lista entera (modo «proyectos», #/trabajo/proyectos, «Ver todos»): arriba los trabados, después los que están en
-     curso y los pausados; plegados al pie, los terminados y los asuntos que siguen los agentes. Cada fila: el título y
+/* Proyectos (docs/plan-proyectos.md): cosas de semanas o meses que la oficina sigue. Viven dentro de Trabajo: uno de
+   sus cuatro cuadros (trabajo.js) y los hitos aparecen en tu agenda de la Bandeja el día que vencen (agenda.js).
+   - La lista entera (modo «proyectos», #/trabajo/proyectos): arriba los trabados, después los que están en
+     curso y los pausados; plegados al pie, los terminados. Cada fila: el título y
      UNA línea (estado · próximo hito, o por qué está trabado).
    - La página de un proyecto (modo «proyecto»): el objetivo arriba, los hitos, y la bitácora y lo vinculado plegados; el
      resto en «⋯». Menos cosas a la vez: la app ya se ve cargada.
@@ -14,11 +14,10 @@ App.Proyectos = (function () {
   var datos = null;          // {proyectos, total} de la última carga
   var abierto = null;        // slug del proyecto que se ve
   var actual = null;         // el proyecto que se ve (completo)
-  var asuntos = null;        // GET /api/seguimiento: lo que los agentes tienen en seguimiento
   var pedido = 0;
-  var plegado = { bitacora: true, vinculos: true, cerrados: true, asuntos: true };
-  var desdeTrabajo = false;  // el proyecto se abrió desde la franja de Trabajo: «‹» vuelve ahí y no a la lista
-  var desdeSlug = null;      // el que se pidió desde la franja y todavía no se abrió
+  var plegado = { bitacora: true, vinculos: true, cerrados: true };
+  var desdeTrabajo = false;  // el proyecto se abrió desde «Necesitan algo» de Trabajo: «‹» vuelve ahí y no a la lista
+  var desdeSlug = null;      // el que se pidió desde Trabajo y todavía no se abrió
   /* lo que suman otras etapas: acciones de la cabecera de la lista y del proyecto (buscar, revisión…) */
   var extras = { lista: [], vacio: [], proyecto: [], cuerpo: [], arriba: [] };
 
@@ -65,10 +64,9 @@ App.Proyectos = (function () {
     if (!enLista()) return;
     var n = ++pedido, der = App.dom.derecho;
     if (conGiro || !datos) App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', App.cargando('Trayendo los proyectos…')));
-    var traerAsuntos = api().get('/api/seguimiento').then(function (r) { return r.asuntos || []; }, function () { return []; });
-    Promise.all([api().get('/api/proyectos', { estado: 'todos' }), traerAsuntos]).then(function (rs) {
+    api().get('/api/proyectos', { estado: 'todos' }).then(function (r) {
       if (n !== pedido || !enLista()) return;
-      datos = rs[0]; asuntos = rs[1];
+      datos = r;
       pintar();
     }).catch(function (e) {
       if (n !== pedido || !enLista()) return;
@@ -96,7 +94,6 @@ App.Proyectos = (function () {
       App.add(cuerpo, App.vacio('bandera', 'Todavía no hay proyectos',
         'Un proyecto es algo de semanas o meses (lanzar algo, llevar una cuenta, un trámite largo): junta las tareas, los flujos, las entregas y las charlas que tienen que ver, y va contando cómo viene.',
         botones));
-      if (asuntos && asuntos.length) App.add(cuerpo, seccionAsuntos());
       return;
     }
     var activos = ps.filter(function (p) { return p.estado !== 'terminado' && p.estado !== 'descartado'; });
@@ -108,24 +105,9 @@ App.Proyectos = (function () {
     if (enCurso.length) App.add(cuerpo, App.seccion('En curso', App.caja(enCurso.map(fila)), { cuenta: String(enCurso.length) }));
     if (pausados.length) App.add(cuerpo, App.seccion('En pausa', App.caja(pausados.map(fila)), { cuenta: String(pausados.length) }));
     if (!activos.length) App.add(cuerpo, h('p.ayuda', 'No hay proyectos en curso.'));
-    /* al pie y plegados: los terminados y los asuntos de los agentes */
+    /* al pie y plegados: los terminados */
     if (cerrados.length) App.add(cuerpo, plegable('cerrados', 'Terminados', cerrados.length, App.caja(cerrados.map(fila))));
-    if (asuntos && asuntos.length) App.add(cuerpo, seccionAsuntos());
     scroller.scrollTop = scroll;
-  }
-  /* los asuntos de todos los agentes juntos, plegados al pie de la lista: lo que quedó sin movimiento arriba. Los de la
-     secretaría son privados: se ven acá (son tuyos) pero no van al parte ni los lee el coordinador */
-  function seccionAsuntos() {
-    var trabados = asuntos.filter(function (t) { return t.trabado; });
-    var resto = asuntos.filter(function (t) { return !t.trabado; });
-    function filaA(t) {
-      var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
-      return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, alCambiar: function () { cargar(false); } });
-    }
-    var hijos = [h('p.ayuda', 'Lo que cada agente tiene en seguimiento.' + (trabados.length ? ' Arriba, lo que quedó sin movimiento.' : ''))];
-    if (trabados.length) hijos.push(App.caja(trabados.map(filaA)));
-    if (resto.length) hijos.push(App.caja(resto.map(filaA)));
-    return plegable('asuntos', 'Asuntos de los agentes', asuntos.length, hijos);
   }
   function fila(p) {
     return App.fila({ marca: 'bandera', tono: p.trabado ? 'aviso' : p.estado === 'terminado' ? 'ok' : null, titulo: p.titulo, sub: bajada(p),
@@ -512,8 +494,8 @@ App.Proyectos = (function () {
   function alCerrarPanel() { pedido++; }
 
   return {
-    abrir: abrir, verAsuntos: function () { plegado.asuntos = false; if (!enLista()) App.Nav.ir('#/trabajo/proyectos'); else if (datos) pintar(); },
-    /* desde la franja de Trabajo: abre el proyecto y su «‹» vuelve a Trabajo */
+    abrir: abrir,
+    /* desde el inicio de Trabajo: abre el proyecto y su «‹» vuelve a Trabajo */
     desdeTrabajo: function (slug) { desdeSlug = slug; App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(slug)); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/trabajo/proyectos/' + encodeURIComponent(abierto) : '#/trabajo/proyectos'; },

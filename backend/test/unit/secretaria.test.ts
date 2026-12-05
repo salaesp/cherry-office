@@ -374,7 +374,8 @@ describe('fuentes de conector (S3)', () => {
     expect(c).toMatch(/after:\d{10}/)
     expect(c).toContain('Indicación de Ana para esta fuente: solo mails del banco y del colegio')
     expect(c).toContain('--- Fuente: Calendario ---')
-    expect(c).toContain('próximas 48 horas')
+    expect(c).toContain('próximos 6 días')
+    expect(c).toContain('agenda_guardar')
     expect(c).not.toContain('--- Fuente: WhatsApp ---')
     const desde = sec.store.cursor(carpeta, 'gmail').desde!
     expect(Math.abs(desde - ahora())).toBeLessThan(10)
