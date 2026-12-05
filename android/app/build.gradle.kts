@@ -19,6 +19,8 @@ android {
         targetSdk = 35
         versionCode = codigoVersion()
         versionName = versionOficina()
+        // WebRTC (la llamada en vivo) trae su librería nativa para cada procesador: solo las de los teléfonos (ARM)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Clave de depuración fija (la de siempre de Android, contraseña «android»; no protege nada): así el APK que arma
