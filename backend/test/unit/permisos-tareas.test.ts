@@ -1,6 +1,7 @@
 // Lógica pura de los permisos pendientes de las tareas (permisos-tareas.ts) y la lectura de `permission_denials`.
 import { describe, expect, test } from 'vitest'
 import { denegaciones } from '../../src/claude-runner.js'
+import { tocaDatos } from '../../src/datos-vedados.js'
 import { mensajeContinuar, pedidosDe, reglasUnaVez, maxPedidosPorVuelta, type PedidoTarea } from '../../src/permisos-tareas.js'
 
 const base = { ejecucion: 7, oficina: '/of', agente: 'marce' }
@@ -28,6 +29,24 @@ describe('permisos de tareas (lógica pura)', () => {
     expect(ps.every((p) => p.ejecucion === 7 && p.agente === 'marce' && p.decision === undefined)).toBe(true)
     const muchos = pedidosDe(Array.from({ length: 30 }, (_, i) => ({ herramienta: 'Bash', input: { command: `p${i}` } })), base)
     expect(muchos.length).toBe(maxPedidosPorVuelta)
+  })
+
+  test('pedidosDe: no vuelve a preguntar lo vedado ni lo ya permitido que volvió a chocar', () => {
+    const datos = '/home/alfred/.local/share/Próspera HQ'
+    const vedado = (h: string, input: Record<string, unknown>) => tocaDatos(datos, '/home/alfred', h, input)
+    const [previo] = pedidosDe([{ herramienta: 'Bash', input: { command: 'npm test' } }], base)
+    const anteriores = [{ ...previo!, decision: 'una_vez' as const }]
+    const ps = pedidosDe([
+      { herramienta: 'Bash', input: { command: `ls -la "${datos}" | head -30` } },
+      { herramienta: 'Bash', input: { command: 'tail -n 300 ~/.local/share/Próspera\\ HQ/hq.log' } },
+      { herramienta: 'Write', input: { file_path: datos + '/x.json' } },
+      { herramienta: 'Bash', input: { command: 'npm test' } },
+      { herramienta: 'Bash', input: { command: 'git pull' } },
+    ], base, { vedado, anteriores })
+    expect(ps.map((p) => p.detalle)).toEqual(['git pull'])
+    expect(ps.omitidos).toBe(4)
+    // lo que la persona rechazó y vuelve a aparecer sí se pregunta (puede cambiar de idea)
+    expect(pedidosDe([{ herramienta: 'Bash', input: { command: 'npm test' } }], base, { anteriores: [{ ...previo!, decision: 'rechazar' as const }] }).length).toBe(1)
   })
 
   test('reglasUnaVez: el archivo exacto para Edit/Write; las del comando para Bash', () => {

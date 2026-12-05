@@ -67,6 +67,27 @@ export function vedadasDatos(datosDir: string, carpetas: string[] = [], conBash 
   return out
 }
 
+/** Si un pedido rechazado apunta a la carpeta de datos: ahí el veto (`vedadasDatos`) le gana a cualquier permiso, así que
+ *  preguntarle a la persona no sirve (aprobaría y el agente volvería a chocar, una y otra vez). Mira la ruta del archivo
+ *  (Read/Edit/Write…) o el comando de Bash, con `~`, comillas y espacios escapados resueltos. */
+export function tocaDatos(datosDir: string, home: string, herramienta: string, input: Record<string, unknown>): boolean {
+  if (datosDir.trim() === '') return false
+  const rutas = rutasDatos(datosDir)
+  const ruta = [input.file_path, input.notebook_path, input.path].find((x): x is string => typeof x === 'string')
+  if (ruta !== undefined && herramienta !== 'Bash') {
+    const abs = ruta === '~' || ruta.startsWith('~/') ? path.join(home, ruta.slice(1)) : ruta
+    return rutas.some((d) => adentro(abs, d) || adentro(real(abs), d))
+  }
+  if (herramienta !== 'Bash' || typeof input.command !== 'string') return false
+  const limpio = (x: string) => x.replace(/\\(.)/g, '$1').replace(/["']/g, '').replace(/\\/g, '/')
+  const homeF = home.replace(/\\/g, '/')
+  const cmd = limpio(input.command).replace(/(^|[\s=:(])~(?=\/|$)/g, `$1${homeF}`).replace(/\$\{?HOME\}?(?=\/|$)/g, homeF)
+  const c = sinCase ? cmd.toLowerCase() : cmd
+  const crudo = sinCase ? input.command.toLowerCase() : input.command
+  const igual = (x: string) => (sinCase ? x.toLowerCase() : x)
+  return rutas.some((d) => c.includes(igual(d.replace(/\\/g, '/'))) || crudo.includes(igual(d)))
+}
+
 /** Suma `extra` a `lista` sin repetir. */
 export function sumarVedadas(lista: string[], extra: string[]): string[] {
   const out = [...lista]
