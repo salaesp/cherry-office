@@ -655,12 +655,14 @@
       if (v === guardado) return Promise.resolve();
       var antes = guardado;
       err.textContent = '';
-      return api.patch('/api/oficina', { nombre: v }).then(function (r) {
-        guardado = v; actualizar(r.oficina);
-        App.guardado('Nombre guardado.', function () {
-          api.patch('/api/oficina', { nombre: antes }).then(function (r2) { guardado = antes; n.value = antes; actualizar(r2.oficina); }).catch(App.fallo);
+      return App.guardando(function () {
+        return api.patch('/api/oficina', { nombre: v }).then(function (r) {
+          guardado = v; actualizar(r.oficina);
+          App.guardado('Nombre guardado.', function () {
+            App.guardando(function () { return api.patch('/api/oficina', { nombre: antes }).then(function (r2) { guardado = antes; n.value = antes; actualizar(r2.oficina); }); });
+          });
         });
-      }).catch(function (e) { err.textContent = e.message; });
+      }, { campo: n });
     }
     n.addEventListener('change', guardarNombre);
     n.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); n.blur(); } });

@@ -213,11 +213,14 @@ App.Permisos = (function () {
     function guardarModo(id, silencioso) {
       err.textContent = '';
       var antes = actual;
-      return App.api.put('/api/preferencias', { modo_permisos: id }).then(function () {
-        if (App.E && App.E.estado) App.E.estado.modo_permisos = id;
-        actual = id;
-        if (!silencioso) App.guardado(id === 'auto' ? 'Modo automático.' : 'Te voy a preguntar cada permiso.', antes ? function () { elegir.poner(antes); guardarModo(antes, true); } : null);
-      }).catch(function (e) { err.textContent = e.message; elegir.poner(actual); });
+      return App.guardando(function () {
+        return App.api.put('/api/preferencias', { modo_permisos: id }).then(function () {
+          if (App.E && App.E.estado) App.E.estado.modo_permisos = id;
+          actual = id;
+          elegir.poner(id);
+          if (!silencioso) App.guardado(id === 'auto' ? 'Modo automático.' : 'Te voy a preguntar cada permiso.', antes ? function () { elegir.poner(antes); guardarModo(antes, true); } : null);
+        });
+      }, { alFallar: function () { elegir.poner(actual); } });
     }
     elegir = opcionesModo(actual, function (id) { guardarModo(id); });
     App.add(hj.cuerpo,

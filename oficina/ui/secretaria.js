@@ -26,12 +26,15 @@
       return api().get('/api/secretaria').then(function (r) { if (vivo) { datos = r; dibujar(); } })
         .catch(function (e) { if (vivo) App.vaciar(caja).appendChild(App.avisoCaja('error', e.message)); });
     }
-    function guardar(cambios, texto) {
-      return api().put('/api/secretaria', cambios).then(function (r) {
-        datos = r; dibujar();
-        if (texto) App.guardado(texto);
-        if (App.recargarOficina) App.recargarOficina();
-      }).catch(function (e) { App.fallo(e); dibujar(); });
+    /* `campo`: el campo de texto que se guardó al salir de él (la línea «Guardando…» va debajo) */
+    function guardar(cambios, texto, campo) {
+      return App.guardando(function () {
+        return api().put('/api/secretaria', cambios).then(function (r) {
+          datos = r; dibujar();
+          if (texto) App.guardado(texto);
+          if (App.recargarOficina) App.recargarOficina();
+        });
+      }, { campo: campo || null, alFallar: function () { if (vivo) dibujar(); } });
     }
     function dibujar() {
       clearTimeout(reloj);
@@ -231,10 +234,10 @@
       var todos = datos.chatsWhatsApp || [];
       var todosWa = !!(fWa && fWa.todos);
       var cada = (fWa && fWa.cada) || { valor: 1, unidad: 'horas' };
-      function guardarWa(cambio, texto) {
+      function guardarWa(cambio, texto, campo) {
         var fuentes = (cfg.fuentes || []).filter(function (f) { return f.id !== 'whatsapp'; });
         fuentes.unshift(Object.assign({ id: 'whatsapp', cada: { valor: 1, unidad: 'horas' }, chats: marcados }, fWa || {}, cambio));
-        return guardar({ fuentes: fuentes }, texto);
+        return guardar({ fuentes: fuentes }, texto, campo);
       }
       if (!vinculado) {
         return [A.conexion({ icono: 'charla', tono: 'ok', titulo: 'WhatsApp', sub: 'Conectalo para que revise tus chats', estado: 'sin',
@@ -289,7 +292,7 @@
       if (aviso === 'momento') cuerpo.push(parInterrumpen(fWa, todosWa, marcados, todos, guardarWa));
       var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: 'Opcional. Por ejemplo: urgente es plata para hoy o algo de salud; nunca los horarios de la obra.' });
       ind.value = (fWa && fWa.indicacion) || '';
-      ind.addEventListener('change', function () { guardarWa({ indicacion: ind.value.trim() || null }, 'Indicación guardada.'); });
+      ind.addEventListener('change', function () { guardarWa({ indicacion: ind.value.trim() || null }, 'Indicación guardada.', ind); });
       cuerpo.push(par('Indicación', ind));
       var apr = parAprendido(fWa, guardarWa);
       if (apr) cuerpo.push(apr);
@@ -327,7 +330,7 @@
     function bloqueConector(cfg, f) {
       var fc = (cfg.fuentes || []).filter(function (x) { return x.id === f.id; })[0];
       var cada = (fc && fc.cada) || { valor: f.id === 'calendario' ? 12 : 4, unidad: 'horas' };
-      var guardarFuente = function (cambio, texto) {
+      var guardarFuente = function (cambio, texto, campo) {
         var resto = (cfg.fuentes || []).filter(function (x) { return x.id !== f.id; });
         if (cambio) {
           // lo que no cambia (cómo avisa, lo aprendido) se queda como estaba
@@ -335,7 +338,7 @@
           if (nueva.indicacion && String(nueva.indicacion).trim()) nueva.indicacion = String(nueva.indicacion).trim(); else delete nueva.indicacion;
           resto.push(nueva);
         }
-        return guardar({ fuentes: resto }, texto);
+        return guardar({ fuentes: resto }, texto, campo);
       };
       var on = App.interruptor(!!fc, function (si) { guardarFuente(si ? {} : null, si ? 'Revisa también ' + f.nombre + '.' : 'Ya no revisa ' + f.nombre + '.'); }, 'Revisar ' + f.nombre, !fc && !f.disponible);
       var sub = !f.disponible ? 'Conectalo en claude.ai y actualizá la lista en Ajustes › Conectores'
@@ -350,7 +353,7 @@
       if (!abre || abierta !== f.id) return [fila];
       var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
       ind.value = fc.indicacion || '';
-      ind.addEventListener('change', function () { guardarFuente({ indicacion: ind.value }, 'Indicación guardada.'); });
+      ind.addEventListener('change', function () { guardarFuente({ indicacion: ind.value }, 'Indicación guardada.', ind); });
       var aviso = fc.aviso || 'momento';
       return [fila, h('div.aj-abierto',
         par('Cada', selectorCada(cada, function (c) { guardarFuente({ cada: c }, 'Revisa ' + f.nombre + ' cada ' + textoCada(c) + '.'); }),

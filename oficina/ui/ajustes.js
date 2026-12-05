@@ -170,19 +170,21 @@ App.Ajustes = (function () {
       }).filter(function (o) { return o.texto; });
     }
     /* guarda la lista entera (PUT /api/reglas) si cambió; `texto` es la tostada */
-    function guardar(texto) {
+    function guardar(texto, campo) {
       var rs = actuales();
       if (textoDe(rs) === textoDe(guardadas)) return;
       var antes = guardadas;
       err.textContent = '';
       cola = cola.then(function () {
-        return put('/api/reglas', { reglas: rs }).then(function (r) {
-          guardadas = r.reglas || rs;
-          App.guardado(texto, function () {
-            put('/api/reglas', { reglas: antes }).then(function (r2) { guardadas = r2.reglas || antes; pintar(guardadas); }).catch(App.fallo);
+        return App.guardando(function () {
+          return put('/api/reglas', { reglas: rs }).then(function (r) {
+            guardadas = r.reglas || rs;
+            App.guardado(texto, function () {
+              App.guardando(function () { return put('/api/reglas', { reglas: antes }).then(function (r2) { guardadas = r2.reglas || antes; pintar(guardadas); }); });
+            });
           });
-        });
-      }).catch(function (e) { err.textContent = e.message; });
+        }, { campo: campo && campo.isConnected ? campo : null });
+      });
     }
     function crecer(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }   // el alto depende del texto
     function fila(r) {
@@ -190,7 +192,7 @@ App.Ajustes = (function () {
       item.txt = h('textarea.campo.aj-regla-txt', { rows: 1, maxlength: 600, placeholder: 'Una regla corta y concreta, en segunda persona.', 'aria-label': 'Regla' });
       item.txt.value = r.texto || '';
       item.txt.addEventListener('input', function () { crecer(item.txt); });
-      item.txt.addEventListener('change', function () { guardar('Regla guardada.'); });
+      item.txt.addEventListener('change', function () { guardar('Regla guardada.', item.txt); });
       var mas = App.botonMas([{ texto: 'Borrar la regla', icono: 'papelera', peligro: true, accion: function () {
         filas.splice(filas.indexOf(item), 1); item.el.remove();
         if (!filas.length) pintar([]);
@@ -567,12 +569,14 @@ App.Ajustes = (function () {
       if (id === antes) return;
       err.textContent = '';
       function poner(v, silencioso) {
-        return api().put('/api/preferencias', { conectores_agentes: v }).then(function (r) {
-          if (App.E && App.E.estado) App.E.estado.conectores_agentes = r.conectores_agentes;
-          if (!vivo) return;
-          if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores.' : 'Elegís qué conectores usa cada agente.', function () { poner(antes, true); });
-          pintar();
-        }).catch(function (e) { if (vivo) { err.textContent = e.message; pintar(); } });
+        return App.guardando(function () {
+          return api().put('/api/preferencias', { conectores_agentes: v }).then(function (r) {
+            if (App.E && App.E.estado) App.E.estado.conectores_agentes = r.conectores_agentes;
+            if (!vivo) return;
+            if (!silencioso) App.guardado(v === 'todos' ? 'Todos los agentes usan todos los conectores.' : 'Elegís qué conectores usa cada agente.', function () { poner(antes, true); });
+            pintar();
+          });
+        }, { alFallar: function () { if (vivo) pintar(); } });
       }
       poner(id);
     }
@@ -598,18 +602,21 @@ App.Ajustes = (function () {
     function guardarCelda(id, serv, tipo, ck) {
       var valor = ck.checked, previo = null, nombre = '';
       cola = cola.then(function () {
-        var ag = App.agente(id); if (!ag) return null;
-        nombre = ag.nombre;
-        previo = JSON.parse(JSON.stringify(ag.conectores || []));
-        var t = {}; t[tipo] = valor;
-        var porServ = {}; porServ[serv] = t;
-        return api().patch('/api/agentes/' + encodeURIComponent(id), { conectores: nuevosConectores(ag, datos.servidores, porServ) }).then(function (r) {
-          App.actualizar(r.oficina);
-          App.guardado(nombre + ': ' + nombreServidor(serv) + ' guardado.', function () {
-            api().patch('/api/agentes/' + encodeURIComponent(id), { conectores: previo }).then(function (r2) { App.actualizar(r2.oficina); if (vivo) pintar(); }).catch(App.fallo);
+        return App.guardando(function () {
+          var ag = App.agente(id); if (!ag) return null;
+          nombre = ag.nombre;
+          previo = JSON.parse(JSON.stringify(ag.conectores || []));
+          var t = {}; t[tipo] = valor;
+          var porServ = {}; porServ[serv] = t;
+          return api().patch('/api/agentes/' + encodeURIComponent(id), { conectores: nuevosConectores(ag, datos.servidores, porServ) }).then(function (r) {
+            App.actualizar(r.oficina);
+            ck.checked = valor;
+            App.guardado(nombre + ': ' + nombreServidor(serv) + ' guardado.', function () {
+              App.guardando(function () { return api().patch('/api/agentes/' + encodeURIComponent(id), { conectores: previo }).then(function (r2) { App.actualizar(r2.oficina); if (vivo) pintar(); }); });
+            });
           });
-        });
-      }).catch(function (e) { App.fallo(e); ck.checked = !valor; });
+        }, { alFallar: function () { ck.checked = !valor; } });
+      });
     }
 
     pintarPropios();
@@ -760,11 +767,14 @@ App.Ajustes = (function () {
         var antes = actual[p2.clave];
         var cuerpo = { modelos: {} }; cuerpo.modelos[p2.clave] = v;
         err.textContent = '';
-        api().put('/api/preferencias', cuerpo).then(function (r) {
-          if (App.E && App.E.estado) App.E.estado.modelos = r.modelos;
-          actual = Object.assign({}, (App.E.estado && App.E.estado.modelos) || actual);
-          if (!silencioso) App.guardado(p2.titulo + ': ' + titulo(v) + '.', antes ? function () { el.poner(antes); poner(p2, antes, true); } : null);
-        }).catch(function (e) { err.textContent = e.message; el.poner(actual[p2.clave]); });
+        App.guardando(function () {
+          return api().put('/api/preferencias', cuerpo).then(function (r) {
+            if (App.E && App.E.estado) App.E.estado.modelos = r.modelos;
+            actual = Object.assign({}, (App.E.estado && App.E.estado.modelos) || actual);
+            el.poner(v);
+            if (!silencioso) App.guardado(p2.titulo + ': ' + titulo(v) + '.', antes ? function () { el.poner(antes); poner(p2, antes, true); } : null);
+          });
+        }, { alFallar: function () { el.poner(actual[p2.clave]); } });
       }
       filas.push(App.ajuste(p.titulo, p.bajada, el));
     });
@@ -779,11 +789,13 @@ App.Ajustes = (function () {
       var ia = App.iaApp(), antes = {};
       Object.keys(cambios).forEach(function (k) { antes[k] = ia[k]; });
       err.textContent = '';
-      api().put('/api/preferencias', { ia: cambios }).then(function (r) {
-        if (App.E && App.E.estado) App.E.estado.ia = r.ia;
-        sincronizar();
-        App.guardado(texto + '.', function () { guardar(antes, texto + ' (deshecho)'); });
-      }).catch(function (e) { err.textContent = e.message; sincronizar(); });
+      App.guardando(function () {
+        return api().put('/api/preferencias', { ia: cambios }).then(function (r) {
+          if (App.E && App.E.estado) App.E.estado.ia = r.ia;
+          sincronizar();
+          App.guardado(texto + '.', function () { guardar(antes, texto + ' (deshecho)'); });
+        });
+      }, { alFallar: sincronizar });
     }
     function uno(k, v, texto) { var c = {}; c[k] = v; guardar(c, texto); }
     var ia = App.iaApp(), controles = [];
@@ -838,16 +850,19 @@ App.Ajustes = (function () {
     var instalar = h('div.aj-grupo');
     var detalle = bloques();
     var sondeo = null;
-    function guardar(cambios, texto) {
+    /* `campo`: el campo de texto que se guardó al salir de él (la línea «Guardando…» va debajo) */
+    function guardar(cambios, texto, campo) {
       err.textContent = '';
-      return api().put('/api/preferencias', { motor: cambios }).then(function (r) {
-        if (App.E && App.E.estado) App.E.estado.motor = r.motor;
-        m = Object.assign({}, r.motor);
-        if (texto) App.guardado(texto + '.');
-        refrescar();
-        // las etiquetas de modelo de toda la app (ficha, charla, reuniones) dicen el modelo de cada nivel
-        if (App.cargarNiveles) App.cargarNiveles();
-      }).catch(function (e) { err.textContent = e.message; });
+      return App.guardando(function () {
+        return api().put('/api/preferencias', { motor: cambios }).then(function (r) {
+          if (App.E && App.E.estado) App.E.estado.motor = r.motor;
+          m = Object.assign({}, r.motor);
+          if (texto) App.guardado(texto + '.');
+          refrescar();
+          // las etiquetas de modelo de toda la app (ficha, charla, reuniones) dicen el modelo de cada nivel
+          if (App.cargarNiveles) App.cargarNiveles();
+        });
+      }, { campo: campo || null });
     }
     function refrescar() {
       api().get('/api/motor').then(function (r) {
@@ -943,19 +958,19 @@ App.Ajustes = (function () {
         var x = MODELOS_CLAUDE.filter(function (y) { return y.valor === actual; })[0];
         txt.textContent = enOtro ? 'Otro…' : x ? x.titulo : actual;
       }
-      function poner(v) {
+      function poner(v, campo) {
         actual = v || CLAUDE_POR_DEFECTO[n.nivel]; pintarSel();
         var c = { claude: {} }; c.claude[n.nivel] = actual;
-        guardar(c, n.titulo + ': ' + actual);
+        guardar(c, n.titulo + ': ' + actual, campo);
       }
-      otro.addEventListener('change', function () { if (otro.value.trim()) poner(otro.value.trim()); });
+      otro.addEventListener('change', function () { if (otro.value.trim()) poner(otro.value.trim(), otro); });
       pintarSel();
       return App.ajuste(n.titulo, n.bajada.replace(' (y «por defecto» con OpenCode)', ''), h('div.aj-modelo', sel, otro));
     }
     function campoNivel(n) {
       var i = h('input.campo', { value: (m.modelos || {})[n.nivel] || '', placeholder: 'proveedor/modelo', spellcheck: 'false', autocomplete: 'off', list: 'motor-modelos' });
       i.addEventListener('focus', cargarLista);
-      i.addEventListener('change', function () { var c = { modelos: {} }; c.modelos[n.nivel] = i.value.trim(); guardar(c, n.titulo + ': ' + (App.modeloCorto ? App.modeloCorto(i.value.trim()) : i.value.trim())); });
+      i.addEventListener('change', function () { var c = { modelos: {} }; c.modelos[n.nivel] = i.value.trim(); guardar(c, n.titulo + ': ' + (App.modeloCorto ? App.modeloCorto(i.value.trim()) : i.value.trim()), i); });
       var nota = h('span.aj-nota-nivel');
       notasNivel[n.nivel] = function () {
         var x = precios[n.nivel];
@@ -967,7 +982,7 @@ App.Ajustes = (function () {
     }
     function campo(clave, ph, ayuda) {
       var i = h('input.campo', { value: m[clave] || '', placeholder: ph, spellcheck: 'false', autocomplete: 'off' });
-      i.addEventListener('change', function () { var c = {}; c[clave] = i.value.trim(); guardar(c, 'Guardado'); });
+      i.addEventListener('change', function () { var c = {}; c[clave] = i.value.trim(); guardar(c, 'Guardado', i); });
       return App.ajuste(ayuda[0], ayuda[1], i);
     }
     function pintarDetalle() {
@@ -1059,15 +1074,17 @@ App.Ajustes = (function () {
       var cuerpo = {}; cuerpo[clave] = v;
       err.textContent = '';
       cola = cola.then(function () {
-        return put('/api/oficina/ia', cuerpo).then(function (r) {
-          App.actualizar(r.oficina);
-          var t = TIPOS_HAB[clave];
-          App.guardado(t.titulo + ': ' + (v ? (v.length ? 'solo ' + v.length + ' de la lista' : 'nada habilitado') : 'sin tope') + '.', function () {
-            var c2 = {}; c2[clave] = antes === undefined ? null : antes;
-            put('/api/oficina/ia', c2).then(function (r2) { App.actualizar(r2.oficina); el.poner(antes); }).catch(App.fallo);
+        return App.guardando(function () {
+          return put('/api/oficina/ia', cuerpo).then(function (r) {
+            App.actualizar(r.oficina);
+            var t = TIPOS_HAB[clave];
+            App.guardado(t.titulo + ': ' + (v ? (v.length ? 'solo ' + v.length + ' de la lista' : 'nada habilitado') : 'sin tope') + '.', function () {
+              var c2 = {}; c2[clave] = antes === undefined ? null : antes;
+              App.guardando(function () { return put('/api/oficina/ia', c2).then(function (r2) { App.actualizar(r2.oficina); el.poner(antes); }); });
+            });
           });
-        });
-      }).catch(function (e) { err.textContent = e.message; el.poner(antes); });
+        }, { alFallar: function () { el.poner(antes); } });
+      });
     }
     function fila(clave, opciones, vacio) {
       var t = TIPOS_HAB[clave];
@@ -1133,14 +1150,15 @@ App.Ajustes = (function () {
       var alcance = !valor.length || valor.indexOf(TODA) >= 0 ? 'oficina' : { agentes: valor };
       var antes = c.alcance || 'oficina';
       err.textContent = '';
-      return api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: alcance })
-        .then(function () { return App.recargarOficina(); }).then(function () {
-          pintar();
-          App.guardado('Guardado: ' + (alcance === 'oficina' ? 'trabajan todos' : 'trabajan ' + valor.length + (valor.length === 1 ? ' agente' : ' agentes')) + '.', function () {
-            api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: antes }).then(function () { return App.recargarOficina(); }).then(pintar).catch(App.fallo);
+      return App.guardando(function () {
+        return api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: alcance })
+          .then(function () { return App.recargarOficina(); }).then(function () {
+            pintar();
+            App.guardado('Guardado: ' + (alcance === 'oficina' ? 'trabajan todos' : 'trabajan ' + valor.length + (valor.length === 1 ? ' agente' : ' agentes')) + '.', function () {
+              App.guardando(function () { return api().patch('/api/carpetas-trabajo/' + encodeURIComponent(c.id), { alcance: antes }).then(function () { return App.recargarOficina(); }).then(pintar); });
+            });
           });
-        })
-        .catch(function (e) { err.textContent = e.message; pintar(); });
+      }, { alFallar: pintar });
     }
     function quitar(c) {
       App.confirmar('¿Dejar de trabajar en esta carpeta?', 'Los agentes ya no van a poder leer ni escribir en ' + App.humano.carpeta(c.ruta) + '. La carpeta y sus archivos no se tocan.', 'Quitar', true).then(function (ok) {
@@ -1293,9 +1311,12 @@ App.Ajustes = (function () {
       var antes = App.formatoHora();
       err.textContent = '';
       App.ponerFormatoHora(v); pintarEjemplo(); sel.poner(v === '24');
-      api().put('/api/preferencias', { formato_hora: v }).then(function () {
-        if (!silencioso) App.guardado(v === '12' ? 'Las horas se ven en 12 horas.' : 'Las horas se ven en 24 horas.', function () { poner(antes, true); });
-      }).catch(function (e) { App.ponerFormatoHora(antes); pintarEjemplo(); sel.poner(antes === '24'); err.textContent = e.message; });
+      App.guardando(function () {
+        return api().put('/api/preferencias', { formato_hora: v }).then(function () {
+          App.ponerFormatoHora(v); pintarEjemplo(); sel.poner(v === '24');
+          if (!silencioso) App.guardado(v === '12' ? 'Las horas se ven en 12 horas.' : 'Las horas se ven en 24 horas.', function () { poner(antes, true); });
+        });
+      }, { alFallar: function () { App.ponerFormatoHora(antes); pintarEjemplo(); sel.poner(antes === '24'); } });
     }
     var sel = App.interruptor(App.formatoHora() !== '12', function (si) { poner(si ? '24' : '12'); }, 'Hora de 24 horas');
     pintarEjemplo();
