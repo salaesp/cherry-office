@@ -29,6 +29,16 @@ const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 
 
 // MARK: - errores
 
+/** Conectores de leer de un turno de solo lectura: herramientas permitidas, vedadas (el resto del catálogo), la config
+ *  de los MCP agregados (`--mcp-config`) y sus claves (entorno). */
+export type ConectoresLectura = { permitidas: string[]; vedadas: string[]; mcpConfig?: string; env?: Record<string, string> }
+
+/** Lo que recibe un turno de solo lectura (consulta o reunión). */
+type PedidoLectura = {
+  agente: string; prompt: string; cwd: string; timeout?: number; dirsExtra?: string[]; obs?: Observador; instrucciones?: string
+  preguntar?: TurnoConPermiso; conectores?: ConectoresLectura; modelo?: string; esfuerzo?: string
+}
+
 /** Permiso en vivo para `turnoSoloLectura` (lo arma `Permisos.turnoConPermiso`). */
 export type TurnoConPermiso = {
   /** Herramientas que se suman a Read/Glob/Grep en `--tools`. */
@@ -379,7 +389,7 @@ export class ClaudeRunner {
   /** Una sesión con nombre para `turnoSoloLectura`: `retomar` = ya existe (`--resume`); si no, se crea (`--session-id`).
    *  Si se quiso crear y ya existía, se retoma. Si se quiso retomar y no existe, lanza un ClaudeError con `sinSesion`:
    *  el llamador vuelve a mandar el prompt completo (el de continuación no alcanza sin la historia). */
-  async turnoSoloLectura(p: { agente: string; prompt: string; cwd: string; timeout?: number; dirsExtra?: string[]; obs?: Observador; instrucciones?: string; preguntar?: TurnoConPermiso; modelo?: string; esfuerzo?: string; sesion?: { sid: string; retomar: boolean } }): Promise<string> {
+  async turnoSoloLectura(p: PedidoLectura & { sesion?: { sid: string; retomar: boolean } }): Promise<string> {
     if (!p.sesion) return this.turnoUno(p, ['--session-id', randomUUID().toLowerCase()])
     try {
       return await this.turnoUno(p, [p.sesion.retomar ? '--resume' : '--session-id', p.sesion.sid])
@@ -389,25 +399,36 @@ export class ClaudeRunner {
     }
   }
 
-  private async turnoUno(p: { agente: string; prompt: string; cwd: string; timeout?: number; dirsExtra?: string[]; obs?: Observador; instrucciones?: string; preguntar?: TurnoConPermiso; modelo?: string; esfuerzo?: string }, sesion: string[]): Promise<string> {
+  private async turnoUno(p: PedidoLectura, sesion: string[]): Promise<string> {
     this.verificar(p.cwd)
     const q = p.preguntar
     const herramientas = ['Read', 'Glob', 'Grep']
     for (const h of q?.herramientas ?? []) if (!herramientas.includes(h)) herramientas.push(h)
     const a = ['-p', '--agent', p.agente, ...sesion, ...ClaudeRunner.formatoSalida,
       '--tools', herramientas.join(',')]
+    // conectores de leer (una consulta): solo sin permiso en vivo, que trae su propia config MCP
+    const con = !q && p.conectores && p.conectores.permitidas.length > 0 ? p.conectores : undefined
     // en modo automático (preferencia de la app) el clasificador decide y lo que frena se le pregunta a la persona
     if (q) a.push('--permission-mode', this.config.modoPermisos === 'auto' ? 'auto' : 'default', '--permission-prompt-tool', q.herramientaPermiso, '--mcp-config', q.mcpConfig)
     else a.push('--permission-mode', 'dontAsk')
+    if (con?.mcpConfig) a.push('--mcp-config', con.mcpConfig)
     for (const d of [...this.config.oficinaDirsExtra, ...(p.dirsExtra ?? [])]) a.push('--add-dir', d)
     a.push('--allowedTools', 'Read', 'Glob', 'Grep')
     if (q) a.push(...q.permitidas, q.herramientaPermiso)
-    a.push('--disallowedTools', 'mcp__claude_ai_*', ...vedadasDatos(this.config.datosDir, [p.cwd], herramientas.includes('Bash')))
+    if (con) a.push(...con.permitidas)
+    // sin conectores, ninguno de claude.ai; con ellos, se veda lo que no es de leer (en dontAsk igual no corre)
+    const vedadasMCP = con ? con.vedadas : ['mcp__claude_ai_*']
+    a.push('--disallowedTools', ...vedadasMCP, ...vedadasDatos(this.config.datosDir, [p.cwd], herramientas.includes('Bash')))
     if (p.instrucciones) a.push('--append-system-prompt', p.instrucciones)
     // sin modelo manda el del `.md` del agente
     if (p.modelo !== undefined) a.push(...ClaudeRunner.argsModelo(this.config.modeloClaude(p.modelo)))
     a.push(...ClaudeRunner.argsEsfuerzo(this.esfuerzoO(p.esfuerzo)))
-    return this.resultado([...a, '--', p.prompt], { timeout: p.timeout ?? this.config.timeout, cwd: p.cwd, obs: p.obs, envExtra: q?.env })
+    const env: Record<string, string> = { ...(q?.env ?? {}) }
+    if (con) {
+      // esperar a que los conectores se conecten; la clave de cada MCP agregado la expande --mcp-config
+      Object.assign(env, con.env ?? {}, { MCP_CONNECTION_NONBLOCKING: 'false' })
+    }
+    return this.resultado([...a, '--', p.prompt], { timeout: p.timeout ?? this.config.timeout, cwd: p.cwd, obs: p.obs, envExtra: env })
   }
 
   async resultado(args: string[], { timeout, cwd, obs, envExtra = {} }: { timeout: number; cwd?: string; obs?: Observador; envExtra?: Record<string, string> }): Promise<string> {

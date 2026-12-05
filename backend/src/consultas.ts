@@ -13,7 +13,8 @@ import {
   HerramientasCompuestas, HerramientasVacias, MCPResultados, MCPTokens, type IdentidadMCP, type MCPHerramientas, type MCPResultado, type PedidoPor,
 } from './mcp-protocolo.js'
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
-import { Instrucciones, conMemoria, dirsTrabajo, dirsVinculos, esfuerzoDe } from './permisos.js'
+import { ConectoresAgente, Instrucciones, TodosConectores, conMemoria, configMCP, dirsTrabajo, dirsVinculos, esfuerzoDe, servidoresExtra } from './permisos.js'
+import type { ConectoresLectura } from './claude-runner.js'
 import { PermisosVivos } from './permisos-vivos.js'
 import type { Motor } from './motor.js'
 import { no405, type Resp } from './router.js'
@@ -106,7 +107,7 @@ Quién pregunta: ${a.nombre}, ${a.rol}.
 Su pregunta:
 ${pregunta}
 
-Respondé desde tu rol, breve (máximo 150 palabras), con lo que sabés de la oficina. No hagas cambios ni pidas aclaraciones: contestá con lo que tengas.`
+Respondé desde tu rol, breve (máximo 150 palabras), con lo que sabés de la oficina; si para contestar tenés que mirar algo con tus conectores (leer, buscar), miralo. No hagas cambios ni pidas aclaraciones: contestá con lo que tengas.`
 
 /** Memoria de las consultas (la enchufa el módulo de conocimiento): respuestas previas parecidas para el prompt del
  *  colega y registro de la respuesta como pregunta frecuente. Sin memoria, la consulta funciona igual. */
@@ -116,6 +117,21 @@ export interface MemoriaConsultas {
   preparar(p: { oficina: string; de: string; colega: string; pregunta: string }): { extra: string; contexto?: unknown }
   /** Guarda la respuesta y devuelve el texto limpio (sin las marcas que se pidieron en el prompt) para quien preguntó. */
   registrar(p: { oficina: string; de: string; colega: string; pregunta: string; respuesta: string; contexto?: unknown }): string
+}
+
+/** Los conectores de LEER del colega consultado (Gastienzos, el calendario…): para contestar «¿cuánto gasté?» tiene que
+ *  poder mirar. Nada de actuar: esas siguen pasando por proponer_accion en sus propias corridas. undefined = ninguno. */
+export function conectoresLectura(s: Servicios, o: Oficina, b: AgenteDef): ConectoresLectura | undefined {
+  const catalogo = s.catalogo?.()
+  // modo «todos» sin catálogo todavía: no se sabe qué es de leer, así que ninguno
+  if (TodosConectores.activo(s.config) && !catalogo) return undefined
+  const ag = TodosConectores.agente(s.config, b, catalogo, o)
+  const { permitidas, vedadas } = ConectoresAgente.herramientas(o, ag, catalogo, [])
+  if (permitidas.length === 0) return undefined
+  const extra = servidoresExtra(catalogo, permitidas)
+  const env: Record<string, string> = {}
+  for (const x of extra) if (x.valor) env[x.variable] = x.valor
+  return { permitidas, vedadas, ...(extra.length ? { mcpConfig: configMCP(undefined, extra), env } : {}) }
 }
 
 /** Lógica de las dos herramientas que ve un agente durante un chat. Una consulta es de un solo salto: corre como turno de
@@ -226,8 +242,10 @@ export class ConsultasMCP {
       }
       const mia = ses!
       mia.ocupada = true
+      const conectores = conectoresLectura(this.s, o, b)
       const turno = (sesion: { sid: string; retomar: boolean }, obs: Parameters<typeof this.motor.turnoSoloLectura>[0]['obs']) => this.motor.turnoSoloLectura({
         agente: b.id, prompt, cwd: ident.oficina, timeout: this.timeout, dirsExtra: dirs, obs, instrucciones: conMemoria(Instrucciones.para(o, b), this.s.config.iaEfectiva.memoria), esfuerzo: esfuerzoDe(b),
+        ...(conectores ? { conectores } : {}),
         ...(normalizarModelo(b.modelo) !== undefined ? { modelo: normalizarModelo(b.modelo) } : {}), sesion,
       })
       let texto: string

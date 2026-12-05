@@ -201,6 +201,7 @@ export function instruccionesCharla(o: Oficina, a: AgenteDef): string {
       : '- No hay otros agentes en la oficina: no podés pasarle trabajo a nadie.',
     '- Si no está claro qué, quién o cuándo, no adivines: usá preguntar con opciones concretas (lo que harías en cada caso) y no hagas esa parte todavía.',
     '- Para preguntarle algo a un colega seguí usando consultar; delegar es para pasarle un pedido de ' + persona + ', cuyo resultado le llega a ' + persona + '.',
+    `- Si ${persona} te pregunta algo que sabe o maneja un colega (sus gastos, su agenda, sus números), consultale con consultar y contestá vos en esta charla: no lo propongas con delegar ni le digas que vaya a hablar con él.`,
     '- Lo que delegás o preguntás se ve como tarjeta debajo de tu respuesta: en el texto contalo en una línea, sin repetir el detalle.',
   ]
   if (equipo.length) l.push('', 'Equipo:', ...equipo)
