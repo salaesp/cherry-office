@@ -10,7 +10,7 @@ import { esObjeto, type Obj } from './json.js'
 import type { HQLog } from './log.js'
 import { MCPServidor } from './mcp-servidor.js'
 import {
-  HerramientasCompuestas, HerramientasVacias, MCPResultados, MCPTokens, type IdentidadMCP, type MCPHerramientas, type MCPResultado,
+  HerramientasCompuestas, HerramientasVacias, MCPResultados, MCPTokens, type IdentidadMCP, type MCPHerramientas, type MCPResultado, type PedidoPor,
 } from './mcp-protocolo.js'
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { Instrucciones, conMemoria, dirsTrabajo, dirsVinculos, esfuerzoDe } from './permisos.js'
@@ -335,7 +335,7 @@ export class ServicioMCP implements MCPChat {
   registrarHerramientas(fabrica: FabricaHerramientas, para: 'resto' | 'creador' = 'resto') { this.consultas.registrarHerramientas(fabrica, para) }
 
   url() { return this.servidor.url() }
-  emitir(p: { oficina: string; agente: string; sid: string; perfil: string; interactivo?: boolean }) { return this.tokens.emitir(p) }
+  emitir(p: { oficina: string; agente: string; sid: string; perfil: string; interactivo?: boolean; pedido?: PedidoPor }) { return this.tokens.emitir(p) }
   revocar(token: string) { this.tokens.revocar(token) }
   identidad(token: string) { return this.tokens.identidad(token) }
   cancelarPermisos(token: string) { this.permisos.cancelar(token) }

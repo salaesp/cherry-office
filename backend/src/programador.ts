@@ -17,6 +17,7 @@ import { contexto } from './permisos.js'
 import {
   PermisosTareasDB, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, type EsperaPermiso, type PedidoTarea,
 } from './permisos-tareas.js'
+import type { PedidoPor } from './mcp-protocolo.js'
 import type { DecisionPermiso } from './permisos-vivos.js'
 import type { Denegacion } from './claude-runner.js'
 import type { ProgramadorEntregas } from './rutas-entregas.js'
@@ -271,6 +272,19 @@ export class Programador implements ProgramadorEntregas {
 
   /** ¿La conversación de esta corrida es una charla? Las delegaciones entre agentes sí (se listan en las charlas del que
    *  la recibe); el resto (tareas, encargos, flujos, la secretaría…) no. */
+  /** Quién pidió el trabajo de una corrida, por el id de su tarea (lo ve el juez): una delegación que la persona pidió en
+   *  una charla (ahora o programada) es `persona`; lo demás (tareas programadas, flujos, pedidos entre colegas, el
+   *  coordinador sin la persona) es `automatico`. */
+  pedidoDe(oficina: string, tarea: string): PedidoPor {
+    const pre = tarea.startsWith(Programador.prefijoDelegar) ? Programador.prefijoDelegar
+      : tarea.startsWith(Programador.prefijoDelegarProgramada) ? Programador.prefijoDelegarProgramada : undefined
+    if (pre === undefined) return 'automatico'
+    const id = Number(tarea.slice(pre.length))
+    const d = this.s.huecos.delegaciones as { store: { una(id: number): { oficina: string; datos: Obj } | undefined } } | undefined
+    const t = Number.isInteger(id) && id > 0 ? d?.store.una(id) : undefined
+    return t && t.oficina === oficina && t.datos.sinPersona !== true ? 'persona' : 'automatico'
+  }
+
   static esCharla(id: string): boolean {
     return id.startsWith(Programador.prefijoDelegar) || id.startsWith(Programador.prefijoDelegarProgramada)
   }
@@ -649,7 +663,8 @@ export class Programador implements ProgramadorEntregas {
     const caja = new CajaCosto(), escritos = new CajaArchivos()
     const pedido = p.pedido
     const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto?: string; error?: string }> => {
-      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
+      // «pedir cambios» lo pide la persona; retomar después de una espera, no
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, pedido: p.origen === 'cambios' ? 'persona' : 'automatico' }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, true)
         store.agregar(sid, 'u', pedido)
@@ -815,7 +830,7 @@ export class Programador implements ProgramadorEntregas {
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
     const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[]; avisar?: boolean }> => {
-      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP }) : undefined
+      const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, pedido: this.pedidoDe(act.carpeta, ej.tarea) }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
         store.agregar(sid, 'u', v.mensaje)

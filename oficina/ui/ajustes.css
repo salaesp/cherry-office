@@ -330,6 +330,9 @@
 .dec-mas { text-align: center; color: var(--tenue); font-size: calc(12px + var(--mas-letra)); padding: 4px 0 8px; }
 .dec-arriba { display: flex; flex-direction: column; gap: 10px; }
 .dec-arriba > :empty:not(input) { display: none; }
+.dec-regla { width: 100%; box-sizing: border-box; resize: vertical; min-height: 76px; }
+.dec-regla-pie { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 10px; }
+.dec-regla-estado { color: var(--suave); font-size: calc(12px + var(--mas-letra)); }
 /* Voz › Transcripción con OpenAI: qué clave usa y los botones, en una línea */
 .voz-clave-linea { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .voz-clave-linea .voz-acciones { margin: 0 0 0 auto; }
