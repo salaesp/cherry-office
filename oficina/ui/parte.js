@@ -321,7 +321,8 @@ App.Parte = (function () {
   }
 
   /* Todo lo de arriba, en orden. op: {unPermiso: solo el primero (Hoy; «Ver todos» lleva a la Bandeja), max: cuántas de
-     «Más tarde», alCambiar: qué repintar al resolver una entrega, botonesVacio}. Devuelve {nodos, n, trabajando}. */
+     «Más tarde», sinMasTarde (con tu agenda a la vista, que ya muestra las tareas a su hora), alCambiar: qué repintar al
+     resolver una entrega, botonesVacio}. Devuelve {nodos, n, trabajando}. */
   function grupos(p, pend, op) {
     op = op || {}; p = p || {}; pend = pend || {};
     var n = cuenta(p, pend), out = [], ps = perms();
@@ -337,7 +338,7 @@ App.Parte = (function () {
     if (!n) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
     var tr = seccionTrabajando(p);
     out.push(tr);
-    var prox = (p.proximas || []).slice(0, op.max || 5);
+    var prox = op.sinMasTarde ? [] : (p.proximas || []).slice(0, op.max || 5);
     if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
     return { nodos: out, n: n, trabajando: tr };
   }
@@ -463,7 +464,7 @@ App.Parte = (function () {
     var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
       return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
     });
-    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones });
+    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones, sinMasTarde: !!App.Agenda });
     ultimoParte = p; ultimoPend = pend || {}; trabajandoEl = g.trabajando;
     cabEl = cabecera(textoCuenta(g.n));
     App.add(App.vaciar(der), cabEl, h('div.der-cuerpo', cuerpo));
