@@ -132,8 +132,8 @@ export const instruccionesHablaOpenAI = 'Hablá en español de Argentina, con ac
 /** Cómo habla la llamada en vivo si no se elige otra cosa: como el de la voz hablada, más lo de una charla común (ahí la voz y el
  *  texto salen juntos del modelo, y una pausa suena natural; leídos por la voz hablada, no). */
 export const instruccionesVivoOpenAI = instruccionesHablaOpenAI + ' Como en una charla común: de vez en cuando una pausa cuando pensás, o retomar una frase a mitad de camino, sin abusar.'
-/** GPT-Live: modelos (el primero, por defecto) y voces (primero las de habla hispana; `calandria`, argentina, por defecto). */
-export const modelosLiveOpenAI = ['gpt-live-1.1', 'gpt-live-1']
+/** GPT-Live: modelos (el primero, por defecto; gpt-live-1 quedó obsoleto y se sacó: si estaba guardado, se usa el primero) y voces (primero las de habla hispana; `calandria`, argentina, por defecto). */
+export const modelosLiveOpenAI = ['gpt-live-1.1']
 export const vocesLiveOpenAI = ['calandria', 'hornero', 'compas', 'luciernaga', 'destello', 'marin', 'cedar', 'alloy', 'ash', 'ballad', 'beacon', 'bossa', 'brise', 'cinder', 'coral', 'delta', 'echo',
   'flitz', 'gleam', 'halo', 'harema', 'juni', 'meridian', 'nira', 'noeul', 'nuri', 'pearl', 'quartz', 'ripple', 'sage', 'shida', 'shimmer', 'sillage', 'stone', 'tempo', 'verse', 'vesper', 'willow']
 /** Las voces de OpenAI para la voz hablada (las de gpt-4o-mini-tts). */
