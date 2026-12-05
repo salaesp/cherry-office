@@ -254,6 +254,8 @@ export class Programador implements ProgramadorEntregas {
   static readonly prefijoEncargo = 'encargo:'
   static readonly prefijoFlujo = 'flujo:'
   static readonly prefijoAccion = 'accion:'
+  /** La persona marcó hecha una tarea de Google Tasks en su agenda: la secretaría la completa (agenda.ts), `agenda-hecha:<id>`. */
+  static readonly prefijoTareaHecha = 'agenda-hecha:'
   static readonly prefijoCoordinador = 'coord:'
   static readonly prefijoParte = 'parte:'
   static readonly prefijoPedido = 'pedido:'
@@ -713,7 +715,7 @@ export class Programador implements ProgramadorEntregas {
   static origenEntrega(id: string): string {
     if (id.startsWith(Programador.prefijoEncargo) || id.startsWith(Programador.prefijoCoordinador) || id.startsWith(Programador.prefijoDelegar)) return 'encargo'
     if (id.startsWith(Programador.prefijoFlujo)) return 'flujo'
-    if (id.startsWith(Programador.prefijoAccion)) return 'accion'
+    if (id.startsWith(Programador.prefijoAccion) || id.startsWith(Programador.prefijoTareaHecha)) return 'accion'
     if (id.startsWith(Programador.prefijoParte)) return 'parte'
     if (id.startsWith(Programador.prefijoPedido)) return 'pedido'
     if (id.startsWith(Programador.prefijoEspera)) return 'espera'
@@ -1000,6 +1002,7 @@ export function nombreCorrida(id: string): string {
   if (Programador.deEncargo(id) !== undefined) return 'Pendiente de reunión'
   if (id.startsWith(Programador.prefijoFlujo)) return 'Paso de flujo'
   if (id.startsWith(Programador.prefijoAccion)) return 'Acción aprobada'
+  if (id.startsWith(Programador.prefijoTareaHecha)) return 'Tarea hecha en Google Tasks'
   if (id.startsWith(Programador.prefijoCoordinador)) return 'Encargo del coordinador'
   if (id.startsWith(Programador.prefijoParte)) return 'Parte del día'
   if (id.startsWith(Programador.prefijoVigia)) return 'Revisión de una tarea que espera'

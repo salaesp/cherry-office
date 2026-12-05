@@ -1,8 +1,9 @@
 /* Tu agenda (en la Bandeja): los 7 días que vienen y, en cada uno,
    - «Para este día»: tus tareas (Google Tasks), los asuntos de la secretaría y los hitos de los proyectos que vencen ese
-     día (hoy también lo vencido); un asunto con hora va a su hora en la línea. Asuntos e hitos llevan su círculo para
-     cerrarlos; tus tareas se marcan en Google Tasks. Los asuntos de los demás agentes no van: su fecha suele ser cuándo
-     vuelven a mirarlos, no algo tuyo, y ya están en Trabajo › Asuntos.
+     día (hoy también lo vencido); lo que tiene hora va a su hora en la línea. Todo lleva su círculo para cerrarlo; una
+     tarea de Google Tasks la completa allá la secretaría (POST /api/agenda/tareas/hecha) y mientras tanto se ve
+     tachada. Tus tareas sin fecha van juntas en un renglón «Sin fecha» que se despliega. Los asuntos de los demás
+     agentes no van: su fecha suele ser cuándo vuelven a mirarlos, no algo tuyo, y ya están en Trabajo › Asuntos.
    - El día a escala, como la vista de día de un calendario: los eventos son bloques verdes del alto de lo que duran
      (lado a lado si se pisan); tus tareas con hora, los asuntos con hora y las tareas programadas de la oficina (con su
      cara y cómo les fue) son tiras a su hora, adentro del bloque si caen durante un evento; la línea de «ahora» y los
@@ -20,6 +21,8 @@ App.Agenda = (function () {
   var datos = null;     // {agenda, tareas, proyectos, asuntos (los de la secretaría)} de la última carga
   var cajas = [];       // las secciones armadas: {el, hoy} (se repintan en el lugar)
   var pedido = 0, cargado = 0;
+  var verSinFecha = false;   // «Sin fecha» (tus tareas de Google Tasks sin día) desplegado
+  var reloj = null;          // mientras una tarea se está cerrando en Google Tasks, se vuelve a mirar cada tanto
 
   /* ---------------- fechas ---------------- */
   function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -77,7 +80,7 @@ App.Agenda = (function () {
     var toca = function (f) { return f === clave || (hoy && f < clave); };
     (datos.agenda.tareas || []).forEach(function (t) {
       if (t.dia === clave && t.hora) return;   // con hora: va a su hora en la línea
-      if (t.dia ? toca(t.dia) : hoy) out.push({ tipo: 'tuya', t: t, f: t.dia || '' });
+      if (t.dia ? toca(t.dia) : hoy) out.push({ tipo: 'tuya', t: t, f: t.dia || '', sinFecha: !t.dia });
     });
     (datos.asuntos || []).forEach(function (t) {
       var f = (t.fecha || '').slice(0, 10), hora = (t.fecha || '').slice(11, 16);
@@ -106,8 +109,8 @@ App.Agenda = (function () {
   }
 
   /* ---------------- filas ---------------- */
-  function circulo(titulo, hacer) {
-    var b = h('button.proy-check', { type: 'button', title: 'Listo', 'aria-label': 'Listo: ' + titulo, onclick: function (ev) {
+  function circulo(titulo, hacer, clase) {
+    var b = h('button.proy-check' + (clase || ''), { type: 'button', title: 'Listo', 'aria-label': 'Listo: ' + titulo, onclick: function (ev) {
       ev.stopPropagation();
       b.disabled = true; b.classList.add('hecho'); b.appendChild(App.icono('ok'));
       hacer().then(function () { setTimeout(recargar, 600); })
@@ -144,11 +147,17 @@ App.Agenda = (function () {
   function filaEvento(e) {
     return App.fila({ marca: 'calendario', tono: 'ok', titulo: e.titulo, sub: textoEvento(e), title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : ''), clase: 'ag-fila ag-evento' });
   }
+  /* el círculo de una tarea de Google Tasks: la completa allá la secretaría (tarda un rato); mientras, queda marcada */
+  function circuloTuya(t) {
+    if (!t.id) return null;
+    if (t.cerrando) return h('span.proy-check.hecho.ag-cerrando', { title: 'Marcándola como hecha en Google Tasks…', role: 'img', 'aria-label': 'Marcándola como hecha' }, App.icono('ok'));
+    return circulo(t.titulo, function () { return api().post('/api/agenda/tareas/hecha', { id: t.id }); }, '.info');
+  }
   /* una tarea tuya de Google Tasks: tocarla la abre allá (con su id) */
   function filaTuya(t, extra, conHora) {
-    return App.fila({ marca: 'tareas', tono: 'info', titulo: t.titulo, clase: 'ag-fila',
+    return App.fila({ marca: 'tareas', tono: 'info', titulo: t.titulo, clase: 'ag-fila' + (t.cerrando ? '.ag-cerrada' : ''),
       sub: [conHora && t.hora ? App.hora(t.hora) : '', 'Google Tasks', extra || ''].filter(Boolean).join(' · '),
-      title: t.titulo + (t.id ? ' · abrir en Google Tasks' : ''),
+      title: t.titulo + (t.id ? ' · abrir en Google Tasks' : ''), principal: circuloTuya(t), flecha: false,
       alTocar: t.id ? function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } : null });
   }
   function filaHora(it) {
@@ -280,7 +289,7 @@ App.Agenda = (function () {
   function tira(it, estilo, angosto) {
     var t = it.t, marca, titulo, title, tocar = null, estado = null, clase = '';
     if (it.tipo === 'tuya') {
-      marca = h('span.ag-tira-ico.info', App.icono('tareas')); titulo = t.titulo;
+      marca = circuloTuya(t) || h('span.ag-tira-ico.info', App.icono('tareas')); titulo = t.titulo; if (t.cerrando) clase = '.cerrada';
       title = t.titulo + ' · ' + verHora(it.min) + ' · Google Tasks' + (t.id ? ' · abrir' : '');
       if (t.id) tocar = function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); };
     } else if (it.tipo === 'asunto') {
@@ -340,7 +349,17 @@ App.Agenda = (function () {
       var ahora = new Date(), min = ahora.getHours() * 60 + ahora.getMinutes();
       horas = horas.filter(function (it) { return it.tipo === 'evento' || it.min >= min; });
     }
-    if (para.length) hijos.push(h('div.ag-rot', hoy ? 'Para hacer' : 'Para este día'), App.caja(para.map(function (it) { return filaPara(it, clave); }), 'ag-caja'));
+    if (para.length) {
+      var sueltas = para.filter(function (it) { return it.sinFecha; }), filas = para.filter(function (it) { return !it.sinFecha; }).map(function (it) { return filaPara(it, clave); });
+      /* tus tareas sin fecha no son de este día: juntas en un renglón, que se despliega */
+      if (sueltas.length === 1) filas.push(filaPara(sueltas[0], clave));
+      else if (sueltas.length) {
+        filas.push(App.fila({ marca: 'tareas', tono: 'info', titulo: 'Sin fecha', sub: sueltas.length + ' tareas de Google Tasks', clase: 'ag-fila.ag-sueltas' + (verSinFecha ? '.abierta' : ''),
+          etiqueta: (verSinFecha ? 'Ocultar' : 'Ver') + ' las ' + sueltas.length + ' tareas sin fecha', alTocar: function () { verSinFecha = !verSinFecha; pintar(); } }));
+        if (verSinFecha) sueltas.forEach(function (it) { filas.push(filaPara(it, clave)); });
+      }
+      hijos.push(h('div.ag-rot', hoy ? 'Para hacer' : 'Para este día'), App.caja(filas, 'ag-caja'));
+    }
     if (hoy) {
       if (horas.length) hijos.push(h('div.ag-rot', 'A su hora'), App.caja(horas.map(filaHora), 'ag-caja'));
       if (!para.length && !horas.length) hijos.push(h('div.ag-nada', 'Nada más para hoy.'));
@@ -372,6 +391,9 @@ App.Agenda = (function () {
       if (n !== pedido) return;
       datos = { agenda: rs[0], tareas: rs[1], proyectos: rs[2], asuntos: rs[3] }; cargado = Date.now();
       pintar();
+      /* una tarea que se está cerrando en Google Tasks: se vuelve a mirar hasta que salga (o vuelva, si falló) */
+      clearTimeout(reloj);
+      if ((datos.agenda.tareas || []).some(function (t) { return t.cerrando; })) reloj = setTimeout(recargar, 15000);
     });
   }
   function recargar() { if (cajas.some(function (c) { return c.el.isConnected; })) cargar(); }

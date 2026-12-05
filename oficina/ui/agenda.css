@@ -14,6 +14,13 @@
 .ag-rot { margin: 4px 4px 6px; font-size: var(--letra-rotulo); color: var(--tenue); }
 .ag-caja { margin-bottom: 12px; }
 .ag-fila .proy-check { margin: 0 2px 0 0; }
+/* una tarea de Google Tasks: su círculo en azul; mientras la secretaría la completa allá, marcada y tachada */
+.proy-check.info { border-color: var(--info); }
+.proy-check.ag-cerrando { cursor: default; opacity: .7; }
+.ag-cerrada .fila-tit, .ag-tira.cerrada .ag-tira-tit { color: var(--tenue); text-decoration: line-through; }
+/* «Sin fecha»: tus tareas sin día, plegadas en un renglón */
+.ag-sueltas .fila-flecha svg { transition: transform var(--t-rapida); }
+.ag-sueltas.abierta .fila-flecha svg { transform: rotate(90deg); }
 
 /* «A su hora» (la versión corta) y los bloques de la línea: la marca dice de dónde sale cada cosa; las tareas de la
    oficina, más apagadas */

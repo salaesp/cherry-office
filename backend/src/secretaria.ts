@@ -340,10 +340,11 @@ export const fuenteCalendario = fuenteConector({
 // MARK: - armar la secretaría en un paso
 
 /** Para cada fuente de conector: con qué servidor se lee y si además puede proponer (Calendario: crear eventos). */
-const conectoresDeFuente: Record<string, { patron: RegExp; actuar: boolean }[]> = {
+const conectoresDeFuente: Record<string, { patron: RegExp; actuar: boolean | RegExp }[]> = {
   gmail: [{ patron: /gmail/i, actuar: false }],
-  /** con el calendario, también las tareas (Google Tasks), solo para leer: van a la agenda de la Bandeja */
-  calendario: [{ patron: /calendar|calendario/i, actuar: true }, { patron: /tasks|tareas/i, actuar: false }],
+  /** con el calendario, también las tareas (Google Tasks): para leerlas (van a la agenda de la Bandeja) y, de actuar,
+   *  solo completar una (la persona la marca hecha desde la agenda, agenda.ts) */
+  calendario: [{ patron: /calendar|calendario/i, actuar: true }, { patron: /tasks|tareas/i, actuar: /^complete_?task$/i }],
 }
 
 /** Asigna al agente el conector de cada fuente prendida (para leer; el calendario también para proponer eventos), si
@@ -358,7 +359,8 @@ export function conectoresParaFuentes(s: Servicios, def: AgenteDef, ids: string[
     const srv = catalogo.find((x) => c.patron.test(x.nombre) && x.estado === 'connected')
     if (!srv) continue
     const leer = srv.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'leer')
-    const actuar = c.actuar ? srv.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'actuar') : []
+    const cual = c.actuar
+    const actuar = cual ? srv.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'actuar' && (cual === true || cual.test(cortoHerramienta(h)))) : []
     const i = actuales.findIndex((x) => x.servidor === srv.nombre)
     const previo = i >= 0 ? actuales[i]! : { servidor: srv.nombre, leer: [], actuar: [] }
     const nuevo = { servidor: srv.nombre, leer: [...new Set([...previo.leer, ...leer])], actuar: [...new Set([...previo.actuar, ...actuar])] }

@@ -6,7 +6,7 @@ import { mcpDe } from '../../src/consultas.js'
 import { diaLocal } from '../../src/memoria-estructura.js'
 import { AgendaSecretaria, HerramientasMCPAgente } from '../../src/permisos.js'
 import type { Oficina } from '../../src/oficina.js'
-import { Sandbox, U } from '../support/sandbox.js'
+import { Sandbox, U, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
 const dia = (n: number) => diaLocal(new Date(Date.now() + n * 86400000))
@@ -21,7 +21,7 @@ async function preparar() {
     return mcp.consultas.herramientas(mcp.tokens.emitir(id), id)
   }
   const configurar = () => llamar(b, 'PUT', '/api/secretaria', { agente: 'sofia', fuentes: [{ id: 'whatsapp', cada: { valor: 1, unidad: 'horas' }, chats: [] }] })
-  return { b, carpeta, herramientas, configurar }
+  return { sb, b, carpeta, herramientas, configurar }
 }
 const nombres = (h: { definiciones: any[] }) => h.definiciones.map((d) => d.name)
 
@@ -84,6 +84,69 @@ describe('agenda_guardar', () => {
   test('sin nada guardado responde vacío', async () => {
     const { b } = await preparar()
     expect((await llamar(b, 'GET', '/api/agenda')).obj).toMatchObject({ calendario: false, secretaria: null, actualizado: null, eventos: [], tareas: [] })
+  })
+})
+
+describe('marcar hecha una tarea de Google Tasks (POST /api/agenda/tareas/hecha)', () => {
+  const listar = 'mcp__claude_ai_Google_Tasks__list_tasks', completar = 'mcp__claude_ai_Google_Tasks__complete_task', borrar = 'mcp__claude_ai_Google_Tasks__delete_task'
+  const catalogo = [{ nombre: 'Google Tasks', prefijo: 'mcp__claude_ai_Google_Tasks', estado: 'connected', herramientas: [listar, completar, borrar] }]
+  const tareas = async (b: Parameters<typeof llamar>[0]) => (await llamar(b, 'GET', '/api/agenda')).obj.tareas as any[]
+  const hecha = (b: Parameters<typeof llamar>[0], id: unknown) => llamar(b, 'POST', '/api/agenda/tareas/hecha', { id })
+  async function conTareas() {
+    const p = await preparar()
+    await p.configurar()
+    const r = (await p.herramientas('sofia').llamar('agenda_guardar', { desde: dia(0), hasta: dia(0), eventos: [], tareas: [{ titulo: 'Tomar el magnesio', dia: dia(0), hora: '12:00', id: 'mag-1' }, { titulo: 'Pagar la luz', id: 'luz-2' }] }))!
+    expect(r.esError, r.texto).toBe(false)
+    return p
+  }
+  const conectar = async (b: Parameters<typeof llamar>[0]) => { const { catalogoDe } = await import('../../src/conectores.js'); catalogoDe((b as any).servicios)!.fijar(catalogo) }
+
+  test('la completa la secretaría con solo esa herramienta, y la tarea sale de la agenda', async () => {
+    const { sb, b, carpeta, herramientas } = await conTareas()
+    expect((await hecha(b, 'mag-1')).status).toBe(409)   // sin el conector de tareas conectado
+    await conectar(b)
+    expect((await hecha(b, '')).status).toBe(400)
+    expect((await hecha(b, 'no-esta')).status).toBe(404)
+    const antes = sb.llamadas.length
+    const r = await hecha(b, 'mag-1')
+    expect(r.status, JSON.stringify(r.obj)).toBe(202)
+    expect(r.obj.tarea).toMatchObject({ titulo: 'Tomar el magnesio', id: 'mag-1', cerrando: true })
+    // se le asignó completar (solo eso) para actuar, con las de leer
+    const sofia = JSON.parse(fs.readFileSync(carpeta + '/oficina.json', 'utf8')).agentes.find((a: any) => a.id === 'sofia')
+    expect(sofia.conectores).toEqual([{ servidor: 'Google Tasks', leer: [listar], actuar: [completar] }])
+    // mientras corre se ve cerrándose; al terminar bien ya no está
+    expect(await esperar(async () => (await tareas(b)).every((t) => t.id !== 'mag-1'), 15)).toBe(true)
+    expect((await tareas(b)).map((t) => t.titulo)).toEqual(['Pagar la luz'])
+    const args = sb.llamadas.slice(antes).find((a) => a[a.length - 1]!.includes('"taskId":"mag-1"'))!
+    expect(args, 'la corrida de la secretaría').toBeDefined()
+    expect(args[args.length - 1]).toContain('Tomar el magnesio')
+    const desde = args.indexOf('--allowedTools') + 1, hasta = args.findIndex((x, i) => i >= desde && x.startsWith('--'))
+    const permitidas = args.slice(desde, hasta < 0 ? undefined : hasta)
+    expect(permitidas).toContain(completar)
+    expect(permitidas).not.toContain(borrar)
+    expect(args.join('\n')).toContain('# Tarea hecha')
+    // no deja entrega en la bandeja
+    expect((await llamar(b, 'GET', '/api/entregas')).obj.entregas ?? []).toEqual([])
+    // una revisión que la había leído antes de completarla no la trae de vuelta
+    await herramientas('sofia').llamar('agenda_guardar', { desde: dia(0), hasta: dia(0), eventos: [], tareas: [{ titulo: 'Tomar el magnesio', id: 'mag-1' }, { titulo: 'Pagar la luz', id: 'luz-2' }] })
+    expect((await tareas(b)).map((t) => t.id)).toEqual(['luz-2'])
+    expect((await hecha(b, 'mag-1')).status).toBe(404)
+  })
+
+  test('si la corrida falla, la tarea vuelve a estar pendiente', async () => {
+    const { sb, b } = await conTareas()
+    await conectar(b)
+    sb.modo('sofia', 'error')
+    expect((await hecha(b, 'luz-2')).status).toBe(202)
+    expect((await tareas(b)).find((t) => t.id === 'luz-2')?.cerrando).toBe(true)
+    expect(await esperar(async () => (await tareas(b)).find((t) => t.id === 'luz-2')?.cerrando !== true, 15)).toBe(true)
+    expect((await tareas(b)).map((t) => t.id)).toEqual(['mag-1', 'luz-2'])
+  })
+
+  test('sin secretaría no se puede', async () => {
+    const { b } = await preparar()
+    await conectar(b)
+    expect((await hecha(b, 'mag-1')).status).toBe(409)
   })
 })
 
