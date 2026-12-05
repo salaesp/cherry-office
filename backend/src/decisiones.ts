@@ -373,7 +373,7 @@ export class DecisionesStore {
   veredicto(id: number, v: Veredicto, razon: string) {
     try {
       this.preparar()
-      this.store.db.run("UPDATE decisiones SET veredicto=?, razon=?, decidio='juez', actualizada=? WHERE id=?", [v, razon, Date.now() / 1000, id])
+      this.store.db.run("UPDATE decisiones SET veredicto=?, razon=?, decidio='juez', reclasificada=0, actualizada=? WHERE id=?", [v, razon, Date.now() / 1000, id])
     } catch {}
   }
 
@@ -507,7 +507,9 @@ export const Juez = {
     }
   },
 
-  async consultar(s: Servicios, store: DecisionesStore, d: Decision) {
+  /** Le pide la opinión al juez y la guarda. Si no puede opinar: sin `volver`, queda sin veredicto y con el motivo; con
+   *  `volver` («Volver a juzgar»), la opinión anterior queda como estaba y se lanza el error. */
+  async consultar(s: Servicios, store: DecisionesStore, d: Decision, volver = false) {
     let duenio = ''
     try { duenio = OficinaStore.leer(d.oficina).duenio } catch {}
     const regla = store.regla(d.oficina, d.herramienta)
@@ -520,7 +522,9 @@ export const Juez = {
     try {
       t = await s.motor.sinAgente(prompt, { timeout: Juez.timeout, cwd: d.oficina, modelo: 'rapido', obs: caja.observador() })
     } catch (e) {
-      store.fallo(d.id, 'El juez no pudo responder' + (e instanceof ClaudeError ? ': ' + e.mensaje : '') + '.')
+      const m = 'El juez no pudo responder' + (e instanceof ClaudeError ? ': ' + e.mensaje : '') + '.'
+      if (volver) throw new ErrorAPI(502, m)
+      store.fallo(d.id, m)
       return
     } finally {
       // lo que gasta el juez se ve en «Uso de Claude», por agente y como su propio tipo de trabajo
@@ -528,6 +532,7 @@ export const Juez = {
     }
     const r = Juez.parsear(t)
     if (r) store.veredicto(d.id, r.veredicto, r.razon)
+    else if (volver) throw new ErrorAPI(502, 'No se entendió la respuesta del juez.')
     else store.fallo(d.id, 'No se entendió la respuesta del juez.')
   },
 }
@@ -543,6 +548,9 @@ export const Juez = {
 //        la regla escrita de una herramienta (texto vacío la borra; 409 si la herramienta la decide el piso)
 //   GET  /api/decisiones/resumen                                                       → {total, conVeredicto, ejecutar:{aprobadas,descartadas,pendientes}, ...}
 //   POST /api/decisiones/:id/revocar  {revocada?: bool (true), nota?}                  → {decision}
+//   POST /api/decisiones/:id/juzgar                                                    → {decision}: le vuelve a preguntar
+//        al juez con lo enseñado y la regla de hoy (espera la respuesta); 409 si la decide el piso o el juez está apagado;
+//        502 si no pudo opinar (la opinión anterior queda como estaba)
 //   POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null, nota?}        → {decision}
 //   POST /api/decisiones/:id/piso     {liberar: bool}                                  → {decision, liberada}: saca (o vuelve
 //        a poner) la herramienta de esa decisión bajo el piso en esta oficina y reclasifica lo registrado
@@ -623,6 +631,18 @@ export class DecisionesRouter implements SubRouter {
         if (!d) throw new ErrorAPI(500, 'No pude guardar.')
         const lib = this.store.liberadas(a.carpeta)
         return [200, { decision: decisionJSON(d, lib), liberada: lib.has(d0.herramienta) }]
+      }
+      if (partes.length === 4 && partes[3] === 'juzgar') {
+        if (method !== 'POST') return no405
+        const id = /^\d+$/.test(partes[2]!) ? Number(partes[2]) : 0
+        const d0 = id > 0 ? this.store.una(a.carpeta, id) : undefined
+        if (!d0) throw new ErrorAPI(404, 'No existe esa decisión.')
+        if (d0.clase === 'irreversible') throw new ErrorAPI(409, 'Esto lo decide el piso: sale al exterior, mueve plata o no se deshace, y siempre te lo propone.')
+        if (!Juez.activo()) throw new ErrorAPI(409, 'El juez está apagado.')
+        await Juez.consultar(this.s, this.store, d0, true)
+        const d = this.store.una(a.carpeta, id)
+        if (!d) throw new ErrorAPI(500, 'No pude guardar.')
+        return [200, { decision: decisionJSON(d, this.store.liberadas(a.carpeta)) }]
       }
       if (partes.length === 4 && partes[3] === 'revocar') {
         if (method !== 'POST') return no405

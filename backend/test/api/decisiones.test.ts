@@ -339,3 +339,26 @@ describe('Reglas escritas del juez (API)', () => {
     expect((await f.post('/api/decisiones/reglas', {})).status).toBe(405)
   })
 })
+
+describe('Volver a juzgar (API)', () => {
+  test('le vuelve a preguntar al juez con lo de hoy y guarda la nueva opinión con su razón', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    await proponer(f, gasto, 'Recordatorio: buscar la mesa plegable')
+    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'ejecutar', 15)).toBe(true)
+    const id = (await decisiones(f))[0]!.id as number
+    f.sb.responder('juez', '{"preguntar": true, "razon": "No es un pedido explícito."}')
+    const r = await f.post(`/api/decisiones/${id}/juzgar`)
+    expect(r.status).toBe(200)
+    expect(dict(r.obj.decision)).toMatchObject({ veredicto: 'preguntar', razon: 'No es un pedido explícito.', resultado: 'pendiente' })
+    // si ahora no puede opinar, la opinión anterior queda
+    f.sb.responder('juez', 'no sé')
+    expect((await f.post(`/api/decisiones/${id}/juzgar`)).status).toBe(502)
+    expect((await decisiones(f))[0]).toMatchObject({ veredicto: 'preguntar', razon: 'No es un pedido explícito.' })
+    expect((await f.post('/api/decisiones/999/juzgar')).status).toBe(404)
+    expect((await f.get(`/api/decisiones/${id}/juzgar`)).status).toBe(405)
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Google Calendar', leer: [], actuar: [crearCal] }] })).status).toBe(200)
+    await proponer(f, crearCal, 'Reunión', { summary: 'Reunión', attendees: ['a@x.com'] })
+    expect((await f.post(`/api/decisiones/${(await decisiones(f))[0]!.id as number}/juzgar`)).status).toBe(409)
+  })
+})
