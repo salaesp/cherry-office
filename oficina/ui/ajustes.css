@@ -332,7 +332,8 @@
 .dec-arriba > :empty:not(input) { display: none; }
 .dec-regla { width: 100%; box-sizing: border-box; resize: vertical; min-height: 76px; }
 .dec-regla-pie { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 10px; }
-.dec-regla-estado { color: var(--suave); font-size: calc(12px + var(--mas-letra)); }
+/* la regla guardada: el texto entero, con sus renglones (no se corta como el título de una fila común) */
+.fila.dec-regla-fila > .fila-txt > .fila-tit { white-space: pre-line; overflow: visible; display: block; -webkit-line-clamp: unset; font-weight: 400; line-height: 1.4; }
 /* Voz › Transcripción con OpenAI: qué clave usa y los botones, en una línea */
 .voz-clave-linea { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .voz-clave-linea .voz-acciones { margin: 0 0 0 auto; }

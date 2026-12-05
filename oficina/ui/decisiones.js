@@ -218,32 +218,56 @@ App.Decisiones = (function () {
       var reloj = 0;
       buscar.addEventListener('input', function () { clearTimeout(reloj); reloj = setTimeout(function () { estado.q = buscar.value.trim(); reiniciar(); }, 300); });
 
-      /* la regla escrita de la herramienta filtrada: el juez la lee antes que los casos y manda sobre ellos */
+      /* la regla escrita de la herramienta filtrada: el juez la lee antes que los casos y manda sobre ellos. Guardada se ve
+         como una fila más (con el libro), y se cambia o se borra desde su ⋯; sin regla, una fila para escribirla. */
       function pintarRegla() {
         App.vaciar(regla);
         if (!filtro) return;
         var f = filtro, guardado = '';
-        var txt = h('textarea.campo.dec-regla', { rows: 3, maxlength: 1000, 'aria-label': 'Tu regla para ' + f.nombre,
-          placeholder: 'Por ejemplo: «Directo si lo pido yo, o si viene solo de la cuenta Wallbit. Si no se sabe de qué cuenta es, preguntame.»' });
-        var estado2 = h('span.dec-regla-estado');
-        var guardar = h('button.btn.chico.primario', { type: 'button', disabled: true, onclick: function () {
-          guardar.disabled = true; estado2.textContent = 'Guardando…';
-          App.api.put('/api/decisiones/reglas', { herramienta: f.herramienta, texto: txt.value }).then(function (r) {
+        var caja = h('div');
+        var ayuda = 'El juez la lee antes que los casos y manda sobre ellos. Sabe si lo pediste vos o si vino de algo automático, y ve el origen y los datos (la cuenta, el monto).';
+        App.add(regla, App.seccion('Tu regla', [caja, h('div.ayuda', ayuda)]));
+        function mostrar() {
+          App.vaciar(caja);
+          if (!guardado) {
+            App.add(caja, App.caja([App.fila({ marca: 'libro', titulo: 'Escribile una regla', sub: 'En tus palabras: cuándo hacerlo sin preguntarte y cuándo no', alTocar: editar })]));
+            return;
+          }
+          App.add(caja, App.caja([App.fila({ marca: 'libro', tono: 'info', clase: 'dec-regla-fila', titulo: guardado, sub: 'Tu regla para ' + f.nombre,
+            mas: [{ texto: 'Cambiar', icono: 'lapiz', accion: editar }, { texto: 'Borrar la regla', icono: 'papelera', accion: borrar }] })]));
+        }
+        function guardar(texto, alFallar) {
+          return App.api.put('/api/decisiones/reglas', { herramienta: f.herramienta, texto: texto }).then(function (r) {
             if (filtro !== f) return;
-            guardado = r.regla ? r.regla.texto : ''; txt.value = guardado;
-            estado2.textContent = guardado ? 'Guardada: el juez la usa desde la próxima' : 'Sin regla';
+            guardado = r.regla ? r.regla.texto : '';
+            App.guardado(guardado ? 'Guardada: el juez la usa desde la próxima.' : 'Listo: borraste la regla.');
+            mostrar();
             refrescar();
-          }).catch(function (e) { estado2.textContent = ''; guardar.disabled = false; e2.textContent = e.message || String(e); });
-        } }, 'Guardar');
-        txt.addEventListener('input', function () { guardar.disabled = txt.value.trim() === guardado; estado2.textContent = ''; });
-        App.add(regla, App.seccion('Tu regla', [txt, h('div.dec-regla-pie', estado2, guardar),
-          h('div.ayuda', 'Escribila en tus palabras. El juez la lee antes que los casos y manda sobre ellos. Sabe si lo pediste vos o si vino de algo automático, y ve el origen y los datos (la cuenta, el monto). Vacía y Guardar la borra.')]));
+          }).catch(function (e) { if (alFallar) alFallar(); e2.textContent = e.message || String(e); });
+        }
+        function borrar() {
+          App.confirmar('¿Borrar tu regla para «' + f.nombre + '»?', 'El juez vuelve a guiarse solo por los casos que le enseñaste.', 'Borrar').then(function (si) { if (si) guardar(''); });
+        }
+        function editar() {
+          App.vaciar(caja);
+          var txt = h('textarea.campo.dec-regla', { rows: 4, maxlength: 1000, 'aria-label': 'Tu regla para ' + f.nombre,
+            placeholder: 'Por ejemplo: «Directo si lo pido yo, o si viene solo de la cuenta Wallbit. Si no se sabe de qué cuenta es, preguntame.»' });
+          txt.value = guardado;
+          var ok = h('button.btn.chico.primario', { type: 'button', disabled: true, onclick: function () {
+            ok.disabled = true;
+            guardar(txt.value, function () { ok.disabled = false; });
+          } }, 'Guardar');
+          var cancelar = h('button.btn.chico', { type: 'button', onclick: mostrar }, 'Cancelar');
+          txt.addEventListener('input', function () { ok.disabled = txt.value.trim() === '' || txt.value.trim() === guardado; });
+          App.add(caja, txt, h('div.dec-regla-pie', cancelar, ok));
+          txt.focus();
+        }
         App.api.get('/api/decisiones/reglas', { herramienta: f.herramienta }).then(function (r) {
           if (filtro !== f) return;
           var x = (r.reglas || [])[0];
           guardado = x ? x.texto : '';
-          if (!txt.value) txt.value = guardado;
-        }).catch(function () {});
+          mostrar();
+        }).catch(function (e) { e2.textContent = e.message || String(e); });
       }
       function pintarPastilla() {
         pintarRegla();
