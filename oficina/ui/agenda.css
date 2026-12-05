@@ -15,13 +15,9 @@
 .ag-caja { margin-bottom: 12px; }
 .ag-fila .proy-check { margin: 0 2px 0 0; }
 
-/* «A su hora»: la hora, una barra (verde: tu calendario; gris: una tarea de la oficina) y el texto */
-.fila.ag-hora { display: flex; align-items: center; gap: 10px; }
-.ag-h { width: 52px; flex: none; font-size: var(--letra-bajada); color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ag-barra { align-self: stretch; width: 3px; min-height: 28px; border-radius: 2px; flex: none; background: var(--ok); }
-.ag-rutina .ag-barra { background: var(--linea-fuerte); }
-.ag-rutina .fila-tit { color: var(--suave); font-size: var(--letra-bajada); }
-.ag-rutina .fila-sub { font-size: var(--letra-rotulo); }
+/* «A su hora» (la versión corta) y los bloques de la línea: la marca dice de dónde sale cada cosa; las tareas de la
+   oficina, más apagadas */
+.ag-rutina .fila-tit { color: var(--suave); }
 .ag-nada { padding: 12px 4px; color: var(--tenue); font-size: var(--letra-bajada); }
 .ag-pie { margin: 4px 4px 0; text-align: center; }
 
@@ -36,9 +32,8 @@
 .ag-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
 .ag-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .ag-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
-/* un evento de tu calendario: en verde suave */
-.ag-evento-blq { padding: 8px 12px; border-radius: var(--r-caja); background: color-mix(in srgb, var(--ok-suave) 60%, transparent); }
-.ag-evento-blq .fila-sub { color: var(--suave); }
+/* un evento de tu calendario en la línea: en verde suave */
+.ag-blq .fila.ag-evento { background: color-mix(in srgb, var(--ok-suave) 60%, transparent); }
 /* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» */
 .ag-fila-hora.tramo { min-height: 0; }
 .ag-fila-hora.tramo .ag-slot { padding: 4px 0; border-top: 0; }

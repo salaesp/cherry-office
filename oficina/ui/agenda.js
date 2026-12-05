@@ -113,13 +113,13 @@ App.Agenda = (function () {
   function vence(f, clave) { return f && f < clave ? 'venció ' + fechaCorta(f) : ''; }
   function filaPara(it, clave) {
     if (it.tipo === 'tuya') {
-      return App.fila({ marca: 'menu', titulo: it.t.titulo, sub: ['Tus tareas', vence(it.f, clave)].filter(Boolean).join(' · '),
+      return App.fila({ marca: 'tareas', tono: 'info', titulo: it.t.titulo, sub: ['Google Tasks', vence(it.f, clave)].filter(Boolean).join(' · '),
         title: it.t.titulo + ' · se marca en Google Tasks', clase: 'ag-fila' });
     }
     if (it.tipo === 'asunto') return filaAsunto(it.t, vence(it.f, clave));
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
-    return App.fila({ marca: 'bandera', titulo: x.texto, clase: 'ag-fila',
+    return App.fila({ marca: 'bandera', tono: 'aviso', titulo: x.texto, clase: 'ag-fila',
       sub: ['Hito de «' + p.titulo + '»', vence(it.f, clave)].filter(Boolean).join(' · '),
       principal: circulo(x.texto, marcar),
       alTocar: function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(p.slug)); } });
@@ -134,21 +134,23 @@ App.Agenda = (function () {
       principal: circulo(t.titulo, cerrar),
       alTocar: function () { if (App.MemoriaAgente) App.MemoriaAgente.verAsunto(a, t, recargar); } });
   }
+  /* la marca dice de dónde sale cada cosa: el calendario (verde), Google Tasks (azul), un proyecto (bandera) o la cara
+     del agente (sus asuntos y sus tareas) */
+  function textoEvento(e) {
+    return [e.hora ? App.hora(e.hora) + (e.hasta ? ' a ' + App.hora(e.hasta) : '') : 'Todo el día', e.lugar || ''].filter(Boolean).join(' · ');
+  }
+  function filaEvento(e) {
+    return App.fila({ marca: 'calendario', tono: 'ok', titulo: e.titulo, sub: textoEvento(e), title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : ''), clase: 'ag-fila ag-evento' });
+  }
   function filaHora(it) {
     if (it.tipo === 'asunto') return filaAsunto(it.t, '', true);
-    if (it.tipo === 'evento') {
-      var e = it.e;
-      var sub = [e.hasta ? 'hasta ' + App.hora(e.hasta) : '', e.lugar || ''].filter(Boolean).join(' · ') || 'Calendario';
-      return h('div.fila.ag-hora.ag-evento', { title: e.titulo + (e.lugar ? ' · ' + e.lugar : '') },
-        h('span.ag-h', e.hora ? App.hora(e.hora) : 'todo el día'), h('span.ag-barra'),
-        h('div.fila-txt', h('div.fila-tit', e.titulo), h('div.fila-sub', sub)));
-    }
+    if (it.tipo === 'evento') return filaEvento(it.e);
     var t = it.t, ag = App.agente(t.agente);
-    return h('div.fila.ag-hora.ag-rutina.tocable', { role: 'button', tabindex: '0', title: t.nombre + ' · ' + (App.Tareas ? App.Tareas.cadencia(t) : ''),
-      onclick: function () { App.Agente.verTarea(t.id); } },
-      h('span.ag-h', verHora(it.min)), h('span.ag-barra'),
-      h('div.fila-txt', h('div.fila-tit', t.nombre), h('div.fila-sub', 'Tarea de ' + (ag ? ag.nombre : App.humano.quien(t.agente)))));
+    return App.fila({ marca: ag || 'reloj', titulo: t.nombre, sub: verHora(it.min) + ' · tarea de ' + (ag ? ag.nombre : App.humano.quien(t.agente)),
+      title: t.nombre + ' · ' + (App.Tareas ? App.Tareas.cadencia(t) : ''), clase: 'ag-fila ag-rutina', flecha: false,
+      alTocar: function () { App.Agente.verTarea(t.id); } });
   }
+
 
   /* ---------------- la línea del día, hora por hora ----------------
      Las horas con algo (y la de ahora) van una por una; las vacías seguidas se juntan en un renglón «libre» que se toca
@@ -194,12 +196,7 @@ App.Agenda = (function () {
   var CLAVE = { hecha: 'listo', error: 'fallo', permiso: 'te_espera', corriendo: 'trabajando', pasada: 'No corrió' };
   function bloque(it) {
     if (it.tipo === 'asunto') return App.caja([filaAsunto(it.t, '', true)], 'ag-blq');
-    if (it.tipo === 'evento') {
-      var e = it.e;
-      return h('div.ag-evento-blq', { title: e.titulo + (e.lugar ? ' · ' + e.lugar : '') },
-        h('div.fila-tit', e.titulo),
-        h('div.fila-sub', [App.hora(e.hora) + (e.hasta ? ' a ' + App.hora(e.hasta) : ''), e.lugar || ''].filter(Boolean).join(' · ')));
-    }
+    if (it.tipo === 'evento') return App.caja([filaEvento(it.e)], 'ag-blq');
     var t = it.t, ag = App.agente(t.agente);
     var abrir = function (ev) {
       if (it.estado === 'corriendo' && App.Agente.verCorriendo) { App.Agente.verCorriendo(t.id); return; }
