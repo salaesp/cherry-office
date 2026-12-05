@@ -13,7 +13,7 @@
 .trab-nuevo svg { width: 14px; height: 14px; }
 
 /* los cuatro cuadros: «Para lograr» y «Corren solos», de a dos; en lo ancho, los dos grupos lado a lado */
-.trab-inicio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 8px; }
+.trab-inicio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 20px; }
 @container (min-width: 620px) { .trab-inicio { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } }
 .trab-grupo-rot { margin: 0 4px 8px; font-size: var(--letra-rotulo); color: var(--tenue); }
 .trab-cuadros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
@@ -26,8 +26,10 @@
 .trab-cuadro-n { font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .trab-cuadro-sub { max-width: 100%; font-size: var(--letra-bajada); color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trab-cuadro.alerta .trab-cuadro-sub { color: var(--aviso); font-weight: 500; }
+/* el cuadro elegido: su lista es la que se ve abajo */
+.trab-cuadro.elegido { box-shadow: 0 0 0 2px var(--texto); }
+.trab-cuadro.elegido .trab-cuadro-cab { color: var(--texto); }
 
-.trab-nada { margin: 16px 4px 0; }
 .trab-lema { margin: 0 4px 12px; }
 .trab-hechas { align-self: flex-start; margin: 4px 0 0; }
 .trab-ayuda { margin: 12px 4px 0; }

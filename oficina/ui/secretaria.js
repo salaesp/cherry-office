@@ -70,7 +70,7 @@
         A.lista('Va a revisar', [
           item('whatsapp', wa, 'WhatsApp', wa ? (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'Los chats que elijas') : 'Cuando lo conectes en Ajustes › Conectores › WhatsApp'),
           item('gmail', gm && gm.disponible && !oc, 'Gmail', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : gm && gm.disponible ? 'Los mails importantes' : 'Si lo conectás en claude.ai'),
-          item('calendario', cal && cal.disponible && !oc, 'Calendario', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda, y puede proponerte eventos' : 'Si lo conectás en claude.ai')],
+          item('calendario', cal && cal.disponible && !oc, 'Calendario y Google Tasks', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda y tus tareas; puede proponerte eventos' : 'Si lo conectás en claude.ai')],
           'Alguien en la secretaría, al lado de tu despacho, que está al tanto de lo que te llega y te deja un reporte en la bandeja, con sugerencias que vos aprobás: por ejemplo, si tu mamá te avisa que tiene turno con el médico, te propone agendarlo.'),
         h('div.aj-grupo', App.grupoForm([['Nombre', nombre]], 'Tiene su escritorio al lado de tu despacho. Solo lee: nunca manda mensajes ni hace nada sin que lo apruebes.'),
           App.acciones([], btn), err),
@@ -82,7 +82,7 @@
        abre el historial); las fuentes como filas que se abren de a una; el reporte en una caja; la memoria al final. */
     var abierta = 'whatsapp', chipsTodos = false, chatsGuardados = null;
     var CADAS = [[15, 'minutos', '15 min'], [30, 'minutos', '30 min'], [1, 'horas', '1 h'], [4, 'horas', '4 h'], [12, 'horas', '12 h']];
-    var NOMBRES_FUENTE = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario' };
+    var NOMBRES_FUENTE = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario y Google Tasks' };
     function textoCada(c) { return c.unidad === 'minutos' ? c.valor + ' min' : c.valor + ' h'; }
     /* cada cuánto: control partido con los valores de siempre (y el guardado, si es otro) */
     function selectorCada(cada, alCambiar) {
@@ -343,7 +343,7 @@
       var on = App.interruptor(!!fc, function (si) { guardarFuente(si ? {} : null, si ? 'Revisa también ' + f.nombre + '.' : 'Ya no revisa ' + f.nombre + '.'); }, 'Revisar ' + f.nombre, !fc && !f.disponible);
       var sub = !f.disponible ? 'Conectalo en claude.ai y actualizá la lista en Ajustes › Conectores'
         : !fc ? 'No lo revisa'
-        : 'cada ' + textoCada(cada) + ' · ' + textoAviso(fc) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · agenda de hoy y 48 h' : '');
+        : 'cada ' + textoCada(cada) + ' · ' + textoAviso(fc) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · tu agenda de 7 días y tus tareas' : '');
       var problema = fc && f.problema ? f.problema : null;
       var abre = !!fc && f.disponible;
       var fila = App.fila({ marca: ICONO_FUENTE[f.id] || 'enchufe', tono: f.disponible ? TONO_FUENTE[f.id] : null, titulo: f.nombre, sub: problema || sub,

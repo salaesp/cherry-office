@@ -15,6 +15,7 @@
 // - Solo corre en la oficina activa, como el programador.
 import { accionJSON, accionesDe, type AccionPropuesta } from './acciones.js'
 import { contratar, nuevoAgenteDesde } from './agentes.js'
+import { Conectores, catalogoDe } from './conectores.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -288,7 +289,7 @@ const fechaLarga = (t: number, f: FormatoHora | undefined) => fechaConHora(new D
 
 /** Una fuente que lee el agente con un conector de claude.ai. No guarda datos: su material es una instrucción, y su
  *  cursor, el momento de la última revisión confirmada. No se puede saber si hay novedades sin correr claude. */
-function fuenteConector(p: { id: string; nombre: string; patron: RegExp; instruccion: (c: ContextoFuente, desde: number, ahora: number) => string }): Fuente {
+function fuenteConector(p: { id: string; nombre: string; conector?: string; patron: RegExp; instruccion: (c: ContextoFuente, desde: number, ahora: number) => string }): Fuente {
   return {
     id: p.id,
     nombre: p.nombre,
@@ -302,9 +303,11 @@ function fuenteConector(p: { id: string; nombre: string; patron: RegExp; instruc
     },
     problema(c) {
       const nombreSec = c.act.oficina.agentes.find((a) => a.id === (c.act.oficina.secretaria as { agente?: string } | undefined)?.agente)?.nombre ?? 'quien atiende la secretaría'
-      if (!c.s.catalogo?.()) return `Todavía no se detectaron tus conectores de claude.ai: actualizalos en Ajustes › Conectores.`
-      if (!servidorDe(c.s, p.patron)) return `${p.nombre} no está conectado en tu cuenta de claude.ai.`
-      if (leerDelAgente(c, p.patron).length === 0) return `${nombreSec} no tiene ${p.nombre} asignado: asignáselo en su ficha (Permisos) o en Ajustes › Conectores.`
+      if (!c.s.catalogo?.()) return catalogoDe(c.s)?.detectando
+        ? 'Buscando tus conectores de claude.ai; la revisión arranca apenas aparezcan.'
+        : `Todavía no se detectaron tus conectores de claude.ai: actualizalos en Ajustes › Conectores.`
+      if (!servidorDe(c.s, p.patron)) return `${p.conector ?? p.nombre} no está conectado en tu cuenta de claude.ai.`
+      if (leerDelAgente(c, p.patron).length === 0) return `${nombreSec} no tiene ${p.conector ?? p.nombre} asignado: asignáselo en su ficha (Permisos) o en Ajustes › Conectores.`
       return undefined
     },
   }
@@ -327,7 +330,9 @@ export const diasAgenda = 7
 
 export const fuenteCalendario = fuenteConector({
   id: 'calendario',
-  nombre: 'Calendario',
+  // con el calendario también revisa tus tareas de Google Tasks (conectoresDeFuente): el nombre lo dice
+  nombre: 'Calendario y Google Tasks',
+  conector: 'El calendario',
   patron: /calendar|calendario/i,
   instruccion: (c, desde, ahora) => [
     `Mirá con tus herramientas del calendario los eventos de ${c.duenio} de hoy y de los próximos ${diasAgenda - 1} días (ahora es ${fechaLarga(ahora, c.s.config.formatoHora)}).`,
@@ -726,6 +731,16 @@ export class ServicioSecretaria {
 
   detener() { clearInterval(this.reloj); this.reloj = undefined }
 
+  /** La lista de conectores de claude.ai vive en memoria: después de reiniciar la app no está hasta que alguien abre
+   *  Ajustes › Conectores. Con una fuente de conector prendida (Gmail, el calendario), se busca sola una vez (en segundo
+   *  plano: un `claude` barato) y las fuentes arrancan en la vuelta siguiente. */
+  private detectarConectores(cfg: SecretariaCfg) {
+    const cat = catalogoDe(this.s)
+    if (!cat || cat.servidores() !== undefined || !cfg.fuentes.some((fc) => this.fuente(fc.id)?.tipo === 'conector')) return
+    if (!cat.pedirDeteccionInicial()) return
+    void Conectores.detectar(this.s, cat).catch((e) => this.s.log.error(`secretaria: no pude detectar los conectores: ${e instanceof Error ? e.message : e}`)).finally(() => cat.terminarDeteccion())
+  }
+
   /** Una vuelta: si a alguna fuente le toca y tiene algo, lanza una revisión. Devuelve la revisión lanzada, si hubo. */
   async revisar(ahora = new Date()): Promise<Revision | undefined> {
     if (this.revisando) return undefined
@@ -735,6 +750,7 @@ export class ServicioSecretaria {
       if (!act) return undefined
       const cfg = this.cfg(act.oficina)
       if (!cfg?.activa || !enFranja(cfg.franja, ahora)) return undefined
+      this.detectarConectores(cfg)
       if (this.store.corriendo(act.carpeta) || this.store.reporteCorriendo(act.carpeta)) return undefined
       // mientras la pasada diaria ordena la memoria, las revisiones esperan (corren de a una: no se pisan los temas)
       if ((this.s.huecos.secretariaOrden as { corriendo(carpeta: string): boolean } | undefined)?.corriendo(act.carpeta)) return undefined
@@ -1052,7 +1068,7 @@ export class ServicioSecretaria {
     const fh = this.s.config.formatoHora
     const fecha = fechaConHora(ahora, fh, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     const hora = (t: number) => { const d = new Date(t * 1000); return `${d.toLocaleDateString('es-AR', { weekday: 'short' })} ${formatearHora(d, fh)}` }
-    const nombres: Record<string, string> = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario' }
+    const nombres: Record<string, string> = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario y Google Tasks' }
     const partes = [
       '# Reporte de la secretaría',
       `En esta conversación armás el reporte para ${persona}. Hoy es ${fecha}: es la hora del reporte. El mensaje trae tus notas de las revisiones, las propuestas del tramo y tu memoria.`,
