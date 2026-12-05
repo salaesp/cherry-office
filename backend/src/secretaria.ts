@@ -15,6 +15,7 @@
 // - Solo corre en la oficina activa, como el programador.
 import { accionJSON, accionesDe, type AccionPropuesta } from './acciones.js'
 import { contratar, nuevoAgenteDesde } from './agentes.js'
+import { Conectores, catalogoDe } from './conectores.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
@@ -302,7 +303,9 @@ function fuenteConector(p: { id: string; nombre: string; patron: RegExp; instruc
     },
     problema(c) {
       const nombreSec = c.act.oficina.agentes.find((a) => a.id === (c.act.oficina.secretaria as { agente?: string } | undefined)?.agente)?.nombre ?? 'quien atiende la secretaría'
-      if (!c.s.catalogo?.()) return `Todavía no se detectaron tus conectores de claude.ai: actualizalos en Ajustes › Conectores.`
+      if (!c.s.catalogo?.()) return catalogoDe(c.s)?.detectando
+        ? 'Buscando tus conectores de claude.ai; la revisión arranca apenas aparezcan.'
+        : `Todavía no se detectaron tus conectores de claude.ai: actualizalos en Ajustes › Conectores.`
       if (!servidorDe(c.s, p.patron)) return `${p.nombre} no está conectado en tu cuenta de claude.ai.`
       if (leerDelAgente(c, p.patron).length === 0) return `${nombreSec} no tiene ${p.nombre} asignado: asignáselo en su ficha (Permisos) o en Ajustes › Conectores.`
       return undefined
@@ -726,6 +729,16 @@ export class ServicioSecretaria {
 
   detener() { clearInterval(this.reloj); this.reloj = undefined }
 
+  /** La lista de conectores de claude.ai vive en memoria: después de reiniciar la app no está hasta que alguien abre
+   *  Ajustes › Conectores. Con una fuente de conector prendida (Gmail, el calendario), se busca sola una vez (en segundo
+   *  plano: un `claude` barato) y las fuentes arrancan en la vuelta siguiente. */
+  private detectarConectores(cfg: SecretariaCfg) {
+    const cat = catalogoDe(this.s)
+    if (!cat || cat.servidores() !== undefined || !cfg.fuentes.some((fc) => this.fuente(fc.id)?.tipo === 'conector')) return
+    if (!cat.pedirDeteccionInicial()) return
+    void Conectores.detectar(this.s, cat).catch((e) => this.s.log.error(`secretaria: no pude detectar los conectores: ${e instanceof Error ? e.message : e}`)).finally(() => cat.terminarDeteccion())
+  }
+
   /** Una vuelta: si a alguna fuente le toca y tiene algo, lanza una revisión. Devuelve la revisión lanzada, si hubo. */
   async revisar(ahora = new Date()): Promise<Revision | undefined> {
     if (this.revisando) return undefined
@@ -735,6 +748,7 @@ export class ServicioSecretaria {
       if (!act) return undefined
       const cfg = this.cfg(act.oficina)
       if (!cfg?.activa || !enFranja(cfg.franja, ahora)) return undefined
+      this.detectarConectores(cfg)
       if (this.store.corriendo(act.carpeta) || this.store.reporteCorriendo(act.carpeta)) return undefined
       // mientras la pasada diaria ordena la memoria, las revisiones esperan (corren de a una: no se pisan los temas)
       if ((this.s.huecos.secretariaOrden as { corriendo(carpeta: string): boolean } | undefined)?.corriendo(act.carpeta)) return undefined
