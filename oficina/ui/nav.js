@@ -388,13 +388,12 @@ App.Nav = (function () {
         else vacio();
       } else if (r.sec === 'trabajo') {
         ponerSeccion('trabajo', r.a === 'flujos' || r.a === 'corridas' ? 'flujos' : null);
-        if (r.a === 'proyectos') {
-          /* #/trabajo/proyectos es la lista entera («Ver todos»); #/trabajo/proyectos/<slug>, un proyecto */
-          if (r.b) { if (!(m === 'proyecto' && App.Proyectos.abierto() === r.b) || traer === true) App.Proyectos.ver(r.b); }
-          else if (m !== 'proyectos' || traer === true) App.Proyectos.abrir();
-        } else if (!r.a || (!r.b && (r.a === 'tareas' || r.a === 'flujos' || r.a === 'asuntos'))) {
-          /* el inicio (los cuatro cuadros) o la lista entera de tareas, flujos o asuntos */
-          var vt = r.a || 'inicio';
+        if (r.a === 'proyectos' && r.b) {
+          /* #/trabajo/proyectos/<slug>: un proyecto (la lista, #/trabajo/proyectos, va bajo los cuadros de Trabajo) */
+          if (!(m === 'proyecto' && App.Proyectos.abierto() === r.b) || traer === true) App.Proyectos.ver(r.b);
+        } else if (!r.a || (!r.b && (r.a === 'proyectos' || r.a === 'tareas' || r.a === 'flujos' || r.a === 'asuntos'))) {
+          /* los cuatro cuadros, con «Necesitan algo» o la lista del cuadro elegido debajo */
+          var vt = r.a || App.Trabajo.vista();
           if (m !== 'trabajo' || App.Trabajo.vista() !== vt || traer === true) App.Trabajo.abrir(vt);
         } else if (r.a === 'tareas') {
           /* una tarea: su ficha, su formulario o una nueva */
