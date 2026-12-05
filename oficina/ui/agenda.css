@@ -36,8 +36,8 @@
 .ag-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
 .ag-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .ag-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
-/* un evento de tu calendario: en verde, como la barra de la lista */
-.ag-evento-blq { padding: 7px 12px 8px; border-radius: var(--r-caja); border-left: 3px solid var(--ok); background: color-mix(in srgb, var(--ok-suave) 60%, transparent); }
+/* un evento de tu calendario: en verde suave */
+.ag-evento-blq { padding: 8px 12px; border-radius: var(--r-caja); background: color-mix(in srgb, var(--ok-suave) 60%, transparent); }
 .ag-evento-blq .fila-sub { color: var(--suave); }
 /* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» */
 .ag-fila-hora.tramo { min-height: 0; }
