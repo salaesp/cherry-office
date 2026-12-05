@@ -24,7 +24,8 @@ export const LimitesAgenda = { maxDias: 14, maxEventos: 200, maxTareas: 100, max
 const L = LimitesAgenda
 
 export type EventoAgenda = { dia: string; hora?: string; hasta?: string; titulo: string; lugar?: string }
-export type TareaPersona = { titulo: string; dia?: string }
+/** `id`: el de Google Tasks (para abrirla allá); `hora`: la que tiene programada, si tiene */
+export type TareaPersona = { titulo: string; dia?: string; hora?: string; id?: string }
 export type Agenda = { actualizado: number; eventos: EventoAgenda[]; tareas: TareaPersona[]; tareasActualizado?: number }
 
 const reDia = /^\d{4}-\d{2}-\d{2}$/
@@ -110,11 +111,13 @@ function evento(e: unknown, i: number, desde: string, hasta: string): EventoAgen
 
 function tarea(t: unknown, i: number): TareaPersona {
   const n = `La tarea ${i + 1}`
-  if (!esObjeto(t)) throw new ErrorAgenda(`${n} tiene que ser un objeto {titulo, dia?}.`)
-  const titulo = unaLinea(t.titulo), dia = unaLinea(t.dia)
+  if (!esObjeto(t)) throw new ErrorAgenda(`${n} tiene que ser un objeto {titulo, dia?, hora?, id?}.`)
+  const titulo = unaLinea(t.titulo), dia = unaLinea(t.dia), hora = unaLinea(t.hora).slice(0, 5), id = unaLinea(t.id)
   if (titulo === '') throw new ErrorAgenda(`${n} no tiene título.`)
   if (dia !== '' && !diaValido(dia)) throw new ErrorAgenda(`${n}: «dia» (cuándo vence) va como AAAA-MM-DD.`)
-  return { titulo: largo(titulo) > L.maxTitulo ? prefijo(titulo, L.maxTitulo) : titulo, ...(dia !== '' ? { dia } : {}) }
+  if (hora !== '' && !reHora.test(hora)) throw new ErrorAgenda(`${n}: «hora» va como HH:MM (24 h).`)
+  if (id !== '' && !/^[\w-]{1,100}$/.test(id)) throw new ErrorAgenda(`${n}: «id» es el identificador de la tarea en Google Tasks, tal cual.`)
+  return { titulo: largo(titulo) > L.maxTitulo ? prefijo(titulo, L.maxTitulo) : titulo, ...(dia !== '' ? { dia } : {}), ...(dia !== '' && hora !== '' ? { hora } : {}), ...(id !== '' ? { id } : {}) }
 }
 
 // MARK: - herramienta MCP
@@ -140,7 +143,7 @@ export class HerramientasAgenda implements MCPHerramientas {
         tareas: {
           type: 'array',
           description: 'Solo si leíste sus tareas: todas las pendientes (reemplaza las guardadas). Sin leerlas, no lo pongas.',
-          items: { type: 'object', properties: { titulo: str('la tarea'), dia: str('AAAA-MM-DD en que vence, si tiene') }, required: ['titulo'] },
+          items: { type: 'object', properties: { titulo: str('la tarea'), dia: str('AAAA-MM-DD para cuándo está (scheduledDate), si tiene'), hora: str('HH:MM, si tiene hora (scheduledTime)'), id: str('el id de la tarea en Google Tasks, tal cual') }, required: ['titulo'] },
         },
       },
       required: ['desde', 'hasta', 'eventos'],

@@ -50,11 +50,11 @@ describe('agenda_guardar', () => {
       { dia: dia(1), hora: '13:00', hasta: '14:30', titulo: 'Almuerzo con Marina', lugar: 'Palermo' },
       { dia: dia(0), titulo: 'Cumple de Sofi' },
       { dia: dia(0), hora: '22:30', titulo: '  Cine   con Juli ' },
-    ], tareas: [{ titulo: 'Comprar pilas' }, { titulo: 'Renovar la VTV', dia: dia(4) }] })).toBe('Agenda guardada: 3 eventos y 2 tareas.')
+    ], tareas: [{ titulo: 'Comprar pilas' }, { titulo: 'Renovar la VTV', dia: dia(4), hora: '07:45:00', id: 'aryT_nBH-1' }, { titulo: 'Sin día', hora: '10:00' }] })).toBe('Agenda guardada: 3 eventos y 3 tareas.')
     let r = (await llamar(b, 'GET', '/api/agenda')).obj
     expect(r.eventos.map((e: any) => e.titulo)).toEqual(['Cumple de Sofi', 'Cine con Juli', 'Almuerzo con Marina'])
     expect(r.eventos[2]).toEqual({ dia: dia(1), hora: '13:00', hasta: '14:30', titulo: 'Almuerzo con Marina', lugar: 'Palermo' })
-    expect(r.tareas).toEqual([{ titulo: 'Comprar pilas' }, { titulo: 'Renovar la VTV', dia: dia(4) }])
+    expect(r.tareas).toEqual([{ titulo: 'Comprar pilas' }, { titulo: 'Renovar la VTV', dia: dia(4), hora: '07:45', id: 'aryT_nBH-1' }, { titulo: 'Sin día' }])
     expect(r.actualizado).toBeGreaterThan(0)
     expect(r.secretaria).toEqual({ id: 'sofia', nombre: expect.any(String) })
     expect(r.calendario).toBe(false)   // revisa WhatsApp, no el calendario
@@ -63,7 +63,7 @@ describe('agenda_guardar', () => {
     expect(await ok({ desde: dia(0), hasta: dia(0), eventos: [{ dia: dia(0), hora: '09:00', titulo: 'Dentista' }] })).toBe('Agenda guardada: 1 evento.')
     r = (await llamar(b, 'GET', '/api/agenda')).obj
     expect(r.eventos.map((e: any) => e.titulo)).toEqual(['Dentista', 'Almuerzo con Marina'])
-    expect(r.tareas).toHaveLength(2)
+    expect(r.tareas).toHaveLength(3)
 
     // errores que la secretaría puede corregir
     expect(await mal({ desde: 'mañana', hasta: dia(0), eventos: [] })).toContain('AAAA-MM-DD')
@@ -71,6 +71,7 @@ describe('agenda_guardar', () => {
     expect(await mal({ desde: dia(0), hasta: dia(0), eventos: [{ dia: dia(3), titulo: 'x' }] })).toContain('fuera de los días')
     expect(await mal({ desde: dia(0), hasta: dia(0), eventos: [{ dia: dia(0), hora: '25:00', titulo: 'x' }] })).toContain('HH:MM')
     expect(await mal({ desde: dia(0), hasta: dia(0) })).toContain('eventos')
+    expect(await mal({ desde: dia(0), hasta: dia(0), eventos: [], tareas: [{ titulo: 'x', dia: dia(0), hora: '9' }] })).toContain('HH:MM')
     // lo de días pasados no se guarda ni se muestra
     await ok({ desde: dia(-2), hasta: dia(0), eventos: [{ dia: dia(-1), titulo: 'Ayer' }, { dia: dia(0), titulo: 'Hoy' }] })
     expect((await llamar(b, 'GET', '/api/agenda')).obj.eventos.map((e: any) => e.titulo)).toEqual(['Hoy', 'Almuerzo con Marina'])

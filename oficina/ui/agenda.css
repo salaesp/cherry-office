@@ -51,3 +51,8 @@ button.ag-libre:hover .ag-libre-mas-txt, button.ag-libre:focus-visible .ag-libre
   .ag-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
   .ag-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
 }
+/* las horas que sigue ocupando un evento que empezó antes: una franja verde con su nombre y hasta cuándo */
+.ag-sigue { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 12px; border-radius: var(--r-caja); background: color-mix(in srgb, var(--ok-suave) 60%, transparent);
+  color: var(--suave); font-size: var(--letra-bajada); }
+.ag-sigue svg { width: 14px; height: 14px; flex: none; color: var(--ok); }
+.ag-sigue span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

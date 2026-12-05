@@ -74,6 +74,7 @@ App.Agenda = (function () {
     var clave = ymd(fecha), hoy = clave === ymd(new Date()), out = [];
     var toca = function (f) { return f === clave || (hoy && f < clave); };
     (datos.agenda.tareas || []).forEach(function (t) {
+      if (t.dia === clave && t.hora) return;   // con hora: va a su hora en la línea
       if (t.dia ? toca(t.dia) : hoy) out.push({ tipo: 'tuya', t: t, f: t.dia || '' });
     });
     (datos.asuntos || []).forEach(function (t) {
@@ -93,7 +94,9 @@ App.Agenda = (function () {
     });
     var as = (datos.asuntos || []).filter(function (t) { return (t.fecha || '').slice(0, 10) === clave && minutos((t.fecha || '').slice(11, 16)) !== null; })
       .map(function (t) { return { tipo: 'asunto', t: t, min: minutos(t.fecha.slice(11, 16)) }; });
-    return evs.concat(as, rutinasDelDia(fecha)).sort(function (a, b) { return a.min - b.min || (a.tipo === 'evento' ? -1 : 1); });
+    var tuyas = (datos.agenda.tareas || []).filter(function (t) { return t.dia === clave && minutos(t.hora) !== null; })
+      .map(function (t) { return { tipo: 'tuya', t: t, min: minutos(t.hora) }; });
+    return evs.concat(as, tuyas, rutinasDelDia(fecha)).sort(function (a, b) { return a.min - b.min || (a.tipo === 'evento' ? -1 : 1); });
   }
   function hayAlgo(fecha) {
     var clave = ymd(fecha);
@@ -112,10 +115,7 @@ App.Agenda = (function () {
   }
   function vence(f, clave) { return f && f < clave ? 'venció ' + fechaCorta(f) : ''; }
   function filaPara(it, clave) {
-    if (it.tipo === 'tuya') {
-      return App.fila({ marca: 'tareas', tono: 'info', titulo: it.t.titulo, sub: ['Google Tasks', vence(it.f, clave)].filter(Boolean).join(' · '),
-        title: it.t.titulo + ' · se marca en Google Tasks', clase: 'ag-fila' });
-    }
+    if (it.tipo === 'tuya') return filaTuya(it.t, vence(it.f, clave));
     if (it.tipo === 'asunto') return filaAsunto(it.t, vence(it.f, clave));
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
@@ -142,7 +142,15 @@ App.Agenda = (function () {
   function filaEvento(e) {
     return App.fila({ marca: 'calendario', tono: 'ok', titulo: e.titulo, sub: textoEvento(e), title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : ''), clase: 'ag-fila ag-evento' });
   }
+  /* una tarea tuya de Google Tasks: tocarla la abre allá (con su id) */
+  function filaTuya(t, extra, conHora) {
+    return App.fila({ marca: 'tareas', tono: 'info', titulo: t.titulo, clase: 'ag-fila',
+      sub: [conHora && t.hora ? App.hora(t.hora) : '', 'Google Tasks', extra || ''].filter(Boolean).join(' · '),
+      title: t.titulo + (t.id ? ' · abrir en Google Tasks' : ''),
+      alTocar: t.id ? function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } : null });
+  }
   function filaHora(it) {
+    if (it.tipo === 'tuya') return filaTuya(it.t, '', true);
     if (it.tipo === 'asunto') return filaAsunto(it.t, '', true);
     if (it.tipo === 'evento') return filaEvento(it.e);
     var t = it.t, ag = App.agente(t.agente);
@@ -161,6 +169,13 @@ App.Agenda = (function () {
     var hoy = ymd(fecha) === ymd(new Date()), ahora = new Date(), ahoraMin = ahora.getHours() * 60 + ahora.getMinutes(), horaAhora = ahora.getHours();
     var desde = 8, hasta = -1;
     items.forEach(function (it) { var hr = Math.floor(it.min / 60); if (hr < desde) desde = hr; if (hr > hasta) hasta = hr; });
+    /* un evento que dura más ocupa también las horas que siguen hasta que termina: ahí va «sigue» y no cuentan como libres */
+    var sigue = {};
+    items.forEach(function (it) {
+      if (it.tipo !== 'evento' || !it.e.hasta) return;
+      var fin = minutos(it.e.hasta); if (fin === null || fin <= it.min) fin = 24 * 60;
+      for (var x = Math.floor(it.min / 60) + 1; x * 60 < fin && x < 24; x++) { (sigue[x] = sigue[x] || []).push(it.e); if (x > hasta) hasta = x; }
+    });
     if (hoy) { if (horaAhora < desde) desde = horaAhora; if (horaAhora > hasta) hasta = horaAhora; }
     var linea = h('div.ag-linea' + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : '')), libreDesde = null;
     function cerrarLibre(fin) {
@@ -171,15 +186,17 @@ App.Agenda = (function () {
     for (var hr = desde; hr <= hasta; hr++) {
       var deLaHora = items.filter(function (it) { return Math.floor(it.min / 60) === hr; });
       var esAhora = hoy && hr === horaAhora;
-      if (!deLaHora.length && !esAhora) { if (libreDesde === null) libreDesde = hr; continue; }
+      var siguen = sigue[hr] || [];
+      if (!deLaHora.length && !esAhora && !siguen.length) { if (libreDesde === null) libreDesde = hr; continue; }
       cerrarLibre(hr);
       var slot = h('div.ag-slot');
+      siguen.forEach(function (e) { slot.appendChild(h('div.ag-sigue', { title: e.titulo + ' · ' + textoEvento(e) }, App.icono('calendario'), h('span', e.titulo + ' · hasta ' + App.hora(e.hasta)))); });
       var antes = esAhora ? deLaHora.filter(function (it) { return it.min <= ahoraMin; }) : deLaHora;
       var despues = esAhora ? deLaHora.filter(function (it) { return it.min > ahoraMin; }) : [];
       antes.forEach(function (it) { slot.appendChild(bloque(it)); });
       if (esAhora) slot.appendChild(h('div.ag-ahora', { 'aria-label': 'Ahora' }, h('span', 'ahora · ' + verHora(ahoraMin))));
       despues.forEach(function (it) { slot.appendChild(bloque(it)); });
-      linea.appendChild(h('div.ag-fila-hora' + (esAhora && !deLaHora.length ? '.libre' : ''), h('div.ag-hora-n', etiquetaHora(hr)), slot));
+      linea.appendChild(h('div.ag-fila-hora' + (esAhora && !deLaHora.length && !siguen.length ? '.libre' : ''), h('div.ag-hora-n', etiquetaHora(hr)), slot));
     }
     if (hasta < 23) { libreDesde = Math.max(desde, hasta + 1); cerrarLibre(24); }
     return linea;
@@ -195,6 +212,7 @@ App.Agenda = (function () {
   }
   var CLAVE = { hecha: 'listo', error: 'fallo', permiso: 'te_espera', corriendo: 'trabajando', pasada: 'No corrió' };
   function bloque(it) {
+    if (it.tipo === 'tuya') return App.caja([filaTuya(it.t, '', true)], 'ag-blq');
     if (it.tipo === 'asunto') return App.caja([filaAsunto(it.t, '', true)], 'ag-blq');
     if (it.tipo === 'evento') return App.caja([filaEvento(it.e)], 'ag-blq');
     var t = it.t, ag = App.agente(t.agente);

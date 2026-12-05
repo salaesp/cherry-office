@@ -331,7 +331,7 @@ export const fuenteCalendario = fuenteConector({
   patron: /calendar|calendario/i,
   instruccion: (c, desde, ahora) => [
     `Mirá con tus herramientas del calendario los eventos de ${c.duenio} de hoy y de los próximos ${diasAgenda - 1} días (ahora es ${fechaLarga(ahora, c.s.config.formatoHora)}).`,
-    `- Guardalos todos con agenda_guardar (desde hoy, ${diaLocal(new Date(ahora * 1000))}, hasta ${diaLocal(new Date((ahora + (diasAgenda - 1) * 86400) * 1000))}): es lo que ${c.duenio} ve en su agenda de la app. Si tenés herramientas de tareas (Google Tasks), leé también sus tareas pendientes y mandalas en «tareas».`,
+    `- Guardalos todos con agenda_guardar (desde hoy, ${diaLocal(new Date(ahora * 1000))}, hasta ${diaLocal(new Date((ahora + (diasAgenda - 1) * 86400) * 1000))}): es lo que ${c.duenio} ve en su agenda de la app. Si tenés herramientas de tareas (Google Tasks), leé también sus tareas pendientes y mandalas en «tareas», cada una con su día, su hora si tiene y su id.`,
     `- En tus notas, lo de hoy y mañana, siempre; del resto, mencioná solo lo nuevo o lo que cambió desde la revisión anterior (${fechaLarga(desde, c.s.config.formatoHora)}).`,
     '- Si otra fuente habla de un evento que ya está en el calendario, no propongas crearlo de nuevo.',
   ].join('\n'),
