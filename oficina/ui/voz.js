@@ -4,7 +4,7 @@
    - Transcripción (tus audios → texto, para el micrófono y WhatsApp): en esta compu (Whisper), OpenAI o un servidor local.
    - Conversar con la secretaría («Conversar» en la charla): se elige UNA forma entre tarjetas que dicen qué tiene cada una.
        · Llamada en vivo con GPT-Live: escucha y habla a la vez (voz, cómo habla y modelo); `vivo.motor = live`.
-       · Llamada en vivo: OpenAI Realtime (voz y modelo). Lo natural; solo OpenAI; se paga por minuto.
+       · Llamada en vivo por turnos: OpenAI Realtime (voz y modelo). La alternativa a GPT-Live; más cara en llamadas largas.
        · Ida y vuelta: tu voz pasa a texto (la transcripción de arriba) y la respuesta se lee con una voz de OpenAI o de un servidor
          local (Kokoro-FastAPI, LocalAI…).
        · Apagado.
@@ -17,8 +17,8 @@ App.Voz = (function () {
   var h = App.h;
   var api = function () { return App.api; };
   var NOMBRE = 'openai';
-  var MODELOS_LIVE = { 'gpt-live-1.1': 'El más nuevo (gpt-live-1.1)', 'gpt-live-1': 'El anterior (gpt-live-1)' };
-  var MODELOS_VIVO = { 'gpt-realtime-2.1': 'La mejor (gpt-realtime-2.1)', 'gpt-realtime-2.1-mini': 'Más barata (gpt-realtime-2.1-mini)' };
+  var MODELOS_LIVE = { 'gpt-live-1.1': 'gpt-live-1.1' };
+  var MODELOS_VIVO = { 'gpt-realtime-2.1': 'Completa, bastante más cara (gpt-realtime-2.1)', 'gpt-realtime-2.1-mini': 'Más barata (gpt-realtime-2.1-mini)' };
   var TRANSCRIPCION = {
     opciones: [{ valor: 'local', titulo: 'En esta compu' }, { valor: 'openai', titulo: 'OpenAI' }, { valor: 'servidor', titulo: 'Servidor local' }],
     nota: { local: 'Gratis y privado: el audio no sale de la compu.', openai: 'Más rápido; los audios se mandan a OpenAI y se paga por uso.',
@@ -307,9 +307,9 @@ App.Voz = (function () {
     }
     var FORMAS = [
       { valor: 'live', titulo: 'Llamada en vivo con GPT-Live', bajada: 'El modelo nuevo de OpenAI: te escucha mientras habla, acompaña con un «ajá» y la interrumpís sin cortes. Todo lo de la oficina lo sigue haciendo ella.',
-        etiquetas: ['Nuevo', 'Solo OpenAI', 'Se paga por minuto de llamada'] },
-      { valor: 'vivo', titulo: 'Llamada en vivo', bajada: 'Como hablar por teléfono: contesta al toque y la podés interrumpir. Todo lo de la oficina lo sigue haciendo ella.',
-        etiquetas: ['Lo más natural', 'Solo OpenAI', 'Se paga por minuto'] },
+        etiquetas: ['Recomendada', 'Solo OpenAI', 'Unos US$0,07 por minuto'] },
+      { valor: 'vivo', titulo: 'Llamada en vivo por turnos (Realtime)', bajada: 'La alternativa a GPT-Live: contesta al toque y la podés interrumpir, pero habla por turnos. Todo lo de la oficina lo sigue haciendo ella.',
+        etiquetas: ['Alternativa', 'Solo OpenAI', 'Más cara en llamadas largas'] },
       { valor: 'ida', titulo: 'Ida y vuelta', bajada: 'Hablás, se pasa a texto (con la transcripción de arriba), te contesta y te lo lee en voz alta.',
         etiquetas: ['Más barato', 'OpenAI o en tu compu', 'Unos segundos de espera'] },
       { valor: 'apagado', titulo: 'Apagado', bajada: 'Sin «Conversar» en la charla. El micrófono para dictar sigue andando.', etiquetas: [] }
@@ -364,6 +364,7 @@ App.Voz = (function () {
       voz.poner(L.voces);
       var modelo = h('select.campo', L.modelos.map(function (m) { return h('option', { value: m }, MODELOS_LIVE[m] || m); }));
       modelo.value = (activa && t.modelo) || L.modelo;
+      if (!modelo.value) modelo.value = L.modelo; // lo guardado ya no está (gpt-live-1, obsoleto): el de por defecto
       var como = campoComo(t.instrucciones, t.openai.instrucciones);
       var instrucciones = function () { return como.value.trim(); };
       var probar = botonProbarLlamada('live', res, function () { return { modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }; });
@@ -374,7 +375,7 @@ App.Voz = (function () {
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Calandria, Hornero y Compás son argentinas; Luciérnaga y Destello, mexicanas.'), voz),
         h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
-        h('div.voz-campo', h('label', 'Modelo'), modelo),
+        L.modelos.length > 1 ? h('div.voz-campo', h('label', 'Modelo'), modelo) : null, // con uno solo no hay nada que elegir
         acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
     }
 

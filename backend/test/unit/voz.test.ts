@@ -283,6 +283,9 @@ describe('voz: conversación en vivo (OpenAI Realtime)', () => {
     expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'nadie', sdp: 'v=0' })).status).toBe(404)
     const g = await llamar(b, 'GET', '/api/voz')
     expect(g.obj).toMatchObject({ vivo: { motor: 'live', efectiva: { motor: 'live', modelo: 'gpt-live-1.1', voz: 'calandria' }, live: { voz: 'calandria' } } })
+    // gpt-live-1 quedó obsoleto: si estaba guardado, la llamada abre con el de por defecto
+    await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'live', modelo: 'gpt-live-1' } } })
+    expect((await llamar(b, 'GET', '/api/voz')).obj).toMatchObject({ vivo: { efectiva: { modelo: 'gpt-live-1.1' }, live: { modelos: ['gpt-live-1.1'] } } })
     await llamar(b, 'PUT', '/api/preferencias', { voz: { vivo: { motor: 'openai' } } })
     expect((await llamar(b, 'POST', '/api/voz/live', { agente: 'ana', sdp: 'v=0' })).status).toBe(409)
   })
