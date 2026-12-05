@@ -111,6 +111,22 @@ App.Decisiones = (function () {
       }).catch(fallo);
     }
 
+    /* la razón del juez, en una alerta; desde ahí también se le puede volver a preguntar */
+    function porQue(d) {
+      var tit = d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : 'El juez no pudo opinar';
+      var quien = { persona: ' Sabía que lo pediste vos.', automatico: ' Sabía que vino de algo automático.' }[d.pedido] || '';
+      App.confirmar(tit, '«' + d.razon + '»' + quien, 'Volver a juzgar').then(function (si) { if (si) juzgar(d); });
+    }
+    /* le vuelve a preguntar al juez (espera su respuesta) y muestra qué dijo ahora */
+    function juzgar(d) {
+      App.guardado('Preguntándole al juez…');
+      App.api.post('/api/decisiones/' + d.id + '/juzgar').then(function (r) {
+        var n = r.decision;
+        cambiada(n);
+        App.guardado(n.veredicto ? 'Ahora el juez ' + JUEZ[n.veredicto] + '. El porqué está en su ⋯.' : 'El juez no pudo opinar.');
+      }).catch(fallo);
+    }
+
     /* «Esto no sale al exterior»: saca la herramienta del piso en esta oficina (desde ahí la juzga el juez); lo que invite o
        avise a otras personas lo sigue frenando el piso. `liberar` false la vuelve a poner. */
     function piso(d, liberar) {
@@ -140,6 +156,10 @@ App.Decisiones = (function () {
         if (d.criterio) m.push({ texto: 'Olvidar lo que le enseñé', accion: function () { ensenar(d, null); } });
         var nh = nombreHerramienta(d.herramienta);
         m.push('-', { texto: 'Escribirle una regla', nota: nh.accion, icono: 'regla', accion: function () { abrirTodas({ herramienta: d.herramienta, nombre: nh.accion }); } });
+        /* por qué opinó lo que opinó (su razón), y volver a preguntarle con lo enseñado y la regla de hoy */
+        m.push('-');
+        if (d.razon) m.push({ texto: 'Por qué opinó así', icono: 'pregunta', accion: function () { porQue(d); } });
+        m.push({ texto: 'Volver a juzgar', nota: 'con lo que le enseñaste hoy', icono: 'recargar', accion: function () { juzgar(d); } });
       }
       if (d.liberada && d.clase !== 'irreversible') m.push('-', { texto: 'Que me pregunte siempre con esta herramienta', accion: function () { piso(d, false); } });
       if (d.revocada) m.push('-', { texto: 'Quitar la revocación', icono: 'cerrar', accion: function () { revocar(d); } });
