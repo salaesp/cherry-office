@@ -9,7 +9,10 @@
          local (Kokoro-FastAPI, LocalAI…).
        · Apagado.
      Por dentro son dos ajustes (`vivo` y `habla`): elegir una forma apaga la otra.
-   «Probar» prueba lo que está en pantalla, sin guardar. API: GET /api/voz, POST /api/voz/probar, PUT /api/preferencias
+   Todo se guarda solo, como el resto de Ajustes («Guardando…» y «✓ … · Deshacer» abajo, App.guardando): elegir una forma la
+   activa con lo que está en pantalla, y cada cambio de voz, modelo o «Cómo habla» se guarda al hacerlo. Lo que necesita algo
+   más (la clave de OpenAI, la dirección del servidor) lo dice al lado y se activa en cuanto está.
+   «Probar» prueba lo que está en pantalla. API: GET /api/voz, POST /api/voz/probar, PUT /api/preferencias
    {voz: {transcripcion?, habla?, vivo?}} y, para la clave, /api/secretos. */
 window.App = window.App || {};
 App.Voz = (function () {
@@ -77,13 +80,19 @@ App.Voz = (function () {
       return api().get('/api/voz').then(function (r) { estado = r; forma = null; motorIda = null; dibujarClave(); dibujarTranscripcion(); dibujarConversar(); })
         .catch(function (e) { App.add(App.vaciar(cajas.clave), App.avisoCaja('error', e.message)); });
     }
-    function guardar(voz, texto) {
-      return api().put('/api/preferencias', { voz: voz }).then(function (r) {
-        // que el resto de la app (p. ej. «Conversar») vea el cambio sin recargar
-        if (r && r.voz && App.E && App.E.estado) App.E.estado.voz = r.voz;
-        if (texto) App.guardado(texto);
-        return refrescar();
-      });
+    /* op.campo: el campo de texto que se guardó al salir de él. op.quieto: no se redibuja (editando un campo de lo que ya
+       está activo, para no sacarte el foco); solo se vuelve a leer el estado. */
+    function guardar(voz, texto, op) {
+      op = op || {};
+      return App.guardando(function () {
+        return api().put('/api/preferencias', { voz: voz }).then(function (r) {
+          // que el resto de la app (p. ej. «Conversar») vea el cambio sin recargar
+          if (r && r.voz && App.E && App.E.estado) App.E.estado.voz = r.voz;
+          if (texto) App.guardado(texto);
+          if (op.quieto) return api().get('/api/voz').then(function (r2) { estado = r2; }).catch(function () {});
+          return refrescar();
+        });
+      }, { campo: op.campo || null });
     }
     function hayClave() {
       return ['transcripcion', 'habla', 'vivo'].some(function (k) { var c = estado[k] && estado[k].clave; return c && c.nombre === NOMBRE && c.hay; });
@@ -177,14 +186,14 @@ App.Voz = (function () {
         }).then(function (sdp) { if (!cerrado) return pc.setRemoteDescription({ type: 'answer', sdp: sdp }); }).catch(falla);
       });
     }
-    /* un botón primario que, si hace falta la clave y no está, lo dice en vez de guardar */
-    function botonGuardar(texto, resultado, conClave, hacer) {
-      var b = h('button.btn.primario.chico', { type: 'button', onclick: function () {
-        if (conClave && !hayClave()) { resultado.mostrar('aviso', 'Primero pegá la clave de OpenAI, arriba de todo.'); return; }
-        resultado.limpiar(); b.disabled = true;
-        hacer().catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { b.disabled = false; });
-      } }, texto);
-      return b;
+    var SIN_CLAVE = 'Para activarla, pegá la clave de OpenAI arriba de todo.';
+    /* cada cambio de un control de una forma de conversar: guarda solo si está activa; si falta la clave, lo dice */
+    function alCambiarCampo(el, res, guardarlo) {
+      el.addEventListener('change', function (e) {
+        if (!hayClave()) { res.mostrar('aviso', SIN_CLAVE); return; }
+        var t = e.target, campo = t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'password') ? t : null;
+        guardarlo(campo);
+      });
     }
     function acciones() { return h('div.acciones.voz-acciones', Array.prototype.slice.call(arguments)); }
 
@@ -192,7 +201,7 @@ App.Voz = (function () {
     function dibujarClave() {
       var hay = hayClave(), resultado = cajaResultado();
       var clave = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false',
-        placeholder: hay ? 'Ya está guardada (pegá otra para cambiarla)' : 'Pegá tu clave de OpenAI (sk-…)' });
+        placeholder: hay ? 'Ya está guardada (pegá otra para cambiarla)' : 'Pegá tu clave de OpenAI (sk-…): se guarda sola' });
       var probar = h('button.btn.chico', { type: 'button', onclick: function () {
         var v = clave.value.trim();
         if (!v && !hay) { resultado.mostrar('aviso', 'Pegá la clave primero.'); return; }
@@ -201,17 +210,20 @@ App.Voz = (function () {
           .then(function (r) { resultado.mostrar(r.ok ? 'info' : 'error', r.ok ? 'La clave anda bien' : r.mensaje, r.ok ? { icono: 'ok' } : null); })
           .catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { probar.disabled = false; });
       } }, 'Probar');
-      var guardarB = h('button.btn.primario.chico', { type: 'button', onclick: function () {
+      /* se guarda sola al pegarla (al salir del campo, o con Enter) */
+      clave.addEventListener('change', function () {
         var v = clave.value.trim();
-        if (!v) { resultado.mostrar('aviso', hay ? 'Para cambiarla, pegá la nueva.' : 'Pegá la clave primero.'); return; }
-        guardarB.disabled = true; resultado.limpiar();
-        (hay ? api().put('/api/secretos/' + NOMBRE, { campos: { token: v } }) : api().post('/api/secretos', { nombre: NOMBRE, servicio: 'openai', campos: { token: v } }))
-          .then(function () { App.guardado('Clave de OpenAI guardada.'); return refrescar(); })
-          .catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { guardarB.disabled = false; });
-      } }, 'Guardar');
+        if (!v) return;
+        resultado.limpiar();
+        App.guardando(function () {
+          return (hay ? api().put('/api/secretos/' + NOMBRE, { campos: { token: v } }) : api().post('/api/secretos', { nombre: NOMBRE, servicio: 'openai', campos: { token: v } }))
+            .then(function () { App.guardado('Clave de OpenAI guardada.'); return refrescar(); });
+        });
+      });
+      clave.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clave.blur(); } });
       var titulo = [h('span.gf-tit', 'Clave de OpenAI', hay ? h('span.voz-chip', 'guardada') : null),
         h('div.ayuda.antes', 'Una sola para todo lo de voz. Se guarda cifrada en Ajustes › Secretos y no se vuelve a mostrar.')];
-      App.add(App.vaciar(cajas.clave), App.grupoForm([[titulo, [clave, acciones(resultado, probar, guardarB)], { ancho: true }]]));
+      App.add(App.vaciar(cajas.clave), App.grupoForm([[titulo, [clave, acciones(resultado, probar)], { ancho: true }]]));
     }
 
     /* ---- la transcripción ---- */
@@ -244,9 +256,9 @@ App.Voz = (function () {
       var t = estado.transcripcion, motor = elegido || t.motor;
       var nota = h('span', 'Tus audios a texto: el micrófono de la charla y las notas de voz de WhatsApp. ' + TRANSCRIPCION.nota[motor]);
       var seg = App.elegir({ forma: 'segmento', ancho: true, valor: motor, opciones: TRANSCRIPCION.opciones, alCambiar: function (v) {
-        // la compu y OpenAI (con la clave de arriba) no piden nada más: se guardan ya; el servidor espera a «Guardar»
-        if (v === 'local') guardar({ transcripcion: { motor: 'local' } }, 'Transcripción en esta compu.').catch(function (e) { App.aviso(e.message, true); });
-        else if (v === 'openai' && hayClave()) guardar({ transcripcion: { motor: 'openai', secreto: NOMBRE } }, 'Transcripción con OpenAI.').catch(function (e) { App.aviso(e.message, true); });
+        // la compu y OpenAI (con la clave de arriba) no piden nada más: se guardan ya; el servidor, en cuanto tiene la dirección
+        if (v === 'local') guardar({ transcripcion: { motor: 'local' } }, 'Transcripción en esta compu.');
+        else if (v === 'openai' && hayClave()) guardar({ transcripcion: { motor: 'openai', secreto: NOMBRE } }, 'Transcripción con OpenAI.');
         else dibujarTranscripcion(v);
       } });
       var filas = [['Transcripción', seg, { ancho: true, ayuda: nota }]];
@@ -260,12 +272,12 @@ App.Voz = (function () {
       if (motor === 'local' && t.efectiva && t.efectiva.origen === 'entorno') hijos.push(App.avisoCaja('info', 'Esta instalación usa un servidor de voz compartido (' + t.efectiva.url + ').'));
       var falta = guardadaAca && t.efectiva && t.efectiva.falta;
       if (falta) hijos.push(App.avisoCaja('aviso', falta));
-      if (motor === 'servidor') hijos.push.apply(hijos, formServidor('transcripcion', t, false, function (c) { return { transcripcion: c }; }, 'Transcripción con tu servidor activada.'));
+      if (motor === 'servidor') hijos.push.apply(hijos, formServidor('transcripcion', t, false, function (c) { return { transcripcion: c }; }, 'Transcripción con tu servidor activada.', t.motor === 'servidor'));
       App.add(App.vaciar(cajas.transcripcion), hijos);
     }
 
     /* un servidor local: la dirección, el modelo y (para hablar) la voz. Sin clave: la mayoría no pide una */
-    function formServidor(cual, t, conVoz, armar, texto) {
+    function formServidor(cual, t, conVoz, armar, texto, activo) {
       var resultado = cajaResultado();
       var url = h('input.campo', { value: t.motor === 'servidor' ? t.url : '', placeholder: conVoz ? 'http://localhost:8880/v1' : 'http://localhost:8080/v1', spellcheck: 'false', autocomplete: 'off', maxlength: 300 });
       var modelo = h('input.campo', { value: t.motor === 'servidor' ? t.modelo : '', placeholder: conVoz ? 'kokoro' : 'el que pida el servidor (podés dejarlo vacío)', spellcheck: 'false', autocomplete: 'off', maxlength: 120 });
@@ -284,15 +296,21 @@ App.Voz = (function () {
       }
       if (voz) { url.addEventListener('change', cargarVoces); cargarVoces(); }
       function sobre() { return { motor: 'servidor', url: url.value.trim(), modelo: modelo.value.trim(), voz_nombre: voz ? voz.valor() : undefined }; }
-      var guardarB = botonGuardar(t.motor === 'servidor' ? 'Guardar' : 'Guardar y activar', resultado, false, function () {
-        if (!url.value.trim()) { resultado.mostrar('aviso', 'Poné la dirección del servidor.'); return Promise.resolve(); }
+      /* se guarda al cambiar cualquiera de los tres; la primera vez (con la dirección) queda activado */
+      function guardarServidor(campo) {
+        if (!/^https?:\/\/\S+$/.test(url.value.trim())) { resultado.mostrar('aviso', url.value.trim() ? 'La dirección empieza con http:// o https://.' : 'Poné la dirección del servidor para activarlo.'); return; }
+        resultado.limpiar();
         var c = { motor: 'servidor', url: url.value.trim(), modelo: modelo.value.trim(), secreto: '' };
         if (voz) c.voz = voz.valor();
-        return guardar(armar(c), texto);
-      });
+        guardar(armar(c), activo ? 'Servidor guardado.' : texto, { campo: campo, quieto: activo });
+      }
+      [url, modelo].forEach(function (i) { i.addEventListener('change', function () { guardarServidor(i); }); });
+      if (voz) voz.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' && voz.valor()) guardarServidor(null); else if (e.target.tagName === 'INPUT') guardarServidor(e.target); });
+      // elegido y sin activar: con la dirección ya puesta (guardada de antes) se activa ya; si no, se dice qué falta
+      if (!activo) setTimeout(function () { guardarServidor(null); }, 0);
       var filas = [['Dirección', url, { ancho: true }], ['Modelo', modelo, { ancho: true, opcional: true }]];
       if (voz) filas.push(['Voz', [notaVoces, voz], { ancho: true, opcional: true }]);
-      filas[filas.length - 1][1] = [filas[filas.length - 1][1], acciones(resultado, botonProbar(cual, resultado, sobre), guardarB)];
+      filas[filas.length - 1][1] = [filas[filas.length - 1][1], acciones(resultado, botonProbar(cual, resultado, sobre))];
       var falta = t.motor === 'servidor' && t.efectiva && t.efectiva.falta;
       var pie = 'Tiene que hablar la API de OpenAI. Si corre en tu compu, lo que decís no sale de ella.' +
         (conVoz ? ' Las voces en español de Kokoro suenan españolas; para acento argentino, Piper tiene una voz rioplatense (es_AR-daniela-high).' : '');
@@ -322,8 +340,8 @@ App.Voz = (function () {
         var si = f.valor === elegida;
         var cab = h('button.voz-opcion-cab', { type: 'button', role: 'radio', 'aria-checked': si ? 'true' : 'false', onclick: function () {
           if (f.valor === elegida) return;
-          // apagar no pide nada más: se guarda ya; las otras se abren y esperan a «Guardar»
-          if (f.valor === 'apagado') { guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'apagada' } }, 'Conversar apagado.').catch(function (e) { App.aviso(e.message, true); }); return; }
+          // apagar se guarda ya; las otras se abren y se activan solas con lo que está en pantalla (si está la clave)
+          if (f.valor === 'apagado') { guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'apagada' } }, 'Conversar apagado.'); return; }
           forma = f.valor; dibujarConversar();
         } }, h('span.voz-radio'), h('span.voz-opcion-txt', h('b', f.titulo, f.valor === guardada && f.valor !== 'apagado' ? h('span.voz-chip', 'activa') : null),
           h('small', f.bajada),
@@ -346,15 +364,24 @@ App.Voz = (function () {
       var como = campoComo(t.instrucciones, t.openai.instrucciones);
       var instrucciones = function () { return como.value.trim(); };
       var probar = botonProbarLlamada('openai', res, function () { return { modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }; });
-      var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
-        return guardar({ vivo: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === t.openai.modelo ? '' : modelo.value } }, 'Llamada en vivo activada.');
-      });
+      function guardarlo(campo, texto) {
+        guardar({ vivo: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === t.openai.modelo ? '' : modelo.value } },
+          activa ? texto : 'Llamada en vivo por turnos activada.', { campo: campo, quieto: activa });
+      }
+      alCambiarCampo(voz, res, function (c) { if (voz.valor()) guardarlo(c, 'Voz: ' + nombreVoz(voz.valor()) + '.'); });
+      alCambiarCampo(como, res, function (c) { guardarlo(c, 'Cómo habla, guardado.'); });
+      alCambiarCampo(modelo, res, function () { guardarlo(null, 'Modelo: ' + modelo.value + '.'); });
+      if (!activa) activarAlElegir(res, function () { guardarlo(null); });
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Marin y Cedar son las más naturales.'), voz),
         h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
         h('div.voz-campo', h('label', 'Modelo'), modelo),
-        acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
+        acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
+    }
+    /* al elegir una forma: con la clave, se activa ya con lo que está en pantalla; sin la clave, se dice qué falta */
+    function activarAlElegir(res, activar) {
+      setTimeout(function () { if (hayClave()) activar(); else res.mostrar('aviso', SIN_CLAVE); }, 0);
     }
 
     /* la llamada con GPT-Live: voz (las primeras son de habla hispana), cómo habla y modelo */
@@ -368,15 +395,20 @@ App.Voz = (function () {
       var como = campoComo(t.instrucciones, t.openai.instrucciones);
       var instrucciones = function () { return como.value.trim(); };
       var probar = botonProbarLlamada('live', res, function () { return { modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }; });
-      var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
-        return guardar({ vivo: { motor: 'live', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === L.modelo ? '' : modelo.value } }, 'Llamada con GPT-Live activada.');
-      });
+      function guardarlo(campo, texto) {
+        guardar({ vivo: { motor: 'live', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === L.modelo ? '' : modelo.value } },
+          activa ? texto : 'Llamada con GPT-Live activada.', { campo: campo, quieto: activa });
+      }
+      alCambiarCampo(voz, res, function (c) { if (voz.valor()) guardarlo(c, 'Voz: ' + nombreVoz(voz.valor()) + '.'); });
+      alCambiarCampo(como, res, function (c) { guardarlo(c, 'Cómo habla, guardado.'); });
+      alCambiarCampo(modelo, res, function () { guardarlo(null, 'Modelo: ' + modelo.value + '.'); });
+      if (!activa) activarAlElegir(res, function () { guardarlo(null); });
       var falta = activa && t.efectiva && t.efectiva.falta;
       return [
         h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Calandria, Hornero y Compás son argentinas; Luciérnaga y Destello, mexicanas.'), voz),
         h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
         L.modelos.length > 1 ? h('div.voz-campo', h('label', 'Modelo'), modelo) : null, // con uno solo no hay nada que elegir
-        acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null];
+        acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
     }
 
     /* el ida y vuelta: con qué voz se leen las respuestas (OpenAI o un servidor local) */
@@ -385,7 +417,7 @@ App.Voz = (function () {
       var motor = motorIda || (t.motor === 'servidor' ? 'servidor' : 'openai');
       var caja = h('div');
       var seg = App.elegir({ forma: 'segmento', ancho: true, valor: motor, opciones: [{ valor: 'openai', titulo: 'OpenAI' }, { valor: 'servidor', titulo: 'Servidor local' }],
-        alCambiar: function (v) { motorIda = v; dibujarConversar(); } });
+        alCambiar: function (v) { motorIda = v; dibujarConversar(); } });   // OpenAI se activa solo (con la clave); el servidor, con la dirección
       if (motor === 'openai') {
         var res = cajaResultado(), activa = t.motor === 'openai' && formaGuardada() === 'ida';
         var voz = selectorVoz(t.motor === 'openai' ? t.voz : '', t.openai.voz);
@@ -394,16 +426,20 @@ App.Voz = (function () {
         var como = campoComo(t.motor === 'openai' ? t.instrucciones : '', t.openai.instrucciones);
         var instrucciones = function () { return como.value.trim(); };
         var probar = botonProbar('habla', res, function () { return { motor: 'openai', voz_nombre: voz.valor(), instrucciones: instrucciones() || t.openai.instrucciones }; });
-        var guardarB = botonGuardar(activa ? 'Guardar' : 'Guardar y activar', res, true, function () {
-          return guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones() } }, 'Ida y vuelta con OpenAI activado.');
-        });
+        var guardarlo = function (campo, texto) {
+          guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'openai', secreto: NOMBRE, voz: voz.valor(), instrucciones: instrucciones() } },
+            activa ? texto : 'Ida y vuelta con OpenAI activado.', { campo: campo, quieto: activa });
+        };
+        alCambiarCampo(voz, res, function (c) { if (voz.valor()) guardarlo(c, 'Voz: ' + nombreVoz(voz.valor()) + '.'); });
+        alCambiarCampo(como, res, function (c) { guardarlo(c, 'Cómo habla, guardado.'); });
+        if (!activa) activarAlElegir(res, function () { guardarlo(null); });
         var falta = activa && t.efectiva && t.efectiva.falta;
         App.add(caja, [
           h('div.voz-campo', h('label', 'Voz'), voz),
           h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
-          acciones(res, probar, guardarB), falta ? App.avisoCaja('aviso', falta) : null]);
+          acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null]);
       } else {
-        App.add(caja, formServidor('habla', t, true, function (c) { return { vivo: { motor: 'apagada' }, habla: c }; }, 'Ida y vuelta con tu servidor activado.'));
+        App.add(caja, formServidor('habla', t, true, function (c) { return { vivo: { motor: 'apagada' }, habla: c }; }, 'Ida y vuelta con tu servidor activado.', t.motor === 'servidor' && formaGuardada() === 'ida'));
       }
       return [h('div.voz-campo', h('label', 'Con qué voz te contesta'), seg), caja];
     }

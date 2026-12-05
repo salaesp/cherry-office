@@ -209,14 +209,16 @@ App.Push = (function () {
       var A = App.Ajustes;
       var horas = []; for (var i = 0; i < 24; i++) { var t = (i < 10 ? '0' : '') + i + ':00'; horas.push({ valor: t, titulo: App.hora(t) }); }
       var guardar = function (antes) {
-        api().put('/api/push/silencio', sil ? { endpoint: e.endpoint, desde: desde, hasta: hasta } : { endpoint: e.endpoint, desde: null })
-          .then(function () {
-            e.silencio = sil ? { desde: desde, hasta: hasta } : null;
-            App.guardado(sil ? 'No molestar de ' + App.hora(desde) + ' a ' + App.hora(hasta) + '.' : 'Sin horario de no molestar.', antes ? function () {
+        var cuerpo = sil ? { endpoint: e.endpoint, desde: desde, hasta: hasta } : { endpoint: e.endpoint, desde: null };
+        var quedo = { sil: sil, desde: desde, hasta: hasta };
+        App.guardando(function () {
+          return api().put('/api/push/silencio', cuerpo).then(function () {
+            e.silencio = quedo.sil ? { desde: quedo.desde, hasta: quedo.hasta } : null;
+            App.guardado(quedo.sil ? 'No molestar de ' + App.hora(quedo.desde) + ' a ' + App.hora(quedo.hasta) + '.' : 'Sin horario de no molestar.', antes ? function () {
               sil = antes.sil; desde = antes.desde; hasta = antes.hasta; e.silencio = sil ? { desde: desde, hasta: hasta } : null; poner(e); guardar(null);
             } : null);
-          })
-          .catch(function (x) { App.fallo(x); });
+          });
+        }, { alFallar: antes ? function () { sil = antes.sil; desde = antes.desde; hasta = antes.hasta; e.silencio = sil ? { desde: desde, hasta: hasta } : null; poner(e); } : null });
       };
       var estado = function () { return { sil: sil, desde: desde, hasta: hasta }; };
       return A.grupo(null, [
