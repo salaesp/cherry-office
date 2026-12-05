@@ -15,7 +15,7 @@ App.ProyectosBuscar = (function () {
   function cuantas(cuentas) {
     return Object.keys(NOMBRES).filter(function (k) { return cuentas && cuentas[k]; }).map(function (k) { return App.plural(cuentas[k], NOMBRES[k][0], NOMBRES[k][1]); });
   }
-  function enLista() { return App.Proyectos && App.modoDerecho && App.modoDerecho() === 'proyectos'; }
+  function enLista() { return App.Proyectos && App.Proyectos.enLista(); }
 
   function traer() {
     if (trayendo) return;

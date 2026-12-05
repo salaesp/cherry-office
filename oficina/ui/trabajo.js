@@ -1,10 +1,11 @@
 /* Trabajo: lo que hay que lograr (proyectos y asuntos) y lo que corre solo (tareas programadas y flujos). Panel derecho en
    modo «trabajo». La agenda del día está en la Bandeja (agenda.js).
-   - El inicio (#/trabajo): cuatro cuadros, dos «Para lograr» (Proyectos, Asuntos) y dos «Corren solos» (Tareas, Flujos),
-     cada uno con cuántos hay y lo que necesita algo («2 trabados», «1 sin movimiento»). Debajo, «Necesitan algo»: lo trabado
-     de los cuatro juntos, cada uno con su botón.
-   - Cada cuadro abre su lista entera: Proyectos (proyectos.js, #/trabajo/proyectos), Asuntos (#/trabajo/asuntos), Tareas
-     (#/trabajo/tareas) y Flujos (#/trabajo/flujos), con «‹ Trabajo» para volver.
+   - Arriba, cuatro cuadros, dos «Para lograr» (Proyectos, Asuntos) y dos «Corren solos» (Tareas, Flujos),
+     cada uno con cuántos hay y lo que necesita algo («2 trabados», «1 sin movimiento»).
+   - Los cuadros son pestañas: siempre hay uno elegido y abajo se ve su lista entera, sin salir de la pantalla: Proyectos
+     (la arma proyectos.js, #/trabajo/proyectos), Asuntos (#/trabajo/asuntos), Tareas (#/trabajo/tareas) y Flujos
+     (#/trabajo/flujos). Cada lista pone arriba lo que necesita algo, así que no hay una vista aparte para eso.
+     #/trabajo solo abre el último elegido (al principio, Proyectos).
    Todo es la fila de siempre (App.fila en una caja). El «+ Nuevo» de la cabecera pregunta qué crear (tarea, flujo o
    proyecto). Los datos: GET /api/tareas, /api/flujos/corridas, /api/flujos, /api/proyectos y /api/seguimiento. */
 window.App = window.App || {};
@@ -12,8 +13,8 @@ App.Trabajo = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
-  var VISTAS = { inicio: 1, tareas: 1, flujos: 1, asuntos: 1 };
-  var vista = 'inicio';
+  var VISTAS = { proyectos: 1, asuntos: 1, tareas: 1, flujos: 1 };
+  var vista = 'proyectos';   // el cuadro elegido: se recuerda mientras la app está abierta
   var datos = null;         // {tareas, corridas, flujos, proyectos, asuntos} de la última carga (flujos, proyectos y asuntos: null si no se pudo)
   var pedido = 0, sondeo = null, firmaCorridas = '';
   var verHechas = false;
@@ -22,20 +23,21 @@ App.Trabajo = (function () {
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
 
   /* ---------------- abrir / cerrar ---------------- */
-  /* `v`: 'inicio' | 'tareas' | 'flujos' | 'asuntos' (sin nada, el inicio; 'todo' y 'agenda' son nombres viejos del inicio) */
+  /* `v`: 'proyectos' | 'asuntos' | 'tareas' | 'flujos' (sin nada, el último elegido) */
   function abrir(v) {
-    vista = VISTAS[v] ? v : 'inicio';
+    if (VISTAS[v]) vista = v;
     var m = App.modoDerecho && App.modoDerecho();
     if (m === 'agente' && App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
     if (m === 'flujos' && App.Flujos && App.Flujos.alCerrarPanel) App.Flujos.alCerrarPanel();
     var yaAbierto = abiertoPanel();
     App.abrirDerecho('trabajo');
-    /* lo que ya se trajo se muestra al instante (sin «Trayendo…») y se pone al día por detrás */
-    if (datos) { ultimoPintado = Date.now(); pintar(true); if (yaAbierto) App.Nav.alAbrir('trabajo'); cargar(false); }
+    /* lo que ya se trajo se muestra al instante (sin «Trayendo…») y se pone al día por detrás; cambiar de cuadro deja el
+       scroll donde estaba (los cuadros siguen a la vista) */
+    if (datos) { ultimoPintado = Date.now(); pintar(!yaAbierto); if (yaAbierto) App.Nav.alAbrir('trabajo'); cargar(false); }
     else cargar(true);
   }
   function alCerrarPanel() { clearTimeout(sondeo); sondeo = null; pedido++; }
-  function ir(v) { App.Nav.ir(v === 'inicio' ? '#/trabajo' : '#/trabajo/' + v); }
+  function ir(v) { App.Nav.ir('#/trabajo/' + v); }
 
   /* ---------------- datos ---------------- */
   var ultimoJs = null, ultimoPintado = 0;
@@ -48,7 +50,7 @@ App.Trabajo = (function () {
       api().get('/api/tareas').then(function (r) { return r.tareas || []; }),
       api().get('/api/flujos/corridas', { estado: 'abiertas', limite: 100 }).then(function (r) { return r.corridas || []; }).catch(function () { return []; }),
       api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; }),
-      api().get('/api/proyectos').then(function (r) { return r.proyectos || []; }).catch(function () { return null; }),
+      api().get('/api/proyectos', { estado: 'todos' }).then(function (r) { return r.proyectos || []; }).catch(function () { return null; }),
       api().get('/api/seguimiento').then(function (r) { return r.asuntos || []; }).catch(function () { return null; })
     ]).then(function (rs) {
       if (n !== pedido || !abiertoPanel()) return;
@@ -98,19 +100,11 @@ App.Trabajo = (function () {
   }
 
   /* ---------------- cabecera ---------------- */
-  var TITULOS = { tareas: 'Tareas', flujos: 'Flujos', asuntos: 'Asuntos' };
   function cabecera(sinNuevo) {
-    if (vista !== 'inicio') {
-      var acc = vista === 'tareas' ? botonNueva('Nueva tarea', function () { nuevaTarea(); })
-        : vista === 'flujos' ? botonNueva('Nuevo flujo', nuevoFlujo) : null;
-      return App.cabPanel({ icono: vista === 'flujos' ? 'flujo' : vista === 'asuntos' ? 'pin' : 'reloj', titulo: TITULOS[vista], clase: 'trab-cab',
-        volver: { texto: 'Trabajo', titulo: 'Volver a Trabajo', accion: function () { ir('inicio'); } }, acciones: acc ? [acc] : null });
-    }
     var nuevo = sinNuevo ? null : h('button.btn.primario.chico.trab-nuevo', { title: 'Crear una tarea, un flujo o un proyecto', 'aria-label': 'Nuevo', onclick: function (ev) { menuNuevo(ev.currentTarget); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
     return App.cabPanel({ icono: 'reloj', titulo: 'Trabajo', acciones: nuevo ? [nuevo] : null, clase: 'trab-cab' });
   }
-  function botonNueva(txt, fn) { return h('button.btn.primario.chico.trab-nuevo', { type: 'button', title: txt, 'aria-label': txt, onclick: fn }, App.icono('mas'), h('span.btn-txt', txt)); }
 
   /* ---------------- crear ---------------- */
   function menuNuevo(ancla) {
@@ -121,7 +115,7 @@ App.Trabajo = (function () {
       { texto: 'Nuevo proyecto', icono: 'bandera', nota: 'Algo de semanas o meses que la oficina sigue', accion: function () { App.Proyectos.editar(null); } },
       '-',
       { texto: 'Correr un flujo…', icono: 'enviar', accion: function () { App.Flujos.nueva(); } }
-    ];
+    ].concat(App.Proyectos && App.Proyectos.menuLista ? App.Proyectos.menuLista() : []);
     if (sa || !App.movil) items.push({ texto: sa ? 'Pedírselo a ' + sa.nombre + '…' : 'Armar con el Creador…', icono: 'chispa', accion: function () { App.pedirleASecretaria(); } });
     App.menu(ancla, items, 'menu-trabajo');
   }
@@ -136,7 +130,7 @@ App.Trabajo = (function () {
     var der = App.dom.derecho;
     var viejo = der.querySelector('.der-cuerpo'), scroll = viejo && arriba !== true ? viejo.scrollTop : 0;
     var cuerpo = h('div.cuerpo-panel.trab-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
-    var vacio = vista === 'inicio' && !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length
+    var vacio = !datos.tareas.length && !(datos.flujos || []).length && !datos.corridas.length
       && !(datos.proyectos || []).length && !(datos.asuntos || []).length;
     App.add(App.vaciar(der), cabecera(vacio), scroller);
     if (vacio) {
@@ -147,21 +141,24 @@ App.Trabajo = (function () {
           h('button.btn.primario', { onclick: function () { nuevaTarea(); } }, App.icono('reloj'), 'Nueva tarea')]));
       return;
     }
+    App.add(cuerpo, cuadros());
     if (vista === 'tareas') App.add(cuerpo, listaTareas());
     else if (vista === 'flujos') App.add(cuerpo, listaFlujos());
     else if (vista === 'asuntos') App.add(cuerpo, listaAsuntos());
-    else App.add(cuerpo, inicio());
+    else App.add(cuerpo, listaProyectos());
     scroller.scrollTop = scroll;
   }
 
-  /* --- el inicio: los cuatro cuadros y «Necesitan algo» --- */
+  /* --- los cuatro cuadros (siempre arriba): son las pestañas --- */
   function cuadro(id, icono, titulo, c, alerta, normal) {
-    return h('button.trab-cuadro' + (c.alerta ? '.alerta' : ''), { type: 'button', onclick: function () { ir(id); } },
+    var elegido = vista === id;
+    return h('button.trab-cuadro' + (c.alerta ? '.alerta' : '') + (elegido ? '.elegido' : ''), { type: 'button', role: 'tab', 'aria-selected': elegido ? 'true' : 'false',
+      onclick: function () { if (!elegido) ir(id); } },
       h('span.trab-cuadro-cab', App.icono(icono), h('span', titulo)),
       h('b.trab-cuadro-n', String(c.n)),
       h('span.trab-cuadro-sub', c.alerta ? alerta : normal || '\u00a0'));
   }
-  function inicio() {
+  function cuadros() {
     var c = cuentas();
     var lograr = h('div.trab-grupo', h('div.trab-grupo-rot', 'Para lograr'), h('div.trab-cuadros',
       cuadro('proyectos', 'bandera', 'Proyectos', c.proyectos, plural(c.proyectos.alerta, 'trabado', 'trabados'), c.proyectos.n ? 'en curso' : 'ninguno en curso'),
@@ -171,29 +168,17 @@ App.Trabajo = (function () {
         c.tareas.corriendo ? plural(c.tareas.corriendo, 'corriendo ahora', 'corriendo ahora') : 'programadas'),
       cuadro('flujos', 'flujo', 'Flujos', c.flujos, c.flujos.alerta === 1 ? '1 corrida necesita algo' : c.flujos.alerta + ' corridas necesitan algo',
         c.flujos.enMarcha ? plural(c.flujos.enMarcha, 'en marcha', 'en marcha') : 'ninguno en marcha')));
-    var out = [h('div.trab-inicio', lograr, solos)];
-    var filas = necesitanAlgo();
-    if (filas.length) out.push(App.seccion('Necesitan algo', App.caja(filas), { cuenta: String(filas.length) }));
-    else out.push(h('p.ayuda.trab-nada', 'Nada trabado: todo sigue su curso.'));
-    return out;
-  }
-  /* lo trabado de los cuatro, en una caja: proyectos, asuntos, tareas y corridas */
-  function necesitanAlgo() {
-    var ps = (datos.proyectos || []).filter(function (p) { return activo(p) && p.trabado; });
-    var as = (datos.asuntos || []).filter(function (t) { return t.trabado; });
-    var ts = datos.tareas.filter(esperaT), cs = datos.corridas.filter(function (c) { return TOCA[c.estado]; });
-    var relleno = ps.length + as.length + ts.length + cs.length === 1;
-    return ps.map(function (p) {
-      var ver = function () { App.Proyectos.desdeTrabajo(p.slug); };
-      return App.fila({ marca: 'bandera', tono: 'aviso', titulo: p.titulo, sub: p.motivo ? p.motivo.charAt(0).toUpperCase() + p.motivo.slice(1) : 'Trabado',
-        principal: h('button.btn.chico' + (relleno ? '.primario' : ''), { type: 'button', onclick: ver }, 'Ver'), alTocar: ver });
-    }).concat(as.map(filaAsunto))
-      .concat(ts.map(function (t) { return App.Tareas.fila(t, grupoT(t), recargar, { espera: true, relleno: relleno }); }))
-      .concat(cs.map(function (c) { return filaCorridaToca(c, relleno); }));
+    return h('div.trab-inicio', { role: 'tablist' }, lograr, solos);
   }
   function filaAsunto(t) {
     var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
     return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, alCambiar: recargar });
+  }
+
+  /* --- Proyectos: la lista entera, la arma proyectos.js --- */
+  function listaProyectos() {
+    if (datos.proyectos === null) return App.avisoCaja('error', 'No pude traer los proyectos.');
+    return App.Proyectos.cuerpoLista(datos.proyectos);
   }
 
   /* --- Asuntos: lo que siguen los agentes (los de la secretaría son tuyos: se ven acá, no van al parte) --- */
@@ -301,7 +286,7 @@ App.Trabajo = (function () {
 
 
   /* la ruta de la vista (la lee nav.js) */
-  function ruta() { return vista === 'inicio' ? '#/trabajo' : '#/trabajo/' + vista; }
+  function ruta() { return '#/trabajo/' + vista; }
 
-  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea, repintar: function () { pintar(); } };
+  return { abrir: abrir, alCerrarPanel: alCerrarPanel, vista: function () { return vista; }, ruta: ruta, nuevaTarea: nuevaTarea, recargar: recargar, repintar: function () { pintar(); } };
 })();

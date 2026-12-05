@@ -1,6 +1,6 @@
 /* Proyectos (docs/plan-proyectos.md): cosas de semanas o meses que la oficina sigue. Viven dentro de Trabajo: uno de
    sus cuatro cuadros (trabajo.js) y los hitos aparecen en tu agenda de la Bandeja el día que vencen (agenda.js).
-   - La lista entera (modo «proyectos», #/trabajo/proyectos): arriba los trabados, después los que están en
+   - La lista entera (#/trabajo/proyectos, bajo los cuadros de Trabajo con «Proyectos» elegido): arriba los trabados, después los que están en
      curso y los pausados; plegados al pie, los terminados. Cada fila: el título y
      UNA línea (estado · próximo hito, o por qué está trabado).
    - La página de un proyecto (modo «proyecto»): el objetivo arriba, los hitos, y la bitácora y lo vinculado plegados; el
@@ -11,13 +11,10 @@ App.Proyectos = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
-  var datos = null;          // {proyectos, total} de la última carga
   var abierto = null;        // slug del proyecto que se ve
   var actual = null;         // el proyecto que se ve (completo)
   var pedido = 0;
   var plegado = { bitacora: true, vinculos: true, cerrados: true };
-  var desdeTrabajo = false;  // el proyecto se abrió desde «Necesitan algo» de Trabajo: «‹» vuelve ahí y no a la lista
-  var desdeSlug = null;      // el que se pidió desde Trabajo y todavía no se abrió
   /* lo que suman otras etapas: acciones de la cabecera de la lista y del proyecto (buscar, revisión…) */
   var extras = { lista: [], vacio: [], proyecto: [], cuerpo: [], arriba: [] };
 
@@ -25,7 +22,6 @@ App.Proyectos = (function () {
   var REVISION = { no: 'Sin revisión', semanal: 'Cada semana', quincenal: 'Cada 15 días', mensual: 'Cada mes' };
   /* la revisión periódica llega con la etapa 4 (docs/plan-proyectos.md): hasta entonces el formulario no la ofrece */
   var REVISION_ACTIVA = true;
-  function enLista() { return App.modoDerecho && App.modoDerecho() === 'proyectos'; }
   function enProyecto() { return App.modoDerecho && App.modoDerecho() === 'proyecto'; }
   function quien(id) {
     if (!id || id === 'persona') return 'vos';
@@ -53,62 +49,36 @@ App.Proyectos = (function () {
   }
 
   /* ---------------- la lista ---------------- */
-  function abrir() {
-    var m = App.modoDerecho && App.modoDerecho();
-    if (m === 'agente' && App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
-    abierto = null; actual = null; desdeTrabajo = false;
-    App.abrirDerecho('proyectos');
-    cargar(!datos);
-  }
-  function cargar(conGiro) {
-    if (!enLista()) return;
-    var n = ++pedido, der = App.dom.derecho;
-    if (conGiro || !datos) App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', App.cargando('Trayendo los proyectos…')));
-    api().get('/api/proyectos', { estado: 'todos' }).then(function (r) {
-      if (n !== pedido || !enLista()) return;
-      datos = r;
-      pintar();
-    }).catch(function (e) {
-      if (n !== pedido || !enLista()) return;
-      App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
-    });
-  }
-  function recargar() { if (enLista()) cargar(false); else if (enProyecto() && abierto) ver(abierto, true); }
-  function cabecera(sinNuevo) {
-    var nuevo = sinNuevo ? null : h('button.btn.primario.chico.proy-nuevo', { title: 'Nuevo proyecto', 'aria-label': 'Nuevo proyecto', onclick: function () { editar(null); } },
-      App.icono('mas'), h('span.btn-txt', 'Nuevo'));
-    var mas = extras.lista.length ? function () { return extras.lista.map(function (f) { return f(); }).filter(Boolean); } : null;
-    return App.cabPanel({ icono: 'bandera', titulo: 'Proyectos', volver: volverTrabajo(), acciones: nuevo ? [nuevo] : null, mas: mas, clase: 'proy-cab' });
-  }
-  function pintar() {
-    if (!enLista() || !datos) return;
-    var der = App.dom.derecho;
-    var viejo = der.querySelector('.der-cuerpo'), scroll = viejo ? viejo.scrollTop : 0;
-    var cuerpo = h('div.cuerpo-panel.proy-cuerpo'), scroller = h('div.der-cuerpo', cuerpo);
-    var ps = datos.proyectos || [];
-    App.add(App.vaciar(der), cabecera(!ps.length), scroller);
-    extras.arriba.forEach(function (f) { var n = f(); if (n) App.add(cuerpo, n); });
+  /* la lista vive dentro de Trabajo: es lo que se ve bajo los cuatro cuadros con «Proyectos» elegido */
+  function abrir() { App.Nav.ir('#/trabajo/proyectos'); }
+  function enLista() { return App.modoDerecho && App.modoDerecho() === 'trabajo' && App.Trabajo && App.Trabajo.vista() === 'proyectos'; }
+  function recargar() { if (enLista()) App.Trabajo.recargar(); else if (enProyecto() && abierto) ver(abierto, true); }
+  /* la lista entera (todos los estados), para Trabajo: arriba los trabados, después en curso y en pausa, plegados al pie los terminados */
+  function cuerpoLista(ps) {
+    var out = [];
+    extras.arriba.forEach(function (f) { var n = f(); if (n) out.push(n); });
     if (!ps.length) {
       var botones = extras.vacio.map(function (f) { return f(); }).filter(Boolean);
       botones.push(h('button.btn' + (botones.length ? '' : '.primario'), { onclick: function () { editar(null); } }, App.icono('mas'), 'Nuevo proyecto'));
-      App.add(cuerpo, App.vacio('bandera', 'Todavía no hay proyectos',
+      out.push(App.vacio('bandera', 'Todavía no hay proyectos',
         'Un proyecto es algo de semanas o meses (lanzar algo, llevar una cuenta, un trámite largo): junta las tareas, los flujos, las entregas y las charlas que tienen que ver, y va contando cómo viene.',
         botones));
-      return;
+      return out;
     }
     var activos = ps.filter(function (p) { return p.estado !== 'terminado' && p.estado !== 'descartado'; });
     var trabados = activos.filter(function (p) { return p.trabado; });
     var enCurso = activos.filter(function (p) { return !p.trabado && p.estado !== 'pausado'; });
     var pausados = activos.filter(function (p) { return !p.trabado && p.estado === 'pausado'; });
     var cerrados = ps.filter(function (p) { return p.estado === 'terminado' || p.estado === 'descartado'; });
-    if (trabados.length) App.add(cuerpo, App.seccion('Trabados', App.caja(trabados.map(fila)), { cuenta: String(trabados.length) }));
-    if (enCurso.length) App.add(cuerpo, App.seccion('En curso', App.caja(enCurso.map(fila)), { cuenta: String(enCurso.length) }));
-    if (pausados.length) App.add(cuerpo, App.seccion('En pausa', App.caja(pausados.map(fila)), { cuenta: String(pausados.length) }));
-    if (!activos.length) App.add(cuerpo, h('p.ayuda', 'No hay proyectos en curso.'));
-    /* al pie y plegados: los terminados */
-    if (cerrados.length) App.add(cuerpo, plegable('cerrados', 'Terminados', cerrados.length, App.caja(cerrados.map(fila))));
-    scroller.scrollTop = scroll;
+    if (trabados.length) out.push(App.seccion('Trabados', App.caja(trabados.map(fila)), { cuenta: String(trabados.length) }));
+    if (enCurso.length) out.push(App.seccion('En curso', App.caja(enCurso.map(fila)), { cuenta: String(enCurso.length) }));
+    if (pausados.length) out.push(App.seccion('En pausa', App.caja(pausados.map(fila)), { cuenta: String(pausados.length) }));
+    if (!activos.length) out.push(h('p.ayuda', 'No hay proyectos en curso.'));
+    if (cerrados.length) out.push(plegable('cerrados', 'Terminados', cerrados.length, App.caja(cerrados.map(fila))));
+    return out;
   }
+  /* lo que otras etapas suman al menú de la lista (buscar proyectos nuevos): va en el «+ Nuevo» de Trabajo */
+  function menuLista() { return extras.lista.map(function (f) { return f(); }).filter(Boolean); }
   function fila(p) {
     return App.fila({ marca: 'bandera', tono: p.trabado ? 'aviso' : p.estado === 'terminado' ? 'ok' : null, titulo: p.titulo, sub: bajada(p),
       title: p.objetivo || p.titulo, clase: 'proy-fila', alTocar: function () { ver(p.slug); } });
@@ -118,8 +88,6 @@ App.Proyectos = (function () {
   function ver(slug, sinGiro) {
     var m = App.modoDerecho && App.modoDerecho();
     if (m === 'agente' && App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
-    if (slug !== abierto || !enProyecto()) desdeTrabajo = desdeSlug === slug;
-    desdeSlug = null;
     abierto = slug;
     var n = ++pedido, der = App.dom.derecho;
     App.abrirDerecho('proyecto');
@@ -135,16 +103,15 @@ App.Proyectos = (function () {
       App.add(App.vaciar(der), App.cabPanel({ icono: 'bandera', titulo: 'Proyecto', volver: volverLista() }), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
   }
-  function volverTrabajo() { return { texto: 'Trabajo', accion: function () { App.Nav.ir('#/trabajo'); } }; }
-  function volverLista() { return desdeTrabajo ? volverTrabajo() : { texto: 'Proyectos', accion: function () { App.Nav.ir('#/trabajo/proyectos'); } }; }
-  function poner(r) { if (r && r.proyecto) { actual = r.proyecto; datos = null; etiquetas = {}; pintarProyecto(); } }
+  function volverLista() { return { texto: 'Proyectos', accion: function () { App.Nav.ir('#/trabajo/proyectos'); } }; }
+  function poner(r) { if (r && r.proyecto) { actual = r.proyecto; etiquetas = {}; pintarProyecto(); } }
   function fallo(e) { App.aviso(e.message || 'No pude guardar.', true); }
 
   function menuProyecto() {
     var p = actual, slug = p.slug;
     var items = extras.proyecto.map(function (f) { return f(p); }).filter(Boolean);
     if (p.trabado) items.unshift({ texto: 'Sigue bien así', icono: 'ok', nota: 'saca el aviso de trabado', accion: function () {
-      api().post('/api/proyectos/' + encodeURIComponent(p.slug) + '/bitacora', { texto: 'Lo miré: sigue bien así.' }).then(function (r) { datos = null; poner(r); }).catch(fallo);
+      api().post('/api/proyectos/' + encodeURIComponent(p.slug) + '/bitacora', { texto: 'Lo miré: sigue bien así.' }).then(function (r) { poner(r); }).catch(fallo);
     } });
     if (activo(p)) items.unshift({ texto: 'Anotar un avance', icono: 'lapiz', accion: anotar },
       { texto: 'Vincular una tarea o flujo…', icono: 'reloj', accion: function () { vincularAlgo(p); } });
@@ -162,7 +129,7 @@ App.Proyectos = (function () {
     items.push({ texto: 'Borrar proyecto', icono: 'papelera', peligro: true, accion: function () {
       App.confirmar('¿Borrar «' + p.titulo + '»?', 'Se borra el proyecto con su bitácora. Las tareas, flujos y charlas vinculadas no se tocan. No se puede deshacer.', 'Borrar', true).then(function (si) {
         if (!si) return;
-        api().del('/api/proyectos/' + encodeURIComponent(slug)).then(function () { datos = null; App.Nav.ir('#/trabajo/proyectos'); }).catch(fallo);
+        api().del('/api/proyectos/' + encodeURIComponent(slug)).then(function () { App.Nav.ir('#/trabajo/proyectos'); }).catch(fallo);
       });
     } });
     return items;
@@ -174,7 +141,7 @@ App.Proyectos = (function () {
     var ok = h('button.btn.primario', { onclick: function () {
       if (el.valor() === p.estado) { hj.cerrar(); return; }
       ok.disabled = true;
-      api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: el.valor() }).then(function (r) { hj.cerrar(); datos = null; poner(r); }).catch(function (e) { ok.disabled = false; fallo(e); });
+      api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: el.valor() }).then(function (r) { hj.cerrar(); poner(r); }).catch(function (e) { ok.disabled = false; fallo(e); });
     } }, 'Cambiar');
     App.add(hj.cuerpo, el);
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
@@ -267,7 +234,7 @@ App.Proyectos = (function () {
     /* la acción principal: pedir que el responsable lo revise (anotar quedó en el ⋯) */
     var principal = (extras.cuerpo.map(function (f) { return f(p); }).filter(Boolean)[0]) ||
       (activo(p) ? botonRevision(p) : h('button.btn.chico', { type: 'button', onclick: function () {
-        api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: 'abierto' }).then(function (r) { datos = null; poner(r); }).catch(fallo);
+        api().patch('/api/proyectos/' + encodeURIComponent(p.slug), { estado: 'abierto' }).then(function (r) { poner(r); }).catch(fallo);
       } }, App.icono('recargar'), 'Reabrir'));
     App.add(cuerpo, h('div.proy-objetivo',
       p.objetivo ? h('p.proy-obj-txt', p.objetivo) : h('p.proy-obj-txt.tenue', 'Sin objetivo todavía. Contá para qué es en «Editar».'),
@@ -405,7 +372,7 @@ App.Proyectos = (function () {
       ok.disabled = true;
       var pedidoGuardar = p ? api().patch('/api/proyectos/' + encodeURIComponent(p.slug), cuerpo) : api().post('/api/proyectos', cuerpo);
       pedidoGuardar.then(function (r) {
-        hj.cerrar(); datos = null;
+        hj.cerrar();
         if (p) poner(r); else App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(r.proyecto.slug));
         if (pre.alCrear) pre.alCrear(r.proyecto);
       }).catch(function (e) { ok.disabled = false; fallo(e); });
@@ -425,7 +392,7 @@ App.Proyectos = (function () {
         ok.disabled = true;
         var titulo = (primero || 'Charla').replace(/\s+/g, ' ').trim().slice(0, 80) + ' (' + a.nombre + ')';
         api().post('/api/proyectos/' + encodeURIComponent(el.valor()) + '/vinculos', { tipo: 'charla', ref: ref, titulo: titulo, nota: 'Se sumó una charla con ' + a.nombre + '.' }).then(function (x) {
-          hj.cerrar(); datos = null;
+          hj.cerrar();
           App.aviso('Sumada a «' + x.proyecto.titulo + '». ' + a.nombre + ' lo va a tener en cuenta.');
         }).catch(function (e) { ok.disabled = false; fallo(e); });
       } }, 'Sumar');
@@ -485,7 +452,7 @@ App.Proyectos = (function () {
         /* la etiqueta de esta corrida queda ya puesta: quien repinta enseguida (la corrida abierta) la ve sin esperar */
         var et = etiquetas.corrida || { mapa: {}, hasta: 0 };
         et.mapa[String(c.id)] = [{ slug: (r.proyecto || {}).slug || d.proyecto, titulo: (r.proyecto || {}).titulo || tit }];
-        etiquetas.corrida = et; datos = null;
+        etiquetas.corrida = et;
         App.aviso((d.nuevo ? 'Creado «' : 'Sumada a «') + ((r.proyecto && r.proyecto.titulo) || tit) + '». Lo que entregue cada paso va a su bitácora.');
         if (alListo) alListo(r.proyecto);
       }).catch(fallo);
@@ -495,11 +462,10 @@ App.Proyectos = (function () {
 
   return {
     abrir: abrir,
-    /* desde el inicio de Trabajo: abre el proyecto y su «‹» vuelve a Trabajo */
-    desdeTrabajo: function (slug) { desdeSlug = slug; App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(slug)); }, ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
+    ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
     ruta: function () { return enProyecto() && abierto ? '#/trabajo/proyectos/' + encodeURIComponent(abierto) : '#/trabajo/proyectos'; },
-    lista: function () { return datos ? datos.proyectos || [] : null; },
+    cuerpoLista: cuerpoLista, menuLista: menuLista, enLista: enLista,
     /* para que otros módulos sumen acciones: 'lista' (⋯ de la lista), 'vacio' (botón del vacío), 'arriba' (un aviso
        arriba de la lista), 'proyecto' (⋯ del proyecto, recibe el proyecto) y 'cuerpo' (la acción principal del proyecto) */
     sumar: function (donde, f) { extras[donde].push(f); },
