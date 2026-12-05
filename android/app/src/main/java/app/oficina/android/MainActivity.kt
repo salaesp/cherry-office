@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
     private fun atender(i: Intent?) {
         val prefs = Prefs(this)
         if (prefs.base == null || i?.action == VINCULAR) { mostrarVincular(); return }
+        // el atajo «Llamar a la secretaría»: la llamada nativa, sin abrir la oficina en Chrome
+        if (i?.action == LLAMAR) { startActivity(Intent(this, LlamadaActivity::class.java)); finish(); return }
         Secretaria.actualizar(this)
         AvisosNativos.asegurar(this)
         abrir(
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val VINCULAR = "app.oficina.android.VINCULAR"
+        const val LLAMAR = "app.oficina.android.LLAMAR"
         /** abrir la oficina en [RUTA] (al tocar un aviso de AvisosNativos) */
         const val ABRIR = "app.oficina.android.ABRIR"
         const val RUTA = "ruta"

@@ -12,7 +12,8 @@ import android.widget.RemoteViews
 /**
  * Widget 2×2 «sale del marco» (bocetos/widget-android/tarjeta.html, opción D): la tarjeta se tiñe con el color de
  * la ropa de la secretaría, su busto pixel se asoma por arriba y va solo su nombre. «Escribir» y «Hablar» abren
- * una charla nueva con ella; tocar el busto abre la app en la última charla.
+ * una charla nueva con ella; tocar el busto abre la app en la última charla. Si la oficina tiene elegida la llamada en vivo
+ * con GPT-Live (Ajustes › Voz), «Hablar» la llama en cambio (LlamadaActivity).
  */
 class WidgetSecretaria : AppWidgetProvider() {
 
@@ -41,6 +42,12 @@ class WidgetSecretaria : AppWidgetProvider() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             return PendingIntent.getActivity(ctx, codigo, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        /** La llamada en vivo nativa (LlamadaActivity), cuando la oficina tiene elegida la de GPT-Live. */
+        private fun llamar(ctx: Context): PendingIntent {
+            val i = Intent(ctx, LlamadaActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+            return PendingIntent.getActivity(ctx, 4, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
         private fun vistas(ctx: Context): RemoteViews {
@@ -73,7 +80,7 @@ class WidgetSecretaria : AppWidgetProvider() {
             }
 
             v.setOnClickPendingIntent(R.id.w_escribir, abrir(ctx, ESCRIBIR, 1))
-            v.setOnClickPendingIntent(R.id.w_hablar, abrir(ctx, AUDIO, 2))
+            v.setOnClickPendingIntent(R.id.w_hablar, if (p.llamadaLista) llamar(ctx) else abrir(ctx, AUDIO, 2))
             v.setOnClickPendingIntent(R.id.w_abrir, abrir(ctx, null, 3))
             return v
         }

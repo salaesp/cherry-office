@@ -48,6 +48,11 @@ object Secretaria {
         var ag: JSONObject? = null
         for (i in 0 until (agentes?.length() ?: 0)) agentes!!.getJSONObject(i).let { if (it.optString("id") == id) ag = it }
         p.secretariaId = id
+        // con la llamada en vivo de GPT-Live elegida y lista, «Hablar» del widget llama en vez de grabar un audio
+        p.llamadaLista = try {
+            val e = withContext(Dispatchers.IO) { api.get("/api/voz") }.optJSONObject("vivo")?.optJSONObject("efectiva")
+            e?.optString("motor") == "live" && !e.has("falta")
+        } catch (_: ErrorOficina) { p.llamadaLista }
         p.secretariaNombre = ag?.optString("nombre")?.ifBlank { null } ?: "Secretaría"
 
         val avatar = ag?.optJSONObject("avatar")

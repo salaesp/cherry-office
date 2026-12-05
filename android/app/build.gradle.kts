@@ -72,5 +72,7 @@ dependencies {
     implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.5.0")
     // Lector de QR de Google Play: no pide permiso de cámara y no suma la cámara a la app
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // La llamada en vivo nativa (Llamada.kt): WebRTC de Google empaquetado para Android
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
     testImplementation("junit:junit:4.13.2")
 }

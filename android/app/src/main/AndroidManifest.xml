@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- La llamada en vivo con la secretaría (Llamada.kt): micrófono, modo llamada y su servicio con aviso fijo -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- Android 11+: para encontrar Chrome (u otro navegador con Trusted Web Activity) -->
     <queries>
@@ -88,6 +92,18 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- La llamada en vivo con GPT-Live, nativa: sigue con la pantalla apagada (Llamada.kt, LlamadaActivity.kt) -->
+        <activity
+            android:name=".LlamadaActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.oficina.android.llamada"
+            android:theme="@style/Tema" />
+        <service
+            android:name=".Llamada"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <receiver
             android:name=".WidgetSecretaria"

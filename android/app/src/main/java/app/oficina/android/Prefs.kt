@@ -36,6 +36,11 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("sec_firma", null)
         set(v) = sp.edit().putString("sec_firma", v).apply()
 
+    /** la oficina tiene elegida la llamada en vivo con GPT-Live (Ajustes › Voz) y lista: «Hablar» del widget llama */
+    var llamadaLista: Boolean
+        get() = sp.getBoolean("llamada_lista", false)
+        set(v) = sp.edit().putBoolean("llamada_lista", v).apply()
+
     /** id de este teléfono para los avisos de la app (la oficina lo anota como `nativo:<id>`, backend/src/push.ts) */
     val dispositivo: String
         get() = sp.getString("dispositivo", null) ?: java.util.UUID.randomUUID().toString().also { sp.edit().putString("dispositivo", it).apply() }
