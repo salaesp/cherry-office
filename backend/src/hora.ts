@@ -39,3 +39,15 @@ export function instruccionHora(formato: FormatoHora | undefined): string {
     ? 'Escribí las horas en formato de 12 horas, con a. m. o p. m. (por ejemplo 8:30 p. m.): así las ve la persona en la app.'
     : 'Escribí las horas en formato de 24 horas (por ejemplo 20:30): así las ve la persona en la app.'
 }
+
+/** Una línea con el momento actual para el principio del mensaje que recibe el agente en el chat, así no gasta una
+ *  herramienta (ni segundos) en averiguar la fecha o la hora. Va en el mensaje y no en las instrucciones: la hora cambia en
+ *  cada mensaje y unas instrucciones distintas cada vez le romperían la caché del modelo a la charla entera. */
+export function lineaAhora(d: Date, formato: FormatoHora | undefined, zona = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
+  let fecha: string
+  try { fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: zona }) } catch {
+    fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    zona = ''
+  }
+  return `[Ahora es ${fecha}, ${formatearHora(d, formato, zona || undefined)}${zona ? ` (hora de ${zona})` : ''}. Esta línea la agrega la app, no la persona.]`
+}
