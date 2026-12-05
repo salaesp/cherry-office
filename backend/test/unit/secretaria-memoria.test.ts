@@ -459,7 +459,8 @@ describe('API', () => {
   test('listar, leer, guardar a mano, cambiar estado, borrar', async () => {
     const { b, carpeta, mem } = await preparar()
     expect((await llamar(b, 'GET', raiz)).obj).toMatchObject({ existe: false, temas: [], dias: [], semanas: [], fichas: [], sugerencias: [] })
-    mem.guardarTema(carpeta, { tema: 'Turno cardiólogo', fecha: '2026-12-04 10:00', nota: 'pidió turno', origen: 'WhatsApp · Mamá' })
+    // fecha lejana: con una ya pasada el tema cuenta como vencido y sale trabado
+    mem.guardarTema(carpeta, { tema: 'Turno cardiólogo', fecha: '2099-12-04 10:00', nota: 'pidió turno', origen: 'WhatsApp · Mamá' })
     mem.guardarTema(carpeta, { tema: 'Viejo', estado: 'resuelto', nota: 'ya está' })
     mem.guardarFicha(carpeta, { nombre: 'Mamá', tipo: 'persona', hecho: 'Atiende con el Dr. X' })
     mem.anotarDiario(carpeta, { texto: 'algo', origen: 'Charla' })
@@ -467,7 +468,7 @@ describe('API', () => {
     expect(l.id).toBe(idOficina(carpeta))
     expect(l.existe).toBe(true)
     expect(l.temas.map((t: any) => t.slug).sort()).toEqual(['turno-cardiologo', 'viejo'])
-    expect(l.temas.find((t: any) => t.slug === 'turno-cardiologo')).toMatchObject({ estado: 'abierto', fecha: '2026-12-04 10:00', diasSinMovimiento: 0, trabado: false })
+    expect(l.temas.find((t: any) => t.slug === 'turno-cardiologo')).toMatchObject({ estado: 'abierto', fecha: '2099-12-04 10:00', diasSinMovimiento: 0, trabado: false })
     expect(l.fichas).toEqual([expect.objectContaining({ slug: 'mama', nombre: 'Mamá', tipo: 'persona', datos: 1 })])
     expect(l.dias).toEqual([{ dia: diaLocal(), entradas: 1, resumen: false }])
     expect((await llamar(b, 'GET', raiz, undefined, { estado: 'resuelto' })).obj.temas.map((t: any) => t.slug)).toEqual(['viejo'])
@@ -479,7 +480,7 @@ describe('API', () => {
     expect((await llamar(b, 'GET', raiz + '/archivo', undefined, { ruta: 'temas/no-existe.md' })).status).toBe(404)
 
     // editado a mano
-    const nuevo = arch.obj.texto.replace('Estado: abierto', 'Estado: esperando').replace('Fecha: 2026-12-04 10:00', 'Fecha: 2026-12-11 09:30')
+    const nuevo = arch.obj.texto.replace('Estado: abierto', 'Estado: esperando').replace('Fecha: 2099-12-04 10:00', 'Fecha: 2026-12-11 09:30')
     const g = await llamar(b, 'PUT', raiz + '/archivo', { ruta: 'temas/turno-cardiologo.md', texto: nuevo })
     expect(g.status).toBe(200)
     expect((await llamar(b, 'GET', raiz)).obj.temas.find((t: any) => t.slug === 'turno-cardiologo')).toMatchObject({ estado: 'esperando', fecha: '2026-12-11 09:30' })
