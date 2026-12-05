@@ -14,7 +14,7 @@ window.App = window.App || {};
 App.Hoy = (function () {
   'use strict';
   var h = function () { return App.h.apply(null, arguments); };
-  var ANCHO = 380;   // px de la lista que sube del dock (dock.css .hoy-pop)
+  var ANCHO = 440;   // px de la lista que sube del dock (dock.css .hoy-pop)
   var pop = null, cab = null, cuerpo = null, boton = null, vivo = null;
   var datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null;
 

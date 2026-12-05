@@ -297,6 +297,6 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .band-izq { min-width: 0; }
 .band-izq > .seccion-ui:first-child, .band-der > .seccion-ui:first-child { margin-top: 0; }
 @container (min-width: 760px) {
-  .band-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 28px; align-items: start; }
+  .band-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 28px; align-items: start; }
   .band-der { position: sticky; top: 0; }
 }
