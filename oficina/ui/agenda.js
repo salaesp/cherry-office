@@ -1,7 +1,7 @@
 /* Tu agenda (en la Bandeja): los 7 días que vienen y, en cada uno,
-   - «Para este día»: tus tareas (Google Tasks), los asuntos que siguen los agentes y los hitos de los proyectos que
-     vencen ese día (hoy también lo vencido). Cada uno con su círculo para cerrarlo, menos tus tareas: esas se marcan en
-     Google Tasks.
+   - «Para este día»: tus tareas (Google Tasks) y los hitos de los proyectos que vencen ese día (hoy también lo vencido).
+     Los hitos llevan su círculo para cerrarlos; tus tareas se marcan en Google Tasks. Los asuntos de los agentes no van:
+     su fecha suele ser cuándo vuelven a mirarlos, no algo tuyo, y ya están en Trabajo › Asuntos.
    - «A su hora»: los eventos de tu calendario (barra verde) y, más chicas y en gris, las tareas programadas de la oficina.
    El calendario y tus tareas los guarda la secretaría cuando revisa la fuente Calendario (GET /api/agenda,
    backend/src/agenda.ts): están al día de su última revisión, y el pie lo dice. */
@@ -12,7 +12,7 @@ App.Agenda = (function () {
   var api = function () { return App.api; };
   var DIAS = 7;
   var dia = 0;          // días desde hoy (0 = hoy)
-  var datos = null;     // {agenda, tareas, proyectos, asuntos} de la última carga
+  var datos = null;     // {agenda, tareas, proyectos} de la última carga
   var caja = null;      // la sección a la vista (se repinta en el lugar)
   var pedido = 0, cargado = 0;
 
@@ -61,10 +61,6 @@ App.Agenda = (function () {
     (datos.agenda.tareas || []).forEach(function (t) {
       if (t.dia ? toca(t.dia) : hoy) out.push({ tipo: 'tuya', t: t, f: t.dia || '' });
     });
-    (datos.asuntos || []).forEach(function (t) {
-      var f = (t.fecha || '').slice(0, 10);
-      if (f && toca(f)) out.push({ tipo: 'asunto', t: t, f: f });
-    });
     (datos.proyectos || []).filter(activo).forEach(function (p) {
       (p.hitosConFecha || []).forEach(function (x) { if (toca(x.fecha)) out.push({ tipo: 'hito', p: p, x: x, f: x.fecha }); });
     });
@@ -98,19 +94,6 @@ App.Agenda = (function () {
     if (it.tipo === 'tuya') {
       return App.fila({ marca: 'menu', titulo: it.t.titulo, sub: ['Tus tareas', vence(it.f, clave)].filter(Boolean).join(' · '),
         title: it.t.titulo + ' · se marca en Google Tasks', clase: 'ag-fila' });
-    }
-    if (it.tipo === 'asunto') {
-      var t = it.t, a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
-      var hora = (t.fecha || '').slice(11, 16);
-      var cerrar = function () {
-        var base = t.privado ? '/api/secretaria/memoria' : '/api/agentes/' + encodeURIComponent(t.agente) + '/seguimiento';
-        return api().post(base + '/tema', { slug: t.slug, estado: 'resuelto' });
-      };
-      return App.fila({ marca: a, titulo: t.titulo, clase: 'ag-fila',
-        sub: [a.nombre, vence(it.f, clave) || (hora ? App.hora(hora) : ''), t.proximo].filter(Boolean).join(' · '),
-        title: a.nombre + ' · ' + t.titulo,
-        principal: circulo(t.titulo, cerrar),
-        alTocar: function () { if (App.MemoriaAgente) App.MemoriaAgente.verAsunto(a, t, recargar); } });
     }
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
@@ -174,11 +157,10 @@ App.Agenda = (function () {
     Promise.all([
       api().get('/api/agenda').catch(nada({ eventos: [], tareas: [] })),
       api().get('/api/tareas').then(function (r) { return r.tareas || []; }).catch(nada([])),
-      api().get('/api/proyectos').then(function (r) { return r.proyectos || []; }).catch(nada([])),
-      api().get('/api/seguimiento').then(function (r) { return r.asuntos || []; }).catch(nada([]))
+      api().get('/api/proyectos').then(function (r) { return r.proyectos || []; }).catch(nada([]))
     ]).then(function (rs) {
       if (n !== pedido) return;
-      datos = { agenda: rs[0], tareas: rs[1], proyectos: rs[2], asuntos: rs[3] }; cargado = Date.now();
+      datos = { agenda: rs[0], tareas: rs[1], proyectos: rs[2] }; cargado = Date.now();
       pintar();
     });
   }
