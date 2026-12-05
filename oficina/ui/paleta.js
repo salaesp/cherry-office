@@ -61,8 +61,9 @@ App.Paleta = (function () {
 
     /* empezar algo nuevo: la lista única (app.js App.accionesNuevo), con los mismos nombres que el «+» del dock */
     (App.accionesNuevo ? App.accionesNuevo() : []).forEach(function (a) { ag('Nuevo', 'Nuevo', a.icono, a.texto, '', a.texto + ' nuevo ' + (a.buscar || ''), function () { a.accion(); }); });
-    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida editar', function () { App.Trabajo.abrir('todo'); }],
-     ['Tareas programadas y pendientes', 'reloj', '', 'tareas programadas pendientes', function () { App.Trabajo.abrir(); }],
+    [['Flujos', 'flujo', 'Correr, editar o armar uno nuevo', 'flujos flujo corrida editar', function () { App.Trabajo.abrir('flujos'); }],
+     ['Tareas programadas', 'reloj', '', 'tareas programadas rutinas', function () { App.Trabajo.abrir('tareas'); }],
+     ['Asuntos', 'pin', 'Lo que siguen los agentes', 'asuntos seguimiento pendientes temas', function () { App.Trabajo.abrir('asuntos'); }],
      ['Propuestas', 'chispa', 'Lo que te propusieron para la oficina', 'propuestas tarjetas borrador aprobar', function () { App.Nav.ir('#/equipo/creador'); }],
      ['Ajustes', 'ajustes', '', 'ajustes configuracion', function () { App.Ajustes.abrir(); }],
      ['Nombre de la oficina y quién dirige', 'edificio', '', 'nombre oficina dirige general', function () { App.Ajustes.abrir('general'); }],

@@ -18,6 +18,7 @@ import { contratar, nuevoAgenteDesde } from './agentes.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
+import { diaLocal } from './memoria-estructura.js'
 import { deptoRecepcion, type AgenteDef, type ConectorAsignado, type Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { Acciones as AccionesPermisos, TodosConectores, clasificarHerramienta, cortoHerramienta } from './permisos.js'
@@ -321,13 +322,17 @@ export const fuenteGmail = fuenteConector({
   ].join('\n'),
 })
 
+/** Cuántos días mira la revisión del calendario (los que muestra la agenda de la Bandeja). */
+export const diasAgenda = 7
+
 export const fuenteCalendario = fuenteConector({
   id: 'calendario',
   nombre: 'Calendario',
   patron: /calendar|calendario/i,
   instruccion: (c, desde, ahora) => [
-    `Mirá con tus herramientas del calendario los eventos de ${c.duenio} de hoy y de las próximas 48 horas (ahora es ${fechaLarga(ahora, c.s.config.formatoHora)}).`,
-    `- Armá la agenda de lo que viene. Lo de hoy, siempre; del resto, mencioná solo lo nuevo o lo que cambió desde la revisión anterior (${fechaLarga(desde, c.s.config.formatoHora)}).`,
+    `Mirá con tus herramientas del calendario los eventos de ${c.duenio} de hoy y de los próximos ${diasAgenda - 1} días (ahora es ${fechaLarga(ahora, c.s.config.formatoHora)}).`,
+    `- Guardalos todos con agenda_guardar (desde hoy, ${diaLocal(new Date(ahora * 1000))}, hasta ${diaLocal(new Date((ahora + (diasAgenda - 1) * 86400) * 1000))}): es lo que ${c.duenio} ve en su agenda de la app. Si tenés herramientas de tareas (Google Tasks), leé también sus tareas pendientes y mandalas en «tareas».`,
+    `- En tus notas, lo de hoy y mañana, siempre; del resto, mencioná solo lo nuevo o lo que cambió desde la revisión anterior (${fechaLarga(desde, c.s.config.formatoHora)}).`,
     '- Si otra fuente habla de un evento que ya está en el calendario, no propongas crearlo de nuevo.',
   ].join('\n'),
 })
@@ -335,9 +340,10 @@ export const fuenteCalendario = fuenteConector({
 // MARK: - armar la secretaría en un paso
 
 /** Para cada fuente de conector: con qué servidor se lee y si además puede proponer (Calendario: crear eventos). */
-const conectoresDeFuente: Record<string, { patron: RegExp; actuar: boolean }> = {
-  gmail: { patron: /gmail/i, actuar: false },
-  calendario: { patron: /calendar|calendario/i, actuar: true },
+const conectoresDeFuente: Record<string, { patron: RegExp; actuar: boolean }[]> = {
+  gmail: [{ patron: /gmail/i, actuar: false }],
+  /** con el calendario, también las tareas (Google Tasks), solo para leer: van a la agenda de la Bandeja */
+  calendario: [{ patron: /calendar|calendario/i, actuar: true }, { patron: /tasks|tareas/i, actuar: false }],
 }
 
 /** Asigna al agente el conector de cada fuente prendida (para leer; el calendario también para proponer eventos), si
@@ -348,9 +354,7 @@ export function conectoresParaFuentes(s: Servicios, def: AgenteDef, ids: string[
   if (!catalogo) return undefined
   const actuales = [...(def.conectores ?? [])]
   let cambio = false
-  for (const id of ids) {
-    const c = conectoresDeFuente[id]
-    if (!c) continue
+  for (const c of ids.flatMap((id) => conectoresDeFuente[id] ?? [])) {
     const srv = catalogo.find((x) => c.patron.test(x.nombre) && x.estado === 'connected')
     if (!srv) continue
     const leer = srv.herramientas.filter((h) => clasificarHerramienta(cortoHerramienta(h)) === 'leer')

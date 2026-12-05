@@ -15,17 +15,15 @@ App.Dock = (function () {
 
   /* la segunda línea de cada botón: lo que hay ahora; [texto, resaltado] o solo texto */
   var DETALLE = {
-    logo: function () { return 'Nombre y quién dirige'; },
     nuevo: function () { return 'Charla, reunión, tarea o flujo'; },
     /* el mismo número que la Bandeja y Hoy (parte.js cuantos); abajo, de qué son */
     bandeja: function () {
       var n = App.Parte && App.Parte.cuantos ? App.Parte.cuantos() : 0;
-      if (!n) return 'Todo al día';
+      if (!n) return 'Todo al día · tu agenda';
       var rev = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0;
       var per = App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0;
       return [plural(n, 'te espera', 'te esperan'), juntar([per ? plural(per, 'permiso', 'permisos') : null, rev ? plural(rev, 'para revisar', 'para revisar') : null])];
     },
-    oficina: function () { return 'Cierra la ventana y deja la maqueta'; },
     equipo: function () {
       var r = App.E && App.E.reunion, reu = r && (r.estado === 'en_curso' || r.estado === 'esperando');
       var n = Object.keys((App.E && App.E.actividad) || {}).length;
@@ -39,14 +37,14 @@ App.Dock = (function () {
       if (b && !b.classList.contains('oculto') && b.textContent) {
         return b.classList.contains('aviso') ? [b.title || plural(+b.textContent, 'cosa te espera', 'cosas te esperan')] : ['Hay tareas corriendo'];
       }
-      return 'Proyectos, tareas y flujos';
+      return 'Proyectos, asuntos, tareas y flujos';
     },
     secretaria: function () { return 'Secretaría · tocá para abrir la charla, mantené para grabar'; },
     uso: function (el) { return (el.getAttribute('data-titulo') || '').replace(/^Uso de Claude:?\s*/, '') || 'Cuánto usaste del plan'; },
     buscar: function () { return 'Personas, charlas, archivos y acciones'; },
     ajustes: function () { return App.Actualizacion && App.Actualizacion.nuevos() ? ['Hay una versión nueva'] : null; }
   };
-  var TITULO = { uso: 'Uso de Claude', logo: function () { return (App.E && App.E.oficina && App.E.oficina.nombre) || 'Oficina'; } };
+  var TITULO = { uso: 'Uso de Claude' };
 
   /* «Bandeja (⌘1)» → nombre y atajo */
   function partir(t) {

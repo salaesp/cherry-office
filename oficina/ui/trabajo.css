@@ -1,6 +1,6 @@
-/* Trabajo (trabajo.js): tareas y flujos en una sola vista, con Agenda y Todo. Las listas son la fila de siempre
-   (App.fila en App.caja); acá queda lo propio: la barra, la agenda por horas y el costado de la compu ancha.
-   El ancho de la ventana lo decide la navegación (anchos «lectura» y «trabajo»): esto está pensado para ~960. */
+/* Trabajo (trabajo.js): el inicio con los cuatro cuadros y «Necesitan algo», y las listas de Tareas, Flujos y Asuntos.
+   Las listas son la fila de siempre (App.fila en App.caja); acá queda lo propio: los cuadros y la cabecera del celular.
+   El ancho de la ventana lo decide la navegación: esto está pensado para ~960. */
 
 /* Trabajo no tiene columna de lista: la vista es una sola */
 .app[data-seccion="trabajo"] .ventana > .lista-col { display: none !important; }
@@ -9,101 +9,37 @@
 }
 
 .trab-cuerpo { container-type: inline-size; }
+.trab-cuerpo > .seccion-ui:first-child { margin-top: 0; }
 .trab-nuevo svg { width: 14px; height: 14px; }
 
-/* barra: Agenda | Todo (el control partido), pegada arriba al bajar */
-.trab-barra { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 2; margin: -8px 0 -8px; padding: 8px 0; background: var(--panel); }
+/* los cuatro cuadros: «Para lograr» y «Corren solos», de a dos; en lo ancho, los dos grupos lado a lado */
+.trab-inicio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 8px; }
+@container (min-width: 620px) { .trab-inicio { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } }
+.trab-grupo-rot { margin: 0 4px 8px; font-size: var(--letra-rotulo); color: var(--tenue); }
+.trab-cuadros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.trab-cuadro { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px 14px 13px; border: 0; border-radius: var(--r-caja);
+  background: var(--panel); box-shadow: var(--anillo); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: background var(--t-rapida); }
+.trab-cuadro:hover { background: var(--hover-fila); }
+.trab-cuadro:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.trab-cuadro-cab { display: flex; align-items: center; gap: 6px; color: var(--suave); font-size: var(--letra-bajada); }
+.trab-cuadro-cab svg { width: 15px; height: 15px; flex: none; }
+.trab-cuadro-n { font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.trab-cuadro-sub { max-width: 100%; font-size: var(--letra-bajada); color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trab-cuadro.alerta .trab-cuadro-sub { color: var(--aviso); font-weight: 500; }
 
-/* la franja de Proyectos, arriba de todo: una tarjeta por proyecto que se desliza de costado. Al bajar se va con el
-   resto y la barra Agenda | Todo queda pegada arriba */
-.trab-cuerpo > .seccion-ui:first-child { margin-top: 0; }
-.trab-franja { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -2px; padding: 2px 2px 4px; }
-.trab-franja::-webkit-scrollbar { display: none; }
-.trab-proy { flex: 0 0 176px; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 12px 11px;
-  border: 0; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: background var(--t-rapida); }
-.trab-proy:hover { background: var(--hover-fila); }
-.trab-proy:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
-.trab-proy-tit { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
-.trab-proy-nom { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-proy-pto { width: 7px; height: 7px; border-radius: 50%; background: var(--aviso); flex: none; }
-.trab-proy-sub { font-size: var(--letra-bajada); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-proy-avance { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--relleno); overflow: hidden; }
-.trab-proy-avance > b { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
-.trab-proy.trabado { background: var(--aviso-suave); box-shadow: none; }
-.trab-proy.trabado:hover { background: color-mix(in srgb, var(--aviso-suave) 85%, var(--aviso)); }
-.trab-proy.trabado .trab-proy-sub { color: var(--aviso); }
-.trab-proy.trabado .trab-proy-avance > b { background: var(--aviso); }
-.trab-proy.pausado { opacity: .7; }
-.trab-proy-vacio { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px dashed var(--linea-fuerte); border-radius: var(--r-caja);
-  background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
-.trab-proy-vacio:hover { background: var(--hover-fila); }
-.trab-proy-vacio svg { width: 15px; height: 15px; flex: none; color: var(--suave); }
-.trab-proy-vacio-txt { color: var(--tenue); font-size: var(--letra-bajada); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trab-nada { margin: 16px 4px 0; }
+.trab-lema { margin: 0 4px 12px; }
+.trab-hechas { align-self: flex-start; margin: 4px 0 0; }
+.trab-ayuda { margin: 12px 4px 0; }
 
-/* los hitos que vencen ese día, arriba de las horas de la agenda (en verde); el vencido va en «Te esperan» */
-.trab-hitos { margin: 0 0 8px; }
-.fila.trab-hito:not(.vencido) { background: color-mix(in srgb, var(--ok-suave) 55%, transparent); }
-.fila.trab-hito:not(.vencido).tocable:hover { background: var(--ok-suave); }
-.fila.trab-hito .proy-check { margin: 0 2px 0 0; }
-
-/* las secciones que se pliegan tocando su título (Tareas, Flujos) */
+/* las secciones que se pliegan tocando su título (las usa proyectos.js) */
 .trab-plegar { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .trab-plegar > svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform var(--t-rapida); }
 .trab-plegar.abierto > svg { transform: none; }
 .trab-plegar:hover { color: var(--texto); }
 .trab-plegar:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: var(--r-chico); }
-.trab-sec-cuerpo { display: flex; flex-direction: column; gap: 8px; }
-.trab-sec-cuerpo > .trab-hechas { align-self: flex-start; }
-.trab-sec-cuerpo > .ayuda { margin: 0; padding: 0 4px; }
-.trab-nueva svg { width: 14px; height: 14px; }
 
-/* agenda + costado (en la compu ancha, tus tareas y tus flujos al lado) */
-.trab-dos { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
-.trab-lado { position: sticky; top: 48px; display: flex; flex-direction: column; gap: 24px; }
-.trab-lado .seccion-ui { margin: 0; }
-.trab-lado .seccion-tit { margin: 0 4px 8px; }
-@container (max-width: 760px) {
-  .trab-dos { grid-template-columns: minmax(0, 1fr); }
-  .trab-lado { display: none; }
-}
-
-.trab-dias { display: flex; gap: 4px; margin-bottom: 8px; }
-.trab-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 4px 0; border-radius: var(--r-control); cursor: pointer; color: var(--suave); font-size: var(--letra-rotulo); }
-.trab-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
-.trab-dia:hover { background: var(--hover-fila); }
-.trab-dia.sel { background: var(--acento); color: var(--sobre-acento); }
-.trab-dia.sel b { color: var(--sobre-acento); }
-.trab-dia-pt { width: 4px; height: 4px; border-radius: 50%; }
-.trab-dia-pt.hay { background: var(--tenue); }
-.trab-dia.sel .trab-dia-pt.hay { background: var(--sobre-acento); }
-
-.trab-hora { display: flex; gap: 12px; min-height: 48px; }
-.trab-hora.libre { min-height: 32px; }
-.trab-hora-n { width: 40px; flex: none; font-size: var(--letra-rotulo); color: var(--tenue); text-align: right; padding-top: 8px; font-variant-numeric: tabular-nums; }
-.trab-hora.pasada .trab-hora-n { opacity: .55; }
-.trab-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 4px; }
-
-.trab-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
-.trab-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
-.trab-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
-
-/* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» (tocarlo crea una tarea a esa hora) */
-.trab-hora.tramo { min-height: 0; }
-.trab-hora.tramo .trab-slot { padding: 4px 0; border-top: 0; }
-.trab-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; border: 1.5px dashed var(--linea-fuerte); background: none; border-radius: var(--r-control); padding: 4px 8px 4px 12px; color: var(--suave); font-size: var(--letra-bajada); text-align: left; font-variant-numeric: tabular-nums; }
-button.trab-libre { cursor: pointer; transition: background var(--t-rapida), border-color var(--t-rapida), color var(--t-rapida); }
-button.trab-libre:hover, button.trab-libre:focus-visible { background: var(--hover-fila); border-color: var(--tenue); color: var(--texto); }
-.trab-libre-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trab-libre-mas { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 4px; border-radius: var(--r-chico); color: var(--texto); font-weight: 500; }
-.trab-libre-mas svg { width: 14px; height: 14px; }
-.trab-libre-mas-txt { display: none; }
-button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .trab-libre-mas-txt { display: inline; }
-/* lo que ya pasó hoy: sin «+», más apagado */
-.trab-libre.pasado { border-color: transparent; background: var(--panel-2); color: var(--tenue); min-height: 24px; padding: 2px 12px; }
-/* en 12 h la etiqueta de la hora es más larga («8 a. m.») */
-.trab-agenda.h12 .trab-hora-n { width: 52px; white-space: nowrap; }
-
-/* el menú de «+ Nuevo» y de una tarea de la agenda: en el celular sube desde abajo */
+/* el menú de «+ Nuevo» y de una tarea: en el celular sube desde abajo */
 .menu-trabajo { min-width: 300px; max-width: 340px; }
 .menu-trabajo .menu-item:has(small) { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; row-gap: 2px; height: auto; padding: 8px 12px; }
 .menu-trabajo .menu-item small { grid-column: 2; margin-left: 0; white-space: normal; line-height: 1.35; }
@@ -116,13 +52,6 @@ button.trab-libre:hover .trab-libre-mas-txt, button.trab-libre:focus-visible .tr
   .derecho .trab-cab.cab-panel .der-acciones .btn.primario.trab-nuevo { width: 32px; height: 32px; padding: 0; gap: 0; justify-content: center; border-radius: 50%; border: 0; box-shadow: none; background: var(--relleno); color: var(--texto); flex: none; }
   .trab-cab .trab-nuevo svg { width: 18px; height: 18px; stroke-width: 2.2; }
   .trab-cab .trab-nuevo .btn-txt { display: none; }
-  .trab-barra .seg { display: flex; flex: 1; }
-  .trab-barra .seg-op { flex: 1; justify-content: center; }
-  .trab-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
-  .trab-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
-  .trab-hora-n { width: 36px; }
-  .trab-proy { flex-basis: 150px; }
-  .trab-proy-vacio-txt { display: none; }
 }
 /* en el celular no hay lista detrás de Trabajo: su × no lleva a ningún lado */
 .modo-movil .app[data-seccion="trabajo"] .derecho[data-modo="trabajo"] .cerrar-panel { display: none; }

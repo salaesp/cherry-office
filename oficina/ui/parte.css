@@ -290,3 +290,13 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .fila-pasos > i.espera { background: var(--aviso); }
 .fila-pasos > i.trab { background: var(--info); }
 .fila-pasos > i.falla { background: var(--peligro); }
+
+/* la Bandeja con tu agenda (agenda.js): dos columnas cuando hay lugar, una debajo de la otra si no */
+.band-cuerpo { container-type: inline-size; }
+.band-dos { display: flex; flex-direction: column; gap: 24px; }
+.band-izq { min-width: 0; }
+.band-izq > .seccion-ui:first-child, .band-der > .seccion-ui:first-child { margin-top: 0; }
+@container (min-width: 760px) {
+  .band-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 28px; align-items: start; }
+  .band-der { position: sticky; top: 0; }
+}

@@ -274,6 +274,14 @@ export const MemoriaSecretariaAgente = {
   herramientasMCP: (o: Oficina, a: AgenteDef) => (MemoriaSecretariaAgente.atiende(o, a) ? MemoriaSecretariaAgente.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
 }
 
+/** Tu agenda (agenda.ts): quien atiende la secretaría guarda ahí los eventos del calendario y las tareas que leyó, para que
+ *  la persona los vea en la Bandeja. */
+export const AgendaSecretaria = {
+  nombresMCP: ['agenda_guardar'],
+  tiene: (o: Oficina, a: AgenteDef) => MemoriaSecretariaAgente.atiende(o, a),
+  herramientasMCP: (o: Oficina, a: AgenteDef) => (AgendaSecretaria.tiene(o, a) ? AgendaSecretaria.nombresMCP.map((n) => 'mcp__hq__' + n) : []),
+}
+
 /** Cambios en la oficina desde la charla (secretaria-creadora.ts): las herramientas del Creador, que el servidor solo ofrece
  *  mientras el agente le responde a la persona en una charla (van permitidas siempre para que no pidan permiso, como las de
  *  delegar). Quien atiende la secretaría tiene todas (`Creador.nombresMCP`: también contratar, departamentos, reglas,
@@ -341,7 +349,7 @@ export const herramientaProponerSkill = 'mcp__hq__proponer_skill'
 export const HerramientasMCPAgente = {
   lista(o: Oficina, a: AgenteDef): string[] {
     const out: string[] = []
-    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...InstagramAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...ProyectosAgente.herramientasMCP(), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
+    for (const h of [...herramientasMCP, ...herramientasDelegar, ...Dependencias.herramientasMCP(), ...Coordinador.herramientasMCP(o, a), ...Acciones.herramientasMCP(o, a), ...WhatsAppAgente.herramientasMCP(o, a), ...SecretosAgente.herramientasMCP(o, a), ...InstagramAgente.herramientasMCP(o, a), ...MemoriaSecretariaAgente.herramientasMCP(o, a), ...AgendaSecretaria.herramientasMCP(o, a), ...Seguimiento.herramientasMCP(o, a), ...ProyectosAgente.herramientasMCP(), ...CambiosCharla.herramientasMCP(o, a), herramientaProponerSkill]) if (!out.includes(h)) out.push(h)
     return out
   },
 }

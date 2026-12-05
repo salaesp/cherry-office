@@ -68,19 +68,19 @@ App.Gestos = (function () {
   }
 
   /* lo que está al lado, en el orden en que se ve: {ant, sig} (botones) y `siguiente`, lo que sigue pasado el borde:
-     el día de la Agenda → Agenda | Todo → la sección vecina de la barra de abajo */
+     el día de tu agenda (Bandeja) → el control segmentado → la sección vecina de la barra de abajo */
   function costadosDe(t) {
     var app = App.dom && App.dom.app;
     if (!app || t.closest('.hoja, .emergente, .riel')) return null;
-    /* el día de la Agenda (antes de hoy no hay nada: en «hoy», a la derecha sigue con lo de afuera) */
-    var ag = t.closest('.trab-agenda');
+    /* el día de tu agenda (antes de hoy no hay nada: en «hoy», a la derecha sigue con lo de afuera) */
+    var ag = t.closest('.ag');
     if (ag) {
-      var dias = Array.prototype.slice.call(ag.querySelectorAll('.trab-dia')), i = dias.map(elegida).indexOf(true);
+      var dias = Array.prototype.slice.call(ag.querySelectorAll('.ag-dia')), i = dias.map(elegida).indexOf(true);
       return { ant: dias[i - 1] || null, sig: dias[i + 1] || null, capa: ag, tipo: 'dia', siguiente: segmentoDe(t) };
     }
     return segmentoDe(t);
   }
-  /* Agenda | Todo y Personas | Reuniones: el control segmentado de la pantalla */
+  /* Personas | Reuniones: el control segmentado de la pantalla */
   function segmentoDe(t) {
     var der = App.dom.derecho, lista = App.dom.lista;
     var seg = (der && der.contains(t) && q('.trab-seg', der)) || (lista && lista.contains(t) && q('.lista-arriba .seg', lista));

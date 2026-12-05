@@ -526,7 +526,7 @@
         else if (t === 'entrega') App.Entregables.abrir(id);
         else if (t === 'creador') App.pedirleASecretaria();
         else if (t === 'secretaria' && App.Ajustes) App.Ajustes.abrir('secretaria');
-        else if (t === 'flujos') App.Trabajo.abrir('todo');
+        else if (t === 'flujos') App.Trabajo.abrir('flujos');
       });
       if (App.Oficina.alPasar && App.Paleta) App.Oficina.alPasar(App.Paleta.pista);
     }
