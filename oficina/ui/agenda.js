@@ -13,7 +13,7 @@ App.Agenda = (function () {
   var DIAS = 7;
   var dia = 0;          // días desde hoy (0 = hoy)
   var datos = null;     // {agenda, tareas, proyectos} de la última carga
-  var caja = null;      // la sección a la vista (se repinta en el lugar)
+  var cajas = [];       // las secciones armadas: {el, hoy} (se repintan en el lugar)
   var pedido = 0, cargado = 0;
 
   /* ---------------- fechas ---------------- */
@@ -130,25 +130,40 @@ App.Agenda = (function () {
     }
     return h('div.ayuda.ag-pie', 'Con una secretaría que revise tu calendario, tus eventos y tus tareas aparecen acá.');
   }
-  function pintar() {
-    if (!caja || !datos) return;
-    var dias = h('div.ag-dias', { role: 'tablist', 'aria-label': 'Día' });
-    for (var i = 0; i < DIAS; i++) (function (n) {
-      var f = fechaDia(n), hay = hayAlgo(f);
-      dias.appendChild(h('button.ag-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
-        title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
-        h('span.ag-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
-        h('b', String(f.getDate())),
-        h('span.ag-pts', hay.evento ? h('i.ev') : null, hay.para ? h('i.para') : null)));
-    })(i);
-    var fecha = fechaDia(dia), clave = ymd(fecha), para = paraElDia(fecha), horas = aSuHora(fecha);
-    var hijos = [dias];
-    if (para.length) hijos.push(h('div.ag-rot', 'Para este día'), App.caja(para.map(function (it) { return filaPara(it, clave); }), 'ag-caja'));
+  /* pinta una sección. `hoy`: la versión corta (el resumen del dock y la hoja del celular): sin la tira de días y sin
+     las tareas de la oficina que ya pasaron, como «lo que queda de hoy» */
+  function pintarEn(el, hoy) {
+    var hijos = [];
+    var d = hoy ? 0 : dia;
+    if (!hoy) {
+      var dias = h('div.ag-dias', { role: 'tablist', 'aria-label': 'Día' });
+      for (var i = 0; i < DIAS; i++) (function (n) {
+        var f = fechaDia(n), hay = hayAlgo(f);
+        dias.appendChild(h('button.ag-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
+          title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
+          h('span.ag-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
+          h('b', String(f.getDate())),
+          h('span.ag-pts', hay.evento ? h('i.ev') : null, hay.para ? h('i.para') : null)));
+      })(i);
+      hijos.push(dias);
+    }
+    var fecha = fechaDia(d), clave = ymd(fecha), para = paraElDia(fecha), horas = aSuHora(fecha);
+    if (hoy) {
+      var ahora = new Date(), min = ahora.getHours() * 60 + ahora.getMinutes();
+      horas = horas.filter(function (it) { return it.tipo === 'evento' || it.min >= min; });
+    }
+    if (para.length) hijos.push(h('div.ag-rot', hoy ? 'Para hacer' : 'Para este día'), App.caja(para.map(function (it) { return filaPara(it, clave); }), 'ag-caja'));
     if (horas.length) hijos.push(h('div.ag-rot', 'A su hora'), App.caja(horas.map(filaHora), 'ag-caja'));
-    if (!para.length && !horas.length) hijos.push(h('div.ag-nada', dia === 0 ? 'Nada para hoy.' : 'Nada para ese día.'));
+    if (!para.length && !horas.length) hijos.push(h('div.ag-nada', hoy ? 'Nada más para hoy.' : d === 0 ? 'Nada para hoy.' : 'Nada para ese día.'));
     hijos.push(pie());
-    App.vaciar(caja);
-    App.add(caja, h('h4.seccion-tit.rot', h('span', 'Tu agenda')), hijos);
+    App.vaciar(el);
+    App.add(el, h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda')), hijos);
+  }
+  /* todas las secciones a la vista (la de la Bandeja y la del resumen pueden estar a la vez) */
+  function pintar() {
+    if (!datos) return;
+    cajas = cajas.filter(function (c) { return c.el.isConnected || c.nueva; });
+    cajas.forEach(function (c) { c.nueva = false; pintarEn(c.el, c.hoy); });
   }
 
   function cargar() {
@@ -164,16 +179,19 @@ App.Agenda = (function () {
       pintar();
     });
   }
-  function recargar() { if (caja && caja.isConnected) cargar(); }
+  function recargar() { if (cajas.some(function (c) { return c.el.isConnected; })) cargar(); }
 
-  /* la sección, para meterla en la Bandeja: lo último que se trajo al instante y se pone al día por detrás */
-  function seccion() {
-    caja = h('section.seccion-ui.ag');
+  /* la sección, para meterla en la Bandeja (op.hoy: la versión corta, para el resumen del dock y la hoja del celular):
+     lo último que se trajo al instante y se pone al día por detrás */
+  function seccion(op) {
+    var hoy = !!(op && op.hoy);
+    var el = h('section.seccion-ui.ag' + (hoy ? '.ag-hoy' : ''));
+    cajas.push({ el: el, hoy: hoy, nueva: true });
     if (datos) pintar();
-    else App.add(caja, h('h4.seccion-tit.rot', h('span', 'Tu agenda')), h('div.ag-nada', 'Trayendo tu agenda…'));
+    else App.add(el, h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda')), h('div.ag-nada', 'Trayendo tu agenda…'));
     /* la Bandeja se repinta seguido (cada cosa que pasa en la oficina): la agenda se vuelve a traer cada medio minuto como mucho */
     if (!datos || Date.now() - cargado > 30000) cargar();
-    return caja;
+    return el;
   }
 
   return { seccion: seccion, recargar: recargar };

@@ -1,5 +1,5 @@
-/* «Hoy» (bocetos de la sesión del 2026-12-04, sin subir): lo que te espera, quién está trabajando y lo que viene más
-   tarde. Es LO MISMO que la Bandeja (parte.js arma los grupos para las dos: App.Parte.grupos, con /api/parte y
+/* «Hoy» (bocetos de la sesión del 2026-12-04, sin subir): lo que te espera, quién está trabajando y lo que queda de hoy
+   en tu agenda (agenda.js). Es LO MISMO que la Bandeja (parte.js arma los grupos para las dos: App.Parte.grupos, con /api/parte y
    /api/charlas/pendientes): las mismas secciones, en el mismo orden, con la misma fila, los mismos rótulos y el mismo
    número. Acá el primer permiso va abierto (se responde ahí mismo) y los demás en la Bandeja.
    En la compu ya no es una columna a la derecha (en un monitor ancho quedaba muy lejos): es el botón Bandeja del dock,
@@ -120,13 +120,15 @@ App.Hoy = (function () {
   /* un permiso que llega con la lista abierta se ve ahí; cerrada, flota (permisos.js) */
   function permisos() { if (visible()) pintar(); }
 
-  /* los grupos de la Bandeja (parte.js), con el primer permiso abierto y hasta 4 de «Más tarde»; y su pie */
+  /* los grupos de la Bandeja (parte.js), con el primer permiso abierto; en vez de «Más tarde», lo que queda de hoy en tu
+     agenda (agenda.js: tus eventos, tus tareas, los hitos y las tareas de la oficina a su hora); y su pie */
   var trabajando = null;
   function llenar(cont) {
     if (!datos.parte) { App.add(App.vaciar(cont), App.cargando('Trayendo lo de hoy…')); trabajando = null; return; }
-    var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, alCambiar: function () { traer(true); } });
+    var conAgenda = !!App.Agenda;
+    var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, sinMasTarde: conAgenda, alCambiar: function () { traer(true); } });
     trabajando = g.trabajando;
-    App.add(App.vaciar(cont), h('div.hoy-bloques', g.nodos, App.Parte.pie(datos.parte)));
+    App.add(App.vaciar(cont), h('div.hoy-bloques', g.nodos, conAgenda ? App.Agenda.seccion({ hoy: true }) : null, App.Parte.pie(datos.parte)));
   }
   function pintarTrabajando() {
     if (!visible() || !trabajando || !trabajando.isConnected || !datos.parte) return;
