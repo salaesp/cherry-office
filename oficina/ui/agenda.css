@@ -21,22 +21,51 @@
 .ag-nada { padding: 12px 4px; color: var(--tenue); font-size: var(--letra-bajada); }
 .ag-pie { margin: 4px 4px 0; text-align: center; }
 
-/* el día hora por hora (la versión entera, en la Bandeja) */
-.ag-linea { margin-bottom: 12px; }
-.ag-fila-hora { display: flex; gap: 10px; min-height: 44px; }
-.ag-fila-hora.libre { min-height: 30px; }
-.ag-hora-n { width: 40px; flex: none; font-size: var(--letra-rotulo); color: var(--tenue); text-align: right; padding-top: 8px; font-variant-numeric: tabular-nums; }
-.ag-linea.h12 .ag-hora-n { width: 52px; white-space: nowrap; }
-.ag-fila-hora.pasada .ag-hora-n { opacity: .55; }
-.ag-slot { flex: 1; min-width: 0; border-top: 1px solid var(--linea); padding: 4px 0 8px; display: flex; flex-direction: column; gap: 4px; }
-.ag-ahora { position: relative; height: 0; border-top: 2px solid var(--peligro); margin: 8px 0 4px; }
-.ag-ahora::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
-.ag-ahora span { position: absolute; right: 0; top: -9px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 4px; }
-/* un evento de tu calendario en la línea: en verde suave */
-.ag-blq .fila.ag-evento { background: color-mix(in srgb, var(--ok-suave) 60%, transparent); }
-/* las horas vacías seguidas, juntas en un renglón: «08:00 a 13:00 · libre  +» */
-.ag-fila-hora.tramo { min-height: 0; }
-.ag-fila-hora.tramo .ag-slot { padding: 4px 0; border-top: 0; }
+/* el día a escala (la versión entera, en la Bandeja): cada hora mide lo mismo; agenda.js pone top y alto de cada cosa */
+.ag-grilla { position: relative; margin: 16px 0 14px; --ag-m: 50px; }
+.ag-grilla.h12 { --ag-m: 64px; }
+.ag-hl { position: absolute; left: var(--ag-m); right: 0; height: 0; border-top: 1px solid var(--linea); }
+.ag-hl span { position: absolute; right: 100%; top: -9px; margin-right: 10px; line-height: 16px; white-space: nowrap; font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.ag-hl.pasada span { opacity: .55; }
+.ag-zona { position: absolute; left: var(--ag-m); right: 1px; top: 0; bottom: 0; pointer-events: none; }
+.ag-zona > * { pointer-events: auto; }
+/* un evento de tu calendario: un bloque verde suave del alto de lo que dura */
+.ag-ev { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: var(--r-control); overflow: hidden;
+  background: color-mix(in srgb, var(--ok-suave) 80%, var(--panel)); font-size: var(--letra-cuerpo); line-height: 1.25; }
+.ag-ev-tit { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-ev-sub { color: var(--ok); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-ev.angosto .ag-ev-tit { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ag-ev.corto { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; }
+.ag-ev.corto .ag-ev-tit { flex: 0 1 auto; min-width: 0; white-space: nowrap; display: block; }
+.ag-ev.corto .ag-ev-sub { flex: none; }
+.ag-ev.corto.angosto .ag-ev-sub, .ag-ev.justo .ag-ev-sub { display: none; }
+.ag-ev.pasado { opacity: .55; }
+/* lo que no dura (tus tareas, un asunto, una tarea de la oficina): una tira a su hora */
+.ag-tira { position: absolute; box-sizing: border-box; z-index: 2; display: flex; align-items: center; gap: 7px; padding: 0 9px 0 6px; border-radius: var(--r-control);
+  background: var(--panel); box-shadow: 0 0 0 1px var(--linea-fuerte); font-size: var(--letra-bajada); white-space: nowrap; }
+.ag-tira.tocable { cursor: pointer; transition: box-shadow var(--t-rapida); }
+.ag-tira.tocable:hover, .ag-tira.tocable:focus-visible { box-shadow: 0 0 0 1px var(--tenue); outline: none; }
+.ag-tira-tit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ag-tira.rutina .ag-tira-tit { color: var(--suave); }
+.ag-tira-hora { flex: none; color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ag-tira-ico { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
+.ag-tira-ico.info { color: var(--info); }
+.ag-tira-ico svg { width: 16px; height: 16px; }
+.ag-tira-cara { flex: none; width: 20px; height: 20px; border-radius: 5px; }
+.ag-tira .proy-check { width: 18px; min-width: 18px; height: 18px; margin: 0; }
+.ag-tira .proy-check svg { width: 12px; height: 12px; }
+.ag-tira .insignia { flex: none; }
+.ag-tira.angosto .ag-tira-hora, .ag-tira.angosto .insignia { display: none; }
+.ag-ahora { position: absolute; left: calc(var(--ag-m) - 8px); right: 0; height: 0; border-top: 2px solid var(--peligro); z-index: 3; pointer-events: none; }
+.ag-ahora::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
+.ag-ahora span { position: absolute; right: 0; top: -18px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--peligro); background: var(--panel); padding: 0 0 0 4px; border-radius: 3px; }
+/* una hora vacía suelta: se toca para crear una tarea a esa hora */
+.ag-hueco { position: absolute; left: var(--ag-m); right: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; border: 0; background: none;
+  border-radius: var(--r-control); color: var(--tenue); cursor: pointer; transition: background var(--t-rapida), color var(--t-rapida); }
+.ag-hueco svg { width: 14px; height: 14px; opacity: .7; }
+.ag-hueco:hover, .ag-hueco:focus-visible { background: var(--hover-fila); color: var(--texto); }
+/* los tramos largos sin nada, achicados a una franja: «11:00 a 13:00 · libre  +» */
+.ag-franja { position: absolute; left: var(--ag-m); right: 0; display: flex; align-items: center; }
 .ag-libre { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; border: 1.5px dashed var(--linea-fuerte); background: none;
   border-radius: var(--r-control); padding: 4px 8px 4px 12px; color: var(--suave); font: inherit; font-size: var(--letra-bajada); text-align: left; font-variant-numeric: tabular-nums; }
 button.ag-libre { cursor: pointer; transition: background var(--t-rapida), border-color var(--t-rapida), color var(--t-rapida); }
@@ -51,8 +80,3 @@ button.ag-libre:hover .ag-libre-mas-txt, button.ag-libre:focus-visible .ag-libre
   .ag-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
   .ag-libre.pasado { min-height: 28px; font-size: var(--letra-bajada); }
 }
-/* las horas que sigue ocupando un evento que empezó antes: una franja verde con su nombre y hasta cuándo */
-.ag-sigue { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 12px; border-radius: var(--r-caja); background: color-mix(in srgb, var(--ok-suave) 60%, transparent);
-  color: var(--suave); font-size: var(--letra-bajada); }
-.ag-sigue svg { width: 14px; height: 14px; flex: none; color: var(--ok); }
-.ag-sigue span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
