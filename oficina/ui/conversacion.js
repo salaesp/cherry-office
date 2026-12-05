@@ -12,7 +12,9 @@
    En vivo (Ajustes › Voz › Conversación en vivo = OpenAI): en vez de todo lo de arriba, una llamada por WebRTC con OpenAI Realtime
    (`iniciarVivo`). El backend da una clave efímera (POST /api/voz/vivo; la de OpenAI nunca llega acá). La voz en vivo solo escucha
    y habla, pero es la misma secretaría en primera persona: lo que pedís lo hace con la herramienta `trabajar_en_la_oficina` (va a la
-   charla como nota de voz), va contando avances mientras trabaja y después la respuesta. Interrumpir es hablarle encima. */
+   charla como nota de voz), va contando avances mientras trabaja y después la respuesta. Interrumpir es hablarle encima.
+   Con GPT-Live (`iniciarLive`) lo que delega la llamada lo trabaja la oficina (backend/src/voz-llamada.ts: POST /api/voz/llamada/pedido
+   y GET /api/voz/llamada/esperar), igual que en la app de Android; acá solo se pasa el pedido y se devuelve lo que manda. */
 window.App = window.App || {};
 App.Conversacion = (function () {
   'use strict';
@@ -546,6 +548,7 @@ App.Conversacion = (function () {
     if (activa) activa.terminar();
     var vivo = true, estado = '', pc = null, dc = null, mic = null, ctx = null, cuadro = 0, despegada = 0, lista = false, nEv = 0;
     var hablaElla = false, hablasVos = false, tElla = null, tVos = null, pendientes = 0, sondeos = [];
+    var llamada = App.uuid();   // el id de esta llamada en la oficina (/api/voz/llamada/*)
     var dicho = '', ultDelta = 0;
     var v = vista(terminar), el = v.el;
     var sal = new Audio(); sal.autoplay = true;
@@ -596,43 +599,56 @@ App.Conversacion = (function () {
         trabajar(id, pedido);
       })();
     }
-    var PRIMER_AVISO = 12000, AVISO_CADA = 25000;
+    /* El pedido lo trabaja la oficina (backend/src/voz-llamada.ts, lo mismo que usa la app de Android): acá se le pasa y se
+       devuelve por el canal lo que va mandando. Los avances en voz alta esperan a que nadie esté hablando. */
     function trabajar(id, pedido) {
-      var visto = 0, nuevo = [], inicio = Date.now(), ultimo = 0;
-      var sondeo = setInterval(function () {
-        if (!vivo) return;
-        var pasos = (App.Agente.vivo && App.Agente.vivo(a.id)) || [];
-        if (pasos.length < visto) visto = 0;
-        var frescos = [];
-        for (; visto < pasos.length; visto++) {
-          var p = pasos[visto], d = '';
-          if (p && p.t === 'texto' && p.c && p.c.trim()) d = frases(p.c).join(' ').slice(0, 300);
-          else if (p && p.t === 'herramienta' && App.ChatRico.pasoEnCurso) d = App.ChatRico.pasoEnCurso(p);
-          if (d && nuevo.indexOf(d) < 0) { nuevo.push(d); frescos.push(d); }
-        }
-        // en silencio, para que sepa por dónde va si le preguntás
-        if (frescos.length) saber(id, 'Todavía trabajando en el pedido. Ahora: ' + frescos.join('; ') + '.');
-        var ahora = Date.now();
-        if (hablaElla || hablasVos || ahora - inicio < PRIMER_AVISO) return;
-        if (nuevo.length && (!ultimo || ahora - ultimo >= AVISO_CADA)) {
-          decir(id, 'Sigo con eso, todavía no terminé. Por ahora: ' + nuevo.slice(-3).join('; ') + '.');
-          nuevo = []; ultimo = ahora;
-        }
-      }, 700);
-      sondeos.push(sondeo);
-      App.Agente.conversar(a.id, App.Grabadora.MARCA + pedido, function (resp) {
-        clearInterval(sondeo);
+      var s = App.Agente.sesionVoz ? App.Agente.sesionVoz(a.id) : {};
+      App.api.post('/api/voz/llamada/pedido', { llamada: llamada, agente: a.id, delegacion: id, pedido: pedido, session: s.sesion, eleccion: s.eleccion })
+        .then(function () { if (App.Actividad) setTimeout(App.Actividad.ya, 300); escucharOficina(); })
+        .catch(function (e) {
+          pendientes = Math.max(0, pendientes - 1);
+          if (vivo) decir(id, 'No pude pasarle esto a la oficina' + (e && e.message ? ': ' + e.message : '') + '.');
+          actualizar();
+        });
+    }
+    var esperandoOficina = false, desdeOficina = 0, enEspera = [];
+    function escucharOficina() {
+      if (esperandoOficina || !vivo) return;
+      esperandoOficina = true;
+      (function paso() {
+        if (!vivo) { esperandoOficina = false; return; }
+        App.api.get('/api/voz/llamada/esperar', { llamada: llamada, desde: desdeOficina }).then(function (r) {
+          desdeOficina = r.ultimo || desdeOficina;
+          (r.mensajes || []).forEach(recibir);
+          if (pendientes > 0 || enEspera.length) setTimeout(paso, 0); else esperandoOficina = false;
+        }, function (e) {
+          if (e && e.status === 404) { esperandoOficina = false; return; }
+          setTimeout(paso, 2000);
+        });
+      })();
+    }
+    function recibir(m) {
+      if (!vivo || !m || !m.delegacion) return;
+      if (m.tipo === 'saber') saber(m.delegacion, m.texto);
+      else if (m.avance) { enEspera = enEspera.filter(function (x) { return x.delegacion !== m.delegacion; }); enEspera.push(m); soltarAvances(); }
+      else {
+        enEspera = enEspera.filter(function (x) { return x.delegacion !== m.delegacion; });
+        decir(m.delegacion, m.texto);
+      }
+      if (m.fin) {
         pendientes = Math.max(0, pendientes - 1);
-        if (!vivo) return;
-        var texto = frases(resp || '').join(' ').trim();
-        if (!texto) decir(id, 'No pude terminar esto. Fijate en la charla, que ahí quedó.');
-        else {
-          // lo primero lo dice; el resto lo sabe, por si le pedís más
-          decir(id, 'Terminé. Resultado: ' + texto.slice(0, MAX - 30));
-          for (var i = MAX - 30, n = 0; i < texto.length && n < 4; i += MAX - 40, n++) saber(id, 'Sigue el resultado: ' + texto.slice(i, i + MAX - 40));
-        }
-        actualizar();
-      });
+        if (App.Nav) App.Nav.refrescar();
+      }
+      actualizar();
+    }
+    var tAvances = null;
+    function soltarAvances() {
+      clearTimeout(tAvances);
+      if (!vivo || !enEspera.length) return;
+      if (hablaElla || hablasVos) { tAvances = setTimeout(soltarAvances, 300); return; }
+      var m = enEspera.shift();
+      decir(m.delegacion, m.texto);
+      if (enEspera.length) tAvances = setTimeout(soltarAvances, 300);
     }
 
     function evento(ev) {
@@ -705,8 +721,10 @@ App.Conversacion = (function () {
     function terminar() {
       if (!vivo) return;
       vivo = false;
-      clearInterval(vigia); sondeos.forEach(clearInterval); clearTimeout(tVos); clearTimeout(tElla);
+      clearInterval(vigia); sondeos.forEach(clearInterval); clearTimeout(tVos); clearTimeout(tElla); clearTimeout(tAvances);
       cancelAnimationFrame(cuadro);
+      // la oficina deja de mandar avances; lo que la secretaria está haciendo sigue en la charla
+      App.api.post('/api/voz/llamada/colgar', { llamada: llamada }).catch(function () {});
       // que OpenAI cierre la sesión (deja de cobrar) antes de soltar la conexión
       try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'session.close', event_id: 'app_cerrar' })); } catch (e) {}
       var c = dc, p = pc;

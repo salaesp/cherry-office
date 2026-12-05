@@ -2127,6 +2127,16 @@
     else enviarMensaje(id, m);
   }
   function vivo(id) { return vivos[id] || []; }
+  /* la llamada con GPT-Live (conversacion.js): la charla donde van sus pedidos (la abierta o una nueva, como `conversar`) y lo
+     elegido en ella. El pedido lo manda la oficina (POST /api/voz/llamada/pedido); acá se ve en vivo como una corrida ajena. */
+  function sesionVoz(id) {
+    if (!sesiones[id]) {
+      sesiones[id] = App.uuid();
+      guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);
+    }
+    avisoVisto[sesiones[id]] = true;
+    return { sesion: sesiones[id], eleccion: eleccionDe(sesiones[id]) };
+  }
 
   /* una charla nueva con `texto` (el micrófono flotante de la secretaría): no la abre; `alResponder(sid, respuesta)` cuando contesta.
      Si el agente está respondiendo otra cosa, espera a que termine. */
@@ -2460,7 +2470,7 @@
       var a = App.agente(id); if (!a) return;
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
-    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, conversar: conversar, vivo: vivo, precargar: precargar,
+    nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, conversar: conversar, vivo: vivo, sesionVoz: sesionVoz, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },
     sesionFija: function () { return sesionFija; },
