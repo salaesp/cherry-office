@@ -37,7 +37,7 @@ export const maxMensaje = 100_000
 /** Servidor MCP propio (consultas entre agentes): lo enchufa ese módulo. Sin él, el chat corre sin consultas. */
 export interface MCPChat {
   url(): Promise<string | undefined>
-  emitir(p: { oficina: string; agente: string; sid: string; perfil: string; interactivo?: boolean }): string
+  emitir(p: { oficina: string; agente: string; sid: string; perfil: string; interactivo?: boolean; pedido?: 'persona' | 'automatico' }): string
   revocar(token: string): void
   /** Rechaza los pedidos de permiso pendientes de ese token. */
   cancelarPermisos?(token: string): void

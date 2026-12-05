@@ -8,6 +8,8 @@
    pregunta (que pregunte). Tocar una herramienta de «Lo que aprendió» abre «Ver todas» filtrada a lo enseñado de esa.
    API: GET /api/decisiones (?limite, ensenada=1|0, herramienta, q, antes=<id>), GET /api/decisiones/resumen (con `todas`),
    GET /api/decisiones/aprendido, POST /api/decisiones/:id/criterio {criterio: directo|preguntar|null},
+   GET|PUT /api/decisiones/reglas ({herramienta, texto}: la regla escrita de una herramienta, que el juez ve antes que los
+   casos; se edita arriba de «Ver todas» filtrada a esa herramienta),
    POST /api/decisiones/:id/piso {liberar: bool},
    POST /api/decisiones/:id/revocar {revocada?, nota?}. */
 window.App = window.App || {};
@@ -17,6 +19,8 @@ App.Decisiones = (function () {
 
   var JUEZ = { ejecutar: 'lo habría hecho sin preguntarte', preguntar: 'te habría preguntado' };
   var VOS = { aprobada: 'Lo aprobaste', descartada: 'Lo descartaste', pendiente: 'Esperando tu respuesta' };
+  /* quién pidió el trabajo del que salió la acción (lo sabe la oficina, no lo cuenta el agente) */
+  var PEDIDO = { persona: 'Lo pediste vos', automatico: 'Automático' };
   var PUNTO = {
     directo: { tono: 'ok', icono: 'ok', texto: 'Le enseñaste: sin preguntar' },
     preguntar: { tono: 'info', icono: 'pregunta', texto: 'Le enseñaste: que pregunte' }
@@ -28,7 +32,7 @@ App.Decisiones = (function () {
       ? (d.motivoPiso === 'invitados' ? 'Siempre te pregunta (invita o le avisa a otras personas)' : 'Siempre te pregunta (sale al exterior o mueve plata)')
       : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.reclasificada ? 'El juez no la vio (antes la decidía el piso)'
       : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
-    return juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
+    return (PEDIDO[d.pedido] ? PEDIDO[d.pedido] + ' · ' : '') + juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
   }
 
   /* el puntito sobre el ícono de una fila (App.fila ya armada) */
@@ -134,6 +138,8 @@ App.Decisiones = (function () {
         var op = function (c, texto) { return { texto: texto, icono: PUNTO[c].icono, nota: d.criterio === c ? 'Elegido' : '', accion: function () { if (d.criterio !== c) ensenar(d, c); } }; };
         m.push({ titulo: '¿Cómo lo querías?' }, op('directo', 'Sin que me pregunte'), op('preguntar', 'Que me pregunte'));
         if (d.criterio) m.push({ texto: 'Olvidar lo que le enseñé', accion: function () { ensenar(d, null); } });
+        var nh = nombreHerramienta(d.herramienta);
+        m.push('-', { texto: 'Escribirle una regla', nota: nh.accion, icono: 'regla', accion: function () { abrirTodas({ herramienta: d.herramienta, nombre: nh.accion }); } });
       }
       if (d.liberada && d.clase !== 'irreversible') m.push('-', { texto: 'Que me pregunte siempre con esta herramienta', accion: function () { piso(d, false); } });
       if (d.revocada) m.push('-', { texto: 'Quitar la revocación', icono: 'cerrar', accion: function () { revocar(d); } });
@@ -151,14 +157,15 @@ App.Decisiones = (function () {
       var n = nombreHerramienta(g.herramienta), partes = [];
       if (g.directo) partes.push(h('b.dec-t-ok', g.directo + ' sin preguntar'));
       if (g.preguntar) partes.push(h('b.dec-t-info', g.preguntar + ' que pregunte'));
-      var bajada = h('span', n.app ? n.app + ' · ' : null, partes[0] || null, partes[1] ? ' · ' : null, partes[1] || null);
+      if (g.regla) partes.push(h('span', partes.length ? 'con tu regla' : 'Tu regla escrita'));
+      var bajada = h('span', n.app ? n.app + ' · ' : null, partes.map(function (x, i) { return i ? [' · ', x] : x; }));
       var f = App.fila({ marca: 'regla', titulo: n.accion, sub: bajada, title: App.humano.herramienta(g.herramienta),
         etiqueta: 'Ver lo que le enseñaste de ' + n.accion,
         alTocar: function () { abrirTodas({ herramienta: g.herramienta, nombre: n.accion }); } });
       f.querySelector('.fila-txt').appendChild(h('div.dec-barra', { 'aria-hidden': 'true' },
         g.directo ? h('span.ok', { style: { flex: String(g.directo) } }) : null,
         g.preguntar ? h('span.info', { style: { flex: String(g.preguntar) } }) : null));
-      return ponerPunto(f, g.directo >= g.preguntar ? 'directo' : 'preguntar');
+      return g.directo || g.preguntar ? ponerPunto(f, g.directo >= g.preguntar ? 'directo' : 'preguntar') : f;
     }
 
     /* la cabecera (el juez en observador) y «Lo que aprendió»; si ya estaban, se reemplazan en su lugar */
@@ -171,7 +178,7 @@ App.Decisiones = (function () {
         'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
       var casos = grupos.reduce(function (s, g) { return s + g.directo + g.preguntar; }, 0);
       var aprendio = grupos.length ? A.lista('Lo que aprendió', grupos.map(filaAprendido),
-        'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y cambiarlos desde su ⋯.', { cuenta: App.plural(casos, 'caso', 'casos') }) : h('div');
+        'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y escribirle una regla en tus palabras.', { cuenta: App.plural(casos, 'caso', 'casos') }) : h('div');
       if (arriba) { arriba.cabeza.replaceWith(cabeza); arriba.aprendio.replaceWith(aprendio); }
       arriba = { cabeza: cabeza, aprendio: aprendio };
       return arriba;
@@ -202,16 +209,44 @@ App.Decisiones = (function () {
       if (todas) todas.cerrar();
       var hp = App.empujar(hj, { titulo: 'Todas las decisiones', ancho: 720, alCerrar: function () { if (todas === yo) todas = null; obs.disconnect(); } });
       var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar «verdulería», «Steam», «mail»…', 'aria-label': 'Buscar en las decisiones' });
-      var pastilla = h('div'), lista = h('div.aj-bloques'), mas = h('div.dec-mas'), e2 = h('div.error-txt');
+      var pastilla = h('div'), regla = h('div'), lista = h('div.aj-bloques'), mas = h('div.dec-mas'), e2 = h('div.error-txt');
       /* el buscador va envuelto: .aj-bloques esconde lo :empty, y un <input> siempre lo es */
-      var cuerpo = A.bloques([h('div.dec-arriba', buscar, pastilla), lista, mas, e2]);
+      var cuerpo = A.bloques([h('div.dec-arriba', buscar, pastilla), regla, lista, mas, e2]);
       App.add(hp.cuerpo, cuerpo);
       var estado = { q: '', ultimo: null, fin: false, pidiendo: 0, cajas: {}, hay: 0 };
       var obs = new IntersectionObserver(function (xs) { if (xs.some(function (x) { return x.isIntersecting; })) traer(); });
       var reloj = 0;
       buscar.addEventListener('input', function () { clearTimeout(reloj); reloj = setTimeout(function () { estado.q = buscar.value.trim(); reiniciar(); }, 300); });
 
+      /* la regla escrita de la herramienta filtrada: el juez la lee antes que los casos y manda sobre ellos */
+      function pintarRegla() {
+        App.vaciar(regla);
+        if (!filtro) return;
+        var f = filtro, guardado = '';
+        var txt = h('textarea.campo.dec-regla', { rows: 3, maxlength: 1000, 'aria-label': 'Tu regla para ' + f.nombre,
+          placeholder: 'Por ejemplo: «Directo si lo pido yo, o si viene solo de la cuenta Wallbit. Si no se sabe de qué cuenta es, preguntame.»' });
+        var estado2 = h('span.dec-regla-estado');
+        var guardar = h('button.btn.chico.primario', { type: 'button', disabled: true, onclick: function () {
+          guardar.disabled = true; estado2.textContent = 'Guardando…';
+          App.api.put('/api/decisiones/reglas', { herramienta: f.herramienta, texto: txt.value }).then(function (r) {
+            if (filtro !== f) return;
+            guardado = r.regla ? r.regla.texto : ''; txt.value = guardado;
+            estado2.textContent = guardado ? 'Guardada: el juez la usa desde la próxima' : 'Sin regla';
+            refrescar();
+          }).catch(function (e) { estado2.textContent = ''; guardar.disabled = false; e2.textContent = e.message || String(e); });
+        } }, 'Guardar');
+        txt.addEventListener('input', function () { guardar.disabled = txt.value.trim() === guardado; estado2.textContent = ''; });
+        App.add(regla, App.seccion('Tu regla', [txt, h('div.dec-regla-pie', estado2, guardar),
+          h('div.ayuda', 'Escribila en tus palabras. El juez la lee antes que los casos y manda sobre ellos. Sabe si lo pediste vos o si vino de algo automático, y ve el origen y los datos (la cuenta, el monto). Vacía y Guardar la borra.')]));
+        App.api.get('/api/decisiones/reglas', { herramienta: f.herramienta }).then(function (r) {
+          if (filtro !== f) return;
+          var x = (r.reglas || [])[0];
+          guardado = x ? x.texto : '';
+          if (!txt.value) txt.value = guardado;
+        }).catch(function () {});
+      }
       function pintarPastilla() {
+        pintarRegla();
         App.vaciar(pastilla);
         if (!filtro) return;
         App.add(pastilla, h('button.dec-filtro', { type: 'button', title: 'Sacar el filtro', onclick: function () { filtro = null; pintarPastilla(); reiniciar(); } }, 'Lo enseñado de «' + filtro.nombre + '»', App.icono('cerrar')));

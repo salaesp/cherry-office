@@ -99,7 +99,16 @@ export type IdentidadMCP = {
   perfil: string
   /** Chat con la persona presente: el token ofrece `pedir_permiso` (`--permission-prompt-tool`). */
   interactivo?: boolean
+  /** Quién pidió el trabajo de esta corrida, sabido por código (no lo cuenta el agente): `persona` = la persona en una
+   *  charla, o un encargo que ella pidió (delegación, «pedir cambios»); `automatico` = nadie en el momento (tarea
+   *  programada, flujo, pedido entre colegas…). Lo ve el juez. undefined = se deduce de `interactivo`. */
+  pedido?: PedidoPor
 }
+
+export type PedidoPor = 'persona' | 'automatico'
+
+/** Quién pidió el trabajo de una corrida: el dato explícito o, si no vino, una charla con la persona presente. */
+export const pedidoDe = (i: IdentidadMCP): PedidoPor => i.pedido ?? (i.interactivo ? 'persona' : 'automatico')
 
 /** Tokens por corrida: token (32 bytes aleatorios, hex) -> identidad y consultas que le quedan.
  *  Se emiten al empezar un chat y se revocan al terminar. */
@@ -107,10 +116,10 @@ export class MCPTokens {
   static readonly consultasPorMensaje = 3
   private readonly tokens = new Map<string, { identidad: IdentidadMCP; restantes: number; usados: Map<string, number> }>()
 
-  emitir(p: { oficina: string; agente: string; sid: string; perfil?: string; consultas?: number; interactivo?: boolean }): string {
+  emitir(p: { oficina: string; agente: string; sid: string; perfil?: string; consultas?: number; interactivo?: boolean; pedido?: PedidoPor }): string {
     const t = randomBytes(32).toString('hex')
     this.tokens.set(t, {
-      identidad: { oficina: p.oficina, agente: p.agente, sid: p.sid, perfil: p.perfil ?? 'agente', interactivo: p.interactivo ?? false },
+      identidad: { oficina: p.oficina, agente: p.agente, sid: p.sid, perfil: p.perfil ?? 'agente', interactivo: p.interactivo ?? false, ...(p.pedido ? { pedido: p.pedido } : {}) },
       restantes: p.consultas ?? MCPTokens.consultasPorMensaje,
       usados: new Map(),
     })

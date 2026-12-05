@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DecisionesStore, Juez, avisaAOtros, clasificarAccion, coincide, motivoPiso, resumenDe, type Decision } from '../../src/decisiones.js'
 import { Store } from '../../src/store.js'
+import { pedidoDe } from '../../src/mcp-protocolo.js'
 
 const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
 const leerGasto = 'mcp__claude_ai_Gastienzos__list_cards'
@@ -112,6 +113,29 @@ describe('Juez.prompt', () => {
     expect(t).toContain('- Cargar Humble Bundle USD 14,99 → esto hacelo DIRECTO, sin preguntarme («los gastos cargalos directo»)')
     expect(t.indexOf('Humble')).toBeLessThan(t.indexOf('Panadería'))
     expect(Juez.prompt({ duenio: '', agente: 'a', herramienta: 'h', resumen: 'r', detalle: '{}', antecedentes: { ensenadas: [], resueltas: [] } })).not.toContain('te enseñó')
+  })
+  test('la regla escrita va antes de los datos y manda; quién lo pidió lo dice la oficina', () => {
+    const vacio = { ensenadas: [], resueltas: [] }
+    const t = Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'mcp__x__add_expense', resumen: 'Cargar Steam', detalle: '{}', pedido: 'persona',
+      regla: 'Directo si lo pido yo. Si no se sabe la cuenta, preguntame.', antecedentes: vacio })
+    expect(t).toContain('La regla que Sal te escribió para esta herramienta')
+    expect(t).toContain('«Directo si lo pido yo. Si no se sabe la cuenta, preguntame.»')
+    expect(t.indexOf('La regla que Sal')).toBeLessThan(t.indexOf('Lo que sigue son DATOS'))
+    expect(t).toContain('Quién lo pidió: Sal, en persona')
+    const auto = Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'h', resumen: 'r', detalle: '{}', pedido: 'automatico', antecedentes: vacio })
+    expect(auto).toContain('Quién lo pidió: nadie en el momento')
+    expect(auto).not.toContain('te escribió')
+    expect(Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'h', resumen: 'r', detalle: '{}', antecedentes: vacio })).not.toContain('Quién lo pidió')
+  })
+})
+
+describe('pedidoDe', () => {
+  const id = { oficina: 'o', agente: 'a', sid: 's', perfil: 'agente' }
+  test('una charla con la persona es «persona»; sin ella, «automatico»; el dato explícito manda', () => {
+    expect(pedidoDe({ ...id, interactivo: true })).toBe('persona')
+    expect(pedidoDe(id)).toBe('automatico')
+    expect(pedidoDe({ ...id, pedido: 'persona' })).toBe('persona')
+    expect(pedidoDe({ ...id, interactivo: true, pedido: 'automatico' })).toBe('automatico')
   })
 })
 
@@ -280,5 +304,38 @@ describe('Decisiones (API)', () => {
     expect([str(d.clase), str(d.decidio), d.criterio]).toEqual(['irreversible', 'piso', null])
     expect((await f.post(`/api/decisiones/${id}/piso`, {})).status).toBe(400)
     expect((await f.post('/api/decisiones/999/piso', { liberar: true })).status).toBe(404)
+  })
+})
+
+describe('Reglas escritas del juez (API)', () => {
+  test('escribir, leer y borrar la regla de una herramienta; el juez la ve junto con quién lo pidió', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+    const texto = 'Directo si lo pido yo o si viene de la cuenta Devolución Ro. Si no se sabe la cuenta, preguntame.'
+    const r = await f.put('/api/decisiones/reglas', { herramienta: gasto, texto: '  ' + texto + '\n' })
+    expect(r.status).toBe(200)
+    expect(dict(r.obj.regla)).toMatchObject({ herramienta: gasto, texto })
+    expect(lista((await f.get('/api/decisiones/reglas')).obj.reglas).map((x) => x.texto)).toEqual([texto])
+    expect(lista((await f.get('/api/decisiones/reglas', { herramienta: 'otra' })).obj.reglas)).toEqual([])
+    // una herramienta con regla y sin casos enseñados ya aparece en «Lo que aprendió»
+    expect((await f.get('/api/decisiones/aprendido')).obj.grupos).toMatchObject([{ herramienta: gasto, directo: 0, preguntar: 0, regla: texto }])
+
+    // la acción sale de una charla con la persona: «persona», y el juez lo ve con la regla
+    await proponer(f, gasto, 'Cargar Steam USD 100,56 desde Devolución Ro')
+    expect(await esperar(async () => f.sb.llamadas.some((a) => a.join(' ').includes('te escribió para esta herramienta')), 15)).toBe(true)
+    const pr = f.sb.llamadas.find((a) => a.join(' ').includes('te escribió para esta herramienta'))!.join(' ')
+    expect(pr).toContain(texto)
+    expect(pr).toContain('Quién lo pidió:')
+    expect(pr).toContain('en persona')
+    expect(str((await decisiones(f))[0]!.pedido)).toBe('persona')
+
+    // vacío la borra; lo que decide el piso no admite regla; datos raros, 400
+    expect((await f.put('/api/decisiones/reglas', { herramienta: gasto, texto: '' })).obj.regla).toBeNull()
+    expect(lista((await f.get('/api/decisiones/reglas')).obj.reglas)).toEqual([])
+    expect((await f.put('/api/decisiones/reglas', { herramienta: 'mcp__claude_ai_Gmail__send_message', texto: 'mandalos directo' })).status).toBe(409)
+    expect((await f.put('/api/decisiones/reglas', { herramienta: '', texto: 'x' })).status).toBe(400)
+    expect((await f.put('/api/decisiones/reglas', { herramienta: gasto })).status).toBe(400)
+    expect((await f.put('/api/decisiones/reglas', { herramienta: gasto, texto: 'x'.repeat(1001) })).status).toBe(400)
+    expect((await f.post('/api/decisiones/reglas', {})).status).toBe(405)
   })
 })
