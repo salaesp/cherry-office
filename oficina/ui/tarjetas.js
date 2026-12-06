@@ -100,15 +100,20 @@ App.Tarjetas = (function () {
 
   function pregunta(t, op) {
     op = op || {};
-    var abierta = t.estado === 'abierta';
+    var abierta = t.estado === 'abierta', deTarea = !!t.tarea;
     var ops = (t.opciones || []).map(function (o, i) {
       return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) { ev.currentTarget.disabled = true; decidir(t, 'responder', i, op.alCambiar); } },
         h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
     });
-    return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', abierta ? 'Te espera' : 'Respondida',
-      [h('div.tj-tit', t.texto), ops.length ? h('div.tj-opciones', ops) : null,
-        abierta ? h('div.tj-nota', op.enBandeja ? 'Tocá una opción: se la contestás en su charla.' : 'Tocá una opción o contestale con tus palabras.') : null],
-      op.enBandeja ? [enlaceCharla(t)] : null);
+    /* la que dejó una tarea puede traer varios puntos (uno por renglón) y se contesta escribiendo en la charla de la corrida */
+    var nota = !abierta ? null : op.enBandeja ? (ops.length ? 'Tocá una opción: se la contestás en su charla.' : 'Contestale en su charla: sigue con tu respuesta.')
+      : 'Tocá una opción o contestale con tus palabras.';
+    var estado = abierta ? 'Te espera' : t.estado === 'vencida' ? 'Sin respuesta' : 'Respondida';
+    var ver = op.enBandeja ? (ops.length ? enlaceCharla(t)
+      : abierta ? boton('Contestar', 'primario', function () { App.Agente.abrirSesion(t.agente, t.session); }) : enlaceCharla(t)) : null;
+    return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', estado,
+      [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones', ops) : null, nota ? h('div.tj-nota', nota) : null],
+      ver ? [ver] : null);
   }
 
   var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo' };

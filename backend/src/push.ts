@@ -215,7 +215,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     // hasta tres botones (lo que deja Android); con más opciones, las primeras dos y el resto tocando el aviso
     const visibles = ops.length <= 3 ? ops : ops.slice(0, 2)
     out.set(`pregunta:${t.id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} te pregunta`, texto: String(t.texto ?? '').slice(0, 300),
-      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
+      url: ag ? `${base}/equipo/${encodeURIComponent(ag)}${typeof t.session === 'string' && t.session ? '/' + t.session : ''}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
       botones: visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })) })
   }
   // lo que dejó una respuesta que ya avisa «X te respondió» (una tarjeta, un cambio para aprobar) no vuelve a sonar como

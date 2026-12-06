@@ -829,6 +829,8 @@ export class Programador implements ProgramadorEntregas {
     if (mcpUrl !== undefined) ctx.mcpUrl = mcpUrl
     const origen = Programador.origenEntrega(ej.tarea)
     const carpeta = act.carpeta, agente = def.id, sid = ej.sid, nombre = t.nombre
+    // lo que preguntaron las corridas anteriores de esta tarea y nadie contestó ya no espera: hoy pregunta de nuevo
+    if (v.previo === undefined) this.vencerPreguntas(carpeta, ej)
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
     const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[]; avisar?: boolean }> => {
@@ -879,13 +881,16 @@ export class Programador implements ProgramadorEntregas {
     } catch {}
     // la que espera cada vez: terminada la corrida (bien o mal), vuelve a esperar la próxima
     if (esperaRepetida(t) && t.espera?.ocurrio !== undefined) this.rearmar(carpeta, t)
-    const sinNovedades = terminoSinNovedades(ej, r.error === undefined, r.avisar)
+    // si le dejó una pregunta a la persona, eso es lo que le llega (en la Bandeja, y sigue en la charla de la corrida):
+    // no hay entrega aparte con las mismas preguntas
+    const pregunto = r.error === undefined && this.preguntasAbiertas(carpeta, sid) > 0
+    const sinNovedades = !pregunto && terminoSinNovedades(ej, r.error === undefined, r.avisar)
     // aviso=si|no: lo que marcó el agente en la respuesta estructurada; sin_marca: no vino (otro motor, claude viejo)
     const marca = !this.conAviso(ej.tarea) ? '' : ` aviso=${r.avisar === undefined ? 'sin_marca' : r.avisar ? 'si' : 'no'}${ej.manual ? ' manual' : ''}`
-    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${marca}${sinNovedades ? ' sin_novedades' : ''}`)
+    this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${marca}${sinNovedades ? ' sin_novedades' : ''}${pregunto ? ' pregunto' : ''}`)
     // sin entrega no hay quien la dé por hecha: una de una sola vez se marca acá
-    if (sinNovedades) this.marcarHecha(carpeta, t)
-    if (r.error === undefined && !sinNovedades && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
+    if (sinNovedades || pregunto) this.marcarHecha(carpeta, t)
+    if (r.error === undefined && !sinNovedades && !pregunto && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
       const entrega = entregas.registrar({
         oficina: carpeta, agente, nombre: def.nombre, origen, ref: ej.tarea, titulo: nombre, texto: r.texto, sid,
         archivos: ArchivosEntrega.relativos(archivos, carpeta), costo,
@@ -897,6 +902,28 @@ export class Programador implements ProgramadorEntregas {
     }
     const fin = this.ejecuciones.una(ej.id)
     if (fin) for (const g of this.ganchosTerminar) await this.llamar(() => g(fin))
+  }
+
+  // MARK: preguntas que dejan las corridas (delegar.ts)
+
+  private preguntas(): { preguntasAbiertas(oficina: string, sid: string): number; vencerPreguntas(oficina: string, sids: string[]): number } | undefined {
+    return this.s.huecos.delegaciones as ReturnType<Programador['preguntas']>
+  }
+
+  /** Preguntas sin contestar que dejó la corrida de la charla `sid`. */
+  private preguntasAbiertas(oficina: string, sid: string): number {
+    return this.preguntas()?.preguntasAbiertas(oficina, sid) ?? 0
+  }
+
+  /** Vence las preguntas abiertas de las corridas anteriores de la misma tarea. */
+  private vencerPreguntas(oficina: string, ej: Ejecucion) {
+    const d = this.preguntas()
+    if (!d) return
+    try {
+      const sids = this.ejecuciones.lista(oficina, ej.tarea, 50).filter((x) => x.id !== ej.id && x.sid !== '').map((x) => x.sid)
+      const n = d.vencerPreguntas(oficina, sids)
+      if (n > 0) this.s.log.info(`tarea ${ej.tarea} preguntas_vencidas=${n}`)
+    } catch {}
   }
 
   // MARK: permisos pendientes de las corridas (permisos-tareas.ts)

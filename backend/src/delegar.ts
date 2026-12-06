@@ -54,6 +54,8 @@ export const LimitesDelegar = {
   maxDelegaciones: 3,
   maxPreguntas: 1,
   maxOpciones: 4,
+  /** La pregunta que deja una tarea: puede juntar varios puntos. */
+  maxPreguntaTarea: 1000,
   maxConsigna: 4000,
   minConsigna: 40,
   maxNombre: 80,
@@ -61,7 +63,8 @@ export const LimitesDelegar = {
 const L = LimitesDelegar
 
 export type TipoTarjeta = 'delegacion' | 'pregunta' | 'flujo' | 'proyecto'
-/** delegacion: propuesta | esperando | corriendo | programada | hecha | fallida | cancelada · pregunta: abierta | respondida ·
+/** delegacion: propuesta | esperando | corriendo | programada | hecha | fallida | cancelada · pregunta: abierta | respondida |
+ *  vencida (la dejó una tarea y no se contestó antes de su corrida siguiente) ·
  *  flujo (charla-flujos.ts): propuesta | esperando | programada | en_curso | te_espera | hecha | trabada | cancelada | fallida.
  *  `datos.novedad`: lo que cambió y el agente todavía no supo (se le cuenta en su próximo mensaje de esa charla). */
 export type Tarjeta = {
@@ -165,6 +168,22 @@ export class TarjetasStore {
   /** Las preguntas abiertas de una charla pasan a respondidas (la persona escribió algo nuevo ahí). */
   responderAbiertas(oficina: string, sid: string) {
     this.db.run("UPDATE charla_res SET estado='respondida', actualizado=? WHERE oficina=? AND sid=? AND tipo='pregunta' AND estado='abierta'", [Date.now() / 1000, oficina, sid])
+  }
+
+  /** Las preguntas abiertas de una charla. */
+  abiertas(oficina: string, sid: string): number {
+    return num(this.db.query("SELECT COUNT(*) AS n FROM charla_res WHERE oficina=? AND sid=? AND tipo='pregunta' AND estado='abierta'", [oficina, sid])[0]?.n)
+  }
+
+  /** Las preguntas que siguen abiertas en esas charlas quedan vencidas (la tarea volvió a correr sin respuesta). */
+  vencerAbiertas(oficina: string, sids: string[]): number {
+    let n = 0
+    for (const sid of sids) {
+      if (sid === '') continue
+      n += this.abiertas(oficina, sid)
+      this.db.run("UPDATE charla_res SET estado='vencida', actualizado=? WHERE oficina=? AND sid=? AND tipo='pregunta' AND estado='abierta'", [Date.now() / 1000, oficina, sid])
+    }
+    return n
   }
 
   /** Cuántos mensajes tenía la charla en un momento (para ubicar una propuesta de acción debajo de su respuesta). */
@@ -322,8 +341,19 @@ export class Delegaciones {
     return this.store.una(t.id)!
   }
 
-  preguntar(act: OficinaActiva, de: AgenteDef, sid: string, p: { texto: string; opciones: { texto: string; detalle?: string }[] }): Tarjeta {
-    return this.store.crear({ oficina: act.carpeta, agente: de.id, sid, turno: this.turno(sid), tipo: 'pregunta', estado: 'abierta', datos: { texto: p.texto, opciones: p.opciones } })
+  preguntar(act: OficinaActiva, de: AgenteDef, sid: string, p: { texto: string; opciones: { texto: string; detalle?: string }[]; tarea?: string }): Tarjeta {
+    return this.store.crear({ oficina: act.carpeta, agente: de.id, sid, turno: this.turno(sid), tipo: 'pregunta', estado: 'abierta',
+      datos: { texto: p.texto, opciones: p.opciones, ...(p.tarea ? { tarea: p.tarea } : {}) } })
+  }
+
+  /** Preguntas abiertas que dejó una corrida (su charla es la de la corrida). */
+  preguntasAbiertas(oficina: string, sid: string): number {
+    try { return sid === '' ? 0 : this.store.abiertas(oficina, sid) } catch { return 0 }
+  }
+
+  /** Una tarea vuelve a correr: lo que preguntaron sus corridas anteriores y nadie contestó queda vencido. */
+  vencerPreguntas(oficina: string, sids: string[]): number {
+    try { return this.store.vencerAbiertas(oficina, sids) } catch { return 0 }
   }
 
   private agendar(t: Tarjeta) {
@@ -519,8 +549,10 @@ export const delegacionesDe = (s: Servicios) => s.huecos.delegaciones as Delegac
 // MARK: - herramientas MCP
 
 export class HerramientasDelegar implements MCPHerramientas {
+  /** `conPersona`: en una charla mientras corre un mensaje de la persona (delegar y preguntar). Si no: `delegar` (el
+   *  coordinador) y `corrida` (la tarea `corrida` puede dejarle una pregunta a la persona, que no está). */
   constructor(private readonly s: Servicios, private readonly d: Delegaciones, private readonly token: string, private readonly identidad: IdentidadMCP,
-    private readonly op: { conPersona: boolean }) {}
+    private readonly op: { conPersona: boolean; delegar?: boolean; corrida?: string }) {}
 
   get definiciones(): Obj[] {
     const conPersona = this.op.conPersona
@@ -542,7 +574,11 @@ export class HerramientasDelegar implements MCPHerramientas {
         required: conPersona ? ['agente', 'nombre', 'consigna', 'explicito'] : ['agente', 'nombre', 'consigna'],
       },
     }
-    if (!conPersona) return [delegar]
+    if (!conPersona) {
+      const r: Obj[] = this.op.delegar ? [delegar] : []
+      if (this.op.corrida) r.push(this.preguntarCorrida())
+      return r
+    }
     return [delegar, {
       name: 'preguntar',
       description: `Le pregunta algo a la persona cuando no está claro qué, quién o cuándo. Con opciones concretas (hasta ${L.maxOpciones}): lo que harías en cada caso. Una sola por mensaje; su próximo mensaje es la respuesta.`,
@@ -557,9 +593,26 @@ export class HerramientasDelegar implements MCPHerramientas {
     }]
   }
 
+  /** La de una tarea: la persona no está; la ve en la Bandeja y contesta en la charla de la corrida, que sigue. */
+  private preguntarCorrida(): Obj {
+    const jefe = this.s.oficinas.activa()?.oficina.duenio.trim() || 'la persona'
+    return {
+      name: 'preguntar',
+      description: `Le deja una pregunta a ${jefe}, que ahora no está: la ve en su Bandeja y te contesta en esta misma conversación, que sigue con su respuesta. Usala cuando para hacer la tarea necesitás datos que solo ${jefe} tiene (cómo estuvo, qué hizo, qué prefiere): no los inventes ni los pongas como preguntas en tu respuesta final. Juntá todo lo que necesitás en una sola pregunta (puede llevar varios puntos, uno por renglón); las opciones, solo si se contesta eligiendo una. Una por corrida.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          texto: { type: 'string', description: `lo que le preguntás, claro y corto (hasta ${L.maxPreguntaTarea} caracteres; varios puntos, uno por renglón)` },
+          opciones: { type: 'array', items: { type: 'object', properties: { texto: { type: 'string', description: 'la opción' }, detalle: { type: 'string', description: 'qué harías si elige esta' } }, required: ['texto'] } },
+        },
+        required: ['texto'],
+      },
+    }
+  }
+
   async llamar(nombre: string, a: Obj): Promise<MCPResultado | undefined> {
-    if (nombre === 'delegar') return this.delegar(a)
-    if (nombre === 'preguntar' && this.op.conPersona) return this.preguntar(a)
+    if (nombre === 'delegar' && (this.op.conPersona || this.op.delegar)) return this.delegar(a)
+    if (nombre === 'preguntar' && (this.op.conPersona || this.op.corrida)) return this.preguntar(a)
     return undefined
   }
 
@@ -609,7 +662,12 @@ export class HerramientasDelegar implements MCPHerramientas {
   }
 
   private preguntar(a: Obj): MCPResultado {
-    const texto = sanear(typeof a.texto === 'string' ? a.texto : '').replace(/\s+/g, ' ').trim()
+    const corrida = this.op.conPersona ? undefined : this.op.corrida
+    const crudo = sanear(typeof a.texto === 'string' ? a.texto : '')
+    // la de una tarea puede traer varios puntos, uno por renglón; la de la charla va en una línea
+    const texto = corrida
+      ? crudo.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l !== '').join('\n')
+      : crudo.replace(/\s+/g, ' ').trim()
     if (texto === '') return MCPResultados.error('Falta «texto».')
     const opciones = (Array.isArray(a.opciones) ? a.opciones : []).filter(esObjeto).map((o) => {
       const t = sanear(typeof o.texto === 'string' ? o.texto : '').replace(/\s+/g, ' ').trim()
@@ -621,20 +679,39 @@ export class HerramientasDelegar implements MCPHerramientas {
     const de = act.oficina.agentes.find((x) => x.id === this.identidad.agente)
     if (!de) return MCPResultados.error('No te encuentro en la oficina.')
     const tokens = mcpDe(this.s)?.tokens
+    if (corrida) {
+      if (!tokens || !tokens.tomar(this.token, 'preguntar', L.maxPreguntas)) return MCPResultados.error('Ya le dejaste una pregunta en esta corrida.')
+      const t = this.d.preguntar(act, de, this.identidad.sid, { texto: prefijo(texto, L.maxPreguntaTarea), opciones, tarea: corrida })
+      return MCPResultados.ok(JSON.stringify({ ok: true, pregunta: t.id,
+        aviso: 'Le llega a la Bandeja y te contesta en esta conversación. Terminá acá: no hagas lo que depende de la respuesta ni la supongas; en tu respuesta final decí en una línea qué le preguntaste. No hace falta entregar nada más.' }))
+    }
     if (!tokens || !tokens.tomar(this.token, 'preguntar', L.maxPreguntas)) return MCPResultados.error('Ya preguntaste en este mensaje: juntá las dudas en una sola pregunta.')
     const t = this.d.preguntar(act, de, this.identidad.sid, { texto: prefijo(texto, 300), opciones })
     return MCPResultados.ok(JSON.stringify({ ok: true, pregunta: t.id, aviso: 'La persona la ve con sus opciones; su próximo mensaje es la respuesta. No hagas esa parte hasta que conteste.' }))
   }
 }
 
-/** En una charla con la persona (mientras corre su mensaje): delegar y preguntar, para todos. Sin la persona: solo el
- *  coordinador, y solo delegar. */
+/** En una charla con la persona (mientras corre su mensaje): delegar y preguntar, para todos. Sin la persona: el
+ *  coordinador delega, y la corrida de una tarea (o un encargo) puede dejarle una pregunta. */
 export function herramientasDelegar(s: Servicios, token: string, identidad: IdentidadMCP): MCPHerramientas | undefined {
   const d = delegacionesDe(s)
   if (!d || identidad.perfil === 'creador') return undefined
   if (d.enCharla(identidad.oficina, identidad.agente, identidad.sid)) return new HerramientasDelegar(s, d, token, identidad, { conPersona: true })
-  if (identidad.perfil === 'coordinador' && !identidad.interactivo) return new HerramientasDelegar(s, d, token, identidad, { conPersona: false })
-  return undefined
+  if (identidad.interactivo) return undefined
+  const delegar = identidad.perfil === 'coordinador'
+  const corrida = tareaQuePregunta(s, identidad)
+  if (!delegar && corrida === undefined) return undefined
+  return new HerramientasDelegar(s, d, token, identidad, { conPersona: false, delegar, ...(corrida !== undefined ? { corrida } : {}) })
+}
+
+/** La tarea cuya corrida es esta conversación, si puede preguntarle a la persona: las tareas de la oficina y los encargos
+ *  (no los flujos, la secretaría ni lo interno, que tienen su propio camino). */
+function tareaQuePregunta(s: Servicios, identidad: IdentidadMCP): string | undefined {
+  if (identidad.sid === '') return undefined
+  const ej = programadorDe(s)?.ejecuciones.porSid(identidad.sid)
+  if (!ej || ej.oficina !== identidad.oficina || ej.agente !== identidad.agente || ej.estado !== 'corriendo') return undefined
+  const propia = !ej.tarea.includes(':') && !ej.tarea.startsWith(Programador.prefijoDelegarProgramada)
+  return propia || ej.tarea.startsWith(Programador.prefijoEncargo) ? ej.tarea : undefined
 }
 
 /** Los ganchos que usa `/api/chat` (rutas-chat.ts). */
