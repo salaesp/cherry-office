@@ -28,6 +28,12 @@ App.Proyectos = (function () {
     var a = App.agente(id);
     return a ? a.nombre : id;
   }
+  /* alguien del proyecto con App.persona; el responsable lo dice en el rol («Responsable · Secretaría») */
+  function personaProyecto(id, responsable) {
+    var a = !id || id === 'persona' ? App.Yo.comoAgente() : App.agente(id) || { id: id, nombre: id };
+    var rol = id === 'persona' || !id ? '' : (a.rol || '');
+    return App.persona(a, { nombre: !id || id === 'persona' ? 'Vos' : null, rol: responsable ? 'Responsable' + (rol ? ' · ' + rol : '') : rol, cara: 'retrato-mini', tam: 64 });
+  }
   function fechaCorta(f) {
     if (!f) return '';
     var d = new Date(f + 'T12:00:00');
@@ -225,7 +231,6 @@ App.Proyectos = (function () {
     var estado = p.trabado ? App.estado('te_espera', { texto: 'Trabado', title: p.motivo }) : App.estado(p.estado === 'terminado' ? 'listo' : p.estado === 'pausado' ? 'en_pausa' : p.estado === 'descartado' ? 'descartada' : 'trabajando', { texto: ESTADOS[p.estado] });
     if (!p.trabado && (p.estado === 'abierto' || p.estado === 'esperando')) estado = h('span.insignia.estado', ESTADOS[p.estado]);
     var cab = App.cabPanel({ icono: 'bandera', titulo: p.titulo, volver: volverLista(), estado: estado,
-      sub: 'Responsable: ' + quien(p.responsable) + (p.participan && p.participan.length ? ' · con ' + p.participan.map(quien).join(', ') : ''),
       mas: menuProyecto });
     var cuerpo = h('div.cuerpo-panel.proy-ficha'), scroller = h('div.der-cuerpo', cuerpo);
     App.add(App.vaciar(der), cab, scroller);
@@ -240,6 +245,10 @@ App.Proyectos = (function () {
       p.objetivo ? h('p.proy-obj-txt', p.objetivo) : h('p.proy-obj-txt.tenue', 'Sin objetivo todavía. Contá para qué es en «Editar».'),
       p.trabado ? App.avisoCaja('aviso', 'Trabado: ' + p.motivo + '.') : null,
       h('div.proy-obj-acc', principal)));
+
+    /* quiénes: el responsable primero y los que participan, con cara, nombre y rol (App.persona) */
+    App.add(cuerpo, App.seccion('Quiénes', h('div.proy-quienes',
+      personaProyecto(p.responsable, true), (p.participan || []).map(function (id) { return personaProyecto(id, false); }))));
 
     /* hitos */
     var filas = p.hitos.map(function (x, i) { return filaHito(x, i); });

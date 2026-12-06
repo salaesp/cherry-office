@@ -1842,13 +1842,14 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
 
   /* LA forma de mostrar a alguien del equipo: la cara, el nombre y su rol chiquito debajo, para saber quién hace qué sin
      tener que acordarse. Va igual en los chips para elegir, en las reuniones, en las tablas y en las fichas.
-     op: {nombre?: otro texto en vez del nombre, sinRol?: bool, cara?: clase de la imagen (retrato-mini), tam?: px del retrato}.
+     op: {nombre?: otro texto en vez del nombre, rol?: otro texto en vez del rol, sinRol?: bool, cara?: clase de la imagen
+     (retrato-mini), tam?: px del retrato}.
      `a` es el agente (o un {id, nombre} si ya no está: sin cara). */
   App.persona = function (a, op) {
     op = op || {};
     var nombre = op.nombre || a.nombre || a.id || '';
-    var rol = op.sinRol ? '' : (a.rol || '');
-    var cara = a.avatar || App.agente && App.agente(a.id) ? App.retratoImg(a, op.cara || 'retrato-mini', op.tam || 48) : null;
+    var rol = op.sinRol ? '' : (op.rol || a.rol || '');
+    var cara = a.avatar || (App.agente && App.agente(a.id)) ? App.retratoImg(a, op.cara || 'retrato-mini', op.tam || 48) : null;
     if (cara) cara.title = '';
     return h('span.persona-et', { title: rol ? nombre + ' · ' + rol : '' }, cara,
       h('span.persona-et-txt', h('span.persona-et-nom', nombre), rol ? h('span.persona-et-rol', rol) : null));

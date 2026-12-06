@@ -74,6 +74,7 @@
 .con-seg { align-self: flex-start; }
 .con-frag mark { background: var(--relleno-hover); color: var(--texto); border-radius: 3px; padding: 0 2px; font-weight: 600; }
 .fila.con-obsoleto .fila-tit { color: var(--suave); text-decoration: line-through; text-decoration-color: var(--tenue); }
+.con-selector.chip { height: auto; min-height: 26px; padding-top: 3px; padding-bottom: 3px; }
 .con-selector .retrato-mini { width: 18px; height: 18px; border-radius: 50%; image-rendering: pixelated; }
 .con-selector > svg:last-child { margin-left: -2px; }
 .con-quien { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }

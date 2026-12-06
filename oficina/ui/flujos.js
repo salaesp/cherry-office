@@ -162,7 +162,8 @@ App.Flujos = (function () {
     var cadena = h('ol.flu-cadena');
     pasos.forEach(function (p, i) {
       var cond = p.tipo === 'condicion';
-      var quien = cond ? h('span.flu-esl-quien', h('span.flu-rombo', '◆'), 'Se decide') : h('span.flu-esl-quien', marca(p.quien, 48), nombreQuien(p.quien) || 'Sin asignar');
+      var quien = cond ? h('span.flu-esl-quien', h('span.flu-rombo', '◆'), 'Se decide') : App.agente(p.quien) ? h('span.flu-esl-quien', App.persona(App.agente(p.quien), { cara: 'retrato', tam: 48 }))
+        : h('span.flu-esl-quien', marca(p.quien, 48), nombreQuien(p.quien) || 'Sin asignar');
       cadena.appendChild(h('li.flu-eslabon' + (cond ? '.cond' : ''), quien, h('b.flu-esl-que', p.nombre || ('Paso ' + (i + 1))),
         p.aprobacion ? h('small.flu-esl-nota', 'Con tu aprobación') : null));
     });

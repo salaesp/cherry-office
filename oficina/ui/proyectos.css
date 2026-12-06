@@ -6,6 +6,9 @@
 
 /* el objetivo arriba de todo, con la acción principal */
 .proy-objetivo { display: flex; flex-direction: column; gap: 12px; }
+.proy-quienes { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.proy-quienes .retrato-mini { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; image-rendering: pixelated; background: var(--relleno); }
+.proy-quienes .persona-et-rol { max-width: 220px; }
 .proy-obj-txt { margin: 0; font-size: var(--letra-cuerpo, 15px); line-height: 1.5; }
 .proy-obj-txt.tenue { color: var(--tenue); }
 .proy-obj-acc { display: flex; gap: 8px; flex-wrap: wrap; }

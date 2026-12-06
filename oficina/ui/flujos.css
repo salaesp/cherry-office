@@ -133,6 +133,8 @@ textarea.flu-proceso { min-height: 96px; font-size: var(--letra-lectura); line-h
 .flu-eslabon { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel); }
 .flu-esl-quien { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: var(--letra-bajada); color: var(--suave); }
 .flu-esl-quien .retrato, .flu-esl-quien .sin-asignar { width: 22px; height: 22px; border-radius: 6px; flex: none; font-size: 11px; }
+.flu-esl-quien .persona-et { gap: 7px; }
+.flu-esl-quien .persona-et-nom { font-weight: 400; }
 .flu-esl-quien .flu-rombo { font-size: 14px; width: 22px; text-align: center; }
 .flu-esl-que { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .flu-esl-nota { color: var(--suave); font-size: var(--letra-bajada); }

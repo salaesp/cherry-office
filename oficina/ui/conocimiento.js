@@ -38,7 +38,7 @@
     var b = h('button.chip.con-selector', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': etiqueta });
     function pintar() {
       var o = opciones.filter(function (x) { return x.valor === valor; })[0] || opciones[0];
-      App.add(App.vaciar(b), o.retrato ? App.retratoImg(o.retrato, 'retrato-mini', 48) : null, h('span', o.titulo), App.icono('abajo'));
+      App.add(App.vaciar(b), o.retrato ? App.persona(o.retrato, { nombre: o.titulo }) : h('span', o.titulo), App.icono('abajo'));
     }
     b.addEventListener('click', function () {
       App.menu(b, [{ titulo: etiqueta }].concat(opciones.map(function (o) {
