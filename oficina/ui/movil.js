@@ -50,6 +50,40 @@ App.movil = (function () {
   window.addEventListener('load', function () { medir(); setTimeout(medir, 300); setTimeout(medir, 1200); });
 })();
 
+/* Un toque en un botón con el teclado abierto vale a la primera. Si no, el toque le saca el foco al campo, el teclado baja,
+   la pantalla se acomoda, el botón se corre bajo el dedo y el «click» se pierde: había que tocar dos veces (marcar como
+   revisado, cancelar…). Acá, para todos los botones: el toque no le saca el foco al campo (el teclado sigue abierto mientras
+   corre el click) y, ya hecho el click, se suelta el campo para que el teclado baje como siempre. Los que ya evitan perder el
+   foco por su cuenta (enviar, el «+», el modelo de la charla) frenan el mousedown antes y quedan como estaban: con el teclado
+   abierto. */
+(function () {
+  'use strict';
+  var BOTON = 'button, [role="button"], a[href], summary, .menu-item';
+  function esCampo(el) {
+    if (!el || el === document.body) return false;
+    if (el.isContentEditable) return true;
+    if (el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(el.type);
+  }
+  var pendiente = null;   // el campo que hay que soltar después del click
+  document.addEventListener('mousedown', function (e) {
+    pendiente = null;
+    if (e.defaultPrevented || e.button !== 0 || !App.tactil()) return;
+    var campo = document.activeElement;
+    if (!esCampo(campo)) return;
+    var b = e.target && e.target.closest ? e.target.closest(BOTON) : null;
+    if (!b || b.disabled || esCampo(b) || b.contains(campo)) return;
+    e.preventDefault();
+    pendiente = campo;
+    setTimeout(function () { if (pendiente === campo) pendiente = null; }, 800);   // si no llegó el click
+  });
+  document.addEventListener('click', function () {
+    var campo = pendiente;
+    pendiente = null;
+    if (campo) setTimeout(function () { if (document.activeElement === campo) campo.blur(); }, 0);
+  }, true);
+})();
+
 if (App.movil) {
   document.documentElement.classList.add('modo-movil');
   /* La oficina pixel no se arma en el celular. Todos los que la usan pasan por estas funciones. */

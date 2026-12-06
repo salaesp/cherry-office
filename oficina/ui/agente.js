@@ -1220,20 +1220,55 @@
       ed.el.classList.add('editor-angosto');   // la columna del costado es angosta: el retrato arriba, más chico
       var err = h('div.error-txt');
       App.add(App.vaciar(cont), ed.el, App.Hechos ? App.Hechos.seccionAgente(a) : null, App.Secretaria ? App.Secretaria.seccion(a) : null, err);
-      var guardar = h('button.btn.primario', {
-        onclick: function () {
-          var m = ed.validar(); if (m) { err.textContent = m; return; }
-          var v = ed.valor(); delete v.id;
-          guardar.disabled = true;
-          api.patch('/api/agentes/' + encodeURIComponent(a.id), v).then(function (r2) {
-            App.guardado('Cambios guardados.');
-            App.actualizar(r2.oficina);
-            pintar();
-          }).catch(function (e) { err.textContent = e.message; guardar.disabled = false; });
-        }
-      }, 'Guardar');
-      /* despedirlo es lo destructivo: va en «⋯», en rojo, no al lado de «Guardar» */
-      App.add(App.vaciar(pieZona), App.acciones(null, guardar, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
+      /* se guarda solo, como los menús: al salir de un campo de texto o al tocar un control (deslizador, departamento,
+         apariencia, temas). Solo si algo cambió y está completo; si falta algo, se dice y se espera. Sin repintar (no se
+         pierde el foco): la cabecera toma el nombre nuevo. */
+      var url = '/api/agentes/' + encodeURIComponent(a.id);
+      function valorSinId() { var v = ed.valor(); delete v.id; return v; }
+      var ultimo = JSON.stringify(valorSinId()), reloj = null, cola = Promise.resolve();
+      function revisar(campo) { clearTimeout(reloj); reloj = setTimeout(function () { guardarSiCambio(campo); }, 350); }
+      function guardarSiCambio(campo) {
+        var v = valorSinId(), js = JSON.stringify(v);
+        if (js === ultimo) return;
+        var m = ed.validar(); if (m) { err.textContent = m + ' No se guardó.'; return; }
+        err.textContent = '';
+        var antes = JSON.parse(ultimo); ultimo = js;
+        cola = cola.then(function () {
+          return App.guardando(function () {
+            return api.patch(url, v).then(function (r2) {
+              ultimo = js;
+              App.actualizar(r2.oficina);
+              App.recordar.poner(k, Object.assign({}, r, { agente: Object.assign({}, r.agente, v), prompt: v.prompt, description: v.description }));
+              document.querySelectorAll('.agente-cab .cab-tit').forEach(function (t) { if (actual === a.id) { t.textContent = v.nombre; t.title = v.nombre; } });
+              App.guardado(textoCambio(antes, v), function () {
+                App.guardando(function () {
+                  return api.patch(url, antes).then(function (r3) {
+                    App.actualizar(r3.oficina);
+                    if (actual === a.id && viendo('perfil') && cont.isConnected) { tocado = false; return api.get(url).then(function (r4) { App.recordar.poner(k, r4); mostrar(r4); }); }
+                  });
+                });
+              });
+            });
+          }, { campo: campo || null, alFallar: function () { ultimo = JSON.stringify(antes); } });
+        });
+      }
+      ed.el.addEventListener('change', function (e) { revisar(/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' ? e.target : null); });
+      /* los menús de elegir (departamento) se abren fuera del editor: se escucha en todo el documento mientras se ve */
+      document.addEventListener('click', function alTocar() {
+        if (!ed.el.isConnected) { document.removeEventListener('click', alTocar, true); return; }
+        revisar(null);
+      }, true);
+      ed.el.addEventListener('keyup', function (e) { if (e.key === 'Enter') revisar(null); });
+      /* despedirlo es lo destructivo: va en «⋯», en rojo */
+      App.add(App.vaciar(pieZona), App.acciones(null, null, { mas: [{ texto: 'Despedir a ' + a.nombre, icono: 'papelera', peligro: true, accion: function () { despedir(a); } }] }));
+    }
+    /* qué cambió, para la tostada: «Nombre guardado.», «Instrucciones guardadas.»… o «Perfil guardado.» si fue más de una cosa */
+    function textoCambio(antes, v) {
+      var NOMBRES = { nombre: 'Nombre guardado', rol: 'Rol guardado', departamento: 'Departamento guardado', description: 'Descripción guardada',
+        prompt: 'Instrucciones guardadas', modelo: 'Modelo guardado', esfuerzo: 'Esfuerzo guardado', sabeDe: '«Sabe de» guardado',
+        chips: 'Pedidos sugeridos guardados', avatar: 'Apariencia guardada' };
+      var cambios = Object.keys(NOMBRES).filter(function (c) { return JSON.stringify(antes[c]) !== JSON.stringify(v[c]); });
+      return (cambios.length === 1 ? NOMBRES[cambios[0]] : 'Perfil guardado') + '.';
     }
     if (previo) mostrar(previo); else cont.appendChild(App.cargando('Trayendo el perfil…'));
     api.get('/api/agentes/' + encodeURIComponent(a.id)).then(function (r) {
@@ -1252,9 +1287,12 @@
       var sw = App.interruptor(((App.agente(id) || a).permisos || []).indexOf(permiso) >= 0, function (si) {
         var ag = App.agente(id) || a, antes = (ag.permisos || []).slice();
         function poner(lista) { return api.patch('/api/agentes/' + encodeURIComponent(id), { permisos: lista }).then(function (r) { App.actualizar(r.oficina); }); }
-        poner(antes.filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : [])).then(function () {
-          App.guardado(si ? siTxt : noTxt, function () { poner(antes).then(function () { sw.poner(antes.indexOf(permiso) >= 0); }).catch(App.fallo); });
-        }).catch(function (e) { App.fallo(e); sw.poner(!si); });
+        App.guardando(function () {
+          return poner(antes.filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : [])).then(function () {
+            sw.poner(si);
+            App.guardado(si ? siTxt : noTxt, function () { App.guardando(function () { return poner(antes).then(function () { sw.poner(antes.indexOf(permiso) >= 0); }); }); });
+          });
+        }, { alFallar: function () { sw.poner(!si); } });
       }, titulo);
       return [titulo, sw, { ayuda: sub }];
     }
@@ -1299,14 +1337,16 @@
     var cola = Promise.resolve(), url = '/api/agentes/' + encodeURIComponent(id);
     return function (armar, texto, previo) {
       cola = cola.then(function () {
-        var cuerpoPatch = armar(); if (!cuerpoPatch) return null;
-        return api.patch(url, cuerpoPatch).then(function (r) {
-          App.actualizar(r.oficina);
-          App.guardado(texto, previo ? function () {
-            api.patch(url, previo).then(function (r2) { App.actualizar(r2.oficina); repintar(); }).catch(App.fallo);
-          } : null);
-        });
-      }).catch(function (e) { App.fallo(e); repintar(); });
+        return App.guardando(function () {
+          var cuerpoPatch = armar(); if (!cuerpoPatch) return null;
+          return api.patch(url, cuerpoPatch).then(function (r) {
+            App.actualizar(r.oficina);
+            App.guardado(texto, previo ? function () {
+              App.guardando(function () { return api.patch(url, previo).then(function (r2) { App.actualizar(r2.oficina); repintar(); }); });
+            } : null);
+          });
+        }, { alFallar: repintar });
+      });
     };
   }
   function copia(x) { return JSON.parse(JSON.stringify(x)); }

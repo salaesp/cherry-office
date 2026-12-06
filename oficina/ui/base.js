@@ -228,9 +228,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (/^Error 4\d\d$/.test(t)) return 'No se pudo hacer. Probá de nuevo.';
     return t;
   }
+  function cajaTostadas() { if (!tostadas) { tostadas = h('div.tostadas'); document.body.appendChild(tostadas); } return tostadas; }
   App.aviso = function (texto, error, accion) {
-    if (!tostadas) { tostadas = h('div.tostadas'); document.body.appendChild(tostadas); }
+    cajaTostadas();
     if (error) texto = claro(texto);
+    /* un error mientras se guarda (App.guardando): la tostada de «Guardando…» pasa a error, con «Reintentar» */
+    if (error && guardandoAhora()) { aError(enCurso, texto); return; }
     var dura = error ? 6500 : accion ? 6000 : 3200;
     /* el mismo aviso otra vez (dos pedidos que fallan juntos, un botón tocado dos veces): no se apila, se queda más */
     var igual = !accion && Array.prototype.filter.call(tostadas.children, function (x) {
@@ -242,8 +245,78 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     tostadas.appendChild(t);
     t._fin = setTimeout(function () { t.remove(); }, dura);
   };
-  /* ajustes que se guardan solos: «Guardado» con «Deshacer» */
-  App.guardado = function (texto, deshacer) { App.aviso(texto || 'Guardado.', false, deshacer ? { texto: 'Deshacer', fn: deshacer } : null); };
+  /* Los menús guardan solos (no hay «Guardar»): cada cambio avisa abajo en dos tiempos. Apenas se toca algo sale
+     «Guardando…» con la ruedita, y esa misma tostada pasa a «✓ <qué se guardó> · Deshacer» (App.guardado) o, si falla, a
+     un error con «Reintentar» (App.fallo / App.aviso con error, o la promesa que falla). `hacer` es una función que
+     devuelve la promesa entera: el pedido y lo que se hace al terminar, incluido App.guardado. «Reintentar» la vuelve a
+     llamar. op.campo: el campo de texto que se guarda al salir de él; si es grande (textarea), además una línea chica
+     debajo con «Guardando…» y «✓ Guardado». op.alFallar: para volver el control a como estaba si falla. */
+  var enCurso = null, deshaciendo = false;
+  function guardandoAhora() { return enCurso && enCurso.t.isConnected && enCurso.t.classList.contains('guardando'); }
+  function lineaCampo(campo) {
+    var sig = campo.nextElementSibling;
+    if (sig && sig.classList.contains('bajo-campo')) return sig;
+    var l = h('div.bajo-campo', { 'aria-live': 'polite' });
+    campo.parentNode.insertBefore(l, campo.nextSibling);
+    return l;
+  }
+  function ponerLinea(yo, estado) {
+    // solo bajo los campos grandes (textarea): uno de una línea en una fila «título | control» no tiene lugar abajo
+    if (!yo.op.campo || !yo.op.campo.parentNode || yo.op.campo.tagName !== 'TEXTAREA') return;
+    var l = lineaCampo(yo.op.campo);
+    clearTimeout(l._fin);
+    l.className = 'bajo-campo ' + estado;
+    if (estado === 'guardando') App.add(App.vaciar(l), h('span.giro'), h('span', 'Guardando…'));
+    else if (estado === 'ok') { App.add(App.vaciar(l), App.icono('ok'), h('span', 'Guardado')); l._fin = setTimeout(function () { App.vaciar(l); l.className = 'bajo-campo'; }, 2500); }
+    else App.add(App.vaciar(l), h('span', 'No se guardó'));
+  }
+  function aError(yo, texto) {
+    var t = yo.t; yo.listo = true;
+    clearTimeout(t._fin);
+    t.className = 'tostada error';
+    App.add(App.vaciar(t), h('span', texto), h('button.tostada-accion', { type: 'button', onclick: function () { t.remove(); App.guardando(yo.hacer, yo.op); } }, 'Reintentar'));
+    t._fin = setTimeout(function () { t.remove(); }, 8000);
+    ponerLinea(yo, 'error');
+    if (yo.op.alFallar) { try { yo.op.alFallar(); } catch (e) {} }
+  }
+  App.guardando = function (hacer, op) {
+    var caja = cajaTostadas();
+    // otra «Guardando…» que todavía está abajo, o el «✓» del cambio anterior, dejan lugar a esta: abajo se ve un solo guardado
+    if (guardandoAhora()) enCurso.t.remove();
+    Array.prototype.forEach.call(caja.querySelectorAll('.tostada.de-guardado'), function (x) { x.remove(); });
+    var t = h('div.tostada.guardando', { role: 'status' }, h('span.giro'), h('span', 'Guardando…'));
+    caja.appendChild(t);
+    var yo = { t: t, hacer: hacer, op: op || {}, listo: false, deshacer: deshaciendo };
+    t._fin = setTimeout(function () { t.remove(); }, 30000);   // por si el pedido nunca vuelve
+    enCurso = yo;
+    ponerLinea(yo, 'guardando');
+    var p;
+    try { p = Promise.resolve(hacer()); } catch (e) { p = Promise.reject(e); }
+    return p.then(function (r) {
+      if (!yo.listo && yo.deshacer && enCurso === yo) App.guardado('Deshecho.');   // «Deshacer» de un guardado: que se vea que volvió
+      else if (!yo.listo) { yo.listo = true; t.remove(); }   // terminó sin App.guardado (p. ej. un cambio silencioso)
+      if (!t.classList.contains('error')) ponerLinea(yo, 'ok');
+      if (enCurso === yo) enCurso = null;
+      return r;
+    }, function (e) {
+      if (!yo.listo) aError(yo, claro((e && e.message) || String(e)));
+      if (enCurso === yo) enCurso = null;
+    });
+  };
+  /* «✓ Guardado» con «Deshacer». Si hay un «Guardando…» abajo, es esa misma tostada la que cambia */
+  App.guardado = function (texto, deshacer) {
+    texto = texto || 'Guardado.';
+    if (!guardandoAhora()) { App.aviso(texto, false, deshacer ? { texto: 'Deshacer', fn: deshacer } : null); return; }
+    var yo = enCurso, t = yo.t; yo.listo = true;
+    clearTimeout(t._fin);
+    t.className = 'tostada de-guardado';
+    App.add(App.vaciar(t), App.icono('ok'), h('span', texto),
+      deshacer ? h('button.tostada-accion', { type: 'button', onclick: function () {
+        t.remove(); deshaciendo = true;
+        try { deshacer(); } finally { deshaciendo = false; }
+      } }, 'Deshacer') : null);
+    t._fin = setTimeout(function () { t.remove(); }, deshacer ? 6000 : 3200);
+  };
   App.fallo = function (e) { App.aviso((e && e.message) || String(e), true); };
 
   /* ---------------- hojas modales (apiladas; Esc cierra la de arriba) ---------------- */

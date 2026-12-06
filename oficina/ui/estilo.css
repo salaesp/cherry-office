@@ -820,6 +820,16 @@ button.adjunto:hover { background: var(--panel-2); }
 
 /* ================= piezas comunes de presentación (base.js) ================= */
 .tostada { display: flex; align-items: center; gap: 12px; }
+/* los menús guardan solos (App.guardando): «Guardando…» con la ruedita, y después «✓ …» en la misma tostada */
+.tostada > svg { width: 15px; height: 15px; flex: none; margin-right: -4px; }
+.tostada > .giro { width: 13px; height: 13px; border-color: color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; margin-right: -4px; }
+/* la línea chica debajo de un campo de texto que se guarda al salir de él */
+.bajo-campo { display: flex; align-items: center; gap: 6px; min-height: 0; font-size: var(--letra-bajada, 12px); color: var(--tenue); }
+.bajo-campo:not(:empty) { margin-top: 4px; }
+.bajo-campo.ok { color: var(--ok); }
+.bajo-campo.error { color: var(--peligro); }
+.bajo-campo > svg { width: 13px; height: 13px; flex: none; }
+.bajo-campo > .giro { width: 11px; height: 11px; border-width: 1.5px; }
 .tostada-accion { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
 .menu-cuerpo { max-height: min(60vh, 420px); overflow-y: auto; }
 .menu-filtro { width: 100%; margin: 0 0 5px; }
