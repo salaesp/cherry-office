@@ -333,7 +333,7 @@ App.Propuestas = (function () {
     if (!cerrado && ags.length && App.Agente && App.Agente.nuevaTarea) {
       mas.push({ titulo: 'Dárselo a un agente' });
       ags.forEach(function (a) {
-        mas.push({ retrato: a, texto: a.nombre, nota: a.rol || '', accion: function () {
+        mas.push({ retrato: a, texto: a.nombre, accion: function () {
           App.Agente.nuevaTarea(a.id, { nombre: tituloDe(p.texto), consigna: 'Pendiente del reporte de la secretaría: ' + plano(p.texto), unica: true }, function () {
             if (op.temas) cambiarTema(p, t, { estado: 'esperando', nota: 'Se lo dio a ' + a.nombre + ' como tarea' }, op);
           });

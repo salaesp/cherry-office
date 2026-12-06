@@ -49,12 +49,12 @@
     /* participantes: chips con cara que se prenden y apagan (entre 2 y 10) */
     var elegidos = [], grilla = h('div.elegir.elegir-chips.chips-caras', { role: 'group', 'aria-label': 'Quiénes participan' });
     o.agentes.forEach(function (a) {
-      var b = h('button.chip' + (a.rol ? '.chip-cara' : ''), { type: 'button', title: a.rol || '', 'aria-pressed': 'false', onclick: function () {
+      var b = h('button.chip.chip-persona', { type: 'button', 'aria-pressed': 'false', onclick: function () {
         var i = elegidos.indexOf(a.id);
         if (i >= 0) elegidos.splice(i, 1); else if (elegidos.length < 10) elegidos.push(a.id); else App.aviso('Hasta 10 por reunión.');
         marcar();
         extras();
-      } }, App.retratoImg(a, 'retrato-mini', 48), a.rol ? App.nombreYRol(a.nombre, a.rol) : a.nombre);
+      } }, App.persona(a));
       function marcar() { var si = elegidos.indexOf(a.id) >= 0; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); }
       grilla.appendChild(b);
       if (Array.isArray(con) && con.indexOf(a.id) >= 0) elegidos.push(a.id);
@@ -121,7 +121,7 @@
       else liderCaja.appendChild(App.elegir({ etiqueta: 'Líder', forma: 'chips', valor: lider, alCambiar: function (v) { lider = v; extras(); },
         opciones: elegidos.map(function (id) { var a = App.agente(id); return { valor: id, titulo: nombre(id), retrato: a }; }) }));
       App.vaciar(fLider.valor);
-      if (lider && App.agente(lider)) App.add(fLider.valor, App.retratoImg(App.agente(lider), 'retrato-mini', 48), h('span', nombre(lider)));
+      if (lider && App.agente(lider)) App.add(fLider.valor, App.persona(App.agente(lider), { nombre: nombre(lider) }));
       else fLider.valor.textContent = lider ? nombre(lider) : 'Sin elegir';
       App.vaciar(bandosCaja);
       elegidos.forEach(function (id, i) {
@@ -546,7 +546,7 @@
       if (ags.length && App.Agente && App.Agente.nuevaTarea) {
         mas.push({ titulo: 'Dárselo a un agente' });
         ags.forEach(function (a) {
-          mas.push({ retrato: a, texto: a.nombre, nota: a.rol || '', accion: function () {
+          mas.push({ retrato: a, texto: a.nombre, accion: function () {
             App.Agente.nuevaTarea(a.id, {
               nombre: p.que.length > 80 ? p.que.slice(0, 79) + '…' : p.que,
               consigna: 'Pendiente de la reunión «' + (r.titulo || r.tema) + '»' + (r.acta ? ' (acta: ' + r.acta + ')' : '') + ': ' + p.que,

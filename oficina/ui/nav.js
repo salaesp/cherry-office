@@ -670,7 +670,7 @@ App.Nav = (function () {
   }
   function elegirAgente(ancla, alElegir, titulo) {
     var items = [{ titulo: titulo || 'Nueva charla con' }];
-    (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { alElegir(a.id); } }); });
+    (App.E.oficina.agentes || []).forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: function () { alElegir(a.id); } }); });
     if (items.length === 1) { if (App.movil) App.aviso('Todavía no hay nadie: contratá agentes desde la compu.'); else ir('#/equipo/contratar'); return; }
     App.menu(ancla, items);
   }
@@ -712,7 +712,7 @@ App.Nav = (function () {
       var c = accionNueva('contratar'); App.menu(ancla, [{ texto: c ? c.texto : 'Contratar agente', icono: 'personas', accion: function () { ir('#/equipo/contratar'); } }]); return;
     }
     var items = [{ titulo: 'Nueva charla con' }];
-    ags.forEach(function (a) { items.push({ texto: a.nombre, nota: a.rol, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
+    ags.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, accion: function () { nuevaCharla(a.id); } }); });
     if (reu) items.push('-', { texto: reu.texto, icono: reu.icono, accion: function () { reu.accion(ancla); } });
     var con = App.movil ? null : accionNueva('contratar');
     if (con) items.push({ texto: con.texto, icono: con.icono || 'personas', accion: function () { ir('#/equipo/contratar'); } });

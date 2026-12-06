@@ -856,10 +856,6 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      forma 'interruptor': para dos opciones, una pastilla que se prende o apaga (como en el celular). La primera opción es
      «prendido» y la segunda «apagado»; al lado se lee el nombre de la elegida (con `sinTexto`, solo la pastilla).
      forma 'segmento': pocas opciones cortas pegadas en una barra (una sola elegida), p. ej. «No · Leer · Actuar». */
-  /* el nombre con el rol chiquito debajo, para los chips con cara: así se sabe quién hace qué sin tener que acordarse */
-  App.nombreYRol = function (nombre, rol) {
-    return h('span.chip-cara-txt', h('span.chip-cara-nom', nombre), rol ? h('span.chip-cara-rol', rol) : null);
-  };
   App.elegir = function (op) {
     if (op.forma === 'deslizador') return deslizador(op);
     if (op.forma === 'interruptor') return interruptor(op);
@@ -871,8 +867,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       var marca = o.retrato ? App.retratoImg(o.retrato, 'retrato-mini', 48) : o.color ? h('span.punto', { style: { background: o.color } }) : o.icono ? App.icono(o.icono) : null;
       var b = forma === 'lista'
         ? h('button.opcion-ui', { type: 'button' }, marca, h('span.opcion-txt', h('b', o.titulo), o.sub ? h('span', o.sub) : null))
-        : o.retrato && o.retrato.rol
-          ? h('button.chip.chip-cara', { type: 'button', title: o.retrato.rol }, marca, App.nombreYRol(o.titulo, o.retrato.rol))
+        : o.retrato
+          ? h('button.chip.chip-persona', { type: 'button' }, App.persona(o.retrato, { nombre: o.titulo }))
           : h('button.chip', { type: 'button', title: o.sub || '' }, marca, o.titulo);
       b.addEventListener('click', function () {
         if (op.multiple) { var i = valor.indexOf(o.valor); if (i >= 0) valor.splice(i, 1); else valor.push(o.valor); }
@@ -1836,11 +1832,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     }));
   };
 
-  /* imagen de retrato con carga diferida */
+  /* imagen de retrato con carga diferida. Al pasar el mouse dice quién es y qué hace (donde se ve la cara sola) */
   App.retratoImg = function (agente, clase, tam) {
     var img = h('img.' + (clase || 'retrato'), { alt: '' });
+    if (agente.nombre) img.title = agente.nombre + (agente.rol ? ' · ' + agente.rol : '');
     App.Pixel.retrato(agente.avatar, agente.id, tam || 96).then(function (u) { img.src = u; }).catch(function () {});
     return img;
+  };
+
+  /* LA forma de mostrar a alguien del equipo: la cara, el nombre y su rol chiquito debajo, para saber quién hace qué sin
+     tener que acordarse. Va igual en los chips para elegir, en las reuniones, en las tablas y en las fichas.
+     op: {nombre?: otro texto en vez del nombre, sinRol?: bool, cara?: clase de la imagen (retrato-mini), tam?: px del retrato}.
+     `a` es el agente (o un {id, nombre} si ya no está: sin cara). */
+  App.persona = function (a, op) {
+    op = op || {};
+    var nombre = op.nombre || a.nombre || a.id || '';
+    var rol = op.sinRol ? '' : (a.rol || '');
+    var cara = a.avatar || App.agente && App.agente(a.id) ? App.retratoImg(a, op.cara || 'retrato-mini', op.tam || 48) : null;
+    if (cara) cara.title = '';
+    return h('span.persona-et', { title: rol ? nombre + ' · ' + rol : '' }, cara,
+      h('span.persona-et-txt', h('span.persona-et-nom', nombre), rol ? h('span.persona-et-rol', rol) : null));
   };
 
   /* eventos simples */

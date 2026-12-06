@@ -58,7 +58,7 @@
     var hj = App.hoja({ titulo: nueva ? 'Agregar pregunta frecuente' : 'Editar pregunta frecuente', ancho: 520, clase: 'con-form' });
     var ags = App.E.oficina.agentes || [];
     var ag = nueva ? selector(ags.map(function (a) { return { valor: a.id, titulo: a.nombre, retrato: a }; }), p.agente || (ags[0] || {}).id, 'Quién responde')
-      : h('div.con-quien', App.agente(p.agente) ? App.retratoImg(App.agente(p.agente), 'retrato-mini', 48) : null, h('span', p.agenteNombre || App.humano.quien(p.agente)));
+      : h('div.con-quien', App.persona(App.agente(p.agente) || { id: p.agente }, { nombre: p.agenteNombre || App.humano.quien(p.agente) }));
     var preg = h('input.campo', { value: p.pregunta || '', maxlength: 4000, placeholder: 'Ej.: ¿Cuánto cuesta el curso Glow?', 'aria-label': 'Pregunta' });
     var resp = h('textarea.campo', { rows: 6, maxlength: 12000, 'aria-label': 'Respuesta' }); resp.value = p.respuesta || '';
     var tema = h('input.campo', { value: p.tema || '', maxlength: 60, placeholder: 'Ej.: precios del curso', 'aria-label': 'Tema' });

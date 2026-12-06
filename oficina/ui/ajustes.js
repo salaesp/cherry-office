@@ -545,7 +545,7 @@ App.Ajustes = (function () {
       var cab1 = h('tr', h('th', 'Agente'), disp.map(function (s) { return h('th', { colspan: 2 }, s.titulo || nombreServidor(s.nombre)); }));
       var cab2 = h('tr.cx-sub', h('th'), disp.map(function () { return [h('th', 'Leer'), h('th', 'Actuar')]; }));
       var filas = agentes.map(function (a) {
-        return h('tr', h('td', h('span.cx-agente', App.retratoImg(a, 'retrato', 64), a.nombre)),
+        return h('tr', h('td', h('span.cx-agente', App.persona(a, { cara: 'retrato', tam: 64 }))),
           disp.map(function (s) { return [celda(a, s, 'leer'), celda(a, s, 'actuar')]; }));
       });
       cont.appendChild(App.seccion('Qué conectores usa cada agente', h('div.cx-tabla-caja', h('table.cx-tabla', h('thead', cab1, cab2), h('tbody', filas)))));

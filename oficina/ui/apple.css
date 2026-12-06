@@ -128,7 +128,7 @@
 .ft-valor:focus { box-shadow: 0 0 0 2px var(--foco); }
 .ft-zona { max-width: 260px; height: 30px; }
 .chips-caras .chip { height: 30px; padding: 0 12px 0 4px; border-radius: 999px; }
-.chips-caras .chip.chip-cara { height: auto; min-height: 30px; padding: 4px 12px 4px 4px; }
+.chips-caras .chip.chip-persona { height: auto; min-height: 30px; padding: 4px 12px 4px 4px; }
 .chips-caras .chip .retrato-mini { width: 22px; height: 22px; border-radius: 50%; margin-left: 0; object-fit: cover; image-rendering: pixelated; background: var(--panel); }
 
 /* 5 · Nueva tarea: «Cuándo» junto y a la vista; días como letras redondas */
