@@ -49,12 +49,12 @@
     /* participantes: chips con cara que se prenden y apagan (entre 2 y 10) */
     var elegidos = [], grilla = h('div.elegir.elegir-chips.chips-caras', { role: 'group', 'aria-label': 'Quiénes participan' });
     o.agentes.forEach(function (a) {
-      var b = h('button.chip', { type: 'button', title: a.rol || '', 'aria-pressed': 'false', onclick: function () {
+      var b = h('button.chip' + (a.rol ? '.chip-cara' : ''), { type: 'button', title: a.rol || '', 'aria-pressed': 'false', onclick: function () {
         var i = elegidos.indexOf(a.id);
         if (i >= 0) elegidos.splice(i, 1); else if (elegidos.length < 10) elegidos.push(a.id); else App.aviso('Hasta 10 por reunión.');
         marcar();
         extras();
-      } }, App.retratoImg(a, 'retrato-mini', 48), a.nombre);
+      } }, App.retratoImg(a, 'retrato-mini', 48), a.rol ? App.nombreYRol(a.nombre, a.rol) : a.nombre);
       function marcar() { var si = elegidos.indexOf(a.id) >= 0; b.classList.toggle('sel', si); b.setAttribute('aria-pressed', si ? 'true' : 'false'); }
       grilla.appendChild(b);
       if (Array.isArray(con) && con.indexOf(a.id) >= 0) elegidos.push(a.id);

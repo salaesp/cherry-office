@@ -856,6 +856,10 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      forma 'interruptor': para dos opciones, una pastilla que se prende o apaga (como en el celular). La primera opción es
      «prendido» y la segunda «apagado»; al lado se lee el nombre de la elegida (con `sinTexto`, solo la pastilla).
      forma 'segmento': pocas opciones cortas pegadas en una barra (una sola elegida), p. ej. «No · Leer · Actuar». */
+  /* el nombre con el rol chiquito debajo, para los chips con cara: así se sabe quién hace qué sin tener que acordarse */
+  App.nombreYRol = function (nombre, rol) {
+    return h('span.chip-cara-txt', h('span.chip-cara-nom', nombre), rol ? h('span.chip-cara-rol', rol) : null);
+  };
   App.elegir = function (op) {
     if (op.forma === 'deslizador') return deslizador(op);
     if (op.forma === 'interruptor') return interruptor(op);
@@ -867,7 +871,9 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       var marca = o.retrato ? App.retratoImg(o.retrato, 'retrato-mini', 48) : o.color ? h('span.punto', { style: { background: o.color } }) : o.icono ? App.icono(o.icono) : null;
       var b = forma === 'lista'
         ? h('button.opcion-ui', { type: 'button' }, marca, h('span.opcion-txt', h('b', o.titulo), o.sub ? h('span', o.sub) : null))
-        : h('button.chip', { type: 'button', title: o.sub || '' }, marca, o.titulo);
+        : o.retrato && o.retrato.rol
+          ? h('button.chip.chip-cara', { type: 'button', title: o.retrato.rol }, marca, App.nombreYRol(o.titulo, o.retrato.rol))
+          : h('button.chip', { type: 'button', title: o.sub || '' }, marca, o.titulo);
       b.addEventListener('click', function () {
         if (op.multiple) { var i = valor.indexOf(o.valor); if (i >= 0) valor.splice(i, 1); else valor.push(o.valor); }
         else valor = o.valor;
@@ -1297,8 +1303,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       if (it.pie) return h('div.menu-pie', it.pie);
       var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
         it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto),
-        it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : null);
-      b._buscar = ((it.texto || '') + ' ' + (it.nota || '')).toLowerCase();
+        it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : it.retrato && it.retrato.rol ? h('small.menu-rol', it.retrato.rol) : null);
+      b._buscar = ((it.texto || '') + ' ' + (it.nota || (it.retrato && it.retrato.rol) || '')).toLowerCase();
       botones.push(b);
       return b;
     }));

@@ -843,6 +843,13 @@ button.adjunto:hover { background: var(--panel-2); }
 .elegir-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .elegir-chips .chip .punto { width: 8px; height: 8px; }
 .elegir-chips .chip .retrato-mini { width: 18px; height: 18px; border-radius: var(--r-chico); margin-left: -4px; }
+/* chip con cara y rol: el nombre arriba y el rol chiquito debajo (el rol largo se corta con «…») */
+.chip.chip-cara { height: auto; min-height: 26px; padding-top: 4px; padding-bottom: 4px; text-align: left; }
+.chip-cara-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.chip-cara-nom { font-weight: 500; }
+.chip-cara-rol { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(10.5px + var(--mas-letra)); color: var(--tenue); }
+.chip.sel .chip-cara-rol { color: inherit; opacity: .75; }
+.menu-item small.menu-rol { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .elegir-lista { display: grid; gap: 6px; }
 /* deslizador: escala de menos a más; los nombres quedan centrados bajo cada punto (columnas iguales y la barra
    corrida media columna hacia adentro, menos medio pulgar) */
