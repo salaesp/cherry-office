@@ -1,7 +1,7 @@
 /* Navegación: dock y columna Hoy (dock.js, hoy.js; boceto en bocetos/menu-dock-y-hoy.html), la ventana de sección, las
    listas de la columna de sección (nav.js) y la pantalla de inicio (app.js). El dock y Hoy son solo de la compu: en el celular
    el riel sigue siendo la barra de abajo de siempre (estilo.css, apple.css) y no hay Hoy.
-   - El riel deja la columna de la izquierda y flota abajo al centro, horizontal; la secretaría va en una pieza aparte, a su izquierda. Cada botón
+   - El riel deja la columna de la izquierda y flota abajo al centro, horizontal, con la secretaría al medio. Cada botón
      lleva su nombre corto debajo del ícono (como la barra del celular); el globo (dock.js) suma el atajo y lo que hay.
    - La ventana termina arriba del dock (--dock-v). Hoy (hoy.js) es el botón Bandeja del dock: tocarlo sube una lista
      chica pegada a él (.hoy-pop); ya no hay columna a la derecha. */
@@ -41,22 +41,21 @@
   html:not(.modo-movil) .riel .btn.uso .uso-barra { height: 5px; }
   html:not(.modo-movil) .riel .btn.uso .uso-sep { display: inline; }
 
-  /* la secretaría: fuera del dock, en una pieza propia pegada a su izquierda, con el mismo alto, esquinas, borde y sombra
-     (solo cambia el ancho: es un cuadrado). La cara la llena, apoyada en el borde de abajo; el retrato de 64 px se muestra
-     a 64 px (3 px por píxel del dibujo, nítido). El dock se corre media pieza para que el conjunto siga centrado. */
-  html:not(.modo-movil) .riel-sec { display: block; position: absolute; right: calc(100% + 8px); top: -1px; width: 64px; height: 64px; min-height: 0; margin: 0; }
+  /* la secretaría, al medio y más grande; al pasar el mouse aparece el micrófono sobre su cara */
+  html:not(.modo-movil) .riel-sec { display: flex; flex: none; margin: 0 8px; }
   html:not(.modo-movil) .riel-sec.oculto { display: none; }
-  html:not(.modo-movil) .riel:has(.riel-sec:not(.oculto)) { transform: translateX(calc(-50% + 36px)); max-width: calc(100% - 96px); }
-  .riel-sec-btn { position: relative; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100%; padding: 0; overflow: hidden; cursor: pointer;
-    background: color-mix(in srgb, #e8c06a 16%, var(--panel)); border: 1px solid var(--linea); border-radius: var(--r-hoja); box-shadow: var(--sombra-alta);
-    -webkit-touch-callout: none; user-select: none; }
-  .riel-sec-btn .mic-sec-cara { flex: none; width: 64px; height: 64px; border-radius: 0; background: none; box-shadow: none; }
-  .riel-sec-btn:hover { border-color: var(--linea-fuerte); }
-  .riel-sec-btn.grabando { border-color: var(--peligro); box-shadow: 0 0 0 1px var(--peligro), var(--sombra-alta); }
-  .riel-sec-mic { position: absolute; right: 5px; bottom: 5px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%;
-    background: var(--peligro); color: #fff; }
-  .riel-sec-mic svg { width: 11px; height: 11px; stroke-width: 2.6; }
-  .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  /* el círculo es más grande que los íconos (60 px) y sobresale del dock por arriba: su caja en el dock sigue midiendo 44 px
+     y la cara se apoya en el mismo lugar de abajo que antes, creciendo hacia arriba */
+  .riel-sec-btn { position: relative; display: block; width: 44px; height: 44px; margin: -1px 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .riel-sec-btn .mic-sec-cara, .riel-sec-mic { position: absolute; left: 50%; bottom: 2px; width: 60px; height: 60px; transform: translateX(-50%); }
+  .riel-sec-btn .mic-sec-cara { background: color-mix(in srgb, var(--texto) 6%, var(--panel)); box-shadow: 0 0 0 1px var(--linea), 0 4px 12px rgba(20, 18, 15, .12); }
+  .riel-sec-btn:hover .mic-sec-cara { box-shadow: 0 0 0 1px var(--linea-fuerte), 0 4px 12px rgba(20, 18, 15, .12); }
+  .riel-sec-btn.grabando .mic-sec-cara { box-shadow: 0 0 0 2px var(--peligro), 0 4px 12px rgba(20, 18, 15, .12); }
+  .riel-sec-mic { display: grid; place-items: center; border-radius: 50%; background: rgba(20, 18, 15, .55); color: #fff; opacity: 0; transition: opacity var(--t-rapida); }
+  .riel-sec-mic svg { width: 18px; height: 18px; }
+  .riel-sec-btn:hover .riel-sec-mic, .riel-sec-btn:focus-visible .riel-sec-mic, .riel-sec-btn.grabando .riel-sec-mic { opacity: 1; }
+  .riel-sec-btn.grabando .riel-sec-mic { background: color-mix(in srgb, var(--peligro) 80%, transparent); }
+  .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
   /* el micrófono flotante: su botón se va (está en el dock); la franja de grabación y su aviso flotan arriba del dock */
   html:not(.modo-movil) .mic-sec { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--dock-v) + 6px); align-items: center; }
@@ -139,7 +138,7 @@
 }
 @keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .globo-dock { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } }
 
 /* ---------------- la ventana de sección (compu): un solo ancho ----------------
    Todas las secciones abren la ventana del mismo ancho (antes eran dos: Bandeja y Equipo más angostas que Archivos y

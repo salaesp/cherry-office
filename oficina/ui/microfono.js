@@ -46,9 +46,8 @@ App.Microfono = (function () {
       cara(a), h('span.mic-sec-txt', h('b', 'Hablale a ' + a.nombre), h('small', 'Secretaría')), h('span.mic-sec-ico', App.Grabadora.icono())));
   }
 
-  /* en la compu, el botón va en una pieza aparte, pegada al dock por la izquierda y con su mismo alto y esquinas (nav.js
-     slotSecretaria; dock.css esconde el flotante): la cara sola, grande; el nombre lo dice el globo. Grabando, la flecha
-     de mandar en la esquina. Grabando, la franja sigue flotando arriba del dock. */
+  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): la cara sola;
+     grabando, encima la flecha de mandar. Grabando, la franja sigue flotando arriba del dock. */
   function pintarDock(a) {
     var slot = App.Nav && App.Nav.slotSecretaria ? App.Nav.slotSecretaria() : null;
     if (!slot) return;
