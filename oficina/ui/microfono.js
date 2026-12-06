@@ -46,8 +46,8 @@ App.Microfono = (function () {
       cara(a), h('span.mic-sec-txt', h('b', 'Hablale a ' + a.nombre), h('small', 'Secretaría')), h('span.mic-sec-ico', App.Grabadora.icono())));
   }
 
-  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): la cara sola;
-     grabando, encima la flecha de mandar. Grabando, la franja sigue flotando arriba del dock. */
+  /* en la compu, el botón va en el medio del dock (nav.js slotSecretaria; dock.css esconde el flotante): un botón más,
+     con el busto sin círculo en lugar del ícono y el nombre abajo; grabando, la flecha de mandar en la esquina. Grabando, la franja sigue flotando arriba del dock. */
   function pintarDock(a) {
     var slot = App.Nav && App.Nav.slotSecretaria ? App.Nav.slotSecretaria() : null;
     if (!slot) return;
@@ -55,9 +55,9 @@ App.Microfono = (function () {
     slot.classList.toggle('oculto', !a || !App.Grabadora.puede());
     if (!a || !App.Grabadora.puede()) return;
     if (App.movil) { slot.appendChild(botonBarra(a)); return; }
-    slot.appendChild(h('button.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), Object.assign(tocarOMantener(a), {
+    slot.appendChild(h('button.riel-item.riel-sec-btn' + (estado === 'grabando' ? '.grabando' : ''), Object.assign(tocarOMantener(a), {
       type: 'button', title: 'Hablale a ' + a.nombre, 'data-globo': 'secretaria', 'aria-label': 'Abrir la charla con ' + a.nombre + ', secretaría' }),
-      cara(a), estado === 'grabando' ? h('span.riel-sec-mic', App.icono('flechaArriba')) : null));
+      h('span.riel-sec-cara', cara(a), estado === 'grabando' ? h('span.riel-sec-mic', App.icono('flechaArriba')) : null), h('span', a.nombre)));
   }
 
   /* tocar abre la charla con la secretaría; mantener apretado (550 ms) empieza a grabar; grabando, tocar manda */

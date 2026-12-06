@@ -41,19 +41,21 @@
   html:not(.modo-movil) .riel .btn.uso .uso-barra { height: 5px; }
   html:not(.modo-movil) .riel .btn.uso .uso-sep { display: inline; }
 
-  /* la secretaría, al medio y más grande; al pasar el mouse aparece el micrófono sobre su cara */
-  html:not(.modo-movil) .riel-sec { display: flex; flex: none; margin: 0 6px; }
+  /* la secretaría, al medio: un botón más del dock con el busto pixel sin círculo (algo más grande que los íconos) y su
+     nombre abajo. La caja de la cara mide lo mismo que un ícono (20 px) y el busto se apoya en su borde de abajo y sobra
+     hacia arriba: así el nombre queda a la misma altura que los demás. */
+  html:not(.modo-movil) .riel-sec { display: flex; flex: none; margin: 0 2px; }
   html:not(.modo-movil) .riel-sec.oculto { display: none; }
-  /* el círculo entra en el dock con aire arriba y abajo (antes su anillo tocaba el borde del dock y parecía apretado) */
-  .riel-sec-btn { position: relative; display: grid; place-items: center; width: 44px; height: 44px; margin: -1px 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-  .riel-sec-btn .mic-sec-cara { width: 40px; height: 40px; background: color-mix(in srgb, var(--texto) 6%, var(--panel)); box-shadow: 0 0 0 1px var(--linea); }
-  .riel-sec-btn:hover .mic-sec-cara { box-shadow: 0 0 0 1px var(--linea-fuerte); }
-  .riel-sec-btn.grabando .mic-sec-cara { box-shadow: 0 0 0 2px var(--peligro); }
-  .riel-sec-mic { position: absolute; inset: 2px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 18, 15, .55); color: #fff; opacity: 0; transition: opacity var(--t-rapida); }
-  .riel-sec-mic svg { width: 18px; height: 18px; }
-  .riel-sec-btn:hover .riel-sec-mic, .riel-sec-btn:focus-visible .riel-sec-mic, .riel-sec-btn.grabando .riel-sec-mic { opacity: 1; }
-  .riel-sec-btn.grabando .riel-sec-mic { background: color-mix(in srgb, var(--peligro) 80%, transparent); }
-  .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+  .riel-sec-btn { -webkit-touch-callout: none; user-select: none; cursor: pointer; }
+  .riel-sec-cara { position: relative; display: block; width: 20px; height: 20px; flex: none; }
+  .riel-sec-cara .mic-sec-cara { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 28px; height: 28px;
+    border-radius: 0; background: none; box-shadow: none; }
+  html:not(.modo-movil) .riel-item.riel-sec-btn > span:last-child { color: var(--texto); font-weight: 600; }
+  html:not(.modo-movil) .riel-item.riel-sec-btn.grabando > span:last-child { color: var(--peligro); }
+  .riel-sec-mic { position: absolute; right: -9px; bottom: -3px; width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%;
+    background: var(--peligro); color: #fff; box-shadow: 0 0 0 2px var(--panel); }
+  html:not(.modo-movil) .riel-item .riel-sec-mic svg { width: 9px; height: 9px; stroke-width: 2.6; }
+  .riel-sec-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
   /* el micrófono flotante: su botón se va (está en el dock); la franja de grabación y su aviso flotan arriba del dock */
   html:not(.modo-movil) .mic-sec { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--dock-v) + 6px); align-items: center; }
@@ -136,7 +138,7 @@
 }
 @keyframes hoy-pil-subir { from { transform: translate(-50%, 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hoy-pildora, .hoy-pildora .hoy-vivo { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .globo-dock, .riel-sec-mic { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .globo-dock { transition: none; } }
 
 /* ---------------- la ventana de sección (compu): un solo ancho ----------------
    Todas las secciones abren la ventana del mismo ancho (antes eran dos: Bandeja y Equipo más angostas que Archivos y
