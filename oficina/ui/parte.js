@@ -294,6 +294,7 @@ App.Parte = (function () {
     var abiertos = flujosAbiertos(p);
     (p.bloqueos || []).forEach(function (b) {
       if (b.tipo === 'corrida' && abiertos[String(b.ref)]) return;   // ya está en la fila de su flujo (con «hace N días»)
+      if (b.tipo === 'asuntos') return;   // asuntos quietos: casi siempre esperan a otro, no hay nada que hacer (el coordinador igual los ve)
       /* un proyecto: su nombre y el motivo corto (sin «Frenado»: con un hito vencido puede estar moviéndose) */
       var proy = b.tipo === 'proyecto' || b.tipo === 'proyectos' || b.tipo === 'asuntos';
       out.push(App.fila({ marca: b.tipo === 'corrida' ? 'flujo' : b.tipo === 'espera' || b.tipo === 'asuntos' ? 'reloj' : proy ? 'bandera' : 'alerta', tono: 'aviso', titulo: proy ? b.titulo : b.texto, title: b.texto,
