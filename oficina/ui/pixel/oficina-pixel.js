@@ -1227,6 +1227,9 @@ App.Oficina = (function () {
       var yo = figs.__yo, ag = elegido && figs[elegido];
       if (yo && yo.modo === 'visita' && !yo.ruta) { var v = ag && visitaDe(ag); if (!v || !yo.spot || !mismoLugar(v, yo.spot)) yo.destYo = ''; }
       armarEtiquetas();
+      /* cambiar el tamaño del lienzo lo deja en blanco: se redibuja ya, antes de mostrarlo, en lugar de esperar al
+         próximo cuadro (si no, cada cambio de un agente dejaba la oficina vacía un instante: «pestañeaba») */
+      var ahora = performance.now(); ultimoTick = ahora; T = Math.floor(ahora / 125); render(ahora); sucio = false;
       if (cambio || !cam.k) Object.assign(cam, encuadreGeneral());
       ajustar(); revisar(performance.now()); pedir();
       return Promise.resolve();
