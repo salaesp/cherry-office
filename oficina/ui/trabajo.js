@@ -93,7 +93,7 @@ App.Trabajo = (function () {
     var ts = datos.tareas.filter(function (t) { return grupoT(t) !== 'hechas'; });
     return {
       proyectos: { n: ps.length, alerta: ps.filter(function (p) { return p.trabado; }).length },
-      asuntos: { n: as.length, alerta: as.filter(function (t) { return t.trabado; }).length },
+      asuntos: { n: as.length, alerta: 0 },  // lo quieto ya lo avisa la Bandeja: acá no es alerta
       tareas: { n: ts.length, alerta: ts.filter(esperaT).length, corriendo: ts.filter(function (t) { return t.corriendo; }).length },
       flujos: { n: (datos.flujos || []).length, alerta: datos.corridas.filter(function (c) { return TOCA[c.estado]; }).length, enMarcha: datos.corridas.length }
     };
@@ -172,7 +172,7 @@ App.Trabajo = (function () {
   }
   function filaAsunto(t) {
     var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
-    return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, alCambiar: recargar });
+    return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, calmo: true, alCambiar: recargar });
   }
 
   /* --- Proyectos: la lista entera, la arma proyectos.js --- */
@@ -186,10 +186,11 @@ App.Trabajo = (function () {
     var as = datos.asuntos;
     if (as === null) return App.avisoCaja('error', 'No pude traer los asuntos.');
     if (!as.length) return App.vacio('pin', 'Ningún asunto abierto', 'Un asunto es algo que un agente sigue: un encargo en curso, algo que espera de alguien, un trámite. Los anotan ellos mismos y los cierran cuando se resuelven.');
-    var trabados = as.filter(function (t) { return t.trabado; }), resto = as.filter(function (t) { return !t.trabado; });
+    /* una sola lista, lo último que se movió arriba: lo quieto (casi siempre esperando a otro) ya lo avisa la Bandeja,
+       acá no se separa ni se pinta en ámbar */
+    var lista = as.slice().sort(function (a, b) { return String(b.actualizado || '').localeCompare(String(a.actualizado || '')); });
     var out = [h('p.ayuda.trab-lema', 'Lo que cada agente tiene en seguimiento. Con ✓ lo das por resuelto.')];
-    if (trabados.length) out.push(App.seccion('Sin movimiento', App.caja(trabados.map(filaAsunto)), { cuenta: String(trabados.length) }));
-    if (resto.length) out.push(App.seccion('Abiertos', App.caja(resto.map(filaAsunto)), { cuenta: String(resto.length) }));
+    out.push(App.seccion('Abiertos', App.caja(lista.map(filaAsunto)), { cuenta: String(lista.length) }));
     return out;
   }
 

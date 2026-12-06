@@ -45,9 +45,9 @@
       textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
   }
 
-  /* el estado de un asunto como insignia: lo trabado en ámbar (te espera) */
-  function insignia(t) {
-    if (t.trabado) return App.estado('te_espera', { texto: t.fecha && t.fecha.slice(0, 10) < hoy() ? 'Fecha pasada' : 'Sin movimiento' });
+  /* el estado de un asunto como insignia: lo trabado en ámbar (te espera), salvo con `calmo` (donde ya avisa la Bandeja) */
+  function insignia(t, calmo) {
+    if (t.trabado && !calmo) return App.estado('te_espera', { texto: t.fecha && t.fecha.slice(0, 10) < hoy() ? 'Fecha pasada' : 'Sin movimiento' });
     if (t.estado === 'resuelto') return App.estado('listo', { texto: 'Resuelto' });
     return App.estado(ESTADOS[t.estado] || t.estado);
   }
@@ -260,9 +260,9 @@
   function filaAsunto(a, t, op) {
     op = op || {};
     var f = fuente(a);
-    var base = { titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t), alTocar: function () { verAsunto(a, f, t, op.alCambiar); } };
+    var base = { titulo: t.titulo, sub: linea(t), title: linea(t), estado: insignia(t, op.calmo), alTocar: function () { verAsunto(a, f, t, op.alCambiar); } };
     if (op.botones && abierto(t)) base.principal = botonesFila(f, t, op.alCambiar);
-    var resto = Object.assign({}, op); delete resto.botones; delete resto.alCambiar;
+    var resto = Object.assign({}, op); delete resto.botones; delete resto.alCambiar; delete resto.calmo;
     return App.fila(Object.assign(base, resto));
   }
 
