@@ -231,6 +231,21 @@ describe('Consultas entre agentes (MCP)', () => {
     // interno (unit test del port): mcp.tokens.activos == 0; runner.actividad.vista(oficina).isEmpty (el .md de B no se tocó y B quedó sin actividad)
   })
 
+  test('el colega consultado puede leer con sus conectores (para «¿cuánto gasté?»), pero no actuar', async () => {
+    const f = await fix()
+    const leer = 'mcp__claude_ai_Gastienzos__search_expenses', actuar = 'mcp__claude_ai_Gastienzos__add_expense'
+    expect((await f.patch('/api/agentes/nico', { conectores: [{ servidor: 'Gastienzos', leer: [leer], actuar: [actuar] }] })).status).toBe(200)
+    expect((await chat(f.b, { agent: 'marce', message: 'CONSULTAR:nico', session: U.a })).status).toBe(200)
+    const b = f.sb.llamadasConPrompt('consulta de un colega')[0]!
+    expect(Sandbox.valor(b, '--tools')).toBe('Read,Glob,Grep')
+    expect(Sandbox.valor(b, '--permission-mode')).toBe('dontAsk')
+    const reglas = Sandbox.reglas(b)
+    expect(reglas.slice(0, 4)).toEqual(['Read', 'Glob', 'Grep', leer])
+    expect(reglas.includes(actuar) && reglas.indexOf(actuar) < reglas.indexOf('--disallowedTools')).toBe(false)
+    expect(reglas.includes('mcp__claude_ai_*')).toBe(false)
+    expect(b.at(-1)!.includes('tus conectores')).toBe(true)
+  })
+
   test('la segunda consulta al mismo colega retoma su conversación (no relee todo)', async () => {
     const f = await fix()
     expect((await chat(f.b, { agent: 'marce', message: 'CONSULTAR:nico', session: U.a })).status).toBe(200)

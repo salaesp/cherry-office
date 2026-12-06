@@ -63,6 +63,10 @@ describe('reglas', () => {
     const p = traducirPermisos({ herramientas: ['Read', 'Glob', 'Grep'], permitidas: ['Read', 'Glob', 'Grep'], vedadas: [], dirs: [], skillsApagadas: [], carpeta: '/of', raiz: '/' })
     expect(p).toEqual({ '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', external_directory: 'deny' })
   })
+  test('una consulta con conectores de leer: pasa la del MCP agregado; las de claude.ai no existen en OpenCode', () => {
+    const p = traducirPermisos({ herramientas: ['Read', 'Glob', 'Grep'], permitidas: ['Read', 'Glob', 'Grep', 'mcp__ofi_gastos__search_expenses', 'mcp__claude_ai_Gastienzos__search_expenses'], vedadas: [], dirs: [], skillsApagadas: [], carpeta: '/of', raiz: '/' })
+    expect(p).toEqual({ '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', ofi_gastos_search_expenses: 'allow', external_directory: 'deny' })
+  })
 })
 
 describe('pedidoClaude', () => {
