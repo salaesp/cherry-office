@@ -8,7 +8,7 @@
 // Lo propio de Claude Code que no tiene equivalente en otros motores (skills y servidores MCP instalados por la persona,
 // conectores de claude.ai, medidor del plan, `/context`) sigue en `Servicios.runner` y se anuncia en `capacidades`.
 import type { ActividadRegistro } from './actividad.js'
-import type { Cancelacion, Denegacion, TurnoConPermiso } from './claude-runner.js'
+import type { Cancelacion, ConectoresLectura, Denegacion, TurnoConPermiso } from './claude-runner.js'
 import type { ContextoOficina } from './permisos.js'
 import type { Observador } from './stream.js'
 
@@ -63,6 +63,8 @@ export type PedidoSoloLectura = {
   obs?: Observador
   instrucciones?: string
   preguntar?: TurnoConPermiso
+  /** Conectores de solo lectura del agente (una consulta de un colega). Sin esto, ningún conector. */
+  conectores?: ConectoresLectura
   modelo?: string
   esfuerzo?: string
   sesion?: { sid: string; retomar: boolean }

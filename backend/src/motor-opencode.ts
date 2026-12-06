@@ -421,7 +421,9 @@ export class MotorOpenCode implements Motor {
     const raiz = raizProyecto(p.cwd)
     const q = p.preguntar
     const herramientas = ['Read', 'Glob', 'Grep', ...(q?.herramientas ?? [])]
-    const permitidas = ['Read', 'Glob', 'Grep', ...(q?.permitidas ?? [])]
+    // conectores de leer (una consulta): acá solo existen los MCP agregados (los de claude.ai son de Claude Code)
+    const con = !q && p.conectores && p.conectores.permitidas.length > 0 ? p.conectores : undefined
+    const permitidas = ['Read', 'Glob', 'Grep', ...(q?.permitidas ?? []), ...(con?.permitidas ?? [])]
     const dirs = [...this.d.config.oficinaDirsExtra, ...(p.dirsExtra ?? [])]
     const permiso = traducirPermisos({ herramientas, permitidas, vedadas: vedadasDatos(this.d.config.datosDir, [p.cwd], herramientas.includes('Bash')), dirs, skillsApagadas: [], carpeta: p.cwd, raiz })
     let mcp: Turno['mcp']
@@ -436,6 +438,7 @@ export class MotorOpenCode implements Motor {
     const r = await this.turno({
       agente: 'oficina', prompt: def?.prompt ?? `Sos ${p.agente}, un agente de la oficina.`, permiso, mensaje: p.prompt, nivel: nivelDe(p.modelo ?? def?.modelo),
       instrucciones: p.instrucciones, carpeta: p.cwd, dirs, ...(mcp ? { mcp } : {}), ...(mcp && token ? { preguntar: { token } } : {}),
+      ...(con?.extra?.length ? { mcpExtra: con.extra } : {}),
       ...(p.sesion ? { sesion: p.sesion } : {}), esfuerzo: p.esfuerzo, timeout: p.timeout ?? this.d.config.timeout, obs: p.obs,
     })
     return r.texto
