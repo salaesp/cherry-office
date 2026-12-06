@@ -166,7 +166,7 @@ button.qp-error:hover { border-color: var(--linea-fuerte); }
 .qp-txt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qp-txt span { font-size: calc(12px + var(--mas-letra)); color: var(--suave); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .qp-cuando { font-size: calc(12px + var(--mas-letra)); color: var(--tenue); white-space: nowrap; }
-.qp-gasto { display: grid; grid-template-columns: 24px minmax(70px, auto) 1fr auto; gap: 10px; align-items: center; font-size: calc(12px + var(--mas-letra)); }
+.qp-gasto { display: grid; grid-template-columns: minmax(110px, auto) 1fr auto; gap: 10px; align-items: center; font-size: calc(12px + var(--mas-letra)); }
 .qp-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qp-barra { height: 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--linea); overflow: hidden; }
 .qp-barra i { display: block; height: 100%; background: var(--suave); border-radius: 999px; }

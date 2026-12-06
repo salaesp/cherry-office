@@ -418,7 +418,7 @@ App.Parte = (function () {
         var esTarea = ag && ((App.E.oficina || {}).tareas || []).some(function (t) { return t.id === x.tarea; });
         return h((esTarea ? 'button' : 'div') + '.qp-error', esTarea ? { type: 'button', title: 'Ver la tarea «' + x.nombre + '»', onclick: function () { App.Agente.verTarea(x.tarea); } } : null,
           ag ? App.retratoImg(ag, 'retrato', 48) : h('span.qp-ico', App.icono('alerta')),
-          h('div.qp-txt', h('b', x.nombre), h('span', (ag ? ag.nombre + ' · ' : '') + x.error)),
+          h('div.qp-txt', h('b', x.nombre), h('span', (ag ? ag.nombre + (ag.rol ? ', ' + ag.rol : '') + ' · ' : '') + x.error)),
           h('span.qp-cuando', App.hace(x.cuando)));
       })));
     }
@@ -430,8 +430,8 @@ App.Parte = (function () {
       var max = gastos[0][1];
       out.push(h('div.qp-sub', 'Quién trabajó'), h('div.qp-gastos', gastos.slice(0, 6).map(function (x) {
         var ag = App.agente(x[0]);
-        return h('div.qp-gasto', ag ? App.retratoImg(ag, 'retrato', 48) : h('span.qp-ico', App.icono('personas')),
-          h('span.qp-nombre', ag ? ag.nombre : App.humano.quien(x[0])),
+        return h('div.qp-gasto', ag ? App.persona(ag, { cara: 'retrato', tam: 48 })
+          : h('span.persona-et', h('span.qp-ico', App.icono('personas')), h('span.qp-nombre', App.humano.quien(x[0]))),
           h('span.qp-barra', h('i', { style: { width: Math.max(4, Math.round(x[1] / max * 100)) + '%' } })),
           h('span.qp-monto', 'US$ ' + x[1].toFixed(2)));
       })));
