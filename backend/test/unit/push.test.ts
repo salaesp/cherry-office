@@ -476,4 +476,21 @@ describe('push', () => {
     push.parar()
     fs.rmSync(dir, { recursive: true, force: true })
   })
+
+  test('tocar un aviso con la oficina abierta: la app anota la pantalla y la web la toma una sola vez', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-'))
+    const push = new AvisosPush({ dir, router: () => ({ handle: async () => ({ status: 200, json: Buffer.from('{}') }) }), nombre: (id) => id })
+    expect(() => push.pedirIr('x', '#/bandeja/hoy')).toThrow(/id/)
+    expect(() => push.pedirIr('abcd1234-ef', 'https://otro')).toThrow(/pantalla/)
+    expect(await push.tomarIr('abcd1234-ef')).toEqual({ ruta: null })
+    push.pedirIr('abcd1234-ef', '#/trabajo/asuntos')
+    expect(await push.tomarIr('otro-id-123')).toEqual({ ruta: null })
+    expect(await push.tomarIr('abcd1234-ef')).toEqual({ ruta: '#/trabajo/asuntos' })
+    expect(await push.tomarIr('abcd1234-ef')).toEqual({ ruta: null })
+    // la web pregunta antes de que llegue: espera hasta que la app la anota
+    const espera = push.tomarIr('abcd1234-ef', 2000)
+    setTimeout(() => push.pedirIr('abcd1234-ef', '#/bandeja/hoy'), 20)
+    expect(await espera).toEqual({ ruta: '#/bandeja/hoy' })
+    expect(await push.tomarIr('abcd1234-ef', 10)).toEqual({ ruta: null })
+  })
 })

@@ -257,7 +257,7 @@ class AvisosNativos : Service() {
 
         fun abrirApp(ctx: Context, ruta: String, codigo: Int): PendingIntent = PendingIntent.getActivity(
             ctx, codigo,
-            Intent(ctx, MainActivity::class.java).setAction(MainActivity.ABRIR).putExtra(MainActivity.RUTA, ruta),
+            Intent(ctx, IrAviso::class.java).putExtra(MainActivity.RUTA, ruta),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
