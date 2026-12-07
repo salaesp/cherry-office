@@ -63,14 +63,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        oficinaAbierta = false
         alcance.cancel()
         lanzador?.destroy()
         super.onDestroy()
     }
 
     private fun atender(i: Intent?) {
-        // prueba (temporal): si al tocar un aviso sale este cartel, el toque sí llegó a la app
-        if (i?.action == ABRIR) android.widget.Toast.makeText(this, "Abriendo la oficina… (${i.getStringExtra(RUTA)})", android.widget.Toast.LENGTH_LONG).show()
         val prefs = Prefs(this)
         if (prefs.base == null || i?.action == VINCULAR) { mostrarVincular(); return }
         // el atajo «Llamar a la secretaría»: la llamada nativa, sin abrir la oficina en Chrome
@@ -112,6 +111,7 @@ class MainActivity : ComponentActivity() {
         if (token == null) {
             l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), null, null, null)
             abierta = true
+            oficinaAbierta = true
             return
         }
         // oficina protegida: Chrome no deja agregar headers, así que con el token se pide un ticket de 30 s y se abre
@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
             try {
                 l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
                 abierta = true
+                oficinaAbierta = true
             } catch (e: Exception) {
                 aviso("No pude abrir Chrome: ${e.javaClass.simpleName} ${e.message ?: ""}")
             }
@@ -149,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
     private fun mostrarVincular() {
         abierta = false
+        oficinaAbierta = false
         setContent {
             Tema {
                 PantallaVincular(
@@ -171,7 +173,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val VINCULAR = "app.oficina.android.VINCULAR"
         const val LLAMAR = "app.oficina.android.LLAMAR"
-        /** abrir la oficina en [RUTA] (al tocar un aviso de AvisosNativos) */
+        /** si hay una oficina abierta por esta app (la pantalla de Chrome, viva detrás): IrAviso no abre otra */
+        @Volatile var oficinaAbierta = false
+        /** abrir la oficina en [RUTA] (al tocar un aviso con la app cerrada, desde IrAviso) */
         const val ABRIR = "app.oficina.android.ABRIR"
         const val RUTA = "ruta"
         private const val CHROME = "com.android.chrome"

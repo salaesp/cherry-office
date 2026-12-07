@@ -292,6 +292,17 @@ App.Push = (function () {
       try { var u = new URL(d.url, location.href); if (u.origin === location.origin && u.hash) App.Nav.ir(u.hash); } catch (e) {}   // ir: si ya estabas ahí, igual se pone al día
     });
   }
+  /* en la app de Android: al tocar un aviso con la oficina ya abierta, la app anota la pantalla en la oficina (no abre otra
+     oficina encima) y la trae al frente; al volver a verse, esta la pide y va (POST/GET /api/push/nativo/ir, push.ts) */
+  if (modoApp) {
+    var irPendiente = function () {
+      if (document.visibilityState !== 'visible') return;
+      api().get('/api/push/nativo/ir?ms=2500&id=' + encodeURIComponent(avisosId)).then(function (r) {
+        if (r && typeof r.ruta === 'string' && r.ruta.indexOf('#/') === 0) App.Nav.ir(r.ruta);
+      }).catch(function () {});
+    };
+    document.addEventListener('visibilitychange', irPendiente);
+  }
   if (App.movil && soportado()) setTimeout(estado, 0);
 
   return { estado: estado, hoja: hoja, itemMenu: itemMenu, tarjeta: tarjeta,

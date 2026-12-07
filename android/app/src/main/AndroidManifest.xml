@@ -33,15 +33,11 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- el toque en un aviso (AvisosNativos.abrirApp): declarado por si Android exige que el intent coincida con un filtro -->
-            <intent-filter>
-                <action android:name="app.oficina.android.ABRIR" />
-                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
@@ -81,6 +77,13 @@
                 <data android:scheme="oficina-android" android:host="avisos-prender" />
             </intent-filter>
         </activity>
+
+        <!-- El toque en un aviso: con la oficina abierta, que vaya a esa pantalla sin abrir otra (IrAviso.kt) -->
+        <activity
+            android:name=".IrAviso"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Los avisos de la oficina como avisos de esta app, sin Chrome (AvisosNativos.kt) -->
         <service

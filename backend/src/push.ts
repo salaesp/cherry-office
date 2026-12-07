@@ -17,6 +17,7 @@
 //   o un botón nuevo se agrega solo acá (bocetos/avisos-android/index.html, «Un solo formato»).
 // API: GET /api/push · POST /api/push/suscribir · POST /api/push/desuscribir · POST /api/push/probar · PUT /api/push/silencio
 //      GET /api/push/nativo/esperar?id=&desde=&epoca=&ms= · POST /api/push/accion
+//      POST /api/push/nativo/ir {id, ruta} · GET /api/push/nativo/ir?id=&ms= (tocar un aviso con la oficina ya abierta en la app)
 import { createCipheriv, createECDH, createHash, createHmac, createPrivateKey, randomBytes, sign, type ECDH, type KeyObject } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -575,6 +576,39 @@ export class AvisosPush {
     return { ok: true }
   }
 
+  /** La pantalla a la que tiene que ir la oficina ya abierta en un teléfono (tocó un aviso con la app detrás), por id. */
+  private irPendiente = new Map<string, { ruta: string; ts: number }>()
+  private esperandoIr = new Map<string, Set<() => void>>()
+
+  /** La app de Android tocó un aviso con la oficina ya abierta: anota a qué pantalla ir. La web la pide al volver a verse. */
+  pedirIr(id: unknown, ruta: unknown): Obj {
+    const nid = idNativo(id)
+    if (!nid) throw new ErrorAPI(400, 'El id de la app no es válido.')
+    if (typeof ruta !== 'string' || !/^#\/[^\s]{0,300}$/.test(ruta)) throw new ErrorAPI(400, 'La pantalla no es válida.')
+    this.irPendiente.set(nid, { ruta, ts: Date.now() })
+    for (const avisar of this.esperandoIr.get(nid) ?? []) avisar()
+    return { ok: true }
+  }
+
+  /** La pantalla anotada para este teléfono, una sola vez y si es de hace menos de un minuto; si no, null. Con `ms`, si
+   *  todavía no hay, espera hasta ese tanto a que la app la anote (la oficina puede volver a verse antes de que llegue). */
+  async tomarIr(id: unknown, ms = 0): Promise<Obj> {
+    const nid = idNativo(id)
+    if (!nid) return { ruta: null }
+    if (!this.irPendiente.has(nid) && ms > 0) {
+      const espera = this.esperandoIr.get(nid) ?? new Set<() => void>()
+      this.esperandoIr.set(nid, espera)
+      await new Promise<void>((listo) => {
+        const fin = () => { clearTimeout(t); espera.delete(fin); if (!espera.size) this.esperandoIr.delete(nid); listo() }
+        const t = setTimeout(fin, ms)
+        espera.add(fin)
+      })
+    }
+    const p = this.irPendiente.get(nid)
+    this.irPendiente.delete(nid)
+    return { ruta: p && Date.now() - p.ts < 60_000 ? p.ruta : null }
+  }
+
   /** La app de Android espera lo nuevo después de `desde` (de esta `epoca`) hasta `ms`; 404 si no está anotada. */
   async esperar(id: unknown, desde: unknown, epoca: unknown, ms = 45_000): Promise<Obj> {
     const nid = idNativo(id)
@@ -731,6 +765,11 @@ export class PushRouter implements SubRouter {
       if (ruta === '/api/push/probar') return method === 'POST' ? [200, await this.push.probar(b.endpoint)] : no405
       if (ruta === '/api/push/silencio') return method === 'PUT' ? [200, this.push.silencio(b)] : no405
       if (ruta === '/api/push/accion') return method === 'POST' ? [200, await this.push.accion(b)] : no405
+      if (ruta === '/api/push/nativo/ir') {
+        if (method === 'POST') return [200, this.push.pedirIr(b.id, b.ruta)]
+        const ms = /^\d+$/.test(q.ms ?? '') ? Math.min(Number(q.ms), 5_000) : 0
+        return method === 'GET' ? [200, await this.push.tomarIr(q.id, ms)] : no405
+      }
       if (ruta === '/api/push/nativo/esperar') {
         // ms: cuánto esperar como mucho (0 = contestar ya; la app lo usa para confirmar que llega a la oficina)
         const ms = /^\d+$/.test(q.ms ?? '') ? Math.min(Number(q.ms), 45_000) : 45_000
