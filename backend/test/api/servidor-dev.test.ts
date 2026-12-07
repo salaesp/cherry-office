@@ -4,6 +4,7 @@
 // se ve desde afuera (qué guardias pasan o rechazan).
 import fs from 'node:fs'
 import http from 'node:http'
+import zlib from 'node:zlib'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { Sandbox, escribir, leerTexto, raizRepo, type Backend } from '../support/sandbox.js'
@@ -118,5 +119,26 @@ describe('Servidor de desarrollo (oficina-dev)', () => {
     // DELETE sin cuerpo y sin Content-Type pasa las guardias
     const del = await b.pedir('DELETE', '/api/tareas/x', { headers: { 'Content-Type': '' } })
     pasa(del.status)
+  })
+
+  test('API: una respuesta grande va comprimida si el navegador acepta gzip', async () => {
+    const { b } = await servidor()
+    const plano = await crudo(b, 'GET', '/api/estado')
+    expect(plano.cabeceras['content-encoding']).toBeUndefined()
+    const comp = await new Promise<{ cab: http.IncomingHttpHeaders; datos: Buffer }>((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: b.puerto, method: 'GET', path: '/api/estado', headers: { Host: `localhost:${b.puerto}`, 'Accept-Encoding': 'gzip' }, agent: false }, (res) => {
+        const partes: Buffer[] = []
+        res.on('data', (c) => partes.push(c))
+        res.on('end', () => resolve({ cab: res.headers, datos: Buffer.concat(partes) }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+    if (Buffer.byteLength(plano.texto) > 2048) {
+      expect(comp.cab['content-encoding']).toBe('gzip')
+      expect(JSON.parse(zlib.gunzipSync(comp.datos).toString('utf8'))).toEqual(JSON.parse(plano.texto))
+    } else {
+      expect(comp.cab['content-encoding']).toBeUndefined()
+    }
   })
 })

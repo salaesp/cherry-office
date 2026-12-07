@@ -159,6 +159,10 @@ export class ServidorDev {
         }
       }
       const r = await this.op.router.handle(metodo, ruta, query, cuerpo.length === 0 ? undefined : cuerpo)
+      // comprimida si es grande: desde el celular por Tailscale (y en 3g) pesa lo que se baja, no el gzip
+      if (r.json.length > 2048 && /\bgzip\b/.test(String(cabeceras['accept-encoding'] ?? ''))) {
+        return { status: r.status, tipo: 'application/json; charset=utf-8', cuerpo: zlib.gzipSync(r.json, { level: 4 }), cabeceras: { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } }
+      }
       return { status: r.status, tipo: 'application/json; charset=utf-8', cuerpo: r.json }
     }
     if (metodo !== 'GET' && metodo !== 'HEAD') return json({ error: 'método no permitido' }, 405)

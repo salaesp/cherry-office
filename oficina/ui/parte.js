@@ -63,10 +63,16 @@ App.Parte = (function () {
   function cargar(conGiro) {
     if (!abiertoPanel()) return;
     var n = ++pedido, der = App.dom.derecho;
-    if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que te espera…'))));
+    /* con la copia de la última vez (App.api.copia, base.js) la Bandeja se ve al instante; se repinta solo si cambió */
+    var cP = conGiro && vista === 'pendientes' ? api().copia('/api/parte') : null, cC = cP ? api().copia('/api/charlas/pendientes') : null;
+    var copiaTexto = cP && cC ? JSON.stringify([cP, cC]) : null;
+    if (copiaTexto) pintar(cP, cC);
+    else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que te espera…'))));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
       if (n !== pedido || !abiertoPanel()) return;
+      if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
+      if (copiaTexto) conGiro = false;   // ya hay algo a la vista: se queda donde estabas leyendo
       /* al recargar sin giro (volviste a la app, tocaste un aviso) se queda donde estabas leyendo */
       var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
       pintar(r[0], r[1]);

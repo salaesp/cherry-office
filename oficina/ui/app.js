@@ -14,7 +14,20 @@
     if (!App.esOpenCode || !App.esOpenCode()) { E.motorNiveles = []; return Promise.resolve(); }
     return api.get('/api/motor').then(function (r) { E.motorNiveles = r.niveles || []; if (App.emit) App.emit('motor'); }).catch(function () {});
   };
+  /* Al abrir: si el teléfono tiene la copia de la última vez (App.api.copia, base.js), la oficina se arma con ella al
+     instante y después se rearma solo si lo que llega es distinto. El estado y la oficina se piden a la vez (van juntos en
+     un lote): la oficina ya no espera a que vuelva el estado. Sin conexión, con la copia a la vista, queda un aviso. */
   function arrancar() {
+    var cE = api.copia('/api/estado'), cO = cE && cE.oficina ? api.copia('/api/oficina') : null;
+    var conCopia = !!(cO && cO.carpeta && cO.oficina && !(E.oficina && dom.app && document.body.contains(dom.app)));
+    var copiaTexto = conCopia ? JSON.stringify(cO) : null;
+    if (conCopia) {
+      E.estado = cE;
+      App.ponerFormatoHora(cE.formato_hora === '12' ? '12' : '24');
+      montar(cO.carpeta, cO.oficina);
+      if (App.Tiempos) App.Tiempos.montada(true);
+    }
+    var pOf = api.get('/api/oficina').catch(function (e) { return { error: e }; });
     api.get('/api/estado').then(function (st) {
       E.estado = st;
       App.ponerFormatoHora(st.formato_hora === '12' ? '12' : '24');
@@ -26,10 +39,15 @@
       // primera vez que se abre la app: elegir cómo piden permiso los agentes (se ve encima de lo que se monte)
       if (st.modo_permisos === null && !arrancar.modoPreguntado && !pideLogin) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }
       // App.Tiempos (tiempos.js): desde acá espera que la pantalla se calme para anotar cuánto tardó en abrir
-      if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); App.Tiempos && App.Tiempos.montada(); });
+      if (st.oficina) return pOf.then(function (r) {
+        if (r.error) throw r.error;
+        if (!conCopia || JSON.stringify(r) !== copiaTexto) montar(r.carpeta, r.oficina);
+        if (App.Tiempos) App.Tiempos.montada();
+      });
       inicio();
       if (App.Tiempos) App.Tiempos.montada();
     }).catch(function (e) {
+      if (conCopia) { App.aviso('No me puedo conectar con la oficina: ' + e.message, true); return; }   // queda lo de la última vez
       App.vaciar(raiz).appendChild(h('div.inicio', App.vacio('alerta', 'No me puedo conectar con la oficina', e.message,
         [h('button.btn', { onclick: arrancar }, 'Reintentar')])));
     });

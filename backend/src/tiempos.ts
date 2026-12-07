@@ -13,7 +13,7 @@ import { atrapar, no405, type RespuestaAPI, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 
 export const MAX_ARRANQUES = 20
-const MAX_PEDIDOS = 30
+const MAX_PEDIDOS = 40
 const ETAPAS = ['red', 'interfaz', 'datos', 'armar'] as const
 const DONDES = ['android', 'celular', 'compu', 'escritorio']
 
@@ -39,8 +39,8 @@ export function limpiarArranque(d: Obj, fecha = new Date()): Obj {
   const c = esObjeto(d.contexto) ? d.contexto : {}
   const contexto: Obj = {}
   for (const k of ['conexion', 'version', 'origen']) { const v = corto(c[k], 40); if (v) contexto[k] = v }
-  for (const k of ['visible', 'recarga', 'sw', 'cortado']) if (typeof c[k] === 'boolean') contexto[k] = c[k]
-  for (const k of ['scripts', 'scriptsRed', 'kbRed', 'nucleos', 'memoria']) {
+  for (const k of ['visible', 'recarga', 'sw', 'cortado', 'copia']) if (typeof c[k] === 'boolean') contexto[k] = c[k]
+  for (const k of ['scripts', 'scriptsRed', 'kbRed', 'nucleos', 'memoria', 'montada']) {
     const v = c[k]
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e6) contexto[k] = Math.round(v * 10) / 10
   }

@@ -5,25 +5,92 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
 (function () {
   'use strict';
 
-  /* ---------------- API ---------------- */
-  function pedido(metodo, ruta, cuerpo) {
+  /* ---------------- API ----------------
+     Los GET se comparten y se juntan: desde el celular cada pedido por Tailscale cuesta medio segundo de ida y vuelta y el
+     navegador abre pocas conexiones a la vez (lo mostraron los tiempos de arranque, tiempos.js).
+     - Un GET igual a otro que ya está en camino no sale de nuevo: espera la misma respuesta (cada uno la lee por su lado,
+       así nadie toca el objeto del otro). Cualquier escritura corta eso: el GET que viene después sale de nuevo.
+     - Los GET que salen en el mismo momento van juntos en un solo POST /api/lote (backend/src/lote.ts), de a 40; si es
+       uno solo va solo. Si la oficina no conoce /api/lote (una versión vieja), se piden de a uno.
+     - Algunos dejan una copia en el teléfono (COPIA) para dibujar al instante al abrir la app (App.api.copia). */
+  function deRed(e) { var err = new Error(claro(e && e.message)); err.red = true; return err; }   // sin conexión: dicho en criollo
+  function crudo(metodo, ruta, cuerpo) {
     var op = { method: metodo, headers: {} };
     if (cuerpo !== undefined) { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(cuerpo); }
-    return fetch(ruta, op).catch(function (e) {
-      var err = new Error(claro(e && e.message)); err.red = true; throw err;   // sin conexión: dicho en criollo
-    }).then(function (r) {
-      return r.text().then(function (t) {
-        var d = null;
-        try { d = t ? JSON.parse(t) : {}; } catch (e) { d = null; }
-        if (!r.ok) {
-          var crudo = (d && d.error) || ('Error ' + r.status);
-          var err = new Error(claro(crudo));   // los errores técnicos, dichos en criollo (claro, más abajo)
-          err.status = r.status; err.datos = d; err.crudo = crudo;
-          throw err;
-        }
-        return d || {};
-      });
+    return fetch(ruta, op).catch(function (e) { throw deRed(e); }).then(function (r) {
+      return r.text().then(function (t) { return { status: r.status, texto: t }; });
     });
+  }
+  function leer(c) {
+    var d = null;
+    try { d = c.texto ? JSON.parse(c.texto) : {}; } catch (e) { d = null; }
+    if (c.status < 200 || c.status > 299) {
+      var crudoErr = (d && d.error) || ('Error ' + c.status);
+      var err = new Error(claro(crudoErr));   // los errores técnicos, dichos en criollo (claro, más abajo)
+      err.status = c.status; err.datos = d; err.crudo = crudoErr;
+      throw err;
+    }
+    return d || {};
+  }
+  var enCamino = {}, tanda = null, sinLote = false;
+  /* lo que no conviene meter en un lote: las esperas largas y lo que trae archivos enteros */
+  function loteable(ruta) {
+    var p = ruta.split('?')[0];
+    return p.indexOf('/api/') === 0 && !/\/esperar$/.test(p) &&
+      !/^\/api\/(oficina\/(archivo|descarga|vista)|bajadas\/|lote)/.test(p);
+  }
+  function enTanda(ruta) {
+    return new Promise(function (res, rej) {
+      if (!tanda) { tanda = []; setTimeout(mandarTanda, 0); }
+      tanda.push({ ruta: ruta, res: res, rej: rej });
+    });
+  }
+  function deAUno(xs) { xs.forEach(function (x) { crudo('GET', x.ruta).then(x.res, x.rej); }); }
+  function mandarTanda() {
+    var t = tanda; tanda = null;
+    for (var i = 0; i < t.length; i += 40) mandarParte(t.slice(i, i + 40));
+  }
+  function mandarParte(xs) {
+    if (xs.length === 1 || sinLote) { deAUno(xs); return; }
+    crudo('POST', '/api/lote', { rutas: xs.map(function (x) { return x.ruta; }) }).then(function (c) {
+      var d = null;
+      try { d = JSON.parse(c.texto); } catch (e) { d = null; }
+      var rs = c.status === 200 && d && d.respuestas;
+      if (!rs || rs.length !== xs.length) {
+        if (c.status === 404 || c.status === 405 || c.status === 403) sinLote = true;   // una oficina sin /api/lote
+        deAUno(xs);
+        return;
+      }
+      xs.forEach(function (x, i) { x.res({ status: rs[i].status, texto: rs[i].cuerpo }); });
+    }, function (e) { xs.forEach(function (x) { x.rej(e); }); });
+  }
+  function compartido(ruta) {
+    var p = enCamino[ruta];
+    if (p) return p;
+    p = (sinLote || !loteable(ruta) ? crudo('GET', ruta) : enTanda(ruta)).then(function (c) { guardarCopia(ruta, c); return c; });
+    enCamino[ruta] = p;
+    var soltar = function () { if (enCamino[ruta] === p) delete enCamino[ruta]; };
+    p.then(soltar, soltar);
+    return p;
+  }
+  function pedido(metodo, ruta, cuerpo) {
+    if (metodo === 'GET') return compartido(ruta).then(leer);
+    enCamino = {};
+    return crudo(metodo, ruta, cuerpo).then(leer);
+  }
+  /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, la Bandeja): app.js y parte.js
+     dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra. */
+  var COPIA = { '/api/estado': 1, '/api/oficina': 1, '/api/parte': 1, '/api/charlas/pendientes': 1 };
+  function guardarCopia(ruta, c) {
+    if (!COPIA[ruta]) return;
+    try {
+      if (c.status >= 200 && c.status < 300) localStorage.setItem('oficina.copia:' + ruta, c.texto);
+      else if (c.status === 404 || c.status === 409) localStorage.removeItem('oficina.copia:' + ruta);
+    } catch (e) { /* sin lugar o sin localStorage: sin copia */ }
+  }
+  function copia(ruta) {
+    if (App.nativo && App.nativo.disco) return null;   // la app de escritorio con la oficina en esta compu: no hace falta
+    try { var t = localStorage.getItem('oficina.copia:' + ruta); return t ? JSON.parse(t) : null; } catch (e) { return null; }
   }
   function qs(o) {
     var p = [];
@@ -35,7 +102,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     post: function (r, c) { return pedido('POST', r, c === undefined ? {} : c); },
     patch: function (r, c) { return pedido('PATCH', r, c); },
     put: function (r, c) { return pedido('PUT', r, c); },
-    del: function (r, c) { return pedido('DELETE', r, c); }
+    del: function (r, c) { return pedido('DELETE', r, c); },
+    copia: copia
   };
 
   /* ---------------- app nativa (WKWebView) ---------------- */
