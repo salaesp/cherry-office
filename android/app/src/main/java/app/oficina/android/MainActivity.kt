@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +31,7 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     private var lanzador: TwaLauncher? = null
     private var abierta = false
+    private var reabierta = 0L
     private var pendiente: String? = null
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -49,13 +51,15 @@ class MainActivity : ComponentActivity() {
         // un aviso o atajo con la app ya abierta: Android llama a onRestart justo después, y con «abierta» todavía en true
         // cerraba esta pantalla (y cancelaba la apertura en curso) antes de llegar a la oficina
         abierta = false
+        reabierta = SystemClock.elapsedRealtime()
         atender(intent)
     }
 
     /** Volvieron desde la oficina (Atrás): esta pantalla no tiene nada que mostrar, se cierra. */
     override fun onRestart() {
         super.onRestart()
-        if (abierta) finish()
+        // onNewIntent llega justo antes: sin oficina abierta todavía, o recién lanzada por él, no hay que cerrar
+        if (abierta && SystemClock.elapsedRealtime() - reabierta > 3000) finish()
     }
 
     override fun onDestroy() {
