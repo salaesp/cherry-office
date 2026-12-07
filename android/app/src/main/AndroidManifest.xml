@@ -83,7 +83,7 @@
             android:name=".IrAviso"
             android:exported="false"
             android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@style/Tema" />
 
         <!-- Los avisos de la oficina como avisos de esta app, sin Chrome (AvisosNativos.kt) -->
         <service
