@@ -291,11 +291,78 @@ App.Propuestas = (function () {
       if (op.alCambiar) op.alCambiar();
     }).catch(App.fallo);
   }
+  /* «Contestar» de un «Para hacer»: lo que escribís le llega a la secretaría en su chat, con el ítem citado, y ella actualiza
+     el tema (sigue abierto con el dato nuevo, cambia la fecha o lo da por hecho). En la fila no queda conversación: mientras
+     responde, «Esperando»; después, el estado que ella le dejó y una línea para ver la charla. Por texto del ítem, mientras
+     la app esté abierta (sobrevive a repintar el reporte). */
+  var contestados = {};
+  function claveHacer(p) { return plegar(p.texto).slice(0, 200); }
+  function mensajeContestar(p, t, texto) {
+    return 'Te contesto sobre este pendiente de tu reporte' + (t ? ' (tema: ' + t.slug + ')' : '') + ':\n> ' + plano(p.texto) + '\n\n' + texto +
+      '\n\n(Actualizá el tema según lo que te digo: si ya está hecho, resuelto; si cambia la fecha o hay un dato nuevo, anotalo y sigue abierto.)';
+  }
+  /* el campo de «Contestar» en `pie`: se abre solo para mandar; `mandar(texto)` y `cerrar()` (cancelar) */
+  function campoContestar(pie, nombre, nota, mandar, cerrar) {
+    var txt = h('textarea.campo', { rows: 1, placeholder: 'Contestale a ' + nombre + '…', maxlength: 4000 });
+    var enviar = h('button.btn.chico.primario.icono', { title: 'Mandar', disabled: true }, App.icono('enviar'));
+    var cancelar = h('button.btn.chico.fantasma', { onclick: cerrar }, 'Cancelar');
+    txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; enviar.disabled = !txt.value.trim(); });
+    txt.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !App.movil) { ev.preventDefault(); enviar.click(); } if (ev.key === 'Escape') cerrar(); });
+    enviar.onclick = function () { var v = txt.value.trim(); if (v) { enviar.disabled = true; mandar(v); } };
+    App.add(App.vaciar(pie), h('div.rep-contestar', txt, enviar), h('div.rep-contestar-pie', h('span', nota), cancelar));
+    txt.focus();
+  }
+
+  /* «<secretaría> te pregunta»: lo que dejó con la herramienta preguntar en la corrida del reporte (delegar.ts). Se
+     contesta acá, tocando una opción o escribiendo, y la respuesta va a la conversación del reporte, donde ella sigue.
+     Como «Contestar»: en la tarjeta no queda conversación, solo «Esperando» y después «Respondida». */
+  var respondidas = {};
+  function tarjetaPregunta(t, op) {
+    var a = App.agente && App.agente(t.agente), quien = a ? a.nombre : 'La secretaría';
+    var r = respondidas[t.id], abierta = t.estado === 'abierta' && !r;
+    var pie = h('div');
+    var mandar = function (texto) {
+      var x = respondidas[t.id] = { esperando: true };
+      x.sid = App.Agente.mandar(t.agente, texto, function () { x.esperando = false; if (op.alCambiar) op.alCambiar(); }, t.session);
+      if (op.alCambiar) op.alCambiar();
+    };
+    var ops = (t.opciones || []).map(function (o, i) {
+      return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) {
+        ev.currentTarget.disabled = true;
+        App.api.post('/api/charlas/tarjetas/' + t.id, { accion: 'responder', opcion: i }).then(function (res) {
+          t.elegida = i; mandar(res.mensaje || ('Elijo: ' + o.texto));
+        }).catch(App.fallo);
+      } }, h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
+    });
+    function botones() {
+      var ver = h('button.rep-link', { onclick: function () { App.Agente.abrirSesion(t.agente, t.session); } }, 'Ver en el chat');
+      App.add(App.vaciar(pie),
+        r ? h('div.rep-contestado', 'Le contestaste · ', ver) : !abierta ? h('div.rep-contestado', ver) : null,
+        abierta ? h('div.rep-prop-acc', h('button.btn.chico' + (ops.length ? '' : '.primario'), { onclick: function () {
+          campoContestar(pie, quien, 'Le llega a ' + quien + ' en la conversación del reporte', mandar, botones);
+        } }, ops.length ? 'Contestar con tus palabras' : 'Contestar')) : null);
+    }
+    botones();
+    var estado = r && r.esperando ? h('span.insignia.aviso', App.icono('reloj'), 'Esperando') : abierta ? 'te_espera' : t.estado === 'vencida' ? 'Sin respuesta' : 'Respondida';
+    return App.Tarjetas.caja({ clase: 'preg' + (abierta ? '' : '.apagada'), icono: 'bombilla', titulo: quien + ' te pregunta', estado: estado,
+      cuerpo: [h('div.tj-tit.renglones', t.texto), ops.length ? h('div.tj-opciones', ops) : null, pie] });
+  }
+
   function filaHacer(it, op) {
     var c = controlesHacer(it, op);
+    var fila = h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : '') + (c.estado ? (c.estado.classList.contains('insignia') ? '.con-insignia' : '.con-reloj') : ''));
+    var pie = h('div');
     /* los botones van abajo del texto: al costado lo dejaban en una columna angosta en el celular */
-    var acc = c.estado || c.principal || c.menuFila ? h('div.rep-prop-acc', c.estado, c.principal, c.menuFila) : null;
-    return h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : ''), App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), acc));
+    function botones() {
+      var acc = c.principal || c.contestar || c.menuFila ? h('div.rep-prop-acc', c.principal, c.contestar, c.menuFila) : null;
+      App.add(App.vaciar(pie), c.contestado, acc);
+    }
+    if (c.contestar) c.contestar.onclick = function () {
+      campoContestar(pie, c.sec.nombre, 'Le llega a ' + c.sec.nombre + ' con este pendiente citado', c.mandar, botones);
+    };
+    botones();
+    App.add(fila, App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), pie), c.estado ? h('div.rep-prop-estado', c.estado) : null);
+    return fila;
   }
   /* lo urgente: una tarjeta (App.Tarjetas.caja) con el mismo seguimiento que un «Para hacer»: «No hace falta» a la izquierda
      sin relleno, «Ya lo hice» a la derecha relleno, y lo demás (anotarlo, dárselo a un agente, ver el tema) en «⋯». El
@@ -312,12 +379,30 @@ App.Propuestas = (function () {
     var mas = [];
     var estado = null, principal = null, no = null;
     var verTema = t && op.verTema ? function () { op.verTema(t.slug, t.titulo); } : null;
+    var sec = App.secretaria && App.secretaria(), clave = claveHacer(p), resp = contestados[clave];
+    var contestar = null, contestado = null, mandar = null;
+    if (resp) contestado = h('div.rep-contestado', 'Le contestaste',
+      ' · ', h('button.rep-link', { onclick: function () { App.Agente.abrirSesion(resp.agente, resp.sid); } }, 'Ver en el chat'));
+    if (!cerrado && sec && App.Agente && App.Agente.mandar) {
+      contestar = h('button.btn.chico', 'Contestar');
+      mandar = function (texto) {
+        var r = contestados[clave] = { agente: sec.id, esperando: true };
+        r.sid = App.Agente.mandar(sec.id, mensajeContestar(p, t, texto), function () {
+          r.esperando = false;
+          if (op.alCambiar) op.alCambiar();   // vuelve a leer los temas: el estado que le dejó
+        }, op.sid && op.agente === sec.id ? op.sid : null);   // en la conversación del reporte: ella tiene todo el contexto
+        if (op.alCambiar) op.alCambiar(); else App.aviso('Le llegó a ' + sec.nombre + '.');
+      };
+    }
     if (cerrado) {
       estado = t.estado === 'resuelto' ? App.estado('listo', { texto: 'Hecho' }) : App.estado('descartada', { texto: 'No hacía falta' });
       mas.push({ texto: 'Volver a abrir', icono: 'recargar', accion: function () { cambiarTema(p, t, { estado: 'abierto', nota: 'Lo volvió a abrir desde el reporte' }, op, 'Vuelve a estar en seguimiento.'); } });
       if (verTema) mas.push({ texto: 'Ver el tema', icono: 'libro', accion: verTema });
     } else if (op.temas) {
-      if (t) estado = h('button.insignia.info.insignia-link', { title: 'La secretaría lo sigue en su memoria: ver el tema', onclick: verTema }, App.icono('reloj'), t.estado === 'esperando' ? 'Esperando' : 'En seguimiento');
+      /* el estado arriba a la derecha: «En seguimiento» solo con el reloj (abre el tema); «Esperando», con su palabra */
+      var espera = (resp && resp.esperando) || (t && t.estado === 'esperando');
+      if (espera) estado = h('button.insignia.aviso' + (verTema ? '.insignia-link' : ''), { title: resp && resp.esperando ? 'Le contestaste: lo está viendo' : 'Esperando una respuesta', onclick: verTema }, App.icono('reloj'), 'Esperando');
+      else if (t) estado = h('button.btn.fantasma.icono.chico.rep-seguimiento', { title: 'En seguimiento: la secretaría lo sigue en su memoria (ver el tema)', 'aria-label': 'En seguimiento', onclick: verTema }, App.icono('reloj'));
       principal = h('button.btn.chico.primario', { onclick: function (ev) {
         ev.currentTarget.disabled = true;
         cambiarTema(p, t, { estado: 'resuelto', nota: 'Lo marcó hecho desde el reporte' }, op, 'Listo: la secretaría lo da por resuelto.');
@@ -342,7 +427,8 @@ App.Propuestas = (function () {
     }
     var masDe = function (conNo) { return mas.filter(function (x) { return conNo || !x.soloFila; }); };
     var menuDe = function (conNo) { return masDe(conNo).length ? App.botonMas(function () { return masDe(conNo); }, { clase: 'chico' }) : null; };
-    return { texto: p.texto, cerrado: cerrado, estado: estado, principal: principal, no: no, menu: menuDe(false), menuFila: menuDe(true) };
+    return { texto: p.texto, cerrado: cerrado, estado: estado, principal: principal, no: no, menu: menuDe(false), menuFila: menuDe(true),
+      contestar: contestar, contestado: contestado, mandar: mandar, sec: sec };
   }
 
   /* el reporte armado; null si el texto no sigue el formato (se muestra el markdown de siempre) */
@@ -353,6 +439,7 @@ App.Propuestas = (function () {
     var caja = h('div.rep');
     r.urgente.forEach(function (u) { caja.appendChild(filaUrgente(u, op)); });
     if (r.resumen.length) caja.appendChild(h('div.rep-resumen', md(r.resumen.join(' '))));
+    (op.preguntas || []).forEach(function (t) { caja.appendChild(tarjetaPregunta(t, op)); });
 
     var porClave = {};
     r.secciones.forEach(function (s) { if (s.clave) porClave[s.clave] = s; });

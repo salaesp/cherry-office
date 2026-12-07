@@ -98,6 +98,21 @@
 .rep-prop-acc > .btn.fantasma.icono { margin-left: auto; }
 .rep-prop.hacer.cerrado { opacity: .62; }
 .rep-prop.hacer.cerrado > svg { color: var(--ok); }
+/* el estado de un «Para hacer», arriba a la derecha: el reloj solo (en seguimiento) o «Esperando» / «Hecho» */
+.rep-prop.hacer { position: relative; }
+.rep-prop-estado { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; }
+.rep-prop-estado > .insignia { margin: 4px 4px 0 0; }
+.rep-prop.hacer.con-reloj > .min > .prop-md { display: block; padding-right: 24px; }
+.rep-prop.hacer.con-insignia > .min > .prop-md { display: block; padding-right: 92px; }
+.rep-seguimiento { color: var(--info); }
+/* «Contestar»: el campo aparece en la fila solo para mandar; al mandar se cierra (la charla queda en el chat) */
+.rep-contestar { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.rep-contestar textarea.campo { min-height: 36px; max-height: 160px; resize: none; border-radius: 18px; padding: 7px 12px; }
+.rep-contestar .btn.icono { width: 34px; height: 34px; border-radius: 50%; flex: none; padding: 0; justify-content: center; }
+.rep-contestar-pie { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: calc(12px + var(--mas-letra)); color: var(--tenue); }
+.rep-contestar-pie > span { flex: 1; min-width: 0; padding-left: 12px; }
+.rep-contestado { margin-top: 8px; font-size: calc(12px + var(--mas-letra)); color: var(--suave); }
+.rep-link { border: 0; background: none; padding: 0; font: inherit; color: var(--texto); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .rep-item { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; }
 .rep-ini { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: calc(11px + var(--mas-letra)); font-weight: 600; color: #fff; background: var(--tenue); }
 .rep-ini.wa { background: var(--wa); } .rep-ini.mail { background: var(--mail); } .rep-ini.cal { background: var(--cal); }

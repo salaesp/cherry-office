@@ -98,3 +98,37 @@ describe('una tarea le pregunta a la persona', () => {
     await esperar(() => !x.prog.estaCorriendo(x.carpeta, 'flujo:9:0:1'), 15)
   })
 })
+
+describe('el reporte de la secretaría le pregunta a la persona', () => {
+  /** Corre un reporte (`secretaria:r<n>`) de marce como encargo libre y espera a que termine. */
+  async function reporte(x: Awaited<ReturnType<typeof preparar>>, n: number, consigna: string) {
+    const act = x.b.oficinas.activa()!
+    const def = act.oficina.agentes.find((a) => a.id === 'marce')!
+    const id = `secretaria:r${n}`
+    const ej = await x.prog.encargarLibre(act, def, { id, nombre: 'Reporte de la secretaría', consigna })
+    expect(await esperar(() => !x.prog.estaCorriendo(x.carpeta, id), 15)).toBe(true)
+    return { id, ej: x.prog.ejecuciones.una(ej.id)! }
+  }
+
+  test('tiene preguntar; la pregunta queda abierta y el reporte se entrega igual; el siguiente reporte la vence', async () => {
+    const x = await preparar()
+    const s = x.b.servicios
+    x.sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Ya tiene fecha el turno siguiente?', opciones: [{ texto: 'Sí' }, { texto: 'Todavía no' }] } }])
+    const r1 = await reporte(x, 1, 'MCP_LLAMAR RESPONDER: Tramo tranquilo.')
+    const salida = (x.sb.salidasMCP('marce') as any[])[0].result
+    expect(salida.isError).toBeFalsy()
+    expect(JSON.stringify(salida)).toContain('terminá el reporte completo')
+    expect((await x.tarjetas(r1.ej.sid))[0]).toMatchObject({ tipo: 'pregunta', estado: 'abierta', tarea: r1.id })
+    expect((await x.entregas()).map((e) => e.ref)).toEqual([r1.id])
+    // el reporte siguiente no pregunta: la del anterior queda sin respuesta
+    x.sb.llamadasMCP('marce', [])
+    await reporte(x, 2, 'RESPONDER: Otro tramo.')
+    expect((await x.tarjetas(r1.ej.sid))[0]?.estado).toBe('vencida')
+    // las revisiones de la secretaría (`secretaria:<n>`) siguen sin preguntar
+    const act = x.b.oficinas.activa()!
+    const def = act.oficina.agentes.find((a) => a.id === 'marce')!
+    const rev = await x.prog.encargarLibre(act, def, { id: 'secretaria:7', nombre: 'Revisión', consigna: 'RESPONDER: ok' })
+    expect(herramientasDelegar(s, 'tk', { oficina: x.carpeta, agente: 'marce', sid: rev.sid, perfil: 'agente', interactivo: false } as any)).toBeUndefined()
+    await esperar(() => !x.prog.estaCorriendo(x.carpeta, 'secretaria:7'), 15)
+  })
+})

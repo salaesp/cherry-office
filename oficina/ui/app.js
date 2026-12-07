@@ -25,8 +25,10 @@
       if (pideLogin) { arrancar.loginPreguntado = true; App.LoginClaude.abrir(); }
       // primera vez que se abre la app: elegir cómo piden permiso los agentes (se ve encima de lo que se monte)
       if (st.modo_permisos === null && !arrancar.modoPreguntado && !pideLogin) { arrancar.modoPreguntado = true; App.Permisos.elegirModo(null, true); }
-      if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); });
+      // App.Tiempos (tiempos.js): desde acá espera que la pantalla se calme para anotar cuánto tardó en abrir
+      if (st.oficina) return api.get('/api/oficina').then(function (r) { montar(r.carpeta, r.oficina); App.Tiempos && App.Tiempos.montada(); });
       inicio();
+      if (App.Tiempos) App.Tiempos.montada();
     }).catch(function (e) {
       App.vaciar(raiz).appendChild(h('div.inicio', App.vacio('alerta', 'No me puedo conectar con la oficina', e.message,
         [h('button.btn', { onclick: arrancar }, 'Reintentar')])));

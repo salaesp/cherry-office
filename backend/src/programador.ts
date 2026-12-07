@@ -172,6 +172,15 @@ export class Ejecuciones {
     }
   }
 
+  /** Últimas `limite` ejecuciones de las tareas cuyo id empieza con `prefijo` (p. ej. los reportes de la secretaría). */
+  listaPrefijo(oficina: string, prefijo: string, limite = 20): Ejecucion[] {
+    try {
+      return this.db.query(`SELECT ${columnas} FROM ejecuciones WHERE oficina=? AND substr(tarea,1,?)=? ORDER BY id DESC LIMIT ?`, [oficina, prefijo.length, prefijo, limite]).map(deFila)
+    } catch {
+      return []
+    }
+  }
+
   ultima(oficina: string, tarea: string): Ejecucion | undefined { return this.lista(oficina, tarea, 1)[0] }
 
   /** Cuántas veces corrió la tarea. */
@@ -261,6 +270,8 @@ export class Programador implements ProgramadorEntregas {
   static readonly prefijoPedido = 'pedido:'
   static readonly prefijoEspera = 'espera:'
   static readonly prefijoSecretaria = 'secretaria:'
+  /** ¿Es la corrida de un reporte de la secretaría (`secretaria:r<n>`)? Puede dejarle una pregunta a la persona sin dejar de entregar. */
+  static esReporteSecretaria(tarea: string): boolean { return /^secretaria:r\d+$/.test(tarea) }
   /** Una tanda de la importación de notas a la memoria de la secretaría: `secretaria-importar:<importación>:<tanda>`. */
   static readonly prefijoImportar = 'secretaria-importar:'
   /** La pasada diaria que ordena la memoria de la secretaría (secretaria-orden.ts): `secretaria-orden:<orden>`. */
@@ -882,8 +893,9 @@ export class Programador implements ProgramadorEntregas {
     // la que espera cada vez: terminada la corrida (bien o mal), vuelve a esperar la próxima
     if (esperaRepetida(t) && t.espera?.ocurrio !== undefined) this.rearmar(carpeta, t)
     // si le dejó una pregunta a la persona, eso es lo que le llega (en la Bandeja, y sigue en la charla de la corrida):
-    // no hay entrega aparte con las mismas preguntas
-    const pregunto = r.error === undefined && this.preguntasAbiertas(carpeta, sid) > 0
+    // no hay entrega aparte con las mismas preguntas. El reporte de la secretaría es la excepción: la pregunta va junto al
+    // reporte, que se entrega igual
+    const pregunto = r.error === undefined && !Programador.esReporteSecretaria(ej.tarea) && this.preguntasAbiertas(carpeta, sid) > 0
     const sinNovedades = !pregunto && terminoSinNovedades(ej, r.error === undefined, r.avisar)
     // aviso=si|no: lo que marcó el agente en la respuesta estructurada; sin_marca: no vino (otro motor, claude viejo)
     const marca = !this.conAviso(ej.tarea) ? '' : ` aviso=${r.avisar === undefined ? 'sin_marca' : r.avisar ? 'si' : 'no'}${ej.manual ? ' manual' : ''}`
@@ -920,7 +932,11 @@ export class Programador implements ProgramadorEntregas {
     const d = this.preguntas()
     if (!d) return
     try {
-      const sids = this.ejecuciones.lista(oficina, ej.tarea, 50).filter((x) => x.id !== ej.id && x.sid !== '').map((x) => x.sid)
+      // cada reporte es una tarea distinta (`secretaria:r<n>`): lo que preguntó un reporte anterior vence con el nuevo
+      const previas = Programador.esReporteSecretaria(ej.tarea)
+        ? this.ejecuciones.listaPrefijo(oficina, Programador.prefijoSecretaria + 'r', 50).filter((x) => Programador.esReporteSecretaria(x.tarea))
+        : this.ejecuciones.lista(oficina, ej.tarea, 50)
+      const sids = previas.filter((x) => x.id !== ej.id && x.sid !== '').map((x) => x.sid)
       const n = d.vencerPreguntas(oficina, sids)
       if (n > 0) this.s.log.info(`tarea ${ej.tarea} preguntas_vencidas=${n}`)
     } catch {}
