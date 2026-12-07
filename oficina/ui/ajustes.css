@@ -350,3 +350,7 @@
 .voz-resultado .giro { width: 12px; height: 12px; }
 .voz-clave-linea .voz-acciones { flex: 1; justify-content: flex-end; }
 .voz-clave-linea .voz-resultado { margin-right: 0; margin-left: auto; }
+
+/* Tiempos de arranque (tiempos.js): los números alineados y Copiar / Borrar al pie */
+.tiempo-num { font-variant-numeric: tabular-nums; color: var(--suave); white-space: nowrap; }
+.tiempos-botones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
