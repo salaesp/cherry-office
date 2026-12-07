@@ -494,6 +494,8 @@ export class Delegaciones {
       cambios: cambiosDeCharla(this.s, oficina, sid),
       // lo que se propone recordar de esta charla (aprendizajes-charla.ts), debajo de la respuesta de su turno
       aprendizajes: aprendizajesDe(this.s)?.deCharlaJSON(oficina, sid) ?? [],
+      // hay lo nuevo como para leerse pronto: la interfaz vuelve a mirar, así la tarjeta aparece sola
+      memoriaPorLeer: aprendizajesDe(this.s)?.porLeer(oficina, sid) ?? false,
     }
   }
 

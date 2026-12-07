@@ -48,7 +48,7 @@ describe('lectura automática', () => {
   test('lee una charla quieta una sola vez y propone sin escribir la memoria', async () => {
     const { b, carpeta, ap, charla, pedidos } = await preparar()
     const sid = charla(cuatro)
-    charla(['hola', 'hola'])   // muy corta: no se lee
+    charla(['hola'])   // el agente todavía no respondió: no se lee
     expect(ap.candidatas(carpeta, OficinaStore.leer(carpeta)).map((x) => x.sid)).toEqual([sid])
     expect(await ap.revisar()).toBe(2)
     expect(pedidos[0]).toContain('Por WhatsApp, a la mañana.')
@@ -75,6 +75,39 @@ describe('lectura automática', () => {
     expect(pedidos[1]).toMatch(/Charla nueva:\n[\s\S]*Envases del Sur/)
     expect(pedidos[1]!.split('Charla nueva:')[1]).not.toContain('¿Cómo le escribo a Luis?')
     expect(pedidos[1]).toContain('Ya propuesto de esta charla')
+  })
+
+  test('mientras se charla: 5 mensajes o 5 minutos, lo que pase primero', async () => {
+    const { b, carpeta } = await preparar()
+    const st = b.servicios.store
+    let adelante = 0
+    const ap = new AprendizajesCharla(b.servicios, () => Date.now() / 1000 + adelante)
+    const pedidos: string[] = []
+    ap.leer = async (p) => { pedidos.push(p); return '{"aprendizajes": []}' }
+    const of = () => OficinaStore.leer(carpeta)
+    const sid = randomUUID()
+    st.asegurarSesion(sid, 'marce', carpeta)
+    st.agregar(sid, 'u', 'El proveedor nuevo es Envases del Sur'); st.agregar(sid, 'a', 'Anotado.')
+    // una pregunta y su respuesta recién: todavía no, pero ya se va a leer pronto (la interfaz vuelve a mirar)
+    expect(ap.candidatas(carpeta, of())).toEqual([])
+    expect(ap.porLeer(carpeta, sid)).toBe(true)
+    // a los 5 minutos del primer mensaje sin leer, sí
+    adelante = 5 * 60 + 1
+    expect(ap.candidatas(carpeta, of()).map((x) => x.sid)).toEqual([sid])
+    expect(await ap.revisar()).toBe(0)
+    expect(pedidos).toHaveLength(1)
+    expect(ap.porLeer(carpeta, sid)).toBe(false)
+    // con 5 mensajes nuevos no espera los 5 minutos (y el agente tiene que haber terminado de responder)
+    adelante = 0
+    for (const [r, t] of [['u', 'Paga a 30 días'], ['a', 'Perfecto.'], ['u', 'Y entrega los martes'], ['a', 'Bien.'], ['u', 'Sí']] as const) st.agregar(sid, r, t)
+    expect(ap.candidatas(carpeta, of())).toEqual([])
+    st.agregar(sid, 'a', 'Listo.')
+    expect(ap.candidatas(carpeta, of()).map((x) => x.sid)).toEqual([sid])
+    expect(await ap.revisar()).toBe(0)
+    expect(pedidos[1]).toContain('Y entrega los martes')
+    // la charla lo dice: /api/charlas/tarjetas lleva memoriaPorLeer
+    st.agregar(sid, 'u', 'Otra'); st.agregar(sid, 'a', 'Dale.')
+    expect((await llamar(b, 'GET', '/api/charlas/tarjetas', undefined, { session: sid })).obj.memoriaPorLeer).toBe(true)
   })
 
   test('si el modelo falla no la marca como leída', async () => {

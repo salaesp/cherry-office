@@ -1,12 +1,14 @@
-// Lo aprendido en las charlas (docs/plan-memoria.md, M4): cuando una charla con cualquier agente queda quieta un rato, un
-// modelo rápido la lee y propone hechos sueltos para la memoria de la oficina («Luis prefiere WhatsApp a la mañana»).
+// Lo aprendido en las charlas (docs/plan-memoria.md, M4): mientras se charla con cualquier agente, cada tanto un
+// modelo rápido lee lo nuevo y propone hechos sueltos para la memoria de la oficina («Luis prefiere WhatsApp a la mañana»).
 // No entra nada solo: cada propuesta es una sugerencia que la persona suma o descarta, en la charla (una tarjeta debajo
 // de la última respuesta) o en la Bandeja («Para la memoria»). Nunca se guarda la charla entera.
 //
-// - Se dispara solo: un bucle cada `intervalo` mira las charlas de la oficina abierta (no las corridas de tareas) que
-//   llevan `pausa` sin mensajes, tienen al menos `minNuevos` mensajes sin leer y se movieron en los últimos `dias`. Lee
-//   solo lo nuevo desde la última vez (`charla_aprendizajes_leidas.hasta` = cuántos mensajes había) con un poco de
-//   contexto antes. Una charla a la vez y hasta `maxPorHora` lecturas por hora, para no gastar de más.
+// - Se dispara solo: un bucle cada `intervalo` (1 min) mira las charlas de la oficina abierta (no las corridas de tareas)
+//   cuyo agente ya terminó de responder y que se movieron en los últimos `dias`. Lee una cuando junta `cadaMensajes` (5)
+//   mensajes sin leer o cuando el primero sin leer tiene `cadaTiempo` (5 min), lo que pase primero; por tiempo, con al
+//   menos `minNuevos` (2: una pregunta y su respuesta). Así la tarjeta aparece mientras se charla. Lee solo lo nuevo
+//   desde la última vez (`charla_aprendizajes_leidas.hasta` = cuántos mensajes había) con un poco de contexto antes. Una
+//   charla a la vez, con el modelo rápido y hasta `maxPorHora` lecturas por hora, para no gastar de más.
 // - La extracción va aparte (`Motor.sinAgente`, como «Sacar tareas»): no usa ni ensucia la sesión del agente.
 // - Sumar llama a `anotarEnTema` (o al diario si no hay tema): queda como aporte sin consolidar y el bibliotecario lo ordena.
 // - HQ_APRENDIZAJES=off lo apaga (lo que ya estaba propuesto se sigue pudiendo sumar o descartar).
@@ -39,14 +41,14 @@ import { similitud } from './texto-comun.js'
 export const LimitesAprendizajes = {
   /** Cuántos hechos propone como mucho por lectura. */
   maxPorLectura: 5,
-  /** Mensajes nuevos (de los dos lados) para que valga la pena leer. */
-  minNuevos: 4,
+  /** Mensajes nuevos (de los dos lados) para leer por tiempo: una pregunta y su respuesta. */
+  minNuevos: 2,
   /** Mensajes de antes que se le pasan como contexto (ya leídos). */
   contexto: 4,
   maxTranscripcion: 24_000,
   maxHecho: LimitesMemoria.maxHecho,
   maxTema: LimitesMemoria.maxTema,
-  maxPorHora: 6,
+  maxPorHora: 20,
   /** Pendientes por oficina: pasado eso no se lee más hasta que se resuelvan. */
   maxPendientes: 200,
   /** WhatsApp traído: mensajes y caracteres por lectura, y lecturas por hora. */
@@ -251,9 +253,11 @@ Reglas:
 
 export class AprendizajesCharla {
   readonly datos: DatosAprendizajes
-  /** Segundos sin mensajes para leer una charla (HQ_APRENDIZAJES_PAUSA, 20 min). */
-  readonly pausa: number
-  /** Cada cuánto se mira (HQ_APRENDIZAJES_INTERVALO, 5 min). */
+  /** Segundos desde el primer mensaje sin leer para leer la charla (HQ_APRENDIZAJES_TIEMPO, 5 min). */
+  readonly cadaTiempo: number
+  /** Mensajes sin leer (de los dos lados) para leerla sin esperar (HQ_APRENDIZAJES_MENSAJES, 5). */
+  readonly cadaMensajes: number
+  /** Cada cuánto se mira (HQ_APRENDIZAJES_INTERVALO, 1 min). */
   readonly intervalo: number
   /** Hasta cuántos días atrás se miran charlas (no se leen las viejas al prender esto). */
   readonly dias = 2
@@ -272,10 +276,12 @@ export class AprendizajesCharla {
     this.datos = new DatosAprendizajes(s.store.db, reloj)
     this.datos.preparar()
     const n = (v: string | undefined, def: number) => { const x = Number(v); return v !== undefined && v !== '' && Number.isFinite(x) && x >= 0 ? x : def }
-    this.pausa = n(s.env.HQ_APRENDIZAJES_PAUSA, 20 * 60)
-    this.intervalo = n(s.env.HQ_APRENDIZAJES_INTERVALO, 5 * 60)
+    this.cadaTiempo = n(s.env.HQ_APRENDIZAJES_TIEMPO, 5 * 60)
+    this.cadaMensajes = Math.max(LimitesAprendizajes.minNuevos, n(s.env.HQ_APRENDIZAJES_MENSAJES, 5))
+    this.intervalo = n(s.env.HQ_APRENDIZAJES_INTERVALO, 60)
     this.activo = (s.env.HQ_APRENDIZAJES ?? '').trim().toLowerCase() !== 'off'
-    this.leer = (prompt, cwd, caja) => s.motor.sinAgente(prompt, { timeout: 120, cwd, obs: caja.observador() })
+    // el modelo rápido: lee seguido mientras se charla
+    this.leer = (prompt, cwd, caja) => s.motor.sinAgente(prompt, { timeout: 120, cwd, modelo: 'rapido', obs: caja.observador() })
   }
 
   iniciar() {
@@ -427,13 +433,27 @@ export class AprendizajesCharla {
     return propuestos
   }
 
-  /** Las charlas de la oficina que tocan leer ahora. */
+  /** Las charlas de la oficina que tocan leer ahora: el agente ya respondió y hay `cadaMensajes` sin leer, o al menos
+   *  `minNuevos` y el primero de ellos tiene `cadaTiempo`. */
   candidatas(carpeta: string, oficina: Oficina): ResumenSesion[] {
     const ahora = this.datos.ahora()
-    return this.s.store.sesiones(carpeta, undefined, 100).filter((x) =>
-      x.ts > 0 && ahora - x.ts >= this.pausa && ahora - x.ts <= this.dias * 86400 && x.rol === 'a'
-      && x.n - this.datos.leidos(carpeta, x.sid) >= LimitesAprendizajes.minNuevos
-      && oficina.agentes.some((a) => a.id === x.agente))
+    return this.s.store.sesiones(carpeta, undefined, 100).filter((x) => {
+      if (!(x.ts > 0 && ahora - x.ts <= this.dias * 86400 && x.rol === 'a' && oficina.agentes.some((a) => a.id === x.agente))) return false
+      const leidos = this.datos.leidos(carpeta, x.sid), nuevos = x.n - leidos
+      if (nuevos >= this.cadaMensajes) return true
+      if (nuevos < LimitesAprendizajes.minNuevos) return false
+      const primero = this.s.store.tsMensaje(x.sid, leidos) ?? x.ts
+      return ahora - primero >= this.cadaTiempo
+    })
+  }
+
+  /** Si la charla tiene lo nuevo como para leerse pronto (la interfaz mira seguido, así la tarjeta aparece sola). */
+  porLeer(carpeta: string, sid: string): boolean {
+    if (!this.activo || this.intervalo <= 0 || this.s.oficinas.activa()?.carpeta !== carpeta) return false
+    const n = this.s.store.cuentaMensajes(sid)
+    if (n - this.datos.leidos(carpeta, sid) < LimitesAprendizajes.minNuevos) return false
+    const ts = this.s.store.tsMensaje(sid, n - 1)
+    return ts !== undefined && this.datos.ahora() - ts <= this.dias * 86400
   }
 
   /** Una vuelta: lee hasta una charla (respetando el tope por hora). Devuelve cuántos hechos propuso. */
