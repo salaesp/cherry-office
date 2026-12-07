@@ -9,6 +9,14 @@
 //   menos `minNuevos` (2: una pregunta y su respuesta). Así la tarjeta aparece mientras se charla. Lee solo lo nuevo
 //   desde la última vez (`charla_aprendizajes_leidas.hasta` = cuántos mensajes había) con un poco de contexto antes. Una
 //   charla a la vez, con el modelo rápido y hasta `maxPorHora` lecturas por hora, para no gastar de más.
+// - Pasada final: cuando la charla queda quieta `pausaFinal` (20 min) y ya se leyó todo, una lectura más de la charla
+//   entera (hasta `maxTranscripcion`, lo último) con el modelo de internos, para levantar lo que las lecturas por partes no
+//   ven: lo que se entiende juntando partes lejanas, reglas que se repiten y decisiones que cambiaron. Una por charla
+//   (`charla_aprendizajes_leidas.final` = cuántos mensajes había); otra solo si después hubo mensajes nuevos. Las charlas
+//   cortas (que una lectura rápida ya vio enteras con su contexto) no la necesitan.
+// - Corregir: lo propuesto que sigue sin aprobar va numerado en el prompt; si la charla lo cambió después («mejor el
+//   jueves»), el modelo devuelve el hecho corregido con `reemplaza` y esa misma sugerencia se reescribe (y baja a la última
+//   respuesta) en vez de sumar otra que la contradiga.
 // - La extracción va aparte (`Motor.sinAgente`, como «Sacar tareas»): no usa ni ensucia la sesión del agente.
 // - Sumar llama a `anotarEnTema` (o al diario si no hay tema): queda como aporte sin consolidar y el bibliotecario lo ordena.
 // - HQ_APRENDIZAJES=off lo apaga (lo que ya estaba propuesto se sigue pudiendo sumar o descartar).
@@ -44,7 +52,7 @@ export const LimitesAprendizajes = {
   /** Mensajes nuevos (de los dos lados) para leer por tiempo: una pregunta y su respuesta. */
   minNuevos: 2,
   /** Mensajes de antes que se le pasan como contexto (ya leídos). */
-  contexto: 4,
+  contexto: 15,
   maxTranscripcion: 24_000,
   maxHecho: LimitesMemoria.maxHecho,
   maxTema: LimitesMemoria.maxTema,
@@ -129,6 +137,12 @@ export class DatosAprendizajes {
     if (!cs.includes('fuente')) this.db.exec("ALTER TABLE charla_aprendizajes ADD COLUMN fuente TEXT NOT NULL DEFAULT ''")
     if (!cs.includes('proyecto')) this.db.exec("ALTER TABLE charla_aprendizajes ADD COLUMN proyecto TEXT NOT NULL DEFAULT ''")
     if (!cs.includes('proyecto_nuevo')) this.db.exec("ALTER TABLE charla_aprendizajes ADD COLUMN proyecto_nuevo TEXT NOT NULL DEFAULT ''")
+    const cl = this.db.query('PRAGMA table_info(charla_aprendizajes_leidas)').map((f) => txt(f.name))
+    if (!cl.includes('final')) {
+      // las charlas leídas antes de que existiera la pasada final no la hacen de golpe al actualizar
+      this.db.exec('ALTER TABLE charla_aprendizajes_leidas ADD COLUMN final INTEGER NOT NULL DEFAULT 0')
+      this.db.exec('UPDATE charla_aprendizajes_leidas SET final=hasta')
+    }
   }
 
   agregar(a: Omit<Aprendizaje, 'id' | 'estado' | 'creada' | 'origen' | 'fuente' | 'proyecto' | 'proyectoNuevo'> & { origen?: string; fuente?: string; proyecto?: string; proyectoNuevo?: string }): number {
@@ -155,6 +169,12 @@ export class DatosAprendizajes {
   /** Adónde fue de verdad (un proyecto elegido por la persona): queda registrado, y deja de ser «proyecto nuevo». */
   aProyecto(id: number, slug: string) { this.db.run("UPDATE charla_aprendizajes SET proyecto=?, proyecto_nuevo='' WHERE id=?", [slug, id]) }
 
+  /** Una sugerencia que sigue esperando y la charla cambió: se reescribe y baja a `turno`. */
+  reemplazar(id: number, a: { turno: number; tema: string; hecho: string; proyecto: string; proyectoNuevo: string }) {
+    this.db.run("UPDATE charla_aprendizajes SET turno=?, tema=?, hecho=?, proyecto=?, proyecto_nuevo=?, creada=? WHERE id=? AND estado='pendiente'",
+      [a.turno, a.tema, a.hecho, a.proyecto, a.proyectoNuevo, this.ahora(), id])
+  }
+
   resolver(id: number, estado: 'sumada' | 'descartada') {
     this.db.run('UPDATE charla_aprendizajes SET estado=?, resuelta=? WHERE id=?', [estado, this.ahora(), id])
   }
@@ -164,7 +184,17 @@ export class DatosAprendizajes {
   }
 
   marcarLeidos(oficina: string, sid: string, hasta: number) {
-    this.db.run('INSERT OR REPLACE INTO charla_aprendizajes_leidas(oficina,sid,hasta,ts) VALUES(?,?,?,?)', [oficina, sid, hasta, this.ahora()])
+    this.db.run('INSERT INTO charla_aprendizajes_leidas(oficina,sid,hasta,ts) VALUES(?,?,?,?) ON CONFLICT(oficina,sid) DO UPDATE SET hasta=excluded.hasta, ts=excluded.ts',
+      [oficina, sid, hasta, this.ahora()])
+  }
+
+  /** Cuántos mensajes tenía la charla en su última pasada final (0: ninguna). */
+  finalHasta(oficina: string, sid: string): number {
+    return num(this.db.query('SELECT final FROM charla_aprendizajes_leidas WHERE oficina=? AND sid=?', [oficina, sid])[0]?.final)
+  }
+
+  marcarFinal(oficina: string, sid: string, hasta: number) {
+    this.db.run('UPDATE charla_aprendizajes_leidas SET final=? WHERE oficina=? AND sid=?', [hasta, oficina, sid])
   }
 
   /** Hasta qué fila de WhatsApp (de lo traído con «Traer anteriores») se leyó un chat. */
@@ -180,23 +210,32 @@ export class DatosAprendizajes {
 export const Aprendizajes = {
   marca: 'Sos quien cuida la memoria de la oficina',
 
-  prompt(p: { oficina: Oficina; agente: AgenteDef; contexto: Mensaje[]; nuevos: Mensaje[]; temas: string[]; ya: string[]; proyectos?: ProyectoCorto[] }): string {
+  /** `final`: la pasada final (`nuevos` es la charla entera, sin contexto aparte). `esperando`: lo propuesto de esta charla que
+   *  sigue sin aprobar, numerado desde 1, para que el modelo lo corrija con `reemplaza` si la charla lo cambió. */
+  prompt(p: { oficina: Oficina; agente: AgenteDef; contexto: Mensaje[]; nuevos: Mensaje[]; temas: string[]; ya: string[]; esperando?: string[]; final?: boolean; proyectos?: ProyectoCorto[] }): string {
     const of = p.oficina, a = p.agente
     const persona = of.duenio === '' ? 'Persona' : of.duenio
     const linea = (m: Mensaje) => `${m.r === 'u' ? persona : a.nombre}: ${m.t}`
     let charla = p.nuevos.filter((m) => !m.e).map(linea).join('\n\n')
     if (largo(charla) > LimitesAprendizajes.maxTranscripcion) charla = '[…]\n' + Array.from(charla).slice(-LimitesAprendizajes.maxTranscripcion).join('')
     const antes = p.contexto.filter((m) => !m.e).map((m) => prefijo(linea(m), 600)).join('\n\n')
+    const esperando = p.esperando ?? []
+    const cuerpo = p.final
+      ? `Es la pasada final: la charla ya se fue revisando de a partes mientras ocurría, y lo que salió está más abajo. Ahora la tenés entera: buscá SOLO lo que se escapó por leerla en partes: lo que se entiende juntando cosas dichas en momentos distintos, una regla que se repite a lo largo de la charla, una decisión que cambió en el camino (vale la última). Si no se escapó nada, lista vacía.
+
+Charla:
+${charla}`
+      : `${antes === '' ? '' : `Antes (ya revisado, solo para entender):\n${antes}\n\n`}Charla nueva:
+${charla}`
     return `${Aprendizajes.marca} «${of.nombre}». ${persona} charló con ${a.nombre} (${a.rol}). Leé la charla y proponé lo que la oficina tendría que recordar.
 
-${antes === '' ? '' : `Antes (ya revisado, solo para entender):\n${antes}\n\n`}Charla nueva:
-${charla}
+${cuerpo}
 
 Temas que la memoria ya tiene (si un hecho va en uno, usá ese título exacto):
 ${p.temas.length === 0 ? '(todavía ninguno)' : p.temas.map((t) => `- ${t}`).join('\n')}
-${seccionProyectos(p.proyectos ?? [])}${p.ya.length === 0 ? '' : `\nYa propuesto de esta charla (no lo repitas):\n${p.ya.map((t) => `- ${t}`).join('\n')}\n`}
+${seccionProyectos(p.proyectos ?? [])}${p.ya.length === 0 ? '' : `\nYa propuesto de esta charla (no lo repitas):\n${p.ya.map((t) => `- ${t}`).join('\n')}\n`}${esperando.length === 0 ? '' : `\nPropuesto de esta charla y todavía sin aprobar (no lo repitas; si la charla lo cambió o lo completó después, devolvé el hecho corregido con "reemplaza": su número):\n${esperando.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`}
 Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques de código) con esta forma:
-{"aprendizajes": [{"tema": "a qué tema va, en pocas palabras", "hecho": "lo que hay que recordar"${p.proyectos?.length ? ', "proyecto": "identificador o vacío"' : ''}, "proyecto_nuevo": "título o vacío"}]}
+{"aprendizajes": [{"tema": "a qué tema va, en pocas palabras", "hecho": "lo que hay que recordar"${p.proyectos?.length ? ', "proyecto": "identificador o vacío"' : ''}, "proyecto_nuevo": "título o vacío"${esperando.length ? ', "reemplaza": "número de lo sin aprobar que corrige, u omitido"' : ''}}]}
 Reglas:
 - Solo hechos que sigan valiendo después de esta charla y le sirvan a cualquiera de la oficina: preferencias o datos de personas, clientes y proveedores; precios y condiciones vigentes; fechas por venir; decisiones tomadas; cómo se hace algo acá.
 - La prueba: ¿dentro de un mes alguien de la oficina lo consultaría para decidir o hacer algo? Si no, no va.
@@ -230,13 +269,13 @@ Reglas:
   },
 
   /** Respuesta del modelo → hechos válidos. undefined si no se puede leer. */
-  parsear(t: string): { tema: string; hecho: string; proyecto?: string; proyectoNuevo?: string }[] | undefined {
+  parsear(t: string): HechoLeido[] | undefined {
     const a = t.indexOf('{'), b = t.lastIndexOf('}')
     if (a < 0 || b <= a) return undefined
     let o: unknown
     try { o = JSON.parse(t.slice(a, b + 1)) } catch { return undefined }
     if (!esObjeto(o) || !Array.isArray(o.aprendizajes)) return undefined
-    const out: { tema: string; hecho: string; proyecto?: string; proyectoNuevo?: string }[] = []
+    const out: HechoLeido[] = []
     const vistos = new Set<string>()
     for (const x of o.aprendizajes) {
       if (!esObjeto(x) || typeof x.hecho !== 'string') continue
@@ -244,12 +283,22 @@ Reglas:
       if (hecho === '' || largo(hecho) > LimitesAprendizajes.maxHecho || vistos.has(hecho.toLowerCase())) continue
       vistos.add(hecho.toLowerCase())
       out.push({ hecho, tema: prefijo(unaLinea(typeof x.tema === 'string' ? x.tema : ''), LimitesAprendizajes.maxTema), ...(typeof x.proyecto === 'string' ? { proyecto: x.proyecto.trim() } : {}),
-        ...(typeof x.proyecto_nuevo === 'string' && unaLinea(x.proyecto_nuevo) !== '' ? { proyectoNuevo: prefijo(seguro(x.proyecto_nuevo, LimitesAprendizajes.maxTema), LimitesAprendizajes.maxTema) } : {}) })
+        ...(typeof x.proyecto_nuevo === 'string' && unaLinea(x.proyecto_nuevo) !== '' ? { proyectoNuevo: prefijo(seguro(x.proyecto_nuevo, LimitesAprendizajes.maxTema), LimitesAprendizajes.maxTema) } : {}),
+        ...(reemplazo(x.reemplaza) !== undefined ? { reemplaza: reemplazo(x.reemplaza) } : {}) })
       if (out.length >= LimitesAprendizajes.maxPorLectura) break
     }
     return out
   },
 }
+
+/** El número de «reemplaza» (entero desde 1, como número o texto), o undefined. */
+function reemplazo(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  return Number.isInteger(n) && n > 0 ? n : undefined
+}
+
+/** Un hecho que devolvió el modelo. `reemplaza`: el número (desde 1) de lo propuesto sin aprobar que corrige. */
+export type HechoLeido = { tema: string; hecho: string; proyecto?: string; proyectoNuevo?: string; reemplaza?: number }
 
 export class AprendizajesCharla {
   readonly datos: DatosAprendizajes
@@ -257,13 +306,15 @@ export class AprendizajesCharla {
   readonly cadaTiempo: number
   /** Mensajes sin leer (de los dos lados) para leerla sin esperar (HQ_APRENDIZAJES_MENSAJES, 5). */
   readonly cadaMensajes: number
+  /** Segundos de charla quieta para la pasada final (HQ_APRENDIZAJES_FINAL, 20 min; 0 la apaga). */
+  readonly pausaFinal: number
   /** Cada cuánto se mira (HQ_APRENDIZAJES_INTERVALO, 1 min). */
   readonly intervalo: number
   /** Hasta cuántos días atrás se miran charlas (no se leen las viejas al prender esto). */
   readonly dias = 2
   readonly activo: boolean
   /** Quién lee la charla (se puede cambiar en los tests). */
-  leer: (prompt: string, cwd: string, caja: CajaCosto) => Promise<string>
+  leer: (prompt: string, cwd: string, caja: CajaCosto, final?: boolean) => Promise<string>
   private lecturas: number[] = []
   private lecturasWA: number[] = []
   /** Cómo va la lectura para la memoria de lo traído de cada chat de WhatsApp (se muestra un rato en su fila). */
@@ -278,10 +329,11 @@ export class AprendizajesCharla {
     const n = (v: string | undefined, def: number) => { const x = Number(v); return v !== undefined && v !== '' && Number.isFinite(x) && x >= 0 ? x : def }
     this.cadaTiempo = n(s.env.HQ_APRENDIZAJES_TIEMPO, 5 * 60)
     this.cadaMensajes = Math.max(LimitesAprendizajes.minNuevos, n(s.env.HQ_APRENDIZAJES_MENSAJES, 5))
+    this.pausaFinal = n(s.env.HQ_APRENDIZAJES_FINAL, 20 * 60)
     this.intervalo = n(s.env.HQ_APRENDIZAJES_INTERVALO, 60)
     this.activo = (s.env.HQ_APRENDIZAJES ?? '').trim().toLowerCase() !== 'off'
-    // el modelo rápido: lee seguido mientras se charla
-    this.leer = (prompt, cwd, caja) => s.motor.sinAgente(prompt, { timeout: 120, cwd, modelo: 'rapido', obs: caja.observador() })
+    // el modelo rápido lee seguido mientras se charla; la pasada final (una por charla) va con el de internos
+    this.leer = (prompt, cwd, caja, final) => s.motor.sinAgente(prompt, { timeout: 120, cwd, ...(final ? {} : { modelo: 'rapido' }), obs: caja.observador() })
   }
 
   iniciar() {
@@ -447,11 +499,28 @@ export class AprendizajesCharla {
     })
   }
 
-  /** Si la charla tiene lo nuevo como para leerse pronto (la interfaz mira seguido, así la tarjeta aparece sola). */
+  /** Si a la charla le falta la pasada final (sin mirar cuánto lleva quieta): ya se leyó todo, hubo mensajes nuevos desde la
+   *  última, y es más larga que lo que ve una lectura rápida con su contexto. */
+  faltaFinal(carpeta: string, sid: string, n: number): boolean {
+    if (this.pausaFinal <= 0 || n <= LimitesAprendizajes.contexto + this.cadaMensajes) return false
+    const leidos = this.datos.leidos(carpeta, sid)
+    return n - leidos < LimitesAprendizajes.minNuevos && n - this.datos.finalHasta(carpeta, sid) >= LimitesAprendizajes.minNuevos
+  }
+
+  /** Las charlas que tocan su pasada final: quietas `pausaFinal`, con el agente que ya respondió. */
+  candidatasFinal(carpeta: string, oficina: Oficina): ResumenSesion[] {
+    const ahora = this.datos.ahora()
+    return this.s.store.sesiones(carpeta, undefined, 100).filter((x) =>
+      x.ts > 0 && ahora - x.ts >= this.pausaFinal && ahora - x.ts <= this.dias * 86400 && x.rol === 'a'
+      && oficina.agentes.some((a) => a.id === x.agente) && this.faltaFinal(carpeta, x.sid, x.n))
+  }
+
+  /** Si la charla tiene lo nuevo como para leerse pronto, o le falta la pasada final (la interfaz mira seguido, así la tarjeta
+   *  aparece sola). */
   porLeer(carpeta: string, sid: string): boolean {
     if (!this.activo || this.intervalo <= 0 || this.s.oficinas.activa()?.carpeta !== carpeta) return false
     const n = this.s.store.cuentaMensajes(sid)
-    if (n - this.datos.leidos(carpeta, sid) < LimitesAprendizajes.minNuevos) return false
+    if (n - this.datos.leidos(carpeta, sid) < LimitesAprendizajes.minNuevos && !this.faltaFinal(carpeta, sid, n)) return false
     const ts = this.s.store.tsMensaje(sid, n - 1)
     return ts !== undefined && this.datos.ahora() - ts <= this.dias * 86400
   }
@@ -470,35 +539,42 @@ export class AprendizajesCharla {
     let oficina: Oficina
     try { oficina = OficinaStore.leer(act.carpeta) } catch { return 0 }
     const x = this.candidatas(act.carpeta, oficina)[0]
-    if (!x) return 0
+    // sin lecturas rápidas que hacer, la pasada final de alguna charla que quedó quieta
+    const f = x ? undefined : this.candidatasFinal(act.carpeta, oficina)[0]
+    if (!x && !f) return 0
     this.corriendo = true
-    try { return await this.leerCharla(act.carpeta, oficina, x.sid) } finally { this.corriendo = false }
+    try { return await this.leerCharla(act.carpeta, oficina, (x ?? f)!.sid, !x) } finally { this.corriendo = false }
   }
 
-  /** Lee lo nuevo de una charla y guarda lo que proponga. */
-  async leerCharla(carpeta: string, oficina: Oficina, sid: string): Promise<number> {
+  /** Lee lo nuevo de una charla (o, con `final`, la charla entera) y guarda lo que proponga. */
+  async leerCharla(carpeta: string, oficina: Oficina, sid: string, final = false): Promise<number> {
     const agente = oficina.agentes.find((a) => a.id === this.s.store.agenteDe(sid))
     if (!agente) return 0
     const total = this.s.store.cuentaMensajes(sid)
     const msgs = this.s.store.mensajes(sid, 500)
     const offset = total - msgs.length
-    const desde = Math.max(0, this.datos.leidos(carpeta, sid) - offset)
+    const desde = final ? 0 : Math.max(0, this.datos.leidos(carpeta, sid) - offset)
     const nuevos = msgs.slice(desde)
-    if (!nuevos.some((m) => m.r === 'u' && !m.e)) { this.datos.marcarLeidos(carpeta, sid, total); return 0 }
+    const listo = () => { this.datos.marcarLeidos(carpeta, sid, total); if (final) this.datos.marcarFinal(carpeta, sid, total) }
+    if (!nuevos.some((m) => m.r === 'u' && !m.e)) { listo(); return 0 }
     const temas = listarTemas(carpeta).slice(0, 80).map((t) => t.titulo)
-    const ya = this.datos.deCharla(carpeta, sid).map((a) => a.hecho).slice(-20)
+    const deCharla = this.datos.deCharla(carpeta, sid)
+    // lo que espera aprobación va numerado (se puede corregir); lo resuelto, solo para no repetirlo
+    const esperan = deCharla.filter((a) => a.estado === 'pendiente').slice(-20)
+    const ya = deCharla.filter((a) => a.estado !== 'pendiente').map((a) => a.hecho).slice(-20)
     const ps = this.proyectosCortos(carpeta)
     // lo que el agente ya anotó en el proyecto de esta charla no se vuelve a proponer
     try {
       for (const p of proyectosDe(this.s)?.deVinculo(carpeta, 'charla', `${sid}:${agente.id}`) ?? []) ya.push(...p.bitacora.slice(-6).map((e) => e.texto))
     } catch {}
-    const prompt = Aprendizajes.prompt({ oficina, agente, contexto: msgs.slice(Math.max(0, desde - LimitesAprendizajes.contexto), desde), nuevos, temas, ya, proyectos: ps })
+    const prompt = Aprendizajes.prompt({ oficina, agente, contexto: final ? [] : msgs.slice(Math.max(0, desde - LimitesAprendizajes.contexto), desde), nuevos, temas, ya,
+      esperando: esperan.map((a) => a.hecho), final, proyectos: ps })
     const todos = this.proyectosCortos(carpeta, Infinity)
     this.lecturas.push(this.datos.ahora())
     const caja = new CajaCosto()
     let t: string
     try {
-      t = await this.leer(prompt, carpeta, caja)
+      t = await this.leer(prompt, carpeta, caja, final)
     } catch (e) {
       // sin marcar como leída: se vuelve a intentar en otra vuelta (el tope por hora evita insistir de más)
       this.s.log.warn(`aprendizajes: no pude leer la charla ${sid.slice(0, 8)}: ${e instanceof ClaudeError ? e.mensaje : e}`)
@@ -509,15 +585,29 @@ export class AprendizajesCharla {
     const hechos = Aprendizajes.parsear(t) ?? []
     const turno = total - 1   // debajo de la última respuesta
     const charla = this.propuestaDeCharla(carpeta, sid)
+    const vistos = new Set(deCharla.map((a) => a.hecho.toLowerCase()))
+    const corregidos = new Set<number>()
+    let n = 0
     for (const h of hechos) {
       const d = this.destinoModelo(carpeta, h, todos)
       // el agente ya propuso armar un proyecto con esta charla y espera: el mismo título (no dos proyectos); la persona ya dijo que no: no se insiste
       if (d.proyectoNuevo !== '') d.proyectoNuevo = charla.no ? '' : charla.titulo ?? d.proyectoNuevo
+      // corrige una que sigue esperando: se reescribe esa (una vez por lectura), no se suma otra que la contradiga
+      const vieja = h.reemplaza !== undefined ? esperan[h.reemplaza - 1] : undefined
+      if (vieja && !corregidos.has(vieja.id) && this.datos.pendiente(carpeta, vieja.id)) {
+        corregidos.add(vieja.id)
+        if (vieja.hecho.toLowerCase() !== h.hecho.toLowerCase()) { this.datos.reemplazar(vieja.id, { turno, tema: h.tema, hecho: h.hecho, ...d }); n++ }
+        vistos.add(h.hecho.toLowerCase())
+        continue
+      }
+      if (vistos.has(h.hecho.toLowerCase())) continue
+      vistos.add(h.hecho.toLowerCase())
       this.datos.agregar({ oficina: carpeta, sid, agente: agente.id, turno, tema: h.tema, hecho: h.hecho, ...d })
+      n++
     }
-    this.datos.marcarLeidos(carpeta, sid, total)
-    this.s.log.info(`aprendizajes: charla ${sid.slice(0, 8)} con ${agente.id}: ${hechos.length} propuestos`)
-    return hechos.length
+    listo()
+    this.s.log.info(`aprendizajes: charla ${sid.slice(0, 8)} con ${agente.id}${final ? ' (pasada final)' : ''}: ${n} propuestos o corregidos`)
+    return n
   }
 
   /** Lo que la secretaría propone desde una fuente (herramienta `memoria_para_oficina`). Devuelve un error para el modelo, o

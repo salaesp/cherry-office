@@ -74,7 +74,80 @@ describe('lectura automática', () => {
     expect(pedidos).toHaveLength(2)
     expect(pedidos[1]).toMatch(/Charla nueva:\n[\s\S]*Envases del Sur/)
     expect(pedidos[1]!.split('Charla nueva:')[1]).not.toContain('¿Cómo le escribo a Luis?')
-    expect(pedidos[1]).toContain('Ya propuesto de esta charla')
+    // lo de antes que sigue sin aprobar va numerado, para poder corregirlo
+    expect(pedidos[1]).toContain('todavía sin aprobar')
+    expect(pedidos[1]).toContain('1. Luis prefiere WhatsApp a la mañana.')
+  })
+
+  test('el contexto son los 15 mensajes de antes', async () => {
+    const { b, ap, charla, pedidos } = await preparar()
+    const textos = Array.from({ length: 20 }, (_, i) => `mensaje ${i + 1}.`)
+    const sid = charla(textos)
+    b.servicios.store.marcarActiva(sid)
+    ap.datos.marcarLeidos((await b.servicios.oficinas.activa())!.carpeta, sid, 18)
+    expect(await ap.revisar()).toBe(2)
+    const antes = pedidos[0]!.split('Charla nueva:')[0]!
+    expect(antes).toContain('mensaje 4.')
+    expect(antes).toContain('mensaje 18.')
+    expect(antes).not.toContain('mensaje 3.')
+    expect(pedidos[0]!.split('Charla nueva:')[1]).toContain('mensaje 19.')
+  })
+
+  test('corregir: lo que sigue sin aprobar se reescribe en vez de sumar otra; lo aprobado no se toca', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    const sid = charla(['Lo hacemos el martes', 'Dale, el martes.', 'Y el taller cierra el 24', 'Anotado.'])
+    responder('{"aprendizajes": [{"tema": "", "hecho": "La entrega es el martes."}, {"tema": "", "hecho": "El taller cierra el 24."}]}')
+    await ap.revisar()
+    const [martes, taller] = ap.datos.deCharla(carpeta, sid)
+    await llamar(b, 'POST', `/api/aprendizajes/${taller!.id}/descartar`, {})
+    for (const [r, t] of [['u', 'Mejor el jueves'], ['a', 'Cambiado al jueves.']] as const) b.servicios.store.agregar(sid, r, t)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "La entrega es el jueves.", "reemplaza": 1}, {"tema": "", "hecho": "El taller cierra el 24."}]}')
+    expect(await ap.revisar()).toBe(1)
+    const xs = ap.datos.deCharla(carpeta, sid)
+    expect(xs).toHaveLength(2)
+    expect(xs.find((x) => x.id === martes!.id)).toMatchObject({ hecho: 'La entrega es el jueves.', estado: 'pendiente', turno: 5 })
+    expect(xs.find((x) => x.id === taller!.id)).toMatchObject({ hecho: 'El taller cierra el 24.', estado: 'descartada' })
+  })
+
+  test('pasada final: con la charla quieta, la lee entera una vez con el modelo de internos', async () => {
+    const { b, carpeta, charla } = await preparar()
+    let adelante = 0
+    const ap = new AprendizajesCharla(b.servicios, () => Date.now() / 1000 + adelante)
+    const pedidos: { p: string; final?: boolean }[] = []
+    let respuesta = '{"aprendizajes": []}'
+    ap.leer = async (p, _c, _caja, final) => { pedidos.push({ p, final }); return respuesta }
+    // corta: una lectura rápida ya la vio entera con su contexto, no hace falta
+    const corta = charla(cuatro)
+    adelante = 5 * 60 + 1
+    await ap.revisar()
+    adelante = 21 * 60
+    expect(ap.candidatasFinal(carpeta, OficinaStore.leer(carpeta))).toEqual([])
+    // larga (más de 15 + 5 mensajes), toda leída de a partes
+    const textos = Array.from({ length: 24 }, (_, i) => i === 1 ? 'Luis es el de Envases del Sur.' : `mensaje ${i + 1}.`)
+    const sid = charla(textos)
+    adelante = 0
+    while (await ap.revisar() >= 0 && ap.candidatas(carpeta, OficinaStore.leer(carpeta)).length > 0) {}
+    expect(ap.datos.leidos(carpeta, sid)).toBe(24)
+    const rapidas = pedidos.length
+    expect(pedidos.every((x) => !x.final)).toBe(true)
+    // todavía no pasaron los 20 minutos
+    adelante = 10 * 60
+    expect(ap.candidatasFinal(carpeta, OficinaStore.leer(carpeta))).toEqual([])
+    expect(ap.porLeer(carpeta, sid)).toBe(true)
+    adelante = 21 * 60
+    expect(ap.candidatasFinal(carpeta, OficinaStore.leer(carpeta)).map((x) => x.sid)).toEqual([sid])
+    respuesta = '{"aprendizajes": [{"tema": "Luis", "hecho": "Luis prefiere que le escriban a la mañana."}]}'
+    expect(await ap.revisar()).toBe(1)
+    const f = pedidos[rapidas]!
+    expect(f.final).toBe(true)
+    expect(f.p).toContain('pasada final')
+    expect(f.p).toContain('Luis es el de Envases del Sur.')
+    expect(f.p).toContain('mensaje 24.')
+    // una sola vez, hasta que haya mensajes nuevos
+    expect(await ap.revisar()).toBe(0)
+    expect(pedidos).toHaveLength(rapidas + 1)
+    expect(ap.porLeer(carpeta, sid)).toBe(false)
+    expect(ap.porLeer(carpeta, corta)).toBe(false)
   })
 
   test('mientras se charla: 5 mensajes o 5 minutos, lo que pase primero', async () => {
