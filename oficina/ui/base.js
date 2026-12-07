@@ -1248,11 +1248,25 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
 
   /* ---------------- menús emergentes ---------------- */
   var emergente = null, veloEmergente = null, fueraEmergente = null;
-  function cerrarEmergente() {
+  /* En el celular, la hoja de acciones deja una entrada en el historial: Atrás la cierra a ella y nada más (sin esto,
+     Atrás navegaba la pantalla de atrás y el menú se quedaba abierto). Cerrada de otro modo, se saca la entrada si nadie
+     navegó justo después (al elegir algo se suele abrir otra cosa). */
+  var entradaEmergente = null, nEmergentes = 0;
+  function quitarEmergente() {
     if (emergente) { emergente.remove(); emergente = null; }
     if (veloEmergente) { veloEmergente.remove(); veloEmergente = null; }
     if (fueraEmergente) { document.removeEventListener('mousedown', fueraEmergente, true); fueraEmergente = null; }
   }
+  function cerrarEmergente() {
+    quitarEmergente();
+    var e = entradaEmergente; entradaEmergente = null;
+    if (e) setTimeout(function () { var st = history.state; if (st && st.emergente === e) history.back(); }, 0);
+  }
+  window.addEventListener('popstate', function (ev) {
+    if (!entradaEmergente || (ev.state && ev.state.emergente === entradaEmergente)) return;
+    entradaEmergente = null; quitarEmergente();
+    ev.stopImmediatePropagation();   // el Atrás era para cerrar el menú: no navega nada más
+  }, true);
   /* Un clic afuera lo cierra. El escucha sigue puesto mientras esté abierto: los clics de adentro (deslizadores, botones) no lo apagan */
   function escucharFuera() {
     var mio = emergente;
@@ -1266,10 +1280,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
      En la compu, un menú pegado a lo que se tocó. */
   function comoHojaDeAcciones() { return App.angosto(); }
   App.emergente = function (ancla, contenido, clase) {
-    cerrarEmergente();
+    var tenia = entradaEmergente;   // un menú que reemplaza a otro reutiliza su entrada del historial
+    quitarEmergente();
+    if (!tenia) cerrarEmergente(); else entradaEmergente = tenia;
     var r = ancla.getBoundingClientRect();
     emergente = h('div.emergente' + (clase ? '.' + clase : ''), contenido);
     if (comoHojaDeAcciones()) {
+      if (!entradaEmergente) {
+        var marca = 'e' + (++nEmergentes);
+        try { history.pushState({ emergente: marca }, '', location.href); entradaEmergente = marca; } catch (e) { /* sin historial */ }
+      }
       emergente.classList.add('acciones-hoja');
       veloEmergente = h('div.velo-acciones', { onclick: cerrarEmergente });
       document.body.appendChild(veloEmergente);
