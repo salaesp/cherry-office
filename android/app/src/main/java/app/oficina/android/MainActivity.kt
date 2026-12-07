@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // un aviso o atajo con la app ya abierta: Android llama a onRestart justo después, y con «abierta» todavía en true
+        // cerraba esta pantalla (y cancelaba la apertura en curso) antes de llegar a la oficina
+        abierta = false
         atender(intent)
     }
 
