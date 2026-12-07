@@ -78,6 +78,13 @@
             </intent-filter>
         </activity>
 
+        <!-- El toque en un aviso: con la oficina abierta, que vaya a esa pantalla sin abrir otra (IrAviso.kt) -->
+        <activity
+            android:name=".IrAviso"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Los avisos de la oficina como avisos de esta app, sin Chrome (AvisosNativos.kt) -->
         <service
             android:name=".AvisosNativos"

@@ -683,8 +683,10 @@ export class HerramientasDelegar implements MCPHerramientas {
     if (corrida) {
       if (!tokens || !tokens.tomar(this.token, 'preguntar', L.maxPreguntas)) return MCPResultados.error('Ya le dejaste una pregunta en esta corrida.')
       const t = this.d.preguntar(act, de, this.identidad.sid, { texto: prefijo(texto, L.maxPreguntaTarea), opciones, tarea: corrida })
-      return MCPResultados.ok(JSON.stringify({ ok: true, pregunta: t.id,
-        aviso: 'Le llega a la Bandeja y te contesta en esta conversación. Terminá acá: no hagas lo que depende de la respuesta ni la supongas; en tu respuesta final decí en una línea qué le preguntaste. No hace falta entregar nada más.' }))
+      const aviso = Programador.esReporteSecretaria(corrida)
+        ? 'Le llega junto al reporte y te contesta en esta conversación. Seguí y terminá el reporte completo; no repitas la pregunta en el texto ni supongas la respuesta. Cuando conteste, actualizá el tema con memoria_tema.'
+        : 'Le llega a la Bandeja y te contesta en esta conversación. Terminá acá: no hagas lo que depende de la respuesta ni la supongas; en tu respuesta final decí en una línea qué le preguntaste. No hace falta entregar nada más.'
+      return MCPResultados.ok(JSON.stringify({ ok: true, pregunta: t.id, aviso }))
     }
     if (!tokens || !tokens.tomar(this.token, 'preguntar', L.maxPreguntas)) return MCPResultados.error('Ya preguntaste en este mensaje: juntá las dudas en una sola pregunta.')
     const t = this.d.preguntar(act, de, this.identidad.sid, { texto: prefijo(texto, 300), opciones })
@@ -706,13 +708,14 @@ export function herramientasDelegar(s: Servicios, token: string, identidad: Iden
 }
 
 /** La tarea cuya corrida es esta conversación, si puede preguntarle a la persona: las tareas de la oficina y los encargos
- *  (no los flujos, la secretaría ni lo interno, que tienen su propio camino). */
+ *  y el reporte de la secretaría (no los flujos, sus revisiones ni lo interno, que tienen su propio camino). */
 function tareaQuePregunta(s: Servicios, identidad: IdentidadMCP): string | undefined {
   if (identidad.sid === '') return undefined
   const ej = programadorDe(s)?.ejecuciones.porSid(identidad.sid)
   if (!ej || ej.oficina !== identidad.oficina || ej.agente !== identidad.agente || ej.estado !== 'corriendo') return undefined
   const propia = !ej.tarea.includes(':') && !ej.tarea.startsWith(Programador.prefijoDelegarProgramada)
-  return propia || ej.tarea.startsWith(Programador.prefijoEncargo) ? ej.tarea : undefined
+  // el reporte de la secretaría también: lo que necesita saber de la persona va como pregunta, no escondido en el texto
+  return propia || ej.tarea.startsWith(Programador.prefijoEncargo) || Programador.esReporteSecretaria(ej.tarea) ? ej.tarea : undefined
 }
 
 /** Los ganchos que usa `/api/chat` (rutas-chat.ts). */
