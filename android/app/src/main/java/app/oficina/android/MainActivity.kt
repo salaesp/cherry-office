@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun atender(i: Intent?) {
+        // prueba (temporal): si al tocar un aviso sale este cartel, el toque sí llegó a la app
+        if (i?.action == ABRIR) android.widget.Toast.makeText(this, "Abriendo la oficina… (${i.getStringExtra(RUTA)})", android.widget.Toast.LENGTH_LONG).show()
         val prefs = Prefs(this)
         if (prefs.base == null || i?.action == VINCULAR) { mostrarVincular(); return }
         // el atajo «Llamar a la secretaría»: la llamada nativa, sin abrir la oficina en Chrome

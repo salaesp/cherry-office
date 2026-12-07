@@ -39,6 +39,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- el toque en un aviso (AvisosNativos.abrirApp): declarado por si Android exige que el intent coincida con un filtro -->
+            <intent-filter>
+                <action android:name="app.oficina.android.ABRIR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/atajos" />
