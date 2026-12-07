@@ -75,8 +75,7 @@ class MainActivity : ComponentActivity() {
         // el atajo «Llamar a la secretaría»: la llamada nativa, sin abrir la oficina en Chrome
         if (i?.action == LLAMAR) { startActivity(Intent(this, LlamadaActivity::class.java)); finish(); return }
         Secretaria.actualizar(this)
-        // PRUEBA (temporal): avisos de Chrome (Web Push delegado a la app) en vez de los nativos; el servicio nativo se apaga
-        stopService(Intent(this, AvisosNativos::class.java))
+        AvisosNativos.asegurar(this)
         abrir(
             when (i?.action) {
                 ABRIR -> i.getStringExtra(RUTA)?.takeIf { it.startsWith("#/") } ?: "#/bandeja/hoy"
@@ -106,8 +105,8 @@ class MainActivity : ComponentActivity() {
         val avisos = if (NotificationManagerCompat.from(this).areNotificationsEnabled()) "si" else "no"
         val diag = Uri.encode("navegador=${l.providerPackage} " + Delegacion.diagnostico(this))
         // avisosId: con él la web prende los avisos de la app (AvisosNativos) en vez de los de Chrome
-        // PRUEBA (temporal): sin avisosId, la web usa Web Push de Chrome
-        val destino = "/?movil=1&avisosApp=$avisos&avisosDiag=$diag"
+        val id = Uri.encode(Prefs(this).dispositivo)
+        val destino = "/?movil=1&avisosApp=$avisos&avisosId=$id&avisosDiag=$diag"
         val token = Prefs(this).token
         if (token == null) {
             l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), null, null, null)
