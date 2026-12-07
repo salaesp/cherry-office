@@ -123,12 +123,24 @@ class MainActivity : ComponentActivity() {
                 // revocado o desvinculado desde la oficina: volver a la pantalla de vincular
                 if (e.status == 401) { Prefs(this@MainActivity).olvidar(); WidgetSecretaria.refrescar(this@MainActivity); mostrarVincular(); return@launch }
                 ""
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // sin red todavía (por ejemplo recién al tocar un aviso, con la VPN dormida): abrir igual, sin ticket
+                aviso("No pude pedir la entrada: ${e.javaClass.simpleName} ${e.message ?: ""}")
+                ""
             }
             val url = if (ticket.isNotBlank()) "$base/entrar/$ticket?siguiente=${Uri.encode(destino)}$ruta" else "$base$destino$ruta"
-            l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
-            abierta = true
+            try {
+                l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
+                abierta = true
+            } catch (e: Exception) {
+                aviso("No pude abrir Chrome: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            }
         }
     }
+
+    private fun aviso(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()
 
     /** Chrome estable, si está instalado y habilitado; si no, null (la librería elige). */
     private fun chrome(): String? = try {
