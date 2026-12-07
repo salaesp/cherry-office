@@ -818,12 +818,26 @@ App.Entregables = (function () {
        sin revisar         → [Abrir en el chat] · Pedir cambios · Listo / Listo, seguí (relleno)
        revisada            → Abrir en el chat · Pedir cambios
        haciendo cambios, reemplazada, acción corriendo → Abrir en el chat (· Pedir cambios si se puede) */
+  /* una entrega en texto (sin archivos) que te pregunta algo o te pide datos: con «?», con «qué / cómo / cuántas…» con
+     tilde (las preguntas sin signos: «qué número le ponés») o con «me falta», «contame», «avisame»… Los reportes de la
+     secretaría tienen su «Contestar» en cada ítem. */
+  var PREGUNTA = /\?|(^|[^a-záéíóúñü])(qué|cómo|cuánt[oa]s?|cuál(es)?|dónde|cuándo|quién(es)?)(?![a-záéíóúñü])|\bme falta|\b(contame|decime|avisame|pasame|confirmame|mandame)\b/i;
+  function pideRespuesta(e) {
+    if (e.origen === 'secretaria' || (e.archivos && e.archivos.length)) return false;
+    return PREGUNTA.test(e.texto || '');
+  }
   function pintarPie(e, extra, pie) {
     listoActual = null; extra.sobrantes = [];
     var ac = extra.accion, pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
     var paso = pasoAprobacion(e, extra);
     var abrirChat = e.sid && e.agente && App.Agente.abrirSesion ? function () { App.Agente.abrirSesion(e.agente, e.sid); } : null;
-    var pedir = e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente ? function () { pedirCambios(e); } : null;
+    var puedePedir = e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente;
+    /* si el agente te pregunta o te pide datos, el botón es «Contestar» (lo mismo por detrás: sigue la charla);
+       «Pedir cambios» queda en el «⋯» */
+    var contesta = puedePedir && pideRespuesta(e);
+    var pedir = puedePedir ? function () { pedirCambios(e, null, contesta); } : null;
+    if (contesta) extra.sobrantes.push({ texto: 'Pedir cambios', icono: 'lapiz', accion: function () { pedirCambios(e); } });
+    var textoPedir = contesta ? 'Contestar' : 'Pedir cambios';
     var boton = function (texto, fn, clase) { return h('button.btn' + (clase ? '.' + clase : ''), { type: 'button', onclick: fn }, texto); };
     var der = [];
     if (pendiente) {
@@ -845,13 +859,13 @@ App.Entregables = (function () {
       listoActual = function () { marcar(e, 'revisada', paso); };
       if (paso && extra.opciones) {
         /* da a elegir: aprobar es tocar una opción; aprobar sin elegir queda en el «⋯» */
-        if (pedir) der.push(boton('Pedir cambios', pedir, 'primario'));
+        if (pedir) der.push(boton(textoPedir, pedir, 'primario'));
         extra.sobrantes.push({ texto: 'Aprobar sin elegir opción', icono: 'ok', accion: listoActual });
       } else {
-        if (pedir) der.push(boton('Pedir cambios', pedir));
+        if (pedir) der.push(boton(textoPedir, pedir));
         der.push(boton(paso ? 'Listo, seguí' : 'Listo', listoActual, 'primario'));
       }
-    } else if (pedir) der.push(boton('Pedir cambios', pedir));
+    } else if (pedir) der.push(boton(textoPedir, pedir));
     // mientras trabaja (en cambios) no se marca: la versión nueva llega como otra entrega
     var izq = [];
     if (abrirChat) {
