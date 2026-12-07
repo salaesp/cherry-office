@@ -50,6 +50,13 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         // un aviso o atajo con la app ya abierta: Android llama a onRestart justo después, y con «abierta» todavía en true
         // cerraba esta pantalla (y cancelaba la apertura en curso) antes de llegar a la oficina
+        if (abierta) {
+            // la oficina ya está abierta (detrás): relanzar de cero. Abrirla otra vez desde acá no se ve (Chrome sigue en su
+            // pantalla); de cero, con la tarea limpia, es lo mismo que abrir la app cerrada, que sí anda
+            startActivity(Intent(intent).setClass(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            finish()
+            return
+        }
         abierta = false
         reabierta = SystemClock.elapsedRealtime()
         atender(intent)
