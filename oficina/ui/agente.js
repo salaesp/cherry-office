@@ -2166,10 +2166,16 @@
     if (enCurso[id]) { (colas[id] = colas[id] || []).push(m); repintar(id); }
     else enviarMensaje(id, m);
   }
-  /* manda `texto` a la charla abierta de `id` (o a una nueva) sin abrir el panel, como si lo hubieras escrito (p. ej.
-     «Contestar» de un «Para hacer» del reporte). Devuelve la sesión, para abrirla después; `alResponder(respuesta)` al terminar */
-  function mandar(id, texto, alResponder) {
+  /* manda `texto` sin abrir el panel, como si lo hubieras escrito (p. ej. «Contestar» en el reporte de la secretaría): en la
+     charla `sid` si viene (la del reporte), si no en la abierta de `id` (o en una nueva). Devuelve la sesión, para abrirla
+     después; `alResponder(respuesta)` al terminar */
+  function mandar(id, texto, alResponder, sidDado) {
     if (!App.agente(id)) return null;
+    if (sidDado) {
+      var md = { t: texto, nombres: [], archivos: [], eleccion: eleccionDe(sidDado), sesion: sidDado, alResponder: alResponder };
+      if (enCurso[id]) { (colas[id] = colas[id] || []).push(md); repintar(id); } else enviarMensaje(id, md);
+      return sidDado;
+    }
     if (!sesiones[id]) {
       sesiones[id] = App.uuid();
       guardarEleccion(sesiones[id], eleccionDe('nueva:' + id)); guardarEleccion('nueva:' + id, null);

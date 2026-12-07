@@ -435,19 +435,26 @@ App.Entregables = (function () {
       App.vaciar(textoCaja);
       if (e.origen === 'propuesta' && accion) return;
       var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
-          temas: memoriaSec.temas, verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
+          temas: memoriaSec.temas, preguntas: memoriaSec.preguntas, sid: e.sid, agente: e.agente,
+          verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
       var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
       App.add(textoCaja, conPregunta(e, doc, extra) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);
     };
-    /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá */
-    var memoriaSec = { temas: null };
+    /* un reporte de la secretaría: sus temas, para ver qué «Para hacer» sigue y contestarle desde acá, y lo que preguntó
+       en la corrida del reporte (las preguntas de su conversación) */
+    var memoriaSec = { temas: null, preguntas: [] };
     var leerMemoriaSec = function (accion, propuestas) {
-      return api().get('/api/secretaria/memoria').then(function (m) {
+      var preg = e.sid ? api().get('/api/charlas/tarjetas', { session: e.sid }).then(function (r) {
+        return (r.tarjetas || []).filter(function (t) { return t.tipo === 'pregunta'; });
+      }).catch(function () { return memoriaSec.preguntas; }) : Promise.resolve([]);
+      return Promise.all([api().get('/api/secretaria/memoria').catch(function () { return null; }), preg]).then(function (x) {
         if (!abiertoPanel() || abierta !== e.id) return;
-        memoriaSec.temas = m.temas || []; pintarTexto(accion, propuestas);
-      }).catch(function () { /* sin memoria: las filas quedan sin seguimiento */ });
+        if (x[0]) memoriaSec.temas = x[0].temas || [];   // sin memoria: las filas quedan sin seguimiento
+        memoriaSec.preguntas = x[1];
+        pintarTexto(accion, propuestas);
+      });
     };
     /* una importación: con los temas y fichas que dejó, para abrirlos desde acá */
     var importacion = { ver: verMemoria, abrirMemoria: App.SecretariaMemoria ? function () { App.SecretariaMemoria.verMemoria(); } : null };

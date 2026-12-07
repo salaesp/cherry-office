@@ -301,6 +301,53 @@ App.Propuestas = (function () {
     return 'Te contesto sobre este pendiente de tu reporte' + (t ? ' (tema: ' + t.slug + ')' : '') + ':\n> ' + plano(p.texto) + '\n\n' + texto +
       '\n\n(Actualizá el tema según lo que te digo: si ya está hecho, resuelto; si cambia la fecha o hay un dato nuevo, anotalo y sigue abierto.)';
   }
+  /* el campo de «Contestar» en `pie`: se abre solo para mandar; `mandar(texto)` y `cerrar()` (cancelar) */
+  function campoContestar(pie, nombre, nota, mandar, cerrar) {
+    var txt = h('textarea.campo', { rows: 1, placeholder: 'Contestale a ' + nombre + '…', maxlength: 4000 });
+    var enviar = h('button.btn.chico.primario.icono', { title: 'Mandar', disabled: true }, App.icono('enviar'));
+    var cancelar = h('button.btn.chico.fantasma', { onclick: cerrar }, 'Cancelar');
+    txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; enviar.disabled = !txt.value.trim(); });
+    txt.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !App.movil) { ev.preventDefault(); enviar.click(); } if (ev.key === 'Escape') cerrar(); });
+    enviar.onclick = function () { var v = txt.value.trim(); if (v) { enviar.disabled = true; mandar(v); } };
+    App.add(App.vaciar(pie), h('div.rep-contestar', txt, enviar), h('div.rep-contestar-pie', h('span', nota), cancelar));
+    txt.focus();
+  }
+
+  /* «<secretaría> te pregunta»: lo que dejó con la herramienta preguntar en la corrida del reporte (delegar.ts). Se
+     contesta acá, tocando una opción o escribiendo, y la respuesta va a la conversación del reporte, donde ella sigue.
+     Como «Contestar»: en la tarjeta no queda conversación, solo «Esperando» y después «Respondida». */
+  var respondidas = {};
+  function tarjetaPregunta(t, op) {
+    var a = App.agente && App.agente(t.agente), quien = a ? a.nombre : 'La secretaría';
+    var r = respondidas[t.id], abierta = t.estado === 'abierta' && !r;
+    var pie = h('div');
+    var mandar = function (texto) {
+      var x = respondidas[t.id] = { esperando: true };
+      x.sid = App.Agente.mandar(t.agente, texto, function () { x.esperando = false; if (op.alCambiar) op.alCambiar(); }, t.session);
+      if (op.alCambiar) op.alCambiar();
+    };
+    var ops = (t.opciones || []).map(function (o, i) {
+      return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) {
+        ev.currentTarget.disabled = true;
+        App.api.post('/api/charlas/tarjetas/' + t.id, { accion: 'responder', opcion: i }).then(function (res) {
+          t.elegida = i; mandar(res.mensaje || ('Elijo: ' + o.texto));
+        }).catch(App.fallo);
+      } }, h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
+    });
+    function botones() {
+      var ver = h('button.rep-link', { onclick: function () { App.Agente.abrirSesion(t.agente, t.session); } }, 'Ver en el chat');
+      App.add(App.vaciar(pie),
+        r ? h('div.rep-contestado', 'Le contestaste · ', ver) : !abierta ? h('div.rep-contestado', ver) : null,
+        abierta ? h('div.rep-prop-acc', h('button.btn.chico' + (ops.length ? '' : '.primario'), { onclick: function () {
+          campoContestar(pie, quien, 'Le llega a ' + quien + ' en la conversación del reporte', mandar, botones);
+        } }, ops.length ? 'Contestar con tus palabras' : 'Contestar')) : null);
+    }
+    botones();
+    var estado = r && r.esperando ? h('span.insignia.aviso', App.icono('reloj'), 'Esperando') : abierta ? 'te_espera' : t.estado === 'vencida' ? 'Sin respuesta' : 'Respondida';
+    return App.Tarjetas.caja({ clase: 'preg' + (abierta ? '' : '.apagada'), icono: 'bombilla', titulo: quien + ' te pregunta', estado: estado,
+      cuerpo: [h('div.tj-tit.renglones', t.texto), ops.length ? h('div.tj-opciones', ops) : null, pie] });
+  }
+
   function filaHacer(it, op) {
     var c = controlesHacer(it, op);
     var fila = h('div.rep-prop.hacer' + (c.cerrado ? '.cerrado' : '') + (c.estado ? (c.estado.classList.contains('insignia') ? '.con-insignia' : '.con-reloj') : ''));
@@ -311,16 +358,7 @@ App.Propuestas = (function () {
       App.add(App.vaciar(pie), c.contestado, acc);
     }
     if (c.contestar) c.contestar.onclick = function () {
-      var txt = h('textarea.campo', { rows: 1, placeholder: 'Contestale a ' + c.sec.nombre + '…', maxlength: 4000 });
-      var enviar = h('button.btn.chico.primario.icono', { title: 'Mandar', disabled: true }, App.icono('enviar'));
-      var cancelar = h('button.btn.chico.fantasma', { onclick: botones }, 'Cancelar');
-      var crecer = function () { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; enviar.disabled = !txt.value.trim(); };
-      txt.addEventListener('input', crecer);
-      txt.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !App.movil) { ev.preventDefault(); enviar.click(); } if (ev.key === 'Escape') botones(); });
-      enviar.onclick = function () { var v = txt.value.trim(); if (v) c.mandar(v); };
-      App.add(App.vaciar(pie), h('div.rep-contestar', txt, enviar),
-        h('div.rep-contestar-pie', h('span', 'Le llega a ' + c.sec.nombre + ' en su chat, con este pendiente citado'), cancelar));
-      txt.focus();
+      campoContestar(pie, c.sec.nombre, 'Le llega a ' + c.sec.nombre + ' con este pendiente citado', c.mandar, botones);
     };
     botones();
     App.add(fila, App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), pie), c.estado ? h('div.rep-prop-estado', c.estado) : null);
@@ -352,7 +390,7 @@ App.Propuestas = (function () {
         r.sid = App.Agente.mandar(sec.id, mensajeContestar(p, t, texto), function () {
           r.esperando = false;
           if (op.alCambiar) op.alCambiar();   // vuelve a leer los temas: el estado que le dejó
-        });
+        }, op.sid && op.agente === sec.id ? op.sid : null);   // en la conversación del reporte: ella tiene todo el contexto
         if (op.alCambiar) op.alCambiar(); else App.aviso('Le llegó a ' + sec.nombre + '.');
       };
     }
@@ -401,6 +439,7 @@ App.Propuestas = (function () {
     var caja = h('div.rep');
     r.urgente.forEach(function (u) { caja.appendChild(filaUrgente(u, op)); });
     if (r.resumen.length) caja.appendChild(h('div.rep-resumen', md(r.resumen.join(' '))));
+    (op.preguntas || []).forEach(function (t) { caja.appendChild(tarjetaPregunta(t, op)); });
 
     var porClave = {};
     r.secciones.forEach(function (s) { if (s.clave) porClave[s.clave] = s; });
