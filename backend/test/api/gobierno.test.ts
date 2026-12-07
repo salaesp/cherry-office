@@ -345,6 +345,32 @@ describe('Gobierno: instrucciones, conectores y acciones', () => {
     expect((await proponer(f, { resumen: 'Evento 7' })).esError).toBe(false)
   })
 
+  test('proponer_accion con «reemplaza»: la corrección descarta la propuesta vieja (un gasto que se divide en dos)', async () => {
+    const f = await fix()
+    await asignar(f, [conectoresCalendar()])
+    const r = await proponer(f, { resumen: 'Gasto unido' })
+    expect(r.esError, r.texto).toBe(false)
+    const vieja = Number(/#(\d+)/.exec(r.texto)![1])
+    const otra = await proponer(f, { resumen: 'Otra que no se toca' })
+    const otraId = Number(/#(\d+)/.exec(otra.texto)![1])
+    const det = { titulo: 'Reunión', fecha: '2026-11-16' }
+    const rs = await proponerVarias(f, [
+      { herramienta: crearCal, resumen: 'Gasto parte 1', detalle: det, reemplaza: [vieja] },
+      { herramienta: crearCal, resumen: 'Gasto parte 2', detalle: det, reemplaza: [vieja, 99999, 'x'] },
+    ])
+    expect(rs[0]!.esError, rs[0]!.texto).toBe(false)
+    expect(rs[0]!.texto.includes(`#${vieja}`)).toBe(true)
+    expect(rs[1]!.esError, rs[1]!.texto).toBe(false)
+    expect(rs[1]!.texto.includes('Descarté'), 'la segunda ya la encuentra descartada').toBe(false)
+    const una = async (id: number) => dict((await f.get('/api/acciones', { id: String(id) })).obj.accion)
+    const v = await una(vieja)
+    expect(str(v.estado)).toBe('descartada')
+    expect(str((await entregaDe(f, v.entrega as number)).estado)).toBe('revisada')
+    expect(str((await una(otraId)).estado)).toBe('pendiente')
+    const pend = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones).map((a) => str(a.resumen)).sort()
+    expect(pend).toEqual(['Gasto parte 1', 'Gasto parte 2', 'Otra que no se toca'])
+  })
+
   test('ejecutar: la herramienta va en --allowedTools, la acción queda hecha con su resultado y la entrega revisada', async () => {
     const f = await fix()
     await asignar(f, [conectoresCalendar()])
