@@ -636,7 +636,7 @@ App.Nav = (function () {
   }
   /* una charla en la lista (bocetos/barrido-charla.html, 1): la fila única, sin marca; abajo hace cuánto (y en «Ver
      todas», lo último que se dijeron); a la derecha el estado si lo tiene («Te espera», «Trabajando») */
-  function abrirCharla(id, s) { return function () { App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session); }; }
+  function abrirCharla(id, s) { return function () { App.Agente.elegirCharla('#/equipo/' + encodeURIComponent(id) + '/' + s.session); }; }
   function filaLista(id, s, activa, conResumen) {
     var a = App.agente(id), pt = partesTitulo(s);
     var ult = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(s.ultimo || '').texto : s.ultimo;
@@ -1049,7 +1049,7 @@ App.Nav = (function () {
           var tx = s.tarea ? s.tarea.nombre : titulo(s);
           items.push({ texto: tx, icono: ic, nota: act ? 'abierta' : App.hace(s.ts), accion: function () {
             if (act) return;
-            App.Agente.alElegirCharla(); ir('#/equipo/' + encodeURIComponent(id) + '/' + s.session);
+            App.Agente.elegirCharla('#/equipo/' + encodeURIComponent(id) + '/' + s.session);
           } });
         });
         if (App.Agente.precargar) App.Agente.precargar(id, vis.map(function (s) { return s.session; }));

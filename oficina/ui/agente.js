@@ -2551,7 +2551,34 @@
     },
     tareaConCambios: function () { return !!(sucioTarea && sucioTarea()); },
     descartarTarea: function () { sucioTarea = null; },
-    /* elegiste una charla en la columna de detalles: en la compu la columna vuelve a «Detalles»; en el celular se cierra
-       (estaba encima de la charla) y queda la charla a la vista */
-    alElegirCharla: function () { if (esCompu()) verLado('detalles'); else if (ladoMovil) cerrarLadoMovil(); } };
+    /* elegiste una charla (en la columna de detalles o en el menú del título) y `ruta` es la suya: en la compu la columna
+       vuelve a «Detalles» y se navega como siempre. En el celular la charla nueva toma el lugar de la que estaba abierta:
+       primero se sacan del historial los pasos de Detalles y sus listas, y después se reemplaza la entrada de la charla,
+       así un solo Atrás vuelve a la lista de personas (antes hacían falta tres) */
+    elegirCharla: function (ruta) {
+      if (esCompu()) { verLado('detalles'); App.Nav.ir(ruta); return; }
+      /* desde un menú (el del título): primero se va su entrada del historial (base.js la saca con un Atrás que nadie más
+         escucha), y recién ahí se sigue */
+      var t0 = Date.now();
+      (function mirar() {
+        var st = history.state;
+        if (st && st.emergente && Date.now() - t0 < 1500) { setTimeout(mirar, 30); return; }
+        sacarLadoYReemplazar(ruta);
+      })();
+    } };
+  /* celular (ver elegirCharla): saca del historial los pasos de Detalles y sus listas y pone la charla en lugar de la abierta */
+  function sacarLadoYReemplazar(ruta) {
+    var st = history.state, n = st && st.lado ? (st.n || 0) : 0;
+    if (ladoMovil) cerrarLadoMovil(true);
+    function reemplazar() {
+      if (location.hash !== ruta) history.replaceState(history.state && !history.state.lado ? history.state : null, '', ruta);
+      App.Nav.aplicar(true);
+    }
+    if (n <= 0) { reemplazar(); return; }
+    var hecho = false;
+    function seguir() { if (hecho) return; hecho = true; window.removeEventListener('popstate', seguir); reemplazar(); }
+    window.addEventListener('popstate', seguir);
+    setTimeout(seguir, 1500);   // por si el navegador no avisa
+    history.go(-n);
+  }
 })();
