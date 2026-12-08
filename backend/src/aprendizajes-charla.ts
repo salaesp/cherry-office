@@ -28,6 +28,7 @@
 //   lleva hasta qué fila se leyó (`wa_aprendizajes_leidos`), así nada se lee dos veces. La fila del chat en Ajustes ›
 //   WhatsApp muestra cómo va (`memoria`).
 import { ClaudeError } from './claude-runner.js'
+import { leerVeredicto, proyectosCharlaDe, seccionVeredicto } from './charla-proyectos.js'
 import { secretariaDe } from './secretaria.js'
 import { HerramientasWhatsApp, nombreVisible, whatsappDe, type ChatWA, type MensajeGuardado } from './whatsapp.js'
 import { conocimientoDe } from './conocimiento.js'
@@ -212,7 +213,8 @@ export const Aprendizajes = {
 
   /** `final`: la pasada final (`nuevos` es la charla entera, sin contexto aparte). `esperando`: lo propuesto de esta charla que
    *  sigue sin aprobar, numerado desde 1, para que el modelo lo corrija con `reemplaza` si la charla lo cambió. */
-  prompt(p: { oficina: Oficina; agente: AgenteDef; contexto: Mensaje[]; nuevos: Mensaje[]; temas: string[]; ya: string[]; esperando?: string[]; final?: boolean; proyectos?: ProyectoCorto[] }): string {
+  prompt(p: { oficina: Oficina; agente: AgenteDef; contexto: Mensaje[]; nuevos: Mensaje[]; temas: string[]; ya: string[]; esperando?: string[]; final?: boolean; proyectos?: ProyectoCorto[]; veredicto?: boolean }): string {
+    const conVeredicto = !!p.veredicto && (p.proyectos?.length ?? 0) > 0
     const of = p.oficina, a = p.agente
     const persona = of.duenio === '' ? 'Persona' : of.duenio
     const linea = (m: Mensaje) => `${m.r === 'u' ? persona : a.nombre}: ${m.t}`
@@ -233,9 +235,9 @@ ${cuerpo}
 
 Temas que la memoria ya tiene (si un hecho va en uno, usá ese título exacto):
 ${p.temas.length === 0 ? '(todavía ninguno)' : p.temas.map((t) => `- ${t}`).join('\n')}
-${seccionProyectos(p.proyectos ?? [])}${p.ya.length === 0 ? '' : `\nYa propuesto de esta charla (no lo repitas):\n${p.ya.map((t) => `- ${t}`).join('\n')}\n`}${esperando.length === 0 ? '' : `\nPropuesto de esta charla y todavía sin aprobar (no lo repitas; si la charla lo cambió o lo completó después, devolvé el hecho corregido con "reemplaza": su número):\n${esperando.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`}
+${seccionProyectos(p.proyectos ?? [])}${conVeredicto ? seccionVeredicto() : ''}${p.ya.length === 0 ? '' : `\nYa propuesto de esta charla (no lo repitas):\n${p.ya.map((t) => `- ${t}`).join('\n')}\n`}${esperando.length === 0 ? '' : `\nPropuesto de esta charla y todavía sin aprobar (no lo repitas; si la charla lo cambió o lo completó después, devolvé el hecho corregido con "reemplaza": su número):\n${esperando.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`}
 Devolvé SOLO un objeto JSON estricto (sin texto antes ni después, sin bloques de código) con esta forma:
-{"aprendizajes": [{"tema": "a qué tema va, en pocas palabras", "hecho": "lo que hay que recordar"${p.proyectos?.length ? ', "proyecto": "identificador o vacío"' : ''}, "proyecto_nuevo": "título o vacío"${esperando.length ? ', "reemplaza": "número de lo sin aprobar que corrige, u omitido"' : ''}}]}
+{"aprendizajes": [{"tema": "a qué tema va, en pocas palabras", "hecho": "lo que hay que recordar"${p.proyectos?.length ? ', "proyecto": "identificador o vacío"' : ''}, "proyecto_nuevo": "título o vacío"${esperando.length ? ', "reemplaza": "número de lo sin aprobar que corrige, u omitido"' : ''}}]${conVeredicto ? ', "charla": {"proyecto": "identificador o vacío", "seguro": false, "por_que": "una línea"}' : ''}}
 Reglas:
 - Solo hechos que sigan valiendo después de esta charla y le sirvan a cualquiera de la oficina: preferencias o datos de personas, clientes y proveedores; precios y condiciones vigentes; fechas por venir; decisiones tomadas; cómo se hace algo acá.
 - La prueba: ¿dentro de un mes alguien de la oficina lo consultaría para decidir o hacer algo? Si no, no va.
@@ -567,8 +569,12 @@ export class AprendizajesCharla {
     try {
       for (const p of proyectosDe(this.s)?.deVinculo(carpeta, 'charla', `${sid}:${agente.id}`) ?? []) ya.push(...p.bitacora.slice(-6).map((e) => e.texto))
     } catch {}
+    // el control de la conversación para proyectos (charla-proyectos.ts): la misma lectura dice si la charla es de uno
+    const pc = proyectosCharlaDe(this.s)
+    let veredicto = false
+    try { veredicto = !!pc && pc.mirar(carpeta, sid, agente.id) } catch {}
     const prompt = Aprendizajes.prompt({ oficina, agente, contexto: final ? [] : msgs.slice(Math.max(0, desde - LimitesAprendizajes.contexto), desde), nuevos, temas, ya,
-      esperando: esperan.map((a) => a.hecho), final, proyectos: ps })
+      esperando: esperan.map((a) => a.hecho), final, proyectos: ps, veredicto })
     const todos = this.proyectosCortos(carpeta, Infinity)
     this.lecturas.push(this.datos.ahora())
     const caja = new CajaCosto()
@@ -588,8 +594,10 @@ export class AprendizajesCharla {
     const vistos = new Set(deCharla.map((a) => a.hecho.toLowerCase()))
     const corregidos = new Set<number>()
     let n = 0
+    const destinos: string[] = []
     for (const h of hechos) {
       const d = this.destinoModelo(carpeta, h, todos)
+      if (d.proyecto) destinos.push(d.proyecto)
       // el agente ya propuso armar un proyecto con esta charla y espera: el mismo título (no dos proyectos); la persona ya dijo que no: no se insiste
       if (d.proyectoNuevo !== '') d.proyectoNuevo = charla.no ? '' : charla.titulo ?? d.proyectoNuevo
       // corrige una que sigue esperando: se reescribe esa (una vez por lectura), no se suma otra que la contradiga
@@ -606,6 +614,14 @@ export class AprendizajesCharla {
       n++
     }
     listo()
+    const v = veredicto ? leerVeredicto(t) : undefined
+    if (v && pc) {
+      try {
+        const slug = v.proyecto ? proyectosDe(this.s)?.buscar(carpeta, v.proyecto, false) ?? v.proyecto : ''
+        const acc = pc.veredicto(carpeta, oficina, agente, sid, v, { final, hechos: destinos.filter((x) => x === slug).length })
+        if (acc !== 'ninguno') this.s.log.info(`proyectos: charla ${sid.slice(0, 8)} → ${slug || '-'} (${acc})`)
+      } catch (e) { this.s.log.warn(`proyectos: veredicto de ${sid.slice(0, 8)}: ${e}`) }
+    }
     this.s.log.info(`aprendizajes: charla ${sid.slice(0, 8)} con ${agente.id}${final ? ' (pasada final)' : ''}: ${n} propuestos o corregidos`)
     return n
   }

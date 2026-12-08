@@ -454,3 +454,58 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect((mem.anotarMCP(tk, id, { tema: 'Tienda online', hecho: 'Otro dato.' }) as any).esError).toBeFalsy()
   })
 })
+
+describe('el control de la conversación para proyectos (charla-proyectos.ts)', () => {
+  const tienda = (b: any, carpeta: string) => proyectosDe(b.servicios)!.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online', objetivo: 'Vender por la web' })
+  const tarjetas = (b: any, carpeta: string, sid: string) => (b.servicios.huecos.delegaciones as any).store.deCharla(carpeta, sid).filter((t: any) => t.tipo === 'proyecto')
+  const otros = (st: any, sid: string) => ['Sigamos con la tienda', 'Dale.', 'Elegimos el envío', 'Correo.'].forEach((t, i) => st.agregar(sid, i % 2 === 0 ? 'u' : 'a', t))
+
+  test('sin proyectos no se pregunta; segura y con varios hechos del proyecto, sale la tarjeta y no vuelve a mirar esa charla', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    charla(cuatro)
+    await ap.revisar()
+    expect(pedidos[0]).not.toContain('"charla"')
+    tienda(b, carpeta)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Se eligió Tiendanube.", "proyecto": "tienda-online"}, {"tema": "", "hecho": "La landing sale el 20.", "proyecto": "tienda-online"}], "charla": {"proyecto": "tienda-online", "seguro": true, "por_que": "Se arma la tienda."}}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    expect(pedidos[1]).toContain('es DE uno de los proyectos')
+    expect(pedidos[1]).toContain('"charla": {"proyecto"')
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, sid)).toMatchObject({ proyecto: 'tienda-online', seguro: true, accion: 'propuesta' })
+    expect(tarjetas(b, carpeta, sid)).toEqual([expect.objectContaining({ estado: 'propuesta', datos: expect.objectContaining({ proyecto: 'tienda-online', sola: true, por_que: 'Se arma la tienda.' }) })])
+    otros(b.servicios.store, sid)
+    await ap.revisar()
+    expect(pedidos[2]).not.toContain('es DE uno de los proyectos')
+  })
+
+  test('segura pero sin firmeza es dudoso; dos lecturas seguidas que dicen lo mismo sacan la tarjeta', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    tienda(b, carpeta)
+    responder('{"aprendizajes": [], "charla": {"proyecto": "tienda-online", "seguro": true, "por_que": "Se arma la tienda."}}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, sid)!.accion).toBe('dudoso')
+    expect(tarjetas(b, carpeta, sid)).toHaveLength(0)
+    otros(b.servicios.store, sid)
+    await ap.revisar()
+    expect(pc.veredictos.ultimo(carpeta, sid)!.accion).toBe('propuesta')
+    expect(tarjetas(b, carpeta, sid)).toHaveLength(1)
+  })
+
+  test('no segura o un proyecto que no existe: nada', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    tienda(b, carpeta)
+    responder('{"aprendizajes": [], "charla": {"proyecto": "tienda-online", "seguro": false, "por_que": "Nombra la tienda al pasar."}}')
+    const a = charla(cuatro)
+    await ap.revisar()
+    responder('{"aprendizajes": [], "charla": {"proyecto": "otra-cosa", "seguro": true, "por_que": "x"}}')
+    const c = charla(cuatro)
+    await ap.revisar()
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, a)!.accion).toBe('dudoso')
+    expect(pc.veredictos.ultimo(carpeta, c)!.accion).toBe('ninguno')
+    expect(tarjetas(b, carpeta, a).length + tarjetas(b, carpeta, c).length).toBe(0)
+  })
+})
