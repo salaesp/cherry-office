@@ -3,6 +3,7 @@
 //   GET  /api/conectores · POST /api/conectores/actualizar    → {detectado, detectando, servidores}
 //   GET  /api/acciones?entrega= | ?id= | ?sid= | ?estado=     → {accion} | {acciones}
 //   POST /api/entregas/:id/ejecutar | /descartar-accion       → {ejecucion} | {accion}
+//   POST /api/acciones/:id/deshacer                           → 202 {ejecucion, accion}: deshace una acción hecha (409 si no lo está)
 // Es un router «extra»: atiende antes que el de entregas (que sigue siendo dueño del resto de /api/entregas/*).
 import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones } from './acciones.js'
 import { CatalogoConectores, Conectores } from './conectores.js'
@@ -41,7 +42,18 @@ export class GobiernoRouter implements SubRouter {
           if (partes.length === 2) return this.conectores(method)
           if (partes.length === 3 && partes[2] === 'actualizar') return this.actualizar(method)
           return null
-        case 'acciones': return partes.length === 2 ? this.acciones(method, query) : null
+        case 'acciones':
+          if (partes.length === 2) return this.acciones(method, query)
+          if (partes.length === 4 && partes[3] === 'deshacer') {
+            if (method !== 'POST') return no405
+            const id = entero(partes[2]!)
+            if (id === undefined || id <= 0) return [404, { error: 'No existe esa acción.' }]
+            const a = this.s.oficinas.requerirActiva()
+            const ej = await Acciones.deshacer(this.s, a, id)
+            const ac = accionesDe(this.s).una(a.carpeta, id)
+            return [202, { ejecucion: ejecucionJSON(ej), accion: ac ? accionJSON(ac) : null }]
+          }
+          return null
         case 'entregas': {
           if (partes.length !== 4 || (partes[3] !== 'ejecutar' && partes[3] !== 'descartar-accion')) return null
           const id = entero(partes[2]!)

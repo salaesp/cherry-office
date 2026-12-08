@@ -119,7 +119,7 @@ App.Tarjetas = (function () {
       ver ? [ver] : null);
   }
 
-  var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo' };
+  var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo', deshaciendo: 'trabajando', deshecha: 'Deshecha' };
   var ICONO_TIPO = { evento: 'calendario', mail: 'mail', planilla: 'planilla' };
   /* después de aprobar: se mira cada 2,5 s hasta que deja de ejecutarse (hasta 5 min) y se repinta con el resultado */
   var vigiladas = {};
@@ -131,13 +131,27 @@ App.Tarjetas = (function () {
       setTimeout(function () {
         App.api.get('/api/acciones', { id: String(ac.id) }).then(function (r) {
           var a = r.accion;
-          if (a && a.estado === 'ejecutando' && ++vueltas < 120) { mirar(); return; }
+          if (a && (a.estado === 'ejecutando' || a.estado === 'deshaciendo') && ++vueltas < 120) { mirar(); return; }
           delete vigiladas[ac.id];
           if (App.Actividad) App.Actividad.ya();
           if (alCambiar) alCambiar();
         }).catch(function () { if (++vueltas < 120) mirar(); else delete vigiladas[ac.id]; });
       }, 2500);
     })();
+  }
+  /* «Deshacer» de una acción hecha (la aprobaste vos o la dejó pasar el juez): lo revierte el mismo agente con sus
+     herramientas (POST /api/acciones/:id/deshacer); después se mira hasta que termina */
+  function deshacerAccion(ac, alCambiar) {
+    return App.confirmar('¿Deshacer «' + (ac.resumen || 'la acción') + '»?',
+      'El agente que la hizo la revierte: borra lo que creó o lo vuelve a como estaba. Si no se puede, te avisa.', 'Deshacer').then(function (si) {
+      if (!si) return;
+      return App.api.post('/api/acciones/' + ac.id + '/deshacer').then(function () {
+        App.guardado('Deshaciendo…');
+        vigilarAccion(ac, alCambiar);
+        if (App.Actividad) App.Actividad.ya();
+        if (alCambiar) alCambiar();
+      }).catch(App.fallo);
+    });
   }
   /* una propuesta de acción (mail, evento, planilla…): se aprueba, se corrige o se descarta ahí mismo, sin ir a la bandeja.
      `op.corregir(ac)`: en la charla, deja el campo listo para decir qué cambiar (agente.js) */
@@ -160,16 +174,19 @@ App.Tarjetas = (function () {
         }).catch(App.fallo);
       }));
     }
-    if (ac.estado === 'ejecutando') vigilarAccion(ac, op.alCambiar);
+    if (ac.estado === 'hecha') bs.push(boton('Deshacer', 'fantasma', function () { return deshacerAccion(ac, op.alCambiar); }));
+    if (ac.estado === 'ejecutando' || ac.estado === 'deshaciendo') vigilarAccion(ac, op.alCambiar);
     var estado = EST_ACCION[ac.estado] || ac.estado;
     var res = (ac.estado === 'hecha' || ac.estado === 'error') && ac.resultado ? String(ac.resultado).replace(/[*_`#>]/g, '').trim() : '';
     if (res.length > 280) res = res.slice(0, 279) + '…';
+    var noDeshecha = ac.estado === 'hecha' && ac.noDeshecha ? 'No se pudo deshacer: ' + ac.noDeshecha : '';
     /* el título es lo que propone («Reunión con el proveedor»); el evento, el mail o la planilla son el cuerpo, sin borde
        propio (P.tarjeta compacta) */
-    return caja('accion' + (ac.estado === 'descartada' ? '.apagada' : '') + (ac.estado === 'hecha' ? '.hecha' : ''), ICONO_TIPO[t] || 'flecha',
+    return caja('accion' + (ac.estado === 'descartada' || ac.estado === 'deshecha' ? '.apagada' : '') + (ac.estado === 'hecha' ? '.hecha' : ''), ICONO_TIPO[t] || 'flecha',
       (op.enBandeja ? nombre(ac.agente) + ' propone: ' : '') + (ac.resumen || 'Propuesta'), estado,
       [P ? P.tarjeta(ac, { compacto: true }) : null,
-        res ? h('div.tj-resultado' + (ac.estado === 'error' ? '.error' : ''), App.icono(ac.estado === 'error' ? 'alerta' : 'ok'), h('span', res)) : null], bs);
+        res ? h('div.tj-resultado' + (ac.estado === 'error' ? '.error' : ''), App.icono(ac.estado === 'error' ? 'alerta' : 'ok'), h('span', res)) : null,
+        noDeshecha ? h('div.tj-resultado.error', App.icono('alerta'), h('span', noDeshecha)) : null], bs);
   }
 
   /* un flujo que arrancó el agente: propuesta, ventana para deshacer o programado, después sigue la corrida (en qué paso
@@ -533,6 +550,6 @@ App.Tarjetas = (function () {
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { caja: tarjeta, pregunta: pregunta, accion: accion, flujo: flujo, proyecto: proyecto, de: de, cambios: cambios, aprendizajes: aprendizajes,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, deshacerAccion: deshacerAccion, flujo: flujo, proyecto: proyecto, de: de, cambios: cambios, aprendizajes: aprendizajes,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();

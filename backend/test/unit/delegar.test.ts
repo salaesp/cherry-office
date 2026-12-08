@@ -142,6 +142,38 @@ describe('delegar desde la charla', () => {
     expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(0)
   })
 
+  test('deducido con el juez activo: si lo deja pasar sale solo con la ventana de «Deshacer»; deshacerlo le enseña al juez', async () => {
+    Delegaciones.ventana = 300
+    const { sb, b, chat, tarjetas, decidir, encargoDeNico } = await preparar()
+    expect((await llamar(b, 'PUT', '/api/decisiones/modo', { modo: 'activo' })).obj).toEqual({ modo: 'activo', apagado: false })
+    sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: false } }])
+    await chat('MCP_LLAMAR habría que ver lo del presupuesto')
+    expect(JSON.parse((sb.salidasMCP('marce')[0] as any).result.content[0].text).aviso).toContain('si el juez de la oficina ve que no hace falta preguntar')
+    expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'esperando', 15)).toBe(true)
+    const t = (await tarjetas()).tarjetas[0]
+    const dec = async () => (await llamar(b, 'GET', '/api/decisiones')).obj.decisiones[0]
+    expect(await dec()).toMatchObject({ herramienta: 'delegar', tarjeta: t.id, auto: true, resultado: 'aprobada', veredicto: 'ejecutar', modo: 'activo' })
+    expect((await decidir(t.id, 'cancelar')).status).toBe(200)
+    expect(encargoDeNico()).toBeUndefined()
+    expect(await dec()).toMatchObject({ revocada: true, coincide: false })
+    expect((await llamar(b, 'GET', '/api/decisiones/resumen')).obj).toMatchObject({ auto: 1, deshechas: 1, modo: 'activo' })
+  })
+
+  test('deducido con el juez activo que dice preguntar: queda como propuesta; confirmarla resuelve la decisión', async () => {
+    Delegaciones.ventana = 0
+    const { sb, b, chat, tarjetas, decidir } = await preparar()
+    sb.responder('juez', '{"preguntar":true,"razon":"No lo pidió."}')
+    expect((await llamar(b, 'PUT', '/api/decisiones/modo', { modo: 'activo' })).status).toBe(200)
+    sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: false } }])
+    await chat('MCP_LLAMAR habría que ver lo del presupuesto')
+    const dec = async () => (await llamar(b, 'GET', '/api/decisiones')).obj.decisiones[0]
+    expect(await esperar(async () => (await dec())?.veredicto === 'preguntar', 15)).toBe(true)
+    const t = (await tarjetas()).tarjetas[0]
+    expect(t.estado).toBe('propuesta')
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await dec()).toMatchObject({ auto: false, resultado: 'aprobada' })
+  })
+
   test('para más adelante: queda como tarea única en oficina.json; cancelar la saca', async () => {
     const { sb, chat, tarjetas, decidir, carpeta } = await preparar()
     const manana = new Date(Date.now() + 86400_000)

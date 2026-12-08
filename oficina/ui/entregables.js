@@ -291,6 +291,7 @@ App.Entregables = (function () {
     } else if (e.enCambios || ejecutando) estado = App.estado('trabajando');
     else if (ac && ac.estado === 'error') estado = App.estado('fallo');
     else if (e.estado === 'cambios') estado = App.estado('reemplazada');
+    if (ac && ac.estado === 'hecha') mas.push({ texto: 'Deshacer la acción', icono: 'atras', accion: function () { App.Tarjetas.deshacerAccion(ac, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
     if (e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente) {
       mas.unshift({ texto: 'Contestar', icono: 'charla', accion: function () { contestarAlAbrir = e.id; ver(); } });
       mas.splice(1, 0, { texto: 'Pedir cambios', icono: 'lapiz', nota: 'Una versión nueva', accion: function () { pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
@@ -848,6 +849,8 @@ App.Entregables = (function () {
       : { texto: 'Pedir cambios', icono: 'lapiz', nota: 'Una versión nueva', accion: otro });
     var boton = function (texto, fn, clase) { return h('button.btn' + (clase ? '.' + clase : ''), { type: 'button', onclick: fn }, texto); };
     var der = [];
+    /* una acción hecha (por vos o por el juez) se puede deshacer: va en el «⋯», no compite con la acción principal */
+    if (ac && ac.estado === 'hecha') extra.sobrantes.push({ texto: 'Deshacer la acción', icono: 'atras', nota: ac.noDeshecha ? 'No se pudo la otra vez' : '', accion: function () { App.Tarjetas.deshacerAccion(ac, function () { refrescarUltimas(); verEntrega(e.id); }); } });
     if (pendiente) {
       var ok = boton(textoAprobar(ac), function () {
         ok.disabled = true;

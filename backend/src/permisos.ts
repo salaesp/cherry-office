@@ -418,7 +418,7 @@ export const Instrucciones = {
     if (todos) {
       const nombres = conectores.map((x) => titulos[x.servidor] ? `${titulos[x.servidor]} (${x.servidor})` : x.servidor)
       if (nombres.length > 0) c.push('Tenés todos los conectores de la cuenta: ' + nombres.join(', ') + '. Leer y buscar, libre.')
-      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta.`)
+      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
     }
     // un MCP agregado se nombra como lo llamó la persona, con el servidor para reconocer sus herramientas
     const cual = (x: { servidor: string }, h: string[]) => titulos[x.servidor] ? `${titulos[x.servidor]} (servidor ${x.servidor}: ${h.map(cortoHerramienta).join(', ')})` : `${x.servidor} (${h.map(cortoHerramienta).join(', ')})`
@@ -427,7 +427,7 @@ export const Instrucciones = {
     const actuan = todos ? [] : conectores.filter((x) => x.actuar.length > 0)
     if (actuan.length > 0) {
       c.push('Para actuar con ' + actuan.map((x) => cual(x, x.actuar)).join('; ')
-        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta.`)
+        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
     }
     if (c.length > 0) secciones.push('## Conectores\n' + c.join('\n'))
 

@@ -133,6 +133,21 @@ async function main() {
     if (fs.existsSync(p('resp.juez.json'))) { process.stdout.write(fs.readFileSync(p('resp.juez.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"preguntar":false,"razon":"Reversible y con el dato completo."}', is_error: false })); fin(); return 0
   }
+  // ejecutar una acción (acciones.ts): usa la herramienta y devuelve lo que creó; deshacerla: resp.deshacer.json si existe
+  {
+    const ac = /^Acción aprobada \(([^)]+)\):/m.exec(m)
+    if (ac && m.includes('ACCION_SALIDA')) {
+      salida(JSON.stringify({ type: 'system', subtype: 'init', session_id: `s-${agent}` }))
+      salida(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'ta1', name: ac[1], input: {} }] } }))
+      salida(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'ta1', is_error: false, content: [{ type: 'text', text: '{"id":777,"ok":true}' }] }] } }))
+      salida(JSON.stringify({ type: 'result', subtype: 'success', result: 'Cargué el gasto (id 777).', is_error: false, total_cost_usd: 0.01 }))
+      fin(); return 0
+    }
+    if (/^Acción a deshacer \(/m.test(m)) {
+      if (fs.existsSync(p('resp.deshacer.json'))) { process.stdout.write(fs.readFileSync(p('resp.deshacer.json'))); fin(); return 0 }
+      salida(JSON.stringify({ type: 'result', subtype: 'success', result: 'Borré el gasto 777.', is_error: false, total_cost_usd: 0.01 })); fin(); return 0
+    }
+  }
   // los ambientes de los departamentos (ambientes.ts): resp.ambientes.json si existe; si no, todos «general»
   if (m.includes('Elegí el ambiente de cada departamento')) {
     if (fs.existsSync(p('resp.ambientes.json'))) { process.stdout.write(fs.readFileSync(p('resp.ambientes.json'))); fin(); return 0 }
