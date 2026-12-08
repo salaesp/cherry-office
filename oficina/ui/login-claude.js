@@ -1,4 +1,5 @@
-/* Iniciar sesión en Claude desde la web (la oficina en Docker no tiene terminal ni navegador propio).
+/* Iniciar sesión en Claude desde la web: la oficina en Docker (sin terminal ni navegador propio) y la que se abre desde el celular o
+   un navegador de otra máquina (la terminal del servidor no está a mano).
    El servidor corre `claude auth login` (backend/src/login-claude.ts): acá se abre la página de Claude, la persona aprueba con
    su cuenta y pega el código que le muestran. */
 (function () {
@@ -6,8 +7,8 @@
   var h = App.h, api = App.api;
   var L = App.LoginClaude = {};
 
-  /* Falta iniciar sesión: solo en Docker (el servidor avisa con `login_web`), Claude Code está instalado y no se usa OpenCode.
-     En la app de escritorio (salvo conectada a una oficina remota) y con `node` no pasa nada de esto: el inicio de sesión es el de siempre. */
+  /* Falta iniciar sesión: el servidor lo permite (`login_web`), Claude Code está instalado y no se usa OpenCode.
+     En la ventana de la app de escritorio con la oficina en esa compu no pasa nada de esto: el inicio de sesión es el de siempre. */
   L.falta = function (st) {
     return !!(st && st.login_web === true && st.claude && st.auth === false && !(st.motor && st.motor.tipo === 'opencode') && !(window.oficinaApp && !window.oficinaApp.remoto));
   };
@@ -18,7 +19,7 @@
   };
 
   L.abrir = function () {
-    var hj = App.hoja({ titulo: 'Iniciar sesión en Claude', ancho: 520, modal: true });
+    var hj = App.hoja({ titulo: App.movil ? 'Iniciar sesión' : 'Iniciar sesión en Claude', ancho: 520, modal: true });
     var cuerpo = hj.cuerpo, pestana = null, sondeo = null, muerta = false;
     function parar() { if (sondeo) { clearTimeout(sondeo); sondeo = null; } }
     function cerrar() { muerta = true; parar(); hj.cerrar(); }
@@ -34,8 +35,10 @@
     }
 
     function empezar() {
-      /* la pestaña se abre ya, dentro del clic (después de una espera el navegador la bloquea); cuando llega la URL se la cargamos */
-      try { pestana = window.open('', '_blank'); } catch (e) { pestana = null; }
+      /* la pestaña se abre ya, dentro del clic (después de una espera el navegador la bloquea); cuando llega la URL se la cargamos.
+         En el celular no: una pestaña en blanco tapa la hoja (y en la app de Android puede no dejarse cargar después); ahí se abre
+         con el botón «Abrir Claude» cuando ya está la URL. */
+      if (!App.movil) { try { pestana = window.open('', '_blank'); } catch (e) { pestana = null; } }
       vista(h('p', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('span.giro'), 'Preparando el inicio de sesión…'));
       pie([ahoraNo()]);
       api.post('/api/claude/login').then(seguir).catch(function (e) { cerrarPestana(); inicio(e.message); });
@@ -71,6 +74,7 @@
       }
       campo.addEventListener('paste', function () { setTimeout(enviar, 50); });
       campo.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') enviar(); });
+      if (App.movil) return pedirCodigoCelular(url, campo, err, enviar);
       vista(
         h('div', { style: { lineHeight: '1.7', marginBottom: '12px' } },
           h('div', '1. Se abrió la página de Claude. Si no, ', h('a', { href: url, target: '_blank', rel: 'noopener' }, 'abrila acá'), '.'),
@@ -80,6 +84,22 @@
       var b = h('button.btn.primario.hoja-principal', { type: 'button', onclick: enviar }, 'Continuar');
       pie([ahoraNo(), b]);
       setTimeout(function () { campo.focus(); }, 50);
+    }
+
+    /* en el celular: primero «Abrir Claude» (abre la página dentro del toque); al volver, el campo y «Continuar» */
+    function pedirCodigoCelular(url, campo, err, enviar) {
+      vista(
+        h('div', { style: { lineHeight: '1.7', marginBottom: '14px' } },
+          h('div', '1. Tocá «Abrir Claude» e iniciá sesión con tu cuenta.'),
+          h('div', '2. Tocá «Autorizar» y copiá el código que te muestra.'),
+          h('div', '3. Volvé a la app y pegalo acá.')),
+        h('div.fila-campo', campo), err);
+      var continuar = h('button.btn.primario.hoja-principal', { type: 'button', onclick: enviar }, 'Continuar');
+      var abrir = h('button.btn.primario.hoja-principal', { type: 'button', onclick: function () {
+        try { window.open(url, '_blank', 'noopener'); } catch (e) { location.href = url; return; }
+        pie([ahoraNo(), continuar]);
+      } }, 'Abrir Claude');
+      pie([ahoraNo(), abrir]);
     }
 
     function listo() {

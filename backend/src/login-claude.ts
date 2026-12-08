@@ -1,4 +1,5 @@
-// Iniciar sesión en Claude Code desde la web (solo en Docker, HQ_DOCKER=1: sin terminal ni navegador en el servidor).
+// Iniciar sesión en Claude Code desde la web: en Docker (sin terminal ni navegador en el servidor) y desde el celular o un navegador
+// de otra máquina (el servidor está en otra parte: la persona no tiene a mano su terminal).
 // `claude auth login` sin terminal imprime la URL de autorización y espera por stdin el código que muestra Anthropic:
 // el servidor lanza el proceso, le pasa la URL al navegador de la persona (que aprueba con SU cuenta) y le reenvía el código.
 //   GET    /api/claude/login        → {fase, url?, error?}
@@ -133,9 +134,9 @@ export class LoginRouter implements SubRouter {
   }
 }
 
-/** Solo con HQ_DOCKER=1 (lo pone el Dockerfile): en la app de escritorio y con `node` el inicio de sesión sigue siendo el de siempre. */
+/** Siempre: la interfaz decide cuándo ofrecerlo (login-claude.js). En la ventana de la app de escritorio sigue el inicio de sesión de
+ *  siempre; desde el celular, un navegador o Docker se usa este. */
 registrarModulo('login-claude', 76, (s) => {
-  if (s.env.HQ_DOCKER !== '1') return
   const login = new LoginClaude(s.runner, s.log, s.env, s.config.home)
   s.alCerrar.push(async () => { login.cancelar() })
   s.router.registrarExtra(new LoginRouter(login))

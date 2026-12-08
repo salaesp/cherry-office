@@ -73,10 +73,11 @@ describe('login de Claude desde la web', () => {
     await hasta('esperando_codigo')
   })
 
-  test('fuera de Docker no existe: ni la ruta ni el aviso a la interfaz', async () => {
+  test('fuera de Docker también (servidor con node, para entrar desde el celular)', async () => {
     arrancar(false)
-    expect((await llamar('POST', '/api/claude/login')).status).toBe(404)
-    expect('login_web' in (await llamar('GET', '/api/estado')).obj).toBe(false) // /api/estado idéntico al de siempre
+    expect((await llamar('GET', '/api/estado')).obj.login_web).toBe(true)
+    await llamar('POST', '/api/claude/login')
+    expect((await hasta('esperando_codigo')).url).toBe('https://claude.ai/oauth/authorize?x=1')
     // el número de API que compara la app de escritorio conectada a una oficina remota
     expect((await llamar('GET', '/api/estado')).obj.api).toBe(VERSION_API)
   })

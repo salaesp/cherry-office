@@ -35,7 +35,7 @@ describe('Router', () => {
     const b = await sb.backend()
     const r = await llamar(b, 'GET', '/api/estado')
     expect(r.status).toBe(200)
-    expect(Object.keys(r.obj).sort()).toEqual(['agentes', 'api', 'app', 'auth', 'claude', 'claudePath', 'conectores_agentes', 'formato_hora', 'ia', 'modelos', 'modo_permisos', 'motor', 'oficina', 'perfil', 'version', 'voz'])
+    expect(Object.keys(r.obj).sort()).toEqual(['agentes', 'api', 'app', 'auth', 'claude', 'claudePath', 'conectores_agentes', 'formato_hora', 'ia', 'login_web', 'modelos', 'modo_permisos', 'motor', 'oficina', 'perfil', 'version', 'voz'])
     expect(r.obj.app).toBe('prospera-hq')
     expect(r.obj.version).toMatch(/^\d+\.\d+\.\d+/) // la de las releases (desktop/package.json), no la fija de Config
     expect(r.obj.api).toBe(VERSION_API)

@@ -877,6 +877,8 @@ App.Ajustes = (function () {
         var falta = m.tipo === 'opencode' ? !oc.listo : !(r.claude && r.claude.instalado);
         /* lo que falta es una advertencia (no un error): en caja; si está todo bien, una línea de ayuda */
         App.add(App.vaciar(estado), falta ? [App.avisoCaja('aviso', txt), h('div.ayuda', INTRO_MOTOR)] : h('div.ayuda', txt + ' ' + INTRO_MOTOR));
+        /* sin sesión de Claude (celular, navegador de otra máquina, Docker): el botón para iniciarla también vive acá, por si se dijo «Ahora no» */
+        if (m.tipo !== 'opencode' && App.LoginClaude && App.LoginClaude.falta(App.E && App.E.estado)) estado.insertBefore(App.LoginClaude.aviso(), estado.firstChild);
         pintarInstalar(oc);
       }).catch(function () {});
     }

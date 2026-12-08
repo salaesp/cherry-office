@@ -63,7 +63,7 @@ function iaPedida(v: unknown): Partial<PreferenciasIA> {
  *  `ocupada`: si hay agentes trabajando en esa oficina (no se puede borrar mientras tanto). */
 export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear = [], ocupada = () => false, loginWeb = false }: {
   config: Config; oficinas: Oficinas; claude: InfoClaude;
-  /** Solo en Docker (HQ_DOCKER=1): la interfaz puede iniciar sesión en Claude desde la web (login-claude.ts). */
+  /** La interfaz puede iniciar sesión en Claude desde la web (login-claude.ts). */
   loginWeb?: boolean; alAbrir?: ((a: OficinaActiva) => Promise<void>)[]
   alCrear?: ((a: OficinaActiva, pedido: Obj) => OficinaActiva | undefined)[]
   ocupada?: (carpeta: string) => boolean
