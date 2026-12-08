@@ -215,9 +215,11 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const ag = String(t.agente ?? ''), ops = (Array.isArray(t.opciones) ? t.opciones : []) as Obj[]
     // hasta tres botones (lo que deja Android); con más opciones, las primeras dos y el resto tocando el aviso
     const visibles = ops.length <= 3 ? ops : ops.slice(0, 2)
+    // si queda lugar, «Contestar» escribiendo (como en la app: le llega en esa charla)
+    const contestar: Boton[] = visibles.length < 3 && typeof t.session === 'string' && t.session && ag ? [{ id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] : []
     out.set(`pregunta:${t.id}`, { titulo: `${ag ? nombre(ag) : 'Un agente'} te pregunta`, texto: String(t.texto ?? '').slice(0, 300),
       url: ag ? `${base}/equipo/${encodeURIComponent(ag)}${typeof t.session === 'string' && t.session ? '/' + t.session : ''}` : `${base}/bandeja/hoy`, tag: `pregunta-${t.id}`, canal: 'necesitan', ...(ag ? { agente: agente(ag) } : {}),
-      botones: visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })) })
+      botones: [...visibles.map((o, i) => ({ id: `opcion-${i}`, titulo: String(o.texto ?? '').slice(0, 40) })), ...contestar] })
   }
   // lo que dejó una respuesta que ya avisa «X te respondió» (una tarjeta, un cambio para aprobar) no vuelve a sonar como
   // «Te esperan en la Bandeja»: es la misma charla y la respuesta ya lo cuenta («Te dejé la tarjeta para…»)
@@ -228,7 +230,8 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     + (ex.cambios ?? []).filter(deRespondidas).length
   const esperan = (Number(act.teEsperan) || 0) - preguntas.length - cubiertas
   if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan', canal: 'necesitan', cuenta: esperan })
-  // entregas de a una: el principio, «Marcar como visto» y «Pedir cambios» escribiendo
+  // entregas de a una: el principio, «Marcar como visto» y «Contestar» escribiendo (en su charla, como en la app); con
+  // archivos o si es un paso de flujo, «Pedir cambios» (una versión nueva)
   const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
   const sec = ex.secretaria
   // una corrida que dejó una propuesta suele cerrar con un informe que la repite («dejé la propuesta #24…»): suena la propuesta, que es la que se contesta
@@ -244,9 +247,11 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     if (reporte && sec?.silenciosas.includes(Number(e.id))) continue   // solo de fuentes «Sin aviso»
     // la entrega de un paso de flujo lleva en ref el id de la ejecución: flujo:<corrida>:<paso>:<intento>
     const paso = /^flujo:(\d+):/.exec(ref)
+    const soloTexto = !(Array.isArray(e.archivos) && e.archivos.length) && !paso && !!ag && typeof e.sid === 'string' && !!e.sid
     const botones: Boton[] = urgente
       ? [{ id: 'no_urgente', titulo: 'No era urgente' }, { id: 'visto', titulo: 'Marcar como visto' }]
-      : [{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }]
+      : [{ id: 'visto', titulo: 'Marcar como visto' }, soloTexto ? { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }
+        : { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }]
     const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
       ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
@@ -535,6 +540,17 @@ export class AvisosPush {
       if (x.status >= 400) throw new ErrorAPI(x.status, typeof j.error === 'string' ? j.error : 'No se pudo.')
       return j
     }
+    const leer = async (ruta: string, q: Record<string, string> = {}) => {
+      const x = await r.handle('GET', ruta, q)
+      return x.status === 200 ? JSON.parse(x.json.toString('utf8')) as Obj : {}
+    }
+    // «Contestar»: lo escrito le llega al agente en esa charla, como en la app (App.Contestar); sin esperar su respuesta
+    const escribirEnCharla = (agent: unknown, session: unknown, message: string) => {
+      if (typeof agent !== 'string' || !agent || typeof session !== 'string' || !session) throw new ErrorAPI(409, 'No encontré la charla para contestarle.')
+      void r.handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify({ agent, session, message })))
+        .then((x) => { if (x.status >= 400) this.op.log?.error(`push: no pude mandar la respuesta en la charla (${x.status})`) })
+        .catch((e) => this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`))
+    }
     if (tipo === 'permiso') {
       if (!['una_vez', 'siempre', 'rechazar'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
       await pedir(`/api/permisos/${encodeURIComponent(id)}`, { decision: accion })
@@ -553,6 +569,10 @@ export class AvisosPush {
           botones: [...(chat ? [{ id: 'chat', titulo: `Nada de ${String(chat.nombre ?? 'ese chat').slice(0, 24)}` }] : []),
             { id: 'tema', titulo: 'Ese tema' }, { id: 'texto', titulo: 'Escribir…', escribir: '¿Qué no era urgente?' }] }
         for (const s of [...this.subs]) await this.enviar(s, sigue)
+      } else if (accion === 'contestar') {
+        if (!texto) throw new ErrorAPI(400, 'Escribí tu respuesta.')
+        const e = ((await leer(`/api/entregas/${id}`)).entrega ?? {}) as Obj
+        escribirEnCharla(e.agente, e.sid, texto)
       } else if (accion === 'cambios') {
         if (!texto) throw new ErrorAPI(400, 'Escribí qué cambiarías.')
         await pedir(`/api/entregas/${id}/cambios`, { texto })
@@ -561,6 +581,12 @@ export class AvisosPush {
       if (!/^\d+$/.test(id) || !['chat', 'tema', 'texto'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
       if (accion === 'texto' && !texto) throw new ErrorAPI(400, 'Escribí qué no era urgente.')
       await pedir('/api/secretaria/no-urgente', { entrega: Number(id), como: accion, ...(texto ? { texto } : {}) })
+    } else if (accion === 'contestar') {
+      if (!/^\d+$/.test(id)) throw new ErrorAPI(400, 'Esa pregunta no existe.')
+      if (!texto) throw new ErrorAPI(400, 'Escribí tu respuesta.')
+      const t = (((await leer('/api/charlas/pendientes')).tarjetas ?? []) as Obj[]).find((x) => String(x.id) === id)
+      if (!t) throw new ErrorAPI(409, 'Esa pregunta ya tuvo respuesta.')
+      escribirEnCharla(t.agente, t.session, texto)
     } else {
       const o = /^opcion-(\d+)$/.exec(accion)
       if (!o || !/^\d+$/.test(id)) throw new ErrorAPI(400, 'Esa opción no existe.')

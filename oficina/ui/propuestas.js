@@ -294,38 +294,23 @@ App.Propuestas = (function () {
   /* «Contestar» de un «Para hacer»: lo que escribís le llega a la secretaría en su chat, con el ítem citado, y ella actualiza
      el tema (sigue abierto con el dato nuevo, cambia la fecha o lo da por hecho). En la fila no queda conversación: mientras
      responde, «Esperando»; después, el estado que ella le dejó y una línea para ver la charla. Por texto del ítem, mientras
-     la app esté abierta (sobrevive a repintar el reporte). */
-  var contestados = {};
+     la app esté abierta (sobrevive a repintar el reporte). El campo y el «Le contestaste» son los de App.Contestar
+     (contestar.js), los mismos que en cualquier entrega. */
   function claveHacer(p) { return plegar(p.texto).slice(0, 200); }
   function mensajeContestar(p, t, texto) {
     return 'Te contesto sobre este pendiente de tu reporte' + (t ? ' (tema: ' + t.slug + ')' : '') + ':\n> ' + plano(p.texto) + '\n\n' + texto +
       '\n\n(Actualizá el tema según lo que te digo: si ya está hecho, resuelto; si cambia la fecha o hay un dato nuevo, anotalo y sigue abierto.)';
   }
-  /* el campo de «Contestar» en `pie`: se abre solo para mandar; `mandar(texto)` y `cerrar()` (cancelar) */
-  function campoContestar(pie, nombre, nota, mandar, cerrar) {
-    var txt = h('textarea.campo', { rows: 1, placeholder: 'Contestale a ' + nombre + '…', maxlength: 4000 });
-    var enviar = h('button.btn.chico.primario.icono', { title: 'Mandar', disabled: true }, App.icono('enviar'));
-    var cancelar = h('button.btn.chico.fantasma', { onclick: cerrar }, 'Cancelar');
-    txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; enviar.disabled = !txt.value.trim(); });
-    txt.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !App.movil) { ev.preventDefault(); enviar.click(); } if (ev.key === 'Escape') cerrar(); });
-    enviar.onclick = function () { var v = txt.value.trim(); if (v) { enviar.disabled = true; mandar(v); } };
-    App.add(App.vaciar(pie), h('div.rep-contestar', txt, enviar), h('div.rep-contestar-pie', h('span', nota), cancelar));
-    txt.focus();
-  }
-
   /* «<secretaría> te pregunta»: lo que dejó con la herramienta preguntar en la corrida del reporte (delegar.ts). Se
      contesta acá, tocando una opción o escribiendo, y la respuesta va a la conversación del reporte, donde ella sigue.
      Como «Contestar»: en la tarjeta no queda conversación, solo «Esperando» y después «Respondida». */
-  var respondidas = {};
   function tarjetaPregunta(t, op) {
     var a = App.agente && App.agente(t.agente), quien = a ? a.nombre : 'La secretaría';
-    var r = respondidas[t.id], abierta = t.estado === 'abierta' && !r;
+    var envio = { clave: 'pregunta:' + t.id, agente: t.agente, sid: t.session, nombre: quien,
+      alMandar: function () { if (op.alCambiar) op.alCambiar(); }, alResponder: function () { if (op.alCambiar) op.alCambiar(); } };
+    var r = App.Contestar.de(envio.clave), abierta = t.estado === 'abierta' && !r;
     var pie = h('div');
-    var mandar = function (texto) {
-      var x = respondidas[t.id] = { esperando: true };
-      x.sid = App.Agente.mandar(t.agente, texto, function () { x.esperando = false; if (op.alCambiar) op.alCambiar(); }, t.session);
-      if (op.alCambiar) op.alCambiar();
-    };
+    var mandar = function (texto) { App.Contestar.mandar(envio, texto); };
     var ops = (t.opciones || []).map(function (o, i) {
       return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) {
         ev.currentTarget.disabled = true;
@@ -339,7 +324,7 @@ App.Propuestas = (function () {
       App.add(App.vaciar(pie),
         r ? h('div.rep-contestado', 'Le contestaste · ', ver) : !abierta ? h('div.rep-contestado', ver) : null,
         abierta ? h('div.rep-prop-acc', h('button.btn.chico' + (ops.length ? '' : '.primario'), { onclick: function () {
-          campoContestar(pie, quien, 'Le llega a ' + quien + ' en la conversación del reporte', mandar, botones);
+          App.Contestar.campo(pie, quien, 'Le llega a ' + quien + ' en la conversación del reporte', mandar, botones);
         } }, ops.length ? 'Contestar con tus palabras' : 'Contestar')) : null);
     }
     botones();
@@ -358,7 +343,7 @@ App.Propuestas = (function () {
       App.add(App.vaciar(pie), c.contestado, acc);
     }
     if (c.contestar) c.contestar.onclick = function () {
-      campoContestar(pie, c.sec.nombre, 'Le llega a ' + c.sec.nombre + ' con este pendiente citado', c.mandar, botones);
+      App.Contestar.campo(pie, c.sec.nombre, 'Le llega a ' + c.sec.nombre + ' con este pendiente citado', c.mandar, botones);
     };
     botones();
     App.add(fila, App.icono(c.cerrado ? 'ok' : 'parte'), h('div.min', md(c.texto), pie), c.estado ? h('div.rep-prop-estado', c.estado) : null);
@@ -379,19 +364,16 @@ App.Propuestas = (function () {
     var mas = [];
     var estado = null, principal = null, no = null;
     var verTema = t && op.verTema ? function () { op.verTema(t.slug, t.titulo); } : null;
-    var sec = App.secretaria && App.secretaria(), clave = claveHacer(p), resp = contestados[clave];
-    var contestar = null, contestado = null, mandar = null;
-    if (resp) contestado = h('div.rep-contestado', 'Le contestaste',
-      ' · ', h('button.rep-link', { onclick: function () { App.Agente.abrirSesion(resp.agente, resp.sid); } }, 'Ver en el chat'));
-    if (!cerrado && sec && App.Agente && App.Agente.mandar) {
+    var sec = App.secretaria && App.secretaria(), clave = 'hacer:' + claveHacer(p), resp = App.Contestar.de(clave);
+    var contestar = null, contestado = App.Contestar.hecho(clave), mandar = null;
+    if (!cerrado && sec && App.Contestar.puede({ agente: sec.id })) {
       contestar = h('button.btn.chico', 'Contestar');
       mandar = function (texto) {
-        var r = contestados[clave] = { agente: sec.id, esperando: true };
-        r.sid = App.Agente.mandar(sec.id, mensajeContestar(p, t, texto), function () {
-          r.esperando = false;
-          if (op.alCambiar) op.alCambiar();   // vuelve a leer los temas: el estado que le dejó
-        }, op.sid && op.agente === sec.id ? op.sid : null);   // en la conversación del reporte: ella tiene todo el contexto
-        if (op.alCambiar) op.alCambiar(); else App.aviso('Le llegó a ' + sec.nombre + '.');
+        App.Contestar.mandar({ clave: clave, agente: sec.id, nombre: sec.nombre,
+          sid: op.sid && op.agente === sec.id ? op.sid : null,   // en la conversación del reporte: ella tiene todo el contexto
+          texto: function (v) { return mensajeContestar(p, t, v); },
+          alMandar: op.alCambiar || null,
+          alResponder: function () { if (op.alCambiar) op.alCambiar(); } }, texto);   // vuelve a leer los temas: el estado que le dejó
       };
     }
     if (cerrado) {

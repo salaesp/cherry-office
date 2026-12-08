@@ -292,7 +292,8 @@ App.Entregables = (function () {
     else if (ac && ac.estado === 'error') estado = App.estado('fallo');
     else if (e.estado === 'cambios') estado = App.estado('reemplazada');
     if (e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente) {
-      mas.unshift({ texto: 'Pedir cambios', icono: 'lapiz', accion: function () { pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
+      mas.unshift({ texto: 'Contestar', icono: 'charla', accion: function () { contestarAlAbrir = e.id; ver(); } });
+      mas.splice(1, 0, { texto: 'Pedir cambios', icono: 'lapiz', nota: 'Una versión nueva', accion: function () { pedirCambios(e, function () { refrescarUltimas(); if (alCambiar) alCambiar(); }); } });
     }
     return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
       flecha: !principal && !estado, mas: mas.length ? mas : null, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
@@ -524,7 +525,7 @@ App.Entregables = (function () {
 
   /* una entrega en texto que termina preguntando qué hacer («¿Qué hago?» + opciones numeradas): con la forma de las
      propuestas (etiqueta, contexto, opciones como tarjetas y las aclaraciones chicas abajo), en vez del texto suelto.
-     Elegir una opción se la contesta al agente en la misma conversación (como «Pedir cambios»); si es el paso de un flujo
+     Elegir una opción se la contesta al agente en la misma conversación (App.Contestar); si es el paso de un flujo
      que espera tu aprobación, elegirla ES aprobar: el paso queda listo y el siguiente sigue con esa opción. */
   function conPregunta(e, doc, extra) {
     var hijos = Array.prototype.slice.call(doc.children), iLista = -1;
@@ -542,7 +543,7 @@ App.Entregables = (function () {
     };
     var antes = hijos.slice(0, iLista - 1), despues = hijos.slice(iLista + 1);
     var aprueba = !!extra && pasoAprobacion(e, extra) && e.estado === 'sin_revisar' && !e.enCambios;
-    var puede = aprueba || (e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios);
+    var puede = aprueba || (e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios && !App.Contestar.de(envioDe(e).clave));
     if (aprueba) extra.opciones = true;
     var elegir = function (n, li, btn) {
       var txt = (li.textContent || '').replace(/\s+/g, ' ').trim();
@@ -557,13 +558,10 @@ App.Entregables = (function () {
         }).catch(function (x) { App.fallo(x); btn.disabled = false; });
       });
       App.confirmar('¿Le contestás a ' + nombre(e.agente) + ' con la opción ' + n + '?', txt, 'Contestar').then(function (si) {
-      if (!si) return;
-      btn.disabled = true;
-      api().post('/api/entregas/' + e.id + '/cambios', { texto: 'Elijo la opción ' + n + ': ' + txt }).then(function () {
+        if (!si) return;
+        btn.disabled = true;
+        App.Contestar.mandar(envioDe(e), 'Elijo la opción ' + n + ': ' + txt);
         App.aviso('Le contestaste a ' + nombre(e.agente) + ': opción ' + n + '.');
-        refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
-        verEntrega(e.id);
-      }).catch(function (x) { App.fallo(x); btn.disabled = false; });
       });
     };
     var opciones = Array.prototype.slice.call(lista.children).map(function (li, k) {
@@ -582,7 +580,7 @@ App.Entregables = (function () {
       antes.length ? h('div.preg-contexto', md(antes)) : null,
       h('div.preg-titulo', Array.prototype.slice.call(pregunta.childNodes)),
       h('div.preg-ops', opciones),
-      aprueba ? h('div.preg-pista.suave', 'Tocá la que querés: se aprueba con esa y el flujo sigue.') : null,
+      aprueba ? h('div.preg-pista.suave', 'Tocá la que querés: se aprueba con esa y el flujo sigue.') : App.Contestar.hecho(envioDe(e).clave),
       notas.length ? h('div.preg-notas', notas) : null);
   }
 
@@ -653,14 +651,21 @@ App.Entregables = (function () {
     if (pregunta) caja.appendChild(cajaPregunta(e, pregunta));
     return h('div.entrega-texto', caja);
   }
-  /* la pregunta del agente en su caja, con «Contestar» (sigue la charla, como «Pedir cambios») */
+  /* la pregunta del agente en su caja, con «Contestar» ahí mismo (App.Contestar: sigue la charla, como en la secretaría) */
   function cajaPregunta(e, p) {
     var puede = e.estado === 'sin_revisar' && !!e.sid && !!e.agente && !e.enCambios;
     return h('div.vis-pregunta',
-      h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Te pregunta'),
-        puede ? h('button.btn.chico.primario', { onclick: function () { pedirCambios(e, null, true); } }, 'Contestar') : null),
-      h('div.md-doc.md.vis-txt', Array.prototype.slice.call(p.childNodes)));
+      h('div.prop-cab', h('span.prop-tag.pregunta', App.icono('charla'), 'Te pregunta')),
+      h('div.md-doc.md.vis-txt', Array.prototype.slice.call(p.childNodes)),
+      puede ? App.Contestar.boton(Object.assign(envioDe(e), { primario: true })) : null);
   }
+  /* contestarle a una entrega: en su charla (la de la entrega), con lo mismo que la secretaría (contestar.js) */
+  function envioDe(e) {
+    return { clave: 'entrega:' + e.id, agente: e.agente, sid: e.sid, nombre: nombre(e.agente),
+      alMandar: function () { if (abierta === e.id && abiertoPanel()) verEntrega(e.id); },
+      alResponder: function () { if (abierta === e.id && abiertoPanel()) verEntrega(e.id); } };
+  }
+  var contestarAlAbrir = null;   // «Contestar» desde el «⋯» de la lista: la entrega se abre con el campo listo
   /* una entrega corta en párrafos sueltos, sin títulos ni listas (p. ej. «No hay turno cargado. ¿Qué fecha tiene?…»):
      cada párrafo en su tarjeta y el que pregunta (el más de abajo con «?», esté donde esté) en la caja «Te pregunta»,
      en su lugar para que el resto se siga leyendo en orden. Solo si es corta (hasta 6 párrafos y 1200 letras) y sin
@@ -815,7 +820,7 @@ App.Entregables = (function () {
   /* El pie: hasta tres botones en la compu y dos en el celular, uno solo relleno (el último). Lo que en el celular no entra
      va al «⋯» (extra.sobrantes, con soloAngosto) y en la compu queda en el pie con .solo-ancho.
        acción que aprobar  → [Abrir en el chat] · Descartar · Aprobar (relleno)
-       sin revisar         → [Abrir en el chat] · Pedir cambios · Listo / Listo, seguí (relleno)
+       sin revisar         → [Abrir en el chat] · Contestar (o Pedir cambios, con archivos o en un flujo) · Listo / Listo, seguí (relleno)
        revisada            → Abrir en el chat · Pedir cambios
        haciendo cambios, reemplazada, acción corriendo → Abrir en el chat (· Pedir cambios si se puede) */
   function pintarPie(e, extra, pie) {
@@ -823,7 +828,24 @@ App.Entregables = (function () {
     var ac = extra.accion, pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
     var paso = pasoAprobacion(e, extra);
     var abrirChat = e.sid && e.agente && App.Agente.abrirSesion ? function () { App.Agente.abrirSesion(e.agente, e.sid); } : null;
-    var pedir = e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente ? function () { pedirCambios(e); } : null;
+    var puedePedir = e.estado !== 'cambios' && e.sid && e.agente && !e.enCambios && !pendiente;
+    /* «Contestar» (App.Contestar, como en la secretaría: el campo se abre en el pie y le llega en la charla, sin
+       reemplazar nada) y «Pedir cambios» (una versión nueva que reemplaza a esta). En una entrega de puro texto va
+       «Contestar» y «Pedir cambios» al «⋯»; con archivos, al revés. */
+    var envio = envioDe(e), yaContestaste = App.Contestar.de(envio.clave);
+    var conArchivos = !!(e.archivos && e.archivos.length);
+    var abrirCampo = function () {
+      App.Contestar.campo(pie, nombre(e.agente), 'Le llega a ' + nombre(e.agente) + ' en la misma conversación',
+        function (v) { App.Contestar.mandar(envio, v); }, function () { pintarPie(e, extra, pie); });
+    };
+    var contestar = puedePedir && App.Contestar.puede(envio) ? abrirCampo : null;
+    var pedirVersion = puedePedir ? function () { pedirCambios(e); } : null;
+    /* un paso de flujo que espera tu aprobación: contestarle no lo destraba, así que adelante va «Pedir cambios» */
+    var pedir = conArchivos || paso ? pedirVersion : contestar || pedirVersion;
+    var textoPedir = pedir === contestar ? (yaContestaste ? 'Contestar otra cosa' : 'Contestar') : 'Pedir cambios';
+    var otro = pedir === contestar ? pedirVersion : contestar;
+    if (otro) extra.sobrantes.push(otro === contestar ? { texto: yaContestaste ? 'Contestar otra cosa' : 'Contestar', icono: 'charla', accion: otro }
+      : { texto: 'Pedir cambios', icono: 'lapiz', nota: 'Una versión nueva', accion: otro });
     var boton = function (texto, fn, clase) { return h('button.btn' + (clase ? '.' + clase : ''), { type: 'button', onclick: fn }, texto); };
     var der = [];
     if (pendiente) {
@@ -845,13 +867,13 @@ App.Entregables = (function () {
       listoActual = function () { marcar(e, 'revisada', paso); };
       if (paso && extra.opciones) {
         /* da a elegir: aprobar es tocar una opción; aprobar sin elegir queda en el «⋯» */
-        if (pedir) der.push(boton('Pedir cambios', pedir, 'primario'));
+        if (pedir) der.push(boton(textoPedir, pedir, 'primario'));
         extra.sobrantes.push({ texto: 'Aprobar sin elegir opción', icono: 'ok', accion: listoActual });
       } else {
-        if (pedir) der.push(boton('Pedir cambios', pedir));
+        if (pedir) der.push(boton(textoPedir, pedir));
         der.push(boton(paso ? 'Listo, seguí' : 'Listo', listoActual, 'primario'));
       }
-    } else if (pedir) der.push(boton('Pedir cambios', pedir));
+    } else if (pedir) der.push(boton(textoPedir, pedir));
     // mientras trabaja (en cambios) no se marca: la versión nueva llega como otra entrega
     var izq = [];
     if (abrirChat) {
@@ -860,7 +882,8 @@ App.Entregables = (function () {
       if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
       izq.push(b);
     }
-    App.add(App.vaciar(pie), izq.length || der.length ? App.acciones(izq, der) : null);
+    App.add(App.vaciar(pie), yaContestaste ? App.Contestar.hecho(envio.clave) : null, izq.length || der.length ? App.acciones(izq, der) : null);
+    if (contestarAlAbrir === e.id) { contestarAlAbrir = null; if (contestar) abrirCampo(); }
   }
 
   /* ---------------- guardar en la biblioteca ---------------- */
@@ -941,22 +964,22 @@ App.Entregables = (function () {
 
   /* ---------------- pedir cambios (E4) ---------------- */
   /* `alListo`: qué hacer al mandarlo (desde la Bandeja se queda en la lista); sin él, se abre la entrega */
-  function pedirCambios(e, alListo, contestar) {
-    var hj = App.hoja({ titulo: (contestar ? 'Contestarle a ' : 'Pedir cambios a ') + nombre(e.agente), ancho: 520 });
-    var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: contestar ? 'Tu respuesta. Por ejemplo: el turno es el 15/12 a las 10; la caja es de 30.' : 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
+  function pedirCambios(e, alListo) {
+    var hj = App.hoja({ titulo: 'Pedir cambios a ' + nombre(e.agente), ancho: 520 });
+    var txt = h('textarea.campo', { rows: 6, maxlength: 4000, autofocus: true, placeholder: 'Qué querés que cambie. Por ejemplo: más corto, con una tabla al final, sin el punto 3.' });
     var err = h('div.error-txt');
     App.add(hj.cuerpo, h('div.fila-campo', h('label.etiqueta-campo', '«' + e.titulo + '»'), txt,
-      h('div.ayuda', (contestar ? 'Se lo contesta' : 'Se lo pide') + ' en la misma conversación. La versión nueva aparece como otra entrega sin revisar y esta queda reemplazada.')), err);
+      h('div.ayuda', 'Se lo pide en la misma conversación. La versión nueva aparece como otra entrega sin revisar y esta queda reemplazada. Para contestarle sin una versión nueva, «Contestar».')), err);
     var ok = h('button.btn.primario', { onclick: function () {
-      var v = txt.value.trim(); if (!v) { err.textContent = contestar ? 'Escribí tu respuesta.' : 'Escribí qué querés que cambie.'; txt.focus(); return; }
+      var v = txt.value.trim(); if (!v) { err.textContent = 'Escribí qué querés que cambie.'; txt.focus(); return; }
       ok.disabled = true; err.textContent = '';
       api().post('/api/entregas/' + e.id + '/cambios', { texto: v }).then(function () {
         hj.cerrar();
-        App.aviso(contestar ? 'Le contestaste a ' + nombre(e.agente) + '.' : nombre(e.agente) + ' se puso a hacer los cambios.');
+        App.aviso(nombre(e.agente) + ' se puso a hacer los cambios.');
         if (App.Actividad) App.Actividad.ya();
         if (alListo) alListo(); else verEntrega(e.id);
       }).catch(function (x) { err.textContent = x.message; ok.disabled = false; });
-    } }, contestar ? 'Contestar' : 'Pedir cambios');
+    } }, 'Pedir cambios');
     App.add(hj.pie, App.boton.cancelar(hj), App.boton.principal(ok));
   }
 
