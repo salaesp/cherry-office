@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsCallback
 import androidx.browser.trusted.TrustedWebActivityIntentBuilder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -33,6 +34,18 @@ class MainActivity : ComponentActivity() {
     private var abierta = false
     private var reabierta = 0L
     private var pendiente: String? = null
+    /** lo que Chrome avisa de la oficina: si está a la vista y cuándo se ocultó por última vez (ver onRestart) */
+    @Volatile private var chromeAvisa = false
+    @Volatile private var oficinaVisible = false
+    @Volatile private var ocultaDesde = 0L
+    private val avisosChrome = object : CustomTabsCallback() {
+        override fun onNavigationEvent(evento: Int, extras: Bundle?) {
+            when (evento) {
+                TAB_SHOWN -> { chromeAvisa = true; oficinaVisible = true }
+                TAB_HIDDEN -> { chromeAvisa = true; oficinaVisible = false; ocultaDesde = SystemClock.elapsedRealtime() }
+            }
+        }
+    }
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val pedirAvisos = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -55,11 +68,23 @@ class MainActivity : ComponentActivity() {
         atender(intent)
     }
 
-    /** Volvieron desde la oficina (Atrás): esta pantalla no tiene nada que mostrar, se cierra. */
+    /**
+     * Esta pantalla volvió a verse porque la oficina de Chrome ya no está encima. Dos casos:
+     * - Atrás desde la oficina: no hay nada que mostrar, se cierra (y la app con ella).
+     * - Tocaron el ícono con la app en segundo plano, pero Chrome cerró la oficina mientras tanto (le liberó memoria):
+     *   cerrar acá era el «toco el ícono y no abre, hay que tocarlo dos veces». Se vuelve a abrir la oficina.
+     * Se distinguen con lo que avisa Chrome: con Atrás la oficina estaba a la vista (o se ocultó recién); en el otro caso
+     * se ocultó hace rato, al salir de la app. Si Chrome no avisa nada (otro navegador), se cierra, como antes.
+     */
     override fun onRestart() {
         super.onRestart()
         // onNewIntent llega justo antes: sin oficina abierta todavía, o recién lanzada por él, no hay que cerrar
-        if (abierta && SystemClock.elapsedRealtime() - reabierta > 3000) finish()
+        if (!abierta || SystemClock.elapsedRealtime() - reabierta <= 3000) return
+        val recienOculta = SystemClock.elapsedRealtime() - ocultaDesde < 2000
+        if (!chromeAvisa || oficinaVisible || recienOculta) { finish(); return }
+        abierta = false
+        oficinaAbierta = false
+        abrir("#/bandeja/hoy")
     }
 
     override fun onDestroy() {
@@ -109,7 +134,7 @@ class MainActivity : ComponentActivity() {
         val destino = "/?movil=1&avisosApp=$avisos&avisosId=$id&avisosDiag=$diag"
         val token = Prefs(this).token
         if (token == null) {
-            l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), null, null, null)
+            l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), avisosChrome, null, null)
             abierta = true
             oficinaAbierta = true
             return
@@ -132,7 +157,7 @@ class MainActivity : ComponentActivity() {
             }
             val url = if (ticket.isNotBlank()) "$base/entrar/$ticket?siguiente=${Uri.encode(destino)}$ruta" else "$base$destino$ruta"
             try {
-                l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
+                l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), avisosChrome, null, null)
                 abierta = true
                 oficinaAbierta = true
             } catch (e: Exception) {
