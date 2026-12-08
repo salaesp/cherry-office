@@ -250,6 +250,9 @@ export class ServidorDev {
     if (!quien) {
       if (bearer || cookie) this.limite.falla(cliente)
       if (esApi) return json({ error: 'sin sesión', acceso: 'requiere-vinculo' }, 401)
+      // la app de Android abre directo (sin ticket) mientras cree que Chrome tiene la cookie (avisosId lo pone solo ella):
+      // si la perdió, que la app pida un ticket nuevo (oficina-android://entrar, AjustesAvisos.kt) en vez de quedar acá
+      if (query.avisosId) return paginaAcceso(401, 'Hay que volver a entrar', 'Chrome perdió la sesión de la oficina. La app puede pedir una entrada nueva.', { texto: 'Volver a entrar', href: 'oficina-android://entrar' })
       return paginaAcceso(401, 'Este navegador no está vinculado', 'Para entrar a la oficina hace falta un enlace de acceso de un solo uso. Pedíselo a quien la administra.')
     }
     if (quien.alcance === 'charm' && !(ruta === '/api/charm' || ruta.startsWith('/api/charm/'))) return json({ error: 'este dispositivo no tiene permiso para eso' }, 403)
@@ -360,10 +363,11 @@ class CacheEstaticos {
 type Pase = { porToken: boolean; dispositivos?: boolean; admin?: boolean; quien?: Dispositivo }
 
 /** Una página sencilla para quien llega sin vínculo (no depende de nada de la interfaz). */
-function paginaAcceso(status: number, titulo: string, texto: string): Salida {
-  const e = (x: string) => x.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
+function paginaAcceso(status: number, titulo: string, texto: string, boton?: { texto: string; href: string }): Salida {
+  const e = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  const b = boton ? `<p><a href="${e(boton.href)}" style="display:inline-block;margin-top:.5rem;padding:.6rem 1.1rem;border-radius:10px;background:#222;color:#fff;text-decoration:none">${e(boton.texto)}</a></p>` : ''
   const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oficina</title>
-<body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">${e(titulo)}</h1><p>${e(texto)}</p></body></html>`
+<body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">${e(titulo)}</h1><p>${e(texto)}</p>${b}</body></html>`
   return { status, tipo: 'text/html; charset=utf-8', cuerpo: Buffer.from(html) }
 }
 

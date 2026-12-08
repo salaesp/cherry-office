@@ -128,6 +128,10 @@
 @media (min-width: 2400px) { :root { --charla: 680px; --escritorio: 960px; --escritorio-ancho: 1440px; } }
 * { box-sizing: border-box; }
 html, body, #raiz { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); }
+/* el ícono mientras cargan los scripts (index.html): aparece de a poco, así en una carga rápida ni se nota */
+.arrancando { height: 100%; display: grid; place-items: center; }
+.arrancando img { width: 72px; height: 72px; border-radius: 18px; opacity: 0; animation: arrancando .3s ease-out .15s forwards; }
+@keyframes arrancando { to { opacity: .9; } }
 body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; }

@@ -11,16 +11,25 @@ import android.provider.Settings
  * Lo que la oficina web le pide a la app (oficina/ui/push.js), sin mostrar nada:
  * - oficina-android://avisos → los ajustes de avisos de ESTA app (no los de Chrome ni los de otra «Oficina»);
  * - oficina-android://avisos-prender → prende los avisos de la app (AvisosNativos) y, si Android puede frenarla para
- *   ahorrar batería, pide permiso para que no lo haga (si no, los avisos con el teléfono quieto llegan tarde).
+ *   ahorrar batería, pide permiso para que no lo haga (si no, los avisos con el teléfono quieto llegan tarde);
+ * - oficina-android://entrar → Chrome perdió la sesión (la página «no vinculado» de la oficina lo pide): volver a abrir
+ *   la oficina pidiendo un ticket nuevo (MainActivity).
  */
 class AjustesAvisos : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         when (intent?.data?.host) {
             "avisos-prender" -> prender()
+            "entrar" -> reentrar()
             else -> abrirAjustes()
         }
         finish()
+    }
+
+    private fun reentrar() {
+        if (Prefs(this).base == null) return
+        Prefs(this).sesionDesde = 0L
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun prender() {

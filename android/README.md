@@ -37,6 +37,11 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
 Por Tailscale, como la PWA (docs/plan-celular.md): Tailscale prendido en la compu y en el celular, con la misma cuenta,
 y Oficina abierta en la compu. Hace falta Chrome en el celular.
 
+Al abrir, la app despierta a Chrome enseguida (mientras arma la dirección) y, si Chrome ya tiene la cookie de sesión de la
+última vez (se pone con un ticket en `/entrar/…` y dura 90 días), abre la oficina directo, sin pedir otro ticket: son dos
+idas y vueltas menos por Tailscale. Cada 60 días, o si la oficina contesta «hay que volver a entrar» (Chrome perdió la
+cookie; el botón va a `oficina-android://entrar`), pide uno nuevo.
+
 Para que Chrome confíe en la app (sin barra de direcciones y con los avisos delegados), el servidor de la oficina sirve
 `/.well-known/assetlinks.json` (`backend/src/app-android.ts`) con el paquete `app.oficina.android` y la huella de la
 clave con la que se firma el APK (`app/debug.keystore`). Si Chrome no logra verificarlo, la app funciona igual pero con

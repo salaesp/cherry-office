@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.trusted.TrustedWebActivityIntentBuilder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -42,6 +43,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // arranque en frío: que Chrome vaya arrancando ya, mientras se pide el ticket (si hace falta) y se arma la dirección
+        if (Prefs(this).base != null) chrome()?.let { try { CustomTabsClient.connectAndInitialize(applicationContext, it) } catch (_: Exception) {} }
         atender(intent)
     }
 
@@ -107,8 +110,12 @@ class MainActivity : ComponentActivity() {
         // avisosId: con él la web prende los avisos de la app (AvisosNativos) en vez de los de Chrome
         val id = Uri.encode(Prefs(this).dispositivo)
         val destino = "/?movil=1&avisosApp=$avisos&avisosId=$id&avisosDiag=$diag"
-        val token = Prefs(this).token
-        if (token == null) {
+        val prefs = Prefs(this)
+        val token = prefs.token
+        // Chrome ya tiene la cookie de sesión de la última vez (dura 90 días y la oficina la renueva con el uso): directo, sin
+        // ticket. Si igual la perdió (datos de Chrome borrados), la página «no vinculado» vuelve por oficina-android://entrar.
+        val sesionFresca = prefs.sesionDesde > 0 && System.currentTimeMillis() - prefs.sesionDesde < SESION_FRESCA_MS
+        if (token == null || sesionFresca) {
             l.launch(TrustedWebActivityIntentBuilder(Uri.parse("$base$destino$ruta")), null, null, null)
             abierta = true
             oficinaAbierta = true
@@ -133,6 +140,7 @@ class MainActivity : ComponentActivity() {
             val url = if (ticket.isNotBlank()) "$base/entrar/$ticket?siguiente=${Uri.encode(destino)}$ruta" else "$base$destino$ruta"
             try {
                 l.launch(TrustedWebActivityIntentBuilder(Uri.parse(url)), null, null, null)
+                if (ticket.isNotBlank()) prefs.sesionDesde = System.currentTimeMillis()
                 abierta = true
                 oficinaAbierta = true
             } catch (e: Exception) {
@@ -158,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     alVincular = { base, token ->
                         Prefs(this).base = base
                         Prefs(this).token = token
+                        Prefs(this).sesionDesde = 0L
                         Secretaria.actualizar(this)
                         abrir("#/bandeja/hoy")
                     },
@@ -179,5 +188,7 @@ class MainActivity : ComponentActivity() {
         const val ABRIR = "app.oficina.android.ABRIR"
         const val RUTA = "ruta"
         private const val CHROME = "com.android.chrome"
+        /** la cookie de /entrar dura 90 días en Chrome desde que se puso: pasado esto, se pide un ticket nuevo */
+        private const val SESION_FRESCA_MS = 60L * 24 * 3600 * 1000
     }
 }

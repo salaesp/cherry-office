@@ -18,6 +18,12 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("token", null)
         set(v) = sp.edit().putString("token", v).apply()
 
+    /** cuándo Chrome recibió la cookie de sesión (ticket canjeado en /entrar): mientras siga fresca, la app abre la
+     *  oficina directo, sin pedir otro ticket (ahorra dos idas y vueltas por Tailscale al abrir). 0 = pedir ticket. */
+    var sesionDesde: Long
+        get() = sp.getLong("sesion_desde", 0L)
+        set(v) = sp.edit().putLong("sesion_desde", v).apply()
+
     var secretariaId: String?
         get() = sp.getString("sec_id", null)
         set(v) = sp.edit().putString("sec_id", v).apply()

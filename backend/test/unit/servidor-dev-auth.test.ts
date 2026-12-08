@@ -40,6 +40,13 @@ describe('sin credenciales', () => {
     expect((await pedir('GET', '/manifest.webmanifest')).status).not.toBe(401)
   })
 
+  test('abierta por la app de Android (avisosId) sin cookie: ofrece volver a entrar por la app', async () => {
+    const p = await pedir('GET', '/?movil=1&avisosId=abc')
+    expect(p.status).toBe(401)
+    expect(p.cuerpo.toString('utf8')).toContain('href="oficina-android://entrar"')
+    expect((await pedir('GET', '/')).cuerpo.toString('utf8')).not.toContain('oficina-android://')
+  })
+
   test('un token o una cookie inventados no sirven', async () => {
     expect((await pedir('GET', '/api/estado', bearer('hq_falso'))).status).toBe(401)
     expect((await pedir('GET', '/api/estado', { cookie: 'hq_sesion=hqs_falso' })).status).toBe(401)

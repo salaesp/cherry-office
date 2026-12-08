@@ -61,7 +61,7 @@
             android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
             android:exported="false" />
 
-        <!-- La oficina web abre desde acá los ajustes de avisos de esta app y prende sus avisos (AjustesAvisos.kt) -->
+        <!-- La oficina web abre desde acá los ajustes de avisos de esta app, prende sus avisos y pide volver a entrar (AjustesAvisos.kt) -->
         <activity
             android:name=".AjustesAvisos"
             android:exported="true"
@@ -75,6 +75,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="oficina-android" android:host="avisos" />
                 <data android:scheme="oficina-android" android:host="avisos-prender" />
+                <data android:scheme="oficina-android" android:host="entrar" />
             </intent-filter>
         </activity>
 
