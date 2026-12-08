@@ -176,6 +176,16 @@ describe('push', () => {
     expect(m.get('entrega:17')).toMatchObject({ titulo: 'Sofía dejó «Informe de gastos»', texto: 'Subieron un 12 %', tag: 'entrega-17' })
     expect(m.get('entrega:17')!.botones).toEqual([{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }])
     expect(m.get('entregas:2')!.titulo).toBe('2 entregas para revisar')
+    // con su charla y sin archivos: «Contestar» escribiendo (le llega en esa charla); con archivos o en un flujo, «Pedir cambios»
+    const c = queAvisar({ entregasSinRevisar: 3, teEsperan: 1 }, nombre, {
+      preguntas: [{ id: 50, tipo: 'pregunta', estado: 'abierta', agente: 'pato', session: 's9', texto: '¿Cuántas horas manejaste?' }],
+      entregas: [{ id: 20, estado: 'sin_revisar', agente: 'sofi', sid: 's1', titulo: 'Recordatorio' },
+        { id: 21, estado: 'sin_revisar', agente: 'sofi', sid: 's2', titulo: 'Informe', archivos: ['informe.md'] },
+        { id: 22, estado: 'sin_revisar', agente: 'sofi', sid: 's3', titulo: 'Paso', ref: 'flujo:4:1:1' }] })
+    expect(c.get('entrega:20')!.botones![1]).toEqual({ id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' })
+    expect(c.get('entrega:21')!.botones![1]!.id).toBe('cambios')
+    expect(c.get('entrega:22')!.botones![1]!.id).toBe('cambios')
+    expect(c.get('pregunta:50')!.botones).toEqual([{ id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }])
     // el informe de una corrida que dejó una propuesta no suena aparte: suena la propuesta
     const dup = queAvisar({ entregasSinRevisar: 2 }, nombre, { entregas: [
       { id: 1, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's1', titulo: 'Anotar compra', resumen: 'dejé la propuesta #24' },
