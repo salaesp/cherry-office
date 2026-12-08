@@ -1,7 +1,9 @@
 // Eventos de `claude -p --output-format stream-json --verbose`, reducidos a lo que la oficina muestra (Stream.swift).
 // Nunca llevan contenido de archivos ni resultados de herramientas: solo nombres de herramientas, un objetivo corto y,
 // para el chat, un `detalle` de lo que se le pidió a la herramienta (el comando de Bash, la búsqueda, la URL). De cada
-// resultado llega solo si falló y, si falló, un motivo corto (`herramientaFin`, para «Lo que hicieron»).
+// resultado llega si falló y, si falló, un motivo corto (`herramientaFin`, para «Lo que hicieron»). Si salió bien, `salida`
+// trae el comienzo de lo que devolvió: solo lo guarda una acción aprobada (acciones.ts), para poder deshacerla; nadie más
+// lo muestra ni lo manda a /api/actividad.
 // El único contenido es el texto que el agente le escribe a la persona (`texto.contenido`), que solo usa la vista en
 // vivo del chat (CajaVivo); la actividad de la oficina lo ignora.
 import path from 'node:path'
@@ -13,8 +15,9 @@ export type EventoClaude =
   | { tipo: 'pensando' }
   /** `detalle`: lo que se le pidió a la herramienta (comando, patrón, URL, encargo), hasta 600 caracteres. Solo el chat. */
   | { tipo: 'herramienta'; nombre: string; objetivo?: string; detalle?: string; id?: string }
-  /** Terminó la herramienta `id` (el de su `herramienta`): si falló y, si falló, la primera línea del error (hasta 160). */
-  | { tipo: 'herramientaFin'; id: string; error: boolean; motivo?: string }
+  /** Terminó la herramienta `id` (el de su `herramienta`): si falló y, si falló, la primera línea del error (hasta 160).
+   *  `salida`: si salió bien, el comienzo de lo que devolvió (hasta `maxSalida`); solo lo lee acciones.ts. */
+  | { tipo: 'herramientaFin'; id: string; error: boolean; motivo?: string; salida?: string }
   /** Ruta de un archivo que el agente escribió (Write, Edit, NotebookEdit). Llega después de su `herramienta`. */
   | { tipo: 'archivo'; ruta: string }
   /** Un bloque de texto de la respuesta. `contenido` solo lo lee el chat en vivo; nunca va a /api/actividad. */
@@ -66,12 +69,15 @@ export function parsearEvento(linea: string): EventoClaude[] {
       return ctx ? [ctx, ...evs] : evs
     }
     case 'user': {
-      // los resultados de las herramientas: solo si fallaron (nunca el contenido de lo que devolvieron)
+      // los resultados de las herramientas: si fallaron, el motivo; si no, el comienzo de lo que devolvieron (para deshacer)
       const msg = esObjeto(o.message) ? o.message : {}
       const bloques = Array.isArray(msg.content) ? msg.content.filter(esObjeto) : []
       return bloques.flatMap((b): EventoClaude[] => {
         if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') return []
-        if (b.is_error !== true) return [{ tipo: 'herramientaFin', id: b.tool_use_id, error: false }]
+        if (b.is_error !== true) {
+          const sal = salidaDe(b.content)
+          return [sal ? { tipo: 'herramientaFin', id: b.tool_use_id, error: false, salida: sal } : { tipo: 'herramientaFin', id: b.tool_use_id, error: false }]
+        }
         const m = motivoError(b.content)
         return [m ? { tipo: 'herramientaFin', id: b.tool_use_id, error: true, motivo: m } : { tipo: 'herramientaFin', id: b.tool_use_id, error: true }]
       })
@@ -85,6 +91,16 @@ export function parsearEvento(linea: string): EventoClaude[] {
     default:
       return []
   }
+}
+
+/** Largo máximo de `salida` en `herramientaFin`. */
+export const maxSalida = 2000
+
+/** El texto que devolvió una herramienta (string o bloques `text`), recortado a `maxSalida`; undefined si no hay texto. */
+export function salidaDe(c: unknown): string | undefined {
+  const t = (typeof c === 'string' ? c : Array.isArray(c) ? c.filter(esObjeto).map((x) => (x.type === 'text' && typeof x.text === 'string' ? x.text : '')).join('\n') : '').trim()
+  if (t === '') return undefined
+  return largo(t) > maxSalida ? prefijo(t, maxSalida - 1) + '…' : t
 }
 
 /** Primera línea con texto de un error de herramienta, sin etiquetas `<tool_use_error>`, hasta 160 caracteres. */

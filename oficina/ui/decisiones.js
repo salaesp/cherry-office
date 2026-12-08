@@ -1,6 +1,7 @@
-/* Ajustes › Decisiones: lo que la oficina propuso hacer y qué opinó el juez. El juez está en modo observador: opina
-   (lo haría sin preguntarte, o te preguntaría) pero NO cambia nada; sirve para ver, durante unos días, cuánto coincide
-   con lo que vos hacés de verdad. En cada decisión le podés enseñar cómo la querías: sin que te pregunte, o preguntándote
+/* Ajustes › Decisiones: lo que la oficina propuso hacer y qué opinó el juez. Arriba, el interruptor «El juez decide»
+   (PUT /api/decisiones/modo, por oficina): apagado, el juez está en modo observador y opina (lo haría sin preguntarte, o
+   te preguntaría) pero NO cambia nada; prendido, lo reversible que deja pasar se hace solo («Lo hizo solo») y se puede
+   deshacer desde la propuesta. Lo irreversible siempre te lo pregunta. En cada decisión le podés enseñar cómo la querías: sin que te pregunte, o preguntándote
    (aprobar no le dice eso). El juez ve esos casos primero cuando llega uno parecido.
    La pantalla: «Lo que aprendió» (lo enseñado agrupado por herramienta: crece por herramientas, no por casos, con una
    barrita verde/azul), «Últimas» (las 10 más nuevas) y «Ver todas las decisiones» (otra pantalla: buscador, por día, de a
@@ -11,7 +12,7 @@
    GET|PUT /api/decisiones/reglas ({herramienta, texto}: la regla escrita de una herramienta, que el juez ve antes que los
    casos; se edita arriba de «Ver todas» filtrada a esa herramienta),
    POST /api/decisiones/:id/piso {liberar: bool},
-   POST /api/decisiones/:id/revocar {revocada?, nota?}. */
+   POST /api/decisiones/:id/revocar {revocada?, nota?}, GET|PUT /api/decisiones/modo {modo: observador|activo}. */
 window.App = window.App || {};
 App.Decisiones = (function () {
   'use strict';
@@ -19,6 +20,8 @@ App.Decisiones = (function () {
 
   var JUEZ = { ejecutar: 'lo habría hecho sin preguntarte', preguntar: 'te habría preguntado' };
   var VOS = { aprobada: 'Lo aprobaste', descartada: 'Lo descartaste', pendiente: 'Esperando tu respuesta' };
+  /* lo que se hizo solo (el juez la dejó pasar con el interruptor prendido) */
+  var JUEZ_AUTO = 'Lo hizo solo';
   /* quién pidió el trabajo del que salió la acción (lo sabe la oficina, no lo cuenta el agente) */
   var PEDIDO = { persona: 'Lo pediste vos', automatico: 'Automático' };
   var PUNTO = {
@@ -30,8 +33,10 @@ App.Decisiones = (function () {
   function sub(d) {
     var juez = d.clase === 'irreversible'
       ? (d.motivoPiso === 'invitados' ? 'Siempre te pregunta (invita o le avisa a otras personas)' : 'Siempre te pregunta (sale al exterior o mueve plata)')
+      : d.auto ? JUEZ_AUTO + (d.revocada ? ' y lo deshiciste' : '')
       : d.veredicto ? 'El juez ' + JUEZ[d.veredicto] : d.reclasificada ? 'El juez no la vio (antes la decidía el piso)'
       : d.razon ? 'El juez no pudo opinar' : 'El juez todavía no opinó';
+    if (d.auto) return (PEDIDO[d.pedido] ? PEDIDO[d.pedido] + ' · ' : '') + juez;
     return (PEDIDO[d.pedido] ? PEDIDO[d.pedido] + ' · ' : '') + juez + ' · ' + VOS[d.resultado] + (d.revocada ? ' · revocada' : '');
   }
 
@@ -188,14 +193,38 @@ App.Decisiones = (function () {
       return g.directo || g.preguntar ? ponerPunto(f, g.directo >= g.preguntar ? 'directo' : 'preguntar') : f;
     }
 
-    /* la cabecera (el juez en observador) y «Lo que aprendió»; si ya estaban, se reemplazan en su lugar */
+    /* el interruptor «El juez decide»: se guarda al tocarlo (con deshacer en el aviso) */
+    function interruptorJuez(r) {
+      var activo = r.modo === 'activo';
+      var ayuda = h('span');
+      function pintarAyuda(si) {
+        ayuda.textContent = r.apagado ? 'Está apagado en este servidor.'
+          : si ? 'Lo que se puede deshacer y no hace falta preguntarte se hace solo.' : 'Ahora solo opina: todo pasa por tu aprobación.';
+      }
+      function poner(si, silencioso) {
+        err.textContent = '';
+        pintarAyuda(si); sel.poner(si);
+        App.guardando(function () {
+          return App.api.put('/api/decisiones/modo', { modo: si ? 'activo' : 'observador' }).then(function () {
+            r.modo = si ? 'activo' : 'observador';
+            if (!silencioso) App.guardado(si ? 'El juez decide lo reversible.' : 'El juez vuelve a solo opinar.', function () { poner(!si, true); });
+          });
+        }, { alFallar: function () { pintarAyuda(r.modo === 'activo'); sel.poner(r.modo === 'activo'); } });
+      }
+      var sel = App.interruptor(activo, function (si) { poner(si); }, 'El juez decide', !!r.apagado);
+      pintarAyuda(activo);
+      return A.grupo(null, [App.ajuste('El juez decide', ayuda, sel)],
+        'Lo que sale al exterior, mueve plata o invita a otros te lo pregunta siempre. Lo que haga solo lo podés deshacer desde la propuesta.');
+    }
+
+    /* la cabecera (el interruptor y cuánto acierta el juez) y «Lo que aprendió»; si ya estaban, se reemplazan en su lugar */
     function pintarArriba(r, grupos) {
       var resueltas = r.ejecutarSabidas || 0;
-      var cabeza = A.lista(null, [App.fila({
-        marca: 'escudo', titulo: 'El juez está en modo observador',
-        sub: resueltas ? 'De lo que habría hecho sin preguntarte, acertó ' + Math.round((r.aciertoEjecutar || 0) * 100) + '% (' + App.plural(resueltas, 'caso', 'casos') + ')'
-          : 'Todavía no hay suficientes decisiones resueltas para medirlo' })],
-        'Opina pero no cambia nada: todo sigue pasando por tu aprobación.');
+      /* de lo que hizo (o habría hecho) sin preguntarte: cuánto acertó y, si hizo cosas solas, cuántas deshiciste */
+      var medida = resueltas ? 'Acertó ' + Math.round((r.aciertoEjecutar || 0) * 100) + '% de ' + App.plural(resueltas, 'caso', 'casos')
+        : 'Todavía no hay suficientes casos para medirlo';
+      var solo = r.auto ? 'hizo ' + r.auto + (r.auto === 1 ? ' sola' : ' solas') + (r.deshechas ? ', deshiciste ' + r.deshechas : '') : '';
+      var cabeza = h('div.aj-bloques', interruptorJuez(r), A.lista(null, [App.fila({ marca: 'escudo', titulo: 'Cuánto acierta', sub: medida + (solo ? ' · ' + solo : '') })]));
       var casos = grupos.reduce(function (s, g) { return s + g.directo + g.preguntar; }, 0);
       var aprendio = grupos.length ? A.lista('Lo que aprendió', grupos.map(filaAprendido),
         'Lo que le enseñaste, por tipo de acción. Tocá una para ver los casos y escribirle una regla en tus palabras.', { cuenta: App.plural(casos, 'caso', 'casos') }) : h('div');
@@ -208,7 +237,7 @@ App.Decisiones = (function () {
       App.vaciar(cont);
       arriba = null;
       if (!lista.length) {
-        App.add(cont, App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
+        App.add(cont, interruptorJuez(r), App.vacio('escudo', 'Todavía no hay decisiones', 'Cuando un agente proponga una acción, queda registrada acá con lo que opinó el juez.'));
         return;
       }
       var ar = pintarArriba(r, grupos), cabeza = ar.cabeza, aprendio = ar.aprendio;

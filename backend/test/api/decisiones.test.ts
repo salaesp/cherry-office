@@ -86,7 +86,7 @@ describe('Juez.parsear', () => {
 })
 
 describe('resumenDe', () => {
-  const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', veredicto: v, resultado: r, revocada: false, reclasificada: false, creada: 0, actualizada: 0 })
+  const d = (v: Decision['veredicto'], r: Decision['resultado']): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen: 'r', detalle: '{}', decidio: 'juez', modo: 'observador', auto: false, veredicto: v, resultado: r, revocada: false, reclasificada: false, creada: 0, actualizada: 0 })
   test('acierto de «ejecutar»: aprobadas sobre resueltas', () => {
     const r = resumenDe([d('ejecutar', 'aprobada'), d('ejecutar', 'aprobada'), d('ejecutar', 'descartada'), d('ejecutar', 'pendiente'), d('preguntar', 'aprobada')])
     expect(r.aciertoEjecutar).toBeCloseTo(2 / 3)
@@ -105,7 +105,7 @@ describe('resumenDe', () => {
 })
 
 describe('Juez.prompt', () => {
-  const d = (resumen: string, extra: Partial<Decision>): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen, detalle: '{}', decidio: 'juez', modo: 'observador', resultado: 'aprobada', revocada: false, reclasificada: false, creada: 0, actualizada: 0, ...extra })
+  const d = (resumen: string, extra: Partial<Decision>): Decision => ({ id: 1, oficina: 'o', agente: 'a', herramienta: 'h', clase: 'reversible', resumen, detalle: '{}', decidio: 'juez', modo: 'observador', auto: false, resultado: 'aprobada', revocada: false, reclasificada: false, creada: 0, actualizada: 0, ...extra })
   test('los casos enseñados van aparte y antes que las aprobaciones sueltas', () => {
     const t = Juez.prompt({ duenio: 'Sal', agente: 'a', herramienta: 'mcp__x__add_expense', resumen: 'Cargar Steam USD 10', detalle: '{}',
       antecedentes: { ensenadas: [d('Cargar Humble Bundle USD 14,99', { criterio: 'directo', nota: 'los gastos cargalos directo' })], resueltas: [d('Panadería', {})] } })
@@ -362,3 +362,85 @@ describe('Volver a juzgar (API)', () => {
     expect((await f.post(`/api/decisiones/${(await decisiones(f))[0]!.id as number}/juzgar`)).status).toBe(409)
   })
 })
+
+describe('Juez activo y deshacer', () => {
+  const conGasto = async (f: Fix) => expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto] }] })).status).toBe(200)
+  const accion = async (f: Fix, id: number) => dict((await f.get('/api/acciones', { id: String(id) })).obj.accion)
+
+  test('el interruptor: observador por defecto, activo por oficina; valida el modo', async () => {
+    const f = await fix()
+    expect((await f.get('/api/decisiones/modo')).obj).toEqual({ modo: 'observador', apagado: false })
+    expect((await f.put('/api/decisiones/modo', { modo: 'raro' })).status).toBe(400)
+    expect((await f.put('/api/decisiones/modo', { modo: 'activo' })).obj).toEqual({ modo: 'activo', apagado: false })
+    expect(str((await f.get('/api/decisiones/resumen')).obj.modo)).toBe('activo')
+  })
+
+  test('con HQ_JUEZ=off el interruptor no se puede prender', async () => {
+    const f = await Fix.crear({ deps: ['Dirección'], agentes: [{ id: 'marce', depto: 'direccion', rol: 'Directora' }], env: { HQ_PROGRAMADOR: '0', HQ_JUEZ: 'off' } })
+    expect((await f.get('/api/decisiones/modo')).obj).toEqual({ modo: 'observador', apagado: true })
+    expect((await f.put('/api/decisiones/modo', { modo: 'activo' })).status).toBe(409)
+  })
+
+  test('activo: lo reversible que el juez deja pasar se ejecuta solo, guarda lo que devolvió y se puede deshacer', async () => {
+    const f = await fix()
+    await conGasto(f)
+    expect((await f.put('/api/decisiones/modo', { modo: 'activo' })).status).toBe(200)
+    await proponer(f, gasto, 'Panadería $17.000 ACCION_SALIDA', { titulo: 'Panadería', monto: 17000 })
+    const d0 = (await decisiones(f))[0]!
+    const id = d0.accion as number
+    expect(await esperar(async () => str((await accion(f, id)).estado) === 'hecha', 15)).toBe(true)
+    const d = (await decisiones(f))[0]!
+    expect(d).toMatchObject({ auto: true, resultado: 'aprobada', modo: 'activo', coincide: true })
+    expect(str((await entregaDe(f, (await accion(f, id)).entrega as number)).estado)).toBe('revisada')
+    // el sistema de la corrida dice que la dejó pasar el juez
+    const l = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).at(-1)!
+    expect(l[l.indexOf('--append-system-prompt') + 1]).toContain('El juez de la oficina la dejó pasar')
+
+    // deshacer: la corrida recibe lo que devolvió la herramienta y queda deshecha; la decisión, revocada
+    expect((await f.post('/api/acciones/999/deshacer')).status).toBe(404)
+    const r = await f.post(`/api/acciones/${id}/deshacer`)
+    expect(r.status, JSON.stringify(r.obj)).toBe(202)
+    expect(await esperar(async () => str((await accion(f, id)).estado) === 'deshecha', 15)).toBe(true)
+    const dh = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción a deshacer (')).at(-1)!
+    expect(dh.at(-1)).toContain('{"id":777,"ok":true}')
+    expect(dh[dh.indexOf('--append-system-prompt') + 1]).toContain('pidió DESHACER')
+    expect((await decisiones(f))[0]).toMatchObject({ revocada: true, coincide: false, nota: 'Deshecha' })
+    expect((await f.post(`/api/acciones/${id}/deshacer`)).status).toBe(409)
+    expect((await f.get('/api/decisiones/resumen')).obj).toMatchObject({ auto: 1, deshechas: 1 })
+  })
+
+  test('activo: lo irreversible y lo que el juez manda preguntar quedan pendientes', async () => {
+    const f = await fix()
+    expect((await f.patch('/api/agentes/marce', { conectores: [{ servidor: 'Gastienzos', leer: [], actuar: [gasto, crearCal] }] })).status).toBe(200)
+    expect((await f.put('/api/decisiones/modo', { modo: 'activo' })).status).toBe(200)
+    await proponer(f, crearCal, 'Reunión con Ro', { summary: 'Reunión', attendees: ['ro@x.com'] })
+    f.sb.responder('juez', '{"preguntar":true,"razon":"Monto raro."}')
+    await proponer(f, gasto, 'Gasto raro')
+    expect(await esperar(async () => (await decisiones(f))[0]?.veredicto === 'preguntar', 15)).toBe(true)
+    await new Promise((x) => setTimeout(x, 300))
+    const pend = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)
+    expect(pend.length).toBe(2)
+    expect((await decisiones(f)).every((d) => d.auto === false)).toBe(true)
+  })
+
+  test('deshacer una aprobada a mano; si no se pudo, vuelve a hecha con el motivo', async () => {
+    const f = await fix()
+    await conGasto(f)
+    await proponer(f, gasto, 'Panadería ACCION_SALIDA')
+    const ac = lista((await f.get('/api/acciones', { estado: 'pendiente' })).obj.acciones)[0]!
+    expect((await f.post(`/api/acciones/${ac.id}/deshacer`)).status).toBe(409)
+    expect((await f.post(`/api/entregas/${ac.entrega}/ejecutar`)).status).toBe(202)
+    expect(await esperar(async () => str((await accion(f, ac.id as number)).estado) === 'hecha', 15)).toBe(true)
+    f.sb.responder('deshacer', 'NO SE PUDO: no tengo una herramienta para borrar gastos.')
+    expect((await f.post(`/api/acciones/${ac.id}/deshacer`)).status).toBe(202)
+    expect(await esperar(async () => (await accion(f, ac.id as number)).noDeshecha !== null, 15)).toBe(true)
+    const a = await accion(f, ac.id as number)
+    expect(str(a.estado)).toBe('hecha')
+    expect(str(a.noDeshecha)).toBe('no tengo una herramienta para borrar gastos.')
+    expect((await decisiones(f))[0]!.revocada).toBe(false)
+  })
+})
+
+async function entregaDe(f: Fix, id: number) {
+  return dict((await f.get(`/api/entregas/${id}`)).obj.entrega ?? (await f.get(`/api/entregas/${id}`)).obj)
+}

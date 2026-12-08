@@ -7,14 +7,18 @@
 //   terminar). Corriendo solos (encargos, tareas, pasos de flujo) los agentes no las tienen, salvo el coordinador, que puede
 //   delegar (no preguntar) en sus corridas sin la persona, como hacía con `encargar`, que esto reemplaza.
 // - Lo pedido explícito espera `Delegaciones.ventana` segundos antes de lanzarse (para «Deshacer»); lo deducido queda como
-//   propuesta hasta que la persona lo confirma. Con `cuando`, queda como tarea única en oficina.json.
+//   propuesta hasta que la persona lo confirma. Con `cuando`, queda como tarea única en oficina.json. Lo deducido pasa por el
+//   juez (decisiones.ts, herramienta `delegar`): en modo activo, si el juez ve que no hace falta preguntar, la propuesta sale
+//   sola con la misma ventana de «Deshacer» (`datos.auto`).
 // - Son distintas de lo que ya existe entre agentes: `consultar` (preguntarle algo a un colega) y `pedir` / `quedo_esperando`
 //   (necesitar algo de un colega para el trabajo propio).
 import { accionJSON, accionesDe, type AccionPropuesta } from './acciones.js'
 import { mcpDe, normalizar, sanear } from './consultas.js'
+import { Juez, decisionesDe, herramientaDelegar } from './decisiones.js'
+import { jsonCompacto } from './json-swift.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, type Obj } from './json.js'
-import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
+import { MCPResultados, pedidoDe, type IdentidadMCP, type MCPHerramientas, type MCPResultado, type PedidoPor } from './mcp-protocolo.js'
 import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
 import { Programador, programadorDe, type Ejecucion } from './programador.js'
@@ -329,13 +333,22 @@ export class Delegaciones {
 
   /** Registra una delegación. `directo`: corre enseguida (el coordinador sin la persona); `explicito`: espera la ventana;
    *  si no, queda como propuesta. */
-  delegar(act: OficinaActiva, de: AgenteDef, sid: string, p: { para: AgenteDef; nombre: string; consigna: string; explicito: boolean; directo?: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] } }): Tarjeta {
+  delegar(act: OficinaActiva, de: AgenteDef, sid: string, p: { para: AgenteDef; nombre: string; consigna: string; explicito: boolean; directo?: boolean; cuando?: { fecha: string; hora: string }; citas?: { texto: string; compartido: Obj[] }; pedido?: PedidoPor }): Tarjeta {
     const datos: Obj = {
       para: p.para.id, nombre: p.nombre, consigna: p.consigna, ...(p.cuando ? { cuando: p.cuando } : {}), ...(p.directo ? { sinPersona: true } : {}),
       ...(p.citas ? { citado: p.citas.texto, compartido: p.citas.compartido } : {}),
     }
     const base = { oficina: act.carpeta, agente: de.id, sid, turno: this.turno(sid), tipo: 'delegacion' as const }
-    if (!p.explicito && !p.directo) return this.store.crear({ ...base, estado: 'propuesta', datos })
+    if (!p.explicito && !p.directo) {
+      const t = this.store.crear({ ...base, estado: 'propuesta', datos })
+      // pasa por el juez: en observador solo opina; en activo, si la deja pasar, sale sola (dejarPasar)
+      Juez.observar(this.s, {
+        oficina: act.carpeta, agente: de.id, tarjeta: t.id, herramienta: herramientaDelegar, resumen: prefijo(`Pasarle a ${p.para.nombre}: ${p.nombre}`, 300),
+        detalle: jsonCompacto({ para: `${p.para.nombre} (${p.para.rol})`, nombre: p.nombre, consigna: prefijo(p.consigna, 1500), ...(p.cuando ? { cuando: `${p.cuando.fecha} ${p.cuando.hora}` } : {}) }),
+        ...(p.pedido ? { pedido: p.pedido } : {}),
+      })
+      return t
+    }
     const empieza = Date.now() / 1000 + (p.cuando || p.directo ? 0 : Delegaciones.ventana)
     const t = this.store.crear({ ...base, estado: 'esperando', datos: { ...datos, empieza } })
     this.agendar(t)
@@ -369,6 +382,17 @@ export class Delegaciones {
     }, Math.max(0, empieza * 1000 - Date.now()))
     h.unref?.()
     this.timers.set(t.id, h)
+  }
+
+  /** El juez dejó pasar una propuesta (modo activo): sale como si la persona la hubiera confirmado, con la ventana de
+   *  «Deshacer» (o programada, si tiene `cuando`). true si la tarjeta seguía siendo una propuesta. */
+  dejarPasar(id: number): boolean {
+    const t = this.store.una(id)
+    if (!t || t.tipo !== 'delegacion' || t.estado !== 'propuesta') return false
+    const empieza = Date.now() / 1000 + (t.datos.cuando ? 0 : Delegaciones.ventana)
+    this.store.poner(id, { estado: 'esperando', datos: { ...t.datos, empieza, auto: true } })
+    this.agendar(this.store.una(id)!)
+    return true
   }
 
   /** Lanza una delegación que espera (o la programa, si tiene `cuando`). */
@@ -452,17 +476,25 @@ export class Delegaciones {
           try { this.s.oficinas.modificar((o) => { if (o.tareas) o.tareas = o.tareas.filter((x) => x.id !== tarea) }) } catch {}
         } else throw new ErrorAPI(409, t.estado === 'corriendo' ? 'Ya empezó: detenelo desde Trabajo.' : 'Ya no se puede cancelar.')
         this.store.poner(t.id, { estado: 'cancelada' })
+        // la había dejado pasar el juez y la persona la frenó: el juez aprende que esto había que preguntarlo
+        if (t.datos.auto === true) {
+          const dec = decisionesDe(this.s)
+          const d = dec?.dePor(t.oficina, 'tarjeta', t.id)
+          if (d) dec?.revocar(t.oficina, d.id, true, 'Deshecha')
+        }
         return {}
       }
       if (accion === 'descartar') {
         if (t.estado !== 'propuesta') throw new ErrorAPI(409, 'Esa delegación ya no es una propuesta.')
         this.store.poner(t.id, { estado: 'cancelada' })
+        decisionesDe(this.s)?.resolver(t.oficina, t.id, 'descartada', 'tarjeta')
         return {}
       }
       if (accion === 'confirmar' || accion === 'ya') {
         if (accion === 'confirmar' && t.estado !== 'propuesta') throw new ErrorAPI(409, 'Esa delegación ya no es una propuesta.')
         if (accion === 'ya' && t.estado !== 'esperando') throw new ErrorAPI(409, 'Esa delegación no está esperando.')
         clearTimeout(this.timers.get(t.id)); this.timers.delete(t.id)
+        if (accion === 'confirmar') decisionesDe(this.s)?.resolver(t.oficina, t.id, 'aprobada', 'tarjeta')
         this.store.poner(t.id, { estado: 'esperando', datos: { ...t.datos, empieza: Date.now() / 1000 } })
         await this.lanzar(t.id)
         return {}
@@ -656,9 +688,13 @@ export class HerramientasDelegar implements MCPHerramientas {
     const t = this.d.delegar(act, de, this.identidad.sid, {
       para, nombre: prefijo(nombre, L.maxNombre), consigna: prefijo(consigna, L.maxConsigna),
       explicito: this.op.conPersona ? a.explicito === true : true, directo: !this.op.conPersona, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}),
+      pedido: pedidoDe(this.identidad),
     })
     const jefe = act.oficina.duenio.trim() || 'la persona'
-    const aviso = t.estado === 'propuesta' ? `Quedó como propuesta: ${jefe} la confirma o la descarta.`
+    const dec = decisionesDe(this.s)
+    const manda = dec ? Juez.manda(dec, act.carpeta) : false
+    const aviso = t.estado === 'propuesta'
+      ? (manda ? `Quedó como propuesta: si el juez de la oficina ve que no hace falta preguntar, sale sola en un momento; si no, ${jefe} la confirma o la descarta.` : `Quedó como propuesta: ${jefe} la confirma o la descarta.`)
       : cuando ? `Queda programado para el ${cuando.fecha.split('-').reverse().join('/')} a las ${formatearHora(cuando.hora, this.s.config.formatoHora)}.`
       : this.op.conPersona ? `Se lanza en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).` : 'Ya está corriendo.'
     return MCPResultados.ok(JSON.stringify({ ok: true, delegacion: t.id, agente: para.id, estado: t.estado, aviso }))
@@ -770,9 +806,14 @@ export class DelegarRouter implements SubRouter {
 
 // MARK: - instalación
 
+/** El juez dejó pasar una delegación (una sola vez por proceso: busca las delegaciones de esos servicios). */
+const dejarPasarDelegacion = (s: Servicios, dec: { tarjeta?: number }) =>
+  dec.tarjeta === undefined ? false : (s.huecos.delegaciones as Delegaciones | undefined)?.dejarPasar(dec.tarjeta) ?? false
+
 export function instalar(s: Servicios) {
   const d = new Delegaciones(s, new TarjetasStore(s.store.db))
   s.huecos.delegaciones = d
+  if (!Juez.alDejarPasar.includes(dejarPasarDelegacion)) Juez.alDejarPasar.push(dejarPasarDelegacion)
   s.router.registrarExtra(new DelegarRouter(s, d))
   mcpDe(s)?.registrarHerramientas(herramientasDelegar)
   s.charla = () => ({

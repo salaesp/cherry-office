@@ -25,7 +25,7 @@ import type { IdentidadMCP } from './mcp-protocolo.js'
 import type { Capacidades, Motor, OpcionesSinAgente, PedidoChat, PedidoLectura, PedidoSoloLectura, RespuestaChat } from './motor.js'
 import { argumentos, variableTokenMCP, type ServidorExtra } from './permisos.js'
 import type { PermisosVivos } from './permisos-vivos.js'
-import { detalle as detalleHerramienta, motivoError, objetivo, type EventoClaude, type Observador } from './stream.js'
+import { detalle as detalleHerramienta, motivoError, objetivo, salidaDe, type EventoClaude, type Observador } from './stream.js'
 import { vedadasDatos } from './datos-vedados.js'
 import { InstaladorOpenCode, binarioInstalado } from './opencode-instalar.js'
 
@@ -704,7 +704,10 @@ export class MotorOpenCode implements Motor {
               emitir(her)
             }
           }
-          if (st.status === 'completed') emitir({ tipo: 'herramientaFin', id: String(part.id), error: false })
+          if (st.status === 'completed') {
+            const sal = salidaDe(st.output)
+            emitir(sal ? { tipo: 'herramientaFin', id: String(part.id), error: false, salida: sal } : { tipo: 'herramientaFin', id: String(part.id), error: false })
+          }
           else if (st.status === 'error') {
             const m = motivoError(typeof st.error === 'string' ? st.error : '')
             emitir(m ? { tipo: 'herramientaFin', id: String(part.id), error: true, motivo: m } : { tipo: 'herramientaFin', id: String(part.id), error: true })

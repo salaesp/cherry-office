@@ -29,11 +29,14 @@ describe('clasificar', () => {
     expect(secretoDe('mcp__hq__api', 'cloudflare · GET /zones')).toBe('cloudflare')
   })
 
-  test('el parser trae el id de la herramienta y, del resultado, solo si falló', () => {
+  test('el parser trae el id de la herramienta y, del resultado, el motivo si falló o el comienzo de lo que devolvió', () => {
     const [u] = parsearEvento(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a1', name: 'Bash', input: { command: 'ls' } }] } }))
     expect(u).toMatchObject({ tipo: 'herramienta', id: 'a1' })
     const r = (is_error: boolean, content: unknown) => parsearEvento(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a1', is_error, content }] } }))
-    expect(r(false, 'contenido privado')).toEqual([{ tipo: 'herramientaFin', id: 'a1', error: false }])
+    expect(r(false, 'lo que devolvió')).toEqual([{ tipo: 'herramientaFin', id: 'a1', error: false, salida: 'lo que devolvió' }])
+    expect(r(false, [{ type: 'text', text: '{"id":7}' }])).toEqual([{ tipo: 'herramientaFin', id: 'a1', error: false, salida: '{"id":7}' }])
+    expect(r(false, '')).toEqual([{ tipo: 'herramientaFin', id: 'a1', error: false }])
+    expect(String((r(false, 'x'.repeat(5000))[0] as { salida: string }).salida).length).toBe(2000)
     expect(r(true, '<tool_use_error>Exit code 1</tool_use_error>\nresto')).toEqual([{ tipo: 'herramientaFin', id: 'a1', error: true, motivo: 'Exit code 1' }])
   })
 })

@@ -1,10 +1,13 @@
 // Acciones hacia afuera con aprobación de la persona (Acciones.swift + AccionesStore.swift): un agente PROPONE usar una
 // herramienta de actuar de un conector (mandar un mail, crear un evento) y recién cuando la persona la aprueba se ejecuta,
-// con el Programador y SOLO esa herramienta habilitada. `Acciones.actuar/herramientasMCP` (nombres) están en permisos.ts.
+// con el Programador y SOLO esa herramienta habilitada. Con el juez en modo activo (decisiones.ts), lo reversible que el
+// juez deja pasar se ejecuta solo. Una acción hecha se puede DESHACER: se guarda el comienzo de lo que devolvió la
+// herramienta (`salida`, con el id de lo creado) y una corrida del mismo agente la revierte con sus herramientas de actuar.
+// `Acciones.actuar/herramientasMCP` (nombres) están en permisos.ts.
 import { mcpDe, sanear } from './consultas.js'
 import { iso } from './entregas.js'
 import { ErrorAPI } from './errores.js'
-import { Juez, decisionesDe } from './decisiones.js'
+import { Juez, decisionesDe, type AlDejarPasar } from './decisiones.js'
 import { jsonCompacto } from './json-swift.js'
 import { esObjeto, type Obj } from './json.js'
 import { MCPResultados, pedidoDe, type IdentidadMCP, type MCPHerramientas, type MCPResultado } from './mcp-protocolo.js'
@@ -39,11 +42,16 @@ export type AccionPropuesta = {
   nota?: string
   /** Cómo leer un cambio en una planilla (objeto JSON como texto: nombre, hoja, fila, columnas, antes), si el agente lo contó. */
   planilla?: string
+  /** El comienzo de lo que devolvió la herramienta al ejecutarse (para deshacerla: ahí viene el id de lo creado). */
+  salida?: string
+  /** Por qué no se pudo deshacer, si se intentó y falló. */
+  noDeshecha?: string
   creada: number
   actualizada: number
 }
 
-export const estadosAccion = ['pendiente', 'ejecutando', 'hecha', 'error', 'descartada']
+/** `deshaciendo` → `deshecha` (o vuelve a `hecha` con `noDeshecha` si no se pudo). */
+export const estadosAccion = ['pendiente', 'ejecutando', 'hecha', 'error', 'descartada', 'deshaciendo', 'deshecha']
 
 export function accionJSON(a: AccionPropuesta): Obj {
   let detalle: unknown = {}
@@ -56,11 +64,11 @@ export function accionJSON(a: AccionPropuesta): Obj {
     id: a.id, agente: a.agente, sid: a.sid, herramienta: a.herramienta, resumen: a.resumen, detalle, estado: a.estado,
     creada: iso(a.creada), actualizada: iso(a.actualizada),
     entrega: a.entrega ?? null, resultado: a.resultado ?? null, ejecucion: a.ejecucion ?? null,
-    origen, nota: a.nota ?? null, planilla,
+    origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null,
   }
 }
 
-const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,creada,actualizada'
+const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,creada,actualizada'
 
 function deFila(f: Fila): AccionPropuesta {
   const a: AccionPropuesta = {
@@ -73,6 +81,8 @@ function deFila(f: Fila): AccionPropuesta {
   if (f.origen !== null && f.origen !== undefined && txt(f.origen) !== '') a.origen = txt(f.origen)
   if (f.nota !== null && f.nota !== undefined && txt(f.nota) !== '') a.nota = txt(f.nota)
   if (f.planilla !== null && f.planilla !== undefined && txt(f.planilla) !== '') a.planilla = txt(f.planilla)
+  if (f.salida !== null && f.salida !== undefined && txt(f.salida) !== '') a.salida = txt(f.salida)
+  if (f.nodeshecha !== null && f.nodeshecha !== undefined && txt(f.nodeshecha) !== '') a.noDeshecha = txt(f.nodeshecha)
   return a
 }
 
@@ -97,7 +107,7 @@ export class AccionesStore {
     if (this.columnasListas) return
     // origen, nota y planilla llegaron después: las bases viejas no las tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('acciones')").map((f) => txt(f.name))
-    for (const c of ['origen', 'nota', 'planilla']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
+    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
     this.columnasListas = true
   }
 
@@ -170,6 +180,22 @@ export class AccionesStore {
     } catch {
       return []
     }
+  }
+
+  /** Lo que devolvió la herramienta al ejecutar la acción. */
+  guardarSalida(id: number, salida: string) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE acciones SET salida=? WHERE id=?', [salida, id])
+    } catch {}
+  }
+
+  /** Por qué no se pudo deshacer (undefined lo borra). */
+  marcarNoDeshecha(id: number, motivo?: string) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE acciones SET nodeshecha=?, actualizada=? WHERE id=?', [motivo ?? null, Date.now() / 1000, id])
+    } catch {}
   }
 
   actualizar(id: number, estado: string, resultado?: string, ejecucion?: number) {
@@ -254,13 +280,56 @@ export const Acciones = {
     return /^[+-]?\d+$/.test(t) ? Number(t) : undefined
   },
 
+  /** Id de tarea de la corrida que deshace una acción: `accion:d<id>` (cuenta como acción: sin entrega aparte). */
+  idDeshacer: (id: number) => `${Programador.prefijoAccion}d${id}`,
+
+  /** `accion:d<id>` -> id. */
+  deDeshacer(tarea: string): number | undefined {
+    const m = new RegExp(`^${Programador.prefijoAccion}d(\\d+)$`).exec(tarea)
+    return m ? Number(m[1]) : undefined
+  },
+
   /** Engancha la ejecución de las acciones aprobadas al programador: al terminar bien, la acción queda hecha con su
    *  resultado; si falla, pasa a error. No deja una entrega aparte: la persona ya la pidió al aprobar, y el resultado se
    *  ve en la propia propuesta (y si falla, el programador deja su aviso). */
   instalar(s: Servicios, store: AccionesStore) {
     const prog = s.huecos.programador as Programador | undefined
     prog?.sinEntregar((tarea) => tarea.startsWith(Programador.prefijoAccion))
+    // el juez en modo activo deja pasar una acción reversible: se ejecuta sola
+    if (!Juez.alDejarPasar.includes(dejarPasarAccion)) Juez.alDejarPasar.push(dejarPasarAccion)
+    // lo que devuelve la herramienta de una acción (para poder deshacerla): solo en las corridas `accion:<id>`
+    s.motor.actividad.oyentes.push((c) => {
+      const id = c.ref === undefined ? undefined : Acciones.deAccion(c.ref)
+      if (id === undefined) return undefined
+      const ac = store.una(c.oficina, id)
+      if (!ac) return undefined
+      const suyas = new Set<string>()
+      return (e) => {
+        if (e.tipo === 'herramienta' && e.nombre === ac.herramienta && e.id) suyas.add(e.id)
+        else if (e.tipo === 'herramientaFin' && suyas.has(e.id) && !e.error && e.salida) store.guardarSalida(id, e.salida)
+      }
+    })
     prog?.alTerminar((ej) => {
+      const dh = Acciones.deDeshacer(ej.tarea)
+      if (dh !== undefined) {
+        const ac = store.una(ej.oficina, dh)
+        if (!ac || ac.estado !== 'deshaciendo' || ej.estado === 'corriendo' || ej.estado === 'esperando_permiso') return
+        // la corrida avisa si no pudo: empieza con «NO SE PUDO» (lo pide el sistema de la corrida)
+        const texto = (ej.resultado ?? '').trim()
+        const noPudo = ej.estado !== 'ok' || /^no se pudo\b/i.test(texto)
+        if (noPudo) {
+          store.actualizar(dh, 'hecha')
+          store.marcarNoDeshecha(dh, prefijo((ej.estado !== 'ok' ? ej.error : texto.replace(/^no se pudo\b[:.\s-]*/i, '')) || 'No se pudo deshacer.', 300))
+        } else {
+          store.actualizar(dh, 'deshecha')
+          store.marcarNoDeshecha(dh)
+          // el juez aprende: esto no tenía que pasar (si lo había dejado pasar él, cuenta como un error suyo)
+          const dec = decisionesDe(s)
+          const d = dec?.dePor(ej.oficina, 'accion', dh)
+          if (d) dec?.revocar(ej.oficina, d.id, true, 'Deshecha')
+        }
+        return
+      }
       const id = Acciones.deAccion(ej.tarea)
       const ac = id === undefined ? undefined : store.una(ej.oficina, id)
       if (id === undefined || !ac) return
@@ -288,7 +357,70 @@ export const Acciones = {
     }
   },
 
-  async ejecutarReservada(s: Servicios, store: AccionesStore, act: OficinaActiva, entrega: Entrega, id: number): Promise<Ejecucion> {
+  /** El juez la dejó pasar (modo activo): se ejecuta como si la persona la hubiera aprobado. true si se lanzó. */
+  async ejecutarAuto(s: Servicios, oficina: string, id: number): Promise<boolean> {
+    const act = s.oficinas.activa()
+    if (!act || act.carpeta !== oficina) return false
+    const store = accionesDe(s)
+    const ac = store.una(oficina, id)
+    if (!ac || ac.estado !== 'pendiente' || ac.entrega === undefined) return false
+    const entrega = s.entregas.una(oficina, ac.entrega)
+    if (!entrega) return false
+    const clave = oficina + '\u001f' + id
+    if (store.tomadas.has(clave)) return false
+    store.tomadas.add(clave)
+    try {
+      await Acciones.ejecutarReservada(s, store, act, entrega, id, true)
+      return true
+    } catch {
+      return false
+    } finally {
+      store.tomadas.delete(clave)
+    }
+  },
+
+  /** «Deshacer» de una acción hecha: una corrida del agente que la hizo, con sus herramientas de actuar, la revierte con lo
+   *  que se sabe (argumentos, lo que devolvió la herramienta, cómo estaba la planilla). Es un pedido de la persona: no pasa
+   *  por una propuesta. Al terminar queda `deshecha`, o vuelve a `hecha` con el motivo si no se pudo. */
+  async deshacer(s: Servicios, act: OficinaActiva, id: number): Promise<Ejecucion> {
+    const store = accionesDe(s)
+    const ac = store.una(act.carpeta, id)
+    if (!ac) throw new ErrorAPI(404, 'No existe esa acción.')
+    if (ac.estado !== 'hecha') throw new ErrorAPI(409, ac.estado === 'deshaciendo' ? 'Ya se está deshaciendo.' : ac.estado === 'deshecha' ? 'Ya está deshecha.' : 'Solo se puede deshacer una acción hecha.')
+    const def = act.oficina.agentes.find((a) => a.id === ac.agente)
+    if (!def) throw new ErrorAPI(409, 'El agente que la hizo ya no está en la oficina.')
+    const actuar = actuarDe(s, act.oficina, def)
+    if (actuar.length === 0) throw new ErrorAPI(409, 'El agente ya no tiene herramientas para actuar.')
+    const prog = s.huecos.programador as Programador | undefined
+    if (!prog) throw new ErrorAPI(500, 'No pude deshacer la acción.')
+    const clave = act.carpeta + '\u001f' + id
+    if (store.tomadas.has(clave)) throw new ErrorAPI(409, 'Esa acción ya se está moviendo.')
+    store.tomadas.add(clave)
+    const jefe = act.oficina.duenio.trim()
+    const pide = jefe === '' ? 'La persona' : jefe
+    const sistema = `# Deshacer una acción
+${pide} pidió DESHACER la acción del mensaje, que ya se hizo. Revertí exactamente eso con las herramientas que tenés para actuar: si creó algo, borralo; si cambió algo, volvelo a como estaba. Buscá primero lo que haga falta (por ejemplo el id de lo creado, en lo que devolvió la herramienta o buscándolo) y no toques nada más. Si no se puede deshacer (no hay una herramienta para eso, o ya no está), no hagas nada y empezá tu respuesta con «NO SE PUDO:» y el motivo en una frase. Si lo deshiciste, contá en una frase qué hiciste.`
+    let planilla = ''
+    try { const p = ac.planilla ? JSON.parse(ac.planilla) : undefined; if (esObjeto(p)) planilla = `\nPlanilla (cómo estaba antes): ${jsonCompacto(p)}` } catch {}
+    const consigna = `Acción a deshacer (${ac.herramienta}):
+
+Resumen: ${ac.resumen}
+Argumentos con los que se hizo (JSON): ${ac.detalle}
+Lo que devolvió la herramienta: ${ac.salida ?? '(no se guardó)'}
+Lo que contó el agente al hacerla: ${ac.resultado ?? '(nada)'}${planilla}`
+    store.actualizar(id, 'deshaciendo')
+    store.marcarNoDeshecha(id)
+    try {
+      return await prog.encargarLibre(act, def, { id: Acciones.idDeshacer(id), nombre: 'Deshacer: ' + ac.resumen, consigna, sistema, actuar })
+    } catch (e) {
+      store.actualizar(id, 'hecha')
+      throw e
+    } finally {
+      store.tomadas.delete(clave)
+    }
+  },
+
+  async ejecutarReservada(s: Servicios, store: AccionesStore, act: OficinaActiva, entrega: Entrega, id: number, auto = false): Promise<Ejecucion> {
     const ac = store.una(act.carpeta, id)
     if (!ac || ac.estado !== 'pendiente') throw new ErrorAPI(409, 'Esa acción ya no está pendiente.')
     const def = act.oficina.agentes.find((a) => a.id === ac.agente)
@@ -298,7 +430,7 @@ export const Acciones = {
     const aprueba = jefe === '' ? 'La persona' : jefe
     // las reglas van como mensaje de sistema; en la charla queda solo la acción aprobada
     const sistema = `# Acción aprobada
-${aprueba} aprobó la acción del mensaje. Ejecutá exactamente eso con la herramienta ${ac.herramienta} y esos argumentos, y no hagas nada más. Cuando termine, contá en una o dos frases qué hizo la herramienta.`
+${auto ? `El juez de la oficina la dejó pasar sin preguntarle a ${jefe === '' ? 'la persona' : jefe}` : `${aprueba} aprobó la acción del mensaje`}. Ejecutá exactamente eso con la herramienta ${ac.herramienta} y esos argumentos, y no hagas nada más. Cuando termine, contá en una o dos frases qué hizo la herramienta.`
     const consigna = `Acción aprobada (${ac.herramienta}):
 
 Resumen: ${ac.resumen}
@@ -308,7 +440,7 @@ Argumentos (JSON): ${ac.detalle}`
     s.entregas.marcar(act.carpeta, entrega.id, 'revisada')
     store.actualizar(id, 'ejecutando')
     try {
-      const ej = await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: 'Acción aprobada: ' + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
+      const ej = await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: (auto ? 'Acción del juez: ' : 'Acción aprobada: ') + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
       // recién acá cuenta como aprobada: si no se pudo lanzar, la acción vuelve a pendiente y la persona puede descartarla
       decisionesDe(s)?.resolver(act.carpeta, id, 'aprobada')
       return ej
@@ -343,6 +475,9 @@ Argumentos (JSON): ${ac.detalle}`
   },
 }
 
+/** El juez dejó pasar una acción (se instala una sola vez por proceso). */
+const dejarPasarAccion: AlDejarPasar = (s, d) => (d.accion === undefined ? false : Acciones.ejecutarAuto(s, d.oficina, d.accion))
+
 // MARK: - herramienta MCP
 
 /** `proponer_accion` atada a un token. */
@@ -352,7 +487,7 @@ export class HerramientasAcciones implements MCPHerramientas {
   get definiciones(): Obj[] {
     return [{
       name: 'proponer_accion',
-      description: `Propone una acción que sale de la oficina (mandar un mail, crear un evento...) con una herramienta de conector que tenés asignada para actuar. NO la ejecuta: la persona la revisa y, si la aprueba, recién ahí se ejecuta. Máximo ${Acciones.maxPorCorrida} propuestas por mensaje.`,
+      description: `Propone una acción que sale de la oficina (mandar un mail, crear un evento...) con una herramienta de conector que tenés asignada para actuar. NO la ejecuta en el momento: la persona la revisa y, si la aprueba, recién ahí se ejecuta (si el juez de la oficina está activo y ve que no hace falta preguntar, se ejecuta sola, y la persona la puede deshacer). Máximo ${Acciones.maxPorCorrida} propuestas por mensaje.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -428,11 +563,15 @@ export class HerramientasAcciones implements MCPHerramientas {
     if (!e) return MCPResultados.error('No pude guardar la propuesta.')
     const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}), ...(planilla ? { planilla } : {}) })
     if (!ac) return MCPResultados.error('No pude guardar la acción.')
-    // registro de decisiones y juez en modo observador: no cambia nada de lo que pasa con la propuesta
+    // registro de decisiones y juez: en observador no cambia nada; en activo, si el juez la deja pasar, se ejecuta sola
+    const manda = (() => { const d = decisionesDe(s); return d ? Juez.manda(d, this.identidad.oficina) : false })()
     Juez.observar(s, { oficina: this.identidad.oficina, agente: ag.id, accion: ac.id, herramienta: h, resumen, detalle, ...(origen ? { origen } : {}), pedido: pedidoDe(this.identidad) })
     const descartadas = Acciones.reemplazar(s, this.identidad.oficina, ag.id, ac.id, args.reemplaza)
     const aviso = descartadas.length ? ` Descarté ${descartadas.length === 1 ? 'la propuesta vieja' : 'las propuestas viejas'} ${descartadas.map((n) => '#' + n).join(', ')}.` : ''
-    return MCPResultados.ok(`Propuesta #${ac.id} guardada: ${jefe === '' ? 'la persona' : jefe} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.${aviso}`)
+    const quien = jefe === '' ? 'la persona' : jefe
+    return MCPResultados.ok(manda
+      ? `Propuesta #${ac.id} guardada. Todavía no se hizo: si el juez de la oficina ve que no hace falta preguntar, se ejecuta sola en un momento; si no, ${quien} la revisa. No digas que ya está hecha.${aviso}`
+      : `Propuesta #${ac.id} guardada: ${quien} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.${aviso}`)
   }
 }
 
