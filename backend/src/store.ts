@@ -272,6 +272,12 @@ export class Store {
       .map((f) => ({ r: txt(f.rol), t: txt(f.texto), e: num(f.error) !== 0 }))
   }
 
+  /** Cuándo se escribió (segundos epoch) el mensaje número `indice` de la charla (desde 0), o undefined si no hay. */
+  tsMensaje(sid: string, indice: number): number | undefined {
+    const f = this.db.query('SELECT ts FROM mensajes WHERE sid=? ORDER BY id LIMIT 1 OFFSET ?', [sid, Math.max(0, Math.floor(indice))])[0]
+    return f ? num(f.ts) : undefined
+  }
+
   cuentaMensajes(sid: string): number {
     return num(this.db.query('SELECT COUNT(*) AS n FROM mensajes WHERE sid=?', [sid])[0]?.n)
   }

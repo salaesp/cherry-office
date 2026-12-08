@@ -571,6 +571,16 @@ lee lo nuevo (con un poco de contexto) y propone hasta 5 hechos `{tema, hecho}`.
 <agente>)») o los descarta. Una charla a la vez, hasta 6 lecturas por hora; solo charlas de los últimos 2 días. Nunca se
 guarda la transcripción en la memoria. HQ_APRENDIZAJES=off lo apaga.
 
+Cambio del 2026-12-07 (pedido de la persona: que aparezcan mientras charla): ya no espera 20 min quieta. Se lee cuando el
+agente terminó de responder y hay 5 mensajes sin leer o el primero sin leer tiene 5 min, lo que pase primero (por tiempo,
+con al menos 2). Se mira cada minuto, con el modelo rápido y hasta 20 lecturas por hora. La charla abierta vuelve a mirar
+sus tarjetas cada 20 s mientras `memoriaPorLeer`, así la tarjeta aparece sin volver a entrar.
+
+Para no perder lo que se arma de a poco (mismo día): cada lectura rápida lleva 15 mensajes de contexto (antes 4); cuando la
+charla queda quieta 20 min, una pasada final la lee entera (con el modelo de internos, una vez, solo si es más larga que lo
+que ve una lectura rápida) buscando solo lo que se escapó; y lo propuesto sin aprobar se puede corregir (`reemplaza`): si la
+charla cambió una decisión, la sugerencia vieja se reescribe en vez de sumar otra que la contradiga.
+
 ## Orden de implementación
 1. M1 backend: `memoria-estructura.ts` + tests unit → `plantillas.ts` → `oficinas.ts` (abrir, crear, al arrancar) →
    `oficina.ts` (`memoria`) → `conocimiento.ts` → `paquete.ts` → tests API → arreglar tests existentes → docs.
