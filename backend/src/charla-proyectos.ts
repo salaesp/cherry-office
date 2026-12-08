@@ -8,11 +8,14 @@
 //   «Sumar» (o «Crear») y «No es de ahí». Nada cambia el proyecto sin el toque de la persona.
 // - Sin insistir: una propuesta abierta por charla y proyecto; «No es de ahí» se recuerda (charla + proyecto, en hq.db) y la
 //   herramienta lo rechaza si vuelve a intentarlo.
-// - Respaldo barato: al terminar cada respuesta, si el agente no propuso nada y la charla no está vinculada, se buscan en
-//   lo que escribió la persona (sin citas ni el texto que agrega la interfaz) los títulos de los proyectos (sin IA, sin
-//   embeddings: la Pi no da). Solo el título entero: dos palabras sueltas en común («whatsapp», «definir») no dicen de qué
-//   trata la charla, y eso lo juzga el agente, que sí ve el contexto. Con un solo título nombrado sale la misma tarjeta,
-//   sin nada para anotar más que el vínculo.
+// - Control de la conversación: la misma lectura que propone «Para recordar» (aprendizajes-charla.ts, cada 5 mensajes o 5
+//   minutos, y la pasada final con la charla entera) dice además si la charla ES de un proyecto de la lista, con un
+//   «seguro» y una línea de por qué (`veredicto`). No suma llamadas al modelo. Antes había un respaldo por palabras sueltas
+//   en común y proponía cosas sin relación («whatsapp» + «definir» mandaban un pendiente del día a un proyecto): se sacó.
+//   Para que salga la tarjeta tiene que ser «seguro» y además firme: la pasada final, dos lecturas seguidas que dicen lo
+//   mismo, o varios hechos de la lectura que van a ese proyecto.
+// - Modo observador (por oficina, empieza así): el veredicto se anota (`proy_veredictos`) pero no sale ninguna tarjeta;
+//   en Ajustes › Agentes › Charlas y proyectos se ve qué habría propuesto, se marca si acertó y se pasa a «proponer».
 import { mcpDe } from './consultas.js'
 import { Delegaciones, delegacionesDe, type Tarjeta } from './delegar.js'
 import { ErrorAPI } from './errores.js'
@@ -22,6 +25,7 @@ import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { ProyectosAgente } from './permisos.js'
 import type { OficinaActiva } from './oficinas.js'
 import { PERSONA, Proyectos, bloqueProyecto, instruccionesProyectos, nombreDe, proyectosDe, type Proyecto } from './proyectos.js'
+import { no404, no405 } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { SQLiteDB } from './sqlite.js'
 import { plegar, prefijo } from './validar.js'
@@ -34,10 +38,10 @@ export const LimitesProyectosCharla = {
   maxPorQue: 300,
   /** Líneas de bitácora que ve una charla vinculada. */
   bitacoraEnCharla: 4,
-  /** Mensajes de la persona que mira el respaldo (los últimos). */
-  mensajesRespaldo: 12,
-  /** Mínimo de mensajes de la persona antes de que el respaldo mire la charla. */
-  minMensajesRespaldo: 2,
+  /** Hechos de una misma lectura que van al mismo proyecto para que el veredicto cuente como firme. */
+  hechosFirme: 2,
+  /** Veredictos que se guardan por oficina (los más viejos se borran). */
+  maxVeredictos: 400,
 }
 const L = LimitesProyectosCharla
 
@@ -51,19 +55,6 @@ const activo = (p: Proyecto) => p.estado === 'abierto' || p.estado === 'esperand
 /** Lo que manda la interfaz en nombre de la persona (elegir una opción) no cuenta como hablar del proyecto. */
 const esDeLaInterfaz = (t: string) => /^(Elijo|Elegí|Respuesta):/.test(t.trim())
 const refCharla = (sid: string, agente: string) => `${sid}:${agente}`
-/** Lo que escribió la persona de su puño: sin las líneas citadas («> …») ni lo que agrega la interfaz al «Contestar» un
- *  pendiente del reporte (el encabezado y la indicación entre paréntesis del final). */
-export function propio(t: string): string {
-  return t.split('\n')
-    .filter((l) => !/^\s*>/.test(l) && !/^Te contesto sobre este pendiente de tu reporte\b/.test(l.trim()) && !/^\(Actualizá el tema según lo que te digo\b/.test(l.trim()))
-    .join('\n').trim()
-}
-/** Si alguno de los textos nombra el título entero de un proyecto (de dos palabras o más). */
-export function nombraTitulo(textos: string[], titulo: string): boolean {
-  const t = plegar(titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  if (t.split(' ').length < 2) return false
-  return textos.some((x) => ` ${plegar(x).replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${t} `))
-}
 
 // MARK: - lógica pura
 
@@ -107,13 +98,130 @@ export class NoEsDeAhi {
   olvidar(oficina: string) { this.db.run('DELETE FROM proy_no_es WHERE oficina=?', [oficina]) }
 }
 
+// MARK: - el control de la conversación (veredictos y modo, hq.db)
+
+export type ModoCharlas = 'observar' | 'proponer'
+/** Lo que dijo la lectura de una charla: de qué proyecto es (slug o vacío), si está seguro y por qué. */
+export type Veredicto = { proyecto: string; seguro: boolean; porQue: string }
+/** Qué se hizo con un veredicto: ninguno (no es de un proyecto), dudoso (dijo uno pero sin firmeza), observado (en modo
+ *  observador: habría salido la tarjeta), propuesta (salió), ya-no (la persona ya había dicho que no), no-pudo. */
+export type AccionVeredicto = 'ninguno' | 'dudoso' | 'observado' | 'propuesta' | 'ya-no' | 'no-pudo'
+export type FilaVeredicto = { id: number; sid: string; agente: string; proyecto: string; seguro: boolean; porQue: string; final: boolean; accion: AccionVeredicto; acerto: boolean | null; creado: number }
+
+export class Veredictos {
+  constructor(readonly db: SQLiteDB, private readonly reloj: () => number = () => Date.now() / 1000) {
+    db.exec(`CREATE TABLE IF NOT EXISTS proy_veredictos (id INTEGER PRIMARY KEY AUTOINCREMENT, oficina TEXT NOT NULL, sid TEXT NOT NULL, agente TEXT NOT NULL,
+      proyecto TEXT NOT NULL DEFAULT '', seguro INTEGER NOT NULL DEFAULT 0, por_que TEXT NOT NULL DEFAULT '', final INTEGER NOT NULL DEFAULT 0,
+      accion TEXT NOT NULL, acerto INTEGER, creado REAL NOT NULL);
+      CREATE INDEX IF NOT EXISTS proy_veredictos_sid ON proy_veredictos(oficina, sid);
+      CREATE TABLE IF NOT EXISTS proy_charlas_modo (oficina TEXT PRIMARY KEY, modo TEXT NOT NULL)`)
+  }
+  private fila(f: Obj): FilaVeredicto {
+    const a = f.acerto
+    return { id: Number(f.id), sid: String(f.sid), agente: String(f.agente), proyecto: String(f.proyecto ?? ''), seguro: Number(f.seguro) === 1, porQue: String(f.por_que ?? ''),
+      final: Number(f.final) === 1, accion: String(f.accion) as AccionVeredicto, acerto: a === null || a === undefined ? null : Number(a) === 1, creado: Number(f.creado) }
+  }
+  modo(oficina: string): ModoCharlas {
+    return String(this.db.query('SELECT modo FROM proy_charlas_modo WHERE oficina=?', [oficina])[0]?.modo ?? '') === 'proponer' ? 'proponer' : 'observar'
+  }
+  ponerModo(oficina: string, modo: ModoCharlas) { this.db.run('INSERT OR REPLACE INTO proy_charlas_modo(oficina,modo) VALUES(?,?)', [oficina, modo]) }
+  anotar(oficina: string, v: Omit<FilaVeredicto, 'id' | 'acerto' | 'creado'>): number {
+    this.db.run('INSERT INTO proy_veredictos(oficina,sid,agente,proyecto,seguro,por_que,final,accion,creado) VALUES(?,?,?,?,?,?,?,?,?)',
+      [oficina, v.sid, v.agente, v.proyecto, v.seguro ? 1 : 0, v.porQue, v.final ? 1 : 0, v.accion, this.reloj()])
+    const id = Number(this.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
+    this.db.run('DELETE FROM proy_veredictos WHERE oficina=? AND id NOT IN (SELECT id FROM proy_veredictos WHERE oficina=? ORDER BY id DESC LIMIT ?)', [oficina, oficina, L.maxVeredictos])
+    return id
+  }
+  /** El último de una charla. */
+  ultimo(oficina: string, sid: string): FilaVeredicto | undefined {
+    const f = this.db.query('SELECT * FROM proy_veredictos WHERE oficina=? AND sid=? ORDER BY id DESC LIMIT 1', [oficina, sid])[0]
+    return f ? this.fila(f) : undefined
+  }
+  /** Si en esta charla ya se habría propuesto (o se propuso) algo: no se vuelve a mirar. */
+  cerrada(oficina: string, sid: string): boolean {
+    return this.db.query("SELECT 1 AS x FROM proy_veredictos WHERE oficina=? AND sid=? AND accion IN ('observado','propuesta') LIMIT 1", [oficina, sid]).length > 0
+  }
+  lista(oficina: string, limite = 100): FilaVeredicto[] {
+    return this.db.query('SELECT * FROM proy_veredictos WHERE oficina=? ORDER BY id DESC LIMIT ?', [oficina, limite]).map((f) => this.fila(f))
+  }
+  marcar(oficina: string, id: number, acerto: boolean | null): FilaVeredicto | undefined {
+    this.db.run('UPDATE proy_veredictos SET acerto=? WHERE oficina=? AND id=?', [acerto === null ? null : acerto ? 1 : 0, oficina, id])
+    const f = this.db.query('SELECT * FROM proy_veredictos WHERE oficina=? AND id=?', [oficina, id])[0]
+    return f ? this.fila(f) : undefined
+  }
+  olvidar(oficina: string) {
+    this.db.run('DELETE FROM proy_veredictos WHERE oficina=?', [oficina])
+    this.db.run('DELETE FROM proy_charlas_modo WHERE oficina=?', [oficina])
+  }
+}
+
+/** La parte del prompt de la lectura que pide el veredicto sobre la charla entera. */
+export function seccionVeredicto(): string {
+  return `
+Además, mirá la charla entera (lo de antes y lo nuevo) y decí si es DE uno de los proyectos de la lista: que su tema sea avanzar, decidir o armar ese proyecto. No alcanza con que aparezca una palabra o algo relacionado. Un recordatorio, un pendiente del día, un mandado, una consulta suelta o la respuesta a un pendiente de un reporte no son de un proyecto aunque nombren algo que tiene que ver. "seguro": true solo si no tenés dudas; si la charla todavía es corta o cambia de tema, false. Lo más común es que no sea de ninguno: "proyecto" vacío.
+`
+}
+
+/** El veredicto de la respuesta del modelo (`charla`), o undefined si no vino o no se puede leer. */
+export function leerVeredicto(t: string): Veredicto | undefined {
+  const a = t.indexOf('{'), b = t.lastIndexOf('}')
+  if (a < 0 || b <= a) return undefined
+  let o: unknown
+  try { o = JSON.parse(t.slice(a, b + 1)) } catch { return undefined }
+  if (!esObjeto(o) || !esObjeto(o.charla)) return undefined
+  const c = o.charla
+  return { proyecto: typeof c.proyecto === 'string' ? c.proyecto.trim() : '', seguro: c.seguro === true || c.seguro === 'true', porQue: una(c.por_que, L.maxPorQue) }
+}
+
 // MARK: - el servicio
 
 type Hito0 = { texto: string; fecha: string }
 export type Propuesta = { proyecto?: string; nuevo?: { titulo: string; objetivo: string; responsable: string }; notas: string[]; hitos: Hito0[]; porQue: string; sola?: boolean }
 
 export class ProyectosCharla {
-  constructor(private readonly s: Servicios, private readonly d: Delegaciones, private readonly g: Proyectos, readonly noEs: NoEsDeAhi) {}
+  constructor(private readonly s: Servicios, private readonly d: Delegaciones, private readonly g: Proyectos, readonly noEs: NoEsDeAhi, readonly veredictos: Veredictos) {}
+
+  /** Si a la lectura de esta charla hay que pedirle el veredicto: hay proyectos en curso, no está vinculada, no hubo
+   *  propuesta de proyecto (del agente o de acá) y no se habría propuesto ya algo en modo observador. */
+  mirar(oficina: string, sid: string, agente: string): boolean {
+    if (!sid) return false
+    const ref = refCharla(sid, agente)
+    const ps = this.g.todos(oficina).filter(activo)
+    if (ps.length === 0 || ps.some((p) => p.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref))) return false
+    if (this.d.store.deCharla(oficina, sid).some((t) => t.tipo === 'proyecto' && t.datos.modo !== 'hitos')) return false
+    return !this.veredictos.cerrada(oficina, sid)
+  }
+
+  /** Lo que dijo la lectura de la charla. `hechos`: cuántos hechos de esa misma lectura van al proyecto que dijo. */
+  veredicto(oficina: string, o: Oficina, a: AgenteDef, sid: string, v: Veredicto, x: { final: boolean; hechos: number }): AccionVeredicto {
+    let slug = v.proyecto ? this.g.buscar(oficina, v.proyecto, false) ?? '' : ''
+    if (slug) { const p = this.g.leer(oficina, slug); if (!p || !activo(p)) slug = '' }
+    const previo = this.veredictos.ultimo(oficina, sid)
+    const firme = !!slug && v.seguro && (x.final || (previo?.proyecto === slug && previo.seguro) || x.hechos >= L.hechosFirme)
+    let accion: AccionVeredicto
+    if (!slug) accion = 'ninguno'
+    else if (this.noEs.es(oficina, sid, slug)) accion = 'ya-no'
+    else if (!firme) accion = 'dudoso'
+    else if (this.veredictos.modo(oficina) === 'observar') accion = 'observado'
+    else accion = typeof this.proponer(oficina, o, a, sid, { proyecto: slug, notas: [], hitos: [], porQue: v.porQue || 'La charla trata de este proyecto.', sola: true }) === 'string' ? 'no-pudo' : 'propuesta'
+    this.veredictos.anotar(oficina, { sid, agente: a.id, proyecto: slug, seguro: v.seguro, porQue: v.porQue, final: x.final, accion })
+    return accion
+  }
+
+  /** Para Ajustes: el modo, la cuenta y los veredictos que importan (los que dijeron un proyecto), con el título de la charla. */
+  veredictosJSON(oficina: string): Obj {
+    const todos = this.veredictos.lista(oficina, L.maxVeredictos)
+    const titulos = new Map(this.g.todos(oficina).map((p) => [p.slug, p.titulo]))
+    const marcados = todos.filter((f) => f.acerto !== null)
+    const lista = todos.filter((f) => f.accion !== 'ninguno').slice(0, 60).map((f) => ({
+      ...f, proyectoTitulo: titulos.get(f.proyecto) ?? f.proyecto, charla: this.tituloCharla(f.sid, '').replace(/ \(\)$/, ''),
+    }))
+    return {
+      modo: this.veredictos.modo(oficina), lista,
+      cuenta: { leidas: new Set(todos.map((f) => f.sid)).size, habria: todos.filter((f) => f.accion === 'observado' || f.accion === 'propuesta').length,
+        dudosos: todos.filter((f) => f.accion === 'dudoso').length, marcados: marcados.length, aciertos: marcados.filter((f) => f.acerto).length },
+    }
+  }
 
   /** Las propuestas abiertas de una charla. */
   abiertas(oficina: string, sid: string): Tarjeta[] {
@@ -231,37 +339,11 @@ export class ProyectosCharla {
     return {}
   }
 
-  private tituloCharla(sid: string, agente: string): string {
+  tituloCharla(sid: string, agente: string): string {
     // el primer mensaje de la persona de toda la charla (no de los últimos)
     const ms = this.s.store.db.query("SELECT texto FROM mensajes WHERE sid=? AND rol='u' AND error=0 ORDER BY id LIMIT 5", [sid]).map((f) => ({ t: String(f.texto ?? '') }))
     const m = ms.find((x) => !esDeLaInterfaz(x.t))
     return `${prefijo(una(m?.t ?? 'Charla', 80), 80)} (${agente})`
-  }
-
-  /** El respaldo: al terminar una respuesta, si nada se propuso y la charla no está vinculada, busca un proyecto que la
-   *  persona nombre claramente. */
-  respaldo(oficina: string, agente: string, sid: string) {
-    if (!sid) return
-    const ref = refCharla(sid, agente)
-    const ps = this.g.todos(oficina).filter(activo)
-    if (ps.length === 0) return
-    // solo después de una respuesta que terminó bien (no de una cortada o con error)
-    const ult = this.s.store.mensajes(sid, 1).at(-1)
-    if (!ult || ult.r !== 'a' || ult.e) return
-    if (ps.some((p) => p.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref))) return
-    // ya hubo una propuesta de proyecto en esta charla (abierta o resuelta): no insiste
-    if (this.d.store.deCharla(oficina, sid).some((t) => t.tipo === 'proyecto')) return
-    const deLaPersona = this.s.store.mensajes(sid, 200).filter((m) => m.r === 'u' && !m.e && !esDeLaInterfaz(m.t)).map((m) => propio(m.t)).filter((t) => t !== '')
-    if (deLaPersona.length < L.minMensajesRespaldo) return
-    const textos = deLaPersona.slice(-L.mensajesRespaldo)
-    const hits = ps.filter((p) => nombraTitulo(textos, p.titulo) && !this.noEs.es(oficina, sid, p.slug))
-    if (hits.length !== 1) return   // ninguno, o varios: no está claro
-    const p = hits[0]!
-    let o: Oficina
-    try { o = OficinaStore.leer(oficina) } catch { return }
-    const a = o.agentes.find((x) => x.id === agente)
-    if (!a) return
-    this.proponer(oficina, o, a, sid, { proyecto: p.slug, notas: [], hitos: [], porQue: `En la charla nombraste «${seguro(p.titulo)}».`, sola: true })
   }
 }
 
@@ -335,7 +417,7 @@ export function instalar(s: Servicios) {
   const d = delegacionesDe(s)
   const g = proyectosDe(s)
   if (!d || !g) return
-  const pc = new ProyectosCharla(s, d, g, new NoEsDeAhi(s.store.db))
+  const pc = new ProyectosCharla(s, d, g, new NoEsDeAhi(s.store.db), new Veredictos(s.store.db))
   s.huecos.proyectosCharla = pc
   d.extras.push((o, a, sid) => {
     const carpeta = s.oficinas.activa()?.carpeta
@@ -349,9 +431,30 @@ export function instalar(s: Servicios) {
   })
   d.manejadores.set('proyecto', (act, t, accion, cuerpo) => pc.decidir(act, t, accion, cuerpo))
   d.esperanPersona.set('proyecto', esperanPersonaProyecto)
-  d.alTerminarCharla.push((oficina, agente, sid) => pc.respaldo(oficina, agente, sid))
   mcpDe(s)?.registrarHerramientas(herramientasProyectosCharla)
-  s.oficinas.alOlvidar.push((dir) => pc.noEs.olvidar(dir))
+  s.oficinas.alOlvidar.push((dir) => { pc.noEs.olvidar(dir); pc.veredictos.olvidar(dir) })
+  // Ajustes › Agentes › Charlas y proyectos: GET (modo, cuenta y lista), PUT {modo}, POST /:id/acierto {acerto: bool|null}
+  s.router.nucleo.push(async ({ method, partes, body }) => {
+    if (partes[1] !== 'charlas-proyectos') return null
+    const carpeta = s.oficinas.requerirActiva().carpeta
+    let b: unknown = {}
+    if (body && body.length > 0) { try { b = JSON.parse(body.toString('utf8')) } catch { throw new ErrorAPI(400, 'JSON no válido.') } }
+    if (partes.length === 2) {
+      if (method === 'GET') return [200, pc.veredictosJSON(carpeta)]
+      if (method !== 'PUT') return no405
+      const modo = esObjeto(b) ? b.modo : undefined
+      if (modo !== 'observar' && modo !== 'proponer') throw new ErrorAPI(400, '«modo» tiene que ser «observar» o «proponer».')
+      pc.veredictos.ponerModo(carpeta, modo)
+      return [200, pc.veredictosJSON(carpeta)]
+    }
+    const id = Number(partes[2])
+    if (partes.length !== 4 || partes[3] !== 'acierto' || !Number.isInteger(id) || id <= 0) return no404
+    if (method !== 'POST') return no405
+    const ac = esObjeto(b) ? b.acerto : undefined
+    if (ac !== true && ac !== false && ac !== null) throw new ErrorAPI(400, '«acerto» tiene que ser true, false o null.')
+    const f = pc.veredictos.marcar(carpeta, id, ac)
+    return f ? [200, { veredicto: f }] : no404
+  })
 }
 
 registrarModulo('charla-proyectos', 82, instalar)

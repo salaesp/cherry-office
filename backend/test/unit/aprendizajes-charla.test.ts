@@ -454,3 +454,67 @@ describe('lo de un proyecto va al proyecto (etapa 6 de proyectos)', () => {
     expect((mem.anotarMCP(tk, id, { tema: 'Tienda online', hecho: 'Otro dato.' }) as any).esError).toBeFalsy()
   })
 })
+
+describe('el control de la conversación para proyectos (charla-proyectos.ts)', () => {
+  const tienda = (b: any, carpeta: string) => proyectosDe(b.servicios)!.crear(carpeta, OficinaStore.leer(carpeta), { titulo: 'Tienda online', objetivo: 'Vender por la web' })
+  const tarjetas = (b: any, carpeta: string, sid: string) => (b.servicios.huecos.delegaciones as any).store.deCharla(carpeta, sid).filter((t: any) => t.tipo === 'proyecto')
+  const otros = (st: any, sid: string) => ['Sigamos con la tienda', 'Dale.', 'Elegimos el envío', 'Correo.'].forEach((t, i) => st.agregar(sid, i % 2 === 0 ? 'u' : 'a', t))
+
+  test('sin proyectos no se pregunta; observando, anota lo que habría propuesto sin tarjeta y no vuelve a mirar esa charla', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    charla(cuatro)
+    await ap.revisar()
+    expect(pedidos[0]).not.toContain('"charla"')
+    tienda(b, carpeta)
+    responder('{"aprendizajes": [{"tema": "", "hecho": "Se eligió Tiendanube.", "proyecto": "tienda-online"}, {"tema": "", "hecho": "La landing sale el 20.", "proyecto": "tienda-online"}], "charla": {"proyecto": "tienda-online", "seguro": true, "por_que": "Se arma la tienda."}}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    expect(pedidos[1]).toContain('es DE uno de los proyectos')
+    expect(pedidos[1]).toContain('"charla": {"proyecto"')
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, sid)).toMatchObject({ proyecto: 'tienda-online', seguro: true, accion: 'observado' })
+    expect(tarjetas(b, carpeta, sid)).toHaveLength(0)
+    otros(b.servicios.store, sid)
+    await ap.revisar()
+    expect(pedidos[2]).not.toContain('es DE uno de los proyectos')
+    // Ajustes: la lista, la cuenta y marcar si acertó
+    const r = (await llamar(b, 'GET', '/api/charlas-proyectos')).obj
+    expect(r).toMatchObject({ modo: 'observar', cuenta: { habria: 1, marcados: 0 } })
+    expect(r.lista[0]).toMatchObject({ sid, proyectoTitulo: 'Tienda online', charla: '¿Cómo le escribo a Luis?' })
+    expect((await llamar(b, 'POST', `/api/charlas-proyectos/${r.lista[0].id}/acierto`, { acerto: false })).obj.veredicto.acerto).toBe(false)
+    expect((await llamar(b, 'GET', '/api/charlas-proyectos')).obj.cuenta).toMatchObject({ marcados: 1, aciertos: 0 })
+  })
+
+  test('proponiendo: seguro pero sin firmeza es dudoso; dos lecturas seguidas que dicen lo mismo sacan la tarjeta', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    tienda(b, carpeta)
+    expect((await llamar(b, 'PUT', '/api/charlas-proyectos', { modo: 'proponer' })).obj.modo).toBe('proponer')
+    responder('{"aprendizajes": [], "charla": {"proyecto": "tienda-online", "seguro": true, "por_que": "Se arma la tienda."}}')
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, sid)!.accion).toBe('dudoso')
+    expect(tarjetas(b, carpeta, sid)).toHaveLength(0)
+    otros(b.servicios.store, sid)
+    await ap.revisar()
+    expect(pc.veredictos.ultimo(carpeta, sid)!.accion).toBe('propuesta')
+    expect(tarjetas(b, carpeta, sid)).toEqual([expect.objectContaining({ estado: 'propuesta', datos: expect.objectContaining({ proyecto: 'tienda-online', sola: true, por_que: 'Se arma la tienda.' }) })])
+  })
+
+  test('no seguro o vacío: nada; un proyecto que no existe cuenta como ninguno', async () => {
+    const { b, carpeta, ap, charla, responder } = await preparar()
+    tienda(b, carpeta)
+    await llamar(b, 'PUT', '/api/charlas-proyectos', { modo: 'proponer' })
+    responder('{"aprendizajes": [], "charla": {"proyecto": "tienda-online", "seguro": false, "por_que": "Nombra la tienda al pasar."}}')
+    const a = charla(cuatro)
+    await ap.revisar()
+    responder('{"aprendizajes": [], "charla": {"proyecto": "otra-cosa", "seguro": true, "por_que": "x"}}')
+    const c = charla(cuatro)
+    await ap.revisar()
+    const pc = proyectosCharlaDe(b.servicios)!
+    expect(pc.veredictos.ultimo(carpeta, a)!.accion).toBe('dudoso')
+    expect(pc.veredictos.ultimo(carpeta, c)!.accion).toBe('ninguno')
+    expect(tarjetas(b, carpeta, a).length + tarjetas(b, carpeta, c).length).toBe(0)
+    expect((await llamar(b, 'GET', '/api/charlas-proyectos')).obj.lista.map((x: any) => x.sid)).toEqual([a])
+  })
+})

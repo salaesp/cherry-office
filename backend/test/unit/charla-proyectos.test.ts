@@ -1,7 +1,7 @@
 // Las charlas y los proyectos (charla-proyectos.ts): proponer_proyecto deja una tarjeta (sumar a uno que existe o crear uno
 // nuevo), la persona decide, «No es de ahí» se recuerda, una charla vinculada anota directo, y el respaldo sin IA.
 import { describe, expect, test } from 'vitest'
-import { coincidencia, nombraTitulo, propio } from '../../src/charla-proyectos.js'
+import { coincidencia } from '../../src/charla-proyectos.js'
 import { mcpDe } from '../../src/consultas.js'
 import { delegacionesDe } from '../../src/delegar.js'
 import { OficinaStore } from '../../src/oficina.js'
@@ -128,41 +128,11 @@ describe('proponer y decidir', () => {
   })
 })
 
-describe('respaldo', () => {
-  test('sin propuesta del agente, si la persona nombra claramente un proyecto sale la tarjeta (una sola vez)', async () => {
-    const { s, d, carpeta, charla, tarjetas } = await preparar()
-    charla(U.d, 'marce', 'Pensaba en la tienda online')
-    d.terminarCharla(carpeta, 'marce', U.d)
-    expect(tarjetas(U.d)).toHaveLength(0)   // un solo mensaje: todavía no
-    charla(U.d, 'marce', 'y cómo vender ahí')
-    s.store.agregar(U.d, 'a', 'se cortó', true)
-    d.terminarCharla(carpeta, 'marce', U.d)
-    expect(tarjetas(U.d)).toHaveLength(0)   // la respuesta falló: no mira
-    s.store.agregar(U.d, 'a', 'ok')
-    d.terminarCharla(carpeta, 'marce', U.d)
-    expect(tarjetas(U.d)).toEqual([expect.objectContaining({ estado: 'propuesta', datos: expect.objectContaining({ proyecto: 'tienda-online', sola: true }) })])
-    d.terminarCharla(carpeta, 'marce', U.d)
-    expect(tarjetas(U.d)).toHaveLength(1)
-  })
-
-  test('dos palabras sueltas en común no alcanzan: hace falta el título entero, en lo que escribió la persona', async () => {
+describe('sin respaldo por palabras', () => {
+  test('nombrar un proyecto (aun entero) al terminar una respuesta no saca tarjeta: lo decide la lectura de la charla', async () => {
     const { d, carpeta, charla, tarjetas } = await preparar()
-    // «tienda» y «vender» (palabras del proyecto) en el mismo mensaje, sin nombrarlo
-    charla(U.a, 'marce', 'Hay que vender la tienda de campaña vieja', 'y pasar por la tienda a vender el sillón')
-    d.terminarCharla(carpeta, 'marce', U.a)
-    expect(tarjetas(U.a)).toHaveLength(0)
-    // el título solo dentro de lo citado por la interfaz al contestar un pendiente: tampoco
-    charla(U.b, 'marce', 'Te contesto sobre este pendiente de tu reporte:\n> Revisar la tienda online\n\nMové esto para el miércoles\n\n(Actualizá el tema según lo que te digo: si ya está hecho, resuelto.)', 'gracias')
-    d.terminarCharla(carpeta, 'marce', U.b)
-    expect(tarjetas(U.b)).toHaveLength(0)
-  })
-})
-
-describe('lo propio de la persona', () => {
-  test('sin citas ni el texto de «Contestar»; el título entero de dos palabras o más', () => {
-    expect(propio('Te contesto sobre este pendiente de tu reporte (tema: x):\n> Escribirle a Seba\n\nMové esto\n\n(Actualizá el tema según lo que te digo: si ya está hecho, resuelto.)')).toBe('Mové esto')
-    expect(nombraTitulo(['Arranquemos con la Tienda Online!'], 'Tienda online')).toBe(true)
-    expect(nombraTitulo(['la tienda y lo online'], 'Tienda online')).toBe(false)
-    expect(nombraTitulo(['la mudanza'], 'Mudanza')).toBe(false)
+    charla(U.d, 'marce', 'Pensaba en la tienda online', 'y cómo vender ahí')
+    d.terminarCharla(carpeta, 'marce', U.d)
+    expect(tarjetas(U.d)).toHaveLength(0)
   })
 })
