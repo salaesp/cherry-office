@@ -345,11 +345,6 @@ Cosas de semanas o meses que la oficina sigue (docs/plan-proyectos.md). Un archi
 
 Un proyecto activo (abierto o esperando) está **trabado** si tiene un hito vencido o lleva más de 14 días sin movimiento; uno pausado nunca.
 
-**Charlas y proyectos** (`backend/src/charla-proyectos.ts`): la lectura de «Para recordar» dice si una charla es de un proyecto; en modo `observar` solo se anota, en `proponer` sale la tarjeta.
-- `GET /api/charlas-proyectos` → `{modo, cuenta: {leidas, habria, dudosos, marcados, aciertos}, lista: [{id, sid, agente, proyecto, proyectoTitulo, charla, seguro, porQue, final, accion, acerto, creado}]}` (sin los `ninguno`). `accion`: dudoso | observado | propuesta | ya-no | no-pudo.
-- `PUT /api/charlas-proyectos` `{modo: observar|proponer}` → lo mismo.
-- `POST /api/charlas-proyectos/:id/acierto` `{acerto: true|false|null}` → `{veredicto}`.
-
 **Rutas:**
 - `GET /api/proyectos?estado=activos|todos|<estado>` → `{proyectos: [info], total}`. `info`: `slug, titulo, estado, objetivo, responsable, participan, revision, actualizado, diasSinMovimiento, proximoHito, hitos: {hechos, total}, vinculos, trabado, motivo, hitosConFecha: [{i, fecha, texto}]` (`hitosConFecha`: los hitos sin hacer que tienen fecha, con su índice; la agenda de Trabajo los muestra en su día). Trabados primero.
 - `POST /api/proyectos` `{titulo, objetivo?, responsable?, participan?, revision?, estado?, palabras?, hitos?: [{texto, fecha?}], nota?, vinculos?}` → `{proyecto}` (409 si ya hay uno con ese nombre).
