@@ -227,6 +227,26 @@ export const Acciones = {
     return Object.keys(o).length ? jsonCompacto(o) : undefined
   },
 
+  /** `reemplaza` de proponer_accion: descarta las propuestas viejas que rehace la nueva (`nueva`), solo las del mismo
+   *  agente que siguen pendientes (como el botón Descartar: queda en el registro de decisiones y la entrega, revisada).
+   *  Devuelve los números que descartó. */
+  reemplazar(s: Servicios, oficina: string, agente: string, nueva: number, v: unknown): number[] {
+    if (!Array.isArray(v)) return []
+    const store = accionesDe(s)
+    const hechas: number[] = []
+    for (const x of v.slice(0, 10)) {
+      const id = typeof x === 'number' ? x : typeof x === 'string' && /^#?\d+$/.test(x.trim()) ? Number(x.trim().replace('#', '')) : NaN
+      if (!Number.isInteger(id) || id === nueva || hechas.includes(id)) continue
+      const ac = store.una(oficina, id)
+      if (!ac || ac.agente !== agente || ac.estado !== 'pendiente') continue
+      store.actualizar(ac.id, 'descartada')
+      decisionesDe(s)?.resolver(oficina, ac.id, 'descartada')
+      if (ac.entrega !== undefined) s.entregas.marcar(oficina, ac.entrega, 'revisada')
+      hechas.push(ac.id)
+    }
+    return hechas
+  },
+
   /** `accion:<id>` -> id. */
   deAccion(tarea: string): number | undefined {
     if (!tarea.startsWith(Programador.prefijoAccion)) return undefined
@@ -350,6 +370,7 @@ export class HerramientasAcciones implements MCPHerramientas {
             },
           },
           nota: { type: 'string', description: 'lo que ya comprobaste, en una frase corta (por ejemplo «Miré tu calendario: ese horario está libre.»)' },
+          reemplaza: { type: 'array', items: { type: 'number' }, description: 'si esta propuesta rehace otra tuya que la persona corrigió o que ya no vale (por ejemplo un gasto que te pidió dividir en dos), los números de esas propuestas viejas (los de «Propuesta #N guardada»): se descartan solas al guardar esta. Si la corrección da varias propuestas nuevas, ponelo en todas' },
           planilla: {
             type: 'object',
             description: 'si la acción escribe en una planilla (Google Sheets): cómo leer el cambio, para que la persona lo revise sin ver rangos ni ids. Las fechas, como se leen (29/11/2026), no como número de serie',
@@ -409,7 +430,9 @@ export class HerramientasAcciones implements MCPHerramientas {
     if (!ac) return MCPResultados.error('No pude guardar la acción.')
     // registro de decisiones y juez en modo observador: no cambia nada de lo que pasa con la propuesta
     Juez.observar(s, { oficina: this.identidad.oficina, agente: ag.id, accion: ac.id, herramienta: h, resumen, detalle, ...(origen ? { origen } : {}), pedido: pedidoDe(this.identidad) })
-    return MCPResultados.ok(`Propuesta #${ac.id} guardada: ${jefe === '' ? 'la persona' : jefe} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.`)
+    const descartadas = Acciones.reemplazar(s, this.identidad.oficina, ag.id, ac.id, args.reemplaza)
+    const aviso = descartadas.length ? ` Descarté ${descartadas.length === 1 ? 'la propuesta vieja' : 'las propuestas viejas'} ${descartadas.map((n) => '#' + n).join(', ')}.` : ''
+    return MCPResultados.ok(`Propuesta #${ac.id} guardada: ${jefe === '' ? 'la persona' : jefe} la revisa y, si la aprueba, se ejecuta. Todavía no se hizo nada.${aviso}`)
   }
 }
 

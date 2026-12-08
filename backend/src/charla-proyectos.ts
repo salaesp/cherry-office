@@ -8,9 +8,11 @@
 //   «Sumar» (o «Crear») y «No es de ahí». Nada cambia el proyecto sin el toque de la persona.
 // - Sin insistir: una propuesta abierta por charla y proyecto; «No es de ahí» se recuerda (charla + proyecto, en hq.db) y la
 //   herramienta lo rechaza si vuelve a intentarlo.
-// - Respaldo barato: al terminar cada respuesta, si el agente no propuso nada y la charla no está vinculada, se comparan los
-//   mensajes de la persona con el título y las palabras de cada proyecto (sin IA, sin embeddings: la Pi no da). Con una
-//   coincidencia clara sale la misma tarjeta, sin nada para anotar más que el vínculo.
+// - Respaldo barato: al terminar cada respuesta, si el agente no propuso nada y la charla no está vinculada, se buscan en
+//   lo que escribió la persona (sin citas ni el texto que agrega la interfaz) los títulos de los proyectos (sin IA, sin
+//   embeddings: la Pi no da). Solo el título entero: dos palabras sueltas en común («whatsapp», «definir») no dicen de qué
+//   trata la charla, y eso lo juzga el agente, que sí ve el contexto. Con un solo título nombrado sale la misma tarjeta,
+//   sin nada para anotar más que el vínculo.
 import { mcpDe } from './consultas.js'
 import { Delegaciones, delegacionesDe, type Tarjeta } from './delegar.js'
 import { ErrorAPI } from './errores.js'
@@ -19,7 +21,7 @@ import { MCPResultados, type IdentidadMCP, type MCPHerramientas, type MCPResulta
 import { OficinaStore, type AgenteDef, type Oficina } from './oficina.js'
 import { ProyectosAgente } from './permisos.js'
 import type { OficinaActiva } from './oficinas.js'
-import { PERSONA, Proyectos, bloqueProyecto, coincidencia, instruccionesProyectos, nombreDe, proyectosDe, type Proyecto } from './proyectos.js'
+import { PERSONA, Proyectos, bloqueProyecto, instruccionesProyectos, nombreDe, proyectosDe, type Proyecto } from './proyectos.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import type { SQLiteDB } from './sqlite.js'
 import { plegar, prefijo } from './validar.js'
@@ -49,6 +51,19 @@ const activo = (p: Proyecto) => p.estado === 'abierto' || p.estado === 'esperand
 /** Lo que manda la interfaz en nombre de la persona (elegir una opción) no cuenta como hablar del proyecto. */
 const esDeLaInterfaz = (t: string) => /^(Elijo|Elegí|Respuesta):/.test(t.trim())
 const refCharla = (sid: string, agente: string) => `${sid}:${agente}`
+/** Lo que escribió la persona de su puño: sin las líneas citadas («> …») ni lo que agrega la interfaz al «Contestar» un
+ *  pendiente del reporte (el encabezado y la indicación entre paréntesis del final). */
+export function propio(t: string): string {
+  return t.split('\n')
+    .filter((l) => !/^\s*>/.test(l) && !/^Te contesto sobre este pendiente de tu reporte\b/.test(l.trim()) && !/^\(Actualizá el tema según lo que te digo\b/.test(l.trim()))
+    .join('\n').trim()
+}
+/** Si alguno de los textos nombra el título entero de un proyecto (de dos palabras o más). */
+export function nombraTitulo(textos: string[], titulo: string): boolean {
+  const t = plegar(titulo).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  if (t.split(' ').length < 2) return false
+  return textos.some((x) => ` ${plegar(x).replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${t} `))
+}
 
 // MARK: - lógica pura
 
@@ -70,7 +85,8 @@ export function instruccionesCharla(g: Proyectos, carpeta: string, o: Oficina, a
   if (g.slugs(carpeta).length === 0 && !sid) return undefined
   l.push('### Proponer un proyecto')
   l.push(`Si te das cuenta de que lo que se habla es de un proyecto de la lista y esta charla no está vinculada a él (${persona} ya lo tenía y empezó a hablarlo acá), o de que la charla tiene pinta de proyecto nuevo (algo de semanas: fechas futuras, varias etapas, algo que se retoma, varios agentes) que no se parece a ninguno, llamá a proponer_proyecto. No preguntes antes: queda como tarjeta y ${persona} la aprueba con un toque.`)
-  l.push('- Una sola vez por charla y solo cuando es claro. Si se parece a uno que ya existe, proponé sumar a ese, no crear otro.')
+  l.push('- Una sola vez por charla y solo cuando es claro: que el tema de la charla sea ese proyecto, no que aparezca una palabra en común. Un recordatorio, un pendiente del día o un mensaje suelto no son de un proyecto aunque nombren algo que tiene que ver; ante la duda, no propongas.')
+  l.push('- Si se parece a uno que ya existe, proponé sumar a ese, no crear otro.')
   l.push('- Traela armada con lo que ya sabés de la charla: qué anotar (avances, decisiones) y qué hitos o fechas; si es nuevo, título, objetivo y responsable.')
   return l.join('\n')
 }
@@ -235,17 +251,17 @@ export class ProyectosCharla {
     if (ps.some((p) => p.vinculos.some((v) => v.tipo === 'charla' && v.ref === ref))) return
     // ya hubo una propuesta de proyecto en esta charla (abierta o resuelta): no insiste
     if (this.d.store.deCharla(oficina, sid).some((t) => t.tipo === 'proyecto')) return
-    const deLaPersona = this.s.store.mensajes(sid, 200).filter((m) => m.r === 'u' && !m.e && !esDeLaInterfaz(m.t)).map((m) => m.t)
+    const deLaPersona = this.s.store.mensajes(sid, 200).filter((m) => m.r === 'u' && !m.e && !esDeLaInterfaz(m.t)).map((m) => propio(m.t)).filter((t) => t !== '')
     if (deLaPersona.length < L.minMensajesRespaldo) return
     const textos = deLaPersona.slice(-L.mensajesRespaldo)
-    const hits = ps.map((p) => ({ p, w: coincidencia(textos, p) })).filter((x) => x.w && !this.noEs.es(oficina, sid, x.p.slug))
+    const hits = ps.filter((p) => nombraTitulo(textos, p.titulo) && !this.noEs.es(oficina, sid, p.slug))
     if (hits.length !== 1) return   // ninguno, o varios: no está claro
-    const { p, w } = hits[0]!
+    const p = hits[0]!
     let o: Oficina
     try { o = OficinaStore.leer(oficina) } catch { return }
     const a = o.agentes.find((x) => x.id === agente)
     if (!a) return
-    this.proponer(oficina, o, a, sid, { proyecto: p.slug, notas: [], hitos: [], porQue: `En la charla se habla de ${w!.map((x) => `«${x}»`).join(', ')}.`, sola: true })
+    this.proponer(oficina, o, a, sid, { proyecto: p.slug, notas: [], hitos: [], porQue: `En la charla nombraste «${seguro(p.titulo)}».`, sola: true })
   }
 }
 

@@ -6,6 +6,7 @@
    - interfaz: de ahí a tener todos los scripts cargados y corridos (DOMContentLoaded);
    - datos: el tiempo que, después, hubo al menos un pedido a la API sin contestar;
    - armar: el resto hasta quedar lista, o sea la interfaz armando y dibujando la pantalla.
+   Además anota cuándo se vio la oficina por primera vez (`montada`) y si fue con la copia de la última vez (base.js).
    «Lista» es el último dibujo después de montar la oficina, cuando ya no queda ningún pedido abierto por un rato
    (400 ms), con un tope de 20 s. Se carga justo después de base.js: envuelve App.api para ver los pedidos del arranque.
    Los pedidos que esperan a propósito (…/esperar) no cuentan. Medir no puede romper nada: cualquier error se ignora. */
@@ -15,7 +16,7 @@
   var api = App.api;
   if (!perf || !perf.now || !api) return;
   var original = {};
-  var midiendo = true, pendientes = 0, desdeOcupado = 0, datos = 0, ultimoDibujo = 0, montada = 0, pedidos = [];
+  var midiendo = true, pendientes = 0, desdeOcupado = 0, datos = 0, ultimoDibujo = 0, montada = 0, deCopia = false, pedidos = [];
   var dcl = 0, listo = 0, cortado = false;
 
   function ahora() { return perf.now(); }
@@ -34,7 +35,7 @@
       if (pendientes++ === 0) desdeOcupado = t0;
       function fin(error) {
         var t1 = ahora();
-        if (pedidos.length < 30) pedidos.push({ ruta: ruta, ms: t1 - t0, desde: t0, error: error || undefined });
+        if (pedidos.length < 40) pedidos.push({ ruta: ruta, ms: t1 - t0, desde: t0, error: error || undefined });
         if (--pendientes === 0 && midiendo) { datos += t1 - Math.max(desdeOcupado, dcl); dibujado(); }
       }
       p.then(function () { fin(false); }, function () { fin(true); });
@@ -45,9 +46,9 @@
   document.addEventListener('DOMContentLoaded', function () { dcl = ahora(); });
 
   /* app.js avisa cuando montó la oficina (o la pantalla de inicio, sin oficina): desde ahí se espera la calma */
-  function yaMontada() {
+  function yaMontada(copia) {
     if (montada || !midiendo) return;
-    montada = ahora();
+    montada = ahora(); deCopia = !!copia;
     dibujado();
     var tope = setTimeout(function () { cortado = true; terminar(ahora()); }, 20000);
     (function mirar() {
@@ -96,6 +97,7 @@
         recarga: !!(nav && nav.type === 'reload'),
         sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
         cortado: cortado || undefined,
+        copia: deCopia || undefined, montada: Math.round(montada),
         scripts: scripts, scriptsRed: scriptsRed, kbRed: bytesRed / 1024,
         nucleos: navigator.hardwareConcurrency || undefined, memoria: navigator.deviceMemory || undefined
       }
@@ -128,6 +130,7 @@
       if (c.conexion) ctx.push('conexión ' + c.conexion);
       if (c.visible === false) ctx.push('abierta en segundo plano');
       if (c.recarga) ctx.push('recarga');
+      if (c.montada !== undefined) ctx.push('se vio a los ' + seg(c.montada) + (c.copia ? ' (con la copia de la última vez)' : ''));
       if (c.sw !== undefined) ctx.push(c.sw ? 'con service worker' : 'sin service worker');
       if (c.scripts !== undefined) ctx.push(c.scripts + ' scripts (' + (c.scriptsRed || 0) + ' de la red)');
       if (c.kbRed !== undefined) ctx.push(Math.round(c.kbRed) + ' KB bajados');
@@ -151,12 +154,13 @@
       return App.fila({ titulo: q.ruta, sub: 'a los ' + seg(q.desde || 0) + (q.error ? ' · falló' : ''), estado: h('span.tiempo-num', Math.round(q.ms) + ' ms'), cmp: true });
     });
     App.add(p.cuerpo,
-      h('div.aj-grupo', App.caja([App.fila({ titulo: 'Total ' + seg(a.total), sub: cuandoFue(a) + (c.cortado ? ' · cortado a los 20 s' : ''), cmp: true })].concat(filas))),
+      h('div.aj-grupo', App.caja([App.fila({ titulo: 'Total ' + seg(a.total), sub: cuandoFue(a) + (c.montada !== undefined ? ' · se vio a los ' + seg(c.montada) + (c.copia ? ', con la copia' : '') : '') + (c.cortado ? ' · cortado a los 20 s' : ''), cmp: true })].concat(filas))),
       pedidos.length ? h('details.aj-detalle', h('summary', pedidos.length === 1 ? '1 pedido a la oficina' : pedidos.length + ' pedidos a la oficina'), App.caja(pedidos)) : null);
   }
 
   App.Tiempos = {
-    montada: function () { try { yaMontada(); } catch (e) { /* nada */ } },
+    /* `copia`: se armó con la copia de la última vez (app.js), sin esperar a la oficina */
+    montada: function (copia) { try { yaMontada(copia); } catch (e) { /* nada */ } },
     /* la hoja con los últimos arranques (desde Ajustes) */
     ver: function (hjPadre) {
       var hj = App.empujar(hjPadre, { titulo: 'Tiempos de arranque', ancho: 560 });
