@@ -76,6 +76,16 @@ describe('charm', () => {
     expect((await llamar('PUT', '/api/charm/cara', { ancho: 1, alto: 1, bits: 'ff' }))!.status).toBe(405)
   })
 
+  test('cara a color: con ?color=1 pide la de color (la pantalla LCD); sin él, la de blanco y negro', async () => {
+    const pedidos: boolean[] = []
+    const charm = new Charm({ ...{ transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }), chat: async () => ({ status: 200, json: Buffer.from('{}') }) },
+      cara: (color) => { pedidos.push(color); return color ? { ancho: 1, alto: 1, rgba: 'ff000000' } : { ancho: 1, alto: 1, bits: '80' } } })
+    const j = async (q: Record<string, string>) => JSON.parse((await charm.handle('GET', '/api/charm/cara', q))!.json.toString('utf8'))
+    expect(await j({ color: '1' })).toEqual({ ancho: 1, alto: 1, rgba: 'ff000000' })
+    expect(await j({})).toEqual({ ancho: 1, alto: 1, bits: '80' })
+    expect(pedidos).toEqual([true, false])
+  })
+
   test('métodos y rutas que no existen', async () => {
     const { llamar } = armar()
     expect((await llamar('GET', '/api/charm/voz'))!.status).toBe(405)

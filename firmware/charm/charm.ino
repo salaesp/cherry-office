@@ -1,63 +1,92 @@
-// El charm: le habla a la secretaría de la oficina (docs/charm.md). Waveshare ESP32-S3-ePaper-1.54 (V2).
-//   En el menú:       BOOT → empieza a grabar · PWR → charla nueva (la siguiente pregunta no sigue la anterior)
-//   Grabando:         BOOT → termina y lo manda a la oficina · PWR → cancela y descarta la grabación
-//   Con la respuesta: BOOT → vuelve al menú · PWR → página siguiente
-//   Una charla sigue mientras no pasen 15 minutos sin hablar; al encender, siempre empieza una nueva.
+// El charm: le habla a la secretaría de la oficina (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83 (pantalla táctil a color).
+//   Menú (la cara esperando):  mantener apretada la pantalla → graba mientras la tengas apretada; al soltar, la manda
+//                              deslizar de costado o PWR → charla nueva · BOOT → graba (otro BOOT o un toque la manda)
+//   Grabando:                  soltar → manda · deslizar de costado antes de soltar o PWR → cancela
+//   Pensando:                  tocar o PWR → cancela (la pregunta ya llegó a la oficina; acá se descarta la respuesta)
+//   Respuesta:                 deslizar arriba y abajo → la recorre · tocar o PWR → menú · mantener o BOOT → otra pregunta en la charla
+//   Una charla sigue mientras no pasen 15 minutos sin hablar; al encender, empieza una nueva.
+//   La pantalla baja la luz a los 30 s sin usarla y se apaga al minuto; se prende al tocarla, con un botón o al levantar el charm.
+//   Con batería (sin USB), a los 10 minutos apagada duerme del todo y se despierta tocando la pantalla o con BOOT.
 //   BOOT apretado 5 segundos al encender → borra la configuración (wifi, dirección y vínculo) y vuelve a pedirla
 // La primera vez (o sin configuración) abre su propio wifi «Charm-XXXX» con una página para cargar el wifi de la oficina, la
 // dirección de la oficina y el código de Ajustes › Dispositivos › Vincular el charm.
-// SIN PROBAR EN LA PLACA: ver firmware/charm/README.md (cómo armarlo y qué mirar al probar). El código de Waveshare va incluido (NOTICE.md).
+// SIN PROBAR EN LA PLACA: ver firmware/charm/README.md (cómo armarlo y qué mirar al probar).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <atomic>
 #include <string>
+#include <sys/time.h>
 #include <vector>
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_random.h"
+#include "esp_sleep.h"
 
-// código de Waveshare para la placa (08_Audio_Test), incluido en esta carpeta sin cambios: ver NOTICE.md
-#include "audio_bsp.h"
-#include "src/display/epaper_driver_bsp.h"
-#include "src/power/board_power_bsp.h"
-#include "user_config.h"
-
-#include "fuente.h"
-#include "iconos.h"
-#include "logica.h"
+#include "placa.h"
+#include "pantallas.h"
 
 using namespace charm;
 
 // ---- ajustes que se pueden tocar ----
-static const int COLOR_NEGRO = 0x00;           // si la pantalla sale con los colores al revés, intercambiar estos dos
-static const int COLOR_BLANCO = 0xFF;
-static const int ESCALA = 2;                    // letra ×2: 16 columnas por 8 líneas de cuerpo
-static const uint32_t FRECUENCIA = 16000;       // Hz, mono, 16 bits
-static const uint32_t MAX_SEGUNDOS = 60;        // lo máximo que acepta la oficina
-static const uint32_t MIN_MS = 800;
-static const size_t TANDA_PARES = 4000;         // 250 ms de audio por lectura
-static const int ESPERA_RESPUESTA_MS = 170000;  // la secretaría es un agente: puede tardar un par de minutos
+static const uint32_t FRECUENCIA = 16000;        // Hz, mono, 16 bits
+static const uint32_t MAX_SEGUNDOS = 60;         // lo máximo que acepta la oficina
+static const uint32_t MIN_MS = 700;              // menos que esto no se manda («muy corto»)
+static const int ESPERA_RESPUESTA_MS = 170000;   // la secretaría es un agente: puede tardar un par de minutos
+static const time_t CHARLA_VENCE_S = 15 * 60;
+static const int BRILLO = 80, BRILLO_BAJO = 12;  // por ciento
+static const uint32_t ATENUAR_MS = 30000, APAGAR_MS = 60000, DORMIR_MS = 10UL * 60 * 1000;
+static const size_t TANDA = 320;                 // 20 ms de audio por lectura
 
-static const int MARGEN = 4;                    // a los costados, para que la letra no toque el borde del panel
-static const int COLS = (200 - 2 * MARGEN) / (GLIFO_ANCHO * ESCALA);   // 16
-static const int ALTO_LINEA = GLIFO_ALTO * ESCALA + 2;           // 20
-static const int LINEAS_CUERPO = 8;
-
-// ---- hardware ----
-static board_power_bsp_t energia(EPD_PWR_PIN, Audio_PWR_PIN, VBAT_PWR_PIN);
-static epaper_driver_display* epd = nullptr;
-static Preferences prefs;
-
+// ---- tipos (van antes de la primera función: el Arduino escribe los prototipos al principio del archivo) ----
 struct Config { std::string ssid, clave, base, token, sesion; };
-static Config cfg;
-
-// Los tipos propios van acá, antes de la primera función: el Arduino genera los prototipos de las funciones al principio del archivo
-// y los tipos que usan tienen que estar definidos antes.
-enum Icono { SIN_ICONO, ICONO_ESPERANDO, ICONO_GRABANDO, ICONO_PENSANDO };
 struct Resp { int status = -1; std::string cuerpo; std::string error; };
+enum Modo { MENU, GRABANDO, PENSANDO, RESPUESTA, MENSAJE };
+enum Luz { LUZ_ALTA, LUZ_BAJA, LUZ_APAGADA };
+enum AccionMensaje { VOLVER_AL_MENU, REINTENTAR };
 
+/* Un pedido a la oficina que corre en su propia tarea (así la pantalla sigue animada y se puede cancelar). estado: 0 en curso,
+   1 listo (lo lee el programa), 2 cancelado (la tarea lo borra al terminar). */
+struct Pedido {
+  std::string ruta; int buffer = -1; size_t bytes = 0;
+  Resp r; std::atomic<int> estado{0};
+};
+
+// ---- estado que sobrevive al dormir profundo ----
+RTC_DATA_ATTR static int rtcPreguntas = 0;
+RTC_DATA_ATTR static time_t rtcUltima = 0;
+
+static Preferences prefs;
+static Config cfg;
+static Lienzo* lienzo = nullptr;
+static int hay = 0;                                   // lo que anduvo de la placa (PLACA_OK_*)
+
+static Modo modo = MENU;
+static Cara cara;
+static std::string secretaria;
+static int bateria = -1; static bool cargando = false;
+static int preguntas = 0;
+static time_t ultimaRespuesta = 0;                    // cuándo contestó la última vez (time(): sigue contando al dormir)
+static bool redibujar = true;
+
+// el estado del menú y los mensajes
+static std::string avisoMenu; static uint16_t colorAviso = tema::SUAVE; static uint32_t avisoHasta = 0;
+static Mensaje mensaje; static AccionMensaje accionMensaje = VOLVER_AL_MENU;
+
+// la respuesta
+static Respuesta respuesta; static Desplazamiento desplaz;
+
+// entrada
+static Tactil tactil;
+static bool tragar = false;                           // el toque que despertó la pantalla no cuenta
+static bool bootAntes = false; static uint32_t bootDesde = 0;
+
+// luz
+static Luz luz = LUZ_ALTA; static uint32_t ultimaUi = 0, apagadaDesde = 0, ultimoMovim = 0;
+
+// ---------------- configuración guardada ----------------
 static void guardar() {
   prefs.putString("ssid", cfg.ssid.c_str()); prefs.putString("clave", cfg.clave.c_str());
   prefs.putString("base", cfg.base.c_str()); prefs.putString("token", cfg.token.c_str()); prefs.putString("sesion", cfg.sesion.c_str());
@@ -66,95 +95,23 @@ static void guardar() {
 static void cargar() {
   cfg.ssid = prefs.getString("ssid", "").c_str(); cfg.clave = prefs.getString("clave", "").c_str();
   cfg.base = prefs.getString("base", "").c_str(); cfg.token = prefs.getString("token", "").c_str(); cfg.sesion = prefs.getString("sesion", "").c_str();
-  if (cfg.sesion.empty()) {  // el UUID de su charla con la secretaría: se crea una vez y no cambia
-    uint8_t r[16]; esp_fill_random(r, sizeof r);
-    cfg.sesion = uuidV4(r);
-    prefs.putString("sesion", cfg.sesion.c_str());
-  }
 }
-
-static int preguntas = 0;   // cuántas preguntas lleva la charla actual (para mostrar si hay una en curso)
 
 /* Una charla nueva con la secretaría: otro UUID de sesión (la oficina la ve como otra conversación). */
 static void nuevaCharla() {
   uint8_t r[16]; esp_fill_random(r, sizeof r);
   cfg.sesion = uuidV4(r);
   prefs.putString("sesion", cfg.sesion.c_str());
-  preguntas = 0;
+  preguntas = 0; ultimaRespuesta = 0;
+  rtcPreguntas = 0; rtcUltima = 0;
 }
 
-/* Lo que dice la pantalla de la charla: si lo próximo que digas sigue una conversación o empieza una. */
 static std::string estadoCharla() {
   if (preguntas == 0) return "charla nueva";
-  return "charla en curso: " + std::to_string(preguntas) + (preguntas == 1 ? " pregunta" : " preguntas");
+  return "charla en curso: " + std::to_string(preguntas);
 }
 
-// ---------------- pantalla ----------------
-static std::vector<uint8_t> caraBits;                  // la cara de la secretaría, en blanco y negro (la sube la interfaz de la oficina)
-static int caraAncho = 0, caraAlto = 0;
-static const int ICONO_LADO = 16;
-static const int COLS_TITULO = (200 - 2 * 4 - ICONO_LADO - 4) / (GLIFO_ANCHO * 2);  // el título deja sitio al ícono, arriba a la derecha
-
-static void pixelNegro(int x, int y) {
-  if (x >= 0 && y >= 0 && x < EPD_WIDTH && y < EPD_HEIGHT) epd->EPD_DrawColorPixel(x, y, COLOR_NEGRO);
-}
-
-static void texto(const std::u32string& t, int x, int y, int escala) {
-  for (size_t i = 0; i < t.size(); i++) dibujarGlifo(t[i], x + (int)i * GLIFO_ANCHO * escala, y, escala, pixelNegro);
-}
-
-static void dibujarIcono(Icono i, int x, int y) {
-  const uint16_t* f = i == ICONO_ESPERANDO ? ICONO_MIC : i == ICONO_GRABANDO ? ICONO_REC : i == ICONO_PENSANDO ? ICONO_ESPERA : nullptr;
-  if (!f) return;
-  for (int fila = 0; fila < 16; fila++)
-    for (int col = 0; col < 16; col++)
-      if ((f[fila] >> (15 - col)) & 1) pixelNegro(x + col, y + fila);
-}
-
-/* La cara, lo más grande que entre (entera) en el hueco entre el título y el pie, centrada. */
-static void dibujarCara(int reservado) {   // reservado: alto de la línea de estado que va arriba de la cara (0 si no hay)
-  const int hueco = 166 - reservado;
-  const int k = std::min(hueco / caraAlto, (200 - 2 * MARGEN) / caraAncho);
-  if (k < 1) return;
-  const int x0 = (EPD_WIDTH - caraAncho * k) / 2, y0 = ALTO_LINEA + 3 + reservado + (hueco - caraAlto * k) / 2;
-  for (int y = 0; y < caraAlto; y++)
-    for (int x = 0; x < caraAncho; x++)
-      if (puntoNegro(caraBits.data(), caraAncho, x, y))
-        for (int dy = 0; dy < k; dy++) for (int dx = 0; dx < k; dx++) pixelNegro(x0 + x * k + dx, y0 + y * k + dy);
-}
-
-/* Una pantalla completa: título arriba (con su ícono de estado a la derecha), hasta 8 líneas de cuerpo o la cara, y un pie chico.
-   Refresca todo el panel (~2-3 s). */
-static void pantalla(const std::string& titulo, const std::vector<std::u32string>& cuerpo, const std::string& pie, Icono icono = SIN_ICONO, bool conCara = false, const std::string& estado = "") {
-  epd->EPD_Init();
-  epd->EPD_Clear();
-  dibujarIcono(icono, EPD_WIDTH - MARGEN - ICONO_LADO, 1);
-  if (conCara && caraAncho > 0) {
-    if (!estado.empty()) {   // una línea chica justo debajo del título
-      auto e = paginar(decodificar(estado), (200 - 2 * MARGEN) / GLIFO_ANCHO, 1);
-      if (!e[0].empty()) texto(e[0][0], MARGEN, ALTO_LINEA + 3, 1);
-    }
-    dibujarCara(estado.empty() ? 0 : 11);
-  }
-  auto tt = paginar(decodificar(titulo), icono == SIN_ICONO ? COLS : COLS_TITULO, 1);
-  if (!tt[0].empty()) texto(tt[0][0], MARGEN, 0, ESCALA);
-  for (int x = MARGEN; x < EPD_WIDTH - MARGEN; x++) { pixelNegro(x, ALTO_LINEA - 1); pixelNegro(x, ALTO_LINEA); }
-  for (size_t i = 0; i < cuerpo.size() && (int)i < LINEAS_CUERPO; i++) texto(cuerpo[i], MARGEN, ALTO_LINEA + 4 + (int)i * ALTO_LINEA, ESCALA);
-  auto pp = paginar(decodificar(pie), (200 - 2 * MARGEN) / GLIFO_ANCHO, 1);
-  if (!pp[0].empty()) texto(pp[0][0], MARGEN, EPD_HEIGHT - GLIFO_ALTO - 1, 1);
-  epd->EPD_Display();
-}
-
-static void pantallaTexto(const std::string& titulo, const std::string& cuerpo, const std::string& pie, Icono icono = SIN_ICONO) {
-  auto p = paginar(decodificar(cuerpo), COLS, LINEAS_CUERPO);
-  pantalla(titulo, p[0], pie, icono);
-}
-
-/* La cara y nada más (sin texto en el cuerpo): esperando y pensando. Si todavía no hay cara, la pantalla de texto de siempre. */
-static void pantallaCara(const std::string& titulo, const std::string& textoSinCara, const std::string& pie, Icono icono, const std::string& estado = "") {
-  if (caraAncho > 0) pantalla(titulo, {}, pie, icono, true, estado);
-  else pantallaTexto(titulo, textoSinCara, pie, icono);
-}
+static void avisar(const std::string& t, uint16_t color, uint32_t ms = 1800) { avisoMenu = t; colorAviso = color; avisoHasta = millis() + ms; redibujar = true; }
 
 // ---------------- red ----------------
 static Resp http(bool post, const std::string& base, const std::string& ruta, const char* token, const char* tipo, const uint8_t* datos, size_t n, int esperaMs) {
@@ -195,21 +152,36 @@ static bool conectarWifi(int ms) {
   return WiFi.status() == WL_CONNECTED;
 }
 
-/* La cara que subió la interfaz de la oficina: {ancho, alto, bits}. Si no hay (o no se entiende), el charm sigue con texto. */
+/* La cara de la secretaría, a color. Si no hay (o no se entiende), se muestra la inicial del nombre. */
 static void cargarCara() {
-  Resp r = http(false, cfg.base, "/api/charm/cara", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
-  int w = 0, h = 0; std::string hex; std::vector<uint8_t> b;
-  if (r.status == 200 && jsonEntero(r.cuerpo, "ancho", w) && jsonEntero(r.cuerpo, "alto", h) && jsonTexto(r.cuerpo, "bits", hex) && w > 0 && h > 0 && w <= 96 && h <= 96
-      && hexABytes(hex, b) && (int)b.size() == ((w + 7) / 8) * h) { caraBits = b; caraAncho = w; caraAlto = h; }
+  Resp r = http(false, cfg.base, "/api/charm/cara?color=1", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
+  Cara c;
+  if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) cara = c;
 }
 
 /* El mensaje que se le muestra a la persona según lo que contestó la oficina. */
 static std::string motivo(const Resp& r) {
   std::string e;
-  if (r.status == 401) return "Este charm ya no esta vinculado. Mantene BOOT 5 s al encender para configurarlo de nuevo.";
+  if (r.status == 401) return "Este charm ya no está vinculado. Mantené BOOT 5 s al encender para configurarlo de nuevo.";
   if (jsonTexto(r.cuerpo, "error", e)) return e;
-  if (r.status < 0) return "No llegue a la oficina" + (r.error.empty() ? std::string() : " (" + r.error + ")") + ".";
-  return "La oficina respondio " + std::to_string(r.status) + ".";
+  if (r.status < 0) return "No llegué a la oficina" + (r.error.empty() ? std::string() : " (" + r.error + ")") + ".";
+  return "La oficina respondió " + std::to_string(r.status) + ".";
+}
+
+// ---------------- pantallas ----------------
+static Cabecera cabecera(const std::string& titulo, uint16_t color = tema::TEXTO) { return {titulo, color, bateria, cargando}; }
+static std::string nombre() { return secretaria.empty() ? std::string("Charm") : secretaria; }
+
+static void mostrarMensaje(const std::string& titulo, const std::string& cuerpo, const std::string& pie, uint16_t color = tema::TEXTO, AccionMensaje a = VOLVER_AL_MENU) {
+  mensaje.cab = cabecera(titulo, color); mensaje.cuerpo = cuerpo; mensaje.pie = pie;
+  accionMensaje = a; modo = MENSAJE; redibujar = true;
+}
+
+/* Un mensaje que se muestra enseguida (antes de algo que tarda, como conectarse). */
+static void mensajeYa(const std::string& titulo, const std::string& cuerpo, const std::string& pie) {
+  if (!lienzo) return;
+  Mensaje m; m.cab = cabecera(titulo); m.cuerpo = cuerpo; m.pie = pie;
+  pantallaMensaje(*lienzo, m); placa_mostrar();
 }
 
 // ---------------- configuración por wifi propio ----------------
@@ -226,8 +198,8 @@ static String paginaHtml(const std::string& aviso) {
   h += "<form method=post action=/guardar>"
        "<p>Wifi de la oficina<br><input name=ssid style='width:100%;font-size:1rem' required></p>"
        "<p>Clave del wifi<br><input name=clave type=password style='width:100%;font-size:1rem'></p>"
-       "<p>Direccion de la oficina<br><input name=base placeholder='https://mi-maquina.tu-red.ts.net' style='width:100%;font-size:1rem' required></p>"
-       "<p>Codigo (Ajustes &rsaquo; Dispositivos &rsaquo; Vincular el charm)<br><input name=codigo style='width:100%;font-size:1rem' required autocapitalize=off autocorrect=off></p>"
+       "<p>Dirección de la oficina<br><input name=base placeholder='https://mi-maquina.tu-red.ts.net' style='width:100%;font-size:1rem' required></p>"
+       "<p>Código (Ajustes &rsaquo; Dispositivos &rsaquo; Vincular el charm)<br><input name=codigo style='width:100%;font-size:1rem' required autocapitalize=off autocorrect=off></p>"
        "<p><button style='font-size:1.1rem;padding:.5rem 1.2rem'>Guardar</button></p></form></body></html>";
   return String(h.c_str());
 }
@@ -237,26 +209,27 @@ static void configurar() {
   char ap[16]; snprintf(ap, sizeof ap, "Charm-%02X%02X", mac[4], mac[5]);
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(ap);
-  pantallaTexto("Configurar", std::string("Conectate al wifi\n") + ap + "\ny abri\n192.168.4.1", "desde el celular o la compu");
+  mensajeYa("Configurar", std::string("Conectate al wifi\n") + ap + "\n\ny abrí\n192.168.4.1", "desde el celu");
   WebServer web(80);
   web.on("/", HTTP_GET, [&]() { web.send(200, "text/html; charset=utf-8", paginaHtml("")); });
   web.on("/guardar", HTTP_POST, [&]() {
     std::string ssid = web.arg("ssid").c_str(), clave = web.arg("clave").c_str(), codigo = web.arg("codigo").c_str();
     std::string base = normalizarBase(web.arg("base").c_str());
-    for (char c : codigo) if (!(isalnum((unsigned char)c) || c == '-' || c == '_')) { web.send(200, "text/html; charset=utf-8", paginaHtml("El codigo tiene caracteres que no van.")); return; }
     codigo.erase(0, codigo.find_first_not_of(' '));
-    if (base.empty() || ssid.empty() || codigo.size() < 8) { web.send(200, "text/html; charset=utf-8", paginaHtml("Faltan datos o la direccion no es valida.")); return; }
+    while (!codigo.empty() && codigo.back() == ' ') codigo.pop_back();
+    for (char c : codigo) if (!(isalnum((unsigned char)c) || c == '-' || c == '_')) { web.send(200, "text/html; charset=utf-8", paginaHtml("El código tiene caracteres que no van.")); return; }
+    if (base.empty() || ssid.empty() || codigo.size() < 8) { web.send(200, "text/html; charset=utf-8", paginaHtml("Faltan datos o la dirección no es válida.")); return; }
     cfg.ssid = ssid; cfg.clave = clave;
     WiFi.begin(ssid.c_str(), clave.c_str());
     for (int t = 0; t < 20000 && WiFi.status() != WL_CONNECTED; t += 250) delay(250);
-    if (WiFi.status() != WL_CONNECTED) { web.send(200, "text/html; charset=utf-8", paginaHtml("No pude conectarme a ese wifi: revisa el nombre y la clave.")); return; }
+    if (WiFi.status() != WL_CONNECTED) { web.send(200, "text/html; charset=utf-8", paginaHtml("No pude conectarme a ese wifi: revisá el nombre y la clave.")); return; }
     std::string cuerpo = "{\"codigo\":\"" + codigo + "\",\"nombre\":\"Charm\"}";
     Resp r = http(true, base, "/api/dispositivos/canjear", nullptr, "application/json", (const uint8_t*)cuerpo.data(), cuerpo.size(), 20000);
     std::string token;
     if (r.status != 200 || !jsonTexto(r.cuerpo, "token", token)) { web.send(200, "text/html; charset=utf-8", paginaHtml(motivo(r))); return; }
     cfg.base = base; cfg.token = token;
     guardar();
-    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><body style='font:17px system-ui;margin:2rem'><h1>Listo</h1><p>El charm se vinculo. Ya podes cerrar esta pagina.</p></body>");
+    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><body style='font:17px system-ui;margin:2rem'><h1>Listo</h1><p>El charm se vinculó. Ya podés cerrar esta página.</p></body>");
     delay(1500);
     ESP.restart();
   });
@@ -264,150 +237,312 @@ static void configurar() {
   for (;;) { web.handleClient(); delay(5); }
 }
 
-// ---------------- botones ----------------
-struct Boton {
-  int pin; bool previo = false; uint32_t desde = 0;
-  explicit Boton(int p) : pin(p) {}
-  void iniciar() { pinMode(pin, INPUT_PULLUP); }
-  bool abajo() const { return digitalRead(pin) == LOW; }
-  /* true una vez por pulsación, al apretar (con antirrebote) */
-  bool clic() {
-    bool a = abajo();
-    if (a && !previo && millis() - desde > 40) { previo = true; desde = millis(); return true; }
-    if (!a && previo && millis() - desde > 40) { previo = false; desde = millis(); }
-    return false;
-  }
-};
-static Boton botonBoot(BOOT_BUTTON_PIN), botonPwr(PWR_BUTTON_PIN);
+// ---------------- grabar (en su propia tarea) ----------------
+static int16_t* wavs[2] = {nullptr, nullptr};         // 44 bytes de cabecera + el audio mono, en la PSRAM (uno puede estar viajando)
+static std::atomic<bool> wavOcupado[2];
+static const size_t MAX_MUESTRAS = (size_t)MAX_SEGUNDOS * FRECUENCIA;
+static TaskHandle_t tareaGrabar = nullptr;
+static volatile bool grabActiva = false, grabParar = false, grabError = false;
+static volatile size_t grabN = 0;
+static volatile int grabNivel = 0;
+static int16_t* grabDestino = nullptr;
+static int grabBuffer = -1;
+static bool grabConDedo = true;
+static uint32_t grabDesde = 0;
 
-// ---------------- hablar ----------------
-static uint8_t* wav = nullptr;                       // 44 bytes de cabecera + el audio mono, en la PSRAM
-static std::vector<std::u32string> respuesta;         // la respuesta, ya en líneas
-static std::vector<std::vector<std::u32string>> paginas;
-static size_t paginaActual = 0;
-static std::string secretaria;
-static bool enResultado = false;                     // se está viendo una respuesta (o un error): BOOT vuelve al menú
-static uint32_t ultimaActividad = 0;                 // cuándo terminó la última respuesta (millis)
-static const uint32_t CHARLA_VENCE_MS = 15UL * 60 * 1000;
-static const char* PIE_MENU = "BOOT: hablar - PWR: charla nueva";  // 32 columnas, justo
-
-static void mostrarPagina(size_t i) {
-  paginaActual = i;
-  enResultado = true;
-  std::string pie = paginas.size() > 1 ? "pag " + std::to_string(i + 1) + "/" + std::to_string(paginas.size()) + " PWR: sigue BOOT: menu" : "BOOT: menu";
-  pantalla(secretaria.empty() ? "Respuesta" : secretaria, paginas[i], pie);
-}
-
-/* El menú: la cara de la secretaría esperando (o un aviso en texto). */
-static void reposo(const std::string& aviso = "", const std::string& pie = PIE_MENU) {
-  enResultado = false;
-  const std::string nombre = secretaria.empty() ? "Charm" : secretaria;
-  if (aviso.empty()) pantallaCara(nombre, "Apretá BOOT\ny hablale\n\n" + estadoCharla(), pie, ICONO_ESPERANDO, estadoCharla());
-  else pantallaTexto(nombre, aviso, pie, ICONO_ESPERANDO);
-}
-
-static void errorEnPantalla(const std::string& motivoTexto) {
-  paginas.clear();
-  enResultado = true;
-  pantallaTexto("Ups", motivoTexto, "BOOT: menu");
-}
-
-static void hablar() {
-  while (botonBoot.abajo()) delay(10);  // soltar el botón con el que se empezó
-  if (ultimaActividad != 0 && millis() - ultimaActividad > CHARLA_VENCE_MS) nuevaCharla();   // pasó mucho: otra charla
-  pantallaTexto("Escuchando", "Hablá ahora.\n\nBOOT: enviar\nPWR: cancelar", "BOOT: enviar - PWR: cancelar", ICONO_GRABANDO);
-  const size_t maxMuestras = (size_t)MAX_SEGUNDOS * FRECUENCIA;
-  int16_t* mono = (int16_t*)(wav + 44);
-  static int16_t estereo[TANDA_PARES * 2];
-  size_t n = 0;
-  uint32_t t0 = millis();
-  while (n + TANDA_PARES <= maxMuestras) {
-    audio_playback_read(estereo, sizeof estereo);     // bloquea 250 ms
-    n += estereoAMono(estereo, TANDA_PARES, mono + n);
-    if (botonPwr.abajo()) {                            // cancelar: se descarta lo grabado y se vuelve al menú
-      while (botonPwr.abajo()) delay(10);
-      reposo();
-      return;
+static void tareaDeGrabar(void*) {
+  static int16_t est[TANDA * 2];
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    int descartar = 5;                                // 100 ms: lo que quedó en el I2S de antes (y el final del pitido)
+    while (!grabParar && grabN + TANDA <= MAX_MUESTRAS) {
+      if (!placa_audio_leer(est, TANDA)) { grabError = true; break; }
+      if (descartar > 0) { descartar--; continue; }
+      mezclarEstereo(est, TANDA, grabDestino + grabN);
+      grabNivel = nivelVoz(grabDestino + grabN, TANDA);
+      grabN = grabN + TANDA;
     }
-    if (botonBoot.abajo() && millis() - t0 > MIN_MS) break;
+    grabActiva = false;
   }
-  while (botonBoot.abajo()) delay(10);
-  if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) { reposo("Muy corto.\nProba de nuevo"); return; }
-  cabeceraWav(wav, (uint32_t)(n * 2), FRECUENCIA, 1);
-  pantallaCara("Pensando", "Un momento...\n\n" + estadoCharla(), "un momento...", ICONO_PENSANDO, estadoCharla());
-  std::string ruta = "/api/charm/voz?sesion=" + cfg.sesion;
-  Resp r = http(true, cfg.base, ruta, cfg.token.c_str(), "audio/wav", wav, 44 + n * 2, ESPERA_RESPUESTA_MS);
+}
+
+static void empezarGrabacion(bool conDedo) {
+  if (!(hay & PLACA_OK_AUDIO)) { mostrarMensaje("Ups", "No anda el micrófono de la placa.", "Tocá para volver", tema::PELIGRO); return; }
+  int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
+  if (b < 0) { avisar("esperá un momento", tema::AVISO); return; }   // la oficina sigue con las anteriores
+  if (WiFi.status() != WL_CONNECTED && !conectarWifi(8000)) { mostrarMensaje("Sin wifi", "No pude conectar a " + cfg.ssid + ".", "Tocá para reintentar", tema::PELIGRO, REINTENTAR); return; }
+  if (ultimaRespuesta && time(nullptr) - ultimaRespuesta > CHARLA_VENCE_S) nuevaCharla();   // pasó mucho: otra charla
+  wavOcupado[b] = true; grabBuffer = b;
+  placa_pitido(1320, 60);
+  grabDestino = wavs[b] + 22;                         // 44 bytes = 22 muestras de cabecera
+  grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabActiva = true;
+  grabConDedo = conDedo; grabDesde = millis();
+  xTaskNotifyGive(tareaGrabar);
+  modo = GRABANDO; redibujar = true;
+}
+
+static void pararGrabacion() {
+  grabParar = true;
+  while (grabActiva) delay(2);
+}
+
+static void cancelarGrabacion() {
+  pararGrabacion();
+  wavOcupado[grabBuffer] = false;
+  modo = MENU; avisar("cancelado", tema::TENUE);
+}
+
+// ---------------- mandar (en su propia tarea) ----------------
+static Pedido* pedido = nullptr;
+
+static void tareaDePedido(void* arg) {
+  Pedido* p = (Pedido*)arg;
+  p->r = http(true, cfg.base, p->ruta, cfg.token.c_str(), "audio/wav", (const uint8_t*)wavs[p->buffer], p->bytes, ESPERA_RESPUESTA_MS);
+  int enCurso = 0;
+  if (!p->estado.compare_exchange_strong(enCurso, 1)) { wavOcupado[p->buffer] = false; delete p; }   // la cancelaron: nadie la espera
+  vTaskDelete(nullptr);
+}
+
+static void enviarGrabacion() {
+  pararGrabacion();
+  size_t n = grabN;
+  if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) { wavOcupado[grabBuffer] = false; modo = MENU; avisar("muy corto", tema::AVISO); return; }
+  cabeceraWav((uint8_t*)wavs[grabBuffer], (uint32_t)(n * 2), FRECUENCIA, 1);
+  placa_pitido(880, 50);
+  Pedido* p = new Pedido();
+  p->ruta = "/api/charm/voz?sesion=" + cfg.sesion; p->buffer = grabBuffer; p->bytes = 44 + n * 2;
+  if (xTaskCreatePinnedToCore(tareaDePedido, "pedido", 12288, p, 5, nullptr, 0) != pdPASS) {
+    wavOcupado[grabBuffer] = false; delete p;
+    mostrarMensaje("Ups", "No pude mandar la grabación (sin memoria).", "Tocá para volver", tema::PELIGRO);
+    return;
+  }
+  pedido = p;
+  modo = PENSANDO; redibujar = true;
+}
+
+static void cancelarPedido() {
+  if (!pedido) return;
+  int enCurso = 0;
+  if (!pedido->estado.compare_exchange_strong(enCurso, 2)) { wavOcupado[pedido->buffer] = false; delete pedido; }   // ya había terminado
+  pedido = nullptr;
+  modo = MENU; avisar("cancelado", tema::TENUE);
+}
+
+static void verRespuesta() {
+  Pedido* p = pedido; pedido = nullptr;
+  Resp r = p->r;
+  wavOcupado[p->buffer] = false; delete p;
   std::string entendido, reply;
   if (r.status == 200 && jsonTexto(r.cuerpo, "reply", reply)) {
     jsonTexto(r.cuerpo, "texto", entendido);
-    Serial.printf("entendio: %s\n", entendido.c_str());
+    Serial.printf("entendió: %s\n", entendido.c_str());
     if (reply.empty()) reply = "(sin respuesta)";
-    ultimaActividad = millis();
-    preguntas++;
-    paginas = paginar(decodificar(reply), COLS, LINEAS_CUERPO);
-    mostrarPagina(0);
+    preguntas++; ultimaRespuesta = time(nullptr);
+    respuesta.lineas = renglones(entendido, reply);
+    desplaz.poner(altoRenglones(respuesta.lineas), ALTO_VENTANA);
+    respuesta.desplazado = 0;
+    modo = RESPUESTA;
   } else {
-    errorEnPantalla(motivo(r));
+    mostrarMensaje("Ups", motivo(r), "Tocá para volver", tema::PELIGRO);
+  }
+  ultimaUi = millis(); redibujar = true;
+}
+
+// ---------------- conectarse a la oficina ----------------
+static void conectarYCargar() {
+  mensajeYa("Charm", "Conectando\nal wifi...", cfg.ssid);
+  if (!conectarWifi(20000)) { mostrarMensaje("Sin wifi", "No pude conectar a " + cfg.ssid + ".", "Tocá para reintentar", tema::PELIGRO, REINTENTAR); return; }
+  Resp r = http(false, cfg.base, "/api/charm/estado", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
+  if (r.status != 200) { mostrarMensaje("Ups", motivo(r), "Tocá para reintentar", tema::PELIGRO, REINTENTAR); return; }
+  secretaria.clear();
+  jsonTexto(r.cuerpo, "secretaria", secretaria);
+  if (secretaria.empty()) { mostrarMensaje("Charm", "La oficina no tiene secretaría que atienda.", "Tocá para reintentar", tema::TEXTO, REINTENTAR); return; }
+  cargarCara();
+  modo = MENU; redibujar = true;
+}
+
+// ---------------- dibujar ----------------
+static void dibujar() {
+  if (!lienzo) return;
+  switch (modo) {
+    case MENU: {
+      Menu m; m.cab = cabecera(nombre()); m.cara = cara;
+      if (!avisoMenu.empty() && millis() < avisoHasta) { m.estado = avisoMenu; m.colorEstado = colorAviso; }
+      else m.estado = estadoCharla();
+      pantallaMenu(*lienzo, m);
+      break;
+    }
+    case GRABANDO: {
+      Grabando g; g.cab = cabecera("Escuchando", tema::PELIGRO); g.ms = (uint32_t)(grabN * 1000 / FRECUENCIA); g.nivel = grabNivel;
+      g.conDedo = grabConDedo; g.cancelaria = grabConDedo && tactil.cancelariaAlSoltar();
+      pantallaGrabando(*lienzo, g);
+      break;
+    }
+    case PENSANDO: {
+      Pensando p; p.cab = cabecera(nombre()); p.cara = cara; p.ms = millis();
+      pantallaPensando(*lienzo, p);
+      break;
+    }
+    case RESPUESTA:
+      respuesta.cab = cabecera(nombre()); respuesta.desplazado = (int)desplaz.y;
+      pantallaRespuesta(*lienzo, respuesta);
+      break;
+    case MENSAJE:
+      mensaje.cab.bateria = bateria; mensaje.cab.cargando = cargando;
+      pantallaMensaje(*lienzo, mensaje);
+      break;
+  }
+  placa_mostrar();
+}
+
+// ---------------- la luz y dormir ----------------
+static void prenderPantalla() {
+  if (luz == LUZ_APAGADA) { placa_pantalla_dormir(false); dibujar(); }
+  placa_brillo(BRILLO);
+  luz = LUZ_ALTA; ultimaUi = millis();
+}
+
+static void cuidarLuz() {
+  const uint32_t ahora = millis();
+  if (modo == GRABANDO || modo == PENSANDO) { if (luz != LUZ_ALTA) prenderPantalla(); ultimaUi = ahora; return; }
+  if (luz == LUZ_ALTA && ahora - ultimaUi > ATENUAR_MS) { placa_brillo(BRILLO_BAJO); luz = LUZ_BAJA; }
+  if (luz == LUZ_BAJA && ahora - ultimaUi > APAGAR_MS) { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora; }
+  if (luz == LUZ_APAGADA) {
+    if ((hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) { ultimoMovim = ahora; if (placa_movimiento()) { prenderPantalla(); return; } }
+    if (ahora - apagadaDesde > DORMIR_MS && (hay & PLACA_OK_BATERIA) && !placa_enchufada() && !pedido) {
+      rtcPreguntas = preguntas; rtcUltima = ultimaRespuesta;
+      placa_dormir_profundo();                       // no vuelve: al despertar, arranca de nuevo
+    }
   }
 }
 
 // ---------------- arranque ----------------
 void setup() {
   Serial.begin(115200);
-  botonBoot.iniciar(); botonPwr.iniciar();
-  energia.POWEER_EPD_ON();
-  energia.POWEER_Audio_ON();
-  energia.VBAT_POWER_ON();  // mantiene prendida la placa con batería al soltar PWR (en USB no hace nada)
   prefs.begin("charm", false);
-
-  custom_lcd_spi_t spi = {};
-  spi.cs = EPD_CS_PIN; spi.dc = EPD_DC_PIN; spi.rst = EPD_RST_PIN; spi.busy = EPD_BUSY_PIN;
-  spi.mosi = EPD_MOSI_PIN; spi.scl = EPD_SCK_PIN; spi.spi_host = EPD_SPI_NUM; spi.buffer_len = 5000;
-  epd = new epaper_driver_display(EPD_WIDTH, EPD_HEIGHT, spi);
+  hay = placa_iniciar();
+  if (hay & PLACA_OK_PANTALLA) lienzo = new Lienzo(placa_lienzo(), ANCHO, ALTO);
+  if (hay & PLACA_OK_BATERIA) { bateria = placa_bateria(); cargando = placa_cargando(); }
+  placa_brillo(BRILLO);
 
   // BOOT apretado 5 s al encender: borrar la configuración
-  uint32_t t = millis();
-  while (botonBoot.abajo() && millis() - t < 5000) delay(20);
-  if (botonBoot.abajo()) { prefs.clear(); pantallaTexto("Borrado", "Se borro la\nconfiguracion.\nSoltá BOOT", ""); while (botonBoot.abajo()) delay(20); ESP.restart(); }
+  if (placa_boot_abajo()) {
+    mensajeYa("Charm", "Seguí apretando BOOT para borrar la configuración.", "");
+    uint32_t t = millis();
+    while (placa_boot_abajo() && millis() - t < 5000) delay(20);
+    if (placa_boot_abajo()) {
+      prefs.clear();
+      mensajeYa("Borrado", "Se borró la configuración. Soltá BOOT.", "");
+      while (placa_boot_abajo()) delay(20);
+      ESP.restart();
+    }
+  }
 
   cargar();
-  nuevaCharla();   // al encender, siempre una charla nueva
-  audio_bsp_init();
-  audio_play_init();
-  wav = (uint8_t*)heap_caps_malloc(44 + (size_t)MAX_SEGUNDOS * FRECUENCIA * 2, MALLOC_CAP_SPIRAM);
-  if (!wav) { pantallaTexto("Error", "No hay memoria\npara grabar\n(PSRAM)", ""); for (;;) delay(1000); }
+  // al despertar de dormir profundo, la charla sigue si no pasaron 15 minutos; al encender, siempre una nueva
+  const bool desperto = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
+  if (desperto && !cfg.sesion.empty() && rtcPreguntas > 0 && time(nullptr) - rtcUltima <= CHARLA_VENCE_S) { preguntas = rtcPreguntas; ultimaRespuesta = rtcUltima; }
+  else nuevaCharla();
 
-  if (cfg.base.empty() || cfg.token.empty() || cfg.ssid.empty()) configurar();  // no vuelve: reinicia al terminar
+  for (int i = 0; i < 2; i++) { wavs[i] = (int16_t*)heap_caps_malloc(44 + MAX_MUESTRAS * 2, MALLOC_CAP_SPIRAM); wavOcupado[i] = false; }
+  if (!wavs[0] || !wavs[1]) { mensajeYa("Error", "No hay memoria para grabar (PSRAM).", ""); for (;;) delay(1000); }
+  xTaskCreatePinnedToCore(tareaDeGrabar, "grabar", 4096, nullptr, 10, &tareaGrabar, 0);
 
-  pantallaTexto("Charm", "Conectando\nal wifi...", cfg.ssid);
-  if (!conectarWifi(20000)) { pantallaTexto("Sin wifi", "No pude conectar\na " + cfg.ssid + ".\n\nBOOT: reintentar", "BOOT 5 s al encender: configurar"); }
-  else {
-    Resp r = http(false, cfg.base, "/api/charm/estado", cfg.token.c_str(), nullptr, nullptr, 0, 15000);
-    if (r.status == 200) { jsonTexto(r.cuerpo, "secretaria", secretaria); cargarCara(); reposo(secretaria.empty() ? "La oficina no tiene\nsecretaria que\natienda" : ""); }
-    else pantallaTexto("Ups", motivo(r), "BOOT: reintentar");
-  }
+  if (cfg.base.empty() || cfg.token.empty() || cfg.ssid.empty()) configurar();   // no vuelve: reinicia al terminar
+  conectarYCargar();
+  ultimaUi = millis();
+}
+
+// ---------------- el programa ----------------
+static bool clicBoot() {
+  bool abajo = placa_boot_abajo();
+  bool clic = false;
+  if (abajo != bootAntes && millis() - bootDesde > 40) { bootAntes = abajo; bootDesde = millis(); clic = abajo; }
+  return clic;
 }
 
 void loop() {
-  if (botonBoot.clic()) {
-    if (enResultado) {
-      reposo();                                        // con una respuesta en pantalla, BOOT vuelve al menú (no graba)
-    } else {
-      if (WiFi.status() != WL_CONNECTED && !conectarWifi(15000)) { pantallaTexto("Sin wifi", "No pude conectar.\nBOOT: reintentar", ""); return; }
-      hablar();
+  const uint32_t ahora = millis();
+
+  // ---- entrada ----
+  int tx = 0, ty = 0;
+  const bool tocando = (hay & PLACA_OK_TACTIL) && placa_tactil(&tx, &ty);
+  const bool boot = clicBoot();
+  const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
+  if (tocando || boot || pwr) {
+    if (luz == LUZ_APAGADA) {                         // despertar la pantalla; eso no cuenta como apretar nada
+      prenderPantalla();
+      if (tocando) { tragar = true; tactil.olvidar(); }
+      delay(10);
+      return;
     }
-  } else if (botonPwr.clic()) {
-    if (enResultado) {
-      if (paginas.size() > 1) mostrarPagina((paginaActual + 1) % paginas.size());
-    } else {
-      nuevaCharla();                                   // en el menú, PWR empieza una charla nueva
-      reposo();
+    if (luz == LUZ_BAJA) prenderPantalla();           // con la luz baja, el toque sí cuenta
+    ultimaUi = ahora;
+  }
+  if (tragar) { if (!tocando) tragar = false; delay(10); return; }
+  const Gesto g = tactil.muestra(tocando, tx, ty, ahora);
+
+  // ---- según la pantalla ----
+  switch (modo) {
+    case MENU:
+      if (g.tipo == G_MANTENER) empezarGrabacion(true);
+      else if (boot) empezarGrabacion(false);
+      else if (g.tipo == G_DESLIZ || pwr) { nuevaCharla(); avisar("charla nueva", tema::OK); }
+      // la charla venció: el menú vuelve a decir «charla nueva»
+      if (modo == MENU && preguntas > 0 && ultimaRespuesta && time(nullptr) - ultimaRespuesta > CHARLA_VENCE_S) { nuevaCharla(); redibujar = true; }
+      if (!avisoMenu.empty() && ahora >= avisoHasta) { avisoMenu.clear(); redibujar = true; }
+      break;
+
+    case GRABANDO: {
+      static uint32_t ultimoCuadro = 0;
+      if (pwr) cancelarGrabacion();
+      else if (grabConDedo && g.tipo == G_SOLTAR_MANTENIDO) enviarGrabacion();
+      else if (grabConDedo && g.tipo == G_MANTENIDO_CANCELADO) cancelarGrabacion();
+      else if (!grabConDedo && (boot || g.tipo == G_TOQUE)) enviarGrabacion();
+      else if (!grabConDedo && g.tipo == G_DESLIZ) cancelarGrabacion();
+      else if (grabError) { pararGrabacion(); wavOcupado[grabBuffer] = false; mostrarMensaje("Ups", "Se cortó el micrófono.", "Tocá para volver", tema::PELIGRO); }
+      else if (!grabActiva) enviarGrabacion();         // llegó al máximo (60 s): se manda lo que hay
+      else if (ahora - ultimoCuadro > 50) { ultimoCuadro = ahora; redibujar = true; }
+      break;
     }
+
+    case PENSANDO: {
+      static int fase = -1;
+      if (g.tipo == G_TOQUE || pwr) cancelarPedido();
+      else if (pedido && pedido->estado.load() == 1) verRespuesta();
+      else { int f = (int)(ahora / 300) % 4; if (f != fase) { fase = f; redibujar = true; } }
+      break;
+    }
+
+    case RESPUESTA: {
+      static uint32_t ultimoPaso = 0;
+      if (g.tipo == G_ARRASTRE) { desplaz.arrastrar(g.dy); redibujar = true; }
+      else if (g.tipo == G_SOLTAR_ARRASTRE) desplaz.soltar(g.vel);
+      else if (g.tipo == G_TOQUE || pwr) { modo = MENU; redibujar = true; }
+      else if (g.tipo == G_MANTENER) empezarGrabacion(true);
+      else if (boot) empezarGrabacion(false);
+      if (modo == RESPUESTA && desplaz.paso(ahora - ultimoPaso)) redibujar = true;
+      ultimoPaso = ahora;
+      break;
+    }
+
+    case MENSAJE:
+      if (g.tipo == G_TOQUE || boot || pwr) {
+        if (accionMensaje == REINTENTAR) conectarYCargar();
+        else { modo = MENU; redibujar = true; }
+      }
+      break;
   }
-  // pasaron 15 minutos sin hablar: la charla venció; si está el menú en pantalla, se redibuja para que diga «charla nueva»
-  if (!enResultado && preguntas > 0 && ultimaActividad != 0 && millis() - ultimaActividad > CHARLA_VENCE_MS) {
-    nuevaCharla();
-    reposo();
+
+  // ---- la batería, cada 20 s ----
+  static uint32_t ultimaBateria = 0;
+  if ((hay & PLACA_OK_BATERIA) && ahora - ultimaBateria > 20000) {
+    ultimaBateria = ahora;
+    int b = placa_bateria(); bool c = placa_cargando();
+    if (b != bateria || c != cargando) { bateria = b; cargando = c; redibujar = true; }
   }
-  delay(20);
+
+  cuidarLuz();
+  if (redibujar && luz != LUZ_APAGADA) { redibujar = false; dibujar(); }
+  delay(modo == RESPUESTA && tactil.abajo() ? 2 : 10);
 }

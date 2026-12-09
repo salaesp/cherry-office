@@ -1,12 +1,16 @@
 # Código de terceros incluido
 
-Para que el firmware se arme sin copiar nada a mano, esta carpeta incluye, **sin cambios**, archivos del ejemplo `08_Audio_Test` de
-Waveshare para la placa (https://github.com/waveshareteam/ESP32-S3-ePaper-1.54, carpeta `02_Example/Arduino/08_Audio_Test/`), bajados tal cual:
+Para que el firmware se arme sin copiar nada a mano, esta carpeta incluye:
 
 | Archivos | Qué son | Licencia |
 |---|---|---|
-| `src/esp_codec_dev/` | La librería `esp_codec_dev` de Espressif (el manejo del códec de audio ES8311 y del I2S) | Apache-2.0 (`src/esp_codec_dev/LICENSE`, y cada archivo lo dice en su cabecera) |
-| `audio_bsp.*`, `user_config.h`, `src/codec_board/` (incluye `cfg_parse.c`, `lcd_init.c` y `drv/`), `src/display/`, `src/power/` | El código de Waveshare para esta placa: audio, pantalla e-paper, energía y los pines | **No traen licencia** ni el repositorio de Waveshare tiene un archivo de licencia. Se publican como ejemplos para usar con la placa; si este repositorio se hace público o se reparte, conviene pedirle permiso a Waveshare o reemplazar estos archivos |
+| `src/esp_codec_dev/` | La librería `esp_codec_dev` de Espressif (versión 1.3.1), **sin cambios**: el manejo de los chips de audio (ES7210 para los micrófonos, ES8311 para el parlante) y del I2S. Vino con el ejemplo de audio de Waveshare | Apache-2.0 (`src/esp_codec_dev/LICENSE`, y cada archivo lo dice en su cabecera) |
 
-El resto de la carpeta (`charm.ino`, `logica.h`, `fuente.h`, `iconos.h`, `test/`) es propio. El código de la placa V2 usa los mismos
-pines que ese ejemplo (los mismos archivos sirven para la V1 y la V2 en el árbol de Arduino de Waveshare).
+`placa.c` es propio, pero los pines y los ajustes de la placa salen del paquete de Waveshare para la ESP32-S3-Touch-LCD-1.83
+(componente `waveshare/esp32_s3_touch_lcd_1_83` 2.0.0, Apache-2.0), de sus ejemplos (https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.83,
+Apache-2.0) y del esquema de la placa. De esos ejemplos no se copió código.
+
+El resto de la carpeta (`charm.ino`, `placa.*`, `logica.h`, `dibujo.h`, `pantallas.h`, `fuente.h`, `iconos.h`, `test/`) es propio.
+
+La versión anterior del firmware, para la Waveshare ESP32-S3-ePaper-1.54, traía además código de Waveshare sin licencia (pantalla
+e-paper, energía y pines). Ese código ya no está: quedó en la historia de git, con esa versión.

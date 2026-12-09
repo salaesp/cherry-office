@@ -1,4 +1,4 @@
-// El charm (ESP32 con pantalla redonda y micrófonos; firmware/charm/): le habla a la secretaría de la oficina.
+// El charm (ESP32 con pantalla y micrófonos; firmware/charm/): le habla a la secretaría de la oficina.
 //   GET  /api/charm/estado          → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
 //   POST /api/charm/voz {wav, sesion} → {texto, reply}: `wav` es el audio en base64 (WAV PCM 16 bits, 16 kHz mono) y `sesion` el
 //                                      UUID de su charla (el charm lo guarda en su memoria y lo manda siempre: así la charla sigue)
@@ -6,6 +6,8 @@
 //                                      ceil(ancho/8) bytes, el bit más alto es el de más a la izquierda, 1 = negro, en hexadecimal).
 //                                      La arma la propia oficina con el mismo dibujo pixel de la interfaz (charm-cara.ts), sin navegador;
 //                                      404 si no hay secretaría o no se pudo dibujar.
+//   GET  /api/charm/cara?color=1    → {ancho, alto, rgba}: la misma cara a color, para la pantalla LCD (20 × 20, 4 bytes por punto:
+//                                      rojo, verde, azul y opacidad 0 o 255, por filas, en hexadecimal)
 //   POST /api/charm/voz?sesion=<uuid> con el WAV tal cual (Content-Type: audio/wav): lo mismo sin el JSON ni el base64, que un
 //                                      ESP32 con poca memoria agradece (un tercio menos de bytes y nada que codificar)
 // El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la
@@ -26,8 +28,8 @@ const maxCuerpoCharm = 4 * 1024 * 1024
 export const maxSegundosCharm = 60
 
 export type DepsCharm = {
-  /** La cara de la secretaría de ahora ({ancho, alto, bits}); undefined si no hay. */
-  cara: () => Obj | undefined
+  /** La cara de la secretaría de ahora: en blanco y negro ({ancho, alto, bits}) o, con `color`, a color ({ancho, alto, rgba}); undefined si no hay. */
+  cara: (color: boolean) => Obj | undefined
   /** WAV → texto (audio.ts). */
   transcribir: (wav: Buffer) => Promise<string>
   /** La secretaría de la oficina abierta: {id, nombre, avatar}; undefined si no hay oficina o nadie la atiende. */
@@ -46,7 +48,7 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
         if (method !== 'GET') return no405
-        const c = this.d.cara()
+        const c = this.d.cara(q.color === '1')
         return c ? [200, c] : [404, { error: 'No hay una cara para el charm.' }]
       }
       return no404
@@ -86,7 +88,7 @@ export function dirPixel(env: NodeJS.ProcessEnv): string {
 registrarModulo('charm', 83, (s) => {
   const audio = audioDe(s)
   let pixel: CaraPixel | undefined | null = null          // null: todavía no se intentó cargar
-  let ultima: { firma: string; cara: Obj | undefined } | undefined
+  const ultimas = new Map<boolean, { firma: string; cara: Obj | undefined }>()   // una por formato (blanco y negro, color)
   const secretaria = () => {
     let act
     try { act = s.oficinas.requerirActiva() } catch { return undefined }
@@ -96,15 +98,16 @@ registrarModulo('charm', 83, (s) => {
     return id && def ? { id, nombre: def.nombre, ...(avatar ? { avatar } : {}) } : undefined
   }
   s.router.registrarExtra(new Charm({
-    cara: () => {
+    cara: (color) => {
       const sec = secretaria()
       if (!sec) return undefined
       const firma = firmaDe(sec.id, sec.avatar)
+      const ultima = ultimas.get(color)
       if (ultima?.firma === firma) return ultima.cara
       if (pixel === null) pixel = CaraPixel.cargar(dirPixel(s.env))
       let cara: Obj | undefined
-      try { cara = pixel?.cara(sec.avatar, sec.id) } catch { cara = undefined }
-      ultima = { firma, cara }
+      try { cara = color ? pixel?.caraColor(sec.avatar, sec.id) : pixel?.cara(sec.avatar, sec.id) } catch { cara = undefined }
+      ultimas.set(color, { firma, cara })
       return cara
     },
     transcribir: (wav) => {

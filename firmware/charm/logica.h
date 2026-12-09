@@ -1,4 +1,5 @@
-// Lógica del charm que no toca hardware (texto, páginas, JSON mínimo, WAV, UUID). Se prueba en la compu: test/logica_test.cpp.
+// Lógica del charm que no toca hardware (texto, páginas, JSON mínimo, WAV, UUID, gestos del táctil, desplazamiento). Se prueba en la
+// compu: test/logica_test.cpp.
 #pragma once
 #include <stdint.h>
 #include <algorithm>
@@ -130,14 +131,24 @@ inline void cabeceraWav(uint8_t h[44], uint32_t bytesPcm, uint32_t frecuencia = 
   u32(40, bytesPcm);
 }
 
-/* De un audio estéreo (L,R intercalados) a mono, tomando en cada tanda el canal que más suena (de cuál de los dos sale el micrófono
-   depende de la placa). Devuelve cuántas muestras mono escribió. */
-inline size_t estereoAMono(const int16_t* est, size_t pares, int16_t* mono) {
-  uint64_t l = 0, r = 0;
-  for (size_t i = 0; i < pares; i++) { l += est[2 * i] < 0 ? -(int32_t)est[2 * i] : est[2 * i]; r += est[2 * i + 1] < 0 ? -(int32_t)est[2 * i + 1] : est[2 * i + 1]; }
-  size_t c = r > l ? 1 : 0;
-  for (size_t i = 0; i < pares; i++) mono[i] = est[2 * i + c];
+/* De un audio estéreo (L,R intercalados) a mono. Los dos canales son los dos micrófonos de la placa (el ES7210 pone uno en cada lado):
+   se promedian, que baja el ruido. Devuelve cuántas muestras mono escribió. */
+inline size_t mezclarEstereo(const int16_t* est, size_t pares, int16_t* mono) {
+  for (size_t i = 0; i < pares; i++) mono[i] = (int16_t)(((int32_t)est[2 * i] + est[2 * i + 1]) / 2);
   return pares;
+}
+
+/* Qué tan fuerte suena un pedazo de audio, de 0 (silencio) a 100 (al máximo), en escala de decibeles (de -50 dB a 0 dB): para dibujar
+   el nivel mientras se graba. */
+inline int nivelVoz(const int16_t* m, size_t n) {
+  if (!n) return 0;
+  double suma = 0;
+  for (size_t i = 0; i < n; i++) suma += (double)m[i] * m[i];
+  double rms = __builtin_sqrt(suma / n) / 32768.0;
+  if (rms <= 0) return 0;
+  double db = 20.0 * __builtin_log10(rms);              // 0 dB = al máximo
+  int v = (int)((db + 50.0) * 2.0);                     // -50 dB → 0, 0 dB → 100
+  return v < 0 ? 0 : v > 100 ? 100 : v;
 }
 
 /* ---------- UUID v4 a partir de 16 bytes al azar ---------- */
@@ -171,7 +182,7 @@ inline std::u32string normalizarTexto(const std::u32string& t) {
       case 0x2018: case 0x2019: o += U'\''; break;
       case 0x201C: case 0x201D: case 0xAB: case 0xBB: o += U'"'; break;
       case 0x2013: case 0x2014: case 0x2212: o += U'-'; break;
-      case 0x2022: case 0x25CF: o += U'-'; break;
+      case 0x2022: case 0x25CF: case 0xB7: o += U'-'; break;
       case 0x2026: o += U"..."; break;
       case 0xA0: o += U' '; break;
       case '\r': break;
@@ -212,5 +223,105 @@ inline std::vector<std::vector<std::u32string>> paginar(const std::u32string& te
   if (paginas.empty()) paginas.push_back({});
   return paginas;
 }
+
+/* ---------- tiempo y colores ---------- */
+/* 7300 ms → «0:07» */
+inline std::string minSeg(uint32_t ms) {
+  uint32_t s = ms / 1000;
+  std::string seg = std::to_string(s % 60);
+  return std::to_string(s / 60) + ":" + (seg.size() < 2 ? "0" : "") + seg;
+}
+
+/* Un color #rrggbb en el formato de la pantalla (RGB565). */
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
+constexpr uint16_t hex565(uint32_t c) { return rgb565((c >> 16) & 255, (c >> 8) & 255, c & 255); }
+
+/* Mezcla dos colores RGB565: t = 0 da `a`, t = 256 da `b`. */
+inline uint16_t mezclar565(uint16_t a, uint16_t b, int t) {
+  int ra = a >> 11, ga = (a >> 5) & 63, ba = a & 31, rb = b >> 11, gb = (b >> 5) & 63, bb = b & 31;
+  return (uint16_t)(((ra + (rb - ra) * t / 256) << 11) | ((ga + (gb - ga) * t / 256) << 5) | (ba + (bb - ba) * t / 256));
+}
+
+/* ---------- el táctil: de los toques a gestos ----------
+   Se le pasa, cada pocos milisegundos, si hay un dedo y dónde. Devuelve lo que pasó:
+   · TOQUE: tocar y soltar enseguida, casi sin moverse;
+   · MANTENER: el dedo quedó quieto MANTENER_MS → empieza a grabar. Al soltar: SOLTAR_MANTENIDO, o MANTENIDO_CANCELADO si antes de
+     soltar se deslizó de costado más de DESLIZ_PX (deslizar para cancelar, como en los audios del celular);
+   · ARRASTRE: el dedo se mueve más en vertical que de costado (la respuesta se desplaza); `dy` es lo que se movió desde la vez anterior;
+   · SOLTAR_ARRASTRE: terminó un arrastre; `vel` es la velocidad del final, en puntos por segundo (para que siga un poco de largo);
+   · DESLIZ: se movió de costado más de DESLIZ_PX y soltó (charla nueva). */
+enum TipoGesto { G_NADA, G_TOQUE, G_MANTENER, G_SOLTAR_MANTENIDO, G_MANTENIDO_CANCELADO, G_ARRASTRE, G_SOLTAR_ARRASTRE, G_DESLIZ };
+struct Gesto { TipoGesto tipo = G_NADA; int x = 0, y = 0, dy = 0; float vel = 0; };
+
+class Tactil {
+ public:
+  static const int MANTENER_MS = 350, QUIETO_PX = 12, DESLIZ_PX = 60;
+  Gesto muestra(bool tocando, int x, int y, uint32_t ms) {
+    Gesto g; g.x = x; g.y = y;
+    if (tocando && !abajo_) {                                     // apoyó el dedo
+      abajo_ = true; modo_ = M_INDECISO; x0_ = px_ = x; y0_ = py_ = y; t0_ = tp_ = ms; vel_ = 0;
+      return g;
+    }
+    if (!tocando && !abajo_) return g;
+    if (!tocando) {                                               // soltó: el gesto termina con lo último que se vio
+      abajo_ = false;
+      g.x = px_; g.y = py_;
+      int dx = px_ - x0_, dy = py_ - y0_;
+      if (modo_ == M_MANTENIDO) g.tipo = abs_(dx) > DESLIZ_PX ? G_MANTENIDO_CANCELADO : G_SOLTAR_MANTENIDO;
+      else if (modo_ == M_ARRASTRE) { g.tipo = G_SOLTAR_ARRASTRE; g.vel = ms - tp_ > 80 ? 0 : vel_; }
+      else if (abs_(dx) > DESLIZ_PX && abs_(dx) > abs_(dy)) g.tipo = G_DESLIZ, g.dy = dx;   // en un desliz, dy lleva el sentido (dx)
+      else if (modo_ == M_INDECISO) g.tipo = G_TOQUE;
+      modo_ = M_NADA;
+      return g;
+    }
+    // sigue apoyado
+    int dx = x - x0_, dy = y - y0_;
+    if (modo_ == M_INDECISO) {
+      if (abs_(dy) > QUIETO_PX && abs_(dy) >= abs_(dx)) { modo_ = M_ARRASTRE; g.tipo = G_ARRASTRE; g.dy = y - py_; }
+      else if (abs_(dx) > QUIETO_PX) modo_ = M_COSTADO;
+      else if (ms - t0_ >= (uint32_t)MANTENER_MS) { modo_ = M_MANTENIDO; g.tipo = G_MANTENER; }
+    } else if (modo_ == M_ARRASTRE) {
+      g.tipo = G_ARRASTRE; g.dy = y - py_;
+      if (ms > tp_) { float v = (float)(y - py_) * 1000.0f / (float)(ms - tp_); vel_ = vel_ * 0.5f + v * 0.5f; }
+    }
+    px_ = x; py_ = y; tp_ = ms;
+    return g;
+  }
+  bool abajo() const { return abajo_; }
+  bool manteniendo() const { return modo_ == M_MANTENIDO; }
+  /* Mientras se mantiene: ¿ya se deslizó lo suficiente para cancelar si suelta ahora? */
+  bool cancelariaAlSoltar() const { return modo_ == M_MANTENIDO && abs_(px_ - x0_) > DESLIZ_PX; }
+  void olvidar() { abajo_ = false; modo_ = M_NADA; }
+
+ private:
+  enum Modo { M_NADA, M_INDECISO, M_MANTENIDO, M_ARRASTRE, M_COSTADO };
+  static int abs_(int v) { return v < 0 ? -v : v; }
+  bool abajo_ = false; Modo modo_ = M_NADA;
+  int x0_ = 0, y0_ = 0, px_ = 0, py_ = 0; uint32_t t0_ = 0, tp_ = 0; float vel_ = 0;
+};
+
+/* ---------- desplazar la respuesta ----------
+   `y` es cuánto se bajó (0 = arriba de todo), entre 0 y `max` (el alto del texto menos el de la ventana). Al soltar con velocidad sigue
+   de largo y frena solo. */
+struct Desplazamiento {
+  float y = 0, vel = 0; int max = 0;
+  void poner(int alto, int ventana) { max = alto > ventana ? alto - ventana : 0; y = 0; vel = 0; }
+  void arrastrar(int dy) { vel = 0; y -= dy; acotar(); }                       // el dedo baja → el texto baja (se ve lo de arriba)
+  void soltar(float v) { vel = -v; }
+  /* Avanza `ms` milisegundos de la inercia. Devuelve true si se movió (hay que redibujar). */
+  bool paso(uint32_t ms) {
+    if (vel > -20 && vel < 20) { vel = 0; return false; }
+    float antes = y;
+    y += vel * (float)ms / 1000.0f;
+    float f = 1.0f - 0.004f * (float)ms; vel *= f < 0 ? 0 : f;                // frena ~4 % cada 10 ms
+    acotar();
+    return (int)antes != (int)y;
+  }
+  void acotar() { if (y < 0) { y = 0; vel = 0; } if (y > max) { y = (float)max; vel = 0; } }
+};
+
+/* ---------- la batería ---------- */
+/* Del porcentaje a las rayitas del ícono (0 a 4). */
+inline int rayasBateria(int pct) { return pct < 0 ? 0 : pct >= 88 ? 4 : pct >= 63 ? 3 : pct >= 38 ? 2 : pct >= 13 ? 1 : 0; }
 
 }  // namespace charm

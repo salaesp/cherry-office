@@ -5,6 +5,7 @@
 #include "../fuente.h"
 #include "../iconos.h"
 #include "../logica.h"
+#include "../dibujo.h"
 using namespace charm;
 
 static int fallas = 0;
@@ -48,10 +49,67 @@ int main() {
   CHECK(h[4] == ((36 + 32000) & 255) && h[22] == 1 && h[24] == 0x80 && h[25] == 0x3E); // 1 canal, 16000 Hz
   CHECK(h[28] == 0x00 && h[29] == 0x7D); // 32000 bytes por segundo
 
-  // estéreo → mono: gana el canal que suena
-  int16_t est[8] = {0, 100, 0, -200, 0, 300, 0, -400}, mono[4];
-  CHECK(estereoAMono(est, 4, mono) == 4 && mono[0] == 100 && mono[3] == -400);
-  int16_t est2[4] = {500, 1, -600, 2}; estereoAMono(est2, 2, mono); CHECK(mono[0] == 500 && mono[1] == -600);
+  // estéreo → mono: los dos micrófonos se promedian (sin desbordar)
+  int16_t est[8] = {0, 100, 0, -200, 32767, 32767, -32768, -32768}, mono[4];
+  CHECK(mezclarEstereo(est, 4, mono) == 4 && mono[0] == 50 && mono[1] == -100 && mono[2] == 32767 && mono[3] == -32768);
+  // nivel de la voz
+  int16_t silencio[100] = {0}, fuerte[100], medio[100];
+  for (int i = 0; i < 100; i++) { fuerte[i] = i % 2 ? 32000 : -32000; medio[i] = i % 2 ? 1000 : -1000; }
+  CHECK(nivelVoz(silencio, 100) == 0 && nivelVoz(fuerte, 100) >= 99 && nivelVoz(medio, 100) > 20 && nivelVoz(medio, 100) < 80 && nivelVoz(medio, 0) == 0);
+
+  // tiempo y colores
+  CHECK(minSeg(7300) == "0:07" && minSeg(60000) == "1:00" && minSeg(0) == "0:00");
+  CHECK(hex565(0xFFFFFF) == 0xFFFF && hex565(0x000000) == 0 && hex565(0xFF0000) == 0xF800 && hex565(0x00FF00) == 0x07E0);
+  CHECK(mezclar565(0, 0xFFFF, 0) == 0 && mezclar565(0, 0xFFFF, 256) == 0xFFFF);
+
+  // táctil: toque, mantener, cancelar deslizando, arrastre, desliz
+  {
+    Tactil t;
+    CHECK(t.muestra(true, 100, 100, 0).tipo == G_NADA);
+    CHECK(t.muestra(true, 102, 101, 100).tipo == G_NADA);
+    CHECK(t.muestra(false, 0, 0, 150).tipo == G_TOQUE);
+    CHECK(t.muestra(false, 0, 0, 200).tipo == G_NADA);           // sin dedo, nada
+    // mantener y soltar
+    t.muestra(true, 100, 100, 1000);
+    CHECK(t.muestra(true, 101, 100, 1200).tipo == G_NADA);
+    CHECK(t.muestra(true, 101, 100, 1360).tipo == G_MANTENER && t.manteniendo());
+    CHECK(t.muestra(true, 110, 100, 1500).tipo == G_NADA && !t.cancelariaAlSoltar());
+    CHECK(t.muestra(false, 0, 0, 1600).tipo == G_SOLTAR_MANTENIDO && !t.manteniendo());
+    // mantener y deslizar de costado: cancela
+    t.muestra(true, 120, 100, 2000); t.muestra(true, 120, 100, 2400);
+    t.muestra(true, 40, 105, 2500);
+    CHECK(t.cancelariaAlSoltar());
+    CHECK(t.muestra(false, 0, 0, 2550).tipo == G_MANTENIDO_CANCELADO);
+    // arrastre vertical: no se vuelve «mantener» aunque tarde
+    t.muestra(true, 100, 200, 3000);
+    Gesto a = t.muestra(true, 100, 180, 3050); CHECK(a.tipo == G_ARRASTRE && a.dy == -20);
+    a = t.muestra(true, 100, 150, 3600); CHECK(a.tipo == G_ARRASTRE && a.dy == -30);
+    a = t.muestra(true, 100, 140, 3620); CHECK(a.tipo == G_ARRASTRE);
+    Gesto f = t.muestra(false, 0, 0, 3640); CHECK(f.tipo == G_SOLTAR_ARRASTRE && f.vel < 0);
+    // desliz de costado (rápido, sin mantener)
+    t.muestra(true, 200, 100, 4000); t.muestra(true, 150, 102, 4050); t.muestra(true, 90, 104, 4100);
+    Gesto d = t.muestra(false, 0, 0, 4120); CHECK(d.tipo == G_DESLIZ && d.dy < 0);
+    // movido de costado pero poco: ni toque ni desliz
+    t.muestra(true, 100, 100, 5000); t.muestra(true, 130, 100, 5050);
+    CHECK(t.muestra(false, 0, 0, 5100).tipo == G_NADA);
+  }
+
+  // desplazamiento con inercia
+  {
+    Desplazamiento d; d.poner(1000, 200);
+    CHECK(d.max == 800 && d.y == 0);
+    d.arrastrar(50); CHECK(d.y == 0);                             // arriba de todo no sube más
+    d.arrastrar(-300); CHECK(d.y == 300);
+    d.soltar(-2000);                                              // el dedo subía rápido: sigue bajando
+    bool movio = d.paso(16); CHECK(movio && d.y > 300);
+    for (int i = 0; i < 500; i++) d.paso(16);
+    CHECK(d.vel == 0 && d.y <= 800);
+    d.arrastrar(-5000); CHECK(d.y == 800);
+    Desplazamiento corto; corto.poner(100, 200); CHECK(corto.max == 0); corto.arrastrar(-50); CHECK(corto.y == 0);
+  }
+
+  // batería
+  CHECK(rayasBateria(-1) == 0 && rayasBateria(5) == 0 && rayasBateria(50) == 2 && rayasBateria(100) == 4);
 
   // UUID
   uint8_t r[16]; for (int i = 0; i < 16; i++) r[i] = (uint8_t)(i * 17);
@@ -87,6 +145,29 @@ int main() {
   CHECK(paginar(decodificar(""), 10, 9).size() == 1);
   auto comillas = paginar(decodificar("“hola” — ok…"), 20, 9);
   std::string pl; for (auto c : comillas[0][0]) pl += (char)c; CHECK(pl == "\"hola\" - ok...");
+
+  // la cara: a color (rgba) o, de una oficina vieja, en blanco y negro (bits)
+  {
+    Cara c;
+    CHECK(caraDeJson("{\"ancho\":2,\"alto\":1,\"rgba\":\"ff0000ff00000000\"}", c, 0x1234));
+    CHECK(c.ancho == 2 && c.color[0] == 0xF800 && c.opaco[0] && !c.opaco[1]);
+    CHECK(caraDeJson("{\"ancho\":10,\"alto\":1,\"bits\":\"8040\"}", c, 0x1234));
+    CHECK(c.ancho == 10 && c.opaco[0] && c.color[0] == 0x1234 && !c.opaco[1] && c.opaco[9]);
+    Cara sin = c;
+    CHECK(!caraDeJson("{\"ancho\":2,\"alto\":1,\"rgba\":\"ff\"}", sin, 0) && sin.ancho == 10);   // mal: no se toca la que había
+    CHECK(!caraDeJson("{\"error\":\"x\"}", sin, 0));
+  }
+  // el lienzo: rectángulos recortados, círculos y texto sin salirse
+  {
+    static uint16_t fb[20 * 10];
+    Lienzo l(fb, 20, 10);
+    l.llenar(1); CHECK(fb[0] == 1 && fb[199] == 1);
+    l.rect(-5, -5, 8, 8, 2); CHECK(fb[0] == 2 && fb[2 * 20 + 2] == 2 && fb[3 * 20 + 3] == 1);
+    l.recortar(10, 0, 20, 10); l.rect(0, 0, 20, 10, 3); CHECK(fb[9] != 3 && fb[10] == 3); l.sinRecorte();
+    l.llenar(0); l.circulo(10, 5, 3, 7); CHECK(fb[5 * 20 + 10] == 7 && fb[5 * 20 + 13] == 7 && fb[5 * 20 + 14] == 0 && fb[1 * 20 + 10] == 0);
+    l.llenar(0); l.texto(std::string("Ñandú largo que no entra"), 0, 0, 2, 9);   // no se escribe afuera
+    int pintados = 0; for (int i = 0; i < 200; i++) pintados += fb[i] == 9; CHECK(pintados > 10);
+  }
 
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);
   return fallas ? 1 : 0;

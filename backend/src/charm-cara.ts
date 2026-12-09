@@ -9,6 +9,7 @@
 //   · un contorno negro de un punto alrededor de la silueta.
 // Formato de salida: ancho × alto (22 × 22, el dibujo más el contorno), filas de ceil(ancho/8) bytes, el bit más alto a la izquierda,
 // 1 = negro, en hexadecimal. El charm lo agranda (×7) al dibujarlo.
+// Para la pantalla a color (el charm de la placa con LCD) está también `caraColor`: el mismo busto de 20 × 20 con sus colores (aRgba).
 import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
@@ -69,6 +70,22 @@ export class CaraPixel {
   cara(avatar: unknown, semilla: string): { ancho: number; alto: number; bits: string } {
     return aBits(this.busto(avatar, semilla), LADO, LADO)
   }
+
+  /** La cara a color, para la pantalla LCD: {ancho, alto, rgba} (ver aRgba). */
+  caraColor(avatar: unknown, semilla: string): { ancho: number; alto: number; rgba: string } {
+    return aRgba(this.busto(avatar, semilla), LADO, LADO)
+  }
+}
+
+/** El dibujo tal cual, con sus colores: 4 bytes por punto (rojo, verde, azul y opacidad: 0 = transparente, 255 = opaco), por filas de
+ *  izquierda a derecha, en hexadecimal. El charm lo agranda y pinta los puntos transparentes con su fondo. */
+export function aRgba(rgba: Uint8Array, w: number, h: number): { ancho: number; alto: number; rgba: string } {
+  const o = Buffer.alloc(w * h * 4)
+  for (let i = 0; i < w * h; i++) {
+    const a = rgba[i * 4 + 3]! > 128
+    o[i * 4] = a ? rgba[i * 4]! : 0; o[i * 4 + 1] = a ? rgba[i * 4 + 1]! : 0; o[i * 4 + 2] = a ? rgba[i * 4 + 2]! : 0; o[i * 4 + 3] = a ? 255 : 0
+  }
+  return { ancho: w, alto: h, rgba: o.toString('hex') }
 }
 
 /** De un dibujo RGBA con transparencia al blanco y negro del e-paper (ver el principio del archivo). */
