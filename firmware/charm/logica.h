@@ -174,6 +174,57 @@ inline std::string normalizarBase(std::string s) {
   return s.size() > h ? s : "";
 }
 
+/* ---------- vincular ---------- */
+/* Lee lo que se pegó en la página de configuración: el enlace de la oficina («https://mi-maquina.ts.net/#vincular=<código>», de Ajustes ›
+   Dispositivos › Vincular el charm) o, si se pegó el código solo, el código con la dirección escrita aparte (`baseAparte`).
+   Devuelve "" si está bien (y deja `base` y `codigo`), o el problema para mostrarle a la persona. */
+inline std::string leerEnlace(const std::string& texto0, const std::string& baseAparte, std::string& base, std::string& codigo) {
+  std::string t = texto0;
+  size_t a = t.find_first_not_of(" \t\r\n"), b = t.find_last_not_of(" \t\r\n");
+  t = a == std::string::npos ? "" : t.substr(a, b - a + 1);
+  if (t.empty()) return "Falta el enlace de la oficina.";
+  std::string c, dir;
+  size_t v = t.find("vincular=");
+  if (v != std::string::npos && v > 0 && (t[v - 1] == '#' || t[v - 1] == '&' || t[v - 1] == '?')) {
+    size_t fin = t.find_first_of("&# \t\r\n", v + 9);
+    c = t.substr(v + 9, fin == std::string::npos ? std::string::npos : fin - (v + 9));
+    dir = t.substr(0, v - 1);
+  } else if (t.find("://") != std::string::npos || t.find('.') != std::string::npos || t.find('/') != std::string::npos) {
+    return "Ese enlace no trae el código: copialo de nuevo de Ajustes › Dispositivos › Vincular el charm.";
+  } else {
+    c = t; dir = baseAparte;                          // el código solo: la dirección va aparte
+    if (normalizarBase(dir).empty()) return "Pegaste el código solo: falta la dirección de la oficina.";
+  }
+  if (c.size() < 8) return "El código no se entiende: copialo de nuevo.";
+  for (char ch : c) if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_')) return "El código no se entiende: copialo de nuevo.";
+  std::string n = normalizarBase(dir);
+  if (n.empty()) return "La dirección de la oficina no es válida.";
+  base = n; codigo = c;
+  return "";
+}
+
+/* El texto del QR para unirse a un wifi abierto (lo entienden las cámaras de iPhone y Android): WIFI:T:nopass;S:<nombre>;; */
+inline std::string qrWifi(const std::string& ssid) {
+  std::string e;
+  for (char ch : ssid) { if (ch == '\\' || ch == ';' || ch == ',' || ch == ':' || ch == '"') e += '\\'; e += ch; }
+  return "WIFI:T:nopass;S:" + e + ";;";
+}
+
+/* Las redes que encontró el charm, sin repetir (la misma red con varias antenas) ni vacías, de la que mejor se oye a la peor. */
+struct Red { std::string ssid; int rssi; };
+inline std::vector<Red> redesUnicas(const std::vector<Red>& todas, size_t max = 15) {
+  std::vector<Red> o;
+  for (const Red& r : todas) {
+    if (r.ssid.empty()) continue;
+    bool ya = false;
+    for (Red& x : o) if (x.ssid == r.ssid) { ya = true; if (r.rssi > x.rssi) x.rssi = r.rssi; }
+    if (!ya) o.push_back(r);
+  }
+  std::sort(o.begin(), o.end(), [](const Red& a, const Red& b) { return a.rssi > b.rssi; });
+  if (o.size() > max) o.resize(max);
+  return o;
+}
+
 /* ---------- el texto en la pantalla: glifos de 5×7 con acentos y páginas ---------- */
 inline std::u32string normalizarTexto(const std::u32string& t) {
   std::u32string o;

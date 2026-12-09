@@ -139,20 +139,21 @@
       var texto = v.tipo === 'navegador' ? 'Enlace para otro navegador (vale 5 minutos y se usa una sola vez):'
         : v.tipo === 'celular' ? 'Escaneá este QR con la app de Android (vale 5 minutos y se usa una sola vez):'
         : v.tipo === 'escritorio' ? 'Pegá este enlace en la app de Mac o Windows, en «Conectarme a una oficina» (vale 5 minutos y se usa una sola vez):'
+        : v.url ? 'Pegá este enlace en la página de configuración del charm, en «Enlace de la oficina» (vale 5 minutos y se usa una sola vez):'
         : 'Código para el charm (vale 5 minutos y se usa una sola vez):';
-      var valor = v.tipo === 'charm' ? v.codigo : v.url;
+      var valor = v.tipo === 'charm' ? (v.url || v.codigo) : v.url;
       d.appendChild(aviso('aviso', [texto], [copiar(valor)]));
       var caja = d.lastChild, acc = caja.querySelector('.acciones');
       var qr = v.qr ? svg(v.qr) : null;
       if (qr) caja.insertBefore(h('div', { class: 'qr' }, qr), acc);
       caja.insertBefore(h('p', { class: 'dir' }, valor), acc);
-      if (v.tipo === 'charm') caja.insertBefore(h('p', { class: 'sub' }, 'Dirección de la oficina: ' + v.direccion), acc);
+      if (v.tipo === 'charm' && !v.url) caja.insertBefore(h('p', { class: 'sub' }, 'Dirección de la oficina: ' + v.direccion), acc);
     }
     d.appendChild(h('div', { class: 'acciones izq' },
       boton('Enlace para otro navegador', '', function () { return pedirCodigo(o, 'navegador'); }),
       boton('Código para el celular', '', function () { return pedirCodigo(o, 'celular'); }),
       boton('Enlace para la app de escritorio', '', function () { return pedirCodigo(o, 'escritorio'); }),
-      boton('Código para el charm', '', function () { return pedirCodigo(o, 'charm'); })));
+      boton('Enlace para el charm', '', function () { return pedirCodigo(o, 'charm'); })));
     var l = listas[o.id];
     if (l && l.length === 0) d.appendChild(h('p', { class: 'sub' }, 'Todavía no hay ninguno vinculado.'));
     (l || []).forEach(function (x) {
