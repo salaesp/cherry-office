@@ -76,7 +76,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   function pedido(metodo, ruta, cuerpo) {
     if (metodo === 'GET') return compartido(ruta).then(leer);
     enCamino = {};
-    return crudo(metodo, ruta, cuerpo).then(leer);
+    /* cada cambio que sale bien se avisa: lo que está abierto en otro lado (la charla con una propuesta que se resolvió
+       desde la Bandeja) se pone al día sin esperar a que lo toquen */
+    return crudo(metodo, ruta, cuerpo).then(leer).then(function (r) {
+      if (App.emit) App.emit('escritura', { metodo: metodo, ruta: ruta });
+      return r;
+    });
   }
   /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, la Bandeja): app.js y parte.js
      dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra. */

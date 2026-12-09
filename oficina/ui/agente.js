@@ -105,6 +105,18 @@
     if (ajena(id) && mirando[id] !== sesiones[id]) repintar(id);
   });
 
+  /* algo se resolvió en otro lado (la Bandeja, «Para la memoria», el detalle de una entrega): si la charla abierta tiene
+     propuestas esperando, se vuelven a pedir sus tarjetas y se repinta solo si cambiaron */
+  var escrituraTj = null;
+  if (App.on) App.on('escritura', function () {
+    clearTimeout(escrituraTj);
+    escrituraTj = setTimeout(function () {
+      var id = actual;
+      if (!id || pestana !== 'chat' || enCurso[id] || !quePendientes(id).length) return;
+      cargarTarjetas(id).then(function (cambio) { if (cambio && actual === id && pestana === 'chat' && !enCurso[id]) repintar(id); });
+    }, 300);
+  });
+
   /* Abre la charla de la corrida en curso de una tarea, para mirarla en vivo. Si ya terminó, la hoja de la tarea. */
   function verCorriendo(tid, antes) {
     api.get('/api/tareas/' + encodeURIComponent(tid) + '/ejecuciones').then(function (r) {
