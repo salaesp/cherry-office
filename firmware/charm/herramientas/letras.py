@@ -201,6 +201,9 @@ LISTA = [
     ('TILDE',      10, 3,   [P('M5 12l5 5 9-10')]),
     ('FLECHA',     (39, 16), 4, [P('M4 20h84M72 6l16 14-16 14')]),   # la del recorrido: su dibujo es de 96 × 40
     ('FLECHA_IZQ', (39, 16), 4, [P('M92 20H8M24 6L8 20l16 14')]),    # la misma, para los botones a la izquierda
+    # los de la barra de arriba de Inicio: chiquitos y del mismo alto los dos (el dibujo ocupa casi todo el cuadro)
+    ('WIFI_CHICO', 12, 2.6, [P('M1.5 8a15.5 15.5 0 0 1 21 0M5 12a10.5 10.5 0 0 1 14 0M8.6 16a5 5 0 0 1 6.8 0'), C(12, 19.6, 1.9, 'lleno')]),
+    ('BT_CHICO',   12, 2.3, [P('M6 8.5L17.5 16.75L12 21V4L17.5 8.25L6 16.5')]),
 ]
 
 def iconos():

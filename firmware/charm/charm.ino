@@ -133,6 +133,13 @@ RTC_DATA_ATTR static bool rtcPorCelu = false;       // lo último anduvo por el 
 RTC_DATA_ATTR static time_t rtcNoMolestarHasta = 0; // No molestar: hasta cuándo (segundos desde 1970)
 RTC_DATA_ATTR static time_t rtcTempFin = 0;          // el temporizador: cuándo suena (segundos desde 1970; 0: ninguno)
 RTC_DATA_ATTR static char rtcTempTexto[96] = "";     // para qué es («Pasta»)
+// la cara de la secretaría: al despertar se dibuja enseguida y no se vuelve a pedir (cambia muy de vez en cuando)
+static const int CARA_MAX = 24;
+RTC_DATA_ATTR static uint8_t rtcCaraAncho = 0, rtcCaraAlto = 0;
+RTC_DATA_ATTR static int8_t rtcCaraBoca[3] = {-1, -1, 0};
+RTC_DATA_ATTR static uint16_t rtcCaraColor[CARA_MAX * CARA_MAX];
+RTC_DATA_ATTR static uint8_t rtcCaraOpaco[CARA_MAX * CARA_MAX];
+RTC_DATA_ATTR static char rtcCaraDe[64] = "";      // de quién es
 
 static Preferences prefs;
 static Lienzo* lienzo = nullptr;
@@ -295,9 +302,32 @@ static DatosInicio preguntarInicio(int desde) { return preguntarInicioPor(desde,
 
 /* Pregunta a la oficina cada tanto. Una falla suelta no se muestra: se reintenta a los 5 y a los 15 s, y recién a la tercera seguida
    (o si la oficina dice que el charm no está vinculado) pasa a «Sin conexión»; mientras, queda lo último que trajo. */
+/* Guarda la cara para el próximo despertar (si entra en la memoria que sobrevive al sueño). */
+static void guardarCaraRtc(const Cara& c, const std::string& de) {
+  if (c.ancho <= 0 || c.alto <= 0 || c.ancho > CARA_MAX || c.alto > CARA_MAX || de.size() >= sizeof rtcCaraDe) { rtcCaraDe[0] = 0; return; }
+  const size_t n = (size_t)c.ancho * c.alto;
+  if (c.color.size() < n || c.opaco.size() < n) { rtcCaraDe[0] = 0; return; }
+  rtcCaraAncho = c.ancho; rtcCaraAlto = c.alto;
+  memcpy(rtcCaraColor, c.color.data(), n * 2); memcpy(rtcCaraOpaco, c.opaco.data(), n);
+  rtcCaraBoca[0] = (int8_t)c.bocaX; rtcCaraBoca[1] = (int8_t)c.bocaY; rtcCaraBoca[2] = (int8_t)c.bocaAncho;
+  strcpy(rtcCaraDe, de.c_str());
+}
+/* La cara del despertar anterior, si hay (y de quién es). */
+static bool caraDeRtc(Cara& c, std::string& de) {
+  if (!rtcCaraDe[0] || !rtcCaraAncho || !rtcCaraAlto || rtcCaraAncho > CARA_MAX || rtcCaraAlto > CARA_MAX) return false;
+  const size_t n = (size_t)rtcCaraAncho * rtcCaraAlto;
+  c.ancho = rtcCaraAncho; c.alto = rtcCaraAlto;
+  c.color.assign(rtcCaraColor, rtcCaraColor + n); c.opaco.assign(rtcCaraOpaco, rtcCaraOpaco + n);
+  c.bocaX = rtcCaraBoca[0]; c.bocaY = rtcCaraBoca[1]; c.bocaAncho = rtcCaraBoca[2];
+  de = rtcCaraDe;
+  return true;
+}
+
 static void sondear(void*) {
   std::string conCara;   // de quién es la cara que ya está
-  bool primera = true;
+  { Cara c; if (caraDeRtc(c, conCara)) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); } }
+  bool primera = true, llego = false;
+  const uint32_t t0 = millis();
   int fallos = 0;
   for (;;) {
     uint32_t espera = placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS;
@@ -312,16 +342,23 @@ static void sondear(void*) {
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
       if (d.status != 401 && fallos < 3) continue;
     } else fallos = 0;
-    Cara c; bool cambioCara = false;
-    if (d.status == 200 && d.secretaria != conCara) {
-      Pedido p; p.ruta = "/api/charm/cara?color=1";
-      Resp r = pedir(p);
-      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) { cambioCara = true; conCara = d.secretaria; }
+    if (d.status == 200 && !llego) {
+      llego = true;
+      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
     }
+    // primero lo que trajo (que se vea ya) y después, si cambió, la cara
     xSemaphoreTake(mutex, portMAX_DELAY);
     nuevo = d; hayNuevo = true;
-    if (cambioCara) { caraNueva = c; hayCaraNueva = true; }
     xSemaphoreGive(mutex);
+    if (d.status == 200 && d.secretaria != conCara) {
+      Cara c;
+      Pedido p; p.ruta = "/api/charm/cara?color=1";
+      Resp r = pedir(p);
+      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
+        conCara = d.secretaria; guardarCaraRtc(c, conCara);
+        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
+      }
+    }
   }
 }
 static void sondearYa() { if (tareaSondeo) xTaskNotifyGive(tareaSondeo); }
@@ -1238,6 +1275,17 @@ static std::string cuandoCorto(long long t) {
 static bool hayVersionNueva() { return hayDatos && !datos.firmware.empty() && versionMayor(datos.firmware, VERSION_CHARM); }
 static bool anda() { return hayDatos && datos.status == 200; }
 
+/* Cómo está cada camino a la oficina, para los íconos de Inicio y Ajustes. */
+static void enlacesAhora(Enlace& wifi, Enlace& ble) {
+  const EstadoConexion e = conexion();
+  const bool ok = anda();
+  if (cfg.ssid.empty()) wifi = EN_NADA;
+  else if (!hayWifi()) wifi = wifiConectando() ? EN_CONECTANDO : EN_NO;
+  else wifi = ok && e.camino == CAMINO_WIFI ? EN_USO : EN_LISTO;
+  if (!bc_puente_listo()) ble = bc_conectado() || esperandoCelu() ? EN_CONECTANDO : EN_NO;
+  else ble = ok && e.camino == CAMINO_CELU ? EN_USO : EN_LISTO;
+}
+
 /* Las pantallas de siempre (no algo encima ni hablando): de ahí se puede hablar, y ahí se vuelve después. */
 static bool vistaLibre() {
   switch (vista) {
@@ -1264,6 +1312,7 @@ static Inicio armarInicio(std::vector<int>& que) {
 static Inicio armarInicioSin(std::vector<int>& que) {
   Inicio v; v.hora = horaAhora(); v.fecha = fechaAhora(false); v.nombre = nombre(); v.cara = cara;
   v.bateria = bateria; v.cargando = cargando;
+  if (configurado()) enlacesAhora(v.wifi, v.ble);
   que.clear();
   if (!hayDatos) return v;
   if (datos.status == 401) { v.punto = tema::PELIGRO; v.vacio = "Desvinculado: sumalo de nuevo desde el celu"; v.colorVacio = tema::PELIGRO; return v; }
@@ -1304,6 +1353,7 @@ static void abrirTarjeta(int i) {
 
 static void armarAjustes() {
   ajustes.bateria = bateria; ajustes.cargando = cargando;
+  enlacesAhora(ajustes.wifi, ajustes.ble);
   const EstadoConexion e = conexion();
   const std::string camino = e.camino == CAMINO_CELU ? std::string("Celu") : !cfg.ssid.empty() ? cfg.ssid : std::string("Sin wifi");
   ajustes.conexionOk = anda();
@@ -1678,6 +1728,7 @@ static void dormir() {
   rtcPuente = (bc_puente_listo() || rtcPorCelu) ? INTENTOS_PUENTE : 0;
   if (huboUso) rtcDurmioS = 0;                       // «Durmió» cuenta desde la última vez que se usó
   rtcUltimaCharla = ultimaCharla;
+  oficinaDormir();
   Serial.printf("[dormir] me duermo (%s)\n", rtcPorCelu ? "al despertar me fijo por el celu" : rtcPuente ? "al despertar, wifi y si no el celu" : "al despertar me fijo por wifi");
   Serial.flush();
   dormirYa();
@@ -1800,6 +1851,8 @@ void setup() {
   rtcDormidoDesde = 0;
   durmioAntes = rtcDurmioS;
   oficinaIniciar();
+  if (desperto == PLACA_DESPERTO_ENCENDIDO) rtcCaraDe[0] = 0;   // la memoria del sueño no vale después de apagarlo
+  if (desperto == PLACA_DESPERTO_TOQUE || desperto == PLACA_DESPERTO_BOTON) oficinaDespertar(rtcPorCelu);
   if (desperto == PLACA_DESPERTO_RELOJ) {
     despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
     if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
@@ -2233,6 +2286,12 @@ void loop() {
 
   // ---- lo que llegó ----
   recibirDatos();
+  {  // los íconos del wifi y el Bluetooth (Inicio y Ajustes): redibujar cuando cambia alguno
+    static int antes = -1;
+    Enlace w, b; enlacesAhora(w, b);
+    const int ahoraEn = (int)w * 8 + (int)b;
+    if (ahoraEn != antes) { antes = ahoraEn; if (vista == VI_INICIO || vista == VI_AJUSTES) { if (vista == VI_AJUSTES) armarAjustes(); redibujar = true; } }
+  }
   if (baseCambio()) guardarConfig();               // por wifi anduvo otra dirección de la oficina: queda esa
   recibirCharla();
   recibirCharlas();

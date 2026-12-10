@@ -62,28 +62,80 @@ static void* callocTls(size_t n, size_t t) {
 }
 static void liberarTls(void* p) { heap_caps_free(p); }
 
+/* La red a la que se conectó la última vez (el canal y el punto de acceso): al despertar va directo, sin recorrer todos los canales
+   buscándola (es lo que más tarda). Sobrevive al sueño profundo, no a apagarlo. */
+RTC_DATA_ATTR static int32_t rtcCanal = 0;
+RTC_DATA_ATTR static uint8_t rtcBssid[6] = {0};
+RTC_DATA_ATTR static char rtcRed[33] = "";
+RTC_DATA_ATTR static bool rtcWifiNoLlega = false;  // al dormirse, por wifi no se llegaba a la oficina
+static volatile uint32_t comenzo = 0;              // cuándo empezó el intento de conectarse en curso (0: ninguno)
+static volatile bool conPista = false, pistaFallo = false, conectoAlgunaVez = false;
+static volatile bool esperando = false;
+static uint32_t esperarCeluHasta = 0;
+static uint32_t arranqueMs = 0;
+
+static void empezarWifi() {
+  conPista = rtcCanal > 0 && cfg.ssid == rtcRed;
+  pistaFallo = false;
+  uint32_t t = millis(); comenzo = t ? t : 1; ultimoIntento = comenzo;
+  if (conPista) WiFi.begin(cfg.ssid.c_str(), cfg.clave.c_str(), rtcCanal, rtcBssid);
+  else WiFi.begin(cfg.ssid.c_str(), cfg.clave.c_str());
+}
+
+static void alCambiarWifi(arduino_event_id_t ev, arduino_event_info_t info) {
+  if (ev == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    rtcCanal = info.wifi_sta_connected.channel;
+    memcpy(rtcBssid, info.wifi_sta_connected.bssid, 6);
+    strncpy(rtcRed, cfg.ssid.c_str(), sizeof rtcRed - 1); rtcRed[sizeof rtcRed - 1] = 0;
+  } else if (ev == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    if (!conectoAlgunaVez) Serial.printf("[wifi] conectado %u ms después de arrancar (%s)\n", (unsigned)(millis() - arranqueMs), conPista ? "directo al canal de antes" : "buscando la red");
+    conectoAlgunaVez = true; conPista = false;
+  } else if (ev == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && conPista) {
+    // el canal de antes no sirvió (cambió el router, o es otra red): hay que buscarla de nuevo
+    rtcCanal = 0; conPista = false; pistaFallo = true;
+  }
+}
+
 void oficinaIniciar() {
+  arranqueMs = millis();
   mbedtls_platform_set_calloc_free(callocTls, liberarTls);
   wifiMutex = xSemaphoreCreateMutex();
   if (!datosMutex) datosMutex = xSemaphoreCreateMutex();
   WiFi.persistent(false);
+  WiFi.onEvent(alCambiarWifi);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(true);                           // el módem duerme entre paquetes: gasta mucho menos y convive con el Bluetooth
-  if (!cfg.ssid.empty()) WiFi.begin(cfg.ssid.c_str(), cfg.clave.c_str());
+  if (!cfg.ssid.empty()) empezarWifi();
 }
 
+void oficinaDespertar(bool porCelu) {
+  if (!porCelu && !rtcWifiNoLlega) return;
+  // lo último anduvo por el celu: el primer pedido lo espera un rato (el celu se reconecta solo) en vez de ir por wifi y fallar
+  esperarCeluHasta = millis() + 8000;
+  if (rtcWifiNoLlega) wifiNoLlegaHasta = millis() + WIFI_NO_LLEGA_MS;
+}
+void oficinaDormir() { rtcWifiNoLlega = wifiNoLlega(); }
+
 bool hayWifi() { return WiFi.status() == WL_CONNECTED; }
+bool wifiConectando() { return comenzo && !hayWifi() && millis() - comenzo < 12000; }
+bool esperandoCelu() { return esperando; }
 
 bool conectarWifi(int ms) {
   if (hayWifi()) return true;
   if (cfg.ssid.empty()) return false;
   if (wifiMutex) xSemaphoreTake(wifiMutex, portMAX_DELAY);
   if (!hayWifi()) {
-    ultimoIntento = millis();
-    if (WiFi.status() != WL_IDLE_STATUS) { WiFi.disconnect(false); delay(50); }
-    WiFi.begin(cfg.ssid.c_str(), cfg.clave.c_str());
-    for (int t = 0; t < ms && !hayWifi(); t += 100) delay(100);
+    const uint32_t t0 = millis();
+    // si ya lo está intentando (al arrancar empieza solo), espera ese intento: cortarlo y empezar de nuevo lo hacía tardar el doble
+    if (!wifiConectando() || pistaFallo) {
+      if (WiFi.status() != WL_IDLE_STATUS) { WiFi.disconnect(false); delay(50); }
+      empezarWifi();
+    }
+    while ((int)(millis() - t0) < ms && !hayWifi()) {
+      if (pistaFallo) { WiFi.disconnect(false); delay(50); empezarWifi(); }   // el canal de antes no sirvió: buscando la red
+      delay(50);
+    }
   }
   if (wifiMutex) xSemaphoreGive(wifiMutex);
   return hayWifi();
@@ -265,11 +317,21 @@ static void anotar(const Pedido& p, const Resp& r) {
 }
 
 Resp pedir(const Pedido& p) {
+  // recién despierto y lo último fue por el celu: esperarlo un rato (o hasta que el wifi conecte, si por wifi se llegaba)
+  if (!p.soloWifi && p.base.empty() && esperarCeluHasta && (int32_t)(esperarCeluHasta - millis()) > 0 && !bc_puente_listo()) {
+    esperando = true; bc_anuncio_rapido(1);
+    const uint32_t t0 = millis();
+    while (!bc_puente_listo() && !(hayWifi() && !wifiNoLlega()) && (int32_t)(esperarCeluHasta - millis()) > 0) delay(50);
+    bc_anuncio_rapido(0); esperando = false;
+    Serial.printf("[oficina] esperé al celu %u ms: %s\n", (unsigned)(millis() - t0), bc_puente_listo() ? "llegó" : hayWifi() ? "conectó el wifi" : "no llegó");
+  }
+  esperarCeluHasta = 0;
   const bool celu = !p.soloWifi && bc_puente_listo();
   Resp r; bool probo = false;
   if (!p.soloPuente && !(celu && p.base.empty() && wifiNoLlega())) {
-    // sin wifi: un intento de reconectar cada 30 s como mucho (si no, cada pedido tardaría lo que tarda en fallar)
-    if (!hayWifi() && !cfg.ssid.empty() && (millis() - ultimoIntento > 30000 || ultimoIntento == 0)) conectarWifi(bc_puente_listo() ? 3000 : 8000);
+    // sin wifi: un intento de reconectar cada 30 s como mucho (si no, cada pedido tardaría lo que tarda en fallar); si está en
+    // medio de un intento (recién arrancado), lo espera
+    if (!hayWifi() && !cfg.ssid.empty() && (wifiConectando() || millis() - ultimoIntento > 30000 || ultimoIntento == 0)) conectarWifi(bc_puente_listo() ? 3000 : 8000);
     if (hayWifi()) {
       r = porWifiConBases(p); probo = true;
       // por wifi no se llega a la oficina (no salió el pedido): por el celu, si está, y por un rato directo por ahí

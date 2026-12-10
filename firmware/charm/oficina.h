@@ -38,8 +38,12 @@ struct Pedido {
 };
 
 void oficinaIniciar();                         // arranca el wifi (con la configuración que haya)
-bool conectarWifi(int ms);                     // si no está conectado, prueba hasta `ms`
+void oficinaDespertar(bool porCelu);           // despertó del sueño: lo último anduvo por el celu (primero por ahí)
+void oficinaDormir();                          // antes de dormir: anota si por wifi no se llegaba (al despertar, directo por el celu)
+bool conectarWifi(int ms);                     // si no está conectado, prueba hasta `ms` (si ya lo está intentando, espera ese intento)
 bool hayWifi();
+bool wifiConectando();                         // empezó a conectarse hace poco y todavía no
+bool esperandoCelu();                          // un pedido está esperando a que el celu se conecte (recién despierto)
 bool porPuente();                              // ¿el próximo pedido iría por el celu? (sin wifi o el wifi no llega, y el celu escuchando)
 bool hayCamino();                              // wifi o puente
 std::string baseActual();                      // la dirección de la oficina que se usa por wifi
