@@ -1,6 +1,7 @@
 /* La oficina en obra mientras se actualiza la versión web (bocetos/obra-actualizando.html, versión liviana).
    App.Obra.vigilar(commit) se llama al apretar «Actualizar ahora» (ajustes.js) o al abrir la app con una actualización
-   en curso (App.Actualizacion.poner). Pinta una cinta de obra que cruza la oficina por el medio y un cartel con la etapa,
+   en curso (App.Actualizacion.poner). Pinta, fija sobre toda la app, un velo que difumina lo de atrás, una cinta de obra que cruza por el medio y un cartel
+   con la etapa,
    y pregunta GET /api/actualizacion cada 2 s: `etapa` dice por dónde va actualizar.sh; si no contesta, el servidor se está
    reiniciando. Cuando vuelve con otro commit, inauguración y se recarga la página. Si falla, el cartel ofrece ver qué
    pasó o volver a intentar. Todo corre en el navegador: sigue aunque el servidor esté caído. */
@@ -49,11 +50,11 @@ App.Obra = (function () {
   }
 
   function montar() {
-    /* en el celular no se ve la oficina: el cartel va fijo en la pantalla, arriba de la barra de abajo */
+    /* la obra va fija sobre toda la app (en escritorio y en el celular): la cinta cruza todo, por encima de las
+       listas, la charla y los detalles, y un velo difumina lo de atrás para que se note que no se puede usar */
     var movil = document.documentElement.classList.contains('modo-movil');
-    var vista = App.dom && App.dom.app && App.dom.app.querySelector('.vista');
-    if (!vista) return false;
-    var padre = movil ? document.body : vista;
+    if (!vistaDe()) return false;
+    var padre = document.body;
     if (el && el.parentNode === padre) return true;
     if (el && el.parentNode) el.parentNode.removeChild(el);
     r.txt = h('div.obra-cinta-txt');
@@ -68,7 +69,7 @@ App.Obra = (function () {
         h('div.obra-acc', r.reintentar, h('button', { type: 'button', onclick: verQuePaso }, 'Ver lo que pasó'))));
     r.grande = h('div.obra-inaug-grande'); r.inaugSub = h('div.obra-inaug-sub');
     r.inaug = h('div.obra-inaug', { 'aria-hidden': 'true' }, h('div.obra-inaug-chico', 'INAUGURACIÓN'), r.grande, r.inaugSub);
-    el = h('div.obra' + (movil ? '.obra-fija' : ''), h('div.obra-velo'), r.cinta, r.cartel, r.inaug);
+    el = h('div.obra' + (movil ? '.obra-movil' : ''), h('div.obra-velo'), r.cinta, r.cartel, r.inaug);
     var riel = movil && App.dom.app.querySelector('.riel');
     if (riel) el.style.setProperty('--obra-abajo', riel.offsetHeight + 'px');
     padre.appendChild(el);
@@ -98,7 +99,7 @@ App.Obra = (function () {
   function vigilar(commit, nuevos) {
     if (activa || !montar()) return;
     activa = true; antes = commit; desde = Date.now(); cuantos = nuevos || 0; pasos = [];
-    el.classList.remove('ver'); r.cinta.classList.remove('suelta'); r.inaug.classList.remove('ver');
+    el.classList.remove('ver', 'suelta'); r.cinta.classList.remove('suelta'); r.inaug.classList.remove('ver');
     cinta('EN OBRA · ACTUALIZANDO' + (cuantos ? ' · ' + plural(cuantos).toUpperCase() : '') + ' · VOLVEMOS EN UN RATO');
     poner('planos');
     vistaDe().classList.add('en-obra');
@@ -145,6 +146,7 @@ App.Obra = (function () {
     clearTimeout(espera); clearInterval(reloj);
     var lineas = String(u.salida || '').trim().split('\n').filter(function (l) { return l.trim(); });
     soltar();
+    el.classList.add('suelta');   // la app vuelve a andar: se saca el velo y queda el cartel
     cinta('OBRA SUSPENDIDA · LA ACTUALIZACIÓN NO TERMINÓ');
     poner('falla', lineas.length ? '› ' + lineas[lineas.length - 1].trim() : '');
     r.reintentar.disabled = false;

@@ -1,16 +1,20 @@
 /* La oficina en obra mientras se actualiza la versión web (obra.js; bocetos/obra-actualizando.html, versión liviana):
-   una cinta de obra cruza la oficina por el medio, un cartel abajo a la izquierda dice la etapa y al final aparece la
+   fija sobre toda la app, un velo difumina lo de atrás, una cinta de obra cruza por el medio, un cartel abajo a la izquierda dice la etapa y al final aparece la
    inauguración. Los colores son de cartel de obra, fijos en los dos temas. */
 @font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 400; font-display: swap; src: url(../vendor/silkscreen-400-latin.woff2) format('woff2'); }
 @font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 700; font-display: swap; src: url(../vendor/silkscreen-700-latin.woff2) format('woff2'); }
 
 .obra { --obra: #f4c21f; --obra-osc: #1f1b16; --obra-papel: #fff7dc; --obra-rojo: #d6402f; --obra-tinta: #5a4e3a;
   --obra-pixel: 'Silkscreen', ui-monospace, 'SF Mono', Menlo, monospace;
-  position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+  position: fixed; inset: 0; z-index: 2147482990; pointer-events: none; overflow: hidden; }
 
-/* cuando reinicia el servidor, la oficina se atenúa */
-.obra-velo { position: absolute; inset: 0; background: rgba(12, 14, 34, .38); opacity: 0; transition: opacity 1.2s ease; }
-.obra[data-etapa="reinicio"] .obra-velo { opacity: 1; }
+/* mientras dura la obra, toda la app queda atrás de un velo difuminado (se nota que no se puede usar); cuando
+   reinicia el servidor se oscurece un poco más. Si la obra falla, el velo se va y queda solo el cartel. */
+.obra-velo { position: absolute; inset: 0; background: rgba(24, 22, 30, .28); -webkit-backdrop-filter: blur(3px) saturate(.6); backdrop-filter: blur(3px) saturate(.6);
+  opacity: 0; transition: opacity .6s ease, background-color 1.2s ease; }
+.obra.ver .obra-velo { opacity: 1; }
+.obra[data-etapa="reinicio"] .obra-velo { background: rgba(12, 14, 34, .46); }
+.obra.suelta .obra-velo, .obra.ver.suelta .obra-cinta { opacity: 0; }
 
 /* la cinta, por el medio */
 .obra-cinta { position: absolute; left: -4%; right: -4%; top: 46%; height: 40px; margin-top: -20px; transform-origin: 0 50%; transform: rotate(-4deg) scaleX(0); opacity: 0;
@@ -69,10 +73,8 @@
 /* mientras está la obra, los rótulos de las salas se apagan un poco */
 .vista.en-obra .etq-sala .etq-in { opacity: .55; transition: opacity .4s; }
 
-/* en el celular no se ve la oficina: solo el cartel, fijo arriba de la barra de abajo y a lo ancho (obra.js) */
-.obra.obra-fija { position: fixed; z-index: 60; }
-.obra-fija .obra-velo, .obra-fija .obra-cinta { display: none; }
-.obra-fija .obra-cartel { left: 10px; bottom: calc(var(--obra-abajo, 0px) + 10px); width: calc(100% - 20px); }
+/* en el celular el cartel va a lo ancho, arriba de la barra de abajo (obra.js) */
+.obra-movil .obra-cartel { left: 10px; bottom: calc(var(--obra-abajo, 0px) + 10px); width: calc(100% - 20px); }
 @media (max-width: 520px) {
   .obra-cinta { height: 30px; margin-top: -15px; }
   .obra-cinta-txt { top: 4px; height: 22px; }
