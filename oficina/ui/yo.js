@@ -14,8 +14,12 @@ App.Yo = (function () {
 
   /* la bajada de tu fila en la lista del equipo (app.js filaYo): lo que tenés para revisar */
   function subtitulo() {
-    var n = App.Entregables ? App.Entregables.sinRevisar() : 0;
-    return n ? App.plural(n, 'entrega para revisar', 'entregas para revisar') : 'Todo al día';
+    var E = App.Entregables; if (!E) return 'Todo al día';
+    // lo de una charla no cuenta: se ve leyendo la charla (Equipo › sin leer)
+    var piden = E.piden(), leer = E.paraLeer(), t = [];
+    if (piden) t.push(App.plural(piden, 'entrega te espera', 'entregas te esperan'));
+    if (leer) t.push(App.plural(leer, 'para leer', 'para leer'));
+    return t.length ? t.join(' · ') : 'Todo al día';
   }
   function refrescar() { var el = document.querySelector('.persona.yo .persona-rol'); if (el) el.textContent = subtitulo(); }
 

@@ -102,6 +102,9 @@ App.Trabajos = (function () {
     activos: activos,
     hay: function () { return activos().length > 0; },
     fila: fila,
+    /* para quien lo muestra a su manera (la Bandeja, en una frase): abrirlo, si se puede */
+    abrir: function (t) { if (puedeAbrir(t)) abrir(t); },
+    puedeAbrir: puedeAbrir,
     poner: poner,
     terminar: terminar,
     quitar: quitar,

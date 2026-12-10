@@ -726,6 +726,23 @@ App.Nav = (function () {
   /* --- Equipo: como un chat. Pestaña «Personas» (vos, los agentes por departamento y los departamentos: tocar a alguien
      abre su charla) y pestaña «Reuniones». Separadas para que con mucha gente las reuniones no queden al fondo. --- */
   var buscarEq = '';
+  /* «Todas · Sin leer»: con «Sin leer» quedan solo las charlas que te respondieron y no viste, por departamento (app.js
+     ordenarEquipo pone el número; estilo.css .solo-sin-leer esconde el resto) */
+  var soloSinLeer = false;
+  function filtroSinLeer() {
+    var todas, sin;
+    function poner(v) {
+      soloSinLeer = v;
+      if (App.dom.equipo) App.dom.equipo.classList.toggle('solo-sin-leer', v);
+      todas.classList.toggle('sel', !v); todas.setAttribute('aria-pressed', String(!v));
+      sin.classList.toggle('sel', v); sin.setAttribute('aria-pressed', String(v));
+    }
+    todas = h('button.eq-chip', { type: 'button', onclick: function () { poner(false); } }, 'Todas');
+    sin = h('button.eq-chip', { type: 'button', onclick: function () { poner(true); } }, 'Sin leer', h('span.sin-leer-n'));
+    var el = h('div.eq-filtro', { role: 'group', 'aria-label': 'Qué charlas' }, todas, sin);
+    poner(soloSinLeer);
+    return el;
+  }
   function pintarEquipo(col) {
     var vivas = (reuniones || []).filter(function (x) { return x.estado !== 'cerrada'; }).length;
     if (!reuniones) cargarReuniones();
@@ -765,7 +782,9 @@ App.Nav = (function () {
     var nuevo = h('button.btn.chico', { type: 'button', title: 'Nueva charla, reunión o agente', onclick: function (ev) { menuNueva(ev.currentTarget); } },
       App.icono('mas'), h('span.btn-txt', 'Nuevo'));
     App.add(App.vaciar(col), cabecera('Equipo', nuevo ? [nuevo] : null),
-      h('div.lista-arriba', pestanas, h('div.lista-buscar', App.icono('buscar'), inp)), cuerpo);
+      h('div.lista-arriba', pestanas, h('div.lista-buscar', App.icono('buscar'), inp), eqTab === 'personas' ? filtroSinLeer() : null), cuerpo);
+    if (App.dom.equipo && eqTab !== 'personas') App.dom.equipo.classList.remove('solo-sin-leer');
+    if (App.ordenarEquipo) App.ordenarEquipo();
     if (App.Yo && App.Yo.refrescar) App.Yo.refrescar();
     if (App.marcarEstados) App.marcarEstados();
     if (sesiones) pintarUltimos(); else cargarSesiones();

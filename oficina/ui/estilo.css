@@ -719,6 +719,8 @@ button.adjunto:hover { background: var(--panel-2); }
 .riel-item:hover { background: var(--hover-fila); color: var(--texto); }
 .riel-item.sel { background: var(--seleccion); color: var(--texto); }
 .riel-item .insignia { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: calc(11px + var(--mas-letra)); justify-content: center; background: var(--panel); }
+/* el puntito azul en un botón (Equipo: charlas sin leer; Bandeja: solo cosas para leer) */
+.riel-item .insignia.info { font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; background: var(--info); border-color: transparent; }
 .riel-item .insignia.ok { display: none; background: var(--ok); color: #fff; border-color: var(--ok); font-size: 0; min-width: 9px; width: 9px; height: 9px; padding: 0; top: 6px; right: 10px; }
 .riel-item .insignia.aviso { background: var(--aviso); color: #1d1d1f; border-color: var(--aviso); }
 .riel-sep { flex: 1; min-height: 8px; }
@@ -1408,3 +1410,22 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .btn.peligro:not(.primario):hover { background: var(--peligro-suave); }
 .rot .seccion-acc .btn, .rot .seccion-acc { color: var(--texto); font-size: var(--letra-bajada); }
 .boton-mas svg { stroke-width: 3; }
+
+/* ---------------- Equipo: sin leer, como en Slack (app.js ordenarEquipo, nav.js filtroSinLeer) ----------------
+   Quien te respondió y no lo viste (.con-aviso) va primero en su departamento y en negrita; el título del departamento lo
+   pliega (plegado, igual se ve lo sin leer) y dice «N sin leer». Con «Sin leer» quedan solo esas. */
+.dep-tit { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.dep-flecha::before { content: ''; display: inline-block; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: 0 1px 3px 1px; transition: transform .15s; }
+.seccion-ui.plegada .dep-flecha::before { transform: rotate(-45deg); margin-bottom: 1px; }
+.dep-sin-leer { color: var(--info); font-weight: 600; }
+.equipo .seccion-ui.plegada .persona:not(.con-aviso) { display: none; }
+.equipo .seccion-ui.plegada:not(.con-sin-leer) > .caja { display: none; }
+.equipo .persona.con-aviso .persona-nombre { font-weight: 700; }
+.equipo .persona.con-aviso .persona-rol { color: var(--texto); }
+.equipo.solo-sin-leer .persona:not(.con-aviso), .equipo.solo-sin-leer > .seccion-ui:not(.con-sin-leer) { display: none; }
+.eq-vacio { display: none; padding: 28px 8px; text-align: center; color: var(--suave); }
+.equipo.solo-sin-leer:not(:has(.con-sin-leer)) .eq-vacio { display: block; }
+.eq-filtro { display: flex; gap: 6px; margin-top: 8px; }
+.eq-chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--relleno); color: var(--texto); font: inherit; font-size: calc(13px + var(--mas-letra)); font-weight: 500; cursor: pointer; }
+.eq-chip:hover { background: var(--relleno-hover); }
+.eq-chip.sel { background: var(--acento); color: var(--sobre-acento); }

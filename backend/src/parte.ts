@@ -197,7 +197,9 @@ export const Parte = {
 
     const avisos = s.avisos.pendientes(carpeta).map(avisoJSON)
     const total = s.entregas.sinRevisar(carpeta)
-    const paraRevisar = s.entregas.lista(carpeta, { estado: 'sin_revisar', limite: 5 }).map(entregaJSON)
+    // las de charla se ven en su charla (entregas.ts EntregaClase): la Bandeja no las trae
+    const paraRevisar = s.entregas.lista(carpeta, { estado: 'sin_revisar', limite: 40 }).filter((e) => e.origen !== 'chat').slice(0, 8).map(entregaJSON)
+    const clase = s.entregas.porClase(carpeta)
 
     const abiertas = corridasDe(s).corridas(carpeta, { estados: corridasAbiertas, limite: 100 })
     const deleg = delegacionesDe(s)
@@ -238,7 +240,7 @@ export const Parte = {
 
     return {
       desde: Programacion.iso(ini), hasta: Programacion.iso(ahora), teNecesita: avisos,
-      paraRevisar: { total, entregas: paraRevisar }, flujos, esperas: dependenciasDe(s)?.abiertasJSON(carpeta, 20) ?? [], paso,
+      paraRevisar: { total, piden: clase.piden, paraLeer: clase.paraLeer, entregas: paraRevisar }, flujos, esperas: dependenciasDe(s)?.abiertasJSON(carpeta, 20) ?? [], paso,
       bloqueos: Parte.bloqueos(s, act, ahora), proximas: prox, narrado,
     }
   },

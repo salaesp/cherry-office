@@ -486,6 +486,7 @@
       /* el nombre de la oficina sobre la maqueta es un rótulo: para cambiar de oficina está el logo del riel */
       dom.marca = h('div.marca.rotulo', h('div.marca-txt', dom.nombre, dom.sub));
       dom.navReu = h('span.insignia.ok.oculto', 'En curso');
+      dom.navEq = h('span.insignia.info.sin-leer.oculto');   // el puntito azul de charlas sin leer (ordenarEquipo)
       dom.navBib = h('span.insignia.oculto');
       dom.navEnt = h('span.insignia.aviso.oculto');
       dom.navParte = h('span.insignia.oculto');
@@ -518,7 +519,7 @@
       new MutationObserver(refrescarRuta).observe(dom.derecho, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-modo'] });
       var riel = App.Nav.riel({
         menuNuevo: menuNuevo,
-        insignias: { bandeja: dom.navEnt, equipo: dom.navReu, trabajo: dom.navTar },
+        insignias: { bandeja: dom.navEnt, equipo: [dom.navReu, dom.navEq], trabajo: dom.navTar },
         extra: [
           App.Uso ? App.Uso.boton() : null,
           h('button.riel-item.riel-extra', { title: App.Paleta.TEXTO + ' (' + App.atajoMod + 'K)', 'data-globo': 'buscar', onclick: function () { App.Paleta.abrir(); } }, App.icono('buscar'), h('span', 'Buscar')),
@@ -641,15 +642,59 @@
     if (!deps.some(function (d) { return d.id === 'recepcion'; }) && o.agentes.some(function (a) { return a.departamento === 'recepcion'; })) deps.unshift(App.RECEPCION);
     var sueltos = o.agentes.filter(function (a) { return !App.depto(a.departamento); });
     if (sueltos.length) deps.push({ id: '__sin', nombre: 'Sin departamento', color: '#9a9a9a' });
+    var plegados = depsPlegados();
     deps.forEach(function (d) {
       var ags = d.id === '__sin' ? sueltos : o.agentes.filter(function (a) { return a.departamento === d.id; });
-      /* la lista del equipo (sección Equipo) abre la charla de cada uno; los departamentos se arman en Equipo › Departamentos */
+      /* la lista del equipo (sección Equipo) abre la charla de cada uno; los departamentos se arman en Equipo › Departamentos.
+         El título pliega el departamento (queda recordado); plegado, igual muestra a quien tiene algo sin leer */
       if (!ags.length) return;
-      c.appendChild(App.seccion([h('span.punto', { style: { background: d.color } }), d.nombre], App.caja(ags.map(filaPersona)), { cuenta: String(ags.length) }));
+      var cajaDep = App.caja(ags.map(function (a, i) { var f = filaPersona(a); f.setAttribute('data-orden', String(i)); return f; }));
+      var sec = App.seccion(h('button.dep-tit', { type: 'button', 'aria-expanded': plegados[d.id] ? 'false' : 'true', title: 'Plegar o desplegar',
+        onclick: function () { plegar(sec, d.id); } }, h('span.dep-flecha', { 'aria-hidden': 'true' }), h('span.punto', { style: { background: d.color } }), d.nombre),
+        cajaDep, { accion: h('span.dep-sin-leer') });
+      sec.classList.add('dep');
+      sec.setAttribute('data-dep', d.id);
+      if (plegados[d.id]) sec.classList.add('plegada');
+      c.appendChild(sec);
     });
+    c.appendChild(h('div.eq-vacio', 'No tenés charlas sin leer.'));
     marcarEstados();
+    if (App.Avisos && App.Avisos.marcarEquipo) App.Avisos.marcarEquipo(); else ordenarEquipo();
     if (App.Actividad) { App.Actividad.repintar(); App.Actividad.iniciar(); }
   }
+  /* Sin leer, como en Slack: quien te respondió y no lo viste (avisos.js le pone .con-aviso) va primero en su departamento,
+     el título del departamento dice «N sin leer», un departamento plegado lo sigue mostrando, y el botón Equipo (dock y
+     barra del celular) lleva un puntito azul. Con el filtro «Sin leer» (nav.js) quedan solo esos. Lo llaman pintarEquipo
+     y avisos.js cada vez que cambian los avisos. */
+  var PLEGADOS = 'oficina.equipo.plegados';
+  function depsPlegados() { try { return JSON.parse(localStorage.getItem(PLEGADOS) || '{}') || {}; } catch (e) { return {}; } }
+  function plegar(sec, id) {
+    var p = depsPlegados(), si = !p[id];
+    if (si) p[id] = true; else delete p[id];
+    try { localStorage.setItem(PLEGADOS, JSON.stringify(p)); } catch (e) {}
+    sec.classList.toggle('plegada', si);
+    var b = sec.querySelector('.dep-tit'); if (b) b.setAttribute('aria-expanded', si ? 'false' : 'true');
+  }
+  function ordenarEquipo() {
+    if (!dom.equipo) return;
+    var total = 0;
+    dom.equipo.querySelectorAll('.seccion-ui.dep').forEach(function (sec) {
+      var caja = sec.querySelector('.caja'); if (!caja) return;
+      var filas = Array.prototype.slice.call(caja.querySelectorAll('.persona[data-id]'));
+      var n = filas.filter(function (f) { return f.classList.contains('con-aviso'); }).length;
+      filas.sort(function (a, b) {
+        return (b.classList.contains('con-aviso') - a.classList.contains('con-aviso')) || (+a.getAttribute('data-orden') - +b.getAttribute('data-orden'));
+      });
+      if (filas.some(function (f, i) { return caja.children[i] !== f; })) filas.forEach(function (f) { caja.appendChild(f); });
+      var et = sec.querySelector('.dep-sin-leer');
+      if (et) et.textContent = n ? n + ' sin leer' : '';
+      sec.classList.toggle('con-sin-leer', n > 0);
+      total += n;
+    });
+    if (dom.navEq) { dom.navEq.classList.toggle('oculto', !total); dom.navEq.title = total ? App.plural(total, 'charla sin leer', 'charlas sin leer') : ''; }
+    document.querySelectorAll('.eq-filtro .sin-leer-n').forEach(function (el) { el.textContent = total ? ' · ' + total : ''; });
+  }
+  App.ordenarEquipo = ordenarEquipo;
   function marcarEstados() {
     if (!dom.equipo) return;
     var enReu = E.reunion && E.reunion.estado !== 'cerrada' ? E.reunion.agentes || [] : [];

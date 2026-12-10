@@ -2,8 +2,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from 'vitest'
-import { ArchivosEntrega, TextoEntrega } from '../../src/entregas.js'
+import { describe, expect, test } from 'vitest'
+import { ArchivosEntrega, EntregaClase, TextoEntrega } from '../../src/entregas.js'
 
 test('relativos: solo lo de adentro de la oficina, sin notas internas ni rutas con ..', () => {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-entregas-'))
@@ -57,4 +57,17 @@ test('delTexto: los archivos de la oficina que el texto nombra y existen (enlace
   } finally {
     fs.rmSync(carpeta, { recursive: true, force: true })
   }
+})
+
+describe('EntregaClase (Bandeja)', () => {
+  test('la de charla va en su charla; propuesta, flujo, encargo y lo urgente piden; lo demás es para leer', () => {
+    expect(EntregaClase.de('chat', 'Te paso mi rutina')).toBe('charla')
+    expect(EntregaClase.de('propuesta', 'Mandar el mail')).toBe('piden')
+    expect(EntregaClase.de('flujo', 'Boceto')).toBe('piden')
+    expect(EntregaClase.de('encargo', 'Lo de la reunión')).toBe('piden')
+    expect(EntregaClase.de('secretaria', 'Urgente: vence hoy')).toBe('piden')
+    expect(EntregaClase.de('secretaria', 'Lo de hoy, jueves 10')).toBe('leer')
+    expect(EntregaClase.de('tarea', 'Informe')).toBe('leer')
+    expect(EntregaClase.de('reunion', 'Acta: Plan')).toBe('leer')
+  })
 })

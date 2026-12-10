@@ -18,17 +18,19 @@ App.Dock = (function () {
     nuevo: function () { return 'Charla, reunión, tarea o flujo'; },
     /* el mismo número que la Bandeja y Hoy (parte.js cuantos); abajo, de qué son */
     bandeja: function () {
-      var n = App.Parte && App.Parte.cuantos ? App.Parte.cuantos() : 0;
-      if (!n) return 'Todo al día · tu agenda';
-      var rev = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0;
+      var P = App.Parte || {}, n = P.cuantos ? P.cuantos() : 0, leer = P.paraLeer ? P.paraLeer() : 0;
       var per = App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0;
-      return [plural(n, 'te espera', 'te esperan'), juntar([per ? plural(per, 'permiso', 'permisos') : null, rev ? plural(rev, 'para revisar', 'para revisar') : null])];
+      if (!n) return leer ? [plural(leer, 'cosa para leer', 'cosas para leer')] : 'Todo al día · tu agenda';
+      return [plural(n, 'te espera', 'te esperan'), juntar([per ? plural(per, 'permiso', 'permisos') : null, leer ? plural(leer, 'para leer', 'para leer') : null])];
     },
     equipo: function () {
       var r = App.E && App.E.reunion, reu = r && (r.estado === 'en_curso' || r.estado === 'esperando');
       var n = Object.keys((App.E && App.E.actividad) || {}).length;
       var trab = n ? plural(n, 'trabajando', 'trabajando') : null;
-      if (reu) return [r.estado === 'en_curso' ? 'Reunión en curso' : 'Reunión: te esperan', trab];
+      var sl = App.dom && App.dom.equipo ? App.dom.equipo.querySelectorAll('.persona.con-aviso').length : 0;
+      var sinLeer = sl ? plural(sl, 'charla sin leer', 'charlas sin leer') : null;
+      if (reu) return [r.estado === 'en_curso' ? 'Reunión en curso' : 'Reunión: te esperan', juntar([sinLeer, trab])];
+      if (sinLeer) return [sinLeer, trab];
       return trab ? [trab] : 'Charlas, reuniones y departamentos';
     },
     archivos: function () { return 'Carpeta, biblioteca y lo que sabe la oficina'; },

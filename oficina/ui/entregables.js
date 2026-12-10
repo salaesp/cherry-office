@@ -28,23 +28,22 @@ App.Entregables = (function () {
 
   /* ---------------- contador (con cada /api/actividad) ---------------- */
   var teEsperan = 0;   // preguntas y delegaciones propuestas de las charlas (las propuestas de acción ya son entregas)
+  /* las sin revisar según lo que piden (backend entregas.ts EntregaClase): las que esperan tu decisión cuentan en el número
+     rojo; las demás (menos las de charla, que se leen en su charla) son «para leer» y solo prenden el puntito azul */
+  var piden = 0, paraLeer = 0;
   /* En la Bandeja un flujo abierto es UNA fila (parte.js): lo que cuenta de más en el número se resta. Un flujo que espera
-     tu aprobación tiene su aviso («espera tu aprobación») Y su entrega sin revisar; y la charla que lo arrancó, su aviso
-     «te respondió». */
-  var aprobando = [], sidsFlujo = {};
+     tu aprobación tiene su aviso («espera tu aprobación») Y su entrega sin revisar. */
+  var aprobando = [];
   function dobles() {
     var avs = App.Avisos && App.Avisos.lista ? App.Avisos.lista() : [];
-    return aprobando.filter(function (id) { return avs.some(function (a) { return a.tipo === 'flujo' && String(a.ref) === id; }); }).length
-      + avs.filter(function (a) { return a.tipo === 'respuesta' && sidsFlujo[String(a.ref)]; }).length;
+    return aprobando.filter(function (id) { return avs.some(function (a) { return a.tipo === 'flujo' && String(a.ref) === id; }); }).length;
   }
   function alActividad(r) {
-    var n = r.entregasSinRevisar | 0, te = r.teEsperan | 0;
+    var n = r.entregasSinRevisar | 0, te = r.teEsperan | 0, pi = r.entregasPiden | 0, pl = r.entregasParaLeer | 0;
     var ap = (r.corridas || []).filter(function (c) { return c.estado === 'esperando_aprobacion'; }).map(function (c) { return String(c.id); });
-    var sids = {};
-    (r.corridas || []).forEach(function (c) { if (c.sid) sids[c.sid] = true; });
-    var cambioAp = ap.join(',') !== aprobando.join(',') || Object.keys(sids).join(',') !== Object.keys(sidsFlujo).join(',');
-    aprobando = ap; sidsFlujo = sids;
-    if (te !== teEsperan || cambioAp) { teEsperan = te; pintarContador(); }
+    var cambioAp = ap.join(',') !== aprobando.join(',');
+    aprobando = ap;
+    if (te !== teEsperan || pi !== piden || pl !== paraLeer || cambioAp) { teEsperan = te; piden = pi; paraLeer = pl; pintarContador(); }
     if (n === sinRevisar && firma !== null) return;
     sinRevisar = n;
     refrescarUltimas();
@@ -59,12 +58,18 @@ App.Entregables = (function () {
     }).catch(function () { /* se reintenta con la próxima actividad */ });
   }
 
-  /* un solo número en el riel para todo lo que te espera: entregas, preguntas, avisos y permisos (docs/plan-estilo-apple.md) */
+  /* un solo número en el riel para lo que te espera (lo que pide algo: parte.js cuantos); sin nada en rojo, un puntito azul
+     si hay algo para leer */
   function pintarNumero() {
     var b = App.dom && App.dom.navEnt;
-    var total = Math.max(0, sinRevisar + teEsperan + (App.Avisos && App.Avisos.lista ? App.Avisos.lista().length : 0) + (App.Permisos && App.Permisos.cuantos ? App.Permisos.cuantos() : 0) - dobles());
-    if (b && b.textContent !== String(total)) b.textContent = total;
-    if (b) b.classList.toggle('oculto', !total);
+    if (!b) return;
+    var P = App.Parte || {}, total = P.cuantos ? P.cuantos() : 0, leer = !total && P.paraLeer ? P.paraLeer() : 0;
+    var txt = total ? String(total) : '';
+    if (b.textContent !== txt) b.textContent = txt;
+    b.classList.toggle('oculto', !total && !leer);
+    b.classList.toggle('aviso', !!total);
+    b.classList.toggle('info', !total && !!leer);
+    b.title = total ? '' : leer ? App.plural(leer, 'cosa para leer', 'cosas para leer') : '';
   }
   function pintarContador() {
     pintarNumero();
@@ -1045,6 +1050,7 @@ App.Entregables = (function () {
     donde: function () { return donde; },
     sinRevisar: function () { return sinRevisar; }, dobles: dobles,
     teEsperan: function () { return teEsperan; },
+    piden: function () { return piden; }, paraLeer: function () { return paraLeer; },
     /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
     contador: function () { setTimeout(pintarNumero, 0); },
     refrescar: refrescarUltimas,

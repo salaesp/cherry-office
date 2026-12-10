@@ -25,6 +25,18 @@ describe('Avisos (te necesita)', () => {
     expect(await avisos(f)).toEqual([])
   })
 
+  test('leer la respuesta deja revisada la entrega de esa charla; /api/actividad cuenta lo que pide y lo que es para leer', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+    await chat(f.b, { agent: 'marce', message: 'Armá el informe ENTREGA:archivos/entregables/informe.md', session: U.a })
+    let act = (await f.get('/api/actividad')).obj
+    expect(act.entregasSinRevisar).toBe(1)
+    // la de charla no es «para leer» ni «pide»: se lee en su charla
+    expect([act.entregasPiden, act.entregasParaLeer]).toEqual([0, 0])
+    expect((await f.post('/api/avisos/visto', { agente: 'marce' })).obj.vistos).toBe(1)
+    act = (await f.get('/api/actividad')).obj
+    expect(act.entregasSinRevisar).toBe(0)
+  })
+
   test('un error del chat deja un aviso de tipo error', async () => {
     const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
     await chat(f.b, { agent: 'marce', message: 'ISERR', session: U.a })

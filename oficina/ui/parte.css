@@ -315,3 +315,24 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
   .band-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 28px; align-items: start; }
   .band-der { position: sticky; top: 0; }
 }
+
+/* ---------------- la lista de la Bandeja y de Hoy (parte.js renglon) ----------------
+   Una frase por renglón, sin cajas ni botones: el puntito (rojo te espera, azul para leer, nada en gris), la cara chica,
+   la frase en una línea y hace cuánto. Lo que está trabajando va al final, en gris (.rg-trab). */
+.rg-lista { display: flex; flex-direction: column; }
+.band-izq > .rg-lista:first-child { margin-top: 0; }
+.seccion-ui + .rg-lista { margin-top: 12px; }
+.rg { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 6px; border-bottom: .5px solid var(--separador); }
+.rg.tocable { cursor: pointer; }
+.rg.tocable:hover { background: var(--hover-fila); }
+.rg:focus-visible { outline: 2px solid var(--suave); outline-offset: -2px; }
+.rg-punto { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.rg.espera .rg-punto { background: var(--peligro); }
+.rg.leer .rg-punto { background: var(--info); }
+.rg-cara { width: 28px; height: 28px; border-radius: 7px; flex: none; object-fit: cover; }
+.rg-cara.ico { display: flex; align-items: center; justify-content: center; background: var(--relleno); color: var(--suave); }
+.rg-frase { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(14px + var(--mas-letra)); }
+.rg-frase b { font-weight: 600; }
+.rg-gris, .rg-trab .rg-frase { color: var(--suave); }
+.rg-trab .rg-frase b { font-weight: 500; }
+.rg-cuando { flex: none; font-size: calc(12px + var(--mas-letra)); color: var(--tenue); }

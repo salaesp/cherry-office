@@ -604,6 +604,9 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       r.trabajos = trabajos
       r.avisos = avisos.pendientes(act.carpeta).map(avisoJSON)
       r.entregasSinRevisar = entregas.sinRevisar(act.carpeta)
+      const clase = entregas.porClase(act.carpeta)
+      r.entregasPiden = clase.piden
+      r.entregasParaLeer = clase.paraLeer
       r.corridas = d.corridas?.(act.carpeta) ?? []
       r.creadorVersion = d.creadorVersion?.(act.carpeta) ?? 0
       r.teEsperan = d.charla?.()?.teEsperan(act.carpeta) ?? 0
@@ -637,10 +640,19 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       if (method !== 'POST') return no405
       const act = oficinas.requerirActiva()
       const b = objeto(body)
-      const n2 = avisos.vistos(act.carpeta, {
-        id: typeof b.id === 'string' ? b.id : undefined,
-        agente: b.todos === true ? undefined : typeof b.agente === 'string' ? b.agente : undefined,
-      })
+      const id = typeof b.id === 'string' ? b.id : undefined
+      const agente = b.todos === true ? undefined : typeof b.agente === 'string' ? b.agente : undefined
+      // las respuestas que se dan por leídas: sus entregas de charla (archivos que dejó el chat) quedan revisadas, porque se
+      // ven en la charla y no en la Bandeja (entregas.ts EntregaClase)
+      const leidas = new Set(avisos.pendientes(act.carpeta)
+        .filter((a) => a.tipo === 'respuesta' && (id !== undefined ? a.id === id : agente === undefined || a.agente === agente))
+        .map((a) => a.ref))
+      const n2 = avisos.vistos(act.carpeta, { id, agente })
+      if (leidas.size > 0) {
+        for (const e of entregas.lista(act.carpeta, { estado: 'sin_revisar', origen: 'chat', limite: 200 })) {
+          if (leidas.has(e.sid) || leidas.has(e.ref)) entregas.marcar(act.carpeta, e.id, 'revisada')
+        }
+      }
       return [200, { vistos: n2 }]
     }
     if (seccion === 'costos' && n === 2) {

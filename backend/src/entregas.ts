@@ -43,6 +43,18 @@ export type Retoque = { archivo: string; ts: number; foto: string }
 
 export const iso = (t: number) => new Date(t * 1000).toISOString()
 
+/** Qué es una entrega sin revisar para la Bandeja: `piden` (espera tu decisión), `leer` (solo para leer) o `charla` (se
+ *  ve en su charla, no en la Bandeja). La misma regla en oficina/ui/parte.js (claseEntrega). */
+export const EntregaClase = {
+  de(origen: string, titulo: string): 'piden' | 'leer' | 'charla' {
+    if (origen === 'chat') return 'charla'
+    // un encargo de reunión: «Listo» lo tilda en la reunión (reuniones.ts), así que espera tu decisión
+    if (origen === 'propuesta' || origen === 'flujo' || origen === 'encargo') return 'piden'
+    if (origen === 'secretaria' && /^Urgente:/.test(titulo)) return 'piden'
+    return 'leer'
+  },
+}
+
 export const TextoEntrega = {
   maxTexto: 100_000,
   /** Una línea para la lista: sin las marcas de markdown que se verían como texto. Los títulos terminan en «:» y las
@@ -263,6 +275,19 @@ export class Entregas {
 
   sinRevisar(oficina: string): number {
     return num(this.store.db.query("SELECT COUNT(*) AS n FROM entregas WHERE oficina=? AND estado='sin_revisar'", [oficina])[0]?.n)
+  }
+
+  /** Las sin revisar según lo que te piden (Bandeja): `piden`, las que esperan una decisión (una propuesta de acción, un paso
+   *  de flujo, un encargo de reunión, lo urgente de la secretaría); `paraLeer`, las demás menos las de charla, que se leen en su charla y quedan
+   *  revisadas al leerla (rutas-chat.ts, «visto»). */
+  porClase(oficina: string): { piden: number; paraLeer: number } {
+    const r = { piden: 0, paraLeer: 0 }
+    for (const f of this.store.db.query("SELECT origen, titulo FROM entregas WHERE oficina=? AND estado='sin_revisar'", [oficina])) {
+      const c = EntregaClase.de(txt(f.origen), txt(f.titulo))
+      if (c === 'piden') r.piden++
+      else if (c === 'leer') r.paraLeer++
+    }
+    return r
   }
 
   /** Cambia el estado. `revisada` guarda cuándo; volver a `sin_revisar` lo borra. */

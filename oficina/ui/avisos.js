@@ -1,5 +1,5 @@
-/* «Te necesita»: avisos que llegan con /api/actividad. Se avisan en un solo lugar (docs/plan-estilo-apple.md): la lista
-   de la Bandeja y su número en el riel. En la oficina, solo la señal sobre el lugar (el faro sobre el agente, «Te esperan»
+/* «Te necesita»: avisos que llegan con /api/actividad. Se avisan en la lista de la Bandeja y su número en el riel, menos
+   las respuestas de charla: esas son «sin leer» en Equipo (marcarLateral). En la oficina, solo la señal sobre el lugar (el faro sobre el agente, «Te esperan»
    sobre la sala de reuniones). Tecla N para ir al siguiente, insignia del Dock (app nativa). Los de tipo reunión y propuestas se calculan en el
    servidor y desaparecen solos al resolverse (la reunión, también al abrirla); los demás se marcan como vistos al abrirlos. */
 window.App = window.App || {};
@@ -51,7 +51,7 @@ App.Avisos = (function () {
     if (App.Oficina && App.Oficina.salaEspera) App.Oficina.salaEspera(lista.some(function (a) { return a.tipo === 'reunion'; }));
     if (App.Entregables && App.Entregables.contador) App.Entregables.contador();   // el número de la Bandeja los suma
     insignia();
-    marcarLateral(faros);
+    marcarLateral();
     pintarBanner();
   }
 
@@ -61,13 +61,18 @@ App.Avisos = (function () {
     if (App.nativo && App.nativo.insignia) App.nativo.insignia(n);
   }
 
-  /* en la lista del equipo, el punto de «te respondió» (nav.js ladoPersona lo pinta a la derecha de la fila) */
-  function marcarLateral(faros) {
+  /* en la lista del equipo, «sin leer»: quien te respondió (o no pudo responder) y no lo viste. nav.js ladoPersona pinta el
+     punto a la derecha de la fila; app.js ordenarEquipo la sube en su departamento y prende el puntito del botón Equipo */
+  var SIN_LEER = { respuesta: true, error: true };
+  function marcarLateral() {
     var eq = App.dom && App.dom.equipo; if (!eq) return;
+    var sinLeer = {};
+    lista.forEach(function (a) { if (a.agente && SIN_LEER[a.tipo]) sinLeer[a.agente] = true; });
     eq.querySelectorAll('.persona[data-id]').forEach(function (el) {
-      el.classList.toggle('con-aviso', !!faros[el.getAttribute('data-id')]);
+      el.classList.toggle('con-aviso', !!sinLeer[el.getAttribute('data-id')]);
       if (App.Nav && App.Nav.ladoPersona) App.Nav.ladoPersona(el);
     });
+    if (App.ordenarEquipo) App.ordenarEquipo();
   }
 
   /* El banner sobre la oficina se fue: lo que te necesita está en la Bandeja (y su número en el riel). Queda la función
@@ -127,7 +132,7 @@ App.Avisos = (function () {
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.avisos || []); });
 
-  return { abrir: abrir, siguiente: siguiente, insignia: insignia, vistoAgente: function (id) { return visto({ agente: id }); },
+  return { abrir: abrir, siguiente: siguiente, insignia: insignia, titulo: titulo, marcarEquipo: marcarLateral, vistoAgente: function (id) { return visto({ agente: id }); },
     // si el aviso todavía no llegó, lo apaga filtrar() cuando llegue (el panel sigue abierto)
     vistoReunion: function (id) { if (lista.some(function (a) { return a.id === 'reunion:' + id; })) visto({ id: 'reunion:' + id }); },
     lista: function () { return lista; } };

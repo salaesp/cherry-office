@@ -36,12 +36,17 @@ de agentes, que además lo instala con un botón (ver [docs/plan-motores.md](doc
   en un dock abajo al centro; al pasar el mouse cada botón muestra un globo con su nombre, su atajo y lo que tiene pendiente.
   En pantallas muy anchas aparece a la derecha la columna **Hoy**: lo que te espera (con «Permitir», «Responder» o «Revisar»
   ahí mismo), quién está trabajando (con los flujos en curso, las esperas y los bloqueos) y lo que viene más tarde, y al pie
-  el resumen del día y las entregas anteriores. Es la Bandeja en chico: las dos muestran las mismas secciones en el mismo
+  el resumen del día y las entregas anteriores. Cada cosa es un renglón con una frase («Clara te avisa: …», «Marcos te
+  mandó 3 archivos»): punto rojo si espera tu decisión (cuenta en el número del dock), azul si es para leer (sin número;
+  solo un puntito si no hay nada en rojo). Las respuestas de los agentes no van acá: quedan «sin leer» en Equipo, y lo que
+  entregó una charla se da por visto al leerla. Es la Bandeja en chico: las dos muestran las mismas secciones en el mismo
   orden, y en la Bandeja cada cosa se resuelve en su tarjeta. Se pliega a una tira fina con la flecha. Con Hoy a la vista,
   los pedidos de permiso van arriba de todo ahí (no flotan sobre la oficina); plegada, late un escudo en la tira. Con Hoy
   abierta, el dock no muestra el botón Bandeja (vuelve al plegarla o con la pantalla angosta).
 - **Equipo, chat y reuniones:** Equipo funciona como un chat: cada agente es un contacto y tocarlo (en la lista o en la oficina)
-  abre su charla pegada a la lista, con la oficina a la vista y la persona centrada. Al costado van sus charlas, tareas,
+  abre su charla pegada a la lista, con la oficina a la vista y la persona centrada. La lista va por departamento (cada uno se
+  pliega); quien te respondió y no leíste sube arriba de su departamento con un punto azul, el botón Equipo muestra un
+  puntito, y el filtro «Sin leer» deja solo esas charlas. Al costado van sus charlas, tareas,
   archivos y notas (el lápiz abre su perfil y permisos; el pin muestra dónde está). Las reuniones tienen su pestaña en Equipo,
   desde donde se llama a una nueva. Al final de una charla larga aparece la sugerencia «¿Sacamos tareas de esta charla?»:
   propone el trabajo que quedó pendiente (para ese agente o para otros) y, después de revisarlo, lo crea como tareas.
