@@ -17,6 +17,7 @@ static const int ANCHO = 240, ALTO = 284;
 /* Los colores del tema oscuro de la app (oficina/ui/estilo.css), y unos pocos de los bocetos. */
 namespace tema {
 static const uint16_t FONDO = hex565(0x19191b), PANEL = hex565(0x232326), PANEL2 = hex565(0x2e2e32), LINEA = hex565(0x333337);
+static const uint16_t LINEA_FUERTE = hex565(0x4a4a50);   // un ícono apagado: se ve que está, pero no llama la atención
 static const uint16_t RAYITA = hex565(0x46464b), OSCURO = hex565(0x0e0e0f), NEGRO = 0;
 static const uint16_t TEXTO = hex565(0xf1f1f2), SUAVE = hex565(0xa3a3a8), TENUE = hex565(0x75757b);
 static const uint16_t OK = hex565(0x6cbf80), SOBRE_OK = hex565(0x0f1f12), OK_OSCURO = hex565(0x1f3324);
@@ -99,10 +100,36 @@ inline void rotuloSeccion(Lienzo& l, const std::string& t, int x, int y, uint16_
 inline int yCentrado(const Letra& le, int y, int h) { return y + (h - le.alto) / 2; }
 
 /* La batería: 24 × 12, solo cuando hay algo que decir (baja o cargando). */
-inline void bateriaSiHace(Lienzo& l, int x, int y, int bateria, bool cargando) {
-  if (bateria < 0 || (!cargando && bateria >= 20)) return;
+inline bool bateriaSiHace(Lienzo& l, int x, int y, int bateria, bool cargando) {
+  if (bateria < 0 || (!cargando && bateria >= 20)) return false;
   const uint16_t c = cargando ? tema::OK : tema::PELIGRO;
   l.bateria(x, y, bateria, c, c, tema::FONDO);
+  return true;
+}
+
+/* Cómo está cada camino a la oficina (el wifi y el Bluetooth con el celu). */
+enum Enlace {
+  EN_NADA,        // no se muestra (sin wifi configurado)
+  EN_NO,          // sin conectar: apagado
+  EN_CONECTANDO,  // buscándolo (recién despierto)
+  EN_LISTO,       // conectado, pero lo último no fue por ahí
+  EN_USO,         // por acá llega a la oficina
+};
+inline uint16_t colorEnlace(Enlace e) {
+  return e == EN_USO ? tema::OK : e == EN_LISTO ? tema::SUAVE : e == EN_CONECTANDO ? tema::TENUE : tema::LINEA_FUERTE;
+}
+/* Los íconos del wifi y el Bluetooth, chiquitos, desde `x` (centrados en `cy`): verde el que se usa, gris el que está y apagado el que no. */
+inline int enlaces(Lienzo& l, int x, int cy, Enlace wifi, Enlace ble) {
+  const int x0 = x;
+  if (wifi != EN_NADA) { l.iconoEn(I_WIFI_CHICO, x + 6, cy, colorEnlace(wifi)); x += 15; }
+  if (ble != EN_NADA) { l.iconoEn(I_BT_CHICO, x + 6, cy, colorEnlace(ble)); x += 15; }
+  return x - x0;
+}
+/* Los mismos íconos arriba a la derecha (la barra de Inicio): el Bluetooth contra el borde y el wifi a su izquierda. */
+inline void enlacesArriba(Lienzo& l, Enlace wifi, Enlace ble) {
+  int x = der() - 6;
+  if (ble != EN_NADA) { l.iconoEn(I_BT_CHICO, x, 10, colorEnlace(ble)); x -= 15; }
+  if (wifi != EN_NADA) l.iconoEn(I_WIFI_CHICO, x, 10, colorEnlace(wifi));
 }
 
 /* La cara en su círculo, con un aro de color (el estado: rojo escucha, azul piensa, verde habla); sin cara, la inicial del nombre. */
@@ -200,6 +227,7 @@ struct Inicio {
   uint16_t colorVacio = tema::TENUE;
   int mas = 0;                  // cuántas cosas más hay en Hoy
   int bateria = -1; bool cargando = false;
+  Enlace wifi = EN_NADA, ble = EN_NADA;   // los dos caminos a la oficina, al lado de la fecha
 };
 static const int INICIO_FILA_Y = 107, INICIO_FILA_PASO = 36, INICIO_MAX_FILAS = 2;
 static const int INICIO_CARA_Y = 46, INICIO_CARA_R = 26;
@@ -215,6 +243,8 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   int wf = 0;
   if (!v.fecha.empty()) wf = l.escribir(MEDIA, v.fecha, izq() + 2, 70, tema::SUAVE);
   bateriaSiHace(l, izq() + 2 + wf + (wf ? 8 : 0), 74, v.bateria, v.cargando);
+  // la barra de arriba, como en Android: por dónde está conectado (el detalle, bajando los Ajustes)
+  enlacesArriba(l, v.wifi, v.ble);
   caraEnCirculo(l, v.cara, v.nombre, caraInicioX(), INICIO_CARA_Y, INICIO_CARA_R);
   if (v.punto) {
     const int px = caraInicioX() + INICIO_CARA_R - 7, py = INICIO_CARA_Y + INICIO_CARA_R - 7;
@@ -639,6 +669,7 @@ struct Ajustes {
   bool levantar = false;                  // levantarlo con la pantalla apagada la prende un ratito
   bool noMolestar = false; std::string noMolestarHasta;   // «hasta 11:42»
   std::string conexion = "Sin conexión"; bool conexionOk = false;   // «Casa · anda»
+  Enlace wifi = EN_NADA, ble = EN_NADA;
   int bateria = -1; bool cargando = false;
 };
 static const char* const APAGA_TEXTO[3] = {"30 s", "1 min", "5 min"};
@@ -655,8 +686,9 @@ inline void barraAjuste(Lienzo& l, const Rect& r, int nivel, char32_t icono) {
 inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   l.llenar(tema::OSCURO);
   l.rectRedondeado(0, -20, ANCHO, AJUSTES_ALTO + 20, 18, tema::PANEL);
-  l.iconoEn(I_WIFI, MARGEN + 6, 15 + CHICA.alto / 2, a.conexionOk ? tema::OK : tema::PELIGRO);
-  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), 150), MARGEN + 17, 15, tema::SUAVE);
+  int xc = MARGEN - 1 + enlaces(l, MARGEN - 1, 15 + CHICA.alto / 2, a.wifi, a.ble);
+  if (xc == MARGEN - 1) { l.iconoEn(I_WIFI, MARGEN + 6, 15 + CHICA.alto / 2, tema::PELIGRO); xc = MARGEN + 17; }
+  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), 166 - xc), xc, 15, a.conexionOk ? tema::SUAVE : tema::PELIGRO);
   if (a.bateria >= 0) {
     const std::string b = std::to_string(a.bateria) + " %";
     const int w = anchoTexto(CHICA, u32(b));

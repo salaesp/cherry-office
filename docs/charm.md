@@ -40,6 +40,15 @@ puede ni conectarse, prueba las otras (como mucho cada 2 minutos) y se queda con
 abierto, va por el celu y sigue por ahí 3 minutos antes de volver a probar el wifi. Si al sumarlo ninguna se veía desde el wifi, el estado
 `listo` por Bluetooth trae `soloCelu: true` y el celu avisa que va a andar solo con el puente.
 
+**Al despertar** (del sueño profundo arranca de cero) lo que más tarda es el wifi: buscar la red canal por canal, conectarse y pedir la IP.
+Para que sea más rápido: guarda el canal y el punto de acceso de la última vez en la memoria que sobrevive al sueño y va directo (si no
+sirve, busca la red como siempre); no corta el intento de conectarse que empezó al arrancar (antes el primer pedido lo cortaba y empezaba de
+nuevo); muestra lo que trajo la oficina sin esperar a la cara, y la cara queda guardada para el próximo despertar (no la vuelve a pedir si
+no cambió la secretaría). Si lo último anduvo por el celu, el primer pedido espera hasta 8 s a que el celu se reconecte (o a que conecte el
+wifi, si por wifi se llegaba) en vez de ir por wifi y fallar. El monitor serie dice cuánto tardó: `[wifi] conectado … ms después de
+arrancar` y `[arranque] lo primero de la oficina llegó … ms después`. Arriba a la derecha en Inicio (como la barra de Android) y en los Ajustes, dos íconos dicen por dónde está
+conectado (wifi y Bluetooth: verde el que se usa, gris el que está, apagado el que no).
+
 En el charm, tocar «Sin conexión» (o Ajustes › Conexión) muestra el camino, la dirección, cuándo anduvo por última vez y el último error en
 palabras; cada falla también sale por el monitor serie. Qué significa cada mensaje: `firmware/charm/README.md`, «Si dice Sin conexión».
 
