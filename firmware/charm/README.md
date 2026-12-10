@@ -213,6 +213,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
 - **Registro de batería (3.0.13):** usarlo un rato y guardarlo un par de horas. El monitor serie dice `[bateria] mandé N muestras: 200`
   (despierto, cada 10 minutos; guardado, cada hora). En la oficina, Ajustes › Dispositivos › Batería tiene que mostrar la línea y, con
   un par de horas guardado, cuánto dura. Si dice 404, la oficina es de antes: actualizala.
+- **Charlas y Biblioteca más rápidas (3.0.14):** cada pedido arma una conexión segura nueva (2 o 3 segundos). Mientras lo usás, el
+  charm trae la lista de charlas y la Biblioteca cada 3 minutos, y al abrirlas muestra enseguida lo último que trajo mientras las
+  pide de nuevo. El monitor serie dice cuánto tardó cada pedido: `[oficina] GET /api/charm/charlas por wifi: 200 en 2400 ms
+  (conectar 2100 ms)`; si «conectar» es casi todo, lo que tarda es la conexión, no la oficina.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

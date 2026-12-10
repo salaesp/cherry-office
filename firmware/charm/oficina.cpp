@@ -214,6 +214,7 @@ static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, si
     esp_http_client_cleanup(h); return r;
   }
   r.conecto = true;
+  const uint32_t conectar = millis() - t0;          // casi todo es armar la conexión segura (cada pedido arma una nueva)
   for (size_t off = 0; off < p.n;) {
     int w = esp_http_client_write(h, (const char*)p.datos + off, (int)std::min((size_t)4096, p.n - off));
     if (w <= 0) { r.error = "se cortó al mandar"; r.causa = CF_CORTADA; esp_http_client_close(h); esp_http_client_cleanup(h); return r; }
@@ -239,6 +240,7 @@ static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, si
   free(buf);
   esp_http_client_close(h);
   esp_http_client_cleanup(h);
+  Serial.printf("[oficina] %s %s por wifi: %d en %u ms (conectar %u ms)\n", p.metodo, p.ruta.c_str(), r.status, (unsigned)(millis() - t0), (unsigned)conectar);
   return r;
 }
 

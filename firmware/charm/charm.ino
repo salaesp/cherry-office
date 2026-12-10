@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.13"
+#define VERSION_CHARM "3.0.14"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -66,6 +66,7 @@ static const uint32_t ESPERA_PUENTE_MS = 20000;     // despierto solo, cuánto e
 static const uint32_t VISTAZO_MS = 15000;           // levantarlo o tocar la pantalla apagada: la prende este rato
 static const int MAX_VISTAZOS = 3;                  // seguidos sin usarlo: después levantarlo ya no la prende (hasta que se use)
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
+static const uint32_t PREVIA_MS = 3UL * 60 * 1000;          // usándolo, cada cuánto trae de antemano las charlas y la Biblioteca
 static const uint32_t MUESTRA_BAT_MS = 5UL * 60 * 1000;    // despierto, cada cuánto anota la batería (docs/charm.md, «Batería»)
 static const uint32_t MANDAR_BAT_MS = 10UL * 60 * 1000;    // despierto, cada cuánto le manda a la oficina lo anotado
 static const int MANDAR_BAT_DORMIDO = 4;                   // despierto solo, lo manda recién cuando juntó tantas (~1 h)
@@ -362,6 +363,14 @@ static void sondear(void*) {
     if (d.status == 200 && rtcBat.pendientes() > 0 && (!batMandada || millis() - batMandada > MANDAR_BAT_MS || rtcBat.pendientes() >= RegistroBat::N / 2)) {
       batMandada = millis();
       mandarBateria(false);
+    }
+    // mientras se usa (la pantalla prendida), la lista de charlas y la Biblioteca se traen cada tanto: al abrirlas ya están (cada
+    // pedido arma una conexión segura nueva, que tarda 2 o 3 segundos); la primera vez, enseguida
+    static uint32_t previa = 0;
+    if (d.status == 200 && luz != LUZ_APAGADA && vista != VI_MESA && (!previa || millis() - previa > PREVIA_MS)) {
+      previa = millis();
+      traerCharlas();
+      if (!vivoCorriendo()) traerBiblioteca();
     }
     if (d.status == 200 && !llego) {
       llego = true;
@@ -841,12 +850,9 @@ static void armarListaCharlas() {
   }
 }
 
-static void abrirCharlas() {
-  callarSiHabla();
-  listaCharlas = Charlas(); listaCharlas.estado = "Buscando…";
-  charlasOf.clear();
-  vista = VI_CHARLAS; redibujar = true;
-  enSegundoPlano([]() {
+/* Trae la lista de la oficina (en la tarea que la llama: al abrirla o, mientras se usa el charm, cada tanto desde el sondeo, así
+   al abrirla ya está). recibirCharlas la pone. */
+static void traerCharlas() {
     Pedido p; p.ruta = "/api/charm/charlas"; p.esperaMs = 15000;
     Resp r = pedir(p);
     Json j; std::vector<CharlaOf> v; std::string error;
@@ -860,7 +866,15 @@ static void abrirCharlas() {
     xSemaphoreTake(mutex, portMAX_DELAY);
     charlasTraidas = v; charlasError = error; hayCharlas = true;
     xSemaphoreGive(mutex);
-  });
+}
+
+/* Abre la lista: enseguida con la última que trajo (si hay) y, por detrás, la pide de nuevo. */
+static void abrirCharlas() {
+  callarSiHabla();
+  listaCharlas = Charlas();
+  if (charlasOf.empty()) listaCharlas.estado = "Buscando…"; else armarListaCharlas();
+  vista = VI_CHARLAS; redibujar = true;
+  enSegundoPlano(traerCharlas);
 }
 
 static void recibirCharlas() {
@@ -868,10 +882,10 @@ static void recibirCharlas() {
   xSemaphoreTake(mutex, portMAX_DELAY);
   std::vector<CharlaOf> v = charlasTraidas; std::string error = charlasError; hayCharlas = false;
   xSemaphoreGive(mutex);
-  if (vista != VI_CHARLAS) return;
+  if (!error.empty() && !charlasOf.empty()) return;   // un tropiezo: queda la de antes
   charlasOf = v; listaCharlas.estado = error;
   armarListaCharlas();
-  redibujar = true;
+  if (vista == VI_CHARLAS) redibujar = true;
 }
 
 /* Tocó una charla de la lista: se sigue esa (lo próximo que se diga va ahí). */
@@ -1486,7 +1500,11 @@ static std::vector<ArchivoOf> archivosTraidos; static std::string bibError;
 static void abrirBiblioteca() {
   vista = VI_BIBLIOTECA; redibujar = true;
   if (archivosOf.empty()) { vistaBib.estado = "Buscando…"; desplazBib = Desplazamiento(); }
-  enSegundoPlano([]() {
+  enSegundoPlano(traerBiblioteca);
+}
+
+/* Trae la Biblioteca (en la tarea que la llama: al abrirla o cada tanto desde el sondeo). recibirBiblioteca la pone. */
+static void traerBiblioteca() {
     Pedido p; p.ruta = "/api/charm/biblioteca"; p.esperaMs = 15000;
     Resp r = pedir(p);
     Json j; std::vector<ArchivoOf> v; std::string error;
@@ -1500,7 +1518,6 @@ static void abrirBiblioteca() {
     xSemaphoreTake(mutex, portMAX_DELAY);
     archivosTraidos = v; bibError = error; hayBiblioteca = true;
     xSemaphoreGive(mutex);
-  });
 }
 
 static void recibirBiblioteca() {

@@ -181,5 +181,9 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
   (aprovecha que ya está conectado). La oficina lo guarda una semana (`charm-bateria.ts`, `datos/charm/bateria.json`) y Ajustes ›
   Dispositivos › Batería muestra las últimas 24 horas y cuánto dura guardado y usándolo. El chip de batería da el porcentaje, no la
   corriente: se mide lo que baja con el tiempo. El monitor serie lo cuenta con `[bateria]`.
+- **Lo que tarda cada pedido:** cada uno arma una conexión segura nueva (2 o 3 segundos en este chip; la reanudación de sesiones TLS
+  viene apagada en el paquete de Arduino). Por eso, mientras se usa (pantalla prendida), el sondeo trae también la lista de charlas
+  y la Biblioteca cada 3 minutos (`PREVIA_MS`), y al abrirlas se ve enseguida lo último que trajo. El monitor serie dice cuánto tardó
+  cada pedido por wifi y cuánto de eso fue conectarse (`[oficina] GET … por wifi: 200 en … ms (conectar … ms)`).
 - **HTTPS:** validar el certificado (el de Let's Encrypt de Tailscale Funnel) con el paquete de certificados del ESP-IDF; no usar
   `setInsecure()`.
