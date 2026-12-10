@@ -483,6 +483,59 @@ inline std::string cuandoTexto(long long epoch, long long ahora, int zonaMin) {
   return std::to_string(di) + "/" + std::to_string(mes);
 }
 
+/* Cuánto hace, corto: «recién», «hace 40 s», «hace 3 min», «hace 2 h», «hace 3 días». */
+inline std::string haceTexto(uint32_t segundos) {
+  if (segundos < 10) return "recién";
+  if (segundos < 60) return "hace " + std::to_string(segundos) + " s";
+  if (segundos < 3600) return "hace " + std::to_string(segundos / 60) + " min";
+  if (segundos < 86400) return "hace " + std::to_string(segundos / 3600) + " h";
+  const uint32_t d = segundos / 86400;
+  return d == 1 ? std::string("hace 1 día") : "hace " + std::to_string(d) + " días";
+}
+
+/* ---------- por qué no se llega a la oficina ---------- */
+/* Lo que salió mal antes de que la oficina contestara (lo que no es un código HTTP). */
+enum CausaFalla { CF_NADA, CF_SIN_WIFI, CF_SIN_CAMINO, CF_DNS, CF_RECHAZADA, CF_TIEMPO, CF_TLS, CF_CORTADA, CF_CELU_CORTADO, CF_CELU_NO_LLEGA, CF_OTRA };
+
+/* «https://ana.tail1234.ts.net:8443/x» → «ana.tail1234.ts.net» */
+inline std::string hostDe(const std::string& base) {
+  size_t i = base.find("://"); i = i == std::string::npos ? 0 : i + 3;
+  size_t f = base.find_first_of(":/", i);
+  return base.substr(i, f == std::string::npos ? std::string::npos : f - i);
+}
+/* ¿Es una dirección de Tailscale? (el charm no está en Tailscale: solo llega si la oficina está publicada con Funnel) */
+inline bool esDeTailscale(const std::string& base) {
+  std::string h = hostDe(base);
+  for (auto& c : h) c = (char)tolower((unsigned char)c);
+  return (h.size() > 7 && h.compare(h.size() - 7, 7, ".ts.net") == 0) || h.rfind("100.", 0) == 0;
+}
+
+/* Lo que salió mal, en una frase corta para la pantalla. `status`: el de la oficina (o < 1 si no contestó); `ssid`: el wifi
+   configurado; `base`: a dónde se quiso llegar. */
+inline std::string explicarFalla(CausaFalla causa, int status, const std::string& base, const std::string& ssid) {
+  const std::string host = hostDe(base);
+  if (status == 401) return "La oficina no reconoce este charm: sumalo de nuevo desde el celu.";
+  if (status == 403) return "La oficina rechazó el pedido: no acepta la dirección «" + host + "».";
+  if (status == 404) return "La oficina no tiene el charm: puede que esté sin actualizar.";
+  if (status == 502 || status == 503 || status == 504) return "Hay algo en el medio que no llega a la oficina: fijate que esté abierta.";
+  if (status >= 500) return "La oficina tuvo un problema (" + std::to_string(status) + ").";
+  if (status > 0) return "La oficina respondió " + std::to_string(status) + ".";
+  switch (causa) {
+    case CF_SIN_WIFI: return ssid.empty() ? "No hay wifi configurado." : "No me puedo conectar al wifi «" + ssid + "».";
+    case CF_SIN_CAMINO: return ssid.empty() ? "No hay wifi configurado y el puente del celu está cerrado." : "No hay wifi y el puente del celu está cerrado.";
+    case CF_DNS: return esDeTailscale(base) ? "La dirección es de Tailscale: desde este wifi solo se llega si la oficina está publicada (Funnel)."
+                                            : "No encuentro la dirección «" + host + "».";
+    case CF_RECHAZADA: return "La compu de la oficina no acepta la conexión: fijate que la oficina esté abierta.";
+    case CF_TIEMPO: return esDeTailscale(base) ? "La dirección es de Tailscale: desde este wifi solo se llega si la oficina está publicada (Funnel)."
+                                               : "La oficina no contestó a tiempo.";
+    case CF_TLS: return "No pude comprobar el certificado de «" + host + "».";
+    case CF_CORTADA: return "Se cortó la conexión con la oficina.";
+    case CF_CELU_CORTADO: return "Se cortó el Bluetooth con el celu.";
+    case CF_CELU_NO_LLEGA: return "El celu no llega a la oficina.";
+    default: return "No llegué a la oficina.";
+  }
+}
+
 /* ¿La versión `a` («1.4.2») es más nueva que `b`? */
 inline bool versionMayor(const std::string& a, const std::string& b) {
   size_t i = 0, j = 0;

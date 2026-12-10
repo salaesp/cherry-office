@@ -65,6 +65,14 @@ int main(int argc, char** argv) {
   cs.items = {{"¿Qué tengo para hoy?", "10:42", true}, {"Pasame el presupuesto de Beto para el local", "9:15"}, {"Recordame lo del dentista", "ayer 18:20"}, {"Armame la lista del súper", "lunes"}};
   pantallaCharlas(l, cs); guias(l, {"", "Volver"}); guardar("33-charlas");
   Ajustes aj; pantallaAjustes(l, aj); guias(l, {"", "Volver"}); guardar("34-ajustes");
+  Conexion cx; cx.camino = "Wifi «Casa»"; cx.oficina = "cherry-office.tail5c3a2.ts.net"; cx.anduvo = "hace 2 h";
+  cx.mensaje = explicarFalla(CF_DNS, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa"); cx.colorMensaje = tema::PELIGRO;
+  pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("37-conexion-falla");
+  cx.anda = true; cx.camino = "Celu (el wifi no llega)"; cx.anduvo = "recién"; cx.colorMensaje = tema::AVISO;
+  cx.mensaje = explicarFalla(CF_TIEMPO, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa");
+  pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("38-conexion-celu");
+  cx.camino = "Wifi «Casa»"; cx.oficina = "192.168.0.10"; cx.mensaje = "Anda bien."; cx.colorMensaje = tema::SUAVE; cx.probando = true;
+  pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("39-conexion-anda");
   botonera().izquierda = true; aj.botones = 2;
   pantallaCharla(l, c); guias(l, {"Seguir", "Volver"}); guardar("35-charla-izquierda");
   pantallaAjustes(l, aj); guias(l, {"", "Volver"}); guardar("36-ajustes-izquierda");

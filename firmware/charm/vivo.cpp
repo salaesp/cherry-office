@@ -58,7 +58,7 @@ static esp_transport_handle_t padre = nullptr;        // el TCP o TLS de abajo (
 
 static esp_transport_handle_t abrir(std::string& error) {
   Url u;
-  if (!partir(cfg.base, u)) { error = "La dirección de la oficina no se entiende."; return nullptr; }
+  if (!partir(baseActual(), u)) { error = "La dirección de la oficina no se entiende."; return nullptr; }
   esp_transport_handle_t base = u.https ? esp_transport_ssl_init() : esp_transport_tcp_init();
   if (!base) { error = "Sin memoria."; return nullptr; }
   padre = base;

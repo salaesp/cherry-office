@@ -498,12 +498,13 @@ export function parsearQuery(s: string): Query {
 export function basesCharm(hosts: string[], puerto: number, publica: string | undefined, pedida: string): string[] {
   const local = (h: string) => /^(localhost|127\.|\[?::1\]?)/i.test(h)
   const o: string[] = []
+  const url = (u: string | undefined) => { const v = (u ?? '').replace(/\/+$/, ''); try { if (v && !local(new URL(v).host)) o.push(v) } catch { /* no es una dirección */ } }
+  // la red de casa (rápida), la pública (anda desde cualquier wifi), los demás nombres (los de Tailscale el charm no los ve si no
+  // están publicados) y la que se usó para sumarlo. El charm prueba en orden y se queda con la que contesta.
   for (const h of hosts) if (!local(h) && /:\d+$/.test(h)) o.push(`http://${h}`)
+  url(publica)
   for (const h of hosts) if (!local(h) && !/:\d+$/.test(h)) { o.push(`https://${h}`); if (puerto === 80) o.push(`http://${h}`) }
-  for (const u of [publica, pedida]) {
-    const v = (u ?? '').replace(/\/+$/, '')
-    try { if (v && !local(new URL(v).host)) o.push(v) } catch { /* no es una dirección */ }
-  }
+  url(pedida)
   return [...new Set(o)].slice(0, 8)
 }
 

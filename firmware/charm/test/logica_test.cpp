@@ -115,6 +115,17 @@ int main() {
     CHECK(cuandoTexto(ahora - 20 * 86400, ahora, -180) == "20/11");
     CHECK(cuandoTexto(ahora - 11 * 3600, ahora, -180) == "ayer 23:42");
   }
+  CHECK(haceTexto(3) == "recién" && haceTexto(40) == "hace 40 s" && haceTexto(185) == "hace 3 min" && haceTexto(7300) == "hace 2 h");
+  CHECK(haceTexto(86400) == "hace 1 día" && haceTexto(3 * 86400 + 5) == "hace 3 días");
+  CHECK(hostDe("https://ana.tail1234.ts.net:8443/api") == "ana.tail1234.ts.net" && hostDe("http://192.168.0.10:8765") == "192.168.0.10" && hostDe("x.com") == "x.com");
+  CHECK(esDeTailscale("https://Ana.tail1234.TS.NET") && esDeTailscale("http://100.101.5.7:8765") && !esDeTailscale("https://oficina.ejemplo.com"));
+  CHECK(explicarFalla(CF_DNS, -1, "https://ana.tail1234.ts.net", "Casa") == "La dirección es de Tailscale: desde este wifi solo se llega si la oficina está publicada (Funnel).");
+  CHECK(explicarFalla(CF_DNS, -1, "https://oficina.ejemplo.com", "Casa") == "No encuentro la dirección «oficina.ejemplo.com».");
+  CHECK(explicarFalla(CF_NADA, 401, "https://x.com", "") == "La oficina no reconoce este charm: sumalo de nuevo desde el celu.");
+  CHECK(explicarFalla(CF_NADA, 404, "https://x.com", "").find("sin actualizar") != std::string::npos);
+  CHECK(explicarFalla(CF_SIN_WIFI, -1, "https://x.com", "Casa") == "No me puedo conectar al wifi «Casa».");
+  CHECK(explicarFalla(CF_TIEMPO, 0, "https://x.com", "Casa") == "La oficina no contestó a tiempo.");
+  CHECK(explicarFalla(CF_NADA, 503, "https://x.com", "").find("abierta") != std::string::npos);
   CHECK(versionMayor("2.0.1", "2.0.0") && versionMayor("2.10.0", "2.9.9") && !versionMayor("2.0.0", "2.0.0") && !versionMayor("1.9", "2.0.0"));
   CHECK(versionMayor("2.1", "2.0.5") && !versionMayor("", "1.0.0") && versionMayor("1.0.0", ""));
   CHECK(seisCifras(482193) == "482 193" && seisCifras(48219) == "048 219" && seisCifras(1482193) == "482 193");

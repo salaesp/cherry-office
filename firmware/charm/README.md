@@ -13,7 +13,7 @@ se elige de qué lado están y cuál va arriba.
   aparece lo que entendió y después la respuesta, **que se va viendo mientras la secretaría escribe** (abajo dice qué está haciendo: «Mirando
   la agenda»). Si terminó con una pregunta de sí o no, aparecen los dos botones.
 - **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión» (tocarla
-  dice por qué y vuelve a probar). Tocar «3 para vos» lleva a Para vos. **Tocar la cara empieza una llamada.** La **tuerca** abre los Ajustes.
+  abre la pantalla Conexión: ver «Si dice Sin conexión»). Tocar «3 para vos» lleva a Para vos. **Tocar la cara empieza una llamada.** La **tuerca** abre los Ajustes.
 - **Charla:** la charla de ahora (las últimas 20 idas y vueltas), lo tuyo chico a la derecha; hablar la sigue. **También se ve lo que seguiste
   desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. **«+ Nueva»** empieza otra; **tocar el
   nombre de la charla** abre las últimas cuatro con la secretaría (las de la web también) para seguir una. Tocar una respuesta la dice en voz
@@ -35,8 +35,6 @@ se elige de qué lado están y cuál va arriba.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
 - Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
   queda vacía, así se ve.
-- **«Sin conexión»:** una falla suelta no se muestra: reintenta a los 5 y a los 15 s y recién a la tercera seguida lo dice, sin borrar lo que
-  ya tenía. Cada falla queda en el monitor serie (115200) con el motivo.
 
 ### Vincularlo
 Se suma **desde el celu, por Bluetooth** (Chrome en Android; el iPhone no deja usar Bluetooth desde una página): en la oficina, Ajustes ›
@@ -51,6 +49,42 @@ El charm usa el celu para llegar a la oficina cuando no tiene wifi. Dos maneras:
 
 Por el celu la voz va comprimida: lo que decís, 4 veces menos; la respuesta en voz, 8 veces menos (tarda unos segundos más en empezar). Hay
 voz y llamada por turnos; la llamada en vivo con Gemini necesita wifi.
+
+### Si dice «Sin conexión»
+Tocá la línea «Sin conexión» en Inicio (o Ajustes › **Conexión**): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
+dirección** de la oficina, **cuándo anduvo por última vez** y **por qué no anda**, en palabras. «Probar» vuelve a intentar enseguida.
+
+El charm llega a la oficina por uno de dos caminos:
+- **Wifi directo:** necesita una dirección de la oficina que se vea **desde ese wifi**. La de Tailscale (`….ts.net`) **no** se ve: el charm no
+  está en Tailscale, salvo que la oficina esté **publicada en internet** (en el panel, el acceso «Desde internet (Funnel)»). Sirve la pública
+  o la de la red de casa (la IP de la compu con el puerto, si la oficina escucha en la red: `HQ_BIND` y esa IP en `HQ_HOSTS`).
+- **El puente del celu:** el charm le pasa los pedidos al celu por Bluetooth y el celu, que sí está en Tailscale, los lleva a la oficina
+  (ver «Sin wifi», arriba). Si el wifi no llega a la oficina y el puente está abierto, el charm va solo por el celu (y por 3 minutos sigue
+  por ahí antes de volver a probar el wifi).
+
+Al sumarlo, la oficina le pasa todas sus direcciones; el charm usa la que anduvo y, si no contesta, prueba las otras y se queda con la que
+contesta. Si al sumarlo ninguna se ve desde el wifi, el celu avisa que va a andar solo con el puente.
+
+Qué significa cada mensaje:
+| Mensaje | Qué pasa |
+|---|---|
+| «La dirección es de Tailscale…» | La dirección guardada es `.ts.net` y desde ese wifi no se ve: publicá la oficina o usá el puente |
+| «No encuentro la dirección…» | El nombre no existe para ese wifi (DNS) |
+| «La compu de la oficina no acepta la conexión» | Llega a la compu pero no hay nada escuchando: la oficina está cerrada o en otro puerto |
+| «La oficina no contestó a tiempo» | No llega (otra red, firewall) o la oficina está colgada |
+| «No pude comprobar el certificado» | Falla el https (el certificado no es válido para esa dirección) |
+| «No me puedo conectar al wifi…» | La red no está o cambió la clave: sumalo de nuevo |
+| «No hay wifi y el puente del celu está cerrado» | Abrí el puente en el celu |
+| «Se cortó el Bluetooth con el celu» / «El celu no llega a la oficina» | El puente está abierto pero el celu no llega (¿tiene Tailscale prendido?) |
+| «La oficina no reconoce este charm» (401) | Lo desvincularon: sumalo de nuevo desde el celu |
+| «La oficina rechazó el pedido» (403) | La oficina no acepta esa dirección (falta en `HQ_HOSTS`) |
+| «La oficina no tiene el charm» (404) | La oficina está sin actualizar |
+| «Hay algo en el medio…» (502-504) | Tailscale o el proxy no llegan a la oficina: fijate que esté abierta |
+
+**El monitor serie** (USB, 115200 baudios: `python3 -m serial.tools.miniterm <puerto> 115200`) muestra cada falla con el camino, la dirección,
+el código y el error tal cual (`[oficina] GET /api/charm/inicio por wifi a https://…: -1 …`), cuándo pasa al celu y qué dirección queda.
+Una falla suelta no se muestra en la pantalla: reintenta a los 5 y a los 15 s y recién a la tercera seguida dice «Sin conexión»,
+sin borrar lo que ya tenía.
 
 ### Actualizarlo por wifi
 Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos › **Firmware › Subir…** se sube el `charm.bin` y el charm ofrece

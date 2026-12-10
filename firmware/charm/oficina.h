@@ -1,16 +1,25 @@
 // Hablar con la oficina: por wifi si hay, si no por el celu (el puente Bluetooth, ble_charm.h). Lo usan todas las tareas a la vez.
+// La oficina puede tener varias direcciones (la de la red de casa, la pública, la de Tailscale): por wifi se usa la que anduvo la
+// última vez; si no contesta, se prueban las otras y queda la que contesta. Si por wifi no se llega a ninguna y el puente del celu
+// está abierto, se va por el celu (y por un rato se sigue por ahí). Todo queda anotado para la pantalla «Conexión».
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 #include <stdint.h>
+#include "logica.h"
 
-struct Config { std::string ssid, clave, base, token, sesion; };
+/* `base`: la dirección que anda (desde las tareas, leerla con baseActual()); `bases`: todas las que mandó la oficina al sumarlo. */
+struct Config { std::string ssid, clave, base, token, sesion; std::vector<std::string> bases; };
 extern Config cfg;
 
 struct Resp {
   int status = -1;              // -1: no llegó
   std::string cuerpo, tipo, error;
   bool porPuente = false;
+  charm::CausaFalla causa = charm::CF_NADA;   // por qué no llegó (status < 1)
+  bool conecto = false;         // por wifi: llegó a conectarse (si no, el pedido no salió y se puede probar por otro lado)
+  std::string base;             // a dónde fue (por wifi)
 };
 
 /* Opciones de un pedido. Sin `base` ni `token`, los de la configuración. */
@@ -30,8 +39,11 @@ struct Pedido {
 void oficinaIniciar();                         // arranca el wifi (con la configuración que haya)
 bool conectarWifi(int ms);                     // si no está conectado, prueba hasta `ms`
 bool hayWifi();
-bool porPuente();                              // ¿el próximo pedido iría por el celu? (sin wifi y con el celu escuchando)
+bool porPuente();                              // ¿el próximo pedido iría por el celu? (sin wifi o el wifi no llega, y el celu escuchando)
 bool hayCamino();                              // wifi o puente
+std::string baseActual();                      // la dirección de la oficina que se usa por wifi
+void ponerBases(const std::string& base, const std::vector<std::string>& bases);   // al cargar la configuración o al sumarlo
+bool baseCambio();                             // ¿cambió la dirección que anda? (dice que sí una vez: hay que guardarla)
 
 /* Un pedido con la respuesta entera en memoria (hasta 64 KB, o `maxResp` por el celu). */
 Resp pedir(const Pedido& p);
@@ -41,3 +53,22 @@ Resp bajar(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int
 
 /* Lo que se le muestra a la persona según lo que contestó la oficina. */
 std::string motivo(const Resp& r);
+
+/* Cómo viene la conexión con la oficina (la pantalla «Conexión»). Los tiempos son de millis(). */
+enum Camino { CAMINO_NINGUNO, CAMINO_WIFI, CAMINO_CELU };
+struct FallaConexion {
+  bool hay = false;
+  charm::CausaFalla causa = charm::CF_NADA; int status = 0;
+  std::string base, detalle;        // detalle: el error tal cual (para el monitor serie)
+  bool porPuente = false; uint32_t ms = 0;
+};
+struct EstadoConexion {
+  Camino camino = CAMINO_NINGUNO;   // por dónde fue el último pedido
+  bool huboExito = false; uint32_t exitoMs = 0;
+  int fallos = 0;                   // seguidas
+  FallaConexion ultima;             // la última falla
+  FallaConexion wifi;               // la última vez que por wifi no se llegó (y se fue por el celu)
+  bool wifiNoLlega = false;         // por ahora se va directo por el celu
+};
+EstadoConexion conexion();
+std::string explicar(const FallaConexion& f);   // la falla en palabras

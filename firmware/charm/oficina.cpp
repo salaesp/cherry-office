@@ -2,19 +2,54 @@
 #include "oficina.h"
 
 #include <Arduino.h>
+#include <algorithm>
 #include <WiFi.h>
 #include "ble_charm.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "lwip/netdb.h"
+#include <errno.h>
 #include "logica.h"
+
+using namespace charm;
 
 Config cfg;
 static uint32_t ultimoIntento = 0;
 static SemaphoreHandle_t wifiMutex = nullptr;
+static SemaphoreHandle_t datosMutex = nullptr;      // cfg.base, cfg.bases y el estado de la conexión
+static EstadoConexion estado;
+static uint32_t wifiNoLlegaHasta = 0, ultimaRonda = 0;
+static volatile bool cambioBase = false;
+static const uint32_t WIFI_NO_LLEGA_MS = 3 * 60 * 1000;   // por wifi no se llegó: este rato se va directo por el celu
+static const uint32_t RONDA_MS = 2 * 60 * 1000;            // probar las otras direcciones, como mucho cada tanto
+
+struct Cerrojo {
+  Cerrojo() { if (datosMutex) xSemaphoreTake(datosMutex, portMAX_DELAY); }
+  ~Cerrojo() { if (datosMutex) xSemaphoreGive(datosMutex); }
+};
+
+std::string baseActual() { Cerrojo c; return cfg.base; }
+static std::vector<std::string> basesActuales() { Cerrojo c; return cfg.bases; }
+void ponerBases(const std::string& base, const std::vector<std::string>& bases) {
+  Cerrojo c;
+  cfg.base = base;
+  cfg.bases.clear();
+  if (!base.empty()) cfg.bases.push_back(base);
+  for (auto& b : bases) if (!b.empty() && std::find(cfg.bases.begin(), cfg.bases.end(), b) == cfg.bases.end()) cfg.bases.push_back(b);
+  wifiNoLlegaHasta = 0; ultimaRonda = 0;
+}
+static void cambiarBase(const std::string& b) {
+  { Cerrojo c; if (cfg.base == b) return; cfg.base = b; }
+  cambioBase = true;
+  Serial.printf("[oficina] ahora por wifi voy a %s\n", b.c_str());
+}
+bool baseCambio() { bool c = cambioBase; cambioBase = false; return c; }
+static bool wifiNoLlega() { return wifiNoLlegaHasta && (int32_t)(wifiNoLlegaHasta - millis()) > 0; }
 
 void oficinaIniciar() {
   wifiMutex = xSemaphoreCreateMutex();
+  if (!datosMutex) datosMutex = xSemaphoreCreateMutex();
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -38,13 +73,30 @@ bool conectarWifi(int ms) {
   return hayWifi();
 }
 
-bool porPuente() { return !hayWifi() && bc_puente_listo(); }
+bool porPuente() { return bc_puente_listo() && (!hayWifi() || wifiNoLlega()); }
 bool hayCamino() { return hayWifi() || bc_puente_listo(); }
 
 /* ---------- por wifi ---------- */
-static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int)>* recibir) {
-  Resp r;
-  const std::string base = p.base.empty() ? cfg.base : p.base;
+/* No se pudo conectar: ¿por qué? (no encuentra el nombre, la compu no acepta, no contesta, el certificado) */
+static CausaFalla porQueNoConecta(esp_http_client_handle_t h, const std::string& base, uint32_t tardo, int espera) {
+  const std::string host = hostDe(base);
+  bool esIp = !host.empty();
+  for (char c : host) if (!(isdigit((unsigned char)c) || c == '.')) { esIp = false; break; }
+  if (!esIp && !host.empty()) {
+    struct addrinfo pista = {}; pista.ai_family = AF_INET; struct addrinfo* res = nullptr;
+    if (getaddrinfo(host.c_str(), nullptr, &pista, &res) != 0 || !res) { if (res) freeaddrinfo(res); return CF_DNS; }
+    freeaddrinfo(res);
+  }
+  const int en = esp_http_client_get_errno(h);
+  if (en == ECONNREFUSED || en == ECONNRESET) return CF_RECHAZADA;
+  if (en == ETIMEDOUT || en == EAGAIN || en == EHOSTUNREACH || en == ENETUNREACH || en == EINPROGRESS) return CF_TIEMPO;
+  if ((int)tardo >= espera - 300) return CF_TIEMPO;
+  if (base.rfind("https:", 0) == 0) return CF_TLS;
+  return CF_OTRA;
+}
+
+static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int)>* recibir, const std::string& base) {
+  Resp r; r.base = base;
   const std::string url = base + p.ruta;
   esp_http_client_config_t c = {};
   c.url = url.c_str();
@@ -58,15 +110,26 @@ static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, si
   const std::string token = p.token.empty() ? cfg.token : p.token;
   if (!p.sinToken && !token.empty()) esp_http_client_set_header(h, "Authorization", ("Bearer " + token).c_str());
   if (p.tipo) esp_http_client_set_header(h, "Content-Type", p.tipo);
+  const uint32_t t0 = millis();
   esp_err_t e = esp_http_client_open(h, (int)p.n);
-  if (e != ESP_OK) { r.error = esp_err_to_name(e); esp_http_client_cleanup(h); return r; }
+  if (e != ESP_OK) {
+    r.error = esp_err_to_name(e);
+    r.causa = porQueNoConecta(h, base, millis() - t0, p.esperaMs);
+    esp_http_client_cleanup(h); return r;
+  }
+  r.conecto = true;
   for (size_t off = 0; off < p.n;) {
     int w = esp_http_client_write(h, (const char*)p.datos + off, (int)std::min((size_t)4096, p.n - off));
-    if (w <= 0) { r.error = "se cortó al mandar"; esp_http_client_close(h); esp_http_client_cleanup(h); return r; }
+    if (w <= 0) { r.error = "se cortó al mandar"; r.causa = CF_CORTADA; esp_http_client_close(h); esp_http_client_cleanup(h); return r; }
     off += w;
   }
   const int total = (int)esp_http_client_fetch_headers(h);
   r.status = esp_http_client_get_status_code(h);
+  if (total < 0 && r.status <= 0) {               // conectó pero no contestó
+    r.status = -1; r.error = total == ESP_ERR_HTTP_EAGAIN ? "no contestó" : "se cortó";
+    r.causa = total == ESP_ERR_HTTP_EAGAIN ? CF_TIEMPO : CF_CORTADA;
+    esp_http_client_close(h); esp_http_client_cleanup(h); return r;
+  }
   char* tipo = nullptr;
   if (esp_http_client_get_header(h, "Content-Type", &tipo) == ESP_OK && tipo) r.tipo = tipo;
   static const size_t TROZO = 2048;
@@ -98,43 +161,111 @@ static Resp porCelu(const Pedido& p) {
   memcpy(sale, cab.data(), cab.size());
   if (p.n) memcpy(sale + cab.size(), p.datos, p.n);
   size_t largo = 0;
-  if (!bc_pedir(sale, n, entra, max, &largo, (uint32_t)p.esperaMs)) r.error = "se cortó el celu";
+  if (!bc_pedir(sale, n, entra, max, &largo, (uint32_t)p.esperaMs)) { r.error = "se cortó el celu"; r.causa = CF_CELU_CORTADO; }
   else {
     std::string todo((const char*)entra, largo);
     size_t salto = todo.find('\n');
     charm::Json j;
-    if (salto == std::string::npos || !charm::leerJson(todo.substr(0, salto), j)) r.error = "el celu contestó cualquier cosa";
+    if (salto == std::string::npos || !charm::leerJson(todo.substr(0, salto), j)) { r.error = "el celu contestó cualquier cosa"; r.causa = CF_CELU_CORTADO; }
     else {
       r.status = (int)j["s"].entero(-1);
       r.tipo = j["t"].texto();
       r.cuerpo = todo.substr(salto + 1);
-      if (r.status < 0) r.error = j["e"].texto().empty() ? "el celu no llegó a la oficina" : j["e"].texto();
+      if (r.status < 0) { r.error = j["e"].texto().empty() ? "el celu no llegó a la oficina" : j["e"].texto(); r.causa = CF_CELU_NO_LLEGA; }
     }
   }
   free(sale); free(entra);
   return r;
 }
 
+/* Por wifi a la dirección que anda; si no se puede ni conectar, las otras (rápido, como mucho cada RONDA_MS), y queda la que contesta. */
+static Resp porWifiConBases(const Pedido& p) {
+  if (!p.base.empty()) return porWifi(p, nullptr, p.base);
+  const std::string base = baseActual();
+  Resp r = porWifi(p, nullptr, base);
+  if (r.conecto || r.status > 0) return r;
+  if (ultimaRonda && millis() - ultimaRonda < RONDA_MS) return r;
+  ultimaRonda = millis();
+  for (const auto& otra : basesActuales()) {
+    if (otra == base) continue;
+    Pedido q = p; q.esperaMs = std::min(p.esperaMs, 6000);
+    Resp o = porWifi(q, nullptr, otra);
+    if (!o.conecto && o.status < 1) continue;
+    if (o.status > 0 && o.status != 401 && o.status != 403 && o.status != 404 && !(o.status >= 502 && o.status <= 504)) { cambiarBase(otra); ultimaRonda = 0; return o; }
+  }
+  return r;
+}
+
+static bool esFalla(const Pedido& p, const Resp& r) {
+  if (r.status < 1 || r.status == 401 || r.status == 403 || (r.status >= 502 && r.status <= 504)) return true;
+  return r.status == 404 && (p.ruta.rfind("/api/charm/inicio", 0) == 0 || p.ruta.rfind("/api/charm/estado", 0) == 0);
+}
+
+static FallaConexion fallaDe(const Resp& r) {
+  FallaConexion f; f.hay = true; f.causa = r.causa; f.status = r.status; f.base = r.base; f.detalle = r.error; f.porPuente = r.porPuente; f.ms = millis();
+  return f;
+}
+
+/* Anota cómo le fue a un pedido (los de la configuración: no los de probar direcciones al sumarlo). */
+static void anotar(const Pedido& p, const Resp& r) {
+  if (!p.base.empty()) return;
+  const bool falla = esFalla(p, r);
+  {
+    Cerrojo c;
+    estado.camino = r.porPuente ? CAMINO_CELU : r.causa == CF_SIN_CAMINO || r.causa == CF_SIN_WIFI ? CAMINO_NINGUNO : CAMINO_WIFI;
+    if (falla) { estado.fallos++; estado.ultima = fallaDe(r); }
+    else { estado.fallos = 0; estado.huboExito = true; estado.exitoMs = millis(); }
+  }
+  if (falla) Serial.printf("[oficina] %s %s %s: %d %s (%s)\n", p.metodo, p.ruta.c_str(), r.porPuente ? "por el celu" : ("por wifi a " + r.base).c_str(),
+                           r.status, explicarFalla(r.causa, r.status, r.base, cfg.ssid).c_str(), r.error.c_str());
+}
+
 Resp pedir(const Pedido& p) {
-  if (!p.soloPuente) {
+  const bool celu = !p.soloWifi && bc_puente_listo();
+  Resp r; bool probo = false;
+  if (!p.soloPuente && !(celu && p.base.empty() && wifiNoLlega())) {
     // sin wifi: un intento de reconectar cada 30 s como mucho (si no, cada pedido tardaría lo que tarda en fallar)
     if (!hayWifi() && !cfg.ssid.empty() && (millis() - ultimoIntento > 30000 || ultimoIntento == 0)) conectarWifi(bc_puente_listo() ? 3000 : 8000);
-    if (hayWifi()) return porWifi(p, nullptr);
+    if (hayWifi()) {
+      r = porWifiConBases(p); probo = true;
+      // por wifi no se llega a la oficina (no salió el pedido): por el celu, si está, y por un rato directo por ahí
+      if (celu && p.base.empty() && !r.conecto && r.status < 1) {
+        Serial.printf("[oficina] por wifi no llego (%s): voy por el celu\n", explicarFalla(r.causa, r.status, r.base, cfg.ssid).c_str());
+        { Cerrojo c; estado.wifi = fallaDe(r); }
+        wifiNoLlegaHasta = millis() + WIFI_NO_LLEGA_MS;
+      } else { if (p.base.empty() && (r.conecto || r.status > 0)) wifiNoLlegaHasta = 0; anotar(p, r); return r; }
+    }
   }
-  if (!p.soloWifi && bc_puente_listo()) return porCelu(p);
-  Resp r; r.error = cfg.ssid.empty() ? "sin wifi ni celu" : "sin wifi";
+  if (celu) { r = porCelu(p); anotar(p, r); return r; }
+  if (!probo) {
+    r = Resp(); r.base = p.base.empty() ? baseActual() : p.base;
+    const bool sinWifi = !cfg.ssid.empty() && !p.soloPuente;
+    r.causa = sinWifi ? CF_SIN_WIFI : CF_SIN_CAMINO; r.error = sinWifi ? "sin wifi" : "sin wifi ni celu";
+  }
+  anotar(p, r);
   return r;
 }
 
 Resp bajar(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int)>& recibir) {
-  if (!hayWifi() && !conectarWifi(8000)) { Resp r; r.error = "sin wifi"; return r; }
-  return porWifi(p, &recibir);
+  if (!hayWifi() && !conectarWifi(8000)) { Resp r; r.error = "sin wifi"; r.causa = CF_SIN_WIFI; return r; }
+  return porWifi(p, &recibir, p.base.empty() ? baseActual() : p.base);
 }
 
 std::string motivo(const Resp& r) {
   charm::Json j;
-  if (r.status == 401) return "Este charm ya no está vinculado. Volvé a sumarlo desde el celu.";
-  if (charm::leerJson(r.cuerpo, j) && !j["error"].texto().empty()) return j["error"].texto();
-  if (r.status < 0) return "No llegué a la oficina" + (r.error.empty() ? std::string() : " (" + r.error + ")") + ".";
-  return "La oficina respondió " + std::to_string(r.status) + ".";
+  const std::string base = r.base.empty() ? baseActual() : r.base;
+  const bool generico = !charm::leerJson(r.cuerpo, j) || j["error"].texto().empty() || j["error"].texto() == "no";
+  if (r.status < 1 || r.status == 401 || (r.status >= 502 && r.status <= 504) || ((r.status == 403 || r.status == 404) && generico) ||
+      (r.status == 403 && j["error"].texto() == "host no permitido")) return explicarFalla(r.causa, r.status, base, cfg.ssid);
+  if (!generico) return j["error"].texto();
+  return explicarFalla(r.causa, r.status, base, cfg.ssid);
 }
+
+EstadoConexion conexion() {
+  Cerrojo c;
+  EstadoConexion e = estado;
+  e.wifiNoLlega = wifiNoLlega() && bc_puente_listo();
+  return e;
+}
+
+std::string explicar(const FallaConexion& f) { return explicarFalla(f.causa, f.status, f.base.empty() ? baseActual() : f.base, cfg.ssid); }

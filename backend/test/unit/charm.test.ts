@@ -366,4 +366,9 @@ describe('charm: el texto, el audio y el firmware', () => {
     expect(basesCharm(['localhost:8765', '127.0.0.1:8765', '192.168.1.5:8765', 'maquina.tu-red.ts.net'], 8765, 'https://maquina.tu-red.ts.net', 'http://localhost:8765'))
       .toEqual(['http://192.168.1.5:8765', 'https://maquina.tu-red.ts.net'])
   })
+
+  test('basesCharm: la pública antes que los nombres de Tailscale (esos el charm solo los ve publicados)', () => {
+    expect(basesCharm(['maquina.tu-red.ts.net'], 8765, 'https://oficina.ejemplo.com/', 'https://maquina.tu-red.ts.net'))
+      .toEqual(['https://oficina.ejemplo.com', 'https://maquina.tu-red.ts.net'])
+  })
 })

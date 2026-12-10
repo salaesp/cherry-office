@@ -28,6 +28,18 @@ para esa placa.
 El token del charm tiene **alcance `charm`**: solo vale en `/api/charm/*`. Si se pierde o lo roban, no abre nada más de la oficina, y
 se revoca en Ajustes › Dispositivos. El vínculo Bluetooth queda guardado en los dos: el puente no pide el número otra vez.
 
+## Si dice «Sin conexión»
+El charm llega a la oficina por **wifi directo** (necesita una dirección que se vea desde ese wifi: la pública o la de la red de casa; la de
+Tailscale, `….ts.net`, solo si la oficina está publicada con Funnel, porque el charm no está en Tailscale) o por **el puente del celu** (que sí
+está en Tailscale). Al sumarlo, `POST /api/dispositivos/codigo {tipo: 'charm'}` devuelve `bases`: las direcciones de la red de casa, la pública
+(`HQ_URL_PUBLICA`), los nombres de `HQ_HOSTS` y la que usó el celu, en ese orden. El charm guarda todas, usa la que anduvo y, si por wifi no
+puede ni conectarse, prueba las otras (como mucho cada 2 minutos) y se queda con la que contesta. Si no llega a ninguna y el puente está
+abierto, va por el celu y sigue por ahí 3 minutos antes de volver a probar el wifi. Si al sumarlo ninguna se veía desde el wifi, el estado
+`listo` por Bluetooth trae `soloCelu: true` y el celu avisa que va a andar solo con el puente.
+
+En el charm, tocar «Sin conexión» (o Ajustes › Conexión) muestra el camino, la dirección, cuándo anduvo por última vez y el último error en
+palabras; cada falla también sale por el monitor serie. Qué significa cada mensaje: `firmware/charm/README.md`, «Si dice Sin conexión».
+
 ## Protocolo
 Todos los pedidos van con `Authorization: Bearer <token>`.
 

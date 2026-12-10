@@ -5,8 +5,8 @@
 //                  entendió y después la respuesta; si terminó con una pregunta de sí o no, ofrece los dos botones.
 //   Charla:        la charla de ahora (también lo que se siguió desde la web: la trae de la oficina); hablar la sigue. Tocar una
 //                  respuesta la dice en voz alta; «+ Nueva» empieza otra; tocar el nombre de la charla abre las últimas para elegir.
-//   Inicio:        la hora, la secretaría y una línea (lo que te espera, lo próximo de la agenda o «Sin conexión»: tocarla dice por
-//                  qué). Tocar la cara empieza una llamada; la tuerca abre los ajustes (brillo, volumen, cuándo se apaga, botones).
+//   Inicio:        la hora, la secretaría y una línea (lo que te espera, lo próximo de la agenda o «Sin conexión»: tocarla abre la
+//                  pantalla Conexión, que dice por dónde intentó, a qué dirección, cuándo anduvo y por qué no anda). Tocar la cara empieza una llamada; la tuerca abre los ajustes (brillo, volumen, cuándo se apaga, botones).
 //   Para vos:      lo que te espera, de a una tarjeta (arriba y abajo para pasar). Los botones hacen lo mismo que en el celular, con
 //                  4 segundos para deshacer; si se puede contestar, BOOT contesta hablando.
 //   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima (aunque la pantalla esté apagada).
@@ -37,7 +37,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "2.2.0"
+#define VERSION_CHARM "2.3.0"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -61,7 +61,7 @@ static const size_t MAX_VOZ = 1024 * 1024;          // la respuesta en voz: ~32 
 static const char* ID_OTA = "__ota__";
 
 // ---- tipos (antes de la primera función: el Arduino escribe los prototipos arriba) ----
-enum Vista { VI_PAGINAS, VI_ESCUCHANDO, VI_PENSANDO, VI_ENCIMA, VI_LLAMADA, VI_MESA, VI_VINCULAR, VI_AJUSTES, VI_CHARLAS };
+enum Vista { VI_PAGINAS, VI_ESCUCHANDO, VI_PENSANDO, VI_ENCIMA, VI_LLAMADA, VI_MESA, VI_VINCULAR, VI_AJUSTES, VI_CHARLAS, VI_CONEXION };
 enum Luz { LUZ_ALTA, LUZ_BAJA, LUZ_APAGADA };
 struct BotonOf { std::string id, titulo; bool fuerte = false; };
 struct TarjetaOf { std::string id, rotulo, titulo, detalle, contestar; std::vector<BotonOf> botones; };
@@ -118,6 +118,7 @@ static time_t ultimaCharla = 0;
 static std::string charlaTitulo;                    // de qué es la charla de ahora (vacío: nueva)
 static Ajustes ajustes;
 static Charlas listaCharlas; static std::vector<CharlaOf> charlasOf;
+static Vista antesDeConexion = VI_PAGINAS; static bool probando = false; static uint32_t probandoDesde = 0, probandoMarca = 0;
 static Cartel cartelito; static Pendiente pendiente;
 static Tarjeta encima; static std::string encimaTarjeta; static bool encimaEsSino = false;
 static Vincular vinc;
@@ -136,15 +137,24 @@ static TaskHandle_t tareaSondeo = nullptr;
 static volatile bool hayNuevo = false; static DatosInicio nuevo; static Cara caraNueva; static bool hayCaraNueva = false;
 
 // ---------------- configuración ----------------
+/* Las direcciones de la oficina se guardan una por renglón en «bases»; «base» es la que anduvo (las versiones de antes solo tenían esa). */
 static void guardarConfig() {
+  const std::string base = baseActual();
+  std::string bases;
+  for (auto& b : cfg.bases) bases += (bases.empty() ? "" : "\n") + b;
   prefs.putString("ssid", cfg.ssid.c_str()); prefs.putString("clave", cfg.clave.c_str());
-  prefs.putString("base", cfg.base.c_str()); prefs.putString("token", cfg.token.c_str()); prefs.putString("sesion", cfg.sesion.c_str());
+  prefs.putString("base", base.c_str()); prefs.putString("bases", bases.c_str());
+  prefs.putString("token", cfg.token.c_str()); prefs.putString("sesion", cfg.sesion.c_str());
 }
 static void cargarConfig() {
   cfg.ssid = prefs.getString("ssid", "").c_str(); cfg.clave = prefs.getString("clave", "").c_str();
-  cfg.base = prefs.getString("base", "").c_str(); cfg.token = prefs.getString("token", "").c_str(); cfg.sesion = prefs.getString("sesion", "").c_str();
+  cfg.token = prefs.getString("token", "").c_str(); cfg.sesion = prefs.getString("sesion", "").c_str();
+  std::vector<std::string> bases;
+  std::string todas = prefs.getString("bases", "").c_str();
+  for (size_t i = 0; i < todas.size();) { size_t f = todas.find('\n', i); if (f == std::string::npos) f = todas.size(); if (f > i) bases.push_back(todas.substr(i, f - i)); i = f + 1; }
+  ponerBases(prefs.getString("base", "").c_str(), bases);
 }
-static bool configurado() { return !cfg.token.empty() && !cfg.base.empty(); }
+static bool configurado() { return !cfg.token.empty() && !baseActual().empty(); }
 
 static int acotar(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static int brilloAhora() { return BRILLOS[acotar(ajustes.brillo, 1, 5) - 1]; }
@@ -232,8 +242,7 @@ static void sondear(void*) {
     primera = false;
     if (!configurado()) continue;
     DatosInicio d;
-    if (!hayCamino() && cfg.ssid.empty()) d.error = "No hay wifi ni el puente del celu.";
-    else d = preguntarInicio(rtcUltimo < 0 ? 0 : rtcUltimo);
+    d = preguntarInicio(rtcUltimo < 0 ? 0 : rtcUltimo);
     if (d.status != 200) {
       fallos++;
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
@@ -966,7 +975,10 @@ static void vincularCon(std::string json) {
       Resp r = pedir(p);
       if (r.status == 200 || r.status == 401) { base = b; break; }
     }
-    if (base.empty() && bc_puente_listo()) { base = bases[0]; celu = true; }   // por el celu (sin wifi, o la oficina no se ve desde el wifi)
+    // por el celu (sin wifi, o la oficina no se ve desde el wifi): la dirección da igual para el puente; queda la primera y por wifi
+    // se van a probar todas cada tanto (oficina.cpp)
+    const bool wifiNoLlega = base.empty() && hayWifi();
+    if (base.empty() && bc_puente_listo()) { base = bases[0]; celu = true; }
     if (base.empty()) { cfg = viejo; return mal(ssid.empty() ? "No llego a la oficina." : "Estoy en el wifi pero no llego a la oficina desde acá."); }
     std::string cuerpo = "{\"codigo\":\"" + escaparJson(codigo) + "\",\"nombre\":\"Charm\"}";
     Pedido p; p.metodo = "POST"; p.ruta = "/api/dispositivos/canjear"; p.tipo = "application/json"; p.base = base; p.sinToken = true;
@@ -974,14 +986,16 @@ static void vincularCon(std::string json) {
     Resp r = pedir(p);
     Json t;
     if (r.status != 200 || !leerJson(r.cuerpo, t) || t["token"].texto().empty()) { cfg = viejo; return mal(motivo(r)); }
-    cfg.base = base; cfg.token = t["token"].texto();
+    ponerBases(base, bases); cfg.token = t["token"].texto();
     nuevaSesion(); guardarConfig();
     Pedido e; e.ruta = "/api/charm/estado"; e.soloPuente = celu;
     Resp er = pedir(e);
     Json ej; std::string nom;
     if (er.status == 200 && leerJson(er.cuerpo, ej)) nom = ej["secretaria"].texto();
     vincNombre = nom;
-    estadoBle("listo", nom.empty() ? "" : ",\"nombre\":\"" + escaparJson(nom) + "\"");
+    std::string extra = nom.empty() ? "" : ",\"nombre\":\"" + escaparJson(nom) + "\"";
+    if (wifiNoLlega) extra += ",\"soloCelu\":true,\"base\":\"" + escaparJson(bases[0]) + "\"";   // el celu lo explica
+    estadoBle("listo", extra);
     infoBle();
     vincResultado = 1;
   });
@@ -998,6 +1012,38 @@ static std::string lineaInicio(uint16_t& punto) {
   if (n > 0) { punto = tema::AVISO; return std::to_string(n) + " para vos"; }
   if (!datos.proxHora.empty()) return datos.proxHora + " · " + datos.proxTexto;
   return "";
+}
+
+/* La pantalla Conexión, con lo que anotó oficina.cpp. */
+static Conexion armarConexion() {
+  Conexion c;
+  EstadoConexion e = conexion();
+  c.anda = e.huboExito && e.fallos == 0 && (!hayDatos || datos.status == 200);
+  const std::string red = cfg.ssid.empty() ? std::string() : "«" + cfg.ssid + "»";
+  if (e.camino == CAMINO_CELU || e.wifiNoLlega) c.camino = e.wifiNoLlega ? "Celu (el wifi no llega)" : "Puente del celu";
+  else if (e.camino == CAMINO_WIFI) c.camino = "Wifi " + red;
+  else c.camino = red.empty() ? std::string("Ninguno (sin wifi ni celu)") : "Ninguno (wifi " + red + (hayWifi() ? ")" : " sin conectar)");
+  const std::string base = baseActual();
+  c.oficina = hostDe(base).empty() ? std::string("Sin configurar") : hostDe(base);
+  c.anduvo = e.huboExito ? haceTexto((millis() - e.exitoMs) / 1000) : std::string("Todavía no");
+  if (e.fallos > 0 && e.ultima.hay) { c.mensaje = explicar(e.ultima); c.colorMensaje = tema::PELIGRO; }
+  else if (e.wifiNoLlega && e.wifi.hay) { c.mensaje = explicar(e.wifi); c.colorMensaje = tema::AVISO; }   // «Camino» ya dice que el wifi no llega
+  else if (!e.huboExito && !e.ultima.hay) c.mensaje = "Todavía no probé.";
+  else c.mensaje = "Anda bien.";
+  c.probando = probando;
+  return c;
+}
+
+static void probarConexion() {
+  EstadoConexion e = conexion();
+  probando = true; probandoDesde = millis(); probandoMarca = e.exitoMs ^ e.ultima.ms;
+  sondearYa(); redibujar = true;
+}
+
+static void abrirConexion() {
+  antesDeConexion = vista == VI_CONEXION ? antesDeConexion : vista;
+  vista = VI_CONEXION; redibujar = true;
+  probarConexion();
 }
 
 static std::string horaAhora() { time_t t = time(nullptr); return t > 1600000000 ? horaTexto(t, rtcZona) : ""; }
@@ -1035,7 +1081,7 @@ static Guias guiasAhora() {
     case VI_PENSANDO: g.pwr = "Cancelar"; break;
     case VI_ENCIMA: g.boot = tarjetaParaContestar().empty() ? "Hablar" : "Contestar"; g.pwr = "Cerrar"; break;
     case VI_LLAMADA: g.pwr = "Colgar"; if (llamadaVivo && llamada.estado == L_HABLA) g.boot = "Callar"; break;
-    case VI_AJUSTES: case VI_CHARLAS: g.pwr = "Volver"; break;
+    case VI_AJUSTES: case VI_CHARLAS: case VI_CONEXION: g.pwr = "Volver"; break;
     default: break;
   }
   return g;
@@ -1064,6 +1110,7 @@ static void dibujar() {
     case VI_VINCULAR: vinc.ms = millis(); pantallaVincular(l, vinc); break;
     case VI_AJUSTES: pantallaAjustes(l, ajustes); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
+    case VI_CONEXION: pantallaConexion(l, armarConexion()); break;
   }
   if (vista != VI_MESA && vista != VI_VINCULAR) guias(l, guiasAhora());
   if (millis() < cartelito.hasta && (vista == VI_PAGINAS || vista == VI_ENCIMA)) {
@@ -1187,10 +1234,8 @@ static void tocarPagina(const Gesto& g) {
     if (INICIO_TUERCA.dentro(g.x, g.y)) { vista = VI_AJUSTES; redibujar = true; }
     else if (dx * dx + dy * dy <= (INICIO_R + 8) * (INICIO_R + 8)) empezarLlamada();
     else if (INICIO_LINEA.dentro(g.x, g.y)) {
-      if (hayDatos && datos.status != 200) {        // «Sin conexión»: por qué (y se vuelve a probar)
-        mostrarCartel(datos.error.empty() ? std::string("No llego a la oficina") : datos.error, "", tema::PELIGRO, 5000);
-        sondearYa();
-      } else if (!paraVos().empty()) { pagina = P_PARA_VOS; tarjetaActual = 0; redibujar = true; }
+      if (hayDatos && datos.status != 200) abrirConexion();   // «Sin conexión»: por qué (y se vuelve a probar)
+      else if (!paraVos().empty()) { pagina = P_PARA_VOS; tarjetaActual = 0; redibujar = true; }
     }
   } else if (pagina == P_PARA_VOS) {
     auto v = paraVos();
@@ -1213,6 +1258,7 @@ static void tocarPagina(const Gesto& g) {
 }
 
 static void tocarAjustes(const Gesto& g) {
+  if (rectConexionAjuste().dentro(g.x, g.y)) { abrirConexion(); return; }
   for (int f = 0; f < 2; f++) for (int i = 0; i < 5; i++) {
     if (!rectEscalon(f, i).dentro(g.x, g.y)) continue;
     if (f == 0) { ajustes.brillo = i + 1; placa_brillo(brilloAhora()); }
@@ -1243,6 +1289,7 @@ void loop() {
 
   // ---- lo que llegó ----
   recibirDatos();
+  if (baseCambio()) guardarConfig();               // por wifi anduvo otra dirección de la oficina: queda esa
   recibirCharla();
   recibirCharlas();
   if (bc_pidio_redes()) { buscarRedes(); infoBle(); }
@@ -1388,6 +1435,18 @@ void loop() {
       if (pwr) { vista = VI_PAGINAS; pagina = P_INICIO; redibujar = true; break; }
       if (g.tipo == G_TOQUE) tocarAjustes(g);
       break;
+
+    case VI_CONEXION: {
+      if (pwr) { vista = antesDeConexion == VI_AJUSTES ? VI_AJUSTES : VI_PAGINAS; if (vista == VI_PAGINAS) pagina = P_INICIO; probando = false; redibujar = true; break; }
+      if (g.tipo == G_TOQUE && rectProbarConexion().dentro(g.x, g.y) && !probando) { probarConexion(); break; }
+      if (probando) {
+        EstadoConexion e = conexion();
+        if ((e.exitoMs ^ e.ultima.ms) != probandoMarca || millis() - probandoDesde > 20000) { probando = false; redibujar = true; }
+      }
+      static uint32_t seg = 0;
+      if (ahora / 1000 != seg) { seg = ahora / 1000; redibujar = true; }   // «hace 12 s»
+      break;
+    }
 
     case VI_CHARLAS:
       if (pwr) { irACharla(); break; }

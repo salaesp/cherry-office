@@ -39,6 +39,12 @@ static const Rect BANDA_ARRIBA = {0, 84, 0, 46}, BANDA_ABAJO = {0, 168, 0, 34};
 static const int GUIA_LUGAR = 66;
 inline int izq() { return botonera().izquierda ? GUIA_LUGAR : MARGEN; }
 inline int der() { return botonera().izquierda ? ANCHO - MARGEN : ANCHO - GUIA_LUGAR; }
+/* Dónde está la guía de PWR, y los bordes del texto en una franja (de y a y + h): si no la cruza, a todo el ancho (en las pantallas
+   que solo usan PWR). */
+inline const Rect& bandaPwr() { return botonera().bootAbajo ? BANDA_ARRIBA : BANDA_ABAJO; }
+inline bool cruzaPwr(int y, int h) { const Rect& b = bandaPwr(); return y < b.y + b.h && y + h > b.y; }
+inline int izqLibre(int y, int h) { return cruzaPwr(y, h) ? izq() : MARGEN; }
+inline int derLibre(int y, int h) { return cruzaPwr(y, h) ? der() : ANCHO - MARGEN; }
 /* El centro de lo que va en el medio (la cara): un poco corrido hacia el lado sin guías. */
 inline int centroX() { return botonera().izquierda ? ANCHO / 2 + 14 : ANCHO / 2 - 14; }
 
@@ -426,9 +432,14 @@ inline int filaAjuste(int fila) { return 44 + fila * 57; }
 inline Rect rectEscalon(int fila, int i) { const int w = (der() - izq() - 16) / 5; return {izq() + i * (w + 4), filaAjuste(fila) + 23, w, 26}; }
 inline Rect rectOpcion(int fila, int i) { const int w = (der() - izq() - 12) / 3; return {izq() + i * (w + 6), filaAjuste(fila) + 23, w, 26}; }
 inline Rect rectBotonesAjuste() { return {izq(), filaAjuste(3) + 23, der() - izq(), 26}; }
+/* Arriba a la derecha de Ajustes: la pantalla de la conexión. */
+inline Rect rectConexionAjuste() { int w = anchoTexto(CHICA, u32("Conexión ›")) + 24; return {ANCHO - MARGEN - w, 8, w, 30}; }
 inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   l.llenar(tema::FONDO);
   l.escribir(MEDIA, "Ajustes", MARGEN, 12, tema::TEXTO);
+  const Rect c = rectConexionAjuste();
+  l.rectRedondeado(c.x, c.y, c.w, c.h, 15, tema::PANEL2);
+  l.escribir(CHICA, "Conexión ›", c.x + 12, c.y + (c.h - CHICA.alto) / 2, tema::TEXTO);
   const char* rotulos[4] = {"Brillo", "Volumen", "Se apaga a los", "Botón de hablar"};
   for (int f = 0; f < 4; f++) l.escribir(CHICA, rotulos[f], izq(), filaAjuste(f), tema::SUAVE);
   for (int f = 0; f < 2; f++) {
@@ -444,6 +455,40 @@ inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   Rect b = rectBotonesAjuste();
   l.rectRedondeado(b.x, b.y, b.w, b.h, 13, tema::PANEL2);
   l.centrado(CHICA, BOTONES_TEXTO[a.botones & 3], b.y + (b.h - CHICA.alto) / 2, tema::TEXTO, b.x, b.x + b.w);
+}
+
+/* ---------- conexión: por qué dice «Sin conexión», por dónde intentó y cuándo anduvo ---------- */
+struct Conexion {
+  bool anda = false;
+  std::string camino;                     // «Wifi «Casa»», «Celu (el wifi no llega)», «Ninguno»
+  std::string oficina;                    // la dirección (el nombre)
+  std::string anduvo;                     // «hace 3 min», «Todavía no»
+  std::string mensaje;                    // la última falla en palabras, o «Anda bien.»
+  uint16_t colorMensaje = tema::SUAVE;
+  bool probando = false;
+};
+inline Rect rectProbarConexion() { int w = anchoTexto(CHICA, u32("Probando…")) + 24; return {ANCHO - MARGEN - w, 8, w, 30}; }
+inline void pantallaConexion(Lienzo& l, const Conexion& c) {
+  l.llenar(tema::FONDO);
+  l.escribir(MEDIA, "Conexión", MARGEN, 12, tema::TEXTO);
+  const Rect p = rectProbarConexion();
+  l.rectRedondeado(p.x, p.y, p.w, p.h, 15, c.probando ? tema::PANEL : tema::PANEL2);
+  l.centrado(CHICA, c.probando ? "Probando…" : "Probar", p.y + (p.h - CHICA.alto) / 2, c.probando ? tema::TENUE : tema::TEXTO, p.x, p.x + p.w);
+  const uint16_t ce = c.anda ? tema::OK : tema::PELIGRO;
+  l.circulo(MARGEN + 5, 44 + MEDIA.alto / 2, 5, ce);
+  l.escribir(MEDIA, c.anda ? "Anda" : "Sin conexión", MARGEN + 18, 44, ce);
+  // los datos: rótulo chico y el valor al lado (la dirección puede ocupar dos renglones)
+  int y = 74;
+  const char* rotulos[3] = {"Camino", "Oficina", "Anduvo"};
+  const std::string* valores[3] = {&c.camino, &c.oficina, &c.anduvo};
+  for (int i = 0; i < 3; i++) {
+    const int alto = i == 1 ? 38 : 19, x0 = izqLibre(y, alto), x1 = x0 + 62, x2 = derLibre(y, alto);
+    l.escribir(CHICA, rotulos[i], x0, y, tema::TENUE);
+    y += i == 1 ? l.parrafo(CHICA, *valores[i], x1, y, x2 - x1, 2, 19, tema::TEXTO) + 3 : (l.escribir(CHICA, cortarConPuntos(CHICA, u32(*valores[i]), x2 - x1), x1, y, tema::TEXTO), 22);
+  }
+  y += 6;
+  const int x0 = izqLibre(y, ALTO - 16 - y), x1 = derLibre(y, ALTO - 16 - y);
+  l.parrafo(CHICA, c.mensaje, x0, y, x1 - x0, (ALTO - 16 - y) / 19, 19, c.colorMensaje);
 }
 
 /* ---------- modo mesa: enchufado, de reloj ---------- */

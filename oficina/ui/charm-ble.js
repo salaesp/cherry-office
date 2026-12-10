@@ -191,8 +191,13 @@ App.CharmBle = (function () {
 
     function listo(e, ssid) {
       App.vaciar(hj.pie);
-      paso('Listo', 'El charm ya habla con ' + (e.nombre || 'la secretaría') + '. Mantené el botón del costado y hablale.' +
-        (ssid ? '' : ' Para usarlo sin wifi, dejá abierta la oficina en Ajustes › Dispositivos › Puente.'));
+      // soloCelu: se sumó por el puente porque desde el wifi no llega a ninguna dirección de la oficina (lo común: la de Tailscale,
+      // que el charm no ve si la oficina no está publicada)
+      var nota = e.soloCelu
+        ? ' Ojo: desde el wifi «' + ssid + '» no llega a la oficina' + (/\.ts\.net(:\d+)?(\/|$)/i.test(e.base || '') ? ' (la dirección es de Tailscale y el charm no está en Tailscale)' : '') +
+          ', así que va a andar solo con el puente abierto en este celu. Para que ande por wifi, publicá la oficina en internet (en el panel, el acceso «Desde internet (Funnel)»).'
+        : ssid ? '' : ' Para usarlo sin wifi, dejá abierta la oficina en Ajustes › Dispositivos › Puente.';
+      paso('Listo', 'El charm ya habla con ' + (e.nombre || 'la secretaría') + '. Mantené el botón del costado y hablale.' + nota);
       App.add(hj.pie, App.boton.listo(hj));
       if (puente) puente.parar();
       if (alTerminar) alTerminar();
