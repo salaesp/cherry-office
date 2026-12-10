@@ -103,7 +103,7 @@ export class PuenteGemini {
       try { m = JSON.parse(t) } catch { return }
       if (esObjeto(m) && m.tipo === 'colgar') this.cerrar('colgó')
     }
-    this.c.alCerrar = () => this.cerrar()
+    this.c.alCerrar = (codigo) => this.cerrar(`el charm cortó, ${codigo ?? 'sin código'}`)
     this.revisar = setInterval(() => { this.soltarContexto(); this.ponerEstado() }, TiemposPuente.revisar)
     this.anotar('conectando con Gemini')
     this.conectar().then(() => { this.anotar('Gemini atendió'); this.evento({ tipo: 'listo' }); this.ponerEstado() }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
@@ -161,7 +161,7 @@ export class PuenteGemini {
         clearTimeout(t)
         if (!listo) { mal(new Error(`Gemini cortó la conexión${e.reason ? ': ' + e.reason : ''}.`)); return }
         // se cortó la que se estaba usando (y no por una reconexión): se intenta seguir con el handle
-        if (this.gemini === ws && !this.cerrado) this.reconectar()
+        if (this.gemini === ws && !this.cerrado) { this.anotar(`Gemini cortó (${e.code}${e.reason ? ': ' + e.reason.slice(0, 120) : ''})`); this.reconectar() }
       }
     })
   }
@@ -223,6 +223,7 @@ export class PuenteGemini {
       }
     }
     const tc = esObjeto(m.toolCall) && Array.isArray(m.toolCall.functionCalls) ? m.toolCall.functionCalls.filter(esObjeto) : []
+    if (tc.length) this.anotar(`Gemini pide: ${tc.map((fc) => String(fc.name)).join(', ')}`)
     for (const fc of tc) this.herramienta(fc)
     if (esObjeto(m.toolCallCancellation) && Array.isArray(m.toolCallCancellation.ids)) for (const id of m.toolCallCancellation.ids) this.porCerrar.delete(String(id))
     const ru = esObjeto(m.sessionResumptionUpdate) ? m.sessionResumptionUpdate : undefined
@@ -243,7 +244,7 @@ export class PuenteGemini {
     if (nombre !== 'trabajar_en_la_oficina') { this.responderHerramienta(id, nombre, { error: 'Esa herramienta no existe.' }); return }
     const args = esObjeto(fc.args) ? fc.args : {}
     const pedido = this.dicho.replace(/\s+/g, ' ').trim() || (typeof args.pedido === 'string' ? args.pedido.trim() : '')
-    this.anotar(`pedido para la oficina (${this.dicho.trim() ? 'lo que se oyó' : 'lo que armó Gemini'}): ${pedido.slice(0, 120)}`)
+    this.anotar(`pedido para la oficina (${this.dicho.trim() ? 'lo que se oyó' : 'lo que armó Gemini'}, ${pedido.length} letras)`)
     this.dicho = ''
     if (!pedido) { this.responderHerramienta(id, nombre, { error: 'Faltó el pedido: preguntale qué necesita.' }); return }
     const ll = this.llamadas
@@ -279,7 +280,7 @@ export class PuenteGemini {
     if (this.cerrado) return
     if (m.fin) {
       this.pendientes = Math.max(0, this.pendientes - 1)
-      this.anotar('la oficina terminó: ' + m.texto.slice(0, 120))
+      this.anotar(`la oficina terminó (${/^Terminé\./.test(m.texto) ? 'con resultado' : 'sin poder'})`)
       if (!this.pendientes) this.evento({ tipo: 'haciendo', texto: '' })
       const ok = /^Terminé\./.test(m.texto)
       const salida = ok ? { lo_que_hiciste: m.texto.replace(/^Terminé\.\s*(Resultado:\s*)?/, '') } : { error: m.texto }
