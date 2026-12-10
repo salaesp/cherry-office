@@ -250,6 +250,25 @@ export class DecisionesStore {
     }
   }
 
+  /** Las propuestas (tarjetas de delegación y acciones) de esos ids que el juez todavía está mirando: reversibles,
+   *  pendientes, sin veredicto ni falla, y de hace menos que lo que puede tardar. Solo si el juez manda en la oficina
+   *  (en observador no cambia nada, así que no hay nada que esperar). La charla vuelve a mirar mientras haya alguna. */
+  pensando(oficina: string, ids: { tarjetas: number[]; acciones: number[] }): { tarjetas: Set<number>; acciones: Set<number> } {
+    const r = { tarjetas: new Set<number>(), acciones: new Set<number>() }
+    if ((ids.tarjetas.length === 0 && ids.acciones.length === 0) || !Juez.manda(this, oficina)) return r
+    try {
+      this.preparar()
+      const filas = this.store.db.query(`SELECT tarjeta, accion FROM decisiones WHERE oficina=? AND decidio='juez' AND clase='reversible'
+        AND resultado='pendiente' AND veredicto IS NULL AND razon IS NULL AND creada>?`, [oficina, Date.now() / 1000 - Juez.timeout - 30])
+      const t = new Set(ids.tarjetas), a = new Set(ids.acciones)
+      for (const f of filas) {
+        if (f.tarjeta !== null && f.tarjeta !== undefined && t.has(num(f.tarjeta))) r.tarjetas.add(num(f.tarjeta))
+        if (f.accion !== null && f.accion !== undefined && a.has(num(f.accion))) r.acciones.add(num(f.accion))
+      }
+    } catch {}
+    return r
+  }
+
   /** Se hizo sola: el juez la dejó pasar en modo activo. */
   marcarAuto(id: number) {
     try {

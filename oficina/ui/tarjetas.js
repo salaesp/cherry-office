@@ -77,6 +77,13 @@ App.Tarjetas = (function () {
   }
   function fecha(cuando) { return cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(cuando.hora); }
 
+  /* el juez (modo activo): mientras mira una propuesta, y cuando la dejó pasar sin preguntarte */
+  function notaJuez(mira, dejo) {
+    if (dejo) return h('div.tj-nota', 'Lo dejó pasar el juez: no hacía falta preguntarte.');
+    if (mira) return h('div.tj-nota', 'El juez lo está mirando…');
+    return null;
+  }
+
   var EST_DELEG = { propuesta: 'te_espera', esperando: '', corriendo: 'trabajando', programada: 'Programado', hecha: 'listo', fallida: 'fallo', cancelada: 'cancelada' };
   /* `op`: {enBandeja, alCambiar} */
   function delegacion(t, op) {
@@ -88,6 +95,7 @@ App.Tarjetas = (function () {
     var cuerpo = [h('div.tj-tit', t.nombre), h('details.tj-consigna', h('summary', 'Consigna'), h('div', t.consigna))];
     if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + t.cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(t.cuando.hora) + '.'));
     if (t.estado === 'fallida' && t.error) cuerpo.push(h('div.tj-nota.error', t.error));
+    cuerpo.push(notaJuez(t.juezMira, t.auto && t.estado !== 'propuesta'));
     var cmp = compartido(t); if (cmp) cuerpo.push(cmp);
     var bs = [];
     if (op.enBandeja) bs.push(enlaceCharla(t));
@@ -185,7 +193,7 @@ App.Tarjetas = (function () {
        propio (P.tarjeta compacta) */
     return caja('accion' + (ac.estado === 'descartada' || ac.estado === 'deshecha' ? '.apagada' : '') + (ac.estado === 'hecha' ? '.hecha' : ''), ICONO_TIPO[t] || 'flecha',
       (op.enBandeja ? nombre(ac.agente) + ' propone: ' : '') + (ac.resumen || 'Propuesta'), estado,
-      [P ? P.tarjeta(ac, { compacto: true }) : null,
+      [P ? P.tarjeta(ac, { compacto: true }) : null, notaJuez(ac.juezMira, ac.auto),
         res ? h('div.tj-resultado' + (ac.estado === 'error' ? '.error' : ''), App.icono(ac.estado === 'error' ? 'alerta' : 'ok'), h('span', res)) : null,
         noDeshecha ? h('div.tj-resultado.error', App.icono('alerta'), h('span', noDeshecha)) : null], bs);
   }

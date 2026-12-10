@@ -397,6 +397,10 @@ describe('Juez activo y deshacer', () => {
     const ap = await f.post(`/api/entregas/${(await accion(f, id)).entrega as number}/ejecutar`)
     expect(ap.status, JSON.stringify(ap.obj)).toBe(200)
     expect(f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).length).toBe(corridas)
+    // en la charla, la tarjeta de la acción dice que la dejó pasar el juez
+    const ac0 = await accion(f, id)
+    const tj = (await f.get('/api/charlas/tarjetas', { session: str(ac0.sid) })).obj
+    expect(tj.acciones.find((x: any) => x.id === id)).toMatchObject({ auto: true })
     // el sistema de la corrida dice que la dejó pasar el juez
     const l = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).at(-1)!
     expect(l[l.indexOf('--append-system-prompt') + 1]).toContain('El juez de la oficina la dejó pasar')

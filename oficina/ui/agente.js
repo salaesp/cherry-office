@@ -356,6 +356,7 @@
   var sondeoTj = null;
   var firmasTarjetas = {};   // id -> sesión + respuesta de /api/charlas/tarjetas (para repintar solo si cambió)
   var porLeerMemoria = {};   // id -> la charla tiene lo nuevo como para que se lea pronto para la memoria (aprendizajes-charla.ts)
+  var juezPensando = {};     // id -> el juez está mirando una propuesta de esta charla (si la deja pasar, la tarjeta cambia sola)
   /* La propuesta de cambios es una sola mientras espera: va debajo de la última respuesta que la cambió, con su versión
      (cuántas respuestas la armaron) y lo que se sumó o cambió en esa respuesta. Donde estuvo antes queda un rastro.
      Los cambios ya resueltos (creados) quedan en el turno en que se propusieron. */
@@ -377,6 +378,7 @@
       var firma = JSON.stringify(r), cambio = firmasTarjetas[id] !== sid + firma;
       firmasTarjetas[id] = sid + firma;
       porLeerMemoria[id] = !!r.memoriaPorLeer;
+      juezPensando[id] = !!r.juezPensando;
       var msgs = chats[id] || [];
       msgs.forEach(function (m) { delete m.tarjetas; });
       var items = (r.tarjetas || []).map(function (t) { return { t: t }; }).concat((r.acciones || []).map(function (a) { return { a: a, turno: a.turno }; }));
@@ -1096,7 +1098,7 @@
          vivas pero la charla se va a leer pronto para la memoria, cada 20 s: así «Para recordar» aparece sin volver a entrar */
       var armarSondeo = function () {
         clearTimeout(sondeoTj);
-        var cada = hayVivas(a.id) ? 3000 : pedidosVivos(a.id) ? 10000 : porLeerMemoria[a.id] ? 20000 : 0;
+        var cada = juezPensando[a.id] ? 2000 : hayVivas(a.id) ? 3000 : pedidosVivos(a.id) ? 10000 : porLeerMemoria[a.id] ? 20000 : 0;
         if (!cada) return;
         sondeoTj = setTimeout(function () {
           if (!lista.isConnected || actual !== a.id) return;
