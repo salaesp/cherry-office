@@ -99,6 +99,11 @@ static bool envio_listo(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_dat
 }
 
 static bool iniciar_pantalla(void) {
+  /* la luz, apagada desde el primer momento: suelta (o retenida por el dormir) puede prenderse sola mientras arranca el panel */
+  gpio_hold_dis(PIN_LCD_LUZ);
+  gpio_reset_pin(PIN_LCD_LUZ);
+  gpio_set_direction(PIN_LCD_LUZ, GPIO_MODE_OUTPUT);
+  gpio_set_level(PIN_LCD_LUZ, 0);
   lienzo = heap_caps_calloc(PLACA_ANCHO * PLACA_ALTO, 2, MALLOC_CAP_SPIRAM);
   for (int i = 0; i < 2; i++) franjas[i] = heap_caps_malloc(PLACA_ANCHO * FRANJA * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   libres = xSemaphoreCreateCounting(2, 2);
@@ -352,6 +357,11 @@ int placa_desperto_por(void) {
 void placa_dormir_profundo(uint32_t segundos) {
   if (segundos) esp_sleep_enable_timer_wakeup((uint64_t)segundos * 1000000ULL);
   placa_pantalla_dormir(true);
+  /* la luz y el amplificador quedan abajo mientras duerme (sueltos, el amplificador hace «clic» y la luz puede prenderse) */
+  ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
+  gpio_set_level(PIN_LCD_LUZ, 0); gpio_hold_en(PIN_LCD_LUZ);
+  gpio_set_direction(PIN_PARLANTE, GPIO_MODE_OUTPUT); gpio_set_level(PIN_PARLANTE, 0); gpio_hold_en(PIN_PARLANTE);
+  gpio_deep_sleep_hold_en();
   if (dev_tactil) escribir(dev_tactil, 0xFE, 0x00);     /* dejarlo dormir solo: un toque lo despierta y avisa por TP_INT */
   rtc_gpio_pullup_en(PIN_BOOT); rtc_gpio_pulldown_dis(PIN_BOOT);
   rtc_gpio_pullup_en(PIN_TP_INT); rtc_gpio_pulldown_dis(PIN_TP_INT);
@@ -360,6 +370,12 @@ void placa_dormir_profundo(uint32_t segundos) {
 }
 
 /* ---------------- arranque ---------------- */
+bool placa_audio_iniciar(void) {
+  static int hecho = 0;                          /* 0: no se intentó; 1: anduvo; -1: no anduvo */
+  if (!hecho) { gpio_hold_dis(PIN_PARLANTE); hecho = bus && iniciar_audio() ? 1 : -1; }
+  return hecho == 1;
+}
+
 int placa_iniciar(void) {
   int ok = 0;
   gpio_config_t g = {0};
@@ -374,7 +390,9 @@ int placa_iniciar(void) {
     if (iniciar_pmu()) ok |= PLACA_OK_BATERIA;
     if (iniciar_tactil()) ok |= PLACA_OK_TACTIL;
     if (iniciar_imu()) ok |= PLACA_OK_MOVIM;
-    if (iniciar_audio()) ok |= PLACA_OK_AUDIO;
+    /* despierto solo (el reloj, a ver si hay avisos): el audio no se arranca, porque prender el amplificador hace «clic»; si hay
+       algo que mostrar, el programa lo arranca con placa_audio_iniciar */
+    if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER && placa_audio_iniciar()) ok |= PLACA_OK_AUDIO;
   }
   ESP_LOGI(TAG, "pantalla %d · táctil %d · batería %d · movimiento %d · audio %d", !!(ok & PLACA_OK_PANTALLA), !!(ok & PLACA_OK_TACTIL),
            !!(ok & PLACA_OK_BATERIA), !!(ok & PLACA_OK_MOVIM), !!(ok & PLACA_OK_AUDIO));

@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.2"
+#define VERSION_CHARM "3.0.4"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -67,7 +67,8 @@ static const uint32_t VISTAZO_MS = 15000;           // levantarlo o tocar la pan
 static const int MAX_VISTAZOS = 3;                  // seguidos sin usarlo: después levantarlo ya no la prende (hasta que se use)
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
 static const uint32_t DESHACER_MS = 4000;
-static const uint32_t HECHO_MS = 10000;             // lo que hizo la secretaría: cuánto se puede deshacer desde el cartel
+static const uint32_t HECHO_MS = 10000;
+static const int TOQUE_EXTRA = 8;                   // los botones responden un poco más afuera de lo que se ve             // lo que hizo la secretaría: cuánto se puede deshacer desde el cartel
 static const time_t NO_MOLESTAR_S = 3600;           // No molestar dura una hora
 static const int GESTO_PX = 40;                     // deslizar en vertical: lo mínimo para que cuente (abrir Ajustes u Hoy)
 static const int BORDE_ARRIBA = 28;                 // tirar desde acá baja los Ajustes (en las pantallas que se desplazan)
@@ -1355,6 +1356,10 @@ static Conexion armarConexion() {
   else if (e.wifiNoLlega && e.wifi.hay) { c.mensaje = explicar(e.wifi); c.colorMensaje = tema::AVISO; }   // «Camino» ya dice que el wifi no llega
   else if (!e.huboExito && !e.ultima.hay) c.mensaje = "Todavía no probé.";
   else c.mensaje = "Anda bien.";
+  // si se reinició solo hace poco (se colgó o le faltó batería), que se vea: al despertar suena igual (un «clic») y se prende
+  const time_t cuando = (time_t)prefs.getLong64("reinicioT", 0);
+  if (cuando > 1600000000 && time(nullptr) >= cuando && time(nullptr) - cuando < 3 * 86400)
+    c.mensaje += " Se reinició solo " + haceTexto((uint32_t)(time(nullptr) - cuando)) + " (" + prefs.getString("reinicio", "").c_str() + ").";
   if (frenoVisto != FRENO_NADA) c.durmio = std::string("No: ") + textoFreno(frenoVisto);
   else if (durmioAntes >= 60) c.durmio = duracionTexto(durmioAntes);
   c.probando = probando;
@@ -1742,7 +1747,7 @@ static DatosInicio inicioPorCelu() {
   if (!esperarPuente(ESPERA_PUENTE_MS)) { rtcPuente--; Serial.printf("[dormir] el celu no apareció (lo busco %d veces más)\n", rtcPuente); return d; }
   Serial.printf("[dormir] el celu se conectó en %u ms\n", (unsigned)(millis() - t0));
   rtcPuente = INTENTOS_PUENTE;
-  d = preguntarInicioPor(rtcUltimo, false, true, 15000);
+  d = preguntarInicioPor(rtcUltimo < 0 ? 0 : rtcUltimo, false, true, 15000);
   if (d.status >= 1) rtcPorCelu = true;
   return d;
 }
@@ -1752,18 +1757,19 @@ static DatosInicio inicioPorCelu() {
 static void despertarCallado() {
   if (faltaTemporizador() >= 0 && faltaTemporizador() <= 2) return;   // despertó para el temporizador: arranca con la pantalla prendida y suena
   placa_brillo(0); placa_pantalla_dormir(true);
-  if (!configurado() || rtcUltimo < 0) return;       // sin nada con qué comparar: arranca normal
+  if (!configurado()) return;                        // sin vincular: arranca normal
+  const bool primera = rtcUltimo < 0;                // nunca llegó a la oficina desde que se prendió: solo anota hasta dónde hay
   const uint32_t t0 = millis();
   DatosInicio d;
   const bool celuPrimero = rtcPorCelu && rtcPuente > 0;
   if (celuPrimero) d = inicioPorCelu();
-  if (d.status < 1 && conectarWifi(8000)) { d = preguntarInicioPor(rtcUltimo, true, false, 8000); if (d.status >= 1) rtcPorCelu = false; }
+  if (d.status < 1 && conectarWifi(8000)) { d = preguntarInicioPor(rtcUltimo < 0 ? 0 : rtcUltimo, true, false, 8000); if (d.status >= 1) rtcPorCelu = false; }
   if (!celuPrimero && d.status < 1) d = inicioPorCelu();
   Serial.printf("[dormir] me fijé %s: %d, %u avisos (%u ms)\n", d.status < 1 ? "y no llegué" : rtcPorCelu ? "por el celu" : "por wifi",
                 d.status, (unsigned)d.avisos.size(), (unsigned)(millis() - t0));
   if (d.status == 200 && d.ahora > 0) { struct timeval tv = {(time_t)d.ahora, 0}; settimeofday(&tv, nullptr); }
-  if (d.status != 200 || d.avisos.empty() || noMolestar()) {
-    if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar los avisos no suenan: quedan vistos (están en Hoy)
+  if (d.status != 200 || primera || d.avisos.empty() || noMolestar()) {
+    if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar (o la primera vez) los avisos no suenan: quedan vistos (están en Hoy)
     Serial.flush(); dormirYa();
   }
   // hay avisos: arranca y los muestra en el primer sondeo (rtcUltimo sigue en el de antes), con la pantalla apagada (en negro)
@@ -1776,6 +1782,12 @@ void setup() {
   esp_ota_mark_app_valid_cancel_rollback();          // arrancó bien: esta versión queda
   prefs.begin("charm", false);
   mutex = xSemaphoreCreateMutex();
+  {  // ¿se reinició solo? (no es lo mismo que despertarse: se colgó o se quedó sin batería) — queda anotado para la pantalla Conexión
+    const esp_reset_reason_t r = esp_reset_reason();
+    const char* por = r == ESP_RST_PANIC ? "se colgó" : r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT ? "se trabó"
+                    : r == ESP_RST_BROWNOUT ? "le faltó batería" : nullptr;
+    if (por) { Serial.printf("[arranque] me reinicié solo: %s\n", por); prefs.putString("reinicio", por); prefs.putLong64("reinicioT", (int64_t)time(nullptr)); }
+  }
   hay = placa_iniciar();
   if (hay & PLACA_OK_PANTALLA) lienzo = new Lienzo(placa_lienzo(), ANCHO, ALTO);
   if (hay & PLACA_OK_BATERIA) { bateria = placa_bateria(); cargando = placa_cargando(); }
@@ -1788,7 +1800,10 @@ void setup() {
   rtcDormidoDesde = 0;
   durmioAntes = rtcDurmioS;
   oficinaIniciar();
-  if (desperto == PLACA_DESPERTO_RELOJ) despertarCallado();
+  if (desperto == PLACA_DESPERTO_RELOJ) {
+    despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
+    if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
+  }
   // lo despertó la pantalla: puede ser sin querer (en la mochila), así que es un vistazo y, si no se usa, se vuelve a dormir enseguida
   if (desperto == PLACA_DESPERTO_TOQUE) { suelto = true; vistazos = 1; apagadaDesde = millis() - DORMIR_MS - 1; tragar = true; }
   if (desperto == PLACA_DESPERTO_BOTON) usado();
@@ -1917,11 +1932,11 @@ static void tocarHoy(const Gesto& g) {
 static void tocarCharla(const Gesto& g) {
   vistaCharla.desplazado = (int)desplaz.y;
   if (vistaCharla.sino) {
-    if (CHARLA_NO.cerca(g.x, g.y, 4)) { preguntarTexto("No"); return; }
-    if (CHARLA_SI.cerca(g.x, g.y, 4)) { preguntarTexto("Sí"); return; }
+    if (CHARLA_NO.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("No"); return; }
+    if (CHARLA_SI.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("Sí"); return; }
   } else {
-    if (CHARLA_NUEVA.cerca(g.x, g.y, 6)) { if (!charla.empty()) nuevaCharla(); return; }
-    if (CHARLA_LLAMAR.cerca(g.x, g.y, 6)) { callarSiHabla(); empezarLlamada(); return; }
+    if (CHARLA_NUEVA.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
+    if (CHARLA_LLAMAR.cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
   }
   if (g.y >= CHARLA_BARRA) return;
   for (int i = 0; i < (int)vistaCharla.opciones.size() && i < MAX_OPCIONES; i++)
@@ -1936,8 +1951,8 @@ static void tocarCharla(const Gesto& g) {
 static void tocarAjustes(const Gesto& g) {
   if (g.y >= AJUSTES_ALTO) { volver(); return; }    // debajo del panel: cerrarlo
   if (AJ_CONEXION.dentro(g.x, g.y)) { abrirConexion(VI_AJUSTES); return; }
-  if (AJ_BRILLO.cerca(g.x, g.y, 4)) { ajustes.brillo = escalonEn(AJ_BRILLO, g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
-  if (AJ_VOLUMEN.cerca(g.x, g.y, 4)) { ajustes.volumen = escalonEn(AJ_VOLUMEN, g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
+  if (AJ_BRILLO.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.brillo = escalonEn(AJ_BRILLO, g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
+  if (AJ_VOLUMEN.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.volumen = escalonEn(AJ_VOLUMEN, g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
   if (AJ_NO_MOLESTAR.dentro(g.x, g.y)) {
     const time_t t = time(nullptr);
     if (noMolestar()) rtcNoMolestarHasta = 0;
@@ -1962,7 +1977,7 @@ static void tocarMasAjustes(const Gesto& g) {
 
 static void tocarBotones(const Gesto& g) {
   for (int f = 0; f < 2; f++) for (int i = 0; i < 2; i++) {
-    if (!rectSegmento(f, i).cerca(g.x, g.y, 3)) continue;
+    if (!rectSegmento(f, i).cerca(g.x, g.y, 4)) continue;
     if (f == 0) ajustes.botones = (ajustes.botones & 1) | (i == 0 ? 2 : 0);
     else ajustes.botones = (ajustes.botones & 2) | (i == 1 ? 1 : 0);
     aplicarAjustes(); guardarAjustes(); redibujar = true; return;
@@ -1981,7 +1996,7 @@ static void tocarEsteCharm(const Gesto& g) {
 static void tocarTarjeta(const Gesto& g) {
   if (enTemporizador) {
     for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) {
-      if (!rectBotonTarjeta(encima, i).cerca(g.x, g.y, 4)) continue;
+      if (!rectBotonTarjeta(encima, i).cerca(g.x, g.y, TOQUE_EXTRA)) continue;
       const bool cancelar = encima.botones.size() == 2 && i == 0;
       if (cancelar) { rtcTempFin = 0; rtcTempTexto[0] = 0; }
       volver();
@@ -1991,12 +2006,12 @@ static void tocarTarjeta(const Gesto& g) {
     return;
   }
   if (enRecordar) {
-    for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) if (rectBotonTarjeta(encima, i).cerca(g.x, g.y, 4)) { decidirRecordar(i == 1); return; }
+    for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) if (rectBotonTarjeta(encima, i).cerca(g.x, g.y, TOQUE_EXTRA)) { decidirRecordar(i == 1); return; }
     if (encima.botones.empty()) volver();
     return;
   }
   for (size_t i = 0; i < encima.botones.size() && i < 2; i++) {
-    if (!rectBotonTarjeta(encima, (int)i).cerca(g.x, g.y, 4)) continue;
+    if (!rectBotonTarjeta(encima, (int)i).cerca(g.x, g.y, TOQUE_EXTRA)) continue;
     const auto v = paraVos();
     vista = antesDeTarjeta; if (vista == VI_HOY) armarVistaHoy();
     redibujar = true;
@@ -2105,7 +2120,7 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
     case VI_CHARLAS:
       if (atras) { volver(); break; }
       if (g.tipo != G_TOQUE) break;
-      if (rectNuevaCharlaLista().cerca(g.x, g.y, 4)) { nuevaCharla(); break; }
+      if (rectNuevaCharlaLista().cerca(g.x, g.y, TOQUE_EXTRA)) { nuevaCharla(); break; }
       for (int i = 0; i < (int)listaCharlas.items.size() && listaCharlas.estado.empty(); i++)
         if (rectItemCharla(i).dentro(g.x, g.y)) { elegirCharla(i); break; }
       break;
@@ -2159,12 +2174,12 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
 
     case VI_ARCHIVO:
       if (atras) { volver(); break; }
-      if (g.tipo == G_TOQUE && ARCHIVO_MANDAR.cerca(g.x, g.y, 4)) mandarArchivo();
+      if (g.tipo == G_TOQUE && ARCHIVO_MANDAR.cerca(g.x, g.y, TOQUE_EXTRA)) mandarArchivo();
       break;
 
     case VI_LLAMADA:
       if (pwr) { cortarLlamada(); break; }
-      if (g.tipo == G_TOQUE && !hechosLlamada.empty() && rectDeshacerLlamada(llamada).cerca(g.x, g.y, 4)) {
+      if (g.tipo == G_TOQUE && !hechosLlamada.empty() && rectDeshacerLlamada(llamada).cerca(g.x, g.y, TOQUE_EXTRA)) {
         deshacerAccion(hechosLlamada.back()); llamada.hechos.back().deshecho = true; redibujar = true; break;
       }
       if (bootBajo) {                                // la mano: que se calle (o, por turnos, ya terminé de hablar)

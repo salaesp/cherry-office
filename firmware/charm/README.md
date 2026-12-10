@@ -52,8 +52,9 @@ elige de qué lado están y cuál va arriba.
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
   conecte. Levantarlo o tocar la pantalla apagada la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
-  en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. La pantalla **Conexión** dice
-  cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir.
+  en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Al despertarse solo no prende el parlante (prenderlo hace «clic»)
+  ni la luz, salvo que haya un aviso. La pantalla **Conexión** dice cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir, y si
+  en los últimos días **se reinició solo** (se colgó, se trabó o le faltó batería).
 - **PWR corto:** vuelve (cierra lo de encima, va a Inicio o, en Inicio, apaga la pantalla). **PWR largo** apaga la placa.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
 - Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
