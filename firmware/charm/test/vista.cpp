@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
   Llamada ll; ll.nombre = "Ana"; ll.cara = cara; ll.estado = L_HABLA; ll.ms = 133000; ll.subtitulo = "…se pisa con el dentista. La paso a las 16.";
   ll.hechos = {{"Reunión con Juli: 16:00"}}; ll.haciendo = "Mirando la agenda de Juli";
   pantallaLlamada(l, ll); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("Llamada");
-  Llamada le = ll; le.estado = L_ESCUCHA; le.ms = 141000; le.subtitulo = "Dale, y avisale a Juli…";
+  Llamada le = ll; le.estado = L_ESCUCHA; le.ms = 141000; le.subtitulo = "Dale, y avisale a Juli…"; { const int nv[9] = {4, 10, 35, 60, 48, 70, 30, 55, 20}; for (int i = 0; i < 9; i++) le.niveles[i] = nv[i]; }
   pantallaLlamada(l, le); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("LlamadaEscucha");
   Tarjeta av; av.rotulo = "Te necesita · Beto"; av.icono = I_CAMPANA; av.colorRotulo = tema::AVISO; av.marco = tema::AVISO;
   av.titulo = "Beto quiere usar Bash"; av.detalle = "npm test en la carpeta del proyecto"; av.botones = {{"No"}, {"Permitir", true}};

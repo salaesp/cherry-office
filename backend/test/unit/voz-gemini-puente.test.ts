@@ -120,12 +120,17 @@ describe('puente de voz con Gemini (charm)', () => {
     const cc = g.conexiones[0]!.recibidos.find((m) => m.clientContent).clientContent
     expect(cc.turnComplete).toBe(false)
     expect(cc.turns[0].parts[0].text).toMatch(/^\[Aviso de la oficina\] Todavía trabajando/)
+    // al charm le llega en qué anda la oficina (para la pantalla de la llamada)
+    expect(ch.textos).toContainEqual({ tipo: 'haciendo', texto: 'Se lo paso a la oficina' })
+    of.mandar({ delegacion: 'fc1', tipo: 'saber', texto: 'Todavía trabajando en el pedido. Ahora: Leyendo la agenda; Mirando los mails.' })
+    await esperar(() => ch.textos.some((t) => t.tipo === 'haciendo' && t.texto === 'Mirando los mails'))
     // el resultado, como respuesta de la herramienta
     of.mandar({ delegacion: 'fc1', tipo: 'decir', texto: 'Terminé. Resultado: Tenés dentista a las 5.', fin: true })
     await esperar(() => g.conexiones[0]!.recibidos.some((m) => m.toolResponse))
     expect(g.conexiones[0]!.recibidos.find((m) => m.toolResponse).toolResponse.functionResponses[0]).toEqual({
       id: 'fc1', name: 'trabajar_en_la_oficina', response: { lo_que_hiciste: 'Tenés dentista a las 5.', scheduling: 'WHEN_IDLE' },
     })
+    expect(ch.textos.filter((t) => t.tipo === 'haciendo').pop()).toEqual({ tipo: 'haciendo', texto: '' })
 
     // goAway: se abre otra conexión con el último handle y sigue
     g.mandar(0, { sessionResumptionUpdate: { newHandle: 'h-42', resumable: true } })

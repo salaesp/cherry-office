@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.3"
+#define VERSION_CHARM "3.0.4"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -897,8 +897,19 @@ static std::vector<int> hechosLlamada;              // el id en la oficina de ca
 static bool llamadaVivo = false, vivoAtendio = false; static int vivoVisto = -1;   // en vivo (Gemini) o por turnos
 
 static void irACharla();
+/* Las barras de «Te escucho»: lo que oye el micrófono, de a un cuadro cada 60 ms. */
+static void nivelLlamada(int n) {
+  static uint32_t ultimo = 0;
+  if (millis() - ultimo < 60) return;
+  ultimo = millis();
+  for (int i = 0; i < 8; i++) llamada.niveles[i] = llamada.niveles[i + 1];
+  llamada.niveles[8] = std::min(100, std::max(0, n));
+  redibujar = true;
+}
+
 static void escucharEnLlamada() {
   llamada.estado = L_ESCUCHA; llamada.boca = 0;
+  for (int& n : llamada.niveles) n = 0;
   if (!empezarGrabacion("", true)) { irACharla(); return; }
   redibujar = true;
 }
@@ -925,6 +936,7 @@ static void pasoLlamadaVivo() {
   InfoVivo v = vivoInfo();
   int b = v.estado == VV_HABLA ? bocaSegun(v.nivel) : 0;
   if (b != llamada.boca) { llamada.boca = b; redibujar = true; }
+  if (llamada.estado == L_ESCUCHA) nivelLlamada(v.nivel);
   if (v.version == vivoVisto) return;
   vivoVisto = v.version;
   if (v.estado == VV_TERMINADA) {
@@ -942,6 +954,7 @@ static void pasoLlamadaVivo() {
   if (v.estado != VV_CONECTANDO) vivoAtendio = true;
   llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
   llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
+  llamada.haciendo = v.haciendo;
   redibujar = true;
 }
 
@@ -963,6 +976,7 @@ static void pasoLlamada() {
     if (millis() / 1000 != segV) { segV = millis() / 1000; redibujar = true; }
     return;
   }
+  if (llamada.estado == L_ESCUCHA && grabActiva) nivelLlamada(grabNivel);
   if (llamada.estado == L_ESCUCHA && !grabActiva) {
     if (grabError) { soltarBuffer(grabBuffer); cortarLlamada(); return; }
     if (!finDeHabla.hablo()) {                       // no dijo nada: tres veces seguidas (~25 s) y se corta
