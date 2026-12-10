@@ -392,6 +392,9 @@
         if (!porAp[x.turno]) { porAp[x.turno] = { ap: [], turno: x.turno }; items.push(porAp[x.turno]); }
         porAp[x.turno].ap.push(x);
       });
+      /* las skills que propuso y lo que les pidió a sus colegas: una tarjeta cada una, debajo de la respuesta de su turno */
+      (r.skills || []).forEach(function (x) { items.push({ sk: x, turno: x.turno }); });
+      (r.pedidos || []).forEach(function (x) { items.push({ pd: x, turno: x.turno }); });
       if (pend.length) {
         var v = propuestaViva(pend);
         items.push({ c: pend, turno: v.turno, viva: v });
@@ -418,7 +421,7 @@
     }
     var op = opTarjeta(id);
     if (x.viva) { op.viva = x.viva; op.verDetalle = function () { abrirDetalle(id); }; }
-    var el = x.ap ? App.Tarjetas.aprendizajes(x.ap, op) : x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
+    var el = x.sk ? App.Tarjetas.skill(x.sk, op) : x.pd ? App.Tarjetas.pedido(x.pd, op) : x.ap ? App.Tarjetas.aprendizajes(x.ap, op) : x.c ? App.Tarjetas.cambios(x.c, op) : x.a ? App.Tarjetas.accion(x.a, op) : App.Tarjetas.de(x.t, op);
     if (el) el.setAttribute('data-clave', claveDe(x));
     return el;
   }
@@ -590,6 +593,13 @@
     var todas = [].concat(sueltas[id] || []);
     (chats[id] || []).forEach(function (m) { if (m.tarjetas) todas = todas.concat(m.tarjetas); });
     return todas.some(function (x) { return x.t && (x.t.estado === 'esperando' || x.t.estado === 'corriendo' || x.t.estado === 'en_curso'); });
+  }
+
+  /* un pedido a un colega que sigue en curso (o una espera que todavía no terminó): se vuelve a mirar más despacio */
+  function pedidosVivos(id) {
+    return todasLasTarjetas(id).some(function (x) {
+      return x.pd && (x.pd.estado === 'corriendo' || (x.pd.espera && ['esperando', 'lista', 'relanzada'].indexOf(x.pd.espera.estado) >= 0 && !x.pd.espera.vencida));
+    });
   }
 
   function cargarConsultas(id) {
@@ -1086,7 +1096,7 @@
          vivas pero la charla se va a leer pronto para la memoria, cada 20 s: así «Para recordar» aparece sin volver a entrar */
       var armarSondeo = function () {
         clearTimeout(sondeoTj);
-        var cada = hayVivas(a.id) ? 3000 : porLeerMemoria[a.id] ? 20000 : 0;
+        var cada = hayVivas(a.id) ? 3000 : pedidosVivos(a.id) ? 10000 : porLeerMemoria[a.id] ? 20000 : 0;
         if (!cada) return;
         sondeoTj = setTimeout(function () {
           if (!lista.isConnected || actual !== a.id) return;

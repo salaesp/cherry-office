@@ -141,9 +141,10 @@ export class PedidosStore {
   }
 
   /** De el más nuevo al más viejo. */
-  lista(oficina: string, f: { estados?: string[]; de?: string; a?: string; cadena?: number; desde?: number; limite?: number } = {}): Pedido[] {
+  lista(oficina: string, f: { estados?: string[]; de?: string; a?: string; cadena?: number; desde?: number; sid?: string; limite?: number } = {}): Pedido[] {
     let sql = `SELECT ${colsPedido} FROM pedidos WHERE oficina=?`
     const p: SQLValor[] = [oficina]
+    if (f.sid !== undefined) { sql += ' AND sid=?'; p.push(f.sid) }
     if (f.estados && f.estados.length > 0) { sql += ` AND estado IN (${f.estados.map(() => '?').join(',')})`; p.push(...f.estados) }
     if (f.de !== undefined) { sql += ' AND de=?'; p.push(f.de) }
     if (f.a !== undefined) { sql += ' AND a=?'; p.push(f.a) }
@@ -981,6 +982,36 @@ export class ServicioDependencias {
   private nombreSync(oficina: string, id: string): string {
     const act = this.s.oficinas.activa()
     return act && act.carpeta === oficina ? (act.oficina.agentes.find((a) => a.id === id)?.nombre ?? id) : id
+  }
+
+  /** Los pedidos que salieron de una charla (`pedir`, o `quedo_esperando` que pidió por el agente), para sus tarjetas: del más
+   *  viejo al más nuevo, cada uno con la espera de esa charla atada a él, si la hay. También los pedidos hechos en otra charla
+   *  a los que se ató una espera de esta. */
+  deCharla(oficina: string, sid: string): (Obj & { creado: number })[] {
+    if (sid === '') return []
+    try {
+      const esperas = this.esperas.lista(oficina, { sid }).filter((x) => x.pedido !== undefined)
+      const pedidos = this.pedidos.lista(oficina, { sid, limite: 100 })
+      for (const x of esperas) {
+        if (pedidos.some((p) => p.id === x.pedido)) continue
+        const p = this.pedidos.uno(oficina, x.pedido!)
+        if (p) pedidos.push(p)
+      }
+      const ahora = Date.now() / 1000
+      return pedidos.sort((a, b) => a.id - b.id).map((p) => {
+        // la espera más nueva de esta charla atada al pedido (una por ronda)
+        const x = esperas.filter((e) => e.pedido === p.id).sort((a, b) => b.id - a.id)[0]
+        const v = x ? vencimiento(x, ahora) : undefined
+        return {
+          id: p.id, de: p.de, a: p.a, que: p.que, contexto: p.contexto, estado: p.estado, entrega: p.entrega ?? null,
+          error: p.error ?? null, creado: p.creado,
+          espera: x ? { id: x.id, estado: x.estado, entregaParcial: x.entregaParcial ?? null, entregaNueva: x.entregaNueva ?? null,
+            plazoDias: x.plazoDias, vencida: v!.vencida, motivo: x.motivo ?? null } : null,
+        }
+      })
+    } catch {
+      return []
+    }
   }
 
   /** `esperaJSON` con los nombres de la oficina de la espera (si es la activa; si no, los ids). */

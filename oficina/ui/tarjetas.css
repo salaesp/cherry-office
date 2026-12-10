@@ -11,6 +11,8 @@
 .tj.tarea { --tj-tinta: var(--info); }
 .tj.ap { --tj-tinta: var(--ok); }
 .tj.proy { --tj-tinta: var(--info); }
+.tj.skill { --tj-tinta: var(--tj-crea); }
+.tj.pedido { --tj-tinta: var(--aviso); --tj-tinta-suave: var(--aviso-suave); }
 /* el comando que pide correr, tal cual (un pedido de permiso) */
 .tj .permiso-det { display: block; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); border-radius: var(--r-chico);
   padding: 6px 8px; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; color: var(--texto); }

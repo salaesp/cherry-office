@@ -1,8 +1,9 @@
 /* Ajustes › Secretos (bocetos/secretos/flujo-token.html): valores que se pegan una sola vez (un token, un email y una
    clave, lo que pida cada app) y que los agentes usan sin verlos, en llamadas a una API o como variables de un comando.
    Cada secreto tiene los campos que quieras. La lista muestra sus campos, para qué hosts es, si sirve en comandos, quién
-   lo usa, el último uso y el vencimiento; nunca un valor (la API no lo devuelve). Qué agente puede usar cada uno se elige en su ficha › Permisos («Usar <nombre>»), con
-   App.Secretos.seccionAgente. API: GET/POST /api/secretos, PUT/DELETE /api/secretos/:nombre, POST /api/secretos/probar,
+   lo usa, el último uso y el vencimiento; nunca un valor (la API no lo devuelve). Qué agente puede usar cada uno se elige
+   desde los dos lados: en su ficha › Permisos («Usar <nombre>», App.Secretos.seccionAgente) y en el detalle del secreto
+   («Quién lo puede usar», un interruptor por agente). Los dos tocan el mismo permiso «secreto:<nombre>» con permisoAgente. API: GET/POST /api/secretos, PUT/DELETE /api/secretos/:nombre, POST /api/secretos/probar,
    POST /api/secretos/:nombre/probar, GET /api/secretos/:nombre/usos, DELETE /api/secretos/:nombre/siempre. */
 window.App = window.App || {};
 App.Secretos = (function () {
@@ -88,6 +89,24 @@ App.Secretos = (function () {
     return p.join(' y ');
   }
 
+  /* prende o apaga el permiso «secreto:<nombre>» de un agente; se guarda al tocarlo, con «Deshacer».
+     `sw`: el interruptor (vuelve atrás si falla). `despues()`: tras guardar o deshacer (para repintar lo que dependa). */
+  function permisoAgente(idAgente, nombreSecreto, si, sw, despues) {
+    var permiso = 'secreto:' + nombreSecreto;
+    var ag = App.agente(idAgente), nombreAg = ag ? ag.nombre : idAgente, antes = ((ag && ag.permisos) || []).slice();
+    function poner(lista) {
+      return api().patch('/api/agentes/' + encodeURIComponent(idAgente), { permisos: lista }).then(function (r) { App.actualizar(r.oficina); if (despues) despues(); });
+    }
+    poner(antes.filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : [])).then(function () {
+      App.guardado(si ? nombreAg + ' puede usar ' + nombreSecreto + '.' : nombreAg + ' ya no usa ' + nombreSecreto + '.',
+        function () { poner(antes).then(function () { sw.poner(antes.indexOf(permiso) >= 0); }).catch(App.fallo); });
+    }).catch(function (e) { App.fallo(e); sw.poner(!si); });
+  }
+  function tienePermiso(idAgente, nombreSecreto) {
+    var ag = App.agente(idAgente);
+    return !!ag && (ag.permisos || []).indexOf('secreto:' + nombreSecreto) >= 0;
+  }
+
   function fechaCorta(iso) {
     var p = String(iso || '').split('-');
     if (p.length !== 3) return iso || '';
@@ -120,7 +139,7 @@ App.Secretos = (function () {
       }
       if (!datos.secretos.length) {
         agregar.classList.remove('chico'); agregar.classList.add('primario');
-        App.add(cont, App.vacio('llave', 'Todavía no hay secretos', 'Agregá uno (por ejemplo, el token o el email y la clave de Cloudflare) y después elegí en la ficha de cada agente quién lo puede usar.', [agregar]));
+        App.add(cont, App.vacio('llave', 'Todavía no hay secretos', 'Agregá uno (por ejemplo, el token o el email y la clave de Cloudflare) y después elegí qué agentes lo pueden usar.', [agregar]));
         return;
       }
       App.add(cont, A.lista('Guardados', datos.secretos.map(filaSecreto), AYUDA, { cuenta: String(datos.secretos.length), accion: agregar }));
@@ -189,7 +208,6 @@ App.Secretos = (function () {
       var datosFila = [
         ['Campos', h('span.aj-valor', s.campos.join(', '))],
         ['Se usa en', h('span.aj-valor', textoUso(s) || 'nada')],
-        ['Lo usan', h('span.aj-valor', s.agentes && s.agentes.length ? s.agentes.map(function (a) { return a.nombre; }).join(', ') : 'nadie todavía')],
         ['Guardado', h('span.aj-valor', App.hace(s.actualizado))]];
       if (s.vence) datosFila.push(['Vence', h('span.aj-valor', fechaCorta(s.vence))]);
       if (s.encabezados && s.encabezados.length) datosFila.splice(2, 0, ['Encabezados', h('div.aj-valor', s.encabezados.map(function (e) { return h('div', h('code', e.cabecera + ': ' + e.valor)); }))]);
@@ -201,6 +219,14 @@ App.Secretos = (function () {
             }).catch(App.fallo);
           }) });
       });
+      /* quién lo puede usar: un interruptor por agente de la oficina (lo mismo que «Usar <nombre>» en su ficha › Permisos) */
+      var agentes = ((App.E && App.E.oficina && App.E.oficina.agentes) || []);
+      var quienes = agentes.length ? App.caja(agentes.map(function (a) {
+        var sw = App.interruptor(tienePermiso(a.id, s.nombre), function (si) {
+          permisoAgente(a.id, s.nombre, si, sw, function () { recargar(); });
+        }, 'Usar ' + s.nombre + ': ' + a.nombre);
+        return App.fila({ marca: a, titulo: a.nombre, sub: a.rol || null, principal: sw });
+      })) : h('div.ayuda', 'Todavía no hay agentes en la oficina.');
       var usos = h('div.aj-grupo', App.cargando('Trayendo los usos…'));
       api().get('/api/secretos/' + encodeURIComponent(s.nombre) + '/usos').then(function (r) {
         App.vaciar(usos);
@@ -212,6 +238,7 @@ App.Secretos = (function () {
       }).catch(function (e) { App.vaciar(usos).appendChild(App.avisoCaja('error', e.message)); });
       App.add(hp.cuerpo, A.bloques([
         App.grupoForm(datosFila),
+        App.seccion('Quién lo puede usar', [quienes, h('div.ayuda', 'Lo usan sin ver los valores. Lo que cambia algo te pide permiso.')]),
         siempre.length ? A.lista('Permitido siempre', siempre) : null,
         App.seccion('Últimos usos', usos)]));
       var probar = s.prueba ? h('button.btn', { type: 'button', onclick: function (ev) { probarGuardado(s, ev.currentTarget); } }, 'Probar') : null;
@@ -299,8 +326,11 @@ App.Secretos = (function () {
         pedido.then(function (r) {
           campos.vaciar();
           App.guardado(editando ? (cambianValores ? 'Cambiado «' + s.nombre + '». Los permisos siguen igual.' : 'Guardado.')
-            : 'Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí en la ficha de cada agente quién lo puede usar.');
+            : 'Guardado «' + String(c.nombre).trim().toLowerCase() + '». Elegí quién lo puede usar.');
           hp.cerrar(); recargar(r);
+          /* uno nuevo: se abre su detalle, donde se elige quién lo usa */
+          var nuevo = !editando && r && r.secretos && r.secretos.filter(function (x) { return x.nombre === String(c.nombre).trim().toLowerCase(); })[0];
+          if (nuevo) verSecreto(nuevo);
         }).catch(function (e) { e2.textContent = e.message; guardar.disabled = false; });
       } }, 'Guardar');
       App.add(hp.cuerpo, A.bloques([
@@ -327,15 +357,7 @@ App.Secretos = (function () {
     var cont = h('div');   // la caja (App.caja) con una fila por secreto
     var el = App.seccion('Secretos', cont);
     function fila(s) {
-      var permiso = 'secreto:' + s.nombre;
-      var sw = App.interruptor(((App.agente(id) || a).permisos || []).indexOf(permiso) >= 0, function (si) {
-        var ag = App.agente(id) || a, antes = (ag.permisos || []).slice();
-        function poner(lista) { return api().patch('/api/agentes/' + encodeURIComponent(id), { permisos: lista }).then(function (r) { App.actualizar(r.oficina); }); }
-        poner(antes.filter(function (x) { return x !== permiso; }).concat(si ? [permiso] : [])).then(function () {
-          App.guardado(si ? a.nombre + ' puede usar ' + s.nombre + '.' : a.nombre + ' ya no usa ' + s.nombre + '.',
-            function () { poner(antes).then(function () { sw.poner(antes.indexOf(permiso) >= 0); }).catch(App.fallo); });
-        }).catch(function (e) { App.fallo(e); sw.poner(!si); });
-      }, 'Usar ' + s.nombre);
+      var sw = App.interruptor(tienePermiso(id, s.nombre), function (si) { permisoAgente(id, s.nombre, si, sw); }, 'Usar ' + s.nombre);
       var uso = textoUso(s);
       var sub = (uso ? uso.charAt(0).toUpperCase() + uso.slice(1) + ', sin ver los valores.' : 'Sin ver los valores.') + ' Lo que cambia algo te pide permiso.';
       if (s.estado === 'invalido') sub = s.hosts && s.hosts.length ? 'La API lo rechazó: revisalo en Ajustes › Secretos.' : 'Ya no existe.';

@@ -3,7 +3,8 @@
 // - `DELETE /api/agentes/<id>/propuestas-skill/<pid>`: descartar una propuesta (aceptarla = POST con `propuesta`).
 // - `POST /api/chat/skill` {agent, session}: lee una charla y arma un borrador de skill (no guarda nada; la persona lo
 //   revisa en la interfaz y recién ahí lo guarda con POST). Como «Sacar tareas», corre aparte (`correrSinAgente`).
-// - herramienta MCP `proponer_skill`: el agente sugiere una skill suya; queda como propuesta y como aviso «te necesita».
+// - herramienta MCP `proponer_skill`: el agente sugiere una skill suya; queda como propuesta, como aviso «te necesita» y como
+//   tarjeta en la charla donde la propuso (`skillsDeCharla`, en GET /api/charlas/tarjetas), que sigue ahí con cómo terminó.
 import { ClaudeError } from './claude-runner.js'
 import { ChatTareas } from './chat-tareas.js'
 import { mcpDe, sanear } from './consultas.js'
@@ -98,7 +99,9 @@ export class SkillsRouter implements SubRouter {
       if (p[3] === 'propuestas-skill') {
         if (p.length !== 5) return [404, { error: 'no' }]
         if (method !== 'DELETE') return no405
-        if (!Propuestas.quitar(act.carpeta, def.id, p[4]!)) throw new ErrorAPI(404, 'No existe esa propuesta.')
+        const pr = Propuestas.delAgente(act.carpeta, def.id).find((x) => x.id === p[4])
+        const cambio = pr !== undefined && SkillsPropias.leer(act.carpeta, pr.nombre)?.agente === def.id
+        if (!Propuestas.quitar(act.carpeta, def.id, p[4]!, { estado: 'descartada', cambio })) throw new ErrorAPI(404, 'No existe esa propuesta.')
         this.s.log.info(`skills: propuesta descartada agente=${def.id}`)
         return [200, listado(act.carpeta, def.id)]
       }
@@ -111,7 +114,7 @@ export class SkillsRouter implements SubRouter {
         // aceptar una propuesta que mejora una skill que ya tiene: se reescribe
         const nueva = !(propuesta !== undefined && existente?.agente === def.id)
         const sk = SkillsPropias.guardar(act.carpeta, def.id, d, { nueva, ocupados: ocupados(this.s, act.carpeta) })
-        if (propuesta !== undefined) Propuestas.quitar(act.carpeta, def.id, propuesta)
+        if (propuesta !== undefined) Propuestas.quitar(act.carpeta, def.id, propuesta, { estado: 'aceptada', cambio: !nueva })
         this.s.log.info(`skills: ${nueva ? 'creada' : 'actualizada'} agente=${def.id} nombre=${sk.nombre}${propuesta ? ' (propuesta)' : ''}`)
         return [200, { skill: SkillsPropias.json(sk), ...listado(act.carpeta, def.id) }]
       }
@@ -172,6 +175,14 @@ export class SkillsRouter implements SubRouter {
   }
 }
 
+/** Las propuestas de skill de una charla para sus tarjetas (sin el turno: lo pone quien arma las tarjetas). */
+export function skillsDeCharla(carpeta: string, sid: string): (Obj & { creada: number })[] {
+  return Propuestas.deCharla(carpeta, sid).map(({ p, estado }) => {
+    const cambio = 'cambio' in p ? p.cambio : SkillsPropias.leer(carpeta, p.nombre)?.agente === p.agente
+    return { id: p.id, agente: p.agente, nombre: p.nombre, descripcion: p.descripcion, motivo: p.motivo, cambio, estado, creada: p.creada }
+  })
+}
+
 // MARK: - herramienta MCP
 
 export class HerramientasSkills implements MCPHerramientas {
@@ -229,6 +240,7 @@ export class HerramientasSkills implements MCPHerramientas {
 
 export function instalar(s: Servicios) {
   s.router.registrarExtra(new SkillsRouter(s))
+  s.huecos.skillsDeCharla = skillsDeCharla
   mcpDe(s)?.registrarHerramientas((s2, token, identidad) => (identidad.perfil === 'creador' ? undefined : new HerramientasSkills(s2, token, identidad)))
   // propuestas sin revisar: «te necesita» hasta que se guarden o se descarten
   s.avisos.fuentes.push((_st, oficina) => {

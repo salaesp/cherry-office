@@ -30,6 +30,22 @@ export type PropuestaSkill = {
   creada: number
 }
 
+/** Lo que queda de una propuesta ya decidida que salió de una charla: su tarjeta sigue en la charla con cómo terminó. */
+export type PropuestaResuelta = {
+  id: string
+  agente: string
+  nombre: string
+  descripcion: string
+  motivo: string
+  sid: string
+  creada: number
+  /** aceptada | descartada */
+  estado: 'aceptada' | 'descartada'
+  /** Mejoraba una skill que ya tenía. */
+  cambio: boolean
+  resuelta: number
+}
+
 const dirSkills = path.join('.claude', 'skills')
 const archivoPropuestas = path.join('.claude', 'skills-propuestas.json')
 const claveAgente = 'oficina-agente'
@@ -41,6 +57,8 @@ export const SkillsPropias = {
   maxMotivo: 1000,
   maxPorAgente: 30,
   maxPropuestas: 20,
+  /** Propuestas resueltas que se recuerdan (para las tarjetas de las charlas); las más viejas se olvidan. */
+  maxResueltas: 200,
   /** Propuestas por corrida de un agente (cupo del token MCP). */
   maxPorCorrida: 2,
   claveCupo: 'proponer_skill',
@@ -176,11 +194,19 @@ export const SkillsPropias = {
   json(s: SkillPropia): Obj { return { nombre: s.nombre, descripcion: s.descripcion, contenido: s.contenido } },
 }
 
+function leerArchivo(carpeta: string): Record<string, unknown> {
+  try {
+    const o: unknown = JSON.parse(fs.readFileSync(path.join(carpeta, archivoPropuestas), 'utf8'))
+    return esObjeto(o) ? o : {}
+  } catch {
+    return {}
+  }
+}
+
 export const Propuestas = {
   lista(carpeta: string): PropuestaSkill[] {
-    let o: unknown
-    try { o = JSON.parse(fs.readFileSync(path.join(carpeta, archivoPropuestas), 'utf8')) } catch { return [] }
-    if (!esObjeto(o) || !Array.isArray(o.propuestas)) return []
+    const o = leerArchivo(carpeta)
+    if (!Array.isArray(o.propuestas)) return []
     const out: PropuestaSkill[] = []
     for (const x of o.propuestas) {
       if (!esObjeto(x)) continue
@@ -193,14 +219,39 @@ export const Propuestas = {
     return out
   },
 
+  /** Las ya decididas que salieron de una charla, de la más vieja a la más nueva. */
+  resueltas(carpeta: string): PropuestaResuelta[] {
+    const o = leerArchivo(carpeta)
+    if (!Array.isArray(o.resueltas)) return []
+    const out: PropuestaResuelta[] = []
+    for (const x of o.resueltas) {
+      if (!esObjeto(x)) continue
+      const s = (k: string) => (typeof x[k] === 'string' ? (x[k] as string) : '')
+      const n = (k: string) => (typeof x[k] === 'number' ? (x[k] as number) : 0)
+      if (s('id') === '' || s('agente') === '' || s('nombre') === '' || s('sid') === '') continue
+      if (x.estado !== 'aceptada' && x.estado !== 'descartada') continue
+      out.push({ id: s('id'), agente: s('agente'), nombre: s('nombre'), descripcion: s('descripcion'), motivo: s('motivo'), sid: s('sid'),
+        creada: n('creada'), estado: x.estado, cambio: x.cambio === true, resuelta: n('resuelta') })
+    }
+    return out
+  },
+
+  /** Las de una charla, pendientes y resueltas, en el orden en que se propusieron. */
+  deCharla(carpeta: string, sid: string): { p: PropuestaSkill | PropuestaResuelta; estado: 'pendiente' | 'aceptada' | 'descartada' }[] {
+    const pend = Propuestas.lista(carpeta).filter((p) => p.sid === sid).map((p) => ({ p, estado: 'pendiente' as const }))
+    const res = Propuestas.resueltas(carpeta).filter((p) => p.sid === sid).map((p) => ({ p, estado: p.estado }))
+    return [...pend, ...res].sort((a, b) => a.p.creada - b.p.creada)
+  },
+
   delAgente(carpeta: string, agente: string): PropuestaSkill[] { return Propuestas.lista(carpeta).filter((p) => p.agente === agente) },
 
-  escribir(carpeta: string, ps: PropuestaSkill[]) {
+  /** Guarda las pendientes; las resueltas quedan como estaban salvo que vengan en `rs`. */
+  escribir(carpeta: string, ps: PropuestaSkill[], rs: PropuestaResuelta[] = Propuestas.resueltas(carpeta)) {
     const archivo = path.join(carpeta, archivoPropuestas)
     try {
-      if (ps.length === 0) { fs.rmSync(archivo, { force: true }); return }
+      if (ps.length === 0 && rs.length === 0) { fs.rmSync(archivo, { force: true }); return }
       fs.mkdirSync(path.dirname(archivo), { recursive: true })
-      fs.writeFileSync(archivo, JSON.stringify({ propuestas: ps }, null, 2) + '\n')
+      fs.writeFileSync(archivo, JSON.stringify({ propuestas: ps, resueltas: rs.slice(-SkillsPropias.maxResueltas) }, null, 2) + '\n')
     } catch {
       throw new ErrorAPI(500, 'No pude guardar las propuestas de skills.')
     }
@@ -215,11 +266,19 @@ export const Propuestas = {
     return n
   },
 
-  quitar(carpeta: string, agente: string, id: string): boolean {
+  /** Saca una propuesta pendiente. Con `como` (se aceptó o se descartó) y si salió de una charla, queda entre las resueltas
+   *  para que su tarjeta siga en la charla. `cambio`: mejoraba una skill que ya tenía. */
+  quitar(carpeta: string, agente: string, id: string, como?: { estado: 'aceptada' | 'descartada'; cambio: boolean }): boolean {
     const ps = Propuestas.lista(carpeta)
-    const resto = ps.filter((p) => !(p.id === id && p.agente === agente))
-    if (resto.length === ps.length) return false
-    Propuestas.escribir(carpeta, resto)
+    const p = ps.find((x) => x.id === id && x.agente === agente)
+    if (!p) return false
+    const resto = ps.filter((x) => x !== p)
+    const rs = Propuestas.resueltas(carpeta)
+    if (como && p.sid) {
+      rs.push({ id: p.id, agente: p.agente, nombre: p.nombre, descripcion: p.descripcion, motivo: p.motivo, sid: p.sid, creada: p.creada,
+        estado: como.estado, cambio: como.cambio, resuelta: Date.now() / 1000 })
+    }
+    Propuestas.escribir(carpeta, resto, rs)
     return true
   },
 

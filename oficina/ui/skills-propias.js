@@ -1,6 +1,7 @@
 /* Skills propias de cada agente (backend/src/skills-propias.ts): instrucciones que el agente lee cuando le piden algo
    parecido, guardadas en la carpeta de la oficina. Acá: la sección de la ficha (Permisos), el editor, las propuestas que
-   hace el agente (proponer_skill, llegan como aviso «te necesita») y «Convertir en skill» desde el menú «⋯» de una charla. */
+   hace el agente (proponer_skill: llegan como aviso «te necesita» y como tarjeta en la charla, tarjetas.js) y «Convertir en
+   skill» desde el menú «⋯» de una charla. */
 App.SkillsPropias = (function () {
   'use strict';
   var h = App.h, api = App.api;
@@ -254,14 +255,28 @@ App.SkillsPropias = (function () {
     return hj;
   }
 
-  /* Desde un aviso: abre la propuesta para revisarla */
-  function revisar(agenteId, pid) {
+  /* Desde un aviso o la tarjeta de la charla: abre la propuesta para revisarla. `alDecidir`: al aceptarla o descartarla */
+  function revisar(agenteId, pid, alDecidir) {
     var a = App.agente(agenteId);
     if (!a) return;
     api.get(url(a.id)).then(function (r) {
       var p = (r.propuestas || []).filter(function (x) { return x.id === pid; })[0];
+      if (!p) { App.aviso('Esa propuesta ya no está.'); if (alDecidir) alDecidir(); return; }
+      editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: function () { refrescarFicha(a.id); if (alDecidir) alDecidir(); } });
+    }).catch(App.fallo);
+  }
+
+  /* «Aceptar» desde la tarjeta de la charla: la guarda tal como la propuso, sin abrir el editor */
+  function aceptar(agenteId, pid) {
+    var a = App.agente(agenteId);
+    if (!a) return Promise.resolve();
+    return api.get(url(a.id)).then(function (r) {
+      var p = (r.propuestas || []).filter(function (x) { return x.id === pid; })[0];
       if (!p) { App.aviso('Esa propuesta ya no está.'); return; }
-      editor(a, p, { propuesta: p, actual: actualDe(r, p), alGuardar: function () { refrescarFicha(a.id); } });
+      return api.post(url(a.id), { nombre: p.nombre, descripcion: p.descripcion, contenido: p.contenido, propuesta: p.id }).then(function () {
+        App.aviso(a.nombre + (p.cambio ? ' ya tiene la skill «' + p.nombre + '» mejorada.' : ' ya tiene la skill «' + p.nombre + '».') + ' La usa desde el próximo mensaje.');
+        refrescarFicha(a.id);
+      });
     }).catch(App.fallo);
   }
 
@@ -290,5 +305,5 @@ App.SkillsPropias = (function () {
     }).then(function () { delete leyendo[sid]; });
   }
 
-  return { seccion: seccion, editor: editor, revisar: revisar, desdeCharla: desdeCharla };
+  return { seccion: seccion, editor: editor, revisar: revisar, aceptar: aceptar, desdeCharla: desdeCharla };
 })();

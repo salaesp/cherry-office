@@ -123,7 +123,8 @@ describe('Skills propias', () => {
       { name: 'proponer_skill', arguments: { nombre: 'otra', descripcion: 'Otra.', contenido: 'y' } },
       { name: 'proponer_skill', arguments: { nombre: 'tercera', descripcion: 'Tercera.', contenido: 'z' } },
     ])
-    expect((await chat(f.b, { agent: 'sofia', message: 'CREADOR_LLAMAR', session: randomUUID() })).status).toBe(200)
+    const session = randomUUID()
+    expect((await chat(f.b, { agent: 'sofia', message: 'CREADOR_LLAMAR', session })).status).toBe(200)
     const salidas = f.sb.salidasCreador.map((s) => dict(s.result))
     expect(salidas.map((s) => s.isError === true)).toEqual([false, true, false, true])
     expect(str(lista(salidas[0]!.content)[0]!.text)).toContain('«agenda-semanal»')
@@ -136,6 +137,13 @@ describe('Skills propias', () => {
     const avisos = lista((await f.get('/api/avisos')).obj.avisos).filter((a) => a.tipo === 'skill')
     expect(avisos.map((a) => str(a.texto))).toEqual(['Sofia propone guardar la skill «agenda-semanal»', 'Sofia propone guardar la skill «otra»'])
     expect(f.existe('.claude/skills/agenda-semanal')).toBe(false)
+    // y quedan como tarjetas en la charla donde las propuso, debajo de su respuesta
+    const tarjetas = async () => lista((await f.get(`/api/charlas/tarjetas?session=${session}`)).obj.skills)
+    const tj = await tarjetas()
+    expect(tj.map((x) => [x.nombre, x.estado, x.agente, x.cambio])).toEqual([['agenda-semanal', 'pendiente', 'sofia', false], ['otra', 'pendiente', 'sofia', false]])
+    expect(tj[0]).toMatchObject({ id: ps[0]!.id, motivo: 'Me la pidieron tres lunes seguidos.' })
+    expect(typeof tj[0]!.turno).toBe('number')
+    expect(lista((await f.get(`/api/charlas/tarjetas?session=${randomUUID()}`)).obj.skills)).toEqual([])
     // aceptar (corregida): se crea y la propuesta sale
     const ok = await f.post('/api/agentes/sofia/skills', { nombre: 'agenda-semanal', descripcion: 'Corregida.', contenido: '1. Mirá el calendario.', propuesta: str(ps[0]!.id) })
     expect(ok.status, JSON.stringify(ok.obj)).toBe(200)
@@ -145,7 +153,9 @@ describe('Skills propias', () => {
     expect((await f.delete(`/api/agentes/sofia/propuestas-skill/${str(ps[1]!.id)}`)).status).toBe(200)
     expect((await f.delete(`/api/agentes/sofia/propuestas-skill/${str(ps[1]!.id)}`)).status).toBe(404)
     expect(lista((await f.get('/api/avisos')).obj.avisos).filter((a) => a.tipo === 'skill')).toEqual([])
-    expect(f.existe('.claude/skills-propuestas.json')).toBe(false)
+    // la tarjeta sigue en la charla con cómo terminó; no queda ninguna pendiente
+    expect((await tarjetas()).map((x) => [x.nombre, x.estado])).toEqual([['agenda-semanal', 'aceptada'], ['otra', 'descartada']])
+    expect(lista((await f.get('/api/agentes/sofia/skills')).obj.propuestas)).toEqual([])
   })
 
   test('proponer_skill sobre una skill que ya tiene: es un cambio y aceptarlo la reescribe; la de otro agente, no', async () => {

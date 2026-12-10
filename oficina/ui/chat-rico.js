@@ -89,7 +89,8 @@
   }
   function iframe(tipo, codigo) {
     var f = h('iframe.artefacto-marco', { title: 'Vista del artefacto' });
-    f.setAttribute('sandbox', 'allow-scripts allow-modals allow-downloads');
+    // popups: los links target="_blank" abren en el navegador, y sin heredar el sandbox (si no, la página de destino no anda)
+    f.setAttribute('sandbox', 'allow-scripts allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox');
     f.setAttribute('referrerpolicy', 'no-referrer');
     f.srcdoc = documento(tipo, codigo);
     return f;

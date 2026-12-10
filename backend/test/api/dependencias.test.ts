@@ -64,6 +64,29 @@ describe('Dependencias (API)', () => {
     return { v1, x: x! }
   }
 
+  test('en la charla: el pedido queda como tarjeta debajo de su respuesta, con la espera y lo que entregó el colega', async () => {
+    const f = await fix()
+    f.sb.modo('arqui', 'puerta')
+    f.sb.llamadasMCP('marce', [
+      { name: 'pedir', arguments: { colega: 'arqui', que: 'Armá el mapeo ENTREGA:archivos/entregables/arqui/mapeo.md y avisame', contexto: 'Para el informe' } },
+      { name: 'quedo_esperando', arguments: { colega: 'arqui', que: 'el mapeo' } },
+    ])
+    const session = U.a
+    expect((await chat(f.b, { agent: 'marce', message: 'MCP_LLAMAR', session })).status).toBe(200)
+    const pedidos = async () => lista((await f.get(`/api/charlas/tarjetas?session=${session}`)).obj.pedidos)
+    const [p] = await pedidos()
+    expect(p).toMatchObject({ de: 'marce', a: 'arqui', contexto: 'Para el informe', estado: 'corriendo', entrega: null })
+    expect(str(p!.que)).toContain('Armá el mapeo')
+    expect(typeof p!.turno).toBe('number')
+    expect(dict(p!.espera)).toMatchObject({ estado: 'esperando', vencida: false, plazoDias: 2 })
+    // otra charla no lo ve
+    expect(lista((await f.get(`/api/charlas/tarjetas?session=${U.b}`)).obj.pedidos)).toEqual([])
+    // arqui entrega: la tarjeta lo muestra
+    f.sb.abrirPuerta()
+    expect(await esperar(async () => str((await pedidos())[0]!.estado) === 'entregado', 20)).toBe(true)
+    expect(typeof (await pedidos())[0]!.entrega).toBe('number')
+  })
+
   test('GET /api/esperas: abiertas por defecto, filtros por estado, agente y entrega; la espera trae el pedido y los nombres', async () => {
     const f = await fix()
     const { v1, x } = await conArquiTrabado(f)
