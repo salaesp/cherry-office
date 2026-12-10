@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Dispositivos, LimiteIntentos, VIDA_CODIGO_MS, VIDA_SESION_MS } from '../../src/dispositivos.js'
-import { esLocal, ServidorDev } from '../../src/servidor-dev.js'
+import { ServidorDev } from '../../src/servidor-dev.js'
 
 const router = { handle: async () => ({ status: 200, json: Buffer.from('{"ok":true}') }) }
 let t = 1_000_000
@@ -224,31 +224,6 @@ describe('app de escritorio (oficina remota, docs/plan-oficina-remota.md)', () =
   })
 })
 
-describe('charm: enlace de vinculación', () => {
-  test('trae la dirección y el código, sin QR; con «localhost» usa la dirección pública (el charm no llega a esta compu por localhost)', async () => {
-    const adm = bearer('clave-del-panel')
-    const c = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'charm', base: 'http://localhost:8765' }))
-    expect(c.url).toBe(`https://of.ts.net/#vincular=${c.codigo}`)
-    expect(c.qr).toBeUndefined()
-    const r = await pedir('POST', '/api/dispositivos/canjear', {}, { codigo: c.codigo, nombre: 'Charm' })
-    expect(json(r)).toMatchObject({ tipo: 'charm', alcance: 'charm' })
-  })
-
-  test('con localhost y sin dirección pública, solo el código', async () => {
-    const srv2 = new ServidorDev({ router, raizUI: '/nada', raizVendor: '/nada', puerto: 8765, dispositivos: disp, claveAdmin: 'k' })
-    const r = await srv2.manejar('POST', '/api/dispositivos/codigo', { ...H, ...bearer('k'), 'content-type': 'application/json' }, Buffer.from('{"tipo":"charm","base":"http://localhost:8765"}'), '1.2.3.4')
-    expect(json(r).url).toBeUndefined()
-    expect(json(r).codigo).toMatch(/^[A-Za-z0-9_-]{8,}$/)
-  })
-
-  test('esLocal', () => {
-    expect(esLocal('http://localhost:8765')).toBe(true)
-    expect(esLocal('http://127.0.0.1:8765')).toBe(true)
-    expect(esLocal('https://of.ts.net')).toBe(false)
-    expect(esLocal('no es url')).toBe(false)
-  })
-})
-
 describe('clave del panel', () => {
   test('administra dispositivos y lee el estado; no sirve para nada más', async () => {
     const adm = bearer('clave-del-panel')
@@ -273,9 +248,9 @@ describe('clave del panel', () => {
     // una dirección que no es de esta oficina se ignora (cae a la pública configurada)
     const raro = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'celular', base: 'https://evil.com' }))
     expect(raro.url).toBe(`https://of.ts.net/?movil=1#vincular=${raro.codigo}`)
-    // el charm no se escanea: un enlace para pegar (la dirección y el código), sin QR
+    // el charm no se escanea: solo el código
     const ch = json(await pedir('POST', '/api/dispositivos/codigo', adm, { tipo: 'charm', base: 'http://localhost:8765' }))
-    expect([ch.url, ch.qr]).toEqual([`https://of.ts.net/#vincular=${ch.codigo}`, undefined])
+    expect([ch.url, ch.qr]).toEqual([undefined, undefined])
   })
 
   test('otra clave no sirve', async () => {

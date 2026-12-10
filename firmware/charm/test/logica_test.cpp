@@ -108,27 +108,6 @@ int main() {
     Desplazamiento corto; corto.poner(100, 200); CHECK(corto.max == 0); corto.arrastrar(-50); CHECK(corto.y == 0);
   }
 
-  // vincular: el enlace de la oficina, o el código solo con la dirección aparte
-  {
-    std::string b, c;
-    CHECK(leerEnlace(" https://mi-maquina.tu-red.ts.net/#vincular=AbC123_-xyz9876 \n", "", b, c) == "" && b == "https://mi-maquina.tu-red.ts.net" && c == "AbC123_-xyz9876");
-    CHECK(leerEnlace("https://of.ts.net/?movil=1#vincular=AbC123_-xyz9876", "", b, c) == "" && b == "https://of.ts.net" && c == "AbC123_-xyz9876");
-    CHECK(leerEnlace("http://192.168.1.5:8765/#vincular=abcdefgh&x=1", "", b, c) == "" && b == "http://192.168.1.5:8765" && c == "abcdefgh");
-    CHECK(leerEnlace("AbC123_-xyz9876", "mi-maquina.ts.net", b, c) == "" && b == "https://mi-maquina.ts.net" && c == "AbC123_-xyz9876");
-    CHECK(leerEnlace("AbC123_-xyz9876", "", b, c) != "");                     // código solo sin dirección
-    CHECK(leerEnlace("https://of.ts.net/", "", b, c) != "");                  // la dirección sin código
-    CHECK(leerEnlace("https://of.ts.net/#vincular=corto", "", b, c) != "");
-    CHECK(leerEnlace("https://of.ts.net/#vincular=con<raros>123", "", b, c) != "");
-    CHECK(leerEnlace("   ", "", b, c) != "");
-    b = "igual"; leerEnlace("mal", "", b, c); CHECK(b == "igual");            // si falla no toca nada
-  }
-  CHECK(qrWifi("Charm-3FA2") == "WIFI:T:nopass;S:Charm-3FA2;;");
-  CHECK(qrWifi("a;b:c") == "WIFI:T:nopass;S:a\\;b\\:c;;");
-  {
-    auto r = redesUnicas({{"Casa", -70}, {"", -40}, {"Vecino", -50}, {"Casa", -45}, {"Otro", -90}}, 2);
-    CHECK(r.size() == 2 && r[0].ssid == "Casa" && r[0].rssi == -45 && r[1].ssid == "Vecino");
-  }
-
   // batería
   CHECK(rayasBateria(-1) == 0 && rayasBateria(5) == 0 && rayasBateria(50) == 2 && rayasBateria(100) == 4);
 

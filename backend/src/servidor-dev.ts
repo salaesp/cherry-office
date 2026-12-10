@@ -278,12 +278,10 @@ export class ServidorDev {
       const pedida = typeof b.base === 'string' ? b.base.replace(/\/+$/, '') : ''
       const base = (this.origenes.has(pedida) ? pedida : this.op.urlPublica ?? '').replace(/\/+$/, '')
       // navegador: el enlace de acceso · celular: lo que escanea la app (la dirección y el código en el fragmento, que no viaja al servidor)
-      // · escritorio y charm: lo que se pega en la app de escritorio o en la página de configuración del charm (de ahí sacan la dirección y
-      //   el código; desktop/src/remoto.ts, firmware/charm/logica.h leerEnlace). El charm no llega a «localhost»: con esa dirección, la pública.
-      const baseCharm = esLocal(base) ? (this.op.urlPublica ?? '').replace(/\/+$/, '') : base
+      // · escritorio: lo que se pega en la app de escritorio (de ahí saca la dirección y el código; desktop/src/remoto.ts)
       const url = !base ? undefined : b.tipo === 'navegador' ? `${base}/entrar/${c.codigo}` : b.tipo === 'celular' ? `${base}/?movil=1#vincular=${c.codigo}`
-        : b.tipo === 'escritorio' ? `${base}/#vincular=${c.codigo}` : b.tipo === 'charm' && baseCharm ? `${baseCharm}/#vincular=${c.codigo}` : undefined
-      const qr = url && b.tipo !== 'charm' ? await qrSvg(url) : undefined   // el del charm se pega, no se escanea
+        : b.tipo === 'escritorio' ? `${base}/#vincular=${c.codigo}` : undefined
+      const qr = url ? await qrSvg(url) : undefined
       return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}) })
     }
     // acceso para un Claude de afuera (memoria-externa.ts): no hay código que canjear, el token sale acá una sola vez,
@@ -374,11 +372,6 @@ function paginaAcceso(status: number, titulo: string, texto: string, boton?: { t
 }
 
 /** A dónde sigue `/entrar/…?siguiente=/ruta`: solo una ruta de esta misma oficina (nunca otra dirección). */
-/** ¿Es una dirección que solo vale en esta compu (localhost)? Un charm o un celular no llegan ahí. */
-export function esLocal(base: string): boolean {
-  try { const h = new URL(base).hostname; return h === 'localhost' || h === '::1' || h === '[::1]' || h.startsWith('127.') } catch { return false }
-}
-
 function destinoLocal(s: string | undefined): string {
   return s && /^\/(?![/\\])[\x21-\x7e]*$/.test(s) && !s.includes('//') ? s : '/'
 }

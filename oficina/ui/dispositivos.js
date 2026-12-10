@@ -93,17 +93,11 @@ App.Dispositivos = (function () {
           h('p', 'Vale 5 minutos y se usa una sola vez.'),
           h('div.aj-url', h('code', pegar), h('button.btn.chico', { type: 'button', onclick: function () { copiar(pegar); } }, App.icono('copiar'), 'Copiar'))));
       }
-      if (codigo.tipo === 'charm') {
-        /* el enlace trae la dirección y el código; sin una dirección a la que el charm llegue (abriste la oficina por localhost y no hay
-           HQ_URL_PUBLICA), solo el código */
-        var pegarCharm = r.url || r.codigo;
-        return h('div.aj-qr', h('div.aj-qr-txt',
-          h('b', r.url ? 'Enlace para el charm' : 'Código para el charm'),
-          h('p', r.url ? 'Copialo y pegalo en la página de configuración del charm, en «Enlace de la oficina».'
-            : 'Pegalo en la página de configuración del charm junto con la dirección de la oficina (la de Tailscale, no «localhost»).'),
-          h('p', 'Vale 5 minutos y se usa una sola vez.'),
-          h('div.aj-url', h('code', pegarCharm), h('button.btn.chico', { type: 'button', onclick: function () { copiar(pegarCharm); } }, App.icono('copiar'), 'Copiar'))));
-      }
+      if (codigo.tipo === 'charm') return h('div.aj-qr', h('div.aj-qr-txt',
+        h('b', 'Código para el charm'),
+        h('p', 'Se lo escribís (o pegás) en la página de configuración del charm, junto con el wifi y la dirección de la oficina.'),
+        h('p', 'Vale 5 minutos y se usa una sola vez.'),
+        h('div.aj-url', h('code', r.codigo), h('button.btn.chico', { type: 'button', onclick: function () { copiar(r.codigo); } }, App.icono('copiar'), 'Copiar'))));
       return h('div.aj-qr',
         qr ? h('div.aj-qr-img.aj-qr-svg', qr) : null,
         h('div.aj-qr-txt',
@@ -136,7 +130,7 @@ App.Dispositivos = (function () {
         App.fila({ marca: 'telefono', titulo: 'Vincular el celular', sub: 'Con el QR de la app de Android', principal: A.boton('Mostrar QR', function () { pedir('celular'); }, true) }),
         App.fila({ marca: 'edificio', titulo: 'Conectar la app de escritorio', sub: 'La app de Mac o Windows usando esta oficina', principal: A.boton('Crear enlace', function () { pedir('escritorio'); }) }),
         App.fila({ marca: 'enchufe', titulo: 'Abrir en otro navegador', sub: 'Un enlace o QR de un solo uso', principal: A.boton('Crear enlace', function () { pedir('navegador'); }) }),
-        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un enlace de un solo uso para su configuración', principal: A.boton('Crear enlace', function () { pedir('charm'); }) }),
+        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un código de un solo uso para su configuración', principal: A.boton('Crear código', function () { pedir('charm'); }) }),
         App.fila({ marca: 'libro', titulo: 'Conectar un Claude de afuera', sub: 'Claude Code en otra compu, solo a la memoria', principal: A.boton('Crear acceso', pedirMemoria) })],
         'Cada dispositivo entra con su propio acceso, así que podés revocar uno sin cambiar nada en los demás.');
       App.add(cont, vincular, bloqueCodigo());
