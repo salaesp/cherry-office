@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.5"
+#define VERSION_CHARM "3.0.6"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -941,8 +941,8 @@ static void pasoLlamadaVivo() {
   vivoVisto = v.version;
   if (v.estado == VV_TERMINADA) {
     llamadaVivo = false;
-    if (!vivoAtendio) {                               // no llegó a atender: sigue por turnos
-      mostrarCartel(v.error.empty() ? std::string("Sigo por turnos") : v.error, "", tema::AVISO, 3000);
+    if (!vivoAtendio) {                               // no llegó a atender: sigue por turnos, y el porqué queda a la vista
+      llamada.subtitulo = "Por turnos: " + (v.error.empty() ? std::string("en vivo no anduvo.") : v.error);
       escucharEnLlamada();
       return;
     }

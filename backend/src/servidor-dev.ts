@@ -13,7 +13,7 @@ import { codificar } from './json.js'
 import type { APIHandler, Query } from './router.js'
 import { qrSvg } from './tailscale.js'
 import { ErrorAPI } from './errores.js'
-import { aceptarWS, esPedidoWS, rechazarWS } from './ws-mini.js'
+import { aceptarWS, esPedidoWS, rechazarWS as rechazarWSCrudo } from './ws-mini.js'
 import type { Duplex } from 'node:stream'
 
 /** La biblioteca sube archivos en base64 dentro del JSON (25 MB → ~34 MB). */
@@ -32,6 +32,8 @@ export type OpcionesServidor = {
   /** Nombres extra por los que se entra (HQ_HOSTS), p. ej. `alfred.tu-red.ts.net` detrás de `tailscale serve`: se
    *  aceptan como `Host` (con y sin el puerto) y como `Origin` por http y https. Por defecto, solo localhost. */
   hostsExtra?: string[]
+  /** El registro (hq.log): ahí quedan los WebSocket rechazados (la llamada en vivo del charm que no llega al puente). */
+  log?: { info(m: string): void }
   /** Dirección donde escucha (HQ_BIND). Por defecto 127.0.0.1; en Docker, 0.0.0.0 (se publica solo a localhost o a la red privada desde compose). */
   escuchar?: string
   /** Con esto, todo (la interfaz y la API) pide un dispositivo emparejado: token (`Authorization: Bearer`) o cookie de sesión.
@@ -81,7 +83,7 @@ export class ServidorDev {
     })
     // los pocos caminos que son WebSocket (la llamada en vivo del charm): ver `abrirWS`
     server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, cabeza: Buffer) => {
-      this.abrirWS(req, socket, cabeza).catch(() => rechazarWS(socket, 503, 'error interno'))
+      this.abrirWS(req, socket, cabeza).catch(() => rechazarWSCrudo(socket, 503, 'error interno'))
     })
     this.server = server
     return new Promise((resolve, reject) => {
@@ -121,6 +123,10 @@ export class ServidorDev {
    *  sesión del navegador), y un `Origin` que venga tiene que ser el propio. */
   private readonly sockets = new Set<Duplex>()
   private async abrirWS(req: http.IncomingMessage, socket: Duplex, cabeza: Buffer) {
+    const rechazarWS = (s: Duplex, status: number, motivo: string) => {
+      try { this.op.log?.info(`websocket rechazado ${(req.url ?? '/').split('?')[0]}: ${status} ${motivo} (host ${String(req.headers.host ?? '')})`) } catch { /* sin registro */ }
+      rechazarWSCrudo(s, status, motivo)
+    }
     socket.on('error', () => socket.destroy())
     this.sockets.add(socket)
     socket.on('close', () => this.sockets.delete(socket))

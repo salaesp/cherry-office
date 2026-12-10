@@ -47,7 +47,7 @@ const hostsExtra = (env.HQ_HOSTS ?? '').split(',').map((x) => x.trim()).filter((
 const protegida = env.HQ_AUTH === '1' || !!env.HQ_CLAVE_ADMIN
 const dispositivos = protegida ? new Dispositivos(path.join(backend.config.datosDir, 'dispositivos.json')) : undefined
 const servidor = new ServidorDev({
-  router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}),
+  router: backend.router, raizUI: ui, raizVendor: vendor, puerto, hostsExtra, log: backend.log, ...(env.HQ_BIND ? { escuchar: env.HQ_BIND } : {}),
   ...(dispositivos ? { dispositivos } : {}), ...(env.HQ_CLAVE_ADMIN ? { claveAdmin: env.HQ_CLAVE_ADMIN } : {}), ...(env.HQ_URL_PUBLICA ? { urlPublica: env.HQ_URL_PUBLICA } : {}),
   mcpMemoria: async (cuerpo, quien) => memoriaExternaDe(backend.servicios)?.procesar(cuerpo, quien),
 })

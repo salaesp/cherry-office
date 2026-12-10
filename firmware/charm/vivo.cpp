@@ -18,7 +18,7 @@ using namespace charm;
 
 static const size_t TANDA = 320;                       // 20 ms
 static const size_t MANDA = TANDA * 2;                 // se manda de a 40 ms
-static const size_t ANILLO = 16000 * 30;               // lo que puede juntar para sonar: 30 s
+static const size_t ANILLO = 16000 * 10;               // lo que puede juntar para sonar: 10 s
 static const size_t ARRANCA = 16000 * 3 / 10;          // empieza a sonar con 300 ms juntados (que no se trabe por la red)
 static const size_t OREJA = 16000 * 5;                 // lo que el micrófono puede juntar mientras la red se demora: 5 s
 static const size_t MANDA_MAX = 16000 / 5;             // se manda de a 200 ms como mucho (si la red se demoró, lo juntado)
@@ -76,7 +76,9 @@ static esp_transport_handle_t abrir(std::string& error) {
     // el rechazo de la oficina (409: la llamada no está en Gemini; 401: desvinculado) llega como el status del pedido
     int st = esp_transport_ws_get_upgrade_request_status(ws);
     error = st == 409 ? "La llamada en vivo no está puesta en Gemini." : st == 401 ? "Este charm ya no está vinculado." :
-            st == 503 ? "Falta la clave de Gemini en la oficina." : "No pude abrir la llamada.";
+            st == 503 ? "Falta la clave de Gemini en la oficina." :
+            st > 0 ? "La oficina rechazó la llamada en vivo (" + std::to_string(st) + ")." :
+            "No llegué a la oficina para la llamada en vivo.";   // ni contestó: la conexión (o el TLS) no se armó
     esp_transport_destroy(ws); esp_transport_destroy(base); padre = nullptr;
     return nullptr;
   }
