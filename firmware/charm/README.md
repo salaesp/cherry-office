@@ -8,8 +8,8 @@ real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
 Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio.
 
 - **Hablarle:** mantené apretado el **botón del costado (BOOT)**, hablá y soltalo. También manteniendo el dedo en la pantalla (fuera de un
-  botón); deslizar de costado antes de soltar cancela. Primero aparece lo que entendió y después la respuesta. Si la secretaría terminó con una
-  pregunta de sí o no, aparecen los dos botones.
+  botón); deslizar de costado antes de soltar cancela. Primero aparece lo que entendió y después la respuesta, **que se va viendo mientras la
+  secretaría escribe** (abajo dice qué está haciendo: «Mirando la agenda»). Si terminó con una pregunta de sí o no, aparecen los dos botones.
 - **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión». Tocar la
   línea lleva a Para vos. **Tocar la cara empieza una llamada.**
 - **Charla:** lo que hablaron (las últimas 20), lo tuyo chico a la derecha. **Tocar una respuesta la dice en voz alta**; otro toque la calla.
@@ -17,8 +17,10 @@ Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio.
   avisos del celular, con **4 segundos para deshacer**. «Contestar» (o BOOT con la tarjeta a la vista) contesta hablando.
 - **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo, aunque la
   pantalla esté apagada.
-- **Llamada:** se habla por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca moviéndose y el
-  subtítulo). El botón rojo o PWR corta; si no decís nada tres veces seguidas, corta sola.
+- **Llamada:** si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay wifi, es de corrido, como por teléfono:
+  contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar el eco del parlante): **tocá la pantalla
+  para cortarla** y hablar. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca
+  moviéndose y el subtítulo); si no decís nada tres veces seguidas, corta sola. El botón rojo o PWR corta.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo abajo.
 - **Luz y batería:** a los 30 s baja la luz, al minuto se apaga; se prende tocándola, con un botón o levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo** y se despierta solo cada 15 minutos a ver si hay avisos (sin prender la pantalla si no hay nada).
@@ -32,8 +34,13 @@ Dispositivos › **Sumar charm**. El charm y el celu muestran el mismo número d
 y listo. Ya no abre un wifi propio.
 
 ### Sin wifi (en la calle)
-Con la oficina abierta en el celu en Ajustes › Dispositivos › **Puente**, el charm usa el celu para llegar a la oficina cuando no tiene wifi.
-La voz va comprimida (4 veces menos). Por el puente no hay voz de respuesta ni llamada: la respuesta se lee.
+El charm usa el celu para llegar a la oficina cuando no tiene wifi. Dos maneras:
+- **Con la app de Android** (lo mejor): en la oficina dentro de la app, Ajustes › Dispositivos › Puente › **Prender**. Anda siempre, con la app
+  cerrada y la pantalla apagada (queda un aviso fijo «Puente del charm», con el botón para apagarlo).
+- **Con Chrome:** la oficina abierta en Ajustes › Dispositivos › **Puente**; anda mientras esa pantalla esté abierta.
+
+Por el celu la voz va comprimida: lo que decís, 4 veces menos; la respuesta en voz, 8 veces menos (tarda unos segundos más en empezar). Hay
+voz y llamada por turnos; la llamada en vivo con Gemini necesita wifi.
 
 ### Actualizarlo por wifi
 Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos › **Firmware › Subir…** se sube el `charm.bin` y el charm ofrece
@@ -44,6 +51,7 @@ Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos 
 |---|---|
 | `charm.ino` | El programa: las pantallas, los gestos, grabar, preguntar en dos pasos, la voz, la llamada, los avisos, el modo mesa, actualizar y vincular |
 | `oficina.h`, `oficina.cpp` | Los pedidos a la oficina: por wifi si hay, si no por el celu |
+| `vivo.h`, `vivo.cpp` | La llamada en vivo con Gemini: el WebSocket con la oficina, el micrófono y el parlante |
 | `ble_charm.h`, `ble_charm.c` | El Bluetooth (NimBLE): el servicio para vincularlo, el puente y los vínculos guardados |
 | `placa.c`, `placa.h` | La placa: pantalla, táctil, chip de batería y PWR, acelerómetro, micrófonos y parlante. Driver de ESP-IDF directo |
 | `pantallas.h`, `dibujo.h`, `letras.h` | Cómo se ve cada pantalla (dibujada en memoria, sin hardware) y la letra Inter, ya dibujada |
@@ -69,7 +77,7 @@ Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la e
 Con el Arduino IDE 2: paquete **esp32 de Espressif 3.3.0**, placa «ESP32S3 Dev Module», *Flash Size* 16 MB, *PSRAM* «OPI PSRAM», *USB CDC On
 Boot* «Enabled», *Partition Scheme* «16M Flash (3MB APP/9.9MB FATFS)».
 
-## Qué mirar al probar la 2.0
+## Qué mirar al probar la 2.x
 Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nuevo:
 - **Bluetooth:** que aparezca como «Charm-XXXX» en «Sumar charm» y que el número salga en las dos pantallas. Si el celu no pide el número y
   falla, mirá el monitor serie.
@@ -78,6 +86,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
 - **La voz:** que la respuesta en voz suene bien (`PARLANTE_VOL` en `placa.c` si está fuerte o baja) y que la boca se mueva.
 - **La llamada:** cuándo da por terminado lo que dijiste está en `FinDeHabla` (`logica.h`): 1,1 s de silencio. Si te corta a mitad de una frase,
   subir `SILENCIO_MS`.
+- **La respuesta en vivo:** que el texto aparezca mientras escribe y que, al terminar, quede la respuesta entera en la charla.
+- **La llamada en vivo:** que conecte (si no, dice por qué y sigue por turnos), que se oiga sin cortes (si se traba, subir `ARRANCA` en
+  `vivo.cpp`) y que tocar la pantalla la calle.
+- **La voz por el celu:** con el wifi apagado, tocar una respuesta: tarda un poco más y suena a 8 kHz (más opaca, pero se entiende).
 - **El despertar cada 15 minutos:** que no prenda la pantalla si no hay avisos.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 

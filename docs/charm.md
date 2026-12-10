@@ -36,9 +36,10 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`null` si nadie la atiende) |
 | `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, lo próximo de la agenda, las tarjetas de «Para vos», los avisos nuevos desde el número `desde` y si hay firmware más nuevo |
 | `POST /api/charm/transcribir` | `{texto}`: el audio a texto. WAV PCM 16 bits tal cual, o IMA ADPCM 16 kHz mono con `?formato=adpcm` (el que llega por el puente). De 0,3 a 60 s |
-| `POST /api/charm/preguntar` `{texto, sesion, voz?, tarjeta?, accion?}` | `{reply, sino?, hecho?}`. Sin `tarjeta`, el texto va a la secretaría en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no. Con `tarjeta`, es la respuesta hablada a esa tarjeta |
+| `POST /api/charm/preguntar` `{texto, sesion, voz?, vivo?, tarjeta?, accion?}` | `{reply, sino?, hecho?}`. Sin `tarjeta`, el texto va a la secretaría en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no. Con `tarjeta`, es la respuesta hablada a esa tarjeta. Con `vivo: true` no espera: `{id}` |
+| `GET /api/charm/respuesta?id=<id>` | La respuesta en vivo: `{texto, haciendo?}` mientras escribe (lo que lleva escrito y qué herramienta usa) y al final `{listo: true, reply, sino?}` o `{listo: true, error, status}`. El charm pregunta cada 0,7 s (1,5 s por el celu) |
 | `POST /api/charm/tarjeta` `{id, accion, texto?}` | `{ok}`: un botón de una tarjeta (lo mismo que los botones de los avisos del celular) |
-| `POST /api/charm/hablar` `{texto}` | `audio/wav` 16 kHz mono: la respuesta en voz, con la voz de Ajustes › Voz |
+| `POST /api/charm/hablar` `{texto}` | `audio/wav` 16 kHz mono: la respuesta en voz, con la voz de Ajustes › Voz. Con `?formato=adpcm8`, IMA ADPCM de 8 kHz (lo que viaja por el celu) |
 | `GET /api/charm/firmware` | El programa nuevo (`application/octet-stream`), si se subió uno |
 | `GET /api/charm/cara?color=1` | `{ancho, alto, rgba, boca?}`: la cara a color (20 × 20, rojo, verde, azul y opacidad por punto, en hexadecimal) y dónde va la boca cuando habla. Sin `?color=1`: `{ancho, alto, bits}` en blanco y negro (el charm de e-paper) |
 | `POST /api/charm/voz?sesion=<uuid>` | `{texto, reply}`: transcribir y preguntar de una vez (el charm de antes) |
@@ -67,11 +68,12 @@ cifrada y autenticada (el número de seis cifras).
 **El puente:** cada pedido va en pedazos de hasta 180 bytes; el primer byte de cada pedazo dice si es el primero (bit 0) y el último (bit 1).
 El pedido es una cabecera JSON `{m, r, t, a}` (método, ruta, tipo y el token), un salto de línea y el cuerpo; la respuesta, `{s, t, e?}`
 (estado, tipo, error), un salto de línea y el cuerpo. El celu solo reenvía `/api/charm…` y `/api/dispositivos/canjear`, sin las cookies de la
-oficina (`oficina/ui/charm-ble.js`). Web Bluetooth anda solo con esa pantalla abierta.
+oficina. Lo hacen dos: la oficina web (`oficina/ui/charm-ble.js`, Web Bluetooth, solo con esa pantalla abierta) y la app de Android
+(`android/…/PuenteCharm.kt`, un servicio con el charm ya vinculado, que anda con la app cerrada).
 
 ## Llamada en vivo con Gemini (el puente)
 Para charlar de corrido (sin apretar para hablar), la oficina hace de puente con Gemini Live: `backend/src/voz-gemini-puente.ts`.
-**Servidor: hecho y probado con tests; firmware: falta.** Hace falta tener elegida «Llamada en vivo con Gemini» en Ajustes › Voz (con la clave de Gemini).
+**Servidor y firmware: hechos** (`firmware/charm/vivo.cpp`; falta probarlo en la placa). Hace falta tener elegida «Llamada en vivo con Gemini» en Ajustes › Voz (con la clave de Gemini).
 
 `WebSocket /api/charm/vivo?sesion=<uuid>` con `Authorization: Bearer <token>` (con la oficina protegida es obligatorio; la cookie no sirve).
 - **Charm → oficina:** mensajes binarios con PCM de 16 bits, mono, 16 kHz (de a 20–100 ms). Texto `{"tipo":"colgar"}` para cortar.
@@ -82,8 +84,9 @@ Para charlar de corrido (sin apretar para hablar), la oficina hace de puente con
 - Rechazos al abrir: 401 (sin token o revocado), 409 (sin secretaría, o la llamada no está puesta en Gemini), 503 (falta la clave).
 - La clave de Gemini no sale de la oficina. Lo que se pide va a la charla del charm (`sesion`) y lo trabaja la secretaria como en la web.
 - La conexión con Gemini dura ~10 minutos; la oficina la renueva sola con el `handle` de la sesión y el charm no se entera.
-- **Para el firmware:** el micrófono abierto todo el tiempo necesita cancelar el eco del parlante. El ES7210 de esta placa da la señal de
-  referencia para el AEC de ESP-SR; sin eso, cortar el micrófono mientras ella habla (medio dúplex) y usar un toque para interrumpirla.
+- **En el firmware es medio dúplex:** mientras ella habla no se manda el micrófono (oiría al parlante) y un toque la calla. Cancelar el eco
+  (el ES7210 da la señal de referencia para el AEC de ESP-SR) dejaría interrumpirla hablando: queda para más adelante.
+- El charm sabe si la llamada está puesta por `vivo: true` en `/api/charm/inicio`; si no puede abrirla, sigue por turnos.
 
 ## La cara
 La arma **la propia oficina**, sin navegador y sin subir nada: `backend/src/charm-cara.ts` corre el mismo código que dibuja a los personajes en la
@@ -106,11 +109,11 @@ Se vincula con el código, comprueba que el token del charm no abre el resto de 
 (un WAV de 16 kHz, mono, 16 bits). Guarda su token en `~/.cherry-charm-simulado.json`; las veces siguientes no hace falta el código.
 
 ## Lo que sigue
-Las cinco tandas del plan están escritas (falta probarlas en la placa): la base nueva y hablar con el botón del costado; Para vos y los avisos;
-vincular por Bluetooth; la voz de respuesta y la llamada por turnos; el celu como puente. Quedan:
-- **La respuesta en vivo:** el texto va apareciendo mientras la secretaría escribe.
-- **El puente de fondo:** que ande sin la pantalla abierta (haría falta una app nativa de Android).
-- **Voz por el puente:** hoy por el puente la respuesta solo se lee.
+Escrito, falta probarlo en la placa: las cinco tandas del plan (la base nueva y hablar con el botón del costado; Para vos y los avisos;
+vincular por Bluetooth; la voz de respuesta y la llamada por turnos; el celu como puente) y lo que siguió: la respuesta en vivo, la voz por el
+celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Queda:
+- **Interrumpirla hablando** en la llamada en vivo: cancelar el eco del parlante (AEC de ESP-SR).
+- **La respuesta en vivo letra por letra:** hoy llega de a bloques (lo que el agente escribe entre herramienta y herramienta).
 
 ## Para el firmware
 - **Entorno:** Arduino (arduino-esp32 3.3.0 o más), con el driver de ESP-IDF directo para la placa. Los pines y la inicialización salen del

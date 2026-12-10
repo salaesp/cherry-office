@@ -30,6 +30,11 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   `backend/src/voz-llamada.ts`): la app solo los reenvía por el canal de la llamada, igual que la web. Lo que pedís queda en
   una charla nueva con la secretaria. Se abre con el atajo «Llamar a la secretaría» y con «Hablar» del widget cuando la
   oficina tiene elegida la llamada con GPT-Live (si no, «Hablar» sigue dejando un audio).
+- **Puente del charm** (`PuenteCharm.kt`, `PuenteActivity.kt`): el charm (firmware/charm/) usa el celular para llegar a la oficina cuando no
+  tiene wifi. Un servicio con aviso fijo se conecta por Bluetooth LE al charm ya sumado desde este teléfono (el vínculo es del teléfono:
+  no pide el número otra vez) y hace sus pedidos con la conexión del celular; solo deja pasar lo del charm (`/api/charm…`), con el token del
+  charm. Anda con la app cerrada. Se prende desde la oficina, Ajustes › Dispositivos › Puente › Prender (`oficina-android://puente`, que pide
+  el permiso «Dispositivos cercanos»), se apaga desde el aviso fijo y vuelve al reiniciar el teléfono. El formato es el de `docs/charm.md`.
 - **Vincular con el QR** de Ajustes › Celular (o escribiendo la dirección). Los atajos del ícono: «Dejarle un audio»,
   «Llamar a la secretaría», «Escribirle a la secretaría» y «Cambiar de oficina».
 

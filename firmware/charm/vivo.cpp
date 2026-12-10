@@ -54,14 +54,17 @@ static bool partir(const std::string& base, Url& u) {
   return !u.host.empty() && u.puerto > 0;
 }
 
+static esp_transport_handle_t padre = nullptr;        // el TCP o TLS de abajo (destruir el WebSocket no lo destruye)
+
 static esp_transport_handle_t abrir(std::string& error) {
   Url u;
   if (!partir(cfg.base, u)) { error = "La dirección de la oficina no se entiende."; return nullptr; }
   esp_transport_handle_t base = u.https ? esp_transport_ssl_init() : esp_transport_tcp_init();
   if (!base) { error = "Sin memoria."; return nullptr; }
+  padre = base;
   if (u.https) esp_transport_ssl_crt_bundle_attach(base, esp_crt_bundle_attach);
   esp_transport_handle_t ws = esp_transport_ws_init(base);
-  if (!ws) { esp_transport_destroy(base); error = "Sin memoria."; return nullptr; }
+  if (!ws) { esp_transport_destroy(base); padre = nullptr; error = "Sin memoria."; return nullptr; }
   const std::string ruta = u.prefijo + "/api/charm/vivo?sesion=" + sesionVivo;
   const std::string cab = "Authorization: Bearer " + cfg.token + "\r\n";
   esp_transport_ws_set_path(ws, ruta.c_str());
@@ -71,7 +74,7 @@ static esp_transport_handle_t abrir(std::string& error) {
     int st = esp_transport_ws_get_upgrade_request_status(ws);
     error = st == 409 ? "La llamada en vivo no está puesta en Gemini." : st == 401 ? "Este charm ya no está vinculado." :
             st == 503 ? "Falta la clave de Gemini en la oficina." : "No pude abrir la llamada.";
-    esp_transport_destroy(ws);
+    esp_transport_destroy(ws); esp_transport_destroy(base); padre = nullptr;
     return nullptr;
   }
   return ws;
@@ -174,7 +177,8 @@ static void tareaVivo(void*) {
       nivel = 0; poner(VV_ESCUCHA);
     }
     // 2. suena o escucha (de a uno: medio dúplex)
-    if (!sonando && anillo.n >= ARRANCA) { sonando = true; poner(VV_HABLA); }
+    // empieza a sonar con un poco juntado, o con lo que haya si ya no llega más (una respuesta cortita)
+    if (!sonando && (anillo.n >= ARRANCA || (anillo.n > 0 && millis() - ultimoAudio > 250))) { sonando = true; poner(VV_HABLA); }
     if (sonando && anillo.n == 0 && !hablando && millis() - ultimoAudio > 400) {
       sonando = false; nivel = 0; tirarMic = 8;   // 160 ms: lo que quedó del parlante en el micrófono
       poner(VV_ESCUCHA);
@@ -198,6 +202,7 @@ fin:
     esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_CLOSE | WS_TRANSPORT_OPCODES_FIN), nullptr, 0, 500);
     esp_transport_close(ws);
     esp_transport_destroy(ws);
+    if (padre) { esp_transport_destroy(padre); padre = nullptr; }
   }
   free(anillo.m); free(buf);
   nivel = 0;
