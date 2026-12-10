@@ -165,15 +165,17 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
 - **Grabar:** mientras está apretado BOOT (la pantalla ya no graba), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
   terminás de hablar. Por wifi va el WAV tal cual; por el puente, ADPCM.
 - **Batería y reposo:** la pantalla LCD gasta mientras está prendida: bajar la luz, apagarla y dormir del todo entre usos; despertar con un
-  toque, un botón o (si se prende en Más ajustes › «Al levantarlo»; viene apagado) al levantarlo. Con batería, a los 10 minutos de apagada duerme del todo **aunque el celu esté de puente** (antes una
+  toque, un botón o (si se prende en Más ajustes › «Al levantarlo»; viene apagado) al levantarlo. Con batería, a los 3 minutos de apagada duerme del todo (3.0.15; antes 10) **aunque el celu esté de puente** (antes una
   conexión Bluetooth abierta no lo dejaba dormir nunca: se descargaba en horas). Corta la conexión con el celu y se despierta cada 15
   minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth (anunciándose seguido) y esperando hasta
   20 s a que el celu se conecte (la app de Android se reconecta sola con `autoConnect`; la pantalla Puente de Chrome también, mientras esté
   abierta). Si el celu no aparece cuatro veces seguidas, deja de buscarlo hasta que se use. Levantarlo (dos movimientos en poco más de un
-  segundo, no un golpe solo) o tocar la pantalla apagada la prende 15 s: es un vistazo, que no vuelve a contar los 10 minutos; después de tres
+  segundo, no un golpe solo) o tocar la pantalla apagada la prende 15 s: es un vistazo, que no vuelve a contar los 3 minutos; después de tres
   vistazos seguidos sin usarlo, levantarlo ya no la prende. Un toque que lo despierta del sueño profundo también es un vistazo: si no se lo
   usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
   Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
+  Mientras espera para dormirse (pantalla apagada) el procesador va a 80 MHz. Al dormirse del todo apaga los chips de audio (ES7210 y
+  ES8311), el amplificador y el acelerómetro: tienen la misma alimentación que el ESP32 y abiertos gastaban durante todo el sueño (3.0.15).
   El brillo de fábrica es 50 % (la 3.0.13 lo bajó de 80 %, también en los charms que lo tenían guardado así, una sola vez).
 - **Registro de batería (3.0.13):** cada 5 minutos despierto, al dormirse y al despertar anota el porcentaje y qué hizo desde la
   muestra anterior (segundos con la pantalla prendida, escuchando o hablando, y durmiendo del todo), en la memoria que sobrevive al

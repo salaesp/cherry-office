@@ -55,9 +55,9 @@ elige de qué lado están y cuál va arriba.
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o (si está prendido «Al levantarlo») levantándolo. Con batería, a los
-  10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
+  3 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
-  conecte. Tocar la pantalla apagada (o levantarlo, si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
+  conecte. Tocar la pantalla apagada (o levantarlo, si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 3 minutos, así
   en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Al despertarse solo no prende el parlante (prenderlo hace «clic»)
   ni la luz, salvo que haya un aviso. La pantalla **Conexión** dice cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir, y si
   en los últimos días **se reinició solo** (se colgó, se trabó o le faltó batería).
@@ -217,6 +217,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   charm trae la lista de charlas y la Biblioteca cada 3 minutos, y al abrirlas muestra enseguida lo último que trajo mientras las
   pide de nuevo. El monitor serie dice cuánto tardó cada pedido: `[oficina] GET /api/charm/charlas por wifi: 200 en 2400 ms
   (conectar 2100 ms)`; si «conectar» es casi todo, lo que tarda es la conexión, no la oficina.
+- **Menos consumo (3.0.15):** con la pantalla apagada espera 3 minutos (no 10) antes de dormir del todo, y mientras tanto el
+  procesador va a 80 MHz (no 240) y mira el táctil cada 40 ms. Al dormirse apaga los dos chips de audio, el amplificador y el
+  acelerómetro, que no se apagan solos con el ESP32. Qué mirar: que despierte con un toque y con BOOT como siempre, que al primer
+  pitido después de despertar no falte el sonido, que el sondeo siga andando con la pantalla apagada (`sondeo:` sin fallas) y, con
+  el registro de batería, que «guardado» dure bastante más que con la 3.0.14. Con un amperímetro en la batería: dormido tiene que
+  bajar a menos de 1 mA.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

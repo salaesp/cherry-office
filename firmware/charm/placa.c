@@ -357,6 +357,14 @@ int placa_desperto_por(void) {
 void placa_dormir_profundo(uint32_t segundos) {
   if (segundos) esp_sleep_enable_timer_wakeup((uint64_t)segundos * 1000000ULL);
   placa_pantalla_dormir(true);
+  /* los chips de audio y el acelerómetro no se apagan con el ESP32: siguen con la misma alimentación mientras duerme. Si quedan
+     abiertos (micrófonos con su polarización, el DAC y el amplificador del parlante), gastan durante todo el sueño. Primero el
+     amplificador (así no hace «clic» al suspender el DAC), después los dos chips en reposo; al despertar placa_iniciar los arranca
+     de nuevo. El acelerómetro también: dormido no se lo mira (no despierta al moverlo). */
+  gpio_set_level(PIN_PARLANTE, 0);
+  if (parlante) { esp_codec_dev_close(parlante); parlante = NULL; }
+  if (mic) { esp_codec_dev_close(mic); mic = NULL; }
+  if (dev_imu) escribir(dev_imu, 0x08, 0x00);           /* CTRL7: acelerómetro y giróscopo apagados */
   /* la luz y el amplificador quedan abajo mientras duerme (sueltos, el amplificador hace «clic» y la luz puede prenderse) */
   ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
   gpio_set_level(PIN_LCD_LUZ, 0); gpio_hold_en(PIN_LCD_LUZ);

@@ -14,7 +14,7 @@
 //   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima; con la pantalla apagada, en negro y bajito (tocarlo
 //                  lo abre). Con No molestar no suena ni prende la pantalla.
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado y con el modo mesa,
-//   en vez de apagarse queda de reloj. Con batería, a los 10 minutos apagado duerme del todo (aunque el celu esté de puente) y se
+//   en vez de apagarse queda de reloj. Con batería, a los 3 minutos apagado duerme del todo (aunque el celu esté de puente) y se
 //   despierta cada 15 minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para
 //   que el celu se conecte. Tocar la pantalla apagada (o levantarlo, si está prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10
 //   minutos, así en la mochila igual se duerme.
@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.14"
+#define VERSION_CHARM "3.0.15"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -58,7 +58,8 @@ static const size_t MAX_CHARLA = 20;
 static const int BRILLOS[5] = {15, 30, 50, 80, 100}, VOLUMENES[5] = {30, 45, 60, 72, 85};   // los 5 escalones de Ajustes
 static const uint32_t APAGA_MS[3] = {30000, 60000, 300000};
 static const int BRILLO_BAJO = 12, BRILLO_MESA = 6;
-static const uint32_t DORMIR_MS = 10UL * 60 * 1000;
+static const uint32_t DORMIR_MS = 3UL * 60 * 1000;   // con la pantalla apagada, cuánto espera despierto antes de dormir del todo (3.0.15: era 10)
+static const uint32_t CPU_MHZ = 240, CPU_APAGADA_MHZ = 80;   // con la pantalla apagada no hace falta más: el wifi y el Bluetooth andan igual
 static const uint32_t CHARLA_CADA_MS = 10000;       // mirando la charla, cada cuánto se fija si se siguió en otro lado
 static const uint32_t DESPERTAR_S = 15 * 60;        // dormido, cada cuánto se fija si hay avisos
 static const int INTENTOS_PUENTE = 4;               // despierto solo, cuántas veces seguidas busca al celu de puente sin encontrarlo (1 h)
@@ -416,6 +417,7 @@ static const TarjetaOf* buscarTarjeta(const std::string& id) {
 static void pitidoAviso() { placa_pitido(1500, 70); delay(90); placa_pitido(1900, 90); }
 
 static void prenderPantalla();
+static bool ocupado();
 static void dibujar();
 static void mandarPendiente();
 static void usado();
@@ -1802,7 +1804,15 @@ static bool mandarBateria(bool soloPuente) {
 }
 
 // ---------------- la luz y dormir ----------------
+/* La velocidad del procesador: con la pantalla apagada (esperando para dormirse) va a 80 MHz, que gasta bastante menos que 240 y
+   alcanza para el wifi, el Bluetooth y el sondeo; al prenderla vuelve a 240 (dibujar, grabar, la llamada). */
+static void velocidadCpu(bool alta) {
+  const uint32_t mhz = alta ? CPU_MHZ : CPU_APAGADA_MHZ;
+  if (getCpuFrequencyMhz() != mhz) setCpuFrequencyMhz(mhz);
+}
+
 static void prenderPantalla() {
+  velocidadCpu(true);
   if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
   if (vista == VI_MESA) vista = VI_INICIO;
   luz = LUZ_ALTA; ultimaUi = millis();
@@ -1813,7 +1823,8 @@ static void prenderPantalla() {
 static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
-  if (!suelto) apagadaDesde = millis();               // un vistazo no vuelve a contar los 10 minutos para dormirse
+  if (!suelto) apagadaDesde = millis();               // un vistazo no vuelve a contar los minutos para dormirse
+  if (!ocupado()) velocidadCpu(false);
   if (hay & PLACA_OK_MOVIM) placa_movimiento();      // cómo quedó apoyado: lo que cuenta es moverlo desde acá
   levantar = Levantar();
 }
@@ -1831,7 +1842,7 @@ static void dormirYa() {
   placa_dormir_profundo(falta < 0 ? DESPERTAR_S : (uint32_t)std::max(1L, std::min((long)DESPERTAR_S, falta)));
 }
 
-/* Con la pantalla apagada hace 10 minutos: anota por dónde anduvo (para despertarse a fijarse por el mismo camino) y se duerme. */
+/* Con la pantalla apagada hace DORMIR_MS (3 minutos): anota por dónde anduvo (para despertarse a fijarse por el mismo camino) y se duerme. */
 static void dormir() {
   rtcPorCelu = conexion().camino == CAMINO_CELU;
   rtcPuente = (bc_puente_listo() || rtcPorCelu) ? INTENTOS_PUENTE : 0;
@@ -2041,7 +2052,7 @@ void setup() {
 
   if (!configurado()) { vista = VI_VINCULAR; vinc = Vincular(); vinc.nombreBle = nombreBle(); }
   else vista = VI_INICIO;
-  if (arrancoApagado) { luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
+  if (arrancoApagado) { luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; velocidadCpu(false); }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
   if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
   ultimaUi = millis();
@@ -2530,5 +2541,7 @@ void loop() {
 
   cuidarLuz();
   if (redibujar && luz != LUZ_APAGADA) { redibujar = false; dibujar(); }
-  delay(tactil.abajo() ? 4 : 10);
+  // con la pantalla apagada se mira el táctil y los botones más espaciado (cada lectura del táctil es un pedido por I2C): tocarla
+  // la prende igual, 40 ms más tarde
+  delay(tactil.abajo() ? 4 : luz == LUZ_APAGADA && !ocupado() ? 40 : 10);
 }
