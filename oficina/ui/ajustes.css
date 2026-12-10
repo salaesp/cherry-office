@@ -288,6 +288,7 @@
    la sección y abre sus ajustes adentro */
 .voz-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, #5e5ce6 12%, transparent);
   color: #5e5ce6; font-size: calc(12px + var(--mas-letra)); font-weight: 500; vertical-align: 1px; }
+.voz-chip.opcional { background: color-mix(in srgb, var(--suave) 12%, transparent); color: var(--suave); }
 .voz-opciones { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .voz-opcion { border: 1.5px solid var(--separador); border-radius: 12px; background: var(--panel); transition: border-color var(--t-rapida), background var(--t-rapida); }
 .voz-opcion.si { border-color: #5e5ce6; background: color-mix(in srgb, #5e5ce6 4%, var(--panel)); }

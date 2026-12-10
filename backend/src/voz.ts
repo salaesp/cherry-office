@@ -1,5 +1,5 @@
 // Voz de la app (Ajustes › Voz): qué motor hace cada voz. Cada una se elige POR SEPARADO, así una puede correr en la compu (o en un
-// servidor local) y la otra en OpenAI:
+// servidor local) y la otra en OpenAI o en Gemini (voz-gemini.ts; la clave de Gemini es una sola, el secreto «gemini»):
 //   - transcripción (voz → texto): `local` (Whisper en esta compu), `openai` o `servidor` (uno propio con la API de OpenAI:
 //     whisper.cpp, LM Studio, faster-whisper-server…).
 //   - habla (texto → voz, para el modo conversación con la secretaría): `apagada`, `openai` o `servidor` (Kokoro-FastAPI, LocalAI…).
@@ -13,6 +13,9 @@
 //   POST /api/voz/live    {agente, sdp} → {sdp, id?, modelo, voz}: la llamada con GPT-Live (escucha y habla a la vez). El navegador
 //                         manda su oferta de WebRTC y acá se cambia por la respuesta de OpenAI (`POST /v1/live/sessions`); la clave
 //                         no sale del servidor. El trabajo se delega a la app (delegación `client`), que se lo pasa a la secretaria.
+//   POST /api/voz/gemini  {agente, handle?} → {token, expira, url, setup, modelo, voz}: la llamada con Gemini Live (voz-gemini-vivo.ts). Un
+//                         token efímero de un solo uso con la sesión fija adentro; el navegador abre `url?access_token=token` y
+//                         manda `setup`. El trabajo va por /api/voz/llamada/* como en GPT-Live.
 //   POST /api/voz/vivo    {agente} → {clave, expira, modelo, voz}: la conversación en vivo (OpenAI Realtime). Con la clave de OpenAI
 //                         se pide a OpenAI una clave EFÍMERA (`ek_…`, 10 minutos, sirve solo para abrir esa sesión) y es lo único
 //                         que va al navegador, que se conecta directo a OpenAI por WebRTC. La voz en vivo ES la secretaría (habla en
@@ -20,13 +23,15 @@
 //
 // Lo que se elige se guarda con `PUT /api/preferencias` {voz: {transcripcion?, habla?}}. La clave no pasa por acá: es un secreto
 // de Ajustes › Secretos (el primer campo del secreto `secreto`); este módulo la lee para llamar y nunca la devuelve.
-import { instruccionesHablaOpenAI, instruccionesVivoOpenAI, modelosLiveOpenAI, vocesLiveOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
+import { instruccionesHablaOpenAI, instruccionesVivoOpenAI, modeloTranscripcionGemini, modelosHablaGemini, modelosVivoGemini, secretoGemini, urlGemini, vocesGemini, modelosLiveOpenAI, vocesLiveOpenAI, modeloHablaOpenAI, modeloTranscripcionOpenAI, modelosVivoOpenAI, urlOpenAI, vocesOpenAI, vocesVivoOpenAI, vozHablaOpenAI, type MotorHabla, type MotorVivo, type MotorVoz } from './config.js'
 import { sanear } from './consultas.js'
 import { ErrorAPI } from './errores.js'
 import { esObjeto, objeto, objetoOpcional, type Obj } from './json.js'
 import { atrapar, no405, type Query, type Resp, type SubRouter } from './router.js'
 import { secretosDe } from './secretos.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { probarModeloGemini } from './voz-gemini.js'
+import { instruccionesGemini, setupVivoGemini, tokenVivoGemini, wsGemini } from './voz-gemini-vivo.js'
 import { hablarRemoto, transcribirRemoto, vocesRemotas, type OpcionesHablaRemota, type OpcionesVozRemota } from './voz-remota.js'
 
 /** Lo que la persona tiene en pantalla sin guardar (solo para «Probar»). */
@@ -76,6 +81,12 @@ function conSobre<T extends { motor: string; url: string; modelo: string }>(p: T
   return r
 }
 
+const faltaClaveGemini = 'Falta la clave de Gemini: pegala en Ajustes › Voz (la sacás gratis en aistudio.google.com).'
+/** La clave de Gemini: la escrita en pantalla («Probar») o la del secreto «gemini». */
+const claveGemini = (s: Servicios, sobre?: SobreVoz) => (sobre?.motor === 'gemini' ? sobre.clave : undefined) || claveDeSecreto(s, secretoGemini)
+/** El modelo guardado si es de la lista; si no (era de OpenAI, o Google lo dio de baja), el primero. */
+const deLista = (v: string | undefined, lista: string[]) => (v && lista.includes(v.trim()) ? v.trim() : lista[0]!)
+
 const faltaClaveOpenAI = (secreto: string) => secreto
   ? `Falta la clave de OpenAI: pegala en Ajustes › Voz (se guarda como el secreto «${secreto}»).`
   : 'Falta la clave de OpenAI: pegala en Ajustes › Voz.'
@@ -93,7 +104,7 @@ function claveServidor(s: Servicios, secreto: string, sobre?: SobreVoz): { clave
 
 /** Qué motor hace la transcripción ahora. `idioma`: el nombre de Whisper («spanish» o «auto») para el servidor remoto. */
 export function eleccionTranscripcion(s: Servicios, idioma?: string, sobre?: SobreVoz): EleccionVoz {
-  const p = conSobre(s.config.vozEfectiva.transcripcion, ['local', 'openai', 'servidor'], sobre)
+  const p = conSobre(s.config.vozEfectiva.transcripcion, ['local', 'openai', 'gemini', 'servidor'], sobre)
   if (p.motor === 'local') {
     // sin elegir nada, HQ_VOZ_URL (Docker, o el panel que comparte un Whisper entre oficinas) sigue valiendo
     const url = (s.env.HQ_VOZ_URL ?? '').trim()
@@ -105,6 +116,13 @@ export function eleccionTranscripcion(s: Servicios, idioma?: string, sobre?: Sob
     if (!clave) return { motor: 'openai', origen: 'ajuste', falta: faltaClaveOpenAI(p.secreto) }
     return { motor: 'openai', origen: 'ajuste', op: { url: urlOpenAI, modelo: p.modelo || modeloTranscripcionOpenAI, clave, idioma } }
   }
+  if (p.motor === 'gemini') {
+    const clave = claveGemini(s, sobre)
+    if (!clave) return { motor: 'gemini', origen: 'ajuste', falta: faltaClaveGemini }
+    // el modelo guardado puede ser de otro motor (gpt-4o-mini-transcribe): con Gemini solo vale uno de Gemini
+    const modelo = /^gemini-/.test(p.modelo) ? p.modelo : modeloTranscripcionGemini
+    return { motor: 'gemini', origen: 'ajuste', op: { proveedor: 'gemini', url: urlGemini, modelo, clave, idioma } }
+  }
   if (!p.url) return { motor: 'servidor', origen: 'ajuste', falta: 'Falta la dirección del servidor de voz (Ajustes › Voz).' }
   const c = claveServidor(s, p.secreto, sobre)
   if (c.falta) return { motor: 'servidor', origen: 'ajuste', falta: c.falta }
@@ -113,7 +131,7 @@ export function eleccionTranscripcion(s: Servicios, idioma?: string, sobre?: Sob
 
 /** Qué motor habla ahora (el modo conversación). */
 export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
-  const p = conSobre(s.config.vozEfectiva.habla, ['apagada', 'openai', 'servidor'], sobre)
+  const p = conSobre(s.config.vozEfectiva.habla, ['apagada', 'openai', 'gemini', 'servidor'], sobre)
   if (typeof sobre?.voz === 'string' && /^[A-Za-z0-9._+-]{0,60}$/.test(sobre.voz.trim())) p.voz = sobre.voz.trim()
   if (typeof sobre?.instrucciones === 'string' && sobre.instrucciones.length <= 500) p.instrucciones = sobre.instrucciones.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   if (p.motor === 'apagada') return { motor: 'apagada', falta: 'La voz hablada está apagada: elegí con qué habla en Ajustes › Voz.' }
@@ -125,6 +143,11 @@ export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
     const instrucciones = /^gpt-/.test(modelo) ? p.instrucciones || instruccionesHablaOpenAI : undefined
     return { motor: 'openai', op: { url: urlOpenAI, modelo, voz: p.voz || vozHablaOpenAI, instrucciones, clave } }
   }
+  if (p.motor === 'gemini') {
+    const clave = claveGemini(s, sobre)
+    if (!clave) return { motor: 'gemini', falta: faltaClaveGemini }
+    return { motor: 'gemini', op: { proveedor: 'gemini', url: urlGemini, modelo: deLista(p.modelo, modelosHablaGemini), voz: deLista(p.voz, vocesGemini), instrucciones: p.instrucciones || instruccionesHablaOpenAI, clave } }
+  }
   if (!p.url) return { motor: 'servidor', falta: 'Falta la dirección del servidor de voz hablada (Ajustes › Voz).' }
   const c = claveServidor(s, p.secreto, sobre)
   if (c.falta) return { motor: 'servidor', falta: c.falta }
@@ -135,13 +158,18 @@ export function eleccionHabla(s: Servicios, sobre?: SobreVoz): EleccionHabla {
 /** La conversación en vivo con lo guardado (o lo que está en pantalla, para «Probar»). Siempre con la clave de OpenAI. */
 export function eleccionVivo(s: Servicios, sobre?: SobreVoz): EleccionVivo {
   const p = s.config.vozEfectiva.vivo
-  const motor: MotorVivo = sobre?.motor === 'openai' || sobre?.motor === 'live' || sobre?.motor === 'apagada' ? sobre.motor : p.motor
+  const motor: MotorVivo = sobre?.motor === 'openai' || sobre?.motor === 'live' || sobre?.motor === 'gemini' || sobre?.motor === 'apagada' ? sobre.motor : p.motor
   if (motor === 'apagada') return { motor }
   // cada forma tiene sus modelos y voces: lo guardado para la otra no sirve acá
-  const [modelos, voces] = motor === 'live' ? [modelosLiveOpenAI, vocesLiveOpenAI] : [modelosVivoOpenAI, vocesVivoOpenAI]
+  const [modelos, voces] = motor === 'live' ? [modelosLiveOpenAI, vocesLiveOpenAI] : motor === 'gemini' ? [modelosVivoGemini, vocesGemini] : [modelosVivoOpenAI, vocesVivoOpenAI]
   const de = (v: string, lista: string[]) => (lista.includes(v.trim()) ? v.trim() : lista[0]!)
   const modelo = de(sobre?.modelo !== undefined ? sobre.modelo : p.modelo, modelos)
   const voz = de(sobre?.voz !== undefined ? sobre.voz : p.voz, voces)
+  if (motor === 'gemini') {
+    const clave = sobre?.clave ?? claveDeSecreto(s, secretoGemini)
+    if (!clave) return { motor, falta: faltaClaveGemini }
+    return { motor, op: { clave, modelo, voz } }
+  }
   const clave = sobre?.clave ?? claveDeSecreto(s, p.secreto)
   if (!clave) return { motor, falta: 'Falta la clave de OpenAI (Ajustes › Voz).' }
   return { motor, op: { clave, modelo, voz } }
@@ -339,12 +367,14 @@ export class VozRouter implements SubRouter {
         efectiva: { motor: t.motor, origen: t.origen, ...(t.op ? { url: t.op.url } : {}), ...(t.op?.modelo ? { modelo: t.op.modelo } : {}), ...(t.falta ? { falta: t.falta } : {}) },
         clave: clave(v.transcripcion.secreto),
         openai: { url: urlOpenAI, modelo: modeloTranscripcionOpenAI },
+        gemini: { modelo: modeloTranscripcionGemini },
       },
       habla: {
         ...v.habla,
         efectiva: { motor: h.motor, ...(h.op ? { url: h.op.url } : {}), ...(h.op?.modelo ? { modelo: h.op.modelo } : {}), ...(h.op?.voz ? { voz: h.op.voz } : {}), ...(h.falta && h.motor !== 'apagada' ? { falta: h.falta } : {}) },
         clave: clave(v.habla.secreto),
         openai: { url: urlOpenAI, modelo: modeloHablaOpenAI, voz: vozHablaOpenAI, voces: vocesOpenAI, instrucciones: instruccionesHablaOpenAI },
+        gemini: { modelos: modelosHablaGemini, modelo: modelosHablaGemini[0], voces: vocesGemini, voz: vocesGemini[0] },
       },
       vivo: {
         ...v.vivo,
@@ -352,8 +382,11 @@ export class VozRouter implements SubRouter {
         clave: clave(v.vivo.secreto),
         openai: { modelos: modelosVivoOpenAI, modelo: modelosVivoOpenAI[0], voces: vocesVivoOpenAI, voz: vocesVivoOpenAI[0], instrucciones: instruccionesVivoOpenAI },
         live: { modelos: modelosLiveOpenAI, modelo: modelosLiveOpenAI[0], voces: vocesLiveOpenAI, voz: vocesLiveOpenAI[0] },
+        gemini: { modelos: modelosVivoGemini, modelo: modelosVivoGemini[0], voces: vocesGemini, voz: vocesGemini[0] },
         estilo: this.estiloVivo(),
       },
+      // la clave de Gemini es una sola para las tres voces (el secreto «gemini»)
+      gemini: { clave: clave(secretoGemini) },
     }
   }
 
@@ -391,6 +424,10 @@ export class VozRouter implements SubRouter {
     if (e.falta || !e.op) return { ok: false, mensaje: e.falta ?? 'Falta la clave de OpenAI.' }
     const t0 = Date.now()
     try {
+      if (e.motor === 'gemini') {
+        await probarModeloGemini({ url: urlGemini, modelo: e.op.modelo, clave: e.op.clave })
+        return { ok: true, mensaje: `Lista para llamar: tu clave tiene acceso a ${e.op.modelo}` }
+      }
       if (e.motor === 'live') {
         await probarModeloOpenAI(e.op.clave, e.op.modelo)
         return { ok: true, mensaje: `Lista para llamar: tu clave tiene acceso a ${e.op.modelo}` }
@@ -409,13 +446,16 @@ export class VozRouter implements SubRouter {
 
   /** Lo que hace falta para abrir una llamada: de verdad, con `agente` y lo guardado; de prueba («Probar» en Ajustes › Voz), con
    *  lo que está en pantalla, sin nadie de la oficina y con instrucciones de solo saludar. */
-  private llamada(motor: 'openai' | 'live', agente: string | undefined, prueba?: SobreVoz) {
+  private llamada(motor: 'openai' | 'live' | 'gemini', agente: string | undefined, prueba?: SobreVoz) {
     const act = this.s.oficinas.requerirActiva()
     const def = prueba ? undefined : act.oficina.agentes.find((a) => a.id === agente)
     if (!prueba && !def) throw new ErrorAPI(404, 'No encuentro a esa persona en la oficina.')
     const e = eleccionVivo(this.s, prueba ? { motor, modelo: prueba.modelo, voz: prueba.voz } : undefined)
     if (e.motor === 'apagada') throw new ErrorAPI(409, 'La conversación en vivo está apagada (Ajustes › Voz).')
-    if (e.motor !== motor) throw new ErrorAPI(409, motor === 'live' ? 'La llamada con GPT-Live no está elegida (Ajustes › Voz).' : 'La llamada está puesta en GPT-Live: se abre con /api/voz/live.')
+    if (e.motor !== motor) {
+      const nombres = { openai: 'por turnos (Realtime)', live: 'con GPT-Live', gemini: 'con Gemini' }
+      throw new ErrorAPI(409, `La llamada ${nombres[motor]} no está elegida: está puesta la ${nombres[e.motor]} (Ajustes › Voz).`)
+    }
     if (e.falta || !e.op) throw new ErrorAPI(503, e.falta ?? 'Falta la clave de OpenAI.')
     const estilo = prueba ? prueba.instrucciones?.trim() || instruccionesVivoOpenAI : this.estiloVivo()
     const duenio = act.oficina.duenio ?? ''
@@ -444,6 +484,21 @@ export class VozRouter implements SubRouter {
     }
   }
 
+  /** Abre una llamada con Gemini Live: un token efímero de un solo uso con la sesión fija adentro, para que el navegador se conecte
+   *  directo a Google (la clave no sale de acá). `setup` va igual en la respuesta: es lo primero que manda el navegador. */
+  async gemini(agente: string | undefined, prueba?: SobreVoz, handle?: string): Promise<Obj> {
+    const l = this.llamada('gemini', agente, prueba)
+    const setup = prueba
+      ? setupVivoGemini(l.op, `${l.estilo}\n${PRUEBA_VOZ}`, false)
+      : setupVivoGemini(l.op, instruccionesGemini(l.nombre, l.duenio, l.estilo), true, handle)
+    try {
+      const r = await tokenVivoGemini(l.op, setup, prueba ? 2 : 30)
+      return { token: r.token, expira: r.expira, url: `${wsGemini}.BidiGenerateContentConstrained`, setup, modelo: l.op.modelo, voz: l.op.voz, ...(prueba ? { saludo: SALUDO_PRUEBA } : {}) }
+    } catch (err) {
+      throw new ErrorAPI(503, err instanceof Error ? err.message : String(err))
+    }
+  }
+
   /** Una frase en voz, con lo guardado. 503 si la voz hablada no está lista. */
   async hablar(texto: string): Promise<Obj> {
     const e = eleccionHabla(this.s)
@@ -457,7 +512,7 @@ export class VozRouter implements SubRouter {
   }
 
   async handle(method: string, p: string, _q: Query, body?: Buffer) {
-    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces' && p !== '/api/voz/vivo' && p !== '/api/voz/live') return null
+    if (p !== '/api/voz' && p !== '/api/voz/probar' && p !== '/api/voz/hablar' && p !== '/api/voz/voces' && p !== '/api/voz/vivo' && p !== '/api/voz/live' && p !== '/api/voz/gemini') return null
     return atrapar(async (): Promise<Resp> => {
       if (p === '/api/voz') return method === 'GET' ? [200, this.estado()] : no405
       if (p === '/api/voz/voces') {
@@ -475,6 +530,15 @@ export class VozRouter implements SubRouter {
         const prueba = pruebaDe(b.prueba)
         if (!prueba && (typeof b.agente !== 'string' || !b.agente)) throw new ErrorAPI(400, 'Falta «agente».')
         return [200, await this.vivo(prueba ? undefined : String(b.agente), prueba)]
+      }
+      if (p === '/api/voz/gemini') {
+        const b = objeto(body)
+        const prueba = pruebaDe(b.prueba)
+        if (!prueba && (typeof b.agente !== 'string' || !b.agente)) throw new ErrorAPI(400, 'Falta «agente».')
+        // `handle`: para seguir la misma sesión en una conexión nueva (la de Gemini dura ~10 minutos)
+        const handle = typeof b.handle === 'string' && /^[A-Za-z0-9._~:/+=-]{1,2000}$/.test(b.handle) ? b.handle : undefined
+        if (b.handle !== undefined && !handle) throw new ErrorAPI(400, '«handle» no es válido.')
+        return [200, await this.gemini(prueba ? undefined : String(b.agente), prueba, handle)]
       }
       if (p === '/api/voz/live') {
         const b = objeto(body)

@@ -44,8 +44,24 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 - La respuesta puede tardar (la secretaría es un agente): el charm tiene que esperar hasta un par de minutos antes de rendirse.
 - Errores: 400 (audio o sesión mal), 401 (token revocado: hay que volver a vincular), 409 (sin secretaría), 422 (no se entendió),
   503 (sin transcriptor de audio en la oficina).
-- **El audio se transcribe en la oficina** con lo mismo que las notas de voz de WhatsApp. En una Raspberry puede ser lento o no estar
+- **El audio se transcribe en la oficina** con lo mismo que las notas de voz de WhatsApp (en esta compu, OpenAI, Gemini o un servidor propio, según Ajustes › Voz). En una Raspberry puede ser lento o no estar
   instalado; con Docker, se puede usar la voz compartida (`HQ_VOZ_URL`).
+
+## Llamada en vivo con Gemini (el puente)
+Para charlar de corrido (sin apretar para hablar), la oficina hace de puente con Gemini Live: `backend/src/voz-gemini-puente.ts`.
+**Servidor: hecho y probado con tests; firmware: falta.** Hace falta tener elegida «Llamada en vivo con Gemini» en Ajustes › Voz (con la clave de Gemini).
+
+`WebSocket /api/charm/vivo?sesion=<uuid>` con `Authorization: Bearer <token>` (con la oficina protegida es obligatorio; la cookie no sirve).
+- **Charm → oficina:** mensajes binarios con PCM de 16 bits, mono, 16 kHz (de a 20–100 ms). Texto `{"tipo":"colgar"}` para cortar.
+- **Oficina → charm:** binarios con la voz, también PCM de 16 bits, mono, 16 kHz (Gemini la manda a 24 kHz y la oficina la baja). Textos:
+  `{"tipo":"listo"}` (ya se puede hablar), `{"tipo":"interrumpida"}` (vaciar lo que falte sonar: le hablaron encima),
+  `{"tipo":"estado","estado":"escuchando|hablando|pensando"}`, `{"tipo":"oido","texto"}` (lo que entendió),
+  `{"tipo":"dicho","texto"}` (lo que dice ella) y `{"tipo":"error","mensaje"}` (y se cierra).
+- Rechazos al abrir: 401 (sin token o revocado), 409 (sin secretaría, o la llamada no está puesta en Gemini), 503 (falta la clave).
+- La clave de Gemini no sale de la oficina. Lo que se pide va a la charla del charm (`sesion`) y lo trabaja la secretaria como en la web.
+- La conexión con Gemini dura ~10 minutos; la oficina la renueva sola con el `handle` de la sesión y el charm no se entera.
+- **Para el firmware:** el micrófono abierto todo el tiempo necesita cancelar el eco del parlante. El ES7210 de esta placa da la señal de
+  referencia para el AEC de ESP-SR; sin eso, cortar el micrófono mientras ella habla (medio dúplex) y usar un toque para interrumpirla.
 
 ## La cara
 La arma **la propia oficina**, sin navegador y sin subir nada: `backend/src/charm-cara.ts` corre el mismo código que dibuja a los personajes en la

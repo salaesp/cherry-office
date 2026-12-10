@@ -12,6 +12,9 @@ import { ErrorDispositivos, esTipo, igualesSeguro, LimiteIntentos, type Disposit
 import { codificar } from './json.js'
 import type { APIHandler, Query } from './router.js'
 import { qrSvg } from './tailscale.js'
+import { ErrorAPI } from './errores.js'
+import { aceptarWS, esPedidoWS, rechazarWS } from './ws-mini.js'
+import type { Duplex } from 'node:stream'
 
 /** La biblioteca sube archivos en base64 dentro del JSON (25 MB → ~34 MB). */
 export const maxCuerpo = 40 * 1024 * 1024
@@ -69,6 +72,10 @@ export class ServidorDev {
     const server = http.createServer({ requestTimeout: 0, headersTimeout: 60_000, keepAliveTimeout: 0 }, (req, res) => {
       this.atender(req, res).catch(() => responder(res, 500, json({ error: 'error interno' })))
     })
+    // los pocos caminos que son WebSocket (la llamada en vivo del charm): ver `abrirWS`
+    server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, cabeza: Buffer) => {
+      this.abrirWS(req, socket, cabeza).catch(() => rechazarWS(socket, 503, 'error interno'))
+    })
     this.server = server
     return new Promise((resolve, reject) => {
       server.once('error', reject)
@@ -82,6 +89,9 @@ export class ServidorDev {
   cerrar(): Promise<void> {
     const s = this.server
     this.server = undefined
+    // los WebSocket abiertos ya no son conexiones del servidor HTTP: closeAllConnections no los cierra
+    for (const w of this.sockets) w.destroy()
+    this.sockets.clear()
     if (!s) return Promise.resolve()
     return new Promise((r) => {
       s.close(() => r())
@@ -97,6 +107,43 @@ export class ServidorDev {
     const cuerpo = await leerCuerpo(req)
     const r = await this.manejar(req.method ?? 'GET', req.url ?? '/', req.headers, cuerpo, req.socket.remoteAddress ?? '')
     responder(res, r.status, r)
+  }
+
+  /** Un WebSocket de la API (Router.registrarWebSocket). Las mismas defensas que el resto, más estrictas: con la oficina
+   *  protegida hace falta un token (`Authorization: Bearer`, nunca la cookie: un sitio ajeno no puede abrir un WebSocket con la
+   *  sesión del navegador), y un `Origin` que venga tiene que ser el propio. */
+  private readonly sockets = new Set<Duplex>()
+  private async abrirWS(req: http.IncomingMessage, socket: Duplex, cabeza: Buffer) {
+    socket.on('error', () => socket.destroy())
+    this.sockets.add(socket)
+    socket.on('close', () => this.sockets.delete(socket))
+    if (!esPedidoWS(req)) return rechazarWS(socket, 400, 'pedido inválido')
+    const cab = req.headers
+    if (!this.hosts.has(String(cab.host ?? '').toLowerCase())) return rechazarWS(socket, 403, 'host no permitido')
+    const url = req.url ?? '/'
+    const q = url.indexOf('?')
+    const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
+    const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')
+    const abrir = this.op.router.webSocket?.(ruta)
+    if (!abrir) return rechazarWS(socket, 404, 'no')
+    if (cab.origin !== undefined && !this.origenes.has(String(cab.origin))) return rechazarWS(socket, 403, 'origen no permitido')
+    if (this.op.dispositivos) {
+      const cliente = String(cab['x-forwarded-for'] ?? '').split(',')[0]?.trim() || req.socket.remoteAddress || ''
+      if (this.limite.bloqueado(cliente)) return rechazarWS(socket, 429, 'Demasiados intentos: esperá un minuto.')
+      const bearer = /^Bearer\s+(\S+)$/i.exec(String(cab.authorization ?? ''))?.[1]
+      const quien = bearer ? this.op.dispositivos.autenticar({ token: bearer }) : undefined
+      if (!quien) { if (bearer) this.limite.falla(cliente); return rechazarWS(socket, 401, 'sin sesión') }
+      if (quien.alcance === 'charm' && !ruta.startsWith('/api/charm/')) return rechazarWS(socket, 403, 'este dispositivo no tiene permiso para eso')
+      if (quien.alcance === 'memoria') return rechazarWS(socket, 403, 'este dispositivo no tiene permiso para eso')
+    }
+    let atender: Awaited<ReturnType<typeof abrir>>
+    try {
+      atender = await abrir(query)
+    } catch (e) {
+      return rechazarWS(socket, e instanceof ErrorAPI ? e.status : 503, e instanceof ErrorAPI ? e.mensaje : 'error interno')
+    }
+    if (socket.destroyed) return
+    atender(aceptarWS(req, socket, cabeza))
   }
 
   /** Un pedido completo → la respuesta (sin red: lógica igual a ServidorDev.manejar). */
