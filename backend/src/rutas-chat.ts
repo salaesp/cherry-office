@@ -118,6 +118,14 @@ export const instruccionVoz = [
   'Respondé breve y conversado, como hablando: sin listas, tablas, títulos, código ni enlaces. Si hay mucho, contá lo importante y ofrecé el resto.',
 ].join(' ')
 
+/** Para lo que llega desde el charm (charm.ts): la respuesta se lee en una pantalla de bolsillo (o en voz), así que va corta.
+ *  Solo vale en ese turno: si la charla sigue en la web, la secretaría contesta como siempre. */
+export const instruccionCharm = [
+  'Este mensaje llega desde el charm: un aparatito de bolsillo con una pantalla chiquita (entran unas 150 letras por pantalla) que también puede leer tu respuesta en voz alta.',
+  'Respondé corto y simple: lo importante primero, en una a tres oraciones (unas 40 palabras como mucho), sin listas, tablas, títulos, código ni enlaces.',
+  'Si hay más para contar, decí lo esencial y ofrecé el resto, que se puede ver en esta misma charla desde la web o el celular. Si necesitás que te confirme algo, terminá con una pregunta de sí o no.',
+].join(' ')
+
 /** Un paso en vivo para el front: los archivos van relativos a la oficina (`rel`), absolutos si caen en una carpeta de
  *  trabajo (trabajo.ts; el front los pide igual) o, si caen afuera, con su nombre y su `ruta` absoluta (sin `rel`).
  *  Las notas internas (`ArchivosEntrega.ignorados`, como las notas del propio agente) no van: undefined. */
@@ -403,8 +411,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     aplicarEleccion(ctx, eleccion)
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
-    // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : ''].filter((x) => x).join('\n\n')
+    // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): corto
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp

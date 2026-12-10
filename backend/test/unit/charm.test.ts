@@ -36,7 +36,7 @@ describe('charm', () => {
     const { chats, llamar } = armar()
     const r = await llamar('POST', '/api/charm/voz', { wav, sesion: SESION.toUpperCase() })
     expect(r).toEqual({ status: 200, j: { texto: 'qué tengo hoy', reply: 'Tenés dos cosas.' } })
-    expect(chats).toEqual([{ agent: 'ana', message: marcaNotaDeVoz + 'qué tengo hoy', session: SESION }])
+    expect(chats).toEqual([{ agent: 'ana', message: marcaNotaDeVoz + 'qué tengo hoy', session: SESION, charm: true }])
   })
 
   test('voz: también acepta el WAV tal cual, con la sesión en la dirección', async () => {
@@ -170,7 +170,7 @@ describe('charm: hablarle en dos pasos', () => {
     const { chats, llamar } = armar({ chat: async (c) => { chats.push(c); return { status: 200, json: Buffer.from(JSON.stringify({ reply: 'La reunión se pisa con el **dentista**. ¿La paso a las 16?' })) } } })
     const r = await llamar('POST', '/api/charm/preguntar', { texto: 'qué tengo hoy', sesion: SESION })
     expect(r).toEqual({ status: 200, j: { reply: 'La reunión se pisa con el dentista. ¿La paso a las 16?', sino: true } })
-    expect(chats.at(-1)).toEqual({ agent: 'ana', message: marcaNotaDeVoz + 'qué tengo hoy', session: SESION })
+    expect(chats.at(-1)).toEqual({ agent: 'ana', message: marcaNotaDeVoz + 'qué tengo hoy', session: SESION, charm: true })
     await llamar('POST', '/api/charm/preguntar', { texto: 'Sí', sesion: SESION, voz: false })
     expect(chats.at(-1)).toMatchObject({ message: 'Sí' })
     expect((await llamar('POST', '/api/charm/preguntar', { texto: 'x', sesion: 'mal' }))!.status).toBe(400)

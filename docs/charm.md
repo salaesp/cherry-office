@@ -65,6 +65,9 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | `GET`/`PUT /api/charm-firmware` | Ver o subir el firmware desde Ajustes › Dispositivos (fuera de `/api/charm/`: un charm no puede). Acepta el `.bin` completo o solo el programa |
 
 - La charla aparece en la oficina como una charla común con la secretaría.
+- **Respuestas cortas:** todo lo que el charm le manda a la secretaría va con `charm: true` (`POST /api/chat`), y la oficina le suma en ese turno
+  que contesta en una pantalla chiquita: una a tres oraciones, lo importante primero, sin listas ni enlaces, y que ofrezca el resto
+  (`instruccionCharm` en `backend/src/rutas-chat.ts`). Si la charla sigue en la web, ahí contesta como siempre.
 - La respuesta puede tardar (la secretaría es un agente): el charm espera hasta un par de minutos.
 - Errores: 400 (audio o pedido mal), 401 (token revocado: hay que volver a vincular), 409 (sin secretaría), 422 (no se entendió),
   503 (sin transcriptor o sin voz en la oficina).
