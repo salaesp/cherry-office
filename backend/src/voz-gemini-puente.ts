@@ -101,7 +101,12 @@ export class PuenteGemini {
     this.c.alTexto = (t) => {
       let m: unknown
       try { m = JSON.parse(t) } catch { return }
-      if (esObjeto(m) && m.tipo === 'colgar') this.cerrar('colgó')
+      if (esObjeto(m) && m.tipo === 'colgar') {
+        // cómo anduvo el audio en el charm (desde la 3.0.5): lo grabado, lo mandado y lo que se perdió, en ms
+        const n = (k: string) => (typeof m[k] === 'number' && Number.isFinite(m[k]) ? Math.round(m[k] as number) : undefined)
+        if (n('grabado_ms') !== undefined) this.anotar(`el charm grabó ${n('grabado_ms')} ms, mandó ${n('mandado_ms')} ms, perdió ${n('perdido_ms')} ms; el envío más lento tardó ${n('envio_max_ms')} ms`)
+        this.cerrar('colgó')
+      }
     }
     this.c.alCerrar = (codigo) => this.cerrar(`el charm cortó, ${codigo ?? 'sin código'}`)
     this.revisar = setInterval(() => { this.soltarContexto(); this.ponerEstado() }, TiemposPuente.revisar)
