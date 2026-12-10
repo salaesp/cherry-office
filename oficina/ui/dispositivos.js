@@ -4,7 +4,9 @@
    API: GET /api/dispositivos, POST /api/dispositivos/codigo {tipo, base}, PATCH /api/dispositivos/:id {nombre},
    DELETE /api/dispositivos/:id, POST /api/dispositivos/memoria {nombre, base} (acceso de un Claude de afuera a la memoria:
    devuelve el comando `claude mcp add` con el token, que se ve una sola vez). Sin protección la
-   API responde 404 y la sección lo explica. */
+   API responde 404 y la sección lo explica.
+   El charm se suma por Bluetooth desde acá (ui/charm-ble.js): también el puente para usarlo sin wifi y el firmware que los
+   charms se bajan para actualizarse (GET/PUT /api/charm-firmware). */
 window.App = window.App || {};
 App.Dispositivos = (function () {
   'use strict';
@@ -32,7 +34,7 @@ App.Dispositivos = (function () {
   var ICONOS = { celular: 'telefono', navegador: 'enchufe', escritorio: 'edificio', charm: 'chispa', memoria: 'libro' };
 
   function pintar(crear) {
-    var vivo = true, lista = null, codigo = null, A = App.Ajustes;
+    var vivo = true, lista = null, codigo = null, firmware = null, A = App.Ajustes;
     var hj = crear({ titulo: 'Dispositivos', ancho: 720, alCerrar: function () { vivo = false; } });
     var cont = A.bloques(), err = h('div.error-txt');
     App.add(hj.cuerpo, cont, err);
@@ -40,7 +42,11 @@ App.Dispositivos = (function () {
     App.add(cont, App.cargando('Revisando…'));
 
     function cargar() {
-      return App.api.get('/api/dispositivos').then(function (r) { if (!vivo) return; lista = r.dispositivos || []; err.textContent = ''; dibujar(); })
+      return App.api.get('/api/dispositivos').then(function (r) {
+        if (!vivo) return; lista = r.dispositivos || []; err.textContent = ''; dibujar();
+        // después (no a la vez: los GET simultáneos van en un lote, y /api/dispositivos no pasa por ahí)
+        App.api.get('/api/charm-firmware').then(function (f) { firmware = f; if (vivo) dibujar(); }, function () { /* sin charm */ });
+      })
         .catch(function (e) {
           if (!vivo) return;
           App.add(App.vaciar(cont), App.avisoCaja('aviso', [h('b', 'La protección está apagada.'),
@@ -93,11 +99,6 @@ App.Dispositivos = (function () {
           h('p', 'Vale 5 minutos y se usa una sola vez.'),
           h('div.aj-url', h('code', pegar), h('button.btn.chico', { type: 'button', onclick: function () { copiar(pegar); } }, App.icono('copiar'), 'Copiar'))));
       }
-      if (codigo.tipo === 'charm') return h('div.aj-qr', h('div.aj-qr-txt',
-        h('b', 'Código para el charm'),
-        h('p', 'Se lo escribís (o pegás) en la página de configuración del charm, junto con el wifi y la dirección de la oficina.'),
-        h('p', 'Vale 5 minutos y se usa una sola vez.'),
-        h('div.aj-url', h('code', r.codigo), h('button.btn.chico', { type: 'button', onclick: function () { copiar(r.codigo); } }, App.icono('copiar'), 'Copiar'))));
       return h('div.aj-qr',
         qr ? h('div.aj-qr-img.aj-qr-svg', qr) : null,
         h('div.aj-qr-txt',
@@ -130,10 +131,17 @@ App.Dispositivos = (function () {
         App.fila({ marca: 'telefono', titulo: 'Vincular el celular', sub: 'Con el QR de la app de Android', principal: A.boton('Mostrar QR', function () { pedir('celular'); }, true) }),
         App.fila({ marca: 'edificio', titulo: 'Conectar la app de escritorio', sub: 'La app de Mac o Windows usando esta oficina', principal: A.boton('Crear enlace', function () { pedir('escritorio'); }) }),
         App.fila({ marca: 'enchufe', titulo: 'Abrir en otro navegador', sub: 'Un enlace o QR de un solo uso', principal: A.boton('Crear enlace', function () { pedir('navegador'); }) }),
-        App.fila({ marca: 'chispa', titulo: 'Vincular el charm', sub: 'Un código de un solo uso para su configuración', principal: A.boton('Crear código', function () { pedir('charm'); }) }),
         App.fila({ marca: 'libro', titulo: 'Conectar un Claude de afuera', sub: 'Claude Code en otra compu, solo a la memoria', principal: A.boton('Crear acceso', pedirMemoria) })],
         'Cada dispositivo entra con su propio acceso, así que podés revocar uno sin cambiar nada en los demás.');
-      App.add(cont, vincular, bloqueCodigo());
+      var fw = firmware && firmware.version ? 'Versión ' + firmware.version + ' lista para los charms' : 'Para que se actualicen por wifi';
+      var charm = A.lista('Charm', [
+        App.fila({ marca: 'chispa', titulo: 'Sumar charm', sub: 'Por Bluetooth, desde el celu',
+          principal: A.boton('Sumar', function () { App.CharmBle.sumar(hj, cargar); }) }),
+        App.fila({ marca: 'telefono', titulo: 'Puente', sub: 'Para usarlo sin wifi, con el celu',
+          principal: A.boton('Abrir', function () { App.CharmBle.abrirPuente(hj); }) }),
+        firmware ? App.fila({ marca: 'enchufe', titulo: 'Firmware', sub: fw, principal: A.boton('Subir…', function () { App.CharmBle.subirFirmware(cargar); }) }) : null].filter(Boolean),
+        App.CharmBle.disponible() ? null : 'Este navegador no tiene Bluetooth: sumalo desde Chrome en un celular Android.');
+      App.add(cont, vincular, bloqueCodigo(), charm);
       if (!lista.length) App.add(cont, App.vacio('telefono', 'Todavía no hay dispositivos vinculados', 'Vinculá el celular o abrí la oficina en otro navegador con los botones de arriba.'));
       else App.add(cont, A.lista('Vinculados', lista.map(fila), 'Se renueva solo con el uso. Si perdés un dispositivo, revocalo acá.', { cuenta: String(lista.length) }));
     }

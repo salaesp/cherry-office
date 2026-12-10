@@ -1,87 +1,90 @@
 # Firmware del charm (Waveshare ESP32-S3-Touch-LCD-1.83)
 
-Escrito pero **sin probar en la placa**: la lógica (gestos del táctil, desplazamiento, texto, JSON, WAV) y el dibujo de las pantallas se prueban
-en la compu, y el programa completo **compila** con el paquete de placas real (esp32 3.3.0), pero eso no reemplaza cargarlo y ver qué hace.
-Protocolo y vinculación: `../../docs/charm.md`.
+La versión 1 (la cara a color, el táctil, la batería y el dormir) **anda en la placa**. La **2.0** (esta) cambia la experiencia entera y
+todavía **no se probó en la placa**: la lógica y las pantallas se prueban en la compu, y el programa completo compila con el paquete de placas
+real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
 
-## Qué hace
-Todo se maneja con el dedo; los dos botones son atajos.
+## Cómo se usa
+Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio.
 
-| Pantalla | Dedo | BOOT | PWR (corto) |
-|---|---|---|---|
-| **Menú** (la cara esperando) | **mantener apretado**: graba mientras no lo sueltes · deslizar de costado: charla nueva | graba | charla nueva |
-| **Grabando** | soltar: la manda · deslizar de costado antes de soltar: cancela | (si se empezó con BOOT) la manda | cancela |
-| **Pensando** | tocar: cancela | | cancela |
-| **Respuesta** | deslizar arriba y abajo: la recorre · tocar: menú · mantener: otra pregunta | otra pregunta | menú |
-| **Un error** | tocar: menú (o reintentar, si dice) | igual | igual |
+- **Hablarle:** mantené apretado el **botón del costado (BOOT)**, hablá y soltalo. También manteniendo el dedo en la pantalla (fuera de un
+  botón); deslizar de costado antes de soltar cancela. Primero aparece lo que entendió y después la respuesta. Si la secretaría terminó con una
+  pregunta de sí o no, aparecen los dos botones.
+- **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión». Tocar la
+  línea lleva a Para vos. **Tocar la cara empieza una llamada.**
+- **Charla:** lo que hablaron (las últimas 20), lo tuyo chico a la derecha. **Tocar una respuesta la dice en voz alta**; otro toque la calla.
+- **Para vos:** lo que te espera en la oficina, de a una tarjeta (deslizar arriba y abajo para pasar). Los botones hacen lo mismo que en los
+  avisos del celular, con **4 segundos para deshacer**. «Contestar» (o BOOT con la tarjeta a la vista) contesta hablando.
+- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo, aunque la
+  pantalla esté apagada.
+- **Llamada:** se habla por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca moviéndose y el
+  subtítulo). El botón rojo o PWR corta; si no decís nada tres veces seguidas, corta sola.
+- **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo abajo.
+- **Luz y batería:** a los 30 s baja la luz, al minuto se apaga; se prende tocándola, con un botón o levantándolo. Con batería, a los
+  10 minutos apagado **duerme del todo** y se despierta solo cada 15 minutos a ver si hay avisos (sin prender la pantalla si no hay nada).
+- **PWR corto:** vuelve (cierra lo de encima, va a Inicio o apaga la pantalla). **PWR largo** apaga la placa.
+- **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
+- Una charla sigue mientras no pasen 15 minutos sin hablar; después la oficina la ve como otra conversación.
 
-- La respuesta muestra arriba, en azul, lo que entendió de lo que dijiste, y abajo lo que contestó la secretaría.
-- Un pitido corto al empezar a grabar y otro al mandar.
-- **Charlas:** el menú dice abajo de la cara si lo próximo que digas abre una charla («charla nueva») o sigue una («charla en curso: 2»). Sigue
-  mientras no pasen 15 minutos sin hablar. Al encender empieza una nueva; al despertar de dormir, sigue la que había si no venció.
-- **Cancelar mientras piensa:** la pregunta ya llegó a la oficina (allá queda en la charla); el charm solo descarta la respuesta.
-- **Luz y batería:** arriba a la derecha, la batería (en verde si está cargando; no aparece si no hay batería). A los 30 s sin usarla la
-  pantalla baja la luz; al minuto se apaga. Se prende tocándola, con un botón o **levantando el charm** (acelerómetro). Con batería y sin USB,
-  a los 10 minutos apagada **duerme del todo**: se despierta tocando la pantalla o con BOOT (arranca de nuevo, unos segundos para el wifi).
-- **PWR largo** apaga la placa (lo hace el chip de batería, no el programa).
-- **BOOT apretado 5 s al encender:** borra la configuración.
-- Sin configuración abre el wifi `Charm-XXXX`; en `192.168.4.1` se carga el wifi de la oficina, su dirección y el código de
-  Ajustes › Dispositivos › Vincular el charm.
+### Vincularlo
+Se suma **desde el celu, por Bluetooth** (Chrome en Android; el iPhone no deja usar Bluetooth desde una página): en la oficina, Ajustes ›
+Dispositivos › **Sumar charm**. El charm y el celu muestran el mismo número de seis cifras y se acepta en los dos; después se elige el wifi
+y listo. Ya no abre un wifi propio.
+
+### Sin wifi (en la calle)
+Con la oficina abierta en el celu en Ajustes › Dispositivos › **Puente**, el charm usa el celu para llegar a la oficina cuando no tiene wifi.
+La voz va comprimida (4 veces menos). Por el puente no hay voz de respuesta ni llamada: la respuesta se lee.
+
+### Actualizarlo por wifi
+Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos › **Firmware › Subir…** se sube el `charm.bin` y el charm ofrece
+«Hay una versión nueva» en Para vos.
 
 ## Cómo está armado
 | Archivo | Qué tiene |
 |---|---|
-| `charm.ino` | El programa: las pantallas como estados, los gestos, la grabación y el pedido a la oficina en tareas aparte (la pantalla sigue animada y se puede cancelar), la luz y el dormir |
-| `placa.c`, `placa.h` | La placa: pantalla ST7789P, táctil CST816, chip de batería AXP2101 (y el botón PWR, que va a él), acelerómetro QMI8658, micrófonos (ES7210) y parlante (ES8311). Driver de ESP-IDF directo, sin librerías de Arduino |
-| `pantallas.h`, `dibujo.h` | Cómo se ve cada pantalla, dibujada en memoria (sin hardware) |
-| `logica.h`, `fuente.h`, `iconos.h` | Gestos del táctil, desplazamiento con inercia, texto y páginas, JSON, WAV, la letra |
+| `charm.ino` | El programa: las pantallas, los gestos, grabar, preguntar en dos pasos, la voz, la llamada, los avisos, el modo mesa, actualizar y vincular |
+| `oficina.h`, `oficina.cpp` | Los pedidos a la oficina: por wifi si hay, si no por el celu |
+| `ble_charm.h`, `ble_charm.c` | El Bluetooth (NimBLE): el servicio para vincularlo, el puente y los vínculos guardados |
+| `placa.c`, `placa.h` | La placa: pantalla, táctil, chip de batería y PWR, acelerómetro, micrófonos y parlante. Driver de ESP-IDF directo |
+| `pantallas.h`, `dibujo.h`, `letras.h` | Cómo se ve cada pantalla (dibujada en memoria, sin hardware) y la letra Inter, ya dibujada |
+| `logica.h` | Gestos, desplazamiento, texto, JSON, WAV, ADPCM, cuándo terminaste de hablar, hora y fecha |
+| `herramientas/letras.py` | Arma `letras.h` desde la Inter (OFL 1.1): `python3 herramientas/letras.py > letras.h` |
 | `test/` | Las pruebas de la lógica y `vista.cpp`, que dibuja las pantallas en la compu |
 
 ## Armarlo
-Esta carpeta ya trae todo (ver `NOTICE.md`): no hay que copiar nada ni instalar librerías. Se compila con el paquete de placas
-**esp32 de Espressif 3.3.0** de las dos maneras:
-
-### Desde la terminal (recomendado)
-Con [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/) y Python 3:
+Esta carpeta ya trae todo (ver `NOTICE.md`). Con [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/) y Python 3:
 ```bash
 pip install esptool
+```
+```bash
 bash firmware/charm/compilar.sh
 ```
-La primera vez baja el paquete de la placa (unos 500 MB) y compila; tarda varios minutos. Deja `firmware/charm/build/charm.bin` (1,3 MB, con
-todo adentro). Para cargarlo, con la placa conectada por USB-C:
+Deja `firmware/charm/build/charm.bin` (1,6 MB, con todo adentro). Para cargarlo, con la placa conectada por USB-C:
 ```bash
 python3 -m esptool --chip esp32s3 write-flash 0x0 firmware/charm/build/charm.bin
 ```
-Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la enchufás, soltalo y repetí el comando (agregá `--port /dev/ttyACM0`, o
-`COM3` en Windows, si hay más de un puerto). Para ver los mensajes: `python3 -m serial.tools.miniterm <puerto> 115200` (con `pip install pyserial`).
+Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la enchufás, soltalo y repetí el comando. Para ver los mensajes:
+`python3 -m serial.tools.miniterm <puerto> 115200` (con `pip install pyserial`).
 
-### Con el Arduino IDE 2
-1. Instalar el paquete **esp32 de Espressif 3.3.0 o más** (Gestor de placas).
-2. Abrir `firmware/charm/charm.ino`. Placa «ESP32S3 Dev Module» con: *Flash Size* 16 MB, *PSRAM* «OPI PSRAM», *USB CDC On Boot* «Enabled»,
-   *Partition Scheme* «16M Flash (3MB APP/9.9MB FATFS)» (deja lugar para dos programas: hace falta para actualizarlo por wifi más adelante).
-3. Conectar la placa, elegir el puerto y **Subir**. Monitor serie a 115200.
+Con el Arduino IDE 2: paquete **esp32 de Espressif 3.3.0**, placa «ESP32S3 Dev Module», *Flash Size* 16 MB, *PSRAM* «OPI PSRAM», *USB CDC On
+Boot* «Enabled», *Partition Scheme* «16M Flash (3MB APP/9.9MB FATFS)».
 
-## Qué mirar al probar por primera vez
-Al arrancar, el monitor serie dice qué anduvo: `pantalla 1 · táctil 1 · batería 1 · movimiento 1 · audio 1`. Lo que salga en 0 no se
-encontró; el resto sigue andando. Lo que asumí desde el paquete y los ejemplos de Waveshare, y no pude comprobar (todo está arriba de `placa.c`):
-- **Colores:** si se ven en negativo, poner `LCD_INVERTIR` en `false`. Si el rojo y el azul están cambiados, cambiar `LCD_RGB_ELEMENT_ORDER_RGB`
-  por `..._BGR` en `iniciar_pantalla`.
-- **La imagen corrida** (una franja de basura arriba o abajo): ajustar `LCD_GAP_Y` (los paneles parecidos de 240 × 280 usan 20). Si hay ruido o
-  rayas, bajar `LCD_HZ` a 24 MHz, que es lo que usa Waveshare.
-- **El táctil del otro lado:** `TACTIL_ESPEJO_X` / `TACTIL_ESPEJO_Y`.
-- **El botón PWR:** se lee por el chip de batería (los avisos de apretada corta del AXP2101). Si no responde, el resto anda igual con el dedo.
-- **El micrófono:** se graba con los dos micrófonos y se promedian. Si la voz llega baja o saturada, tocar `MIC_GANANCIA` (está en 30 dB;
-  Waveshare usa 24). Si llega solo ruido, puede que el ES7210 no esté en la dirección de siempre (0x40): mirar el monitor serie.
-- **El pitido:** si suena muy fuerte o nada, `PARLANTE_VOL`.
-- **Levantar para prender:** el umbral está en `placa_movimiento` (2400, ~0,3 g). Si se prende sola sobre la mesa, subirlo.
-- **Dormir del todo:** el táctil la despierta con su línea de aviso (TP_INT, GPIO 13). Si no se despierta tocándola, queda BOOT.
-- **HTTPS:** usa el paquete de certificados del ESP-IDF (`esp_crt_bundle_attach`), sin `setInsecure()`. Con una dirección `http://` de la red local
-  también anda (sin cifrar).
+## Qué mirar al probar la 2.0
+Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nuevo:
+- **Bluetooth:** que aparezca como «Charm-XXXX» en «Sumar charm» y que el número salga en las dos pantallas. Si el celu no pide el número y
+  falla, mirá el monitor serie.
+- **Que se acuerde del celu:** después de apagarlo y prenderlo, el puente no debería volver a pedir el número.
+- **Wifi y Bluetooth a la vez:** comparten la antena; si los pedidos se cortan seguido, avisame.
+- **La voz:** que la respuesta en voz suene bien (`PARLANTE_VOL` en `placa.c` si está fuerte o baja) y que la boca se mueva.
+- **La llamada:** cuándo da por terminado lo que dijiste está en `FinDeHabla` (`logica.h`): 1,1 s de silencio. Si te corta a mitad de una frase,
+  subir `SILENCIO_MS`.
+- **El despertar cada 15 minutos:** que no prenda la pantalla si no hay avisos.
+- **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
-La lógica:
+La lógica (con los detectores de errores de memoria):
 ```bash
-g++ -std=c++17 -Wall -Wextra -I. test/logica_test.cpp -o /tmp/logica_test && /tmp/logica_test
+g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I. test/logica_test.cpp -o /tmp/logica_test && /tmp/logica_test
 ```
 Ver las pantallas sin la placa (deja un `.ppm` por pantalla; `cara.json` es lo que responde `GET /api/charm/cara?color=1`, y es opcional):
 ```bash

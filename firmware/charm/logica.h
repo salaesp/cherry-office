@@ -2,6 +2,8 @@
 // compu: test/logica_test.cpp.
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -104,6 +106,132 @@ inline bool jsonEntero(const std::string& j, const char* clave, int& salida) {
   return true;
 }
 
+/* ---------- JSON entero (para las listas de tarjetas): lee cualquier JSON a un árbol chico ---------- */
+struct Json {
+  enum Tipo { NADA, NULO, BOOL, NUM, TEXTO, LISTA, OBJETO } t = NADA;
+  double n = 0; bool b = false; std::string s;
+  std::vector<Json> v; std::vector<std::string> k;   // en un objeto, k[i] es la clave de v[i]
+  bool hay() const { return t != NADA && t != NULO; }
+  size_t size() const { return v.size(); }
+  const Json& operator[](size_t i) const { static const Json nada; return i < v.size() ? v[i] : nada; }
+  const Json& operator[](int i) const { return (*this)[(size_t)(i < 0 ? v.size() : (size_t)i)]; }
+  const Json& operator[](const char* clave) const {
+    static const Json nada;
+    if (t != OBJETO) return nada;
+    for (size_t i = 0; i < k.size(); i++) if (k[i] == clave) return v[i];
+    return nada;
+  }
+  std::string texto(const std::string& si_no = "") const { return t == TEXTO ? s : si_no; }
+  long long entero(long long si_no = 0) const { return t == NUM ? (long long)n : si_no; }
+  bool verdad() const { return (t == BOOL && b) || (t == NUM && n != 0); }
+};
+
+namespace detalle {
+struct LectorJson {
+  const std::string& j; size_t p = 0; int hondo = 0;
+  explicit LectorJson(const std::string& s) : j(s) {}
+  void blancos() { while (p < j.size() && (j[p] == ' ' || j[p] == '\n' || j[p] == '\t' || j[p] == '\r')) p++; }
+  bool hex4(uint32_t& v) {
+    if (p + 4 > j.size()) return false;
+    v = 0;
+    for (int i = 0; i < 4; i++) {
+      char c = j[p + i]; v <<= 4;
+      if (c >= '0' && c <= '9') v |= c - '0'; else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10; else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10; else return false;
+    }
+    p += 4;
+    return true;
+  }
+  bool texto(std::string& o) {
+    if (p >= j.size() || j[p] != '"') return false;
+    p++;
+    while (p < j.size()) {
+      char c = j[p++];
+      if (c == '"') return true;
+      if (c != '\\') { o += c; continue; }
+      if (p >= j.size()) return false;
+      char e = j[p++];
+      switch (e) {
+        case 'n': o += '\n'; break; case 't': o += '\t'; break; case 'r': case 'b': case 'f': break;
+        case 'u': {
+          uint32_t v; if (!hex4(v)) return false;
+          if (v >= 0xD800 && v < 0xDC00 && p + 1 < j.size() && j[p] == '\\' && j[p + 1] == 'u') {
+            size_t antes = p; p += 2; uint32_t lo;
+            if (hex4(lo) && lo >= 0xDC00 && lo < 0xE000) v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00); else p = antes;
+          }
+          o += aUtf8(v);
+          break;
+        }
+        default: o += e;
+      }
+    }
+    return false;
+  }
+  bool valor(Json& o) {
+    if (++hondo > 24) return false;
+    blancos();
+    if (p >= j.size()) return false;
+    char c = j[p];
+    bool ok = true;
+    if (c == '"') { o.t = Json::TEXTO; ok = texto(o.s); }
+    else if (c == '{') {
+      o.t = Json::OBJETO; p++; blancos();
+      if (p < j.size() && j[p] == '}') p++;
+      else for (;;) {
+        blancos(); std::string clave;
+        if (!texto(clave)) { ok = false; break; }
+        blancos(); if (p >= j.size() || j[p] != ':') { ok = false; break; } p++;
+        Json h; if (!valor(h)) { ok = false; break; }
+        o.k.push_back(clave); o.v.push_back(std::move(h));
+        blancos(); if (p < j.size() && j[p] == ',') { p++; continue; }
+        if (p < j.size() && j[p] == '}') { p++; break; }
+        ok = false; break;
+      }
+    } else if (c == '[') {
+      o.t = Json::LISTA; p++; blancos();
+      if (p < j.size() && j[p] == ']') p++;
+      else for (;;) {
+        Json h; if (!valor(h)) { ok = false; break; }
+        o.v.push_back(std::move(h));
+        blancos(); if (p < j.size() && j[p] == ',') { p++; continue; }
+        if (p < j.size() && j[p] == ']') { p++; break; }
+        ok = false; break;
+      }
+    } else if (j.compare(p, 4, "true") == 0) { o.t = Json::BOOL; o.b = true; p += 4; }
+    else if (j.compare(p, 5, "false") == 0) { o.t = Json::BOOL; p += 5; }
+    else if (j.compare(p, 4, "null") == 0) { o.t = Json::NULO; p += 4; }
+    else if (c == '-' || (c >= '0' && c <= '9')) {
+      size_t q = p; if (j[q] == '-') q++;
+      while (q < j.size() && ((j[q] >= '0' && j[q] <= '9') || j[q] == '.' || j[q] == 'e' || j[q] == 'E' || j[q] == '+' || j[q] == '-')) q++;
+      o.t = Json::NUM; o.n = strtod(j.substr(p, q - p).c_str(), nullptr); p = q;
+    } else ok = false;
+    hondo--;
+    return ok;
+  }
+};
+}  // namespace detalle
+
+/* Lee `j` entero; false si no es JSON (y `o` queda vacío). */
+inline bool leerJson(const std::string& j, Json& o) {
+  detalle::LectorJson l(j);
+  Json r;
+  if (!l.valor(r)) { o = Json(); return false; }
+  l.blancos();
+  if (l.p != j.size()) { o = Json(); return false; }
+  o = std::move(r);
+  return true;
+}
+
+/* Un texto listo para ir entre comillas en un JSON. */
+inline std::string escaparJson(const std::string& s) {
+  std::string o;
+  for (unsigned char c : s) {
+    if (c == '"') o += "\\\""; else if (c == '\\') o += "\\\\"; else if (c == '\n') o += "\\n"; else if (c == '\r') o += "\\r"; else if (c == '\t') o += "\\t";
+    else if (c < 0x20) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+    else o += (char)c;
+  }
+  return o;
+}
+
 /* De «ff00aa» a bytes; falla si hay algo que no es hexadecimal o sobra un dígito. */
 inline bool hexABytes(const std::string& h, std::vector<uint8_t>& salida) {
   if (h.size() % 2) return false;
@@ -151,6 +279,103 @@ inline int nivelVoz(const int16_t* m, size_t n) {
   return v < 0 ? 0 : v > 100 ? 100 : v;
 }
 
+/* Lee la cabecera de un WAV PCM de 16 bits (la voz de la secretaría que manda la oficina). Deja dónde empieza el audio y cuántos
+   bytes tiene; false si no es un WAV que se pueda tocar. */
+inline bool leerWav(const uint8_t* w, size_t n, uint32_t& frecuencia, uint16_t& canales, size_t& inicio, size_t& bytes) {
+  if (n < 12 || w[0] != 'R' || w[1] != 'I' || w[2] != 'F' || w[3] != 'F' || w[8] != 'W' || w[9] != 'A' || w[10] != 'V' || w[11] != 'E') return false;
+  auto u32 = [&](size_t i) { return (uint32_t)w[i] | ((uint32_t)w[i + 1] << 8) | ((uint32_t)w[i + 2] << 16) | ((uint32_t)w[i + 3] << 24); };
+  auto u16 = [&](size_t i) { return (uint16_t)(w[i] | (w[i + 1] << 8)); };
+  bool fmt = false; size_t p = 12;
+  while (p + 8 <= n) {
+    uint32_t largo = u32(p + 4);
+    if (w[p] == 'f' && w[p + 1] == 'm' && w[p + 2] == 't' && w[p + 3] == ' ' && p + 24 <= n) {
+      if (u16(p + 8) != 1 || u16(p + 22) != 16) return false;      // solo PCM de 16 bits
+      canales = u16(p + 10); frecuencia = u32(p + 12); fmt = true;
+    } else if (w[p] == 'd' && w[p + 1] == 'a' && w[p + 2] == 't' && w[p + 3] == 'a') {
+      if (!fmt || !canales) return false;
+      inicio = p + 8;
+      bytes = std::min((size_t)largo, n - inicio);                  // 0xFFFFFFFF: «hasta el final» (audio que se va generando)
+      bytes -= bytes % (2 * canales);
+      return true;
+    }
+    p += 8 + largo + (largo & 1);
+  }
+  return false;
+}
+
+/* ---------- IMA ADPCM: el audio en 4 bits por muestra, para que la voz entre por Bluetooth (4 veces menos) ----------
+   La oficina lo vuelve a PCM (charm.ts). Empieza en 0 y sigue de corrido: el que lee arranca igual. */
+class Adpcm {
+ public:
+  /* Codifica `n` muestras (n par) en n/2 bytes: la primera muestra en los 4 bits de abajo. */
+  void codificar(const int16_t* in, size_t n, uint8_t* out) {
+    for (size_t i = 0; i + 1 < n; i += 2) {
+      uint8_t a = una(in[i]), b = una(in[i + 1]);   // en dos pasos: el orden importa (cada una cambia el estado)
+      out[i / 2] = (uint8_t)(a | (b << 4));
+    }
+  }
+  int pred = 0, idx = 0;
+  static int paso(int i) {
+    static const int16_t T[89] = {7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,
+      279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,
+      5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767};
+    return T[i];
+  }
+  static int ajuste(int nib) { static const int8_t A[8] = {-1, -1, -1, -1, 2, 4, 6, 8}; return A[nib & 7]; }
+ private:
+  uint8_t una(int16_t m) {
+    int p = paso(idx), d = m - pred, nib = 0;
+    if (d < 0) { nib = 8; d = -d; }
+    int dif = p >> 3;
+    if (d >= p) { nib |= 4; d -= p; dif += p; }
+    if (d >= p >> 1) { nib |= 2; d -= p >> 1; dif += p >> 1; }
+    if (d >= p >> 2) { nib |= 1; dif += p >> 2; }
+    pred += (nib & 8) ? -dif : dif;
+    pred = pred > 32767 ? 32767 : pred < -32768 ? -32768 : pred;
+    idx += ajuste(nib); idx = idx < 0 ? 0 : idx > 88 ? 88 : idx;
+    return (uint8_t)nib;
+  }
+};
+/* Lo inverso (para probar el codificador en la compu). */
+inline void decodificarAdpcm(const uint8_t* in, size_t bytes, int16_t* out) {
+  int pred = 0, idx = 0;
+  for (size_t i = 0; i < bytes * 2; i++) {
+    int nib = (in[i / 2] >> ((i & 1) * 4)) & 15, p = Adpcm::paso(idx), dif = p >> 3;
+    if (nib & 4) dif += p;
+    if (nib & 2) dif += p >> 1;
+    if (nib & 1) dif += p >> 2;
+    pred += (nib & 8) ? -dif : dif;
+    pred = pred > 32767 ? 32767 : pred < -32768 ? -32768 : pred;
+    idx += Adpcm::ajuste(nib); idx = idx < 0 ? 0 : idx > 88 ? 88 : idx;
+    out[i] = (int16_t)pred;
+  }
+}
+
+/* ---------- ¿terminó de hablar? (la llamada: no hay que mantener nada apretado) ----------
+   Se le pasa el nivel de cada pedacito de audio (nivelVoz, 0 a 100) y cuánto dura. Aprende el ruido del lugar, espera a que
+   haya voz un rato (HABLA_MS) y dice que terminó cuando sigue SILENCIO_MS en silencio. Si nunca empieza a hablar, a los
+   ESPERA_MS se da por vencido (vencio()). */
+class FinDeHabla {
+ public:
+  static const uint32_t HABLA_MS = 250, SILENCIO_MS = 1100, ESPERA_MS = 8000;
+  void empezar() { ruido_ = 30; voz_ = 0; silencio_ = 0; total_ = 0; hablo_ = false; }
+  /* true cuando terminó de hablar. */
+  bool muestra(int nivel, uint32_t ms) {
+    total_ += ms;
+    const int umbral = ruido_ + 12;
+    if (nivel > umbral) { voz_ += ms; silencio_ = 0; if (voz_ >= HABLA_MS) hablo_ = true; }
+    else {
+      silencio_ += ms; if (!hablo_) voz_ = 0;
+      ruido_ += (nivel - ruido_) / 8;                               // el ruido se aprende en los silencios
+    }
+    return hablo_ && silencio_ >= SILENCIO_MS;
+  }
+  bool hablo() const { return hablo_; }
+  bool vencio() const { return !hablo_ && total_ >= ESPERA_MS; }
+ private:
+  int ruido_ = 30; uint32_t voz_ = 0, silencio_ = 0, total_ = 0; bool hablo_ = false;
+};
+
 /* ---------- UUID v4 a partir de 16 bytes al azar ---------- */
 inline std::string uuidV4(const uint8_t r0[16]) {
   uint8_t r[16]; for (int i = 0; i < 16; i++) r[i] = r0[i];
@@ -174,54 +399,34 @@ inline std::string normalizarBase(std::string s) {
   return s.size() > h ? s : "";
 }
 
-/* ---------- el texto en la pantalla: glifos de 5×7 con acentos y páginas ---------- */
+/* Las redes que encontró el charm, sin repetir (la misma red con varias antenas) ni vacías, de la que mejor se oye a la peor. */
+struct Red { std::string ssid; int rssi; };
+inline std::vector<Red> redesUnicas(const std::vector<Red>& todas, size_t max = 15) {
+  std::vector<Red> o;
+  for (const Red& r : todas) {
+    if (r.ssid.empty()) continue;
+    bool ya = false;
+    for (Red& x : o) if (x.ssid == r.ssid) { ya = true; if (r.rssi > x.rssi) x.rssi = r.rssi; }
+    if (!ya) o.push_back(r);
+  }
+  std::sort(o.begin(), o.end(), [](const Red& a, const Red& b) { return a.rssi > b.rssi; });
+  if (o.size() > max) o.resize(max);
+  return o;
+}
+
+/* ---------- el texto: lo que la letra no tiene ---------- */
 inline std::u32string normalizarTexto(const std::u32string& t) {
   std::u32string o;
   for (char32_t c : t) {
     switch (c) {
-      case 0x2018: case 0x2019: o += U'\''; break;
-      case 0x201C: case 0x201D: case 0xAB: case 0xBB: o += U'"'; break;
-      case 0x2013: case 0x2014: case 0x2212: o += U'-'; break;
-      case 0x2022: case 0x25CF: case 0xB7: o += U'-'; break;
-      case 0x2026: o += U"..."; break;
-      case 0xA0: o += U' '; break;
+      case 0x2022: case 0x25CF: o += U'·'; break;
+      case 0x2212: o += U'-'; break;
+      case 0xA0: case 0x202F: case '\t': o += U' '; break;
       case '\r': break;
-      case '\t': o += U' '; break;
       default: o += c;
     }
   }
   return o;
-}
-
-/* Parte `texto` en líneas de `cols` columnas (sin cortar palabras si entran) y las junta en páginas de `filas` líneas. */
-inline std::vector<std::vector<std::u32string>> paginar(const std::u32string& texto0, int cols, int filas) {
-  std::u32string texto = normalizarTexto(texto0);
-  std::vector<std::u32string> lineas;
-  std::u32string actual;
-  auto cerrar = [&]() { lineas.push_back(actual); actual.clear(); };
-  size_t i = 0;
-  while (i < texto.size()) {
-    if (texto[i] == U'\n') { cerrar(); i++; continue; }
-    if (texto[i] == U' ') { if (!actual.empty()) { if ((int)actual.size() + 1 <= cols) actual += U' '; } i++; continue; }
-    size_t j = i; while (j < texto.size() && texto[j] != U' ' && texto[j] != U'\n') j++;
-    std::u32string pal = texto.substr(i, j - i);
-    i = j;
-    while ((int)pal.size() > cols) { // palabra más larga que la línea: se corta
-      if (!actual.empty()) cerrar();
-      lineas.push_back(pal.substr(0, cols)); pal = pal.substr(cols);
-    }
-    if (!actual.empty() && (int)(actual.size() + pal.size()) > cols) {
-      while (!actual.empty() && actual.back() == U' ') actual.pop_back();
-      cerrar();
-    }
-    actual += pal;
-  }
-  if (!actual.empty()) cerrar();
-  while (!lineas.empty() && lineas.back().empty()) lineas.pop_back();
-  std::vector<std::vector<std::u32string>> paginas;
-  for (size_t k = 0; k < lineas.size(); k += filas) paginas.push_back(std::vector<std::u32string>(lineas.begin() + k, lineas.begin() + std::min(lineas.size(), k + (size_t)filas)));
-  if (paginas.empty()) paginas.push_back({});
-  return paginas;
 }
 
 /* ---------- tiempo y colores ---------- */
@@ -231,6 +436,42 @@ inline std::string minSeg(uint32_t ms) {
   std::string seg = std::to_string(s % 60);
   return std::to_string(s / 60) + ":" + (seg.size() < 2 ? "0" : "") + seg;
 }
+
+/* La hora del lugar («10:42»), a partir de los segundos desde 1970 y la diferencia con UTC en minutos (la que manda la oficina). */
+inline std::string horaTexto(long long epoch, int zonaMin) {
+  long long t = epoch + (long long)zonaMin * 60;
+  long long d = ((t % 86400) + 86400) % 86400;
+  char b[8]; snprintf(b, sizeof b, "%d:%02d", (int)(d / 3600), (int)(d / 60 % 60));
+  return b;
+}
+/* «miércoles 9» */
+inline std::string fechaTexto(long long epoch, int zonaMin) {
+  static const char* D[7] = {"jueves", "viernes", "sábado", "domingo", "lunes", "martes", "miércoles"};   // el 1/1/1970 fue jueves
+  long long t = epoch + (long long)zonaMin * 60;
+  long long dias = t >= 0 ? t / 86400 : (t - 86399) / 86400;
+  // de días a fecha (Howard Hinnant, días desde 1970)
+  long long z = dias + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
+  unsigned doe = (unsigned)(z - era * 146097), yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153, dia = doy - (153 * mp + 2) / 5 + 1;
+  return std::string(D[((dias % 7) + 7) % 7]) + " " + std::to_string(dia);
+}
+
+/* ¿La versión `a` («1.4.2») es más nueva que `b`? */
+inline bool versionMayor(const std::string& a, const std::string& b) {
+  size_t i = 0, j = 0;
+  for (int k = 0; k < 4; k++) {
+    long x = 0, y = 0;
+    while (i < a.size() && a[i] >= '0' && a[i] <= '9') x = x * 10 + (a[i++] - '0');
+    while (j < b.size() && b[j] >= '0' && b[j] <= '9') y = y * 10 + (b[j++] - '0');
+    if (x != y) return x > y;
+    if (i < a.size()) i++;
+    if (j < b.size()) j++;
+  }
+  return false;
+}
+
+/* El número de seis cifras de la vinculación, en dos grupos: 48219 → «048 219». */
+inline std::string seisCifras(uint32_t n) { char b[12]; snprintf(b, sizeof b, "%03u %03u", (unsigned)(n / 1000 % 1000), (unsigned)(n % 1000)); return b; }
 
 /* Un color #rrggbb en el formato de la pantalla (RGB565). */
 constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
@@ -248,10 +489,12 @@ inline uint16_t mezclar565(uint16_t a, uint16_t b, int t) {
    · MANTENER: el dedo quedó quieto MANTENER_MS → empieza a grabar. Al soltar: SOLTAR_MANTENIDO, o MANTENIDO_CANCELADO si antes de
      soltar se deslizó de costado más de DESLIZ_PX (deslizar para cancelar, como en los audios del celular);
    · ARRASTRE: el dedo se mueve más en vertical que de costado (la respuesta se desplaza); `dy` es lo que se movió desde la vez anterior;
-   · SOLTAR_ARRASTRE: terminó un arrastre; `vel` es la velocidad del final, en puntos por segundo (para que siga un poco de largo);
-   · DESLIZ: se movió de costado más de DESLIZ_PX y soltó (charla nueva). */
+   · SOLTAR_ARRASTRE: terminó un arrastre; `vel` es la velocidad del final, en puntos por segundo (para que siga un poco de largo), y
+     `dy` lo que se movió en total;
+   · DESLIZ: se movió de costado más de DESLIZ_PX y soltó (cambia de pantalla); `dx` dice para qué lado (negativo: a la izquierda).
+   Mientras el dedo se mueve de costado, desliz() dice cuánto (para que la pantalla lo siga). */
 enum TipoGesto { G_NADA, G_TOQUE, G_MANTENER, G_SOLTAR_MANTENIDO, G_MANTENIDO_CANCELADO, G_ARRASTRE, G_SOLTAR_ARRASTRE, G_DESLIZ };
-struct Gesto { TipoGesto tipo = G_NADA; int x = 0, y = 0, dy = 0; float vel = 0; };
+struct Gesto { TipoGesto tipo = G_NADA; int x = 0, y = 0, dx = 0, dy = 0; float vel = 0; };
 
 class Tactil {
  public:
@@ -268,8 +511,8 @@ class Tactil {
       g.x = px_; g.y = py_;
       int dx = px_ - x0_, dy = py_ - y0_;
       if (modo_ == M_MANTENIDO) g.tipo = abs_(dx) > DESLIZ_PX ? G_MANTENIDO_CANCELADO : G_SOLTAR_MANTENIDO;
-      else if (modo_ == M_ARRASTRE) { g.tipo = G_SOLTAR_ARRASTRE; g.vel = ms - tp_ > 80 ? 0 : vel_; }
-      else if (abs_(dx) > DESLIZ_PX && abs_(dx) > abs_(dy)) g.tipo = G_DESLIZ, g.dy = dx;   // en un desliz, dy lleva el sentido (dx)
+      else if (modo_ == M_ARRASTRE) { g.tipo = G_SOLTAR_ARRASTRE; g.vel = ms - tp_ > 80 ? 0 : vel_; g.dy = dy; }   // dy: todo el recorrido
+      else if (abs_(dx) > DESLIZ_PX && abs_(dx) > abs_(dy)) { g.tipo = G_DESLIZ; g.dx = dx; }
       else if (modo_ == M_INDECISO) g.tipo = G_TOQUE;
       modo_ = M_NADA;
       return g;
@@ -288,6 +531,10 @@ class Tactil {
     return g;
   }
   bool abajo() const { return abajo_; }
+  int desliz() const { return modo_ == M_COSTADO ? px_ - x0_ : 0; }
+  /* Dónde se apoyó el dedo (para saber si empezó sobre un botón). */
+  int x0() const { return x0_; }
+  int y0() const { return y0_; }
   bool manteniendo() const { return modo_ == M_MANTENIDO; }
   /* Mientras se mantiene: ¿ya se deslizó lo suficiente para cancelar si suelta ahora? */
   bool cancelariaAlSoltar() const { return modo_ == M_MANTENIDO && abs_(px_ - x0_) > DESLIZ_PX; }
@@ -300,7 +547,7 @@ class Tactil {
   int x0_ = 0, y0_ = 0, px_ = 0, py_ = 0; uint32_t t0_ = 0, tp_ = 0; float vel_ = 0;
 };
 
-/* ---------- desplazar la respuesta ----------
+/* ---------- desplazar la charla ----------
    `y` es cuánto se bajó (0 = arriba de todo), entre 0 y `max` (el alto del texto menos el de la ventana). Al soltar con velocidad sigue
    de largo y frena solo. */
 struct Desplazamiento {

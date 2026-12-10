@@ -1,11 +1,9 @@
-// g++ -std=c++17 -I.. test/logica_test.cpp -o /tmp/logica_test && /tmp/logica_test
+// g++ -std=c++17 -Wall -fsanitize=address,undefined -I.. test/logica_test.cpp -o /tmp/logica_test && /tmp/logica_test
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include "../fuente.h"
-#include "../iconos.h"
 #include "../logica.h"
-#include "../dibujo.h"
+#include "../pantallas.h"
 using namespace charm;
 
 static int fallas = 0;
@@ -38,13 +36,54 @@ int main() {
   CHECK(!hexABytes("f", hb) && !hexABytes("zz", hb));
   uint8_t bm[4] = {0x80, 0x40, 0x00, 0x40}; // 10 × 2: filas de 2 bytes
   CHECK(puntoNegro(bm, 10, 0, 0) && !puntoNegro(bm, 10, 1, 0) && puntoNegro(bm, 10, 9, 0) && !puntoNegro(bm, 10, 0, 1) && puntoNegro(bm, 10, 9, 1));
-  // íconos: cada uno tiene algo dibujado y entra en 16 × 16
-  int mic = 0, rec = 0, esp = 0;
-  for (int i = 0; i < 16; i++) { mic += __builtin_popcount(ICONO_MIC[i]); rec += __builtin_popcount(ICONO_REC[i]); esp += __builtin_popcount(ICONO_ESPERA[i]); }
-  CHECK(mic > 30 && rec > 100 && esp > 50);
+
+  // el lector de JSON completo
+  {
+    Json j;
+    CHECK(leerJson("{\"a\":[1,-2.5,true,null,\"x\\u00e1\"],\"b\":{\"c\":\"d\"},\"e\":false}", j));
+    CHECK(j["a"][0].entero() == 1 && j["a"][2].verdad() && !j["a"][3].hay() && j["a"][4].texto() == "xá");
+    CHECK(j["b"]["c"].texto() == "d" && !j["e"].verdad() && j["e"].hay() && !j["zz"].hay() && !j["a"][99].hay());
+    CHECK(j["zz"]["y"][3].entero(7) == 7);                              // lo que no está no rompe
+    CHECK(!leerJson("{\"a\":1", j) && !leerJson("{\"a\":1} basura", j) && !leerJson("", j));
+    std::string anidado(5000, '['); CHECK(!leerJson(anidado, j));       // demasiado hondo: no se cuelga
+    CHECK(escaparJson("a\"b\\c\nd\x01") == "a\\\"b\\\\c\\nd\\u0001");
+    Json e; CHECK(leerJson("{\"t\":\"" + escaparJson("dijo \"hola\"\n") + "\"}", e) && e["t"].texto() == "dijo \"hola\"\n");
+  }
 
   // WAV
   uint8_t h[44]; cabeceraWav(h, 32000);
+  {
+    uint32_t f; uint16_t ca; size_t ini, by;
+    CHECK(leerWav(h, 44, f, ca, ini, by) && f == 16000 && ca == 1 && ini == 44 && by == 0);   // dice 32000 pero no están: se recorta
+    uint8_t chico[10] = {0}; CHECK(!leerWav(chico, 10, f, ca, ini, by));
+  }
+  // ADPCM: ida y vuelta, el mismo vector que el de la oficina
+  {
+    int16_t in[8] = {0, 1000, 2000, 3000, -500, -4000, 12000, 0}, out[8];
+    uint8_t c[4]; Adpcm a; a.codificar(in, 8, c);
+    CHECK(c[0] == 0x70 && c[1] == 0x77 && c[2] == 0xff && c[3] == 0x97);
+    decodificarAdpcm(c, 4, out);
+    int16_t esperado[8] = {0, 11, 41, 104, -32, -325, 306, 35};
+    CHECK(memcmp(out, esperado, sizeof out) == 0);
+    int16_t seno[1600], vuelta[1600]; uint8_t comp[800];
+    for (int i = 0; i < 1600; i++) seno[i] = (int16_t)(8000 * __builtin_sin(i * 0.05));
+    Adpcm b; b.codificar(seno, 1600, comp); decodificarAdpcm(comp, 800, vuelta);
+    long err = 0; for (int i = 800; i < 1600; i++) err += abs(seno[i] - vuelta[i]);
+    CHECK(err / 800 < 300);                                               // una vez que agarra el paso, sigue a la onda
+  }
+  // cuándo terminó de hablar (la llamada)
+  {
+    FinDeHabla f; f.empezar(); bool fin = false; uint32_t t = 0;
+    for (; t < 2000 && !fin; t += 20) fin = f.muestra(5, 20);           // silencio
+    CHECK(!fin && !f.hablo());
+    for (int i = 0; i < 30; i++) fin = f.muestra(60, 20);               // habla 600 ms
+    CHECK(!fin && f.hablo());
+    int k = 0; while (!fin && k < 200) { fin = f.muestra(5, 20); k++; } // calla
+    CHECK(fin && k * 20 >= 1000 && k * 20 <= 1300);
+    FinDeHabla g; g.empezar(); for (int i = 0; i < 500; i++) g.muestra(4, 20);
+    CHECK(g.vencio());                                                    // 10 s sin decir nada
+  }
+
   CHECK(memcmp(h, "RIFF", 4) == 0 && memcmp(h + 8, "WAVEfmt ", 8) == 0 && memcmp(h + 36, "data", 4) == 0);
   CHECK(h[4] == ((36 + 32000) & 255) && h[22] == 1 && h[24] == 0x80 && h[25] == 0x3E); // 1 canal, 16000 Hz
   CHECK(h[28] == 0x00 && h[29] == 0x7D); // 32000 bytes por segundo
@@ -59,6 +98,11 @@ int main() {
 
   // tiempo y colores
   CHECK(minSeg(7300) == "0:07" && minSeg(60000) == "1:00" && minSeg(0) == "0:00");
+  CHECK(horaTexto(1765374120, -180) == "10:42" && horaTexto(1765374120, 0) == "13:42");   // 10/12/2025 13:42 UTC
+  CHECK(fechaTexto(1765374120, -180) == "miércoles 10" && fechaTexto(1765335600 - 1, -180) == "martes 9");
+  CHECK(versionMayor("2.0.1", "2.0.0") && versionMayor("2.10.0", "2.9.9") && !versionMayor("2.0.0", "2.0.0") && !versionMayor("1.9", "2.0.0"));
+  CHECK(versionMayor("2.1", "2.0.5") && !versionMayor("", "1.0.0") && versionMayor("1.0.0", ""));
+  CHECK(seisCifras(482193) == "482 193" && seisCifras(48219) == "048 219" && seisCifras(1482193) == "482 193");
   CHECK(hex565(0xFFFFFF) == 0xFFFF && hex565(0x000000) == 0 && hex565(0xFF0000) == 0xF800 && hex565(0x00FF00) == 0x07E0);
   CHECK(mezclar565(0, 0xFFFF, 0) == 0 && mezclar565(0, 0xFFFF, 256) == 0xFFFF);
 
@@ -85,10 +129,11 @@ int main() {
     Gesto a = t.muestra(true, 100, 180, 3050); CHECK(a.tipo == G_ARRASTRE && a.dy == -20);
     a = t.muestra(true, 100, 150, 3600); CHECK(a.tipo == G_ARRASTRE && a.dy == -30);
     a = t.muestra(true, 100, 140, 3620); CHECK(a.tipo == G_ARRASTRE);
-    Gesto f = t.muestra(false, 0, 0, 3640); CHECK(f.tipo == G_SOLTAR_ARRASTRE && f.vel < 0);
+    Gesto f = t.muestra(false, 0, 0, 3640); CHECK(f.tipo == G_SOLTAR_ARRASTRE && f.vel < 0 && f.dy == -60);
     // desliz de costado (rápido, sin mantener)
     t.muestra(true, 200, 100, 4000); t.muestra(true, 150, 102, 4050); t.muestra(true, 90, 104, 4100);
-    Gesto d = t.muestra(false, 0, 0, 4120); CHECK(d.tipo == G_DESLIZ && d.dy < 0);
+    CHECK(t.desliz() == -110);
+    Gesto d = t.muestra(false, 0, 0, 4120); CHECK(d.tipo == G_DESLIZ && d.dx == -110);
     // movido de costado pero poco: ni toque ni desliz
     t.muestra(true, 100, 100, 5000); t.muestra(true, 130, 100, 5050);
     CHECK(t.muestra(false, 0, 0, 5100).tipo == G_NADA);
@@ -122,29 +167,23 @@ int main() {
   CHECK(normalizarBase("https://x.net/entrar/abc?x=1") == "https://x.net");
   CHECK(normalizarBase("ftp://x") == "" && normalizarBase("   ") == "" && normalizarBase("https://") == "");
 
-  // glifos: las marcas y la ¿ invertida
-  CHECK(glifoDe(0xE9).base == 'e' && glifoDe(0xE9).marca == 1);
-  CHECK(glifoDe(0xF1).marca == 2 && glifoDe(0xFC).marca == 3);
-  CHECK(glifoDe(0xBF).invertir && glifoDe(0xBF).base == '?');
-  CHECK(glifoDe(0x4E2D).base == '?'); // lo que no hay se ve como «?»
-  int n = 0, minY = 99; dibujarGlifo(0xE1, 0, 0, 1, [&](int, int y) { n++; if (y < minY) minY = y; });
-  int n0 = 0; dibujarGlifo('a', 0, 0, 1, [&](int, int) { n0++; });
-  CHECK(n == n0 + 2 && minY == 0); // «á» = «a» + 2 puntos de la marca, arriba de todo
-  int nx = 0; dibujarGlifo('a', 0, 0, 3, [&](int, int) { nx++; }); CHECK(nx == n0 * 9);
-
-  // páginas
-  auto p = paginar(decodificar("Hola, ¿cómo estás? Tenés dos cosas para hoy."), 16, 9);
-  CHECK(p.size() == 1);
-  for (auto& l : p[0]) CHECK((int)l.size() <= 16);
-  auto largo = paginar(decodificar("uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince"), 10, 3);
-  CHECK(largo.size() >= 2);
-  for (auto& pg : largo) { CHECK(pg.size() <= 3); for (auto& l : pg) CHECK((int)l.size() <= 10); }
-  auto cortada = paginar(decodificar("supercalifragilisticoespialidoso"), 10, 9);
-  CHECK(cortada[0].size() == 4 && cortada[0][0].size() == 10);
-  auto saltos = paginar(decodificar("a\n\nb"), 10, 9); CHECK(saltos[0].size() == 3 && saltos[0][1].empty());
-  CHECK(paginar(decodificar(""), 10, 9).size() == 1);
-  auto comillas = paginar(decodificar("“hola” — ok…"), 20, 9);
-  std::string pl; for (auto c : comillas[0][0]) pl += (char)c; CHECK(pl == "\"hola\" - ok...");
+  // las letras: lo que no hay se ve como «?»; envolver no se pasa del ancho
+  CHECK(glifoDe(CUERPO, U'á') && glifoDe(CUERPO, U'á')->cp == U'á' && glifoDe(CUERPO, U'¿')->cp == U'¿');
+  CHECK(glifoDe(CUERPO, 0x4E2D)->cp == '?' && glifoDe(ENORME, U' ') && glifoDe(ICONOS, I_MIC)->cp == I_MIC);
+  CHECK(anchoTexto(CUERPO, U"ii") < anchoTexto(CUERPO, U"MM") && anchoTexto(CUERPO, U"") == 0);
+  {
+    auto r = envolver(CUERPO, u32("Hola, ¿cómo estás? Tenés dos cosas para hoy y una para mañana."), 200);
+    CHECK(r.size() >= 2);
+    for (auto& x : r) CHECK(anchoTexto(CUERPO, x) <= 200);
+    auto c = envolver(CUERPO, u32("supercalifragilisticoespialidosoextralargo"), 100);   // una palabra que no entra: se corta
+    CHECK(c.size() >= 2); for (auto& x : c) CHECK(anchoTexto(CUERPO, x) <= 100);
+    auto s2 = envolver(CUERPO, u32("a\n\nb"), 100); CHECK(s2.size() == 3 && s2[1].empty());
+    CHECK(envolver(CUERPO, U"", 100).size() <= 1);
+    auto p = cortarConPuntos(CUERPO, u32("Una frase bastante larga para el lugar"), 120);
+    CHECK(anchoTexto(CUERPO, p) <= 120 && p.size() > 3 && (p.back() == U'…' || p.substr(p.size() - 3) == U"..."));
+    CHECK(cortarConPuntos(CUERPO, U"corta", 200) == U"corta");
+  }
+  { std::string pl; for (auto c : u32("“hola” — ok… • x")) pl += aUtf8(c); CHECK(pl.find("·") != std::string::npos); }
 
   // la cara: a color (rgba) o, de una oficina vieja, en blanco y negro (bits)
   {
@@ -156,6 +195,9 @@ int main() {
     Cara sin = c;
     CHECK(!caraDeJson("{\"ancho\":2,\"alto\":1,\"rgba\":\"ff\"}", sin, 0) && sin.ancho == 10);   // mal: no se toca la que había
     CHECK(!caraDeJson("{\"error\":\"x\"}", sin, 0));
+    CHECK(caraDeJson("{\"ancho\":4,\"alto\":4,\"rgba\":\"" + std::string(128, 'f') + "\",\"boca\":{\"x\":1,\"y\":2,\"ancho\":2}}", c, 0));
+    CHECK(c.bocaX == 1 && c.bocaY == 2 && c.bocaAncho == 2);
+    CHECK(caraDeJson("{\"ancho\":4,\"alto\":4,\"rgba\":\"" + std::string(128, 'f') + "\",\"boca\":{\"x\":3,\"y\":9}}", c, 0) && c.bocaX == -1);   // afuera: sin boca
   }
   // el lienzo: rectángulos recortados, círculos y texto sin salirse
   {
@@ -164,9 +206,29 @@ int main() {
     l.llenar(1); CHECK(fb[0] == 1 && fb[199] == 1);
     l.rect(-5, -5, 8, 8, 2); CHECK(fb[0] == 2 && fb[2 * 20 + 2] == 2 && fb[3 * 20 + 3] == 1);
     l.recortar(10, 0, 20, 10); l.rect(0, 0, 20, 10, 3); CHECK(fb[9] != 3 && fb[10] == 3); l.sinRecorte();
-    l.llenar(0); l.circulo(10, 5, 3, 7); CHECK(fb[5 * 20 + 10] == 7 && fb[5 * 20 + 13] == 7 && fb[5 * 20 + 14] == 0 && fb[1 * 20 + 10] == 0);
-    l.llenar(0); l.texto(std::string("Ñandú largo que no entra"), 0, 0, 2, 9);   // no se escribe afuera
-    int pintados = 0; for (int i = 0; i < 200; i++) pintados += fb[i] == 9; CHECK(pintados > 10);
+    l.llenar(0); l.circulo(10.5f, 5.5f, 3, 7); CHECK(fb[5 * 20 + 10] == 7 && fb[5 * 20 + 12] == 7 && fb[5 * 20 + 14] == 0 && fb[1 * 20 + 10] == 0);
+    l.llenar(0); int w = l.escribir(CHICA, std::string("Ñandú largo que no entra"), -3, -2, 0xFFFF);   // no se escribe afuera
+    int pintados = 0; for (int i = 0; i < 200; i++) pintados += fb[i] != 0; CHECK(pintados > 10 && w > 100);
+    l.llenar(0); l.mezclar(0, 0, 0xFFFF, 128); CHECK(fb[0] != 0 && fb[0] != 0xFFFF); l.mezclar(-1, 50, 0xFFFF, 256);
+    l.llenar(0); l.anillo(10.5f, 5.5f, 4, 2, 0xFFFF); CHECK(fb[5 * 20 + 10] == 0 && fb[5 * 20 + 13] == 0xFFFF);
+    l.llenar(0); l.rectRedondeado(-4, -4, 30, 30, 6, 0xF800); CHECK(fb[5 * 20 + 5] == 0xF800);
+  }
+  // las pantallas con lo peor que puede llegar: nada, textos larguísimos
+  {
+    static uint16_t fb[ANCHO * ALTO]; Lienzo l(fb, ANCHO, ALTO);
+    std::string largo; for (int i = 0; i < 200; i++) largo += "palabra ";
+    Tarjeta t; pantallaTarjeta(l, t); t.titulo = largo; t.detalle = largo; t.rotulo = largo; t.botones = {{largo}, {largo, true}}; pantallaTarjeta(l, t);
+    Inicio i; pantallaInicio(l, i); i.linea = largo; i.hora = "88:88"; pantallaInicio(l, i);
+    Charla c; armarCharla(c, {}); pantallaCharla(l, c);
+    std::vector<Intercambio> muchos(30, Intercambio{largo, largo}); armarCharla(c, muchos); c.desplazado = 1 << 20; pantallaCharla(l, c);
+    CHECK(itemEn(c, -50) < 0);
+    Llamada ll; ll.subtitulo = largo; pantallaLlamada(l, ll);
+    Mesa m; m.proximoTexto = largo; pantallaMesa(l, m);
+    Vincular v; for (int p = V_HOLA; p <= V_ERROR; p++) { v.paso = (PasoVincular)p; v.error = largo; v.red = largo; pantallaVincular(l, v); }
+    Mensaje ms; ms.cuerpo = largo; ms.progreso = 150; pantallaMensaje(l, ms);
+    Escuchando e; pantallaEscuchando(l, e); Pensando pe; pe.entendido = largo; pantallaPensando(l, pe);
+    cartel(l, largo, "Deshacer");
+    CHECK(true);
   }
 
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);

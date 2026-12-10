@@ -324,8 +324,27 @@ void placa_pitido(int hz, int ms) {
   }
 }
 
+void placa_audio_tocar(const int16_t* mono, size_t n) {
+  if (!parlante) return;
+  static int16_t b[2 * 256];
+  for (size_t i = 0; i < n; i += 256) {
+    size_t k = n - i < 256 ? n - i : 256;
+    for (size_t j = 0; j < k; j++) { b[2 * j] = mono[i + j]; b[2 * j + 1] = mono[i + j]; }
+    esp_codec_dev_write(parlante, b, (int)(k * 4));
+  }
+}
+
 /* ---------------- dormir ---------------- */
-void placa_dormir_profundo(void) {
+int placa_desperto_por(void) {
+  switch (esp_sleep_get_wakeup_cause()) {
+    case ESP_SLEEP_WAKEUP_EXT1: return PLACA_DESPERTO_TOQUE;
+    case ESP_SLEEP_WAKEUP_TIMER: return PLACA_DESPERTO_RELOJ;
+    default: return PLACA_DESPERTO_ENCENDIDO;
+  }
+}
+
+void placa_dormir_profundo(uint32_t segundos) {
+  if (segundos) esp_sleep_enable_timer_wakeup((uint64_t)segundos * 1000000ULL);
   placa_pantalla_dormir(true);
   if (dev_tactil) escribir(dev_tactil, 0xFE, 0x00);     /* dejarlo dormir solo: un toque lo despierta y avisa por TP_INT */
   rtc_gpio_pullup_en(PIN_BOOT); rtc_gpio_pulldown_dis(PIN_BOOT);

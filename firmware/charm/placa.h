@@ -41,10 +41,16 @@ bool placa_enchufada(void);              /* hay USB */
 /* ---- audio: 16 kHz, 16 bits, estéreo (un micrófono por lado) ---- */
 bool placa_audio_leer(int16_t* estereo, size_t pares);   /* bloquea hasta llenar `pares` pares de muestras */
 void placa_pitido(int hz, int ms);                       /* un pitido corto por el parlante */
+void placa_audio_tocar(const int16_t* mono, size_t n);   /* toca audio mono de 16 kHz (bloquea hasta mandarlo todo) */
 
 /* ---- dormir ---- */
-/* Duerme del todo (gasta casi nada) hasta que se toque la pantalla o se apriete BOOT; al despertar, el programa arranca de nuevo. */
-void placa_dormir_profundo(void);
+/* Duerme del todo (gasta casi nada) hasta que se toque la pantalla, se apriete BOOT o pasen `segundos` (0: sin reloj); al despertar,
+   el programa arranca de nuevo y placa_desperto_por dice por qué. */
+void placa_dormir_profundo(uint32_t segundos);
+#define PLACA_DESPERTO_ENCENDIDO 0
+#define PLACA_DESPERTO_TOQUE     1
+#define PLACA_DESPERTO_RELOJ     2
+int placa_desperto_por(void);
 
 #ifdef __cplusplus
 }

@@ -1,8 +1,8 @@
 # El charm
 
-Un dispositivo de bolsillo para hablarle a la secretaría de la oficina: mantenés apretada la pantalla, hablás, y la respuesta se lee en su pantalla.
-Botones, gestos y charlas: ver `firmware/charm/README.md` (mantener apretada la pantalla graba, soltar la manda, y cada charla nueva es otra
-conversación en la oficina).
+Un dispositivo de bolsillo para hablarle a la secretaría de la oficina y ver lo que te espera: mantenés apretado el botón del costado, hablás,
+y aparece lo que entendió y después la respuesta (en texto, o en voz si la tocás). Tiene tres pantallas: **Charla · Inicio · Para vos**, avisos,
+llamada por turnos y modo mesa. Cómo se usa: `firmware/charm/README.md`.
 Hardware: **Waveshare ESP32-S3-Touch-LCD-1.83**: ESP32-S3 con 16 MB de flash y 8 MB de PSRAM, pantalla IPS táctil de 1,83" a color
 (240 × 284, ST7789P, táctil CST816), dos micrófonos (ES7210, que también sirve para cancelar el eco) y parlante (ES8311), chip de batería
 AXP2101 (carga, porcentaje y el botón PWR), acelerómetro QMI8658, reloj PCF85063, microSD, wifi 2,4 GHz y Bluetooth LE.
@@ -13,39 +13,60 @@ llegó a probar y se reemplazó por el de la placa nueva; quedó en la historia 
 para esa placa.
 
 ## Estado
-- **Servidor: hecho** (`backend/src/charm.ts`). Probado con tests y con `tools/charm/simulador.mjs`, sin hardware.
-- **Firmware: escrito, sin probar en la placa** (`firmware/charm/`, con su README). La lógica y el dibujo de las pantallas se prueban en la
-  compu y el programa completo compila con el paquete real de la placa; falta cargarlo en la placa, ver qué no anda y ajustarlo (el README dice
-  qué mirar). Trae todo lo que necesita (`NOTICE.md`): `bash firmware/charm/compilar.sh` y se carga con esptool.
+- **Servidor: hecho** (`backend/src/charm.ts`, `push.ts`, `voz-remota.ts`). Probado con tests y con `tools/charm/simulador.mjs`, sin hardware.
+- **Firmware:** la versión 1 **anda en la placa**. La **2.0** (la experiencia nueva, el Bluetooth y el puente) está escrita y compila con el
+  paquete real de la placa, la lógica y las pantallas se prueban en la compu, pero **falta probarla en la placa** (el README dice qué mirar).
+  Trae todo lo que necesita (`NOTICE.md`): `bash firmware/charm/compilar.sh`.
 
 ## Cómo se vincula
-1. En Ajustes › Dispositivos (o en la tarjeta de la oficina en el panel de Docker): **Vincular el charm** → un código de un solo
-   uso (vale 5 minutos).
-2. El charm, la primera vez, abre su propio wifi con una página de configuración (portal cautivo). Ahí se cargan: el wifi de la
-   oficina, la dirección de la oficina y el código.
-3. El charm canjea el código (`POST /api/dispositivos/canjear`) y guarda el **token** en su memoria flash (NVS), junto con el UUID de
-   su charla. Desde ahí manda el token en cada pedido. Para volver a vincularlo hay que revocarlo y repetir.
+1. En la oficina abierta en el celu (Chrome en Android): Ajustes › Dispositivos › **Sumar charm**. El celu busca el charm por Bluetooth LE.
+2. Los dos muestran el mismo número de seis cifras (emparejamiento con comparación de números) y se acepta en los dos.
+3. El charm le pasa al celu las redes wifi que ve; se elige una y su clave (o «Sin wifi», para usarlo solo con el puente).
+4. El celu pide un código de un solo uso, el charm se conecta al wifi, prueba las direcciones de la oficina que le pasó el celu y canjea el
+   código (`POST /api/dispositivos/canjear`; si no tiene wifi, por el puente). Guarda el **token** y la dirección en su memoria flash (NVS).
 
 El token del charm tiene **alcance `charm`**: solo vale en `/api/charm/*`. Si se pierde o lo roban, no abre nada más de la oficina, y
-se revoca en Ajustes › Dispositivos.
+se revoca en Ajustes › Dispositivos. El vínculo Bluetooth queda guardado en los dos: el puente no pide el número otra vez.
 
 ## Protocolo
 Todos los pedidos van con `Authorization: Bearer <token>`.
 
 | Pedido | Qué hace |
 |---|---|
-| `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`secretaria` es `null` si nadie la atiende) |
-| `GET /api/charm/cara?color=1` | `{ancho, alto, rgba}`: la cara de la secretaría a color (20 × 20, 4 bytes por punto: rojo, verde, azul y opacidad 0 o 255, por filas, en hexadecimal). Es la que usa la pantalla LCD. 404 si no hay secretaría |
-| `GET /api/charm/cara` | `{ancho, alto, bits}`: la misma cara en blanco y negro, para el e-paper (22 × 22, filas de `ceil(ancho/8)` bytes, el bit más alto a la izquierda, 1 = negro, en hexadecimal) |
-| `POST /api/charm/voz?sesion=<uuid>` con el WAV tal cual (`Content-Type: audio/wav`) | **La forma pensada para el ESP32** (nada que codificar ni armar). Audio WAV PCM 16 bits, 16 kHz, mono, de 0,3 a 60 s. `sesion`: el UUID de su charla. Responde `{texto, reply}`: lo que entendió y lo que contestó la secretaría |
-| `POST /api/charm/voz` `{wav, sesion}` | Lo mismo con JSON: `wav` en base64 |
+| `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`null` si nadie la atiende) |
+| `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, lo próximo de la agenda, las tarjetas de «Para vos», los avisos nuevos desde el número `desde` y si hay firmware más nuevo |
+| `POST /api/charm/transcribir` | `{texto}`: el audio a texto. WAV PCM 16 bits tal cual, o IMA ADPCM 16 kHz mono con `?formato=adpcm` (el que llega por el puente). De 0,3 a 60 s |
+| `POST /api/charm/preguntar` `{texto, sesion, voz?, tarjeta?, accion?}` | `{reply, sino?, hecho?}`. Sin `tarjeta`, el texto va a la secretaría en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no. Con `tarjeta`, es la respuesta hablada a esa tarjeta |
+| `POST /api/charm/tarjeta` `{id, accion, texto?}` | `{ok}`: un botón de una tarjeta (lo mismo que los botones de los avisos del celular) |
+| `POST /api/charm/hablar` `{texto}` | `audio/wav` 16 kHz mono: la respuesta en voz, con la voz de Ajustes › Voz |
+| `GET /api/charm/firmware` | El programa nuevo (`application/octet-stream`), si se subió uno |
+| `GET /api/charm/cara?color=1` | `{ancho, alto, rgba, boca?}`: la cara a color (20 × 20, rojo, verde, azul y opacidad por punto, en hexadecimal) y dónde va la boca cuando habla. Sin `?color=1`: `{ancho, alto, bits}` en blanco y negro (el charm de e-paper) |
+| `POST /api/charm/voz?sesion=<uuid>` | `{texto, reply}`: transcribir y preguntar de una vez (el charm de antes) |
+| `GET`/`PUT /api/charm-firmware` | Ver o subir el firmware desde Ajustes › Dispositivos (fuera de `/api/charm/`: un charm no puede). Acepta el `.bin` completo o solo el programa |
 
-- La charla aparece en la oficina como una charla común con la secretaría, y el mensaje como nota de voz.
-- La respuesta puede tardar (la secretaría es un agente): el charm tiene que esperar hasta un par de minutos antes de rendirse.
-- Errores: 400 (audio o sesión mal), 401 (token revocado: hay que volver a vincular), 409 (sin secretaría), 422 (no se entendió),
-  503 (sin transcriptor de audio en la oficina).
-- **El audio se transcribe en la oficina** con lo mismo que las notas de voz de WhatsApp. En una Raspberry puede ser lento o no estar
-  instalado; con Docker, se puede usar la voz compartida (`HQ_VOZ_URL`).
+- La charla aparece en la oficina como una charla común con la secretaría.
+- La respuesta puede tardar (la secretaría es un agente): el charm espera hasta un par de minutos.
+- Errores: 400 (audio o pedido mal), 401 (token revocado: hay que volver a vincular), 409 (sin secretaría), 422 (no se entendió),
+  503 (sin transcriptor o sin voz en la oficina).
+- **El audio se transcribe en la oficina** con lo mismo que las notas de voz de WhatsApp; con Docker se puede usar la voz compartida (`HQ_VOZ_URL`).
+
+## Bluetooth
+Un servicio GATT (`c4a70001-6b1d-4f3e-9a52-3c7e1d0f8b21`); las características son `c4a7000N-…` con el mismo resto. Todas piden conexión
+cifrada y autenticada (el número de seis cifras).
+
+| N | Nombre | Qué es |
+|---|---|---|
+| 2 | INFO | Leer: `{nombre, version, vinculado}` |
+| 3 | REDES | Leer: las redes wifi que ve el charm |
+| 4 | CONFIG | Escribir: `{ssid, clave, bases, codigo}` para vincularlo |
+| 5 | ESTADO | Leer y avisar: `{paso}`: en qué anda el vínculo (`conectando`, `listo` o `error` con el motivo) |
+| 6 | SALIDA | Avisar: los pedidos del charm hacia la oficina (puente) |
+| 7 | ENTRADA | Escribir: las respuestas del celu |
+
+**El puente:** cada pedido va en pedazos de hasta 180 bytes; el primer byte de cada pedazo dice si es el primero (bit 0) y el último (bit 1).
+El pedido es una cabecera JSON `{m, r, t, a}` (método, ruta, tipo y el token), un salto de línea y el cuerpo; la respuesta, `{s, t, e?}`
+(estado, tipo, error), un salto de línea y el cuerpo. El celu solo reenvía `/api/charm…` y `/api/dispositivos/canjear`, sin las cookies de la
+oficina (`oficina/ui/charm-ble.js`). Web Bluetooth anda solo con esa pantalla abierta.
 
 ## La cara
 La arma **la propia oficina**, sin navegador y sin subir nada: `backend/src/charm-cara.ts` corre el mismo código que dibuja a los personajes en la
@@ -67,31 +88,20 @@ node tools/charm/simulador.mjs https://mi-maquina.tu-red.ts.net <código> mi-aud
 Se vincula con el código, comprueba que el token del charm no abre el resto de la oficina y le habla a la secretaría con el audio
 (un WAV de 16 kHz, mono, 16 bits). Guarda su token en `~/.cherry-charm-simulado.json`; las veces siguientes no hace falta el código.
 
-## Lo que sigue (por tandas)
-1. **Hecha (falta probarla en la placa):** el charm en la placa nueva, con la cara a color, los estados animados (el nivel de la voz al grabar, los
-   puntitos al pensar), el táctil (mantener para hablar, deslizar para cancelar o para una charla nueva, recorrer la respuesta con el dedo),
-   cancelar mientras piensa, la batería en pantalla, y la luz que baja, se apaga, se prende al levantarlo y duerme del todo con batería.
-2. **La voz:** la oficina contesta también en audio (Piper o la voz compartida) y el charm lo reproduce mientras muestra el texto. **Los avatares
-   se mueven cuando hablan:** la oficina ya dibuja a los personajes respirando y en estado «hablar»; puede mandar varios cuadros y el charm los
-   anima mientras suena la respuesta. Y **la respuesta en vivo:** el texto va apareciendo mientras la secretaría escribe, en vez de esperar a que
-   termine.
-3. **El reposo útil:** en la pantalla de espera, el reloj y **lo pendiente de la oficina** (lo de la Bandeja, lo próximo de la agenda, si la
-   secretaría te dejó algo). Y que la oficina pueda **avisarle** al charm (un sonido y un aviso en pantalla).
-4. **Bluetooth con el celu:** el charm le pasa el audio al celu por Bluetooth LE y el celu lo manda a la oficina con su conexión, para usarlo
-   donde no hay un wifi conocido. Con los dos: wifi si hay, y si no, el celu. Del lado del celu, una pantalla «Puente del charm» en la app de
-   Android (Web Bluetooth, que anda con esa pantalla abierta; para que ande siempre de fondo haría falta un servicio nativo). El audio viaja
-   comprimido (ADPCM, 4 veces menos) y la oficina lo descomprime.
-5. **Actualizar por wifi:** el charm se actualiza solo desde la oficina, sin enchufarlo a la compu (la flash ya está partida en dos lugares
-   para el programa).
+## Lo que sigue
+Las cinco tandas del plan están escritas (falta probarlas en la placa): la base nueva y hablar con el botón del costado; Para vos y los avisos;
+vincular por Bluetooth; la voz de respuesta y la llamada por turnos; el celu como puente. Quedan:
+- **La respuesta en vivo:** el texto va apareciendo mientras la secretaría escribe.
+- **El puente de fondo:** que ande sin la pantalla abierta (haría falta una app nativa de Android).
+- **Voz por el puente:** hoy por el puente la respuesta solo se lee.
 
 ## Para el firmware
 - **Entorno:** Arduino (arduino-esp32 3.3.0 o más), con el driver de ESP-IDF directo para la placa. Los pines y la inicialización salen del
   paquete de Waveshare (`waveshare/esp32_s3_touch_lcd_1_83`) y de sus ejemplos (https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.83), que
   no están en la documentación en texto.
-- **Pantalla:** poca cosa por pantalla: la cara y una línea de estado; la respuesta se recorre con el dedo. Estados: reposo, escuchando,
-  pensando, respuesta y error (el motivo en pocas líneas).
-- **Grabar:** mantener apretada la pantalla (o BOOT para empezar y otra vez para terminar), 16 kHz mono 16 bits (32 KB por segundo), hasta
-  60 s. Mandar el WAV tal cual.
+- **Pantalla:** poca cosa por pantalla; la letra es Inter ya dibujada (`letras.h`), con bordes suaves.
+- **Grabar:** mientras está apretado BOOT (o el dedo en la pantalla), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
+  terminás de hablar. Por wifi va el WAV tal cual; por el puente, ADPCM.
 - **Batería y reposo:** la pantalla LCD gasta mientras está prendida: bajar la luz, apagarla y dormir del todo entre usos; despertar con un
   toque, un botón o al levantarlo.
 - **HTTPS:** validar el certificado (el de Let's Encrypt de Tailscale Funnel) con el paquete de certificados del ESP-IDF; no usar
