@@ -16,12 +16,12 @@ DIGITOS = list('0123456789: ')
 
 # nombre, archivo, tamaño en puntos de la pantalla, qué letras, cuánto se juntan las letras (en puntos; los relojes grandes, apretados)
 LETRAS = [
-    ('MINI',    'Inter-SemiBold.otf', 10, TEXTO, 0),   # los rótulos de sección en mayúsculas («TE ESPERA», «AGENDA»)
-    ('GUIA',    'Inter-SemiBold.otf', 12, TEXTO, 0),   # las horas de la agenda, «Ahora», quién te necesita
-    ('CHICA',   'Inter-Regular.otf',  12, TEXTO, 0),   # lo secundario: «hace 3 días», «Tocá para ver», lo tuyo en la charla
-    ('MEDIA',   'Inter-Regular.otf',  14, TEXTO, 0),   # las filas de las listas y los subtítulos
+    ('MINI',    'Inter-SemiBold.otf', 11, TEXTO, 0),   # los rótulos de sección en mayúsculas («TE ESPERA», «AGENDA»)
+    ('GUIA',    'Inter-SemiBold.otf', 13, TEXTO, 0),   # las horas de la agenda, «Ahora», quién te necesita
+    ('CHICA',   'Inter-Regular.otf',  14, TEXTO, 0),   # lo secundario: «hace 3 días», «Tocá para ver», lo tuyo en la charla
+    ('MEDIA',   'Inter-Regular.otf',  15, TEXTO, 0),   # las filas de las listas y los subtítulos
     ('CUERPO',  'Inter-Regular.otf',  16, TEXTO, 0),   # el texto para leer (la charla)
-    ('BOTON',   'Inter-SemiBold.otf', 14, TEXTO, 0),   # los botones
+    ('BOTON',   'Inter-SemiBold.otf', 15, TEXTO, 0),   # los botones
     ('ENCAB',   'Inter-SemiBold.otf', 17, TEXTO, 0),   # el título de cada pantalla («Charlas», «Estado»)
     ('TITULO',  'Inter-SemiBold.otf', 20, TEXTO, 0),   # el título de una tarjeta y los saludos
     ('HORA',    'Inter-SemiBold.otf', 32, DIGITOS, 1), # la hora con la pantalla casi apagada (un aviso)

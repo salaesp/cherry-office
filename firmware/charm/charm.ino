@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.1"
+#define VERSION_CHARM "3.0.2"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -67,7 +67,8 @@ static const uint32_t VISTAZO_MS = 15000;           // levantarlo o tocar la pan
 static const int MAX_VISTAZOS = 3;                  // seguidos sin usarlo: después levantarlo ya no la prende (hasta que se use)
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
 static const uint32_t DESHACER_MS = 4000;
-static const uint32_t HECHO_MS = 10000;             // lo que hizo la secretaría: cuánto se puede deshacer desde el cartel
+static const uint32_t HECHO_MS = 10000;
+static const int TOQUE_EXTRA = 8;                   // los botones responden un poco más afuera de lo que se ve             // lo que hizo la secretaría: cuánto se puede deshacer desde el cartel
 static const time_t NO_MOLESTAR_S = 3600;           // No molestar dura una hora
 static const int GESTO_PX = 40;                     // deslizar en vertical: lo mínimo para que cuente (abrir Ajustes u Hoy)
 static const int BORDE_ARRIBA = 28;                 // tirar desde acá baja los Ajustes (en las pantallas que se desplazan)
@@ -1903,11 +1904,11 @@ static void tocarHoy(const Gesto& g) {
 static void tocarCharla(const Gesto& g) {
   vistaCharla.desplazado = (int)desplaz.y;
   if (vistaCharla.sino) {
-    if (CHARLA_NO.cerca(g.x, g.y, 4)) { preguntarTexto("No"); return; }
-    if (CHARLA_SI.cerca(g.x, g.y, 4)) { preguntarTexto("Sí"); return; }
+    if (CHARLA_NO.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("No"); return; }
+    if (CHARLA_SI.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("Sí"); return; }
   } else {
-    if (CHARLA_NUEVA.cerca(g.x, g.y, 6)) { if (!charla.empty()) nuevaCharla(); return; }
-    if (CHARLA_LLAMAR.cerca(g.x, g.y, 6)) { callarSiHabla(); empezarLlamada(); return; }
+    if (CHARLA_NUEVA.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
+    if (CHARLA_LLAMAR.cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
   }
   if (g.y >= CHARLA_BARRA) return;
   for (int i = 0; i < (int)vistaCharla.opciones.size() && i < MAX_OPCIONES; i++)
@@ -1922,8 +1923,8 @@ static void tocarCharla(const Gesto& g) {
 static void tocarAjustes(const Gesto& g) {
   if (g.y >= AJUSTES_ALTO) { volver(); return; }    // debajo del panel: cerrarlo
   if (AJ_CONEXION.dentro(g.x, g.y)) { abrirConexion(VI_AJUSTES); return; }
-  if (AJ_BRILLO.cerca(g.x, g.y, 4)) { ajustes.brillo = escalonEn(AJ_BRILLO, g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
-  if (AJ_VOLUMEN.cerca(g.x, g.y, 4)) { ajustes.volumen = escalonEn(AJ_VOLUMEN, g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
+  if (AJ_BRILLO.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.brillo = escalonEn(AJ_BRILLO, g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
+  if (AJ_VOLUMEN.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.volumen = escalonEn(AJ_VOLUMEN, g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
   if (AJ_NO_MOLESTAR.dentro(g.x, g.y)) {
     const time_t t = time(nullptr);
     if (noMolestar()) rtcNoMolestarHasta = 0;
@@ -1948,7 +1949,7 @@ static void tocarMasAjustes(const Gesto& g) {
 
 static void tocarBotones(const Gesto& g) {
   for (int f = 0; f < 2; f++) for (int i = 0; i < 2; i++) {
-    if (!rectSegmento(f, i).cerca(g.x, g.y, 3)) continue;
+    if (!rectSegmento(f, i).cerca(g.x, g.y, 4)) continue;
     if (f == 0) ajustes.botones = (ajustes.botones & 1) | (i == 0 ? 2 : 0);
     else ajustes.botones = (ajustes.botones & 2) | (i == 1 ? 1 : 0);
     aplicarAjustes(); guardarAjustes(); redibujar = true; return;
@@ -1967,7 +1968,7 @@ static void tocarEsteCharm(const Gesto& g) {
 static void tocarTarjeta(const Gesto& g) {
   if (enTemporizador) {
     for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) {
-      if (!rectBotonTarjeta(encima, i).cerca(g.x, g.y, 4)) continue;
+      if (!rectBotonTarjeta(encima, i).cerca(g.x, g.y, TOQUE_EXTRA)) continue;
       const bool cancelar = encima.botones.size() == 2 && i == 0;
       if (cancelar) { rtcTempFin = 0; rtcTempTexto[0] = 0; }
       volver();
@@ -1977,12 +1978,12 @@ static void tocarTarjeta(const Gesto& g) {
     return;
   }
   if (enRecordar) {
-    for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) if (rectBotonTarjeta(encima, i).cerca(g.x, g.y, 4)) { decidirRecordar(i == 1); return; }
+    for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) if (rectBotonTarjeta(encima, i).cerca(g.x, g.y, TOQUE_EXTRA)) { decidirRecordar(i == 1); return; }
     if (encima.botones.empty()) volver();
     return;
   }
   for (size_t i = 0; i < encima.botones.size() && i < 2; i++) {
-    if (!rectBotonTarjeta(encima, (int)i).cerca(g.x, g.y, 4)) continue;
+    if (!rectBotonTarjeta(encima, (int)i).cerca(g.x, g.y, TOQUE_EXTRA)) continue;
     const auto v = paraVos();
     vista = antesDeTarjeta; if (vista == VI_HOY) armarVistaHoy();
     redibujar = true;
@@ -2091,7 +2092,7 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
     case VI_CHARLAS:
       if (atras) { volver(); break; }
       if (g.tipo != G_TOQUE) break;
-      if (rectNuevaCharlaLista().cerca(g.x, g.y, 4)) { nuevaCharla(); break; }
+      if (rectNuevaCharlaLista().cerca(g.x, g.y, TOQUE_EXTRA)) { nuevaCharla(); break; }
       for (int i = 0; i < (int)listaCharlas.items.size() && listaCharlas.estado.empty(); i++)
         if (rectItemCharla(i).dentro(g.x, g.y)) { elegirCharla(i); break; }
       break;
@@ -2145,12 +2146,12 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
 
     case VI_ARCHIVO:
       if (atras) { volver(); break; }
-      if (g.tipo == G_TOQUE && ARCHIVO_MANDAR.cerca(g.x, g.y, 4)) mandarArchivo();
+      if (g.tipo == G_TOQUE && ARCHIVO_MANDAR.cerca(g.x, g.y, TOQUE_EXTRA)) mandarArchivo();
       break;
 
     case VI_LLAMADA:
       if (pwr) { cortarLlamada(); break; }
-      if (g.tipo == G_TOQUE && !hechosLlamada.empty() && rectDeshacerLlamada(llamada).cerca(g.x, g.y, 4)) {
+      if (g.tipo == G_TOQUE && !hechosLlamada.empty() && rectDeshacerLlamada(llamada).cerca(g.x, g.y, TOQUE_EXTRA)) {
         deshacerAccion(hechosLlamada.back()); llamada.hechos.back().deshecho = true; redibujar = true; break;
       }
       if (bootBajo) {                                // la mano: que se calle (o, por turnos, ya terminé de hablar)
