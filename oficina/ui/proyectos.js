@@ -469,7 +469,84 @@ App.Proyectos = (function () {
   }
   function alCerrarPanel() { pedido++; }
 
+  /* ---------------- la revisión, como entrega ----------------
+     La revisión llega a la Bandeja como entrega (origen «proyecto», ref = slug) con el texto que arma textoRevision
+     (backend/src/proyectos-solos.ts). Acá se lee ese texto y se arma con las piezas de la app en vez de mostrarlo como
+     documento: cómo viene con su tono y el resumen; lo que te toca, en un aviso; el próximo paso con la cara de quien lo
+     hace; y los hitos sugeridos, cada uno con «Sumar» (no se suman solos: el plan lo cambia la persona). Si el texto no
+     sigue el formato, devuelve null y queda el documento de siempre. */
+  var COMO = { 'Viene bien': { clave: 'bien', tono: 'ok' }, 'Viene lento': { clave: 'lento', tono: 'aviso' }, 'Está trabado': { clave: 'trabado', tono: 'error' } };
+  function parsearRevision(texto) {
+    var bloques = String(texto || '').replace(/\r/g, '').split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean);
+    if (bloques.length && /^#\s/.test(bloques[0])) bloques.shift();
+    var m = bloques.length && /^\*\*(Viene bien|Viene lento|Está trabado)\.\*\*\s*([\s\S]*)$/.exec(bloques[0]);
+    if (!m) return null;
+    var r = { como: m[1], resumen: m[2].trim(), proximo: '', paraVos: '', hitos: [] };
+    bloques.slice(1).forEach(function (b) {
+      var x;
+      if ((x = /^\*\*Próximo paso:\*\*\s*([\s\S]*)$/.exec(b))) r.proximo = x[1].trim();
+      else if ((x = /^\*\*Para vos:\*\*\s*([\s\S]*)$/.exec(b))) r.paraVos = x[1].trim();
+      else if (/^\*\*Hitos que sugiero\*\*/.test(b)) {
+        b.split('\n').slice(1).forEach(function (l) {
+          var y = /^\s*-\s+(.+?)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$/.exec(l);
+          if (y) r.hitos.push({ texto: y[1], fecha: y[2] || '' });
+        });
+      }
+    });
+    return r;
+  }
+  /* «Vera (vera-ventas) define…» → la cara de Vera y el texto sin el id entre paréntesis */
+  function quienHace(s) {
+    var m = /\s*\(([a-z0-9][a-z0-9_-]*)\)/.exec(s), a = m && App.agente(m[1]);
+    return a ? { agente: a, texto: (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim() } : { agente: null, texto: s };
+  }
+  function plegarTxt(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function revision(e) {
+    var r = parsearRevision(e && e.texto);
+    if (!r) return null;
+    var como = COMO[r.como], slug = e.ref || '';
+    var out = h('div.proy-rev');
+    App.add(out, h('div.proy-rev-como',
+      h('span.proy-rev-tono.' + como.tono, App.icono(como.clave === 'bien' ? 'ok' : como.clave === 'trabado' ? 'alerta' : 'reloj')),
+      h('div.proy-rev-como-txt', h('div.proy-rev-como-tit', r.como), r.resumen ? h('p.proy-rev-res', r.resumen) : null)));
+    if (r.paraVos) {
+      var nada = /^nada\b/i.test(r.paraVos);
+      App.add(out, App.avisoCaja(nada ? 'info' : 'aviso', [h('b', 'Para vos. '), r.paraVos], { icono: nada ? 'ok' : 'pregunta' }));
+    }
+    if (r.proximo) {
+      var q = quienHace(r.proximo);
+      App.add(out, App.seccion('Próximo paso', App.caja([App.fila({ marca: q.agente || 'flecha', titulo: q.texto, clase: 'proy-rev-fila' })])));
+    }
+    if (r.hitos.length) {
+      var filas = r.hitos.map(function (x) {
+        var der = h('span.proy-rev-der');
+        var fila = App.fila({ marca: 'bandera', titulo: x.texto, sub: x.fecha ? 'Para ' + fechaCorta(x.fecha) : null, clase: 'proy-rev-fila', principal: der });
+        return { x: x, der: der, fila: fila };
+      });
+      App.add(out, App.seccion('Hitos sugeridos', App.caja(filas.map(function (f) { return f.fila; })),
+        { ayuda: 'No se suman solos: sumá al proyecto los que te sirvan.' }));
+      /* qué hitos ya están (por si se sumaron antes) y si el proyecto sigue: sin proyecto, sin «Sumar» */
+      if (slug) api().get('/api/proyectos/' + encodeURIComponent(slug)).then(function (res) {
+        var p = res.proyecto, ya = (p.hitos || []).map(function (x) { return plegarTxt(x.texto); });
+        filas.forEach(function (f) {
+          if (ya.indexOf(plegarTxt(f.x.texto)) >= 0) { App.add(App.vaciar(f.der), App.estado('listo', { texto: 'En el proyecto' })); return; }
+          var b = h('button.btn.chico', { type: 'button', onclick: function () {
+            b.disabled = true;
+            api().post('/api/proyectos/' + encodeURIComponent(slug) + '/hitos', { texto: f.x.texto, fecha: f.x.fecha }).then(function (rr) {
+              App.add(App.vaciar(f.der), App.estado('listo', { texto: 'En el proyecto' }));
+              App.aviso('Sumé el hito a «' + ((rr.proyecto && rr.proyecto.titulo) || p.titulo) + '».');
+              if (actual && actual.slug === slug && rr.proyecto) actual = rr.proyecto;
+            }).catch(function (x) { b.disabled = false; fallo(x); });
+          } }, App.icono('mas'), 'Sumar');
+          App.add(App.vaciar(f.der), b);
+        });
+      }).catch(function () { /* el proyecto ya no está: quedan como texto */ });
+    }
+    return out;
+  }
+
   return {
+    revision: revision, parsearRevision: parsearRevision,
     abrir: abrir,
     ver: ver, editar: editar, recargar: recargar, alCerrarPanel: alCerrarPanel, sumarCharla: sumarCharla, sumarCorrida: sumarCorrida, vinculado: vinculado, elegirDestino: elegirDestino, de: de,
     abierto: function () { return enProyecto() ? abierto : null; },
