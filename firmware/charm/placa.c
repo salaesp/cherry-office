@@ -305,6 +305,12 @@ bool placa_audio_leer(int16_t* estereo, size_t pares) {
   return mic && esp_codec_dev_read(mic, estereo, (int)(pares * 4)) == ESP_CODEC_DEV_OK;
 }
 
+void placa_volumen(int p) {
+  if (p < 0) p = 0;
+  if (p > 100) p = 100;
+  if (parlante) esp_codec_dev_set_out_vol(parlante, p);
+}
+
 void placa_pitido(int hz, int ms) {
   if (!parlante) return;
   static int16_t b[2 * 160];                   /* 10 ms */

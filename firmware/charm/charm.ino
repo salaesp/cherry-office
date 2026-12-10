@@ -1,15 +1,16 @@
 // El charm: le habla a la secretaría de la oficina y muestra lo que te espera (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83.
-//   Tres pantallas, de costado:  Charla · Inicio · Para vos.
-//   Hablarle:      mantené apretado el botón del costado (BOOT) y hablá; al soltarlo, lo manda. También manteniendo el dedo en la
-//                  pantalla (fuera de un botón); deslizar de costado antes de soltar cancela. Primero muestra lo que entendió y
-//                  después la respuesta; si terminó con una pregunta de sí o no, ofrece los dos botones.
-//   Charla:        lo que hablaron; tocar una respuesta la dice en voz alta (otro toque la calla).
-//   Inicio:        la hora, la secretaría y una línea (lo que te espera, lo próximo de la agenda o «Sin conexión»). Tocar la cara
-//                  empieza una llamada: se habla por turnos, sin apretar nada; el botón rojo o PWR corta.
+//   Tres pantallas, de costado:  Charla · Inicio · Para vos. Al lado de los dos botones del costado, la pantalla dice qué hace cada
+//                  uno (en Ajustes se elige de qué lado están y cuál va arriba).
+//   Hablarle:      solo con el botón: mantené apretado BOOT y hablá; al soltarlo, lo manda (PWR cancela). Primero muestra lo que
+//                  entendió y después la respuesta; si terminó con una pregunta de sí o no, ofrece los dos botones.
+//   Charla:        la charla de ahora (también lo que se siguió desde la web: la trae de la oficina); hablar la sigue. Tocar una
+//                  respuesta la dice en voz alta; «+ Nueva» empieza otra; tocar el nombre de la charla abre las últimas para elegir.
+//   Inicio:        la hora, la secretaría y una línea (lo que te espera, lo próximo de la agenda o «Sin conexión»: tocarla dice por
+//                  qué). Tocar la cara empieza una llamada; la tuerca abre los ajustes (brillo, volumen, cuándo se apaga, botones).
 //   Para vos:      lo que te espera, de a una tarjeta (arriba y abajo para pasar). Los botones hacen lo mismo que en el celular, con
-//                  4 segundos para deshacer; «Contestar» (o BOOT) contesta hablando.
+//                  4 segundos para deshacer; si se puede contestar, BOOT contesta hablando.
 //   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima (aunque la pantalla esté apagada).
-//   La luz baja a los 30 s y se apaga al minuto; enchufado, en vez de apagarse queda de reloj (modo mesa). Con batería, a los
+//   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado, en vez de apagarse queda de reloj (modo mesa). Con batería, a los
 //   10 minutos apagado duerme del todo y se despierta cada 15 minutos a ver si hay avisos.
 //   PWR: vuelve (cierra lo que esté encima, o apaga la pantalla).
 //   BOOT apretado 5 segundos al encender: borra la configuración.
@@ -36,7 +37,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "2.1.0"
+#define VERSION_CHARM "2.2.0"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -45,10 +46,13 @@ static const uint32_t FRECUENCIA = 16000;
 static const uint32_t MAX_SEGUNDOS = 60;
 static const uint32_t MIN_MS = 600;
 static const int ESPERA_RESPUESTA_MS = 170000;      // la secretaría es un agente: puede tardar un par de minutos
-static const time_t CHARLA_VENCE_S = 15 * 60;
+static const time_t CHARLA_VENCE_S = 6 * 3600;      // sin hablar tanto tiempo, lo próximo empieza otra charla
 static const size_t MAX_CHARLA = 20;
-static const int BRILLO = 80, BRILLO_BAJO = 12, BRILLO_MESA = 6;
-static const uint32_t ATENUAR_MS = 30000, APAGAR_MS = 60000, DORMIR_MS = 10UL * 60 * 1000;
+static const int BRILLOS[5] = {15, 30, 50, 80, 100}, VOLUMENES[5] = {30, 45, 60, 72, 85};   // los 5 escalones de Ajustes
+static const uint32_t APAGA_MS[3] = {30000, 60000, 300000};
+static const int BRILLO_BAJO = 12, BRILLO_MESA = 6;
+static const uint32_t DORMIR_MS = 10UL * 60 * 1000;
+static const uint32_t CHARLA_CADA_MS = 10000;       // mirando la charla, cada cuánto se fija si se siguió en otro lado
 static const uint32_t DESPERTAR_S = 15 * 60;        // dormido, cada cuánto se fija si hay avisos
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
 static const uint32_t DESHACER_MS = 4000;
@@ -57,7 +61,7 @@ static const size_t MAX_VOZ = 1024 * 1024;          // la respuesta en voz: ~32 
 static const char* ID_OTA = "__ota__";
 
 // ---- tipos (antes de la primera función: el Arduino escribe los prototipos arriba) ----
-enum Vista { VI_PAGINAS, VI_ESCUCHANDO, VI_PENSANDO, VI_ENCIMA, VI_LLAMADA, VI_MESA, VI_VINCULAR };
+enum Vista { VI_PAGINAS, VI_ESCUCHANDO, VI_PENSANDO, VI_ENCIMA, VI_LLAMADA, VI_MESA, VI_VINCULAR, VI_AJUSTES, VI_CHARLAS };
 enum Luz { LUZ_ALTA, LUZ_BAJA, LUZ_APAGADA };
 struct BotonOf { std::string id, titulo; bool fuerte = false; };
 struct TarjetaOf { std::string id, rotulo, titulo, detalle, contestar; std::vector<BotonOf> botones; };
@@ -85,6 +89,7 @@ struct Pregunta {
   // la respuesta en vivo: lo que lleva escrito y qué está haciendo (con `cambio`, que sube con cada novedad; bajo `mutex`)
   std::string parcial, haciendo; std::atomic<int> cambio{0};
 };
+struct CharlaOf { std::string sesion, titulo; long long cuando = 0; };
 struct Cartel { std::string texto, accion; uint16_t color = tema::TEXTO; uint32_t hasta = 0; };
 struct Pendiente { bool hay = false; std::string tarjeta, boton; uint32_t hasta = 0; };
 
@@ -110,6 +115,9 @@ static bool otaDespues = false;
 static int tarjetaActual = 0;
 static std::vector<Intercambio> charla; static Charla vistaCharla; static Desplazamiento desplaz;
 static time_t ultimaCharla = 0;
+static std::string charlaTitulo;                    // de qué es la charla de ahora (vacío: nueva)
+static Ajustes ajustes;
+static Charlas listaCharlas; static std::vector<CharlaOf> charlasOf;
 static Cartel cartelito; static Pendiente pendiente;
 static Tarjeta encima; static std::string encimaTarjeta; static bool encimaEsSino = false;
 static Vincular vinc;
@@ -137,6 +145,21 @@ static void cargarConfig() {
   cfg.base = prefs.getString("base", "").c_str(); cfg.token = prefs.getString("token", "").c_str(); cfg.sesion = prefs.getString("sesion", "").c_str();
 }
 static bool configurado() { return !cfg.token.empty() && !cfg.base.empty(); }
+
+static int acotar(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
+static int brilloAhora() { return BRILLOS[acotar(ajustes.brillo, 1, 5) - 1]; }
+static void aplicarAjustes() {
+  botonera().izquierda = ajustes.botones >= 2; botonera().bootAbajo = (ajustes.botones & 1) != 0;
+  placa_volumen(VOLUMENES[acotar(ajustes.volumen, 1, 5) - 1]);
+}
+static void cargarAjustes() {
+  ajustes.brillo = acotar(prefs.getInt("brillo", 4), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
+  ajustes.apaga = acotar(prefs.getInt("apaga", 1), 0, 2); ajustes.botones = acotar(prefs.getInt("botones", 0), 0, 3);
+}
+static void guardarAjustes() {
+  prefs.putInt("brillo", ajustes.brillo); prefs.putInt("volumen", ajustes.volumen);
+  prefs.putInt("apaga", ajustes.apaga); prefs.putInt("botones", ajustes.botones);
+}
 
 static void nuevaSesion() {
   uint8_t r[16]; esp_fill_random(r, sizeof r);
@@ -196,16 +219,26 @@ static DatosInicio preguntarInicio(int desde) {
   return d;
 }
 
+/* Pregunta a la oficina cada tanto. Una falla suelta no se muestra: se reintenta a los 5 y a los 15 s, y recién a la tercera seguida
+   (o si la oficina dice que el charm no está vinculado) pasa a «Sin conexión»; mientras, queda lo último que trajo. */
 static void sondear(void*) {
   std::string conCara;   // de quién es la cara que ya está
   bool primera = true;
+  int fallos = 0;
   for (;;) {
-    if (!primera) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS));
+    uint32_t espera = placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS;
+    if (fallos == 1) espera = 5000; else if (fallos == 2) espera = 15000;
+    if (!primera) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(espera));
     primera = false;
     if (!configurado()) continue;
     DatosInicio d;
-    if (!hayCamino() && cfg.ssid.empty()) d.error = "Sin conexión";
+    if (!hayCamino() && cfg.ssid.empty()) d.error = "No hay wifi ni el puente del celu.";
     else d = preguntarInicio(rtcUltimo < 0 ? 0 : rtcUltimo);
+    if (d.status != 200) {
+      fallos++;
+      Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
+      if (d.status != 401 && fallos < 3) continue;
+    } else fallos = 0;
     Cara c; bool cambioCara = false;
     if (d.status == 200 && d.secretaria != conCara) {
       Pedido p; p.ruta = "/api/charm/cara?color=1";
@@ -293,7 +326,7 @@ static volatile size_t grabN = 0;
 static volatile int grabNivel = 0;
 static int16_t* grabDestino = nullptr;
 static int grabBuffer = -1;
-static bool grabConDedo = false, grabConBoot = false;
+static bool grabConBoot = false;
 static std::string grabTarjeta;
 static Escuchando escuchando;
 static FinDeHabla finDeHabla;
@@ -316,7 +349,8 @@ static void tareaDeGrabar(void*) {
   }
 }
 
-static bool empezarGrabacion(bool conDedo, bool conBoot, const std::string& tarjeta = "", bool automatico = false) {
+/* Empieza a escuchar: con BOOT apretado (se manda al soltarlo) o, en la llamada, solo (`automatico`: termina cuando dejás de hablar). */
+static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = false) {
   if (!(hay & PLACA_OK_AUDIO)) { mostrarCartel("No anda el micrófono", "", tema::PELIGRO); return false; }
   int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
   if (b < 0) { mostrarCartel("Esperá un momento", "", tema::AVISO); return false; }
@@ -325,8 +359,8 @@ static bool empezarGrabacion(bool conDedo, bool conBoot, const std::string& tarj
   if (!automatico) placa_pitido(1320, 50);
   grabDestino = wavs[b] + 22;                        // 44 bytes = 22 muestras de cabecera
   grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = automatico; grabActiva = true;
-  grabConDedo = conDedo; grabConBoot = conBoot; grabTarjeta = tarjeta;
-  escuchando = Escuchando(); escuchando.nombre = nombre(); escuchando.cara = cara;
+  grabConBoot = !automatico; grabTarjeta = tarjeta;
+  escuchando = Escuchando(); escuchando.nombre = nombre(); escuchando.cara = cara; escuchando.soltar = grabConBoot;
   if (!tarjeta.empty()) { const TarjetaOf* t = buscarTarjeta(tarjeta); escuchando.arriba = "Contestando a " + (t ? t->rotulo : std::string("la tarjeta")); }
   xTaskNotifyGive(tareaGrabar);
   if (!automatico) { vista = VI_ESCUCHANDO; redibujar = true; }
@@ -448,8 +482,12 @@ static void tareaDePregunta(void* arg) {
   vTaskDelete(nullptr);
 }
 
+/* ¿Pasó tanto desde lo último que se habló que lo próximo empieza otra charla? (sin la hora todavía, no) */
+static bool charlaVencida() { time_t t = time(nullptr); return ultimaCharla && t > 1600000000 && t - ultimaCharla > CHARLA_VENCE_S; }
+static void olvidarCharla() { charla.clear(); charlaTitulo.clear(); ultimaCharla = 0; rtcUltimaCharla = 0; prefs.putLong64("ultima", 0); }
+
 static bool lanzarPregunta(Pregunta* p) {
-  if (ultimaCharla && time(nullptr) - ultimaCharla > CHARLA_VENCE_S) { nuevaSesion(); ultimaCharla = 0; }   // pasó mucho: otra charla
+  if (charlaVencida()) { nuevaSesion(); olvidarCharla(); }   // pasó mucho: otra charla
   p->sesion = cfg.sesion;
   if (xTaskCreatePinnedToCore(tareaDePregunta, "pregunta", 12288, p, 5, nullptr, 0) != pdPASS) {
     soltarBuffer(p->buffer); delete p;
@@ -465,7 +503,7 @@ static void enviarGrabacion() {
   size_t n = grabN;
   if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) {
     soltarBuffer(grabBuffer); vista = VI_PAGINAS;
-    mostrarCartel("Muy corto: mantené mientras hablás", "", tema::AVISO, 3000);
+    mostrarCartel("Muy corto: mantené el botón mientras hablás", "", tema::AVISO, 3000);
     return;
   }
   cabeceraWav((uint8_t*)wavs[grabBuffer], (uint32_t)(n * 2), FRECUENCIA, 1);
@@ -495,18 +533,142 @@ static void cancelarPregunta() {
   vista = VI_PAGINAS; mostrarCartel("Cancelado", "", tema::TENUE, 1500);
 }
 
-static void irACharla() {
+// ---------------- las charlas de la oficina ----------------
+/* La charla de ahora se trae de la oficina al mirarla (y cada tanto mientras se mira), así se ve lo que se siguió en la web. */
+static std::atomic<bool> trayendoCharla{false};
+static volatile bool hayCharlaTraida = false;
+static std::vector<Intercambio> charlaTraida; static std::string charlaTraidaSesion, charlaTraidaTitulo;
+static uint32_t charlaPedidaMs = 0;
+
+static void traerCharla() {
+  if (!configurado() || trayendoCharla.exchange(true)) return;
+  charlaPedidaMs = millis();
+  const std::string sesion = cfg.sesion;
+  enSegundoPlano([sesion]() {
+    Pedido p; p.ruta = "/api/charm/charla?sesion=" + sesion; p.esperaMs = 15000;
+    Resp r = pedir(p);
+    Json j;
+    if (r.status == 200 && leerJson(r.cuerpo, j)) {
+      std::vector<Intercambio> v;
+      const Json& is = j["intercambios"];
+      for (size_t i = 0; i < is.size(); i++) v.push_back({is[i]["tuyo"].texto(), is[i]["respuesta"].texto()});
+      xSemaphoreTake(mutex, portMAX_DELAY);
+      charlaTraida = v; charlaTraidaSesion = sesion; charlaTraidaTitulo = j["titulo"].texto(); hayCharlaTraida = true;
+      xSemaphoreGive(mutex);
+    } else Serial.printf("no pude traer la charla: %s\n", motivo(r).c_str());
+    trayendoCharla = false;
+  }, 16384);
+}
+
+static void armarVistaCharla(bool alFinal) {
+  const bool estabaAbajo = desplaz.y >= desplaz.max - 4;
   armarCharla(vistaCharla, charla);
-  vistaCharla.nombre = nombre(); vistaCharla.cara = cara;
+  vistaCharla.nombre = nombre(); vistaCharla.cara = cara; vistaCharla.titulo = charlaTitulo;
+  const float antes = desplaz.y;
   desplaz.poner(vistaCharla.alto, CHARLA_VENTANA);
-  desplaz.y = desplaz.max;                           // lo último abajo, a la vista
+  desplaz.y = alFinal || estabaAbajo ? desplaz.max : std::min(antes, (float)desplaz.max);   // lo último abajo, a la vista
+}
+
+static void irACharla() {
+  armarVistaCharla(true);
   pagina = P_CHARLA; vista = VI_PAGINAS; redibujar = true;
+  if (millis() - charlaPedidaMs > 3000 || charlaPedidaMs == 0) traerCharla();
+}
+
+/* Lo que trajo traerCharla: si cambió (se siguió en otro lado), reemplaza lo que se ve. */
+static void recibirCharla() {
+  if (!hayCharlaTraida) return;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  std::vector<Intercambio> v = charlaTraida; std::string sesion = charlaTraidaSesion, titulo = charlaTraidaTitulo; hayCharlaTraida = false;
+  xSemaphoreGive(mutex);
+  if (sesion != cfg.sesion || pregunta || vista == VI_LLAMADA) return;   // cambió la charla o está por llegar algo: la próxima
+  if (v.size() > MAX_CHARLA) v.erase(v.begin(), v.end() - MAX_CHARLA);
+  bool igual = v.size() == charla.size();
+  for (size_t i = 0; igual && i < v.size(); i++) igual = v[i].tuyo == charla[i].tuyo && v[i].respuesta == charla[i].respuesta;
+  const bool otroTitulo = !titulo.empty() && titulo != charlaTitulo;
+  if (otroTitulo) charlaTitulo = titulo;
+  if (!igual && !(v.empty() && !charla.empty())) {   // vacía en la oficina y no acá: todavía no llegó, se queda lo de acá
+    if (v.size() > charla.size()) { ultimaCharla = time(nullptr); rtcUltimaCharla = ultimaCharla; }   // se siguió en otro lado
+    charla = v;
+  } else if (!otroTitulo) return;
+  if (vista == VI_PAGINAS && pagina == P_CHARLA) { armarVistaCharla(false); redibujar = true; }
 }
 
 static void anotarCharla(const std::string& tuyo, const std::string& respuesta) {
-  ultimaCharla = time(nullptr); rtcUltimaCharla = ultimaCharla;
+  ultimaCharla = time(nullptr); rtcUltimaCharla = ultimaCharla; prefs.putLong64("ultima", (int64_t)ultimaCharla);
+  if (charlaTitulo.empty() && !tuyo.empty()) charlaTitulo = tuyo;
   charla.push_back({tuyo, respuesta});
   if (charla.size() > MAX_CHARLA) charla.erase(charla.begin());
+}
+
+static void callarSiHabla();
+/* «+ Nueva»: otra charla, vacía. */
+static void nuevaCharla() {
+  callarSiHabla();
+  vistaCharla.tocando = -1;
+  nuevaSesion(); olvidarCharla();
+  irACharla();
+  mostrarCartel("Charla nueva", "", tema::TENUE, 1500);
+}
+
+/* La lista de las últimas charlas con la secretaría (VI_CHARLAS): la trae de la oficina. */
+static volatile bool hayCharlas = false;
+static std::vector<CharlaOf> charlasTraidas; static std::string charlasError;
+
+static void armarListaCharlas() {
+  listaCharlas.items.clear();
+  const time_t ahora = time(nullptr);
+  for (size_t i = 0; i < charlasOf.size() && (int)i < MAX_ITEMS_CHARLAS; i++) {
+    ItemCharla it; it.titulo = charlasOf[i].titulo; it.actual = charlasOf[i].sesion == cfg.sesion;
+    if (charlasOf[i].cuando > 0 && ahora > 1600000000) it.cuando = cuandoTexto(charlasOf[i].cuando, ahora, rtcZona);
+    listaCharlas.items.push_back(it);
+  }
+}
+
+static void abrirCharlas() {
+  callarSiHabla();
+  listaCharlas = Charlas(); listaCharlas.nombre = nombre(); listaCharlas.estado = "Buscando…";
+  charlasOf.clear();
+  vista = VI_CHARLAS; redibujar = true;
+  enSegundoPlano([]() {
+    Pedido p; p.ruta = "/api/charm/charlas"; p.esperaMs = 15000;
+    Resp r = pedir(p);
+    Json j; std::vector<CharlaOf> v; std::string error;
+    if (r.status == 200 && leerJson(r.cuerpo, j)) {
+      const Json& cs = j["charlas"];
+      for (size_t i = 0; i < cs.size(); i++) {
+        CharlaOf c; c.sesion = cs[i]["sesion"].texto(); c.titulo = cs[i]["titulo"].texto(); c.cuando = cs[i]["cuando"].entero();
+        if (!c.sesion.empty()) v.push_back(c);
+      }
+    } else error = r.status == 404 ? std::string("La oficina no tiene la lista de charlas: actualizala.") : motivo(r);
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    charlasTraidas = v; charlasError = error; hayCharlas = true;
+    xSemaphoreGive(mutex);
+  });
+}
+
+static void recibirCharlas() {
+  if (!hayCharlas) return;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  std::vector<CharlaOf> v = charlasTraidas; std::string error = charlasError; hayCharlas = false;
+  xSemaphoreGive(mutex);
+  if (vista != VI_CHARLAS) return;
+  charlasOf = v; listaCharlas.estado = error;
+  armarListaCharlas();
+  redibujar = true;
+}
+
+/* Tocó una charla de la lista: se sigue esa (lo próximo que se diga va ahí). */
+static void elegirCharla(int i) {
+  if (i < 0 || i >= (int)charlasOf.size()) return;
+  const CharlaOf c = charlasOf[i];
+  if (c.sesion != cfg.sesion) {
+    cfg.sesion = c.sesion; prefs.putString("sesion", cfg.sesion.c_str());
+    charla.clear(); charlaTitulo = c.titulo;
+  }
+  ultimaCharla = time(nullptr); rtcUltimaCharla = ultimaCharla; prefs.putLong64("ultima", (int64_t)ultimaCharla);
+  charlaPedidaMs = 0;
+  irACharla();
 }
 
 static void verRespuesta() {
@@ -556,6 +718,7 @@ static void decir(const std::string& texto, int16_t* audio = nullptr, size_t n =
   xTaskNotifyGive(tareaTocar);
 }
 static void callar() { if (tocando) { pararVoz = true; while (tocando) delay(5); } }
+static void callarSiHabla() { callar(); }
 static int bocaSegun(int nivel) { return nivel > 28 ? 2 : nivel > 8 ? 1 : 0; }
 
 // ---------------- la llamada ----------------
@@ -565,7 +728,7 @@ static bool llamadaVivo = false, vivoAtendio = false; static int vivoVisto = -1;
 static void irACharla();
 static void escucharEnLlamada() {
   llamada.estado = L_ESCUCHA; llamada.boca = 0;
-  if (!empezarGrabacion(false, false, "", true)) { irACharla(); return; }
+  if (!empezarGrabacion("", true)) { irACharla(); return; }
   redibujar = true;
 }
 
@@ -577,7 +740,7 @@ static void empezarLlamada() {
   // en vivo si la oficina la tiene y hay wifi (por el celu no entra); si no, por turnos
   llamadaVivo = hayDatos && datos.vivo && !porPuente() && hayWifi();
   if (llamadaVivo) {
-    if (ultimaCharla && time(nullptr) - ultimaCharla > CHARLA_VENCE_S) { nuevaSesion(); ultimaCharla = 0; }
+    if (charlaVencida()) { nuevaSesion(); olvidarCharla(); }
     vivoAtendio = false; vivoVisto = -1;
     llamada.estado = L_PIENSA; llamada.subtitulo = "Llamando…";
     if (vivoEmpezar(cfg.sesion)) { redibujar = true; return; }
@@ -708,8 +871,7 @@ static void deshacer() {
 static Tarjeta armarTarjeta(const TarjetaOf& t, int i, int total) {
   Tarjeta v; v.rotulo = t.rotulo; v.titulo = t.titulo; v.detalle = t.detalle; v.pagina = P_PARA_VOS;
   if (total > 1) v.indice = std::to_string(i + 1) + " de " + std::to_string(total);
-  for (auto& b : t.botones) v.botones.push_back({b.titulo, b.fuerte});
-  if (!t.contestar.empty() && v.botones.size() < 2) v.botones.push_back({"Contestar", false, I_MIC});
+  for (auto& b : t.botones) v.botones.push_back({b.titulo, b.fuerte});   // contestar hablando: con BOOT (lo dice la guía)
   return v;
 }
 
@@ -854,9 +1016,29 @@ static void dibujarPagina() {
       pantallaTarjeta(l, armarTarjeta(v[tarjetaActual], tarjetaActual, (int)v.size()));
     }
   } else {
-    vistaCharla.desplazado = (int)desplaz.y; vistaCharla.nombre = nombre(); vistaCharla.cara = cara;
+    vistaCharla.desplazado = (int)desplaz.y; vistaCharla.nombre = nombre(); vistaCharla.cara = cara; vistaCharla.titulo = charlaTitulo;
     pantallaCharla(l, vistaCharla);
   }
+}
+
+static std::string tarjetaParaContestar();
+/* Qué hace cada botón del costado en lo que se ve ahora (se escribe al lado del botón). */
+static Guias guiasAhora() {
+  Guias g;
+  switch (vista) {
+    case VI_PAGINAS:
+      if (pagina == P_INICIO) { g.boot = "Hablar"; g.pwr = "Apagar"; }
+      else if (pagina == P_CHARLA) { g.boot = charla.empty() ? "Hablar" : "Seguir"; g.pwr = "Volver"; }
+      else { g.boot = tarjetaParaContestar().empty() ? "Hablar" : "Contestar"; g.pwr = "Volver"; }
+      break;
+    case VI_ESCUCHANDO: g.boot = grabConBoot ? "Mandar" : ""; g.pwr = "Cancelar"; g.colorBoot = tema::PELIGRO; break;
+    case VI_PENSANDO: g.pwr = "Cancelar"; break;
+    case VI_ENCIMA: g.boot = tarjetaParaContestar().empty() ? "Hablar" : "Contestar"; g.pwr = "Cerrar"; break;
+    case VI_LLAMADA: g.pwr = "Colgar"; if (llamadaVivo && llamada.estado == L_HABLA) g.boot = "Callar"; break;
+    case VI_AJUSTES: case VI_CHARLAS: g.pwr = "Volver"; break;
+    default: break;
+  }
+  return g;
 }
 
 static Rect rectCartel;
@@ -866,7 +1048,7 @@ static void dibujar() {
   rectCartel = Rect();
   switch (vista) {
     case VI_PAGINAS: dibujarPagina(); break;
-    case VI_ESCUCHANDO: escuchando.cancelaria = grabConDedo && tactil.cancelariaAlSoltar(); pantallaEscuchando(l, escuchando); break;
+    case VI_ESCUCHANDO: pantallaEscuchando(l, escuchando); break;
     case VI_PENSANDO: pensando.ms = millis(); pantallaPensando(l, pensando); break;
     case VI_ENCIMA: pantallaTarjeta(l, encima); break;
     case VI_LLAMADA: pantallaLlamada(l, llamada); break;
@@ -880,7 +1062,10 @@ static void dibujar() {
       break;
     }
     case VI_VINCULAR: vinc.ms = millis(); pantallaVincular(l, vinc); break;
+    case VI_AJUSTES: pantallaAjustes(l, ajustes); break;
+    case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
   }
+  if (vista != VI_MESA && vista != VI_VINCULAR) guias(l, guiasAhora());
   if (millis() < cartelito.hasta && (vista == VI_PAGINAS || vista == VI_ENCIMA)) {
     int y = vista == VI_PAGINAS && pagina == P_PARA_VOS ? ALTO - 28 - ALTO_BOTON : -1;
     rectCartel = cartel(l, cartelito.texto, cartelito.accion, cartelito.color, y);
@@ -894,7 +1079,7 @@ static void prenderPantalla() {
   if (vista == VI_MESA) { vista = VI_PAGINAS; pagina = P_INICIO; }
   luz = LUZ_ALTA; ultimaUi = millis();
   dibujar(); redibujar = false;
-  placa_brillo(BRILLO);
+  placa_brillo(brilloAhora());
 }
 
 static bool ocupado() { return vista == VI_ESCUCHANDO || vista == VI_PENSANDO || vista == VI_LLAMADA || tocando; }
@@ -907,8 +1092,9 @@ static void cuidarLuz() {
     static uint32_t minuto = 0; if (ahora / 60000 != minuto) { minuto = ahora / 60000; redibujar = true; }
     return;
   }
-  if (luz == LUZ_ALTA && ahora - ultimaUi > ATENUAR_MS) { placa_brillo(BRILLO_BAJO); luz = LUZ_BAJA; }
-  if (luz == LUZ_BAJA && ahora - ultimaUi > APAGAR_MS) {
+  const uint32_t apagar = APAGA_MS[acotar(ajustes.apaga, 0, 2)];
+  if (luz == LUZ_ALTA && ahora - ultimaUi > apagar / 2) { placa_brillo(std::min(BRILLO_BAJO, brilloAhora())); luz = LUZ_BAJA; }
+  if (luz == LUZ_BAJA && ahora - ultimaUi > apagar) {
     if (placa_enchufada() && configurado() && vista == VI_PAGINAS) { vista = VI_MESA; placa_brillo(BRILLO_MESA); redibujar = true; return; }
     placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora;
   }
@@ -944,11 +1130,12 @@ void setup() {
   if (hay & PLACA_OK_PANTALLA) lienzo = new Lienzo(placa_lienzo(), ANCHO, ALTO);
   if (hay & PLACA_OK_BATERIA) { bateria = placa_bateria(); cargando = placa_cargando(); }
   cargarConfig();
+  cargarAjustes(); aplicarAjustes();
   const int desperto = placa_desperto_por();
   oficinaIniciar();
   if (desperto == PLACA_DESPERTO_RELOJ) despertarCallado();
   placa_pantalla_dormir(false);
-  placa_brillo(BRILLO);
+  placa_brillo(brilloAhora());
 
   // BOOT apretado 5 s al encender: borrar la configuración (y los vínculos con el celu)
   if (placa_boot_abajo() && desperto == PLACA_DESPERTO_ENCENDIDO) {
@@ -964,9 +1151,10 @@ void setup() {
     }
   }
 
-  if (desperto == PLACA_DESPERTO_ENCENDIDO) { rtcUltimo = -1; rtcUltimaCharla = 0; }
+  // la charla de antes sigue (aunque se haya apagado): si pasó mucho, la próxima pregunta empieza otra (charlaVencida)
+  if (desperto == PLACA_DESPERTO_ENCENDIDO) { rtcUltimo = -1; rtcUltimaCharla = (time_t)prefs.getLong64("ultima", 0); }
   ultimaCharla = rtcUltimaCharla;
-  if (cfg.sesion.empty() || !ultimaCharla || time(nullptr) - ultimaCharla > CHARLA_VENCE_S) nuevaSesion();
+  if (cfg.sesion.empty()) nuevaSesion();
 
   for (int i = 0; i < 2; i++) { wavs[i] = (int16_t*)heap_caps_malloc(44 + MAX_MUESTRAS * 2, MALLOC_CAP_SPIRAM); wavOcupado[i] = false; }
   if (!wavs[0] || !wavs[1]) { mensajeYa("Error", "No hay memoria para grabar (PSRAM)."); for (;;) delay(1000); }
@@ -995,9 +1183,15 @@ static void leerBoot(bool& bajo, bool& subio) {
 
 static void tocarPagina(const Gesto& g) {
   if (pagina == P_INICIO) {
-    const int dx = g.x - INICIO_CX, dy = g.y - INICIO_CY;
-    if (dx * dx + dy * dy <= (INICIO_R + 8) * (INICIO_R + 8)) empezarLlamada();
-    else if (INICIO_LINEA.dentro(g.x, g.y) && !paraVos().empty()) { pagina = P_PARA_VOS; tarjetaActual = 0; redibujar = true; }
+    const int dx = g.x - inicioCX(), dy = g.y - INICIO_CY;
+    if (INICIO_TUERCA.dentro(g.x, g.y)) { vista = VI_AJUSTES; redibujar = true; }
+    else if (dx * dx + dy * dy <= (INICIO_R + 8) * (INICIO_R + 8)) empezarLlamada();
+    else if (INICIO_LINEA.dentro(g.x, g.y)) {
+      if (hayDatos && datos.status != 200) {        // «Sin conexión»: por qué (y se vuelve a probar)
+        mostrarCartel(datos.error.empty() ? std::string("No llego a la oficina") : datos.error, "", tema::PELIGRO, 5000);
+        sondearYa();
+      } else if (!paraVos().empty()) { pagina = P_PARA_VOS; tarjetaActual = 0; redibujar = true; }
+    }
   } else if (pagina == P_PARA_VOS) {
     auto v = paraVos();
     if (v.empty()) return;
@@ -1006,10 +1200,11 @@ static void tocarPagina(const Gesto& g) {
     for (size_t i = 0; i < vt.botones.size(); i++) {
       if (!rectBotonTarjeta(vt, (int)i).dentro(g.x, g.y)) continue;
       if (i < t.botones.size()) apretarBoton(t, t.botones[i]);
-      else empezarGrabacion(false, false, t.id);    // «Contestar»: otro toque (o BOOT) lo manda
       return;
     }
   } else {
+    if (!charla.empty() && rectNuevaCharla().dentro(g.x, g.y)) { nuevaCharla(); return; }
+    if (rectTituloCharla().dentro(g.x, g.y)) { abrirCharlas(); return; }
     int item = itemEn(vistaCharla, g.y);
     if (item < 0 || item >= (int)charla.size()) return;
     if (tocando) { callar(); vistaCharla.tocando = -1; redibujar = true; return; }
@@ -1017,16 +1212,15 @@ static void tocarPagina(const Gesto& g) {
   }
 }
 
-/* ¿Hay un botón donde está el dedo? (ahí, mantener no es hablar) */
-static bool sobreBoton(int x, int y) {
-  if (rectCartel.dentro(x, y)) return true;
-  if (vista == VI_PAGINAS && pagina == P_PARA_VOS) {
-    auto v = paraVos(); if (v.empty()) return false;
-    Tarjeta vt = armarTarjeta(v[std::min(tarjetaActual, (int)v.size() - 1)], tarjetaActual, (int)v.size());
-    for (size_t i = 0; i < vt.botones.size(); i++) if (rectBotonTarjeta(vt, (int)i).dentro(x, y)) return true;
+static void tocarAjustes(const Gesto& g) {
+  for (int f = 0; f < 2; f++) for (int i = 0; i < 5; i++) {
+    if (!rectEscalon(f, i).dentro(g.x, g.y)) continue;
+    if (f == 0) { ajustes.brillo = i + 1; placa_brillo(brilloAhora()); }
+    else { ajustes.volumen = i + 1; aplicarAjustes(); placa_pitido(1320, 80); }
+    guardarAjustes(); redibujar = true; return;
   }
-  if (vista == VI_PAGINAS && pagina == P_INICIO) { const int dx = x - INICIO_CX, dy = y - INICIO_CY; return dx * dx + dy * dy <= (INICIO_R + 8) * (INICIO_R + 8); }
-  return false;
+  for (int i = 0; i < 3; i++) if (rectOpcion(2, i).dentro(g.x, g.y)) { ajustes.apaga = i; guardarAjustes(); redibujar = true; return; }
+  if (rectBotonesAjuste().dentro(g.x, g.y)) { ajustes.botones = (ajustes.botones + 1) % 4; aplicarAjustes(); guardarAjustes(); redibujar = true; }
 }
 
 /* La tarjeta a la vista, si se puede contestar hablando. */
@@ -1049,6 +1243,8 @@ void loop() {
 
   // ---- lo que llegó ----
   recibirDatos();
+  recibirCharla();
+  recibirCharlas();
   if (bc_pidio_redes()) { buscarRedes(); infoBle(); }
   redesListas();
   uint32_t num;
@@ -1094,8 +1290,7 @@ void loop() {
   switch (vista) {
     case VI_PAGINAS: {
       if (!configurado()) { vista = VI_VINCULAR; vinc = Vincular(); redibujar = true; break; }
-      if (bootBajo) { empezarGrabacion(false, true, tarjetaParaContestar()); break; }
-      if (g.tipo == G_MANTENER && !sobreBoton(g.x, g.y)) { empezarGrabacion(true, false, tarjetaParaContestar()); break; }
+      if (bootBajo) { if (tocando) { callar(); vistaCharla.tocando = -1; } empezarGrabacion(tarjetaParaContestar()); break; }
       if (pwr) {
         if (pagina != P_INICIO) { pagina = P_INICIO; redibujar = true; }
         else { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora; }
@@ -1122,6 +1317,7 @@ void loop() {
           vistaCharla.tocando = -1; redibujar = true;
           if (vozError) mostrarCartel("No pude traer la voz", "", tema::AVISO);
         }
+        if (millis() - charlaPedidaMs > CHARLA_CADA_MS) traerCharla();   // ¿se siguió en otro lado?
       } else if (pagina == P_PARA_VOS && g.tipo == G_SOLTAR_ARRASTRE) {
         int n = (int)paraVos().size();
         if (g.dy < -40 && tarjetaActual + 1 < n) { tarjetaActual++; redibujar = true; }
@@ -1135,11 +1331,7 @@ void loop() {
     case VI_ESCUCHANDO: {
       static uint32_t ultimoCuadro = 0;
       if (pwr) cancelarGrabacion();
-      else if (grabConBoot && bootSubio) enviarGrabacion();
-      else if (grabConDedo && g.tipo == G_SOLTAR_MANTENIDO) enviarGrabacion();
-      else if (grabConDedo && g.tipo == G_MANTENIDO_CANCELADO) cancelarGrabacion();
-      else if (!grabConDedo && !grabConBoot && (bootBajo || g.tipo == G_TOQUE)) enviarGrabacion();
-      else if (!grabConDedo && g.tipo == G_DESLIZ) cancelarGrabacion();
+      else if (grabConBoot ? bootSubio : bootBajo) enviarGrabacion();
       else if (grabError) { pararGrabacion(); soltarBuffer(grabBuffer); vista = VI_PAGINAS; mostrarCartel("Se cortó el micrófono", "", tema::PELIGRO); }
       else if (!grabActiva) enviarGrabacion();       // llegó al máximo: se manda lo que hay
       else if (ahora - ultimoCuadro > 60) {
@@ -1153,7 +1345,7 @@ void loop() {
 
     case VI_PENSANDO: {
       static int fase = -1;
-      if (g.tipo == G_TOQUE || pwr) { cancelarPregunta(); break; }
+      if (pwr) { cancelarPregunta(); break; }        // solo con el botón: un toque sin querer no la corta
       if (!pregunta) { vista = VI_PAGINAS; redibujar = true; break; }
       if (pregunta->fase >= 1 && pensando.entendido.empty()) { pensando.entendido = pregunta->entendido; redibujar = true; }
       if (pregunta->fase >= 2) { verRespuesta(); break; }
@@ -1169,7 +1361,7 @@ void loop() {
     }
 
     case VI_ENCIMA: {
-      if (bootBajo) { empezarGrabacion(false, true, tarjetaParaContestar()); break; }
+      if (bootBajo) { empezarGrabacion(tarjetaParaContestar()); break; }
       if (pwr) { if (encimaEsSino) irACharla(); else { vista = VI_PAGINAS; redibujar = true; } break; }
       if (g.tipo != G_TOQUE) break;
       for (size_t i = 0; i < encima.botones.size(); i++) {
@@ -1191,6 +1383,17 @@ void loop() {
       break;
 
     case VI_MESA: break;
+
+    case VI_AJUSTES:
+      if (pwr) { vista = VI_PAGINAS; pagina = P_INICIO; redibujar = true; break; }
+      if (g.tipo == G_TOQUE) tocarAjustes(g);
+      break;
+
+    case VI_CHARLAS:
+      if (pwr) { irACharla(); break; }
+      if (g.tipo != G_TOQUE) break;
+      for (int i = 0; i < (int)listaCharlas.items.size(); i++) if (rectItemCharla(i).dentro(g.x, g.y)) { elegirCharla(i); break; }
+      break;
 
     case VI_VINCULAR: {
       static uint32_t ultimoCuadro = 0, desde = 0;

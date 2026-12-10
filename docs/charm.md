@@ -2,7 +2,7 @@
 
 Un dispositivo de bolsillo para hablarle a la secretaría de la oficina y ver lo que te espera: mantenés apretado el botón del costado, hablás,
 y aparece lo que entendió y después la respuesta (en texto, o en voz si la tocás). Tiene tres pantallas: **Charla · Inicio · Para vos**, avisos,
-llamada por turnos y modo mesa. Cómo se usa: `firmware/charm/README.md`.
+llamada, modo mesa y ajustes; al lado de cada botón la pantalla dice qué hace. La charla es la misma que en la web: se sigue de un lado o del otro. Cómo se usa: `firmware/charm/README.md`.
 Hardware: **Waveshare ESP32-S3-Touch-LCD-1.83**: ESP32-S3 con 16 MB de flash y 8 MB de PSRAM, pantalla IPS táctil de 1,83" a color
 (240 × 284, ST7789P, táctil CST816), dos micrófonos (ES7210, que también sirve para cancelar el eco) y parlante (ES8311), chip de batería
 AXP2101 (carga, porcentaje y el botón PWR), acelerómetro QMI8658, reloj PCF85063, microSD, wifi 2,4 GHz y Bluetooth LE.
@@ -40,6 +40,8 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | `GET /api/charm/respuesta?id=<id>` | La respuesta en vivo: `{texto, haciendo?}` mientras escribe (lo que lleva escrito y qué herramienta usa) y al final `{listo: true, reply, sino?}` o `{listo: true, error, status}`. El charm pregunta cada 0,7 s (1,5 s por el celu) |
 | `POST /api/charm/tarjeta` `{id, accion, texto?}` | `{ok}`: un botón de una tarjeta (lo mismo que los botones de los avisos del celular) |
 | `POST /api/charm/hablar` `{texto}` | `audio/wav` 16 kHz mono: la respuesta en voz, con la voz de Ajustes › Voz. Con `?formato=adpcm8`, IMA ADPCM de 8 kHz (lo que viaja por el celu) |
+| `GET /api/charm/charlas` | `{charlas: [{sesion, titulo, cuando, n}]}`: las últimas charlas con la secretaría (también las de la web), la más reciente primero, hasta 6. `titulo` es lo primero que se dijo y `cuando` el último mensaje (segundos) |
+| `GET /api/charm/charla?sesion=<uuid>` | `{sesion, n, titulo, intercambios: [{tuyo, respuesta}]}`: los últimos 20 intercambios de una charla, como los muestra el charm (sin Markdown ni la marca de nota de voz; varios mensajes seguidos del mismo lado van juntos). El charm la pide al mirar la charla y cada 10 s mientras la mira |
 | `GET /api/charm/firmware` | El programa nuevo (`application/octet-stream`), si se subió uno |
 | `GET /api/charm/cara?color=1` | `{ancho, alto, rgba, boca?}`: la cara a color (20 × 20, rojo, verde, azul y opacidad por punto, en hexadecimal) y dónde va la boca cuando habla. Sin `?color=1`: `{ancho, alto, bits}` en blanco y negro (el charm de e-paper) |
 | `POST /api/charm/voz?sesion=<uuid>` | `{texto, reply}`: transcribir y preguntar de una vez (el charm de antes) |
@@ -120,7 +122,7 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
   paquete de Waveshare (`waveshare/esp32_s3_touch_lcd_1_83`) y de sus ejemplos (https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.83), que
   no están en la documentación en texto.
 - **Pantalla:** poca cosa por pantalla; la letra es Inter ya dibujada (`letras.h`), con bordes suaves.
-- **Grabar:** mientras está apretado BOOT (o el dedo en la pantalla), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
+- **Grabar:** mientras está apretado BOOT (la pantalla ya no graba), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
   terminás de hablar. Por wifi va el WAV tal cual; por el puente, ADPCM.
 - **Batería y reposo:** la pantalla LCD gasta mientras está prendida: bajar la luz, apagarla y dormir del todo entre usos; despertar con un
   toque, un botón o al levantarlo.

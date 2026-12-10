@@ -254,6 +254,47 @@ describe('charm: la respuesta en vivo y la voz por el celu', () => {
   })
 })
 
+describe('charm: seguir una charla', () => {
+  const base = { cara: () => undefined, transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }), chat: async () => ({ status: 200, json: Buffer.from('{}') }) }
+  const pedir = async (charm: Charm, p: string, q: Record<string, string> = {}) => { const r = await charm.handle('GET', p, q); return { status: r!.status, j: JSON.parse(r!.json.toString()) } }
+
+  test('charlas: las de la secretaría (también las de la web), sin la marca de nota de voz ni las vacías', async () => {
+    const pedidos: string[] = []
+    const charm = new Charm({ ...base, sesiones: async (a) => { pedidos.push(a); return [
+      { session: SESION, titulo: marcaNotaDeVoz + '¿Qué **tengo** hoy?', ts: 1700000000.5, n: 4 },
+      { session: '22222222-2222-4222-8222-222222222222', titulo: '', ts: 1690000000, n: 0 },
+    ] } })
+    expect((await pedir(charm, '/api/charm/charlas')).j).toEqual({ charlas: [{ sesion: SESION, titulo: '¿Qué tengo hoy?', cuando: 1700000000, n: 4 }] })
+    expect(pedidos).toEqual(['ana'])
+  })
+
+  test('charla: los intercambios de a pares, con lo de varios mensajes seguidos junto', async () => {
+    const vistos: string[] = []
+    const charm = new Charm({ ...base, historial: async (a, s) => { vistos.push(a + ' ' + s); return [
+      { r: 'a', t: 'Buen día' },
+      { r: 'u', t: marcaNotaDeVoz + 'qué tengo hoy' },
+      { r: 'a', t: 'Tenés **dentista** a las 16.' },
+      { r: 'u', t: 'pasalo' },
+      { r: 'u', t: 'a mañana' },
+      { r: 'a', t: 'Listo.' },
+      { r: 'a', t: 'Te aviso.' },
+    ] } })
+    const { j } = await pedir(charm, '/api/charm/charla', { sesion: SESION.toUpperCase() })
+    expect(j).toEqual({ sesion: SESION, n: 7, titulo: 'qué tengo hoy', intercambios: [
+      { tuyo: '', respuesta: 'Buen día' },
+      { tuyo: 'qué tengo hoy', respuesta: 'Tenés dentista a las 16.' },
+      { tuyo: 'pasalo\na mañana', respuesta: 'Listo.\n\nTe aviso.' },
+    ] })
+    expect(vistos).toEqual(['ana ' + SESION])
+    expect((await pedir(charm, '/api/charm/charla', { sesion: 'x' })).status).toBe(400)
+  })
+
+  test('sin secretaría o sin charlas guardadas, lo dice', async () => {
+    expect((await pedir(new Charm({ ...base, secretaria: () => undefined, sesiones: async () => [] }), '/api/charm/charlas')).status).toBe(409)
+    expect((await pedir(new Charm(base), '/api/charm/charlas')).status).toBe(503)
+  })
+})
+
 describe('charm: el texto, el audio y el firmware', () => {
   test('paraPantalla y paraVoz sacan el Markdown', () => {
     expect(paraPantalla('# Hoy\n**Dos** cosas:\n- la [reunión](http://x)\n* `luz`')).toBe('Hoy\nDos cosas:\n· la reunión\n· luz')

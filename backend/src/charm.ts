@@ -73,6 +73,10 @@ export type DepsCharm = {
   enVivo?: (agente: string, sesion: string) => Promise<Obj[] | undefined>
   /** ¿Está lista la llamada en vivo con Gemini (Ajustes › Voz)? El charm la usa en vez de la llamada por turnos. */
   vivo?: () => boolean
+  /** Las charlas guardadas de un agente, la más reciente primero (GET /api/sesiones): `ts` en segundos. */
+  sesiones?: (agente: string) => Promise<{ session: string; titulo: string; ts: number; n: number }[]>
+  /** Los mensajes de una charla (GET /api/historial): `r` es 'u' (la persona) o 'a' (el agente). */
+  historial?: (agente: string, sesion: string) => Promise<{ r: string; t: string; e?: boolean }[]>
   /** Ahora, en milisegundos (para probar). */
   ahora?: () => number
   /** La diferencia con UTC de la compu de la oficina, en minutos (para que el charm muestre la hora de acá). */
@@ -82,6 +86,9 @@ export type DepsCharm = {
 /** Las respuestas en vivo que se guardan (por si el charm se pierde, vencen a los 10 minutos). */
 const maxRespuestas = 8, vidaRespuesta = 10 * 60_000
 type RespuestaEnCurso = { sesion: string; agente: string; desde: number; fin?: Obj }
+
+/** Cuántas charlas muestra la lista del charm y cuántos intercambios trae de una. */
+const maxCharlas = 6, maxIntercambios = 20
 
 const binario = (datos: Buffer, tipo: string): RespuestaAPI => ({ status: 200, json: datos, tipo })
 
@@ -125,6 +132,8 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/transcribir') return method === 'POST' ? [200, { texto: await this.d.transcribir(this.audio(body, q)) }] : no405
       if (p === '/api/charm/preguntar') return method === 'POST' ? [200, await this.preguntar(objeto(body))] : no405
       if (p === '/api/charm/respuesta') return method === 'GET' ? [200, await this.respuesta(q)] : no405
+      if (p === '/api/charm/charlas') return method === 'GET' ? [200, await this.charlas()] : no405
+      if (p === '/api/charm/charla') return method === 'GET' ? [200, await this.charla(q)] : no405
       if (p === '/api/charm/tarjeta') return method === 'POST' ? [200, await this.tarjeta(objeto(body))] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
@@ -209,6 +218,27 @@ export class Charm implements SubRouter {
     return { id }
   }
 
+  /** Las últimas charlas con la secretaría (las de la web también), para seguir una desde el charm. */
+  private async charlas(): Promise<Obj> {
+    const sec = this.secretariaOError()
+    if (!this.d.sesiones) throw new ErrorAPI(503, 'Esta oficina no guarda charlas.')
+    const ss = (await this.d.sesiones(sec.id)).filter((x) => x.n > 0).slice(0, maxCharlas)
+    return { charlas: ss.map((x) => ({ sesion: x.session, titulo: recortar(sinMarca(paraPantalla(x.titulo)).replace(/\s+/g, ' ').trim() || 'Charla', 48), cuando: Math.floor(x.ts), n: x.n })) }
+  }
+
+  /** Los últimos intercambios de una charla (lo que dijo la persona y lo que contestó la secretaría), como los muestra el charm,
+   *  con `titulo` (lo primero que dijo la persona) y `n` (cuántos mensajes tiene). */
+  private async charla(q: Query): Promise<Obj> {
+    const sesion = String(q.sesion ?? '')
+    if (!uuidValido(sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
+    const sec = this.secretariaOError()
+    if (!this.d.historial) throw new ErrorAPI(503, 'Esta oficina no guarda charlas.')
+    const ms = await this.d.historial(sec.id, sesion.toLowerCase())
+    const primero = ms.find((m) => m.r === 'u' && sinMarca(m.t).trim())
+    const titulo = primero ? recortar(paraPantalla(sinMarca(primero.t)).replace(/\s+/g, ' ').trim(), 48) : ''
+    return { sesion: sesion.toLowerCase(), n: ms.length, titulo, intercambios: aIntercambios(ms).slice(-maxIntercambios) }
+  }
+
   /** Cómo va una respuesta en vivo: lo que lleva escrito (los bloques de texto, sin Markdown) y qué está haciendo, o el final. */
   private async respuesta(q: Query): Promise<Obj> {
     const r = this.respuestas.get(String(q.id ?? ''))
@@ -280,6 +310,28 @@ export class Charm implements SubRouter {
       return [200, this.d.firmware.guardar(body)]
     })
   }
+}
+
+// ---------------- las charlas ----------------
+
+const sinMarca = (t: string) => (t.startsWith(marcaNotaDeVoz) ? t.slice(marcaNotaDeVoz.length) : t)
+
+/** Los mensajes de una charla en pares «lo que dijiste / lo que te contestó»: varios seguidos del mismo lado se juntan,
+ *  y una respuesta sin pregunta (la secretaría que escribe sola) va con `tuyo` vacío. */
+export function aIntercambios(ms: { r: string; t: string; e?: boolean }[]): { tuyo: string; respuesta: string }[] {
+  const r: { tuyo: string; respuesta: string }[] = []
+  for (const m of ms) {
+    const t = m.r === 'u' ? sinMarca(m.t).trim() : paraPantalla(m.t)
+    if (!t) continue
+    const ult = r[r.length - 1]
+    if (m.r === 'u') {
+      if (ult && !ult.respuesta) ult.tuyo = recortar(ult.tuyo + '\n' + t, 300)
+      else r.push({ tuyo: recortar(t, 300), respuesta: '' })
+    } else if (ult && (!ult.respuesta || ult.respuesta.length < 1200)) {
+      ult.respuesta = recortar(ult.respuesta ? ult.respuesta + '\n\n' + t : t, 1200)
+    } else r.push({ tuyo: '', respuesta: recortar(t, 1200) })
+  }
+  return r
 }
 
 // ---------------- las tarjetas ----------------
@@ -525,6 +577,18 @@ registrarModulo('charm', 83, (s) => {
       if (r.status !== 200) return undefined
       const j = JSON.parse(r.json.toString('utf8')) as Obj
       return j.activo === true && Array.isArray(j.pasos) ? (j.pasos as Obj[]) : undefined
+    },
+    sesiones: async (agente) => {
+      const r = await router.handle('GET', '/api/sesiones', { agent: agente })
+      if (r.status !== 200) return []
+      const j = JSON.parse(r.json.toString('utf8')) as { sesiones?: { session: string; titulo: string; ts: number; n: number }[] }
+      return Array.isArray(j.sesiones) ? j.sesiones : []
+    },
+    historial: async (agente, sesion) => {
+      const r = await router.handle('GET', '/api/historial', { agent: agente, session: sesion })
+      if (r.status !== 200) return []
+      const j = JSON.parse(r.json.toString('utf8')) as { msgs?: { r: string; t: string; e?: boolean }[] }
+      return Array.isArray(j.msgs) ? j.msgs : []
     },
     vivo: () => { try { const e = eleccionVivo(s); return e.motor === 'gemini' && !!e.op } catch { return false } },
     agenda: async () => {

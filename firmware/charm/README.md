@@ -5,28 +5,38 @@ todavía **no se probó en la placa**: la lógica y las pantallas se prueban en 
 real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
 
 ## Cómo se usa
-Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio.
+Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio. **Al lado de los dos botones del costado, la pantalla dice
+qué hace cada uno** («Hablar», «Volver», «Mandar», «Cancelar»…). Si las guías no quedan al lado de los botones, en Ajustes › Botón de hablar
+se elige de qué lado están y cuál va arriba.
 
-- **Hablarle:** mantené apretado el **botón del costado (BOOT)**, hablá y soltalo. También manteniendo el dedo en la pantalla (fuera de un
-  botón); deslizar de costado antes de soltar cancela. Primero aparece lo que entendió y después la respuesta, **que se va viendo mientras la
-  secretaría escribe** (abajo dice qué está haciendo: «Mirando la agenda»). Si terminó con una pregunta de sí o no, aparecen los dos botones.
-- **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión». Tocar la
-  línea lleva a Para vos. **Tocar la cara empieza una llamada.**
-- **Charla:** lo que hablaron (las últimas 20), lo tuyo chico a la derecha. **Tocar una respuesta la dice en voz alta**; otro toque la calla.
+- **Hablarle:** solo con el botón: mantené apretado **BOOT**, hablá y soltalo (PWR cancela). La pantalla ya no sirve para hablar. Primero
+  aparece lo que entendió y después la respuesta, **que se va viendo mientras la secretaría escribe** (abajo dice qué está haciendo: «Mirando
+  la agenda»). Si terminó con una pregunta de sí o no, aparecen los dos botones.
+- **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión» (tocarla
+  dice por qué y vuelve a probar). Tocar «3 para vos» lleva a Para vos. **Tocar la cara empieza una llamada.** La **tuerca** abre los Ajustes.
+- **Charla:** la charla de ahora (las últimas 20 idas y vueltas), lo tuyo chico a la derecha; hablar la sigue. **También se ve lo que seguiste
+  desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. **«+ Nueva»** empieza otra; **tocar el
+  nombre de la charla** abre las últimas cuatro con la secretaría (las de la web también) para seguir una. Tocar una respuesta la dice en voz
+  alta; otro toque la calla.
 - **Para vos:** lo que te espera en la oficina, de a una tarjeta (deslizar arriba y abajo para pasar). Los botones hacen lo mismo que en los
-  avisos del celular, con **4 segundos para deshacer**. «Contestar» (o BOOT con la tarjeta a la vista) contesta hablando.
+  avisos del celular, con **4 segundos para deshacer**. Si la tarjeta se puede contestar, la guía de BOOT dice «Contestar».
+- **Ajustes** (la tuerca de Inicio): brillo y volumen en cinco escalones (al cambiar el volumen suena un pitido), cuándo se apaga la pantalla
+  (30 s, 1 minuto o 5 minutos) y dónde está el botón de hablar. Quedan guardados en el charm.
 - **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo, aunque la
   pantalla esté apagada.
 - **Llamada:** si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay wifi, es de corrido, como por teléfono:
-  contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar el eco del parlante): **tocá la pantalla
-  para cortarla** y hablar. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca
+  contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar el eco del parlante): **BOOT (o tocar la
+  pantalla) la calla** para que hables. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca
   moviéndose y el subtítulo); si no decís nada tres veces seguidas, corta sola. El botón rojo o PWR corta.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo abajo.
-- **Luz y batería:** a los 30 s baja la luz, al minuto se apaga; se prende tocándola, con un botón o levantándolo. Con batería, a los
+- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo** y se despierta solo cada 15 minutos a ver si hay avisos (sin prender la pantalla si no hay nada).
 - **PWR corto:** vuelve (cierra lo de encima, va a Inicio o apaga la pantalla). **PWR largo** apaga la placa.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
-- Una charla sigue mientras no pasen 15 minutos sin hablar; después la oficina la ve como otra conversación.
+- Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
+  queda vacía, así se ve.
+- **«Sin conexión»:** una falla suelta no se muestra: reintenta a los 5 y a los 15 s y recién a la tercera seguida lo dice, sin borrar lo que
+  ya tenía. Cada falla queda en el monitor serie (115200) con el motivo.
 
 ### Vincularlo
 Se suma **desde el celu, por Bluetooth** (Chrome en Android; el iPhone no deja usar Bluetooth desde una página): en la oficina, Ajustes ›

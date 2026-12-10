@@ -107,6 +107,14 @@ int main() {
   CHECK(minSeg(7300) == "0:07" && minSeg(60000) == "1:00" && minSeg(0) == "0:00");
   CHECK(horaTexto(1765374120, -180) == "10:42" && horaTexto(1765374120, 0) == "13:42");   // 10/12/2025 13:42 UTC
   CHECK(fechaTexto(1765374120, -180) == "miércoles 10" && fechaTexto(1765335600 - 1, -180) == "martes 9");
+  {
+    const long long ahora = 1765374120;   // miércoles 10/12/2025 10:42 en Buenos Aires
+    CHECK(cuandoTexto(ahora - 3600, ahora, -180) == "9:42");
+    CHECK(cuandoTexto(ahora - 86400, ahora, -180) == "ayer 10:42");
+    CHECK(cuandoTexto(ahora - 2 * 86400, ahora, -180) == "lunes");
+    CHECK(cuandoTexto(ahora - 20 * 86400, ahora, -180) == "20/11");
+    CHECK(cuandoTexto(ahora - 11 * 3600, ahora, -180) == "ayer 23:42");
+  }
   CHECK(versionMayor("2.0.1", "2.0.0") && versionMayor("2.10.0", "2.9.9") && !versionMayor("2.0.0", "2.0.0") && !versionMayor("1.9", "2.0.0"));
   CHECK(versionMayor("2.1", "2.0.5") && !versionMayor("", "1.0.0") && versionMayor("1.0.0", ""));
   CHECK(seisCifras(482193) == "482 193" && seisCifras(48219) == "048 219" && seisCifras(1482193) == "482 193");

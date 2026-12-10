@@ -10,11 +10,12 @@ import sys
 from PIL import ImageFont
 
 CARPETA = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/opentype/inter'
-TEXTO = [chr(c) for c in range(32, 127)] + list('¡¿áéíóúÁÉÍÓÚñÑüÜ°·«»–—…‘’“”€✓')
+TEXTO = [chr(c) for c in range(32, 127)] + list('¡¿áéíóúÁÉÍÓÚñÑüÜ°·«»‹›–—…‘’“”€✓')
 DIGITOS = list('0123456789: ')
 
 # nombre, archivo, tamaño en puntos de la pantalla, qué letras
 LETRAS = [
+    ('GUIA',    'Inter-SemiBold.otf', 12, TEXTO),     # lo que hace cada botón del costado, al lado del botón
     ('CHICA',   'Inter-Regular.otf',  15, TEXTO),     # lo secundario: aclaraciones, «1 de 3»
     ('MEDIA',   'Inter-Regular.otf',  17, TEXTO),     # bajadas y lo tuyo en la charla
     ('CUERPO',  'Inter-Regular.otf',  20, TEXTO),     # el texto para leer
@@ -79,6 +80,16 @@ def parlante(d, w, h):
     d.arc([8*X, 5*X, 16*X, 15*X], -50, 50, fill=255, width=2*X)
     d.arc([8*X, 1*X, 20*X, 19*X], -50, 50, fill=255, width=2*X)
 ICONOS[0xE003] = (20, 20, parlante)
+def tuerca(d, w, h):
+    import math
+    c = 10*X
+    for i in range(8):
+        a = i * math.pi / 4
+        x, y = c + math.cos(a) * 7.5*X, c + math.sin(a) * 7.5*X
+        d.ellipse([x - 2.2*X, y - 2.2*X, x + 2.2*X, y + 2.2*X], fill=255)
+    d.ellipse([c - 7*X, c - 7*X, c + 7*X, c + 7*X], fill=255)
+    d.ellipse([c - 3*X, c - 3*X, c + 3*X, c + 3*X], fill=0)
+ICONOS[0xE004] = (20, 20, tuerca)
 
 def iconos():
     glifos, datos = [], bytearray()
@@ -91,7 +102,7 @@ def iconos():
         off = len(datos)
         for i in range(0, len(nib), 2): datos.append((nib[i] << 4) | nib[i + 1])
         glifos.append((cp, w, h, 0, 0, w, off))
-    out = ['// ICONOS: dibujados en herramientas/letras.py (micrófono, colgar, Bluetooth, parlante)']
+    out = ['// ICONOS: dibujados en herramientas/letras.py (micrófono, colgar, Bluetooth, parlante, tuerca)']
     out.append('static const uint8_t DATOS_ICONOS[] = {')
     for i in range(0, len(datos), 24): out.append('  ' + ','.join(str(b) for b in datos[i:i + 24]) + ',')
     out.append('};')
@@ -99,7 +110,7 @@ def iconos():
     for g in glifos: out.append('  {%d,%d,%d,%d,%d,%d,%d},' % g)
     out.append('};')
     out.append(f'static const Letra ICONOS = {{GLIFOS_ICONOS, {len(glifos)}, DATOS_ICONOS, 0, 34}};')
-    out.append('static const char32_t I_MIC = 0xE000, I_COLGAR = 0xE001, I_BLUETOOTH = 0xE002, I_PARLANTE = 0xE003;')
+    out.append('static const char32_t I_MIC = 0xE000, I_COLGAR = 0xE001, I_BLUETOOTH = 0xE002, I_PARLANTE = 0xE003, I_TUERCA = 0xE004;')
     return '\n'.join(out)
 
 print('// Generado por herramientas/letras.py: no editar a mano. La letra es Inter (rsms.me/inter, licencia SIL OFL 1.1: NOTICE.md).')

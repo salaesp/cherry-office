@@ -41,6 +41,7 @@ bool placa_enchufada(void);              /* hay USB */
 /* ---- audio: 16 kHz, 16 bits, estéreo (un micrófono por lado) ---- */
 bool placa_audio_leer(int16_t* estereo, size_t pares);   /* bloquea hasta llenar `pares` pares de muestras */
 void placa_pitido(int hz, int ms);                       /* un pitido corto por el parlante */
+void placa_volumen(int porciento);                       /* el volumen del parlante, de 0 a 100 */
 void placa_audio_tocar(const int16_t* mono, size_t n);   /* toca audio mono de 16 kHz (bloquea hasta mandarlo todo) */
 
 /* ---- dormir ---- */

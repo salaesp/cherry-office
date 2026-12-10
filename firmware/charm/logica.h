@@ -467,6 +467,22 @@ inline std::string fechaTexto(long long epoch, int zonaMin) {
   return std::string(D[((dias % 7) + 7) % 7]) + " " + std::to_string(dia);
 }
 
+/* Cuándo fue algo, corto: «10:42» si fue hoy, «ayer 10:42», «lunes» en la última semana y si no «9/12». */
+inline std::string cuandoTexto(long long epoch, long long ahora, int zonaMin) {
+  auto dia = [&](long long t) { t += (long long)zonaMin * 60; return t >= 0 ? t / 86400 : (t - 86399) / 86400; };
+  const long long d = dia(ahora) - dia(epoch);
+  if (d <= 0) return horaTexto(epoch, zonaMin);
+  if (d == 1) return "ayer " + horaTexto(epoch, zonaMin);
+  std::string f = fechaTexto(epoch, zonaMin);             // «miércoles 9»
+  if (d < 7) return f.substr(0, f.find(' '));
+  long long t = epoch + (long long)zonaMin * 60, dias = t >= 0 ? t / 86400 : (t - 86399) / 86400;
+  long long z = dias + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
+  unsigned doe = (unsigned)(z - era * 146097), yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153, di = doy - (153 * mp + 2) / 5 + 1;
+  unsigned mes = mp < 10 ? mp + 3 : mp - 9;
+  return std::to_string(di) + "/" + std::to_string(mes);
+}
+
 /* ¿La versión `a` («1.4.2») es más nueva que `b`? */
 inline bool versionMayor(const std::string& a, const std::string& b) {
   size_t i = 0, j = 0;
