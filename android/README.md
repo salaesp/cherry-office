@@ -20,16 +20,18 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   Cada aviso va en el canal que dice su `canal` (Te necesitan, Entregas, Respuestas, Avance), para silenciarlos o apagarlos
   aparte desde Ajustes › Apps › Oficina › Notificaciones (o «Qué avisos suenan» en «Avisos en este teléfono»). Uno que
   llega con `actualiza` reemplaza al que sigue en pantalla sin sonar, y si ya lo sacaste no vuelve.
-- **Llamada en vivo con la secretaría** (`Llamada.kt`, `LlamadaActivity.kt`): la llamada con GPT-Live de Ajustes › Voz,
-  nativa y como una llamada de teléfono. Sigue con la pantalla apagada o mientras usás otra app, con un aviso fijo de llamada
+- **Llamada en vivo con la secretaría** (`Llamada.kt`, `LlamadaActivity.kt`): la llamada en vivo de Ajustes › Voz, con
+  GPT-Live o con Gemini, nativa y como una llamada de teléfono. Sigue con la pantalla apagada o mientras usás otra app, con un aviso fijo de llamada
   y su botón para colgar. Suena por el auricular del teléfono (acercarlo a la oreja apaga la pantalla) o por los auriculares
-  Bluetooth o con cable si hay, y se pasa sola si conectás o sacás uno; en la pantalla, Silenciar, Altavoz, Bluetooth y Colgar. El audio va directo entre el teléfono y
-  OpenAI por WebRTC (`io.getstream:stream-webrtc-android`); la oficina cambia la oferta por la respuesta de OpenAI
-  (`POST /api/voz/live`, la clave no sale de la compu). Lo que la llamada delega se le pasa a la oficina
+  Bluetooth o con cable si hay, y se pasa sola si conectás o sacás uno; en la pantalla, Silenciar, Altavoz, Bluetooth y Colgar. Con GPT-Live (`MotorLive.kt`) el audio va
+  directo entre el teléfono y OpenAI por WebRTC (`io.getstream:stream-webrtc-android`); la oficina cambia la oferta por la
+  respuesta de OpenAI (`POST /api/voz/live`). Con Gemini (`MotorGemini.kt`) la oficina da un token efímero
+  (`POST /api/voz/gemini`) y el teléfono abre el WebSocket directo a Google (OkHttp), con el micrófono a 16 kHz y lo que habla
+  Gemini a 24 kHz a mano; cada ~10 minutos la conexión se reabre sola y sigue la misma charla. La clave no sale de la compu. Lo que la llamada delega se le pasa a la oficina
   (`POST /api/voz/llamada/pedido`), que se lo da a la secretaria y manda avances y resultado (`GET /api/voz/llamada/esperar`,
-  `backend/src/voz-llamada.ts`): la app solo los reenvía por el canal de la llamada, igual que la web. Lo que pedís queda en
+  `backend/src/voz-llamada.ts`): la app solo se los devuelve a la voz, igual que la web. Lo que pedís queda en
   una charla nueva con la secretaria. Se abre con el atajo «Llamar a la secretaría» y con «Hablar» del widget cuando la
-  oficina tiene elegida la llamada con GPT-Live (si no, «Hablar» sigue dejando un audio).
+  oficina tiene elegida la llamada con GPT-Live o con Gemini (si no, «Hablar» sigue dejando un audio).
 - **Puente del charm** (`PuenteCharm.kt`, `PuenteActivity.kt`): el charm (firmware/charm/) usa el celular para llegar a la oficina cuando no
   tiene wifi. Un servicio con aviso fijo se conecta por Bluetooth LE al charm ya sumado desde este teléfono (el vínculo es del teléfono:
   no pide el número otra vez) y hace sus pedidos con la conexión del celular; solo deja pasar lo del charm (`/api/charm…`), con el token del
@@ -75,7 +77,8 @@ es la de `desktop/package.json`.
 | `AvisosNativos.kt` | Espera los avisos de la oficina y los dibuja; los botones (`AccionAviso`); arranque con el teléfono |
 | `AjustesAvisos.kt` | Lo que pide la web: abrir los ajustes de avisos de la app, prender los avisos |
 | `Delegacion.kt` | El DelegationService de la TWA, con un diagnóstico de lo que pregunta el navegador |
-| `Llamada.kt`, `LlamadaActivity.kt` | La llamada en vivo con GPT-Live (servicio con aviso fijo, WebRTC, pedidos a la oficina) y su pantalla |
+| `Llamada.kt`, `LlamadaActivity.kt` | La llamada en vivo (servicio con aviso fijo, por dónde suena, pedidos a la oficina) y su pantalla |
+| `MotorLlamada.kt`, `MotorLive.kt`, `MotorGemini.kt` | Cómo habla la llamada con la voz: GPT-Live por WebRTC o Gemini Live por WebSocket |
 | `Vincular.kt` | Vincular con el QR o la dirección; desvincular |
 | `WidgetSecretaria.kt`, `res/layout/widget_secretaria.xml` | El widget (solo vistas que acepta RemoteViews: lo revisa `WidgetLayoutTest`) |
 | `Secretaria.kt`, `Api.kt`, `Prefs.kt` | Quién atiende la secretaría y su apariencia, para el widget |

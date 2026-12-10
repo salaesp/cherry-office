@@ -42,7 +42,7 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("sec_firma", null)
         set(v) = sp.edit().putString("sec_firma", v).apply()
 
-    /** la oficina tiene elegida la llamada en vivo con GPT-Live (Ajustes › Voz) y lista: «Hablar» del widget llama */
+    /** la oficina tiene elegida la llamada en vivo con GPT-Live o con Gemini (Ajustes › Voz) y lista: «Hablar» del widget llama */
     var llamadaLista: Boolean
         get() = sp.getBoolean("llamada_lista", false)
         set(v) = sp.edit().putBoolean("llamada_lista", v).apply()

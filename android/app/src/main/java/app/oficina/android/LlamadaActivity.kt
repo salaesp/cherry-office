@@ -52,7 +52,7 @@ import androidx.core.content.ContextCompat
 /**
  * La pantalla de la llamada en vivo con la secretaría (Llamada.kt): su busto, su nombre, cómo va la llamada y «Colgar».
  * Como una llamada: suena por el auricular del teléfono (acercarlo a la oreja apaga la pantalla), con Silenciar, Altavoz y,
- * si hay uno conectado, Bluetooth. Se abre desde «Hablar» del widget (si la oficina tiene elegida la llamada con GPT-Live), el atajo «Llamar a la secretaría»
+ * si hay uno conectado, Bluetooth. Se abre desde «Hablar» del widget (si la oficina tiene elegida la llamada con GPT-Live o con Gemini), el atajo «Llamar a la secretaría»
  * o el aviso fijo. Irse de esta pantalla no corta la llamada: sigue en el aviso fijo.
  */
 class LlamadaActivity : ComponentActivity() {

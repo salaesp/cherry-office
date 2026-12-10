@@ -13,7 +13,7 @@ import android.widget.RemoteViews
  * Widget 2×2 «sale del marco» (bocetos/widget-android/tarjeta.html, opción D): la tarjeta se tiñe con el color de
  * la ropa de la secretaría, su busto pixel se asoma por arriba y va solo su nombre. «Escribir» y «Hablar» abren
  * una charla nueva con ella; tocar el busto abre la app en la última charla. Si la oficina tiene elegida la llamada en vivo
- * con GPT-Live (Ajustes › Voz), «Hablar» la llama en cambio (LlamadaActivity).
+ * con GPT-Live o con Gemini (Ajustes › Voz), «Hablar» la llama en cambio (LlamadaActivity).
  */
 class WidgetSecretaria : AppWidgetProvider() {
 
@@ -44,7 +44,7 @@ class WidgetSecretaria : AppWidgetProvider() {
             return PendingIntent.getActivity(ctx, codigo, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        /** La llamada en vivo nativa (LlamadaActivity), cuando la oficina tiene elegida la de GPT-Live. */
+        /** La llamada en vivo nativa (LlamadaActivity), cuando la oficina tiene elegida la de GPT-Live o la de Gemini. */
         private fun llamar(ctx: Context): PendingIntent {
             val i = Intent(ctx, LlamadaActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
             return PendingIntent.getActivity(ctx, 4, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

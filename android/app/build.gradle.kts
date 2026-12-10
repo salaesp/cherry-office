@@ -76,5 +76,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // La llamada en vivo nativa (Llamada.kt): WebRTC de Google empaquetado para Android
     implementation("io.getstream:stream-webrtc-android:1.3.10")
+    // La llamada con Gemini Live (MotorGemini.kt): el WebSocket a Google
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
 }
