@@ -49,9 +49,14 @@ App.Dispositivos = (function () {
       })
         .catch(function (e) {
           if (!vivo) return;
+          // solo un 404 quiere decir «sin protección»; cualquier otra falla (sin conexión, sesión vencida…) se dice tal cual
+          if (!e || e.status !== 404) {
+            App.vaciar(cont);
+            err.textContent = 'No pude traer los dispositivos' + (e && e.message ? ': ' + e.message : '.');
+            return;
+          }
           App.add(App.vaciar(cont), App.avisoCaja('aviso', [h('b', 'La protección está apagada.'),
             ' Esta oficina no pide vincular dispositivos: entra quien llegue a su dirección. Para prenderla, arrancá el servidor con HQ_AUTH=1 (docs/acceso.md).']));
-          if (e && e.status && e.status !== 404) err.textContent = e.message || '';
         });
     }
 
