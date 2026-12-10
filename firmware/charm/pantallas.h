@@ -121,15 +121,15 @@ inline uint16_t colorEnlace(Enlace e) {
 /* Los íconos del wifi y el Bluetooth, chiquitos, desde `x` (centrados en `cy`): verde el que se usa, gris el que está y apagado el que no. */
 inline int enlaces(Lienzo& l, int x, int cy, Enlace wifi, Enlace ble) {
   const int x0 = x;
-  if (wifi != EN_NADA) { l.iconoEn(I_WIFI, x + 7, cy, colorEnlace(wifi)); x += 18; }
-  if (ble != EN_NADA) { l.iconoEn(I_BLUETOOTH, x + 7, cy, colorEnlace(ble)); x += 18; }
+  if (wifi != EN_NADA) { l.iconoEn(I_WIFI_CHICO, x + 6, cy, colorEnlace(wifi)); x += 15; }
+  if (ble != EN_NADA) { l.iconoEn(I_BT_CHICO, x + 6, cy, colorEnlace(ble)); x += 15; }
   return x - x0;
 }
 /* Los mismos íconos arriba a la derecha (la barra de Inicio): el Bluetooth contra el borde y el wifi a su izquierda. */
 inline void enlacesArriba(Lienzo& l, Enlace wifi, Enlace ble) {
-  int x = der() - 14;
-  if (ble != EN_NADA) { l.iconoEn(I_BLUETOOTH, x + 7, 11, colorEnlace(ble)); x -= 18; }
-  if (wifi != EN_NADA) l.iconoEn(I_WIFI, x + 7, 11, colorEnlace(wifi));
+  int x = der() - 6;
+  if (ble != EN_NADA) { l.iconoEn(I_BT_CHICO, x, 10, colorEnlace(ble)); x -= 15; }
+  if (wifi != EN_NADA) l.iconoEn(I_WIFI_CHICO, x, 10, colorEnlace(wifi));
 }
 
 /* La cara en su círculo, con un aro de color (el estado: rojo escucha, azul piensa, verde habla); sin cara, la inicial del nombre. */
