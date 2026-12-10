@@ -1,6 +1,6 @@
 # Plan: una secretaría proactiva (ideas de Claude Duet)
 
-> Estado: propuesta, sin código. Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
+> Estado: propuesta, sin código. Decisiones del usuario del 2026-12-10 al final («Decidido»). Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
 > lista de espera desde el 2026-12-10) y con los otros agentes proactivos del momento (Meta Muse, OpenAI dots, Gemini
 > Daily Brief, Copilot en Outlook, Superhuman), más lo que dice la investigación sobre cuándo conviene interrumpir.
 > Fuentes al final.
@@ -75,7 +75,7 @@ Y la investigación:
 La base para que lo demás no termine en ruido.
 - **Lo urgente sale ya:** la entrega URGENTE de la secretaría va por el canal `necesitan`, con `Urgency: high`.
 - **El silencio retiene, no pierde:** lo que llega en las horas de silencio queda guardado y sale junto al terminar el
-  silencio. Opcional: los chats de «Pueden interrumpir» atraviesan el silencio.
+  silencio. Nada lo atraviesa, tampoco lo urgente de «Pueden interrumpir» (decidido).
 - **No sonar si estás en la app:** el front avisa cuándo está a la vista y cuándo usaste la app por última vez (en la
   compu y en el celular). Si la usaste en los últimos ~2 minutos, el celular no suena: lo ves en la app. Si estás
   charlando con un agente, se espera a que termine la charla (la «pausa» de Duet).
@@ -96,34 +96,29 @@ La base para que lo demás no termine en ruido.
 - **Leer también tus mensajes:** un chat donde solo escribiste vos (prometiste algo, preguntaste algo) entra en la
   revisión siguiente, sin arrancarla solo.
 - **No te contestó:** le preguntaste algo a alguien y pasaron N días (por defecto 2 hábiles, configurable) → «Juan no
-  contestó lo del presupuesto», con el recordatorio escrito (etapa 3).
+  contestó lo del presupuesto». Si fue por mail, con el recordatorio escrito (etapa 3).
 - **Te quedó sin contestar:** alguien te preguntó algo y pasaron 24 h sin respuesta tuya → «Mamá te preguntó a qué hora
-  llegás», con la respuesta escrita.
+  llegás». Si fue por mail, con la respuesta escrita. Por WhatsApp, solo el aviso.
 - **Vencimientos:** facturas, cuotas, inscripciones y turnos que llegan por mail → un tema con fecha y la propuesta del
   evento con recordatorio (lo que ya hace), y cuando se pagó, la propuesta de cargarlo en Gastienzos.
 - Esto aparece en la Bandeja como un renglón rojo (te espera) solo cuando hay algo que hacer, y nunca dos veces por lo
   mismo.
 
 ### Etapa 3: respuestas preparadas (IA, con el piso duro intacto)
-- **Gmail:** a la fuente Gmail se le asigna también `create_draft`, y guardar un borrador se toma como reversible
-  (Duet lo hace sin preguntar). La secretaría deja la respuesta guardada en Gmail y la tarjeta muestra el destinatario
-  y el texto exactos con «Mandar», «Cambiar» y «Descartar». Mandar sigue siempre con aprobación (piso duro de
-  `decisiones.ts`).
-- **WhatsApp**, en dos pasos:
-  1. Primero, sin mandar nada desde la app: la tarjeta trae el texto y un botón «Abrir en WhatsApp» con el mensaje ya
-     escrito (enlace `wa.me` con el texto). Lo mandás vos. Cero riesgo de que la cuenta quede marcada.
-  2. Después, si lo querés: mandar desde la app, siempre con aprobación y con el destinatario fijo (el chat de donde
-     vino, nunca uno que escriba el modelo). Necesita una herramienta nueva en `whatsapp-captura.ts`, que hoy solo
-     escribe en tu chat con vos mismo.
-- **Tu forma de escribir, con permiso:** la primera vez pregunta «¿Puedo leer cómo le escribís a la gente para que las
-  respuestas suenen a vos?». Si decís que sí, arma una ficha de estilo general y por persona (cómo le hablás a tu mamá
+- **Gmail:** la respuesta se escribe en la tarjeta, con el destinatario y el texto exactos, y **nada se guarda en Gmail
+  sin tu aprobación** (decidido: no como Duet). La tarjeta trae «Guardar como borrador», «Mandar», «Cambiar» y
+  «Descartar». Mandar sigue siempre con aprobación (piso duro de `decisiones.ts`); guardar el borrador también se
+  aprueba. A la fuente Gmail se le asigna `create_draft` y `send`/`reply`, solo para ejecutar lo aprobado.
+- **WhatsApp: no se hace** (decidido). Ni borradores ni mandar: WhatsApp sigue siendo solo de leer, y lo que quedó sin
+  respuesta ahí es solo un aviso.
+- **Tu forma de escribir:** permitido (decidido), con un interruptor para apagarlo. Arma una ficha de estilo general y por persona (cómo le hablás a tu mamá
   y cómo a un cliente), sacada de tus mensajes.
 - **Control de datos antes de mostrar o mandar:** el borrador pasa por `datos-vedados.ts`: nunca números de tarjeta,
   documentos ni claves. Salud y plata, solo si el pedido vino de vos.
 
 ### Etapa 4: preparar el día (IA una o dos veces por día, más reloj en código)
 - **Resumen de la mañana** a la hora que elijas, como renglón en la Bandeja y aviso al celular, y solo si hay algo
-  que decir. Ocupa el lugar del reporte de la mañana (o se suma, a elegir):
+  que decir. Va aparte del reporte de las 9, que sigue igual (decidido):
   - lo que te espera, con la recomendación;
   - choques de agenda;
   - lo de cada evento del día (con quién, qué hay abierto con esa persona según sus fichas, qué llevar);
@@ -150,7 +145,7 @@ La base para que lo demás no termine en ruido.
 - **Reglas fijas en tus palabras** (Ajustes › Secretaría › Reglas), una sola lista para todo:
   - qué es urgente («lo del colegio siempre es urgente»);
   - de qué no avisar («de los grupos, solo si me nombran»);
-  - qué puede hacer sin preguntar («guardá borradores sin preguntarme»).
+  - qué puede hacer sin preguntar (solo lo reversible de la oficina; nunca guardar ni mandar en Gmail).
 
   Lo de actuar se suma a «Tu regla» del juez; lo de avisar, a lo «aprendido» de cada fuente. Mandar, pagar y borrar
   quedan afuera de las reglas, como en Duet.
@@ -182,12 +177,12 @@ La base para que lo demás no termine en ruido.
 Las pantallas nuevas (tarjeta con borrador, resumen de la mañana, Ajustes › Reglas) se muestran antes en bocetos,
 en compu y en celu.
 
-## Para decidir
-1. **WhatsApp:** ¿borrador para copiar o abrir en WhatsApp, o que la app mande (con aprobación)?
-2. **Borradores de Gmail:** ¿guardarlos sin preguntar, como Duet?
-3. **Horas de silencio:** ¿lo urgente de «Pueden interrumpir» las atraviesa?
-4. **Resumen de la mañana:** ¿reemplaza el reporte de las 9 o va aparte?
-5. **Tu forma de escribir:** ¿se le deja leer tus mensajes enviados para aprenderla?
+## Decidido (2026-12-10)
+1. **WhatsApp:** no se hace. Ni borradores ni que la app mande; sigue siendo solo de leer.
+2. **Borradores de Gmail:** no se guardan sin preguntar. Se escriben en la tarjeta y se guardan o mandan con tu aprobación.
+3. **Horas de silencio:** nada las atraviesa, tampoco lo urgente. Lo que llega se guarda y sale al terminar.
+4. **Resumen de la mañana:** va aparte; el reporte de las 9 sigue.
+5. **Tu forma de escribir:** sí, la secretaría la puede aprender de tus mensajes.
 
 ## Fuentes
 - Anthropic: [Claude Duet](https://claude.com/product/claude-duet) ·
