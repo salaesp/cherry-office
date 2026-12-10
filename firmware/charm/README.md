@@ -37,7 +37,7 @@ elige de qué lado están y cuál va arriba.
 - **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
   en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
-  oficina), Botones, Modo mesa (prendido o apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
+  oficina), Botones, Modo mesa (prendido o apagado), **Al levantarlo** (si levantarlo prende la pantalla; viene apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
   un segundo toque para confirmar). Deslizar a la derecha vuelve.
 - **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo. Si la
   pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita): tocarlo lo abre.
@@ -48,10 +48,10 @@ elige de qué lado están y cuál va arriba.
   tres veces seguidas, corta sola. Mientras escucha, unas barras se mueven con lo que oye el micrófono; abajo dice qué está haciendo la
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
-- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
+- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o (si está prendido «Al levantarlo») levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
-  conecte. Levantarlo o tocar la pantalla apagada la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
+  conecte. Tocar la pantalla apagada (o levantarlo, si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
   en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Al despertarse solo no prende el parlante (prenderlo hace «clic»)
   ni la luz, salvo que haya un aviso. La pantalla **Conexión** dice cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir, y si
   en los últimos días **se reinició solo** (se colgó, se trabó o le faltó batería).
@@ -189,7 +189,7 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   minutos: el monitor serie dice `[dormir] me duermo (al despertar me fijo por el celu)` y, cada 15 minutos, `[dormir] el celu se conectó
   en … ms` y `[dormir] me fijé por el celu: 200, 0 avisos`. Si el celu tarda en conectarse más de 20 s (`el celu no apareció`), subir
   `ESPERA_PUENTE_MS` en `charm.ino`. A la mañana, Ajustes › Conexión tiene que decir «Durmió» con las horas de la noche.
-- **Levantarlo (2.4):** que levantarlo prenda la pantalla y que apoyarlo de golpe o darle un golpecito no. Si no la prende al levantarlo,
+- **Levantarlo (2.4):** con «Al levantarlo» prendido en Más ajustes, que levantarlo prenda la pantalla y que apoyarlo de golpe o darle un golpecito no. Si no la prende al levantarlo,
   bajar el umbral de `placa_movimiento` (`placa.c`) o agrandar la ventana de `Levantar` (`logica.h`).
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 

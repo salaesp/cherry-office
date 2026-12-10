@@ -94,7 +94,7 @@ describe('charm', () => {
 })
 
 // ---------------- la experiencia nueva: inicio, tarjetas, preguntar en dos pasos, voz y firmware ----------------
-import { adpcmAWav, agendaDeHoy, aTarjeta, aWav16k, conLoQueOfrece, esPreguntaSiNo, opcionesDe, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavAAdpcm8, wavMono } from '../../src/charm.js'
+import { adpcmAWav, agendaDeHoy, aTarjeta, aWav16k, conLoQueOfrece, esPreguntaSiNo, opcionesDe, leerWav, paraElCharm, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavAAdpcm8, wavMono } from '../../src/charm.js'
 import { basesCharm } from '../../src/servidor-dev.js'
 import type { Mensaje } from '../../src/push.js'
 
@@ -124,6 +124,15 @@ describe('charm: inicio y tarjetas', () => {
     expect(j.tarjetas[0]).toEqual({ id: 'permiso-7', rotulo: 'Beto', titulo: 'Beto quiere usar Bash', detalle: 'npm test', botones: [{ id: 'una_vez', titulo: 'Permitir', fuerte: true }, { id: 'rechazar', titulo: 'No' }] })
     expect(j.tarjetas[1]).toMatchObject({ titulo: 'Informe listo', contestar: 'contestar', botones: [{ id: 'visto', titulo: 'Visto' }] })
     expect(j.firmware).toBeUndefined()
+  })
+
+  test('«Te espera» solo trae lo que pide una decisión: ni «te respondió» (va a su charla) ni lo que es para leer', async () => {
+    const respondio: Mensaje = { titulo: 'Marce te respondió', texto: 'Listo', url: '/', tag: 'aviso-12', canal: 'respuestas', botones: [{ id: 'leida', titulo: 'Marcar como leída' }] }
+    const leer: Mensaje = { titulo: 'Lu dejó «Resumen»', texto: '', url: '/', tag: 'entrega-9', canal: 'avance', botones: [{ id: 'visto', titulo: 'Visto' }] }
+    const { llamar } = conAvisos({ avisos: () => ({ actuales: async () => [respondio, leer, entrega, permiso], accion: async () => ({ ok: true }) }) })
+    const { j } = (await llamar('GET', '/api/charm/inicio'))!
+    expect(j.tarjetas.map((t: { id: string }) => t.id)).toEqual(['permiso-7', 'entrega-3'])
+    expect([respondio, leer, entrega, permiso].filter(paraElCharm).map((m) => m.tag)).toEqual(['entrega-3', 'permiso-7'])
   })
 
   test('inicio sin avisos ni agenda (oficina vieja o apagados): igual responde', async () => {
