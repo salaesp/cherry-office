@@ -183,7 +183,7 @@ Las pantallas nuevas (comparalas con el lienzo «Charm: pantallas elegidas»):
   conteste sobre ese archivo.
 - **Deshacer:** pedir algo que haga una acción (con el juez prendido) y tocar Deshacer: en la oficina tiene que quedar «deshecha».
 
-- **El arranque (3.0.9):** apagarlo con PWR largo y prenderlo: las ventanas se prenden con la barra y, al llegar a la oficina, «Listo».
+- **El arranque (3.0.12):** apagarlo con PWR largo y prenderlo: las ventanas se prenden con la barra y, al llegar a la oficina, «Listo».
   El monitor serie dice cuándo llegó lo primero (`[arranque] lo primero de la oficina llegó … ms`). Si se ve demasiado rápido o lento,
   los tiempos están en `logica.h` (`ARRANQUE_…`).
 

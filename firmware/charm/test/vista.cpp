@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
 
   // vincular y el recorrido
   {  // el arranque: prendiendo, buscando el wifi, llegando a la oficina y listo
-    PantallaArranque a; a.version = "3.0.9";
+    PantallaArranque a; a.version = "3.0.12";
     a.luces = 2; pantallaArranque(l, a); guardar("ArranquePrendiendo");
     a.paso = PA_CAMINO; a.luces = 5; pantallaArranque(l, a); guardar("ArranqueWifi");
     a.paso = PA_OFICINA; a.luces = 9; pantallaArranque(l, a); guardar("ArranqueOficina");
