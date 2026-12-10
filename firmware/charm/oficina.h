@@ -20,6 +20,7 @@ struct Resp {
   charm::CausaFalla causa = charm::CF_NADA;   // por qué no llegó (status < 1)
   bool conecto = false;         // por wifi: llegó a conectarse (si no, el pedido no salió y se puede probar por otro lado)
   std::string base;             // a dónde fue (por wifi)
+  std::string tecnico;          // si no conectó: los códigos de error (para la pantalla y el monitor serie)
 };
 
 /* Opciones de un pedido. Sin `base` ni `token`, los de la configuración. */
@@ -60,6 +61,7 @@ struct FallaConexion {
   bool hay = false;
   charm::CausaFalla causa = charm::CF_NADA; int status = 0;
   std::string base, detalle;        // detalle: el error tal cual (para el monitor serie)
+  std::string tecnico;              // los códigos, chiquitos al final del mensaje
   bool porPuente = false; uint32_t ms = 0;
 };
 struct EstadoConexion {

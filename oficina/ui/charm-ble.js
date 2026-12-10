@@ -195,7 +195,7 @@ App.CharmBle = (function () {
       // que el charm no ve si la oficina no está publicada)
       var nota = e.soloCelu
         ? ' Ojo: desde el wifi «' + ssid + '» no llega a la oficina' + (/\.ts\.net(:\d+)?(\/|$)/i.test(e.base || '') ? ' (la dirección es de Tailscale y el charm no está en Tailscale)' : '') +
-          ', así que va a andar solo con el puente abierto en este celu. Para que ande por wifi, publicá la oficina en internet (en el panel, el acceso «Desde internet (Funnel)»).'
+          ', así que va a andar solo con el puente abierto en este celu. Para que ande por wifi, publicá la oficina en internet con Tailscale Funnel (en la compu de la oficina, «tailscale funnel»; en el panel de Docker, el acceso «Desde internet (Funnel)»).'
         : ssid ? '' : ' Para usarlo sin wifi, dejá abierta la oficina en Ajustes › Dispositivos › Puente.';
       paso('Listo', 'El charm ya habla con ' + (e.nombre || 'la secretaría') + '. Mantené el botón del costado y hablale.' + nota);
       App.add(hj.pie, App.boton.listo(hj));

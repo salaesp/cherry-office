@@ -56,7 +56,7 @@ dirección** de la oficina, **cuándo anduvo por última vez** y **por qué no a
 
 El charm llega a la oficina por uno de dos caminos:
 - **Wifi directo:** necesita una dirección de la oficina que se vea **desde ese wifi**. La de Tailscale (`….ts.net`) **no** se ve: el charm no
-  está en Tailscale, salvo que la oficina esté **publicada en internet** (en el panel, el acceso «Desde internet (Funnel)»). Sirve la pública
+  está en Tailscale, salvo que la oficina esté **publicada en internet** con Tailscale Funnel (`tailscale funnel status` en la compu de la oficina dice si lo está; en el panel de Docker es el acceso «Desde internet (Funnel)»). Sirve la pública
   o la de la red de casa (la IP de la compu con el puerto, si la oficina escucha en la red: `HQ_BIND` y esa IP en `HQ_HOSTS`).
 - **El puente del celu:** el charm le pasa los pedidos al celu por Bluetooth y el celu, que sí está en Tailscale, los lleva a la oficina
   (ver «Sin wifi», arriba). Si el wifi no llega a la oficina y el puente está abierto, el charm va solo por el celu (y por 3 minutos sigue
@@ -72,7 +72,10 @@ Qué significa cada mensaje:
 | «No encuentro la dirección…» | El nombre no existe para ese wifi (DNS) |
 | «La compu de la oficina no acepta la conexión» | Llega a la compu pero no hay nada escuchando: la oficina está cerrada o en otro puerto |
 | «La oficina no contestó a tiempo» | No llega (otra red, firewall) o la oficina está colgada |
-| «No pude comprobar el certificado» | Falla el https (el certificado no es válido para esa dirección) |
+| «No reconozco quién firmó el certificado…» | El https anda pero el certificado no lo firmó nadie que el charm conozca |
+| «El certificado es de otra dirección» | El certificado es de otro nombre (por ejemplo, una IP con https) |
+| «No se pudo armar la conexión segura…» | Llega, pero el https se corta antes de empezar (la otra punta cortó o no se entendieron) |
+| «Me faltó memoria para la conexión segura» | Al charm no le alcanzó la memoria en ese momento: se reintenta solo (y va por el celu si está) |
 | «No me puedo conectar al wifi…» | La red no está o cambió la clave: sumalo de nuevo |
 | «No hay wifi y el puente del celu está cerrado» | Abrí el puente en el celu |
 | «Se cortó el Bluetooth con el celu» / «El celu no llega a la oficina» | El puente está abierto pero el celu no llega (¿tiene Tailscale prendido?) |
@@ -83,6 +86,9 @@ Qué significa cada mensaje:
 
 **El monitor serie** (USB, 115200 baudios: `python3 -m serial.tools.miniterm <puerto> 115200`) muestra cada falla con el camino, la dirección,
 el código y el error tal cual (`[oficina] GET /api/charm/inicio por wifi a https://…: -1 …`), cuándo pasa al celu y qué dirección queda.
+Cuando no llega a conectar, una línea `[oficina] no conecta a …` trae el error de la conexión segura (el de ESP-TLS, el de mbedTLS y,
+si es el certificado, sus banderas), el `errno` y la memoria interna libre. En la pantalla, esos códigos van chiquitos al final del
+mensaje, entre paréntesis (`-0x2700/8`: mbedTLS dice «falló el certificado» y la bandera 8, «no conozco quién lo firmó»).
 Una falla suelta no se muestra en la pantalla: reintenta a los 5 y a los 15 s y recién a la tercera seguida dice «Sin conexión»,
 sin borrar lo que ya tenía.
 

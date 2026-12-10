@@ -40,6 +40,11 @@ abierto, va por el celu y sigue por ahí 3 minutos antes de volver a probar el w
 En el charm, tocar «Sin conexión» (o Ajustes › Conexión) muestra el camino, la dirección, cuándo anduvo por última vez y el último error en
 palabras; cada falla también sale por el monitor serie. Qué significa cada mensaje: `firmware/charm/README.md`, «Si dice Sin conexión».
 
+Si no llega a conectar, el motivo sale de la conexión segura misma (`esp_http_client_get_and_clear_last_tls_error`: el error de ESP-TLS, el
+de mbedTLS y las banderas del certificado) y del `errno`; si el nombre da una IP de Tailscale (100.64.0.0/10), lo dice. Los códigos van
+chiquitos al final del mensaje. mbedTLS reserva primero de la memoria interna y, si no alcanza (con el Bluetooth prendido pasa), de la PSRAM
+(`mbedtls_platform_set_calloc_free`).
+
 ## Protocolo
 Todos los pedidos van con `Authorization: Bearer <token>`.
 

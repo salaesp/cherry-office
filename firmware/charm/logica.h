@@ -495,7 +495,12 @@ inline std::string haceTexto(uint32_t segundos) {
 
 /* ---------- por qué no se llega a la oficina ---------- */
 /* Lo que salió mal antes de que la oficina contestara (lo que no es un código HTTP). */
-enum CausaFalla { CF_NADA, CF_SIN_WIFI, CF_SIN_CAMINO, CF_DNS, CF_RECHAZADA, CF_TIEMPO, CF_TLS, CF_CORTADA, CF_CELU_CORTADO, CF_CELU_NO_LLEGA, CF_OTRA };
+enum CausaFalla { CF_NADA, CF_SIN_WIFI, CF_SIN_CAMINO, CF_DNS, CF_RECHAZADA, CF_TIEMPO, CF_TLS, CF_CORTADA, CF_CELU_CORTADO, CF_CELU_NO_LLEGA, CF_OTRA,
+                  CF_SOLO_TAILSCALE,   // el nombre da una IP de Tailscale (100.64.0.0/10): desde el wifi no se llega
+                  CF_TLS_FIRMA,        // el certificado lo firmó alguien que el charm no conoce
+                  CF_TLS_NOMBRE,       // el certificado es de otro nombre
+                  CF_TLS_CORTADA,      // la conexión segura no se pudo armar (la otra punta la cortó o no se entendieron)
+                  CF_MEMORIA };        // no alcanzó la memoria para la conexión segura
 
 /* «https://ana.tail1234.ts.net:8443/x» → «ana.tail1234.ts.net» */
 inline std::string hostDe(const std::string& base) {
@@ -512,6 +517,9 @@ inline bool esDeTailscale(const std::string& base) {
 
 /* Lo que salió mal, en una frase corta para la pantalla. `status`: el de la oficina (o < 1 si no contestó); `ssid`: el wifi
    configurado; `base`: a dónde se quiso llegar. */
+/* ¿La IP (a.b.c.d) es de Tailscale (100.64.0.0/10)? */
+inline bool esIpDeTailscale(uint32_t a, uint32_t b) { return a == 100 && b >= 64 && b <= 127; }
+
 inline std::string explicarFalla(CausaFalla causa, int status, const std::string& base, const std::string& ssid) {
   const std::string host = hostDe(base);
   if (status == 401) return "La oficina no reconoce este charm: sumalo de nuevo desde el celu.";
@@ -528,7 +536,12 @@ inline std::string explicarFalla(CausaFalla causa, int status, const std::string
     case CF_RECHAZADA: return "La compu de la oficina no acepta la conexión: fijate que la oficina esté abierta.";
     case CF_TIEMPO: return esDeTailscale(base) ? "La dirección es de Tailscale: desde este wifi solo se llega si la oficina está publicada (Funnel)."
                                                : "La oficina no contestó a tiempo.";
-    case CF_TLS: return "No pude comprobar el certificado de «" + host + "».";
+    case CF_SOLO_TAILSCALE: return "La dirección es de Tailscale: desde este wifi solo se llega si la oficina está publicada (Funnel).";
+    case CF_TLS: return "El certificado de la oficina no es válido.";
+    case CF_TLS_FIRMA: return "No reconozco quién firmó el certificado de la oficina.";
+    case CF_TLS_NOMBRE: return "El certificado es de otra dirección.";
+    case CF_TLS_CORTADA: return "No se pudo armar la conexión segura con la oficina.";
+    case CF_MEMORIA: return "Me faltó memoria para la conexión segura.";
     case CF_CORTADA: return "Se cortó la conexión con la oficina.";
     case CF_CELU_CORTADO: return "Se cortó el Bluetooth con el celu.";
     case CF_CELU_NO_LLEGA: return "El celu no llega a la oficina.";

@@ -8,6 +8,14 @@
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_tls_errors.h"
+#include "mbedtls/platform.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/x509.h"
+#include "mbedtls/x509_crt.h"
+#include "mbedtls/bignum.h"
+#include "mbedtls/ecp.h"
+#include "mbedtls/pk.h"
 #include "lwip/netdb.h"
 #include <errno.h>
 #include "logica.h"
@@ -47,7 +55,15 @@ static void cambiarBase(const std::string& b) {
 bool baseCambio() { bool c = cambioBase; cambioBase = false; return c; }
 static bool wifiNoLlega() { return wifiNoLlegaHasta && (int32_t)(wifiNoLlegaHasta - millis()) > 0; }
 
+/* La conexión segura (mbedTLS) reserva de la memoria interna, que comparten el wifi, el Bluetooth y la pantalla: con el Bluetooth
+   prendido a veces no alcanza y el pedido falla sin explicación. Primero la interna (rápida) y, si no hay, la PSRAM. */
+static void* callocTls(size_t n, size_t t) {
+  return heap_caps_calloc_prefer(n, t, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+}
+static void liberarTls(void* p) { heap_caps_free(p); }
+
 void oficinaIniciar() {
+  mbedtls_platform_set_calloc_free(callocTls, liberarTls);
   wifiMutex = xSemaphoreCreateMutex();
   if (!datosMutex) datosMutex = xSemaphoreCreateMutex();
   WiFi.persistent(false);
@@ -77,21 +93,49 @@ bool porPuente() { return bc_puente_listo() && (!hayWifi() || wifiNoLlega()); }
 bool hayCamino() { return hayWifi() || bc_puente_listo(); }
 
 /* ---------- por wifi ---------- */
-/* No se pudo conectar: ¿por qué? (no encuentra el nombre, la compu no acepta, no contesta, el certificado) */
-static CausaFalla porQueNoConecta(esp_http_client_handle_t h, const std::string& base, uint32_t tardo, int espera) {
+/* No se pudo conectar: ¿por qué? Lo dice la conexión segura (el error exacto y, si es el certificado, qué tiene) o el sistema;
+   si nadie lo dice, por lo que tardó. `tecnico`: los códigos, para la pantalla y el monitor serie. */
+static CausaFalla porQueNoConecta(esp_http_client_handle_t h, const std::string& base, uint32_t tardo, int espera, std::string& tecnico) {
   const std::string host = hostDe(base);
+  int tlsCod = 0, tlsBanderas = 0;
+  const esp_err_t tlsErr = esp_http_client_get_and_clear_last_tls_error(h, &tlsCod, &tlsBanderas);
+  const int en = esp_http_client_get_errno(h);
+  char b[64];
+  if (tlsCod || tlsBanderas) snprintf(b, sizeof b, "-0x%04X/%X", (unsigned)(-tlsCod), (unsigned)tlsBanderas);
+  else if (en) snprintf(b, sizeof b, "errno %d", en);
+  else snprintf(b, sizeof b, "0x%X", (unsigned)tlsErr);
+  tecnico = b;
+  Serial.printf("[oficina] no conecta a %s: %s (tls 0x%X, mbedtls -0x%04X, certificado 0x%X, errno %d) en %u ms; memoria interna libre %u, mayor bloque %u\n",
+                base.c_str(), esp_err_to_name(tlsErr), (unsigned)tlsErr, (unsigned)(-tlsCod), (unsigned)tlsBanderas, en,
+                (unsigned)tardo, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+
   bool esIp = !host.empty();
   for (char c : host) if (!(isdigit((unsigned char)c) || c == '.')) { esIp = false; break; }
-  if (!esIp && !host.empty()) {
+  if (!host.empty()) {
     struct addrinfo pista = {}; pista.ai_family = AF_INET; struct addrinfo* res = nullptr;
-    if (getaddrinfo(host.c_str(), nullptr, &pista, &res) != 0 || !res) { if (res) freeaddrinfo(res); return CF_DNS; }
-    freeaddrinfo(res);
+    if (getaddrinfo(host.c_str(), nullptr, &pista, &res) != 0 || !res) { if (res) freeaddrinfo(res); if (!esIp) return CF_DNS; }
+    else {
+      const uint32_t ip = ntohl(((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr);
+      freeaddrinfo(res);
+      if (esIpDeTailscale(ip >> 24, (ip >> 16) & 255)) return CF_SOLO_TAILSCALE;
+    }
   }
-  const int en = esp_http_client_get_errno(h);
+  if (tlsErr == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME) return CF_DNS;
+  if (tlsBanderas) {
+    if (tlsBanderas & MBEDTLS_X509_BADCERT_CN_MISMATCH) return CF_TLS_NOMBRE;
+    if (tlsBanderas & MBEDTLS_X509_BADCERT_NOT_TRUSTED) return CF_TLS_FIRMA;
+    return CF_TLS;
+  }
+  if (tlsCod == MBEDTLS_ERR_SSL_ALLOC_FAILED || tlsCod == MBEDTLS_ERR_MPI_ALLOC_FAILED || tlsCod == MBEDTLS_ERR_ECP_ALLOC_FAILED ||
+      tlsCod == MBEDTLS_ERR_X509_ALLOC_FAILED || tlsCod == MBEDTLS_ERR_PK_ALLOC_FAILED || tlsErr == ESP_ERR_MBEDTLS_SSL_SETUP_FAILED ||
+      tlsErr == ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET) return CF_MEMORIA;
+  if (tlsCod == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) return CF_TLS;
+  if (tlsErr == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT || tlsErr == ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT) return CF_TIEMPO;
+  if (tlsErr == ESP_ERR_ESP_TLS_TCP_CLOSED_FIN || tlsCod == MBEDTLS_ERR_SSL_CONN_EOF || tlsCod == -0x0050 /* NET_CONN_RESET */) return CF_CORTADA;
   if (en == ECONNREFUSED || en == ECONNRESET) return CF_RECHAZADA;
   if (en == ETIMEDOUT || en == EAGAIN || en == EHOSTUNREACH || en == ENETUNREACH || en == EINPROGRESS) return CF_TIEMPO;
+  if (tlsErr == ESP_ERR_MBEDTLS_SSL_HANDSHAKE_FAILED || tlsCod) return CF_TLS_CORTADA;
   if ((int)tardo >= espera - 300) return CF_TIEMPO;
-  if (base.rfind("https:", 0) == 0) return CF_TLS;
   return CF_OTRA;
 }
 
@@ -114,7 +158,7 @@ static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, si
   esp_err_t e = esp_http_client_open(h, (int)p.n);
   if (e != ESP_OK) {
     r.error = esp_err_to_name(e);
-    r.causa = porQueNoConecta(h, base, millis() - t0, p.esperaMs);
+    r.causa = porQueNoConecta(h, base, millis() - t0, p.esperaMs, r.tecnico);
     esp_http_client_cleanup(h); return r;
   }
   r.conecto = true;
@@ -202,7 +246,7 @@ static bool esFalla(const Pedido& p, const Resp& r) {
 }
 
 static FallaConexion fallaDe(const Resp& r) {
-  FallaConexion f; f.hay = true; f.causa = r.causa; f.status = r.status; f.base = r.base; f.detalle = r.error; f.porPuente = r.porPuente; f.ms = millis();
+  FallaConexion f; f.hay = true; f.causa = r.causa; f.status = r.status; f.base = r.base; f.detalle = r.error; f.tecnico = r.tecnico; f.porPuente = r.porPuente; f.ms = millis();
   return f;
 }
 
@@ -217,7 +261,7 @@ static void anotar(const Pedido& p, const Resp& r) {
     else { estado.fallos = 0; estado.huboExito = true; estado.exitoMs = millis(); }
   }
   if (falla) Serial.printf("[oficina] %s %s %s: %d %s (%s)\n", p.metodo, p.ruta.c_str(), r.porPuente ? "por el celu" : ("por wifi a " + r.base).c_str(),
-                           r.status, explicarFalla(r.causa, r.status, r.base, cfg.ssid).c_str(), r.error.c_str());
+                           r.status, explicarFalla(r.causa, r.status, r.base, cfg.ssid).c_str(), (r.error + (r.tecnico.empty() ? "" : " " + r.tecnico)).c_str());
 }
 
 Resp pedir(const Pedido& p) {
@@ -268,4 +312,8 @@ EstadoConexion conexion() {
   return e;
 }
 
-std::string explicar(const FallaConexion& f) { return explicarFalla(f.causa, f.status, f.base.empty() ? baseActual() : f.base, cfg.ssid); }
+std::string explicar(const FallaConexion& f) {
+  std::string m = explicarFalla(f.causa, f.status, f.base.empty() ? baseActual() : f.base, cfg.ssid);
+  if (!f.tecnico.empty() && f.status < 1 && f.causa != CF_DNS && f.causa != CF_SOLO_TAILSCALE) m += " (" + f.tecnico + ")";
+  return m;
+}

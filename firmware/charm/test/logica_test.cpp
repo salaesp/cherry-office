@@ -125,6 +125,11 @@ int main() {
   CHECK(explicarFalla(CF_NADA, 404, "https://x.com", "").find("sin actualizar") != std::string::npos);
   CHECK(explicarFalla(CF_SIN_WIFI, -1, "https://x.com", "Casa") == "No me puedo conectar al wifi «Casa».");
   CHECK(explicarFalla(CF_TIEMPO, 0, "https://x.com", "Casa") == "La oficina no contestó a tiempo.");
+  CHECK(explicarFalla(CF_TLS_FIRMA, -1, "https://x.com", "") == "No reconozco quién firmó el certificado de la oficina.");
+  CHECK(explicarFalla(CF_TLS_NOMBRE, -1, "https://x.com", "") == "El certificado es de otra dirección.");
+  CHECK(explicarFalla(CF_MEMORIA, -1, "https://x.com", "").find("memoria") != std::string::npos);
+  CHECK(explicarFalla(CF_SOLO_TAILSCALE, -1, "https://ana.tail1234.ts.net", "").find("Funnel") != std::string::npos);
+  CHECK(esIpDeTailscale(100, 64) && esIpDeTailscale(100, 127) && !esIpDeTailscale(100, 63) && !esIpDeTailscale(100, 128) && !esIpDeTailscale(192, 100));
   CHECK(explicarFalla(CF_NADA, 503, "https://x.com", "").find("abierta") != std::string::npos);
   CHECK(versionMayor("2.0.1", "2.0.0") && versionMayor("2.10.0", "2.9.9") && !versionMayor("2.0.0", "2.0.0") && !versionMayor("1.9", "2.0.0"));
   CHECK(versionMayor("2.1", "2.0.5") && !versionMayor("", "1.0.0") && versionMayor("1.0.0", ""));

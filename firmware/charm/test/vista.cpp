@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
   pantallaCharlas(l, cs); guias(l, {"", "Volver"}); guardar("33-charlas");
   Ajustes aj; pantallaAjustes(l, aj); guias(l, {"", "Volver"}); guardar("34-ajustes");
   Conexion cx; cx.camino = "Wifi «Casa»"; cx.oficina = "cherry-office.tail5c3a2.ts.net"; cx.anduvo = "hace 2 h";
-  cx.mensaje = explicarFalla(CF_DNS, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa"); cx.colorMensaje = tema::PELIGRO;
+  cx.mensaje = explicarFalla(CF_TLS_FIRMA, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa") + " (-0x2700/8)"; cx.colorMensaje = tema::PELIGRO;
   pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("37-conexion-falla");
   cx.anda = true; cx.camino = "Celu (el wifi no llega)"; cx.anduvo = "recién"; cx.colorMensaje = tema::AVISO;
   cx.mensaje = explicarFalla(CF_TIEMPO, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa");
