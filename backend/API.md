@@ -870,6 +870,10 @@ instalación (RFC 8292), que se crean la primera vez en la carpeta de datos (`pu
 `push-suscripciones.json`). Con alguna suscripción, mira `GET /api/actividad` cada 8 s y manda solo lo nuevo: permisos (con
 `permiso` para contestarlo desde el aviso), preguntas y propuestas que te esperan, «te toca en un flujo», reuniones, entregas
 para revisar, respuestas, errores y tareas terminadas. Las esperas entre agentes no se avisan. Más de 3 juntos van en uno solo.
+Las entregas siguen la regla de la Bandeja (`EntregaClase`): las de una charla no avisan aparte (las trae «te respondió», que
+lleva «Marcar como leída» y «Contestar», tag `aviso-<id>`), las que son para leer van al canal `avance` (sin sonido en Android y
+en la web) y el resumen «N entregas te esperan» cuenta solo `entregasPiden`. Al charm (`paraElCharm`, charm.ts) le llega solo lo
+que pide una decisión: ni respuestas ni el canal `avance`, ni como aviso ni en «Te espera».
 Lo de la secretaría lleva además `canalPropio` (`sec_urgente`, `sec_reporte`, `sec_propuesta`: la app de Android que los conoce
 los usa; la vieja sigue con `canal`), sus urgentes traen «No era urgente», sus reportes van con el tag `secretaria-reporte` (uno
 nuevo reemplaza al anterior), sus propuestas no avisan con `propuestas: "reporte"` y un reporte de fuentes «Sin aviso» no avisa.

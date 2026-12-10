@@ -49,6 +49,10 @@ const maxCuerpoCharm = 4 * 1024 * 1024
 export const maxSegundosCharm = 60
 /** Lo más que se dice en voz de una respuesta (el resto queda escrito en la pantalla). */
 const maxVoz = 700
+/** Lo que llega al charm (sus avisos y «Te espera»): solo lo que pide una decisión, como el número rojo de la Bandeja. Las
+ *  respuestas de los agentes van a su charla (en la oficina, «sin leer» en Equipo) y lo que es para leer no lo interrumpe. */
+export const paraElCharm = (m: Mensaje) => m.canal !== 'avance' && m.canal !== 'respuestas'
+
 /** Cuántas tarjetas manda como mucho (la pantalla las muestra de a una). */
 const maxTarjetas = 12
 /** Los avisos que guarda para el charm (los recoge al preguntar por `inicio`). */
@@ -379,7 +383,7 @@ export class Charm implements SubRouter {
     if (!a) return []
     const ms = await a.actuales()
     const orden = (m: Mensaje) => (m.canal === 'necesitan' ? 0 : m.canal === 'entregas' ? 1 : 2)
-    return ms.filter((m) => m.botones?.length).sort((x, y) => orden(x) - orden(y)).slice(0, maxTarjetas).map(aTarjeta)
+    return ms.filter((m) => m.botones?.length && paraElCharm(m)).sort((x, y) => orden(x) - orden(y)).slice(0, maxTarjetas).map(aTarjeta)
   }
 
   /** «Para recordar»: lo pendiente, para decidirlo desde el charm de a uno. */
@@ -755,7 +759,7 @@ registrarModulo('charm', 83, (s) => {
     const p = s.huecos.push as AvisosPush | undefined
     if (p && !enganchado) {
       enganchado = true
-      p.canalesExtra.push({ activo: () => charm.activo(), quiere: (m) => m.canal !== 'avance', enviar: async (ms) => charm.recibir(ms) })
+      p.canalesExtra.push({ activo: () => charm.activo(), quiere: paraElCharm, enviar: async (ms) => charm.recibir(ms) })
     }
     return p
   }
