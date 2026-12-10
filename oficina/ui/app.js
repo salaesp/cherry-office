@@ -286,9 +286,9 @@
 
   /* El archivo armado (exportar, mudanza): con el disco de la oficina a mano, mostrarlo en Finder; si no (web, app conectada
      a una oficina remota), bajarlo a esta compu (bajadas.ts). */
-  function botonArchivoArmado(r) {
+  function botonArchivoArmado(r, textoBajar) {
     if (App.nativo.disco) return h('button.btn', { onclick: function () { App.nativo.revelar(r.archivo); } }, 'Mostrar ' + App.nativo.enExplorador);
-    return r.bajada ? h('button.btn', { onclick: function () { App.bajarArmado(r); } }, App.icono('bajar'), 'Descargar') : null;
+    return r.bajada ? h('button.btn', { onclick: function () { App.bajarArmado(r); } }, App.icono('bajar'), textoBajar || 'Descargar') : null;
   }
 
   function avisosLista(avisos) {
@@ -335,7 +335,8 @@
       h('p.hoja-intro', 'Arma un archivo con la oficina, las conversaciones, el historial, la memoria de la secretaría, los chats de WhatsApp y tus ajustes. En la compu nueva lo abrís con «Traer todo desde otra compu».'),
       App.grupoForm([['Contraseña', clave], ['Repetila', repetir]], 'Sin esta contraseña nadie puede abrirlo, ni vos: anotala.'),
       err,
-      App.nativo.remoto ? null : h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
+      /* sin el disco de la oficina a mano (web, celular, app conectada a una remota) el archivo se baja solo a esta compu */
+      !App.nativo.disco ? null : h('div.fila-campo', h('label.etiqueta-campo', 'Dónde guardarlo'),
         filaDonde(dondeTxt, function () { App.elegirCarpeta('Elegí dónde guardar la mudanza', { crear: true }).then(function (r) { if (r) { destino = r; dondeTxt.textContent = r; } }); })),
       App.seccion('No viaja', App.caja([
         item('La sesión de WhatsApp, con sus audios e imágenes'),
@@ -349,6 +350,10 @@
       if (clave.value !== repetir.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
       btn.disabled = true; btn.textContent = 'Armando…';
       api.post('/api/mudanza/exportar', { clave: clave.value, destino: destino || undefined }).then(function (r) {
+        /* sin el disco a mano, la descarga arranca sola: si la hoja sigue abierta, ya; si no, desde la tostada */
+        var bajarSola = !App.nativo.disco && r.bajada;
+        if (bajarSola && hj.el.isConnected) { hj.cerrar(); listaMudanza(r); App.bajarArmado(r); return; }
+        if (bajarSola) { App.aviso('Mudanza lista', false, { texto: 'Descargar', fn: function () { App.bajarArmado(r); } }); return; }
         alTerminar(hj, 'Mudanza lista', function () { listaMudanza(r); });
       }).catch(function (e) { if (!hj.el.isConnected) return App.fallo(e); err.textContent = e.message; btn.disabled = false; btn.textContent = 'Armar mudanza'; });
     }
@@ -360,9 +365,9 @@
     var detalle = App.tam(r.tam || 0);
     App.add(hj.cuerpo, h('div.hoja-bloques',
       h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
-        h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».')),
+        h('div.ayuda', (App.nativo.disco ? '' : 'Se está bajando a esta compu. ') + 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».')),
       avisosLista(r.avisos)));
-    App.add(hj.pie, botonArchivoArmado(r));
+    App.add(hj.pie, botonArchivoArmado(r, 'Descargar de nuevo'));
     App.add(hj.pie, App.boton.listo(hj));
   }
 
