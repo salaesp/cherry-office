@@ -111,6 +111,7 @@ struct Pregunta {
   std::string parcial, haciendo; std::atomic<int> cambio{0};
 };
 struct CharlaOf { std::string sesion, titulo; long long cuando = 0; };
+struct RecordarOf { int id = 0; std::string tema, hecho, de; };
 struct ArchivoOf { std::string id, titulo, linea; long long cuando = 0; };
 struct Cartelito { std::string texto, accion; uint16_t color = tema::TEXTO; uint32_t hasta = 0; };
 struct Pendiente { bool hay = false; std::string tarjeta, boton; uint32_t hasta = 0; };
@@ -155,6 +156,7 @@ static EsteCharm esteCharm;
 static Vincular vinc;
 static Vista antesDeVincular = VI_INICIO;
 static int pasoRecorrido = 0;
+static bool enRecordar = false;                    // la tarjeta encima es de «Para recordar»
 static bool arrancoApagado = false;               // despertó solo con avisos: arranca con la pantalla apagada (el aviso en negro)
 
 // entrada
@@ -352,7 +354,7 @@ static void mostrarAviso(const AvisoOf& a, int otros) {
   encima.titulo = a.titulo; encima.detalle = a.texto;
   encima.icono = I_CAMPANA; encima.colorRotulo = tema::AVISO; encima.marco = tema::AVISO;
   if (t) for (auto& b : t->botones) encima.botones.push_back({b.titulo, b.fuerte});
-  encimaTarjeta = t ? t->id : "";
+  encimaTarjeta = t ? t->id : ""; enRecordar = false;
   const bool apagada = luz == LUZ_APAGADA || vista == VI_MESA;
   if (noMolestar()) {
     if (apagada) return;                             // lo verá en Hoy
@@ -1203,7 +1205,7 @@ static void abrirHoy() { desplazHoy = Desplazamiento(); vista = VI_HOY; armarVis
 static void abrirTarjeta(int i) {
   const auto v = paraVos();
   if (i < 0 || i >= (int)v.size()) return;
-  encima = armarTarjeta(v[i], i, (int)v.size()); encimaTarjeta = v[i].id;
+  encima = armarTarjeta(v[i], i, (int)v.size()); encimaTarjeta = v[i].id; enRecordar = false;
   antesDeTarjeta = vistaLibre() ? vista : VI_INICIO;
   vista = VI_TARJETA; redibujar = true;
 }
@@ -1319,6 +1321,75 @@ static void recibirBiblioteca() {
   desplazBib.poner(altoBiblioteca(vistaBib), BIBLIOTECA_ABAJO - BIBLIOTECA_ARRIBA);
   desplazBib.y = std::min(y, (float)desplazBib.max);
   if (vista == VI_BIBLIOTECA) redibujar = true;
+}
+
+// ---------------- «Para recordar» ----------------
+/* Lo que se propone sumar a la memoria: se trae al tocarlo en Hoy y se decide de a uno, en una tarjeta (Descartar / Sumar). */
+static std::vector<RecordarOf> recordarOf; static size_t recordarI = 0;
+static volatile bool hayRecordar = false; static std::vector<RecordarOf> recordarTraido; static std::string recordarError;
+
+static void mostrarRecordar() {
+  encima = Tarjeta(); encimaTarjeta.clear();
+  encima.rotulo = "Para recordar";
+  if (recordarI >= recordarOf.size()) { encima.detalle = "Nada más para recordar."; return; }
+  const RecordarOf& r = recordarOf[recordarI];
+  if (!r.tema.empty()) encima.rotulo += " · " + r.tema;
+  if (recordarOf.size() > 1) encima.indice = std::to_string(recordarI + 1) + " de " + std::to_string(recordarOf.size());
+  encima.detalle = r.hecho + (r.de.empty() ? std::string() : "\n\nDe la charla con " + r.de + ".");
+  encima.botones = {{"Descartar"}, {"Sumar", true}};
+}
+
+static void abrirRecordar() {
+  enRecordar = true; recordarOf.clear(); recordarI = 0;
+  encima = Tarjeta(); encimaTarjeta.clear(); encima.rotulo = "Para recordar"; encima.detalle = "Buscando…";
+  antesDeTarjeta = vistaLibre() ? vista : VI_INICIO; vista = VI_TARJETA; redibujar = true;
+  enSegundoPlano([]() {
+    Pedido p; p.ruta = "/api/charm/recordar"; p.esperaMs = 15000;
+    Resp r = pedir(p);
+    Json j; std::vector<RecordarOf> v; std::string error;
+    if (r.status == 200 && leerJson(r.cuerpo, j)) {
+      for (size_t i = 0; i < j["items"].size(); i++) {
+        const Json& it = j["items"][i];
+        RecordarOf o; o.id = (int)it["id"].entero(); o.tema = it["tema"].texto(); o.hecho = it["hecho"].texto(); o.de = it["de"].texto();
+        if (o.id > 0) v.push_back(o);
+      }
+    } else error = motivo(r);
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    recordarTraido = v; recordarError = error; hayRecordar = true;
+    xSemaphoreGive(mutex);
+  });
+}
+
+static void recibirRecordar() {
+  if (!hayRecordar) return;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  std::vector<RecordarOf> v = recordarTraido; std::string error = recordarError; hayRecordar = false;
+  xSemaphoreGive(mutex);
+  if (!enRecordar || vista != VI_TARJETA) return;
+  recordarOf = v; recordarI = 0;
+  mostrarRecordar();
+  if (!error.empty()) encima.detalle = error;
+  redibujar = true;
+}
+
+/* Sumar o descartar el de ahora (se manda enseguida) y pasar al siguiente; después del último, vuelve. */
+static void decidirRecordar(bool sumar) {
+  if (recordarI >= recordarOf.size()) return;
+  const int id = recordarOf[recordarI].id;
+  enSegundoPlano([id, sumar]() {
+    std::string cuerpo = "{\"id\":" + std::to_string(id) + ",\"accion\":\"" + (sumar ? "sumar" : "descartar") + "\"}";
+    Pedido q; q.metodo = "POST"; q.ruta = "/api/charm/recordar"; q.tipo = "application/json";
+    q.datos = (const uint8_t*)cuerpo.data(); q.n = cuerpo.size();
+    Resp r = pedir(q);
+    if (r.status != 200) Serial.printf("no se mandó lo de recordar: %s\n", motivo(r).c_str());
+    sondearYa();
+  });
+  if (datos.recordar > 0) datos.recordar--;
+  recordarI++;
+  mostrarCartel(sumar ? "✓ Sumado a la memoria" : "Descartado", "", sumar ? tema::OK : tema::TENUE, 1500);
+  if (recordarI >= recordarOf.size()) { enRecordar = false; vista = antesDeTarjeta; if (vista == VI_HOY) armarVistaHoy(); }
+  else mostrarRecordar();
+  redibujar = true;
 }
 
 // ---------------- los botones del costado ----------------
@@ -1608,7 +1679,7 @@ static void volver() {
     case VI_ESTADO: case VI_BOTONES: case VI_ESTE_CHARM: esteCharm.confirmar = false; vista = VI_MAS_AJUSTES; break;
     case VI_CONEXION: probando = false; vista = antesDeConexion; break;
     case VI_CHARLAS: irACharla(); return;
-    case VI_TARJETA: vista = antesDeTarjeta; break;
+    case VI_TARJETA: enRecordar = false; vista = antesDeTarjeta; if (vista == VI_HOY) armarVistaHoy(); break;
     default: return;
   }
   redibujar = true;
@@ -1647,7 +1718,7 @@ static void tocarHoy(const Gesto& g) {
   const ItemHoy& it = itemsHoy[i];
   if (it.tipo == IH_ESPERA) abrirTarjeta(it.indice);
   else if (it.tipo == IH_AGENDA) { /* la agenda solo se mira */ }
-  else if (it.tipo == IH_RECORDAR) mostrarCartel("Lo que propone recordar lo ves en el celu", "", tema::SUAVE);
+  else if (it.tipo == IH_RECORDAR) abrirRecordar();
 }
 
 static void tocarCharla(const Gesto& g) {
@@ -1715,6 +1786,11 @@ static void tocarEsteCharm(const Gesto& g) {
 }
 
 static void tocarTarjeta(const Gesto& g) {
+  if (enRecordar) {
+    for (int i = 0; i < (int)encima.botones.size() && i < 2; i++) if (rectBotonTarjeta(encima, i).cerca(g.x, g.y, 4)) { decidirRecordar(i == 1); return; }
+    if (encima.botones.empty()) volver();
+    return;
+  }
   for (size_t i = 0; i < encima.botones.size() && i < 2; i++) {
     if (!rectBotonTarjeta(encima, (int)i).cerca(g.x, g.y, 4)) continue;
     const auto v = paraVos();
@@ -1923,6 +1999,7 @@ void loop() {
   recibirCharla();
   recibirCharlas();
   recibirBiblioteca();
+  recibirRecordar();
   if (bc_pidio_redes()) { buscarRedes(); infoBle(); }
   redesListas();
   uint32_t num;

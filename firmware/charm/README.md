@@ -25,6 +25,8 @@ elige de qué lado están y cuál va arriba.
   en voz alta; otro toque la calla.
 - **Hoy:** lo que **te espera** (tocarlo abre su tarjeta: los botones hacen lo mismo que en los avisos del celular, con **4 segundos para
   deshacer**, y si se puede contestar, BOOT contesta hablando) y la **agenda** del día.
+  En Hoy también aparece **«Para recordar»** si la oficina propone sumar algo a la memoria: tocarlo las muestra de a una, con
+  **Descartar** y **Sumar**.
 - **Biblioteca:** los archivos de la oficina (cuando la oficina la tenga; si no, lo dice).
 - **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan

@@ -94,7 +94,7 @@ describe('charm', () => {
 })
 
 // ---------------- la experiencia nueva: inicio, tarjetas, preguntar en dos pasos, voz y firmware ----------------
-import { adpcmAWav, aTarjeta, aWav16k, esPreguntaSiNo, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavAAdpcm8, wavMono } from '../../src/charm.js'
+import { adpcmAWav, agendaDeHoy, aTarjeta, aWav16k, conLoQueOfrece, esPreguntaSiNo, opcionesDe, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavAAdpcm8, wavMono } from '../../src/charm.js'
 import { basesCharm } from '../../src/servidor-dev.js'
 import type { Mensaje } from '../../src/push.js'
 
@@ -315,6 +315,49 @@ describe('charm: el texto, el audio y el firmware', () => {
     expect(proximoDeAgenda(ag, Date.parse('2026-12-10T13:00:00Z'), -180)).toEqual({ hora: '9:30', texto: 'Médico' })   // 10:00 acá: el médico sigue
     expect(proximoDeAgenda(ag, Date.parse('2026-12-10T15:00:00Z'), -180)).toEqual({ hora: '15:00', texto: 'Juli' })
     expect(proximoDeAgenda(ag, Date.parse('2026-12-10T22:00:00Z'), -180)).toBeUndefined()
+  })
+
+  test('agendaDeHoy: todo lo que queda de hoy, en orden y con tope', () => {
+    const ag = { eventos: [{ dia: '2026-12-10', hora: '17:00', titulo: 'Dentista' }, { dia: '2026-12-10', hora: '09:30', hasta: '11:00', titulo: 'Médico' },
+      { dia: '2026-12-10', hora: '08:00', titulo: 'Ya pasó' }, { dia: '2026-12-10', titulo: 'Sin hora' }, { dia: '2026-12-11', hora: '08:00', titulo: 'Mañana' }] }
+    expect(agendaDeHoy(ag, Date.parse('2026-12-10T13:00:00Z'), -180)).toEqual([{ hora: '9:30', texto: 'Médico' }, { hora: '17:00', texto: 'Dentista' }])
+    expect(agendaDeHoy(ag, Date.parse('2026-12-10T13:00:00Z'), -180, 1)).toHaveLength(1)
+    expect(agendaDeHoy({}, 0, 0)).toEqual([])
+  })
+
+  test('opcionesDe: las opciones de una pregunta, solo si están claras', () => {
+    expect(opcionesDe('¿Martes o jueves?')).toEqual(['Martes', 'Jueves'])
+    expect(opcionesDe('Dale. ¿A qué hora le digo que pasás, a las 17, a las 18 o mañana a la mañana?')).toEqual(['A las 17', 'A las 18', 'Mañana a la mañana'])
+    expect(opcionesDe('¿Cuál preferís?\n· La B\n· La C')).toEqual(['La B', 'La C'])
+    expect(opcionesDe('¿Querés que lo mande hoy o mañana?')).toBeUndefined()          // no está claro qué se toca
+    expect(opcionesDe('¿La paso a las 16?')).toBeUndefined()
+    expect(opcionesDe('Tenés:\n· luz\n· gas')).toBeUndefined()                       // una lista que no responde una pregunta
+    expect(opcionesDe('¿Cuál?\n· ' + 'una opción larguísima que no entra en un botón del charm\n· otra')).toBeUndefined()
+    expect(opcionesDe('¿Cuál, a, b, c, d o e?')).toBeUndefined()                           // demasiadas
+    expect(conLoQueOfrece('¿Martes o jueves?')).toEqual({ reply: '¿Martes o jueves?', opciones: ['Martes', 'Jueves'] })
+    expect(conLoQueOfrece('¿Te lo recuerdo?')).toEqual({ reply: '¿Te lo recuerdo?', sino: true })
+    expect(conLoQueOfrece('Listo.')).toEqual({ reply: 'Listo.' })
+  })
+
+  test('inicio: la agenda del día y cuánto hay para recordar; recordar se decide de a uno', async () => {
+    const decididos: unknown[] = []
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
+      chat: async () => ({ status: 200, json: Buffer.from('{}') }), ahora: () => Date.parse('2026-12-10T13:00:00Z'), zona: () => -180,
+      agenda: async () => ({ eventos: [{ dia: '2026-12-10', hora: '15:00', titulo: 'Juli' }, { dia: '2026-12-10', hora: '17:00', titulo: 'Dentista' }] }),
+      aprendizajes: { pendientes: async () => [{ id: 4, tema: 'Casa', hecho: 'El **gas** vence el 20', nombre: 'Clara' }, { id: 5, tema: 'x', hecho: 'y' }],
+        decidir: async (id, accion) => { decididos.push([id, accion]) } } })
+    const ini = JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString('utf8'))
+    expect(ini.agenda).toEqual([{ hora: '15:00', texto: 'Juli' }, { hora: '17:00', texto: 'Dentista' }])
+    expect(ini.proximo).toEqual({ hora: '15:00', texto: 'Juli' })
+    expect(ini.recordar).toBe(2)
+    const r = JSON.parse((await charm.handle('GET', '/api/charm/recordar', {}))!.json.toString('utf8'))
+    expect(r).toEqual({ total: 2, items: [{ id: 4, tema: 'Casa', hecho: 'El gas vence el 20', de: 'Clara' }, { id: 5, tema: 'x', hecho: 'y' }] })
+    expect((await charm.handle('POST', '/api/charm/recordar', {}, cuerpo({ id: 4, accion: 'sumar' })))!.status).toBe(200)
+    expect((await charm.handle('POST', '/api/charm/recordar', {}, cuerpo({ id: 4, accion: 'borrar' })))!.status).toBe(400)
+    expect(decididos).toEqual([[4, 'sumar']])
+    const sin = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }) })
+    expect((await sin.handle('GET', '/api/charm/recordar', {}))!.status).toBe(503)
+    expect(JSON.parse((await sin.handle('GET', '/api/charm/inicio', {}))!.json.toString('utf8')).recordar).toBeUndefined()
   })
 
   test('ADPCM: se decodifica igual que el charm lo codifica (empieza en 0, la primera muestra en los bits de abajo)', () => {

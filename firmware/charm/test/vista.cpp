@@ -129,6 +129,9 @@ int main(int argc, char** argv) {
   Tarjeta av; av.rotulo = "Te necesita · Beto"; av.icono = I_CAMPANA; av.colorRotulo = tema::AVISO; av.marco = tema::AVISO;
   av.titulo = "Beto quiere usar Bash"; av.detalle = "npm test en la carpeta del proyecto"; av.botones = {{"No"}, {"Permitir", true}};
   pantallaTarjeta(l, av); guias(l, hablarCruz); guardar("Aviso");
+  Tarjeta pr; pr.rotulo = "Para recordar · Casa"; pr.indice = "1 de 2"; pr.detalle = "El gas vence el 20 de cada mes; se paga desde la cuenta del Galicia.\n\nDe la charla con Clara.";
+  pr.botones = {{"Descartar"}, {"Sumar", true}};
+  pantallaTarjeta(l, pr); guias(l, hablarCruz); guardar("ParaRecordar");
   pantallaAvisoApagado(l, {"10:42", "Beto te necesita"}); guias(l, hablarApagar); guardar("AvisoApagado");
   Mesa m; m.hora = "10:42"; m.fecha = "miércoles 10"; m.bateria = 80; m.cargando = true;
   m.filas = {{"15:00", "Reunión con Juli"}, {"17:00", "Dentista"}, {"18:30", "Comprar regalo"}};

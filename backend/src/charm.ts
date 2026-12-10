@@ -1,17 +1,21 @@
 // El charm (ESP32 con pantalla táctil y micrófonos; firmware/charm/): le habla a la secretaría de la oficina y muestra lo que te espera.
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
-//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, lo próximo de la agenda, las
-//                                       tarjetas de «Para vos», los avisos nuevos desde el número `desde` y si hay firmware más nuevo
+//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, lo que queda de la agenda de
+//                                       hoy, lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
+//                                       `desde` y si hay firmware más nuevo
 //   POST /api/charm/transcribir       → {texto}: el audio (WAV PCM 16 bits, o IMA ADPCM 16 kHz mono con ?formato=adpcm, el que llega
 //                                       por Bluetooth) a texto. Es el primer paso de hablarle: el charm muestra lo que entendió
 //   POST /api/charm/preguntar {texto, sesion, voz?, tarjeta?, accion?}
-//                                     → {reply, sino?, hecho?}: el segundo paso. Sin `tarjeta`, el texto va a la secretaría en la
-//                                       charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no
-//                                       (el charm ofrece los dos botones). Con `tarjeta`, el texto es la respuesta a esa tarjeta
+//                                     → {reply, sino?, opciones?, hecho?}: el segundo paso. Sin `tarjeta`, el texto va a la secretaría
+//                                       en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o
+//                                       no (el charm ofrece los dos botones) y `opciones`, las que ofreció para elegir (para tocarlas).
+//                                       Con `tarjeta`, el texto es la respuesta a esa tarjeta
 //                                     Con `vivo: true` no espera: → {id}, y la respuesta se sigue con /api/charm/respuesta
 //   GET  /api/charm/respuesta?id=<id> → {texto, haciendo?} mientras escribe (lo que lleva escrito y qué está haciendo) y, al
 //                                       terminar, {listo: true, reply, sino?} o {listo: true, error, status}
 //   POST /api/charm/tarjeta {id, accion, texto?} → {ok}: un botón de una tarjeta (lo mismo que los botones de los avisos del celular)
+//   GET  /api/charm/recordar          → {total, items: [{id, tema, hecho, de?}]}: «Para recordar», lo que se propone sumar a la memoria
+//   POST /api/charm/recordar {id, accion: sumar|descartar} → {ok}
 //   POST /api/charm/hablar {texto}    → audio/wav (16 kHz mono): la respuesta en voz, con la voz de Ajustes › Voz. Con
 //                                       ?formato=adpcm8: IMA ADPCM de 8 kHz (8 veces menos: lo que entra por el Bluetooth del celu)
 //   GET  /api/charm/firmware          → el programa nuevo del charm (application/octet-stream), si se subió uno
@@ -67,6 +71,11 @@ export type DepsCharm = {
   hablar?: (texto: string) => Promise<Buffer>
   /** GET /api/agenda del núcleo (agenda.ts). */
   agenda?: () => Promise<Obj | undefined>
+  /** «Para recordar»: lo que se propone sumar a la memoria de las charlas (aprendizajes-charla.ts) y cómo se decide. */
+  aprendizajes?: {
+    pendientes: () => Promise<{ id: number; tema: string; hecho: string; nombre?: string }[]>
+    decidir: (id: number, accion: 'sumar' | 'descartar') => Promise<void>
+  }
   /** El firmware que se subió para los charms. */
   firmware?: { leer(): { version: string; datos: Buffer } | undefined; guardar(datos: Buffer): { version: string } }
   /** Lo que la secretaría lleva escrito en la charla `sesion` mientras contesta (GET /api/chat/vivo): sus pasos. */
@@ -89,6 +98,8 @@ type RespuestaEnCurso = { sesion: string; agente: string; desde: number; fin?: O
 
 /** Cuántas charlas muestra la lista del charm y cuántos intercambios trae de una. */
 const maxCharlas = 6, maxIntercambios = 20
+/** Lo que se manda de la agenda de hoy, de «Para recordar» y cuántas opciones como mucho. */
+const maxAgenda = 12, maxRecordar = 10, maxOpciones = 4
 
 const binario = (datos: Buffer, tipo: string): RespuestaAPI => ({ status: 200, json: datos, tipo })
 
@@ -135,6 +146,7 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/charlas') return method === 'GET' ? [200, await this.charlas()] : no405
       if (p === '/api/charm/charla') return method === 'GET' ? [200, await this.charla(q)] : no405
       if (p === '/api/charm/tarjeta') return method === 'POST' ? [200, await this.tarjeta(objeto(body))] : no405
+      if (p === '/api/charm/recordar') return method === 'GET' ? [200, await this.recordar()] : method === 'POST' ? [200, await this.decidirRecordar(objeto(body))] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
         if (method !== 'GET') return no405
@@ -197,8 +209,7 @@ export class Charm implements SubRouter {
     if (typeof b.sesion !== 'string' || !uuidValido(b.sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
     const mensaje = (b.voz === false ? '' : marcaNotaDeVoz) + texto
     if (b.vivo === true) return this.empezarRespuesta(mensaje, b.sesion)
-    const reply = paraPantalla(await this.charlar(mensaje, b.sesion))
-    return { reply, ...(esPreguntaSiNo(reply) ? { sino: true } : {}) }
+    return conLoQueOfrece(paraPantalla(await this.charlar(mensaje, b.sesion)))
   }
 
   /** Manda la pregunta sin esperar: la respuesta queda con un id para que el charm la vaya mirando mientras se escribe. */
@@ -211,8 +222,7 @@ export class Charm implements SubRouter {
     const r: RespuestaEnCurso = { sesion: sesion.toLowerCase(), agente: sec.id, desde: ahora }
     this.respuestas.set(id, r)
     this.charlar(mensaje, sesion).then((t) => {
-      const reply = paraPantalla(t)
-      r.fin = { listo: true, reply, ...(esPreguntaSiNo(reply) ? { sino: true } : {}) }
+      r.fin = { listo: true, ...conLoQueOfrece(paraPantalla(t)) }
     }, (e: unknown) => {
       r.fin = { listo: true, error: e instanceof ErrorAPI ? e.mensaje : 'La secretaría no pudo responder.', status: e instanceof ErrorAPI ? e.status : 502 }
     })
@@ -274,18 +284,39 @@ export class Charm implements SubRouter {
     return ms.filter((m) => m.botones?.length).sort((x, y) => orden(x) - orden(y)).slice(0, maxTarjetas).map(aTarjeta)
   }
 
+  /** «Para recordar»: lo pendiente, para decidirlo desde el charm de a uno. */
+  private async recordar(): Promise<Obj> {
+    if (!this.d.aprendizajes) throw new ErrorAPI(503, 'Esta oficina no propone qué recordar.')
+    const ps = await this.d.aprendizajes.pendientes()
+    return { total: ps.length, items: ps.slice(0, maxRecordar).map((a) => ({ id: a.id, tema: recortar(a.tema, 40), hecho: recortar(paraPantalla(a.hecho), 300), ...(a.nombre ? { de: a.nombre } : {}) })) }
+  }
+
+  private async decidirRecordar(b: Obj): Promise<Obj> {
+    if (!this.d.aprendizajes) throw new ErrorAPI(503, 'Esta oficina no propone qué recordar.')
+    if (!Number.isInteger(b.id) || (b.id as number) <= 0 || (b.accion !== 'sumar' && b.accion !== 'descartar')) throw new ErrorAPI(400, 'Faltan «id» y «accion» (sumar o descartar).')
+    await this.d.aprendizajes.decidir(b.id as number, b.accion)
+    return { ok: true }
+  }
+
   /** Lo que el charm muestra: todo junto, para que pregunte una sola vez cada tanto. */
   private async inicio(q: Query): Promise<Obj> {
     this.visto = this.ahora()
     const desde = Number(q.desde) || 0
-    const [tarjetas, agenda] = await Promise.all([this.tarjetas().catch(() => []), this.d.agenda?.().catch(() => undefined)])
+    const [tarjetas, agenda, recordar] = await Promise.all([
+      this.tarjetas().catch(() => []),
+      this.d.agenda?.().catch(() => undefined),
+      this.d.aprendizajes?.pendientes().then((ps) => ps.length, () => 0),
+    ])
     const ahora = this.ahora(), zona = this.d.zona?.() ?? -new Date(ahora).getTimezoneOffset()
-    const proximo = agenda ? proximoDeAgenda(agenda, ahora, zona) : undefined
+    const hoy = agenda ? agendaDeHoy(agenda, ahora, zona) : undefined
+    const proximo = hoy?.[0]
     const f = this.d.firmware?.leer()
     return {
       secretaria: this.d.secretaria()?.nombre ?? null,
       ahora: Math.floor(ahora / 1000), zona,
-      ...(proximo ? { proximo } : {}),
+      ...(proximo ? { proximo } : {}),   // los charms de antes de la 3.0
+      ...(hoy ? { agenda: hoy } : {}),
+      ...(recordar ? { recordar } : {}),
       tarjetas,
       avisos: this.avisos.filter((x) => x.n > desde),
       ultimo: this.ultimoAviso,
@@ -346,15 +377,19 @@ export function aTarjeta(m: Mensaje): TarjetaCharm {
   return { id: m.tag, rotulo: recortar(rotulo, 24), titulo: recortar(paraPantalla(m.titulo), 90), detalle: recortar(paraPantalla(detalle), 400), botones, ...(contestar ? { contestar } : {}) }
 }
 
-/** Lo próximo de hoy en la agenda («15:00», «Reunión con Juli»), según la hora de la oficina. */
-export function proximoDeAgenda(agenda: Obj, ahoraMs: number, zonaMin: number): { hora: string; texto: string } | undefined {
+/** Lo que queda de hoy en la agenda («15:00», «Reunión con Juli»), en orden, según la hora de la oficina (lo que está pasando también). */
+export function agendaDeHoy(agenda: Obj, ahoraMs: number, zonaMin: number, max = maxAgenda): { hora: string; texto: string }[] {
   const local = new Date(ahoraMs + zonaMin * 60_000)
   const hoy = local.toISOString().slice(0, 10), ya = local.toISOString().slice(11, 16)
-  const eventos = (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto)
+  return (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto)
     .filter((e) => e.dia === hoy && typeof e.hora === 'string' && /^\d{2}:\d{2}$/.test(e.hora) && (typeof e.hasta === 'string' ? e.hasta : e.hora) >= ya && typeof e.titulo === 'string')
     .sort((a, b) => String(a.hora).localeCompare(String(b.hora)))
-  const e = eventos[0]
-  return e ? { hora: String(e.hora).replace(/^0/, ''), texto: recortar(String(e.titulo), 60) } : undefined
+    .slice(0, max)
+    .map((e) => ({ hora: String(e.hora).replace(/^0/, ''), texto: recortar(String(e.titulo), 60) }))
+}
+/** Lo próximo de hoy en la agenda. */
+export function proximoDeAgenda(agenda: Obj, ahoraMs: number, zonaMin: number): { hora: string; texto: string } | undefined {
+  return agendaDeHoy(agenda, ahoraMs, zonaMin, 1)[0]
 }
 
 // ---------------- el texto ----------------
@@ -384,6 +419,42 @@ export function paraVoz(t: string): string {
   if (s.length <= maxVoz) return s
   const corte = s.lastIndexOf('. ', maxVoz)
   return corte > maxVoz / 2 ? s.slice(0, corte + 1) : s.slice(0, maxVoz).trimEnd() + '…'
+}
+
+/** La respuesta con lo que ofrece para tocar en el charm: No / Sí (`sino`) u opciones. */
+export function conLoQueOfrece(reply: string): Obj {
+  const opciones = opcionesDe(reply)
+  return { reply, ...(opciones ? { opciones } : esPreguntaSiNo(reply) ? { sino: true } : {}) }
+}
+
+const palabras = (t: string) => t.split(/\s+/).filter(Boolean).length
+const mayuscula = (t: string) => t.charAt(0).toLocaleUpperCase('es') + t.slice(1)
+/** Si termina con una pregunta que ofrece opciones, las opciones (de 2 a 4, cortas), para tocarlas en vez de decirlas:
+ *  una lista al final («¿Cuál preferís?\n· A las 17\n· A las 18») o en la misma pregunta («¿Martes o jueves?», «¿A qué hora, a las 17,
+ *  a las 18 o mañana?»). Si no está claro, nada: mejor sin botones que con botones raros. */
+export function opcionesDe(t: string): string[] | undefined {
+  const s = t.trim()
+  const limpiar = (o: string) => mayuscula(o.trim().replace(/[.,;:?!¿]+$/, '').replace(/^[¿\s]+/, '').trim())
+  const buenas = (os: string[]) => os.length >= 2 && os.length <= maxOpciones && os.every((o) => o.length > 0 && o.length <= 32 && palabras(o) <= 5) && new Set(os.map((o) => o.toLowerCase())).size === os.length
+  // una lista al final, después de una pregunta
+  const renglones = s.split('\n').map((r) => r.trim()).filter(Boolean)
+  let i = renglones.length
+  while (i > 0 && renglones[i - 1]!.startsWith('· ')) i--
+  if (i < renglones.length && i > 0 && renglones[i - 1]!.endsWith('?')) {
+    const os = renglones.slice(i).map((r) => limpiar(r.slice(2)))
+    return buenas(os) ? os : undefined
+  }
+  // en la misma pregunta: «…, A, B o C?»
+  if (!s.endsWith('?')) return undefined
+  const desde = Math.max(s.lastIndexOf('¿'), Math.max(s.lastIndexOf('. ', s.length - 2), s.lastIndexOf('\n', s.length - 2)) + 1)
+  const q = s.slice(desde).replace(/^[¿\s]+/, '').replace(/\?$/, '').trim()
+  const k = q.lastIndexOf(' o ')
+  if (k < 0) return undefined
+  const partes = q.slice(0, k).split(/,\s*/)
+  if (partes.length > 1) partes.shift()                    // «A qué hora le digo, …»: lo de antes de la primera coma es la pregunta
+  else if (palabras(partes[0] ?? '') > 3) return undefined       // «¿Querés que lo mande hoy o mañana?»: no está claro qué se toca
+  const os = [...partes, q.slice(k + 3)].map(limpiar)
+  return buenas(os) ? os : undefined
 }
 
 /** ¿Termina con una pregunta que se contesta con sí o no? («¿La paso a las 16?» sí; «¿A qué hora?» o «¿Martes o jueves?» no) */
@@ -590,6 +661,20 @@ registrarModulo('charm', 83, (s) => {
       if (r.status !== 200) return []
       const j = JSON.parse(r.json.toString('utf8')) as { msgs?: { r: string; t: string; e?: boolean }[] }
       return Array.isArray(j.msgs) ? j.msgs : []
+    },
+    aprendizajes: {
+      pendientes: async () => {
+        const r = await router.handle('GET', '/api/aprendizajes', {})
+        if (r.status !== 200) return []
+        const j = JSON.parse(r.json.toString('utf8')) as { aprendizajes?: { id: number; tema: string; hecho: string; nombre?: string }[] }
+        return Array.isArray(j.aprendizajes) ? j.aprendizajes : []
+      },
+      decidir: async (id, accion) => {
+        const r = await router.handle('POST', `/api/aprendizajes/${id}/${accion}`, {}, Buffer.from('{}'))
+        if (r.status !== 200) throw new ErrorAPI(r.status, 'No pude ' + (accion === 'sumar' ? 'sumarlo' : 'descartarlo') + '.')
+        const j = JSON.parse(r.json.toString('utf8')) as Obj
+        if (j.ok === false) throw new ErrorAPI(409, typeof j.error === 'string' ? j.error : 'No se pudo.')
+      },
     },
     vivo: () => { try { const e = eleccionVivo(s); return e.motor === 'gemini' && !!e.op } catch { return false } },
     agenda: async () => {
