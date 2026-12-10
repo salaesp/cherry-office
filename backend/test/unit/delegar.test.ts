@@ -159,6 +159,31 @@ describe('delegar desde la charla', () => {
     expect((await llamar(b, 'GET', '/api/decisiones/resumen')).obj).toMatchObject({ auto: 1, deshechas: 1, modo: 'activo' })
   })
 
+  test('el juez la dejó pasar mientras la persona veía la propuesta: «Pasárselo» la arranca y «Descartar» la frena, sin error', async () => {
+    Delegaciones.ventana = 300
+    const { sb, b, chat, tarjetas, decidir, encargoDeNico } = await preparar()
+    expect((await llamar(b, 'PUT', '/api/decisiones/modo', { modo: 'activo' })).status).toBe(200)
+    sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: false } }])
+    await chat('MCP_LLAMAR habría que ver lo del presupuesto')
+    expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'esperando', 15)).toBe(true)
+    const t = (await tarjetas()).tarjetas[0]
+    // la interfaz todavía mostraba «Pasárselo»: sale ya, sin esperar la ventana
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await esperar(async () => (await tarjetas()).tarjetas[0].estado === 'hecha', 20)).toBe(true)
+    expect(encargoDeNico()).toBeDefined()
+    // ya hecha: confirmar de nuevo tampoco es un error
+    expect((await decidir(t.id, 'confirmar')).status).toBe(200)
+    // otra que deja pasar: «Descartar» desde la propuesta vieja la frena como «Deshacer»
+    sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Otra', consigna, explicito: false } }])
+    await chat('MCP_LLAMAR y lo otro')
+    expect(await esperar(async () => (await tarjetas()).tarjetas[1]?.estado === 'esperando', 15)).toBe(true)
+    const t2 = (await tarjetas()).tarjetas[1]
+    expect((await decidir(t2.id, 'descartar')).status).toBe(200)
+    expect((await tarjetas()).tarjetas[1].estado).toBe('cancelada')
+    const dec = (await llamar(b, 'GET', '/api/decisiones')).obj.decisiones.find((d: any) => d.tarjeta === t2.id)
+    expect(dec).toMatchObject({ auto: true, revocada: true })
+  })
+
   test('deducido con el juez activo que dice preguntar: queda como propuesta; confirmarla resuelve la decisión', async () => {
     Delegaciones.ventana = 0
     const { sb, b, chat, tarjetas, decidir } = await preparar()

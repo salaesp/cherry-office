@@ -195,6 +195,9 @@ export class GobiernoRouter implements SubRouter {
     const e = this.s.entregas.una(a.carpeta, id)
     if (!e) throw new ErrorAPI(404, 'No existe esa entrega.')
     if (que === 'ejecutar') {
+      // el juez ya la dejó pasar mientras la persona la miraba: aprobarla no es un error
+      const previa = accionesDe(this.s).porEntrega(a.carpeta, id)
+      if (previa && previa.estado !== 'pendiente' && decisionesDe(this.s)?.dePor(a.carpeta, 'accion', previa.id)?.auto) return [200, { accion: accionJSON(previa) }]
       const ej = await Acciones.ejecutar(this.s, a, e)
       return [202, { ejecucion: ejecucionJSON(ej) }]
     }

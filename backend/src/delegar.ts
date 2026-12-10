@@ -474,6 +474,14 @@ export class Delegaciones {
     const m = this.manejadores.get(t.tipo)
     if (m) return m(act, t, accion, cuerpo)
     if (t.tipo === 'delegacion') {
+      // el juez la dejó pasar mientras la persona todavía veía la propuesta: «Pasárselo» la arranca ya (si sigue esperando)
+      // y «Descartar» la frena como «Deshacer», en vez de contestar que ya no es una propuesta
+      if (t.estado !== 'propuesta' && t.datos.auto === true) {
+        if (accion === 'confirmar') {
+          if (t.estado !== 'esperando') return {}
+          accion = 'ya'
+        } else if (accion === 'descartar') accion = 'cancelar'
+      }
       if (accion === 'cancelar') {
         if (t.estado === 'esperando') { clearTimeout(this.timers.get(t.id)); this.timers.delete(t.id) }
         else if (t.estado === 'programada') {

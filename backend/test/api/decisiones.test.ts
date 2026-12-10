@@ -392,6 +392,11 @@ describe('Juez activo y deshacer', () => {
     const d = (await decisiones(f))[0]!
     expect(d).toMatchObject({ auto: true, resultado: 'aprobada', modo: 'activo', coincide: true })
     expect(str((await entregaDe(f, (await accion(f, id)).entrega as number)).estado)).toBe('revisada')
+    // la persona todavía veía «Aprobar»: aprobarla no es un error ni la vuelve a ejecutar
+    const corridas = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).length
+    const ap = await f.post(`/api/entregas/${(await accion(f, id)).entrega as number}/ejecutar`)
+    expect(ap.status, JSON.stringify(ap.obj)).toBe(200)
+    expect(f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).length).toBe(corridas)
     // el sistema de la corrida dice que la dejó pasar el juez
     const l = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).at(-1)!
     expect(l[l.indexOf('--append-system-prompt') + 1]).toContain('El juez de la oficina la dejó pasar')
