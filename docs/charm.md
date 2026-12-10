@@ -142,6 +142,14 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
 - **Grabar:** mientras está apretado BOOT (la pantalla ya no graba), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
   terminás de hablar. Por wifi va el WAV tal cual; por el puente, ADPCM.
 - **Batería y reposo:** la pantalla LCD gasta mientras está prendida: bajar la luz, apagarla y dormir del todo entre usos; despertar con un
-  toque, un botón o al levantarlo.
+  toque, un botón o al levantarlo. Con batería, a los 10 minutos de apagada duerme del todo **aunque el celu esté de puente** (antes una
+  conexión Bluetooth abierta no lo dejaba dormir nunca: se descargaba en horas). Corta la conexión con el celu y se despierta cada 15
+  minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth (anunciándose seguido) y esperando hasta
+  20 s a que el celu se conecte (la app de Android se reconecta sola con `autoConnect`; la pantalla Puente de Chrome también, mientras esté
+  abierta). Si el celu no aparece cuatro veces seguidas, deja de buscarlo hasta que se use. Levantarlo (dos movimientos en poco más de un
+  segundo, no un golpe solo) o tocar la pantalla apagada la prende 15 s: es un vistazo, que no vuelve a contar los 10 minutos; después de tres
+  vistazos seguidos sin usarlo, levantarlo ya no la prende. Un toque que lo despierta del sueño profundo también es un vistazo: si no se lo
+  usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
+  Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
 - **HTTPS:** validar el certificado (el de Let's Encrypt de Tailscale Funnel) con el paquete de certificados del ESP-IDF; no usar
   `setInsecure()`.

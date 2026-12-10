@@ -30,7 +30,11 @@ se elige de qué lado están y cuál va arriba.
   moviéndose y el subtítulo); si no decís nada tres veces seguidas, corta sola. El botón rojo o PWR corta.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo abajo.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
-  10 minutos apagado **duerme del todo** y se despierta solo cada 15 minutos a ver si hay avisos (sin prender la pantalla si no hay nada).
+  10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
+  prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
+  conecte. Levantarlo o tocar la pantalla apagada la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
+  en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Ajustes › **Conexión** dice
+  cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir.
 - **PWR corto:** vuelve (cierra lo de encima, va a Inicio o apaga la pantalla). **PWR largo** apaga la placa.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
 - Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
@@ -45,7 +49,8 @@ y listo. Ya no abre un wifi propio.
 El charm usa el celu para llegar a la oficina cuando no tiene wifi. Dos maneras:
 - **Con la app de Android** (lo mejor): en la oficina dentro de la app, Ajustes › Dispositivos › Puente › **Prender**. Anda siempre, con la app
   cerrada y la pantalla apagada (queda un aviso fijo «Puente del charm», con el botón para apagarlo).
-- **Con Chrome:** la oficina abierta en Ajustes › Dispositivos › **Puente**; anda mientras esa pantalla esté abierta.
+- **Con Chrome:** la oficina abierta en Ajustes › Dispositivos › **Puente**; anda mientras esa pantalla esté abierta (cuando el charm se
+  duerme se corta, y se vuelve a conectar sola cuando se despierta).
 
 Por el celu la voz va comprimida: lo que decís, 4 veces menos; la respuesta en voz, 8 veces menos (tarda unos segundos más en empezar). Hay
 voz y llamada por turnos; la llamada en vivo con Gemini necesita wifi.
@@ -141,6 +146,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   `vivo.cpp`) y que tocar la pantalla la calle.
 - **La voz por el celu:** con el wifi apagado, tocar una respuesta: tarda un poco más y suena a 8 kHz (más opaca, pero se entiende).
 - **El despertar cada 15 minutos:** que no prenda la pantalla si no hay avisos.
+- **Dormir con el puente (2.4):** con el puente de la app prendido y sin wifi que llegue a la oficina, apagar la pantalla y esperar 10
+  minutos: el monitor serie dice `[dormir] me duermo (al despertar me fijo por el celu)` y, cada 15 minutos, `[dormir] el celu se conectó
+  en … ms` y `[dormir] me fijé por el celu: 200, 0 avisos`. Si el celu tarda en conectarse más de 20 s (`el celu no apareció`), subir
+  `ESPERA_PUENTE_MS` en `charm.ino`. A la mañana, Ajustes › Conexión tiene que decir «Durmió» con las horas de la noche.
+- **Levantarlo (2.4):** que levantarlo prenda la pantalla y que apoyarlo de golpe o darle un golpecito no. Si no la prende al levantarlo,
+  bajar el umbral de `placa_movimiento` (`placa.c`) o agrandar la ventana de `Levantar` (`logica.h`).
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

@@ -37,6 +37,8 @@ static volatile int cifrado = 0, suscripto = 0, pidio_redes = 0;
 static volatile int numero_pendiente = 0; static volatile uint32_t numero = 0;
 static uint8_t tipo_dir = 0;
 static char nombre_ble[32] = "Charm";
+static int iniciado = 0;
+static volatile int rapido = 0;
 
 /* ---- el puente ---- */
 static SemaphoreHandle_t puente_mutex, puente_listo_sem;
@@ -195,7 +197,9 @@ static void anunciar(void) {
   ble_gap_adv_rsp_set_fields(&r);
   struct ble_gap_adv_params p = {0};
   p.conn_mode = BLE_GAP_CONN_MODE_UND; p.disc_mode = BLE_GAP_DISC_MODE_GEN;
-  p.itvl_min = BLE_GAP_ADV_ITVL_MS(500); p.itvl_max = BLE_GAP_ADV_ITVL_MS(800);   // poco seguido: gasta menos batería
+  // poco seguido gasta menos batería; seguido (al despertar a buscar el puente), el celu lo encuentra en un par de segundos
+  if (rapido) { p.itvl_min = BLE_GAP_ADV_ITVL_MS(100); p.itvl_max = BLE_GAP_ADV_ITVL_MS(150); }
+  else { p.itvl_min = BLE_GAP_ADV_ITVL_MS(500); p.itvl_max = BLE_GAP_ADV_ITVL_MS(800); }
   int rc = ble_gap_adv_start(tipo_dir, NULL, BLE_HS_FOREVER, &p, evento, NULL);
   if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "no pude anunciarme: %d", rc);
 }
@@ -214,6 +218,8 @@ static void tarea_nimble(void* arg) {
 
 /* ---------------- lo que usa el programa ---------------- */
 void bc_iniciar(const char* nombre) {
+  if (iniciado) return;
+  iniciado = 1;
   strncpy(nombre_ble, nombre, sizeof nombre_ble - 1);
   puente_mutex = xSemaphoreCreateMutex();
   puente_listo_sem = xSemaphoreCreateBinary();
@@ -236,6 +242,15 @@ void bc_iniciar(const char* nombre) {
   if (ble_gatts_count_cfg(SERVICIOS) != 0 || ble_gatts_add_svcs(SERVICIOS) != 0) { ESP_LOGE(TAG, "no pude armar el servicio"); return; }
   ble_svc_gap_device_name_set(nombre_ble);
   nimble_port_freertos_init(tarea_nimble);
+}
+
+void bc_anuncio_rapido(int si) { rapido = si; }
+
+void bc_cortar(void) {
+  const uint16_t c = conexion;
+  if (c == BLE_HS_CONN_HANDLE_NONE) return;
+  ble_gap_terminate(c, BLE_ERR_REM_USER_CONN_TERM);
+  for (int i = 0; i < 30 && conexion != BLE_HS_CONN_HANDLE_NONE; i++) vTaskDelay(pdMS_TO_TICKS(10));
 }
 
 static void poner(char* destino, size_t max, const char* json) {

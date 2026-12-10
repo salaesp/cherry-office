@@ -343,7 +343,7 @@ void placa_audio_tocar(const int16_t* mono, size_t n) {
 /* ---------------- dormir ---------------- */
 int placa_desperto_por(void) {
   switch (esp_sleep_get_wakeup_cause()) {
-    case ESP_SLEEP_WAKEUP_EXT1: return PLACA_DESPERTO_TOQUE;
+    case ESP_SLEEP_WAKEUP_EXT1: return (esp_sleep_get_ext1_wakeup_status() & (1ULL << PIN_BOOT)) ? PLACA_DESPERTO_BOTON : PLACA_DESPERTO_TOQUE;
     case ESP_SLEEP_WAKEUP_TIMER: return PLACA_DESPERTO_RELOJ;
     default: return PLACA_DESPERTO_ENCENDIDO;
   }

@@ -20,7 +20,9 @@ extern "C" {
 
 #define BC_UUID_BASE "-6b1d-4f3e-9a52-3c7e1d0f8b21"   /* c4a7000N + esto: 1 el servicio, 2 INFO … 7 ENTRADA */
 
-void bc_iniciar(const char* nombre);       /* arranca el Bluetooth y empieza a anunciarse */
+void bc_iniciar(const char* nombre);       /* arranca el Bluetooth y empieza a anunciarse (una sola vez: después no hace nada) */
+void bc_anuncio_rapido(int si);            /* anunciarse seguido (al despertar a buscar el puente: el celu lo encuentra antes) o poco */
+void bc_cortar(void);                      /* corta la conexión con el celu, si hay (antes de dormir: el celu se entera enseguida) */
 void bc_info(const char* json);            /* lo que devuelve INFO */
 void bc_redes(const char* json);           /* lo que devuelve REDES */
 void bc_estado(const char* json);          /* ESTADO: lo guarda y avisa al celu */

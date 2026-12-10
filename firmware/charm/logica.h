@@ -660,6 +660,60 @@ struct Desplazamiento {
   void acotar() { if (y < 0) { y = 0; vel = 0; } if (y > max) { y = (float)max; vel = 0; } }
 };
 
+/* ---------- dormir ---------- */
+/* Lo que no lo deja dormir del todo con la pantalla apagada (FRENO_NADA: puede dormirse). El celu de puente NO lo frena (al despertar
+   cada 15 minutos lo vuelve a buscar); un celu conectado que no es el puente lo está sumando o configurando, y eso lo frena un rato. */
+enum Freno { FRENO_NADA, FRENO_SIN_BATERIA, FRENO_ENCHUFADO, FRENO_SIN_VINCULAR, FRENO_PREGUNTA, FRENO_DESHACER, FRENO_CONFIGURANDO };
+struct EstadoDormir {
+  bool bateria = true, enchufado = false, configurado = true;
+  bool pregunta = false;             // una pregunta en camino (espera la respuesta: como mucho ~3 minutos)
+  bool pendiente = false;            // un botón de «Para vos» con los 4 segundos para deshacer
+  bool celuConectado = false, celuPuente = false; uint32_t celuConectadoMs = 0;   // hace cuánto está conectado
+};
+static const uint32_t CONFIGURANDO_MAX_MS = 5UL * 60 * 1000;   // un celu conectado sin ser el puente frena el dormir como mucho esto
+inline Freno frenoDormir(const EstadoDormir& e) {
+  if (!e.bateria) return FRENO_SIN_BATERIA;
+  if (e.enchufado) return FRENO_ENCHUFADO;
+  if (!e.configurado) return FRENO_SIN_VINCULAR;
+  if (e.pregunta) return FRENO_PREGUNTA;
+  if (e.pendiente) return FRENO_DESHACER;
+  if (e.celuConectado && !e.celuPuente && e.celuConectadoMs < CONFIGURANDO_MAX_MS) return FRENO_CONFIGURANDO;
+  return FRENO_NADA;
+}
+inline const char* textoFreno(Freno f) {
+  switch (f) {
+    case FRENO_SIN_BATERIA: return "no veo la batería";
+    case FRENO_ENCHUFADO: return "está enchufado";
+    case FRENO_SIN_VINCULAR: return "no está sumado";
+    case FRENO_PREGUNTA: return "espera una respuesta";
+    case FRENO_DESHACER: return "hay algo por mandar";
+    case FRENO_CONFIGURANDO: return "un celu lo configura";
+    default: return "";
+  }
+}
+
+/* Cuánto tiempo, corto: «40 min», «6 h 20 min», «2 días 3 h». */
+inline std::string duracionTexto(uint32_t segundos) {
+  const uint32_t min = segundos / 60, h = min / 60, d = h / 24;
+  if (h == 0) return std::to_string(min) + " min";
+  if (d == 0) return std::to_string(h) + " h" + (min % 60 ? " " + std::to_string(min % 60) + " min" : std::string());
+  return std::to_string(d) + (d == 1 ? " día" : " días") + (h % 24 ? " " + std::to_string(h % 24) + " h" : std::string());
+}
+
+/* Levantarlo prende la pantalla; un golpe suelto (apoyarlo, un sacudón en la mochila) no. Se le pasa cada lectura del acelerómetro
+   (si se movió más de ~0,3 g desde la anterior) y dice que sí cuando hubo dos movimientos separados, entre 250 ms y 1,2 s uno del
+   otro: el arranque y la frenada de levantarlo. Las dos lecturas pegadas de un golpe solo cuentan como uno. */
+struct Levantar {
+  bool hay = false; uint32_t primero = 0, ultimo = 0;
+  bool muestra(bool movio, uint32_t ms) {
+    if (hay && ms - primero > 1200) hay = false;
+    if (!movio) return false;
+    if (!hay) { hay = true; primero = ultimo = ms; return false; }
+    if (ms - ultimo < 250) { ultimo = ms; return false; }         // el mismo golpe
+    hay = false; return true;
+  }
+};
+
 /* ---------- la batería ---------- */
 /* Del porcentaje a las rayitas del ícono (0 a 4). */
 inline int rayasBateria(int pct) { return pct < 0 ? 0 : pct >= 88 ? 4 : pct >= 63 ? 3 : pct >= 38 ? 2 : pct >= 13 ? 1 : 0; }

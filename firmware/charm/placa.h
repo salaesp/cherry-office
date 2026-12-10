@@ -49,8 +49,9 @@ void placa_audio_tocar(const int16_t* mono, size_t n);   /* toca audio mono de 1
    el programa arranca de nuevo y placa_desperto_por dice por qué. */
 void placa_dormir_profundo(uint32_t segundos);
 #define PLACA_DESPERTO_ENCENDIDO 0
-#define PLACA_DESPERTO_TOQUE     1
+#define PLACA_DESPERTO_TOQUE     1   /* la pantalla (puede ser sin querer: en la mochila, en el bolsillo) */
 #define PLACA_DESPERTO_RELOJ     2
+#define PLACA_DESPERTO_BOTON     3   /* BOOT */
 int placa_desperto_por(void);
 
 #ifdef __cplusplus
