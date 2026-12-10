@@ -1,41 +1,51 @@
 # Firmware del charm (Waveshare ESP32-S3-Touch-LCD-1.83)
 
-La versión 1 (la cara a color, el táctil, la batería y el dormir) **anda en la placa**. La **2.0** (esta) cambia la experiencia entera y
-todavía **no se probó en la placa**: la lógica y las pantallas se prueban en la compu, y el programa completo compila con el paquete de placas
-real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
+La versión 1 (la cara a color, el táctil, la batería y el dormir) **anda en la placa**. La **3.0** (esta) rehace las pantallas según los
+bocetos del lienzo «Charm: pantallas elegidas» y todavía **no se probó en la placa**: la lógica y las pantallas se prueban en la compu, y el
+programa completo compila con el paquete de placas real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
 
 ## Cómo se usa
-Tres pantallas, de costado: **Charla · Inicio · Para vos**. Arranca en Inicio. **Al lado de los dos botones del costado, la pantalla dice
-qué hace cada uno** («Hablar», «Volver», «Mandar», «Cancelar»…). Si las guías no quedan al lado de los botones, en Ajustes › Botón de hablar
-se elige de qué lado están y cuál va arriba.
+**Inicio** en el medio: la hora, la fecha, la cara de la secretaría (con un puntito verde si atiende, rojo sin conexión) y lo próximo, como
+agenda: lo primero que te espera («Ahora · Pagar la luz») y lo que sigue en la agenda. Desde ahí:
+- **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
+- **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
 
-- **Hablarle:** solo con el botón: mantené apretado **BOOT**, hablá y soltalo (PWR cancela). La pantalla ya no sirve para hablar. Primero
-  aparece lo que entendió y después la respuesta, **que se va viendo mientras la secretaría escribe** (abajo dice qué está haciendo: «Mirando
-  la agenda»). Si terminó con una pregunta de sí o no, aparecen los dos botones.
-- **Inicio:** la hora, la secretaría y una sola línea: lo que te espera («3 para vos»), lo próximo de la agenda o «Sin conexión» (tocarla
-  abre la pantalla Conexión: ver «Si dice Sin conexión»). Tocar «3 para vos» lleva a Para vos. **Tocar la cara empieza una llamada.** La **tuerca** abre los Ajustes.
-- **Charla:** la charla de ahora (las últimas 20 idas y vueltas), lo tuyo chico a la derecha; hablar la sigue. **También se ve lo que seguiste
-  desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. **«+ Nueva»** empieza otra; **tocar el
-  nombre de la charla** abre las últimas cuatro con la secretaría (las de la web también) para seguir una. Tocar una respuesta la dice en voz
-  alta; otro toque la calla.
-- **Para vos:** lo que te espera en la oficina, de a una tarjeta (deslizar arriba y abajo para pasar). Los botones hacen lo mismo que en los
-  avisos del celular, con **4 segundos para deshacer**. Si la tarjeta se puede contestar, la guía de BOOT dice «Contestar».
-- **Ajustes** (la tuerca de Inicio): brillo y volumen en cinco escalones (al cambiar el volumen suena un pitido), cuándo se apaga la pantalla
-  (30 s, 1 minuto o 5 minutos) y dónde está el botón de hablar. Quedan guardados en el charm.
-- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo, aunque la
-  pantalla esté apagada.
-- **Llamada:** si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay wifi, es de corrido, como por teléfono:
-  contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar el eco del parlante): **BOOT (o tocar la
-  pantalla) la calla** para que hables. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul) y contesta en voz (verde, con la boca
-  moviéndose y el subtítulo); si no decís nada tres veces seguidas, corta sola. El botón rojo o PWR corta.
-- **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo abajo.
+**Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
+raya a la altura del botón; ese costado queda libre de texto. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
+elige de qué lado están y cuál va arriba.
+
+- **Hablarle:** mantené apretado **BOOT**, hablá y soltalo (PWR cancela), desde cualquier pantalla. Pasa en la Charla: abajo «Te escucho»
+  con las barritas rojas; al soltar, lo tuyo aparece arriba en una burbuja, los puntitos mientras piensa y la respuesta **a medida que la
+  escribe** (abajo dice qué está haciendo: «Mirando la agenda»). Lo de antes queda atenuado. Si termina con una pregunta de sí o no, la barra
+  de abajo cambia a **No / Sí**; si trae opciones, van debajo de la respuesta para tocarlas. BOOT mientras piensa la interrumpe y escucha de
+  nuevo.
+- **Charla:** la charla de ahora (las últimas 20 idas y vueltas): lo último arriba, con un poquito de lo anterior. **También se ve lo que
+  seguiste desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. Abajo, **«+»** empieza otra y
+  **el teléfono verde llama**; tocar el título abre las últimas charlas (las de la web también) para seguir una. Tocar una respuesta la dice
+  en voz alta; otro toque la calla.
+- **Hoy:** lo que **te espera** (tocarlo abre su tarjeta: los botones hacen lo mismo que en los avisos del celular, con **4 segundos para
+  deshacer**, y si se puede contestar, BOOT contesta hablando) y la **agenda** del día.
+- **Biblioteca:** los archivos de la oficina (cuando la oficina la tenga; si no, lo dice).
+- **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
+  escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
+  en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
+  oficina), Botones, Modo mesa (prendido o apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
+  un segundo toque para confirmar). Deslizar a la derecha vuelve.
+- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo. Si la
+  pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita): tocarlo lo abre.
+- **Llamada:** desde el teléfono verde de la Charla. Si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay
+  wifi, es de corrido, como por teléfono: contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar
+  el eco del parlante): **BOOT (la mano) la calla** para que hables. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul)
+  y contesta en voz (verde, con la boca moviéndose y el subtítulo); BOOT mientras escucha da por terminado lo que dijiste; si no decís nada
+  tres veces seguidas, corta sola. Abajo dice qué está haciendo. PWR (el teléfono rojo) corta.
+- **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
   conecte. Levantarlo o tocar la pantalla apagada la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
-  en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Ajustes › **Conexión** dice
+  en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. La pantalla **Conexión** dice
   cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir.
-- **PWR corto:** vuelve (cierra lo de encima, va a Inicio o apaga la pantalla). **PWR largo** apaga la placa.
+- **PWR corto:** vuelve (cierra lo de encima, va a Inicio o, en Inicio, apaga la pantalla). **PWR largo** apaga la placa.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
 - Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
   queda vacía, así se ve.
@@ -43,7 +53,8 @@ se elige de qué lado están y cuál va arriba.
 ### Vincularlo
 Se suma **desde el celu, por Bluetooth** (Chrome en Android; el iPhone no deja usar Bluetooth desde una página): en la oficina, Ajustes ›
 Dispositivos › **Sumar charm**. El charm y el celu muestran el mismo número de seis cifras y se acepta en los dos; después se elige el wifi
-y listo. Ya no abre un wifi propio.
+y listo; el charm muestra cada paso (el celu, el wifi, la oficina) y, si algo falla, en cuál. Al terminar te saluda y ofrece un recorrido
+corto: el botón de hablar y los dos gestos (desde arriba, desde abajo). Se puede volver a ver en Más ajustes › Este charm.
 
 ### Sin wifi (en la calle)
 El charm usa el celu para llegar a la oficina cuando no tiene wifi. Dos maneras:
@@ -56,7 +67,7 @@ Por el celu la voz va comprimida: lo que decís, 4 veces menos; la respuesta en 
 voz y llamada por turnos; la llamada en vivo con Gemini necesita wifi.
 
 ### Si dice «Sin conexión»
-Tocá la línea «Sin conexión» en Inicio (o Ajustes › **Conexión**): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
+Tocá «Sin conexión» en Inicio (o la conexión, arriba en los Ajustes): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
 dirección** de la oficina, **cuándo anduvo por última vez** y **por qué no anda**, en palabras. «Probar» vuelve a intentar enseguida.
 
 El charm llega a la oficina por uno de dos caminos:
@@ -99,7 +110,7 @@ sin borrar lo que ya tenía.
 
 ### Actualizarlo por wifi
 Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos › **Firmware › Subir…** se sube el `charm.bin` y el charm ofrece
-«Hay una versión nueva» en Para vos.
+«Hay una versión nueva» en Hoy y en Más ajustes › Este charm.
 
 ## Cómo está armado
 | Archivo | Qué tiene |
@@ -132,7 +143,17 @@ Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la e
 Con el Arduino IDE 2: paquete **esp32 de Espressif 3.3.0**, placa «ESP32S3 Dev Module», *Flash Size* 16 MB, *PSRAM* «OPI PSRAM», *USB CDC On
 Boot* «Enabled», *Partition Scheme* «16M Flash (3MB APP/9.9MB FATFS)».
 
-## Qué mirar al probar la 2.x
+## Qué mirar al probar la 3.0
+Las pantallas nuevas (comparalas con el lienzo «Charm: pantallas elegidas»):
+- **Las guías:** que el ícono y su raya queden a la altura de cada botón. Si no, Más ajustes › Botones; si la altura no coincide, las
+  bandas están en `pantallas.h` (`BANDA_ARRIBA`, `BANDA_ABAJO`).
+- **Las letras:** salen de los bocetos a la mitad; si algo se lee chico en la placa, los tamaños están en `herramientas/letras.py` (`LETRAS`).
+- **Los gestos:** deslizar abajo/arriba en Inicio (Ajustes/Hoy) y de costado (Charla/Biblioteca); en la Charla y la Biblioteca, los Ajustes
+  bajan tirando desde el borde de arriba (`BORDE_ARRIBA` en `charm.ino`). En Hoy, deslizar hacia abajo estando arriba de todo vuelve a Inicio.
+- **Hablar en la charla:** que «Te escucho» muestre las barritas, que la burbuja aparezca al entender y que la respuesta se vaya escribiendo.
+- **El aviso con la pantalla apagada:** que se vea en negro y bajito, y que tocarlo lo abra.
+
+Lo de la 2.x sigue igual:
 Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nuevo:
 - **Bluetooth:** que aparezca como «Charm-XXXX» en «Sumar charm» y que el número salga en las dos pantallas. Si el celu no pide el número y
   falla, mirá el monitor serie.

@@ -1,8 +1,10 @@
 # El charm
 
 Un dispositivo de bolsillo para hablarle a la secretaría de la oficina y ver lo que te espera: mantenés apretado el botón del costado, hablás,
-y aparece lo que entendió y después la respuesta (en texto, o en voz si la tocás). Tiene tres pantallas: **Charla · Inicio · Para vos**, avisos,
-llamada, modo mesa y ajustes; al lado de cada botón la pantalla dice qué hace. La charla es la misma que en la web: se sigue de un lado o del otro. Cómo se usa: `firmware/charm/README.md`.
+y en la charla aparece lo tuyo y la respuesta a medida que la escribe (en texto, o en voz si la tocás). **Inicio** en el medio (la hora y lo
+próximo); desde arriba los **Ajustes**, desde abajo **Hoy** (lo que te espera y la agenda), a la izquierda la **Charla** y a la derecha la
+**Biblioteca**; los avisos y la llamada aparecen encima. Al lado de cada botón del costado va un ícono que dice qué hace. La charla es la misma
+que en la web: se sigue de un lado o del otro. Cómo se usa: `firmware/charm/README.md`.
 Hardware: **Waveshare ESP32-S3-Touch-LCD-1.83**: ESP32-S3 con 16 MB de flash y 8 MB de PSRAM, pantalla IPS táctil de 1,83" a color
 (240 × 284, ST7789P, táctil CST816), dos micrófonos (ES7210, que también sirve para cancelar el eco) y parlante (ES8311), chip de batería
 AXP2101 (carga, porcentaje y el botón PWR), acelerómetro QMI8658, reloj PCF85063, microSD, wifi 2,4 GHz y Bluetooth LE.
@@ -14,8 +16,9 @@ para esa placa.
 
 ## Estado
 - **Servidor: hecho** (`backend/src/charm.ts`, `push.ts`, `voz-remota.ts`). Probado con tests y con `tools/charm/simulador.mjs`, sin hardware.
-- **Firmware:** la versión 1 **anda en la placa**. La **2.0** (la experiencia nueva, el Bluetooth y el puente) está escrita y compila con el
-  paquete real de la placa, la lógica y las pantallas se prueban en la compu, pero **falta probarla en la placa** (el README dice qué mirar).
+- **Firmware:** la versión 1 **anda en la placa**. La 2.x (el Bluetooth, el puente, la llamada en vivo) y la **3.0** (las pantallas nuevas,
+  según el lienzo «Charm: pantallas elegidas») están escritas y compilan con el paquete real de la placa, la lógica y las pantallas se prueban
+  en la compu, pero **falta probarlas en la placa** (el README dice qué mirar).
   Trae todo lo que necesita (`NOTICE.md`): `bash firmware/charm/compilar.sh`.
 
 ## Cómo se vincula

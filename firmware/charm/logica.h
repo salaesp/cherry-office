@@ -587,7 +587,7 @@ inline uint16_t mezclar565(uint16_t a, uint16_t b, int t) {
    · DESLIZ: se movió de costado más de DESLIZ_PX y soltó (cambia de pantalla); `dx` dice para qué lado (negativo: a la izquierda).
    Mientras el dedo se mueve de costado, desliz() dice cuánto (para que la pantalla lo siga). */
 enum TipoGesto { G_NADA, G_TOQUE, G_MANTENER, G_SOLTAR_MANTENIDO, G_MANTENIDO_CANCELADO, G_ARRASTRE, G_SOLTAR_ARRASTRE, G_DESLIZ };
-struct Gesto { TipoGesto tipo = G_NADA; int x = 0, y = 0, dx = 0, dy = 0; float vel = 0; };
+struct Gesto { TipoGesto tipo = G_NADA; int x = 0, y = 0, dx = 0, dy = 0; float vel = 0; int x0 = 0, y0 = 0; };   // x0, y0: dónde se apoyó (al soltar)
 
 class Tactil {
  public:
@@ -601,7 +601,7 @@ class Tactil {
     if (!tocando && !abajo_) return g;
     if (!tocando) {                                               // soltó: el gesto termina con lo último que se vio
       abajo_ = false;
-      g.x = px_; g.y = py_;
+      g.x = px_; g.y = py_; g.x0 = x0_; g.y0 = y0_;
       int dx = px_ - x0_, dy = py_ - y0_;
       if (modo_ == M_MANTENIDO) g.tipo = abs_(dx) > DESLIZ_PX ? G_MANTENIDO_CANCELADO : G_SOLTAR_MANTENIDO;
       else if (modo_ == M_ARRASTRE) { g.tipo = G_SOLTAR_ARRASTRE; g.vel = ms - tp_ > 80 ? 0 : vel_; g.dy = dy; }   // dy: todo el recorrido
@@ -667,7 +667,7 @@ enum Freno { FRENO_NADA, FRENO_SIN_BATERIA, FRENO_ENCHUFADO, FRENO_SIN_VINCULAR,
 struct EstadoDormir {
   bool bateria = true, enchufado = false, configurado = true;
   bool pregunta = false;             // una pregunta en camino (espera la respuesta: como mucho ~3 minutos)
-  bool pendiente = false;            // un botón de «Para vos» con los 4 segundos para deshacer
+  bool pendiente = false;            // un botón de una tarjeta con los 4 segundos para deshacer
   bool celuConectado = false, celuPuente = false; uint32_t celuConectadoMs = 0;   // hace cuánto está conectado
 };
 static const uint32_t CONFIGURANDO_MAX_MS = 5UL * 60 * 1000;   // un celu conectado sin ser el puente frena el dormir como mucho esto

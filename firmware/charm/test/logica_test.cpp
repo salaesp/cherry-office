@@ -160,7 +160,7 @@ int main() {
     Gesto a = t.muestra(true, 100, 180, 3050); CHECK(a.tipo == G_ARRASTRE && a.dy == -20);
     a = t.muestra(true, 100, 150, 3600); CHECK(a.tipo == G_ARRASTRE && a.dy == -30);
     a = t.muestra(true, 100, 140, 3620); CHECK(a.tipo == G_ARRASTRE);
-    Gesto f = t.muestra(false, 0, 0, 3640); CHECK(f.tipo == G_SOLTAR_ARRASTRE && f.vel < 0 && f.dy == -60);
+    Gesto f = t.muestra(false, 0, 0, 3640); CHECK(f.tipo == G_SOLTAR_ARRASTRE && f.vel < 0 && f.dy == -60 && f.y0 == 200 && f.x0 == 100);   // y dónde empezó (tirar desde el borde)
     // desliz de costado (rápido, sin mantener)
     t.muestra(true, 200, 100, 4000); t.muestra(true, 150, 102, 4050); t.muestra(true, 90, 104, 4100);
     CHECK(t.desliz() == -110);
@@ -248,19 +248,51 @@ int main() {
   {
     static uint16_t fb[ANCHO * ALTO]; Lienzo l(fb, ANCHO, ALTO);
     std::string largo; for (int i = 0; i < 200; i++) largo += "palabra ";
-    Tarjeta t; pantallaTarjeta(l, t); t.titulo = largo; t.detalle = largo; t.rotulo = largo; t.botones = {{largo}, {largo, true}}; pantallaTarjeta(l, t);
-    Inicio i; pantallaInicio(l, i); i.linea = largo; i.hora = "88:88"; pantallaInicio(l, i);
-    Charla c; armarCharla(c, {}); pantallaCharla(l, c);
-    std::vector<Intercambio> muchos(30, Intercambio{largo, largo}); armarCharla(c, muchos); c.desplazado = 1 << 20; pantallaCharla(l, c);
-    CHECK(itemEn(c, -50) < 0);
-    Llamada ll; ll.subtitulo = largo; pantallaLlamada(l, ll);
-    Mesa m; m.proximoTexto = largo; pantallaMesa(l, m);
-    Vincular v; for (int p = V_HOLA; p <= V_ERROR; p++) { v.paso = (PasoVincular)p; v.error = largo; v.red = largo; pantallaVincular(l, v); }
-    Mensaje ms; ms.cuerpo = largo; ms.progreso = 150; pantallaMensaje(l, ms);
-    Escuchando e; pantallaEscuchando(l, e); Pensando pe; pe.entendido = largo; pantallaPensando(l, pe);
-    cartel(l, largo, "Deshacer");
-    Conexion cx; pantallaConexion(l, cx); cx.camino = cx.oficina = cx.anduvo = cx.durmio = cx.mensaje = largo; pantallaConexion(l, cx);
-    CHECK(true);
+    for (int lado = 0; lado < 4; lado++) {           // con los botones de los cuatro lugares
+      botonera().izquierda = lado >= 2; botonera().bootAbajo = lado & 1;
+      Tarjeta t; pantallaTarjeta(l, t); t.titulo = largo; t.detalle = largo; t.rotulo = largo; t.indice = largo; t.icono = I_CAMPANA;
+      t.botones = {{largo}, {largo, true}}; pantallaTarjeta(l, t);
+      Inicio i; pantallaInicio(l, i); i.hora = "88:88"; i.vacio = largo; pantallaInicio(l, i);
+      i.filas = {{largo, largo}, {largo, largo, tema::AVISO, I_TEMPORIZ}, {"x", "y"}}; i.mas = 99; i.nombre = largo; i.hora.clear(); pantallaInicio(l, i);
+      Hoy h; pantallaHoy(l, h); h.teEspera.assign(20, largo); h.recordar = 3; h.agenda.assign(20, FilaAgenda{largo, largo}); h.desplazado = 1 << 20; pantallaHoy(l, h);
+      std::vector<ItemHoy> its; int alto = armarHoy(h, its); CHECK(alto > HOY_VENTANA && itemHoyEn(its, 0, 10) < 0);
+      const int k = itemHoyEn(its, 0, HOY_ARRIBA + its[1].y + 2); CHECK(k == 1 && its[k].tipo == IH_ESPERA);
+      Charla c; armarCharla(c, {}); pantallaCharla(l, c); CHECK(desplazamientoAlUltimo(c) == 0);
+      std::vector<Intercambio> muchos(30, Intercambio{largo, largo}); armarCharla(c, muchos); c.desplazado = 1 << 20; pantallaCharla(l, c);
+      CHECK(itemEn(c, -50) < 0 && desplazamientoAlUltimo(c) == c.alto - charlaVentana(c) && maxDesplazamiento(c) >= desplazamientoAlUltimo(c));
+      for (int m = MC_NORMAL; m <= MC_ESCRIBE; m++) { c.modo = (ModoCharla)m; c.haciendo = largo; c.arriba = largo; c.sino = true; pantallaCharla(l, c); }
+      Charla o; o.opciones.assign(9, largo); o.sobre = largo; armarCharla(o, {{largo, ""}}); pantallaCharla(l, o);
+      CHECK(o.yPuntos >= 0 && rectOpcion(o, 0).w > 0);
+      // la última pregunta, corta: queda arriba (con un poquito de la anterior) aunque sobre lugar abajo
+      Charla u; armarCharla(u, {{"a", "b"}, {"c", "d"}}); CHECK(desplazamientoAlUltimo(u) == u.yItem[1] - 26 && maxDesplazamiento(u) >= u.yItem[1] - 26);
+      Charlas cs; pantallaCharlas(l, cs); cs.items.assign(9, ItemCharla{largo, largo, true}); pantallaCharlas(l, cs);
+      Llamada ll; ll.subtitulo = largo; pantallaLlamada(l, ll); ll.estado = L_HABLA; ll.hechos = {{largo}}; ll.haciendo = largo; pantallaLlamada(l, ll);
+      CHECK(rectDeshacerLlamada(ll).h == 64);
+      ll.hechos.back().deshecho = true; pantallaLlamada(l, ll); CHECK(rectDeshacerLlamada(ll).w == 0);
+      Ajustes a; pantallaAjustes(l, a); a.conexion = largo; a.noMolestar = true; a.noMolestarHasta = largo; a.bateria = 100; a.cargando = true; pantallaAjustes(l, a);
+      CHECK(escalonEn(AJ_BRILLO, 0) == 1 && escalonEn(AJ_BRILLO, 239) == 5);
+      MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);
+      Estado e; e.oficina.assign(9, FilaEstado{I_COMPU, largo, largo}); e.charm = {0, largo, largo}; e.version = largo; pantallaEstado(l, e);
+      pantallaBotones(l, lado);
+      EsteCharm ec; ec.nombre = largo; ec.nueva = largo; ec.confirmar = true; pantallaEsteCharm(l, ec);
+      Mesa m; m.filas.assign(9, FilaAgenda{largo, largo}); m.hora = "88:88"; m.fecha = largo; m.bateria = 5; pantallaMesa(l, m);
+      AvisoApagado ap; ap.quien = largo; pantallaAvisoApagado(l, ap);
+      Vincular v; for (int p = V_HOLA; p <= V_ERROR; p++) { v.paso = (PasoVincular)p; v.error = largo; v.red = largo; v.nombre = largo; v.etapa = 1; pantallaVincular(l, v); }
+      pantallaRecorrido(l, 0); pantallaRecorrido(l, 1);
+      Biblioteca b; pantallaBiblioteca(l, b); b.items.assign(20, ItemArchivo{largo, largo, largo}); b.desplazado = 1 << 20; pantallaBiblioteca(l, b);
+      Archivo ar; ar.titulo = ar.resumen = ar.tipo = largo; ar.datos.assign(9, DatoArchivo{largo, largo}); pantallaArchivo(l, ar);
+      Mensaje ms; ms.cuerpo = largo; ms.progreso = 150; pantallaMensaje(l, ms);
+      cartel(l, largo, "Deshacer");
+      Conexion cx; pantallaConexion(l, cx); cx.camino = cx.oficina = cx.anduvo = cx.durmio = cx.mensaje = largo; pantallaConexion(l, cx);
+      guias(l, {I_MIC, I_COLGAR, tema::PELIGRO, tema::PELIGRO}); guias(l, {});
+    }
+    botonera() = Botonera();
+    // el texto va entre izq() y der(): del lado de los botones queda lugar para las guías
+    CHECK(izq() == MARGEN && der() == ANCHO - GUIA_LUGAR);
+    botonera().izquierda = true; CHECK(izq() == GUIA_LUGAR && der() == ANCHO - MARGEN); botonera() = Botonera();
+    // los íconos: los que dibujan las pantallas están todos
+    for (char32_t ic : {I_MIC, I_APAGAR, I_VOLVER, I_CRUZ, I_MANO, I_COLGAR, I_TELEFONO, I_MAS, I_CAMPANA, I_FLECHA, I_FLECHA_IZQ, I_TILDE})
+      CHECK(glifoDe(ICONOS, ic)->cp == ic && anchoIcono(ic) > 0);
   }
 
   // dormir: qué lo frena
