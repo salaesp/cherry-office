@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.11"
+#define VERSION_CHARM "3.0.12"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -1857,6 +1857,41 @@ static void despertarCallado() {
   arrancoApagado = true;
 }
 
+/* Al prenderlo: la oficina en pixel va prendiendo las ventanas mientras arranca (el wifi o el celu, la oficina) y, cuando la oficina
+   contesta, «Listo» y a Inicio. No demora nada: el wifi y el primer pedido ya están andando en sus tareas; si la oficina no contesta
+   en ARRANQUE_MAX_MS, sigue igual. Tocar la pantalla o un botón la saltea (BOOT sigue apretado: en loop empieza a escuchar). */
+static void animarArranque() {
+  if (!lienzo) return;
+  const uint32_t t0 = millis();
+  PasoArranque paso = PA_PRENDIENDO;
+  LucesArranque luces;
+  PantallaArranque p; p.sinWifi = cfg.ssid.empty(); p.version = VERSION_CHARM;
+  uint32_t listoDesde = 0;
+  bool dibujado = false;
+  for (;;) {
+    const uint32_t ms = millis() - t0;
+    if (ms >= ARRANQUE_MAX_MS) { Serial.println("[arranque] la oficina no contestó a tiempo: sigo sin esperarla"); break; }
+    bool oficina = !configurado();                  // sin vincular no hay oficina que esperar: se llena y va a Vincular
+    if (!oficina) { xSemaphoreTake(mutex, portMAX_DELAY); oficina = hayNuevo && nuevo.status == 200; xSemaphoreGive(mutex); }
+    const PasoArranque antes = paso;
+    paso = pasoArranque(paso, ms, hayWifi() || porPuente(), oficina);
+    const bool otra = luces.muestra(paso, ms);
+    if (otra || paso != antes || !dibujado) {
+      p.luces = luces.luces; p.paso = paso;
+      pantallaArranque(*lienzo, p); placa_mostrar(); dibujado = true;
+    }
+    if (paso == PA_LISTO && luces.llenas()) {
+      if (!listoDesde) listoDesde = millis();
+      else if (millis() - listoDesde >= ARRANQUE_LISTO_MS) break;
+    }
+    int x, y;
+    if (((hay & PLACA_OK_TACTIL) && placa_tactil(&x, &y)) || placa_boot_abajo()) { tragar = !placa_boot_abajo(); break; }
+    // PWR corto la saltea; en el primer segundo no, que puede ser el mismo apretón que la prendió (se descarta)
+    if ((hay & PLACA_OK_BATERIA) && placa_pwr_corto() && ms > 1000) break;
+    delay(15);
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.printf("charm %s\n", MARCA_VERSION);
@@ -1926,6 +1961,7 @@ void setup() {
   else vista = VI_INICIO;
   if (arrancoApagado) { luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
+  if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
   ultimaUi = millis();
   redibujar = true;
 }

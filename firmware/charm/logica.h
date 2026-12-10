@@ -748,4 +748,38 @@ inline std::string cuentaAtras(uint32_t s) {
 /* Del porcentaje a las rayitas del ícono (0 a 4). */
 inline int rayasBateria(int pct) { return pct < 0 ? 0 : pct >= 88 ? 4 : pct >= 63 ? 3 : pct >= 38 ? 2 : pct >= 13 ? 1 : 0; }
 
+/* ---------- el arranque ---------- */
+/* Al prenderlo, la oficina en pixel va prendiendo sus ventanas a medida que arranca: prendiendo, el wifi (o el celu), la oficina y
+   listo. Cada paso deja prender hasta cierta ventana; las ventanas se prenden de a una, así la barra avanza parejo aunque un paso
+   tarde, y cuando la oficina contesta se completan rápido. */
+enum PasoArranque { PA_PRENDIENDO, PA_CAMINO, PA_OFICINA, PA_LISTO };
+static const int ARRANQUE_VENTANAS = 12;
+static const uint32_t ARRANQUE_MIN_PRENDIENDO_MS = 500;   // «Prendiendo…» se llega a leer aunque el wifi conecte enseguida
+static const uint32_t ARRANQUE_VENTANA_MS = 110;          // una ventana nueva cada tanto…
+static const uint32_t ARRANQUE_VENTANA_LISTO_MS = 45;     // …y más rápido cuando ya llegó a la oficina
+static const uint32_t ARRANQUE_LISTO_MS = 600;            // cuánto queda «Listo» con todo prendido
+static const uint32_t ARRANQUE_MAX_MS = 6000;             // si la oficina no contesta, no espera más: sigue a Inicio
+inline int topeArranque(PasoArranque p) { return p == PA_PRENDIENDO ? 3 : p == PA_CAMINO ? 7 : p == PA_OFICINA ? 11 : ARRANQUE_VENTANAS; }
+
+/* El paso en que va (nunca vuelve atrás). `ms`: desde que arrancó; `camino`: hay wifi o el puente del celu; `oficina`: ya contestó. */
+inline PasoArranque pasoArranque(PasoArranque antes, uint32_t ms, bool camino, bool oficina) {
+  PasoArranque p = antes;
+  if (p == PA_PRENDIENDO && ms >= ARRANQUE_MIN_PRENDIENDO_MS) p = PA_CAMINO;
+  if (p == PA_CAMINO && (camino || oficina)) p = PA_OFICINA;
+  if (p == PA_OFICINA && oficina) p = PA_LISTO;
+  return p;
+}
+
+/* Cuántas ventanas van prendidas. muestra() devuelve true si se prendió otra (hay que redibujar). */
+struct LucesArranque {
+  int luces = 0; uint32_t ultima = 0;
+  bool muestra(PasoArranque p, uint32_t ms) {
+    const uint32_t cada = p == PA_LISTO ? ARRANQUE_VENTANA_LISTO_MS : ARRANQUE_VENTANA_MS;
+    if (luces >= topeArranque(p) || ms - ultima < cada) return false;
+    luces++; ultima = ms;
+    return true;
+  }
+  bool llenas() const { return luces >= ARRANQUE_VENTANAS; }
+};
+
 }  // namespace charm
