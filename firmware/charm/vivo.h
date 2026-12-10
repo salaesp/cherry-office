@@ -1,0 +1,28 @@
+// La llamada en vivo con Gemini: un WebSocket con la oficina (/api/charm/vivo, backend/src/voz-gemini-puente.ts) que lleva la voz
+// de ida y vuelta, PCM de 16 bits a 16 kHz. Solo por wifi (por el celu no entra). Lo maneja una tarea propia, que es la única que
+// toca el micrófono, el parlante y la conexión mientras dura.
+//
+// Es medio dúplex: mientras ella habla no se escucha (sin cancelar el eco, el micrófono la oiría a ella). Para interrumpirla se toca la
+// pantalla (vivoCallar): deja de sonar lo que falta y vuelve a escuchar.
+#pragma once
+#include <string>
+
+enum EstadoVivo { VV_CONECTANDO, VV_ESCUCHA, VV_PIENSA, VV_HABLA, VV_TERMINADA };
+
+struct InfoVivo {
+  EstadoVivo estado = VV_CONECTANDO;
+  std::string subtitulo;   // lo último que dijo ella, o lo que entendió de vos
+  std::string error;       // si terminó por un error
+  int nivel = 0;           // el nivel de lo que suena ahora (para la boca)
+  int version = 0;         // sube con cada cambio
+};
+
+/* Empieza la llamada en su tarea (vuelve enseguida). `sesion`: la charla del charm. */
+bool vivoEmpezar(const std::string& sesion);
+/* Cuelga (manda «colgar», cierra y espera a que termine la tarea). */
+void vivoColgar();
+/* Corta lo que está diciendo y vuelve a escuchar. */
+void vivoCallar();
+/* Cómo va (copia). */
+InfoVivo vivoInfo();
+bool vivoCorriendo();

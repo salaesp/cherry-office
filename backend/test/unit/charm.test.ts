@@ -94,7 +94,7 @@ describe('charm', () => {
 })
 
 // ---------------- la experiencia nueva: inicio, tarjetas, preguntar en dos pasos, voz y firmware ----------------
-import { adpcmAWav, aTarjeta, aWav16k, esPreguntaSiNo, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavMono } from '../../src/charm.js'
+import { adpcmAWav, aTarjeta, aWav16k, esPreguntaSiNo, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavAAdpcm8, wavMono } from '../../src/charm.js'
 import { basesCharm } from '../../src/servidor-dev.js'
 import type { Mensaje } from '../../src/push.js'
 
@@ -198,6 +198,59 @@ describe('charm: hablarle en dos pasos', () => {
     expect(pedidos).toEqual(['Hola. uno. dos'])
     const sinVoz = await armar().llamar('POST', '/api/charm/hablar', { texto: 'hola' })
     expect(sinVoz!.status).toBe(503)
+  })
+})
+
+describe('charm: la respuesta en vivo y la voz por el celu', () => {
+  test('preguntar con vivo: devuelve un id enseguida, muestra lo que va escribiendo y después el final (una sola vez)', async () => {
+    let terminar: (v: { status: number; json: Buffer }) => void = () => {}
+    const pasos: Record<string, unknown>[] = []
+    const vistas: string[] = []
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
+      chat: () => new Promise((r) => { terminar = r }),
+      enVivo: async (a, s) => { vistas.push(a + ' ' + s); return pasos } })
+    const pedir = async (m: string, p: string, q: Record<string, string> = {}, b?: object) => { const r = await charm.handle(m, p, q, b ? cuerpo(b) : undefined); return { status: r!.status, j: JSON.parse(r!.json.toString()) } }
+    const { j } = await pedir('POST', '/api/charm/preguntar', {}, { texto: 'qué tengo hoy', sesion: SESION.toUpperCase(), vivo: true })
+    expect(j).toEqual({ id: '1' })
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: '' })
+    pasos.push({ t: 'texto', c: 'Dale, **me fijo**.' }, { t: 'herramienta', nombre: 'Bash', objetivo: 'Mirando la agenda' })
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: 'Dale, me fijo.', haciendo: 'Mirando la agenda' })
+    pasos.push({ t: 'texto', c: 'Tenés la reunión.' })
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: 'Dale, me fijo.\n\nTenés la reunión.' })
+    expect(vistas[0]).toBe('ana ' + SESION)
+    terminar({ status: 200, json: Buffer.from(JSON.stringify({ reply: '¿La paso a las 16?' })) })
+    await new Promise((r) => setTimeout(r, 0))
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ listo: true, reply: '¿La paso a las 16?', sino: true })
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).status).toBe(404)
+  })
+
+  test('preguntar con vivo: si la secretaría falla, el final trae el error', async () => {
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }),
+      chat: async () => ({ status: 409, json: Buffer.from(JSON.stringify({ error: 'Ya está respondiendo.' })) }) })
+    await charm.handle('POST', '/api/charm/preguntar', {}, cuerpo({ texto: 'hola', sesion: SESION, vivo: true }))
+    await new Promise((r) => setTimeout(r, 0))
+    const r = await charm.handle('GET', '/api/charm/respuesta', { id: '1' })
+    expect(JSON.parse(r!.json.toString())).toEqual({ listo: true, error: 'Ya está respondiendo.', status: 409 })
+  })
+
+  test('inicio dice si está la llamada en vivo', async () => {
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }), vivo: () => true })
+    expect(JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString()).vivo).toBe(true)
+  })
+
+  test('hablar con ?formato=adpcm8: la voz a 8 kHz en ADPCM, que el charm vuelve a 16 kHz y suena parecida', async () => {
+    const seno = Int16Array.from({ length: 16000 }, (_, i) => Math.round(Math.sin((2 * Math.PI * 300 * i) / 16000) * 8000))
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }),
+      hablar: async () => wavMono(seno, 16000) })
+    const r = await charm.handle('POST', '/api/charm/hablar', { formato: 'adpcm8' }, cuerpo({ texto: 'hola' }))
+    expect(r!.tipo).toBe('application/octet-stream')
+    expect(r!.json.length).toBe(4000)                                   // 8000 muestras de 4 bits
+    expect(wavAAdpcm8(wavMono(seno, 16000))).toEqual(r!.json)
+    // de vuelta (adpcmAWav decodifica de corrido): a 8 kHz, cada muestra cerca de la del medio par original
+    const vuelta = leerWav(adpcmAWav(r!.json)).muestras
+    let error = 0
+    for (let i = 200; i < 8000; i++) error += Math.abs(vuelta[i]! - (seno[2 * i]! + seno[2 * i + 1]!) / 2)
+    expect(error / 7800).toBeLessThan(400)
   })
 })
 

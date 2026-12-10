@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         if (i?.action == LLAMAR) { startActivity(Intent(this, LlamadaActivity::class.java)); finish(); return }
         Secretaria.actualizar(this)
         AvisosNativos.asegurar(this)
+        PuenteCharm.asegurar(this)
         abrir(
             when (i?.action) {
                 ABRIR -> i.getStringExtra(RUTA)?.takeIf { it.startsWith("#/") } ?: "#/bandeja/hoy"

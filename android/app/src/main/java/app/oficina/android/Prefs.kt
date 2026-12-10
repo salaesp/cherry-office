@@ -64,6 +64,14 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("avisos_epoca", "") ?: ""
         set(v) = sp.edit().putString("avisos_epoca", v).apply()
 
+    /** el puente del charm está prendido (PuenteCharm corre) y la dirección Bluetooth del charm que usa */
+    var puenteActivo: Boolean
+        get() = sp.getBoolean("puente_activo", false)
+        set(v) = sp.edit().putBoolean("puente_activo", v).apply()
+    var puenteDireccion: String?
+        get() = sp.getString("puente_direccion", null)
+        set(v) = sp.edit().putString("puente_direccion", v).apply()
+
     private val archivoBusto get() = File(ctx.filesDir, "busto.png")
 
     fun guardarBusto(b: Bitmap) {

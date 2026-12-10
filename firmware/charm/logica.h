@@ -336,7 +336,7 @@ class Adpcm {
     return (uint8_t)nib;
   }
 };
-/* Lo inverso (para probar el codificador en la compu). */
+/* Lo inverso: el ADPCM de corrido → muestras (`bytes * 2`). */
 inline void decodificarAdpcm(const uint8_t* in, size_t bytes, int16_t* out) {
   int pred = 0, idx = 0;
   for (size_t i = 0; i < bytes * 2; i++) {
@@ -348,6 +348,17 @@ inline void decodificarAdpcm(const uint8_t* in, size_t bytes, int16_t* out) {
     pred = pred > 32767 ? 32767 : pred < -32768 ? -32768 : pred;
     idx += Adpcm::ajuste(nib); idx = idx < 0 ? 0 : idx > 88 ? 88 : idx;
     out[i] = (int16_t)pred;
+  }
+}
+
+/* La voz que llega por el celu: ADPCM de 8 kHz → 16 kHz (`bytes * 4` muestras en `out`), intercalando el promedio entre dos. */
+inline void adpcm8A16k(const uint8_t* in, size_t bytes, int16_t* out) {
+  const size_t n = bytes * 2;
+  int16_t* medio = out + n * 2 - n;                     // decodifica en la mitad de arriba y abre hacia abajo (sin otro buffer)
+  decodificarAdpcm(in, bytes, medio);
+  for (size_t i = 0; i < n; i++) {
+    int16_t a = medio[i], b = i + 1 < n ? medio[i + 1] : a;
+    out[2 * i] = a; out[2 * i + 1] = (int16_t)(((int)a + b) / 2);
   }
 }
 

@@ -126,6 +126,7 @@ App.Dispositivos = (function () {
     }
 
     function dibujar() {
+      var enAppAndroid = /^android-app:\/\/app\.oficina\.android/.test(document.referrer || '');
       App.vaciar(cont);
       var vincular = A.lista(null, [
         App.fila({ marca: 'telefono', titulo: 'Vincular el celular', sub: 'Con el QR de la app de Android', principal: A.boton('Mostrar QR', function () { pedir('celular'); }, true) }),
@@ -137,7 +138,10 @@ App.Dispositivos = (function () {
       var charm = A.lista('Charm', [
         App.fila({ marca: 'chispa', titulo: 'Sumar charm', sub: 'Por Bluetooth, desde el celu',
           principal: A.boton('Sumar', function () { App.CharmBle.sumar(hj, cargar); }) }),
-        App.fila({ marca: 'telefono', titulo: 'Puente', sub: 'Para usarlo sin wifi, con el celu',
+        // en la app de Android el puente es nativo (android/…/PuenteCharm.kt): anda aunque la app esté cerrada
+        enAppAndroid ? App.fila({ marca: 'telefono', titulo: 'Puente', sub: 'Para usarlo sin wifi: el celu lo conecta siempre, con la app cerrada',
+          principal: A.boton('Prender', function () { location.href = 'intent://puente#Intent;scheme=oficina-android;package=app.oficina.android;end'; }) })
+          : App.fila({ marca: 'telefono', titulo: 'Puente', sub: 'Para usarlo sin wifi, con el celu',
           principal: A.boton('Abrir', function () { App.CharmBle.abrirPuente(hj); }) }),
         firmware ? App.fila({ marca: 'enchufe', titulo: 'Firmware', sub: fw, principal: A.boton('Subir…', function () { App.CharmBle.subirFirmware(cargar); }) }) : null].filter(Boolean),
         App.CharmBle.disponible() ? null : 'Este navegador no tiene Bluetooth: sumalo desde Chrome en un celular Android.');

@@ -24,6 +24,7 @@ struct Pedido {
   bool sinToken = false;
   bool soloWifi = false;        // lo grande (la voz, el firmware) no va por el puente
   bool soloPuente = false;
+  size_t maxResp = 65536;       // por el celu: lo más que puede traer la respuesta (la voz trae más)
 };
 
 void oficinaIniciar();                         // arranca el wifi (con la configuración que haya)
@@ -32,7 +33,7 @@ bool hayWifi();
 bool porPuente();                              // ¿el próximo pedido iría por el celu? (sin wifi y con el celu escuchando)
 bool hayCamino();                              // wifi o puente
 
-/* Un pedido con la respuesta entera en memoria (hasta 64 KB). */
+/* Un pedido con la respuesta entera en memoria (hasta 64 KB, o `maxResp` por el celu). */
 Resp pedir(const Pedido& p);
 /* Un pedido por wifi cuya respuesta va llegando de a pedazos a `recibir(datos, n, total)` (total: -1 si no se sabe). Si recibir
    devuelve false, se corta. */

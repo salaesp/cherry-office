@@ -91,7 +91,7 @@ static Resp porCelu(const Pedido& p) {
   if (p.tipo) cab += std::string(",\"t\":\"") + charm::escaparJson(p.tipo) + "\"";
   if (!p.sinToken && !token.empty()) cab += ",\"a\":\"Bearer " + charm::escaparJson(token) + "\"";
   cab += "}\n";
-  const size_t n = cab.size() + p.n, max = 65536 + 256;
+  const size_t n = cab.size() + p.n, max = p.maxResp + 256;
   uint8_t* sale = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
   uint8_t* entra = (uint8_t*)heap_caps_malloc(max, MALLOC_CAP_SPIRAM);
   if (!sale || !entra) { free(sale); free(entra); r.error = "sin memoria"; return r; }

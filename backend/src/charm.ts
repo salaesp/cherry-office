@@ -8,8 +8,12 @@
 //                                     → {reply, sino?, hecho?}: el segundo paso. Sin `tarjeta`, el texto va a la secretaría en la
 //                                       charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no
 //                                       (el charm ofrece los dos botones). Con `tarjeta`, el texto es la respuesta a esa tarjeta
+//                                     Con `vivo: true` no espera: → {id}, y la respuesta se sigue con /api/charm/respuesta
+//   GET  /api/charm/respuesta?id=<id> → {texto, haciendo?} mientras escribe (lo que lleva escrito y qué está haciendo) y, al
+//                                       terminar, {listo: true, reply, sino?} o {listo: true, error, status}
 //   POST /api/charm/tarjeta {id, accion, texto?} → {ok}: un botón de una tarjeta (lo mismo que los botones de los avisos del celular)
-//   POST /api/charm/hablar {texto}    → audio/wav (16 kHz mono): la respuesta en voz, con la voz de Ajustes › Voz
+//   POST /api/charm/hablar {texto}    → audio/wav (16 kHz mono): la respuesta en voz, con la voz de Ajustes › Voz. Con
+//                                       ?formato=adpcm8: IMA ADPCM de 8 kHz (8 veces menos: lo que entra por el Bluetooth del celu)
 //   GET  /api/charm/firmware          → el programa nuevo del charm (application/octet-stream), si se subió uno
 //   GET  /api/charm/cara?color=1      → {ancho, alto, rgba, boca?}: la cara de la secretaría a color (20 × 20, 4 bytes por punto: rojo,
 //                                       verde, azul y opacidad 0 o 255, por filas, en hexadecimal) y dónde va la boca cuando habla.
@@ -28,7 +32,7 @@ import type { AvisosPush, Mensaje } from './push.js'
 import { atrapar, no404, no405, type Query, type RespuestaAPI, type Router, type SubRouter } from './router.js'
 import { registrarModulo } from './servicios.js'
 import { uuidValido } from './validar.js'
-import { eleccionHabla } from './voz.js'
+import { eleccionHabla, eleccionVivo } from './voz.js'
 import { hablarRemoto } from './voz-remota.js'
 
 /** El audio viaja en base64 en el JSON: 60 s de WAV 16 kHz mono son ~2 MB (~2,6 MB en base64). */
@@ -65,16 +69,26 @@ export type DepsCharm = {
   agenda?: () => Promise<Obj | undefined>
   /** El firmware que se subió para los charms. */
   firmware?: { leer(): { version: string; datos: Buffer } | undefined; guardar(datos: Buffer): { version: string } }
+  /** Lo que la secretaría lleva escrito en la charla `sesion` mientras contesta (GET /api/chat/vivo): sus pasos. */
+  enVivo?: (agente: string, sesion: string) => Promise<Obj[] | undefined>
+  /** ¿Está lista la llamada en vivo con Gemini (Ajustes › Voz)? El charm la usa en vez de la llamada por turnos. */
+  vivo?: () => boolean
   /** Ahora, en milisegundos (para probar). */
   ahora?: () => number
   /** La diferencia con UTC de la compu de la oficina, en minutos (para que el charm muestre la hora de acá). */
   zona?: () => number
 }
 
+/** Las respuestas en vivo que se guardan (por si el charm se pierde, vencen a los 10 minutos). */
+const maxRespuestas = 8, vidaRespuesta = 10 * 60_000
+type RespuestaEnCurso = { sesion: string; agente: string; desde: number; fin?: Obj }
+
 const binario = (datos: Buffer, tipo: string): RespuestaAPI => ({ status: 200, json: datos, tipo })
 
 export class Charm implements SubRouter {
   private avisos: AvisoCharm[] = []
+  private respuestas = new Map<string, RespuestaEnCurso>()
+  private ultimaRespuesta = 0
   private ultimoAviso = 0
   private visto = 0
 
@@ -96,7 +110,10 @@ export class Charm implements SubRouter {
     if (p === '/api/charm-firmware') return this.subirFirmware(method, body)
     if (p !== '/api/charm' && !p.startsWith('/api/charm/')) return null
     if (p === '/api/charm/hablar' && method === 'POST') {
-      try { return binario(await this.hablar(body), 'audio/wav') } catch (e) { return atrapar(async () => { throw e }) }
+      try {
+        const wav = await this.hablar(body)
+        return q.formato === 'adpcm8' ? binario(wavAAdpcm8(wav), 'application/octet-stream') : binario(wav, 'audio/wav')
+      } catch (e) { return atrapar(async () => { throw e }) }
     }
     if (p === '/api/charm/firmware' && method === 'GET') {
       const f = this.d.firmware?.leer()
@@ -107,6 +124,7 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/inicio') return method === 'GET' ? [200, await this.inicio(q)] : no405
       if (p === '/api/charm/transcribir') return method === 'POST' ? [200, { texto: await this.d.transcribir(this.audio(body, q)) }] : no405
       if (p === '/api/charm/preguntar') return method === 'POST' ? [200, await this.preguntar(objeto(body))] : no405
+      if (p === '/api/charm/respuesta') return method === 'GET' ? [200, await this.respuesta(q)] : no405
       if (p === '/api/charm/tarjeta') return method === 'POST' ? [200, await this.tarjeta(objeto(body))] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
@@ -167,8 +185,42 @@ export class Charm implements SubRouter {
       return { reply: 'Listo, se lo mandé.', hecho: true }
     }
     if (typeof b.sesion !== 'string' || !uuidValido(b.sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
-    const reply = paraPantalla(await this.charlar((b.voz === false ? '' : marcaNotaDeVoz) + texto, b.sesion))
+    const mensaje = (b.voz === false ? '' : marcaNotaDeVoz) + texto
+    if (b.vivo === true) return this.empezarRespuesta(mensaje, b.sesion)
+    const reply = paraPantalla(await this.charlar(mensaje, b.sesion))
     return { reply, ...(esPreguntaSiNo(reply) ? { sino: true } : {}) }
+  }
+
+  /** Manda la pregunta sin esperar: la respuesta queda con un id para que el charm la vaya mirando mientras se escribe. */
+  private empezarRespuesta(mensaje: string, sesion: string): Obj {
+    const sec = this.secretariaOError()
+    const ahora = this.ahora()
+    for (const [k, r] of this.respuestas) if (ahora - r.desde > vidaRespuesta) this.respuestas.delete(k)
+    while (this.respuestas.size >= maxRespuestas) this.respuestas.delete(this.respuestas.keys().next().value!)
+    const id = String(++this.ultimaRespuesta)
+    const r: RespuestaEnCurso = { sesion: sesion.toLowerCase(), agente: sec.id, desde: ahora }
+    this.respuestas.set(id, r)
+    this.charlar(mensaje, sesion).then((t) => {
+      const reply = paraPantalla(t)
+      r.fin = { listo: true, reply, ...(esPreguntaSiNo(reply) ? { sino: true } : {}) }
+    }, (e: unknown) => {
+      r.fin = { listo: true, error: e instanceof ErrorAPI ? e.mensaje : 'La secretaría no pudo responder.', status: e instanceof ErrorAPI ? e.status : 502 }
+    })
+    return { id }
+  }
+
+  /** Cómo va una respuesta en vivo: lo que lleva escrito (los bloques de texto, sin Markdown) y qué está haciendo, o el final. */
+  private async respuesta(q: Query): Promise<Obj> {
+    const r = this.respuestas.get(String(q.id ?? ''))
+    if (!r) throw new ErrorAPI(404, 'Esa respuesta ya no está.')
+    if (r.fin) { this.respuestas.delete(String(q.id)); return r.fin }
+    const pasos = (await this.d.enVivo?.(r.agente, r.sesion).catch(() => undefined)) ?? []
+    let texto = '', haciendo = ''
+    for (const p of pasos) {
+      if (p.t === 'texto' && typeof p.c === 'string' && p.c.trim()) { texto += (texto ? '\n\n' : '') + p.c.trim(); haciendo = '' }
+      else if (p.t === 'herramienta') haciendo = typeof p.objetivo === 'string' && p.objetivo ? p.objetivo : typeof p.nombre === 'string' ? p.nombre : ''
+    }
+    return { texto: cola(paraPantalla(texto), 1500), ...(haciendo ? { haciendo: recortar(haciendo, 60) } : {}) }
   }
 
   private avisosOError() {
@@ -207,6 +259,7 @@ export class Charm implements SubRouter {
       avisos: this.avisos.filter((x) => x.n > desde),
       ultimo: this.ultimoAviso,
       ...(f ? { firmware: f.version } : {}),
+      ...(this.d.vivo?.() ? { vivo: true } : {}),
     }
   }
 
@@ -253,6 +306,8 @@ export function proximoDeAgenda(agenda: Obj, ahoraMs: number, zonaMin: number): 
 
 // ---------------- el texto ----------------
 
+/** El final de un texto largo (lo que se está escribiendo se lee por abajo). */
+const cola = (t: string, n: number) => (t.length > n ? '…' + t.slice(t.length - n + 1).trimStart() : t)
 const recortar = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
 
 /** Sin las marcas de Markdown que la secretaría usa en la app (negritas, títulos, viñetas, enlaces): la pantalla las mostraría tal cual. */
@@ -362,6 +417,29 @@ export function adpcmAWav(datos: Buffer): Buffer {
   return wavMono(m, 16000)
 }
 
+/** WAV → IMA ADPCM de 8 kHz mono, de corrido (lo inverso de `adpcmAWav`, a la mitad de frecuencia): la voz que viaja por el
+ *  Bluetooth del celu, 4 KB por segundo. Se baja a 8 kHz promediando de a dos (corta lo agudo que no entraría). */
+export function wavAAdpcm8(wav: Buffer): Buffer {
+  const m16 = leerWav(aWav16k(wav)).muestras
+  const n = m16.length >> 1
+  const out = Buffer.alloc((n + 1) >> 1)
+  let pred = 0, idx = 0
+  for (let i = 0; i < n; i++) {
+    const x = (m16[2 * i]! + m16[2 * i + 1]!) >> 1
+    const paso = pasosAdpcm[idx]!
+    let dif = x - pred, nib = 0
+    if (dif < 0) { nib = 8; dif = -dif }
+    let delta = paso >> 3
+    if (dif >= paso) { nib |= 4; dif -= paso; delta += paso }
+    if (dif >= paso >> 1) { nib |= 2; dif -= paso >> 1; delta += paso >> 1 }
+    if (dif >= paso >> 2) { nib |= 1; delta += paso >> 2 }
+    pred = Math.max(-32768, Math.min(32767, pred + (nib & 8 ? -delta : delta)))
+    idx = Math.max(0, Math.min(88, idx + ajusteAdpcm[nib & 7]!))
+    out[i >> 1] = out[i >> 1]! | (nib << ((i & 1) * 4))
+  }
+  return out
+}
+
 // ---------------- el firmware ----------------
 
 /** La versión que el firmware lleva escrita adentro («@@charm-version:1.2.0@@», firmware/charm/charm.ino). */
@@ -442,6 +520,13 @@ registrarModulo('charm', 83, (s) => {
       if (!e.op) throw new ErrorAPI(409, e.falta ?? 'La voz hablada está apagada (Ajustes › Voz).')
       return (await hablarRemoto({ ...e.op, formato: 'wav', tiempoMax: 30_000 }, texto)).audio
     },
+    enVivo: async (agente, sesion) => {
+      const r = await router.handle('GET', '/api/chat/vivo', { agent: agente, session: sesion })
+      if (r.status !== 200) return undefined
+      const j = JSON.parse(r.json.toString('utf8')) as Obj
+      return j.activo === true && Array.isArray(j.pasos) ? (j.pasos as Obj[]) : undefined
+    },
+    vivo: () => { try { const e = eleccionVivo(s); return e.motor === 'gemini' && !!e.op } catch { return false } },
     agenda: async () => {
       const r = await router.handle('GET', '/api/agenda', {})
       return r.status === 200 ? JSON.parse(r.json.toString('utf8')) as Obj : undefined

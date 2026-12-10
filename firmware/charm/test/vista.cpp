@@ -67,6 +67,9 @@ int main(int argc, char** argv) {
   e.cancelaria = true; pantallaEscuchando(l, e); guardar("41-cancela");
   Pensando p; p.nombre = "Ana"; p.cara = cara; p.entendido = "¿Qué tengo para hoy?"; p.ms = 300;
   pantallaPensando(l, p); guardar("42-pensando");
+  p.haciendo = "Mirando la agenda"; pantallaPensando(l, p); guardar("42b-pensando-haciendo");
+  p.parcial = "Dale, me fijo en la agenda.\n\nHoy tenés la reunión con Juli a las 15 y a las 17 el dentista. Las dos se pueden mover, pero el dentista avisó que";
+  pantallaPensando(l, p); guardar("42c-escribiendo");
   Tarjeta sino; sino.rotulo = "Ana"; sino.conCara = true; sino.cara = cara; sino.detalle = "La reunión con Juli se pisa con el dentista. ¿La paso a las 16?";
   sino.botones = {{"No"}, {"Sí", true}};
   pantallaTarjeta(l, sino); guardar("43-si-no");

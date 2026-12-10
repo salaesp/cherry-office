@@ -291,17 +291,34 @@ inline void pantallaEscuchando(Lienzo& l, const Escuchando& e) {
 struct Pensando {
   std::string nombre; Cara cara;
   std::string entendido;                  // lo que entendió de lo que dijiste (vacío: todavía no)
+  std::string parcial;                    // lo que la secretaría lleva escrito (la respuesta en vivo)
+  std::string haciendo;                   // qué está haciendo ahora («Mirando la agenda»)
   uint32_t ms = 0;                        // para la animación
 };
 inline void pantallaPensando(Lienzo& l, const Pensando& p) {
   l.llenar(tema::FONDO);
+  const int fase = (int)(p.ms / 250) % 3;
+  if (!p.parcial.empty()) {
+    // ya escribe: arriba quién, en el medio lo último que escribió (se lee por abajo), abajo los puntitos y qué hace
+    caraEnCirculo(l, p.cara, p.nombre, MARGEN + 14, 28, 14);
+    l.escribir(CHICA, p.nombre, MARGEN + 36, 19, tema::SUAVE);
+    std::vector<std::u32string> r = envolver(CUERPO, u32(p.parcial), ANCHO - 2 * MARGEN);
+    const int inter = 25, max = 7;
+    size_t desde = r.size() > (size_t)max ? r.size() - max : 0;
+    while (desde + 1 < r.size() && r[desde].empty()) desde++;      // sin el renglón vacío entre párrafos arriba de todo
+    int y = 58;
+    for (size_t i = desde; i < r.size(); i++, y += inter) l.escribir(CUERPO, r[i], MARGEN, y, i + 1 == r.size() ? tema::TEXTO : tema::SUAVE);
+    for (int i = 0; i < 3; i++) l.circulo(MARGEN + 4 + i * 12, ALTO - 30, 3.5f, i == fase ? tema::INFO : tema::INFO_SUAVE);
+    if (!p.haciendo.empty()) l.escribir(CHICA, cortarConPuntos(CHICA, u32(p.haciendo), ANCHO - 2 * MARGEN - 44), MARGEN + 40, ALTO - 39, tema::TENUE);
+    return;
+  }
   int y = 18;
   if (!p.entendido.empty()) y += burbujaTuya(l, p.entendido, y, 2) + 10;
   const int cy = std::max(126, y + 64);
   caraEnCirculo(l, p.cara, p.nombre, ANCHO / 2, cy, 52, tema::INFO);
-  const int fase = (int)(p.ms / 250) % 3;
   for (int i = 0; i < 3; i++) l.circulo(ANCHO / 2 - 18 + i * 18, cy + 80, 4.5f, i == fase ? tema::INFO : tema::INFO_SUAVE);
-  l.centrado(CHICA, "Tocá para cancelar", ALTO - 28, tema::TENUE);
+  if (!p.haciendo.empty()) l.centrado(CHICA, p.haciendo, ALTO - 28, tema::TENUE, MARGEN, ANCHO - MARGEN);
+  else l.centrado(CHICA, "Tocá para cancelar", ALTO - 28, tema::TENUE);
 }
 
 /* ---------- la llamada ---------- */

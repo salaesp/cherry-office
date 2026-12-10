@@ -70,6 +70,13 @@ int main() {
     Adpcm b; b.codificar(seno, 1600, comp); decodificarAdpcm(comp, 800, vuelta);
     long err = 0; for (int i = 800; i < 1600; i++) err += abs(seno[i] - vuelta[i]);
     CHECK(err / 800 < 300);                                               // una vez que agarra el paso, sigue a la onda
+    // la voz por el celu: 8 kHz → 16 kHz, cada muestra y el promedio con la siguiente
+    int16_t a16[16];
+    adpcm8A16k(c, 4, a16);
+    for (int i = 0; i < 8; i++) {
+      CHECK(a16[2 * i] == esperado[i]);
+      CHECK(a16[2 * i + 1] == (i < 7 ? (esperado[i] + esperado[i + 1]) / 2 : esperado[7]));
+    }
   }
   // cuándo terminó de hablar (la llamada)
   {

@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- El puente del charm (PuenteCharm.kt): Bluetooth LE con el charm ya vinculado y su servicio con aviso fijo -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- Por el auricular, acercar el teléfono a la oreja apaga la pantalla (sensor de proximidad) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -102,6 +108,25 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- El puente del charm: la oficina web lo prende (oficina-android://puente) y pide el permiso de Bluetooth (PuenteActivity.kt) -->
+        <activity
+            android:name=".PuenteActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="oficina-android" android:host="puente" />
+                <data android:scheme="oficina-android" android:host="puente-apagar" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".PuenteCharm"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- La llamada en vivo con GPT-Live, nativa: sigue con la pantalla apagada (Llamada.kt, LlamadaActivity.kt) -->
         <activity

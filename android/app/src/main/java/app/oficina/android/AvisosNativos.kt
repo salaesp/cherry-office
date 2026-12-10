@@ -313,9 +313,12 @@ class AccionAviso : BroadcastReceiver() {
     }
 }
 
-/** Al prender el teléfono o actualizar la app: si los avisos estaban prendidos, vuelve a esperarlos. */
+/** Al prender el teléfono o actualizar la app: si los avisos (o el puente del charm) estaban prendidos, vuelven. */
 class ArranqueAvisos : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) AvisosNativos.asegurar(ctx)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            AvisosNativos.asegurar(ctx)
+            PuenteCharm.asegurar(ctx)
+        }
     }
 }

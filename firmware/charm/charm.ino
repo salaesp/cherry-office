@@ -32,6 +32,7 @@
 #include "oficina.h"
 #include "placa.h"
 #include "pantallas.h"
+#include "vivo.h"
 
 using namespace charm;
 
@@ -68,6 +69,7 @@ struct DatosInicio {
   std::string proxHora, proxTexto;
   std::vector<TarjetaOf> tarjetas; std::vector<AvisoOf> avisos; int ultimo = 0;
   std::string firmware;
+  bool vivo = false;                 // la oficina tiene la llamada en vivo con Gemini
 };
 /* Una pregunta en camino: transcribir (si es audio) y preguntar, en su propia tarea. La comparten la tarea y el programa: el último
    que la suelta la borra (y libera el audio). */
@@ -80,6 +82,8 @@ struct Pregunta {
   std::atomic<int> duenos{2};
   std::string entendido, reply, error; bool sino = false, hecho = false;
   int16_t* audio = nullptr; size_t audioN = 0;
+  // la respuesta en vivo: lo que lleva escrito y qué está haciendo (con `cambio`, que sube con cada novedad; bajo `mutex`)
+  std::string parcial, haciendo; std::atomic<int> cambio{0};
 };
 struct Cartel { std::string texto, accion; uint16_t color = tema::TEXTO; uint32_t hasta = 0; };
 struct Pendiente { bool hay = false; std::string tarjeta, boton; uint32_t hasta = 0; };
@@ -179,6 +183,7 @@ static bool leerInicio(const std::string& cuerpo, DatosInicio& d) {
   }
   d.ultimo = (int)j["ultimo"].entero();
   d.firmware = j["firmware"].texto();
+  d.vivo = j["vivo"].verdad();
   return true;
 }
 
@@ -339,9 +344,24 @@ static void soltar(Pregunta* p) {
   if (p->duenos.fetch_sub(1) == 1) { soltarBuffer(p->buffer); free(p->audio); delete p; }
 }
 
-/* La respuesta en voz (wav 16 kHz mono) → muestras, en la PSRAM. Solo por wifi. */
+/* La respuesta en voz → muestras de 16 kHz, en la PSRAM. Por wifi llega en WAV; por el celu, en ADPCM de 8 kHz (8 veces menos). */
+static bool bajarVozPorCelu(const std::string& texto, int16_t*& audio, size_t& n) {
+  std::string cuerpo = "{\"texto\":\"" + escaparJson(texto) + "\"}";
+  Pedido p; p.metodo = "POST"; p.ruta = "/api/charm/hablar?formato=adpcm8"; p.tipo = "application/json";
+  p.datos = (const uint8_t*)cuerpo.data(); p.n = cuerpo.size(); p.esperaMs = 90000; p.soloPuente = true;
+  p.maxResp = MAX_VOZ / 8;                            // lo mismo que por wifi, en ADPCM de 8 kHz
+  Resp r = pedir(p);
+  if (r.status != 200 || r.cuerpo.empty()) return false;
+  const size_t bytes = r.cuerpo.size();
+  int16_t* m = (int16_t*)heap_caps_malloc(bytes * 4 * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+  if (!m) return false;
+  adpcm8A16k((const uint8_t*)r.cuerpo.data(), bytes, m);
+  audio = m; n = bytes * 4;
+  return true;
+}
+
 static bool bajarVoz(const std::string& texto, int16_t*& audio, size_t& n) {
-  if (porPuente()) return false;
+  if (porPuente()) return bajarVozPorCelu(texto, audio, n);
   uint8_t* buf = (uint8_t*)heap_caps_malloc(MAX_VOZ, MALLOC_CAP_SPIRAM);
   if (!buf) return false;
   size_t largo = 0;
@@ -393,11 +413,32 @@ static void tareaDePregunta(void* arg) {
   std::string cuerpo = "{\"texto\":\"" + escaparJson(p->entendido) + "\",\"sesion\":\"" + p->sesion + "\"" + (p->voz ? "" : ",\"voz\":false");
   if (!p->tarjeta.empty()) cuerpo += ",\"tarjeta\":\"" + escaparJson(p->tarjeta) + "\"";
   cuerpo += "}";
+  if (p->tarjeta.empty()) cuerpo.insert(cuerpo.size() - 1, ",\"vivo\":true");   // no espera: se va mirando lo que escribe
   Pedido q; q.metodo = "POST"; q.ruta = "/api/charm/preguntar"; q.tipo = "application/json";
   q.datos = (const uint8_t*)cuerpo.data(); q.n = cuerpo.size(); q.esperaMs = ESPERA_RESPUESTA_MS;
   Resp r = pedir(q);
   Json j;
   if (r.status != 200 || !leerJson(r.cuerpo, j)) fallar(p, motivo(r));
+  if (!j["id"].texto().empty()) {
+    // la respuesta en vivo: preguntar cada tanto cómo va (por el celu, más espaciado: cada pedido es una ida y vuelta por Bluetooth)
+    const std::string ruta = "/api/charm/respuesta?id=" + j["id"].texto();
+    const uint32_t desde = millis();
+    for (;;) {
+      for (uint32_t t = 0; t < (porPuente() ? 1500u : 700u) && p->duenos.load() == 2; t += 50) delay(50);
+      if (p->duenos.load() != 2) { soltar(p); vTaskDelete(nullptr); }        // lo cancelaron: no hace falta seguir
+      if (millis() - desde > (uint32_t)ESPERA_RESPUESTA_MS) fallar(p, "La secretaría tardó demasiado.");
+      Pedido v; v.ruta = ruta; v.esperaMs = 20000;
+      Resp rv = pedir(v);
+      if (rv.status == 404) fallar(p, "Se perdió la respuesta.");
+      if (rv.status != 200 || !leerJson(rv.cuerpo, j)) continue;             // un tropiezo: se vuelve a preguntar
+      if (j["listo"].verdad()) break;
+      std::string parcial = j["texto"].texto(), haciendo = j["haciendo"].texto();
+      xSemaphoreTake(mutex, portMAX_DELAY);
+      if (parcial != p->parcial || haciendo != p->haciendo) { p->parcial = parcial; p->haciendo = haciendo; p->cambio++; }
+      xSemaphoreGive(mutex);
+    }
+    if (!j["error"].texto().empty()) fallar(p, j["error"].texto());
+  }
   p->reply = j["reply"].texto(); p->sino = j["sino"].verdad(); p->hecho = j["hecho"].verdad();
   if (p->reply.empty()) p->reply = "(sin respuesta)";
   // 3. en la llamada, también en voz
@@ -519,6 +560,7 @@ static int bocaSegun(int nivel) { return nivel > 28 ? 2 : nivel > 8 ? 1 : 0; }
 
 // ---------------- la llamada ----------------
 static Llamada llamada; static uint32_t llamadaDesde = 0; static int silencios = 0;
+static bool llamadaVivo = false, vivoAtendio = false; static int vivoVisto = -1;   // en vivo (Gemini) o por turnos
 
 static void irACharla();
 static void escucharEnLlamada() {
@@ -528,15 +570,49 @@ static void escucharEnLlamada() {
 }
 
 static void empezarLlamada() {
-  if (porPuente()) { mostrarCartel("La llamada necesita wifi", "", tema::AVISO); return; }
   llamada = Llamada(); llamada.nombre = nombre(); llamada.cara = cara;
   llamadaDesde = millis(); silencios = 0;
   vista = VI_LLAMADA;
   placa_pitido(1100, 60); delay(70); placa_pitido(1500, 60);
+  // en vivo si la oficina la tiene y hay wifi (por el celu no entra); si no, por turnos
+  llamadaVivo = hayDatos && datos.vivo && !porPuente() && hayWifi();
+  if (llamadaVivo) {
+    if (ultimaCharla && time(nullptr) - ultimaCharla > CHARLA_VENCE_S) { nuevaSesion(); ultimaCharla = 0; }
+    vivoAtendio = false; vivoVisto = -1;
+    llamada.estado = L_PIENSA; llamada.subtitulo = "Llamando…";
+    if (vivoEmpezar(cfg.sesion)) { redibujar = true; return; }
+    llamadaVivo = false;
+  }
   escucharEnLlamada();
 }
 
+/* La llamada en vivo: lo que dice la tarea de vivo.cpp, en la pantalla. */
+static void pasoLlamadaVivo() {
+  InfoVivo v = vivoInfo();
+  int b = v.estado == VV_HABLA ? bocaSegun(v.nivel) : 0;
+  if (b != llamada.boca) { llamada.boca = b; redibujar = true; }
+  if (v.version == vivoVisto) return;
+  vivoVisto = v.version;
+  if (v.estado == VV_TERMINADA) {
+    llamadaVivo = false;
+    if (!vivoAtendio) {                               // no llegó a atender: sigue por turnos
+      mostrarCartel(v.error.empty() ? std::string("Sigo por turnos") : v.error, "", tema::AVISO, 3000);
+      escucharEnLlamada();
+      return;
+    }
+    placa_pitido(900, 80);
+    if (!v.error.empty()) mostrarCartel(v.error, "", tema::PELIGRO, 3000);
+    irACharla();
+    return;
+  }
+  if (v.estado != VV_CONECTANDO) vivoAtendio = true;
+  llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
+  llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
+  redibujar = true;
+}
+
 static void cortarLlamada() {
+  if (llamadaVivo) { vivoColgar(); llamadaVivo = false; placa_pitido(900, 80); irACharla(); return; }
   if (grabActiva) pararGrabacion();
   if (llamada.estado == L_ESCUCHA) soltarBuffer(grabBuffer);
   if (pregunta) { soltar(pregunta); pregunta = nullptr; }
@@ -547,6 +623,12 @@ static void cortarLlamada() {
 
 static void pasoLlamada() {
   llamada.ms = millis() - llamadaDesde;
+  if (llamadaVivo) {
+    pasoLlamadaVivo();
+    static uint32_t segV = 0;
+    if (millis() / 1000 != segV) { segV = millis() / 1000; redibujar = true; }
+    return;
+  }
   if (llamada.estado == L_ESCUCHA && !grabActiva) {
     if (grabError) { soltarBuffer(grabBuffer); cortarLlamada(); return; }
     if (!finDeHabla.hablo()) {                       // no dijo nada: tres veces seguidas (~25 s) y se corta
@@ -561,6 +643,14 @@ static void pasoLlamada() {
     llamada.estado = L_PIENSA; llamada.subtitulo.clear(); redibujar = true;
   } else if (llamada.estado == L_PIENSA && pregunta) {
     if (pregunta->fase >= 1 && llamada.subtitulo.empty()) { llamada.subtitulo = pregunta->entendido; redibujar = true; }
+    static int vistoLl = 0;
+    if (pregunta->fase == 1 && pregunta->cambio.load() != vistoLl) {
+      xSemaphoreTake(mutex, portMAX_DELAY);
+      vistoLl = pregunta->cambio.load();
+      if (!pregunta->haciendo.empty()) llamada.subtitulo = pregunta->haciendo + "…";
+      xSemaphoreGive(mutex);
+      redibujar = true;
+    }
     if (pregunta->fase >= 2) {
       Pregunta* p = pregunta; pregunta = nullptr;
       if (p->fase == 3) { llamada.subtitulo = p->error; soltar(p); escucharEnLlamada(); return; }
@@ -923,7 +1013,6 @@ static void tocarPagina(const Gesto& g) {
     int item = itemEn(vistaCharla, g.y);
     if (item < 0 || item >= (int)charla.size()) return;
     if (tocando) { callar(); vistaCharla.tocando = -1; redibujar = true; return; }
-    if (porPuente()) { mostrarCartel("La voz necesita wifi", "", tema::AVISO); return; }
     vistaCharla.tocando = item; decir(charla[item].respuesta); redibujar = true;
   }
 }
@@ -1068,6 +1157,13 @@ void loop() {
       if (!pregunta) { vista = VI_PAGINAS; redibujar = true; break; }
       if (pregunta->fase >= 1 && pensando.entendido.empty()) { pensando.entendido = pregunta->entendido; redibujar = true; }
       if (pregunta->fase >= 2) { verRespuesta(); break; }
+      static int visto = 0;
+      if (pregunta->cambio.load() != visto) {
+        xSemaphoreTake(mutex, portMAX_DELAY);
+        visto = pregunta->cambio.load(); pensando.parcial = pregunta->parcial; pensando.haciendo = pregunta->haciendo;
+        xSemaphoreGive(mutex);
+        redibujar = true;
+      }
       int f = (int)(ahora / 250) % 3; if (f != fase) { fase = f; redibujar = true; }
       break;
     }
@@ -1090,6 +1186,7 @@ void loop() {
 
     case VI_LLAMADA:
       if (pwr || (g.tipo == G_TOQUE && LLAMADA_COLGAR.dentro(g.x, g.y))) { cortarLlamada(); break; }
+      if (llamadaVivo && (g.tipo == G_TOQUE || bootBajo) && llamada.estado == L_HABLA) vivoCallar();   // tocarla la calla
       pasoLlamada();
       break;
 
