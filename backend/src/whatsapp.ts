@@ -841,6 +841,7 @@ export class ServicioWhatsApp {
       env.HQ_VOZ_URL = eleccion.op.url
       env.HQ_VOZ_MODELO = eleccion.op.modelo ?? ''
       if (eleccion.op.clave) env.HQ_VOZ_CLAVE = eleccion.op.clave; else delete env.HQ_VOZ_CLAVE
+      if (eleccion.op.proveedor) env.HQ_VOZ_PROVEEDOR = eleccion.op.proveedor; else delete env.HQ_VOZ_PROVEEDOR
     }
     const clave = this.clave()
     if (clave) env.HQ_WA_CLAVE = clave

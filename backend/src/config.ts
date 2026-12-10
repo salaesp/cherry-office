@@ -102,17 +102,18 @@ export const proveedoresMotor: ProveedorMotor[] = ['openrouter', 'openai']
  *  - `habla` (texto → voz, para el modo conversación): `apagada`, `openai` o `servidor` (Kokoro-FastAPI, LocalAI… con
  *    `/v1/audio/speech`). `voz`: el nombre de la voz (alloy, coral… en OpenAI; la que tenga el servidor).
  *  `secreto`: el nombre del secreto de Ajustes › Secretos que tiene la clave (el primer campo); vacío = sin clave. */
-export type MotorVoz = 'local' | 'openai' | 'servidor'
-export const motoresVoz: MotorVoz[] = ['local', 'openai', 'servidor']
-export type MotorHabla = 'apagada' | 'openai' | 'servidor'
-export const motoresHabla: MotorHabla[] = ['apagada', 'openai', 'servidor']
+export type MotorVoz = 'local' | 'openai' | 'gemini' | 'servidor'
+export const motoresVoz: MotorVoz[] = ['local', 'openai', 'gemini', 'servidor']
+export type MotorHabla = 'apagada' | 'openai' | 'gemini' | 'servidor'
+export const motoresHabla: MotorHabla[] = ['apagada', 'openai', 'gemini', 'servidor']
 export type PreferenciasVozServicio = { motor: MotorVoz; url: string; modelo: string; secreto: string }
 /** `instrucciones`: cómo habla (acento, tono). Solo con OpenAI y modelos que las aceptan (gpt-4o-mini-tts…). */
 export type PreferenciasHabla = { motor: MotorHabla; url: string; modelo: string; voz: string; instrucciones: string; secreto: string }
 /** `vivo`: la conversación en vivo (OpenAI Realtime) como oído y boca de la secretaría; `apagada` = el ida y vuelta de siempre. */
-/** `openai`: Realtime (por turnos). `live`: GPT-Live (escucha y habla a la vez; el trabajo se lo delega a la secretaria). */
-export type MotorVivo = 'apagada' | 'openai' | 'live'
-export const motoresVivo: MotorVivo[] = ['apagada', 'openai', 'live']
+/** `openai`: Realtime (por turnos). `live`: GPT-Live (escucha y habla a la vez; el trabajo se lo delega a la secretaria).
+ *  `gemini`: Gemini Live (audio nativo, por WebSocket; el trabajo va a la secretaria con la herramienta, sin cortar la charla). */
+export type MotorVivo = 'apagada' | 'openai' | 'live' | 'gemini'
+export const motoresVivo: MotorVivo[] = ['apagada', 'openai', 'live', 'gemini']
 /** `instrucciones`: cómo habla en la llamada (acento, tono); vacío = el de la app para la llamada (instruccionesVivoOpenAI). */
 export type PreferenciasVivo = { motor: MotorVivo; modelo: string; voz: string; instrucciones: string; secreto: string }
 export type PreferenciasVoz = { transcripcion: PreferenciasVozServicio; habla: PreferenciasHabla; vivo: PreferenciasVivo }
@@ -140,6 +141,17 @@ export const vocesLiveOpenAI = ['calandria', 'hornero', 'compas', 'luciernaga', 
 /** La conversación en vivo: modelos de Realtime (el primero, por defecto) y sus voces (marin y cedar son las más naturales). */
 export const modelosVivoOpenAI = ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']
 export const vocesVivoOpenAI = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse']
+/** Gemini (Google AI Studio): una sola clave para las tres voces, guardada siempre como el secreto «gemini» (Ajustes › Voz).
+ *  Los modelos van en listas (el primero, por defecto): son preview y Google les cambia el nombre seguido. */
+export const secretoGemini = 'gemini'
+export const urlGemini = 'https://generativelanguage.googleapis.com'
+export const modeloTranscripcionGemini = 'gemini-3.5-flash-lite'
+export const modelosHablaGemini = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
+export const modelosVivoGemini = ['gemini-4-live', 'gemini-3.8-live']
+/** Las voces prediseñadas de Gemini (las mismas para la voz hablada y la llamada; hablan español aunque el nombre no lo diga). */
+export const vocesGemini = ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
+  'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima',
+  'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']
 export const vocesOpenAI = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse']
 /** Une lo guardado de la voz con lo nuevo (cada servicio se completa, no se pisa entero). */
 export function unirVoz(base: VozGuardada, v: VozGuardada): VozGuardada {

@@ -1,8 +1,12 @@
 // Transcripción en un servidor de voz aparte (Docker): en vez de cargar Whisper en cada oficina, se le manda el audio a un
 // servidor con la API de OpenAI (`POST <HQ_VOZ_URL>/v1/audio/transcriptions`, multipart). La hablan whisper.cpp (`whisper-server`),
 // mlx-whisper, LM Studio, faster-whisper-server, LocalAI… Así N oficinas comparten un solo modelo, que puede correr nativo en la
-// compu anfitriona (con su GPU) y no dentro de un contenedor.
+// compu anfitriona (con su GPU) y no dentro de un contenedor. Con `proveedor: 'gemini'` lo mismo va a Gemini (voz-gemini.ts).
+import { hablarGemini, transcribirGemini } from './voz-gemini.js'
+
 export type OpcionesVozRemota = {
+  /** `gemini`: la API de Gemini en vez de una con la API de OpenAI (`url` es su base y `clave`, la de AI Studio). */
+  proveedor?: 'gemini'
   /** Base del servidor, p. ej. `http://host.docker.internal:8080` (con o sin `/v1`). */
   url: string
   /** Nombre del modelo que pide el servidor (muchos lo ignoran). */
@@ -34,6 +38,9 @@ const extension = (mime: string) => (/wav/i.test(mime) ? 'wav' : /ogg|opus/i.tes
 
 /** Manda un audio y devuelve el texto. Rechaza con un mensaje que la persona pueda leer. */
 export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mime: string): Promise<string> {
+  if (op.proveedor === 'gemini') {
+    return transcribirGemini({ url: op.url, modelo: op.modelo ?? '', clave: op.clave ?? '', tiempoMax: op.tiempoMax ?? 5 * 60_000 }, datos, mime, codigoIdioma(op.idioma))
+  }
   const form = new FormData()
   form.append('file', new Blob([new Uint8Array(datos)], { type: mime }), `audio.${extension(mime)}`)
   form.append('model', op.modelo || 'whisper-1')
@@ -60,9 +67,9 @@ export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mi
 
 // MARK: - voz hablada (texto → voz)
 
-/** Para hablar: la base del servidor (OpenAI, Kokoro-FastAPI, LocalAI…), el modelo, la voz y la clave. */
-/** `formato`: mp3 (lo de siempre) o wav (el charm, que no decodifica mp3). */
-export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; instrucciones?: string; clave?: string; tiempoMax?: number; formato?: 'mp3' | 'wav' }
+/** Para hablar: la base del servidor (OpenAI, Kokoro-FastAPI, LocalAI… o Gemini), el modelo, la voz y la clave.
+  *  `formato`: mp3 (lo de siempre) o wav (el charm, que no decodifica mp3). Gemini contesta siempre en WAV. */
+export type OpcionesHablaRemota = { proveedor?: 'gemini'; url: string; modelo?: string; voz?: string; instrucciones?: string; clave?: string; tiempoMax?: number; formato?: 'mp3' | 'wav' }
 
 /** La URL completa del endpoint de voz hablada, venga la base con `/v1`, sin ella o ya completa. */
 export function urlHabla(base: string): string {
@@ -73,6 +80,9 @@ export function urlHabla(base: string): string {
 
 /** Pasa un texto a voz (MP3, o WAV con `formato`). Rechaza con un mensaje que la persona pueda leer. */
 export async function hablarRemoto(op: OpcionesHablaRemota, texto: string): Promise<{ audio: Buffer; mime: string }> {
+  if (op.proveedor === 'gemini') {
+    return hablarGemini({ url: op.url, modelo: op.modelo ?? '', clave: op.clave ?? '', voz: op.voz ?? '', estilo: op.instrucciones, tiempoMax: op.tiempoMax }, texto)
+  }
   const cuerpo: Record<string, string> = { input: texto, response_format: op.formato ?? 'mp3' }
   if (op.modelo) cuerpo.model = op.modelo
   if (op.voz) cuerpo.voice = op.voz

@@ -52,6 +52,8 @@ export const ServiciosConocidos: Record<string, { titulo: string; sub: string; c
     encabezados: [{ cabecera: 'X-Auth-Email', valor: '{{email}}' }, { cabecera: 'X-Auth-Key', valor: '{{clave}}' }], prueba: '/client/v4/user' },
   openai: { titulo: 'OpenAI', sub: 'API key', campos: ['token'], hosts: ['api.openai.com'],
     encabezados: [{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }], prueba: '/v1/models' },
+  gemini: { titulo: 'Gemini', sub: 'API key de Google AI Studio', campos: ['token'], hosts: ['generativelanguage.googleapis.com'],
+    encabezados: [{ cabecera: 'x-goog-api-key', valor: '{{token}}' }], prueba: '/v1beta/models' },
   github: { titulo: 'GitHub', sub: 'token', campos: ['token'], hosts: ['api.github.com'],
     encabezados: [{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }], prueba: '/user' },
 }

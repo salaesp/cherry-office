@@ -14,7 +14,8 @@
    y habla, pero es la misma secretaría en primera persona: lo que pedís lo hace con la herramienta `trabajar_en_la_oficina` (va a la
    charla como nota de voz), va contando avances mientras trabaja y después la respuesta. Interrumpir es hablarle encima.
    Con GPT-Live (`iniciarLive`) lo que delega la llamada lo trabaja la oficina (backend/src/voz-llamada.ts: POST /api/voz/llamada/pedido
-   y GET /api/voz/llamada/esperar), igual que en la app de Android; acá solo se pasa el pedido y se devuelve lo que manda. */
+   y GET /api/voz/llamada/esperar), igual que en la app de Android; acá solo se pasa el pedido y se devuelve lo que manda.
+   Con Gemini Live (`iniciarGemini`) igual, pero por WebSocket directo a Google en vez de WebRTC (App.GeminiVivo). */
 window.App = window.App || {};
 App.Conversacion = (function () {
   'use strict';
@@ -35,9 +36,14 @@ App.Conversacion = (function () {
   }
   function vozDe() { return App.E && App.E.estado && App.E.estado.voz; }
   function motorVivo() { var v = vozDe(); return (v && v.vivo && v.vivo.motor) || 'apagada'; }
-  function enVivo() { var m = motorVivo(); return m === 'openai' || m === 'live'; }
+  function enVivo() { var m = motorVivo(); return m === 'openai' || m === 'live' || m === 'gemini'; }
   function vozLista() { var v = vozDe(); return enVivo() || !!(v && v.habla && v.habla.motor !== 'apagada'); }
-  function arrancar(a, redactar) { if (enVivo() && window.RTCPeerConnection) (motorVivo() === 'live' ? iniciarLive : iniciarVivo)(a, redactar); else iniciar(a, redactar); }
+  function arrancar(a, redactar) {
+    var m = motorVivo();
+    if (m === 'gemini' && App.GeminiVivo && App.GeminiVivo.disponible()) iniciarGemini(a, redactar);
+    else if ((m === 'openai' || m === 'live') && window.RTCPeerConnection) (m === 'live' ? iniciarLive : iniciarVivo)(a, redactar);
+    else iniciar(a, redactar);
+  }
   function prevenir(e) { e.preventDefault(); }
 
   /* Lo que se ve mientras conversás (como Claude): el campo de texto queda y el botón de ondas se vuelve la pastilla «••• Detener».
@@ -737,6 +743,184 @@ App.Conversacion = (function () {
 
     poner('pensando', 'Conectando…');
     conectar().catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
+  }
+
+  /* La llamada con Gemini Live (Ajustes › Voz › Llamada en vivo con Gemini; App.GeminiVivo): escucha y habla, y la interrumpís
+     hablándole encima. El backend da un token efímero con la sesión fija (POST /api/voz/gemini) y el navegador abre el WebSocket
+     directo a Google. Cuando hace falta algo de la oficina, la voz llama a `trabajar_en_la_oficina` (sin bloquearse: sigue
+     charlando) y el pedido, lo que dijo la persona desde el último pedido, lo trabaja la oficina como con GPT-Live
+     (backend/src/voz-llamada.ts). Lo que va haciendo le llega en silencio (`clientContent` sin cerrar el turno: lo sabe por si le
+     preguntás), un avance hablado si tarda (solo con nadie hablando) y, al final, el resultado como respuesta de la herramienta.
+     La conexión dura ~10 minutos: con `goAway` (o un corte) se reabre con el último `handle` de la sesión y sigue la misma charla. */
+  var MARCA_OFICINA = '[Aviso de la oficina]';
+  function iniciarGemini(a, redactar) {
+    if (activa) activa.terminar();
+    var vivo = true, estado = '', conexion = null, mic = null, parl = null, despegada = 0, lista = false;
+    var hablasVos = false, tVos = null, pendientes = 0, handle = '', reconectando = false;
+    var llamada = App.uuid();
+    var dicho = '';
+    var porCerrar = {};   // id → nombre de las llamadas a la herramienta que esperan su resultado (las canceladas no están)
+    var v = vista(terminar), el = v.el;
+    activa = { a: a, el: el, redactar: redactar, terminar: terminar };
+    colocar(el, redactar);
+
+    function poner(e, texto) { estado = e; v.poner(e, texto); }
+    function hablaElla() { return !!(parl && parl.hablando()); }
+    function actualizar() {
+      if (!vivo || estado === 'pausa' || !lista) return;
+      if (hablaElla()) poner('hablando', a.nombre + ' te está hablando…');
+      else if (pendientes > 0 && !hablasVos) poner('pensando', a.nombre + ' lo está viendo…');
+      else poner('escuchando', 'Te escucho…');
+    }
+    function enviar(o) { if (conexion) conexion.enviar(o); }
+    /* Algo de la oficina, en la conversación: `hablar` = que lo cuente (cierra el turno); si no, solo lo sabe. Un `clientContent`
+       corta lo que Gemini esté generando, así que espera a que nadie hable; lo que solo tiene que saber se junta en uno. */
+    var porContar = [], porSaber = [], tContexto = null, generando = false;
+    function contexto(texto, hablar) {
+      if (!texto) return;
+      if (hablar) porContar.push(texto); else { porSaber.push(texto); porSaber = porSaber.slice(-4); }
+      soltarContexto();
+    }
+    function soltarContexto() {
+      clearTimeout(tContexto);
+      if (!vivo || (!porContar.length && !porSaber.length)) return;
+      if (generando || hablaElla() || hablasVos || !conexion) { tContexto = setTimeout(soltarContexto, 400); return; }
+      var hablar = porContar.length > 0;
+      var texto = porSaber.concat(porContar).join(' ');
+      porSaber = []; porContar = [];
+      enviar({ clientContent: { turns: [{ role: 'user', parts: [{ text: MARCA_OFICINA + ' ' + texto + (hablar ? ' Contalo en una frase corta.' : '') }] }], turnComplete: hablar } });
+    }
+
+    /* El pedido va a la oficina (lo mismo que GPT-Live y la app de Android) y lo que manda vuelve a la voz. */
+    function trabajar(id, nombre, pedido) {
+      pendientes++; actualizar();
+      porCerrar[id] = nombre;
+      var s = App.Agente.sesionVoz ? App.Agente.sesionVoz(a.id) : {};
+      App.api.post('/api/voz/llamada/pedido', { llamada: llamada, agente: a.id, delegacion: id, pedido: pedido, session: s.sesion, eleccion: s.eleccion })
+        .then(function () { if (App.Actividad) setTimeout(App.Actividad.ya, 300); escucharOficina(); })
+        .catch(function (e) {
+          pendientes = Math.max(0, pendientes - 1);
+          if (vivo) responder(id, { error: 'No pude pasarle esto a la oficina' + (e && e.message ? ': ' + e.message : '') + '.' });
+          actualizar();
+        });
+    }
+    /* el resultado como respuesta de la herramienta; si la llamada se canceló (la interrumpieron), como aviso que cuenta */
+    function responder(id, salida) {
+      var nombre = porCerrar[id];
+      delete porCerrar[id];
+      if (nombre) enviar({ toolResponse: { functionResponses: [{ id: id, name: nombre, response: Object.assign(salida, { scheduling: 'WHEN_IDLE' }) }] } });
+      else contexto(salida.lo_que_hiciste || salida.error || '', true);
+    }
+    var esperandoOficina = false, desdeOficina = 0;
+    function escucharOficina() {
+      if (esperandoOficina || !vivo) return;
+      esperandoOficina = true;
+      (function paso() {
+        if (!vivo) { esperandoOficina = false; return; }
+        App.api.get('/api/voz/llamada/esperar', { llamada: llamada, desde: desdeOficina }).then(function (r) {
+          desdeOficina = r.ultimo || desdeOficina;
+          (r.mensajes || []).forEach(recibir);
+          if (pendientes > 0) setTimeout(paso, 0); else esperandoOficina = false;
+        }, function (e) {
+          if (e && e.status === 404) { esperandoOficina = false; return; }
+          setTimeout(paso, 2000);
+        });
+      })();
+    }
+    function recibir(m) {
+      if (!vivo || !m || !m.delegacion) return;
+      if (m.fin) {
+        pendientes = Math.max(0, pendientes - 1);
+        var ok = /^Terminé\./.test(m.texto);
+        responder(m.delegacion, ok ? { lo_que_hiciste: m.texto.replace(/^Terminé\.\s*(Resultado:\s*)?/, '') } : { error: m.texto });
+        if (App.Nav) App.Nav.refrescar();
+      } else if (m.tipo === 'saber') contexto(m.texto, false);
+      else if (m.avance) { porContar = porContar.filter(function (x) { return !/^Sigo con eso/.test(x); }); contexto(m.texto, true); }
+      else contexto(m.texto, true);
+      actualizar();
+    }
+
+    function mensaje(m) {
+      if (!vivo) return;
+      var sc = m.serverContent;
+      if (sc) {
+        if (sc.interrupted && parl) parl.vaciar();
+        if (sc.modelTurn) generando = true;
+        if (sc.turnComplete || sc.interrupted || sc.generationComplete) generando = false;
+        if (sc.inputTranscription && sc.inputTranscription.text) {
+          dicho += sc.inputTranscription.text;
+          if (!hablasVos) { hablasVos = true; actualizar(); }
+          clearTimeout(tVos); tVos = setTimeout(function () { hablasVos = false; actualizar(); }, 900);
+        }
+        var partes = (sc.modelTurn && sc.modelTurn.parts) || [];
+        partes.forEach(function (p) {
+          if (p.inlineData && p.inlineData.data && /^audio\//.test(p.inlineData.mimeType || 'audio/pcm')) parl.tocar(p.inlineData.data, App.GeminiVivo.frecuencia(p.inlineData.mimeType));
+        });
+      }
+      if (m.toolCall && m.toolCall.functionCalls) {
+        m.toolCall.functionCalls.forEach(function (fc) {
+          if (fc.name !== 'trabajar_en_la_oficina') {
+            enviar({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { error: 'Esa herramienta no existe.' } }] } });
+            return;
+          }
+          // lo que dijo la persona (lo que la voz arma al llamar a la herramienta lo reescribe); si no se oyó nada, lo de la voz
+          var pedido = dicho.replace(/\s+/g, ' ').trim() || String((fc.args && fc.args.pedido) || '').trim();
+          dicho = '';
+          if (!pedido) { enviar({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { error: 'Faltó el pedido: preguntale qué necesita.' } }] } }); return; }
+          trabajar(fc.id, fc.name, pedido);
+        });
+      }
+      // la interrumpieron mientras pedía algo: el pedido sigue en la oficina, y el resultado llega como aviso
+      if (m.toolCallCancellation && m.toolCallCancellation.ids) m.toolCallCancellation.ids.forEach(function (id) { delete porCerrar[id]; });
+      if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) handle = m.sessionResumptionUpdate.newHandle;
+      if (m.goAway) reconectar();
+      actualizar();
+    }
+
+    /* se corta la conexión (cada ~10 minutos, o la red): se abre otra con el último handle y sigue la misma charla */
+    function reconectar() {
+      if (!vivo || reconectando) return;
+      if (!handle) { poner('pausa', 'Se cortó la llamada con Gemini. Tocá «Detener» y volvé a conversar.'); return; }
+      reconectando = true;
+      var vieja = conexion; conexion = null;
+      abrir().then(function () { reconectando = false; try { if (vieja) vieja.cerrar(); } catch (e) {} },
+        function () { reconectando = false; if (vivo) poner('pausa', 'Se cortó la llamada con Gemini. Tocá «Detener» y volvé a conversar.'); });
+    }
+    function abrir() {
+      return App.api.post('/api/voz/gemini', handle ? { agente: a.id, handle: handle } : { agente: a.id }).then(function (r) {
+        if (!vivo) return null;
+        return App.GeminiVivo.conectar(r, mensaje, function () { if (vivo && !reconectando) reconectar(); });
+      }).then(function (c) { if (c) { if (!vivo) c.cerrar(); else conexion = c; } });
+    }
+
+    var vigia = setInterval(function () {
+      if (!vivo) return;
+      if (el.isConnected) despegada = 0; else if (++despegada >= 3) terminar();
+    }, 300);
+
+    function terminar() {
+      if (!vivo) return;
+      vivo = false;
+      clearInterval(vigia); clearTimeout(tVos); clearTimeout(tContexto);
+      App.api.post('/api/voz/llamada/colgar', { llamada: llamada }).catch(function () {});
+      try { if (conexion) conexion.cerrar(); } catch (e) {}
+      try { if (mic) mic.cerrar(); } catch (e) {}
+      try { if (parl) parl.cerrar(); } catch (e) {}
+      if (activa && activa.el === el) { sacar(el, activa.redactar); activa = null; }
+    }
+
+    poner('pensando', 'Conectando…');
+    parl = App.GeminiVivo.parlante(function () { actualizar(); });
+    abrir().then(function () {
+      if (!vivo) return null;
+      return App.GeminiVivo.microfono(function (b64) {
+        if (conexion) conexion.enviar({ realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } } });
+      }, function (n) { if (estado === 'escuchando') v.nivel(n, hablasVos); });
+    }).then(function (m) {
+      if (!m) return;
+      if (!vivo) { m.cerrar(); return; }
+      mic = m; lista = true; tono(ESCUCHO); actualizar();
+    }).catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
   }
 
   return { boton: boton, montar: montar, frases: frases, restante: restante };

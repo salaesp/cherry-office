@@ -4,14 +4,20 @@
 // Lo que todavía no está portado responde 404 {"error":"no"}.
 import { ErrorAPI } from './errores.js'
 import { codificar, type Obj } from './json.js'
+import type { ConexionWS } from './ws-mini.js'
 
 export type Query = Record<string, string>
 /** `tipo`: lo que va en Content-Type cuando la respuesta no es JSON (la voz y el firmware del charm, charm.ts); sin él, `json` es JSON. */
 export type RespuestaAPI = { status: number; json: Buffer; tipo?: string }
 
-/** Contrato con los transportes (servidor dev, Electron). */
+/** Un WebSocket de la API: con la query del pedido, decide si se abre (si no, lanza ErrorAPI y se rechaza con ese status) y
+ *  devuelve qué hacer con la conexión ya abierta. */
+export type AbrirWS = (query: Query) => Promise<(c: ConexionWS) => void>
+
+/** Contrato con los transportes (servidor dev, Electron). `webSocket`: los pocos caminos que son WebSocket (solo el servidor dev). */
 export interface APIHandler {
   handle(method: string, path: string, query: Query, body?: Buffer): Promise<RespuestaAPI>
+  webSocket?(ruta: string): AbrirWS | undefined
 }
 
 /** Una sección de la API que vive en otro archivo. Devuelve null si no atiende ese pedido. */
@@ -44,6 +50,11 @@ export class Router implements APIHandler {
   constructor(private readonly listo: () => Promise<void> = async () => {}) {}
 
   registrarExtra(r: SubRouter) { this.extras.push(r) }
+
+  private readonly websockets = new Map<string, AbrirWS>()
+  /** Un camino de la API que se abre como WebSocket (p. ej. la llamada en vivo del charm). */
+  registrarWebSocket(ruta: string, abrir: AbrirWS) { this.websockets.set(ruta, abrir) }
+  webSocket(ruta: string): AbrirWS | undefined { return this.websockets.get(ruta) }
 
   async handle(method: string, path: string, query: Query, body?: Buffer): Promise<RespuestaAPI> {
     await this.listo()

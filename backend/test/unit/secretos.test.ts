@@ -124,7 +124,7 @@ describe('Secretos: guardado y rutas', () => {
     for (const r of respuestas) expect(JSON.stringify(r.obj)).not.toContain(TOKEN)
     const g = respuestas[0]!
     expect(g.obj.cifrado).toBe(true)
-    expect(g.obj.servicios.map((s: { id: string }) => s.id)).toEqual(['cloudflare', 'cloudflare-global', 'openai', 'github', 'otro'])
+    expect(g.obj.servicios.map((s: { id: string }) => s.id)).toEqual(['cloudflare', 'cloudflare-global', 'openai', 'gemini', 'github', 'otro'])
     const s = g.obj.secretos[0]
     expect(s).toMatchObject({ nombre: 'cloudflare', servicio: 'cloudflare', campos: ['token'], hosts: ['api.cloudflare.com'], cifrado: true, legible: true, vence: '2099-01-01', comandos: false })
     expect(s.encabezados).toEqual([{ cabecera: 'Authorization', valor: 'Bearer {{token}}' }])

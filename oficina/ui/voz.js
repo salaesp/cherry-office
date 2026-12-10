@@ -1,9 +1,11 @@
 /* Ajustes › Voz: «poné la clave acá y activala».
+   - Clave de Gemini (opcional): debajo, una sola para usar Gemini en cualquiera de las voces; secreto «gemini». OpenAI sigue igual.
    - Clave de OpenAI: una sola, arriba, para todo lo de voz. Se guarda como el secreto «openai» (Ajustes › Secretos) y no se vuelve
      a mostrar. A un servidor local no se le manda.
    - Transcripción (tus audios → texto, para el micrófono y WhatsApp): en esta compu (Whisper), OpenAI o un servidor local.
    - Conversar con la secretaría («Conversar» en la charla): se elige UNA forma entre tarjetas que dicen qué tiene cada una.
        · Llamada en vivo con GPT-Live: escucha y habla a la vez (voz, cómo habla y modelo); `vivo.motor = live`.
+       · Llamada en vivo con Gemini: Gemini Live por WebSocket (App.GeminiVivo); `vivo.motor = gemini`.
        · Llamada en vivo por turnos: OpenAI Realtime (voz y modelo). La alternativa a GPT-Live; más cara en llamadas largas.
        · Ida y vuelta: tu voz pasa a texto (la transcripción de arriba) y la respuesta se lee con una voz de OpenAI o de un servidor
          local (Kokoro-FastAPI, LocalAI…).
@@ -20,11 +22,13 @@ App.Voz = (function () {
   var h = App.h;
   var api = function () { return App.api; };
   var NOMBRE = 'openai';
+  var GEMINI = 'gemini';   // el secreto de la clave de Gemini (una sola para las tres voces)
   var MODELOS_LIVE = { 'gpt-live-1.1': 'gpt-live-1.1' };
   var MODELOS_VIVO = { 'gpt-realtime-2.1': 'Completa, bastante más cara (gpt-realtime-2.1)', 'gpt-realtime-2.1-mini': 'Más barata (gpt-realtime-2.1-mini)' };
   var TRANSCRIPCION = {
-    opciones: [{ valor: 'local', titulo: 'En esta compu' }, { valor: 'openai', titulo: 'OpenAI' }, { valor: 'servidor', titulo: 'Servidor local' }],
+    opciones: [{ valor: 'local', titulo: 'En esta compu' }, { valor: 'openai', titulo: 'OpenAI' }, { valor: 'gemini', titulo: 'Gemini' }, { valor: 'servidor', titulo: 'Servidor local' }],
     nota: { local: 'Gratis y privado: el audio no sale de la compu.', openai: 'Más rápido; los audios se mandan a OpenAI y se paga por uso.',
+      gemini: 'Los audios se mandan a Google (Gemini) y se paga por uso; con la clave gratis de AI Studio hay un cupo sin cargo.',
       servidor: 'Un programa tuyo con la API de OpenAI (whisper.cpp, LM Studio, faster-whisper-server…).' }
   };
 
@@ -72,12 +76,12 @@ App.Voz = (function () {
   function pintar(crear) {
     var hj = crear({ titulo: 'Voz' });
     var estado = null;
-    var cajas = { clave: h('div.aj-bloques'), transcripcion: h('div.aj-bloques'), conversar: h('div.aj-bloques') };
+    var cajas = { clave: h('div.aj-bloques'), claveGemini: h('div.aj-bloques'), transcripcion: h('div.aj-bloques'), conversar: h('div.aj-bloques') };
     var forma = null;     // la forma de conversar elegida en pantalla (puede no estar guardada)
     var motorIda = null;  // en el ida y vuelta, OpenAI o servidor elegido en pantalla
 
     function refrescar() {
-      return api().get('/api/voz').then(function (r) { estado = r; forma = null; motorIda = null; dibujarClave(); dibujarTranscripcion(); dibujarConversar(); })
+      return api().get('/api/voz').then(function (r) { estado = r; forma = null; motorIda = null; dibujarClave(); dibujarClaveGemini(); dibujarTranscripcion(); dibujarConversar(); })
         .catch(function (e) { App.add(App.vaciar(cajas.clave), App.avisoCaja('error', e.message)); });
     }
     /* op.campo: el campo de texto que se guardó al salir de él. op.quieto: no se redibuja (editando un campo de lo que ya
@@ -97,6 +101,7 @@ App.Voz = (function () {
     function hayClave() {
       return ['transcripcion', 'habla', 'vivo'].some(function (k) { var c = estado[k] && estado[k].clave; return c && c.nombre === NOMBRE && c.hay; });
     }
+    function hayGemini() { return !!(estado.gemini && estado.gemini.clave && estado.gemini.clave.hay); }
     function nombreSec() { var s = App.secretaria && App.secretaria(); return s ? s.nombre : 'la secretaría'; }
 
     /* el resultado de «Probar» o de guardar: una línea chica al lado de los botones (verde si anda, roja si no) */
@@ -187,10 +192,12 @@ App.Voz = (function () {
       });
     }
     var SIN_CLAVE = 'Para activarla, pegá la clave de OpenAI arriba de todo.';
-    /* cada cambio de un control de una forma de conversar: guarda solo si está activa; si falta la clave, lo dice */
-    function alCambiarCampo(el, res, guardarlo) {
+    var SIN_GEMINI = 'Para activarla, pegá la clave de Gemini arriba («Clave de Gemini»).';
+    /* cada cambio de un control de una forma de conversar: guarda solo si está activa; si falta la clave, lo dice.
+       `gemini`: la que hace falta es la de Gemini, no la de OpenAI. */
+    function alCambiarCampo(el, res, guardarlo, gemini) {
       el.addEventListener('change', function (e) {
-        if (!hayClave()) { res.mostrar('aviso', SIN_CLAVE); return; }
+        if (gemini ? !hayGemini() : !hayClave()) { res.mostrar('aviso', gemini ? SIN_GEMINI : SIN_CLAVE); return; }
         var t = e.target, campo = t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'password') ? t : null;
         guardarlo(campo);
       });
@@ -226,6 +233,34 @@ App.Voz = (function () {
       App.add(App.vaciar(cajas.clave), App.grupoForm([[titulo, [clave, acciones(resultado, probar)], { ancho: true }]]));
     }
 
+    /* ---- la clave de Gemini, también una sola (para usar Gemini en cualquiera de las voces; OpenAI sigue igual) ---- */
+    function dibujarClaveGemini() {
+      var hay = hayGemini(), resultado = cajaResultado();
+      var clave = h('input.campo', { type: 'password', autocomplete: 'new-password', spellcheck: 'false',
+        placeholder: hay ? 'Ya está guardada (pegá otra para cambiarla)' : 'Pegá tu clave de Gemini (AIza…): se guarda sola' });
+      var probar = h('button.btn.chico', { type: 'button', onclick: function () {
+        var v = clave.value.trim();
+        if (!v && !hay) { resultado.mostrar('aviso', 'Pegá la clave primero.'); return; }
+        probar.disabled = true; resultado.mostrar('info', 'Probando…', { giro: true });
+        (v ? api().post('/api/secretos/probar', { servicio: 'gemini', campos: { token: v } }) : api().post('/api/secretos/' + GEMINI + '/probar', {}))
+          .then(function (r) { resultado.mostrar(r.ok ? 'info' : 'error', r.ok ? 'La clave anda bien' : r.mensaje, r.ok ? { icono: 'ok' } : null); })
+          .catch(function (e) { resultado.mostrar('error', e.message); }).then(function () { probar.disabled = false; });
+      } }, 'Probar');
+      clave.addEventListener('change', function () {
+        var v = clave.value.trim();
+        if (!v) return;
+        resultado.limpiar();
+        App.guardando(function () {
+          return (hay ? api().put('/api/secretos/' + GEMINI, { campos: { token: v } }) : api().post('/api/secretos', { nombre: GEMINI, servicio: 'gemini', campos: { token: v } }))
+            .then(function () { App.guardado('Clave de Gemini guardada.'); return refrescar(); });
+        });
+      });
+      clave.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clave.blur(); } });
+      var titulo = [h('span.gf-tit', 'Clave de Gemini', hay ? h('span.voz-chip', 'guardada') : null, hay ? null : h('span.voz-chip.opcional', 'opcional')),
+        h('div.ayuda.antes', 'Solo si querés usar Gemini en alguna voz. La sacás en aistudio.google.com (Get API key). Se guarda cifrada y no se vuelve a mostrar.')];
+      App.add(App.vaciar(cajas.claveGemini), App.grupoForm([[titulo, [clave, acciones(resultado, probar)], { ancho: true }]]));
+    }
+
     /* ---- la transcripción ---- */
     /* «Probá cómo te entiende»: graba unos segundos del micrófono y muestra lo que entendió, con lo guardado */
     function botonEscuchar(resultado) {
@@ -259,11 +294,13 @@ App.Voz = (function () {
         // la compu y OpenAI (con la clave de arriba) no piden nada más: se guardan ya; el servidor, en cuanto tiene la dirección
         if (v === 'local') guardar({ transcripcion: { motor: 'local' } }, 'Transcripción en esta compu.');
         else if (v === 'openai' && hayClave()) guardar({ transcripcion: { motor: 'openai', secreto: NOMBRE } }, 'Transcripción con OpenAI.');
+        else if (v === 'gemini' && hayGemini()) guardar({ transcripcion: { motor: 'gemini', modelo: '' } }, 'Transcripción con Gemini.');
         else dibujarTranscripcion(v);
       } });
       var filas = [['Transcripción', seg, { ancho: true, ayuda: nota }]];
       var guardadaAca = motor === t.motor;
       if (motor === 'openai' && !hayClave()) filas.push(['', h('div.voz-clave-estado', 'Para usar OpenAI, primero pegá la clave arriba, en «Clave de OpenAI».'), { ancho: true }]);
+      else if (motor === 'gemini' && !hayGemini()) filas.push(['', h('div.voz-clave-estado', 'Para usar Gemini, primero pegá la clave arriba, en «Clave de Gemini».'), { ancho: true }]);
       else if (guardadaAca && App.Grabadora.puede()) {
         var res = cajaResultado();
         filas.push(['', acciones(res, botonEscuchar(res)), { ancho: true }]);
@@ -320,16 +357,19 @@ App.Voz = (function () {
     /* ---- conversar con la secretaría: una sola forma ---- */
     function formaGuardada() {
       if (estado.vivo && estado.vivo.motor === 'live') return 'live';
+      if (estado.vivo && estado.vivo.motor === 'gemini') return 'gemini';
       if (estado.vivo && estado.vivo.motor === 'openai') return 'vivo';
       return estado.habla.motor !== 'apagada' ? 'ida' : 'apagado';
     }
     var FORMAS = [
       { valor: 'live', titulo: 'Llamada en vivo con GPT-Live', bajada: 'El modelo nuevo de OpenAI: te escucha mientras habla, acompaña con un «ajá» y la interrumpís sin cortes. Todo lo de la oficina lo sigue haciendo ella.',
         etiquetas: ['Recomendada', 'Solo OpenAI', 'Unos US$0,07 por minuto'] },
+      { valor: 'gemini', titulo: 'Llamada en vivo con Gemini', bajada: 'El audio nativo de Google: te escucha y le hablás encima para interrumpirla. Mientras la oficina trabaja, sigue charlando. Todo lo de la oficina lo sigue haciendo ella.',
+        etiquetas: ['Alternativa', 'Solo Gemini', 'Se paga por uso en Google'] },
       { valor: 'vivo', titulo: 'Llamada en vivo por turnos (Realtime)', bajada: 'La alternativa a GPT-Live: contesta al toque y la podés interrumpir, pero habla por turnos. Todo lo de la oficina lo sigue haciendo ella.',
         etiquetas: ['Alternativa', 'Solo OpenAI', 'Más cara en llamadas largas'] },
       { valor: 'ida', titulo: 'Ida y vuelta', bajada: 'Hablás, se pasa a texto (con la transcripción de arriba), te contesta y te lo lee en voz alta.',
-        etiquetas: ['Más barato', 'OpenAI o en tu compu', 'Unos segundos de espera'] },
+        etiquetas: ['Más barato', 'OpenAI, Gemini o en tu compu', 'Unos segundos de espera'] },
       { valor: 'apagado', titulo: 'Apagado', bajada: 'Sin «Conversar» en la charla. El micrófono para dictar sigue andando.', etiquetas: [] }
     ];
 
@@ -346,7 +386,7 @@ App.Voz = (function () {
         } }, h('span.voz-radio'), h('span.voz-opcion-txt', h('b', f.titulo, f.valor === guardada && f.valor !== 'apagado' ? h('span.voz-chip', 'activa') : null),
           h('small', f.bajada),
           f.etiquetas.length ? h('span.voz-etiquetas', f.etiquetas.map(function (e) { return h('span.voz-etq', e); })) : null));
-        var cuerpo = si && f.valor === 'vivo' ? formVivo() : si && f.valor === 'live' ? formLive() : si && f.valor === 'ida' ? formIda() : null;
+        var cuerpo = si && f.valor === 'vivo' ? formVivo() : si && f.valor === 'live' ? formLive() : si && f.valor === 'gemini' ? formGemini() : si && f.valor === 'ida' ? formIda() : null;
         lista.appendChild(h('div.voz-opcion' + (si ? '.si' : ''), cab, cuerpo ? h('div.voz-opcion-cuerpo', cuerpo) : null));
       });
       App.add(App.vaciar(cajas.conversar), App.grupoForm([['Conversar con ' + nombreSec(), lista,
@@ -380,8 +420,8 @@ App.Voz = (function () {
         acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
     }
     /* al elegir una forma: con la clave, se activa ya con lo que está en pantalla; sin la clave, se dice qué falta */
-    function activarAlElegir(res, activar) {
-      setTimeout(function () { if (hayClave()) activar(); else res.mostrar('aviso', SIN_CLAVE); }, 0);
+    function activarAlElegir(res, activar, gemini) {
+      setTimeout(function () { if (gemini ? hayGemini() : hayClave()) activar(); else res.mostrar('aviso', gemini ? SIN_GEMINI : SIN_CLAVE); }, 0);
     }
 
     /* la llamada con GPT-Live: voz (las primeras son de habla hispana), cómo habla y modelo */
@@ -411,12 +451,72 @@ App.Voz = (function () {
         acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
     }
 
-    /* el ida y vuelta: con qué voz se leen las respuestas (OpenAI o un servidor local) */
+    /* la llamada con Gemini Live: voz, cómo habla y modelo */
+    function formGemini() {
+      var t = estado.vivo, G = t.gemini || { modelos: [], voces: [], modelo: '', voz: '' }, res = cajaResultado(), activa = t.motor === 'gemini';
+      var voz = selectorVoz(activa ? t.voz : '', G.voz);
+      voz.poner(G.voces);
+      var modelo = h('select.campo', G.modelos.map(function (m) { return h('option', { value: m }, m); }));
+      modelo.value = (activa && t.modelo) || G.modelo;
+      if (!modelo.value) modelo.value = G.modelo;
+      var como = campoComo(t.instrucciones, t.openai.instrucciones);
+      var instrucciones = function () { return como.value.trim(); };
+      var probar = h('button.btn.chico', { type: 'button', onclick: function () {
+        if (!hayGemini()) { res.mostrar('aviso', 'Primero pegá la clave de Gemini, arriba.'); return; }
+        if (!App.GeminiVivo || !App.GeminiVivo.disponible()) { res.mostrar('error', 'Este navegador no puede hacer llamadas con Gemini.'); return; }
+        probar.disabled = true; res.mostrar('info', 'Llamando…', { giro: true });
+        llamadaGeminiDePrueba({ modelo: modelo.value, voz: voz.valor(), instrucciones: instrucciones() }, function () { res.mostrar('info', 'Escuchá: así suena…', { giro: true }); })
+          .then(function () { res.mostrar('info', 'Así suena', { icono: 'ok' }); })
+          .catch(function (e) { res.mostrar('error', (e && e.message) || 'No pude llamar.'); })
+          .then(function () { probar.disabled = false; });
+      } }, 'Probar');
+      function guardarlo(campo, texto) {
+        guardar({ vivo: { motor: 'gemini', voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === G.modelo ? '' : modelo.value } },
+          activa ? texto : 'Llamada con Gemini activada.', { campo: campo, quieto: activa });
+      }
+      alCambiarCampo(voz, res, function (c) { if (voz.valor()) guardarlo(c, 'Voz: ' + voz.valor() + '.'); }, true);
+      alCambiarCampo(como, res, function (c) { guardarlo(c, 'Cómo habla, guardado.'); }, true);
+      alCambiarCampo(modelo, res, function () { guardarlo(null, 'Modelo: ' + modelo.value + '.'); }, true);
+      if (!activa) activarAlElegir(res, function () { guardarlo(null); }, true);
+      var falta = activa && t.efectiva && t.efectiva.falta;
+      return [
+        h('div.voz-campo', h('label', 'Voz'), h('div.ayuda.antes', 'Hablan en el idioma de la charla aunque el nombre no lo diga. Probá un par con «Probar».'), voz),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
+        G.modelos.length > 1 ? h('div.voz-campo', h('label', 'Modelo'), modelo) : null,
+        acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
+    }
+    /* «Probar» la llamada con Gemini: se abre de verdad, saluda y se corta sola (sin micrófono). */
+    function llamadaGeminiDePrueba(prueba, alHablar) {
+      var parl = App.GeminiVivo.parlante(), conexion = null;
+      function cerrar() { try { if (conexion) conexion.cerrar(); } catch (e) {} setTimeout(function () { parl.cerrar(); }, 200); }
+      return new Promise(function (ok, mal) {
+        var hablo = false, termino = false, fin = null;
+        var tope = setTimeout(function () { cerrar(); if (hablo) ok(); else mal(new Error('Conectó, pero no llegó a hablar. Probá de nuevo.')); }, 25000);
+        function listo() { clearTimeout(tope); clearInterval(fin); cerrar(); ok(); }
+        function falla(e) { clearTimeout(tope); clearInterval(fin); cerrar(); mal(e); }
+        api().post('/api/voz/gemini', { prueba: prueba }).then(function (r) {
+          return App.GeminiVivo.conectar(r, function (m) {
+            var sc = m.serverContent;
+            if (!sc) return;
+            ((sc.modelTurn && sc.modelTurn.parts) || []).forEach(function (p) {
+              if (p.inlineData && p.inlineData.data) { if (!hablo) { hablo = true; alHablar(); } parl.tocar(p.inlineData.data, App.GeminiVivo.frecuencia(p.inlineData.mimeType)); }
+            });
+            // terminó de generar: se corta cuando termina de sonar
+            if (sc.turnComplete && !termino) { termino = true; fin = setInterval(function () { if (!parl.hablando()) listo(); }, 200); }
+          }, function (motivo) { if (!termino) falla(new Error('Gemini cortó la llamada' + (motivo ? ': ' + motivo : '') + '.')); }).then(function (c) {
+            conexion = c;
+            c.enviar({ clientContent: { turns: [{ role: 'user', parts: [{ text: r.saludo || 'Saludá en una frase corta.' }] }], turnComplete: true } });
+          });
+        }).catch(falla);
+      });
+    }
+
+    /* el ida y vuelta: con qué voz se leen las respuestas (OpenAI, Gemini o un servidor local) */
     function formIda() {
       var t = estado.habla;
-      var motor = motorIda || (t.motor === 'servidor' ? 'servidor' : 'openai');
+      var motor = motorIda || (t.motor === 'servidor' ? 'servidor' : t.motor === 'gemini' ? 'gemini' : 'openai');
       var caja = h('div');
-      var seg = App.elegir({ forma: 'segmento', ancho: true, valor: motor, opciones: [{ valor: 'openai', titulo: 'OpenAI' }, { valor: 'servidor', titulo: 'Servidor local' }],
+      var seg = App.elegir({ forma: 'segmento', ancho: true, valor: motor, opciones: [{ valor: 'openai', titulo: 'OpenAI' }, { valor: 'gemini', titulo: 'Gemini' }, { valor: 'servidor', titulo: 'Servidor local' }],
         alCambiar: function (v) { motorIda = v; dibujarConversar(); } });   // OpenAI se activa solo (con la clave); el servidor, con la dirección
       if (motor === 'openai') {
         var res = cajaResultado(), activa = t.motor === 'openai' && formaGuardada() === 'ida';
@@ -438,13 +538,43 @@ App.Voz = (function () {
           h('div.voz-campo', h('label', 'Voz'), voz),
           h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
           acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null]);
+      } else if (motor === 'gemini') {
+        App.add(caja, formIdaGemini(t));
       } else {
         App.add(caja, formServidor('habla', t, true, function (c) { return { vivo: { motor: 'apagada' }, habla: c }; }, 'Ida y vuelta con tu servidor activado.', t.motor === 'servidor' && formaGuardada() === 'ida'));
       }
       return [h('div.voz-campo', h('label', 'Con qué voz te contesta'), seg), caja];
     }
 
-    App.add(hj.cuerpo, [cajas.clave, cajas.transcripcion, cajas.conversar]);
+    /* el ida y vuelta con la voz de Gemini (un modelo TTS): voz, cómo habla y modelo */
+    function formIdaGemini(t) {
+      var G = t.gemini || { modelos: [], voces: [], modelo: '', voz: '' };
+      var res = cajaResultado(), activa = t.motor === 'gemini' && formaGuardada() === 'ida';
+      var voz = selectorVoz(t.motor === 'gemini' ? t.voz : '', G.voz);
+      voz.poner(G.voces);
+      var modelo = h('select.campo', G.modelos.map(function (m) { return h('option', { value: m }, m); }));
+      modelo.value = (t.motor === 'gemini' && t.modelo) || G.modelo;
+      if (!modelo.value) modelo.value = G.modelo;
+      var como = campoComo(t.motor === 'gemini' ? t.instrucciones : '', t.openai.instrucciones);
+      var instrucciones = function () { return como.value.trim(); };
+      var probar = botonProbar('habla', res, function () { return { motor: 'gemini', modelo: modelo.value, voz_nombre: voz.valor(), instrucciones: instrucciones() || t.openai.instrucciones }; });
+      var guardarlo = function (campo, texto) {
+        guardar({ vivo: { motor: 'apagada' }, habla: { motor: 'gemini', voz: voz.valor(), instrucciones: instrucciones(), modelo: modelo.value === G.modelo ? '' : modelo.value } },
+          activa ? texto : 'Ida y vuelta con Gemini activado.', { campo: campo, quieto: activa });
+      };
+      alCambiarCampo(voz, res, function (c) { if (voz.valor()) guardarlo(c, 'Voz: ' + voz.valor() + '.'); }, true);
+      alCambiarCampo(como, res, function (c) { guardarlo(c, 'Cómo habla, guardado.'); }, true);
+      alCambiarCampo(modelo, res, function () { guardarlo(null, 'Modelo: ' + modelo.value + '.'); }, true);
+      if (!activa) activarAlElegir(res, function () { guardarlo(null); }, true);
+      var falta = activa && t.efectiva && t.efectiva.falta;
+      return [
+        h('div.voz-campo', h('label', 'Voz'), voz),
+        h('div.voz-campo', h('label', 'Cómo habla'), h('div.ayuda.antes', AYUDA_COMO), como),
+        G.modelos.length > 1 ? h('div.voz-campo', h('label', 'Modelo'), modelo) : null,
+        acciones(res, probar), falta ? App.avisoCaja('aviso', falta) : null];
+    }
+
+    App.add(hj.cuerpo, [cajas.clave, cajas.claveGemini, cajas.transcripcion, cajas.conversar]);
     refrescar();
     return hj;
   }

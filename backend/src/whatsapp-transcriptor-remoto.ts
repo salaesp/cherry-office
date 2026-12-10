@@ -1,7 +1,7 @@
 // Igual que whatsapp-transcriptor.ts (mismo contrato con `whatsapp.ts`), pero en vez de cargar Whisper manda cada audio a un
 // servidor de voz compartido (voz-remota.ts). Lo elige whatsapp.ts cuando está HQ_VOZ_URL.
 //
-// Entorno: HQ_VOZ_URL, HQ_VOZ_MODELO (opcional), HQ_VOZ_CLAVE (opcional), HQ_WA_CLAVE (los audios están cifrados con ella),
+// Entorno: HQ_VOZ_URL, HQ_VOZ_MODELO (opcional), HQ_VOZ_CLAVE (opcional), HQ_VOZ_PROVEEDOR (`gemini`, o nada: API de OpenAI), HQ_WA_CLAVE (los audios están cifrados con ella),
 // HQ_WA_IDIOMA (spanish | auto).
 import fs from 'node:fs'
 import process from 'node:process'
@@ -15,7 +15,7 @@ if (!process.send) {
 }
 
 const CLAVE = /^[0-9a-f]{64}$/i.test(process.env.HQ_WA_CLAVE ?? '') ? Buffer.from(process.env.HQ_WA_CLAVE!, 'hex') : undefined
-const op = { url: process.env.HQ_VOZ_URL ?? '', modelo: process.env.HQ_VOZ_MODELO, clave: process.env.HQ_VOZ_CLAVE, idioma: process.env.HQ_WA_IDIOMA || 'spanish' }
+const op = { url: process.env.HQ_VOZ_URL ?? '', modelo: process.env.HQ_VOZ_MODELO, clave: process.env.HQ_VOZ_CLAVE, idioma: process.env.HQ_WA_IDIOMA || 'spanish', ...(process.env.HQ_VOZ_PROVEEDOR === 'gemini' ? { proveedor: 'gemini' as const } : {}) }
 const maxBytes = 100 * 1024 * 1024
 
 // Los audios van de a uno: el servidor de voz lo comparten otras oficinas.
