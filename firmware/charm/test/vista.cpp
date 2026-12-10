@@ -68,10 +68,11 @@ int main(int argc, char** argv) {
   Conexion cx; cx.camino = "Wifi «Casa»"; cx.oficina = "cherry-office.tail5c3a2.ts.net"; cx.anduvo = "hace 2 h";
   cx.mensaje = explicarFalla(CF_DNS, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa"); cx.colorMensaje = tema::PELIGRO;
   pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("37-conexion-falla");
-  cx.anda = true; cx.camino = "Celu (el wifi no llega)"; cx.anduvo = "recién"; cx.colorMensaje = tema::AVISO;
+  cx.anda = true; cx.camino = "Celu (el wifi no llega)"; cx.anduvo = "recién"; cx.colorMensaje = tema::AVISO; cx.durmio = "7 h 40 min";
   cx.mensaje = explicarFalla(CF_TIEMPO, -1, "https://cherry-office.tail5c3a2.ts.net", "Casa");
   pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("38-conexion-celu");
   cx.camino = "Wifi «Casa»"; cx.oficina = "192.168.0.10"; cx.mensaje = "Anda bien."; cx.colorMensaje = tema::SUAVE; cx.probando = true;
+  cx.durmio = "No: un celu lo configura";
   pantallaConexion(l, cx); guias(l, {"", "Volver"}); guardar("39-conexion-anda");
   botonera().izquierda = true; aj.botones = 2;
   pantallaCharla(l, c); guias(l, {"Seguir", "Volver"}); guardar("35-charla-izquierda");

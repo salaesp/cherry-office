@@ -23,11 +23,11 @@ App.CharmBle = (function () {
   /* Elige el charm y se conecta. Devuelve {dev, servicio, car: {nombre: característica}}. La primera lectura cifrada dispara el
      vínculo: Android muestra el número y el charm también. */
   function conectar() {
-    var dev;
-    return navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICIO] }] }).then(function (d) {
-      dev = d;
-      return d.gatt.connect();
-    }).then(function (g) { return g.getPrimaryService(SERVICIO); }).then(function (s) {
+    return navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICIO] }] }).then(conectarA);
+  }
+  /* Se conecta (o se vuelve a conectar) a un charm ya elegido. */
+  function conectarA(dev) {
+    return dev.gatt.connect().then(function (g) { return g.getPrimaryService(SERVICIO); }).then(function (s) {
       var car = {};
       return Promise.all([INFO, REDES, CONFIG, ESTADO, SALIDA, ENTRADA].map(function (u) {
         return s.getCharacteristic(u).then(function (c) { car[u] = c; });
@@ -214,14 +214,30 @@ App.CharmBle = (function () {
     var estado = h('p.ayuda'), cuenta = h('p.ayuda'), err = h('div.error-txt');
     App.add(hj.cuerpo, h('div.aj-grupo', h('b', 'Con esta pantalla abierta, el charm usa el celu cuando no tiene wifi.'), estado, cuenta), err);
     function poner(t) { estado.textContent = t; }
+    var pedidos = 0;
+    function contar() { pedidos++; cuenta.textContent = pedidos === 1 ? 'Pasó 1 pedido.' : 'Pasaron ' + pedidos + ' pedidos.'; }
+    // con la pantalla apagada el charm se duerme del todo (y corta) y cada 15 minutos se despierta a buscar el celu: se reconecta solo
+    function reconectar() {
+      if (cerrado || (con && con.dev.gatt.connected)) return;
+      conectarA(con.dev).then(function (c) {
+        if (cerrado) { desconectar(c); return; }
+        con = c; puente = Puente(con, contar);
+        return puente.iniciar().then(function () { poner('Conectado. Dejá la pantalla prendida y la oficina abierta acá mientras lo usás.'); });
+      }).catch(function () { if (!cerrado) setTimeout(reconectar, 3000); });
+    }
     poner('Elegí el charm en la lista del navegador.');
     conectar().then(function (c) {
       con = c;
-      c.dev.addEventListener('gattserverdisconnected', function () { if (!cerrado) poner('Se cortó: el charm quedó lejos o se apagó. Cerrá y volvé a abrir el puente.'); });
+      c.dev.addEventListener('gattserverdisconnected', function () {
+        if (cerrado) return;
+        if (puente) puente.parar();
+        poner('Esperando al charm (se durmió o quedó lejos): se vuelve a conectar solo.');
+        setTimeout(reconectar, 1000);
+      });
       return leerJson(c.car[INFO]);
     }).then(function (info) {
       if (!info.vinculado) { poner('Este charm todavía no está sumado a la oficina: usá «Sumar charm».'); return; }
-      puente = Puente(con, function (n) { cuenta.textContent = n === 1 ? 'Pasó 1 pedido.' : 'Pasaron ' + n + ' pedidos.'; });
+      puente = Puente(con, contar);
       return puente.iniciar().then(pantallaPrendida).then(function (l) {
         candado = l;
         poner('Conectado. Dejá la pantalla prendida y la oficina abierta acá mientras lo usás.');

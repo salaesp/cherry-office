@@ -463,6 +463,7 @@ struct Conexion {
   std::string camino;                     // «Wifi «Casa»», «Celu (el wifi no llega)», «Ninguno»
   std::string oficina;                    // la dirección (el nombre)
   std::string anduvo;                     // «hace 3 min», «Todavía no»
+  std::string durmio;                     // cuánto durmió del todo desde que se usó, o por qué no se duerme («No: espera una respuesta»)
   std::string mensaje;                    // la última falla en palabras, o «Anda bien.»
   uint16_t colorMensaje = tema::SUAVE;
   bool probando = false;
@@ -479,12 +480,14 @@ inline void pantallaConexion(Lienzo& l, const Conexion& c) {
   l.escribir(MEDIA, c.anda ? "Anda" : "Sin conexión", MARGEN + 18, 44, ce);
   // los datos: rótulo chico y el valor al lado (la dirección puede ocupar dos renglones)
   int y = 74;
-  const char* rotulos[3] = {"Camino", "Oficina", "Anduvo"};
-  const std::string* valores[3] = {&c.camino, &c.oficina, &c.anduvo};
-  for (int i = 0; i < 3; i++) {
-    const int alto = i == 1 ? 38 : 19, x0 = izqLibre(y, alto), x1 = x0 + 62, x2 = derLibre(y, alto);
+  const char* rotulos[4] = {"Camino", "Oficina", "Anduvo", "Durmió"};
+  const std::string* valores[4] = {&c.camino, &c.oficina, &c.anduvo, &c.durmio};
+  for (int i = 0; i < 4; i++) {
+    if (i == 3 && c.durmio.empty()) break;
+    const bool dos = i == 1 || i == 3;      // la dirección y por qué no se duerme pueden ocupar dos renglones
+    const int alto = dos ? 38 : 19, x0 = izqLibre(y, alto), x1 = x0 + 62, x2 = derLibre(y, alto);
     l.escribir(CHICA, rotulos[i], x0, y, tema::TENUE);
-    y += i == 1 ? l.parrafo(CHICA, *valores[i], x1, y, x2 - x1, 2, 19, tema::TEXTO) + 3 : (l.escribir(CHICA, cortarConPuntos(CHICA, u32(*valores[i]), x2 - x1), x1, y, tema::TEXTO), 22);
+    y += dos ? l.parrafo(CHICA, *valores[i], x1, y, x2 - x1, 2, 19, tema::TEXTO) + 3 : (l.escribir(CHICA, cortarConPuntos(CHICA, u32(*valores[i]), x2 - x1), x1, y, tema::TEXTO), 22);
   }
   y += 6;
   const int x0 = izqLibre(y, ALTO - 16 - y), x1 = derLibre(y, ALTO - 16 - y);

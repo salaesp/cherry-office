@@ -254,7 +254,34 @@ int main() {
     Mensaje ms; ms.cuerpo = largo; ms.progreso = 150; pantallaMensaje(l, ms);
     Escuchando e; pantallaEscuchando(l, e); Pensando pe; pe.entendido = largo; pantallaPensando(l, pe);
     cartel(l, largo, "Deshacer");
+    Conexion cx; pantallaConexion(l, cx); cx.camino = cx.oficina = cx.anduvo = cx.durmio = cx.mensaje = largo; pantallaConexion(l, cx);
     CHECK(true);
+  }
+
+  // dormir: qué lo frena
+  {
+    EstadoDormir e; CHECK(frenoDormir(e) == FRENO_NADA);
+    e.celuConectado = true; e.celuPuente = true; CHECK(frenoDormir(e) == FRENO_NADA);          // el puente no lo frena
+    e.celuPuente = false; e.celuConectadoMs = 1000; CHECK(frenoDormir(e) == FRENO_CONFIGURANDO);
+    e.celuConectadoMs = CONFIGURANDO_MAX_MS; CHECK(frenoDormir(e) == FRENO_NADA);              // conectado de más: no frena para siempre
+    e.pregunta = true; CHECK(frenoDormir(e) == FRENO_PREGUNTA); e.pregunta = false;
+    e.pendiente = true; CHECK(frenoDormir(e) == FRENO_DESHACER); e.pendiente = false;
+    e.enchufado = true; CHECK(frenoDormir(e) == FRENO_ENCHUFADO); e.enchufado = false;
+    e.bateria = false; CHECK(frenoDormir(e) == FRENO_SIN_BATERIA);
+    for (int f = FRENO_SIN_BATERIA; f <= FRENO_CONFIGURANDO; f++) CHECK(*textoFreno((Freno)f));
+    CHECK(duracionTexto(0) == "0 min" && duracionTexto(40 * 60 + 59) == "40 min");
+    CHECK(duracionTexto(6 * 3600 + 20 * 60) == "6 h 20 min" && duracionTexto(2 * 3600) == "2 h");
+    CHECK(duracionTexto(86400 + 3 * 3600) == "1 día 3 h" && duracionTexto(3 * 86400) == "3 días");
+  }
+  // levantarlo: dos movimientos separados sí, un golpe solo no
+  {
+    Levantar l;
+    CHECK(!l.muestra(true, 1000) && !l.muestra(true, 1150) && !l.muestra(false, 1300));   // un golpe (dos lecturas pegadas)
+    CHECK(!l.muestra(false, 3000));                                                       // y se olvida
+    CHECK(!l.muestra(true, 3000) && !l.muestra(false, 3150) && l.muestra(true, 3450));    // arranque y frenada: sí
+    CHECK(!l.muestra(true, 6000) && !l.muestra(true, 7500));                              // muy separados: no
+    CHECK(l.muestra(true, 7800));                                                         // (el segundo empezó otro)
+    CHECK(!l.muestra(false, 9000));
   }
 
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);

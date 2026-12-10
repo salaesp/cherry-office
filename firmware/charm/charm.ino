@@ -11,7 +11,9 @@
 //                  4 segundos para deshacer; si se puede contestar, BOOT contesta hablando.
 //   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima (aunque la pantalla esté apagada).
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado, en vez de apagarse queda de reloj (modo mesa). Con batería, a los
-//   10 minutos apagado duerme del todo y se despierta cada 15 minutos a ver si hay avisos.
+//   10 minutos apagado duerme del todo (aunque el celu esté de puente) y se despierta cada 15 minutos a ver si hay avisos: por wifi o,
+//   si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se conecte. Levantarlo o tocar la pantalla
+//   apagada la prende un ratito (un vistazo): eso no vuelve a contar los 10 minutos, así en la mochila igual se duerme.
 //   PWR: vuelve (cierra lo que esté encima, o apaga la pantalla).
 //   BOOT apretado 5 segundos al encender: borra la configuración.
 // Vincular: la primera vez se suma desde el celu (Android, Chrome): Ajustes › Dispositivos › Sumar charm, por Bluetooth. En la calle,
@@ -37,7 +39,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "2.3.0"
+#define VERSION_CHARM "2.4.0"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -54,6 +56,10 @@ static const int BRILLO_BAJO = 12, BRILLO_MESA = 6;
 static const uint32_t DORMIR_MS = 10UL * 60 * 1000;
 static const uint32_t CHARLA_CADA_MS = 10000;       // mirando la charla, cada cuánto se fija si se siguió en otro lado
 static const uint32_t DESPERTAR_S = 15 * 60;        // dormido, cada cuánto se fija si hay avisos
+static const int INTENTOS_PUENTE = 4;               // despierto solo, cuántas veces seguidas busca al celu de puente sin encontrarlo (1 h)
+static const uint32_t ESPERA_PUENTE_MS = 20000;     // despierto solo, cuánto espera a que el celu se conecte
+static const uint32_t VISTAZO_MS = 15000;           // levantarlo o tocar la pantalla apagada: la prende este rato
+static const int MAX_VISTAZOS = 3;                  // seguidos sin usarlo: después levantarlo ya no la prende (hasta que se use)
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
 static const uint32_t DESHACER_MS = 4000;
 static const size_t TANDA = 320;                    // 20 ms de audio
@@ -97,6 +103,10 @@ struct Pendiente { bool hay = false; std::string tarjeta, boton; uint32_t hasta 
 RTC_DATA_ATTR static int rtcUltimo = -1;            // el último aviso visto (-1: todavía no se preguntó)
 RTC_DATA_ATTR static int rtcZona = 0;
 RTC_DATA_ATTR static time_t rtcUltimaCharla = 0;
+RTC_DATA_ATTR static time_t rtcDormidoDesde = 0;    // cuándo se durmió (para sumar cuánto durmió)
+RTC_DATA_ATTR static uint32_t rtcDurmioS = 0;       // cuánto durmió del todo desde la última vez que se usó
+RTC_DATA_ATTR static int rtcPuente = 0;             // despierto solo, cuántas veces más buscar al celu de puente (0: no buscarlo)
+RTC_DATA_ATTR static bool rtcPorCelu = false;       // lo último anduvo por el celu: despierto solo, primero por ahí
 
 static Preferences prefs;
 static Lienzo* lienzo = nullptr;
@@ -131,6 +141,13 @@ static bool bootAntes = false; static uint32_t bootCambio = 0;
 
 // luz
 static Luz luz = LUZ_ALTA; static uint32_t ultimaUi = 0, apagadaDesde = 0, ultimoMovim = 0;
+static bool suelto = false;                         // la pantalla está prendida por un vistazo (levantarlo, un toque), no porque se use
+static int vistazos = 0;                            // vistazos seguidos sin usarlo
+static bool huboUso = false;                        // se usó desde que arrancó (al dormirse, «Durmió» vuelve a contar de cero)
+static Levantar levantar;
+static uint32_t durmioAntes = 0;                    // cuánto durmió antes de este despertar (la pantalla Conexión)
+static Freno frenoVisto = FRENO_NADA;               // lo último que no lo dejó dormir
+static uint32_t celuDesde = 0;                      // desde cuándo hay un celu conectado
 
 // tareas
 static TaskHandle_t tareaSondeo = nullptr;
@@ -220,14 +237,17 @@ static bool leerInicio(const std::string& cuerpo, DatosInicio& d) {
   return true;
 }
 
-static DatosInicio preguntarInicio(int desde) {
-  Pedido p; p.ruta = "/api/charm/inicio?desde=" + std::to_string(desde); p.esperaMs = 12000;
+static DatosInicio preguntarInicioPor(int desde, bool soloWifi, bool soloPuente, int esperaMs) {
+  Pedido p; p.ruta = "/api/charm/inicio?desde=" + std::to_string(desde); p.esperaMs = esperaMs;
+  p.soloWifi = soloWifi; p.soloPuente = soloPuente;
   Resp r = pedir(p);
   DatosInicio d; d.status = r.status;
   if (r.status != 200) d.error = motivo(r);
   else if (!leerInicio(r.cuerpo, d)) { d.status = -1; d.error = "La oficina contestó algo que no entiendo."; }
   return d;
 }
+
+static DatosInicio preguntarInicio(int desde) { return preguntarInicioPor(desde, false, false, 12000); }
 
 /* Pregunta a la oficina cada tanto. Una falla suelta no se muestra: se reintenta a los 5 y a los 15 s, y recién a la tercera seguida
    (o si la oficina dice que el charm no está vinculado) pasa a «Sin conexión»; mientras, queda lo último que trajo. */
@@ -296,6 +316,7 @@ static void mostrarAviso(const AvisoOf& a, int otros) {
   if (t) for (auto& b : t->botones) encima.botones.push_back({b.titulo, b.fuerte});
   encimaTarjeta = t ? t->id : ""; encimaEsSino = false;
   vista = VI_ENCIMA; redibujar = true;
+  suelto = false;                                    // un aviso queda prendido el tiempo de siempre
   prenderPantalla();
   pitidoAviso();
 }
@@ -1030,6 +1051,8 @@ static Conexion armarConexion() {
   else if (e.wifiNoLlega && e.wifi.hay) { c.mensaje = explicar(e.wifi); c.colorMensaje = tema::AVISO; }   // «Camino» ya dice que el wifi no llega
   else if (!e.huboExito && !e.ultima.hay) c.mensaje = "Todavía no probé.";
   else c.mensaje = "Anda bien.";
+  if (frenoVisto != FRENO_NADA) c.durmio = std::string("No: ") + textoFreno(frenoVisto);
+  else if (durmioAntes >= 60) c.durmio = duracionTexto(durmioAntes);
   c.probando = probando;
   return c;
 }
@@ -1131,25 +1154,73 @@ static void prenderPantalla() {
 
 static bool ocupado() { return vista == VI_ESCUCHANDO || vista == VI_PENSANDO || vista == VI_LLAMADA || tocando; }
 
+/* Se usó de verdad (un toque con la pantalla prendida, un botón): deja de ser un vistazo. */
+static void usado() { suelto = false; vistazos = 0; huboUso = true; }
+
+static std::string nombreBle() {
+  uint8_t mac[6]; WiFi.macAddress(mac);
+  char nom[16]; snprintf(nom, sizeof nom, "Charm-%02X%02X", mac[4], mac[5]);
+  return nom;
+}
+
+/* Duerme del todo hasta dentro de 15 minutos (o hasta que lo toquen o aprieten BOOT). No vuelve: al despertar arranca de nuevo. */
+static void dormirYa() {
+  bc_cortar();                                       // el celu de puente se entera enseguida y espera a que vuelva
+  rtcDormidoDesde = time(nullptr);
+  placa_dormir_profundo(DESPERTAR_S);
+}
+
+/* Con la pantalla apagada hace 10 minutos: anota por dónde anduvo (para despertarse a fijarse por el mismo camino) y se duerme. */
+static void dormir() {
+  rtcPorCelu = conexion().camino == CAMINO_CELU;
+  rtcPuente = (bc_puente_listo() || rtcPorCelu) ? INTENTOS_PUENTE : 0;
+  if (huboUso) rtcDurmioS = 0;                       // «Durmió» cuenta desde la última vez que se usó
+  rtcUltimaCharla = ultimaCharla;
+  Serial.printf("[dormir] me duermo (%s)\n", rtcPorCelu ? "al despertar me fijo por el celu" : rtcPuente ? "al despertar, wifi y si no el celu" : "al despertar me fijo por wifi");
+  Serial.flush();
+  dormirYa();
+}
+
+static EstadoDormir estadoDormir(uint32_t ahora) {
+  EstadoDormir e;
+  e.bateria = hay & PLACA_OK_BATERIA; e.enchufado = placa_enchufada(); e.configurado = configurado();
+  e.pregunta = pregunta != nullptr; e.pendiente = pendiente.hay;
+  e.celuConectado = bc_conectado(); e.celuPuente = bc_puente_listo(); e.celuConectadoMs = ahora - celuDesde;
+  return e;
+}
+
 static void cuidarLuz() {
   const uint32_t ahora = millis();
+  static bool celuAntes = false;
+  const bool celu = bc_conectado();
+  if (celu && !celuAntes) celuDesde = ahora;
+  celuAntes = celu;
   if (ocupado()) { if (luz != LUZ_ALTA) prenderPantalla(); ultimaUi = ahora; return; }
   if (vista == VI_MESA) {
     if (!placa_enchufada()) { prenderPantalla(); return; }
     static uint32_t minuto = 0; if (ahora / 60000 != minuto) { minuto = ahora / 60000; redibujar = true; }
     return;
   }
-  const uint32_t apagar = APAGA_MS[acotar(ajustes.apaga, 0, 2)];
+  const uint32_t apagar = suelto ? VISTAZO_MS : APAGA_MS[acotar(ajustes.apaga, 0, 2)];
   if (luz == LUZ_ALTA && ahora - ultimaUi > apagar / 2) { placa_brillo(std::min(BRILLO_BAJO, brilloAhora())); luz = LUZ_BAJA; }
   if (luz == LUZ_BAJA && ahora - ultimaUi > apagar) {
     if (placa_enchufada() && configurado() && vista == VI_PAGINAS) { vista = VI_MESA; placa_brillo(BRILLO_MESA); redibujar = true; return; }
-    placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora;
+    placa_pantalla_dormir(true); luz = LUZ_APAGADA;
+    if (!suelto) apagadaDesde = ahora;               // un vistazo no vuelve a contar los 10 minutos para dormirse
+    if (hay & PLACA_OK_MOVIM) placa_movimiento();    // cómo quedó apoyado: lo que cuenta es moverlo desde acá
+    levantar = Levantar();
   }
   if (luz == LUZ_APAGADA) {
-    if ((hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) { ultimoMovim = ahora; if (placa_movimiento()) { prenderPantalla(); return; } }
-    if (ahora - apagadaDesde > DORMIR_MS && (hay & PLACA_OK_BATERIA) && !placa_enchufada() && !pregunta && !pendiente.hay && !bc_conectado() && configurado()) {
-      rtcUltimaCharla = ultimaCharla;
-      placa_dormir_profundo(DESPERTAR_S);           // no vuelve: al despertar arranca de nuevo
+    if ((hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) {
+      ultimoMovim = ahora;
+      if (levantar.muestra(placa_movimiento(), ahora) && vistazos < MAX_VISTAZOS) { vistazos++; suelto = true; prenderPantalla(); return; }
+    }
+    if (ahora - apagadaDesde > DORMIR_MS) {
+      static Freno antes = FRENO_NADA;
+      const Freno f = frenoDormir(estadoDormir(ahora));
+      if (f == FRENO_NADA) dormir();                 // no vuelve: al despertar arranca de nuevo
+      if (f != antes) { antes = f; Serial.printf("[dormir] no me duermo: %s\n", textoFreno(f)); }
+      if (f != FRENO_ENCHUFADO) frenoVisto = f;
     }
   }
 }
@@ -1157,13 +1228,43 @@ static void cuidarLuz() {
 // ---------------- arranque ----------------
 static void mensajeYa(const std::string& titulo, const std::string& cuerpo) { Mensaje m; m.titulo = titulo; m.cuerpo = cuerpo; pantallaYa(m); }
 
-/* Despertó solo (el reloj): se fija si hay avisos sin prender la pantalla; si no hay, vuelve a dormir. */
+/* Despierto solo: prende el Bluetooth anunciándose seguido y espera a que el celu de puente se conecte. */
+static bool esperarPuente(uint32_t ms) {
+  bc_anuncio_rapido(1);
+  bc_iniciar(nombreBle().c_str());
+  const uint32_t t0 = millis();
+  while (!bc_puente_listo() && millis() - t0 < ms) delay(100);
+  bc_anuncio_rapido(0);
+  return bc_puente_listo();
+}
+
+/* Despierto solo: pregunta por el celu, si estaba de puente. Si no aparece INTENTOS_PUENTE veces seguidas, deja de buscarlo. */
+static DatosInicio inicioPorCelu() {
+  DatosInicio d;
+  if (rtcPuente <= 0) return d;
+  const uint32_t t0 = millis();
+  if (!esperarPuente(ESPERA_PUENTE_MS)) { rtcPuente--; Serial.printf("[dormir] el celu no apareció (lo busco %d veces más)\n", rtcPuente); return d; }
+  Serial.printf("[dormir] el celu se conectó en %u ms\n", (unsigned)(millis() - t0));
+  rtcPuente = INTENTOS_PUENTE;
+  d = preguntarInicioPor(rtcUltimo, false, true, 15000);
+  if (d.status >= 1) rtcPorCelu = true;
+  return d;
+}
+
+/* Despertó solo (el reloj): se fija si hay avisos sin prender la pantalla, por wifi o por el celu (primero por donde anduvo lo
+   último); si no hay, vuelve a dormir. */
 static void despertarCallado() {
   placa_brillo(0); placa_pantalla_dormir(true);
   if (!configurado() || rtcUltimo < 0) return;       // sin nada con qué comparar: arranca normal
-  if (!conectarWifi(8000)) placa_dormir_profundo(DESPERTAR_S);
-  DatosInicio d = preguntarInicio(rtcUltimo);
-  if (d.status != 200 || d.avisos.empty()) placa_dormir_profundo(DESPERTAR_S);
+  const uint32_t t0 = millis();
+  DatosInicio d;
+  const bool celuPrimero = rtcPorCelu && rtcPuente > 0;
+  if (celuPrimero) d = inicioPorCelu();
+  if (d.status < 1 && conectarWifi(8000)) { d = preguntarInicioPor(rtcUltimo, true, false, 8000); if (d.status >= 1) rtcPorCelu = false; }
+  if (!celuPrimero && d.status < 1) d = inicioPorCelu();
+  Serial.printf("[dormir] me fijé %s: %d, %u avisos (%u ms)\n", d.status < 1 ? "y no llegué" : rtcPorCelu ? "por el celu" : "por wifi",
+                d.status, (unsigned)d.avisos.size(), (unsigned)(millis() - t0));
+  if (d.status != 200 || d.avisos.empty()) { Serial.flush(); dormirYa(); }
   // hay avisos: arranca normal y los muestra en el primer sondeo (rtcUltimo sigue en el de antes)
 }
 
@@ -1179,8 +1280,16 @@ void setup() {
   cargarConfig();
   cargarAjustes(); aplicarAjustes();
   const int desperto = placa_desperto_por();
+  // cuánto durmió del todo (la hora sigue andando mientras duerme)
+  if (desperto == PLACA_DESPERTO_ENCENDIDO) { rtcDurmioS = 0; rtcPuente = 0; rtcPorCelu = false; }
+  else if (rtcDormidoDesde > 1600000000 && time(nullptr) > rtcDormidoDesde) rtcDurmioS += (uint32_t)(time(nullptr) - rtcDormidoDesde);
+  rtcDormidoDesde = 0;
+  durmioAntes = rtcDurmioS;
   oficinaIniciar();
   if (desperto == PLACA_DESPERTO_RELOJ) despertarCallado();
+  // lo despertó la pantalla: puede ser sin querer (en la mochila), así que es un vistazo y, si no se usa, se vuelve a dormir enseguida
+  if (desperto == PLACA_DESPERTO_TOQUE) { suelto = true; vistazos = 1; apagadaDesde = millis() - DORMIR_MS - 1; tragar = true; }
+  if (desperto == PLACA_DESPERTO_BOTON) usado();
   placa_pantalla_dormir(false);
   placa_brillo(brilloAhora());
 
@@ -1209,9 +1318,10 @@ void setup() {
   xTaskCreatePinnedToCore(tareaDeTocar, "tocar", 12288, nullptr, 9, &tareaTocar, 0);
 
   infoBle();
-  uint8_t mac[6]; WiFi.macAddress(mac);
-  char nom[16]; snprintf(nom, sizeof nom, "Charm-%02X%02X", mac[4], mac[5]);
-  bc_iniciar(nom);
+  bc_iniciar(nombreBle().c_str());                   // si despertó a buscar el celu, ya está andando
+  Serial.printf("[dormir] desperté (%s); durmió %s desde que se usó\n",
+                desperto == PLACA_DESPERTO_ENCENDIDO ? "al prenderlo" : desperto == PLACA_DESPERTO_TOQUE ? "la pantalla" : desperto == PLACA_DESPERTO_BOTON ? "BOOT" : "con avisos",
+                duracionTexto(durmioAntes).c_str());
 
   if (!configurado()) { vista = VI_VINCULAR; vinc = Vincular(); }
   else { vista = VI_PAGINAS; pagina = P_INICIO; }
@@ -1318,11 +1428,15 @@ void loop() {
   const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
   if (dedo || bootBajo || pwr) {
     if (luz == LUZ_APAGADA || vista == VI_MESA) {   // despertar la pantalla no cuenta como apretar nada (BOOT sí: hablar)
+      // tocar la pantalla apagada es un vistazo (puede ser sin querer: en la mochila); un botón, no
+      if (luz == LUZ_APAGADA && dedo && !bootBajo && !pwr) { suelto = true; if (vistazos < MAX_VISTAZOS) vistazos++; }
+      else usado();
       prenderPantalla();
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }
     }
     if (luz == LUZ_BAJA) prenderPantalla();
+    if (!(dedo && tragar)) usado();                  // el dedo que la prendió todavía apoyado no cuenta
     ultimaUi = ahora;
   }
   if (tragar) { if (!dedo) tragar = false; delay(10); return; }
@@ -1340,7 +1454,7 @@ void loop() {
       if (bootBajo) { if (tocando) { callar(); vistaCharla.tocando = -1; } empezarGrabacion(tarjetaParaContestar()); break; }
       if (pwr) {
         if (pagina != P_INICIO) { pagina = P_INICIO; redibujar = true; }
-        else { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora; }
+        else { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = ahora; if (hay & PLACA_OK_MOVIM) placa_movimiento(); levantar = Levantar(); }
         break;
       }
       if (g.tipo == G_DESLIZ) {
