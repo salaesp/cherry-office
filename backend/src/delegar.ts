@@ -27,6 +27,7 @@ import { cambiosDeCharla, cambiosPendientes } from './secretaria-creadora.js'
 import { memoriaExternaDe } from './memoria-externa.js'
 import { memoriaSecretariaDe } from './secretaria-memoria.js'
 import { aprendizajesDe } from './aprendizajes-charla.js'
+import type { ServicioDependencias } from './dependencias.js'
 import { bibliotecaDe } from './biblioteca.js'
 import { conocimientoDe } from './conocimiento.js'
 import { memoriaDe } from './memoria.js'
@@ -35,6 +36,10 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
 import { formatearHora } from './hora.js'
+
+/** Las propuestas de skill de una charla (`skillsDeCharla` de rutas-skills.ts, en `s.huecos`: sin importarlo, así no cambia el
+ *  orden en que se registran los módulos). Lo mismo con las dependencias. */
+type SkillsDeCharla = (carpeta: string, sid: string) => (Obj & { creada: number })[]
 
 /** Lo que espera una decisión en lo que la oficina ya sabe (va en «Para la memoria» de la Bandeja): choques y la propuesta de
  *  la primera vez del bibliotecario (memoria.ts), documentos que contradicen lo anotado (biblioteca.ts) y, de las respuestas
@@ -526,6 +531,10 @@ export class Delegaciones {
       cambios: cambiosDeCharla(this.s, oficina, sid),
       // lo que se propone recordar de esta charla (aprendizajes-charla.ts), debajo de la respuesta de su turno
       aprendizajes: aprendizajesDe(this.s)?.deCharlaJSON(oficina, sid) ?? [],
+      // las skills que propuso el agente en esta charla (rutas-skills.ts): pendientes y ya decididas
+      skills: ((this.s.huecos.skillsDeCharla as SkillsDeCharla | undefined)?.(oficina, sid) ?? []).map(({ creada, ...x }) => ({ ...x, turno: this.store.mensajesHasta(sid, creada) })),
+      // lo que les pidió a sus colegas (dependencias.ts): de solo lectura, con su estado y lo que entregaron
+      pedidos: ((this.s.huecos.dependencias as ServicioDependencias | undefined)?.deCharla(oficina, sid) ?? []).map((x) => ({ ...x, turno: this.store.mensajesHasta(sid, x.creado) })),
       // hay lo nuevo como para leerse pronto: la interfaz vuelve a mirar, así la tarjeta aparece sola
       memoriaPorLeer: aprendizajesDe(this.s)?.porLeer(oficina, sid) ?? false,
     }

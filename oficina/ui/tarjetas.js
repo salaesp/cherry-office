@@ -2,7 +2,8 @@
    segundos para deshacer, o como propuesta), preguntarle algo a la persona con opciones, o proponer una acción (evento,
    mail). Se ven debajo de la respuesta en la charla y, lo que espera a la persona, en Bandeja › Hoy («Te esperan»).
    Y los cambios en la oficina que propone un agente en su charla (proponer_tarea; la secretaría, todo lo del Creador;
-   docs/plan-secretaria-creadora.md).
+   docs/plan-secretaria-creadora.md). También las skills que propone guardar (proponer_skill) y lo que les pidió a sus
+   colegas (pedir; de solo lectura).
    Usa POST /api/charlas/tarjetas/<id>; elegir una opción manda «Elijo: …» en esa charla (App.Agente.enviarEn). */
 window.App = window.App || {};
 App.Tarjetas = (function () {
@@ -340,6 +341,54 @@ App.Tarjetas = (function () {
     return el;
   }
 
+  /* PIEZA: la propuesta de skill (backend rutas-skills.ts, `proponer_skill`): el agente sugiere guardar algo que se repite
+     como skill suya. Mientras espera: «Descartar», «Revisar» (el editor, con «Qué cambia» si mejora una que ya tiene) y
+     «Aceptar» tal cual. Decidida, queda en la charla con cómo terminó. También llega como aviso a la Bandeja. */
+  function skill(x, op) {
+    op = op || {};
+    var vivo = x.estado === 'pendiente', a = App.agente && App.agente(x.agente);
+    var cab = vivo ? (x.cambio ? '¿Mejoro la skill «' + x.nombre + '»?' : '¿Guardo esto como skill?')
+      : x.estado === 'aceptada' ? (x.cambio ? 'Skill mejorada' : 'Skill guardada') : 'Skill descartada';
+    var cuerpo = [h('div.tj-tit', x.nombre), x.descripcion ? h('div', x.descripcion) : null, x.motivo && vivo ? h('div.tj-nota', x.motivo) : null,
+      vivo ? h('div.tj-nota', 'No existe hasta que la aceptes.') : x.estado === 'aceptada' ? h('div.tj-nota', nombre(x.agente) + ' la usa cuando le piden algo parecido.') : null];
+    var bs = [];
+    var despues = function () { if (op.alCambiar) op.alCambiar(); };
+    if (vivo && a && App.SkillsPropias) {
+      bs.push(boton('Descartar', 'fantasma', function () {
+        return App.api.del('/api/agentes/' + encodeURIComponent(x.agente) + '/propuestas-skill/' + encodeURIComponent(x.id))
+          .then(function () { App.aviso('Propuesta descartada.'); despues(); }).catch(App.fallo);
+      }));
+      bs.push(boton('Revisar', '', function () { App.SkillsPropias.revisar(x.agente, x.id, despues); }));
+      bs.push(boton(x.cambio ? 'Aceptar el cambio' : 'Aceptar', 'primario', function () { return App.SkillsPropias.aceptar(x.agente, x.id).then(despues); }));
+    }
+    return caja('skill' + (x.estado === 'descartada' ? '.apagada' : ''), 'libro', cab, vivo ? 'te_espera' : x.estado === 'aceptada' ? 'listo' : 'Descartada', cuerpo, bs);
+  }
+
+  /* PIEZA: lo que el agente le pidió a un colega (backend dependencias.ts, `pedir` y `quedo_esperando`). De solo lectura:
+     a quién, qué, cómo va y, si entregó, «Ver lo que entregó». Si quedó esperando para armar la versión completa, lo dice. */
+  var EST_PEDIDO = { corriendo: 'trabajando', entregado: 'listo', fallido: 'fallo', cancelado: 'cancelada' };
+  function pedido(x) {
+    var para = nombre(x.a), e = x.espera;
+    var cab = x.estado === 'corriendo' ? 'Le pidió a ' + para : x.estado === 'entregado' ? para + ' entregó lo que le pidió'
+      : x.estado === 'fallido' ? para + ' no pudo con el pedido' : 'Pedido a ' + para + ' cancelado';
+    var lineas = String(x.que || '').split('\n'), tit = lineas[0];
+    var cuerpo = [h('div.tj-tit', tit)];
+    var resto = lineas.slice(1).join('\n').trim();
+    if (resto || x.contexto) cuerpo.push(h('details.tj-consigna', h('summary', 'Qué le pidió'), h('div', (resto ? resto : '') + (resto && x.contexto ? '\n\n' : '') + (x.contexto ? 'Para qué: ' + x.contexto : ''))));
+    if (e) {
+      var nota = e.estado === 'esperando' ? (e.vencida ? 'Ya pasaron los ' + e.plazoDias + ' días que iba a esperar.' : 'Entregó una versión parcial: cuando ' + para + ' entregue, ' + nombre(x.de) + ' arma la completa.')
+        : e.estado === 'lista' || e.estado === 'relanzada' ? 'Llegó: ' + nombre(x.de) + ' está armando la versión completa.'
+        : e.estado === 'hecha' ? nombre(x.de) + ' ya armó la versión completa.'
+        : e.estado === 'cancelada' ? 'Dejó de esperarlo' + (e.motivo ? ': ' + e.motivo : '.') : e.estado === 'fallida' ? 'No pudo armar la versión completa.' : '';
+      if (nota) cuerpo.push(h('div.tj-nota' + (e.vencida && e.estado === 'esperando' ? '.error' : ''), nota));
+    }
+    if (x.estado === 'fallido' && x.error) cuerpo.push(h('div.tj-nota.error', x.error));
+    var bs = [];
+    if (e && e.entregaNueva && App.Entregables) bs.push(boton('Ver la versión completa', '', function () { App.Entregables.abrir(e.entregaNueva); }));
+    if (x.entrega && App.Entregables) bs.push(boton('Ver lo que entregó', e && e.entregaNueva ? '' : 'primario', function () { App.Entregables.abrir(x.entrega); }));
+    return caja('pedido' + (x.estado === 'cancelado' ? '.apagada' : ''), 'flecha', cab, EST_PEDIDO[x.estado] || x.estado, cuerpo, bs);
+  }
+
   function de(t, op) { return t.tipo === 'pregunta' ? pregunta(t, op) : t.tipo === 'flujo' ? flujo(t, op) : t.tipo === 'proyecto' ? proyecto(t, op) : delegacion(t, op); }
 
   /* ---- cambios en la oficina que propuso la secretaría (docs/plan-secretaria-creadora.md) ----
@@ -490,6 +539,8 @@ App.Tarjetas = (function () {
      cuenta en el botón con número junto al campo de la charla (agente.js) */
   var ESPERA_T = { pregunta: { abierta: 1 }, flujo: { propuesta: 1, esperando: 1, te_espera: 1 }, delegacion: { propuesta: 1, esperando: 1 }, proyecto: { propuesta: 1 } };
   function esperaTuya(x) {
+    if (x.sk) return x.sk.estado === 'pendiente';
+    if (x.pd) return false;
     if (x.ap) return x.ap.some(function (t) { return t.estado === 'pendiente'; });
     if (x.c) return x.c.some(function (t) { return PENDIENTE[t.estado]; });
     if (x.a) return x.a.estado === 'pendiente';
@@ -498,6 +549,8 @@ App.Tarjetas = (function () {
   }
   /* una línea para nombrarla (el resumen fijo y la marca en el historial) */
   function titulo(x) {
+    if (x.sk) return 'Skill «' + x.sk.nombre + '»';
+    if (x.pd) return 'Pedido a ' + nombre(x.pd.a);
     if (x.ap) return 'Para recordar';
     if (x.c) {
       var vivas = x.c.filter(function (t) { return PENDIENTE[t.estado]; });
@@ -545,11 +598,13 @@ App.Tarjetas = (function () {
   /* ¿este cambio en la oficina todavía espera a la persona? */
   function pendienteCambio(t) { return !!PENDIENTE[t.estado]; }
   function clave(x) {
+    if (x.sk) return 'sk:' + x.sk.id;
+    if (x.pd) return 'pd:' + x.pd.id;
     if (x.ap) return 'ap:' + x.turno;
     if (x.c) return 'c:' + x.c.map(function (t) { return t.id; }).join(',');
     return x.a ? 'a:' + (x.a.id || x.a.resumen) : 't:' + x.t.id;
   }
 
-  return { caja: tarjeta, pregunta: pregunta, accion: accion, deshacerAccion: deshacerAccion, flujo: flujo, proyecto: proyecto, de: de, cambios: cambios, aprendizajes: aprendizajes,
+  return { caja: tarjeta, pregunta: pregunta, accion: accion, deshacerAccion: deshacerAccion, flujo: flujo, proyecto: proyecto, skill: skill, pedido: pedido, de: de, cambios: cambios, aprendizajes: aprendizajes,
     esperaTuya: esperaTuya, titulo: titulo, clave: clave, cuantas: cuantas, pendienteCambio: pendienteCambio };
 })();
