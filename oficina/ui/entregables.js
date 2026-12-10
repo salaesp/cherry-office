@@ -331,6 +331,7 @@ App.Entregables = (function () {
     var reu = e.origen === 'reunion' ? e.ref : (e.origen === 'encargo' && (e.ref || '').indexOf('encargo:') === 0 ? (e.ref.split(':')[1] || '') : '');
     if (reu && App.Reunion && App.Reunion.ver) it.push({ texto: 'Ver la reunión', icono: 'reunion', accion: function () { App.Reunion.ver(reu); } });
     if (e.origen === 'tarea' && e.agente) it.push({ texto: 'Ver la tarea', icono: 'reloj', accion: function () { if (e.ref) App.Agente.verTarea(e.ref); else App.Agente.abrir(e.agente, 'tareas'); } });
+    if (e.origen === 'proyecto' && e.ref && App.Proyectos) it.push({ texto: 'Ver el proyecto', icono: 'bandera', accion: function () { App.Proyectos.ver(e.ref); } });
     return it;
   }
 
@@ -444,7 +445,8 @@ App.Entregables = (function () {
       var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
           temas: memoriaSec.temas, preguntas: memoriaSec.preguntas, sid: e.sid, agente: e.agente,
           verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
-        : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
+        : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion)
+        : e.origen === 'proyecto' && App.Proyectos ? App.Proyectos.revision(e) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
       var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
       App.add(textoCaja, conPregunta(e, doc, extra) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);

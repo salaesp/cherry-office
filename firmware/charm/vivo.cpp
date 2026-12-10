@@ -9,6 +9,7 @@
 #include "esp_transport_ssl.h"
 #include "esp_transport_tcp.h"
 #include "esp_transport_ws.h"
+#include "lwip/sockets.h"
 #include "logica.h"
 #include "oficina.h"
 #include "placa.h"
@@ -18,7 +19,9 @@ using namespace charm;
 static const size_t TANDA = 320;                       // 20 ms
 static const size_t MANDA = TANDA * 2;                 // se manda de a 40 ms
 static const size_t ANILLO = 16000 * 30;               // lo que puede juntar para sonar: 30 s
-static const size_t ARRANCA = 16000 / 5;               // empieza a sonar con 200 ms juntados (que no se trabe por la red)
+static const size_t ARRANCA = 16000 * 3 / 10;          // empieza a sonar con 300 ms juntados (que no se trabe por la red)
+static const size_t OREJA = 16000 * 5;                 // lo que el micrófono puede juntar mientras la red se demora: 5 s
+static const size_t MANDA_MAX = 16000 / 5;             // se manda de a 200 ms como mucho (si la red se demoró, lo juntado)
 
 static TaskHandle_t tarea = nullptr;
 static std::atomic<bool> colgar{false}, callar{false}, corriendo{false};
@@ -96,36 +99,82 @@ static std::string colaDe(const std::string& t, size_t n) {
 
 /* ---------- la tarea ---------- */
 struct Anillo {
-  int16_t* m = nullptr; size_t ini = 0, n = 0;
+  int16_t* m = nullptr; size_t ini = 0, n = 0, cap = ANILLO;
   void poner(const int16_t* x, size_t k) {
     for (size_t i = 0; i < k; i++) {
-      if (n == ANILLO) { ini = (ini + 1) % ANILLO; n--; }   // lleno: se pierde lo más viejo
-      m[(ini + n) % ANILLO] = x[i]; n++;
+      if (n == cap) { ini = (ini + 1) % cap; n--; }   // lleno: se pierde lo más viejo
+      m[(ini + n) % cap] = x[i]; n++;
     }
+  }
+  void ponerBytes(const uint8_t* b, size_t k) {        // k muestras de 16 bits (little endian), sin pedir que `b` esté alineado
+    for (size_t i = 0; i < k; i++) { int16_t x = (int16_t)(b[2 * i] | (b[2 * i + 1] << 8)); poner(&x, 1); }
   }
   size_t sacar(int16_t* x, size_t k) {
     k = std::min(k, n);
-    for (size_t i = 0; i < k; i++) x[i] = m[(ini + i) % ANILLO];
-    ini = (ini + k) % ANILLO; n -= k;
+    for (size_t i = 0; i < k; i++) x[i] = m[(ini + i) % cap];
+    ini = (ini + k) % cap; n -= k;
     return k;
   }
   void vaciar() { ini = n = 0; }
 };
 
+/* ---------- la oreja: una tarea que solo lee el micrófono ----------
+   Leer y mandar en la misma tarea perdía audio: el micrófono guarda ~90 ms, y cada vez que mandar por la red tardaba más que eso se
+   perdía un pedazo (llegaba entrecortado y Gemini no entendía nada). Ahora la oreja junta en un anillo y la llamada manda lo que haya. */
+static Anillo oreja;
+static portMUX_TYPE orejaMux = portMUX_INITIALIZER_UNLOCKED;
+static std::atomic<bool> orejaSigue{false}, orejaCorre{false}, oir{false}, micMal{false};
+static std::atomic<uint32_t> oirDesde{0};
+static std::atomic<uint32_t> statLeido{0}, statPerdido{0}, statMandado{0}, statEnvioMax{0};
+
+static void tareaOreja(void*) {
+  static int16_t est[TANDA * 2], mono[TANDA];
+  while (orejaSigue) {
+    if (!placa_audio_leer(est, TANDA)) { micMal = true; break; }
+    if (!oir || (int32_t)(millis() - oirDesde.load()) < 0) continue;   // ella habla, o lo que quedó del parlante
+    mezclarEstereo(est, TANDA, mono);
+    nivel = nivelVoz(mono, TANDA);                      // para las barras de «Te escucho»
+    portENTER_CRITICAL(&orejaMux);
+    const size_t antes = oreja.n;
+    oreja.poner(mono, TANDA);
+    const size_t perdidas = antes + TANDA - oreja.n;
+    portEXIT_CRITICAL(&orejaMux);
+    statLeido += TANDA; statPerdido += perdidas;
+  }
+  orejaCorre = false;
+  vTaskDelete(nullptr);
+}
+static void escuchar(uint32_t tirarMs) {                 // empieza a juntar lo que oye (sin lo de los primeros `tirarMs`)
+  portENTER_CRITICAL(&orejaMux); oreja.vaciar(); portEXIT_CRITICAL(&orejaMux);
+  oirDesde = millis() + tirarMs; oir = true;
+}
+static void noEscuchar() { oir = false; portENTER_CRITICAL(&orejaMux); oreja.vaciar(); portEXIT_CRITICAL(&orejaMux); }
+
 static void tareaVivo(void*) {
   std::string error;
   Anillo anillo; anillo.m = (int16_t*)heap_caps_malloc(ANILLO * 2, MALLOC_CAP_SPIRAM);
   uint8_t* buf = (uint8_t*)heap_caps_malloc(8192, MALLOC_CAP_SPIRAM);
-  static int16_t est[MANDA * 2], mono[MANDA], suena[TANDA];
-  esp_transport_handle_t ws = (anillo.m && buf) ? abrir(error) : nullptr;
-  if (!anillo.m || !buf) error = "Sin memoria.";
-  bool listo = false, hablando = false, sonando = false, descartar = false;
+  int16_t* manda = (int16_t*)heap_caps_malloc(MANDA_MAX * 2, MALLOC_CAP_SPIRAM);
+  static int16_t suena[TANDA];
+  oreja = Anillo(); oreja.cap = OREJA; oreja.m = (int16_t*)heap_caps_malloc(OREJA * 2, MALLOC_CAP_SPIRAM);
+  statLeido = 0; statPerdido = 0; statMandado = 0; statEnvioMax = 0; micMal = false; oir = false;
+  const bool memoria = anillo.m && buf && manda && oreja.m;
+  esp_transport_handle_t ws = memoria ? abrir(error) : nullptr;
+  if (!memoria) error = "Sin memoria.";
+  if (ws) {
+    // sin esperar a juntar (Nagle): cada pedazo de voz sale enseguida
+    int fd = esp_transport_get_socket(ws), uno = 1;
+    if (fd >= 0) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &uno, sizeof uno);
+    orejaSigue = true; orejaCorre = true;
+    if (xTaskCreatePinnedToCore(tareaOreja, "oreja", 4096, nullptr, 7, nullptr, 1) != pdPASS) { orejaCorre = false; error = "Sin memoria."; }
+  }
+  bool listo = false, hablando = false, sonando = false, descartar = false, oyendo = false, hayImpar = false;
+  uint8_t impar = 0;
   std::string texto;                                   // un mensaje de texto que llega en varios pedazos
   uint32_t ultimoAudio = 0, desde = millis();
-  int tirarMic = 0;
   std::string dicho; bool ultimoElla = false;            // el subtítulo: lo que va diciendo uno u otro
 
-  while (ws && !colgar) {
+  while (ws && orejaCorre && !colgar) {
     // 1. lo que llega (sin esperar: el resto del tiempo lo marcan el micrófono o el parlante)
     for (int vueltas = 0; vueltas < 16; vueltas++) {
       // primero mirar si hay algo (sin esperar); después leerlo con tiempo, para no cortar un encabezado por la mitad
@@ -138,7 +187,12 @@ static void tareaVivo(void*) {
       ws_transport_opcodes_t op = esp_transport_ws_get_read_opcode(ws);
       if (op == WS_TRANSPORT_OPCODES_CLOSE) { if (error.empty() && !listo) error = "La oficina cerró la llamada."; goto fin; }
       if (op == WS_TRANSPORT_OPCODES_BINARY || (op == WS_TRANSPORT_OPCODES_CONT && texto.empty())) {
-        if (!descartar) { anillo.poner((const int16_t*)buf, (size_t)k / 2); ultimoAudio = millis(); }
+        // un pedazo puede cortar una muestra por la mitad (k impar): el byte que sobra va con el próximo. Antes se perdía y desde
+        // ahí todas las muestras quedaban corridas un byte (el chisporroteo).
+        uint8_t* d = buf; size_t m = (size_t)k;
+        if (hayImpar) { int16_t x = (int16_t)(impar | (d[0] << 8)); if (!descartar) anillo.poner(&x, 1); d++; m--; hayImpar = false; }
+        if (!descartar) { anillo.ponerBytes(d, m / 2); ultimoAudio = millis(); }
+        if (m & 1) { impar = d[m - 1]; hayImpar = true; }
         continue;
       }
       if (op != WS_TRANSPORT_OPCODES_TEXT && op != WS_TRANSPORT_OPCODES_CONT) continue;
@@ -149,7 +203,7 @@ static void tareaVivo(void*) {
         const std::string tipo = j["tipo"].texto();
         if (tipo == "listo") { listo = true; std::string s; poner(VV_ESCUCHA, &s); }   // «Te escucho» lo pone la pantalla
         else if (tipo == "haciendo") { xSemaphoreTake(candado, portMAX_DELAY); info.haciendo = j["texto"].texto(); info.version++; xSemaphoreGive(candado); }
-        else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; }
+        else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; hayImpar = false; }
         else if (tipo == "estado") {
           const std::string e = j["estado"].texto();
           hablando = e == "hablando";
@@ -162,7 +216,7 @@ static void tareaVivo(void*) {
           const bool ella = tipo == "dicho";
           if (ella != ultimoElla) { dicho.clear(); ultimoElla = ella; }
           dicho += j["texto"].texto();
-          std::string s = colaDe(dicho, 80);
+          std::string s = colaDe(dicho, 60);
           poner(estadoAhora(), &s);
         }
         else if (tipo == "error") { error = j["mensaje"].texto(); goto fin; }
@@ -174,14 +228,14 @@ static void tareaVivo(void*) {
       delay(20); continue;
     }
     if (callar.exchange(false)) {                       // la tocaron: que se calle y escuche
-      anillo.vaciar(); sonando = false; descartar = hablando; tirarMic = 5;
+      anillo.vaciar(); sonando = false; descartar = hablando; oyendo = false;
       nivel = 0; poner(VV_ESCUCHA);
     }
     // 2. suena o escucha (de a uno: medio dúplex)
     // empieza a sonar con un poco juntado, o con lo que haya si ya no llega más (una respuesta cortita)
-    if (!sonando && (anillo.n >= ARRANCA || (anillo.n > 0 && millis() - ultimoAudio > 250))) { sonando = true; poner(VV_HABLA); }
+    if (!sonando && (anillo.n >= ARRANCA || (anillo.n > 0 && millis() - ultimoAudio > 250))) { sonando = true; noEscuchar(); oyendo = false; poner(VV_HABLA); }
     if (sonando && anillo.n == 0 && !hablando && millis() - ultimoAudio > 400) {
-      sonando = false; nivel = 0; tirarMic = 8;   // 160 ms: lo que quedó del parlante en el micrófono
+      sonando = false; nivel = 0;
       poner(VV_ESCUCHA);
     }
     if (sonando) {
@@ -190,23 +244,36 @@ static void tareaVivo(void*) {
       else delay(10);                                  // falta que llegue más
       continue;
     }
-    if (!placa_audio_leer(est, MANDA)) { error = "No anda el micrófono."; goto fin; }
-    if (tirarMic > 0) { tirarMic -= 2; nivel = 0; continue; }
-    mezclarEstereo(est, MANDA, mono);
-    nivel = nivelVoz(mono, MANDA);                     // para las barras de «Te escucho»
-    if (esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN), (const char*)mono, MANDA * 2, 2000) < 0) {
+    // escucha: la oreja junta; acá se manda lo que haya (si la red se demoró, todo lo juntado de una vez)
+    if (!oyendo) { escuchar(160); oyendo = true; nivel = 0; }   // 160 ms: lo que quedó del parlante en el micrófono
+    size_t k = 0;
+    portENTER_CRITICAL(&orejaMux);
+    if (oreja.n >= MANDA) k = oreja.sacar(manda, std::min(oreja.n, MANDA_MAX));
+    portEXIT_CRITICAL(&orejaMux);
+    if (!k) { delay(10); continue; }
+    const uint32_t t0 = millis();
+    if (esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN), (const char*)manda, (int)(k * 2), 5000) < 0) {
       error = "Se cortó la llamada."; goto fin;
     }
+    const uint32_t dt = millis() - t0;
+    statMandado += k; if (dt > statEnvioMax) statEnvioMax = dt;
   }
+  if (micMal && error.empty()) error = "No anda el micrófono.";
 fin:
+  orejaSigue = false; oir = false;
+  while (orejaCorre) delay(5);
   if (ws) {
-    mandarTexto(ws, "{\"tipo\":\"colgar\"}");
+    // al colgar, cómo anduvo el audio (la oficina lo anota en su registro): grabado, mandado y perdido, en ms
+    char c[160];
+    snprintf(c, sizeof c, "{\"tipo\":\"colgar\",\"grabado_ms\":%u,\"mandado_ms\":%u,\"perdido_ms\":%u,\"envio_max_ms\":%u}",
+             (unsigned)(statLeido / 16), (unsigned)(statMandado / 16), (unsigned)(statPerdido / 16), (unsigned)statEnvioMax.load());
+    mandarTexto(ws, c);
     esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_CLOSE | WS_TRANSPORT_OPCODES_FIN), nullptr, 0, 500);
     esp_transport_close(ws);
     esp_transport_destroy(ws);
     if (padre) { esp_transport_destroy(padre); padre = nullptr; }
   }
-  free(anillo.m); free(buf);
+  free(anillo.m); free(buf); free(manda); free(oreja.m); oreja.m = nullptr;
   nivel = 0;
   poner(VV_TERMINADA, nullptr, &error);
   corriendo = false;

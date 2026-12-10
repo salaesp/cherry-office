@@ -10,13 +10,13 @@
 //   Hoy:           lo que te espera (tocarlo abre la tarjeta: los botones hacen lo mismo que en el celular, con 4 segundos para
 //                  deshacer; si se puede contestar, BOOT contesta hablando) y la agenda del día.
 //   Ajustes:       la conexión (tocarla dice por dónde intentó y por qué no anda), brillo, volumen, No molestar (una hora) y cuándo
-//                  se apaga. Más ajustes: Estado, Botones, Modo mesa y Este charm (versión, actualizar, desvincular).
+//                  se apaga. Más ajustes: Estado, Botones, Modo mesa, «Al levantarlo» y Este charm (versión, actualizar, desvincular).
 //   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima; con la pantalla apagada, en negro y bajito (tocarlo
 //                  lo abre). Con No molestar no suena ni prende la pantalla.
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado y con el modo mesa,
 //   en vez de apagarse queda de reloj. Con batería, a los 10 minutos apagado duerme del todo (aunque el celu esté de puente) y se
 //   despierta cada 15 minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para
-//   que el celu se conecte. Levantarlo o tocar la pantalla apagada la prende un ratito (un vistazo): eso no vuelve a contar los 10
+//   que el celu se conecte. Tocar la pantalla apagada (o levantarlo, si está prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10
 //   minutos, así en la mochila igual se duerme.
 //   PWR: vuelve (cierra lo que esté encima, o apaga la pantalla en Inicio).
 //   BOOT apretado 5 segundos al encender: borra la configuración.
@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.4"
+#define VERSION_CHARM "3.0.6"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -219,12 +219,12 @@ static void aplicarAjustes() {
 static void cargarAjustes() {
   ajustes.brillo = acotar(prefs.getInt("brillo", 4), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
   ajustes.apaga = acotar(prefs.getInt("apaga", 1), 0, 2); ajustes.botones = acotar(prefs.getInt("botones", 0), 0, 3);
-  ajustes.mesa = prefs.getBool("mesa", true);
+  ajustes.mesa = prefs.getBool("mesa", true); ajustes.levantar = prefs.getBool("levantar", false);
 }
 static void guardarAjustes() {
   prefs.putInt("brillo", ajustes.brillo); prefs.putInt("volumen", ajustes.volumen);
   prefs.putInt("apaga", ajustes.apaga); prefs.putInt("botones", ajustes.botones);
-  prefs.putBool("mesa", ajustes.mesa);
+  prefs.putBool("mesa", ajustes.mesa); prefs.putBool("levantar", ajustes.levantar);
 }
 
 static void nuevaSesion() {
@@ -1316,7 +1316,7 @@ static MasAjustes armarMasAjustes() {
   m.estadoOk = anda() && datos.haySecretaria;
   m.estado = m.estadoOk ? "Todo anda" : !hayDatos ? "…" : datos.status == 200 ? "Nadie atiende" : "Sin conexión";
   m.botones = (ajustes.botones >= 2 ? std::string("Izquierda") : std::string("Derecha"));
-  m.mesa = ajustes.mesa; m.version = VERSION_CHARM;
+  m.mesa = ajustes.mesa; m.levantar = ajustes.levantar; m.version = VERSION_CHARM;
   return m;
 }
 static Estado armarEstado() {
@@ -1712,7 +1712,7 @@ static void cuidarLuz() {
     apagarPantalla();
   }
   if (luz == LUZ_APAGADA) {
-    if ((hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) {
+    if (ajustes.levantar && (hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) {
       ultimoMovim = ahora;
       if (levantar.muestra(placa_movimiento(), ahora) && vistazos < MAX_VISTAZOS) { vistazos++; suelto = true; prenderPantalla(); return; }
     }
@@ -1970,6 +1970,7 @@ static void tocarMasAjustes(const Gesto& g) {
     if (i == FM_ESTADO) vista = VI_ESTADO;
     else if (i == FM_BOTONES) vista = VI_BOTONES;
     else if (i == FM_MESA) { ajustes.mesa = !ajustes.mesa; guardarAjustes(); }
+    else if (i == FM_LEVANTAR) { ajustes.levantar = !ajustes.levantar; guardarAjustes(); }
     else { esteCharm.confirmar = false; vista = VI_ESTE_CHARM; }
     redibujar = true; return;
   }
