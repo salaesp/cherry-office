@@ -23,3 +23,4 @@ python3 -m esptool --chip esp32s3 merge-bin -o build/charm.bin --flash-mode dio 
 echo
 echo "Listo: build/charm.bin. Para cargarlo (con la placa conectada por USB):"
 echo "  python3 -m esptool --chip esp32s3 write-flash 0x0 build/charm.bin"
+echo "(Por cable, siempre charm.bin: build/charm.ino.bin es solo el programa y en 0x0 el charm no arranca.)"
