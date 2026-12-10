@@ -118,12 +118,11 @@ export const instruccionVoz = [
   'Respondé breve y conversado, como hablando: sin listas, tablas, títulos, código ni enlaces. Si hay mucho, contá lo importante y ofrecé el resto.',
 ].join(' ')
 
-/** Para lo que llega desde el charm (charm.ts): la respuesta se lee en una pantalla de bolsillo (o en voz), así que va corta.
- *  Solo vale en ese turno: si la charla sigue en la web, la secretaría contesta como siempre. */
+/** Para lo que llega desde el charm (charm.ts): solo el aviso de dónde viene. Cómo responder ahí lo dice la persona con las
+ *  reglas de la oficina (Ajustes), no el código. Vale solo en ese turno: si la charla sigue en la web, no va. */
 export const instruccionCharm = [
-  'Este mensaje llega desde el charm: un aparatito de bolsillo con una pantalla chiquita (entran unas 150 letras por pantalla) que también puede leer tu respuesta en voz alta.',
-  'Respondé corto y simple: lo importante primero, en una a tres oraciones (unas 40 palabras como mucho), sin listas, tablas, títulos, código ni enlaces.',
-  'Si hay más para contar, decí lo esencial y ofrecé el resto, que se puede ver en esta misma charla desde la web o el celular. Si necesitás que te confirme algo, terminá con una pregunta de sí o no.',
+  'Este mensaje llega desde el charm: el aparatito de bolsillo de la persona, donde tu respuesta se lee en una pantalla chiquita (o en voz alta).',
+  'Si las reglas de la oficina dicen cómo responder en el charm, seguilas.',
 ].join(' ')
 
 /** Un paso en vivo para el front: los archivos van relativos a la oficina (`rel`), absolutos si caen en una carpeta de
@@ -411,7 +410,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     aplicarEleccion(ctx, eleccion)
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
-    // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): corto
+    // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): el aviso, y las reglas de la oficina dicen cómo
     const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 

@@ -1,5 +1,5 @@
-// Lo que llega desde el charm (`charm: true` en POST /api/chat) suma, solo en ese turno, la instrucción de contestar corto:
-// la respuesta se lee en una pantalla chiquita. Sin red: el claude falso responde.
+// Lo que llega desde el charm (`charm: true` en POST /api/chat) suma, solo en ese turno, el aviso de que viene del charm;
+// cómo contestar ahí lo dicen las reglas de la oficina. Sin red: el claude falso responde.
 import { describe, expect, test } from 'vitest'
 import { instruccionCharm } from '../../src/rutas-chat.js'
 import { Sandbox } from '../support/sandbox.js'
@@ -8,7 +8,7 @@ import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 const S1 = '11111111-1111-4111-8111-111111111111'
 
 describe('charla desde el charm', () => {
-  test('con charm: true va la instrucción de responder corto; sin eso, no', async () => {
+  test('con charm: true va el aviso; sin eso, no', async () => {
     const sb = new Sandbox()
     const b = arrancar(sb)
     await oficina(b, ['marce'])
@@ -19,9 +19,9 @@ describe('charla desde el charm', () => {
     expect(sistema()).not.toContain('llega desde el charm')
   })
 
-  test('la instrucción pide corto, sin listas y con lo importante primero', () => {
-    expect(instruccionCharm).toContain('charm')
-    expect(instruccionCharm).toContain('corto')
-    expect(instruccionCharm).toContain('sin listas')
+  test('es solo el aviso de que viene del charm: cómo responder lo dicen las reglas de la oficina', () => {
+    expect(instruccionCharm).toContain('llega desde el charm')
+    expect(instruccionCharm).toContain('reglas de la oficina')
+    expect(instruccionCharm).not.toContain('sin listas')
   })
 })
