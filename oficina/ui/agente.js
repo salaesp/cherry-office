@@ -1703,6 +1703,7 @@
     var zonaTxt = t.zona && t.zona !== sis ? ' (' + t.zona + ')' : '';
     var cuando = espera ? 'Cuando pase: ' + (e.que || '')
       : unica ? 'Una sola vez · ' + (t.cuando ? fechaCorta(t.cuando, t.zona, true) : (t.fecha + ' ' + App.hora(t.hora))) + zonaTxt
+      : t.cadaHoras ? textoDias(t.dias) + ' · ' + App.textoPorHoras(t) + zonaTxt
       : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses).replace(/^el/, 'El') : textoDias(t.dias)) + ' · ' + App.hora(t.hora) + zonaTxt;
     /* modelo o esfuerzo propios de la tarea (pisan los del agente) */
     var modelo = t.ia && (t.ia.modelo || t.ia.esfuerzo) ? [t.ia.modelo ? App.tituloModelo(t.ia.modelo) : '', t.ia.esfuerzo ? App.tituloEsfuerzo(t.ia.esfuerzo) : ''].filter(Boolean).join(' · ') : '';
@@ -1851,7 +1852,7 @@
   function fraseCuando(t) {
     if (t.tipo === 'espera') return 'cuando pase lo que espera';
     if (t.tipo === 'unica') return 'una sola vez';
-    var hora = ' a las ' + App.hora(t.hora);
+    var hora = t.cadaHoras ? ', ' + App.textoPorHoras(t) : ' a las ' + App.hora(t.hora);
     if (t.diasMes) return App.textoDiasMes(t.diasMes, t.meses) + hora;
     var dias = (t.dias || []).slice().sort(), d = dias.join(',');
     if (d === '1,2,3,4,5,6,7') return 'todos los días' + hora;
@@ -2375,25 +2376,39 @@
     var cuandoEl = t ? null : App.elegir({ forma: 'segmento', etiqueta: 'Cuándo se hace', valor: ahora, opciones: [{ valor: true, titulo: 'Ahora' }, { valor: false, titulo: 'En una fecha' }],
       alCambiar: function (v) { ahora = v; pintarTipo(); } });
     var diasEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días', valor: (t ? t.dias : pre.fecha ? [diaISO(pre.fecha)] : [1, 2, 3, 4, 5]),
-      opciones: DIAS.map(function (d) { return { valor: d[0], titulo: d[1], sub: d[2] }; }) });
+      opciones: DIAS.map(function (d) { return { valor: d[0], titulo: d[1], sub: d[2] }; }), alCambiar: function () { pintarTipo(); } });
     diasEl.classList.add('ft-dias');
     /* se repite cada semana (días de la semana) o cada mes (días del mes: el 1 y el 15, por ejemplo) */
     /* «Trimestral»: días del mes y en qué meses (arranca con el trimestre del mes de hoy; se pueden tocar los meses,
        así también sirve para semestral o anual) */
-    var frec = t && t.diasMes && t.diasMes.length ? (t.meses && t.meses.length ? 'meses' : 'mes') : 'semana';
-    var porMes = frec !== 'semana';
+    var frec = t && t.diasMes && t.diasMes.length ? (t.meses && t.meses.length ? 'meses' : 'mes') : t && t.cadaHoras ? 'horas' : 'semana';
+    var porMes = frec === 'mes' || frec === 'meses';
+    /* «Por horas»: cada cuántas horas (solo las que entran justo en el día, así las horas quedan siempre las mismas) y,
+       si se elige, el rango del día en que corre (por defecto de 8 a 22, para que no corra de noche) */
+    var cadaEl = App.elegir({ forma: 'chips', etiqueta: 'Cada cuántas horas', valor: t && t.cadaHoras ? t.cadaHoras : 2,
+      opciones: [1, 2, 3, 4, 6, 8, 12].map(function (n) { return { valor: n, titulo: n + ' h' }; }), alCambiar: function () { pintarTipo(); } });
+    cadaEl.classList.add('ft-cada');
+    var conRango = !(t && t.cadaHoras && !t.horaFin);
+    var rangoEl = App.elegir({ forma: 'segmento', etiqueta: 'Horario', valor: conRango, opciones: [{ valor: true, titulo: 'Solo un rango' }, { valor: false, titulo: 'Todo el día' }],
+      alCambiar: function (v) { conRango = v; hora.value = v ? '08:00' : '00:00'; pintarTipo(); } });
+    var horaFin = App.campoHora({ valor: t && t.horaFin ? t.horaFin : '22:00', etiqueta: 'Hasta', 'class': 'ft-valor', alCambiar: function () { pintarTipo(); } });
+    var rangoA = h('span.ft-rango-a', 'a');
     var mesHoy = new Date().getMonth() + 1, base = ((mesHoy - 1) % 3) + 1;
     var mesesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Meses', valor: (t && t.meses ? t.meses : [base, base + 3, base + 6, base + 9]),
       opciones: App.MESES_CORTO.slice(1).map(function (m, i) { return { valor: i + 1, titulo: m }; }) });
     mesesEl.classList.add('ft-meses');
     var repiteEl = App.elegir({ forma: 'segmento', etiqueta: 'Se repite', valor: frec,
-      opciones: [{ valor: 'semana', titulo: 'Semanal' }, { valor: 'mes', titulo: 'Mensual' }, { valor: 'meses', titulo: 'Trimestral' }],
-      alCambiar: function (v) { frec = v; porMes = v !== 'semana'; pintarTipo(); } });
+      opciones: [{ valor: 'horas', titulo: 'Por horas' }, { valor: 'semana', titulo: 'Semanal' }, { valor: 'mes', titulo: 'Mensual' }, { valor: 'meses', titulo: 'Trimestral' }],
+      alCambiar: function (v) {
+        /* al pasar a «Por horas» arranca a las 8 (de 8 a 22); al volver a una vez por día queda la hora que tenía */
+        if (v === 'horas' && frec !== 'horas' && !(t && t.cadaHoras)) hora.value = conRango ? '08:00' : '00:00';
+        frec = v; porMes = v === 'mes' || v === 'meses'; pintarTipo();
+      } });
     var diasMesEl = App.elegir({ multiple: true, forma: 'chips', etiqueta: 'Días del mes',
       valor: (t && t.diasMes ? t.diasMes : pre.fecha ? [+pre.fecha.split('-')[2]] : [1]),
       opciones: Array.from({ length: 31 }, function (_, i) { return { valor: i + 1, titulo: String(i + 1) }; }) });
     diasMesEl.classList.add('ft-dias-mes');
-    var hora = App.campoHora({ valor: t ? t.hora : (pre.hora || '08:00'), etiqueta: 'Hora', 'class': 'ft-valor' });
+    var hora = App.campoHora({ valor: t ? t.hora : (pre.hora || '08:00'), etiqueta: 'Hora', 'class': 'ft-valor', alCambiar: function () { pintarTipo(); } });
     var fecha = h('input.campo.ft-valor', { type: 'date', value: t && t.fecha ? t.fecha : (pre.fecha || hoyISO()), 'aria-label': 'Fecha' });
     var zona = h('input.campo.ft-zona', { value: t ? t.zona : zonaSistema(), placeholder: 'America/Argentina/Buenos_Aires', list: 'hq-zonas', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zona horaria' });
     var lista = h('datalist', { id: 'hq-zonas' });
@@ -2418,7 +2433,7 @@
       h('button.enlace', { type: 'button', onclick: function () { zonaAbierta = true; pintarTipo(); zona.focus(); } }, 'Otra zona horaria'));
     var notaHecha = h('span', 'Esta tarea ya se hizo. Si le cambiás la fecha o la hora, se vuelve a hacer (y deja otra entrega).');
     /* las filas de «Cuándo»: [etiqueta, control]; las que no corresponden al tipo elegido se esconden */
-    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], meses: ['Meses', mesesEl], fecha: ['Fecha', fecha], hora: ['Hora', hora],
+    var F = { tipo: ['Tipo', tipoEl], cuando: cuandoEl ? ['Se hace', cuandoEl] : null, repite: ['Frecuencia', repiteEl], cada: ['Cada', cadaEl], rango: ['Horario', rangoEl], dias: ['Días', diasEl], diasMes: ['Días', diasMesEl], meses: ['Meses', mesesEl], fecha: ['Fecha', fecha], hora: [h('span.ft-hora-etq', 'Hora'), h('span.ft-rango', hora, rangoA, horaFin)],
       zona: ['Zona horaria', [zona, lista]], activa: t ? ['Activa', activa] : null };
     var claves = Object.keys(F).filter(function (k) { return F[k]; });
     var cajaCuando = App.grupoForm(claves.map(function (k) { return F[k]; }), [ayudaTipo, zonaLink, ' ', notaHecha]);
@@ -2447,18 +2462,33 @@
     function ver(el, si) { if (el) el.classList.toggle('oculto', !si); }
     function pintarTipo() {
       var unaYa = unica && !t && ahora;
+      var porHoras = !unica && frec === 'horas';
+      ver(filas.cada, porHoras); ver(filas.rango, porHoras); ver(rangoA, porHoras && conRango); ver(horaFin, porHoras && conRango);
+      filas.hora.querySelector('.ft-hora-etq').textContent = porHoras ? (conRango ? 'De' : 'Desde') : 'Hora';
       ver(filas.repite, !unica); ver(filas.dias, !unica && !porMes); ver(filas.diasMes, !unica && porMes); ver(filas.meses, !unica && frec === 'meses'); ver(filas.cuando, unica); ver(filas.fecha, unica && !unaYa);
       ver(filas.hora, !unaYa); ver(zonaLink, !unaYa && !zonaAbierta); ver(filas.zona, !unaYa && zonaAbierta);
       ver(filaActiva, !unaYa && !hecha); ver(notaHecha, unica && hecha);
-      ayudaTipo.textContent = unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : frec === 'meses' ? 'Corre esos días solo en los meses marcados (para cada tres meses, uno sí y dos no). Podés marcar otros meses: dos para semestral, uno para anual. Si un mes no tiene ese día, corre el último.'
+      ayudaTipo.textContent = porHoras ? textoPorHorasAyuda() : unica ? (unaYa ? 'Se hace ahora, una vez, y la tarea queda hecha.' : 'Se hace una vez y la tarea queda hecha.') : frec === 'meses' ? 'Corre esos días solo en los meses marcados (para cada tres meses, uno sí y dos no). Podés marcar otros meses: dos para semestral, uno para anual. Si un mes no tiene ese día, corre el último.'
         : porMes ? 'Corre esos días de cada mes, a la hora que elijas. Si un mes no tiene ese día (29, 30 o 31), corre el último día del mes.'
         : 'Corre los días y a la hora que elijas, todas las semanas.';
       consigna.placeholder = unica ? 'Lo que ' + nom() + ' tiene que hacer y entregar, como si se lo escribieras en el chat.'
         : 'Lo que ' + nom() + ' tiene que hacer cada vez, como si se lo escribieras en el chat.';
       ayudaConsigna.textContent = unica
         ? 'Se hace en una conversación nueva y con sus permisos de siempre. Deja una entrega para revisar.'
+        : porHoras ? 'Se le pide al agente en una conversación nueva cada vez, con sus permisos de siempre. Deja una entrega solo cuando encontró algo nuevo.'
         : 'Se le pide al agente en una conversación nueva cada vez, con sus permisos de siempre. Cada vez deja una entrega.';
       ayudaArchivos.textContent = 'Lo que ' + nom() + ' tiene que mirar cada vez que haga la tarea (fotos, documentos…).';
+    }
+
+    /* «Corre a las 08:00, 10:00 … y 22:00, de lunes a viernes: 8 veces por día.» */
+    function textoPorHorasAyuda() {
+      var hs = App.horasPorHoras(hora.value, cadaEl.valor(), conRango ? horaFin.value : null);
+      if (conRango && hora.value >= horaFin.value) return 'La hora de fin tiene que ser después de la de inicio.';
+      var lista = hs.map(App.hora), n = hs.length;
+      var cuando = n > 8 ? lista.slice(0, 3).join(', ') + ' … y ' + lista[n - 1] : n > 1 ? lista.slice(0, -1).join(', ') + ' y ' + lista[n - 1] : lista.join('');
+      var dias = textoDias(diasEl.valor().map(Number)).toLowerCase();
+      dias = dias === 'lun a vie' ? 'de lunes a viernes' : dias === 'todos los días' || dias === 'fines de semana' ? dias : 'los ' + dias;
+      return 'Corre a las ' + cuando + ', ' + dias + ': ' + n + (n === 1 ? ' vez' : ' veces') + ' por día. Solo deja una entrega cuando encontró algo.';
     }
 
     /* salió de una charla: con quién, y un botón para volver a ella */
@@ -2505,6 +2535,12 @@
           } else {
             cuerpo.dias = d;
             if (!d.length) { err.textContent = 'Elegí al menos un día.'; return; }
+            if (frec === 'horas') {
+              cuerpo.cadaHoras = cadaEl.valor();
+              cuerpo.horaFin = conRango ? horaFin.value : null;
+              if (conRango && cuerpo.hora >= cuerpo.horaFin) { err.textContent = 'La hora de fin tiene que ser después de la de inicio.'; return; }
+              if (!t && !conRango) delete cuerpo.horaFin;
+            } else if (t && t.cadaHoras) cuerpo.cadaHoras = null;
           }
         }
       }

@@ -10,7 +10,7 @@ import { ErrorAPI } from '../../src/errores.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { Ejecuciones, Programador, nombreCorrida, programadorDe } from '../../src/programador.js'
 import { Store } from '../../src/store.js'
-import { Programacion, ValidarTareas, decodificarTarea, esperasDeSecretaria, finEspera, hastaEnDias, hayQueAvisar, leerAviso, leerVigia, reglaSinNovedades, tareaJSON, vigiaEfectivo, type TareaProgramada } from '../../src/tareas.js'
+import { Programacion, ValidarTareas, reglaPorHoras, decodificarTarea, esperasDeSecretaria, finEspera, hastaEnDias, hayQueAvisar, leerAviso, leerVigia, reglaSinNovedades, tareaJSON, vigiaEfectivo, type TareaProgramada } from '../../src/tareas.js'
 import { llegadas, secretariaDe } from '../../src/secretaria.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 
@@ -191,6 +191,55 @@ describe('Programacion: lógica pura de horarios', () => {
     expect(Programacion.horaMinuto('08:00')).toEqual([8, 0])
     expect(Programacion.horaMinuto('23:59')).toEqual([23, 59])
     for (const malo of ['8:00', '24:00', '08:60', '0800', '08:0', '08:000', 'aa:bb', '', '٠٨:٠٠']) expect(Programacion.horaMinuto(malo), malo).toBeUndefined()
+  })
+})
+
+describe('Programacion: por horas', () => {
+  // cada 2 h de 08:00 a 22:00, L-V, en Buenos Aires (2026-11-13 viernes, 14 sábado, 16 lunes)
+  const ph = (extra: Partial<TareaProgramada> = {}) => tarea({ cadaHoras: 2, horaFin: '22:00', ...extra })
+
+  test('horas del día: desde la hora, cada tantas, hasta la de fin incluida (o el final del día)', () => {
+    expect(Programacion.horasDelDia(ph()).map(([h]) => h)).toEqual([8, 10, 12, 14, 16, 18, 20, 22])
+    expect(Programacion.horasDelDia(ph({ horaFin: undefined, hora: '00:30', cadaHoras: 6 }))).toEqual([[0, 30], [6, 30], [12, 30], [18, 30]])
+    expect(Programacion.horasDelDia(ph({ horaFin: '21:59' })).map(([h]) => h).pop()).toBe(20)
+    expect(Programacion.horasDelDia(tarea())).toEqual([[8, 0]])
+  })
+
+  test('próxima y anterior: dentro del día, y al terminar la franja salta al próximo día marcado', () => {
+    const t = ph()
+    expect(iso(Programacion.proxima(t, f('2026-11-13T09:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T10:00:00-03:00')))
+    expect(iso(Programacion.proxima(t, f('2026-11-13T22:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-16T08:00:00-03:00')))
+    expect(iso(Programacion.proxima(t, f('2026-11-13T06:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T08:00:00-03:00')))
+    expect(iso(Programacion.anterior(t, f('2026-11-13T11:30:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T10:00:00-03:00')))
+    expect(iso(Programacion.anterior(t, f('2026-11-16T07:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T22:00:00-03:00')))
+  })
+
+  test('debeCorrer: cada horario una vez; la perdida se pone al día solo si no pasó el intervalo', () => {
+    const t = ph({ creada: '2026-11-01T00:00:00Z' })
+    expect(iso(Programacion.debeCorrer(t, f('2026-11-13T10:00:30-03:00'), f('2026-11-13T08:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T10:00:00-03:00')))
+    expect(Programacion.debeCorrer(t, f('2026-11-13T10:05:00-03:00'), f('2026-11-13T10:00:00-03:00'), 'UTC')).toBeUndefined()
+    // la app estuvo dormida: la de las 10 se corre a las 11:30, pero la de las 22 de anoche no a las 7 de la mañana
+    expect(iso(Programacion.debeCorrer(t, f('2026-11-13T11:30:00-03:00'), f('2026-11-13T08:00:00-03:00'), 'UTC'))).toBe(iso(f('2026-11-13T10:00:00-03:00')))
+    expect(Programacion.debeCorrer(t, f('2026-11-16T07:00:00-03:00'), undefined, 'UTC')).toBeUndefined()
+    // sin `cadaHoras` sigue igual: una vez por día
+    expect(iso(Programacion.debeCorrer(tarea({ creada: '2026-11-01T00:00:00Z' }), f('2026-11-13T15:00:00-03:00'), undefined, 'UTC'))).toBe(iso(f('2026-11-13T08:00:00-03:00')))
+  })
+
+  test('validación, formato y la regla de avisar solo si encontró algo', () => {
+    const o = (t: TareaProgramada): Oficina => ({ agentes: [{ id: 'marce' }], tareas: [t] }) as unknown as Oficina
+    expect(() => ValidarTareas.validar(o(ph()))).not.toThrow()
+    expect(() => ValidarTareas.validar(o(ph({ cadaHoras: 5 })))).toThrow(ErrorAPI)
+    expect(() => ValidarTareas.validar(o(ph({ horaFin: '07:00' })))).toThrow(ErrorAPI)
+    expect(() => ValidarTareas.validar(o(tarea({ horaFin: '20:00' })))).toThrow(ErrorAPI)
+    expect(() => ValidarTareas.validar(o(ph({ dias: [], diasMes: [1] })))).toThrow(ErrorAPI)
+    const t = decodificarTarea(JSON.parse(JSON.stringify(ph())))
+    expect(t.cadaHoras).toBe(2)
+    expect(t.horaFin).toBe('22:00')
+    const j = tareaJSON(t, 'UTC')
+    expect(j.cadaHoras).toBe(2)
+    expect(j.horaFin).toBe('22:00')
+    expect(tareaJSON(tarea(), 'UTC').cadaHoras).toBeUndefined()
+    expect(reglaPorHoras(t)).toContain('cada 2 horas')
   })
 })
 

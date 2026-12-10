@@ -85,7 +85,13 @@ export type TareaProgramada = {
   /** Solo con `diasMes`: los meses (1 = enero … 12 = diciembre) en que corre. Así se arman la trimestral ([1, 4, 7, 10]),
    *  la semestral o la anual. undefined = todos los meses. */
   meses?: number[]
-  /** "HH:MM" (24 h). */
+  /** «Por horas»: corre cada tantas horas (uno de `ValidarTareas.cadasHoras`), en los días de la semana marcados, desde
+   *  `hora` hasta `horaFin`. undefined = una vez por día, a `hora`. */
+  cadaHoras?: number
+  /** Solo con `cadaHoras`: la última hora en que puede correr ("HH:MM", incluida), para no correr de noche.
+   *  undefined = hasta el final del día. */
+  horaFin?: string
+  /** "HH:MM" (24 h). En las que corren por horas, la primera del día. */
   hora: string
   /** Zona IANA. undefined = la del sistema. */
   zona?: string
@@ -119,6 +125,8 @@ export const mensajeTarea = (t: TareaProgramada): string => t.consigna + Adjunto
 
 export const esUnica = (t: TareaProgramada) => t.fecha !== undefined
 export const esMensual = (t: TareaProgramada) => t.fecha === undefined && t.diasMes !== undefined && t.diasMes.length > 0
+/** Repetida «por horas»: cada `cadaHoras` horas, en los días de la semana marcados. */
+export const esPorHoras = (t: TareaProgramada) => t.fecha === undefined && t.espera === undefined && !esMensual(t) && t.cadaHoras !== undefined
 export const esEspera = (t: TareaProgramada): t is TareaProgramada & { espera: EsperaTarea } => t.espera !== undefined
 /** Corre una sola vez (única o que espera): al terminar bien queda hecha, sin «la vez anterior». */
 export const esDeUnaVez = (t: TareaProgramada) => esUnica(t) || (esEspera(t) && !t.espera.repite)
@@ -262,6 +270,12 @@ export const reglaSinNovedades =
   '`respuesta` un resumen corto (por ejemplo «Sin novedades»): así no le llega ningún aviso, queda solo en el historial. ' +
   'Ante la duda, o si hay algo aunque sea poco, marcá true.'
 
+/** Instrucción de sistema que se suma a una tarea que corre por horas: corre seguido, así que solo avisa si encontró algo. */
+export const reglaPorHoras = (t: TareaProgramada): string =>
+  `Esta tarea corre seguido (${t.cadaHoras === 1 ? 'cada 1 hora' : `cada ${t.cadaHoras} horas`}). Marcá \`novedades\` o ` +
+  '`pendientes` en true solo si encontraste algo concreto y nuevo desde la vez anterior; si no hay nada, o es lo mismo ' +
+  'que ya contaste, dejalas en false: así no deja ninguna entrega.'
+
 // Decodificación como Codable: tipos estrictos en lo que viene; opcionales ausentes (o null) = undefined.
 const falla = (): never => { throw new Error('formato inválido') }
 const str = (v: unknown): string => (typeof v === 'string' ? v : falla())
@@ -306,6 +320,9 @@ export function decodificarTarea(v: unknown): TareaProgramada {
     const ms = (o.meses as unknown[]).map(entero)
     if (ms.length > 0) t.meses = ms
   }
+  if (o.cadaHoras !== undefined && o.cadaHoras !== null) t.cadaHoras = entero(o.cadaHoras)
+  const horaFin = optStr(o.horaFin)
+  if (horaFin !== undefined) t.horaFin = horaFin
   if (o.archivos !== undefined && o.archivos !== null) t.archivos = Array.isArray(o.archivos) ? o.archivos.map(str) : falla()
   const ia = decodificarIA(o.ia)
   if (ia) t.ia = ia
@@ -351,6 +368,7 @@ export function tareaJSON(t: TareaProgramada, sistema: string = zonaDelSistema()
   if (t.fecha !== undefined) o.fecha = t.fecha
   if (esMensual(t)) o.diasMes = t.diasMes
   if (esMensual(t) && t.meses !== undefined) o.meses = t.meses
+  if (esPorHoras(t)) { o.cadaHoras = t.cadaHoras; o.horaFin = t.horaFin ?? null }
   if (esDeUnaVez(t)) o.hecha = t.hecha ?? null
   if (t.espera) {
     const e = t.espera
@@ -383,6 +401,9 @@ export const ValidarTareas = {
   minCada: 5,
   maxCada: 1440,
   cadaPorDefecto: 60,
+  /** «Por horas»: cada cuántas horas puede correr una tarea repetida. Solo las que entran justo en el día, así las horas
+   *  quedan siempre las mismas (8, 10, 12…). */
+  cadasHoras: [1, 2, 3, 4, 6, 8, 12] as readonly number[],
   /** Si la vigilaba la secretaría y ya no está, el agente revisa cada 4 horas (lo que tardaba ella con Gmail). */
   cadaSinSecretaria: 240,
   /** Hasta cuándo espera: por defecto 30 días; como mucho, un año. */
@@ -431,6 +452,7 @@ export const ValidarTareas = {
 
   get mensajeTope() { return `Máximo ${ValidarTareas.maxTareas} tareas por hacer (las de una sola vez que ya se hicieron no cuentan).` },
   get mensajeCada() { return `Cada cuánto revisar va en minutos, entre ${ValidarTareas.minCada} y ${ValidarTareas.maxCada} (un día).` },
+  get mensajeCadaHoras() { return `Cada cuántas horas va como uno de estos números: ${ValidarTareas.cadasHoras.join(', ')}.` },
   get mensajeGuardadas() { return `Hay ${ValidarTareas.maxGuardadas} tareas guardadas contando las ya hechas: borrá algunas hechas para hacer lugar.` },
 
   validar(o: Oficina): void {
@@ -484,6 +506,18 @@ export const ValidarTareas = {
           throw new ErrorAPI(400, `Los días de la tarea ${t.id} tienen que ser números del 1 (lunes) al 7 (domingo), sin repetir y al menos uno.`)
         }
         if (t.hecha !== undefined) throw new ErrorAPI(400, `Solo una tarea de una sola vez puede estar hecha (${t.id}).`)
+      }
+      if (t.cadaHoras !== undefined || t.horaFin !== undefined) {
+        if (t.espera !== undefined || t.fecha !== undefined || t.diasMes !== undefined) {
+          throw new ErrorAPI(400, `Solo una tarea que se repite por días de la semana puede correr cada tantas horas (${t.id}).`)
+        }
+        if (t.cadaHoras === undefined) throw new ErrorAPI(400, `La hora de fin va solo en una tarea que corre cada tantas horas (${t.id}).`)
+        if (!ValidarTareas.cadasHoras.includes(t.cadaHoras)) throw new ErrorAPI(400, `${ValidarTareas.mensajeCadaHoras} (${t.id})`)
+        if (t.horaFin !== undefined) {
+          const f = ValidarTareas.hora(t.horaFin), i = ValidarTareas.hora(t.hora)
+          if (f === undefined) throw new ErrorAPI(400, `La hora de fin de la tarea ${t.id} tiene que ser HH:MM (por ejemplo 22:00).`)
+          if (i !== undefined && f[0] * 60 + f[1] <= i[0] * 60 + i[1]) throw new ErrorAPI(400, `La hora de fin de la tarea ${t.id} tiene que ser después de la de inicio.`)
+        }
       }
       if (t.espera === undefined && ValidarTareas.hora(t.hora) === undefined) throw new ErrorAPI(400, `La hora de la tarea ${t.id} tiene que ser HH:MM (por ejemplo 08:00).`)
       if (t.zona !== undefined && !ValidarTareas.zonaValida(t.zona)) throw new ErrorAPI(400, `La zona horaria de la tarea ${t.id} no existe: ${t.zona}.`)
@@ -540,6 +574,12 @@ export function instanteLocal(a: number, m: number, d: number, h: number, mi: nu
 export const Programacion = {
   /** Una corrida perdida (app cerrada o dormida) se pone al día si pasaron menos de esto desde su horario (segundos). */
   ventanaPuestaAlDia: 12 * 3600,
+
+  /** Cuánto se espera para ponerse al día con una corrida perdida (segundos). En las que corren por horas, menos que el
+   *  intervalo: la perdida de anoche no corre a las 7 si a las 8 ya toca la siguiente. */
+  ventana(t: TareaProgramada): number {
+    return esPorHoras(t) && t.cadaHoras ? Math.min(Programacion.ventanaPuestaAlDia, t.cadaHoras * 3600) : Programacion.ventanaPuestaAlDia
+  },
 
   horaMinuto(s: string): [number, number] | undefined {
     const m = /^(\d)(\d):(\d)(\d)$/.exec(s)
@@ -625,10 +665,29 @@ export const Programacion = {
    *  y algo si además tiene meses (trimestral, anual…). */
   alcance(t: TareaProgramada): number { return !esMensual(t) ? 8 : t.meses !== undefined ? 400 : 62 },
 
-  /** El horario de la tarea en el día calendario dado, sin mirar si ese día está marcado. */
+  /** El horario de la tarea en el día calendario dado, sin mirar si ese día está marcado. En las que corren por horas, el
+   *  primero del día. */
   horario(t: TareaProgramada, [a, m, d]: [number, number, number], zona: string): Date | undefined {
     const hm = Programacion.horaMinuto(t.hora)
     return hm ? new Date(instanteLocal(a, m, d, hm[0], hm[1], zona)) : undefined
+  },
+
+  /** Las horas de pared ([hora, minuto]) en que corre la tarea cada día marcado: una sola (`hora`), o en las que corren por
+   *  horas, desde `hora` cada `cadaHoras` hasta `horaFin` (incluida) o el final del día. */
+  horasDelDia(t: TareaProgramada): [number, number][] {
+    const hm = Programacion.horaMinuto(t.hora)
+    if (!hm) return []
+    if (!esPorHoras(t) || !t.cadaHoras || t.cadaHoras < 1) return [hm]
+    const fin = t.horaFin !== undefined ? Programacion.horaMinuto(t.horaFin) : undefined
+    const tope = fin ? fin[0] * 60 + fin[1] : 24 * 60 - 1
+    const out: [number, number][] = []
+    for (let x = hm[0] * 60 + hm[1]; x <= tope; x += t.cadaHoras * 60) out.push([Math.floor(x / 60), x % 60])
+    return out
+  },
+
+  /** Los horarios de la tarea en el día calendario dado, en orden, sin mirar si ese día está marcado. */
+  horarios(t: TareaProgramada, [a, m, d]: [number, number, number], zona: string): Date[] {
+    return Programacion.horasDelDia(t).map(([h, mi]) => new Date(instanteLocal(a, m, d, h, mi, zona)))
   },
 
   /** Próxima corrida estrictamente posterior a `desde`, o undefined si no hay (sin días válidos; única ya hecha o vencida). */
@@ -642,8 +701,8 @@ export const Programacion = {
     for (let i = 0; i <= Programacion.alcance(t); i++) {
       const d = Programacion.dia(desde, i, zona)
       if (!Programacion.toca(t, d)) continue
-      const c = Programacion.horario(t, d, zona)
-      if (c !== undefined && c > desde) return c
+      const c = Programacion.horarios(t, d, zona).find((x) => x > desde)
+      if (c !== undefined) return c
     }
     return undefined
   },
@@ -659,8 +718,8 @@ export const Programacion = {
     for (let i = 0; i <= Programacion.alcance(t); i++) {
       const d = Programacion.dia(hasta, -i, zona)
       if (!Programacion.toca(t, d)) continue
-      const c = Programacion.horario(t, d, zona)
-      if (c !== undefined && c <= hasta) return c
+      const c = Programacion.horarios(t, d, zona).filter((x) => x <= hasta).pop()
+      if (c !== undefined) return c
     }
     return undefined
   },
@@ -668,7 +727,8 @@ export const Programacion = {
   /** ¿Corre ahora? Devuelve el horario programado que hay que correr, o undefined.
    *  - Corre el último horario marcado que ya pasó (en la zona de la tarea, en los días marcados);
    *  - nunca dos veces el mismo: si `ultimaProgramada` es igual o posterior, no;
-   *  - si la app estuvo cerrada o dormida, se pone al día UNA vez si pasaron menos de 12 h desde ese horario;
+   *  - si la app estuvo cerrada o dormida, se pone al día UNA vez si pasaron menos de 12 h desde ese horario (en las que
+   *    corren por horas, menos que el intervalo);
    *  - una corrida anterior a la creación de la tarea (o a su último cambio de horario) no cuenta.
    *  Una única es distinta: corre una vez cuando llega (o ya pasó) su fecha y hora, sin ventana de 12 h, salvo que ya esté
    *  hecha o que ya haya tenido su corrida programada desde el último cambio de horario (`ultimaProgramada`). */
@@ -683,7 +743,7 @@ export const Programacion = {
     const p = Programacion.anterior(t, ahora, sistema)
     if (p === undefined) return undefined
     if (ultimaProgramada !== undefined && ultimaProgramada >= p) return undefined
-    if ((ahora.getTime() - p.getTime()) / 1000 >= Programacion.ventanaPuestaAlDia) return undefined
+    if ((ahora.getTime() - p.getTime()) / 1000 >= Programacion.ventana(t)) return undefined
     const inicio = fechaInicio(t)
     if (inicio !== undefined && inicio > p) return undefined
     return p

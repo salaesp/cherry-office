@@ -63,7 +63,7 @@ App.Tareas = (function () {
     var e = t.espera || {}, ag = App.agente(t.agente);
     return 'la vigila ' + App.textoVigia(t.vigilaAhora || e.vigila, e.cada, ag ? ag.nombre : null) + App.textoFinEspera(e) + (App.textoVeces(e) ? ' · ' + App.textoVeces(e) : '');
   }
-  function cadencia(t) { return t.tipo === 'espera' ? 'cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) : textoDias(t.dias)) + ' · ' + App.hora(t.hora); }
+  function cadencia(t) { return t.tipo === 'espera' ? 'cuando pase: ' + esperaTxt(t) : t.tipo === 'unica' ? 'una sola vez' : (t.diasMes ? App.textoDiasMes(t.diasMes, t.meses) + ' · ' + App.hora(t.hora) : t.cadaHoras ? textoDias(t.dias) + ' · ' + App.textoPorHoras(t) : textoDias(t.dias) + ' · ' + App.hora(t.hora)); }
 
   function detalle(t, g) {
     if (t.tipo === 'espera' && (g === 'proximas' || g === 'pausa')) {

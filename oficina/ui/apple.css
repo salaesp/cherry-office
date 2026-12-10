@@ -241,6 +241,11 @@
   .tirar-ind.girando .giro { animation: girar .8s linear infinite; }
   .tirar-ind.sale { opacity: 0 !important; }
 }
+/* «Por horas»: cada cuántas horas (chips) y el rango «de … a …» en la fila de la hora */
+.ft-cada { gap: 6px; flex-wrap: wrap; }
+.ft-cada .chip { min-width: 44px; justify-content: center; }
+.ft-rango { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ft-rango-a { color: var(--suave); }
 /* días del mes (1…31): círculos chicos que se acomodan en filas */
 .ft-dias-mes { gap: 4px; flex-wrap: wrap; max-width: 260px; }
 .ft-dias-mes .chip { width: 28px; height: 28px; min-height: 0; flex: none; padding: 0; justify-content: center; border-radius: 50%; font-weight: 600; font-size: calc(12px + var(--mas-letra)); }

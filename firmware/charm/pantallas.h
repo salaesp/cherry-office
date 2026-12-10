@@ -255,8 +255,7 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
     filaAgenda(l, v.filas[i], r.x, r.y, r.w);
   }
   if (v.filas.empty() && !v.vacio.empty()) l.parrafo(MEDIA, v.vacio, izq(), INICIO_FILA_Y + 7, der() - izq(), 2, 20, v.colorVacio);
-  // la solapa de Hoy: se sube desde acá
-  l.rectRedondeado(0, 232, ANCHO, 70, 16, tema::PANEL);
+  // la solapa de Hoy: se sube desde acá (sin bloque de fondo: no choca con la guía del botón de abajo)
   l.iconoEn(I_ARRIBA, ANCHO / 2, 241, tema::SUAVE);
   const std::string mas = v.mas > 0 ? " · " + std::to_string(v.mas) + " más" : "";
   const int w = anchoTexto(BOTON, u32("Hoy")) + anchoTexto(MEDIA, u32(mas)), x = (ANCHO - w) / 2;
@@ -541,8 +540,7 @@ inline void pantallaCharla(Lienzo& l, const Charla& c) {
     const int y = CHARLA_ARRIBA + (v - h) * std::min(c.desplazado, c.alto - v) / std::max(1, c.alto - v);
     l.rectRedondeado(botonera().izquierda ? ANCHO - 5 : 2, y, 3, h, 1, tema::LINEA);
   }
-  // la barra de abajo (la raya no cruza la guía del botón de abajo)
-  if (botonera().izquierda) l.rect(GUIA_LUGAR, abajo, ANCHO - GUIA_LUGAR, 1, tema::PANEL2); else l.rect(0, abajo, ANCHO - GUIA_LUGAR, 1, tema::PANEL2);
+  // la barra de abajo: sin raya, para que no choque con la guía del botón de abajo
   const int cy = abajo + (ALTO - abajo) / 2;
   switch (c.modo) {
     case MC_ESCUCHA: {
@@ -980,7 +978,6 @@ inline void pantallaRecorrido(Lienzo& l, int paso) {
     l.iconoEn(I_BAJAR, xi, 34, tema::INFO);
     l.escribir(BOTON, std::string("Desde arriba:"), xt, 24, tema::TEXTO);
     l.parrafo(MEDIA, "brillo, volumen y ajustes", xt, 42, der() - xt, 2, 18, tema::SUAVE);
-    l.rectRedondeado(0, 176, ANCHO, 128, 16, tema::PANEL);
     l.iconoEn(I_SUBIR, xi, 204, tema::INFO);
     l.escribir(BOTON, std::string("Desde abajo:"), xt, 194, tema::TEXTO);
     l.parrafo(MEDIA, "tu día y lo que te espera", xt, 212, der() - xt, 2, 18, tema::SUAVE);
@@ -1047,7 +1044,6 @@ inline void pantallaArchivo(Lienzo& l, const Archivo& a) {
     l.rect(izq(), y + 27, der() - izq(), 1, tema::PANEL2);
   }
   l.rect(0, 226, ANCHO, ALTO - 226, tema::FONDO);
-  if (botonera().izquierda) l.rect(GUIA_LUGAR, 226, ANCHO - GUIA_LUGAR, 1, tema::PANEL2); else l.rect(0, 226, ANCHO - GUIA_LUGAR, 1, tema::PANEL2);
   boton(l, {a.boton, false, true, I_CELU}, ARCHIVO_MANDAR);
 }
 
