@@ -148,3 +148,16 @@
 /* ✓ y ✕ de la fila de un asunto: sin texto, chicos */
 .mem-acciones { display: inline-flex; gap: 2px; }
 .mem-acciones .btn.mem-accion { width: 30px; height: 30px; min-height: 30px; padding: 0; justify-content: center; }
+
+/* el acta de una reunión como entrega de la Bandeja (App.Reunion.acta): la síntesis de la reunión sin su margen de panel
+   y la transcripción plegada en una fila */
+.acta-entrega { display: flex; flex-direction: column; gap: 24px; }
+.acta-entrega > .sintesis { padding: 0; }
+.acta-entrega > .seccion-ui { margin: 0; }
+.acta-trans { border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); overflow: hidden; }
+.acta-trans > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; cursor: pointer; font-weight: 500; }
+.acta-trans > summary::-webkit-details-marker { display: none; }
+.acta-trans > summary > svg { width: 16px; height: 16px; color: var(--suave); flex: none; }
+.acta-trans > summary > span:first-of-type { flex: none; white-space: nowrap; }
+.acta-trans-sub { flex: 1; color: var(--tenue); font-weight: 400; font-size: var(--letra-bajada); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acta-trans > .turnos { padding: 4px 12px 12px; border-top: 1px solid var(--separador); }
