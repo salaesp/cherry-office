@@ -474,6 +474,14 @@ export class Delegaciones {
     const m = this.manejadores.get(t.tipo)
     if (m) return m(act, t, accion, cuerpo)
     if (t.tipo === 'delegacion') {
+      // el juez la dejó pasar mientras la persona todavía veía la propuesta: «Pasárselo» la arranca ya (si sigue esperando)
+      // y «Descartar» la frena como «Deshacer», en vez de contestar que ya no es una propuesta
+      if (t.estado !== 'propuesta' && t.datos.auto === true) {
+        if (accion === 'confirmar') {
+          if (t.estado !== 'esperando') return {}
+          accion = 'ya'
+        } else if (accion === 'descartar') accion = 'cancelar'
+      }
       if (accion === 'cancelar') {
         if (t.estado === 'esperando') { clearTimeout(this.timers.get(t.id)); this.timers.delete(t.id) }
         else if (t.estado === 'programada') {
@@ -524,9 +532,19 @@ export class Delegaciones {
   }
 
   tarjetasJSON(oficina: string, sid: string): Obj {
+    const tarjetas = this.store.deCharla(oficina, sid), acciones = this.accionesDeCharla(oficina, sid)
+    // lo que el juez está mirando (modo activo): la interfaz vuelve a mirar seguido, así ve enseguida si lo dejó pasar
+    const dec = decisionesDe(this.s)
+    const mira = dec?.pensando(oficina, {
+      tarjetas: tarjetas.filter((t) => t.tipo === 'delegacion' && t.estado === 'propuesta').map((t) => t.id),
+      acciones: acciones.filter((a) => a.estado === 'pendiente').map((a) => a.id),
+    })
     return {
-      tarjetas: this.store.deCharla(oficina, sid).map((t) => this.json(t)),
-      acciones: this.accionesDeCharla(oficina, sid).map((a) => ({ ...accionJSON(a), turno: a.turno })),
+      tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}) })),
+      // `auto`: la dejó pasar el juez sin preguntar (la tarjeta lo dice)
+      acciones: acciones.map((a) => ({ ...accionJSON(a), turno: a.turno, ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}),
+        ...(a.estado !== 'pendiente' && dec?.dePor(oficina, 'accion', a.id)?.auto ? { auto: true } : {}) })),
+      juezPensando: (mira?.tarjetas.size ?? 0) + (mira?.acciones.size ?? 0) > 0,
       // cambios en la oficina que propuso el agente: tareas, y la secretaría todo lo del Creador (secretaria-creadora.ts)
       cambios: cambiosDeCharla(this.s, oficina, sid),
       // lo que se propone recordar de esta charla (aprendizajes-charla.ts), debajo de la respuesta de su turno
