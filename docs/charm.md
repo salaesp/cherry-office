@@ -175,6 +175,9 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
   usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
   Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
   El brillo de fábrica es 50 % (la 3.0.13 lo bajó de 80 %, también en los charms que lo tenían guardado así, una sola vez).
+  Antes de dormirse del todo apaga los dos chips de audio (micrófonos ES7210 y parlante ES8311) y el acelerómetro: siguen con
+  corriente mientras el ESP32 duerme y, prendidos, gastaban varios mA (más que todo lo demás junto). Desde la 3.0.15; antes quedaban
+  prendidos toda la noche.
 - **Registro de batería (3.0.13):** cada 5 minutos despierto, al dormirse y al despertar anota el porcentaje y qué hizo desde la
   muestra anterior (segundos con la pantalla prendida, escuchando o hablando, y durmiendo del todo), en la memoria que sobrevive al
   sueño (las últimas 64; `RegistroBat` en `logica.h`). Despierto lo manda a la oficina cada 10 minutos; despierto solo, cuando juntó 4

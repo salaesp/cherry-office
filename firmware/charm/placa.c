@@ -354,9 +354,35 @@ int placa_desperto_por(void) {
   }
 }
 
+/* Los dos chips de audio quedan con corriente mientras el ESP32 duerme (el AXP2101 no corta su línea): prendidos, con los micrófonos
+   polarizados, gastan varios mA, mucho más que el ESP32 dormido. Se los manda a dormir con lo mismo que hace esp_codec_dev al cerrarlos
+   (es7210_stop, es8311_suspend). Si este arranque no los abrió (despierto solo), se escribe directo: lo que quedó de antes se apaga igual. */
+static void escribir_todos(i2c_master_dev_handle_t d, const uint8_t (*regs)[2], size_t n) {
+  for (size_t i = 0; i < n; i++) escribir(d, regs[i][0], regs[i][1]);
+}
+static void dormir_audio(void) {
+  static const uint8_t es7210[][2] = {{0x47, 0xFF}, {0x48, 0xFF}, {0x49, 0xFF}, {0x4A, 0xFF}, {0x4B, 0xFF}, {0x4C, 0xFF},
+                                      {0x40, 0xC0}, {0x01, 0x7F}, {0x06, 0x07}};
+  static const uint8_t es8311[][2] = {{0x32, 0x00}, {0x17, 0x00}, {0x0E, 0xFF}, {0x12, 0x02}, {0x14, 0x00}, {0x0D, 0xFA}, {0x15, 0x00},
+                                      {0x02, 0x10}, {0x00, 0x00}, {0x00, 0x1F}, {0x01, 0x30}, {0x01, 0x00}, {0x45, 0x00}, {0x0D, 0xFC},
+                                      {0x02, 0x00}};
+  if (mic || parlante) {
+    if (mic) esp_codec_dev_close(mic);
+    if (parlante) esp_codec_dev_close(parlante);
+    return;
+  }
+  if (!bus) return;
+  i2c_master_dev_handle_t d;
+  if ((d = agregar(ES7210_CODEC_DEFAULT_ADDR >> 1))) { escribir_todos(d, es7210, sizeof es7210 / sizeof es7210[0]); i2c_master_bus_rm_device(d); }
+  if ((d = agregar(ES8311_CODEC_DEFAULT_ADDR >> 1))) { escribir_todos(d, es8311, sizeof es8311 / sizeof es8311[0]); i2c_master_bus_rm_device(d); }
+}
+
 void placa_dormir_profundo(uint32_t segundos) {
   if (segundos) esp_sleep_enable_timer_wakeup((uint64_t)segundos * 1000000ULL);
   placa_pantalla_dormir(true);
+  dormir_audio();
+  /* el acelerómetro, apagado del todo (CTRL7 sin sensores y CTRL1 sin su reloj interno): dormido no se usa y al arrancar se prende */
+  if (dev_imu) { escribir(dev_imu, 0x08, 0x00); escribir(dev_imu, 0x02, 0x41); }
   /* la luz y el amplificador quedan abajo mientras duerme (sueltos, el amplificador hace «clic» y la luz puede prenderse) */
   ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
   gpio_set_level(PIN_LCD_LUZ, 0); gpio_hold_en(PIN_LCD_LUZ);

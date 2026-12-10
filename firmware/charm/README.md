@@ -217,6 +217,9 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   charm trae la lista de charlas y la Biblioteca cada 3 minutos, y al abrirlas muestra enseguida lo último que trajo mientras las
   pide de nuevo. El monitor serie dice cuánto tardó cada pedido: `[oficina] GET /api/charm/charlas por wifi: 200 en 2400 ms
   (conectar 2100 ms)`; si «conectar» es casi todo, lo que tarda es la conexión, no la oficina.
+- **Dormido gasta menos (3.0.15):** antes de dormirse apaga los chips de audio y el acelerómetro (seguían prendidos y gastaban
+  varios mA). Después de cargarlo, guardarlo un par de horas: en la oficina, «Guardado» en Ajustes › Dispositivos › Batería tiene que
+  durar días, no horas. Que después de dormir el micrófono y el parlante anden igual (hablarle y que conteste en voz).
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
