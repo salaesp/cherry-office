@@ -145,6 +145,9 @@ Deja `firmware/charm/build/charm.bin` (1,6 MB, con todo adentro). Para cargarlo,
 ```bash
 python3 -m esptool --chip esp32s3 write-flash 0x0 firmware/charm/build/charm.bin
 ```
+Por cable va **siempre `charm.bin`**, el que tiene todo. `build/charm.ino.bin` es solo el programa: grabado en `0x0` pisa el arranque y
+el charm queda reiniciándose con `Invalid image block, can't boot` en el monitor serie (se arregla cargando `charm.bin`). Cargarlo así
+borra lo guardado (el vínculo con la oficina y el wifi): después hay que sumarlo de nuevo desde el celu.
 Si no encuentra la placa: desenchufala, mantené **BOOT** apretado mientras la enchufás, soltalo y repetí el comando. Para ver los mensajes:
 `python3 -m serial.tools.miniterm <puerto> 115200` (con `pip install pyserial`).
 
