@@ -1331,10 +1331,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (veloEmergente) { veloEmergente.remove(); veloEmergente = null; }
     if (fueraEmergente) { document.removeEventListener('mousedown', fueraEmergente, true); fueraEmergente = null; }
   }
-  function cerrarEmergente() {
+  /* `despues`: lo que se eligió en el menú. Si el menú dejó su entrada en el historial, corre recién cuando el Atrás que la
+     saca ya volvió: si abría otra hoja (una confirmación) antes, la entrada del menú quedaba debajo de la suya y, al
+     cerrarla, el Atrás caía en esa entrada huérfana y cerraba todas las hojas (Ajustes entero, en vez de volver a la
+     pantalla de donde se abrió el menú). */
+  function cerrarEmergente(despues) {
+    if (typeof despues !== 'function') despues = null;   // también es un onclick: llega el evento
     quitarEmergente();
     var e = entradaEmergente; entradaEmergente = null;
-    if (e) setTimeout(function () { var st = history.state; if (st && st.emergente === e) history.back(); }, 0);
+    if (!e) { if (despues) despues(); return; }
+    setTimeout(function () {
+      var st = history.state;
+      if (!(st && st.emergente === e)) { if (despues) despues(); return; }
+      if (despues) {
+        var hecho = false;
+        var seguir = function () { if (hecho) return; hecho = true; window.removeEventListener('popstate', seguir); despues(); };
+        window.addEventListener('popstate', seguir);
+        setTimeout(seguir, 500);   // por si el Atrás no llega a avisar
+      }
+      history.back();
+    }, 0);
   }
   window.addEventListener('popstate', function (ev) {
     if (!entradaEmergente || (ev.state && ev.state.emergente === entradaEmergente)) return;
@@ -1370,7 +1386,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       if (/(^|\.)menu($|\.)/.test(clase || '')) emergente.appendChild(h('button.acciones-cancelar', { onclick: cerrarEmergente }, 'Cancelar'));
       document.body.appendChild(emergente);
       escucharFuera();
-      return { cerrar: cerrarEmergente };
+      return { cerrar: cerrarEmergente, cerrarYLuego: cerrarEmergente };
     }
     document.body.appendChild(emergente);
     var w = emergente.offsetWidth, hh = emergente.offsetHeight;
@@ -1378,7 +1394,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (y + hh > window.innerHeight - 8) y = Math.max(8, r.top - hh - 6);
     emergente.style.left = Math.max(8, x) + 'px'; emergente.style.top = y + 'px';
     escucharFuera();
-    return { cerrar: cerrarEmergente };
+    return { cerrar: cerrarEmergente, cerrarYLuego: cerrarEmergente };
   };
   /* Menú: con tope de alto y scroll, ↑↓ y Enter, y un filtro arriba cuando pasa de 8 opciones.
      Ítems: '-' (separador), {titulo}, {texto, icono?, nota?, accion, peligro?, aviso? (resaltado), insignia? (la nota como número rojo), retrato?: agente},
@@ -1391,7 +1407,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       if (it === '-') return h('div.menu-sep');
       if (it.titulo) return h('div.menu-tit', it.titulo);
       if (it.pie) return h('div.menu-pie', it.pie);
-      var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { m.cerrar(); it.accion(); } },
+      var b = h('button.menu-item' + (it.peligro ? '.peligro' : '') + (it.aviso ? '.aviso' : ''), { onclick: function () { if (m.cerrarYLuego) m.cerrarYLuego(it.accion); else { m.cerrar(); it.accion(); } } },
         it.retrato ? App.retratoImg(it.retrato, 'retrato-mini', 48) : it.icono ? App.icono(it.icono) : null, h('span.menu-txt', it.texto),
         it.nota ? h('small' + (it.insignia ? '.menu-insignia' : ''), it.nota) : it.retrato && it.retrato.rol ? h('small.menu-rol', it.retrato.rol) : null);
       b._buscar = ((it.texto || '') + ' ' + (it.nota || (it.retrato && it.retrato.rol) || '')).toLowerCase();
