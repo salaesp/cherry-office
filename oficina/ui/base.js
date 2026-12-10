@@ -33,11 +33,12 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     return d || {};
   }
   var enCamino = {}, tanda = null, sinLote = false;
-  /* lo que no conviene meter en un lote: las esperas largas y lo que trae archivos enteros */
+  /* lo que no conviene meter en un lote: las esperas largas, lo que trae archivos enteros y /api/dispositivos (lo atiende
+     la puerta del servidor, servidor-dev.ts, no el Router: dentro de un lote daba 404 y parecía una oficina sin protección) */
   function loteable(ruta) {
     var p = ruta.split('?')[0];
     return p.indexOf('/api/') === 0 && !/\/esperar$/.test(p) &&
-      !/^\/api\/(oficina\/(archivo|descarga|vista)|bajadas\/|lote)/.test(p);
+      !/^\/api\/(oficina\/(archivo|descarga|vista)|bajadas\/|lote|dispositivos(\/|$))/.test(p);
   }
   function enTanda(ruta) {
     return new Promise(function (res, rej) {

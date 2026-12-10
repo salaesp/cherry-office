@@ -46,5 +46,7 @@ describe('lote', () => {
     expect(loteable('/api/parte')).toBe(true)
     expect(loteable('/api/../oficina')).toBe(false)
     expect(loteable('/estatico.js')).toBe(false)
+    expect(loteable('/api/dispositivos')).toBe(false)
+    expect(loteable('/api/dispositivos/codigo')).toBe(false)
   })
 })

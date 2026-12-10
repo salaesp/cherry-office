@@ -12,10 +12,12 @@ import { registrarModulo, type Servicios } from './servicios.js'
 
 export const MAX_LOTE = 40
 
-/** ¿Se puede pedir dentro de un lote? Solo la API, sin el lote mismo, las esperas largas ni los avisos de otros sistemas. */
+/** ¿Se puede pedir dentro de un lote? Solo la API, sin el lote mismo, las esperas largas ni los avisos de otros sistemas.
+ *  Tampoco /api/dispositivos: lo atiende la puerta del servidor (servidor-dev.ts), no el Router, y acá daría un 404 engañoso. */
 export function loteable(ruta: string): boolean {
   const p = ruta.split('?')[0]!
-  return p.startsWith('/api/') && !p.startsWith('/api/lote') && !p.startsWith('/api/eventos/') && !/\/esperar$/.test(p) && !p.includes('..')
+  return p.startsWith('/api/') && !p.startsWith('/api/lote') && !p.startsWith('/api/eventos/') && !/\/esperar$/.test(p) && !p.includes('..') &&
+    p !== '/api/dispositivos' && !p.startsWith('/api/dispositivos/')
 }
 
 function partir(ruta: string): [string, Record<string, string>] {
