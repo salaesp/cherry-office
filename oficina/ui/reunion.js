@@ -283,21 +283,8 @@
     sincronizar();
   }
 
-  function pintarPanel(r) {
-    if (visto !== r.id || App.modoDerecho() !== 'reunion') return;
-    if (r.estado === 'esperando' && App.Avisos) App.Avisos.vistoReunion(r.id);   // abierta = vista: se apaga «Reunión esperándote»
-    var der = App.dom.derecho;
-    var scrollAbajo = true;
-    var viejo = der.querySelector('.der-cuerpo');
-    if (viejo) scrollAbajo = viejo.scrollTop + viejo.clientHeight >= viejo.scrollHeight - 30;
-    var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
-    /* una línea: el tipo y quiénes; el estado en su insignia («Te espera» si espera que escribas, pidas otra ronda o cierres) */
-    var est = r.estado === 'cerrada' ? App.estado('listo', { texto: 'Cerrada' }) : r.estado === 'en_curso' ? App.estado('trabajando', { texto: 'En curso' })
-      : App.estado('te_espera', { title: 'Escribí algo, pedí otra ronda o cerrala' });
-    App.add(App.vaciar(der),
-      App.cabPanel({ icono: 'reunion', titulo: r.titulo || r.tema, sub: patronDe(r.patron).nombre + ' · ' + r.agentes.map(nombre).join(', '), estado: est }),
-      cuerpo, pie);
-    if (r.tema && r.tema.trim() && r.tema.trim() !== (r.titulo || '')) cuerpo.appendChild(h('div.reunion-desc', r.tema));
+  /* los turnos de la reunión, uno por intervención, con la ronda como separador (también en el acta de la Bandeja) */
+  function turnosDe(r) {
     var t = h('div.turnos'), ronda = 0;
     r.turnos.forEach(function (x) {
       if (x.ronda !== ronda && x.agente !== 'usuario') { ronda = x.ronda; t.appendChild(h('div.ronda-sep', 'Ronda ' + ronda)); }
@@ -314,6 +301,25 @@
         h('div.turno-cuerpo', h('div.turno-quien', nombre(r.hablando)), h('div.escribiendo', h('span.puntos', h('i'), h('i'), h('i')), 'pensando su opinión…'))));
     }
     if (!r.turnos.length && r.estado !== 'en_curso') t.appendChild(App.vacio('reunion', 'Nadie habló todavía', 'Los turnos de cada uno aparecen acá.'));
+    return t;
+  }
+
+  function pintarPanel(r) {
+    if (visto !== r.id || App.modoDerecho() !== 'reunion') return;
+    if (r.estado === 'esperando' && App.Avisos) App.Avisos.vistoReunion(r.id);   // abierta = vista: se apaga «Reunión esperándote»
+    var der = App.dom.derecho;
+    var scrollAbajo = true;
+    var viejo = der.querySelector('.der-cuerpo');
+    if (viejo) scrollAbajo = viejo.scrollTop + viejo.clientHeight >= viejo.scrollHeight - 30;
+    var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
+    /* una línea: el tipo y quiénes; el estado en su insignia («Te espera» si espera que escribas, pidas otra ronda o cierres) */
+    var est = r.estado === 'cerrada' ? App.estado('listo', { texto: 'Cerrada' }) : r.estado === 'en_curso' ? App.estado('trabajando', { texto: 'En curso' })
+      : App.estado('te_espera', { title: 'Escribí algo, pedí otra ronda o cerrala' });
+    App.add(App.vaciar(der),
+      App.cabPanel({ icono: 'reunion', titulo: r.titulo || r.tema, sub: patronDe(r.patron).nombre + ' · ' + r.agentes.map(nombre).join(', '), estado: est }),
+      cuerpo, pie);
+    if (r.tema && r.tema.trim() && r.tema.trim() !== (r.titulo || '')) cuerpo.appendChild(h('div.reunion-desc', r.tema));
+    var t = turnosDe(r);
     cuerpo.appendChild(t);
     if (r.estado !== 'cerrada' && (r.resumenParcial || resumiendo === r.id)) cuerpo.appendChild(resumenParcial(r));
     if (r.sintesis) cuerpo.appendChild(sintesis(r));
@@ -436,9 +442,9 @@
       var todo = porEncargar > 1 ? h('button.btn.chico', { onclick: function (ev) {
         ev.currentTarget.disabled = true;
         api.post('/api/reuniones/' + r.id + '/pendientes/encargar-todos').then(function (d) {
-          r.pendientesEstado = d.pendientesEstado; pintarPanel(r); vigilarPendientes(r.id);
+          r.pendientesEstado = d.pendientesEstado; repintar(r); vigilarPendientes(r.id);
           App.aviso('Encargado: los que dependen de otros arrancan cuando esos entreguen.');
-        }).catch(function (e) { App.fallo(e); pintarPanel(r); });
+        }).catch(function (e) { App.fallo(e); repintar(r); });
       } }, 'Encargar todo') : null;
       secs.push(App.seccion('Lo pueden hacer los agentes', App.caja(G.agentes), { cuenta: G.agentes.length, accion: todo }));
     }
@@ -469,7 +475,7 @@
     var ok = h('button.btn.primario', { onclick: function () {
       ok.disabled = true; err.textContent = '';
       api.post('/api/reuniones/' + r.id + '/pendientes/' + i + '/hecho', { nota: txt.value.trim() || undefined }).then(function (d) {
-        hj.cerrar(); r.pendientesEstado = d.pendientesEstado; pintarPanel(r); vigilarPendientes(r.id);
+        hj.cerrar(); r.pendientesEstado = d.pendientesEstado; repintar(r); vigilarPendientes(r.id);
         App.aviso('Anotado: quien lo esperaba ya puede seguir.');
       }).catch(function (e) { err.textContent = e.message; ok.disabled = false; });
     } }, 'Ya lo hice');
@@ -496,9 +502,9 @@
         principal = h('button.btn.chico', { title: 'Lo hace ahora, con lo que haya', onclick: function (ev) {
           ev.currentTarget.disabled = true;
           api.post('/api/reuniones/' + r.id + '/pendientes/' + i + '/encargar', { forzar: true }).then(function (d) {
-            r.pendientesEstado = d.pendientesEstado; pintarPanel(r); vigilarPendientes(r.id);
+            r.pendientesEstado = d.pendientesEstado; repintar(r); vigilarPendientes(r.id);
             App.aviso('Arrancó sin esperar.');
-          }).catch(function (e) { App.fallo(e); pintarPanel(r); });
+          }).catch(function (e) { App.fallo(e); repintar(r); });
         } }, 'Arrancar igual');
         mas.push({ texto: 'Cancelar espera', icono: 'cerrar', accion: function () {
           Promise.all((esp.ids || []).map(function (id) { return api.post('/api/esperas/' + id + '/cancelar').catch(function () {}); })).then(function () {
@@ -527,9 +533,9 @@
       var encargar = function (btn) {
         if (btn) btn.disabled = true;
         api.post('/api/reuniones/' + r.id + '/pendientes/' + i + '/encargar').then(function (d) {
-          r.pendientesEstado = d.pendientesEstado; pintarPanel(r); vigilarPendientes(r.id);
+          r.pendientesEstado = d.pendientesEstado; repintar(r); vigilarPendientes(r.id);
           App.aviso(ag ? ag.nombre + ' se puso a trabajar en eso.' : 'Encargado.');
-        }).catch(function (e) { App.fallo(e); pintarPanel(r); });
+        }).catch(function (e) { App.fallo(e); repintar(r); });
       };
       if (principal) mas.push({ texto: 'Hacerlo de nuevo', icono: 'enviar', accion: function () { encargar(null); } });
       else principal = h('button.btn.chico' + (enc ? '' : '.primario'), { onclick: function (ev) { encargar(ev.currentTarget); } }, enc ? 'Hacerlo de nuevo' : 'Hacelo ahora');
@@ -562,7 +568,7 @@
   }
 
   function refrescar(id) {
-    return api.get('/api/reuniones/' + id).then(function (d) { if (visto === id) pintarPanel(d); return d; });
+    return api.get('/api/reuniones/' + id).then(function (d) { if (visto === id) pintarPanel(d); else if (mirandoActa(id)) acta.pintar(d); return d; });
   }
 
   /* mientras haya un encargo corriendo y el panel muestre esta reunión, se vuelve a leer cada 3 s */
@@ -570,12 +576,45 @@
   function vigilarPendientes(id) {
     clearTimeout(relojPend);
     relojPend = setTimeout(function () {
-      if (visto !== id) return;
+      if (visto !== id && !mirandoActa(id)) return;
       refrescar(id).then(function (d) {
         if ((d.pendientesEstado || []).some(function (e) { return (e.encargo && (e.encargo.estado === 'corriendo' || e.encargo.estado === 'esperando_permiso')) || e.espera; })) vigilarPendientes(id);
       }).catch(function () { /* se reintenta al volver a abrir */ });
     }, 3000);
   }
+
+  /* ---------------- el acta, como entrega de la Bandeja ----------------
+     El acta llega como entrega (origen «reunion», ref = id de la reunión). En vez de su Markdown se muestra con las piezas
+     de la reunión: el resumen, las decisiones y los pendientes con sus botones (los mismos que en la reunión) y la
+     transcripción plegada. App.Reunion.acta(id, alFallar) devuelve el contenedor y lo llena al traer la reunión; si la
+     reunión ya no está, llama a alFallar(contenedor) para dejar el documento. */
+  var acta = { id: null, nodo: null, pintar: function (r) {
+    if (!mirandoActa(r.id)) return;
+    var nodo = App.vaciar(acta.nodo);
+    if (r.sintesis) nodo.appendChild(sintesis(r));
+    else nodo.appendChild(App.avisoCaja('error', 'No se pudo armar el resumen' + (r.errorSintesis ? ': ' + r.errorSintesis : '.')));
+    if (r.turnos && r.turnos.length) {
+      var habla = {};
+      r.turnos.forEach(function (x) { if (x.agente !== 'usuario') habla[x.agente] = 1; });
+      var det = h('details.acta-trans', h('summary', App.icono('reunion'), h('span', 'Lo que dijo cada uno'),
+        h('span.acta-trans-sub', r.turnos.length + (r.turnos.length === 1 ? ' intervención' : ' intervenciones') + ' · ' + Object.keys(habla).map(nombre).join(', '))));
+      det.addEventListener('toggle', function () { if (det.open && det.children.length === 1) det.appendChild(turnosDe(r)); });
+      nodo.appendChild(App.seccion('Transcripción', det));
+    }
+  } };
+  function mirandoActa(id) { return acta.id === id && acta.nodo && document.contains(acta.nodo); }
+  function verActa(id, alFallar) {
+    var nodo = h('div.acta-entrega', App.cargando('Trayendo la reunión…'));
+    acta.id = id; acta.nodo = nodo;
+    api.get('/api/reuniones/' + id).then(function (r) {
+      if (acta.nodo !== nodo) return;
+      acta.pintar(r);
+      if ((r.pendientesEstado || []).some(function (e) { return (e.encargo && (e.encargo.estado === 'corriendo' || e.encargo.estado === 'esperando_permiso')) || e.espera; })) vigilarPendientes(id);
+    }).catch(function () { if (acta.nodo === nodo && alFallar) alFallar(App.vaciar(nodo)); });
+    return nodo;
+  }
+  /* los pendientes repintan donde se los esté mirando: el panel de la reunión o el acta en la Bandeja */
+  function repintar(r) { if (visto === r.id) pintarPanel(r); else if (mirandoActa(r.id)) acta.pintar(r); }
 
   function cerrar(r) {
     cerrando = true; pintarPanel(r);
@@ -587,7 +626,7 @@
   }
 
   App.Reunion = {
-    abrir: abrir, nueva: nueva, retomar: retomar, ver: panel,
+    abrir: abrir, nueva: nueva, retomar: retomar, ver: panel, acta: verActa,
     abierta: function () { return App.modoDerecho && App.modoDerecho() === 'reunion' ? visto : null; },
     alCerrarPanel: function () { visto = null; sincronizar(); }
   };

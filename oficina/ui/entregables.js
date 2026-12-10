@@ -331,6 +331,7 @@ App.Entregables = (function () {
     var reu = e.origen === 'reunion' ? e.ref : (e.origen === 'encargo' && (e.ref || '').indexOf('encargo:') === 0 ? (e.ref.split(':')[1] || '') : '');
     if (reu && App.Reunion && App.Reunion.ver) it.push({ texto: 'Ver la reunión', icono: 'reunion', accion: function () { App.Reunion.ver(reu); } });
     if (e.origen === 'tarea' && e.agente) it.push({ texto: 'Ver la tarea', icono: 'reloj', accion: function () { if (e.ref) App.Agente.verTarea(e.ref); else App.Agente.abrir(e.agente, 'tareas'); } });
+    if (e.origen === 'proyecto' && e.ref && App.Proyectos) it.push({ texto: 'Ver el proyecto', icono: 'bandera', accion: function () { App.Proyectos.ver(e.ref); } });
     return it;
   }
 
@@ -410,12 +411,17 @@ App.Entregables = (function () {
       App.add(bloqueAviso, App.avisoCaja('info', nombre(e.agente) + ' está haciendo los cambios. La versión nueva aparece sola.', { giro: true }));
       vigilarCambios(e.id);
     }
+    /* el mismo archivo dos veces (el acta y la salida de una reunión pueden ser el mismo) va una sola */
+    if (e.archivos) e.archivos = e.archivos.filter(function (x, i, a) { return a.indexOf(x) === i; });
+    /* en un acta de reunión lo que importa es lo que se decidió: los archivos van al pie */
+    var alPie = e.origen === 'reunion', cajaArchivos = h('div');
+    if (!alPie) App.add(cuerpo, cajaArchivos);
     if (e.archivos && e.archivos.length) {
       /* una fila por archivo (la ruta va en el title); tocarla lo abre (o lo revisa, si se puede ver); «Revisar» arriba */
       var notas = App.Revisar ? App.Revisar.cuantasNotas(e) : 0;
       var revisarBtn = App.Revisar && App.Revisar.conVista(e).length ? h('button.btn.chico', { type: 'button', title: 'Ver los archivos tal cual quedan y marcar qué cambiar', onclick: function () { revisar(e); } },
         App.icono('lapiz'), notas ? 'Revisar · ' + plural(notas, 'nota', 'notas') : 'Revisar') : null;
-      App.add(cuerpo, App.seccion(plural(e.archivos.length, 'archivo', 'archivos'), App.caja(e.archivos.map(function (rel) {
+      App.add(cajaArchivos, App.seccion(plural(e.archivos.length, 'archivo', 'archivos'), App.caja(e.archivos.map(function (rel) {
         var guardado = enBiblioteca(e, rel);
         return App.fila({ marca: 'parte', titulo: nombreCorto(rel, e.archivos), title: rel, etiqueta: 'Abrir ' + nombreCorto(rel, e.archivos),
           sub: guardado && App.Biblioteca ? h('button.enlace-fila', { type: 'button', title: 'Ver la copia en la biblioteca', onclick: function (ev) { ev.stopPropagation(); App.Biblioteca.abrir(guardado.slug); } },
@@ -438,14 +444,24 @@ App.Entregables = (function () {
        armado por secciones si sigue el formato */
     var textoCaja = h('div');
     App.add(cuerpo, textoCaja);
+    if (alPie) App.add(cuerpo, cajaArchivos);
     var pintarTexto = function (accion, propuestas) {
       App.vaciar(textoCaja);
       if (e.origen === 'propuesta' && accion) return;
       var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
           temas: memoriaSec.temas, preguntas: memoriaSec.preguntas, sid: e.sid, agente: e.agente,
           verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
-        : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion) : null;
+        : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion)
+        : e.origen === 'proyecto' && App.Proyectos ? App.Proyectos.revision(e) : null;
       if (armado) { App.add(textoCaja, h('div.entrega-texto', armado)); return; }
+      /* un acta de reunión: con las piezas de la reunión (resumen, decisiones, pendientes con sus botones); si la reunión
+         ya no está, el documento */
+      if (e.origen === 'reunion' && e.ref && App.Reunion && App.Reunion.acta) {
+        App.add(textoCaja, h('div.entrega-texto', App.Reunion.acta(e.ref, function (caja) {
+          App.add(caja, App.htmlSeguro(h('div.md-doc.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)')));
+        })));
+        return;
+      }
       var doc = App.htmlSeguro(h('div.md-doc.entrega-texto.entrega-doc.lectura'), App.markdown(e.texto || '(sin texto)'));
       App.add(textoCaja, conPregunta(e, doc, extra) || vistaArmada(e, doc) || vistaSuelta(e, doc) || doc);
     };

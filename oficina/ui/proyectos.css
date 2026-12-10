@@ -37,3 +37,20 @@
 .pb-fuentes { margin: 0; padding-left: 18px; font-size: var(--letra-bajada, 13px); color: var(--tenue); line-height: 1.5; }
 .pb-detalle .ayuda { margin: 0; }
 
+
+/* la revisión como entrega (App.Proyectos.revision): cómo viene arriba con su tono, lo que te toca en un aviso, el
+   próximo paso con la cara de quien lo hace y los hitos sugeridos con «Sumar». Aire entre bloques, filas que no cortan */
+.proy-rev { display: flex; flex-direction: column; gap: 24px; }
+.proy-rev .seccion-ui { margin: 0; }
+.proy-rev-como { display: flex; gap: 12px; align-items: flex-start; }
+.proy-rev-tono { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.proy-rev-tono svg { width: 17px; height: 17px; }
+.proy-rev-tono.ok { background: var(--ok-suave); color: var(--ok); }
+.proy-rev-tono.aviso { background: var(--aviso-suave); color: var(--aviso); }
+.proy-rev-tono.error { background: var(--peligro-suave); color: var(--peligro); }
+.proy-rev-como-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 5px; }
+.proy-rev-como-tit { font-size: var(--letra-cuerpo); font-weight: 600; }
+.proy-rev-res { margin: 0; font-size: var(--letra-lectura); line-height: 1.55; max-width: 68ch; }
+.fila.proy-rev-fila > .fila-txt > .fila-tit { white-space: normal; overflow: visible; display: block; -webkit-line-clamp: unset; line-height: 1.4; }
+.fila.proy-rev-fila { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.fila.proy-rev-fila > .fila-der { align-self: center; }

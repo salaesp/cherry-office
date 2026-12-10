@@ -666,6 +666,7 @@ struct Ajustes {
   int apaga = 1;                          // 0: 30 s · 1: 1 min · 2: 5 min
   int botones = 0;                        // 0 derecha, arriba · 1 derecha, abajo · 2 izquierda, arriba · 3 izquierda, abajo
   bool mesa = true;                       // enchufado, en vez de apagarse queda de reloj
+  bool levantar = false;                  // levantarlo con la pantalla apagada la prende un ratito
   bool noMolestar = false; std::string noMolestarHasta;   // «hasta 11:42»
   std::string conexion = "Sin conexión"; bool conexionOk = false;   // «Casa · anda»
   Enlace wifi = EN_NADA, ble = EN_NADA;
@@ -712,30 +713,31 @@ inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   l.rectRedondeado(ANCHO / 2 - 12, 237, 24, 3, 1, tema::RAYITA);
 }
 
-/* ---------- Más ajustes: Estado, Botones, Modo mesa y Este charm ---------- */
+/* ---------- Más ajustes: Estado, Botones, Modo mesa, Levantarlo y Este charm ---------- */
 struct MasAjustes {
   std::string estado = "Todo anda"; bool estadoOk = true;
   std::string botones = "Derecha";
-  bool mesa = true;
+  bool mesa = true, levantar = false;
   std::string version;
 };
-enum FilaMas { FM_ESTADO, FM_BOTONES, FM_MESA, FM_ESTE_CHARM, FM_CUANTAS };
+enum FilaMas { FM_ESTADO, FM_BOTONES, FM_MESA, FM_LEVANTAR, FM_ESTE_CHARM, FM_CUANTAS };
 inline Rect rectFilaMas(int i) { return {izq() - 6, 50 + i * 38, der() - izq() + 6, 38}; }
 inline void pantallaMasAjustes(Lienzo& l, const MasAjustes& m) {
   l.llenar(tema::FONDO);
   encabezado(l, "Más ajustes");
-  const char32_t iconos[FM_CUANTAS] = {I_PULSO, I_BOTONES, I_RELOJ, I_INFO};
-  const char* nombres[FM_CUANTAS] = {"Estado", "Botones", "Modo mesa", "Este charm"};
+  const char32_t iconos[FM_CUANTAS] = {I_PULSO, I_BOTONES, I_RELOJ, I_SUBIR, I_INFO};
+  const char* nombres[FM_CUANTAS] = {"Estado", "Botones", "Modo mesa", "Al levantarlo", "Este charm"};
   for (int i = 0; i < FM_CUANTAS; i++) {
     const Rect r = rectFilaMas(i);
     const int cy = r.y + r.h / 2;
     l.iconoEn(iconos[i], r.x + 6 + 7, cy, tema::SUAVE);
     l.escribir(MEDIA, std::string(nombres[i]), r.x + 6 + 14 + 8, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
     l.rect(r.x, r.y + r.h - 1, r.w, 1, tema::PANEL2);
-    if (i == FM_MESA) {
+    if (i == FM_MESA || i == FM_LEVANTAR) {
+      const bool si = i == FM_MESA ? m.mesa : m.levantar;
       const int x = r.x + r.w - 32;
-      l.rectRedondeado(x, cy - 9, 32, 18, 9, m.mesa ? tema::OK : tema::PANEL2);
-      l.circulo(m.mesa ? x + 23 : x + 9, cy, 7, m.mesa ? tema::SOBRE_OK : tema::TENUE);
+      l.rectRedondeado(x, cy - 9, 32, 18, 9, si ? tema::OK : tema::PANEL2);
+      l.circulo(si ? x + 23 : x + 9, cy, 7, si ? tema::SOBRE_OK : tema::TENUE);
       continue;
     }
     l.iconoEn(I_DERECHA, r.x + r.w - 6, cy, tema::TENUE);
