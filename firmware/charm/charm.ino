@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.2"
+#define VERSION_CHARM "3.0.3"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -1342,6 +1342,10 @@ static Conexion armarConexion() {
   else if (e.wifiNoLlega && e.wifi.hay) { c.mensaje = explicar(e.wifi); c.colorMensaje = tema::AVISO; }   // «Camino» ya dice que el wifi no llega
   else if (!e.huboExito && !e.ultima.hay) c.mensaje = "Todavía no probé.";
   else c.mensaje = "Anda bien.";
+  // si se reinició solo hace poco (se colgó o le faltó batería), que se vea: al despertar suena igual (un «clic») y se prende
+  const time_t cuando = (time_t)prefs.getLong64("reinicioT", 0);
+  if (cuando > 1600000000 && time(nullptr) >= cuando && time(nullptr) - cuando < 3 * 86400)
+    c.mensaje += " Se reinició solo " + haceTexto((uint32_t)(time(nullptr) - cuando)) + " (" + prefs.getString("reinicio", "").c_str() + ").";
   if (frenoVisto != FRENO_NADA) c.durmio = std::string("No: ") + textoFreno(frenoVisto);
   else if (durmioAntes >= 60) c.durmio = duracionTexto(durmioAntes);
   c.probando = probando;
@@ -1729,7 +1733,7 @@ static DatosInicio inicioPorCelu() {
   if (!esperarPuente(ESPERA_PUENTE_MS)) { rtcPuente--; Serial.printf("[dormir] el celu no apareció (lo busco %d veces más)\n", rtcPuente); return d; }
   Serial.printf("[dormir] el celu se conectó en %u ms\n", (unsigned)(millis() - t0));
   rtcPuente = INTENTOS_PUENTE;
-  d = preguntarInicioPor(rtcUltimo, false, true, 15000);
+  d = preguntarInicioPor(rtcUltimo < 0 ? 0 : rtcUltimo, false, true, 15000);
   if (d.status >= 1) rtcPorCelu = true;
   return d;
 }
@@ -1739,18 +1743,19 @@ static DatosInicio inicioPorCelu() {
 static void despertarCallado() {
   if (faltaTemporizador() >= 0 && faltaTemporizador() <= 2) return;   // despertó para el temporizador: arranca con la pantalla prendida y suena
   placa_brillo(0); placa_pantalla_dormir(true);
-  if (!configurado() || rtcUltimo < 0) return;       // sin nada con qué comparar: arranca normal
+  if (!configurado()) return;                        // sin vincular: arranca normal
+  const bool primera = rtcUltimo < 0;                // nunca llegó a la oficina desde que se prendió: solo anota hasta dónde hay
   const uint32_t t0 = millis();
   DatosInicio d;
   const bool celuPrimero = rtcPorCelu && rtcPuente > 0;
   if (celuPrimero) d = inicioPorCelu();
-  if (d.status < 1 && conectarWifi(8000)) { d = preguntarInicioPor(rtcUltimo, true, false, 8000); if (d.status >= 1) rtcPorCelu = false; }
+  if (d.status < 1 && conectarWifi(8000)) { d = preguntarInicioPor(rtcUltimo < 0 ? 0 : rtcUltimo, true, false, 8000); if (d.status >= 1) rtcPorCelu = false; }
   if (!celuPrimero && d.status < 1) d = inicioPorCelu();
   Serial.printf("[dormir] me fijé %s: %d, %u avisos (%u ms)\n", d.status < 1 ? "y no llegué" : rtcPorCelu ? "por el celu" : "por wifi",
                 d.status, (unsigned)d.avisos.size(), (unsigned)(millis() - t0));
   if (d.status == 200 && d.ahora > 0) { struct timeval tv = {(time_t)d.ahora, 0}; settimeofday(&tv, nullptr); }
-  if (d.status != 200 || d.avisos.empty() || noMolestar()) {
-    if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar los avisos no suenan: quedan vistos (están en Hoy)
+  if (d.status != 200 || primera || d.avisos.empty() || noMolestar()) {
+    if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar (o la primera vez) los avisos no suenan: quedan vistos (están en Hoy)
     Serial.flush(); dormirYa();
   }
   // hay avisos: arranca y los muestra en el primer sondeo (rtcUltimo sigue en el de antes), con la pantalla apagada (en negro)
@@ -1763,6 +1768,12 @@ void setup() {
   esp_ota_mark_app_valid_cancel_rollback();          // arrancó bien: esta versión queda
   prefs.begin("charm", false);
   mutex = xSemaphoreCreateMutex();
+  {  // ¿se reinició solo? (no es lo mismo que despertarse: se colgó o se quedó sin batería) — queda anotado para la pantalla Conexión
+    const esp_reset_reason_t r = esp_reset_reason();
+    const char* por = r == ESP_RST_PANIC ? "se colgó" : r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT ? "se trabó"
+                    : r == ESP_RST_BROWNOUT ? "le faltó batería" : nullptr;
+    if (por) { Serial.printf("[arranque] me reinicié solo: %s\n", por); prefs.putString("reinicio", por); prefs.putLong64("reinicioT", (int64_t)time(nullptr)); }
+  }
   hay = placa_iniciar();
   if (hay & PLACA_OK_PANTALLA) lienzo = new Lienzo(placa_lienzo(), ANCHO, ALTO);
   if (hay & PLACA_OK_BATERIA) { bateria = placa_bateria(); cargando = placa_cargando(); }
@@ -1775,7 +1786,10 @@ void setup() {
   rtcDormidoDesde = 0;
   durmioAntes = rtcDurmioS;
   oficinaIniciar();
-  if (desperto == PLACA_DESPERTO_RELOJ) despertarCallado();
+  if (desperto == PLACA_DESPERTO_RELOJ) {
+    despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
+    if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
+  }
   // lo despertó la pantalla: puede ser sin querer (en la mochila), así que es un vistazo y, si no se usa, se vuelve a dormir enseguida
   if (desperto == PLACA_DESPERTO_TOQUE) { suelto = true; vistazos = 1; apagadaDesde = millis() - DORMIR_MS - 1; tragar = true; }
   if (desperto == PLACA_DESPERTO_BOTON) usado();

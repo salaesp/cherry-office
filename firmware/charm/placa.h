@@ -43,6 +43,7 @@ bool placa_audio_leer(int16_t* estereo, size_t pares);   /* bloquea hasta llenar
 void placa_pitido(int hz, int ms);                       /* un pitido corto por el parlante */
 void placa_volumen(int porciento);                       /* el volumen del parlante, de 0 a 100 */
 void placa_audio_tocar(const int16_t* mono, size_t n);   /* toca audio mono de 16 kHz (bloquea hasta mandarlo todo) */
+bool placa_audio_iniciar(void);                          /* arranca el audio si placa_iniciar no lo hizo (despierto solo); true si anda */
 
 /* ---- dormir ---- */
 /* Duerme del todo (gasta casi nada) hasta que se toque la pantalla, se apriete BOOT o pasen `segundos` (0: sin reloj); al despertar,
