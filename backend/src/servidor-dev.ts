@@ -67,6 +67,13 @@ export class ServidorDev {
     }
   }
 
+  /** ¿Se acepta este `Host`? El puerto de siempre (:443, :80) es lo mismo que sin puerto: el WebSocket del charm (ESP-IDF)
+   *  siempre lo pone («alfred.tu-red.ts.net:443»), aunque el navegador no. */
+  private hostPermitido(host: string | undefined): boolean {
+    const h = String(host ?? '').toLowerCase()
+    return this.hosts.has(h) || this.hosts.has(h.replace(/:(443|80)$/, ''))
+  }
+
   /** Empieza a escuchar en 127.0.0.1:puerto. Rechaza si el puerto está ocupado. */
   arrancar(): Promise<void> {
     const server = http.createServer({ requestTimeout: 0, headersTimeout: 60_000, keepAliveTimeout: 0 }, (req, res) => {
@@ -119,7 +126,7 @@ export class ServidorDev {
     socket.on('close', () => this.sockets.delete(socket))
     if (!esPedidoWS(req)) return rechazarWS(socket, 400, 'pedido inválido')
     const cab = req.headers
-    if (!this.hosts.has(String(cab.host ?? '').toLowerCase())) return rechazarWS(socket, 403, 'host no permitido')
+    if (!this.hostPermitido(cab.host)) return rechazarWS(socket, 403, 'host no permitido')
     const url = req.url ?? '/'
     const q = url.indexOf('?')
     const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
@@ -148,7 +155,7 @@ export class ServidorDev {
 
   /** Un pedido completo → la respuesta (sin red: lógica igual a ServidorDev.manejar). */
   async manejar(metodo: string, url: string, cabeceras: http.IncomingHttpHeaders, cuerpo: Buffer, origen = ''): Promise<Salida> {
-    if (!this.hosts.has(String(cabeceras.host ?? '').toLowerCase())) return json({ error: 'host no permitido' }, 403)
+    if (!this.hostPermitido(cabeceras.host)) return json({ error: 'host no permitido' }, 403)
     const q = url.indexOf('?')
     const ruta = decodificar(q >= 0 ? url.slice(0, q) : url)
     const query = parsearQuery(q >= 0 ? url.slice(q + 1) : '')

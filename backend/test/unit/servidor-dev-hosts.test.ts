@@ -28,6 +28,14 @@ describe('HQ_HOSTS', () => {
     expect(await get(s, 'otro.ts.net')).toBe(403)
   })
 
+  test('el puerto de siempre (:443, :80) es lo mismo que sin puerto (el WebSocket del charm lo pone)', async () => {
+    const s = srv(['alfred.tu-red.ts.net'])
+    expect(await get(s, 'alfred.tu-red.ts.net:443')).toBe(200)
+    expect(await get(s, 'alfred.tu-red.ts.net:80')).toBe(200)
+    expect(await get(s, 'alfred.tu-red.ts.net:444')).toBe(403)
+    expect(await get(s, 'otro.ts.net:443')).toBe(403)
+  })
+
   test('con puerto vale tal cual; lo que no es un nombre se ignora', async () => {
     const s = srv(['alfred:9000', 'mal nombre', 'http://x', ''])
     expect(await get(s, 'alfred:9000')).toBe(200)
