@@ -2,6 +2,7 @@
 #include "vivo.h"
 
 #include <Arduino.h>
+#include <WiFi.h>
 #include <atomic>
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
@@ -276,6 +277,7 @@ fin:
   }
   free(anillo.m); free(buf); free(manda); free(comp); free(llega); free(oreja.m); oreja.m = nullptr;
   nivel = 0;
+  WiFi.setSleep(true);                                 // como siempre: gasta menos y convive con el Bluetooth
   poner(VV_TERMINADA, nullptr, &error);
   corriendo = false;
   tarea = nullptr;
@@ -288,7 +290,8 @@ bool vivoEmpezar(const std::string& sesion) {
   sesionVivo = sesion; colgar = false; callar = false; nivel = 0;
   { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); xSemaphoreGive(candado); }
   corriendo = true;
-  if (xTaskCreatePinnedToCore(tareaVivo, "vivo", 10240, nullptr, 6, &tarea, 1) != pdPASS) { corriendo = false; return false; }
+  WiFi.setSleep(false);                                // en la llamada el módem no duerme entre paquetes (dormido, cada envío esperaba)
+  if (xTaskCreatePinnedToCore(tareaVivo, "vivo", 10240, nullptr, 6, &tarea, 1) != pdPASS) { corriendo = false; WiFi.setSleep(true); return false; }
   return true;
 }
 

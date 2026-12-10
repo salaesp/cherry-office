@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.10"
+#define VERSION_CHARM "3.0.11"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -335,6 +335,9 @@ static void sondear(void*) {
     if (!primera) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(espera));
     primera = false;
     if (!configurado()) continue;
+    // durante la llamada en vivo no se pregunta: dos conexiones seguras a la vez no le entran (fallaban y quedaba «Sin conexión»
+    // después de cortar); al colgar se pregunta enseguida
+    if (vivoCorriendo()) continue;
     DatosInicio d;
     d = preguntarInicio(rtcUltimo < 0 ? 0 : rtcUltimo);
     if (d.status != 200) {
@@ -995,6 +998,7 @@ static void pasoLlamadaVivo() {
   vivoVisto = v.version;
   if (v.estado == VV_TERMINADA) {
     llamadaVivo = false;
+    sondearYa();                                      // lo de la oficina, que durante la llamada no se preguntó
     if (!vivoAtendio) {                               // no llegó a atender: sigue por turnos, y el porqué queda a la vista
       llamada.subtitulo = "Por turnos: " + (v.error.empty() ? std::string("en vivo no anduvo.") : v.error);
       escucharEnLlamada();
@@ -1014,7 +1018,7 @@ static void pasoLlamadaVivo() {
 
 static void cortarLlamada() {
   esperaConexionHasta = 0; cortarLlamadaLuego = false;
-  if (llamadaVivo) { vivoColgar(); llamadaVivo = false; placa_pitido(900, 80); irACharla(); return; }
+  if (llamadaVivo) { vivoColgar(); llamadaVivo = false; placa_pitido(900, 80); sondearYa(); irACharla(); return; }
   if (grabActiva) pararGrabacion();
   if (llamada.estado == L_ESCUCHA) soltarBuffer(grabBuffer);
   if (pregunta) { soltar(pregunta); pregunta = nullptr; }
