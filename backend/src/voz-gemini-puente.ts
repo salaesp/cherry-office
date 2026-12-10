@@ -9,6 +9,9 @@
 //                      hablaron encima) · {"tipo":"estado","estado":"escuchando|hablando|pensando"} · {"tipo":"oido","texto"}
 //                      (lo que entendió que dijiste) · {"tipo":"dicho","texto"} (lo que dice ella) · {"tipo":"haciendo","texto"}
 //                      (en qué anda la oficina con el pedido; "" cuando terminó) · {"tipo":"error","mensaje"} (y se cierra).
+//   `audio=adpcm` (desde el charm 3.0.8): los binarios, en las dos direcciones, van en IMA ADPCM de corrido (4 bits por muestra,
+//   la primera en los bits de abajo, firmware/charm/logica.h): 4 veces menos, porque sin comprimir la conexión del charm no daba
+//   abasto. Con «interrumpida» el codificador de acá empieza de cero, y el decodificador del charm también.
 //   `sesion`: la charla del charm (la misma de /api/charm/voz), para que lo que pidas quede ahí.
 // La llamada tiene que estar puesta en Gemini (Ajustes › Voz › Llamada en vivo con Gemini): si no, se rechaza con 409.
 // La conexión con Gemini dura ~10 minutos: con `goAway` se abre otra con el último `handle` y el charm no se entera.
@@ -49,6 +52,59 @@ export class Remuestreo {
   }
 }
 
+const pasosAdpcm = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
+  279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+  5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
+const ajusteAdpcm = [-1, -1, -1, -1, 2, 4, 6, 8]
+
+/** IMA ADPCM de corrido, por pedazos (guarda el estado): ADPCM → PCM de 16 bits. Igual que AdpcmDec del charm. */
+export class AdpcmDec {
+  private pred = 0
+  private idx = 0
+  pasar(datos: Buffer): Buffer {
+    const out = Buffer.alloc(datos.length * 4)
+    for (let i = 0; i < datos.length * 2; i++) {
+      const nib = (datos[i >> 1]! >> ((i & 1) * 4)) & 15, p = pasosAdpcm[this.idx]!
+      let dif = p >> 3
+      if (nib & 4) dif += p
+      if (nib & 2) dif += p >> 1
+      if (nib & 1) dif += p >> 2
+      this.pred = Math.max(-32768, Math.min(32767, this.pred + (nib & 8 ? -dif : dif)))
+      this.idx = Math.max(0, Math.min(88, this.idx + ajusteAdpcm[nib & 7]!))
+      out.writeInt16LE(this.pred, i * 2)
+    }
+    return out
+  }
+}
+
+/** PCM de 16 bits → IMA ADPCM de corrido, por pedazos: guarda el estado y la muestra que sobra (cada byte lleva dos). Igual que
+ *  Adpcm del charm. */
+export class AdpcmEnc {
+  private pred = 0
+  private idx = 0
+  private sobra: number | undefined
+  private una(m: number): number {
+    const p = pasosAdpcm[this.idx]!
+    let d = m - this.pred, nib = 0
+    if (d < 0) { nib = 8; d = -d }
+    let dif = p >> 3
+    if (d >= p) { nib |= 4; d -= p; dif += p }
+    if (d >= p >> 1) { nib |= 2; d -= p >> 1; dif += p >> 1 }
+    if (d >= p >> 2) { nib |= 1; dif += p >> 2 }
+    this.pred = Math.max(-32768, Math.min(32767, this.pred + (nib & 8 ? -dif : dif)))
+    this.idx = Math.max(0, Math.min(88, this.idx + ajusteAdpcm[nib & 7]!))
+    return nib
+  }
+  pasar(pcm: Buffer): Buffer {
+    const muestras: number[] = this.sobra === undefined ? [] : [this.sobra]
+    for (let i = 0; i + 1 < pcm.length; i += 2) muestras.push(pcm.readInt16LE(i))
+    this.sobra = muestras.length & 1 ? muestras.pop() : undefined
+    const out = Buffer.alloc(muestras.length >> 1)
+    for (let i = 0; i < muestras.length; i += 2) { const a = this.una(muestras[i]!); out[i >> 1] = a | (this.una(muestras[i + 1]!) << 4) }
+    return out
+  }
+}
+
 /** Los tiempos del puente (los tests los achican). */
 export const TiemposPuente = {
   /** Tiempo para que Gemini confirme la sesión. */
@@ -66,6 +122,8 @@ export type OpcionesPuente = {
   sesion?: string
   /** La base de los WebSocket de Gemini (los tests ponen uno propio). */
   ws?: string
+  /** El audio con el charm va en ADPCM (`audio=adpcm`). */
+  adpcm?: boolean
 }
 
 /** Una llamada del charm con Gemini Live, mientras dure su conexión con la oficina. */
@@ -87,6 +145,8 @@ export class PuenteGemini {
   private dicho = ''
   private revisar?: NodeJS.Timeout
   private remuestreo = new Remuestreo(24000, 16000)
+  private deCharm = new AdpcmDec()
+  private aCharm = new AdpcmEnc()
   private estado = ''
   private bytesCharm = 0
   private oidoTotal = 0
@@ -184,9 +244,11 @@ export class PuenteGemini {
   }
 
   private audioDelCharm(b: Buffer) {
-    if (this.cerrado || b.length < 2 || b.length > 64_000) return
-    this.bytesCharm += b.length
-    this.enviar({ realtimeInput: { audio: { data: b.subarray(0, b.length & ~1).toString('base64'), mimeType: 'audio/pcm;rate=16000' } } })
+    if (this.cerrado || b.length < 1 || b.length > 64_000) return
+    const pcm = this.o.adpcm ? this.deCharm.pasar(b) : b.subarray(0, b.length & ~1)
+    if (!pcm.length) return
+    this.bytesCharm += pcm.length
+    this.enviar({ realtimeInput: { audio: { data: pcm.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } })
   }
 
   private hablando() { return Date.now() < this.hablaHasta }
@@ -202,7 +264,7 @@ export class PuenteGemini {
   mensaje(m: Obj) {
     const sc = esObjeto(m.serverContent) ? m.serverContent : undefined
     if (sc) {
-      if (sc.interrupted) { this.hablaHasta = 0; this.remuestreo = new Remuestreo(24000, 16000); this.evento({ tipo: 'interrumpida' }) }
+      if (sc.interrupted) { this.hablaHasta = 0; this.remuestreo = new Remuestreo(24000, 16000); this.aCharm = new AdpcmEnc(); this.evento({ tipo: 'interrumpida' }) }
       if (sc.modelTurn) this.generando = true
       if (sc.turnComplete || sc.interrupted || sc.generationComplete) this.generando = false
       const oido = esObjeto(sc.inputTranscription) && typeof sc.inputTranscription.text === 'string' ? sc.inputTranscription.text : ''
@@ -224,7 +286,8 @@ export class PuenteGemini {
         if (!pcm.length) continue
         // lo que va a sonar en el charm: hasta cuándo está hablando
         this.hablaHasta = Math.max(this.hablaHasta, Date.now()) + (pcm.length / 2 / 16000) * 1000
-        this.c.enviarBinario(pcm)
+        const sale = this.o.adpcm ? this.aCharm.pasar(pcm) : pcm
+        if (sale.length) this.c.enviarBinario(sale)
       }
     }
     const tc = esObjeto(m.toolCall) && Array.isArray(m.toolCall.functionCalls) ? m.toolCall.functionCalls.filter(esObjeto) : []
@@ -347,7 +410,7 @@ registrarModulo('voz-gemini-puente', 84, (s) => {
     const op = e.op
     const ws = typeof s.env.HQ_GEMINI_WS === 'string' && /^wss?:\/\//.test(s.env.HQ_GEMINI_WS) ? s.env.HQ_GEMINI_WS : undefined
     return (c) => {
-      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}) })
+      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}), ...(q.audio === 'adpcm' ? { adpcm: true } : {}) })
       abiertos.add(p)
       p.arrancar()
       const cerrar = c.alCerrar

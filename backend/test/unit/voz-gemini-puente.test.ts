@@ -5,7 +5,7 @@ import net, { type AddressInfo } from 'node:net'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { APIHandler } from '../../src/router.js'
 import { ServidorDev } from '../../src/servidor-dev.js'
-import { PuenteGemini, Remuestreo, TiemposPuente } from '../../src/voz-gemini-puente.js'
+import { AdpcmDec, AdpcmEnc, PuenteGemini, Remuestreo, TiemposPuente } from '../../src/voz-gemini-puente.js'
 import type { MensajeLlamada } from '../../src/voz-llamada.js'
 import { aceptarWS, esPedidoWS, type ConexionWS } from '../../src/ws-mini.js'
 
@@ -144,6 +144,35 @@ describe('puente de voz con Gemini (charm)', () => {
     ch.c.alTexto!(JSON.stringify({ tipo: 'colgar' }))
     expect(ch.cerrada()).toBe(true)
     expect(of.colgadas.length).toBe(1)
+  })
+
+  test('ADPCM por pedazos: el mismo vector que el charm (logica_test.cpp), cortado donde sea', () => {
+    const pcm = (vals: number[]) => { const b = Buffer.alloc(vals.length * 2); vals.forEach((v, i) => b.writeInt16LE(v, i * 2)); return b }
+    const e = new AdpcmEnc()
+    const c = Buffer.concat([e.pasar(pcm([0, 1000, 2000])), e.pasar(pcm([3000, -500])), e.pasar(pcm([-4000, 12000, 0]))])
+    expect([...c]).toEqual([0x70, 0x77, 0xff, 0x97])
+    const d = new AdpcmDec()
+    const v = Buffer.concat([d.pasar(c.subarray(0, 1)), d.pasar(c.subarray(1))])
+    expect(Array.from({ length: 8 }, (_, i) => v.readInt16LE(i * 2))).toEqual([0, 11, 41, 104, -32, -325, 306, 35])
+  })
+
+  test('con audio=adpcm: lo del charm llega a Gemini en PCM y la voz de Gemini va al charm comprimida', async () => {
+    TiemposPuente.callada = 50
+    TiemposPuente.revisar = 20
+    const g = await geminiFalso()
+    const ch = charmFalso()
+    const s = { huecos: { llamadasVoz: oficinaFalsa().ll } } as any
+    const p = new PuenteGemini(s, ch.c, { agente: 'ana', op: { clave: 'K', modelo: 'm', voz: 'Kore' }, instrucciones: 'x', ws: g.ws, adpcm: true })
+    cerrar.push(() => p.cerrar())
+    p.arrancar()
+    await esperar(() => ch.textos.some((t) => t.tipo === 'listo'))
+    ch.c.alBinario!(Buffer.alloc(160, 0x77))                          // 160 bytes de ADPCM = 320 muestras
+    await esperar(() => g.conexiones[0]!.recibidos.some((m) => m.realtimeInput))
+    expect(Buffer.from(g.conexiones[0]!.recibidos.find((m) => m.realtimeInput).realtimeInput.audio.data, 'base64').length).toBe(640)
+    g.mandar(0, { serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: Buffer.alloc(4800).toString('base64') } }] } } })
+    await esperar(() => ch.audios.length > 0)
+    expect(ch.audios[0]!.length).toBe(800)                            // 1600 muestras a 16 kHz, de a 4 bits
+    p.cerrar()                                                        // antes que el Gemini de mentira (que espera a que se cierre)
   })
 
   test('si Gemini rechaza la sesión, el charm recibe el error y se cierra', async () => {

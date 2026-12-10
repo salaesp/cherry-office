@@ -1,5 +1,5 @@
 // La llamada en vivo con Gemini: un WebSocket con la oficina (/api/charm/vivo, backend/src/voz-gemini-puente.ts) que lleva la voz
-// de ida y vuelta, PCM de 16 bits a 16 kHz. Solo por wifi (por el celu no entra). Lo maneja una tarea propia, que es la única que
+// de ida y vuelta, a 16 kHz, comprimida en IMA ADPCM (4 bits por muestra). Solo por wifi (por el celu no entra). Lo maneja una tarea propia, que es la única que
 // toca el micrófono, el parlante y la conexión mientras dura.
 //
 // Es medio dúplex: mientras ella habla no se escucha (sin cancelar el eco, el micrófono la oiría a ella). Para interrumpirla se toca la

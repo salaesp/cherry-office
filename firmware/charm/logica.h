@@ -351,6 +351,27 @@ inline void decodificarAdpcm(const uint8_t* in, size_t bytes, int16_t* out) {
   }
 }
 
+/* IMA ADPCM de corrido, por pedazos: guarda el estado entre uno y otro (la voz de la llamada en vivo, que llega de a poco).
+   `bytes` bytes → `bytes * 2` muestras en `out`. */
+class AdpcmDec {
+ public:
+  void decodificar(const uint8_t* in, size_t bytes, int16_t* out) {
+    for (size_t i = 0; i < bytes * 2; i++) {
+      int nib = (in[i / 2] >> ((i & 1) * 4)) & 15, p = Adpcm::paso(idx), dif = p >> 3;
+      if (nib & 4) dif += p;
+      if (nib & 2) dif += p >> 1;
+      if (nib & 1) dif += p >> 2;
+      pred += (nib & 8) ? -dif : dif;
+      pred = pred > 32767 ? 32767 : pred < -32768 ? -32768 : pred;
+      idx += Adpcm::ajuste(nib); idx = idx < 0 ? 0 : idx > 88 ? 88 : idx;
+      out[i] = (int16_t)pred;
+    }
+  }
+  void reiniciar() { pred = 0; idx = 0; }
+ private:
+  int pred = 0, idx = 0;
+};
+
 /* La voz que llega por el celu: ADPCM de 8 kHz → 16 kHz (`bytes * 4` muestras en `out`), intercalando el promedio entre dos. */
 inline void adpcm8A16k(const uint8_t* in, size_t bytes, int16_t* out) {
   const size_t n = bytes * 2;

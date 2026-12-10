@@ -70,6 +70,11 @@ int main() {
     Adpcm b; b.codificar(seno, 1600, comp); decodificarAdpcm(comp, 800, vuelta);
     long err = 0; for (int i = 800; i < 1600; i++) err += abs(seno[i] - vuelta[i]);
     CHECK(err / 800 < 300);                                               // una vez que agarra el paso, sigue a la onda
+    // por pedazos (la llamada en vivo): codificar y decodificar de a tandas da lo mismo que de corrido
+    { Adpcm e; uint8_t c2[800]; for (int i = 0; i < 1600; i += 320) e.codificar(seno + i, 320, c2 + i / 2);
+      CHECK(memcmp(c2, comp, 800) == 0);
+      AdpcmDec d; int16_t v2[1600]; d.decodificar(c2, 300, v2); d.decodificar(c2 + 300, 500, v2 + 600);
+      CHECK(memcmp(v2, vuelta, sizeof v2) == 0); }
     // la voz por el celu: 8 kHz → 16 kHz, cada muestra y el promedio con la siguiente
     int16_t a16[16];
     adpcm8A16k(c, 4, a16);

@@ -68,7 +68,8 @@ static esp_transport_handle_t abrir(std::string& error) {
   if (u.https) esp_transport_ssl_crt_bundle_attach(base, esp_crt_bundle_attach);
   esp_transport_handle_t ws = esp_transport_ws_init(base);
   if (!ws) { esp_transport_destroy(base); padre = nullptr; error = "Sin memoria."; return nullptr; }
-  const std::string ruta = u.prefijo + "/api/charm/vivo?sesion=" + sesionVivo;
+  // audio=adpcm: la voz va y viene comprimida (4 veces menos); sin comprimir, la conexión del charm no daba abasto
+  const std::string ruta = u.prefijo + "/api/charm/vivo?sesion=" + sesionVivo + "&audio=adpcm";
   const std::string cab = "Authorization: Bearer " + cfg.token + "\r\n";
   esp_transport_ws_set_path(ws, ruta.c_str());
   esp_transport_ws_set_headers(ws, cab.c_str());
@@ -107,9 +108,6 @@ struct Anillo {
       if (n == cap) { ini = (ini + 1) % cap; n--; }   // lleno: se pierde lo más viejo
       m[(ini + n) % cap] = x[i]; n++;
     }
-  }
-  void ponerBytes(const uint8_t* b, size_t k) {        // k muestras de 16 bits (little endian), sin pedir que `b` esté alineado
-    for (size_t i = 0; i < k; i++) { int16_t x = (int16_t)(b[2 * i] | (b[2 * i + 1] << 8)); poner(&x, 1); }
   }
   size_t sacar(int16_t* x, size_t k) {
     k = std::min(k, n);
@@ -157,10 +155,13 @@ static void tareaVivo(void*) {
   Anillo anillo; anillo.m = (int16_t*)heap_caps_malloc(ANILLO * 2, MALLOC_CAP_SPIRAM);
   uint8_t* buf = (uint8_t*)heap_caps_malloc(8192, MALLOC_CAP_SPIRAM);
   int16_t* manda = (int16_t*)heap_caps_malloc(MANDA_MAX * 2, MALLOC_CAP_SPIRAM);
+  uint8_t* comp = (uint8_t*)heap_caps_malloc(MANDA_MAX / 2, MALLOC_CAP_SPIRAM);
+  int16_t* llega = (int16_t*)heap_caps_malloc(8192 * 2 * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+  Adpcm codificador; AdpcmDec decodificador;          // con estado: uno por llamada, de corrido
   static int16_t suena[TANDA];
   oreja = Anillo(); oreja.cap = OREJA; oreja.m = (int16_t*)heap_caps_malloc(OREJA * 2, MALLOC_CAP_SPIRAM);
   statLeido = 0; statPerdido = 0; statMandado = 0; statEnvioMax = 0; micMal = false; oir = false;
-  const bool memoria = anillo.m && buf && manda && oreja.m;
+  const bool memoria = anillo.m && buf && manda && comp && llega && oreja.m;
   esp_transport_handle_t ws = memoria ? abrir(error) : nullptr;
   if (!memoria) error = "Sin memoria.";
   if (ws) {
@@ -170,8 +171,7 @@ static void tareaVivo(void*) {
     orejaSigue = true; orejaCorre = true;
     if (xTaskCreatePinnedToCore(tareaOreja, "oreja", 4096, nullptr, 7, nullptr, 1) != pdPASS) { orejaCorre = false; error = "Sin memoria."; }
   }
-  bool listo = false, hablando = false, sonando = false, descartar = false, oyendo = false, hayImpar = false;
-  uint8_t impar = 0;
+  bool listo = false, hablando = false, sonando = false, descartar = false, oyendo = false;
   std::string texto;                                   // un mensaje de texto que llega en varios pedazos
   uint32_t ultimoAudio = 0, desde = millis();
   std::string dicho; bool ultimoElla = false;            // el subtítulo: lo que va diciendo uno u otro
@@ -189,12 +189,10 @@ static void tareaVivo(void*) {
       ws_transport_opcodes_t op = esp_transport_ws_get_read_opcode(ws);
       if (op == WS_TRANSPORT_OPCODES_CLOSE) { if (error.empty() && !listo) error = "La oficina cerró la llamada."; goto fin; }
       if (op == WS_TRANSPORT_OPCODES_BINARY || (op == WS_TRANSPORT_OPCODES_CONT && texto.empty())) {
-        // un pedazo puede cortar una muestra por la mitad (k impar): el byte que sobra va con el próximo. Antes se perdía y desde
-        // ahí todas las muestras quedaban corridas un byte (el chisporroteo).
-        uint8_t* d = buf; size_t m = (size_t)k;
-        if (hayImpar) { int16_t x = (int16_t)(impar | (d[0] << 8)); if (!descartar) anillo.poner(&x, 1); d++; m--; hayImpar = false; }
-        if (!descartar) { anillo.ponerBytes(d, m / 2); ultimoAudio = millis(); }
-        if (m & 1) { impar = d[m - 1]; hayImpar = true; }
+        // ADPCM de corrido: cada byte son dos muestras (un pedazo nunca corta una muestra por la mitad). Se decodifica aunque se
+        // descarte, para no perder el estado del decodificador.
+        decodificador.decodificar(buf, (size_t)k, llega);
+        if (!descartar) { anillo.poner(llega, (size_t)k * 2); ultimoAudio = millis(); }
         continue;
       }
       if (op != WS_TRANSPORT_OPCODES_TEXT && op != WS_TRANSPORT_OPCODES_CONT) continue;
@@ -205,7 +203,7 @@ static void tareaVivo(void*) {
         const std::string tipo = j["tipo"].texto();
         if (tipo == "listo") { listo = true; std::string s; poner(VV_ESCUCHA, &s); }   // «Te escucho» lo pone la pantalla
         else if (tipo == "haciendo") { xSemaphoreTake(candado, portMAX_DELAY); info.haciendo = j["texto"].texto(); info.version++; xSemaphoreGive(candado); }
-        else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; hayImpar = false; }
+        else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; decodificador.reiniciar(); }   // la oficina también empieza de cero
         else if (tipo == "estado") {
           const std::string e = j["estado"].texto();
           hablando = e == "hablando";
@@ -254,7 +252,8 @@ static void tareaVivo(void*) {
     portEXIT_CRITICAL(&orejaMux);
     if (!k) { delay(10); continue; }
     const uint32_t t0 = millis();
-    if (esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN), (const char*)manda, (int)(k * 2), 5000) < 0) {
+    codificador.codificar(manda, k, comp);             // k es par (la oreja junta de a 320)
+    if (esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN), (const char*)comp, (int)(k / 2), 5000) < 0) {
       error = "Se cortó la llamada."; goto fin;
     }
     const uint32_t dt = millis() - t0;
@@ -275,7 +274,7 @@ fin:
     esp_transport_destroy(ws);
     if (padre) { esp_transport_destroy(padre); padre = nullptr; }
   }
-  free(anillo.m); free(buf); free(manda); free(oreja.m); oreja.m = nullptr;
+  free(anillo.m); free(buf); free(manda); free(comp); free(llega); free(oreja.m); oreja.m = nullptr;
   nivel = 0;
   poner(VV_TERMINADA, nullptr, &error);
   corriendo = false;
