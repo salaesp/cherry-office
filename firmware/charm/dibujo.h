@@ -62,6 +62,7 @@ inline int anchoTexto(const Letra& l, const std::u32string& t) {
   for (char32_t c : t) w += glifoDe(l, c)->avance;
   return w;
 }
+inline int anchoIcono(char32_t c) { return glifoDe(ICONOS, c)->w; }
 
 /* Parte `texto` en renglones que entran en `ancho` puntos (sin cortar palabras, salvo las que no entran solas). */
 inline std::vector<std::u32string> envolver(const Letra& l, const std::u32string& texto0, int ancho) {
@@ -215,6 +216,20 @@ struct Lienzo {
     return (int)r.size() * interlinea;
   }
   void icono(char32_t cual, int x, int y, uint16_t c) { escribir(ICONOS, std::u32string(1, cual), x, y, c); }
+  /* Un ícono centrado en (cx, cy). */
+  void iconoEn(char32_t cual, int cx, int cy, uint16_t c) { const Glifo* g = glifoDe(ICONOS, cual); icono(cual, cx - g->w / 2, cy - g->h / 2, c); }
+
+  /* Las filas de y0 a y1 se van fundiendo con `fondo`: tapadas del todo arriba (`arriba`) o abajo, y sin tocar del otro lado
+     (el texto que se pierde debajo de la barra de la charla). */
+  void desvanecer(int y0, int y1, uint16_t fondo, bool arriba) {
+    for (int y = y0; y < y1; y++) {
+      if (y < cy0 || y >= cy1) continue;
+      int a = (y1 - y) * 256 / (y1 - y0);
+      if (!arriba) a = 256 - a;
+      uint16_t* f = px + y * w;
+      for (int x = cx0; x < cx1; x++) f[x] = mezclar565(f[x], fondo, a);
+    }
+  }
 
   /* La cara agrandada k veces, con su esquina de arriba a la izquierda en (x, y), recortada en el círculo de centro (ccx, ccy) y radio
      rc (la foto redonda de un contacto). `boca`: 0 cerrada, 1 entreabierta, 2 abierta (mientras habla). */

@@ -216,7 +216,7 @@ App.Revisar = (function () {
       vista.className = 'rev-vista tipo-' + v.tipo + ' modo-' + estado.modo;
       if (v.tipo === 'html') {
         marco = h('iframe.rev-marco.ancho-' + estado.ancho, { title: 'Vista de ' + v.nombre });
-        marco.setAttribute('sandbox', 'allow-scripts allow-modals');
+        marco.setAttribute('sandbox', 'allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox');
         marco.setAttribute('referrerpolicy', 'no-referrer');
         marco.srcdoc = documentoHTML(v.html || '');
         vista.appendChild(h('div.rev-escenario', marco));
