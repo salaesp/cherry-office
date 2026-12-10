@@ -278,13 +278,26 @@ export class ServidorDev {
     const cliente = String(cab['x-forwarded-for'] ?? '').split(',')[0]?.trim() || origen
     // lo que no tiene nada que proteger: el manifiesto y los íconos (el navegador los pide sin cookie) y la verificación de la app de Android
     if (metodo === 'GET' && (ruta === '/.well-known/assetlinks.json' || ruta === '/manifest.webmanifest' || ruta.startsWith('/iconos/'))) return { porToken: false }
-    if (metodo === 'GET' && ruta.startsWith('/entrar/')) {
+    // `/entrar/<código>`: un GET no gasta un código de navegador, solo muestra el botón «Entrar», que lo canjea con un POST. Las
+    // vistas previas de los chats (WhatsApp, Telegram…) y la precarga de Chrome abren el enlace antes que la persona y lo
+    // gastaban: después decía «ya se usó». El ticket de la app de Android (30 s, lo abre ella misma) sigue entrando directo.
+    if ((metodo === 'GET' || metodo === 'POST') && ruta.startsWith('/entrar/')) {
       if (this.limite.bloqueado(cliente)) return paginaAcceso(429, 'Demasiados intentos', 'Esperá un minuto y probá de nuevo.')
+      const codigo = ruta.slice('/entrar/'.length)
+      if (metodo === 'GET') {
+        const tipo = disp.tipoCodigo(codigo)
+        if (tipo === 'navegador') return paginaEntrar()
+        if (tipo !== 'ticket') {
+          this.limite.falla(cliente)
+          return paginaAcceso(401, 'Este enlace ya no sirve', 'Venció o ya se usó. Pedí uno nuevo a quien administra la oficina.')
+        }
+      }
       try {
-        const valor = disp.abrirSesion(ruta.slice('/entrar/'.length), nombreNavegador(String(cab['user-agent'] ?? '')))
+        const valor = disp.abrirSesion(codigo, nombreNavegador(String(cab['user-agent'] ?? '')))
         const seguro = String(cab['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https'
-        return { status: 302, tipo: 'text/plain; charset=utf-8', cuerpo: Buffer.alloc(0), cabeceras: {
-          Location: destinoLocal(query.siguiente), 'Set-Cookie': `${COOKIE}=${valor}; Path=/; Max-Age=${90 * 24 * 3600}; HttpOnly; SameSite=Lax${seguro ? '; Secure' : ''}` } }
+        return { status: metodo === 'POST' ? 303 : 302, tipo: 'text/plain; charset=utf-8', cuerpo: Buffer.alloc(0), cabeceras: {
+          Location: destinoLocal(query.siguiente), 'Cache-Control': 'no-store',
+          'Set-Cookie': `${COOKIE}=${valor}; Path=/; Max-Age=${90 * 24 * 3600}; HttpOnly; SameSite=Lax${seguro ? '; Secure' : ''}` } }
       } catch (e) {
         this.limite.falla(cliente)
         return paginaAcceso(401, 'Este enlace ya no sirve', 'Venció o ya se usó. Pedí uno nuevo a quien administra la oficina.')
@@ -434,6 +447,15 @@ function paginaAcceso(status: number, titulo: string, texto: string, boton?: { t
   const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oficina</title>
 <body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">${e(titulo)}</h1><p>${e(texto)}</p>${b}</body></html>`
   return { status, tipo: 'text/html; charset=utf-8', cuerpo: Buffer.from(html) }
+}
+
+/** La página de un enlace de acceso todavía sin usar: el botón lo canjea (POST a la misma dirección, con su `?siguiente`). */
+function paginaEntrar(): Salida {
+  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Oficina</title>
+<body style="font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1.5rem;color:#222"><h1 style="font-size:1.4rem">Entrar a la oficina</h1>
+<p>Este enlace vincula este navegador. Vale una sola vez.</p>
+<form method="post"><button type="submit" style="font:inherit;margin-top:.5rem;padding:.6rem 1.1rem;border:0;border-radius:10px;background:#222;color:#fff;cursor:pointer">Entrar</button></form></body></html>`
+  return { status: 200, tipo: 'text/html; charset=utf-8', cuerpo: Buffer.from(html), cabeceras: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } }
 }
 
 /** A dónde sigue `/entrar/…?siguiente=/ruta`: solo una ruta de esta misma oficina (nunca otra dirección). */

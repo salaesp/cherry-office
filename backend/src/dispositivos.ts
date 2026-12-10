@@ -94,6 +94,14 @@ export class Dispositivos {
     return c!.expira > this.ahora() ? c : undefined
   }
 
+  /** El tipo de un código vigente, sin gastarlo (la página de `/entrar` lo mira antes de que la persona toque «Entrar»). */
+  tipoCodigo(codigo: unknown): Codigo['tipo'] | undefined {
+    if (typeof codigo !== 'string' || codigo.length < 8 || codigo.length > 200) return undefined
+    const h = sha(codigo)
+    const c = this.leer().codigos.find((x) => x.hash === h)
+    return c && c.expira > this.ahora() ? c.tipo : undefined
+  }
+
   // ---- emparejar ----
   private nuevoDispositivo(d: Datos, tipo: TipoDispositivo, nombre: string): { disp: DispositivoGuardado; token: string } {
     if (d.dispositivos.length >= MAX_DISPOSITIVOS) throw new ErrorDispositivos(409, 'Hay demasiados dispositivos vinculados: revocá alguno.')

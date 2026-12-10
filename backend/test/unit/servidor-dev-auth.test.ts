@@ -111,28 +111,42 @@ describe('celular (token)', () => {
 describe('navegador (cookie)', () => {
   test('el enlace da una cookie HttpOnly y manda a la oficina; vale una vez', async () => {
     const { codigo } = disp.crearCodigo('navegador')
-    const r = await pedir('GET', `/entrar/${codigo}`, { 'x-forwarded-proto': 'https', 'user-agent': 'Mozilla/5.0 (X11; Linux) Chrome/120 Safari/537' })
-    expect(r.status).toBe(302)
+    const r = await pedir('POST', `/entrar/${codigo}`, { 'x-forwarded-proto': 'https', 'user-agent': 'Mozilla/5.0 (X11; Linux) Chrome/120 Safari/537' })
+    expect(r.status).toBe(303)
     expect(r.cabeceras!.Location).toBe('/')
     const c = r.cabeceras!['Set-Cookie']!
     expect(c).toMatch(/^hq_sesion=hqs_/)
     for (const x of ['HttpOnly', 'SameSite=Lax', 'Secure']) expect(c).toContain(x)
+    expect((await pedir('POST', `/entrar/${codigo}`)).status).toBe(401)
     expect((await pedir('GET', `/entrar/${codigo}`)).status).toBe(401)
     const cookie = c.split(';')[0]!
     expect((await pedir('GET', '/api/estado', { cookie })).status).toBe(200)
     expect(disp.listar()[0]!.nombre).toBe('Chrome en Linux')
   })
 
+  test('abrir el enlace (vista previa de un chat, precarga) no lo gasta: lo canjea el botón', async () => {
+    const { codigo } = disp.crearCodigo('navegador')
+    for (let i = 0; i < 3; i++) {
+      const g = await pedir('GET', `/entrar/${codigo}`)
+      expect(g.status).toBe(200)
+      expect(g.cabeceras!['Set-Cookie']).toBeUndefined()
+      expect(g.cuerpo.toString('utf8')).toContain('<form method="post">')
+    }
+    expect(disp.listar()).toHaveLength(0)
+    expect((await pedir('POST', `/entrar/${codigo}`)).status).toBe(303)
+    expect(disp.listar()).toHaveLength(1)
+  })
+
   test('las escrituras con cookie siguen pidiendo el Origin de la oficina', async () => {
     const { codigo } = disp.crearCodigo('navegador')
-    const cookie = (await pedir('GET', `/entrar/${codigo}`)).cabeceras!['Set-Cookie']!.split(';')[0]!
+    const cookie = (await pedir('POST', `/entrar/${codigo}`)).cabeceras!['Set-Cookie']!.split(';')[0]!
     expect((await pedir('POST', '/api/chat', { cookie }, {})).status).toBe(403)
     expect((await pedir('POST', '/api/chat', { cookie, origin: 'http://localhost:8765' }, {})).status).toBe(200)
   })
 
   test('la sesión dura 90 días y se renueva con el uso', async () => {
     const { codigo } = disp.crearCodigo('navegador')
-    const cookie = (await pedir('GET', `/entrar/${codigo}`)).cabeceras!['Set-Cookie']!.split(';')[0]!
+    const cookie = (await pedir('POST', `/entrar/${codigo}`)).cabeceras!['Set-Cookie']!.split(';')[0]!
     t += VIDA_SESION_MS - 1000
     expect((await pedir('GET', '/api/estado', { cookie })).status).toBe(200) // renueva
     t += VIDA_SESION_MS - 1000
@@ -144,7 +158,7 @@ describe('navegador (cookie)', () => {
   test('«siguiente» lleva a una ruta de la oficina y nunca a otra dirección', async () => {
     for (const [pedido, esperado] of [['/?movil=1', '/?movil=1'], ['/a/b', '/a/b'], ['//evil.com', '/'], ['https://evil.com', '/'], ['/\\evil.com', '/'], ['', '/']] as const) {
       const { codigo } = disp.crearCodigo('navegador')
-      const r = await pedir('GET', `/entrar/${codigo}?siguiente=${encodeURIComponent(pedido)}`)
+      const r = await pedir('POST', `/entrar/${codigo}?siguiente=${encodeURIComponent(pedido)}`)
       expect(r.cabeceras!.Location, pedido).toBe(esperado)
     }
   })

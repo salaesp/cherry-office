@@ -11,7 +11,9 @@ a quien encuentre la dirección.
 - **Emparejar** un dispositivo es canjear un **código de un solo uso** (vale 5 minutos). El código se pide desde un dispositivo
   ya vinculado, desde el panel de Docker o con el comando de abajo.
 - **Navegador:** el enlace `…/entrar/<código>` pone una cookie de sesión (`HttpOnly`, `SameSite=Lax`, `Secure` si llegó por https)
-  que dura 90 días y se renueva con el uso.
+  que dura 90 días y se renueva con el uso. Abrir el enlace no lo gasta: muestra un botón «Entrar» que lo canjea con un POST,
+  porque las vistas previas de los chats (WhatsApp, Telegram…) y la precarga de Chrome lo abren antes y lo dejaban «ya usado».
+  El ticket de la app del celular sí entra directo con el GET.
 - **Celular, app de escritorio y charm:** `POST /api/dispositivos/canjear {codigo, nombre}` devuelve un **token** (una sola vez) que se manda como
   `Authorization: Bearer <token>`. No vence hasta que se revoca. El charm tiene alcance `charm`: solo vale en `/api/charm/*`.
 - **Claude de afuera (memoria):** `emparejar.js memoria [nombre]` crea directo un token de alcance `memoria`, que solo vale en
