@@ -48,7 +48,7 @@ elige de qué lado están y cuál va arriba.
   tres veces seguidas, corta sola. Mientras escucha, unas barras se mueven con lo que oye el micrófono; abajo dice qué está haciendo la
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
-- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
+- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o (si está prendido «Al levantarlo») levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
   conecte. Tocar la pantalla apagada (o levantarlo, si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
