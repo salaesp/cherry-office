@@ -177,6 +177,29 @@ describe('delegar desde la charla', () => {
     expect(r2.tarjetas[0].juezMira).toBeUndefined()
   })
 
+  test('en la Bandeja: mientras el juez mira, la propuesta lo dice; cuando la deja pasar, va a «Lo dejó pasar el juez» hasta que se deshace', async () => {
+    Delegaciones.ventana = 300
+    const { sb, b, chat, tarjetas, decidir } = await preparar()
+    const pend = async () => (await llamar(b, 'GET', '/api/charlas/pendientes')).obj
+    expect((await llamar(b, 'PUT', '/api/decisiones/modo', { modo: 'activo' })).status).toBe(200)
+    sb.modo('juez', 'puerta')
+    sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: false } }])
+    await chat('MCP_LLAMAR habría que ver lo del presupuesto')
+    const p1 = await pend()
+    expect(p1.juezPensando).toBe(true)
+    expect(p1.tarjetas[0]).toMatchObject({ estado: 'propuesta', juezMira: true })
+    expect(p1.delJuez).toEqual([])
+    sb.abrirPuerta()
+    expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'esperando', 15)).toBe(true)
+    const p2 = await pend()
+    expect(p2.juezPensando).toBe(false)
+    expect(p2.tarjetas).toEqual([])
+    const t = (await tarjetas()).tarjetas[0]
+    expect(p2.delJuez).toEqual([expect.objectContaining({ tipo: 'delegacion', id: t.id, agente: 'marce', session: S1, para: 'nico', titulo: 'Presupuesto', estado: 'esperando' })])
+    expect((await decidir(t.id, 'cancelar')).status).toBe(200)
+    expect((await pend()).delJuez).toEqual([])
+  })
+
   test('en observador no hay nada que esperar del juez', async () => {
     const { sb, chat, tarjetas } = await preparar()
     sb.modo('juez', 'puerta')

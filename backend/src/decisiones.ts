@@ -269,6 +269,17 @@ export class DecisionesStore {
     return r
   }
 
+  /** Lo que el juez dejó pasar hace poco (`segundos`) y nadie deshizo, lo más nuevo primero (la Bandeja lo muestra un rato). */
+  dejadasPasar(oficina: string, segundos: number, limite = 10): Decision[] {
+    try {
+      this.preparar()
+      return this.store.db.query(`SELECT ${columnas} FROM decisiones WHERE oficina=? AND auto=1 AND revocada=0 AND actualizada>? ORDER BY id DESC LIMIT ?`,
+        [oficina, Date.now() / 1000 - segundos, limite]).map(deFila)
+    } catch {
+      return []
+    }
+  }
+
   /** Se hizo sola: el juez la dejó pasar en modo activo. */
   marcarAuto(id: number) {
     try {

@@ -98,6 +98,8 @@ App.Hoy = (function () {
     ]).then(function (r) {
       if (n !== pedido) return;
       datos.parte = r[0] || datos.parte; datos.pend = r[1] || datos.pend;
+      /* mientras el juez mira una propuesta, se vuelve a pedir enseguida (si la deja pasar, la lista lo muestra sola) */
+      if (datos.pend && datos.pend.juezPensando && !espera) espera = setTimeout(function () { espera = null; traer(true); }, 2500);
       /* si no cambió nada no se rearma; igual una vez por minuto, para que los «hace 5 min» no queden viejos */
       var js = JSON.stringify([datos.parte, datos.pend]);
       if (js === ultimoJs && Date.now() - ultimoPintado < 55000) return;
