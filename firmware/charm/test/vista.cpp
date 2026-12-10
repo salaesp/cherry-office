@@ -54,7 +54,12 @@ int main(int argc, char** argv) {
   // Inicio
   Inicio in; in.hora = "10:42"; in.fecha = "Miércoles 10"; in.nombre = "Ana"; in.cara = cara; in.punto = tema::OK;
   in.filas = {{"Ahora", "Pagar la luz", tema::AVISO}, {"15:00", "Reunión con Juli"}}; in.mas = 3;
+  in.wifi = EN_USO; in.ble = EN_LISTO;
   pantallaInicio(l, in); guias(l, hablarApagar); guardar("Inicio");
+  // los íconos de conexión: por el celu (sin wifi), recién despierto conectando, y con la batería baja al lado
+  { Inicio e = in; e.wifi = EN_NO; e.ble = EN_USO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioPorCelu"); }
+  { Inicio e = in; e.wifi = EN_CONECTANDO; e.ble = EN_CONECTANDO; e.punto = 0; e.filas.clear(); pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioConectando"); }
+  { Inicio e = in; e.bateria = 12; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioBateriaBaja"); }
   Inicio it = in; it.filas = {{"7:42", "Pasta", tema::AVISO, I_TEMPORIZ}, {"Ahora", "Pagar la luz", tema::AVISO}}; it.mas = 4;
   pantallaInicio(l, it); guias(l, hablarApagar); guardar("InicioTemporizador");
 
@@ -64,7 +69,7 @@ int main(int argc, char** argv) {
   pantallaHoy(l, h); guias(l, hablarVolver); guardar("Hoy");
 
   // Ajustes y lo que cuelga de ahí
-  Ajustes a; a.brillo = 4; a.volumen = 3; a.conexion = "Casa · anda"; a.conexionOk = true; a.bateria = 80;
+  Ajustes a; a.brillo = 4; a.volumen = 3; a.conexion = "Casa · anda"; a.conexionOk = true; a.bateria = 80; a.wifi = EN_USO; a.ble = EN_LISTO;
   pantallaAjustes(l, a); guias(l, hablarVolver); guardar("Ajustes");
   MasAjustes ma; ma.version = "3.0.0"; pantallaMasAjustes(l, ma); guias(l, hablarVolver); guardar("MasAjustes");
   Estado e; e.anda = true; e.resumen = "Todo anda"; e.charm = {I_WIFI, "Conexión", "wifi «Casa»", tema::OK};

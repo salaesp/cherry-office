@@ -76,6 +76,11 @@ El charm usa el celu para llegar a la oficina cuando no tiene wifi. Dos maneras:
 Por el celu la voz va comprimida: lo que decís, 4 veces menos; la respuesta en voz, 8 veces menos (tarda unos segundos más en empezar). Hay
 voz y llamada por turnos; la llamada en vivo con Gemini necesita wifi.
 
+### Por dónde está conectado
+Arriba a la derecha en Inicio, como la barra de Android, van dos íconos chiquitos: el **wifi** y el **Bluetooth** (el puente del celu). En
+**verde** el camino por el que llega a la oficina ahora; en **gris** el que está conectado pero no se usa; **más tenue** el que está buscando
+(recién despierto); **apagado** el que no está. El wifi no aparece si no tiene una red guardada. Bajando los Ajustes se ve el detalle: los mismos íconos y por dónde anda («Casa · anda»).
+
 ### Si dice «Sin conexión»
 Tocá «Sin conexión» en Inicio (o la conexión, arriba en los Ajustes): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
 dirección** de la oficina, **cuándo anduvo por última vez** y **por qué no anda**, en palabras. «Probar» vuelve a intentar enseguida.
