@@ -45,7 +45,8 @@ elige de qué lado están y cuál va arriba.
   wifi, es de corrido, como por teléfono: contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar
   el eco del parlante): **BOOT (la mano) la calla** para que hables. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul)
   y contesta en voz (verde, con la boca moviéndose y el subtítulo); BOOT mientras escucha da por terminado lo que dijiste; si no decís nada
-  tres veces seguidas, corta sola. Abajo dice qué está haciendo. PWR (el teléfono rojo) corta.
+  tres veces seguidas, corta sola. Mientras escucha, unas barras se mueven con lo que oye el micrófono; abajo dice qué está haciendo la
+  oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin

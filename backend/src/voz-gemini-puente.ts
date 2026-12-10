@@ -7,8 +7,8 @@
 //     oficina → charm: binario = PCM de 16 bits, mono, 16 kHz (la voz; Gemini la manda a 24 kHz y acá se baja).
 //                      Texto: {"tipo":"listo"} (ya podés hablar) · {"tipo":"interrumpida"} (vaciá lo que tengas por sonar: le
 //                      hablaron encima) · {"tipo":"estado","estado":"escuchando|hablando|pensando"} · {"tipo":"oido","texto"}
-//                      (lo que entendió que dijiste) · {"tipo":"dicho","texto"} (lo que dice ella) · {"tipo":"error","mensaje"}
-//                      (y se cierra).
+//                      (lo que entendió que dijiste) · {"tipo":"dicho","texto"} (lo que dice ella) · {"tipo":"haciendo","texto"}
+//                      (en qué anda la oficina con el pedido; "" cuando terminó) · {"tipo":"error","mensaje"} (y se cierra).
 //   `sesion`: la charla del charm (la misma de /api/charm/voz), para que lo que pidas quede ahí.
 // La llamada tiene que estar puesta en Gemini (Ajustes › Voz › Llamada en vivo con Gemini): si no, se rechaza con 409.
 // La conexión con Gemini dura ~10 minutos: con `goAway` se abre otra con el último `handle` y el charm no se entera.
@@ -88,6 +88,8 @@ export class PuenteGemini {
   private revisar?: NodeJS.Timeout
   private remuestreo = new Remuestreo(24000, 16000)
   private estado = ''
+  private bytesCharm = 0
+  private oidoTotal = 0
 
   constructor(private readonly s: Servicios, private readonly c: ConexionWS, private readonly o: OpcionesPuente) {}
 
@@ -103,12 +105,16 @@ export class PuenteGemini {
     }
     this.c.alCerrar = () => this.cerrar()
     this.revisar = setInterval(() => { this.soltarContexto(); this.ponerEstado() }, TiemposPuente.revisar)
-    this.conectar().then(() => { this.evento({ tipo: 'listo' }); this.ponerEstado() }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
+    this.anotar('conectando con Gemini')
+    this.conectar().then(() => { this.anotar('Gemini atendió'); this.evento({ tipo: 'listo' }); this.ponerEstado() }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
   }
 
   private evento(o: Obj) { if (!this.cerrado) this.c.enviarTexto(JSON.stringify(o)) }
+  /** El registro de la oficina: por dónde va la llamada (si falla en el charm, ahí se ve en qué paso quedó). */
+  private anotar(texto: string) { try { this.s.log?.info(`llamada del charm ${this.llamada}: ${texto}`) } catch { /* sin registro */ } }
   private fallar(mensaje: string) {
     if (this.cerrado) return
+    this.anotar('error: ' + mensaje)
     this.evento({ tipo: 'error', mensaje })
     this.cerrar('error')
   }
@@ -117,6 +123,7 @@ export class PuenteGemini {
   cerrar(motivo = '') {
     if (this.cerrado) return
     this.cerrado = true
+    this.anotar(`terminó${motivo ? ' (' + motivo + ')' : ''}; audio del charm: ${Math.round(this.bytesCharm / 32000)} s, oído: ${this.oidoTotal ? 'sí' : 'nada'}`)
     clearInterval(this.revisar)
     try { this.gemini?.close(1000) } catch { /* ya cerrada */ }
     try { this.llamadas?.colgar(this.llamada) } catch { /* nada */ }
@@ -173,6 +180,7 @@ export class PuenteGemini {
 
   private audioDelCharm(b: Buffer) {
     if (this.cerrado || b.length < 2 || b.length > 64_000) return
+    this.bytesCharm += b.length
     this.enviar({ realtimeInput: { audio: { data: b.subarray(0, b.length & ~1).toString('base64'), mimeType: 'audio/pcm;rate=16000' } } })
   }
 
@@ -193,7 +201,7 @@ export class PuenteGemini {
       if (sc.modelTurn) this.generando = true
       if (sc.turnComplete || sc.interrupted || sc.generationComplete) this.generando = false
       const oido = esObjeto(sc.inputTranscription) && typeof sc.inputTranscription.text === 'string' ? sc.inputTranscription.text : ''
-      if (oido) { this.dicho += oido; this.oidoEn = Date.now(); this.evento({ tipo: 'oido', texto: oido }) }
+      if (oido) { this.dicho += oido; this.oidoEn = Date.now(); this.oidoTotal += oido.length; this.evento({ tipo: 'oido', texto: oido }) }
       const dice = esObjeto(sc.outputTranscription) && typeof sc.outputTranscription.text === 'string' ? sc.outputTranscription.text : ''
       if (dice) this.evento({ tipo: 'dicho', texto: dice })
       const turno = esObjeto(sc.modelTurn) && Array.isArray(sc.modelTurn.parts) ? sc.modelTurn.parts.filter(esObjeto) : []
@@ -235,6 +243,7 @@ export class PuenteGemini {
     if (nombre !== 'trabajar_en_la_oficina') { this.responderHerramienta(id, nombre, { error: 'Esa herramienta no existe.' }); return }
     const args = esObjeto(fc.args) ? fc.args : {}
     const pedido = this.dicho.replace(/\s+/g, ' ').trim() || (typeof args.pedido === 'string' ? args.pedido.trim() : '')
+    this.anotar(`pedido para la oficina (${this.dicho.trim() ? 'lo que se oyó' : 'lo que armó Gemini'}): ${pedido.slice(0, 120)}`)
     this.dicho = ''
     if (!pedido) { this.responderHerramienta(id, nombre, { error: 'Faltó el pedido: preguntale qué necesita.' }); return }
     const ll = this.llamadas
@@ -247,6 +256,7 @@ export class PuenteGemini {
     }
     this.porCerrar.set(id, nombre)
     this.pendientes++
+    this.evento({ tipo: 'haciendo', texto: 'Se lo paso a la oficina' })
     void this.escucharOficina()
   }
 
@@ -269,6 +279,8 @@ export class PuenteGemini {
     if (this.cerrado) return
     if (m.fin) {
       this.pendientes = Math.max(0, this.pendientes - 1)
+      this.anotar('la oficina terminó: ' + m.texto.slice(0, 120))
+      if (!this.pendientes) this.evento({ tipo: 'haciendo', texto: '' })
       const ok = /^Terminé\./.test(m.texto)
       const salida = ok ? { lo_que_hiciste: m.texto.replace(/^Terminé\.\s*(Resultado:\s*)?/, '') } : { error: m.texto }
       const nombre = this.porCerrar.get(m.delegacion)
@@ -276,7 +288,11 @@ export class PuenteGemini {
       // la llamada a la herramienta se canceló (la interrumpieron): el resultado va como aviso que cuenta
       if (nombre) this.responderHerramienta(m.delegacion, nombre, { ...salida, scheduling: 'WHEN_IDLE' })
       else this.contexto(ok ? salida.lo_que_hiciste! : m.texto, true)
-    } else if (m.tipo === 'saber') this.contexto(m.texto, false)
+    } else if (m.tipo === 'saber') {
+      const ahora = /^Todavía trabajando en el pedido\. Ahora: (.*?)\.?$/.exec(m.texto)?.[1]
+      if (ahora) this.evento({ tipo: 'haciendo', texto: (ahora.split('; ').pop() ?? ahora).slice(0, 80) })
+      this.contexto(m.texto, false)
+    }
     else this.contexto(m.texto, true)
     this.ponerEstado()
   }

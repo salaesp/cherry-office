@@ -13,7 +13,8 @@ struct InfoVivo {
   EstadoVivo estado = VV_CONECTANDO;
   std::string subtitulo;   // lo último que dijo ella, o lo que entendió de vos
   std::string error;       // si terminó por un error
-  int nivel = 0;           // el nivel de lo que suena ahora (para la boca)
+  std::string haciendo;    // en qué anda la oficina con lo que le pidió («Mirando la agenda»); vacío si nada
+  int nivel = 0;           // el nivel de lo que suena ahora (para la boca) o, escuchando, de lo que oye el micrófono
   int version = 0;         // sube con cada cambio
 };
 

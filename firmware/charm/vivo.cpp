@@ -147,7 +147,8 @@ static void tareaVivo(void*) {
       Json j;
       if (leerJson(texto, j)) {
         const std::string tipo = j["tipo"].texto();
-        if (tipo == "listo") { listo = true; std::string s = "Te escucho"; poner(VV_ESCUCHA, &s); }
+        if (tipo == "listo") { listo = true; std::string s; poner(VV_ESCUCHA, &s); }   // «Te escucho» lo pone la pantalla
+        else if (tipo == "haciendo") { xSemaphoreTake(candado, portMAX_DELAY); info.haciendo = j["texto"].texto(); info.version++; xSemaphoreGive(candado); }
         else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; }
         else if (tipo == "estado") {
           const std::string e = j["estado"].texto();
@@ -190,8 +191,9 @@ static void tareaVivo(void*) {
       continue;
     }
     if (!placa_audio_leer(est, MANDA)) { error = "No anda el micrófono."; goto fin; }
-    if (tirarMic > 0) { tirarMic -= 2; continue; }
+    if (tirarMic > 0) { tirarMic -= 2; nivel = 0; continue; }
     mezclarEstereo(est, MANDA, mono);
+    nivel = nivelVoz(mono, MANDA);                     // para las barras de «Te escucho»
     if (esp_transport_ws_send_raw(ws, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN), (const char*)mono, MANDA * 2, 2000) < 0) {
       error = "Se cortó la llamada."; goto fin;
     }
@@ -216,7 +218,7 @@ bool vivoEmpezar(const std::string& sesion) {
   if (corriendo) return false;
   if (!candado) candado = xSemaphoreCreateMutex();
   sesionVivo = sesion; colgar = false; callar = false; nivel = 0;
-  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); }
+  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); xSemaphoreGive(candado); }
   corriendo = true;
   if (xTaskCreatePinnedToCore(tareaVivo, "vivo", 10240, nullptr, 6, &tarea, 1) != pdPASS) { corriendo = false; return false; }
   return true;

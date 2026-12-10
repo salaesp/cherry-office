@@ -578,6 +578,7 @@ struct Llamada {
   std::vector<HechoLlamada> hechos;       // lo que ya hizo: se ve el último
   uint32_t ms = 0;                        // lo que lleva
   int boca = 0;
+  int niveles[9] = {0};                   // escuchando: lo último que oyó el micrófono (0 a 100), el más nuevo al final
 };
 /* El alto de la tarjeta de lo último que hizo (el texto puede ocupar dos renglones). */
 inline int altoHechoLlamada(const Llamada& c) {
@@ -595,8 +596,13 @@ inline void pantallaLlamada(Lienzo& l, const Llamada& c) {
   l.centrado(GUIA, (c.nombre.empty() ? std::string("Llamada") : c.nombre) + " · " + minSeg(c.ms), 13, tema::OK, c0, c1);
   if (c.estado == L_ESCUCHA) {
     caraEnCirculo(l, c.cara, c.nombre, cx, 86, 38, tema::PELIGRO, 0, 4);
-    l.parrafo(MEDIA, c.subtitulo, izq(), 144, der() - izq(), 2, 19, tema::SUAVE, true);
-    l.centrado(CHICA, "Te escucho", 190, tema::PELIGRO, c0, c1);
+    // lo que entendió de vos (si ya hay) y, abajo, que está escuchando: las barras se mueven con lo que oye el micrófono
+    l.parrafo(MEDIA, c.subtitulo, izq(), 140, der() - izq(), 2, 19, tema::SUAVE, true);
+    l.centrado(CHICA, "Te escucho", 186, tema::PELIGRO, c0, c1);
+    for (int i = 0; i < 9; i++) {
+      const int h = 6 + c.niveles[i] * 30 / 100, x = cx - 4 * 9 - 2 + i * 9;
+      l.rectRedondeado(x, 228 - h / 2, 4, h, 2, tema::PELIGRO);
+    }
     return;
   }
   caraEnCirculo(l, c.cara, c.nombre, cx, 68, 27, c.estado == L_HABLA ? tema::OK : tema::INFO, c.boca, 3);
