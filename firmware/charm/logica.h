@@ -714,6 +714,15 @@ struct Levantar {
   }
 };
 
+/* ---------- el temporizador ---------- */
+/* Lo que le falta, corto para la fila de Inicio: «7:42» (minutos y segundos) o, de una hora para arriba, «1h05». */
+inline std::string cuentaAtras(uint32_t s) {
+  char b[16];
+  if (s >= 3600) snprintf(b, sizeof b, "%uh%02u", (unsigned)(s / 3600), (unsigned)(s % 3600 / 60));
+  else snprintf(b, sizeof b, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
+  return b;
+}
+
 /* ---------- la batería ---------- */
 /* Del porcentaje a las rayitas del ícono (0 a 4). */
 inline int rayasBateria(int pct) { return pct < 0 ? 0 : pct >= 88 ? 4 : pct >= 63 ? 3 : pct >= 38 ? 2 : pct >= 13 ? 1 : 0; }

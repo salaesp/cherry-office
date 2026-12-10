@@ -31,6 +31,7 @@ import { lineaAhora } from './hora.js'
 import { txt } from './sqlite.js'
 import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
+import { instruccionTemporizador, separarTemporizador } from './temporizador-charm.js'
 
 export const maxMensaje = 100_000
 
@@ -411,7 +412,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
     // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): el aviso, y las reglas de la oficina dicen cómo
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm : ''].filter((x) => x).join('\n\n')
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp
@@ -430,6 +431,9 @@ export function rutasChat(d: DepsChat): RutaNucleo {
             async (obs) => (await motor.chat({ agente, mensaje: `${lineaAhora(new Date(), config.formatoHora)}\n\n${mensaje}`, sid, activa, carpeta, obs, ctx, tokenMCP, cancelacion })).texto)
           store.marcarActiva(sid)
           // la línea «[[siguiente: …]]» del final es para la pantalla: no se guarda con la respuesta ni va en los avisos
+          // del charm, la línea «[[temporizador: …]]» tampoco: se la lleva el charm
+          const tempo = b.charm === true ? separarTemporizador(texto) : { texto }
+          texto = tempo.texto
           const sug = separarSugerencias(texto)
           texto = sug.texto
           // las citas ([wa:N] → el mensaje real) y lo que sumen otros módulos, antes de guardar y mostrar
@@ -443,6 +447,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           const archivos = ArchivosEntrega.enEntregables(ArchivosEntrega.relativos(escritos.valor, carpeta))
           const r: Obj = { reply: texto }
           if (sug.opciones.length > 0 && texto !== '') r.sugerencias = sug.opciones
+          if (tempo.temporizador) r.temporizador = tempo.temporizador
           // cuánto ocupa ahora la charla (el chip de contexto); si claude no dijo la ventana, queda la que ya se sabía
           if (uso.valor) {
             try { store.fijarContexto(sid, uso.valor) } catch {}

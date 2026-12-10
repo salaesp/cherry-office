@@ -27,7 +27,13 @@ elige de qué lado están y cuál va arriba.
   deshacer**, y si se puede contestar, BOOT contesta hablando) y la **agenda** del día.
   En Hoy también aparece **«Para recordar»** si la oficina propone sumar algo a la memoria: tocarlo las muestra de a una, con
   **Descartar** y **Sumar**.
-- **Biblioteca:** los archivos de la oficina (cuando la oficina la tenga; si no, lo dice).
+- **Biblioteca:** los archivos de la oficina, lo más nuevo primero. Tocar uno abre su **ficha** (el resumen y hasta tres datos clave,
+  como cuándo vence). Ahí **BOOT pregunta sobre ese archivo** (empieza una charla con «Sobre: …» arriba) y **«Mandar al celu»** te
+  manda un aviso al teléfono que lo abre en la oficina.
+- **Temporizador:** pedíselo hablando («poné 7 minutos para la pasta»). Queda primero en Inicio con lo que falta; tocarlo deja
+  cancelarlo. Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
+- **Lo que hizo:** si la secretaría hizo algo al contestar (agendar, mandar un mail), abajo aparece «✓ …» con **Deshacer** por 10
+  segundos; en la llamada queda en una tarjeta con **Deshacer**.
 - **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
   en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
@@ -154,6 +160,11 @@ Las pantallas nuevas (comparalas con el lienzo «Charm: pantallas elegidas»):
   bajan tirando desde el borde de arriba (`BORDE_ARRIBA` en `charm.ino`). En Hoy, deslizar hacia abajo estando arriba de todo vuelve a Inicio.
 - **Hablar en la charla:** que «Te escucho» muestre las barritas, que la burbuja aparezca al entender y que la respuesta se vaya escribiendo.
 - **El aviso con la pantalla apagada:** que se vea en negro y bajito, y que tocarlo lo abra.
+- **El temporizador:** pedir uno corto (1 minuto), apagar la pantalla y esperar: tiene que sonar y mostrar «Listo». Para probarlo dormido,
+  uno de 12 minutos con la pantalla apagada (se duerme a los 10).
+- **La Biblioteca:** que la ficha se lea bien con títulos largos, que «Mandar al celu» llegue al teléfono y que la charla sobre un archivo
+  conteste sobre ese archivo.
+- **Deshacer:** pedir algo que haga una acción (con el juez prendido) y tocar Deshacer: en la oficina tiene que quedar «deshecha».
 
 Lo de la 2.x sigue igual:
 Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nuevo:

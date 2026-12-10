@@ -369,6 +369,16 @@ export class AvisosPush {
     return { ok: true }
   }
 
+  /** Un aviso suelto a todos los teléfonos, ya (lo pidió la persona, por ejemplo «Mandar al celu» del charm): no espera tanda
+   *  ni mira el no molestar. Devuelve a cuántos llegó. */
+  async mandarATodos(m: Mensaje): Promise<number> {
+    let n = 0
+    for (const s of [...this.subs]) {
+      try { if ((await this.enviar(s, m)) === true) n++ } catch (e) { this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`) }
+    }
+    return n
+  }
+
   /** Arranca a mirar la actividad si hay a quién avisar. */
   vigilar() {
     if (this.timer || (!this.subs.length && !this.hayExtras())) return

@@ -186,6 +186,7 @@ int main() {
 
   // batería
   CHECK(rayasBateria(-1) == 0 && rayasBateria(5) == 0 && rayasBateria(50) == 2 && rayasBateria(100) == 4);
+  CHECK(cuentaAtras(0) == "0:00" && cuentaAtras(462) == "7:42" && cuentaAtras(3599) == "59:59" && cuentaAtras(3900) == "1h05" && cuentaAtras(43200) == "12h00");
 
   // UUID
   uint8_t r[16]; for (int i = 0; i < 16; i++) r[i] = (uint8_t)(i * 17);
