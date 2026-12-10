@@ -1,31 +1,52 @@
-// El charm (ESP32 con pantalla y micrófonos; firmware/charm/): le habla a la secretaría de la oficina.
-//   GET  /api/charm/estado          → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
-//   POST /api/charm/voz {wav, sesion} → {texto, reply}: `wav` es el audio en base64 (WAV PCM 16 bits, 16 kHz mono) y `sesion` el
-//                                      UUID de su charla (el charm lo guarda en su memoria y lo manda siempre: así la charla sigue)
-//   GET  /api/charm/cara            → {ancho, alto, bits}: la cara de la secretaría en blanco y negro (1 bit por punto, filas de
-//                                      ceil(ancho/8) bytes, el bit más alto es el de más a la izquierda, 1 = negro, en hexadecimal).
-//                                      La arma la propia oficina con el mismo dibujo pixel de la interfaz (charm-cara.ts), sin navegador;
-//                                      404 si no hay secretaría o no se pudo dibujar.
-//   GET  /api/charm/cara?color=1    → {ancho, alto, rgba}: la misma cara a color, para la pantalla LCD (20 × 20, 4 bytes por punto:
-//                                      rojo, verde, azul y opacidad 0 o 255, por filas, en hexadecimal)
-//   POST /api/charm/voz?sesion=<uuid> con el WAV tal cual (Content-Type: audio/wav): lo mismo sin el JSON ni el base64, que un
-//                                      ESP32 con poca memoria agradece (un tercio menos de bytes y nada que codificar)
-// El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la
-// oficina. Acá el audio se transcribe con lo mismo que las notas de voz y el texto va a la secretaría como a una charla común.
+// El charm (ESP32 con pantalla táctil y micrófonos; firmware/charm/): le habla a la secretaría de la oficina y muestra lo que te espera.
+//   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
+//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, lo próximo de la agenda, las
+//                                       tarjetas de «Para vos», los avisos nuevos desde el número `desde` y si hay firmware más nuevo
+//   POST /api/charm/transcribir       → {texto}: el audio (WAV PCM 16 bits, o IMA ADPCM 16 kHz mono con ?formato=adpcm, el que llega
+//                                       por Bluetooth) a texto. Es el primer paso de hablarle: el charm muestra lo que entendió
+//   POST /api/charm/preguntar {texto, sesion, voz?, tarjeta?, accion?}
+//                                     → {reply, sino?, hecho?}: el segundo paso. Sin `tarjeta`, el texto va a la secretaría en la
+//                                       charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no
+//                                       (el charm ofrece los dos botones). Con `tarjeta`, el texto es la respuesta a esa tarjeta
+//   POST /api/charm/tarjeta {id, accion, texto?} → {ok}: un botón de una tarjeta (lo mismo que los botones de los avisos del celular)
+//   POST /api/charm/hablar {texto}    → audio/wav (16 kHz mono): la respuesta en voz, con la voz de Ajustes › Voz
+//   GET  /api/charm/firmware          → el programa nuevo del charm (application/octet-stream), si se subió uno
+//   GET  /api/charm/cara?color=1      → {ancho, alto, rgba, boca?}: la cara de la secretaría a color (20 × 20, 4 bytes por punto: rojo,
+//                                       verde, azul y opacidad 0 o 255, por filas, en hexadecimal) y dónde va la boca cuando habla.
+//                                       Sin ?color=1: {ancho, alto, bits}, en blanco y negro (el charm de e-paper)
+//   POST /api/charm/voz?sesion=<uuid> → {texto, reply}: transcribir y preguntar de una vez (el charm de antes; también con JSON {wav, sesion})
+// El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la oficina.
+//   GET|PUT /api/charm-firmware       → subir el firmware desde Ajustes › Dispositivos (fuera de /api/charm/: un charm no puede)
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CaraPixel, firmaDe } from './charm-cara.js'
 import { audioDe, marcaNotaDeVoz } from './audio.js'
 import { ErrorAPI } from './errores.js'
-import { esObjeto, objeto, type Obj } from './json.js'
-import { atrapar, no404, no405, type Query, type Resp, type Router, type SubRouter } from './router.js'
+import { codificar, esObjeto, objeto, type Obj } from './json.js'
+import type { AvisosPush, Mensaje } from './push.js'
+import { atrapar, no404, no405, type Query, type RespuestaAPI, type Router, type SubRouter } from './router.js'
 import { registrarModulo } from './servicios.js'
 import { uuidValido } from './validar.js'
+import { eleccionHabla } from './voz.js'
+import { hablarRemoto } from './voz-remota.js'
 
 /** El audio viaja en base64 en el JSON: 60 s de WAV 16 kHz mono son ~2 MB (~2,6 MB en base64). */
 const maxCuerpoCharm = 4 * 1024 * 1024
 /** Lo más que puede durar lo que se le dice al charm de una vez. */
 export const maxSegundosCharm = 60
+/** Lo más que se dice en voz de una respuesta (el resto queda escrito en la pantalla). */
+const maxVoz = 700
+/** Cuántas tarjetas manda como mucho (la pantalla las muestra de a una). */
+const maxTarjetas = 12
+/** Los avisos que guarda para el charm (los recoge al preguntar por `inicio`). */
+const maxAvisos = 20, vidaAvisos = 6 * 3600_000
+/** Un charm que no preguntó en este tiempo se da por apagado: no se le juntan avisos. */
+const charmActivoMs = 30 * 60_000
+
+/** Una tarjeta de «Para vos»: un aviso con botones. `contestar` es el botón que lleva lo que se dice (si se puede contestar hablando). */
+export type TarjetaCharm = { id: string; rotulo: string; titulo: string; detalle: string; botones: { id: string; titulo: string; fuerte?: boolean }[]; contestar?: string }
+export type AvisoCharm = { n: number; titulo: string; texto: string; tarjeta?: string; cuando: number }
 
 export type DepsCharm = {
   /** La cara de la secretaría de ahora: en blanco y negro ({ancho, alto, bits}) o, con `color`, a color ({ancho, alto, rgba}); undefined si no hay. */
@@ -36,15 +57,57 @@ export type DepsCharm = {
   secretaria: () => { id: string; nombre: string; avatar?: Obj } | undefined
   /** POST /api/chat del núcleo → su respuesta (status, cuerpo JSON). */
   chat: (cuerpo: Obj) => Promise<{ status: number; json: Buffer }>
+  /** Los avisos de la oficina (push.ts): lo que avisaría ahora y cómo se resuelve un botón. */
+  avisos?: () => Pick<AvisosPush, 'actuales' | 'accion'> | undefined
+  /** Texto → voz en WAV (cualquier frecuencia); se pasa a 16 kHz acá. */
+  hablar?: (texto: string) => Promise<Buffer>
+  /** GET /api/agenda del núcleo (agenda.ts). */
+  agenda?: () => Promise<Obj | undefined>
+  /** El firmware que se subió para los charms. */
+  firmware?: { leer(): { version: string; datos: Buffer } | undefined; guardar(datos: Buffer): { version: string } }
+  /** Ahora, en milisegundos (para probar). */
+  ahora?: () => number
+  /** La diferencia con UTC de la compu de la oficina, en minutos (para que el charm muestre la hora de acá). */
+  zona?: () => number
 }
 
+const binario = (datos: Buffer, tipo: string): RespuestaAPI => ({ status: 200, json: datos, tipo })
+
 export class Charm implements SubRouter {
+  private avisos: AvisoCharm[] = []
+  private ultimoAviso = 0
+  private visto = 0
+
   constructor(private readonly d: DepsCharm) {}
 
-  async handle(method: string, p: string, q: Query, body?: Buffer) {
+  private ahora() { return this.d.ahora?.() ?? Date.now() }
+  /** ¿Algún charm preguntó hace poco? (si no, no se le juntan avisos) */
+  activo() { return this.visto > 0 && this.ahora() - this.visto < charmActivoMs }
+  /** Lo que suena en el celular, también para el charm (canal extra de push.ts). */
+  recibir(ms: Mensaje[]) {
+    const ahora = this.ahora()
+    for (const m of ms) {
+      this.avisos.push({ n: ++this.ultimoAviso, titulo: recortar(m.titulo, 80), texto: recortar(paraPantalla(m.texto), 240), ...(m.botones?.length ? { tarjeta: m.tag } : {}), cuando: Math.floor(ahora / 1000) })
+    }
+    this.avisos = this.avisos.filter((a) => ahora - a.cuando * 1000 < vidaAvisos).slice(-maxAvisos)
+  }
+
+  async handle(method: string, p: string, q: Query, body?: Buffer): Promise<RespuestaAPI | null> {
+    if (p === '/api/charm-firmware') return this.subirFirmware(method, body)
     if (p !== '/api/charm' && !p.startsWith('/api/charm/')) return null
-    return atrapar(async (): Promise<Resp> => {
+    if (p === '/api/charm/hablar' && method === 'POST') {
+      try { return binario(await this.hablar(body), 'audio/wav') } catch (e) { return atrapar(async () => { throw e }) }
+    }
+    if (p === '/api/charm/firmware' && method === 'GET') {
+      const f = this.d.firmware?.leer()
+      return f ? binario(f.datos, 'application/octet-stream') : { status: 404, json: codificar({ error: 'No hay firmware nuevo para el charm.' }) }
+    }
+    return atrapar(async () => {
       if (p === '/api/charm/estado') return method === 'GET' ? [200, { ok: true, secretaria: this.d.secretaria()?.nombre ?? null }] : no405
+      if (p === '/api/charm/inicio') return method === 'GET' ? [200, await this.inicio(q)] : no405
+      if (p === '/api/charm/transcribir') return method === 'POST' ? [200, { texto: await this.d.transcribir(this.audio(body, q)) }] : no405
+      if (p === '/api/charm/preguntar') return method === 'POST' ? [200, await this.preguntar(objeto(body))] : no405
+      if (p === '/api/charm/tarjeta') return method === 'POST' ? [200, await this.tarjeta(objeto(body))] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
       if (p === '/api/charm/cara') {
         if (method !== 'GET') return no405
@@ -55,27 +118,271 @@ export class Charm implements SubRouter {
     })
   }
 
-  private async voz(body: Buffer | undefined, q: Query): Promise<Resp> {
-    let wav: Buffer, sesion: unknown
-    if (body && body.length > 12 && body.toString('ascii', 0, 4) === 'RIFF') {
-      // el WAV tal cual, con la sesión en la dirección
-      if (body.length > maxCuerpoCharm) throw new ErrorAPI(413, 'El audio es demasiado largo.')
-      wav = body; sesion = q.sesion
-    } else {
-      const b = objeto(body, maxCuerpoCharm)
-      if (typeof b.wav !== 'string' || b.wav === '') throw new ErrorAPI(400, 'Falta «wav» (el audio en base64).')
-      wav = Buffer.from(b.wav.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64'); sesion = b.sesion
-    }
-    if (typeof sesion !== 'string' || !uuidValido(sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
+  /** El audio que manda el charm: WAV tal cual, ADPCM (lo que viaja por Bluetooth) o JSON {wav: base64}. */
+  private audio(body: Buffer | undefined, q: Query): Buffer {
+    if (!body || body.length === 0) throw new ErrorAPI(400, 'Falta el audio.')
+    if (body.length > maxCuerpoCharm) throw new ErrorAPI(413, 'El audio es demasiado largo.')
+    if (q.formato === 'adpcm') return adpcmAWav(body)
+    if (body.length > 12 && body.toString('ascii', 0, 4) === 'RIFF') return body
+    const b = objeto(body, maxCuerpoCharm)
+    if (typeof b.wav !== 'string' || b.wav === '') throw new ErrorAPI(400, 'Falta «wav» (el audio en base64).')
+    return Buffer.from(b.wav.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64')
+  }
+
+  private secretariaOError() {
     const sec = this.d.secretaria()
     if (!sec) throw new ErrorAPI(409, 'La oficina no tiene una secretaría que atienda: abrí la oficina y elegí quién la atiende.')
-    const texto = await this.d.transcribir(wav)
-    const r = await this.d.chat({ agent: sec.id, message: marcaNotaDeVoz + texto, session: sesion.toLowerCase() })
+    return sec
+  }
+
+  /** Le manda `message` a la secretaría en la charla `sesion` y devuelve lo que contesta. */
+  private async charlar(message: string, sesion: string): Promise<string> {
+    const sec = this.secretariaOError()
+    const r = await this.d.chat({ agent: sec.id, message, session: sesion.toLowerCase() })
     let j: unknown
     try { j = JSON.parse(r.json.toString('utf8')) } catch { j = undefined }
     if (r.status !== 200) throw new ErrorAPI(r.status >= 400 ? r.status : 502, esObjeto(j) && typeof j.error === 'string' ? j.error : 'La secretaría no pudo responder.')
-    return [200, { texto, reply: esObjeto(j) && typeof j.reply === 'string' ? j.reply : '' }]
+    return esObjeto(j) && typeof j.reply === 'string' ? j.reply : ''
   }
+
+  private async voz(body: Buffer | undefined, q: Query): Promise<[number, Obj]> {
+    let sesion: unknown = q.sesion
+    if (!(body && body.length > 12 && body.toString('ascii', 0, 4) === 'RIFF')) { try { sesion = objeto(body, maxCuerpoCharm).sesion } catch { /* lo dice `audio` */ } }
+    const wav = this.audio(body, q)
+    if (typeof sesion !== 'string' || !uuidValido(sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
+    this.secretariaOError()
+    const texto = await this.d.transcribir(wav)
+    return [200, { texto, reply: await this.charlar(marcaNotaDeVoz + texto, sesion) }]
+  }
+
+  private async preguntar(b: Obj): Promise<Obj> {
+    const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 4000) : ''
+    if (!texto) throw new ErrorAPI(400, 'Falta «texto».')
+    if (typeof b.tarjeta === 'string' && b.tarjeta) {
+      // la respuesta a una tarjeta («Contestar»): va por el botón que lleva texto
+      let accion = typeof b.accion === 'string' ? b.accion : ''
+      if (!accion) accion = (await this.tarjetas()).find((t) => t.id === b.tarjeta)?.contestar ?? ''
+      if (!accion) throw new ErrorAPI(409, 'Eso ya no espera una respuesta.')
+      await this.avisosOError().accion({ aviso: b.tarjeta, accion, texto })
+      return { reply: 'Listo, se lo mandé.', hecho: true }
+    }
+    if (typeof b.sesion !== 'string' || !uuidValido(b.sesion)) throw new ErrorAPI(400, 'Falta «sesion» (un UUID).')
+    const reply = paraPantalla(await this.charlar((b.voz === false ? '' : marcaNotaDeVoz) + texto, b.sesion))
+    return { reply, ...(esPreguntaSiNo(reply) ? { sino: true } : {}) }
+  }
+
+  private avisosOError() {
+    const a = this.d.avisos?.()
+    if (!a) throw new ErrorAPI(503, 'Los avisos de la oficina no están andando.')
+    return a
+  }
+
+  private async tarjeta(b: Obj): Promise<Obj> {
+    if (typeof b.id !== 'string' || !b.id || typeof b.accion !== 'string' || !b.accion) throw new ErrorAPI(400, 'Faltan «id» y «accion».')
+    await this.avisosOError().accion({ aviso: b.id, accion: b.accion, ...(typeof b.texto === 'string' ? { texto: b.texto } : {}) })
+    return { ok: true }
+  }
+
+  private async tarjetas(): Promise<TarjetaCharm[]> {
+    const a = this.d.avisos?.()
+    if (!a) return []
+    const ms = await a.actuales()
+    const orden = (m: Mensaje) => (m.canal === 'necesitan' ? 0 : m.canal === 'entregas' ? 1 : 2)
+    return ms.filter((m) => m.botones?.length).sort((x, y) => orden(x) - orden(y)).slice(0, maxTarjetas).map(aTarjeta)
+  }
+
+  /** Lo que el charm muestra: todo junto, para que pregunte una sola vez cada tanto. */
+  private async inicio(q: Query): Promise<Obj> {
+    this.visto = this.ahora()
+    const desde = Number(q.desde) || 0
+    const [tarjetas, agenda] = await Promise.all([this.tarjetas().catch(() => []), this.d.agenda?.().catch(() => undefined)])
+    const ahora = this.ahora(), zona = this.d.zona?.() ?? -new Date(ahora).getTimezoneOffset()
+    const proximo = agenda ? proximoDeAgenda(agenda, ahora, zona) : undefined
+    const f = this.d.firmware?.leer()
+    return {
+      secretaria: this.d.secretaria()?.nombre ?? null,
+      ahora: Math.floor(ahora / 1000), zona,
+      ...(proximo ? { proximo } : {}),
+      tarjetas,
+      avisos: this.avisos.filter((x) => x.n > desde),
+      ultimo: this.ultimoAviso,
+      ...(f ? { firmware: f.version } : {}),
+    }
+  }
+
+  private async hablar(body: Buffer | undefined): Promise<Buffer> {
+    const b = objeto(body)
+    const texto = typeof b.texto === 'string' ? paraVoz(b.texto) : ''
+    if (!texto) throw new ErrorAPI(400, 'Falta «texto».')
+    if (!this.d.hablar) throw new ErrorAPI(503, 'La voz hablada no está disponible.')
+    return aWav16k(await this.d.hablar(texto))
+  }
+
+  private async subirFirmware(method: string, body?: Buffer): Promise<RespuestaAPI | null> {
+    return atrapar(async () => {
+      if (!this.d.firmware) return [503, { error: 'Esta oficina no guarda firmware.' }]
+      if (method === 'GET') { const f = this.d.firmware.leer(); return [200, f ? { version: f.version, bytes: f.datos.length } : {}] }
+      if (method !== 'PUT' && method !== 'POST') return no405
+      if (!body?.length) throw new ErrorAPI(400, 'Falta el archivo.')
+      return [200, this.d.firmware.guardar(body)]
+    })
+  }
+}
+
+// ---------------- las tarjetas ----------------
+
+/** Un aviso (push.ts) como tarjeta del charm: hasta dos botones de tocar y, si tiene uno para escribir, ese se contesta hablando. */
+export function aTarjeta(m: Mensaje): TarjetaCharm {
+  const botones = (m.botones ?? []).filter((b) => !b.escribir).slice(0, 2).map((b) => ({ id: b.id, titulo: recortar(b.titulo, 14), ...(b.fuerte ? { fuerte: true } : {}) }))
+  const contestar = (m.botones ?? []).find((b) => b.escribir)?.id
+  const rotulo = m.agente?.nombre ?? (m.canal === 'entregas' ? 'Para revisar' : m.canal === 'necesitan' ? 'Te necesita' : 'Oficina')
+  const detalle = [m.texto, m.detalle].filter(Boolean).join('\n')
+  return { id: m.tag, rotulo: recortar(rotulo, 24), titulo: recortar(paraPantalla(m.titulo), 90), detalle: recortar(paraPantalla(detalle), 400), botones, ...(contestar ? { contestar } : {}) }
+}
+
+/** Lo próximo de hoy en la agenda («15:00», «Reunión con Juli»), según la hora de la oficina. */
+export function proximoDeAgenda(agenda: Obj, ahoraMs: number, zonaMin: number): { hora: string; texto: string } | undefined {
+  const local = new Date(ahoraMs + zonaMin * 60_000)
+  const hoy = local.toISOString().slice(0, 10), ya = local.toISOString().slice(11, 16)
+  const eventos = (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto)
+    .filter((e) => e.dia === hoy && typeof e.hora === 'string' && /^\d{2}:\d{2}$/.test(e.hora) && (typeof e.hasta === 'string' ? e.hasta : e.hora) >= ya && typeof e.titulo === 'string')
+    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)))
+  const e = eventos[0]
+  return e ? { hora: String(e.hora).replace(/^0/, ''), texto: recortar(String(e.titulo), 60) } : undefined
+}
+
+// ---------------- el texto ----------------
+
+const recortar = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
+
+/** Sin las marcas de Markdown que la secretaría usa en la app (negritas, títulos, viñetas, enlaces): la pantalla las mostraría tal cual. */
+export function paraPantalla(t: string): string {
+  return t
+    .replace(/```[a-z]*\n?/gi, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '· ')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** Lo que se lee en voz: el mismo texto sin viñetas ni saltos, cortado en una oración si es largo. */
+export function paraVoz(t: string): string {
+  const s = paraPantalla(t).replace(/^· /gm, '').replace(/\s*\n+\s*/g, '. ').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').trim()
+  if (s.length <= maxVoz) return s
+  const corte = s.lastIndexOf('. ', maxVoz)
+  return corte > maxVoz / 2 ? s.slice(0, corte + 1) : s.slice(0, maxVoz).trimEnd() + '…'
+}
+
+/** ¿Termina con una pregunta que se contesta con sí o no? («¿La paso a las 16?» sí; «¿A qué hora?» o «¿Martes o jueves?» no) */
+export function esPreguntaSiNo(t: string): boolean {
+  const s = t.trim()
+  if (!s.endsWith('?')) return false
+  const i = Math.max(s.lastIndexOf('¿'), Math.max(s.lastIndexOf('. ', s.length - 2), s.lastIndexOf('\n', s.length - 2)) + 1)
+  const p = s.slice(i).replace(/^[¿\s]+/, '').toLowerCase()
+  if (/^(qué|que|cuál|cual|cuáles|cuándo|cuando|dónde|donde|adónde|cómo|como|quién|quien|quiénes|cuánto|cuanto|cuánta|cuántos|cuántas|por qué|para qué|a qué|de qué|con quién|en qué)(?=[\s,?]|$)/.test(p)) return false
+  if (/\so\s(?!sea\b)/.test(p)) return false
+  return p.length > 2
+}
+
+// ---------------- el audio ----------------
+
+/** Lee un WAV PCM de 16 bits: frecuencia, canales y las muestras. Acepta el largo «hasta el final» (0xFFFFFFFF) de la voz que se genera de a poco. */
+export function leerWav(w: Buffer): { frecuencia: number; canales: number; muestras: Int16Array } {
+  if (w.length < 12 || w.toString('ascii', 0, 4) !== 'RIFF' || w.toString('ascii', 8, 12) !== 'WAVE') throw new ErrorAPI(502, 'La voz no llegó en WAV.')
+  let p = 12, frecuencia = 0, canales = 0
+  while (p + 8 <= w.length) {
+    const id = w.toString('ascii', p, p + 4), largo = w.readUInt32LE(p + 4)
+    if (id === 'fmt ') {
+      if (w.readUInt16LE(p + 8) !== 1 || w.readUInt16LE(p + 22) !== 16) throw new ErrorAPI(502, 'La voz llegó en un WAV que no es PCM de 16 bits.')
+      canales = w.readUInt16LE(p + 10); frecuencia = w.readUInt32LE(p + 12)
+    } else if (id === 'data') {
+      if (!canales || !frecuencia) break
+      let n = Math.min(largo, w.length - p - 8)
+      n -= n % 2
+      const muestras = new Int16Array(n / 2)
+      for (let i = 0; i < muestras.length; i++) muestras[i] = w.readInt16LE(p + 8 + i * 2)
+      return { frecuencia, canales, muestras }
+    }
+    p += 8 + largo + (largo & 1)
+  }
+  throw new ErrorAPI(502, 'La voz llegó en un WAV que no se entiende.')
+}
+
+/** Arma un WAV PCM de 16 bits mono. */
+export function wavMono(m: Int16Array, frecuencia: number): Buffer {
+  const h = Buffer.alloc(44 + m.length * 2)
+  h.write('RIFF', 0, 'ascii'); h.writeUInt32LE(36 + m.length * 2, 4); h.write('WAVEfmt ', 8, 'ascii')
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(frecuencia, 24); h.writeUInt32LE(frecuencia * 2, 28)
+  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36, 'ascii'); h.writeUInt32LE(m.length * 2, 40)
+  for (let i = 0; i < m.length; i++) h.writeInt16LE(m[i]!, 44 + i * 2)
+  return h
+}
+
+/** Cualquier WAV PCM 16 → 16 kHz mono (lo que toca el charm): junta los canales y cambia la frecuencia (lineal, alcanza para la voz). */
+export function aWav16k(w: Buffer): Buffer {
+  const { frecuencia, canales, muestras } = leerWav(w)
+  const n = Math.floor(muestras.length / canales)
+  const mono = new Float32Array(n)
+  for (let i = 0; i < n; i++) { let s = 0; for (let c = 0; c < canales; c++) s += muestras[i * canales + c]!; mono[i] = s / canales }
+  if (frecuencia === 16000) return wavMono(Int16Array.from(mono, (v) => Math.round(v)), 16000)
+  const r = frecuencia / 16000, salida = new Int16Array(Math.floor(n / r))
+  for (let i = 0; i < salida.length; i++) {
+    const x = i * r, k = Math.floor(x), f = x - k
+    const a = mono[k] ?? 0, b = mono[k + 1] ?? a
+    salida[i] = Math.max(-32768, Math.min(32767, Math.round(a + (b - a) * f)))
+  }
+  return wavMono(salida, 16000)
+}
+
+const pasosAdpcm = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
+  279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+  5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
+const ajusteAdpcm = [-1, -1, -1, -1, 2, 4, 6, 8]
+
+/** IMA ADPCM de corrido (4 bits por muestra, la primera en los bits de abajo, empieza en 0; firmware/charm/logica.h Adpcm) → WAV 16 kHz mono. */
+export function adpcmAWav(datos: Buffer): Buffer {
+  const m = new Int16Array(datos.length * 2)
+  let pred = 0, idx = 0
+  for (let i = 0; i < m.length; i++) {
+    const nib = (datos[i >> 1]! >> ((i & 1) * 4)) & 15, p = pasosAdpcm[idx]!
+    let dif = p >> 3
+    if (nib & 4) dif += p
+    if (nib & 2) dif += p >> 1
+    if (nib & 1) dif += p >> 2
+    pred += nib & 8 ? -dif : dif
+    pred = Math.max(-32768, Math.min(32767, pred))
+    idx = Math.max(0, Math.min(88, idx + ajusteAdpcm[nib & 7]!))
+    m[i] = pred
+  }
+  return wavMono(m, 16000)
+}
+
+// ---------------- el firmware ----------------
+
+/** La versión que el firmware lleva escrita adentro («@@charm-version:1.2.0@@», firmware/charm/charm.ino). */
+export function versionDeFirmware(b: Buffer): string | undefined {
+  const i = b.indexOf('@@charm-version:')
+  if (i < 0) return undefined
+  const f = b.indexOf('@@', i + 16)
+  const v = f > 0 ? b.toString('ascii', i + 16, f) : ''
+  return /^\d+\.\d+\.\d+$/.test(v) ? v : undefined
+}
+
+/** Del archivo que se sube, el programa que se carga por wifi: charm.ino.bin tal cual, o el charm.bin entero (el de cargar por cable,
+ *  con el arranque y las particiones: el programa empieza en 0x10000). Falla si no es un firmware del charm. */
+export function programaDeFirmware(b: Buffer): { version: string; datos: Buffer } {
+  let p = b
+  if (b.length > 0x10000 && b[0] === 0xe9 && b[0x8000] === 0xaa && b[0x8001] === 0x50 && b[0x10000] === 0xe9) p = b.subarray(0x10000)
+  if (p[0] !== 0xe9) throw new ErrorAPI(400, 'Ese archivo no es un firmware (falta la marca del ESP32).')
+  const version = versionDeFirmware(p)
+  if (!version) throw new ErrorAPI(400, 'Ese firmware no es del charm (no dice su versión).')
+  if (p.length > 3 * 1024 * 1024) throw new ErrorAPI(413, 'El firmware es más grande que el lugar que tiene el charm.')
+  return { version, datos: Buffer.from(p) }
 }
 
 /** La carpeta `oficina/ui/pixel` (HQ_UI_DIR cambia la de `oficina/`): igual que dev.ts, relativa a este archivo. */
@@ -97,7 +404,20 @@ registrarModulo('charm', 83, (s) => {
     const avatar = def && esObjeto((def as { avatar?: unknown }).avatar) ? (def as { avatar: Obj }).avatar : undefined
     return id && def ? { id, nombre: def.nombre, ...(avatar ? { avatar } : {}) } : undefined
   }
-  s.router.registrarExtra(new Charm({
+  const router = s.router as Router
+  const dirFirm = path.join(s.config.datosDir, 'charm')
+  let firm: { version: string; datos: Buffer } | undefined | null = null
+  // los avisos de la oficina (push.ts se arma después que este módulo): el charm se suma como canal la primera vez que pregunta
+  let enganchado = false
+  const push = () => {
+    const p = s.huecos.push as AvisosPush | undefined
+    if (p && !enganchado) {
+      enganchado = true
+      p.canalesExtra.push({ activo: () => charm.activo(), quiere: (m) => m.canal !== 'avance', enviar: async (ms) => charm.recibir(ms) })
+    }
+    return p
+  }
+  const charm: Charm = new Charm({
     cara: (color) => {
       const sec = secretaria()
       if (!sec) return undefined
@@ -115,6 +435,33 @@ registrarModulo('charm', 83, (s) => {
       return audio.texto(wav)
     },
     secretaria,
-    chat: (cuerpo) => (s.router as Router).handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify(cuerpo))),
-  }))
+    chat: (cuerpo) => router.handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify(cuerpo))),
+    avisos: push,
+    hablar: async (texto) => {
+      const e = eleccionHabla(s)
+      if (!e.op) throw new ErrorAPI(409, e.falta ?? 'La voz hablada está apagada (Ajustes › Voz).')
+      return (await hablarRemoto({ ...e.op, formato: 'wav', tiempoMax: 30_000 }, texto)).audio
+    },
+    agenda: async () => {
+      const r = await router.handle('GET', '/api/agenda', {})
+      return r.status === 200 ? JSON.parse(r.json.toString('utf8')) as Obj : undefined
+    },
+    firmware: {
+      leer: () => {
+        if (firm === null) {
+          try { firm = programaDeFirmware(fs.readFileSync(path.join(dirFirm, 'firmware.bin'))) } catch { firm = undefined }
+        }
+        return firm
+      },
+      guardar: (datos) => {
+        const f = programaDeFirmware(datos)
+        fs.mkdirSync(dirFirm, { recursive: true })
+        fs.writeFileSync(path.join(dirFirm, 'firmware.bin.tmp'), f.datos)
+        fs.renameSync(path.join(dirFirm, 'firmware.bin.tmp'), path.join(dirFirm, 'firmware.bin'))
+        firm = f
+        return { version: f.version }
+      },
+    },
+  })
+  s.router.registrarExtra(charm)
 })

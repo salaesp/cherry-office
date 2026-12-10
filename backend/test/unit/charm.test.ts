@@ -92,3 +92,184 @@ describe('charm', () => {
     expect((await llamar('GET', '/api/charm/otra'))!.status).toBe(404)
   })
 })
+
+// ---------------- la experiencia nueva: inicio, tarjetas, preguntar en dos pasos, voz y firmware ----------------
+import { adpcmAWav, aTarjeta, aWav16k, esPreguntaSiNo, leerWav, paraPantalla, paraVoz, programaDeFirmware, proximoDeAgenda, versionDeFirmware, wavMono } from '../../src/charm.js'
+import { basesCharm } from '../../src/servidor-dev.js'
+import type { Mensaje } from '../../src/push.js'
+
+const permiso: Mensaje = { titulo: 'Beto quiere usar Bash', texto: 'npm test', url: '/', tag: 'permiso-7', canal: 'necesitan', agente: { nombre: 'Beto' },
+  botones: [{ id: 'una_vez', titulo: 'Permitir', fuerte: true }, { id: 'rechazar', titulo: 'No' }, { id: 'siempre', titulo: 'Siempre' }] }
+const entrega: Mensaje = { titulo: '**Informe** listo', texto: 'Revisalo', url: '/', tag: 'entrega-3', canal: 'entregas',
+  botones: [{ id: 'visto', titulo: 'Visto' }, { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] }
+
+function conAvisos(over: Partial<DepsCharm> = {}) {
+  const acciones: unknown[] = []
+  const deps: Partial<DepsCharm> = {
+    avisos: () => ({ actuales: async () => [entrega, { titulo: 'Sin botones', texto: '', url: '/', tag: 'varios' }, permiso], accion: async (b) => { acciones.push(b); return { ok: true } } }),
+    agenda: async () => ({ eventos: [{ dia: '2026-12-10', hora: '15:00', titulo: 'Reunión con Juli' }, { dia: '2026-12-10', hora: '09:00', titulo: 'Ya pasó' }] }),
+    ahora: () => Date.parse('2026-12-10T13:42:00Z'), zona: () => -180,
+    ...over,
+  }
+  return { ...armar(deps), acciones }
+}
+
+describe('charm: inicio y tarjetas', () => {
+  test('inicio: la hora de la oficina, lo próximo de hoy y las tarjetas (las de «te necesita» primero, solo las que tienen botones)', async () => {
+    const { llamar } = conAvisos()
+    const { status, j } = (await llamar('GET', '/api/charm/inicio'))!
+    expect(status).toBe(200)
+    expect(j).toMatchObject({ secretaria: 'Ana', ahora: Date.parse('2026-12-10T13:42:00Z') / 1000, zona: -180, proximo: { hora: '15:00', texto: 'Reunión con Juli' }, avisos: [], ultimo: 0 })
+    expect(j.tarjetas.map((t: { id: string }) => t.id)).toEqual(['permiso-7', 'entrega-3'])
+    expect(j.tarjetas[0]).toEqual({ id: 'permiso-7', rotulo: 'Beto', titulo: 'Beto quiere usar Bash', detalle: 'npm test', botones: [{ id: 'una_vez', titulo: 'Permitir', fuerte: true }, { id: 'rechazar', titulo: 'No' }] })
+    expect(j.tarjetas[1]).toMatchObject({ titulo: 'Informe listo', contestar: 'contestar', botones: [{ id: 'visto', titulo: 'Visto' }] })
+    expect(j.firmware).toBeUndefined()
+  })
+
+  test('inicio sin avisos ni agenda (oficina vieja o apagados): igual responde', async () => {
+    const { j } = (await armar().llamar('GET', '/api/charm/inicio'))!
+    expect(j).toMatchObject({ secretaria: 'Ana', tarjetas: [], avisos: [] })
+  })
+
+  test('avisos: lo que suena le llega al charm solo si preguntó hace poco, y se recoge desde el último que vio', async () => {
+    const t = { ms: Date.parse('2026-12-10T13:42:00Z') }
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }), ahora: () => t.ms })
+    expect(charm.activo()).toBe(false)
+    await charm.handle('GET', '/api/charm/inicio', {})
+    expect(charm.activo()).toBe(true)
+    charm.recibir([permiso, { titulo: 'Te respondió', texto: '*Listo*', url: '/', tag: 'respuesta-1' }])
+    const r = JSON.parse((await charm.handle('GET', '/api/charm/inicio', { desde: '1' }))!.json.toString())
+    expect(r.ultimo).toBe(2)
+    expect(r.avisos).toEqual([{ n: 2, titulo: 'Te respondió', texto: 'Listo', cuando: t.ms / 1000 }])
+    t.ms += 31 * 60_000
+    expect(charm.activo()).toBe(false)
+  })
+
+  test('tarjeta: un botón va a la misma acción que el botón del aviso en el celular', async () => {
+    const { llamar, acciones } = conAvisos()
+    expect(await llamar('POST', '/api/charm/tarjeta', { id: 'permiso-7', accion: 'una_vez' })).toEqual({ status: 200, j: { ok: true } })
+    expect(acciones).toEqual([{ aviso: 'permiso-7', accion: 'una_vez' }])
+    expect((await llamar('POST', '/api/charm/tarjeta', { id: 'permiso-7' }))!.status).toBe(400)
+    expect((await armar().llamar('POST', '/api/charm/tarjeta', { id: 'x', accion: 'y' }))!.status).toBe(503)
+  })
+})
+
+describe('charm: hablarle en dos pasos', () => {
+  test('transcribir: el WAV tal cual, o el ADPCM que llega por Bluetooth (pasado a WAV)', async () => {
+    const vistos: Buffer[] = []
+    const charm = new Charm({ cara: () => undefined, transcribir: async (w) => { vistos.push(w); return 'hola' }, secretaria: () => ({ id: 'ana', nombre: 'Ana' }), chat: async () => ({ status: 200, json: Buffer.from('{}') }) })
+    const r = await charm.handle('POST', '/api/charm/transcribir', {}, Buffer.from('RIFF....WAVEdatos'))
+    expect(JSON.parse(r!.json.toString())).toEqual({ texto: 'hola' })
+    await charm.handle('POST', '/api/charm/transcribir', { formato: 'adpcm' }, Buffer.from([0x00, 0x77, 0x88]))
+    expect(leerWav(vistos[1]!)).toMatchObject({ frecuencia: 16000, canales: 1 })
+    expect(leerWav(vistos[1]!).muestras.length).toBe(6)
+    expect((await charm.handle('POST', '/api/charm/transcribir', {}))!.status).toBe(400)
+  })
+
+  test('preguntar: va a la charla como nota de voz, sin Markdown, y avisa si es una pregunta de sí o no', async () => {
+    const { chats, llamar } = armar({ chat: async (c) => { chats.push(c); return { status: 200, json: Buffer.from(JSON.stringify({ reply: 'La reunión se pisa con el **dentista**. ¿La paso a las 16?' })) } } })
+    const r = await llamar('POST', '/api/charm/preguntar', { texto: 'qué tengo hoy', sesion: SESION })
+    expect(r).toEqual({ status: 200, j: { reply: 'La reunión se pisa con el dentista. ¿La paso a las 16?', sino: true } })
+    expect(chats.at(-1)).toEqual({ agent: 'ana', message: marcaNotaDeVoz + 'qué tengo hoy', session: SESION })
+    await llamar('POST', '/api/charm/preguntar', { texto: 'Sí', sesion: SESION, voz: false })
+    expect(chats.at(-1)).toMatchObject({ message: 'Sí' })
+    expect((await llamar('POST', '/api/charm/preguntar', { texto: 'x', sesion: 'mal' }))!.status).toBe(400)
+  })
+
+  test('preguntar con una tarjeta: lo dicho es la respuesta a esa tarjeta (por su botón de escribir)', async () => {
+    const { llamar, acciones, chats } = conAvisos()
+    const r = await llamar('POST', '/api/charm/preguntar', { texto: 'Cambiá el título', tarjeta: 'entrega-3' })
+    expect(r!.j).toEqual({ reply: 'Listo, se lo mandé.', hecho: true })
+    expect(acciones).toEqual([{ aviso: 'entrega-3', accion: 'contestar', texto: 'Cambiá el título' }])
+    expect(chats).toHaveLength(0)
+    expect((await llamar('POST', '/api/charm/preguntar', { texto: 'x', tarjeta: 'permiso-7' }))!.status).toBe(409)   // no se contesta escribiendo
+  })
+
+  test('hablar: la voz en WAV de 16 kHz mono, sea cual sea la que devuelve el motor', async () => {
+    const pedidos: string[] = []
+    const voz24k = wavMono(Int16Array.from({ length: 2400 }, (_, i) => Math.round(Math.sin(i / 10) * 8000)), 24000)
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }),
+      hablar: async (t) => { pedidos.push(t); return voz24k } })
+    const r = await charm.handle('POST', '/api/charm/hablar', {}, cuerpo({ texto: '**Hola**\n- uno\n- dos' }))
+    expect(r!.status).toBe(200)
+    expect(r!.tipo).toBe('audio/wav')
+    expect(leerWav(r!.json)).toMatchObject({ frecuencia: 16000, canales: 1 })
+    expect(leerWav(r!.json).muestras.length).toBe(1600)
+    expect(pedidos).toEqual(['Hola. uno. dos'])
+    const sinVoz = await armar().llamar('POST', '/api/charm/hablar', { texto: 'hola' })
+    expect(sinVoz!.status).toBe(503)
+  })
+})
+
+describe('charm: el texto, el audio y el firmware', () => {
+  test('paraPantalla y paraVoz sacan el Markdown', () => {
+    expect(paraPantalla('# Hoy\n**Dos** cosas:\n- la [reunión](http://x)\n* `luz`')).toBe('Hoy\nDos cosas:\n· la reunión\n· luz')
+    expect(paraVoz('a'.repeat(400) + '. ' + 'b'.repeat(400))).toBe('a'.repeat(400) + '.')
+  })
+
+  test('esPreguntaSiNo: solo las que se contestan con sí o no', () => {
+    expect(esPreguntaSiNo('Listo. ¿La paso a las 16?')).toBe(true)
+    expect(esPreguntaSiNo('¿Querés que te lo recuerde?')).toBe(true)
+    expect(esPreguntaSiNo('¿A qué hora?')).toBe(false)
+    expect(esPreguntaSiNo('¿Martes o jueves?')).toBe(false)
+    expect(esPreguntaSiNo('Ya está.')).toBe(false)
+    expect(esPreguntaSiNo('Hecho. ¿Cuándo vence?')).toBe(false)
+  })
+
+  test('proximoDeAgenda: lo que queda de hoy, según la hora de la oficina', () => {
+    const ag = { eventos: [{ dia: '2026-12-10', hora: '09:30', hasta: '11:00', titulo: 'Médico' }, { dia: '2026-12-10', hora: '15:00', titulo: 'Juli' }, { dia: '2026-12-11', hora: '08:00', titulo: 'Mañana' }] }
+    expect(proximoDeAgenda(ag, Date.parse('2026-12-10T13:00:00Z'), -180)).toEqual({ hora: '9:30', texto: 'Médico' })   // 10:00 acá: el médico sigue
+    expect(proximoDeAgenda(ag, Date.parse('2026-12-10T15:00:00Z'), -180)).toEqual({ hora: '15:00', texto: 'Juli' })
+    expect(proximoDeAgenda(ag, Date.parse('2026-12-10T22:00:00Z'), -180)).toBeUndefined()
+  })
+
+  test('ADPCM: se decodifica igual que el charm lo codifica (empieza en 0, la primera muestra en los bits de abajo)', () => {
+    // codificado en la compu con firmware/charm/logica.h (Adpcm) a partir de 0, 1000, 2000, 3000, -500, -4000, 12000, 0; lo que
+    // sale es lo mismo que da decodificarAdpcm de logica.h (las dos puntas tienen que coincidir)
+    const w = leerWav(adpcmAWav(Buffer.from([0x70, 0x77, 0xff, 0x97])))
+    expect(Array.from(w.muestras)).toEqual([0, 11, 41, 104, -32, -325, 306, 35])
+  })
+
+  test('aWav16k: estéreo y otra frecuencia → 16 kHz mono', () => {
+    const est = Buffer.from(wavMono(new Int16Array(8), 32000))
+    est.writeUInt16LE(2, 22)                                   // lo mismo como estéreo: 4 pares
+    expect(leerWav(aWav16k(est)).muestras.length).toBe(2)
+    expect(() => aWav16k(Buffer.from('ID3 mp3...'))).toThrow()
+  })
+
+  test('firmware: de un charm.bin entero o del programa solo, con su versión; lo que no es del charm se rechaza', () => {
+    const prog = Buffer.concat([Buffer.from([0xe9, 1, 2, 3]), Buffer.from('xx@@charm-version:2.1.0@@yy')])
+    expect(versionDeFirmware(prog)).toBe('2.1.0')
+    expect(programaDeFirmware(prog)).toEqual({ version: '2.1.0', datos: prog })
+    const entero = Buffer.alloc(0x10000 + prog.length, 0xff)
+    entero[0] = 0xe9; entero[0x8000] = 0xaa; entero[0x8001] = 0x50; prog.copy(entero, 0x10000)
+    expect(programaDeFirmware(entero).datos.equals(prog)).toBe(true)
+    expect(() => programaDeFirmware(Buffer.from('hola'))).toThrow(/no es un firmware/)
+    expect(() => programaDeFirmware(Buffer.from([0xe9, 0, 0]))).toThrow(/no es del charm/)
+  })
+
+  test('firmware: se sube por /api/charm-firmware (fuera de /api/charm/, donde entra el charm) y el charm lo baja', async () => {
+    let guardado: { version: string; datos: Buffer } | undefined
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }),
+      firmware: { leer: () => guardado, guardar: (d) => { guardado = programaDeFirmware(d); return { version: guardado.version } } } })
+    expect((await charm.handle('GET', '/api/charm/firmware', {}))!.status).toBe(404)
+    const prog = Buffer.concat([Buffer.from([0xe9]), Buffer.from('@@charm-version:2.1.0@@')])
+    const r = await charm.handle('PUT', '/api/charm-firmware', {}, prog)
+    expect(JSON.parse(r!.json.toString())).toEqual({ version: '2.1.0' })
+    const baja = await charm.handle('GET', '/api/charm/firmware', {})
+    expect(baja!.tipo).toBe('application/octet-stream')
+    expect(baja!.json.equals(prog)).toBe(true)
+    expect(JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString()).firmware).toBe('2.1.0')
+  })
+
+  test('aTarjeta: corta lo largo y deja dos botones como mucho', () => {
+    const t = aTarjeta({ ...permiso, titulo: 'x'.repeat(200) })
+    expect(t.titulo.length).toBe(90)
+    expect(t.botones).toHaveLength(2)
+  })
+
+  test('basesCharm: las direcciones de la red de casa primero; nunca localhost', () => {
+    expect(basesCharm(['localhost:8765', '127.0.0.1:8765', '192.168.1.5:8765', 'maquina.tu-red.ts.net'], 8765, 'https://maquina.tu-red.ts.net', 'http://localhost:8765'))
+      .toEqual(['http://192.168.1.5:8765', 'https://maquina.tu-red.ts.net'])
+  })
+})

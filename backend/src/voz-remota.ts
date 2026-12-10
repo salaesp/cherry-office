@@ -61,7 +61,8 @@ export async function transcribirRemoto(op: OpcionesVozRemota, datos: Buffer, mi
 // MARK: - voz hablada (texto → voz)
 
 /** Para hablar: la base del servidor (OpenAI, Kokoro-FastAPI, LocalAI…), el modelo, la voz y la clave. */
-export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; instrucciones?: string; clave?: string; tiempoMax?: number }
+/** `formato`: mp3 (lo de siempre) o wav (el charm, que no decodifica mp3). */
+export type OpcionesHablaRemota = { url: string; modelo?: string; voz?: string; instrucciones?: string; clave?: string; tiempoMax?: number; formato?: 'mp3' | 'wav' }
 
 /** La URL completa del endpoint de voz hablada, venga la base con `/v1`, sin ella o ya completa. */
 export function urlHabla(base: string): string {
@@ -70,9 +71,9 @@ export function urlHabla(base: string): string {
   return (/\/v1$/.test(b) ? b : b + '/v1') + '/audio/speech'
 }
 
-/** Pasa un texto a voz (MP3). Rechaza con un mensaje que la persona pueda leer. */
+/** Pasa un texto a voz (MP3, o WAV con `formato`). Rechaza con un mensaje que la persona pueda leer. */
 export async function hablarRemoto(op: OpcionesHablaRemota, texto: string): Promise<{ audio: Buffer; mime: string }> {
-  const cuerpo: Record<string, string> = { input: texto, response_format: 'mp3' }
+  const cuerpo: Record<string, string> = { input: texto, response_format: op.formato ?? 'mp3' }
   if (op.modelo) cuerpo.model = op.modelo
   if (op.voz) cuerpo.voice = op.voz
   if (op.instrucciones) cuerpo.instructions = op.instrucciones

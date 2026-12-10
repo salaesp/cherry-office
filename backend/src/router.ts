@@ -6,7 +6,8 @@ import { ErrorAPI } from './errores.js'
 import { codificar, type Obj } from './json.js'
 
 export type Query = Record<string, string>
-export type RespuestaAPI = { status: number; json: Buffer }
+/** `tipo`: lo que va en Content-Type cuando la respuesta no es JSON (la voz y el firmware del charm, charm.ts); sin él, `json` es JSON. */
+export type RespuestaAPI = { status: number; json: Buffer; tipo?: string }
 
 /** Contrato con los transportes (servidor dev, Electron). */
 export interface APIHandler {

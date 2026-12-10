@@ -152,13 +152,16 @@ export class ServidorDev {
         const o = cabeceras.origin
         if (!porToken && (!o || !this.origenes.has(o))) return json({ error: 'origen no permitido' }, 403)
         const ct = String(cabeceras['content-type'] ?? '')
-        // el charm manda el WAV tal cual (charm.ts); lo demás, JSON
-        const wavCharm = ruta === '/api/charm/voz' && ct.startsWith('audio/wav')
-        if (!ct.includes('application/json') && !wavCharm && !(cuerpo.length === 0 && metodo === 'DELETE')) {
+        // el charm manda el audio tal cual (WAV, o ADPCM por Bluetooth) y el firmware se sube como archivo (charm.ts); lo demás, JSON
+        const audioCharm = (ruta === '/api/charm/voz' || ruta === '/api/charm/transcribir') && (ct.startsWith('audio/') || ct.startsWith('application/octet-stream'))
+        const firmwareCharm = ruta === '/api/charm-firmware' && ct.startsWith('application/octet-stream')
+        if (!ct.includes('application/json') && !audioCharm && !firmwareCharm && !(cuerpo.length === 0 && metodo === 'DELETE')) {
           return json({ error: 'se espera JSON' }, 415)
         }
       }
       const r = await this.op.router.handle(metodo, ruta, query, cuerpo.length === 0 ? undefined : cuerpo)
+      // lo que no es JSON (la voz y el firmware del charm) va tal cual
+      if (r.tipo) return { status: r.status, tipo: r.tipo, cuerpo: r.json }
       // comprimida si es grande: desde el celular por Tailscale (y en 3g) pesa lo que se baja, no el gzip
       if (r.json.length > 2048 && /\bgzip\b/.test(String(cabeceras['accept-encoding'] ?? ''))) {
         return { status: r.status, tipo: 'application/json; charset=utf-8', cuerpo: zlib.gzipSync(r.json, { level: 4 }), cabeceras: { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } }
@@ -282,7 +285,9 @@ export class ServidorDev {
       const url = !base ? undefined : b.tipo === 'navegador' ? `${base}/entrar/${c.codigo}` : b.tipo === 'celular' ? `${base}/?movil=1#vincular=${c.codigo}`
         : b.tipo === 'escritorio' ? `${base}/#vincular=${c.codigo}` : undefined
       const qr = url ? await qrSvg(url) : undefined
-      return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}) })
+      // charm: la app se lo pasa por Bluetooth junto con el wifi; como el charm no está en Tailscale, prueba estas direcciones en orden
+      const bases = b.tipo === 'charm' ? basesCharm([...this.hosts], this.op.puerto, this.op.urlPublica, pedida) : undefined
+      return json({ codigo: c.codigo, expira: c.expira, ...(b.tipo === 'navegador' ? { ruta: `/entrar/${c.codigo}` } : {}), ...(url ? { url } : {}), ...(qr ? { qr } : {}), ...(bases ? { bases } : {}) })
     }
     // acceso para un Claude de afuera (memoria-externa.ts): no hay código que canjear, el token sale acá una sola vez,
     // dentro del comando `claude mcp add` listo para pegar en la otra compu
@@ -438,6 +443,21 @@ export function parsearQuery(s: string): Query {
     q[dec(i >= 0 ? par.slice(0, i) : par)] = i >= 0 ? dec(par.slice(i + 1)) : ''
   }
   return q
+}
+
+/** Las direcciones por las que un charm podría llegar a esta oficina, de la más probable a la menos: las de la red de la casa que la
+ *  oficina acepta (HQ_HOSTS con su puerto: http), las que acepta sin puerto (detrás de un proxy: https), la pública y la de la app.
+ *  Nunca localhost: el charm es otro aparato. */
+export function basesCharm(hosts: string[], puerto: number, publica: string | undefined, pedida: string): string[] {
+  const local = (h: string) => /^(localhost|127\.|\[?::1\]?)/i.test(h)
+  const o: string[] = []
+  for (const h of hosts) if (!local(h) && /:\d+$/.test(h)) o.push(`http://${h}`)
+  for (const h of hosts) if (!local(h) && !/:\d+$/.test(h)) { o.push(`https://${h}`); if (puerto === 80) o.push(`http://${h}`) }
+  for (const u of [publica, pedida]) {
+    const v = (u ?? '').replace(/\/+$/, '')
+    try { if (v && !local(new URL(v).host)) o.push(v) } catch { /* no es una dirección */ }
+  }
+  return [...new Set(o)].slice(0, 8)
 }
 
 export function mime(f: string): string {

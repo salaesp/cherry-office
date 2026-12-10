@@ -450,6 +450,15 @@ export class AvisosPush {
     }
   }
 
+  /** Lo que avisaría ahora (lo mismo que mira `mirar`), sin mandar nada ni tocar lo que ya se avisó: el charm lo muestra como
+   *  tarjetas (charm.ts) y las resuelve con `accion`. */
+  async actuales(): Promise<Mensaje[]> {
+    const r = await this.op.router().handle('GET', '/api/actividad', {})
+    if (r.status !== 200) return []
+    const act = JSON.parse(r.json.toString('utf8')) as Obj
+    return [...queAvisar(act, this.op.nombre, { ...(await this.extras(act)), color: this.op.color, respondidas: this.respondidas.keys() }).values()]
+  }
+
   /** Anota la cuenta actual de cada resumen que cuenta; olvida lo que no se vio en media hora. */
   private recordar(items: Map<string, Mensaje>, ahora: number) {
     for (const m of items.values()) if (m.cuenta !== undefined) this.recuerdo.set(m.tag, { cuenta: m.cuenta, ts: ahora })

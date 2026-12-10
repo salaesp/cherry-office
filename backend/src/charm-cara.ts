@@ -71,10 +71,34 @@ export class CaraPixel {
     return aBits(this.busto(avatar, semilla), LADO, LADO)
   }
 
-  /** La cara a color, para la pantalla LCD: {ancho, alto, rgba} (ver aRgba). */
-  caraColor(avatar: unknown, semilla: string): { ancho: number; alto: number; rgba: string } {
-    return aRgba(this.busto(avatar, semilla), LADO, LADO)
+  /** La cara a color, para la pantalla LCD: {ancho, alto, rgba} (ver aRgba), y dónde va la boca cuando habla (ver bocaDe). */
+  caraColor(avatar: unknown, semilla: string): { ancho: number; alto: number; rgba: string; boca?: { x: number; y: number; ancho: number } } {
+    const px = this.busto(avatar, semilla)
+    const spec = this.spec(avatar, semilla) as { skc?: unknown } | undefined
+    const boca = typeof spec?.skc === 'string' ? bocaDe(px, LADO, LADO, spec.skc) : undefined
+    return { ...aRgba(px, LADO, LADO), ...(boca ? { boca } : {}) }
   }
+}
+
+/** Dónde poner la boca (el dibujo de 20 × 20 no tiene): en la cara, la parte de piel con al menos 3 puntos de ancho, va en su
+ *  penúltima fila, centrada, de 2 puntos. El charm la abre y la cierra mientras la secretaría habla. undefined si no hay cara. */
+export function bocaDe(rgba: Uint8Array, w: number, h: number, piel: string): { x: number; y: number; ancho: number } | undefined {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(piel.trim())
+  if (!m) return undefined
+  const [r, g, b] = [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)]
+  const filas: { y: number; x0: number; x1: number }[] = []
+  for (let y = 0; y < h; y++) {
+    let x0 = -1, x1 = -1
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4
+      if (rgba[o + 3] && rgba[o] === r && rgba[o + 1] === g && rgba[o + 2] === b) { if (x0 < 0) x0 = x; x1 = x }
+    }
+    if (x0 >= 0 && x1 - x0 + 1 >= 3) filas.push({ y, x0, x1 })
+    else if (filas.length) break                          // terminó la cara (el cuello es más angosto, o no tiene piel a la vista)
+  }
+  if (filas.length < 3) return undefined
+  const f = filas[filas.length - 2]!
+  return { x: Math.floor((f.x0 + f.x1) / 2), y: f.y, ancho: 2 }
 }
 
 /** El dibujo tal cual, con sus colores: 4 bytes por punto (rojo, verde, azul y opacidad: 0 = transparente, 255 = opaco), por filas de
