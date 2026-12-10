@@ -161,5 +161,7 @@ int main(int argc, char** argv) {
   pantallaInicio(l, in); guias(l, hablarApagar); guardar("zIzquierdaInicio");
   pantallaCharla(l, c); guias(l, hablarVolver); guardar("zIzquierdaCharla");
   pantallaRecorrido(l, 0); guias(l, hablarApagar); guardar("zIzquierdaRecorrido");
+  pantallaRecorrido(l, 1); guias(l, hablarApagar); guardar("zIzquierdaGestos");
+  pantallaMesa(l, m); guias(l, hablarApagar); guardar("zIzquierdaMesa");
   return 0;
 }

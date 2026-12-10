@@ -43,7 +43,7 @@ struct Rect {
 struct Botonera { bool izquierda = false, bootAbajo = false; };
 inline Botonera& botonera() { static Botonera b; return b; }
 /* La altura de cada botón en el borde de la pantalla, y la raya que lo marca (más corta que el botón). */
-static const Rect BANDA_ARRIBA = {0, 84, 0, 46}, BANDA_ABAJO = {0, 168, 0, 34};
+static const Rect BANDA_ARRIBA = {0, 30, 0, 46}, BANDA_ABAJO = {0, 209, 0, 34};
 static const int RAYA_ARRIBA = 28, RAYA_ABAJO = 20;
 /* Lo que ocupan las guías desde el borde: el texto de las pantallas va entre izq() y der(). */
 static const int GUIA_LUGAR = 32;
@@ -195,21 +195,22 @@ struct Inicio {
   int bateria = -1; bool cargando = false;
 };
 static const int INICIO_FILA_Y = 107, INICIO_FILA_PASO = 36, INICIO_MAX_FILAS = 2;
-static const int INICIO_CARA_X = ANCHO - 18 - 26, INICIO_CARA_Y = 46, INICIO_CARA_R = 26;
+static const int INICIO_CARA_Y = 46, INICIO_CARA_R = 26;
+inline int caraInicioX() { return der() - INICIO_CARA_R - 2; }   // la cara, sin pisar la guía de arriba
 static const Rect INICIO_SOLAPA = {0, 226, ANCHO, ALTO - 226};
 inline Rect rectFilaInicio(int i) { return {izq(), INICIO_FILA_Y + i * INICIO_FILA_PASO, der() - izq(), ALTO_FILA}; }
 
 inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   l.llenar(tema::FONDO);
   rayita(l);
-  if (!v.hora.empty()) l.escribir(RELOJ, v.hora, MARGEN, 18, tema::TEXTO);
-  else l.escribir(TITULO, cortarConPuntos(TITULO, u32(v.nombre), INICIO_CARA_X - INICIO_CARA_R - MARGEN - 8), MARGEN, 30, tema::TEXTO);
+  if (!v.hora.empty()) l.escribir(RELOJ, v.hora, izq(), 18, tema::TEXTO);
+  else l.escribir(TITULO, cortarConPuntos(TITULO, u32(v.nombre), caraInicioX() - INICIO_CARA_R - izq() - 8), izq(), 30, tema::TEXTO);
   int wf = 0;
-  if (!v.fecha.empty()) wf = l.escribir(MEDIA, v.fecha, MARGEN + 2, 70, tema::SUAVE);
-  bateriaSiHace(l, MARGEN + 2 + wf + (wf ? 8 : 0), 74, v.bateria, v.cargando);
-  caraEnCirculo(l, v.cara, v.nombre, INICIO_CARA_X, INICIO_CARA_Y, INICIO_CARA_R);
+  if (!v.fecha.empty()) wf = l.escribir(MEDIA, v.fecha, izq() + 2, 70, tema::SUAVE);
+  bateriaSiHace(l, izq() + 2 + wf + (wf ? 8 : 0), 74, v.bateria, v.cargando);
+  caraEnCirculo(l, v.cara, v.nombre, caraInicioX(), INICIO_CARA_Y, INICIO_CARA_R);
   if (v.punto) {
-    const int px = INICIO_CARA_X + INICIO_CARA_R - 7, py = INICIO_CARA_Y + INICIO_CARA_R - 7;
+    const int px = caraInicioX() + INICIO_CARA_R - 7, py = INICIO_CARA_Y + INICIO_CARA_R - 7;
     l.circulo(px, py, 7.5f, tema::FONDO); l.circulo(px, py, 5.5f, v.punto);
   }
   for (int i = 0; i < (int)v.filas.size() && i < INICIO_MAX_FILAS; i++) {
@@ -833,8 +834,8 @@ inline void pantallaMesa(Lienzo& l, const Mesa& m) {
     l.escribir(CHICA, b, ANCHO - 18 - w, 13, tema::MESA_CARGA);
     if (m.cargando) l.iconoEn(I_RAYO, ANCHO - 18 - w - 9, 13 + CHICA.alto / 2, tema::MESA_CARGA);
   }
-  l.escribir(ENORME, m.hora, MARGEN, 26, tema::MESA_HORA);
-  l.escribir(MEDIA, m.fecha, MARGEN + 2, 88, tema::TENUE);
+  l.escribir(ENORME, m.hora, izq(), 26, tema::MESA_HORA);
+  l.escribir(MEDIA, m.fecha, izq() + 2, 88, tema::TENUE);
   for (size_t i = 0; i < m.filas.size() && i < 3; i++) {
     FilaAgenda f = m.filas[i];
     f.colorMarca = tema::MESA_MARCA; f.colorTexto = i == 2 ? tema::MESA_ULTIMO : tema::MESA_TEXTO;
@@ -925,16 +926,17 @@ inline void pantallaRecorrido(Lienzo& l, int paso) {
     l.parrafo(ENCAB, "Para hablarme, mantené apretado este botón", izqB ? 64 : 18, 54, 140, 4, 20, tema::TEXTO);
     const int ax = izqB ? 36 : 166;
     l.icono(izqB ? I_FLECHA_IZQ : I_FLECHA, ax, cy - 8, tema::INFO);
-    l.parrafo(MEDIA, "Probalo: decime «hola».", izqB ? 64 : 18, cy > 150 ? 136 : 170, 150, 2, 19, tema::SUAVE);
+    l.parrafo(MEDIA, "Probalo: decime «hola».", izqB ? 64 : 18, cy > 150 ? 142 : 170, 150, 2, 19, tema::SUAVE);
   } else {
     rayita(l, tema::INFO);
-    l.iconoEn(I_BAJAR, 18 + 10, 34, tema::INFO);
-    l.escribir(BOTON, std::string("Desde arriba:"), 54, 24, tema::TEXTO);
-    l.escribir(MEDIA, std::string("brillo, volumen y ajustes"), 54, 42, tema::SUAVE);
-    l.rectRedondeado(0, 184, ANCHO, 120, 16, tema::PANEL);
-    l.iconoEn(I_SUBIR, 18 + 10, 212, tema::INFO);
-    l.escribir(BOTON, std::string("Desde abajo:"), 54, 202, tema::TEXTO);
-    l.escribir(MEDIA, std::string("tu día y lo que te espera"), 54, 220, tema::SUAVE);
+    const int xi = izq() + 12, xt = izq() + 38;      // sin pisar las guías de los botones
+    l.iconoEn(I_BAJAR, xi, 34, tema::INFO);
+    l.escribir(BOTON, std::string("Desde arriba:"), xt, 24, tema::TEXTO);
+    l.parrafo(MEDIA, "brillo, volumen y ajustes", xt, 42, der() - xt, 2, 18, tema::SUAVE);
+    l.rectRedondeado(0, 176, ANCHO, 128, 16, tema::PANEL);
+    l.iconoEn(I_SUBIR, xi, 204, tema::INFO);
+    l.escribir(BOTON, std::string("Desde abajo:"), xt, 194, tema::TEXTO);
+    l.parrafo(MEDIA, "tu día y lo que te espera", xt, 212, der() - xt, 2, 18, tema::SUAVE);
   }
   puntos(l, paso, ALTO - 17, 2);
 }
