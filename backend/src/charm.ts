@@ -29,10 +29,13 @@
 //   POST /api/charm/voz?sesion=<uuid> → {texto, reply}: transcribir y preguntar de una vez (el charm de antes; también con JSON {wav, sesion})
 // El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la oficina.
 //   GET|PUT /api/charm-firmware       → subir el firmware desde Ajustes › Dispositivos (fuera de /api/charm/: un charm no puede)
+//   POST /api/charm/bateria {charm, version, muestras} → {ok, guardadas}: el registro de batería (charm-bateria.ts)
+//   GET  /api/charm-bateria?horas=<n> → {charms}: el registro y cuánto dura guardado y usándolo (Ajustes › Dispositivos)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CaraPixel, firmaDe } from './charm-cara.js'
+import { muestrasDe, RegistroBateria } from './charm-bateria.js'
 import { audioDe, marcaNotaDeVoz } from './audio.js'
 import { ErrorAPI } from './errores.js'
 import { codificar, esObjeto, objeto, type Obj } from './json.js'
@@ -96,6 +99,8 @@ export type DepsCharm = {
     deCharla: (sesion: string) => Promise<{ id: number; resumen: string; estado: string; creada: string }[]>
     deshacer: (id: number) => Promise<void>
   }
+  /** El registro de batería de los charms (charm-bateria.ts). */
+  bateria?: Pick<RegistroBateria, 'guardar' | 'ver'>
   /** El firmware que se subió para los charms. */
   firmware?: { leer(): { version: string; datos: Buffer } | undefined; guardar(datos: Buffer): { version: string } }
   /** Lo que la secretaría lleva escrito en la charla `sesion` mientras contesta (GET /api/chat/vivo): sus pasos. */
@@ -150,6 +155,12 @@ export class Charm implements SubRouter {
 
   async handle(method: string, p: string, q: Query, body?: Buffer): Promise<RespuestaAPI | null> {
     if (p === '/api/charm-firmware') return this.subirFirmware(method, body)
+    if (p === '/api/charm-bateria') return atrapar(async () => {
+      if (method !== 'GET') return no405
+      if (!this.d.bateria) return [503, { error: 'Esta oficina no guarda la batería del charm.' }]
+      const horas = Math.min(168, Math.max(1, Number.parseInt(String(q.horas ?? '24'), 10) || 24))
+      return [200, this.d.bateria.ver(horas)]
+    })
     if (p !== '/api/charm' && !p.startsWith('/api/charm/')) return null
     if (p === '/api/charm/hablar' && method === 'POST') {
       try {
@@ -176,6 +187,12 @@ export class Charm implements SubRouter {
       if (p === '/api/charm/deshacer') return method === 'POST' ? [200, await this.deshacer(objeto(body))] : no405
       if (p === '/api/charm/recordar') return method === 'GET' ? [200, await this.recordar()] : method === 'POST' ? [200, await this.decidirRecordar(objeto(body))] : no405
       if (p === '/api/charm/voz') return method === 'POST' ? this.voz(body, q) : no405
+      if (p === '/api/charm/bateria') {
+        if (method !== 'POST') return no405
+        if (!this.d.bateria) return [503, { error: 'Esta oficina no guarda la batería del charm.' }]
+        const b = muestrasDe(objeto(body))
+        return [200, { ok: true, guardadas: this.d.bateria.guardar(b.charm, b.version, b.muestras) }]
+      }
       if (p === '/api/charm/cara') {
         if (method !== 'GET') return no405
         const c = this.d.cara(q.color === '1')
@@ -752,6 +769,7 @@ registrarModulo('charm', 83, (s) => {
   }
   const router = s.router as Router
   const dirFirm = path.join(s.config.datosDir, 'charm')
+  const bateria = new RegistroBateria(path.join(dirFirm, 'bateria.json'))
   let firm: { version: string; datos: Buffer } | undefined | null = null
   // los avisos de la oficina (push.ts se arma después que este módulo): el charm se suma como canal la primera vez que pregunta
   let enganchado = false
@@ -860,6 +878,7 @@ registrarModulo('charm', 83, (s) => {
       const r = await router.handle('GET', '/api/agenda', {})
       return r.status === 200 ? JSON.parse(r.json.toString('utf8')) as Obj : undefined
     },
+    bateria,
     firmware: {
       leer: () => {
         if (firm === null) {

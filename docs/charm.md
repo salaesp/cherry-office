@@ -80,6 +80,8 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | `GET /api/charm/firmware` | El programa nuevo (`application/octet-stream`), si se subió uno |
 | `GET /api/charm/cara?color=1` | `{ancho, alto, rgba, boca?}`: la cara a color (20 × 20, rojo, verde, azul y opacidad por punto, en hexadecimal) y dónde va la boca cuando habla. Sin `?color=1`: `{ancho, alto, bits}` en blanco y negro (el charm de e-paper) |
 | `POST /api/charm/voz?sesion=<uuid>` | `{texto, reply}`: transcribir y preguntar de una vez (el charm de antes) |
+| `POST /api/charm/bateria` `{charm, version, muestras}` | `{ok, guardadas}`: el registro de batería (ver «Batería y reposo»). Cada muestra es `[t, pct, marcas, brillo, prendida, hablando, dormido]`: la hora (segundos), el porcentaje, las marcas (1 cargando, 2 enchufado, 4 wifi, 8 celu), el brillo en % y los segundos con la pantalla prendida, escuchando o hablando y durmiendo del todo desde la anterior |
+| `GET /api/charm-bateria?horas=<n>` | `{charms: [{id, version, ultima, muestras, resumen}]}`: las muestras de las últimas `n` horas (24 de fábrica, 168 como mucho) y, con la última semana sin contar cuando carga, cuánto dura guardado, usándolo y despierto con la pantalla apagada (`{horas, bajo, dura?}`; sin `dura` si todavía no alcanzan los datos). Para Ajustes › Dispositivos › Batería (fuera de `/api/charm/`) |
 | `GET`/`PUT /api/charm-firmware` | Ver o subir el firmware desde Ajustes › Dispositivos (fuera de `/api/charm/`: un charm no puede). Acepta el `.bin` completo o solo el programa |
 
 - La charla aparece en la oficina como una charla común con la secretaría.
@@ -172,5 +174,12 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
   vistazos seguidos sin usarlo, levantarlo ya no la prende. Un toque que lo despierta del sueño profundo también es un vistazo: si no se lo
   usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
   Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
+  El brillo de fábrica es 50 % (la 3.0.13 lo bajó de 80 %, también en los charms que lo tenían guardado así, una sola vez).
+- **Registro de batería (3.0.13):** cada 5 minutos despierto, al dormirse y al despertar anota el porcentaje y qué hizo desde la
+  muestra anterior (segundos con la pantalla prendida, escuchando o hablando, y durmiendo del todo), en la memoria que sobrevive al
+  sueño (las últimas 64; `RegistroBat` en `logica.h`). Despierto lo manda a la oficina cada 10 minutos; despierto solo, cuando juntó 4
+  (aprovecha que ya está conectado). La oficina lo guarda una semana (`charm-bateria.ts`, `datos/charm/bateria.json`) y Ajustes ›
+  Dispositivos › Batería muestra las últimas 24 horas y cuánto dura guardado y usándolo. El chip de batería da el porcentaje, no la
+  corriente: se mide lo que baja con el tiempo. El monitor serie lo cuenta con `[bateria]`.
 - **HTTPS:** validar el certificado (el de Let's Encrypt de Tailscale Funnel) con el paquete de certificados del ESP-IDF; no usar
   `setInsecure()`.

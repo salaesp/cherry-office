@@ -61,6 +61,9 @@ elige de qué lado están y cuál va arriba.
   en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Al despertarse solo no prende el parlante (prenderlo hace «clic»)
   ni la luz, salvo que haya un aviso. La pantalla **Conexión** dice cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir, y si
   en los últimos días **se reinició solo** (se colgó, se trabó o le faltó batería).
+- **Cuánto dura la batería:** el charm anota la batería cada pocos minutos (y qué estuvo haciendo) y se la manda a la oficina. En
+  la oficina, Ajustes › Dispositivos › **Batería** muestra las últimas 24 horas y cuánto dura **guardado** y **usándolo** (hacen falta
+  un par de horas guardado para el primero). El brillo de fábrica es 50 %: es lo que más gasta con la pantalla prendida.
 - **PWR corto:** vuelve (cierra lo de encima, va a Inicio o, en Inicio, apaga la pantalla). **PWR largo** apaga la placa.
 - **BOOT apretado 5 s al encender:** borra la configuración y los vínculos con el celu.
 - Una charla sigue mientras no pasen 6 horas sin hablar (aunque se apague); después, lo próximo empieza otra y la pantalla de la charla
@@ -207,6 +210,9 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   `ESPERA_PUENTE_MS` en `charm.ino`. A la mañana, Ajustes › Conexión tiene que decir «Durmió» con las horas de la noche.
 - **Levantarlo (2.4):** con «Al levantarlo» prendido en Más ajustes, que levantarlo prenda la pantalla y que apoyarlo de golpe o darle un golpecito no. Si no la prende al levantarlo,
   bajar el umbral de `placa_movimiento` (`placa.c`) o agrandar la ventana de `Levantar` (`logica.h`).
+- **Registro de batería (3.0.13):** usarlo un rato y guardarlo un par de horas. El monitor serie dice `[bateria] mandé N muestras: 200`
+  (despierto, cada 10 minutos; guardado, cada hora). En la oficina, Ajustes › Dispositivos › Batería tiene que mostrar la línea y, con
+  un par de horas guardado, cuánto dura. Si dice 404, la oficina es de antes: actualizala.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

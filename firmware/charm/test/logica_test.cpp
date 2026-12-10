@@ -344,6 +344,29 @@ int main() {
     CHECK(prendidas == ARRANQUE_VENTANAS && r.llenas());                         // de a una, hasta las 12
   }
 
+  // el registro de batería
+  {
+    static RegistroBat r;                                                        // en cero, como recién prendido
+    CHECK(!r.valido() && r.pendientes() == 0);
+    uint32_t hasta = 99;
+    CHECK(r.json("Charm-AB12", "3.0.13", hasta) == "{\"charm\":\"Charm-AB12\",\"version\":\"3.0.13\",\"muestras\":[]}" && hasta == 0);
+    MuestraBat x{}; x.t = 1765400000; x.pct = 80; x.marcas = BAT_WIFI; x.brillo = 50; x.prendidaS = 120; x.dormidoS = 0;
+    r.anotar(x); x.t += 900; x.pct = 79; x.prendidaS = 0; x.dormidoS = 890; r.anotar(x);
+    CHECK(r.valido() && r.pendientes() == 2);
+    std::string j = r.json("Charm-AB12", "3.0.13", hasta);
+    CHECK(hasta == 2 && j.find("\"muestras\":[[1765400000,80,4,50,120,0,0],[1765400900,79,4,50,0,0,890]]") != std::string::npos);
+    r.enviadoHasta(hasta);
+    CHECK(r.pendientes() == 0);
+    r.enviadoHasta(1);                                                           // no vuelve atrás
+    CHECK(r.pendientes() == 0);
+    for (int i = 0; i < RegistroBat::N + 10; i++) { x.t += 300; r.anotar(x); }
+    CHECK(r.pendientes() == RegistroBat::N);                                     // las más viejas se pierden
+    j = r.json("c", "v", hasta);
+    CHECK(j.find("[1765400900,") == std::string::npos && hasta == r.total);
+    r.marca = 0; CHECK(r.pendientes() == 0);                                     // memoria rota: se descarta
+    r.anotar(x); CHECK(r.valido() && r.pendientes() == 1);
+  }
+
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);
   return fallas ? 1 : 0;
 }

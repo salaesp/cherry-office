@@ -355,3 +355,29 @@
 /* Tiempos de arranque (tiempos.js): los números alineados y Copiar / Borrar al pie */
 .tiempo-num { font-variant-numeric: tabular-nums; color: var(--suave); white-space: nowrap; }
 .tiempos-botones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+/* Ajustes › Dispositivos › Batería del charm (dispositivos.js) */
+.bat-ahora { font-size: calc(14px + var(--mas-letra)); color: var(--suave); }
+.bat-ahora b { font-size: calc(22px + var(--mas-letra)); color: var(--texto); font-weight: 650; }
+.bat-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.bat-dato { border: 1px solid var(--linea); border-radius: var(--r-caja); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
+.bat-dato-titulo { font-size: var(--letra-bajada); color: var(--suave); font-weight: 600; }
+.bat-dato-valor { font-size: calc(24px + var(--mas-letra)); font-weight: 650; color: var(--texto); }
+.bat-dato-valor.tenue { color: var(--tenue); }
+.bat-dato-nota { font-size: var(--letra-bajada); color: var(--tenue); }
+.bat-caja { position: relative; }
+.bat-grafico { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.bat-grilla { stroke: var(--linea); stroke-width: 1; }
+.bat-eje { fill: var(--tenue); font-size: 11px; }
+.bat-linea { fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.bat-punto { fill: var(--acento); stroke: var(--panel); stroke-width: 2; }
+.bat-cruz { stroke: var(--linea-fuerte); stroke-width: 1; }
+.bat-uso { fill: var(--info); background: var(--info); }
+.bat-despierto { fill: var(--tenue); background: var(--tenue); }
+.bat-cargando { fill: var(--ok); background: var(--ok); }
+.bat-tip { position: absolute; top: 0; min-width: 160px; padding: 6px 10px; border-radius: var(--r-chico); background: var(--panel); border: 1px solid var(--linea);
+  box-shadow: var(--sombra-alta); font-size: calc(12px + var(--mas-letra)); color: var(--texto); pointer-events: none; white-space: nowrap; }
+.bat-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--letra-bajada); color: var(--suave); margin-top: 6px; }
+.bat-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.bat-leyenda i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.bat-leyenda .tenue { color: var(--tenue); }

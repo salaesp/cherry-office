@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.12"
+#define VERSION_CHARM "3.0.13"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -66,6 +66,9 @@ static const uint32_t ESPERA_PUENTE_MS = 20000;     // despierto solo, cuánto e
 static const uint32_t VISTAZO_MS = 15000;           // levantarlo o tocar la pantalla apagada: la prende este rato
 static const int MAX_VISTAZOS = 3;                  // seguidos sin usarlo: después levantarlo ya no la prende (hasta que se use)
 static const uint32_t SONDEO_MS = 60000, SONDEO_ENCHUFADO_MS = 20000;
+static const uint32_t MUESTRA_BAT_MS = 5UL * 60 * 1000;    // despierto, cada cuánto anota la batería (docs/charm.md, «Batería»)
+static const uint32_t MANDAR_BAT_MS = 10UL * 60 * 1000;    // despierto, cada cuánto le manda a la oficina lo anotado
+static const int MANDAR_BAT_DORMIDO = 4;                   // despierto solo, lo manda recién cuando juntó tantas (~1 h)
 static const uint32_t DESHACER_MS = 4000;
 static const uint32_t HECHO_MS = 10000;
 static const int TOQUE_EXTRA = 8;                   // los botones responden un poco más afuera de lo que se ve             // lo que hizo la secretaría: cuánto se puede deshacer desde el cartel
@@ -133,6 +136,7 @@ RTC_DATA_ATTR static bool rtcPorCelu = false;       // lo último anduvo por el 
 RTC_DATA_ATTR static time_t rtcNoMolestarHasta = 0; // No molestar: hasta cuándo (segundos desde 1970)
 RTC_DATA_ATTR static time_t rtcTempFin = 0;          // el temporizador: cuándo suena (segundos desde 1970; 0: ninguno)
 RTC_DATA_ATTR static char rtcTempTexto[96] = "";     // para qué es («Pasta»)
+RTC_DATA_ATTR static RegistroBat rtcBat;              // el registro de batería (logica.h): lo que todavía no llegó a la oficina
 // la cara de la secretaría: al despertar se dibuja enseguida y no se vuelve a pedir (cambia muy de vez en cuando)
 static const int CARA_MAX = 24;
 RTC_DATA_ATTR static uint8_t rtcCaraAncho = 0, rtcCaraAlto = 0;
@@ -192,6 +196,10 @@ static Levantar levantar;
 static uint32_t durmioAntes = 0;                    // cuánto durmió antes de este despertar (la pantalla Conexión)
 static Freno frenoVisto = FRENO_NADA;               // lo último que no lo dejó dormir
 static uint32_t celuDesde = 0;                      // desde cuándo hay un celu conectado
+static uint32_t durmioEsta = 0;                     // cuánto durmió del todo antes de este despertar (para el registro de batería)
+
+// el registro de batería: lo que hizo desde la muestra anterior
+static uint32_t batPrendidaMs = 0, batHablandoMs = 0, batUltimoMs = 0;
 
 // tareas
 static TaskHandle_t tareaSondeo = nullptr;
@@ -224,9 +232,14 @@ static void aplicarAjustes() {
   placa_volumen(VOLUMENES[acotar(ajustes.volumen, 1, 5) - 1]);
 }
 static void cargarAjustes() {
-  ajustes.brillo = acotar(prefs.getInt("brillo", 4), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
+  ajustes.brillo = acotar(prefs.getInt("brillo", 3), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
   ajustes.apaga = acotar(prefs.getInt("apaga", 1), 0, 2); ajustes.botones = acotar(prefs.getInt("botones", 0), 0, 3);
   ajustes.mesa = prefs.getBool("mesa", true); ajustes.levantar = prefs.getBool("levantar", false);
+  // la 3.0.13 bajó el brillo de fábrica de 80 % a 50 % (es lo que más gasta): el 80 % que quedó guardado de antes también baja, una vez
+  if (!prefs.getBool("brillo50", false)) {
+    if (ajustes.brillo == 4) { ajustes.brillo = 3; prefs.putInt("brillo", 3); }
+    prefs.putBool("brillo50", true);
+  }
 }
 static void guardarAjustes() {
   prefs.putInt("brillo", ajustes.brillo); prefs.putInt("volumen", ajustes.volumen);
@@ -345,6 +358,11 @@ static void sondear(void*) {
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
       if (d.status != 401 && fallos < 3) continue;
     } else fallos = 0;
+    static uint32_t batMandada = 0;
+    if (d.status == 200 && rtcBat.pendientes() > 0 && (!batMandada || millis() - batMandada > MANDAR_BAT_MS || rtcBat.pendientes() >= RegistroBat::N / 2)) {
+      batMandada = millis();
+      mandarBateria(false);
+    }
     if (d.status == 200 && !llego) {
       llego = true;
       Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
@@ -1722,6 +1740,50 @@ static void dibujar() {
   placa_mostrar();
 }
 
+// ---------------- el registro de batería ----------------
+/* Suma lo que hizo desde la última vez (se llama en cada vuelta del programa y antes de anotar). */
+static void acumularBateria() {
+  const uint32_t ahora = millis(), dt = batUltimoMs ? ahora - batUltimoMs : 0;
+  batUltimoMs = ahora;
+  if (luz != LUZ_APAGADA) batPrendidaMs += dt;
+  if (grabActiva || tocando || vista == VI_LLAMADA) batHablandoMs += dt;
+}
+
+/* Anota una muestra: el porcentaje de ahora y lo que hizo desde la anterior (`dormidoS`: cuánto durmió del todo). Sin la hora
+   (recién prendido, antes de llegar a la oficina) no se puede ubicar: no anota. */
+static void anotarBateria(uint32_t dormidoS) {
+  acumularBateria();
+  const uint16_t prendida = (uint16_t)std::min<uint32_t>(batPrendidaMs / 1000, 65535), hablando = (uint16_t)std::min<uint32_t>(batHablandoMs / 1000, 65535);
+  batPrendidaMs = batHablandoMs = 0;
+  if (!(hay & PLACA_OK_BATERIA)) return;
+  const time_t t = time(nullptr);
+  const int pct = placa_bateria();
+  if (t < 1600000000 || pct < 0) return;
+  MuestraBat x{};
+  x.t = (uint32_t)t; x.pct = (uint8_t)pct; x.brillo = (uint8_t)brilloAhora();
+  x.marcas = (placa_cargando() ? BAT_CARGANDO : 0) | (placa_enchufada() ? BAT_ENCHUFADO : 0) | (hayWifi() ? BAT_WIFI : 0)
+           | (conexion().camino == CAMINO_CELU ? BAT_CELU : 0);
+  x.prendidaS = prendida; x.hablandoS = hablando; x.dormidoS = (uint16_t)std::min<uint32_t>(dormidoS, 65535);
+  xSemaphoreTake(mutex, portMAX_DELAY); rtcBat.anotar(x); xSemaphoreGive(mutex);
+}
+
+/* Le manda a la oficina lo que falta del registro. Si no llega, queda para la próxima. */
+static bool mandarBateria(bool soloPuente) {
+  uint32_t hasta = 0; std::string cuerpo;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  const int n = rtcBat.pendientes();
+  if (n > 0) cuerpo = rtcBat.json(nombreBle(), VERSION_CHARM, hasta);
+  xSemaphoreGive(mutex);
+  if (n <= 0) return true;
+  Pedido p; p.metodo = "POST"; p.ruta = "/api/charm/bateria"; p.tipo = "application/json";
+  p.datos = (const uint8_t*)cuerpo.data(); p.n = cuerpo.size(); p.esperaMs = 8000; p.soloPuente = soloPuente;
+  Resp r = pedir(p);
+  Serial.printf("[bateria] mandé %d muestras: %d\n", n, r.status);
+  if (r.status != 200) return false;
+  xSemaphoreTake(mutex, portMAX_DELAY); rtcBat.enviadoHasta(hasta); xSemaphoreGive(mutex);
+  return true;
+}
+
 // ---------------- la luz y dormir ----------------
 static void prenderPantalla() {
   if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
@@ -1757,6 +1819,7 @@ static void dormir() {
   rtcPorCelu = conexion().camino == CAMINO_CELU;
   rtcPuente = (bc_puente_listo() || rtcPorCelu) ? INTENTOS_PUENTE : 0;
   if (huboUso) rtcDurmioS = 0;                       // «Durmió» cuenta desde la última vez que se usó
+  anotarBateria(0);                                  // lo que gastó despierto hasta acá
   rtcUltimaCharla = ultimaCharla;
   oficinaDormir();
   Serial.printf("[dormir] me duermo (%s)\n", rtcPorCelu ? "al despertar me fijo por el celu" : rtcPuente ? "al despertar, wifi y si no el celu" : "al despertar me fijo por wifi");
@@ -1836,6 +1899,7 @@ static DatosInicio inicioPorCelu() {
 /* Despertó solo (el reloj): se fija si hay avisos sin prender la pantalla, por wifi o por el celu (primero por donde anduvo lo
    último); si no hay (o está en No molestar), vuelve a dormir. */
 static void despertarCallado() {
+  anotarBateria(durmioEsta);                         // lo que gastó durmiendo
   if (faltaTemporizador() >= 0 && faltaTemporizador() <= 2) return;   // despertó para el temporizador: arranca con la pantalla prendida y suena
   placa_brillo(0); placa_pantalla_dormir(true);
   if (!configurado()) return;                        // sin vincular: arranca normal
@@ -1849,6 +1913,7 @@ static void despertarCallado() {
   Serial.printf("[dormir] me fijé %s: %d, %u avisos (%u ms)\n", d.status < 1 ? "y no llegué" : rtcPorCelu ? "por el celu" : "por wifi",
                 d.status, (unsigned)d.avisos.size(), (unsigned)(millis() - t0));
   if (d.status == 200 && d.ahora > 0) { struct timeval tv = {(time_t)d.ahora, 0}; settimeofday(&tv, nullptr); }
+  if (d.status == 200 && rtcBat.pendientes() >= MANDAR_BAT_DORMIDO) mandarBateria(rtcPorCelu);   // ya está conectado: de paso
   if (d.status != 200 || primera || d.avisos.empty() || noMolestar()) {
     if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar (o la primera vez) los avisos no suenan: quedan vistos (están en Hoy)
     Serial.flush(); dormirYa();
@@ -1912,12 +1977,12 @@ void setup() {
   const int desperto = placa_desperto_por();
   // cuánto durmió del todo (la hora sigue andando mientras duerme)
   if (desperto == PLACA_DESPERTO_ENCENDIDO) { rtcDurmioS = 0; rtcPuente = 0; rtcPorCelu = false; rtcNoMolestarHasta = 0; }
-  else if (rtcDormidoDesde > 1600000000 && time(nullptr) > rtcDormidoDesde) rtcDurmioS += (uint32_t)(time(nullptr) - rtcDormidoDesde);
+  else if (rtcDormidoDesde > 1600000000 && time(nullptr) > rtcDormidoDesde) { durmioEsta = (uint32_t)(time(nullptr) - rtcDormidoDesde); rtcDurmioS += durmioEsta; }
   rtcDormidoDesde = 0;
   durmioAntes = rtcDurmioS;
   oficinaIniciar();
   if (desperto == PLACA_DESPERTO_ENCENDIDO) rtcCaraDe[0] = 0;   // la memoria del sueño no vale después de apagarlo
-  if (desperto == PLACA_DESPERTO_TOQUE || desperto == PLACA_DESPERTO_BOTON) oficinaDespertar(rtcPorCelu);
+  if (desperto == PLACA_DESPERTO_TOQUE || desperto == PLACA_DESPERTO_BOTON) { oficinaDespertar(rtcPorCelu); anotarBateria(durmioEsta); }
   if (desperto == PLACA_DESPERTO_RELOJ) {
     despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
     if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
@@ -2441,6 +2506,10 @@ void loop() {
     int b = placa_bateria(); bool c = placa_cargando();
     if (b != bateria || c != cargando) { bateria = b; cargando = c; redibujar = true; }
   }
+
+  acumularBateria();
+  static uint32_t ultimaMuestra = millis();
+  if (ahora - ultimaMuestra > MUESTRA_BAT_MS) { ultimaMuestra = ahora; anotarBateria(0); }
 
   cuidarLuz();
   if (redibujar && luz != LUZ_APAGADA) { redibujar = false; dibujar(); }

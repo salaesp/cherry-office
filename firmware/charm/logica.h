@@ -721,6 +721,45 @@ inline std::string duracionTexto(uint32_t segundos) {
   return std::to_string(d) + (d == 1 ? " día" : " días") + (h % 24 ? " " + std::to_string(h % 24) + " h" : std::string());
 }
 
+/* ---------- el registro de batería ----------
+   Cada tanto (cada 5 minutos despierto, al dormirse y al despertar solo) anota el porcentaje y qué hizo desde la muestra anterior:
+   cuánto tuvo la pantalla prendida, cuánto escuchó o habló y cuánto durmió del todo. Va en la memoria que sobrevive al sueño (por
+   eso es una estructura sin constructores: RTC_DATA_ATTR no la vuelve a armar al despertar) y se manda a la oficina de a tandas
+   (POST /api/charm/bateria), que arma el gráfico y calcula cuánto dura guardado y usándolo. */
+enum { BAT_CARGANDO = 1, BAT_ENCHUFADO = 2, BAT_WIFI = 4, BAT_CELU = 8 };
+struct MuestraBat {
+  uint32_t t;                        // segundos desde 1970
+  uint8_t pct, marcas, brillo, _;    // marcas: BAT_*; brillo: el de Ajustes, en %
+  uint16_t prendidaS, hablandoS, dormidoS;   // desde la muestra anterior
+};
+static const uint32_t REGISTRO_MARCA = 0xBA7E0001;
+struct RegistroBat {
+  static const int N = 64;
+  uint32_t marca, total, enviado;    // total: cuántas se anotaron; enviado: hasta cuál llegó a la oficina
+  MuestraBat m[N];
+  bool valido() const { return marca == REGISTRO_MARCA && enviado <= total; }
+  void limpiar() { marca = REGISTRO_MARCA; total = enviado = 0; }
+  void anotar(const MuestraBat& x) { if (!valido()) limpiar(); m[total % N] = x; total++; }
+  /* Las que faltan mandar (las más viejas que no entran ya se perdieron). */
+  uint32_t desde() const { return std::max(enviado, total > (uint32_t)N ? total - N : 0u); }
+  int pendientes() const { return valido() ? (int)(total - desde()) : 0; }
+  /* Lo que se manda: {"charm":…, "version":…, "muestras":[[t,pct,marcas,brillo,prendida,hablando,dormido],…]}; `hasta` es lo
+     que hay que pasarle a enviadoHasta si la oficina lo recibió. */
+  std::string json(const std::string& charm, const std::string& version, uint32_t& hasta) const {
+    hasta = valido() ? total : 0;
+    std::string s = "{\"charm\":\"" + escaparJson(charm) + "\",\"version\":\"" + escaparJson(version) + "\",\"muestras\":[";
+    if (valido()) for (uint32_t k = desde(); k < total; k++) {
+      const MuestraBat& x = m[k % N];
+      char b[96];
+      snprintf(b, sizeof b, "%s[%lu,%u,%u,%u,%u,%u,%u]", k == desde() ? "" : ",", (unsigned long)x.t, x.pct, x.marcas, x.brillo,
+               x.prendidaS, x.hablandoS, x.dormidoS);
+      s += b;
+    }
+    return s + "]}";
+  }
+  void enviadoHasta(uint32_t h) { if (valido() && h <= total && h > enviado) enviado = h; }
+};
+
 /* Levantarlo prende la pantalla; un golpe suelto (apoyarlo, un sacudón en la mochila) no. Se le pasa cada lectura del acelerómetro
    (si se movió más de ~0,3 g desde la anterior) y dice que sí cuando hubo dos movimientos separados, entre 250 ms y 1,2 s uno del
    otro: el arranque y la frenada de levantarlo. Las dos lecturas pegadas de un golpe solo cuentan como uno. */
