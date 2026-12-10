@@ -21,6 +21,7 @@
 import { createCipheriv, createECDH, createHash, createHmac, createPrivateKey, randomBytes, sign, type ECDH, type KeyObject } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { EntregaClase } from './entregas.js'
 import { ErrorAPI } from './errores.js'
 import type { Obj } from './json.js'
 import { atrapar, no404, no405, type APIHandler, type Query, type SubRouter } from './router.js'
@@ -182,7 +183,9 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const id = String(a.id ?? ''), tipo = String(a.tipo ?? ''), ag = String(a.agente ?? ''), texto = String(a.texto ?? '').slice(0, 300)
     const quien = ag ? nombre(ag) : 'Un agente'
     let m: Omit<Mensaje, 'tag'> | undefined
-    if (tipo === 'respuesta') m = { titulo: `${quien} te respondió`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}` }
+    // «te respondió» trae lo que entregó esa charla (esas entregas no suenan aparte): se contesta o se marca leída desde el aviso
+    if (tipo === 'respuesta') m = { titulo: `${quien} te respondió`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}${a.ref ? '/' + encodeURIComponent(String(a.ref)) : ''}`,
+      ...(ag && a.ref ? { botones: [{ id: 'leida', titulo: 'Marcar como leída' }, { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] } : {}) }
     else if (tipo === 'error') m = { titulo: `${quien} no pudo responder`, texto, url: `${base}/equipo/${encodeURIComponent(ag)}` }
     else if (tipo === 'tarea') m = { titulo: `${quien} terminó una tarea`, texto, url: `${base}/trabajo/tareas` }
     else if (tipo === 'reunion') m = { titulo: 'Una reunión te espera', texto, url: `${base}/reuniones/${encodeURIComponent(String(a.ref ?? ''))}` }
@@ -231,8 +234,10 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   const esperan = (Number(act.teEsperan) || 0) - preguntas.length - cubiertas
   if (esperan > 0) out.set(`esperan:${esperan}`, { titulo: 'Te esperan en la Bandeja', texto: esperan === 1 ? 'Una pregunta o propuesta para contestar.' : `${esperan} preguntas o propuestas para contestar.`, url: `${base}/bandeja/hoy`, tag: 'esperan', canal: 'necesitan', cuenta: esperan })
   // entregas de a una: el principio, «Marcar como visto» y «Contestar» escribiendo (en su charla, como en la app); con
-  // archivos o si es un paso de flujo, «Pedir cambios» (una versión nueva)
-  const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar')
+  // archivos o si es un paso de flujo, «Pedir cambios» (una versión nueva). Como en la Bandeja (EntregaClase): lo de una
+  // charla no suena aparte (lo trae «te respondió»), y lo que es para leer va al canal sin sonido y no se cuenta
+  const clase = (e: Obj) => EntregaClase.de(String(e.origen ?? ''), String(e.titulo ?? ''))
+  const lista = (ex.entregas ?? []).filter((e) => e.estado === 'sin_revisar' && clase(e) !== 'charla')
   const sec = ex.secretaria
   // una corrida que dejó una propuesta suele cerrar con un informe que la repite («dejé la propuesta #24…»): suena la propuesta, que es la que se contesta
   const sidsConPropuesta = new Set(lista.filter((e) => e.origen === 'propuesta' && e.sid).map((e) => String(e.sid)))
@@ -255,11 +260,12 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
       ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
-      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`, canal: 'entregas', ...(canalPropio ? { canalPropio } : {}),
+      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`, canal: clase(e) === 'piden' ? 'entregas' : 'avance', ...(canalPropio ? { canalPropio } : {}),
       ...(ag ? { agente: agente(ag) } : {}), botones })
   }
-  const entregas = (Number(act.entregasSinRevisar) || 0) - lista.length
-  if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega para revisar' : `${entregas} entregas para revisar`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas', canal: 'entregas', cuenta: entregas })
+  // las que no vinieron de a una y esperan tu decisión (las para leer no suman, como el número de la Bandeja)
+  const entregas = (Number(act.entregasPiden) || 0) - lista.filter((e) => clase(e) === 'piden').length
+  if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega te espera' : `${entregas} entregas te esperan`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas', canal: 'entregas', cuenta: entregas })
   return out
 }
 
@@ -549,7 +555,7 @@ export class AvisosPush {
   async accion(b: Obj): Promise<Obj> {
     const aviso = typeof b.aviso === 'string' ? b.aviso : '', accion = typeof b.accion === 'string' ? b.accion : ''
     const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 4000) : ''
-    const m = /^(permiso|entrega|pregunta|nourgente)-(.+)$/.exec(aviso)
+    const m = /^(permiso|entrega|pregunta|nourgente|aviso)-(.+)$/.exec(aviso)
     if (!m || !accion) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
     const [, tipo, id] = m as unknown as [string, string, string]
     const r = this.op.router()
@@ -596,6 +602,16 @@ export class AvisosPush {
         if (!texto) throw new ErrorAPI(400, 'Escribí qué cambiarías.')
         await pedir(`/api/entregas/${id}/cambios`, { texto })
       } else throw new ErrorAPI(400, 'Esa acción no existe.')
+    } else if (tipo === 'aviso') {
+      // «te respondió»: contestar le escribe en esa charla; las dos cosas la dejan leída (y con ella lo que entregó)
+      if (accion !== 'leida' && accion !== 'contestar') throw new ErrorAPI(400, 'Esa acción no existe.')
+      if (accion === 'contestar') {
+        if (!texto) throw new ErrorAPI(400, 'Escribí tu respuesta.')
+        const a = (((await leer('/api/actividad')).avisos ?? []) as Obj[]).find((x) => String(x.id) === id && x.tipo === 'respuesta')
+        if (!a) throw new ErrorAPI(409, 'No encontré la charla para contestarle.')
+        escribirEnCharla(a.agente, a.ref, texto)
+      }
+      await pedir('/api/avisos/visto', { id })
     } else if (tipo === 'nourgente') {
       if (!/^\d+$/.test(id) || !['chat', 'tema', 'texto'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
       if (accion === 'texto' && !texto) throw new ErrorAPI(400, 'Escribí qué no era urgente.')

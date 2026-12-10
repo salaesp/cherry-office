@@ -62,7 +62,7 @@ describe('push', () => {
       avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'marce', texto: 'Listo' }, { id: 'espera:3', tipo: 'espera', agente: 'nico', texto: 'x' },
         { id: 'flujo:7', tipo: 'flujo', agente: '', texto: 'Alta de cliente' }],
       permisos: [{ id: 'p9', agente: 'nico', herramienta: 'Bash', detalle: 'curl x' }],
-      teEsperan: 2, entregasSinRevisar: 0,
+      teEsperan: 2, entregasSinRevisar: 0, entregasPiden: 0,
     }, nombre)
     const t = [...m.values()].map((x) => x.titulo)
     expect(t).toEqual(['Marce te respondió', 'Te toca en un flujo', 'Nicolás necesita tu permiso', 'Te esperan en la Bandeja'])
@@ -164,7 +164,7 @@ describe('push', () => {
   })
   test('avisos armados: preguntas y entregas de a una, con sus botones; lo que queda, contado', () => {
     const nombre = (id: string) => ({ pato: 'Patricia', sofi: 'Sofía' } as Record<string, string>)[id] ?? id
-    const m = queAvisar({ avisos: [], permisos: [], teEsperan: 2, entregasSinRevisar: 3 }, nombre, {
+    const m = queAvisar({ avisos: [], permisos: [], teEsperan: 2, entregasSinRevisar: 3, entregasPiden: 2 }, nombre, {
       color: (id) => id === 'pato' ? '#8a5fbf' : undefined,
       preguntas: [{ id: 42, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '¿Qué tono uso?', opciones: [{ texto: 'Formal' }, { texto: 'Cercano' }, { texto: 'Divertido' }] },
         { id: 43, tipo: 'delegacion', estado: 'propuesta', agente: 'pato' }],
@@ -175,9 +175,11 @@ describe('push', () => {
     expect(m.get('esperan:1')!.titulo).toBe('Te esperan en la Bandeja') // la delegación propuesta
     expect(m.get('entrega:17')).toMatchObject({ titulo: 'Sofía dejó «Informe de gastos»', texto: 'Subieron un 12 %', tag: 'entrega-17' })
     expect(m.get('entrega:17')!.botones).toEqual([{ id: 'visto', titulo: 'Marcar como visto' }, { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }])
-    expect(m.get('entregas:2')!.titulo).toBe('2 entregas para revisar')
+    // el informe es para leer: va al canal sin sonido y no suma a la cuenta, que son las dos que piden algo
+    expect(m.get('entrega:17')!.canal).toBe('avance')
+    expect(m.get('entregas:2')!.titulo).toBe('2 entregas te esperan')
     // con su charla y sin archivos: «Contestar» escribiendo (le llega en esa charla); con archivos o en un flujo, «Pedir cambios»
-    const c = queAvisar({ entregasSinRevisar: 3, teEsperan: 1 }, nombre, {
+    const c = queAvisar({ entregasSinRevisar: 3, entregasPiden: 3, teEsperan: 1 }, nombre, {
       preguntas: [{ id: 50, tipo: 'pregunta', estado: 'abierta', agente: 'pato', session: 's9', texto: '¿Cuántas horas manejaste?' }],
       entregas: [{ id: 20, estado: 'sin_revisar', agente: 'sofi', sid: 's1', titulo: 'Recordatorio' },
         { id: 21, estado: 'sin_revisar', agente: 'sofi', sid: 's2', titulo: 'Informe', archivos: ['informe.md'] },
@@ -187,23 +189,33 @@ describe('push', () => {
     expect(c.get('entrega:22')!.botones![1]!.id).toBe('cambios')
     expect(c.get('pregunta:50')!.botones).toEqual([{ id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }])
     // el informe de una corrida que dejó una propuesta no suena aparte: suena la propuesta
-    const dup = queAvisar({ entregasSinRevisar: 2 }, nombre, { entregas: [
+    const dup = queAvisar({ entregasSinRevisar: 2, entregasPiden: 1 }, nombre, { entregas: [
       { id: 1, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's1', titulo: 'Anotar compra', resumen: 'dejé la propuesta #24' },
       { id: 2, estado: 'sin_revisar', agente: 'sofi', origen: 'propuesta', sid: 's1', titulo: 'Propuesta: Cargar', resumen: 'Cargar' }] })
     expect([...dup.keys()]).toEqual(['entrega:2'])
     // sin propuesta en la misma sesión, el informe sigue sonando
-    expect(queAvisar({ entregasSinRevisar: 1 }, nombre, { entregas: [{ id: 3, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's9', titulo: 'X', resumen: 'y' }] }).has('entrega:3')).toBe(true)
+    expect(queAvisar({ entregasSinRevisar: 1, entregasPiden: 1 }, nombre, { entregas: [{ id: 3, estado: 'sin_revisar', agente: 'sofi', origen: 'tarea', sid: 's9', titulo: 'X', resumen: 'y' }] }).has('entrega:3')).toBe(true)
     // con más de tres opciones, las primeras dos
     const otra =queAvisar({ teEsperan: 1 }, nombre, { preguntas: [{ id: 1, tipo: 'pregunta', estado: 'abierta', agente: 'pato', texto: '?', opciones: [{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }] }] })
     expect(otra.get('pregunta:1')!.botones!.map((b) => b.titulo)).toEqual(['a', 'b'])
     expect(otra.has('esperan:0')).toBe(false)
   })
 
+  test('como la Bandeja: lo que entregó una charla no suena aparte, lo trae «te respondió» (que se contesta o se marca leída)', () => {
+    const m = queAvisar({ avisos: [{ id: '12', tipo: 'respuesta', agente: 'marce', texto: 'Listo, dejé el archivo', ref: 's1' }], entregasSinRevisar: 2, entregasPiden: 1 }, (id) => id, {
+      entregas: [{ id: 5, estado: 'sin_revisar', agente: 'marce', origen: 'chat', sid: 's1', titulo: 'armame el resumen', archivos: ['a.md'] },
+        { id: 6, estado: 'sin_revisar', agente: 'lu', origen: 'encargo', titulo: 'Presupuesto' }] })
+    expect([...m.keys()]).toEqual(['aviso:12:Listo, dejé el archivo', 'entrega:6'])
+    expect(m.get('aviso:12:Listo, dejé el archivo')).toMatchObject({ tag: 'aviso-12', url: '/?movil=1#/equipo/marce/s1',
+      botones: [{ id: 'leida', titulo: 'Marcar como leída' }, { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }] })
+    expect(m.get('entrega:6')!.canal).toBe('entregas')
+  })
+
   test('cada aviso va en su canal (los de Android): te necesitan, entregas, respuestas, avance', () => {
     const m = queAvisar({
       avisos: [{ id: 'a1', tipo: 'respuesta', agente: 'marce', texto: 'Listo' }, { id: 'a2', tipo: 'tarea', agente: 'marce', texto: 'Hecho' },
         { id: 'propuestas', tipo: 'propuestas', agente: '', texto: 'Hay 3 propuestas de la biblioteca para revisar' }],
-      permisos: [{ id: 'p9', agente: 'nico', herramienta: 'Bash' }], teEsperan: 1, entregasSinRevisar: 2,
+      permisos: [{ id: 'p9', agente: 'nico', herramienta: 'Bash' }], teEsperan: 1, entregasSinRevisar: 2, entregasPiden: 2,
     }, (id) => id)
     expect(Object.fromEntries([...m].map(([k, x]) => [k, x.canal]))).toEqual({
       'aviso:a1:Listo': 'respuestas', 'aviso:a2:Hecho': 'avance', 'aviso:propuestas:Hay 3 propuestas de la biblioteca para revisar': 'avance',
@@ -236,9 +248,9 @@ describe('push', () => {
     push.parar()
     await push.mirar()
     await push.mirar()
-    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 2 }
+    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 2, entregasPiden: 2 }
     expect(await push.mirar()).toBe(1)
-    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 1 }
+    act = { avisos: [], permisos: [], teEsperan: 0, entregasSinRevisar: 1, entregasPiden: 1 }
     expect(await push.mirar()).toBe(0)
     const r = await push.esperar('abcd1234-ef', '0', push.epoca, 0) as { mensajes: Mensaje[] }
     expect(r.mensajes).toHaveLength(1)
@@ -267,7 +279,8 @@ describe('push', () => {
     const fin = () => { push.desuscribir('nativo:abcd1234-ef'); fs.rmSync(dir, { recursive: true, force: true }) }
     return { o, push, recibidos, fin, listo }
   }
-  const entrega = (id: number, agente: string, titulo: string, ref = '') => ({ id, estado: 'sin_revisar', agente, titulo, resumen: 'r', ref })
+  // las de un paso de flujo traen origen flujo (piden tu decisión); las demás, de una tarea (para leer)
+  const entrega = (id: number, agente: string, titulo: string, ref = '') => ({ id, estado: 'sin_revisar', agente, titulo, resumen: 'r', ref, origen: ref.startsWith('flujo:') ? 'flujo' : 'tarea' })
 
   test('lo que no es urgente espera a que se calme y sale junto; lo urgente sale ya y se lo lleva', async () => {
     const { o, push, recibidos, fin, listo } = armar()
@@ -323,11 +336,11 @@ describe('push', () => {
     o.act = { avisos: [], permisos: [], corridas: [{ id: 7, nombre: 'WhatsApp' }] }
     await push.mirar()
     o.entregas = [entrega(30, 'marcos', 'Investigación', 'flujo:7:0:1')]
-    o.act = { ...o.act, entregasSinRevisar: 1 }
+    o.act = { ...o.act, entregasSinRevisar: 1, entregasPiden: 1 }
     await push.mirar()
     expect(await recibidos()).toEqual([])
     o.entregas = [...o.entregas, entrega(31, 'sofi', 'Boceto', 'flujo:7:1:1')]
-    o.act = { ...o.act, entregasSinRevisar: 2, teEsperan: 0,
+    o.act = { ...o.act, entregasSinRevisar: 2, entregasPiden: 2, teEsperan: 0,
       avisos: [{ id: 'a9', tipo: 'flujo', agente: '', texto: '«WhatsApp» espera tu aprobación: Hacer el boceto', ref: '7' },
         { id: 'flujo:7', tipo: 'flujo', agente: '', texto: '«WhatsApp» te necesita: Hacer el boceto', ref: '7' }] }
     await push.mirar()
@@ -345,10 +358,10 @@ describe('push', () => {
     o.act = { avisos: [], permisos: [], corridas: [{ id: 8, nombre: 'Skills' }] }
     await push.mirar()
     o.entregas = [entrega(40, 'marcos', 'Bajada', 'flujo:8:0:1'), entrega(41, 'sofi', 'Boceto', 'flujo:8:1:1')]
-    o.act = { ...o.act, entregasSinRevisar: 2 }
+    o.act = { ...o.act, entregasSinRevisar: 2, entregasPiden: 2 }
     await push.mirar()
     expect(await recibidos()).toEqual([])
-    o.act = { avisos: [{ id: 'a5', tipo: 'flujo', agente: '', texto: '«Skills» terminó', ref: '8' }], permisos: [], corridas: [], entregasSinRevisar: 2 }
+    o.act = { avisos: [{ id: 'a5', tipo: 'flujo', agente: '', texto: '«Skills» terminó', ref: '8' }], permisos: [], corridas: [], entregasSinRevisar: 2, entregasPiden: 2 }
     await push.mirar()
     const r = await recibidos()
     expect(r).toHaveLength(1)
@@ -363,10 +376,10 @@ describe('push', () => {
     o.act = { avisos: [], permisos: [], corridas: [{ id: 9, nombre: 'X' }] }
     await push.mirar()
     o.entregas = [entrega(50, 'lu', 'Uno', 'flujo:9:0:1'), entrega(51, 'lu', 'Dos', 'flujo:9:1:1')]
-    o.act = { ...o.act, entregasSinRevisar: 2 }
+    o.act = { ...o.act, entregasSinRevisar: 2, entregasPiden: 2 }
     await push.mirar()
     o.entregas = [o.entregas[1]!]
-    o.act = { avisos: [], permisos: [], corridas: [], entregasSinRevisar: 1 }
+    o.act = { avisos: [], permisos: [], corridas: [], entregasSinRevisar: 1, entregasPiden: 1 }
     await push.mirar()
     expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-51'])
     fin()
