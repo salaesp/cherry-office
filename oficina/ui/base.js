@@ -896,6 +896,21 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     var hs = min / 60;
     return hs === 24 ? 'una vez por día' : 'cada ' + hs + (hs === 1 ? ' hora' : ' horas');
   };
+  /* tareas que corren por horas: «cada 2 horas, de 08:00 a 22:00», «cada 1 hora, todo el día» (sin los días) */
+  App.textoPorHoras = function (t) {
+    var n = Number(t.cadaHoras) || 1;
+    var cada = 'cada ' + n + (n === 1 ? ' hora' : ' horas');
+    if (t.horaFin) return cada + ', de ' + App.hora(t.hora) + ' a ' + App.hora(t.horaFin);
+    return t.hora && t.hora !== '00:00' ? cada + ', desde las ' + App.hora(t.hora) : cada + ', todo el día';
+  };
+  /* las horas del día en que corre una tarea por horas (como el backend: desde `hora`, cada tantas, hasta `horaFin` incluida) */
+  App.horasPorHoras = function (hora, cadaHoras, horaFin) {
+    var m = /^(\d\d):(\d\d)$/.exec(hora || ''), f = /^(\d\d):(\d\d)$/.exec(horaFin || '');
+    if (!m || !cadaHoras) return [];
+    var tope = f ? +f[1] * 60 + +f[2] : 24 * 60 - 1, out = [];
+    for (var x = +m[1] * 60 + +m[2]; x <= tope; x += cadaHoras * 60) out.push(('0' + Math.floor(x / 60)).slice(-2) + ':' + ('0' + (x % 60)).slice(-2));
+    return out;
+  };
   App.textoDiaCorto = function (aaaammdd) {
     var p = String(aaaammdd || '').split('-');
     return p.length === 3 ? p[2] + '/' + p[1] : String(aaaammdd || '');

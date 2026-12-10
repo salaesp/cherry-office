@@ -109,6 +109,33 @@ describe('Tareas programadas (API y programador)', () => {
     expect((await f.patch(`/api/tareas/${id}`, { fecha: '2099-01-01' })).status).toBe(400)
   })
 
+  test('por horas: crear, ver, cambiar y volver a una vez por día', async () => {
+    const f = await fix()
+    const r = await nueva(f, { cadaHoras: 3, hora: '09:00', horaFin: '21:00' })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const t = dict(r.obj.tarea)
+    expect(t.cadaHoras).toBe(3)
+    expect(t.horaFin).toBe('21:00')
+    expect(lista(f.oficinaJSON().tareas)[0]!.cadaHoras).toBe(3)
+    for (const malo of [{ cadaHoras: 5 }, { cadaHoras: 2, diasMes: [1], dias: undefined }, { horaFin: '20:00' }, { cadaHoras: 2, horaFin: '25:00' }, { cadaHoras: 2, hora: '10:00', horaFin: '09:00' }]) {
+      expect((await nueva(f, { nombre: 'Mal', ...malo })).status, JSON.stringify(malo)).toBe(400)
+    }
+    const id = str(t.id)
+    const todo = await f.patch(`/api/tareas/${id}`, { cadaHoras: 1, horaFin: null })
+    expect(todo.status, JSON.stringify(todo.obj)).toBe(200)
+    expect(dict(todo.obj.tarea).cadaHoras).toBe(1)
+    expect(dict(todo.obj.tarea).horaFin).toBeNull()
+    const diaria = await f.patch(`/api/tareas/${id}`, { cadaHoras: null })
+    expect(diaria.status).toBe(200)
+    expect(dict(diaria.obj.tarea).cadaHoras).toBeUndefined()
+    expect(lista(f.oficinaJSON().tareas)[0]!.cadaHoras).toBeUndefined()
+    // pasar a días del mes la saca de «por horas»
+    await f.patch(`/api/tareas/${id}`, { cadaHoras: 2 })
+    const mes = await f.patch(`/api/tareas/${id}`, { diasMes: [1] })
+    expect(mes.status).toBe(200)
+    expect(dict(mes.obj.tarea).cadaHoras).toBeUndefined()
+  })
+
   test('días del mes: crear, ver, pasar a días de la semana y validar', async () => {
     const f = await fix()
     const r = await nueva(f, { dias: undefined, diasMes: [15, 1] })

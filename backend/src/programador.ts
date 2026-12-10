@@ -26,7 +26,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, esperaRepetida, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, esperaRepetida, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, esPorHoras, reglaPorHoras, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -810,7 +810,7 @@ export class Programador implements ProgramadorEntregas {
     // Va como mensaje de sistema (con la tarea, así lo retoma igual si se frena por permisos): en la charla queda solo la consigna.
     const previa = esDeUnaVez(t) || t.id.startsWith(Programador.prefijoVigia) ? undefined : this.ejecuciones.lista(act.carpeta, t.id, 30)
       .find((x) => x.id !== ej.id && x.estado === 'ok' && x.resultado.trim() !== '' && x.avisar !== false)
-    const sistema = [t.sistema, sistemaLlegada(t), this.conAviso(t.id) && reglaSinNovedades, previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
+    const sistema = [t.sistema, sistemaLlegada(t), this.conAviso(t.id) && reglaSinNovedades, this.conAviso(t.id) && esPorHoras(t) && reglaPorHoras(t), previa && vezAnterior(previa)].filter(Boolean).join('\n\n')
     const tc: TareaProgramada = sistema ? { ...t, sistema } : t
     await this.vuelta(ej, act, tc, def, actuar, { mensaje: mensajeTarea(t), activa: false, reglasExtra: [] })
   }
@@ -1205,6 +1205,21 @@ export class TareasRouter implements SubRouter {
     return h
   }
 
+  /** Cada cuántas horas («por horas»); null = una vez por día (lo quita). */
+  private static cadaHoras(v: unknown): number | null {
+    if (v === null) return null
+    if (typeof v !== 'number' || !ValidarTareas.cadasHoras.includes(v)) throw new ErrorAPI(400, ValidarTareas.mensajeCadaHoras)
+    return v
+  }
+
+  /** Hasta qué hora corre una tarea por horas; null = hasta el final del día. */
+  private static horaFin(v: unknown): string | null {
+    if (v === null) return null
+    const h = Validar.texto(v, 'horaFin', 5)!
+    if (ValidarTareas.hora(h) === undefined) throw new ErrorAPI(400, 'La hora de fin tiene que ser HH:MM (por ejemplo 22:00).')
+    return h
+  }
+
   private static zona(v: unknown): string | undefined {
     const z = Validar.texto(v, 'zona', 64, false)
     if (z === undefined) return undefined
@@ -1339,6 +1354,13 @@ export class TareasRouter implements SubRouter {
     if (d.dias !== undefined && d.diasMes !== undefined) throw new ErrorAPI(400, 'Elegí días de la semana o días del mes, no las dos cosas.')
     if (d.meses !== undefined && d.meses !== null && d.diasMes === undefined) throw new ErrorAPI(400, 'Los meses van con días del mes (diasMes): por ejemplo el 1 de enero, abril, julio y octubre.')
     const meses = d.meses === undefined ? null : TareasRouter.meses(d.meses)
+    // por horas: {dias, hora (la primera), cadaHoras, horaFin?}
+    const cadaHoras = d.cadaHoras === undefined ? null : TareasRouter.cadaHoras(d.cadaHoras)
+    const horaFin = d.horaFin === undefined ? null : TareasRouter.horaFin(d.horaFin)
+    if (horaFin !== null && cadaHoras === null) throw new ErrorAPI(400, 'La hora de fin (horaFin) va con cada cuántas horas (cadaHoras).')
+    if (cadaHoras !== null && (d.diasMes !== undefined || d.fecha !== undefined || d.tipo === 'unica' || d.tipo === 'espera' || (d.espera !== undefined && d.espera !== null))) {
+      throw new ErrorAPI(400, 'Cada tantas horas va solo en una tarea que se repite por días de la semana.')
+    }
     const ahoraPedido = TareasRouter.booleano(d.ahora, 'ahora') ?? false
     // que espera: {tipo: "espera", espera: {que, vigila?, cada?, hasta?}}, sin días, fecha ni hora
     const conEspera = d.tipo === 'espera' || (d.tipo === undefined && d.espera !== undefined && d.espera !== null)
@@ -1393,6 +1415,8 @@ export class TareasRouter implements SubRouter {
       if (fecha !== undefined) t.fecha = fecha
       if (diasMes !== undefined) t.diasMes = diasMes
       if (diasMes !== undefined && meses !== null) t.meses = meses
+      if (cadaHoras !== null) t.cadaHoras = cadaHoras
+      if (horaFin !== null) t.horaFin = horaFin
       if (adjuntos.length > 0) t.archivos = adjuntos
       if (ia) t.ia = ia
       if (espera) t.espera = espera
@@ -1423,6 +1447,9 @@ export class TareasRouter implements SubRouter {
     const meses = d.meses === undefined ? undefined : TareasRouter.meses(d.meses)
     if (meses && dias !== undefined) throw new ErrorAPI(400, 'Los meses van con días del mes, no con días de la semana.')
     const hora = d.hora === undefined ? undefined : TareasRouter.hora(d.hora)
+    const cadaHoras = d.cadaHoras === undefined ? undefined : TareasRouter.cadaHoras(d.cadaHoras)
+    const horaFin = d.horaFin === undefined ? undefined : TareasRouter.horaFin(d.horaFin)
+    if (cadaHoras && (diasMes !== undefined || d.fecha !== undefined)) throw new ErrorAPI(400, 'Cada tantas horas va solo en una tarea que se repite por días de la semana.')
     const zona = TareasRouter.zona(d.zona)
     const activa = TareasRouter.booleano(d.activa, 'activa')
     const tipoPedido = d.tipo === 'espera' ? undefined : TareasRouter.tipo(d.tipo)
@@ -1448,7 +1475,7 @@ export class TareasRouter implements SubRouter {
       let cambioHorario = false
       // de un tipo al otro solo entre repetida y única: la que espera nace así (y se queda así)
       if (pideEspera !== esEspera(t) && (pideEspera || tipoPedido !== undefined)) throw new ErrorAPI(400, 'Una tarea que espera algo no se puede pasar a otro tipo (ni al revés): creá otra.')
-      if (esEspera(t) && (dias !== undefined || diasMes !== undefined || meses !== undefined || fecha !== undefined || hora !== undefined)) {
+      if (esEspera(t) && (dias !== undefined || diasMes !== undefined || meses !== undefined || fecha !== undefined || hora !== undefined || cadaHoras || horaFin)) {
         throw new ErrorAPI(400, 'Una tarea que espera algo no lleva días, fecha ni hora: cambiale lo que espera o hasta cuándo.')
       }
       if (!esEspera(t) && d.espera !== undefined) throw new ErrorAPI(400, '«espera» va solo en una tarea que espera algo.')
@@ -1491,6 +1518,8 @@ export class TareasRouter implements SubRouter {
         t.dias = []
         delete t.diasMes
         delete t.meses
+        delete t.cadaHoras
+        delete t.horaFin
         cambioHorario = true
       } else if (!unica && esUnica(t)) {
         if (dias === undefined && diasMes === undefined) throw new ErrorAPI(400, 'Para que se repita, elegí los días.')
@@ -1500,6 +1529,7 @@ export class TareasRouter implements SubRouter {
         cambioHorario = true
       } else if (unica) {
         if (dias !== undefined || diasMes !== undefined || meses) throw new ErrorAPI(400, 'Una tarea de una sola vez no lleva días: cambiale la fecha.')
+        if (cadaHoras || horaFin) throw new ErrorAPI(400, 'Una tarea de una sola vez no corre cada tantas horas.')
         if (fecha !== undefined && fecha !== t.fecha) {
           t.fecha = fecha
           cambioHorario = true
@@ -1517,6 +1547,12 @@ export class TareasRouter implements SubRouter {
           t.diasMes = diasMes
           cambioHorario = true
         }
+        // por días del mes no corre por horas: pasar a mensual lo quita
+        if (diasMes !== undefined && t.cadaHoras !== undefined) {
+          delete t.cadaHoras
+          delete t.horaFin
+          cambioHorario = true
+        }
         if (meses !== undefined && JSON.stringify(meses ?? undefined) !== JSON.stringify(t.meses)) {
           if (meses && t.diasMes === undefined) throw new ErrorAPI(400, 'Los meses van con días del mes: elegí también los días (diasMes).')
           if (meses) t.meses = meses
@@ -1527,6 +1563,19 @@ export class TareasRouter implements SubRouter {
       if (hora !== undefined && hora !== t.hora) {
         t.hora = hora
         cambioHorario = true
+      }
+      if (!unica && diasMes === undefined) {
+        if (cadaHoras !== undefined && (cadaHoras ?? undefined) !== t.cadaHoras) {
+          if (cadaHoras !== null && t.diasMes !== undefined) throw new ErrorAPI(400, 'Cada tantas horas va solo en una tarea que se repite por días de la semana.')
+          if (cadaHoras === null) { delete t.cadaHoras; delete t.horaFin } else t.cadaHoras = cadaHoras
+          cambioHorario = true
+        }
+        if (horaFin !== undefined && (horaFin ?? undefined) !== t.horaFin) {
+          if (horaFin !== null && t.cadaHoras === undefined) throw new ErrorAPI(400, 'La hora de fin (horaFin) va con cada cuántas horas (cadaHoras).')
+          if (horaFin === null) delete t.horaFin
+          else t.horaFin = horaFin
+          cambioHorario = true
+        }
       }
       if (zona !== undefined && zona !== t.zona) {
         t.zona = zona
