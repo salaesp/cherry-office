@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.9"
+#define VERSION_CHARM "3.0.10"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -951,13 +951,14 @@ static void escucharEnLlamada() {
   redibujar = true;
 }
 
-static void empezarLlamada() {
-  llamada = Llamada(); llamada.nombre = nombre(); llamada.cara = cara; hechosLlamada.clear();
-  llamadaDesde = millis(); silencios = 0;
-  vista = VI_LLAMADA;
-  placa_pitido(1100, 60); delay(70); placa_pitido(1500, 60);
-  // en vivo si la oficina la tiene y hay wifi (por el celu no entra); si no, por turnos
-  llamadaVivo = hayDatos && datos.vivo && !porPuente() && hayWifi();
+static uint32_t esperaConexionHasta = 0;             // llamando apenas despierto: hasta cuándo esperar al wifi
+static bool cortarLlamadaLuego = false;               // no hay cómo: se muestra el porqué un momento y se corta
+
+/* En vivo o por turnos. En vivo si hay wifi (por el celu no entra) y la oficina la tiene, o si todavía no se sabe (lo primero de la
+   oficina no llegó: la «C» en vez de la cara). Si la oficina no la tiene, rechaza la conexión y sigue por turnos con el porqué. */
+static void decidirLlamada() {
+  const bool sabe = hayDatos && datos.status == 200;
+  llamadaVivo = (!sabe || datos.vivo) && !porPuente() && hayWifi();
   if (llamadaVivo) {
     if (charlaVencida()) { nuevaSesion(); olvidarCharla(); }
     vivoAtendio = false; vivoVisto = -1;
@@ -965,7 +966,23 @@ static void empezarLlamada() {
     if (vivoEmpezar(cfg.sesion)) { redibujar = true; return; }
     llamadaVivo = false;
   }
+  if (!hayCamino()) { llamada.estado = L_PIENSA; llamada.subtitulo = "Sin conexión con la oficina."; cortarLlamadaLuego = true; redibujar = true; return; }
+  if (porPuente()) llamada.subtitulo = "Por turnos: vas por el celu, y en vivo hace falta el wifi.";
   escucharEnLlamada();
+}
+
+static void empezarLlamada() {
+  llamada = Llamada(); llamada.nombre = nombre(); llamada.cara = cara; hechosLlamada.clear();
+  llamadaDesde = millis(); silencios = 0; cortarLlamadaLuego = false; llamadaVivo = false;
+  vista = VI_LLAMADA;
+  placa_pitido(1100, 60); delay(70); placa_pitido(1500, 60);
+  sondearYa();                                        // de paso, que traiga lo de la oficina (la cara, si está la llamada en vivo)
+  if (!hayWifi() && !cfg.ssid.empty() && !porPuente()) {   // el wifi todavía se está conectando: se lo espera un poco
+    llamada.estado = L_PIENSA; llamada.subtitulo = "Conectando…";
+    esperaConexionHasta = millis() + 10000; redibujar = true;
+    return;
+  }
+  decidirLlamada();
 }
 
 /* La llamada en vivo: lo que dice la tarea de vivo.cpp, en la pantalla. */
@@ -996,6 +1013,7 @@ static void pasoLlamadaVivo() {
 }
 
 static void cortarLlamada() {
+  esperaConexionHasta = 0; cortarLlamadaLuego = false;
   if (llamadaVivo) { vivoColgar(); llamadaVivo = false; placa_pitido(900, 80); irACharla(); return; }
   if (grabActiva) pararGrabacion();
   if (llamada.estado == L_ESCUCHA) soltarBuffer(grabBuffer);
@@ -1007,6 +1025,14 @@ static void cortarLlamada() {
 
 static void pasoLlamada() {
   llamada.ms = millis() - llamadaDesde;
+  if (esperaConexionHasta) {                          // esperando al wifi
+    if (hayWifi() || porPuente() || (int32_t)(millis() - esperaConexionHasta) >= 0) { esperaConexionHasta = 0; decidirLlamada(); }
+    else { static uint32_t segC = 0; if (millis() / 1000 != segC) { segC = millis() / 1000; redibujar = true; } return; }
+  }
+  if (cortarLlamadaLuego) {
+    if (millis() - llamadaDesde > 3000) { cortarLlamadaLuego = false; placa_pitido(900, 80); irACharla(); }
+    return;
+  }
   if (llamadaVivo) {
     pasoLlamadaVivo();
     static uint32_t segV = 0;
