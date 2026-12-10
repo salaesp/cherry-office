@@ -149,6 +149,13 @@ int main(int argc, char** argv) {
   cartel(l, "✓ Permitir", "Deshacer"); guardar("Cartel");
 
   // vincular y el recorrido
+  {  // el arranque: prendiendo, buscando el wifi, llegando a la oficina y listo
+    PantallaArranque a; a.version = "3.0.9";
+    a.luces = 2; pantallaArranque(l, a); guardar("ArranquePrendiendo");
+    a.paso = PA_CAMINO; a.luces = 5; pantallaArranque(l, a); guardar("ArranqueWifi");
+    a.paso = PA_OFICINA; a.luces = 9; pantallaArranque(l, a); guardar("ArranqueOficina");
+    a.paso = PA_LISTO; a.luces = 12; pantallaArranque(l, a); guardar("ArranqueListo");
+  }
   Vincular v; v.nombre = "Ana"; v.cara = cara; v.nombreBle = "Charm-3F2A";
   pantallaVincular(l, v); guardar("VincularHola");
   v.paso = V_NUMERO; v.numero = seisCifras(482193); pantallaVincular(l, v); guardar("VincularNumero");

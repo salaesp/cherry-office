@@ -5,6 +5,12 @@ bocetos del lienzo «Charm: pantallas elegidas» y todavía **no se probó en la
 programa completo compila con el paquete de placas real (esp32 3.3.0). Protocolo, vínculo y Bluetooth: `../../docs/charm.md`.
 
 ## Cómo se usa
+**Al prenderlo** aparece la oficina en pixel (el ícono de la app) con las ventanas apagadas: se van prendiendo de a una mientras
+arranca, con una barra de cuadritos abajo y en qué está («Prendiendo…», «Buscando el wifi…» o «Buscando el celu…», «Llegando a la
+oficina…»). Cuando la oficina contesta se prenden todas, la barra se pone verde, dice «Listo» y pasa a Inicio. No demora el arranque
+(el wifi y la oficina ya se están buscando) y, si la oficina no contesta en 6 s, sigue igual. Tocarla o apretar un botón la saltea.
+Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
+
 **Inicio** en el medio: la hora, la fecha, la cara de la secretaría (con un puntito verde si atiende, rojo sin conexión) y lo próximo, como
 agenda: lo primero que te espera («Ahora · Pagar la luz») y lo que sigue en la agenda. Desde ahí:
 - **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
@@ -135,6 +141,7 @@ Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos 
 | `vivo.h`, `vivo.cpp` | La llamada en vivo con Gemini: el WebSocket con la oficina, el micrófono y el parlante |
 | `ble_charm.h`, `ble_charm.c` | El Bluetooth (NimBLE): el servicio para vincularlo, el puente y los vínculos guardados |
 | `placa.c`, `placa.h` | La placa: pantalla, táctil, chip de batería y PWR, acelerómetro, micrófonos y parlante. Driver de ESP-IDF directo |
+| `logo.h`, `herramientas/logo.py` | El ícono de la oficina en pixel y sus ventanas para el arranque, armado desde `desktop/build/icono.svg`: `python3 herramientas/logo.py > logo.h` |
 | `pantallas.h`, `dibujo.h`, `letras.h` | Cómo se ve cada pantalla (dibujada en memoria, sin hardware) y la letra Inter, ya dibujada |
 | `logica.h` | Gestos, desplazamiento, texto, JSON, WAV, ADPCM, cuándo terminaste de hablar, hora y fecha |
 | `herramientas/letras.py` | Arma `letras.h` desde la Inter (OFL 1.1): `python3 herramientas/letras.py > letras.h` |
@@ -175,6 +182,10 @@ Las pantallas nuevas (comparalas con el lienzo «Charm: pantallas elegidas»):
 - **La Biblioteca:** que la ficha se lea bien con títulos largos, que «Mandar al celu» llegue al teléfono y que la charla sobre un archivo
   conteste sobre ese archivo.
 - **Deshacer:** pedir algo que haga una acción (con el juez prendido) y tocar Deshacer: en la oficina tiene que quedar «deshecha».
+
+- **El arranque (3.0.9):** apagarlo con PWR largo y prenderlo: las ventanas se prenden con la barra y, al llegar a la oficina, «Listo».
+  El monitor serie dice cuándo llegó lo primero (`[arranque] lo primero de la oficina llegó … ms`). Si se ve demasiado rápido o lento,
+  los tiempos están en `logica.h` (`ARRANQUE_…`).
 
 Lo de la 2.x sigue igual:
 Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nuevo:

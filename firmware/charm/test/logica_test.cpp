@@ -327,6 +327,23 @@ int main() {
     CHECK(!l.muestra(false, 9000));
   }
 
+  {  // el arranque: los pasos no vuelven atrás y las ventanas no pasan del tope de cada paso
+    CHECK(pasoArranque(PA_PRENDIENDO, 100, true, false) == PA_PRENDIENDO);        // «Prendiendo…» se llega a leer
+    CHECK(pasoArranque(PA_PRENDIENDO, 600, false, false) == PA_CAMINO);
+    CHECK(pasoArranque(PA_PRENDIENDO, 600, true, false) == PA_OFICINA);
+    CHECK(pasoArranque(PA_PRENDIENDO, 600, true, true) == PA_LISTO);
+    CHECK(pasoArranque(PA_CAMINO, 900, false, true) == PA_LISTO);                 // contestó sin ver el camino: igual listo
+    CHECK(pasoArranque(PA_OFICINA, 900, false, false) == PA_OFICINA);             // se cortó el wifi: no vuelve atrás
+    LucesArranque l;
+    for (uint32_t ms = 0; ms < 3000; ms += 10) l.muestra(PA_CAMINO, ms);
+    CHECK(l.luces == topeArranque(PA_CAMINO));                                   // esperando el wifi se queda en su tope
+    for (uint32_t ms = 3000; ms < 4000; ms += 10) l.muestra(PA_LISTO, ms);
+    CHECK(l.llenas() && l.luces == ARRANQUE_VENTANAS);
+    LucesArranque r; int prendidas = 0;
+    for (uint32_t ms = 0; ms <= 1000; ms += 5) if (r.muestra(PA_LISTO, ms)) prendidas++;
+    CHECK(prendidas == ARRANQUE_VENTANAS && r.llenas());                         // de a una, hasta las 12
+  }
+
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);
   return fallas ? 1 : 0;
 }

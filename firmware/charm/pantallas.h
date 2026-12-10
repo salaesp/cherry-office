@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "dibujo.h"
+#include "logo.h"
 
 namespace charm {
 
@@ -1063,6 +1064,38 @@ inline void pantallaMensaje(Lienzo& l, const Mensaje& m) {
     l.rectRedondeado(MARGEN + 10, y + 8, std::max(8, (ANCHO - 2 * MARGEN - 20) * std::min(m.progreso, 100) / 100), 8, 4, tema::INFO);
   }
   if (!m.pie.empty()) l.centrado(CHICA, m.pie, ALTO - 30, tema::TENUE);
+}
+
+/* ---------- el arranque ---------- */
+/* La oficina en pixel (el ícono de la app, ×3) con las ventanas que van prendiendo, la barra de cuadritos (uno por ventana) y en
+   qué está. Al llegar, la barra se pone verde y dice «Listo». */
+struct PantallaArranque {
+  int luces = 0; PasoArranque paso = PA_PRENDIENDO;
+  bool sinWifi = false;         // no tiene wifi guardado: busca el celu
+  std::string version;
+};
+static_assert(LOGO_VENTANAS == ARRANQUE_VENTANAS, "una ventana por cuadrito de la barra (logo.h y logica.h)");
+static const int LOGO_ESCALA = 3, ARRANQUE_LOGO_X = (ANCHO - LOGO_LADO * LOGO_ESCALA) / 2, ARRANQUE_LOGO_Y = 52;
+static const int ARRANQUE_BARRA_Y = 172, ARRANQUE_CUADRITO = 9, ARRANQUE_CUADRITO_PASO = 12;
+inline void pantallaArranque(Lienzo& l, const PantallaArranque& a) {
+  l.llenar(tema::FONDO);
+  for (int y = 0; y < LOGO_LADO; y++)
+    for (int x = 0; x < LOGO_LADO; x++)
+      if (int c = LOGO_PUNTOS[y * LOGO_LADO + x])
+        l.rect(ARRANQUE_LOGO_X + x * LOGO_ESCALA, ARRANQUE_LOGO_Y + y * LOGO_ESCALA, LOGO_ESCALA, LOGO_ESCALA, LOGO_COLORES[c]);
+  const int luces = std::max(0, std::min(a.luces, LOGO_VENTANAS));
+  for (int i = LOGO_VENTANA_DESDE[0]; i < LOGO_VENTANA_DESDE[luces]; i++) {
+    const PuntoLuz& p = LOGO_LUCES[i];
+    l.rect(ARRANQUE_LOGO_X + p.x * LOGO_ESCALA, ARRANQUE_LOGO_Y + p.y * LOGO_ESCALA, LOGO_ESCALA, LOGO_ESCALA, LOGO_COLORES[p.color]);
+  }
+  const bool listo = a.paso == PA_LISTO && luces >= LOGO_VENTANAS;
+  const int ancho = LOGO_VENTANAS * ARRANQUE_CUADRITO_PASO - (ARRANQUE_CUADRITO_PASO - ARRANQUE_CUADRITO), x0 = (ANCHO - ancho) / 2;
+  for (int i = 0; i < LOGO_VENTANAS; i++)
+    l.rect(x0 + i * ARRANQUE_CUADRITO_PASO, ARRANQUE_BARRA_Y, ARRANQUE_CUADRITO, 6, listo ? tema::OK : i < luces ? tema::INFO : tema::PANEL2);
+  const char* texto = listo ? "Listo" : a.paso == PA_PRENDIENDO ? "Prendiendo…" : a.paso == PA_CAMINO ? (a.sinWifi ? "Buscando el celu…" : "Buscando el wifi…")
+                    : "Llegando a la oficina…";
+  l.centrado(CHICA, texto, ARRANQUE_BARRA_Y + 22, listo ? tema::OK : tema::SUAVE);
+  if (!a.version.empty()) l.centrado(MINI, "charm " + a.version, ALTO - 28, tema::SUAVE);
 }
 
 }  // namespace charm
