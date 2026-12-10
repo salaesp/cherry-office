@@ -563,7 +563,16 @@ export class Delegaciones {
   pendientesJSON(oficina: string): Obj {
     const tarjetas = this.esperando(oficina).sort((a, b) => b.creado - a.creado)
     const acciones = (accionesDe(this.s)?.lista(oficina, ['pendiente']) ?? []).sort((a, b) => b.creada - a.creada)
-    return { tarjetas: tarjetas.map((t) => this.json(t)), acciones: acciones.map(accionJSON), cambios: cambiosPendientes(this.s, oficina),
+    // lo que el juez está mirando (modo activo): la Bandeja vuelve a mirar seguido, como la charla
+    const mira = decisionesDe(this.s)?.pensando(oficina, {
+      tarjetas: tarjetas.filter((t) => t.tipo === 'delegacion').map((t) => t.id), acciones: acciones.map((a) => a.id),
+    })
+    return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}) })),
+      acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}) })),
+      juezPensando: (mira?.tarjetas.size ?? 0) + (mira?.acciones.size ?? 0) > 0,
+      // lo que el juez dejó pasar hace poco sin preguntar: ya no te espera, pero la Bandeja lo dice un rato
+      delJuez: this.delJuez(oficina),
+      cambios: cambiosPendientes(this.s, oficina),
       // lo que anotaron los Claude de afuera (memoria-externa.ts): se suma a la memoria o se descarta desde la Bandeja
       deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [],
       // lo que la secretaría sugiere compartir con la memoria de la oficina (secretaria-memoria.ts): misma hoja que lo de afuera
@@ -572,6 +581,28 @@ export class Delegaciones {
       deCharlas: aprendizajesDe(this.s)?.pendientesJSON(oficina) ?? [],
       // lo que espera una decisión en lo que ya se sabe: el bibliotecario y las respuestas entre colegas (cuántos: se leen en sus rutas)
       paraRevisar: paraRevisar(this.s, oficina) }
+  }
+
+  /** Cuánto tiempo la Bandeja muestra lo que el juez dejó pasar (segundos). */
+  static delJuezVentana = 15 * 60
+
+  /** Lo que el juez dejó pasar hace poco y sigue hecho (ni deshecho ni cancelado): delegaciones y acciones, con a dónde ir
+   *  para verlo (la charla, o la entrega de la acción) y deshacerlo. */
+  private delJuez(oficina: string): Obj[] {
+    const out: Obj[] = []
+    for (const d of decisionesDe(this.s)?.dejadasPasar(oficina, Delegaciones.delJuezVentana) ?? []) {
+      const cuando = new Date(d.actualizada * 1000).toISOString()
+      if (d.tarjeta !== undefined) {
+        const t = this.store.una(d.tarjeta)
+        if (!t || t.oficina !== oficina || t.estado === 'cancelada') continue
+        out.push({ tipo: 'delegacion', id: t.id, agente: t.agente, session: t.sid, para: t.datos.para ?? null, titulo: String(t.datos.nombre ?? d.resumen), estado: t.estado, cuando })
+      } else if (d.accion !== undefined) {
+        const a = accionesDe(this.s)?.una(oficina, d.accion)
+        if (!a || a.estado === 'deshecha' || a.estado === 'descartada') continue
+        out.push({ tipo: 'accion', id: a.id, agente: a.agente, session: a.sid, entrega: a.entrega ?? null, titulo: a.resumen, estado: a.estado, cuando })
+      }
+    }
+    return out
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios

@@ -52,7 +52,14 @@ App.Parte = (function () {
   function verActividad() { vista = 'actividad'; cargar(true); App.subvista(alaBandeja); }
   function alaBandeja() { if (vista !== 'actividad') return; vista = 'pendientes'; cargar(true); }
 
-  function cerrarPanel() { clearTimeout(reloj); reloj = null; redactando = false; intentos = 0; pedido++; }
+  function cerrarPanel() { clearTimeout(reloj); reloj = null; clearTimeout(relojJuez); relojJuez = null; redactando = false; intentos = 0; pedido++; }
+  /* mientras el juez mira una propuesta (modo activo), la Bandeja vuelve a mirar cada 2 s: si la deja pasar, se ve sola */
+  var relojJuez = null;
+  function vigilarJuez(pend) {
+    clearTimeout(relojJuez); relojJuez = null;
+    if (!pend || !pend.juezPensando) return;
+    relojJuez = setTimeout(function () { relojJuez = null; if (abiertoPanel() && vista === 'pendientes') cargar(false); }, 2000);
+  }
 
   function cabecera(sub) {
     if (vista === 'actividad') return App.cabPanel({ icono: 'parte', titulo: 'Actividad', sub: sub,
@@ -74,6 +81,7 @@ App.Parte = (function () {
       if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
       if (copiaTexto) conGiro = false;   // ya hay algo a la vista: se queda donde estabas leyendo
       /* al recargar sin giro (volviste a la app, tocaste un aviso) se queda donde estabas leyendo */
+      vigilarJuez(r[1]);
       var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
       pintar(r[0], r[1]);
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
@@ -162,18 +170,31 @@ App.Parte = (function () {
     return App.fila({ marca: op.marca || ag || 'chispa', titulo: op.titulo, sub: op.sub, title: op.title || op.titulo,
       principal: h('button.btn.chico', { type: 'button', onclick: op.accion }, op.texto), alTocar: op.accion });
   }
+  var JUEZ_MIRA = 'El juez lo está mirando…';
+  /* lo que el juez dejó pasar hace poco sin preguntarte (`delJuez` de /api/charlas/pendientes, unos 15 min): ya no te
+     espera y no cuenta en el número, pero se ve; «Ver» lleva a donde se puede deshacer (la charla o la entrega) */
+  function seccionDelJuez(pend) {
+    var l = (pend || {}).delJuez || [];
+    if (!l.length) return null;
+    return App.seccion('Lo dejó pasar el juez', App.caja(l.map(function (x) {
+      var ver = function () { if (x.tipo === 'accion' && x.entrega) App.Entregables.abrir(x.entrega); else aCharla(x.agente, x.session); };
+      var que = x.tipo === 'delegacion' ? 'Se lo pasó a ' + nombre(x.para) : nombre(x.agente);
+      return filaEspera({ agente: x.agente, titulo: x.titulo, sub: [que, x.cuando ? App.hace(x.cuando) : null].filter(Boolean).join(' · '),
+        title: 'No hacía falta preguntarte. Si no estaba bien, lo podés deshacer.', texto: 'Ver', accion: ver });
+    })));
+  }
   function filasEsperan(p, pend, alCambiar) {
     var out = [], sf = sinFlujos(p, pend);
     (sf.tarjetas).forEach(function (t) {
       var preg = t.tipo === 'pregunta', ver = function () { aCharla(t.agente, t.session); };
       var que = preg ? 'te pregunta' : t.tipo === 'flujo' ? 'te propone un flujo' : t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'te propone un proyecto' : t.modo === 'hitos' ? 'te propone hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'te propone sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : 'te propone pasárselo a ' + nombre(t.para);
       var tit = t.tipo === 'proyecto' ? (t.modo === 'crear' ? 'Proyecto nuevo: ' + t.nombre : t.modo === 'hitos' ? 'Hitos para «' + (t.proyectoTitulo || t.nombre) + '»' : 'Sumar la charla a «' + (t.proyectoTitulo || t.nombre) + '»') : null;
-      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (tit || t.nombre || t.texto || 'Propuesta'), sub: quienCuando(t.agente, t.creado),
+      out.push(filaEspera({ agente: t.agente, titulo: preg ? t.texto : (tit || t.nombre || t.texto || 'Propuesta'), sub: t.juezMira ? JUEZ_MIRA : quienCuando(t.agente, t.creado),
         title: nombre(t.agente) + ' ' + que + ': ' + (t.texto || t.nombre || ''), texto: preg ? 'Responder' : 'Revisar', accion: ver }));
     });
     (pend.acciones || []).forEach(function (a) {
       var ver = function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); };
-      out.push(filaEspera({ agente: a.agente, titulo: a.resumen || 'Propuesta', sub: quienCuando(a.agente, a.creada), texto: 'Revisar', accion: ver }));
+      out.push(filaEspera({ agente: a.agente, titulo: a.resumen || 'Propuesta', sub: a.juezMira ? JUEZ_MIRA : quienCuando(a.agente, a.creada), texto: 'Revisar', accion: ver }));
     });
     /* cambios en la oficina que propuso la secretaría (uno por charla): se aprueban en su charla */
     (pend.cambios || []).forEach(function (g) {
@@ -340,6 +361,8 @@ App.Parte = (function () {
     }
     var esp = filasEsperan(p, pend, op.alCambiar);
     if (esp.length) out.push(App.seccion('Te esperan', App.caja(esp), { cuenta: String(esp.length) }));
+    var dj = seccionDelJuez(pend);
+    if (dj) out.push(dj);
     var rv = seccionRevisar(p, pend, op.alCambiar);
     if (rv) out.push(rv);
     if (!n) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
