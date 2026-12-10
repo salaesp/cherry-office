@@ -203,6 +203,62 @@ export async function listarHerramientas(url: string, encabezados: Record<string
 
 // MARK: - servicio
 
+/** Los servidores de un `conectores-mcp.json` (o de lo que trae una mudanza), sin lo que no tenga forma válida. */
+function leerServidores(o: unknown): ServidorMCPAgregado[] {
+  if (!esObjeto(o) || !Array.isArray(o.servidores)) return []
+  const out: ServidorMCPAgregado[] = []
+  for (const x of o.servidores) {
+    if (!esObjeto(x) || typeof x.id !== 'string' || !/^[a-z0-9]{1,30}$/.test(x.id) || typeof x.url !== 'string' || typeof x.nombre !== 'string') continue
+    out.push({
+      id: x.id, nombre: x.nombre, url: x.url,
+      encabezado: typeof x.encabezado === 'string' && MCPAgregadosPuro.encabezadoValido(x.encabezado) ? x.encabezado : 'Authorization',
+      ...(typeof x.clave === 'string' ? { clave: x.clave } : {}),
+      herramientas: Array.isArray(x.herramientas) ? x.herramientas.filter((t): t is HerramientaMCPAgregada => esObjeto(t) && typeof t.nombre === 'string'
+        && MCPAgregadosPuro.nombreHerramientaValido(t.nombre) && (t.tipo === 'leer' || t.tipo === 'actuar')) : [],
+      ...(x.auth === 'oauth' ? { auth: 'oauth' as const, oauth: leerSesion(x.oauth) } : {}),
+      estado: x.estado === 'ok' || x.estado === 'error' || x.estado === 'sin_sesion' ? x.estado : 'sin_probar',
+      ...(typeof x.error === 'string' ? { error: x.error } : {}),
+      ...(typeof x.probado === 'number' ? { probado: x.probado } : {}),
+      creado: typeof x.creado === 'number' ? x.creado : 0,
+    })
+  }
+  return out
+}
+
+/** Pasa los secretos de un servidor de una clave a otra (`undefined` = `claro:`). Lo que no se puede descifrar se saca:
+ *  sin clave el servidor queda con error y sin sesión queda «sin_sesion», como si nunca la hubiera tenido. */
+function recifrar(sv: ServidorMCPAgregado, de: string | undefined, a: string | undefined): ServidorMCPAgregado {
+  const pasar = (x: string | undefined) => {
+    if (x === undefined) return undefined
+    const v = SecretosPuros.descifrar(x, de)
+    return v === undefined ? undefined : SecretosPuros.cifrar(v, a)
+  }
+  const out: ServidorMCPAgregado = { ...sv }
+  delete out.clave
+  if (sv.clave !== undefined) {
+    const c = pasar(sv.clave)
+    if (c !== undefined) out.clave = c
+    else { out.estado = 'error'; out.error = 'No pude traer la clave: volvé a cargarla.' }
+  }
+  if (sv.oauth) {
+    const o: SesionOAuth = { ...sv.oauth }
+    delete o.acceso; delete o.renovar
+    if (sv.oauth.cliente) {
+      const cl = { ...sv.oauth.cliente }
+      delete cl.secreto
+      const sec = pasar(sv.oauth.cliente.secreto)
+      if (sec !== undefined) cl.secreto = sec
+      o.cliente = cl
+    }
+    const acc = pasar(sv.oauth.acceso), ren = pasar(sv.oauth.renovar)
+    if (acc !== undefined) o.acceso = acc
+    if (ren !== undefined) o.renovar = ren
+    if (sv.oauth.acceso !== undefined && acc === undefined) { delete o.renovar; delete o.vence; out.estado = 'sin_sesion' }
+    out.oauth = o
+  }
+  return out
+}
+
 export class ServicioMCPAgregados {
   readonly archivo: string
   /** Las pruebas lo reemplazan. */
@@ -228,26 +284,24 @@ export class ServicioMCPAgregados {
 
   lista(): ServidorMCPAgregado[] {
     try {
-      const o = JSON.parse(fs.readFileSync(this.archivo, 'utf8')) as unknown
-      if (!esObjeto(o) || !Array.isArray(o.servidores)) return []
-      const out: ServidorMCPAgregado[] = []
-      for (const x of o.servidores) {
-        if (!esObjeto(x) || typeof x.id !== 'string' || !/^[a-z0-9]{1,30}$/.test(x.id) || typeof x.url !== 'string' || typeof x.nombre !== 'string') continue
-        out.push({
-          id: x.id, nombre: x.nombre, url: x.url,
-          encabezado: typeof x.encabezado === 'string' && MCPAgregadosPuro.encabezadoValido(x.encabezado) ? x.encabezado : 'Authorization',
-          ...(typeof x.clave === 'string' ? { clave: x.clave } : {}),
-          herramientas: Array.isArray(x.herramientas) ? x.herramientas.filter((t): t is HerramientaMCPAgregada => esObjeto(t) && typeof t.nombre === 'string'
-            && MCPAgregadosPuro.nombreHerramientaValido(t.nombre) && (t.tipo === 'leer' || t.tipo === 'actuar')) : [],
-          ...(x.auth === 'oauth' ? { auth: 'oauth' as const, oauth: leerSesion(x.oauth) } : {}),
-          estado: x.estado === 'ok' || x.estado === 'error' || x.estado === 'sin_sesion' ? x.estado : 'sin_probar',
-          ...(typeof x.error === 'string' ? { error: x.error } : {}),
-          ...(typeof x.probado === 'number' ? { probado: x.probado } : {}),
-          creado: typeof x.creado === 'number' ? x.creado : 0,
-        })
-      }
-      return out
+      return leerServidores(JSON.parse(fs.readFileSync(this.archivo, 'utf8')) as unknown)
     } catch { return [] }
+  }
+
+  /** Para la mudanza (mudanza.ts): los servidores con sus secretos en claro (`claro:…`), porque la clave del llavero es de
+   *  esta compu. Solo para meterlos en el archivo de la mudanza, que va cifrado entero con la contraseña. */
+  paraMudanza(): ServidorMCPAgregado[] {
+    return this.lista().map((sv) => recifrar(sv, this.claveLlavero(), undefined))
+  }
+
+  /** Al importar una mudanza: los servidores que trajo, con sus secretos cifrados con el llavero de esta compu. Uno con el
+   *  mismo id reemplaza al de acá (los agentes de la oficina que llega lo nombran por su id). Devuelve cuántos trajo. */
+  traerDeMudanza(datos: unknown): number {
+    const llegados = leerServidores(datos).map((sv) => recifrar(sv, undefined, this.claveLlavero()))
+    if (llegados.length === 0) return 0
+    const ids = new Set(llegados.map((x) => x.id))
+    this.guardar([...this.lista().filter((x) => !ids.has(x.id)), ...llegados])
+    return llegados.length
   }
 
   private guardar(l: ServidorMCPAgregado[]) {

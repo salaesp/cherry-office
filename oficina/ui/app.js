@@ -360,7 +360,8 @@
     var detalle = App.tam(r.tam || 0);
     App.add(hj.cuerpo, h('div.hoja-bloques',
       h('div', App.caja(App.fila({ marca: 'bajar', titulo: r.nombre, sub: detalle, title: r.archivo })),
-        h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».'))));
+        h('div.ayuda', 'Pasalo a la compu nueva (pendrive, nube, lo que quieras) y abrilo desde la pantalla de inicio con «Traer todo desde otra compu».')),
+      avisosLista(r.avisos)));
     App.add(hj.pie, botonArchivoArmado(r));
     App.add(hj.pie, App.boton.listo(hj));
   }
