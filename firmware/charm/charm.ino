@@ -1,8 +1,10 @@
 // El charm: le habla a la secretaría de la oficina y muestra lo que te espera (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83.
 //   Inicio en el medio: la hora y ella grande, con el globo de la oficina. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
 //                  Hoy. Deslizar de costado: a la izquierda queda la Charla y a la derecha la Biblioteca. Al lado de los dos botones
-//                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están).
-//   Hablarle:      mantené apretado BOOT y hablá; al soltarlo, lo manda (PWR cancela). Pasa en la Charla: lo tuyo arriba en una
+//                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están
+//                  y cuál va arriba, que es el que habla; dar vuelta la pantalla no cambia qué hace cada botón).
+//   Hablarle:      tocá BOOT y hablá; cuando dejás de hablar, lo manda solo (otro toque lo manda antes; PWR cancela). Con
+//                  «¿Cuál va arriba? › Apagar» se intercambian: PWR habla (igual, de un toque) y BOOT vuelve. Pasa en la Charla: lo tuyo arriba en una
 //                  burbuja, los puntitos mientras piensa y la respuesta a medida que la escribe. Si termina con una pregunta de sí o
 //                  no, la barra de abajo cambia a No / Sí; si trae opciones, van debajo para tocarlas.
 //   Charla:        la charla de ahora (también lo que se siguió desde la web: la trae de la oficina). Tocar una respuesta la dice en
@@ -46,7 +48,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.19"
+#define VERSION_CHARM "3.0.24"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -121,7 +123,7 @@ struct Pregunta {
   std::vector<HechoOf> hechos;       // lo que hizo mientras contestaba (se puede deshacer)
   int16_t* audio = nullptr; size_t audioN = 0;
   // la respuesta en vivo: lo que lleva escrito y qué está haciendo (con `cambio`, que sube con cada novedad; bajo `mutex`)
-  std::string parcial, haciendo; std::atomic<int> cambio{0};
+  std::string parcial, haciendo, globo; std::atomic<int> cambio{0};   // globo: el de la herramienta («agenda»…), si tiene
 };
 struct CharlaOf { std::string sesion, titulo; long long cuando = 0; };
 struct RecordarOf { int id = 0; std::string tema, hecho, de; };
@@ -194,6 +196,7 @@ static bool arrastrando = false; static float desplazAlEmpezar = 0;   // un arra
 
 // luz
 static Luz luz = LUZ_ALTA; static uint32_t ultimaUi = 0, apagadaDesde = 0, ultimoMovim = 0;
+static bool apagoAMano = false;                     // la apagaron con PWR: enchufado, no pasa sola al modo mesa hasta desenchufarlo
 static bool suelto = false;                         // la pantalla está prendida por un vistazo (levantarlo, un toque), no porque se use
 static int vistazos = 0;                            // vistazos seguidos sin usarlo
 static bool huboUso = false;                        // se usó desde que arrancó (al dormirse, «Durmió» vuelve a contar de cero)
@@ -233,14 +236,21 @@ static bool configurado() { return !cfg.token.empty() && !baseActual().empty(); 
 
 static int acotar(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static int brilloAhora() { return BRILLOS[acotar(ajustes.brillo, 1, 5) - 1]; }
+/* Dónde se ven los botones: con la pantalla dada vuelta quedan del otro lado y al revés (cada uno sigue haciendo lo mismo). */
+static int botonesVistos() { return ajustes.botones ^ (ajustes.girar ? 3 : 0); }
+/* «¿Cuál va arriba? › Apagar» (guardado sin dar vuelta la pantalla): PWR habla y BOOT vuelve. */
+static bool botonesCruzados() { return (ajustes.botones & 1) != 0; }
 static void aplicarAjustes() {
-  botonera().izquierda = ajustes.botones >= 2; botonera().bootAbajo = (ajustes.botones & 1) != 0;
+  const int b = botonesVistos();
+  botonera().izquierda = b >= 2; botonera().bootAbajo = (b & 1) != 0;
+  placa_girar(ajustes.girar);
   placa_volumen(VOLUMENES[acotar(ajustes.volumen, 1, 5) - 1]);
 }
 static void cargarAjustes() {
   ajustes.brillo = acotar(prefs.getInt("brillo", 3), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
   ajustes.apaga = acotar(prefs.getInt("apaga", 1), 0, 2); ajustes.botones = acotar(prefs.getInt("botones", 0), 0, 3);
   ajustes.mesa = prefs.getBool("mesa", true); ajustes.levantar = prefs.getBool("levantar", false);
+  ajustes.girar = prefs.getBool("girar", false);
   // la 3.0.13 bajó el brillo de fábrica de 80 % a 50 % (es lo que más gasta): el 80 % que quedó guardado de antes también baja, una vez
   if (!prefs.getBool("brillo50", false)) {
     if (ajustes.brillo == 4) { ajustes.brillo = 3; prefs.putInt("brillo", 3); }
@@ -251,6 +261,7 @@ static void guardarAjustes() {
   prefs.putInt("brillo", ajustes.brillo); prefs.putInt("volumen", ajustes.volumen);
   prefs.putInt("apaga", ajustes.apaga); prefs.putInt("botones", ajustes.botones);
   prefs.putBool("mesa", ajustes.mesa); prefs.putBool("levantar", ajustes.levantar);
+  prefs.putBool("girar", ajustes.girar);
 }
 
 static void nuevaSesion() {
@@ -266,11 +277,18 @@ static void mostrarCartel(const std::string& t, const std::string& accion = "", 
   redibujar = true;
 }
 
+/* Actualizando el firmware: no se pregunta nada más a la oficina. Cada pedido arma una conexión segura, que es puro cálculo en el
+   núcleo 0; con la memoria flash escribiéndose a la vez se estira tanto que el chip cree que se trabó y se reinicia (pasó con la
+   3.0.17). `ocupadas` cuenta lo que está pidiendo en segundo plano, para esperar a que termine antes de empezar. */
+static std::atomic<bool> actualizando{false};
+static std::atomic<int> ocupadas{0};
+
 /* Algo en segundo plano (mandar un botón, vincularse): una tarea que hace `f` y termina. */
 static void enSegundoPlano(std::function<void()> f, uint32_t pila = 12288) {
   auto* copia = new std::function<void()>(std::move(f));
-  auto correr = [](void* a) { auto* g = (std::function<void()>*)a; (*g)(); delete g; vTaskDelete(nullptr); };
-  if (xTaskCreatePinnedToCore(correr, "fondo", pila, copia, 4, nullptr, 0) != pdPASS) delete copia;
+  auto correr = [](void* a) { auto* g = (std::function<void()>*)a; (*g)(); delete g; ocupadas--; vTaskDelete(nullptr); };
+  ocupadas++;
+  if (xTaskCreatePinnedToCore(correr, "fondo", pila, copia, 4, nullptr, 0) != pdPASS) { delete copia; ocupadas--; }
 }
 
 // ---------------- lo que trae la oficina (la tarea de sondeo) ----------------
@@ -332,6 +350,41 @@ static void guardarCaraRtc(const Cara& c, const std::string& de) {
   rtcCaraBoca[0] = (int8_t)c.bocaX; rtcCaraBoca[1] = (int8_t)c.bocaY; rtcCaraBoca[2] = (int8_t)c.bocaAncho;
   strcpy(rtcCaraDe, de.c_str());
 }
+/* La cara también queda en la memoria que sobrevive a apagarlo: al prenderlo se dibuja enseguida, sin esperar a la oficina (antes
+   se veía la «C» hasta que llegaba, después de varias conexiones seguras). Se escribe solo cuando cambia la secretaria. */
+static void guardarCaraFlash(const Cara& c, const std::string& de) {
+  if (c.ancho <= 0 || c.alto <= 0 || c.ancho > CARA_MAX || c.alto > CARA_MAX || de.empty() || de.size() >= sizeof rtcCaraDe) return;
+  const size_t n = (size_t)c.ancho * c.alto;
+  if (c.color.size() < n || c.opaco.size() < n) return;
+  std::vector<uint8_t> b(5 + n * 3);
+  b[0] = (uint8_t)c.ancho; b[1] = (uint8_t)c.alto; b[2] = (uint8_t)(int8_t)c.bocaX; b[3] = (uint8_t)(int8_t)c.bocaY; b[4] = (uint8_t)(int8_t)c.bocaAncho;
+  memcpy(&b[5], c.color.data(), n * 2); memcpy(&b[5 + n * 2], c.opaco.data(), n);
+  Preferences f; if (!f.begin("cara", false)) return;
+  f.remove("de");                                    // primero sin dueño: si se corta a mitad, no queda una cara a medias como buena
+  bool ok = f.putBytes("dibujo", b.data(), b.size()) == b.size();
+  if (ok) f.putString("de", de.c_str());
+  f.end();
+  Serial.printf("[cara] guardada para el próximo arranque (%dx%d): %s\n", c.ancho, c.alto, ok ? "bien" : "no entró");
+}
+/* La cara guardada en la memoria que sobrevive a apagarlo, si hay (y de quién es). */
+static bool caraDeFlash(Cara& c, std::string& de) {
+  Preferences f; if (!f.begin("cara", true)) return false;
+  de = f.getString("de", "").c_str();
+  size_t largo = f.getBytesLength("dibujo");
+  std::vector<uint8_t> b(largo);
+  bool ok = !de.empty() && largo > 5 && f.getBytes("dibujo", b.data(), largo) == largo;
+  f.end();
+  if (!ok) return false;
+  const int w = b[0], h = b[1];
+  const size_t n = (size_t)w * h;
+  if (!w || !h || w > CARA_MAX || h > CARA_MAX || largo != 5 + n * 3) return false;
+  c.ancho = w; c.alto = h; c.bocaX = (int8_t)b[2]; c.bocaY = (int8_t)b[3]; c.bocaAncho = (int8_t)b[4];
+  c.color.resize(n); memcpy(c.color.data(), &b[5], n * 2);
+  c.opaco.assign(&b[5 + n * 2], &b[5 + n * 3]);
+  return true;
+}
+static void borrarCaraFlash() { Preferences f; if (f.begin("cara", false)) { f.clear(); f.end(); } }
+
 /* La cara del despertar anterior, si hay (y de quién es). */
 static bool caraDeRtc(Cara& c, std::string& de) {
   if (!rtcCaraDe[0] || !rtcCaraAncho || !rtcCaraAlto || rtcCaraAncho > CARA_MAX || rtcCaraAlto > CARA_MAX) return false;
@@ -345,16 +398,27 @@ static bool caraDeRtc(Cara& c, std::string& de) {
 
 static void sondear(void*) {
   std::string conCara;   // de quién es la cara que ya está
-  { Cara c; if (caraDeRtc(c, conCara)) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); } }
-  bool primera = true, llego = false;
   const uint32_t t0 = millis();
+  // la guardada se compara solo por el nombre: al prenderlo se pide igual una vez (ya dibujada, sin apuro), por si le cambiaron la
+  // cara sin cambiarle el nombre; se vuelve a escribir solo si vino distinta
+  bool revisar = false; Cara guardada;
+  {
+    Cara c;
+    const bool rtc = caraDeRtc(c, conCara);
+    const bool flash = !rtc && caraDeFlash(c, conCara);
+    if (flash) { guardarCaraRtc(c, conCara); revisar = true; guardada = c; }
+    if (rtc || flash) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); }
+    Serial.printf("[arranque] la cara: %s\n", rtc ? "la del despertar anterior" : flash ? "la guardada (al prenderlo)" : "no hay guardada, la pido a la oficina");
+  }
+  bool primera = true, llego = false;
   int fallos = 0;
   for (;;) {
     uint32_t espera = placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS;
     if (fallos == 1) espera = 5000; else if (fallos == 2) espera = 15000;
     if (!primera) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(espera));
     primera = false;
-    if (!configurado()) continue;
+    if (!configurado() || actualizando) continue;
+    struct Ocupada { Ocupada() { ocupadas++; } ~Ocupada() { ocupadas--; } } ocupada;   // hasta la próxima vuelta
     // durante la llamada en vivo no se pregunta: dos conexiones seguras a la vez no le entran (fallaban y quedaba «Sin conexión»
     // después de cortar); al colgar se pregunta enseguida
     if (vivoCorriendo()) continue;
@@ -365,6 +429,29 @@ static void sondear(void*) {
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
       if (d.status != 401 && fallos < 3) continue;
     } else fallos = 0;
+    // primero lo que trajo (que se vea ya) y enseguida, si cambió, la cara: antes de la batería, las charlas y la Biblioteca, que son
+    // una conexión segura cada una (2 o 3 s) y la dejaban para el final
+    if (d.status == 200 && !llego) {
+      llego = true;
+      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
+    }
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    nuevo = d; hayNuevo = true;
+    xSemaphoreGive(mutex);
+    if (d.status == 200 && (d.secretaria != conCara || revisar)) {
+      Cara c;
+      Pedido p; p.ruta = "/api/charm/cara?color=1";
+      Resp r = pedir(p);
+      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
+        const bool igual = revisar && d.secretaria == conCara && c.ancho == guardada.ancho && c.alto == guardada.alto && c.color == guardada.color &&
+                           c.opaco == guardada.opaco && c.bocaX == guardada.bocaX && c.bocaY == guardada.bocaY && c.bocaAncho == guardada.bocaAncho;
+        revisar = false; guardada = Cara();
+        conCara = d.secretaria; guardarCaraRtc(c, conCara);
+        if (!igual) guardarCaraFlash(c, conCara);
+        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
+        Serial.printf("[arranque] la cara de la oficina llegó %u ms después de arrancar\n", (unsigned)(millis() - t0));
+      }
+    }
     static uint32_t batMandada = 0;
     if (d.status == 200 && (rtcBat.pendientes() > 0 || rtcEv.pendientes() > 0) && (!batMandada || millis() - batMandada > MANDAR_BAT_MS || rtcBat.pendientes() >= RegistroBat::N / 2 || rtcEv.pendientes() >= RegistroEv::N / 2)) {
       batMandada = millis();
@@ -377,23 +464,6 @@ static void sondear(void*) {
       previa = millis();
       traerCharlas();
       if (!vivoCorriendo()) traerBiblioteca();
-    }
-    if (d.status == 200 && !llego) {
-      llego = true;
-      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
-    }
-    // primero lo que trajo (que se vea ya) y después, si cambió, la cara
-    xSemaphoreTake(mutex, portMAX_DELAY);
-    nuevo = d; hayNuevo = true;
-    xSemaphoreGive(mutex);
-    if (d.status == 200 && d.secretaria != conCara) {
-      Cara c;
-      Pedido p; p.ruta = "/api/charm/cara?color=1";
-      Resp r = pedir(p);
-      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
-        conCara = d.secretaria; guardarCaraRtc(c, conCara);
-        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
-      }
     }
   }
 }
@@ -517,7 +587,6 @@ static volatile size_t grabN = 0;
 static volatile int grabNivel = 0;
 static int16_t* grabDestino = nullptr;
 static int grabBuffer = -1;
-static bool grabConBoot = false;
 static std::string grabTarjeta;
 static FinDeHabla finDeHabla;
 
@@ -540,7 +609,8 @@ static void tareaDeGrabar(void*) {
   }
 }
 
-/* Empieza a escuchar: con BOOT apretado (se manda al soltarlo) o, en la llamada, solo (`automatico`: termina cuando dejás de hablar). */
+/* Empieza a escuchar. Siempre igual, sea cual sea el botón de hablar: un toque empieza y termina sola cuando dejás de hablar (otro
+   toque lo manda antes). `automatico`: la llamada, sin pitido ni la Charla encima. */
 static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = false) {
   if (!(hay & PLACA_OK_AUDIO)) { mostrarCartel("No anda el micrófono", "", tema::PELIGRO); return false; }
   int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
@@ -550,8 +620,8 @@ static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = 
   wavOcupado[b] = true; grabBuffer = b;
   if (!automatico) placa_pitido(1320, 50);           // el micrófono ya está prendido: el pitido dice que escucha
   grabDestino = wavs[b] + 22;                        // 44 bytes = 22 muestras de cabecera
-  grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = automatico; grabActiva = true;
-  grabConBoot = !automatico; grabTarjeta = tarjeta;
+  grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = true; grabActiva = true;
+  grabTarjeta = tarjeta;
   xTaskNotifyGive(tareaGrabar);
   if (!automatico) {
     std::string arriba;
@@ -660,9 +730,9 @@ static void tareaDePregunta(void* arg) {
       if (rv.status == 404) fallar(p, "Se perdió la respuesta.");
       if (rv.status != 200 || !leerJson(rv.cuerpo, j)) continue;             // un tropiezo: se vuelve a preguntar
       if (j["listo"].verdad()) break;
-      std::string parcial = j["texto"].texto(), haciendo = j["haciendo"].texto();
+      std::string parcial = j["texto"].texto(), haciendo = j["haciendo"].texto(), globo = j["globo"].texto();
       xSemaphoreTake(mutex, portMAX_DELAY);
-      if (parcial != p->parcial || haciendo != p->haciendo) { p->parcial = parcial; p->haciendo = haciendo; p->cambio++; }
+      if (parcial != p->parcial || haciendo != p->haciendo || globo != p->globo) { p->parcial = parcial; p->haciendo = haciendo; p->globo = globo; p->cambio++; }
       xSemaphoreGive(mutex);
     }
     if (!j["error"].texto().empty()) fallar(p, j["error"].texto());
@@ -705,7 +775,7 @@ static void enviarGrabacion() {
   size_t n = grabN;
   if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) {
     soltarBuffer(grabBuffer); terminarDeHablar();
-    mostrarCartel("Muy corto: mantené el botón mientras hablás", "", tema::AVISO, 3000);
+    mostrarCartel("Muy corto: tocá el botón y hablá", "", tema::AVISO, 3000);
     return;
   }
   cabeceraWav((uint8_t*)wavs[grabBuffer], (uint32_t)(n * 2), FRECUENCIA, 1);
@@ -1054,7 +1124,7 @@ static void pasoLlamadaVivo() {
   if (v.estado != VV_CONECTANDO) vivoAtendio = true;
   llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
   llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
-  llamada.haciendo = v.haciendo;
+  llamada.haciendo = v.haciendo; llamada.globo = GL_NADA;
   redibujar = true;
 }
 
@@ -1104,7 +1174,7 @@ static void pasoLlamada() {
     if (pregunta->fase == 1 && pregunta->cambio.load() != vistoLl) {
       xSemaphoreTake(mutex, portMAX_DELAY);
       vistoLl = pregunta->cambio.load();
-      llamada.haciendo = pregunta->haciendo;
+      llamada.haciendo = pregunta->haciendo; llamada.globo = globoDeEstado(pregunta->globo);
       xSemaphoreGive(mutex);
       redibujar = true;
     }
@@ -1114,7 +1184,7 @@ static void pasoLlamada() {
       anotarCharla(p->entendido, p->reply);
       ponerTemporizador(p->tempS, p->tempTexto);
       for (auto& h : p->hechos) { llamada.hechos.push_back({h.texto}); hechosLlamada.push_back(h.id); llamada.hechoMs = millis() - llamadaDesde; }
-      llamada.estado = L_HABLA; llamada.subtitulo = p->reply; llamada.haciendo.clear();
+      llamada.estado = L_HABLA; llamada.subtitulo = p->reply; llamada.haciendo.clear(); llamada.globo = GL_NADA;
       int16_t* a = p->audio; size_t n = p->audioN; p->audio = nullptr;
       const std::string dicho = p->reply;
       soltar(p);
@@ -1200,9 +1270,15 @@ static void actualizar() {
   if (porPuente() || !conectarWifi(8000)) { mostrarCartel("Para actualizar hace falta wifi", "", tema::AVISO, 3000); return; }
   Mensaje m; m.titulo = "Actualizando"; m.cuerpo = "La versión " + datos.firmware + ". No lo apagues."; m.progreso = 0;
   pantallaYa(m);
+  // que no haya otra conexión con la oficina mientras baja (ver `actualizando`): se espera a que termine lo que estaba pidiendo
+  actualizando = true;
+  for (const uint32_t t0 = millis(); ocupadas > 0 && millis() - t0 < 20000;) delay(50);
   const esp_partition_t* destino = esp_ota_get_next_update_partition(nullptr);
   esp_ota_handle_t ota = 0;
-  if (!destino || esp_ota_begin(destino, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { mostrarCartel("No pude empezar a actualizar", "", tema::PELIGRO, 3000); return; }
+  // borrando de a poco, a medida que escribe (no todo el lugar de una al empezar)
+  if (!destino || esp_ota_begin(destino, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) {
+    actualizando = false; mostrarCartel("No pude empezar a actualizar", "", tema::PELIGRO, 3000); return;
+  }
   size_t escrito = 0; int ultimoPct = -1; bool malo = false;
   Pedido p; p.ruta = "/api/charm/firmware"; p.esperaMs = 30000; p.soloWifi = true;
   Resp r = bajar(p, [&](const uint8_t* d, size_t n, int total) {
@@ -1221,7 +1297,7 @@ static void actualizar() {
     else if ((e = esp_ota_set_boot_partition(destino)) != ESP_OK) { Serial.printf("[ota] set_boot: %s\n", esp_err_to_name(e)); falla = "No pude dejar el firmware nuevo"; }
     ok = !falla;
   }
-  if (!ok) { mostrarCartel(falla ? falla : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
+  if (!ok) { actualizando = false; sondearYa(); mostrarCartel(falla ? falla : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
   m.titulo = "Listo"; m.cuerpo = "Arranco con la versión nueva."; m.progreso = 100; pantallaYa(m);
   delay(1200);
   ESP.restart();
@@ -1384,6 +1460,7 @@ static Inicio armarInicio() {
   if (falta > 0) {
     v.linea = cuentaAtras((uint32_t)falta) + " · " + (rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador"));
     v.colorLinea = tema::AVISO; v.iconoLinea = I_TEMPORIZ;
+    v.globo = GL_TEMPORIZADOR;                       // el cronómetro, si no hay nada más importante
   }
   if (!hayDatos) return v;
   if (datos.status != 200) {                         // dormida: no llega a la oficina
@@ -1397,7 +1474,7 @@ static Inicio armarInicio() {
   const GloboCara haciendo = globoDeEstado(datos.haciendo);
   if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
   else if (!pv.empty()) { v.globo = GL_BANDEJA; v.globoNum = (int)pv.size(); }
-  else v.globo = GL_CAFE;                            // libre
+  else if (falta <= 0) v.globo = GL_CAFE;            // libre (con un temporizador andando queda el cronómetro)
   return v;
 }
 
@@ -1438,7 +1515,7 @@ static MasAjustes armarMasAjustes() {
   MasAjustes m;
   m.estadoOk = anda() && datos.haySecretaria;
   m.estado = m.estadoOk ? "Todo anda" : !hayDatos ? "…" : datos.status == 200 ? "Nadie atiende" : "Sin conexión";
-  m.botones = (ajustes.botones >= 2 ? std::string("Izquierda") : std::string("Derecha"));
+  m.botones = (botonesVistos() >= 2 ? std::string("Izquierda") : std::string("Derecha"));
   m.mesa = ajustes.mesa; m.levantar = ajustes.levantar; m.version = VERSION_CHARM;
   return m;
 }
@@ -1728,7 +1805,7 @@ static Guias guiasAhora() {
   switch (vista) {
     case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: case VI_RECORRIDO: return {I_MIC, I_APAGAR};
     case VI_CHARLA:
-      if (vistaCharla.modo == MC_ESCUCHA) return {grabConBoot ? I_MIC : (char32_t)0, I_CRUZ, tema::PELIGRO};
+      if (vistaCharla.modo == MC_ESCUCHA) return {I_MIC, I_CRUZ, tema::PELIGRO};   // hablar: lo manda ya; el otro cancela
       if (vistaCharla.modo != MC_NORMAL) return {I_MIC, I_CRUZ};
       return {I_MIC, I_VOLVER};
     case VI_TARJETA: return {I_MIC, I_CRUZ};
@@ -1755,7 +1832,7 @@ static void dibujar() {
     case VI_MAS_AJUSTES: pantallaMasAjustes(l, armarMasAjustes()); break;
     case VI_ESTADO: pantallaEstado(l, armarEstado()); break;
     case VI_CONEXION: pantallaConexion(l, armarConexion()); break;
-    case VI_BOTONES: pantallaBotones(l, ajustes.botones); break;
+    case VI_BOTONES: pantallaBotones(l, botonesVistos(), ajustes.girar); break;
     case VI_ESTE_CHARM: armarEsteCharm(); pantallaEsteCharm(l, esteCharm); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
     case VI_TARJETA: encima.ms = millis(); pantallaTarjeta(l, encima); break;
@@ -1840,6 +1917,14 @@ static void prenderPantalla() {
   placa_brillo(brilloAhora());
 }
 
+/* Enchufado y con el modo mesa: de reloj, apagadita (la pantalla y el táctil despiertos: tocarla la prende). */
+static void entrarMesa() {
+  if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
+  vista = VI_MESA; luz = LUZ_BAJA; ultimaUi = millis();
+  dibujar(); redibujar = false;
+  placa_brillo(BRILLO_MESA);
+}
+
 static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
@@ -1897,12 +1982,18 @@ static void cuidarLuz() {
   const uint32_t apagar = suelto ? VISTAZO_MS : APAGA_MS[acotar(ajustes.apaga, 0, 2)];
   if (luz == LUZ_ALTA && ahora - ultimaUi > apagar / 2) { placa_brillo(std::min(BRILLO_BAJO, brilloAhora())); luz = LUZ_BAJA; }
   if (luz == LUZ_BAJA && ahora - ultimaUi > apagar) {
-    if (placa_enchufada() && configurado() && ajustes.mesa && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) {
-      vista = VI_MESA; placa_brillo(BRILLO_MESA); redibujar = true; return;
-    }
+    if (placa_enchufada() && configurado() && ajustes.mesa && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) { entrarMesa(); return; }
     apagarPantalla();
   }
   if (luz == LUZ_APAGADA) {
+    // con la pantalla apagada el táctil duerme (no se puede tocar para prenderla y que después pase a reloj): si lo enchufan, o
+    // estaba enchufado al apagarse solo, el modo mesa entra directo. Si la apagaron a mano (PWR), queda apagada hasta desenchufarlo.
+    static uint32_t mirarMesa = 0;
+    if (ahora - mirarMesa > 1000) {
+      mirarMesa = ahora;
+      if (!placa_enchufada()) apagoAMano = false;
+      else if (ajustes.mesa && configurado() && !apagoAMano && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) { entrarMesa(); return; }
+    }
     if (ajustes.levantar && (hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) {
       ultimoMovim = ahora;
       if (levantar.muestra(placa_movimiento(), ahora) && vistazos < MAX_VISTAZOS) { vistazos++; suelto = true; prenderPantalla(); return; }
@@ -1966,6 +2057,8 @@ static void despertarCallado() {
   if (d.status == 200 && rtcBat.pendientes() >= MANDAR_BAT_DORMIDO) mandarBateria(rtcPorCelu);   // ya está conectado: de paso
   if (d.status != 200 || primera || d.avisos.empty() || noMolestar()) {
     if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar (o la primera vez) los avisos no suenan: quedan vistos (están en Hoy)
+    // lo enchufaron mientras dormía: no se vuelve a dormir, arranca y queda de reloj (el modo mesa)
+    if ((hay & PLACA_OK_BATERIA) && placa_enchufada() && ajustes.mesa) { Serial.println("[dormir] está enchufado: quedo de reloj"); arrancoApagado = true; return; }
     Serial.flush(); dormirYa(1);
   }
   // hay avisos: arranca y los muestra en el primer sondeo (rtcUltimo sigue en el de antes), con la pantalla apagada (en negro)
@@ -2052,6 +2145,7 @@ void setup() {
     if (placa_boot_abajo()) {
       prefs.clear();
       Preferences v; v.begin("vinculos", false); v.clear(); v.end();
+      borrarCaraFlash();
       mensajeYa("Borrado", "Soltá el botón.");
       while (placa_boot_abajo()) delay(20);
       ESP.restart();
@@ -2079,16 +2173,24 @@ void setup() {
   if (arrancoApagado) { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
   if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
+  if (botonesCruzados() && placa_boot_abajo()) bootAntes = true;   // BOOT lo despertó pero ahí vuelve: ese apretón no cuenta
   ultimaUi = millis();
   redibujar = true;
 }
 
 // ---------------- el programa ----------------
-/* BOOT, con un poco de antirrebote: `bajo`/`subio` una vez al cambiar. */
-static void leerBoot(bool& bajo, bool& subio) {
-  bool abajo = placa_boot_abajo();
-  bajo = subio = false;
-  if (abajo != bootAntes && millis() - bootCambio > 30) { bootAntes = abajo; bootCambio = millis(); bajo = abajo; subio = !abajo; }
+/* BOOT, con un poco de antirrebote: true una vez al apretarlo. */
+static bool leerBoot() {
+  bool abajo = placa_boot_abajo(), bajo = false;
+  if (abajo != bootAntes && millis() - bootCambio > 30) { bootAntes = abajo; bootCambio = millis(); bajo = abajo; }
+  return bajo;
+}
+/* Los dos botones del costado según lo que hacen: `hablar` y `volver`, true una vez por toque. De fábrica BOOT habla y PWR vuelve;
+   con «¿Cuál va arriba? › Apagar» (sin dar vuelta la pantalla) se intercambian. Dar vuelta la pantalla no cambia qué hace cada uno. */
+static void leerBotones(bool& hablar, bool& volver) {
+  const bool boot = leerBoot(), pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
+  hablar = botonesCruzados() ? pwr : boot;
+  volver = botonesCruzados() ? boot : pwr;
 }
 
 /* Un arrastre sobre una lista que se desplaza. */
@@ -2114,7 +2216,7 @@ static bool tiroDeArriba(const Gesto& g, Desplazamiento& d) {
 /* Volver (PWR, o deslizar a la derecha en las de Ajustes): a la de antes; en Inicio, apaga la pantalla. */
 static void volver() {
   switch (vista) {
-    case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: apagarPantalla(); return;
+    case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: apagoAMano = true; apagarPantalla(); return;
     case VI_HOY: case VI_BIBLIOTECA: case VI_RECORRIDO: vista = VI_INICIO; break;
     case VI_ARCHIVO: vista = VI_BIBLIOTECA; break;
     case VI_CHARLA: callarSiHabla(); vistaCharla.tocando = -1; vista = VI_INICIO; break;
@@ -2210,10 +2312,13 @@ static void tocarMasAjustes(const Gesto& g) {
 }
 
 static void tocarBotones(const Gesto& g) {
+  if (rectGirarBotones().cerca(g.x, g.y, 4)) { ajustes.girar = !ajustes.girar; aplicarAjustes(); guardarAjustes(); redibujar = true; return; }
   for (int f = 0; f < 2; f++) for (int i = 0; i < 2; i++) {
     if (!rectSegmento(f, i).cerca(g.x, g.y, 4)) continue;
-    if (f == 0) ajustes.botones = (ajustes.botones & 1) | (i == 0 ? 2 : 0);
-    else ajustes.botones = (ajustes.botones & 2) | (i == 1 ? 1 : 0);
+    int b = botonesVistos();                       // se elige lo que se ve; se guarda como queda sin dar vuelta la pantalla
+    if (f == 0) b = (b & 1) | (i == 0 ? 2 : 0);
+    else b = (b & 2) | (i == 1 ? 1 : 0);
+    ajustes.botones = b ^ (ajustes.girar ? 3 : 0);
     aplicarAjustes(); guardarAjustes(); redibujar = true; return;
   }
 }
@@ -2256,7 +2361,8 @@ static void tocarTarjeta(const Gesto& g) {
 }
 
 /* Lo que hace cada pantalla con lo que pasó (un gesto, los botones) y con el paso del tiempo. */
-static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr, uint32_t ahora) {
+/* `bootBajo`: tocó el botón de hablar; `pwr`: el de volver. Cuál es cuál lo dice Más ajustes › Botones (ver leerBotones). */
+static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora) {
   const bool atras = pwr || (g.tipo == G_DESLIZ && g.dx > 0);   // deslizar a la derecha: volver (en las de Ajustes)
   switch (vista) {
     case VI_INICIO: {
@@ -2300,9 +2406,10 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
       if (m == MC_ESCUCHA) {
         static uint32_t ultimoCuadro = 0;
         if (pwr) cancelarGrabacion();
-        else if (grabConBoot ? bootSubio : bootBajo) enviarGrabacion();
+        else if (bootBajo) enviarGrabacion();         // otro toque: lo manda sin esperar el silencio
         else if (grabError) { pararGrabacion(); soltarBuffer(grabBuffer); terminarDeHablar(); mostrarCartel("Se cortó el micrófono", "", tema::PELIGRO); }
-        else if (!grabActiva) enviarGrabacion();     // llegó al máximo: se manda lo que hay
+        else if (!grabActiva && !finDeHabla.hablo()) { soltarBuffer(grabBuffer); terminarDeHablar(); mostrarCartel("No te escuché", "", tema::TENUE, 1500); }
+        else if (!grabActiva) enviarGrabacion();     // terminó de hablar (o llegó al máximo): se manda
         else if (ahora - ultimoCuadro > 60) {
           ultimoCuadro = ahora;
           for (int i = 0; i < 8; i++) vistaCharla.niveles[i] = vistaCharla.niveles[i + 1];
@@ -2511,9 +2618,8 @@ void loop() {
   // ---- entrada ----
   int tx = 0, ty = 0;
   const bool dedo = (hay & PLACA_OK_TACTIL) && placa_tactil(&tx, &ty);
-  bool bootBajo, bootSubio;
-  leerBoot(bootBajo, bootSubio);
-  const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
+  bool bootBajo, pwr;                                // el botón de hablar y el de volver (ya intercambiados si corresponde)
+  leerBotones(bootBajo, pwr);
   if (dedo || bootBajo || pwr) {
     if (luz == LUZ_APAGADA || vista == VI_MESA) {   // despertar la pantalla no cuenta como apretar nada (BOOT sí: hablar)
       // con la pantalla apagada el táctil duerme: la prende un botón (el dedo solo llega acá en el modo mesa)
@@ -2546,7 +2652,7 @@ void loop() {
     if (tocando) { callar(); vistaCharla.tocando = -1; }
     if (vista == VI_ARCHIVO) charlarSobreArchivo();
     empezarGrabacion(tarjetaParaContestar());
-  } else manejarVista(g, bootBajo, bootSubio, pwr, ahora);
+  } else manejarVista(g, bootBajo, pwr, ahora);
 
   // ---- No molestar se termina solo ----
   static bool nmAntes = false;

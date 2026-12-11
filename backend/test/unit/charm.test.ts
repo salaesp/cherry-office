@@ -224,6 +224,8 @@ describe('charm: la respuesta en vivo y la voz por el celu', () => {
     expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: '' })
     pasos.push({ t: 'texto', c: 'Dale, **me fijo**.' }, { t: 'herramienta', nombre: 'Bash', objetivo: 'Mirando la agenda' })
     expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: 'Dale, me fijo.', haciendo: 'Mirando la agenda' })
+    pasos.push({ t: 'herramienta', nombre: 'mcp__Google_Calendar__list_events', objetivo: 'Mirando el calendario' })
+    expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: 'Dale, me fijo.', haciendo: 'Mirando el calendario', globo: 'agenda' })
     pasos.push({ t: 'texto', c: 'Tenés la reunión.' })
     expect((await pedir('GET', '/api/charm/respuesta', { id: '1' })).j).toEqual({ texto: 'Dale, me fijo.\n\nTenés la reunión.' })
     expect(vistas[0]).toBe('ana ' + SESION)

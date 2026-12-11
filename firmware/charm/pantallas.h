@@ -41,8 +41,8 @@ struct Rect {
 };
 
 /* ---------- los botones del costado ---------- */
-/* Dónde están los dos botones de la placa (BOOT, el de hablar, y PWR): de qué lado y cuál va arriba. Se cambia en Más ajustes ›
-   Botones. */
+/* Dónde quedan los dos botones de la placa: de qué lado y si el de hablar va abajo (`bootAbajo`; de fábrica habla BOOT, pero con
+   «¿Cuál va arriba? › Apagar» habla PWR). Se cambia en Más ajustes › Botones. */
 struct Botonera { bool izquierda = false, bootAbajo = false; };
 inline Botonera& botonera() { static Botonera b; return b; }
 /* La altura de cada botón en el borde de la pantalla, y la raya que lo marca (más corta que el botón). */
@@ -235,7 +235,10 @@ inline int cuadroGlobo(GloboCara g, uint32_t t) {
     case GL_PENSANDO: c += (t >> 1) % 3; break;
     case GL_ESCRIBIENDO: c += t % 8; break;
     case GL_HABLANDO: case GL_CAFE: c += (t >> 1) % 2; break;
-    case GL_REUNION: c += (t >> 2) % 2; break;
+    case GL_REUNION: case GL_AGENDA: case GL_MENSAJE: c += (t >> 2) % 2; break;
+    case GL_TELEFONO: case GL_PLATA: c += (t >> 1) % 2; break;
+    case GL_TEMPORIZADOR: c += t % 8; break;
+    case GL_ALCELU: c += t % 4 < 3 ? t % 4 : 3; break;
     default: break;
   }
   return c;
@@ -694,6 +697,7 @@ struct Llamada {
   EstadoLlamada estado = L_ESCUCHA;
   std::string subtitulo;                  // lo que dice ella (o lo que entendió de vos)
   std::string haciendo;                   // lo que está haciendo ahora («Mirando la agenda de Juli»)
+  GloboCara globo = GL_NADA;              // y su globo, si la herramienta tiene uno (la agenda, un mensaje…); si no, el lápiz
   std::vector<HechoLlamada> hechos;       // lo que ya hizo: se ve el último
   uint32_t hechoMs = 0;                   // cuándo llegó el último (en `ms`): la pastillita se ve PASTILLA_MS
   uint32_t ms = 0;                        // lo que lleva
@@ -729,7 +733,7 @@ inline void pantallaLlamada(Lienzo& l, const Llamada& c) {
   // ella, grande: escucha, piensa (o hace algo, con su globo) o habla con la boca de la voz
   const int x = cx - FINA * LLAMADA_CARA_K / 2, y = LLAMADA_CARA_Y;
   const GestoCara g = c.estado == L_ESCUCHA ? GE_ESCUCHA : c.estado == L_HABLA ? GE_HABLA : c.haciendo.empty() ? GE_PIENSA : GE_TRABAJANDO;
-  const GloboCara gl = c.estado == L_PIENSA ? (c.haciendo.empty() ? GL_PENSANDO : GL_ESCRIBIENDO) : GL_NADA;
+  const GloboCara gl = c.estado != L_PIENSA ? GL_NADA : c.haciendo.empty() ? GL_PENSANDO : c.globo != GL_NADA ? c.globo : GL_ESCRIBIENDO;
   if (c.cara.hay()) caraConGlobo(l, c.cara, x, y, LLAMADA_CARA_K, g, c.ms, c.boca, gl, 0, 2, x + 29 * LLAMADA_CARA_K, y + 4);
   else sinCara(l, c.nombre, cx, 128, 44);
   // abajo se oscurece y encima va lo que dice
@@ -776,6 +780,7 @@ struct Ajustes {
   int botones = 0;                        // 0 derecha, arriba · 1 derecha, abajo · 2 izquierda, arriba · 3 izquierda, abajo
   bool mesa = true;                       // enchufado, en vez de apagarse queda de reloj
   bool levantar = false;                  // levantarlo con la pantalla apagada la prende un ratito
+  bool girar = false;                     // la pantalla dada vuelta (180°): `botones` sigue diciendo dónde están sin darla vuelta
   bool noMolestar = false; std::string noMolestarHasta;   // «hasta 11:42»
   std::string conexion = "Sin conexión"; bool conexionOk = false;   // «Casa · anda»
   Enlace wifi = EN_NADA, ble = EN_NADA;
@@ -822,6 +827,12 @@ inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   l.rectRedondeado(ANCHO / 2 - 12, 237, 24, 3, 1, tema::RAYITA);
 }
 
+/* Un interruptor de 32 × 18 con su borde izquierdo en x, centrado en cy: verde y la bolita a la derecha si está prendido. */
+inline void interruptor(Lienzo& l, int x, int cy, bool si) {
+  l.rectRedondeado(x, cy - 9, 32, 18, 9, si ? tema::OK : tema::PANEL2);
+  l.circulo(si ? x + 23 : x + 9, cy, 7, si ? tema::SOBRE_OK : tema::TENUE);
+}
+
 /* ---------- Más ajustes: Estado, Botones, Modo mesa, Levantarlo y Este charm ---------- */
 struct MasAjustes {
   std::string estado = "Todo anda"; bool estadoOk = true;
@@ -842,13 +853,7 @@ inline void pantallaMasAjustes(Lienzo& l, const MasAjustes& m) {
     l.iconoEn(iconos[i], r.x + 6 + 7, cy, tema::SUAVE);
     l.escribir(MEDIA, std::string(nombres[i]), r.x + 6 + 14 + 8, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
     l.rect(r.x, r.y + r.h - 1, r.w, 1, tema::PANEL2);
-    if (i == FM_MESA || i == FM_LEVANTAR) {
-      const bool si = i == FM_MESA ? m.mesa : m.levantar;
-      const int x = r.x + r.w - 32;
-      l.rectRedondeado(x, cy - 9, 32, 18, 9, si ? tema::OK : tema::PANEL2);
-      l.circulo(si ? x + 23 : x + 9, cy, 7, si ? tema::SOBRE_OK : tema::TENUE);
-      continue;
-    }
+    if (i == FM_MESA || i == FM_LEVANTAR) { interruptor(l, r.x + r.w - 32, cy, i == FM_MESA ? m.mesa : m.levantar); continue; }
     l.iconoEn(I_DERECHA, r.x + r.w - 6, cy, tema::TENUE);
     const std::string v = i == FM_ESTADO ? m.estado : i == FM_BOTONES ? m.botones : m.version;
     std::u32string u = cortarConPuntos(CHICA, u32(v), 80);
@@ -938,14 +943,21 @@ inline void segmentos(Lienzo& l, int fila, const char* a, const char* b, int ele
     l.centrado(i == elegido ? GUIA : CHICA, i == 0 ? a : b, yCentrado(CHICA, r.y, r.h), i == elegido ? tema::TEXTO : tema::SUAVE, r.x, r.x + r.w);
   }
 }
-inline void pantallaBotones(Lienzo& l, int botones) {
+/* «Dar vuelta la pantalla»: gira la imagen y el táctil 180°; cada botón sigue haciendo lo mismo y los íconos se van con él. */
+inline Rect rectGirarBotones() { return {izq() - 6, 228, der() - izq() + 6, 40}; }
+inline void pantallaBotones(Lienzo& l, int botones, bool girada = false) {
   l.llenar(tema::FONDO);
   encabezado(l, "Botones");
-  l.parrafo(CHICA, "Que los íconos queden al lado de cada botón.", izq(), 46, 180, 2, 16, tema::SUAVE);
+  l.parrafo(CHICA, "Elegí dónde están y qué hace el de arriba.", izq(), 46, 180, 2, 16, tema::SUAVE);
   l.escribir(CHICA, std::string("¿De qué lado están?"), izq(), 88, tema::SUAVE);
   segmentos(l, 0, "Izquierda", "Derecha", botones >= 2 ? 0 : 1);
   l.escribir(CHICA, std::string("¿Cuál va arriba?"), izq(), 160, tema::SUAVE);
   segmentos(l, 1, "Hablar", "Apagar", (botones & 1) ? 1 : 0);
+  const Rect r = rectGirarBotones();
+  const int cy = r.y + r.h / 2;
+  l.rect(r.x, r.y, r.w, 1, tema::PANEL2);
+  l.escribir(MEDIA, std::string("Dar vuelta la pantalla"), r.x + 6, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
+  interruptor(l, r.x + r.w - 32, cy, girada);
 }
 
 /* ---------- Este charm: el nombre, la versión, actualizar y desvincular ---------- */
@@ -1085,7 +1097,7 @@ inline void pantallaRecorrido(Lienzo& l, int paso) {
         const int dx = 19 - x, d2 = dx * dx + y * y;
         if (x >= 19 || d2 <= 19 * 19) l.mezclar(izqB ? x : ANCHO - 38 + (37 - x), cy + y, tema::INFO, 46);
       }
-    l.parrafo(ENCAB, "Para hablarme, mantené apretado este botón", izqB ? 64 : 18, 54, 140, 4, 20, tema::TEXTO);
+    l.parrafo(ENCAB, "Para hablarme, tocá este botón y hablá", izqB ? 64 : 18, 54, 140, 4, 20, tema::TEXTO);
     const int ax = izqB ? 36 : 166;
     l.icono(izqB ? I_FLECHA_IZQ : I_FLECHA, ax, cy - 8, tema::INFO);
     l.parrafo(MEDIA, "Probalo: decime «hola».", izqB ? 64 : 18, cy > 150 ? 142 : 170, 150, 2, 19, tema::SUAVE);

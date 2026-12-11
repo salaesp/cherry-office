@@ -44,7 +44,8 @@ abierto, va por el celu y sigue por ahí 3 minutos antes de volver a probar el w
 Para que sea más rápido: guarda el canal y el punto de acceso de la última vez en la memoria que sobrevive al sueño y va directo (si no
 sirve, busca la red como siempre); no corta el intento de conectarse que empezó al arrancar (antes el primer pedido lo cortaba y empezaba de
 nuevo); muestra lo que trajo la oficina sin esperar a la cara, y la cara queda guardada para el próximo despertar (no la vuelve a pedir si
-no cambió la secretaría). Si lo último anduvo por el celu, el primer pedido espera hasta 8 s a que el celu se reconecte (o a que conecte el
+no cambió la secretaría). La cara también queda guardada cuando lo apagás (en las preferencias, `cara`): al prenderlo se dibuja enseguida y
+la de la oficina se pide igual una vez, justo después de lo primero y antes de las charlas y la Biblioteca, por si cambió sin cambiar el nombre. Si lo último anduvo por el celu, el primer pedido espera hasta 8 s a que el celu se reconecte (o a que conecte el
 wifi, si por wifi se llegaba) en vez de ir por wifi y fallar. El monitor serie dice cuánto tardó: `[wifi] conectado … ms después de
 arrancar` y `[arranque] lo primero de la oficina llegó … ms después`. Arriba a la derecha en Inicio (como la barra de Android) y en los Ajustes, dos íconos dicen por dónde está
 conectado (wifi y Bluetooth: verde el que se usa, gris el que está, apagado el que no).
@@ -63,10 +64,10 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | Pedido | Qué hace |
 |---|---|
 | `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`null` si nadie la atiende) |
-| `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, `agenda` (lo que queda de hoy, hasta 12: `[{hora, texto}]`; y `proximo`, el primero, para los charms de antes de la 3.0), las tarjetas de lo que te espera, `recordar` (cuánto hay «Para recordar»), los avisos nuevos desde el número `desde`, si hay firmware más nuevo y `haciendo`, qué está haciendo ella en la oficina (`pensando`, `leyendo`, `escribiendo`…, como en `/api/actividad`; el charm le pone el mismo globo que la oficina) |
+| `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, `agenda` (lo que queda de hoy, hasta 12: `[{hora, texto}]`; y `proximo`, el primero, para los charms de antes de la 3.0), las tarjetas de lo que te espera, `recordar` (cuánto hay «Para recordar»), los avisos nuevos desde el número `desde`, si hay firmware más nuevo y `haciendo`, qué está haciendo ella en la oficina (`pensando`, `leyendo`, `escribiendo`…, como en `/api/actividad`, o el globo de la herramienta si tiene uno propio: `agenda`, `mensaje`, `plata`, `telefono`, `alcelu`; el charm le pone el mismo globo que la oficina) |
 | `POST /api/charm/transcribir` | `{texto}`: el audio a texto. WAV PCM 16 bits tal cual, o IMA ADPCM 16 kHz mono con `?formato=adpcm` (el que llega por el puente). De 0,3 a 60 s |
 | `POST /api/charm/preguntar` `{texto, sesion, voz?, vivo?, tarjeta?, accion?, archivo?}` | `{reply, sino?, opciones?, hecho?, temporizador?, hechos?}`. Sin `tarjeta`, el texto va a la secretaría en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no, y `opciones`, las que ofreció para elegir (de 2 a 4, cortas: una lista al final o «¿Martes o jueves?»), para tocarlas. `temporizador` (`{segundos, texto}`) es uno que pediste («poné 7 minutos para la pasta»): la secretaría lo pide con una línea `[[temporizador: …]]` que no se ve, y el charm lo cuenta solo y suena aunque esté dormido. `hechos` (`[{id, texto}]`) es lo que hizo mientras contestaba (acciones ya hechas): se puede deshacer. Con `archivo` (el `id` de la Biblioteca), la pregunta es sobre ese archivo. Con `tarjeta`, es la respuesta hablada a esa tarjeta. Con `vivo: true` no espera: `{id}` |
-| `GET /api/charm/respuesta?id=<id>` | La respuesta en vivo: `{texto, haciendo?}` mientras escribe (lo que lleva escrito y qué herramienta usa) y al final `{listo: true, reply, sino?, opciones?, temporizador?, hechos?}` o `{listo: true, error, status}`. El charm pregunta cada 0,7 s (1,5 s por el celu) |
+| `GET /api/charm/respuesta?id=<id>` | La respuesta en vivo: `{texto, haciendo?, globo?}` mientras escribe (lo que lleva escrito, qué herramienta usa y su globo, si tiene uno: la llamada lo muestra) y al final `{listo: true, reply, sino?, opciones?, temporizador?, hechos?}` o `{listo: true, error, status}`. El charm pregunta cada 0,7 s (1,5 s por el celu) |
 | `POST /api/charm/tarjeta` `{id, accion, texto?}` | `{ok}`: un botón de una tarjeta (lo mismo que los botones de los avisos del celular) |
 | `GET /api/charm/recordar` | `{total, items: [{id, tema, hecho, de?}]}`: «Para recordar», lo que se propone sumar a la memoria de las charlas (los primeros 10) |
 | `POST /api/charm/recordar` `{id, accion}` | `{ok}`: `accion` es `sumar` o `descartar` |
@@ -139,7 +140,7 @@ interfaz (`oficina/ui/pixel/`, que solo usa `fillStyle` y `fillRect`) y saca el 
   negro lo que queda por debajo de la mitad (el pelo oscuro, la ropa oscura), marca con una línea negra donde termina el pelo claro (así la cara no
   se pierde con el pelo rubio) y le pone un contorno. 22 × 22.
 
-El charm baja la cara al arrancar; si cambiás la apariencia de la secretaría, la ve al reiniciarse. Cambiar cómo se ve la cara es un cambio solo
+El charm baja la cara al arrancar (mientras, muestra la que guardó); si cambiás la apariencia de la secretaría, la ve al reiniciarse. Cambiar cómo se ve la cara es un cambio solo
 de la oficina: el charm dibuja los puntos que le llegan, así que no hay que volver a cargarle el firmware.
 Hace falta que la oficina tenga la carpeta `oficina/ui/pixel` (en el Docker y en la versión web está; la app de escritorio no la usa).
 
