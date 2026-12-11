@@ -17,6 +17,7 @@ import { Acciones as AccionesPermisos, TodosConectores, cortoHerramienta } from 
 import { Programador, type Ejecucion } from './programador.js'
 import type { Entrega } from './entregas.js'
 import type { Servicios } from './servicios.js'
+import { CambiosPropuesta } from './cambios-propuesta.js'
 import { num, txt, type Fila, type SQLValor } from './sqlite.js'
 import type { Store } from './store.js'
 import { largo, prefijo } from './validar.js'
@@ -48,6 +49,8 @@ export type AccionPropuesta = {
   noDeshecha?: string
   /** Por qué la descartó la persona, si lo dijo (una clave de `motivosDescarte`). */
   motivo?: string
+  /** Los cambios de un toque que se le proponen a la persona (cambios-propuesta.ts, lista JSON como texto), si ya se pensaron. */
+  cambios?: string
   /** Una respuesta o un mail ya escrito (objeto JSON como texto: para, asunto, texto, cc?, estilo?, como?): la persona lo
    *  lee y lo cambia en la tarjeta, y elige mandarlo o guardarlo como borrador (docs/plan-proactiva.md, etapa 3). */
   mail?: string
@@ -98,10 +101,11 @@ export function accionJSON(a: AccionPropuesta): Obj {
     creada: iso(a.creada), actualizada: iso(a.actualizada),
     entrega: a.entrega ?? null, resultado: a.resultado ?? null, ejecucion: a.ejecucion ?? null,
     origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null, motivo: a.motivo ?? null, mail: mailDe(a) ?? null,
+    cambios: CambiosPropuesta.guardados(a.cambios) ?? null,
   }
 }
 
-const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,motivo,mail,creada,actualizada'
+const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,motivo,mail,cambios,creada,actualizada'
 
 function deFila(f: Fila): AccionPropuesta {
   const a: AccionPropuesta = {
@@ -118,6 +122,7 @@ function deFila(f: Fila): AccionPropuesta {
   if (f.nodeshecha !== null && f.nodeshecha !== undefined && txt(f.nodeshecha) !== '') a.noDeshecha = txt(f.nodeshecha)
   if (f.motivo !== null && f.motivo !== undefined && txt(f.motivo) !== '') a.motivo = txt(f.motivo)
   if (f.mail !== null && f.mail !== undefined && txt(f.mail) !== '') a.mail = txt(f.mail)
+  if (f.cambios !== null && f.cambios !== undefined && txt(f.cambios) !== '') a.cambios = txt(f.cambios)
   return a
 }
 
@@ -142,7 +147,7 @@ export class AccionesStore {
     if (this.columnasListas) return
     // origen, nota y planilla llegaron después: las bases viejas no las tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('acciones')").map((f) => txt(f.name))
-    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha', 'motivo', 'mail']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
+    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha', 'motivo', 'mail', 'cambios']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
     this.columnasListas = true
   }
 
@@ -242,6 +247,13 @@ export class AccionesStore {
   }
 
   /** Por qué la descartó (una clave de `motivosDescarte`, o null para borrarlo). */
+  ponerCambios(id: number, cambios: string) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE acciones SET cambios=? WHERE id=?', [cambios, id])
+    } catch {}
+  }
+
   ponerMotivo(id: number, motivo: string | null) {
     try {
       this.preparar()

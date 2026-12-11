@@ -6,9 +6,12 @@
 //        (con un mail ya escrito: `mail` {para?, asunto?, texto?} es lo que la persona cambió y `como` «borrador» lo guarda
 //        como borrador en vez de mandarlo)
 //   POST /api/acciones/:id/motivo {motivo}                   → {accion} (por qué se descartó, después de descartarla)
+//   GET  /api/acciones/:id/cambios                            → {cambios}: los cambios de un toque de una propuesta pendiente
+//        (cambios-propuesta.ts; se piensan la primera vez y quedan guardados; 502 si el modelo no pudo)
 //   POST /api/acciones/:id/deshacer                           → 202 {ejecucion, accion}: deshace una acción hecha (409 si no lo está)
 // Es un router «extra»: atiende antes que el de entregas (que sigue siendo dueño del resto de /api/entregas/*).
 import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones, motivosDescarte } from './acciones.js'
+import { CambiosPropuesta, type Cambio } from './cambios-propuesta.js'
 import { CatalogoConectores, Conectores } from './conectores.js'
 import { mcpAgregadosDe } from './conectores-mcp.js'
 import { tipoDe } from './permisos.js'
@@ -16,6 +19,7 @@ import { mcpDe } from './consultas.js'
 import { decisionesDe } from './decisiones.js'
 import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
+import type { OficinaActiva } from './oficinas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import { ValidarReglas, reglaDesde, reglaJSON, type Regla } from './modelo-flujos.js'
 import { ejecucionJSON } from './programador.js'
@@ -65,6 +69,15 @@ export class GobiernoRouter implements SubRouter {
             store.ponerMotivo(id, motivoDe(objeto(body)) ?? null)
             return [200, { accion: accionJSON(store.una(a.carpeta, id)!) }]
           }
+          if (partes.length === 4 && partes[3] === 'cambios') {
+            if (method !== 'GET') return no405
+            const id = entero(partes[2]!)
+            if (id === undefined || id <= 0) return [404, { error: 'No existe esa acción.' }]
+            try { return [200, { cambios: await this.cambios(this.s.oficinas.requerirActiva(), id) }] } catch (e) {
+              if (e instanceof ErrorAPI) throw e
+              throw new ErrorAPI(502, e instanceof Error ? e.message : 'No se pudieron pensar cambios.')
+            }
+          }
           if (partes.length === 4 && partes[3] === 'deshacer') {
             if (method !== 'POST') return no405
             const id = entero(partes[2]!)
@@ -84,6 +97,33 @@ export class GobiernoRouter implements SubRouter {
         default: return null
       }
     })
+  }
+
+  // MARK: cambios de un toque
+
+  private readonly pensando = new Map<number, Promise<Cambio[]>>()
+
+  /** Los cambios de un toque de una propuesta (cambios-propuesta.ts): los guardados, o se piensan una vez si sigue pendiente. */
+  private async cambios(act: OficinaActiva, id: number): Promise<Cambio[]> {
+    const store = accionesDe(this.s)
+    const ac = store.una(act.carpeta, id)
+    if (!ac) throw new ErrorAPI(404, 'No existe esa acción.')
+    const ya = CambiosPropuesta.guardados(ac.cambios)
+    if (ya !== undefined) return ya
+    if (ac.estado !== 'pendiente') return []
+    const enCurso = this.pensando.get(id)
+    if (enCurso) return enCurso
+    const de = act.oficina.agentes.find((a) => a.id === ac.agente)
+    const mensajes = this.s.store.mensajes(ac.sid, 30).filter((m) => !m.e && m.t.trim() !== '').map((m) => ({ r: m.r, t: m.t }))
+    const conectores = [...new Set((de?.conectores ?? []).map((c) => c.servidor))]
+    const p = CambiosPropuesta.pedir(this.s, act.carpeta, ac.agente, `accion:${id}`, {
+      duenio: act.oficina.duenio, agente: de?.nombre ?? ac.agente, ...(de?.rol ? { rol: de.rol } : {}),
+      herramienta: ac.herramienta, resumen: ac.resumen, detalle: ac.detalle, ...(ac.nota ? { nota: ac.nota } : {}), conectores, mensajes,
+    })
+      .then((r) => { store.ponerCambios(id, JSON.stringify(r)); return r })
+      .finally(() => { this.pensando.delete(id) })
+    this.pensando.set(id, p)
+    return p
   }
 
   // MARK: reglas

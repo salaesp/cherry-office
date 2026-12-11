@@ -417,3 +417,7 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .hoja-det .band-det.det-entrega > .der-pie { margin-left: 0; position: sticky; bottom: 0; background: var(--panel); }
 .det-saltar { display: flex; justify-content: flex-end; margin-bottom: 4px; }
 .det-saltar .enlace { display: inline-flex; align-items: center; gap: 4px; }
+/* «¿Algo para cambiar?» debajo de una propuesta de acción (entregables.js, cajaCambios) */
+.acc-cambios { margin-top: 20px; }
+.acc-cambios .det-resp { margin-bottom: 10px; }
+.acc-cambios .det-nota { margin: 6px 2px 0; }

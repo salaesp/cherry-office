@@ -143,6 +143,11 @@ async function main() {
     if (fs.existsSync(p('resp.sugerencia.json'))) { process.stdout.write(fs.readFileSync(p('resp.sugerencia.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"sugerir":true,"texto":"Conviene el mail: es más rápido.","respuestas":["Sí, dale","No, esperá"]}', is_error: false, total_cost_usd: 0.002 })); fin(); return 0
   }
+  // los cambios de un toque de una propuesta (cambios-propuesta.ts): lo de resp.cambios.json si existe
+  if (m.includes('qué cambios cortos podría querer pedirle')) {
+    if (fs.existsSync(p('resp.cambios.json'))) { process.stdout.write(fs.readFileSync(p('resp.cambios.json'))); fin(); return 0 }
+    salida(JSON.stringify({ type: 'result', result: '{"cambios":[{"texto":"Pasalo a las 22","nota":null},{"texto":"Mejor como tarea","nota":"Te va a avisar igual"}]}', is_error: false, total_cost_usd: 0.002 })); fin(); return 0
+  }
   // ejecutar una acción (acciones.ts): usa la herramienta y devuelve lo que creó; deshacerla: resp.deshacer.json si existe
   {
     const ac = /^Acción aprobada \(([^)]+)\):/m.exec(m)
