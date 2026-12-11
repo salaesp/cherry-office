@@ -204,6 +204,37 @@ describe('El Creador', () => {
     expect(diasMalos.error).toBe(true)
   })
 
+  test('una tarea «por horas» (cadaHoras, horaFin) queda lista y al aplicarla corre cada tantas horas; modificar la cambia o la vuelve diaria', async () => {
+    const b = await banco([{ id: 'val', depto: 'redes', rol: 'Analista' }])
+    const t = await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'Mirar precios', consigna: 'Mirá los precios', dias: [1, 2, 3, 4, 5], hora: '08:00', cadaHoras: 2, horaFin: '20:00', periodicidad: 'por horas' })
+    expect(str(t.t.estado), t.texto).toBe('lista')
+    // formatos malos: cada 5 horas, horaFin sin cadaHoras, horaFin antes de la hora, con diasMes, con espera
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', dias: [1], hora: '08:00', cadaHoras: 5 })).error).toBe(true)
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', dias: [1], hora: '08:00', horaFin: '20:00' })).error).toBe(true)
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', dias: [1], hora: '08:00', cadaHoras: 2, horaFin: '07:00' })).error).toBe(true)
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', diasMes: [1], hora: '08:00', cadaHoras: 2 })).error).toBe(true)
+    expect((await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'A', consigna: 'B', espera: 'C', cadaHoras: 2 })).error).toBe(true)
+    const r = await b.f.post('/api/creador/aplicar', { ids: [str(t.t.id)] })
+    expect(r.status, JSON.stringify(r.obj)).toBe(200)
+    const tarea = () => lista(leerOficina(b.f).tareas).find((x) => str(x.id) === 'mirar-precios')!
+    expect(tarea()).toMatchObject({ dias: [1, 2, 3, 4, 5], hora: '08:00', cadaHoras: 2, horaFin: '20:00' })
+    // modificar: cada 3 horas y hasta el final del día
+    const m = await b.proponer('tarea', 'modificar', { origen: AGENDA, datos: { cadaHoras: 3, horaFin: '23:59' }, objetivo: 'mirar-precios' })
+    expect(str(m.t.estado), m.texto).toBe('lista')
+    expect((await b.f.post('/api/creador/aplicar', { ids: [str(m.t.id)] })).status).toBe(200)
+    expect(tarea().cadaHoras).toBe(3)
+    expect(tarea().horaFin).toBeUndefined()
+    // cadaHoras 0: vuelve a una vez por día
+    const d = await b.proponer('tarea', 'modificar', { origen: AGENDA, datos: { cadaHoras: 0 }, objetivo: 'mirar-precios' })
+    expect((await b.f.post('/api/creador/aplicar', { ids: [str(d.t.id)] })).status).toBe(200)
+    expect(tarea().cadaHoras).toBeUndefined()
+    // a una diaria se le puede poner por horas
+    const p = await b.proponer('tarea', 'modificar', { origen: AGENDA, datos: { cadaHoras: 1, horaFin: '12:00' }, objetivo: 'mirar-precios' })
+    expect(str(p.t.estado), p.texto).toBe('lista')
+    expect((await b.f.post('/api/creador/aplicar', { ids: [str(p.t.id)] })).status).toBe(200)
+    expect(tarea()).toMatchObject({ cadaHoras: 1, horaFin: '12:00' })
+  })
+
   test('una tarea que espera algo queda lista sin hora ni días, con quién la vigila y hasta cuándo; al aplicarla queda esperando', async () => {
     const b = await banco([{ id: 'val', depto: 'redes', rol: 'Analista' }])
     const t = await b.crear('tarea', AGENDA, { agente: 'val', nombre: 'Cargar envío', consigna: 'Cargá el envío en la página del importador', espera: 'Llega el mail de Bringit avisando el despacho' })
