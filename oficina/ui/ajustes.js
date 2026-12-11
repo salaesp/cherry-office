@@ -1257,7 +1257,7 @@ App.Ajustes = (function () {
       if (r.corriendo) { esperar(a.commit); return; }
       var u = r.ultima;
       if (u && u.terminada && !u.ok) hj.cuerpo.appendChild(aviso('error', 'La última actualización falló', '(' + App.hace(u.terminada) + ').', salida(u.salida)));
-      if (r.cambiosLocales) hj.cuerpo.appendChild(aviso('aviso', 'Hay cambios sin guardar en el repo de esta máquina.', 'Hay que guardarlos o descartarlos ahí antes de actualizar.'));
+      if (r.cambiosLocales) hj.cuerpo.appendChild(aviso('aviso', r.docker ? 'Hay cambios sin guardar en el repo de la compu donde corre Docker.' : 'Hay cambios sin guardar en el repo de esta máquina.', 'Hay que guardarlos o descartarlos ahí antes de actualizar.'));
       if (r.error) hj.cuerpo.appendChild(aviso('error', 'No pude buscar cambios.', String(r.error).replace(/^No pude buscar cambios:\s*/, '')));
       var version = 'Oficina ' + a.version;
       if (!hay) {
@@ -1275,14 +1275,14 @@ App.Ajustes = (function () {
         App.caja([App.fila({ marca: 'recargar', tono: 'info', titulo: n ? (n === 1 ? '1 cambio nuevo' : n + ' cambios nuevos') : 'Hay cambios nuevos',
           sub: 'Tenés ' + version + ' · ' + de, principal: boton })].concat(filas)),
         err,
-        h('div.ayuda', (r.reinicia === false ? 'Son cambios de la interfaz: se aplican al instante, sin reiniciar el servidor ni cortar a nadie, y la página se recarga sola.' : 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola.') + ' La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
+        h('div.ayuda', r.docker ? 'La compu donde corre Docker trae los cambios, prepara la imagen y vuelve a crear las oficinas que tiene (esta y las de los demás): tarda unos minutos, se cortan unos segundos y la página se recarga sola.' : (r.reinicia === false ? 'Son cambios de la interfaz: se aplican al instante, sin reiniciar el servidor ni cortar a nadie, y la página se recarga sola.' : 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola.') + ' La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
         pie(r)));
     }
     function actualizar(r) {
       var n = r.procesosVivos || 0;
       if (r.reinicia === false) { err.textContent = ''; api().post('/api/actualizacion').then(function () { esperar(r.actual.commit, (r.nuevos || []).length || r.pendientes || 0, true); }).catch(function (e) { err.textContent = e.message; }); return; }
       App.confirmar('Actualizar y reiniciar', (n ? 'Hay ' + (n === 1 ? 'un agente trabajando' : n + ' agentes trabajando') + ': se cortan al reiniciar. ' : '') +
-        'El servidor se reinicia y la página se recarga sola cuando vuelve (tarda un par de minutos).', 'Actualizar').then(function (si) {
+        (r.docker ? 'Se actualizan todas las oficinas de esa compu (también las de los demás) y la página se recarga sola cuando vuelve (tarda unos minutos).' : 'El servidor se reinicia y la página se recarga sola cuando vuelve (tarda un par de minutos).'), 'Actualizar').then(function (si) {
         if (!si) return;
         err.textContent = '';
         api().post('/api/actualizacion').then(function () { esperar(r.actual.commit, (r.nuevos || []).length || r.pendientes || 0, true); }).catch(function (e) { err.textContent = e.message; });

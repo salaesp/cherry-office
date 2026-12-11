@@ -65,6 +65,13 @@
         'Al actualizar se vuelve a crear su contenedor con la imagen nueva: conserva sus datos, su sesión de Claude, sus dispositivos y su dirección. Se corta unos segundos.'],
         [boton(corriendoViejas.length === 1 ? 'Actualizar' : 'Actualizar todas', 'primario', function () { return api('POST', '/api/oficinas/actualizar'); })]));
     }
+    var act = e.actualizacion;
+    var ETAPA = { planos: 'trayendo los cambios (git pull)', construyendo: 'preparando la imagen', reinicio: 'rehaciendo las oficinas' };
+    if (act && act.corriendo) av.appendChild(aviso('aviso', ['Una oficina pidió actualizar: ' + (ETAPA[act.etapa] || act.etapa) + '…']));
+    else if (act && act.ultima && !act.ultima.ok && act.ultima.terminada && Date.now() - act.ultima.terminada < 3600000) {
+      var ls = String(act.ultima.salida || '').trim().split('\n');
+      av.appendChild(aviso('error', ['La actualización que pidió una oficina no terminó.', ls[ls.length - 1] || '']));
+    }
     $('preparar').hidden = !e.docker.ok || !e.imagen.existe || e.imagen.construyendo || e.imagen.vieja;
     pintarOficinas(e);
     pintarVoz(e.voz);

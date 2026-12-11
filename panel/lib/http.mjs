@@ -1,6 +1,7 @@
 // La API local del panel. Controla Docker, así que se defiende como el servidor de la oficina: solo escucha en 127.0.0.1 y rechaza
 // un `Host` que no sea de la propia compu (contra DNS rebinding), un `Origin` ajeno y escrituras que no sean JSON (contra un
 // formulario de otra página).
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -16,7 +17,7 @@ export function crearManejador({ panel, puerto, raizUI }) {
     const d = () => { try { return JSON.parse(cuerpo.toString('utf8') || '{}') } catch { throw new Error('El pedido no es JSON.') } }
     let r
     if (m === 'GET' && p === '/api/panel') return [200, await panel.estado()]
-    if (m === 'POST' && p === '/api/imagen/construir') { panel.construirImagen(); return [200, { ok: true }] }
+    if (m === 'POST' && p === '/api/imagen/construir') { void panel.construirImagen(); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/descargar') { panel.descargarModelo(d().id); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/activar') { await panel.activarVoz(d().id); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/apagar') { await panel.apagarVoz(); return [200, { ok: true }] }
@@ -55,4 +56,29 @@ export function crearManejador({ panel, puerto, raizUI }) {
       return json(400, { error: e instanceof Error ? e.message : String(e) })
     }
   }
+}
+
+/** La puerta de las oficinas (otro puerto, lo que ven desde su contenedor por host.docker.internal): solo
+ *  /oficina/actualizacion, y solo para una oficina del panel que se presenta con su clave de administración. */
+export function crearManejadorOficinas({ panel }) {
+  return async function manejar(method, url, headers = {}) {
+    const m = method.toUpperCase()
+    const u = new URL(url, 'http://x')
+    if (u.pathname !== '/oficina/actualizacion') return json(404, { error: 'no' })
+    const id = String(headers['x-oficina'] ?? '')
+    const clave = /^Bearer (.+)$/.exec(String(headers.authorization ?? ''))?.[1] ?? ''
+    if (!/^[a-z0-9-]{1,60}$/.test(id) || !iguales(clave, panel.oficinas.claveDe(id))) return json(401, { error: 'no autorizado' })
+    try {
+      if (m === 'GET') return json(200, await panel.actualizador.estado(id))
+      if (m === 'POST') return panel.actualizador.arrancar() ? json(202, { ok: true }) : json(409, { error: 'Ya se está actualizando.' })
+      return json(405, { error: 'método no permitido' })
+    } catch (e) {
+      return json(400, { error: e instanceof Error ? e.message : String(e) })
+    }
+  }
+}
+
+function iguales(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b))
+  return x.length === y.length && crypto.timingSafeEqual(x, y)
 }

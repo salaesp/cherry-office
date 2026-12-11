@@ -11,6 +11,10 @@ export const porDefecto = {
   vozPuerto: 8178,
   /** Dónde escucha el servidor de voz. Mac/Windows: solo esta compu (Docker Desktop llega por host.docker.internal). Linux: todas. */
   vozHost: process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1',
+  /** Por dónde las oficinas le piden al panel que las actualice (desde su contenedor, por host.docker.internal). Las pide con
+   *  su clave de administración. Mac/Windows: solo esta compu; Linux: todas (el contenedor llega por la IP del puente). */
+  oficinasPuerto: 8799,
+  oficinasHost: process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1',
   /** Nombres extra por los que se entra a las oficinas (HQ_HOSTS), separados por comas. */
   hostsExtra: '',
 }

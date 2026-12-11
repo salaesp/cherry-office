@@ -12,6 +12,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crearActualizadorDocker } from './actualizar-docker.js'
 import { crearActualizador } from './actualizar-web.js'
 import { createBackend } from './backend.js'
 import { Config } from './config.js'
@@ -40,7 +41,9 @@ try {
 }
 
 // Solo la versión web (un clon git con actualizar.sh) se actualiza desde la interfaz; la app de escritorio usa las releases.
+// En Docker (creada por el panel), la misma sección se lo pide al panel de la compu (actualizar-docker.ts).
 const actualizador = crearActualizador({ repo, datosDir: backend.config.datosDir, env, procesosVivos: () => backend.runner.procesosVivos })
+  ?? crearActualizadorDocker(env, () => backend.runner.procesosVivos)
 if (actualizador) backend.servicios.router.registrarExtra(actualizador)
 
 const hostsExtra = (env.HQ_HOSTS ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')

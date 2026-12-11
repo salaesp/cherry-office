@@ -49,13 +49,15 @@ export function hostsDe({ id, puerto, extra = '', dns = '', ip = '' }) {
   return [...new Set(l)].join(',')
 }
 
-/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen, protegida, claveAdmin, urlPublica} */
+/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen, protegida, claveAdmin, urlPublica, panelUrl} */
 export function argsApp(p) {
   const n = nombresDe(p.id)
   const bind = p.acceso === 'red' ? '0.0.0.0' : '127.0.0.1'
   const env = {
     HQ_HOSTS: hostsDe(p), ...(p.voz ? { HQ_VOZ_URL: p.voz } : {}),
     ...(p.protegida ? { HQ_AUTH: '1', HQ_CLAVE_ADMIN: p.claveAdmin, ...(p.urlPublica ? { HQ_URL_PUBLICA: p.urlPublica } : {}) } : {}),
+    // para actualizarse desde su propia interfaz se lo pide al panel (con su clave: solo las protegidas)
+    ...(p.protegida && p.panelUrl ? { HQ_PANEL_URL: p.panelUrl, HQ_OFICINA_ID: p.id } : {}),
   }
   const etiquetas = {
     'cherry-office': '1', 'cherry-office.rol': 'app', 'cherry-office.id': p.id, 'cherry-office.nombre': p.nombre,
@@ -127,8 +129,8 @@ export function ipLocal(interfaces = os.networkInterfaces()) {
 }
 
 export class Oficinas {
-  constructor({ docker, config, imagen, carpetaTs = config.ts, hacerEstado = fetchEstado, ip = ipLocal, puertoLibreFn = puertoLibre, llamar = llamarOficina }) {
-    Object.assign(this, { docker, config, imagen, carpetaTs, hacerEstado, ip, puertoLibreFn, llamar })
+  constructor({ docker, config, imagen, carpetaTs = config.ts, hacerEstado = fetchEstado, ip = ipLocal, puertoLibreFn = puertoLibre, llamar = llamarOficina, panelUrl = '' }) {
+    Object.assign(this, { docker, config, imagen, carpetaTs, hacerEstado, ip, puertoLibreFn, llamar, panelUrl })
   }
 
   claveDe(id) { return claveAdminDe(this.config.secreto(), id) }
@@ -174,7 +176,7 @@ export class Oficinas {
     const e = c.etiquetas
     const protegida = e['cherry-office.auth'] === '1'
     const args = argsApp({ id, nombre: e['cherry-office.nombre'], puerto: Number(e['cherry-office.puerto']), acceso: e['cherry-office.acceso'], voz: e['cherry-office.voz'], dns,
-      extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida, ...(protegida ? { claveAdmin: this.claveDe(id) } : {}), ...(protegida && dns ? { urlPublica: `https://${dns}` } : {}) })
+      extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida, panelUrl: this.panelUrl, ...(protegida ? { claveAdmin: this.claveDe(id) } : {}), ...(protegida && dns ? { urlPublica: `https://${dns}` } : {}) })
     await this.docker.quitar(nombresDe(id).app)
     await this.docker.correr(args)
   }
@@ -196,7 +198,7 @@ export class Oficinas {
         fs.writeFileSync(path.join(dir, 'serve.json'), configServe(id, { funnel: acceso === 'internet' }))
         await this.docker.correr(argsTailscale({ id, nombre: nom, carpetaConfig: dir, claveAuth: claveAuth.trim() }))
       }
-      await this.docker.correr(argsApp({ id, nombre: nom, puerto, acceso, voz: voz ? vozUrl : '', dns: '', extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida: true, claveAdmin: this.claveDe(id) }))
+      await this.docker.correr(argsApp({ id, nombre: nom, puerto, acceso, voz: voz ? vozUrl : '', dns: '', extra: this.config.get('hostsExtra'), ip: this.ip(), imagen: this.imagen, protegida: true, claveAdmin: this.claveDe(id), panelUrl: this.panelUrl }))
     } catch (e) {
       await this.docker.quitar(n.app); await this.docker.quitar(n.ts); await this.docker.quitarRed(n.red)
       fs.rmSync(path.join(this.carpetaTs, id), { recursive: true, force: true })
