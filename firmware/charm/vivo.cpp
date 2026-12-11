@@ -130,7 +130,8 @@ static std::atomic<uint32_t> statLeido{0}, statPerdido{0}, statMandado{0}, statE
 
 static void tareaOreja(void*) {
   static int16_t est[TANDA * 2], mono[TANDA];
-  while (orejaSigue) {
+  if (!placa_mic(true)) micMal = true;               // el micrófono, prendido mientras dura la llamada
+  while (orejaSigue && !micMal) {
     if (!placa_audio_leer(est, TANDA)) { micMal = true; break; }
     if (!oir || (int32_t)(millis() - oirDesde.load()) < 0) continue;   // ella habla, o lo que quedó del parlante
     mezclarEstereo(est, TANDA, mono);
@@ -142,6 +143,7 @@ static void tareaOreja(void*) {
     portEXIT_CRITICAL(&orejaMux);
     statLeido += TANDA; statPerdido += perdidas;
   }
+  placa_mic(false);
   orejaCorre = false;
   vTaskDelete(nullptr);
 }

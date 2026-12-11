@@ -16,8 +16,10 @@
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado y con el modo mesa,
 //   en vez de apagarse queda de reloj. Con batería, a los 10 minutos apagado duerme del todo (aunque el celu esté de puente) y se
 //   despierta cada 15 minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para
-//   que el celu se conecte. Tocar la pantalla apagada (o levantarlo, si está prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10
-//   minutos, así en la mochila igual se duerme.
+//   que el celu se conecte. Con la pantalla apagada el táctil duerme: la prende un botón (dormido del todo, BOOT). Levantarlo (si está
+//   prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10 minutos, así en la mochila
+//   igual se duerme. Cada sensor está prendido solo mientras se usa: el acelerómetro con «Al levantarlo» y la pantalla apagada, el
+//   micrófono mientras escucha y el parlante mientras suena (en la llamada, de punta a punta). El giroscopio no se usa.
 //   PWR: vuelve (cierra lo que esté encima, o apaga la pantalla en Inicio).
 //   BOOT apretado 5 segundos al encender: borra la configuración.
 // Vincular: la primera vez se suma desde el celu (Android, Chrome): Ajustes › Dispositivos › Sumar charm, por Bluetooth. Después
@@ -337,6 +339,41 @@ static void guardarCaraRtc(const Cara& c, const std::string& de) {
   rtcCaraBoca[0] = (int8_t)c.bocaX; rtcCaraBoca[1] = (int8_t)c.bocaY; rtcCaraBoca[2] = (int8_t)c.bocaAncho;
   strcpy(rtcCaraDe, de.c_str());
 }
+/* La cara también queda en la memoria que sobrevive a apagarlo: al prenderlo se dibuja enseguida, sin esperar a la oficina (antes
+   se veía la «C» hasta que llegaba, después de varias conexiones seguras). Se escribe solo cuando cambia la secretaria. */
+static void guardarCaraFlash(const Cara& c, const std::string& de) {
+  if (c.ancho <= 0 || c.alto <= 0 || c.ancho > CARA_MAX || c.alto > CARA_MAX || de.empty() || de.size() >= sizeof rtcCaraDe) return;
+  const size_t n = (size_t)c.ancho * c.alto;
+  if (c.color.size() < n || c.opaco.size() < n) return;
+  std::vector<uint8_t> b(5 + n * 3);
+  b[0] = (uint8_t)c.ancho; b[1] = (uint8_t)c.alto; b[2] = (uint8_t)(int8_t)c.bocaX; b[3] = (uint8_t)(int8_t)c.bocaY; b[4] = (uint8_t)(int8_t)c.bocaAncho;
+  memcpy(&b[5], c.color.data(), n * 2); memcpy(&b[5 + n * 2], c.opaco.data(), n);
+  Preferences f; if (!f.begin("cara", false)) return;
+  f.remove("de");                                    // primero sin dueño: si se corta a mitad, no queda una cara a medias como buena
+  bool ok = f.putBytes("dibujo", b.data(), b.size()) == b.size();
+  if (ok) f.putString("de", de.c_str());
+  f.end();
+  Serial.printf("[cara] guardada para el próximo arranque (%dx%d): %s\n", c.ancho, c.alto, ok ? "bien" : "no entró");
+}
+/* La cara guardada en la memoria que sobrevive a apagarlo, si hay (y de quién es). */
+static bool caraDeFlash(Cara& c, std::string& de) {
+  Preferences f; if (!f.begin("cara", true)) return false;
+  de = f.getString("de", "").c_str();
+  size_t largo = f.getBytesLength("dibujo");
+  std::vector<uint8_t> b(largo);
+  bool ok = !de.empty() && largo > 5 && f.getBytes("dibujo", b.data(), largo) == largo;
+  f.end();
+  if (!ok) return false;
+  const int w = b[0], h = b[1];
+  const size_t n = (size_t)w * h;
+  if (!w || !h || w > CARA_MAX || h > CARA_MAX || largo != 5 + n * 3) return false;
+  c.ancho = w; c.alto = h; c.bocaX = (int8_t)b[2]; c.bocaY = (int8_t)b[3]; c.bocaAncho = (int8_t)b[4];
+  c.color.resize(n); memcpy(c.color.data(), &b[5], n * 2);
+  c.opaco.assign(&b[5 + n * 2], &b[5 + n * 3]);
+  return true;
+}
+static void borrarCaraFlash() { Preferences f; if (f.begin("cara", false)) { f.clear(); f.end(); } }
+
 /* La cara del despertar anterior, si hay (y de quién es). */
 static bool caraDeRtc(Cara& c, std::string& de) {
   if (!rtcCaraDe[0] || !rtcCaraAncho || !rtcCaraAlto || rtcCaraAncho > CARA_MAX || rtcCaraAlto > CARA_MAX) return false;
@@ -350,9 +387,19 @@ static bool caraDeRtc(Cara& c, std::string& de) {
 
 static void sondear(void*) {
   std::string conCara;   // de quién es la cara que ya está
-  { Cara c; if (caraDeRtc(c, conCara)) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); } }
-  bool primera = true, llego = false;
   const uint32_t t0 = millis();
+  // la guardada se compara solo por el nombre: al prenderlo se pide igual una vez (ya dibujada, sin apuro), por si le cambiaron la
+  // cara sin cambiarle el nombre; se vuelve a escribir solo si vino distinta
+  bool revisar = false; Cara guardada;
+  {
+    Cara c;
+    const bool rtc = caraDeRtc(c, conCara);
+    const bool flash = !rtc && caraDeFlash(c, conCara);
+    if (flash) { guardarCaraRtc(c, conCara); revisar = true; guardada = c; }
+    if (rtc || flash) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); }
+    Serial.printf("[arranque] la cara: %s\n", rtc ? "la del despertar anterior" : flash ? "la guardada (al prenderlo)" : "no hay guardada, la pido a la oficina");
+  }
+  bool primera = true, llego = false;
   int fallos = 0;
   for (;;) {
     uint32_t espera = placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS;
@@ -371,6 +418,29 @@ static void sondear(void*) {
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
       if (d.status != 401 && fallos < 3) continue;
     } else fallos = 0;
+    // primero lo que trajo (que se vea ya) y enseguida, si cambió, la cara: antes de la batería, las charlas y la Biblioteca, que son
+    // una conexión segura cada una (2 o 3 s) y la dejaban para el final
+    if (d.status == 200 && !llego) {
+      llego = true;
+      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
+    }
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    nuevo = d; hayNuevo = true;
+    xSemaphoreGive(mutex);
+    if (d.status == 200 && (d.secretaria != conCara || revisar)) {
+      Cara c;
+      Pedido p; p.ruta = "/api/charm/cara?color=1";
+      Resp r = pedir(p);
+      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
+        const bool igual = revisar && d.secretaria == conCara && c.ancho == guardada.ancho && c.alto == guardada.alto && c.color == guardada.color &&
+                           c.opaco == guardada.opaco && c.bocaX == guardada.bocaX && c.bocaY == guardada.bocaY && c.bocaAncho == guardada.bocaAncho;
+        revisar = false; guardada = Cara();
+        conCara = d.secretaria; guardarCaraRtc(c, conCara);
+        if (!igual) guardarCaraFlash(c, conCara);
+        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
+        Serial.printf("[arranque] la cara de la oficina llegó %u ms después de arrancar\n", (unsigned)(millis() - t0));
+      }
+    }
     static uint32_t batMandada = 0;
     if (d.status == 200 && (rtcBat.pendientes() > 0 || rtcEv.pendientes() > 0) && (!batMandada || millis() - batMandada > MANDAR_BAT_MS || rtcBat.pendientes() >= RegistroBat::N / 2 || rtcEv.pendientes() >= RegistroEv::N / 2)) {
       batMandada = millis();
@@ -383,23 +453,6 @@ static void sondear(void*) {
       previa = millis();
       traerCharlas();
       if (!vivoCorriendo()) traerBiblioteca();
-    }
-    if (d.status == 200 && !llego) {
-      llego = true;
-      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
-    }
-    // primero lo que trajo (que se vea ya) y después, si cambió, la cara
-    xSemaphoreTake(mutex, portMAX_DELAY);
-    nuevo = d; hayNuevo = true;
-    xSemaphoreGive(mutex);
-    if (d.status == 200 && d.secretaria != conCara) {
-      Cara c;
-      Pedido p; p.ruta = "/api/charm/cara?color=1";
-      Resp r = pedir(p);
-      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
-        conCara = d.secretaria; guardarCaraRtc(c, conCara);
-        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
-      }
     }
   }
 }
@@ -541,6 +594,7 @@ static void tareaDeGrabar(void*) {
       grabN = grabN + TANDA;
       if (grabAuto && (finDeHabla.muestra(grabNivel, 20) || finDeHabla.vencio())) break;   // la llamada: terminó de hablar
     }
+    placa_mic(false);                                // el micrófono, prendido solo mientras escucha
     grabActiva = false;
   }
 }
@@ -551,8 +605,9 @@ static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = 
   int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
   if (b < 0) { mostrarCartel("Esperá un momento", "", tema::AVISO); return false; }
   if (!hayCamino() && cfg.ssid.empty()) { mostrarCartel("Sin conexión", "", tema::PELIGRO); return false; }
+  if (!placa_mic(true)) { mostrarCartel("No anda el micrófono", "", tema::PELIGRO); return false; }
   wavOcupado[b] = true; grabBuffer = b;
-  if (!automatico) placa_pitido(1320, 50);
+  if (!automatico) placa_pitido(1320, 50);           // el micrófono ya está prendido: el pitido dice que escucha
   grabDestino = wavs[b] + 22;                        // 44 bytes = 22 muestras de cabecera
   grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = automatico; grabActiva = true;
   grabConBoot = !automatico; grabTarjeta = tarjeta;
@@ -1855,8 +1910,7 @@ static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
   if (!suelto) apagadaDesde = millis();               // un vistazo no vuelve a contar los 10 minutos para dormirse
-  if (hay & PLACA_OK_MOVIM) placa_movimiento();      // cómo quedó apoyado: lo que cuenta es moverlo desde acá
-  levantar = Levantar();
+  levantar = Levantar();                             // el acelerómetro se prende ahora (en el loop): cuenta moverlo desde acá
 }
 
 static bool ocupado() { return vista == VI_LLAMADA || (vista == VI_CHARLA && vistaCharla.modo != MC_NORMAL) || pregunta || tocando; }
@@ -2051,7 +2105,7 @@ void setup() {
     despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
     if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
   }
-  // lo despertó la pantalla: puede ser sin querer (en la mochila), así que es un vistazo y, si no se usa, se vuelve a dormir enseguida
+  // lo despertó la pantalla (versiones viejas: ahora el táctil duerme y no despierta): un vistazo que, si no se usa, se vuelve a dormir
   if (desperto == PLACA_DESPERTO_TOQUE) { suelto = true; vistazos = 1; apagadaDesde = millis() - DORMIR_MS - 1; tragar = true; }
   if (desperto == PLACA_DESPERTO_BOTON) usado();
   if (!arrancoApagado) { placa_pantalla_dormir(false); placa_brillo(brilloAhora()); }
@@ -2064,6 +2118,7 @@ void setup() {
     if (placa_boot_abajo()) {
       prefs.clear();
       Preferences v; v.begin("vinculos", false); v.clear(); v.end();
+      borrarCaraFlash();
       mensajeYa("Borrado", "Soltá el botón.");
       while (placa_boot_abajo()) delay(20);
       ESP.restart();
@@ -2088,7 +2143,7 @@ void setup() {
 
   if (!configurado()) { vista = VI_VINCULAR; vinc = Vincular(); vinc.nombreBle = nombreBle(); }
   else vista = VI_INICIO;
-  if (arrancoApagado) { luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
+  if (arrancoApagado) { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
   if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
   ultimaUi = millis();
@@ -2514,6 +2569,12 @@ void loop() {
     vincularCon(config);
   }
 
+  // ---- cada sensor prendido solo si se usa ----
+  // el acelerómetro: con la pantalla apagada y «Al levantarlo» (y si no se pasó de vistazos); el parlante se apaga solo al rato de
+  // sonar, salvo en la llamada (el micrófono lo abre y lo cierra quien escucha)
+  if (hay & PLACA_OK_MOVIM) placa_movimiento_prender(luz == LUZ_APAGADA && ajustes.levantar && vistazos < MAX_VISTAZOS);
+  if (hay & PLACA_OK_AUDIO) placa_parlante_reposo(vista == VI_LLAMADA);
+
   // ---- entrada ----
   int tx = 0, ty = 0;
   const bool dedo = (hay & PLACA_OK_TACTIL) && placa_tactil(&tx, &ty);
@@ -2522,9 +2583,8 @@ void loop() {
   const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
   if (dedo || bootBajo || pwr) {
     if (luz == LUZ_APAGADA || vista == VI_MESA) {   // despertar la pantalla no cuenta como apretar nada (BOOT sí: hablar)
-      // tocar la pantalla apagada es un vistazo (puede ser sin querer: en la mochila); un botón, no
-      if (luz == LUZ_APAGADA && dedo && !bootBajo && !pwr) { suelto = true; if (vistazos < MAX_VISTAZOS) vistazos++; }
-      else usado();
+      // con la pantalla apagada el táctil duerme: la prende un botón (el dedo solo llega acá en el modo mesa)
+      usado();
       prenderPantalla();
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }
