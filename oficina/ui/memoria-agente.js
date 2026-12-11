@@ -45,16 +45,36 @@
       textoBorrar: 'Se borra de la memoria de ' + a.nombre + '. No se puede deshacer.' };
   }
 
-  /* el estado de un asunto como insignia: lo trabado en ámbar (te espera), salvo con `calmo` (donde ya avisa la Bandeja) */
+  /* los compromisos (docs/plan-proactiva.md, etapa 2; issue #73, opción A): la secretaría los guarda como asuntos comunes,
+     con el próximo paso empezando con «Le debe:» (lo que prometió la persona) o «Le deben:» (lo que espera de otro). En
+     pantalla ese comienzo pasa a ser una insignia, «Le debés» (ámbar: te espera) o «Te deben» (azul), y el texto va sin él.
+     compromiso(t) → {tipo: 'debe' | 'deben', texto} o null (solo los abiertos) */
+  function compromiso(t) {
+    var m = t && abierto(t) && /^\s*le\s+deb(en|e)\s*:\s*/i.exec(t.proximo || '');
+    if (!m) return null;
+    var resto = t.proximo.slice(m[0].length).trim();
+    return { tipo: m[1].toLowerCase() === 'en' ? 'deben' : 'debe', texto: resto ? resto.charAt(0).toUpperCase() + resto.slice(1) : '' };
+  }
+  function insigniaCompromiso(c) {
+    return c.tipo === 'debe' ? h('span.insignia.aviso', 'Le debés') : h('span.insignia.info', 'Te deben');
+  }
+  /* «para el 12 dic» (lo que debe) / «desde el 9 dic» (lo que le deben: la fecha es cuando lo pidió) */
+  function cuandoCompromiso(c, f) { return f ? (c.tipo === 'debe' ? 'para el ' : 'desde el ') + fecha(f) : ''; }
+
+  /* el estado de un asunto como insignia: lo trabado en ámbar (te espera), salvo con `calmo` (donde ya avisa la Bandeja);
+     un compromiso, con la suya */
   function insignia(t, calmo) {
     if (t.trabado && !calmo) return App.estado('te_espera', { texto: t.fecha && t.fecha.slice(0, 10) < hoy() ? 'Fecha pasada' : 'Sin movimiento' });
     if (t.estado === 'resuelto') return App.estado('listo', { texto: 'Resuelto' });
+    var c = compromiso(t);
+    if (c) return insigniaCompromiso(c);
     return App.estado(ESTADOS[t.estado] || t.estado);
   }
-  /* una sola línea bajo el título: lo próximo (o la fecha), con quién y cuándo se movió */
+  /* una sola línea bajo el título: lo próximo (o la fecha), con quién y cuándo se movió. Un compromiso: qué y para cuándo */
   function linea(t) {
-    var p = [];
-    if (t.proximo) p.push('Próximo: ' + t.proximo);
+    var p = [], c = compromiso(t);
+    if (c) { if (c.texto) p.push(c.texto); if (t.fecha) p.push(cuandoCompromiso(c, t.fecha)); }
+    else if (t.proximo) p.push('Próximo: ' + t.proximo);
     else if (t.fecha) p.push(fecha(t.fecha));
     if (t.personas && t.personas.length) p.push('con ' + t.personas.join(', '));
     if (abierto(t)) p.push('se movió ' + hace(t.diasSinMovimiento || 0));
@@ -137,12 +157,14 @@
     App.add(hj.pie, App.acciones(null, der, { mas: masDe(a, f, ruta, t.titulo, hj, alCambiar) }));
     f.leer(ruta).then(function (r) {
       var d = parsear(r.texto);
-      var rot = t.proximo ? 'Próximo' + (t.fecha ? ' · ' + fecha(t.fecha) : '') : t.fecha ? 'Fecha · ' + fecha(t.fecha) : '';
+      var c = compromiso(t);
+      var rot = c ? (c.tipo === 'debe' ? 'Qué le debés' : 'Qué te deben') + (t.fecha ? ' · ' + cuandoCompromiso(c, t.fecha) : '')
+        : t.proximo ? 'Próximo' + (t.fecha ? ' · ' + fecha(t.fecha) : '') : t.fecha ? 'Fecha · ' + fecha(t.fecha) : '';
       var con = t.personas && t.personas.length ? 'Con ' + (t.personas.length > 1 ? t.personas.slice(0, -1).join(', ') + ' y ' + t.personas[t.personas.length - 1] : t.personas[0]) : '';
       App.vaciar(zona);
       App.add(zona,
         h('div.mem-asunto-cab', insignia(t), abierto(t) ? null : h('span.ayuda', 'Cerrado ' + fecha(t.actualizado))),
-        rot || con ? h('div.mem-proximo', rot ? h('div.mem-rot', rot) : null, t.proximo ? h('div.mem-proximo-txt', t.proximo) : null, con ? h('div.mem-con', con) : null) : null,
+        rot || con ? h('div.mem-proximo', rot ? h('div.mem-rot', rot) : null, t.proximo ? h('div.mem-proximo-txt', c ? c.texto : t.proximo) : null, con ? h('div.mem-con', con) : null) : null,
         h('div.mem-rot', 'Historia'),
         d.historial.length ? h('ul.mem-historia', d.historial.slice().reverse().map(function (e) {
           return h('li', h('span.mem-dia', e.dia ? fecha(e.dia) : ''), h('div', h('div.mem-hecho', sinFecha(e.texto, e.dia)), e.origen ? h('div.mem-origen', e.origen) : null));
@@ -266,5 +288,6 @@
     return App.fila(Object.assign(base, resto));
   }
 
-  App.MemoriaAgente = { pintar: pintar, abiertos: abiertos, filaAsunto: filaAsunto, verAsunto: function (a, t, alCambiar) { verAsunto(a, fuente(a), t, alCambiar); } };
+  App.MemoriaAgente = { pintar: pintar, abiertos: abiertos, filaAsunto: filaAsunto, compromiso: compromiso, insigniaCompromiso: insigniaCompromiso,
+    cuandoCompromiso: cuandoCompromiso, verAsunto: function (a, t, alCambiar) { verAsunto(a, fuente(a), t, alCambiar); } };
 })();

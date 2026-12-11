@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.16"
+#define VERSION_CHARM "3.0.17"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -1205,9 +1205,15 @@ static void actualizar() {
     return true;
   });
   bool ok = r.status == 200 && !malo && r.error.empty();
-  if (!ok) esp_ota_abort(ota);
-  else ok = esp_ota_end(ota) == ESP_OK && esp_ota_set_boot_partition(destino) == ESP_OK;   // esp_ota_end comprueba la imagen
-  if (!ok) { mostrarCartel(r.status == 200 ? "El firmware nuevo vino roto" : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
+  const char* falla = nullptr;
+  if (!ok) { esp_ota_abort(ota); if (r.status == 200) falla = malo ? "No pude guardar el firmware" : "Se cortó la descarga: probá de nuevo"; }
+  else {
+    esp_err_t e = esp_ota_end(ota);   // comprueba la imagen
+    if (e != ESP_OK) { Serial.printf("[ota] esp_ota_end: %s (%u bytes)\n", esp_err_to_name(e), (unsigned)escrito); falla = "El firmware nuevo vino roto"; }
+    else if ((e = esp_ota_set_boot_partition(destino)) != ESP_OK) { Serial.printf("[ota] set_boot: %s\n", esp_err_to_name(e)); falla = "No pude dejar el firmware nuevo"; }
+    ok = !falla;
+  }
+  if (!ok) { mostrarCartel(falla ? falla : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
   m.titulo = "Listo"; m.cuerpo = "Arranco con la versión nueva."; m.progreso = 100; pantallaYa(m);
   delay(1200);
   ESP.restart();

@@ -107,7 +107,10 @@ Lo que se había propuesto:
 > campo nuevo: el próximo paso empieza con «Le debe:» (lo que prometió la persona) o «Le deben:» (lo que espera, con el
 > tema «esperando»). «No te contestó» a los 2 días hábiles y «Te quedó sin contestar» a las 24 h van en «Para saber»;
 > por WhatsApp, solo el aviso. Un chat de WhatsApp con solo mensajes propios entra en la revisión que ya corre (no la
-> arranca). **Falta:** que los 2 días se puedan cambiar, y la propuesta de cargar en Gastienzos lo pagado.
+> arranca). En pantalla (issue #73, opción A, 2026-12-11) siguen siendo asuntos: ese comienzo pasa a ser una insignia
+> «Le debés» (ámbar) o «Te deben» (azul) en Trabajo › Asuntos, la agenda de la Bandeja, la ficha del agente y la
+> memoria de la secretaría, y el texto va sin él (`compromiso()` en `memoria-agente.js`). **Falta:** que los 2 días se
+> puedan cambiar, y la propuesta de cargar en Gastienzos lo pagado.
 
 - **Tus compromisos:** en las revisiones, la secretaría marca lo que vos prometiste («te lo mando el viernes»,
   «mañana te paso el número») y lo que te pidieron. Queda como tema con un dato nuevo: `compromiso` con quién le debe

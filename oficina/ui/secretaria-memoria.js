@@ -169,9 +169,12 @@
     function tema(t) {
       var ruta = 'temas/' + t.slug + '.md';
       var pasado = t.fecha && t.fecha.slice(0, 10) < hoy();
+      /* un compromiso («Le debe:» / «Le deben:»): su insignia y el texto sin ese comienzo (memoria-agente.js) */
+      var M = App.MemoriaAgente, c = M && M.compromiso(t);
       var estado = t.trabado ? App.estado('te_espera', { texto: pasado ? 'Fecha pasada' : 'Sin movimiento' })
+        : c ? M.insigniaCompromiso(c)
         : App.estado(t.estado === 'resuelto' ? 'listo' : nombreEstado(t.estado), t.estado === 'resuelto' ? { texto: 'Resuelto' } : null);
-      var sub = [t.fecha ? fechaCorta(t.fecha) : null, t.proximo ? 'Próximo: ' + t.proximo : null, t.personas.length ? 'con ' + t.personas.join(', ') : null,
+      var sub = [t.fecha ? fechaCorta(t.fecha) : null, c ? c.texto || null : t.proximo ? 'Próximo: ' + t.proximo : null, t.personas.length ? 'con ' + t.personas.join(', ') : null,
         'se movió ' + haceDias(t.diasSinMovimiento)].filter(Boolean).join(' · ');
       var cambiar = ESTADOS.filter(function (e) { return e[0] !== t.estado; }).map(function (e) {
         return { texto: 'Pasar a ' + e[1].toLowerCase(), accion: function () {
