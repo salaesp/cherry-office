@@ -291,7 +291,9 @@ int main() {
       ll.estado = L_PIENSA; ll.haciendo = "Mirando la agenda"; ll.globo = GL_AGENDA; pantallaLlamada(l, ll); CHECK(animado().globo == GL_AGENDA);
       ll.globo = GL_NADA; pantallaLlamada(l, ll); CHECK(animado().globo == GL_ESCRIBIENDO);
       Ajustes a; pantallaAjustes(l, a); a.conexion = largo; a.noMolestar = true; a.noMolestarHasta = largo; a.bateria = 100; a.cargando = true; pantallaAjustes(l, a);
-      CHECK(escalonEn(AJ_BRILLO, 0) == 1 && escalonEn(AJ_BRILLO, 239) == 5);
+      CHECK(escalonEn(AJ_BRILLO(), 0) == 1 && escalonEn(AJ_BRILLO(), 239) == 5);
+      for (const Rect& r : {AJ_BRILLO(), AJ_VOLUMEN(), AJ_NO_MOLESTAR(), AJ_APAGA(), AJ_MAS()})   // nada pisa la columna de las guías
+        CHECK(r.x >= GUIA_LUGAR && r.x + r.w <= ANCHO - GUIA_LUGAR);
       MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);
       Estado e; e.oficina.assign(9, FilaEstado{I_COMPU, largo, largo}); e.charm = {0, largo, largo}; e.version = largo; pantallaEstado(l, e);
       pantallaBotones(l, lado); pantallaBotones(l, lado, true);
@@ -310,9 +312,9 @@ int main() {
       guias(l, {I_MIC, I_COLGAR, tema::PELIGRO, tema::PELIGRO}); guias(l, {});
     }
     botonera() = Botonera();
-    // el texto va entre izq() y der(): del lado de los botones queda lugar para las guías
-    CHECK(izq() == MARGEN && der() == ANCHO - GUIA_LUGAR);
-    botonera().izquierda = true; CHECK(izq() == GUIA_LUGAR && der() == ANCHO - MARGEN); botonera() = Botonera();
+    // el texto va entre izq() y der(): el lugar de las guías queda de los dos lados, estén donde estén los botones
+    CHECK(izq() == GUIA_LUGAR && der() == ANCHO - GUIA_LUGAR && centroCol() == ANCHO / 2);
+    botonera().izquierda = true; CHECK(izq() == GUIA_LUGAR && der() == ANCHO - GUIA_LUGAR); botonera() = Botonera();
     // los íconos: los que dibujan las pantallas están todos
     for (char32_t ic : {I_MIC, I_APAGAR, I_VOLVER, I_CRUZ, I_MANO, I_COLGAR, I_TELEFONO, I_MAS, I_CAMPANA, I_FLECHA, I_FLECHA_IZQ, I_TILDE})
       CHECK(glifoDe(ICONOS, ic)->cp == ic && anchoIcono(ic) > 0);

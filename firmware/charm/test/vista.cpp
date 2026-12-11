@@ -95,6 +95,9 @@ int main(int argc, char** argv) {
   // Ajustes y lo que cuelga de ahí
   Ajustes a; a.brillo = 4; a.volumen = 3; a.conexion = "Casa · anda"; a.conexionOk = true; a.bateria = 80; a.wifi = EN_USO; a.ble = EN_LISTO;
   pantallaAjustes(l, a); guias(l, hablarVolver); guardar("Ajustes");
+  botonera().izquierda = true;   // la pantalla dada vuelta: las guías quedan a la izquierda
+  pantallaAjustes(l, a); guias(l, hablarVolver); guardar("AjustesGirada");
+  botonera().izquierda = false;
   MasAjustes ma; ma.version = "3.0.0"; pantallaMasAjustes(l, ma); guias(l, hablarVolver); guardar("MasAjustes");
   Estado e; e.anda = true; e.resumen = "Todo anda"; e.charm = {I_WIFI, "Conexión", "wifi «Casa»", tema::OK};
   e.oficina = {{I_COMPU, "Compu", "hace 3 días"}, {I_CHAT, "WhatsApp", "conectado", tema::OK}, {I_CLAUDE, "Claude", "queda 62 %"}};

@@ -19,9 +19,10 @@ fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el te
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
 
 **Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
-raya a la altura del botón; ese costado queda libre de texto. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
+raya a la altura del botón; ese lugar queda libre de los dos lados, estén donde estén los botones, así las pantallas no quedan
+corridas para un costado. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
 elige de qué lado están y cuál va arriba: el de arriba hace eso de verdad (con «Apagar» arriba, PWR habla y BOOT vuelve; los íconos
-lo siguen). Ahí también está **Dar vuelta la pantalla**: gira la imagen y el táctil 180° (para usarlo al revés, con los botones del
+lo siguen). Ahí también está **Pantalla dada vuelta**: gira la imagen y el táctil 180° (para usarlo al revés, con los botones del
 otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al lado donde quedan.
 
 - **Hablarle:** tocá el botón de hablar (**BOOT** de fábrica) y hablá: cuando dejás de hablar lo manda solo (otro toque lo manda
@@ -261,6 +262,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.
+- **El margen de las guías de los dos lados (3.0.25):** con «Pantalla dada vuelta» (o los botones a la izquierda), bajar los
+  Ajustes: las barras de brillo y volumen no tienen que tapar el micrófono ni el ícono de volver, y tocar cada barra, No molestar,
+  Se apaga y Más ajustes tiene que andar. Inicio, la charla, la llamada y el modo mesa quedan centrados igual con los botones de
+  cualquier lado.
 - **Botones intercambiados (3.0.23):** en Más ajustes › Botones, «¿Cuál va arriba?» en «Apagar»: tocar PWR tiene que empezar a
   escuchar (cortando sola al callarte) y BOOT volver/cancelar, con los íconos al lado de cada uno; dar vuelta la pantalla no lo
   cambia. Con «Hablar» arriba, de nuevo BOOT habla (también de un toque).
