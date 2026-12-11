@@ -96,7 +96,8 @@ Para dos oficinas fijas, sin página de administración, hay un `docker-compose.
 docker compose up -d --build
 ```
 Cada una tiene su volumen y se entra por `http://localhost:8765` y `http://localhost:8766`. Variables útiles:
-`OFICINA_PUERTO`, `OFICINA_PUERTO_2`, `OFICINA_BIND` (publicar en otra IP en vez de solo `127.0.0.1`),
+`TZ` (zona horaria, por defecto `America/Argentina/Buenos_Aires`; sin ella el contenedor quedaría en UTC y las horas de los
+mensajes saldrían corridas), `OFICINA_PUERTO`, `OFICINA_PUERTO_2`, `OFICINA_BIND` (publicar en otra IP en vez de solo `127.0.0.1`),
 `HQ_HOSTS` (nombres extra por los que se entra) y, para la voz compartida,
 `HQ_VOZ_URL=http://host.docker.internal:<puerto>` hacia un servidor con la API de OpenAI (`/v1/audio/transcriptions`:
 whisper.cpp, mlx-whisper, LM Studio…), más `HQ_VOZ_MODELO` y `HQ_VOZ_CLAVE` si lo pide. Sin `HQ_VOZ_URL`, cada oficina baja y carga su
