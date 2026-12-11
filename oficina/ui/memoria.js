@@ -256,6 +256,10 @@
       api.get('/api/memoria').then(function (st) {
         if (App.Oficina && App.Oficina.bibliotecario) App.Oficina.bibliotecario(st);
         pintarCab(st);
+        /* si estaba revisando con esta pantalla abierta y terminó con algo para sacar, la lista se abre acá mismo */
+        var hayLista = !!(st.limpieza && st.limpieza.estado === 'propuesta');
+        if (limpiandoAntes && !st.limpiando && hayLista) verLimpieza();
+        limpiandoAntes = !!st.limpiando;
         clearTimeout(reloj);
         if (st.corriendo || st.limpiando) reloj = setTimeout(refrescar, 3000);
       }).catch(function (e) { App.add(App.vaciar(zonaCab), App.avisoCaja('error', e.message)); });
@@ -275,9 +279,11 @@
       }, 'Ordenar también cuando la memoria pase el tope');
       var u = uso(st), error = st.ultima && st.ultima.estado === 'error' && !st.corriendo && !st.propuesta;
       var li = st.limpieza, esperaLi = li && li.estado === 'propuesta';
-      var limpiar = h('button.btn.chico', { type: 'button', disabled: st.limpiando || esperaLi || st.version < 2, onclick: function () {
-        api.post('/api/memoria/limpiar').then(function () { App.aviso('El bibliotecario se puso a revisar qué sobra en la memoria.'); refrescar(); }).catch(App.fallo);
-      } }, App.icono('papelera'), 'Limpiar la memoria');
+      var limpiar = esperaLi
+        ? h('button.btn.chico.primario', { type: 'button', onclick: verLimpieza }, 'Revisar')
+        : h('button.btn.chico', { type: 'button', disabled: st.limpiando || st.version < 2, onclick: function () {
+          api.post('/api/memoria/limpiar').then(function () { App.aviso('El bibliotecario se puso a revisar qué sobra en la memoria. Cuando termine, te muestra la lista acá.'); refrescar(); }).catch(App.fallo);
+        } }, App.icono('papelera'), 'Limpiar la memoria');
       App.add(App.vaciar(zonaCab),
         App.seccion('El bibliotecario', App.caja(App.fila({ marca: BIBLIOTECARIO, titulo: st.propuesta ? 'Te preparó una propuesta: está en la Bandeja'
           : st.choques ? 'Hay ' + plural(st.choques, 'cosa', 'cosas') + ' para que decidas en la Bandeja' : st.corriendo ? 'Está ordenando la memoria' : 'Ordena la memoria de la oficina',
@@ -289,11 +295,28 @@
           [u.etq, u.barra]]),
         u.avisos.map(function (a) { return App.avisoCaja('aviso', a); }),
         App.seccion('Limpieza', App.caja(App.fila({ marca: 'papelera',
-          titulo: st.limpiando ? 'Está revisando qué sobra' : esperaLi ? 'Te preparó qué sacar: está en la Bandeja' : 'Sacar lo que no sirve',
+          titulo: st.limpiando ? 'Está revisando qué sobra' : esperaLi ? 'Te preparó qué sacar' : 'Sacar lo que no sirve',
           sub: st.limpiando ? 'Lee todos los temas' : ultimaLimpieza(li),
-          estado: st.limpiando ? App.estado('trabajando', { texto: 'Revisando' }) : esperaLi ? App.estado('te_espera', { title: 'Elegí qué se saca' }) : null })),
+          estado: st.limpiando ? App.estado('trabajando', { texto: 'Revisando' }) : null, alTocar: esperaLi ? verLimpieza : null })),
           { accion: limpiar, ayuda: 'Revisa todos los temas y propone sacar lo que no le sirve a nadie: hechos de una vez, cómo está armada la oficina, datos de una consulta. Nada se saca sin tu OK, y lo que sale queda guardado aparte.' }),
         li && li.estado === 'error' && !st.limpiando ? App.avisoCaja('error', 'La última limpieza no pudo terminar: ' + (li.error || 'algo salió mal.')) : null);
+    }
+
+    /* la lista de qué sacar, en una hoja encima (la misma que en Bandeja › Para la memoria) */
+    var limpiandoAntes = false, abierta = false;
+    function verLimpieza() {
+      if (abierta) return;
+      api.get('/api/memoria/limpieza').then(function (r) {
+        if (!r.limpieza || abierta) return;
+        abierta = true;
+        var hc = App.hoja({ titulo: 'Qué sacaría de la memoria', ancho: 640, alCerrar: function () { abierta = false; } });
+        limpieza(hc.cuerpo, r.limpieza, function (msg) {
+          hc.cerrar();
+          if (msg) App.aviso(msg);
+          if (App.Parte && App.Parte.recargar) App.Parte.recargar();
+          refrescar();
+        });
+      }).catch(App.fallo);
     }
 
     refrescar();
