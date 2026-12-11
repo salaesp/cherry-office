@@ -1,5 +1,5 @@
 // El charm: le habla a la secretaría de la oficina y muestra lo que te espera (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83.
-//   Inicio en el medio: la hora, la cara y lo próximo. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
+//   Inicio en el medio: la hora y ella grande, con el globo de la oficina. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
 //                  Hoy. Deslizar de costado: a la izquierda queda la Charla y a la derecha la Biblioteca. Al lado de los dos botones
 //                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están).
 //   Hablarle:      mantené apretado BOOT y hablá; al soltarlo, lo manda (PWR cancela). Pasa en la Charla: lo tuyo arriba en una
@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.17"
+#define VERSION_CHARM "3.0.18"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -100,6 +100,7 @@ struct DatosInicio {
   std::vector<TarjetaOf> tarjetas; std::vector<AvisoOf> avisos; int ultimo = 0;
   std::string firmware;
   bool vivo = false;                 // la oficina tiene la llamada en vivo con Gemini
+  std::string haciendo;              // qué está haciendo ella en la oficina («escribiendo», «leyendo»…; vacío: nada)
 };
 /* Una pregunta en camino: transcribir (si es audio) y preguntar, en su propia tarea. La comparten la tarea y el programa: el último
    que la suelta la borra (y libera el audio). */
@@ -301,6 +302,7 @@ static bool leerInicio(const std::string& cuerpo, DatosInicio& d) {
   d.ultimo = (int)j["ultimo"].entero();
   d.firmware = j["firmware"].texto();
   d.vivo = j["vivo"].verdad();
+  d.haciendo = j["haciendo"].texto();
   return true;
 }
 
@@ -453,6 +455,8 @@ static void mostrarAviso(const AvisoOf& a, int otros) {
   encima.icono = I_CAMPANA; encima.colorRotulo = tema::AVISO; encima.marco = tema::AVISO;
   if (t) for (auto& b : t->botones) encima.botones.push_back({b.titulo, b.fuerte});
   encimaTarjeta = t ? t->id : ""; enRecordar = false; enTemporizador = false;
+  encima.cara = cara; encima.cuantos = otros + 1;   // sin botones lo trae ella, asomando desde abajo
+  encima.pie = t && !t->contestar.empty() ? "Apretá para contestarle" : "";
   const bool apagada = luz == LUZ_APAGADA || vista == VI_MESA;
   if (noMolestar()) {
     if (apagada) return;                             // lo verá en Hoy
@@ -1105,7 +1109,7 @@ static void pasoLlamada() {
       if (p->fase == 3) { llamada.subtitulo = p->error; soltar(p); escucharEnLlamada(); return; }
       anotarCharla(p->entendido, p->reply);
       ponerTemporizador(p->tempS, p->tempTexto);
-      for (auto& h : p->hechos) { llamada.hechos.push_back({h.texto}); hechosLlamada.push_back(h.id); }
+      for (auto& h : p->hechos) { llamada.hechos.push_back({h.texto}); hechosLlamada.push_back(h.id); llamada.hechoMs = millis() - llamadaDesde; }
       llamada.estado = L_HABLA; llamada.subtitulo = p->reply; llamada.haciendo.clear();
       int16_t* a = p->audio; size_t n = p->audioN; p->audio = nullptr;
       const std::string dicho = p->reply;
@@ -1366,35 +1370,30 @@ static bool vistaLibre() {
   }
 }
 
-/* Inicio: lo primero que te espera («Ahora») y lo próximo de la agenda. `que` dice qué es cada fila: el índice de lo que te espera, o
-   -1 (la agenda). */
-static Inicio armarInicioSin(std::vector<int>& que);
-static Inicio armarInicio(std::vector<int>& que) {
-  Inicio v = armarInicioSin(que);
-  const long falta = faltaTemporizador();
-  if (falta > 0) {                                   // el temporizador va primero, con lo que le falta (`que`: -2)
-    v.filas.insert(v.filas.begin(), {cuentaAtras((uint32_t)falta), rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador"), tema::AVISO, I_TEMPORIZ});
-    que.insert(que.begin(), -2);
-    if ((int)v.filas.size() > INICIO_MAX_FILAS) { v.filas.pop_back(); que.pop_back(); v.mas++; }
-  }
-  return v;
-}
-static Inicio armarInicioSin(std::vector<int>& que) {
-  Inicio v; v.hora = horaAhora(); v.fecha = fechaAhora(false); v.nombre = nombre(); v.cara = cara;
+/* Inicio: la hora y ella, con el globo de lo que está haciendo (como en la oficina); abajo de la fecha, el temporizador o por qué no
+   anda. */
+static Inicio armarInicio() {
+  Inicio v; v.hora = horaAhora(); v.fecha = fechaAhora(false); v.nombre = nombre(); v.cara = cara; v.ms = millis();
   v.bateria = bateria; v.cargando = cargando;
   if (configurado()) enlacesAhora(v.wifi, v.ble);
-  que.clear();
+  const long falta = faltaTemporizador();
+  if (falta > 0) {
+    v.linea = cuentaAtras((uint32_t)falta) + " · " + (rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador"));
+    v.colorLinea = tema::AVISO; v.iconoLinea = I_TEMPORIZ;
+  }
   if (!hayDatos) return v;
-  if (datos.status == 401) { v.punto = tema::PELIGRO; v.vacio = "Desvinculado: sumalo de nuevo desde el celu"; v.colorVacio = tema::PELIGRO; return v; }
-  if (datos.status != 200) { v.punto = tema::PELIGRO; v.vacio = "Sin conexión"; v.colorVacio = tema::PELIGRO; return v; }
-  if (!datos.haySecretaria) { v.vacio = "Nadie atiende en la oficina"; return v; }
-  v.punto = tema::OK;
+  if (datos.status != 200) {                         // dormida: no llega a la oficina
+    v.gesto = GE_DUERME; v.globo = GL_DORMIR;
+    if (v.linea.empty()) { v.linea = datos.status == 401 ? "Desvinculado: sumalo desde el celu" : "Sin conexión"; v.colorLinea = tema::PELIGRO; }
+    return v;
+  }
+  if (!datos.haySecretaria) { if (v.linea.empty()) v.linea = "Nadie atiende en la oficina"; return v; }
   const auto pv = paraVos();
-  if (!pv.empty()) { v.filas.push_back({"Ahora", pv[0].titulo, tema::AVISO}); que.push_back(0); }
-  for (size_t i = 0; i < datos.agenda.size() && (int)v.filas.size() < INICIO_MAX_FILAS; i++) { v.filas.push_back({datos.agenda[i].hora, datos.agenda[i].texto}); que.push_back(-1); }
-  for (size_t i = 1; i < pv.size() && (int)v.filas.size() < INICIO_MAX_FILAS; i++) { v.filas.push_back({"Ahora", pv[i].titulo, tema::AVISO}); que.push_back((int)i); }
-  v.mas = (int)(pv.size() + datos.agenda.size()) + (datos.recordar > 0 ? 1 : 0) - (int)v.filas.size();
-  if (v.filas.empty()) v.vacio = "Nada por ahora";
+  v.mas = (int)(pv.size() + datos.agenda.size()) + (datos.recordar > 0 ? 1 : 0);
+  const GloboCara haciendo = globoDeEstado(datos.haciendo);
+  if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
+  else if (!pv.empty()) { v.globo = GL_BANDEJA; v.globoNum = (int)pv.size(); }
+  else v.globo = GL_CAFE;                            // libre
   return v;
 }
 
@@ -1457,6 +1456,9 @@ static Mesa armarMesa() {
   if (!m.fecha.empty()) m.fecha[0] = (char)tolower(m.fecha[0]);
   m.bateria = bateria; m.cargando = cargando;
   if (anda()) for (size_t i = 0; i < datos.agenda.size() && i < 3; i++) m.filas.push_back({datos.agenda[i].hora, datos.agenda[i].texto});
+  m.cara = cara; m.ms = millis();
+  const time_t t = time(nullptr);
+  if (t > 1600000000) { const int h = (int)(((t + (time_t)rtcZona * 60) / 3600) % 24); m.noche = h >= 22 || h < 8; }
   return m;
 }
 
@@ -1734,13 +1736,14 @@ static Guias guiasAhora() {
 
 // ---------------- dibujar ----------------
 static Rect rectCartel;
-static std::vector<int> filasInicio;                // qué es cada fila de Inicio (armarInicio)
+static uint32_t claveDibujada = 0;                 // cómo quedó lo que se mueve solo (la cara) en lo último dibujado
 static void dibujar() {
   if (!lienzo) return;
   Lienzo& l = *lienzo;
   rectCartel = Rect();
+  animado() = Animado();
   switch (vista) {
-    case VI_INICIO: pantallaInicio(l, armarInicio(filasInicio)); break;
+    case VI_INICIO: pantallaInicio(l, armarInicio()); break;
     case VI_HOY: armarVistaHoy(); pantallaHoy(l, vistaHoy); break;
     case VI_CHARLA: vistaCharla.desplazado = (int)desplaz.y; vistaCharla.ms = millis(); pantallaCharla(l, vistaCharla); break;
     case VI_BIBLIOTECA: vistaBib.desplazado = (int)desplazBib.y; pantallaBiblioteca(l, vistaBib); break;
@@ -1751,14 +1754,15 @@ static void dibujar() {
     case VI_BOTONES: pantallaBotones(l, ajustes.botones); break;
     case VI_ESTE_CHARM: armarEsteCharm(); pantallaEsteCharm(l, esteCharm); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
-    case VI_TARJETA: pantallaTarjeta(l, encima); break;
+    case VI_TARJETA: encima.ms = millis(); pantallaTarjeta(l, encima); break;
     case VI_AVISO_APAGADO: pantallaAvisoApagado(l, avisoApagado); break;
-    case VI_LLAMADA: pantallaLlamada(l, llamada); break;
+    case VI_LLAMADA: llamada.ms = millis() - llamadaDesde; pantallaLlamada(l, llamada); animado().cero = llamadaDesde; break;
     case VI_MESA: pantallaMesa(l, armarMesa()); break;
     case VI_VINCULAR: vinc.ms = millis(); pantallaVincular(l, vinc); break;
     case VI_RECORRIDO: pantallaRecorrido(l, pasoRecorrido); break;
     case VI_ARCHIVO: pantallaArchivo(l, vistaArchivo); break;
   }
+  claveDibujada = claveAnimado(animado(), millis() - animado().cero);
   guias(l, guiasAhora());
   const bool conCartel = vista != VI_LLAMADA && vista != VI_VINCULAR && vista != VI_MESA && vista != VI_AVISO_APAGADO && vista != VI_AJUSTES;
   if (millis() < cartelito.hasta && conCartel) rectCartel = cartel(l, cartelito.texto, cartelito.accion, cartelito.color);
@@ -2139,14 +2143,11 @@ static void salirDeVincular() {
 
 static void tocarInicio(const Gesto& g) {
   if (INICIO_SOLAPA.dentro(g.x, g.y)) { abrirHoy(); return; }
-  for (int i = 0; i < (int)filasInicio.size(); i++) {
-    if (!rectFilaInicio(i).dentro(g.x, g.y)) continue;
-    if (filasInicio[i] >= 0) abrirTarjeta(filasInicio[i]); else if (filasInicio[i] == -2) abrirTemporizador(); else abrirHoy();
-    return;
+  if (rectLineaInicio().dentro(g.x, g.y)) {          // el temporizador, o por qué no anda (la pantalla Conexión)
+    if (faltaTemporizador() > 0) { abrirTemporizador(); return; }
+    if (hayDatos && datos.status != 200) { abrirConexion(VI_INICIO); return; }
   }
-  // sin filas: «Sin conexión» abre la pantalla Conexión (por qué, y se vuelve a probar)
-  const Rect zona = {izq(), INICIO_FILA_Y, der() - izq(), 2 * INICIO_FILA_PASO};
-  if (filasInicio.empty() && zona.dentro(g.x, g.y) && hayDatos && datos.status != 200) abrirConexion(VI_INICIO);
+  if (rectCaraInicio().dentro(g.x, g.y) && anda() && !paraVos().empty()) abrirTarjeta(0);   // ella con la bandeja: lo primero que te espera
 }
 
 static void tocarHoy(const Gesto& g) {
@@ -2410,7 +2411,7 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
     case VI_LLAMADA:
       if (pwr) { cortarLlamada(); break; }
       if (g.tipo == G_TOQUE && !hechosLlamada.empty() && rectDeshacerLlamada(llamada).cerca(g.x, g.y, TOQUE_EXTRA)) {
-        deshacerAccion(hechosLlamada.back()); llamada.hechos.back().deshecho = true; redibujar = true; break;
+        deshacerAccion(hechosLlamada.back()); llamada.hechos.back().deshecho = true; llamada.hechoMs = millis() - llamadaDesde; redibujar = true; break;
       }
       if (bootBajo) {                                // la mano: que se calle (o, por turnos, ya terminé de hablar)
         if (llamadaVivo) { if (llamada.estado == L_HABLA) vivoCallar(); }
@@ -2570,6 +2571,8 @@ void loop() {
   if (ahora - ultimaMuestra > MUESTRA_BAT_MS) { ultimaMuestra = ahora; anotarBateria(0); }
 
   cuidarLuz();
+  // la cara se mueve sola: se vuelve a dibujar cuando cambia lo que se ve (un parpadeo, la respiración, el cuadro del globo)
+  if (!redibujar && luz != LUZ_APAGADA && animado().hay && claveAnimado(animado(), ahora - animado().cero) != claveDibujada) redibujar = true;
   if (redibujar && luz != LUZ_APAGADA) { redibujar = false; dibujar(); }
   delay(tactil.abajo() ? 4 : 10);
 }

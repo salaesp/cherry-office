@@ -254,12 +254,17 @@ int main() {
   {
     static uint16_t fb[ANCHO * ALTO]; Lienzo l(fb, ANCHO, ALTO);
     std::string largo; for (int i = 0; i < 200; i++) largo += "palabra ";
+    Cara cara; cara.ancho = 20; cara.alto = 20; cara.color.assign(400, 0x8410); cara.opaco.assign(400, 1); cara.bocaX = 10; cara.bocaY = 12; cara.bocaAncho = 2;
     for (int lado = 0; lado < 4; lado++) {           // con los botones de los cuatro lugares
       botonera().izquierda = lado >= 2; botonera().bootAbajo = lado & 1;
       Tarjeta t; pantallaTarjeta(l, t); t.titulo = largo; t.detalle = largo; t.rotulo = largo; t.indice = largo; t.icono = I_CAMPANA;
       t.botones = {{largo}, {largo, true}}; pantallaTarjeta(l, t);
-      Inicio i; pantallaInicio(l, i); i.hora = "88:88"; i.vacio = largo; pantallaInicio(l, i);
-      i.filas = {{largo, largo}, {largo, largo, tema::AVISO, I_TEMPORIZ}, {"x", "y"}}; i.mas = 99; i.nombre = largo; i.hora.clear(); pantallaInicio(l, i);
+      Inicio i; pantallaInicio(l, i); i.hora = "88:88"; i.linea = largo; i.iconoLinea = I_TEMPORIZ; pantallaInicio(l, i);
+      i.mas = 99; i.nombre = largo; i.hora.clear(); pantallaInicio(l, i);
+      i.cara = cara; i.globo = GL_BANDEJA; i.globoNum = 120;
+      for (int g = 0; g <= GE_AVISO; g++) { i.gesto = (GestoCara)g; i.ms = 0xFFFFFF00u + (uint32_t)g * 977; pantallaInicio(l, i); }
+      Tarjeta tc; tc.cara = cara; tc.titulo = largo; tc.detalle = largo; tc.rotulo = largo; tc.indice = largo; tc.pie = largo; tc.cuantos = 40; pantallaTarjeta(l, tc);
+      tc.titulo.clear(); pantallaTarjeta(l, tc);
       Hoy h; pantallaHoy(l, h); h.teEspera.assign(20, largo); h.recordar = 3; h.agenda.assign(20, FilaAgenda{largo, largo}); h.desplazado = 1 << 20; pantallaHoy(l, h);
       std::vector<ItemHoy> its; int alto = armarHoy(h, its); CHECK(alto > HOY_VENTANA && itemHoyEn(its, 0, 10) < 0);
       const int k = itemHoyEn(its, 0, HOY_ARRIBA + its[1].y + 2); CHECK(k == 1 && its[k].tipo == IH_ESPERA);
@@ -273,8 +278,10 @@ int main() {
       Charla u; armarCharla(u, {{"a", "b"}, {"c", "d"}}); CHECK(desplazamientoAlUltimo(u) == u.yItem[1] - 26 && maxDesplazamiento(u) >= u.yItem[1] - 26);
       Charlas cs; pantallaCharlas(l, cs); cs.items.assign(9, ItemCharla{largo, largo, true}); pantallaCharlas(l, cs);
       Llamada ll; ll.subtitulo = largo; pantallaLlamada(l, ll); ll.estado = L_HABLA; ll.hechos = {{largo}}; ll.haciendo = largo; pantallaLlamada(l, ll);
-      CHECK(rectDeshacerLlamada(ll).h == 64);
-      ll.hechos.back().deshecho = true; pantallaLlamada(l, ll); CHECK(rectDeshacerLlamada(ll).w == 0);
+      CHECK(rectDeshacerLlamada(ll).h == PASTILLA_ALTO + 12);
+      ll.cara = cara; for (int e = L_ESCUCHA; e <= L_HABLA; e++) { ll.estado = (EstadoLlamada)e; ll.boca = e; pantallaLlamada(l, ll); }
+      ll.ms = PASTILLA_MS; CHECK(rectDeshacerLlamada(ll).w == 0);   // la pastillita se fue sola
+      ll.ms = 0; ll.hechos.back().deshecho = true; pantallaLlamada(l, ll); CHECK(rectDeshacerLlamada(ll).w == 0);
       Ajustes a; pantallaAjustes(l, a); a.conexion = largo; a.noMolestar = true; a.noMolestarHasta = largo; a.bateria = 100; a.cargando = true; pantallaAjustes(l, a);
       CHECK(escalonEn(AJ_BRILLO, 0) == 1 && escalonEn(AJ_BRILLO, 239) == 5);
       MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);
@@ -282,6 +289,7 @@ int main() {
       pantallaBotones(l, lado);
       EsteCharm ec; ec.nombre = largo; ec.nueva = largo; ec.confirmar = true; pantallaEsteCharm(l, ec);
       Mesa m; m.filas.assign(9, FilaAgenda{largo, largo}); m.hora = "88:88"; m.fecha = largo; m.bateria = 5; pantallaMesa(l, m);
+      m.cara = cara; m.noche = lado & 1; pantallaMesa(l, m);
       AvisoApagado ap; ap.quien = largo; pantallaAvisoApagado(l, ap);
       Vincular v; for (int p = V_HOLA; p <= V_ERROR; p++) { v.paso = (PasoVincular)p; v.error = largo; v.red = largo; v.nombre = largo; v.etapa = 1; pantallaVincular(l, v); }
       pantallaRecorrido(l, 0); pantallaRecorrido(l, 1);

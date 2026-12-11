@@ -1,8 +1,8 @@
 # El charm
 
 Un dispositivo de bolsillo para hablarle a la secretaría de la oficina y ver lo que te espera: mantenés apretado el botón del costado, hablás,
-y en la charla aparece lo tuyo y la respuesta a medida que la escribe (en texto, o en voz si la tocás). **Inicio** en el medio (la hora y lo
-próximo); desde arriba los **Ajustes**, desde abajo **Hoy** (lo que te espera y la agenda), a la izquierda la **Charla** y a la derecha la
+y en la charla aparece lo tuyo y la respuesta a medida que la escribe (en texto, o en voz si la tocás). **Inicio** en el medio (la hora y la
+secretaría grande, con el mismo globo que en la oficina); desde arriba los **Ajustes**, desde abajo **Hoy** (lo que te espera y la agenda), a la izquierda la **Charla** y a la derecha la
 **Biblioteca**; los avisos y la llamada aparecen encima. Al lado de cada botón del costado va un ícono que dice qué hace. La charla es la misma
 que en la web: se sigue de un lado o del otro. Cómo se usa: `firmware/charm/README.md`.
 Hardware: **Waveshare ESP32-S3-Touch-LCD-1.83**: ESP32-S3 con 16 MB de flash y 8 MB de PSRAM, pantalla IPS táctil de 1,83" a color
@@ -63,7 +63,7 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | Pedido | Qué hace |
 |---|---|
 | `GET /api/charm/estado` | `{ok, secretaria}`: comprueba la conexión y con quién habla (`null` si nadie la atiende) |
-| `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, `agenda` (lo que queda de hoy, hasta 12: `[{hora, texto}]`; y `proximo`, el primero, para los charms de antes de la 3.0), las tarjetas de lo que te espera, `recordar` (cuánto hay «Para recordar»), los avisos nuevos desde el número `desde` y si hay firmware más nuevo |
+| `GET /api/charm/inicio?desde=<n>` | Lo que muestra el charm: la hora de la oficina, `agenda` (lo que queda de hoy, hasta 12: `[{hora, texto}]`; y `proximo`, el primero, para los charms de antes de la 3.0), las tarjetas de lo que te espera, `recordar` (cuánto hay «Para recordar»), los avisos nuevos desde el número `desde`, si hay firmware más nuevo y `haciendo`, qué está haciendo ella en la oficina (`pensando`, `leyendo`, `escribiendo`…, como en `/api/actividad`; el charm le pone el mismo globo que la oficina) |
 | `POST /api/charm/transcribir` | `{texto}`: el audio a texto. WAV PCM 16 bits tal cual, o IMA ADPCM 16 kHz mono con `?formato=adpcm` (el que llega por el puente). De 0,3 a 60 s |
 | `POST /api/charm/preguntar` `{texto, sesion, voz?, vivo?, tarjeta?, accion?, archivo?}` | `{reply, sino?, opciones?, hecho?, temporizador?, hechos?}`. Sin `tarjeta`, el texto va a la secretaría en la charla `sesion` (como nota de voz si `voz`); `sino` dice si terminó con una pregunta de sí o no, y `opciones`, las que ofreció para elegir (de 2 a 4, cortas: una lista al final o «¿Martes o jueves?»), para tocarlas. `temporizador` (`{segundos, texto}`) es uno que pediste («poné 7 minutos para la pasta»): la secretaría lo pide con una línea `[[temporizador: …]]` que no se ve, y el charm lo cuenta solo y suena aunque esté dormido. `hechos` (`[{id, texto}]`) es lo que hizo mientras contestaba (acciones ya hechas): se puede deshacer. Con `archivo` (el `id` de la Biblioteca), la pregunta es sobre ese archivo. Con `tarjeta`, es la respuesta hablada a esa tarjeta. Con `vivo: true` no espera: `{id}` |
 | `GET /api/charm/respuesta?id=<id>` | La respuesta en vivo: `{texto, haciendo?}` mientras escribe (lo que lleva escrito y qué herramienta usa) y al final `{listo: true, reply, sino?, opciones?, temporizador?, hechos?}` o `{listo: true, error, status}`. El charm pregunta cada 0,7 s (1,5 s por el celu) |

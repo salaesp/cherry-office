@@ -2,7 +2,7 @@
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
 //   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, la agenda de
 //                                       hoy (tus tareas de Google Tasks y lo que queda del calendario, ver `agendaDeHoy`), lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
-//                                       `desde` y si hay firmware más nuevo
+//                                       `desde`, si hay firmware más nuevo y qué está haciendo ella (`haciendo`: pensando, leyendo, escribiendo…)
 //   POST /api/charm/transcribir       → {texto}: el audio (WAV PCM 16 bits, o IMA ADPCM 16 kHz mono con ?formato=adpcm, el que llega
 //                                       por Bluetooth) a texto. Es el primer paso de hablarle: el charm muestra lo que entendió
 //   POST /api/charm/preguntar {texto, sesion, voz?, tarjeta?, accion?, archivo?}
@@ -111,6 +111,9 @@ export type DepsCharm = {
   sesiones?: (agente: string) => Promise<{ session: string; titulo: string; ts: number; n: number }[]>
   /** Los mensajes de una charla (GET /api/historial): `r` es 'u' (la persona) o 'a' (el agente). */
   historial?: (agente: string, sesion: string) => Promise<{ r: string; t: string; e?: boolean }[]>
+  /** Qué está haciendo ahora la secretaría en la oficina (pensando, leyendo, escribiendo…, como en /api/actividad); undefined si nada.
+   *  El charm le pone el mismo globo que la oficina. */
+  haciendo?: () => string | undefined
   /** Ahora, en milisegundos (para probar). */
   ahora?: () => number
   /** La diferencia con UTC de la compu de la oficina, en minutos (para que el charm muestre la hora de acá). */
@@ -430,6 +433,7 @@ export class Charm implements SubRouter {
     const hoy = agenda ? agendaDeHoy(agenda, ahora, zona) : undefined
     const proximo = agenda ? proximoDeAgenda(agenda, ahora, zona) : undefined
     const f = this.d.firmware?.leer()
+    const haciendo = this.d.haciendo?.()
     return {
       secretaria: this.d.secretaria()?.nombre ?? null,
       ahora: Math.floor(ahora / 1000), zona,
@@ -441,6 +445,7 @@ export class Charm implements SubRouter {
       ultimo: this.ultimoAviso,
       ...(f ? { firmware: f.version } : {}),
       ...(this.d.vivo?.() ? { vivo: true } : {}),
+      ...(haciendo ? { haciendo } : {}),
     }
   }
 
@@ -822,6 +827,11 @@ registrarModulo('charm', 83, (s) => {
       return audio.texto(wav)
     },
     secretaria,
+    haciendo: () => {
+      const sec = secretaria()
+      if (!sec) return undefined
+      try { return s.motor.actividad.vista(s.oficinas.requerirActiva().carpeta).get(sec.id)?.estado } catch { return undefined }
+    },
     chat: (cuerpo) => router.handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify(cuerpo))),
     avisos: push,
     hablar: async (texto) => {

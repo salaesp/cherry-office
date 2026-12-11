@@ -247,6 +247,14 @@ describe('charm: la respuesta en vivo y la voz por el celu', () => {
     expect(JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString()).vivo).toBe(true)
   })
 
+  test('inicio dice qué está haciendo ella (el globo del charm), y nada si no hace nada', async () => {
+    let estado: string | undefined = 'leyendo'
+    const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => ({ id: 'ana', nombre: 'Ana' }), chat: async () => ({ status: 200, json: Buffer.from('{}') }), haciendo: () => estado })
+    expect(JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString()).haciendo).toBe('leyendo')
+    estado = undefined
+    expect(JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString()).haciendo).toBeUndefined()
+  })
+
   test('hablar con ?formato=adpcm8: la voz a 8 kHz en ADPCM, que el charm vuelve a 16 kHz y suena parecida', async () => {
     const seno = Int16Array.from({ length: 16000 }, (_, i) => Math.round(Math.sin((2 * Math.PI * 300 * i) / 16000) * 8000))
     const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }),

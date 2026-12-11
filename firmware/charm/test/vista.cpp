@@ -52,16 +52,30 @@ int main(int argc, char** argv) {
   const Guias hablarApagar{I_MIC, I_APAGAR}, hablarVolver{I_MIC, I_VOLVER}, hablarCruz{I_MIC, I_CRUZ};
 
   // Inicio
-  Inicio in; in.hora = "10:42"; in.fecha = "Miércoles 10"; in.nombre = "Ana"; in.cara = cara; in.punto = tema::OK;
-  in.filas = {{"Ahora", "Pagar la luz", tema::AVISO}, {"15:00", "Reunión con Juli"}}; in.mas = 3;
-  in.wifi = EN_USO; in.ble = EN_LISTO;
+  Inicio in; in.hora = "10:42"; in.fecha = "Miércoles 10"; in.nombre = "Ana"; in.cara = cara; in.globo = GL_CAFE; in.mas = 3;
+  in.wifi = EN_USO; in.ble = EN_LISTO; in.ms = 1000;
   pantallaInicio(l, in); guias(l, hablarApagar); guardar("Inicio");
   // los íconos de conexión: por el celu (sin wifi), recién despierto conectando, y con la batería baja al lado
   { Inicio e = in; e.wifi = EN_NO; e.ble = EN_USO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioPorCelu"); }
-  { Inicio e = in; e.wifi = EN_CONECTANDO; e.ble = EN_CONECTANDO; e.punto = 0; e.filas.clear(); pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioConectando"); }
+  { Inicio e = in; e.wifi = EN_CONECTANDO; e.ble = EN_CONECTANDO; e.globo = GL_NADA; e.mas = 0; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioConectando"); }
   { Inicio e = in; e.bateria = 12; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioBateriaBaja"); }
-  Inicio it = in; it.filas = {{"7:42", "Pasta", tema::AVISO, I_TEMPORIZ}, {"Ahora", "Pagar la luz", tema::AVISO}}; it.mas = 4;
+  { Inicio e = in; e.globo = GL_BANDEJA; e.globoNum = 2; e.mas = 5; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTeEspera"); }
+  { Inicio e = in; e.globo = GL_ESCRIBIENDO; e.gesto = GE_TRABAJANDO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTrabajando"); }
+  { Inicio e = in; e.globo = GL_DORMIR; e.gesto = GE_DUERME; e.mas = 0; e.linea = "Sin conexión"; e.colorLinea = tema::PELIGRO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinConexion"); }
+  { Inicio e = in; e.cara = Cara(); pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinCara"); }
+  Inicio it = in; it.linea = "7:42 · Pasta"; it.iconoLinea = I_TEMPORIZ; it.colorLinea = tema::AVISO; it.mas = 4;
   pantallaInicio(l, it); guias(l, hablarApagar); guardar("InicioTemporizador");
+
+  // los gestos de la cara, uno por cuadro: Gesto-<nombre>-<n>.ppm
+  {
+    const char* nombres[] = {"quieta", "escucha", "piensa", "habla", "entendio", "trabajando", "listo", "nopudo", "duerme", "aviso"};
+    for (int g = 0; g <= GE_AVISO; g++)
+      for (int i = 0; i < 6; i++) {
+        l.llenar(tema::FONDO);
+        caraFina(l, cara, 20, 20, 5, poseDe((GestoCara)g, (uint32_t)i * 430, i % 3));
+        guardar(std::string("Gesto-") + nombres[g] + "-" + std::to_string(i));
+      }
+  }
 
   // Hoy
   Hoy h; h.fecha = "mié 10"; h.teEspera = {"Pagar la luz", "Beto quiere usar Bash"}; h.recordar = 2;
@@ -127,13 +141,19 @@ int main(int argc, char** argv) {
 
   // la llamada, los avisos y el modo mesa
   Llamada ll; ll.nombre = "Ana"; ll.cara = cara; ll.estado = L_HABLA; ll.ms = 133000; ll.subtitulo = "…se pisa con el dentista. La paso a las 16.";
-  ll.hechos = {{"Reunión con Juli: 16:00"}}; ll.haciendo = "Mirando la agenda de Juli";
+  ll.hechos = {{"Reunión con Juli: 16:00"}}; ll.hechoMs = 130000; ll.boca = 2;
   pantallaLlamada(l, ll); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("Llamada");
+  { Llamada lp = ll; lp.estado = L_PIENSA; lp.subtitulo = ""; lp.haciendo = "Mirando la agenda de Juli"; lp.ms = 150000;
+    pantallaLlamada(l, lp); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("LlamadaHaciendo"); }
   Llamada le = ll; le.estado = L_ESCUCHA; le.ms = 141000; le.subtitulo = "Dale, y avisale a Juli…"; { const int nv[9] = {4, 10, 35, 60, 48, 70, 30, 55, 20}; for (int i = 0; i < 9; i++) le.niveles[i] = nv[i]; }
   pantallaLlamada(l, le); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("LlamadaEscucha");
   Tarjeta av; av.rotulo = "Te necesita · Beto"; av.icono = I_CAMPANA; av.colorRotulo = tema::AVISO; av.marco = tema::AVISO;
   av.titulo = "Beto quiere usar Bash"; av.detalle = "npm test en la carpeta del proyecto"; av.botones = {{"No"}, {"Permitir", true}};
   pantallaTarjeta(l, av); guias(l, hablarCruz); guardar("Aviso");
+  { Tarjeta ac; ac.rotulo = "Juli · WhatsApp"; ac.icono = I_CAMPANA; ac.colorRotulo = tema::AVISO; ac.titulo = "¿Mañana a las 10 te queda bien?";
+    ac.pie = "Apretá para contestarle"; ac.cara = cara; ac.cuantos = 1;
+    pantallaTarjeta(l, ac); guias(l, hablarCruz); guardar("AvisoConCara");
+    ac.ms = 300; ac.cuantos = 3; ac.indice = "+2"; ac.detalle = "Me dijo que si no, el jueves."; pantallaTarjeta(l, ac); guias(l, hablarCruz); guardar("AvisoConCaraSalto"); }
   Tarjeta pr; pr.rotulo = "Para recordar · Casa"; pr.indice = "1 de 2"; pr.detalle = "El gas vence el 20 de cada mes; se paga desde la cuenta del Galicia.\n\nDe la charla con Clara.";
   pr.botones = {{"Descartar"}, {"Sumar", true}};
   pantallaTarjeta(l, pr); guias(l, hablarCruz); guardar("ParaRecordar");
@@ -143,8 +163,8 @@ int main(int argc, char** argv) {
   Tarjeta tl = tm; tl.marco = tema::AVISO; tl.detalle = "Terminó el tiempo: ¡listo!"; tl.botones = {{"Listo", true}};
   pantallaTarjeta(l, tl); guias(l, hablarCruz); guardar("TemporizadorListo");
   pantallaAvisoApagado(l, {"10:42", "Beto te necesita"}); guias(l, hablarApagar); guardar("AvisoApagado");
-  Mesa m; m.hora = "10:42"; m.fecha = "miércoles 10"; m.bateria = 80; m.cargando = true;
-  m.filas = {{"15:00", "Reunión con Juli"}, {"17:00", "Dentista"}, {"18:30", "Comprar regalo"}};
+  Mesa m; m.hora = "23:48"; m.fecha = "miércoles 10"; m.bateria = 80; m.cargando = true; m.cara = cara;
+  m.filas = {{"Mañana 9:00", "Dentista"}};
   pantallaMesa(l, m); guias(l, hablarApagar); guardar("Mesa");
   cartel(l, "✓ Permitir", "Deshacer"); guardar("Cartel");
 

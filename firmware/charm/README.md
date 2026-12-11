@@ -11,8 +11,10 @@ oficina…»). Cuando la oficina contesta se prenden todas, la barra se pone ver
 (el wifi y la oficina ya se están buscando) y, si la oficina no contesta en 6 s, sigue igual. Tocarla o apretar un botón la saltea.
 Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
 
-**Inicio** en el medio: la hora, la fecha, la cara de la secretaría (con un puntito verde si atiende, rojo sin conexión) y lo próximo, como
-agenda: lo primero que te espera («Ahora · Pagar la luz») y lo que sigue en la agenda. Desde ahí:
+**Inicio** en el medio: la hora y la fecha chiquitas arriba y ella grande (el busto de la oficina, al doble de detalle y con ojos y boca),
+que respira, parpadea y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro,
+la lupa…), la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
+fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el temporizador o por qué no anda («Sin conexión»). Desde ahí:
 - **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
 
@@ -36,24 +38,27 @@ elige de qué lado están y cuál va arriba.
 - **Biblioteca:** los archivos de la oficina, lo más nuevo primero. Tocar uno abre su **ficha** (el resumen y hasta tres datos clave,
   como cuándo vence). Ahí **BOOT pregunta sobre ese archivo** (empieza una charla con «Sobre: …» arriba) y **«Mandar al celu»** te
   manda un aviso al teléfono que lo abre en la oficina.
-- **Temporizador:** pedíselo hablando («poné 7 minutos para la pasta»). Queda primero en Inicio con lo que falta; tocarlo deja
+- **Temporizador:** pedíselo hablando («poné 7 minutos para la pasta»). En Inicio queda debajo de la fecha con lo que falta; tocarlo deja
   cancelarlo. Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
 - **Lo que hizo:** si la secretaría hizo algo al contestar (agendar, mandar un mail), abajo aparece «✓ …» con **Deshacer** por 10
-  segundos; en la llamada queda en una tarjeta con **Deshacer**.
+  segundos; en la llamada, en una pastillita arriba con **Deshacer** que se va sola a los 8 segundos.
 - **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
   en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
   oficina), Botones, Modo mesa (prendido o apagado), **Al levantarlo** (si levantarlo prende la pantalla; viene apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
   un segundo toque para confirmar). Deslizar a la derecha vuelve.
-- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima con un borde amarillo. Si la
-  pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita): tocarlo lo abre.
+- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima: si no tiene botones, lo trae
+  ella, que **asoma desde abajo** con un saltito y la bandeja de la oficina con cuántos hay; si tiene botones (Permitir, No), la tarjeta
+  con un borde amarillo. Si la pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita): tocarlo lo abre.
 - **Llamada:** desde el teléfono verde de la Charla. Si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay
-  wifi, es de corrido, como por teléfono: contesta enseguida y con subtítulos. Mientras ella habla el charm no escucha (no tiene cómo sacar
+  wifi, es de corrido, como por teléfono: contesta enseguida y con subtítulos. Ella ocupa la pantalla, como en una videollamada, y el
+  borde de la pantalla dice cómo está. Mientras ella habla el charm no escucha (no tiene cómo sacar
   el eco del parlante): **BOOT (la mano) la calla** para que hables. Si no, es por turnos, sin apretar nada: escucha (aro rojo), piensa (azul)
   y contesta en voz (verde, con la boca moviéndose y el subtítulo); BOOT mientras escucha da por terminado lo que dijiste; si no decís nada
   tres veces seguidas, corta sola. Mientras escucha, unas barras se mueven con lo que oye el micrófono; abajo dice qué está haciendo la
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
-- **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo que queda del día. Se apaga en Más ajustes.
+- **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo de la agenda; ella abajo, apagadita:
+  de noche (de 22 a 8) duerme con las zetas, de día queda quieta. Se apaga en Más ajustes.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o (si está prendido «Al levantarlo») levantándolo. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
@@ -146,6 +151,7 @@ Esta vez hay que cargarlo por cable. Las próximas: en Ajustes › Dispositivos 
 | `placa.c`, `placa.h` | La placa: pantalla, táctil, chip de batería y PWR, acelerómetro, micrófonos y parlante. Driver de ESP-IDF directo |
 | `logo.h`, `herramientas/logo.py` | El ícono de la oficina en pixel y sus ventanas para el arranque, armado desde `desktop/build/icono.svg`: `python3 herramientas/logo.py > logo.h` |
 | `pantallas.h`, `dibujo.h`, `letras.h` | Cómo se ve cada pantalla (dibujada en memoria, sin hardware) y la letra Inter, ya dibujada |
+| `cara.h` | La cara grande y sus gestos (el busto de la oficina agrandado con EPX, con ojos y boca), y los globos de la oficina copiados de `oficina/ui/pixel/oficina-pixel.js` |
 | `logica.h` | Gestos, desplazamiento, texto, JSON, WAV, ADPCM, cuándo terminaste de hablar, hora y fecha |
 | `herramientas/letras.py` | Arma `letras.h` desde la Inter (OFL 1.1): `python3 herramientas/letras.py > letras.h` |
 | `test/` | Las pruebas de la lógica y `vista.cpp`, que dibuja las pantallas en la compu |
