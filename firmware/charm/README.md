@@ -11,7 +11,7 @@ oficina…»). Cuando la oficina contesta se prenden todas, la barra se pone ver
 (el wifi y la oficina ya se están buscando) y, si la oficina no contesta en 6 s, sigue igual. Tocarla o apretar un botón la saltea.
 Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
 
-**Inicio** en el medio: la hora y la fecha chiquitas arriba y ella grande (el busto de la oficina, al doble de detalle y con ojos y boca),
+**Inicio** en el medio: la hora y la fecha en un renglón arriba («10:42 mié 10») y ella bien grande (el busto de la oficina, al doble de detalle y con ojos y boca),
 que respira, parpadea y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro,
 la lupa…, o el de la herramienta: la agenda, un sobre, la plata, el teléfono, algo al celu), el cronómetro si hay un temporizador andando, la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
 fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el temporizador o por qué no anda («Sin conexión»). Desde ahí:
@@ -19,9 +19,10 @@ fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el te
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
 
 **Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
-raya a la altura del botón; ese costado queda libre de texto. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
+raya a la altura del botón; ese lugar queda libre de los dos lados, estén donde estén los botones, así las pantallas no quedan
+corridas para un costado. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
 elige de qué lado están y cuál va arriba: el de arriba hace eso de verdad (con «Apagar» arriba, PWR habla y BOOT vuelve; los íconos
-lo siguen). Ahí también está **Dar vuelta la pantalla**: gira la imagen y el táctil 180° (para usarlo al revés, con los botones del
+lo siguen). Ahí también está **Pantalla dada vuelta**: gira la imagen y el táctil 180° (para usarlo al revés, con los botones del
 otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al lado donde quedan.
 
 - **Hablarle:** tocá el botón de hablar (**BOOT** de fábrica) y hablá: cuando dejás de hablar lo manda solo (otro toque lo manda
@@ -32,7 +33,7 @@ otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al la
   nuevo.
 - **Charla:** la charla de ahora (las últimas 20 idas y vueltas): lo último arriba, con un poquito de lo anterior. **También se ve lo que
   seguiste desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. Abajo, **«+»** empieza otra y
-  **el teléfono verde llama**; tocar el título abre las últimas charlas (las de la web también) para seguir una. Tocar una respuesta la dice
+  **el teléfono verde llama** (si la respuesta no entra, esa barra se esconde para dejar leer: tocar abajo la trae de vuelta); tocar el título abre las últimas charlas (las de la web también) para seguir una. Tocar una respuesta la dice
   en voz alta; otro toque la calla.
 - **Hoy:** lo que **te espera** (tocarlo abre su tarjeta: los botones hacen lo mismo que en los avisos del celular, con **4 segundos para
   deshacer**, y si se puede contestar, BOOT contesta hablando) y la **agenda** del día.
@@ -45,7 +46,7 @@ otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al la
   cancelarlo. Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
 - **Lo que hizo:** si la secretaría hizo algo al contestar (agendar, mandar un mail), abajo aparece «✓ …» con **Deshacer** por 10
   segundos; en la llamada, en una pastillita arriba con **Deshacer** que se va sola a los 8 segundos.
-- **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
+- **Ajustes** (desde arriba, a pantalla completa): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
   en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
   oficina), Botones, Modo mesa (prendido o apagado), **Al levantarlo** (si levantarlo prende la pantalla; viene apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
@@ -261,6 +262,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.
+- **El margen de las guías de los dos lados (3.0.25):** con «Pantalla dada vuelta» (o los botones a la izquierda), bajar los
+  Ajustes: las barras de brillo y volumen no tienen que tapar el micrófono ni el ícono de volver, y tocar cada barra, No molestar,
+  Se apaga y Más ajustes tiene que andar. Inicio, la charla, la llamada y el modo mesa quedan centrados igual con los botones de
+  cualquier lado.
 - **Botones intercambiados (3.0.23):** en Más ajustes › Botones, «¿Cuál va arriba?» en «Apagar»: tocar PWR tiene que empezar a
   escuchar (cortando sola al callarte) y BOOT volver/cancelar, con los íconos al lado de cada uno; dar vuelta la pantalla no lo
   cambia. Con «Hablar» arriba, de nuevo BOOT habla (también de un toque).
@@ -269,6 +274,14 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   apagada (o dormido del todo) y enchufado, entra solo al modo mesa. Probar: dejar que se apague, enchufarlo y ver el reloj en un
   segundo; tocarlo de reloj lo prende; PWR desde Inicio lo apaga y queda apagado hasta desenchufarlo. Dormido del todo y enchufado,
   al despertarse solo el monitor serie dice `[dormir] está enchufado: quedo de reloj`.
+- **Más lugar en la pantalla (3.0.26):** los costados de las guías pasan de 32 a 24 puntos (`GUIA_LUGAR` en `pantallas.h`) y el
+  ícono va pegado al borde: que el vidrio no tape el micrófono ni el ícono de abajo (si los tapa, volver a 28). En la Charla, con
+  una respuesta larga la barra de «+» y el teléfono no está: tocar el borde de abajo la trae. La Biblioteca ya no tiene el
+  cuadradito ni los puntitos (entran cinco archivos). En Inicio ella es más grande y el globo queda al lado del micrófono sin
+  pisarlo. El modo mesa muestra lo próximo en dos renglones, y en la llamada «✓ … Deshacer» va de borde a borde, en el lugar del
+  nombre, mientras se ve.
+- **Ajustes rápidos (3.0.27):** bajan a pantalla completa. Las barras de brillo y volumen marcan sus cinco escalones; debajo, No molestar
+  y Modo mesa con su interruptor y Se apaga con su valor (tocar cambia). Probar que cada fila responda al toque y que «Más ajustes ›» abra.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

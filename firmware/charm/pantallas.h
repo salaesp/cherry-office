@@ -48,12 +48,14 @@ inline Botonera& botonera() { static Botonera b; return b; }
 /* La altura de cada botón en el borde de la pantalla, y la raya que lo marca (más corta que el botón). */
 static const Rect BANDA_ARRIBA = {0, 30, 0, 46}, BANDA_ABAJO = {0, 209, 0, 34};
 static const int RAYA_ARRIBA = 28, RAYA_ABAJO = 20;
-/* Lo que ocupan las guías desde el borde: el texto de las pantallas va entre izq() y der(). */
-static const int GUIA_LUGAR = 32;
-inline int izq() { return botonera().izquierda ? GUIA_LUGAR : MARGEN; }
-inline int der() { return botonera().izquierda ? ANCHO - MARGEN : ANCHO - GUIA_LUGAR; }
+/* Lo que ocupan las guías desde el borde: el texto de las pantallas va entre izq() y der(). El lugar de las guías se deja de los
+   dos lados, estén donde estén los botones, para que todo quede centrado (y no corrido para un costado) al cambiarlos de lado o
+   dar vuelta la pantalla. */
+static const int GUIA_LUGAR = 24;
+inline int izq() { return GUIA_LUGAR; }
+inline int der() { return ANCHO - GUIA_LUGAR; }
 /* El centro de la columna de texto (la cara de la llamada, lo que va centrado). */
-inline int centroCol() { return botonera().izquierda ? (GUIA_LUGAR + ANCHO) / 2 : (ANCHO - GUIA_LUGAR) / 2; }
+inline int centroCol() { return ANCHO / 2; }
 
 /* Qué ícono va al lado de cada botón en esta pantalla (0: ninguno, no se dibuja la guía). `colorBoot`: rojo mientras escucha;
    `colorPwr`: rojo para colgar. */
@@ -68,9 +70,9 @@ inline void guias(Lienzo& l, const Guias& g) {
     const int raya = arriba ? RAYA_ARRIBA : RAYA_ABAJO, cy = banda.y + banda.h / 2;
     const uint16_t cRaya = k == 0 ? (g.colorBoot ? g.colorBoot : tema::INFO) : tema::TENUE;
     const uint16_t cIcono = k == 0 ? cRaya : (g.colorPwr ? g.colorPwr : tema::SUAVE);
-    l.rectRedondeado(b.izquierda ? 3 : ANCHO - 6, cy - raya / 2, 3, raya, 1, cRaya);
+    l.rectRedondeado(b.izquierda ? 1 : ANCHO - 3, cy - raya / 2, 2, raya, 1, cRaya);
     const int w = anchoIcono(ic);
-    l.iconoEn(ic, b.izquierda ? 10 + w / 2 : ANCHO - 10 - w + w / 2, cy, cIcono);
+    l.iconoEn(ic, b.izquierda ? 6 + w / 2 : ANCHO - 6 - w + w / 2, cy, cIcono);
   }
 }
 
@@ -280,7 +282,7 @@ struct Inicio {
   int bateria = -1; bool cargando = false;
   Enlace wifi = EN_NADA, ble = EN_NADA;   // los dos caminos a la oficina, al lado de la fecha
 };
-static const int INICIO_CARA_K = 4, INICIO_CARA_Y = 80, INICIO_LINEA_Y = 64;
+static const int INICIO_CARA_K = 5, INICIO_CARA_Y = 46, INICIO_LINEA_Y = 44;
 inline int caraInicioX() { return centroCol() - FINA * INICIO_CARA_K / 2; }
 /* Tocar la cara (o su globo): lo que te espera, si hay. */
 inline Rect rectCaraInicio() { return {caraInicioX() + 6 * INICIO_CARA_K, INICIO_CARA_Y - 14, 30 * INICIO_CARA_K, 100}; }
@@ -293,8 +295,9 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   if (!v.hora.empty()) l.escribir(TITULO, v.hora, izq(), 17, tema::TEXTO);
   else l.escribir(TITULO, cortarConPuntos(TITULO, u32(v.nombre), der() - izq() - 40), izq(), 17, tema::TEXTO);
   int wf = 0;
-  if (!v.fecha.empty()) wf = l.escribir(CHICA, v.fecha, izq() + 1, 42, tema::SUAVE);
-  bateriaSiHace(l, izq() + 1 + wf + (wf ? 8 : 0), 45, v.bateria, v.cargando);
+  const int xf = izq() + (v.hora.empty() ? 0 : anchoTexto(TITULO, u32(v.hora)) + 8);
+  if (!v.fecha.empty() && !v.hora.empty()) wf = l.escribir(CHICA, v.fecha, xf, 24, tema::SUAVE);
+  bateriaSiHace(l, xf + wf + (wf ? 8 : 0), 27, v.bateria, v.cargando);
   if (!v.linea.empty()) {
     int x = izq() + 1;
     if (v.iconoLinea) { l.iconoEn(v.iconoLinea, x + anchoIcono(v.iconoLinea) / 2, INICIO_LINEA_Y + CHICA.alto / 2, v.colorLinea); x += anchoIcono(v.iconoLinea) + 4; }
@@ -304,7 +307,7 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   enlacesArriba(l, v.wifi, v.ble);
   // ella, con su globo arriba a la derecha de la cabeza
   const int x = caraInicioX(), y = INICIO_CARA_Y;
-  if (v.cara.hay()) caraConGlobo(l, v.cara, x, y, INICIO_CARA_K, v.gesto, v.ms, 0, v.globo, v.globoNum, 2, x + 30 * INICIO_CARA_K + 1, y - 10);
+  if (v.cara.hay()) caraConGlobo(l, v.cara, x, y, INICIO_CARA_K, v.gesto, v.ms, 0, v.globo, v.globoNum, 2, x + 28 * INICIO_CARA_K, y - 12);
   else sinCara(l, v.nombre, centroCol(), y + 60, 34);
   // abajo se pierde en el fondo, y ahí va «Hoy» con la flechita: se sube desde acá
   l.desvanecer(189, 246, tema::FONDO, false);
@@ -466,7 +469,7 @@ inline void pantallaTarjeta(Lienzo& l, const Tarjeta& t) {
 struct AvisoApagado { std::string hora, quien; };
 inline void pantallaAvisoApagado(Lienzo& l, const AvisoApagado& a) {
   l.llenar(tema::NEGRO);
-  const int c0 = botonera().izquierda ? GUIA_LUGAR : 0, c1 = botonera().izquierda ? ANCHO : ANCHO - GUIA_LUGAR;
+  const int c0 = GUIA_LUGAR, c1 = ANCHO - GUIA_LUGAR;
   if (!a.hora.empty()) l.centrado(HORA, a.hora, 58, tema::TENUE, c0, c1);
   std::u32string q = cortarConPuntos(BOTON, u32(a.quien), c1 - c0 - 30);
   const int w = anchoIcono(I_CAMPANA) + 6 + anchoTexto(BOTON, q), x = c0 + (c1 - c0 - w) / 2;
@@ -489,6 +492,8 @@ struct Charla {
   int yPuntos = -1;             // dónde van los tres puntitos (pensando), o -1
   int yOpciones = -1;           // dónde empiezan las opciones de la última pregunta, o -1
   int desplazado = 0;
+  bool sinBarra = false;        // la respuesta no entra con la barra de abajo: se esconde (armarCharla lo decide)
+  bool barraVuelta = false;     // tocó abajo para traerla de vuelta
   int tocando = -1;             // el intercambio cuya respuesta se está escuchando
   // lo que se está hablando ahora
   ModoCharla modo = MC_NORMAL;
@@ -503,7 +508,7 @@ struct Charla {
 };
 static const int CHARLA_ARRIBA = 32, CHARLA_BARRA = 224, CHARLA_BARRA_ESCUCHA = 224;
 static const int CHARLA_INTER_TUYO = 16, CHARLA_INTER = 22, CHARLA_OPCION = 40, MAX_OPCIONES = 4;
-inline int charlaAbajo(const Charla& c) { return c.modo == MC_ESCUCHA ? CHARLA_BARRA_ESCUCHA : CHARLA_BARRA; }
+inline int charlaAbajo(const Charla& c) { return c.sinBarra ? ALTO - 4 : c.modo == MC_ESCUCHA ? CHARLA_BARRA_ESCUCHA : CHARLA_BARRA; }
 inline int charlaVentana(const Charla& c) { return charlaAbajo(c) - CHARLA_ARRIBA; }
 
 inline void armarCharla(Charla& c, const std::vector<Intercambio>& items) {
@@ -531,6 +536,8 @@ inline void armarCharla(Charla& c, const std::vector<Intercambio>& items) {
     y += (int)std::min<size_t>(c.opciones.size(), MAX_OPCIONES) * (CHARLA_OPCION + 5) + 4;
   }
   c.alto = y;
+  c.sinBarra = !c.barraVuelta && c.modo == MC_NORMAL && !c.sino && c.opciones.empty() && !c.yItem.empty() &&
+               c.alto - std::max(0, c.yItem.back() - 26) > CHARLA_BARRA - CHARLA_ARRIBA;   // lo último no entra con la barra
 }
 
 /* Cuánto bajar para que se vea lo último: el último intercambio arriba (con un poquito del anterior), o el final si no entra. */
@@ -558,6 +565,8 @@ inline Rect rectOpcion(const Charla& c, int i) {
 /* Arriba: el título (abre la lista de charlas). Abajo: Nueva y Llamar, o No y Sí. */
 static const Rect CHARLA_TITULO = {0, 0, ANCHO - 40, CHARLA_ARRIBA};
 static const Rect CHARLA_NUEVA = {62, 232, 44, 44}, CHARLA_LLAMAR = {134, 232, 44, 44};
+/* Con la barra escondida, tocar esta franja de abajo la trae de vuelta. */
+static const Rect CHARLA_TRAER_BARRA = {0, ALTO - 36, ANCHO, 36};
 static const Rect CHARLA_NO = {24, 232, 92, 44}, CHARLA_SI = {124, 232, 92, 44};
 
 inline void pantallaCharla(Lienzo& l, const Charla& c) {
@@ -647,6 +656,7 @@ inline void pantallaCharla(Lienzo& l, const Charla& c) {
       break;
     }
     default:
+      if (c.sinBarra) break;
       if (c.sino) {
         boton(l, {"No"}, CHARLA_NO);
         boton(l, {"Sí", true}, CHARLA_SI);
@@ -708,8 +718,8 @@ struct Llamada {
 static const int LLAMADA_CARA_K = 5, LLAMADA_CARA_Y = 50, PASTILLA_Y = 32, PASTILLA_ALTO = 24;
 inline bool pastillaVisible(const Llamada& c) { return !c.hechos.empty() && c.ms - c.hechoMs < PASTILLA_MS; }
 inline Rect rectPastilla() {
-  const int c0 = botonera().izquierda ? GUIA_LUGAR : 0, c1 = botonera().izquierda ? ANCHO : ANCHO - GUIA_LUGAR;
-  return {c0 + 8, PASTILLA_Y, c1 - c0 - 16, PASTILLA_ALTO};
+  const int c0 = GUIA_LUGAR, c1 = ANCHO - GUIA_LUGAR;
+  (void)c0; (void)c1; return {14, 9, ANCHO - 28, PASTILLA_ALTO};
 }
 inline Rect rectDeshacerLlamada(const Llamada& c) {
   if (!pastillaVisible(c) || c.hechos.back().deshecho) return Rect();
@@ -728,7 +738,7 @@ inline void bordeBrillante(Lienzo& l, uint16_t c) {
 }
 inline void pantallaLlamada(Lienzo& l, const Llamada& c) {
   l.llenar(tema::FONDO);
-  const int c0 = botonera().izquierda ? GUIA_LUGAR : 0, c1 = botonera().izquierda ? ANCHO : ANCHO - GUIA_LUGAR, cx = centroCol();
+  const int c0 = GUIA_LUGAR, c1 = ANCHO - GUIA_LUGAR, cx = centroCol();
   const uint16_t col = colorLlamada(c.estado);
   // ella, grande: escucha, piensa (o hace algo, con su globo) o habla con la boca de la voz
   const int x = cx - FINA * LLAMADA_CARA_K / 2, y = LLAMADA_CARA_Y;
@@ -760,7 +770,7 @@ inline void pantallaLlamada(Lienzo& l, const Llamada& c) {
     if (conHaciendo) l.centrado(CHICA, c.haciendo + "…", 248, tema::SUAVE, c0 + 12, c1 - 12);
   }
   // arriba: con quién y cuánto lleva; abajo, lo último que hizo (se va solo)
-  l.centrado(GUIA, (c.nombre.empty() ? std::string("Llamada") : c.nombre) + " · " + minSeg(c.ms), 12, col, c0, c1);
+  if (!pastillaVisible(c)) l.centrado(GUIA, (c.nombre.empty() ? std::string("Llamada") : c.nombre) + " · " + minSeg(c.ms), 12, col, c0, c1);
   if (pastillaVisible(c)) {
     const HechoLlamada& h = c.hechos.back();
     const Rect p = rectPastilla();
@@ -787,44 +797,58 @@ struct Ajustes {
   int bateria = -1; bool cargando = false;
 };
 static const char* const APAGA_TEXTO[3] = {"30 s", "1 min", "5 min"};
-static const int AJUSTES_ALTO = 250;
-static const Rect AJ_CONEXION = {0, 4, 180, 32}, AJ_BRILLO = {12, 46, 188, 36}, AJ_VOLUMEN = {12, 90, 188, 36};
-static const Rect AJ_NO_MOLESTAR = {12, 136, 90, 46}, AJ_APAGA = {110, 136, 90, 46}, AJ_MAS = {0, 188, 180, 30};
+static const int AJUSTES_ALTO = ALTO;   // el panel ocupa toda la pantalla
+/* Todo va entre izq() y der(), sin pisar las guías de ningún lado. Arriba la conexión y la batería; las dos barras con sus cinco
+   escalones; y filas a todo el ancho, como en Más ajustes: No molestar, cuándo se apaga y el modo mesa. */
+static const int AJ_FILA_Y = 138, AJ_FILA = 36;
+inline Rect AJ_CONEXION() { return {izq() - 4, 4, der() - izq() - 40, 30}; }
+inline Rect AJ_BRILLO() { return {izq(), 38, der() - izq(), 40}; }
+inline Rect AJ_VOLUMEN() { return {izq(), 86, der() - izq(), 40}; }
+inline Rect AJ_NO_MOLESTAR() { return {izq(), AJ_FILA_Y, der() - izq(), AJ_FILA}; }
+inline Rect AJ_APAGA() { return {izq(), AJ_FILA_Y + AJ_FILA, der() - izq(), AJ_FILA}; }
+inline Rect AJ_MESA() { return {izq(), AJ_FILA_Y + 2 * AJ_FILA, der() - izq(), AJ_FILA}; }
+inline Rect AJ_MAS() { return {izq(), AJ_FILA_Y + 3 * AJ_FILA + 4, 160, 30}; }
 /* El escalón (1 a 5) que corresponde a tocar en `x` una barra. */
 inline int escalonEn(const Rect& r, int x) { int v = (x - r.x) * 5 / r.w + 1; return v < 1 ? 1 : v > 5 ? 5 : v; }
 inline void barraAjuste(Lienzo& l, const Rect& r, int nivel, char32_t icono) {
   l.rectRedondeado(r.x, r.y, r.w, r.h, r.h / 2, tema::PANEL2);
   l.rectRedondeado(r.x, r.y, std::max(r.h, r.w * nivel / 5), r.h, r.h / 2, tema::YO);
+  for (int i = 1; i < 5; i++) if (i >= nivel) l.circulo(r.x + r.w * i / 5, r.y + r.h / 2, 2, tema::LINEA_FUERTE);   // los escalones que faltan
   l.iconoEn(icono, r.x + 12 + 7, r.y + r.h / 2, tema::TEXTO);
 }
+inline void interruptor(Lienzo& l, int x, int cy, bool si);
+/* Una fila de los Ajustes: el ícono (azul si está prendido), el nombre y, a la derecha, el interruptor (`interr` 0 o 1) o el valor. */
+inline void filaAjuste(Lienzo& l, const Rect& r, char32_t icono, const std::string& nombre, int interr, const std::string& valor = "") {
+  const int cy = r.y + r.h / 2;
+  l.iconoEn(icono, r.x + 7, cy, interr == 1 ? tema::INFO : tema::SUAVE);
+  const int xv = interr >= 0 ? r.x + r.w - 40 : r.x + r.w;
+  const int wv = valor.empty() ? 0 : anchoTexto(CHICA, u32(valor));
+  l.escribir(MEDIA, cortarConPuntos(MEDIA, u32(nombre), xv - wv - 8 - (r.x + 22)), r.x + 22, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
+  if (wv) l.escribir(CHICA, valor, xv - wv, yCentrado(CHICA, r.y, r.h), tema::SUAVE);
+  if (interr >= 0) interruptor(l, r.x + r.w - 32, cy, interr == 1);
+  l.rect(r.x, r.y + r.h - 1, r.w, 1, tema::PANEL2);
+}
 inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
-  l.llenar(tema::OSCURO);
-  l.rectRedondeado(0, -20, ANCHO, AJUSTES_ALTO + 20, 18, tema::PANEL);
-  int xc = MARGEN - 1 + enlaces(l, MARGEN - 1, 15 + CHICA.alto / 2, a.wifi, a.ble);
-  if (xc == MARGEN - 1) { l.iconoEn(I_WIFI, MARGEN + 6, 15 + CHICA.alto / 2, tema::PELIGRO); xc = MARGEN + 17; }
-  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), 166 - xc), xc, 15, a.conexionOk ? tema::SUAVE : tema::PELIGRO);
+  l.llenar(tema::PANEL);
+  const int cy = 19;
+  int xc = izq() + enlaces(l, izq(), cy, a.wifi, a.ble);
+  if (xc == izq()) { l.iconoEn(I_WIFI, izq() + 7, cy, tema::PELIGRO); xc = izq() + 17; }
+  int xb = der();
   if (a.bateria >= 0) {
     const std::string b = std::to_string(a.bateria) + " %";
-    const int w = anchoTexto(CHICA, u32(b));
-    l.escribir(CHICA, b, ANCHO - 18 - w, 15, a.cargando ? tema::OK : tema::SUAVE);
-    if (a.cargando) l.iconoEn(I_RAYO, ANCHO - 18 - w - 9, 15 + CHICA.alto / 2, tema::OK);
+    xb -= anchoTexto(CHICA, u32(b));
+    l.escribir(CHICA, b, xb, cy - CHICA.alto / 2, a.cargando ? tema::OK : tema::SUAVE);
+    if (a.cargando) { l.iconoEn(I_RAYO, xb - 8, cy, tema::OK); xb -= 14; }
   }
-  barraAjuste(l, AJ_BRILLO, a.brillo, I_SOL);
-  barraAjuste(l, AJ_VOLUMEN, a.volumen, I_PARLANTE);
-  {
-    const Rect& r = AJ_NO_MOLESTAR;
-    l.rectRedondeado(r.x, r.y, r.w, r.h, 12, a.noMolestar ? tema::YO : tema::PANEL2);
-    l.iconoEn(I_LUNA, r.x + 9 + 7, r.y + 7 + 7, a.noMolestar ? tema::TEXTO : tema::SUAVE);
-    l.escribir(CHICA, a.noMolestar && !a.noMolestarHasta.empty() ? a.noMolestarHasta : std::string("No molestar"), r.x + 9, r.y + r.h - 7 - CHICA.alto, tema::TEXTO);
-  }
-  {
-    const Rect& r = AJ_APAGA;
-    l.rectRedondeado(r.x, r.y, r.w, r.h, 12, tema::PANEL2);
-    l.escribir(CHICA, std::string("Se apaga"), r.x + 9, r.y + 6, tema::SUAVE);
-    l.escribir(BOTON, std::string(APAGA_TEXTO[a.apaga % 3]), r.x + 9, r.y + r.h - 6 - BOTON.alto, tema::TEXTO);
-  }
-  l.escribir(CHICA, std::string("Más ajustes ›"), MARGEN, 196, tema::SUAVE);
-  l.rectRedondeado(ANCHO / 2 - 12, 237, 24, 3, 1, tema::RAYITA);
+  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), xb - 8 - (xc + 2)), xc + 2, cy - CHICA.alto / 2, a.conexionOk ? tema::SUAVE : tema::PELIGRO);
+  barraAjuste(l, AJ_BRILLO(), a.brillo, I_SOL);
+  barraAjuste(l, AJ_VOLUMEN(), a.volumen, I_PARLANTE);
+  // prendido, «No molestar» deja el lugar a hasta cuándo: el interruptor y la luna azul ya dicen qué es
+  filaAjuste(l, AJ_NO_MOLESTAR(), I_LUNA, a.noMolestar && !a.noMolestarHasta.empty() ? "No molestar " + a.noMolestarHasta : "No molestar", a.noMolestar ? 1 : 0);
+  filaAjuste(l, AJ_APAGA(), I_RELOJ, "Se apaga", -1, APAGA_TEXTO[a.apaga % 3]);
+  filaAjuste(l, AJ_MESA(), I_RAYO, "Modo mesa", a.mesa ? 1 : 0);
+  l.escribir(CHICA, std::string("Más ajustes ›"), izq(), AJ_MAS().y + 6, tema::SUAVE);
+  l.rectRedondeado(ANCHO / 2 - 12, ALTO - 8, 24, 3, 1, tema::RAYITA);
 }
 
 /* Un interruptor de 32 × 18 con su borde izquierdo en x, centrado en cy: verde y la bolita a la derecha si está prendido. */
@@ -943,7 +967,7 @@ inline void segmentos(Lienzo& l, int fila, const char* a, const char* b, int ele
     l.centrado(i == elegido ? GUIA : CHICA, i == 0 ? a : b, yCentrado(CHICA, r.y, r.h), i == elegido ? tema::TEXTO : tema::SUAVE, r.x, r.x + r.w);
   }
 }
-/* «Dar vuelta la pantalla»: gira la imagen y el táctil 180°; cada botón sigue haciendo lo mismo y los íconos se van con él. */
+/* «Pantalla dada vuelta»: gira la imagen y el táctil 180°; cada botón sigue haciendo lo mismo y los íconos se van con él. */
 inline Rect rectGirarBotones() { return {izq() - 6, 228, der() - izq() + 6, 40}; }
 inline void pantallaBotones(Lienzo& l, int botones, bool girada = false) {
   l.llenar(tema::FONDO);
@@ -956,7 +980,7 @@ inline void pantallaBotones(Lienzo& l, int botones, bool girada = false) {
   const Rect r = rectGirarBotones();
   const int cy = r.y + r.h / 2;
   l.rect(r.x, r.y, r.w, 1, tema::PANEL2);
-  l.escribir(MEDIA, std::string("Dar vuelta la pantalla"), r.x + 6, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
+  l.escribir(CHICA, std::string("Pantalla dada vuelta"), r.x + 6, yCentrado(CHICA, r.y, r.h), tema::TEXTO);   // entra con el margen de los dos lados
   interruptor(l, r.x + r.w - 32, cy, girada);
 }
 
@@ -999,7 +1023,7 @@ struct Mesa {
 static const int MESA_CARA_K = 3, MESA_APAGAR = 110;
 inline void pantallaMesa(Lienzo& l, const Mesa& m) {
   l.llenar(tema::NEGRO);
-  const int c0 = botonera().izquierda ? GUIA_LUGAR : 0, c1 = botonera().izquierda ? ANCHO : ANCHO - GUIA_LUGAR;
+  const int c0 = GUIA_LUGAR, c1 = ANCHO - GUIA_LUGAR;
   if (m.bateria >= 0) {
     const std::string b = std::to_string(m.bateria) + " %";
     const int w = anchoTexto(CHICA, u32(b));
@@ -1008,8 +1032,11 @@ inline void pantallaMesa(Lienzo& l, const Mesa& m) {
   }
   const int wh = anchoTexto(ENORME, u32(m.hora));
   l.escribir(ENORME, m.hora, centroCol() - wh / 2, 30, tema::MESA_HORA);
-  const std::string prox = m.filas.empty() ? m.fecha : m.filas[0].marca + " · " + m.filas[0].texto;
-  l.centrado(MEDIA, prox, 98, tema::MESA_TEXTO, c0 + 8, c1 - 8);
+  if (m.filas.empty()) l.centrado(MEDIA, m.fecha, 98, tema::MESA_TEXTO, c0 + 8, c1 - 8);
+  else {
+    l.centrado(CHICA, m.filas[0].marca, 96, tema::MESA_MARCA, 12, ANCHO - 12);
+    l.parrafo(CUERPO, m.filas[0].texto, 16, 116, ANCHO - 32, 2, 22, tema::MESA_TEXTO, true);
+  }
   if (m.cara.hay()) {
     const int x = centroCol() - FINA * MESA_CARA_K / 2, y = 162;
     caraConGlobo(l, m.cara, x, y, MESA_CARA_K, m.noche ? GE_DUERME : GE_QUIETA, m.ms, 0, m.noche ? GL_DORMIR : GL_NADA, 0, 2,
@@ -1121,7 +1148,7 @@ struct Biblioteca {
   std::string estado;                     // «Buscando…» o lo que salió mal; vacío: la lista
   int desplazado = 0;
 };
-static const int BIBLIOTECA_ARRIBA = 46, BIBLIOTECA_FILA = 48, BIBLIOTECA_ABAJO = ALTO - 26;
+static const int BIBLIOTECA_ARRIBA = 46, BIBLIOTECA_FILA = 48, BIBLIOTECA_ABAJO = ALTO - 4;
 inline Rect rectArchivo(const Biblioteca& b, int i) { return {izq() - 2, BIBLIOTECA_ARRIBA + i * BIBLIOTECA_FILA - b.desplazado, der() - izq() + 2, BIBLIOTECA_FILA}; }
 inline int altoBiblioteca(const Biblioteca& b) { return (int)b.items.size() * BIBLIOTECA_FILA; }
 inline void pantallaBiblioteca(Lienzo& l, const Biblioteca& b) {
@@ -1135,9 +1162,7 @@ inline void pantallaBiblioteca(Lienzo& l, const Biblioteca& b) {
     for (int i = 0; i < (int)b.items.size(); i++) {
       const Rect r = rectArchivo(b, i);
       if (r.y >= BIBLIOTECA_ABAJO || r.y + r.h <= BIBLIOTECA_ARRIBA) continue;
-      l.rectRedondeado(r.x, r.y + 11, 26, 26, 7, tema::PANEL2);
-      l.iconoEn(I_ARCHIVO, r.x + 13, r.y + 24, tema::SUAVE);
-      const int x = r.x + 33, wc = anchoTexto(CHICA, u32(b.items[i].cuando));
+      const int x = r.x + 2, wc = anchoTexto(CHICA, u32(b.items[i].cuando));
       l.escribir(MEDIA, cortarConPuntos(MEDIA, u32(b.items[i].titulo), r.x + r.w - x - wc - 6), x, r.y + 6, tema::TEXTO);
       l.escribir(CHICA, b.items[i].cuando, r.x + r.w - wc, r.y + 8, tema::TENUE);
       l.escribir(CHICA, cortarConPuntos(CHICA, u32(b.items[i].linea), r.x + r.w - x), x, r.y + 25, tema::SUAVE);
@@ -1146,7 +1171,6 @@ inline void pantallaBiblioteca(Lienzo& l, const Biblioteca& b) {
     l.desvanecer(BIBLIOTECA_ABAJO - 20, BIBLIOTECA_ABAJO, tema::FONDO, false);
     l.sinRecorte();
   }
-  puntos(l, 2, ALTO - 16);
 }
 
 /* ---------- un archivo de la Biblioteca: su ficha ---------- */

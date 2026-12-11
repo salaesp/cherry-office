@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
   const Guias hablarApagar{I_MIC, I_APAGAR}, hablarVolver{I_MIC, I_VOLVER}, hablarCruz{I_MIC, I_CRUZ};
 
   // Inicio
-  Inicio in; in.hora = "10:42"; in.fecha = "Miércoles 10"; in.nombre = "Ana"; in.cara = cara; in.globo = GL_CAFE; in.mas = 3;
+  Inicio in; in.hora = "10:42"; in.fecha = "mié 10"; in.nombre = "Ana"; in.cara = cara; in.globo = GL_CAFE; in.mas = 3;
   in.wifi = EN_USO; in.ble = EN_LISTO; in.ms = 1000;
   pantallaInicio(l, in); guias(l, hablarApagar); guardar("Inicio");
   // los íconos de conexión: por el celu (sin wifi), recién despierto conectando, y con la batería baja al lado
@@ -95,6 +95,9 @@ int main(int argc, char** argv) {
   // Ajustes y lo que cuelga de ahí
   Ajustes a; a.brillo = 4; a.volumen = 3; a.conexion = "Casa · anda"; a.conexionOk = true; a.bateria = 80; a.wifi = EN_USO; a.ble = EN_LISTO;
   pantallaAjustes(l, a); guias(l, hablarVolver); guardar("Ajustes");
+  botonera().izquierda = true;   // la pantalla dada vuelta: las guías quedan a la izquierda
+  pantallaAjustes(l, a); guias(l, hablarVolver); guardar("AjustesGirada");
+  botonera().izquierda = false;
   MasAjustes ma; ma.version = "3.0.0"; pantallaMasAjustes(l, ma); guias(l, hablarVolver); guardar("MasAjustes");
   Estado e; e.anda = true; e.resumen = "Todo anda"; e.charm = {I_WIFI, "Conexión", "wifi «Casa»", tema::OK};
   e.oficina = {{I_COMPU, "Compu", "hace 3 días"}, {I_CHAT, "WhatsApp", "conectado", tema::OK}, {I_CLAUDE, "Claude", "queda 62 %"}};
@@ -116,7 +119,9 @@ int main(int argc, char** argv) {
     c.desplazado = desplazamientoAlUltimo(c); return c;
   };
   Charla c = charla(items); pantallaCharla(l, c); guias(l, hablarVolver); guardar("Charla");
-  c.sino = true; pantallaCharla(l, c); guias(l, hablarVolver); guardar("CharlaSiNo");
+  { Charla g = charla({{"¿Qué tengo hoy?", "A las 15, la reunión con Juli."}, {"¿Y qué dice el contrato del aumento?", "Ajusta por ICL cada seis meses. Si sigue como ahora, en marzo pasa a unos $ 552.000, un 15 % más. El aviso tiene que llegar con un mes de anticipación, así que lo esperamos en febrero. ¿Querés que te lo recuerde?"}});
+    pantallaCharla(l, g); guias(l, hablarVolver); guardar("CharlaLarga"); }
+  c.sino = true; c.sinBarra = false; pantallaCharla(l, c); guias(l, hablarVolver); guardar("CharlaSiNo");
   {
     Charla o; o.titulo = "Lo de hoy"; o.opciones = {"A las 17", "A las 18", "Mañana a la mañana"};
     armarCharla(o, {{"¿Y lo de Beto?", "¿A qué hora le digo que pasás?"}}); pantallaCharla(l, o); guias(l, hablarVolver); guardar("CharlaOpciones");
@@ -138,7 +143,7 @@ int main(int argc, char** argv) {
 
   // la Biblioteca
   Biblioteca b; b.items = {{"Contrato de alquiler", "hoy", "Vence en marzo de 2027"}, {"Presupuesto web", "ayer", "Tres opciones; la B, la más barata"},
-                           {"Garantía heladera", "lun", "Hasta junio, en Frávega"}};
+                           {"Garantía heladera", "lun", "Hasta junio, en Frávega"}, {"Factura de la luz", "3 dic", "Vence el 20; $ 48.300"}, {"Pasaje a Córdoba", "1 dic", "Sale el viernes 18 a las 7:40"}};
   pantallaBiblioteca(l, b); guias(l, hablarVolver); guardar("Biblioteca");
   Archivo ar; ar.tipo = "PDF · subido hoy"; ar.titulo = "Contrato de alquiler";
   ar.resumen = "El depto de la calle Gorriti con Inmobiliaria Sur. Dos años, con ajuste por ICL.";
@@ -175,7 +180,7 @@ int main(int argc, char** argv) {
   pantallaTarjeta(l, tl); guias(l, hablarCruz); guardar("TemporizadorListo");
   pantallaAvisoApagado(l, {"10:42", "Beto te necesita"}); guias(l, hablarApagar); guardar("AvisoApagado");
   Mesa m; m.hora = "23:48"; m.fecha = "miércoles 10"; m.bateria = 80; m.cargando = true; m.cara = cara;
-  m.filas = {{"Mañana 9:00", "Dentista"}};
+  m.filas = {{"Mañana 9:00", "Dentista con Juli"}};
   pantallaMesa(l, m); guias(l, hablarApagar); guardar("Mesa");
   cartel(l, "✓ Permitir", "Deshacer"); guardar("Cartel");
 

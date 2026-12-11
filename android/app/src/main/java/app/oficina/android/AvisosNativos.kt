@@ -36,6 +36,8 @@ class AvisosNativos : Service() {
     /** lo que dice ahora el aviso fijo (si el servicio se vuelve a arrancar, no vuelve a «Conectando…») */
     @Volatile private var textoFijo = "Conectando con la oficina…"
     private var hilo: Thread? = null
+    /** la versión de lo que está pasando ahora que ya se muestra (EnCurso): "" para pedirla entera */
+    @Volatile private var vivosVersion = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,7 +77,7 @@ class AvisosNativos : Service() {
                 val r = Api(base, prefs.token).get(
                     "/api/push/nativo/esperar",
                     mapOf("id" to prefs.dispositivo, "desde" to prefs.avisosDesde, "epoca" to prefs.avisosEpoca,
-                        "ms" to if (estado == true) "45000" else "0"),
+                        "ms" to if (estado == true) "45000" else "0", "vivos" to vivosVersion),
                     espera = 75_000,
                 )
                 if (estado != true) { actualizarFijo("Conectada a la oficina"); estado = true }
@@ -84,6 +86,11 @@ class AvisosNativos : Service() {
                 prefs.avisosDesde = r.optLong("ultimo").toString()
                 val ms = r.optJSONArray("mensajes")
                 for (i in 0 until (ms?.length() ?: 0)) mostrar(ms!!.getJSONObject(i))
+                // lo que está pasando ahora (una oficina sin actualizar no lo manda)
+                if (r.has("vivos")) {
+                    EnCurso.mostrar(this, r.optJSONArray("vivos") ?: org.json.JSONArray())
+                    vivosVersion = r.optString("vivosVersion")
+                }
             } catch (e: ErrorOficina) {
                 // la oficina ya no reconoce a este celular (lo revocaron o se desvinculó): no tiene sentido seguir llamando
                 if (e.status == 401) { prefs.avisosActivos = false; break }
@@ -93,15 +100,23 @@ class AvisosNativos : Service() {
                     prefs.avisosActivos = false
                     break
                 }
-                if (estado != false) { actualizarFijo("Sin conexión con la oficina: vuelvo a probar sola"); estado = false }
+                if (estado != false) { actualizarFijo("Sin conexión con la oficina: vuelvo a probar sola"); estado = false; sinVivos() }
                 if (!dormir(pausa)) break
                 pausa = (pausa * 2).coerceAtMost(60_000L)
             } catch (e: Exception) {
+                sinVivos()
                 if (!dormir(pausa)) break
             }
         }
+        sinVivos()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /** Sin la oficina, lo que está pasando ya no se sabe: se saca y vuelve entero al reconectar. */
+    private fun sinVivos() {
+        vivosVersion = ""
+        EnCurso.limpiar(this)
     }
 
     private fun dormir(ms: Long): Boolean = try { Thread.sleep(ms); corriendo } catch (_: InterruptedException) { false }
@@ -178,6 +193,7 @@ class AvisosNativos : Service() {
             nm.deleteNotificationChannel(CANAL_VIEJO)
             nm.createNotificationChannelGroup(android.app.NotificationChannelGroup(GRUPO_SECRETARIA, "Secretaría"))
             for (c in CANALES) nm.createNotificationChannel(NotificationChannel(c.id, c.nombre, c.importancia).apply { description = c.descripcion; c.grupo?.let { group = it } })
+            EnCurso.crearCanal(ctx)
             nm.createNotificationChannel(NotificationChannel(CANAL_FIJO, "Conexión con la oficina", NotificationManager.IMPORTANCE_MIN)
                 .apply { description = "El aviso fijo que Android pide mientras la app espera avisos. Se puede silenciar." })
         }
@@ -240,7 +256,7 @@ class AvisosNativos : Service() {
         } catch (_: Exception) { false }
 
         /** Círculo con la inicial del agente, en su color (el de su ropa); si no viene color, el gris de la oficina. */
-        private fun cara(nombre: String, color: String): android.graphics.Bitmap? {
+        fun cara(nombre: String, color: String): android.graphics.Bitmap? {
             if (nombre.isBlank()) return null
             val t = 128
             val bmp = android.graphics.Bitmap.createBitmap(t, t, android.graphics.Bitmap.Config.ARGB_8888)
@@ -289,6 +305,8 @@ class AccionAviso : BroadcastReceiver() {
                 if (!texto.isNullOrEmpty()) cuerpo.put("texto", texto)
                 Api(base, token).post("/api/push/accion", cuerpo)
                 NotificationManagerCompat.from(ctx).cancel(aviso, AvisosNativos.ID_AVISO)
+                // un vivo (Deshacer, Arrancar ya): la oficina manda enseguida cómo quedó; mientras, no queda el botón ya tocado
+                if (aviso.startsWith("vivo-")) NotificationManagerCompat.from(ctx).cancel(aviso, EnCurso.ID)
             } catch (e: ErrorOficina) {
                 if (m.length() > 0) AvisosNativos.mostrarAviso(ctx, m, "No se pudo: ${e.message}")
             } catch (_: Exception) {
