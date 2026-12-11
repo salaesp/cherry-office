@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.18"
+#define VERSION_CHARM "3.0.19"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -330,6 +330,41 @@ static void guardarCaraRtc(const Cara& c, const std::string& de) {
   rtcCaraBoca[0] = (int8_t)c.bocaX; rtcCaraBoca[1] = (int8_t)c.bocaY; rtcCaraBoca[2] = (int8_t)c.bocaAncho;
   strcpy(rtcCaraDe, de.c_str());
 }
+/* La cara también queda en la memoria que sobrevive a apagarlo: al prenderlo se dibuja enseguida, sin esperar a la oficina (antes
+   se veía la «C» hasta que llegaba, después de varias conexiones seguras). Se escribe solo cuando cambia la secretaria. */
+static void guardarCaraFlash(const Cara& c, const std::string& de) {
+  if (c.ancho <= 0 || c.alto <= 0 || c.ancho > CARA_MAX || c.alto > CARA_MAX || de.empty() || de.size() >= sizeof rtcCaraDe) return;
+  const size_t n = (size_t)c.ancho * c.alto;
+  if (c.color.size() < n || c.opaco.size() < n) return;
+  std::vector<uint8_t> b(5 + n * 3);
+  b[0] = (uint8_t)c.ancho; b[1] = (uint8_t)c.alto; b[2] = (uint8_t)(int8_t)c.bocaX; b[3] = (uint8_t)(int8_t)c.bocaY; b[4] = (uint8_t)(int8_t)c.bocaAncho;
+  memcpy(&b[5], c.color.data(), n * 2); memcpy(&b[5 + n * 2], c.opaco.data(), n);
+  Preferences f; if (!f.begin("cara", false)) return;
+  f.remove("de");                                    // primero sin dueño: si se corta a mitad, no queda una cara a medias como buena
+  bool ok = f.putBytes("dibujo", b.data(), b.size()) == b.size();
+  if (ok) f.putString("de", de.c_str());
+  f.end();
+  Serial.printf("[cara] guardada para el próximo arranque (%dx%d): %s\n", c.ancho, c.alto, ok ? "bien" : "no entró");
+}
+/* La cara guardada en la memoria que sobrevive a apagarlo, si hay (y de quién es). */
+static bool caraDeFlash(Cara& c, std::string& de) {
+  Preferences f; if (!f.begin("cara", true)) return false;
+  de = f.getString("de", "").c_str();
+  size_t largo = f.getBytesLength("dibujo");
+  std::vector<uint8_t> b(largo);
+  bool ok = !de.empty() && largo > 5 && f.getBytes("dibujo", b.data(), largo) == largo;
+  f.end();
+  if (!ok) return false;
+  const int w = b[0], h = b[1];
+  const size_t n = (size_t)w * h;
+  if (!w || !h || w > CARA_MAX || h > CARA_MAX || largo != 5 + n * 3) return false;
+  c.ancho = w; c.alto = h; c.bocaX = (int8_t)b[2]; c.bocaY = (int8_t)b[3]; c.bocaAncho = (int8_t)b[4];
+  c.color.resize(n); memcpy(c.color.data(), &b[5], n * 2);
+  c.opaco.assign(&b[5 + n * 2], &b[5 + n * 3]);
+  return true;
+}
+static void borrarCaraFlash() { Preferences f; if (f.begin("cara", false)) { f.clear(); f.end(); } }
+
 /* La cara del despertar anterior, si hay (y de quién es). */
 static bool caraDeRtc(Cara& c, std::string& de) {
   if (!rtcCaraDe[0] || !rtcCaraAncho || !rtcCaraAlto || rtcCaraAncho > CARA_MAX || rtcCaraAlto > CARA_MAX) return false;
@@ -343,9 +378,19 @@ static bool caraDeRtc(Cara& c, std::string& de) {
 
 static void sondear(void*) {
   std::string conCara;   // de quién es la cara que ya está
-  { Cara c; if (caraDeRtc(c, conCara)) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); } }
-  bool primera = true, llego = false;
   const uint32_t t0 = millis();
+  // la guardada se compara solo por el nombre: al prenderlo se pide igual una vez (ya dibujada, sin apuro), por si le cambiaron la
+  // cara sin cambiarle el nombre; se vuelve a escribir solo si vino distinta
+  bool revisar = false; Cara guardada;
+  {
+    Cara c;
+    const bool rtc = caraDeRtc(c, conCara);
+    const bool flash = !rtc && caraDeFlash(c, conCara);
+    if (flash) { guardarCaraRtc(c, conCara); revisar = true; guardada = c; }
+    if (rtc || flash) { xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex); }
+    Serial.printf("[arranque] la cara: %s\n", rtc ? "la del despertar anterior" : flash ? "la guardada (al prenderlo)" : "no hay guardada, la pido a la oficina");
+  }
+  bool primera = true, llego = false;
   int fallos = 0;
   for (;;) {
     uint32_t espera = placa_enchufada() ? SONDEO_ENCHUFADO_MS : SONDEO_MS;
@@ -363,6 +408,29 @@ static void sondear(void*) {
       Serial.printf("sondeo: falló (%d seguidas, %s): %d %s\n", fallos, porPuente() ? "por el celu" : "por wifi", d.status, d.error.c_str());
       if (d.status != 401 && fallos < 3) continue;
     } else fallos = 0;
+    // primero lo que trajo (que se vea ya) y enseguida, si cambió, la cara: antes de la batería, las charlas y la Biblioteca, que son
+    // una conexión segura cada una (2 o 3 s) y la dejaban para el final
+    if (d.status == 200 && !llego) {
+      llego = true;
+      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
+    }
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    nuevo = d; hayNuevo = true;
+    xSemaphoreGive(mutex);
+    if (d.status == 200 && (d.secretaria != conCara || revisar)) {
+      Cara c;
+      Pedido p; p.ruta = "/api/charm/cara?color=1";
+      Resp r = pedir(p);
+      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
+        const bool igual = revisar && d.secretaria == conCara && c.ancho == guardada.ancho && c.alto == guardada.alto && c.color == guardada.color &&
+                           c.opaco == guardada.opaco && c.bocaX == guardada.bocaX && c.bocaY == guardada.bocaY && c.bocaAncho == guardada.bocaAncho;
+        revisar = false; guardada = Cara();
+        conCara = d.secretaria; guardarCaraRtc(c, conCara);
+        if (!igual) guardarCaraFlash(c, conCara);
+        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
+        Serial.printf("[arranque] la cara de la oficina llegó %u ms después de arrancar\n", (unsigned)(millis() - t0));
+      }
+    }
     static uint32_t batMandada = 0;
     if (d.status == 200 && (rtcBat.pendientes() > 0 || rtcEv.pendientes() > 0) && (!batMandada || millis() - batMandada > MANDAR_BAT_MS || rtcBat.pendientes() >= RegistroBat::N / 2 || rtcEv.pendientes() >= RegistroEv::N / 2)) {
       batMandada = millis();
@@ -375,23 +443,6 @@ static void sondear(void*) {
       previa = millis();
       traerCharlas();
       if (!vivoCorriendo()) traerBiblioteca();
-    }
-    if (d.status == 200 && !llego) {
-      llego = true;
-      Serial.printf("[arranque] lo primero de la oficina llegó %u ms después de arrancar (%s)\n", (unsigned)(millis() - t0), porPuente() ? "por el celu" : "por wifi");
-    }
-    // primero lo que trajo (que se vea ya) y después, si cambió, la cara
-    xSemaphoreTake(mutex, portMAX_DELAY);
-    nuevo = d; hayNuevo = true;
-    xSemaphoreGive(mutex);
-    if (d.status == 200 && d.secretaria != conCara) {
-      Cara c;
-      Pedido p; p.ruta = "/api/charm/cara?color=1";
-      Resp r = pedir(p);
-      if (r.status == 200 && caraDeJson(r.cuerpo, c, tema::TEXTO)) {
-        conCara = d.secretaria; guardarCaraRtc(c, conCara);
-        xSemaphoreTake(mutex, portMAX_DELAY); caraNueva = c; hayCaraNueva = true; xSemaphoreGive(mutex);
-      }
     }
   }
 }
@@ -2049,6 +2100,7 @@ void setup() {
     if (placa_boot_abajo()) {
       prefs.clear();
       Preferences v; v.begin("vinculos", false); v.clear(); v.end();
+      borrarCaraFlash();
       mensajeYa("Borrado", "Soltá el botón.");
       while (placa_boot_abajo()) delay(20);
       ESP.restart();

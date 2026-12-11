@@ -230,6 +230,11 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   M eventos: 200`. En la oficina (actualizada), Ajustes › Dispositivos › Batería tiene que mostrar la franja de colores con la línea
   encima, el tiempo en cada estado y, abajo, «Qué pasó» con «Se despertó», «Se durmió», «Lo enchufaste», etc., a la hora en que pasó.
   Si algo no lo deja dormir (por ejemplo, una respuesta pendiente), tiene que aparecer «No se duerme» con el motivo.
+- **La cara al prenderlo (3.0.19):** la cara queda guardada también cuando lo apagás, y la de la oficina se pide apenas llega lo
+  primero (antes iba después de las charlas y la Biblioteca, una conexión segura cada una, y se veía la «C» un buen rato). Apagarlo
+  con PWR largo y prenderlo: la cara tiene que estar desde el principio. La primera vez después de actualizar todavía no hay nada
+  guardado: el monitor serie dice `[arranque] la cara: no hay guardada, la pido a la oficina`, después `[arranque] la cara de la
+  oficina llegó … ms` y `[cara] guardada para el próximo arranque`; las veces siguientes, `la guardada (al prenderlo)`.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
