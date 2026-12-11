@@ -20,12 +20,13 @@ fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el te
 
 **Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
 raya a la altura del botón; ese costado queda libre de texto. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
-elige de qué lado están y cuál va arriba. Ahí también está **Dar vuelta la pantalla**: gira la imagen y el táctil 180° (para usarlo
-al revés, con los botones del otro lado) sin cambiar qué hace cada botón: BOOT sigue siendo hablar y PWR volver, y los íconos se
-mudan solos al lado donde quedan.
+elige de qué lado están y cuál va arriba: el de arriba hace eso de verdad (con «Apagar» arriba, PWR habla y BOOT vuelve; los íconos
+lo siguen). Ahí también está **Dar vuelta la pantalla**: gira la imagen y el táctil 180° (para usarlo al revés, con los botones del
+otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al lado donde quedan.
 
-- **Hablarle:** mantené apretado **BOOT**, hablá y soltalo (PWR cancela), desde cualquier pantalla. Pasa en la Charla: abajo «Te escucho»
-  con las barritas rojas; al soltar, lo tuyo aparece arriba en una burbuja, los puntitos mientras piensa y la respuesta **a medida que la
+- **Hablarle:** tocá el botón de hablar (**BOOT** de fábrica) y hablá: cuando dejás de hablar lo manda solo (otro toque lo manda
+  antes; el otro botón cancela), desde cualquier pantalla. Es igual con cualquiera de los dos botones y como sea que estén puestos. Pasa en la Charla: abajo «Te escucho»
+  con las barritas rojas; al terminar, lo tuyo aparece arriba en una burbuja, los puntitos mientras piensa y la respuesta **a medida que la
   escribe** (abajo dice qué está haciendo: «Mirando la agenda»). Lo de antes queda atenuado. Si termina con una pregunta de sí o no, la barra
   de abajo cambia a **No / Sí**; si trae opciones, van debajo de la respuesta para tocarlas. BOOT mientras piensa la interrumpe y escucha de
   nuevo.
@@ -258,6 +259,9 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.
+- **Botones intercambiados (3.0.23):** en Más ajustes › Botones, «¿Cuál va arriba?» en «Apagar»: tocar PWR tiene que empezar a
+  escuchar (cortando sola al callarte) y BOOT volver/cancelar, con los íconos al lado de cada uno; dar vuelta la pantalla no lo
+  cambia. Con «Hablar» arriba, de nuevo BOOT habla (también de un toque).
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

@@ -41,8 +41,8 @@ struct Rect {
 };
 
 /* ---------- los botones del costado ---------- */
-/* Dónde están los dos botones de la placa (BOOT, el de hablar, y PWR): de qué lado y cuál va arriba. Se cambia en Más ajustes ›
-   Botones. */
+/* Dónde quedan los dos botones de la placa: de qué lado y si el de hablar va abajo (`bootAbajo`; de fábrica habla BOOT, pero con
+   «¿Cuál va arriba? › Apagar» habla PWR). Se cambia en Más ajustes › Botones. */
 struct Botonera { bool izquierda = false, bootAbajo = false; };
 inline Botonera& botonera() { static Botonera b; return b; }
 /* La altura de cada botón en el borde de la pantalla, y la raya que lo marca (más corta que el botón). */
@@ -948,7 +948,7 @@ inline Rect rectGirarBotones() { return {izq() - 6, 228, der() - izq() + 6, 40};
 inline void pantallaBotones(Lienzo& l, int botones, bool girada = false) {
   l.llenar(tema::FONDO);
   encabezado(l, "Botones");
-  l.parrafo(CHICA, "Que los íconos queden al lado de cada botón.", izq(), 46, 180, 2, 16, tema::SUAVE);
+  l.parrafo(CHICA, "Elegí dónde están y qué hace el de arriba.", izq(), 46, 180, 2, 16, tema::SUAVE);
   l.escribir(CHICA, std::string("¿De qué lado están?"), izq(), 88, tema::SUAVE);
   segmentos(l, 0, "Izquierda", "Derecha", botones >= 2 ? 0 : 1);
   l.escribir(CHICA, std::string("¿Cuál va arriba?"), izq(), 160, tema::SUAVE);
@@ -1097,7 +1097,7 @@ inline void pantallaRecorrido(Lienzo& l, int paso) {
         const int dx = 19 - x, d2 = dx * dx + y * y;
         if (x >= 19 || d2 <= 19 * 19) l.mezclar(izqB ? x : ANCHO - 38 + (37 - x), cy + y, tema::INFO, 46);
       }
-    l.parrafo(ENCAB, "Para hablarme, mantené apretado este botón", izqB ? 64 : 18, 54, 140, 4, 20, tema::TEXTO);
+    l.parrafo(ENCAB, "Para hablarme, tocá este botón y hablá", izqB ? 64 : 18, 54, 140, 4, 20, tema::TEXTO);
     const int ax = izqB ? 36 : 166;
     l.icono(izqB ? I_FLECHA_IZQ : I_FLECHA, ax, cy - 8, tema::INFO);
     l.parrafo(MEDIA, "Probalo: decime «hola».", izqB ? 64 : 18, cy > 150 ? 142 : 170, 150, 2, 19, tema::SUAVE);

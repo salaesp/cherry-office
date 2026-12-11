@@ -2,8 +2,9 @@
 //   Inicio en el medio: la hora y ella grande, con el globo de la oficina. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
 //                  Hoy. Deslizar de costado: a la izquierda queda la Charla y a la derecha la Biblioteca. Al lado de los dos botones
 //                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están
-//                  y se puede dar vuelta la pantalla sin que los botones cambien de función).
-//   Hablarle:      mantené apretado BOOT y hablá; al soltarlo, lo manda (PWR cancela). Pasa en la Charla: lo tuyo arriba en una
+//                  y cuál va arriba, que es el que habla; dar vuelta la pantalla no cambia qué hace cada botón).
+//   Hablarle:      tocá BOOT y hablá; cuando dejás de hablar, lo manda solo (otro toque lo manda antes; PWR cancela). Con
+//                  «¿Cuál va arriba? › Apagar» se intercambian: PWR habla (igual, de un toque) y BOOT vuelve. Pasa en la Charla: lo tuyo arriba en una
 //                  burbuja, los puntitos mientras piensa y la respuesta a medida que la escribe. Si termina con una pregunta de sí o
 //                  no, la barra de abajo cambia a No / Sí; si trae opciones, van debajo para tocarlas.
 //   Charla:        la charla de ahora (también lo que se siguió desde la web: la trae de la oficina). Tocar una respuesta la dice en
@@ -47,7 +48,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.22"
+#define VERSION_CHARM "3.0.23"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -236,6 +237,8 @@ static int acotar(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static int brilloAhora() { return BRILLOS[acotar(ajustes.brillo, 1, 5) - 1]; }
 /* Dónde se ven los botones: con la pantalla dada vuelta quedan del otro lado y al revés (cada uno sigue haciendo lo mismo). */
 static int botonesVistos() { return ajustes.botones ^ (ajustes.girar ? 3 : 0); }
+/* «¿Cuál va arriba? › Apagar» (guardado sin dar vuelta la pantalla): PWR habla y BOOT vuelve. */
+static bool botonesCruzados() { return (ajustes.botones & 1) != 0; }
 static void aplicarAjustes() {
   const int b = botonesVistos();
   botonera().izquierda = b >= 2; botonera().bootAbajo = (b & 1) != 0;
@@ -583,7 +586,6 @@ static volatile size_t grabN = 0;
 static volatile int grabNivel = 0;
 static int16_t* grabDestino = nullptr;
 static int grabBuffer = -1;
-static bool grabConBoot = false;
 static std::string grabTarjeta;
 static FinDeHabla finDeHabla;
 
@@ -606,7 +608,8 @@ static void tareaDeGrabar(void*) {
   }
 }
 
-/* Empieza a escuchar: con BOOT apretado (se manda al soltarlo) o, en la llamada, solo (`automatico`: termina cuando dejás de hablar). */
+/* Empieza a escuchar. Siempre igual, sea cual sea el botón de hablar: un toque empieza y termina sola cuando dejás de hablar (otro
+   toque lo manda antes). `automatico`: la llamada, sin pitido ni la Charla encima. */
 static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = false) {
   if (!(hay & PLACA_OK_AUDIO)) { mostrarCartel("No anda el micrófono", "", tema::PELIGRO); return false; }
   int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
@@ -616,8 +619,8 @@ static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = 
   wavOcupado[b] = true; grabBuffer = b;
   if (!automatico) placa_pitido(1320, 50);           // el micrófono ya está prendido: el pitido dice que escucha
   grabDestino = wavs[b] + 22;                        // 44 bytes = 22 muestras de cabecera
-  grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = automatico; grabActiva = true;
-  grabConBoot = !automatico; grabTarjeta = tarjeta;
+  grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = true; grabActiva = true;
+  grabTarjeta = tarjeta;
   xTaskNotifyGive(tareaGrabar);
   if (!automatico) {
     std::string arriba;
@@ -771,7 +774,7 @@ static void enviarGrabacion() {
   size_t n = grabN;
   if (n < (size_t)(MIN_MS * FRECUENCIA / 1000)) {
     soltarBuffer(grabBuffer); terminarDeHablar();
-    mostrarCartel("Muy corto: mantené el botón mientras hablás", "", tema::AVISO, 3000);
+    mostrarCartel("Muy corto: tocá el botón y hablá", "", tema::AVISO, 3000);
     return;
   }
   cabeceraWav((uint8_t*)wavs[grabBuffer], (uint32_t)(n * 2), FRECUENCIA, 1);
@@ -1801,7 +1804,7 @@ static Guias guiasAhora() {
   switch (vista) {
     case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: case VI_RECORRIDO: return {I_MIC, I_APAGAR};
     case VI_CHARLA:
-      if (vistaCharla.modo == MC_ESCUCHA) return {grabConBoot ? I_MIC : (char32_t)0, I_CRUZ, tema::PELIGRO};
+      if (vistaCharla.modo == MC_ESCUCHA) return {I_MIC, I_CRUZ, tema::PELIGRO};   // hablar: lo manda ya; el otro cancela
       if (vistaCharla.modo != MC_NORMAL) return {I_MIC, I_CRUZ};
       return {I_MIC, I_VOLVER};
     case VI_TARJETA: return {I_MIC, I_CRUZ};
@@ -2153,16 +2156,24 @@ void setup() {
   if (arrancoApagado) { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
   if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
+  if (botonesCruzados() && placa_boot_abajo()) bootAntes = true;   // BOOT lo despertó pero ahí vuelve: ese apretón no cuenta
   ultimaUi = millis();
   redibujar = true;
 }
 
 // ---------------- el programa ----------------
-/* BOOT, con un poco de antirrebote: `bajo`/`subio` una vez al cambiar. */
-static void leerBoot(bool& bajo, bool& subio) {
-  bool abajo = placa_boot_abajo();
-  bajo = subio = false;
-  if (abajo != bootAntes && millis() - bootCambio > 30) { bootAntes = abajo; bootCambio = millis(); bajo = abajo; subio = !abajo; }
+/* BOOT, con un poco de antirrebote: true una vez al apretarlo. */
+static bool leerBoot() {
+  bool abajo = placa_boot_abajo(), bajo = false;
+  if (abajo != bootAntes && millis() - bootCambio > 30) { bootAntes = abajo; bootCambio = millis(); bajo = abajo; }
+  return bajo;
+}
+/* Los dos botones del costado según lo que hacen: `hablar` y `volver`, true una vez por toque. De fábrica BOOT habla y PWR vuelve;
+   con «¿Cuál va arriba? › Apagar» (sin dar vuelta la pantalla) se intercambian. Dar vuelta la pantalla no cambia qué hace cada uno. */
+static void leerBotones(bool& hablar, bool& volver) {
+  const bool boot = leerBoot(), pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
+  hablar = botonesCruzados() ? pwr : boot;
+  volver = botonesCruzados() ? boot : pwr;
 }
 
 /* Un arrastre sobre una lista que se desplaza. */
@@ -2333,7 +2344,8 @@ static void tocarTarjeta(const Gesto& g) {
 }
 
 /* Lo que hace cada pantalla con lo que pasó (un gesto, los botones) y con el paso del tiempo. */
-static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr, uint32_t ahora) {
+/* `bootBajo`: tocó el botón de hablar; `pwr`: el de volver. Cuál es cuál lo dice Más ajustes › Botones (ver leerBotones). */
+static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora) {
   const bool atras = pwr || (g.tipo == G_DESLIZ && g.dx > 0);   // deslizar a la derecha: volver (en las de Ajustes)
   switch (vista) {
     case VI_INICIO: {
@@ -2377,9 +2389,10 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool bootSubio, bool pwr
       if (m == MC_ESCUCHA) {
         static uint32_t ultimoCuadro = 0;
         if (pwr) cancelarGrabacion();
-        else if (grabConBoot ? bootSubio : bootBajo) enviarGrabacion();
+        else if (bootBajo) enviarGrabacion();         // otro toque: lo manda sin esperar el silencio
         else if (grabError) { pararGrabacion(); soltarBuffer(grabBuffer); terminarDeHablar(); mostrarCartel("Se cortó el micrófono", "", tema::PELIGRO); }
-        else if (!grabActiva) enviarGrabacion();     // llegó al máximo: se manda lo que hay
+        else if (!grabActiva && !finDeHabla.hablo()) { soltarBuffer(grabBuffer); terminarDeHablar(); mostrarCartel("No te escuché", "", tema::TENUE, 1500); }
+        else if (!grabActiva) enviarGrabacion();     // terminó de hablar (o llegó al máximo): se manda
         else if (ahora - ultimoCuadro > 60) {
           ultimoCuadro = ahora;
           for (int i = 0; i < 8; i++) vistaCharla.niveles[i] = vistaCharla.niveles[i + 1];
@@ -2588,9 +2601,8 @@ void loop() {
   // ---- entrada ----
   int tx = 0, ty = 0;
   const bool dedo = (hay & PLACA_OK_TACTIL) && placa_tactil(&tx, &ty);
-  bool bootBajo, bootSubio;
-  leerBoot(bootBajo, bootSubio);
-  const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
+  bool bootBajo, pwr;                                // el botón de hablar y el de volver (ya intercambiados si corresponde)
+  leerBotones(bootBajo, pwr);
   if (dedo || bootBajo || pwr) {
     if (luz == LUZ_APAGADA || vista == VI_MESA) {   // despertar la pantalla no cuenta como apretar nada (BOOT sí: hablar)
       // con la pantalla apagada el táctil duerme: la prende un botón (el dedo solo llega acá en el modo mesa)
@@ -2623,7 +2635,7 @@ void loop() {
     if (tocando) { callar(); vistaCharla.tocando = -1; }
     if (vista == VI_ARCHIVO) charlarSobreArchivo();
     empezarGrabacion(tarjetaParaContestar());
-  } else manejarVista(g, bootBajo, bootSubio, pwr, ahora);
+  } else manejarVista(g, bootBajo, pwr, ahora);
 
   // ---- No molestar se termina solo ----
   static bool nmAntes = false;
