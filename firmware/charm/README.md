@@ -59,13 +59,18 @@ elige de qué lado están y cuál va arriba.
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo de la agenda; ella abajo, apagadita:
   de noche (de 22 a 8) duerme con las zetas, de día queda quieta. Se apaga en Más ajustes.
-- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende tocándola, con un botón o (si está prendido «Al levantarlo») levantándolo. Con batería, a los
+- **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende con un botón (PWR o BOOT) o (si está prendido «Al levantarlo») levantándolo:
+  con la pantalla apagada **el táctil duerme**, así tocarla en la mochila no la prende. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
   prender la pantalla si no hay nada): por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para que el celu se
-  conecte. Tocar la pantalla apagada (o levantarlo, si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
+  conecte. Dormido del todo, solo lo despierta **BOOT**. Levantarlo (si está prendido «Al levantarlo» en Más ajustes; viene apagado) la prende 15 s (un **vistazo**): si no lo usás, no vuelve a contar los 10 minutos, así
   en la mochila igual se duerme; después de tres vistazos seguidos sin usarlo, levantarlo ya no la prende. Al despertarse solo no prende el parlante (prenderlo hace «clic»)
   ni la luz, salvo que haya un aviso. La pantalla **Conexión** dice cuánto **durmió** desde que lo usaste, o qué no lo dejó dormir, y si
   en los últimos días **se reinició solo** (se colgó, se trabó o le faltó batería).
+- **Cada sensor, solo mientras se usa:** el acelerómetro se prende con la pantalla apagada y «Al levantarlo» prendido (en su modo de
+  bajo consumo); el giroscopio no se usa nunca; los micrófonos, mientras te escucha (al apretar BOOT se prenden y el pitido avisa que
+  ya escucha; en la llamada, mientras dura); el parlante se prende para sonar algo y se apaga al segundo y medio (en la llamada queda
+  prendido hasta que se corta). Prender el parlante puede hacer un «clic» bajito antes del sonido.
 - **Cuánto dura la batería:** el charm anota la batería cada pocos minutos (y qué estuvo haciendo) y se la manda a la oficina. En
   la oficina, Ajustes › Dispositivos › **Batería** muestra las últimas 24 horas y cuánto dura **guardado** y **usándolo** (hacen falta
   un par de horas guardado para el primero). El brillo de fábrica es 50 %: es lo que más gasta con la pantalla prendida.
@@ -230,6 +235,13 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   M eventos: 200`. En la oficina (actualizada), Ajustes › Dispositivos › Batería tiene que mostrar la franja de colores con la línea
   encima, el tiempo en cada estado y, abajo, «Qué pasó» con «Se despertó», «Se durmió», «Lo enchufaste», etc., a la hora en que pasó.
   Si algo no lo deja dormir (por ejemplo, una respuesta pendiente), tiene que aparecer «No se duerme» con el motivo.
+- **Sensores a pedido (3.0.19):** con la pantalla apagada, tocarla no tiene que prenderla (PWR o BOOT sí; dormido del todo, solo
+  BOOT); al prenderla, el táctil tiene que andar enseguida (si el primer toque no llega, el táctil tarda más en despertar: subir los
+  60 ms de `tactil_dormir` en `placa.c`). Que «Al levantarlo» siga andando: el acelerómetro ahora lee 21 veces por segundo en bajo
+  consumo; si no la prende al levantarlo, volver `IMU_ODR` (`placa.c`) a `0x06`. Al apretar BOOT, que el pitido suene y lo primero
+  que digas llegue entero (si se corta el principio, el micrófono tarda en arrancar: subir `descartar` en `tareaDeGrabar`). Que los
+  avisos y el temporizador suenen con la pantalla apagada, que la respuesta en voz se oiga entera y que en la llamada (en vivo y por
+  turnos) se escuche y se oiga como antes. Si el «clic» del parlante molesta, subir `PARLANTE_REPOSO_MS`.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
