@@ -916,12 +916,35 @@ App.Entregables = (function () {
           refrescarUltimas(); verEntrega(e.id);
         }).catch(App.fallo);
       };
+      /* «Corregir»: le decís qué cambiar sin ir a la charla («que sea a las 22»). Le llega en la misma conversación y la
+         propuesta vieja se descarta: la rehace con lo que le dijiste (como «Corregir» en la tarjeta de la charla, agente.js) */
+      var corregir = e.sid && e.agente && App.Contestar.puede({ agente: e.agente }) ? function () {
+        App.Contestar.campo(pie, nombre(e.agente), 'Le llega a ' + nombre(e.agente) + ' y la rehace; esta se descarta',
+          function (v) {
+            var texto = 'Corregí la propuesta «' + (ac.resumen || e.titulo) + '» (#' + ac.id + '): ' + v;
+            App.Agente.mandar(e.agente, texto, function () { refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); }, e.sid);
+            if (App.BandejaDetalle) App.BandejaDetalle.anotar(e.agente, v, e.sid);
+            api().post('/api/entregas/' + e.id + '/descartar-accion').catch(function () { /* queda pendiente: se descarta a mano */ }).then(function () {
+              App.aviso('Le llegó a ' + nombre(e.agente) + ': la va a rehacer.');
+              refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
+              if (enCaja) pintarLista(); else verEntrega(e.id);
+            });
+          }, function () { pintarPie(e, extra, pie); });
+        var campo = pie.querySelector('textarea.campo');
+        if (campo) campo.placeholder = ac.mail ? 'Qué cambiar del mail…' : 'Qué cambiar (por ejemplo, «a las 22»)…';
+      } : null;
+      var corr = corregir ? boton('Corregir', corregir) : null;
       if (ac.mail) {
         /* respuesta ya escrita: Mandar · Guardar borrador; en el celular, Descartar va al «⋯» */
         var borr = boton('Guardar borrador', function () { aprobar('borrador', borr, 'Guardando el borrador.'); });
+        if (corregir) extra.sobrantes.push({ texto: 'Corregir', icono: 'lapiz', nota: 'Decile qué cambiar', accion: corregir });
         if (App.angosto()) { extra.sobrantes.push({ texto: 'Descartar', icono: 'cerrar', accion: descartar }); der.push(borr, ok); }
         else der.push(boton('Descartar', descartar), borr, ok);
-      } else der.push(boton('Descartar', descartar), ok);
+      } else if (App.angosto() && corr) {
+        /* en el celular entran dos: Corregir y la acción; Descartar va al «⋯» */
+        extra.sobrantes.push({ texto: 'Descartar', icono: 'cerrar', accion: descartar });
+        der.push(corr, ok);
+      } else der.push(boton('Descartar', descartar), corr, ok);
     } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
       listoActual = function () { marcar(e, 'revisada', paso); };
       if (paso && extra.opciones) {
@@ -938,9 +961,11 @@ App.Entregables = (function () {
     if (abrirChat) {
       var b = boton('Abrir en el chat', abrirChat);
       /* en el celular entran dos: si ya hay dos a la derecha, «Abrir en el chat» pasa al «⋯» */
-      if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
-      izq.push(b);
+      if (der.filter(Boolean).length >= 3) { b = null; extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat }); }
+      else if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
+      if (b) izq.push(b);
     }
+    der = der.filter(Boolean);
     App.add(App.vaciar(pie), yaContestaste ? App.Contestar.hecho(envio.clave) : null, izq.length || der.length ? App.acciones(izq, der) : null);
     if (contestarAlAbrir === e.id) { contestarAlAbrir = null; if (contestar) abrirCampo(); }
   }
