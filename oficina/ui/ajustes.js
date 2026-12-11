@@ -752,7 +752,7 @@ App.Ajustes = (function () {
      cuánto gasta la IA. El modelo y el esfuerzo de cada agente se eligen en su ficha. Se guarda al elegir. */
   var PROCESOS = [
     { clave: 'creador', titulo: 'Creador', bajada: 'El de la recepción, que arma y cambia la oficina charlando.' },
-    { clave: 'internos', titulo: 'Tareas de fondo', bajada: 'Borradores de agentes nuevos, fichas e imágenes de la biblioteca y resúmenes de reuniones.' },
+    { clave: 'internos', titulo: 'Tareas de fondo', bajada: 'El bibliotecario (ordena y limpia la memoria), borradores de agentes nuevos, fichas e imágenes de la biblioteca y resúmenes de reuniones.' },
   ];
   /* qué modelo usa cada proceso no-agente; vale desde la próxima corrida */
   function cuerpoModelos(err) {
