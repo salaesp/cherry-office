@@ -6,6 +6,7 @@ import path from 'node:path'
 import { esObjeto } from './json.js'
 import { Validar, esIdValido } from './validar.js'
 import { modoSkillsDe, type ModoSkills } from './skills.js'
+import { esZonaHoraria } from './hora.js'
 
 export const agentesPorDefecto = ['betty', 'don-armando', 'marce', 'catalina', 'patricia', 'sofia', 'mario', 'nicolas']
 export const herramientasBase = 'Read,Glob,Grep,Skill,WebFetch,WebSearch'
@@ -201,6 +202,8 @@ export class Config {
   conectoresAgentes?: ConectoresAgentes
   /** Cómo se muestran las horas (clave `formato_hora`). undefined se comporta como `24`. */
   formatoHora?: FormatoHora
+  /** Zona horaria elegida (clave `zona_horaria`, id IANA). undefined = la de la compu o del contenedor (TZ). */
+  zonaHoraria?: string
   /** Solo lo que la persona cambió; lo demás sale de `modelosPorDefecto` (ver `modelo()`). */
   modelos: Partial<Record<ClaveModelo, string>> = {}
   /** Solo lo que la persona cambió; lo demás sale de `iaPorDefecto`. */
@@ -315,6 +318,7 @@ export class Config {
     }
     if (esConectoresAgentes(o.conectores_agentes)) this.conectoresAgentes = o.conectores_agentes
     if (esFormatoHora(o.formato_hora)) this.formatoHora = o.formato_hora
+    if (esZonaHoraria(o.zona_horaria)) this.zonaHoraria = o.zona_horaria
     if (esObjeto(o.modelos)) {
       for (const k of clavesModelo) {
         const v = o.modelos[k]

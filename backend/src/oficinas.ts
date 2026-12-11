@@ -17,6 +17,7 @@ import { migrarMemoria } from './memoria-estructura.js'
 import { actualizarMemoria, completarEstructura, crearEstructura } from './plantillas.js'
 import { Validar, largo } from './validar.js'
 import { armarDepartamento, departamentosSugeridos, maxDepartamentos, type DepartamentoNuevo } from './departamentos.js'
+import { aplicarZonaHoraria, zonaActual } from './hora.js'
 
 export type { DepartamentoNuevo } from './departamentos.js'
 
@@ -79,6 +80,7 @@ export class Oficinas {
 
   constructor(readonly config: Config, readonly log: HQLog) {
     this.estadoPath = path.join(config.datosDir, 'config.json')
+    if (config.zonaHoraria !== undefined) aplicarZonaHoraria(config.zonaHoraria)
     let o: unknown
     try {
       o = JSON.parse(fs.readFileSync(this.estadoPath, 'utf8'))
@@ -294,6 +296,14 @@ export class Oficinas {
     this.guardarEstado()
   }
 
+  /** Guarda en config.json la zona horaria (undefined = la de la compu o del contenedor) y la aplica en el acto. */
+  guardarZonaHoraria(z: string | undefined) {
+    this.config.zonaHoraria = z
+    aplicarZonaHoraria(z)
+    this.guardarEstado()
+    this.log.info(`zona horaria: ${z ?? 'automática'} (${zonaActual()})`)
+  }
+
   /** Guarda en config.json los modelos de los procesos internos que cambian (validados). Vale desde la próxima corrida. */
   guardarModelos(m: Partial<Record<ClaveModelo, string>>) {
     Object.assign(this.config.modelos, m)
@@ -338,6 +348,8 @@ export class Oficinas {
     if (this.config.modoPermisos !== undefined) o.modo_permisos = this.config.modoPermisos
     if (this.config.conectoresAgentes !== undefined) o.conectores_agentes = this.config.conectoresAgentes
     if (this.config.formatoHora !== undefined) o.formato_hora = this.config.formatoHora
+    if (this.config.zonaHoraria !== undefined) o.zona_horaria = this.config.zonaHoraria
+    else delete o.zona_horaria
     if (Object.keys(this.config.modelos).length) o.modelos = { ...this.config.modelos }
     if (Object.keys(this.config.ia).length) o.ia = { ...this.config.ia }
     if (Object.keys(this.config.motor).length) o.motor = { ...this.config.motor }

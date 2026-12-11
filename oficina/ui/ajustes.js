@@ -1325,6 +1325,52 @@ App.Ajustes = (function () {
     var sel = App.interruptor(App.formatoHora() !== '12', function (si) { poner(si ? '24' : '12'); }, 'Hora de 24 horas');
     pintarEjemplo();
     App.add(hj.cuerpo, grupo(null, [App.ajuste('Hora de 24 horas', ejemplo, sel)], 'Vale en la compu y en el celular.'), err);
+    zonaHoraria(hj.cuerpo);
+  }
+
+  /* «Zona horaria» (PUT /api/preferencias {zona_horaria}): en qué hora vive la oficina. Con «Automática» usa la de la compu
+     o el contenedor donde corre, que en Docker suele ser UTC: entonces las horas que leen los agentes (las de los mensajes,
+     «ahora es…») salen corridas. Si la de este dispositivo es distinta, se ofrece usarla con un toque. */
+  function zonaHoraria(cuerpo) {
+    var est = App.E.estado || {};
+    var err = h('div.error-txt');
+    var aca = '';
+    try { aca = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* sin Intl */ }
+    var zonas = [];
+    try { zonas = Intl.supportedValuesOf('timeZone'); } catch (e) { zonas = aca ? [aca] : []; }
+    var elegida = est.zona_horaria || null, actual = est.zona_actual || '';
+    if (elegida && zonas.indexOf(elegida) < 0) zonas.unshift(elegida);
+    var nombre = function (z) { return String(z).replace(/_/g, ' ').replace(/\//g, ' / '); };
+    var selZ = h('select.campo', { 'aria-label': 'Zona horaria', onchange: function () { poner(selZ.value || null); } });
+    var ayuda = h('span');
+    var sugerencia = h('div');
+    function pintar() {
+      selZ.textContent = '';
+      selZ.appendChild(h('option', { value: '' }, 'Automática' + (!elegida && actual ? ' (' + nombre(actual) + ')' : '')));
+      zonas.forEach(function (z) { selZ.appendChild(h('option', { value: z, selected: z === elegida }, nombre(z))); });
+      selZ.value = elegida || '';
+      ayuda.textContent = actual ? 'La oficina está en hora de ' + nombre(actual) + '.' : '';
+      sugerencia.textContent = '';
+      if (aca && actual && aca !== actual) {
+        App.add(sugerencia, h('div.ayuda', 'Este dispositivo está en ' + nombre(aca) + ' y la oficina no: las horas de los mensajes pueden salir corridas.'),
+          h('button.btn.chico', { type: 'button', onclick: function () { poner(aca); } }, 'Usar ' + nombre(aca)));
+      }
+    }
+    function poner(z) {
+      var antes = elegida;
+      err.textContent = '';
+      App.guardando(function () {
+        return api().put('/api/preferencias', { zona_horaria: z }).then(function (r) {
+          elegida = r.zona_horaria || null; actual = r.zona_actual || actual;
+          if (App.E.estado) { App.E.estado.zona_horaria = elegida; App.E.estado.zona_actual = actual; }
+          pintar();
+          App.guardado(elegida ? 'La oficina está en hora de ' + nombre(elegida) + '.' : 'La oficina usa la zona de la compu donde corre.', function () { poner(antes); });
+        });
+      }, { alFallar: function () { pintar(); } });
+    }
+    pintar();
+    App.add(cuerpo, grupo(null, [App.ajuste('Zona horaria', ayuda, selZ)],
+      'Con ella se escriben las horas de los mensajes, los avisos y las tareas.'), sugerencia, err);
   }
 
   function permisos(crear) {

@@ -4,6 +4,27 @@
 // Lo que se guarda o se parsea (tareas, diario de la memoria, ítems del reporte) sigue siempre en HH:MM de 24 h.
 import type { FormatoHora } from './config.js'
 
+/** La zona con la que arrancó el proceso (TZ del contenedor o de la compu), para volver a ella con «Automática». */
+const tzInicial = process.env.TZ
+
+/** ¿Es un id IANA que este Node conoce («America/Montevideo»)? */
+export function esZonaHoraria(v: unknown): v is string {
+  if (typeof v !== 'string' || v === '' || v.length > 64 || v.startsWith('+') || v.startsWith('-')) return false
+  try { new Intl.DateTimeFormat('en-US', { timeZone: v }); return true } catch { return false }
+}
+
+/** Pone la zona horaria de todo el proceso (Ajustes › Fecha y hora, `zona_horaria` de config.json): las horas de los
+ *  mensajes que leen los agentes, «ahora es…», las tareas sin zona propia. Sin zona elegida, vuelve a la de arranque.
+ *  Node toma el cambio de `process.env.TZ` en el acto. */
+export function aplicarZonaHoraria(zona: string | undefined) {
+  const z = zona !== undefined && esZonaHoraria(zona) ? zona : tzInicial
+  if (z === undefined) delete process.env.TZ
+  else process.env.TZ = z
+}
+
+/** La zona en uso ahora. */
+export const zonaActual = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
+
 const dos = (n: number) => (n < 10 ? '0' : '') + n
 
 /** Horas y minutos (0–23, 0–59) en el formato elegido. */

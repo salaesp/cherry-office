@@ -13,6 +13,7 @@ x-oficina: &oficina
   extra_hosts:
     - "host.docker.internal:host-gateway" # en Linux; Docker Desktop (Mac/Windows) ya lo trae
   environment: &entorno
+    TZ: ${TZ:-}                       # zona horaria de arranque (p. ej. America/Montevideo); también se elige en Ajustes › Sistema › Zona horaria
     HQ_AUTH: "1"                      # protegida: entran solo dispositivos vinculados (docs/acceso.md). Primer enlace: docker compose exec oficina node backend/dist/src/emparejar.js
     HQ_VOZ_URL: ${HQ_VOZ_URL:-}       # servidor de voz compartido (API de OpenAI /v1/audio/transcriptions)
     HQ_VOZ_MODELO: ${HQ_VOZ_MODELO:-} # nombre del modelo si el servidor lo pide

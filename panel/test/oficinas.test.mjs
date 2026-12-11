@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { Config } from '../lib/config.mjs'
-import { Oficinas, argsApp, claveAdminDe, argsTailscale, configServe, hostsDe, idLibre, interpretarTailscale, slug } from '../lib/oficinas.mjs'
+import { Oficinas, argsApp, claveAdminDe, argsTailscale, configServe, hostsDe, idLibre, interpretarTailscale, slug, zonaLocal } from '../lib/oficinas.mjs'
 import { DockerFalso } from './falso.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'panel-'))
@@ -125,6 +125,13 @@ test('borrar con datos saca el volumen de datos y el de Tailscale', async () => 
   await o.crear({ nombre: 'Ana', acceso: 'tailscale' })
   await o.borrar('ana', { datos: true })
   assert.deepEqual(docker.llamadas.filter((l) => l.startsWith('volume rm')), ['volume rm oficina-ana-datos', 'volume rm oficina-ana-ts-estado'])
+})
+
+test('la oficina corre con la zona horaria de la compu (TZ), no en UTC', async () => {
+  const { docker, o } = montar()
+  await o.crear({ nombre: 'Ana', acceso: 'local' })
+  assert.equal(docker.cs.get('oficina-ana').env.TZ, zonaLocal())
+  assert.equal(argsApp({ id: 'x', nombre: 'X', puerto: 1, acceso: 'local', imagen: 'i', zona: 'America/Argentina/Buenos_Aires' }).includes('TZ=America/Argentina/Buenos_Aires'), true)
 })
 
 test('toda oficina nueva nace protegida: HQ_AUTH, su clave de administración (distinta en cada una) y la etiqueta', async () => {

@@ -2,8 +2,8 @@
 # su sesión de Claude, sus oficinas y su base viven en el volumen /datos (HOME). Ver docker-compose.yml.
 FROM node:22-bookworm-slim
 
-# ffmpeg: lo usa la lectura de Instagram; ca-certificates: HTTPS hacia Anthropic
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+# ffmpeg: lo usa la lectura de Instagram; ca-certificates: HTTPS hacia Anthropic; git: clonar y trabajar en repos
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates git \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g @anthropic-ai/claude-code
 

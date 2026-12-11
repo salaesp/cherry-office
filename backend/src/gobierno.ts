@@ -212,6 +212,8 @@ export class GobiernoRouter implements SubRouter {
     if (!this.catalogo.empezarDeteccion()) return [200, this.vistaConectores()]
     let fallo: string | undefined
     try {
+      // «Actualizar» es pedirlo a propósito: que claude vuelva a probar también los que tenía anotados sin autorizar
+      await Conectores.olvidarFaltaAutorizar(Conectores.dirConfigClaude(this.s.config.home))
       await Conectores.detectar(this.s, this.catalogo)
     } catch (e) {
       fallo = e instanceof ClaudeError ? e.mensaje : 'No pude detectar los conectores.'

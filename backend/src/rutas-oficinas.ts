@@ -12,6 +12,7 @@ import { Slug, Validar } from './validar.js'
 import { modoSkillsDe } from './skills.js'
 import { Habilitados, type IAOficina } from './habilitados.js'
 import { VERSION_API } from './version.js'
+import { esZonaHoraria, zonaActual } from './hora.js'
 
 /** Lo que /api/estado necesita saber de claude (lo da el runner). */
 export interface InfoClaude {
@@ -77,7 +78,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       agentes: (act?.oficina.agentes.map((x) => x.id) ?? []).sort(), auth: a,
       claudePath: bin ?? null, ...(loginWeb ? { login_web: true } : {}), oficina: act ? act.resumen : null,
       perfil: perfilJSON(oficinas.perfilActual()), modo_permisos: config.modoPermisos ?? null,
-      conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24',
+      conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', zona_horaria: config.zonaHoraria ?? null, zona_actual: zonaActual(),
       modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo, voz: config.vozEfectiva,
     }
   }
@@ -119,7 +120,7 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
       return no405
     }
     if (seccion === 'preferencias' && n === 2) {
-      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo, voz: config.vozEfectiva })
+      const prefs = () => ({ modo_permisos: config.modoPermisos ?? null, conectores_agentes: config.conectoresAgentes ?? 'por_agente', formato_hora: config.formatoHora ?? '24', zona_horaria: config.zonaHoraria ?? null, zona_actual: zonaActual(), modelos: config.modelosEfectivos, ia: config.iaEfectiva, motor: config.motorEfectivo, voz: config.vozEfectiva })
       if (method === 'GET') return [200, prefs()]
       if (method === 'PUT') {
         const d = objeto(body)
@@ -130,7 +131,8 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         const hayMotor = d.motor !== undefined
         const hayVoz = d.voz !== undefined
         const hayFormato = d.formato_hora !== undefined
-        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor && !hayVoz && !hayFormato) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «formato_hora», «modelos», «ia», «motor» o «voz».')
+        const hayZona = d.zona_horaria !== undefined
+        if (!hayModo && !hayConectores && !hayModelos && !hayIA && !hayMotor && !hayVoz && !hayFormato && !hayZona) throw new ErrorAPI(400, 'Falta «modo_permisos», «conectores_agentes», «formato_hora», «zona_horaria», «modelos», «ia», «motor» o «voz».')
         let motor: ReturnType<typeof motorPedido> | undefined
         if (hayMotor) {
           if (!esObjeto(d.motor)) throw new ErrorAPI(400, '«motor» tiene que ser un objeto.')
@@ -166,8 +168,10 @@ export function rutasOficinas({ config, oficinas, claude, alAbrir = [], alCrear 
         if (hayModo && !esModoPermisos(d.modo_permisos)) throw new ErrorAPI(400, '«modo_permisos» tiene que ser "auto" o "preguntar".')
         if (hayConectores && !esConectoresAgentes(d.conectores_agentes)) throw new ErrorAPI(400, '«conectores_agentes» tiene que ser "todos" o "por_agente".')
         if (hayFormato && !esFormatoHora(d.formato_hora)) throw new ErrorAPI(400, '«formato_hora» tiene que ser "24" o "12".')
+        if (hayZona && d.zona_horaria !== null && !esZonaHoraria(d.zona_horaria)) throw new ErrorAPI(400, '«zona_horaria» tiene que ser una zona como "America/Montevideo", o null para la de la compu.')
         if (esModoPermisos(d.modo_permisos)) oficinas.guardarModoPermisos(d.modo_permisos)
         if (esFormatoHora(d.formato_hora)) oficinas.guardarFormatoHora(d.formato_hora)
+        if (hayZona) oficinas.guardarZonaHoraria(d.zona_horaria === null ? undefined : d.zona_horaria as string)
         if (esConectoresAgentes(d.conectores_agentes)) oficinas.guardarConectoresAgentes(d.conectores_agentes)
         if (modelos) oficinas.guardarModelos(modelos)
         if (ia) oficinas.guardarIA(ia)

@@ -24,6 +24,8 @@ Se hace de arriba hacia abajo:
 
 1. **Preparar la imagen.** La primera vez la página dice «Falta preparar la imagen»: tocá **Preparar imagen**. Tarda unos minutos
    (construye la oficina dentro de Docker) y no hay que repetirlo, salvo cuando actualices el repositorio.
+   La imagen trae `git`, para que los agentes puedan clonar y trabajar en repositorios (el token va en Ajustes › Secretos, no en
+   la imagen).
 2. **Voz compartida** (opcional, pero conviene antes de crear oficinas).
    - Si falta, tocá **Instalar whisper.cpp** (corre `brew install` por vos). Si querés que también entienda las notas de voz de
      WhatsApp, **Instalar ffmpeg**.
@@ -96,7 +98,8 @@ Para dos oficinas fijas, sin página de administración, hay un `docker-compose.
 docker compose up -d --build
 ```
 Cada una tiene su volumen y se entra por `http://localhost:8765` y `http://localhost:8766`. Variables útiles:
-`OFICINA_PUERTO`, `OFICINA_PUERTO_2`, `OFICINA_BIND` (publicar en otra IP en vez de solo `127.0.0.1`),
+`TZ` (zona horaria de arranque; sin ella el contenedor queda en UTC. También se elige desde la oficina, en Ajustes › Sistema ›
+Zona horaria, que manda sobre `TZ`), `OFICINA_PUERTO`, `OFICINA_PUERTO_2`, `OFICINA_BIND` (publicar en otra IP en vez de solo `127.0.0.1`),
 `HQ_HOSTS` (nombres extra por los que se entra) y, para la voz compartida,
 `HQ_VOZ_URL=http://host.docker.internal:<puerto>` hacia un servidor con la API de OpenAI (`/v1/audio/transcriptions`:
 whisper.cpp, mlx-whisper, LM Studio…), más `HQ_VOZ_MODELO` y `HQ_VOZ_CLAVE` si lo pide. Sin `HQ_VOZ_URL`, cada oficina baja y carga su
