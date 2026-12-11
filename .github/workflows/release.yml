@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # la historia: la app lleva lo que entró a la oficina (tools/novedades.mjs)
 
       - name: Versión
         id: version
@@ -225,6 +227,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # la historia: la app lleva lo que entró a la oficina (tools/novedades.mjs)
 
       - name: Versión
         id: version

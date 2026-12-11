@@ -14,6 +14,7 @@ import {
   type IpcMainInvokeEvent, type MenuItemConstructorOptions,
 } from 'electron'
 import { createBackend, type Backend } from '../../backend/src/backend.js'
+import { crearNovedades } from '../../backend/src/novedades.js'
 import { formatearHora } from '../../backend/src/hora.js'
 import { Config } from '../../backend/src/config.js'
 import { ejecutable, resolver } from './abrir.js'
@@ -79,6 +80,12 @@ async function arrancar() {
     else problema = { problema: 'sin-vinculo' }
   }
   const r = raices(app.isPackaged, process.resourcesPath, path.resolve(__dirname, '../..'))
+  // lo que entró a la oficina (el corcho de Novedades): empaquetada, de oficina/novedades.json que armó el build; sin
+  // empaquetar, del clon git
+  if (backend) {
+    const novedades = crearNovedades({ ...(app.isPackaged ? {} : { repo: path.resolve(__dirname, '../..') }), ui: r.ui, datosDir: config.datosDir })
+    if (novedades) backend.servicios.router.registrarExtra(novedades)
+  }
 
   protocol.handle('hq', async (req) => {
     const url = new URL(req.url)

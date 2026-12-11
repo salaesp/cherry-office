@@ -6,6 +6,8 @@ _prueba/
 # datos locales del servidor (SQLite, logs) y config propia
 .datos/
 oficina/config.json
+# lo que entró a la oficina, armado para Docker y la app (tools/novedades.mjs)
+oficina/novedades.json
 
 # configuración local de vistas previas (rutas de cada máquina)
 .claude/launch.json

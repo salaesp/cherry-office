@@ -94,7 +94,7 @@ if (App.movil) {
       iniciar: nada, construir: function () { return Promise.resolve(); },
       alElegirAgente: nada, alElegirLugar: nada, alPasar: nada,
       elegir: nada, ocupado: nada, reunion: nada, finReunion: nada, encuadrar: nada, actividad: nada, faros: nada, salaEspera: nada,
-      enfocar: nada, enfocarAgente: nada, margen: nada, marcar: nada, enfocarLugar: nada, muro: nada, pieza: nada,
+      enfocar: nada, enfocarAgente: nada, margen: nada, marcar: nada, enfocarLugar: nada, muro: nada, novedades: nada, pieza: nada,
       pedir: nada, pausar: nada, bibliotecario: nada
     };
   })();

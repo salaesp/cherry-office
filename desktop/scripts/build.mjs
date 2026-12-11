@@ -5,6 +5,7 @@ import { build } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { escribirNovedades } from '../../tools/novedades.mjs'
 
 const aqui = path.dirname(fileURLToPath(import.meta.url))
 const raiz = path.resolve(aqui, '..')
@@ -84,6 +85,8 @@ if (process.argv.includes('--recursos')) {
     } else fs.copyFileSync(o, path.join(dest, rel))
   }
   copiar('')
+  // la app no tiene el clon con git: lo que entró a la oficina va armado (el corcho de Novedades, tools/novedades.mjs)
+  escribirNovedades(repo, path.join(dest, 'novedades.json'))
   const deben = ['index.html', 'ui/base.js', 'ui/app.js', 'ui/pixel/oficina-pixel.js', 'vendor/poppins.css', 'vendor/LICENSE-Poppins-OFL.txt']
   for (const f of deben) if (!fs.existsSync(path.join(dest, f))) throw new Error(`Falta en los recursos: oficina/${f}`)
   console.log(`recursos: ${dest}`)

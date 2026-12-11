@@ -1262,7 +1262,8 @@ App.Ajustes = (function () {
       var version = 'Oficina ' + a.version;
       if (!hay) {
         App.add(hj.cuerpo, h('div.aj-grupo',
-          App.caja(App.fila({ marca: 'recargar', tono: r.error ? null : 'ok', titulo: version, sub: r.error ? a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : '') : 'Estás al día' })),
+          App.caja([App.fila({ marca: 'recargar', tono: r.error ? null : 'ok', titulo: version, sub: r.error ? a.rama + (a.fecha ? ' · ' + App.hace(a.fecha) : '') : 'Estás al día' }),
+            filaNovedades()]),
           h('div.ayuda', r.error ? 'No se pudo comparar con ' + de + '. ' : 'Es lo último de ' + de + (a.fecha ? ' (' + App.hace(a.fecha) + '). ' : '. ')),
           pie(r)));
         return;
@@ -1277,6 +1278,13 @@ App.Ajustes = (function () {
         err,
         h('div.ayuda', r.docker ? 'La compu donde corre Docker trae los cambios, prepara la imagen y vuelve a crear las oficinas que tiene (esta y las de los demás): tarda unos minutos, se cortan unos segundos y la página se recarga sola.' : (r.reinicia === false ? 'Son cambios de la interfaz: se aplican al instante, sin reiniciar el servidor ni cortar a nadie, y la página se recarga sola.' : 'Trae los cambios, recompila y reinicia el servidor: tarda un par de minutos y la página se recarga sola.') + ' La app de escritorio no se actualiza por acá: se actualiza sola con cada release.'),
         pie(r)));
+    }
+    /* «Lo último que llegó»: abre Novedades (novedades.js), con el número de lo que no viste */
+    function filaNovedades() {
+      if (!App.Novedades || !App.Novedades.hay()) return null;
+      var n = App.Novedades.sinVer();
+      return App.fila({ marca: 'chinche', titulo: 'Lo último que llegó', sub: n ? App.plural(n, 'cambio sin ver', 'cambios sin ver') : 'Lo que entró en cada actualización',
+        estado: n ? h('span.insignia.info', App.plural(n, 'nuevo', 'nuevos')) : null, flecha: true, alTocar: function () { App.Novedades.abrir(); } });
     }
     function actualizar(r) {
       var n = r.procesosVivos || 0;

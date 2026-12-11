@@ -5,6 +5,7 @@ import { buscar, Descargas, MODELOS, modeloPorId, ServidorVoz } from './voz.mjs'
 import { Oficinas } from './oficinas.mjs'
 import { Instalador } from './instalar.mjs'
 import { Actualizador, gitReal } from './actualizar.mjs'
+import { escribirNovedades } from '../../tools/novedades.mjs'
 
 export class Panel {
   constructor({ config, docker, repo, buscarBin = buscar, descargas, servidor, oficinas, instalador, commitRepo = commitDe, git = gitReal(repo) }) {
@@ -75,6 +76,8 @@ export class Panel {
     if (this.construccion) return this.construccion
     if (!fs.existsSync(`${this.repo}/Dockerfile`)) throw new Error('No encuentro el Dockerfile del repositorio.')
     this.imagen = { construyendo: true, lineas: [], error: undefined }
+    // la imagen no lleva .git: lo que entró a la oficina va armado en oficina/novedades.json (el corcho de Novedades)
+    if (fs.existsSync(`${this.repo}/.git`)) escribirNovedades(this.repo, `${this.repo}/oficina/novedades.json`)
     this.construccion = this.docker.construirImagen(this.repo, (l) => { this.imagen.lineas.push(l); if (this.imagen.lineas.length > 30) this.imagen.lineas.shift() }, this.commitRepo())
       .then((r) => { this.imagen = { construyendo: false, lineas: this.imagen.lineas, error: r.ok ? undefined : r.error }; this.construccion = null; return r })
     return this.construccion

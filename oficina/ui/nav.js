@@ -135,6 +135,8 @@ App.Nav = (function () {
     if (App.menuNuevo) items.push({ texto: 'Nuevo…', icono: 'mas', accion: function () { App.menuNuevo(ancla); } });
     items.push('-');
     if (!App.movil) items.push({ texto: App.Paleta.TEXTO, icono: 'buscar', accion: function () { App.Paleta.abrir(); } });
+    /* lo que entró a la oficina (novedades.js), con el número de lo que no viste */
+    if (App.Novedades) { var nov = App.Novedades.itemMenu(); if (nov) items.push(nov); }
     items.push({ texto: 'Ajustes', icono: 'ajustes', nota: notaAjustes(), insignia: true, accion: function () { App.Ajustes.abrir(); } });
     if (App.Uso && App.Uso.hay && App.Uso.hay()) items.push({ texto: 'Uso de Claude', icono: 'medidor', accion: function () { App.Uso.abrir(); } });
     if (App.movil && App.Push && App.Push.itemMenu) { var p = App.Push.itemMenu(); if (p) items.push(p); }

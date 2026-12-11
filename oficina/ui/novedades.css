@@ -1,0 +1,19 @@
+/* Novedades (novedades.js): lo que entró a la oficina, por día. Un renglón por cambio: el área al costado (en el celular,
+   arriba) y el texto; lo que no viste lleva un punto. */
+.nov-intro { color: var(--suave); font-size: var(--letra-bajada); margin: 2px 4px 6px; }
+.nov-dias { display: flex; flex-direction: column; gap: 10px; }
+.nov-dia { display: inline-flex; align-items: center; gap: 8px; }
+.nov-fila { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: baseline; padding: 11px 16px; }
+.nov-fila + .nov-fila::before, .nov-caja > .nov-mas::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--separador); }
+.nov-area { color: var(--suave); font-size: var(--letra-bajada); overflow-wrap: anywhere; }
+.nov-texto { font-size: var(--letra-cuerpo); line-height: 1.4; overflow-wrap: anywhere; }
+.nov-fila.nuevo .nov-texto::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--info); margin: 0 7px 1px 0; vertical-align: middle; }
+.nov-mas { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; padding: 11px 16px; border: 0; background: none; font: inherit; font-size: var(--letra-bajada); color: var(--suave); text-align: left; cursor: pointer; }
+.nov-mas:hover, .nov-anteriores:hover { color: var(--texto); }
+.nov-mas svg { width: 14px; height: 14px; }
+.nov-anteriores { align-self: flex-start; margin: 4px 4px 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--letra-bajada); color: var(--suave); text-decoration: underline; cursor: pointer; }
+
+/* celular: el área arriba del texto, letra de leer */
+html.modo-movil .nov-fila { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+html.modo-movil .nov-texto { font-size: calc(var(--letra-lectura) + 1px); }
+html.modo-movil .nov-mas, html.modo-movil .nov-anteriores { font-size: var(--letra-lectura); }

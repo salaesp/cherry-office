@@ -18,6 +18,7 @@ import { createBackend } from './backend.js'
 import { Config } from './config.js'
 import { Dispositivos } from './dispositivos.js'
 import { memoriaExternaDe } from './memoria-externa.js'
+import { crearNovedades } from './novedades.js'
 import { ServidorDev } from './servidor-dev.js'
 import { versionDelRepo } from './version.js'
 
@@ -45,6 +46,9 @@ try {
 const actualizador = crearActualizador({ repo, datosDir: backend.config.datosDir, env, procesosVivos: () => backend.runner.procesosVivos })
   ?? crearActualizadorDocker(env, () => backend.runner.procesosVivos)
 if (actualizador) backend.servicios.router.registrarExtra(actualizador)
+// Lo que entró a la oficina (el corcho de Novedades): del clon git o, en Docker, de oficina/novedades.json que armó el panel
+const novedades = crearNovedades({ repo, ui, datosDir: backend.config.datosDir })
+if (novedades) backend.servicios.router.registrarExtra(novedades)
 
 const hostsExtra = (env.HQ_HOSTS ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')
 const protegida = env.HQ_AUTH === '1' || !!env.HQ_CLAVE_ADMIN
