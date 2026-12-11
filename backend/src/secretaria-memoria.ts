@@ -171,6 +171,28 @@ export function carpetaSecretaria(datosDir: string, carpeta: string): string {
 
 export type InfoTema = { slug: string; titulo: string; estado: Estado; fecha: string; proximo: string; personas: string[]; actualizado: string; diasSinMovimiento: number; trabado: boolean }
 export type InfoFicha = { slug: string; nombre: string; tipo: TipoFicha; datos: number; actualizado: string }
+/** De dónde salió un dato de una ficha, por su origen («WhatsApp · Paulo», «Gmail · Banco», «Importado · archivo.md»). */
+export type FuenteDato = 'whatsapp' | 'gmail' | 'drive' | 'calendario' | 'charla' | 'importado' | 'orden' | 'otro'
+export function fuenteDeOrigen(origen: string): FuenteDato {
+  const o = plegar(origen)
+  if (/whats/.test(o)) return 'whatsapp'
+  if (/gmail|mail|correo/.test(o)) return 'gmail'
+  if (/drive/.test(o)) return 'drive'
+  if (/calend|agenda|tasks/.test(o)) return 'calendario'
+  if (/^import/.test(o)) return 'importado'
+  if (/^orden/.test(o)) return 'orden'
+  if (/charla|chat/.test(o)) return 'charla'
+  return 'otro'
+}
+/** El origen sin lo que no le sirve a la persona: la ruta del archivo importado o la fecha de la pasada de orden. */
+export function origenLindo(origen: string): string {
+  const f = fuenteDeOrigen(origen)
+  if (f === 'importado') return 'Importado'
+  if (f === 'orden') return 'Al ordenar la memoria'
+  return origen.trim()
+}
+/** Una persona de la lista «Gente» (Archivos › Gente): de dónde la conoce la secretaría y cuántos asuntos abiertos tiene. */
+export type InfoPersona = { slug: string; nombre: string; actualizado: string; datos: number; fuentes: FuenteDato[]; pendientes: number }
 export type InfoDia = { dia: string; entradas: number; resumen: boolean }
 export type InfoSemana = { semana: string; desde: string; hasta: string }
 export type Sugerencia = { tipo: 'tema' | 'ficha'; slug: string; titulo: string; motivo: string; creada: number }
@@ -583,6 +605,45 @@ export class MemoriaSecretaria {
     return this.db.query('SELECT * FROM sec_fichas WHERE oficina=? ORDER BY titulo', [carpeta]).map((r) => ({
       slug: txt(r.slug), nombre: txt(r.titulo), tipo: tiposFicha.find((x) => x === txt(r.tipo)) ?? 'persona', datos: num(r.datos), actualizado: txt(r.actualizado),
     }))
+  }
+
+  // ---- gente (Archivos › Gente): las fichas de personas, para verlas lindas
+
+  /** Los asuntos abiertos que nombran a la persona (en «con quién» o en el título). */
+  private asuntosDe(nombre: string, temas: InfoTema[]): InfoTema[] {
+    // «Marina (Mamá)» vale como «marina» y como «mama»; un nombre de menos de 3 letras no alcanza para decidir
+    const alias = [nombre.replace(/\([^)]*\)/g, ' '), ...[...nombre.matchAll(/\(([^)]*)\)/g)].map((m) => m[1]!)]
+      .map((x) => plegar(x).replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 3)
+    if (alias.length === 0) return []
+    const palabras = (x: string) => ` ${plegar(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+    const nombra = (x: string) => { const p = palabras(x); return alias.some((a) => p.includes(` ${a} `)) }
+    return temas.filter((t) => t.personas.some(nombra) || nombra(t.titulo))
+  }
+
+  gente(carpeta: string): InfoPersona[] {
+    const temas = this.temas(carpeta, { estado: 'abiertos' })
+    return this.fichas(carpeta).filter((f) => f.tipo === 'persona').map((f) => {
+      const x = this.leerFicha(carpeta, f.slug)
+      const fuentes: FuenteDato[] = []
+      for (const d of x?.datos ?? []) {
+        const fu = fuenteDeOrigen(d.origen)
+        if (['whatsapp', 'gmail', 'drive', 'calendario'].includes(fu) && !fuentes.includes(fu)) fuentes.push(fu)
+      }
+      return { slug: f.slug, nombre: f.nombre, actualizado: f.actualizado, datos: f.datos, fuentes, pendientes: this.asuntosDe(f.nombre, temas).length }
+    })
+  }
+
+  /** La ficha de una persona para verla linda: sus datos (lo más nuevo arriba), con de dónde salió, y sus asuntos abiertos. */
+  persona(carpeta: string, slug: string): Obj | undefined {
+    if (!Slug.valido(slug)) return undefined
+    const f = this.leerFicha(carpeta, slug)
+    if (!f) return undefined
+    const datos = f.datos.map((d, i) => ({ i, cuando: d.cuando, origen: origenLindo(d.origen), fuente: fuenteDeOrigen(d.origen), texto: d.texto }))
+      .reverse()
+    return {
+      slug, nombre: f.titulo, tipo: f.tipo, actualizado: f.actualizado, ruta: `fichas/${slug}.md`, datos,
+      asuntos: this.asuntosDe(f.titulo, this.temas(carpeta, { estado: 'abiertos' })),
+    }
   }
 
   // ---- sugerencias de compartir
@@ -1207,6 +1268,16 @@ export class MemoriaSecretariaRouter implements SubRouter {
       if (method !== 'POST') return no405
       const b = objeto(body)
       const r = this.m.compartir(c, typeof b.ruta === 'string' ? b.ruta : '', undefined, typeof b.proyecto === 'string' ? b.proyecto.trim() : '')
+      return [200, r]
+    }
+    if (sub === '/gente') {
+      if (method !== 'GET') return no405
+      return [200, { personas: this.m.gente(c) }]
+    }
+    if (sub.startsWith('/gente/')) {
+      if (method !== 'GET') return no405
+      const r = this.m.persona(c, decodeURIComponent(sub.slice('/gente/'.length)))
+      if (!r) throw new ErrorSec('No encontré esa persona.', 404)
       return [200, r]
     }
     if (sub === '/sugerencias') {
