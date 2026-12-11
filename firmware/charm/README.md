@@ -46,7 +46,7 @@ otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al la
   cancelarlo. Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
 - **Lo que hizo:** si la secretaría hizo algo al contestar (agendar, mandar un mail), abajo aparece «✓ …» con **Deshacer** por 10
   segundos; en la llamada, en una pastillita arriba con **Deshacer** que se va sola a los 8 segundos.
-- **Ajustes** (desde arriba): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
+- **Ajustes** (desde arriba, a pantalla completa): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
   en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
   oficina), Botones, Modo mesa (prendido o apagado), **Al levantarlo** (si levantarlo prende la pantalla; viene apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
@@ -280,6 +280,8 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   cuadradito ni los puntitos (entran cinco archivos). En Inicio ella es más grande y el globo queda al lado del micrófono sin
   pisarlo. El modo mesa muestra lo próximo en dos renglones, y en la llamada «✓ … Deshacer» va de borde a borde, en el lugar del
   nombre, mientras se ve.
+- **Ajustes rápidos (3.0.27):** bajan a pantalla completa. Las barras de brillo y volumen marcan sus cinco escalones; debajo, No molestar
+  y Modo mesa con su interruptor y Se apaga con su valor (tocar cambia). Probar que cada fila responda al toque y que «Más ajustes ›» abra.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

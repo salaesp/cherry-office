@@ -292,7 +292,7 @@ int main() {
       ll.globo = GL_NADA; pantallaLlamada(l, ll); CHECK(animado().globo == GL_ESCRIBIENDO);
       Ajustes a; pantallaAjustes(l, a); a.conexion = largo; a.noMolestar = true; a.noMolestarHasta = largo; a.bateria = 100; a.cargando = true; pantallaAjustes(l, a);
       CHECK(escalonEn(AJ_BRILLO(), 0) == 1 && escalonEn(AJ_BRILLO(), 239) == 5);
-      for (const Rect& r : {AJ_BRILLO(), AJ_VOLUMEN(), AJ_NO_MOLESTAR(), AJ_APAGA(), AJ_MAS()})   // nada pisa la columna de las guías
+      for (const Rect& r : {AJ_BRILLO(), AJ_VOLUMEN(), AJ_NO_MOLESTAR(), AJ_APAGA(), AJ_MESA(), AJ_MAS()})   // nada pisa la columna de las guías
         CHECK(r.x >= GUIA_LUGAR && r.x + r.w <= ANCHO - GUIA_LUGAR);
       MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);
       Estado e; e.oficina.assign(9, FilaEstado{I_COMPU, largo, largo}); e.charm = {0, largo, largo}; e.version = largo; pantallaEstado(l, e);

@@ -48,7 +48,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.26"
+#define VERSION_CHARM "3.0.27"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -2286,7 +2286,6 @@ static void tocarCharla(const Gesto& g) {
 }
 
 static void tocarAjustes(const Gesto& g) {
-  if (g.y >= AJUSTES_ALTO) { volver(); return; }    // debajo del panel: cerrarlo
   if (AJ_CONEXION().dentro(g.x, g.y)) { abrirConexion(VI_AJUSTES); return; }
   if (AJ_BRILLO().cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.brillo = escalonEn(AJ_BRILLO(), g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
   if (AJ_VOLUMEN().cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.volumen = escalonEn(AJ_VOLUMEN(), g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
@@ -2297,6 +2296,7 @@ static void tocarAjustes(const Gesto& g) {
     else { mostrarCartel("Todavía no sé la hora", "", tema::AVISO); return; }
     redibujar = true; return;
   }
+  if (AJ_MESA().dentro(g.x, g.y)) { ajustes.mesa = !ajustes.mesa; guardarAjustes(); redibujar = true; return; }
   if (AJ_APAGA().dentro(g.x, g.y)) { ajustes.apaga = (ajustes.apaga + 1) % 3; guardarAjustes(); redibujar = true; return; }
   if (AJ_MAS().dentro(g.x, g.y)) { vista = VI_MAS_AJUSTES; redibujar = true; }
 }

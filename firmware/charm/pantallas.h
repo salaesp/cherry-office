@@ -797,50 +797,58 @@ struct Ajustes {
   int bateria = -1; bool cargando = false;
 };
 static const char* const APAGA_TEXTO[3] = {"30 s", "1 min", "5 min"};
-static const int AJUSTES_ALTO = 250;
-/* Las barras, los dos cuadros y «Más ajustes» van entre izq() y der(), sin pisar las guías de ningún lado; la fila de arriba va
-   entera. */
-inline Rect AJ_CONEXION() { return {0, 4, 180, 32}; }
-inline Rect AJ_BRILLO() { return {izq(), 46, der() - izq(), 36}; }
-inline Rect AJ_VOLUMEN() { return {izq(), 90, der() - izq(), 36}; }
-inline Rect AJ_NO_MOLESTAR() { return {izq(), 136, (der() - izq() - 8) / 2, 46}; }
-inline Rect AJ_APAGA() { const Rect nm = AJ_NO_MOLESTAR(); return {der() - nm.w, 136, nm.w, 46}; }
-inline Rect AJ_MAS() { return {izq(), 188, 160, 30}; }
+static const int AJUSTES_ALTO = ALTO;   // el panel ocupa toda la pantalla
+/* Todo va entre izq() y der(), sin pisar las guías de ningún lado. Arriba la conexión y la batería; las dos barras con sus cinco
+   escalones; y filas a todo el ancho, como en Más ajustes: No molestar, cuándo se apaga y el modo mesa. */
+static const int AJ_FILA_Y = 138, AJ_FILA = 36;
+inline Rect AJ_CONEXION() { return {izq() - 4, 4, der() - izq() - 40, 30}; }
+inline Rect AJ_BRILLO() { return {izq(), 38, der() - izq(), 40}; }
+inline Rect AJ_VOLUMEN() { return {izq(), 86, der() - izq(), 40}; }
+inline Rect AJ_NO_MOLESTAR() { return {izq(), AJ_FILA_Y, der() - izq(), AJ_FILA}; }
+inline Rect AJ_APAGA() { return {izq(), AJ_FILA_Y + AJ_FILA, der() - izq(), AJ_FILA}; }
+inline Rect AJ_MESA() { return {izq(), AJ_FILA_Y + 2 * AJ_FILA, der() - izq(), AJ_FILA}; }
+inline Rect AJ_MAS() { return {izq(), AJ_FILA_Y + 3 * AJ_FILA + 4, 160, 30}; }
 /* El escalón (1 a 5) que corresponde a tocar en `x` una barra. */
 inline int escalonEn(const Rect& r, int x) { int v = (x - r.x) * 5 / r.w + 1; return v < 1 ? 1 : v > 5 ? 5 : v; }
 inline void barraAjuste(Lienzo& l, const Rect& r, int nivel, char32_t icono) {
   l.rectRedondeado(r.x, r.y, r.w, r.h, r.h / 2, tema::PANEL2);
   l.rectRedondeado(r.x, r.y, std::max(r.h, r.w * nivel / 5), r.h, r.h / 2, tema::YO);
+  for (int i = 1; i < 5; i++) if (i >= nivel) l.circulo(r.x + r.w * i / 5, r.y + r.h / 2, 2, tema::LINEA_FUERTE);   // los escalones que faltan
   l.iconoEn(icono, r.x + 12 + 7, r.y + r.h / 2, tema::TEXTO);
 }
+inline void interruptor(Lienzo& l, int x, int cy, bool si);
+/* Una fila de los Ajustes: el ícono (azul si está prendido), el nombre y, a la derecha, el interruptor (`interr` 0 o 1) o el valor. */
+inline void filaAjuste(Lienzo& l, const Rect& r, char32_t icono, const std::string& nombre, int interr, const std::string& valor = "") {
+  const int cy = r.y + r.h / 2;
+  l.iconoEn(icono, r.x + 7, cy, interr == 1 ? tema::INFO : tema::SUAVE);
+  const int xv = interr >= 0 ? r.x + r.w - 40 : r.x + r.w;
+  const int wv = valor.empty() ? 0 : anchoTexto(CHICA, u32(valor));
+  l.escribir(MEDIA, cortarConPuntos(MEDIA, u32(nombre), xv - wv - 8 - (r.x + 22)), r.x + 22, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
+  if (wv) l.escribir(CHICA, valor, xv - wv, yCentrado(CHICA, r.y, r.h), tema::SUAVE);
+  if (interr >= 0) interruptor(l, r.x + r.w - 32, cy, interr == 1);
+  l.rect(r.x, r.y + r.h - 1, r.w, 1, tema::PANEL2);
+}
 inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
-  l.llenar(tema::OSCURO);
-  l.rectRedondeado(0, -20, ANCHO, AJUSTES_ALTO + 20, 18, tema::PANEL);
-  int xc = MARGEN - 1 + enlaces(l, MARGEN - 1, 15 + CHICA.alto / 2, a.wifi, a.ble);
-  if (xc == MARGEN - 1) { l.iconoEn(I_WIFI, MARGEN + 6, 15 + CHICA.alto / 2, tema::PELIGRO); xc = MARGEN + 17; }
-  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), 166 - xc), xc, 15, a.conexionOk ? tema::SUAVE : tema::PELIGRO);
+  l.llenar(tema::PANEL);
+  const int cy = 19;
+  int xc = izq() + enlaces(l, izq(), cy, a.wifi, a.ble);
+  if (xc == izq()) { l.iconoEn(I_WIFI, izq() + 7, cy, tema::PELIGRO); xc = izq() + 17; }
+  int xb = der();
   if (a.bateria >= 0) {
     const std::string b = std::to_string(a.bateria) + " %";
-    const int w = anchoTexto(CHICA, u32(b));
-    l.escribir(CHICA, b, ANCHO - 18 - w, 15, a.cargando ? tema::OK : tema::SUAVE);
-    if (a.cargando) l.iconoEn(I_RAYO, ANCHO - 18 - w - 9, 15 + CHICA.alto / 2, tema::OK);
+    xb -= anchoTexto(CHICA, u32(b));
+    l.escribir(CHICA, b, xb, cy - CHICA.alto / 2, a.cargando ? tema::OK : tema::SUAVE);
+    if (a.cargando) { l.iconoEn(I_RAYO, xb - 8, cy, tema::OK); xb -= 14; }
   }
+  l.escribir(CHICA, cortarConPuntos(CHICA, u32(a.conexion + " ›"), xb - 8 - (xc + 2)), xc + 2, cy - CHICA.alto / 2, a.conexionOk ? tema::SUAVE : tema::PELIGRO);
   barraAjuste(l, AJ_BRILLO(), a.brillo, I_SOL);
   barraAjuste(l, AJ_VOLUMEN(), a.volumen, I_PARLANTE);
-  {
-    const Rect r = AJ_NO_MOLESTAR();
-    l.rectRedondeado(r.x, r.y, r.w, r.h, 12, a.noMolestar ? tema::YO : tema::PANEL2);
-    l.iconoEn(I_LUNA, r.x + 9 + 7, r.y + 7 + 7, a.noMolestar ? tema::TEXTO : tema::SUAVE);
-    l.escribir(CHICA, a.noMolestar && !a.noMolestarHasta.empty() ? a.noMolestarHasta : std::string("No molestar"), r.x + 9, r.y + r.h - 7 - CHICA.alto, tema::TEXTO);
-  }
-  {
-    const Rect r = AJ_APAGA();
-    l.rectRedondeado(r.x, r.y, r.w, r.h, 12, tema::PANEL2);
-    l.escribir(CHICA, std::string("Se apaga"), r.x + 9, r.y + 6, tema::SUAVE);
-    l.escribir(BOTON, std::string(APAGA_TEXTO[a.apaga % 3]), r.x + 9, r.y + r.h - 6 - BOTON.alto, tema::TEXTO);
-  }
-  l.escribir(CHICA, std::string("Más ajustes ›"), izq(), 196, tema::SUAVE);
-  l.rectRedondeado(ANCHO / 2 - 12, 237, 24, 3, 1, tema::RAYITA);
+  // prendido, «No molestar» deja el lugar a hasta cuándo: el interruptor y la luna azul ya dicen qué es
+  filaAjuste(l, AJ_NO_MOLESTAR(), I_LUNA, a.noMolestar && !a.noMolestarHasta.empty() ? "No molestar " + a.noMolestarHasta : "No molestar", a.noMolestar ? 1 : 0);
+  filaAjuste(l, AJ_APAGA(), I_RELOJ, "Se apaga", -1, APAGA_TEXTO[a.apaga % 3]);
+  filaAjuste(l, AJ_MESA(), I_RAYO, "Modo mesa", a.mesa ? 1 : 0);
+  l.escribir(CHICA, std::string("Más ajustes ›"), izq(), AJ_MAS().y + 6, tema::SUAVE);
+  l.rectRedondeado(ANCHO / 2 - 12, ALTO - 8, 24, 3, 1, tema::RAYITA);
 }
 
 /* Un interruptor de 32 × 18 con su borde izquierdo en x, centrado en cy: verde y la bolita a la derecha si está prendido. */
