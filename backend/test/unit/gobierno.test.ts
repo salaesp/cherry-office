@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { Acciones, accionesDe } from '../../src/acciones.js'
+import { CambiosPropuesta } from '../../src/cambios-propuesta.js'
 import { CatalogoConectores, Conectores, catalogoDe } from '../../src/conectores.js'
 import { mcpDe } from '../../src/consultas.js'
 import type { AgenteDef, ConectorAsignado, Oficina } from '../../src/oficina.js'
@@ -295,6 +296,49 @@ describe('Acciones (en proceso)', () => {
     expect(Acciones.detalleJSON({ t: 'x'.repeat(8000) })).toBeUndefined()
     expect(Acciones.legible('{}')).toBe('Sin argumentos.')
     expect(Acciones.legible('{"b":[1,2],"a":"x"}')).toBe('a: x\nb: [1,2]')
+  })
+
+  test('cambios de un toque: se piensan una vez al abrirla, se guardan y viajan con la acción', async () => {
+    const { sb, s, b, carpeta } = await preparar()
+    const mcp = mcpDe(s)!
+    const ident = { oficina: carpeta, agente: 'marce', sid: U.a, perfil: 'agente' }
+    const h = mcp.consultas.herramientas(mcp.tokens.emitir(ident), ident)
+    await h.llamar('proponer_accion', { herramienta: crearCal, resumen: 'Recordatorio hoy 21:00', detalle: { summary: 'Ver modelos' }, nota: 'Está libre.' })
+    const a = accionesDe(s).porSid(carpeta, U.a)[0]!
+    const [r1, r2] = await Promise.all([llamar(b, 'GET', `/api/acciones/${a.id}/cambios`), llamar(b, 'GET', `/api/acciones/${a.id}/cambios`)])
+    expect(r1.status).toBe(200)
+    expect(r1.obj.cambios).toEqual([{ texto: 'Pasalo a las 22' }, { texto: 'Mejor como tarea', nota: 'Te va a avisar igual' }])
+    expect(r2.obj.cambios).toEqual(r1.obj.cambios)
+    const prompts = sb.prompts.filter((x) => x.includes('qué cambios cortos podría querer pedirle'))
+    expect(prompts.length).toBe(1)
+    expect(prompts[0]).toContain('Resumen: Recordatorio hoy 21:00')
+    expect(prompts[0]).toContain('Google Calendar')
+    expect(prompts[0]).toContain('Está libre.')
+    // guardado: no se vuelve a pedir, y viaja en la acción
+    expect((await llamar(b, 'GET', `/api/acciones/${a.id}/cambios`)).obj.cambios).toEqual(r1.obj.cambios)
+    expect(sb.prompts.filter((x) => x.includes('qué cambios cortos podría querer pedirle')).length).toBe(1)
+    const l = await llamar(b, 'GET', '/api/acciones', undefined, { sid: U.a })
+    expect((l.obj.acciones as Record<string, unknown>[])[0]!.cambios).toEqual(r1.obj.cambios)
+    expect((await llamar(b, 'GET', '/api/acciones/999/cambios')).status).toBe(404)
+    expect((await llamar(b, 'POST', `/api/acciones/${a.id}/cambios`)).status).toBe(405)
+    // una que ya no está pendiente no pide nada; una respuesta que no se entiende es 502 y no queda guardada
+    await h.llamar('proponer_accion', { herramienta: crearCal, resumen: 'Otra' })
+    const otra = accionesDe(s).porSid(carpeta, U.a)[1]!
+    sb.responder('cambios', 'no sé')
+    expect((await llamar(b, 'GET', `/api/acciones/${otra.id}/cambios`)).status).toBe(502)
+    expect(accionesDe(s).una(carpeta, otra.id)!.cambios).toBeUndefined()
+    await llamar(b, 'POST', `/api/entregas/${otra.entrega}/descartar-accion`)
+    expect((await llamar(b, 'GET', `/api/acciones/${otra.id}/cambios`)).obj.cambios).toEqual([])
+  })
+
+  test('CambiosPropuesta.parsear', () => {
+    expect(CambiosPropuesta.parsear('nada')).toBeUndefined()
+    expect(CambiosPropuesta.parsear('{"x":1}')).toBeUndefined()
+    expect(CambiosPropuesta.parsear('{"cambios":[]}')).toEqual([])
+    expect(CambiosPropuesta.parsear('ok {"cambios":[{"texto":" A  las 22 "},{"texto":"a las 22"},"Avisame antes",{"texto":""},{"texto":"C","nota":"ojo"},{"texto":"D"}]}'))
+      .toEqual([{ texto: 'A las 22' }, { texto: 'Avisame antes' }, { texto: 'C', nota: 'ojo' }])
+    expect(CambiosPropuesta.guardados(undefined)).toBeUndefined()
+    expect(CambiosPropuesta.guardados('[]')).toEqual([])
   })
 
   test('descartar con motivo, o decirlo después; solo de una descartada y con un motivo conocido', async () => {

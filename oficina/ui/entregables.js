@@ -829,6 +829,56 @@ App.Entregables = (function () {
     if (!ac) return;
     /* esperando tu aprobación ya lo dice la cabecera: la insignia de la acción, solo cuando corre, se hizo o falló */
     App.add(caja, cajaAccion(ac, ac.estado === 'pendiente' ? null : estadoAccion(ac), ac.resultado));
+    if (ac.estado === 'pendiente' && puedeCorregir(e)) App.add(caja, cajaCambios(e, ac));
+  }
+
+  /* Corregir una propuesta sin ir a la charla («que sea a las 22»): le llega al agente en la misma conversación y la
+     propuesta vieja se descarta, así la rehace con lo que le dijiste (como «Corregir» en la tarjeta de la charla, agente.js) */
+  function puedeCorregir(e) { return !!(e.sid && e.agente && App.Agente && App.Agente.mandar && App.Contestar.puede({ agente: e.agente })); }
+  function corregirAccion(e, ac, v) {
+    var texto = 'Corregí la propuesta «' + (ac.resumen || e.titulo) + '» (#' + ac.id + '): ' + v;
+    App.Agente.mandar(e.agente, texto, function () { refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); }, e.sid);
+    if (App.BandejaDetalle) App.BandejaDetalle.anotar(e.agente, v, e.sid);
+    api().post('/api/entregas/' + e.id + '/descartar-accion').catch(function () { /* queda pendiente: se descarta a mano */ }).then(function () {
+      App.aviso('Le llegó a ' + nombre(e.agente) + ': la va a rehacer.');
+      refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
+      if (enCaja) pintarLista(); else verEntrega(e.id);
+    });
+  }
+  /* «¿Algo para cambiar?»: hasta tres cambios de un toque que se piensan al abrirla (una vez; quedan guardados en la
+     acción) y el campo para decirle otra cosa, siempre a la vista. Tocar un cambio es mandarlo tal cual. */
+  var cambiosDe = {};
+  function cambiosAccion(ac) {
+    if (ac.cambios) return Promise.resolve(ac.cambios);
+    if (!cambiosDe[ac.id]) cambiosDe[ac.id] = api().get('/api/acciones/' + ac.id + '/cambios').then(function (r) { return r.cambios || []; })
+      .catch(function () { delete cambiosDe[ac.id]; return []; });
+    return cambiosDe[ac.id];
+  }
+  function cajaCambios(e, ac) {
+    var nom = nombre(e.agente), mandado = false;
+    var chips = h('div.det-resp.oculto');
+    var txt = h('textarea.campo', { rows: 1, maxlength: 2000, 'aria-label': 'Qué cambiar', placeholder: ac.mail ? 'O decile qué cambiar del mail…' : 'O decile qué cambiar…' });
+    var enviar = h('button.btn.primario.icono', { type: 'button', title: 'Mandar', disabled: true }, App.icono('enviar'));
+    var caja = App.seccion('¿Algo para cambiar?', [chips, h('div.det-escribir', txt, enviar),
+      h('p.det-nota', 'Le llega a ' + nom + ' y la rehace; esta se descarta.')]);
+    caja.classList.add('acc-cambios');
+    function mandar(v) {
+      if (mandado) return;
+      mandado = true; txt.disabled = true; enviar.disabled = true;
+      Array.prototype.forEach.call(chips.querySelectorAll('button'), function (b) { b.disabled = true; });
+      corregirAccion(e, ac, v);
+    }
+    txt.addEventListener('input', function () { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; enviar.disabled = mandado || !txt.value.trim(); });
+    txt.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !App.movil) { ev.preventDefault(); enviar.click(); } });
+    enviar.onclick = function () { var v = txt.value.trim(); if (v) mandar(v); };
+    cambiosAccion(ac).then(function (cs) {
+      App.add(App.vaciar(chips), (cs || []).map(function (c) {
+        return h('button.det-chip', { type: 'button', disabled: mandado, title: c.nota ? c.texto + ' — ' + c.nota : c.texto, onclick: function () { mandar(c.texto); } },
+          h('b', c.texto), c.nota ? h('small', c.nota) : null);
+      }));
+      chips.classList.toggle('oculto', !chips.firstChild);
+    });
+    return caja;
   }
   function cajaAccion(ac, estado, resultado) {
     return h('div.entrega-accion.prop-caja',
@@ -869,7 +919,7 @@ App.Entregables = (function () {
 
   /* El pie: hasta tres botones en la compu y dos en el celular, uno solo relleno (el último). Lo que en el celular no entra
      va al «⋯» (extra.sobrantes, con soloAngosto) y en la compu queda en el pie con .solo-ancho.
-       acción que aprobar  → [Abrir en el chat] · Descartar · Aprobar (relleno)
+       acción que aprobar  → [Abrir en el chat] · Descartar · Aprobar (relleno); corregirla va en el cuerpo (cajaCambios)
        sin revisar         → [Abrir en el chat] · Contestar (o Pedir cambios, con archivos o en un flujo) · Listo / Listo, seguí (relleno)
        revisada            → Abrir en el chat · Pedir cambios
        haciendo cambios, reemplazada, acción corriendo → Abrir en el chat (· Pedir cambios si se puede) */
@@ -916,11 +966,16 @@ App.Entregables = (function () {
           refrescarUltimas(); verEntrega(e.id);
         }).catch(App.fallo);
       };
+      /* corregirla va en el cuerpo («¿Algo para cambiar?», cajaCambios): el pie queda con descartar y la acción */
       if (ac.mail) {
         /* respuesta ya escrita: Mandar · Guardar borrador; en el celular, Descartar va al «⋯» */
         var borr = boton('Guardar borrador', function () { aprobar('borrador', borr, 'Guardando el borrador.'); });
         if (App.angosto()) { extra.sobrantes.push({ texto: 'Descartar', icono: 'cerrar', accion: descartar }); der.push(borr, ok); }
         else der.push(boton('Descartar', descartar), borr, ok);
+      } else if (App.angosto()) {
+        /* en el celular, una sola: la acción; Descartar va al «⋯» */
+        extra.sobrantes.push({ texto: 'Descartar', icono: 'cerrar', accion: descartar });
+        der.push(ok);
       } else der.push(boton('Descartar', descartar), ok);
     } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
       listoActual = function () { marcar(e, 'revisada', paso); };
@@ -935,12 +990,15 @@ App.Entregables = (function () {
     } else if (pedir) der.push(boton(textoPedir, pedir));
     // mientras trabaja (en cambios) no se marca: la versión nueva llega como otra entrega
     var izq = [];
-    if (abrirChat) {
+    if (abrirChat && pendiente && App.angosto()) extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat });
+    else if (abrirChat) {
       var b = boton('Abrir en el chat', abrirChat);
       /* en el celular entran dos: si ya hay dos a la derecha, «Abrir en el chat» pasa al «⋯» */
-      if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
-      izq.push(b);
+      if (der.filter(Boolean).length >= 3) { b = null; extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat }); }
+      else if (der.length >= 2) { b.classList.add('solo-ancho'); extra.sobrantes.push({ texto: 'Abrir en el chat', icono: 'charla', accion: abrirChat, soloAngosto: true }); }
+      if (b) izq.push(b);
     }
+    der = der.filter(Boolean);
     App.add(App.vaciar(pie), yaContestaste ? App.Contestar.hecho(envio.clave) : null, izq.length || der.length ? App.acciones(izq, der) : null);
     if (contestarAlAbrir === e.id) { contestarAlAbrir = null; if (contestar) abrirCampo(); }
   }
