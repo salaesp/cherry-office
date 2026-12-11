@@ -129,11 +129,12 @@ export const lineaEntrada = (e: Entrada) => e.crudo ?? `- ${e.cuando} · ${e.ori
 
 const clavesTema = ['estado', 'fecha', 'proximo', 'personas', 'actualizado']
 const ordenTema: [string, string][] = [['estado', 'Estado'], ['fecha', 'Fecha'], ['proximo', 'Próximo'], ['personas', 'Personas'], ['actualizado', 'Actualizado']]
-const clavesFicha = ['tipo', 'actualizado']
-const ordenFicha: [string, string][] = [['tipo', 'Tipo'], ['actualizado', 'Actualizado']]
+const clavesFicha = ['tipo', 'tambien', 'actualizado']
+const ordenFicha: [string, string][] = [['tipo', 'Tipo'], ['tambien', 'También'], ['actualizado', 'Actualizado']]
 
 export type Tema = { titulo: string; estado: Estado; fecha: string; proximo: string; personas: string[]; actualizado: string; historial: Entrada[]; doc: Doc; estadoValido: boolean }
-export type Ficha = { titulo: string; tipo: TipoFicha; actualizado: string; datos: Entrada[]; doc: Doc; tipoValido: boolean }
+/** `alias`: los otros nombres de la misma persona o cosa (`También: Marina, Mami`), que quedan al juntar dos fichas. */
+export type Ficha = { titulo: string; tipo: TipoFicha; alias: string[]; actualizado: string; datos: Entrada[]; doc: Doc; tipoValido: boolean }
 
 export const estadoDe = (v: string | undefined): Estado | undefined => estados.find((e) => e === clave(v ?? ''))
 
@@ -173,13 +174,15 @@ export function parsearFicha(texto: string, respaldoTitulo = '', mtimeMs = Date.
   let ultimo = doc.campos.actualizado && reDia.test(doc.campos.actualizado) ? doc.campos.actualizado : ''
   for (const e of datos) if (reDia.test(e.cuando) && e.cuando > ultimo) ultimo = e.cuando
   const tipo = tiposFicha.find((x) => x === clave(doc.campos.tipo ?? ''))
-  return { titulo: doc.titulo || respaldoTitulo, tipo: tipo ?? 'persona', tipoValido: doc.campos.tipo === undefined || tipo !== undefined, actualizado: ultimo || diaLocal(new Date(mtimeMs)), datos, doc }
+  const alias = (doc.campos.tambien ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  return { titulo: doc.titulo || respaldoTitulo, tipo: tipo ?? 'persona', alias, tipoValido: doc.campos.tipo === undefined || tipo !== undefined, actualizado: ultimo || diaLocal(new Date(mtimeMs)), datos, doc }
 }
 
 export function armarFicha(f: Ficha): string {
   const d = f.doc
   d.titulo = f.titulo
   d.campos.tipo = f.tipo
+  d.campos.tambien = f.alias.join(', ')
   d.campos.actualizado = f.actualizado
   seccion(d, 'Datos', true)!.lineas = f.datos.map(lineaEntrada)
   return armarDoc(d, ordenFicha)
@@ -193,7 +196,7 @@ export type TopesFormato = { maxTitulo: number; maxHecho: number; maxProximo: nu
 export type Falla = (mensaje: string) => Error
 
 export const temaVacio = (titulo: string, hoy: string): Tema => ({ titulo, estado: 'abierto', estadoValido: true, fecha: '', proximo: '', personas: [], actualizado: hoy, historial: [], doc: { titulo, campos: {}, secciones: [] } })
-export const fichaVacia = (titulo: string, tipo: TipoFicha, hoy: string): Ficha => ({ titulo, tipo, tipoValido: true, actualizado: hoy, datos: [], doc: { titulo, campos: {}, secciones: [] } })
+export const fichaVacia = (titulo: string, tipo: TipoFicha, hoy: string): Ficha => ({ titulo, tipo, alias: [], tipoValido: true, actualizado: hoy, datos: [], doc: { titulo, campos: {}, secciones: [] } })
 
 export function tituloValido(v: unknown, campo: string, T: TopesFormato, falla: Falla): string {
   const t = unaLinea(typeof v === 'string' ? v : '').replace(/^#+\s*/, '')

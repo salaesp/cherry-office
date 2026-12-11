@@ -170,7 +170,7 @@ export function carpetaSecretaria(datosDir: string, carpeta: string): string {
 // MARK: - resultados
 
 export type InfoTema = { slug: string; titulo: string; estado: Estado; fecha: string; proximo: string; personas: string[]; actualizado: string; diasSinMovimiento: number; trabado: boolean }
-export type InfoFicha = { slug: string; nombre: string; tipo: TipoFicha; datos: number; actualizado: string }
+export type InfoFicha = { slug: string; nombre: string; tipo: TipoFicha; datos: number; actualizado: string; alias: string[] }
 /** De dónde salió un dato de una ficha, por su origen («WhatsApp · Paulo», «Gmail · Banco», «Importado · archivo.md»). */
 export type FuenteDato = 'whatsapp' | 'gmail' | 'drive' | 'calendario' | 'charla' | 'importado' | 'orden' | 'otro'
 export function fuenteDeOrigen(origen: string): FuenteDato {
@@ -192,7 +192,28 @@ export function origenLindo(origen: string): string {
   return origen.trim()
 }
 /** Una persona de la lista «Gente» (Archivos › Gente): de dónde la conoce la secretaría y cuántos asuntos abiertos tiene. */
-export type InfoPersona = { slug: string; nombre: string; actualizado: string; datos: number; fuentes: FuenteDato[]; pendientes: number }
+export type InfoPersona = {
+  slug: string; nombre: string; alias: string[]; actualizado: string; datos: number; fuentes: FuenteDato[]; pendientes: number
+  /** los compromisos abiertos: lo que le debés a esa persona y lo que te debe (temas con «Le debe:» / «Le deben:») */
+  debes: number; teDeben: number
+}
+/** Dos fichas de personas que parecen la misma (comparten un nombre): la lista «Gente» pregunta si se juntan. */
+export type Parecidas = { a: { slug: string; nombre: string }; b: { slug: string; nombre: string } }
+
+const listaJSON = (v: Parameters<typeof txt>[0]): string[] => {
+  try { const j = JSON.parse(txt(v)); return Array.isArray(j) ? j.filter((x): x is string => typeof x === 'string') : [] } catch { return [] }
+}
+const honorificos = new Set(['dr', 'dra', 'sr', 'sra', 'srta', 'lic', 'ing', 'prof'])
+/** Los nombres con que se puede nombrar a alguien: «Dr. Mariano Semacend (Cardiólogo)» → «mariano semacend» y «cardiologo». */
+export function clavesNombre(nombre: string): string[] {
+  const limpio = (x: string) => plegar(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter((w) => w && !honorificos.has(w)).join(' ')
+  return [nombre.replace(/\([^)]*\)/g, ' '), ...[...nombre.matchAll(/\(([^)]*)\)/g)].map((m) => m[1]!)].map(limpio).filter(Boolean)
+}
+/** Lo que deja un compromiso en el próximo paso de un tema: «Le debe:» (lo debés vos) o «Le deben:» (te lo deben). */
+const compromisoDe = (proximo: string): 'debe' | 'deben' | undefined => {
+  const m = /^\s*le\s+deb(en|e)\s*:/i.exec(proximo)
+  return m ? (m[1]!.toLowerCase() === 'en' ? 'deben' : 'debe') : undefined
+}
 export type InfoDia = { dia: string; entradas: number; resumen: boolean }
 export type InfoSemana = { semana: string; desde: string; hasta: string }
 export type Sugerencia = { tipo: 'tema' | 'ficha'; slug: string; titulo: string; motivo: string; creada: number }
@@ -244,7 +265,14 @@ export class MemoriaSecretaria {
         datos INTEGER NOT NULL DEFAULT 0,
         actualizado TEXT NOT NULL,
         firma TEXT NOT NULL,
+        alias TEXT NOT NULL DEFAULT '[]',
         PRIMARY KEY (oficina, slug)
+    );
+    CREATE TABLE IF NOT EXISTS sec_no_juntar (
+        oficina TEXT NOT NULL,
+        a TEXT NOT NULL,
+        b TEXT NOT NULL,
+        PRIMARY KEY (oficina, a, b)
     );
     CREATE TABLE IF NOT EXISTS sec_sugerencias (
         oficina TEXT NOT NULL,
@@ -255,6 +283,12 @@ export class MemoriaSecretaria {
         PRIMARY KEY (oficina, tipo, slug)
     );
     `)
+    // las bases de antes de «También:» (juntar personas) no tienen la columna; la firma vacía hace que se vuelvan a indexar
+    const cols = this.db.query('PRAGMA table_info(sec_fichas)').map((r) => txt(r.name))
+    if (!cols.includes('alias')) {
+      this.db.exec("ALTER TABLE sec_fichas ADD COLUMN alias TEXT NOT NULL DEFAULT '[]'")
+      this.db.exec("UPDATE sec_fichas SET firma=''")
+    }
   }
 
   // ---- disco
@@ -332,9 +366,10 @@ export class MemoriaSecretaria {
       [carpeta, slug, t.titulo, t.estado, t.fecha, t.proximo, JSON.stringify(t.personas), t.actualizado, firma])
     } else {
       const f = parsearFicha(texto, slug, mtime)
-      this.db.run(`INSERT INTO sec_fichas(oficina, slug, titulo, tipo, datos, actualizado, firma) VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT(oficina, slug) DO UPDATE SET titulo=excluded.titulo, tipo=excluded.tipo, datos=excluded.datos, actualizado=excluded.actualizado, firma=excluded.firma`,
-      [carpeta, slug, f.titulo, f.tipo, f.datos.length, f.actualizado, firma])
+      this.db.run(`INSERT INTO sec_fichas(oficina, slug, titulo, tipo, datos, actualizado, firma, alias) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(oficina, slug) DO UPDATE SET titulo=excluded.titulo, tipo=excluded.tipo, datos=excluded.datos, actualizado=excluded.actualizado,
+        firma=excluded.firma, alias=excluded.alias`,
+      [carpeta, slug, f.titulo, f.tipo, f.datos.length, f.actualizado, firma, JSON.stringify(f.alias)])
     }
   }
 
@@ -508,6 +543,8 @@ export class MemoriaSecretaria {
     const filas = this.db.query(`SELECT slug, titulo FROM ${tabla} WHERE oficina=?`, [carpeta]).map((f) => ({ slug: txt(f.slug), titulo: txt(f.titulo) }))
     const igual = filas.find((f) => f.slug === base)
     if (igual && similitud(igual.titulo, titulo) >= 0.5) return { slug: base, nuevo: false }
+    // otro nombre de una ficha ya juntada («Marina» en la de «Marina (Mamá)»): va a esa, no se crea otra
+    if (clase === 'fichas') { const a = this.porAlias(carpeta, titulo); if (a) return { slug: a, nuevo: false } }
     if (!igual) {
       let mejor: { slug: string; s: number } | undefined
       for (const f of filas) { const s = similitud(f.titulo, titulo); if (s >= 0.75 && (!mejor || s > mejor.s)) mejor = { slug: f.slug, s } }
@@ -544,6 +581,7 @@ export class MemoriaSecretaria {
     const slug = Slug.de(q)
     return filas.find((f) => f.slug === q || f.slug === slug)?.slug
       ?? filas.find((f) => plegar(f.titulo) === plegar(q))?.slug
+      ?? (clase === 'fichas' ? this.porAlias(carpeta, q) : undefined)
       ?? filas.map((f) => ({ f, s: similitud(f.titulo, q) })).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s)[0]?.f.slug
   }
 
@@ -604,16 +642,26 @@ export class MemoriaSecretaria {
     this.sincronizar(carpeta)
     return this.db.query('SELECT * FROM sec_fichas WHERE oficina=? ORDER BY titulo', [carpeta]).map((r) => ({
       slug: txt(r.slug), nombre: txt(r.titulo), tipo: tiposFicha.find((x) => x === txt(r.tipo)) ?? 'persona', datos: num(r.datos), actualizado: txt(r.actualizado),
+      alias: listaJSON(r.alias),
     }))
+  }
+
+  /** La ficha que tiene ese nombre entre sus «También:» (sin importar mayúsculas ni acentos). */
+  private porAlias(carpeta: string, nombre: string): string | undefined {
+    const q = plegar(unaLinea(nombre))
+    if (q === '') return undefined
+    for (const r of this.db.query("SELECT slug, alias FROM sec_fichas WHERE oficina=? AND alias != '[]'", [carpeta])) {
+      if (listaJSON(r.alias).some((a) => plegar(a) === q)) return txt(r.slug)
+    }
+    return undefined
   }
 
   // ---- gente (Archivos › Gente): las fichas de personas, para verlas lindas
 
   /** Los asuntos abiertos que nombran a la persona (en «con quién» o en el título). */
-  private asuntosDe(nombre: string, temas: InfoTema[]): InfoTema[] {
+  private asuntosDe(nombres: string[], temas: InfoTema[]): InfoTema[] {
     // «Marina (Mamá)» vale como «marina» y como «mama»; un nombre de menos de 3 letras no alcanza para decidir
-    const alias = [nombre.replace(/\([^)]*\)/g, ' '), ...[...nombre.matchAll(/\(([^)]*)\)/g)].map((m) => m[1]!)]
-      .map((x) => plegar(x).replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 3)
+    const alias = nombres.flatMap(clavesNombre).filter((x) => x.length >= 3)
     if (alias.length === 0) return []
     const palabras = (x: string) => ` ${plegar(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
     const nombra = (x: string) => { const p = palabras(x); return alias.some((a) => p.includes(` ${a} `)) }
@@ -629,8 +677,68 @@ export class MemoriaSecretaria {
         const fu = fuenteDeOrigen(d.origen)
         if (['whatsapp', 'gmail', 'drive', 'calendario'].includes(fu) && !fuentes.includes(fu)) fuentes.push(fu)
       }
-      return { slug: f.slug, nombre: f.nombre, actualizado: f.actualizado, datos: f.datos, fuentes, pendientes: this.asuntosDe(f.nombre, temas).length }
+      const asuntos = this.asuntosDe([f.nombre, ...f.alias], temas)
+      const debes = asuntos.filter((t) => compromisoDe(t.proximo) === 'debe').length
+      const teDeben = asuntos.filter((t) => compromisoDe(t.proximo) === 'deben').length
+      return { slug: f.slug, nombre: f.nombre, alias: f.alias, actualizado: f.actualizado, datos: f.datos, fuentes, pendientes: asuntos.length, debes, teDeben }
     })
+  }
+
+  /** Pares de personas que comparten un nombre («Marina» y «Marina (Mamá)», «Juli» y «Juli Mamafrita»), salvo los que la
+   *  persona ya dijo que no son la misma. Solo pregunta: juntar lo decide ella. */
+  parecidas(carpeta: string, gente?: InfoPersona[]): Parecidas[] {
+    const ps = gente ?? this.gente(carpeta)
+    const no = new Set(this.db.query('SELECT a, b FROM sec_no_juntar WHERE oficina=?', [carpeta]).map((r) => `${txt(r.a)}|${txt(r.b)}`))
+    const claves = ps.map((p) => [p.nombre, ...p.alias].flatMap(clavesNombre).filter((x) => x.length >= 3))
+    const out: Parecidas[] = []
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const [a, b] = [ps[i]!, ps[j]!].sort((x, y) => (x.slug < y.slug ? -1 : 1)) as [InfoPersona, InfoPersona]
+      if (no.has(`${a.slug}|${b.slug}`)) continue
+      // el mismo nombre, o uno de una palabra que es el primero del otro («juli» y «juli mamafrita»)
+      const misma = claves[i]!.some((x) => claves[j]!.some((y) => x === y || (!x.includes(' ') && y.startsWith(x + ' ')) || (!y.includes(' ') && x.startsWith(y + ' '))))
+      if (misma) out.push({ a: { slug: a.slug, nombre: a.nombre }, b: { slug: b.slug, nombre: b.nombre } })
+    }
+    return out
+  }
+
+  /** «No son la misma persona»: ese par no se vuelve a sugerir. */
+  noJuntar(carpeta: string, x: string, y: string) {
+    if (!Slug.valido(x) || !Slug.valido(y) || x === y) throw new ErrorSec('Elegí dos personas.')
+    const [a, b] = [x, y].sort()
+    this.db.run('INSERT OR IGNORE INTO sec_no_juntar(oficina, a, b) VALUES (?,?,?)', [carpeta, a!, b!])
+  }
+
+  /** Junta dos fichas de la misma persona (o cosa): queda `queda`, con los datos de las dos (sin repetir, por fecha) y el
+   *  nombre de la otra entre sus «También:», así lo que se anote con ese nombre viene acá. La otra ficha se borra.
+   *  `probar`: devuelve cómo quedaría, sin tocar nada. */
+  juntar(carpeta: string, queda: string, va: string, probar = false): { nombre: string; alias: string[]; datos: number; suma: number } {
+    if (!Slug.valido(queda) || !Slug.valido(va) || queda === va) throw new ErrorSec('Elegí dos fichas distintas.')
+    const f = this.leerFicha(carpeta, queda), g = this.leerFicha(carpeta, va)
+    if (!f || !g) throw new ErrorSec('No encontré esa ficha.', 404)
+    if (f.tipo !== g.tipo) throw new ErrorSec('Una es una persona y la otra una cosa: no se pueden juntar.')
+    const vistos = new Set(f.datos.map((d) => plegar(d.texto)))
+    const nuevos = g.datos.filter((d) => { const k = plegar(d.texto); if (vistos.has(k)) return false; vistos.add(k); return true })
+    // por fecha (las líneas escritas a mano, sin fecha, quedan arriba como estaban); sort es estable
+    const datos = [...f.datos, ...nuevos].sort((x, y) => (x.cuando < y.cuando ? -1 : x.cuando > y.cuando ? 1 : 0))
+    if (datos.length > L.maxDatosFicha) throw new ErrorSec(`Juntas quedarían ${datos.length} datos y el tope es ${L.maxDatosFicha}: borrá algunos antes.`)
+    const alias: string[] = []
+    for (const n of [...f.alias, g.titulo, ...g.alias]) if (plegar(n) !== plegar(f.titulo) && !alias.some((x) => plegar(x) === plegar(n))) alias.push(n)
+    const r = { nombre: f.titulo, alias, datos: datos.length, suma: nuevos.length }
+    if (probar) return r
+    f.datos = datos
+    f.alias = alias
+    if (g.actualizado > f.actualizado) f.actualizado = g.actualizado
+    // lo que la otra tenía fuera de «Datos» (notas a mano) se agrega al final de la misma sección
+    for (const sg of g.doc.secciones) {
+      if (clave(sg.nombre) === 'datos' || sg.lineas.length === 0) continue
+      const dst = seccion(f.doc, sg.nombre || 'Notas', true)!
+      dst.lineas.push(...sg.lineas)
+    }
+    this.escribir(this.archivo(carpeta, 'fichas', queda), armarFicha(f))
+    this.indexar(carpeta, 'fichas', queda)
+    this.borrarArchivo(carpeta, `fichas/${va}.md`)
+    this.db.run('DELETE FROM sec_no_juntar WHERE oficina=? AND (a=? OR b=?)', [carpeta, va, va])
+    return r
   }
 
   /** La ficha de una persona para verla linda: sus datos (lo más nuevo arriba), con de dónde salió, y sus asuntos abiertos. */
@@ -641,8 +749,8 @@ export class MemoriaSecretaria {
     const datos = f.datos.map((d, i) => ({ i, cuando: d.cuando, origen: origenLindo(d.origen), fuente: fuenteDeOrigen(d.origen), texto: d.texto }))
       .reverse()
     return {
-      slug, nombre: f.titulo, tipo: f.tipo, actualizado: f.actualizado, ruta: `fichas/${slug}.md`, datos,
-      asuntos: this.asuntosDe(f.titulo, this.temas(carpeta, { estado: 'abiertos' })),
+      slug, nombre: f.titulo, alias: f.alias, tipo: f.tipo, actualizado: f.actualizado, ruta: `fichas/${slug}.md`, datos,
+      asuntos: this.asuntosDe([f.titulo, ...f.alias], this.temas(carpeta, { estado: 'abiertos' })),
     }
   }
 
@@ -740,7 +848,7 @@ export class MemoriaSecretaria {
   borrarTodo(carpeta: string) {
     if (carpeta === '') return
     try { fs.rmSync(this.raiz(carpeta), { recursive: true, force: true }) } catch { this.s.log.warn('secretaria: no pude borrar la carpeta de la memoria') }
-    for (const t of ['sec_temas', 'sec_fichas', 'sec_sugerencias']) this.db.run(`DELETE FROM ${t} WHERE oficina=?`, [carpeta])
+    for (const t of ['sec_temas', 'sec_fichas', 'sec_sugerencias', 'sec_no_juntar']) this.db.run(`DELETE FROM ${t} WHERE oficina=?`, [carpeta])
   }
 
   // ---- compartir con la oficina
@@ -882,8 +990,8 @@ export class MemoriaSecretaria {
     const m = ' ' + plegar(material).replace(/[^a-z0-9ñ]+/g, ' ') + ' '
     const out: Ficha[] = []
     for (const i of this.fichas(carpeta)) {
-      const nombre = ' ' + plegar(i.nombre).replace(/[^a-z0-9ñ]+/g, ' ').trim() + ' '
-      if (nombre.trim().length < 2 || !m.includes(nombre)) continue
+      const nombres = [i.nombre, ...i.alias].map((n) => ' ' + plegar(n).replace(/[^a-z0-9ñ]+/g, ' ').trim() + ' ')
+      if (!nombres.some((nombre) => nombre.trim().length >= 2 && m.includes(nombre))) continue
       const f = this.leerFicha(carpeta, i.slug)
       if (f) out.push(f)
       if (out.length >= L.consignaFichas) break
