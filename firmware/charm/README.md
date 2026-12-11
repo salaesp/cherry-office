@@ -60,7 +60,9 @@ mudan solos al lado donde quedan.
   tres veces seguidas, corta sola. Mientras escucha, unas barras se mueven con lo que oye el micrófono; abajo dice qué está haciendo la
   oficina (también en vivo). PWR (el teléfono rojo) corta. Cada paso de la llamada en vivo queda en el registro de la oficina.
 - **Modo mesa:** enchufado, en vez de apagarse queda de reloj, con la luz bien baja y lo próximo de la agenda; ella abajo, apagadita:
-  de noche (de 22 a 8) duerme con las zetas, de día queda quieta. Se apaga en Más ajustes.
+  de noche (de 22 a 8) duerme con las zetas, de día queda quieta. Si lo enchufás con la pantalla apagada, pasa a reloj solo (en un
+  segundo; si estaba dormido del todo, cuando se despierta a fijarse si hay avisos, a lo sumo en 15 minutos, o con BOOT). Apagado a
+  mano con PWR queda apagado hasta que lo desenchufes. Se apaga en Más ajustes.
 - **Luz y batería:** a la mitad del tiempo elegido en Ajustes baja la luz y al cumplirlo se apaga (de fábrica, a los 30 s y al minuto); se prende con un botón (PWR o BOOT) o (si está prendido «Al levantarlo») levantándolo:
   con la pantalla apagada **el táctil duerme**, así tocarla en la mochila no la prende. Con batería, a los
   10 minutos apagado **duerme del todo**, aunque el celu esté de puente, y se despierta solo cada 15 minutos a ver si hay avisos (sin
@@ -258,6 +260,11 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.
+- **Modo mesa con el táctil dormido (3.0.23):** desde la 3.0.19 el táctil duerme con la pantalla, así que ya no se podía tocar la
+  pantalla apagada para prenderla y que pasara a reloj, y enchufado nunca se dormía: quedaba en negro. Ahora, con la pantalla
+  apagada (o dormido del todo) y enchufado, entra solo al modo mesa. Probar: dejar que se apague, enchufarlo y ver el reloj en un
+  segundo; tocarlo de reloj lo prende; PWR desde Inicio lo apaga y queda apagado hasta desenchufarlo. Dormido del todo y enchufado,
+  al despertarse solo el monitor serie dice `[dormir] está enchufado: quedo de reloj`.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

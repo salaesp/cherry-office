@@ -47,7 +47,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.22"
+#define VERSION_CHARM "3.0.23"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -195,6 +195,7 @@ static bool arrastrando = false; static float desplazAlEmpezar = 0;   // un arra
 
 // luz
 static Luz luz = LUZ_ALTA; static uint32_t ultimaUi = 0, apagadaDesde = 0, ultimoMovim = 0;
+static bool apagoAMano = false;                     // la apagaron con PWR: enchufado, no pasa sola al modo mesa hasta desenchufarlo
 static bool suelto = false;                         // la pantalla está prendida por un vistazo (levantarlo, un toque), no porque se use
 static int vistazos = 0;                            // vistazos seguidos sin usarlo
 static bool huboUso = false;                        // se usó desde que arrancó (al dormirse, «Durmió» vuelve a contar de cero)
@@ -1913,6 +1914,14 @@ static void prenderPantalla() {
   placa_brillo(brilloAhora());
 }
 
+/* Enchufado y con el modo mesa: de reloj, apagadita (la pantalla y el táctil despiertos: tocarla la prende). */
+static void entrarMesa() {
+  if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
+  vista = VI_MESA; luz = LUZ_BAJA; ultimaUi = millis();
+  dibujar(); redibujar = false;
+  placa_brillo(BRILLO_MESA);
+}
+
 static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
@@ -1970,12 +1979,18 @@ static void cuidarLuz() {
   const uint32_t apagar = suelto ? VISTAZO_MS : APAGA_MS[acotar(ajustes.apaga, 0, 2)];
   if (luz == LUZ_ALTA && ahora - ultimaUi > apagar / 2) { placa_brillo(std::min(BRILLO_BAJO, brilloAhora())); luz = LUZ_BAJA; }
   if (luz == LUZ_BAJA && ahora - ultimaUi > apagar) {
-    if (placa_enchufada() && configurado() && ajustes.mesa && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) {
-      vista = VI_MESA; placa_brillo(BRILLO_MESA); redibujar = true; return;
-    }
+    if (placa_enchufada() && configurado() && ajustes.mesa && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) { entrarMesa(); return; }
     apagarPantalla();
   }
   if (luz == LUZ_APAGADA) {
+    // con la pantalla apagada el táctil duerme (no se puede tocar para prenderla y que después pase a reloj): si lo enchufan, o
+    // estaba enchufado al apagarse solo, el modo mesa entra directo. Si la apagaron a mano (PWR), queda apagada hasta desenchufarlo.
+    static uint32_t mirarMesa = 0;
+    if (ahora - mirarMesa > 1000) {
+      mirarMesa = ahora;
+      if (!placa_enchufada()) apagoAMano = false;
+      else if (ajustes.mesa && configurado() && !apagoAMano && (vistaLibre() || vista == VI_TARJETA || vista == VI_RECORRIDO)) { entrarMesa(); return; }
+    }
     if (ajustes.levantar && (hay & PLACA_OK_MOVIM) && ahora - ultimoMovim > 150) {
       ultimoMovim = ahora;
       if (levantar.muestra(placa_movimiento(), ahora) && vistazos < MAX_VISTAZOS) { vistazos++; suelto = true; prenderPantalla(); return; }
@@ -2039,6 +2054,8 @@ static void despertarCallado() {
   if (d.status == 200 && rtcBat.pendientes() >= MANDAR_BAT_DORMIDO) mandarBateria(rtcPorCelu);   // ya está conectado: de paso
   if (d.status != 200 || primera || d.avisos.empty() || noMolestar()) {
     if (d.status == 200) rtcUltimo = d.ultimo;       // en No molestar (o la primera vez) los avisos no suenan: quedan vistos (están en Hoy)
+    // lo enchufaron mientras dormía: no se vuelve a dormir, arranca y queda de reloj (el modo mesa)
+    if ((hay & PLACA_OK_BATERIA) && placa_enchufada() && ajustes.mesa) { Serial.println("[dormir] está enchufado: quedo de reloj"); arrancoApagado = true; return; }
     Serial.flush(); dormirYa(1);
   }
   // hay avisos: arranca y los muestra en el primer sondeo (rtcUltimo sigue en el de antes), con la pantalla apagada (en negro)
@@ -2188,7 +2205,7 @@ static bool tiroDeArriba(const Gesto& g, Desplazamiento& d) {
 /* Volver (PWR, o deslizar a la derecha en las de Ajustes): a la de antes; en Inicio, apaga la pantalla. */
 static void volver() {
   switch (vista) {
-    case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: apagarPantalla(); return;
+    case VI_INICIO: case VI_AVISO_APAGADO: case VI_MESA: apagoAMano = true; apagarPantalla(); return;
     case VI_HOY: case VI_BIBLIOTECA: case VI_RECORRIDO: vista = VI_INICIO; break;
     case VI_ARCHIVO: vista = VI_BIBLIOTECA; break;
     case VI_CHARLA: callarSiHabla(); vistaCharla.tocando = -1; vista = VI_INICIO; break;
