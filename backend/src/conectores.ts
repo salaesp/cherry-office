@@ -1,6 +1,8 @@
 // Detección y clasificación de los conectores de claude.ai (Conectores.swift). El catálogo (`CatalogoConectores`) es la
 // última detección, en memoria; vive en `s.huecos.catalogo` y se llena con `claude -p --model haiku --tools ""` leyendo el
 // evento `system/init` (`mcp_servers`). `cortoHerramienta` y `ConectoresAgente` están en permisos.ts.
+import fs from 'node:fs'
+import path from 'node:path'
 import { ClaudeError, ClaudeRunner } from './claude-runner.js'
 import { esObjeto } from './json.js'
 import { clasificarHerramienta, cortoHerramienta, prefijosLeer, type ServidorConector } from './permisos.js'
@@ -90,6 +92,22 @@ export const Conectores = {
       out.push({ nombre, prefijo: pref, estado, herramientas: herramientas.filter((h) => h.startsWith(pref + '__')) })
     }
     return out
+  },
+
+  /** Carpeta de configuración del `claude` que lanza la oficina: la misma que ve el hijo (CLAUDE_CONFIG_DIR o ~/.claude con
+   *  el HOME que le llega, ver `childEnvironment`). */
+  dirConfigClaude(home: string, env: NodeJS.ProcessEnv = process.env): string {
+    const dir = env.CLAUDE_CONFIG_DIR?.trim()
+    return dir ? dir : path.join(env.HOME?.trim() || home, '.claude')
+  },
+
+  /** Claude Code guarda qué conectores le dieron «needs-auth» (`mcp-needs-auth-cache.json`) y durante 15 minutos ni prueba
+   *  conectarse: si la persona recién lo autorizó en claude.ai, la oficina seguía viendo «Falta autorizar». Borrarlo antes
+   *  de «Actualizar» hace que vuelva a preguntar. Si no está o no se puede borrar, sigue igual. */
+  async olvidarFaltaAutorizar(dirConfig: string): Promise<void> {
+    for (const r of [path.join(dirConfig, 'mcp-needs-auth-cache.json'), path.join(dirConfig, 'cache', 'mcp-needs-auth-cache.json')]) {
+      await fs.promises.rm(r, { force: true }).catch(() => {})
+    }
   },
 
   /** Arranca un `claude` barato (haiku, sin herramientas propias) solo para leer el `system/init` y guarda el resultado

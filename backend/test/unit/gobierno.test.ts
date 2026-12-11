@@ -1,5 +1,8 @@
 // Unit tests de Gobierno sin servidor HTTP: reescriben los tests `interno` de GobiernoTests.swift (Instrucciones.para,
 // Conectores.parsearInit/clasificar, ConectoresAgente.herramientas, herramientas MCP de acciones, entrega sin acción).
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { Acciones, accionesDe } from '../../src/acciones.js'
 import { CatalogoConectores, Conectores, catalogoDe } from '../../src/conectores.js'
@@ -110,6 +113,22 @@ describe('Instrucciones', () => {
 })
 
 describe('Conectores', () => {
+  test('olvidarFaltaAutorizar borra la memoria de «needs-auth» de claude (y no falla si no está)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-claude-'))
+    fs.mkdirSync(path.join(dir, 'cache'))
+    fs.writeFileSync(path.join(dir, 'mcp-needs-auth-cache.json'), '{}')
+    fs.writeFileSync(path.join(dir, 'cache', 'mcp-needs-auth-cache.json'), '{}')
+    fs.writeFileSync(path.join(dir, '.credentials.json'), '{}')
+    await Conectores.olvidarFaltaAutorizar(dir)
+    expect(fs.existsSync(path.join(dir, 'mcp-needs-auth-cache.json'))).toBe(false)
+    expect(fs.existsSync(path.join(dir, 'cache', 'mcp-needs-auth-cache.json'))).toBe(false)
+    expect(fs.existsSync(path.join(dir, '.credentials.json'))).toBe(true)
+    await Conectores.olvidarFaltaAutorizar(dir)
+    expect(Conectores.dirConfigClaude('/h', { CLAUDE_CONFIG_DIR: '/cfg' })).toBe('/cfg')
+    expect(Conectores.dirConfigClaude('/h', { HOME: '/casa' })).toBe(path.join('/casa', '.claude'))
+    expect(Conectores.dirConfigClaude('/h', {})).toBe(path.join('/h', '.claude'))
+  })
+
   test('parsearInit: servidores de claude.ai, su prefijo y sus herramientas', () => {
     const l = '{"type":"system","subtype":"init","mcp_servers":[{"name":"claude.ai Google Calendar","status":"connected","source":"claudeai"},{"name":"claude.ai Gmail","status":"needs-auth","source":"claudeai"},{"name":"hq","status":"connected","source":"project"}],"tools":["Read","mcp__claude_ai_Google_Calendar__list_events","mcp__claude_ai_Google_Calendar__create_event","mcp__hq__colegas"]}'
     const s = Conectores.parsearInit(l)!
