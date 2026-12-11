@@ -26,6 +26,7 @@ uint16_t* placa_lienzo(void);            /* 240 × 284 puntos RGB565, en la PSRA
 void placa_mostrar(void);                /* manda el lienzo entero a la pantalla (~30 ms) */
 void placa_brillo(int porciento);        /* la luz de fondo, de 0 a 100 */
 void placa_pantalla_dormir(bool dormir); /* apaga el panel (y la luz) o lo vuelve a prender; el táctil duerme y despierta con él */
+void placa_girar(bool girada);           /* da vuelta la pantalla (180°) y el táctil con ella; los botones siguen siendo los mismos */
 
 /* ---- entrada ---- */
 bool placa_tactil(int* x, int* y);       /* true si hay un dedo apoyado, y dónde (en puntos de la pantalla); con la pantalla apagada, nunca */

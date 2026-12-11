@@ -776,6 +776,7 @@ struct Ajustes {
   int botones = 0;                        // 0 derecha, arriba · 1 derecha, abajo · 2 izquierda, arriba · 3 izquierda, abajo
   bool mesa = true;                       // enchufado, en vez de apagarse queda de reloj
   bool levantar = false;                  // levantarlo con la pantalla apagada la prende un ratito
+  bool girar = false;                     // la pantalla dada vuelta (180°): `botones` sigue diciendo dónde están sin darla vuelta
   bool noMolestar = false; std::string noMolestarHasta;   // «hasta 11:42»
   std::string conexion = "Sin conexión"; bool conexionOk = false;   // «Casa · anda»
   Enlace wifi = EN_NADA, ble = EN_NADA;
@@ -822,6 +823,12 @@ inline void pantallaAjustes(Lienzo& l, const Ajustes& a) {
   l.rectRedondeado(ANCHO / 2 - 12, 237, 24, 3, 1, tema::RAYITA);
 }
 
+/* Un interruptor de 32 × 18 con su borde izquierdo en x, centrado en cy: verde y la bolita a la derecha si está prendido. */
+inline void interruptor(Lienzo& l, int x, int cy, bool si) {
+  l.rectRedondeado(x, cy - 9, 32, 18, 9, si ? tema::OK : tema::PANEL2);
+  l.circulo(si ? x + 23 : x + 9, cy, 7, si ? tema::SOBRE_OK : tema::TENUE);
+}
+
 /* ---------- Más ajustes: Estado, Botones, Modo mesa, Levantarlo y Este charm ---------- */
 struct MasAjustes {
   std::string estado = "Todo anda"; bool estadoOk = true;
@@ -842,13 +849,7 @@ inline void pantallaMasAjustes(Lienzo& l, const MasAjustes& m) {
     l.iconoEn(iconos[i], r.x + 6 + 7, cy, tema::SUAVE);
     l.escribir(MEDIA, std::string(nombres[i]), r.x + 6 + 14 + 8, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
     l.rect(r.x, r.y + r.h - 1, r.w, 1, tema::PANEL2);
-    if (i == FM_MESA || i == FM_LEVANTAR) {
-      const bool si = i == FM_MESA ? m.mesa : m.levantar;
-      const int x = r.x + r.w - 32;
-      l.rectRedondeado(x, cy - 9, 32, 18, 9, si ? tema::OK : tema::PANEL2);
-      l.circulo(si ? x + 23 : x + 9, cy, 7, si ? tema::SOBRE_OK : tema::TENUE);
-      continue;
-    }
+    if (i == FM_MESA || i == FM_LEVANTAR) { interruptor(l, r.x + r.w - 32, cy, i == FM_MESA ? m.mesa : m.levantar); continue; }
     l.iconoEn(I_DERECHA, r.x + r.w - 6, cy, tema::TENUE);
     const std::string v = i == FM_ESTADO ? m.estado : i == FM_BOTONES ? m.botones : m.version;
     std::u32string u = cortarConPuntos(CHICA, u32(v), 80);
@@ -938,7 +939,9 @@ inline void segmentos(Lienzo& l, int fila, const char* a, const char* b, int ele
     l.centrado(i == elegido ? GUIA : CHICA, i == 0 ? a : b, yCentrado(CHICA, r.y, r.h), i == elegido ? tema::TEXTO : tema::SUAVE, r.x, r.x + r.w);
   }
 }
-inline void pantallaBotones(Lienzo& l, int botones) {
+/* «Dar vuelta la pantalla»: gira la imagen y el táctil 180°; cada botón sigue haciendo lo mismo y los íconos se van con él. */
+inline Rect rectGirarBotones() { return {izq() - 6, 228, der() - izq() + 6, 40}; }
+inline void pantallaBotones(Lienzo& l, int botones, bool girada = false) {
   l.llenar(tema::FONDO);
   encabezado(l, "Botones");
   l.parrafo(CHICA, "Que los íconos queden al lado de cada botón.", izq(), 46, 180, 2, 16, tema::SUAVE);
@@ -946,6 +949,11 @@ inline void pantallaBotones(Lienzo& l, int botones) {
   segmentos(l, 0, "Izquierda", "Derecha", botones >= 2 ? 0 : 1);
   l.escribir(CHICA, std::string("¿Cuál va arriba?"), izq(), 160, tema::SUAVE);
   segmentos(l, 1, "Hablar", "Apagar", (botones & 1) ? 1 : 0);
+  const Rect r = rectGirarBotones();
+  const int cy = r.y + r.h / 2;
+  l.rect(r.x, r.y, r.w, 1, tema::PANEL2);
+  l.escribir(MEDIA, std::string("Dar vuelta la pantalla"), r.x + 6, yCentrado(MEDIA, r.y, r.h), tema::TEXTO);
+  interruptor(l, r.x + r.w - 32, cy, girada);
 }
 
 /* ---------- Este charm: el nombre, la versión, actualizar y desvincular ---------- */

@@ -20,7 +20,9 @@ fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el te
 
 **Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
 raya a la altura del botón; ese costado queda libre de texto. Si no quedan al lado de los botones, en Ajustes › Más ajustes › **Botones** se
-elige de qué lado están y cuál va arriba.
+elige de qué lado están y cuál va arriba. Ahí también está **Dar vuelta la pantalla**: gira la imagen y el táctil 180° (para usarlo
+al revés, con los botones del otro lado) sin cambiar qué hace cada botón: BOOT sigue siendo hablar y PWR volver, y los íconos se
+mudan solos al lado donde quedan.
 
 - **Hablarle:** mantené apretado **BOOT**, hablá y soltalo (PWR cancela), desde cualquier pantalla. Pasa en la Charla: abajo «Te escucho»
   con las barritas rojas; al soltar, lo tuyo aparece arriba en una burbuja, los puntitos mientras piensa y la respuesta **a medida que la
@@ -242,6 +244,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   que digas llegue entero (si se corta el principio, el micrófono tarda en arrancar: subir `descartar` en `tareaDeGrabar`). Que los
   avisos y el temporizador suenen con la pantalla apagada, que la respuesta en voz se oiga entera y que en la llamada (en vivo y por
   turnos) se escuche y se oiga como antes. Si el «clic» del parlante molesta, subir `PARLANTE_REPOSO_MS`.
+- **Dar vuelta la pantalla (3.0.20):** en Más ajustes › Botones, prender «Dar vuelta la pantalla»: la imagen tiene que quedar
+  derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
+  los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
+  de dormir del todo) tiene que recordarlo.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

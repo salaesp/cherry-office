@@ -141,15 +141,23 @@ static bool iniciar_pantalla(void) {
 
 uint16_t* placa_lienzo(void) { return lienzo; }
 
+static bool girada = false;                           /* la pantalla dada vuelta: el lienzo sale al revés y el táctil también */
+void placa_girar(bool g) { girada = g; }
+
 void placa_mostrar(void) {
   if (!panel) return;
   int k = 0;
   for (int y = 0; y < PLACA_ALTO; y += FRANJA, k ^= 1) {
     int n = PLACA_ALTO - y < FRANJA ? PLACA_ALTO - y : FRANJA;
     xSemaphoreTake(libres, portMAX_DELAY);                     /* espera a que esta franja haya salido */
-    const uint16_t* o = lienzo + y * PLACA_ANCHO;
     uint16_t* d = franjas[k];
-    for (int i = 0; i < n * PLACA_ANCHO; i++) d[i] = (uint16_t)((o[i] >> 8) | (o[i] << 8));   /* el panel quiere el byte alto primero */
+    if (girada) {                                              /* dada vuelta: el último punto del lienzo va primero */
+      const uint16_t* o = lienzo + PLACA_ANCHO * PLACA_ALTO - 1 - y * PLACA_ANCHO;
+      for (int i = 0; i < n * PLACA_ANCHO; i++) d[i] = (uint16_t)((o[-i] >> 8) | (o[-i] << 8));
+    } else {
+      const uint16_t* o = lienzo + y * PLACA_ANCHO;
+      for (int i = 0; i < n * PLACA_ANCHO; i++) d[i] = (uint16_t)((o[i] >> 8) | (o[i] << 8));   /* el panel quiere el byte alto primero */
+    }
     esp_lcd_panel_draw_bitmap(panel, 0, y, PLACA_ANCHO, y + n, d);
   }
   xSemaphoreTake(libres, portMAX_DELAY); xSemaphoreTake(libres, portMAX_DELAY);   /* que termine todo */
@@ -217,6 +225,7 @@ bool placa_tactil(int* x, int* y) {
   if (TACTIL_ESPEJO_X) px = PLACA_ANCHO - 1 - px;
   if (TACTIL_ESPEJO_Y) py = PLACA_ALTO - 1 - py;
   if (px < 0 || py < 0 || px >= PLACA_ANCHO || py >= PLACA_ALTO) return false;
+  if (girada) { px = PLACA_ANCHO - 1 - px; py = PLACA_ALTO - 1 - py; }
   *x = px; *y = py;
   return true;
 }

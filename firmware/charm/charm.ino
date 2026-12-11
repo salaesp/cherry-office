@@ -1,7 +1,8 @@
 // El charm: le habla a la secretaría de la oficina y muestra lo que te espera (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83.
 //   Inicio en el medio: la hora y ella grande, con el globo de la oficina. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
 //                  Hoy. Deslizar de costado: a la izquierda queda la Charla y a la derecha la Biblioteca. Al lado de los dos botones
-//                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están).
+//                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están
+//                  y se puede dar vuelta la pantalla sin que los botones cambien de función).
 //   Hablarle:      mantené apretado BOOT y hablá; al soltarlo, lo manda (PWR cancela). Pasa en la Charla: lo tuyo arriba en una
 //                  burbuja, los puntitos mientras piensa y la respuesta a medida que la escribe. Si termina con una pregunta de sí o
 //                  no, la barra de abajo cambia a No / Sí; si trae opciones, van debajo para tocarlas.
@@ -46,7 +47,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.19"
+#define VERSION_CHARM "3.0.20"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -233,14 +234,19 @@ static bool configurado() { return !cfg.token.empty() && !baseActual().empty(); 
 
 static int acotar(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 static int brilloAhora() { return BRILLOS[acotar(ajustes.brillo, 1, 5) - 1]; }
+/* Dónde se ven los botones: con la pantalla dada vuelta quedan del otro lado y al revés (cada uno sigue haciendo lo mismo). */
+static int botonesVistos() { return ajustes.botones ^ (ajustes.girar ? 3 : 0); }
 static void aplicarAjustes() {
-  botonera().izquierda = ajustes.botones >= 2; botonera().bootAbajo = (ajustes.botones & 1) != 0;
+  const int b = botonesVistos();
+  botonera().izquierda = b >= 2; botonera().bootAbajo = (b & 1) != 0;
+  placa_girar(ajustes.girar);
   placa_volumen(VOLUMENES[acotar(ajustes.volumen, 1, 5) - 1]);
 }
 static void cargarAjustes() {
   ajustes.brillo = acotar(prefs.getInt("brillo", 3), 1, 5); ajustes.volumen = acotar(prefs.getInt("volumen", 3), 1, 5);
   ajustes.apaga = acotar(prefs.getInt("apaga", 1), 0, 2); ajustes.botones = acotar(prefs.getInt("botones", 0), 0, 3);
   ajustes.mesa = prefs.getBool("mesa", true); ajustes.levantar = prefs.getBool("levantar", false);
+  ajustes.girar = prefs.getBool("girar", false);
   // la 3.0.13 bajó el brillo de fábrica de 80 % a 50 % (es lo que más gasta): el 80 % que quedó guardado de antes también baja, una vez
   if (!prefs.getBool("brillo50", false)) {
     if (ajustes.brillo == 4) { ajustes.brillo = 3; prefs.putInt("brillo", 3); }
@@ -251,6 +257,7 @@ static void guardarAjustes() {
   prefs.putInt("brillo", ajustes.brillo); prefs.putInt("volumen", ajustes.volumen);
   prefs.putInt("apaga", ajustes.apaga); prefs.putInt("botones", ajustes.botones);
   prefs.putBool("mesa", ajustes.mesa); prefs.putBool("levantar", ajustes.levantar);
+  prefs.putBool("girar", ajustes.girar);
 }
 
 static void nuevaSesion() {
@@ -1438,7 +1445,7 @@ static MasAjustes armarMasAjustes() {
   MasAjustes m;
   m.estadoOk = anda() && datos.haySecretaria;
   m.estado = m.estadoOk ? "Todo anda" : !hayDatos ? "…" : datos.status == 200 ? "Nadie atiende" : "Sin conexión";
-  m.botones = (ajustes.botones >= 2 ? std::string("Izquierda") : std::string("Derecha"));
+  m.botones = (botonesVistos() >= 2 ? std::string("Izquierda") : std::string("Derecha"));
   m.mesa = ajustes.mesa; m.levantar = ajustes.levantar; m.version = VERSION_CHARM;
   return m;
 }
@@ -1755,7 +1762,7 @@ static void dibujar() {
     case VI_MAS_AJUSTES: pantallaMasAjustes(l, armarMasAjustes()); break;
     case VI_ESTADO: pantallaEstado(l, armarEstado()); break;
     case VI_CONEXION: pantallaConexion(l, armarConexion()); break;
-    case VI_BOTONES: pantallaBotones(l, ajustes.botones); break;
+    case VI_BOTONES: pantallaBotones(l, botonesVistos(), ajustes.girar); break;
     case VI_ESTE_CHARM: armarEsteCharm(); pantallaEsteCharm(l, esteCharm); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
     case VI_TARJETA: encima.ms = millis(); pantallaTarjeta(l, encima); break;
@@ -2210,10 +2217,13 @@ static void tocarMasAjustes(const Gesto& g) {
 }
 
 static void tocarBotones(const Gesto& g) {
+  if (rectGirarBotones().cerca(g.x, g.y, 4)) { ajustes.girar = !ajustes.girar; aplicarAjustes(); guardarAjustes(); redibujar = true; return; }
   for (int f = 0; f < 2; f++) for (int i = 0; i < 2; i++) {
     if (!rectSegmento(f, i).cerca(g.x, g.y, 4)) continue;
-    if (f == 0) ajustes.botones = (ajustes.botones & 1) | (i == 0 ? 2 : 0);
-    else ajustes.botones = (ajustes.botones & 2) | (i == 1 ? 1 : 0);
+    int b = botonesVistos();                       // se elige lo que se ve; se guarda como queda sin dar vuelta la pantalla
+    if (f == 0) b = (b & 1) | (i == 0 ? 2 : 0);
+    else b = (b & 2) | (i == 1 ? 1 : 0);
+    ajustes.botones = b ^ (ajustes.girar ? 3 : 0);
     aplicarAjustes(); guardarAjustes(); redibujar = true; return;
   }
 }

@@ -286,7 +286,8 @@ int main() {
       CHECK(escalonEn(AJ_BRILLO, 0) == 1 && escalonEn(AJ_BRILLO, 239) == 5);
       MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);
       Estado e; e.oficina.assign(9, FilaEstado{I_COMPU, largo, largo}); e.charm = {0, largo, largo}; e.version = largo; pantallaEstado(l, e);
-      pantallaBotones(l, lado);
+      pantallaBotones(l, lado); pantallaBotones(l, lado, true);
+      CHECK(!rectGirarBotones().cerca(rectSegmento(1, 0).x + 4, rectSegmento(1, 0).y + rectSegmento(1, 0).h - 1, 4));   // no se pisa con «¿Cuál va arriba?»
       EsteCharm ec; ec.nombre = largo; ec.nueva = largo; ec.confirmar = true; pantallaEsteCharm(l, ec);
       Mesa m; m.filas.assign(9, FilaAgenda{largo, largo}); m.hora = "88:88"; m.fecha = largo; m.bateria = 5; pantallaMesa(l, m);
       m.cara = cara; m.noche = lado & 1; pantallaMesa(l, m);

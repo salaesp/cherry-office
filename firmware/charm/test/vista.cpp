@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
   e.version = "Hay versión 3.1.0 · Actualizar ›";
   pantallaEstado(l, e); guias(l, hablarVolver); guardar("Estado");
   pantallaBotones(l, 0); guias(l, hablarVolver); guardar("Botones");
+  pantallaBotones(l, 3, true); guias(l, hablarVolver); guardar("BotonesGirada");
   EsteCharm ec; ec.nombre = "Charm-3F2A"; ec.version = "3.0.0"; ec.nueva = "3.1.0";
   pantallaEsteCharm(l, ec); guias(l, hablarVolver); guardar("EsteCharm");
   Conexion cx; cx.anda = false; cx.camino = "Wifi «Casa»"; cx.oficina = "oficina.tu-red.ts.net"; cx.anduvo = "hace 3 min";
