@@ -9,7 +9,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { DecisionesStore, Juez, avisaAOtros, clasificarAccion, coincide, motivoPiso, resumenDe, type Decision } from '../../src/decisiones.js'
 import { Store } from '../../src/store.js'
-import { Delegaciones } from '../../src/delegar.js'
 import { pedidoDe } from '../../src/mcp-protocolo.js'
 
 const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
@@ -402,11 +401,15 @@ describe('Juez activo y deshacer', () => {
     const ac0 = await accion(f, id)
     const tj = (await f.get('/api/charlas/tarjetas', { session: str(ac0.sid) })).obj
     expect(tj.acciones.find((x: any) => x.id === id)).toMatchObject({ auto: true })
-    // y en la Bandeja, un rato, en «Lo dejó pasar el juez»
-    const dj = (await f.get('/api/charlas/pendientes')).obj.delJuez
-    expect(dj).toEqual([expect.objectContaining({ tipo: 'accion', id, entrega: ac0.entrega, estado: 'hecha' })])
-    // dice cuándo deja de mostrarse (la ventana después de cuándo pasó), para que la Bandeja vuelva a mirar ahí
-    expect(Date.parse(dj[0].vence) - Date.parse(dj[0].cuando)).toBe(Delegaciones.delJuezVentana * 1000)
+    // y en la Bandeja, un solo renglón «para leer» hasta que se abre el detalle
+    expect((await f.get('/api/charlas/pendientes')).obj.juez).toMatchObject({ sinLeer: 1, titulos: [ac0.resumen] })
+    const dj = (await f.get('/api/charlas/juez')).obj
+    expect(dj.hechas).toEqual([expect.objectContaining({ tipo: 'accion', id, entrega: ac0.entrega, estado: 'hecha' })])
+    expect((await f.get('/api/charlas/juez/visto')).status).toBe(405)
+    expect((await f.post('/api/charlas/juez/visto')).status).toBe(200)
+    expect((await f.get('/api/charlas/pendientes')).obj.juez).toBeNull()
+    // mirado, sigue en el detalle
+    expect((await f.get('/api/charlas/juez')).obj.hechas).toHaveLength(1)
     // el sistema de la corrida dice que la dejó pasar el juez
     const l = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).at(-1)!
     expect(l[l.indexOf('--append-system-prompt') + 1]).toContain('El juez de la oficina la dejó pasar')
@@ -420,7 +423,7 @@ describe('Juez activo y deshacer', () => {
     expect(dh.at(-1)).toContain('{"id":777,"ok":true}')
     expect(dh[dh.indexOf('--append-system-prompt') + 1]).toContain('pidió DESHACER')
     expect((await decisiones(f))[0]).toMatchObject({ revocada: true, coincide: false, nota: 'Deshecha' })
-    expect((await f.get('/api/charlas/pendientes')).obj.delJuez).toEqual([])
+    expect((await f.get('/api/charlas/juez')).obj.hechas).toEqual([expect.objectContaining({ id, estado: 'deshecha' })])
     expect((await f.post(`/api/acciones/${id}/deshacer`)).status).toBe(409)
     expect((await f.get('/api/decisiones/resumen')).obj).toMatchObject({ auto: 1, deshechas: 1 })
   })

@@ -203,6 +203,8 @@ export class DecisionesStore {
     this.store.db.exec('CREATE TABLE IF NOT EXISTS decisiones_reglas (oficina TEXT NOT NULL, herramienta TEXT NOT NULL, texto TEXT NOT NULL, actualizada REAL NOT NULL, PRIMARY KEY(oficina, herramienta))')
     // herramientas que la persona sacó del piso en una oficina («esto no sale al exterior»)
     this.store.db.exec('CREATE TABLE IF NOT EXISTS decisiones_liberadas (oficina TEXT NOT NULL, herramienta TEXT NOT NULL, creada REAL NOT NULL, PRIMARY KEY(oficina, herramienta))')
+    // hasta cuándo la persona ya miró lo que el juez dejó pasar (el renglón «para leer» de la Bandeja)
+    this.store.db.exec('CREATE TABLE IF NOT EXISTS decisiones_visto (oficina TEXT PRIMARY KEY, hasta REAL NOT NULL)')
     // «proponer» y «preguntar» eran lo mismo (los dos terminan en la tarjeta): ahora es solo «preguntar»
     this.store.db.run("UPDATE decisiones SET veredicto='preguntar' WHERE veredicto='proponer'")
     this.columnasListas = true
@@ -269,15 +271,39 @@ export class DecisionesStore {
     return r
   }
 
-  /** Lo que el juez dejó pasar hace poco (`segundos`) y nadie deshizo, lo más nuevo primero (la Bandeja lo muestra un rato). */
-  dejadasPasar(oficina: string, segundos: number, limite = 10): Decision[] {
+  /** Lo que el juez dejó pasar (se hizo solo), lo más nuevo primero. `desde` (segundos): solo lo que pasó después;
+   *  `antes` (id): para traer de a páginas; `conRevocadas`: también lo que la persona deshizo. */
+  dejadasPasar(oficina: string, f: { desde?: number; antes?: number; limite?: number; conRevocadas?: boolean } = {}): Decision[] {
     try {
       this.preparar()
-      return this.store.db.query(`SELECT ${columnas} FROM decisiones WHERE oficina=? AND auto=1 AND revocada=0 AND actualizada>? ORDER BY id DESC LIMIT ?`,
-        [oficina, Date.now() / 1000 - segundos, limite]).map(deFila)
+      let sql = `SELECT ${columnas} FROM decisiones WHERE oficina=? AND auto=1`
+      const p: SQLValor[] = [oficina]
+      if (!f.conRevocadas) sql += ' AND revocada=0'
+      // por cuándo se propuso, no por `actualizada`: enseñarle un criterio o volver a juzgar no la vuelve «nueva»
+      if (f.desde !== undefined) { sql += ' AND creada>?'; p.push(f.desde) }
+      if (f.antes !== undefined) { sql += ' AND id<?'; p.push(f.antes) }
+      sql += ' ORDER BY id DESC LIMIT ?'
+      p.push(Math.max(1, Math.min(f.limite ?? 50, 200)))
+      return this.store.db.query(sql, p).map(deFila)
     } catch {
       return []
     }
+  }
+
+  /** Hasta cuándo (segundos) la persona ya miró lo que dejó pasar el juez (abrió «Lo que decidió el juez»); 0 si nunca. */
+  vistoJuez(oficina: string): number {
+    try {
+      this.preparar()
+      return num(this.store.db.query('SELECT hasta FROM decisiones_visto WHERE oficina=?', [oficina])[0]?.hasta ?? 0)
+    } catch {
+      return 0
+    }
+  }
+
+  marcarVistoJuez(oficina: string, hasta = Date.now() / 1000) {
+    this.preparar()
+    this.store.db.run(`INSERT INTO decisiones_visto(oficina,hasta) VALUES(?,?)
+      ON CONFLICT(oficina) DO UPDATE SET hasta=max(hasta, excluded.hasta)`, [oficina, hasta])
   }
 
   /** Se hizo sola: el juez la dejó pasar en modo activo. */

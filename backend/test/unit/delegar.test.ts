@@ -177,7 +177,7 @@ describe('delegar desde la charla', () => {
     expect(r2.tarjetas[0].juezMira).toBeUndefined()
   })
 
-  test('en la Bandeja: mientras el juez mira, la propuesta lo dice; cuando la deja pasar, va a «Lo dejó pasar el juez» hasta que se deshace', async () => {
+  test('en la Bandeja: mientras el juez mira, la propuesta lo dice; cuando la deja pasar, va al renglón «para leer» del juez hasta que se mira o se deshace', async () => {
     Delegaciones.ventana = 300
     const { sb, b, chat, tarjetas, decidir } = await preparar()
     const pend = async () => (await llamar(b, 'GET', '/api/charlas/pendientes')).obj
@@ -188,16 +188,21 @@ describe('delegar desde la charla', () => {
     const p1 = await pend()
     expect(p1.juezPensando).toBe(true)
     expect(p1.tarjetas[0]).toMatchObject({ estado: 'propuesta', juezMira: true })
-    expect(p1.delJuez).toEqual([])
+    expect(p1.juez).toBeNull()
     sb.abrirPuerta()
     expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'esperando', 15)).toBe(true)
     const p2 = await pend()
     expect(p2.juezPensando).toBe(false)
     expect(p2.tarjetas).toEqual([])
     const t = (await tarjetas()).tarjetas[0]
-    expect(p2.delJuez).toEqual([expect.objectContaining({ tipo: 'delegacion', id: t.id, agente: 'marce', session: S1, para: 'nico', titulo: 'Presupuesto', estado: 'esperando' })])
+    expect(p2.juez).toMatchObject({ sinLeer: 1, titulos: ['Presupuesto'] })
+    // el detalle: lo que dejó pasar, con a dónde ir
+    const dj = (await llamar(b, 'GET', '/api/charlas/juez')).obj
+    expect(dj.hechas).toEqual([expect.objectContaining({ tipo: 'delegacion', id: t.id, agente: 'marce', session: S1, para: 'nico', titulo: 'Presupuesto', estado: 'esperando' })])
+    // cancelada: sale del renglón, y en el detalle queda como deshecha
     expect((await decidir(t.id, 'cancelar')).status).toBe(200)
-    expect((await pend()).delJuez).toEqual([])
+    expect((await pend()).juez).toBeNull()
+    expect((await llamar(b, 'GET', '/api/charlas/juez')).obj.hechas).toEqual([expect.objectContaining({ id: t.id, estado: 'deshecha' })])
   })
 
   test('en observador no hay nada que esperar del juez', async () => {
