@@ -743,12 +743,13 @@ App.Oficina = (function () {
     dibujarGlobos();   // después de la luz: de noche se siguen leyendo
   }
   /* ---------- globitos sobre las cabezas (y sobre la bandeja y la sala de reuniones) ----------
-     Blanco = está haciendo algo; de color y rebotando = algo para vos (amarillo te necesita, rojo error, verde terminó).
+     Blanco = está haciendo algo (y si es con un conector que tiene el suyo: la agenda, un mensaje, la plata, el teléfono, algo al celu); de color y rebotando = algo para vos (amarillo te necesita, rojo error, verde terminó).
      El ícono se dibuja a 1 px del mundo (18×14) para que tenga detalle. En la vista general reemplazan a las tarjetas. */
   var G2 = { k: '#2a1f2e', w: '#ffffff', r: '#e2574c', R: '#a83a32', b: '#4a80c6', B: '#2f5a94', l: '#cfe0f5', y: '#f6c64f', Y: '#c98a1f', g: '#4fb176', G: '#2e7d50',
     p: '#f39ab0', s: '#9aa1ad', S: '#d9dde4', m: '#a0644a', M: '#e8c9a0', o: '#f08a3c' };
   var GLOBOS2 = { pensando: '#ffffff', escribiendo: '#ffffff', leyendo: '#ffffff', buscando: '#ffffff', consultando: '#ffffff', hablando: '#ffffff', dormir: '#e9eef7',
-    cafe: '#ffffff', libros: '#ffffff', aviso: '#f6c64f', permiso: '#f6c64f', error: '#e2574c', listo: '#4fb176', bandeja: '#f6c64f', reunion: '#f6c64f', novedades: '#ffffff' };
+    cafe: '#ffffff', libros: '#ffffff', aviso: '#f6c64f', permiso: '#f6c64f', error: '#e2574c', listo: '#4fb176', bandeja: '#f6c64f', reunion: '#f6c64f', novedades: '#ffffff',
+    agenda: '#ffffff', mensaje: '#ffffff', telefono: '#ffffff', plata: '#ffffff', temporizador: '#ffffff', alcelu: '#ffffff' };
   var SALTA2 = { aviso: 1, permiso: 1, error: 1, bandeja: 1, reunion: 1 };
   function icono2(tipo, X, Y, t) {
     var C = G2, p = function (x, y, c) { g.fillStyle = c; g.fillRect(X + x, Y + y, 1, 1); }, r = function (x, y, w, h, c) { g.fillStyle = c; g.fillRect(X + x, Y + y, w, h); };
@@ -793,6 +794,27 @@ App.Oficina = (function () {
         p(5, 3, C.r); p(12, 3, C.b); p(6, 8, C.r); p(13, 7, C.b); break;
       case 'bandeja':       // bandeja con papeles
         r(4, 1, 10, 7, C.w); r(4, 1, 10, 1, C.s); r(6, 3, 6, 1, C.s); r(6, 5, 5, 1, C.s); r(1, 8, 16, 6, C.k); r(2, 9, 14, 4, C.m); r(6, 9, 6, 2, C.k); r(7, 9, 4, 1, C.M); break;
+      case 'agenda':        // hoja de calendario con los aros y el día marcado
+        r(2, 2, 14, 12, C.k); r(3, 3, 12, 3, C.r); r(3, 6, 12, 7, C.w); r(5, 0, 2, 4, C.k); r(11, 0, 2, 4, C.k); p(5, 1, C.s); p(11, 1, C.s);
+        for (var fy = 0; fy < 3; fy++) for (var fx = 0; fx < 5; fx++) r(4 + fx * 2, 7 + fy * 2, 1, 1, C.s);
+        if ((t >> 2) % 2) { r(9, 8, 3, 3, C.b); p(10, 9, C.w); } else r(10, 9, 1, 1, C.b); break;
+      case 'mensaje':       // sobre cerrado, y el puntito de nuevo
+        r(1, 3, 16, 10, C.k); r(2, 4, 14, 8, C.w); ln(2, 4, 8, 9, C.k, 1); ln(15, 4, 9, 9, C.k, 1); r(8, 9, 2, 1, C.k);
+        if ((t >> 2) % 2) { r(14, 0, 4, 4, C.k); r(15, 1, 2, 2, C.g); } break;
+      case 'telefono':      // el tubo del teléfono y el ring
+        txt(['GGGG          ', 'GgggG         ', 'GggggG        ', 'GgggG         ', 'GggG          ', 'GggG          ', 'GgggG         ', ' GgggG     GG ', '  GgggG   GggG', '   GggggGGgggG', '    GgggggggG ', '     GGGGGGG  '], 2, 1, { G: C.G, g: C.g });
+        if ((t >> 1) % 2) { ln(9, 4, 11, 2, C.k, 1); ln(11, 6, 15, 2, C.k, 1); ln(14, 7, 16, 5, C.k, 1); } else { p(10, 3, C.k); p(13, 4, C.k); } break;
+      case 'plata':         // billete con el signo y una moneda que cae
+        r(1, 5, 16, 9, C.G); r(2, 6, 14, 7, C.g); txt([' k ', 'kkk', 'k  ', 'kkk', '  k', 'kkk', ' k '], 8, 6, { k: C.G }); p(3, 7, C.G); p(14, 11, C.G); p(3, 11, C.G); p(14, 7, C.G);
+        var cy = (t >> 1) % 2; aro(14, 2 + cy, 2, C.Y, C.y); p(14, 2 + cy, C.Y); break;
+      case 'temporizador':  // cronómetro con la aguja que da la vuelta
+        r(8, 0, 2, 1, C.k); r(7, 1, 4, 1, C.k); aro(9, 8, 6, C.k, C.w); p(15, 3, C.k); p(14, 2, C.k);
+        var A = [[0, -4], [3, -3], [4, 0], [3, 3], [0, 4], [-3, 3], [-4, 0], [-3, -3]][t % 8];
+        ln(9, 8, 9 + A[0], 8 + A[1], C.r, 1); p(9, 8, C.k); break;
+      case 'alcelu':        // flecha que entra al celular
+        r(10, 0, 7, 14, C.k); r(11, 1, 5, 10, C.l); r(13, 12, 1, 1, C.s);
+        var dx = t % 4 < 3 ? t % 4 : 2; ln(1 + dx, 6, 6 + dx, 6, C.b, 2); ln(5 + dx, 3, 8 + dx, 6, C.b, 1); ln(5 + dx, 9, 8 + dx, 6, C.b, 1);
+        if (t % 4 === 3) { r(12, 3, 3, 1, C.b); r(12, 5, 3, 1, C.b); r(12, 7, 2, 1, C.b); } break;
       case 'reunion':       // campana
         r(8, 0, 2, 2, C.k); r(6, 2, 6, 1, C.k); r(5, 3, 8, 6, C.k); r(6, 3, 5, 6, C.Y); r(7, 3, 2, 5, C.y); r(3, 9, 12, 2, C.k); r(4, 9, 10, 1, C.Y); r(8, 11, 2, 2, C.k);
         if ((t >> 2) % 2) { ln(1, 3, 2, 1, C.k); ln(16, 3, 15, 1, C.k); } break;
@@ -822,7 +844,7 @@ App.Oficina = (function () {
     if (fa === 'respuesta') return 'listo';
     if (fa && fa !== 'reunion') return 'aviso';
     if (reunionActual.quien === id) return 'hablando';
-    var t = trabajo[id]; if (t && f.modo === 'puesto') return GLO_EST[t.estado] || 'escribiendo';
+    var t = trabajo[id]; if (t && f.modo === 'puesto') return (GLOBOS2[t.globo] && t.globo) || GLO_EST[t.estado] || 'escribiendo';   // globo: el de la herramienta (la agenda, un mensaje…; ActividadRegistro.globo)
     if (f.modo === 'ocio' && !f.ruta) return f.spot && f.spot.sofa ? 'dormir' : f.spot && f.spot.act === 'cafe' ? 'cafe' : null;
     return null;
   }

@@ -2,7 +2,8 @@
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
 //   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, la agenda de
 //                                       hoy (tus tareas de Google Tasks y lo que queda del calendario, ver `agendaDeHoy`), lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
-//                                       `desde`, si hay firmware más nuevo y qué está haciendo ella (`haciendo`: pensando, leyendo, escribiendo…)
+//                                       `desde`, si hay firmware más nuevo y qué está haciendo ella (`haciendo`: pensando, leyendo, escribiendo…, o el
+//                                       globo de la herramienta si tiene uno propio: agenda, mensaje, plata, telefono, alcelu; ver ActividadRegistro.globo)
 //   POST /api/charm/transcribir       → {texto}: el audio (WAV PCM 16 bits, o IMA ADPCM 16 kHz mono con ?formato=adpcm, el que llega
 //                                       por Bluetooth) a texto. Es el primer paso de hablarle: el charm muestra lo que entendió
 //   POST /api/charm/preguntar {texto, sesion, voz?, tarjeta?, accion?, archivo?}
@@ -11,7 +12,7 @@
 //                                       no (el charm ofrece los dos botones) y `opciones`, las que ofreció para elegir (para tocarlas).
 //                                       Con `tarjeta`, el texto es la respuesta a esa tarjeta; con `archivo`, la pregunta es sobre ese archivo de la Biblioteca
 //                                     Con `vivo: true` no espera: → {id}, y la respuesta se sigue con /api/charm/respuesta
-//   GET  /api/charm/respuesta?id=<id> → {texto, haciendo?} mientras escribe (lo que lleva escrito y qué está haciendo) y, al
+//   GET  /api/charm/respuesta?id=<id> → {texto, haciendo?, globo?} mientras escribe (lo que lleva escrito, qué está haciendo y su globo, si tiene uno) y, al
 //                                       terminar, {listo: true, reply, sino?} o {listo: true, error, status}
 //   POST /api/charm/tarjeta {id, accion, texto?} → {ok}: un botón de una tarjeta (lo mismo que los botones de los avisos del celular)
 //   GET  /api/charm/recordar          → {total, items: [{id, tema, hecho, de?}]}: «Para recordar», lo que se propone sumar a la memoria
@@ -36,6 +37,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CaraPixel, firmaDe } from './charm-cara.js'
 import { muestrasDe, RegistroBateria } from './charm-bateria.js'
+import { ActividadRegistro } from './actividad.js'
 import { audioDe, marcaNotaDeVoz } from './audio.js'
 import { ErrorAPI } from './errores.js'
 import { codificar, esObjeto, objeto, type Obj } from './json.js'
@@ -111,7 +113,8 @@ export type DepsCharm = {
   sesiones?: (agente: string) => Promise<{ session: string; titulo: string; ts: number; n: number }[]>
   /** Los mensajes de una charla (GET /api/historial): `r` es 'u' (la persona) o 'a' (el agente). */
   historial?: (agente: string, sesion: string) => Promise<{ r: string; t: string; e?: boolean }[]>
-  /** Qué está haciendo ahora la secretaría en la oficina (pensando, leyendo, escribiendo…, como en /api/actividad); undefined si nada.
+  /** Qué está haciendo ahora la secretaría en la oficina (pensando, leyendo, escribiendo…, como en /api/actividad, o el globo de
+   *  la herramienta: agenda, mensaje, plata…); undefined si nada.
    *  El charm le pone el mismo globo que la oficina. */
   haciendo?: () => string | undefined
   /** Ahora, en milisegundos (para probar). */
@@ -377,13 +380,16 @@ export class Charm implements SubRouter {
     if (!r) throw new ErrorAPI(404, 'Esa respuesta ya no está.')
     if (r.fin) { this.respuestas.delete(String(q.id)); return r.fin }
     const pasos = (await this.d.enVivo?.(r.agente, r.sesion).catch(() => undefined)) ?? []
-    let texto = '', haciendo = ''
+    let texto = '', haciendo = '', globo: string | undefined
     for (const p of pasos) {
-      if (p.t === 'texto' && typeof p.c === 'string' && p.c.trim()) { texto += (texto ? '\n\n' : '') + p.c.trim(); haciendo = '' }
-      else if (p.t === 'herramienta') haciendo = typeof p.objetivo === 'string' && p.objetivo ? p.objetivo : typeof p.nombre === 'string' ? p.nombre : ''
+      if (p.t === 'texto' && typeof p.c === 'string' && p.c.trim()) { texto += (texto ? '\n\n' : '') + p.c.trim(); haciendo = ''; globo = undefined }
+      else if (p.t === 'herramienta') {
+        haciendo = typeof p.objetivo === 'string' && p.objetivo ? p.objetivo : typeof p.nombre === 'string' ? p.nombre : ''
+        globo = ActividadRegistro.globo(typeof p.nombre === 'string' ? p.nombre : undefined)
+      }
     }
     texto = texto.replace(/\n?[ \t]*\[\[[^\]\n]*(\]\]|$)/g, '')   // las líneas «[[…]]» del final no se ven (tampoco a medio escribir)
-    return { texto: cola(paraPantalla(texto), 1500), ...(haciendo ? { haciendo: recortar(haciendo, 60) } : {}) }
+    return { texto: cola(paraPantalla(texto), 1500), ...(haciendo ? { haciendo: recortar(haciendo, 60), ...(globo ? { globo } : {}) } : {}) }
   }
 
   private avisosOError() {
@@ -830,7 +836,10 @@ registrarModulo('charm', 83, (s) => {
     haciendo: () => {
       const sec = secretaria()
       if (!sec) return undefined
-      try { return s.motor.actividad.vista(s.oficinas.requerirActiva().carpeta).get(sec.id)?.estado } catch { return undefined }
+      try {
+        const e = s.motor.actividad.vista(s.oficinas.requerirActiva().carpeta).get(sec.id)
+        return e && (ActividadRegistro.globo(e.herramienta) ?? e.estado)
+      } catch { return undefined }
     },
     chat: (cuerpo) => router.handle('POST', '/api/chat', {}, Buffer.from(JSON.stringify(cuerpo))),
     avisos: push,

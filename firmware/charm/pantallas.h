@@ -235,7 +235,10 @@ inline int cuadroGlobo(GloboCara g, uint32_t t) {
     case GL_PENSANDO: c += (t >> 1) % 3; break;
     case GL_ESCRIBIENDO: c += t % 8; break;
     case GL_HABLANDO: case GL_CAFE: c += (t >> 1) % 2; break;
-    case GL_REUNION: c += (t >> 2) % 2; break;
+    case GL_REUNION: case GL_AGENDA: case GL_MENSAJE: c += (t >> 2) % 2; break;
+    case GL_TELEFONO: case GL_PLATA: c += (t >> 1) % 2; break;
+    case GL_TEMPORIZADOR: c += t % 8; break;
+    case GL_ALCELU: c += t % 4 < 3 ? t % 4 : 3; break;
     default: break;
   }
   return c;
@@ -694,6 +697,7 @@ struct Llamada {
   EstadoLlamada estado = L_ESCUCHA;
   std::string subtitulo;                  // lo que dice ella (o lo que entendió de vos)
   std::string haciendo;                   // lo que está haciendo ahora («Mirando la agenda de Juli»)
+  GloboCara globo = GL_NADA;              // y su globo, si la herramienta tiene uno (la agenda, un mensaje…); si no, el lápiz
   std::vector<HechoLlamada> hechos;       // lo que ya hizo: se ve el último
   uint32_t hechoMs = 0;                   // cuándo llegó el último (en `ms`): la pastillita se ve PASTILLA_MS
   uint32_t ms = 0;                        // lo que lleva
@@ -729,7 +733,7 @@ inline void pantallaLlamada(Lienzo& l, const Llamada& c) {
   // ella, grande: escucha, piensa (o hace algo, con su globo) o habla con la boca de la voz
   const int x = cx - FINA * LLAMADA_CARA_K / 2, y = LLAMADA_CARA_Y;
   const GestoCara g = c.estado == L_ESCUCHA ? GE_ESCUCHA : c.estado == L_HABLA ? GE_HABLA : c.haciendo.empty() ? GE_PIENSA : GE_TRABAJANDO;
-  const GloboCara gl = c.estado == L_PIENSA ? (c.haciendo.empty() ? GL_PENSANDO : GL_ESCRIBIENDO) : GL_NADA;
+  const GloboCara gl = c.estado != L_PIENSA ? GL_NADA : c.haciendo.empty() ? GL_PENSANDO : c.globo != GL_NADA ? c.globo : GL_ESCRIBIENDO;
   if (c.cara.hay()) caraConGlobo(l, c.cara, x, y, LLAMADA_CARA_K, g, c.ms, c.boca, gl, 0, 2, x + 29 * LLAMADA_CARA_K, y + 4);
   else sinCara(l, c.nombre, cx, 128, 44);
   // abajo se oscurece y encima va lo que dice

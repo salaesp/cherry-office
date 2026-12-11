@@ -282,6 +282,14 @@ int main() {
       ll.cara = cara; for (int e = L_ESCUCHA; e <= L_HABLA; e++) { ll.estado = (EstadoLlamada)e; ll.boca = e; pantallaLlamada(l, ll); }
       ll.ms = PASTILLA_MS; CHECK(rectDeshacerLlamada(ll).w == 0);   // la pastillita se fue sola
       ll.ms = 0; ll.hechos.back().deshecho = true; pantallaLlamada(l, ll); CHECK(rectDeshacerLlamada(ll).w == 0);
+      // los globos: el estado o el de la herramienta (ActividadRegistro.globo), y todos se dibujan en todos sus cuadros
+      CHECK(globoDeEstado("") == GL_NADA && globoDeEstado("leyendo") == GL_LEYENDO && globoDeEstado("armando") == GL_ESCRIBIENDO);
+      CHECK(globoDeEstado("agenda") == GL_AGENDA && globoDeEstado("mensaje") == GL_MENSAJE && globoDeEstado("plata") == GL_PLATA);
+      CHECK(globoDeEstado("telefono") == GL_TELEFONO && globoDeEstado("alcelu") == GL_ALCELU && globoDeEstado("temporizador") == GL_TEMPORIZADOR);
+      for (int g = GL_PENSANDO; g <= GL_ALCELU; g++) for (uint32_t t = 0; t < 16; t++) globo(l, -30, -30, (GloboCara)g, t, 12, 3);
+      CHECK(cuadroGlobo(GL_TEMPORIZADOR, 3) != cuadroGlobo(GL_TEMPORIZADOR, 4) && cuadroGlobo(GL_AGENDA, 0) != cuadroGlobo(GL_AGENDA, 4));
+      ll.estado = L_PIENSA; ll.haciendo = "Mirando la agenda"; ll.globo = GL_AGENDA; pantallaLlamada(l, ll); CHECK(animado().globo == GL_AGENDA);
+      ll.globo = GL_NADA; pantallaLlamada(l, ll); CHECK(animado().globo == GL_ESCRIBIENDO);
       Ajustes a; pantallaAjustes(l, a); a.conexion = largo; a.noMolestar = true; a.noMolestarHasta = largo; a.bateria = 100; a.cargando = true; pantallaAjustes(l, a);
       CHECK(escalonEn(AJ_BRILLO, 0) == 1 && escalonEn(AJ_BRILLO, 239) == 5);
       MasAjustes ma; ma.estado = largo; ma.version = largo; pantallaMasAjustes(l, ma);

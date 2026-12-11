@@ -13,7 +13,7 @@ Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
 
 **Inicio** en el medio: la hora y la fecha chiquitas arriba y ella grande (el busto de la oficina, al doble de detalle y con ojos y boca),
 que respira, parpadea y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro,
-la lupa…), la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
+la lupa…, o el de la herramienta: la agenda, un sobre, la plata, el teléfono, algo al celu), el cronómetro si hay un temporizador andando, la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
 fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el temporizador o por qué no anda («Sin conexión»). Desde ahí:
 - **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
@@ -249,7 +249,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   con PWR largo y prenderlo: la cara tiene que estar desde el principio. La primera vez después de actualizar todavía no hay nada
   guardado: el monitor serie dice `[arranque] la cara: no hay guardada, la pido a la oficina`, después `[arranque] la cara de la
   oficina llegó … ms` y `[cara] guardada para el próximo arranque`; las veces siguientes, `la guardada (al prenderlo)`.
-- **Dar vuelta la pantalla (3.0.21):** en Más ajustes › Botones, prender «Dar vuelta la pantalla»: la imagen tiene que quedar
+- **Actualizar sin trabarse y los globos nuevos (3.0.21):** mientras baja la actualización no sale ninguna otra conexión con la
+  oficina (el sondeo espera y lo que estaba pidiendo termina antes de empezar): en la 3.0.17 se reiniciaba a la mitad. Actualizar
+  desde la oficina y que llegue al final sin «se reinició porque se trabó». Los globos: que la secretaría mire el calendario, mande un
+  correo o cargue un gasto y que en Inicio (y en la llamada, mientras lo hace) aparezca la agenda, el sobre o el billete; con un
+  temporizador andando y ella libre, el cronómetro en lugar del café.
+- **Dar vuelta la pantalla (3.0.22):** en Más ajustes › Botones, prender «Dar vuelta la pantalla»: la imagen tiene que quedar
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.

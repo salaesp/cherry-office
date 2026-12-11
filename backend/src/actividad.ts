@@ -47,6 +47,22 @@ export class ActividadRegistro {
     return ActividadRegistro.tipoCreador(n) !== undefined || n === 'mcp__hq__marcar_faltante' ? 'armando' : 'trabajando'
   }
 
+  /** El globito de la oficina (y del charm) para una herramienta de un conector, si tiene uno propio: la agenda, un mensaje,
+   *  la plata, el teléfono o algo que manda al celu. Por las palabras del nombre (`mcp__<servidor>__<herramienta>`), porque
+   *  los conectores son de cada uno; las de la oficina (`mcp__hq__…`) y las de Claude no tienen. undefined: el del estado. */
+  static globo(n?: string): string | undefined {
+    const m = n === undefined ? null : /^mcp__(.+?)__(.+)$/.exec(n)
+    if (!m || m[1] === 'hq') return undefined
+    const s = ' ' + (m[1] + ' ' + m[2]).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '
+    const hay = (re: RegExp) => re.test(s)
+    if (hay(/ (call|calls|llamar|llamada|llamadas|phone|telefono|dial|twilio)( |$)/)) return 'telefono'
+    if (hay(/ (push|notif|notify|ntfy|celu|celular)/)) return 'alcelu'
+    if (hay(/ (gmail|mail|email|correo|whatsapp|telegram|slack|message|mensaj|sms|inbox|outlook)/)) return 'mensaje'
+    if (hay(/ (calendar|calendario|agenda|event|evento|meeting|cita|turno)/)) return 'agenda'
+    if (hay(/ (gast|expense|pago|pagar|payment|banco|bank|finanz|financ|budget|presupuest|mercadopago|invoice|factura|dinero|plata|saldo)/)) return 'plata'
+    return undefined
+  }
+
   /** `mcp__hq__proponer_<tipo>` del Creador -> el tipo de tarjeta (`proponer_accion` es de los agentes). */
   static tipoCreador(h: string): string | undefined {
     const pref = 'mcp__hq__proponer_'
@@ -144,6 +160,8 @@ export class ActividadRegistro {
     for (const [id, e] of this.vista(oficina)) {
       const d: Obj = { estado: e.estado, origen: e.origen, seg: Math.trunc((ahora - e.desde) / 1000) }
       if (e.herramienta !== undefined) d.herramienta = e.herramienta
+      const globo = ActividadRegistro.globo(e.herramienta)
+      if (globo !== undefined) d.globo = globo
       if (e.objetivo !== undefined) d.objetivo = e.objetivo
       if (e.tarea !== undefined) d.tarea = e.tarea
       if (e.sid !== undefined) d.sid = e.sid
