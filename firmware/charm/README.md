@@ -247,6 +247,11 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   con PWR largo y prenderlo: la cara tiene que estar desde el principio. La primera vez después de actualizar todavía no hay nada
   guardado: el monitor serie dice `[arranque] la cara: no hay guardada, la pido a la oficina`, después `[arranque] la cara de la
   oficina llegó … ms` y `[cara] guardada para el próximo arranque`; las veces siguientes, `la guardada (al prenderlo)`.
+- **Actualizar sin trabarse y los globos nuevos (3.0.21):** mientras baja la actualización no sale ninguna otra conexión con la
+  oficina (el sondeo espera y lo que estaba pidiendo termina antes de empezar): en la 3.0.17 se reiniciaba a la mitad. Actualizar
+  desde la oficina y que llegue al final sin «se reinició porque se trabó». Los globos: que la secretaría mire el calendario, mande un
+  correo o cargue un gasto y que en Inicio (y en la llamada, mientras lo hace) aparezca la agenda, el sobre o el billete; con un
+  temporizador andando y ella libre, el cronómetro en lugar del café.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

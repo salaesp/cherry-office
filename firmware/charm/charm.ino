@@ -46,7 +46,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.20"
+#define VERSION_CHARM "3.0.21"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
