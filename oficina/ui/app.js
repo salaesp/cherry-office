@@ -619,13 +619,23 @@
     var t = (E.actividad || {})[id];
     return t && t.sid && ORIGEN_CON_CHARLA[t.origen] ? '/' + t.sid : '';
   }
+  /* el rol corto que va al lado del nombre («Bruno · Contador»): lo de antes del primer « · » del rol */
+  App.rolCorto = function (a) { return ((a && a.rol) || '').split(' · ')[0].trim(); };
+  /* Cada fila: «Nombre · rol corto» arriba (el rol en gris, para saber quién hace qué sin abrir la charla) y abajo lo
+     último que se dijeron con la hora a la derecha (.persona-hora, nav.js ladoPersona), así el rol tiene lugar arriba */
   function filaPersona(a) {
-    var f = App.fila({ marca: a, titulo: a.nombre, sub: a.rol, estado: h('span.persona-lado'), clase: 'persona',
+    var cargo = App.rolCorto(a);
+    var f = App.fila({ marca: a, titulo: [h('span.persona-nom', a.nombre), cargo ? h('span.persona-cargo', ' · ' + cargo) : null],
+      sub: a.rol, estado: h('span.persona-lado'), clase: 'persona',
       alTocar: function () { App.Nav.ir('#/equipo/' + encodeURIComponent(a.id) + corriendoAhora(a.id)); } });
     f.setAttribute('data-id', a.id);
     f.querySelector('.fila-txt').classList.add('persona-txt');
     f.querySelector('.fila-tit').classList.add('persona-nombre');
-    f.querySelector('.fila-sub').classList.add('persona-rol');
+    var sub = f.querySelector('.fila-sub');
+    sub.classList.add('persona-rol');
+    var linea = h('div.persona-linea');
+    sub.parentNode.replaceChild(linea, sub);
+    App.add(linea, sub, h('span.persona-hora'));
     return f;
   }
   /* vos: tocarte abre tu perfil (nombre y apariencia); la bajada la pone yo.js (lo que tenés para revisar) */
