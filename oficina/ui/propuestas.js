@@ -436,13 +436,13 @@ App.Propuestas = (function () {
       else if (verTema) mas.push({ texto: 'Ver el tema', icono: 'libro', accion: verTema });
     }
     var ags = (App.E && App.E.oficina && App.E.oficina.agentes) || [];
-    if (!cerrado && ags.length && App.Agente && App.Agente.nuevaTarea) {
+    /* dárselo a un agente: se lo deriva (le llega en una charla nueva y se pone a trabajar), no se arma una tarea */
+    if (!cerrado && ags.length && App.Contestar && App.Agente && App.Agente.mandar) {
       mas.push({ titulo: 'Dárselo a un agente' });
       ags.forEach(function (a) {
         mas.push({ retrato: a, texto: a.nombre, accion: function () {
-          App.Agente.nuevaTarea(a.id, { nombre: tituloDe(p.texto), consigna: 'Pendiente del reporte de la secretaría: ' + plano(p.texto), unica: true }, function () {
-            if (op.temas) cambiarTema(p, t, { estado: 'esperando', nota: 'Se lo dio a ' + a.nombre + ' como tarea' }, op);
-          });
+          App.Contestar.derivar(a.id, 'Te paso este pendiente del reporte de la secretaría: ' + plano(p.texto) + '\n\nOcupate vos; si te falta algo, preguntame.');
+          if (op.temas) cambiarTema(p, t, { estado: 'esperando', nota: 'Se lo pasó a ' + a.nombre }, op);
         } });
       });
     }

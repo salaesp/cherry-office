@@ -36,6 +36,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
 import { formatearHora } from './hora.js'
+import { SugerenciaRespuesta, type Sugerencia } from './sugerencia-respuesta.js'
 
 /** Las propuestas de skill de una charla (`skillsDeCharla` de rutas-skills.ts, en `s.huecos`: sin importarlo, así no cambia el
  *  orden en que se registran los módulos). Lo mismo con las dependencias. */
@@ -468,6 +469,34 @@ export class Delegaciones {
   }
 
   /** Lo que la persona hace con una tarjeta. `responder` devuelve el mensaje que la interfaz manda en esa charla. */
+  /** La sugerencia de respuesta de una pregunta abierta (sugerencia-respuesta.ts): se piensa la primera vez que la persona
+   *  la abre en la Bandeja y queda en la tarjeta; `null` si no hay base para sugerir. Dos pedidos a la vez comparten la llamada. */
+  private readonly sugiriendo = new Map<number, Promise<Sugerencia | null>>()
+  async sugerencia(act: OficinaActiva, id: number): Promise<Sugerencia | null> {
+    const t = this.store.una(id)
+    if (!t || t.oficina !== act.carpeta || t.tipo !== 'pregunta') throw new ErrorAPI(404, 'No encontré esa pregunta.')
+    const ya = SugerenciaRespuesta.guardada(t.datos)
+    if (ya !== undefined) return ya
+    if (t.estado !== 'abierta') return null
+    const enCurso = this.sugiriendo.get(id)
+    if (enCurso) return enCurso
+    const de = act.oficina.agentes.find((a) => a.id === t.agente)
+    const opciones = (Array.isArray(t.datos.opciones) ? t.datos.opciones : []).filter(esObjeto)
+      .map((o) => ({ texto: String(o.texto ?? ''), ...(typeof o.detalle === 'string' && o.detalle !== '' ? { detalle: o.detalle } : {}) })).filter((o) => o.texto !== '')
+    const mensajes = this.s.store.mensajes(t.sid, 40).filter((m) => !m.e && m.t.trim() !== '').map((m) => ({ r: m.r, t: m.t }))
+    const p = SugerenciaRespuesta.pedir(this.s, act.carpeta, t.agente, `tarjeta:${id}`,
+      { duenio: act.oficina.duenio, agente: de?.nombre ?? t.agente, ...(de?.rol ? { rol: de.rol } : {}), pregunta: String(t.datos.texto ?? ''), opciones, mensajes })
+      .then((r) => {
+        // se guarda sobre la tarjeta como esté ahora (pudo responderse mientras tanto)
+        const ahora = this.store.una(id)
+        if (ahora) this.store.poner(id, { datos: { ...ahora.datos, sugerencia: r } })
+        return r
+      })
+      .finally(() => { this.sugiriendo.delete(id) })
+    this.sugiriendo.set(id, p)
+    return p
+  }
+
   async decidir(act: OficinaActiva, id: number, accion: string, opcion?: number, cuerpo: Obj = {}): Promise<{ mensaje?: string }> {
     const t = this.store.una(id)
     if (!t || t.oficina !== act.carpeta) throw new ErrorAPI(404, 'No encontré esa tarjeta.')
@@ -567,8 +596,16 @@ export class Delegaciones {
     const mira = decisionesDe(this.s)?.pensando(oficina, {
       tarjetas: tarjetas.filter((t) => t.tipo === 'delegacion').map((t) => t.id), acciones: acciones.map((a) => a.id),
     })
-    return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}) })),
-      acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}) })),
+    // por qué te lo pregunta (lo que el juez frenó, o lo que siempre se pregunta): se lee al abrirlo en la Bandeja
+    const porque = { tarjetas: new Map<number, Obj>(), acciones: new Map<number, Obj>() }
+    for (const d of decisionesDe(this.s)?.lista(oficina, { resultado: 'pendiente', limite: 100 }) ?? []) {
+      if (d.decidio !== 'piso' && d.veredicto !== 'preguntar') continue
+      const pq = { porque: { quien: d.decidio === 'piso' ? 'piso' : 'juez', razon: d.razon ?? '' } }
+      if (d.tarjeta !== undefined) porque.tarjetas.set(d.tarjeta, pq)
+      else if (d.accion !== undefined) porque.acciones.set(d.accion, pq)
+    }
+    return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}), ...(porque.tarjetas.get(t.id) ?? {}) })),
+      acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}), ...(porque.acciones.get(a.id) ?? {}) })),
       juezPensando: (mira?.tarjetas.size ?? 0) + (mira?.acciones.size ?? 0) > 0,
       // lo que el juez dejó pasar y todavía no miraste: un solo renglón «para leer» que abre «Lo que decidió el juez»
       juez: this.juezSinLeer(oficina),
@@ -903,6 +940,14 @@ export class DelegarRouter implements SubRouter {
       if (!dec) throw new ErrorAPI(500, 'No pude guardar.')
       dec.marcarVistoJuez(act.carpeta)
       return [200, { ok: true }]
+    }
+    const ms = /^\/api\/charlas\/tarjetas\/(\d+)\/sugerencia$/.exec(p)
+    if (ms) {
+      if (method !== 'GET') return no405
+      try { return [200, { sugerencia: await this.d.sugerencia(act, Number(ms[1])) }] } catch (e) {
+        if (e instanceof ErrorAPI) throw e
+        throw new ErrorAPI(502, e instanceof Error ? e.message : 'No se pudo pensar una sugerencia.')
+      }
     }
     const m = /^\/api\/charlas\/tarjetas\/(\d+)$/.exec(p)
     if (!m) return no404

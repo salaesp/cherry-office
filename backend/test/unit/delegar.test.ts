@@ -10,6 +10,7 @@ import { audioDe, leerWav } from '../../src/audio.js'
 import { mcpDe } from '../../src/consultas.js'
 import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando } from '../../src/delegar.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
+import { SugerenciaRespuesta } from '../../src/sugerencia-respuesta.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -308,6 +309,42 @@ describe('preguntar', () => {
     expect((await tarjetas()).tarjetas[0]).toMatchObject({ estado: 'respondida', elegida: 1 })
     expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(0)
     expect((await decidir(t.id, 'responder', 0)).status).toBe(409)
+  })
+
+  test('la sugerencia de respuesta: una sola llamada al abrirla, queda en la tarjeta y viaja con lo pendiente', async () => {
+    const { sb, b, chat, tarjetas } = await preparar()
+    sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Lo mando hoy?' } }])
+    await chat('MCP_LLAMAR mandale los precios a Prospera')
+    const t = (await tarjetas()).tarjetas[0]
+    const antes = sb.llamadas.length
+    const [r1, r2] = await Promise.all([llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`), llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`)])
+    expect(r1.obj.sugerencia).toEqual({ texto: 'Conviene el mail: es más rápido.', respuestas: ['Sí, dale', 'No, esperá'] })
+    expect(r2.obj.sugerencia).toEqual(r1.obj.sugerencia)
+    expect((await llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`)).obj.sugerencia).toEqual(r1.obj.sugerencia)
+    expect(sb.llamadas.length).toBe(antes + 1)
+    const prompt = sb.llamadas[antes]!.at(-1)!
+    expect(prompt).toContain('¿Lo mando hoy?')
+    expect(prompt).toContain('mandale los precios a Prospera')
+    expect((await llamar(b, 'GET', '/api/charlas/pendientes')).obj.tarjetas[0].sugerencia).toEqual(r1.obj.sugerencia)
+    expect((await llamar(b, 'GET', '/api/charlas/tarjetas/9999/sugerencia')).status).toBe(404)
+  })
+
+  test('la sugerencia: sin base no sugiere (y no vuelve a preguntar); con opciones dice cuál; si el modelo falla, 502 y se puede reintentar', async () => {
+    const { sb, b, chat, tarjetas } = await preparar()
+    sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Cuánto le cobramos?' } }])
+    await chat('MCP_LLAMAR mandale los precios a Prospera')
+    const t = (await tarjetas()).tarjetas[0]
+    sb.responder('sugerencia', 'no sé')
+    expect((await llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`)).status).toBe(502)
+    sb.responder('sugerencia', '{"sugerir":false}')
+    const antes = sb.llamadas.length
+    expect((await llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`)).obj).toEqual({ sugerencia: null })
+    expect((await llamar(b, 'GET', `/api/charlas/tarjetas/${t.id}/sugerencia`)).obj).toEqual({ sugerencia: null })
+    expect(sb.llamadas.length).toBe(antes + 1)
+    expect(SugerenciaRespuesta.parsear('{"sugerir":true,"opcion":2,"texto":"Es lo que pidió.","respuestas":["x"]}', 2)).toEqual({ texto: 'Es lo que pidió.', respuestas: [], opcion: 1 })
+    expect(SugerenciaRespuesta.parsear('{"sugerir":true,"opcion":5,"texto":""}', 2)).toBeNull()
+    expect(SugerenciaRespuesta.parsear('{"sugerir":true,"texto":"","respuestas":["Sí","sí","No"," "]}')).toEqual({ texto: '', respuestas: ['Sí', 'No'] })
+    expect(SugerenciaRespuesta.parsear('nada')).toBeUndefined()
   })
 
   test('una sola pregunta por mensaje; un mensaje en otra charla no la cierra', async () => {
