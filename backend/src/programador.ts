@@ -305,7 +305,9 @@ export class Programador implements ProgramadorEntregas {
   readonly ejecuciones: Ejecuciones
   /** Pedidos de permiso de las corridas que esperan a la persona (permisos-tareas.ts). */
   readonly permisos: PermisosTareasDB
-  readonly sistema: string
+  private readonly sistemaFijo?: string
+  /** La zona del sistema en este momento (cambia si la persona elige otra en Ajustes › Fecha y hora). */
+  get sistema(): string { return this.sistemaFijo ?? zonaDelSistema() }
   private reloj: () => Date
   private readonly intervalo: number
   private readonly automatico: boolean
@@ -329,7 +331,7 @@ export class Programador implements ProgramadorEntregas {
     this.ejecuciones = new Ejecuciones(s.store.db)
     this.permisos = new PermisosTareasDB(s.store.db)
     this.reloj = op.reloj ?? (() => new Date())
-    this.sistema = op.sistema ?? zonaDelSistema()
+    this.sistemaFijo = op.sistema
     this.automatico = s.env.HQ_PROGRAMADOR !== '0'
     const t = Number((s.env.HQ_PROGRAMADOR_INTERVALO ?? '').trim())
     this.intervalo = (s.env.HQ_PROGRAMADOR_INTERVALO ?? '').trim() !== '' && Number.isFinite(t) && t > 0 ? t : Programador.intervaloPorDefecto

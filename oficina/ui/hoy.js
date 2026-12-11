@@ -128,13 +128,21 @@ App.Hoy = (function () {
   function llenar(cont) {
     if (!datos.parte) { App.add(App.vaciar(cont), App.cargando('Trayendo lo de hoy…')); trabajando = null; return; }
     var conAgenda = !!App.Agenda;
-    var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, sinMasTarde: conAgenda, alCambiar: function () { traer(true); } });
+    var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, sinMasTarde: conAgenda, alCambiar: function () { traer(true); }, alElegir: alElegir });
     trabajando = g.trabajando;
     App.add(App.vaciar(cont), h('div.hoy-bloques', g.nodos, conAgenda ? App.Agenda.seccion({ hoy: true }) : null, App.Parte.pie(datos.parte)));
   }
+  /* lo que se resuelve sin salir (una pregunta, una propuesta, una entrega) abre la Bandeja con ese renglón elegido: ahí
+     está su detalle, al lado de la lista (parte.js elegir) */
+  function alElegir(it) {
+    App.Parte.elegir(it.clave);
+    cerrar();
+    if (hojaM) hojaM.cerrar();
+  }
+  function cxElegir() { return { elegir: alElegir, items: [] }; }
   function pintarTrabajando() {
     if (!visible() || !trabajando || !trabajando.isConnected || !datos.parte) return;
-    var nuevo = App.Parte.seccionTrabajando(datos.parte);
+    var nuevo = App.Parte.seccionTrabajando(datos.parte, cxElegir());
     trabajando.replaceWith(nuevo); trabajando = nuevo;
     pintarCab();
   }
@@ -147,7 +155,7 @@ App.Hoy = (function () {
   function alTrabajos() {
     pintarVivo();
     if (trabajando && trabajando.isConnected && datos.parte) {
-      var nuevo = App.Parte.seccionTrabajando(datos.parte);
+      var nuevo = App.Parte.seccionTrabajando(datos.parte, cxElegir());
       trabajando.replaceWith(nuevo); trabajando = nuevo;
     }
     if (visible()) pintarCab();

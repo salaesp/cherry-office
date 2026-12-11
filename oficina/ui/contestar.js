@@ -72,5 +72,17 @@ App.Contestar = (function () {
     return caja;
   }
 
-  return { boton: boton, mandar: mandar, campo: campo, hecho: hecho, puede: puede, de: function (clave) { return registro[clave] || null; } };
+  /* «Dárselo a un agente» (un pendiente del reporte de la secretaría o de una reunión): no arma una tarea, se lo deriva. Le
+     llega como mensaje en una charla nueva con ese agente, que se pone a trabajar ya; en la Bandeja se lo ve trabajando
+     (bandeja-detalle.js) y, si te necesita, te pregunta ahí. `alResponder()` al terminar. Devuelve la charla. */
+  function derivar(agente, texto, alResponder) {
+    var a = App.agente && App.agente(agente);
+    if (!a || !App.Agente || !App.Agente.mandar) return null;
+    var sid = App.Agente.mandar(agente, texto, function () { if (alResponder) alResponder(); }, App.uuid());
+    if (App.BandejaDetalle) App.BandejaDetalle.anotar(agente, texto, sid);
+    App.aviso('Se lo pasaste a ' + a.nombre + '.', false, { texto: 'Ver la charla', fn: function () { App.Agente.abrirSesion(agente, sid); } });
+    return sid;
+  }
+
+  return { boton: boton, mandar: mandar, campo: campo, hecho: hecho, puede: puede, derivar: derivar, de: function (clave) { return registro[clave] || null; } };
 })();

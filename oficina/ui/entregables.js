@@ -24,7 +24,21 @@ App.Entregables = (function () {
   function nombreDe(e) { return e.origen === 'persona' && !e.agente ? 'Vos' : nombre(e.agente); }
   function nombre(id) { var a = id && App.agente(id); return a ? a.nombre : (id ? App.humano.quien(id) : 'Reunión'); }
   function origenTxt(o) { return ORIGEN[o] || 'Otro origen'; }
-  function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'entregables'; }
+  /* El detalle de una entrega también se puede ver adentro de la Bandeja (bandeja-detalle.js), al lado de la lista: ahí no es
+     el panel sino una caja (`enCaja`: {cont, alCambiar}). Todo lo que pinta el detalle va a `der()`; lo que en el panel
+     vuelve a la lista o pasa a la próxima, en la caja avisa con `alCambiar` (la Bandeja se pone al día y sigue con lo que viene). */
+  var enCaja = null;
+  function der() { return enCaja ? enCaja.cont : App.dom.derecho; }
+  function abiertoPanel() {
+    if (enCaja) { if (enCaja.cont.isConnected) return true; enCaja = null; abierta = null; }
+    return App.modoDerecho && App.modoDerecho() === 'entregables';
+  }
+  function verEnCaja(cont, id, alCambiar) {
+    clearTimeout(relojAccion);
+    enCaja = { cont: cont, alCambiar: alCambiar || null };
+    ponerDonde('bandeja');
+    verEntrega(+id);
+  }
 
   /* ---------------- contador (con cada /api/actividad) ---------------- */
   var teEsperan = 0;   // preguntas y delegaciones propuestas de las charlas (las propuestas de acción ya son entregas)
@@ -85,6 +99,7 @@ App.Entregables = (function () {
   function archivo(id) { abrirEn('archivos', id); }
   function abrirEn(d, id) {
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
+    enCaja = null;
     ponerDonde(d);               // antes de abrir: la sección y la ruta dependen de dónde se abre
     abierta = id ? +id : null;   // antes de abrir: la ruta lleva la entrega
     App.abrirDerecho('entregables');
@@ -129,6 +144,7 @@ App.Entregables = (function () {
   function soloActas(es) { return es.filter(function (e) { return filtro.agente !== '__reunion' || !e.agente; }); }
 
   function pintarLista() {
+    if (enCaja) { var avisar = enCaja.alCambiar; if (enCaja.cont.isConnected) { if (avisar) avisar(); } else enCaja = null; return; }
     if (!abiertoPanel()) return;
     if (abierta !== null) { abierta = null; App.Nav.alAbrir('entregables'); }
     if (donde === 'archivos') { pintarArchivo(); return; }
@@ -171,6 +187,7 @@ App.Entregables = (function () {
   /* la lista con un estado elegido: «Hoy» la abre en «Sin revisar» (el número de entregas nuevas) o en «Todas» (el
      historial, que en el celular no tiene otra entrada) */
   function lista(estado) {
+    enCaja = null;
     ponerDonde('bandeja');
     filtro.estado = estado || '';
     abierta = null;
@@ -321,9 +338,10 @@ App.Entregables = (function () {
   function verEntrega(id) {
     var cambio = abierta !== id;
     abierta = id;
-    if (!abiertoPanel()) App.abrirDerecho('entregables'); else if (cambio) App.Nav.alAbrir('entregables');
-    var der = App.dom.derecho;
-    App.vaciar(der).appendChild(App.cargando('Trayendo la entrega…'));
+    if (enCaja && !enCaja.cont.isConnected) enCaja = null;
+    if (enCaja) { /* en la Bandeja: ni cambia el panel ni la ruta */ }
+    else if (!abiertoPanel()) App.abrirDerecho('entregables'); else if (cambio) App.Nav.alAbrir('entregables');
+    App.vaciar(der()).appendChild(App.cargando('Trayendo la entrega…'));
     api().get('/api/entregas/' + id).then(function (r) { if (abierta === id) pintarDetalle(r.entrega); })
       .catch(function (e) { App.fallo(e); pintarLista(); });
   }
@@ -395,17 +413,17 @@ App.Entregables = (function () {
      botones y todo lo demás en el «⋯» de la cabecera. */
   function pintarDetalle(e) {
     if (!abiertoPanel() || abierta !== e.id) return;
-    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel.entrega'), pie = h('div.der-pie');
+    var cuerpo = h('div.cuerpo-panel.entrega'), pie = h('div.der-pie');
     var bloqueAviso = h('div'), bloqueEspera = h('div'), bloqueAccion = h('div');
     var volver = donde === 'archivos' ? { texto: 'Entregas', titulo: 'Volver a todas las entregas', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
       : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
     var ag = e.agente && App.agente(e.agente);
     /* flujo, acción y charla de origen llegan aparte: el «⋯» se arma al tocarlo, con lo que haya */
     var extra = { corrida: null, accion: null, charla: null, sobrantes: [] };
-    var cab = App.cabPanel({ titulo: tituloDetalle(e), sub: quienCuando(e), estado: estadoDe(e, null), volver: volver,
+    var cab = App.cabPanel({ titulo: tituloDetalle(e), sub: quienCuando(e), estado: estadoDe(e, null), volver: enCaja ? null : volver, sinVolver: !!enCaja,
       icono: ag && e.origen !== 'reunion' ? ag : e.origen === 'reunion' ? 'reunion' : e.origen === 'flujo' ? 'flujo' : 'libro',
       mas: function () { return itemsMas(e, extra); }, notaMas: function () { return notaDe(e); } });
-    App.add(App.vaciar(der), cab, h('div.der-cuerpo', cuerpo), pie);
+    App.add(App.vaciar(der()), cab, h('div.der-cuerpo', cuerpo), pie);
     App.add(cuerpo, bloqueAviso, bloqueEspera, bloqueAccion);
     /* una tarea que salió de una charla: «Ver la charla con…» en el «⋯» */
     if (e.origen === 'tarea' && e.ref) api().get('/api/tareas/' + encodeURIComponent(e.ref)).then(function (r) {
@@ -1058,7 +1076,7 @@ App.Entregables = (function () {
 
   /* después de «Listo»: la próxima sin revisar, o la lista si no queda ninguna */
   function siguienteOLista(actual) {
-    if (donde === 'archivos') { pintarLista(); return; }   // en el archivo no hay «la próxima»: vuelve a la lista
+    if (enCaja || donde === 'archivos') { pintarLista(); return; }   // en el archivo (o en la Bandeja) no hay «la próxima»: vuelve a la lista
     api().get('/api/entregas', { estado: 'sin_revisar', limite: 1 }).then(function (r) {
       var sig = (r.entregas || [])[0];
       if (sig && sig.id !== actual) verEntrega(sig.id); else pintarLista();
@@ -1078,7 +1096,7 @@ App.Entregables = (function () {
   if (App.on) App.on('actividad', alActividad);
 
   return {
-    abrir: abrir, archivo: archivo, lista: lista, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
+    abrir: abrir, archivo: archivo, lista: lista, enCaja: verEnCaja, siguiente: siguiente, pintarTarjetas: pintarTarjetas,
     abierta: function () { return abierta; },
     donde: function () { return donde; },
     sinRevisar: function () { return sinRevisar; }, dobles: dobles,
@@ -1087,6 +1105,6 @@ App.Entregables = (function () {
     /* lo llaman avisos y permisos cuando cambian: después de que todos leyeron la misma actividad */
     contador: function () { setTimeout(pintarNumero, 0); },
     refrescar: refrescarUltimas,
-    alCerrarPanel: function () { abierta = null; clearTimeout(relojAccion); }
+    alCerrarPanel: function () { if (enCaja) return; abierta = null; clearTimeout(relojAccion); }
   };
 })();

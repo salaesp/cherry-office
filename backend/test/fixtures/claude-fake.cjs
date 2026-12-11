@@ -138,6 +138,11 @@ async function main() {
     if (fs.existsSync(p('resp.juez.json'))) { process.stdout.write(fs.readFileSync(p('resp.juez.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"preguntar":false,"razon":"Reversible y con el dato completo."}', is_error: false })); fin(); return 0
   }
+  // la sugerencia de respuesta de la Bandeja (sugerencia-respuesta.ts): lo de resp.sugerencia.json si existe
+  if (m.includes('a contestar rápido una pregunta')) {
+    if (fs.existsSync(p('resp.sugerencia.json'))) { process.stdout.write(fs.readFileSync(p('resp.sugerencia.json'))); fin(); return 0 }
+    salida(JSON.stringify({ type: 'result', result: '{"sugerir":true,"texto":"Conviene el mail: es más rápido.","respuestas":["Sí, dale","No, esperá"]}', is_error: false, total_cost_usd: 0.002 })); fin(); return 0
+  }
   // ejecutar una acción (acciones.ts): usa la herramienta y devuelve lo que creó; deshacerla: resp.deshacer.json si existe
   {
     const ac = /^Acción aprobada \(([^)]+)\):/m.exec(m)

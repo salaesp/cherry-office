@@ -12,7 +12,7 @@
 //   - la oficina, entera;
 //   - `hq.db` entera: conversaciones, reuniones, entregas, costos, tareas, la secretaría y los chats y mensajes de WhatsApp;
 //   - la memoria de la secretaría (`<datosDir>/secretaria/`, solo sus carpetas de memoria) y la agenda de la Bandeja;
-//   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor, voz) y la calibración del
+//   - las preferencias de Ajustes (permisos, conectores, formato de hora, zona horaria, modelos, IA, motor, voz) y la calibración del
 //     consumo (`puntos_por_usd`);
 //   - los conectores MCP agregados (`conectores-mcp.json`) con sus claves y sesiones: acá están cifrados con el llavero de
 //     esta compu, así que viajan en claro DENTRO del archivo (que va cifrado entero) y al importar se vuelven a cifrar con
@@ -51,11 +51,12 @@ import { bajadasDe } from './bajadas.js'
 import { SQLiteDB, txt, type SQLValor } from './sqlite.js'
 import { conAvance, tamTrabajo } from './trabajos.js'
 import { Validar } from './validar.js'
+import { aplicarZonaHoraria } from './hora.js'
 
 export const extensionMudanza = '.oficina-mudanza'
 export const minClave = 8
 /** Preferencias de config.json que viajan (el resto son rutas o datos de esta compu). */
-export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'modelos', 'ia', 'motor', 'voz', 'puntos_por_usd'] as const
+export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'zona_horaria', 'modelos', 'ia', 'motor', 'voz', 'puntos_por_usd'] as const
 /** Lo que no viaja y se avisa al exportar y al importar. */
 export const avisoNoViaja = 'La sesión de WhatsApp, los secretos, la sesión de Instagram y los dispositivos vinculados (celular, charm, navegadores, apps conectadas) no viajan: en la compu nueva volvé a vincularlos.'
 export const avisoApagarVieja = 'Cuando la oficina nueva ande, apagá la de la compu anterior: si las dos quedan prendidas, las dos corren las tareas programadas y la secretaría, y los conectores que entran con sesión pueden quedar sin sesión en una de ellas.'
@@ -731,6 +732,7 @@ export class MudanzaRouter implements SubRouter {
     const prefs: Obj = {}
     if (esObjeto(man.preferencias)) for (const k of preferencias) if (man.preferencias[k] !== undefined) prefs[k] = man.preferencias[k]
     config.aplicar(JSON.stringify(prefs), config.home)
+    if (config.zonaHoraria !== undefined) aplicarZonaHoraria(config.zonaHoraria)
     // las que `Oficinas` no vuelve a escribir al guardar su estado (la calibración) van a config.json acá
     if (prefs.puntos_por_usd !== undefined) {
       try {

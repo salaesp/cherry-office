@@ -176,13 +176,17 @@ App.Parte = (function () {
     ((p || {}).flujos || []).forEach(function (f) { if (f.arrancoSid) sids[f.arrancoSid] = true; });
     return sids;
   }
+  /* lo que acabás de contestar en el detalle (bandeja-detalle.js) sale de la lista en el momento, sin esperar a que el
+     backend lo dé por respondido (lo hace cuando el mensaje llega a la charla); un minuto alcanza de sobra */
+  var contestadas = {};
+  function contestada(clave) { var c = contestadas[clave]; if (c && Date.now() - c > 60000) { delete contestadas[clave]; return false; } return !!c; }
   function corridaDeEntrega(e) { var m = /^flujo:(\d+):/.exec(String((e && e.ref) || '')); return m ? m[1] : null; }
   function sinFlujos(p, pend) {
     var ab = flujosAbiertos(p), sids = charlasDeFlujos(p);
     return {
       abiertos: ab,
       esperan: ((p || {}).flujos || []).filter(function (f) { return FLUJO_TE_ESPERA[f.estado]; }),
-      tarjetas: ((pend || {}).tarjetas || []).filter(function (t) { return !(t.tipo === 'flujo' && t.corrida != null && ab[String(t.corrida)]); }),
+      tarjetas: ((pend || {}).tarjetas || []).filter(function (t) { return !(t.tipo === 'flujo' && t.corrida != null && ab[String(t.corrida)]) && !contestada('t' + t.id); }),
       avisos: ((p || {}).teNecesita || []).filter(function (a) { return !(a.tipo === 'flujo' && ab[String(a.ref)]) && !(a.tipo === 'respuesta' && sids[String(a.ref)]); }),
       entregas: (((p || {}).paraRevisar || {}).entregas || []).filter(function (e) { var c = corridaDeEntrega(e); return !(c && ab[c]); })
     };
@@ -196,8 +200,12 @@ App.Parte = (function () {
   function textoDe(frase) { return [].concat(frase).map(function (x) { return x && x.nodeType ? x.textContent : x == null ? '' : String(x); }).join(''); }
   function renglon(op) {
     var m = op.marca, marca = m && typeof m === 'object' && !m.nodeType ? App.retratoImg(m, 'rg-cara', 48) : h('span.rg-cara.ico', App.icono(m || 'chispa'));
-    var abrir = op.alTocar || null;
+    /* con `cx` (la Bandeja y Hoy), lo que se puede resolver sin salir (op.item) no navega: se elige y se abre su detalle */
+    var it = op.item && op.cx && op.cx.elegir ? op.item : null;
+    var abrir = it ? function () { op.cx.elegir(it); } : op.alTocar || null;
+    if (it) op.cx.items.push(it);
     return h('div.rg' + (op.punto ? '.' + op.punto : '') + (abrir ? '.tocable' : ''), {
+      'data-clave': it ? it.clave : null,
       onclick: abrir, role: abrir ? 'button' : null, tabindex: abrir ? '0' : null, title: op.title || textoDe(op.frase),
       onkeydown: abrir ? function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); } } : null
     }, h('i.rg-punto', { 'aria-hidden': 'true' }), marca, h('div.rg-frase', op.frase),
@@ -211,7 +219,7 @@ App.Parte = (function () {
   var JUEZ_MIRA = 'el juez lo está mirando';
   /* lo que te espera, en orden: preguntas y propuestas de las charlas, acciones, cambios en la oficina, «Para la memoria»,
      los flujos que te tocan y los avisos que piden algo */
-  function filasEsperan(p, pend, alCambiar) {
+  function filasEsperan(p, pend, alCambiar, cx) {
     var out = [], sf = sinFlujos(p, pend);
     sf.tarjetas.forEach(function (t) {
       var ag = App.agente(t.agente), quien = b(nombre(t.agente)), frase;
@@ -222,18 +230,18 @@ App.Parte = (function () {
         frase = t.modo === 'crear' ? [quien, ' te propone un proyecto: ', t.nombre] : t.modo === 'hitos' ? [quien, ' te propone hitos para «' + pr + '»'] : [quien, ' te propone sumar la charla a «' + pr + '»'];
       } else frase = [quien, ' te propone pasárselo a ', b(nombre(t.para)), t.texto ? ': ' + t.texto : ''];
       out.push(renglon({ punto: 'espera', marca: ag || 'chispa', frase: frase, cuando: t.juezMira ? null : t.creado, cuandoTxt: t.juezMira ? JUEZ_MIRA : null,
-        alTocar: function () { aCharla(t.agente, t.session); } }));
+        cx: cx, item: { clave: 't' + t.id, tipo: 'tarjeta', espera: true, t: t }, alTocar: function () { aCharla(t.agente, t.session); } }));
     });
     (pend.acciones || []).forEach(function (a) {
       out.push(renglon({ punto: 'espera', marca: App.agente(a.agente) || 'chispa', frase: [b(nombre(a.agente)), ' te propone: ', a.resumen || 'una acción'],
-        cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null,
+        cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null, cx: cx, item: { clave: 'a' + a.id, tipo: 'accion', espera: true, a: a },
         alTocar: function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); } }));
     });
     /* cambios en la oficina que propuso la secretaría (uno por charla): se aprueban en su charla */
     (pend.cambios || []).forEach(function (g) {
       var ts = g.tarjetas || [], vivas = ts.filter(function (t) { return t.estado !== 'descartada'; }).length || ts.length, t0 = ts[0] || {};
       out.push(renglon({ punto: 'espera', marca: App.agente(g.agente) || 'chispa', frase: [b(nombre(g.agente)), ' te propone ', App.plural(vivas, 'cambio', 'cambios'), ' en la oficina'],
-        cuando: t0.creado || t0.creada, alTocar: function () { aCharla(g.agente, g.session); } }));
+        cuando: t0.creado || t0.creada, cx: cx, item: { clave: 'c' + g.session, tipo: 'cambios', espera: true, g: g }, alTocar: function () { aCharla(g.agente, g.session); } }));
     });
     /* «Para la memoria»: lo que se propone recordar de las charlas (aprendizajes-charla.ts), lo que anotaron los Claude de
        afuera (memoria-externa.ts), lo que la secretaría sugiere compartir (secretaria-memoria.ts) y lo que espera del
@@ -248,13 +256,15 @@ App.Parte = (function () {
         title: partes.join(' · ') + ': leelo antes de aprobarlo', alTocar: function () { if (App.ParaLaMemoria) App.ParaLaMemoria.abrir(alCambiar); } }));
     }
     /* los flujos que te esperan: un renglón cada uno, con la cara de quien lo arrancó; abre la corrida */
-    var avisoDe = {};
+    var avisoDe = {}, tarjetaDe = {};
     (p.teNecesita || []).forEach(function (a) { if (a.tipo === 'flujo') avisoDe[String(a.ref)] = a; });
+    (pend.tarjetas || []).forEach(function (t) { if (t.tipo === 'flujo' && t.corrida != null) tarjetaDe[String(t.corrida)] = t; });
     sf.esperan.forEach(function (f) {
       var a = avisoDe[String(f.corrida)], paso = f.pasoNombre || 'paso ' + (f.paso + 1);
       out.push(renglon({ punto: 'espera', marca: App.agente(f.arranco) || App.agente(f.quien) || 'flujo',
         frase: [b(f.nombre || f.flujoNombre), f.estado === 'esperando_aprobacion' ? ': para aprobar «' + paso + '»' : ': te toca «' + paso + '»'],
         cuando: f.desde, cuandoTxt: f.dias > 1 ? diasTxt(f.dias) : null,
+        cx: cx, item: { clave: 'f' + f.corrida, tipo: 'flujo', espera: true, f: f, t: tarjetaDe[String(f.corrida)] || null },
         alTocar: function () { if (a) abrirAviso(a); else if (App.Flujos && App.Flujos.verCorrida) App.Flujos.verCorrida(f.corrida); } }));
     });
     sf.avisos.filter(avisoPide).forEach(function (a) {
@@ -305,15 +315,17 @@ App.Parte = (function () {
     }).catch(function () { /* se ve igual; queda sin revisar */ });
     App.Entregables.abrir(e.id);
   }
-  function filasEntregas(p, pend, alCambiar) {
+  function filasEntregas(p, pend, alCambiar, cx) {
     var rev = p.paraRevisar || { total: 0, entregas: [] }, conAccion = {}, sf = sinFlujos(p, pend), out = { espera: [], leer: [] };
     (pend.acciones || []).forEach(function (a) { if (a.entrega) conAccion[a.entrega] = true; });
     sf.entregas.forEach(function (e) {
       var c = claseEntrega(e);
       if (conAccion[e.id] || c === 'charla') return;
       var marca = (e.agente && App.agente(e.agente)) || (e.origen === 'reunion' ? 'reunion' : 'bandeja');
-      if (c === 'piden') out.espera.push(renglon({ punto: 'espera', marca: marca, frase: frasesEntrega(e), cuando: e.creada, alTocar: function () { App.Entregables.abrir(e.id); } }));
-      else out.leer.push(renglon({ punto: 'leer', marca: marca, frase: frasesEntrega(e), cuando: e.creada, alTocar: function () { abrirParaLeer(e, alCambiar); } }));
+      if (c === 'piden') out.espera.push(renglon({ punto: 'espera', marca: marca, frase: frasesEntrega(e), cuando: e.creada, cx: cx, item: { clave: 'e' + e.id, tipo: 'entrega', espera: true, e: e },
+        alTocar: function () { App.Entregables.abrir(e.id); } }));
+      else out.leer.push(renglon({ punto: 'leer', marca: marca, frase: frasesEntrega(e), cuando: e.creada, cx: cx, item: { clave: 'e' + e.id, tipo: 'entrega', espera: false, e: e },
+        alTocar: function () { abrirParaLeer(e, alCambiar); } }));
     });
     var leer = typeof rev.paraLeer === 'number' ? rev.paraLeer : 0, mas = leer - out.leer.length;
     if (mas > 0) out.leer.push(renglon({ marca: 'bandeja', frase: ['Y ' + App.plural(mas, 'entrega más', 'entregas más') + ' para leer'], alTocar: function () { verEntregas('sin_revisar'); } }));
@@ -350,8 +362,11 @@ App.Parte = (function () {
   /* Lo que está trabajando, al final de la lista y en gris (sin puntito): la reunión, quién está trabajando (en vivo, con
      App.E.actividad), los trabajos de fondo y lo que está en marcha o frenado: flujos en curso, esperas entre agentes y
      bloqueos. Un renglón cada uno, dicho como frase. */
-  function filasTrabajando(p) {
-    var out = [], r = App.E.reunion, act = App.E.actividad || {}, ps = perms();
+  function filasTrabajando(p, cx) {
+    var out = [], r = App.E.reunion, act = App.E.actividad || {}, ps = perms(), D = App.BandejaDetalle;
+    /* a quien le contestaste recién se lo ve enseguida, aunque todavía no figure trabajando */
+    var ids = Object.keys(act);
+    if (D) D.reciencitos().forEach(function (id) { if (ids.indexOf(id) < 0 && App.agente(id)) ids.push(id); });
     if (r && (r.estado === 'en_curso' || r.estado === 'esperando')) {
       out.push(renglon({ marca: 'reunion', frase: ['Reunión ', b('«' + (r.titulo || r.tema || 'Reunión') + '»'), r.estado === 'en_curso' ? ' en curso' : ' esperándote'],
         title: (r.agentes || []).map(nombre).join(', '), alTocar: function () { App.Reunion.ver(r.id); } }));
@@ -363,12 +378,18 @@ App.Parte = (function () {
       var t = act[f.quien], nom = f.nombre || f.flujoNombre || '';
       if (t && !FLUJO_TE_ESPERA[f.estado] && f.estado !== 'trabada' && nom && String(t.tarea || '').indexOf(nom) === 0) enFlujo[f.quien] = f.corrida;
     });
-    Object.keys(act).forEach(function (id) {
+    ids.forEach(function (id) {
       if (r && r.estado === 'en_curso' && (r.agentes || []).indexOf(id) >= 0) return;   // ya está en el de la reunión
       if (enFlujo[id] !== undefined) return;   // ya está en el de su flujo
       var t = act[id] || {}, frenado = ps.some(function (x) { return x.agente === id; });
+      /* el renglón sigue vivo después de contestarle: unos segundos tu respuesta, después en qué está (con el puntito
+         verde latiendo); cuando vuelve a necesitarte, sube en rojo */
+      var rec = D ? D.reciente(id) : null;
+      var frase = frenado ? [b(nombre(id)), ' te pide permiso'] : rec && rec.fresco ? [b(nombre(id)), ' · le contestaste: «' + rec.texto + '»']
+        : [b(nombre(id)), t.tarea ? ' está trabajando: ' + t.tarea : ' está trabajando…'];
       /* con conversación (una tarea, un encargo, una charla): se abre esa, en vivo; si no, la del agente */
-      out.push(renglon({ marca: App.agente(id) || 'personas', frase: frenado ? [b(nombre(id)), ' te pide permiso'] : [b(nombre(id)), t.tarea ? ' está trabajando: ' + t.tarea : ' está trabajando…'],
+      out.push(renglon({ punto: frenado ? '' : 'vivo', marca: App.agente(id) || 'personas', frase: frase,
+        cx: cx, item: rec && !frenado ? { clave: 'w' + id, tipo: 'trabaja', espera: false, agente: id, tarea: t.tarea || '', sid: t.sid || rec.sid || null } : null,
         alTocar: function () { if (t.sid) App.Agente.abrirSesion(id, t.sid); else App.Agente.abrir(id); } }));
     });
     /* los trabajos de fondo que no son de un agente (trabajos.js): traer anteriores, una mudanza, subir archivos… */
@@ -403,8 +424,8 @@ App.Parte = (function () {
     });
     return out;
   }
-  function seccionTrabajando(p) {
-    var filas = filasTrabajando(p || {});
+  function seccionTrabajando(p, cx) {
+    var filas = filasTrabajando(p || {}, cx);
     return filas.length ? h('div.rg-lista.rg-trab', filas) : h('div.oculto');
   }
 
@@ -433,15 +454,19 @@ App.Parte = (function () {
       out.push(App.seccion('Te piden permiso', h('div.permisos-lista.en-hoy', vis.map(App.Permisos.tarjeta)), { cuenta: String(ps.length),
         accion: ps.length > vis.length ? h('button.enlace', { type: 'button', onclick: function () { App.Nav.ir('#/bandeja/hoy'); } }, 'Ver todos') : null }));
     }
-    var ent = filasEntregas(p, pend, op.alCambiar);
-    var fj = filaJuez(pend), filas = filasEsperan(p, pend, op.alCambiar).concat(ent.espera, ent.leer, fj ? [fj] : []);
+    /* op.alElegir(item): lo que se resuelve sin salir se elige en vez de navegar (la Bandeja abre su detalle; Hoy la abre ahí) */
+    var cx = op.alElegir ? { elegir: op.alElegir, items: [] } : null;
+    var esperan = filasEsperan(p, pend, op.alCambiar, cx);
+    var ent = filasEntregas(p, pend, op.alCambiar, cx);
+    var fj = filaJuez(pend), filas = esperan.concat(ent.espera, ent.leer, fj ? [fj] : []);
     if (filas.length) out.push(h('div.rg-lista', filas));
-    var tr = seccionTrabajando(p);
+    var cxT = cx ? { elegir: cx.elegir, items: [] } : null;
+    var tr = seccionTrabajando(p, cxT);
     if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
     out.push(tr);
     var prox = op.sinMasTarde ? [] : (p.proximas || []).slice(0, op.max || 5);
     if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
-    return { nodos: out, n: n, trabajando: tr };
+    return { nodos: out, n: n, trabajando: tr, items: cx ? cx.items : [], itemsTrabajando: cxT ? cxT.items : [] };
   }
   /* el pie: filas compactas y tocables (antes eran enlaces subrayados sueltos): el informe del día (lleva a «Actividad»),
      y todas las entregas (Archivos › Entregas). El uso del plan está en el dock (compu) y en «Más» (celular) */
@@ -477,10 +502,27 @@ App.Parte = (function () {
   /* quién trabaja cambia seguido (actividad.js): se repinta solo esa sección (y el número), sin volver a pedir el parte */
   if (App.on) ['actividad', 'trabajos'].forEach(function (ev) { App.on(ev, function () {
     if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
-    var nuevo = seccionTrabajando(ultimoParte);
-    trabajandoEl.replaceWith(nuevo); trabajandoEl = nuevo;
+    repintarTrabajando();
     if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
+    /* alguien dejó de trabajar: puede haber dejado algo (una pregunta nueva, una entrega); la lista se pone al día */
+    if (ev === 'actividad') {
+      var ahora = Object.keys(App.E.actividad || {}), termino = trabajaban.some(function (id) { return ahora.indexOf(id) < 0; });
+      trabajaban = ahora;
+      if (termino) { clearTimeout(relojTermino); relojTermino = setTimeout(function () { if (abiertoPanel() && vista === 'pendientes') cargar(false); }, 700); }
+    }
   }); });
+  var trabajaban = [], relojTermino = null;
+  function repintarTrabajando() {
+    if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
+    var cxT = { elegir: elegir, items: [] }, nuevo = seccionTrabajando(ultimoParte, cxT);
+    trabajandoEl.replaceWith(nuevo); trabajandoEl = nuevo;
+    itemsTrab = cxT.items;
+    marcarElegida();
+    /* el detalle de quien trabaja sigue al día (en qué está); si dejó de trabajar, se va con la próxima carga */
+    var it = elegida && elegida.charAt(0) === 'w' ? porClave(elegida) : null;
+    if (it && ancho && cajaDet && cajaDet.isConnected) ponerDetalle(cajaDet, it);
+  }
+  if (App.BandejaDetalle) App.BandejaDetalle.alCambiar(repintarTrabajando);
 
   /* «Hoy: 3 tareas hechas · 1 con error · US$ 0,40»: la bajada de «Actividad» en el pie de la Bandeja y de Hoy */
   function resumenPaso(paso) {
@@ -565,18 +607,144 @@ App.Parte = (function () {
     var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
       return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
     });
-    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones, sinMasTarde: !!App.Agenda });
+    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones, sinMasTarde: !!App.Agenda, alElegir: elegir });
     ultimoParte = p; ultimoPend = pend || {}; trabajandoEl = g.trabajando;
+    itemsLista = g.items; itemsTrab = g.itemsTrabajando;
+    trabajaban = Object.keys(App.E.actividad || {});
     cabEl = cabecera(textoCuenta(g.n));
-    App.add(App.vaciar(der), cabEl, h('div.der-cuerpo', cuerpo));
+    ancho = der.getBoundingClientRect().width >= ANCHO_DET && !App.movil;
+    var it = acomodar();
+    var conDet = ancho && !!it, yIzq = 0, vieja = der.querySelector('.band-izq');
+    if (vieja) yIzq = vieja.scrollTop;
+    /* el detalle que sigue (la misma caja) conserva hasta dónde leíste y dónde estabas escribiendo */
+    var guardado = det && det.el.isConnected && !det.enHoja ? { foco: det.el.contains(document.activeElement) ? document.activeElement : null,
+      ys: [].map.call(det.el.querySelectorAll('.det-cuerpo, .der-cuerpo'), function (x) { return [x, x.scrollTop]; }) } : null;
+    App.add(App.vaciar(der), cabEl, h('div.der-cuerpo' + (conDet ? '.band-fijo' : ''), cuerpo));
+    vigilarAncho(der);
     var patrones = h('div');
     /* en el celular, una vez: instalar la app o prender los avisos (push.js); va al final para no tapar lo pendiente */
     var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(recargar) : null;
-    /* lo que te espera a la izquierda y tu agenda a la derecha; en lo angosto, una debajo de la otra (parte.css) */
-    var izq = h('div.band-izq');
-    App.add(izq, primerosPasos(recargar), g.nodos, patrones, pie(p), tjPush);
-    App.add(cuerpo, h('div.band-dos', izq, App.Agenda ? h('aside.band-der', App.Agenda.seccion()) : null));
+    /* lo que te espera a la izquierda y, al lado, el detalle de lo elegido: se resuelve ahí, sin salir (bandeja-detalle.js);
+       sin nada elegido, tu agenda. En lo angosto va una sola columna y el detalle se abre en una hoja (parte.css) */
+    var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion() : null;
+    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, pie(p), tjPush);
+    cajaDet = conDet ? cajaDe(it) : null;
+    App.add(cuerpo, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null));
+    if (conDet && yIzq) izq.scrollTop = yIzq;
+    if (guardado && cajaDet && cajaDet.isConnected) {
+      guardado.ys.forEach(function (x) { if (x[0].isConnected) x[0].scrollTop = x[1]; });
+      if (guardado.foco && guardado.foco.isConnected) { try { guardado.foco.focus({ preventScroll: true }); } catch (e) {} }
+    }
+    marcarElegida();
     pintarPatrones(patrones);
+  }
+
+  /* ---------------- elegir un renglón y resolverlo al lado ----------------
+     `elegida` es la clave del renglón abierto. En la compu, con lugar (ANCHO_DET), el detalle va en la columna de la
+     derecha y siempre hay algo elegido mientras algo te espere: al resolverlo se pasa solo a lo que sigue. En el celular
+     (o con el panel angosto) el detalle se abre en una hoja, con «N de M» y «Saltar». Lo que es para leer y quien está
+     trabajando quedan a la vista aunque salgan de la lista (`pegada`), hasta que elijas otra cosa. */
+  var ANCHO_DET = 860;
+  var itemsLista = [], itemsTrab = [], elegida = null, idxElegida = 0, pegada = null, ancho = false, cajaDet = null, det = null, hojaDet = null, quiereClave = null;
+  function porClave(c) { return itemsLista.concat(itemsTrab).filter(function (x) { return x.clave === c; })[0] || null; }
+  function esperan() { return itemsLista.filter(function (x) { return x.espera; }); }
+  function firma(it) { return JSON.stringify(it, function (k, v) { return k === 'sugerencia' ? undefined : v; }); }
+  /* qué queda elegido con la lista como está ahora; devuelve el item (o null) */
+  function acomodar() {
+    if (quiereClave) { var q = porClave(quiereClave); quiereClave = null; if (q) { elegida = q.clave; pegada = null; if (!ancho) setTimeout(function () { if (!hojaDet) abrirHojaDet(q); }, 0); } }
+    var it = elegida ? porClave(elegida) : null, es = esperan();
+    if (!it && pegada && pegada.clave === elegida) it = pegada;
+    if (it) { var i = es.indexOf(it); if (i >= 0) idxElegida = i; }
+    /* lo elegido ya no está (lo resolviste, o se resolvió solo): sigue lo que viene, en el mismo lugar de la lista */
+    if (!it && (ancho || hojaDet)) it = es[Math.min(idxElegida, es.length - 1)] || null;
+    elegida = it ? it.clave : null;
+    if (!it || it.espera) pegada = null;
+    if (hojaDet) { if (it && !ancho) pintarHojaDet(it); else { var hj = hojaDet; hojaDet = null; hj.cerrar(); } }
+    return it;
+  }
+  function marcarElegida() {
+    var der = App.dom.derecho;
+    [].forEach.call(der.querySelectorAll('.rg[data-clave]'), function (el) { el.classList.toggle('elegida', ancho && el.getAttribute('data-clave') === elegida); });
+  }
+  var cxDet = {
+    /* lo contestaste: sale de la lista ya, y se pasa a lo que sigue */
+    resuelto: function (it) { contestadas[it.clave] = Date.now(); repintar(); setTimeout(function () { cargar(false); }, 1500); if (App.Actividad) setTimeout(App.Actividad.ya, 400); },
+    /* algo cambió (aprobaste, descartaste, marcaste listo): la lista se pone al día */
+    cambio: function () { if (abiertoPanel() && vista === 'pendientes') cargar(false); if (App.Hoy && App.Hoy.recargar) App.Hoy.recargar(); }
+  };
+  function repintar() { if (abiertoPanel() && vista === 'pendientes' && ultimoParte) { pedido++; pintar(ultimoParte, ultimoPend); cargarLuego(); } }
+  var relojLuego = null;
+  function cargarLuego() { clearTimeout(relojLuego); relojLuego = setTimeout(function () { if (abiertoPanel() && vista === 'pendientes') cargar(false); }, 4000); }
+  /* la caja del detalle: la misma mientras lo elegido no cambie (lo que estabas escribiendo no se pierde al recargar) */
+  function cajaDe(it) {
+    var f = firma(it);
+    if (det && det.clave === it.clave && det.firma === f && !det.enHoja) return det.el;
+    var el = h('div.band-det');
+    det = { clave: it.clave, firma: f, el: el, enHoja: false };
+    setTimeout(function () { if (el.isConnected) App.BandejaDetalle.pintar(el, it, cxDet); }, 0);
+    return el;
+  }
+  function ponerDetalle(caja, it) {
+    var f = firma(it);
+    if (det && det.clave === it.clave && det.firma === f) return;
+    det = { clave: it.clave, firma: f, el: caja, enHoja: false };
+    App.BandejaDetalle.pintar(caja, it, cxDet);
+  }
+  function elegir(it) {
+    if (!App.BandejaDetalle) return;
+    elegida = it.clave;
+    pegada = it.espera ? null : it;
+    /* lo que es para leer queda leído al abrirlo (como siempre); sigue a la vista hasta que elijas otra cosa */
+    if (it.tipo === 'entrega' && !it.espera) App.api.post('/api/entregas/' + it.e.id + '/revisada').then(function () {
+      if (App.Actividad) App.Actividad.ya();
+      cargarLuego();
+    }).catch(function () { /* se ve igual; queda sin revisar */ });
+    if (ancho) { pedido++; pintar(ultimoParte, ultimoPend); cargarLuego(); }
+    else abrirHojaDet(it);
+  }
+  /* desde afuera (la lista Hoy del dock, la hoja del celular): abre la Bandeja con ese renglón elegido */
+  function elegirDesdeAfuera(clave) {
+    quiereClave = clave;
+    if (abiertoPanel() && vista === 'pendientes') { if (ultimoParte) { pedido++; pintar(ultimoParte, ultimoPend); } cargar(false); }
+    else App.Nav.ir('#/bandeja/hoy');
+  }
+  /* el detalle en una hoja (celular o panel angosto): arriba, cuál es de las que te esperan y «Saltar» a la que sigue */
+  function abrirHojaDet(it) {
+    if (hojaDet) { pintarHojaDet(it); return; }
+    hojaDet = App.hoja({ titulo: 'Bandeja', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
+      hojaDet = null; det = null;
+      if (!ancho) { elegida = null; pegada = null; }
+      if (abiertoPanel() && vista === 'pendientes') cargar(false);
+    } });
+    pintarHojaDet(it);
+  }
+  function pintarHojaDet(it) {
+    var es = esperan(), i = es.indexOf(it), f = firma(it);
+    hojaDet.titulo(i >= 0 && es.length > 1 ? (i + 1) + ' de ' + es.length : it.espera ? 'Te espera' : it.tipo === 'trabaja' ? 'Trabajando' : 'Para leer');
+    var barra = hojaDet.cuerpo.querySelector('.det-saltar');
+    if (barra) barra.remove();
+    if (i >= 0 && es.length > 1) hojaDet.cuerpo.insertBefore(h('div.det-saltar', h('button.enlace', { type: 'button', onclick: function () {
+      var sig = es[(i + 1) % es.length];
+      elegida = sig.clave; idxElegida = es.indexOf(sig); pintarHojaDet(sig);
+    } }, 'Saltar', App.icono('flecha'))), hojaDet.cuerpo.firstChild);
+    if (det && det.enHoja && det.clave === it.clave && det.firma === f && det.el.isConnected) return;
+    var vieja = hojaDet.cuerpo.querySelector('.band-det');
+    if (vieja) vieja.remove();
+    var el = h('div.band-det');
+    hojaDet.cuerpo.appendChild(el);
+    det = { clave: it.clave, firma: f, el: el, enHoja: true };
+    App.BandejaDetalle.pintar(el, it, cxDet);
+  }
+  /* el panel cambia de ancho (se agranda la ventana, termina de abrirse): si pasa de una columna a dos (o al revés), se rearma */
+  var obsAncho = null;
+  function vigilarAncho(der) {
+    if (!window.ResizeObserver || obsAncho) return;
+    obsAncho = new ResizeObserver(function () {
+      if (!abiertoPanel() || vista !== 'pendientes' || !ultimoParte) return;
+      var a = der.getBoundingClientRect().width >= ANCHO_DET && !App.movil;
+      if (a !== ancho) { pedido++; pintar(ultimoParte, ultimoPend); cargarLuego(); }
+    });
+    obsAncho.observe(der);
   }
 
   /* ---------------- «Lo que decidió el juez» ----------------
@@ -702,5 +870,6 @@ App.Parte = (function () {
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
     /* lo mismo en la lista Hoy del dock (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
+    elegir: elegirDesdeAfuera,
     grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta, verJuez: irJuez };
 })();
