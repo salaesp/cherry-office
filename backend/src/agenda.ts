@@ -27,10 +27,11 @@ import { carpetaSecretaria } from './secretaria-memoria.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { largo, prefijo } from './validar.js'
 
-export const LimitesAgenda = { maxDias: 14, maxEventos: 200, maxTareas: 100, maxTitulo: 150, maxLugar: 120 }
+export const LimitesAgenda = { maxDias: 14, maxEventos: 200, maxTareas: 100, maxTitulo: 150, maxLugar: 120, maxCon: 150 }
 const L = LimitesAgenda
 
-export type EventoAgenda = { dia: string; hora?: string; hasta?: string; titulo: string; lugar?: string }
+/** `con`: con quién (los invitados, en palabras), si lo tiene: de eso y del lugar sale el aviso de antes (secretaria.ts). */
+export type EventoAgenda = { dia: string; hora?: string; hasta?: string; titulo: string; lugar?: string; con?: string }
 /** `id`: el de Google Tasks (para abrirla allá y para marcarla hecha); `hora`: la que tiene programada, si tiene;
  *  `cerrando`: la persona la marcó hecha y la secretaría la está completando en Google Tasks (solo al leer) */
 export type TareaPersona = { titulo: string; dia?: string; hora?: string; id?: string; cerrando?: boolean }
@@ -147,7 +148,7 @@ function ordenar(es: EventoAgenda[]): EventoAgenda[] {
 
 function evento(e: unknown, i: number, desde: string, hasta: string): EventoAgenda {
   const n = `El evento ${i + 1}`
-  if (!esObjeto(e)) throw new ErrorAgenda(`${n} tiene que ser un objeto {dia, hora?, hasta?, titulo, lugar?}.`)
+  if (!esObjeto(e)) throw new ErrorAgenda(`${n} tiene que ser un objeto {dia, hora?, hasta?, titulo, lugar?, con?}.`)
   const dia = unaLinea(e.dia), titulo = unaLinea(e.titulo)
   if (!diaValido(dia)) throw new ErrorAgenda(`${n}: «dia» va como AAAA-MM-DD.`)
   if (dia < desde || dia > hasta) throw new ErrorAgenda(`${n} es del ${dia}, fuera de los días que revisaste (${desde} a ${hasta}).`)
@@ -162,6 +163,8 @@ function evento(e: unknown, i: number, desde: string, hasta: string): EventoAgen
   if (out.hasta && !out.hora) delete out.hasta
   const lugar = unaLinea(e.lugar)
   if (lugar !== '') out.lugar = largo(lugar) > L.maxLugar ? prefijo(lugar, L.maxLugar) : lugar
+  const con = Array.isArray(e.con) ? e.con.map(unaLinea).filter((x) => x !== '').join(', ') : unaLinea(e.con)
+  if (con !== '') out.con = largo(con) > L.maxCon ? prefijo(con, L.maxCon) : con
   return out
 }
 
@@ -194,7 +197,7 @@ export class HerramientasAgenda implements MCPHerramientas {
         eventos: {
           type: 'array',
           description: 'Todos los eventos de esos días (vacía si no hay ninguno)',
-          items: { type: 'object', properties: { dia: str('AAAA-MM-DD'), hora: str('HH:MM de inicio, 24 h; sin hora si es de todo el día'), hasta: str('HH:MM de fin (opcional)'), titulo: str('el título del evento'), lugar: str('dónde, si lo dice (opcional)') }, required: ['dia', 'titulo'] },
+          items: { type: 'object', properties: { dia: str('AAAA-MM-DD'), hora: str('HH:MM de inicio, 24 h; sin hora si es de todo el día'), hasta: str('HH:MM de fin (opcional)'), titulo: str('el título del evento'), lugar: str('dónde, si lo dice (opcional)'), con: str('con quién: los invitados por su nombre, sin la persona (opcional)') }, required: ['dia', 'titulo'] },
         },
         tareas: {
           type: 'array',

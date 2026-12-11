@@ -145,7 +145,9 @@ export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string)
  *  reporte y las entregas de reportes que no suenan (solo de fuentes «Sin aviso»). */
 export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[]
   /** las horas del reporte (HH:MM): lo para leer sale a esas horas */
-  horas?: string[] }
+  horas?: string[]
+  /** cuántas propuestas suyas suenan por día (0: sin tope); pasado eso esperan a la tanda de lo para leer */
+  tope?: number }
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>
 
@@ -269,9 +271,12 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   for (const e of lista) {
     if (e.origen !== 'propuesta' && e.sid && sidsConPropuesta.has(String(e.sid))) continue
     const ag = String(e.agente ?? ''), ref = String(e.ref ?? '')
-    // lo de la secretaría: su urgente (secretaria:<n>), su reporte (secretaria:r<n>) y sus propuestas
+    // lo de la secretaría: su urgente (secretaria:<n>), su reporte (secretaria:r<n>), su resumen de la mañana
+    // (secretaria:m<n>), el aviso de antes de un evento (secretaria:a<n>) y sus propuestas. El resumen y el aviso de
+    // antes salen a su hora, como el reporte: no esperan a la tanda de lo para leer
     const urgente = e.origen === 'secretaria' && /^secretaria:\d+$/.test(ref)
     const reporte = e.origen === 'secretaria' && /^secretaria:r\d+$/.test(ref)
+    const aSuHora = e.origen === 'secretaria' && /^secretaria:[ma]\d+$/.test(ref)
     const propuesta = e.origen === 'propuesta' && !!sec?.agente && ag === sec.agente
     if (propuesta && sec?.propuestas === 'reporte') continue   // la ves en el reporte
     if (reporte && sec?.silenciosas.includes(Number(e.id))) continue   // solo de fuentes «Sin aviso»
@@ -282,14 +287,14 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
       ? [{ id: 'no_urgente', titulo: 'No era urgente' }, { id: 'visto', titulo: 'Marcar como visto' }]
       : [{ id: 'visto', titulo: 'Marcar como visto' }, soloTexto ? { id: 'contestar', titulo: 'Contestar', escribir: 'Tu respuesta' }
         : { id: 'cambios', titulo: 'Pedir cambios', escribir: '¿Qué cambiarías?' }]
-    const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
+    const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte || aSuHora ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
-      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
+      ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte || aSuHora ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
       texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`,
       // lo urgente de la secretaría sale ya, como un permiso (no espera a que se calme la actividad)
       canal: urgente ? 'necesitan' : clase(e) === 'piden' ? 'entregas' : 'avance', ...(canalPropio ? { canalPropio } : {}),
       // lo que es para leer (no un reporte, que tiene su hora, ni un paso de flujo, que va con su flujo) espera a la tanda
-      ...(clase(e) === 'leer' && !reporte && !paso ? { paraLeer: true } : {}),
+      ...(clase(e) === 'leer' && !reporte && !aSuHora && !paso ? { paraLeer: true } : {}),
       ...(ag ? { agente: agente(ag) } : {}), botones })
   }
   // las que no vinieron de a una y esperan tu decisión (las para leer no suman, como el número de la Bandeja)
@@ -321,6 +326,9 @@ export class AvisosPush {
   private leerMirado = 0
   /** las horas de las tandas de lo para leer (las del reporte de la secretaría, si hay) */
   private horasLeer: string[] = horasLeerDefault
+  /** cuántas propuestas de la secretaría suenan por día (0: sin tope) y las que ya sonaron hoy (por tag) */
+  private tope = 0
+  private sonaronHoy = { dia: '', tags: new Set<string>() }
   /** lo que llegó a cada teléfono durante su no molestar: sale junto al terminar (por endpoint, por tag) */
   private enSilencioGuardado = new Map<string, Map<string, Mensaje>>()
   /** la última vez que la app dijo que la estás usando (cualquier pantalla: compu o celular) */
@@ -490,6 +498,8 @@ export class AvisosPush {
         // lo que se resolvió mientras esperaba (una entrega ya vista, un permiso ya contestado) no se manda
         armado = this.porFlujo([...juntado.filter((m) => vigentes.has(m.tag)), ...sueltas], act, ahora)
       }
+      // pasado el tope del día, las propuestas de la secretaría que no son urgentes esperan a la tanda, como lo para leer
+      this.toparPropuestas(armado, ahora)
       // lo para leer no suena solo: espera a la próxima hora de tanda (las del reporte) y sale junto, si sigue sin ver
       const ya: Mensaje[] = []
       for (const m of armado) {
@@ -507,6 +517,20 @@ export class AvisosPush {
       return 0
     } finally {
       this.mirando = false
+    }
+  }
+
+  /** El tope de preguntas por día (Ajustes › Secretaría, docs/plan-proactiva.md, etapa 5): las propuestas de la secretaría
+   *  (canal `sec_propuesta`) suenan hasta `tope` por día local; las siguientes pasan a lo para leer. Lo cambiado de una que
+   *  ya sonó no cuenta de nuevo. */
+  private toparPropuestas(armado: Mensaje[], ahora: number) {
+    const d = new Date(ahora)
+    const dia = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+    if (this.sonaronHoy.dia !== dia) this.sonaronHoy = { dia, tags: new Set() }
+    for (const m of armado) {
+      if (m.canalPropio !== 'sec_propuesta' || m.actualiza || this.sonaronHoy.tags.has(m.tag)) continue
+      if (this.tope > 0 && this.sonaronHoy.tags.size >= this.tope) m.paraLeer = true
+      else this.sonaronHoy.tags.add(m.tag)
     }
   }
 
@@ -634,8 +658,9 @@ export class AvisosPush {
       const a = await leer('/api/secretaria/avisos')
       const horas = Array.isArray(a.horas) ? a.horas.filter((h): h is string => minutos(h) !== undefined) : []
       ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
-        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas }
+        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas, tope: Number(a.tope) || 0 }
       this.horasLeer = horas.length ? horas : horasLeerDefault
+      this.tope = Number(a.tope) || 0
     }
     return ex
   }

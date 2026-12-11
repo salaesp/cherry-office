@@ -13,7 +13,44 @@ App.Propuestas = (function () {
     create_event: 'Crear el evento', update_event: 'Cambiar el evento', delete_event: 'Borrar el evento',
     update_values: 'Actualizar la planilla', batch_update_values: 'Actualizar la planilla', append_values: 'Agregar a la planilla' };
   function corto(herr) { return String(herr || '').replace(/^mcp__.*__/, ''); }
-  function textoAprobar(ac) { return TEXTO_ACCION[corto(ac.herramienta)] || 'Aprobar y ejecutar'; }
+  function textoAprobar(ac) { return ac && ac.mail ? 'Mandar' : TEXTO_ACCION[corto(ac.herramienta)] || 'Aprobar y ejecutar'; }
+
+  /* ---------------- respuesta ya escrita (docs/plan-proactiva.md, etapa 3) ----------------
+     La secretaría deja el mail escrito ({para, asunto, texto, estilo?}); la persona lo puede cambiar ahí mismo («Cambiar») y
+     elige «Mandar» o «Guardar borrador». Lo cambiado se guarda por acción, para que lo tome el botón de donde se apruebe. */
+  var editados = {};
+  function mailEscrito(ac) {
+    var m = ac.mail, pendiente = ac.estado === 'pendiente';
+    var fila = function (k, v, cls) { return v ? [h('div.prop-mail-k', k), h('div' + (cls || ''), v)] : []; };
+    var cuerpo = h('div.prop-mail-cuerpo', editados[ac.id] != null ? editados[ac.id] : m.texto);
+    var caja = h('div.prop-mail.escrito', h('div.prop-mail-cab', fila('Para', m.para), fila('Copia', m.cc), fila('Asunto', m.asunto || '(sin asunto)', '.prop-asunto')), cuerpo);
+    var pie = h('div.prop-mail-pie');
+    if (m.estilo) pie.appendChild(h('span.prop-mail-estilo', App.icono('lapiz'), 'Escrita como escribís vos'));
+    if (!pendiente && m.como === 'borrador') pie.appendChild(h('span.prop-mail-estilo', App.icono('ok'), 'Guardada como borrador'));
+    if (pendiente) {
+      var cambiar = h('button.rep-link', { type: 'button', onclick: function () {
+        var ta = h('textarea.campo.prop-mail-edit', { rows: 8, 'aria-label': 'Texto del mail', maxlength: 6000 });
+        ta.value = editados[ac.id] != null ? editados[ac.id] : m.texto;
+        ta.addEventListener('input', function () { editados[ac.id] = ta.value; });
+        cuerpo.replaceWith(ta);
+        cambiar.remove();
+        setTimeout(function () { ta.focus(); }, 0);
+      } }, 'Cambiar');
+      pie.appendChild(cambiar);
+    }
+    return h('div', caja, pie.childNodes.length ? pie : null);
+  }
+  /* El cuerpo de «ejecutar» de una acción: con un mail ya escrito, cómo (mandar o borrador) y el texto, si se cambió */
+  function cuerpoEjecutar(ac, como) {
+    if (!ac || !ac.mail) return undefined;
+    var b = { como: como || 'mandar' };
+    if (editados[ac.id] != null && editados[ac.id].trim() !== '' && editados[ac.id] !== ac.mail.texto) b.mail = { texto: editados[ac.id] };
+    return b;
+  }
+  /* Aprueba la propuesta de la entrega `entregaId`: `como` «borrador» la guarda como borrador (solo con mail escrito) */
+  function ejecutar(entregaId, ac, como) {
+    return App.api.post('/api/entregas/' + entregaId + '/ejecutar', cuerpoEjecutar(ac, como)).then(function (r) { if (ac) delete editados[ac.id]; return r; });
+  }
 
   /* los argumentos de la acción como filas «Para: …», «Asunto: …» en vez de JSON; lo que no se conoce se muestra con su clave en palabras */
   var CLAVES = { to: 'Para', cc: 'Con copia', bcc: 'Con copia oculta', subject: 'Asunto', body: 'Mensaje', message: 'Mensaje', text: 'Mensaje',
@@ -177,6 +214,7 @@ App.Propuestas = (function () {
     if (t === 'evento') { forma = ticket(d, op.compacto ? ac.resumen : null); resto = forma ? tabla(d, CLAVES_EVENTO) : null; }
     if (t === 'mail') { forma = mail(d); resto = tabla(d, CLAVES_MAIL); }
     if (t === 'planilla') forma = hoja(ac);
+    if (ac.mail && ac.mail.texto) { forma = mailEscrito(ac); resto = null; }
     if (!forma) { forma = tabla(d); resto = null; }
     var tiene = Object.keys(d).length > 0;
     return h('div.prop' + (op.compacto ? '.cmp' : ''),
@@ -189,7 +227,8 @@ App.Propuestas = (function () {
   }
 
   /* ---------------- reporte de la secretaría ---------------- */
-  var SECCIONES = { 'para hacer': 'hacer', 'para saber': 'saber', seguimiento: 'seguimiento', agenda: 'agenda', 'mañana': 'agenda' };
+  var SECCIONES = { 'para hacer': 'hacer', 'para saber': 'saber', seguimiento: 'seguimiento', agenda: 'agenda', 'mañana': 'agenda',
+    'empezá por': 'empezar', 'empeza por': 'empezar', 'tu día': 'dia', 'tu dia': 'dia' };   // las dos últimas, del resumen de la mañana
   function sinMarcas(s) { return String(s).replace(/^\s*[-*•]\s+/, '').trim(); }
 
   /* el texto con el formato de la consigna → {urgente, resumen, secciones:[{nombre, clave, items}]}; null si no lo sigue */
@@ -464,6 +503,12 @@ App.Propuestas = (function () {
           var p = partirFinal(it);
           return h('div.rep-seg', h('div.min', md(p[0])), p[1] ? h('span.cu.aviso', p[1]) : null);
         }))));
+      } else if (s.clave === 'empezar') {
+        caja.appendChild(seccionDe(s, h('div.rep-lista', s.items.map(function (it) {
+          return h('div.rep-item.rep-empezar', App.icono('flecha'), h('div.min', md(it)), h('span'));
+        }))));
+      } else if (s.clave === 'dia') {
+        caja.appendChild(seccionDe(s, h('div.rep-agenda.rep-dia', s.items.map(function (it) { return filaDia(it, op); }))));
       } else if (s.clave === 'agenda') {
         caja.appendChild(seccionDe(s, h('div.rep-agenda', s.items.map(function (it) {
           /* «vie 09:30 — evento» o «Vie 27, 06:30: evento» */
@@ -477,8 +522,59 @@ App.Propuestas = (function () {
       }
     });
     r.cierre.forEach(function (c) { caja.appendChild(h('div.prop-nota.rep-cierre', App.icono('ok'), md(c))); });
+    /* el resumen de la mañana: lo que hizo sola desde ayer (el juez la dejó), cada cosa con «Deshacer» */
+    if (op.solas && op.solas.length) {
+      caja.appendChild(seccion('Hice sola desde ayer', h('div.rep-lista', op.solas.map(function (a) { return filaSola(a, op); })),
+        'No hacía falta preguntarte: si algo no va, deshacelo.'));
+    }
     return caja;
   }
+
+  /* «Tu día» del resumen de la mañana: «HH:MM — evento — nota». Si la nota dice que se pisa con otro, «Proponer otro
+     horario» le pide a la secretaría que lo arregle (le llega en la conversación del resumen; propone el cambio para aprobar) */
+  function filaDia(it, op) {
+    var p = /^(.+?)\s[—–]\s(.+?)(?:\s[—–]\s(.+))?$/.exec(it);
+    if (!p) return [h('div.h'), h('div.e', md(it))];
+    var etq = p[1].replace(/\*\*/g, '').replace(/\b(\d{1,2}):(\d{2})\b(?!\s*[ap]\.?\s?m)/gi, function (x) { return App.hora(x); });
+    var nota = p[3] || '';
+    var pisa = /se pisa con\s+(.+?)\.?$/i.exec(nota);
+    var e = h('div.e', h('div', md(p[2])), nota ? h('div.rep-dia-nota', md(nota)) : null);
+    var sec = App.secretaria && App.secretaria();
+    if (pisa && sec && App.Contestar.puede({ agente: sec.id })) {
+      var clave = 'pisa:' + plegar(p[2]).slice(0, 120), hecho = App.Contestar.hecho(clave);
+      var pie = h('div.rep-prop-acc');
+      if (hecho) pie.appendChild(hecho);
+      else pie.appendChild(h('button.btn.chico', { type: 'button', onclick: function () {
+        App.Contestar.mandar({ clave: clave, agente: sec.id, nombre: sec.nombre, sid: op.sid && op.agente === sec.id ? op.sid : null,
+          alMandar: function () { App.vaciar(pie).appendChild(App.Contestar.hecho(clave)); App.aviso('Le pediste a ' + sec.nombre + ' otro horario.'); } },
+          '«' + plano(p[2]) + '» (' + plano(p[1]) + ') se pisa con ' + plano(pisa[1]) + '. Proponeme otro horario para uno de los dos (mirá el calendario y dejámelo para aprobar).');
+      } }, 'Proponer otro horario'));
+      e.appendChild(pie);
+    }
+    return [h('div.h', etq), e];
+  }
+  function filaSola(a, op) {
+    var deshecha = a.estado === 'deshecha', pie = null;
+    if (a.estado === 'hecha' && App.Tarjetas && App.Tarjetas.deshacerAccion) {
+      pie = h('button.btn.chico', { type: 'button', onclick: function (ev) {
+        ev.currentTarget.disabled = true;
+        App.Tarjetas.deshacerAccion(a, function () { if (op.alCambiar) op.alCambiar(); });
+      } }, 'Deshacer');
+    }
+    var estado = deshecha ? App.estado('descartada', { texto: 'Deshecha' }) : a.estado === 'deshaciendo' ? App.estado('trabajando', { texto: 'Deshaciendo' }) : null;
+    return h('div.rep-prop.' + tipo(a) + (deshecha ? '.cerrado' : ''), App.icono(deshecha ? 'atras' : 'ok'), h('div.min', h('b', a.resumen)), estado || pie);
+  }
+
+  /* el título de una entrega de la secretaría: el resumen de la mañana, «Buen día»; el aviso de antes y lo urgente, el suyo;
+     un reporte, «Lo de hoy, jueves 27» */
+  function tituloSecretaria(e) {
+    var ref = String(e.ref || '');
+    if (/^secretaria:m\d+$/.test(ref)) return 'Buen día';
+    if (/^secretaria:a\d+$/.test(ref) || /^Urgente:/.test(e.titulo || '')) return e.titulo;
+    return tituloReporte(e.creada);
+  }
+  function esResumen(e) { return /^secretaria:m\d+$/.test(String(e.ref || '')); }
+  function esAntes(e) { return /^secretaria:a\d+$/.test(String(e.ref || '')); }
 
   /* «Reporte del jueves 27» */
   function tituloReporte(iso) {
@@ -581,6 +677,6 @@ App.Propuestas = (function () {
     }));
   }
 
-  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte, porQue: porQue,
-    tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion };
+  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, ejecutar: ejecutar, reporte: reporte, porQue: porQue,
+    tituloReporte: tituloReporte, tituloSecretaria: tituloSecretaria, esResumen: esResumen, esAntes: esAntes, importacion: importacion, parsearImportacion: parsearImportacion };
 })();

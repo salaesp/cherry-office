@@ -645,7 +645,7 @@ export class HerramientasDelegar implements MCPHerramientas {
   /** `conPersona`: en una charla mientras corre un mensaje de la persona (delegar y preguntar). Si no: `delegar` (el
    *  coordinador) y `corrida` (la tarea `corrida` puede dejarle una pregunta a la persona, que no está). */
   constructor(private readonly s: Servicios, private readonly d: Delegaciones, private readonly token: string, private readonly identidad: IdentidadMCP,
-    private readonly op: { conPersona: boolean; delegar?: boolean; corrida?: string }) {}
+    private readonly op: { conPersona: boolean; delegar?: boolean; corrida?: string; propone?: boolean }) {}
 
   get definiciones(): Obj[] {
     const conPersona = this.op.conPersona
@@ -653,7 +653,9 @@ export class HerramientasDelegar implements MCPHerramientas {
       name: 'delegar',
       description: conPersona
         ? `Le pasa a un colega de la oficina un pedido de la persona. Con explicito true (lo pidió ella) se lanza en ${Delegaciones.ventana} segundos (o en «cuando»); con explicito false queda como propuesta que ella confirma. El resultado le llega a la persona como una entrega. Máximo ${L.maxDelegaciones} por mensaje.`
-        : `Le pasa un trabajo a un colega de la oficina. Corre enseguida (o en «cuando») y su resultado le llega a la persona como una entrega. Máximo ${L.maxDelegaciones} por corrida.`,
+        : this.op.propone
+          ? `Propone pasarle a un colega de la oficina un trabajo de su área. Queda como propuesta que la persona confirma (o sale sola si el juez de la oficina ve que no hace falta preguntar), y el resultado le llega como una entrega. Máximo ${L.maxDelegaciones} por corrida.`
+          : `Le pasa un trabajo a un colega de la oficina. Corre enseguida (o en «cuando») y su resultado le llega a la persona como una entrega. Máximo ${L.maxDelegaciones} por corrida.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -745,7 +747,8 @@ export class HerramientasDelegar implements MCPHerramientas {
     }
     const t = this.d.delegar(act, de, this.identidad.sid, {
       para, nombre: prefijo(nombre, L.maxNombre), consigna: prefijo(consigna, L.maxConsigna),
-      explicito: this.op.conPersona ? a.explicito === true : true, directo: !this.op.conPersona, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}),
+      // una revisión de la secretaría propone: lo deduce ella, así que pasa por la persona o el juez (plan-proactiva, etapa 5)
+      explicito: this.op.conPersona ? a.explicito === true : !this.op.propone, directo: !this.op.conPersona && !this.op.propone, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}),
       pedido: pedidoDe(this.identidad),
     })
     const jefe = act.oficina.duenio.trim() || 'la persona'
@@ -797,10 +800,19 @@ export function herramientasDelegar(s: Servicios, token: string, identidad: Iden
   if (!d || identidad.perfil === 'creador') return undefined
   if (d.enCharla(identidad.oficina, identidad.agente, identidad.sid)) return new HerramientasDelegar(s, d, token, identidad, { conPersona: true })
   if (identidad.interactivo) return undefined
-  const delegar = identidad.perfil === 'coordinador'
+  // la revisión de la secretaría (secretaria:<n>) le puede pasar a un colega lo que es de su área, como propuesta
+  const revision = esRevisionSecretaria(s, identidad)
+  const delegar = identidad.perfil === 'coordinador' || revision
   const corrida = tareaQuePregunta(s, identidad)
   if (!delegar && corrida === undefined) return undefined
-  return new HerramientasDelegar(s, d, token, identidad, { conPersona: false, delegar, ...(corrida !== undefined ? { corrida } : {}) })
+  return new HerramientasDelegar(s, d, token, identidad, { conPersona: false, delegar, ...(revision ? { propone: true } : {}), ...(corrida !== undefined ? { corrida } : {}) })
+}
+
+/** ¿Esta conversación es una revisión de la secretaría que está corriendo? */
+function esRevisionSecretaria(s: Servicios, identidad: IdentidadMCP): boolean {
+  if (identidad.sid === '') return false
+  const ej = programadorDe(s)?.ejecuciones.porSid(identidad.sid)
+  return !!ej && ej.oficina === identidad.oficina && ej.agente === identidad.agente && ej.estado === 'corriendo' && /^secretaria:\d+$/.test(ej.tarea)
 }
 
 /** La tarea cuya corrida es esta conversación, si puede preguntarle a la persona: las tareas de la oficina y los encargos

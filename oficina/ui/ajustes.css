@@ -381,3 +381,7 @@
 .bat-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .bat-leyenda i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .bat-leyenda .tenue { color: var(--tenue); }
+
+/* Ajustes › Secretaría › Tus reglas: agregar una regla */
+.sec-regla-nueva { display: flex; flex-direction: column; gap: 8px; }
+.sec-regla-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; }

@@ -282,8 +282,11 @@ App.Entregables = (function () {
     };
     if (pendiente) {
       principal = boton(App.Propuestas.textoAprobar(ac), function (b) {
-        api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
+        App.Propuestas.ejecutar(e.id, ac, 'mandar').then(function () { despues(ac.mail ? 'Mandando la respuesta.' : 'Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
       });
+      if (ac.mail) mas.push({ texto: 'Guardar borrador', icono: 'mail', nota: 'En Gmail, sin mandar', accion: function () {
+        App.Propuestas.ejecutar(e.id, ac, 'borrador').then(function () { despues('Guardando el borrador.'); }).catch(App.fallo);
+      } });
       mas.push({ texto: 'Descartar', icono: 'cerrar', accion: function () {
         api().post('/api/entregas/' + e.id + '/descartar-accion').then(function (r) { despues(null); App.Propuestas.porQue(r && r.accion); }).catch(App.fallo);
       } });
@@ -309,7 +312,7 @@ App.Entregables = (function () {
   /* el título en palabras para la lista: sin «Propuesta:» y con el día del reporte o la carpeta importada */
   function tituloLista(e) {
     if (e.origen === 'propuesta') return String(e.titulo || '').replace(/^Propuesta:\s*/, '');
-    if (e.origen === 'secretaria' && !/^Urgente:/.test(e.titulo || '')) return App.Propuestas.tituloReporte(e.creada);
+    if (e.origen === 'secretaria') return App.Propuestas.tituloSecretaria(e);
     var imp = e.origen === 'importacion' && /las notas de «(.+?)» a mi memoria/.exec(e.texto || e.resumen || '');
     return imp ? 'Importé tus notas de «' + imp[1] + '»' : e.titulo;
   }
@@ -356,13 +359,15 @@ App.Entregables = (function () {
   /* el título y la línea de quién y cuándo (propuestas y reportes de la secretaría: en palabras) */
   function tituloDetalle(e) {
     if (e.origen === 'propuesta') return String(e.titulo || '').replace(/^Propuesta:\s*/, '');
-    if (e.origen === 'secretaria' && !/^Urgente:/.test(e.titulo || '')) return App.Propuestas.tituloReporte(e.creada);
+    if (e.origen === 'secretaria') return App.Propuestas.tituloSecretaria(e);
     if (e.origen === 'importacion') { var imp = App.Propuestas.parsearImportacion(e.texto); if (imp) return 'Importé tus notas de «' + imp.carpeta + '»'; }
     return e.titulo;
   }
   function quienCuando(e) {
     if (e.origen === 'propuesta') return nombreDe(e) + ' te lo propone · ' + App.hace(e.creada);
     if (e.origen === 'secretaria' && /^Urgente:/.test(e.titulo || '')) return nombreDe(e) + ' te avisa ya · ' + App.hace(e.creada);
+    if (e.origen === 'secretaria' && App.Propuestas.esResumen(e)) return nombreDe(e) + ' · tu resumen de la mañana · ' + App.hace(e.creada);
+    if (e.origen === 'secretaria' && App.Propuestas.esAntes(e)) return nombreDe(e) + ' te avisa · ' + App.hace(e.creada);
     if (e.origen === 'secretaria') return nombreDe(e) + ' · revisó ' + App.hace(e.creada);
     return nombreDe(e) + ' · ' + App.hace(e.creada);
   }
@@ -448,7 +453,9 @@ App.Entregables = (function () {
     var pintarTexto = function (accion, propuestas) {
       App.vaciar(textoCaja);
       if (e.origen === 'propuesta' && accion) return;
-      var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
+      var resumen = e.origen === 'secretaria' && App.Propuestas.esResumen(e);
+      var armado = e.origen === 'secretaria' ? App.Propuestas.reporte(e.texto || '', resumen ? [] : propuestas, { ver: function (id) { App.Nav.ir('#/bandeja/revisar/' + id); },
+          solas: resumen ? propuestas : null,
           temas: memoriaSec.temas, preguntas: memoriaSec.preguntas, sid: e.sid, agente: e.agente,
           verTema: function (slug, titulo) { verMemoria('temas', slug, titulo); }, alCambiar: function () { leerMemoriaSec(accion, propuestas); } })
         : e.origen === 'importacion' ? App.Propuestas.importacion(e.texto || '', importacion)
@@ -781,6 +788,9 @@ App.Entregables = (function () {
   function accionesDelReporte(e) {
     var porSid = function () { return e.sid ? api().get('/api/acciones', { sid: e.sid }).then(function (r) { return r.acciones || []; }).catch(function () { return []; }) : []; };
     if (/^Urgente:/.test(e.titulo || '')) return Promise.resolve(porSid());   // un aviso urgente sale de una revisión, no de un reporte
+    if (App.Propuestas.esAntes(e)) return Promise.resolve([]);
+    // el resumen de la mañana: lo que hizo sola desde ayer (cada cosa con «Deshacer»)
+    if (App.Propuestas.esResumen(e)) return api().get('/api/secretaria/resumenes/' + e.id).then(function (r) { return r.acciones || []; }).catch(function () { return []; });
     return api().get('/api/secretaria/reportes/' + e.id).then(function (r) { return r.acciones || []; }).catch(porSid);
   }
 
@@ -873,20 +883,27 @@ App.Entregables = (function () {
     /* una acción hecha (por vos o por el juez) se puede deshacer: va en el «⋯», no compite con la acción principal */
     if (ac && ac.estado === 'hecha') extra.sobrantes.push({ texto: 'Deshacer la acción', icono: 'atras', nota: ac.noDeshecha ? 'No se pudo la otra vez' : '', accion: function () { App.Tarjetas.deshacerAccion(ac, function () { refrescarUltimas(); verEntrega(e.id); }); } });
     if (pendiente) {
-      var ok = boton(textoAprobar(ac), function () {
-        ok.disabled = true;
-        api().post('/api/entregas/' + e.id + '/ejecutar').then(function () {
-          App.aviso('Aprobado: ya se está ejecutando.');
+      var aprobar = function (como, b, aviso) {
+        b.disabled = true;
+        App.Propuestas.ejecutar(e.id, ac, como).then(function () {
+          App.aviso(aviso);
           refrescarUltimas(); if (App.Actividad) App.Actividad.ya();
           verEntrega(e.id);
-        }).catch(function (x) { App.fallo(x); ok.disabled = false; });
-      }, 'primario');
-      der.push(boton('Descartar', function () {
+        }).catch(function (x) { App.fallo(x); b.disabled = false; });
+      };
+      var ok = boton(textoAprobar(ac), function () { aprobar('mandar', ok, ac.mail ? 'Mandando la respuesta.' : 'Aprobado: ya se está ejecutando.'); }, 'primario');
+      var descartar = function () {
         api().post('/api/entregas/' + e.id + '/descartar-accion').then(function (r) {
           App.Propuestas.porQue(r && r.accion);
           refrescarUltimas(); verEntrega(e.id);
         }).catch(App.fallo);
-      }), ok);
+      };
+      if (ac.mail) {
+        /* respuesta ya escrita: Mandar · Guardar borrador; en el celular, Descartar va al «⋯» */
+        var borr = boton('Guardar borrador', function () { aprobar('borrador', borr, 'Guardando el borrador.'); });
+        if (App.angosto()) { extra.sobrantes.push({ texto: 'Descartar', icono: 'cerrar', accion: descartar }); der.push(borr, ok); }
+        else der.push(boton('Descartar', descartar), borr, ok);
+      } else der.push(boton('Descartar', descartar), ok);
     } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
       listoActual = function () { marcar(e, 'revisada', paso); };
       if (paso && extra.opciones) {

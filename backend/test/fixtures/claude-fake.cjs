@@ -161,6 +161,8 @@ async function main() {
     const id = (/- \[([a-z0-9-]+)\] /.exec(args.join('\n')) ?? [])[1] ?? 'nada'
     salida(JSON.stringify({ type: 'result', result: `LLEGÓ ${id}: Bringit avisó por mail que salió el envío, guía ESP-123.\n## Para saber\n- **Bringit** · Gmail · 10:00 — Salió el envío.`, is_error: false })); fin(); return 0
   }
+  // el resumen de la mañana (secretaría): con un evento «… FAKE_RESUMEN», un resumen con su nota en «Tu día»
+  if (m.includes('FAKE_RESUMEN')) { salida(JSON.stringify({ type: 'result', result: 'Un día tranquilo.\n## Empezá por\n- Llevar la orden al dentista.\n## Tu día\n- 10:30 — Dentista FAKE_RESUMEN — Llevá la orden.', is_error: false })); fin(); return 0 }
   if (m.includes('FAKE_SIN_NOVEDADES')) { salida('{"type":"result","result":"Sin novedades.","is_error":false}'); fin(); return 0 }
   // una revisión con algo urgente (avisa en el momento) o con notas para el reporte (el reporte: su mensaje empieza así;
   // las instrucciones van como mensaje de sistema)

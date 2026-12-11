@@ -54,7 +54,8 @@ describe('configuración', () => {
   const base = { agente: 'sofia', fuentes: [{ id: 'whatsapp', cada: { valor: 30, unidad: 'minutos' }, chats: [MAMA] }] }
 
   test('valida agente, fuentes, intervalo y franja', () => {
-    expect(decodificarSecretaria(base, o, ['whatsapp'])).toEqual({ agente: 'sofia', activa: true, reporteVacio: false, reporte: { horas: ['09:00', '19:00'] }, fuentes: [{ id: 'whatsapp', cada: { valor: 30, unidad: 'minutos' }, chats: [MAMA] }] })
+    expect(decodificarSecretaria(base, o, ['whatsapp'])).toEqual({ agente: 'sofia', activa: true, reporteVacio: false, reporte: { horas: ['09:00', '19:00'] }, fuentes: [{ id: 'whatsapp', cada: { valor: 30, unidad: 'minutos' }, chats: [MAMA] }],
+      resumen: '08:30', antes: true, estilo: true, tope: 5, reglas: [] })
     expect(decodificarSecretaria({ ...base, reporte: { horas: ['20:30', '08:00', '08:00'] } }, o, ['whatsapp']).reporte).toEqual({ horas: ['08:00', '20:30'] })
     for (const reporte of [{ horas: [] }, { horas: ['8'] }, { horas: Array.from({ length: 9 }, (_, i) => `1${i}:00`) }, 'x']) {
       expect(() => decodificarSecretaria({ ...base, reporte }, o, ['whatsapp'])).toThrow(/horas del reporte/)
@@ -444,7 +445,8 @@ describe('contratar en un paso', () => {
     const rosa = o.agentes.find((a) => a.id === 'rosa')!
     expect(rosa).toMatchObject({ rol: 'Secretaría', departamento: 'recepcion' })
     expect(rosa.conectores).toEqual([
-      { servidor: 'Gmail', leer: [leerMail], actuar: [] },
+      // Gmail, de actuar, solo para proponer respuestas ya escritas (plan-proactiva, etapa 3)
+      { servidor: 'Gmail', leer: [leerMail], actuar: ['mcp__claude_ai_Gmail__send_message'] },
       { servidor: 'Google Calendar', leer: [leerCal], actuar: [crearCal] },
     ])
     expect(r.obj.fuentes.find((f: any) => f.id === 'gmail').problema).toBeNull()
@@ -471,7 +473,7 @@ describe('contratar en un paso', () => {
     catalogoDe(b.servicios)!.fijar(catalogo)
     await llamar(b, 'PUT', '/api/secretaria', { fuentes: [...p.obj.config.fuentes, { id: 'gmail', cada: { valor: 4, unidad: 'horas' } }] })
     const ag = b.servicios.oficinas.activa()!.oficina.agentes.find((a) => a.id === id)!
-    expect(ag.conectores).toEqual([{ servidor: 'Gmail', leer: [leerMail], actuar: [] }])
+    expect(ag.conectores).toEqual([{ servidor: 'Gmail', leer: [leerMail], actuar: ['mcp__claude_ai_Gmail__send_message'] }])
   })
 })
 

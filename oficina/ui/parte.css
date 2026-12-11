@@ -69,6 +69,11 @@
 .prop-asunto { font-weight: 600; }
 .prop-mail-cuerpo { padding: 12px 14px; font-size: 15px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
 .prop-mail-cuerpo.vacio { color: var(--tenue); font-size: calc(13px + var(--mas-letra)); }
+.prop-mail-pie { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: calc(13px + var(--mas-letra)); }
+.prop-mail-estilo { display: inline-flex; align-items: center; gap: 6px; color: var(--suave); }
+.prop-mail-estilo svg { width: 14px; height: 14px; }
+.prop-mail-pie .rep-link { margin-left: auto; }
+textarea.prop-mail-edit { display: block; width: 100%; border: 0; border-radius: 0; padding: 12px 14px; font-size: 15px; line-height: 1.6; resize: vertical; min-height: 160px; }
 .prop-origen { display: flex; gap: 8px; align-items: flex-start; font-size: calc(13px + var(--mas-letra)); color: var(--suave); background: var(--panel-2); border-radius: var(--r-control); padding: 8px 10px; }
 .prop-origen svg { flex: none; margin-top: 2px; color: var(--tenue); }
 .prop-origen.wa svg { color: var(--wa); } .prop-origen.mail svg { color: var(--mail); }

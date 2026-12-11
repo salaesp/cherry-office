@@ -95,6 +95,11 @@
     function alternar(id) { abierta = abierta === id ? null : id; dibujar(); }
 
     /* cómo avisa cada fuente (bocetos/secretaria/avisos-por-fuente.html): al momento, en el reporte o sin aviso */
+    var TOPES = [3, 5, 10, 0];
+    var TIPOS_REGLA = [
+      { tipo: 'urgente', corto: 'Urgente', titulo: 'Qué es urgente', ayuda: 'Te lo avisa en el momento (el no molestar se respeta igual).', vacia: 'Sin reglas: decide ella qué es urgente.' },
+      { tipo: 'callar', corto: 'No avisar', titulo: 'De qué no avisarte', ayuda: 'No te llega ni en el reporte; lo guarda en su memoria si sirve.', vacia: 'Sin reglas: te cuenta todo lo que le parece útil.' },
+      { tipo: 'puede', corto: 'Sin preguntar', titulo: 'Qué puede hacer sin preguntarte', ayuda: 'Lo tiene en cuenta el juez de la oficina al decidir si te pregunta.', vacia: 'Sin reglas: lo decide el juez de la oficina.' }];
     var AVISOS = [{ valor: 'momento', titulo: 'Al momento' }, { valor: 'reporte', titulo: 'En el reporte' }, { valor: 'nada', titulo: 'Sin aviso' }];
     var AYUDA_AVISO = { momento: 'lo urgente te llega enseguida; lo demás, en el reporte', reporte: 'nada te interrumpe: todo espera al reporte',
       nada: 'nada te interrumpe, y un reporte que solo trae esto no suena en el celular' };
@@ -185,6 +190,18 @@
           App.elegir({ forma: 'segmento', etiqueta: 'Propuestas para aprobar', valor: cfg.propuestas || 'momento',
             opciones: [{ valor: 'momento', titulo: 'Al momento' }, { valor: 'reporte', titulo: 'Con el reporte' }],
             alCambiar: function (v) { guardar({ propuestas: v }, v === 'reporte' ? 'Las propuestas te llegan con el reporte.' : 'Cada propuesta te avisa cuando llega.'); } }))]));
+
+      /* lo que hace por su cuenta (docs/plan-proactiva.md): resumen de la mañana, aviso de antes, forma de escribir, tope y reglas */
+      App.add(caja, A.grupo('Por su cuenta', [renglonResumen(cfg),
+        App.ajuste('Aviso antes de cada evento', cfg.antes !== false ? 'Una hora antes, lo que conviene llevar o saber' : 'Sin aviso',
+          App.interruptor(cfg.antes !== false, function (si) { guardar({ antes: si }, si ? 'Te avisa una hora antes de cada evento con gente o con lugar.' : 'Ya no te avisa antes de los eventos.'); }, 'Aviso antes de cada evento')),
+        App.ajuste('Tu forma de escribir', cfg.estilo !== false ? 'Las respuestas que te deja salen escritas como escribís vos' : 'Las respuestas salen neutras',
+          App.interruptor(cfg.estilo !== false, function (si) { guardar({ estilo: si }, si ? 'Va a escribir como escribís vos (lo aprende de tus mails enviados).' : 'Va a escribir neutro.'); }, 'Escribir como vos')),
+        App.ajuste('Preguntas por día', 'Las que suenan en el celular; las demás esperan a la tanda',
+          App.elegir({ forma: 'segmento', etiqueta: 'Preguntas por día', valor: String(TOPES.indexOf(cfg.tope) >= 0 ? cfg.tope : cfg.tope === undefined ? 5 : cfg.tope),
+            opciones: TOPES.concat(TOPES.indexOf(cfg.tope) < 0 && cfg.tope !== undefined ? [cfg.tope] : []).map(function (n) { return { valor: String(n), titulo: n === 0 ? 'Sin tope' : String(n) }; }),
+            alCambiar: function (v) { var n = Number(v); guardar({ tope: n }, n === 0 ? 'Todas sus preguntas suenan en el celular.' : 'Hasta ' + n + ' preguntas por día suenan en el celular.'); } })),
+        filaReglas(cfg)]));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));
@@ -407,6 +424,61 @@
       desde.addEventListener('change', poner); hasta.addEventListener('change', poner);
       return App.ajuste('Revisar solo entre', prendida ? 'Lo de afuera lo ve en la primera vuelta del día' : 'A cualquier hora',
         h('div.aj-franja', desde, h('span.tenue', '–'), hasta, App.interruptor(prendida, function (si) { prendida = si; poner(); }, 'Revisar solo en un horario')));
+    }
+
+    /* Resumen de la mañana: a qué hora (o apagado) */
+    function renglonResumen(cfg) {
+      var prendido = !!cfg.resumen;
+      var hora = App.campoHora({ valor: cfg.resumen || '08:30', etiqueta: 'Hora del resumen', desactivado: !prendido });
+      var poner = function () {
+        guardar({ resumen: prendido ? hora.value : null }, prendido ? 'Te deja el resumen de la mañana a las ' + App.hora(hora.value) + '.' : 'Ya no te deja el resumen de la mañana.');
+      };
+      hora.addEventListener('change', poner);
+      var prox = datos.proximoResumen ? new Date(datos.proximoResumen * 1000) : null;
+      var sub = prendido ? 'Tu día, qué te debés y por dónde empezar' + (prox ? ' · el próximo, ' + (prox.toDateString() === new Date().toDateString() ? 'hoy' : 'mañana') : '') : 'Apagado';
+      return App.ajuste('Resumen de la mañana', sub,
+        h('div.aj-franja', hora, App.interruptor(prendido, function (si) { prendido = si; poner(); }, 'Resumen de la mañana')));
+    }
+
+    /* «Tus reglas»: lo que es urgente, de qué no avisarte y qué puede hacer sin preguntarte, en tus palabras */
+    function filaReglas(cfg) {
+      var n = (cfg.reglas || []).length;
+      return App.fila({ titulo: 'Tus reglas', sub: n ? n + (n === 1 ? ' regla' : ' reglas') : 'Qué es urgente, de qué no avisarte, qué puede hacer sola',
+        alTocar: function () { verReglas(); }, flecha: true, etiqueta: 'Tus reglas' });
+    }
+    function verReglas() {
+      var hj2 = App.empujar(hj, { titulo: 'Tus reglas', ancho: 560 });
+      var pintarReglas = function () {
+        var cfg = datos.config || {};
+        var reglas = (cfg.reglas || []).slice();
+        var guardarReglas = function (nuevas, texto) {
+          return guardar({ reglas: nuevas }, texto).then(function () { if (hj2.cuerpo.isConnected) pintarReglas(); });
+        };
+        var grupos = TIPOS_REGLA.map(function (t) {
+          var filas = reglas.map(function (r, i) { return { r: r, i: i }; }).filter(function (x) { return x.r.tipo === t.tipo; }).map(function (x) {
+            return App.fila({ cmp: true, titulo: x.r.texto, principal: h('button.chip-x', { type: 'button', title: 'Sacar esta regla', onclick: function () {
+              guardarReglas(reglas.filter(function (_r, j) { return j !== x.i; }), 'Regla quitada.');
+            } }, '×') });
+          });
+          return filas.length ? A.lista(t.titulo, filas, t.ayuda) : App.seccion(t.titulo, h('div.ayuda', t.vacia));
+        });
+        var texto = h('input.campo', { type: 'text', maxlength: 300, 'aria-label': 'Nueva regla', placeholder: 'Por ejemplo: lo del colegio de Tomi siempre es urgente' });
+        var tipo = 'urgente';
+        var elegirTipo = App.elegir({ forma: 'segmento', etiqueta: 'Tipo de regla', valor: tipo,
+          opciones: TIPOS_REGLA.map(function (t) { return { valor: t.tipo, titulo: t.corto }; }), alCambiar: function (v) { tipo = v; } });
+        var agregar = function () {
+          var v = texto.value.trim();
+          if (!v) { texto.focus(); return; }
+          guardarReglas(reglas.concat([{ tipo: tipo, texto: v }]), 'Regla agregada.');
+        };
+        texto.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); agregar(); } });
+        var nueva = App.seccion('Agregar una regla', h('div.sec-regla-nueva', texto, h('div.sec-regla-fila', elegirTipo,
+          h('button.btn.chico.primario', { type: 'button', onclick: agregar, disabled: reglas.length >= 30 }, 'Agregar'))));
+        App.vaciar(hj2.cuerpo);
+        App.add(hj2.cuerpo, A.bloques(grupos.concat([nueva, h('div.ayuda', 'Mandar, pagar y borrar siempre te lo pregunta, aunque haya una regla.')])));
+      };
+      pintarReglas();
+      App.add(hj2.pie, App.boton.listo(hj2));
     }
 
     cargar();

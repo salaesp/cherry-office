@@ -124,11 +124,13 @@ describe('el reporte de la secretaría le pregunta a la persona', () => {
     x.sb.llamadasMCP('marce', [])
     await reporte(x, 2, 'RESPONDER: Otro tramo.')
     expect((await x.tarjetas(r1.ej.sid))[0]?.estado).toBe('vencida')
-    // las revisiones de la secretaría (`secretaria:<n>`) siguen sin preguntar
+    // las revisiones de la secretaría (`secretaria:<n>`) siguen sin preguntar: solo pueden proponer pasarle algo a un colega
     const act = x.b.oficinas.activa()!
     const def = act.oficina.agentes.find((a) => a.id === 'marce')!
     const rev = await x.prog.encargarLibre(act, def, { id: 'secretaria:7', nombre: 'Revisión', consigna: 'RESPONDER: ok' })
-    expect(herramientasDelegar(s, 'tk', { oficina: x.carpeta, agente: 'marce', sid: rev.sid, perfil: 'agente', interactivo: false } as any)).toBeUndefined()
+    const enRev = herramientasDelegar(s, 'tk', { oficina: x.carpeta, agente: 'marce', sid: rev.sid, perfil: 'agente', interactivo: false } as any)
+    expect(enRev?.definiciones.map((d) => d.name)).toEqual(['delegar'])
+    expect(String(enRev?.definiciones[0]?.description)).toContain('Propone pasarle')
     await esperar(() => !x.prog.estaCorriendo(x.carpeta, 'secretaria:7'), 15)
   })
 })

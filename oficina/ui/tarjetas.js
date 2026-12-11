@@ -175,13 +175,15 @@ App.Tarjetas = (function () {
       bs.push(boton('Descartar', 'fantasma', function () {
         return App.api.post('/api/entregas/' + ac.entrega + '/descartar-accion').then(function (r) { despues(); App.Propuestas.porQue(r && r.accion); }).catch(App.fallo);
       }));
-      if (op.corregir) bs.push(boton('Corregir', '', function () { op.corregir(ac); }));
-      bs.push(boton(P ? P.textoAprobar(ac) : 'Aprobar y ejecutar', 'primario', function () {
-        return App.api.post('/api/entregas/' + ac.entrega + '/ejecutar').then(function () {
+      if (op.corregir && !ac.mail) bs.push(boton('Corregir', '', function () { op.corregir(ac); }));   // un mail escrito se cambia ahí mismo («Cambiar»)
+      var aprobar = function (como) {
+        return (P ? P.ejecutar(ac.entrega, ac, como) : App.api.post('/api/entregas/' + ac.entrega + '/ejecutar')).then(function () {
           vigilarAccion(ac, op.alCambiar);
           despues();
         }).catch(App.fallo);
-      }));
+      };
+      if (ac.mail) bs.push(boton('Guardar borrador', '', function () { return aprobar('borrador'); }));
+      bs.push(boton(P ? P.textoAprobar(ac) : 'Aprobar y ejecutar', 'primario', function () { return aprobar('mandar'); }));
     }
     if (ac.estado === 'hecha') bs.push(boton('Deshacer', 'fantasma', function () { return deshacerAccion(ac, op.alCambiar); }));
     if (ac.estado === 'ejecutando' || ac.estado === 'deshaciendo') vigilarAccion(ac, op.alCambiar);

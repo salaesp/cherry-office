@@ -1,6 +1,6 @@
 # Plan: una secretaría proactiva (ideas de Claude Duet)
 
-> Estado: etapa 1 hecha (2026-12-11); las demás, propuesta. Decisiones del usuario del 2026-12-10 al final («Decidido»). Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
+> Estado: etapas 1 a 5 hechas (2026-12-11), con lo que queda afuera anotado en cada una («Hecho:» / «Falta:»). Decisiones del usuario del 2026-12-10 y del 2026-12-11 al final («Decidido»). Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
 > lista de espera desde el 2026-12-10) y con los otros agentes proactivos del momento (Meta Muse, OpenAI dots, Gemini
 > Daily Brief, Copilot en Outlook, Superhuman), más lo que dice la investigación sobre cuándo conviene interrumpir.
 > Fuentes al final.
@@ -102,7 +102,13 @@ Lo que se había propuesto:
 - **«Pausar la secretaría»:** un interruptor que frena revisiones, reportes y resumen sin borrar nada (como «Pausar
   todo» de Duet). Sirve para vacaciones o para cuando se acaba la suscripción.
 
-### Etapa 2: compromisos y lo que quedó sin respuesta (IA en las revisiones que ya corren)
+### Etapa 2: compromisos y lo que quedó sin respuesta (IA en las revisiones que ya corren) — hecha
+> **Hecho:** la consigna de la revisión (`lineasProactivas` en `secretaria.ts`) pide anotar compromisos como temas, sin
+> campo nuevo: el próximo paso empieza con «Le debe:» (lo que prometió la persona) o «Le deben:» (lo que espera, con el
+> tema «esperando»). «No te contestó» a los 2 días hábiles y «Te quedó sin contestar» a las 24 h van en «Para saber»;
+> por WhatsApp, solo el aviso. Un chat de WhatsApp con solo mensajes propios entra en la revisión que ya corre (no la
+> arranca). **Falta:** que los 2 días se puedan cambiar, y la propuesta de cargar en Gastienzos lo pagado.
+
 - **Tus compromisos:** en las revisiones, la secretaría marca lo que vos prometiste («te lo mando el viernes»,
   «mañana te paso el número») y lo que te pidieron. Queda como tema con un dato nuevo: `compromiso` con quién le debe
   a quién (yo / otro), a quién y para cuándo.
@@ -117,7 +123,13 @@ Lo que se había propuesto:
 - Esto aparece en la Bandeja como un renglón rojo (te espera) solo cuando hay algo que hacer, y nunca dos veces por lo
   mismo.
 
-### Etapa 3: respuestas preparadas (IA, con el piso duro intacto)
+### Etapa 3: respuestas preparadas (IA, con el piso duro intacto) — hecha
+> **Hecho:** `proponer_accion` con `mail {para, asunto, texto}`; la tarjeta lo muestra con «Cambiar», «Mandar» y
+> «Guardar borrador» (y «Escrita como escribís vos»); `ejecutar` recibe `{como, mail}`. Hasta 3 por revisión. La forma
+> de escribir es una ficha de su memoria («Forma de escribir de X», sacada de `in:sent`), con su interruptor. Lo vedado
+> (tarjetas con dígito verificador y claves) lo frena `datoVedado` en `acciones.ts`. Un borrador de Gmail es piso duro
+> aunque esté liberado. **Falta:** el control de salud y plata («solo si el pedido vino de vos»).
+
 - **Gmail:** la respuesta se escribe en la tarjeta, con el destinatario y el texto exactos, y **nada se guarda en Gmail
   sin tu aprobación** (decidido: no como Duet). La tarjeta trae «Guardar como borrador», «Mandar», «Cambiar» y
   «Descartar». Mandar sigue siempre con aprobación (piso duro de `decisiones.ts`); guardar el borrador también se
@@ -129,7 +141,13 @@ Lo que se había propuesto:
 - **Control de datos antes de mostrar o mandar:** el borrador pasa por `datos-vedados.ts`: nunca números de tarjeta,
   documentos ni claves. Salud y plata, solo si el pedido vino de vos.
 
-### Etapa 4: preparar el día (IA una o dos veces por día, más reloj en código)
+### Etapa 4: preparar el día (IA una o dos veces por día, más reloj en código) — hecha
+> **Hecho:** resumen de la mañana (`resumir`, 08:30 por defecto, solo si hay algo; «Buen día» en la Bandeja con «Empezá
+> por», «Tu día» con «Proponer otro horario» en lo que se pisa y «Hice sola desde ayer» con «Deshacer»), choques en
+> código (`choquesAgenda`) y el aviso de antes (`avisarAntes`, 60 minutos, sin IA, con la nota que dejó el resumen).
+> La agenda guarda `con`. **Falta:** refrescar el calendario antes de cada aviso, el cierre del día y de la semana, y
+> que el Parte del día salga solo.
+
 - **Resumen de la mañana** a la hora que elijas, como renglón en la Bandeja y aviso al celular, y solo si hay algo
   que decir. Va aparte del reporte de las 9, que sigue igual (decidido):
   - lo que te espera, con la recomendación;
@@ -148,7 +166,13 @@ Lo que se había propuesto:
   prometiste esta semana y en qué quedó». Ningún producto grande ofrece un cierre del día: es un hueco.
 - **Del Parte del día:** que salga solo a la hora del resumen. Hoy hay que abrirlo o tocar «Redactar».
 
-### Etapa 5: hacer antes de que le pidas (lo más Duet)
+### Etapa 5: hacer antes de que le pidas (lo más Duet) — hecha
+> **Hecho:** la revisión puede pasarle algo a un colega con `delegar` (queda como propuesta y pasa por el juez);
+> «Tus reglas» en Ajustes › Secretaría (urgente y no avisar van a la consigna de la revisión; «puede hacer sin
+> preguntar» lo lee el juez); avisar lo de los grupos aunque no te nombren; tope de preguntas por día en el celular
+> (5 por defecto; pasado el tope esperan a la tanda de lo para leer). **Falta:** más tipos de propuesta (Google Task,
+> Gastienzos, proyectos) y sugerir rutinas.
+
 - **De la revisión al trabajo:** cuando la secretaría encuentra algo que es de un área, en vez de anotarlo en «Para
   hacer» se lo pasa al agente que corresponde, con `delegar` y pasando por el juez (lo deducido sale como propuesta, o
   con «Deshacer» si el juez lo deja pasar). Te llega el resultado para aprobar: «Te pidieron presupuesto → Martín ya lo
@@ -196,6 +220,11 @@ en compu y en celu.
 3. **Horas de silencio:** nada las atraviesa, tampoco lo urgente. Lo que llega se guarda y sale al terminar.
 4. **Resumen de la mañana:** va aparte; el reporte de las 9 sigue.
 5. **Tu forma de escribir:** sí, la secretaría la puede aprender de tus mensajes.
+
+## Decidido (2026-12-11)
+1. **Tope de preguntas:** 5 por día por defecto (se cambia en Ajustes › Secretaría: 3, 5, 10 o sin tope).
+2. **Resumen de la mañana:** a las 8:30 por defecto.
+3. **Tus reglas:** en Ajustes › Secretaría, una sola lista con tres grupos.
 
 ## Fuentes
 - Anthropic: [Claude Duet](https://claude.com/product/claude-duet) ·

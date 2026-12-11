@@ -2,7 +2,9 @@
 //   GET  /api/reglas · PUT /api/reglas                        → {reglas}
 //   GET  /api/conectores · POST /api/conectores/actualizar    → {detectado, detectando, servidores}
 //   GET  /api/acciones?entrega= | ?id= | ?sid= | ?estado=     → {accion} | {acciones}
-//   POST /api/entregas/:id/ejecutar | /descartar-accion {motivo?} → {ejecucion} | {accion}
+//   POST /api/entregas/:id/ejecutar {como?, mail?} | /descartar-accion {motivo?} → {ejecucion} | {accion}
+//        (con un mail ya escrito: `mail` {para?, asunto?, texto?} es lo que la persona cambió y `como` «borrador» lo guarda
+//        como borrador en vez de mandarlo)
 //   POST /api/acciones/:id/motivo {motivo}                   → {accion} (por qué se descartó, después de descartarla)
 //   POST /api/acciones/:id/deshacer                           → 202 {ejecucion, accion}: deshace una acción hecha (409 si no lo está)
 // Es un router «extra»: atiende antes que el de entregas (que sigue siendo dueño del resto de /api/entregas/*).
@@ -217,7 +219,8 @@ export class GobiernoRouter implements SubRouter {
       // el juez ya la dejó pasar mientras la persona la miraba: aprobarla no es un error
       const previa = accionesDe(this.s).porEntrega(a.carpeta, id)
       if (previa && previa.estado !== 'pendiente' && decisionesDe(this.s)?.dePor(a.carpeta, 'accion', previa.id)?.auto) return [200, { accion: accionJSON(previa) }]
-      const ej = await Acciones.ejecutar(this.s, a, e)
+      const b = body && body.length ? objeto(body) : {}
+      const ej = await Acciones.ejecutar(this.s, a, e, { como: b.como, mail: b.mail })
       return [202, { ejecucion: ejecucionJSON(ej) }]
     }
     const store = accionesDe(this.s)

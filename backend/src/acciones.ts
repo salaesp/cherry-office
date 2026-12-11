@@ -48,6 +48,9 @@ export type AccionPropuesta = {
   noDeshecha?: string
   /** Por qué la descartó la persona, si lo dijo (una clave de `motivosDescarte`). */
   motivo?: string
+  /** Una respuesta o un mail ya escrito (objeto JSON como texto: para, asunto, texto, cc?, estilo?, como?): la persona lo
+   *  lee y lo cambia en la tarjeta, y elige mandarlo o guardarlo como borrador (docs/plan-proactiva.md, etapa 3). */
+  mail?: string
   creada: number
   actualizada: number
 }
@@ -62,6 +65,27 @@ export const motivosDescarte: Record<string, string> = {
 /** «descartada (no le interesa)» para las consignas de quien propone. */
 export const textoDescarte = (a: Pick<AccionPropuesta, 'motivo'>) => a.motivo && motivosDescarte[a.motivo] ? `: ${motivosDescarte[a.motivo]}` : ''
 
+/** El mail ya escrito de una acción: {para, asunto, texto, cc?, estilo?, como?}. */
+export type MailAccion = { para: string; asunto: string; texto: string; cc?: string; estilo?: boolean; como?: 'mandar' | 'borrador' }
+
+export function mailDe(a: Pick<AccionPropuesta, 'mail'>): MailAccion | undefined {
+  try { const m = a.mail ? JSON.parse(a.mail) : undefined; return esObjeto(m) && typeof m.texto === 'string' ? m as MailAccion : undefined } catch { return undefined }
+}
+
+/** Lo que nunca va en un mail que escribe un agente: números de tarjeta (con su dígito verificador) y claves. Devuelve qué
+ *  es, o undefined si no hay nada de eso. */
+export function datoVedado(texto: string): string | undefined {
+  for (const m of texto.matchAll(/\b(?:\d[ -]?){13,19}\b/g)) {
+    const d = m[0].replace(/\D/g, '')
+    if (d.length < 13 || d.length > 19) continue
+    let suma = 0
+    for (let i = 0; i < d.length; i++) { let x = Number(d[d.length - 1 - i]); if (i % 2) { x *= 2; if (x > 9) x -= 9 }; suma += x }
+    if (suma % 10 === 0) return 'un número de tarjeta'
+  }
+  if (/\b(contrase[ñn]a|clave|password|pin|token|cvv|cvc)\b\s*(es|:|=)\s*\S{3,}/i.test(texto)) return 'una clave'
+  return undefined
+}
+
 export function accionJSON(a: AccionPropuesta): Obj {
   let detalle: unknown = {}
   try { const d = JSON.parse(a.detalle); if (esObjeto(d)) detalle = d } catch {}
@@ -73,11 +97,11 @@ export function accionJSON(a: AccionPropuesta): Obj {
     id: a.id, agente: a.agente, sid: a.sid, herramienta: a.herramienta, resumen: a.resumen, detalle, estado: a.estado,
     creada: iso(a.creada), actualizada: iso(a.actualizada),
     entrega: a.entrega ?? null, resultado: a.resultado ?? null, ejecucion: a.ejecucion ?? null,
-    origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null, motivo: a.motivo ?? null,
+    origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null, motivo: a.motivo ?? null, mail: mailDe(a) ?? null,
   }
 }
 
-const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,motivo,creada,actualizada'
+const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,motivo,mail,creada,actualizada'
 
 function deFila(f: Fila): AccionPropuesta {
   const a: AccionPropuesta = {
@@ -93,6 +117,7 @@ function deFila(f: Fila): AccionPropuesta {
   if (f.salida !== null && f.salida !== undefined && txt(f.salida) !== '') a.salida = txt(f.salida)
   if (f.nodeshecha !== null && f.nodeshecha !== undefined && txt(f.nodeshecha) !== '') a.noDeshecha = txt(f.nodeshecha)
   if (f.motivo !== null && f.motivo !== undefined && txt(f.motivo) !== '') a.motivo = txt(f.motivo)
+  if (f.mail !== null && f.mail !== undefined && txt(f.mail) !== '') a.mail = txt(f.mail)
   return a
 }
 
@@ -117,18 +142,18 @@ export class AccionesStore {
     if (this.columnasListas) return
     // origen, nota y planilla llegaron después: las bases viejas no las tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('acciones')").map((f) => txt(f.name))
-    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha', 'motivo']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
+    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha', 'motivo', 'mail']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
     this.columnasListas = true
   }
 
-  crear(p: { oficina: string; agente: string; sid: string; herramienta: string; resumen: string; detalle: string; entrega?: number; origen?: string; nota?: string; planilla?: string }): AccionPropuesta | undefined {
+  crear(p: { oficina: string; agente: string; sid: string; herramienta: string; resumen: string; detalle: string; entrega?: number; origen?: string; nota?: string; planilla?: string; mail?: string }): AccionPropuesta | undefined {
     try {
       this.preparar()
       const ahora = Date.now() / 1000
       this.store.db.run(`
-        INSERT INTO acciones(oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,origen,nota,planilla,creada,actualizada)
-        VALUES(?,?,?,?,?,?,?,'pendiente',?,?,?,?,?)`,
-      [p.oficina, p.agente, p.sid, p.entrega ?? null, p.herramienta, p.resumen, p.detalle, p.origen ?? null, p.nota ?? null, p.planilla ?? null, ahora, ahora])
+        INSERT INTO acciones(oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,origen,nota,planilla,mail,creada,actualizada)
+        VALUES(?,?,?,?,?,?,?,'pendiente',?,?,?,?,?,?)`,
+      [p.oficina, p.agente, p.sid, p.entrega ?? null, p.herramienta, p.resumen, p.detalle, p.origen ?? null, p.nota ?? null, p.planilla ?? null, p.mail ?? null, ahora, ahora])
       const id = num(this.store.db.query('SELECT last_insert_rowid() AS id')[0]?.id)
       return this.una(p.oficina, id)
     } catch {
@@ -208,6 +233,14 @@ export class AccionesStore {
     } catch {}
   }
 
+  /** El mail como quedó (la persona lo cambió o eligió guardarlo como borrador). */
+  ponerMail(id: number, mail: MailAccion) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE acciones SET mail=?, actualizada=? WHERE id=?', [jsonCompacto(mail as unknown as Obj), Date.now() / 1000, id])
+    } catch {}
+  }
+
   /** Por qué la descartó (una clave de `motivosDescarte`, o null para borrarlo). */
   ponerMotivo(id: number, motivo: string | null) {
     try {
@@ -237,6 +270,7 @@ export const Acciones = {
   maxDetalle: 8000,
   maxCita: 400,
   maxNota: 200,
+  maxMail: 6000,
   claveCupo: 'accion',
 
   /** El origen que cuenta el agente ({de, por, cuando, cita}) como JSON compacto, solo con los campos de texto que
@@ -359,17 +393,57 @@ export const Acciones = {
     })
   },
 
+  /** El mail ya escrito que manda un agente o que la persona cambió en la tarjeta ({para, asunto, texto, cc?}), limpio;
+   *  undefined si no vino; un texto con el problema si vino mal. */
+  mailDeArgs(v: unknown, previo?: MailAccion): MailAccion | string | undefined {
+    if (v === undefined || v === null) return undefined
+    if (!esObjeto(v)) return '«mail» va como {para, asunto, texto}.'
+    const linea = (x: unknown, max: number) => { const t = typeof x === 'string' ? sanear(x).replace(/\s+/g, ' ').trim() : ''; return largo(t) > max ? prefijo(t, max) : t }
+    const para = v.para === undefined ? previo?.para ?? '' : linea(v.para, 300)
+    const asunto = v.asunto === undefined ? previo?.asunto ?? '' : linea(v.asunto, 200)
+    const cc = v.cc === undefined ? previo?.cc ?? '' : linea(v.cc, 300)
+    const texto = v.texto === undefined ? previo?.texto ?? '' : (typeof v.texto === 'string' ? sanear(v.texto).replace(/\r\n?/g, '\n').trim() : '')
+    if (texto === '') return 'El mail no tiene texto.'
+    if (largo(texto) > Acciones.maxMail) return `El mail puede tener hasta ${Acciones.maxMail} caracteres.`
+    if (para === '') return 'Falta a quién va el mail («para»).'
+    const vedado = datoVedado(texto)
+    if (vedado) return `El mail lleva ${vedado}: eso no se escribe en un mail.`
+    return { para, asunto, texto, ...(cc ? { cc } : {}), ...(previo?.estilo ? { estilo: true } : {}) }
+  },
+
+  /** La herramienta de guardar borradores del mismo conector que la de mandar (create_draft), si el agente la tiene. */
+  borradorDe(actuar: string[], herramienta: string): string | undefined {
+    const srv = herramienta.slice(0, herramienta.lastIndexOf('__') + 2)
+    return actuar.find((h) => h.startsWith(srv) && /^create_?draft$/i.test(cortoHerramienta(h)))
+      ?? actuar.find((h) => h.startsWith(srv) && /draft/i.test(cortoHerramienta(h)) && !/delete|remove|send/i.test(cortoHerramienta(h)))
+  },
+
   /** «Aprobar y ejecutar»: marca la entrega como revisada y la acción como ejecutando, y lanza el encargo con
-   *  SOLO esa herramienta de actuar habilitada. */
-  async ejecutar(s: Servicios, act: OficinaActiva, entrega: Entrega): Promise<Ejecucion> {
+   *  SOLO esa herramienta de actuar habilitada. Con un mail ya escrito, `op.mail` trae lo que la persona cambió y `op.como`
+   *  «borrador» lo guarda como borrador en vez de mandarlo (con la herramienta de borradores del mismo conector). */
+  async ejecutar(s: Servicios, act: OficinaActiva, entrega: Entrega, op: { como?: unknown; mail?: unknown } = {}): Promise<Ejecucion> {
     const store = accionesDe(s)
     const ac = store.porEntrega(act.carpeta, entrega.id)
     if (!ac) throw new ErrorAPI(404, 'Esa entrega no tiene una acción para aprobar.')
+    if (op.como !== undefined && op.como !== 'mandar' && op.como !== 'borrador') throw new ErrorAPI(400, '«como» va «mandar» o «borrador».')
+    const previo = mailDe(ac)
+    let herramienta: string | undefined
+    if (op.como !== undefined || op.mail !== undefined) {
+      if (!previo) throw new ErrorAPI(400, 'Esta propuesta no trae un mail escrito.')
+      const m = Acciones.mailDeArgs(op.mail ?? {}, previo)
+      if (typeof m === 'string') throw new ErrorAPI(400, m)
+      if (op.como === 'borrador') {
+        const def = act.oficina.agentes.find((a) => a.id === ac.agente)
+        herramienta = def ? Acciones.borradorDe(actuarDe(s, act.oficina, def), ac.herramienta) : undefined
+        if (!herramienta) throw new ErrorAPI(409, 'No hay cómo guardar borradores con ese conector: asignale la herramienta de borradores a quien lo propuso.')
+      }
+      if (ac.estado === 'pendiente') store.ponerMail(ac.id, { ...m!, como: op.como === 'borrador' ? 'borrador' : 'mandar' })
+    }
     const clave = act.carpeta + '\u001f' + ac.id
     if (store.tomadas.has(clave)) throw new ErrorAPI(409, 'Esa acción ya se está ejecutando.')
     store.tomadas.add(clave)
     try {
-      return await Acciones.ejecutarReservada(s, store, act, entrega, ac.id)
+      return await Acciones.ejecutarReservada(s, store, act, entrega, ac.id, false, herramienta ? { herramienta } : {})
     } finally {
       store.tomadas.delete(clave)
     }
@@ -438,27 +512,39 @@ Lo que contó el agente al hacerla: ${ac.resultado ?? '(nada)'}${planilla}`
     }
   },
 
-  async ejecutarReservada(s: Servicios, store: AccionesStore, act: OficinaActiva, entrega: Entrega, id: number, auto = false): Promise<Ejecucion> {
+  async ejecutarReservada(s: Servicios, store: AccionesStore, act: OficinaActiva, entrega: Entrega, id: number, auto = false, op: { herramienta?: string } = {}): Promise<Ejecucion> {
     const ac = store.una(act.carpeta, id)
     if (!ac || ac.estado !== 'pendiente') throw new ErrorAPI(409, 'Esa acción ya no está pendiente.')
     const def = act.oficina.agentes.find((a) => a.id === ac.agente)
     if (!def) throw new ErrorAPI(409, 'El agente que la propuso ya no está en la oficina.')
-    if (!actuarDe(s, act.oficina, def).includes(ac.herramienta)) throw new ErrorAPI(409, 'El agente ya no tiene asignada esa herramienta para actuar.')
+    const herramienta = op.herramienta ?? ac.herramienta
+    if (!actuarDe(s, act.oficina, def).includes(herramienta)) throw new ErrorAPI(409, 'El agente ya no tiene asignada esa herramienta para actuar.')
     const jefe = act.oficina.duenio.trim()
     const aprueba = jefe === '' ? 'La persona' : jefe
+    const mail = mailDe(ac)
+    const borrador = herramienta !== ac.herramienta
     // las reglas van como mensaje de sistema; en la charla queda solo la acción aprobada
-    const sistema = `# Acción aprobada
-${auto ? `El juez de la oficina la dejó pasar sin preguntarle a ${jefe === '' ? 'la persona' : jefe}` : `${aprueba} aprobó la acción del mensaje`}. Ejecutá exactamente eso con la herramienta ${ac.herramienta} y esos argumentos, y no hagas nada más. Cuando termine, contá en una o dos frases qué hizo la herramienta.`
-    const consigna = `Acción aprobada (${ac.herramienta}):
+    const sistema = borrador
+      ? `# Acción aprobada
+${aprueba} eligió GUARDAR COMO BORRADOR el mail del mensaje, sin mandarlo. Creá el borrador con la herramienta ${herramienta}, con exactamente el destinatario, el asunto y el texto del mail aprobado (si es la respuesta a un mail, en ese mismo hilo: los argumentos de abajo dicen cuál). No lo mandes ni hagas nada más. Cuando termine, contá en una frase qué hizo la herramienta.`
+      : `# Acción aprobada
+${auto ? `El juez de la oficina la dejó pasar sin preguntarle a ${jefe === '' ? 'la persona' : jefe}` : `${aprueba} aprobó la acción del mensaje`}. Ejecutá exactamente eso con la herramienta ${herramienta} y esos argumentos, y no hagas nada más.${mail ? ' El mail ya está escrito y aprobado: el destinatario, el asunto y el texto son los de «Mail aprobado»; si difieren de los argumentos, mandan los del mail aprobado.' : ''} Cuando termine, contá en una o dos frases qué hizo la herramienta.`
+    const consigna = `Acción aprobada (${herramienta}):
 
 Resumen: ${ac.resumen}
-Argumentos (JSON): ${ac.detalle}`
+Argumentos (JSON): ${ac.detalle}${mail ? `
+
+Mail aprobado:
+Para: ${mail.para}${mail.cc ? `\nCon copia: ${mail.cc}` : ''}
+Asunto: ${mail.asunto}
+Texto:
+${mail.texto}` : ''}`
     const prog = s.huecos.programador as Programador | undefined
     if (!prog) throw new ErrorAPI(500, 'No pude ejecutar la acción.')
     s.entregas.marcar(act.carpeta, entrega.id, 'revisada')
     store.actualizar(id, 'ejecutando')
     try {
-      const ej = await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: (auto ? 'Acción del juez: ' : 'Acción aprobada: ') + ac.resumen, consigna, sistema, actuar: [ac.herramienta] })
+      const ej = await prog.encargarLibre(act, def, { id: Programador.prefijoAccion + String(id), nombre: (auto ? 'Acción del juez: ' : borrador ? 'Borrador: ' : 'Acción aprobada: ') + ac.resumen, consigna, sistema, actuar: [herramienta] })
       // recién acá cuenta como aprobada: si no se pudo lanzar, la acción vuelve a pendiente y la persona puede descartarla
       decisionesDe(s)?.resolver(act.carpeta, id, 'aprobada')
       return ej
@@ -523,6 +609,17 @@ export class HerramientasAcciones implements MCPHerramientas {
             },
           },
           nota: { type: 'string', description: 'lo que ya comprobaste, en una frase corta (por ejemplo «Miré tu calendario: ese horario está libre.»)' },
+          mail: {
+            type: 'object',
+            description: 'si la acción manda un mail o responde uno (una respuesta ya escrita para que la persona la lea): el mail tal como lo leería, en palabras. La persona lo puede cambiar en la tarjeta y elige mandarlo o guardarlo como borrador. Los argumentos de «detalle» siguen siendo los de la herramienta',
+            properties: {
+              para: { type: 'string', description: 'a quién va (nombre y dirección)' },
+              asunto: { type: 'string', description: 'el asunto («Re: …» si es una respuesta)' },
+              texto: { type: 'string', description: 'el texto completo del mail, listo para mandar' },
+              cc: { type: 'string', description: 'con copia, si va' },
+            },
+            required: ['para', 'texto'],
+          },
           reemplaza: { type: 'array', items: { type: 'number' }, description: 'si esta propuesta rehace otra tuya que la persona corrigió o que ya no vale (por ejemplo un gasto que te pidió dividir en dos), los números de esas propuestas viejas (los de «Propuesta #N guardada»): se descartan solas al guardar esta. Si la corrección da varias propuestas nuevas, ponelo en todas' },
           planilla: {
             type: 'object',
@@ -572,14 +669,19 @@ export class HerramientasAcciones implements MCPHerramientas {
     let nota = typeof args.nota === 'string' ? sanear(args.nota).trim() : ''
     if (largo(nota) > Acciones.maxNota) nota = prefijo(nota, Acciones.maxNota)
     const planilla = Acciones.planillaJSON(args.planilla)
+    const m = Acciones.mailDeArgs(args.mail)
+    if (typeof m === 'string') return MCPResultados.error(m)
+    // escrita como escribe la persona: la secretaría con «Tu forma de escribir» prendido (secretaria.ts, `estilo`)
+    const sec = esObjeto(o.secretaria) ? o.secretaria : undefined
+    const mail = m ? { ...m, ...(sec?.agente === ag.id && sec.estilo !== false ? { estilo: true } : {}) } : undefined
     const jefe = o.duenio.trim()
-    const texto = resumen + `\n\nHerramienta: ${cortoHerramienta(h)}\n` + Acciones.legible(detalle)
+    const texto = resumen + (mail ? `\n\nPara: ${mail.para}\nAsunto: ${mail.asunto}\n\n${mail.texto}\n` : '') + `\n\nHerramienta: ${cortoHerramienta(h)}\n` + Acciones.legible(detalle)
     const e = s.entregas.registrar({
       oficina: this.identidad.oficina, agente: ag.id, nombre: ag.nombre, origen: 'propuesta', ref: this.identidad.sid,
       titulo: 'Propuesta: ' + resumen, texto, sid: this.identidad.sid,
     })
     if (!e) return MCPResultados.error('No pude guardar la propuesta.')
-    const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}), ...(planilla ? { planilla } : {}) })
+    const ac = accionesDe(s).crear({ oficina: this.identidad.oficina, agente: ag.id, sid: this.identidad.sid, herramienta: h, resumen, detalle, entrega: e.id, ...(origen ? { origen } : {}), ...(nota ? { nota } : {}), ...(planilla ? { planilla } : {}), ...(mail ? { mail: jsonCompacto(mail as unknown as Obj) } : {}) })
     if (!ac) return MCPResultados.error('No pude guardar la acción.')
     // registro de decisiones y juez: en observador no cambia nada; en activo, si el juez la deja pasar, se ejecuta sola
     const manda = (() => { const d = decisionesDe(s); return d ? Juez.manda(d, this.identidad.oficina) : false })()

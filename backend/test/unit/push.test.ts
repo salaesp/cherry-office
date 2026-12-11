@@ -530,6 +530,50 @@ describe('push', () => {
     fin()
   })
 
+  test('el resumen de la mañana y el aviso de antes suenan con su título, por el canal del reporte', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    o.ahora = new Date(2026, 11, 11, 8, 40).getTime()
+    await listo
+    await push.mirar()
+    o.entregas = [
+      { id: 80, estado: 'sin_revisar', agente: 'clara', titulo: 'Resumen de la mañana', resumen: 'r', ref: 'secretaria:m4', origen: 'secretaria' },
+      { id: 81, estado: 'sin_revisar', agente: 'clara', titulo: 'A las 10:30: Dentista', resumen: 'r', ref: 'secretaria:a17000000000', origen: 'secretaria' },
+    ]
+    o.act = { avisos: [], permisos: [], entregasSinRevisar: 2, entregasPiden: 0, agente: 'clara' }
+    await push.mirar()
+    const r = await recibidos()
+    expect(r.map((m) => m.titulo)).toEqual(['Resumen de la mañana', 'A las 10:30: Dentista'])
+    expect(r.every((m) => m.canalPropio === 'sec_reporte' && !m.paraLeer)).toBe(true)
+    fin()
+  })
+
+  test('el tope de preguntas por día: pasado el tope, las propuestas de la secretaría esperan a la tanda', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    o.ahora = new Date(2026, 11, 11, 10, 0).getTime()
+    await listo
+    await push.mirar()
+    const prop = (id: number) => ({ id, estado: 'sin_revisar', agente: 'clara', titulo: 'Propuesta ' + id, resumen: 'r', ref: '', origen: 'propuesta', sid: 's' + id })
+    o.entregas = [prop(90), prop(91)]
+    o.act = { avisos: [], permisos: [], entregasSinRevisar: 2, entregasPiden: 2, agente: 'clara', tope: 2 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-90', 'entrega-91'])
+    o.entregas = [prop(90), prop(91), prop(92)]
+    o.act = { ...o.act, entregasSinRevisar: 3, entregasPiden: 3 }
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    // sale en la tanda de lo para leer (13:00)
+    o.ahora = new Date(2026, 11, 11, 13, 0).getTime()
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-92'])
+    // al otro día vuelve a contar desde cero
+    o.ahora = new Date(2026, 11, 12, 10, 0).getTime()
+    o.entregas = [prop(93)]
+    o.act = { ...o.act, entregasSinRevisar: 1, entregasPiden: 1 }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-93'])
+    fin()
+  })
+
   test('en el no molestar se guarda y sale al terminar, si sigue pendiente', async () => {
     const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
     o.ahora = new Date(2026, 11, 11, 23, 0).getTime()

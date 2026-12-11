@@ -442,9 +442,11 @@ export class WhatsAppStore {
   }
 
   /** Cuántos mensajes de otros (no propios) llegaron después de la fila `desde`, y el momento del último (de quien sea). */
-  novedades(chat: string, desde: number): { deOtros: number; ultimo?: number; transcribiendo: number } {
-    const f = this.db.query("SELECT SUM(CASE WHEN propio=0 THEN 1 ELSE 0 END) AS n, MAX(ts) AS u, SUM(CASE WHEN media_estado='pendiente' THEN 1 ELSE 0 END) AS p FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=0", [chat, desde])[0]
-    return { deOtros: num(f?.n ?? 0), transcribiendo: num(f?.p ?? 0), ...(f?.u !== null && f?.u !== undefined ? { ultimo: num(f.u) } : {}) }
+  /** Lo nuevo de un chat desde la fila `desde`: cuántos de otros, cuántos en total (también los tuyos), el último momento y
+   *  cuántas notas de voz se están transcribiendo. */
+  novedades(chat: string, desde: number): { deOtros: number; total: number; ultimo?: number; transcribiendo: number } {
+    const f = this.db.query("SELECT SUM(CASE WHEN propio=0 THEN 1 ELSE 0 END) AS n, COUNT(*) AS t, MAX(ts) AS u, SUM(CASE WHEN media_estado='pendiente' THEN 1 ELSE 0 END) AS p FROM wa_mensajes WHERE chat=? AND rowid>? AND anterior=0", [chat, desde])[0]
+    return { deOtros: num(f?.n ?? 0), total: num(f?.t ?? 0), transcribiendo: num(f?.p ?? 0), ...(f?.u !== null && f?.u !== undefined ? { ultimo: num(f.u) } : {}) }
   }
 
   buscar(texto: string, op: { chats: string[]; limite: number }): MensajeGuardado[] {

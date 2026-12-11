@@ -450,6 +450,59 @@ describe('Gobierno: instrucciones, conectores y acciones', () => {
     expect((await f.get('/api/acciones', { entrega: 'x' })).status).toBe(400)
     expect(dict((await f.get('/api/acciones', { entrega: '12345' })).obj).accion).toBeNull()
   })
+
+  // MARK: respuestas ya escritas (docs/plan-proactiva.md, etapa 3)
+
+  const borradorMail = 'mcp__claude_ai_Gmail__create_draft'
+  const mailEscrito = { para: 'Laura Méndez <laura@colegio.edu>', asunto: 'Re: Salida al museo', texto: 'Hola Laura, sí, Tomi va. ¡Gracias!' }
+
+  test('proponer_accion con «mail»: queda escrito en la acción; con un número de tarjeta, no', async () => {
+    const f = await fix()
+    await asignar(f, [{ servidor: 'Gmail', leer: [leerMail], actuar: [enviarMail, borradorMail] }])
+    const [ok, mal] = await proponerVarias(f, [
+      { herramienta: enviarMail, resumen: 'Respuesta para la seño de Tomi', detalle: { to: 'laura@colegio.edu', subject: 'Re: Salida al museo', body: mailEscrito.texto }, mail: mailEscrito },
+      { herramienta: enviarMail, resumen: 'Pago', detalle: {}, mail: { para: 'x@y.com', texto: 'Mi tarjeta es 4111 1111 1111 1111' } },
+    ])
+    expect(ok!.esError, ok!.texto).toBe(false)
+    expect(mal!.esError).toBe(true)
+    expect(mal!.texto).toContain('número de tarjeta')
+    const e = (await entregas(f))[0]!
+    const a = await accionDe(f, e.id as number)
+    expect(a.mail).toEqual(mailEscrito)
+  })
+
+  test('ejecutar con «borrador»: guarda el mail cambiado como borrador, con la herramienta de borradores', async () => {
+    const f = await fix()
+    await asignar(f, [{ servidor: 'Gmail', leer: [leerMail], actuar: [enviarMail, borradorMail] }])
+    await proponerVarias(f, [{ herramienta: enviarMail, resumen: 'Respuesta para la seño de Tomi', detalle: { to: 'laura@colegio.edu', body: mailEscrito.texto }, mail: mailEscrito }])
+    const id = (await entregas(f))[0]!.id as number
+    expect((await f.post(`/api/entregas/${id}/ejecutar`, { como: 'otro' })).status).toBe(400)
+    expect((await f.post(`/api/entregas/${id}/ejecutar`, { como: 'borrador', mail: { texto: '' } })).status).toBe(400)
+    const r = await f.post(`/api/entregas/${id}/ejecutar`, { como: 'borrador', mail: { texto: 'Hola Laura, sí, va. Mañana le pongo la autorización.' } })
+    expect(r.status, JSON.stringify(r.obj)).toBe(202)
+    expect(await esperar(async () => str((await accionDe(f, id)).estado) === 'hecha', 15)).toBe(true)
+    const a = await accionDe(f, id)
+    expect(a.mail).toEqual({ ...mailEscrito, texto: 'Hola Laura, sí, va. Mañana le pongo la autorización.', como: 'borrador' })
+    const l = conPrompt(f, 'Respuesta para la seño de Tomi').at(-1)!
+    expect(Sandbox.reglas(l).includes(borradorMail)).toBe(true)
+    expect(Sandbox.reglas(l).includes(enviarMail)).toBe(false)
+    expect((Sandbox.valor(l, '--append-system-prompt') ?? '').normalize('NFC')).toContain('GUARDAR COMO BORRADOR')
+    expect(l.at(-1)!.normalize('NFC')).toContain('Mañana le pongo la autorización')
+  })
+
+  test('ejecutar con «borrador» sin herramienta de borradores da 409 y la propuesta sigue pendiente', async () => {
+    const f = await fix()
+    await asignar(f, [{ servidor: 'Gmail', leer: [leerMail], actuar: [enviarMail] }])
+    await proponerVarias(f, [{ herramienta: enviarMail, resumen: 'Respuesta', detalle: {}, mail: mailEscrito }])
+    const id = (await entregas(f))[0]!.id as number
+    expect((await f.post(`/api/entregas/${id}/ejecutar`, { como: 'borrador' })).status).toBe(409)
+    expect(str((await accionDe(f, id)).estado)).toBe('pendiente')
+    // una propuesta sin mail escrito no acepta «como»
+    await asignar(f, [conectoresCalendar()])
+    await proponer(f)
+    const otra = (await entregas(f)).find((x) => x.id !== id)!.id as number
+    expect((await f.post(`/api/entregas/${otra}/ejecutar`, { como: 'borrador' })).status).toBe(400)
+  })
 })
 
 // Preferencia de toda la app `conectores_agentes`: «todos» = cada agente usa todos los conectores conectados (leer libre,

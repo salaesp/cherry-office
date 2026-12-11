@@ -136,7 +136,7 @@ describe('reportes y propuestas', () => {
     expect(rep).toMatchObject({ silencioso: true })
     await esperar(() => sec.store.reporte(rep!.id)?.entrega !== undefined)
     const a = (await llamar(b, 'GET', '/api/secretaria/avisos')).obj
-    expect(a).toEqual({ agente: 'sofia', propuestas: 'reporte', silenciosas: [sec.store.reporte(rep!.id)!.entrega], horas: ['09:00', '19:00'] })
+    expect(a).toEqual({ agente: 'sofia', propuestas: 'reporte', silenciosas: [sec.store.reporte(rep!.id)!.entrega], horas: ['09:00', '19:00'], tope: 5 })
     expect(b.servicios.entregas.una(carpeta, sec.store.reporte(rep!.id)!.entrega!)?.estado).toBe('sin_revisar')   // en la Bandeja igual
   })
 
