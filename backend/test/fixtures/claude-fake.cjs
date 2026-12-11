@@ -80,6 +80,7 @@ async function main() {
     if (m.includes('Buscás proyectos en lo que la oficina ya tiene')) kind = 'proyectosbuscar'
     if (m.includes('Revisás un proyecto de la oficina')) kind = 'proyectorevision'
     else if (m.includes('Ordenás la memoria de la oficina')) kind = 'memoria'
+    else if (m.includes('Limpiás la memoria de la oficina')) kind = 'limpieza'
     else if (m.includes('Te consultan sobre la memoria de la oficina')) kind = 'preguntale'
     else if (m.includes('ador de equipos')) kind = 'borrador'
     else if (m.includes('Sos quien arma flujos de trabajo')) kind = 'borradorflujo'
@@ -210,6 +211,7 @@ async function main() {
       }
       case 'acta': salida(String.raw`{"type":"result","result":"{\"resumen\":\"Se acordó avanzar con el plan.\",\"decisiones\":[\"Lanzar en diciembre\",\"Priorizar los reels\"],\"pendientes\":[{\"quien\":\"Marce\",\"que\":\"Armar el calendario\"}]}","is_error":false}`); break
       case 'memoria': salida(String.raw`{"type":"result","result":"{\"temas\":[],\"no_vigentes\":[],\"agentes\":[],\"choques\":[],\"oficina\":null,\"resumen\":\"Nada para ordenar.\"}","is_error":false,"total_cost_usd":0.05}`); break
+      case 'limpieza': salida(String.raw`{"type":"result","result":"{\"quitar\":[{\"n\":1,\"motivo\":\"se puede volver a consultar\"}],\"resumen\":\"Una cosa sobra.\"}","is_error":false,"total_cost_usd":0.03}`); break
       case 'preguntale': salida(String.raw`{"type":"result","result":"{\"respuesta\":\"Según lo escrito, no hay más datos. [1]\",\"citas\":[1]}","is_error":false,"total_cost_usd":0.04}`); break
       case 'tareaschat': salida(String.raw`{"type":"result","result":"{\"pendientes\":[{\"quien\":\"Marce\",\"nombre\":\"Calendario de diciembre\",\"consigna\":\"Armá el calendario de publicaciones de diciembre con los reels acordados.\",\"depende_de\":[]},{\"quien\":\"\",\"consigna\":\"Aprobar el presupuesto con el cliente\",\"necesita_usuario\":true,\"depende_de\":[1]}]}","is_error":false,"total_cost_usd":0.01}`); break
       case 'proyectorevision': salida(String.raw`{"type":"result","result":"{\"como_viene\":\"lento\",\"resumen\":\"Poco movimiento.\",\"proximo_paso\":\"\",\"hitos\":[]}","is_error":false,"total_cost_usd":0.02}`); break

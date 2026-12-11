@@ -219,7 +219,7 @@ describe('lo que espera una decisión va a la Bandeja (paraRevisar) y lo último
   test('un obsoleto cuenta en «Para la memoria»; los aportes nuevos salen primero en /api/memoria/recientes', async () => {
     const f = await fix()
     let p = (await f.get('/api/charlas/pendientes')).obj
-    expect(p.paraRevisar).toEqual({ choques: 0, propuesta: false, documentos: 0, respuestas: 0, sabeDe: 0 })
+    expect(p.paraRevisar).toEqual({ choques: 0, propuesta: false, limpieza: false, documentos: 0, respuestas: 0, sabeDe: 0 })
     const antes = Number((await f.get('/api/actividad')).obj.teEsperan)
     escribir('# Nico: notas de trabajo\n\n- El presupuesto mensual de anuncios es de 500 dólares.\n', f.ruta('conocimiento/agentes/nico.md'))
     const ref = str(lista((await f.get('/api/conocimiento/buscar', { q: 'presupuesto anuncios' })).obj.resultados)[0]!.ref)

@@ -10,7 +10,7 @@
      «Sumar». En el «⋯» de cada agente, todas las de ese agente.
    - De afuera: lo que anotaron los Claude de otras compus (memoria-externa.ts), agrupado por tema. Las mismas tarjetas,
      con la compu de donde vino. En el «⋯» de cada tema, sumar o descartar todas las del tema.
-   - Del bibliotecario (memoria.ts, biblioteca.ts): su propuesta de la primera vez, los choques (dos cosas que no coinciden)
+   - Del bibliotecario (memoria.ts, biblioteca.ts): su propuesta de la primera vez, qué sacaría al limpiar, los choques (dos cosas que no coinciden)
      y los documentos que contradicen lo anotado. Antes vivían en Biblioteca › Memoria y Biblioteca › Propuestas.
    - Respuestas para revisar (conocimiento.ts): las que no coinciden entre dos agentes, las vencidas y lo marcado como
      desactualizado; y las sugerencias para el «Sabe de» de cada agente. Antes, Conocimiento › Sugerencias.
@@ -67,12 +67,13 @@
       var lista = function (ruta, campo, q) { return api().get(ruta, q).then(function (r) { return r[campo] || []; }).catch(nada); };
       var bib = api().get('/api/memoria').then(function (st) {
         return Promise.all([st.propuesta ? api().get('/api/memoria/propuesta').then(function (r) { return r.propuesta; }).catch(function () { return null; }) : null,
-          lista('/api/memoria/choques', 'choques')]);
-      }).catch(function () { return [null, []]; });
+          lista('/api/memoria/choques', 'choques'),
+          st.limpieza && st.limpieza.estado === 'propuesta' ? api().get('/api/memoria/limpieza').then(function (r) { return r.limpieza; }).catch(function () { return null; }) : null]);
+      }).catch(function () { return [null, [], null]; });
       var rv = Promise.all([bib, lista('/api/biblioteca/propuestas', 'propuestas'),
         lista('/api/conocimiento/preguntas', 'preguntas', { estado: 'pendiente' }), lista('/api/conocimiento/preguntas', 'preguntas', { vencidas: '1' }),
         lista('/api/conocimiento/obsoletos', 'obsoletos'), lista('/api/conocimiento/sugerencias', 'sugerencias')]).then(function (x) {
-        return { propuesta: x[0][0], choques: x[0][1], docs: x[1], pend: x[2], venc: x[3], obs: x[4], sabe: x[5] };
+        return { propuesta: x[0][0], choques: x[0][1], limpieza: x[0][2], docs: x[1], pend: x[2], venc: x[3], obs: x[4], sabe: x[5] };
       });
       return Promise.all([sec, charlas, afuera, rv]).then(function (rs) { dibujar(rs[0], rs[1], rs[2], rs[3]); })
         .catch(function (e) { App.vaciar(caja).appendChild(App.avisoCaja('error', e.message)); });
@@ -83,7 +84,7 @@
       App.vaciar(caja);
       var deSec = todos.filter(function (x) { return x.origen === 'secretaria'; });
       var aps = todos.filter(function (x) { return x.origen !== 'secretaria'; });
-      var nBib = (rv.propuesta ? 1 : 0) + rv.choques.length + rv.docs.length, nResp = rv.pend.length + rv.venc.length + rv.obs.length;
+      var nBib = (rv.propuesta ? 1 : 0) + (rv.limpieza ? 1 : 0) + rv.choques.length + rv.docs.length, nResp = rv.pend.length + rv.venc.length + rv.obs.length;
       if (!sugs.length && !todos.length && !xs.length && !nBib && !nResp && !rv.sabe.length) {
         caja.appendChild(App.vacio('ok', 'No queda nada para revisar', 'Lo que quiera entrar a la memoria de la oficina (de las charlas, la secretaría, WhatsApp o un Claude de afuera) y lo que el bibliotecario o los agentes necesiten que decidas aparece acá.'));
         return;
@@ -106,6 +107,7 @@
         caja.appendChild(h('h3.para-origen', 'Del bibliotecario'));
         caja.appendChild(App.caja([].concat(
           rv.propuesta ? [App.fila({ marca: 'chispa', titulo: 'Cómo ordenar la memoria', sub: 'Su propuesta de la primera vez · nada cambia sin tu OK', alTocar: function () { verPropuesta(rv.propuesta); } })] : [],
+          rv.limpieza ? [App.fila({ marca: 'papelera', titulo: 'Qué sacaría de la memoria', sub: App.plural(rv.limpieza.quitar.length, 'renglón', 'renglones') + ' que parecen sobrar · nada sale sin tu OK', alTocar: function () { verLimpieza(rv.limpieza); } })] : [],
           rv.choques.map(function (c) { return App.fila({ marca: 'alerta', titulo: c.temaTitulo || 'Decisiones', sub: 'Dos cosas no coinciden · hoy dice: ' + c.actual, title: c.nuevo, alTocar: function () { verChoque(c); } }); }),
           rv.docs.map(function (d) { return App.fila({ marca: 'libro', titulo: d.titulo || 'Un documento contradice lo anotado', sub: 'Un documento dice otra cosa' + (d.archivo ? ' · ' + App.humano.ruta(d.archivo).corta : ''), alTocar: function () { verDocumento(d); } }); }))));
       }
@@ -136,6 +138,10 @@
         App.add(hc.cuerpo, d.cuerpo);
         App.add(hc.pie, App.acciones([], [App.boton.listo(hc)]));
       });
+    }
+    function verLimpieza(li) {
+      var p = App.empujar(hj, { titulo: 'Qué sacaría de la memoria', ancho: 640 });
+      App.Memoria.limpieza(p.cuerpo, li, function (msg) { p.cerrar(); cambio = true; if (msg) App.aviso(msg); cargar(); });
     }
     function verChoque(c) {
       var p = App.empujar(hj, { titulo: c.temaTitulo || 'Para decidir', ancho: 560 });

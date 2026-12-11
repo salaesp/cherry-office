@@ -14,7 +14,7 @@ App.Parte = (function () {
      su propuesta, documentos que contradicen) y respuestas (no coinciden, vencidas, desactualizado, «Sabe de») */
   function revisar(pend) {
     var x = pend.paraRevisar || {};
-    var bib = (x.choques || 0) + (x.propuesta ? 1 : 0) + (x.documentos || 0), resp = (x.respuestas || 0) + (x.sabeDe || 0);
+    var bib = (x.choques || 0) + (x.propuesta ? 1 : 0) + (x.limpieza ? 1 : 0) + (x.documentos || 0), resp = (x.respuestas || 0) + (x.sabeDe || 0);
     return { bib: bib, resp: resp, total: bib + resp };
   }
   var redactando = false;

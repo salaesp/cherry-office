@@ -41,6 +41,16 @@
     var n = u.resultado && u.resultado.temas ? u.resultado.temas.length : 0;
     return 'Última vez ' + App.hace(u.fin) + ' · ' + (n ? 'ordenó ' + plural(n, 'tema', 'temas') : 'no había nada para ordenar');
   }
+  /* la última limpieza: cuándo y qué pasó */
+  function ultimaLimpieza(li) {
+    if (!li) return 'Todavía no limpió nada';
+    var cuando = li.fin ? App.hace(li.fin) : App.hace(li.inicio);
+    if (li.estado === 'propuesta') return plural(li.cuantos || 0, 'renglón', 'renglones') + ' para revisar · ' + cuando;
+    if (li.estado === 'error') return 'Última vez ' + cuando + ' · no pudo';
+    if (li.estado === 'descartada') return 'Última vez ' + cuando + ' · no sacaste nada';
+    var q = li.resultado ? li.resultado.quitados || 0 : 0;
+    return 'Última vez ' + cuando + ' · ' + (q ? 'sacó ' + plural(q, 'renglón', 'renglones') : 'no había nada para sacar');
+  }
   /* cuánto se lee siempre: la etiqueta (con el número) y la barra (su ancho es un dato: va inline) */
   function uso(st) {
     var t = st.tokens || {}, tope = st.topeTokens > 0 ? st.topeTokens : TOPE_POR_DEFECTO;
@@ -169,6 +179,48 @@
   }
 
 
+  /* ---- la limpieza: lo que el bibliotecario sacaría, agrupado por tema, con un interruptor por renglón (va en
+     Bandeja › Para la memoria). `listo(msg)` se llama después de sacar o descartar. ---- */
+  function limpieza(cont, li, listo) {
+    var elec = {};
+    li.quitar.forEach(function (q) { elec[q.n] = true; });
+    var temas = [], por = {};
+    li.quitar.forEach(function (q) { if (!por[q.slug]) { por[q.slug] = { titulo: q.titulo, xs: [] }; temas.push(q.slug); } por[q.slug].xs.push(q); });
+    var boton = h('button.btn.primario', { type: 'button' });
+    function contar() {
+      var n = li.quitar.filter(function (q) { return elec[q.n]; }).length;
+      boton.textContent = n ? 'Sacar ' + (n === 1 ? 'uno' : 'los ' + n) : 'No sacar nada';
+    }
+    boton.onclick = function () {
+      var elegidos = li.quitar.filter(function (q) { return elec[q.n]; }).map(function (q) { return q.n; });
+      api.post('/api/memoria/limpieza', { aplicar: elegidos.length > 0, quitar: elegidos }).then(function (r) {
+        var res = (r.limpieza && r.limpieza.resultado) || {}, salt = (res.salteados || []).length;
+        if (listo) listo(elegidos.length ? 'Listo: ' + (res.quitados === 1 ? 'salió un renglón' : 'salieron ' + (res.quitados || 0) + ' renglones') + ' de la memoria.' + (salt ? ' ' + plural(salt, 'no se sacó porque', 'no se sacaron porque') + ' cambió mientras tanto.' : '') : 'No se sacó nada.');
+      }).catch(App.fallo);
+    };
+    contar();
+    var parcial = li.totalTemas && li.temas < li.totalTemas ? 'Revisó ' + li.temas + ' de ' + li.totalTemas + ' temas: los demás, la próxima vez que limpies.' : null;
+    App.add(cont,
+      h('p.afuera-intro', 'El bibliotecario revisó la memoria y esto le parece que sobra. Apagá lo que quieras conservar. Lo que salga queda guardado aparte, no se pierde.'),
+      li.resumen ? h('p.ayuda', li.resumen) : null, parcial ? h('p.ayuda', parcial) : null,
+      temas.map(function (slug) {
+        var g = por[slug];
+        /* como un aporte del tema: arriba por qué sobra (con el interruptor), abajo el renglón entero para leerlo */
+        return App.seccion(g.titulo, App.caja(g.xs.map(function (q) {
+          var txt = q.linea.replace(/^[-*]\s+/, '');
+          return h('div.memoria-aporte',
+            App.fila({ cmp: true, marca: 'papelera', titulo: q.motivo || 'Sobra', sub: q.zona === 'aporte' ? 'Aporte sin ordenar' : null,
+              principal: App.interruptor(true, function (si) { elec[q.n] = si; contar(); }, 'Sacar: ' + txt) }),
+            App.htmlSeguro(h('div.md-doc.lectura.memoria-aporte-txt'), App.markdown(txt)));
+        })), { cuenta: String(g.xs.length) });
+      }),
+      App.acciones(null, [
+        h('button.btn', { type: 'button', onclick: function () {
+          api.post('/api/memoria/limpieza', { aplicar: false }).then(function () { if (listo) listo('No se sacó nada.'); }).catch(App.fallo);
+        } }, 'Descartar todo'),
+        boton]));
+  }
+
   /* ---- un choque: dos cosas que se contradicen; la persona elige (va en Bandeja › Para la memoria) ---- */
   function choque(c, listo) {
     function refrescar() { if (listo) listo(); }
@@ -205,7 +257,7 @@
         if (App.Oficina && App.Oficina.bibliotecario) App.Oficina.bibliotecario(st);
         pintarCab(st);
         clearTimeout(reloj);
-        if (st.corriendo) reloj = setTimeout(refrescar, 3000);
+        if (st.corriendo || st.limpiando) reloj = setTimeout(refrescar, 3000);
       }).catch(function (e) { App.add(App.vaciar(zonaCab), App.avisoCaja('error', e.message)); });
     }
     /* el bibliotecario: su fila con el estado, «Consolidar ahora» y los ajustes en una caja agrupada */
@@ -222,6 +274,10 @@
         api.put('/api/memoria/config', { topeTokens: si ? (st.topeTokens > 0 ? st.topeTokens : TOPE_POR_DEFECTO) : 0 }).then(refrescar).catch(function (e) { App.fallo(e); refrescar(); });
       }, 'Ordenar también cuando la memoria pase el tope');
       var u = uso(st), error = st.ultima && st.ultima.estado === 'error' && !st.corriendo && !st.propuesta;
+      var li = st.limpieza, esperaLi = li && li.estado === 'propuesta';
+      var limpiar = h('button.btn.chico', { type: 'button', disabled: st.limpiando || esperaLi || st.version < 2, onclick: function () {
+        api.post('/api/memoria/limpiar').then(function () { App.aviso('El bibliotecario se puso a revisar qué sobra en la memoria.'); refrescar(); }).catch(App.fallo);
+      } }, App.icono('papelera'), 'Limpiar la memoria');
       App.add(App.vaciar(zonaCab),
         App.seccion('El bibliotecario', App.caja(App.fila({ marca: BIBLIOTECARIO, titulo: st.propuesta ? 'Te preparó una propuesta: está en la Bandeja'
           : st.choques ? 'Hay ' + plural(st.choques, 'cosa', 'cosas') + ' para que decidas en la Bandeja' : st.corriendo ? 'Está ordenando la memoria' : 'Ordena la memoria de la oficina',
@@ -231,7 +287,13 @@
           ['Cada cuánto ordena', cada],
           [h('div', h('div.ajuste-tit', 'Ordenar también cuando pase el tope'), h('div.ajuste-ayuda', 'Si lo que se lee siempre pasa el límite de tokens')), porTope],
           [u.etq, u.barra]]),
-        u.avisos.map(function (a) { return App.avisoCaja('aviso', a); }));
+        u.avisos.map(function (a) { return App.avisoCaja('aviso', a); }),
+        App.seccion('Limpieza', App.caja(App.fila({ marca: 'papelera',
+          titulo: st.limpiando ? 'Está revisando qué sobra' : esperaLi ? 'Te preparó qué sacar: está en la Bandeja' : 'Sacar lo que no sirve',
+          sub: st.limpiando ? 'Lee todos los temas' : ultimaLimpieza(li),
+          estado: st.limpiando ? App.estado('trabajando', { texto: 'Revisando' }) : esperaLi ? App.estado('te_espera', { title: 'Elegí qué se saca' }) : null })),
+          { accion: limpiar, ayuda: 'Revisa todos los temas y propone sacar lo que no le sirve a nadie: hechos de una vez, cómo está armada la oficina, datos de una consulta. Nada se saca sin tu OK, y lo que sale queda guardado aparte.' }),
+        li && li.estado === 'error' && !st.limpiando ? App.avisoCaja('error', 'La última limpieza no pudo terminar: ' + (li.error || 'algo salió mal.')) : null);
     }
 
     refrescar();
@@ -308,5 +370,5 @@
   }
 
 
-  App.Memoria = { contar: contar, propuesta: propuesta, choque: choque, ajustes: ajustes, filaTema: filaTema, abrirTema: abrirTema, preguntale: preguntale };
+  App.Memoria = { contar: contar, propuesta: propuesta, limpieza: limpieza, choque: choque, ajustes: ajustes, filaTema: filaTema, abrirTema: abrirTema, preguntale: preguntale };
 })();

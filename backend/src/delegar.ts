@@ -42,14 +42,18 @@ import { SugerenciaRespuesta, type Sugerencia } from './sugerencia-respuesta.js'
  *  orden en que se registran los módulos). Lo mismo con las dependencias. */
 type SkillsDeCharla = (carpeta: string, sid: string) => (Obj & { creada: number })[]
 
-/** Lo que espera una decisión en lo que la oficina ya sabe (va en «Para la memoria» de la Bandeja): choques y la propuesta de
- *  la primera vez del bibliotecario (memoria.ts), documentos que contradicen lo anotado (biblioteca.ts) y, de las respuestas
+/** Lo que espera una decisión en lo que la oficina ya sabe (va en «Para la memoria» de la Bandeja): choques, la propuesta de
+ *  la primera vez del bibliotecario y su lista de qué sacar (memoria.ts), documentos que contradicen lo anotado (biblioteca.ts) y, de las respuestas
  *  entre colegas (conocimiento.ts), las que no coinciden, las vencidas y lo marcado como desactualizado, más las sugerencias
  *  para el «Sabe de» de cada agente. Solo cuántos: el detalle se lee en sus rutas. */
-export function paraRevisar(s: Servicios, carpeta: string): { choques: number; propuesta: boolean; documentos: number; respuestas: number; sabeDe: number } {
-  const r = { choques: 0, propuesta: false, documentos: 0, respuestas: 0, sabeDe: 0 }
+export function paraRevisar(s: Servicios, carpeta: string): { choques: number; propuesta: boolean; limpieza: boolean; documentos: number; respuestas: number; sabeDe: number } {
+  const r = { choques: 0, propuesta: false, limpieza: false, documentos: 0, respuestas: 0, sabeDe: 0 }
   const m = memoriaDe(s)
-  if (m) { r.choques = m.datos.choques(carpeta).length; r.propuesta = m.datos.abierta(carpeta, 'propuesta') !== undefined }
+  if (m) {
+    r.choques = m.datos.choques(carpeta).length
+    r.propuesta = m.datos.abierta(carpeta, 'propuesta') !== undefined
+    r.limpieza = m.datos.ultimaLimpieza(carpeta, 'propuesta') !== undefined
+  }
   try { r.documentos = bibliotecaDe(s)?.datos.propuestas(carpeta, false).length ?? 0 } catch {}
   const c = conocimientoDe(s)
   if (c) {
@@ -679,7 +683,7 @@ export class Delegaciones {
     const paraMemoria = (memoriaExternaDe(this.s)?.datos.pendientes(oficina).length ?? 0) + (memoriaSecretariaDe(this.s)?.sugerencias(oficina, false).length ?? 0)
       + (aprendizajesDe(this.s)?.datos.pendientes(oficina).length ?? 0)
     const rv = paraRevisar(this.s, oficina)
-    const revisar = rv.choques + (rv.propuesta ? 1 : 0) + rv.documentos + rv.respuestas + rv.sabeDe
+    const revisar = rv.choques + (rv.propuesta ? 1 : 0) + (rv.limpieza ? 1 : 0) + rv.documentos + rv.respuestas + rv.sabeDe
     return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria + revisar > 0 ? 1 : 0)
   }
 

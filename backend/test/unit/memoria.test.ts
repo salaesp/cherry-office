@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
-  Bibliotecario, debeConsolidar, lineasDecisiones, separarSinDecidir, tokensSiempre, type Base, type EntradaDisparo, type Salida,
+  Bibliotecario, Limpieza, debeConsolidar, lineasDecisiones, separarSinDecidir, tokensSiempre, type Base, type EntradaDisparo, type Salida,
 } from '../../src/memoria.js'
 import {
   ErrorMemoria, LimitesMemoria, anotarEnDiario, anotarEnTema, armarTema, listarTemas, parsearTema, resolverTema,
@@ -434,5 +434,73 @@ describe('tokensSiempre', () => {
     escribir(c, 'conocimiento/agentes/marce.md', 'a'.repeat(200))
     escribir(c, 'conocimiento/agentes/nico.md', 'a'.repeat(800))
     expect(tokensSiempre(c, oficina)).toEqual({ oficina: 100, indice: 10, decisiones: 20, notasMax: 200, total: 330 })
+  })
+})
+
+describe('limpieza', () => {
+  const armar = () => {
+    const c = tmp()
+    escribir(c, 'conocimiento/temas/dispositivos.md', tema('dispositivos', {
+      titulo: 'Dispositivos de Luis', aportes: 3, consolidado: '2026-11-01',
+      cuerpo: '## Equipos\n- La oficina corre en una Mac Mini.\n\n## Contacto\n- Luis prefiere WhatsApp a la mañana.',
+      pendientes: ['2026-12-10 · Clara: Luis tiene 25 repositorios públicos en GitHub.', '2026-12-10 · Luis (decidido): el router queda en el living.'],
+    }))
+    escribir(c, 'conocimiento/temas/tareas.md', tema('tareas', { titulo: 'Tareas programadas', aportes: 1, cuerpo: '- Hay una tarea que revisa pedidos cada 3 horas.' }))
+    return c
+  }
+  // el orden de los temas es el de listarTemas (lo más nuevo primero): se busca el número por el texto
+  const num = (base: { renglones: { n: number; linea: string }[] }, txt: string) => base.renglones.find((r) => r.linea.includes(txt))!.n
+
+  test('material numera los renglones de cada tema, sin títulos, con los aportes marcados', () => {
+    const c = armar()
+    const { texto, base } = Limpieza.material(c)
+    expect(base.renglones.map((r) => r.linea).sort()).toEqual([
+      '- Hay una tarea que revisa pedidos cada 3 horas.', '- La oficina corre en una Mac Mini.', '- Luis prefiere WhatsApp a la mañana.',
+      '2026-12-10 · Clara: Luis tiene 25 repositorios públicos en GitHub.', '2026-12-10 · Luis (decidido): el router queda en el living.',
+    ])
+    expect(base.renglones.map((r) => r.n)).toEqual([1, 2, 3, 4, 5])
+    expect(base.renglones.find((r) => r.linea.includes('Clara'))!.zona).toBe('aporte')
+    expect(base).toMatchObject({ temas: 2, totalTemas: 2 })
+    expect(texto).toContain(`${num(base, 'Clara')}. (aporte sin ordenar) 2026-12-10 · Clara`)
+    expect(texto).toContain('## Equipos')
+    expect(Limpieza.prompt(oficina, texto)).toContain('ante la duda, queda')
+  })
+
+  test('parsear descarta números fuera de rango, repetidos y lo decidido por la persona', () => {
+    const { base } = Limpieza.material(armar())
+    const mac = num(base, 'Mac Mini'), repos = num(base, 'repositorios'), dec = num(base, 'decidido')
+    const s = Limpieza.parsear('```json\n' + JSON.stringify({ quitar: [{ n: mac, motivo: 'configuración' }, { n: mac }, { n: dec, motivo: 'x' }, { n: 9 }, { n: String(repos) }, { n: repos, motivo: 'consulta' }], resumen: 'Tres cosas.' }) + '\n```', base)!
+    expect(s.quitar).toEqual([{ n: mac, motivo: 'configuración' }, { n: repos, motivo: 'consulta' }])
+    expect(s.resumen).toBe('Tres cosas.')
+    expect(Limpieza.parsear('no es json', base)).toBeUndefined()
+  })
+
+  test('aplicar saca solo lo elegido, guarda lo sacado aparte y archiva el tema que queda vacío', () => {
+    const c = armar()
+    const { base } = Limpieza.material(c)
+    const [mac, wa, repos, tarea] = [num(base, 'Mac Mini'), num(base, 'WhatsApp'), num(base, 'repositorios'), num(base, 'pedidos')]
+    const salida = { quitar: [{ n: mac, motivo: 'configuración' }, { n: wa, motivo: 'no' }, { n: repos, motivo: 'consulta' }, { n: tarea, motivo: 'tarea' }], resumen: '' }
+    const r = Limpieza.aplicar(c, salida, base, [mac, repos, tarea], fecha)
+    expect(r).toEqual({ quitados: 3, temasVacios: ['tareas'], salteados: [] })
+    const t = parsearTema(leer(c, 'conocimiento/temas/dispositivos.md'))
+    expect(t.cuerpo).toBe('## Contacto\n- Luis prefiere WhatsApp a la mañana.')
+    expect(t.pendientes).toEqual(['2026-12-10 · Luis (decidido): el router queda en el living.'])
+    expect(t.aportes).toBe(3)
+    expect(existe(c, 'conocimiento/temas/tareas.md')).toBe(false)
+    expect(existe(c, 'conocimiento/temas/.limpiados/tareas-2026-11-19.md')).toBe(true)
+    const archivo = leer(c, 'conocimiento/temas/.limpiados/2026-11.md')
+    expect(archivo).toContain('## 2026-11-19 · Dispositivos de Luis (dispositivos)')
+    expect(archivo).toContain('- La oficina corre en una Mac Mini. — configuración')
+    expect(listarTemas(c).map((x) => x.slug)).toEqual(['dispositivos'])
+  })
+
+  test('aplicar saltea lo que cambió mientras tanto', () => {
+    const c = armar()
+    const { base } = Limpieza.material(c)
+    escribir(c, 'conocimiento/temas/tareas.md', tema('tareas', { titulo: 'Tareas programadas', cuerpo: '- Hay una tarea que revisa pedidos cada 2 horas.' }))
+    const r = Limpieza.aplicar(c, { quitar: [{ n: num(base, 'pedidos'), motivo: '' }], resumen: '' }, base, undefined, fecha)
+    expect(r.quitados).toBe(0)
+    expect(r.salteados).toEqual([{ que: '- Hay una tarea que revisa pedidos cada 3 horas.', motivo: 'cambió mientras tanto' }])
+    expect(existe(c, 'conocimiento/temas/.limpiados/2026-11.md')).toBe(false)
   })
 })
