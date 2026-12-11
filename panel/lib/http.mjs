@@ -24,7 +24,8 @@ export function crearManejador({ panel, puerto, raizUI }) {
     if (m === 'POST' && p === '/api/voz/instalar') { panel.instalar(d().que); return [200, { ok: true }] }
     if (m === 'POST' && p === '/api/voz/probar') return [200, await panel.probarVoz()]
     if (m === 'POST' && p === '/api/oficinas') return [200, await panel.crearOficina(d())]
-    if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/(parar|arrancar|reiniciar)$/.exec(p)) && m === 'POST') { await panel.oficinas[r[2]](r[1]); return [200, { ok: true }] }
+    if (m === 'POST' && p === '/api/oficinas/actualizar') return [200, { actualizadas: await panel.oficinas.actualizarTodas() }]
+    if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/(parar|arrancar|reiniciar|actualizar)$/.exec(p)) && m === 'POST') { await panel.oficinas[r[2]](r[1]); return [200, { ok: true }] }
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/codigo$/.exec(p)) && m === 'POST') { const b = d(); return [200, await panel.oficinas.codigo(r[1], b.tipo, b.donde)] }
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/dispositivos$/.exec(p)) && m === 'GET') return [200, { dispositivos: await panel.oficinas.dispositivos(r[1]) }]
     if ((r = /^\/api\/oficinas\/([a-z0-9-]+)\/dispositivos\/([A-Za-z0-9_-]+)$/.exec(p)) && m === 'PATCH') return [200, { dispositivo: await panel.oficinas.renombrar(r[1], r[2], d().nombre) }]

@@ -60,8 +60,11 @@ Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede 
 - **Parar, arrancar, reiniciar o borrar** una oficina: botones de su tarjeta. Al borrar pregunta si también borra sus datos
   (su sesión de Claude, sus archivos e historial; no se puede deshacer). Si tenía Tailscale, sacá la máquina `oficina-…` de la
   consola de Tailscale de esa cuenta.
-- **Actualizar**: `git pull` en el repositorio, y en el panel **Preparar imagen** otra vez; después **Reiniciar** cada oficina.
-  El panel no cambia las oficinas que ya existen hasta que las reinicies.
+- **Actualizar**: `git pull` en el repositorio. El panel avisa que el repositorio cambió: tocá **Preparar imagen** y, cuando
+  termine, **Actualizar todas** (o **Actualizar** en la tarjeta de cada una). Eso vuelve a crear el contenedor con la imagen nueva y
+  conserva todo lo de la oficina (datos, sesión de Claude, dispositivos vinculados, puerto y dirección de Tailscale); se corta unos
+  segundos. **Reiniciar no alcanza**: un contenedor reiniciado sigue con la imagen con la que se creó. Las oficinas que siguen con
+  la versión anterior muestran «Versión anterior» en su tarjeta.
 
 ## Seguridad
 - Las oficinas nuevas **piden un dispositivo vinculado** (enlace o código de un solo uso, desde la tarjeta de la oficina): ver

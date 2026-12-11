@@ -56,6 +56,16 @@
     else if (e.imagen.construyendo) av.appendChild(aviso('aviso', ['Preparando la imagen de la oficina (la primera vez tarda unos minutos).'].concat(e.imagen.lineas.slice(-1))));
     else if (!e.imagen.existe) av.appendChild(aviso('aviso', ['Falta preparar la imagen de la oficina. Se hace una sola vez.'].concat(e.imagen.error ? ['Última vez falló: ' + e.imagen.error] : []),
       [boton('Preparar imagen', 'primario', function () { return api('POST', '/api/imagen/construir'); })]));
+    else {
+      var viejas = e.oficinas.filter(function (o) { return o.desactualizada; });
+      var corriendoViejas = viejas.filter(function (o) { return o.estado === 'running'; });
+      if (e.imagen.vieja) av.appendChild(aviso('aviso', ['El repositorio tiene una versión distinta de la que tiene la imagen (por ejemplo, después de un git pull). Prepará la imagen de nuevo y después actualizá las oficinas.'].concat(e.imagen.error ? ['Última vez falló: ' + e.imagen.error] : []),
+        [boton('Preparar imagen', 'primario', function () { return api('POST', '/api/imagen/construir'); })]));
+      else if (corriendoViejas.length) av.appendChild(aviso('aviso', [corriendoViejas.length === 1 ? 'La oficina «' + corriendoViejas[0].nombre + '» sigue con la versión anterior.' : corriendoViejas.length + ' oficinas siguen con la versión anterior.',
+        'Al actualizar se vuelve a crear su contenedor con la imagen nueva: conserva sus datos, su sesión de Claude, sus dispositivos y su dirección. Se corta unos segundos.'],
+        [boton(corriendoViejas.length === 1 ? 'Actualizar' : 'Actualizar todas', 'primario', function () { return api('POST', '/api/oficinas/actualizar'); })]));
+    }
+    $('preparar').hidden = !e.docker.ok || !e.imagen.existe || e.imagen.construyendo || e.imagen.vieja;
     pintarOficinas(e);
     pintarVoz(e.voz);
     var hay = e.voz.activo !== null, voz = $('n-voz');
@@ -80,7 +90,8 @@
     var chips = h('div', { class: 'chips' },
       h('span', { class: 'chip ' + (corriendo ? 'ok' : '') }, corriendo ? 'Corriendo' : 'Parada'),
       corriendo ? (o.sesionClaude === true ? h('span', { class: 'chip ok' }, 'Claude conectado') : o.sesionClaude === false ? h('span', { class: 'chip aviso' }, 'Falta iniciar sesión en Claude') : h('span', { class: 'chip' }, 'Arrancando…')) : null,
-      o.voz ? h('span', { class: 'chip' }, 'Voz compartida') : null);
+      o.voz ? h('span', { class: 'chip' }, 'Voz compartida') : null,
+      o.desactualizada ? h('span', { class: 'chip aviso' }, 'Versión anterior') : null);
     var cuerpo = [];
     if (corriendo && o.sesionClaude === false) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'Abrí la oficina e iniciá sesión con la cuenta de Claude de quien la va a usar.')));
     if (o.acceso === 'tailscale' || o.acceso === 'internet') cuerpo.push(bloqueTailscale(o));
@@ -89,6 +100,7 @@
     if (o.acceso === 'red' && o.urlRed) cuerpo.push(h('div', { class: 'bloque' }, h('p', {}, 'En la red de casa: '), h('p', { class: 'dir' }, o.urlRed), h('div', { class: 'acciones izq' }, copiar(o.urlRed))));
     var acciones = h('div', { class: 'acciones izq' },
       corriendo ? (o.protegida ? boton('Abrir', 'primario', function () { return abrirAqui(o); }) : enlace('Abrir', o.url, 'primario')) : null,
+      o.desactualizada ? boton('Actualizar', corriendo ? '' : 'primario', function () { return api('POST', '/api/oficinas/' + o.id + '/actualizar'); }) : null,
       corriendo ? boton('Reiniciar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/reiniciar'); }) : null,
       corriendo ? boton('Parar', '', function () { return api('POST', '/api/oficinas/' + o.id + '/parar'); }) : boton('Arrancar', 'primario', function () { return api('POST', '/api/oficinas/' + o.id + '/arrancar'); }),
       boton('Borrar…', 'peligro', function () { return borrar(o); }));
@@ -243,6 +255,11 @@
       .catch(function (e) { $('n-error').textContent = e.message; })
       .then(function () { b.disabled = false; b.textContent = 'Crear oficina'; });
   });
+
+  $('preparar').addEventListener('click', accion($('preparar'), function () {
+    if (!confirm('¿Preparar la imagen de nuevo? Hace falta después de actualizar el repositorio (git pull). Tarda unos minutos; las oficinas siguen andando mientras tanto.')) return Promise.resolve();
+    return api('POST', '/api/imagen/construir');
+  }));
 
   refrescar();
   setInterval(refrescar, 3000);

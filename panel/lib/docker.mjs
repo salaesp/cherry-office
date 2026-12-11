@@ -31,11 +31,20 @@ export class Docker {
     return (await this.ejecutar(['image', 'inspect', imagen], { timeout: 15_000 })).codigo === 0
   }
 
-  /** `docker build` con la salida línea a línea. Resuelve `{ok, error?}`. */
-  construirImagen(contexto, alLinea = () => {}) {
+  /** La imagen de la oficina: su id (para saber qué contenedores corren con una anterior) y el commit del repo con el que se
+   *  armó. `null` si no existe. */
+  async imagenInfo(imagen = this.imagen) {
+    const r = await this.ejecutar(['image', 'inspect', '-f', '{{.Id}} {{index .Config.Labels "cherry-office.commit"}}', imagen], { timeout: 15_000 })
+    if (r.codigo !== 0) return null
+    const [id = '', commit = ''] = r.salida.trim().split(/\s+/)
+    return id ? { id, commit: /^[0-9a-f]{7,40}$/.test(commit) ? commit : '' } : null
+  }
+
+  /** `docker build` con la salida línea a línea (con `commit`, queda anotado en la imagen). Resuelve `{ok, error?}`. */
+  construirImagen(contexto, alLinea = () => {}, commit = '') {
     return new Promise((resolve) => {
       let h
-      try { h = this.spawnar('docker', ['build', '-t', this.imagen, contexto], { windowsHide: true }) } catch (e) { return resolve({ ok: false, error: String(e.message ?? e) }) }
+      try { h = this.spawnar('docker', ['build', '-t', this.imagen, ...(commit ? ['--label', `cherry-office.commit=${commit}`] : []), contexto], { windowsHide: true }) } catch (e) { return resolve({ ok: false, error: String(e.message ?? e) }) }
       const ult = []
       const linea = (d) => String(d).split(/\r?\n/).filter(Boolean).forEach((l) => { ult.push(l); if (ult.length > 20) ult.shift(); alLinea(l) })
       h.stdout?.on('data', linea)
@@ -54,7 +63,7 @@ export class Docker {
     if (r.codigo !== 0) return []
     try {
       return JSON.parse(r.salida).map((c) => ({
-        nombre: String(c.Name ?? '').replace(/^\//, ''), estado: c.State?.Status ?? 'desconocido',
+        nombre: String(c.Name ?? '').replace(/^\//, ''), estado: c.State?.Status ?? 'desconocido', imagen: String(c.Image ?? ''),
         etiquetas: c.Config?.Labels ?? {}, env: Object.fromEntries((c.Config?.Env ?? []).map((e) => { const i = e.indexOf('='); return [e.slice(0, i), e.slice(i + 1)] })),
       }))
     } catch { return [] }

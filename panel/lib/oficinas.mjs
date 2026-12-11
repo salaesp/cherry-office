@@ -135,7 +135,7 @@ export class Oficinas {
 
   /** Cada oficina con su estado, su acceso y si ya inició sesión en Claude. */
   async listar() {
-    const todos = await this.docker.contenedores()
+    const [todos, img] = await Promise.all([this.docker.contenedores(), this.docker.imagenInfo()])
     const apps = todos.filter((c) => c.etiquetas['cherry-office.rol'] === 'app')
     const tss = new Map(todos.filter((c) => c.etiquetas['cherry-office.rol'] === 'ts').map((c) => [c.etiquetas['cherry-office.id'], c]))
     return Promise.all(apps.map(async (c) => {
@@ -144,7 +144,9 @@ export class Oficinas {
       const protegida = e['cherry-office.auth'] === '1'
       const sesion = corriendo ? await this.hacerEstado(puerto, protegida ? this.claveDe(id) : '') : null
       const acceso = e['cherry-office.acceso']
-      const o = { id, nombre: e['cherry-office.nombre'], puerto, estado: c.estado, acceso, protegida, voz: e['cherry-office.voz'] !== '', sesionClaude: sesion, url: `http://localhost:${puerto}` }
+      // corre con una imagen anterior a la que está preparada (reiniciar no alcanza: hay que rehacer el contenedor)
+      const desactualizada = Boolean(img?.id && c.imagen && c.imagen !== img.id)
+      const o = { id, nombre: e['cherry-office.nombre'], puerto, estado: c.estado, acceso, protegida, voz: e['cherry-office.voz'] !== '', sesionClaude: sesion, url: `http://localhost:${puerto}`, desactualizada }
       if (acceso === 'red') { const ip = this.ip(); if (ip) o.urlRed = `http://${ip}:${puerto}` }
       if (conTailscale(acceso)) o.tailscale = await this.estadoTailscale(id, tss.get(id), e['cherry-office.dns'] ?? '')
       return o
@@ -207,6 +209,25 @@ export class Oficinas {
     const c = (await this.todas()).find((x) => x.etiquetas['cherry-office.id'] === id)
     if (!c) throw new Error('No encuentro esa oficina.')
     return { ...nombresDe(id), acceso: c.etiquetas['cherry-office.acceso'] }
+  }
+
+  /** Pasa la oficina a la imagen preparada: rehace su contenedor con lo mismo (volumen, puerto, acceso, voz, clave y nombre en
+   *  Tailscale). `docker restart` no sirve para esto: el contenedor sigue con la imagen con la que se creó. */
+  async actualizar(id) {
+    const c = (await this.todas()).find((x) => x.etiquetas['cherry-office.id'] === id)
+    if (!c) throw new Error('No encuentro esa oficina.')
+    if (!(await this.docker.imagenInfo())) throw new Error('Falta preparar la imagen de la oficina.')
+    await this.rehacerApp(id, c.etiquetas['cherry-office.dns'] ?? '')
+  }
+
+  /** Actualiza las que están corriendo con una imagen anterior (las paradas quedan como están: se actualizan desde su tarjeta).
+   *  Devuelve los ids. */
+  async actualizarTodas() {
+    const img = await this.docker.imagenInfo()
+    if (!img) throw new Error('Falta preparar la imagen de la oficina.')
+    const viejas = (await this.todas()).filter((c) => c.estado === 'running' && c.imagen && c.imagen !== img.id).map((c) => c.etiquetas['cherry-office.id'])
+    for (const id of viejas) await this.rehacerApp(id, (await this.todas()).find((x) => x.etiquetas['cherry-office.id'] === id)?.etiquetas['cherry-office.dns'] ?? '')
+    return viejas
   }
 
   async parar(id) { const n = await this.nombresDeUna(id); await this.docker.parar(n.app); if (conTailscale(n.acceso)) await this.docker.parar(n.ts) }

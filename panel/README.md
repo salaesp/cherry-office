@@ -28,7 +28,7 @@ Corre **nativo en la compu**, no en un contenedor: así el modelo de voz usa la 
   **Instala solo lo que falta** con un botón: whisper.cpp y, si querés entender las notas de voz de WhatsApp, ffmpeg (corre
   `brew install` con el progreso a la vista; solo esos dos programas, no acepta otros). Necesita Homebrew: si no está, el panel
   manda a https://brew.sh, porque instalarlo pide contraseña y una terminal.
-- **Oficinas**: estado, si ya iniciaron sesión en Claude, enlace para abrirlas, parar, arrancar, reiniciar y borrar (con o sin datos).
+- **Oficinas**: estado, si ya iniciaron sesión en Claude, enlace para abrirlas, parar, arrancar, reiniciar, actualizar a la imagen nueva (rehace el contenedor con lo mismo) y borrar (con o sin datos).
   No guarda estado propio: lee los contenedores de Docker por sus etiquetas `cherry-office.*`.
 
 ## Tests
