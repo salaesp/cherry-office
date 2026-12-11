@@ -140,3 +140,33 @@
 .memoria-aporte-txt, .md-doc.lectura.memoria-aporte-txt { padding: 0 12px 0 46px; color: var(--texto); max-width: none; }
 .memoria-aporte-txt > :first-child { margin-top: 0; } .memoria-aporte-txt > :last-child { margin-bottom: 0; }
 @media (max-width: 640px) { .memoria-aporte-txt { padding-left: 12px; } }
+
+/* Gente (gente.js): las personas que conoce la secretaría. Una cara con iniciales en vez de retrato, los íconos de
+   por dónde la conoce y la ficha en renglones con «de dónde salió» chiquito abajo. */
+.gente-cuerpo { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.gente-cuerpo > .seccion-ui { margin: 0; padding: 0; }
+.gente-cuerpo .seccion-tit { margin: 0 4px 8px; min-height: 20px; }
+.gente-arriba { display: flex; }
+.gente-buscar { flex: 1; min-width: 0; }
+.gente-cara { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; font-size: 12px; font-weight: 600; letter-spacing: .02em; background: var(--relleno); color: var(--texto); }
+.fila > .gente-cara.fila-marca { border-radius: 50%; }
+.gente-cara.grande { width: 44px; height: 44px; font-size: 16px; }
+.gente-cara.info { background: var(--info-suave); color: var(--info); }
+.gente-cara.aviso { background: var(--aviso-suave); color: var(--aviso); }
+.gente-cara.ok { background: var(--ok-suave); color: var(--ok); }
+.gente-cara.error { background: var(--peligro-suave); color: var(--peligro); }
+.gente-sub { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.gente-fuentes { display: inline-flex; gap: 3px; flex: none; }
+.gente-fuente { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--relleno); color: var(--suave); flex: none; }
+.gente-fuente svg { width: 11px; height: 11px; stroke-width: 2.2; }
+.gente-fuente.info { background: var(--info-suave); color: var(--info); }
+.gente-fuente.aviso { background: var(--aviso-suave); color: var(--aviso); }
+.gente-fuente.ok { background: var(--ok-suave); color: var(--ok); }
+.gente-fuente.error { background: var(--peligro-suave); color: var(--peligro); }
+.gente-datos { padding: 0 16px; }
+.gente-dato { padding: 13px 0; border-bottom: .5px solid var(--separador); }
+.gente-dato:last-child { border-bottom: 0; }
+.gente-dato-txt { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.gente-dato-de { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--suave); }
+.cab-panel > .gente-cara.cab-marca { border-radius: 50%; }
+@media (max-width: 720px) { .cab-panel > .gente-cara.cab-marca { width: 36px; height: 36px; font-size: 13px; } }

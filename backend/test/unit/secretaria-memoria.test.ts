@@ -456,6 +456,27 @@ describe('consigna de la revisión', () => {
 describe('API', () => {
   const raiz = '/api/secretaria/memoria'
 
+  test('gente: las personas con por dónde las conoce y sus asuntos; la ficha con lo más nuevo arriba', async () => {
+    const { b, carpeta, mem } = await preparar()
+    mem.guardarFicha(carpeta, { nombre: 'Marina (Mamá)', tipo: 'persona', hecho: 'Atiende con el Dr. X', origen: 'Importado' })
+    mem.guardarFicha(carpeta, { nombre: 'Marina (Mamá)', tipo: 'persona', hecho: 'Le gusta el té', origen: 'WhatsApp · Mamá' })
+    mem.guardarFicha(carpeta, { nombre: 'Marina (Mamá)', tipo: 'persona', hecho: 'Mandó la orden', origen: 'Gmail' })
+    mem.guardarFicha(carpeta, { nombre: 'Paulo', tipo: 'persona', hecho: 'Es el contador' })
+    mem.guardarFicha(carpeta, { nombre: 'Colegio', tipo: 'cosa', hecho: 'Las cuotas vencen el 10' })
+    mem.guardarTema(carpeta, { tema: 'Turno cardiólogo', nota: 'pidió turno', personas: ['Mamá'] })
+    mem.guardarTema(carpeta, { tema: 'Regalo para Marina', nota: 'ver qué' })
+    mem.guardarTema(carpeta, { tema: 'Marinara', nota: 'no es ella' })
+    const g = (await llamar(b, 'GET', raiz + '/gente')).obj.personas
+    expect(g.map((p: any) => [p.slug, p.fuentes, p.pendientes])).toEqual([['marina-mama', ['whatsapp', 'gmail'], 2], ['paulo', [], 0]])
+    const p = (await llamar(b, 'GET', raiz + '/gente/marina-mama')).obj
+    expect(p).toMatchObject({ nombre: 'Marina (Mamá)', ruta: 'fichas/marina-mama.md' })
+    expect(p.datos.map((d: any) => [d.texto, d.fuente, d.origen])).toEqual([
+      ['Mandó la orden', 'gmail', 'Gmail'], ['Le gusta el té', 'whatsapp', 'WhatsApp · Mamá'], ['Atiende con el Dr. X', 'importado', 'Importado'],
+    ])
+    expect(p.asuntos.map((t: any) => t.titulo).sort()).toEqual(['Regalo para Marina', 'Turno cardiólogo'])
+    expect((await llamar(b, 'GET', raiz + '/gente/no-esta')).status).toBe(404)
+  })
+
   test('listar, leer, guardar a mano, cambiar estado, borrar', async () => {
     const { b, carpeta, mem } = await preparar()
     expect((await llamar(b, 'GET', raiz)).obj).toMatchObject({ existe: false, temas: [], dias: [], semanas: [], fichas: [], sugerencias: [] })
