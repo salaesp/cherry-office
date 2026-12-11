@@ -276,6 +276,8 @@ export class Programador implements ProgramadorEntregas {
   static readonly prefijoImportar = 'secretaria-importar:'
   /** La pasada diaria que ordena la memoria de la secretaría (secretaria-orden.ts): `secretaria-orden:<orden>`. */
   static readonly prefijoOrden = 'secretaria-orden:'
+  /** «Averiguar más» sobre una persona de la secretaría (secretaria-averiguar.ts): `secretaria-averiguar:<n>`. */
+  static readonly prefijoAveriguar = 'secretaria-averiguar:'
   /** Algo que un agente le pasó a un colega desde una charla (o el coordinador en una corrida): `delegar:<tarjeta>` (delegar.ts). */
   static readonly prefijoDelegar = 'delegar:'
   /** Una delegación con fecha («mañana a las 9»): queda como tarea programada `delegar-<tarjeta>` (delegar.ts). */
@@ -734,7 +736,7 @@ export class Programador implements ProgramadorEntregas {
     if (id.startsWith(Programador.prefijoEspera)) return 'espera'
     if (id.startsWith(Programador.prefijoSecretaria)) return 'secretaria'
     if (id.startsWith(Programador.prefijoImportar)) return 'importacion'
-    if (id.startsWith(Programador.prefijoOrden)) return 'secretaria'
+    if (id.startsWith(Programador.prefijoOrden) || id.startsWith(Programador.prefijoAveriguar)) return 'secretaria'
     return 'tarea'
   }
 
@@ -1057,6 +1059,7 @@ export function nombreCorrida(id: string): string {
   if (id.startsWith(Programador.prefijoSecretaria)) return 'Revisión de la secretaría'
   if (id.startsWith(Programador.prefijoImportar)) return 'Importación a la memoria de la secretaría'
   if (id.startsWith(Programador.prefijoOrden)) return 'Orden de la memoria de la secretaría'
+  if (id.startsWith(Programador.prefijoAveriguar)) return 'Averiguar sobre una persona'
   if (id.startsWith(Programador.prefijoDelegar)) return 'Encargo desde una charla'
   return id
 }

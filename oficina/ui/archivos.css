@@ -170,3 +170,27 @@
 .gente-dato-de { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--suave); }
 .cab-panel > .gente-cara.cab-marca { border-radius: 50%; }
 @media (max-width: 720px) { .cab-panel > .gente-cara.cab-marca { width: 36px; height: 36px; font-size: 13px; } }
+.gente-revisa { margin: -8px 4px 0; font-size: 13px; color: var(--suave); min-height: 18px; }
+.gente-link { border: 0; background: none; padding: 0; font: inherit; color: var(--texto); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.gente-link:disabled { opacity: .5; cursor: default; }
+.gente-misma { background: var(--relleno); border-radius: 12px; padding: 14px 16px; font-size: 15px; line-height: 1.4; }
+.gente-misma b { font-weight: 600; }
+.gente-misma-sub { font-size: 13px; color: var(--suave); margin-top: 3px; }
+.gente-misma-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gente-aviso { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; font-size: 14px; background: var(--relleno); }
+.gente-aviso > span:not(.giro) { flex: 1; min-width: 0; }
+.gente-aviso.ok { background: var(--ok-suave); color: var(--ok); }
+.gente-aviso.info { background: var(--info-suave); color: var(--info); }
+.gente-aviso.error { background: var(--peligro-suave); color: var(--peligro); }
+.gente-aviso .gente-link { color: inherit; }
+.gente-nuevo { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 600; vertical-align: 2px; background: var(--ok-suave); color: var(--ok); }
+.gente-par { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; color: var(--suave); }
+.gente-par-txt { text-align: center; font-size: 15px; line-height: 1.4; margin: 10px 0 4px; }
+.gente-par-txt b { font-weight: 600; }
+.gente-cifras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gente-cifra { display: flex; flex-direction: column; gap: 2px; background: var(--relleno); border-radius: 12px; padding: 12px 14px; }
+.gente-cifra span { font-size: 13px; color: var(--suave); }
+.gente-cifra b { font-size: 20px; font-weight: 700; }
+.gente-cifra small { font-size: 12px; color: var(--suave); }
+.gente-texto { margin: 0; font-size: 14px; line-height: 1.5; }
+.hoja .gente-arriba { margin: 10px 0 4px; }

@@ -456,6 +456,52 @@ describe('consigna de la revisión', () => {
 describe('API', () => {
   const raiz = '/api/secretaria/memoria'
 
+  test('juntar dos fichas: datos sin repetir por fecha, el otro nombre como «También», lo nuevo con ese nombre va ahí y se puede deshacer', async () => {
+    const { b, carpeta, mem } = await preparar()
+    const F = (t: string, d: string[]) => `# ${t}\nTipo: persona\n\n## Datos\n${d.map((x) => `- ${x}\n`).join('')}`
+    await llamar(b, 'PUT', raiz + '/archivo', { ruta: 'fichas/marina-mama.md', texto: F('Marina (Mamá)', ['2026-09-02 · [Importado] Vive en Belgrano', '2026-12-09 · [WhatsApp · Mamá] Prefiere la tarde']) })
+    await llamar(b, 'PUT', raiz + '/archivo', { ruta: 'fichas/marina.md', texto: F('Marina', ['2026-11-20 · [WhatsApp · Marina] Cumple el 18 de diciembre', '2026-11-21 · [WhatsApp · Marina] Vive en Belgrano']) })
+    mem.guardarTema(carpeta, { tema: 'Reintegro de la tienda', proximo: 'Le deben: el reintegro', personas: ['Mamá'] })
+    mem.guardarTema(carpeta, { tema: 'Regalo', proximo: 'Le debe: el regalo', personas: ['Marina'] })
+    const g = (await llamar(b, 'GET', raiz + '/gente')).obj
+    expect(g.parecidas).toEqual([{ a: { slug: 'marina', nombre: 'Marina' }, b: { slug: 'marina-mama', nombre: 'Marina (Mamá)' } }])
+    // Marina (Mamá) cuenta también el regalo (se llama Marina): le debés uno y te deben otro
+    expect(g.personas.find((p: any) => p.slug === 'marina-mama')).toMatchObject({ pendientes: 2, debes: 1, teDeben: 1 })
+    const prueba = (await llamar(b, 'POST', raiz + '/gente/juntar', { queda: 'marina-mama', va: 'marina', probar: true })).obj
+    expect(prueba).toMatchObject({ nombre: 'Marina (Mamá)', alias: ['Marina'], datos: 3, suma: 1, nuevos: ['Cumple el 18 de diciembre'], asuntos: 2 })
+    expect(fs.existsSync(path.join(mem.raiz(carpeta), 'fichas', 'marina.md'))).toBe(true)   // probar no toca nada
+    expect((await llamar(b, 'POST', raiz + '/gente/juntar', { queda: 'marina-mama', va: 'marina' })).status).toBe(200)
+    const texto = fs.readFileSync(path.join(mem.raiz(carpeta), 'fichas', 'marina-mama.md'), 'utf8')
+    expect(texto).toContain('También: Marina\n')
+    expect(mem.leerFicha(carpeta, 'marina-mama')!.datos.map((d) => d.cuando)).toEqual(['2026-09-02', '2026-11-20', '2026-12-09'])
+    expect(mem.fichas(carpeta).map((f) => f.slug)).toEqual(['marina-mama'])
+    // lo que la secretaría anote como «Marina» va a la ficha juntada, y se encuentra por ese nombre
+    expect(mem.guardarFicha(carpeta, { nombre: 'marina', tipo: 'persona', hecho: 'Le gustan las plantas' })).toMatchObject({ slug: 'marina-mama', nuevo: false })
+    expect(mem.buscarFicha(carpeta, 'Marina')).toBe('marina-mama')
+    expect((await llamar(b, 'GET', raiz + '/gente')).obj.parecidas).toEqual([])
+    // deshacer: vuelven las dos como estaban antes de juntar
+    expect((await llamar(b, 'POST', raiz + '/gente/deshacer-juntar', { queda: 'marina-mama' })).obj).toEqual({ queda: 'marina-mama', va: 'marina' })
+    expect(mem.fichas(carpeta).map((f) => f.slug)).toEqual(['marina', 'marina-mama'])
+    expect(mem.leerFicha(carpeta, 'marina-mama')!.alias).toEqual([])
+    expect((await llamar(b, 'POST', raiz + '/gente/deshacer-juntar', { queda: 'marina-mama' })).status).toBe(409)
+    // «No son la misma»: no se vuelve a preguntar
+    expect((await llamar(b, 'POST', raiz + '/gente/no-juntar', { a: 'marina-mama', b: 'marina' })).status).toBe(200)
+    expect((await llamar(b, 'GET', raiz + '/gente')).obj.parecidas).toEqual([])
+    expect((await llamar(b, 'POST', raiz + '/gente/juntar', { queda: 'marina', va: 'marina' })).status).toBe(400)
+  })
+
+  test('buscar es tolerante: por raíz y con la mitad de las palabras; la charla lleva la gente que conoce', async () => {
+    const { carpeta, mem } = await preparar()
+    mem.guardarFicha(carpeta, { nombre: 'Paulo', tipo: 'persona', hecho: 'Jardinero, también lava autos' })
+    mem.guardarFicha(carpeta, { nombre: 'Paulo', tipo: 'persona', hecho: 'Lavar un auto: $15.000' })
+    mem.guardarFicha(carpeta, { nombre: 'Colegio', tipo: 'cosa', hecho: 'Las cuotas vencen el 10' })
+    expect(mem.buscar(carpeta, 'el lavado del auto').map((x) => x.linea)).toEqual(['- ' + diaLocal() + ' · Jardinero, también lava autos', '- ' + diaLocal() + ' · Lavar un auto: $15.000'])
+    expect(mem.buscar(carpeta, 'cuánto sale lavar el auto').map((x) => x.ruta)).toEqual(['fichas/paulo.md', 'fichas/paulo.md'])
+    const t = mem.textoGente(carpeta)!
+    expect(t).toContain('- Paulo: Jardinero, también lava autos; Lavar un auto: $15.000')
+    expect(t).not.toContain('Colegio')
+  })
+
   test('gente: las personas con por dónde las conoce y sus asuntos; la ficha con lo más nuevo arriba', async () => {
     const { b, carpeta, mem } = await preparar()
     mem.guardarFicha(carpeta, { nombre: 'Marina (Mamá)', tipo: 'persona', hecho: 'Atiende con el Dr. X', origen: 'Importado' })
