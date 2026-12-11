@@ -196,7 +196,7 @@
         App.ajuste('Aviso antes de cada evento', cfg.antes !== false ? 'Una hora antes, lo que conviene llevar o saber' : 'Sin aviso',
           App.interruptor(cfg.antes !== false, function (si) { guardar({ antes: si }, si ? 'Te avisa una hora antes de cada evento con gente o con lugar.' : 'Ya no te avisa antes de los eventos.'); }, 'Aviso antes de cada evento')),
         App.ajuste('Tu forma de escribir', cfg.estilo !== false ? 'Las respuestas que te deja salen escritas como escribís vos' : 'Las respuestas salen neutras',
-          App.interruptor(cfg.estilo !== false, function (si) { guardar({ estilo: si }, si ? 'Va a escribir como escribís vos (lo aprende de tus mails enviados).' : 'Va a escribir neutro.'); }, 'Escribir como vos')),
+          App.interruptor(cfg.estilo !== false, function (si) { guardar({ estilo: si }, si ? 'Va a escribir como escribís vos (lo aprende de tus mails enviados y tus mensajes de WhatsApp).' : 'Va a escribir neutro.'); }, 'Escribir como vos')),
         App.ajuste('Preguntas por día', 'Las que suenan en el celular; las demás esperan a la tanda',
           App.elegir({ forma: 'segmento', etiqueta: 'Preguntas por día', valor: String(TOPES.indexOf(cfg.tope) >= 0 ? cfg.tope : cfg.tope === undefined ? 5 : cfg.tope),
             opciones: TOPES.concat(TOPES.indexOf(cfg.tope) < 0 && cfg.tope !== undefined ? [cfg.tope] : []).map(function (n) { return { valor: String(n), titulo: n === 0 ? 'Sin tope' : String(n) }; }),

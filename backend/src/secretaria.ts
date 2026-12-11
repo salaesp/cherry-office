@@ -820,8 +820,9 @@ export function urgentes(notas: string): string[] {
 
 /** Lo que la revisión hace además de leer (docs/plan-proactiva.md): compromisos y lo que quedó sin respuesta (etapa 2), las
  *  respuestas ya escritas de Gmail (etapa 3, `responder`: tiene con qué proponerlas), las reglas de la persona y pasarle algo
- *  a un colega (etapa 5). */
-export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; responder: boolean; colegas: string[] }): string[] {
+ *  a un colega (etapa 5). Con `whatsapp` (la revisión trae chats) y la forma de escribir prendida, también aprende de cómo
+ *  escribe la persona en WhatsApp (solo leer: nunca escribe ahí). */
+export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; responder: boolean; colegas: string[]; whatsapp?: boolean }): string[] {
   const { persona } = p
   const out = [
     '',
@@ -843,8 +844,16 @@ export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; resp
       '- Corta y concreta, lista para mandar, sin inventar datos que no sabés (si falta uno, dejá la respuesta sin ese dato y contalo en «nota»). Nada de números de tarjeta, claves ni documentos.',
       '- No respondas promociones, avisos automáticos ni mails que no esperan respuesta. Hasta 3 respuestas por revisión.',
       estilo
-        ? `- Escribila como escribe ${persona}: mirá en tu memoria la ficha «Forma de escribir de ${persona}» (memoria_ficha_leer). Si no está, leé algunos mails que mandó (en Gmail: in:sent) y anotala con memoria_ficha: cómo saluda y se despide, si tutea, el largo, cómo firma. Si a alguien le escribe distinto (a un cliente, a la familia), anotalo en la ficha de esa persona.`
+        ? `- Escribila como escribe ${persona}: mirá en tu memoria la ficha «Forma de escribir de ${persona}» (memoria_ficha_leer). Si no está, leé algunos mails que mandó (en Gmail: in:sent) y anotala con memoria_ficha: cómo saluda y se despide, si tutea, el largo, cómo firma. Si a alguien le escribe distinto (a un cliente, a la familia), anotalo en la ficha de esa persona. Lo que aprendiste de sus mensajes de WhatsApp sirve para el tono con cada persona, pero un mail no es un chat: sin abreviaturas ni emojis de más.`
         : `- Escribila neutra y cordial: ${persona} pidió que no imites su forma de escribir.`,
+    )
+  }
+  if (p.whatsapp && p.cfg?.estilo !== false) {
+    out.push(
+      '',
+      `Cómo escribe ${persona} (para las respuestas que le dejes escritas):`,
+      `- Sus mensajes de WhatsApp (los que tienen su nombre) muestran cómo escribe. Si ves algo de su forma de escribir que tu ficha «Forma de escribir de ${persona}» todavía no tiene (cómo saluda y se despide, si tutea, el largo, si usa emojis, el tono), sumalo con memoria_ficha; si con alguien escribe distinto (a la familia, a un cliente), en la ficha de esa persona.`,
+      '- Anotá rasgos de estilo, nunca copies mensajes ni lo que dicen. Solo cuando hay algo nuevo: no hace falta en cada revisión.',
     )
   }
   const urgentes = p.cfg ? lineasReglas(p.cfg, 'urgente') : []
@@ -1150,7 +1159,7 @@ export class ServicioSecretaria {
     const esperas = lineasEsperas(esperasDeSecretaria(o))
     const cfg = this.cfg(o)
     const pro = lineasProactivas({
-      persona, cfg, colegas: o.agentes.filter((a) => a.id !== def.id).map((a) => `${a.nombre} (${a.rol || 'sin rol'})`),
+      persona, cfg, colegas: o.agentes.filter((a) => a.id !== def.id).map((a) => `${a.nombre} (${a.rol || 'sin rol'})`), whatsapp: materiales.some((x) => x.f.id === 'whatsapp'),
       responder: materiales.some((x) => x.f.id === 'gmail') && AccionesPermisos.actuar(TodosConectores.agente(this.s.config, def, this.s.catalogo?.(), o))
         .some((h) => /gmail/i.test(h) && /^(reply|send)/i.test(cortoHerramienta(h))),
     })
