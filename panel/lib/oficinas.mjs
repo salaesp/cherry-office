@@ -49,12 +49,18 @@ export function hostsDe({ id, puerto, extra = '', dns = '', ip = '' }) {
   return [...new Set(l)].join(',')
 }
 
-/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen, protegida, claveAdmin, urlPublica, panelUrl} */
+/** La zona horaria de la compu donde corre el panel (p. ej. «America/Argentina/Buenos_Aires»). */
+export const zonaLocal = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch { return '' } }
+
+/** `docker run` de la oficina. `p`: {id, nombre, puerto, acceso, voz (url o ''), dns, extra, ip, imagen, protegida, claveAdmin, urlPublica, panelUrl, zona}
+ *  `zona` (por defecto, la de esta compu) va en TZ: sin ella el contenedor queda en UTC y las horas que ven los agentes (la de
+ *  cada mensaje de WhatsApp, «ahora es…», las tareas sin zona) salen corridas respecto de las de la persona. */
 export function argsApp(p) {
   const n = nombresDe(p.id)
   const bind = p.acceso === 'red' ? '0.0.0.0' : '127.0.0.1'
+  const zona = p.zona ?? zonaLocal()
   const env = {
-    HQ_HOSTS: hostsDe(p), ...(p.voz ? { HQ_VOZ_URL: p.voz } : {}),
+    HQ_HOSTS: hostsDe(p), ...(zona ? { TZ: zona } : {}), ...(p.voz ? { HQ_VOZ_URL: p.voz } : {}),
     ...(p.protegida ? { HQ_AUTH: '1', HQ_CLAVE_ADMIN: p.claveAdmin, ...(p.urlPublica ? { HQ_URL_PUBLICA: p.urlPublica } : {}) } : {}),
     // para actualizarse desde su propia interfaz se lo pide al panel (con su clave: solo las protegidas)
     ...(p.protegida && p.panelUrl ? { HQ_PANEL_URL: p.panelUrl, HQ_OFICINA_ID: p.id } : {}),
