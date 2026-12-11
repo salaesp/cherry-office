@@ -100,6 +100,9 @@ App.Hoy = (function () {
       datos.parte = r[0] || datos.parte; datos.pend = r[1] || datos.pend;
       /* mientras el juez mira una propuesta, se vuelve a pedir enseguida (si la deja pasar, la lista lo muestra sola) */
       if (datos.pend && datos.pend.juezPensando && !espera) espera = setTimeout(function () { espera = null; traer(true); }, 2500);
+      /* lo que el juez dejó pasar se va solo cuando vence */
+      var vence = App.Parte.venceJuez(datos.pend);
+      clearTimeout(relojVence); relojVence = vence == null ? null : setTimeout(function () { relojVence = null; traer(true); }, vence);
       /* si no cambió nada no se rearma; igual una vez por minuto, para que los «hace 5 min» no queden viejos */
       var js = JSON.stringify([datos.parte, datos.pend]);
       if (js === ultimoJs && Date.now() - ultimoPintado < 55000) return;
@@ -108,7 +111,7 @@ App.Hoy = (function () {
       pintarMovil();
     });
   }
-  var ultimoJs = null, ultimoPintado = 0;
+  var ultimoJs = null, ultimoPintado = 0, relojVence = null;
 
   function cara(id) {
     var a = id && App.agente ? App.agente(id) : null;

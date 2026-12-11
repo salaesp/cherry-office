@@ -55,10 +55,12 @@ App.Parte = (function () {
   function cerrarPanel() { clearTimeout(reloj); reloj = null; clearTimeout(relojJuez); relojJuez = null; redactando = false; intentos = 0; pedido++; }
   /* mientras el juez mira una propuesta (modo activo), la Bandeja vuelve a mirar cada 2 s: si la deja pasar, se ve sola */
   var relojJuez = null;
+  /* y lo que el juez dejó pasar se va solo cuando vence (sin esto quedaba a la vista hasta que algo recargara la Bandeja) */
   function vigilarJuez(pend) {
     clearTimeout(relojJuez); relojJuez = null;
-    if (!pend || !pend.juezPensando) return;
-    relojJuez = setTimeout(function () { relojJuez = null; if (abiertoPanel() && vista === 'pendientes') cargar(false); }, 2000);
+    var ms = pend && pend.juezPensando ? 2000 : venceJuez(pend);
+    if (ms == null) return;
+    relojJuez = setTimeout(function () { relojJuez = null; if (abiertoPanel() && vista === 'pendientes') cargar(false); }, ms);
   }
 
   function cabecera(sub) {
@@ -78,10 +80,10 @@ App.Parte = (function () {
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
       if (n !== pedido || !abiertoPanel()) return;
+      vigilarJuez(r[1]);
       if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
       if (copiaTexto) conGiro = false;   // ya hay algo a la vista: se queda donde estabas leyendo
       /* al recargar sin giro (volviste a la app, tocaste un aviso) se queda donde estabas leyendo */
-      vigilarJuez(r[1]);
       var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
       pintar(r[0], r[1]);
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
@@ -253,12 +255,18 @@ App.Parte = (function () {
     /* lo que el juez dejó pasar hace poco sin preguntarte (`delJuez` de /api/charlas/pendientes, unos 15 min): ya no te
        espera y no cuenta en el número, pero se ve; abre donde se puede deshacer (la charla o la entrega) */
     (pend.delJuez || []).forEach(function (x) {
-      var que = x.tipo === 'delegacion' ? [' se lo pasó a ', b(nombre(x.para))] : [];
-      out.push(renglon({ marca: App.agente(x.agente) || 'chispa', frase: [b(nombre(x.agente))].concat(que, [': ', x.titulo, h('span.rg-gris', ' · lo dejó pasar el juez')]),
-        title: 'No hacía falta preguntarte. Si no estaba bien, lo podés deshacer.', cuando: x.cuando,
+      /* «ya lo hizo» va antes del título: si el renglón se corta, igual se lee que está hecho y no espera nada */
+      var que = x.tipo === 'delegacion' ? [' ya se lo pasó a ', b(nombre(x.para)), ': '] : [' ya lo hizo: '];
+      out.push(renglon({ marca: App.agente(x.agente) || 'chispa', frase: [b(nombre(x.agente))].concat(que, [x.titulo]),
+        title: x.titulo + '\nLo dejó pasar el juez: no hacía falta preguntarte. Se va solo de acá en unos minutos; si no estaba bien, lo podés deshacer.', cuando: x.cuando,
         alTocar: function () { if (x.tipo === 'accion' && x.entrega) App.Entregables.abrir(x.entrega); else aCharla(x.agente, x.session); } }));
     });
     return out;
+  }
+  /* cuánto falta (ms) para que se vaya el primer renglón del juez; null si no hay: la Bandeja y Hoy vuelven a mirar ahí */
+  function venceJuez(pend) {
+    var t = ((pend || {}).delJuez || []).map(function (x) { return Date.parse(x.vence); }).filter(function (v) { return !isNaN(v); });
+    return t.length ? Math.max(1000, Math.min.apply(null, t) - Date.now() + 1000) : null;
   }
   function abrirAviso(a) {
     /* App.Avisos.abrir ya manda los de flujo a App.Flujos.verCorrida y los marca vistos sin desincronizar el banner */
@@ -623,5 +631,5 @@ App.Parte = (function () {
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
     /* lo mismo en la lista Hoy del dock (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
-    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta };
+    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta, venceJuez: venceJuez };
 })();

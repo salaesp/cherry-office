@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DecisionesStore, Juez, avisaAOtros, clasificarAccion, coincide, motivoPiso, resumenDe, type Decision } from '../../src/decisiones.js'
 import { Store } from '../../src/store.js'
+import { Delegaciones } from '../../src/delegar.js'
 import { pedidoDe } from '../../src/mcp-protocolo.js'
 
 const gasto = 'mcp__claude_ai_Gastienzos__add_expense'
@@ -402,7 +403,10 @@ describe('Juez activo y deshacer', () => {
     const tj = (await f.get('/api/charlas/tarjetas', { session: str(ac0.sid) })).obj
     expect(tj.acciones.find((x: any) => x.id === id)).toMatchObject({ auto: true })
     // y en la Bandeja, un rato, en «Lo dejó pasar el juez»
-    expect((await f.get('/api/charlas/pendientes')).obj.delJuez).toEqual([expect.objectContaining({ tipo: 'accion', id, entrega: ac0.entrega, estado: 'hecha' })])
+    const dj = (await f.get('/api/charlas/pendientes')).obj.delJuez
+    expect(dj).toEqual([expect.objectContaining({ tipo: 'accion', id, entrega: ac0.entrega, estado: 'hecha' })])
+    // dice cuándo deja de mostrarse (la ventana después de cuándo pasó), para que la Bandeja vuelva a mirar ahí
+    expect(Date.parse(dj[0].vence) - Date.parse(dj[0].cuando)).toBe(Delegaciones.delJuezVentana * 1000)
     // el sistema de la corrida dice que la dejó pasar el juez
     const l = f.sb.llamadas.filter((x) => (x.at(-1) ?? '').includes('Acción aprobada (')).at(-1)!
     expect(l[l.indexOf('--append-system-prompt') + 1]).toContain('El juez de la oficina la dejó pasar')

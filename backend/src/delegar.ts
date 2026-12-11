@@ -592,14 +592,16 @@ export class Delegaciones {
     const out: Obj[] = []
     for (const d of decisionesDe(this.s)?.dejadasPasar(oficina, Delegaciones.delJuezVentana) ?? []) {
       const cuando = new Date(d.actualizada * 1000).toISOString()
+      // cuándo deja de mostrarse: la interfaz vuelve a mirar en ese momento, para que se vaya sola
+      const vence = new Date((d.actualizada + Delegaciones.delJuezVentana) * 1000).toISOString()
       if (d.tarjeta !== undefined) {
         const t = this.store.una(d.tarjeta)
         if (!t || t.oficina !== oficina || t.estado === 'cancelada') continue
-        out.push({ tipo: 'delegacion', id: t.id, agente: t.agente, session: t.sid, para: t.datos.para ?? null, titulo: String(t.datos.nombre ?? d.resumen), estado: t.estado, cuando })
+        out.push({ tipo: 'delegacion', id: t.id, agente: t.agente, session: t.sid, para: t.datos.para ?? null, titulo: String(t.datos.nombre ?? d.resumen), estado: t.estado, cuando, vence })
       } else if (d.accion !== undefined) {
         const a = accionesDe(this.s)?.una(oficina, d.accion)
         if (!a || a.estado === 'deshecha' || a.estado === 'descartada') continue
-        out.push({ tipo: 'accion', id: a.id, agente: a.agente, session: a.sid, entrega: a.entrega ?? null, titulo: a.resumen, estado: a.estado, cuando })
+        out.push({ tipo: 'accion', id: a.id, agente: a.agente, session: a.sid, entrega: a.entrega ?? null, titulo: a.resumen, estado: a.estado, cuando, vence })
       }
     }
     return out
