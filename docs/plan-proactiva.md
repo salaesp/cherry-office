@@ -127,7 +127,8 @@ Lo que se había propuesto:
 > **Hecho:** `proponer_accion` con `mail {para, asunto, texto}`; la tarjeta lo muestra con «Cambiar», «Mandar» y
 > «Guardar borrador» (y «Escrita como escribís vos»); `ejecutar` recibe `{como, mail}`. Hasta 3 por revisión. La forma
 > de escribir es una ficha de su memoria («Forma de escribir de X», sacada de `in:sent` y, desde el 2026-12-11, también
-> de sus mensajes de WhatsApp en las revisiones: solo el estilo, sin copiar mensajes), con su interruptor. Lo vedado
+> de sus mensajes de WhatsApp en las revisiones: solo el estilo, sin copiar mensajes), con su interruptor y «Aprende de»
+> (Mails, WhatsApp o los dos). Lo vedado
 > (tarjetas con dígito verificador y claves) lo frena `datoVedado` en `acciones.ts`. Un borrador de Gmail es piso duro
 > aunque esté liberado. **Falta:** el control de salud y plata («solo si el pedido vino de vos»).
 

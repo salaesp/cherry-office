@@ -55,7 +55,7 @@ describe('configuración', () => {
 
   test('valida agente, fuentes, intervalo y franja', () => {
     expect(decodificarSecretaria(base, o, ['whatsapp'])).toEqual({ agente: 'sofia', activa: true, reporteVacio: false, reporte: { horas: ['09:00', '19:00'] }, fuentes: [{ id: 'whatsapp', cada: { valor: 30, unidad: 'minutos' }, chats: [MAMA] }],
-      resumen: '08:30', antes: true, estilo: true, tope: 5, reglas: [] })
+      resumen: '08:30', antes: true, estilo: true, estiloDe: ['gmail', 'whatsapp'], tope: 5, reglas: [] })
     expect(decodificarSecretaria({ ...base, reporte: { horas: ['20:30', '08:00', '08:00'] } }, o, ['whatsapp']).reporte).toEqual({ horas: ['08:00', '20:30'] })
     for (const reporte of [{ horas: [] }, { horas: ['8'] }, { horas: Array.from({ length: 9 }, (_, i) => `1${i}:00`) }, 'x']) {
       expect(() => decodificarSecretaria({ ...base, reporte }, o, ['whatsapp'])).toThrow(/horas del reporte/)

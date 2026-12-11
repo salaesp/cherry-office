@@ -196,12 +196,13 @@
         App.ajuste('Aviso antes de cada evento', cfg.antes !== false ? 'Una hora antes, lo que conviene llevar o saber' : 'Sin aviso',
           App.interruptor(cfg.antes !== false, function (si) { guardar({ antes: si }, si ? 'Te avisa una hora antes de cada evento con gente o con lugar.' : 'Ya no te avisa antes de los eventos.'); }, 'Aviso antes de cada evento')),
         App.ajuste('Tu forma de escribir', cfg.estilo !== false ? 'Las respuestas que te deja salen escritas como escribís vos' : 'Las respuestas salen neutras',
-          App.interruptor(cfg.estilo !== false, function (si) { guardar({ estilo: si }, si ? 'Va a escribir como escribís vos (lo aprende de tus mails enviados y tus mensajes de WhatsApp).' : 'Va a escribir neutro.'); }, 'Escribir como vos')),
+          App.interruptor(cfg.estilo !== false, function (si) { guardar({ estilo: si }, si ? 'Va a escribir como escribís vos.' : 'Va a escribir neutro.'); }, 'Escribir como vos')),
+        cfg.estilo !== false ? renglonEstiloDe(cfg) : null,
         App.ajuste('Preguntas por día', 'Las que suenan en el celular; las demás esperan a la tanda',
           App.elegir({ forma: 'segmento', etiqueta: 'Preguntas por día', valor: String(TOPES.indexOf(cfg.tope) >= 0 ? cfg.tope : cfg.tope === undefined ? 5 : cfg.tope),
             opciones: TOPES.concat(TOPES.indexOf(cfg.tope) < 0 && cfg.tope !== undefined ? [cfg.tope] : []).map(function (n) { return { valor: String(n), titulo: n === 0 ? 'Sin tope' : String(n) }; }),
             alCambiar: function (v) { var n = Number(v); guardar({ tope: n }, n === 0 ? 'Todas sus preguntas suenan en el celular.' : 'Hasta ' + n + ' preguntas por día suenan en el celular.'); } })),
-        filaReglas(cfg)]));
+        filaReglas(cfg)].filter(Boolean)));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));
@@ -440,11 +441,25 @@
         h('div.aj-franja', hora, App.interruptor(prendido, function (si) { prendido = si; poner(); }, 'Resumen de la mañana')));
     }
 
+    /* De dónde aprende cómo escribís: tus mails enviados, tus mensajes de WhatsApp o los dos (para ninguno, se apaga «Tu
+       forma de escribir»). Lo que ya aprendió queda en su ficha de la memoria. */
+    function renglonEstiloDe(cfg) {
+      var de = cfg.estiloDe || ['gmail', 'whatsapp'];
+      var valor = de.length === 2 ? 'los-dos' : de[0];
+      var LISTA = { gmail: ['gmail'], whatsapp: ['whatsapp'], 'los-dos': ['gmail', 'whatsapp'] };
+      var TEXTO = { gmail: 'de tus mails enviados', whatsapp: 'de tus mensajes de WhatsApp', 'los-dos': 'de tus mails enviados y tus mensajes de WhatsApp' };
+      return App.ajuste('Aprende de', 'Lo que ya aprendió queda en su memoria',
+        App.elegir({ forma: 'segmento', etiqueta: 'Aprende de', valor: valor,
+          opciones: [{ valor: 'gmail', titulo: 'Mails' }, { valor: 'whatsapp', titulo: 'WhatsApp' }, { valor: 'los-dos', titulo: 'Los dos' }],
+          alCambiar: function (v) { guardar({ estiloDe: LISTA[v] }, 'Aprende a escribir como vos ' + TEXTO[v] + '.'); } }));
+    }
+
     /* «Tus reglas»: lo que es urgente, de qué no avisarte y qué puede hacer sin preguntarte, en tus palabras */
     function filaReglas(cfg) {
       var n = (cfg.reglas || []).length;
-      return App.fila({ titulo: 'Tus reglas', sub: n ? n + (n === 1 ? ' regla' : ' reglas') : 'Qué es urgente, de qué no avisarte, qué puede hacer sola',
-        alTocar: function () { verReglas(); }, flecha: true, etiqueta: 'Tus reglas' });
+      /* un renglón como los de arriba (App.ajuste, dentro de la misma caja), con «Ver»/«Agregar» que abre la hoja */
+      return App.ajuste('Tus reglas', n ? n + (n === 1 ? ' regla' : ' reglas') + ': qué es urgente, de qué no avisarte, qué puede hacer sola' : 'Qué es urgente, de qué no avisarte, qué puede hacer sola',
+        h('button.btn.chico', { type: 'button', 'aria-label': 'Tus reglas', onclick: function () { verReglas(); } }, n ? 'Ver' : 'Agregar'));
     }
     function verReglas() {
       var hj2 = App.empujar(hj, { titulo: 'Tus reglas', ancho: 560 });

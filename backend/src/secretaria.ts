@@ -60,15 +60,19 @@ export type ReporteCfg = { horas: string[] }
 export type TipoRegla = 'urgente' | 'callar' | 'puede'
 export const tiposRegla: TipoRegla[] = ['urgente', 'callar', 'puede']
 export type ReglaSecretaria = { tipo: TipoRegla; texto: string }
+/** De dónde aprende la forma de escribir de la persona: sus mails enviados y sus mensajes de WhatsApp (solo leer). */
+export const fuentesEstilo = ['gmail', 'whatsapp'] as const
+export type FuenteEstilo = typeof fuentesEstilo[number]
 export const maxReglas = 30
 export const maxTope = 50
 /** `propuestas`: «momento» (lo de siempre: cada propuesta te avisa) o «reporte» (no avisan sueltas; las ves en el reporte).
  *  Lo proactivo (docs/plan-proactiva.md): `resumen`, la hora del resumen de la mañana (null: sin resumen); `antes`, un aviso
- *  una hora antes de cada evento con lugar o con gente; `estilo`, si escribe las respuestas como escribe la persona;
+ *  una hora antes de cada evento con lugar o con gente; `estilo`, si escribe las respuestas como escribe la persona, y
+ *  `estiloDe`, de dónde aprende cómo escribe (por defecto, de los dos);
  *  `tope`, cuántas propuestas por día suenan en el celular (0: sin tope; pasado eso esperan a la tanda); `reglas`. */
 export type SecretariaCfg = {
   agente: string; activa: boolean; franja?: Franja; reporteVacio: boolean; reporte: ReporteCfg; fuentes: FuenteCfg[]; propuestas?: 'momento' | 'reporte'
-  resumen: string | null; antes: boolean; estilo: boolean; tope: number; reglas: ReglaSecretaria[]
+  resumen: string | null; antes: boolean; estilo: boolean; estiloDe: FuenteEstilo[]; tope: number; reglas: ReglaSecretaria[]
 }
 export const resumenPorDefecto = '08:30'
 export const topePorDefecto = 5
@@ -176,9 +180,15 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
       if (!reglas.some((x) => x.tipo === r.tipo && x.texto.toLowerCase() === texto.toLowerCase())) reglas.push({ tipo: r.tipo as TipoRegla, texto })   // la misma, una vez
     }
   }
+  let estiloDe: FuenteEstilo[] = [...fuentesEstilo]
+  if (v.estiloDe !== undefined && v.estiloDe !== null) {
+    if (!Array.isArray(v.estiloDe) || !v.estiloDe.every((x) => fuentesEstilo.includes(x as FuenteEstilo))) throw new ErrorAPI(400, 'De dónde aprende a escribir va como una lista: «gmail», «whatsapp» o los dos.')
+    estiloDe = fuentesEstilo.filter((x) => (v.estiloDe as unknown[]).includes(x))
+    if (estiloDe.length === 0) throw new ErrorAPI(400, 'Elegí al menos de dónde aprende a escribir (los mails o WhatsApp), o apagá «Tu forma de escribir».')
+  }
   return {
     agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}),
-    resumen, antes: v.antes !== false, estilo: v.estilo !== false, tope, reglas,
+    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas,
   }
 }
 
@@ -837,6 +847,8 @@ export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; resp
   ]
   if (p.responder) {
     const estilo = p.cfg?.estilo !== false
+    const de = p.cfg?.estiloDe ?? [...fuentesEstilo]
+    const deMails = de.includes('gmail'), deWa = de.includes('whatsapp')
     out.push(
       '',
       'Respuestas ya escritas (Gmail):',
@@ -844,11 +856,14 @@ export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; resp
       '- Corta y concreta, lista para mandar, sin inventar datos que no sabés (si falta uno, dejá la respuesta sin ese dato y contalo en «nota»). Nada de números de tarjeta, claves ni documentos.',
       '- No respondas promociones, avisos automáticos ni mails que no esperan respuesta. Hasta 3 respuestas por revisión.',
       estilo
-        ? `- Escribila como escribe ${persona}: mirá en tu memoria la ficha «Forma de escribir de ${persona}» (memoria_ficha_leer). Si no está, leé algunos mails que mandó (en Gmail: in:sent) y anotala con memoria_ficha: cómo saluda y se despide, si tutea, el largo, cómo firma. Si a alguien le escribe distinto (a un cliente, a la familia), anotalo en la ficha de esa persona. Lo que aprendiste de sus mensajes de WhatsApp sirve para el tono con cada persona, pero un mail no es un chat: sin abreviaturas ni emojis de más.`
+        ? `- Escribila como escribe ${persona}: mirá en tu memoria la ficha «Forma de escribir de ${persona}» (memoria_ficha_leer). ` + (deMails
+          ? `Si no está, leé algunos mails que mandó (en Gmail: in:sent) y anotala con memoria_ficha: cómo saluda y se despide, si tutea, el largo, cómo firma. Si a alguien le escribe distinto (a un cliente, a la familia), anotalo en la ficha de esa persona.`
+          : `Si no está, escribila neutra y cordial: ${persona} pidió que no aprendas de sus mails enviados (no los leas para esto).`)
+          + (deWa ? ' Lo que aprendiste de sus mensajes de WhatsApp sirve para el tono con cada persona, pero un mail no es un chat: sin abreviaturas ni emojis de más.' : '')
         : `- Escribila neutra y cordial: ${persona} pidió que no imites su forma de escribir.`,
     )
   }
-  if (p.whatsapp && p.cfg?.estilo !== false) {
+  if (p.whatsapp && p.cfg?.estilo !== false && (p.cfg?.estiloDe ?? fuentesEstilo).includes('whatsapp')) {
     out.push(
       '',
       `Cómo escribe ${persona} (para las respuestas que le dejes escritas):`,
@@ -1580,7 +1595,7 @@ export class ServicioSecretaria {
       const ag = o.agentes.find((a) => a.id === def.id)
       if (ag && conectores) ag.conectores = conectores
       o.secretaria = cfgJSON({ agente: def.id, activa: true, reporteVacio: false, reporte: { horas: [...reportePorDefecto.horas] }, fuentes,
-        resumen: resumenPorDefecto, antes: true, estilo: true, tope: topePorDefecto, reglas: [] })
+        resumen: resumenPorDefecto, antes: true, estilo: true, estiloDe: [...fuentesEstilo], tope: topePorDefecto, reglas: [] })
     })
     this.s.log.info(`secretaria: contratada ${def.id} (${fuentes.map((f) => f.id).join(', ')})`)
     return nueva
@@ -1704,6 +1719,7 @@ export class SecretariaRouter implements SubRouter {
         resumen: b.resumen === undefined ? previa?.resumen : b.resumen,
         antes: b.antes ?? previa?.antes,
         estilo: b.estilo ?? previa?.estilo,
+        estiloDe: b.estiloDe ?? previa?.estiloDe,
         tope: b.tope ?? previa?.tope,
         reglas: b.reglas ?? previa?.reglas,
       }
