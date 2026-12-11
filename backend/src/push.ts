@@ -111,6 +111,8 @@ export type Mensaje = {
   paso?: boolean
   /** es una propuesta de acción (se aprueba o se descarta; en WhatsApp se ofrece así). No se manda. */
   propuesta?: boolean
+  /** es para leer (no pide nada): espera a la próxima tanda del día (`horasLeer`). No se manda. */
+  paraLeer?: boolean
 }
 
 /** Otro canal por el que salen los mismos avisos (el chat de WhatsApp de la persona): recibe lo que suena, ya juntado, y
@@ -141,7 +143,9 @@ export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string)
   respondidas?: Iterable<string> }
 /** Lo de la secretaría que cambia sus avisos (GET /api/secretaria/avisos): quién la atiende, si sus propuestas esperan al
  *  reporte y las entregas de reportes que no suenan (solo de fuentes «Sin aviso»). */
-export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[] }
+export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[]
+  /** las horas del reporte (HH:MM): lo para leer sale a esas horas */
+  horas?: string[] }
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: Uint8Array; signal: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>
 
@@ -158,6 +162,27 @@ const vidaCola = 24 * 3600_000
 const recuerdoMs = 30 * 60_000
 /** cuánto se retiene como mucho la entrega de un paso de un flujo que sigue andando */
 const retenerMs = 30 * 60_000
+
+/** cuánto vale la última señal de la app en uso (POST /api/push/presencia): mientras tanto el celular no suena */
+export const presenciaMs = 2 * 60_000
+/** a qué horas sale lo para leer si la secretaría no dice las de su reporte (tres veces por día rinde más que de a uno) */
+export const horasLeerDefault = ['09:00', '13:00', '19:00']
+/** ¿Pasó alguna de esas horas (HH:MM, hora local) entre `desde` (sin incluir) y `hasta`? */
+export function pasoHora(desde: number, hasta: number, horas: string[]): boolean {
+  if (hasta <= desde) return false
+  const dia = new Date(desde)
+  dia.setHours(0, 0, 0, 0)
+  for (let d = dia.getTime(); d <= hasta; d = new Date(new Date(d).setDate(new Date(d).getDate() + 1)).getTime()) {
+    for (const h of horas) {
+      const m = minutos(h)
+      if (m === undefined) continue
+      const t = new Date(d)
+      t.setHours(Math.floor(m / 60), m % 60, 0, 0)
+      if (t.getTime() > desde && t.getTime() <= hasta) return true
+    }
+  }
+  return false
+}
 
 const hhmm = (h: number) => `${String(Math.floor(h / 60)).padStart(2, '0')}:${String(h % 60).padStart(2, '0')}`
 const minutos = (s: unknown): number | undefined => {
@@ -260,7 +285,11 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
     const canalPropio: CanalSecretaria | undefined = urgente ? 'sec_urgente' : reporte ? 'sec_reporte' : propuesta ? 'sec_propuesta' : undefined
     out.set(`entrega:${e.id}`, {
       ...(paso ? { corrida: Number(paso[1]), paso: true } : {}), ...(e.origen === 'propuesta' ? { propuesta: true } : {}), titulo: urgente || reporte ? String(e.titulo ?? 'Reporte de la secretaría').slice(0, 100) : `${ag ? nombre(ag) : 'La oficina'} dejó «${String(e.titulo ?? 'una entrega').slice(0, 80)}»`,
-      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`, canal: clase(e) === 'piden' ? 'entregas' : 'avance', ...(canalPropio ? { canalPropio } : {}),
+      texto: String(e.resumen ?? '').slice(0, 300), url: `${base}/bandeja/hoy`, tag: reporte ? tagReporte : `entrega-${e.id}`,
+      // lo urgente de la secretaría sale ya, como un permiso (no espera a que se calme la actividad)
+      canal: urgente ? 'necesitan' : clase(e) === 'piden' ? 'entregas' : 'avance', ...(canalPropio ? { canalPropio } : {}),
+      // lo que es para leer (no un reporte, que tiene su hora, ni un paso de flujo, que va con su flujo) espera a la tanda
+      ...(clase(e) === 'leer' && !reporte && !paso ? { paraLeer: true } : {}),
       ...(ag ? { agente: agente(ag) } : {}), botones })
   }
   // las que no vinieron de a una y esperan tu decisión (las para leer no suman, como el número de la Bandeja)
@@ -287,6 +316,15 @@ export class AvisosPush {
   private tandaUltimo = 0
   /** entregas de pasos de flujos que siguen andando: se guardan hasta que el flujo te necesite o termine */
   private retenidas = new Map<number, Map<string, { m: Mensaje; ts: number }>>()
+  /** lo para leer que espera la próxima tanda del día (por tag) y hasta cuándo se miró si tocaba */
+  private leer = new Map<string, Mensaje>()
+  private leerMirado = 0
+  /** las horas de las tandas de lo para leer (las del reporte de la secretaría, si hay) */
+  private horasLeer: string[] = horasLeerDefault
+  /** lo que llegó a cada teléfono durante su no molestar: sale junto al terminar (por endpoint, por tag) */
+  private enSilencioGuardado = new Map<string, Map<string, Mensaje>>()
+  /** la última vez que la app dijo que la estás usando (cualquier pantalla: compu o celular) */
+  private presencia = 0
   /** Cambia en cada arranque: si la app trae otra, su `desde` es de antes y no vale. */
   readonly epoca = randomBytes(6).toString('base64url')
   /** Sujeto del JWT (lo piden los servicios de push, Apple incluido: tiene que ser mailto: o https:). Es el del proyecto, no
@@ -385,6 +423,13 @@ export class AvisosPush {
     return n
   }
 
+  /** La app avisa que la estás usando (a la vista y con algo tocado hace poco): mientras dure, el celular no suena. */
+  anotarPresencia(): Obj {
+    this.presencia = this.op.reloj?.() ?? Date.now()
+    return { ok: true }
+  }
+  presente(ahora = this.op.reloj?.() ?? Date.now()): boolean { return ahora - this.presencia < presenciaMs }
+
   /** Arranca a mirar la actividad si hay a quién avisar. */
   vigilar() {
     if (this.timer || (!this.subs.length && !this.hayExtras())) return
@@ -399,6 +444,8 @@ export class AvisosPush {
     this.visto = undefined
     this.tanda.clear()
     this.retenidas.clear()
+    this.leer.clear()
+    this.enSilencioGuardado.clear()
   }
 
   /**
@@ -435,34 +482,74 @@ export class AvisosPush {
       const calmo = this.tanda.size > 0 && (ahora - this.tandaUltimo >= (this.op.calmaMs ?? 40_000) || ahora - this.tandaDesde >= (this.op.maxEsperaMs ?? 120_000))
       // las retenidas de un flujo que ya no anda (o que esperan hace mucho) salen solas
       const sueltas = this.soltarRetenidas(act, items, ahora)
-      if (!urgente && !calmo && !sueltas.length) return nuevos.length
-      const juntado = urgente || calmo ? [...this.tanda.values()] : []
-      if (urgente || calmo) this.tanda.clear()
       const vigentes = new Set([...items.values()].map((m) => m.tag))
-      // lo que se resolvió mientras esperaba (una entrega ya vista, un permiso ya contestado) no se manda
-      const armado = this.porFlujo([...juntado.filter((m) => vigentes.has(m.tag)), ...sueltas], act, ahora)
-      if (!armado.length) return nuevos.length
-      const suenan = armado.filter((m) => !m.actualiza), callados = armado.filter((m) => m.actualiza)
-      const lista = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados].map(({ cuenta: _c, corrida: _r, paso: _p, propuesta: _q, ...m }) => m)
-      const fecha = new Date(ahora)
-      for (const s of [...this.subs]) {
-        if (enSilencio(s.silencio, fecha)) continue
-        for (const m of lista) await this.enviar(s, m)
+      let armado: Mensaje[] = []
+      if (urgente || calmo || sueltas.length) {
+        const juntado = urgente || calmo ? [...this.tanda.values()] : []
+        if (urgente || calmo) this.tanda.clear()
+        // lo que se resolvió mientras esperaba (una entrega ya vista, un permiso ya contestado) no se manda
+        armado = this.porFlujo([...juntado.filter((m) => vigentes.has(m.tag)), ...sueltas], act, ahora)
       }
-      // los otros canales (WhatsApp): solo lo que suena (lo cambiado no se repite), y lo que cada uno quiere
-      for (const c of this.canalesExtra) {
-        try {
-          if (!c.activo()) continue
-          const suyos = suenan.filter((m) => c.quiere(m))
-          if (suyos.length) await c.enviar(suyos.length > 3 ? [varios(suyos)] : suyos)
-        } catch (e) { this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`) }
+      // lo para leer no suena solo: espera a la próxima hora de tanda (las del reporte) y sale junto, si sigue sin ver
+      const ya: Mensaje[] = []
+      for (const m of armado) {
+        if (!m.paraLeer) { ya.push(m); continue }
+        const previo = this.leer.get(m.tag)
+        this.leer.set(m.tag, previo && !previo.actualiza ? { ...m, actualiza: undefined } : m)
       }
+      for (const tag of [...this.leer.keys()]) if (!vigentes.has(tag)) this.leer.delete(tag)
+      if (this.leer.size && pasoHora(this.leerMirado || ahora, ahora, this.horasLeer)) { ya.push(...this.leer.values()); this.leer.clear() }
+      this.leerMirado = ahora
+      await this.repartir(ya, vigentes, ahora)
       return nuevos.length
     } catch (e) {
       this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`)
       return 0
     } finally {
       this.mirando = false
+    }
+  }
+
+  /**
+   * Manda lo que toca a cada teléfono. En su no molestar se guarda (no se pierde) y sale junto al terminar, si sigue
+   * pendiente. Con la app en uso (`presente`) no suena nada: lo ves ahí. Más de tres cosas van en un solo aviso.
+   */
+  private async repartir(lista: Mensaje[], vigentes: Set<string>, ahora: number) {
+    const presente = this.presente(ahora), fecha = new Date(ahora)
+    const juntar = (en: Map<string, Mensaje>, m: Mensaje) => {
+      const previo = en.get(m.tag)
+      en.set(m.tag, previo && !previo.actualiza ? { ...m, actualiza: undefined } : m)
+    }
+    for (const s of [...this.subs]) {
+      const guardado = this.enSilencioGuardado.get(s.endpoint)
+      if (enSilencio(s.silencio, fecha)) {
+        if (!lista.length) continue
+        const g = guardado ?? new Map<string, Mensaje>()
+        for (const m of lista) juntar(g, m)
+        this.enSilencioGuardado.set(s.endpoint, g)
+        continue
+      }
+      const salen = new Map<string, Mensaje>()
+      if (guardado) {
+        for (const m of guardado.values()) if (vigentes.has(m.tag)) salen.set(m.tag, m)
+        this.enSilencioGuardado.delete(s.endpoint)
+      }
+      for (const m of lista) juntar(salen, m)
+      if (!salen.size || presente) continue
+      const todos = [...salen.values()], suenan = todos.filter((m) => !m.actualiza), callados = todos.filter((m) => m.actualiza)
+      const salida = [...(suenan.length > 3 ? [varios(suenan)] : suenan), ...callados]
+        .map(({ cuenta: _c, corrida: _r, paso: _p, propuesta: _q, paraLeer: _l, ...m }) => m)
+      for (const m of salida) await this.enviar(s, m)
+    }
+    if (!lista.length || presente) return
+    // los otros canales (WhatsApp): solo lo que suena (lo cambiado no se repite), y lo que cada uno quiere
+    const suenan = lista.filter((m) => !m.actualiza)
+    for (const c of this.canalesExtra) {
+      try {
+        if (!c.activo()) continue
+        const suyos = suenan.filter((m) => c.quiere(m))
+        if (suyos.length) await c.enviar(suyos.length > 3 ? [varios(suyos)] : suyos)
+      } catch (e) { this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`) }
     }
   }
 
@@ -542,10 +629,13 @@ export class AvisosPush {
       ex.preguntas = (p.tarjetas ?? []) as Obj[]
       ex.cambios = (Array.isArray(p.cambios) ? p.cambios : []) as Obj[]
     }
-    if ((ex.entregas ?? []).some((e) => e.origen === 'secretaria' || e.origen === 'propuesta')) {
+    // con entregas, lo de la secretaría: sus avisos y las horas de su reporte (las de las tandas de lo para leer)
+    if ((ex.entregas ?? []).length) {
       const a = await leer('/api/secretaria/avisos')
+      const horas = Array.isArray(a.horas) ? a.horas.filter((h): h is string => minutos(h) !== undefined) : []
       ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
-        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [] }
+        silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas }
+      this.horasLeer = horas.length ? horas : horasLeerDefault
     }
     return ex
   }
@@ -716,7 +806,7 @@ export class AvisosPush {
         method: 'POST', body: new Uint8Array(cuerpo), signal: AbortSignal.timeout(15_000),
         headers: {
           'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400',
-          Urgency: m.permiso ? 'high' : 'normal', Topic: createHash('sha256').update(m.tag).digest('base64url').slice(0, 32),
+          Urgency: m.permiso || m.canalPropio === 'sec_urgente' ? 'high' : 'normal', Topic: createHash('sha256').update(m.tag).digest('base64url').slice(0, 32),
           Authorization: this.vapid().autorizacion(s.endpoint, this.sujeto),
         },
       })
@@ -825,6 +915,7 @@ export class PushRouter implements SubRouter {
       if (ruta === '/api/push/desuscribir') return method === 'POST' ? [200, this.push.desuscribir(b.endpoint)] : no405
       if (ruta === '/api/push/probar') return method === 'POST' ? [200, await this.push.probar(b.endpoint)] : no405
       if (ruta === '/api/push/silencio') return method === 'PUT' ? [200, this.push.silencio(b)] : no405
+      if (ruta === '/api/push/presencia') return method === 'POST' ? [200, this.push.anotarPresencia()] : no405
       if (ruta === '/api/push/accion') return method === 'POST' ? [200, await this.push.accion(b)] : no405
       if (ruta === '/api/push/nativo/ir') {
         if (method === 'POST') return [200, this.push.pedirIr(b.id, b.ruta)]

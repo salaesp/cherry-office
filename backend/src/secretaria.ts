@@ -1307,7 +1307,9 @@ export class SecretariaRouter implements SubRouter {
     if (p === '/api/secretaria/avisos') {
       if (method !== 'GET') return no405
       const cfg = this.sec.cfg(act.oficina)
-      return [200, { agente: cfg?.agente ?? null, propuestas: cfg?.propuestas ?? 'momento', silenciosas: this.sec.store.entregasSilenciosas(act.carpeta) }]
+      // horas: las del reporte, que son también las de las tandas de lo para leer en los avisos (push.ts)
+      return [200, { agente: cfg?.agente ?? null, propuestas: cfg?.propuestas ?? 'momento', silenciosas: this.sec.store.entregasSilenciosas(act.carpeta),
+        horas: cfg?.activa ? cfg.reporte.horas : [] }]
     }
     if (p === '/api/secretaria/no-urgente') {
       if (method !== 'POST') return no405

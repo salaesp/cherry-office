@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { Obj } from '../../src/json.js'
-import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, queAvisar, varios, type Mensaje } from '../../src/push.js'
+import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, pasoHora, queAvisar, varios, type Mensaje } from '../../src/push.js'
 
 const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, n: number) =>
   createHmac('sha256', createHmac('sha256', sal).update(ikm).digest()).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, n)
@@ -515,5 +515,82 @@ describe('push', () => {
     setTimeout(() => push.pedirIr('abcd1234-ef', '#/bandeja/hoy'), 20)
     expect(await espera).toEqual({ ruta: '#/bandeja/hoy' })
     expect(await push.tomarIr('abcd1234-ef', 10)).toEqual({ ruta: null })
+  })
+
+  test('lo urgente de la secretaría sale ya, por el canal de lo que te necesita', async () => {
+    const { o, push, recibidos, fin, listo } = armar()
+    await listo
+    await push.mirar()
+    o.entregas = [{ id: 60, estado: 'sin_revisar', agente: 'clara', titulo: 'Urgente: el colegio', resumen: 'r', ref: 'secretaria:3', origen: 'secretaria' }]
+    o.act = { avisos: [], permisos: [], entregasSinRevisar: 1, entregasPiden: 1 }
+    await push.mirar()
+    const r = await recibidos()
+    expect(r.map((m) => m.tag)).toEqual(['entrega-60'])
+    expect(r[0]).toMatchObject({ canal: 'necesitan', canalPropio: 'sec_urgente' })
+    fin()
+  })
+
+  test('en el no molestar se guarda y sale al terminar, si sigue pendiente', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    o.ahora = new Date(2026, 11, 11, 23, 0).getTime()
+    push.silencio({ endpoint: 'nativo:abcd1234-ef', desde: '22:00', hasta: '07:00' })
+    await listo
+    await push.mirar()
+    o.act = { avisos: [], permisos: [{ id: 'p1', agente: 'lu', descripcion: 'Leer' }, { id: 'p2', agente: 'lu', descripcion: 'Escribir' }] }
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    // uno se contestó durante la noche: ese ya no suena
+    o.act = { avisos: [], permisos: [{ id: 'p2', agente: 'lu', descripcion: 'Escribir' }] }
+    o.ahora = new Date(2026, 11, 12, 6, 0).getTime()
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    o.ahora = new Date(2026, 11, 12, 7, 1).getTime()
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['permiso-p2'])
+    fin()
+  })
+
+  test('con la app en uso no suena el celular', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    await listo
+    await push.mirar()
+    push.anotarPresencia()
+    o.act = { avisos: [], permisos: [{ id: 'p1', agente: 'lu', descripcion: 'Leer' }] }
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    // después de un rato sin usarla vuelve a sonar lo nuevo (lo que ya viste en la app no se repite)
+    o.ahora += 3 * 60_000
+    o.act = { avisos: [], permisos: [{ id: 'p1', agente: 'lu', descripcion: 'Leer' }, { id: 'p2', agente: 'lu', descripcion: 'Escribir' }] }
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['permiso-p2'])
+    fin()
+  })
+
+  test('lo para leer espera a la próxima tanda del día y sale junto', async () => {
+    const { o, push, recibidos, fin, listo } = armar({ calmaMs: 0 })
+    o.ahora = new Date(2026, 11, 11, 10, 0).getTime()
+    await listo
+    await push.mirar()
+    o.entregas = [entrega(70, 'lu', 'Resumen'), entrega(71, 'sofi', 'Notas')]
+    o.act = { avisos: [], permisos: [], entregasSinRevisar: 2, entregasPiden: 0 }
+    await push.mirar()
+    o.ahora = new Date(2026, 11, 11, 12, 59).getTime()
+    await push.mirar()
+    expect(await recibidos()).toEqual([])
+    // una se leyó antes de la tanda: sale solo la otra
+    o.entregas = [entrega(71, 'sofi', 'Notas')]
+    o.act = { ...o.act, entregasSinRevisar: 1 }
+    o.ahora = new Date(2026, 11, 11, 13, 0).getTime()
+    await push.mirar()
+    expect((await recibidos()).map((m) => m.tag)).toEqual(['entrega-71'])
+    fin()
+  })
+
+  test('pasoHora: alguna de las horas cayó entre las dos marcas (cruza la medianoche)', () => {
+    const t = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+    expect(pasoHora(t(11, 8, 59), t(11, 9, 0), ['09:00'])).toBe(true)
+    expect(pasoHora(t(11, 9, 0), t(11, 9, 5), ['09:00'])).toBe(false)
+    expect(pasoHora(t(11, 20, 0), t(12, 9, 30), ['09:00', '19:00'])).toBe(true)
+    expect(pasoHora(t(11, 20, 0), t(12, 8, 0), ['09:00', '19:00'])).toBe(false)
   })
 })

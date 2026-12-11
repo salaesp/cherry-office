@@ -111,3 +111,20 @@ App.Actividad = (function () {
     datos: function () { return datos; }
   };
 })();
+
+/* Que la oficina sepa que la estás usando (a la vista y con algo tocado en los últimos 3 minutos), en la compu o en el celular:
+   mientras tanto el celular no suena, porque lo ves acá (push.ts, presencia). Se avisa como mucho cada 30 s. */
+(function () {
+  'use strict';
+  var tocado = 0, avisado = 0;
+  function avisar() {
+    var ahora = Date.now();
+    if (document.hidden || ahora - tocado > 180000 || ahora - avisado < 30000) return;
+    avisado = ahora;
+    App.api.post('/api/push/presencia').catch(function () { avisado = 0; });
+  }
+  function toque() { tocado = Date.now(); avisar(); }
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, toque, { passive: true, capture: true }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) toque(); });
+  setInterval(avisar, 30000);
+})();
