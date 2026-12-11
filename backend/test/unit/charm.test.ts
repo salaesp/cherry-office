@@ -329,9 +329,31 @@ describe('charm: el texto, el audio y el firmware', () => {
   test('agendaDeHoy: todo lo que queda de hoy, en orden y con tope', () => {
     const ag = { eventos: [{ dia: '2026-12-10', hora: '17:00', titulo: 'Dentista' }, { dia: '2026-12-10', hora: '09:30', hasta: '11:00', titulo: 'Médico' },
       { dia: '2026-12-10', hora: '08:00', titulo: 'Ya pasó' }, { dia: '2026-12-10', titulo: 'Sin hora' }, { dia: '2026-12-11', hora: '08:00', titulo: 'Mañana' }] }
-    expect(agendaDeHoy(ag, Date.parse('2026-12-10T13:00:00Z'), -180)).toEqual([{ hora: '9:30', texto: 'Médico' }, { hora: '17:00', texto: 'Dentista' }])
+    expect(agendaDeHoy(ag, Date.parse('2026-12-10T13:00:00Z'), -180)).toEqual([{ hora: 'Hoy', texto: 'Sin hora', tipo: 'evento' },
+      { hora: '9:30', texto: 'Médico', tipo: 'evento' }, { hora: '17:00', texto: 'Dentista', tipo: 'evento' }])
     expect(agendaDeHoy(ag, Date.parse('2026-12-10T13:00:00Z'), -180, 1)).toHaveLength(1)
     expect(agendaDeHoy({}, 0, 0)).toEqual([])
+  })
+
+  test('agendaDeHoy: tus tareas de Google Tasks, como en la Bandeja (lo vencido y lo de hoy primero, las de hora a su hora)', () => {
+    const ag = {
+      eventos: [{ dia: '2026-12-11', hora: '06:30', hasta: '08:30', titulo: 'Gimnasio' }, { dia: '2026-12-11', titulo: '🎂 JuanMa' }, { dia: '2026-12-11', hora: '10:00', hasta: '11:00', titulo: 'Baño Rafa' }],
+      tareas: [
+        { titulo: 'Escribirle a Seba', dia: '2026-12-10', id: 'a' }, { titulo: 'Preguntar por la moto', dia: '2026-12-11', id: 'b' },
+        { titulo: 'Tomar la creatina', dia: '2026-12-11', hora: '09:30', id: 'c' }, { titulo: 'Tomar el antiácido', dia: '2026-12-11', hora: '07:45', id: 'd' },
+        { titulo: 'Vieja', dia: '2026-12-01' }, { titulo: 'Sin fecha' }, { titulo: 'Mañana', dia: '2026-12-12' },
+        { titulo: 'Cerrándose', dia: '2026-12-11', cerrando: true }, { titulo: 'Se pasó', dia: '2026-12-11', hora: '05:00' },
+      ],
+    }
+    expect(agendaDeHoy(ag, Date.parse('2026-12-11T09:38:00Z'), -180)).toEqual([
+      { hora: '1/12', texto: 'Vieja', tipo: 'tarea' }, { hora: 'Ayer', texto: 'Escribirle a Seba', tipo: 'tarea' },
+      { hora: 'Hoy', texto: 'Preguntar por la moto', tipo: 'tarea' }, { hora: '5:00', texto: 'Se pasó', tipo: 'tarea' },
+      { hora: 'Hoy', texto: '🎂 JuanMa', tipo: 'evento' },
+      { hora: '6:30', texto: 'Gimnasio', tipo: 'evento' }, { hora: '7:45', texto: 'Tomar el antiácido', tipo: 'tarea' },
+      { hora: '9:30', texto: 'Tomar la creatina', tipo: 'tarea' }, { hora: '10:00', texto: 'Baño Rafa', tipo: 'evento' },
+    ])
+    // lo de los charms de antes: lo próximo del calendario a su hora
+    expect(proximoDeAgenda(ag, Date.parse('2026-12-11T09:38:00Z'), -180)).toEqual({ hora: '6:30', texto: 'Gimnasio' })
   })
 
   test('opcionesDe: las opciones de una pregunta, solo si están claras', () => {
@@ -356,7 +378,7 @@ describe('charm: el texto, el audio y el firmware', () => {
       aprendizajes: { pendientes: async () => [{ id: 4, tema: 'Casa', hecho: 'El **gas** vence el 20', nombre: 'Clara' }, { id: 5, tema: 'x', hecho: 'y' }],
         decidir: async (id, accion) => { decididos.push([id, accion]) } } })
     const ini = JSON.parse((await charm.handle('GET', '/api/charm/inicio', {}))!.json.toString('utf8'))
-    expect(ini.agenda).toEqual([{ hora: '15:00', texto: 'Juli' }, { hora: '17:00', texto: 'Dentista' }])
+    expect(ini.agenda).toEqual([{ hora: '15:00', texto: 'Juli', tipo: 'evento' }, { hora: '17:00', texto: 'Dentista', tipo: 'evento' }])
     expect(ini.proximo).toEqual({ hora: '15:00', texto: 'Juli' })
     expect(ini.recordar).toBe(2)
     const r = JSON.parse((await charm.handle('GET', '/api/charm/recordar', {}))!.json.toString('utf8'))

@@ -1,7 +1,7 @@
 // El charm (ESP32 con pantalla táctil y micrófonos; firmware/charm/): le habla a la secretaría de la oficina y muestra lo que te espera.
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
-//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, lo que queda de la agenda de
-//                                       hoy, lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
+//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, la agenda de
+//                                       hoy (tus tareas de Google Tasks y lo que queda del calendario, ver `agendaDeHoy`), lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
 //                                       `desde` y si hay firmware más nuevo
 //   POST /api/charm/transcribir       → {texto}: el audio (WAV PCM 16 bits, o IMA ADPCM 16 kHz mono con ?formato=adpcm, el que llega
 //                                       por Bluetooth) a texto. Es el primer paso de hablarle: el charm muestra lo que entendió
@@ -428,7 +428,7 @@ export class Charm implements SubRouter {
     ])
     const ahora = this.ahora(), zona = this.d.zona?.() ?? -new Date(ahora).getTimezoneOffset()
     const hoy = agenda ? agendaDeHoy(agenda, ahora, zona) : undefined
-    const proximo = hoy?.[0]
+    const proximo = agenda ? proximoDeAgenda(agenda, ahora, zona) : undefined
     const f = this.d.firmware?.leer()
     return {
       secretaria: this.d.secretaria()?.nombre ?? null,
@@ -496,19 +496,42 @@ export function aTarjeta(m: Mensaje): TarjetaCharm {
   return { id: m.tag, rotulo: recortar(rotulo, 24), titulo: recortar(paraPantalla(m.titulo), 90), detalle: recortar(paraPantalla(detalle), 400), botones, ...(contestar ? { contestar } : {}) }
 }
 
-/** Lo que queda de hoy en la agenda («15:00», «Reunión con Juli»), en orden, según la hora de la oficina (lo que está pasando también). */
-export function agendaDeHoy(agenda: Obj, ahoraMs: number, zonaMin: number, max = maxAgenda): { hora: string; texto: string }[] {
+/** Una fila de la agenda del charm: la marca de la izquierda («15:00», «Hoy», «Ayer», «9/12») y el texto. `tipo`: si es una
+ *  tarea tuya (Google Tasks) o un evento del calendario (los charms de hoy no lo usan: la marca ya lo dice). */
+export type FilaAgendaCharm = { hora: string; texto: string; tipo?: 'tarea' | 'evento' }
+
+/** Lo de hoy en la agenda, como en la Bandeja: primero lo que es para hoy sin hora (tus tareas de Google Tasks vencidas,
+ *  las de hoy y los eventos de todo el día, como «Para este día» y «Todo el día»), después lo que queda a su hora (los
+ *  eventos que no terminaron y tus tareas con hora que no pasaron), en orden, según la hora de la oficina. Las tareas sin
+ *  fecha no van (en la Bandeja también van aparte) ni las que se están cerrando. */
+export function agendaDeHoy(agenda: Obj, ahoraMs: number, zonaMin: number, max = maxAgenda): FilaAgendaCharm[] {
   const local = new Date(ahoraMs + zonaMin * 60_000)
   const hoy = local.toISOString().slice(0, 10), ya = local.toISOString().slice(11, 16)
-  return (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto)
-    .filter((e) => e.dia === hoy && typeof e.hora === 'string' && /^\d{2}:\d{2}$/.test(e.hora) && (typeof e.hasta === 'string' ? e.hasta : e.hora) >= ya && typeof e.titulo === 'string')
-    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)))
-    .slice(0, max)
-    .map((e) => ({ hora: String(e.hora).replace(/^0/, ''), texto: recortar(String(e.titulo), 60) }))
+  const ayer = new Date(local.getTime() - 86_400_000).toISOString().slice(0, 10)
+  const esHora = (x: unknown): x is string => typeof x === 'string' && /^\d{2}:\d{2}$/.test(x)
+  const hora = (x: string) => x.replace(/^0/, '')
+  const esDia = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+  const eventos = (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto).filter((e) => e.dia === hoy && typeof e.titulo === 'string' && e.titulo.trim())
+  const tareas = (Array.isArray(agenda.tareas) ? agenda.tareas : []).filter(esObjeto)
+    .filter((t) => typeof t.titulo === 'string' && t.titulo.trim() && !t.cerrando && esDia(t.dia) && t.dia <= hoy)
+  // para hoy, sin hora: lo vencido primero (lo más viejo arriba), lo de hoy y los eventos de todo el día
+  const vencidas = tareas.filter((t) => (t.dia as string) < hoy).sort((a, b) => String(a.dia).localeCompare(String(b.dia)))
+    .map((t): FilaAgendaCharm => ({ hora: t.dia === ayer ? 'Ayer' : `${Number(String(t.dia).slice(8))}/${Number(String(t.dia).slice(5, 7))}`, texto: String(t.titulo), tipo: 'tarea' }))
+  const deHoy = tareas.filter((t) => t.dia === hoy && (!esHora(t.hora) || t.hora < ya))
+    .sort((a, b) => String(a.hora ?? '').localeCompare(String(b.hora ?? '')))
+    .map((t): FilaAgendaCharm => ({ hora: esHora(t.hora) ? hora(t.hora) : 'Hoy', texto: String(t.titulo), tipo: 'tarea' }))
+  const todoElDia = eventos.filter((e) => !esHora(e.hora)).map((e): FilaAgendaCharm => ({ hora: 'Hoy', texto: String(e.titulo), tipo: 'evento' }))
+  // a su hora: los eventos que no terminaron y tus tareas con hora que todavía no pasaron
+  const aSuHora = [
+    ...eventos.filter((e) => esHora(e.hora) && (esHora(e.hasta) ? e.hasta : e.hora) >= ya).map((e) => ({ h: e.hora as string, f: { hora: hora(e.hora as string), texto: String(e.titulo), tipo: 'evento' as const }, n: 0 })),
+    ...tareas.filter((t) => t.dia === hoy && esHora(t.hora) && t.hora >= ya).map((t) => ({ h: t.hora as string, f: { hora: hora(t.hora as string), texto: String(t.titulo), tipo: 'tarea' as const }, n: 1 })),
+  ].sort((a, b) => a.h.localeCompare(b.h) || a.n - b.n).map((x) => x.f)
+  return [...vencidas, ...deHoy, ...todoElDia, ...aSuHora].slice(0, max).map((f) => ({ ...f, texto: recortar(f.texto.trim(), 60) }))
 }
-/** Lo próximo de hoy en la agenda. */
+/** Lo próximo de hoy en la agenda a su hora (los charms de antes de la 3.0, que muestran una sola cosa con su hora). */
 export function proximoDeAgenda(agenda: Obj, ahoraMs: number, zonaMin: number): { hora: string; texto: string } | undefined {
-  return agendaDeHoy(agenda, ahoraMs, zonaMin, 1)[0]
+  const f = agendaDeHoy(agenda, ahoraMs, zonaMin, Infinity).find((x) => /^\d{1,2}:\d{2}$/.test(x.hora) && x.tipo === 'evento')
+  return f ? { hora: f.hora, texto: f.texto } : undefined
 }
 
 // ---------------- el texto ----------------
