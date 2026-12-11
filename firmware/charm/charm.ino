@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.18"
+#define VERSION_CHARM "3.0.19"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -264,11 +264,18 @@ static void mostrarCartel(const std::string& t, const std::string& accion = "", 
   redibujar = true;
 }
 
+/* Actualizando el firmware: no se pregunta nada más a la oficina. Cada pedido arma una conexión segura, que es puro cálculo en el
+   núcleo 0; con la memoria flash escribiéndose a la vez se estira tanto que el chip cree que se trabó y se reinicia (pasó con la
+   3.0.17). `ocupadas` cuenta lo que está pidiendo en segundo plano, para esperar a que termine antes de empezar. */
+static std::atomic<bool> actualizando{false};
+static std::atomic<int> ocupadas{0};
+
 /* Algo en segundo plano (mandar un botón, vincularse): una tarea que hace `f` y termina. */
 static void enSegundoPlano(std::function<void()> f, uint32_t pila = 12288) {
   auto* copia = new std::function<void()>(std::move(f));
-  auto correr = [](void* a) { auto* g = (std::function<void()>*)a; (*g)(); delete g; vTaskDelete(nullptr); };
-  if (xTaskCreatePinnedToCore(correr, "fondo", pila, copia, 4, nullptr, 0) != pdPASS) delete copia;
+  auto correr = [](void* a) { auto* g = (std::function<void()>*)a; (*g)(); delete g; ocupadas--; vTaskDelete(nullptr); };
+  ocupadas++;
+  if (xTaskCreatePinnedToCore(correr, "fondo", pila, copia, 4, nullptr, 0) != pdPASS) { delete copia; ocupadas--; }
 }
 
 // ---------------- lo que trae la oficina (la tarea de sondeo) ----------------
@@ -352,7 +359,8 @@ static void sondear(void*) {
     if (fallos == 1) espera = 5000; else if (fallos == 2) espera = 15000;
     if (!primera) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(espera));
     primera = false;
-    if (!configurado()) continue;
+    if (!configurado() || actualizando) continue;
+    struct Ocupada { Ocupada() { ocupadas++; } ~Ocupada() { ocupadas--; } } ocupada;   // hasta la próxima vuelta
     // durante la llamada en vivo no se pregunta: dos conexiones seguras a la vez no le entran (fallaban y quedaba «Sin conexión»
     // después de cortar); al colgar se pregunta enseguida
     if (vivoCorriendo()) continue;
@@ -1196,9 +1204,15 @@ static void actualizar() {
   if (porPuente() || !conectarWifi(8000)) { mostrarCartel("Para actualizar hace falta wifi", "", tema::AVISO, 3000); return; }
   Mensaje m; m.titulo = "Actualizando"; m.cuerpo = "La versión " + datos.firmware + ". No lo apagues."; m.progreso = 0;
   pantallaYa(m);
+  // que no haya otra conexión con la oficina mientras baja (ver `actualizando`): se espera a que termine lo que estaba pidiendo
+  actualizando = true;
+  for (const uint32_t t0 = millis(); ocupadas > 0 && millis() - t0 < 20000;) delay(50);
   const esp_partition_t* destino = esp_ota_get_next_update_partition(nullptr);
   esp_ota_handle_t ota = 0;
-  if (!destino || esp_ota_begin(destino, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { mostrarCartel("No pude empezar a actualizar", "", tema::PELIGRO, 3000); return; }
+  // borrando de a poco, a medida que escribe (no todo el lugar de una al empezar)
+  if (!destino || esp_ota_begin(destino, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) {
+    actualizando = false; mostrarCartel("No pude empezar a actualizar", "", tema::PELIGRO, 3000); return;
+  }
   size_t escrito = 0; int ultimoPct = -1; bool malo = false;
   Pedido p; p.ruta = "/api/charm/firmware"; p.esperaMs = 30000; p.soloWifi = true;
   Resp r = bajar(p, [&](const uint8_t* d, size_t n, int total) {
@@ -1217,7 +1231,7 @@ static void actualizar() {
     else if ((e = esp_ota_set_boot_partition(destino)) != ESP_OK) { Serial.printf("[ota] set_boot: %s\n", esp_err_to_name(e)); falla = "No pude dejar el firmware nuevo"; }
     ok = !falla;
   }
-  if (!ok) { mostrarCartel(falla ? falla : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
+  if (!ok) { actualizando = false; sondearYa(); mostrarCartel(falla ? falla : motivo(r), "", tema::PELIGRO, 4000); redibujar = true; return; }
   m.titulo = "Listo"; m.cuerpo = "Arranco con la versión nueva."; m.progreso = 100; pantallaYa(m);
   delay(1200);
   ESP.restart();
