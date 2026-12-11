@@ -6,7 +6,7 @@
    devuelve el comando `claude mcp add` con el token, que se ve una sola vez). Sin protección la
    API responde 404 y la sección lo explica.
    El charm se suma por Bluetooth desde acá (ui/charm-ble.js): también el puente para usarlo sin wifi y el firmware que los
-   charms se bajan para actualizarse (GET/PUT /api/charm-firmware). «Batería» muestra lo que gastó el charm en las últimas 24 horas y
+   charms se bajan para actualizarse (GET/PUT /api/charm-firmware). «Batería» muestra las últimas 24 horas del charm (una franja por estado con la línea encima, el tiempo en cada uno y, desde la 3.0.16, qué pasó) y
    cuánto dura guardado y usándolo (GET /api/charm-bateria, backend/src/charm-bateria.ts). */
 window.App = window.App || {};
 App.Dispositivos = (function () {
@@ -172,15 +172,29 @@ App.Dispositivos = (function () {
     var min = Math.round((Date.now() / 1000 - t) / 60);
     return min < 2 ? 'recién' : min < 60 ? 'hace ' + min + ' min' : min < 48 * 60 ? 'hace ' + duracion(min / 60) : 'el ' + new Date(t * 1000).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
   }
-  /* Qué hizo entre una muestra y la anterior (lo mismo que queHizo en charm-bateria.ts, más cargando). */
-  function queHizo(a, b) {
-    var dt = b.t - a.t;
-    if (b.cargando || b.enchufado) return 'cargando';
-    if (b.dormido >= dt * 0.6) return 'guardado';
-    if (b.prendida + b.hablando >= dt * 0.4) return 'uso';
-    return 'despierto';
+  /* Los estados del gráfico (los mismos que estadosBateria en charm-bateria.ts), en el orden de la lista. */
+  var ESTADOS = ['dormido', 'despierto', 'pantalla', 'hablando', 'cargando'];
+  var NOMBRE = { dormido: 'Durmiendo', despierto: 'Despierto, pantalla apagada', pantalla: 'Pantalla prendida', hablando: 'Hablando o escuchando', cargando: 'Cargando' };
+
+  /* Los eventos que manda el charm desde la 3.0.16 (TipoEvento en firmware/charm/logica.h): qué pasó, el detalle y el color. */
+  var POR_QUE_DESPERTO = ['al prenderse', 'tocaste la pantalla', 'por el reloj, para anotar y mandar', 'apretaste el botón'];
+  var NO_DUERME = { 1: 'no ve la batería', 3: 'no está sumado a la oficina', 4: 'espera una respuesta', 5: 'tiene algo por mandar', 6: 'un celu lo está configurando' };
+  var REINICIO = { 1: 'se colgó', 2: 'se trabó', 3: 'le faltó batería' };
+  function evento(e) {
+    switch (e.tipo) {
+      case 1: return { que: 'Se despertó', det: (POR_QUE_DESPERTO[e.dato] || '') + (e.n ? ' · durmió ' + (e.n >= 65535 ? 'más de 18 h' : duracion(e.n / 3600)) : ''), estado: e.dato === 1 || e.dato === 3 ? 'pantalla' : 'despierto' };
+      case 2: return { que: 'Se durmió', det: (e.dato === 1 ? 'después de fijarse si había avisos' : 'sin usarlo') + (e.n ? ' · estuvo despierto ' + duracion(e.n / 3600) : ''), estado: 'dormido' };
+      case 3: return { que: 'No se duerme', det: NO_DUERME[e.dato] || 'algo no lo deja', estado: 'aviso' };
+      case 4: return { que: e.dato ? 'Se conectó al wifi' : 'Se cayó el wifi', det: '', estado: e.dato ? 'despierto' : 'aviso' };
+      case 5: return { que: e.dato ? 'Lo enchufaste' : 'Lo desenchufaste', det: '', estado: 'cargando' };
+      case 6: return { que: 'Charla', det: e.n ? duracion(e.n / 3600) + ' hablando o escuchando' : '', estado: 'hablando' };
+      case 7: return { que: 'Se reinició solo', det: REINICIO[e.dato] || '', estado: 'aviso' };
+    }
+    return { que: 'Evento ' + e.tipo, det: '', estado: 'despierto' };
   }
-  var HIZO = { uso: 'Pantalla prendida', despierto: 'Despierto, pantalla apagada', cargando: 'Cargando', guardado: 'Durmiendo' };
+  /* El porcentaje que tenía a esa hora (la muestra de antes más cercana). */
+  function pctEn(ms, t) { var p = null; for (var i = 0; i < ms.length && ms[i].t <= t + 60; i++) p = ms[i].pct; return p; }
+  function estadoEn(tramos, t) { for (var i = 0; i < tramos.length; i++) if (tramos[i].desde <= t && t < tramos[i].hasta) return tramos[i].estado; return null; }
 
   function dato(titulo, g, minimo) {
     var valor = g && g.dura ? '≈ ' + duracion(g.dura) : null;
@@ -192,13 +206,19 @@ App.Dispositivos = (function () {
   var NS = 'http://www.w3.org/2000/svg';
   function s(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
 
-  /* El porcentaje de las últimas 24 h (una línea) y, abajo, una franja con lo que estuvo haciendo. Al pasar por encima, el detalle. */
-  function grafico(ms) {
-    var W = App.angosto && App.angosto() ? 360 : 520, H = 190, izq = 46, der = 8, arr = 10, alto = 130, franjaY = arr + alto + 10, franjaH = 8;
+  /* El día en una línea: una franja de color por estado, de arriba abajo, y encima la línea del porcentaje. Al pasar por encima,
+   *  la hora, el porcentaje y qué estaba haciendo. */
+  function grafico(ms, tramos) {
+    var W = App.angosto && App.angosto() ? 360 : 520, H = 160, izq = 40, der = 8, arr = 8, alto = 124;
     var fin = Math.max(Date.now() / 1000, ms.length ? ms[ms.length - 1].t : 0), ini = fin - 24 * 3600;
-    var x = function (t) { return izq + (t - ini) / (fin - ini) * (W - izq - der); };
+    var x = function (t) { return izq + (Math.max(t, ini) - ini) / (fin - ini) * (W - izq - der); };
     var y = function (p) { return arr + (100 - p) / 100 * alto; };
-    var g = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'bat-grafico', role: 'img', 'aria-label': 'Batería del charm en las últimas 24 horas' });
+    var g = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'bat-grafico', role: 'img', 'aria-label': 'Batería del charm y qué estuvo haciendo en las últimas 24 horas' });
+    g.appendChild(s('rect', { x: izq, y: arr, width: W - izq - der, height: alto, class: 'bat-fondo' }));
+    tramos.forEach(function (tr) {
+      if (tr.hasta <= ini) return;
+      g.appendChild(s('rect', { x: x(tr.desde), y: arr, width: Math.max(0.6, x(tr.hasta) - x(tr.desde)), height: alto, class: 'bat-banda bat-' + tr.estado }));
+    });
     [0, 50, 100].forEach(function (p) {
       g.appendChild(s('line', { x1: izq, x2: W - der, y1: y(p), y2: y(p), class: 'bat-grilla' }));
       var t = s('text', { x: izq - 6, y: y(p) + 4, class: 'bat-eje', 'text-anchor': 'end' }); t.textContent = p + ' %'; g.appendChild(t);
@@ -208,25 +228,14 @@ App.Dispositivos = (function () {
       lab.textContent = k === 4 ? 'ahora' : horaDe(tt); g.appendChild(lab);
     }
     // la línea, cortada donde hay huecos de más de 3 h (apagado o sin batería: no se sabe qué pasó)
-    var d = '', antes = null, tramo = null;   // tramo: lo que viene haciendo, para la franja ({que, desde, hasta})
-    var cerrar = function () {
-      if (tramo && tramo.que !== 'guardado') g.appendChild(s('rect', { x: x(tramo.desde), y: franjaY, width: Math.max(2, x(tramo.hasta) - x(tramo.desde) - 2), height: franjaH, rx: 2, class: 'bat-hizo bat-' + tramo.que }));
-      tramo = null;
-    };
+    var d = '', antes = null;
     ms.forEach(function (m) {
-      var seguido = antes && m.t - antes.t <= 3 * 3600;
-      d += (seguido ? 'L' : 'M') + x(m.t).toFixed(1) + ' ' + y(m.pct).toFixed(1);
-      if (seguido) {
-        var que = queHizo(antes, m);
-        if (tramo && tramo.que === que) tramo.hasta = m.t; else { cerrar(); tramo = { que: que, desde: antes.t, hasta: m.t }; }
-      } else cerrar();
+      d += (antes && m.t - antes.t <= 3 * 3600 ? 'L' : 'M') + x(m.t).toFixed(1) + ' ' + y(m.pct).toFixed(1);
       antes = m;
     });
-    cerrar();
     g.appendChild(s('path', { d: d, class: 'bat-linea' }));
     if (antes) g.appendChild(s('circle', { cx: x(antes.t), cy: y(antes.pct), r: 4, class: 'bat-punto' }));
-    // al pasar por encima: la muestra más cercana
-    var cruz = s('line', { y1: arr, y2: franjaY + franjaH, class: 'bat-cruz', visibility: 'hidden' }), marca = s('circle', { r: 4, class: 'bat-punto', visibility: 'hidden' });
+    var cruz = s('line', { y1: arr, y2: arr + alto, class: 'bat-cruz', visibility: 'hidden' }), marca = s('circle', { r: 4, class: 'bat-punto', visibility: 'hidden' });
     g.appendChild(cruz); g.appendChild(marca);
     var caja = h('div.bat-caja'), tip = h('div.bat-tip', { hidden: true });
     App.add(caja, g, tip);
@@ -234,17 +243,58 @@ App.Dispositivos = (function () {
       if (!ms.length) return;
       var r = g.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, t = ini + (px - izq) / (W - izq - der) * (fin - ini);
       var i = 0; for (var j = 1; j < ms.length; j++) if (Math.abs(ms[j].t - t) < Math.abs(ms[i].t - t)) i = j;
-      var m = ms[i], que = i > 0 && m.t - ms[i - 1].t <= 3 * 3600 ? queHizo(ms[i - 1], m) : null;
-      [cruz].forEach(function (l) { l.setAttribute('x1', x(m.t)); l.setAttribute('x2', x(m.t)); l.setAttribute('visibility', 'visible'); });
+      var m = ms[i], est = estadoEn(tramos, t);
+      cruz.setAttribute('x1', x(t)); cruz.setAttribute('x2', x(t)); cruz.setAttribute('visibility', 'visible');
       marca.setAttribute('cx', x(m.t)); marca.setAttribute('cy', y(m.pct)); marca.setAttribute('visibility', 'visible');
-      tip.textContent = horaDe(m.t) + ' · ' + m.pct + ' %' + (que ? ' · ' + HIZO[que].toLowerCase() : '') + (m.prendida ? ' (pantalla ' + duracion(m.prendida / 3600) + ')' : '');
+      tip.textContent = horaDe(t) + ' · ' + m.pct + ' % · ' + (est ? NOMBRE[est].toLowerCase() : 'sin datos');
       tip.hidden = false;
-      tip.style.left = Math.min(Math.max(0, x(m.t) / W * r.width - 80), r.width - 170) + 'px';
+      tip.style.left = Math.min(Math.max(0, x(t) / W * r.width - 80), r.width - 170) + 'px';
     });
     g.addEventListener('pointerleave', function () { cruz.setAttribute('visibility', 'hidden'); marca.setAttribute('visibility', 'hidden'); tip.hidden = true; });
-    var leyenda = h('div.bat-leyenda', ['uso', 'despierto', 'cargando'].map(function (k) { return h('span', h('i.bat-' + k), HIZO[k]); }), h('span.tenue', 'Sin marca: durmiendo'));
+    var leyenda = h('div.bat-leyenda', ESTADOS.map(function (k) { return h('span', h('i.bat-' + k), NOMBRE[k]); }), h('span.tenue', 'En blanco: sin datos'));
     return [caja, leyenda];
   }
+
+  /* Cuánto estuvo en cada estado y cuánto bajó (o subió, cargando) la batería en él. */
+  function tiempos(totales) {
+    var max = 0;
+    ESTADOS.forEach(function (k) { max = Math.max(max, (totales[k] || {}).s || 0); });
+    return h('div.bat-tiempos', ESTADOS.map(function (k) {
+      var x = totales[k] || { s: 0, bajo: 0 }, b = Math.round(x.bajo);
+      return h('div.bat-tiempo' + (x.s ? '' : '.tenue'),
+        h('i.bat-' + k), h('span.bat-tiempo-nombre', NOMBRE[k]),
+        h('span.bat-barra', h('span.bat-' + k, { style: 'width:' + (max ? Math.max(x.s ? 2 : 0, x.s / max * 100) : 0) + '%' })),
+        h('span.bat-tiempo-s', x.s ? duracion(x.s / 3600) : '—'),
+        h('span.bat-tiempo-pct', b > 0 ? '−' + b + ' %' : b < 0 ? '+' + (-b) + ' %' : ''));
+    }));
+  }
+
+  /* El aviso del rato más largo despierto con la pantalla apagada y, si el charm lo dijo, qué no lo dejó dormir. */
+  function avisoDespierto(largo, eventos) {
+    if (!largo) return null;
+    var porque = null;
+    eventos.forEach(function (e) { if (e.tipo === 3 && e.t >= largo.desde - 120 && e.t <= largo.hasta) porque = NO_DUERME[e.dato] || porque; });
+    return App.avisoCaja('aviso', 'Estuvo despierto con la pantalla apagada ' + duracion((largo.hasta - largo.desde) / 3600) + ' seguidas, de ' + horaDe(largo.desde) + ' a ' + horaDe(largo.hasta) + '. '
+      + (porque ? 'No se durmió porque ' + porque + '.' : 'Así gasta mucho más que durmiendo: mirá en el charm Ajustes › Conexión qué no lo deja dormir.'));
+  }
+
+  /* Lo que pasó, lo último arriba. */
+  function listaEventos(eventos, ms) {
+    var todos = eventos.slice().reverse(), lista = h('div.bat-eventos'), cuantos = 15;
+    var pintar = function () {
+      App.vaciar(lista);
+      todos.slice(0, cuantos).forEach(function (e) {
+        var v = evento(e), p = pctEn(ms, e.t);
+        App.add(lista, h('div.bat-evento', h('span.bat-evento-hora', horaDe(e.t)), h('i.bat-' + v.estado),
+          h('span.bat-evento-txt', h('b', v.que), v.det ? h('span.tenue', ' ' + v.det) : null), h('span.bat-evento-pct', p === null ? '' : p + ' %')));
+      });
+      if (todos.length > cuantos) App.add(lista, h('button.enlace.bat-mas', { onclick: function () { cuantos = todos.length; pintar(); } }, 'Ver los ' + todos.length));
+    };
+    pintar();
+    return lista;
+  }
+
+  function version(v) { var p = String(v || '').split('.').map(Number); return (p[0] || 0) * 1e6 + (p[1] || 0) * 1e3 + (p[2] || 0); }
 
   function bateria(hjPadre) {
     var vivo = true;
@@ -260,14 +310,17 @@ App.Dispositivos = (function () {
         App.add(cont, App.vacio('medidor', 'Todavía no hay datos de la batería', 'El charm (desde la versión 3.0.13) anota la batería cada pocos minutos y la manda cuando se conecta. En unas horas de uso normal aparece acá.'));
         return;
       }
-      var u = c.ultima, rs = c.resumen || {};
+      var u = c.ultima, rs = c.resumen || {}, est = c.estados || { totales: {}, tramos: [] }, ev = c.eventos || [], ms = c.muestras || [];
       App.add(cont,
         h('div.bat-ahora', h('b', u.pct + ' %'), ' ' + (u.cargando ? 'cargando' : u.enchufado ? 'enchufado' : '') + ' · ' + haceCuanto(u.t)),
-        h('div.bat-datos', dato('Guardado', rs.guardado, '2 h durmiendo'), dato('Usándolo', rs.uso, '15 min con la pantalla prendida')),
-        App.seccion('Últimas 24 horas', grafico(c.muestras || [])),
-        rs.despierto && rs.despierto.dura && rs.guardado && rs.guardado.dura && rs.despierto.dura < rs.guardado.dura / 3
-          ? App.avisoCaja('info', 'Despierto con la pantalla apagada dura ≈ ' + duracion(rs.despierto.dura) + ': si pasa mucho rato así, mirá en el charm Ajustes › Conexión qué no lo deja dormir.') : null,
-        h('div.ayuda', 'Calculado con la última semana, sin contar cuando carga. El charm manda lo anotado cada 10 minutos si está despierto, o cada hora si está guardado' + (c.version ? ' · charm ' + c.version : '') + '.'));
+        App.seccion('Últimas 24 horas', grafico(ms, est.tramos || [])),
+        App.seccion('Tiempo en cada estado', tiempos(est.totales || {})),
+        avisoDespierto(est.despiertoMasLargo, ev),
+        App.seccion('Cuánto dura', h('div.bat-datos', dato('Guardado', rs.guardado, '2 h durmiendo'), dato('Despierto sin usar', rs.despierto, '30 min despierto con la pantalla apagada'),
+          dato('Usándolo', rs.uso, '15 min con la pantalla prendida'))),
+        ev.length ? App.seccion('Qué pasó', listaEventos(ev, ms))
+          : version(c.version) < version('3.0.16') ? h('div.ayuda', 'Desde la versión 3.0.16 el charm también anota qué pasó: cuándo se despertó y por qué, cuándo se durmió y qué no lo dejó dormir. Cuando lo actualices, aparece acá.') : null,
+        h('div.ayuda', 'Cuánto dura sale de la última semana, sin contar cuando carga. El charm manda lo anotado cada 10 minutos si está despierto, o cada hora si está guardado' + (c.version ? ' · charm ' + c.version : '') + '.'));
     }).catch(function (e) {
       if (!vivo) return;
       App.vaciar(cont);

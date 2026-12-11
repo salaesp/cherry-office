@@ -29,8 +29,8 @@
 //   POST /api/charm/voz?sesion=<uuid> → {texto, reply}: transcribir y preguntar de una vez (el charm de antes; también con JSON {wav, sesion})
 // El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la oficina.
 //   GET|PUT /api/charm-firmware       → subir el firmware desde Ajustes › Dispositivos (fuera de /api/charm/: un charm no puede)
-//   POST /api/charm/bateria {charm, version, muestras} → {ok, guardadas}: el registro de batería (charm-bateria.ts)
-//   GET  /api/charm-bateria?horas=<n> → {charms}: el registro y cuánto dura guardado y usándolo (Ajustes › Dispositivos)
+//   POST /api/charm/bateria {charm, version, muestras, eventos?} → {ok, guardadas}: el registro de batería (charm-bateria.ts)
+//   GET  /api/charm-bateria?horas=<n> → {charms}: el registro, el tiempo en cada estado, los eventos y cuánto dura (Ajustes › Dispositivos)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -191,7 +191,7 @@ export class Charm implements SubRouter {
         if (method !== 'POST') return no405
         if (!this.d.bateria) return [503, { error: 'Esta oficina no guarda la batería del charm.' }]
         const b = muestrasDe(objeto(body))
-        return [200, { ok: true, guardadas: this.d.bateria.guardar(b.charm, b.version, b.muestras) }]
+        return [200, { ok: true, guardadas: this.d.bateria.guardar(b.charm, b.version, b.muestras, b.eventos) }]
       }
       if (p === '/api/charm/cara') {
         if (method !== 'GET') return no405

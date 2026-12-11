@@ -760,6 +760,55 @@ struct RegistroBat {
   void enviadoHasta(uint32_t h) { if (valido() && h <= total && h > enviado) enviado = h; }
 };
 
+/* ---------- los eventos de la batería ----------
+   Lo que pasó y no se ve en las muestras: qué lo despertó, cuándo se durmió, qué no lo dejó dormir, cuándo se cayó o volvió el
+   wifi, cuándo lo enchufaron, cuánto duró cada charla. Como el registro de batería: en la memoria que sobrevive al sueño, sin
+   constructores, y se manda en el mismo POST /api/charm/bateria («eventos»). Sin la hora no se anota. */
+enum TipoEvento : uint8_t {
+  EV_DESPERTO = 1,     // dato: PLACA_DESPERTO_* (0 al prenderlo, 1 la pantalla, 2 el reloj, 3 BOOT)
+  EV_DURMIO = 2,       // dato: 0 después de 10 min sin usarlo, 1 después de fijarse solo si había avisos; n: segundos despierto
+  EV_NO_DUERME = 3,    // dato: el Freno (FRENO_*) que no lo deja dormir
+  EV_WIFI = 4,         // dato: 1 se conectó, 0 se cayó
+  EV_ENCHUFE = 5,      // dato: 1 lo enchufaron, 0 lo desenchufaron
+  EV_CHARLA = 6,       // n: segundos escuchando, hablando o en la llamada
+  EV_REINICIO = 7,     // dato: 1 se colgó, 2 se trabó, 3 le faltó batería
+};
+struct EventoBat {
+  uint32_t t;          // segundos desde 1970
+  uint8_t tipo, dato;
+  uint16_t n;
+};
+static const uint32_t EVENTOS_MARCA = 0xE7E70001;
+struct RegistroEv {
+  static const int N = 64;
+  uint32_t marca, total, enviado;
+  EventoBat e[N];
+  bool valido() const { return marca == EVENTOS_MARCA && enviado <= total; }
+  void limpiar() { marca = EVENTOS_MARCA; total = enviado = 0; }
+  void anotar(uint32_t t, uint8_t tipo, uint8_t dato = 0, uint32_t n = 0) {
+    if (t < 1600000000) return;
+    if (!valido()) limpiar();
+    e[total % N] = EventoBat{t, tipo, dato, (uint16_t)std::min<uint32_t>(n, 65535)};
+    total++;
+  }
+  uint32_t desde() const { return std::max(enviado, total > (uint32_t)N ? total - N : 0u); }
+  int pendientes() const { return valido() ? (int)(total - desde()) : 0; }
+  /* Lo que va en el POST, después de las muestras: ,"eventos":[[t,tipo,dato,n],…] (vacío si no hay). */
+  std::string json(uint32_t& hasta) const {
+    hasta = valido() ? total : 0;
+    if (pendientes() <= 0) return "";
+    std::string s = ",\"eventos\":[";
+    for (uint32_t k = desde(); k < total; k++) {
+      const EventoBat& x = e[k % N];
+      char b[64];
+      snprintf(b, sizeof b, "%s[%lu,%u,%u,%u]", k == desde() ? "" : ",", (unsigned long)x.t, x.tipo, x.dato, x.n);
+      s += b;
+    }
+    return s + "]";
+  }
+  void enviadoHasta(uint32_t h) { if (valido() && h <= total && h > enviado) enviado = h; }
+};
+
 /* Levantarlo prende la pantalla; un golpe suelto (apoyarlo, un sacudón en la mochila) no. Se le pasa cada lectura del acelerómetro
    (si se movió más de ~0,3 g desde la anterior) y dice que sí cuando hubo dos movimientos separados, entre 250 ms y 1,2 s uno del
    otro: el arranque y la frenada de levantarlo. Las dos lecturas pegadas de un golpe solo cuentan como uno. */

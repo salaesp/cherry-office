@@ -367,6 +367,25 @@ int main() {
     r.anotar(x); CHECK(r.valido() && r.pendientes() == 1);
   }
 
+  // los eventos de la batería
+  {
+    static RegistroEv r;                                                         // en cero, como recién prendido
+    uint32_t hasta = 99;
+    CHECK(r.pendientes() == 0 && r.json(hasta) == "" && hasta == 0);
+    r.anotar(5, EV_DESPERTO, 1);                                                 // sin la hora no se anota
+    CHECK(r.pendientes() == 0);
+    r.anotar(1765400000, EV_DESPERTO, 2); r.anotar(1765400030, EV_DURMIO, 1, 30); r.anotar(1765400100, EV_CHARLA, 0, 70000);
+    CHECK(r.pendientes() == 3);
+    std::string j = r.json(hasta);
+    CHECK(hasta == 3 && j == ",\"eventos\":[[1765400000,1,2,0],[1765400030,2,1,30],[1765400100,6,0,65535]]");
+    r.enviadoHasta(hasta);
+    CHECK(r.pendientes() == 0 && r.json(hasta) == "");
+    for (int i = 0; i < RegistroEv::N + 5; i++) r.anotar(1765401000 + i, EV_WIFI, i % 2);
+    CHECK(r.pendientes() == RegistroEv::N);                                      // los más viejos se pierden
+    j = r.json(hasta);
+    CHECK(j.find("[1765401000,") == std::string::npos && j.find("[1765401004,") == std::string::npos && j.find("[1765401005,") != std::string::npos);
+  }
+
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);
   return fallas ? 1 : 0;
 }
