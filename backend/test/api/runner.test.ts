@@ -63,7 +63,7 @@ describe('ClaudeRunner', () => {
     expect(h.every((m) => m.e == null)).toBe(true)
   })
 
-  test.each(['NOCONV', 'NOTFOUND'])("'No conversation' / 'not found' con --resume reintenta con --session-id", async (clave) => {
+  test.each(['NOCONV', 'NOTFOUND', 'SINRESUME'])("'No conversation' / 'not found' con --resume reintenta con --session-id", async (clave) => {
     const sb = new Sandbox()
     const b = await sb.backend()
     expect((await chat(b, { message: 'primero' })).status).toBe(200) // marca la sesión activa

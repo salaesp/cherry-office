@@ -119,3 +119,26 @@ test('vincular por la API del panel: pide el código con la clave de esa oficina
   assert.equal((await manejar('DELETE', '/api/oficinas/ana/dispositivos/x1', buenos)).status, 200)
   assert.equal(llamadas.at(-1)[1], 'DELETE')
 })
+
+test('imagen vieja: el repo en otro commit que la imagen lo avisa; la imagen se arma anotando el commit; actualizar por la API', async () => {
+  const docker = new DockerFalso(), config = new Config(tmp())
+  const servidor = { binario: null, estado: 'apagado', info() { return { estado: this.estado } }, async iniciar() {}, async detener() {} }
+  let commit = 'aaaaaaa1'
+  const repo = tmp(); fs.writeFileSync(path.join(repo, 'Dockerfile'), 'FROM x')
+  docker.construirImagen = async (ctx, alLinea, c) => { docker.armadaCon = c; return { ok: true } }
+  const panel = new Panel({ config, docker, repo, buscarBin: () => undefined, servidor, commitRepo: () => commit })
+  const manejar = crearManejador({ panel, puerto: 8800, raizUI: path.resolve(import.meta.dirname, '../ui') })
+  docker.imagenCommit = 'aaaaaaa1'
+  assert.equal((await panel.estado()).imagen.vieja, false)
+  commit = 'bbbbbbb2' // git pull
+  assert.equal((await panel.estado()).imagen.vieja, true)
+  panel.construirImagen()
+  await new Promise((r) => setImmediate(r))
+  assert.equal(docker.armadaCon, 'bbbbbbb2')
+  await post(manejar, '/api/oficinas', { nombre: 'Ana' })
+  docker.imagenId = 'sha256:dos'
+  assert.equal(j(await manejar('GET', '/api/panel', { host: 'localhost:8800' })).oficinas[0].desactualizada, true)
+  assert.deepEqual(j(await post(manejar, '/api/oficinas/actualizar')).actualizadas, ['ana'])
+  assert.equal(j(await manejar('GET', '/api/panel', { host: 'localhost:8800' })).oficinas[0].desactualizada, false)
+  assert.equal((await post(manejar, '/api/oficinas/ana/actualizar')).status, 200)
+})

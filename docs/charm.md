@@ -80,8 +80,8 @@ Todos los pedidos van con `Authorization: Bearer <token>`.
 | `GET /api/charm/firmware` | El programa nuevo (`application/octet-stream`), si se subió uno |
 | `GET /api/charm/cara?color=1` | `{ancho, alto, rgba, boca?}`: la cara a color (20 × 20, rojo, verde, azul y opacidad por punto, en hexadecimal) y dónde va la boca cuando habla. Sin `?color=1`: `{ancho, alto, bits}` en blanco y negro (el charm de e-paper) |
 | `POST /api/charm/voz?sesion=<uuid>` | `{texto, reply}`: transcribir y preguntar de una vez (el charm de antes) |
-| `POST /api/charm/bateria` `{charm, version, muestras}` | `{ok, guardadas}`: el registro de batería (ver «Batería y reposo»). Cada muestra es `[t, pct, marcas, brillo, prendida, hablando, dormido]`: la hora (segundos), el porcentaje, las marcas (1 cargando, 2 enchufado, 4 wifi, 8 celu), el brillo en % y los segundos con la pantalla prendida, escuchando o hablando y durmiendo del todo desde la anterior |
-| `GET /api/charm-bateria?horas=<n>` | `{charms: [{id, version, ultima, muestras, resumen}]}`: las muestras de las últimas `n` horas (24 de fábrica, 168 como mucho) y, con la última semana sin contar cuando carga, cuánto dura guardado, usándolo y despierto con la pantalla apagada (`{horas, bajo, dura?}`; sin `dura` si todavía no alcanzan los datos). Para Ajustes › Dispositivos › Batería (fuera de `/api/charm/`) |
+| `POST /api/charm/bateria` `{charm, version, muestras, eventos?}` | `{ok, guardadas}`: el registro de batería (ver «Batería y reposo»). Cada muestra es `[t, pct, marcas, brillo, prendida, hablando, dormido]`: la hora (segundos), el porcentaje, las marcas (1 cargando, 2 enchufado, 4 wifi, 8 celu), el brillo en % y los segundos con la pantalla prendida, escuchando o hablando y durmiendo del todo desde la anterior. Desde la 3.0.16, cada evento es `[t, tipo, dato, n]`: 1 se despertó (dato: 0 al prenderse, 1 toque, 2 reloj, 3 botón; n: segundos que durmió), 2 se durmió (dato: 0 sin usarlo, 1 después de fijarse solo; n: segundos despierto), 3 no se duerme (dato: el motivo, `Freno`), 4 wifi (1 conectó, 0 cayó), 5 enchufe (1, 0), 6 charla (n: segundos), 7 se reinició solo (1 se colgó, 2 se trabó, 3 le faltó batería) |
+| `GET /api/charm-bateria?horas=<n>` | `{charms: [{id, version, ultima, muestras, resumen, estados, eventos}]}`: las muestras de las últimas `n` horas (24 de fábrica, 168 como mucho); `estados`: en esas horas, los segundos en cada estado y cuánto bajó en él (`totales`: dormido, despierto, pantalla, hablando, cargando, cada uno `{s, bajo}`), las franjas (`tramos`: `{desde, hasta, estado}`) y el rato más largo despierto con la pantalla apagada (`despiertoMasLargo`, si pasó de 15 minutos); `eventos`: los de esas horas (`{t, tipo, dato, n}`); y, con la última semana sin contar cuando carga, cuánto dura guardado, usándolo y despierto con la pantalla apagada (`resumen`: `{horas, bajo, dura?}`; sin `dura` si todavía no alcanzan los datos). Para Ajustes › Dispositivos › Batería (fuera de `/api/charm/`) |
 | `GET`/`PUT /api/charm-firmware` | Ver o subir el firmware desde Ajustes › Dispositivos (fuera de `/api/charm/`: un charm no puede). Acepta el `.bin` completo o solo el programa |
 
 - La charla aparece en la oficina como una charla común con la secretaría.
@@ -175,12 +175,23 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
   usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
   Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
   El brillo de fábrica es 50 % (la 3.0.13 lo bajó de 80 %, también en los charms que lo tenían guardado así, una sola vez).
+  Antes de dormirse del todo apaga los dos chips de audio (micrófonos ES7210 y parlante ES8311) y el acelerómetro: siguen con
+  corriente mientras el ESP32 duerme y, prendidos, gastaban varios mA (más que todo lo demás junto). Desde la 3.0.15; antes quedaban
+  prendidos toda la noche.
 - **Registro de batería (3.0.13):** cada 5 minutos despierto, al dormirse y al despertar anota el porcentaje y qué hizo desde la
   muestra anterior (segundos con la pantalla prendida, escuchando o hablando, y durmiendo del todo), en la memoria que sobrevive al
   sueño (las últimas 64; `RegistroBat` en `logica.h`). Despierto lo manda a la oficina cada 10 minutos; despierto solo, cuando juntó 4
   (aprovecha que ya está conectado). La oficina lo guarda una semana (`charm-bateria.ts`, `datos/charm/bateria.json`) y Ajustes ›
   Dispositivos › Batería muestra las últimas 24 horas y cuánto dura guardado y usándolo. El chip de batería da el porcentaje, no la
   corriente: se mide lo que baja con el tiempo. El monitor serie lo cuenta con `[bateria]`.
+- **Eventos de batería (3.0.16):** además de las muestras anota qué pasó, con la hora (las últimas 64, `RegistroEv` en `logica.h`):
+  se despertó y por qué (al prenderse, toque, reloj o botón, y cuánto había dormido), se durmió (sin usarlo o después de fijarse solo
+  si había avisos, y cuánto estuvo despierto), algo no lo dejó dormir (los mismos motivos que Ajustes › Conexión), se conectó o se
+  cayó el wifi, lo enchufaste o desenchufaste, una charla (cuánto duró) y si se reinició solo (se colgó, se trabó, le faltó batería).
+  Viajan con las muestras, en `eventos`. Ajustes › Dispositivos › Batería muestra el día en una franja de colores por estado
+  (durmiendo, despierto con la pantalla apagada, pantalla prendida, hablando, cargando) con la línea de la batería encima, cuánto
+  estuvo en cada estado y cuánto bajó en él, el rato más largo despierto sin usarlo (y qué no lo dejó dormir, si lo dijo), cuánto dura
+  y la lista de lo que pasó. El tiempo en cada estado sale de las muestras, así que también se ve con un charm de antes; la lista, no.
 - **Lo que tarda cada pedido:** cada uno arma una conexión segura nueva (2 o 3 segundos en este chip; la reanudación de sesiones TLS
   viene apagada en el paquete de Arduino). Por eso, mientras se usa (pantalla prendida), el sondeo trae también la lista de charlas
   y la Biblioteca cada 3 minutos (`PREVIA_MS`), y al abrirlas se ve enseguida lo último que trajo. El monitor serie dice cuánto tardó

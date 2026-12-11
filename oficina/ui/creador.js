@@ -94,6 +94,8 @@ window.App = window.App || {};
     if (clave === 'diasMes') return App.textoDiasMes(v);
     if (clave === 'vigila') return v === 'secretaria' ? 'La secretaría' : 'El agente de la tarea';
     if (clave === 'cadaMinutos') return App.textoCada(v);
+    if (clave === 'cadaHoras') return Number(v) ? 'Cada ' + v + (Number(v) === 1 ? ' hora' : ' horas') : 'Una vez por día';
+    if (clave === 'horaFin') return v === '23:59' ? 'Hasta el final del día' : App.hora(v);
     if (clave === 'hasta') return App.textoDiaCorto(v);
     if (clave === 'repite') return v ? 'Cada vez que pase' : 'La primera vez';
     if (clave === 'meses') return v.map(function (n) { return App.MESES_CORTO[n] || n; }).join(', ');
@@ -104,7 +106,7 @@ window.App = window.App || {};
   var ETIQUETAS = { nombre: 'Nombre', mision: 'Misión', color: 'Color', rol: 'Rol', departamento: 'Departamento', prompt: 'Instrucciones', description: 'Descripción',
     modelo: 'Modelo', chips: 'Atajos', limites: 'Límites', conectores: 'Conectores', permisos: 'Coordinación', descripcion: 'Descripción', pasos: 'Pasos',
     texto: 'Texto', agente: 'Agente', servidor: 'Conector', leer: 'Puede leer', actuar: 'Puede hacer', consigna: 'Consigna', dias: 'Días', diasMes: 'Días del mes', meses: 'Meses', hora: 'Hora', zona: 'Zona', fecha: 'Fecha',
-    espera: 'Cuando pase', vigila: 'La vigila', cadaMinutos: 'Cada cuánto', hasta: 'Espera hasta', repite: 'Se hace' };
+    espera: 'Cuando pase', vigila: 'La vigila', cadaMinutos: 'Cada cuánto', hasta: 'Espera hasta', repite: 'Se hace', cadaHoras: 'Por horas', horaFin: 'Hasta las' };
 
   /* lo que hay hoy en oficina.json para la tarjeta de modificar */
   function actualDe(t) {
@@ -174,7 +176,8 @@ window.App = window.App || {};
     if (t.tipo === 'tarea' && d.espera) return [fila(d.repite ? 'Cada vez que pase' : 'Cuando pase', d.espera), fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Hace', d.consigna),
       fila('La vigila', (d.vigila ? App.textoVigia(d.vigila, d.cadaMinutos, d.agente ? nombreDe('agente', d.agente) : null) : '') + (d.hasta ? ' · hasta el ' + App.textoDiaCorto(d.hasta) : ''))];
     if (t.tipo === 'tarea') return [fila('Agente', d.agente ? nombreDe('agente', d.agente) : null), fila('Consigna', d.consigna),
-      fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '', d.hora ? App.hora(d.hora) : '', d.zona || ''].filter(Boolean).join(' · '))];
+      fila('Cuándo', [d.diasMes ? App.textoDiasMes(d.diasMes, d.meses) : d.dias ? valorTxt('dias', d.dias) : '',
+        d.cadaHoras && !d.diasMes && !d.fecha ? (d.hora ? App.textoPorHoras(d) : valorTxt('cadaHoras', d.cadaHoras)) : d.hora ? App.hora(d.hora) : '', d.zona || ''].filter(Boolean).join(' · '))];
     return [];
   }
 

@@ -655,8 +655,12 @@ function corrida(res: ProcResult): Corrida {
   const json = parsearJSON(res.stdout)
   let error: string | undefined
   if (json && json.is_error === true) {
-    const r = typeof json.result === 'string' ? json.result : ''
-    error = r === '' ? 'Error desconocido' : r
+    // los errores de arranque (p. ej. `--resume` de una sesión que no está en esta compu, como después de una mudanza)
+    // no traen `result`: el motivo viene en `errors` y en stderr
+    const r = typeof json.result === 'string' ? json.result.trim() : ''
+    const errs = Array.isArray(json.errors) ? json.errors.filter((x): x is string => typeof x === 'string' && x.trim() !== '').join('\n') : ''
+    const t = r !== '' ? r : errs !== '' ? errs : res.stderr.trim()
+    error = t === '' ? 'Error desconocido' : sufijo(t, 600)
   } else if (res.rc !== 0) {
     const t = res.stdout === '' ? res.stderr : res.stdout
     error = t === '' ? 'Error desconocido' : sufijo(t, 600)

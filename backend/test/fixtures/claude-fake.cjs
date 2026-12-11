@@ -119,6 +119,11 @@ async function main() {
   if (m.includes('NOCONV') && tiene('--resume')) {
     salida('{"type":"result","result":"No conversation found with session ID","is_error":true}'); fin(); return 1
   }
+  // como sale de verdad con stream-json (2.1.x): sin `result`, el motivo en `errors` y en stderr
+  if (m.includes('SINRESUME') && tiene('--resume')) {
+    process.stderr.write('No conversation found with session ID: x\n')
+    salida('{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: x"],"startup_failure_reason":"resume_target_not_found"}'); fin(); return 1
+  }
   if (m.includes('NOTFOUND') && tiene('--resume')) {
     salida('{"type":"result","result":"Error: session not found","is_error":true}'); fin(); return 1
   }

@@ -1,8 +1,10 @@
 // El registro de batería del charm (docs/charm.md, «Batería»): el charm anota cada tanto el porcentaje y qué hizo desde la muestra
 // anterior (pantalla prendida, escuchando o hablando, durmiendo del todo) y lo manda de a tandas. Acá se guarda (una semana por
 // charm) y se calcula cuánto dura guardado y cuánto usándolo, para el gráfico de Ajustes › Dispositivos › Batería del charm.
-//   POST /api/charm/bateria {charm, version, muestras: [[t, pct, marcas, brillo, prendida, hablando, dormido], …]} (el charm)
-//   GET  /api/charm-bateria?horas=<n>  → {charms: [{id, version, ultima, muestras, resumen}]} (Ajustes; fuera de /api/charm/)
+// Desde la 3.0.16 también manda eventos (se despertó y por qué, se durmió, algo no lo dejó dormir, wifi, enchufe, charla, reinicio),
+// para ver en el día qué estuvo haciendo; con muestras solas igual se calcula el tiempo en cada estado.
+//   POST /api/charm/bateria {charm, version, muestras: [[t, pct, marcas, brillo, prendida, hablando, dormido], …], eventos?: [[t, tipo, dato, n], …]}
+//   GET  /api/charm-bateria?horas=<n>  → {charms: [{id, version, ultima, muestras, resumen, estados, eventos}]} (Ajustes; fuera de /api/charm/)
 import fs from 'node:fs'
 import path from 'node:path'
 import { ErrorAPI } from './errores.js'
@@ -14,8 +16,12 @@ export const BAT_CARGANDO = 1, BAT_ENCHUFADO = 2, BAT_WIFI = 4, BAT_CELU = 8
 /** Una muestra: `t` en segundos; `prendida`, `hablando` y `dormido`: segundos desde la anterior. */
 export type MuestraBateria = { t: number; pct: number; marcas: number; brillo: number; prendida: number; hablando: number; dormido: number }
 
-/** Lo que se guarda de cada charm: una semana, como mucho `maxMuestras`. */
-const vidaMuestras = 7 * 24 * 3600, maxMuestras = 5000, maxCharms = 8, maxPorTanda = 200
+/** Un evento (los tipos de firmware/charm/logica.h, `TipoEvento`): `dato` y `n` dependen del tipo. */
+export type EventoBateria = { t: number; tipo: number; dato: number; n: number }
+export const EV_DESPERTO = 1, EV_DURMIO = 2, EV_NO_DUERME = 3, EV_WIFI = 4, EV_ENCHUFE = 5, EV_CHARLA = 6, EV_REINICIO = 7
+
+/** Lo que se guarda de cada charm: una semana, como mucho `maxMuestras` y `maxEventos`. */
+const vidaMuestras = 7 * 24 * 3600, maxMuestras = 5000, maxEventos = 3000, maxCharms = 8, maxPorTanda = 200
 /** Entre dos muestras más separadas que esto no se sabe qué pasó (se apagó, se quedó sin batería): no cuenta para el resumen. */
 const huecoMax = 3 * 3600
 
@@ -23,7 +29,7 @@ const entero = (x: unknown, min: number, max: number): number | undefined =>
   typeof x === 'number' && Number.isInteger(x) && x >= min && x <= max ? x : undefined
 
 /** Lo que manda el charm, revisado: las muestras que no se entienden se descartan. */
-export function muestrasDe(b: Obj): { charm: string; version: string; muestras: MuestraBateria[] } {
+export function muestrasDe(b: Obj): { charm: string; version: string; muestras: MuestraBateria[]; eventos: EventoBateria[] } {
   const charm = typeof b.charm === 'string' ? b.charm.replace(/[^\w.-]/g, '').slice(0, 40) : ''
   if (!charm) throw new ErrorAPI(400, 'Falta «charm» (de qué charm es).')
   if (!Array.isArray(b.muestras)) throw new ErrorAPI(400, 'Falta «muestras».')
@@ -37,7 +43,25 @@ export function muestrasDe(b: Obj): { charm: string; version: string; muestras: 
     if (t === undefined || pct === undefined || marcas === undefined || brillo === undefined || prendida === undefined || hablando === undefined || dormido === undefined) continue
     muestras.push({ t, pct, marcas, brillo, prendida, hablando, dormido })
   }
-  return { charm, version, muestras }
+  const eventos: EventoBateria[] = []
+  if (Array.isArray(b.eventos)) {
+    if (b.eventos.length > maxPorTanda) throw new ErrorAPI(413, 'Demasiados eventos de una vez.')
+    for (const e of b.eventos) {
+      if (!Array.isArray(e)) continue
+      const [t, tipo, dato, n] = [entero(e[0], 1_600_000_000, 4_000_000_000), entero(e[1], 1, 7), entero(e[2], 0, 255), entero(e[3], 0, 65535)]
+      if (t === undefined || tipo === undefined || dato === undefined || n === undefined) continue
+      eventos.push({ t, tipo, dato, n })
+    }
+  }
+  return { charm, version, muestras, eventos }
+}
+
+/** Lo mismo con los eventos: sin repetidos (misma hora, tipo y dato), en orden y solo la última semana. */
+export function juntarEventos(antes: EventoBateria[], nuevos: EventoBateria[], ahoraS: number): EventoBateria[] {
+  const porClave = new Map<string, EventoBateria>()
+  for (const e of [...antes, ...nuevos]) porClave.set(`${e.t}.${e.tipo}.${e.dato}`, e)
+  return [...porClave.values()].filter((e) => e.t > ahoraS - vidaMuestras && e.t <= ahoraS + 600)
+    .sort((a, b) => a.t - b.t || a.tipo - b.tipo).slice(-maxEventos)
 }
 
 /** Junta lo nuevo con lo que había: sin repetidas (la misma hora), en orden y solo lo de la última semana. */
@@ -83,6 +107,72 @@ export function resumenBateria(ms: MuestraBateria[]): ResumenBateria {
   return r
 }
 
+/** Los estados del gráfico: durmiendo del todo, despierto con la pantalla apagada, con la pantalla prendida, hablando (o escuchando)
+ *  y cargando (enchufado). */
+export type Estado = 'dormido' | 'despierto' | 'pantalla' | 'hablando' | 'cargando'
+export const ESTADOS: Estado[] = ['dormido', 'despierto', 'pantalla', 'hablando', 'cargando']
+export type Tramo = { desde: number; hasta: number; estado: Estado }
+export type Estados = {
+  /** Segundos en cada estado y cuántos puntos bajó en él (negativo: subió, cargando). */
+  totales: Record<Estado, { s: number; bajo: number }>
+  /** El día en franjas, de corrido; donde no hay datos (más de `huecoMax` sin muestras) no hay franja. */
+  tramos: Tramo[]
+  /** El rato más largo despierto con la pantalla apagada (lo que más gasta sin que se note), si pasó de 15 minutos. */
+  despiertoMasLargo?: { desde: number; hasta: number }
+}
+
+/** Una franja más corta que esto se junta con la anterior (no se ve en el gráfico y parte los ratos largos). */
+const tramoMin = 90
+
+/** Cuánto estuvo en cada estado desde `desde`, con las muestras: cada una dice qué hizo desde la anterior. Dentro de ese rato el
+ *  orden es el más probable: si durmió, primero durmió (se despierta y anota), después la pantalla y la charla, y al final lo que
+ *  estuvo despierto sin hacer nada (los minutos antes de volver a dormirse). Lo que bajó la batería va al estado que más gasta de
+ *  ese rato (el mismo criterio que el resumen). */
+export function estadosBateria(ms: MuestraBateria[], desde: number): Estados {
+  const totales = Object.fromEntries(ESTADOS.map((e) => [e, { s: 0, bajo: 0 }])) as Estados['totales']
+  const crudos: Tramo[] = []
+  for (let i = 1; i < ms.length; i++) {
+    const a = ms[i - 1]!, b = ms[i]!, dt = b.t - a.t
+    if (dt <= 0 || dt > huecoMax || b.t <= desde) continue
+    const inicio = Math.max(a.t, desde), parte = (b.t - inicio) / dt, bajo = (a.pct - b.pct) * parte
+    if (b.marcas & (BAT_CARGANDO | BAT_ENCHUFADO)) {
+      totales.cargando.s += b.t - inicio; totales.cargando.bajo += bajo
+      crudos.push({ desde: inicio, hasta: b.t, estado: 'cargando' })
+      continue
+    }
+    const dormido = Math.min(b.dormido, dt), pantalla = Math.min(b.prendida, dt - dormido), hablando = Math.min(b.hablando, dt - dormido - pantalla)
+    const partes: [Estado, number][] = [['dormido', dormido], ['pantalla', pantalla], ['hablando', hablando], ['despierto', dt - dormido - pantalla - hablando]]
+    let t = a.t
+    for (const [estado, s] of partes) {
+      const de = Math.max(t, inicio), a2 = t + s
+      if (a2 > de) { totales[estado].s += a2 - de; crudos.push({ desde: de, hasta: a2, estado }) }
+      t = a2
+    }
+    if (bajo > 0) {   // si subió sin cargar, el chip recalculó: no se lo achaca a nada
+      const q = queHizo(b, dt)
+      totales[q === 'guardado' ? 'dormido' : q === 'uso' ? (hablando > pantalla ? 'hablando' : 'pantalla') : 'despierto'].bajo += bajo
+    }
+  }
+  for (const e of ESTADOS) { totales[e].s = Math.round(totales[e].s); totales[e].bajo = Math.round(totales[e].bajo * 10) / 10 }
+  // las franjas chicas se suman a la anterior; después, las seguidas del mismo estado se juntan
+  const tramos: Tramo[] = []
+  for (const c of crudos) {
+    const u = tramos.at(-1)
+    if (u && u.hasta === c.desde && (u.estado === c.estado || c.hasta - c.desde < tramoMin)) { u.hasta = c.hasta; continue }
+    if (u && u.hasta === c.desde && u.hasta - u.desde < tramoMin) { u.hasta = c.hasta; u.estado = c.estado; continue }
+    tramos.push({ ...c })
+  }
+  const juntos: Tramo[] = []
+  for (const t of tramos) {
+    const u = juntos.at(-1)
+    if (u && u.hasta === t.desde && u.estado === t.estado) u.hasta = t.hasta
+    else juntos.push(t)
+  }
+  let largo: Tramo | undefined
+  for (const t of juntos) if (t.estado === 'despierto' && t.hasta - t.desde > (largo ? largo.hasta - largo.desde : 15 * 60)) largo = t
+  return { totales, tramos: juntos, ...(largo ? { despiertoMasLargo: { desde: largo.desde, hasta: largo.hasta } } : {}) }
+}
+
 /** Una muestra para la pantalla (nombres claros). */
 const paraVer = (m: MuestraBateria): Obj => ({
   t: m.t, pct: m.pct, brillo: m.brillo, prendida: m.prendida, hablando: m.hablando, dormido: m.dormido,
@@ -90,7 +180,7 @@ const paraVer = (m: MuestraBateria): Obj => ({
   camino: m.marcas & BAT_WIFI ? 'wifi' : m.marcas & BAT_CELU ? 'celu' : null,
 })
 
-type Guardado = { charms: Record<string, { version: string; muestras: MuestraBateria[] }> }
+type Guardado = { charms: Record<string, { version: string; muestras: MuestraBateria[]; eventos?: EventoBateria[] }> }
 
 /** El archivo con las muestras (datos/charm/bateria.json). */
 export class RegistroBateria {
@@ -106,11 +196,11 @@ export class RegistroBateria {
     return this.datos
   }
 
-  /** Guarda lo que mandó un charm y dice cuántas muestras tiene ahora. */
-  guardar(charm: string, version: string, nuevas: MuestraBateria[]): number {
-    const d = this.leer(), ahoraS = Math.floor(this.ahora() / 1000)
-    const antes = d.charms[charm]?.muestras ?? []
-    d.charms[charm] = { version: version || d.charms[charm]?.version || '', muestras: juntar(antes, nuevas, ahoraS) }
+  /** Guarda lo que mandó un charm (las muestras y, desde la 3.0.16, los eventos) y dice cuántas muestras tiene ahora. */
+  guardar(charm: string, version: string, nuevas: MuestraBateria[], eventos: EventoBateria[] = []): number {
+    const d = this.leer(), ahoraS = Math.floor(this.ahora() / 1000), c = d.charms[charm]
+    const ev = juntarEventos(c?.eventos ?? [], eventos, ahoraS)
+    d.charms[charm] = { version: version || c?.version || '', muestras: juntar(c?.muestras ?? [], nuevas, ahoraS), ...(ev.length ? { eventos: ev } : {}) }
     // como mucho unos pocos charms: se va el que hace más que no manda nada
     const ids = Object.keys(d.charms).sort((a, b) => (d.charms[b]?.muestras.at(-1)?.t ?? 0) - (d.charms[a]?.muestras.at(-1)?.t ?? 0))
     for (const id of ids.slice(maxCharms)) delete d.charms[id]
@@ -120,12 +210,16 @@ export class RegistroBateria {
     return d.charms[charm].muestras.length
   }
 
-  /** Para Ajustes: las muestras de las últimas `horas` y el resumen de la semana, el charm que mandó lo último primero. */
+  /** Para Ajustes: las muestras, el tiempo en cada estado y los eventos de las últimas `horas`, y el resumen de la semana; el charm
+   *  que mandó lo último primero. */
   ver(horas: number): Obj {
     const d = this.leer(), desde = Math.floor(this.ahora() / 1000) - horas * 3600
     const charms = Object.entries(d.charms).map(([id, c]) => {
       const ultima = c.muestras.at(-1)
-      return { id, version: c.version, ultima: ultima ? paraVer(ultima) : null, muestras: c.muestras.filter((m) => m.t >= desde).map(paraVer), resumen: resumenBateria(c.muestras) }
+      return {
+        id, version: c.version, ultima: ultima ? paraVer(ultima) : null, muestras: c.muestras.filter((m) => m.t >= desde).map(paraVer),
+        resumen: resumenBateria(c.muestras), estados: estadosBateria(c.muestras, desde), eventos: (c.eventos ?? []).filter((e) => e.t >= desde),
+      }
     }).sort((a, b) => ((b.ultima?.t as number) ?? 0) - ((a.ultima?.t as number) ?? 0))
     return { charms }
   }

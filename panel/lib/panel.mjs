@@ -1,11 +1,14 @@
 // El panel: junta Docker, las oficinas y la voz compartida en un solo estado que muestra la página.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { buscar, Descargas, MODELOS, modeloPorId, ServidorVoz } from './voz.mjs'
 import { Oficinas } from './oficinas.mjs'
 import { Instalador } from './instalar.mjs'
+import { Actualizador, gitReal } from './actualizar.mjs'
 
 export class Panel {
-  constructor({ config, docker, repo, buscarBin = buscar, descargas, servidor, oficinas, instalador }) {
+  constructor({ config, docker, repo, buscarBin = buscar, descargas, servidor, oficinas, instalador, commitRepo = commitDe, git = gitReal(repo) }) {
+    this.commitRepo = () => commitRepo(repo)
     this.config = config
     this.docker = docker
     this.repo = repo
@@ -14,8 +17,10 @@ export class Panel {
     this.ffmpeg = buscarBin('ffmpeg') !== undefined
     this.servidor = servidor ?? new ServidorVoz({ binario: buscarBin('whisper-server', { variable: 'WHISPER_SERVER_BIN' }), ffmpeg: this.ffmpeg, puerto: config.get('vozPuerto'), host: config.get('vozHost') })
     this.instalador = instalador ?? new Instalador({ brew: buscarBin('brew'), alTerminar: (que, ok) => this.despuesDeInstalar(que, ok) })
-    this.oficinas = oficinas ?? new Oficinas({ docker, config, imagen: docker.imagen })
+    this.oficinas = oficinas ?? new Oficinas({ docker, config, imagen: docker.imagen, panelUrl: this.panelUrl() })
     this.imagen = { construyendo: false, lineas: [], error: undefined }
+    this.construccion = null
+    this.actualizador = new Actualizador({ git, docker, oficinas: this.oficinas, construir: () => this.construirImagen() })
   }
 
   /** Terminó un `brew install`: se vuelve a buscar el programa y, si ya había un modelo elegido, la voz arranca. */
@@ -31,6 +36,9 @@ export class Panel {
   instalar(que) { this.instalador.iniciar(que) }
 
   vozUrl() { return `http://host.docker.internal:${this.config.get('vozPuerto')}` }
+
+  /** Cómo llegan las oficinas al panel desde su contenedor (para pedir que las actualice: lib/actualizar.mjs). */
+  panelUrl() { return `http://host.docker.internal:${this.config.get('oficinasPuerto')}` }
 
   /** Al abrir el panel: si había una voz activa, se levanta de nuevo. */
   async arrancar() {
@@ -51,16 +59,25 @@ export class Panel {
 
   async estado() {
     const docker = await this.docker.disponible()
-    const imagen = docker.ok ? { ...this.imagen, lineas: this.imagen.lineas.slice(-3), existe: await this.docker.imagenExiste() } : { ...this.imagen, existe: false, lineas: [] }
-    return { docker, imagen, voz: this.estadoVoz(), oficinas: docker.ok ? await this.oficinas.listar() : [] }
+    let imagen = { ...this.imagen, existe: false, lineas: [] }
+    if (docker.ok) {
+      const info = await this.docker.imagenInfo()
+      const repo = this.commitRepo()
+      // el repositorio está en otro commit que el de la imagen (p. ej. después de un git pull): conviene prepararla de nuevo
+      imagen = { ...this.imagen, lineas: this.imagen.lineas.slice(-3), existe: info !== null, vieja: Boolean(info && repo && info.commit !== repo) }
+    }
+    const actualizacion = this.actualizador.corrida ? { corriendo: this.actualizador.corriendo, etapa: this.actualizador.corrida.etapa, ultima: this.actualizador.ultima() } : null
+    return { docker, imagen, voz: this.estadoVoz(), oficinas: docker.ok ? await this.oficinas.listar() : [], actualizacion }
   }
 
+  /** Prepara la imagen (una sola a la vez). Resuelve `{ok, error?}` cuando termina. */
   construirImagen() {
-    if (this.imagen.construyendo) return
+    if (this.construccion) return this.construccion
     if (!fs.existsSync(`${this.repo}/Dockerfile`)) throw new Error('No encuentro el Dockerfile del repositorio.')
     this.imagen = { construyendo: true, lineas: [], error: undefined }
-    void this.docker.construirImagen(this.repo, (l) => { this.imagen.lineas.push(l); if (this.imagen.lineas.length > 30) this.imagen.lineas.shift() })
-      .then((r) => { this.imagen = { construyendo: false, lineas: this.imagen.lineas, error: r.ok ? undefined : r.error } })
+    this.construccion = this.docker.construirImagen(this.repo, (l) => { this.imagen.lineas.push(l); if (this.imagen.lineas.length > 30) this.imagen.lineas.shift() }, this.commitRepo())
+      .then((r) => { this.imagen = { construyendo: false, lineas: this.imagen.lineas, error: r.ok ? undefined : r.error }; this.construccion = null; return r })
+    return this.construccion
   }
 
   descargarModelo(id) {
@@ -102,4 +119,9 @@ export class Panel {
     const voz = pedido.voz === true && this.config.get('vozModelo') !== null
     return this.oficinas.crear({ nombre: pedido.nombre, acceso: pedido.acceso, voz, vozUrl: this.vozUrl(), claveAuth: typeof pedido.claveAuth === 'string' ? pedido.claveAuth : '' })
   }
+}
+
+/** El commit en el que está el repositorio ('' si no se sabe). */
+export function commitDe(repo) {
+  try { return execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim() } catch { return '' }
 }

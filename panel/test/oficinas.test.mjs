@@ -213,3 +213,37 @@ test('una oficina vieja (sin protección) no tiene nada que vincular, y no se le
   await m.o.listar()
   assert.deepEqual(pedidos, [[8765, '']])
 })
+
+test('actualizar: después de preparar otra imagen, la oficina figura con la versión anterior y se rehace con todo lo suyo', async () => {
+  const { docker, o } = montar()
+  await o.crear({ nombre: 'Ana', acceso: 'tailscale', voz: true, vozUrl: 'http://host.docker.internal:8178' })
+  docker.status['oficina-ana-ts'] = JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'oficina-ana.tail9.ts.net.' } })
+  await o.listar() // toma el nombre de Tailscale
+  assert.equal((await o.listar())[0].desactualizada, false)
+  const antes = docker.cs.get('oficina-ana')
+  docker.imagenId = 'sha256:dos' // «Preparar imagen» con el repo nuevo
+  assert.equal((await o.listar())[0].desactualizada, true)
+  await o.reiniciar('ana') // reiniciar no cambia la imagen del contenedor
+  assert.equal((await o.listar())[0].desactualizada, true)
+  await o.actualizar('ana')
+  const despues = docker.cs.get('oficina-ana')
+  assert.equal(despues.imagen, 'sha256:dos')
+  assert.equal((await o.listar())[0].desactualizada, false)
+  for (const k of ['HQ_HOSTS', 'HQ_VOZ_URL', 'HQ_AUTH', 'HQ_CLAVE_ADMIN', 'HQ_URL_PUBLICA']) assert.equal(despues.env[k], antes.env[k], k)
+  assert.deepEqual(despues.etiquetas, antes.etiquetas)
+  assert.ok(despues.args.join(' ').includes('oficina-ana-datos:/datos'))
+  assert.ok(docker.cs.has('oficina-ana-ts')) // el Tailscale no se toca
+  await assert.rejects(o.actualizar('nada'), /No encuentro/)
+})
+
+test('actualizar todas: solo las que corren con la imagen anterior', async () => {
+  const { docker, o } = montar()
+  await o.crear({ nombre: 'Ana' }); await o.crear({ nombre: 'Beto' }); await o.crear({ nombre: 'Caro' })
+  docker.imagenId = 'sha256:dos'
+  await o.actualizar('beto') // ya al día
+  await o.parar('caro')
+  assert.deepEqual(await o.actualizarTodas(), ['ana'])
+  assert.equal(docker.cs.get('oficina-caro').imagen, 'sha256:uno')
+  docker.hayImagen = false
+  await assert.rejects(o.actualizarTodas(), /preparar la imagen/)
+})

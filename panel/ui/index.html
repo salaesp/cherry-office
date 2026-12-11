@@ -8,39 +8,52 @@
 </head>
 <body>
 <main>
-  <header>
-    <h1>Oficinas</h1>
-    <p class="bajada">Creá oficinas en Docker, compartí un modelo de voz y conectalas con Tailscale.</p>
+  <header class="cabecera">
+    <div class="marca">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 21V5.5L12 3l8 2.5V21"/><path d="M2.5 21h19"/><path d="M8 8.5h2M14 8.5h2M8 12.5h2M14 12.5h2M10.5 21v-4h3v4"/></svg></div>
+      <div><h1>Oficinas</h1><p class="bajada">Las oficinas que corren en Docker en esta compu.</p></div>
+    </div>
+    <div class="pildora" id="estado-docker"><span class="punto"></span><span>Buscando Docker…</span></div>
   </header>
+
   <div id="avisos"></div>
 
   <section>
-    <div class="cab"><h2>Oficinas</h2><button class="btn primario" id="nueva-abrir" type="button">Nueva oficina</button></div>
-    <form id="nueva" class="tarjeta" hidden>
-      <label class="campo"><span>Nombre</span><input id="n-nombre" maxlength="60" placeholder="Ej.: Oficina de Ana" autocomplete="off" required></label>
-      <fieldset class="campo">
-        <legend>¿Desde dónde se entra?</legend>
-        <label class="opcion"><input type="radio" name="acceso" value="local" checked><span><b>Solo desde esta compu</b><small>La más simple. Se abre en el navegador de acá.</small></span></label>
-        <label class="opcion"><input type="radio" name="acceso" value="tailscale"><span><b>Desde cualquier lado, con su propia cuenta de Tailscale</b><small>Se conecta a la red de Tailscale de quien la va a usar, no a la tuya. Entra desde su celular o su compu con https.</small></span></label>
-        <label class="opcion"><input type="radio" name="acceso" value="internet"><span><b>Desde internet (Tailscale Funnel)</b><small>La dirección https queda pública, sin Tailscale en el dispositivo. Igual solo entran los dispositivos que vincules con un enlace o código de un solo uso.</small></span></label>
-        <label class="opcion"><input type="radio" name="acceso" value="red"><span><b>Desde esta red (wifi de casa)</b><small>Sin cuenta, pero solo con http y en la misma red: el celular no deja usar el micrófono.</small></span></label>
-      </fieldset>
-      <label class="opcion suelta"><input type="checkbox" id="n-voz"><span><b>Usar la voz compartida</b><small id="n-voz-nota"></small></span></label>
-      <details id="n-avanzado" hidden>
-        <summary>Ya tengo una clave de Tailscale</summary>
-        <label class="campo"><span>Clave de autenticación (opcional)</span><input id="n-clave" type="password" autocomplete="off" placeholder="tskey-auth-…"><small>Si no la ponés, al crearla te doy un enlace para autorizarla con la cuenta de la persona.</small></label>
-      </details>
-      <div class="error" id="n-error"></div>
-      <div class="acciones"><button class="btn" type="button" id="nueva-cancelar">Cancelar</button><button class="btn primario" type="submit" id="n-crear">Crear oficina</button></div>
-    </form>
+    <div class="cab">
+      <div class="cab-txt"><h2>Oficinas<span class="cuenta" id="cuenta"></span></h2></div>
+      <div class="acciones"><button class="btn" id="preparar" type="button" hidden>Preparar imagen de nuevo</button><button class="btn primario" id="nueva-abrir" type="button">Nueva oficina</button></div>
+    </div>
     <div id="oficinas"></div>
   </section>
 
   <section>
-    <div class="cab"><h2>Voz compartida</h2></div>
+    <div class="cab"><div class="cab-txt"><h2>Voz compartida</h2><p class="bajada">Un solo modelo de voz para todas las oficinas, con la GPU de esta compu.</p></div></div>
     <div id="voz"></div>
   </section>
 </main>
+
+<dialog id="nueva-dlg">
+  <form id="nueva">
+    <div class="dlg-cab"><h1>Nueva oficina</h1><p class="bajada">Cada oficina es de una persona: su cuenta de Claude, sus datos y su historial.</p></div>
+    <label class="campo"><span>Nombre</span><input id="n-nombre" maxlength="60" placeholder="Ej.: Oficina de Ana" autocomplete="off" required></label>
+    <fieldset class="campo">
+      <legend>¿Desde dónde se entra?</legend>
+      <div class="opciones">
+        <label class="opcion"><input type="radio" name="acceso" value="local" checked><b>Solo desde esta compu</b><small>Lo más simple: se abre en el navegador de acá.</small></label>
+        <label class="opcion"><input type="radio" name="acceso" value="tailscale"><b>Con su cuenta de Tailscale</b><small>Desde su celular o su compu, con https, en la red de Tailscale de quien la usa.</small></label>
+        <label class="opcion"><input type="radio" name="acceso" value="internet"><b>Desde internet</b><small>Con Tailscale Funnel, sin nada instalado. Solo entran los dispositivos que vincules.</small></label>
+        <label class="opcion"><input type="radio" name="acceso" value="red"><b>Desde el wifi de casa</b><small>Sin cuenta, pero con http: el celular no deja usar el micrófono.</small></label>
+      </div>
+    </fieldset>
+    <label class="interruptor"><span><b>Usar la voz compartida</b><small id="n-voz-nota"></small></span><input type="checkbox" id="n-voz"></label>
+    <details class="avanzado" id="n-avanzado" hidden>
+      <summary>Ya tengo una clave de Tailscale</summary>
+      <label class="campo"><span>Clave de autenticación (opcional)</span><input id="n-clave" type="password" autocomplete="off" placeholder="tskey-auth-…"><small>Si no la ponés, al crearla te doy un enlace para autorizarla con la cuenta de la persona.</small></label>
+    </details>
+    <div class="error" id="n-error"></div>
+    <div class="acciones der"><button class="btn" type="button" id="nueva-cancelar">Cancelar</button><button class="btn primario" type="submit" id="n-crear">Crear oficina</button></div>
+  </form>
+</dialog>
 <script src="panel.js"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ App.Parte = (function () {
   }
   var redactando = false;
   var intentos = 0;
-  var vista = 'pendientes'; // 'pendientes' (la Bandeja) o 'actividad' (el informe del día)
+  var vista = 'pendientes'; // 'pendientes' (la Bandeja), 'actividad' (el informe del día) o 'juez' (lo que decidió el juez)
   var PRIMEROS = 'oficina.bandeja.primerosPasos';
 
   function abiertoPanel() { return App.modoDerecho && App.modoDerecho() === 'parte'; }
@@ -35,10 +35,11 @@ App.Parte = (function () {
 
   function abrir(v) {
     if (App.Agente && App.Agente.alCerrar) App.Agente.alCerrar();
-    vista = v === 'actividad' ? 'actividad' : 'pendientes';
+    vista = v === 'actividad' || v === 'juez' ? v : 'pendientes';
     App.abrirDerecho('parte');
     cargar(true);
     if (quiereActividad) { quiereActividad = false; verActividad(); }
+    if (quiereJuez) { quiereJuez = false; verJuez(); }
   }
   /* «Ver actividad» desde afuera (la lista Hoy del dock): abre la Bandeja y entra a Actividad, con Atrás que vuelve a la lista */
   var quiereActividad = false;
@@ -50,7 +51,18 @@ App.Parte = (function () {
 
   /* Actividad es una pantalla de adentro de la Bandeja: se anota en el historial (el Atrás del celular vuelve acá) */
   function verActividad() { vista = 'actividad'; cargar(true); App.subvista(alaBandeja); }
-  function alaBandeja() { if (vista !== 'actividad') return; vista = 'pendientes'; cargar(true); }
+  function alaBandeja() { if (vista === 'pendientes') return; vista = 'pendientes'; cargar(true); }
+  /* «Lo que decidió el juez»: otra pantalla de adentro de la Bandeja, como Actividad. Abrirla da por leído el renglón azul */
+  var quiereJuez = false;
+  function verJuez() {
+    vista = 'juez'; cargar(true); App.subvista(alaBandeja);
+    api().post('/api/charlas/juez/visto').then(function () { if (App.Hoy && App.Hoy.recargar) App.Hoy.recargar(); }).catch(function () { /* queda sin leer */ });
+  }
+  function irJuez() {
+    if (abiertoPanel()) { if (vista !== 'juez') verJuez(); return; }
+    quiereJuez = true;
+    App.Nav.ir('#/bandeja/hoy');
+  }
 
   function cerrarPanel() { clearTimeout(reloj); reloj = null; clearTimeout(relojJuez); relojJuez = null; redactando = false; intentos = 0; pedido++; }
   /* mientras el juez mira una propuesta (modo activo), la Bandeja vuelve a mirar cada 2 s: si la deja pasar, se ve sola */
@@ -64,11 +76,14 @@ App.Parte = (function () {
   function cabecera(sub) {
     if (vista === 'actividad') return App.cabPanel({ icono: 'parte', titulo: 'Actividad', sub: sub,
       volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
+    if (vista === 'juez') return App.cabPanel({ icono: 'regla', titulo: 'Lo que decidió el juez', sub: sub,
+      volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
     return App.cabPanel({ icono: 'bandeja', titulo: 'Bandeja', sub: sub });
   }
 
   function cargar(conGiro) {
     if (!abiertoPanel()) return;
+    if (vista === 'juez') { cargarJuez(conGiro); return; }
     var n = ++pedido, der = App.dom.derecho;
     /* con la copia de la última vez (App.api.copia, base.js) la Bandeja se ve al instante; se repinta solo si cambió */
     var cP = conGiro && vista === 'pendientes' ? api().copia('/api/parte') : null, cC = cP ? api().copia('/api/charlas/pendientes') : null;
@@ -78,10 +93,10 @@ App.Parte = (function () {
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
       if (n !== pedido || !abiertoPanel()) return;
+      vigilarJuez(r[1]);
       if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
       if (copiaTexto) conGiro = false;   // ya hay algo a la vista: se queda donde estabas leyendo
       /* al recargar sin giro (volviste a la app, tocaste un aviso) se queda donde estabas leyendo */
-      vigilarJuez(r[1]);
       var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
       pintar(r[0], r[1]);
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
@@ -248,17 +263,17 @@ App.Parte = (function () {
     });
     return out;
   }
-  function filasJuez(pend) {
-    var out = [];
-    /* lo que el juez dejó pasar hace poco sin preguntarte (`delJuez` de /api/charlas/pendientes, unos 15 min): ya no te
-       espera y no cuenta en el número, pero se ve; abre donde se puede deshacer (la charla o la entrega) */
-    (pend.delJuez || []).forEach(function (x) {
-      var que = x.tipo === 'delegacion' ? [' se lo pasó a ', b(nombre(x.para))] : [];
-      out.push(renglon({ marca: App.agente(x.agente) || 'chispa', frase: [b(nombre(x.agente))].concat(que, [': ', x.titulo, h('span.rg-gris', ' · lo dejó pasar el juez')]),
-        title: 'No hacía falta preguntarte. Si no estaba bien, lo podés deshacer.', cuando: x.cuando,
-        alTocar: function () { if (x.tipo === 'accion' && x.entrega) App.Entregables.abrir(x.entrega); else aCharla(x.agente, x.session); } }));
-    });
-    return out;
+  /* lo que el juez dejó pasar y todavía no miraste (`juez` de /api/charlas/pendientes): UN renglón para leer, en azul, que
+     dice qué fue; abre «Lo que decidió el juez» y con eso se da por leído. Lo que el juez frenó va arriba, en rojo, como
+     cualquier propuesta. */
+  function cortoJuez(t) { return String(t || '').split(':')[0].trim(); }
+  function filaJuez(pend) {
+    var j = (pend || {}).juez;
+    if (!j || !j.sinLeer) return null;
+    var ts = (j.titulos || []).map(cortoJuez).filter(Boolean), mas = j.sinLeer - ts.length;
+    var que = j.sinLeer === 1 ? ': ' + (ts[0] || 'una cosa') : ' ' + j.sinLeer + ': ' + ts.join(', ') + (mas > 0 ? ' y ' + mas + ' más' : '');
+    return renglon({ punto: 'leer', marca: 'regla', frase: [b('El juez'), ' dejó pasar' + que], cuando: j.cuando,
+      title: 'Lo hizo sin preguntarte. Tocá para verlo y, si algo no estaba bien, deshacerlo.', alTocar: irJuez });
   }
   function abrirAviso(a) {
     /* App.Avisos.abrir ya manda los de flujo a App.Flujos.verCorrida y los marca vistos sin desincronizar el banner */
@@ -419,7 +434,7 @@ App.Parte = (function () {
         accion: ps.length > vis.length ? h('button.enlace', { type: 'button', onclick: function () { App.Nav.ir('#/bandeja/hoy'); } }, 'Ver todos') : null }));
     }
     var ent = filasEntregas(p, pend, op.alCambiar);
-    var filas = filasEsperan(p, pend, op.alCambiar).concat(ent.espera, ent.leer, filasJuez(pend));
+    var fj = filaJuez(pend), filas = filasEsperan(p, pend, op.alCambiar).concat(ent.espera, ent.leer, fj ? [fj] : []);
     if (filas.length) out.push(h('div.rg-lista', filas));
     var tr = seccionTrabajando(p);
     if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
@@ -564,6 +579,70 @@ App.Parte = (function () {
     pintarPatrones(patrones);
   }
 
+  /* ---------------- «Lo que decidió el juez» ----------------
+     Lo que dejó pasar sin preguntarte, por día y lo más nuevo primero (con lo que deshiciste), y lo que te dejó a vos
+     (lo que todavía espera tu decisión). Tocar una fila la abre donde está (la entrega de la acción o la charla); el «⋯»
+     de una acción hecha la deshace. */
+  var EST_JUEZ = { hecha: 'Hecha', ejecutando: 'Haciéndose', deshaciendo: 'Deshaciéndose', deshecha: 'Deshecha', error: 'Con error', pendiente: 'Por hacer' };
+  var masJuez = null;   // las hechas de las páginas anteriores, al pedir «Ver más»
+  function cargarJuez(conGiro, antes) {
+    var n = ++pedido, der = App.dom.derecho;
+    if (conGiro) { masJuez = null; App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que decidió el juez…')))); }
+    api().get('/api/charlas/juez', antes ? { antes: antes } : {}).then(function (r) {
+      if (n !== pedido || !abiertoPanel() || vista !== 'juez') return;
+      if (antes) { r.hechas = (masJuez || []).concat(r.hechas || []); r.frenadas = (ultimoJuez || {}).frenadas || []; }
+      masJuez = r.hechas; ultimoJuez = r;
+      var c = der.querySelector('.der-cuerpo'), y = conGiro || !c ? 0 : c.scrollTop;
+      pintarJuez(r);
+      if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
+    }).catch(function (e) {
+      if (n !== pedido || !abiertoPanel()) return;
+      App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
+    });
+  }
+  var ultimoJuez = null;
+  function diaDe(fecha) {
+    var d = new Date(fecha), hoy = new Date(), ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+    if (d.toDateString() === hoy.toDateString()) return 'Hoy';
+    if (d.toDateString() === ayer.toDateString()) return 'Ayer';
+    return d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function filaHechaJuez(x) {
+    var ag = App.agente(x.agente), quien = b(nombre(x.agente));
+    var titulo = x.tipo === 'delegacion' ? [quien, ' se lo pasó a ', b(nombre(x.para)), ': ', x.titulo] : [quien, ': ', x.titulo];
+    var estado = x.tipo === 'delegacion' ? (x.estado === 'deshecha' ? 'Cancelada' : 'Pasada') : (EST_JUEZ[x.estado] || x.estado);
+    if (x.noDeshecha && x.estado === 'hecha') estado += ' · no se pudo deshacer';
+    var mas = x.tipo === 'accion' && x.estado === 'hecha' && App.Tarjetas && App.Tarjetas.deshacerAccion
+      ? [{ texto: 'Deshacer', icono: 'atras', accion: function () { App.Tarjetas.deshacerAccion({ id: x.id, resumen: x.titulo }, function () { cargarJuez(false); }); } }] : null;
+    return App.fila({ marca: ag || 'chispa', titulo: titulo, sub: estado + ' · ' + App.hora(x.cuando), mas: mas,
+      clase: x.estado === 'deshecha' ? 'apagada' : null,
+      alTocar: function () { if (x.tipo === 'accion' && x.entrega) App.Entregables.abrir(x.entrega); else aCharla(x.agente, x.session); } });
+  }
+  function filaFrenada(x) {
+    var porque = x.porque === 'piso' ? 'Esto siempre te lo pregunta' : (x.razon || 'El juez prefirió preguntarte');
+    return App.fila({ marca: App.agente(x.agente) || 'chispa', titulo: [b(nombre(x.agente)), ': ', x.titulo], sub: porque,
+      alTocar: function () { if (x.entrega) App.Entregables.abrir(x.entrega); else if (x.session) aCharla(x.agente, x.session); } });
+  }
+  function pintarJuez(r) {
+    var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel'), hechas = r.hechas || [], frenadas = r.frenadas || [];
+    var hoy = hechas.filter(function (x) { return diaDe(x.cuando) === 'Hoy' && x.estado !== 'deshecha'; }).length;
+    App.add(App.vaciar(der), cabecera(hoy ? 'Hoy hizo ' + App.plural(hoy, 'cosa', 'cosas') + ' sin preguntarte' : 'Lo que hizo sin preguntarte'), h('div.der-cuerpo', cuerpo));
+    if (!hechas.length && !frenadas.length) {
+      App.add(cuerpo, App.vacio('regla', 'Todavía no dejó pasar nada', 'Cuando el juez decide (Ajustes › Decisiones), lo que haga sin preguntarte aparece acá y lo podés deshacer.'));
+      return;
+    }
+    if (hechas.length) App.add(cuerpo, h('p.juez-ayuda', 'Si algo no estaba bien, deshacelo desde «⋯».'));
+    var grupos = [], porDia = {};
+    hechas.forEach(function (x) { var d = diaDe(x.cuando); if (!porDia[d]) { porDia[d] = []; grupos.push(d); } porDia[d].push(x); });
+    grupos.forEach(function (d) { App.add(cuerpo, App.seccion(d, App.caja(porDia[d].map(filaHechaJuez)))); });
+    if (r.antes) {
+      var btn = h('button.btn', { type: 'button', onclick: function () { btn.disabled = true; cargarJuez(false, r.antes); } }, 'Ver más');
+      App.add(cuerpo, h('div.juez-mas', btn));
+    }
+    if (frenadas.length) App.add(cuerpo, App.seccion('Te las dejó a vos', App.caja(frenadas.map(filaFrenada)), { cuenta: String(frenadas.length) }));
+    if (App.Ajustes && App.Ajustes.abrir) App.add(cuerpo, h('div.juez-mas', h('button.enlace', { type: 'button', onclick: function () { App.Ajustes.abrir('decisiones'); } }, 'Cómo decide el juez')));
+  }
+
   /* «Actividad»: el informe del día. Parte narrado (o pedírselo al coordinador), qué pasó y próximas tareas */
   function pintarActividad(p) {
     var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel'), pie_ = h('div.der-pie');
@@ -623,5 +702,5 @@ App.Parte = (function () {
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
     /* lo mismo en la lista Hoy del dock (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
-    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta };
+    grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta, verJuez: irJuez };
 })();

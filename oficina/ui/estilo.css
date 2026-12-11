@@ -1424,6 +1424,14 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .equipo .seccion-ui.plegada .persona:not(.con-aviso) { display: none; }
 .equipo .seccion-ui.plegada:not(.con-sin-leer) > .caja { display: none; }
 .equipo .persona.con-aviso .persona-nombre { font-weight: 700; }
+/* la lista del equipo: «Nombre · rol» en un renglón (el rol en gris, se corta con «…») y abajo lo último con la hora */
+.equipo .persona > .fila-txt > .persona-nombre { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.equipo .persona-cargo { font-weight: 400; color: var(--tenue); }
+.equipo .persona-linea { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin-top: 1px; }
+.equipo .persona-linea > .fila-sub { flex: 1; min-width: 0; margin: 0; font-size: var(--letra-bajada); color: var(--suave); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.equipo .persona-linea > .persona-hora { flex: none; font-size: var(--letra-bajada); color: var(--tenue); white-space: nowrap; }
+.equipo .persona-linea > .persona-hora:empty { display: none; }
+.equipo .persona > .fila-der:has(> .persona-lado:empty:only-child) { display: none; }
 .equipo .persona.con-aviso .persona-rol { color: var(--texto); }
 .equipo.solo-sin-leer .persona:not(.con-aviso), .equipo.solo-sin-leer > .seccion-ui:not(.con-sin-leer) { display: none; }
 .eq-vacio { display: none; padding: 28px 8px; text-align: center; color: var(--suave); }

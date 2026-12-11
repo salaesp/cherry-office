@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Config } from './lib/config.mjs'
 import { Docker } from './lib/docker.mjs'
-import { crearManejador } from './lib/http.mjs'
+import { crearManejador, crearManejadorOficinas } from './lib/http.mjs'
 import { Panel } from './lib/panel.mjs'
 
 const aqui = path.dirname(fileURLToPath(import.meta.url))
@@ -33,5 +33,19 @@ servidor.listen(puerto, '127.0.0.1', () => {
 })
 servidor.on('error', (e) => { console.error(`No pude escuchar en el puerto ${puerto}: ${e.message}`); process.exit(1) })
 
+// la puerta de las oficinas: por acá una oficina pide que el panel la actualice (Ajustes › Actualizar, también desde el celular)
+const manejarOficinas = crearManejadorOficinas({ panel })
+const puertoOficinas = config.get('oficinasPuerto')
+const puerta = http.createServer((req, res) => {
+  req.resume()
+  req.on('end', async () => {
+    const r = await manejarOficinas(req.method ?? 'GET', req.url ?? '/', req.headers).catch(() => ({ status: 500, tipo: 'application/json', cuerpo: Buffer.from('{"error":"error interno"}') }))
+    res.writeHead(r.status, { 'Content-Type': r.tipo, 'Cache-Control': 'no-store' })
+    res.end(r.cuerpo)
+  })
+})
+puerta.listen(puertoOficinas, config.get('oficinasHost'))
+puerta.on('error', (e) => console.error(`No pude abrir el puerto ${puertoOficinas} para las oficinas (no se van a poder actualizar desde su interfaz): ${e.message}`))
+
 let saliendo = false
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (saliendo) return; saliendo = true; servidor.close(); await panel.cerrar(); process.exit(0) })
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (saliendo) return; saliendo = true; servidor.close(); puerta.close(); await panel.cerrar(); process.exit(0) })

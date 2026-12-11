@@ -341,3 +341,8 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .rg-gris, .rg-trab .rg-frase { color: var(--suave); }
 .rg-trab .rg-frase b { font-weight: 500; }
 .rg-cuando { flex: none; font-size: calc(12px + var(--mas-letra)); color: var(--tenue); }
+
+/* «Lo que decidió el juez» (parte.js pintarJuez): una línea de ayuda arriba, lo deshecho apagado y «Ver más» al pie */
+.juez-ayuda { margin: 0 0 4px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.fila.apagada .fila-tit { color: var(--suave); text-decoration: line-through; text-decoration-color: var(--tenue); }
+.juez-mas { display: flex; justify-content: center; margin-top: 14px; }

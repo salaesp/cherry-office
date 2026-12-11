@@ -570,8 +570,8 @@ export class Delegaciones {
     return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}) })),
       acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}) })),
       juezPensando: (mira?.tarjetas.size ?? 0) + (mira?.acciones.size ?? 0) > 0,
-      // lo que el juez dejó pasar hace poco sin preguntar: ya no te espera, pero la Bandeja lo dice un rato
-      delJuez: this.delJuez(oficina),
+      // lo que el juez dejó pasar y todavía no miraste: un solo renglón «para leer» que abre «Lo que decidió el juez»
+      juez: this.juezSinLeer(oficina),
       cambios: cambiosPendientes(this.s, oficina),
       // lo que anotaron los Claude de afuera (memoria-externa.ts): se suma a la memoria o se descarta desde la Bandeja
       deAfuera: memoriaExternaDe(this.s)?.pendientesJSON(oficina) ?? [],
@@ -583,26 +583,56 @@ export class Delegaciones {
       paraRevisar: paraRevisar(this.s, oficina) }
   }
 
-  /** Cuánto tiempo la Bandeja muestra lo que el juez dejó pasar (segundos). */
-  static delJuezVentana = 15 * 60
-
-  /** Lo que el juez dejó pasar hace poco y sigue hecho (ni deshecho ni cancelado): delegaciones y acciones, con a dónde ir
-   *  para verlo (la charla, o la entrega de la acción) y deshacerlo. */
-  private delJuez(oficina: string): Obj[] {
+  /** Lo que el juez dejó pasar (delegaciones y acciones que se hicieron solas) en el formato de la Bandeja y de «Lo que
+   *  decidió el juez»: con a dónde ir para verlo (la charla, o la entrega de la acción) y deshacerlo. Sin `conDeshechas`,
+   *  solo lo que sigue hecho (ni deshecho ni cancelado). */
+  hechasDelJuez(oficina: string, f: { desde?: number; antes?: number; limite?: number; conDeshechas?: boolean } = {}): Obj[] {
     const out: Obj[] = []
-    for (const d of decisionesDe(this.s)?.dejadasPasar(oficina, Delegaciones.delJuezVentana) ?? []) {
+    const ds = decisionesDe(this.s)?.dejadasPasar(oficina, { ...f, conRevocadas: f.conDeshechas }) ?? []
+    for (const d of ds) {
       const cuando = new Date(d.actualizada * 1000).toISOString()
       if (d.tarjeta !== undefined) {
         const t = this.store.una(d.tarjeta)
-        if (!t || t.oficina !== oficina || t.estado === 'cancelada') continue
-        out.push({ tipo: 'delegacion', id: t.id, agente: t.agente, session: t.sid, para: t.datos.para ?? null, titulo: String(t.datos.nombre ?? d.resumen), estado: t.estado, cuando })
+        if (!t || t.oficina !== oficina) continue
+        if (t.estado === 'cancelada' && !f.conDeshechas) continue
+        out.push({ decision: d.id, tipo: 'delegacion', id: t.id, agente: t.agente, session: t.sid, para: t.datos.para ?? null, titulo: String(t.datos.nombre ?? d.resumen),
+          estado: t.estado === 'cancelada' ? 'deshecha' : t.estado, cuando })
       } else if (d.accion !== undefined) {
         const a = accionesDe(this.s)?.una(oficina, d.accion)
-        if (!a || a.estado === 'deshecha' || a.estado === 'descartada') continue
-        out.push({ tipo: 'accion', id: a.id, agente: a.agente, session: a.sid, entrega: a.entrega ?? null, titulo: a.resumen, estado: a.estado, cuando })
+        if (!a) continue
+        if ((a.estado === 'deshecha' || a.estado === 'descartada') && !f.conDeshechas) continue
+        out.push({ decision: d.id, tipo: 'accion', id: a.id, agente: a.agente, session: a.sid, entrega: a.entrega ?? null, titulo: a.resumen, estado: a.estado,
+          ...(a.noDeshecha ? { noDeshecha: a.noDeshecha } : {}), cuando })
       }
     }
     return out
+  }
+
+  /** El renglón «para leer» de la Bandeja: cuántas cosas dejó pasar el juez desde la última vez que la persona abrió
+   *  «Lo que decidió el juez», y sus títulos (hasta 3). null si no hay nada nuevo. */
+  private juezSinLeer(oficina: string): Obj | null {
+    const desde = decisionesDe(this.s)?.vistoJuez(oficina) ?? 0
+    const xs = this.hechasDelJuez(oficina, { desde, limite: 100 })
+    if (xs.length === 0) return null
+    return { sinLeer: xs.length, titulos: xs.slice(0, 3).map((x) => String(x.titulo)), cuando: xs[0]!.cuando }
+  }
+
+  /** «Lo que decidió el juez»: lo que dejó pasar (con lo deshecho, de a páginas con `antes`) y lo que te dejó a vos
+   *  (lo que todavía espera tu decisión: el juez dijo preguntar, o lo decide el piso). */
+  juezJSON(oficina: string, antes?: number): Obj {
+    const limite = 50
+    const hechas = this.hechasDelJuez(oficina, { conDeshechas: true, limite, ...(antes !== undefined ? { antes } : {}) })
+    const dec = decisionesDe(this.s)
+    const frenadas = antes !== undefined ? [] : (dec?.lista(oficina, { resultado: 'pendiente', limite: 20 }) ?? [])
+      .filter((d) => d.decidio === 'piso' || d.veredicto === 'preguntar')
+      .map((d) => {
+        const a = d.accion !== undefined ? accionesDe(this.s)?.una(oficina, d.accion) : undefined
+        const t = d.tarjeta !== undefined ? this.store.una(d.tarjeta) : undefined
+        return { decision: d.id, agente: d.agente, titulo: d.resumen, porque: d.decidio === 'piso' ? 'piso' : 'juez', razon: d.razon ?? null,
+          entrega: a?.entrega ?? null, session: a?.sid ?? t?.sid ?? null, cuando: new Date(d.creada * 1000).toISOString() }
+      })
+    return { hechas, frenadas, visto: dec ? new Date(dec.vistoJuez(oficina) * 1000).toISOString() : null,
+      ...(hechas.length === limite ? { antes: hechas.at(-1)!.decision } : {}) }
   }
 
   /** Para la insignia de la Bandeja (las propuestas de acción ya cuentan como entregas sin revisar; cada charla con cambios
@@ -861,6 +891,18 @@ export class DelegarRouter implements SubRouter {
     if (p === base + '/pendientes') {
       if (method !== 'GET') return no405
       return [200, this.d.pendientesJSON(act.carpeta)]
+    }
+    if (p === base + '/juez') {
+      if (method !== 'GET') return no405
+      const antes = q.antes !== undefined && /^\d+$/.test(q.antes) ? Number(q.antes) : undefined
+      return [200, this.d.juezJSON(act.carpeta, antes)]
+    }
+    if (p === base + '/juez/visto') {
+      if (method !== 'POST') return no405
+      const dec = decisionesDe(this.s)
+      if (!dec) throw new ErrorAPI(500, 'No pude guardar.')
+      dec.marcarVistoJuez(act.carpeta)
+      return [200, { ok: true }]
     }
     const m = /^\/api\/charlas\/tarjetas\/(\d+)$/.exec(p)
     if (!m) return no404

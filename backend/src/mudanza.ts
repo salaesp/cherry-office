@@ -11,11 +11,16 @@
 // mudanza es solo para la misma persona y lleva:
 //   - la oficina, entera;
 //   - `hq.db` entera: conversaciones, reuniones, entregas, costos, tareas, la secretaría y los chats y mensajes de WhatsApp;
-//   - la memoria de la secretaría (`<datosDir>/secretaria/`, solo sus carpetas de memoria);
-//   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor, voz).
+//   - la memoria de la secretaría (`<datosDir>/secretaria/`, solo sus carpetas de memoria) y la agenda de la Bandeja;
+//   - las preferencias de Ajustes (permisos, conectores, formato de hora, modelos, IA, motor, voz) y la calibración del
+//     consumo (`puntos_por_usd`);
+//   - los conectores MCP agregados (`conectores-mcp.json`) con sus claves y sesiones: acá están cifrados con el llavero de
+//     esta compu, así que viajan en claro DENTRO del archivo (que va cifrado entero) y al importar se vuelven a cifrar con
+//     el llavero de la compu nueva (conectores-mcp.ts, `paraMudanza` / `traerDeMudanza`).
 // No lleva lo que está atado a esta compu o equivale a una sesión iniciada: la sesión vinculada de WhatsApp (sus llaves) y
-// sus audios e imágenes (cifrados con el llavero), los secretos y la sesión de Instagram (cifrados con el llavero), las
-// rutas propias de esta compu en config.json, los modelos descargados ni los registros.
+// sus audios e imágenes (cifrados con el llavero), los secretos y la sesión de Instagram (cifrados con el llavero), los
+// dispositivos vinculados (son accesos a ESTA compu: en la nueva se vuelven a emparejar), las rutas propias de esta compu
+// en config.json (las carpetas extra de los agentes se avisan), los modelos descargados ni los registros.
 //
 // Seguridad:
 //   - El archivo va cifrado entero (AES-256-GCM en trozos de 1 MB, cada uno autenticado y numerado, el último marcado; la
@@ -39,6 +44,8 @@ import { carpetaDestino, cuerpo, moverCarpeta, nombreInvalido, recorrer, reempla
 import type { RespuestaAPI, SubRouter } from './router.js'
 import { sobreOficina } from './rutas-oficinas.js'
 import { carpetaSecretaria, clasesMemoria } from './secretaria-memoria.js'
+import { mcpAgregadosDe } from './conectores-mcp.js'
+import { escribirAtomico } from './oficina.js'
 import { registrarModulo, type Servicios } from './servicios.js'
 import { bajadasDe } from './bajadas.js'
 import { SQLiteDB, txt, type SQLValor } from './sqlite.js'
@@ -48,7 +55,10 @@ import { Validar } from './validar.js'
 export const extensionMudanza = '.oficina-mudanza'
 export const minClave = 8
 /** Preferencias de config.json que viajan (el resto son rutas o datos de esta compu). */
-export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'modelos', 'ia', 'motor', 'voz'] as const
+export const preferencias = ['modo_permisos', 'conectores_agentes', 'formato_hora', 'modelos', 'ia', 'motor', 'voz', 'puntos_por_usd'] as const
+/** Lo que no viaja y se avisa al exportar y al importar. */
+export const avisoNoViaja = 'La sesión de WhatsApp, los secretos, la sesión de Instagram y los dispositivos vinculados (celular, charm, navegadores, apps conectadas) no viajan: en la compu nueva volvé a vincularlos.'
+export const avisoApagarVieja = 'Cuando la oficina nueva ande, apagá la de la compu anterior: si las dos quedan prendidas, las dos corren las tareas programadas y la secretaría, y los conectores que entran con sesión pueden quedar sin sesión en una de ellas.'
 /** Claves de `wa_estado` que describen la sesión vinculada: no viajan (en la compu nueva se vuelve a escanear el QR). */
 export const estadoSesionWA = ['activo', 'numero', 'revocado', 'telefonoVisto']
 const maxTotal = 64 * 1024 * 1024 * 1024
@@ -314,7 +324,7 @@ export class EscritorPaquete {
 /** Nombre aceptable dentro del paquete: relativo, sin `..`, y en uno de los lugares conocidos. */
 export function nombrePaqueteValido(n: string): boolean {
   if (n === '' || nombreInvalido(n) || n.includes('\\') || n.endsWith('/')) return false
-  if (n === 'mudanza.json' || n === 'hq.db') return true
+  if (n === 'mudanza.json' || n === 'hq.db' || n === 'conectores-mcp.json') return true
   return /^(oficinas|secretaria)\/o\d{1,4}(\/.+)?$/.test(n) && !n.split('/').some((x) => x === '' || x === '.')
 }
 
@@ -514,12 +524,16 @@ export class MudanzaRouter implements SubRouter {
       esc = await EscritorCifrado.crear(archivo, clave)
       const paq = new EscritorPaquete(esc)
       const carpetasPaq: [string, string][] = []
+      const sueltos: [string, string][] = []
       for (const o of oficinas) {
         carpetasPaq.push([o.carpeta, `oficinas/${o.id}`])
         // solo las carpetas de la memoria: lo demás de `secretaria/` (restos del lugar viejo) no viaja
         const sec = carpetaSecretaria(this.s.config.datosDir, o.carpeta)
         for (const c of clasesMemoria) if (esDirectorio(path.join(sec, c))) carpetasPaq.push([path.join(sec, c), `secretaria/${o.id}/${c}`])
+        const agenda = path.join(sec, 'agenda.json')
+        try { if (fs.statSync(agenda).isFile()) sueltos.push([agenda, `secretaria/${o.id}/agenda.json`]) } catch {}
       }
+      const mcp = mcpAgregadosDe(this.s)?.paraMudanza() ?? []
       let total = 0
       try { total = fs.statSync(base).size } catch {}
       for (const [c] of carpetasPaq) for (const [, st] of recorrer(c)) if (st.isFile()) total += st.size
@@ -527,7 +541,9 @@ export class MudanzaRouter implements SubRouter {
         await paq.datos('mudanza.json', Buffer.from(jsonSwift(man), 'utf8'))
         await paq.archivo('hq.db', base)
         fs.rmSync(base, { force: true })
+        if (mcp.length > 0) await paq.datos('conectores-mcp.json', Buffer.from(JSON.stringify({ version: 1, servidores: mcp }), 'utf8'))
         for (const [c, pref] of carpetasPaq) await this.empacarCarpeta(paq, c, pref)
+        for (const [ruta, nombre] of sueltos) await paq.archivo(nombre, ruta)
         await paq.fin()
       }
       const medir = () => ({ sub: `${tamTrabajo(paq.bytes)} de ${tamTrabajo(total)}`, pct: total > 0 ? Math.min(0.99, paq.bytes / total) : undefined })
@@ -550,7 +566,9 @@ export class MudanzaRouter implements SubRouter {
     try { tam = fs.statSync(archivo).size } catch {}
     this.s.log.info(`mudanza exportada oficinas=${oficinas.length} tam=${tam}`)
     const avisos: string[] = []
-    if (oficinas.length > 0) avisos.push('La sesión de WhatsApp, los secretos y la sesión de Instagram no viajan: en la compu nueva volvé a vincularlos.')
+    if (oficinas.length > 0) avisos.push(avisoNoViaja, avisoApagarVieja)
+    const extra = Array.isArray(cfg.oficina_dirs_extra) ? cfg.oficina_dirs_extra.filter((x): x is string => typeof x === 'string') : []
+    if (extra.length > 0) avisos.push(`Las carpetas extra de los agentes son de esta compu y no viajan (${extra.join(', ')}): en la nueva agregalas en config.json si las necesitás.`)
     const bajada = bajadasDe(this.s)?.anotar(archivo)
     return { archivo, nombre: path.basename(archivo), tam, oficinas: oficinas.map((o) => ({ nombre: o.nombre, carpeta: o.carpeta })), avisos, ...(bajada ? { bajada } : {}) }
   }
@@ -713,6 +731,33 @@ export class MudanzaRouter implements SubRouter {
     const prefs: Obj = {}
     if (esObjeto(man.preferencias)) for (const k of preferencias) if (man.preferencias[k] !== undefined) prefs[k] = man.preferencias[k]
     config.aplicar(JSON.stringify(prefs), config.home)
+    // las que `Oficinas` no vuelve a escribir al guardar su estado (la calibración) van a config.json acá
+    if (prefs.puntos_por_usd !== undefined) {
+      try {
+        let o: Obj = {}
+        if (fs.existsSync(ofs.estadoPath)) { const l: unknown = JSON.parse(fs.readFileSync(ofs.estadoPath, 'utf8')); if (esObjeto(l)) o = l }
+        o.puntos_por_usd = prefs.puntos_por_usd
+        fs.mkdirSync(config.datosDir, { recursive: true })
+        escribirAtomico(jsonSwift(o), ofs.estadoPath)
+      } catch { log.warn('mudanza: no pude guardar la calibración del consumo en config.json') }
+    }
+
+    // conectores MCP agregados (mudanzas viejas no los traen)
+    const archMcp = path.join(tmp, 'conectores-mcp.json')
+    if (fs.existsSync(archMcp)) {
+      try {
+        const sv = mcpAgregadosDe(this.s)
+        if (!sv) avisos.push('La mudanza trae conectores MCP, pero esta app no los puede usar.')
+        else {
+          sv.traerDeMudanza(JSON.parse(fs.readFileSync(archMcp, 'utf8')) as unknown)
+          const faltan = sv.lista().filter((x) => x.estado === 'error' || x.estado === 'sin_sesion').map((x) => x.nombre)
+          if (faltan.length > 0) avisos.push(`Revisá en Ajustes › Conectores: ${faltan.join(', ')} necesita${faltan.length > 1 ? 'n' : ''} la clave o volver a iniciar sesión.`)
+        }
+      } catch (e) {
+        log.warn(`mudanza: no pude traer los conectores MCP: ${e instanceof Error ? e.message : e}`)
+        avisos.push('No pude traer los conectores MCP agregados: volvé a agregarlos en Ajustes › Conectores.')
+      }
+    }
 
     for (const x of llegadas) {
       try {
@@ -721,7 +766,8 @@ export class MudanzaRouter implements SubRouter {
         if (faltan.length > 0) avisos.push(`«${x.nombre}» usa carpetas que no están en esta compu (por ejemplo ${faltan[0]}). Volvé a elegirlas desde la oficina.`)
       } catch {}
     }
-    avisos.push('Volvé a vincular WhatsApp (Ajustes › Conectores › WhatsApp) y a cargar los secretos: por seguridad no viajan.')
+    avisos.push('Volvé a vincular WhatsApp (Ajustes › Conectores › WhatsApp), a cargar los secretos y a emparejar el celular, el charm y los navegadores: por seguridad no viajan.')
+    avisos.push(avisoApagarVieja)
 
     let abierta: Obj = {}
     try {

@@ -473,7 +473,7 @@ export const Creador = {
           }
         }
         if (conEspera) {
-          for (const k of ['dias', 'diasMes', 'meses', 'fecha', 'hora', 'periodicidad']) {
+          for (const k of ['dias', 'diasMes', 'meses', 'fecha', 'hora', 'periodicidad', 'cadaHoras', 'horaFin']) {
             if (d[k] !== undefined) throw new ErrorAPI(400, `Una tarea que espera algo (espera) no lleva ${k}: arranca cuando pasa lo que espera.`)
           }
           Creador.esperaValida(d, o, crear, falta)
@@ -483,9 +483,10 @@ export const Creador = {
           const ok = new Set(['semanal', 'semanales', 'cada semana', 'diaria', 'diario', 'todos los dias', 'unica', 'una vez', 'unico',
             'mensual', 'mensuales', 'cada mes', 'todos los meses', 'quincenal', 'cada quince dias',
             'trimestral', 'trimestrales', 'cada tres meses', 'cada 3 meses', 'semestral', 'semestrales', 'cada seis meses', 'cada 6 meses',
-            'anual', 'anuales', 'cada año', 'cada ano', 'todos los años', 'todos los anos'])
+            'anual', 'anuales', 'cada año', 'cada ano', 'todos los años', 'todos los anos',
+            'por horas', 'por hora', 'horaria', 'cada hora', 'cada horas', 'cada tantas horas'])
           if (!ok.has(normalizar(per))) {
-            falta('periodicidad', `Las tareas se repiten por días de la semana o por días del mes (y, si querés, solo algunos meses), no ${per}: ¿cómo la armamos, o la dejás como recordatorio tuyo?`)
+            falta('periodicidad', `Las tareas se repiten por días de la semana (y, si querés, cada tantas horas en esos días) o por días del mes (y, si querés, solo algunos meses), no ${per}: ¿cómo la armamos, o la dejás como recordatorio tuyo?`)
           } else if (/^(trimestral|cada (tres|3) meses|semestral|cada (seis|6) meses|anual|cada an|todos los an)/.test(normalizar(per)) && d.meses === undefined) {
             falta('meses', '¿En qué meses? Por ejemplo, para cada tres meses: enero, abril, julio y octubre.')
           }
@@ -512,6 +513,22 @@ export const Creador = {
         if (d.meses !== undefined) {
           if (d.diasMes === undefined) throw new ErrorAPI(400, 'Los meses (meses) van con días del mes (diasMes): por ejemplo diasMes [1] y meses [1, 4, 7, 10].')
           Creador.mesesValidos(d.meses)
+        }
+        // «por horas»: cada tantas horas, en los días de la semana marcados, desde `hora` hasta `horaFin` (o todo el día)
+        // cadaHoras 0 = una vez por día (en una tarjeta un null se pierde); horaFin "23:59" = hasta el final del día
+        if (d.cadaHoras !== undefined && d.cadaHoras !== 0) {
+          const deSemana = d.diasMes === undefined && d.fecha === undefined && (d.dias !== undefined || (existente?.diasMes === undefined && existente?.fecha === undefined))
+          if (!deSemana) throw new ErrorAPI(400, 'Cada tantas horas (cadaHoras) va solo en una tarea que se repite por días de la semana (dias), no con diasMes ni fecha.')
+          Creador.cadaHorasValida(d.cadaHoras)
+        }
+        if (d.horaFin !== undefined) {
+          const hf = texto(d.horaFin)
+          const fin = hf === undefined ? undefined : ValidarTareas.hora(hf)
+          if (fin === undefined) throw new ErrorAPI(400, 'La hora de fin (horaFin) tiene que ser HH:MM (por ejemplo 22:00).')
+          const conHoras = d.cadaHoras !== undefined ? d.cadaHoras !== 0 : existente?.cadaHoras !== undefined
+          if (!conHoras) throw new ErrorAPI(400, 'La hora de fin (horaFin) va con cada cuántas horas (cadaHoras).')
+          const ini = ValidarTareas.hora(texto(d.hora) ?? existente?.hora ?? '')
+          if (ini !== undefined && fin[0] * 60 + fin[1] <= ini[0] * 60 + ini[1]) throw new ErrorAPI(400, 'La hora de fin (horaFin) tiene que ser después de la hora de inicio (hora).')
         }
         const id = texto(d.id)
         if (id !== undefined && !Slug.valido(id)) throw new ErrorAPI(400, 'Id de tarea inválido (usá minúsculas, números y guiones).')
@@ -553,6 +570,15 @@ export const Creador = {
       if (hasta > hastaEnDias(new Date(), zona, ValidarTareas.maxDias)) throw new ErrorAPI(400, 'Una tarea puede esperar hasta un año.')
     } else if (crear && d.repite !== true) d.hasta = hastaEnDias(new Date(), zona)
     if (d.repite !== undefined && typeof d.repite !== 'boolean') throw new ErrorAPI(400, '«repite» tiene que ser verdadero o falso.')
+  },
+
+  /** En una tarea por horas, horaFin "23:59" = hasta el final del día (lo mismo que no tener horaFin). */
+  finDelDia: '23:59',
+
+  /** Cada cuántas horas corre una tarea «por horas»: uno de `ValidarTareas.cadasHoras`. */
+  cadaHorasValida(v: unknown): number {
+    if (typeof v !== 'number' || !ValidarTareas.cadasHoras.includes(v)) throw new ErrorAPI(400, ValidarTareas.mensajeCadaHoras)
+    return v
   },
 
   diasValidos(v: unknown): number[] {
@@ -922,6 +948,10 @@ export const Creador = {
           if (fecha !== undefined) nueva.fecha = fecha
           if (diasMes !== undefined) nueva.diasMes = diasMes
           if (diasMes !== undefined && d.meses !== undefined) nueva.meses = Creador.mesesValidos(d.meses)
+          if (que === undefined && fecha === undefined && diasMes === undefined && d.cadaHoras !== undefined && d.cadaHoras !== 0) {
+            nueva.cadaHoras = Creador.cadaHorasValida(d.cadaHoras)
+            const hf = texto(d.horaFin); if (hf !== undefined && hf !== Creador.finDelDia) nueva.horaFin = hf
+          }
           ts.push(nueva)
           o.tareas = ts
           return nueva
@@ -960,10 +990,16 @@ export const Creador = {
             return
           }
           if (d.dias !== undefined) { x.dias = Creador.diasValidos(d.dias); delete x.diasMes; delete x.meses; delete x.fecha; delete x.hecha; cambioHorario = true }
-          if (d.diasMes !== undefined) { x.diasMes = Creador.diasMesValidos(d.diasMes); x.dias = []; delete x.fecha; delete x.hecha; cambioHorario = true }
+          if (d.diasMes !== undefined) { x.diasMes = Creador.diasMesValidos(d.diasMes); x.dias = []; delete x.fecha; delete x.hecha; delete x.cadaHoras; delete x.horaFin; cambioHorario = true }
           if (d.meses !== undefined && x.diasMes !== undefined) { x.meses = Creador.mesesValidos(d.meses); cambioHorario = true }
-          const fe = texto(d.fecha); if (fe !== undefined) { x.fecha = fe; x.dias = []; delete x.diasMes; delete x.meses; delete x.hecha; cambioHorario = true }
+          const fe = texto(d.fecha); if (fe !== undefined) { x.fecha = fe; x.dias = []; delete x.diasMes; delete x.meses; delete x.hecha; delete x.cadaHoras; delete x.horaFin; cambioHorario = true }
           const h = texto(d.hora); if (h !== undefined && h !== x.hora) { x.hora = h; cambioHorario = true }
+          // «por horas»: cadaHoras 0 la vuelve a una vez por día (y saca horaFin); horaFin "23:59" = hasta el final del día
+          if (d.cadaHoras === 0) { if (x.cadaHoras !== undefined) { delete x.cadaHoras; delete x.horaFin; cambioHorario = true } }
+          else if (d.cadaHoras !== undefined && d.cadaHoras !== x.cadaHoras) { x.cadaHoras = Creador.cadaHorasValida(d.cadaHoras); cambioHorario = true }
+          const hf = texto(d.horaFin)
+          if (hf === Creador.finDelDia) { if (x.horaFin !== undefined) { delete x.horaFin; cambioHorario = true } }
+          else if (hf !== undefined && x.cadaHoras !== undefined && hf !== x.horaFin) { x.horaFin = hf; cambioHorario = true }
           const z = texto(d.zona); if (z !== undefined && z !== x.zona) { x.zona = z; cambioHorario = true }
           if (cambioHorario) x.desde = ahora
           o.tareas![i] = x
@@ -1038,7 +1074,10 @@ export const Creador = {
       }
       if (t.fecha !== undefined) x.fecha = t.fecha
       else if (t.diasMes !== undefined && t.diasMes.length > 0) { x.diasMes = t.diasMes; if (t.meses !== undefined) x.meses = t.meses }
-      else x.dias = t.dias
+      else {
+        x.dias = t.dias
+        if (t.cadaHoras !== undefined) { x.cadaHoras = t.cadaHoras; if (t.horaFin !== undefined) x.horaFin = t.horaFin }
+      }
       return x
     })
     r.tarjetas = tarjetas.filter((t) => t.estado !== 'descartada').map((t) => {
@@ -1192,7 +1231,7 @@ export class HerramientasCreador implements MCPHerramientas {
       defProponer('flujo', 'flujo de trabajo', `{id?, nombre*, descripcion?, pasos*:[{id?, nombre*, quien* (id de agente, tarjeta:x o persona), consigna?, recibe?, recibeDe?, entrega*, aprobacion* (true o false, tiene que venir explícita), plazoDias?, esperaDias?}]}. ${ref}`),
       defProponer('regla', 'regla de la oficina', '{id?, texto*}'),
       defProponer('conector', 'conector para un agente', `{agente* (id o tarjeta:x), servidor*, leer?, actuar?} con nombres completos de herramientas (ver listar_conectores). ${ref}`),
-      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o diasMes ([1…31], días del mes: por ejemplo [1, 15] para el 1 y el 15 de cada mes; un día que el mes no tiene corre el último) o fecha (AAAA-MM-DD), meses? (solo con diasMes, [1…12], 1 = enero: los meses en que corre; trimestral = [1, 4, 7, 10], semestral = [1, 7], anual = [un mes]), hora* (HH:MM), zona?, periodicidad? (semanal, mensual, trimestral, semestral o anual)}. O, para algo que arranca cuando pasa algo y no a una hora («cuando llegue el mail de…», «cuando cambie el estado del envío…»): {agente*, nombre*, consigna* (qué hace cuando pasa), espera* (qué tiene que pasar, concreto: de quién, por dónde, qué dice), vigila? ("secretaria": lo mira la secretaría en sus revisiones de mails, WhatsApp y calendario, sin gastar de más; "agente": el agente de la tarea revisa por su cuenta con sus herramientas, para cualquier otra cosa —una página, Instagram, Drive— o si hace falta enterarse más rápido; si no lo ponés, la secretaría si hay una revisando), cadaMinutos? (solo con "agente": 5 a 1440, por defecto 60), repite? (true para «cada vez que llegue/pase…»: corre con cada caso y vuelve a esperar el próximo; si no, corre la primera vez y queda hecha), hasta? (AAAA-MM-DD, hasta cuándo esperar; por defecto en 30 días, o sin fecha límite si repite)}, sin dias, diasMes, fecha ni hora. Para «cuando llegue/pase…» usá siempre espera, nunca una tarea diaria que revise si llegó. ${ref}`),
+      defProponer('tarea', 'tarea programada', `{agente* (id o tarjeta:x), nombre*, consigna*, dias* ([1…7], 1 = lunes) o diasMes ([1…31], días del mes: por ejemplo [1, 15] para el 1 y el 15 de cada mes; un día que el mes no tiene corre el último) o fecha (AAAA-MM-DD), meses? (solo con diasMes, [1…12], 1 = enero: los meses en que corre; trimestral = [1, 4, 7, 10], semestral = [1, 7], anual = [un mes]), hora* (HH:MM; si corre por horas, la primera del día), cadaHoras? (para «cada X horas» / «por horas»: 1, 2, 3, 4, 6, 8 o 12; también va al modificar una que ya existe; solo con dias, no con diasMes ni fecha), horaFin? (HH:MM, solo con cadaHoras: la última hora en que corre, incluida; sin horaFin corre hasta el final del día; por ejemplo dias [1,2,3,4,5], hora "08:00", cadaHoras 2, horaFin "20:00" corre a las 8, 10, …, 20), zona?, periodicidad? (semanal, mensual, trimestral, semestral o anual)}. Para cambiar una que ya existe: cadaHoras 0 la vuelve a una vez por día y horaFin "23:59" la deja correr hasta el final del día. O, para algo que arranca cuando pasa algo y no a una hora («cuando llegue el mail de…», «cuando cambie el estado del envío…»): {agente*, nombre*, consigna* (qué hace cuando pasa), espera* (qué tiene que pasar, concreto: de quién, por dónde, qué dice), vigila? ("secretaria": lo mira la secretaría en sus revisiones de mails, WhatsApp y calendario, sin gastar de más; "agente": el agente de la tarea revisa por su cuenta con sus herramientas, para cualquier otra cosa —una página, Instagram, Drive— o si hace falta enterarse más rápido; si no lo ponés, la secretaría si hay una revisando), cadaMinutos? (solo con "agente": 5 a 1440, por defecto 60), repite? (true para «cada vez que llegue/pase…»: corre con cada caso y vuelve a esperar el próximo; si no, corre la primera vez y queda hecha), hasta? (AAAA-MM-DD, hasta cuándo esperar; por defecto en 30 días, o sin fecha límite si repite)}, sin dias, diasMes, fecha ni hora. Para «cuando llegue/pase…» usá siempre espera, nunca una tarea diaria que revise si llegó. ${ref}`),
       {
         name: 'marcar_faltante',
         description: 'Anota una pregunta pendiente en una tarjeta: lo que el texto no dice. La tarjeta pasa a borrador hasta que se complete ese campo.',

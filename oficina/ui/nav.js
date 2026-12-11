@@ -585,7 +585,10 @@ App.Nav = (function () {
     if (lado.getAttribute('data-clave') === clave) return;
     lado.setAttribute('data-clave', clave);
     App.add(App.vaciar(lado), preguntan[id] ? App.estado('te_espera', { texto: 'Te pregunta' }) : trabaja ? App.estado('trabajando') : reunida ? App.estado('En reunión')
-      : [nuevo ? h('span.punto-nuevo', { title: 'Te respondió' }) : null, hora ? h('span.persona-hora', hora) : null]);
+      : nuevo ? h('span.punto-nuevo', { title: 'Te respondió' }) : null);
+    /* la hora va abajo, al lado de lo último que se dijeron (arriba está el rol); mientras trabaja, el paso ya dice cuánto lleva */
+    var hh = el.querySelector('.persona-linea > .persona-hora');
+    if (hh) hh.textContent = trabaja ? '' : hora.replace(/^hace /, '');
   }
   /* la charla abierta sabe al momento si algo espera a la persona (agente.js): la lista no espera a recargar */
   function marcarEspera(sid, si) {

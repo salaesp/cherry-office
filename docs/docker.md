@@ -60,8 +60,18 @@ Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede 
 - **Parar, arrancar, reiniciar o borrar** una oficina: botones de su tarjeta. Al borrar pregunta si también borra sus datos
   (su sesión de Claude, sus archivos e historial; no se puede deshacer). Si tenía Tailscale, sacá la máquina `oficina-…` de la
   consola de Tailscale de esa cuenta.
-- **Actualizar**: `git pull` en el repositorio, y en el panel **Preparar imagen** otra vez; después **Reiniciar** cada oficina.
-  El panel no cambia las oficinas que ya existen hasta que las reinicies.
+- **Actualizar**: `git pull` en el repositorio. El panel avisa que el repositorio cambió: tocá **Preparar imagen** y, cuando
+  termine, **Actualizar todas** (o **Actualizar** en la tarjeta de cada una). Eso vuelve a crear el contenedor con la imagen nueva y
+  conserva todo lo de la oficina (datos, sesión de Claude, dispositivos vinculados, puerto y dirección de Tailscale); se corta unos
+  segundos. **Reiniciar no alcanza**: un contenedor reiniciado sigue con la imagen con la que se creó. Las oficinas que siguen con
+  la versión anterior muestran «Versión anterior» en su tarjeta.
+- **Actualizar desde la oficina** (también desde el celular): **Ajustes › Actualizar**, como en la versión web. La oficina se lo
+  pide al panel, que hace todo lo de arriba solo (`git pull`, preparar la imagen y rehacer las oficinas) mientras la oficina queda
+  en obra; cuando vuelve, la página se recarga. Hace falta que el **panel esté abierto** en la compu. Se actualizan **todas** las
+  oficinas de esa compu, no solo la que lo pidió (es una sola imagen). Las oficinas creadas antes de esto no traen cómo llegar al
+  panel: actualizalas una vez desde el panel y desde ahí ya pueden solas. El panel las escucha en el puerto 8799 (`oficinasPuerto`
+  y `oficinasHost` en `config.json`) y solo atiende a una oficina suya que se presenta con su clave.
+  Si actualizás el panel con `git pull`, reinicialo cuando puedas para que corra con el código nuevo.
 
 ## Seguridad
 - Las oficinas nuevas **piden un dispositivo vinculado** (enlace o código de un solo uso, desde la tarjeta de la oficina): ver
@@ -77,6 +87,7 @@ Si preferís no usar el enlace, en «Ya tengo una clave de Tailscale» se puede 
 | La oficina dice 403 al abrirla | Entrás por un nombre que el servidor no conoce. Usá el botón **Abrir** de la tarjeta, o agregá el nombre en `hostsExtra` del `config.json` y reiniciá la oficina. |
 | «Falta iniciar sesión en Claude» no se va | Abrí la oficina y completá el inicio de sesión (se pega el código que muestra Claude). |
 | La tarjeta de Tailscale queda en «Conectando…» | Mirá `docker logs oficina-<id>-ts`. Lo más común es que falte autorizar con el enlace. |
+| En la oficina, Ajustes › Actualizar dice que no encuentra el panel | Abrí el panel (`node panel/server.mjs`). Si está abierto, en `~/.cherry-office-panel/config.json` poné `"oficinasHost": "0.0.0.0"` y reinicialo. |
 | La voz no arranca | Mirá el error en la tarjeta de voz; el modelo tiene que estar descargado y whisper.cpp instalado. |
 
 ## Sin el panel (compose)

@@ -174,7 +174,6 @@
 /* la persona: a la derecha «Te pregunta», «Trabajando», «En reunión» o hace cuánto (nav.js ladoPersona) */
 .persona-lado { display: inline-flex; align-items: center; gap: 6px; }
 .persona-lado:empty { display: none; }
-.persona-lado .persona-hora { font-size: var(--letra-bajada); color: var(--tenue); white-space: nowrap; }
 .punto-nuevo { width: 8px; height: 8px; border-radius: 50%; background: var(--info); flex: none; }
 .lc-filtros { padding: 8px 4px 4px; }
 @media (max-width: 720px) {
