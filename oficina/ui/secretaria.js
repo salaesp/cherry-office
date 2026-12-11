@@ -44,13 +44,13 @@
       if (datos.corriendo || datos.reporteCorriendo) reloj = setTimeout(function () { if (vivo) cargar(); }, 3000);
     }
     function fuente(id) { return (datos.fuentes || []).filter(function (f) { return f.id === id; })[0]; }
-    var ICONO_FUENTE = { whatsapp: 'charla', gmail: 'mail', calendario: 'calendario' };
-    var TONO_FUENTE = { whatsapp: 'ok', gmail: 'error', calendario: 'info' };
+    var ICONO_FUENTE = { whatsapp: 'charla', gmail: 'mail', calendario: 'calendario', drive: 'carpeta' };
+    var TONO_FUENTE = { whatsapp: 'ok', gmail: 'error', calendario: 'info', drive: 'aviso' };
 
     /* ---- sin secretaría: contratar en un paso ---- */
     function dibujarContratar() {
       var nombre = h('input.campo', { placeholder: 'Por ejemplo, Alex', 'aria-label': 'Nombre' });
-      var gm = fuente('gmail'), cal = fuente('calendario');
+      var gm = fuente('gmail'), cal = fuente('calendario'), dr = fuente('drive');
       var wa = datos.whatsapp && datos.whatsapp !== 'apagado';
       var elegidos = (datos.chatsWhatsApp || []).filter(function (c) { return c.elegido; }).length;
       var oc = App.esOpenCode();
@@ -70,7 +70,8 @@
         A.lista('Va a revisar', [
           item('whatsapp', wa, 'WhatsApp', wa ? (elegidos ? elegidos + (elegidos === 1 ? ' chat elegido' : ' chats elegidos') + ' (después elegís cuáles)' : 'Los chats que elijas') : 'Cuando lo conectes en Ajustes › Conectores › WhatsApp'),
           item('gmail', gm && gm.disponible && !oc, 'Gmail', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : gm && gm.disponible ? 'Los mails importantes' : 'Si lo conectás en claude.ai'),
-          item('calendario', cal && cal.disponible && !oc, 'Calendario y Google Tasks', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda y tus tareas; puede proponerte eventos' : 'Si lo conectás en claude.ai')],
+          item('calendario', cal && cal.disponible && !oc, 'Calendario y Google Tasks', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : cal && cal.disponible ? 'Tu agenda y tus tareas; puede proponerte eventos' : 'Si lo conectás en claude.ai'),
+          item('drive', dr && dr.disponible && !oc, 'Google Drive', oc ? 'Solo con Claude Code (es un conector de claude.ai)' : dr && dr.disponible ? 'Lo que te comparten y lo nuevo que se sube' : 'Si lo conectás en claude.ai')],
           'Alguien en la secretaría, al lado de tu despacho, que está al tanto de lo que te llega y te deja un reporte en la bandeja, con sugerencias que vos aprobás: por ejemplo, si tu mamá te avisa que tiene turno con el médico, te propone agendarlo.'),
         h('div.aj-grupo', App.grupoForm([['Nombre', nombre]], 'Tiene su escritorio al lado de tu despacho. Solo lee: nunca manda mensajes ni hace nada sin que lo apruebes.'),
           App.acciones([], btn), err),
@@ -82,7 +83,7 @@
        abre el historial); las fuentes como filas que se abren de a una; el reporte en una caja; la memoria al final. */
     var abierta = 'whatsapp', chipsTodos = false, chatsGuardados = null;
     var CADAS = [[15, 'minutos', '15 min'], [30, 'minutos', '30 min'], [1, 'horas', '1 h'], [4, 'horas', '4 h'], [12, 'horas', '12 h']];
-    var NOMBRES_FUENTE = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario y Google Tasks' };
+    var NOMBRES_FUENTE = { whatsapp: 'WhatsApp', gmail: 'Gmail', calendario: 'Calendario y Google Tasks', drive: 'Google Drive' };
     function textoCada(c) { return c.unidad === 'minutos' ? c.valor + ' min' : c.valor + ' h'; }
     /* cada cuánto: control partido con los valores de siempre (y el guardado, si es otro) */
     function selectorCada(cada, alCambiar) {
@@ -363,7 +364,7 @@
       var on = App.interruptor(!!fc, function (si) { guardarFuente(si ? {} : null, si ? 'Revisa también ' + f.nombre + '.' : 'Ya no revisa ' + f.nombre + '.'); }, 'Revisar ' + f.nombre, !fc && !f.disponible);
       var sub = !f.disponible ? 'Conectalo en claude.ai y actualizá la lista en Ajustes › Conectores'
         : !fc ? 'No lo revisa'
-        : 'cada ' + textoCada(cada) + ' · ' + textoAviso(fc) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · tu agenda de 7 días y tus tareas' : '');
+        : 'cada ' + textoCada(cada) + ' · ' + textoAviso(fc) + (fc.indicacion ? ' · «' + fc.indicacion + '»' : f.id === 'calendario' ? ' · tu agenda de 7 días y tus tareas' : f.id === 'drive' ? ' · lo que te comparten y lo nuevo' : '');
       var problema = fc && f.problema ? f.problema : null;
       var abre = !!fc && f.disponible;
       var fila = App.fila({ marca: ICONO_FUENTE[f.id] || 'enchufe', tono: f.disponible ? TONO_FUENTE[f.id] : null, titulo: f.nombre, sub: problema || sub,
@@ -371,7 +372,7 @@
         estado: problema ? App.estado('fallo') : !f.disponible ? App.estado('Sin conectar') : null, principal: !fc && !f.disponible ? null : on,
         alTocar: abre ? function () { alternar(f.id); } : null, flecha: abre });
       if (!abre || abierta !== f.id) return [fila];
-      var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
+      var ind = h('textarea.campo', { rows: 2, 'aria-label': 'Indicación', placeholder: f.id === 'gmail' ? 'Opcional. Por ejemplo: solo mails del banco, del colegio y de personas.' : f.id === 'drive' ? 'Opcional. Por ejemplo: solo la carpeta Facturas y lo que me comparte el estudio.' : 'Opcional. Por ejemplo: avisame también lo de la semana que viene.' });
       ind.value = fc.indicacion || '';
       ind.addEventListener('change', function () { guardarFuente({ indicacion: ind.value }, 'Indicación guardada.', ind); });
       var aviso = fc.aviso || 'momento';

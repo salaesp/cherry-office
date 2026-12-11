@@ -324,7 +324,7 @@ export const SecretariaInstrucciones = {
       const ids = (Array.isArray(sec.fuentes) ? sec.fuentes : []).map((f) => (typeof f === 'object' && f !== null ? (f as { id?: unknown }).id : undefined)).filter((x): x is string => typeof x === 'string')
       const chats = WhatsAppAgente.chatsSecretaria(o, a)
       const l = [`## Atendés la secretaría\nSos quien atiende la secretaría de la oficina: estás al tanto de lo que le llega a ${jefe} y le avisás lo que le sirve saber. Si te preguntan, sí atendés la secretaría.`]
-      const nombres: Record<string, string> = { gmail: 'Gmail (con sus herramientas de leer)', calendario: 'el calendario (con sus herramientas de leer)' }
+      const nombres: Record<string, string> = { gmail: 'Gmail (con sus herramientas de leer)', calendario: 'el calendario (con sus herramientas de leer)', drive: 'Google Drive (con sus herramientas de leer: lo que le comparten y lo nuevo que se sube)' }
       const fuentes: string[] = []
       if (WhatsAppAgente.puede(a) || chats === 'todos') fuentes.push(`WhatsApp: ${chats === 'todos' ? 'todos los chats que se leen' : 'los chats elegidos en Ajustes › Conectores › WhatsApp'}, con ${wa}`)
       else if (chats !== undefined) fuentes.push(chats.length > 0 ? `WhatsApp: ${chats.length === 1 ? 'el chat elegido' : `los ${chats.length} chats elegidos`}, con ${wa}` : 'WhatsApp, cuando se elijan chats en Ajustes › Secretaría (ahora no hay ninguno)')
