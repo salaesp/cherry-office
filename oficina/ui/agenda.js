@@ -121,7 +121,11 @@ App.Agenda = (function () {
   function vence(f, clave) { return f && f < clave ? 'venció ' + fechaCorta(f) : ''; }
   function filaPara(it, clave) {
     if (it.tipo === 'tuya') return filaTuya(it.t, vence(it.f, clave));
-    if (it.tipo === 'asunto') return filaAsunto(it.t, vence(it.f, clave));
+    if (it.tipo === 'asunto') {
+      /* lo que le deben lleva la fecha en que lo pidió: no «venció», sino desde cuándo lo espera */
+      var c = App.MemoriaAgente && App.MemoriaAgente.compromiso(it.t);
+      return filaAsunto(it.t, c && c.tipo === 'deben' ? (it.f < clave ? 'desde el ' + fechaCorta(it.f) : '') : vence(it.f, clave));
+    }
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
     return App.fila({ marca: 'bandera', tono: 'aviso', titulo: x.texto, clase: 'ag-fila',
@@ -133,8 +137,10 @@ App.Agenda = (function () {
   function filaAsunto(t, extra, conHora) {
     var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente }, hora = (t.fecha || '').slice(11, 16);
     var cerrar = function () { return api().post('/api/secretaria/memoria/tema', { slug: t.slug, estado: 'resuelto' }); };
-    return App.fila({ marca: a, titulo: t.titulo, clase: 'ag-fila',
-      sub: [conHora && hora ? App.hora(hora) : '', extra || '', t.proximo || ''].filter(Boolean).join(' · ') || 'Asunto de ' + a.nombre,
+    /* un compromiso («Le debe:» / «Le deben:»), con su insignia y el texto sin ese comienzo (memoria-agente.js) */
+    var M = App.MemoriaAgente, c = M && M.compromiso(t);
+    return App.fila({ marca: a, titulo: t.titulo, clase: 'ag-fila', estado: c ? M.insigniaCompromiso(c) : null,
+      sub: [conHora && hora ? App.hora(hora) : '', extra || '', c ? c.texto : t.proximo || ''].filter(Boolean).join(' · ') || 'Asunto de ' + a.nombre,
       title: 'Asunto que sigue ' + a.nombre + ': ' + t.titulo,
       principal: circulo(t.titulo, cerrar),
       alTocar: function () { if (App.MemoriaAgente) App.MemoriaAgente.verAsunto(a, t, recargar); } });
