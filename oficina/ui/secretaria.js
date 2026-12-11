@@ -326,6 +326,8 @@
         : 'cualquier chat puede mandarte un urgente; elegí quiénes y del resto nada te interrumpe');
     }
 
+    /* segundos → { valor, unidad } para textoCada */
+    function horasDe(seg) { return seg % 3600 === 0 ? { valor: seg / 3600, unidad: 'horas' } : { valor: Math.round(seg / 60), unidad: 'minutos' }; }
     /* Una fuente de conector: prenderla (le asigna el conector a quien atiende), cada cuánto y una indicación */
     function bloqueConector(cfg, f) {
       var fc = (cfg.fuentes || []).filter(function (x) { return x.id === f.id; })[0];
@@ -357,7 +359,8 @@
       var aviso = fc.aviso || 'momento';
       return [fila, h('div.aj-abierto',
         par('Cada', selectorCada(cada, function (c) { guardarFuente({ cada: c }, 'Revisa ' + f.nombre + ' cada ' + textoCada(c) + '.'); }),
-          f.id === 'gmail' ? 'usa Claude aunque no haya mails nuevos' : null),
+          f.espaciada ? 'como vino sin novedades varias veces, ahora cada ' + textoCada(horasDe(f.espaciada)) + ' hasta que haya algo'
+            : f.id === 'gmail' ? 'usa Claude aunque no haya mails nuevos; si viene vacío varias veces, revisa más espaciado' : null),
         par('Te avisa', selectorAviso(fc, function (v) { guardarFuente({ aviso: v === 'momento' ? null : v }, f.nombre + ': ' + AYUDA_AVISO[v] + '.'); }), AYUDA_AVISO[aviso]),
         par('Indicación', ind),
         parAprendido(fc, guardarFuente))];

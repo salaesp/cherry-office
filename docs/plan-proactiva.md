@@ -1,6 +1,6 @@
 # Plan: una secretaría proactiva (ideas de Claude Duet)
 
-> Estado: propuesta, sin código. Decisiones del usuario del 2026-12-10 al final («Decidido»). Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
+> Estado: etapa 1 hecha (2026-12-11); las demás, propuesta. Decisiones del usuario del 2026-12-10 al final («Decidido»). Sale de comparar la oficina con Claude Duet (Anthropic, lanzado el 2026-10-21 y sin
 > lista de espera desde el 2026-12-10) y con los otros agentes proactivos del momento (Meta Muse, OpenAI dots, Gemini
 > Daily Brief, Copilot en Outlook, Superhuman), más lo que dice la investigación sobre cuándo conviene interrumpir.
 > Fuentes al final.
@@ -71,8 +71,21 @@ Y la investigación:
 
 ## Etapas
 
-### Etapa 1: avisar bien (todo en código, sin IA)
-La base para que lo demás no termine en ruido.
+### Etapa 1: avisar bien (todo en código, sin IA) — hecha
+La base para que lo demás no termine en ruido. Quedó así (`push.ts`, `secretaria.ts`, `acciones.ts`, `gobierno.ts`,
+`oficina/ui/actividad.js`, `propuestas.js`):
+- el urgente de la secretaría va por `necesitan` con `Urgency: high`;
+- el no molestar guarda lo que llega por teléfono y lo manda al terminar si sigue pendiente;
+- la app manda `POST /api/push/presencia` (a la vista y tocada en los últimos 3 min, cada 30 s como mucho) y por 2 min
+  no suena nada, ni el celular ni WhatsApp; lo que llega mientras tanto no se repite después;
+- lo para leer (salvo reportes y pasos de flujo) sale a las horas del reporte de la secretaría (o 09, 13 y 19);
+- Gmail se espacia: tras 2 revisiones automáticas vacías seguidas, el doble; tras 4, el cuádruple (hasta un día). El
+  calendario no, porque de él sale la agenda. En Ajustes › Secretaría › Gmail se ve cuando está espaciado;
+- al descartar una propuesta sale «Descartada. ¿Por qué?» con cuatro opciones (`motivo` en la acción,
+  `POST /api/acciones/:id/motivo`) y la secretaría lo ve en sus consignas;
+- «Pausar» ya existía: el interruptor «Revisa sola» en Ajustes › Secretaría.
+
+Lo que se había propuesto:
 - **Lo urgente sale ya:** la entrega URGENTE de la secretaría va por el canal `necesitan`, con `Urgency: high`.
 - **El silencio retiene, no pierde:** lo que llega en las horas de silencio queda guardado y sale junto al terminar el
   silencio. Nada lo atraviesa, tampoco lo urgente de «Pueden interrumpir» (decidido).

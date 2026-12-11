@@ -273,7 +273,7 @@ App.Entregables = (function () {
      en su «⋯» */
   function filaEntrega(e, ac, alCambiar) {
     var pendiente = !!(ac && ac.estado === 'pendiente'), ejecutando = !!(ac && ac.estado === 'ejecutando');
-    var despues = function (msg) { App.aviso(msg); refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); if (alCambiar) alCambiar(); };
+    var despues = function (msg) { if (msg) App.aviso(msg); refrescarUltimas(); if (App.Actividad) App.Actividad.ya(); if (alCambiar) alCambiar(); };
     var ver = function () { if (abiertoPanel()) verEntrega(e.id); else abrir(e.id); };   // desde «Hoy», abre la de la Bandeja
     var principal = null, estado = null, mas = [];
     var boton = function (texto, fn) {
@@ -285,7 +285,7 @@ App.Entregables = (function () {
         api().post('/api/entregas/' + e.id + '/ejecutar').then(function () { despues('Aprobado: ya se está ejecutando.'); }).catch(function (x) { App.fallo(x); b.disabled = false; });
       });
       mas.push({ texto: 'Descartar', icono: 'cerrar', accion: function () {
-        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function () { despues('Acción descartada.'); }).catch(App.fallo);
+        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function (r) { despues(null); App.Propuestas.porQue(r && r.accion); }).catch(App.fallo);
       } });
     } else if (e.estado === 'sin_revisar' && !e.enCambios && !ejecutando) {
       /* resolverla sin abrirla: «Listo» la marca revisada (si es un paso de flujo, el flujo sigue) */
@@ -882,8 +882,8 @@ App.Entregables = (function () {
         }).catch(function (x) { App.fallo(x); ok.disabled = false; });
       }, 'primario');
       der.push(boton('Descartar', function () {
-        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function () {
-          App.aviso('Acción descartada.');
+        api().post('/api/entregas/' + e.id + '/descartar-accion').then(function (r) {
+          App.Propuestas.porQue(r && r.accion);
           refrescarUltimas(); verEntrega(e.id);
         }).catch(App.fallo);
       }), ok);

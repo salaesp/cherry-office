@@ -136,7 +136,7 @@ describe('reportes y propuestas', () => {
     expect(rep).toMatchObject({ silencioso: true })
     await esperar(() => sec.store.reporte(rep!.id)?.entrega !== undefined)
     const a = (await llamar(b, 'GET', '/api/secretaria/avisos')).obj
-    expect(a).toEqual({ agente: 'sofia', propuestas: 'reporte', silenciosas: [sec.store.reporte(rep!.id)!.entrega] })
+    expect(a).toEqual({ agente: 'sofia', propuestas: 'reporte', silenciosas: [sec.store.reporte(rep!.id)!.entrega], horas: ['09:00', '19:00'] })
     expect(b.servicios.entregas.una(carpeta, sec.store.reporte(rep!.id)!.entrega!)?.estado).toBe('sin_revisar')   // en la Bandeja igual
   })
 
@@ -151,7 +151,7 @@ describe('reportes y propuestas', () => {
     ]
     const act = { avisos: [], entregasSinRevisar: entregas.length }
     const m = queAvisar(act, nombre, { entregas, secretaria: { agente: 'sofia', propuestas: 'momento', silenciosas: [4] } })
-    expect(m.get('entrega:1')).toMatchObject({ canal: 'entregas', canalPropio: 'sec_urgente', tag: 'entrega-1', titulo: 'Urgente: turno' })
+    expect(m.get('entrega:1')).toMatchObject({ canal: 'necesitan', canalPropio: 'sec_urgente', tag: 'entrega-1', titulo: 'Urgente: turno' })
     expect(m.get('entrega:1')!.botones!.map((x) => x.id)).toEqual(['no_urgente', 'visto'])
     expect(m.get('entrega:2')).toMatchObject({ canalPropio: 'sec_reporte', tag: tagReporte })
     expect(m.get('entrega:3')).toMatchObject({ canalPropio: 'sec_propuesta' })

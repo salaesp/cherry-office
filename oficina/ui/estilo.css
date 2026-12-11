@@ -837,6 +837,9 @@ button.adjunto:hover { background: var(--panel-2); }
 .bajo-campo > svg { width: 13px; height: 13px; flex: none; }
 .bajo-campo > .giro { width: 11px; height: 11px; border-width: 1.5px; }
 .tostada-accion { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
+/* varias opciones (¿Por qué? al descartar): el texto arriba y las opciones en una fila que se parte si no entra */
+.tostada.opciones { flex-wrap: wrap; column-gap: 16px; row-gap: 6px; }
+.tostada.opciones > span { flex-basis: 100%; }
 .menu-cuerpo { max-height: min(60vh, 420px); overflow-y: auto; }
 .menu-filtro { width: 100%; margin: 0 0 5px; }
 .menu-item.peligro { color: var(--peligro); }

@@ -2,10 +2,11 @@
 //   GET  /api/reglas · PUT /api/reglas                        → {reglas}
 //   GET  /api/conectores · POST /api/conectores/actualizar    → {detectado, detectando, servidores}
 //   GET  /api/acciones?entrega= | ?id= | ?sid= | ?estado=     → {accion} | {acciones}
-//   POST /api/entregas/:id/ejecutar | /descartar-accion       → {ejecucion} | {accion}
+//   POST /api/entregas/:id/ejecutar | /descartar-accion {motivo?} → {ejecucion} | {accion}
+//   POST /api/acciones/:id/motivo {motivo}                   → {accion} (por qué se descartó, después de descartarla)
 //   POST /api/acciones/:id/deshacer                           → 202 {ejecucion, accion}: deshace una acción hecha (409 si no lo está)
 // Es un router «extra»: atiende antes que el de entregas (que sigue siendo dueño del resto de /api/entregas/*).
-import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones } from './acciones.js'
+import { Acciones, accionJSON, accionesDe, AccionesStore, estadosAccion, herramientasAcciones, motivosDescarte } from './acciones.js'
 import { CatalogoConectores, Conectores } from './conectores.js'
 import { mcpAgregadosDe } from './conectores-mcp.js'
 import { tipoDe } from './permisos.js'
@@ -29,6 +30,13 @@ function entero(t: string): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
+/** El motivo de un descarte (`{motivo}`): una clave de `motivosDescarte`; null o vacío lo borra (undefined). Otro texto, 400. */
+function motivoDe(b: Obj): string | undefined {
+  if (b.motivo === undefined || b.motivo === null || b.motivo === '') return undefined
+  if (typeof b.motivo !== 'string' || !(b.motivo in motivosDescarte)) throw new ErrorAPI(400, `«motivo» tiene que ser ${Object.keys(motivosDescarte).join(', ')}.`)
+  return b.motivo
+}
+
 export class GobiernoRouter implements SubRouter {
   constructor(private readonly s: Servicios, private readonly catalogo: CatalogoConectores) {}
 
@@ -44,6 +52,17 @@ export class GobiernoRouter implements SubRouter {
           return null
         case 'acciones':
           if (partes.length === 2) return this.acciones(method, query)
+          if (partes.length === 4 && partes[3] === 'motivo') {
+            if (method !== 'POST') return no405
+            const id = entero(partes[2]!)
+            if (id === undefined || id <= 0) return [404, { error: 'No existe esa acción.' }]
+            const a = this.s.oficinas.requerirActiva(), store = accionesDe(this.s)
+            const ac = store.una(a.carpeta, id)
+            if (!ac) throw new ErrorAPI(404, 'No existe esa acción.')
+            if (ac.estado !== 'descartada') throw new ErrorAPI(409, 'Solo se dice por qué de una propuesta descartada.')
+            store.ponerMotivo(id, motivoDe(objeto(body)) ?? null)
+            return [200, { accion: accionJSON(store.una(a.carpeta, id)!) }]
+          }
           if (partes.length === 4 && partes[3] === 'deshacer') {
             if (method !== 'POST') return no405
             const id = entero(partes[2]!)
@@ -58,7 +77,7 @@ export class GobiernoRouter implements SubRouter {
           if (partes.length !== 4 || (partes[3] !== 'ejecutar' && partes[3] !== 'descartar-accion')) return null
           const id = entero(partes[2]!)
           if (id === undefined || id <= 0) return [404, { error: 'no' }]
-          return this.entregaAccion(method, id, partes[3])
+          return this.entregaAccion(method, id, partes[3], body)
         }
         default: return null
       }
@@ -189,7 +208,7 @@ export class GobiernoRouter implements SubRouter {
 
   // MARK: ejecutar y descartar
 
-  private async entregaAccion(method: string, id: number, que: string): Promise<Resp> {
+  private async entregaAccion(method: string, id: number, que: string, body?: Buffer): Promise<Resp> {
     if (method !== 'POST') return no405
     const a = this.s.oficinas.requerirActiva()
     const e = this.s.entregas.una(a.carpeta, id)
@@ -206,6 +225,8 @@ export class GobiernoRouter implements SubRouter {
     if (!ac) throw new ErrorAPI(404, 'Esa entrega no tiene una acción.')
     if (ac.estado !== 'pendiente') throw new ErrorAPI(409, 'Esa acción ya no está pendiente.')
     store.actualizar(ac.id, 'descartada')
+    const motivo = body && body.length ? motivoDe(objeto(body)) : undefined
+    if (motivo) store.ponerMotivo(ac.id, motivo)
     decisionesDe(this.s)?.resolver(a.carpeta, ac.id, 'descartada')
     this.s.entregas.marcar(a.carpeta, id, 'revisada')
     const n = store.una(a.carpeta, ac.id)

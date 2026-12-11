@@ -308,14 +308,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     if (error) texto = claro(texto);
     /* un error mientras se guarda (App.guardando): la tostada de «Guardando…» pasa a error, con «Reintentar» */
     if (error && guardandoAhora()) { aError(enCurso, texto); return; }
-    var dura = error ? 6500 : accion ? 6000 : 3200;
+    /* `accion` puede ser una sola ({texto, fn}) o varias (una fila de opciones, como «¿Por qué?» al descartar) */
+    var acciones = !accion ? [] : Array.isArray(accion) ? accion : [accion];
+    var dura = error ? 6500 : acciones.length > 1 ? 9000 : accion ? 6000 : 3200;
     /* el mismo aviso otra vez (dos pedidos que fallan juntos, un botón tocado dos veces): no se apila, se queda más */
     var igual = !accion && Array.prototype.filter.call(tostadas.children, function (x) {
       return x.textContent === texto && x.classList.contains('error') === !!error;
     })[0];
     if (igual) { clearTimeout(igual._fin); igual._fin = setTimeout(function () { igual.remove(); }, dura); return; }
-    var t = h('div.tostada' + (error ? '.error' : ''), h('span', texto),
-      accion ? h('button.tostada-accion', { onclick: function () { t.remove(); accion.fn(); } }, accion.texto) : null);
+    var t = h('div.tostada' + (error ? '.error' : '') + (acciones.length > 1 ? '.opciones' : ''), h('span', texto),
+      acciones.map(function (a) { return h('button.tostada-accion', { onclick: function () { t.remove(); a.fn(); } }, a.texto); }));
     tostadas.appendChild(t);
     t._fin = setTimeout(function () { t.remove(); }, dura);
   };

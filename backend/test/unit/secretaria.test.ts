@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { mcpDe } from '../../src/consultas.js'
 import type { Oficina } from '../../src/oficina.js'
 import { HerramientasMCPAgente } from '../../src/permisos.js'
-import { ServicioSecretaria, decodificarSecretaria, enFranja, esVacia, secretariaDe } from '../../src/secretaria.js'
+import { ServicioSecretaria, decodificarSecretaria, enFranja, esVacia, intervaloEspaciado, secretariaDe, type Revision } from '../../src/secretaria.js'
 import { whatsappDe, type ProcesoCaptura } from '../../src/whatsapp.js'
 import type { ACaptura, DeCaptura } from '../../src/whatsapp-mapeo.js'
 import { Sandbox, U, esperar } from '../support/sandbox.js'
@@ -472,5 +472,22 @@ describe('contratar en un paso', () => {
     await llamar(b, 'PUT', '/api/secretaria', { fuentes: [...p.obj.config.fuentes, { id: 'gmail', cada: { valor: 4, unidad: 'horas' } }] })
     const ag = b.servicios.oficinas.activa()!.oficina.agentes.find((a) => a.id === id)!
     expect(ag.conectores).toEqual([{ servidor: 'Gmail', leer: [leerMail], actuar: [] }])
+  })
+})
+
+describe('intervaloEspaciado', () => {
+  const rev = (fuentes: string[], vacia: boolean, extra: Partial<Revision> = {}): Revision =>
+    ({ id: 0, oficina: 'o', fuentes, hasta: {}, estado: 'ok', manual: false, parcial: false, vacia, urgente: false, puedeUrgente: false, chats: [], creada: 0, ...extra }) as unknown as Revision
+  const h4 = 4 * 3600
+  test('lo configurado hasta 2 vacías seguidas; después el doble y con 4 el cuádruple, hasta un día', () => {
+    expect(intervaloEspaciado(h4, [rev(['gmail'], true)], 'gmail')).toBe(h4)
+    expect(intervaloEspaciado(h4, [rev(['gmail'], true), rev(['gmail'], true)], 'gmail')).toBe(2 * h4)
+    expect(intervaloEspaciado(h4, Array.from({ length: 5 }, () => rev(['gmail'], true)), 'gmail')).toBe(4 * h4)
+    expect(intervaloEspaciado(12 * 3600, Array.from({ length: 5 }, () => rev(['gmail'], true)), 'gmail')).toBe(86400)
+  })
+  test('una con novedades corta la racha; las a pedido y las de otras fuentes no cuentan', () => {
+    expect(intervaloEspaciado(h4, [rev(['gmail'], false), rev(['gmail'], true), rev(['gmail'], true)], 'gmail')).toBe(h4)
+    expect(intervaloEspaciado(h4, [rev(['gmail'], true), rev(['whatsapp'], false), rev(['gmail'], false, { manual: true }), rev(['gmail'], true)], 'gmail')).toBe(2 * h4)
+    expect(intervaloEspaciado(h4, [rev(['gmail'], true), rev(['gmail'], true, { estado: 'fallida' }), rev(['gmail'], true)], 'gmail')).toBe(h4)
   })
 })

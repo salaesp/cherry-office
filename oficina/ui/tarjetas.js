@@ -173,7 +173,7 @@ App.Tarjetas = (function () {
     else if (ac.entrega) bs.push(h('button.tj-ver', { onclick: function () { App.Entregables.abrir(ac.entrega); } }, pendiente ? 'Abrir en la bandeja' : 'Ver en la bandeja'));
     if (pendiente && ac.entrega) {
       bs.push(boton('Descartar', 'fantasma', function () {
-        return App.api.post('/api/entregas/' + ac.entrega + '/descartar-accion').then(despues).catch(App.fallo);
+        return App.api.post('/api/entregas/' + ac.entrega + '/descartar-accion').then(function (r) { despues(); App.Propuestas.porQue(r && r.accion); }).catch(App.fallo);
       }));
       if (op.corregir) bs.push(boton('Corregir', '', function () { op.corregir(ac); }));
       bs.push(boton(P ? P.textoAprobar(ac) : 'Aprobar y ejecutar', 'primario', function () {

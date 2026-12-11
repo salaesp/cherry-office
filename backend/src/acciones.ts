@@ -46,12 +46,21 @@ export type AccionPropuesta = {
   salida?: string
   /** Por qué no se pudo deshacer, si se intentó y falló. */
   noDeshecha?: string
+  /** Por qué la descartó la persona, si lo dijo (una clave de `motivosDescarte`). */
+  motivo?: string
   creada: number
   actualizada: number
 }
 
 /** `deshaciendo` → `deshecha` (o vuelve a `hecha` con `noDeshecha` si no se pudo). */
 export const estadosAccion = ['pendiente', 'ejecutando', 'hecha', 'error', 'descartada', 'deshaciendo', 'deshecha']
+
+/** Por qué se descartó una propuesta (un toque, opcional): lo ve quien la propuso la próxima vez, para proponer mejor. */
+export const motivosDescarte: Record<string, string> = {
+  hecho: 'ya estaba hecho', no_es: 'no le corresponde', no_interesa: 'no le interesa', menos: 'quiere menos propuestas como esta',
+}
+/** «descartada (no le interesa)» para las consignas de quien propone. */
+export const textoDescarte = (a: Pick<AccionPropuesta, 'motivo'>) => a.motivo && motivosDescarte[a.motivo] ? `: ${motivosDescarte[a.motivo]}` : ''
 
 export function accionJSON(a: AccionPropuesta): Obj {
   let detalle: unknown = {}
@@ -64,11 +73,11 @@ export function accionJSON(a: AccionPropuesta): Obj {
     id: a.id, agente: a.agente, sid: a.sid, herramienta: a.herramienta, resumen: a.resumen, detalle, estado: a.estado,
     creada: iso(a.creada), actualizada: iso(a.actualizada),
     entrega: a.entrega ?? null, resultado: a.resultado ?? null, ejecucion: a.ejecucion ?? null,
-    origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null,
+    origen, nota: a.nota ?? null, planilla, noDeshecha: a.noDeshecha ?? null, motivo: a.motivo ?? null,
   }
 }
 
-const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,creada,actualizada'
+const columnas = 'id,oficina,agente,sid,entrega,herramienta,resumen,detalle,estado,resultado,ejecucion,origen,nota,planilla,salida,nodeshecha,motivo,creada,actualizada'
 
 function deFila(f: Fila): AccionPropuesta {
   const a: AccionPropuesta = {
@@ -83,6 +92,7 @@ function deFila(f: Fila): AccionPropuesta {
   if (f.planilla !== null && f.planilla !== undefined && txt(f.planilla) !== '') a.planilla = txt(f.planilla)
   if (f.salida !== null && f.salida !== undefined && txt(f.salida) !== '') a.salida = txt(f.salida)
   if (f.nodeshecha !== null && f.nodeshecha !== undefined && txt(f.nodeshecha) !== '') a.noDeshecha = txt(f.nodeshecha)
+  if (f.motivo !== null && f.motivo !== undefined && txt(f.motivo) !== '') a.motivo = txt(f.motivo)
   return a
 }
 
@@ -107,7 +117,7 @@ export class AccionesStore {
     if (this.columnasListas) return
     // origen, nota y planilla llegaron después: las bases viejas no las tienen
     const cols = this.store.db.query("SELECT name FROM pragma_table_info('acciones')").map((f) => txt(f.name))
-    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
+    for (const c of ['origen', 'nota', 'planilla', 'salida', 'nodeshecha', 'motivo']) if (!cols.includes(c)) this.store.db.exec(`ALTER TABLE acciones ADD COLUMN ${c} TEXT`)
     this.columnasListas = true
   }
 
@@ -195,6 +205,14 @@ export class AccionesStore {
     try {
       this.preparar()
       this.store.db.run('UPDATE acciones SET nodeshecha=?, actualizada=? WHERE id=?', [motivo ?? null, Date.now() / 1000, id])
+    } catch {}
+  }
+
+  /** Por qué la descartó (una clave de `motivosDescarte`, o null para borrarlo). */
+  ponerMotivo(id: number, motivo: string | null) {
+    try {
+      this.preparar()
+      this.store.db.run('UPDATE acciones SET motivo=? WHERE id=?', [motivo, id])
     } catch {}
   }
 

@@ -278,6 +278,26 @@ describe('Acciones (en proceso)', () => {
     expect(Acciones.legible('{"b":[1,2],"a":"x"}')).toBe('a: x\nb: [1,2]')
   })
 
+  test('descartar con motivo, o decirlo después; solo de una descartada y con un motivo conocido', async () => {
+    const { s, b, carpeta } = await preparar()
+    const mcp = mcpDe(s)!
+    const ident = { oficina: carpeta, agente: 'marce', sid: U.a, perfil: 'agente' }
+    const h = mcp.consultas.herramientas(mcp.tokens.emitir(ident), ident)
+    await h.llamar('proponer_accion', { herramienta: crearCal, resumen: 'Uno' })
+    await h.llamar('proponer_accion', { herramienta: crearCal, resumen: 'Dos' })
+    const [e2, e1] = s.entregas.lista(carpeta, { origen: 'propuesta' })
+    const a1 = accionesDe(s).porEntrega(carpeta, e1!.id)!, a2 = accionesDe(s).porEntrega(carpeta, e2!.id)!
+    expect((await llamar(b, 'POST', `/api/acciones/${a1.id}/motivo`, { motivo: 'hecho' })).status).toBe(409)
+    const d = await llamar(b, 'POST', `/api/entregas/${e1!.id}/descartar-accion`, { motivo: 'no_interesa' })
+    expect(d.status).toBe(200)
+    expect((d.obj.accion as { motivo: string }).motivo).toBe('no_interesa')
+    expect((await llamar(b, 'POST', `/api/entregas/${e2!.id}/descartar-accion`)).status).toBe(200)
+    expect(accionesDe(s).una(carpeta, a2.id)!.motivo).toBeUndefined()
+    expect((await llamar(b, 'POST', `/api/acciones/${a2.id}/motivo`, { motivo: 'cualquiera' })).status).toBe(400)
+    expect((await llamar(b, 'POST', `/api/acciones/${a2.id}/motivo`, { motivo: 'menos' })).status).toBe(200)
+    expect(accionesDe(s).una(carpeta, a2.id)!.motivo).toBe('menos')
+  })
+
   test('una entrega «suelta» (sin acción) da 404 en ejecutar y descartar-accion', async () => {
     const { s, b, carpeta } = await preparar()
     const suelta = s.entregas.crear({ oficina: carpeta, agente: 'marce', origen: 'tarea', ref: 'x', titulo: 'T', texto: 't' })!

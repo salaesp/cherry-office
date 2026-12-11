@@ -569,6 +569,18 @@ App.Propuestas = (function () {
     return caja;
   }
 
-  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte,
+  /* Después de descartar una propuesta: «Descartada · ¿Por qué?» con cuatro opciones, de un toque y opcional. Lo que se
+     elige lo ve quien la propuso la próxima vez (POST /api/acciones/:id/motivo, acciones.ts motivosDescarte). */
+  var MOTIVOS = [['hecho', 'Ya lo hice'], ['no_es', 'No es para mí'], ['no_interesa', 'No me interesa'], ['menos', 'Proponé menos de esto']];
+  function porQue(ac) {
+    if (!ac || !ac.id) { App.aviso('Descartada.'); return; }
+    App.aviso('Descartada. ¿Por qué?', false, MOTIVOS.map(function (m) {
+      return { texto: m[1], fn: function () {
+        App.api.post('/api/acciones/' + ac.id + '/motivo', { motivo: m[0] }).then(function () { App.aviso('Gracias: lo va a tener en cuenta.'); }).catch(App.fallo);
+      } };
+    }));
+  }
+
+  return { tipo: tipo, etiqueta: etiqueta, tarjeta: tarjeta, tabla: tabla, textoAprobar: textoAprobar, reporte: reporte, porQue: porQue,
     tituloReporte: tituloReporte, importacion: importacion, parsearImportacion: parsearImportacion };
 })();
