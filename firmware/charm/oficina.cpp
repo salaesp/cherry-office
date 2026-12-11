@@ -233,9 +233,16 @@ static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, si
   char* buf = (char*)malloc(TROZO);
   int k;
   const bool aCallback = recibir && r.status == 200;
+  size_t llegaron = 0;
   while (buf && (k = esp_http_client_read(h, buf, TROZO)) > 0) {
+    llegaron += k;
     if (aCallback) { if (!(*recibir)((const uint8_t*)buf, k, total > 0 ? total : -1)) { r.error = "cortado"; break; } }
     else if (r.cuerpo.size() < 65536) r.cuerpo.append(buf, k);
+  }
+  // si la conexión se cae a la mitad, el read devuelve <= 0 igual que al terminar: sin esto el archivo corto pasa por completo
+  if (aCallback && r.error.empty() && (k < 0 || (total > 0 && llegaron < (size_t)total))) {
+    r.error = "se cortó la descarga"; r.causa = CF_CORTADA;
+    Serial.printf("[oficina] descarga cortada: llegaron %u de %d bytes (read=%d)\n", (unsigned)llegaron, total, k);
   }
   free(buf);
   esp_http_client_close(h);
