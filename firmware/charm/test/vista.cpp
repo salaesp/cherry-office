@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
   { Inicio e = in; e.globo = GL_ESCRIBIENDO; e.gesto = GE_TRABAJANDO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTrabajando"); }
   { Inicio e = in; e.globo = GL_DORMIR; e.gesto = GE_DUERME; e.mas = 0; e.linea = "Sin conexión"; e.colorLinea = tema::PELIGRO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinConexion"); }
   { Inicio e = in; e.cara = Cara(); pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinCara"); }
-  Inicio it = in; it.linea = "7:42 · Pasta"; it.iconoLinea = I_TEMPORIZ; it.colorLinea = tema::AVISO; it.mas = 4;
+  Inicio it = in; it.linea = "7:42 · Pasta"; it.iconoLinea = I_TEMPORIZ; it.colorLinea = tema::AVISO; it.mas = 4; it.globo = GL_TEMPORIZADOR;
   pantallaInicio(l, it); guias(l, hablarApagar); guardar("InicioTemporizador");
 
   // los gestos de la cara, uno por cuadro: Gesto-<nombre>-<n>.ppm
@@ -75,6 +75,16 @@ int main(int argc, char** argv) {
         caraFina(l, cara, 20, 20, 5, poseDe((GestoCara)g, (uint32_t)i * 430, i % 3));
         guardar(std::string("Gesto-") + nombres[g] + "-" + std::to_string(i));
       }
+  }
+
+  // todos los globos, a dos cuadros: Globos-<n>.ppm (para compararlos con los de la oficina)
+  for (int c = 0; c < 2; c++) {
+    l.llenar(tema::FONDO);
+    for (int g = GL_PENSANDO; g <= GL_ALCELU; g++) {
+      const int i = g - GL_PENSANDO;
+      globo(l, 4 + (i % 4) * 59, 14 + (i / 4) * 54, (GloboCara)g, (uint32_t)c * 6, g == GL_BANDEJA ? 3 : 0, 2);
+    }
+    guardar("Globos-" + std::to_string(c));
   }
 
   // Hoy
@@ -143,7 +153,7 @@ int main(int argc, char** argv) {
   Llamada ll; ll.nombre = "Ana"; ll.cara = cara; ll.estado = L_HABLA; ll.ms = 133000; ll.subtitulo = "…se pisa con el dentista. La paso a las 16.";
   ll.hechos = {{"Reunión con Juli: 16:00"}}; ll.hechoMs = 130000; ll.boca = 2;
   pantallaLlamada(l, ll); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("Llamada");
-  { Llamada lp = ll; lp.estado = L_PIENSA; lp.subtitulo = ""; lp.haciendo = "Mirando la agenda de Juli"; lp.ms = 150000;
+  { Llamada lp = ll; lp.estado = L_PIENSA; lp.subtitulo = ""; lp.haciendo = "Mirando la agenda de Juli"; lp.globo = GL_AGENDA; lp.ms = 150000;
     pantallaLlamada(l, lp); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("LlamadaHaciendo"); }
   Llamada le = ll; le.estado = L_ESCUCHA; le.ms = 141000; le.subtitulo = "Dale, y avisale a Juli…"; { const int nv[9] = {4, 10, 35, 60, 48, 70, 30, 55, 20}; for (int i = 0; i < 9; i++) le.niveles[i] = nv[i]; }
   pantallaLlamada(l, le); guias(l, {I_MANO, I_COLGAR, 0, tema::PELIGRO}); guardar("LlamadaEscucha");

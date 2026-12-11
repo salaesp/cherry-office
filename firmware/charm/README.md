@@ -13,7 +13,7 @@ Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
 
 **Inicio** en el medio: la hora y la fecha chiquitas arriba y ella grande (el busto de la oficina, al doble de detalle y con ojos y boca),
 que respira, parpadea y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro,
-la lupa…), la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
+la lupa…, o el de la herramienta: la agenda, un sobre, la plata, el teléfono, algo al celu), el cronómetro si hay un temporizador andando, la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
 fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el temporizador o por qué no anda («Sin conexión»). Desde ahí:
 - **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.

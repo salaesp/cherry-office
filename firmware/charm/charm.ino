@@ -44,7 +44,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.19"
+#define VERSION_CHARM "3.0.20"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -119,7 +119,7 @@ struct Pregunta {
   std::vector<HechoOf> hechos;       // lo que hizo mientras contestaba (se puede deshacer)
   int16_t* audio = nullptr; size_t audioN = 0;
   // la respuesta en vivo: lo que lleva escrito y qué está haciendo (con `cambio`, que sube con cada novedad; bajo `mutex`)
-  std::string parcial, haciendo; std::atomic<int> cambio{0};
+  std::string parcial, haciendo, globo; std::atomic<int> cambio{0};   // globo: el de la herramienta («agenda»…), si tiene
 };
 struct CharlaOf { std::string sesion, titulo; long long cuando = 0; };
 struct RecordarOf { int id = 0; std::string tema, hecho, de; };
@@ -664,9 +664,9 @@ static void tareaDePregunta(void* arg) {
       if (rv.status == 404) fallar(p, "Se perdió la respuesta.");
       if (rv.status != 200 || !leerJson(rv.cuerpo, j)) continue;             // un tropiezo: se vuelve a preguntar
       if (j["listo"].verdad()) break;
-      std::string parcial = j["texto"].texto(), haciendo = j["haciendo"].texto();
+      std::string parcial = j["texto"].texto(), haciendo = j["haciendo"].texto(), globo = j["globo"].texto();
       xSemaphoreTake(mutex, portMAX_DELAY);
-      if (parcial != p->parcial || haciendo != p->haciendo) { p->parcial = parcial; p->haciendo = haciendo; p->cambio++; }
+      if (parcial != p->parcial || haciendo != p->haciendo || globo != p->globo) { p->parcial = parcial; p->haciendo = haciendo; p->globo = globo; p->cambio++; }
       xSemaphoreGive(mutex);
     }
     if (!j["error"].texto().empty()) fallar(p, j["error"].texto());
@@ -1058,7 +1058,7 @@ static void pasoLlamadaVivo() {
   if (v.estado != VV_CONECTANDO) vivoAtendio = true;
   llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
   llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
-  llamada.haciendo = v.haciendo;
+  llamada.haciendo = v.haciendo; llamada.globo = GL_NADA;
   redibujar = true;
 }
 
@@ -1108,7 +1108,7 @@ static void pasoLlamada() {
     if (pregunta->fase == 1 && pregunta->cambio.load() != vistoLl) {
       xSemaphoreTake(mutex, portMAX_DELAY);
       vistoLl = pregunta->cambio.load();
-      llamada.haciendo = pregunta->haciendo;
+      llamada.haciendo = pregunta->haciendo; llamada.globo = globoDeEstado(pregunta->globo);
       xSemaphoreGive(mutex);
       redibujar = true;
     }
@@ -1118,7 +1118,7 @@ static void pasoLlamada() {
       anotarCharla(p->entendido, p->reply);
       ponerTemporizador(p->tempS, p->tempTexto);
       for (auto& h : p->hechos) { llamada.hechos.push_back({h.texto}); hechosLlamada.push_back(h.id); llamada.hechoMs = millis() - llamadaDesde; }
-      llamada.estado = L_HABLA; llamada.subtitulo = p->reply; llamada.haciendo.clear();
+      llamada.estado = L_HABLA; llamada.subtitulo = p->reply; llamada.haciendo.clear(); llamada.globo = GL_NADA;
       int16_t* a = p->audio; size_t n = p->audioN; p->audio = nullptr;
       const std::string dicho = p->reply;
       soltar(p);
@@ -1394,6 +1394,7 @@ static Inicio armarInicio() {
   if (falta > 0) {
     v.linea = cuentaAtras((uint32_t)falta) + " · " + (rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador"));
     v.colorLinea = tema::AVISO; v.iconoLinea = I_TEMPORIZ;
+    v.globo = GL_TEMPORIZADOR;                       // el cronómetro, si no hay nada más importante
   }
   if (!hayDatos) return v;
   if (datos.status != 200) {                         // dormida: no llega a la oficina
@@ -1407,7 +1408,7 @@ static Inicio armarInicio() {
   const GloboCara haciendo = globoDeEstado(datos.haciendo);
   if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
   else if (!pv.empty()) { v.globo = GL_BANDEJA; v.globoNum = (int)pv.size(); }
-  else v.globo = GL_CAFE;                            // libre
+  else if (falta <= 0) v.globo = GL_CAFE;            // libre (con un temporizador andando queda el cronómetro)
   return v;
 }
 

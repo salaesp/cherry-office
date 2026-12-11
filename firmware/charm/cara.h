@@ -202,7 +202,8 @@ inline void caraFina(Lienzo& l, const Cara& c, int x, int y, int k, const PoseCa
 
 /* ---------- los globos de la oficina ---------- */
 enum GloboCara { GL_NADA, GL_PENSANDO, GL_ESCRIBIENDO, GL_LEYENDO, GL_BUSCANDO, GL_CONSULTANDO, GL_HABLANDO, GL_DORMIR, GL_CAFE,
-                 GL_AVISO, GL_PERMISO, GL_ERROR, GL_LISTO, GL_BANDEJA, GL_REUNION };
+                 GL_AVISO, GL_PERMISO, GL_ERROR, GL_LISTO, GL_BANDEJA, GL_REUNION,
+                 GL_AGENDA, GL_MENSAJE, GL_TELEFONO, GL_PLATA, GL_TEMPORIZADOR, GL_ALCELU };
 /* Los colores de los globos (G2 en la oficina). */
 namespace globo_color {
 static const uint16_t k = hex565(0x2a1f2e), w = hex565(0xffffff), r = hex565(0xe2574c), R = hex565(0xa83a32), b = hex565(0x4a80c6),
@@ -213,9 +214,16 @@ static const uint16_t k = hex565(0x2a1f2e), w = hex565(0xffffff), r = hex565(0xe
 static const int GLOBO_ANCHO = 24, GLOBO_ALTO = 18;   // sin el piquito (3 más abajo) ni la sombra
 static const uint32_t GLOBO_CUADRO_MS = 125;         // como en la oficina: un cuadro cada 125 ms
 
-/* El estado de un agente en la oficina («escribiendo», «leyendo»…, el de /api/actividad) → su globo, como `GLO_EST` allá. */
+/* El estado de un agente en la oficina («escribiendo», «leyendo»…, el de /api/actividad) → su globo, como `GLO_EST` allá; o el
+   globo de la herramienta que está usando, si tiene uno propio («agenda», «mensaje»…: ActividadRegistro.globo en la oficina). */
 inline GloboCara globoDeEstado(const std::string& e) {
   if (e.empty()) return GL_NADA;
+  if (e == "agenda") return GL_AGENDA;
+  if (e == "mensaje") return GL_MENSAJE;
+  if (e == "telefono") return GL_TELEFONO;
+  if (e == "plata") return GL_PLATA;
+  if (e == "temporizador") return GL_TEMPORIZADOR;
+  if (e == "alcelu") return GL_ALCELU;
   if (e == "pensando") return GL_PENSANDO;
   if (e == "leyendo") return GL_LEYENDO;
   if (e == "buscando") return GL_BUSCANDO;
@@ -269,8 +277,8 @@ inline void globo(Lienzo& l, int x, int y, GloboCara tipo, uint32_t t, int num, 
         else p(cx + xx, cy + yy, c565);
       }
   };
-  auto txt = [&](const char* const* filas, int n, int bx, int by, uint16_t c565) {
-    for (int j = 0; j < n; j++) for (int i = 0; filas[j][i]; i++) if (filas[j][i] == 'k') p(bx + i, by + j, c565);
+  auto txt = [&](const char* const* filas, int n, int bx, int by, uint16_t c565, char letra = 'k') {
+    for (int j = 0; j < n; j++) for (int i = 0; filas[j][i]; i++) if (filas[j][i] == letra) p(bx + i, by + j, c565);
   };
   switch (tipo) {
     case GL_PENSANDO: for (int i = 0; i < 3; i++) r(2 + i * 5, 5, 4, 4, i <= (int)((t >> 1) % 3) ? C::k : C::S); break;
@@ -327,6 +335,42 @@ inline void globo(Lienzo& l, int x, int y, GloboCara tipo, uint32_t t, int num, 
       r(8, 0, 2, 2, C::k); r(6, 2, 6, 1, C::k); r(5, 3, 8, 6, C::k); r(6, 3, 5, 6, C::Y); r(7, 3, 2, 5, C::y); r(3, 9, 12, 2, C::k); r(4, 9, 10, 1, C::Y); r(8, 11, 2, 2, C::k);
       if ((t >> 2) % 2) { ln(1, 3, 2, 1, C::k, 1); ln(16, 3, 15, 1, C::k, 1); }
       break;
+    case GL_AGENDA:          // hoja de calendario con los aros y el día marcado
+      r(2, 2, 14, 12, C::k); r(3, 3, 12, 3, C::r); r(3, 6, 12, 7, C::w); r(5, 0, 2, 4, C::k); r(11, 0, 2, 4, C::k); p(5, 1, C::s); p(11, 1, C::s);
+      for (int fy = 0; fy < 3; fy++) for (int fx = 0; fx < 5; fx++) r(4 + fx * 2, 7 + fy * 2, 1, 1, C::s);
+      if ((t >> 2) % 2) { r(9, 8, 3, 3, C::b); p(10, 9, C::w); } else r(10, 9, 1, 1, C::b);
+      break;
+    case GL_MENSAJE:         // sobre cerrado, y el puntito de nuevo
+      r(1, 3, 16, 10, C::k); r(2, 4, 14, 8, C::w); ln(2, 4, 8, 9, C::k, 1); ln(15, 4, 9, 9, C::k, 1); r(8, 9, 2, 1, C::k);
+      if ((t >> 2) % 2) { r(14, 0, 4, 4, C::k); r(15, 1, 2, 2, C::g); }
+      break;
+    case GL_TELEFONO: {      // el tubo del teléfono y el ring
+      static const char* const tubo[] = {"GGGG          ", "GgggG         ", "GggggG        ", "GgggG         ", "GggG          ", "GggG          ",
+                                         "GgggG         ", " GgggG     GG ", "  GgggG   GggG", "   GggggGGgggG", "    GgggggggG ", "     GGGGGGG  "};
+      txt(tubo, 12, 2, 1, C::G, 'G'); txt(tubo, 12, 2, 1, C::g, 'g');
+      if ((t >> 1) % 2) { ln(9, 4, 11, 2, C::k, 1); ln(11, 6, 15, 2, C::k, 1); ln(14, 7, 16, 5, C::k, 1); } else { p(10, 3, C::k); p(13, 4, C::k); }
+      break;
+    }
+    case GL_PLATA: {         // billete con el signo y una moneda que cae
+      static const char* const pesos[] = {" k ", "kkk", "k  ", "kkk", "  k", "kkk", " k "};
+      r(1, 5, 16, 9, C::G); r(2, 6, 14, 7, C::g); txt(pesos, 7, 8, 6, C::G); p(3, 7, C::G); p(14, 11, C::G); p(3, 11, C::G); p(14, 7, C::G);
+      const int cy = (t >> 1) % 2;
+      aro(14, 2 + cy, 2, C::Y, C::y); p(14, 2 + cy, C::Y);
+      break;
+    }
+    case GL_TEMPORIZADOR: {  // cronómetro con la aguja que da la vuelta
+      static const int8_t A[8][2] = {{0, -4}, {3, -3}, {4, 0}, {3, 3}, {0, 4}, {-3, 3}, {-4, 0}, {-3, -3}};
+      r(8, 0, 2, 1, C::k); r(7, 1, 4, 1, C::k); aro(9, 8, 6, C::k, C::w); p(15, 3, C::k); p(14, 2, C::k);
+      ln(9, 8, 9 + A[t % 8][0], 8 + A[t % 8][1], C::r, 1); p(9, 8, C::k);
+      break;
+    }
+    case GL_ALCELU: {        // flecha que entra al celular
+      r(10, 0, 7, 14, C::k); r(11, 1, 5, 10, C::l); r(13, 12, 1, 1, C::s);
+      const int dx = t % 4 < 3 ? (int)(t % 4) : 2;
+      ln(1 + dx, 6, 6 + dx, 6, C::b, 2); ln(5 + dx, 3, 8 + dx, 6, C::b, 1); ln(5 + dx, 9, 8 + dx, 6, C::b, 1);
+      if (t % 4 == 3) { r(12, 3, 3, 1, C::b); r(12, 5, 3, 1, C::b); r(12, 7, 2, 1, C::b); }
+      break;
+    }
     default: break;
   }
   if (num > 0) {   // el numerito rojo, arriba a la derecha
