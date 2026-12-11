@@ -457,6 +457,25 @@ describe('contratar en un paso', () => {
     expect((await llamar(b, 'PATCH', '/api/agentes/rosa', { departamento: 'nada' })).status).toBe(400)
   })
 
+  test('con Drive conectado lo revisa también, solo para leer, y la consigna pide lo compartido y lo nuevo', async () => {
+    const { b } = await preparar()
+    const { catalogoDe } = await import('../../src/conectores.js')
+    const leerDrive = 'mcp__claude_ai_Google_Drive__search_files'
+    catalogoDe(b.servicios)!.fijar([...catalogo,
+      { nombre: 'Google Drive', prefijo: 'mcp__claude_ai_Google_Drive', estado: 'connected', herramientas: [leerDrive, 'mcp__claude_ai_Google_Drive__share_file'] }])
+    const r = await llamar(b, 'POST', '/api/secretaria/contratar', { nombre: 'Rosa' })
+    expect(r.obj.config.fuentes.map((f: any) => f.id)).toEqual(['whatsapp', 'gmail', 'calendario', 'drive'])
+    const rosa = b.servicios.oficinas.activa()!.oficina.agentes.find((a) => a.id === 'rosa')!
+    expect(rosa.conectores).toContainEqual({ servidor: 'Google Drive', leer: [leerDrive], actuar: [] })
+    expect(r.obj.fuentes.find((f: any) => f.id === 'drive')).toMatchObject({ nombre: 'Google Drive', problema: null })
+    const { fuenteDrive } = await import('../../src/secretaria.js')
+    const act = b.servicios.oficinas.requerirActiva()
+    const m = fuenteDrive.material({ s: b.servicios, act, cfg: { id: 'drive', cada: { valor: 4, unidad: 'horas' } }, cursor: { desde: 1_800_000_000 }, duenio: 'Ana', ahora: 1_800_010_000 } as any)
+    expect(m!.texto).toContain("sharedWithMe and modifiedTime > '2027-01-15T08:00:00Z'")
+    expect(m!.texto).toContain("createdTime > '2027-01-15T08:00:00Z'")
+    expect(m!.texto).toMatch(/No compartas, muevas, renombres ni borres nada/)
+  })
+
   test('elegir un chat desde la secretaría lo elige en WhatsApp; prender Gmail le asigna el conector', async () => {
     const { b, wa } = await preparar()
     const otro = '5491188888888@s.whatsapp.net'

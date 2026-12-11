@@ -48,7 +48,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.24"
+#define VERSION_CHARM "3.0.25"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -2285,18 +2285,18 @@ static void tocarCharla(const Gesto& g) {
 
 static void tocarAjustes(const Gesto& g) {
   if (g.y >= AJUSTES_ALTO) { volver(); return; }    // debajo del panel: cerrarlo
-  if (AJ_CONEXION.dentro(g.x, g.y)) { abrirConexion(VI_AJUSTES); return; }
-  if (AJ_BRILLO.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.brillo = escalonEn(AJ_BRILLO, g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
-  if (AJ_VOLUMEN.cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.volumen = escalonEn(AJ_VOLUMEN, g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
-  if (AJ_NO_MOLESTAR.dentro(g.x, g.y)) {
+  if (AJ_CONEXION().dentro(g.x, g.y)) { abrirConexion(VI_AJUSTES); return; }
+  if (AJ_BRILLO().cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.brillo = escalonEn(AJ_BRILLO(), g.x); placa_brillo(brilloAhora()); guardarAjustes(); redibujar = true; return; }
+  if (AJ_VOLUMEN().cerca(g.x, g.y, TOQUE_EXTRA)) { ajustes.volumen = escalonEn(AJ_VOLUMEN(), g.x); aplicarAjustes(); placa_pitido(1320, 80); guardarAjustes(); redibujar = true; return; }
+  if (AJ_NO_MOLESTAR().dentro(g.x, g.y)) {
     const time_t t = time(nullptr);
     if (noMolestar()) rtcNoMolestarHasta = 0;
     else if (t > 1600000000) rtcNoMolestarHasta = t + NO_MOLESTAR_S;
     else { mostrarCartel("Todavía no sé la hora", "", tema::AVISO); return; }
     redibujar = true; return;
   }
-  if (AJ_APAGA.dentro(g.x, g.y)) { ajustes.apaga = (ajustes.apaga + 1) % 3; guardarAjustes(); redibujar = true; return; }
-  if (AJ_MAS.dentro(g.x, g.y)) { vista = VI_MAS_AJUSTES; redibujar = true; }
+  if (AJ_APAGA().dentro(g.x, g.y)) { ajustes.apaga = (ajustes.apaga + 1) % 3; guardarAjustes(); redibujar = true; return; }
+  if (AJ_MAS().dentro(g.x, g.y)) { vista = VI_MAS_AJUSTES; redibujar = true; }
 }
 
 static void tocarMasAjustes(const Gesto& g) {

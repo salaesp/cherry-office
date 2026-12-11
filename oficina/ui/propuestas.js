@@ -198,7 +198,7 @@ App.Propuestas = (function () {
   function origen(o) {
     if (!o || !(o.de || o.cita)) return null;
     var por = String(o.por || '').toLowerCase();
-    var ico = /mail|correo|gmail/.test(por) ? 'mail' : /calend/.test(por) ? 'calendario' : 'charla';
+    var ico = /mail|correo|gmail/.test(por) ? 'mail' : /calend/.test(por) ? 'calendario' : /drive/.test(por) ? 'carpeta' : 'charla';
     var quien = [o.de, o.por ? 'por ' + o.por : '', o.cuando].filter(Boolean).join(', ').replace(', por ', ' por ');
     return h('div.prop-origen' + (/whats/.test(por) ? '.wa' : ico === 'mail' ? '.mail' : ''), App.icono(ico),
       h('div', quien ? h('span', quien + (o.cita ? ': ' : '')) : null, o.cita ? h('q', o.cita) : null));

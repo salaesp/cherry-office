@@ -35,7 +35,7 @@ App.Nav = (function () {
     departamentos: ['equipo', 'departamentos'], contratar: ['equipo', 'contratar'], creador: ['equipo', 'creador'],
     'reunion-nueva': ['equipo', 'reuniones'], 'flujos-editor': ['trabajo', 'flujos'], trabajo: ['trabajo'],
     tarea: ['trabajo'], 'tarea-editor': ['trabajo'], flujo: ['trabajo', 'flujos'],
-    biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'memoria'], carpeta: ['archivos', 'carpeta'],
+    biblioteca: ['archivos', 'biblioteca'], conocimiento: ['archivos', 'memoria'], carpeta: ['archivos', 'carpeta'], gente: ['archivos', 'gente'],
     flujos: ['trabajo', 'flujos'], proyectos: ['trabajo'], proyecto: ['trabajo']
   };
   function lugarDe(modo) {
@@ -63,7 +63,7 @@ App.Nav = (function () {
   /* la ruta válida más cercana a `r`, o null si `r` ya lleva a algo */
   var SUBS = {
     bandeja: ['hoy', 'parte', 'permisos', 'revisar'],
-    archivos: ['biblioteca', 'memoria', 'conocimiento', 'entregables', 'carpeta'],
+    archivos: ['biblioteca', 'memoria', 'conocimiento', 'gente', 'entregables', 'carpeta'],
     trabajo: ['agenda', 'todo', 'tareas', 'flujos', 'asuntos', 'corridas', 'proyectos'],
     equipo: ['departamentos', 'contratar', 'creador', 'reuniones', 'nueva-reunion']
   };
@@ -381,6 +381,8 @@ App.Nav = (function () {
           else if (m !== 'biblioteca' || docRuta) { docRuta = null; App.Biblioteca.abrir(); }
         }
         else if (r.a === 'memoria') { if (m !== 'conocimiento') App.Conocimiento.abrir(); }
+        /* #/archivos/gente/<slug>: la ficha linda de una persona (gente.js); sin slug, la lista */
+        else if (r.a === 'gente') { if (m !== 'gente' || App.Gente.abierta() !== (r.b || null) || traer === true) App.Gente.abrir(r.b || null); }
         else if (r.a === 'entregables') {
           var ea = m === 'entregables' && App.Entregables.donde() === 'archivos' ? App.Entregables.abierta() : undefined;
           if (r.b) { if (ea !== +r.b) App.Entregables.archivo(+r.b); }
@@ -447,6 +449,7 @@ App.Nav = (function () {
     if (modo === 'flujo') return '#/trabajo/flujos/ver/' + encodeURIComponent(App.Flujos.fichaAbierta() || '');
     if (modo === 'biblioteca') return '#/archivos/biblioteca';
     if (modo === 'conocimiento') return '#/archivos/memoria';
+    if (modo === 'gente') return App.Gente.ruta();
     if (modo === 'carpeta') { var c = App.Carpeta.ruta(); return '#/archivos/carpeta' + (c ? '/' + c.split('/').map(encodeURIComponent).join('/') : ''); }
     if (modo === 'trabajo') return App.Trabajo.ruta();
     if (modo === 'proyectos' || modo === 'proyecto') return App.Proyectos.ruta();
@@ -816,6 +819,7 @@ App.Nav = (function () {
     App.add(App.vaciar(col), cabecera('Archivos'), h('div.lista-cuerpo', h('div.lista-bloques', App.caja([
       fila('bombilla', 'Memoria', 'memoria', '#/archivos/memoria'),
       fila('libro', 'Biblioteca', 'biblioteca', '#/archivos/biblioteca', d.navBib),
+      fila('personas', 'Gente', 'gente', '#/archivos/gente'),
       fila('bandeja', 'Entregas', 'entregables', '#/archivos/entregables'),
       fila('carpeta', 'Carpeta de la oficina', 'carpeta', '#/archivos/carpeta')]))));
   }
