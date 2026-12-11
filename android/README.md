@@ -20,6 +20,12 @@ con sus tarjetas, revisar entregas, audio, adjuntar). Lo nativo es solo lo que l
   Cada aviso va en el canal que dice su `canal` (Te necesitan, Entregas, Respuestas, Avance), para silenciarlos o apagarlos
   aparte desde Ajustes › Apps › Oficina › Notificaciones (o «Qué avisos suenan» en «Avisos en este teléfono»). Uno que
   llega con `actualiza` reemplaza al que sigue en pantalla sin sonar, y si ya lo sacaste no vuelve.
+- **Lo que está pasando ahora** (`EnCurso.kt`, Live Updates de Android 16): con los avisos prendidos, la oficina manda en
+  `vivos` la foto de lo que está en curso (`backend/src/en-curso.ts`): una delegación en sus 45 segundos para deshacer
+  (cuenta para atrás, «Deshacer» y «Arrancar ya»), el encargo que sale de ahí, una respuesta de charla que pasa el minuto y
+  una revisión de la secretaría que pediste. Se ven como pastilla en la barra de arriba y arriba de todo en la pantalla
+  bloqueada; no suenan, se cambian en el lugar y se van solos al terminar. La llamada en vivo también se destaca así, con
+  lo que va durando. Antes de Android 16 son un aviso fijo común; se apagan en Ajustes › Apps › Oficina › Notificaciones › En curso.
 - **Llamada en vivo con la secretaría** (`Llamada.kt`, `LlamadaActivity.kt`): la llamada en vivo de Ajustes › Voz, con
   GPT-Live o con Gemini, nativa y como una llamada de teléfono. Sigue con la pantalla apagada o mientras usás otra app, con un aviso fijo de llamada
   y su botón para colgar. Suena por el auricular del teléfono (acercarlo a la oreja apaga la pantalla) o por los auriculares
@@ -75,6 +81,7 @@ es la de `desktop/package.json`.
 |---|---|
 | `MainActivity.kt` | Abre la oficina en Chrome (TWA) en la ruta que toca; sin oficina vinculada, la pantalla de vincular |
 | `AvisosNativos.kt` | Espera los avisos de la oficina y los dibuja; los botones (`AccionAviso`); arranque con el teléfono |
+| `EnCurso.kt` | Lo que está pasando ahora como Live Updates de Android 16 (la foto `vivos` que llega con los avisos) |
 | `AjustesAvisos.kt` | Lo que pide la web: abrir los ajustes de avisos de la app, prender los avisos |
 | `Delegacion.kt` | El DelegationService de la TWA, con un diagnóstico de lo que pregunta el navegador |
 | `Llamada.kt`, `LlamadaActivity.kt` | La llamada en vivo (servicio con aviso fijo, por dónde suena, pedidos a la oficina) y su pantalla |

@@ -11,7 +11,8 @@ fun codigoVersion(): Int = versionOficina().substringBefore('-').split('.').map 
 
 android {
     namespace = "app.oficina.android"
-    compileSdk = 35
+    // 36 (Android 16) para las Live Updates (EnCurso.kt); el comportamiento sigue siendo el de targetSdk
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.oficina.android"

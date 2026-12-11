@@ -71,6 +71,8 @@ class Llamada : Service() {
 
     private var audio: AudioManager? = null
     private var silenciado = false
+    /** cuándo empezó a hablarse (no mientras conecta): el reloj del aviso y de la pastilla de arriba */
+    private var inicio = 0L
     private var ruta = Ruta.AURICULAR
     private var hayBluetooth = false
     private var fase = EstadoLlamada.Fase.CONECTANDO
@@ -331,6 +333,7 @@ class Llamada : Service() {
         silenciado = si
         motor?.silenciar(si)
         publicar()
+        if (estado.value.activa) notificar(aviso(texto))
     }
 
     private fun soltarAudio() {
@@ -377,6 +380,7 @@ class Llamada : Service() {
     private fun poner(fase: EstadoLlamada.Fase, texto: String) {
         val cambia = fase != this.fase || texto != this.texto
         this.fase = fase; this.texto = texto
+        if (inicio == 0L && fase in listOf(EstadoLlamada.Fase.ESCUCHANDO, EstadoLlamada.Fase.PENSANDO, EstadoLlamada.Fase.HABLANDO)) inicio = System.currentTimeMillis()
         // el motor avisa a cada rato (Gemini, con cada pedazo de audio): solo se publica si cambió algo
         if (cambia) publicar()
         if (cambia && estado.value.activa) notificar(aviso(texto))
@@ -392,8 +396,9 @@ class Llamada : Service() {
     private fun aviso(texto: String): Notification {
         val colgar = PendingIntent.getService(this, 1, Intent(this, Llamada::class.java).setAction(COLGAR), PendingIntent.FLAG_IMMUTABLE)
         val abrir = PendingIntent.getActivity(this, 2, Intent(this, LlamadaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val silenciar = PendingIntent.getService(this, 3, Intent(this, Llamada::class.java).setAction(SILENCIAR), PendingIntent.FLAG_IMMUTABLE)
         val persona = Person.Builder().setName(nombre).setImportant(true).build()
-        return NotificationCompat.Builder(this, CANAL)
+        val b = NotificationCompat.Builder(this, CANAL)
             .setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle("En llamada con $nombre")
             .setContentText(texto)
@@ -403,7 +408,10 @@ class Llamada : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(abrir)
             .setStyle(NotificationCompat.CallStyle.forOngoingCall(persona, colgar))
-            .build()
+            .addAction(0, if (silenciado) "Activar micrófono" else "Silenciar", silenciar)
+        // lo que va durando, en el aviso y en la pastilla verde de arriba (Android 16 la destaca como Live Update)
+        if (inicio > 0) b.setWhen(inicio).setShowWhen(true).setUsesChronometer(true)
+        return EnCurso.destacar(b).build()
     }
 
     private fun notificar(n: Notification) {

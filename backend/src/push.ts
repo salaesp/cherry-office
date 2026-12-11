@@ -26,6 +26,7 @@ import { ErrorAPI } from './errores.js'
 import type { Obj } from './json.js'
 import { atrapar, no404, no405, type APIHandler, type Query, type SubRouter } from './router.js'
 import { registrarModulo, type Servicios } from './servicios.js'
+import { firmaVivos, type Vivo } from './en-curso.js'
 
 const b64u = (b: Buffer) => b.toString('base64url')
 const desdeB64u = (s: string) => Buffer.from(s, 'base64url')
@@ -308,6 +309,7 @@ export class AvisosPush {
   private subs: Guardada[] = []
   private visto?: Map<string, Mensaje>
   private timer?: NodeJS.Timeout
+  private timerVivos?: NodeJS.Timeout
   private mirando = false
   private colas = new Map<string, Cola>()
   private seq = 0
@@ -333,6 +335,10 @@ export class AvisosPush {
   private enSilencioGuardado = new Map<string, Map<string, Mensaje>>()
   /** la última vez que la app dijo que la estás usando (cualquier pantalla: compu o celular) */
   private presencia = 0
+  /** Lo que está pasando ahora (en-curso.ts) y su versión: la app de Android lo muestra como Live Updates. */
+  private vivos: Vivo[] = []
+  private vivosFirma = '[]'
+  private vivosN = 0
   /** Cambia en cada arranque: si la app trae otra, su `desde` es de antes y no vale. */
   readonly epoca = randomBytes(6).toString('base64url')
   /** Sujeto del JWT (lo piden los servicios de push, Apple incluido: tiene que ser mailto: o https:). Es el del proyecto, no
@@ -351,6 +357,8 @@ export class AvisosPush {
     log?: { info(m: string): void; error(m: string): void }
     fetch?: Fetch
     cadaMs?: number
+    /** cada cuánto se mira lo que está pasando ahora (default 3 s) */
+    vivosMs?: number
     /** cuánto sin novedades antes de mandar lo que no es urgente (default 40 s) */
     calmaMs?: number
     /** lo más que espera lo que no es urgente aunque siga llegando algo (default 2 min) */
@@ -443,12 +451,17 @@ export class AvisosPush {
     if (this.timer || (!this.subs.length && !this.hayExtras())) return
     this.timer = setInterval(() => void this.mirar(), this.op.cadaMs ?? 8000)
     this.timer.unref?.()
+    // lo que está pasando ahora (las Live Updates) va aparte y más seguido: es una foto barata y no suena
+    this.timerVivos = setInterval(() => void this.mirarVivos(), this.op.vivosMs ?? 3000)
+    this.timerVivos.unref?.()
     void this.mirar()
   }
 
   parar() {
     if (this.timer) clearInterval(this.timer)
+    if (this.timerVivos) clearInterval(this.timerVivos)
     this.timer = undefined
+    this.timerVivos = undefined
     this.visto = undefined
     this.tanda.clear()
     this.retenidas.clear()
@@ -519,6 +532,32 @@ export class AvisosPush {
       this.mirando = false
     }
   }
+
+  /** Lo que está pasando ahora (GET /api/en-curso): si cambió, despierta a las apps de Android que esperan, que lo reciben
+   *  entero en `vivos`. Solo para la app nativa: no suena, no pasa por el no molestar ni por WhatsApp. */
+  private mirandoVivos = false
+  async mirarVivos() {
+    if (this.mirandoVivos || !this.subs.some((x) => x.endpoint.startsWith(NATIVO))) return
+    this.mirandoVivos = true
+    try {
+      const r = await this.op.router().handle('GET', '/api/en-curso', {})
+      if (r.status !== 200) return
+      const vs = ((JSON.parse(r.json.toString('utf8')) as Obj).vivos ?? []) as Vivo[]
+      const firma = firmaVivos(vs)
+      if (firma === this.vivosFirma) return
+      this.vivos = vs
+      this.vivosFirma = firma
+      this.vivosN++
+      for (const id of this.colas.keys()) this.despertar(id)
+    } catch (e) {
+      this.op.log?.error(`push: en curso: ${e instanceof Error ? e.message : e}`)
+    } finally {
+      this.mirandoVivos = false
+    }
+  }
+
+  /** La versión de lo que está pasando ahora: la app la manda de vuelta y recibe `vivos` cuando cambia. */
+  versionVivos() { return `${this.epoca}.${this.vivosN}` }
 
   /** El tope de preguntas por día (Ajustes › Secretaría, docs/plan-proactiva.md, etapa 5): las propuestas de la secretaría
    *  (canal `sec_propuesta`) suenan hasta `tope` por día local; las siguientes pasan a lo para leer. Lo cambiado de una que
@@ -670,7 +709,7 @@ export class AvisosPush {
   async accion(b: Obj): Promise<Obj> {
     const aviso = typeof b.aviso === 'string' ? b.aviso : '', accion = typeof b.accion === 'string' ? b.accion : ''
     const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 4000) : ''
-    const m = /^(permiso|entrega|pregunta|nourgente|aviso)-(.+)$/.exec(aviso)
+    const m = /^(permiso|entrega|pregunta|nourgente|aviso|vivo)-(.+)$/.exec(aviso)
     if (!m || !accion) throw new ErrorAPI(400, 'Ese aviso no tiene acciones.')
     const [, tipo, id] = m as unknown as [string, string, string]
     const r = this.op.router()
@@ -691,7 +730,13 @@ export class AvisosPush {
         .then((x) => { if (x.status >= 400) this.op.log?.error(`push: no pude mandar la respuesta en la charla (${x.status})`) })
         .catch((e) => this.op.log?.error(`push: ${e instanceof Error ? e.message : e}`))
     }
-    if (tipo === 'permiso') {
+    if (tipo === 'vivo') {
+      // una delegación en sus segundos para «Deshacer» (en-curso.ts): frenarla o que arranque ya, como en la tarjeta
+      const d = /^delegacion-(\d+)$/.exec(id)
+      if (!d || !['cancelar', 'ya'].includes(accion)) throw new ErrorAPI(400, 'Esa acción no existe.')
+      await pedir(`/api/charlas/tarjetas/${d[1]}`, { accion })
+      await this.mirarVivos()
+    } else if (tipo === 'permiso') {
       if (!['una_vez', 'siempre', 'rechazar'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')
       await pedir(`/api/permisos/${encodeURIComponent(id)}`, { decision: accion })
     } else if (tipo === 'entrega') {
@@ -786,13 +831,16 @@ export class AvisosPush {
   }
 
   /** La app de Android espera lo nuevo después de `desde` (de esta `epoca`) hasta `ms`; 404 si no está anotada. */
-  async esperar(id: unknown, desde: unknown, epoca: unknown, ms = 45_000): Promise<Obj> {
+  async esperar(id: unknown, desde: unknown, epoca: unknown, ms = 45_000, vivos?: unknown): Promise<Obj> {
     const nid = idNativo(id)
     if (!nid || !this.subs.some((x) => x.endpoint === NATIVO + nid)) throw new ErrorAPI(404, 'Este teléfono no está anotado para avisos.')
     const d = epoca === this.epoca && typeof desde === 'string' && /^\d+$/.test(desde) ? Number(desde) : 0
     const cola = this.cola(nid)
     const nuevos = () => cola.mensajes.filter((x) => x.n > d)
-    if (!nuevos().length && ms > 0) {
+    // la app que entiende las Live Updates manda la versión que tiene de lo que está pasando; la vieja no la manda y no las recibe
+    const conVivos = typeof vivos === 'string'
+    const vivosNuevos = () => conVivos && vivos !== this.versionVivos()
+    if (!nuevos().length && !vivosNuevos() && ms > 0) {
       let listo!: () => void
       const espera = new Promise<void>((r) => { listo = r })
       cola.esperando.add(listo)
@@ -800,7 +848,7 @@ export class AvisosPush {
       try { await espera } finally { clearTimeout(t); cola.esperando.delete(listo) }
       if (!this.subs.some((x) => x.endpoint === NATIVO + nid)) throw new ErrorAPI(404, 'Este teléfono no está anotado para avisos.')
     }
-    return { epoca: this.epoca, ultimo: this.seq, mensajes: nuevos().map((x) => x.m) }
+    return { epoca: this.epoca, ultimo: this.seq, mensajes: nuevos().map((x) => x.m), ...(conVivos ? { vivos: this.vivos, vivosVersion: this.versionVivos() } : {}) }
   }
 
   private cola(id: string): Cola {
@@ -950,7 +998,7 @@ export class PushRouter implements SubRouter {
       if (ruta === '/api/push/nativo/esperar') {
         // ms: cuánto esperar como mucho (0 = contestar ya; la app lo usa para confirmar que llega a la oficina)
         const ms = /^\d+$/.test(q.ms ?? '') ? Math.min(Number(q.ms), 45_000) : 45_000
-        return method === 'GET' ? [200, await this.push.esperar(q.id, q.desde, q.epoca, ms)] : no405
+        return method === 'GET' ? [200, await this.push.esperar(q.id, q.desde, q.epoca, ms, q.vivos)] : no405
       }
       return no404
     })

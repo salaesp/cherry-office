@@ -1,0 +1,108 @@
+package app.oficina.android
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Lo que está pasando ahora en la oficina, a la vista mientras dura: las Live Updates de Android 16 (una pastilla en la
+ * barra de arriba, arriba de todo en la pantalla bloqueada y primero en la lista). Una delegación en sus segundos para
+ * «Deshacer» (con la cuenta para atrás), un encargo que corre, una respuesta que tarda y una revisión que pediste.
+ *
+ * La oficina manda la foto entera (`vivos` en GET /api/push/nativo/esperar, backend/src/en-curso.ts) cada vez que cambia:
+ * se muestra cada uno por su `tag` y se saca lo que ya no está. No suenan. Antes de Android 16 se ven como un aviso fijo
+ * común. Los botones vuelven a la oficina como los de los avisos (AccionAviso).
+ */
+object EnCurso {
+    const val CANAL = "en_curso"
+    /** el id de todos los vivos: los distingue el `tag` */
+    const val ID = 3
+
+    /** Android 16 lo destaca solo si la app lo pide (Notification.EXTRA_REQUEST_PROMOTED_ONGOING) */
+    private const val PEDIR_DESTACADO = "android.requestPromotedOngoing"
+
+    fun crearCanal(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CANAL, "En curso", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Lo que está pasando ahora: algo por arrancar, un encargo, una respuesta larga o una revisión que pediste. No suena."
+                setSound(null, null)
+                enableVibration(false)
+            })
+    }
+
+    /** La foto que mandó la oficina: muestra o cambia cada vivo y saca los que ya terminaron. */
+    @Synchronized
+    fun mostrar(ctx: Context, vivos: JSONArray) {
+        crearCanal(ctx)
+        val siguen = mutableSetOf<String>()
+        for (i in 0 until vivos.length()) {
+            val v = vivos.optJSONObject(i) ?: continue
+            val tag = v.optString("tag")
+            if (tag.isBlank()) continue
+            siguen += tag
+            AvisosNativos.notificar(ctx, tag, ID, armar(ctx, v))
+        }
+        val nm = NotificationManagerCompat.from(ctx)
+        for (tag in mostrados(ctx) - siguen) nm.cancel(tag, ID)
+    }
+
+    /** Sin conexión con la oficina lo que se ve ya no es cierto: se saca todo (vuelve con la próxima foto). */
+    @Synchronized
+    fun limpiar(ctx: Context) {
+        val nm = NotificationManagerCompat.from(ctx)
+        for (tag in mostrados(ctx)) nm.cancel(tag, ID)
+    }
+
+    private fun mostrados(ctx: Context): Set<String> = try {
+        ctx.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.id == ID && it.tag != null }.map { it.tag }.toSet()
+    } catch (_: Exception) { emptySet() }
+
+    /** Lo que Android 16 pide para destacar un aviso fijo: que la app lo pida (el resto lo cumple el aviso: fijo, con título). */
+    fun destacar(b: NotificationCompat.Builder): NotificationCompat.Builder =
+        b.addExtras(Bundle().apply { putBoolean(PEDIR_DESTACADO, true) })
+
+    private fun armar(ctx: Context, v: JSONObject): Notification {
+        val tag = v.optString("tag")
+        val ruta = v.optString("url").substringAfter('#', "").let { if (it.startsWith("/")) "#$it" else "#/bandeja/hoy" }
+        val b = NotificationCompat.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle(v.optString("titulo").ifBlank { "Oficina" })
+            .setContentText(v.optString("texto"))
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(AvisosNativos.abrirApp(ctx, ruta, tag.hashCode()))
+        // el reloj lo lleva el teléfono: para atrás hasta que arranca, o lo que lleva trabajando
+        val hasta = v.optLong("hasta")
+        val desde = v.optLong("desde")
+        if (hasta > 0) b.setWhen(hasta).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+        else if (desde > 0) b.setWhen(desde).setShowWhen(true).setUsesChronometer(true)
+        if (v.optBoolean("indeterminado")) b.setProgress(0, 0, true)
+        v.optJSONObject("agente")?.let { a -> AvisosNativos.cara(a.optString("nombre"), a.optString("color"))?.let { b.setLargeIcon(it) } }
+        val botones = v.optJSONArray("botones")
+        for (i in 0 until minOf(botones?.length() ?: 0, 3)) {
+            val bt = botones!!.getJSONObject(i)
+            b.addAction(AccionAviso.boton(ctx, v, bt.optString("id"), bt.optString("titulo"), null))
+        }
+        destacar(b)
+        val n = b.build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) conLoDe16(ctx, n, v) else n
+    }
+
+    /** Lo que solo existe desde Android 16: el texto corto de la pastilla y la barra de avance propia de las Live Updates. */
+    private fun conLoDe16(ctx: Context, n: Notification, v: JSONObject): Notification {
+        val b = Notification.Builder.recoverBuilder(ctx, n)
+        v.optString("chip").takeIf { it.isNotBlank() }?.let { b.setShortCriticalText(it) }
+        if (v.optBoolean("indeterminado")) b.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+        return b.build()
+    }
+}
