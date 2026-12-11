@@ -16,8 +16,10 @@
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado y con el modo mesa,
 //   en vez de apagarse queda de reloj. Con batería, a los 10 minutos apagado duerme del todo (aunque el celu esté de puente) y se
 //   despierta cada 15 minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para
-//   que el celu se conecte. Tocar la pantalla apagada (o levantarlo, si está prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10
-//   minutos, así en la mochila igual se duerme.
+//   que el celu se conecte. Con la pantalla apagada el táctil duerme: la prende un botón (dormido del todo, BOOT). Levantarlo (si está
+//   prendido en Más ajustes; viene apagado) la prende un ratito (un vistazo): eso no vuelve a contar los 10 minutos, así en la mochila
+//   igual se duerme. Cada sensor está prendido solo mientras se usa: el acelerómetro con «Al levantarlo» y la pantalla apagada, el
+//   micrófono mientras escucha y el parlante mientras suena (en la llamada, de punta a punta). El giroscopio no se usa.
 //   PWR: vuelve (cierra lo que esté encima, o apaga la pantalla en Inicio).
 //   BOOT apretado 5 segundos al encender: borra la configuración.
 // Vincular: la primera vez se suma desde el celu (Android, Chrome): Ajustes › Dispositivos › Sumar charm, por Bluetooth. Después
@@ -44,7 +46,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.19"
+#define VERSION_CHARM "3.0.20"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -584,6 +586,7 @@ static void tareaDeGrabar(void*) {
       grabN = grabN + TANDA;
       if (grabAuto && (finDeHabla.muestra(grabNivel, 20) || finDeHabla.vencio())) break;   // la llamada: terminó de hablar
     }
+    placa_mic(false);                                // el micrófono, prendido solo mientras escucha
     grabActiva = false;
   }
 }
@@ -594,8 +597,9 @@ static bool empezarGrabacion(const std::string& tarjeta = "", bool automatico = 
   int b = !wavOcupado[0] ? 0 : !wavOcupado[1] ? 1 : -1;
   if (b < 0) { mostrarCartel("Esperá un momento", "", tema::AVISO); return false; }
   if (!hayCamino() && cfg.ssid.empty()) { mostrarCartel("Sin conexión", "", tema::PELIGRO); return false; }
+  if (!placa_mic(true)) { mostrarCartel("No anda el micrófono", "", tema::PELIGRO); return false; }
   wavOcupado[b] = true; grabBuffer = b;
-  if (!automatico) placa_pitido(1320, 50);
+  if (!automatico) placa_pitido(1320, 50);           // el micrófono ya está prendido: el pitido dice que escucha
   grabDestino = wavs[b] + 22;                        // 44 bytes = 22 muestras de cabecera
   grabN = 0; grabNivel = 0; grabParar = false; grabError = false; grabAuto = automatico; grabActiva = true;
   grabConBoot = !automatico; grabTarjeta = tarjeta;
@@ -1891,8 +1895,7 @@ static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
   if (!suelto) apagadaDesde = millis();               // un vistazo no vuelve a contar los 10 minutos para dormirse
-  if (hay & PLACA_OK_MOVIM) placa_movimiento();      // cómo quedó apoyado: lo que cuenta es moverlo desde acá
-  levantar = Levantar();
+  levantar = Levantar();                             // el acelerómetro se prende ahora (en el loop): cuenta moverlo desde acá
 }
 
 static bool ocupado() { return vista == VI_LLAMADA || (vista == VI_CHARLA && vistaCharla.modo != MC_NORMAL) || pregunta || tocando; }
@@ -2087,7 +2090,7 @@ void setup() {
     despertarCallado();                              // si no hay nada, se vuelve a dormir ahí mismo
     if (placa_audio_iniciar()) { hay |= PLACA_OK_AUDIO; aplicarAjustes(); }   // hay algo: ahora sí el audio (para que suene)
   }
-  // lo despertó la pantalla: puede ser sin querer (en la mochila), así que es un vistazo y, si no se usa, se vuelve a dormir enseguida
+  // lo despertó la pantalla (versiones viejas: ahora el táctil duerme y no despierta): un vistazo que, si no se usa, se vuelve a dormir
   if (desperto == PLACA_DESPERTO_TOQUE) { suelto = true; vistazos = 1; apagadaDesde = millis() - DORMIR_MS - 1; tragar = true; }
   if (desperto == PLACA_DESPERTO_BOTON) usado();
   if (!arrancoApagado) { placa_pantalla_dormir(false); placa_brillo(brilloAhora()); }
@@ -2125,7 +2128,7 @@ void setup() {
 
   if (!configurado()) { vista = VI_VINCULAR; vinc = Vincular(); vinc.nombreBle = nombreBle(); }
   else vista = VI_INICIO;
-  if (arrancoApagado) { luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
+  if (arrancoApagado) { placa_pantalla_dormir(true); luz = LUZ_APAGADA; apagadaDesde = millis() - DORMIR_MS + 60000; }   // si no llega el aviso, en un minuto se vuelve a dormir
   xTaskCreatePinnedToCore(sondear, "sondeo", 12288, nullptr, 3, &tareaSondeo, 0);
   if (desperto == PLACA_DESPERTO_ENCENDIDO && !arrancoApagado) animarArranque();   // solo al prenderlo: despierto, directo
   ultimaUi = millis();
@@ -2551,6 +2554,12 @@ void loop() {
     vincularCon(config);
   }
 
+  // ---- cada sensor prendido solo si se usa ----
+  // el acelerómetro: con la pantalla apagada y «Al levantarlo» (y si no se pasó de vistazos); el parlante se apaga solo al rato de
+  // sonar, salvo en la llamada (el micrófono lo abre y lo cierra quien escucha)
+  if (hay & PLACA_OK_MOVIM) placa_movimiento_prender(luz == LUZ_APAGADA && ajustes.levantar && vistazos < MAX_VISTAZOS);
+  if (hay & PLACA_OK_AUDIO) placa_parlante_reposo(vista == VI_LLAMADA);
+
   // ---- entrada ----
   int tx = 0, ty = 0;
   const bool dedo = (hay & PLACA_OK_TACTIL) && placa_tactil(&tx, &ty);
@@ -2559,9 +2568,8 @@ void loop() {
   const bool pwr = (hay & PLACA_OK_BATERIA) && placa_pwr_corto();
   if (dedo || bootBajo || pwr) {
     if (luz == LUZ_APAGADA || vista == VI_MESA) {   // despertar la pantalla no cuenta como apretar nada (BOOT sí: hablar)
-      // tocar la pantalla apagada es un vistazo (puede ser sin querer: en la mochila); un botón, no
-      if (luz == LUZ_APAGADA && dedo && !bootBajo && !pwr) { suelto = true; if (vistazos < MAX_VISTAZOS) vistazos++; }
-      else usado();
+      // con la pantalla apagada el táctil duerme: la prende un botón (el dedo solo llega acá en el modo mesa)
+      usado();
       prenderPantalla();
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }

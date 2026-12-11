@@ -166,14 +166,19 @@ celu, la llamada en vivo con Gemini y el puente nativo en la app de Android. Que
 - **Grabar:** mientras está apretado BOOT (la pantalla ya no graba), 16 kHz mono 16 bits, hasta 60 s. En la llamada corta sola cuando
   terminás de hablar. Por wifi va el WAV tal cual; por el puente, ADPCM.
 - **Batería y reposo:** la pantalla LCD gasta mientras está prendida: bajar la luz, apagarla y dormir del todo entre usos; despertar con un
-  toque, un botón o (si se prende en Más ajustes › «Al levantarlo»; viene apagado) al levantarlo. Con batería, a los 10 minutos de apagada duerme del todo **aunque el celu esté de puente** (antes una
+  botón o (si se prende en Más ajustes › «Al levantarlo»; viene apagado) al levantarlo. Con batería, a los 10 minutos de apagada duerme del todo **aunque el celu esté de puente** (antes una
   conexión Bluetooth abierta no lo dejaba dormir nunca: se descargaba en horas). Corta la conexión con el celu y se despierta cada 15
   minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth (anunciándose seguido) y esperando hasta
   20 s a que el celu se conecte (la app de Android se reconecta sola con `autoConnect`; la pantalla Puente de Chrome también, mientras esté
   abierta). Si el celu no aparece cuatro veces seguidas, deja de buscarlo hasta que se use. Levantarlo (dos movimientos en poco más de un
-  segundo, no un golpe solo) o tocar la pantalla apagada la prende 15 s: es un vistazo, que no vuelve a contar los 10 minutos; después de tres
-  vistazos seguidos sin usarlo, levantarlo ya no la prende. Un toque que lo despierta del sueño profundo también es un vistazo: si no se lo
-  usa, a los 15 s vuelve a dormirse del todo. Un botón lo despierta como siempre.
+  segundo, no un golpe solo) la prende 15 s: es un vistazo, que no vuelve a contar los 10 minutos; después de tres
+  vistazos seguidos sin usarlo, levantarlo ya no la prende. Desde la 3.0.19, con la pantalla apagada el táctil duerme del todo (no la
+  prende ni despierta el sueño profundo): la prende PWR o BOOT y, dormido del todo, BOOT.
+  **Sensores a pedido (3.0.19):** cada chip está prendido solo mientras se usa. El acelerómetro, con la pantalla apagada y «Al
+  levantarlo» prendido (21 lecturas por segundo, en bajo consumo); el giroscopio del QMI8658 no se prende nunca. Los micrófonos, mientras
+  escucha (al apretar BOOT se prenden antes del pitido; en la llamada en vivo, mientras dura; por turnos, en cada turno). El parlante se
+  prende al sonar algo y se apaga al segundo y medio sin sonar; en la llamada queda prendido hasta que se corta. El reloj PCF85063 y la
+  microSD no se usan ni se inician.
   Ajustes › Conexión dice cuánto durmió desde que se usó («Durmió») o qué no lo dejó dormir; el monitor serie lo cuenta con `[dormir]`.
   El brillo de fábrica es 50 % (la 3.0.13 lo bajó de 80 %, también en los charms que lo tenían guardado así, una sola vez).
   Antes de dormirse del todo apaga los dos chips de audio (micrófonos ES7210 y parlante ES8311) y el acelerómetro: siguen con

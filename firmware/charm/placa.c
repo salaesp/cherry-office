@@ -163,13 +163,31 @@ void placa_brillo(int p) {
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
 }
 
+static void tactil_dormir(bool dormir);
+
 void placa_pantalla_dormir(bool dormir) {
+  tactil_dormir(dormir);                              /* con la pantalla apagada no hay nada que tocar: el táctil duerme también */
   if (!panel) return;
   if (dormir) { placa_brillo(0); esp_lcd_panel_disp_sleep(panel, true); }
   else { esp_lcd_panel_disp_sleep(panel, false); vTaskDelay(pdMS_TO_TICKS(10)); }
 }
 
 /* ---------------- táctil (CST816) ---------------- */
+/* Con la pantalla apagada duerme del todo (no despierta nada: se prende con un botón). Dormido no contesta por I2C y solo lo
+   despierta un pulso en TP_RST; después de eso tarda ~60 ms en arrancar, así que se lo configura en la primera lectura pasado ese rato. */
+static bool tactil_dormido = false;
+static TickType_t tactil_listo = 0;                   /* desde cuándo se lo puede configurar (0: ya está) */
+
+static void tactil_dormir(bool dormir) {
+  if (!dev_tactil || dormir == tactil_dormido) return;
+  if (dormir) { escribir(dev_tactil, 0xE5, 0x03); tactil_dormido = true; return; }   /* 0xE5 = 3: dormir del todo */
+  gpio_set_level(PIN_TP_RST, 0); vTaskDelay(pdMS_TO_TICKS(5));
+  gpio_set_level(PIN_TP_RST, 1);
+  tactil_listo = xTaskGetTickCount() + pdMS_TO_TICKS(60);
+  if (!tactil_listo) tactil_listo = 1;
+  tactil_dormido = false;
+}
+
 static bool iniciar_tactil(void) {
   gpio_config_t g = {0};
   g.pin_bit_mask = 1ULL << PIN_TP_RST; g.mode = GPIO_MODE_OUTPUT;
@@ -186,6 +204,12 @@ static bool iniciar_tactil(void) {
 }
 
 bool placa_tactil(int* x, int* y) {
+  if (tactil_dormido) return false;
+  if (tactil_listo) {                                  /* recién despierto: esperar a que arranque y que no se duerma solo */
+    if ((int32_t)(xTaskGetTickCount() - tactil_listo) < 0) return false;
+    if (escribir(dev_tactil, 0xFE, 0x01) != ESP_OK) return false;
+    tactil_listo = 0;
+  }
   uint8_t b[5];
   if (leer(dev_tactil, 0x02, b, 5) != ESP_OK) return false;
   if ((b[0] & 0x0F) == 0) return false;
@@ -232,20 +256,36 @@ bool placa_enchufada(void) { uint8_t s = 0; return leer(dev_pmu, 0x00, &s, 1) ==
 
 /* ---------------- movimiento (QMI8658) ---------------- */
 static int16_t ultimo[3];
-static bool hay_ultimo = false;
+static bool hay_ultimo = false, imu_prendido = false;
+static TickType_t imu_desde = 0;                       /* recién prendido: las primeras lecturas no valen */
+
+/* Prendido solo cuando se usa (la pantalla apagada con «Al levantarlo»), en el modo de bajo consumo: 21 lecturas por segundo, y
+   el charm mira una cada 150 ms. Apagado: CTRL7 sin sensores y CTRL1 sin su reloj interno. El giroscopio no se prende nunca. */
+#define IMU_ODR 0x0D                                   /* CTRL2, los 4 bits de abajo: 21 Hz de bajo consumo (normal de antes: 0x06, 125 Hz) */
+void placa_movimiento_prender(bool prender) {
+  if (!dev_imu || prender == imu_prendido) return;
+  if (prender) {
+    escribir(dev_imu, 0x02, 0x40);                     /* CTRL1: direcciones que avanzan solas, con el reloj interno */
+    escribir(dev_imu, 0x03, 0x10 | IMU_ODR);           /* CTRL2: ±4 g */
+    escribir(dev_imu, 0x08, 0x01);                     /* CTRL7: solo el acelerómetro */
+    imu_desde = xTaskGetTickCount();
+  } else {
+    escribir(dev_imu, 0x08, 0x00); escribir(dev_imu, 0x02, 0x41);
+  }
+  imu_prendido = prender; hay_ultimo = false;
+}
 
 static bool iniciar_imu(void) {
   dev_imu = agregar(ADDR_IMU);
   if (!dev_imu) dev_imu = agregar(ADDR_IMU2);
   uint8_t v = 0;
   if (leer(dev_imu, 0x00, &v, 1) != ESP_OK || v != 0x05) { ESP_LOGW(TAG, "QMI8658: no contesta (id 0x%02x)", v); dev_imu = NULL; return false; }
-  escribir(dev_imu, 0x02, 0x40);             /* CTRL1: direcciones que avanzan solas */
-  escribir(dev_imu, 0x03, 0x16);             /* CTRL2: acelerómetro a ±4 g */
-  escribir(dev_imu, 0x08, 0x01);             /* CTRL7: prender el acelerómetro */
+  imu_prendido = true; placa_movimiento_prender(false);   /* queda apagado hasta que se use */
   return true;
 }
 
 bool placa_movimiento(void) {
+  if (!imu_prendido || xTaskGetTickCount() - imu_desde < pdMS_TO_TICKS(150)) return false;
   uint8_t b[6];
   if (leer(dev_imu, 0x35, b, 6) != ESP_OK) return false;
   int16_t a[3] = {(int16_t)(b[0] | b[1] << 8), (int16_t)(b[2] | b[3] << 8), (int16_t)(b[4] | b[5] << 8)};
@@ -261,6 +301,16 @@ bool placa_movimiento(void) {
 
 /* ---------------- audio (ES7210: micrófonos · ES8311: parlante) ---------------- */
 static esp_codec_dev_handle_t mic, parlante;
+/* Cada chip prendido solo mientras se usa: los dos gastan varios mA prendidos. El micrófono, mientras escucha (placa_mic); el
+   parlante se prende al sonar algo y se apaga solo al rato (placa_parlante_reposo), salvo en la llamada, que lo retiene. Abrir y
+   cerrar comparten el I2S entre tareas: van con candado. */
+static SemaphoreHandle_t audio_mx;
+static bool mic_abierto = false, parlante_abierto = false;
+static volatile int parlante_usos = 0;                 /* sonidos andando ahora */
+static volatile TickType_t parlante_ultimo = 0;        /* cuándo terminó el último */
+static int volumen = PARLANTE_VOL;
+static const esp_codec_dev_sample_info_t FORMATO = { .bits_per_sample = 16, .channel = 2, .sample_rate = FRECUENCIA };
+#define PARLANTE_REPOSO_MS 1500                        /* sin sonar este rato, se apaga */
 
 static bool iniciar_audio(void) {
   i2s_chan_handle_t tx = NULL, rx = NULL;
@@ -298,26 +348,84 @@ static bool iniciar_audio(void) {
   mic = dm.codec_if ? esp_codec_dev_new(&dm) : NULL;
   if (!mic) return false;
 
-  esp_codec_dev_sample_info_t fs = { .bits_per_sample = 16, .channel = 2, .sample_rate = FRECUENCIA };
+  audio_mx = xSemaphoreCreateMutex();
+  if (!audio_mx) return false;
+  /* se prueban los dos y quedan cerrados: el micrófono se abre al escuchar y el parlante al sonar */
+  esp_codec_dev_sample_info_t fs = FORMATO;
   if (esp_codec_dev_open(mic, &fs) != ESP_CODEC_DEV_OK) return false;
-  esp_codec_dev_set_in_gain(mic, MIC_GANANCIA);
-  if (parlante && esp_codec_dev_open(parlante, &fs) == ESP_CODEC_DEV_OK) esp_codec_dev_set_out_vol(parlante, PARLANTE_VOL);
+  esp_codec_dev_close(mic);
+  if (parlante && esp_codec_dev_open(parlante, &fs) == ESP_CODEC_DEV_OK) esp_codec_dev_close(parlante);
   else parlante = NULL;
   return true;
 }
 
+bool placa_mic(bool abrir) {
+  if (!mic || !audio_mx) return false;
+  bool ok = true;
+  xSemaphoreTake(audio_mx, portMAX_DELAY);
+  if (abrir && !mic_abierto) {
+    esp_codec_dev_sample_info_t fs = FORMATO;
+    ok = esp_codec_dev_open(mic, &fs) == ESP_CODEC_DEV_OK;
+    if (ok) { esp_codec_dev_set_in_gain(mic, MIC_GANANCIA); mic_abierto = true; }
+  } else if (!abrir && mic_abierto) {
+    esp_codec_dev_close(mic); mic_abierto = false;
+  }
+  xSemaphoreGive(audio_mx);
+  return ok;
+}
+
 bool placa_audio_leer(int16_t* estereo, size_t pares) {
-  return mic && esp_codec_dev_read(mic, estereo, (int)(pares * 4)) == ESP_CODEC_DEV_OK;
+  return mic && mic_abierto && esp_codec_dev_read(mic, estereo, (int)(pares * 4)) == ESP_CODEC_DEV_OK;
+}
+
+/* Para sonar algo: lo prende si hace falta (y cuenta que está sonando, así el reposo no lo apaga en medio). */
+static bool parlante_tomar(void) {
+  if (!parlante || !audio_mx) return false;
+  xSemaphoreTake(audio_mx, portMAX_DELAY);
+  if (!parlante_abierto) {
+    esp_codec_dev_sample_info_t fs = FORMATO;
+    if (esp_codec_dev_open(parlante, &fs) == ESP_CODEC_DEV_OK) {
+      esp_codec_dev_set_out_vol(parlante, volumen);
+      parlante_abierto = true;
+      static int16_t silencio[2 * 160];                /* 10 ms de silencio: que arranque antes de lo que suena */
+      esp_codec_dev_write(parlante, silencio, sizeof silencio);
+      esp_codec_dev_write(parlante, silencio, sizeof silencio);
+    }
+  }
+  const bool ok = parlante_abierto;
+  if (ok) parlante_usos++;
+  xSemaphoreGive(audio_mx);
+  return ok;
+}
+static void parlante_soltar(void) {
+  xSemaphoreTake(audio_mx, portMAX_DELAY);
+  parlante_usos--; parlante_ultimo = xTaskGetTickCount();
+  xSemaphoreGive(audio_mx);
+}
+
+void placa_parlante_reposo(bool retener) {
+  if (!parlante || !audio_mx) return;
+  if (retener) { if (!parlante_abierto && parlante_tomar()) parlante_soltar(); return; }   /* la llamada: prendido de punta a punta */
+  /* con el micrófono abierto no se apaga: comparten el I2S y la librería deja colgado el cierre de uno mientras el otro anda */
+  if (!parlante_abierto || mic_abierto || parlante_usos > 0 || xTaskGetTickCount() - parlante_ultimo < pdMS_TO_TICKS(PARLANTE_REPOSO_MS)) return;
+  xSemaphoreTake(audio_mx, portMAX_DELAY);
+  if (parlante_abierto && !mic_abierto && parlante_usos == 0) { esp_codec_dev_close(parlante); parlante_abierto = false; }
+  xSemaphoreGive(audio_mx);
 }
 
 void placa_volumen(int p) {
   if (p < 0) p = 0;
   if (p > 100) p = 100;
-  if (parlante) esp_codec_dev_set_out_vol(parlante, p);
+  volumen = p;
+  if (parlante && audio_mx) {
+    xSemaphoreTake(audio_mx, portMAX_DELAY);
+    if (parlante_abierto) esp_codec_dev_set_out_vol(parlante, p);
+    xSemaphoreGive(audio_mx);
+  }
 }
 
 void placa_pitido(int hz, int ms) {
-  if (!parlante) return;
+  if (!parlante_tomar()) return;
   static int16_t b[2 * 160];                   /* 10 ms */
   const int vueltas = ms / 10;
   uint32_t fase = 0, paso = (uint32_t)((uint64_t)hz * 65536 / FRECUENCIA);
@@ -333,16 +441,18 @@ void placa_pitido(int hz, int ms) {
     }
     esp_codec_dev_write(parlante, b, sizeof b);
   }
+  parlante_soltar();
 }
 
 void placa_audio_tocar(const int16_t* mono, size_t n) {
-  if (!parlante) return;
+  if (!parlante_tomar()) return;
   static int16_t b[2 * 256];
   for (size_t i = 0; i < n; i += 256) {
     size_t k = n - i < 256 ? n - i : 256;
     for (size_t j = 0; j < k; j++) { b[2 * j] = mono[i + j]; b[2 * j + 1] = mono[i + j]; }
     esp_codec_dev_write(parlante, b, (int)(k * 4));
   }
+  parlante_soltar();
 }
 
 /* ---------------- dormir ---------------- */
@@ -366,9 +476,11 @@ static void dormir_audio(void) {
   static const uint8_t es8311[][2] = {{0x32, 0x00}, {0x17, 0x00}, {0x0E, 0xFF}, {0x12, 0x02}, {0x14, 0x00}, {0x0D, 0xFA}, {0x15, 0x00},
                                       {0x02, 0x10}, {0x00, 0x00}, {0x00, 0x1F}, {0x01, 0x30}, {0x01, 0x00}, {0x45, 0x00}, {0x0D, 0xFC},
                                       {0x02, 0x00}};
-  if (mic || parlante) {
-    if (mic) esp_codec_dev_close(mic);
-    if (parlante) esp_codec_dev_close(parlante);
+  if (audio_mx) {                                     /* este arranque los abrió: cerrar lo que siga abierto alcanza */
+    xSemaphoreTake(audio_mx, portMAX_DELAY);
+    if (mic_abierto) { esp_codec_dev_close(mic); mic_abierto = false; }
+    if (parlante_abierto) { esp_codec_dev_close(parlante); parlante_abierto = false; }
+    xSemaphoreGive(audio_mx);
     return;
   }
   if (!bus) return;
@@ -381,17 +493,15 @@ void placa_dormir_profundo(uint32_t segundos) {
   if (segundos) esp_sleep_enable_timer_wakeup((uint64_t)segundos * 1000000ULL);
   placa_pantalla_dormir(true);
   dormir_audio();
-  /* el acelerómetro, apagado del todo (CTRL7 sin sensores y CTRL1 sin su reloj interno): dormido no se usa y al arrancar se prende */
-  if (dev_imu) { escribir(dev_imu, 0x08, 0x00); escribir(dev_imu, 0x02, 0x41); }
+  placa_movimiento_prender(false);                    /* el acelerómetro: dormido no se usa */
   /* la luz y el amplificador quedan abajo mientras duerme (sueltos, el amplificador hace «clic» y la luz puede prenderse) */
   ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
   gpio_set_level(PIN_LCD_LUZ, 0); gpio_hold_en(PIN_LCD_LUZ);
   gpio_set_direction(PIN_PARLANTE, GPIO_MODE_OUTPUT); gpio_set_level(PIN_PARLANTE, 0); gpio_hold_en(PIN_PARLANTE);
   gpio_deep_sleep_hold_en();
-  if (dev_tactil) escribir(dev_tactil, 0xFE, 0x00);     /* dejarlo dormir solo: un toque lo despierta y avisa por TP_INT */
+  /* el táctil ya quedó dormido del todo con la pantalla: tocarla no lo despierta, solo BOOT (o el reloj) */
   rtc_gpio_pullup_en(PIN_BOOT); rtc_gpio_pulldown_dis(PIN_BOOT);
-  rtc_gpio_pullup_en(PIN_TP_INT); rtc_gpio_pulldown_dis(PIN_TP_INT);
-  esp_sleep_enable_ext1_wakeup((1ULL << PIN_BOOT) | (1ULL << PIN_TP_INT), ESP_EXT1_WAKEUP_ANY_LOW);
+  esp_sleep_enable_ext1_wakeup(1ULL << PIN_BOOT, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_deep_sleep_start();
 }
 
