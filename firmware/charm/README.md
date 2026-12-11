@@ -244,7 +244,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   que digas llegue entero (si se corta el principio, el micrófono tarda en arrancar: subir `descartar` en `tareaDeGrabar`). Que los
   avisos y el temporizador suenen con la pantalla apagada, que la respuesta en voz se oiga entera y que en la llamada (en vivo y por
   turnos) se escuche y se oiga como antes. Si el «clic» del parlante molesta, subir `PARLANTE_REPOSO_MS`.
-- **Dar vuelta la pantalla (3.0.20):** en Más ajustes › Botones, prender «Dar vuelta la pantalla»: la imagen tiene que quedar
+- **La cara al prenderlo (3.0.20):** la cara queda guardada también cuando lo apagás, y la de la oficina se pide apenas llega lo
+  primero (antes iba después de las charlas y la Biblioteca, una conexión segura cada una, y se veía la «C» un buen rato). Apagarlo
+  con PWR largo y prenderlo: la cara tiene que estar desde el principio. La primera vez después de actualizar todavía no hay nada
+  guardado: el monitor serie dice `[arranque] la cara: no hay guardada, la pido a la oficina`, después `[arranque] la cara de la
+  oficina llegó … ms` y `[cara] guardada para el próximo arranque`; las veces siguientes, `la guardada (al prenderlo)`.
+- **Dar vuelta la pantalla (3.0.21):** en Más ajustes › Botones, prender «Dar vuelta la pantalla»: la imagen tiene que quedar
   derecha con el charm al revés, los toques caer donde se toca (si caen espejados, revisar el bloque `girada` de `placa_tactil`) y
   los íconos del costado quedar al lado de cada botón; BOOT sigue hablando y PWR volviendo. Apagarlo y prenderlo de nuevo (y después
   de dormir del todo) tiene que recordarlo.

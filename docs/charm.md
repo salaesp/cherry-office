@@ -44,7 +44,8 @@ abierto, va por el celu y sigue por ahí 3 minutos antes de volver a probar el w
 Para que sea más rápido: guarda el canal y el punto de acceso de la última vez en la memoria que sobrevive al sueño y va directo (si no
 sirve, busca la red como siempre); no corta el intento de conectarse que empezó al arrancar (antes el primer pedido lo cortaba y empezaba de
 nuevo); muestra lo que trajo la oficina sin esperar a la cara, y la cara queda guardada para el próximo despertar (no la vuelve a pedir si
-no cambió la secretaría). Si lo último anduvo por el celu, el primer pedido espera hasta 8 s a que el celu se reconecte (o a que conecte el
+no cambió la secretaría). La cara también queda guardada cuando lo apagás (en las preferencias, `cara`): al prenderlo se dibuja enseguida y
+la de la oficina se pide igual una vez, justo después de lo primero y antes de las charlas y la Biblioteca, por si cambió sin cambiar el nombre. Si lo último anduvo por el celu, el primer pedido espera hasta 8 s a que el celu se reconecte (o a que conecte el
 wifi, si por wifi se llegaba) en vez de ir por wifi y fallar. El monitor serie dice cuánto tardó: `[wifi] conectado … ms después de
 arrancar` y `[arranque] lo primero de la oficina llegó … ms después`. Arriba a la derecha en Inicio (como la barra de Android) y en los Ajustes, dos íconos dicen por dónde está
 conectado (wifi y Bluetooth: verde el que se usa, gris el que está, apagado el que no).
@@ -139,7 +140,7 @@ interfaz (`oficina/ui/pixel/`, que solo usa `fillStyle` y `fillRect`) y saca el 
   negro lo que queda por debajo de la mitad (el pelo oscuro, la ropa oscura), marca con una línea negra donde termina el pelo claro (así la cara no
   se pierde con el pelo rubio) y le pone un contorno. 22 × 22.
 
-El charm baja la cara al arrancar; si cambiás la apariencia de la secretaría, la ve al reiniciarse. Cambiar cómo se ve la cara es un cambio solo
+El charm baja la cara al arrancar (mientras, muestra la que guardó); si cambiás la apariencia de la secretaría, la ve al reiniciarse. Cambiar cómo se ve la cara es un cambio solo
 de la oficina: el charm dibuja los puntos que le llegan, así que no hay que volver a cargarle el firmware.
 Hace falta que la oficina tenga la carpeta `oficina/ui/pixel` (en el Docker y en la versión web está; la app de escritorio no la usa).
 
