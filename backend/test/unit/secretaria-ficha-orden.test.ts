@@ -94,6 +94,11 @@ describe('ordenar: lo que devuelve el modelo', () => {
     expect(necesitaOrden(con(5, 'Plata'), { dia: '2026-12-03', deshecha: false })).toBe(false)
     expect(necesitaOrden(con(6, 'Plata'), { dia: '2026-12-03', deshecha: false })).toBe(true)
     expect(necesitaOrden(con(4), { dia: '2026-12-03', deshecha: true })).toBe(false)
+    // con lo que había al ordenar: cuentan los del mismo día que no estaban, y los reemplazados
+    const hoy = (n: number): Ficha => ({ ...f, datos: Array.from({ length: n }, (_, i) => ({ cuando: '2026-12-12', origen: '', texto: `d${i}`, apartado: 'Plata' })) })
+    expect(necesitaOrden(hoy(4), { dia: '2026-12-12', deshecha: false, vistos: ['d0', 'd1'] })).toBe(false)
+    expect(necesitaOrden(hoy(5), { dia: '2026-12-12', deshecha: false, vistos: ['d0', 'd1'] })).toBe(true)
+    expect(necesitaOrden(hoy(5), { dia: '2026-12-12', deshecha: true, vistos: ['d0', 'd1', 'd2'] })).toBe(false)
   })
 })
 
@@ -132,10 +137,13 @@ describe('ordenar la ficha', () => {
     expect(p.apartados[0]).toBe('Quién es')
     expect(p.orden.ultima).toMatchObject({ puedeDeshacer: true, cambios: { antes: 2, despues: 2 } })
     expect(p.orden.ultima.cambios.juntados).toHaveLength(1)
+    // lo anotado mientras pensaba no quedó como visto: cuenta como nuevo para la próxima vez
+    expect(o.store.una(carpeta, 'juli')!.vistos).toHaveLength(2)
     expect((await llamar(b, 'POST', '/api/secretaria/memoria/ordenar-ficha/juli/deshacer', {})).status).toBe(200)
     const q = (await llamar(b, 'GET', '/api/secretaria/memoria/gente/juli')).obj
     expect(q.datos.map((d: { texto: string }) => d.texto).sort()).toEqual(['Apellido: De Franco.', 'Cumple el 1/12.', 'Es la pareja de Luis; se llama Julieta De Franco. Hace aritos de arcilla.'])
     expect(q.orden.ultima.puedeDeshacer).toBe(false)
+    expect(o.store.una(carpeta, 'juli')!.vistos).toHaveLength(3)
     expect((await llamar(b, 'POST', '/api/secretaria/memoria/ordenar-ficha/juli/deshacer', {})).status).toBe(409)
     // si el modelo devuelve cualquier cosa, no toca nada y la ficha muestra el error una vez
     b.servicios.motor.sinAgente = async () => 'perdón, no entendí'

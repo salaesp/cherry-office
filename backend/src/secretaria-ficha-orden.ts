@@ -9,7 +9,7 @@
 // - Se aplica directo y se guarda la ficha de antes (`sec_fichas_orden`, una por ficha, 30 días) para «Deshacer». Lo que se
 //   anotó mientras el modelo pensaba, o después de ordenar, no se pierde: se suma al resultado y al deshacer.
 // - Sola: una vuelta cada 15 minutos ordena UNA ficha que lo necesite (con datos sin apartado o con datos nuevos desde la
-//   última vez), con tope por día. A mano: «Ordenar la ficha» en el «⋯» de la ficha.
+//   última vez: los que no estaban al ordenar, por texto), con tope por día. A mano: «Ordenar la ficha» en el «⋯» de la ficha.
 import { ClaudeError } from './claude-runner.js'
 import { ErrorAPI } from './errores.js'
 import { objeto, type Obj } from './json.js'
@@ -165,20 +165,26 @@ export function agregadosDesde(base: Entrada[], ahora: Entrada[]): Entrada[] {
   return ahora.filter((d) => !k.has(plegar(d.texto)))
 }
 
+/** Las claves de los datos de una ficha (por texto), para saber después cuáles son nuevos. */
+export const clavesDatos = (ds: Entrada[]) => [...new Set(ds.map((d) => plegar(d.texto)))]
+
 /** ¿Toca ordenarla sola? Nunca ordenada: si tiene datos sin apartado o ya junta `minDatos`. Ordenada: si sumó
- *  `nuevosParaVolver` desde entonces (o alguno sin apartado). Deshecha: solo si sumó `nuevosParaVolver` desde que se deshizo. */
-export function necesitaOrden(f: Ficha, ultima?: { dia: string; deshecha: boolean }): boolean {
+ *  `nuevosParaVolver` desde entonces (o alguno sin apartado). Deshecha: solo si sumó `nuevosParaVolver` desde que se deshizo.
+ *  «Nuevos» son los datos que no estaban al ordenar o deshacer (`vistos`, por texto: cuentan aunque se anoten el mismo
+ *  día; uno reemplazado también cuenta). Las marcas de antes de `vistos` comparan por día. */
+export function necesitaOrden(f: Ficha, ultima?: { dia: string; deshecha: boolean; vistos?: string[] }): boolean {
   if (f.datos.length === 0) return false
   const sinApartado = f.datos.some((d) => !d.apartado)
   if (!ultima) return sinApartado || f.datos.length >= L.minDatos
-  const nuevos = f.datos.filter((d) => d.cuando > ultima.dia).length
+  const vistos = ultima.vistos ? new Set(ultima.vistos) : undefined
+  const nuevos = f.datos.filter((d) => (vistos ? !vistos.has(plegar(d.texto)) : d.cuando > ultima.dia)).length
   if (ultima.deshecha) return nuevos >= L.nuevosParaVolver
   return nuevos >= L.nuevosParaVolver || (sinApartado && nuevos > 0)
 }
 
 // MARK: - registro
 
-export type OrdenFichaFila = { oficina: string; slug: string; cuando: number; antes: string; despues: string; cambios: CambiosOrden; deshecha?: number; manual: boolean }
+export type OrdenFichaFila = { oficina: string; slug: string; cuando: number; antes: string; despues: string; cambios: CambiosOrden; deshecha?: number; manual: boolean; vistos?: string[] }
 
 class OrdenFichaStore {
   constructor(private readonly db: SQLiteDB) {
@@ -193,20 +199,24 @@ class OrdenFichaStore {
       manual INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (oficina, slug)
     )`)
+    // `vistos`: los datos que había al ordenar o deshacer (JSON de claves), para contar los nuevos aunque sean del mismo día
+    if (!db.query('PRAGMA table_info(sec_fichas_orden)').some((r) => txt(r.name) === 'vistos')) db.exec('ALTER TABLE sec_fichas_orden ADD COLUMN vistos TEXT')
   }
   una(oficina: string, slug: string): OrdenFichaFila | undefined {
     const r = this.db.query('SELECT * FROM sec_fichas_orden WHERE oficina=? AND slug=?', [oficina, slug])[0]
     if (!r) return undefined
     let cambios: CambiosOrden
     try { cambios = JSON.parse(txt(r.cambios)) as CambiosOrden } catch { cambios = { antes: 0, despues: 0, juntados: [], partidos: [], superados: [], sinCubrir: 0 } }
-    return { oficina, slug, cuando: num(r.cuando), antes: txt(r.antes), despues: txt(r.despues), cambios, ...(r.deshecha != null ? { deshecha: num(r.deshecha) } : {}), manual: num(r.manual) === 1 }
+    let vistos: string[] | undefined
+    try { const j = r.vistos == null ? undefined : JSON.parse(txt(r.vistos)); if (Array.isArray(j)) vistos = j.map(String) } catch {}
+    return { oficina, slug, cuando: num(r.cuando), antes: txt(r.antes), despues: txt(r.despues), cambios, ...(r.deshecha != null ? { deshecha: num(r.deshecha) } : {}), manual: num(r.manual) === 1, ...(vistos ? { vistos } : {}) }
   }
   guardar(f: Omit<OrdenFichaFila, 'deshecha'>) {
-    this.db.run(`INSERT INTO sec_fichas_orden(oficina, slug, cuando, antes, despues, cambios, deshecha, manual) VALUES (?,?,?,?,?,?,NULL,?)
-      ON CONFLICT(oficina, slug) DO UPDATE SET cuando=excluded.cuando, antes=excluded.antes, despues=excluded.despues, cambios=excluded.cambios, deshecha=NULL, manual=excluded.manual`,
-    [f.oficina, f.slug, f.cuando, f.antes, f.despues, JSON.stringify(f.cambios), f.manual ? 1 : 0])
+    this.db.run(`INSERT INTO sec_fichas_orden(oficina, slug, cuando, antes, despues, cambios, deshecha, manual, vistos) VALUES (?,?,?,?,?,?,NULL,?,?)
+      ON CONFLICT(oficina, slug) DO UPDATE SET cuando=excluded.cuando, antes=excluded.antes, despues=excluded.despues, cambios=excluded.cambios, deshecha=NULL, manual=excluded.manual, vistos=excluded.vistos`,
+    [f.oficina, f.slug, f.cuando, f.antes, f.despues, JSON.stringify(f.cambios), f.manual ? 1 : 0, f.vistos ? JSON.stringify(f.vistos) : null])
   }
-  deshacer(oficina: string, slug: string, cuando: number) { this.db.run('UPDATE sec_fichas_orden SET deshecha=? WHERE oficina=? AND slug=?', [cuando, oficina, slug]) }
+  deshacer(oficina: string, slug: string, cuando: number, vistos: string[]) { this.db.run('UPDATE sec_fichas_orden SET deshecha=?, vistos=? WHERE oficina=? AND slug=?', [cuando, JSON.stringify(vistos), oficina, slug]) }
   /** Ordenadas solas hoy (para el tope por día). */
   solasDesde(oficina: string, desde: number): number {
     return num(this.db.query('SELECT COUNT(*) AS n FROM sec_fichas_orden WHERE oficina=? AND manual=0 AND cuando>=?', [oficina, desde])[0]?.n)
@@ -287,7 +297,8 @@ export class ServicioOrdenFicha {
       mem.reemplazarFicha(carpeta, slug, armarFicha(g))
       // «despues» es solo lo que armó el orden: al deshacer, lo demás (lo anotado mientras tanto o después) se conserva
       const despues = armarFicha({ ...ahora, datos: r.datos })
-      this.store.guardar({ oficina: carpeta, slug, cuando: Date.now() / 1000, antes, despues, cambios: r.cambios, manual })
+      // vistos: solo lo que ordenó; lo anotado mientras el modelo pensaba cuenta como nuevo
+      this.store.guardar({ oficina: carpeta, slug, cuando: Date.now() / 1000, antes, despues, cambios: r.cambios, manual, vistos: clavesDatos(r.datos) })
       this.s.log.info(`secretaria: ficha ${slug} ordenada (${r.cambios.antes} → ${r.cambios.despues}, juntados=${r.cambios.juntados.length} partidos=${r.cambios.partidos.length} superados=${r.cambios.superados.length} sinCubrir=${r.cambios.sinCubrir}) seg=${((Date.now() - t0) / 1000).toFixed(1)}`)
       return r.cambios
     } finally {
@@ -325,7 +336,7 @@ export class ServicioOrdenFicha {
     antes.datos.push(...agregadosDesde(despues.datos, ahora.datos))
     antes.alias = ahora.alias
     mem.reemplazarFicha(carpeta, slug, armarFicha(antes))
-    this.store.deshacer(carpeta, slug, Date.now() / 1000)
+    this.store.deshacer(carpeta, slug, Date.now() / 1000, clavesDatos(antes.datos))
   }
 
   /** Una vuelta: ordena sola UNA ficha que lo necesite (la de más datos primero), si hay secretaría activa. */
@@ -346,7 +357,7 @@ export class ServicioOrdenFicha {
         const f = mem.leerFicha(act.carpeta, i.slug)
         if (!f) continue
         const u = this.store.una(act.carpeta, i.slug)
-        const ultima = u ? { dia: diaLocal(new Date((u.deshecha ?? u.cuando) * 1000)), deshecha: u.deshecha !== undefined } : undefined
+        const ultima = u ? { dia: diaLocal(new Date((u.deshecha ?? u.cuando) * 1000)), deshecha: u.deshecha !== undefined, ...(u.vistos ? { vistos: u.vistos } : {}) } : undefined
         if (!necesitaOrden(f, ultima)) continue
         try { await this.ordenar(act, i.slug, false) } catch { this.fallas.set(k, hoy) }
         return i.slug
