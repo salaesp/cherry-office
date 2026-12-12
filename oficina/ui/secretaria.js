@@ -38,9 +38,13 @@
     }
     function dibujar() {
       clearTimeout(reloj);
+      /* al vaciar la caja el contenedor pierde alto y el scroll vuelve arriba: se guarda y se repone */
+      var scrolls = [];
+      for (var el = caja.parentNode; el && el.nodeType === 1; el = el.parentNode) if (el.scrollTop > 0) scrolls.push([el, el.scrollTop]);
       App.vaciar(caja);
       if (!datos.config || !datos.agente) dibujarContratar();
       else dibujarConfig(datos.config);
+      scrolls.forEach(function (s) { s[0].scrollTop = s[1]; });
       if (datos.corriendo || datos.reporteCorriendo) reloj = setTimeout(function () { if (vivo) cargar(); }, 3000);
     }
     function fuente(id) { return (datos.fuentes || []).filter(function (f) { return f.id === id; })[0]; }
@@ -449,8 +453,8 @@
       var valor = de.length === 2 ? 'los-dos' : de[0];
       var LISTA = { gmail: ['gmail'], whatsapp: ['whatsapp'], 'los-dos': ['gmail', 'whatsapp'] };
       var TEXTO = { gmail: 'de tus mails enviados', whatsapp: 'de tus mensajes de WhatsApp', 'los-dos': 'de tus mails enviados y tus mensajes de WhatsApp' };
-      return App.ajuste('Aprende de', 'Lo que ya aprendió queda en su memoria',
-        App.elegir({ forma: 'segmento', etiqueta: 'Aprende de', valor: valor,
+      return App.ajuste('Aprende a escribir como vos de', 'Lo que vos mandaste; lo que ya aprendió queda en su memoria',
+        App.elegir({ forma: 'segmento', etiqueta: 'Aprende a escribir como vos de', valor: valor,
           opciones: [{ valor: 'gmail', titulo: 'Mails' }, { valor: 'whatsapp', titulo: 'WhatsApp' }, { valor: 'los-dos', titulo: 'Los dos' }],
           alCambiar: function (v) { guardar({ estiloDe: LISTA[v] }, 'Aprende a escribir como vos ' + TEXTO[v] + '.'); } }));
     }
