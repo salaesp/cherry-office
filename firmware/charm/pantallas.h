@@ -402,7 +402,8 @@ struct Inicio {
   int globoNum = 0;             // el numerito de la bandeja
   uint32_t ms = 0;              // el reloj de los gestos
   bool verHora = false;         // un rato: la hora, la fecha, los caminos a la oficina, la batería (y «Hoy», si no hay tarjeta)
-  TarjetaAhora ahora;           // lo de ahora (vacía: ella sola)
+  TarjetaAhora ahora;           // lo de ahora (vacía: ella sola); se ve un rato, con la hora, y después queda la flechita
+  uint16_t marca = 0;           // escondida la tarjeta: el puntito de su color al lado de «Hoy» (0: no hay nada)
   int bateria = -1; bool cargando = false;
   Enlace wifi = EN_NADA, ble = EN_NADA;
 };
@@ -439,6 +440,13 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
     l.rect(0, r.y, ANCHO, ALTO - r.y, tema::FONDO);
     tarjetaAhora(l, r, v.ahora);
   } else l.desvanecer(240, ALTO, tema::FONDO, false);
+  if (!tarjeta && !tira) {      // abajo, la flechita a Hoy (con el puntito si hay algo esperando ahí)
+    l.rect(0, 250, ANCHO, ALTO - 250, tema::FONDO); l.desvanecer(222, 250, tema::FONDO, false);
+    l.iconoEn(I_ARRIBA, ANCHO / 2, 248, v.marca ? v.marca : tema::SUAVE);
+    const int wh = anchoTexto(MEDIA, u32("Hoy"));
+    l.centrado(MEDIA, "Hoy", 258, tema::SUAVE);
+    if (v.marca) l.circulo(ANCHO / 2 - wh / 2 - 9, 258 + MEDIA.alto / 2 + 1, 3.5f, v.marca);
+  }
   if (!v.verHora) return;
   // la hora: grande con la fecha abajo si está sola; en un renglón si hay tarjeta (ella queda más arriba)
   const std::u32string hora = v.hora.empty() ? cortarConPuntos(TITULO, u32(v.nombre), der() - izq() - 40) : u32(v.hora);
@@ -456,11 +464,6 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   }
   enlacesArriba(l, v.wifi, v.ble);
   if (v.cara.hay()) globo(l, gx, gy, v.globo, v.ms / GLOBO_CUADRO_MS, v.globoNum, 2);   // el globo, encima de lo tapado
-  if (!tarjeta && !tira) {
-    l.rect(0, 250, ANCHO, ALTO - 250, tema::FONDO); l.desvanecer(214, 250, tema::FONDO, false);
-    l.iconoEn(I_ARRIBA, ANCHO / 2, 248, tema::SUAVE);
-    l.centrado(MEDIA, "Hoy", 258, tema::SUAVE);
-  }
 }
 
 

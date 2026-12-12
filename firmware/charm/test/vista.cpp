@@ -86,6 +86,11 @@ int main(int argc, char** argv) {
   { TarjetaAhora t = tira(tRes); t.rotulo = "3 cosas hoy"; t.titulo = "Reunión con Juli"; t.numero = "15:00";
     Inicio e = in; e.ahora = t; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioResumen"); }
   { Inicio e = in; e.globo = GL_PENSANDO; e.hora = ""; e.fecha = ""; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioRecienPrendido"); }
+  // pasado el rato, la tarjeta se esconde: ella entera y la flechita a Hoy con el puntito del color de lo que hay
+  { Inicio e = in; e.marca = tema::AVISO; e.globo = GL_AVISO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioEscondida"); }
+  { Inicio e = in; e.marca = tema::INFO; e.globo = GL_AGENDA; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioEscondidaReunion"); }
+  { Inicio e = in; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioNada"); }
+  { Inicio e = in; e.ahora = tMsj; e.gesto = GE_AVISO; e.globo = GL_AVISO; e.verHora = true; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioAvisoAlPrender"); }
   { TarjetaAhora t = tira(tReu); t.numero = "15:00"; Inicio e = in; e.ahora = t; e.globo = GL_AGENDA; e.verHora = true;
     pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioReunionHora"); }
 
