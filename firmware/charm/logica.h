@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -719,6 +720,65 @@ inline std::string duracionTexto(uint32_t segundos) {
   if (h == 0) return std::to_string(min) + " min";
   if (d == 0) return std::to_string(h) + " h" + (min % 60 ? " " + std::to_string(min % 60) + " min" : std::string());
   return std::to_string(d) + (d == 1 ? " día" : " días") + (h % 24 ? " " + std::to_string(h % 24) + " h" : std::string());
+}
+
+/* ---------- el registro de llamadas ----------
+   Las últimas llamadas, para ver en Ajustes › Más ajustes › Estado › Llamadas si conectan en vivo, cuánto tardan y, si no, por qué.
+   Va en la memoria que sobrevive al sueño (sin constructores, como el de batería). */
+enum ResultadoLlamada : uint8_t { RL_VIVO = 1, RL_VIVO_CORTADA, RL_TURNOS, RL_SIN_CONEXION, RL_COLGASTE };
+struct RegLlamada {
+  uint32_t t;                 // cuándo (segundos desde 1970; 0: no se sabía la hora)
+  uint16_t msOficina;         // cuánto tardó la oficina en atender (0: no atendió)
+  uint16_t msGemini;          // cuánto tardó Gemini, desde que se tocó llamar (0: no atendió)
+  uint16_t msLlamando;        // cuánto estuvo llamando antes de que se terminara (para «colgaste»)
+  uint8_t resultado, intentos;
+  char motivo[72];            // por qué no fue en vivo, o por qué se cortó
+};
+static const uint32_t LLAMADAS_MARCA = 0x4C4C3031;
+struct RegistroLlamadas {
+  static const int N = 6;
+  uint32_t marca, total;
+  RegLlamada r[N];
+  bool valido() const { return marca == LLAMADAS_MARCA; }
+  void anotar(uint32_t t, uint8_t resultado, const std::string& motivo, uint32_t msOficina = 0, uint32_t msGemini = 0, uint8_t intentos = 0, uint32_t msLlamando = 0) {
+    if (!valido()) { marca = LLAMADAS_MARCA; total = 0; }
+    RegLlamada& x = r[total % N];
+    x.t = t; x.resultado = resultado; x.intentos = intentos;
+    x.msOficina = (uint16_t)std::min<uint32_t>(msOficina, 65535); x.msGemini = (uint16_t)std::min<uint32_t>(msGemini, 65535);
+    x.msLlamando = (uint16_t)std::min<uint32_t>(msLlamando, 65535);
+    size_t n = std::min(motivo.size(), sizeof x.motivo - 1);
+    while (n > 0 && n < motivo.size() && (motivo[n] & 0xC0) == 0x80) n--;   // no partir una letra con tilde
+    memcpy(x.motivo, motivo.data(), n); x.motivo[n] = 0;
+    total++;
+  }
+  int cuantas() const { return valido() ? (int)std::min<uint32_t>(total, N) : 0; }
+  /* La i-ésima empezando por la última (i = 0). */
+  const RegLlamada& de(int i) const { return r[(total - 1 - i) % N]; }
+};
+/* «1,8 s» */
+inline std::string segundosComa(uint32_t ms) {
+  const uint32_t d = (ms + 50) / 100;
+  return std::to_string(d / 10) + "," + std::to_string(d % 10) + " s";
+}
+inline std::string tituloLlamada(const RegLlamada& x) {
+  switch (x.resultado) {
+    case RL_VIVO: return "En vivo";
+    case RL_VIVO_CORTADA: return "En vivo, se cortó";
+    case RL_TURNOS: return "Por turnos";
+    case RL_SIN_CONEXION: return "Sin conexión";
+    case RL_COLGASTE: return "Colgaste";
+    default: return "Llamada";
+  }
+}
+/* El renglón de abajo: cuánto tardó (en vivo) o por qué no. */
+inline std::string detalleLlamada(const RegLlamada& x) {
+  if (x.resultado == RL_VIVO || (x.resultado == RL_VIVO_CORTADA && !x.motivo[0])) {
+    std::string d = "Oficina " + segundosComa(x.msOficina) + " · Gemini " + segundosComa(x.msGemini);
+    if (x.intentos > 1) d += " · 2 intentos";
+    return d;
+  }
+  if (x.resultado == RL_COLGASTE) return "Llamaba hacía " + segundosComa(x.msLlamando) + (x.msOficina ? " (la oficina atendió en " + segundosComa(x.msOficina) + ")" : std::string(" (la oficina no había atendido)"));
+  return x.motivo;
 }
 
 /* ---------- el registro de batería ----------

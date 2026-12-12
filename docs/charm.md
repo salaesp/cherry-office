@@ -137,6 +137,10 @@ Para charlar de corrido (sin apretar para hablar), la oficina hace de puente con
   puede hablar, la oficina guarda lo dicho (hasta 10 s) y se lo pasa a Gemini cuando atiende, con `{"tipo":"atendio"}`. Si Gemini no
   atiende (dos intentos de 10 s, salvo que rechace la clave o el modelo) llega el error y el charm sigue por turnos. En el registro
   de la oficina queda `llamada del charm …: Gemini atendió en N ms`; en el monitor serie del charm, `[vivo] …` con los tiempos.
+- **Registro de llamadas** (Más ajustes › Estado › Llamadas): las últimas seis quedan en el charm (en la memoria que sobrevive al
+  sueño, no a apagarlo) y se ven las cuatro más nuevas: en vivo con cuánto tardaron la oficina y Gemini (y si hizo falta el segundo
+  intento), por turnos o sin conexión con el porqué, y «Colgaste» si se cortó mientras llamaba (con cuánto llevaba). La fila
+  «Llamadas» de Estado dice cómo salió la última. En el monitor serie, `[llamada] …`.
 
 ## La cara
 La arma **la propia oficina**, sin navegador y sin subir nada: `backend/src/charm-cara.ts` corre el mismo código que dibuja a los personajes en la

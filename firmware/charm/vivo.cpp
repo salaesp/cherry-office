@@ -96,6 +96,7 @@ static esp_transport_handle_t abrir(std::string& error) {
   esp_transport_handle_t ws = nullptr;
   for (int intento = 0; intento < 2 && !ws && !colgar; intento++) {
     if (intento) delay(300);
+    xSemaphoreTake(candado, portMAX_DELAY); info.intentos = intento + 1; xSemaphoreGive(candado);
     reservarRed(true, 6000);
     const uint32_t t0 = millis();
     int st = 0;
@@ -232,12 +233,15 @@ static void tareaVivo(void*) {
         if (tipo == "listo") {                           // «Te escucho» lo pone la pantalla
           listo = true; std::string s; poner(VV_ESCUCHA, &s);
           // una oficina sin `pronto` manda «listo» recién cuando Gemini atendió
-          if (!j["pronto"].verdad()) { xSemaphoreTake(candado, portMAX_DELAY); info.atendio = true; info.version++; xSemaphoreGive(candado); }
+          xSemaphoreTake(candado, portMAX_DELAY);
+          info.msOficina = millis() - llamo;
+          if (!j["pronto"].verdad()) { info.atendio = true; info.msGemini = info.msOficina; info.version++; }
+          xSemaphoreGive(candado);
           Serial.printf("[vivo] la oficina atendió %u ms después de llamar\n", (unsigned)(millis() - llamo));
         }
         else if (tipo == "atendio") {                    // Gemini atendió (lo dicho hasta acá la oficina se lo pasa)
           Serial.printf("[vivo] Gemini atendió %u ms después de llamar\n", (unsigned)(millis() - llamo));
-          xSemaphoreTake(candado, portMAX_DELAY); info.atendio = true; info.version++; xSemaphoreGive(candado);
+          xSemaphoreTake(candado, portMAX_DELAY); info.atendio = true; info.msGemini = millis() - llamo; info.version++; xSemaphoreGive(candado);
         }
         else if (tipo == "haciendo") { xSemaphoreTake(candado, portMAX_DELAY); info.haciendo = j["texto"].texto(); info.version++; xSemaphoreGive(candado); }
         else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; decodificador.reiniciar(); }   // la oficina también empieza de cero
@@ -328,7 +332,7 @@ bool vivoEmpezar(const std::string& sesion) {
   if (corriendo) return false;
   if (!candado) candado = xSemaphoreCreateMutex();
   sesionVivo = sesion; colgar = false; callar = false; nivel = 0; arranco = millis();
-  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); info.atendio = false; xSemaphoreGive(candado); }
+  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); info.atendio = false; info.msOficina = info.msGemini = 0; info.intentos = 0; xSemaphoreGive(candado); }
   corriendo = true;
   WiFi.setSleep(false);                                // en la llamada el módem no duerme entre paquetes (dormido, cada envío esperaba)
   if (xTaskCreatePinnedToCore(tareaVivo, "vivo", 10240, nullptr, 6, &tarea, 1) != pdPASS) { corriendo = false; WiFi.setSleep(true); return false; }
@@ -344,5 +348,6 @@ InfoVivo vivoInfo() {
   if (!candado) return c;
   xSemaphoreTake(candado, portMAX_DELAY); c = info; xSemaphoreGive(candado);
   c.nivel = nivel;
+  c.msLlamando = millis() - arranco;
   return c;
 }

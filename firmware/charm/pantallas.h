@@ -1006,11 +1006,13 @@ struct Estado {
   bool anda = false;
   std::string resumen = "Sin conexión";   // «Todo anda», «Sin conexión», «La oficina no contesta»
   FilaEstado charm;                       // la conexión del charm
+  FilaEstado llamadas;                    // la última llamada (se toca para ver las de antes)
   std::vector<FilaEstado> oficina;        // la compu, WhatsApp, cuánto queda de Claude (lo que mande la oficina)
   std::string version;                    // si hay una más nueva: «Hay versión 3.1 · Actualizar ›»
 };
 static const int ESTADO_FILA = 34;
 inline Rect rectFilaCharmEstado() { return {izq() - 2, 85, der() - izq() + 2, ESTADO_FILA}; }
+inline Rect rectFilaLlamadasEstado() { return {izq() - 2, 85 + ESTADO_FILA, der() - izq() + 2, ESTADO_FILA}; }
 inline Rect rectVersionEstado() { return {0, 244, ANCHO - GUIA_LUGAR, 32}; }
 inline void filaEstado(Lienzo& l, const FilaEstado& f, const Rect& r) {
   l.iconoEn(f.icono ? f.icono : I_INFO, r.x + 7, r.y + r.h / 2, tema::SUAVE);
@@ -1028,9 +1030,30 @@ inline void pantallaEstado(Lienzo& l, const Estado& e) {
   l.escribir(BOTON, cortarConPuntos(BOTON, u32(e.resumen), der() - izq() - 14), izq() + 14, 46, c);
   rotuloSeccion(l, "ESTE CHARM", izq(), 74, tema::TENUE);
   filaEstado(l, e.charm, rectFilaCharmEstado());
-  rotuloSeccion(l, "LA OFICINA", izq(), 129, tema::TENUE);
-  for (size_t i = 0; i < e.oficina.size() && i < 3; i++) filaEstado(l, e.oficina[i], {izq() - 2, 140 + (int)i * ESTADO_FILA, der() - izq() + 2, ESTADO_FILA});
+  filaEstado(l, e.llamadas, rectFilaLlamadasEstado());
+  rotuloSeccion(l, "LA OFICINA", izq(), 163, tema::TENUE);
+  const size_t filas = e.version.empty() ? 2 : 1;   // abajo va el aviso de la versión nueva
+  for (size_t i = 0; i < e.oficina.size() && i < filas; i++) filaEstado(l, e.oficina[i], {izq() - 2, 174 + (int)i * ESTADO_FILA, der() - izq() + 2, ESTADO_FILA});
   if (!e.version.empty()) l.escribir(CHICA, cortarConPuntos(CHICA, u32(e.version), der() - izq()), izq(), 250, tema::INFO);
+}
+
+/* ---------- Llamadas (desde Estado): las últimas, si fueron en vivo, cuánto tardaron y, si no, por qué ---------- */
+struct FilaLlamada { std::string titulo, cuando, detalle; uint16_t color = tema::SUAVE; };
+inline void pantallaLlamadas(Lienzo& l, const std::vector<FilaLlamada>& filas) {
+  l.llenar(tema::FONDO);
+  encabezado(l, "Llamadas");
+  if (filas.empty()) { l.parrafo(MEDIA, "Todavía no hubo llamadas desde que se prendió.", izq(), 56, der() - izq(), 3, 20, tema::SUAVE); return; }
+  int y = 50;
+  for (size_t i = 0; i < filas.size() && y + 40 <= ALTO - 8; i++) {
+    const FilaLlamada& f = filas[i];
+    const int wc = anchoTexto(CHICA, u32(f.cuando));
+    l.circulo(izq() + 4, y + 9, 3, f.color);
+    l.escribir(MEDIA, cortarConPuntos(MEDIA, u32(f.titulo), der() - izq() - 14 - wc - 6), izq() + 14, y, tema::TEXTO);
+    l.escribir(CHICA, f.cuando, der() - wc, y + 2, tema::TENUE);
+    const int alto = l.parrafo(CHICA, f.detalle, izq() + 14, y + 22, der() - izq() - 14, 2, 16, f.color == tema::OK ? tema::SUAVE : f.color);
+    y += 22 + std::max(alto, 16) + 10;
+    l.rect(izq(), y - 6, der() - izq(), 1, tema::PANEL2);
+  }
 }
 
 /* ---------- Conexión (desde Estado): por qué dice «Sin conexión», por dónde intentó y cuándo anduvo ---------- */
