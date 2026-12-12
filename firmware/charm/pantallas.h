@@ -424,19 +424,18 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
   const Rect r = rectAhoraInicio(v);
   const bool tira = r.w > 0 && v.ahora.compacta;
   const bool tarjeta = r.w > 0 && !tira;
-  // ella: grande y sola (también con la tira de abajo), o más chica arriba de la tarjeta (asomando por detrás)
-  const int k = !tarjeta ? INICIO_CARA_K : r.y >= 150 ? 4 : 3;
-  const int x = caraInicioX(k), y = !tarjeta ? INICIO_CARA_Y - (tira ? 8 : 0) : r.y + 28 - FINA * k;
+  // ella: siempre del mismo tamaño y en el mismo lugar; la tarjeta, cuando se ve (un rato), va encima
+  const int k = INICIO_CARA_K, x = caraInicioX(k), y = INICIO_CARA_Y;
   const int gx = x + 28 * k, gy = std::max(2, y - 12);
   if (v.cara.hay()) caraConGlobo(l, v.cara, x, y, k, v.gesto, v.ms, 0, v.globo, v.globoNum, 2, gx, gy);
-  else sinCara(l, v.nombre, centroCol(), tarjeta ? std::max(40, r.y - 50) : 130, tarjeta ? 28 : 40);
+  else sinCara(l, v.nombre, centroCol(), 130, 40);
   if (tarjeta) {
-    l.desvanecer(r.y - 24, r.y + 12, tema::FONDO, false);
+    l.desvanecer(r.y - 6, r.y + 12, tema::FONDO, false);   // poquito: que se le vean los ojos
     l.rect(0, r.y + 12, ANCHO, ALTO - r.y - 12, tema::FONDO);
     TarjetaAhora t = v.ahora; t.asa = true;
     tarjetaAhora(l, r, t);
   } else if (tira) {
-    l.desvanecer(r.y - 30, r.y, tema::FONDO, false);
+    l.desvanecer(r.y - 12, r.y, tema::FONDO, false);
     l.rect(0, r.y, ANCHO, ALTO - r.y, tema::FONDO);
     tarjetaAhora(l, r, v.ahora);
   } else l.desvanecer(240, ALTO, tema::FONDO, false);
@@ -448,9 +447,9 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
     if (v.marca) l.circulo(ANCHO / 2 - wh / 2 - 9, 258 + MEDIA.alto / 2 + 1, 3.5f, v.marca);
   }
   if (!v.verHora) return;
-  // la hora: grande con la fecha abajo si está sola; en un renglón si hay tarjeta (ella queda más arriba)
+  // la hora: grande, con la fecha abajo (sin la hora todavía, el nombre en un renglón)
   const std::u32string hora = v.hora.empty() ? cortarConPuntos(TITULO, u32(v.nombre), der() - izq() - 40) : u32(v.hora);
-  if (!tarjeta && !v.hora.empty()) {
+  if (!v.hora.empty()) {
     l.rect(0, 0, ANCHO, 60, tema::FONDO); l.desvanecer(60, 92, tema::FONDO, true);
     l.escribir(HORA, hora, izq(), 10, tema::TEXTO);
     const int wf = v.fecha.empty() ? 0 : l.escribir(CHICA, v.fecha, izq() + 2, 50, tema::SUAVE);

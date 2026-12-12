@@ -316,7 +316,7 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   temporizador y «Listo» de un aviso).
 - **La tarjeta se esconde (3.1.3):** en Inicio, la tarjeta de lo de ahora se ve con la hora unos segundos al prender la pantalla
   (10 si acaba de llegar un aviso) y después se esconde: queda ella entera y, abajo, la flechita a «Hoy», con un puntito del color
-  de lo que hay (ámbar un aviso o algo que te espera, azul la agenda). Tocarla la vuelve a mostrar; tocar «Hoy» o deslizar abre Hoy.
+  de lo que hay (ámbar un aviso o algo que te espera, azul la agenda). Tocarla la vuelve a mostrar; tocar «Hoy» o deslizar abre Hoy. Desde la 3.1.4 ella no cambia de tamaño ni de lugar: la tarjeta, mientras se ve, va encima.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
