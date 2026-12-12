@@ -22,7 +22,7 @@
 //   proyectos-solos.ts anota en su bitácora cada entrega de paso, cuándo le toca a la persona y cómo terminó.
 import { normalizar, mcpDe, sanear } from './consultas.js'
 import { corridasAbiertas, idCadena, resumenPaso, type Corrida } from './corridas-store.js'
-import { Delegaciones, delegacionesDe, leerCuando, type Tarjeta } from './delegar.js'
+import { Delegaciones, delegacionesDe, esRevisionSecretaria, leerCuando, type Tarjeta } from './delegar.js'
 import { ErrorAPI } from './errores.js'
 import { motorDe } from './flujos.js'
 import { esObjeto, type Obj } from './json.js'
@@ -473,9 +473,25 @@ const fecha = (seg: number) => {
 }
 
 export class HerramientasFlujosCharla implements MCPHerramientas {
-  constructor(private readonly s: Servicios, private readonly fc: FlujosCharla, private readonly d: Delegaciones, private readonly token: string, private readonly identidad: IdentidadMCP) {}
+  /** `revision`: una revisión de la secretaría (la persona no está): solo en_curso y arrancar_flujo, siempre como propuesta. */
+  constructor(private readonly s: Servicios, private readonly fc: FlujosCharla, private readonly d: Delegaciones, private readonly token: string, private readonly identidad: IdentidadMCP,
+    private readonly revision = false) {}
 
-  readonly definiciones: Obj[] = [
+  get definiciones(): Obj[] {
+    if (!this.revision) return this.todas
+    return this.todas.filter((x) => x.name === 'en_curso' || x.name === 'arrancar_flujo').map((x) => {
+      if (x.name !== 'arrancar_flujo') return x
+      const schema = x.inputSchema as Obj
+      const { modo: _m, ...props } = schema.properties as Obj
+      return {
+        ...x,
+        description: `Propone arrancar un flujo de la oficina con algo que viste en lo nuevo (un mail, un mensaje). Queda como propuesta que la persona confirma o descarta. Si falta un dato obligatorio, no la deja: contalo en «Para hacer». Máximo ${L.maxArranques} por revisión.`,
+        inputSchema: { ...schema, properties: props, required: ['flujo', 'nombre', 'contexto'] },
+      }
+    })
+  }
+
+  private readonly todas: Obj[] = [
     {
       name: 'en_curso',
       description: 'Lo que está en marcha en la oficina: delegaciones que esperan o corren y corridas de flujos abiertas (en qué paso, quién lo tiene, desde cuándo). Para contestar «¿cómo va…?».',
@@ -562,6 +578,7 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
   ]
 
   async llamar(nombre: string, a: Obj): Promise<MCPResultado | undefined> {
+    if (this.revision && nombre !== 'en_curso' && nombre !== 'arrancar_flujo') return undefined
     switch (nombre) {
       case 'en_curso': return this.enCurso()
       case 'arrancar_flujo': return this.arrancar(a)
@@ -625,14 +642,16 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     const nombre = texto(a.nombre).replace(/\s+/g, ' ')
     const contexto = texto(a.contexto)
     if (nombre === '' || contexto === '') return MCPResultados.error('Faltan «nombre» y «contexto».')
-    if (a.modo !== 'directo' && a.modo !== 'propuesta') return MCPResultados.error('«modo» tiene que ser "directo" o "propuesta".')
+    if (!this.revision && a.modo !== 'directo' && a.modo !== 'propuesta') return MCPResultados.error('«modo» tiene que ser "directo" o "propuesta".')
     const datos: Record<string, string> = {}
     if (esObjeto(a.datos)) for (const [k, v] of Object.entries(a.datos)) {
       const kk = sanear(k).trim(), vv = texto(typeof v === 'number' ? String(v) : v)
       if (kk !== '' && vv !== '') datos[prefijo(kk, 60)] = prefijo(vv, L.maxDato)
     }
     const faltan = datosFaltantes(f, datos)
-    if (faltan.length > 0) return MCPResultados.error(`Para arrancar «${f.nombre}» falta: ${faltan.join(', ')}. Preguntáselo a la persona (con preguntar) y no lo arranques todavía.`)
+    if (faltan.length > 0) return MCPResultados.error(this.revision
+      ? `Para arrancar «${f.nombre}» falta: ${faltan.join(', ')}. No lo propongas: contalo en «Para hacer» con lo que falta.`
+      : `Para arrancar «${f.nombre}» falta: ${faltan.join(', ')}. Preguntáselo a la persona (con preguntar) y no lo arranques todavía.`)
     let cuando: { fecha: string; hora: string } | undefined
     if (typeof a.cuando === 'string' && a.cuando.trim() !== '') {
       cuando = leerCuando(a.cuando)
@@ -645,14 +664,15 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
     if (typeof proyecto === 'string') return MCPResultados.error(proyecto)
     const tokens = mcpDe(this.s)?.tokens
     if (!tokens || !tokens.tomar(this.token, 'arrancar_flujo', L.maxArranques)) return MCPResultados.error(`Ya arrancaste ${L.maxArranques} flujos en este mensaje.`)
-    // «directo» solo si la persona nombró el flujo: si no, la tarjeta sale como propuesta
-    const nombrado = nombraFlujo(this.ultimoMensaje(), f)
-    const directo = a.modo === 'directo' && nombrado
+    // «directo» solo si la persona nombró el flujo: si no, la tarjeta sale como propuesta; en una revisión, siempre propuesta
+    const directo = !this.revision && a.modo === 'directo' && nombraFlujo(this.ultimoMensaje(), f)
     const t = this.fc.arrancar(act, de, this.identidad.sid, {
       flujo: f, nombre: prefijo(nombre, MotorFlujos.maxNombre), contexto, datos, porQue: prefijo(texto(a.por_que), L.maxPorQue), directo, ...(cuando ? { cuando } : {}), ...(citas ? { citas } : {}), proyecto,
     })
     const jefe = act.oficina.duenio.trim() || 'la persona'
-    const aviso = t.estado === 'propuesta'
+    const aviso = this.revision
+      ? `Quedó como propuesta: ${jefe} la ve en su Bandeja y la confirma o la descarta. En tus notas no la repitas ni la pongas en «Para hacer».`
+      : t.estado === 'propuesta'
       ? (a.modo === 'directo' ? `Quedó como propuesta porque ${jefe} no nombró el flujo: lo confirma o lo descarta.` : `Quedó como propuesta: ${jefe} la confirma o la descarta.`)
       : cuando ? `Queda programado para el ${cuando.fecha.split('-').reverse().join('/')} a las ${formatearHora(cuando.hora, this.s.config.formatoHora)}.` : `Arranca en ${Delegaciones.ventana} segundos (se puede deshacer hasta entonces).`
     return MCPResultados.ok(JSON.stringify({ ok: true, tarjeta: t.id, flujo: f.id, estado: t.estado, aviso }))
@@ -746,13 +766,15 @@ export class HerramientasFlujosCharla implements MCPHerramientas {
   }
 }
 
-/** Solo en una charla con la persona, mientras corre su mensaje. */
+/** En una charla con la persona, mientras corre su mensaje. En una revisión de la secretaría, solo para proponer un flujo
+ *  con algo que vio (un mail de una compra, por ejemplo): la persona lo confirma. */
 export function herramientasFlujosCharla(s: Servicios, token: string, identidad: IdentidadMCP): MCPHerramientas | undefined {
   const d = delegacionesDe(s)
   const fc = flujosCharlaDe(s)
   if (!d || !fc || identidad.perfil === 'creador') return undefined
-  if (!d.enCharla(identidad.oficina, identidad.agente, identidad.sid)) return undefined
-  return new HerramientasFlujosCharla(s, fc, d, token, identidad)
+  if (d.enCharla(identidad.oficina, identidad.agente, identidad.sid)) return new HerramientasFlujosCharla(s, fc, d, token, identidad)
+  if (!identidad.interactivo && esRevisionSecretaria(s, identidad)) return new HerramientasFlujosCharla(s, fc, d, token, identidad, true)
+  return undefined
 }
 
 // MARK: - instalación

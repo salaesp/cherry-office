@@ -912,6 +912,23 @@ export function lineasProactivas(p: { persona: string; cfg?: SecretariaCfg; resp
   return out
 }
 
+/** Los flujos de la oficina que la revisión puede proponer con arrancar_flujo (los que arrancan solos con un mail van por
+ *  la línea LLEGÓ, si esta revisión lee los mails). */
+export function lineasFlujosRevision(o: Oficina, persona: string, conMails: boolean): string[] {
+  const fs = (o.flujos ?? []).filter((f) => f.activo && f.pasos.length > 0 && !(conMails && f.evento?.tipo === 'mail'))
+  if (fs.length === 0) return []
+  return [
+    '',
+    'Flujos de la oficina que podés proponer:',
+    ...fs.map((f) => {
+      const datos = (f.datos ?? []).map((d) => d.nombre + (d.obligatorio ? '*' : '')).join(', ')
+      return `- ${f.nombre} (id ${f.id})${f.descripcion ? `: ${f.descripcion}` : ''}${datos ? `. Necesita: ${datos}` : ''}`
+    }),
+    `- Si algo de lo nuevo es claramente para uno de estos flujos (una compra, un pedido, un trámite que ${persona} sigue con ese flujo), proponelo con arrancar_flujo: un nombre corto, el contexto que lee el primer paso (que no vio el mail: qué pasó, quién, cuándo, números de pedido, montos y el link si lo hay) y los datos. Queda como propuesta que ${persona} confirma.`,
+    '- Antes, mirá con en_curso que no esté ya en marcha. Si falta un dato obligatorio (*), no lo propongas: contalo en «Para hacer». Ante la duda, «Para hacer».',
+  ]
+}
+
 // MARK: - el día (resumen de la mañana y avisos de antes)
 
 const minutosDe = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
@@ -1240,6 +1257,8 @@ export class ServicioSecretaria {
       ] : []),
       // los flujos que arrancan con un mail (issue #43): una línea LLEGÓ por mail
       ...(materiales.some((x) => x.f.id === 'gmail') ? lineasSecretaria(o) : []),
+      // los demás flujos: los puede proponer con arrancar_flujo (charla-flujos.ts)
+      ...lineasFlujosRevision(o, persona, materiales.some((x) => x.f.id === 'gmail')),
     ]
     const msj: string[] = [`Lo nuevo para revisar (${materiales.map((x) => x.f.nombre).join(', ')}):`]
     for (const x of materiales) {
