@@ -193,6 +193,26 @@ int main() {
   CHECK(rayasBateria(-1) == 0 && rayasBateria(5) == 0 && rayasBateria(50) == 2 && rayasBateria(100) == 4);
   CHECK(cuentaAtras(0) == "0:00" && cuentaAtras(462) == "7:42" && cuentaAtras(3599) == "59:59" && cuentaAtras(3900) == "1h05" && cuentaAtras(43200) == "12h00");
 
+  // lo de ahora: las horas de la agenda y qué va en la tarjeta de Inicio
+  CHECK(minutosDeHora("9:30") == 570 && minutosDeHora("15:00") == 900 && minutosDeHora("00:05") == 5);
+  CHECK(minutosDeHora("Hoy") < 0 && minutosDeHora("Ayer") < 0 && minutosDeHora("3/12") < 0 && minutosDeHora("24:00") < 0 && minutosDeHora("9:3") < 0 && minutosDeHora("") < 0);
+  {
+    QueAhora q; CHECK(queAhora(q).tipo == AH_NADA);
+    q.minuto = 9 * 60; q.horas = {"Ayer", "Hoy", "9:20", "15:00"}; q.esperan = 2; q.temporizador = 300;
+    Ahora a = queAhora(q); CHECK(a.tipo == AH_REUNION && a.indice == 2 && a.falta == 20);          // la reunión, antes que el temporizador
+    q.minuto = 9 * 60 + 24; a = queAhora(q); CHECK(a.tipo == AH_REUNION && a.falta == -4);       // empezó hace poco: sigue
+    q.minuto = 9 * 60 + 26; CHECK(queAhora(q).tipo == AH_TEMPORIZADOR);                        // ya pasó
+    q.avisoHace = 60; CHECK(queAhora(q).tipo == AH_AVISO);                                      // un aviso de recién, antes que todo
+    q.avisoHace = AVISO_RECIENTE_S; CHECK(queAhora(q).tipo == AH_TEMPORIZADOR);                 // a los 15 minutos, ya no
+    q.avisoConBotones = true; CHECK(queAhora(q).tipo == AH_AVISO);                              // pide decidir: queda hasta que se decida
+    q.anda = false; CHECK(queAhora(q).tipo == AH_TEMPORIZADOR);                                 // sin conexión no se decide nada
+    q.temporizador = -1; CHECK(queAhora(q).tipo == AH_PROBLEMA);
+    q.anda = true; q.avisoConBotones = false; CHECK(queAhora(q).tipo == AH_ESPERA);
+    q.esperan = 0; CHECK(queAhora(q).tipo == AH_RESUMEN);                                       // a la mañana, cómo viene el día
+    q.minuto = 13 * 60; CHECK(queAhora(q).tipo == AH_NADA);
+    q.minuto = -1; q.horas = {"0:10"}; CHECK(queAhora(q).tipo == AH_NADA);                     // sin la hora, ni reunión ni resumen
+  }
+
   // UUID
   uint8_t r[16]; for (int i = 0; i < 16; i++) r[i] = (uint8_t)(i * 17);
   std::string id = uuidV4(r);
@@ -259,15 +279,32 @@ int main() {
       botonera().izquierda = lado >= 2; botonera().bootAbajo = lado & 1;
       Tarjeta t; pantallaTarjeta(l, t); t.titulo = largo; t.detalle = largo; t.rotulo = largo; t.indice = largo; t.icono = I_CAMPANA;
       t.botones = {{largo}, {largo, true}}; pantallaTarjeta(l, t);
-      Inicio i; pantallaInicio(l, i); i.hora = "88:88"; i.linea = largo; i.iconoLinea = I_TEMPORIZ; pantallaInicio(l, i);
-      i.mas = 99; i.nombre = largo; i.hora.clear(); pantallaInicio(l, i);
+      Inicio i; pantallaInicio(l, i); i.hora = "88:88"; i.verHora = true; pantallaInicio(l, i);
+      i.nombre = largo; i.hora.clear(); pantallaInicio(l, i);
+      CHECK(rectAhoraInicio(i).w == 0);
       i.cara = cara; i.globo = GL_BANDEJA; i.globoNum = 120;
       for (int g = 0; g <= GE_AVISO; g++) { i.gesto = (GestoCara)g; i.ms = 0xFFFFFF00u + (uint32_t)g * 977; pantallaInicio(l, i); }
-      Tarjeta tc; tc.cara = cara; tc.titulo = largo; tc.detalle = largo; tc.rotulo = largo; tc.indice = largo; tc.pie = largo; tc.cuantos = 40; pantallaTarjeta(l, tc);
-      tc.titulo.clear(); pantallaTarjeta(l, tc);
+      // la tarjeta de lo de ahora, con todo lo largo: entra en la pantalla y deja ver a ella
+      TarjetaAhora ta; ta.rotulo = largo; ta.titulo = largo; ta.detalle = largo; ta.pie = largo; ta.iconoPie = I_MIC; ta.borde = tema::AVISO;
+      ta.botones = {{largo}, {largo, true}}; ta.progreso = 2.5f;
+      for (bool hora : {false, true}) {
+        i.verHora = hora; i.ahora = ta; pantallaInicio(l, i);
+        const Rect r = rectAhoraInicio(i);
+        CHECK(r.w > 0 && r.y >= 60 && r.y + r.h <= ALTO);
+        for (int b = 0; b < 2; b++) { TarjetaAhora tt = ta; tt.asa = true; const Rect rb = rectBotonAhora(tt, r, b); CHECK(rb.y + rb.h <= r.y + r.h && rb.x >= r.x); }
+        i.ahora.numero = "88:88:88"; i.ahora.botones.clear(); pantallaInicio(l, i);
+      }
+      i.ahora = TarjetaAhora(); i.ahora.rotulo = "x"; CHECK(rectAhoraInicio(i).w > 0 && rectBotonAhora(i.ahora, rectAhoraInicio(i), 0).w == 0);
+      Tarjeta tc; tc.titulo = largo; tc.detalle = largo; tc.rotulo = largo; tc.indice = largo; tc.pie = largo; pantallaTarjeta(l, tc);
+      tc.titulo.clear(); pantallaTarjeta(l, tc); tc.botones = {{largo}}; pantallaTarjeta(l, tc);
       Hoy h; pantallaHoy(l, h); h.teEspera.assign(20, largo); h.recordar = 3; h.agenda.assign(20, FilaAgenda{largo, largo}); h.desplazado = 1 << 20; pantallaHoy(l, h);
       std::vector<ItemHoy> its; int alto = armarHoy(h, its); CHECK(alto > HOY_VENTANA && itemHoyEn(its, 0, 10) < 0);
       const int k = itemHoyEn(its, 0, HOY_ARRIBA + its[1].y + 2); CHECK(k == 1 && its[k].tipo == IH_ESPERA);
+      // con lo de ahora arriba: va primero, se toca por sus botones (itemHoyEn lo da), y «Te espera» queda si hay algo más
+      h.ahora = ta; h.desplazado = 0; pantallaHoy(l, h); armarHoy(h, its);
+      CHECK(its[0].tipo == IH_AHORA && its[1].tipo == IH_ROTULO && rectAhoraHoy(h).y == HOY_ARRIBA + 6 && rectAhoraHoy(h).h == its[0].h);
+      h.teEspera.clear(); h.recordar = 0; armarHoy(h, its); CHECK(its[1].tipo == IH_ROTULO && its[1].indice == 1);   // solo la agenda
+      h.desplazado = 1 << 20; pantallaHoy(l, h);
       Charla c; armarCharla(c, {}); pantallaCharla(l, c); CHECK(desplazamientoAlUltimo(c) == 0);
       std::vector<Intercambio> muchos(30, Intercambio{largo, largo}); armarCharla(c, muchos); c.desplazado = 1 << 20; pantallaCharla(l, c);
       CHECK(itemEn(c, -50) < 0 && desplazamientoAlUltimo(c) == c.alto - charlaVentana(c) && maxDesplazamiento(c) >= desplazamientoAlUltimo(c));

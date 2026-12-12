@@ -1,20 +1,24 @@
 // El charm: le habla a la secretaría de la oficina y muestra lo que te espera (docs/charm.md). Waveshare ESP32-S3-Touch-LCD-1.83.
-//   Inicio en el medio: la hora y ella grande, con el globo de la oficina. Deslizar hacia abajo baja los Ajustes; hacia arriba (o tocar la solapa) sube
-//                  Hoy. Deslizar de costado: a la izquierda queda la Charla y a la derecha la Biblioteca. Al lado de los dos botones
+//   Inicio en el medio: ella grande, sola, con el globo de la oficina; tocarla (o prender la pantalla) muestra la hora un rato. Abajo,
+//                  si hay, lo de ahora en una tarjeta: un aviso, la reunión que se acerca, el temporizador, lo que te espera… (con
+//                  sus botones si es un aviso que pide decidir; si se puede contestar, BOOT contesta hablando). Deslizar hacia abajo
+//                  baja los Ajustes; hacia arriba (o tocar la tarjeta) sube Hoy. Deslizar de costado: a la izquierda queda la Charla
+//                  y a la derecha la Biblioteca. Al lado de los dos botones
 //                  del costado va un ícono que dice qué hace cada uno (en Más ajustes › Botones se elige de qué lado están
 //                  y cuál va arriba, que es el que habla; dar vuelta la pantalla no cambia qué hace cada botón).
 //   Hablarle:      tocá BOOT y hablá; cuando dejás de hablar, lo manda solo (otro toque lo manda antes; PWR cancela). Con
 //                  «¿Cuál va arriba? › Apagar» se intercambian: PWR habla (igual, de un toque) y BOOT vuelve. Pasa en la Charla: lo tuyo arriba en una
-//                  burbuja, los puntitos mientras piensa y la respuesta a medida que la escribe. Si termina con una pregunta de sí o
+//                  burbuja, los puntitos mientras piensa y la respuesta a medida que la escribe (corta, queda en letra grande). Si termina con una pregunta de sí o
 //                  no, la barra de abajo cambia a No / Sí; si trae opciones, van debajo para tocarlas.
 //   Charla:        la charla de ahora (también lo que se siguió desde la web: la trae de la oficina). Tocar una respuesta la dice en
 //                  voz alta; «+» empieza otra; el teléfono verde llama; tocar el título abre las últimas para elegir.
-//   Hoy:           lo que te espera (tocarlo abre la tarjeta: los botones hacen lo mismo que en el celular, con 4 segundos para
-//                  deshacer; si se puede contestar, BOOT contesta hablando) y la agenda del día.
+//   Hoy:           arriba, lo de ahora abierto con sus botones; después lo demás que te espera (tocarlo abre la tarjeta: los botones
+//                  hacen lo mismo que en el celular, con 4 segundos para deshacer; si se puede contestar, BOOT contesta hablando) y
+//                  la agenda del día.
 //   Ajustes:       la conexión (tocarla dice por dónde intentó y por qué no anda), brillo, volumen, No molestar (una hora) y cuándo
 //                  se apaga. Más ajustes: Estado, Botones, Modo mesa, «Al levantarlo» y Este charm (versión, actualizar, desvincular).
-//   Avisos:        cuando la oficina avisa algo, suena dos veces y aparece encima; con la pantalla apagada, en negro y bajito (tocarlo
-//                  lo abre). Con No molestar no suena ni prende la pantalla.
+//   Avisos:        cuando la oficina avisa algo, suena dos veces y lo trae ella: la tarjeta de Inicio, con borde ámbar; con la pantalla
+//                  apagada, primero en negro y bajito (tocarlo lo abre). Con No molestar no suena ni prende la pantalla.
 //   La luz baja a la mitad del tiempo elegido en Ajustes y se apaga al cumplirlo (1 minuto de fábrica); enchufado y con el modo mesa,
 //   en vez de apagarse queda de reloj. Con batería, a los 10 minutos apagado duerme del todo (aunque el celu esté de puente) y se
 //   despierta cada 15 minutos a ver si hay avisos: por wifi o, si lo último anduvo por el celu, prendiendo el Bluetooth un ratito para
@@ -48,7 +52,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.0.27"
+#define VERSION_CHARM "3.1.0"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -95,6 +99,13 @@ struct BotonOf { std::string id, titulo; bool fuerte = false; };
 struct TarjetaOf { std::string id, rotulo, titulo, detalle, contestar; std::vector<BotonOf> botones; };
 struct AvisoOf { int n = 0; std::string titulo, texto, tarjeta; };
 struct AgendaOf { std::string hora, texto; };
+/* Un aviso que llegó, para la tarjeta de Inicio: el último manda. Se cierra al decidirlo, con «Listo» en Hoy o solo a los 15 minutos. */
+struct AvisoInicio {
+  AvisoOf a; uint32_t llego = 0;
+  bool cerrado = false;
+  bool nuevo = true;            // el borde ámbar, hasta que se toque Inicio o se apague la pantalla
+  bool tarjetaVista = false;    // su tarjeta llegó entre las que esperan (si no, se muestra como un aviso suelto)
+};
 struct DatosInicio {
   int status = -1; std::string error;
   bool haySecretaria = false; std::string secretaria;
@@ -142,6 +153,7 @@ RTC_DATA_ATTR static bool rtcPorCelu = false;       // lo último anduvo por el 
 RTC_DATA_ATTR static time_t rtcNoMolestarHasta = 0; // No molestar: hasta cuándo (segundos desde 1970)
 RTC_DATA_ATTR static time_t rtcTempFin = 0;          // el temporizador: cuándo suena (segundos desde 1970; 0: ninguno)
 RTC_DATA_ATTR static char rtcTempTexto[96] = "";     // para qué es («Pasta»)
+RTC_DATA_ATTR static uint32_t rtcTempTotal = 0;      // cuánto duraba (la barrita de la tarjeta de Inicio)
 RTC_DATA_ATTR static RegistroBat rtcBat;              // el registro de batería (logica.h): lo que todavía no llegó a la oficina
 RTC_DATA_ATTR static RegistroEv rtcEv;               // los eventos de la batería (logica.h): ídem
 // la cara de la secretaría: al despertar se dibuja enseguida y no se vuelve a pedir (cambia muy de vez en cuando)
@@ -187,6 +199,15 @@ static bool enTemporizador = false;                // la tarjeta encima es del t
 static std::string sobreId, sobreTitulo, sobreSesion;   // la charla `sobreSesion` es sobre un archivo de la Biblioteca
 static int accionCartel = 0;                       // el cartel de abajo deshace esta acción de la oficina (0: ninguna)
 static bool arrancoApagado = false;               // despertó solo con avisos: arranca con la pantalla apagada (el aviso en negro)
+// Inicio: lo de ahora (la tarjeta de abajo) y la hora, que se ve un rato al tocarla
+static std::vector<AvisoInicio> avisosInicio;      // los últimos avisos que llegaron
+static const size_t MAX_AVISOS_INICIO = 8;
+static Ahora ahoraVisto;                           // qué es lo de ahora (lo arman armarInicio y armarVistaHoy, al dibujar)
+static std::string ahoraTarjeta;                   // su tarjeta en la oficina (vacío: ninguna)
+static int ahoraAviso = -1;                        // su aviso en avisosInicio (-1: ninguno)
+static std::vector<int> esperaHoy;                 // las filas de «Te espera» en Hoy: cuál de paraVos() es cada una
+static uint32_t verHoraHasta = 0;                  // hasta cuándo se ve la hora en Inicio
+static const uint32_t VER_HORA_MS = 6000;
 
 // entrada
 static Tactil tactil;
@@ -500,7 +521,7 @@ static void usado();
 static void ponerTemporizador(int segundos, const std::string& texto) {
   const time_t t = time(nullptr);
   if (segundos <= 0 || t < 1600000000) return;
-  rtcTempFin = t + segundos;
+  rtcTempFin = t + segundos; rtcTempTotal = (uint32_t)segundos;
   size_t n = std::min(texto.size(), sizeof rtcTempTexto - 1);
   while (n > 0 && n < texto.size() && ((uint8_t)texto[n] & 0xC0) == 0x80) n--;   // sin cortar una letra por la mitad
   memcpy(rtcTempTexto, texto.data(), n); rtcTempTexto[n] = 0;
@@ -516,34 +537,24 @@ static bool noMolestar() { const time_t t = time(nullptr); return rtcNoMolestarH
 static std::string horaAhora();
 static bool vistaLibre();
 
-/* Un aviso: encima, como tarjeta (con la campana y el borde). Con la pantalla apagada (o de reloj), primero en negro y bajito: tocarlo
-   lo abre. Con No molestar no suena ni prende la pantalla. */
-static void mostrarAviso(const AvisoOf& a, int otros) {
-  encima = Tarjeta();
-  const TarjetaOf* t = a.tarjeta.empty() ? nullptr : buscarTarjeta(a.tarjeta);
-  encima.rotulo = t ? t->rotulo : "Aviso";
-  if (otros > 0) encima.indice = "+" + std::to_string(otros);
-  encima.titulo = a.titulo; encima.detalle = a.texto;
-  encima.icono = I_CAMPANA; encima.colorRotulo = tema::AVISO; encima.marco = tema::AVISO;
-  if (t) for (auto& b : t->botones) encima.botones.push_back({b.titulo, b.fuerte});
-  encimaTarjeta = t ? t->id : ""; enRecordar = false; enTemporizador = false;
-  encima.cara = cara; encima.cuantos = otros + 1;   // sin botones lo trae ella, asomando desde abajo
-  encima.pie = t && !t->contestar.empty() ? "Apretá para contestarle" : "";
+/* Llegaron avisos: van a la tarjeta de abajo en Inicio, la trae ella (el borde ámbar y su cara de aviso). Desde otra pantalla vuelve a
+   Inicio; con la pantalla apagada (o de reloj), primero en negro y bajito: tocarlo lo abre. Con No molestar no suena ni prende la
+   pantalla (queda en Inicio). Hablando o en una llamada, solo queda en Inicio. */
+static void llegaronAvisos(const std::vector<AvisoOf>& avisos) {
+  for (auto& a : avisos) { AvisoInicio ai; ai.a = a; ai.llego = millis(); avisosInicio.push_back(ai); }
+  while (avisosInicio.size() > MAX_AVISOS_INICIO) avisosInicio.erase(avisosInicio.begin());
+  redibujar = true;
+  if (avisos.empty() || noMolestar()) return;
+  if (!(vistaLibre() || vista == VI_MESA || vista == VI_TARJETA || vista == VI_AVISO_APAGADO)) return;
   const bool apagada = luz == LUZ_APAGADA || vista == VI_MESA;
-  if (noMolestar()) {
-    if (apagada) return;                             // lo verá en Hoy
-    antesDeTarjeta = vistaLibre() ? vista : VI_INICIO; vista = VI_TARJETA; redibujar = true;
-    return;
-  }
   if (apagada) {
-    avisoApagado.hora = horaAhora(); avisoApagado.quien = a.titulo;
+    avisoApagado.hora = horaAhora(); avisoApagado.quien = avisos.back().titulo;
     if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
     vista = VI_AVISO_APAGADO; luz = LUZ_BAJA; ultimaUi = millis(); suelto = true;
     dibujar(); redibujar = false;
     placa_brillo(BRILLO_BAJO);
   } else {
-    antesDeTarjeta = vistaLibre() ? vista : VI_INICIO;
-    vista = VI_TARJETA; redibujar = true;
+    if (vista != VI_INICIO) { enRecordar = false; enTemporizador = false; vista = VI_INICIO; }
     suelto = false;                                  // un aviso queda prendido el tiempo de siempre
     prenderPantalla();
   }
@@ -572,7 +583,7 @@ static void recibirDatos() {
   rtcUltimo = d.ultimo;
   std::vector<AvisoOf> avisos = d.avisos;
   datos = d; hayDatos = true; redibujar = true;
-  if (!primera && !avisos.empty() && (vistaLibre() || vista == VI_MESA || vista == VI_TARJETA || vista == VI_AVISO_APAGADO)) mostrarAviso(avisos.back(), (int)avisos.size() - 1);
+  if (!primera && !avisos.empty()) llegaronAvisos(avisos);
 }
 
 // ---------------- grabar ----------------
@@ -992,11 +1003,12 @@ static void verRespuesta() {
     mostrarCartel(e, "", tema::PELIGRO, 4000);
     return;
   }
-  if (p->hecho) {                                    // contestó una tarjeta: vuelve a Hoy
+  if (p->hecho) {                                    // contestó una tarjeta: vuelve a Inicio (o a Hoy)
     ocultas.push_back(p->tarjeta);
     const std::string r = p->reply; soltar(p);
     vistaCharla.modo = MC_NORMAL; vistaCharla.arriba.clear();
-    abrirHoy(); mostrarCartel(r, "", tema::OK, 2500);
+    if (antesDeHablar == VI_INICIO) { vista = VI_INICIO; redibujar = true; } else abrirHoy();
+    mostrarCartel(r.empty() ? std::string("✓ Le contesté") : r, "", tema::OK, 2500);
     sondearYa(); return;
   }
   anotarCharla(p->texto.empty() ? p->entendido : p->texto, p->reply);
@@ -1261,6 +1273,7 @@ static Tarjeta armarTarjeta(const TarjetaOf& t, int i, int total) {
   if (total > 1) v.indice = std::to_string(i + 1) + " de " + std::to_string(total);
   for (auto& b : t.botones) v.botones.push_back({b.titulo, b.fuerte, t.id == ID_OTA && b.fuerte});   // contestar hablando: con BOOT
   if (t.id == ID_OTA) for (auto& b : v.botones) b.fuerte = false;   // «Actualizar» va en azul
+  if (!t.contestar.empty()) v.pie = "Contestale hablando";
   return v;
 }
 
@@ -1451,38 +1464,163 @@ static bool vistaLibre() {
   }
 }
 
-/* Inicio: la hora y ella, con el globo de lo que está haciendo (como en la oficina); abajo de la fecha, el temporizador o por qué no
-   anda. */
-static Inicio armarInicio() {
-  Inicio v; v.hora = horaAhora(); v.fecha = fechaAhora(true); v.nombre = nombre(); v.cara = cara; v.ms = millis();
-  v.bateria = bateria; v.cargando = cargando;
-  if (configurado()) enlacesAhora(v.wifi, v.ble);
-  const long falta = faltaTemporizador();
-  if (falta > 0) {
-    v.linea = cuentaAtras((uint32_t)falta) + " · " + (rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador"));
-    v.colorLinea = tema::AVISO; v.iconoLinea = I_TEMPORIZ;
-    v.globo = GL_TEMPORIZADOR;                       // el cronómetro, si no hay nada más importante
+// ---------------- lo de ahora: la tarjeta de abajo en Inicio (y arriba en Hoy) ----------------
+/* El aviso a la vista: el más nuevo sin cerrar que pide decidir (su tarjeta sigue esperando: queda hasta que se decida) o que es
+   suelto y de los últimos 15 minutos. Uno con tarjeta que ya no espera se decidió (acá o en otro lado). -1 si ninguno. */
+static int avisoParaInicio(const std::vector<TarjetaOf>& pv, bool& conBotones) {
+  auto espera = [&](const std::string& id) { for (auto& t : pv) if (t.id == id) return true; return false; };
+  conBotones = false;
+  for (int i = (int)avisosInicio.size() - 1; i >= 0; i--) {
+    AvisoInicio& a = avisosInicio[i];
+    if (a.cerrado) continue;
+    if (!a.a.tarjeta.empty() && espera(a.a.tarjeta)) { a.tarjetaVista = true; conBotones = true; return i; }
+    if ((a.a.tarjeta.empty() || !a.tarjetaVista) && millis() - a.llego < (uint32_t)AVISO_RECIENTE_S * 1000) return i;
   }
-  if (!hayDatos) return v;
-  if (datos.status != 200) {                         // dormida: no llega a la oficina
-    v.gesto = GE_DUERME; v.globo = GL_DORMIR;
-    if (v.linea.empty()) { v.linea = datos.status == 401 ? "Desvinculado: sumalo desde el celu" : "Sin conexión"; v.colorLinea = tema::PELIGRO; }
-    return v;
-  }
-  if (!datos.haySecretaria) { if (v.linea.empty()) v.linea = "Nadie atiende en la oficina"; return v; }
-  const auto pv = paraVos();
-  v.mas = (int)(pv.size() + datos.agenda.size()) + (datos.recordar > 0 ? 1 : 0);
-  const GloboCara haciendo = globoDeEstado(datos.haciendo);
-  if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
-  else if (!pv.empty()) { v.globo = GL_BANDEJA; v.globoNum = (int)pv.size(); }
-  else if (falta <= 0) v.globo = GL_CAFE;            // libre (con un temporizador andando queda el cronómetro)
+  return -1;
+}
+/* Los minutos del día, en la hora de la oficina (-1: todavía no se sabe la hora). */
+static int minutoAhora() {
+  const time_t t = time(nullptr);
+  if (t <= 1600000000) return -1;
+  return (int)((((long long)t + (long long)rtcZona * 60) % 86400 + 86400) % 86400 / 60);
+}
+/* El temporizador en números grandes (HORA solo tiene cifras y «:»): «7:42» o «1:05:00». */
+static std::string numeroTemporizador(long s) {
+  char b[16];
+  if (s >= 3600) snprintf(b, sizeof b, "%ld:%02ld:%02ld", s / 3600, s % 3600 / 60, s % 60);
+  else snprintf(b, sizeof b, "%ld:%02ld", s / 60, s % 60);
+  return b;
+}
+/* Los botones de una tarjeta de la oficina, como se dibujan («Actualizar» en azul). */
+static std::vector<Boton> botonesDe(const TarjetaOf& t) {
+  std::vector<Boton> v;
+  for (auto& b : t.botones) { Boton x{b.titulo, b.fuerte}; if (t.id == ID_OTA) { x.azul = b.fuerte; x.fuerte = false; } v.push_back(x); }
   return v;
 }
 
-/* Hoy: arma lo que se ve (y el alto, para desplazar) sin mover lo desplazado. */
+/* Arma lo de ahora (queAhora, en logica.h, elige qué) y anota qué es, para los botones y para contestar hablando. `enHoy`: arriba en
+   Hoy, abierta (con sus botones; el resumen de la mañana no va, porque la agenda está abajo). */
+static TarjetaAhora armarAhora(bool enHoy) {
+  TarjetaAhora t;
+  ahoraVisto = Ahora(); ahoraTarjeta.clear(); ahoraAviso = -1;
+  if (!configurado()) return t;
+  const std::vector<TarjetaOf> pv = paraVos();
+  QueAhora q;
+  q.anda = !hayDatos || (datos.status == 200 && datos.haySecretaria);   // sin datos todavía: nada que decir
+  bool conBotones = false;
+  const int ia = avisoParaInicio(pv, conBotones);
+  q.avisoConBotones = conBotones;
+  if (ia >= 0 && !conBotones) q.avisoHace = (long)((millis() - avisosInicio[ia].llego) / 1000);
+  q.minuto = minutoAhora();
+  if (anda()) for (auto& a : datos.agenda) q.horas.push_back(a.hora);
+  q.temporizador = faltaTemporizador();
+  q.esperan = anda() ? (int)pv.size() : 0;
+  ahoraVisto = queAhora(q);
+  switch (ahoraVisto.tipo) {
+    case AH_AVISO: {
+      const AvisoInicio& av = avisosInicio[ia];
+      ahoraAviso = ia;
+      const TarjetaOf* tj = av.a.tarjeta.empty() ? nullptr : buscarTarjeta(av.a.tarjeta);
+      if (tj) ahoraTarjeta = tj->id;
+      const uint32_t hace = (millis() - av.llego) / 1000;
+      t.rotulo = tj && !tj->rotulo.empty() ? tj->rotulo : std::string("Aviso");
+      if (hace >= 60) t.rotulo += " · " + haceTexto(hace);
+      t.colorRotulo = tema::AVISO;
+      if (av.nuevo && !enHoy) t.borde = tema::AVISO;
+      t.titulo = av.a.titulo.empty() ? av.a.texto : av.a.titulo;
+      if (!av.a.titulo.empty()) t.detalle = av.a.texto;
+      if (tj) t.botones = botonesDe(*tj);
+      else if (enHoy) t.botones = {{"Listo"}};
+      if (tj && !tj->contestar.empty()) { t.pie = "Contestale"; t.iconoPie = I_MIC; }
+      break;
+    }
+    case AH_REUNION: {
+      const AgendaOf& a = datos.agenda[ahoraVisto.indice];
+      const int f = ahoraVisto.falta;
+      t.rotulo = f > 1 ? "En " + std::to_string(f) + " minutos" : f == 1 ? std::string("En un minuto") : f == 0 ? std::string("Ahora")
+               : "Empezó hace " + std::to_string(-f) + " min";
+      t.colorRotulo = tema::INFO;
+      t.titulo = a.texto;
+      t.progreso = f <= 0 ? 1.f : 1.f - (float)f / REUNION_ANTES_MIN;
+      t.detalle = "A las " + a.hora;
+      break;
+    }
+    case AH_TEMPORIZADOR: {
+      const long falta = q.temporizador;
+      t.rotulo = rtcTempTexto[0] ? "Temporizador · " + std::string(rtcTempTexto) : std::string("Temporizador");
+      t.numero = numeroTemporizador(falta);
+      if (rtcTempTotal > 0) t.progreso = 1.f - (float)falta / (float)rtcTempTotal;
+      if (enHoy) t.botones = {{"Cancelar"}};
+      break;
+    }
+    case AH_PROBLEMA:
+      t.colorRotulo = tema::PELIGRO;
+      if (datos.status == 401) { t.rotulo = "Desvinculado"; t.titulo = "Sumalo de nuevo desde el celu"; }
+      else if (datos.status != 200) {
+        t.rotulo = "Sin conexión"; t.titulo = "No llego a la oficina"; t.detalle = "Tocá para ver por qué";
+        if (enHoy) { t.detalle.clear(); t.botones = {{"Ver por qué"}}; }
+      } else { t.rotulo = "La oficina"; t.colorRotulo = tema::SUAVE; t.titulo = "Nadie atiende ahora"; }
+      break;
+    case AH_ESPERA: {
+      const TarjetaOf& tj = pv[0];
+      ahoraTarjeta = tj.id;
+      t.rotulo = tj.rotulo.empty() ? std::string("Te espera") : tj.rotulo;
+      if (!enHoy && pv.size() > 1) t.rotulo += " · y " + std::to_string(pv.size() - 1) + " más";
+      t.titulo = tj.titulo; t.detalle = tj.detalle;
+      if (enHoy) t.botones = botonesDe(tj);
+      if (!tj.contestar.empty()) { t.pie = "Contestale"; t.iconoPie = I_MIC; }
+      break;
+    }
+    case AH_RESUMEN: {
+      if (enHoy) break;
+      const auto& ag = datos.agenda;
+      t.rotulo = "Buen día · hoy"; t.colorRotulo = tema::INFO;
+      if (ag.size() == 1) { t.titulo = ag[0].texto; if (minutosDeHora(ag[0].hora) >= 0) t.detalle = "A las " + ag[0].hora; }
+      else {
+        t.titulo = std::to_string(ag.size()) + " cosas en la agenda";
+        for (auto& a : ag) if (minutosDeHora(a.hora) >= q.minuto) { t.detalle = "La primera, a las " + a.hora + ": " + a.texto; break; }
+        if (t.detalle.empty()) t.detalle = ag[0].texto;
+      }
+      break;
+    }
+    default: break;
+  }
+  return t;
+}
+
+/* Inicio: ella sola y, abajo, lo de ahora. El globo dice lo que está haciendo (como en la oficina) o de qué es la tarjeta. */
+static Inicio armarInicio() {
+  Inicio v; v.hora = horaAhora(); v.fecha = fechaAhora(true); v.nombre = nombre(); v.cara = cara; v.ms = millis();
+  v.bateria = bateria; v.cargando = cargando;
+  v.verHora = millis() < verHoraHasta;
+  if (configurado()) enlacesAhora(v.wifi, v.ble);
+  v.ahora = armarAhora(false);
+  const bool atiende = anda() && datos.haySecretaria;
+  switch (ahoraVisto.tipo) {
+    case AH_AVISO: v.globo = ahoraTarjeta.empty() ? GL_MENSAJE : GL_AVISO; if (avisosInicio[ahoraAviso].nuevo) v.gesto = GE_AVISO; break;
+    case AH_REUNION: v.globo = GL_AGENDA; break;
+    case AH_TEMPORIZADOR: v.globo = GL_TEMPORIZADOR; break;
+    case AH_PROBLEMA: if (hayDatos && datos.status != 200) { v.gesto = GE_DUERME; v.globo = GL_DORMIR; } break;
+    case AH_ESPERA: v.globo = GL_BANDEJA; v.globoNum = (int)paraVos().size(); break;
+    default: v.globo = atiende ? GL_CAFE : GL_NADA; break;
+  }
+  if (atiende && v.gesto != GE_AVISO) {
+    const GloboCara haciendo = globoDeEstado(datos.haciendo);
+    if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
+  }
+  return v;
+}
+
+/* Hoy: arma lo que se ve (y el alto, para desplazar) sin mover lo desplazado. Lo de ahora va arriba, abierto; «Te espera», lo demás. */
 static void armarVistaHoy() {
   Hoy h; h.fecha = fechaAhora(true);
-  for (auto& t : paraVos()) h.teEspera.push_back(t.titulo);
+  h.ahora = armarAhora(true);
+  const auto pv = paraVos();
+  esperaHoy.clear();
+  for (size_t i = 0; i < pv.size(); i++) {
+    if (hayAhora(h.ahora) && pv[i].id == ahoraTarjeta) continue;
+    h.teEspera.push_back(pv[i].titulo); esperaHoy.push_back((int)i);
+  }
   if (anda()) h.recordar = datos.recordar;
   if (hayDatos) for (auto& a : datos.agenda) h.agenda.push_back({a.hora, a.texto});
   if (hayDatos && datos.status != 200) h.mensaje = datos.status == 401 ? "Desvinculado" : "Sin conexión";
@@ -1696,19 +1834,6 @@ static void charlarSobreArchivo() {
 }
 
 // ---------------- el temporizador ----------------
-/* Tocar su fila en Inicio: una tarjeta con lo que le falta, para cancelarlo. */
-static void abrirTemporizador() {
-  const long falta = faltaTemporizador();
-  if (falta <= 0) return;
-  encima = Tarjeta(); encima.rotulo = "Temporizador"; encima.icono = I_TEMPORIZ; encima.colorRotulo = tema::AVISO;
-  encima.titulo = rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Temporizador");
-  encima.detalle = "Suena en " + duracionTexto((uint32_t)falta) + ".";
-  encima.botones = {{"Cancelar", false}, {"Seguir", true}};
-  encimaTarjeta.clear(); enRecordar = false; enTemporizador = true;
-  antesDeTarjeta = vistaLibre() ? vista : VI_INICIO;
-  vista = VI_TARJETA; redibujar = true;
-}
-
 /* Llegó la hora: prende la pantalla, suena (aunque esté en No molestar: lo pediste vos) y queda la tarjeta «Listo». */
 static void sonarTemporizador() {
   const std::string para = rtcTempTexto;
@@ -1794,10 +1919,13 @@ static void decidirRecordar(bool sumar) {
 }
 
 // ---------------- los botones del costado ----------------
-/* La tarjeta a la vista, si se puede contestar hablando. */
+/* La tarjeta a la vista, si se puede contestar hablando: la de encima, o lo de ahora en Inicio (o arriba en Hoy). */
 static std::string tarjetaParaContestar() {
-  if (vista != VI_TARJETA || encimaTarjeta.empty()) return "";
-  const TarjetaOf* t = buscarTarjeta(encimaTarjeta);
+  std::string id;
+  if (vista == VI_TARJETA) id = encimaTarjeta;
+  else if ((vista == VI_INICIO || vista == VI_HOY) && (ahoraVisto.tipo == AH_AVISO || ahoraVisto.tipo == AH_ESPERA)) id = ahoraTarjeta;
+  if (id.empty()) return "";
+  const TarjetaOf* t = buscarTarjeta(id);
   return t && !t->contestar.empty() ? t->id : "";
 }
 
@@ -1836,7 +1964,7 @@ static void dibujar() {
     case VI_BOTONES: pantallaBotones(l, botonesVistos(), ajustes.girar); break;
     case VI_ESTE_CHARM: armarEsteCharm(); pantallaEsteCharm(l, esteCharm); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
-    case VI_TARJETA: encima.ms = millis(); pantallaTarjeta(l, encima); break;
+    case VI_TARJETA: pantallaTarjeta(l, encima); break;
     case VI_AVISO_APAGADO: pantallaAvisoApagado(l, avisoApagado); break;
     case VI_LLAMADA: llamada.ms = millis() - llamadaDesde; pantallaLlamada(l, llamada); animado().cero = llamadaDesde; break;
     case VI_MESA: pantallaMesa(l, armarMesa()); break;
@@ -1911,6 +2039,7 @@ static bool mandarBateria(bool soloPuente) {
 
 // ---------------- la luz y dormir ----------------
 static void prenderPantalla() {
+  if (luz == LUZ_APAGADA || vista == VI_MESA || vista == VI_AVISO_APAGADO) verHoraHasta = millis() + VER_HORA_MS;   // al prenderla, la hora un rato
   if (luz == LUZ_APAGADA) placa_pantalla_dormir(false);
   if (vista == VI_MESA) vista = VI_INICIO;
   luz = LUZ_ALTA; ultimaUi = millis();
@@ -1928,6 +2057,8 @@ static void entrarMesa() {
 
 static void apagarPantalla() {
   if (vista == VI_AVISO_APAGADO || vista == VI_MESA) vista = VI_INICIO;
+  for (auto& a : avisosInicio) a.nuevo = false;      // ya pasó: sin el borde
+  verHoraHasta = 0;
   placa_pantalla_dormir(true); luz = LUZ_APAGADA;
   if (!suelto) apagadaDesde = millis();               // un vistazo no vuelve a contar los 10 minutos para dormirse
   levantar = Levantar();                             // el acelerómetro se prende ahora (en el loop): cuenta moverlo desde acá
@@ -2247,20 +2378,56 @@ static void salirDeVincular() {
   redibujar = true;
 }
 
-static void tocarInicio(const Gesto& g) {
-  if (INICIO_SOLAPA.dentro(g.x, g.y)) { abrirHoy(); return; }
-  if (rectLineaInicio().dentro(g.x, g.y)) {          // el temporizador, o por qué no anda (la pantalla Conexión)
-    if (faltaTemporizador() > 0) { abrirTemporizador(); return; }
-    if (hayDatos && datos.status != 200) { abrirConexion(VI_INICIO); return; }
+/* Un botón de lo de ahora (abajo en Inicio o arriba en Hoy): el de la tarjeta de la oficina (con Deshacer), «Listo» de un aviso,
+   cancelar el temporizador o ver por qué no anda. */
+static void botonAhora(int i) {
+  switch (ahoraVisto.tipo) {
+    case AH_AVISO: case AH_ESPERA:
+      if (!ahoraTarjeta.empty()) {
+        for (auto& t : paraVos()) if (t.id == ahoraTarjeta) { if (i < (int)t.botones.size()) apretarBoton(t, t.botones[i]); break; }
+      } else if (ahoraAviso >= 0 && ahoraAviso < (int)avisosInicio.size()) {
+        avisosInicio[ahoraAviso].cerrado = true;     // «Listo»
+      }
+      break;
+    case AH_TEMPORIZADOR:
+      rtcTempFin = 0; rtcTempTexto[0] = 0;
+      mostrarCartel("Temporizador cancelado", "", tema::SUAVE);
+      break;
+    case AH_PROBLEMA: abrirConexion(vista); return;
+    default: return;
   }
-  if (rectCaraInicio().dentro(g.x, g.y) && anda() && !paraVos().empty()) abrirTarjeta(0);   // ella con la bandeja: lo primero que te espera
+  if (vista == VI_HOY) armarVistaHoy();
+  redibujar = true;
+}
+
+/* Inicio: la tarjeta (sus botones, o tocarla: Hoy, con ella abierta arriba); en cualquier otro lado, la hora un rato (o la saca). */
+static void tocarInicio(const Gesto& g) {
+  const Inicio v = armarInicio();                    // lo que se ve (y anota qué es lo de ahora)
+  for (auto& a : avisosInicio) a.nuevo = false;      // ya lo vio: sin el borde
+  redibujar = true;
+  const Rect r = rectAhoraInicio(v);
+  if (r.w > 0 && r.cerca(g.x, g.y, 4)) {
+    TarjetaAhora t = v.ahora; t.asa = true;
+    for (int i = 0; i < (int)t.botones.size() && i < 2; i++) if (rectBotonAhora(t, r, i).cerca(g.x, g.y, TOQUE_EXTRA)) { botonAhora(i); return; }
+    if (ahoraVisto.tipo == AH_PROBLEMA && hayDatos && datos.status != 200 && datos.status != 401) { abrirConexion(VI_INICIO); return; }
+    abrirHoy();
+    return;
+  }
+  if (r.w == 0 && millis() < verHoraHasta && INICIO_SOLAPA.dentro(g.x, g.y)) { abrirHoy(); return; }
+  verHoraHasta = millis() < verHoraHasta ? 0 : millis() + VER_HORA_MS;
 }
 
 static void tocarHoy(const Gesto& g) {
+  const Rect r = rectAhoraHoy(vistaHoy);
+  if (r.w > 0 && g.y >= HOY_ARRIBA && r.dentro(g.x, g.y)) {   // lo de ahora: sus botones
+    for (int i = 0; i < (int)vistaHoy.ahora.botones.size() && i < 2; i++)
+      if (rectBotonAhora(vistaHoy.ahora, r, i).cerca(g.x, g.y, TOQUE_EXTRA)) { botonAhora(i); return; }
+    return;
+  }
   const int i = itemHoyEn(itemsHoy, (int)desplazHoy.y, g.y);
   if (i < 0) return;
   const ItemHoy& it = itemsHoy[i];
-  if (it.tipo == IH_ESPERA) abrirTarjeta(it.indice);
+  if (it.tipo == IH_ESPERA) { if (it.indice < (int)esperaHoy.size()) abrirTarjeta(esperaHoy[it.indice]); }
   else if (it.tipo == IH_AGENDA) { /* la agenda solo se mira */ }
   else if (it.tipo == IH_RECORDAR) abrirRecordar();
 }
@@ -2373,6 +2540,8 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora
       if (g.tipo == G_SOLTAR_ARRASTRE && g.dy > GESTO_PX) { abrirAjustes(); break; }
       if (g.tipo == G_SOLTAR_ARRASTRE && g.dy < -GESTO_PX) { abrirHoy(); break; }
       if (g.tipo == G_TOQUE) tocarInicio(g);
+      static bool horaVista = false;
+      if ((millis() < verHoraHasta) != horaVista) { horaVista = !horaVista; redibujar = true; }   // la hora se va sola
       static uint32_t minuto = 0;
       if (ahora / 60000 != minuto) { minuto = ahora / 60000; redibujar = true; }   // la hora
       static long faltaVista = -1;
@@ -2381,13 +2550,18 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora
       break;
     }
 
-    case VI_HOY:
+    case VI_HOY: {
       if (pwr) { volver(); break; }
+      static uint32_t minutoHoy = 0; static long faltaHoy = -1;   // lo de ahora arriba: la reunión que se acerca, el temporizador
+      if (ahora / 60000 != minutoHoy) { minutoHoy = ahora / 60000; redibujar = true; }
+      const long falta = faltaTemporizador();
+      if (falta != faltaHoy) { faltaHoy = falta; if (falta >= 0) redibujar = true; }
       seguirArrastre(g, desplazHoy);
       if (g.tipo == G_SOLTAR_ARRASTRE && g.dy > GESTO_PX && desplazAlEmpezar <= 0.5f) { desplazHoy.vel = 0; volver(); break; }
       if (g.tipo == G_TOQUE) tocarHoy(g);
       pasoDesplazamiento(desplazHoy, ahora);
       break;
+    }
 
     case VI_BIBLIOTECA:
       if (atras) { volver(); break; }
@@ -2630,8 +2804,8 @@ void loop() {
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }
     }
-    if (vista == VI_AVISO_APAGADO && !pwr) {        // el aviso en negro: tocarlo (o BOOT) lo abre
-      usado(); antesDeTarjeta = VI_INICIO; vista = VI_TARJETA; prenderPantalla();
+    if (vista == VI_AVISO_APAGADO && !pwr) {        // el aviso en negro: tocarlo (o BOOT) lo abre, en Inicio
+      usado(); verHoraHasta = millis() + VER_HORA_MS; vista = VI_INICIO; prenderPantalla();
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }
     }

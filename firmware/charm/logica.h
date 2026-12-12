@@ -832,6 +832,54 @@ inline std::string cuentaAtras(uint32_t s) {
   return b;
 }
 
+/* ---------- «lo de ahora»: la tarjeta de abajo en Inicio ---------- */
+/* Los minutos del día de una hora de la agenda («9:30», «15:00»); -1 si no es una hora («Hoy», «Ayer», «3/12»). */
+inline int minutosDeHora(const std::string& h) {
+  const size_t p = h.find(':');
+  if (p == std::string::npos || p == 0 || p > 2 || h.size() != p + 3) return -1;
+  int hh = 0, mm = 0;
+  for (size_t i = 0; i < h.size(); i++) {
+    if (i == p) continue;
+    if (h[i] < '0' || h[i] > '9') return -1;
+    if (i < p) hh = hh * 10 + (h[i] - '0'); else mm = mm * 10 + (h[i] - '0');
+  }
+  return hh < 24 && mm < 60 ? hh * 60 + mm : -1;
+}
+
+enum TipoAhora { AH_NADA, AH_AVISO, AH_REUNION, AH_TEMPORIZADOR, AH_PROBLEMA, AH_ESPERA, AH_RESUMEN };
+/* Lo que se sabe para elegir. */
+struct QueAhora {
+  bool anda = true;                 // llega a la oficina y alguien atiende (si no: «Sin conexión», «Nadie atiende»)
+  bool avisoConBotones = false;     // un aviso que pide decidir y su tarjeta sigue esperando
+  long avisoHace = -1;              // hace cuántos segundos llegó el último aviso sin cerrar (-1: ninguno)
+  int minuto = -1;                  // los minutos del día ahora (-1: todavía no se sabe la hora)
+  std::vector<std::string> horas;   // las horas de la agenda de hoy, en orden
+  long temporizador = -1;           // cuánto le falta (-1: no hay)
+  int esperan = 0;                  // cuántas cosas te esperan
+};
+struct Ahora { TipoAhora tipo = AH_NADA; int indice = -1; int falta = 0; };   // la reunión: cuál de la agenda y en cuántos minutos
+static const long AVISO_RECIENTE_S = 15 * 60;
+static const int REUNION_ANTES_MIN = 30, REUNION_DESPUES_MIN = 5, RESUMEN_DESDE_MIN = 5 * 60, RESUMEN_HASTA_MIN = 12 * 60;
+/* Una cosa sola, la más urgente: un aviso que pide decidir, uno de recién, la reunión de dentro de un rato, el temporizador, por qué
+   no anda, lo que te espera hace más y, a la mañana, cómo viene el día. */
+inline Ahora queAhora(const QueAhora& q) {
+  Ahora a;
+  if (q.anda && q.avisoConBotones) { a.tipo = AH_AVISO; return a; }
+  if (q.avisoHace >= 0 && q.avisoHace < AVISO_RECIENTE_S) { a.tipo = AH_AVISO; return a; }
+  if (q.minuto >= 0)
+    for (size_t i = 0; i < q.horas.size(); i++) {
+      const int m = minutosDeHora(q.horas[i]);
+      if (m < 0) continue;
+      const int falta = m - q.minuto;
+      if (falta >= -REUNION_DESPUES_MIN && falta <= REUNION_ANTES_MIN) { a.tipo = AH_REUNION; a.indice = (int)i; a.falta = falta; return a; }
+    }
+  if (q.temporizador > 0) { a.tipo = AH_TEMPORIZADOR; return a; }
+  if (!q.anda) { a.tipo = AH_PROBLEMA; return a; }
+  if (q.esperan > 0) { a.tipo = AH_ESPERA; return a; }
+  if (q.minuto >= RESUMEN_DESDE_MIN && q.minuto < RESUMEN_HASTA_MIN && !q.horas.empty()) a.tipo = AH_RESUMEN;
+  return a;
+}
+
 /* ---------- la batería ---------- */
 /* Del porcentaje a las rayitas del ícono (0 a 4). */
 inline int rayasBateria(int pct) { return pct < 0 ? 0 : pct >= 88 ? 4 : pct >= 63 ? 3 : pct >= 38 ? 2 : pct >= 13 ? 1 : 0; }
