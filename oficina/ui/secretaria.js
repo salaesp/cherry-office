@@ -38,13 +38,9 @@
     }
     function dibujar() {
       clearTimeout(reloj);
-      /* al vaciar la caja el contenedor pierde alto y el scroll vuelve arriba: se guarda y se repone */
-      var scrolls = [];
-      for (var el = caja.parentNode; el && el.nodeType === 1; el = el.parentNode) if (el.scrollTop > 0) scrolls.push([el, el.scrollTop]);
       App.vaciar(caja);
       if (!datos.config || !datos.agente) dibujarContratar();
       else dibujarConfig(datos.config);
-      scrolls.forEach(function (s) { s[0].scrollTop = s[1]; });
       if (datos.corriendo || datos.reporteCorriendo) reloj = setTimeout(function () { if (vivo) cargar(); }, 3000);
     }
     function fuente(id) { return (datos.fuentes || []).filter(function (f) { return f.id === id; })[0]; }

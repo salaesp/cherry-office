@@ -304,6 +304,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   borde ámbar, «Dale» ahí mismo con Deshacer) y uno que se pueda contestar (BOOT: «Contestando a …» en la Charla y vuelve a Inicio con
   «✓ Le contesté»). Tocar la tarjeta o subirla abre Hoy con ella arriba y sus botones. Sin wifi ni celu, la tarjeta «Sin conexión»
   abre la pantalla Conexión. En la Charla, una respuesta corta queda en letra grande; una larga, como siempre.
+- **Ajustes de las fotos (3.1.1):** en Inicio, lo que no es un aviso (la reunión, el temporizador, lo que te espera, el resumen
+  de la mañana) va en una tira chica abajo y ella sigue grande; tocarla abre Hoy, con la tarjeta abierta. En Hoy, «Hoy» y la fecha
+  sobre la misma línea. En una charla vacía: «Hablar» grande en el medio y «Llamar» abajo; con algo hablado, «Nueva» y «Llamar»
+  con nombre. Al apretar el micrófono con la charla vacía, el medio es «Te escucho» con las barras grandes. Apagarlo y prenderlo:
+  enseguida tiene que verse su cara y la agenda de la última vez (en Hoy, «actualizando…»; en Inicio, el globo de los puntitos)
+  hasta que conteste la oficina.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu

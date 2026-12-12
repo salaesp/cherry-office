@@ -189,7 +189,15 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       else el.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
     });
   }
-  function vaciar(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  /* En Ajustes, una sección que se vuelve a dibujar al guardar vacía una parte del cuerpo y la arma de nuevo: mientras
+     está vacía el cuerpo pierde alto y el scroll se iría arriba. Se repone cuando termina de armarse (en una microtarea).
+     Vaciar el cuerpo entero (cambiar de sección) no cuenta: ahí sí se vuelve arriba. */
+  function vaciar(el) {
+    var sc = el.parentNode && el.parentNode.closest ? el.parentNode.closest('.aj-cuerpo') : null, y = sc ? sc.scrollTop : 0;
+    while (el.firstChild) el.removeChild(el.firstChild);
+    if (y) queueMicrotask(function () { if (sc.scrollTop < y) sc.scrollTop = y; });
+    return el;
+  }
   App.h = h; App.vaciar = vaciar;
   App.add = function (el) { agregar(el, Array.prototype.slice.call(arguments, 1)); return el; };   // como append, pero ignora null/false y aplana listas
 
