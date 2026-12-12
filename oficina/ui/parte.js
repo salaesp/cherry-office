@@ -668,9 +668,9 @@ App.Parte = (function () {
   }
   var cxDet = {
     /* lo contestaste: sale de la lista ya, y se pasa a lo que sigue */
-    resuelto: function (it) { contestadas[it.clave] = Date.now(); repintar(); setTimeout(function () { cargar(false); }, 1500); if (App.Actividad) setTimeout(App.Actividad.ya, 400); },
+    resuelto: function (it) { contestadas[it.clave] = Date.now(); repintar(); setTimeout(function () { cargar(false); }, 1500); if (App.Actividad) setTimeout(App.Actividad.ya, 400); alDiaFuera(); },
     /* algo cambió (aprobaste, descartaste, marcaste listo): la lista se pone al día */
-    cambio: function () { if (abiertoPanel() && vista === 'pendientes') cargar(false); if (App.Hoy && App.Hoy.recargar) App.Hoy.recargar(); }
+    cambio: function () { if (abiertoPanel() && vista === 'pendientes') cargar(false); if (App.Hoy && App.Hoy.recargar) App.Hoy.recargar(); alDiaFuera(); }
   };
   function repintar() { if (abiertoPanel() && vista === 'pendientes' && ultimoParte) { pedido++; pintar(ultimoParte, ultimoPend); cargarLuego(); } }
   var relojLuego = null;
@@ -708,11 +708,44 @@ App.Parte = (function () {
     if (abiertoPanel() && vista === 'pendientes') { if (ultimoParte) { pedido++; pintar(ultimoParte, ultimoPend); } cargar(false); }
     else App.Nav.ir('#/bandeja/hoy');
   }
+  /* desde la lista chica del dock o la hoja Bandeja del celular (hoy.js): el detalle se abre en una hoja encima de donde
+     estabas, sin ir a la Bandeja; al cerrarla seguís ahí. `items`/`trab`: los renglones que esa lista tiene a la vista
+     (para «N de M» y «Saltar»). Si ya estás en la Bandeja, se elige ahí como siempre. */
+  var fuera = false, pedidoFuera = 0;
+  function verEnHoja(it, items, trab) {
+    if (!App.BandejaDetalle || (abiertoPanel() && vista === 'pendientes')) { elegirDesdeAfuera(it.clave); return; }
+    fuera = true; ancho = false;
+    itemsLista = items || []; itemsTrab = trab || [];
+    elegida = it.clave; pegada = it.espera ? null : it;
+    var i = esperan().indexOf(it); if (i >= 0) idxElegida = i;
+    if (it.tipo === 'entrega' && !it.espera) App.api.post('/api/entregas/' + it.e.id + '/revisada').then(function () {
+      if (App.Actividad) App.Actividad.ya();
+      if (App.Hoy && App.Hoy.recargar) App.Hoy.recargar();
+    }).catch(function () { /* se ve igual; queda sin revisar */ });
+    abrirHojaDet(it);
+  }
+  /* con la hoja abierta desde afuera, algo cambió: se piden los renglones de nuevo; si el que abriste ya no está (lo
+     resolviste), la hoja se cierra y quedás donde estabas */
+  function alDiaFuera() {
+    if (!fuera || !hojaDet) return;
+    var n = ++pedidoFuera;
+    Promise.all([
+      api().get('/api/parte'),
+      api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; })
+    ]).then(function (r) {
+      if (n !== pedidoFuera || !fuera || !hojaDet) return;
+      var g = grupos(r[0], r[1], { alElegir: function () {}, sinMasTarde: true });
+      itemsLista = g.items; itemsTrab = g.itemsTrabajando;
+      var it = porClave(elegida) || (pegada && pegada.clave === elegida ? pegada : null);
+      if (it) pintarHojaDet(it); else hojaDet.cerrar();
+    }).catch(function () { /* queda como estaba */ });
+  }
   /* el detalle en una hoja (celular o panel angosto): arriba, cuál es de las que te esperan y «Saltar» a la que sigue */
   function abrirHojaDet(it) {
     if (hojaDet) { pintarHojaDet(it); return; }
     hojaDet = App.hoja({ titulo: 'Bandeja', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
       hojaDet = null; det = null;
+      if (fuera) { fuera = false; elegida = null; pegada = null; return; }
       if (!ancho) { elegida = null; pegada = null; }
       if (abiertoPanel() && vista === 'pendientes') cargar(false);
     } });
@@ -870,6 +903,6 @@ App.Parte = (function () {
   return { abrir: abrir, actividad: function () { abrir('actividad'); }, alCerrarPanel: cerrarPanel, abrirEspera: abrirEsperaPorId,
     recargar: function () { cargar(false); },
     /* lo mismo en la lista Hoy del dock (hoy.js): los grupos, su pie, «Trabajando ahora» en vivo y el número de lo que te espera */
-    elegir: elegirDesdeAfuera,
+    elegir: elegirDesdeAfuera, verEnHoja: verEnHoja,
     grupos: grupos, pie: pie, seccionTrabajando: seccionTrabajando, cuenta: cuenta, cuantos: cuantos, paraLeer: paraLeer, textoCuenta: textoCuenta, verJuez: irJuez };
 })();
