@@ -131,7 +131,7 @@ Para charlar de corrido (sin apretar para hablar), la oficina hace de puente con
 - **En el firmware es medio dúplex:** mientras ella habla no se manda el micrófono (oiría al parlante) y un toque la calla. Cancelar el eco
   (el ES7210 da la señal de referencia para el AEC de ESP-SR) dejaría interrumpirla hablando: queda para más adelante.
 - El charm sabe si la llamada está puesta por `vivo: true` en `/api/charm/inicio`; si no puede abrirla, sigue por turnos.
-- **Conectar rápido y sin fallar** (charm 3.1.2): la llamada arma su conexión segura sola (los pedidos nuevos esperan y ella espera
+- **Conectar rápido y sin fallar** (charm 3.1.5): la llamada arma su conexión segura sola (los pedidos nuevos esperan y ella espera
   a que terminen los que estaban en curso: dos a la vez no le entran a la memoria) y, si la oficina ni contestó, prueba una vez más.
   Con `pronto=1` la oficina contesta `{"tipo":"listo","pronto":true}` apenas se conecta el charm, sin esperar a Gemini: ya se
   puede hablar, la oficina guarda lo dicho (hasta 10 s) y se lo pasa a Gemini cuando atiende, con `{"tipo":"atendio"}`. Si Gemini no

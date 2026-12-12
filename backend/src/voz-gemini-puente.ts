@@ -12,7 +12,7 @@
 //   `audio=adpcm` (desde el charm 3.0.8): los binarios, en las dos direcciones, van en IMA ADPCM de corrido (4 bits por muestra,
 //   la primera en los bits de abajo, firmware/charm/logica.h): 4 veces menos, porque sin comprimir la conexión del charm no daba
 //   abasto. Con «interrumpida» el codificador de acá empieza de cero, y el decodificador del charm también.
-//   `pronto=1` (desde el charm 3.1.2): «listo» sale apenas el charm se conecta con la oficina, sin esperar a Gemini; lo que se
+//   `pronto=1` (desde el charm 3.1.5): «listo» sale apenas el charm se conecta con la oficina, sin esperar a Gemini; lo que se
 //   dice mientras tanto se guarda (hasta 10 s) y se le pasa a Gemini cuando atiende, que avisa con {"tipo":"atendio"}. Si Gemini
 //   no atiende llega el error de siempre (y el charm sigue por turnos, porque no hubo «atendio»).
 //   `sesion`: la charla del charm (la misma de /api/charm/voz), para que lo que pidas quede ahí.
