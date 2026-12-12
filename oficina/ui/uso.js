@@ -41,6 +41,10 @@
   function usd(n) { return 'US$ ' + (n >= 10 ? n.toFixed(0) : n.toFixed(2)).replace('.', ','); }
   /* los dólares de la oficina en puntos del plan (estimado); null si no hay tasa para esa ventana */
   function puntosDe(clave, dolares) { return tasas && tasas[clave] > 0 && typeof dolares === 'number' ? dolares * tasas[clave] : null; }
+  /* los puntos de esta oficina en una ventana: los que calcula la oficina con la tasa del nivel de cada trabajo (modo
+     medición) o, si no vinieron, los dólares por la tasa general */
+  var ptsOfi = {};
+  function ptsVentana(clave) { return typeof ptsOfi[clave] === 'number' ? ptsOfi[clave] : puntosDe(clave, gasto[clave]); }
   /* «≈ 12 puntos», «≈ 1 punto», «menos de 1 punto»: nunca un número que parezca más exacto de lo que es */
   function txtPuntos(p) {
     if (p < 0.5) return 'menos de 1 punto';
@@ -56,7 +60,7 @@
 
   /* lo estimado de esta oficina dentro de lo usado de una ventana, en puntos del plan (0 si no hay dato) */
   function ofiDe(clave, p) {
-    var g = gasto[clave], pts = puntosDe(clave, g);
+    var g = gasto[clave], pts = ptsVentana(clave);
     return pts !== null && g > 0 ? Math.min(Math.min(100, p), pts) : 0;
   }
   function pct(v) { return v && typeof v.pct === 'number' ? Math.round(v.pct) : null; }
@@ -119,7 +123,7 @@
       var v = uso && uso[w.clave], p = pct(v);
       if (p === null) return;
       var r = ritmo(v, w.largo), c = clase(v);
-      var g = gasto[w.clave], pts = puntosDe(w.clave, g);
+      var g = gasto[w.clave], pts = ptsVentana(w.clave);
       // la barra con dos tramos: lo que ya estaba usado y, dentro de lo usado, la parte estimada de esta oficina
       var ofi = ofiDe(w.clave, p);
       if (pts !== null && g > 0) hayPuntos = true;
@@ -147,7 +151,8 @@
       filas.length ? filas : h('div.uso-nota', uso ? '' : App.cargando('Trayendo tu uso…')),
       filas.length ? h('div.uso-acciones',
         h('button.btn.chico', { onclick: desglose }, 'En qué gasta la oficina'),
-        h('button.btn.chico', { onclick: calculo }, '¿Y con otro modelo?')) : null,
+        h('button.btn.chico', { onclick: calculo }, '¿Y con otro modelo?'),
+        App.Medicion ? h('button.btn.chico', { onclick: function () { if (cierre) cierre.cerrar(); App.Medicion.abrir(); } }, App.Medicion.enCurso() ? 'Midiendo…' : 'Medir') : null) : null,
       pie.length ? h('div.uso-pie', pie.join(' ')) : null);
   }
 
@@ -281,17 +286,19 @@
 
   function agente(id) { try { return App.agente(id) || null; } catch (e) { return null; } }   // sin oficina cargada
   /* puntos de la SEMANA que equivalen esos dólares: en 7 días, los de esa semana; en 30, por semana en promedio */
-  function ptsRango(d, rango) { var p = puntosDe('semana', d); return p === null ? null : p / (rango / 7); }
+  /* `p`: los puntos de la semana que ya calculó la oficina (con la tasa de cada nivel); sin ellos, los dólares por la general */
+  function ptsRango(d, rango, p) { if (typeof p !== 'number') p = puntosDe('semana', d); return p === null ? null : p / (rango / 7); }
   /* «≈ 4,2 pts · US$ 38» (o, sin tasa, el monto) */
-  function montoTxt(d, rango) { var p = ptsRango(d, rango); return p !== null ? (p < 0.05 ? '' : '≈ ') + num1(p) + ' pts · ' + usd(d) : '≈ ' + usd(d); }
+  function montoTxt(d, rango, pts) { var p = ptsRango(d, rango, pts); return p !== null ? (p < 0.05 ? '' : '≈ ') + num1(p) + ' pts · ' + usd(d) : '≈ ' + usd(d); }
   /* una caja con una fila por agente o por tipo, de mayor a menor; en la bajada, una barra con su parte del mayor y los puntos
      estimados (o, sin tasa, el monto) */
-  function cajaRango(obj, fila, rango) {
+  function cajaRango(obj, fila, rango, pts) {
+    pts = pts || {};
     var ks = Object.keys(obj).filter(function (k) { return obj[k] > 0; }).sort(function (a, b) { return obj[b] - obj[a]; });
     if (!ks.length) return h('div.ayuda', 'Nada todavía.');
     var max = obj[ks[0]] || 1;
     return App.caja(ks.map(function (k) {
-      return fila(k, h('span.uso-parte', h('span.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })), montoTxt(obj[k], rango)));
+      return fila(k, h('span.uso-parte', h('span.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })), montoTxt(obj[k], rango, pts[k])));
     }));
   }
 
@@ -307,7 +314,8 @@
       (filtro.origen !== undefined ? '&origen=' + encodeURIComponent(filtro.origen) : '');
     api.get(q).then(function (r) {
       if (r.tasas) tasas = r.tasas;
-      var porAgente = filtro.origen !== undefined;   // el detalle de un tipo de trabajo se abre por agente
+      var porAgente = filtro.origen !== undefined;
+      var ps = r.puntos && r.puntos.semana || {};   // el detalle de un tipo de trabajo se abre por agente
       var trabajos = (r.trabajos || []).map(function (t) {
         var tipo = ORIGEN1[t.origen] || ORIGEN[t.origen] || t.origen;
         var a = porAgente && t.agente ? agente(t.agente) : null;
@@ -315,12 +323,12 @@
         if (t.veces > 1) bajada.push(t.veces + ' veces');
         bajada.push(App.hace(t.ultimo));
         return App.fila({ marca: porAgente ? (a || 'personas') : undefined, titulo: t.titulo || sinTitulo(t, tipo),
-          sub: h('span', bajada.join(' · ') + ' · ', h('b', montoTxt(t.usd, rango))), sub2: true, title: t.titulo || t.ref || '' });
+          sub: h('span', bajada.join(' · ') + ' · ', h('b', montoTxt(t.usd, rango, t.pts))), sub2: true, title: t.titulo || t.ref || '' });
       });
       var resto = r.corridas - (r.trabajos || []).reduce(function (n, t) { return n + t.veces; }, 0);
       App.add(App.vaciar(cont),
         (function () {
-          var tp = ptsRango(r.total || 0, rango), veces = r.corridas + (r.corridas === 1 ? ' trabajo' : ' trabajos');
+          var tp = ptsRango(r.total || 0, rango, ps.total), veces = r.corridas + (r.corridas === 1 ? ' trabajo' : ' trabajos');
           return tp !== null
             ? h('div.uso-total', h('b', (tp < 0.05 ? '' : '≈ ') + num1(tp) + ' pts'), h('span', (rango === 7 ? 'de tu semana · ' : 'por semana en promedio · ') + usd(r.total || 0) + ' · ' + veces))
             : h('div.uso-total', h('b', '≈ ' + usd(r.total || 0)), h('span', veces + (rango === 7 ? ' en 7 días' : ' en 30 días')));
@@ -328,9 +336,9 @@
         App.seccion('Lo que más gastó', trabajos.length ? App.caja(trabajos) : h('div.ayuda', 'Nada todavía.')),
         resto > 0 ? h('div.ayuda', 'Y ' + resto + (resto === 1 ? ' trabajo más chico.' : ' trabajos más chicos.')) : null,
         porAgente
-          ? App.seccion('Por agente', cajaRango(r.agentes || {}, function (id, sub) { var a = agente(id); return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id || 'Sin agente', sub: sub }); }, rango))
-          : App.seccion('Por tipo de trabajo', cajaRango(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); }, rango)),
-        App.seccion('Por modelo', cajaRango(r.modelos || {}, function (k, sub) { return App.fila({ titulo: NIVEL[k] || (App.modeloCorto ? App.modeloCorto(k) : k), sub: sub }); }, rango)),
+          ? App.seccion('Por agente', cajaRango(r.agentes || {}, function (id, sub) { var a = agente(id); return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id || 'Sin agente', sub: sub }); }, rango, ps.agentes))
+          : App.seccion('Por tipo de trabajo', cajaRango(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); }, rango, ps.origenes)),
+        App.seccion('Por modelo', cajaRango(r.modelos || {}, function (k, sub) { return App.fila({ titulo: NIVEL[k] || (App.modeloCorto ? App.modeloCorto(k) : k), sub: sub }); }, rango, ps.modelos)),
         h('div.ayuda', 'Cada trabajo es una charla, tarea o reunión entera: suma todas las veces que corrió en el período.'));
     }).catch(function (e) { App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
   }
@@ -346,15 +354,17 @@
       alCambiar: function (v) { rango = v; cargar(); } });
     App.add(hj.cuerpo, h('div.hoja-bloques', periodo, cont));
     App.add(hj.pie, App.boton.listo(hj));
-    function ptsSemana(d) { return ptsRango(d, rango); }
-    function cajaDe(obj, fila) { return cajaRango(obj, fila, rango); }
+    var ps = {};
+    function ptsSemana(d, p) { return ptsRango(d, rango, p); }
+    function cajaDe(obj, fila, pts) { return cajaRango(obj, fila, rango, pts); }
     function cargar() {
       var n = ++pedido;
       App.vaciar(cont).appendChild(App.cargando('Sumando…'));
       api.get('/api/costos?desde=' + Math.floor(Date.now() / 1000 - rango * 86400)).then(function (r) {
         if (n !== pedido) return;
         if (r.tasas) tasas = r.tasas;
-        var tp = ptsSemana(r.total || 0), tot = usd(r.total || 0);
+        ps = r.puntos && r.puntos.semana || {};
+        var tp = ptsSemana(r.total || 0, ps.total), tot = usd(r.total || 0);
         App.add(App.vaciar(cont),
           tp !== null
             ? h('div.uso-total', h('b', (tp < 0.05 ? '' : '≈ ') + (Math.abs(tp - 1) < 0.05 ? '1 punto' : num1(tp) + ' puntos')),
@@ -364,12 +374,12 @@
             var a = agente(id), nombre = a ? a.nombre : id;
             return App.fila({ marca: a || 'personas', titulo: nombre, sub: sub,
               alTocar: function () { detalle(hj, rango, { agente: id }, nombre); } });
-          })),
+          }, ps.agentes)),
           App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) {
             return App.fila({ titulo: ORIGEN[k] || k, sub: sub, alTocar: function () { detalle(hj, rango, { origen: k }, ORIGEN[k] || k); } });
-          })),
+          }, ps.origenes)),
           h('div.ayuda', tp !== null
-            ? 'Es una estimación: los dólares que informa Claude por cada trabajo (a precio de API) por la tasa medida para tu plan (≈ ' + String(tasas.semana).replace('.', ',') + ' puntos de la semana por dólar). Cuenta solo esta oficina.'
+            ? 'Es una estimación: los dólares que informa Claude por cada trabajo (a precio de API) por la tasa de tu plan (≈ ' + String(+tasas.semana.toFixed(3)).replace('.', ',') + ' puntos de la semana por dólar, o la que mediste para cada nivel en «Medir»). Cuenta solo esta oficina.'
             : 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));
       }).catch(function (e) { if (n === pedido) App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
     }
@@ -396,7 +406,7 @@
     return api.get('/api/uso-claude' + (forzar ? '?forzar=1' : '')).then(function (r) {
       uso = r; pintarChip(); repintarPop();
       return Promise.all(VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; }).map(function (w) {
-        return api.get('/api/costos?desde=' + Math.floor(desdeDe(w, uso[w.clave]))).then(function (c) { gasto[w.clave] = c.total || 0; if (c.tasas) tasas = c.tasas; }, function () {});
+        return api.get('/api/costos?desde=' + Math.floor(desdeDe(w, uso[w.clave]))).then(function (c) { gasto[w.clave] = c.total || 0; ptsOfi[w.clave] = c.puntos && c.puntos[w.clave] ? c.puntos[w.clave].total : null; if (c.tasas) tasas = c.tasas; }, function () {});
       }));
     }).then(function () { pintarChip(); repintarPop(); }).catch(function () {});
   }

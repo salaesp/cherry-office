@@ -306,6 +306,11 @@ App.Nav = (function () {
         empujar('#/bandeja/hoy', true); r = leer();
         setTimeout(function () { if (App.Compartir) App.Compartir.abrir(!!comp[1]); }, 0);
       }
+      /* #/medicion: lo que abre la Live Update del modo medición (y su aviso al terminar); una hoja sobre la Bandeja */
+      if (/^#\/medicion/.test(location.hash)) {
+        empujar(App.movil ? '#/bandeja/hoy' : '#/oficina', true); r = leer();
+        setTimeout(function () { if (App.Medicion) App.Medicion.abrir(); }, 0);
+      }
       /* #/secretaria/escribir y #/secretaria/hablar: charla nueva con la secretaría, con el cursor en el campo o grabando
          (los botones del widget de la app de Android, android/README.md) */
       var sec = /^#\/secretaria\/(escribir|hablar)/.exec(location.hash);

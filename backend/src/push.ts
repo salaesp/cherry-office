@@ -732,9 +732,11 @@ export class AvisosPush {
     }
     if (tipo === 'vivo') {
       // una delegación en sus segundos para «Deshacer» (en-curso.ts): frenarla o que arranque ya, como en la tarjeta
+      // o la medición (medicion.ts): terminarla o cancelarla
       const d = /^delegacion-(\d+)$/.exec(id)
-      if (!d || !['cancelar', 'ya'].includes(accion)) throw new ErrorAPI(400, 'Esa acción no existe.')
-      await pedir(`/api/charlas/tarjetas/${d[1]}`, { accion })
+      if (id === 'medicion' && ['terminar', 'cancelar'].includes(accion)) await pedir(`/api/medicion/${accion}`, {})
+      else if (!d || !['cancelar', 'ya'].includes(accion)) throw new ErrorAPI(400, 'Esa acción no existe.')
+      else await pedir(`/api/charlas/tarjetas/${d[1]}`, { accion })
       await this.mirarVivos()
     } else if (tipo === 'permiso') {
       if (!['una_vez', 'siempre', 'rechazar'].includes(accion)) throw new ErrorAPI(400, 'Esa respuesta no existe.')

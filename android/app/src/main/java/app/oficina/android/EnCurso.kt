@@ -97,6 +97,7 @@ object EnCurso {
         if (hasta > 0) b.setWhen(hasta).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
         else if (desde > 0) b.setWhen(desde).setShowWhen(true).setUsesChronometer(true)
         if (v.optBoolean("indeterminado")) b.setProgress(0, 0, true)
+        v.optJSONObject("progreso")?.let { p -> b.setProgress(p.optInt("max"), p.optInt("valor"), false) }
         v.optJSONObject("agente")?.let { a -> AvisosNativos.cara(a.optString("nombre"), a.optString("color"))?.let { b.setLargeIcon(it) } }
         val botones = v.optJSONArray("botones")
         for (i in 0 until minOf(botones?.length() ?: 0, 3)) {
@@ -113,6 +114,13 @@ object EnCurso {
         val b = Notification.Builder.recoverBuilder(ctx, n)
         v.optString("chip").takeIf { it.isNotBlank() }?.let { b.setShortCriticalText(it) }
         if (v.optBoolean("indeterminado")) b.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+        // avance con fin (la medición): un solo tramo del largo total y cuánto lleva
+        v.optJSONObject("progreso")?.let { p ->
+            val max = p.optInt("max")
+            if (max > 0) b.setStyle(Notification.ProgressStyle()
+                .setProgressSegments(listOf(Notification.ProgressStyle.Segment(max)))
+                .setProgress(p.optInt("valor").coerceIn(0, max)))
+        }
         return b.build()
     }
 }

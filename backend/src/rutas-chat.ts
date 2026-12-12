@@ -1,4 +1,5 @@
 // Rutas del núcleo para el chat (Router.swift): historial, chat, actividad, avisos y costos.
+import { tasasEnUso } from './tasas.js'
 import type { GanchosCharla } from './delegar.js'
 import { SkillsPropias } from './skills-propias.js'
 import { Adjuntos, type Adjunto } from './adjuntos.js'
@@ -665,7 +666,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       if (method !== 'GET') return no405
       const act = oficinas.requerirActiva()
       const desde = Number(query.desde)
-      return [200, { ...store.costos(act.carpeta, Number.isFinite(desde) ? desde : 0), tasas: config.puntosPorUsd }]
+      const t = tasasEnUso(store, config.puntosPorUsd)
+      return [200, { ...store.costos(act.carpeta, Number.isFinite(desde) ? desde : 0, t.de), tasas: t.general }]
     }
     /** `GET /api/costos/detalle?desde=&agente=&origen=`: en qué se fue lo gastado por un agente (o en un tipo de trabajo):
      *  por tipo, por modelo y los trabajos que más gastaron, cada uno con un título legible. */
@@ -674,14 +676,15 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       const act = oficinas.requerirActiva()
       const desde = Number(query.desde)
       const filtro = { ...(query.agente !== undefined ? { agente: query.agente } : {}), ...(query.origen !== undefined ? { origen: query.origen } : {}) }
-      const r = store.costosDetalle(act.carpeta, Number.isFinite(desde) ? desde : 0, filtro)
+      const t = tasasEnUso(store, config.puntosPorUsd)
+      const r = store.costosDetalle(act.carpeta, Number.isFinite(desde) ? desde : 0, filtro, 15, t.de)
       const tareas = act.oficina.tareas ?? []
       const trabajos = r.trabajos.map((t) => {
         const tarea = tareas.find((x) => x.id === t.ref)
         const titulo = tarea ? tarea.nombre : store.tituloDeRef(act.carpeta, t.ref)
         return { ...t, ...(titulo !== undefined ? { titulo: recortarTitulo(titulo) } : {}) }
       })
-      return [200, { ...r, trabajos, tasas: config.puntosPorUsd }]
+      return [200, { ...r, trabajos, tasas: t.general }]
     }
     return null
   }

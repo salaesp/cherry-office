@@ -4,7 +4,7 @@
 // node:sqlite es sincrónico y el proceso tiene un solo hilo: el acceso queda serializado como en el actor de Swift.
 import fs from 'node:fs'
 import path from 'node:path'
-import { SQLiteDB, num, txt } from './sqlite.js'
+import { SQLiteDB, num, txt, type SQLValor } from './sqlite.js'
 import type { Tokens } from './stream.js'
 
 export class Store {
@@ -135,7 +135,7 @@ export class Store {
   }
 
   /** Totales de una oficina desde `desde` (epoch): total, por agente, por origen y por referencia de reunión. */
-  costos(oficina: string, desde = 0) {
+  costos(oficina: string, desde = 0, tasa?: (modelo: string) => { cinco_horas: number; semana: number }) {
     const p = [oficina, desde]
     const total = num(this.db.query('SELECT COALESCE(SUM(costo),0) AS t FROM costos WHERE oficina=? AND ts>=?', p)[0]?.t)
     const agrupar = (col: string, extra = '') => {
@@ -149,12 +149,29 @@ export class Store {
     // lo que sirve para recalcular con otro modelo: los tokens de las corridas que los traen y lo que costaron (a precio de Claude)
     const tk = this.db.query('SELECT COALESCE(SUM(tok_entrada),0) AS e, COALESCE(SUM(tok_cache_leida),0) AS l, COALESCE(SUM(tok_cache_escrita),0) AS w, COALESCE(SUM(tok_salida),0) AS s, COALESCE(SUM(costo),0) AS c, COUNT(*) AS n FROM costos WHERE oficina=? AND ts>=? AND tok_ok=1', p)[0]
     const tokens = { entrada: num(tk?.e), cacheLeida: num(tk?.l), cacheEscrita: num(tk?.w), salida: num(tk?.s), usd: num(tk?.c), corridas: num(tk?.n) }
-    return { total, tokens, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
+    const r = { total, tokens, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
+    return tasa ? { ...r, puntos: this.puntosDe(this.db.query('SELECT agente, origen, modelo, SUM(costo) AS s FROM costos WHERE oficina=? AND ts>=? GROUP BY agente, origen, modelo', p), tasa) } : r
+  }
+
+  /** Los dólares de unas filas agrupadas (agente, origen, modelo, s) en puntos de cada ventana, con la tasa del nivel de cada una. */
+  private puntosDe(filas: Record<string, SQLValor>[], tasa: (modelo: string) => { cinco_horas: number; semana: number }) {
+    const vacio = () => ({ total: 0, agentes: {} as Record<string, number>, origenes: {} as Record<string, number>, modelos: {} as Record<string, number> })
+    const out = { cinco_horas: vacio(), semana: vacio() }
+    for (const f of filas) {
+      const modelo = txt(f.modelo), t = tasa(modelo), usd = num(f.s)
+      for (const clave of ['cinco_horas', 'semana'] as const) {
+        const v = usd * t[clave], o = out[clave]
+        o.total += v
+        const sumar = (m: Record<string, number>, k: string) => { if (k !== '') m[k] = (m[k] ?? 0) + v }
+        sumar(o.agentes, txt(f.agente)); sumar(o.origenes, txt(f.origen)); o.modelos[modelo] = (o.modelos[modelo] ?? 0) + v
+      }
+    }
+    return out
   }
 
   /** El detalle de lo gastado desde `desde`, filtrado por agente y/o por origen: total, corridas, por origen, por modelo y
    *  los trabajos (origen + ref) que más gastaron, con cuántas veces corrieron y cuándo fue la última. */
-  costosDetalle(oficina: string, desde = 0, filtro: { agente?: string; origen?: string } = {}, limite = 15) {
+  costosDetalle(oficina: string, desde = 0, filtro: { agente?: string; origen?: string } = {}, limite = 15, tasa: (modelo: string) => { cinco_horas: number; semana: number } = () => ({ cinco_horas: 0, semana: 0 })) {
     let donde = 'oficina=? AND ts>=?'
     const p: (string | number)[] = [oficina, desde]
     if (filtro.agente !== undefined) { donde += ' AND agente=?'; p.push(filtro.agente) }
@@ -165,9 +182,17 @@ export class Store {
       for (const f of this.db.query(`SELECT ${col} AS k, SUM(costo) AS s FROM costos WHERE ${donde} GROUP BY ${col}`, p)) out[txt(f.k)] = num(f.s)
       return out
     }
-    const trabajos = this.db.query(`SELECT origen, ref, agente, SUM(costo) AS s, COUNT(*) AS n, MAX(ts) AS u FROM costos WHERE ${donde} GROUP BY origen, ref, agente ORDER BY s DESC LIMIT ?`, [...p, limite])
-      .map((f) => ({ origen: txt(f.origen), ref: txt(f.ref), agente: txt(f.agente), usd: num(f.s), veces: num(f.n), ultimo: num(f.u) }))
-    return { total: num(tot?.t), corridas: num(tot?.n), origenes: agrupar('origen'), modelos: agrupar('modelo'), agentes: agrupar('agente'), trabajos }
+    // por trabajo (origen + ref + agente), con los puntos de la semana según el nivel de cada corrida
+    const porTrabajo = new Map<string, { origen: string; ref: string; agente: string; usd: number; pts: number; veces: number; ultimo: number }>()
+    for (const f of this.db.query(`SELECT origen, ref, agente, modelo, SUM(costo) AS s, COUNT(*) AS n, MAX(ts) AS u FROM costos WHERE ${donde} GROUP BY origen, ref, agente, modelo`, p)) {
+      const k = txt(f.origen) + '\u001f' + txt(f.ref) + '\u001f' + txt(f.agente)
+      const t = porTrabajo.get(k) ?? { origen: txt(f.origen), ref: txt(f.ref), agente: txt(f.agente), usd: 0, pts: 0, veces: 0, ultimo: 0 }
+      t.usd += num(f.s); t.pts += num(f.s) * tasa(txt(f.modelo)).semana; t.veces += num(f.n); t.ultimo = Math.max(t.ultimo, num(f.u))
+      porTrabajo.set(k, t)
+    }
+    const trabajos = [...porTrabajo.values()].sort((a, b) => b.usd - a.usd).slice(0, limite)
+    const puntos = this.puntosDe(this.db.query(`SELECT agente, origen, modelo, SUM(costo) AS s FROM costos WHERE ${donde} GROUP BY agente, origen, modelo`, p), tasa)
+    return { total: num(tot?.t), corridas: num(tot?.n), origenes: agrupar('origen'), modelos: agrupar('modelo'), agentes: agrupar('agente'), trabajos, puntos }
   }
 
   /** Un nombre legible para la `ref` de un costo: el título de su reunión o entrega, o el primer mensaje de su charla (o

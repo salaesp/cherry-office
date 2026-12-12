@@ -517,6 +517,20 @@ La pantalla es Ajustes › Agentes › Lo que hicieron (`oficina/ui/hechos.js`);
 - **`fuente: 'corridas'`**: si la cuenta no responde, lo último que mandó claude en un `rate_limit_event` de cualquier corrida (`ClaudeRunner.alLimite`). Una ventana que ya se reinició se descarta.
 - **`motivo`**: `sin_sesion` (no hay credenciales), `vencido` (token vencido o 401/403: Claude Code lo renueva en la próxima corrida) o `error`. Puede venir junto a datos de `corridas`.
 
+### Costos y modo medición
+`GET /api/costos?desde=` → `{total, tokens, agentes, origenes, modelos, reuniones, tasas, puntos}`: lo gastado por la oficina (US$ a precio de API). `tasas` es la tasa general en uso (puntos del plan por dólar, `{cinco_horas, semana}`) y `puntos` lo mismo en puntos de cada ventana (`{cinco_horas: {total, agentes, origenes, modelos}, semana: {…}}`), cada costo con la tasa de su nivel (`src/tasas.ts`).
+`GET /api/costos/detalle?desde=&agente=&origen=` → `{total, corridas, origenes, modelos, agentes, puntos, trabajos: [{origen, ref, agente, titulo?, usd, pts, veces, ultimo}], tasas}`: en qué gastó un agente o un tipo de trabajo (los 15 trabajos que más gastaron; `titulo` sale de la tarea, la reunión, la entrega o el primer mensaje de la charla).
+
+El **modo medición** (`src/medicion.ts`, `oficina/ui/medicion.js`) compara cuánto sube el % del plan (fuente `cuenta`) con lo que gastan los agentes de todas las oficinas, para medir la tasa. Una a la vez, en `meta`; muestra cada 2 min. Si el % sube mucho más de lo que explica lo gastado, marca `afuera`. Termina sola al cumplirse el tiempo o si se reinicia la ventana de 5 horas (y manda el aviso «Medición lista»). Mientras mide es una Live Update (`vivo-medicion` en `/api/en-curso`, con `progreso` y los botones `terminar`/`cancelar`).
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| GET | `/api/medicion` | | `{medicion: Estado \| null, tasas: {general, niveles?, fabrica}}`. `Estado`: `{id, inicio, fin, minutos, modo, estado: midiendo\|lista\|cancelada\|usada\|descartada, base, serie, subio, usd, corridas, agentes, modelos, tasa: {cinco_horas, semana, semanaDirecta}, enUso, nivel?, afuera?, conAfuera?, nota?}` |
+| POST | `/api/medicion` | `{minutos: 30\|60\|0, modo: general\|nivel}` | Empieza. 409 si ya hay una o no se puede leer el uso de la cuenta |
+| POST | `/api/medicion/terminar` · `/cancelar` | | Termina con lo medido (queda `lista`) o la descarta |
+| POST | `/api/medicion/afuera` | `{accion: antes\|reiniciar\|seguir}` | Después de un aviso de uso afuera |
+| POST | `/api/medicion/usar` · `/descartar` | | Guarda la tasa medida (para el nivel si corrió todo en uno y se pidió `nivel`; si no, como la general) o no |
+
 ## WhatsApp
 
 Vincular un WhatsApp por QR, elegir qué chats se leen y dejar que los agentes con permiso los lean (fase S1 de [docs/plan-secretaria.md](../docs/plan-secretaria.md)). **Solo lectura**: la captura no le escribe a nadie, no marca leído y no aparece «en línea». La única excepción, apagada por defecto, es «Tu chat con la oficina» (abajo): escribe solo en el chat propio («Mensaje a mí mismo»). Código: `backend/src/whatsapp.ts` (store, supervisor, rutas y herramientas MCP), `backend/src/whatsapp-captura.ts` (proceso hijo con Baileys) y `backend/src/whatsapp-mapeo.ts` (lógica pura); pantalla en Ajustes › Conectores › WhatsApp (`oficina/ui/whatsapp.js`) y «Conectores de la oficina» en la ficha del agente › Permisos (`oficina/ui/agente.js`).

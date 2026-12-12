@@ -13,7 +13,7 @@ import { atrapar, no405, type SubRouter } from './router.js'
 export type Vivo = {
   /** identifica el vivo mientras dure (cambia su texto en el lugar): `vivo-delegacion-<id>`, `vivo-charla-<agente>`, `vivo-revision-<id>` */
   tag: string
-  tipo: 'delegacion' | 'encargo' | 'charla' | 'revision'
+  tipo: 'delegacion' | 'encargo' | 'charla' | 'revision' | 'medicion'
   titulo: string
   texto: string
   url: string
@@ -25,6 +25,8 @@ export type Vivo = {
   hasta?: number
   /** barra de avance sin fin: está trabajando y no se sabe cuánto le falta */
   indeterminado?: boolean
+  /** barra de avance con fin: cuánto lleva de cuánto (el modo medición, con el tiempo elegido) */
+  progreso?: { valor: number; max: number }
   agente?: { nombre: string; color?: string }
   botones?: Boton[]
 }
@@ -41,6 +43,8 @@ export type DatosEnCurso = {
   revision?: { id: number; fuentes: string[]; manual: boolean; creada: number }
   secretaria?: string
   nombreFuente?: (id: string) => string
+  /** la medición en curso (medicion.ts › Medidor.estado), si hay */
+  medicion?: Obj | null
 }
 
 /** Desde cuándo una respuesta en la charla merece estar a la vista (lo rápido no). */
@@ -109,8 +113,29 @@ export function enCurso(d: DatosEnCurso): Vivo[] {
       desde: a.desde, indeterminado: true, ...(agente(id) ? { agente: agente(id) } : {}),
     })
   }
-  // Android muestra pocos a la vez: lo que espera tu decisión va primero
-  return out.slice(0, 4)
+  const med = vivoMedicion(d.medicion, d.ahora)
+  // Android muestra pocos a la vez: lo que espera tu decisión va primero (la medición, que dura, al final pero siempre)
+  return med ? [...out.slice(0, 3), med] : out.slice(0, 4)
+}
+
+
+const pct = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',')
+const plata = (n: number) => 'US$ ' + n.toFixed(2).replace('.', ',')
+
+/** La medición en curso como Live Update: el % que subió en la pastilla, la tasa en el título y el tiempo en la barra. */
+export function vivoMedicion(m: Obj | null | undefined, ahora: number): Vivo | undefined {
+  if (!m || m.estado !== 'midiendo') return undefined
+  const inicio = Math.round(Number(m.inicio) || ahora), fin = Math.round(Number(m.fin) || 0)
+  const subio = Number((m.subio as Obj | undefined)?.cinco_horas) || 0, usd = Number(m.usd) || 0
+  const tasa = (m.tasa as Obj | undefined)?.cinco_horas
+  const v: Vivo = {
+    tag: 'vivo-medicion', tipo: 'medicion', titulo: '', texto: '', url: `${base}/medicion`, desde: inicio,
+    ...(fin > 0 ? { progreso: { valor: Math.round(Math.min(fin - inicio, Math.max(0, ahora - inicio))), max: fin - inicio } } : { indeterminado: true }),
+    botones: [{ id: 'terminar', titulo: 'Terminar', fuerte: true }, { id: 'cancelar', titulo: 'Cancelar' }],
+  }
+  if (m.afuera) return { ...v, titulo: 'Parece que usaste Claude afuera', texto: 'El uso subió mucho más de lo que gastó la oficina. Abrí la app para elegir cómo seguir.', chip: 'Ojo' }
+  if (typeof tasa !== 'number') return { ...v, titulo: 'Midiendo el gasto', texto: `Todavía no se movió el uso · la oficina gastó ${plata(usd)}`, chip: 'Mide' }
+  return { ...v, titulo: `Midiendo: ≈ ${tasa.toFixed(2).replace('.', ',')} pts por dólar`, texto: `5 horas +${pct(subio)} % · la oficina gastó ${plata(usd)}`, chip: `+${pct(subio)} %` }
 }
 
 /** Lo mismo que se ve en la pantalla, sin lo que cambia solo (el reloj): si esto no cambia, no hace falta mandarlo. */
@@ -147,6 +172,7 @@ export function vivosDe(s: Servicios, ahora = Date.now()): Vivo[] {
     ...(revision ? { revision } : {}),
     ...(sec?.cfg(act.oficina)?.agente ? { secretaria: sec.cfg(act.oficina)!.agente } : {}),
     nombreFuente: (id) => sec?.fuente(id)?.nombre ?? id,
+    medicion: (() => { try { return (s.huecos.medicion as { estado(): Obj | null } | undefined)?.estado() ?? null } catch { return null } })(),
   })
 }
 
