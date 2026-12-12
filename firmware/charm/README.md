@@ -11,11 +11,23 @@ oficina…»). Cuando la oficina contesta se prenden todas, la barra se pone ver
 (el wifi y la oficina ya se están buscando) y, si la oficina no contesta en 6 s, sigue igual. Tocarla o apretar un botón la saltea.
 Solo al prenderlo: al despertarse solo, con un toque o con un aviso, va directo.
 
-**Inicio** en el medio: la hora y la fecha en un renglón arriba («10:42 mié 10») y ella bien grande (el busto de la oficina, al doble de detalle y con ojos y boca),
-que respira, parpadea y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro,
-la lupa…, o el de la herramienta: la agenda, un sobre, la plata, el teléfono, algo al celu), el cronómetro si hay un temporizador andando, la bandeja con cuántas cosas te esperan (tocarla abre la primera) o, sin conexión, dormida con las zetas. Abajo se pierde en el
-fondo y ahí dice «Hoy · N más» con la flechita. Debajo de la fecha va el temporizador o por qué no anda («Sin conexión»). Desde ahí:
-- **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la solapa «Hoy» de abajo) sube **Hoy**.
+**Inicio** en el medio: ella sola y bien grande (el busto de la oficina, al doble de detalle y con ojos y boca), que respira, parpadea
+y tiene encima **el mismo globo que en la oficina**: el café si está libre, lo que está haciendo (el lápiz, el libro, la lupa…, o el de
+la herramienta: la agenda, un sobre, la plata, el teléfono, algo al celu) o el de lo que muestra la tarjeta de abajo. **Tocarla**
+(o prender la pantalla) muestra **la hora** un rato, con la fecha, la batería, los caminos a la oficina y «Hoy» abajo; otro toque la saca.
+
+Abajo, si hay, **lo de ahora** en una tarjeta (ella se achica y asoma por detrás). Una sola cosa, la más urgente:
+1. un **aviso que pide decidir** (Permitir / No): con sus botones ahí mismo, hasta que se decida;
+2. un **aviso** de los últimos 15 minutos;
+3. una **reunión** que empieza dentro de media hora (o empezó hace menos de 5 minutos), con una barrita que se va llenando;
+4. el **temporizador**, en números grandes y con su barrita;
+5. por qué no anda («Sin conexión»: tocarla dice por qué; «Desvinculado»; «Nadie atiende»);
+6. lo que **te espera** hace más («Te espera · y 2 más»);
+7. a la mañana, **cómo viene el día** («Buen día · hoy: 3 cosas en la agenda»).
+
+Si lo de la tarjeta se puede contestar, dice «Contestale» y **BOOT contesta hablando** (al terminar vuelve a Inicio: «✓ Le contesté»).
+Tocar la tarjeta (o subirla) abre Hoy, con ella abierta arriba. Desde Inicio:
+- **Deslizar hacia abajo** baja los **Ajustes**; **hacia arriba** (o tocar la tarjeta) sube **Hoy**.
 - **Deslizar a la derecha** muestra la **Charla** (queda a la izquierda); **a la izquierda**, la **Biblioteca**.
 
 **Al lado de los dos botones del costado va un ícono** que dice qué hace cada uno (el micrófono, volver, apagar, cancelar, colgar), con su
@@ -31,29 +43,33 @@ otro lado) sin cambiar qué hace cada botón, y los íconos se mudan solos al la
   escribe** (abajo dice qué está haciendo: «Mirando la agenda»). Lo de antes queda atenuado. Si termina con una pregunta de sí o no, la barra
   de abajo cambia a **No / Sí**; si trae opciones, van debajo de la respuesta para tocarlas. BOOT mientras piensa la interrumpe y escucha de
   nuevo.
-- **Charla:** la charla de ahora (las últimas 20 idas y vueltas): lo último arriba, con un poquito de lo anterior. **También se ve lo que
+- **Charla:** la charla de ahora (las últimas 20 idas y vueltas): lo último arriba, con un poquito de lo anterior; si la última respuesta
+  es corta (hasta cinco renglones) va **en letra grande**. **También se ve lo que
   seguiste desde la web o el celu**: el charm la trae de la oficina al mirarla y cada 10 s mientras la mirás. Abajo, **«+»** empieza otra y
   **el teléfono verde llama** (si la respuesta no entra, esa barra se esconde para dejar leer: tocar abajo la trae de vuelta); tocar el título abre las últimas charlas (las de la web también) para seguir una. Tocar una respuesta la dice
   en voz alta; otro toque la calla.
-- **Hoy:** lo que **te espera** (tocarlo abre su tarjeta: los botones hacen lo mismo que en los avisos del celular, con **4 segundos para
-  deshacer**, y si se puede contestar, BOOT contesta hablando) y la **agenda** del día.
+- **Hoy:** arriba, **lo de ahora abierto** con sus botones (lo que te espera: los de la oficina; un aviso suelto: «Listo»; el
+  temporizador: «Cancelar»; sin conexión: «Ver por qué»). Después, lo demás que **te espera** (tocarlo abre su tarjeta: los botones hacen
+  lo mismo que en los avisos del celular, con **4 segundos para deshacer**, y si se puede contestar, BOOT contesta hablando) y la
+  **agenda** del día.
   En Hoy también aparece **«Para recordar»** si la oficina propone sumar algo a la memoria: tocarlo las muestra de a una, con
   **Descartar** y **Sumar**.
 - **Biblioteca:** los archivos de la oficina, lo más nuevo primero. Tocar uno abre su **ficha** (el resumen y hasta tres datos clave,
   como cuándo vence). Ahí **BOOT pregunta sobre ese archivo** (empieza una charla con «Sobre: …» arriba) y **«Mandar al celu»** te
   manda un aviso al teléfono que lo abre en la oficina.
-- **Temporizador:** pedíselo hablando («poné 7 minutos para la pasta»). En Inicio queda debajo de la fecha con lo que falta; tocarlo deja
-  cancelarlo. Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
+- **Temporizador:** pedíselo hablando («poné 7 minutos para la pasta»). En Inicio queda en la tarjeta de abajo con lo que falta; en Hoy,
+  con «Cancelar». Al terminar suena (aunque esté dormido o en No molestar) y aparece **«Listo»**.
 - **Lo que hizo:** si la secretaría hizo algo al contestar (agendar, mandar un mail), abajo aparece «✓ …» con **Deshacer** por 10
   segundos; en la llamada, en una pastillita arriba con **Deshacer** que se va sola a los 8 segundos.
 - **Ajustes** (desde arriba, a pantalla completa): la conexión (tocarla abre la pantalla Conexión), la batería, **brillo** y **volumen** (se toca la barra en el
   escalón que querés; al cambiar el volumen suena un pitido), **No molestar** (una hora: los avisos no suenan ni prenden la pantalla, quedan
-  en Hoy) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
+  en Inicio) y cuándo se apaga (30 s, 1 minuto o 5 minutos; tocar cambia). **Más ajustes:** Estado (si todo anda: la conexión del charm y la
   oficina), Botones, Modo mesa (prendido o apagado), **Al levantarlo** (si levantarlo prende la pantalla; viene apagado) y **Este charm** (la versión, actualizar, ver de nuevo cómo se usa y desvincular, con
   un segundo toque para confirmar). Deslizar a la derecha vuelve.
-- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y aparece encima: si no tiene botones, lo trae
-  ella, que **asoma desde abajo** con un saltito y la bandeja de la oficina con cuántos hay; si tiene botones (Permitir, No), la tarjeta
-  con un borde amarillo. Si la pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita): tocarlo lo abre.
+- **Avisos:** cuando la oficina avisa algo (lo mismo que llega al celular), suena dos veces y **lo trae ella**: vuelve a Inicio, pone
+  cara de aviso y el aviso queda en la tarjeta de abajo con un **borde ámbar** (se va al tocar Inicio o al apagarse la pantalla); si tiene
+  botones (Permitir, No), van en la tarjeta. Si la pantalla estaba apagada, aparece **en negro y bajito** (la hora y quién te necesita):
+  tocarlo lo abre en Inicio.
 - **Llamada:** desde el teléfono verde de la Charla. Si la oficina tiene puesta la **llamada en vivo con Gemini** (Ajustes › Voz) y hay
   wifi, es de corrido, como por teléfono: contesta enseguida y con subtítulos. Ella ocupa la pantalla, como en una videollamada, y el
   borde de la pantalla dice cómo está. Mientras ella habla el charm no escucha (no tiene cómo sacar
@@ -107,7 +123,7 @@ Arriba a la derecha en Inicio, como la barra de Android, van dos íconos chiquit
 (recién despierto); **apagado** el que no está. El wifi no aparece si no tiene una red guardada. Bajando los Ajustes se ve el detalle: los mismos íconos y por dónde anda («Casa · anda»).
 
 ### Si dice «Sin conexión»
-Tocá «Sin conexión» en Inicio (o la conexión, arriba en los Ajustes): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
+Tocá la tarjeta «Sin conexión» en Inicio (o la conexión, arriba en los Ajustes): dice si anda, **por dónde intentó** (wifi o el puente del celu), **a qué
 dirección** de la oficina, **cuándo anduvo por última vez** y **por qué no anda**, en palabras. «Probar» vuelve a intentar enseguida.
 
 El charm llega a la oficina por uno de dos caminos:
@@ -282,6 +298,12 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   nombre, mientras se ve.
 - **Ajustes rápidos (3.0.27):** bajan a pantalla completa. Las barras de brillo y volumen marcan sus cinco escalones; debajo, No molestar
   y Modo mesa con su interruptor y Se apaga con su valor (tocar cambia). Probar que cada fila responda al toque y que «Más ajustes ›» abra.
+- **Todo junto (3.1.0):** Inicio es ella sola: tocarla muestra la hora unos segundos (también al prender la pantalla) y otro toque la
+  saca. Probar la tarjeta de abajo con cada cosa: pedir un temporizador (números grandes que bajan cada segundo; en Hoy, «Cancelar»),
+  una reunión en el calendario dentro de media hora (la barrita se llena), un aviso con botones desde la oficina (vuelve a Inicio,
+  borde ámbar, «Dale» ahí mismo con Deshacer) y uno que se pueda contestar (BOOT: «Contestando a …» en la Charla y vuelve a Inicio con
+  «✓ Le contesté»). Tocar la tarjeta o subirla abre Hoy con ella arriba y sus botones. Sin wifi ni celu, la tarjeta «Sin conexión»
+  abre la pantalla Conexión. En la Charla, una respuesta corta queda en letra grande; una larga, como siempre.
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
