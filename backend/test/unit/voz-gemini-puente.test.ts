@@ -186,6 +186,58 @@ describe('puente de voz con Gemini (charm)', () => {
     await esperar(() => ch.cerrada())
     expect(ch.textos.find((t) => t.tipo === 'error').mensaje).toMatch(/Gemini cortó la conexión: API key not valid/)
   })
+  test('con pronto=1: «listo» enseguida, lo dicho mientras Gemini no atiende le llega cuando atiende («atendio»)', async () => {
+    TiemposPuente.callada = 50
+    TiemposPuente.revisar = 20
+    let atender: (() => void) | undefined
+    const recibidos: any[] = []
+    const srv = http.createServer()
+    srv.on('upgrade', (req, socket, cabeza) => {
+      const c = aceptarWS(req, socket, cabeza)
+      c.alTexto = (t) => { const m = JSON.parse(t); recibidos.push(m); if (m.setup) atender = () => c.enviarTexto(JSON.stringify({ setupComplete: {} })) }
+    })
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok))
+    cerrar.push(() => new Promise<void>((ok) => { srv.closeAllConnections(); srv.close(() => ok()) }))
+    const ch = charmFalso()
+    const p = new PuenteGemini({ huecos: {} } as any, ch.c, { agente: 'ana', op: { clave: 'K', modelo: 'm', voz: 'v' }, instrucciones: 'x', ws: `ws://127.0.0.1:${(srv.address() as AddressInfo).port}/ws/s`, pronto: true })
+    cerrar.push(() => p.cerrar())
+    p.arrancar()
+    expect(ch.textos[0]).toEqual({ tipo: 'listo', pronto: true })
+    ch.c.alBinario!(Buffer.alloc(640, 1))
+    ch.c.alBinario!(Buffer.alloc(320, 2))
+    await esperar(() => !!atender)
+    expect(recibidos.some((m) => m.realtimeInput)).toBe(false)
+    atender!()
+    await esperar(() => ch.textos.some((t) => t.tipo === 'atendio'))
+    await esperar(() => recibidos.filter((m) => m.realtimeInput).length === 2)
+    expect(recibidos.filter((m) => m.realtimeInput).map((m) => Buffer.from(m.realtimeInput.audio.data, 'base64').length)).toEqual([640, 320])
+    expect(ch.textos.filter((t) => t.tipo === 'listo').length).toBe(1)
+    p.cerrar()
+  })
+
+  test('si Gemini no contesta al primer intento, prueba otra vez', async () => {
+    const conectar = TiemposPuente.conectar, reintentar = TiemposPuente.reintentar
+    TiemposPuente.conectar = 150
+    TiemposPuente.reintentar = 10
+    cerrar.push(() => { TiemposPuente.conectar = conectar; TiemposPuente.reintentar = reintentar })
+    let intentos = 0
+    const srv = http.createServer()
+    srv.on('upgrade', (req, socket, cabeza) => {
+      const c = aceptarWS(req, socket, cabeza)
+      const n = ++intentos
+      c.alTexto = () => { if (n > 1) c.enviarTexto(JSON.stringify({ setupComplete: {} })) }   // el primero no contesta
+    })
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok))
+    cerrar.push(() => new Promise<void>((ok) => { srv.closeAllConnections(); srv.close(() => ok()) }))
+    const ch = charmFalso()
+    const p = new PuenteGemini({ huecos: {} } as any, ch.c, { agente: 'ana', op: { clave: 'K', modelo: 'm', voz: 'v' }, instrucciones: 'x', ws: `ws://127.0.0.1:${(srv.address() as AddressInfo).port}/ws/s` })
+    cerrar.push(() => p.cerrar())
+    p.arrancar()
+    await esperar(() => ch.textos.some((t) => t.tipo === 'listo'))
+    expect(intentos).toBe(2)
+    expect(ch.cerrada()).toBe(false)
+    p.cerrar()
+  })
 })
 
 describe('WebSocket en el servidor de la oficina', () => {

@@ -52,7 +52,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.1.1"
+#define VERSION_CHARM "3.1.2"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -1141,6 +1141,7 @@ static void decidirLlamada() {
     if (vivoEmpezar(cfg.sesion)) { redibujar = true; return; }
     llamadaVivo = false;
   }
+  sondearYa();                                        // por turnos: de paso, que traiga lo de la oficina
   if (!hayCamino()) { llamada.estado = L_PIENSA; llamada.subtitulo = "Sin conexión con la oficina."; cortarLlamadaLuego = true; redibujar = true; return; }
   if (porPuente()) llamada.subtitulo = "Por turnos: vas por el celu, y en vivo hace falta el wifi.";
   escucharEnLlamada();
@@ -1151,8 +1152,9 @@ static void empezarLlamada() {
   llamadaDesde = millis(); silencios = 0; cortarLlamadaLuego = false; llamadaVivo = false;
   vista = VI_LLAMADA;
   placa_pitido(1100, 60); delay(70); placa_pitido(1500, 60);
-  sondearYa();                                        // de paso, que traiga lo de la oficina (la cara, si está la llamada en vivo)
+  // en vivo no se sondea al llamar: ese pedido armaba su conexión segura a la vez que la llamada, y la llamada no conectaba
   if (!hayWifi() && !cfg.ssid.empty() && !porPuente()) {   // el wifi todavía se está conectando: se lo espera un poco
+    sondearYa();
     llamada.estado = L_PIENSA; llamada.subtitulo = "Conectando…";
     esperaConexionHasta = millis() + 10000; redibujar = true;
     return;
@@ -1181,7 +1183,7 @@ static void pasoLlamadaVivo() {
     irACharla();
     return;
   }
-  if (v.estado != VV_CONECTANDO) vivoAtendio = true;
+  if (v.atendio) vivoAtendio = true;                  // antes de eso ya se escucha, pero si Gemini no atiende sigue por turnos
   llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
   llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
   llamada.haciendo = v.haciendo; llamada.globo = GL_NADA;

@@ -15,6 +15,7 @@ struct InfoVivo {
   std::string error;       // si terminó por un error
   std::string haciendo;    // en qué anda la oficina con lo que le pidió («Mirando la agenda»); vacío si nada
   int nivel = 0;           // el nivel de lo que suena ahora (para la boca) o, escuchando, de lo que oye el micrófono
+  bool atendio = false;    // Gemini atendió (antes de eso ya se escucha: la oficina guarda lo que se dice)
   int version = 0;         // sube con cada cambio
 };
 
