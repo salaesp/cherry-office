@@ -69,13 +69,12 @@ object EnCurso {
     const val COLOR = 0xFF2F6DB5.toInt()
 
     /**
-     * Lo que Android 16 pide para destacar un aviso fijo: que la app lo pida y que el aviso venga «coloreado»
-     * (Notification.hasPromotableCharacteristics mira EXTRA_COLORIZED; sin él solo pasaban las llamadas, y en Android 17 ni
-     * eso). El resto lo cumple el aviso: fijo, con título y un estilo que se puede destacar. El color de fondo solo se pinta
-     * en los avisos de un servicio en primer plano (la llamada); los demás quedan como siempre.
+     * Lo que Android 16 pide para destacar un aviso fijo (Notification.hasPromotableCharacteristics, con las Live Updates
+     * prendidas): que la app lo pida, fijo, con título, un estilo que se puede destacar y que NO venga «coloreado»
+     * (setColorized lo descarta; la 1.26.1 lo pedía y por eso no se destacaba nada, ni la llamada). El color es solo el tinte.
      */
     fun destacar(b: NotificationCompat.Builder, color: Int = COLOR): NotificationCompat.Builder =
-        b.setColorized(true).setColor(color).addExtras(Bundle().apply { putBoolean(PEDIR_DESTACADO, true) })
+        b.setColor(color).addExtras(Bundle().apply { putBoolean(PEDIR_DESTACADO, true) })
 
     private fun colorDe(v: JSONObject): Int =
         try { android.graphics.Color.parseColor(v.optJSONObject("agente")?.optString("color").orEmpty()) } catch (_: Exception) { COLOR }

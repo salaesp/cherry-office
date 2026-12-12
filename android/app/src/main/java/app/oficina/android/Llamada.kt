@@ -411,7 +411,7 @@ class Llamada : Service() {
             .addAction(0, if (silenciado) "Activar micrófono" else "Silenciar", silenciar)
         // lo que va durando, en el aviso y en la pastilla verde de arriba (Android 16 la destaca como Live Update)
         if (inicio > 0) b.setWhen(inicio).setShowWhen(true).setUsesChronometer(true)
-        // verde de llamada: es un servicio en primer plano, así que Android sí pinta el fondo
+        // verde de llamada (solo el tinte: un aviso coloreado no se destaca)
         return EnCurso.destacar(b, 0xFF3B7A4B.toInt()).build()
     }
 

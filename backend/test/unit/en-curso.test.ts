@@ -42,8 +42,8 @@ describe('enCurso', () => {
       desde: ahora - 30_000, indeterminado: true })])
   })
 
-  test('una respuesta en la charla aparece recién pasado el minuto', () => {
-    const corta = enCurso(base({ actividad: new Map([['clara', { estado: 'escribiendo', origen: 'chat', desde: ahora - 10_000, sid: 's9' }]]) }))
+  test('una respuesta en la charla aparece recién pasado un rato (charlaLargaMs)', () => {
+    const corta = enCurso(base({ actividad: new Map([['clara', { estado: 'escribiendo', origen: 'chat', desde: ahora - charlaLargaMs + 1_000, sid: 's9' }]]) }))
     expect(corta).toEqual([])
     const larga = enCurso(base({ actividad: new Map([['clara', { estado: 'escribiendo', origen: 'chat', desde: ahora - charlaLargaMs, sid: 's9' }]]) }))
     expect(larga).toEqual([expect.objectContaining({ tag: 'vivo-charla-clara', titulo: 'Clara te está respondiendo', texto: 'Escribiendo…', url: '/?movil=1#/equipo/clara/s9' })])

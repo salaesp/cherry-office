@@ -44,7 +44,7 @@ export type DatosEnCurso = {
 }
 
 /** Desde cuándo una respuesta en la charla merece estar a la vista (lo rápido no). */
-export const charlaLargaMs = 60_000
+export const charlaLargaMs = 5_000 // PRUEBA: volver a 60_000
 const base = '/?movil=1#'
 
 /** Lo que está haciendo, dicho corto. */
