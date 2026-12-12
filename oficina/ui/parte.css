@@ -95,7 +95,7 @@ textarea.prop-mail-edit { display: block; width: 100%; border: 0; border-radius:
 .rep-lista { display: grid; gap: 8px; }
 .rep-prop { display: flex; align-items: center; gap: 10px; border: 1px solid var(--linea-fuerte); border-radius: var(--r-control); padding: 8px 10px; }
 .rep-prop > svg { flex: none; color: var(--tenue); }
-.rep-prop.evento > svg { color: var(--cal); } .rep-prop.mail > svg { color: var(--mail); }
+.rep-prop.evento > svg { color: var(--cal); } .rep-prop.mail > svg { color: var(--mail); } .rep-prop.tarea > svg { color: var(--cal); }
 .rep-prop .sub { color: var(--suave); font-size: calc(12px + var(--mas-letra)); }
 .rep-prop.hacer { align-items: flex-start; }
 .rep-prop.hacer > svg { margin-top: 2px; }

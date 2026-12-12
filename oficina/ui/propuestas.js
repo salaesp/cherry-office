@@ -106,9 +106,11 @@ App.Propuestas = (function () {
     if (ac.planilla || (/sheet/i.test(ac.herramienta) && d.values !== undefined)) return 'planilla';
     if (/event/.test(n) || (primero(d, ['start', 'startTime']) !== undefined && /calendar|cal/.test(String(ac.herramienta).toLowerCase()))) return 'evento';
     if (/mail|message|draft/.test(n) && (d.to !== undefined || d.subject !== undefined)) return 'mail';
+    if (/task/.test(n)) return 'tarea';
     return 'otro';
   }
-  var ETIQUETA = { evento: ['calendario', 'Evento'], mail: ['mail', 'Mail'], planilla: ['planilla', 'Planilla'], otro: ['flecha', 'Acción'] };
+  var ETIQUETA = { evento: ['calendario', 'Evento'], mail: ['mail', 'Mail'], planilla: ['planilla', 'Planilla'], tarea: ['tareas', 'Tarea'],
+    otro: ['chispa', 'Acción'] };   // no la flecha: al lado de un renglón parecía que se desplegaba
   function etiqueta(t) { var e = ETIQUETA[t] || ETIQUETA.otro; return h('span.prop-tag.' + t, App.icono(e[0]), e[1]); }
 
   /* ---------------- formas por tipo ---------------- */
@@ -481,7 +483,7 @@ App.Propuestas = (function () {
         if (t === 'evento') { var f = fechaEvento(primero(d, ['start', 'startTime'])); if (f) sub = f.d.toLocaleDateString('es', { weekday: 'short', day: 'numeric' }) + (f.dia ? '' : ', ' + horaTxt(f.d)) + (d.location ? ' · ' + valorHumano(d.location) : ''); }
         if (t === 'mail') sub = 'Para ' + valorHumano(d.to);
         var estado = a.estado === 'hecha' || a.estado === 'error' || a.estado === 'ejecutando' ? App.estado(a.estado) : null;
-        return h('div.rep-prop.' + t, App.icono(ETIQUETA[t][0]),
+        return h('div.rep-prop.' + t, App.icono((ETIQUETA[t] || ETIQUETA.otro)[0]),
           h('div.min', h('b', a.resumen), sub ? h('div.sub', sub) : null),
           estado || (a.entrega && op.ver ? h('button.btn.chico', { onclick: function () { op.ver(a.entrega); } }, 'Ver') : null));
       });
