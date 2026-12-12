@@ -445,7 +445,7 @@ export const Instrucciones = {
       secciones.push('## Si te falta algo de un colega\n'
         + 'Consultalo (consultar); si no lo tiene, pedíselo con pedir. Entregá lo que puedas marcando lo que falta y llamá a quedo_esperando: cuando tu colega entregue, la oficina te vuelve a encargar la versión completa.')
       secciones.push('## Tus skills\n'
-        + `Si en tu trabajo aparece algo que conviene repetir igual la próxima vez (un procedimiento, un formato que te pidieron, criterios para decidir), proponé guardarlo como skill tuya con proponer_skill. ${jefe} la revisa antes de que exista. No propongas por proponer: solo lo que de verdad se va a repetir.`)
+        + `Si en tu trabajo aparece algo que conviene repetir igual la próxima vez (un procedimiento, un formato que te pidieron, criterios para decidir), proponé guardarlo como skill tuya con proponer_skill. Sobre todo si ${jefe} te corrige o te explica cómo hacer algo («a los proveedores escribiles de usted», «el informe va con este formato»): eso es una skill (o la mejora de una que ya tenés, con su mismo nombre), no un hecho para la memoria. ${jefe} la revisa antes de que exista. No propongas por proponer: solo lo que de verdad se va a repetir.`)
     }
     const trabajo = (o.carpetasTrabajo ?? []).filter((c) => alcanceIncluye(c.alcance, a)).map((c) => c.ruta)
     if (trabajo.length > 0) {

@@ -509,3 +509,57 @@ describe('el control de la conversación para proyectos (charla-proyectos.ts)', 
     expect(tarjetas(b, carpeta, a).length + tarjetas(b, carpeta, c).length).toBe(0)
   })
 })
+
+describe('procedimientos a skills y descartes como ejemplos', () => {
+  const conSkill = '{"aprendizajes": [{"tema": "Luis", "hecho": "Luis prefiere WhatsApp a la mañana."}], "skill": "Los presupuestos para clientes van en PDF con el logo arriba y validez de 15 días."}'
+  const borrador = '{"nombre": "presupuestos", "descripcion": "Usala cuando te pidan un presupuesto.", "contenido": "# Presupuestos\\n- PDF con el logo arriba.\\n- Validez: 15 días."}'
+
+  test('el procedimiento no va a la memoria: se redacta la skill y queda como propuesta del agente en la charla, una sola vez', async () => {
+    const { b, carpeta, ap, charla, pedidos, responder } = await preparar()
+    ap.leer = async (p) => { pedidos.push(p); return p.startsWith('Sos quien convierte una charla en una skill') ? borrador : conSkill }
+    const sid = charla(cuatro)
+    expect(await ap.revisar()).toBe(1)
+    expect(pedidos[0]).toContain('Procedimientos:')
+    expect(pedidos[0]).toContain('"skill"')
+    expect(pedidos[1]).toContain('«Los presupuestos para clientes van en PDF')
+    const tj = (await llamar(b, 'GET', '/api/charlas/tarjetas', undefined, { session: sid })).obj
+    expect(tj.aprendizajes.map((a: { hecho: string }) => a.hecho)).toEqual(['Luis prefiere WhatsApp a la mañana.'])
+    const { Propuestas } = await import('../../src/skills-propias.js')
+    const ps = Propuestas.deCharla(carpeta, sid)
+    expect(ps).toHaveLength(1)
+    expect(ps[0]!.p).toMatchObject({ agente: 'marce', nombre: 'presupuestos' })
+    expect(ps[0]!.p.motivo).toContain('Salió de la charla')
+    // con una propuesta de skill en la charla, la próxima lectura ya no busca procedimientos
+    b.servicios.store.agregar(sid, 'u', 'Y otra cosa más')
+    b.servicios.store.agregar(sid, 'a', 'Dale.')
+    responder('{"aprendizajes": []}')
+    ap.leer = async (p) => { pedidos.push(p); return '{"aprendizajes": [], "skill": "otra cosa"}' }
+    await ap.leerCharla(carpeta, OficinaStore.leer(carpeta), sid)
+    expect(pedidos.at(-1)).not.toContain('Procedimientos:')
+    expect(Propuestas.deCharla(carpeta, sid)).toHaveLength(1)
+  })
+
+  test('si el redactor dice que no hay nada, no se propone ninguna skill', async () => {
+    const { carpeta, ap, charla, pedidos } = await preparar()
+    ap.leer = async (p) => { pedidos.push(p); return p.startsWith('Sos quien convierte') ? '{"nada": "no se repite"}' : conSkill }
+    const sid = charla(cuatro)
+    await ap.revisar()
+    const { Propuestas } = await import('../../src/skills-propias.js')
+    expect(Propuestas.deCharla(carpeta, sid)).toHaveLength(0)
+  })
+
+  test('lo descartado va en las próximas lecturas como ejemplo de lo que no va', async () => {
+    const { b, carpeta, ap, charla, pedidos } = await preparar()
+    const sid = charla(cuatro)
+    await ap.revisar()
+    expect(pedidos[0]).not.toContain('ya descartó')
+    const tj = (await llamar(b, 'GET', '/api/charlas/tarjetas', undefined, { session: sid })).obj
+    const id = tj.aprendizajes.find((a: { hecho: string }) => a.hecho === 'El taller cierra el 24.').id
+    ap.descartar(carpeta, id)
+    charla(cuatro)
+    await ap.revisar()
+    const despues = pedidos[1]!.split('ya descartó')[1] ?? ''
+    expect(despues).toContain('- El taller cierra el 24.')
+    expect(despues).not.toContain('Luis prefiere')
+  })
+})
