@@ -280,6 +280,7 @@ struct TarjetaAhora {
   std::vector<Boton> botones;   // 0 a 2: un aviso que pide decidir (en Hoy, también lo que te espera)
   bool asa = false;             // la rayita de arriba (Inicio)
   bool compacta = false;        // Inicio: una tira de dos renglones (lo que es y cuándo), que no le tape la cara; abierta, en Hoy
+  bool fila = false;            // Hoy: sin caja, una raya de color al costado; el texto a todo lo ancho y los botones debajo
 };
 static const int AHORA_PAD = 12, AHORA_BOTON = 40;
 inline bool hayAhora(const TarjetaAhora& t) { return !t.rotulo.empty() || !t.titulo.empty() || !t.numero.empty(); }
@@ -289,8 +290,25 @@ inline int renglonesAhora(const Letra& l, const std::string& t, int ancho, int m
 inline int detalleMaxAhora(const TarjetaAhora& t) { return t.botones.empty() ? 2 : 1; }
 /* El alto de la tarjeta de ancho `w` (lo que se dibuja, de arriba abajo). */
 static const int AHORA_COMPACTA = 60;
+/* La fila de Hoy: el texto arranca después de la raya; los botones, debajo, del ancho de lo que dicen. */
+static const int FILA_TEXTO = 14, FILA_BOTON = 44;
+inline int altoFila(const TarjetaAhora& t, int w) {
+  const int ancho = w - FILA_TEXTO;
+  int y = 18;
+  if (!t.numero.empty()) y += 42;
+  if (!t.titulo.empty()) y += renglonesAhora(ENCAB, t.titulo, ancho, 2) * 22 + 2;
+  y += renglonesAhora(CHICA, t.detalle, ancho, 2) * 17;
+  if (t.progreso >= 0) y += 12;
+  if (!t.pie.empty()) y += 24;
+  if (!t.botones.empty()) y += 10 + FILA_BOTON;
+  return y + 2;
+}
+inline int anchoBotonFila(const Boton& b) {
+  return std::max(92, anchoTexto(BOTON, u32(b.texto)) + (b.icono ? anchoIcono(b.icono) + 5 : 0) + 36);
+}
 inline int altoAhora(const TarjetaAhora& t, int w) {
   if (t.compacta) return AHORA_COMPACTA;
+  if (t.fila) return altoFila(t, w);
   const int ancho = w - 2 * AHORA_PAD;
   int y = 10 + (t.asa ? 6 : 0) + 21;
   if (!t.numero.empty()) y += 42;
@@ -305,10 +323,37 @@ inline int altoAhora(const TarjetaAhora& t, int w) {
 inline Rect rectBotonAhora(const TarjetaAhora& t, const Rect& r, int i) {
   const int n = std::min(2, (int)t.botones.size());
   if (i < 0 || i >= n) return Rect();
+  if (t.fila) {
+    int x = r.x + FILA_TEXTO;
+    for (int j = 0; j < i; j++) x += anchoBotonFila(t.botones[j]) + 8;
+    return {x, r.y + r.h - 2 - FILA_BOTON, std::min(anchoBotonFila(t.botones[i]), r.x + r.w - x), FILA_BOTON};
+  }
   const int x = r.x + AHORA_PAD, w = r.w - 2 * AHORA_PAD, bw = (w - 8 * (n - 1)) / n;
   return {x + i * (bw + 8), r.y + r.h - 12 - AHORA_BOTON, bw, AHORA_BOTON};
 }
+inline void filaAhora(Lienzo& l, const Rect& r, const TarjetaAhora& t) {
+  l.rectRedondeado(r.x, r.y, 4, r.h, 2, t.colorRotulo);
+  const int x = r.x + FILA_TEXTO, ancho = r.w - FILA_TEXTO;
+  int y = r.y;
+  l.escribir(CHICA, cortarConPuntos(CHICA, u32(t.rotulo), ancho), x, y, t.colorRotulo); y += 18;
+  if (!t.numero.empty()) { l.escribir(HORA, t.numero, x - 1, y, tema::TEXTO); y += 42; }
+  if (!t.titulo.empty()) y += l.parrafo(ENCAB, t.titulo, x, y, ancho, 2, 22, tema::TEXTO) + 2;
+  if (!t.detalle.empty()) y += l.parrafo(CHICA, t.detalle, x, y, ancho, 2, 17, tema::SUAVE);
+  if (t.progreso >= 0) {
+    const float p = std::min(1.f, t.progreso);
+    l.rectRedondeado(x, y + 5, ancho, 4, 2, tema::PANEL2);
+    l.rectRedondeado(x, y + 5, std::max(4, (int)(ancho * p)), 4, 2, t.colorRotulo);
+    y += 12;
+  }
+  if (!t.pie.empty()) {
+    int xp = x;
+    if (t.iconoPie) { l.iconoEn(t.iconoPie, xp + anchoIcono(t.iconoPie) / 2, y + 4 + CHICA.alto / 2, t.colorPie); xp += anchoIcono(t.iconoPie) + 4; }
+    l.escribir(CHICA, cortarConPuntos(CHICA, u32(t.pie), x + ancho - xp), xp, y + 4, t.colorPie);
+  }
+  for (int i = 0; i < (int)t.botones.size() && i < 2; i++) boton(l, t.botones[i], rectBotonAhora(t, r, i));
+}
 inline void tarjetaAhora(Lienzo& l, const Rect& r, const TarjetaAhora& t) {
+  if (t.fila) { filaAhora(l, r, t); return; }
   if (t.borde) l.rectRedondeado(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 18, t.borde);
   l.rectRedondeado(r.x, r.y, r.w, r.h, 16, tema::PANEL);
   const int x = r.x + AHORA_PAD, ancho = r.w - 2 * AHORA_PAD;
@@ -592,7 +637,10 @@ struct Charla {
   std::string sobre;            // la charla es sobre un archivo de la Biblioteca: va en una píldora en vez del título
   bool sino = false;            // la última respuesta es una pregunta de sí o no: la barra cambia a No / Sí
   std::vector<std::string> opciones;   // la última respuesta tiene opciones: van debajo, una por renglón
-  uint32_t ms = 0;              // para la animación de los puntitos
+  uint32_t ms = 0;              // para la animación de los puntitos (y la de ella, en una charla vacía)
+  Cara cara;                    // ella, en una charla vacía (sin cara: la inicial)
+  std::string nombre;
+  GloboCara globo = GL_NADA;
 };
 static const int CHARLA_ARRIBA = 32, CHARLA_BARRA = 224, CHARLA_BARRA_ESCUCHA = 224;
 static const int CHARLA_INTER_TUYO = 16, CHARLA_INTER = 22, CHARLA_OPCION = 40, MAX_OPCIONES = 4;
@@ -661,12 +709,20 @@ inline Rect rectOpcion(const Charla& c, int i) {
 /* Arriba: el título (abre la lista de charlas). Abajo: Nueva y Llamar, o No y Sí. */
 static const Rect CHARLA_TITULO = {0, 0, ANCHO - 40, CHARLA_ARRIBA};
 inline bool charlaVacia(const Charla& c) { return c.renglones.empty() && c.yPuntos < 0; }
-/* Abajo: «Nueva» y «Llamar», con nombre y del alto de un dedo; en una charla vacía, solo «Llamar» (y «Hablar» en el medio). */
-static const int CHARLA_BOTON_Y = 228, CHARLA_BOTON_H = 48;
-inline Rect rectCharlaNueva(const Charla& c) { return charlaVacia(c) ? Rect() : Rect{24, CHARLA_BOTON_Y, 92, CHARLA_BOTON_H}; }
-inline Rect rectCharlaLlamar(const Charla& c) { return charlaVacia(c) ? Rect{24, CHARLA_BOTON_Y, 192, CHARLA_BOTON_H} : Rect{124, CHARLA_BOTON_Y, 92, CHARLA_BOTON_H}; }
-/* Una charla vacía: «Hablar», grande en el medio (lo mismo que el botón del costado). */
-static const Rect CHARLA_HABLAR = {24, 104, 192, 56};
+/* Abajo, como en el teléfono: «Nueva» y «Llamar», redondos de 48 con el nombre debajo; en una charla vacía, solo «Llamar».
+   Lo que se toca es el círculo y su nombre. */
+static const int CHARLA_BOTON_Y = 228, CHARLA_BOTON_H = 48;        // No / Sí
+static const int CHARLA_REDONDO_Y = 238, CHARLA_REDONDO_R = 24;    // el centro de los redondos
+inline int xCharlaNueva() { return centroCol() - 44; }
+inline int xCharlaLlamar(const Charla& c) { return charlaVacia(c) ? centroCol() : centroCol() + 44; }
+inline Rect rectRedondoCharla(int cx) { return {cx - 32, CHARLA_REDONDO_Y - CHARLA_REDONDO_R - 4, 64, ALTO - (CHARLA_REDONDO_Y - CHARLA_REDONDO_R - 4)}; }
+inline Rect rectCharlaNueva(const Charla& c) { return charlaVacia(c) ? Rect() : rectRedondoCharla(xCharlaNueva()); }
+inline Rect rectCharlaLlamar(const Charla& c) { return rectRedondoCharla(xCharlaLlamar(c)); }
+inline void redondoCharla(Lienzo& l, int cx, char32_t icono, const std::string& t, uint16_t fondo, uint16_t color) {
+  l.circulo(cx, CHARLA_REDONDO_Y, CHARLA_REDONDO_R, fondo);
+  l.iconoEn(icono, cx, CHARLA_REDONDO_Y, color);
+  l.centrado(MINI, t, CHARLA_REDONDO_Y + CHARLA_REDONDO_R + 2, tema::SUAVE, cx - 40, cx + 40);
+}
 /* Con la barra escondida, tocar esta franja de abajo la trae de vuelta. */
 static const Rect CHARLA_TRAER_BARRA = {0, ALTO - 36, ANCHO, 36};
 static const Rect CHARLA_NO = {24, CHARLA_BOTON_Y, 92, CHARLA_BOTON_H}, CHARLA_SI = {124, CHARLA_BOTON_Y, 92, CHARLA_BOTON_H};
@@ -718,19 +774,24 @@ inline void pantallaCharla(Lienzo& l, const Charla& c) {
   l.desvanecer(CHARLA_ARRIBA, CHARLA_ARRIBA + 20, tema::FONDO, true);
   l.desvanecer(abajo - 24, abajo, tema::FONDO, false);
   l.sinRecorte();
-  if (charlaVacia(c) && c.modo == MC_ESCUCHA) {
-    // escuchando, sin nada antes: todo el medio es para eso (las barras grandes y qué pasa después)
-    const int cy = 112;
-    for (int i = 0; i < 9; i++) {
-      const int h = 12 + c.niveles[i] * 76 / 100, x = centroCol() - 4 + (i - 4) * 16;
-      l.rectRedondeado(x, cy - h / 2, 8, h, 4, tema::PELIGRO);
+  if (charlaVacia(c) && (c.modo == MC_NORMAL || c.modo == MC_ESCUCHA)) {
+    // una charla vacía: ella, esperando (o escuchándote, con las barras de lo que oye debajo)
+    const bool escucha = c.modo == MC_ESCUCHA;
+    const int k = 3, x = centroCol() - FINA * k / 2, y = 40;
+    if (c.cara.hay()) caraConGlobo(l, c.cara, x, y, k, escucha ? GE_ESCUCHA : GE_QUIETA, c.ms, 0, escucha ? GL_NADA : c.globo, 0, 2, x + 28 * k, y - 10);
+    else sinCara(l, c.nombre, centroCol(), y + 50, 36);
+    l.desvanecer(y + 84, y + 116, tema::FONDO, false); l.rect(0, y + 116, ANCHO, 214 - (y + 116), tema::FONDO);
+    if (escucha) {
+      for (int i = 0; i < 9; i++) {
+        const int h = 6 + c.niveles[i] * 22 / 100, bx = centroCol() - 2 + (i - 4) * 9;
+        l.rectRedondeado(bx, y + 134 - h / 2, 4, h, 2, tema::PELIGRO);
+      }
+      l.centrado(ENCAB, "Te escucho", y + 154, tema::PELIGRO);
+      l.centrado(CHICA, "lo mando cuando termines", y + 182, tema::SUAVE);
+    } else {
+      l.centrado(ENCAB, "Hablame", y + 110, tema::TEXTO);
+      l.centrado(CHICA, "apretá el micrófono cuando quieras", y + 136, tema::SUAVE);
     }
-    l.centrado(TITULO, "Te escucho", 168, tema::PELIGRO);
-    l.centrado(CHICA, "Cuando termines, lo mando solo", 200, tema::SUAVE);
-  } else if (charlaVacia(c)) {
-    l.centrado(TITULO, "¿Qué necesitás?", 60, tema::TEXTO);
-    boton(l, {"Hablar", false, true, I_MIC}, CHARLA_HABLAR);
-    l.centrado(CHICA, "o apretá el botón del micrófono", 172, tema::SUAVE);
   }
   // arriba: de qué es la charla
   if (!c.sobre.empty() && c.arriba.empty()) {
@@ -776,8 +837,8 @@ inline void pantallaCharla(Lienzo& l, const Charla& c) {
         boton(l, {"No"}, CHARLA_NO);
         boton(l, {"Sí", true}, CHARLA_SI);
       } else {
-        if (!charlaVacia(c)) boton(l, {"Nueva", false, false, I_MAS}, rectCharlaNueva(c));
-        boton(l, {"Llamar", true, false, I_TELEFONO}, rectCharlaLlamar(c));
+        if (!charlaVacia(c)) redondoCharla(l, xCharlaNueva(), I_MAS, "Nueva", tema::PANEL2, tema::TEXTO);
+        redondoCharla(l, xCharlaLlamar(c), I_TELEFONO, "Llamar", tema::OK, tema::SOBRE_OK);
       }
   }
 }

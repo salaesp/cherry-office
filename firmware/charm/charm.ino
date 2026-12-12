@@ -52,7 +52,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.1.1"
+#define VERSION_CHARM "3.1.2"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -891,6 +891,7 @@ static void traerCharla() {
 }
 
 /* Arma lo que se ve de la charla: lo que se habló y, mientras se habla, lo que está en camino (lo tuyo y lo que lleva escrito). */
+static bool anda();
 static void armarVistaCharla(bool alUltimo) {
   const bool estabaAbajo = desplaz.y >= desplaz.max - 4;
   std::vector<Intercambio> v = charla;
@@ -903,6 +904,8 @@ static void armarVistaCharla(bool alUltimo) {
     v.push_back({tuyo, parcial});
   }
   vistaCharla.titulo = charlaTitulo;
+  vistaCharla.cara = cara; vistaCharla.nombre = nombre();
+  vistaCharla.globo = anda() && datos.haySecretaria ? GL_CAFE : GL_NADA;
   vistaCharla.sobre = sobreSesion == cfg.sesion ? sobreTitulo : std::string();
   vistaCharla.sino = charlaSino && vistaCharla.modo == MC_NORMAL;
   vistaCharla.opciones = vistaCharla.modo == MC_NORMAL ? charlaOpciones : std::vector<std::string>();
@@ -1640,6 +1643,8 @@ static TarjetaAhora armarAhora(bool enHoy) {
   }
   // en Inicio, salvo un aviso (que trae qué dice), es una tira chica: ella sigue grande, lo abierto está en Hoy
   if (!enHoy && ahoraVisto.tipo != AH_AVISO) { t.compacta = true; t.botones.clear(); t.pie.clear(); }
+  if (enHoy) t.fila = true;               // en Hoy, sin caja: una raya de color al costado y los botones debajo
+
   return t;
 }
 
@@ -2503,9 +2508,8 @@ static void tocarCharla(const Gesto& g) {
     if (CHARLA_SI.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("Sí"); return; }
   } else {
     const Rect nueva = rectCharlaNueva(vistaCharla);
-    if (nueva.w && nueva.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
-    if (rectCharlaLlamar(vistaCharla).cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
-    if (charlaVacia(vistaCharla) && vistaCharla.modo == MC_NORMAL && CHARLA_HABLAR.cerca(g.x, g.y, TOQUE_EXTRA)) { empezarGrabacion(); return; }
+    if (nueva.w && nueva.dentro(g.x, g.y)) { if (!charla.empty()) nuevaCharla(); return; }
+    if (rectCharlaLlamar(vistaCharla).dentro(g.x, g.y)) { callarSiHabla(); empezarLlamada(); return; }
   }
   if (g.y >= charlaAbajo(vistaCharla)) return;
   for (int i = 0; i < (int)vistaCharla.opciones.size() && i < MAX_OPCIONES; i++)

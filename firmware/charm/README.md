@@ -310,6 +310,10 @@ Lo que funcionaba en la 1 (pantalla, táctil, audio, batería) no cambió. Lo nu
   con nombre. Al apretar el micrófono con la charla vacía, el medio es «Te escucho» con las barras grandes. Apagarlo y prenderlo:
   enseguida tiene que verse su cara y la agenda de la última vez (en Hoy, «actualizando…»; en Inicio, el globo de los puntitos)
   hasta que conteste la oficina.
+- **La charla y Hoy (3.1.2):** en una charla vacía está ella, con «Hablame»; al apretar el micrófono, «Te escucho» con las barras
+  debajo de ella. Abajo, «Nueva» y «Llamar» redondos con el nombre debajo (vacía, solo «Llamar»). En Hoy, lo de ahora va sin caja:
+  una raya de color al costado, el texto a todo lo ancho y los botones debajo (probar «Hecho», «Después», «Cancelar» del
+  temporizador y «Listo» de un aviso).
 - **Actualizar:** subir el mismo `charm.bin` con otra versión (cambiar `VERSION_CHARM` en `charm.ino`) y probar «Actualizar».
 
 ## Probar en la compu
