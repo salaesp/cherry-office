@@ -152,6 +152,49 @@ export class Store {
     return { total, tokens, agentes: agrupar('agente'), origenes: agrupar('origen'), modelos: agrupar('modelo'), reuniones: agrupar('ref', "AND origen IN ('reunion','sintesis')") }
   }
 
+  /** El detalle de lo gastado desde `desde`, filtrado por agente y/o por origen: total, corridas, por origen, por modelo y
+   *  los trabajos (origen + ref) que más gastaron, con cuántas veces corrieron y cuándo fue la última. */
+  costosDetalle(oficina: string, desde = 0, filtro: { agente?: string; origen?: string } = {}, limite = 15) {
+    let donde = 'oficina=? AND ts>=?'
+    const p: (string | number)[] = [oficina, desde]
+    if (filtro.agente !== undefined) { donde += ' AND agente=?'; p.push(filtro.agente) }
+    if (filtro.origen !== undefined) { donde += ' AND origen=?'; p.push(filtro.origen) }
+    const tot = this.db.query(`SELECT COALESCE(SUM(costo),0) AS t, COUNT(*) AS n FROM costos WHERE ${donde}`, p)[0]
+    const agrupar = (col: string) => {
+      const out: Record<string, number> = {}
+      for (const f of this.db.query(`SELECT ${col} AS k, SUM(costo) AS s FROM costos WHERE ${donde} GROUP BY ${col}`, p)) out[txt(f.k)] = num(f.s)
+      return out
+    }
+    const trabajos = this.db.query(`SELECT origen, ref, agente, SUM(costo) AS s, COUNT(*) AS n, MAX(ts) AS u FROM costos WHERE ${donde} GROUP BY origen, ref, agente ORDER BY s DESC LIMIT ?`, [...p, limite])
+      .map((f) => ({ origen: txt(f.origen), ref: txt(f.ref), agente: txt(f.agente), usd: num(f.s), veces: num(f.n), ultimo: num(f.u) }))
+    return { total: num(tot?.t), corridas: num(tot?.n), origenes: agrupar('origen'), modelos: agrupar('modelo'), agentes: agrupar('agente'), trabajos }
+  }
+
+  /** Un nombre legible para la `ref` de un costo: el título de su reunión o entrega, o el primer mensaje de su charla (o
+   *  de la charla de la corrida de tarea). undefined si no se encuentra. */
+  tituloDeRef(oficina: string, ref: string): string | undefined {
+    if (ref === '') return undefined
+    const hay = (t: string) => this.db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [t]).length > 0
+    const primero = (sid: string) => txt(this.db.query("SELECT texto FROM mensajes WHERE sid=? AND rol='u' ORDER BY id LIMIT 1", [sid])[0]?.texto)
+    try {
+      if (hay('reuniones')) {
+        const r = this.db.query('SELECT titulo, tema FROM reuniones WHERE id=? AND oficina=?', [ref, oficina])[0]
+        if (r) return txt(r.titulo) || txt(r.tema) || undefined
+      }
+      if (hay('entregas')) {
+        const e = this.db.query('SELECT titulo FROM entregas WHERE oficina=? AND ref=? ORDER BY id DESC LIMIT 1', [oficina, ref])[0]
+        if (e && txt(e.titulo) !== '') return txt(e.titulo)
+      }
+      const m = primero(ref)
+      if (m !== '') return m
+      if (hay('ejecuciones')) {
+        const ej = this.db.query("SELECT sid FROM ejecuciones WHERE oficina=? AND tarea=? AND sid<>'' ORDER BY id DESC LIMIT 1", [oficina, ref])[0]
+        if (ej) { const t = primero(txt(ej.sid)); if (t !== '') return t }
+      }
+    } catch {}
+    return undefined
+  }
+
   // MARK: sesiones
 
   agenteDe(sid: string): string | undefined {

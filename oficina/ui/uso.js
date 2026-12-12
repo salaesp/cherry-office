@@ -21,7 +21,23 @@
     chat: 'Chats', tarea: 'Tareas', reunion: 'Reuniones', sintesis: 'Actas de reuniones', flujo: 'Flujos', consulta: 'Consultas entre agentes',
     memoria: 'Memoria', 'memoria-preguntar': 'Preguntas a la memoria', biblioteca: 'Biblioteca', creador: 'Creador', borrador: 'Borradores',
     'borrador-flujo': 'Borradores de flujos', 'chat-tareas': 'Chats de tareas', 'chat-skill': 'Skills propias', cambios: 'Cambios', juez: 'Juez de decisiones',
+    encargo: 'Encargos', accion: 'Acciones', parte: 'Parte del día', pedido: 'Pedidos', espera: 'Esperas', secretaria: 'Secretaría',
+    importacion: 'Importaciones', aprendizajes: 'Para recordar', 'aprendizajes-skill': 'Skills aprendidas', sugerencia: 'Sugerencias de respuesta',
+    'memoria-limpieza': 'Limpieza de la memoria', 'proyectos-buscar': 'Búsqueda de proyectos', 'proyecto-revision': 'Revisión de proyectos',
+    ambientes: 'Ambientes', contexto: 'Medir el contexto', conectores: 'Conectores', 'sondeo-skills': 'Sondeo de skills',
   };
+  /* en singular, para la bajada de cada trabajo del detalle */
+  var ORIGEN1 = {
+    chat: 'Charla', tarea: 'Tarea', reunion: 'Reunión', sintesis: 'Acta', flujo: 'Paso de un flujo', consulta: 'Consulta', encargo: 'Encargo',
+    'chat-tareas': 'Charla de tareas', 'chat-skill': 'Skill propia', cambios: 'Cambios', juez: 'Juez', secretaria: 'Secretaría', parte: 'Parte',
+    aprendizajes: 'Para recordar', creador: 'Creador', biblioteca: 'Biblioteca', memoria: 'Memoria', sugerencia: 'Sugerencia', accion: 'Acción', pedido: 'Pedido',
+  };
+  /* sin título: lo que dice el prefijo de la referencia de una corrida interna («secretaria:…», «parte:…») */
+  var PREFIJO = { secretaria: 'Trabajo de la secretaría', 'secretaria-importar': 'Importación de la secretaría', 'secretaria-orden': 'Orden de la secretaría',
+    'secretaria-averiguar': 'Averiguación de la secretaría', parte: 'Parte del día', encargo: 'Encargo', coord: 'Coordinación', delegar: 'Delegación',
+    flujo: 'Paso de un flujo', accion: 'Acción', pedido: 'Pedido', espera: 'Espera', vigia: 'Revisión de una espera' };
+  function sinTitulo(t, tipo) { var pre = t.ref.split(':')[0]; return t.ref.indexOf(':') > 0 && PREFIJO[pre] ? PREFIJO[pre] : tipo; }
+  var NIVEL = { rapido: 'Rápido', equilibrado: 'Equilibrado', potente: 'Potente', '': 'Sin dato (trabajos internos o anteriores)' };
   function usd(n) { return 'US$ ' + (n >= 10 ? n.toFixed(0) : n.toFixed(2)).replace('.', ','); }
   /* los dólares de la oficina en puntos del plan (estimado); null si no hay tasa para esa ventana */
   function puntosDe(clave, dolares) { return tasas && tasas[clave] > 0 && typeof dolares === 'number' ? dolares * tasas[clave] : null; }
@@ -263,6 +279,62 @@
     cargar();
   }
 
+  function agente(id) { try { return App.agente(id) || null; } catch (e) { return null; } }   // sin oficina cargada
+  /* puntos de la SEMANA que equivalen esos dólares: en 7 días, los de esa semana; en 30, por semana en promedio */
+  function ptsRango(d, rango) { var p = puntosDe('semana', d); return p === null ? null : p / (rango / 7); }
+  /* «≈ 4,2 pts · US$ 38» (o, sin tasa, el monto) */
+  function montoTxt(d, rango) { var p = ptsRango(d, rango); return p !== null ? (p < 0.05 ? '' : '≈ ') + num1(p) + ' pts · ' + usd(d) : '≈ ' + usd(d); }
+  /* una caja con una fila por agente o por tipo, de mayor a menor; en la bajada, una barra con su parte del mayor y los puntos
+     estimados (o, sin tasa, el monto) */
+  function cajaRango(obj, fila, rango) {
+    var ks = Object.keys(obj).filter(function (k) { return obj[k] > 0; }).sort(function (a, b) { return obj[b] - obj[a]; });
+    if (!ks.length) return h('div.ayuda', 'Nada todavía.');
+    var max = obj[ks[0]] || 1;
+    return App.caja(ks.map(function (k) {
+      return fila(k, h('span.uso-parte', h('span.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })), montoTxt(obj[k], rango)));
+    }));
+  }
+
+  /* Una pantalla más con el detalle de un agente (filtro.agente) o de un tipo de trabajo (filtro.origen): el total, los
+     trabajos que más gastaron (con su título y cuántas veces corrieron) y en qué se fue: por tipo o por agente, y por modelo. */
+  function detalle(hj, rango, filtro, nombre) {
+    var hp = App.empujar(hj, { titulo: nombre, ancho: 520 });
+    var cont = h('div.hoja-bloques', App.cargando('Sumando…'));
+    App.add(hp.cuerpo, cont);
+    App.add(hp.pie, App.boton.listo(hp));
+    var q = '/api/costos/detalle?desde=' + Math.floor(Date.now() / 1000 - rango * 86400) +
+      (filtro.agente !== undefined ? '&agente=' + encodeURIComponent(filtro.agente) : '') +
+      (filtro.origen !== undefined ? '&origen=' + encodeURIComponent(filtro.origen) : '');
+    api.get(q).then(function (r) {
+      if (r.tasas) tasas = r.tasas;
+      var porAgente = filtro.origen !== undefined;   // el detalle de un tipo de trabajo se abre por agente
+      var trabajos = (r.trabajos || []).map(function (t) {
+        var tipo = ORIGEN1[t.origen] || ORIGEN[t.origen] || t.origen;
+        var a = porAgente && t.agente ? agente(t.agente) : null;
+        var bajada = [porAgente ? (a ? a.nombre : t.agente || 'Sin agente') : tipo];
+        if (t.veces > 1) bajada.push(t.veces + ' veces');
+        bajada.push(App.hace(t.ultimo));
+        return App.fila({ marca: porAgente ? (a || 'personas') : undefined, titulo: t.titulo || sinTitulo(t, tipo),
+          sub: h('span', bajada.join(' · ') + ' · ', h('b', montoTxt(t.usd, rango))), sub2: true, title: t.titulo || t.ref || '' });
+      });
+      var resto = r.corridas - (r.trabajos || []).reduce(function (n, t) { return n + t.veces; }, 0);
+      App.add(App.vaciar(cont),
+        (function () {
+          var tp = ptsRango(r.total || 0, rango), veces = r.corridas + (r.corridas === 1 ? ' trabajo' : ' trabajos');
+          return tp !== null
+            ? h('div.uso-total', h('b', (tp < 0.05 ? '' : '≈ ') + num1(tp) + ' pts'), h('span', (rango === 7 ? 'de tu semana · ' : 'por semana en promedio · ') + usd(r.total || 0) + ' · ' + veces))
+            : h('div.uso-total', h('b', '≈ ' + usd(r.total || 0)), h('span', veces + (rango === 7 ? ' en 7 días' : ' en 30 días')));
+        })(),
+        App.seccion('Lo que más gastó', trabajos.length ? App.caja(trabajos) : h('div.ayuda', 'Nada todavía.')),
+        resto > 0 ? h('div.ayuda', 'Y ' + resto + (resto === 1 ? ' trabajo más chico.' : ' trabajos más chicos.')) : null,
+        porAgente
+          ? App.seccion('Por agente', cajaRango(r.agentes || {}, function (id, sub) { var a = agente(id); return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id || 'Sin agente', sub: sub }); }, rango))
+          : App.seccion('Por tipo de trabajo', cajaRango(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); }, rango)),
+        App.seccion('Por modelo', cajaRango(r.modelos || {}, function (k, sub) { return App.fila({ titulo: NIVEL[k] || (App.modeloCorto ? App.modeloCorto(k) : k), sub: sub }); }, rango)),
+        h('div.ayuda', 'Cada trabajo es una charla, tarea o reunión entera: suma todas las veces que corrió en el período.'));
+    }).catch(function (e) { App.vaciar(cont).appendChild(App.avisoCaja('error', e.message)); });
+  }
+
   /* Hoja con lo que gastó esta oficina: por agente y por tipo de trabajo, en la semana o en el mes. El período se elige
      arriba (control partido, armado una vez) y lo de abajo se vuelve a pedir. */
   function desglose() {
@@ -274,21 +346,8 @@
       alCambiar: function (v) { rango = v; cargar(); } });
     App.add(hj.cuerpo, h('div.hoja-bloques', periodo, cont));
     App.add(hj.pie, App.boton.listo(hj));
-    function agente(id) { try { return App.agente(id) || null; } catch (e) { return null; } }   // sin oficina cargada
-    /* puntos de la SEMANA que equivalen esos dólares: en 7 días, los de esa semana; en 30, por semana en promedio */
-    function ptsSemana(d) { var p = puntosDe('semana', d); return p === null ? null : p / (rango / 7); }
-    /* una caja con una fila por agente o por tipo, de mayor a menor; en la bajada, una barra con su parte del mayor y los puntos
-       estimados (o, sin tasa, el monto) */
-    function cajaDe(obj, fila) {
-      var ks = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; });
-      if (!ks.length) return h('div.ayuda', 'Nada todavía.');
-      var max = obj[ks[0]] || 1;
-      return App.caja(ks.map(function (k) {
-        var p = ptsSemana(obj[k]);
-        return fila(k, h('span.uso-parte', h('span.uso-barra', h('i', { style: { width: Math.max(3, obj[k] / max * 100) + '%' } })),
-          p !== null ? (p < 0.05 ? '' : '≈ ') + num1(p) + ' pts · ' + usd(obj[k]) : '≈ ' + usd(obj[k])));
-      }));
-    }
+    function ptsSemana(d) { return ptsRango(d, rango); }
+    function cajaDe(obj, fila) { return cajaRango(obj, fila, rango); }
     function cargar() {
       var n = ++pedido;
       App.vaciar(cont).appendChild(App.cargando('Sumando…'));
@@ -302,10 +361,13 @@
               h('span', rango === 7 ? 'de tu semana · ' + tot : 'de tu semana, por semana en promedio · ' + tot + ' en total'))
             : h('div.uso-total', h('b', '≈ ' + tot), h('span', 'en total')),
           App.seccion('Por agente', cajaDe(r.agentes || {}, function (id, sub) {
-            var a = agente(id);
-            return App.fila({ marca: a || 'personas', titulo: a ? a.nombre : id, sub: sub });
+            var a = agente(id), nombre = a ? a.nombre : id;
+            return App.fila({ marca: a || 'personas', titulo: nombre, sub: sub,
+              alTocar: function () { detalle(hj, rango, { agente: id }, nombre); } });
           })),
-          App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) { return App.fila({ titulo: ORIGEN[k] || k, sub: sub }); })),
+          App.seccion('Por tipo de trabajo', cajaDe(r.origenes || {}, function (k, sub) {
+            return App.fila({ titulo: ORIGEN[k] || k, sub: sub, alTocar: function () { detalle(hj, rango, { origen: k }, ORIGEN[k] || k); } });
+          })),
           h('div.ayuda', tp !== null
             ? 'Es una estimación: los dólares que informa Claude por cada trabajo (a precio de API) por la tasa medida para tu plan (≈ ' + String(tasas.semana).replace('.', ',') + ' puntos de la semana por dólar). Cuenta solo esta oficina.'
             : 'Es lo que informa Claude por cada trabajo, a precio de API. Con un plan de suscripción es una estimación: sirve para comparar, no es lo que se descuenta de tu plan. Cuenta solo esta oficina.'));
@@ -359,7 +421,7 @@
     return VENTANAS.filter(function (w) { return w.corto && pct(uso[w.clave]) !== null; })
       .map(function (w) { return w.corto + ' ' + pct(uso[w.clave]) + '%'; }).join(' · ');
   }
-  App.Uso = { boton: boton, refrescar: refrescar, resumen: resumen, abrir: function (ancla) { if (chip) abrir(ancla); }, repintar: function () { pintarChip(); },
+  App.Uso = { boton: boton, refrescar: refrescar, resumen: resumen, desglose: desglose, abrir: function (ancla) { if (chip) abrir(ancla); }, repintar: function () { pintarChip(); },
     /* para el «Más» del celular (ahí el chip no entra en la barra): con OpenCode no va */
     hay: function () { return !(App.esOpenCode && App.esOpenCode()); } };
 })();

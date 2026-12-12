@@ -21,4 +21,20 @@ describe('Costos en puntos', () => {
     expect(m.potente).toBeGreaterThan(0)
     expect(m.rapido).toBeGreaterThan(0)
   })
+
+  test('GET /api/costos/detalle: por agente, en qué trabajos gastó, con el primer mensaje de la charla como título', async () => {
+    const f = await fix()
+    expect((await f.post('/api/chat', { agent: 'sofia', session: U1, message: 'armame el presupuesto del viaje', modelo: 'potente' })).status).toBe(200)
+    const r = (await f.get('/api/costos/detalle?agente=sofia')).obj
+    expect(r.total).toBeGreaterThan(0)
+    expect(r.corridas).toBeGreaterThanOrEqual(1)
+    expect((r.origenes as Record<string, number>).chat).toBeGreaterThan(0)
+    const t = (r.trabajos as { origen: string; ref: string; titulo?: string; veces: number }[]).find((x) => x.ref === U1)
+    expect(t?.origen).toBe('chat')
+    expect(t?.titulo).toBe('armame el presupuesto del viaje')
+    expect(t?.veces).toBe(1)
+    const otro = (await f.get('/api/costos/detalle?agente=nadie')).obj
+    expect(otro.total).toBe(0)
+    expect(otro.trabajos).toEqual([])
+  })
 })

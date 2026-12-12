@@ -141,6 +141,12 @@ export function pasoJSON(p: PasoVivo, carpeta: string, oficina?: Oficina): Obj |
   return { t: 'archivo', nombre: path.basename(p.ruta.replace(/\\/g, '/')), ...abs }
 }
 
+/** Una línea de hasta 90 caracteres para nombrar un trabajo en el desglose de costos. */
+function recortarTitulo(t: string): string {
+  const l = t.replace(/^\s*#{1,6}\s+/, '').replace(/\s+/g, ' ').trim()
+  return l.length > 90 ? l.slice(0, 89).trimEnd() + '…' : l
+}
+
 export function rutasChat(d: DepsChat): RutaNucleo {
   const { config, store, runner, motor, oficinas, avisos, entregas, log } = d
   const invalido: Resp = [400, { error: 'pedido inválido' }]
@@ -660,6 +666,22 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       const act = oficinas.requerirActiva()
       const desde = Number(query.desde)
       return [200, { ...store.costos(act.carpeta, Number.isFinite(desde) ? desde : 0), tasas: config.puntosPorUsd }]
+    }
+    /** `GET /api/costos/detalle?desde=&agente=&origen=`: en qué se fue lo gastado por un agente (o en un tipo de trabajo):
+     *  por tipo, por modelo y los trabajos que más gastaron, cada uno con un título legible. */
+    if (seccion === 'costos' && n === 3 && a2 === 'detalle') {
+      if (method !== 'GET') return no405
+      const act = oficinas.requerirActiva()
+      const desde = Number(query.desde)
+      const filtro = { ...(query.agente !== undefined ? { agente: query.agente } : {}), ...(query.origen !== undefined ? { origen: query.origen } : {}) }
+      const r = store.costosDetalle(act.carpeta, Number.isFinite(desde) ? desde : 0, filtro)
+      const tareas = act.oficina.tareas ?? []
+      const trabajos = r.trabajos.map((t) => {
+        const tarea = tareas.find((x) => x.id === t.ref)
+        const titulo = tarea ? tarea.nombre : store.tituloDeRef(act.carpeta, t.ref)
+        return { ...t, ...(titulo !== undefined ? { titulo: recortarTitulo(titulo) } : {}) }
+      })
+      return [200, { ...r, trabajos, tasas: config.puntosPorUsd }]
     }
     return null
   }
