@@ -449,8 +449,8 @@
       var valor = de.length === 2 ? 'los-dos' : de[0];
       var LISTA = { gmail: ['gmail'], whatsapp: ['whatsapp'], 'los-dos': ['gmail', 'whatsapp'] };
       var TEXTO = { gmail: 'de tus mails enviados', whatsapp: 'de tus mensajes de WhatsApp', 'los-dos': 'de tus mails enviados y tus mensajes de WhatsApp' };
-      return App.ajuste('Aprende de', 'Lo que ya aprendió queda en su memoria',
-        App.elegir({ forma: 'segmento', etiqueta: 'Aprende de', valor: valor,
+      return App.ajuste('Aprende a escribir como vos de', 'Lo que vos mandaste; lo que ya aprendió queda en su memoria',
+        App.elegir({ forma: 'segmento', etiqueta: 'Aprende a escribir como vos de', valor: valor,
           opciones: [{ valor: 'gmail', titulo: 'Mails' }, { valor: 'whatsapp', titulo: 'WhatsApp' }, { valor: 'los-dos', titulo: 'Los dos' }],
           alCambiar: function (v) { guardar({ estiloDe: LISTA[v] }, 'Aprende a escribir como vos ' + TEXTO[v] + '.'); } }));
     }
