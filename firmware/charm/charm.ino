@@ -208,7 +208,8 @@ static Ahora ahoraVisto;                           // qué es lo de ahora (lo ar
 static std::string ahoraTarjeta;                   // su tarjeta en la oficina (vacío: ninguna)
 static int ahoraAviso = -1;                        // su aviso en avisosInicio (-1: ninguno)
 static std::vector<int> esperaHoy;                 // las filas de «Te espera» en Hoy: cuál de paraVos() es cada una
-static uint32_t verHoraHasta = 0;                  // hasta cuándo se ve la hora en Inicio
+static uint32_t verHoraHasta = 0;
+static const uint32_t VER_AVISO_MS = 10000;          // un aviso que llega con la pantalla prendida: la tarjeta, un rato más                  // hasta cuándo se ve la hora en Inicio
 static const uint32_t VER_HORA_MS = 6000;
 
 // entrada
@@ -559,6 +560,7 @@ static void llegaronAvisos(const std::vector<AvisoOf>& avisos) {
     if (vista != VI_INICIO) { enRecordar = false; enTemporizador = false; vista = VI_INICIO; }
     suelto = false;                                  // un aviso queda prendido el tiempo de siempre
     prenderPantalla();
+    verHoraHasta = millis() + VER_AVISO_MS;          // la tarjeta (y la hora) un rato; después, la flechita
   }
   pitidoAviso();
 }
@@ -892,6 +894,7 @@ static void traerCharla() {
 }
 
 /* Arma lo que se ve de la charla: lo que se habló y, mientras se habla, lo que está en camino (lo tuyo y lo que lleva escrito). */
+static bool anda();
 static void armarVistaCharla(bool alUltimo) {
   const bool estabaAbajo = desplaz.y >= desplaz.max - 4;
   std::vector<Intercambio> v = charla;
@@ -904,6 +907,8 @@ static void armarVistaCharla(bool alUltimo) {
     v.push_back({tuyo, parcial});
   }
   vistaCharla.titulo = charlaTitulo;
+  vistaCharla.cara = cara; vistaCharla.nombre = nombre();
+  vistaCharla.globo = anda() && datos.haySecretaria ? GL_CAFE : GL_NADA;
   vistaCharla.sobre = sobreSesion == cfg.sesion ? sobreTitulo : std::string();
   vistaCharla.sino = charlaSino && vistaCharla.modo == MC_NORMAL;
   vistaCharla.opciones = vistaCharla.modo == MC_NORMAL ? charlaOpciones : std::vector<std::string>();
@@ -1665,6 +1670,8 @@ static TarjetaAhora armarAhora(bool enHoy) {
   }
   // en Inicio, salvo un aviso (que trae qué dice), es una tira chica: ella sigue grande, lo abierto está en Hoy
   if (!enHoy && ahoraVisto.tipo != AH_AVISO) { t.compacta = true; t.botones.clear(); t.pie.clear(); }
+  if (enHoy) t.fila = true;               // en Hoy, sin caja: una raya de color al costado y los botones debajo
+
   return t;
 }
 
@@ -1675,6 +1682,9 @@ static Inicio armarInicio() {
   v.verHora = millis() < verHoraHasta;
   if (configurado()) enlacesAhora(v.wifi, v.ble);
   v.ahora = armarAhora(false);
+  // la tarjeta se ve un rato (al prender la pantalla, al llegar algo, al tocarla) y después se esconde: queda ella entera y,
+  // abajo, la flechita a Hoy con el puntito del color de lo que hay
+  if (!v.verHora && hayAhora(v.ahora)) { v.marca = v.ahora.colorRotulo; v.ahora = TarjetaAhora(); }
   const bool atiende = anda() && datos.haySecretaria;
   switch (ahoraVisto.tipo) {
     case AH_AVISO: v.globo = ahoraTarjeta.empty() ? GL_MENSAJE : GL_AVISO; if (avisosInicio[ahoraAviso].nuevo) v.gesto = GE_AVISO; break;
@@ -2519,7 +2529,7 @@ static void tocarInicio(const Gesto& g) {
     abrirHoy();
     return;
   }
-  if (r.w == 0 && millis() < verHoraHasta && INICIO_SOLAPA.dentro(g.x, g.y)) { abrirHoy(); return; }
+  if (r.w == 0 && INICIO_SOLAPA.dentro(g.x, g.y)) { abrirHoy(); return; }
   verHoraHasta = millis() < verHoraHasta ? 0 : millis() + VER_HORA_MS;
 }
 
@@ -2546,9 +2556,8 @@ static void tocarCharla(const Gesto& g) {
     if (CHARLA_SI.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("Sí"); return; }
   } else {
     const Rect nueva = rectCharlaNueva(vistaCharla);
-    if (nueva.w && nueva.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
-    if (rectCharlaLlamar(vistaCharla).cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
-    if (charlaVacia(vistaCharla) && vistaCharla.modo == MC_NORMAL && CHARLA_HABLAR.cerca(g.x, g.y, TOQUE_EXTRA)) { empezarGrabacion(); return; }
+    if (nueva.w && nueva.dentro(g.x, g.y)) { if (!charla.empty()) nuevaCharla(); return; }
+    if (rectCharlaLlamar(vistaCharla).dentro(g.x, g.y)) { callarSiHabla(); empezarLlamada(); return; }
   }
   if (g.y >= charlaAbajo(vistaCharla)) return;
   for (int i = 0; i < (int)vistaCharla.opciones.size() && i < MAX_OPCIONES; i++)
@@ -2918,7 +2927,7 @@ void loop() {
       if (!bootBajo) { delay(10); return; }
     }
     if (vista == VI_AVISO_APAGADO && !pwr) {        // el aviso en negro: tocarlo (o BOOT) lo abre, en Inicio
-      usado(); verHoraHasta = millis() + VER_HORA_MS; vista = VI_INICIO; prenderPantalla();
+      usado(); verHoraHasta = millis() + VER_AVISO_MS; vista = VI_INICIO; prenderPantalla();
       if (dedo) { tragar = true; tactil.olvidar(); }
       if (!bootBajo) { delay(10); return; }
     }

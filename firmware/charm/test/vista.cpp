@@ -86,6 +86,11 @@ int main(int argc, char** argv) {
   { TarjetaAhora t = tira(tRes); t.rotulo = "3 cosas hoy"; t.titulo = "Reunión con Juli"; t.numero = "15:00";
     Inicio e = in; e.ahora = t; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioResumen"); }
   { Inicio e = in; e.globo = GL_PENSANDO; e.hora = ""; e.fecha = ""; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioRecienPrendido"); }
+  // pasado el rato, la tarjeta se esconde: ella entera y la flechita a Hoy con el puntito del color de lo que hay
+  { Inicio e = in; e.marca = tema::AVISO; e.globo = GL_AVISO; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioEscondida"); }
+  { Inicio e = in; e.marca = tema::INFO; e.globo = GL_AGENDA; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioEscondidaReunion"); }
+  { Inicio e = in; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioNada"); }
+  { Inicio e = in; e.ahora = tMsj; e.gesto = GE_AVISO; e.globo = GL_AVISO; e.verHora = true; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioAvisoAlPrender"); }
   { TarjetaAhora t = tira(tReu); t.numero = "15:00"; Inicio e = in; e.ahora = t; e.globo = GL_AGENDA; e.verHora = true;
     pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioReunionHora"); }
 
@@ -114,10 +119,12 @@ int main(int argc, char** argv) {
   Hoy h; h.fecha = "mié 10"; h.teEspera = {"Pagar la luz", "Beto quiere usar Bash"}; h.recordar = 2;
   h.agenda = {{"15:00", "Reunión con Juli"}, {"17:00", "Dentista"}, {"18:30", "Comprar regalo"}};
   pantallaHoy(l, h); guias(l, hablarVolver); guardar("HoySinAhora");
-  { Hoy ha = h; ha.ahora = tEsp; ha.ahora.rotulo = "Te espera"; ha.ahora.botones = {{"Después"}, {"Hecho", true}}; ha.teEspera = {"Beto quiere usar Bash"};
+  { Hoy ha = h; ha.ahora = tEsp; ha.ahora.rotulo = "Te espera"; ha.ahora.botones = {{"Después"}, {"Hecho", true}}; ha.ahora.fila = true; ha.teEspera = {"Beto quiere usar Bash"};
     pantallaHoy(l, ha); guias(l, hablarVolver); guardar("Hoy"); }
   { Hoy hv = h; hv.teEspera.clear(); hv.recordar = 0; hv.actualizando = true; pantallaHoy(l, hv); guias(l, hablarVolver); guardar("HoyActualizando"); }
-  { Hoy ha = h; ha.ahora = tTemp; ha.ahora.botones = {{"Cancelar"}}; ha.teEspera.clear(); ha.recordar = 0;
+  { Hoy hr = h; hr.ahora = tReu; hr.ahora.fila = true; hr.teEspera = {"Pagar la luz"}; pantallaHoy(l, hr); guias(l, hablarVolver); guardar("HoyReunion"); }
+  { Hoy hm = h; hm.ahora = tMsj; hm.ahora.borde = 0; hm.ahora.botones = {{"Listo"}}; hm.ahora.fila = true; pantallaHoy(l, hm); guias(l, hablarVolver); guardar("HoyAviso"); }
+  { Hoy ha = h; ha.ahora = tTemp; ha.ahora.botones = {{"Cancelar"}}; ha.ahora.fila = true; ha.teEspera.clear(); ha.recordar = 0;
     pantallaHoy(l, ha); guias(l, hablarVolver); guardar("HoyTemporizador"); }
 
   // Ajustes y lo que cuelga de ahí
@@ -174,8 +181,8 @@ int main(int argc, char** argv) {
     Charla e3 = charla({items[0], {"¿Y lo de Beto?", "Le mando las fotos a las 17. ¿Le aviso"}}, MC_ESCRIBE);
     e3.haciendo = "Mirando la agenda";
     pantallaCharla(l, e3); guias(l, hablarCruz); guardar("Hablar3");
-    Charla v; armarCharla(v, {}); pantallaCharla(l, v); guias(l, hablarVolver); guardar("CharlaVacia");
-    { Charla v2; v2.modo = MC_ESCUCHA; armarCharla(v2, {}); int nv[9] = {20, 50, 80, 35, 90, 55, 25, 65, 100};
+    Charla v; v.cara = cara; v.nombre = "Ana"; v.globo = GL_CAFE; v.ms = 1000; armarCharla(v, {}); pantallaCharla(l, v); guias(l, hablarVolver); guardar("CharlaVacia");
+    { Charla v2; v2.modo = MC_ESCUCHA; v2.cara = cara; v2.ms = 1000; armarCharla(v2, {}); int nv[9] = {20, 50, 80, 35, 90, 55, 25, 65, 100};
       for (int i = 0; i < 9; i++) v2.niveles[i] = nv[i];
       pantallaCharla(l, v2); guias(l, hablarCruz); guardar("CharlaVaciaEscucha"); }
   }
