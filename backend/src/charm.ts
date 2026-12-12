@@ -31,7 +31,7 @@
 // El dispositivo entra con su token de alcance «charm» (dispositivos.ts), que solo vale en /api/charm/*: no abre nada más de la oficina.
 //   GET|PUT /api/charm-firmware       → subir el firmware desde Ajustes › Dispositivos (fuera de /api/charm/: un charm no puede)
 //   POST /api/charm/bateria {charm, version, muestras, eventos?} → {ok, guardadas}: el registro de batería (charm-bateria.ts)
-//   GET  /api/charm-bateria?horas=<n> → {charms}: el registro, el tiempo en cada estado, los eventos y cuánto dura (Ajustes › Dispositivos)
+//   GET  /api/charm-bateria?horas=<n> (hasta un mes) → {charms}: el registro, el tiempo en cada estado, los eventos y cuánto dura (Ajustes › Dispositivos)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -164,7 +164,7 @@ export class Charm implements SubRouter {
     if (p === '/api/charm-bateria') return atrapar(async () => {
       if (method !== 'GET') return no405
       if (!this.d.bateria) return [503, { error: 'Esta oficina no guarda la batería del charm.' }]
-      const horas = Math.min(168, Math.max(1, Number.parseInt(String(q.horas ?? '24'), 10) || 24))
+      const horas = Math.min(744, Math.max(1, Number.parseInt(String(q.horas ?? '24'), 10) || 24))
       return [200, this.d.bateria.ver(horas)]
     })
     if (p !== '/api/charm' && !p.startsWith('/api/charm/')) return null
