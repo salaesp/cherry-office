@@ -56,6 +56,11 @@ Resp pedir(const Pedido& p);
    devuelve false, se corta. */
 Resp bajar(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int)>& recibir);
 
+/* La llamada en vivo arma su conexión segura sola: dos a la vez no le entran a la memoria (fallaban sin explicación). `reservarRed(true)`
+   frena los pedidos nuevos por wifi (esperan, hasta 15 s) y espera hasta `ms` a que terminen los que están en curso; devuelve si
+   quedó libre. `reservarRed(false)` los suelta. */
+bool reservarRed(bool reservar, uint32_t ms = 0);
+
 /* Lo que se le muestra a la persona según lo que contestó la oficina. */
 std::string motivo(const Resp& r);
 

@@ -12,6 +12,9 @@
 //   `audio=adpcm` (desde el charm 3.0.8): los binarios, en las dos direcciones, van en IMA ADPCM de corrido (4 bits por muestra,
 //   la primera en los bits de abajo, firmware/charm/logica.h): 4 veces menos, porque sin comprimir la conexión del charm no daba
 //   abasto. Con «interrumpida» el codificador de acá empieza de cero, y el decodificador del charm también.
+//   `pronto=1` (desde el charm 3.1.2): «listo» sale apenas el charm se conecta con la oficina, sin esperar a Gemini; lo que se
+//   dice mientras tanto se guarda (hasta 10 s) y se le pasa a Gemini cuando atiende, que avisa con {"tipo":"atendio"}. Si Gemini
+//   no atiende llega el error de siempre (y el charm sigue por turnos, porque no hubo «atendio»).
 //   `sesion`: la charla del charm (la misma de /api/charm/voz), para que lo que pidas quede ahí.
 // La llamada tiene que estar puesta en Gemini (Ajustes › Voz › Llamada en vivo con Gemini): si no, se rechaza con 409.
 // La conexión con Gemini dura ~10 minutos: con `goAway` se abre otra con el último `handle` y el charm no se entera.
@@ -107,8 +110,10 @@ export class AdpcmEnc {
 
 /** Los tiempos del puente (los tests los achican). */
 export const TiemposPuente = {
-  /** Tiempo para que Gemini confirme la sesión. */
-  conectar: 15_000,
+  /** Tiempo para que Gemini confirme la sesión (cada intento; son dos). */
+  conectar: 10_000,
+  /** Entre el primer intento con Gemini y el segundo. */
+  reintentar: 500,
   /** Después de lo último que se oyó de la persona, cuánto se la da por callada. */
   callada: 900,
   /** Cada cuánto se mira si ya se puede contarle algo de la oficina. */
@@ -124,7 +129,12 @@ export type OpcionesPuente = {
   ws?: string
   /** El audio con el charm va en ADPCM (`audio=adpcm`). */
   adpcm?: boolean
+  /** «listo» apenas se conecta el charm, y lo que dice mientras Gemini atiende se guarda (`pronto=1`). */
+  pronto?: boolean
 }
+
+/** Lo que se guarda de lo que dice la persona mientras Gemini todavía no atendió: 10 s de PCM a 16 kHz. */
+const GUARDA_MAX = 16000 * 2 * 10
 
 /** Una llamada del charm con Gemini Live, mientras dure su conexión con la oficina. */
 export class PuenteGemini {
@@ -150,6 +160,8 @@ export class PuenteGemini {
   private estado = ''
   private bytesCharm = 0
   private oidoTotal = 0
+  private guardado: Buffer[] = []
+  private guardadoBytes = 0
 
   constructor(private readonly s: Servicios, private readonly c: ConexionWS, private readonly o: OpcionesPuente) {}
 
@@ -171,7 +183,29 @@ export class PuenteGemini {
     this.c.alCerrar = (codigo) => this.cerrar(`el charm cortó, ${codigo ?? 'sin código'}`)
     this.revisar = setInterval(() => { this.soltarContexto(); this.ponerEstado() }, TiemposPuente.revisar)
     this.anotar('conectando con Gemini')
-    this.conectar().then(() => { this.anotar('Gemini atendió'); this.evento({ tipo: 'listo' }); this.ponerEstado() }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
+    const t0 = Date.now()
+    if (this.o.pronto) this.evento({ tipo: 'listo', pronto: true })   // pronto: «atendio» viene después
+    this.conectarConReintento().then(() => {
+      this.anotar(`Gemini atendió en ${Date.now() - t0} ms${this.guardadoBytes ? `; le paso ${Math.round(this.guardadoBytes / 32)} ms que se dijeron mientras` : ''}`)
+      if (this.cerrado) return
+      this.evento({ tipo: this.o.pronto ? 'atendio' : 'listo' })
+      this.soltarGuardado()
+      this.ponerEstado()
+    }, (e) => this.fallar(e instanceof Error ? e.message : String(e)))
+  }
+
+  /** Gemini a veces no contesta o corta al abrir: un segundo intento, salvo que lo haya rechazado (la clave o el modelo). */
+  private async conectarConReintento(): Promise<void> {
+    try {
+      await this.conectar()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (this.cerrado || (e as { rechazo?: boolean }).rechazo) throw e
+      this.anotar(`el primer intento con Gemini no anduvo (${msg}); pruebo de nuevo`)
+      await new Promise((r) => setTimeout(r, TiemposPuente.reintentar))
+      if (this.cerrado) throw e
+      await this.conectar()
+    }
   }
 
   private evento(o: Obj) { if (!this.cerrado) this.c.enviarTexto(JSON.stringify(o)) }
@@ -224,7 +258,12 @@ export class PuenteGemini {
       ws.onerror = () => { /* llega también onclose */ }
       ws.onclose = (e) => {
         clearTimeout(t)
-        if (!listo) { mal(new Error(`Gemini cortó la conexión${e.reason ? ': ' + e.reason : ''}.`)); return }
+        if (!listo) {
+          // 1007/1008: rechazó lo que se le pidió (la clave, el modelo): otro intento no cambia nada
+          const err = Object.assign(new Error(`Gemini cortó la conexión${e.reason ? ': ' + e.reason : ''}.`), { rechazo: e.code === 1007 || e.code === 1008 })
+          mal(err)
+          return
+        }
         // se cortó la que se estaba usando (y no por una reconexión): se intenta seguir con el handle
         if (this.gemini === ws && !this.cerrado) { this.anotar(`Gemini cortó (${e.code}${e.reason ? ': ' + e.reason.slice(0, 120) : ''})`); this.reconectar() }
       }
@@ -235,7 +274,7 @@ export class PuenteGemini {
     if (this.cerrado || this.reconectando) return
     if (!this.handle) { this.fallar('Se cortó la llamada con Gemini.'); return }
     this.reconectando = true
-    this.conectar().then(() => { this.reconectando = false }, () => { this.reconectando = false; this.fallar('Se cortó la llamada con Gemini.') })
+    this.conectar().then(() => { this.reconectando = false; this.soltarGuardado() }, () => { this.reconectando = false; this.fallar('Se cortó la llamada con Gemini.') })
   }
 
   private enviar(o: Obj) {
@@ -248,6 +287,26 @@ export class PuenteGemini {
     const pcm = this.o.adpcm ? this.deCharm.pasar(b) : b.subarray(0, b.length & ~1)
     if (!pcm.length) return
     this.bytesCharm += pcm.length
+    const ws = this.gemini
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      // Gemini todavía no atendió (o se está reconectando): se guarda lo último, y sale cuando atienda
+      this.guardado.push(Buffer.from(pcm))
+      this.guardadoBytes += pcm.length
+      while (this.guardadoBytes > GUARDA_MAX && this.guardado.length > 1) this.guardadoBytes -= this.guardado.shift()!.length
+      return
+    }
+    this.mandarAudio(pcm)
+  }
+
+  /** Lo que se dijo mientras Gemini no estaba, ahora que está. */
+  private soltarGuardado() {
+    const g = this.guardado
+    this.guardado = []
+    this.guardadoBytes = 0
+    for (const pcm of g) this.mandarAudio(pcm)
+  }
+
+  private mandarAudio(pcm: Buffer) {
     this.enviar({ realtimeInput: { audio: { data: pcm.toString('base64'), mimeType: 'audio/pcm;rate=16000' } } })
   }
 
@@ -410,7 +469,7 @@ registrarModulo('voz-gemini-puente', 84, (s) => {
     const op = e.op
     const ws = typeof s.env.HQ_GEMINI_WS === 'string' && /^wss?:\/\//.test(s.env.HQ_GEMINI_WS) ? s.env.HQ_GEMINI_WS : undefined
     return (c) => {
-      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}), ...(q.audio === 'adpcm' ? { adpcm: true } : {}) })
+      const p = new PuenteGemini(s, c, { agente: sec.id, op, instrucciones: instruccionesGemini(sec.nombre, sec.duenio, estilo), ...(sesion ? { sesion } : {}), ...(ws ? { ws } : {}), ...(q.audio === 'adpcm' ? { adpcm: true } : {}), ...(q.pronto === '1' ? { pronto: true } : {}) })
       abiertos.add(p)
       p.arrancar()
       const cerrar = c.alCerrar

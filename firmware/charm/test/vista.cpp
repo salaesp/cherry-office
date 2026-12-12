@@ -130,7 +130,17 @@ int main(int argc, char** argv) {
   Estado e; e.anda = true; e.resumen = "Todo anda"; e.charm = {I_WIFI, "Conexión", "wifi «Casa»", tema::OK};
   e.oficina = {{I_COMPU, "Compu", "hace 3 días"}, {I_CHAT, "WhatsApp", "conectado", tema::OK}, {I_CLAUDE, "Claude", "queda 62 %"}};
   e.version = "Hay versión 3.1.0 · Actualizar ›";
+  e.llamadas = {I_TELEFONO, "Llamadas", "por turnos", tema::AVISO};
   pantallaEstado(l, e); guias(l, hablarVolver); guardar("Estado");
+  { RegistroLlamadas rl{}; const uint32_t t0 = 1765000000;
+    rl.anotar(t0 - 3600, RL_VIVO, "", 1400, 2900, 1);
+    rl.anotar(t0 - 1800, RL_COLGASTE, "", 0, 0, 2, 9400);
+    rl.anotar(t0 - 600, RL_VIVO, "", 2100, 3300, 2);
+    rl.anotar(t0 - 240, RL_TURNOS, "No llegué a la oficina para la llamada en vivo.", 0, 0, 2);
+    std::vector<FilaLlamada> fl; const char* cuando[4] = {"hace 4 min", "hace 10 min", "hace 30 min", "hace 1 h"};
+    for (int i = 0; i < rl.cuantas(); i++) { const RegLlamada& x = rl.de(i); fl.push_back({tituloLlamada(x), cuando[i], detalleLlamada(x), x.resultado == RL_VIVO ? tema::OK : tema::AVISO}); }
+    pantallaLlamadas(l, fl); guias(l, hablarVolver); guardar("Llamadas");
+    pantallaLlamadas(l, {}); guias(l, hablarVolver); guardar("LlamadasVacia"); }
   pantallaBotones(l, 0); guias(l, hablarVolver); guardar("Botones");
   pantallaBotones(l, 3, true); guias(l, hablarVolver); guardar("BotonesGirada");
   EsteCharm ec; ec.nombre = "Charm-3F2A"; ec.version = "3.0.0"; ec.nueva = "3.1.0";

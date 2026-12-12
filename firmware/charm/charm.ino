@@ -52,7 +52,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.1.1"
+#define VERSION_CHARM "3.1.2"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -91,7 +91,7 @@ static const char* ID_OTA = "__ota__";
 // ---- tipos (antes de la primera función: el Arduino escribe los prototipos arriba) ----
 enum Vista {
   VI_INICIO, VI_HOY, VI_CHARLA, VI_BIBLIOTECA,                       // las de siempre: Inicio en el medio y las que se deslizan
-  VI_AJUSTES, VI_MAS_AJUSTES, VI_ESTADO, VI_CONEXION, VI_BOTONES, VI_ESTE_CHARM, VI_CHARLAS,
+  VI_AJUSTES, VI_MAS_AJUSTES, VI_ESTADO, VI_CONEXION, VI_LLAMADAS, VI_BOTONES, VI_ESTE_CHARM, VI_CHARLAS,
   VI_TARJETA, VI_AVISO_APAGADO, VI_LLAMADA, VI_MESA, VI_VINCULAR, VI_RECORRIDO, VI_ARCHIVO
 };
 enum Luz { LUZ_ALTA, LUZ_BAJA, LUZ_APAGADA };
@@ -156,6 +156,7 @@ RTC_DATA_ATTR static char rtcTempTexto[96] = "";     // para qué es («Pasta»)
 RTC_DATA_ATTR static uint32_t rtcTempTotal = 0;      // cuánto duraba (la barrita de la tarjeta de Inicio)
 RTC_DATA_ATTR static RegistroBat rtcBat;              // el registro de batería (logica.h): lo que todavía no llegó a la oficina
 RTC_DATA_ATTR static RegistroEv rtcEv;               // los eventos de la batería (logica.h): ídem
+RTC_DATA_ATTR static RegistroLlamadas rtcLlamadas;   // las últimas llamadas (Estado › Llamadas)
 // la cara de la secretaría: al despertar se dibuja enseguida y no se vuelve a pedir (cambia muy de vez en cuando)
 static const int CARA_MAX = 24;
 RTC_DATA_ATTR static uint8_t rtcCaraAncho = 0, rtcCaraAlto = 0;
@@ -1126,6 +1127,13 @@ static void escucharEnLlamada() {
   redibujar = true;
 }
 
+/* Anota cómo salió la llamada (Estado › Llamadas) y lo dice por el monitor serie. */
+static void anotarLlamada(uint8_t resultado, const std::string& motivo, const InfoVivo* v = nullptr) {
+  const time_t t = time(nullptr);
+  rtcLlamadas.anotar(t > 1600000000 ? (uint32_t)t : 0, resultado, motivo, v ? v->msOficina : 0, v ? v->msGemini : 0, v ? (uint8_t)v->intentos : 0, v ? v->msLlamando : 0);
+  Serial.printf("[llamada] %s: %s\n", tituloLlamada(rtcLlamadas.de(0)).c_str(), detalleLlamada(rtcLlamadas.de(0)).c_str());
+}
+
 static uint32_t esperaConexionHasta = 0;             // llamando apenas despierto: hasta cuándo esperar al wifi
 static bool cortarLlamadaLuego = false;               // no hay cómo: se muestra el porqué un momento y se corta
 
@@ -1134,14 +1142,23 @@ static bool cortarLlamadaLuego = false;               // no hay cómo: se muestr
 static void decidirLlamada() {
   const bool sabe = hayDatos && datos.status == 200;
   llamadaVivo = (!sabe || datos.vivo) && !porPuente() && hayWifi();
+  std::string porque;                                 // por qué va por turnos (para el registro)
   if (llamadaVivo) {
     if (charlaVencida()) { nuevaSesion(); olvidarCharla(); }
     vivoAtendio = false; vivoVisto = -1;
     llamada.estado = L_PIENSA; llamada.subtitulo = "Llamando…";
     if (vivoEmpezar(cfg.sesion)) { redibujar = true; return; }
     llamadaVivo = false;
+    porque = "No se pudo empezar la llamada en vivo (sin memoria).";
+  } else if (porPuente()) porque = "Vas por el celu: en vivo hace falta el wifi.";
+  else if (!hayWifi()) porque = "Sin wifi.";
+  else porque = "La llamada en vivo no está puesta en Gemini (Ajustes › Voz).";
+  sondearYa();                                        // por turnos: de paso, que traiga lo de la oficina
+  if (!hayCamino()) {
+    anotarLlamada(RL_SIN_CONEXION, "Sin wifi ni celu.");
+    llamada.estado = L_PIENSA; llamada.subtitulo = "Sin conexión con la oficina."; cortarLlamadaLuego = true; redibujar = true; return;
   }
-  if (!hayCamino()) { llamada.estado = L_PIENSA; llamada.subtitulo = "Sin conexión con la oficina."; cortarLlamadaLuego = true; redibujar = true; return; }
+  anotarLlamada(RL_TURNOS, porque);
   if (porPuente()) llamada.subtitulo = "Por turnos: vas por el celu, y en vivo hace falta el wifi.";
   escucharEnLlamada();
 }
@@ -1151,8 +1168,9 @@ static void empezarLlamada() {
   llamadaDesde = millis(); silencios = 0; cortarLlamadaLuego = false; llamadaVivo = false;
   vista = VI_LLAMADA;
   placa_pitido(1100, 60); delay(70); placa_pitido(1500, 60);
-  sondearYa();                                        // de paso, que traiga lo de la oficina (la cara, si está la llamada en vivo)
+  // en vivo no se sondea al llamar: ese pedido armaba su conexión segura a la vez que la llamada, y la llamada no conectaba
   if (!hayWifi() && !cfg.ssid.empty() && !porPuente()) {   // el wifi todavía se está conectando: se lo espera un poco
+    sondearYa();
     llamada.estado = L_PIENSA; llamada.subtitulo = "Conectando…";
     esperaConexionHasta = millis() + 10000; redibujar = true;
     return;
@@ -1172,16 +1190,18 @@ static void pasoLlamadaVivo() {
     llamadaVivo = false;
     sondearYa();                                      // lo de la oficina, que durante la llamada no se preguntó
     if (!vivoAtendio) {                               // no llegó a atender: sigue por turnos, y el porqué queda a la vista
+      anotarLlamada(RL_TURNOS, v.error.empty() ? std::string("En vivo no anduvo.") : v.error, &v);
       llamada.subtitulo = "Por turnos: " + (v.error.empty() ? std::string("en vivo no anduvo.") : v.error);
       escucharEnLlamada();
       return;
     }
+    anotarLlamada(v.error.empty() ? RL_VIVO : RL_VIVO_CORTADA, v.error, &v);
     placa_pitido(900, 80);
     if (!v.error.empty()) mostrarCartel(v.error, "", tema::PELIGRO, 3000);
     irACharla();
     return;
   }
-  if (v.estado != VV_CONECTANDO) vivoAtendio = true;
+  if (v.atendio) vivoAtendio = true;                  // antes de eso ya se escucha, pero si Gemini no atiende sigue por turnos
   llamada.estado = v.estado == VV_ESCUCHA ? L_ESCUCHA : v.estado == VV_HABLA ? L_HABLA : L_PIENSA;
   llamada.subtitulo = v.estado == VV_CONECTANDO ? std::string("Llamando…") : v.subtitulo;
   llamada.haciendo = v.haciendo; llamada.globo = GL_NADA;
@@ -1190,7 +1210,12 @@ static void pasoLlamadaVivo() {
 
 static void cortarLlamada() {
   esperaConexionHasta = 0; cortarLlamadaLuego = false;
-  if (llamadaVivo) { vivoColgar(); llamadaVivo = false; placa_pitido(900, 80); sondearYa(); irACharla(); return; }
+  if (llamadaVivo) {
+    const InfoVivo v = vivoInfo();                    // antes de colgar: cuánto llevaba llamando
+    vivoColgar(); llamadaVivo = false;
+    if (vivoAtendio) anotarLlamada(RL_VIVO, "", &v); else anotarLlamada(RL_COLGASTE, "", &v);
+    placa_pitido(900, 80); sondearYa(); irACharla(); return;
+  }
   if (grabActiva) pararGrabacion();
   if (llamada.estado == L_ESCUCHA) soltarBuffer(grabBuffer);
   if (pregunta) { soltar(pregunta); pregunta = nullptr; }
@@ -1505,7 +1530,7 @@ static void enlacesAhora(Enlace& wifi, Enlace& ble) {
 static bool vistaLibre() {
   switch (vista) {
     case VI_INICIO: case VI_HOY: case VI_BIBLIOTECA: case VI_AJUSTES: case VI_MAS_AJUSTES: case VI_ESTADO: case VI_CONEXION:
-    case VI_BOTONES: case VI_ESTE_CHARM: case VI_CHARLAS: case VI_ARCHIVO: return true;
+    case VI_LLAMADAS: case VI_BOTONES: case VI_ESTE_CHARM: case VI_CHARLAS: case VI_ARCHIVO: return true;
     case VI_CHARLA: return vistaCharla.modo == MC_NORMAL;
     default: return false;
   }
@@ -1715,6 +1740,17 @@ static MasAjustes armarMasAjustes() {
   m.mesa = ajustes.mesa; m.levantar = ajustes.levantar; m.version = VERSION_CHARM;
   return m;
 }
+static uint16_t colorLlamadaReg(const RegLlamada& x) { return x.resultado == RL_VIVO ? tema::OK : x.resultado == RL_SIN_CONEXION ? tema::PELIGRO : tema::AVISO; }
+static std::vector<FilaLlamada> armarLlamadas() {
+  std::vector<FilaLlamada> v;
+  const time_t t = time(nullptr);
+  for (int i = 0; i < rtcLlamadas.cuantas() && i < 4; i++) {
+    const RegLlamada& x = rtcLlamadas.de(i);
+    v.push_back({tituloLlamada(x), x.t && t >= (time_t)x.t ? haceTexto((uint32_t)(t - x.t)) : std::string(), detalleLlamada(x), colorLlamadaReg(x)});
+  }
+  return v;
+}
+
 static Estado armarEstado() {
   Estado e;
   const bool ok = anda();
@@ -1723,6 +1759,11 @@ static Estado armarEstado() {
   const EstadoConexion c = conexion();
   const std::string valor = c.camino == CAMINO_CELU ? std::string("por el celu") : c.camino == CAMINO_WIFI ? "wifi «" + cfg.ssid + "»" : std::string("ninguna");
   e.charm = {c.camino == CAMINO_CELU ? I_CELU : I_WIFI, "Conexión", valor, ok ? tema::OK : tema::PELIGRO};
+  if (rtcLlamadas.cuantas() > 0) {
+    const RegLlamada& x = rtcLlamadas.de(0);   // la última, corta (la lista dice cuándo)
+    const std::string v = x.resultado == RL_VIVO || x.resultado == RL_VIVO_CORTADA ? "en vivo" : x.resultado == RL_COLGASTE ? "colgaste" : x.resultado == RL_SIN_CONEXION ? "sin conexión" : "por turnos";
+    e.llamadas = {I_TELEFONO, "Llamadas", v, colorLlamadaReg(x)};
+  } else e.llamadas = {I_TELEFONO, "Llamadas", "ninguna todavía", tema::SUAVE};
   if (ok) e.oficina.push_back({I_CLAUDE, "Secretaría", datos.haySecretaria ? secretaria : std::string("nadie"), datos.haySecretaria ? tema::SUAVE : tema::AVISO});
   if (hayVersionNueva()) e.version = "Hay versión " + datos.firmware + " · Actualizar ›";
   return e;
@@ -2018,6 +2059,7 @@ static void dibujar() {
     case VI_MAS_AJUSTES: pantallaMasAjustes(l, armarMasAjustes()); break;
     case VI_ESTADO: pantallaEstado(l, armarEstado()); break;
     case VI_CONEXION: pantallaConexion(l, armarConexion()); break;
+    case VI_LLAMADAS: pantallaLlamadas(l, armarLlamadas()); break;
     case VI_BOTONES: pantallaBotones(l, botonesVistos(), ajustes.girar); break;
     case VI_ESTE_CHARM: armarEsteCharm(); pantallaEsteCharm(l, esteCharm); break;
     case VI_CHARLAS: pantallaCharlas(l, listaCharlas); break;
@@ -2418,6 +2460,7 @@ static void volver() {
     case VI_MAS_AJUSTES: vista = VI_AJUSTES; break;
     case VI_ESTADO: case VI_BOTONES: case VI_ESTE_CHARM: esteCharm.confirmar = false; vista = VI_MAS_AJUSTES; break;
     case VI_CONEXION: probando = false; vista = antesDeConexion; break;
+    case VI_LLAMADAS: vista = VI_ESTADO; break;
     case VI_CHARLAS: irACharla(); return;
     case VI_TARJETA: enRecordar = false; enTemporizador = false; vista = antesDeTarjeta; if (vista == VI_HOY) armarVistaHoy(); break;
     default: return;
@@ -2720,6 +2763,7 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora
     case VI_ESTADO:
       if (atras) { volver(); break; }
       if (g.tipo == G_TOQUE && rectFilaCharmEstado().dentro(g.x, g.y)) { abrirConexion(VI_ESTADO); break; }
+      if (g.tipo == G_TOQUE && rectFilaLlamadasEstado().dentro(g.x, g.y)) { vista = VI_LLAMADAS; redibujar = true; break; }
       if (g.tipo == G_TOQUE && hayVersionNueva() && rectVersionEstado().dentro(g.x, g.y)) { esteCharm.confirmar = false; vista = VI_ESTE_CHARM; redibujar = true; }
       break;
 
@@ -2731,6 +2775,10 @@ static void manejarVista(const Gesto& g, bool bootBajo, bool pwr, uint32_t ahora
     case VI_ESTE_CHARM:
       if (atras) { volver(); break; }
       if (g.tipo == G_TOQUE) tocarEsteCharm(g);
+      break;
+
+    case VI_LLAMADAS:
+      if (atras) { volver(); break; }
       break;
 
     case VI_CONEXION: {

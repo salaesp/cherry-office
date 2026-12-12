@@ -442,6 +442,24 @@ int main() {
     CHECK(j.find("[1765401000,") == std::string::npos && j.find("[1765401004,") == std::string::npos && j.find("[1765401005,") != std::string::npos);
   }
 
+  // el registro de llamadas: las últimas 6, la última primero, el motivo cortado sin partir letras
+  {
+    RegistroLlamadas rl{};
+    CHECK(rl.cuantas() == 0);
+    rl.anotar(100, RL_VIVO, "", 1400, 2950, 1);
+    CHECK(rl.cuantas() == 1 && tituloLlamada(rl.de(0)) == "En vivo");
+    CHECK(detalleLlamada(rl.de(0)) == "Oficina 1,4 s · Gemini 3,0 s");
+    rl.anotar(200, RL_VIVO, "", 2000, 3000, 2);
+    CHECK(detalleLlamada(rl.de(0)) == "Oficina 2,0 s · Gemini 3,0 s · 2 intentos");
+    rl.anotar(300, RL_COLGASTE, "", 0, 0, 1, 8200);
+    CHECK(detalleLlamada(rl.de(0)) == "Llamaba hacía 8,2 s (la oficina no había atendido)");
+    std::string largo; for (int i = 0; i < 40; i++) largo += "ñ";
+    rl.anotar(400, RL_TURNOS, largo);
+    CHECK(strlen(rl.de(0).motivo) == 70 && decodificar(rl.de(0).motivo).size() == 35);
+    for (int i = 0; i < 5; i++) rl.anotar(500 + i, RL_TURNOS, "x");
+    CHECK(rl.cuantas() == RegistroLlamadas::N && rl.de(0).t == 504 && rl.de(5).t == 400);
+  }
+
   printf(fallas ? "%d fallas\n" : "todo bien\n", fallas);
   return fallas ? 1 : 0;
 }

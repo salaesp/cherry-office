@@ -60,7 +60,8 @@ static bool partir(const std::string& base, Url& u) {
 
 static esp_transport_handle_t padre = nullptr;        // el TCP o TLS de abajo (destruir el WebSocket no lo destruye)
 
-static esp_transport_handle_t abrir(std::string& error) {
+static esp_transport_handle_t abrirUna(std::string& error, int& status, int esperaMs) {
+  status = 0;
   Url u;
   if (!partir(baseActual(), u)) { error = "La dirección de la oficina no se entiende."; return nullptr; }
   esp_transport_handle_t base = u.https ? esp_transport_ssl_init() : esp_transport_tcp_init();
@@ -69,20 +70,42 @@ static esp_transport_handle_t abrir(std::string& error) {
   if (u.https) esp_transport_ssl_crt_bundle_attach(base, esp_crt_bundle_attach);
   esp_transport_handle_t ws = esp_transport_ws_init(base);
   if (!ws) { esp_transport_destroy(base); padre = nullptr; error = "Sin memoria."; return nullptr; }
-  // audio=adpcm: la voz va y viene comprimida (4 veces menos); sin comprimir, la conexión del charm no daba abasto
-  const std::string ruta = u.prefijo + "/api/charm/vivo?sesion=" + sesionVivo + "&audio=adpcm";
+  // audio=adpcm: la voz va y viene comprimida (4 veces menos); sin comprimir, la conexión del charm no daba abasto.
+  // pronto=1: «listo» apenas se conecta con la oficina (lo que se dice mientras Gemini atiende lo guarda la oficina)
+  const std::string ruta = u.prefijo + "/api/charm/vivo?sesion=" + sesionVivo + "&audio=adpcm&pronto=1";
   const std::string cab = "Authorization: Bearer " + cfg.token + "\r\n";
   esp_transport_ws_set_path(ws, ruta.c_str());
   esp_transport_ws_set_headers(ws, cab.c_str());
-  if (esp_transport_connect(ws, u.host.c_str(), u.puerto, 10000) < 0) {
+  if (esp_transport_connect(ws, u.host.c_str(), u.puerto, esperaMs) < 0) {
     // el rechazo de la oficina (409: la llamada no está en Gemini; 401: desvinculado) llega como el status del pedido
     int st = esp_transport_ws_get_upgrade_request_status(ws);
+    status = st;
     error = st == 409 ? "La llamada en vivo no está puesta en Gemini." : st == 401 ? "Este charm ya no está vinculado." :
             st == 503 ? "Falta la clave de Gemini en la oficina." :
             st > 0 ? "La oficina rechazó la llamada en vivo (" + std::to_string(st) + ")." :
             "No llegué a la oficina para la llamada en vivo.";   // ni contestó: la conexión (o el TLS) no se armó
     esp_transport_destroy(ws); esp_transport_destroy(base); padre = nullptr;
     return nullptr;
+  }
+  return ws;
+}
+
+/* La conexión con la oficina: sin otros pedidos armando la suya a la vez (no le entra a la memoria), y si no llegó ni a contestar,
+   un segundo intento (la primera conexión segura después de despertar a veces falla). */
+static esp_transport_handle_t abrir(std::string& error) {
+  esp_transport_handle_t ws = nullptr;
+  for (int intento = 0; intento < 2 && !ws && !colgar; intento++) {
+    if (intento) delay(300);
+    xSemaphoreTake(candado, portMAX_DELAY); info.intentos = intento + 1; xSemaphoreGive(candado);
+    reservarRed(true, 6000);
+    const uint32_t t0 = millis();
+    int st = 0;
+    ws = abrirUna(error, st, 8000);
+    const uint32_t dt = millis() - t0;
+    reservarRed(false);
+    Serial.printf("[vivo] conexión con la oficina, intento %d: %s en %u ms\n", intento + 1, ws ? "anduvo" : error.c_str(), (unsigned)dt);
+    if (ws || st > 0) break;                           // contestó (y rechazó): otro intento no cambia nada
+    if (dt > 7500) break;                              // ni contestó en todo el tiempo: otro intento haría esperar el doble
   }
   return ws;
 }
@@ -153,6 +176,8 @@ static void escuchar(uint32_t tirarMs) {                 // empieza a juntar lo 
 }
 static void noEscuchar() { oir = false; portENTER_CRITICAL(&orejaMux); oreja.vaciar(); portEXIT_CRITICAL(&orejaMux); }
 
+static uint32_t arranco = 0;                          // cuándo se tocó «llamar» (para el monitor serie)
+
 static void tareaVivo(void*) {
   std::string error;
   Anillo anillo; anillo.m = (int16_t*)heap_caps_malloc(ANILLO * 2, MALLOC_CAP_SPIRAM);
@@ -177,6 +202,7 @@ static void tareaVivo(void*) {
   bool listo = false, hablando = false, sonando = false, descartar = false, oyendo = false;
   std::string texto;                                   // un mensaje de texto que llega en varios pedazos
   uint32_t ultimoAudio = 0, desde = millis();
+  const uint32_t llamo = arranco;
   std::string dicho; bool ultimoElla = false;            // el subtítulo: lo que va diciendo uno u otro
 
   while (ws && orejaCorre && !colgar) {
@@ -204,7 +230,19 @@ static void tareaVivo(void*) {
       Json j;
       if (leerJson(texto, j)) {
         const std::string tipo = j["tipo"].texto();
-        if (tipo == "listo") { listo = true; std::string s; poner(VV_ESCUCHA, &s); }   // «Te escucho» lo pone la pantalla
+        if (tipo == "listo") {                           // «Te escucho» lo pone la pantalla
+          listo = true; std::string s; poner(VV_ESCUCHA, &s);
+          // una oficina sin `pronto` manda «listo» recién cuando Gemini atendió
+          xSemaphoreTake(candado, portMAX_DELAY);
+          info.msOficina = millis() - llamo;
+          if (!j["pronto"].verdad()) { info.atendio = true; info.msGemini = info.msOficina; info.version++; }
+          xSemaphoreGive(candado);
+          Serial.printf("[vivo] la oficina atendió %u ms después de llamar\n", (unsigned)(millis() - llamo));
+        }
+        else if (tipo == "atendio") {                    // Gemini atendió (lo dicho hasta acá la oficina se lo pasa)
+          Serial.printf("[vivo] Gemini atendió %u ms después de llamar\n", (unsigned)(millis() - llamo));
+          xSemaphoreTake(candado, portMAX_DELAY); info.atendio = true; info.msGemini = millis() - llamo; info.version++; xSemaphoreGive(candado);
+        }
         else if (tipo == "haciendo") { xSemaphoreTake(candado, portMAX_DELAY); info.haciendo = j["texto"].texto(); info.version++; xSemaphoreGive(candado); }
         else if (tipo == "interrumpida") { anillo.vaciar(); descartar = false; decodificador.reiniciar(); }   // la oficina también empieza de cero
         else if (tipo == "estado") {
@@ -225,6 +263,10 @@ static void tareaVivo(void*) {
         else if (tipo == "error") { error = j["mensaje"].texto(); goto fin; }
       }
       texto.clear();
+    }
+    if (listo && millis() - desde > 30000) {             // la oficina avisa si Gemini no atiende; esto es por si nunca llega
+      xSemaphoreTake(candado, portMAX_DELAY); const bool at = info.atendio; xSemaphoreGive(candado);
+      if (!at) { error = "Gemini no atendió."; goto fin; }
     }
     if (!listo) {
       if (millis() - desde > 20000) { error = "La oficina no contestó."; goto fin; }
@@ -289,8 +331,8 @@ fin:
 bool vivoEmpezar(const std::string& sesion) {
   if (corriendo) return false;
   if (!candado) candado = xSemaphoreCreateMutex();
-  sesionVivo = sesion; colgar = false; callar = false; nivel = 0;
-  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); xSemaphoreGive(candado); }
+  sesionVivo = sesion; colgar = false; callar = false; nivel = 0; arranco = millis();
+  { std::string vacio; poner(VV_CONECTANDO, &vacio, &vacio); xSemaphoreTake(candado, portMAX_DELAY); info.haciendo.clear(); info.atendio = false; info.msOficina = info.msGemini = 0; info.intentos = 0; xSemaphoreGive(candado); }
   corriendo = true;
   WiFi.setSleep(false);                                // en la llamada el módem no duerme entre paquetes (dormido, cada envío esperaba)
   if (xTaskCreatePinnedToCore(tareaVivo, "vivo", 10240, nullptr, 6, &tarea, 1) != pdPASS) { corriendo = false; WiFi.setSleep(true); return false; }
@@ -306,5 +348,6 @@ InfoVivo vivoInfo() {
   if (!candado) return c;
   xSemaphoreTake(candado, portMAX_DELAY); c = info; xSemaphoreGive(candado);
   c.nivel = nivel;
+  c.msLlamando = millis() - arranco;
   return c;
 }

@@ -18,6 +18,7 @@
 #include "mbedtls/pk.h"
 #include "lwip/netdb.h"
 #include <errno.h>
+#include <atomic>
 #include "logica.h"
 
 using namespace charm;
@@ -26,6 +27,9 @@ Config cfg;
 static uint32_t ultimoIntento = 0;
 static SemaphoreHandle_t wifiMutex = nullptr;
 static SemaphoreHandle_t datosMutex = nullptr;      // cfg.base, cfg.bases y el estado de la conexión
+static std::atomic<int> pedidosWifi{0};              // pedidos por wifi en curso
+static std::atomic<bool> redReservada{false};        // la llamada en vivo está armando su conexión: los pedidos nuevos esperan
+static std::atomic<uint32_t> reservadaDesde{0};
 static EstadoConexion estado;
 static uint32_t wifiNoLlegaHasta = 0, ultimaRonda = 0;
 static volatile bool cambioBase = false;
@@ -144,6 +148,16 @@ bool conectarWifi(int ms) {
 bool porPuente() { return bc_puente_listo() && (!hayWifi() || wifiNoLlega()); }
 bool hayCamino() { return hayWifi() || bc_puente_listo(); }
 
+bool reservarRed(bool reservar, uint32_t ms) {
+  if (!reservar) { redReservada = false; return true; }
+  reservadaDesde = millis(); redReservada = true;
+  const uint32_t t0 = millis();
+  while (pedidosWifi.load() > 0 && millis() - t0 < ms) delay(20);
+  if (pedidosWifi.load() > 0) Serial.printf("[oficina] la llamada no esperó más: %d pedidos siguen en curso\n", pedidosWifi.load());
+  else if (millis() - t0 > 20) Serial.printf("[oficina] la llamada esperó %u ms a que terminaran otros pedidos\n", (unsigned)(millis() - t0));
+  return pedidosWifi.load() == 0;
+}
+
 /* ---------- por wifi ---------- */
 /* No se pudo conectar: ¿por qué? Lo dice la conexión segura (el error exacto y, si es el certificado, qué tiene) o el sistema;
    si nadie lo dice, por lo que tardó. `tecnico`: los códigos, para la pantalla y el monitor serie. */
@@ -191,7 +205,17 @@ static CausaFalla porQueNoConecta(esp_http_client_handle_t h, const std::string&
   return CF_OTRA;
 }
 
+struct EnCurso {
+  EnCurso() {
+    // la llamada en vivo se está conectando: esperar a que termine (como mucho 15 s, por si algo quedó trabado)
+    while (redReservada && millis() - reservadaDesde.load() < 15000) delay(30);
+    pedidosWifi++;
+  }
+  ~EnCurso() { pedidosWifi--; }
+};
+
 static Resp porWifi(const Pedido& p, const std::function<bool(const uint8_t*, size_t, int)>* recibir, const std::string& base) {
+  EnCurso enCurso;
   Resp r; r.base = base;
   const std::string url = base + p.ruta;
   esp_http_client_config_t c = {};
