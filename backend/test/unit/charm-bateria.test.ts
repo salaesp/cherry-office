@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { BAT_CARGANDO, BAT_WIFI, estadosBateria, juntar, juntarEventos, muestrasDe, RegistroBateria, resumenBateria, type MuestraBateria } from '../../src/charm-bateria.js'
+import { BAT_CARGANDO, BAT_WIFI, compactar, estadosBateria, juntar, juntarEventos, muestrasDe, RegistroBateria, resumenBateria, type MuestraBateria } from '../../src/charm-bateria.js'
 import { Charm } from '../../src/charm.js'
 
 const T0 = 1_765_400_000
@@ -23,9 +23,10 @@ describe('registro de batería', () => {
     expect(() => muestrasDe({ charm: 'C', muestras: [], eventos: Array(201).fill([T0, 1, 0, 0]) })).toThrow(/eventos/)
   })
 
-  test('juntarEventos: sin repetidos y solo la última semana', () => {
+  test('juntarEventos: sin repetidos y solo el último mes', () => {
     const e = (t: number, tipo = 1) => ({ t, tipo, dato: 0, n: 0 })
-    expect(juntarEventos([e(T0), e(T0 - 8 * 86400)], [e(T0), e(T0, 2), e(T0 + 5)], T0 + 60).map((x) => [x.t, x.tipo])).toEqual([[T0, 1], [T0, 2], [T0 + 5, 1]])
+    expect(juntarEventos([e(T0), e(T0 - 8 * 86400), e(T0 - 32 * 86400)], [e(T0), e(T0, 2), e(T0 + 5)], T0 + 60).map((x) => [x.t, x.tipo]))
+      .toEqual([[T0 - 8 * 86400, 1], [T0, 1], [T0, 2], [T0 + 5, 1]])
   })
 
   test('estados: reparte cada rato y le da lo que bajó al que más gasta', () => {
@@ -51,9 +52,30 @@ describe('registro de batería', () => {
     expect(estadosBateria(ms, T0 + 2700).totales.despierto).toEqual({ s: 900, bajo: 1.5 })
   })
 
-  test('juntar: sin repetidas, en orden y solo la última semana', () => {
-    const r = juntar([m(T0, 80), m(T0 - 8 * 86400, 90)], [m(T0 + 300, 79), m(T0, 80)], T0 + 600)
-    expect(r.map((x) => x.t)).toEqual([T0, T0 + 300])
+  test('juntar: sin repetidas, en orden, solo el último mes y lo de hace más de una semana compactado', () => {
+    const r = juntar([m(T0, 80), m(T0 - 32 * 86400, 95), m(T0 - 8 * 86400, 90), m(T0 - 8 * 86400 + 300, 89)], [m(T0 + 300, 79), m(T0, 80)], T0 + 600)
+    expect(r.map((x) => x.t)).toEqual([T0 - 8 * 86400, T0 - 8 * 86400 + 300, T0, T0 + 300])
+  })
+
+  test('compactar: de a media hora, sumando lo que hizo, sin cruzar huecos ni tocar lo nuevo', () => {
+    const B = 1_765_398_600   // múltiplo de 1800: el comienzo de una media hora
+    const ms = [
+      m(B, 90),
+      m(B + 300, 89, { dormido: 300 }),
+      m(B + 600, 88, { prendida: 200, hablando: 50 }),
+      m(B + 900, 87, { marcas: BAT_CARGANDO | BAT_WIFI, dormido: 100 }),
+      m(B + 2000, 86, { dormido: 1100 }),               // otra media hora
+      m(B + 2000 + 4 * 3600, 70),                       // después de un hueco: no se junta con lo de antes
+      m(B + 2000 + 4 * 3600 + 60, 69, { prendida: 60 }), // ni lo que le sigue (contaría el hueco)
+      m(B + 9 * 3600, 60), m(B + 9 * 3600 + 300, 59),   // después de `hasta`: quedan enteras
+    ]
+    const r = compactar(ms, B + 9 * 3600)
+    expect(r.map((x) => x.t - B)).toEqual([0, 900, 2000, 2000 + 4 * 3600, 2000 + 4 * 3600 + 60, 9 * 3600, 9 * 3600 + 300])
+    expect(r[1]).toEqual(m(B + 900, 87, { marcas: BAT_CARGANDO | BAT_WIFI, dormido: 400, prendida: 200, hablando: 50 }))
+    // el tiempo en cada estado sale casi igual que con las muestras enteras
+    const antes = estadosBateria(ms, B).totales, despues = estadosBateria(r, B).totales
+    expect(despues.dormido.s + despues.cargando.s + despues.pantalla.s + despues.hablando.s + despues.despierto.s)
+      .toBe(antes.dormido.s + antes.cargando.s + antes.pantalla.s + antes.hablando.s + antes.despierto.s)
   })
 
   test('resumen: guardado, usándolo y sin contar lo que carga', () => {

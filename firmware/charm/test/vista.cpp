@@ -73,15 +73,21 @@ int main(int argc, char** argv) {
   { Inicio e = in; e.ahora = tMsj; e.ahora.borde = 0; e.ahora.rotulo += " · hace 4 min"; e.globo = GL_AVISO; e.verHora = true;
     pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioAvisoVisto"); }
   TarjetaAhora tReu; tReu.rotulo = "En 10 minutos"; tReu.colorRotulo = tema::INFO; tReu.titulo = "Reunión con Juli"; tReu.progreso = 2 / 3.f; tReu.detalle = "A las 15:00";
-  { Inicio e = in; e.ahora = tReu; e.globo = GL_AGENDA; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioReunion"); }
+  // en Inicio, todo lo que no es un aviso va en la tira chica (como en charm.ino, armarAhora)
+  auto tira = [](TarjetaAhora t) { t.compacta = true; t.botones.clear(); t.pie.clear(); return t; };
+  { TarjetaAhora t = tira(tReu); t.numero = "15:00"; Inicio e = in; e.ahora = t; e.globo = GL_AGENDA; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioReunion"); }
   TarjetaAhora tTemp; tTemp.rotulo = "Temporizador · Pasta"; tTemp.numero = "7:42"; tTemp.progreso = 0.35f;
-  { Inicio e = in; e.ahora = tTemp; e.globo = GL_TEMPORIZADOR; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTemporizador"); }
+  { TarjetaAhora t = tira(tTemp); t.rotulo = "Temporizador"; t.titulo = "Pasta"; Inicio e = in; e.ahora = t; e.globo = GL_TEMPORIZADOR; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTemporizador"); }
   TarjetaAhora tSin; tSin.rotulo = "Sin conexión"; tSin.colorRotulo = tema::PELIGRO; tSin.titulo = "No llego a la oficina"; tSin.detalle = "Tocá para ver por qué";
-  { Inicio e = in; e.ahora = tSin; e.globo = GL_DORMIR; e.gesto = GE_DUERME; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinConexion"); }
+  { Inicio e = in; e.ahora = tira(tSin); e.globo = GL_DORMIR; e.gesto = GE_DUERME; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioSinConexion"); }
   TarjetaAhora tEsp; tEsp.rotulo = "Te espera · y 2 más"; tEsp.titulo = "Pagar la luz"; tEsp.detalle = "Vence hoy · $ 48.300";
-  { Inicio e = in; e.ahora = tEsp; e.globo = GL_BANDEJA; e.globoNum = 3; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTeEspera"); }
+  { Inicio e = in; e.ahora = tira(tEsp); e.globo = GL_BANDEJA; e.globoNum = 3; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioTeEspera"); }
   TarjetaAhora tRes; tRes.rotulo = "Buen día · hoy"; tRes.colorRotulo = tema::INFO; tRes.titulo = "3 cosas en la agenda"; tRes.detalle = "La primera, a las 15:00: Reunión con Juli";
-  { Inicio e = in; e.ahora = tRes; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioResumen"); }
+  { TarjetaAhora t = tira(tRes); t.rotulo = "3 cosas hoy"; t.titulo = "Reunión con Juli"; t.numero = "15:00";
+    Inicio e = in; e.ahora = t; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioResumen"); }
+  { Inicio e = in; e.globo = GL_PENSANDO; e.hora = ""; e.fecha = ""; pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioRecienPrendido"); }
+  { TarjetaAhora t = tira(tReu); t.numero = "15:00"; Inicio e = in; e.ahora = t; e.globo = GL_AGENDA; e.verHora = true;
+    pantallaInicio(l, e); guias(l, hablarApagar); guardar("InicioReunionHora"); }
 
   // los gestos de la cara, uno por cuadro: Gesto-<nombre>-<n>.ppm
   {
@@ -110,6 +116,7 @@ int main(int argc, char** argv) {
   pantallaHoy(l, h); guias(l, hablarVolver); guardar("HoySinAhora");
   { Hoy ha = h; ha.ahora = tEsp; ha.ahora.rotulo = "Te espera"; ha.ahora.botones = {{"Después"}, {"Hecho", true}}; ha.teEspera = {"Beto quiere usar Bash"};
     pantallaHoy(l, ha); guias(l, hablarVolver); guardar("Hoy"); }
+  { Hoy hv = h; hv.teEspera.clear(); hv.recordar = 0; hv.actualizando = true; pantallaHoy(l, hv); guias(l, hablarVolver); guardar("HoyActualizando"); }
   { Hoy ha = h; ha.ahora = tTemp; ha.ahora.botones = {{"Cancelar"}}; ha.teEspera.clear(); ha.recordar = 0;
     pantallaHoy(l, ha); guias(l, hablarVolver); guardar("HoyTemporizador"); }
 
@@ -158,6 +165,9 @@ int main(int argc, char** argv) {
     e3.haciendo = "Mirando la agenda";
     pantallaCharla(l, e3); guias(l, hablarCruz); guardar("Hablar3");
     Charla v; armarCharla(v, {}); pantallaCharla(l, v); guias(l, hablarVolver); guardar("CharlaVacia");
+    { Charla v2; v2.modo = MC_ESCUCHA; armarCharla(v2, {}); int nv[9] = {20, 50, 80, 35, 90, 55, 25, 65, 100};
+      for (int i = 0; i < 9; i++) v2.niveles[i] = nv[i];
+      pantallaCharla(l, v2); guias(l, hablarCruz); guardar("CharlaVaciaEscucha"); }
   }
   Charlas cs; cs.items = {{"Lo de hoy", "ahora", true}, {"El presupuesto", "9:15"}, {"Lo del gas", "ayer"}, {"La lista del súper", "lun"}};
   pantallaCharlas(l, cs); guias(l, hablarVolver); guardar("Charlas");

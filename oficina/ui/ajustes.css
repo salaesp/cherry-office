@@ -357,6 +357,7 @@
 .tiempos-botones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 
 /* Ajustes › Dispositivos › Batería del charm (dispositivos.js) */
+.bat-rango { margin-bottom: 16px; }
 .bat-ahora { font-size: calc(14px + var(--mas-letra)); color: var(--suave); }
 .bat-ahora b { font-size: calc(22px + var(--mas-letra)); color: var(--texto); font-weight: 650; }
 .bat-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -389,23 +390,24 @@
 .bat-grafico .bat-linea { stroke: var(--texto); stroke-width: 2.2; }
 .bat-grafico .bat-punto { fill: var(--texto); }
 .bat-tiempos { display: flex; flex-direction: column; gap: 8px; }
-.bat-tiempo { display: grid; grid-template-columns: 10px minmax(0, 1.4fr) minmax(0, 1fr) 70px 48px; align-items: center; gap: 10px; font-size: calc(13px + var(--mas-letra)); color: var(--texto); }
+.bat-tiempo { display: grid; grid-template-columns: 10px minmax(0, 1.4fr) minmax(0, 1fr) 84px 72px; align-items: center; gap: 10px; font-size: calc(13px + var(--mas-letra)); color: var(--texto); }
 .bat-tiempo.tenue { color: var(--tenue); }
 .bat-tiempo > i, .bat-evento > i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .bat-tiempo-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bat-barra { height: 8px; border-radius: 4px; background: var(--linea); overflow: hidden; }
 .bat-barra span { display: block; height: 100%; border-radius: 4px; }
-.bat-tiempo-s { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-.bat-tiempo-pct, .bat-evento-pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--suave); }
+.bat-tiempo-s { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bat-tiempo-pct, .bat-evento-pct { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; color: var(--suave); }
 .bat-eventos { display: flex; flex-direction: column; }
 .bat-evento { display: grid; grid-template-columns: 44px 10px minmax(0, 1fr) 44px; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--linea); font-size: calc(13px + var(--mas-letra)); color: var(--texto); }
 .bat-evento:last-of-type { border-bottom: 0; }
 .bat-evento > i { align-self: center; }
-.bat-evento-hora { color: var(--suave); font-variant-numeric: tabular-nums; }
+.bat-evento-hora { color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bat-eventos.con-dia .bat-evento { grid-template-columns: 104px 10px minmax(0, 1fr) 44px; }
 .bat-evento-txt b { font-weight: 600; }
 .bat-evento-txt .tenue { color: var(--tenue); }
 .bat-mas { align-self: flex-start; margin-top: 6px; }
-@media (max-width: 520px) { .bat-tiempo { grid-template-columns: 10px minmax(0, 1fr) 60px 42px; } .bat-tiempo .bat-barra { display: none; } }
+@media (max-width: 520px) { .bat-tiempo { grid-template-columns: 10px minmax(0, 1fr) 76px 66px; } .bat-tiempo .bat-barra { display: none; } }
 .bat-tip { position: absolute; top: 0; min-width: 160px; padding: 6px 10px; border-radius: var(--r-chico); background: var(--panel); border: 1px solid var(--linea);
   box-shadow: var(--sombra-alta); font-size: calc(12px + var(--mas-letra)); color: var(--texto); pointer-events: none; white-space: nowrap; }
 .bat-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--letra-bajada); color: var(--suave); margin-top: 6px; }

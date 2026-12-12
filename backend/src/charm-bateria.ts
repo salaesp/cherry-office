@@ -1,10 +1,11 @@
 // El registro de batería del charm (docs/charm.md, «Batería»): el charm anota cada tanto el porcentaje y qué hizo desde la muestra
-// anterior (pantalla prendida, escuchando o hablando, durmiendo del todo) y lo manda de a tandas. Acá se guarda (una semana por
-// charm) y se calcula cuánto dura guardado y cuánto usándolo, para el gráfico de Ajustes › Dispositivos › Batería del charm.
+// anterior (pantalla prendida, escuchando o hablando, durmiendo del todo) y lo manda de a tandas. Acá se guarda (un mes por
+// charm: la última semana entera y lo anterior juntado de a media hora) y se calcula cuánto dura guardado y cuánto usándolo,
+// para el gráfico de Ajustes › Dispositivos › Batería del charm.
 // Desde la 3.0.16 también manda eventos (se despertó y por qué, se durmió, algo no lo dejó dormir, wifi, enchufe, charla, reinicio),
 // para ver en el día qué estuvo haciendo; con muestras solas igual se calcula el tiempo en cada estado.
 //   POST /api/charm/bateria {charm, version, muestras: [[t, pct, marcas, brillo, prendida, hablando, dormido], …], eventos?: [[t, tipo, dato, n], …]}
-//   GET  /api/charm-bateria?horas=<n>  → {charms: [{id, version, ultima, muestras, resumen, estados, eventos}]} (Ajustes; fuera de /api/charm/)
+//   GET  /api/charm-bateria?horas=<n> (hasta 744, un mes)  → {charms: [{id, version, ultima, muestras, resumen, estados, eventos}]} (Ajustes; fuera de /api/charm/)
 import fs from 'node:fs'
 import path from 'node:path'
 import { ErrorAPI } from './errores.js'
@@ -20,8 +21,10 @@ export type MuestraBateria = { t: number; pct: number; marcas: number; brillo: n
 export type EventoBateria = { t: number; tipo: number; dato: number; n: number }
 export const EV_DESPERTO = 1, EV_DURMIO = 2, EV_NO_DUERME = 3, EV_WIFI = 4, EV_ENCHUFE = 5, EV_CHARLA = 6, EV_REINICIO = 7
 
-/** Lo que se guarda de cada charm: una semana, como mucho `maxMuestras` y `maxEventos`. */
-const vidaMuestras = 7 * 24 * 3600, maxMuestras = 5000, maxEventos = 3000, maxCharms = 8, maxPorTanda = 200
+/** Lo que se guarda de cada charm: un mes, como mucho `maxMuestras` y `maxEventos`. La última semana va entera (una muestra cada
+ *  5 minutos despierto); lo anterior se junta de a `tramoViejo` para que el mes no pese (ver `compactar`). */
+const vidaMuestras = 31 * 24 * 3600, vidaDetalle = 7 * 24 * 3600, tramoViejo = 1800
+const maxMuestras = 8000, maxEventos = 8000, maxCharms = 8, maxPorTanda = 200
 /** Entre dos muestras más separadas que esto no se sabe qué pasó (se apagó, se quedó sin batería): no cuenta para el resumen. */
 const huecoMax = 3 * 3600
 
@@ -56,7 +59,7 @@ export function muestrasDe(b: Obj): { charm: string; version: string; muestras: 
   return { charm, version, muestras, eventos }
 }
 
-/** Lo mismo con los eventos: sin repetidos (misma hora, tipo y dato), en orden y solo la última semana. */
+/** Lo mismo con los eventos: sin repetidos (misma hora, tipo y dato), en orden y solo el último mes. */
 export function juntarEventos(antes: EventoBateria[], nuevos: EventoBateria[], ahoraS: number): EventoBateria[] {
   const porClave = new Map<string, EventoBateria>()
   for (const e of [...antes, ...nuevos]) porClave.set(`${e.t}.${e.tipo}.${e.dato}`, e)
@@ -64,11 +67,29 @@ export function juntarEventos(antes: EventoBateria[], nuevos: EventoBateria[], a
     .sort((a, b) => a.t - b.t || a.tipo - b.tipo).slice(-maxEventos)
 }
 
-/** Junta lo nuevo con lo que había: sin repetidas (la misma hora), en orden y solo lo de la última semana. */
+/** Junta lo nuevo con lo que había: sin repetidas (la misma hora), en orden, solo lo del último mes y lo de antes de la última
+ *  semana compactado. */
 export function juntar(antes: MuestraBateria[], nuevas: MuestraBateria[], ahoraS: number): MuestraBateria[] {
   const porT = new Map<number, MuestraBateria>()
   for (const m of [...antes, ...nuevas]) porT.set(m.t, m)
-  return [...porT.values()].filter((m) => m.t > ahoraS - vidaMuestras && m.t <= ahoraS + 600).sort((a, b) => a.t - b.t).slice(-maxMuestras)
+  const todas = [...porT.values()].filter((m) => m.t > ahoraS - vidaMuestras && m.t <= ahoraS + 600).sort((a, b) => a.t - b.t)
+  return compactar(todas, ahoraS - vidaDetalle).slice(-maxMuestras)
+}
+
+/** Las muestras de antes de `hasta` se juntan de a media hora: cada una dice qué hizo desde la anterior, así que juntar varias
+ *  seguidas es quedarse con la última (hora y porcentaje) y sumar lo que hizo. Las marcas se suman (si cargó en esa media hora,
+ *  cuenta como cargando). No se junta a través de un hueco (`huecoMax`), para que el gráfico siga cortando ahí. */
+export function compactar(ms: MuestraBateria[], hasta: number): MuestraBateria[] {
+  const r: MuestraBateria[] = []
+  for (const m of ms) {
+    const u = r.at(-1), previa = r.at(-2)
+    if (m.t < hasta && u && Math.floor(u.t / tramoViejo) === Math.floor(m.t / tramoViejo) && m.t - u.t <= huecoMax
+      && previa && u.t - previa.t <= huecoMax) {   // sin una anterior (la primera, o después de un hueco) se perdería lo que hizo m
+      r[r.length - 1] = { t: m.t, pct: m.pct, marcas: u.marcas | m.marcas, brillo: m.brillo, prendida: Math.min(65535, u.prendida + m.prendida),
+        hablando: Math.min(65535, u.hablando + m.hablando), dormido: Math.min(65535, u.dormido + m.dormido) }
+    } else r.push(m)
+  }
+  return r
 }
 
 /** Cuánto bajó la batería haciendo una cosa: en cuántas horas y, si alcanzan los datos, cuántas horas dura de 100 a 0. */
@@ -210,15 +231,16 @@ export class RegistroBateria {
     return d.charms[charm].muestras.length
   }
 
-  /** Para Ajustes: las muestras, el tiempo en cada estado y los eventos de las últimas `horas`, y el resumen de la semana; el charm
+  /** Para Ajustes: las muestras, el tiempo en cada estado y los eventos de las últimas `horas` (hasta un mes), y el resumen de la
+   *  última semana (cuánto dura se mide con cómo anda ahora, no con versiones viejas del firmware); el charm
    *  que mandó lo último primero. */
   ver(horas: number): Obj {
-    const d = this.leer(), desde = Math.floor(this.ahora() / 1000) - horas * 3600
+    const d = this.leer(), ahoraS = Math.floor(this.ahora() / 1000), desde = ahoraS - horas * 3600
     const charms = Object.entries(d.charms).map(([id, c]) => {
       const ultima = c.muestras.at(-1)
       return {
         id, version: c.version, ultima: ultima ? paraVer(ultima) : null, muestras: c.muestras.filter((m) => m.t >= desde).map(paraVer),
-        resumen: resumenBateria(c.muestras), estados: estadosBateria(c.muestras, desde), eventos: (c.eventos ?? []).filter((e) => e.t >= desde),
+        resumen: resumenBateria(c.muestras.filter((m) => m.t >= ahoraS - vidaDetalle)), estados: estadosBateria(c.muestras, desde), eventos: (c.eventos ?? []).filter((e) => e.t >= desde),
       }
     }).sort((a, b) => ((b.ultima?.t as number) ?? 0) - ((a.ultima?.t as number) ?? 0))
     return { charms }

@@ -124,20 +124,26 @@ App.Hoy = (function () {
 
   /* los grupos de la Bandeja (parte.js), con el primer permiso abierto; en vez de «Más tarde», lo que queda de hoy en tu
      agenda (agenda.js: tus eventos, tus tareas, los hitos y las tareas de la oficina a su hora); y su pie */
-  var trabajando = null;
+  var trabajando = null, items = [], itemsTrab = [];
   function llenar(cont) {
     if (!datos.parte) { App.add(App.vaciar(cont), App.cargando('Trayendo lo de hoy…')); trabajando = null; return; }
     var conAgenda = !!App.Agenda;
     var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, sinMasTarde: conAgenda, alCambiar: function () { traer(true); }, alElegir: alElegir });
-    trabajando = g.trabajando;
+    trabajando = g.trabajando; items = g.items; itemsTrab = g.itemsTrabajando;
     App.add(App.vaciar(cont), h('div.hoy-bloques', g.nodos, conAgenda ? App.Agenda.seccion({ hoy: true }) : null, App.Parte.pie(datos.parte)));
   }
-  /* lo que se resuelve sin salir (una pregunta, una propuesta, una entrega) abre la Bandeja con ese renglón elegido: ahí
-     está su detalle, al lado de la lista (parte.js elegir) */
+  /* lo que se resuelve sin salir (una pregunta, una propuesta, una entrega) abre su detalle en una hoja encima de donde
+     estás (parte.js verEnHoja), sin ir a la Bandeja: al cerrarla seguís en la misma pantalla. En el celular primero se
+     cierra la hoja Bandeja y la del detalle se abre cuando su Atrás ya volvió (si no, ese Atrás cerraría la nueva). */
   function alElegir(it) {
-    App.Parte.elegir(it.clave);
+    var its = items, tr = itemsTrab, hj = hojaM;
+    var ver = function () { if (App.Parte.verEnHoja) App.Parte.verEnHoja(it, its, tr); else App.Parte.elegir(it.clave); };
     cerrar();
-    if (hojaM) hojaM.cerrar();
+    if (!hj) { ver(); return; }
+    var hecho = false, seguir = function () { if (hecho) return; hecho = true; window.removeEventListener('popstate', seguir); ver(); };
+    window.addEventListener('popstate', seguir);
+    setTimeout(seguir, 500);   // por si el Atrás no llega a avisar
+    hj.cerrar();
   }
   function cxElegir() { return { elegir: alElegir, items: [] }; }
   function pintarTrabajando() {

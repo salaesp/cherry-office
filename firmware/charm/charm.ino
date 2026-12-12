@@ -52,7 +52,7 @@
 
 using namespace charm;
 
-#define VERSION_CHARM "3.1.0"
+#define VERSION_CHARM "3.1.1"
 /* La oficina lee la versión de acá adentro cuando se sube el firmware (charm.ts, versionDeFirmware). */
 __attribute__((used)) static const char MARCA_VERSION[] = "@@charm-version:" VERSION_CHARM "@@";
 
@@ -175,6 +175,7 @@ static bool redibujar = true;
 static Cara cara; static std::string secretaria;
 static int bateria = -1; static bool cargando = false;
 static DatosInicio datos; static bool hayDatos = false;
+static bool datosViejos = false;   // lo de `datos` es lo guardado de la última vez: todavía no contestó la oficina (se ve «actualizando»)
 static std::vector<std::string> ocultas;            // tarjetas resueltas acá (hasta que la oficina deje de mandarlas)
 static bool otaDespues = false;
 static std::vector<Intercambio> charla; static Charla vistaCharla; static Desplazamiento desplaz;
@@ -233,7 +234,7 @@ static uint32_t charlaDesde = 0, charlaUltimo = 0;   // la charla de ahora (para
 
 // tareas
 static TaskHandle_t tareaSondeo = nullptr;
-static volatile bool hayNuevo = false; static DatosInicio nuevo; static Cara caraNueva; static bool hayCaraNueva = false;
+static volatile bool hayNuevo = false; static DatosInicio nuevo; static Cara caraNueva; static volatile bool hayCaraNueva = false;
 
 // ---------------- configuración ----------------
 /* Las direcciones de la oficina se guardan una por renglón en «bases»; «base» es la que anduvo (las versiones de antes solo tenían esa). */
@@ -561,14 +562,59 @@ static void llegaronAvisos(const std::vector<AvisoOf>& avisos) {
   pitidoAviso();
 }
 
+/* Lo último que trajo la oficina (quién atiende y la agenda del día), en la memoria que sobrevive a apagarlo: al prenderlo o al
+   despertar se ve eso enseguida, con «actualizando», en vez de quedar vacío hasta que conteste. Se escribe solo si cambió. */
+static std::string ultimoTexto(const DatosInicio& d) {
+  std::string t;
+  for (auto& a : d.agenda) { t += a.hora; t += '\t'; t += a.texto; t += '\n'; }
+  return t;
+}
+static long diaLocal(time_t t, int zona) { return (long)(((long long)t + (long long)zona * 60) / 86400); }
+static void guardarUltimo(const DatosInicio& d) {
+  static std::string antes; static bool leido = false;
+  const std::string ag = ultimoTexto(d);
+  const long dia = d.ahora > 0 ? diaLocal((time_t)d.ahora, d.zona) : 0;
+  const std::string todo = d.secretaria + '\x1f' + (d.haySecretaria ? "1" : "0") + '\x1f' + std::to_string(dia) + '\x1f' + std::to_string(d.zona) + '\x1f' + ag;
+  Preferences f; if (!f.begin("ultimo", false)) return;
+  if (!leido) { antes = f.getString("todo", "").c_str(); leido = true; }
+  if (todo != antes && todo.size() < 3500) { f.putString("todo", todo.c_str()); antes = todo; }
+  f.end();
+}
+static bool cargarUltimo(DatosInicio& d) {
+  Preferences f; if (!f.begin("ultimo", true)) return false;
+  const std::string todo = f.getString("todo", "").c_str();
+  f.end();
+  std::vector<std::string> p; size_t i = 0;
+  for (int k = 0; k < 4; k++) { const size_t j = todo.find('\x1f', i); if (j == std::string::npos) return false; p.push_back(todo.substr(i, j - i)); i = j + 1; }
+  d = DatosInicio(); d.status = 200;
+  d.secretaria = p[0]; d.haySecretaria = p[1] == "1"; d.zona = atoi(p[3].c_str());
+  // la agenda es de un día: si ya se sabe la hora (despertó) y es otro, no va
+  const time_t t = time(nullptr); const long dia = atol(p[2].c_str());
+  const bool otroDia = t > 1600000000 && dia > 0 && diaLocal(t, d.zona) != dia;
+  for (size_t a = i; a < todo.size() && !otroDia;) {
+    size_t fin = todo.find('\n', a); if (fin == std::string::npos) fin = todo.size();
+    const std::string r = todo.substr(a, fin - a); const size_t tab = r.find('\t');
+    if (tab != std::string::npos) d.agenda.push_back({r.substr(0, tab), r.substr(tab + 1)});
+    a = fin + 1;
+  }
+  return true;
+}
+
 /* Lo que trajo la tarea de sondeo. */
 static void recibirDatos() {
+  // la cara (guardada) puede llegar antes que lo de la oficina: se pone ya, sin esperarla
+  if (hayCaraNueva) {
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    if (hayCaraNueva) { cara = caraNueva; hayCaraNueva = false; redibujar = true; }
+    xSemaphoreGive(mutex);
+  }
   if (!hayNuevo) return;
   xSemaphoreTake(mutex, portMAX_DELAY);
   DatosInicio d = nuevo; hayNuevo = false;
   bool cc = hayCaraNueva; Cara c = caraNueva; hayCaraNueva = false;
   xSemaphoreGive(mutex);
   if (cc) { cara = c; redibujar = true; }
+  datosViejos = false;
   if (d.status != 200) { datos.status = d.status; datos.error = d.error; hayDatos = true; redibujar = true; return; }
   // la hora de la oficina
   if (d.ahora > 0) { struct timeval tv = {(time_t)d.ahora, 0}; settimeofday(&tv, nullptr); rtcZona = d.zona; }
@@ -583,6 +629,7 @@ static void recibirDatos() {
   rtcUltimo = d.ultimo;
   std::vector<AvisoOf> avisos = d.avisos;
   datos = d; hayDatos = true; redibujar = true;
+  guardarUltimo(d);
   if (!primera && !avisos.empty()) llegaronAvisos(avisos);
 }
 
@@ -1543,6 +1590,7 @@ static TarjetaAhora armarAhora(bool enHoy) {
       t.titulo = a.texto;
       t.progreso = f <= 0 ? 1.f : 1.f - (float)f / REUNION_ANTES_MIN;
       t.detalle = "A las " + a.hora;
+      if (!enHoy) t.numero = a.hora;          // la tira de Inicio: la hora a la derecha
       break;
     }
     case AH_TEMPORIZADOR: {
@@ -1551,6 +1599,7 @@ static TarjetaAhora armarAhora(bool enHoy) {
       t.numero = numeroTemporizador(falta);
       if (rtcTempTotal > 0) t.progreso = 1.f - (float)falta / (float)rtcTempTotal;
       if (enHoy) t.botones = {{"Cancelar"}};
+      else { t.rotulo = "Temporizador"; t.titulo = rtcTempTexto[0] ? std::string(rtcTempTexto) : std::string("Suena en un rato"); }
       break;
     }
     case AH_PROBLEMA:
@@ -1581,10 +1630,16 @@ static TarjetaAhora armarAhora(bool enHoy) {
         for (auto& a : ag) if (minutosDeHora(a.hora) >= q.minuto) { t.detalle = "La primera, a las " + a.hora + ": " + a.texto; break; }
         if (t.detalle.empty()) t.detalle = ag[0].texto;
       }
+      // la tira: cuántas cosas arriba y la próxima abajo, con su hora a la derecha
+      t.rotulo = ag.size() == 1 ? std::string("Una cosa hoy") : std::to_string(ag.size()) + " cosas hoy";
+      t.titulo = ag[0].texto; t.numero = minutosDeHora(ag[0].hora) >= 0 ? ag[0].hora : "";
+      for (auto& a : ag) if (minutosDeHora(a.hora) >= q.minuto) { t.titulo = a.texto; t.numero = a.hora; break; }
       break;
     }
     default: break;
   }
+  // en Inicio, salvo un aviso (que trae qué dice), es una tira chica: ella sigue grande, lo abierto está en Hoy
+  if (!enHoy && ahoraVisto.tipo != AH_AVISO) { t.compacta = true; t.botones.clear(); t.pie.clear(); }
   return t;
 }
 
@@ -1604,7 +1659,8 @@ static Inicio armarInicio() {
     case AH_ESPERA: v.globo = GL_BANDEJA; v.globoNum = (int)paraVos().size(); break;
     default: v.globo = atiende ? GL_CAFE : GL_NADA; break;
   }
-  if (atiende && v.gesto != GE_AVISO) {
+  if (datosViejos && v.gesto != GE_AVISO) v.globo = GL_PENSANDO;   // poniéndose al día con la oficina
+  if (atiende && !datosViejos && v.gesto != GE_AVISO) {
     const GloboCara haciendo = globoDeEstado(datos.haciendo);
     if (haciendo != GL_NADA) { v.globo = haciendo; v.gesto = haciendo == GL_PENSANDO ? GE_PIENSA : GE_TRABAJANDO; }
   }
@@ -1624,6 +1680,7 @@ static void armarVistaHoy() {
   if (anda()) h.recordar = datos.recordar;
   if (hayDatos) for (auto& a : datos.agenda) h.agenda.push_back({a.hora, a.texto});
   if (hayDatos && datos.status != 200) h.mensaje = datos.status == 401 ? "Desvinculado" : "Sin conexión";
+  h.actualizando = datosViejos;
   const int alto = armarHoy(h, itemsHoy);
   desplazHoy.max = std::max(0, alto - HOY_VENTANA); desplazHoy.acotar();
   h.desplazado = (int)desplazHoy.y;
@@ -2278,6 +2335,7 @@ void setup() {
       prefs.clear();
       Preferences v; v.begin("vinculos", false); v.clear(); v.end();
       borrarCaraFlash();
+      { Preferences u; if (u.begin("ultimo", false)) { u.clear(); u.end(); } }
       mensajeYa("Borrado", "Soltá el botón.");
       while (placa_boot_abajo()) delay(20);
       ESP.restart();
@@ -2288,6 +2346,10 @@ void setup() {
   if (desperto == PLACA_DESPERTO_ENCENDIDO) { rtcUltimo = -1; rtcUltimaCharla = (time_t)prefs.getLong64("ultima", 0); }
   ultimaCharla = rtcUltimaCharla;
   if (cfg.sesion.empty()) nuevaSesion();
+  if (configurado() && cargarUltimo(datos)) {        // lo de la última vez, hasta que conteste la oficina
+    hayDatos = true; datosViejos = true; secretaria = datos.secretaria; if (!rtcZona) rtcZona = datos.zona;
+    Serial.printf("[arranque] lo de la última vez: %s, %d en la agenda\n", secretaria.c_str(), (int)datos.agenda.size());
+  }
 
   for (int i = 0; i < 2; i++) { wavs[i] = (int16_t*)heap_caps_malloc(44 + MAX_MUESTRAS * 2, MALLOC_CAP_SPIRAM); wavOcupado[i] = false; }
   if (!wavs[0] || !wavs[1]) { mensajeYa("Error", "No hay memoria para grabar (PSRAM)."); for (;;) delay(1000); }
@@ -2366,7 +2428,8 @@ static void volver() {
 /* Desvincular desde Este charm: se olvida del token (la oficina lo sigue listando hasta que lo borres en Ajustes › Dispositivos). */
 static void desvincular() {
   cfg.token.clear(); guardarConfig(); infoBle();
-  datos = DatosInicio(); hayDatos = false; ocultas.clear(); rtcUltimo = -1;
+  datos = DatosInicio(); hayDatos = false; datosViejos = false; ocultas.clear(); rtcUltimo = -1;
+  { Preferences u; if (u.begin("ultimo", false)) { u.clear(); u.end(); } }
   olvidarCharla(); nuevaSesion();
   vinc = Vincular(); vinc.nombreBle = nombreBle(); antesDeVincular = VI_INICIO;
   vista = VI_VINCULAR; redibujar = true;
@@ -2439,8 +2502,10 @@ static void tocarCharla(const Gesto& g) {
     if (CHARLA_NO.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("No"); return; }
     if (CHARLA_SI.cerca(g.x, g.y, TOQUE_EXTRA)) { preguntarTexto("Sí"); return; }
   } else {
-    if (CHARLA_NUEVA.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
-    if (CHARLA_LLAMAR.cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
+    const Rect nueva = rectCharlaNueva(vistaCharla);
+    if (nueva.w && nueva.cerca(g.x, g.y, TOQUE_EXTRA)) { if (!charla.empty()) nuevaCharla(); return; }
+    if (rectCharlaLlamar(vistaCharla).cerca(g.x, g.y, TOQUE_EXTRA)) { callarSiHabla(); empezarLlamada(); return; }
+    if (charlaVacia(vistaCharla) && vistaCharla.modo == MC_NORMAL && CHARLA_HABLAR.cerca(g.x, g.y, TOQUE_EXTRA)) { empezarGrabacion(); return; }
   }
   if (g.y >= charlaAbajo(vistaCharla)) return;
   for (int i = 0; i < (int)vistaCharla.opciones.size() && i < MAX_OPCIONES; i++)
