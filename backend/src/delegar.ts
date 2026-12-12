@@ -880,7 +880,7 @@ export function herramientasDelegar(s: Servicios, token: string, identidad: Iden
 }
 
 /** ¿Esta conversación es una revisión de la secretaría que está corriendo? */
-function esRevisionSecretaria(s: Servicios, identidad: IdentidadMCP): boolean {
+export function esRevisionSecretaria(s: Servicios, identidad: IdentidadMCP): boolean {
   if (identidad.sid === '') return false
   const ej = programadorDe(s)?.ejecuciones.porSid(identidad.sid)
   return !!ej && ej.oficina === identidad.oficina && ej.agente === identidad.agente && ej.estado === 'corriendo' && /^secretaria:\d+$/.test(ej.tarea)

@@ -637,3 +637,31 @@ describe('cadena de una vez y resultado de un paso', () => {
     expect(motor.store.corrida(carpeta, r.obj.corrida.id)!.flujo).toBe(guardado.id)
   })
 })
+
+describe('la revisión de la secretaría propone un flujo', () => {
+  test('tiene en_curso y arrancar_flujo (sin modo); queda como propuesta aunque pida directo y se confirma', async () => {
+    const x = await preparar()
+    const { herramientasFlujosCharla } = await import('../../src/charla-flujos.js')
+    const { programadorDe } = await import('../../src/programador.js')
+    const prog = programadorDe(x.b.servicios)!
+    const act = x.b.oficinas.activa()!
+    const def = act.oficina.agentes.find((a) => a.id === 'marce')!
+    x.sb.llamadasMCP('marce', [arranque()])
+    const rev = await prog.encargarLibre(act, def, { id: 'secretaria:3', nombre: 'Revisión', consigna: 'MCP_LLAMAR RESPONDER: Sin novedades.' })
+    const h = herramientasFlujosCharla(x.b.servicios, 'tk', { oficina: x.carpeta, agente: 'marce', sid: rev.sid, perfil: 'agente', interactivo: false } as any)
+    expect(h?.definiciones.map((d) => d.name)).toEqual(['en_curso', 'arrancar_flujo'])
+    expect((h?.definiciones[1]?.inputSchema as any).properties.modo).toBeUndefined()
+    expect(String(h?.definiciones[1]?.description)).toContain('Propone arrancar')
+    expect(await esperar(() => !prog.estaCorriendo(x.carpeta, 'secretaria:3'), 15)).toBe(true)
+    const o = x.salida()
+    expect(o.error, o.texto).toBe(false)
+    expect(o.texto).toContain('Bandeja')
+    const [t] = await x.tarjetas(rev.sid)
+    expect(t).toMatchObject({ tipo: 'flujo', estado: 'propuesta', flujo: 'idea', nombre: 'Nivel nuevo de Julio' })
+    expect((await x.decidir(t.id, 'confirmar')).status).toBe(200)
+    expect(await esperar(() => x.motor.store.corridas(x.carpeta, {}).length === 1, 10)).toBe(true)
+    // fuera de una revisión y sin la persona, no hay
+    expect(herramientasFlujosCharla(x.b.servicios, 'tk', { oficina: x.carpeta, agente: 'marce', sid: 'otro', perfil: 'agente', interactivo: false } as any)).toBeUndefined()
+    x.b.shutdown()
+  })
+})
