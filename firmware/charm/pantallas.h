@@ -438,13 +438,15 @@ inline void pantallaInicio(Lienzo& l, const Inicio& v) {
     l.desvanecer(r.y - 12, r.y, tema::FONDO, false);
     l.rect(0, r.y, ANCHO, ALTO - r.y, tema::FONDO);
     tarjetaAhora(l, r, v.ahora);
-  } else l.desvanecer(240, ALTO, tema::FONDO, false);
-  if (!tarjeta && !tira) {      // abajo, la flechita a Hoy (con el puntito si hay algo esperando ahí)
-    l.rect(0, 250, ANCHO, ALTO - 250, tema::FONDO); l.desvanecer(222, 250, tema::FONDO, false);
-    l.iconoEn(I_ARRIBA, ANCHO / 2, 248, v.marca ? v.marca : tema::SUAVE);
-    const int wh = anchoTexto(MEDIA, u32("Hoy"));
-    l.centrado(MEDIA, "Hoy", 258, tema::SUAVE);
-    if (v.marca) l.circulo(ANCHO / 2 - wh / 2 - 9, 258 + MEDIA.alto / 2 + 1, 3.5f, v.marca);
+  } else l.desvanecer(266, ALTO, tema::FONDO, false);   // apenas: ella se ve entera y clara hasta abajo
+  if (!tarjeta && !tira) {      // abajo, una pastillita «^ Hoy» (con el puntito si hay algo esperando ahí)
+    const int wh = anchoTexto(MEDIA, u32("Hoy")), wi = anchoIcono(I_ARRIBA);
+    const int w = (v.marca ? 12 : 0) + wi + 2 + wh + 24, x = (ANCHO - w) / 2, py = ALTO - 34;
+    l.rectRedondeado(x, py, w, 28, 14, tema::FONDO);
+    int px = x + 12;
+    if (v.marca) { l.circulo(px + 3.5f, py + 14.f, 3.5f, v.marca); px += 12; }
+    l.iconoEn(I_ARRIBA, px + wi / 2, py + 14, tema::SUAVE); px += wi + 2;
+    l.escribir(MEDIA, std::string("Hoy"), px, yCentrado(MEDIA, py, 28), tema::SUAVE);
   }
   if (!v.verHora) return;
   // la hora: grande, con la fecha abajo (sin la hora todavía, el nombre en un renglón)
