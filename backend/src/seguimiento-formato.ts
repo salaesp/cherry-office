@@ -112,7 +112,7 @@ export function seccion(d: Doc, nombre: string, crear = false): Seccion | undefi
 
 /** Una línea de historial, de ficha o de diario: `- <fecha u hora> · [origen] texto`. Lo que la persona escriba a mano en
  *  otro formato se conserva tal cual (`crudo`). */
-export type Entrada = { cuando: string; origen: string; texto: string; crudo?: string }
+export type Entrada = { cuando: string; origen: string; texto: string; crudo?: string; apartado?: string }
 const reEntrada = /^- (\d{4}-\d{2}-\d{2}|\d{2}:\d{2}) · (?:\[([^\]\n]*)\] )?(.*)$/
 export function entradasDe(s: Seccion | undefined): Entrada[] {
   const out: Entrada[] = []
@@ -123,6 +123,67 @@ export function entradasDe(s: Seccion | undefined): Entrada[] {
   }
   return out
 }
+/** Los datos de una ficha: como `entradasDe`, pero los `### Apartado` agrupan lo que sigue (lo de antes del primero queda
+ *  sin apartado: las fichas de antes y lo que se anota sin decir dónde). */
+export function datosDe(s: Seccion | undefined): Entrada[] {
+  const out: Entrada[] = []
+  let apartado = ''
+  for (const l of s?.lineas ?? []) {
+    const m = /^###\s+(.*)$/.exec(l)
+    if (m) { apartado = m[1]!.trim(); continue }
+    for (const e of entradasDe({ nombre: '', lineas: [l] })) out.push(apartado ? { ...e, apartado } : e)
+  }
+  return out
+}
+
+/** Los apartados de «Lo que sabe», en el orden en que se muestran. Los vacíos no se ven. */
+export const apartadosFicha: Record<TipoFicha, readonly string[]> = {
+  persona: ['Quién es', 'Con vos', 'Familia y gente cercana', 'Cómo es y qué le gusta', 'Trabajo', 'Salud', 'Remedios y recetas', 'Plata', 'Celular y cuentas', 'Lugares y traslados', 'Otros'],
+  cosa: ['Qué es', 'Uso y cuidado', 'Plata', 'Fechas', 'Quién la atiende', 'Otros'],
+}
+/** Qué va en cada apartado (para las consignas). */
+export const queVaEnApartado: Record<string, string> = {
+  'Quién es': 'qué relación tiene con la persona, nombre completo, apodos, cumpleaños',
+  'Con vos': 'acuerdos con la persona y lo que la persona hace por ella o con ella (trámites que le hace, plata que le pasa, cómo se escriben)',
+  'Familia y gente cercana': 'pareja, hijos, padres, amigos, quién la ayuda, mascotas',
+  'Cómo es y qué le gusta': 'carácter, rutinas, preocupaciones, hobbies, gustos',
+  'Trabajo': 'a qué se dedica, dónde, con quién, horarios',
+  'Salud': 'obra social, médicos, estudios, tratamientos',
+  'Remedios y recetas': 'medicación, dosis, stock, cómo se piden las recetas, farmacia',
+  'Plata': 'ingresos, cuentas, cuotas, compras, gastos, deudas',
+  'Celular y cuentas': 'teléfono, mail, qué cuentas usa (nunca contraseñas ni códigos), cómo maneja el celular',
+  'Lugares y traslados': 'dónde vive, cómo se mueve, remís, direcciones',
+  'Qué es': 'qué es, modelo, dónde está, desde cuándo',
+  'Uso y cuidado': 'cómo se usa, mantenimiento, service, problemas',
+  'Fechas': 'vencimientos, renovaciones, garantías por fecha',
+  'Quién la atiende': 'técnico, proveedor, aseguradora, a quién llamar',
+  'Otros': 'lo que no entra en ninguno de los otros',
+}
+/** El apartado tal como está en la lista (sin importar mayúsculas ni acentos), o `undefined` si no es uno de ese tipo. */
+export const apartadoDe = (v: string | undefined, tipo: TipoFicha): string | undefined => {
+  const k = plegar(unaLinea(v ?? ''))
+  return k === '' ? undefined : apartadosFicha[tipo].find((a) => plegar(a) === k)
+}
+
+/** Las líneas de «Datos» agrupadas: primero lo que no tiene apartado (sin título, como antes), después cada apartado en el
+ *  orden de la lista y al final los que alguien escribió a mano con otro nombre. */
+export function lineasDatos(datos: Entrada[], tipo: TipoFicha): string[] {
+  const orden = apartadosFicha[tipo]
+  const grupos = new Map<string, Entrada[]>()
+  for (const d of datos) { const k = d.apartado ?? ''; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k)!.push(d) }
+  const claves = [...grupos.keys()].sort((a, b) => {
+    const ia = a === '' ? -1 : orden.indexOf(a) < 0 ? orden.length - 1 : orden.indexOf(a)
+    const ib = b === '' ? -1 : orden.indexOf(b) < 0 ? orden.length - 1 : orden.indexOf(b)
+    return ia - ib
+  })
+  const out: string[] = []
+  for (const k of claves) {
+    if (k !== '') { if (out.length) out.push(''); out.push(`### ${k}`) }
+    out.push(...grupos.get(k)!.map(lineaEntrada))
+  }
+  return out
+}
+
 export const lineaEntrada = (e: Entrada) => e.crudo ?? `- ${e.cuando} · ${e.origen ? `[${e.origen}] ` : ''}${e.texto}`
 
 // MARK: - modelos
@@ -170,7 +231,7 @@ export function armarTema(t: Tema): string {
 
 export function parsearFicha(texto: string, respaldoTitulo = '', mtimeMs = Date.now()): Ficha {
   const doc = parsearDoc(texto, clavesFicha)
-  const datos = entradasDe(seccion(doc, 'Datos'))
+  const datos = datosDe(seccion(doc, 'Datos'))
   let ultimo = doc.campos.actualizado && reDia.test(doc.campos.actualizado) ? doc.campos.actualizado : ''
   for (const e of datos) if (reDia.test(e.cuando) && e.cuando > ultimo) ultimo = e.cuando
   const tipo = tiposFicha.find((x) => x === clave(doc.campos.tipo ?? ''))
@@ -184,7 +245,7 @@ export function armarFicha(f: Ficha): string {
   d.campos.tipo = f.tipo
   d.campos.tambien = f.alias.join(', ')
   d.campos.actualizado = f.actualizado
-  seccion(d, 'Datos', true)!.lineas = f.datos.map(lineaEntrada)
+  seccion(d, 'Datos', true)!.lineas = lineasDatos(f.datos, f.tipo)
   return armarDoc(d, ordenFicha)
 }
 
@@ -278,16 +339,18 @@ export function actualizarTema(t: Tema, nuevo: boolean, p: CambioTema, hoy: stri
 
 /** Agrega un dato a una ficha, o reemplaza el dato viejo que contiene `reemplaza`. Un dato repetido no se duplica.
  *  `leer`: la herramienta para mirar la ficha (va en el mensaje de error). */
-export function actualizarFicha(f: Ficha, p: { hecho: string; origen?: string; reemplaza?: string }, hoy: string, T: TopesFormato, falla: Falla, leer: string): Ficha {
+/** `apartado`: uno de `apartadosFicha` (ya validado). Al reemplazar, sin apartado se queda en el del dato viejo. */
+export function actualizarFicha(f: Ficha, p: { hecho: string; origen?: string; reemplaza?: string; apartado?: string }, hoy: string, T: TopesFormato, falla: Falla, leer: string): Ficha {
   const origen = origenValido(p.origen, T)
+  const ap = (a: string | undefined) => (a ? { apartado: a } : {})
   if (p.reemplaza !== undefined && unaLinea(p.reemplaza) !== '') {
     const q = plegar(unaLinea(p.reemplaza))
     const i = f.datos.findIndex((d) => plegar(d.texto).includes(q))
     if (i < 0) throw falla(`No encontré ese dato en la ficha para reemplazarlo: mirá la ficha con ${leer}.`)
-    f.datos[i] = { cuando: hoy, origen, texto: p.hecho }
+    f.datos[i] = { cuando: hoy, origen, texto: p.hecho, ...ap(p.apartado ?? f.datos[i]!.apartado) }
   } else if (!f.datos.some((d) => plegar(d.texto) === plegar(p.hecho))) {
     if (f.datos.length >= T.maxDatosFicha) throw falla(`La ficha ya tiene ${T.maxDatosFicha} datos: reemplazá uno (con «reemplaza») o juntá varios en uno.`)
-    f.datos.push({ cuando: hoy, origen, texto: p.hecho })
+    f.datos.push({ cuando: hoy, origen, texto: p.hecho, ...ap(p.apartado) })
   }
   f.actualizado = hoy
   return f

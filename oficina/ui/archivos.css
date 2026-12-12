@@ -163,6 +163,8 @@
 .gente-fuente.aviso { background: var(--aviso-suave); color: var(--aviso); }
 .gente-fuente.ok { background: var(--ok-suave); color: var(--ok); }
 .gente-fuente.error { background: var(--peligro-suave); color: var(--peligro); }
+.gente-sabe { display: flex; align-items: baseline; gap: 8px; margin: 4px 4px -12px; font-size: 17px; font-weight: 600; }
+.gente-sabe .cuenta { font-size: 14px; font-weight: 400; color: var(--tenue); }
 .gente-datos { padding: 0 16px; }
 .gente-dato { padding: 13px 0; border-bottom: .5px solid var(--separador); }
 .gente-dato:last-child { border-bottom: 0; }

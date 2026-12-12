@@ -708,8 +708,11 @@ Tipo: persona                persona | cosa
 Actualizado: 2026-11-26
 
 ## Datos
+### Salud                    apartado (opcional; lo de antes del primero queda «sin ordenar»)
 - 2026-11-26 · [WhatsApp · Mamá] Atiende con el Dr. X en el Italiano
 ```
+
+**Apartados de una ficha** (`apartadosFicha` en `seguimiento-formato.ts`), en el orden en que se muestran: de una persona, Quién es · Con vos · Familia y gente cercana · Cómo es y qué le gusta · Trabajo · Salud · Remedios y recetas · Plata · Celular y cuentas · Lugares y traslados · Otros; de una cosa, Qué es · Uso y cuidado · Plata · Fechas · Quién la atiende · Otros. `memoria_ficha` pide el `apartado` de cada dato. **Ordenar la ficha** (`secretaria-ficha-orden.ts`): una llamada sin agente parte los datos que mezclan cosas, junta los repetidos y deja el vigente cuando dos chocan (por la fecha del hecho; sin fecha, la del anotado); cada dato viejo tiene que terminar en uno nuevo o como reemplazado, y lo que no se cubrió vuelve tal cual. Se aplica directo, con la ficha de antes en `sec_fichas_orden(oficina, slug, cuando, antes, despues, cambios, deshecha, manual)` 30 días para deshacer. Sola, una ficha por vuelta de 15 minutos (hasta 20 por día) si tiene datos sin apartado o 3 nuevos desde la última vez; a mano, `POST /api/secretaria/memoria/ordenar-ficha/<slug>` (202) y `POST …/ordenar-ficha/<slug>/deshacer`. `GET /api/secretaria/memoria/gente/<slug>` trae `apartados` (la lista de su tipo), el `apartado` de cada dato y `orden: {corriendo, error?, ultima: {cuando, deshecha, manual, puedeDeshacer, cambios: {antes, despues, juntados, partidos, superados, sinCubrir}}}`.
 
 ```
 # Diario 2026-11-25          diario

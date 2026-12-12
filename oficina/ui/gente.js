@@ -258,6 +258,55 @@
     }).catch(function (e) { App.vaciar(hj.cuerpo).appendChild(App.avisoCaja('error', e.message)); });
   }
 
+  /* ---------------- apartados y «Ordenar la ficha» ---------------- */
+  /* Los datos por apartado, en el orden de la lista (los vacíos no van); lo que todavía no tiene apartado, al final. */
+  function apartados(p) {
+    var lista = (p.apartados || []).slice(), grupos = {};
+    p.datos.forEach(function (d) {
+      var k = d.apartado || '';
+      if (k && lista.indexOf(k) < 0) lista.splice(Math.max(0, lista.length - 1), 0, k);   // uno escrito a mano: antes de «Otros»
+      (grupos[k] = grupos[k] || []).push(d);
+    });
+    return lista.concat(['']).filter(function (k) { return grupos[k]; })
+      .map(function (k) { return { nombre: k || 'Sin ordenar', datos: grupos[k] }; });
+  }
+
+  function ordenar(p, alListo) {
+    api.post(base + '/ordenar-ficha/' + encodeURIComponent(p.slug), {}).then(function () { if (alListo) alListo(); }).catch(App.fallo);
+  }
+
+  /* El aviso de arriba: ordenando, el error de la última vez, o cómo quedó (con «Ver qué cambió» y «Deshacer») por 7 días. */
+  function avisoOrden(p, recargar) {
+    var o = p.orden, sec = App.secretaria && App.secretaria();
+    if (!o) return null;
+    if (o.corriendo) return h('div.gente-aviso.info', h('span.giro'), h('span', (sec ? sec.nombre : 'La secretaría') + ' está ordenando la ficha…'));
+    if (o.error) return h('div.gente-aviso.error', App.icono('alerta'), h('span', 'No pudo ordenar la ficha: ' + o.error));
+    var u = o.ultima;
+    if (!u || u.deshecha || !u.puedeDeshacer || Date.now() / 1000 - u.cuando > 7 * 86400) return null;
+    var c = u.cambios;
+    var ver = h('button.gente-link', { type: 'button', onclick: function () { verCambios(p, c); } }, 'Ver qué cambió');
+    var des = h('button.gente-link', { type: 'button', onclick: function () {
+      des.disabled = true;
+      api.post(base + '/ordenar-ficha/' + encodeURIComponent(p.slug) + '/deshacer', {}).then(function () { App.guardado('La ficha volvió a como estaba.'); recargar(); })
+        .catch(function (e) { des.disabled = false; App.fallo(e); });
+    } }, 'Deshacer');
+    var txt = 'Ordenó la ficha ' + App.hace(u.cuando) + (c.antes !== c.despues ? ': ' + c.antes + ' → ' + plural(c.despues, 'dato', 'datos') + '.' : '.');
+    return h('div.gente-aviso', App.icono('chispa'), h('span', txt), ver, des);
+  }
+
+  function verCambios(p, c) {
+    var hj = App.hoja({ titulo: 'Qué cambió en la ficha', ancho: 560, clave: 'gente-orden' });
+    var filas = [];
+    var bloque = function (titulo, items) { if (items.length) filas.push(App.seccion(titulo, App.caja(items, 'gente-datos'), { cuenta: String(items.length) })); };
+    var dato = function (arriba, abajo) { return h('div.gente-dato', h('div.gente-dato-txt', arriba), abajo ? h('div.gente-dato-de', h('span', abajo)) : null); };
+    bloque('Juntados', c.juntados.map(function (j) { return dato(j.texto, 'Antes eran ' + j.de.length + ': ' + j.de.map(function (t) { return '«' + t + '»'; }).join(' ')); }));
+    bloque('Partidos', c.partidos.map(function (x) { return dato(x.de, 'Ahora son ' + x.en.length + ': ' + x.en.map(function (t) { return '«' + t + '»'; }).join(' ')); }));
+    bloque('Quedaron atrás', c.superados.map(function (x) { return dato(x.texto, 'Lo reemplaza «' + x.por + '»' + (x.motivo ? ' · ' + x.motivo : '')); }));
+    App.add(hj.cuerpo, h('div.gente-cuerpo', h('p.ayuda', 'Cada dato quedó en su apartado. ' + (c.antes === c.despues ? 'Sigue con ' + plural(c.despues, 'dato', 'datos') + '.' : 'Pasó de ' + c.antes + ' a ' + plural(c.despues, 'dato', 'datos') + '.')
+      + (c.sinCubrir ? ' ' + plural(c.sinCubrir, 'dato quedó', 'datos quedaron') + ' como estaba' + (c.sinCubrir === 1 ? '' : 'n') + '.' : '')), filas));
+    App.add(hj.pie, App.boton.cancelar(hj, 'Cerrar'));
+  }
+
   /* ---------------- la ficha ---------------- */
   function ficha(slug, pantalla, vivo) {
     var volver = { texto: 'Gente', accion: function () { App.Nav.ir('#/archivos/gente'); } };
@@ -269,6 +318,7 @@
       var mas = [
         { texto: 'Es la misma persona que…', icono: 'personas', accion: function () { elegirOtra(p); } },
         { texto: 'Averiguar más sobre ' + nombreCorto(p.nombre), icono: 'buscar', accion: function () { averiguar(p, recargar); } },
+        { texto: 'Ordenar la ficha', icono: 'chispa', accion: function () { ordenar(p, recargar); } },
         '-',
         { texto: 'Ver lo que anotó', icono: 'libro', accion: function () { App.SecretariaMemoria.ver(p.ruta, p.nombre, { compartir: true }, recargar); } },
         { texto: 'Compartir con la oficina', icono: 'abrir', accion: function () { App.SecretariaMemoria.compartir(p.ruta, p.nombre, recargar); } }];
@@ -300,18 +350,25 @@
           h('span', u.estado === 'ok' ? 'Averiguó ' + App.hace(u.terminada) + ': ' + (u.sumados.length ? 'sumó ' + plural(u.sumados.length, 'dato', 'datos') + '.' : 'no encontró nada nuevo.')
             : 'No pudo terminar de averiguar' + (u.error ? ': ' + u.error : '.'))));
       }
+      var aviso = avisoOrden(p, recargar);
+      if (aviso) cuerpo.appendChild(aviso);
+      if (p.orden && p.orden.corriendo) { clearTimeout(mirando); mirando = setTimeout(recargar, 5000); }
       if (p.asuntos && p.asuntos.length) {
         cuerpo.appendChild(App.seccion('Pendiente', App.caja(p.asuntos.map(function (t) {
           return sec && App.MemoriaAgente ? App.MemoriaAgente.filaAsunto(sec, t, { alCambiar: recargar, calmo: true })
             : App.fila({ titulo: t.titulo, sub: t.proximo || null });
         }))));
       }
-      cuerpo.appendChild(App.seccion('Lo que sabe', p.datos.length ? App.caja(p.datos.map(function (d) {
-        var x = FUENTES[d.fuente] || FUENTES.otro;
-        var origen = [d.origen && d.origen !== x[2] ? d.origen : x[2], fecha(d.cuando)].filter(Boolean).join(' · ');
-        var nuevo = nuevos.indexOf(d.texto) >= 0 ? h('span.gente-nuevo', 'nuevo') : null;
-        return h('div.gente-dato', h('div.gente-dato-txt', d.texto, nuevo), h('div.gente-dato-de', marcaFuente(d.fuente), h('span', origen)));
-      }), 'gente-datos') : App.vacio('libro', 'Todavía no anotó nada de ' + p.nombre, null), { cuenta: p.datos.length ? String(p.datos.length) : '' }));
+      cuerpo.appendChild(h('h3.gente-sabe', h('span', 'Lo que sabe'), p.datos.length ? h('span.cuenta', String(p.datos.length)) : null));
+      if (!p.datos.length) cuerpo.appendChild(App.vacio('libro', 'Todavía no anotó nada de ' + p.nombre, null));
+      apartados(p).forEach(function (g) {
+        cuerpo.appendChild(App.seccion(g.nombre, App.caja(g.datos.map(function (d) {
+          var x = FUENTES[d.fuente] || FUENTES.otro;
+          var origen = [d.origen && d.origen !== x[2] ? d.origen : x[2], fecha(d.cuando)].filter(Boolean).join(' · ');
+          var nuevo = nuevos.indexOf(d.texto) >= 0 ? h('span.gente-nuevo', 'nuevo') : null;
+          return h('div.gente-dato', h('div.gente-dato-txt', d.texto, nuevo), h('div.gente-dato-de', marcaFuente(d.fuente), h('span', origen)));
+        }), 'gente-datos'), { cuenta: String(g.datos.length) }));
+      });
       pantalla(cab, cuerpo);
     }).catch(function (e) {
       if (!vivo()) return;
