@@ -65,9 +65,20 @@ object EnCurso {
         ctx.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.id == ID && it.tag != null }.map { it.tag }.toSet()
     } catch (_: Exception) { emptySet() }
 
-    /** Lo que Android 16 pide para destacar un aviso fijo: que la app lo pida (el resto lo cumple el aviso: fijo, con título). */
-    fun destacar(b: NotificationCompat.Builder): NotificationCompat.Builder =
-        b.addExtras(Bundle().apply { putBoolean(PEDIR_DESTACADO, true) })
+    /** el azul de la oficina, para lo que no trae color de agente */
+    const val COLOR = 0xFF2F6DB5.toInt()
+
+    /**
+     * Lo que Android 16 pide para destacar un aviso fijo: que la app lo pida y que el aviso venga «coloreado»
+     * (Notification.hasPromotableCharacteristics mira EXTRA_COLORIZED; sin él solo pasaban las llamadas, y en Android 17 ni
+     * eso). El resto lo cumple el aviso: fijo, con título y un estilo que se puede destacar. El color de fondo solo se pinta
+     * en los avisos de un servicio en primer plano (la llamada); los demás quedan como siempre.
+     */
+    fun destacar(b: NotificationCompat.Builder, color: Int = COLOR): NotificationCompat.Builder =
+        b.setColorized(true).setColor(color).addExtras(Bundle().apply { putBoolean(PEDIR_DESTACADO, true) })
+
+    private fun colorDe(v: JSONObject): Int =
+        try { android.graphics.Color.parseColor(v.optJSONObject("agente")?.optString("color").orEmpty()) } catch (_: Exception) { COLOR }
 
     private fun armar(ctx: Context, v: JSONObject): Notification {
         val tag = v.optString("tag")
@@ -93,7 +104,7 @@ object EnCurso {
             val bt = botones!!.getJSONObject(i)
             b.addAction(AccionAviso.boton(ctx, v, bt.optString("id"), bt.optString("titulo"), null))
         }
-        destacar(b)
+        destacar(b, colorDe(v))
         val n = b.build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) conLoDe16(ctx, n, v) else n
     }

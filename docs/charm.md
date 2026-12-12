@@ -1,9 +1,10 @@
 # El charm
 
 Un dispositivo de bolsillo para hablarle a la secretaría de la oficina y ver lo que te espera: mantenés apretado el botón del costado, hablás,
-y en la charla aparece lo tuyo y la respuesta a medida que la escribe (en texto, o en voz si la tocás). **Inicio** en el medio (la hora y la
-secretaría grande, con el mismo globo que en la oficina); desde arriba los **Ajustes**, desde abajo **Hoy** (lo que te espera y la agenda), a la izquierda la **Charla** y a la derecha la
-**Biblioteca**; los avisos y la llamada aparecen encima. Al lado de cada botón del costado va un ícono que dice qué hace. La charla es la misma
+y en la charla aparece lo tuyo y la respuesta a medida que la escribe (en texto, o en voz si la tocás). **Inicio** en el medio (la
+secretaría grande y sola, con el mismo globo que en la oficina; abajo, lo de ahora en una tarjeta: un aviso, la reunión que se acerca, el
+temporizador, lo que te espera; la hora, al tocarla); desde arriba los **Ajustes**, desde abajo **Hoy** (lo de ahora abierto, lo que te espera y la agenda), a la izquierda la **Charla** y a la derecha la
+**Biblioteca**; los avisos los trae ella a Inicio y la llamada aparece encima. Al lado de cada botón del costado va un ícono que dice qué hace. La charla es la misma
 que en la web: se sigue de un lado o del otro. Cómo se usa: `firmware/charm/README.md`.
 Hardware: **Waveshare ESP32-S3-Touch-LCD-1.83**: ESP32-S3 con 16 MB de flash y 8 MB de PSRAM, pantalla IPS táctil de 1,83" a color
 (240 × 284, ST7789P, táctil CST816), dos micrófonos (ES7210, que también sirve para cancelar el eco) y parlante (ES8311), chip de batería
