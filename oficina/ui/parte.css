@@ -412,6 +412,9 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .hoja-det .hoja-cuerpo { display: flex; flex-direction: column; padding-top: 4px; }
 .hoja-det .det-cab, .hoja-det .det-cuerpo { padding-left: 0; padding-right: 0; }
 .hoja-det .det-cuerpo { overflow: visible; }
+/* en la hoja la que scrollea es .hoja-cuerpo: el detalle ocupa su alto entero (sin encogerse al de la hoja), si no el pie
+   pegado se iba para arriba con el borde de .band-det al bajar */
+.hoja-det .band-det, .hoja-det .band-det > .der-cuerpo { flex: none; min-height: auto; }
 .hoja-det .band-det.det-entrega > .der-cab, .hoja-det .band-det.det-entrega > .der-cuerpo > .cuerpo-panel { padding-left: 0; padding-right: 0; }
 .hoja-det .band-det.det-entrega > .der-cuerpo { overflow: visible; }
 .hoja-det .band-det.det-entrega > .der-pie { margin-left: 0; position: sticky; bottom: 0; background: var(--panel); }
