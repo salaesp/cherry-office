@@ -24,13 +24,13 @@
     encargo: 'Encargos', accion: 'Acciones', parte: 'Parte del día', pedido: 'Pedidos', espera: 'Esperas', secretaria: 'Secretaría',
     importacion: 'Importaciones', aprendizajes: 'Para recordar', 'aprendizajes-skill': 'Skills aprendidas', sugerencia: 'Sugerencias de respuesta',
     'memoria-limpieza': 'Limpieza de la memoria', 'proyectos-buscar': 'Búsqueda de proyectos', 'proyecto-revision': 'Revisión de proyectos',
-    ambientes: 'Ambientes', contexto: 'Medir el contexto', conectores: 'Conectores', 'sondeo-skills': 'Sondeo de skills',
+    ambientes: 'Ambientes', contexto: 'Medir el contexto', conectores: 'Conectores', 'sondeo-skills': 'Sondeo de skills', tema: 'Temas de Hablar',
   };
   /* en singular, para la bajada de cada trabajo del detalle */
   var ORIGEN1 = {
     chat: 'Charla', tarea: 'Tarea', reunion: 'Reunión', sintesis: 'Acta', flujo: 'Paso de un flujo', consulta: 'Consulta', encargo: 'Encargo',
     'chat-tareas': 'Charla de tareas', 'chat-skill': 'Skill propia', cambios: 'Cambios', juez: 'Juez', secretaria: 'Secretaría', parte: 'Parte',
-    aprendizajes: 'Para recordar', creador: 'Creador', biblioteca: 'Biblioteca', memoria: 'Memoria', sugerencia: 'Sugerencia', accion: 'Acción', pedido: 'Pedido',
+    aprendizajes: 'Para recordar', creador: 'Creador', biblioteca: 'Biblioteca', memoria: 'Memoria', sugerencia: 'Sugerencia', accion: 'Acción', pedido: 'Pedido', tema: 'Tema de Hablar',
   };
   /* sin título: lo que dice el prefijo de la referencia de una corrida interna («secretaria:…», «parte:…») */
   var PREFIJO = { secretaria: 'Trabajo de la secretaría', 'secretaria-importar': 'Importación de la secretaría', 'secretaria-orden': 'Orden de la secretaría',

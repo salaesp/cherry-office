@@ -150,6 +150,12 @@ async function main() {
     if (fs.existsSync(p('resp.sugerencia.json'))) { process.stdout.write(fs.readFileSync(p('resp.sugerencia.json'))); fin(); return 0 }
     salida(JSON.stringify({ type: 'result', result: '{"sugerir":true,"texto":"Conviene el mail: es más rápido.","respuestas":["Sí, dale","No, esperá"]}', is_error: false, total_cost_usd: 0.002 })); fin(); return 0
   }
+  // el tema de «Hablar» (tema-charla.ts): lo de resp.tema.json si existe; si no, «otro tema» si el mensaje dice PAN
+  if (m.includes('Decidí si el mensaje nuevo sigue con lo que venían hablando')) {
+    if (fs.existsSync(p('resp.tema.json'))) { process.stdout.write(fs.readFileSync(p('resp.tema.json'))); fin(); return 0 }
+    const otro = /## El mensaje nuevo\n[^\n]*PAN/.test(m)
+    salida(JSON.stringify({ type: 'result', result: otro ? '{"sigue":false,"titulo":"«Comprar pan»."}' : '{"sigue":true,"titulo":""}', is_error: false, total_cost_usd: 0.001 })); fin(); return 0
+  }
   // los cambios de un toque de una propuesta (cambios-propuesta.ts): lo de resp.cambios.json si existe
   if (m.includes('qué cambios cortos podría querer pedirle')) {
     if (fs.existsSync(p('resp.cambios.json'))) { process.stdout.write(fs.readFileSync(p('resp.cambios.json'))); fin(); return 0 }

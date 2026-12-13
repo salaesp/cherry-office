@@ -11,6 +11,7 @@ import { mcpDe } from '../../src/consultas.js'
 import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando, TarjetasStore } from '../../src/delegar.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { SugerenciaRespuesta } from '../../src/sugerencia-respuesta.js'
+import { TemaCharla } from '../../src/tema-charla.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
 import { arrancar, llamar, oficina } from '../support/en-proceso.js'
 
@@ -496,5 +497,47 @@ describe('audio', () => {
     expect(f.obj.error).toContain('sin motor')
     a.transcribir = async () => '   '
     expect((await post(wav(1))).status).toBe(422)
+  })
+})
+
+describe('el tema de «Hablar»', () => {
+  test('después de una pausa: sigue con el tema o es otro; si es otro, el título queda para la sesión nueva', async () => {
+    const { sb, b, chat } = await preparar()
+    await chat('¿con qué se pega un rompecabezas?')
+    const antes = sb.llamadas.length
+    const sigue = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: '¿y va atrás o adelante?' })
+    expect(sigue.obj).toEqual({ sigue: true })
+    expect(sb.llamadas.length).toBe(antes + 1)
+    const prompt = sb.llamadas[antes]!.at(-1)!
+    expect(prompt).toContain('rompecabezas')
+    expect(prompt).toContain('¿y va atrás o adelante?')
+    const otro = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: 'acordame de comprar PAN' })
+    expect(otro.obj).toEqual({ sigue: false, titulo: 'Comprar pan' })
+    await chat('acordame de comprar PAN', { session: S2 })
+    const ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('Comprar pan')
+    expect(ses.find((s: any) => s.session === S1).titulo).toBe('¿con qué se pega un rompecabezas?')
+  })
+
+  test('un tema vacío sigue sin preguntar; datos de más o de menos, 400; si el modelo no contesta algo que se entienda, 502', async () => {
+    const { sb, b, chat } = await preparar()
+    const antes = sb.llamadas.length
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: 'hola' })).obj).toEqual({ sigue: true })
+    expect(sb.llamadas.length).toBe(antes)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'nadie', session: S1, texto: 'hola' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: 'x', texto: 'hola' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: ' ' })).status).toBe(400)
+    expect((await llamar(b, 'GET', '/api/charlas/tema')).status).toBe(405)
+    await chat('algo')
+    sb.responder('tema', 'no sé')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, texto: 'otra cosa' })).status).toBe(502)
+  })
+
+  test('parsear', () => {
+    expect(TemaCharla.parsear('{"sigue":true,"titulo":"x"}')).toEqual({ sigue: true })
+    expect(TemaCharla.parsear('Listo: {"sigue":false,"titulo":"  \\"Turno del   dentista.\\" "}')).toEqual({ sigue: false, titulo: 'Turno del dentista' })
+    expect(TemaCharla.parsear('{"sigue":false}')).toEqual({ sigue: false })
+    expect(TemaCharla.parsear('{"sigue":"no"}')).toBeUndefined()
+    expect(TemaCharla.parsear('nada')).toBeUndefined()
   })
 })

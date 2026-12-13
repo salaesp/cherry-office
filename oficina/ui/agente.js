@@ -920,6 +920,8 @@
     var hay = (chats[a.id] || []).some(function (m) { return m.r === 'u'; });
     var propios = [
       hay ? { texto: 'Empezar un tema nuevo', icono: 'mas', nota: 'lo de antes queda arriba', accion: function () { nueva(a.id); } } : null,
+      hay && anteriorTema(a.id) ? { texto: 'Seguir con el tema anterior', icono: 'atras', nota: '«' + recortarTema(anteriorTema(a.id)) + '»',
+        accion: function () { seguirAnterior(a.id); } } : null,
       c ? { texto: 'Modelo y esfuerzo', icono: 'deslizadores', nota: App.tituloModelo(Object.assign({ modelo: App.normModelo(a.modelo) || 'equilibrado' }, c.selector.valor()).modelo),
         accion: function () { c.selector.abrirEn(c.redactar); } } : null,
       c && c.conversar ? { texto: 'Conversar por voz', icono: 'onda', accion: function () { c.conversar.click(); } } : null
@@ -927,16 +929,36 @@
     var resto = itemsCharla(a).filter(function (x) { return x !== '-' && x && x.texto !== 'Borrar charla'; });
     return propios.concat(propios.length ? ['-'] : [], resto);
   }
+  /* el tema de antes (el más nuevo de los otros), para volver a él si el nuevo se cortó cuando no debía */
+  function anteriorTema(id) {
+    var todas = App.Nav.charlasDe ? App.Nav.charlasDe(id) : null;
+    if (!todas) return null;
+    return todas.filter(function (s) { return s.session !== sesiones[id]; }).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); })[0] || null;
+  }
+  function recortarTema(s) {
+    var t = temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
+    return t.length > 16 ? t.slice(0, 15).trim() + '…' : t;
+  }
+  function seguirAnterior(id) {
+    var s = anteriorTema(id);
+    if (!s || enCurso[id]) { if (enCurso[id]) App.aviso('Esperá a que termine de contestar.'); return; }
+    sinPreguntar[s.session] = true;   // lo elegiste vos: lo próximo que escribas va ahí sin volver a preguntar
+    App.Agente.abrirSesion(id, s.session);
+  }
   var tocada = {};   // sesión -> cuándo se le escribió desde acá (s): la lista de charlas puede tener una hora vieja
   function ultimoMovimiento(id) {
     var sid = sesiones[id]; if (!sid) return null;
     var ts = App.Nav.tsCharla ? App.Nav.tsCharla(id) : null;
     return Math.max(ts || 0, tocada[sid] || 0) || null;
   }
+  /* «Hablar»: con una pausa de PAUSA_TEMA o más, antes de mandar se pregunta si lo nuevo sigue con el tema (un modelo
+     rápido lee lo último: tema-charla.ts); si la pregunta falla, decide el tiempo (VIEJA). `temaTitulo`: el título que le
+     puso el modelo al tema nuevo, hasta que llega con la lista de charlas */
+  var PAUSA_TEMA = 30 * 60, temaTitulo = {}, sinPreguntar = {};
   /* sesión nueva sin repintar (la manda enseguida quien la pidió); la anterior queda guardada y se ve arriba */
-  function temaNuevo(id) {
+  function temaNuevo(id, sid) {
     guardarSesion(id);
-    sesiones[id] = App.uuid(); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
+    sesiones[id] = sid || App.uuid(); chats[id] = []; delete siguientes[id]; sueltas[id] = [];
     miradaEn[id] = Date.now();
     App.ChipContexto.fijar(id, null);
     sesionFija = sesiones[id];
@@ -994,7 +1016,7 @@
   /* una charla anterior entera, para leer: el separador, lo tuyo y lo de ella (sin tarjetas: esas viven en su charla) */
   function bloquePrevia(a, s) {
     var msgs = msgsPrevia(a.id, s.session);
-    var caja = h('div.tema-previo', separadorTema(s.ts, App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo));
+    var caja = h('div.tema-previo', separadorTema(s.ts, temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo)));
     if (!msgs) { caja.appendChild(App.cargando()); return caja; }
     var antes = null;
     msgs.forEach(function (m) {
@@ -1282,7 +1304,7 @@
       } }, 'Ver lo anterior')));
       pv.lista.forEach(function (s) { lista.appendChild(bloquePrevia(a, s)); });
       if (hablar && msgs.length) {
-        var tit = App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '';
+        var tit = temaTitulo[sesiones[a.id]] || (App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '');
         if (!tit || tit === 'Nueva charla') { var pri = msgs.filter(function (m) { return m.r === 'u'; })[0]; tit = pri ? App.Adjuntos.separar(pri.t).texto : ''; }
         lista.appendChild(separadorTema(ultimoMovimiento(a.id) || Date.now() / 1000, tit));
       }
@@ -1396,21 +1418,46 @@
         });
         if (tareasChip && sg.op.length >= 2) tareasChip.remove();   // hasta tres a la vez: no se amontonan
       }
+      if (viendo) lista.appendChild(viendo);   // se está viendo si es otro tema: sigue abajo de todo
       /* al final, con la sugerencia ya puesta: si no, queda cortada debajo del borde */
       cuerpo.scrollTop = conservar ? cuerpo.scrollHeight - conservar : cuerpo.scrollHeight;
       conservar = 0;
       revisarBajar();
     }
 
-    var leyendo = false;
+    var leyendo = false, viendo = null;
     function mandar() {
       var t = txt.value.trim();
       if ((!t && !adj.hay()) || leyendo) return;
       if (trayendoSes[a.id] && trayendoSes[a.id] === sesiones[a.id]) { App.aviso('Un segundo: estoy trayendo la charla.'); return; }
       if (ajena(a.id)) { App.aviso(a.nombre + ' todavía está trabajando en esto: escribí cuando termine.'); return; }
-      /* «Hablar»: después de un rato sin hablar, lo nuevo es otro tema (sesión nueva); la charla de antes queda arriba */
+      /* «Hablar»: después de una pausa se pregunta si lo nuevo sigue con el tema; si es otro, sesión nueva y la charla de
+         antes queda arriba. Mientras se pregunta, abajo de la charla dice «Viendo si es otro tema…» */
       var ult = hablar && !enCurso[a.id] && !(colas[a.id] || []).length && (chats[a.id] || []).length ? ultimoMovimiento(a.id) : null;
-      if (ult && Date.now() / 1000 - ult > VIEJA) temaNuevo(a.id);
+      var pausa = ult ? Date.now() / 1000 - ult : 0;
+      if (sinPreguntar[sesiones[a.id]]) { delete sinPreguntar[sesiones[a.id]]; ult = null; }
+      if (ult && pausa >= PAUSA_TEMA && t) {
+        var nuevaSid = App.uuid(), deSid = sesiones[a.id];
+        viendo = h('div.tema-viendo', 'Viendo si es otro tema…');
+        leyendo = true;
+        lista.appendChild(viendo); cuerpo.scrollTop = cuerpo.scrollHeight;
+        api.post('/api/charlas/tema', { agent: a.id, session: deSid, nueva: nuevaSid, texto: t })
+          .then(function (r) { return r && r.sigue === false ? { nuevo: true, titulo: r.titulo || '' } : { nuevo: false }; },
+            function () { return { nuevo: pausa > VIEJA }; })
+          .then(function (d) {
+            viendo.remove(); viendo = null; leyendo = false;
+            if (sesiones[a.id] !== deSid) return;   // mientras tanto cambiaste de charla: queda escrito, sin mandar
+            if (d.nuevo) { temaNuevo(a.id, nuevaSid); if (d.titulo) temaTitulo[nuevaSid] = d.titulo; }
+            else tocada[deSid] = Date.now() / 1000;
+            despachar();
+          });
+        return;
+      }
+      despachar();
+    }
+    function despachar() {
+      var t = txt.value.trim();
+      if ((!t && !adj.hay()) || leyendo) return;
       if (!sesiones[a.id]) {
         sesiones[a.id] = App.uuid();
         guardarEleccion(sesiones[a.id], eleccionDe('nueva:' + a.id)); guardarEleccion('nueva:' + a.id, null);

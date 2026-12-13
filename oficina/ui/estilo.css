@@ -1513,3 +1513,7 @@ details.hilo-origen summary::-webkit-details-marker { display: none; }
 details.hilo-origen summary::after { content: ' ›'; }
 details.hilo-origen[open] summary::after { content: ' ⌄'; }
 .hilo-pedido { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relleno); color: var(--suave); font-weight: 400; text-align: left; white-space: pre-wrap; }
+/* «Hablar»: mientras se ve si lo nuevo es otro tema */
+.tema-viendo { align-self: center; margin: 10px 0 4px; font-size: 13px; color: var(--tenue); animation: tema-viendo 1.2s ease-in-out infinite alternate; }
+@keyframes tema-viendo { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tema-viendo { animation: none; } }

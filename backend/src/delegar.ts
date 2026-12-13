@@ -37,6 +37,7 @@ import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { largo, prefijo, uuidValido } from './validar.js'
 import { formatearHora } from './hora.js'
 import { SugerenciaRespuesta, type Sugerencia } from './sugerencia-respuesta.js'
+import { TemaCharla } from './tema-charla.js'
 
 /** Las propuestas de skill de una charla (`skillsDeCharla` de rutas-skills.ts, en `s.huecos`: sin importarlo, así no cambia el
  *  orden en que se registran los módulos). Lo mismo con las dependencias. */
@@ -969,6 +970,27 @@ export class DelegarRouter implements SubRouter {
       if (!dec) throw new ErrorAPI(500, 'No pude guardar.')
       dec.marcarVistoJuez(act.carpeta)
       return [200, { ok: true }]
+    }
+    // «Hablar» después de una pausa: ¿lo nuevo sigue con el tema o es otro? (tema-charla.ts). Si es otro y viene `nueva`
+    // (la sesión que va a usar la interfaz), el título queda guardado para ella
+    if (p === base + '/tema') {
+      if (method !== 'POST') return no405
+      const b = objeto(body)
+      const agente = typeof b.agent === 'string' ? b.agent : ''
+      const sid = typeof b.session === 'string' ? b.session.toLowerCase() : ''
+      const nueva = typeof b.nueva === 'string' ? b.nueva.toLowerCase() : ''
+      const texto = typeof b.texto === 'string' ? b.texto : ''
+      const de = act.oficina.agentes.find((a) => a.id === agente)
+      if (!de || !uuidValido(sid) || texto.trim() === '' || (nueva !== '' && !uuidValido(nueva))) throw new ErrorAPI(400, 'Faltan datos para ver el tema.')
+      const mensajes = this.s.store.mensajes(sid, 40).filter((m) => !m.e && m.t.trim() !== '').map((m) => ({ r: m.r, t: m.t }))
+      if (mensajes.length === 0) return [200, { sigue: true }]
+      try {
+        const r = await TemaCharla.decidir(this.s, act.carpeta, agente, sid, { duenio: act.oficina.duenio, agente: de.nombre, mensajes, texto })
+        if (!r.sigue && r.titulo && nueva !== '') TemaCharla.ponerTitulo(this.s.store, nueva, r.titulo)
+        return [200, r]
+      } catch (e) {
+        throw new ErrorAPI(502, e instanceof Error ? e.message : 'No se pudo ver el tema.')
+      }
     }
     const ms = /^\/api\/charlas\/tarjetas\/(\d+)\/sugerencia$/.exec(p)
     if (ms) {

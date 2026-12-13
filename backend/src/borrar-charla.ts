@@ -190,6 +190,7 @@ export class BorrarCharla {
       if (this.hay('charla_archivos')) db.run('DELETE FROM charla_archivos WHERE sid=?', [sid])
       db.run('DELETE FROM mensajes WHERE sid=?', [sid])
       db.run('DELETE FROM sesiones WHERE id=? AND oficina=?', [sid, carpeta])
+      db.run('DELETE FROM meta WHERE clave=?', ['tema:' + sid])   // el título del tema de «Hablar» (tema-charla.ts)
     })
     olvidarSugerencias(sid)
     if (tareas && p.tareas.length > 0) quitarTareas?.(p.tareas.map((t) => t.id))
