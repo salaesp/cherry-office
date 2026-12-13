@@ -85,3 +85,15 @@
   .ag-r-tit { font-size: calc(var(--letra-cuerpo) + 2px); }
   .ag-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
 }
+
+/* «Sigue» (Hoy B): lo próximo en un bloque chico arriba, con un ✓ redondo a la derecha si se puede cerrar */
+.ag-sigue { margin-bottom: 6px; padding: 10px 12px 6px; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); }
+.ag-sigue-cab { font-size: var(--letra-rotulo); font-weight: 600; color: var(--info); padding: 0 2px; }
+.ag-sigue .ag-r { border-bottom: 0; padding: 4px 2px; min-height: 52px; }
+.ag-sigue .ag-r-tit { font-weight: 600; white-space: normal; }
+.ag-sigue .ag-r > .ag-r-marca:last-child { width: auto; }
+.ag-sigue .proy-check.ag-ok { width: 40px; height: 40px; border-width: 1.5px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
+.ag-sigue .proy-check.ag-ok svg { width: 18px; height: 18px; }
+.ag-sigue .proy-check.ag-ok svg + svg { display: none; }
+.ag-sigue .proy-check.ag-ok:hover { color: var(--texto); background: var(--hover-fila); }
+.ag-atr { margin-top: 2px; }

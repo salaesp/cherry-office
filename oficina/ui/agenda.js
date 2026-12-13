@@ -172,6 +172,13 @@ App.Agenda = (function () {
   }
   /* una cosa de la agenda como renglón. `cual`: {clave (el día que se mira), atrasada?, sinHora?} */
   function renglonDe(it, cual) {
+    if (cual.sigue) {
+      var el = renglonDe(it, { clave: cual.clave, sinHora: true });
+      var sub = el.querySelector('.ag-r-sub'), linea = [it.min !== null ? verHora(it.min) : '', fuente(it)].filter(Boolean).join(' · ');
+      if (it.tipo === 'evento' && sub) sub.textContent = [verHora(it.min), sub.textContent].filter(Boolean).join(' · ');
+      else if (sub) sub.textContent = linea; else el.querySelector('.ag-r-txt').appendChild(h('span.ag-r-sub', linea));
+      return el;
+    }
     var hora = cual.sinHora ? false : it.min !== null ? verHora(it.min) : '';
     if (it.tipo === 'evento') {
       var e = it.e, hasta = minutos(e.hasta);
@@ -216,6 +223,34 @@ App.Agenda = (function () {
           itemPreguntar('Sobre el hito «' + x.texto + '» de «' + p.titulo + '»: ')];
       } });
   }
+  /* de dónde sale una cosa, en palabras (la bajada del bloque «Sigue») */
+  function fuente(it) {
+    if (it.tipo === 'tuya') return 'Google Tasks';
+    if (it.tipo === 'asunto') { var a = App.agente(it.t.agente); return a ? 'Lo sigue ' + a.nombre : 'Asunto'; }
+    if (it.tipo === 'hito') return 'Hito de «' + it.p.titulo + '»';
+    return '';
+  }
+  function claveDe(it) { return it.tipo + '|' + (it.min === null ? '' : it.min) + '|' + (it.tipo === 'hito' ? it.x.texto : it.tipo === 'evento' ? it.e.titulo : it.t.titulo); }
+  /* lo que sigue hoy: lo primero con hora que todavía no terminó (un evento en curso cuenta) y que no se está cerrando */
+  function loQueSigue(fecha) {
+    var ahora = ahoraMin();
+    return delDia(fecha).filter(function (it) { return it.min !== null && fin(it) > ahora && !(it.tipo === 'tuya' && it.t.cerrando); })[0] || null;
+  }
+  function cuantoFalta(min) {
+    var d = min - ahoraMin();
+    if (d <= 0) return 'ahora';
+    if (d < 60) return 'en ' + d + ' min';
+    if (d <= 180) { var hs = Math.floor(d / 60), m = d % 60; return 'en ' + hs + ' h' + (m >= 15 ? ' ' + m + ' min' : ''); }
+    return 'a las ' + verHora(min);
+  }
+  /* «Sigue»: un bloque chico arriba con lo próximo y, si se puede cerrar, un ✓ grande a la derecha (aprieta el mismo
+     círculo de su renglón). Tocarlo o mantenerlo apretado hace lo mismo que en la lista */
+  function bloqueSigue(it, clave) {
+    var r = renglonDe(it, { clave: clave, sigue: true });
+    var ok = r.querySelector('.ag-r-marca .proy-check:not(.hecho)');
+    if (ok) { ok.appendChild(App.icono('ok')); ok.classList.add('ag-ok'); r.appendChild(ok.parentNode); }
+    return h('div.ag-sigue', h('div.ag-sigue-cab', it.min <= ahoraMin() ? 'Ahora' : 'Sigue · ' + cuantoFalta(it.min)), r);
+  }
   /* un rato libre: se toca para crear una tarea a esa hora */
   function renglonLibre(fecha, desde, hasta) {
     var txt = hasta < 24 * 60 ? 'libre hasta las ' + verHora(hasta) : 'libre el resto del día';
@@ -243,9 +278,9 @@ App.Agenda = (function () {
   }
 
   /* ---------------- la lista de un día ---------------- */
-  function listaDelDia(fecha, corta) {
+  function listaDelDia(fecha, corta, saltear) {
     var clave = ymd(fecha), hoy = clave === ymd(new Date()), ahora = ahoraMin(), filas = [];
-    var cosas = delDia(fecha);
+    var cosas = delDia(fecha).filter(function (it) { return !saltear || claveDe(it) !== saltear; });
     var sinHora = cosas.filter(function (it) { return it.min === null; }), conHora = cosas.filter(function (it) { return it.min !== null; });
     if (corta) conHora = conHora.filter(function (it) { return fin(it) > ahora; });
     sinHora.forEach(function (it) { filas.push(renglonDe(it, { clave: clave })); });
@@ -321,10 +356,15 @@ App.Agenda = (function () {
       })(i);
       hijos.push(dias);
     }
-    if (d === 0) hijos.push(bloqueAtrasadas(clave));
-    var filas = listaDelDia(fecha, hoy);
+    /* hoy: lo que sigue arriba, chico; después el resto del día; lo de antes (atrasado) debajo, plegado */
+    var sigue = d === 0 ? loQueSigue(fecha) : null;
+    if (sigue) hijos.push(bloqueSigue(sigue, clave));
+    var filas = listaDelDia(fecha, hoy, sigue ? claveDe(sigue) : null);
+    if (sigue && filas.some(function (f) { return f.classList.contains('ag-r') && !f.classList.contains('pasada'); })) hijos.push(h('div.ag-rot', 'Después'));
     if (filas.length) hijos.push(h('div.ag-lista' + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : ''), filas));
-    else hijos.push(h('div.ag-nada', d === 0 ? 'Nada más para hoy.' : 'Nada para este día.'));
+    else if (!sigue) hijos.push(h('div.ag-nada', d === 0 ? 'Nada más para hoy.' : 'Nada para este día.'));
+    var atr = d === 0 ? bloqueAtrasadas(clave) : null;
+    if (atr) hijos.push(h('div.ag-rot', 'De antes'), atr);
     var rutinas = rutinasDelDia(fecha);
     if (hoy) rutinas = rutinas.filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
     if (rutinas.length) hijos.push(h('div.ag-rot', d === 0 ? 'La oficina hoy' : 'La oficina ese día'), h('div.ag-lista.ag-oficina', rutinas.map(renglonRutina)));
