@@ -1107,6 +1107,8 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     else if (op.marca && typeof op.marca === 'object') marca = App.retratoImg(op.marca, 'fila-marca', 64);
     else if (op.marca) marca = h('span.fila-marca.ico' + (op.tono ? '.' + op.tono : ''), App.icono(op.marca));
     var mas = op.mas ? App.botonMas(op.mas, { nota: op.notaMas }) : null;
+    /* sinPuntos: en el celular el «⋯» no se ve y el menú sale al mantener apretada la fila (App.mantener) */
+    if (mas && op.sinPuntos) mas.classList.add('solo-compu');
     var flecha = op.flecha !== undefined ? op.flecha : !!op.alTocar && !op.principal && !op.estado && !mas;
     var der = op.principal || estado || flecha || mas
       ? h('div.fila-der', { onclick: function (ev) { if (ev.target.closest('button, a, input, select, label')) ev.stopPropagation(); } },
@@ -1117,7 +1119,70 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       marca,
       h('div.fila-txt', h('div.fila-tit', op.titulo), sub ? h('div.fila-sub', sub) : null),
       der);
+    if (op.mas) App.mantener(el, op.mas, { nota: op.notaMas, titulo: op.titulo });
     return el;
+  };
+  /* ---------------- PIEZA: mantener apretado ----------------
+     App.mantener(el, items, op?) → el menú de `el` (los mismos ítems que su «⋯», o una función que los arma) sale al
+     mantener el dedo (celular: la fila se achica un poco, vibra y sube la hoja de acciones) o con clic derecho (compu).
+     No cambia lo que hace tocar. Un arrastre de más de 10 px o soltar antes de 450 ms lo cancela, así el scroll y los
+     gestos de deslizar (gestos.js) siguen andando. op: {nota?: renglón chico al pie, titulo?: encabezado del menú}.
+     App.fila lo pone solo en toda fila que tiene `mas`. */
+  var MANTENER_MS = 450, MANTENER_PX = 10;
+  App.mantener = function (el, items, op) {
+    op = op || {};
+    var reloj = null, x0 = 0, y0 = 0, abrioHace = 0;
+    function lista() {
+      var l = (resolver(items) || []).filter(Boolean), nota = resolver(op.nota);
+      if (op.titulo && l.length && !l[0].titulo) l = [{ titulo: op.titulo }].concat(l);
+      if (nota) l = l.concat([{ pie: nota }]);
+      return l;
+    }
+    function soltar() { clearTimeout(reloj); reloj = null; el.classList.remove('manteniendo'); }
+    function abrir(ancla) {
+      var l = lista();
+      if (!l.some(function (it) { return it && it !== '-' && !it.titulo && !it.pie; })) return false;
+      abrioHace = Date.now();
+      App.menu(ancla || el, l);
+      /* el dedo sigue puesto: al soltar llega un toque sobre el velo del menú que lo cerraría al instante */
+      var tragar = function (ev) { if (Date.now() - abrioHace < 600 && ev.target.closest && ev.target.closest('.velo-acciones, .emergente')) { ev.stopImmediatePropagation(); ev.preventDefault(); } };
+      var eventos = ['click', 'mousedown', 'mouseup', 'pointerup'];
+      eventos.forEach(function (n) { document.addEventListener(n, tragar, true); });
+      setTimeout(function () { eventos.forEach(function (n) { document.removeEventListener(n, tragar, true); }); }, 650);
+      return true;
+    }
+    function deAdentro(t) { return !!(t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')); }
+    el.classList.add('con-menu');
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' || ev._mantenido || deAdentro(ev.target) || (ev.target.closest && ev.target.closest('.fila-der'))) return;
+      ev._mantenido = true;   // si hay filas anidadas, solo la de más adentro cuenta
+      x0 = ev.clientX; y0 = ev.clientY;
+      el.classList.add('manteniendo');
+      clearTimeout(reloj);
+      reloj = setTimeout(function () {
+        reloj = null;
+        el.classList.remove('manteniendo');
+        if (abrir()) { if (navigator.vibrate) try { navigator.vibrate(12); } catch (x) {} }
+      }, MANTENER_MS);
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (reloj && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > MANTENER_PX) soltar();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, soltar); });
+    /* el clic que viene al soltar después de mantener no abre la fila */
+    el.addEventListener('click', function (ev) {
+      if (Date.now() - abrioHace < 700) { ev.stopPropagation(); ev.preventDefault(); abrioHace = 0; }
+    }, true);
+    /* clic derecho en la compu; en Android el mantener también llega como «contextmenu» */
+    el.addEventListener('contextmenu', function (ev) {
+      if (deAdentro(ev.target) || ev._menuAbierto) return;
+      ev._menuAbierto = true;
+      ev.preventDefault();
+      if (Date.now() - abrioHace < 700) return;   // ya lo abrió el reloj
+      soltar();
+      var punto = { getBoundingClientRect: function () { return { left: ev.clientX, right: ev.clientX, top: ev.clientY, bottom: ev.clientY - 6 }; } };
+      abrir(App.angosto() ? el : punto);
+    });
   };
   /* App.caja(hijos, clase?) → div.caja: el fondo de panel, radio 12 y el anillo fino donde van las filas */
   App.caja = function (hijos, clase) { return h('div.caja' + (clase ? '.' + clase : ''), hijos); };

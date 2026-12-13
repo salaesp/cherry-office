@@ -1439,6 +1439,16 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .rot .seccion-acc .btn, .rot .seccion-acc { color: var(--texto); font-size: var(--letra-bajada); }
 .boton-mas svg { stroke-width: 3; }
 
+/* ---- mantener apretada una fila (App.mantener): se achica un poco mientras se mantiene; en el celular no se
+   selecciona texto ni sale el menú del sistema; `sinPuntos`: el «⋯» solo se ve con mouse ---- */
+.fila.con-menu { transition: transform var(--t-rapida), background var(--t-rapida); }
+.fila.manteniendo { transform: scale(.985); background: var(--seleccion); }
+@media (pointer: coarse) {
+  .fila.con-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .fila-der > .boton-mas.solo-compu { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fila.manteniendo { transform: none; } }
+
 /* ---------------- Equipo: sin leer, como en Slack (app.js ordenarEquipo, nav.js filtroSinLeer) ----------------
    Quien te respondió y no lo viste (.con-aviso) va primero en su departamento y en negrita; el título del departamento lo
    pliega (plegado, igual se ve lo sin leer) y dice «N sin leer». Con «Sin leer» quedan solo esas. */
