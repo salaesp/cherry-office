@@ -34,6 +34,8 @@ App.Dock = (function () {
       return trab ? [trab] : 'Charlas, reuniones y departamentos';
     },
     archivos: function () { return 'Carpeta, biblioteca y lo que sabe la oficina'; },
+    hablar: function () { var sa = App.secretaria && App.secretaria(); return sa ? 'La charla con ' + sa.nombre + ': ella reparte' : 'La charla con la oficina'; },
+    hecho: function () { var n = App.Entregables && App.Entregables.sinRevisar ? App.Entregables.sinRevisar() : 0; return n ? [n === 1 ? '1 sin revisar' : n + ' sin revisar'] : 'Todo lo que salió de la oficina'; },
     trabajo: function () {
       var b = App.dom && App.dom.navTar;
       if (b && !b.classList.contains('oculto') && b.textContent) {

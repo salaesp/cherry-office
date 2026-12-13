@@ -3,7 +3,7 @@
    (texto, archivos, «Listo», «Pedir cambios», «Abrir en el chat»). El contador llega con /api/actividad y se reparte a la
    barra lateral, al muro de la oficina, al Dock (junto con los avisos) y a la tecla N. Abrir una entrega NO la marca revisada.
    Dos lugares para el mismo panel (`donde`): la Bandeja (#/bandeja/revisar, lo que falta revisar) y Archivos › Entregables
-   (#/archivos/entregables, todo lo que entregaron, revisado o no, con búsqueda y por día). Cada uno guarda su filtro. */
+   (Hecho, #/hecho: todo lo que entregaron, revisado o no, con búsqueda y por día). Cada uno guarda su filtro. */
 window.App = window.App || {};
 App.Entregables = (function () {
   'use strict';
@@ -203,7 +203,7 @@ App.Entregables = (function () {
       if (!es.length) {
         App.vaciar(lista).appendChild(filtro.estado === 'sin_revisar' && !filtro.agente && !filtro.origen
           ? App.vacio('ok', 'Todo al día', 'Cuando un agente termine una tarea o un encargo, aparece acá.',
-            [h('button.btn', { onclick: function () { App.Nav.ir('#/archivos/entregables'); } }, 'Ver todas las entregas')])
+            [h('button.btn', { onclick: function () { App.Nav.ir('#/hecho'); } }, 'Ver todas las entregas')])
           : App.vacio('bandeja', 'Nada con ese filtro', 'Probá con otro estado o quitá los filtros.'));
         return;
       }
@@ -235,7 +235,7 @@ App.Entregables = (function () {
   function pintarArchivo() {
     var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas'), bib = h('div.entregas-bib'), fijadas = h('div.entregas-fijadas');
     var nFijadas = 0, pedidoFij = 0;
-    var cab = cabecera('Entregas', '…', null, 'bandeja'), filtrosCaja = h('div'), limite = 100, pedido = 0, pedidoBib = 0;
+    var cab = cabecera('Hecho', '…', null, 'libro'), filtrosCaja = h('div'), limite = 100, pedido = 0, pedidoBib = 0;
     var hechos = 0, enBib = 0;   // cuántos resultados hay en cada lado (con una búsqueda, si ninguno tiene, se avisa)
     var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar en lo hecho y en tu biblioteca', value: filtro.q || '', 'aria-label': 'Buscar en las entregas y en la biblioteca' });
     buscar.addEventListener('input', App.debounce(function () {
@@ -511,7 +511,7 @@ App.Entregables = (function () {
     if (!abiertoPanel() || abierta !== e.id) return;
     var cuerpo = h('div.cuerpo-panel.entrega'), pie = h('div.der-pie');
     var bloqueAviso = h('div'), bloqueEspera = h('div'), bloqueAccion = h('div');
-    var volver = donde === 'archivos' ? { texto: 'Entregas', titulo: 'Volver a todas las entregas', accion: function () { App.Nav.ir('#/archivos/entregables'); } }
+    var volver = donde === 'archivos' ? { texto: 'Hecho', titulo: 'Volver a todo lo hecho', accion: function () { App.Nav.ir('#/hecho'); } }
       : { texto: 'Para revisar', titulo: 'Volver a la lista', accion: function () { App.Nav.ir('#/bandeja/revisar'); } };
     var ag = e.agente && App.agente(e.agente);
     /* flujo, acción y charla de origen llegan aparte: el «⋯» se arma al tocarlo, con lo que haya */

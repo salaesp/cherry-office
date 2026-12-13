@@ -76,12 +76,13 @@ App.Microfono = (function () {
   var etiquetaBarra = null;
   function botonBarra(a) {
     var grabando = estado === 'grabando';
-    etiquetaBarra = h('span', grabando ? App.Grabadora.tiempo(0) : a.nombre);
+    etiquetaBarra = h('span', grabando ? App.Grabadora.tiempo(0) : 'Hablar');
     var props = tocarOMantener(a);
     props.type = 'button';
     props.title = grabando ? 'Mandar el audio' : 'Abrir la charla con ' + a.nombre + ' · mantené apretado para grabarle';
     props['aria-label'] = grabando ? 'Mandar el audio a ' + a.nombre : 'Abrir la charla con ' + a.nombre + ', secretaría';
-    return h('button.riel-item.riel-sec-item' + (grabando ? '.grabando' : ''), props,
+    var sel = App.Nav && App.Nav.botonActual && App.Nav.botonActual() === 'hablar';
+    return h('button.riel-item.riel-sec-item' + (grabando ? '.grabando' : '') + (sel ? '.sel' : ''), props,
       h('span.riel-sec-anillo', cara(a), grabando ? h('span.riel-sec-insignia', App.icono('flechaArriba')) : null),
       etiquetaBarra);
   }

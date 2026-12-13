@@ -984,7 +984,7 @@ button.adjunto:hover { background: var(--panel-2); }
   /* la reunión: una sola columna (sin lateral), al mismo ancho que la charla con sus detalles */
   .app.en-seccion .derecho[data-modo="reunion"] { width: min(calc(var(--charla) + 290px), var(--panel-max)); }
   /* lo de escritorio (biblioteca, archivos, tareas, flujos…) necesita más ancho; la oficina conserva su franja */
-  .app.en-seccion:is([data-seccion="bandeja"], [data-seccion="archivos"], [data-seccion="trabajo"]) .derecho:not([data-modo="vacio"]) { width: min(var(--escritorio), calc(var(--panel-max) - 240px)); min-width: min(440px, var(--panel-max)); }
+  .app.en-seccion:is([data-seccion="bandeja"], [data-seccion="archivos"], [data-seccion="trabajo"], [data-seccion="hecho"]) .derecho:not([data-modo="vacio"]) { width: min(var(--escritorio), calc(var(--panel-max) - 240px)); min-width: min(440px, var(--panel-max)); }
   /* la Bandeja: la lista y, al lado, el detalle de lo elegido (parte.js, bandeja-detalle.js) */
   .app.en-seccion[data-seccion="bandeja"] .derecho[data-modo="parte"] { width: min(1080px, calc(var(--panel-max) - 64px)); }
   .app.en-seccion[data-seccion] .derecho.abierto:is([data-modo="biblioteca"], [data-modo="conocimiento"], [data-modo="creador"], [data-modo="flujos-editor"], [data-modo="departamentos"], [data-modo="contratar"]) { width: min(max(640px, calc(var(--panel-max) - 400px)), var(--escritorio-ancho)); max-width: var(--panel-max); }
@@ -1477,3 +1477,11 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .eq-chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--relleno); color: var(--texto); font: inherit; font-size: calc(13px + var(--mas-letra)); font-weight: 500; cursor: pointer; }
 .eq-chip:hover { background: var(--relleno-hover); }
 .eq-chip.sel { background: var(--acento); color: var(--sobre-acento); }
+
+/* Hecho (entregables.js en #/hecho): como Trabajo, sin columna de lista; la vista es una sola. En el celular la lista es
+   la pantalla de inicio del lugar: sin × */
+.app[data-seccion="hecho"] .ventana > .lista-col { display: none !important; }
+@media (min-width: 721px) { .app.en-seccion[data-seccion="hecho"] .ventana { --lista-v: 0px; } }
+.modo-movil .app[data-seccion="hecho"] .derecho[data-modo="entregables"] .cab-panel:not(:has(.volver)) .cerrar-panel { display: none; }
+/* la sala de máquinas, separada de los tres lugares en el dock */
+html:not(.modo-movil) .riel-maquinas { opacity: .6; }

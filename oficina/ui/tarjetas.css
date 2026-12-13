@@ -287,3 +287,6 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .redactar.conversando .redactar-accion.es-mic { display: none; }
 /* el botón de ondas («Conversar») en la barra de la charla con la secretaría */
 .redactar-barra .redactar-conversar:hover { color: var(--texto); }
+
+/* celular: con la cara de la secretaría en la barra (es «Hablar»), el botón «Hablar» común no va */
+.riel-sec-movil:not(.oculto):not(:empty) ~ .riel-item[data-globo="hablar"] { display: none; }

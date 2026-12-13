@@ -299,7 +299,7 @@ App.Proyectos = (function () {
     if (v.tipo === 'tarea') App.Nav.ir('#/trabajo/tareas/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'flujo') App.Nav.ir('#/trabajo/flujos/ver/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'corrida') App.Nav.ir('#/trabajo/flujos/' + encodeURIComponent(v.ref));
-    else if (v.tipo === 'entrega') App.Nav.ir('#/archivos/entregables/' + encodeURIComponent(v.ref));
+    else if (v.tipo === 'entrega') App.Nav.ir('#/hecho/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'reunion') App.Nav.ir('#/reuniones/' + encodeURIComponent(v.ref));
     else if (v.tipo === 'charla') {
       var ag = (v.ref.split(':')[1]) || '';

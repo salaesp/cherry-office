@@ -583,7 +583,7 @@ App.Parte = (function () {
 
   /* la lista de entregas en un estado: '' = todas (el historial, en Archivos › Entregas), 'sin_revisar' = lo que falta */
   function verEntregas(estado) {
-    if (!estado) { App.Nav.ir('#/archivos/entregables'); return; }
+    if (!estado) { App.Nav.ir('#/hecho'); return; }
     if (App.Entregables && App.Entregables.lista) App.Entregables.lista(estado); else App.Nav.ir('#/bandeja/revisar');
   }
 
