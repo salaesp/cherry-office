@@ -97,3 +97,8 @@
 .ag-sigue .proy-check.ag-ok svg + svg { display: none; }
 .ag-sigue .proy-check.ag-ok:hover { color: var(--texto); background: var(--hover-fila); }
 .ag-atr { margin-top: 2px; }
+
+/* en la Bandeja: «Hoy | Semana» arriba de la agenda */
+.ag-cab { display: flex; margin: 0 0 10px; }
+.ag-cab .seg { flex: none; }
+.ag-manana { margin-top: 10px; }

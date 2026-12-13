@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { accionesDe } from '../../src/acciones.js'
 import { audioDe, leerWav } from '../../src/audio.js'
 import { mcpDe } from '../../src/consultas.js'
-import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando } from '../../src/delegar.js'
+import { Delegaciones, delegacionesDe, herramientasDelegar, instruccionesCharla, leerCuando, TarjetasStore } from '../../src/delegar.js'
 import { OficinaStore, type Oficina } from '../../src/oficina.js'
 import { SugerenciaRespuesta } from '../../src/sugerencia-respuesta.js'
 import { Sandbox, esperar } from '../support/sandbox.js'
@@ -105,6 +105,10 @@ describe('delegar desde la charla', () => {
     // el hilo: la charla donde trabajó nico (la tarjeta plegada de Hablar lo abre)
     expect(typeof t.hilo).toBe('string')
     expect(t.hilo).not.toBe(S1)
+    expect(t.tePregunta).toBe(false)
+    // si nico deja una pregunta abierta en ese hilo, la tarjeta lo dice («Nico te hace una pregunta»)
+    new TarjetasStore(b.servicios.store.db).crear({ oficina: carpeta, agente: 'nico', sid: t.hilo, turno: 1, tipo: 'pregunta', estado: 'abierta', datos: { texto: '¿En pesos?' } })
+    expect((await tarjetas()).tarjetas[0].tePregunta).toBe(true)
     expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.agente).toBe('nico')
     const p = encargoDeNico()!.at(-1)!
     expect(p).toContain('Encargo que Ana le pidió a Marce (Rol de marce) en una charla, para vos')

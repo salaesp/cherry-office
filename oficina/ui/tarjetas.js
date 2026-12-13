@@ -94,14 +94,15 @@ App.Tarjetas = (function () {
     var abrir = function () {
       if (t.hilo) App.Agente.abrirSesion(t.para, t.hilo);
     };
-    var linea = (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])
+    var linea = t.tePregunta ? nombre(t.para) + ' te hace una pregunta'
+      : (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])
       + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
     var ent = t.entrega ? h('button.btn.chico' + (t.estado === 'hecha' ? '.primario' : ''), { type: 'button',
       onclick: function (ev) { ev.stopPropagation(); App.Entregables.abrir(t.entrega); } }, 'Ver') : null;
-    return h('div.tj-plegada.' + t.estado, { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
+    return h('div.tj-plegada.' + t.estado + (t.tePregunta ? '.te-pregunta' : ''), { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
       onclick: abrir, onkeydown: function (ev) { if (ev.key === 'Enter') abrir(); } },
       a.avatar ? App.retratoImg(a, 'retrato-mini', 48) : h('span.tj-ico', App.icono('flecha')),
-      h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.estado === 'corriendo' ? h('span.giro') : null, linea)),
+      h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.tePregunta ? h('i.tj-pl-punto') : t.estado === 'corriendo' ? h('span.giro') : null, linea)),
       ent, t.hilo ? App.icono('derecha') : null);
   }
   function delegacion(t, op) {

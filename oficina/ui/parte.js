@@ -78,7 +78,7 @@ App.Parte = (function () {
       volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
     if (vista === 'juez') return App.cabPanel({ icono: 'regla', titulo: 'Lo que decidió el juez', sub: sub,
       volver: { texto: 'Bandeja', accion: function () { App.salirSubvista(alaBandeja); } } });
-    return App.cabPanel({ icono: 'bandeja', titulo: 'Bandeja', sub: sub });
+    return App.cabPanel({ icono: 'bandeja', titulo: 'Pendiente', sub: sub });
   }
 
   function cargar(conGiro) {
@@ -490,9 +490,8 @@ App.Parte = (function () {
      y todas las entregas (Archivos › Entregas). El uso del plan está en el dock (compu) y en «Más» (celular) */
   function pie(p) {
     var filas = [
-      App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad }),
-      App.fila({ cmp: true, marca: 'bandeja', titulo: 'Entregas', sub: 'Todo lo que entregaron los agentes', alTocar: function () { verEntregas(''); } })
-    ];
+      App.fila({ cmp: true, marca: 'parte', titulo: 'Actividad', sub: resumenPaso((p || {}).paso), alTocar: irActividad })
+    ];   // las entregas ya no van acá: son «Hecho», en la barra
     return App.caja(filas, 'bandeja-pie');
   }
 
@@ -761,7 +760,7 @@ App.Parte = (function () {
   /* el detalle en una hoja (celular o panel angosto): arriba, cuál es de las que te esperan y «Saltar» a la que sigue */
   function abrirHojaDet(it) {
     if (hojaDet) { pintarHojaDet(it); return; }
-    hojaDet = App.hoja({ titulo: 'Bandeja', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
+    hojaDet = App.hoja({ titulo: 'Pendiente', ancho: 560, sinPie: true, clase: 'hoja-det', alCerrar: function () {
       hojaDet = null; det = null;
       if (fuera) { fuera = false; elegida = null; pegada = null; return; }
       if (!ancho) { elegida = null; pegada = null; }

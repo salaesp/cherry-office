@@ -24,6 +24,7 @@ App.Agenda = (function () {
   var LIBRE = 120;      // minutos sin nada desde los que un rato cuenta como libre
   var DESDE = 8 * 60, HASTA = 22 * 60;   // la parte del día en que se buscan ratos libres
   var dia = 0;          // días desde hoy (0 = hoy)
+  var semana = false;   // en la Bandeja: «Hoy» (el día en chico, como en Hoy B) o «Semana» (la tira de días y la línea de ahora)
   var datos = null;     // {agenda, tareas, proyectos, asuntos (los de la secretaría)} de la última carga
   var cajas = [];       // las secciones armadas: {el, hoy} (se repintan en el lugar)
   var pedido = 0, cargado = 0;
@@ -248,7 +249,15 @@ App.Agenda = (function () {
   function bloqueSigue(it, clave) {
     var r = renglonDe(it, { clave: clave, sigue: true });
     var ok = r.querySelector('.ag-r-marca .proy-check:not(.hecho)');
-    if (ok) { ok.appendChild(App.icono('ok')); ok.classList.add('ag-ok'); r.appendChild(ok.parentNode); }
+    if (ok) {
+      ok.appendChild(App.icono('ok')); ok.classList.add('ag-ok'); r.appendChild(ok.parentNode);
+      /* al tocar el ✓, un aviso dice qué sigue después («Listo «…». Sigue …, 09:30.») */
+      ok.addEventListener('click', function () {
+        var c = claveDe(it), resto = delDia(fechaDia(0)).filter(function (x) { return x.min !== null && claveDe(x) !== c && fin(x) > ahoraMin(); });
+        var sig = resto[0], tit = function (x) { return x.tipo === 'hito' ? x.x.texto : x.tipo === 'evento' ? x.e.titulo : x.t.titulo; };
+        App.aviso('Listo «' + tit(it) + '».' + (sig ? ' Sigue «' + tit(sig) + '», ' + verHora(sig.min) + '.' : ' No queda nada más con hora hoy.'));
+      });
+    }
     return h('div.ag-sigue', h('div.ag-sigue-cab', it.min <= ahoraMin() ? 'Ahora' : 'Sigue · ' + cuantoFalta(it.min)), r);
   }
   /* un rato libre: se toca para crear una tarea a esa hora */
@@ -342,9 +351,11 @@ App.Agenda = (function () {
   }
   /* pinta una sección. `hoy`: la versión corta (el resumen del dock y la hoja del celular): sin la tira de días, sin lo
      que ya pasó ni los ratos libres, como «lo que queda de hoy» */
-  function pintarEn(el, hoy) {
-    var hijos = [], d = hoy ? 0 : dia, fecha = fechaDia(d), clave = ymd(fecha);
-    if (!hoy) {
+  function pintarEn(el, hoy, conSelector) {
+    /* en la Bandeja, «Hoy» es la versión corta (sin la tira de días, sin la línea de ahora ni los ratos libres) */
+    var corta = hoy || (conSelector && !semana);
+    var hijos = [], d = corta ? 0 : dia, fecha = fechaDia(d), clave = ymd(fecha);
+    if (!corta) {
       var dias = h('div.ag-dias', { role: 'tablist', 'aria-label': 'Día' });
       for (var i = 0; i < DIAS; i++) (function (n) {
         var f = fechaDia(n), hay = hayAlgo(f);
@@ -359,24 +370,36 @@ App.Agenda = (function () {
     /* hoy: lo que sigue arriba, chico; después el resto del día; lo de antes (atrasado) debajo, plegado */
     var sigue = d === 0 ? loQueSigue(fecha) : null;
     if (sigue) hijos.push(bloqueSigue(sigue, clave));
-    var filas = listaDelDia(fecha, hoy, sigue ? claveDe(sigue) : null);
+    var filas = listaDelDia(fecha, corta, sigue ? claveDe(sigue) : null);
     if (sigue && filas.some(function (f) { return f.classList.contains('ag-r') && !f.classList.contains('pasada'); })) hijos.push(h('div.ag-rot', 'Después'));
     if (filas.length) hijos.push(h('div.ag-lista' + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : ''), filas));
     else if (!sigue) hijos.push(h('div.ag-nada', d === 0 ? 'Nada más para hoy.' : 'Nada para este día.'));
     var atr = d === 0 ? bloqueAtrasadas(clave) : null;
     if (atr) hijos.push(h('div.ag-rot', 'De antes'), atr);
     var rutinas = rutinasDelDia(fecha);
-    if (hoy) rutinas = rutinas.filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
+    if (corta) rutinas = rutinas.filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
     if (rutinas.length) hijos.push(h('div.ag-rot', d === 0 ? 'La oficina hoy' : 'La oficina ese día'), h('div.ag-lista.ag-oficina', rutinas.map(renglonRutina)));
+    /* «Mañana · N cosas»: abre la semana en mañana */
+    if (conSelector && corta) {
+      var man = delDia(fechaDia(1)).length;
+      if (man) hijos.push(h('button.ag-r.ag-plegado.ag-manana', { type: 'button', onclick: function () { semana = true; dia = 1; pintar(); } },
+        h('span.ag-r-hora'), h('span.ag-r-marca', h('span.ag-r-ico', App.icono('calendario'))),
+        h('span.ag-r-txt', h('span.ag-r-tit', 'Mañana · ' + (man === 1 ? '1 cosa' : man + ' cosas'))), h('span.ag-flecha', App.icono('derecha'))));
+    }
     hijos.push(pie());
     App.vaciar(el);
-    App.add(el, h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda')), hijos);
+    var cab = conSelector
+      ? h('div.ag-cab', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver de tu agenda', valor: semana ? 'semana' : 'hoy',
+          opciones: [{ valor: 'hoy', titulo: 'Hoy' }, { valor: 'semana', titulo: 'Semana' }],
+          alCambiar: function (v) { semana = v === 'semana'; if (!semana) dia = 0; pintar(); } }))
+      : h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda'));
+    App.add(el, cab, hijos);
   }
   /* todas las secciones a la vista (la de la Bandeja y la del resumen pueden estar a la vez) */
   function pintar() {
     if (!datos) return;
     cajas = cajas.filter(function (c) { return c.el.isConnected || c.nueva; });
-    cajas.forEach(function (c) { c.nueva = false; pintarEn(c.el, c.hoy); });
+    cajas.forEach(function (c) { c.nueva = false; pintarEn(c.el, c.hoy, !c.hoy); });
   }
 
   function cargar() {

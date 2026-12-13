@@ -958,8 +958,10 @@
         'aria-label': 'Nueva charla', onclick: function () { nueva(a.id); } }, App.icono('mas'));
       /* celular (bocetos de la cabecera, A): arriba «‹», la cara, el nombre con el rol debajo y los botones; abajo, la
          charla abierta a todo lo ancho (tocándola, las otras) con lo que lleva de contexto al lado */
-      var cab = App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: a.nombre,
-        sub: movil ? (a.rol || '') : subAgente(a), estado: movil ? null : chipContexto(a),
+      /* en «Hablar» (la charla de la secretaría, bocetos: Hablar) el título es el lugar; quién atiende va debajo */
+      var sa = App.secretaria && App.secretaria(), enHablar = !!(sa && sa.id === a.id && App.Nav && App.Nav.botonActual && App.Nav.botonActual() === 'hablar');
+      var cab = App.cabPanel({ clase: 'agente-cab', icono: foto, titulo: enHablar ? 'Hablar' : a.nombre,
+        sub: enHablar ? 'Te atiende ' + a.nombre : movil ? (a.rol || '') : subAgente(a), estado: movil ? null : chipContexto(a),
         acciones: movil ? [botonDetalles(a, false)] : [tituloMenu(a), nuevaBtn, botonDetalles(a, true)],
         mas: function () { return itemsCharla(a); } });
       if (movil) cab.appendChild(h('div.agente-charla-fila', tituloMenu(a), chipContexto(a)));
@@ -1074,7 +1076,7 @@
     App.add(cuerpo, lista, sug, h('div.bajar-fila', bajar));
     /* a la secretaría se le piden cosas (docs/plan-secretaria-creadora.md), y se le puede pegar cómo trabajás */
     var esSecretaria = !!(App.secretaria && App.secretaria() && App.secretaria().id === a.id);
-    var invitacion = (esSecretaria ? 'Pedile algo a ' : 'Escribile a ') + a.nombre + '…';
+    var invitacion = esSecretaria ? 'Pedile algo a la oficina…' : 'Escribile a ' + a.nombre + '…';
     var txt = h('textarea.campo', { rows: 1, placeholder: invitacion, maxlength: esSecretaria ? 60000 : 20000 });
     /* un solo botón grande (como WhatsApp): con la caja vacía graba un audio; con algo escrito o adjunto, envía */
     /* onmousedown sin default: tocarlo no le saca el foco al campo. Si no, en el celular el primer toque solo baja el
@@ -1304,7 +1306,8 @@
         return cargarConsultas(a.id).then(function () { if (actual === a.id && pestana === 'chat') render(); });
       }).catch(function () { chats[a.id] = []; render(); });
     }
-    setTimeout(function () { txt.focus(); }, 60);
+    /* en el celular no: el foco solo no abre el teclado y el campo queda tomado sin que lo hayas tocado */
+    if (!App.tactil()) setTimeout(function () { txt.focus(); }, 60);
   }
 
   /* la charla de una corrida (una tarea, un paso de flujo, un encargo): arriba, de dónde viene, y el camino de vuelta a

@@ -1183,8 +1183,8 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
   /* Revisar una entrega: sube desde abajo como las demás hojas */
   .hoja-revisar { max-width: none; }
   /* escribiendo en una charla: la barra de abajo y lo que sobra de la cabecera se esconden para que se vea la charla */
-  .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
-  .app:has(.redactar textarea:focus) .riel { display: none; }
+  .teclado .app:has(.redactar textarea:focus) { --alto-pestanas: 0px; }
+  .teclado .app:has(.redactar textarea:focus) .riel { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .emergente.acciones-hoja { animation: none; } }
 

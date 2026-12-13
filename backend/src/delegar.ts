@@ -722,11 +722,13 @@ export class Delegaciones {
     delete datos.citado
     delete datos.novedad
     // la charla donde trabaja el colega (Hablar: la tarjeta plegada del encargo abre ese hilo)
-    let hilo: string | null = null
+    let hilo: string | null = null, te = false
     if (t.tipo === 'delegacion' && t.ejecucion !== undefined) {
       try { const sid = txt(this.store.db.query('SELECT sid FROM ejecuciones WHERE id=?', [t.ejecucion])[0]?.sid ?? ''); hilo = sid || null } catch {}
+      // ¿te dejó una pregunta en ese hilo que todavía espera? (la tarjeta plegada lo avisa: «Tomás te hace una pregunta»)
+      if (hilo) try { te = this.store.db.query("SELECT 1 AS x FROM charla_res WHERE sid=? AND tipo='pregunta' AND estado='abierta' LIMIT 1", [hilo]).length > 0 } catch {}
     }
-    return { id: t.id, tipo: t.tipo, estado: t.estado, agente: t.agente, session: t.sid, turno: t.turno, ejecucion: t.ejecucion ?? null, ...(t.tipo === 'delegacion' ? { hilo } : {}), ...datos, creado: new Date(t.creado * 1000).toISOString() }
+    return { id: t.id, tipo: t.tipo, estado: t.estado, agente: t.agente, session: t.sid, turno: t.turno, ejecucion: t.ejecucion ?? null, ...(t.tipo === 'delegacion' ? { hilo, tePregunta: te } : {}), ...datos, creado: new Date(t.creado * 1000).toISOString() }
   }
 }
 

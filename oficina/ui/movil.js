@@ -41,6 +41,19 @@ App.movil = (function () {
     if (alto > 0) raiz.style.setProperty('--alto-app', alto + 'px');
     raiz.style.setProperty('--tope-app', tope + 'px');
   }
+  /* el teclado está abierto si el alto visible bajó bastante respecto del mayor visto en esta orientación y hay un campo
+     con el foco: así la barra de abajo se esconde solo con el teclado de verdad, no porque un campo tenga el foco */
+  var mayor = {};
+  function teclado() {
+    var o = window.innerWidth > window.innerHeight ? 'h' : 'v', alto = vv ? vv.height : window.innerHeight;
+    mayor[o] = Math.max(mayor[o] || 0, window.innerHeight, alto);
+    var el = document.activeElement, campo = el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(el.type)));
+    raiz.classList.toggle('teclado', !!campo && alto < mayor[o] - 120);
+  }
+  var medirSolo = medir;
+  medir = function () { medirSolo(); teclado(); };
+  document.addEventListener('focusin', function () { setTimeout(teclado, 300); });
+  document.addEventListener('focusout', function () { setTimeout(teclado, 50); });
   medir();
   window.addEventListener('resize', medir);
   if (vv) { vv.addEventListener('resize', medir); vv.addEventListener('scroll', medir); }

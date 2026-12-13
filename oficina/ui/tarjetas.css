@@ -321,3 +321,5 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-opciones.chips .tj-opcion b { font-weight: 500; }
 .tj-elegiste { display: flex; align-items: center; gap: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
 .tj-elegiste svg { width: 14px; height: 14px; flex: none; }
+.tj-plegada.te-pregunta .tj-pl-est { color: var(--aviso); font-weight: 600; }
+.tj-pl-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); flex: none; }

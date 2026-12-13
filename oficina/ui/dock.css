@@ -125,7 +125,7 @@
     background: var(--panel); color: var(--texto); box-shadow: var(--sombra-alta); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; animation: hoy-pil-subir var(--t-media) ease; }
   .modo-movil .hoy-pildora:active { background: var(--panel-2); }
   /* con algo abierto (una charla, una entrega) o escribiendo, no tapa */
-  .modo-movil .app.con-detalle .hoy-pildora, .modo-movil .app:has(.redactar textarea:focus) .hoy-pildora { display: none; }
+  .modo-movil .app.con-detalle .hoy-pildora, .modo-movil.teclado .app:has(.redactar textarea:focus) .hoy-pildora { display: none; }
   .hoy-pildora .hoy-vivo { margin: 0; animation: latir 1.6s ease-in-out infinite; }
   .hoy-pil-caras { display: flex; flex: none; }
   .hoy-pil-caras .hoy-cara { width: 22px; height: 22px; box-shadow: 0 0 0 2px var(--panel); }
