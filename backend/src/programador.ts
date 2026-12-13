@@ -26,7 +26,7 @@ import { registrarModulo, type Servicios } from './servicios.js'
 import { num, txt, type Fila, type SQLiteDB } from './sqlite.js'
 import { CajaArchivos, CajaCosto } from './stream.js'
 import {
-  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, esperaRepetida, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, esPorHoras, reglaPorHoras, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
+  Programacion, ValidarTareas, esUnica, esEspera, esDeUnaVez, sigueEsperando, vigiaEfectivo, cadaEspera, finEspera, consignaVigia, esquemaVigia, leerVigia, sistemaLlegada, secretariaActiva, esperaRepetida, hastaEnDias, type EsperaTarea, type VigiaEspera, esquemaAviso, hayQueAvisar, leerAviso, esquemaConfirmacion, leerConfirmacion, reglaConfirmacion, esPorHoras, reglaPorHoras, type IATarea, fechaInicio, mensajeTarea, reglaSinNovedades, tareaJSON, zonaDelSistema, type OrigenTarea, type TareaProgramada,
 } from './tareas.js'
 import { Slug, Validar, largo, prefijo } from './validar.js'
 
@@ -840,7 +840,12 @@ export class Programador implements ProgramadorEntregas {
     if (t.ia) aplicarEleccion(ctx, t.ia)
     if (t.sistema) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${t.sistema}` : t.sistema
     // tarea común: la respuesta final viene estructurada, con las marcas de si hay algo para avisar
-    if (this.conAviso(ej.tarea)) ctx.esquema = esquemaAviso
+    // una delegación «solo confirmar»: la respuesta final es un ok (`hecho`) y, si hace falta, una nota; sin nota no hay entrega
+    const confirma = this.s.motor.id === 'claude-code' && this.soloConfirma(act.carpeta, ej.tarea)
+    if (confirma) {
+      ctx.esquema = esquemaConfirmacion
+      ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${reglaConfirmacion}` : reglaConfirmacion
+    } else if (this.conAviso(ej.tarea)) ctx.esquema = esquemaAviso
     else if (t.esquema) ctx.esquema = t.esquema
     for (const r of v.reglasExtra) if (!(ctx.reglas ?? []).includes(r)) ctx.reglas = [...(ctx.reglas ?? []), r]
     // MCP también fuera del chat: token con el perfil del agente, que vive lo que dura la corrida
@@ -853,7 +858,7 @@ export class Programador implements ProgramadorEntregas {
     if (v.previo === undefined) this.vencerPreguntas(carpeta, ej)
     const caja = new CajaCosto()
     const escritos = new CajaArchivos()
-    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[]; avisar?: boolean }> => {
+    const r = await motor.conCarrilDe(carpeta, agente, async (): Promise<{ texto: string; error?: string; denegados: Denegacion[]; avisar?: boolean; soloOk?: boolean }> => {
       const tokenMCP = mcpUrl !== undefined && mcp ? mcp.emitir({ oficina: carpeta, agente, sid, perfil: ctx.perfilMCP, pedido: this.pedidoDe(act.carpeta, ej.tarea) }) : undefined
       try {
         store.asegurarSesion(sid, agente, carpeta, !Programador.esCharla(ej.tarea))
@@ -862,6 +867,15 @@ export class Programador implements ProgramadorEntregas {
           (obs) => motor.chat({ agente, mensaje: v.mensaje, sid, activa: v.activa, carpeta, obs, ctx, tokenMCP }))
         store.marcarActiva(sid)
         // con respuesta estructurada, `texto` es el JSON crudo: en la charla y la entrega va solo `respuesta`
+        // «solo confirmar»: con el ok y sin nota, en la charla queda un «Hecho.» y no se entrega nada; con nota (algo para
+        // sugerir, o no pudo) la nota es la entrega. Sin respuesta estructurada (claude viejo) entrega su texto como siempre
+        const conf = confirma ? leerConfirmacion(res.estructurada) : undefined
+        if (conf) {
+          const soloOk = conf.hecho && conf.nota === ''
+          const texto = soloOk ? 'Hecho.' : conf.nota !== '' ? conf.nota : 'No pude hacerlo.'
+          store.agregar(sid, 'a', texto)
+          return { texto, denegados: res.denegados, soloOk }
+        }
         const aviso = t.esquema ? undefined : leerAviso(res.estructurada)
         // con un esquema propio (la revisión de una tarea que espera) queda el JSON, que lee quien la lanzó
         const texto = aviso ? aviso.respuesta.trim() : t.esquema && res.estructurada !== undefined ? JSON.stringify(res.estructurada) : res.texto
@@ -910,8 +924,8 @@ export class Programador implements ProgramadorEntregas {
     const marca = !this.conAviso(ej.tarea) ? '' : ` aviso=${r.avisar === undefined ? 'sin_marca' : r.avisar ? 'si' : 'no'}${ej.manual ? ' manual' : ''}`
     this.s.log.info(`tarea ${ej.tarea} agente=${agente} estado=${r.error === undefined ? 'ok' : 'error'}${marca}${sinNovedades ? ' sin_novedades' : ''}${pregunto ? ' pregunto' : ''}`)
     // sin entrega no hay quien la dé por hecha: una de una sola vez se marca acá
-    if (sinNovedades || pregunto) this.marcarHecha(carpeta, t)
-    if (r.error === undefined && !sinNovedades && !pregunto && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
+    if (sinNovedades || pregunto || r.soloOk) this.marcarHecha(carpeta, t)
+    if (r.error === undefined && !sinNovedades && !pregunto && !r.soloOk && !this.sinEntrega.some((f) => { try { return f(ej.tarea) } catch { return false } })) {
       const entrega = entregas.registrar({
         oficina: carpeta, agente, nombre: def.nombre, origen, ref: ej.tarea, titulo: nombre, texto: r.texto, sid,
         archivos: ArchivosEntrega.relativos(archivos, carpeta), costo,
@@ -929,6 +943,12 @@ export class Programador implements ProgramadorEntregas {
 
   private preguntas(): { preguntasAbiertas(oficina: string, sid: string): number; vencerPreguntas(oficina: string, sids: string[]): number } | undefined {
     return this.s.huecos.delegaciones as ReturnType<Programador['preguntas']>
+  }
+
+  /** ¿La corrida de esta tarea es de una delegación «solo confirmar»? (delegar.ts) */
+  private soloConfirma(oficina: string, tarea: string): boolean {
+    if (!Programador.esCharla(tarea)) return false
+    return (this.s.huecos.delegaciones as { soloConfirma?(oficina: string, tarea: string): boolean } | undefined)?.soloConfirma?.(oficina, tarea) === true
   }
 
   /** Preguntas sin contestar que dejó la corrida de la charla `sid`. */
