@@ -128,7 +128,11 @@ App.Tarjetas = (function () {
   function pregunta(t, op) {
     op = op || {};
     var abierta = t.estado === 'abierta', deTarea = !!t.tarea;
-    var ops = (t.opciones || []).map(function (o, i) {
+    /* ya contestada con una opción: queda «Elegiste …» en gris, sin la lista (bocetos: Chips) */
+    var elegida = !abierta && typeof t.elegida === 'number' && t.opciones && t.opciones[t.elegida];
+    /* opciones cortas y sin detalle: chips redondos en fila, como respuestas rápidas */
+    var chips = (t.opciones || []).length && (t.opciones || []).every(function (o) { return !o.detalle && String(o.texto || '').length <= 32; });
+    var ops = elegida ? [] : (t.opciones || []).map(function (o, i) {
       return h('button.tj-opcion' + (t.elegida === i ? '.sel' : ''), { disabled: !abierta, onclick: function (ev) { ev.currentTarget.disabled = true; decidir(t, 'responder', i, op.alCambiar); } },
         h('b', o.texto), o.detalle ? h('small', o.detalle) : null);
     });
@@ -145,7 +149,8 @@ App.Tarjetas = (function () {
     var descartar = abierta ? boton('Descartar', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }) : null;
     var pie = [ver, descartar].filter(Boolean);
     return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', estado,
-      [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones', ops) : null, nota ? h('div.tj-nota', nota) : null, contestar],
+      [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones' + (chips ? '.chips' : ''), ops) : null,
+       elegida ? h('div.tj-elegiste', App.icono('ok'), h('span', 'Elegiste «' + elegida.texto + '»')) : null, nota ? h('div.tj-nota', nota) : null, contestar],
       pie.length ? pie : null);
   }
 

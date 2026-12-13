@@ -314,3 +314,10 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .arroba-op { display: flex; align-items: center; text-align: left; font: inherit; padding: 6px 8px; border: 0; border-radius: var(--r-control); background: none; color: var(--texto); cursor: pointer; }
 .arroba-op.sel, .arroba-op:hover { background: var(--panel-2); }
 .arroba-op .retrato-mini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; image-rendering: pixelated; margin-right: 8px; }
+
+/* respuestas rápidas: chips redondos en fila; ya contestada, una línea gris */
+.tj-opciones.chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.tj-opciones.chips .tj-opcion { min-height: 40px; padding: 0 16px; border-radius: 999px; justify-content: center; }
+.tj-opciones.chips .tj-opcion b { font-weight: 500; }
+.tj-elegiste { display: flex; align-items: center; gap: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.tj-elegiste svg { width: 14px; height: 14px; flex: none; }

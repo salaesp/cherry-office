@@ -371,6 +371,26 @@ App.Entregables = (function () {
     });
   }
 
+  /* si lo hecho vive afuera (un doc o una planilla en Drive, un mail en Gmail, un evento): «Abrir en …» va primero en su
+     menú. Sale del primer enlace de Google que aparece en lo que dejó, o de la conversación del mail que mandó. */
+  var AFUERA = [[/^https:\/\/(docs|drive|sheets)\.google\.com\//, 'Abrir en Drive', 'carpeta'], [/^https:\/\/mail\.google\.com\//, 'Abrir en Gmail', 'mail'],
+    [/^https:\/\/calendar\.google\.com\//, 'Abrir en Calendar', 'calendario']];
+  function afuera(e, ac) {
+    var txt = [ac && ac.resultado, e.resumen, e.texto].filter(Boolean).join(' ');
+    var urls = txt.match(/https:\/\/[a-z]+\.google\.com\/[^\s)\]>"'«»]+/g) || [];
+    for (var i = 0; i < urls.length; i++) {
+      for (var j = 0; j < AFUERA.length; j++) if (AFUERA[j][0].test(urls[i])) return { url: urls[i].replace(/[.,;:]+$/, ''), texto: AFUERA[j][1], icono: AFUERA[j][2] };
+    }
+    var hilo = ac && ac.mail && ac.estado === 'hecha' && (ac.mail.threadId || ac.mail.hilo);
+    if (hilo) return { url: 'https://mail.google.com/mail/u/0/#all/' + encodeURIComponent(hilo), texto: 'Abrir en Gmail', icono: 'mail' };
+    return null;
+  }
+
+  function notaFila(e) {
+    var q = nombreDe(e);
+    return tipoEntrega(e) + ' · ' + (e.origen === 'reunion' ? 'de una reunión' : q === 'Vos' ? 'lo subiste vos' : 'lo dejó ' + q);
+  }
+
   /* una entrega en la lista: quién y hace cuánto; a la derecha UNA cosa: «Listo» (o aprobar la propuesta) si espera algo
      tuyo, el estado si está trabajando, falló o fue reemplazada, o la flecha. Lo demás («Pedir cambios», «Descartar»),
      en su «⋯» */
@@ -417,8 +437,10 @@ App.Entregables = (function () {
         api().post('/api/entregas/' + e.id + '/fijar', { fijada: !e.fijada }).then(function () { despues(e.fijada ? 'Ya no está fijada.' : 'Fijada arriba de todo.'); }).catch(App.fallo);
       } });
     }
+    var fuera = afuera(e, ac);
+    if (fuera) mas.unshift({ texto: fuera.texto, icono: fuera.icono, accion: function () { window.open(fuera.url, '_blank', 'noopener'); } });
     return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: (conTipo ? tipoEntrega(e) + ' · ' : '') + nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
-      flecha: !principal && !estado, mas: mas.length ? mas : null, sinPuntos: conTipo, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
+      flecha: !principal && !estado, mas: mas.length ? mas : null, notaMas: notaFila(e), sinPuntos: conTipo, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
       clase: 'entrega-fila-ui' + (e.estado === 'sin_revisar' ? '.nueva' : '') });
   }
 

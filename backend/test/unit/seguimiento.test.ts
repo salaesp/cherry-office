@@ -120,6 +120,23 @@ describe('todos los asuntos juntos', () => {
     expect((await llamar(b, 'POST', '/api/seguimiento', {})).status).toBe(405)
   })
 
+  test('?resueltos=1: los resueltos del último mes, cada uno con la entrega del mismo agente que más se le parece', async () => {
+    const { b, carpeta, g } = await preparar()
+    g.guardarTema(carpeta, 'marce', { tema: 'Medir la batería del charm', estado: 'resuelto' })
+    g.guardarTema(carpeta, 'marce', { tema: 'Cargar los servicios de diciembre', estado: 'resuelto' })
+    g.guardarTema(carpeta, 'marce', { tema: 'Viejo', estado: 'resuelto', hoy: haceDias(60) })
+    g.guardarTema(carpeta, 'marce', { tema: 'Abierto', nota: 'x' })
+    const e = b.servicios.entregas.crear({ oficina: carpeta, agente: 'marce', origen: 'charla', ref: 'x1', titulo: 'Batería del charm por estado', texto: 'medido' })!
+    b.servicios.entregas.crear({ oficina: carpeta, agente: 'sofia', origen: 'charla', ref: 'x2', titulo: 'Servicios de diciembre', texto: 'de otra' })
+    expect((await llamar(b, 'GET', '/api/seguimiento')).obj.resueltos).toBeUndefined()
+    const r = (await llamar(b, 'GET', '/api/seguimiento', undefined, { resueltos: '1' })).obj
+    const rs = r.resueltos as any[]
+    expect(rs.map((t) => t.titulo).sort()).toEqual(['Cargar los servicios de diciembre', 'Medir la batería del charm'])
+    expect(rs.find((t) => t.titulo === 'Medir la batería del charm').entrega).toMatchObject({ id: e.id, titulo: 'Batería del charm por estado' })
+    expect(rs.find((t) => t.titulo === 'Cargar los servicios de diciembre').entrega).toBeUndefined()
+    expect((r.asuntos as any[]).map((t) => t.titulo)).toEqual(['Abierto'])
+  })
+
   test('en el parte: un solo renglón con los trabados de los agentes, nunca los de la secretaría', async () => {
     const { b, carpeta, g } = await preparar()
     await llamar(b, 'PUT', '/api/secretaria', { agente: 'sofia' })

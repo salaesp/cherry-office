@@ -447,6 +447,40 @@ export function asuntosDeTodos(s: Servicios, g: SeguimientoAgentes, carpeta: str
   return out.sort((a, b) => Number(b.trabado) - Number(a.trabado) || (a.trabado ? b.diasSinMovimiento - a.diasSinMovimiento : b.actualizado.localeCompare(a.actualizado)) || a.titulo.localeCompare(b.titulo))
 }
 
+/** Los asuntos que se resolvieron en los últimos `dias` días, lo último primero, cada uno con lo que dejó: la entrega
+ *  del mismo agente, de esos días (hasta una semana antes de cerrarlo y un día después), que más se le parece por el
+ *  título. No hay un lazo guardado entre los dos: si ninguna se parece lo bastante, va sin entrega. */
+export function resueltosDeTodos(s: Servicios, g: SeguimientoAgentes, carpeta: string, oficina: Oficina, dias = 30, hoy = new Date()): Obj[] {
+  const desde = diaLocal(new Date(hoy.getTime() - dias * 86_400_000))
+  const out: (AsuntoDe & { entrega?: Obj })[] = []
+  for (const a of oficina.agentes) for (const t of g.temas(carpeta, a.id, 'resuelto', hoy)) if (t.actualizado.slice(0, 10) >= desde) out.push({ ...t, agente: a.id, privado: false })
+  const sec = typeof oficina.secretaria?.agente === 'string' ? oficina.secretaria.agente : ''
+  const mem = s.huecos.secretariaMemoria as TemasSecretaria | undefined
+  if (sec && mem && oficina.agentes.some((a) => a.id === sec)) {
+    for (const t of mem.temas(carpeta)) if (t.estado === 'resuelto' && t.actualizado.slice(0, 10) >= desde) out.push({ ...t, agente: sec, privado: true })
+  }
+  out.sort((a, b) => b.actualizado.localeCompare(a.actualizado) || a.titulo.localeCompare(b.titulo))
+  const lista = out.slice(0, 20)
+  const porAgente = new Map<string, { id: number; titulo: string; creada: number; estado: string }[]>()
+  for (const t of lista) {
+    if (!porAgente.has(t.agente)) {
+      let es: { id: number; titulo: string; creada: number; estado: string }[] = []
+      try { es = s.entregas.lista(carpeta, { agente: t.agente, limite: 200 }).map((e) => ({ id: e.id, titulo: e.titulo, creada: e.creada, estado: e.estado })) } catch {}
+      porAgente.set(t.agente, es)
+    }
+    const cierre = Date.parse(t.actualizado.slice(0, 10) + 'T12:00:00') / 1000
+    if (!Number.isFinite(cierre)) continue
+    let mejor: { id: number; titulo: string; creada: number; estado: string } | undefined, puntos = 0
+    for (const e of porAgente.get(t.agente) ?? []) {
+      if (e.creada < cierre - 7.5 * 86_400 || e.creada > cierre + 1.5 * 86_400) continue
+      const p = similitud(t.titulo, e.titulo)
+      if (p > puntos) { puntos = p; mejor = e }
+    }
+    if (mejor && puntos >= 0.3) t.entrega = { id: mejor.id, titulo: mejor.titulo, creada: mejor.creada }
+  }
+  return lista
+}
+
 /** Los asuntos trabados de los agentes, en UN renglón del parte (Hoy): «N asuntos sin movimiento» y los primeros títulos.
  *  Sin los de la secretaría: son privados y los trabados de ella ya van en su reporte («Seguimiento»). */
 export function bloqueosAsuntos(s: Servicios, g: SeguimientoAgentes, carpeta: string, oficina: Oficina, hoy = new Date()): Obj[] {
@@ -468,11 +502,13 @@ export function instalar(s: Servicios) {
   mcpDe(s)?.registrarHerramientas(herramientasSeguimiento)
   s.router.nucleo.push(async ({ method, partes, query, body }) => atender(s, g, method, partes, query, body))
   // GET /api/seguimiento: todos los asuntos abiertos (con los de la secretaría: es para la persona)
-  s.router.nucleo.push(async ({ method, partes }) => {
+  // con ?resueltos=1, también los resueltos del último mes, cada uno con la entrega que dejó (si se encuentra)
+  s.router.nucleo.push(async ({ method, partes, query }) => {
     if (partes[1] !== 'seguimiento' || partes.length !== 2) return null
     if (method !== 'GET') return no405
     const a = s.oficinas.requerirActiva()
-    return [200, { asuntos: asuntosDeTodos(s, g, a.carpeta, a.oficina, true) }]
+    const asuntos = asuntosDeTodos(s, g, a.carpeta, a.oficina, true)
+    return [200, query.resueltos ? { asuntos, resueltos: resueltosDeTodos(s, g, a.carpeta, a.oficina) } : { asuntos }]
   })
   bloqueosExtra.push((_s, act, ahora) => _s === s ? bloqueosAsuntos(s, g, act.carpeta, act.oficina, ahora) : [])
 }

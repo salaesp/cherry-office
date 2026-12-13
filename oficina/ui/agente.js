@@ -1041,6 +1041,27 @@
     }, true);
   }
 
+  /* con la charla de la secretaría vacía, el campo muestra pedidos de ejemplo escribiéndose solos, para que se vea qué se
+     le puede pedir. Se corta al tocar el campo, al escribir o cuando la charla ya tiene algo (y sin animaciones, nada) */
+  var EJEMPLOS = ['Contratá a alguien que lleve mis gastos', 'Todos los lunes, resumime los mails de proveedores',
+    'Pasale a Tomás el presupuesto de Seba', 'Armá un flujo para cargar las facturas', '@tomas ¿cómo venimos con diciembre?'];
+  function ejemplos(txt, lista, invitacion) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var i = 0, j = 0, borrando = false, reloj = null;
+    function vacia() { return ![].some.call(lista.children, function (c) { return !c.classList.contains('chat-intro'); }); }
+    function quieto() { return !txt.isConnected || document.activeElement === txt || txt.value || !vacia(); }
+    function paso() {
+      if (quieto()) { txt.placeholder = invitacion; if (txt.isConnected && vacia()) reloj = setTimeout(paso, 1500); return; }
+      var ej = EJEMPLOS[i % EJEMPLOS.length], espera = 55;
+      if (!borrando) { j++; if (j >= ej.length) { borrando = true; espera = 1800; } }
+      else { j -= 2; if (j <= 0) { j = 0; borrando = false; i++; espera = 500; } else espera = 20; }
+      txt.placeholder = ej.slice(0, j) + (j ? '' : '…');
+      reloj = setTimeout(paso, espera);
+    }
+    reloj = setTimeout(paso, 1200);
+    txt.addEventListener('focus', function () { txt.placeholder = invitacion; });
+  }
+
   /* ---------------- conversación ---------------- */
   function pintarChat(a, cuerpo, pie) {
     var lista = h('div.chat'), sug = h('div.sugerencias');
@@ -1104,7 +1125,7 @@
     if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
     var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
-    if (esSecretaria) arroba(a, txt, redactar);
+    if (esSecretaria) { arroba(a, txt, redactar); ejemplos(txt, lista, invitacion); }
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
     function grabar() {

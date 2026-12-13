@@ -219,8 +219,16 @@ App.Parte = (function () {
   var JUEZ_MIRA = 'el juez lo está mirando';
   /* lo que te espera, en orden: preguntas y propuestas de las charlas, acciones, cambios en la oficina, «Para la memoria»,
      los flujos que te tocan y los avisos que piden algo */
-  function filasEsperan(p, pend, alCambiar, cx) {
-    var out = [], sf = sinFlujos(p, pend);
+  /* por qué lo propone, en una línea: lo que ya comprobó, o de dónde salió («Mamá por WhatsApp: «…»») */
+  function porQueSugiere(a) {
+    if (a.nota) return a.nota;
+    var o = a.origen; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+    if (!o || !(o.de || o.cita)) return '';
+    return [o.de, o.por ? 'por ' + o.por : ''].filter(Boolean).join(' ') + (o.cita ? (o.de ? ': ' : '') + '«' + o.cita + '»' : '');
+  }
+  /* `sug`: si viene, las acciones que propone la secretaría van ahí (el bloque «<Secretaría> sugiere»), con su porqué */
+  function filasEsperan(p, pend, alCambiar, cx, sug) {
+    var out = [], sf = sinFlujos(p, pend), sec = App.secretaria && App.secretaria();
     sf.tarjetas.forEach(function (t) {
       var ag = App.agente(t.agente), quien = b(nombre(t.agente)), frase;
       if (t.tipo === 'pregunta') frase = [quien, ' te pregunta: ', t.texto];
@@ -233,6 +241,13 @@ App.Parte = (function () {
         cx: cx, item: { clave: 't' + t.id, tipo: 'tarjeta', espera: true, t: t }, alTocar: function () { aCharla(t.agente, t.session); } }));
     });
     (pend.acciones || []).forEach(function (a) {
+      var pq = sug && sec && a.agente === sec.id ? porQueSugiere(a) : '';
+      if (pq) {
+        sug.push(renglon({ punto: 'espera', marca: 'chispa', frase: [h('b', a.resumen || 'Una acción'), h('small.rg-porque', pq)], title: (a.resumen || '') + ' — ' + pq,
+          cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null, cx: cx, item: { clave: 'a' + a.id, tipo: 'accion', espera: true, a: a },
+          alTocar: function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); } }));
+        return;
+      }
       out.push(renglon({ punto: 'espera', marca: App.agente(a.agente) || 'chispa', frase: [b(nombre(a.agente)), ' te propone: ', a.resumen || 'una acción'],
         cuando: a.juezMira ? null : a.creada, cuandoTxt: a.juezMira ? JUEZ_MIRA : null, cx: cx, item: { clave: 'a' + a.id, tipo: 'accion', espera: true, a: a },
         alTocar: function () { if (a.entrega) App.Entregables.abrir(a.entrega); else aCharla(a.agente, a.sid); } }));
@@ -456,10 +471,13 @@ App.Parte = (function () {
     }
     /* op.alElegir(item): lo que se resuelve sin salir se elige en vez de navegar (la Bandeja abre su detalle; Hoy la abre ahí) */
     var cx = op.alElegir ? { elegir: op.alElegir, items: [] } : null;
-    var esperan = filasEsperan(p, pend, op.alCambiar, cx);
+    var sug = [], esperan = filasEsperan(p, pend, op.alCambiar, cx, sug);
     var ent = filasEntregas(p, pend, op.alCambiar, cx);
     var fj = filaJuez(pend), filas = esperan.concat(ent.espera, ent.leer, fj ? [fj] : []);
     if (filas.length) out.push(h('div.rg-lista', filas));
+    /* lo que la secretaría propone hacer por su cuenta, aparte y con el porqué (bocetos: Sugerencias) */
+    var sec = App.secretaria && App.secretaria();
+    if (sug.length) out.push(App.seccion((sec ? sec.nombre : 'La secretaría') + ' sugiere', h('div.rg-lista.rg-sugiere', sug), { cuenta: String(sug.length) }));
     var cxT = cx ? { elegir: cx.elegir, items: [] } : null;
     var tr = seccionTrabajando(p, cxT);
     if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));

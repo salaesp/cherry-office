@@ -51,13 +51,13 @@ App.Trabajo = (function () {
       api().get('/api/flujos/corridas', { estado: 'abiertas', limite: 100 }).then(function (r) { return r.corridas || []; }).catch(function () { return []; }),
       api().get('/api/flujos').then(function (r) { return r.flujos || []; }).catch(function () { return null; }),
       api().get('/api/proyectos', { estado: 'todos' }).then(function (r) { return r.proyectos || []; }).catch(function () { return null; }),
-      api().get('/api/seguimiento').then(function (r) { return r.asuntos || []; }).catch(function () { return null; })
+      api().get('/api/seguimiento', { resueltos: 1 }).then(function (r) { return r; }).catch(function () { return null; })
     ]).then(function (rs) {
       if (n !== pedido || !abiertoPanel()) return;
       /* el refresco solo no rearma la pantalla si nada cambió */
       var js = JSON.stringify(rs), igual = !conGiro && datos && js === ultimoJs && Date.now() - ultimoPintado < 5 * 60000;
       ultimoJs = js;
-      datos = { tareas: rs[0], corridas: rs[1], flujos: rs[2], proyectos: rs[3], asuntos: rs[4] };
+      datos = { tareas: rs[0], corridas: rs[1], flujos: rs[2], proyectos: rs[3], asuntos: rs[4] ? rs[4].asuntos || [] : null, resueltos: (rs[4] && rs[4].resueltos) || [] };
       firmaCorridas = firma(rs[1]);
       if (App.Tareas) App.Tareas.insignia(rs[0]);
       if (!igual) { ultimoPintado = Date.now(); pintar(); }
@@ -170,6 +170,16 @@ App.Trabajo = (function () {
         c.flujos.enMarcha ? plural(c.flujos.enMarcha, 'en marcha', 'en marcha') : 'ninguno en marcha')));
     return h('div.trab-inicio', { role: 'tablist' }, lograr, solos);
   }
+  function filaResuelto(t) {
+    var fila = filaAsunto(t);
+    if (!t.entrega) return fila;
+    var e = t.entrega, a = App.agente(t.agente);
+    return h('div.trab-resuelto', fila,
+      h('button.trab-dejo', { type: 'button', title: 'Abrir «' + e.titulo + '»', onclick: function () { App.Entregables.abrir(e.id); } },
+        h('span.trab-dejo-codo', { 'aria-hidden': 'true' }),
+        h('span.trab-dejo-txt', h('b', e.titulo), h('small', 'Entrega de ' + (a ? a.nombre : t.agente) + ' · ' + App.hace(e.creada))),
+        App.icono('derecha')));
+  }
   function filaAsunto(t) {
     var a = App.agente(t.agente) || { id: t.agente, nombre: t.agente };
     return App.MemoriaAgente.filaAsunto(a, t, { marca: a, title: a.nombre + ' · ' + t.titulo, botones: true, calmo: true, alCambiar: recargar });
@@ -185,12 +195,16 @@ App.Trabajo = (function () {
   function listaAsuntos() {
     var as = datos.asuntos;
     if (as === null) return App.avisoCaja('error', 'No pude traer los asuntos.');
-    if (!as.length) return App.vacio('pin', 'Ningún asunto abierto', 'Un asunto es algo que un agente sigue: un encargo en curso, algo que espera de alguien, un trámite. Los anotan ellos mismos y los cierran cuando se resuelven.');
+    var res = datos.resueltos || [];
+    if (!as.length && !res.length) return App.vacio('pin', 'Ningún asunto abierto', 'Un asunto es algo que un agente sigue: un encargo en curso, algo que espera de alguien, un trámite. Los anotan ellos mismos y los cierran cuando se resuelven.');
     /* una sola lista, lo último que se movió arriba: lo quieto (casi siempre esperando a otro) ya lo avisa la Bandeja,
        acá no se separa ni se pinta en ámbar */
     var lista = as.slice().sort(function (a, b) { return String(b.actualizado || '').localeCompare(String(a.actualizado || '')); });
     var out = [h('p.ayuda.trab-lema', 'Lo que cada agente tiene en seguimiento. Con ✓ lo das por resuelto.')];
-    out.push(App.seccion('Abiertos', App.caja(lista.map(filaAsunto)), { cuenta: String(lista.length) }));
+    if (lista.length) out.push(App.seccion('Abiertos', App.caja(lista.map(filaAsunto)), { cuenta: String(lista.length) }));
+    else out.push(h('p.ayuda', 'Ningún asunto abierto.'));
+    /* lo resuelto en el último mes, cada uno con lo que dejó (bocetos: Resultado) */
+    if (res.length) out.push(App.seccion('Resueltos', App.caja(res.map(filaResuelto)), { cuenta: String(res.length) }));
     return out;
   }
 

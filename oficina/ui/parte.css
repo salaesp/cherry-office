@@ -424,3 +424,9 @@ a.recordar-charla:hover .recordar-charla-txt { border-color: currentColor; }
 .acc-cambios { margin-top: 20px; }
 .acc-cambios .det-resp { margin-bottom: 10px; }
 .acc-cambios .det-nota { margin: 6px 2px 0; }
+
+/* «Clara sugiere»: qué propone y, debajo, por qué */
+.rg-sugiere .rg-frase b { font-weight: 600; }
+.rg-porque { display: block; margin-top: 2px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rg-sugiere .rg-frase { white-space: normal; }
+.rg-sugiere .rg-frase > b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
