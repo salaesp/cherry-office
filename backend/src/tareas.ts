@@ -270,6 +270,40 @@ export const reglaSinNovedades =
   '`respuesta` un resumen corto (por ejemplo «Sin novedades»): así no le llega ningún aviso, queda solo en el historial. ' +
   'Ante la duda, o si hay algo aunque sea poco, marcá true.'
 
+// MARK: - solo confirmar
+
+/** Salida estructurada de una delegación «solo confirmar» (`soloConfirmar` en `delegar`): un ok básico (`hecho`) y, solo si
+ *  hace falta, una nota (algo para sugerir, o por qué no pudo). Con `hecho` true y sin nota no queda entrega de texto: la
+ *  tarjeta de la delegación pasa a «Listo» y listo. */
+export const esquemaConfirmacion = {
+  type: 'object',
+  properties: {
+    hecho: { type: 'boolean', description: 'true si hiciste lo que te pidieron; false si no pudiste.' },
+    nota: { type: 'string', description: 'Vacía si no hay nada más para contar. Solo si viste algo para sugerirle a la persona, o si no pudiste hacerlo (por qué). Sin repetir la confirmación ni lo que ella te contó.' },
+  },
+  required: ['hecho', 'nota'],
+  additionalProperties: false,
+} as const
+
+export type ConfirmacionTarea = { hecho: boolean; nota: string }
+
+/** El `structured_output` de una delegación «solo confirmar», si trae la forma de `esquemaConfirmacion`; si no (otro motor,
+ *  un Claude Code viejo), undefined: entonces entrega su texto como siempre. */
+export function leerConfirmacion(o: unknown): ConfirmacionTarea | undefined {
+  if (typeof o !== 'object' || o === null) return undefined
+  const x = o as Record<string, unknown>
+  if (typeof x.hecho !== 'boolean') return undefined
+  return { hecho: x.hecho, nota: typeof x.nota === 'string' ? x.nota.trim() : '' }
+}
+
+/** Instrucción de sistema de una delegación «solo confirmar». */
+export const reglaConfirmacion =
+  'Esta consigna es para hacerla y confirmar, no para entregar un texto. Tu respuesta final va en formato estructurado: ' +
+  '`hecho` (true si lo hiciste) y `nota`. Si lo hiciste y no hay nada más que la persona tenga que saber, poné hecho en true ' +
+  'y `nota` vacía: eso es todo el aviso. Usá `nota` (corta) solo si viste algo para sugerirle, o si no pudiste hacerlo ' +
+  '(hecho en false y por qué). En la nota va solamente eso: no confirmes que lo registraste ni repitas lo que la persona ' +
+  'te contó, el `hecho` ya lo dice.'
+
 /** Instrucción de sistema que se suma a una tarea que corre por horas: corre seguido, así que solo avisa si encontró algo. */
 export const reglaPorHoras = (t: TareaProgramada): string =>
   `Esta tarea corre seguido (${t.cadaHoras === 1 ? 'cada 1 hora' : `cada ${t.cadaHoras} horas`}). Marcá \`novedades\` o ` +

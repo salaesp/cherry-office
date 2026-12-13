@@ -95,6 +95,8 @@ App.Tarjetas = (function () {
     var cuerpo = [h('div.tj-tit', t.nombre), h('details.tj-consigna', h('summary', 'Consigna'), h('div', t.consigna))];
     if (t.estado === 'programada' && t.cuando) cuerpo.push(h('div.tj-nota', 'Para el ' + t.cuando.fecha.split('-').reverse().join('/') + ' a las ' + App.hora(t.cuando.hora) + '.'));
     if (t.estado === 'fallida' && t.error) cuerpo.push(h('div.tj-nota.error', t.error));
+    /* «solo confirmar»: dijo que lo hizo y no hubo nada más para contar, así que no hay entrega que ver */
+    if (t.estado === 'hecha' && t.soloConfirmar && !t.entrega) cuerpo.push(h('div.tj-nota', '✓ ' + para + ' confirmó que lo hizo.'));
     cuerpo.push(notaJuez(t.juezMira, t.auto && t.estado !== 'propuesta'));
     var cmp = compartido(t); if (cmp) cuerpo.push(cmp);
     var bs = [];

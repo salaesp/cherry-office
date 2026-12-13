@@ -107,6 +107,51 @@ describe('delegar desde la charla', () => {
     expect(p).toContain('Encargo que Ana le pidió a Marce (Rol de marce) en una charla, para vos')
   })
 
+  describe('solo confirmar', () => {
+    /** Delega con soloConfirmar y espera a que la tarjeta termine. */
+    async function confirmar(extra: string) {
+      Delegaciones.ventana = 0
+      const x = await preparar()
+      x.sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Registro de dolor', consigna: consigna + ' ' + extra, explicito: true, soloConfirmar: true } }])
+      await x.chat('MCP_LLAMAR decile a Nico que lo registre')
+      expect(await esperar(async () => ['hecha', 'fallida'].includes((await x.tarjetas()).tarjetas[0]?.estado), 20)).toBe(true)
+      return { ...x, t: (await x.tarjetas()).tarjetas[0] }
+    }
+
+    test('el colega confirma con un ok: la tarjeta queda hecha, sin entrega de texto, y se le pide la salida estructurada', async () => {
+      const { sb, t, b, carpeta } = await confirmar('')
+      expect(t).toMatchObject({ estado: 'hecha', soloConfirmar: true })
+      expect(t.entrega).toBeUndefined()
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })).toHaveLength(0)
+      const l = sb.llamadas.find((a) => a.includes('nico') && (a[a.length - 1] ?? '').includes(consigna))!
+      expect(JSON.parse(Sandbox.valor(l, '--json-schema')!).required).toEqual(['hecho', 'nota'])
+    })
+
+    test('si ve algo para sugerir, la nota es la entrega (sin repetir la confirmación)', async () => {
+      const { t, b, carpeta } = await confirmar('FAKE_SUGERENCIA')
+      expect(t.estado).toBe('hecha')
+      expect(t.entrega).toBeGreaterThan(0)
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.texto).toBe('Te sugiero seguir anotando a las 20:00.')
+    })
+
+    test('si no pudo, la nota explica por qué y queda como entrega', async () => {
+      const { t, b, carpeta } = await confirmar('FAKE_NO_PUDO')
+      expect(t.entrega).toBeGreaterThan(0)
+      expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.texto).toBe('No encontré el registro.')
+    })
+
+    test('sin soloConfirmar todo sigue igual: respuesta de texto y entrega', async () => {
+      Delegaciones.ventana = 0
+      const { sb, chat, tarjetas } = await preparar()
+      sb.llamadasMCP('marce', [{ name: 'delegar', arguments: { agente: 'nico', nombre: 'Presupuesto', consigna, explicito: true } }])
+      await chat('MCP_LLAMAR decile a Nico')
+      expect(await esperar(async () => (await tarjetas()).tarjetas[0]?.estado === 'hecha', 20)).toBe(true)
+      const t = (await tarjetas()).tarjetas[0]
+      expect(t.soloConfirmar).toBeUndefined()
+      expect(t.entrega).toBeGreaterThan(0)
+    })
+  })
+
   test('dentro de la ventana se puede deshacer y nunca corre; «ya» lo lanza sin esperar', async () => {
     Delegaciones.ventana = 300
     const { sb, chat, tarjetas, decidir, encargoDeNico } = await preparar()

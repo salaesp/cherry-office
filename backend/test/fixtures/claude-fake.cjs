@@ -33,6 +33,12 @@ const conEsquema = (s) => {
     const sv = { ocurrio: llego, evidencia: llego ? 'Llegó el mail de Bringit: guía ESP-123.' : 'Revisé el correo: nada todavía.' }
     return JSON.stringify({ ...o, result: JSON.stringify(sv), structured_output: sv })
   }
+  // una delegación «solo confirmar» (esquema con «hecho»): ok sin nota; con FAKE_SUGERENCIA en la consigna trae una nota, y
+  // con FAKE_NO_PUDO, hecho en false
+  if (esquema.includes('"hecho"')) {
+    const sv = { hecho: !mensajeFake.includes('FAKE_NO_PUDO'), nota: mensajeFake.includes('FAKE_SUGERENCIA') ? 'Te sugiero seguir anotando a las 20:00.' : mensajeFake.includes('FAKE_NO_PUDO') ? 'No encontré el registro.' : '' }
+    return JSON.stringify({ ...o, result: JSON.stringify(sv), structured_output: sv })
+  }
   const nada = mensajeFake.includes('NADA_PARA_AVISAR')
   const so = { respuesta: o.result, novedades: !nada, pendientes: false }
   return JSON.stringify({ ...o, result: JSON.stringify(so), structured_output: so })
