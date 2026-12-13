@@ -94,7 +94,8 @@ App.Tarjetas = (function () {
     var abrir = function () {
       if (t.hilo) App.Agente.abrirSesion(t.para, t.hilo);
     };
-    var linea = PLEGADA[t.estado] + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
+    var linea = (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])
+      + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
     var ent = t.entrega ? h('button.btn.chico' + (t.estado === 'hecha' ? '.primario' : ''), { type: 'button',
       onclick: function (ev) { ev.stopPropagation(); App.Entregables.abrir(t.entrega); } }, 'Ver') : null;
     return h('div.tj-plegada.' + t.estado, { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
