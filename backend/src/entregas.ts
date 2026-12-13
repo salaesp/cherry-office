@@ -27,6 +27,8 @@ export type Entrega = {
   creada: number
   estado: string
   revisada?: number
+  /** Cuándo la fijó la persona (queda arriba en «Hecho»); sin esto, no está fijada. */
+  fijada?: number
   padre?: number
   costo?: number
   /** Las notas de «Pedir cambios» con las que la persona pidió la versión siguiente (docs/plan-vista-previa.md). */
@@ -92,7 +94,7 @@ export function entregaJSON(e: Entrega): Obj {
   return {
     id: e.id, agente: e.agente, origen: e.origen, ref: e.ref, titulo: e.titulo, resumen: TextoEntrega.resumen(e.texto),
     sid: e.sid, archivos: e.archivos, creada: iso(e.creada), estado: e.estado,
-    revisada: e.revisada === undefined ? null : iso(e.revisada), padre: e.padre ?? null, costo: e.costo ?? null,
+    revisada: e.revisada === undefined ? null : iso(e.revisada), fijada: e.fijada !== undefined, padre: e.padre ?? null, costo: e.costo ?? null,
     notas: e.notas ?? [], retoques: (e.retoques ?? []).map((r) => ({ archivo: r.archivo, ts: iso(r.ts) })),
     // los reportes de la secretaría y las importaciones tienen formato fijo: la lista arma su tarjeta con el principio
     ...(e.origen === 'secretaria' || e.origen === 'importacion' ? { adelanto: largo(e.texto) > 3000 ? prefijo(e.texto, 3000) : e.texto } : {}),
@@ -159,7 +161,7 @@ function realAunqueFalte(p: string): string {
 
 // MARK: - SQLite
 
-const columnas = 'id,oficina,agente,origen,ref,titulo,texto,sid,archivos,creada,estado,revisada,padre,costo,notas,retoques'
+const columnas = 'id,oficina,agente,origen,ref,titulo,texto,sid,archivos,creada,estado,revisada,fijada,padre,costo,notas,retoques'
 
 function deFila(f: Fila): Entrega {
   let archivos: string[] = []
@@ -172,6 +174,7 @@ function deFila(f: Fila): Entrega {
     texto: txt(f.texto), sid: txt(f.sid), archivos, creada: num(f.creada), estado: txt(f.estado),
   }
   if (f.revisada !== null && f.revisada !== undefined) e.revisada = num(f.revisada)
+  if (f.fijada !== null && f.fijada !== undefined) e.fijada = num(f.fijada)
   if (f.padre !== null && f.padre !== undefined) e.padre = num(f.padre)
   if (f.costo !== null && f.costo !== undefined) e.costo = num(f.costo)
   const notas = listaJSON(f.notas)
@@ -220,6 +223,13 @@ export class Entregas {
     `)
     const cols = store.db.query('PRAGMA table_info(entregas)').map((f) => txt(f.name))
     for (const c of ['notas', 'retoques']) if (!cols.includes(c)) store.db.exec(`ALTER TABLE entregas ADD COLUMN ${c} TEXT`)
+    if (!cols.includes('fijada')) store.db.exec('ALTER TABLE entregas ADD COLUMN fijada REAL')
+  }
+
+  /** Fija o suelta una entrega (queda arriba en «Hecho»). No toca su estado. */
+  fijar(oficina: string, id: number, si: boolean): Entrega | undefined {
+    this.store.db.run('UPDATE entregas SET fijada=? WHERE oficina=? AND id=?', [si ? Date.now() / 1000 : null, oficina, id])
+    return this.una(oficina, id)
   }
 
   /** Guarda las notas con las que se pidieron cambios sobre esta entrega. */
@@ -257,12 +267,13 @@ export class Entregas {
   }
 
   /** De la más nueva a la más vieja. Filtros opcionales; `q` busca en el título, el texto y los archivos (sin distinguir mayúsculas). */
-  lista(oficina: string, { estado, agente, origen, q, limite = 100 }: { estado?: string; agente?: string; origen?: string; q?: string; limite?: number } = {}): Entrega[] {
+  lista(oficina: string, { estado, agente, origen, q, fijadas, limite = 100 }: { estado?: string; agente?: string; origen?: string; q?: string; fijadas?: boolean; limite?: number } = {}): Entrega[] {
     let sql = `SELECT ${columnas} FROM entregas WHERE oficina=?`
     const p: SQLValor[] = [oficina]
     if (estado !== undefined) { sql += ' AND estado=?'; p.push(estado) }
     if (agente !== undefined) { sql += ' AND agente=?'; p.push(agente) }
     if (origen !== undefined) { sql += ' AND origen=?'; p.push(origen) }
+    if (fijadas) sql += ' AND fijada IS NOT NULL'
     for (const palabra of (q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
       const patron = '%' + palabra.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
       sql += " AND (titulo LIKE ? ESCAPE '\\' OR texto LIKE ? ESCAPE '\\' OR archivos LIKE ? ESCAPE '\\')"

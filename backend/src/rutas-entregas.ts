@@ -108,6 +108,12 @@ export class EntregasRouter implements SubRouter {
         const archivos = bib.guardarDeEntrega(a, e, rels, dep, leer, d.seguir === true)
         return [200, { archivos, entrega: entregaJSON(e), sinRevisar: entregas.sinRevisar(a.carpeta) }]
       }
+      case 'fijar': {
+        const d = cuerpoOpcional(body)
+        const n = entregas.fijar(a.carpeta, id, d.fijada !== false)
+        if (!n) throw new ErrorAPI(500, 'No pude guardar.')
+        return [200, { entrega: entregaJSON(n) }]
+      }
       case 'sin-revisar': {
         if (e.estado === 'cambios') throw new ErrorAPI(409, 'Esa entrega ya tiene una versión nueva.')
         const n = entregas.marcar(a.carpeta, id, 'sin_revisar')
@@ -185,7 +191,7 @@ export class EntregasRouter implements SubRouter {
     const estado = filtro('estado')
     if (estado !== undefined && !estadosEntrega.includes(estado)) throw new ErrorAPI(400, '«estado» tiene que ser sin_revisar, revisada o cambios.')
     const limite = q.limite === undefined ? 100 : (entero(q.limite) ?? 100)
-    const lista = this.s.entregas.lista(a.carpeta, { estado, agente: filtro('agente'), origen: filtro('origen'), q: typeof q.q === 'string' ? q.q.slice(0, 200) : undefined, limite })
+    const lista = this.s.entregas.lista(a.carpeta, { estado, agente: filtro('agente'), origen: filtro('origen'), q: typeof q.q === 'string' ? q.q.slice(0, 200) : undefined, fijadas: q.fijadas === '1', limite })
     return [200, { entregas: lista.map(entregaJSON), sinRevisar: this.s.entregas.sinRevisar(a.carpeta) }]
   }
 }

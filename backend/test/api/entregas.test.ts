@@ -116,6 +116,26 @@ describe('Entregas (API)', () => {
     expect((det.obj.entrega as Obj | undefined)?.enCambios).toBe(false)
   })
 
+  test('fijar / soltar: queda marcada, filtra con fijadas=1 y no cambia el estado', async () => {
+    const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }] })
+    await chat(f.b, { agent: 'marce', message: 'ENTREGA:archivos/entregables/a.md', session: U.a })
+    await chat(f.b, { agent: 'marce', message: 'ENTREGA:archivos/entregables/b.md', session: U.b })
+    const es = await entregas(f)
+    expect(es.every((e) => e.fijada === false)).toBe(true)
+    const id = num(es[1]!.id)
+    const r = await f.post(`/api/entregas/${id}/fijar`)
+    expect((r.obj.entrega as Obj | undefined)?.fijada).toBe(true)
+    expect(str((r.obj.entrega as Obj | undefined)?.estado)).toBe('sin_revisar')
+    const fijadas = await entregas(f, { fijadas: '1' })
+    expect(fijadas.map((e) => num(e.id))).toEqual([id])
+    expect((await f.get(`/api/entregas/${id}`)).obj.entrega).toMatchObject({ fijada: true })
+    const suelta = await f.post(`/api/entregas/${id}/fijar`, { fijada: false })
+    expect((suelta.obj.entrega as Obj | undefined)?.fijada).toBe(false)
+    expect(await entregas(f, { fijadas: '1' })).toEqual([])
+    expect((await f.post('/api/entregas/9999/fijar')).status).toBe(404)
+    expect((await f.get(`/api/entregas/${id}/fijar`)).status).toBe(405)
+  })
+
   test('pedir cambios a un acta (sin conversación) da 409', async () => {
     const f = await Fix.crear({ agentes: [{ id: 'marce', depto: 'direccion' }, { id: 'pato', depto: 'direccion' }] })
     const r = await f.post('/api/reuniones', { tema: 'lanzamiento', agentes: ['marce', 'pato'] })
