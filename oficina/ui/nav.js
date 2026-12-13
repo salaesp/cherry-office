@@ -657,7 +657,9 @@ App.Nav = (function () {
     var trabajando = activa && App.Agente.ocupado && App.Agente.ocupado(id);
     var sub = [s.ts ? App.hace(s.ts) : null, conResumen && ult ? resumen : null].filter(Boolean).join(' · ');
     return filaLista_({ titulo: [pt.voz && App.Grabadora ? App.Grabadora.icono() : null, pt.texto], sub: sub || null, title: (pt.voz ? 'Nota de voz: ' : '') + pt.texto,
-      estado: esperanEn[s.session] ? App.estado('te_espera') : trabajando ? App.estado('trabajando') : null, flecha: false, alTocar: abrirCharla(id, s), clase: 'charla' }, activa);
+      estado: esperanEn[s.session] ? App.estado('te_espera') : trabajando ? App.estado('trabajando')
+        : sinLeer(id, s.session) ? h('span.punto-nuevo', { title: 'Te respondió' }) : null,
+      flecha: false, alTocar: abrirCharla(id, s), clase: 'charla' + (sinLeer(id, s.session) ? ' sin-leer' : '') }, activa);
   }
   /* --- charlas de tareas: las conversaciones de las corridas no van en las charlas de los detalles (taparían las tuyas); en
      «Ver todas» van mezcladas por fecha, con el reloj, y con el filtro «De tareas» solas (bocetos/charla-de-tarea.html, 5) --- */
@@ -853,6 +855,17 @@ App.Nav = (function () {
   }
   var ladoCache = {};   // agente -> { tareas|archivos|seguimiento: { lista, js } }: lo último que se trajo para Detalles
   function charlasDe(id) { return (sesiones || []).filter(function (s) { return s.agente === id; }); }
+  /* la charla con más movimiento reciente con `id` ({sid, t en ms}), o null: agente.js charlaConNovedad */
+  function ultimaCharla(id) {
+    var u = null;
+    charlasDe(id).forEach(function (s) { if (s.ts && (!u || s.ts > u.ts)) u = s; });
+    return u ? { sid: u.session, t: u.ts * 1000 } : null;
+  }
+  /* ¿es la charla que te respondió y todavía no viste? (el punto azul, como en la fila de la persona) */
+  function sinLeer(id, sid) {
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(id) : null;
+    return !!(nl && nl.sid === sid);
+  }
   /* el histórico con alguien: sus charlas con vos y las conversaciones de sus tareas y flujos, la más reciente primero */
   function historialDe(id) {
     return charlasDe(id).concat(sesTareas[id] || []).sort(function (x, y) { return (y.ts || 0) - (x.ts || 0); });
@@ -1080,7 +1093,7 @@ App.Nav = (function () {
           var act = s.session === actualSid;
           var ic = act ? 'ok' : !s.tarea ? 'charla' : s.tarea.tipo === 'flujo' ? 'flujo' : 'reloj';
           var tx = s.tarea ? s.tarea.nombre : titulo(s);
-          items.push({ texto: tx, icono: ic, nota: act ? 'abierta' : App.hace(s.ts), accion: function () {
+          items.push({ texto: tx, icono: ic, nota: act ? 'abierta' : !s.tarea && sinLeer(id, s.session) ? 'te respondió' : App.hace(s.ts), accion: function () {
             if (act) return;
             App.Agente.elegirCharla('#/equipo/' + encodeURIComponent(id) + '/' + s.session);
           } });
@@ -1121,6 +1134,6 @@ App.Nav = (function () {
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,
-    todasLasCharlas: todasLasCharlas, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
+    todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

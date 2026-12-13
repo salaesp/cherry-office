@@ -261,6 +261,8 @@
   function enviarMensaje(id, m) {
     if (!App.agente(id)) return;
     ocupado(id, true); corriendo[id] = m.sesion;
+    movida[id] = { sid: m.sesion, t: Date.now() };   // al volver a esta persona, se abre esta charla (charlaConNovedad)
+    if (sesiones[id] === m.sesion && actual === id) miradaEn[id] = Date.now();
     delete vivos[id]; delete cancelando[id]; delete pausadas[id];
     seguirVivo(id);
     var aca = function () { return sesiones[id] === m.sesion; };   // ¿sigue abierta la charla que mandó esto?
@@ -640,12 +642,34 @@
     actual = id; pestana = pest || (mismo ? pestana : 'chat');
     /* en la compu la ficha va al costado de la charla */
     if (esCompu() && pestana !== 'chat') { lado = pestana; pestana = 'chat'; }
+    var otra = !pest || pest === 'chat' ? charlaConNovedad(id) : null;
     App.Oficina.elegir(id);
     App.abrirDerecho('agente');   // primero: así ya está en su sección al pintar
-    pintar();
+    if (otra) abrirSesion(a, otra);   // la marca como vista (si era la que te respondió)
+    else {
+      pintar();
+      miradaEn[id] = Date.now();
+      /* el punto de «te respondió» se apaga cuando ves esa charla, no al abrir otra de la misma persona */
+      var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(id) : null;
+      if (App.Avisos && (!nl || nl.sid === sesiones[id])) App.Avisos.vistoAgente(id);
+    }
     if (esCompu() && App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(id);
-    if (App.Avisos) App.Avisos.vistoAgente(id);
     App.marcarEstados();
+  }
+
+  /* Tocar a alguien abre la charla donde pasó algo desde la última vez que la miraste: la que te respondió y no viste
+     (siempre esa: es lo que dice su punto azul), o donde le escribiste desde otro lado (Contestar en la Bandeja, el
+     micrófono, otro dispositivo). Si no pasó nada en otra charla, la que tenías abierta. Devuelve la sesión o null. */
+  var miradaEn = {};   // agente -> cuándo abriste por última vez una charla suya (ms)
+  var movida = {};     // agente -> {sid, t}: la última charla donde le escribiste desde este navegador
+  function charlaConNovedad(id) {
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(id) : null;
+    if (nl) return nl.sid !== sesiones[id] ? nl.sid : null;
+    var desde = miradaEn[id] || 0, mejor = null;
+    [movida[id], App.Nav && App.Nav.ultimaCharla ? App.Nav.ultimaCharla(id) : null].forEach(function (c) {
+      if (c && c.sid && c.t > desde && (!mejor || c.t > mejor.t)) mejor = c;
+    });
+    return mejor && mejor.sid !== sesiones[id] ? mejor.sid : null;
   }
 
   /* Dos caras: la charla (limpia, sin pestañas; en Charlas) y la ficha del agente (en Equipo, con su ruta por pestaña).
@@ -847,6 +871,7 @@
   function repintarLado(cual) {
     if (App.modoDerecho() !== 'agente' || !actual) return;
     var t = App.dom.derecho.querySelector('.charla-tit-txt'); if (t && App.Nav.tituloCharla) t.textContent = App.Nav.tituloCharla(actual);
+    var pm = App.dom.derecho.querySelector('.charla-menu-punto'); if (pm) pm.classList.toggle('oculto', !otraSinLeer(actual));
     if (lado === cual) { pintarSoloLado(); return; }
     if (lado !== 'detalles') return;
     /* en Detalles alcanza con la sección Charlas, si está a la vista (si no, por ejemplo con un archivo encima, todo) */
@@ -888,7 +913,13 @@
       /* sin sacarle el foco al campo: en el celular, al perderlo la cabecera vuelve a crecer y el título se corre bajo el dedo */
       onmousedown: function (e) { e.preventDefault(); },
       onclick: function (e) { App.Nav.menuCharlas(e.currentTarget, a.id); } },
-      h('span.charla-tit-txt', App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : 'Nueva charla'), App.icono('abajo'));
+      h('span.charla-tit-txt', App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : 'Nueva charla'),
+      /* te respondió en otra charla: el punto azul junto al título (en el menú, esa charla dice «te respondió») */
+      h('span.punto-nuevo.charla-menu-punto' + (otraSinLeer(a.id) ? '' : '.oculto'), { title: 'Te respondió en otra charla' }), App.icono('abajo'));
+  }
+  function otraSinLeer(id) {
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(id) : null;
+    return !!(nl && nl.sid !== sesiones[id]);
   }
   function chipContexto(a) {
     return App.ChipContexto.chip(a.id, function () {
@@ -2072,6 +2103,7 @@
     if (!App.agente(id)) return;
     guardarSesion(id);
     sesiones[id] = App.uuid(); chats[id] = []; delete siguientes[id]; delete borradores[id]; soltarCola(id);
+    miradaEn[id] = Date.now();   // empezaste otra: al volver, sigue esta (si no pasó nada en otra)
     App.ChipContexto.fijar(id, null);
     ladoMovil = false;
     sesionFija = sesiones[id];
@@ -2122,6 +2154,9 @@
   /* abre la conversación de una ejecución en la pestaña de chat (se puede seguir escribiendo en esa sesión) */
   function abrirSesion(a, sid, despues) {
     guardarSesion(a.id);
+    miradaEn[a.id] = Date.now();
+    var nl = App.Avisos && App.Avisos.charlaSinLeer ? App.Avisos.charlaSinLeer(a.id) : null;
+    if (nl && nl.sid === sid) App.Avisos.vistoAgente(a.id);   // es la que te respondió: ya la viste
     var g = porSesion[a.id + '|' + sid];
     /* con el agente respondiendo, lo guardado puede estar a medias: se trae de nuevo */
     if (g && !enCurso[a.id]) {
