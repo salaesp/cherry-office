@@ -26,3 +26,24 @@ export function separarTemporizador(texto: string): { texto: string; temporizado
   })
   return { texto: temporizador || limpio !== texto ? limpio.trimEnd() : texto, ...(temporizador ? { temporizador } : {}) }
 }
+
+/** Los temporizadores que la oficina le pasó al charm y todavía no sonaron: el celular los muestra contando para atrás
+ *  (en-curso.ts). En memoria: el que lleva la cuenta es el charm; si lo cortás ahí, el celular no se entera y lo saca
+ *  cuando llega la hora (o antes, con «Quitar»). */
+export class Temporizadores {
+  private seq = 0
+  private items: { id: number; texto: string; segundos: number; fin: number }[] = []
+  constructor(private readonly reloj: () => number = () => Date.now()) {}
+  agregar(t: { segundos: number; texto: string }) {
+    const ahora = this.reloj()
+    this.items = [...this.items.filter((x) => x.fin > ahora), { id: ++this.seq, texto: t.texto, segundos: t.segundos, fin: ahora + t.segundos * 1000 }].slice(-5)
+  }
+  quitar(id: number): boolean {
+    const antes = this.items.length
+    this.items = this.items.filter((x) => x.id !== id)
+    return this.items.length !== antes
+  }
+  lista() { const ahora = this.reloj(); return this.items.filter((x) => x.fin > ahora) }
+}
+
+export const temporizadores = new Temporizadores()

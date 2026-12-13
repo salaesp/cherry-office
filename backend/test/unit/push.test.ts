@@ -638,3 +638,18 @@ describe('push', () => {
     expect(pasoHora(t(11, 20, 0), t(12, 8, 0), ['09:00', '19:00'])).toBe(false)
   })
 })
+
+describe('aviso del límite de Claude', () => {
+  const ahora = new Date(2026, 11, 13, 10, 0)
+  test('una vez por ventana, con la hora en que vuelven a trabajar', () => {
+    const uso = { disponible: true, cinco_horas: { pct: 100, estado: 'limite', reinicia: new Date(2026, 11, 13, 15, 40).toISOString() }, semana: { pct: 40 } }
+    const m = queAvisar({}, (id) => id, { uso, ahora })
+    expect([...m.keys()]).toEqual([`limite:cinco_horas:${new Date(2026, 11, 13, 15, 40).toISOString()}`])
+    expect([...m.values()][0]).toMatchObject({ titulo: 'Llegaste al límite de Claude', texto: 'Se llenó el uso de las 5 horas. Los agentes vuelven a trabajar a las 15:40.', tag: 'limite-cinco_horas' })
+    expect(queAvisar({}, (id) => id, { uso: { disponible: true, cinco_horas: { pct: 80, estado: 'cerca' } }, ahora }).size).toBe(0)
+  })
+  test('la semanal dice el día', () => {
+    const uso = { semana: { estado: 'limite', reinicia: new Date(2026, 11, 17, 9, 5).toISOString() } }
+    expect([...queAvisar({}, (id) => id, { uso, ahora }).values()][0]!.texto).toBe('Se llenó el uso semanal. Los agentes vuelven a trabajar el jueves a las 9:05.')
+  })
+})

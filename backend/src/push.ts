@@ -141,7 +141,38 @@ export type Extras = { entregas?: Obj[]; preguntas?: Obj[]; color?: (id: string)
   /** los cambios en la oficina sin aprobar de /api/charlas/pendientes (uno por charla, con su `session`) */
   cambios?: Obj[]
   /** charlas que ya sonaron como «te respondió» hace poco: lo que esa respuesta dejó para contestar no suena otra vez */
-  respondidas?: Iterable<string> }
+  respondidas?: Iterable<string>
+  /** el uso del plan de Claude (GET /api/uso-claude): si una ventana llegó al límite, cuándo vuelve */
+  uso?: Obj
+  /** para decir la hora en que vuelve (por defecto, ahora) */
+  ahora?: Date }
+
+const diasSemana = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+/** «a las 15:40», «mañana a las 9:05» o «el jueves a las 9:05», en la hora de la compu de la oficina. */
+export function cuandoVuelve(t: Date, ahora: Date): string {
+  const h = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
+  const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const dias = Math.round((dia(t) - dia(ahora)) / 86_400_000)
+  return dias <= 0 ? `a las ${h}` : dias === 1 ? `mañana a las ${h}` : `el ${diasSemana[t.getDay()]} a las ${h}`
+}
+
+/** El aviso de que se llegó al límite del plan de Claude: uno por ventana (la clave lleva cuándo se reinicia). */
+export function avisosLimite(uso: Obj | undefined, ahora: Date): [string, Omit<Mensaje, 'tag'> & { tag: string }][] {
+  const out: [string, Omit<Mensaje, 'tag'> & { tag: string }][] = []
+  const ventanas: [string, string][] = [['cinco_horas', 'de las 5 horas'], ['semana', 'semanal'], ['semana_opus', 'semanal de Opus']]
+  for (const [k, cual] of ventanas) {
+    const v = uso && typeof uso[k] === 'object' && uso[k] !== null ? uso[k] as Obj : undefined
+    if (!v || !(v.estado === 'limite' || (typeof v.pct === 'number' && v.pct >= 100))) continue
+    const reinicia = typeof v.reinicia === 'string' ? new Date(v.reinicia) : undefined
+    const vale = reinicia && !Number.isNaN(reinicia.getTime()) && reinicia.getTime() > ahora.getTime() ? reinicia : undefined
+    out.push([`limite:${k}:${vale ? vale.toISOString() : ''}`, {
+      titulo: 'Llegaste al límite de Claude',
+      texto: vale ? `Se llenó el uso ${cual}. Los agentes vuelven a trabajar ${cuandoVuelve(vale, ahora)}.` : `Se llenó el uso ${cual}: los agentes no pueden trabajar hasta que se reinicie.`,
+      url: '/?movil=1#/bandeja/hoy', tag: `limite-${k}`, canal: 'avance',
+    }])
+  }
+  return out
+}
 /** Lo de la secretaría que cambia sus avisos (GET /api/secretaria/avisos): quién la atiende, si sus propuestas esperan al
  *  reporte y las entregas de reportes que no suenan (solo de fuentes «Sin aviso»). */
 export type AvisosSecretaria = { agente: string | null; propuestas: string; silenciosas: number[]
@@ -301,6 +332,7 @@ export function queAvisar(act: Obj, nombre: (id: string) => string, ex: Extras =
   // las que no vinieron de a una y esperan tu decisión (las para leer no suman, como el número de la Bandeja)
   const entregas = (Number(act.entregasPiden) || 0) - lista.filter((e) => clase(e) === 'piden').length
   if (entregas > 0) out.set(`entregas:${entregas}`, { titulo: entregas === 1 ? 'Una entrega te espera' : `${entregas} entregas te esperan`, texto: 'Tocá para verla en la Bandeja.', url: `${base}/bandeja/hoy`, tag: 'entregas', canal: 'entregas', cuenta: entregas })
+  for (const [k, m] of avisosLimite(ex.uso, ex.ahora ?? new Date())) out.set(k, m)
   return out
 }
 
@@ -315,6 +347,9 @@ export class AvisosPush {
   private seq = 0
   /** la última cuenta de cada resumen que cuenta y cuándo se vio: si vuelve después de pasar por 0, no suena de nuevo */
   private recuerdo = new Map<string, { cuenta: number; ts: number }>()
+  /** el último uso del plan de Claude que se miró y cuándo (para el aviso del límite) */
+  private uso?: Obj
+  private usoLeido = 0
   /** lo nuevo que espera a que se calme la actividad para salir junto (por tag: lo más nuevo de cada uno) */
   private tanda = new Map<string, Mensaje>()
   /** charlas que sonaron como «te respondió» y cuándo se vio el aviso por última vez (ver queAvisar, respondidas) */
@@ -686,6 +721,13 @@ export class AvisosPush {
       return r.status === 200 ? JSON.parse(r.json.toString('utf8')) as Obj : {}
     }
     const ex: Extras = {}
+    // el uso del plan, cada un par de minutos (avisar del límite no apura, y así no se le pregunta de más a la cuenta)
+    // (se lee aparte, sin esperarlo: la vuelta sigue con lo último que se supo)
+    if (Date.now() - this.usoLeido > 120_000) {
+      this.usoLeido = Date.now()
+      void leer('/api/uso-claude').then((u) => { this.uso = u.disponible ? u : undefined }, () => {})
+    }
+    if (this.uso) ex.uso = this.uso
     if ((Number(act.entregasSinRevisar) || 0) > 0) ex.entregas = ((await leer('/api/entregas', { estado: 'sin_revisar', limite: '10' })).entregas ?? []) as Obj[]
     if ((Number(act.teEsperan) || 0) > 0) {
       const p = await leer('/api/charlas/pendientes')
@@ -733,8 +775,10 @@ export class AvisosPush {
     if (tipo === 'vivo') {
       // una delegación en sus segundos para «Deshacer» (en-curso.ts): frenarla o que arranque ya, como en la tarjeta
       // o la medición (medicion.ts): terminarla o cancelarla
-      const d = /^delegacion-(\d+)$/.exec(id)
+      // o un temporizador del charm: sacarlo del celular
+      const d = /^delegacion-(\d+)$/.exec(id), tm = /^temporizador-(\d+)$/.exec(id)
       if (id === 'medicion' && ['terminar', 'cancelar'].includes(accion)) await pedir(`/api/medicion/${accion}`, {})
+      else if (tm && accion === 'quitar') await pedir(`/api/en-curso/temporizador/${tm[1]}/quitar`, {})
       else if (!d || !['cancelar', 'ya'].includes(accion)) throw new ErrorAPI(400, 'Esa acción no existe.')
       else await pedir(`/api/charlas/tarjetas/${d[1]}`, { accion })
       await this.mirarVivos()

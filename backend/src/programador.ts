@@ -13,7 +13,7 @@ import { ArchivosEntrega, iso, type Entrega } from './entregas.js'
 import { esObjeto, objeto, type Obj } from './json.js'
 import type { AgenteDef, Oficina } from './oficina.js'
 import type { OficinaActiva } from './oficinas.js'
-import { contexto } from './permisos.js'
+import { contexto, reglaPlan } from './permisos.js'
 import {
   PermisosTareasDB, mensajeContinuar, pedidoTareaJSON, pedidosDe, reglasUnaVez, type EsperaPermiso, type PedidoTarea,
 } from './permisos-tareas.js'
@@ -831,6 +831,11 @@ export class Programador implements ProgramadorEntregas {
     const { store, motor, config, entregas } = this.s
     const ctx = contexto(act, def, { dirsExtra: config.oficinaDirsExtra, actuar, catalogo: this.s.catalogo?.(), config })
     ctx.anotarRechazos = true
+    // una delegación que pidió la persona se sigue desde el celular: que anote sus pasos (en-curso.ts)
+    if (ej.tarea.startsWith(Programador.prefijoDelegar)) {
+      ctx.plan = true
+      ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${reglaPlan}` : reglaPlan
+    }
     // modelo, esfuerzo y ahorro propios de la tarea: pisan los del agente solo en esta corrida
     if (t.ia) aplicarEleccion(ctx, t.ia)
     if (t.sistema) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${t.sistema}` : t.sistema

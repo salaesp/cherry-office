@@ -853,6 +853,8 @@ export class ReunionesRouter implements SubRouter {
   private readonly vistos = new Map<string, Set<number>>()
   private readonly cerrando = new Set<string>()
   private readonly resumiendo = new Set<string>()
+  /** La ronda que corre en cada reunión y cuántos turnos tiene (para las Live Updates: «Ronda 2 de 3 · opinaron 2 de 4»). */
+  private readonly enRonda = new Map<string, { ronda: number; turnos: number }>()
 
   constructor(private readonly s: Servicios) {
     this.db = new ReunionesDB(s.store.db)
@@ -1267,7 +1269,21 @@ export class ReunionesRouter implements SubRouter {
       this.corriendo.delete(id)
       this.hablando.delete(id)
       this.restantes.delete(id)
+      this.enRonda.delete(id)
     }
+  }
+
+  /** Las reuniones con una ronda corriendo ahora: en qué ronda van, cuántas quedan y cuántos opinaron (en-curso.ts). */
+  enCurso(carpeta: string): { id: string; titulo: string; ronda: number; rondas: number; opinaron: number; turnos: number; habla?: string }[] {
+    const out: { id: string; titulo: string; ronda: number; rondas: number; opinaron: number; turnos: number; habla?: string }[] = []
+    for (const [id, r] of this.enRonda) {
+      const f = this.db.una(id, carpeta)
+      if (!f) continue
+      const opinaron = this.db.turnosDe(id).filter((t) => t.ronda === r.ronda).length
+      const habla = this.hablando.get(id)
+      out.push({ id, titulo: f.titulo, ronda: r.ronda, rondas: r.ronda + (this.restantes.get(id) ?? 0), opinaron: Math.min(opinaron, r.turnos), turnos: r.turnos, ...(habla ? { habla } : {}) })
+    }
+    return out
   }
 
   private habla(id: string, agente: string | undefined) {
@@ -1285,6 +1301,7 @@ export class ReunionesRouter implements SubRouter {
     const participantes = f.agentes.map((x) => agenteDe(of, x)).filter((x): x is AgenteDef => x !== undefined)
     const patron: PatronReunion = esPatron(f.patron) ? f.patron : 'debate'
     const plan = ReunionPatron.plan(patron, participantes.map((x) => x.id), f.lider, f.bandos ? { a: f.bandos.a ?? [], b: f.bandos.b ?? [] } : undefined)
+    this.enRonda.set(id, { ronda, turnos: plan.length })
     let ok = false
     let ultimo: string | undefined
     if (patron === 'mapreduce') {

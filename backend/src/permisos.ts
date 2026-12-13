@@ -39,6 +39,8 @@ export type ContextoOficina = {
   perfilMCP: string
   /** Reglas guardadas del agente (`AgenteDef.reglas`): van a `--allowedTools` en todas sus corridas. */
   reglas?: string[]
+  /** Encargo que la persona sigue desde el celular: puede anotar su lista de pasos (TodoWrite) y se le pide que lo haga. */
+  plan?: boolean
   /** Chat con la persona presente: lo no permitido se le pregunta (`--permission-prompt-tool`) en vez de rechazarse. */
   preguntar?: boolean
   /** Corrida sin la persona (tareas): Bash, Edit y Write visibles pero en `dontAsk`; lo no permitido se rechaza, queda en
@@ -601,6 +603,9 @@ function baseOficina(cfg: Config, ctx: ContextoOficina, agente: string): string 
 }
 
 /** Pide permiso en vivo solo un chat con la persona presente y con el servidor MCP andando. */
+/** Lo que se le pide a un encargo con `plan`: la lista de pasos es lo que la persona ve avanzar en el celular. */
+export const reglaPlan = '# Tu lista de pasos\nSi el encargo lleva más de dos pasos, al empezar anotá tu lista con TodoWrite (pasos cortos, en castellano, de lo que vas a hacer, no de cómo) y actualizala al terminar cada uno. La persona ve en el celular en qué paso vas, así que que sean reales: no agregues pasos de relleno. Si es corto o simple, no hace falta.'
+
 export const puedePreguntar = (ctx: ContextoOficina) => (ctx.preguntar ?? false) && ctx.mcpUrl !== undefined
 
 /** Modo automático (preferencia de toda la app): un clasificador de Claude Code revisa cada acción no permitida y la deja
@@ -623,6 +628,7 @@ export function herramientasOficina(cfg: Config, ctx: ContextoOficina, agente: s
   if (ctx.escritura.length > 0) { h += ',Edit,Write'; lista.push('Edit', 'Write') }
   for (const r of ctx.reglas ?? []) { const i = r.indexOf('('); if (i >= 0) sumar(r.slice(0, i)) }
   if (puedePreguntar(ctx) || ctx.anotarRechazos || modoAuto(cfg)) for (const n of herramientasPreguntables) sumar(n)
+  if (ctx.plan) sumar('TodoWrite')
   if (ctx.mcpUrl !== undefined) h += ',' + mcpDe(cfg, ctx).join(',')
   return h
 }
@@ -644,6 +650,7 @@ export function argumentos(cfg: Config, ctx: ContextoOficina, p: { agente: strin
   a.push(...(ctx.reglas ?? []))
   if (ctx.mcpUrl !== undefined) a.push(...mcpDe(cfg, ctx))
   if (puedePreguntar(ctx)) a.push(herramientaPermiso)
+  if (ctx.plan) a.push('TodoWrite')
   a.push(...ctx.permitidas)
   const op = opcionesEfectivas(cfg, ctx)
   // MCP del Claude Code de la persona apagados (o ninguno elegido): solo el servidor de la oficina (salvo que use

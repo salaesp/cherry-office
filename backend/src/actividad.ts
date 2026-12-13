@@ -2,7 +2,7 @@
 // lee el front por GET /api/actividad (Actividad.swift).
 import { randomUUID } from 'node:crypto'
 import type { Obj } from './json.js'
-import { CajaVivo, type EventoClaude, type Observador } from './stream.js'
+import { CajaVivo, type EventoClaude, type Observador, type PasoPlan } from './stream.js'
 import { largo, prefijo } from './validar.js'
 
 export type EstadoAgente = {
@@ -19,6 +19,11 @@ export type EstadoAgente = {
   sid?: string
   /** Lo que va escribiendo y haciendo, para mirarlo en vivo (GET /api/chat/vivo?session=…). */
   vivo?: CajaVivo
+  /** La última lista de pasos que anotó el agente (TodoWrite): en qué paso va, de verdad (las Live Updates de en-curso.ts). */
+  plan?: PasoPlan[]
+  /** Las herramientas que usó en esta corrida, sin repetir, en el orden en que las usó por última vez (hasta 40): por qué
+   *  fuentes ya pasó una revisión. */
+  usadas?: string[]
 }
 
 /** Lo que se sabe de una corrida al empezar. `ref`: a qué responde (el id de la tarea; `accion:<id>` si es una acción
@@ -120,9 +125,13 @@ export class ActividadRegistro {
       delete est.herramienta
       delete est.objetivo
     } else if (e.tipo === 'herramienta') {
+      // anotar el plan no es «hacer» algo: el estado sigue siendo el de antes
+      if (e.plan) { est.plan = e.plan; this.version++; return }
+      if (e.nombre === 'TodoWrite') return
       est.estado = ActividadRegistro.estado(e.nombre)
       est.herramienta = e.nombre
       est.objetivo = ActividadRegistro.tipoCreador(e.nombre) ?? e.objetivo
+      est.usadas = [...(est.usadas ?? []).filter((n) => n !== e.nombre), e.nombre].slice(-40)
     } else return
     this.version++
   }

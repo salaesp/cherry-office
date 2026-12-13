@@ -32,7 +32,7 @@ import { lineaAhora } from './hora.js'
 import { txt } from './sqlite.js'
 import { BorrarCharla } from './borrar-charla.js'
 import { instruccionSugerencias, recordarSugerencias, separarSugerencias, sugerenciasDe } from './sugerencias-charla.js'
-import { instruccionTemporizador, separarTemporizador } from './temporizador-charm.js'
+import { instruccionTemporizador, separarTemporizador, temporizadores } from './temporizador-charm.js'
 
 export const maxMensaje = 100_000
 
@@ -454,7 +454,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
           const archivos = ArchivosEntrega.enEntregables(ArchivosEntrega.relativos(escritos.valor, carpeta))
           const r: Obj = { reply: texto }
           if (sug.opciones.length > 0 && texto !== '') r.sugerencias = sug.opciones
-          if (tempo.temporizador) r.temporizador = tempo.temporizador
+          if (tempo.temporizador) { r.temporizador = tempo.temporizador; temporizadores.agregar(tempo.temporizador) }
           // cuánto ocupa ahora la charla (el chip de contexto); si claude no dijo la ventana, queda la que ya se sabía
           if (uso.valor) {
             try { store.fijarContexto(sid, uso.valor) } catch {}

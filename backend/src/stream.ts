@@ -10,11 +10,28 @@ import path from 'node:path'
 import { esObjeto } from './json.js'
 import { largo, prefijo } from './validar.js'
 
+/** Un paso de la lista que el agente arma con TodoWrite (en OpenCode, `todowrite`): lo que dice y si ya lo hizo o lo está haciendo. */
+export type PasoPlan = { texto: string; estado: 'pendiente' | 'haciendo' | 'hecho' }
+
+/** La lista de pasos de un TodoWrite (`{todos: [{content, status, activeForm?}]}`), si la trae. Solo texto corto. */
+export function planDe(nombre: string, input: Record<string, unknown>): PasoPlan[] | undefined {
+  if (nombre !== 'TodoWrite' || !Array.isArray(input.todos)) return undefined
+  const out: PasoPlan[] = []
+  for (const t of input.todos.slice(0, 30)) {
+    if (!esObjeto(t) || typeof t.content !== 'string' || t.content.trim() === '') continue
+    const st = t.status === 'completed' ? 'hecho' : t.status === 'in_progress' ? 'haciendo' : 'pendiente'
+    // mientras lo hace, la forma «en curso» que escribe el agente («Buscando precios») se lee mejor
+    const texto = st === 'haciendo' && typeof t.activeForm === 'string' && t.activeForm.trim() !== '' ? t.activeForm : t.content
+    out.push({ texto: largo(texto.trim()) > 80 ? prefijo(texto.trim(), 79) + '…' : texto.trim(), estado: st })
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export type EventoClaude =
   | { tipo: 'inicio'; sesion: string }
   | { tipo: 'pensando' }
   /** `detalle`: lo que se le pidió a la herramienta (comando, patrón, URL, encargo), hasta 600 caracteres. Solo el chat. */
-  | { tipo: 'herramienta'; nombre: string; objetivo?: string; detalle?: string; id?: string }
+  | { tipo: 'herramienta'; nombre: string; objetivo?: string; detalle?: string; id?: string; plan?: PasoPlan[] }
   /** Terminó la herramienta `id` (el de su `herramienta`): si falló y, si falló, la primera línea del error (hasta 160).
    *  `salida`: si salió bien, el comienzo de lo que devolvió (hasta `maxSalida`); solo lo lee acciones.ts. */
   | { tipo: 'herramientaFin'; id: string; error: boolean; motivo?: string; salida?: string }
@@ -61,6 +78,8 @@ export function parsearEvento(linea: string): EventoClaude[] {
         const det = detalle(b.name, input)
         if (det !== undefined) her.detalle = det
         if (typeof b.id === 'string' && b.id !== '') her.id = b.id
+        const plan = planDe(b.name, input)
+        if (plan) her.plan = plan
         const out: EventoClaude[] = [her]
         const p = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : ''
         if (escritoras.has(b.name) && p !== '') out.push({ tipo: 'archivo', ruta: p })

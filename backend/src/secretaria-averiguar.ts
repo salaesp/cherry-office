@@ -67,6 +67,8 @@ class AveriguarStore {
     return this.una(num(this.db.query('SELECT last_insert_rowid() AS id')[0]!.id))!
   }
   una(id: number) { const r = this.db.query('SELECT * FROM sec_averiguar WHERE id=?', [id])[0]; return r ? this.de(r) : undefined }
+  /** La que está corriendo en la oficina, si hay. */
+  enCurso(oficina: string) { const r = this.db.query("SELECT * FROM sec_averiguar WHERE oficina=? AND estado='corriendo' ORDER BY id DESC LIMIT 1", [oficina])[0]; return r ? this.de(r) : undefined }
   ultima(oficina: string, slug: string) { const r = this.db.query('SELECT * FROM sec_averiguar WHERE oficina=? AND slug=? ORDER BY id DESC LIMIT 1', [oficina, slug])[0]; return r ? this.de(r) : undefined }
   terminar(id: number, p: { estado: EstadoAveriguar; error?: string; sumados: string[] }) {
     this.db.run('UPDATE sec_averiguar SET estado=?, terminada=?, error=?, sumados=? WHERE id=?', [p.estado, Date.now() / 1000, p.error ?? null, JSON.stringify(p.sumados), id])

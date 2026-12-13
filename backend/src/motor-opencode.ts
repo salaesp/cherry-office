@@ -25,7 +25,7 @@ import type { IdentidadMCP } from './mcp-protocolo.js'
 import type { Capacidades, Motor, OpcionesSinAgente, PedidoChat, PedidoLectura, PedidoSoloLectura, RespuestaChat } from './motor.js'
 import { argumentos, variableTokenMCP, type ServidorExtra } from './permisos.js'
 import type { PermisosVivos } from './permisos-vivos.js'
-import { detalle as detalleHerramienta, motivoError, objetivo, salidaDe, type EventoClaude, type Observador } from './stream.js'
+import { detalle as detalleHerramienta, motivoError, objetivo, planDe, salidaDe, type EventoClaude, type Observador } from './stream.js'
 import { vedadasDatos } from './datos-vedados.js'
 import { InstaladorOpenCode, binarioInstalado } from './opencode-instalar.js'
 
@@ -66,6 +66,7 @@ export function permisoDe(h: string): string | undefined {
     case 'WebFetch': return 'webfetch'
     case 'WebSearch': return 'websearch'
     case 'Skill': return 'skill'
+    case 'TodoWrite': return 'todowrite'
   }
   if (h.startsWith('mcp__hq__')) return 'hq_' + h.slice('mcp__hq__'.length)
   if (h.startsWith('mcp__ofi_')) {
@@ -701,6 +702,8 @@ export class MotorOpenCode implements Motor {
               const det = detalleHerramienta(nombre, claudeInput)
               if (det !== undefined) her.detalle = det
               her.id = String(part.id)
+              const plan = planDe(nombre, input)
+              if (plan) her.plan = plan
               emitir(her)
             }
           }
