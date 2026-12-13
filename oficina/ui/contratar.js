@@ -254,6 +254,13 @@
       panel = App.emergente(b, caja, 'panel-charla');
     });
     b.valor = function () { return Object.assign({}, v); };
+    /* abrir el panel junto a otra cosa (en «Hablar» el botón no se ve: lo abre el «⋯», junto al campo) */
+    b.abrirEn = function (ancla) {
+      var caja = h('div.pc-cuerpo');
+      contenido(caja);
+      b._panel = caja;
+      panel = App.emergente(ancla, caja, 'panel-charla');
+    };
     pintar();
     return b;
   };

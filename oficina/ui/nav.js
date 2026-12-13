@@ -203,7 +203,9 @@ App.Nav = (function () {
   function botonDe(sec) {
     if (sec !== 'equipo') return sec;
     var r = leer();
-    return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a)) ? 'hablar' : 'equipo';
+    /* el hilo de un encargo (abierto desde Hablar) sigue siendo Hablar */
+    var hilo = r.sec === 'equipo' && App.Agente && App.Agente.hiloAbierto && App.Agente.hiloAbierto(r.a);
+    return r.sec === 'hablar' || (r.sec === 'equipo' && esHablar(r.a)) || hilo ? 'hablar' : 'equipo';
   }
   function marcarBoton() {
     var boton = botonDe(seccion);
@@ -1170,6 +1172,8 @@ App.Nav = (function () {
       var s = SECCIONES.filter(function (x) { return x.id === seccion; })[0]; return s ? s.texto : null;
     },
     pintarLista: pintarLista, elegirAgente: elegirAgente, relacionado: relacionado, repintarCharlas: repintarCharlas, precargarCharlas: precargarCharlas, ladoPersona: ladoPersona,
+    /* «Hablar» (agente.js): las charlas anteriores de la secretaría van arriba de la abierta, una tras otra */
+    charlasDe: function (id) { return sesiones ? charlasDe(id) : null; }, cargarCharlas: cargarSesiones, tituloDe: titulo,
     todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

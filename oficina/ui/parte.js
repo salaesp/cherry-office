@@ -432,6 +432,8 @@ App.Parte = (function () {
     (p.bloqueos || []).forEach(function (bl) {
       if (bl.tipo === 'corrida' && abiertos[String(bl.ref)]) return;   // ya está en el de su flujo
       if (bl.tipo === 'asuntos') return;   // asuntos quietos: casi siempre esperan a otro, no hay nada que hacer (el coordinador igual los ve)
+      /* un hito vencido ya está en la agenda («De antes», con su círculo para cerrarlo): no va dos veces */
+      if (bl.tipo === 'proyecto' && App.Agenda && /^Hito «/.test(bl.motivo || '')) return;
       var proy = bl.tipo === 'proyecto' || bl.tipo === 'proyectos';
       out.push(renglon({ marca: bl.tipo === 'corrida' ? 'flujo' : bl.tipo === 'espera' ? 'reloj' : proy ? 'bandera' : 'alerta',
         frase: proy ? [b(bl.titulo), bl.motivo ? ': ' + bl.motivo : ''] : [bl.texto], title: bl.texto,
@@ -480,7 +482,9 @@ App.Parte = (function () {
     if (sug.length) out.push(App.seccion((sec ? sec.nombre : 'La secretaría') + ' sugiere', h('div.rg-lista.rg-sugiere', sug), { cuenta: String(sug.length) }));
     var cxT = cx ? { elegir: cx.elegir, items: [] } : null;
     var tr = seccionTrabajando(p, cxT);
-    if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
+    /* sin nada que te espere: en Pendiente, una línea chica (lienzo, «Pendiente, rehecho»); en el resto, el «Todo al día» */
+    if (!n && !filas.length && op.nadaChico !== undefined) { if (op.nadaChico) out.push(h('div.pend-nada', App.icono('ok'), 'Nada te espera')); }
+    else if (!n && !filas.length) out.push(App.vacio('ok', 'Todo al día', 'Cuando un agente te entregue algo, te pregunte o te pida permiso, aparece acá.', op.botonesVacio || null));
     out.push(tr);
     var prox = op.sinMasTarde ? [] : (p.proximas || []).slice(0, op.max || 5);
     if (prox.length) out.push(App.seccion('Más tarde', App.caja(prox.map(filaProxima))));
@@ -520,7 +524,7 @@ App.Parte = (function () {
   if (App.on) ['actividad', 'trabajos'].forEach(function (ev) { App.on(ev, function () {
     if (!abiertoPanel() || vista !== 'pendientes' || !trabajandoEl || !trabajandoEl.parentNode || !ultimoParte) return;
     repintarTrabajando();
-    if (cabEl) cabEl.ponerSub(textoCuenta(cuenta(ultimoParte, ultimoPend)));
+    if (cabEl) { var nc = cuenta(ultimoParte, ultimoPend); cabEl.ponerSub(nc ? textoCuenta(nc) : null); }
     /* alguien dejó de trabajar: puede haber dejado algo (una pregunta nueva, una entrega); la lista se pone al día */
     if (ev === 'actividad') {
       var ahora = Object.keys(App.E.actividad || {}), termino = trabajaban.some(function (id) { return ahora.indexOf(id) < 0; });
@@ -615,20 +619,25 @@ App.Parte = (function () {
       mas: [{ texto: 'No mostrar más', icono: 'cerrar', accion: function () { try { localStorage.setItem(PRIMEROS, 'no'); } catch (e) {} alCambiar(); } }] })));
   }
 
-  /* la Bandeja: los grupos de arriba (los mismos que Hoy) y el pie; sin nada pendiente, «Todo al día» con dos botones
-     para empezar algo (de la lista única de «Nuevo…», app.js) */
+  /* Pendiente (lienzo, «Pendiente, rehecho»): arriba las pestañas «Hoy | Todo» para la pantalla entera; lo que te espera
+     (o «Nada te espera», chico) y tu agenda. En «Todo», al final, una línea con cómo le fue hoy a la oficina (Actividad) */
+  var pestanaPend = 'hoy';
+  function verPestana(v) { if (v === pestanaPend) return; pestanaPend = v; if (ultimoParte) pintar(ultimoParte, ultimoPend); }
+  function lineaActividad(p) {
+    var r = resumenPaso((p || {}).paso).replace(/^Hoy: /, '');
+    return h('button.pend-actividad', { type: 'button', onclick: irActividad },
+      h('span', r === 'Qué pasó hoy' ? 'Lo que hizo hoy la oficina' : 'La oficina hoy: ' + r), App.icono('derecha'));
+  }
   function pintar(p, pend) {
     if (vista === 'actividad') { pintarActividad(p); return; }
     var der = App.dom.derecho, cuerpo = h('div.cuerpo-panel.band-cuerpo');
     var recargar = function () { cargar(false); };
-    var botones = (App.accionesNuevo ? App.accionesNuevo() : []).filter(function (a) { return a.id === 'charla' || a.id === 'reunion'; }).map(function (a) {
-      return h('button.btn', { type: 'button', onclick: function (ev) { a.accion(ev.currentTarget); } }, App.icono(a.icono), a.texto);
-    });
-    var g = grupos(p, pend, { alCambiar: recargar, botonesVacio: botones, sinMasTarde: !!App.Agenda, alElegir: elegir });
+    var todo = pestanaPend === 'todo';
+    var g = grupos(p, pend, { alCambiar: recargar, nadaChico: !todo, sinMasTarde: !!App.Agenda, alElegir: elegir });
     ultimoParte = p; ultimoPend = pend || {}; trabajandoEl = g.trabajando;
     itemsLista = g.items; itemsTrab = g.itemsTrabajando;
     trabajaban = Object.keys(App.E.actividad || {});
-    cabEl = cabecera(textoCuenta(g.n));
+    cabEl = cabecera(g.n ? textoCuenta(g.n) : null);
     ancho = der.getBoundingClientRect().width >= ANCHO_DET && !App.movil;
     var it = acomodar();
     var conDet = ancho && !!it, yIzq = 0, vieja = der.querySelector('.band-izq');
@@ -643,10 +652,13 @@ App.Parte = (function () {
     var tjPush = App.Push && App.Push.tarjeta ? App.Push.tarjeta(recargar) : null;
     /* lo que te espera a la izquierda y, al lado, el detalle de lo elegido: se resuelve ahí, sin salir (bandeja-detalle.js);
        sin nada elegido, tu agenda. En lo angosto va una sola columna y el detalle se abre en una hoja (parte.css) */
-    var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion() : null;
-    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, pie(p), tjPush);
+    var izq = h('div.band-izq'), agenda = App.Agenda ? App.Agenda.seccion({ todo: todo, alPedirTodo: function () { verPestana('todo'); } }) : null;
+    var pestanas = h('div.pend-pestanas', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver', valor: pestanaPend,
+      opciones: [{ valor: 'hoy', titulo: 'Hoy' }, { valor: 'todo', titulo: 'Todo' }], alCambiar: verPestana }));
+    App.add(izq, primerosPasos(recargar), g.nodos, conDet ? agenda : null, patrones, conDet && todo ? lineaActividad(p) : null, tjPush);
     cajaDet = conDet ? cajaDe(it) : null;
-    App.add(cuerpo, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null));
+    App.add(cuerpo, pestanas, h('div.band-dos' + (conDet ? '.con-det' : ''), izq, conDet ? h('aside.band-der.band-det-col', cajaDet) : agenda ? h('aside.band-der', agenda) : null),
+      !conDet && todo ? lineaActividad(p) : null);
     if (conDet && yIzq) izq.scrollTop = yIzq;
     if (guardado && cajaDet && cajaDet.isConnected) {
       guardado.ys.forEach(function (x) { if (x[0].isConnected) x[0].scrollTop = x[1]; });

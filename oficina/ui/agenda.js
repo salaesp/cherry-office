@@ -1,18 +1,14 @@
-/* Tu agenda (en la Bandeja): los 7 días que vienen y, en cada uno, UNA sola lista en orden de hora (opción A de los
-   bocetos «Agenda: cómo reorganizarla»). Cada cosa es un renglón: la hora a la izquierda, la marca y el título.
-   - Arriba, solo en hoy, lo atrasado (tus tareas de Google Tasks, los asuntos de la secretaría y los hitos de los
-     proyectos que vencieron) va plegado en un renglón «N atrasadas»; al tocarlo se abre ahí mismo, con cuándo vencía.
-   - La lista del día: primero lo que es para ese día sin hora, después lo que tiene hora. Tus tareas, los asuntos y los
-     hitos llevan su círculo para cerrarlos (una tarea de Google Tasks la completa allá la secretaría,
-     POST /api/agenda/tareas/hecha, y mientras tanto se ve tachada); los eventos del calendario llevan una raya verde,
-     porque no se tachan. En hoy, la línea roja de «ahora» va entre lo que pasó y lo que viene, y lo que pasó se apaga.
-   - El primer rato libre de 2 horas o más (en hoy, el próximo) es un renglón «libre» que se toca para crear una tarea a
-     esa hora.
-   - Tus tareas sin fecha van juntas en un renglón «Sin fecha» que se despliega (solo en hoy).
-   - Las tareas programadas de la oficina no van a su hora: van aparte, una por renglón, en «La oficina».
-   Los asuntos de los demás agentes no van: su fecha suele ser cuándo vuelven a mirarlos, no algo tuyo, y ya están en
-   Trabajo › Asuntos. La versión corta (el resumen del dock y la hoja del celular) es la misma lista de hoy sin la tira
-   de días, sin lo que ya pasó y sin los ratos libres.
+/* Tu agenda, dentro de Pendiente (lienzo, «Pendiente, rehecho»): una lista para leer de arriba abajo, sin tira de días ni
+   línea de ahora. Pendiente tiene arriba dos pestañas (parte.js) y la agenda se pinta según la elegida:
+   - Hoy: lo que sigue en un bloque chico con su ✓, el resto del día, «De antes» (lo atrasado: tus tareas de Google Tasks,
+     los asuntos de la secretaría y los hitos vencidos de los proyectos, cada uno una vez), «La oficina hoy» (las tareas
+     programadas que faltan) y «Mañana» con lo que hay.
+   - Todo: «Se te pasó», hoy, lo de la oficina, «Lo que viene» día por día (7 días) y tus tareas sin fecha.
+   Tus tareas, los asuntos y los hitos llevan su círculo para cerrarlos (una tarea de Google Tasks la completa allá la
+   secretaría, POST /api/agenda/tareas/hecha, y mientras tanto se ve tachada); los eventos del calendario llevan una raya
+   verde, porque no se tachan. Los asuntos de los demás agentes no van: su fecha suele ser cuándo vuelven a mirarlos, no
+   algo tuyo, y ya están en Trabajo › Asuntos. La versión corta (el resumen del dock y la hoja del celular) es lo que
+   queda de hoy.
    El calendario y tus tareas los guarda la secretaría cuando revisa la fuente Calendario (GET /api/agenda,
    backend/src/agenda.ts): están al día de su última revisión, y el pie lo dice. */
 window.App = window.App || {};
@@ -21,15 +17,10 @@ App.Agenda = (function () {
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
   var DIAS = 7;
-  var LIBRE = 120;      // minutos sin nada desde los que un rato cuenta como libre
-  var DESDE = 8 * 60, HASTA = 22 * 60;   // la parte del día en que se buscan ratos libres
-  var dia = 0;          // días desde hoy (0 = hoy)
-  var semana = false;   // en la Bandeja: «Hoy» (el día en chico, como en Hoy B) o «Semana» (la tira de días y la línea de ahora)
   var datos = null;     // {agenda, tareas, proyectos, asuntos (los de la secretaría)} de la última carga
   var cajas = [];       // las secciones armadas: {el, hoy} (se repintan en el lugar)
   var pedido = 0, cargado = 0;
   var verAtrasadas = false;  // «N atrasadas» desplegado
-  var verSinFecha = false;   // «Sin fecha» (tus tareas de Google Tasks sin día) desplegado
   var reloj = null;          // mientras una tarea se está cerrando en Google Tasks, se vuelve a mirar cada tanto
 
   /* ---------------- fechas ---------------- */
@@ -117,12 +108,6 @@ App.Agenda = (function () {
     if (it.tipo === 'evento') { var b = minutos(it.e.hasta); return b !== null && b > it.min ? b : it.min + 30; }
     return it.min + 30;
   }
-  function hayAlgo(fecha) {
-    var clave = ymd(fecha), hoy = clave === ymd(new Date()), cosas = delDia(fecha);
-    return { evento: cosas.some(function (it) { return it.tipo === 'evento'; }),
-      para: cosas.some(function (it) { return it.tipo !== 'evento'; }) || (hoy && atrasadas().length > 0) };
-  }
-
   /* ---------------- renglones ---------------- */
   function circulo(titulo, hacer, clase) {
     var b = h('button.proy-check' + (clase || ''), { type: 'button', title: 'Listo', 'aria-label': 'Listo: ' + titulo, onclick: function (ev) {
@@ -260,16 +245,6 @@ App.Agenda = (function () {
     }
     return h('div.ag-sigue', h('div.ag-sigue-cab', it.min <= ahoraMin() ? 'Ahora' : 'Sigue · ' + cuantoFalta(it.min)), r);
   }
-  /* un rato libre: se toca para crear una tarea a esa hora */
-  function renglonLibre(fecha, desde, hasta) {
-    var txt = hasta < 24 * 60 ? 'libre hasta las ' + verHora(hasta) : 'libre el resto del día';
-    var nueva = function () { App.Tareas.nueva({ fecha: ymd(fecha), hora: hhmm(desde) }, recargar); };
-    return h('div.ag-r.libre', h('span.ag-r-hora', verHora(desde)),
-      h('button.ag-libre', { type: 'button', title: 'Nueva tarea a las ' + verHora(desde), onclick: nueva }, h('span', txt), App.icono('mas')));
-  }
-  function lineaAhora(min) {
-    return h('div.ag-ahora', { 'aria-label': 'Ahora, ' + verHora(min) }, h('span.ag-r-hora', verHora(min)), h('i'), h('b'));
-  }
   /* una tarea programada de la oficina: su cara, el nombre, y a la derecha cómo le fue o a qué hora corre */
   var CLAVE = { hecha: 'listo', error: 'fallo', permiso: 'te_espera', corriendo: 'trabajando' };
   function renglonRutina(r) {
@@ -287,41 +262,13 @@ App.Agenda = (function () {
   }
 
   /* ---------------- la lista de un día ---------------- */
-  function listaDelDia(fecha, corta, saltear) {
-    var clave = ymd(fecha), hoy = clave === ymd(new Date()), ahora = ahoraMin(), filas = [];
+  /* lo del día: primero lo que no tiene hora, después lo que tiene, en orden; en hoy, sin lo que ya pasó */
+  function listaDelDia(fecha, saltear) {
+    var clave = ymd(fecha), hoy = clave === ymd(new Date()), ahora = ahoraMin();
     var cosas = delDia(fecha).filter(function (it) { return !saltear || claveDe(it) !== saltear; });
-    var sinHora = cosas.filter(function (it) { return it.min === null; }), conHora = cosas.filter(function (it) { return it.min !== null; });
-    if (corta) conHora = conHora.filter(function (it) { return fin(it) > ahora; });
-    sinHora.forEach(function (it) { filas.push(renglonDe(it, { clave: clave })); });
-    /* lo que tiene hora, con la línea de «ahora» en su lugar y los ratos libres entre medio */
-    var puesta = !hoy || corta, libreDesde = hoy ? Math.max(DESDE, Math.ceil((ahora + 1) / 30) * 30) : DESDE;
-    var cursor = libreDesde, conLibres = !corta;
-    /* solo el primer rato libre (el próximo, en hoy): con uno alcanza para agregar algo, y varios recargan la lista */
-    function libreHasta(hasta, alFinal) {
-      if (conLibres && hasta - cursor >= LIBRE) { filas.push(renglonLibre(fecha, cursor, alFinal ? 24 * 60 : hasta)); conLibres = false; }
-    }
-    conHora.forEach(function (it) {
-      if (!puesta && it.min > ahora) { filas.push(lineaAhora(ahora)); puesta = true; }
-      if (it.min >= libreDesde) libreHasta(Math.min(it.min, HASTA));
-      var fila = renglonDe(it, { clave: clave });
-      if (hoy && !corta && fin(it) <= ahora) fila.classList.add('pasada');
-      filas.push(fila);
-      cursor = Math.max(cursor, Math.ceil(fin(it) / 30) * 30);
-    });
-    if (!puesta) filas.push(lineaAhora(ahora));
-    if (cursor < HASTA) libreHasta(HASTA, true);
-    /* tus tareas sin fecha no son de este día: juntas en un renglón, que se despliega */
-    if (hoy && !corta) {
-      var sueltas = sinFecha();
-      if (sueltas.length) {
-        filas.push(h('button.ag-r.ag-plegado' + (verSinFecha ? '.abierto' : ''), { type: 'button', 'aria-expanded': verSinFecha ? 'true' : 'false',
-          onclick: function () { verSinFecha = !verSinFecha; pintar(); } },
-          h('span.ag-r-hora'), h('span.ag-r-marca', h('span.ag-r-ico.info', App.icono('tareas'))),
-          h('span.ag-r-txt', h('span.ag-r-tit', 'Sin fecha · ' + sueltas.length)), h('span.ag-flecha', App.icono('flecha'))));
-        if (verSinFecha) sueltas.forEach(function (t) { filas.push(renglonDe({ tipo: 'tuya', t: t, f: '', min: null }, { clave: clave })); });
-      }
-    }
-    return filas;
+    return cosas.filter(function (it) { return it.min === null; })
+      .concat(cosas.filter(function (it) { return it.min !== null && (!hoy || fin(it) > ahora); }))
+      .map(function (it) { return renglonDe(it, { clave: clave }); });
   }
   /* «N atrasadas»: plegado muestra de qué se trata; abierto, cada una con cuándo vencía */
   function bloqueAtrasadas(clave) {
@@ -351,55 +298,78 @@ App.Agenda = (function () {
   }
   /* pinta una sección. `hoy`: la versión corta (el resumen del dock y la hoja del celular): sin la tira de días, sin lo
      que ya pasó ni los ratos libres, como «lo que queda de hoy» */
-  function pintarEn(el, hoy, conSelector) {
-    /* en la Bandeja, «Hoy» es la versión corta (sin la tira de días, sin la línea de ahora ni los ratos libres) */
-    var corta = hoy || (conSelector && !semana);
-    var hijos = [], d = corta ? 0 : dia, fecha = fechaDia(d), clave = ymd(fecha);
-    if (!corta) {
-      var dias = h('div.ag-dias', { role: 'tablist', 'aria-label': 'Día' });
-      for (var i = 0; i < DIAS; i++) (function (n) {
-        var f = fechaDia(n), hay = hayAlgo(f);
-        dias.appendChild(h('button.ag-dia' + (n === dia ? '.sel' : ''), { type: 'button', role: 'tab', 'aria-selected': n === dia ? 'true' : 'false',
-          title: f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }), onclick: function () { dia = n; pintar(); } },
-          h('span.ag-dia-sem', n === 0 ? 'hoy' : f.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')),
-          h('b', String(f.getDate())),
-          h('span.ag-pts', hay.evento ? h('i.ev') : null, hay.para ? h('i.para') : null)));
-      })(i);
-      hijos.push(dias);
+  /* La agenda dentro de Pendiente (lienzo, «Pendiente, rehecho»): «Hoy» y «Todo» son las pestañas de arriba de Pendiente
+     (parte.js), no de la agenda. Hoy: lo que sigue, el resto del día, «De antes» (cada una, una sola vez), «La oficina hoy» y
+     «Mañana» con lo que hay. Todo: «Se te pasó», hoy, lo de la oficina y «Lo que viene» día por día. Sin la tira de días ni
+     la línea de ahora: una lista para leer de arriba abajo */
+  var MAX_ANTES = 3, MAX_MANANA = 4;
+  function etiquetaDia(f, n) { return n === 1 ? 'Mañana' : f.toLocaleDateString('es', { weekday: 'short', day: 'numeric' }).replace('.', ''); }
+  function pintarPendiente(el, todo) {
+    var hoyF = fechaDia(0), clave = ymd(hoyF), hijos = [];
+    var rot = function (t) { return h('div.ag-rot', t); };
+    var lista = function (filas, clase) { return h('div.ag-lista' + (clase || '') + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : ''), filas); };
+    var at = atrasadas();
+    var deAntes = function (xs) { return xs.map(function (it) { return renglonDe(it, { clave: clave, atrasada: true, sinHora: true }); }); };
+    var rutinas = rutinasDelDia(hoyF).filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
+    if (!todo) {
+      var sigue = loQueSigue(hoyF);
+      if (sigue) hijos.push(bloqueSigue(sigue, clave));
+      var filas = listaDelDia(hoyF, sigue ? claveDe(sigue) : null);
+      if (filas.length) { if (sigue) hijos.push(rot('Después')); hijos.push(lista(filas)); }
+      if (at.length) {
+        var vis = verAtrasadas ? at : at.slice(0, MAX_ANTES);
+        hijos.push(rot('De antes'), lista(deAntes(vis)));
+        if (at.length > vis.length) hijos.push(h('button.enlace.ag-mas', { type: 'button', onclick: function () { verAtrasadas = true; pintar(); } },
+          'Y ' + (at.length - vis.length) + ' más'));
+      }
+      if (rutinas.length) hijos.push(rot('La oficina hoy'), lista(rutinas.map(renglonRutina), '.ag-oficina'));
+      var fm = fechaDia(1), man = delDia(fm);
+      if (man.length) {
+        hijos.push(rot('Mañana'), lista(man.slice(0, MAX_MANANA).map(function (it) { return renglonDe(it, { clave: ymd(fm) }); })));
+        if (man.length > MAX_MANANA) hijos.push(h('button.enlace.ag-mas', { type: 'button', onclick: function () { if (alPedirTodo) alPedirTodo(); } },
+          'Y ' + (man.length - MAX_MANANA) + ' más'));
+      }
+    } else {
+      if (at.length) hijos.push(rot('Se te pasó'), lista(deAntes(at)));
+      var hoyFilas = listaDelDia(hoyF, null);
+      if (hoyFilas.length) hijos.push(rot('Hoy'), lista(hoyFilas));
+      if (rutinas.length) hijos.push(rot('Hoy · la oficina'), lista(rutinas.map(renglonRutina), '.ag-oficina'));
+      var viene = [];
+      for (var n = 1; n < DIAS; n++) {
+        var f = fechaDia(n), cosas = delDia(f);
+        if (cosas.length) viene.push(h('div.ag-dia-tit', etiquetaDia(f, n)), lista(cosas.map(function (it) { return renglonDe(it, { clave: ymd(f) }); })));
+      }
+      if (viene.length) hijos.push(rot('Lo que viene'), viene);
+      var sueltas = sinFecha();
+      if (sueltas.length) hijos.push(rot('Sin fecha'), lista(sueltas.map(function (t) { return renglonDe({ tipo: 'tuya', t: t, f: '', min: null }, { clave: clave }); })));
+      if (!hijos.length) hijos.push(h('div.ag-nada', 'Nada en tu agenda estos días.'));
+      hijos.push(pie());
     }
-    /* hoy: lo que sigue arriba, chico; después el resto del día; lo de antes (atrasado) debajo, plegado */
-    var sigue = d === 0 ? loQueSigue(fecha) : null;
+    App.add(App.vaciar(el), hijos);
+  }
+  var alPedirTodo = null;   // parte.js: «Y N más» de mañana pasa a la pestaña «Todo»
+  function pintarEn(el, hoy, conSelector, todo) {
+    if (conSelector) { pintarPendiente(el, todo); return; }
+    /* el resumen del dock y la hoja del celular: lo que queda de hoy */
+    var hijos = [], fecha = fechaDia(0), clave = ymd(fecha);
+    var sigue = loQueSigue(fecha);
     if (sigue) hijos.push(bloqueSigue(sigue, clave));
-    var filas = listaDelDia(fecha, corta, sigue ? claveDe(sigue) : null);
-    if (sigue && filas.some(function (f) { return f.classList.contains('ag-r') && !f.classList.contains('pasada'); })) hijos.push(h('div.ag-rot', 'Después'));
+    var filas = listaDelDia(fecha, sigue ? claveDe(sigue) : null);
+    if (sigue && filas.length) hijos.push(h('div.ag-rot', 'Después'));
     if (filas.length) hijos.push(h('div.ag-lista' + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : ''), filas));
-    else if (!sigue) hijos.push(h('div.ag-nada', d === 0 ? 'Nada más para hoy.' : 'Nada para este día.'));
-    var atr = d === 0 ? bloqueAtrasadas(clave) : null;
+    else if (!sigue) hijos.push(h('div.ag-nada', 'Nada más para hoy.'));
+    var atr = bloqueAtrasadas(clave);
     if (atr) hijos.push(h('div.ag-rot', 'De antes'), atr);
-    var rutinas = rutinasDelDia(fecha);
-    if (corta) rutinas = rutinas.filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
-    if (rutinas.length) hijos.push(h('div.ag-rot', d === 0 ? 'La oficina hoy' : 'La oficina ese día'), h('div.ag-lista.ag-oficina', rutinas.map(renglonRutina)));
-    /* «Mañana · N cosas»: abre la semana en mañana */
-    if (conSelector && corta) {
-      var man = delDia(fechaDia(1)).length;
-      if (man) hijos.push(h('button.ag-r.ag-plegado.ag-manana', { type: 'button', onclick: function () { semana = true; dia = 1; pintar(); } },
-        h('span.ag-r-hora'), h('span.ag-r-marca', h('span.ag-r-ico', App.icono('calendario'))),
-        h('span.ag-r-txt', h('span.ag-r-tit', 'Mañana · ' + (man === 1 ? '1 cosa' : man + ' cosas'))), h('span.ag-flecha', App.icono('derecha'))));
-    }
+    var rutinas = rutinasDelDia(fecha).filter(function (r) { return r.estado === 'corriendo' || r.estado === 'permiso' || r.min >= ahoraMin(); });
+    if (rutinas.length) hijos.push(h('div.ag-rot', 'La oficina hoy'), h('div.ag-lista.ag-oficina', rutinas.map(renglonRutina)));
     hijos.push(pie());
-    App.vaciar(el);
-    var cab = conSelector
-      ? h('div.ag-cab', App.elegir({ forma: 'segmento', etiqueta: 'Qué ver de tu agenda', valor: semana ? 'semana' : 'hoy',
-          opciones: [{ valor: 'hoy', titulo: 'Hoy' }, { valor: 'semana', titulo: 'Semana' }],
-          alCambiar: function (v) { semana = v === 'semana'; if (!semana) dia = 0; pintar(); } }))
-      : h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda'));
-    App.add(el, cab, hijos);
+    App.add(App.vaciar(el), h('h4.seccion-tit.rot', h('span', 'Hoy en tu agenda')), hijos);
   }
   /* todas las secciones a la vista (la de la Bandeja y la del resumen pueden estar a la vez) */
   function pintar() {
     if (!datos) return;
     cajas = cajas.filter(function (c) { return c.el.isConnected || c.nueva; });
-    cajas.forEach(function (c) { c.nueva = false; pintarEn(c.el, c.hoy, !c.hoy); });
+    cajas.forEach(function (c) { c.nueva = false; pintarEn(c.el, c.hoy, !c.hoy, c.todo); });
   }
 
   function cargar() {
@@ -425,10 +395,11 @@ App.Agenda = (function () {
      lo último que se trajo al instante y se pone al día por detrás */
   function seccion(op) {
     var hoy = !!(op && op.hoy);
-    var el = h('section.seccion-ui.ag' + (hoy ? '.ag-hoy' : ''));
-    cajas.push({ el: el, hoy: hoy, nueva: true });
+    var el = h('section.seccion-ui.ag' + (hoy ? '.ag-hoy' : '.ag-pendiente'));
+    cajas.push({ el: el, hoy: hoy, todo: !!(op && op.todo), nueva: true });
+    if (op && op.alPedirTodo) alPedirTodo = op.alPedirTodo;
     if (datos) pintar();
-    else App.add(el, h('h4.seccion-tit.rot', h('span', hoy ? 'Hoy en tu agenda' : 'Tu agenda')), h('div.ag-nada', 'Trayendo tu agenda…'));
+    else App.add(el, hoy ? h('h4.seccion-tit.rot', h('span', 'Hoy en tu agenda')) : null, h('div.ag-nada', 'Trayendo tu agenda…'));
     /* la Bandeja se repinta seguido (cada cosa que pasa en la oficina): la agenda se vuelve a traer cada medio minuto como mucho */
     if (!datos || Date.now() - cargado > 30000) cargar();
     return el;

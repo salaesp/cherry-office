@@ -1485,3 +1485,31 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .modo-movil .app[data-seccion="hecho"] .derecho[data-modo="entregables"] .cab-panel:not(:has(.volver)) .cerrar-panel { display: none; }
 /* la sala de máquinas, separada de los tres lugares en el dock */
 html:not(.modo-movil) .riel-maquinas { opacity: .6; }
+
+/* ---------- «Hablar»: una sola charla seguida (lienzo, «Hablar, rehecho») ---------- */
+/* en el campo, solo «+», el texto y el micrófono: el modelo y la voz se abren desde el «⋯» de arriba */
+.redactar-hablar .redactar-barra .selector-charla, .redactar-hablar:not(.conversando) .redactar-conversar { display: none; }
+/* cada tema: un separador chico con cuándo y de qué */
+.tema-sep { align-self: stretch; text-align: center; margin: 14px 0 2px; font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--tenue); }
+.tema-sep span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tema-previo { display: flex; flex-direction: column; gap: 10px; }
+.tema-mas { align-self: center; }
+/* quién habla, arriba de cada respuesta */
+.msg-quien { display: flex; align-items: center; gap: 8px; margin: 4px 0 -4px; font-size: calc(13px + var(--mas-letra)); font-weight: 600; color: var(--suave); }
+.msg-quien .retrato { width: 24px; height: 24px; border-radius: 50%; flex: none; }
+.msg-quien + .msg.a { border-top-left-radius: 6px; border-bottom-left-radius: 18px; }
+/* el hilo de un encargo: de dónde vino, arriba de todo */
+.hilo-origen { align-self: center; margin: 4px 0 6px; font-size: calc(12px + var(--mas-letra)); font-weight: 600; color: var(--tenue); }
+/* el campo de Hablar en un solo renglón (como el boceto): «+», el texto y el micrófono. Al escribir varias líneas crece */
+.redactar-hablar .redactar-caja { display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 26px; }
+.redactar-hablar .redactar-barra { display: contents; }
+.redactar-hablar .redactar-caja > textarea, .redactar-hablar .redactar-caja > textarea:focus { order: 1; flex: 1; width: auto; min-width: 0; padding: 9px 4px 7px; }
+.redactar-hablar .redactar-barra > :first-child { order: 0; align-self: flex-end; margin-bottom: 2px; }
+.redactar-hablar .redactar-barra > :not(:first-child) { order: 2; }
+.redactar-hablar .redactar-hueco { display: none; }
+details.hilo-origen { text-align: center; }
+details.hilo-origen summary { list-style: none; cursor: pointer; }
+details.hilo-origen summary::-webkit-details-marker { display: none; }
+details.hilo-origen summary::after { content: ' ›'; }
+details.hilo-origen[open] summary::after { content: ' ⌄'; }
+.hilo-pedido { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relleno); color: var(--suave); font-weight: 400; text-align: left; white-space: pre-wrap; }

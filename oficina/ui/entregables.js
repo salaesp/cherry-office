@@ -212,6 +212,17 @@ App.Entregables = (function () {
   }
 
   /* la marca de la fila: la cara de quien la hizo; un ícono si no hay agente (tuya, un flujo, una reunión) */
+  /* el tipo en la bajada de «Hecho», solo cuando dice algo: «Nota» (solo texto) no aporta; un aviso de Clara es un
+     «Recordatorio» */
+  function tipoVisible(e) {
+    if (e.origen === 'secretaria' && App.Propuestas.esAntes(e)) return 'Recordatorio';
+    var t = tipoEntrega(e);
+    return t === 'Nota' ? null : t;
+  }
+  /* los reportes automáticos de la secretaría («Lo de hoy…», «Buen día»): en «Hecho» van juntos, una fila por día */
+  function esReporte(e) {
+    return e.origen === 'secretaria' && !App.Propuestas.esAntes(e) && !/^Urgente:/.test(e.titulo || '') && !e.fijada;
+  }
   function marcaDe(e) {
     var a = e.agente && App.agente(e.agente);
     if (a) return a;
@@ -230,12 +241,14 @@ App.Entregables = (function () {
   }
 
   /* ---------------- Archivos › Entregas («Hecho»): todo lo entregado ---------------- */
-  /* buscador arriba (busca en lo hecho y, aparte, en la biblioteca), «De quién» y «Tipo», y la lista por día, de lo más
-     nuevo a lo más viejo. El buscador no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
+  /* «Hecho» con la lupa en la cabecera (abre el buscador: busca en lo hecho y, aparte, en la biblioteca), «De quién» y
+     «Tipo», lo fijado arriba y después «De hoy» y «Antes», de lo más nuevo a lo más viejo. El buscador no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
   function pintarArchivo() {
     var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas'), bib = h('div.entregas-bib'), fijadas = h('div.entregas-fijadas');
     var nFijadas = 0, pedidoFij = 0;
-    var cab = cabecera('Hecho', '…', null, 'libro'), filtrosCaja = h('div'), limite = 100, pedido = 0, pedidoBib = 0;
+    var lupa = h('button.btn.fantasma.icono.hecho-lupa', { type: 'button', title: 'Buscar en lo hecho', 'aria-label': 'Buscar en lo hecho',
+      onclick: function () { verBuscar(!cajaBuscar.hidden ? false : true); } }, App.icono('buscar'));
+    var cab = App.cabPanel({ icono: 'libro', titulo: 'Hecho', acciones: [lupa] }), filtrosCaja = h('div'), limite = 100, pedido = 0, pedidoBib = 0;
     var hechos = 0, enBib = 0;   // cuántos resultados hay en cada lado (con una búsqueda, si ninguno tiene, se avisa)
     var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar en lo hecho y en tu biblioteca', value: filtro.q || '', 'aria-label': 'Buscar en las entregas y en la biblioteca' });
     buscar.addEventListener('input', App.debounce(function () {
@@ -243,6 +256,15 @@ App.Entregables = (function () {
       if (v === filtro.q) return;
       filtro.q = v; limite = 100; cargar();
     }, 200));
+    /* el buscador sale con la lupa (o abierto si ya había una búsqueda); al cerrarlo se borra lo buscado */
+    var cajaBuscar = h('div.entregas-buscar', App.icono('buscar'), buscar);
+    cajaBuscar.hidden = !filtro.q;
+    function verBuscar(si) {
+      cajaBuscar.hidden = !si;
+      lupa.classList.toggle('sel', si);
+      if (si) { buscar.focus(); return; }
+      if (filtro.q) { filtro.q = ''; buscar.value = ''; limite = 100; cargar(); }
+    }
     function pintarFiltros() {
       App.add(App.vaciar(filtrosCaja), barraHecho(function () { limite = 100; pintarFiltros(); cargar(); }));
     }
@@ -270,7 +292,7 @@ App.Entregables = (function () {
         App.vaciar(fijadas);
         if (es.length) {
           var vacio = lista.querySelector('.nav-vacio'); if (vacio) App.vaciar(lista);   // el «todavía no hay» llegó antes que las fijadas
-          fijadas.appendChild(App.seccion('Fijadas', cont)); pintarTarjetas(cont, es, cargar, { conTipo: true });
+          fijadas.appendChild(App.seccion('Fijado', cont)); pintarTarjetas(cont, es, cargar, { conTipo: true });
         }
         else if (!lista.firstChild) mostrarVacio();
       }).catch(function () { /* sin las fijadas: queda la lista */ });
@@ -304,8 +326,6 @@ App.Entregables = (function () {
       if (!filtro.q && !hayFiltro()) es = es.filter(function (e) { return !e.fijada; });   // esas ya están arriba, en «Fijadas»
       var hayMas = todas.length >= limite && limite < 500;
       hechos = es.length;
-      cab.ponerSub(!es.length ? (filtro.q || hayFiltro() ? 'Nada con eso' : 'Todavía no hay')
-        : (es.length === 1 ? '1 entrega' : es.length + (hayMas ? '+' : '') + ' entregas') + (sinRevisar ? ' · ' + sinRevisar + ' sin revisar' : ''));
       App.vaciar(mas);
       if (!es.length) {
         App.vaciar(lista);
@@ -324,7 +344,7 @@ App.Entregables = (function () {
     function limiteMas() { limite = Math.min(500, limite + 100); cargar(); }
     recargarArchivo = function () { pintarFiltros(); cargar(); };
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
-      h('div.entregas-cab', h('div.entregas-buscar', App.icono('buscar'), buscar), filtrosCaja), fijadas, lista, mas, bib)));
+      h('div.entregas-cab', cajaBuscar, filtrosCaja), fijadas, lista, mas, bib)));
     pintarFiltros();
     cargar();
   }
@@ -343,8 +363,8 @@ App.Entregables = (function () {
 
   /* ---------------- filas (la lista, la Bandeja y «Hoy») ---------------- */
   /* las entregas como filas (App.fila) en una caja; las propuestas traen su acción para aprobarla desde acá.
-     `alCambiar`: qué repintar después de resolver una. `op.porDia`: en orden de fecha, una caja por día con su título
-     (Archivos › Entregas) en vez de lo urgente primero. (Se llama pintarTarjetas por la Bandeja, que la usa así.) */
+     `alCambiar`: qué repintar después de resolver una. `op.porDia`: en orden de fecha, en «De hoy» y «Antes» y con
+     los reportes automáticos de cada día juntos («Hecho»), en vez de lo urgente primero. (Se llama pintarTarjetas por la Bandeja, que la usa así.) */
   function pintarTarjetas(cont, es, alCambiar, op) {
     var porDia = !!(op && op.porDia);
     App.vaciar(cont).classList.add('entregas-filas');
@@ -362,13 +382,46 @@ App.Entregables = (function () {
       var orden = es.map(function (e, i) { return [porDia ? 0 : peso(e), i, e]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
       App.vaciar(cont);
       if (!porDia) { cont.appendChild(App.caja(orden.map(function (x) { return filaEntrega(x[2], porEntrega[x[2].id], alCambiar, op); }))); return; }
-      var dia = null, caja = null;
+      /* «De hoy» y «Antes»; los reportes automáticos de un mismo día, juntos en una fila que se abre */
+      orden.sort(function (a, b) { return new Date(b[2].creada) - new Date(a[2].creada); });
+      var grupos = {}, dia = function (e) { return new Date(e.creada).toDateString(); };
+      orden.forEach(function (x) { if (esReporte(x[2])) (grupos[dia(x[2])] = grupos[dia(x[2])] || []).push(x[2]); });
+      /* la fila de los reportes va al final de su día: primero lo que hicieron de verdad */
+      var seccion = null, caja = null, diaVa = null, debe = null;
+      var soltar = function () { if (debe) filasReportes(debe, porEntrega, alCambiar, op).forEach(function (f) { caja.appendChild(f); }); debe = null; };
       orden.forEach(function (x) {
-        var t = tituloDia(x[2].creada);
-        if (t !== dia) { dia = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
-        caja.appendChild(filaEntrega(x[2], porEntrega[x[2].id], alCambiar, op));
+        var e = x[2], t = tituloDia(e.creada) === 'Hoy' ? 'De hoy' : 'Antes';
+        if (dia(e) !== diaVa) { soltar(); diaVa = dia(e); }
+        if (t !== seccion) { seccion = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
+        var g = esReporte(e) && grupos[dia(e)];
+        if (g && g.length > 1) { debe = g; return; }
+        caja.appendChild(filaEntrega(e, porEntrega[e.id], alCambiar, op));
       });
+      soltar();
     });
+  }
+
+  /* «Reportes de Clara» con cuántos son y cuáles («Lo de hoy (2) · Buen día»); al tocarla se abren debajo */
+  function filasReportes(g, porEntrega, alCambiar, op) {
+    var cuenta = {}, orden = [];
+    g.forEach(function (e) {
+      var t = App.Propuestas.tituloSecretaria(e).split(',')[0];
+      if (!cuenta[t]) { cuenta[t] = 0; orden.push(t); }
+      cuenta[t]++;
+    });
+    var sub = orden.map(function (t) { return cuenta[t] > 1 ? t + ' (' + cuenta[t] + ')' : t; }).join(' · ');
+    var hijas = g.map(function (e) { var f = filaEntrega(e, porEntrega[e.id], alCambiar, op); f.classList.add('reporte-hija'); f.hidden = true; return f; });
+    var nueva = g.some(function (e) { return e.estado === 'sin_revisar'; });
+    var fila = App.fila({ marca: h('span.reportes-n', String(g.length)), titulo: 'Reportes de ' + nombreDe(g[0]), sub: sub, flecha: true,
+      clase: 'reportes-fila' + (nueva ? '.nueva' : ''), etiqueta: 'Ver los ' + g.length + ' reportes de ' + nombreDe(g[0]),
+      alTocar: function () {
+        var abrir = hijas[0].hidden;
+        hijas.forEach(function (f) { f.hidden = !abrir; });
+        fila.classList.toggle('abierta', abrir);
+        fila.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      } });
+    fila.setAttribute('aria-expanded', 'false');
+    return [fila].concat(hijas);
   }
 
   /* si lo hecho vive afuera (un doc o una planilla en Drive, un mail en Gmail, un evento): «Abrir en …» va primero en su
@@ -439,7 +492,7 @@ App.Entregables = (function () {
     }
     var fuera = afuera(e, ac);
     if (fuera) mas.unshift({ texto: fuera.texto, icono: fuera.icono, accion: function () { window.open(fuera.url, '_blank', 'noopener'); } });
-    return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: (conTipo ? tipoEntrega(e) + ' · ' : '') + nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
+    return App.fila({ marca: marcaDe(e), titulo: tituloLista(e), sub: (conTipo && tipoVisible(e) ? tipoVisible(e) + ' · ' : '') + nombreDe(e) + ' · ' + App.hace(e.creada), principal: principal, estado: estado,
       flecha: !principal && !estado, mas: mas.length ? mas : null, notaMas: notaFila(e), sinPuntos: conTipo, alTocar: ver, etiqueta: 'Abrir «' + tituloLista(e) + '»',
       clase: 'entrega-fila-ui' + (e.estado === 'sin_revisar' ? '.nueva' : '') });
   }

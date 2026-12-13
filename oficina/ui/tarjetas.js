@@ -92,7 +92,7 @@ App.Tarjetas = (function () {
   function plegada(t) {
     var a = (App.agente && App.agente(t.para)) || { id: t.para, nombre: t.para };
     var abrir = function () {
-      if (t.hilo) App.Agente.abrirSesion(t.para, t.hilo);
+      if (t.hilo) App.Agente.abrirHilo(t.para, t.hilo, { titulo: t.nombre, de: t.agente, creado: t.creado });
     };
     var linea = t.tePregunta ? nombre(t.para) + ' te hace una pregunta'
       : (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])

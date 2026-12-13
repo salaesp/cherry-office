@@ -1,16 +1,6 @@
-/* Tu agenda (agenda.js), en la Bandeja: la tira de 7 días, «N atrasadas» plegado y una sola lista del día en orden de
-   hora. En la compu ancha va a la derecha de lo que te espera (parte.css arma las dos columnas). */
+/* Tu agenda (agenda.js), en Pendiente: listas por bloque («De antes», «La oficina hoy», «Mañana»; en «Todo», día por
+   día). En la compu ancha va a la derecha de lo que te espera (parte.css arma las dos columnas). */
 .ag .seccion-tit { margin-bottom: 8px; }
-.ag-dias { display: flex; gap: 4px; margin-bottom: 12px; }
-.ag-dia { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; padding: 5px 0 6px; border-radius: var(--r-control);
-  cursor: pointer; color: var(--suave); font: inherit; font-size: var(--letra-rotulo); }
-.ag-dia b { font-size: var(--letra-lectura); color: var(--texto); font-weight: 600; line-height: 1.15; }
-.ag-dia:hover { background: var(--hover-fila); }
-.ag-dia.sel { background: var(--relleno); color: var(--texto); }
-.ag-pts { display: flex; gap: 3px; height: 5px; }
-.ag-pts i { width: 5px; height: 5px; border-radius: 50%; }
-.ag-pts i.ev { background: var(--ok); }
-.ag-pts i.para { background: var(--aviso); }
 .ag-rot { margin: 16px 4px 4px; font-size: var(--letra-rotulo); font-weight: 600; color: var(--suave); }
 .ag-nada { padding: 12px 4px; color: var(--tenue); font-size: var(--letra-bajada); }
 .ag-pie { margin: 12px 4px 0; text-align: center; }
@@ -40,29 +30,13 @@
 .proy-check.aviso { border-color: var(--aviso); }
 .ag-raya { display: block; width: 4px; height: 30px; border-radius: 2px; background: var(--ok); }
 .ag-r.evento .ag-r-sub { color: var(--ok); }
-/* lo que ya pasó hoy, apagado; lo que se está cerrando, tachado */
-.ag-r.pasada .ag-r-tit { color: var(--suave); }
-.ag-r.pasada .ag-r-hora { color: var(--tenue); }
-.ag-r.evento.pasada { opacity: .6; }
 .ag-r.hecha .ag-r-tit { color: var(--tenue); text-decoration: line-through; }
 .proy-check.ag-cerrando { cursor: default; opacity: .7; }
 /* las tareas de la oficina, más apagadas */
 .ag-oficina .ag-r-tit { color: var(--suave); }
 
-/* la línea de «ahora», entre lo que pasó y lo que viene */
-.ag-ahora { display: flex; align-items: center; height: 24px; padding: 0 4px; }
-.ag-ahora .ag-r-hora { color: var(--peligro); font-weight: 600; font-size: 12px; }
-.ag-ahora i { flex: none; width: 8px; height: 8px; margin-left: 19px; border-radius: 50%; background: var(--peligro); }
-.ag-ahora b { flex: 1; height: 2px; background: var(--peligro); }
 
-/* un rato libre: se toca para crear una tarea a esa hora */
-.ag-libre { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 10px 0 12px;
-  border: 1.5px dashed var(--linea-fuerte); border-radius: var(--r-control); background: none; color: var(--suave); font: inherit; font-size: var(--letra-bajada);
-  text-align: left; cursor: pointer; transition: background var(--t-rapida), border-color var(--t-rapida), color var(--t-rapida); }
-.ag-libre:hover, .ag-libre:focus-visible { background: var(--hover-fila); border-color: var(--tenue); color: var(--texto); }
-.ag-libre svg { width: 14px; height: 14px; flex: none; }
-
-/* lo que se pliega: «N atrasadas» arriba y «Sin fecha» al pie */
+/* lo que se pliega: «N atrasadas» (en el resumen del dock) */
 .ag-flecha { flex: none; display: inline-flex; color: var(--tenue); }
 .ag-flecha svg { width: 14px; height: 14px; transition: transform var(--t-rapida); }
 .abierto > .ag-flecha svg, .ag-atr.abierto .ag-atr-cab .ag-flecha svg { transform: rotate(90deg); }
@@ -76,14 +50,10 @@
 .ag-atr-cab .ag-flecha { color: var(--aviso); }
 .ag-atr-lista { padding: 2px 10px; }
 .ag-atr-lista > .ag-r:last-child { border-bottom: 0; }
-.ag-plegado { width: 100%; border: 0; border-bottom: 1px solid var(--separador); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ag-plegado:hover { background: var(--hover-fila); }
-.ag-plegado .ag-r-tit { color: var(--suave); }
 
 @media (max-width: 720px) {
   .ag-r { min-height: 52px; }
   .ag-r-tit { font-size: calc(var(--letra-cuerpo) + 2px); }
-  .ag-libre { min-height: 40px; font-size: var(--letra-cuerpo); }
 }
 
 /* «Sigue» (Hoy B): lo próximo en un bloque chico arriba, con un ✓ redondo a la derecha si se puede cerrar */
@@ -98,7 +68,8 @@
 .ag-sigue .proy-check.ag-ok:hover { color: var(--texto); background: var(--hover-fila); }
 .ag-atr { margin-top: 2px; }
 
-/* en la Bandeja: «Hoy | Semana» arriba de la agenda */
-.ag-cab { display: flex; margin: 0 0 10px; }
-.ag-cab .seg { flex: none; }
-.ag-manana { margin-top: 10px; }
+
+/* en Pendiente: cada día de «Lo que viene» con su nombre, y «Y N más» */
+.ag-dia-tit { margin: 10px 4px 0; font-size: var(--letra-bajada); font-weight: 600; color: var(--tenue); }
+.ag-mas { margin: 6px 4px 0; }
+.ag-pendiente > .ag-rot:first-child, .ag-pendiente > .ag-sigue:first-child { margin-top: 4px; }
