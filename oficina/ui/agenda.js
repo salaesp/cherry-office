@@ -148,13 +148,27 @@ App.Agenda = (function () {
      op: {hora, marca, titulo, sub, der, alTocar, title, clase} */
   function renglon(op) {
     var tocar = op.alTocar || null;
-    return h('div.ag-r' + (op.clase ? '.' + op.clase : '') + (tocar ? '.tocable' : ''), {
+    var el = h('div.ag-r' + (op.clase ? '.' + op.clase : '') + (tocar ? '.tocable' : ''), {
       title: op.title || null, onclick: tocar, role: tocar ? 'button' : null, tabindex: tocar ? '0' : null,
       onkeydown: tocar ? function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) { ev.preventDefault(); tocar(ev); } } : null },
       op.hora === false ? null : h('span.ag-r-hora', op.hora || ''),
       h('span.ag-r-marca', op.marca),
       h('span.ag-r-txt', h('span.ag-r-tit', op.titulo), op.sub ? h('span.ag-r-sub', op.sub) : null),
       op.der || null);
+    /* mantener apretado (o clic derecho): su menú, armado al abrirlo (App.mantener) */
+    if (op.mas) App.mantener(el, function () { return op.mas(el); }, { titulo: op.titulo });
+    return el;
+  }
+  /* los ítems de menú que tienen todas: cerrarla (aprieta su mismo círculo), y preguntarle a la secretaría con la cosa ya escrita */
+  function itemCerrar(texto) {
+    return function (el) {
+      var b = el.querySelector('.proy-check:not(.hecho)');
+      return b ? { texto: texto, icono: 'ok', accion: function () { b.click(); } } : null;
+    };
+  }
+  function itemPreguntar(texto) {
+    var sa = App.secretaria && App.secretaria();
+    return sa && App.Agente && App.Agente.preguntar ? { texto: 'Preguntarle a ' + sa.nombre, icono: 'charla', accion: function () { App.Agente.preguntar(sa.id, texto); } } : null;
   }
   /* una cosa de la agenda como renglón. `cual`: {clave (el día que se mira), atrasada?, sinHora?} */
   function renglonDe(it, cual) {
@@ -163,14 +177,19 @@ App.Agenda = (function () {
       var e = it.e, hasta = minutos(e.hasta);
       return renglon({ hora: it.min === null ? '' : hora, marca: h('span.ag-raya'), titulo: e.titulo, clase: 'evento',
         sub: [it.min === null ? 'Todo el día' : hasta !== null ? 'hasta ' + verHora(hasta) : '', e.lugar || ''].filter(Boolean).join(' · ') || null,
-        title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : '') + (e.con ? ' · con ' + e.con : '') });
+        title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : '') + (e.con ? ' · con ' + e.con : ''),
+        mas: function () { return [itemPreguntar('Sobre «' + e.titulo + '»' + (it.min !== null ? ' de las ' + verHora(it.min) : '') + ': ')]; } });
     }
     if (it.tipo === 'tuya') {
       var t = it.t, cu = cual.atrasada ? [vence(it.f, cual.clave), it.min !== null ? verHora(it.min) : ''].filter(Boolean).join(' ') : '';
       return renglon({ hora: hora, marca: circuloTuya(t), titulo: t.titulo, clase: t.cerrando ? 'hecha' : '',
         sub: cual.atrasada ? ['Google Tasks', cu].filter(Boolean).join(' · ') : null,
         title: t.titulo + ' · Google Tasks' + (t.id ? ' · abrir' : ''),
-        alTocar: t.id ? function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } : null });
+        alTocar: t.id ? function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } : null,
+        mas: function (el) {
+          return [itemCerrar('Listo')(el), t.id ? { texto: 'Abrir en Google Tasks', icono: 'abrir', accion: function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } } : null,
+            itemPreguntar('Sobre mi tarea «' + t.titulo + '»: ')];
+        } });
     }
     if (it.tipo === 'asunto') {
       var s = it.t, a = App.agente(s.agente) || { id: s.agente, nombre: s.agente }, M = App.MemoriaAgente, c = M && M.compromiso(s);
@@ -180,14 +199,22 @@ App.Agenda = (function () {
         der: c && M.insigniaCompromiso ? M.insigniaCompromiso(c) : null,
         sub: cual.atrasada ? [desde, c ? c.texto : s.proximo || ''].filter(Boolean).join(' · ') || null : null,
         title: 'Asunto que sigue ' + a.nombre + ': ' + s.titulo + (s.proximo ? ' · ' + s.proximo : ''),
-        alTocar: function () { if (M) M.verAsunto(a, s, recargar); } });
+        alTocar: function () { if (M) M.verAsunto(a, s, recargar); },
+        mas: function (el) {
+          return [itemCerrar('Ya está')(el), M ? { texto: 'Abrir el asunto', icono: 'abrir', accion: function () { M.verAsunto(a, s, recargar); } } : null,
+            itemPreguntar('Sobre el asunto «' + s.titulo + '»: ')];
+        } });
     }
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
     return renglon({ hora: hora, marca: circulo(x.texto, marcar, '.aviso'), titulo: x.texto,
       sub: cual.atrasada ? ['Hito de «' + p.titulo + '»', vence(it.f, cual.clave)].filter(Boolean).join(' · ') : null,
       title: 'Hito de «' + p.titulo + '»',
-      alTocar: function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(p.slug)); } });
+      alTocar: function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(p.slug)); },
+      mas: function (el) {
+        return [itemCerrar('Hecho')(el), { texto: 'Abrir el proyecto', icono: 'abrir', accion: function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(p.slug)); } },
+          itemPreguntar('Sobre el hito «' + x.texto + '» de «' + p.titulo + '»: ')];
+      } });
   }
   /* un rato libre: se toca para crear una tarea a esa hora */
   function renglonLibre(fecha, desde, hasta) {

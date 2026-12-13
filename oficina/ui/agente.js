@@ -2629,6 +2629,8 @@
       var a = App.agente(id); if (!a) return;
       actual = id; sesionFija = sid; pestana = 'chat'; App.Oficina.elegir(id); App.abrirDerecho('agente'); abrirSesion(a, sid); App.marcarEstados();
     },
+    /* abre la charla de `id` con `texto` ya escrito en el campo, sin mandarlo («Preguntarle a Clara» desde el menú de una fila) */
+    preguntar: function (id, texto) { if (!App.agente(id)) return; borradores[id] = texto; abrir(id, 'chat'); },
     nueva: nueva, compartir: compartir, enviarEn: enviarEn, hablarNueva: hablarNueva, conversar: conversar, vivo: vivo, sesionVoz: sesionVoz, precargar: precargar,
     ocupado: function (id) { return !!enCurso[id]; },
     sesion: function (id) { return sesiones[id] || null; },

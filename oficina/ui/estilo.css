@@ -1441,13 +1441,13 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 
 /* ---- mantener apretada una fila (App.mantener): se achica un poco mientras se mantiene; en el celular no se
    selecciona texto ni sale el menú del sistema; `sinPuntos`: el «⋯» solo se ve con mouse ---- */
-.fila.con-menu { transition: transform var(--t-rapida), background var(--t-rapida); }
-.fila.manteniendo { transform: scale(.985); background: var(--seleccion); }
+.con-menu { transition: transform var(--t-rapida), background var(--t-rapida); }
+.con-menu.manteniendo { transform: scale(.985); background: var(--seleccion); }
 @media (pointer: coarse) {
-  .fila.con-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .con-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .fila-der > .boton-mas.solo-compu { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .fila.manteniendo { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .con-menu.manteniendo { transform: none; } }
 
 /* ---------------- Equipo: sin leer, como en Slack (app.js ordenarEquipo, nav.js filtroSinLeer) ----------------
    Quien te respondió y no lo viste (.con-aviso) va primero en su departamento y en negrita; el título del departamento lo
