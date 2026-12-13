@@ -485,6 +485,8 @@
   function montar(carpeta, oficina) {
     E.carpeta = carpeta; E.oficina = oficina;
     document.title = oficina.nombre;
+    /* la vista simple (simple.js): solo la secretaría, sin la oficina ni sus secciones */
+    if (App.simple) { if (!raiz.querySelector('.sim-app')) App.Simple.montar(raiz); return; }
     var primera = !dom.app || !document.body.contains(dom.app);
     if (primera) {
       dom.equipo = h('div.equipo');
@@ -571,6 +573,7 @@
   /* se llama cada vez que cambia la oficina (contratar, editar, departamentos) */
   function actualizar(oficina) {
     if (oficina) E.oficina = oficina;
+    if (App.simple) return;
     pintarTodo();
     esperarAmbientes();
   }

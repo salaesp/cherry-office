@@ -127,6 +127,15 @@ export const instruccionCharm = [
   'Si las reglas de la oficina dicen cómo responder en el charm, seguilas.',
 ].join(' ')
 
+/** La vista simple de la app (oficina/ui/simple.js): la usa alguien que prefiere lo simple (una persona mayor, por ejemplo),
+ *  con letra grande y la respuesta leída en voz alta. */
+export const instruccionSimple = [
+  'Este mensaje llega desde la vista simple de la app: la persona lee tu respuesta en letra grande o la escucha en voz alta.',
+  'Contestá corto y claro, con palabras de todos los días y sin términos técnicos: frases cortas, una idea por vez, sin listas largas ni Markdown.',
+  'Si necesitás que elija, hacé una sola pregunta, de sí o no o con pocas opciones.',
+  'Si las reglas de la oficina dicen cómo hablarle a esta persona, seguilas.',
+].join(' ')
+
 /** Un paso en vivo para el front: los archivos van relativos a la oficina (`rel`), absolutos si caen en una carpeta de
  *  trabajo (trabajo.ts; el front los pide igual) o, si caen afuera, con su nombre y su `ruta` absoluta (sin `rel`).
  *  Las notas internas (`ArchivosEntrega.ignorados`, como las notas del propio agente) no van: undefined. */
@@ -419,7 +428,7 @@ export function rutasChat(d: DepsChat): RutaNucleo {
     // pasar trabajo a un colega y preguntarle a la persona: instrucciones como mensaje de sistema, con las demás
     const ganchos = d.charla?.()
     // modo conversación (`voz: true`): lo que escriba se lee en voz alta mientras trabaja; desde el charm (`charm: true`): el aviso, y las reglas de la oficina dicen cómo
-    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : ''].filter((x) => x).join('\n\n')
+    const extra = [ganchos?.instrucciones(act.oficina, def, act.carpeta, sid), instruccionSugerencias, b.voz === true ? instruccionVoz : '', b.charm === true ? instruccionCharm + '\n\n' + instruccionTemporizador : '', b.simple === true && b.charm !== true ? instruccionSimple : ''].filter((x) => x).join('\n\n')
     if (extra) ctx.instrucciones = ctx.instrucciones ? `${ctx.instrucciones}\n\n${extra}` : extra
 
     let resultado: Resp

@@ -1,0 +1,83 @@
+/* Vista simple (simple.js): letra grande, botones grandes, una cosa por pantalla. Con los colores de la app (estilo.css),
+   así sigue el tema claro y oscuro del teléfono. */
+.modo-simple body { overflow: hidden; }
+.sim-app { height: var(--alto-app, 100dvh); margin-top: var(--tope-app, 0); display: flex; flex-direction: column; background: var(--fondo); color: var(--texto);
+  font-size: 20px; line-height: 1.35; }
+.sim-app p { margin: 0; }
+.sim-pantalla { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px;
+  padding: calc(28px + env(safe-area-inset-top)) 22px 20px; width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; }
+.sim-relleno { flex: 1; min-height: 4px; }
+/* lo que queda fijo arriba de la barra (Hablar, en Inicio): siempre a la vista, aunque lo de arriba sea largo */
+.sim-fijo { flex: none; width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; padding: 4px 22px 14px; }
+.sim-fijo .sim-btn { width: 100%; }
+
+.sim-titulo h1 { font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+.sim-titulo p { margin-top: 4px; color: var(--suave); }
+.sim-sub { color: var(--suave); font-size: 19px; }
+.sim-grande { font-size: 26px; line-height: 1.22; font-weight: 700; }
+.sim-rotulo { font-size: 18px; font-weight: 600; color: var(--aviso); }
+.sim-aviso { color: var(--aviso); font-weight: 600; }
+.sim-cortado { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+
+/* ella: su cara y lo que dice */
+.sim-ella { display: flex; align-items: center; gap: 14px; }
+.sim-cara { flex: none; border-radius: 50%; overflow: hidden; background: var(--linea); display: flex; align-items: flex-end; justify-content: center; }
+.sim-cara-img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.sim-globo { flex: 1; padding: 14px 16px; border-radius: 18px; background: var(--burbuja); }
+.sim-quien { font-weight: 600; color: var(--suave); }
+
+/* lo de ahora: una tarjeta con sus botones */
+.sim-ahora { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 22px; background: var(--panel); box-shadow: var(--sombra); }
+.sim-botones { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+
+/* botones */
+.sim-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 10px 18px; border-radius: 16px; border: 2px solid transparent;
+  font: inherit; font-size: 22px; font-weight: 700; cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; }
+.sim-btn:disabled { opacity: .45; cursor: default; }
+.sim-btn:focus-visible, .sim-tab:focus-visible, .sim-volver:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--foco); }
+.sim-btn.principal { background: var(--burbuja-yo); color: var(--sobre-burbuja-yo); }
+.sim-btn.segundo { background: var(--panel); color: var(--texto); border-color: var(--linea-fuerte); font-weight: 600; font-size: 20px; min-height: 58px; }
+.sim-btn.rojo { background: var(--peligro); color: #fff; }
+.sim-btn.enorme { min-height: 88px; border-radius: 22px; font-size: 25px; }
+.sim-btn.chico { align-self: flex-start; min-height: 54px; background: var(--relleno); color: var(--texto); font-size: 19px; font-weight: 600; }
+.sim-enlace { align-self: center; min-height: 48px; padding: 0 12px; border: 0; background: none; color: var(--texto); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.sim-volver { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 52px; padding: 0 18px 0 10px; border: 0; border-radius: 14px;
+  background: var(--relleno); color: var(--texto); font: inherit; font-weight: 600; cursor: pointer; }
+.sim-arriba { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sim-cuenta { color: var(--suave); font-weight: 600; }
+
+/* la barra de abajo: tres lugares con ícono y nombre */
+.sim-barra { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  background: var(--panel); border-top: 1px solid var(--linea-fuerte); }
+.sim-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border: 0; border-radius: 14px; background: none;
+  color: var(--suave); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.sim-tab.sel { background: var(--burbuja); color: var(--texto); font-weight: 700; }
+
+/* Mi día y Mi gente */
+.sim-lista { display: flex; flex-direction: column; gap: 12px; }
+.sim-fila { display: flex; gap: 16px; align-items: baseline; padding: 16px 18px; border-radius: 20px; background: var(--panel); box-shadow: var(--sombra); }
+.sim-hora { flex: none; width: 72px; font-size: 22px; font-weight: 700; }
+.sim-que { font-size: 22px; line-height: 1.25; font-weight: 600; }
+.sim-persona { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 22px; background: var(--panel); box-shadow: var(--sombra); }
+.sim-persona-arriba { display: flex; align-items: center; gap: 14px; }
+.sim-inicial { flex: none; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px; font-weight: 700; }
+.sim-vacio { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 28px 8px; }
+.sim-salir { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--suave); font: inherit; font-size: 16px; text-decoration: underline; cursor: pointer; }
+
+/* Hablar */
+.sim-charla { display: flex; flex-direction: column; gap: 18px; }
+.sim-tuyo { align-self: flex-end; max-width: 85%; padding: 14px 18px; border-radius: 20px 20px 6px 20px; background: var(--burbuja-yo); color: var(--sobre-burbuja-yo); white-space: pre-line; }
+.sim-contestando { padding: 12px 16px; border-radius: 14px; background: var(--aviso-suave); color: var(--aviso); font-weight: 600; font-size: 18px; }
+.sim-respuesta { display: flex; flex-direction: column; gap: 14px; }
+.sim-dice { font-size: 26px; line-height: 1.32; font-weight: 500; white-space: pre-line; overflow-wrap: anywhere; }
+.sim-escucho { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 24px 0; }
+.sim-punto { width: 28px; height: 28px; border-radius: 50%; background: var(--peligro); animation: sim-late 1.2s ease-in-out infinite; }
+@keyframes sim-late { 50% { transform: scale(1.35); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .sim-punto { animation: none; } }
+.sim-abajo { display: flex; flex-direction: column; gap: 12px; }
+.sim-campo { width: 100%; box-sizing: border-box; min-height: 110px; padding: 14px 16px; border-radius: 16px; border: 2px solid var(--linea-fuerte); background: var(--panel);
+  color: var(--texto); font: inherit; font-size: 22px; resize: none; }
+.sim-campo:focus { outline: none; border-color: var(--burbuja-yo); }
+
+/* en la vista simple no flota nada de la oficina */
+.modo-simple .mic-sec, .modo-simple .hoy-movil { display: none !important; }

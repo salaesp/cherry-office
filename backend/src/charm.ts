@@ -229,11 +229,12 @@ export class Charm implements SubRouter {
   private async charlar(message: string, sesion: string): Promise<string> {
     return (await this.charlarTodo(message, sesion)).reply
   }
-  private async charlarTodo(message: string, sesion: string): Promise<{ reply: string; temporizador?: Obj; hechos?: Obj[] }> {
+  private async charlarTodo(message: string, sesion: string, simple = false): Promise<{ reply: string; temporizador?: Obj; hechos?: Obj[] }> {
     const sec = this.secretariaOError()
     const desde = this.ahora()
-    // `charm: true`: la secretaría sabe que contesta en la pantalla chiquita y lo hace corto (rutas-chat.ts, instruccionCharm)
-    const r = await this.d.chat({ agent: sec.id, message, session: sesion.toLowerCase(), charm: true })
+    // `charm: true`: la secretaría sabe que contesta en la pantalla chiquita y lo hace corto (rutas-chat.ts, instruccionCharm);
+    // `simple: true`: la vista simple de la app (oficina/ui/simple.js), con letra grande y para alguien que prefiere lo simple
+    const r = await this.d.chat({ agent: sec.id, message, session: sesion.toLowerCase(), ...(simple ? { simple: true } : { charm: true }) })
     let j: unknown
     try { j = JSON.parse(r.json.toString('utf8')) } catch { j = undefined }
     if (r.status !== 200) throw new ErrorAPI(r.status >= 400 ? r.status : 502, esObjeto(j) && typeof j.error === 'string' ? j.error : 'La secretaría no pudo responder.')
@@ -321,8 +322,9 @@ export class Charm implements SubRouter {
       if (!slugValido(b.archivo)) throw new ErrorAPI(400, '«archivo» no es un archivo de la biblioteca.')
       mensaje = await this.sobreArchivo(b.archivo) + mensaje
     }
-    if (b.vivo === true) return this.empezarRespuesta(mensaje, b.sesion)
-    const r = await this.charlarTodo(mensaje, b.sesion)
+    const simple = b.vista === 'simple'
+    if (b.vivo === true) return this.empezarRespuesta(mensaje, b.sesion, simple)
+    const r = await this.charlarTodo(mensaje, b.sesion, simple)
     return { ...conLoQueOfrece(paraPantalla(r.reply)), ...extrasDe(r) }
   }
 
@@ -337,7 +339,7 @@ export class Charm implements SubRouter {
   }
 
   /** Manda la pregunta sin esperar: la respuesta queda con un id para que el charm la vaya mirando mientras se escribe. */
-  private empezarRespuesta(mensaje: string, sesion: string): Obj {
+  private empezarRespuesta(mensaje: string, sesion: string, simple = false): Obj {
     const sec = this.secretariaOError()
     const ahora = this.ahora()
     for (const [k, r] of this.respuestas) if (ahora - r.desde > vidaRespuesta) this.respuestas.delete(k)
@@ -345,7 +347,7 @@ export class Charm implements SubRouter {
     const id = String(++this.ultimaRespuesta)
     const r: RespuestaEnCurso = { sesion: sesion.toLowerCase(), agente: sec.id, desde: ahora }
     this.respuestas.set(id, r)
-    this.charlarTodo(mensaje, sesion).then((t) => {
+    this.charlarTodo(mensaje, sesion, simple).then((t) => {
       r.fin = { listo: true, ...conLoQueOfrece(paraPantalla(t.reply)), ...extrasDe(t) }
     }, (e: unknown) => {
       r.fin = { listo: true, error: e instanceof ErrorAPI ? e.mensaje : 'La secretaría no pudo responder.', status: e instanceof ErrorAPI ? e.status : 502 }

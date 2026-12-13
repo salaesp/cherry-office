@@ -670,6 +670,7 @@ App.Ajustes = (function () {
     if (App.Dispositivos && (!App.nativo.hay || App.nativo.remoto)) r.push(function (c) { App.Dispositivos.pintar(c); });
     if (App.Celular && App.nativo.hay && !App.nativo.remoto) r.push(function (c) { App.Celular.pintar(c); });
     if (App.Push && App.Push.disponible && App.Push.disponible()) r.push(function (c) { App.Push.pintar(c); });
+    if (App.Simple) r.push(function (c) { App.Simple.pintarAjuste(c); });
     return r;
   }
 
