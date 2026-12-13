@@ -121,11 +121,14 @@ App.Tarjetas = (function () {
       alResponder: function () { if (op.alCambiar) op.alCambiar(); } }) : null;
     var nota = !abierta || op.enBandeja ? (ops.length && abierta ? 'Tocá una opción o contestale con tus palabras.' : null)
       : 'Tocá una opción o contestale con tus palabras.';
-    var estado = abierta ? 'Te espera' : t.estado === 'vencida' ? 'Sin respuesta' : 'Respondida';
+    var estado = abierta ? 'te_espera' : t.estado === 'vencida' ? 'Sin respuesta' : t.estado === 'descartada' ? 'descartada' : 'Respondida';
     var ver = op.enBandeja ? enlaceCharla(t) : null;
+    /* sin ganas de contestar: «Descartar» la saca de la Bandeja (el agente no recibe nada) */
+    var descartar = abierta ? boton('Descartar', 'fantasma', function () { return decidir(t, 'descartar', undefined, op.alCambiar); }) : null;
+    var pie = [ver, descartar].filter(Boolean);
     return caja('preg' + (abierta ? '' : '.apagada'), 'bombilla', op.enBandeja ? nombre(t.agente) + ' te pregunta' : 'Te pregunta', estado,
       [h('div.tj-tit' + (deTarea ? '.renglones' : ''), t.texto), ops.length ? h('div.tj-opciones', ops) : null, nota ? h('div.tj-nota', nota) : null, contestar],
-      ver ? [ver] : null);
+      pie.length ? pie : null);
   }
 
   var EST_ACCION = { pendiente: 'te_espera', aprobada: 'Aprobada', ejecutando: 'trabajando', hecha: 'listo', ejecutada: 'listo', descartada: 'descartada', fallida: 'fallo', error: 'fallo', deshaciendo: 'trabajando', deshecha: 'Deshecha' };

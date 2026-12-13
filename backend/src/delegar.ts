@@ -78,7 +78,7 @@ const L = LimitesDelegar
 
 export type TipoTarjeta = 'delegacion' | 'pregunta' | 'flujo' | 'proyecto'
 /** delegacion: propuesta | esperando | corriendo | programada | hecha | fallida | cancelada · pregunta: abierta | respondida |
- *  vencida (la dejó una tarea y no se contestó antes de su corrida siguiente) ·
+ *  vencida (la dejó una tarea y no se contestó antes de su corrida siguiente) | descartada (la persona no quiso contestarla) ·
  *  flujo (charla-flujos.ts): propuesta | esperando | programada | en_curso | te_espera | hecha | trabada | cancelada | fallida.
  *  `datos.novedad`: lo que cambió y el agente todavía no supo (se le cuenta en su próximo mensaje de esa charla). */
 export type Tarjeta = {
@@ -554,6 +554,12 @@ export class Delegaciones {
       // queda respondida cuando la interfaz manda el mensaje en la charla; acá se anota cuál eligió (para mostrarla)
       this.store.poner(t.id, { datos: { ...t.datos, elegida: opcion } })
       return { mensaje: `Elijo: ${String(o.texto)}` }
+    }
+    // «Descartar»: no querés contestarla; sale de la Bandeja y el agente no recibe nada (queda como «Descartada» en su charla)
+    if (t.tipo === 'pregunta' && accion === 'descartar') {
+      if (t.estado !== 'abierta') throw new ErrorAPI(409, 'Esa pregunta ya no está abierta.')
+      this.store.poner(t.id, { estado: 'descartada' })
+      return {}
     }
     throw new ErrorAPI(400, 'Esa acción no corresponde a esta tarjeta.')
   }

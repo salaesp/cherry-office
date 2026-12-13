@@ -311,6 +311,22 @@ describe('preguntar', () => {
     expect((await decidir(t.id, 'responder', 0)).status).toBe(409)
   })
 
+  test('descartar una pregunta la saca de lo que te espera, sin mensaje para el agente; ya no se puede contestar', async () => {
+    const { sb, b, chat, tarjetas, decidir } = await preparar()
+    sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Qué parte querés simplificar?', opciones: [{ texto: 'La app' }, { texto: 'Los conceptos' }] } }])
+    await chat('MCP_LLAMAR mandale los precios a Prospera')
+    const t = (await tarjetas()).tarjetas[0]
+    expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(1)
+    const r = await decidir(t.id, 'descartar')
+    expect(r.status).toBe(200)
+    expect(r.obj.mensaje).toBeUndefined()
+    expect((await tarjetas()).tarjetas[0]).toMatchObject({ estado: 'descartada' })
+    expect((await llamar(b, 'GET', '/api/charlas/pendientes')).obj.tarjetas).toHaveLength(0)
+    expect((await llamar(b, 'GET', '/api/actividad')).obj.teEsperan).toBe(0)
+    expect((await decidir(t.id, 'descartar')).status).toBe(409)
+    expect((await decidir(t.id, 'responder', 0)).status).toBe(409)
+  })
+
   test('la sugerencia de respuesta: una sola llamada al abrirla, queda en la tarjeta y viaja con lo pendiente', async () => {
     const { sb, b, chat, tarjetas } = await preparar()
     sb.llamadasMCP('marce', [{ name: 'preguntar', arguments: { texto: '¿Lo mando hoy?' } }])
