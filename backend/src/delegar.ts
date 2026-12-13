@@ -710,7 +710,12 @@ export class Delegaciones {
     const datos = { ...t.datos }
     delete datos.citado
     delete datos.novedad
-    return { id: t.id, tipo: t.tipo, estado: t.estado, agente: t.agente, session: t.sid, turno: t.turno, ejecucion: t.ejecucion ?? null, ...datos, creado: new Date(t.creado * 1000).toISOString() }
+    // la charla donde trabaja el colega (Hablar: la tarjeta plegada del encargo abre ese hilo)
+    let hilo: string | null = null
+    if (t.tipo === 'delegacion' && t.ejecucion !== undefined) {
+      try { const sid = txt(this.store.db.query('SELECT sid FROM ejecuciones WHERE id=?', [t.ejecucion])[0]?.sid ?? ''); hilo = sid || null } catch {}
+    }
+    return { id: t.id, tipo: t.tipo, estado: t.estado, agente: t.agente, session: t.sid, turno: t.turno, ejecucion: t.ejecucion ?? null, ...(t.tipo === 'delegacion' ? { hilo } : {}), ...datos, creado: new Date(t.creado * 1000).toISOString() }
   }
 }
 

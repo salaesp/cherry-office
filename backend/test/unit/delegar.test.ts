@@ -102,6 +102,9 @@ describe('delegar desde la charla', () => {
     // turno 1: debajo de la primera respuesta (mensaje 0 de la persona, 1 de marce)
     expect(t).toMatchObject({ tipo: 'delegacion', agente: 'marce', session: S1, turno: 1, para: 'nico', nombre: 'Presupuesto Prospera', consigna })
     expect(t.entrega).toBeGreaterThan(0)
+    // el hilo: la charla donde trabajó nico (la tarjeta plegada de Hablar lo abre)
+    expect(typeof t.hilo).toBe('string')
+    expect(t.hilo).not.toBe(S1)
     expect(b.servicios.entregas.lista(carpeta, { origen: 'encargo' })[0]?.agente).toBe('nico')
     const p = encargoDeNico()!.at(-1)!
     expect(p).toContain('Encargo que Ana le pidió a Marce (Rol de marce) en una charla, para vos')

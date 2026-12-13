@@ -86,8 +86,26 @@ App.Tarjetas = (function () {
 
   var EST_DELEG = { propuesta: 'te_espera', esperando: '', corriendo: 'trabajando', programada: 'Programado', hecha: 'listo', fallida: 'fallo', cancelada: 'cancelada' };
   /* `op`: {enBandeja, alCambiar} */
+  /* en la charla, un encargo que ya arrancó se pliega a un renglón: la cara de quien lo hace, qué es y cómo va; tocarlo
+     abre su hilo (la charla del colega con ese encargo). Lo que espera algo de vos sigue con la tarjeta entera. */
+  var PLEGADA = { corriendo: 'Trabajando…', hecha: 'Listo', fallida: 'No pudo', cancelada: 'No se lo pasó' };
+  function plegada(t) {
+    var a = (App.agente && App.agente(t.para)) || { id: t.para, nombre: t.para };
+    var abrir = function () {
+      if (t.hilo) App.Agente.abrirSesion(t.para, t.hilo);
+    };
+    var linea = PLEGADA[t.estado] + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
+    var ent = t.entrega ? h('button.btn.chico' + (t.estado === 'hecha' ? '.primario' : ''), { type: 'button',
+      onclick: function (ev) { ev.stopPropagation(); App.Entregables.abrir(t.entrega); } }, 'Ver') : null;
+    return h('div.tj-plegada.' + t.estado, { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
+      onclick: abrir, onkeydown: function (ev) { if (ev.key === 'Enter') abrir(); } },
+      a.avatar ? App.retratoImg(a, 'retrato-mini', 48) : h('span.tj-ico', App.icono('flecha')),
+      h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.estado === 'corriendo' ? h('span.giro') : null, linea)),
+      ent, t.hilo ? App.icono('derecha') : null);
+  }
   function delegacion(t, op) {
     op = op || {};
+    if (!op.enBandeja && PLEGADA[t.estado] && (t.hilo || t.estado === 'cancelada')) return plegada(t);
     var para = nombre(t.para), de = nombre(t.agente);
     var cab = op.enBandeja ? de + ' te propone pasárselo a ' + para
       : t.estado === 'propuesta' ? '¿Se lo paso a ' + para + '?' : t.estado === 'cancelada' ? 'No se lo pasó a ' + para : 'Le pasó a ' + para;

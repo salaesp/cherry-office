@@ -290,3 +290,27 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 
 /* celular: con la cara de la secretaría en la barra (es «Hablar»), el botón «Hablar» común no va */
 .riel-sec-movil:not(.oculto):not(:empty) ~ .riel-item[data-globo="hablar"] { display: none; }
+
+/* encargo plegado en la charla: un renglón que abre su hilo */
+.tj-plegada { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); cursor: pointer; min-width: 0; }
+.tj-plegada:hover { background: var(--panel-2); }
+.tj-plegada:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.tj-plegada .retrato-mini { width: 28px; height: 28px; border-radius: 50%; flex: none; object-fit: cover; image-rendering: pixelated; background: var(--panel-2); }
+.tj-pl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tj-pl-nom { font-size: calc(13px + var(--mas-letra)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-pl-est { font-size: calc(12px + var(--mas-letra)); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+.tj-pl-est .giro { width: 10px; height: 10px; flex: none; }
+.tj-plegada.hecha .tj-pl-est { color: var(--ok); }
+.tj-plegada.fallida .tj-pl-est { color: var(--peligro); }
+.tj-plegada.cancelada { opacity: .6; }
+.tj-plegada > svg { flex: none; width: 14px; height: 14px; color: var(--tenue); }
+.tj-plegada:not([role]) { cursor: default; }
+.tj-plegada:not([role]):hover { background: var(--panel); }
+
+/* «@» en la charla de la secretaría: el equipo, encima del campo */
+.redactar.con-arroba { position: relative; }
+.arroba { position: absolute; left: 0; right: 52px; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--linea-fuerte); border-radius: var(--r-panel, 12px); box-shadow: var(--sombra-flota, 0 8px 24px rgba(0,0,0,.18)); }
+.arroba-cab { font-size: calc(11px + var(--mas-letra)); color: var(--suave); padding: 4px 8px 2px; }
+.arroba-op { display: flex; align-items: center; text-align: left; font: inherit; padding: 6px 8px; border: 0; border-radius: var(--r-control); background: none; color: var(--texto); cursor: pointer; }
+.arroba-op.sel, .arroba-op:hover { background: var(--panel-2); }
+.arroba-op .retrato-mini { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; image-rendering: pixelated; margin-right: 8px; }

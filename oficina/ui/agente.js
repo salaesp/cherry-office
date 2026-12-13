@@ -1002,6 +1002,45 @@
     } }, h('span', actualP[1]), App.icono('abajo')));
   }
 
+  /* «@» en la charla de la secretaría: escribir «@to…» al principio muestra el equipo; elegir a alguien abre su charla con
+     lo que sigue ya escrito (para hablarle directo sin pasar por ella). */
+  function arroba(sec, txt, redactar) {
+    var menu = h('div.arroba.oculto', { role: 'listbox' }), sel = 0, opciones = [];
+    redactar.classList.add('con-arroba');
+    redactar.insertBefore(menu, redactar.firstChild);
+    function sinTildes(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function partes() { var m = /^@(\S*)(?:\s([\s\S]*))?$/.exec(txt.value); return m ? { q: sinTildes(m[1]), resto: m[2] || '' } : null; }
+    function elegir(ag) {
+      var p = partes() || { resto: '' };
+      txt.value = ''; borradores[sec.id] = ''; txt.dispatchEvent(new Event('input'));
+      cerrar(); txt.blur();
+      App.Agente.preguntar(ag.id, p.resto.trim());
+    }
+    function cerrar() { menu.classList.add('oculto'); opciones = []; }
+    function pintar() {
+      var p = partes();
+      if (!p) return cerrar();
+      opciones = ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) {
+        return x.id !== sec.id && (!p.q || sinTildes(x.nombre).indexOf(p.q) === 0 || sinTildes(x.id).indexOf(p.q) === 0 || sinTildes(x.rol).indexOf(p.q) >= 0);
+      }).slice(0, 6);
+      if (!opciones.length) return cerrar();
+      sel = Math.min(sel, opciones.length - 1);
+      App.add(App.vaciar(menu), h('div.arroba-cab', 'Hablarle directo a…'), opciones.map(function (x, i) {
+        return h('button.arroba-op' + (i === sel ? '.sel' : ''), { type: 'button', role: 'option',
+          onmousedown: function (e) { e.preventDefault(); }, onclick: function () { elegir(x); } }, App.persona(x, { tam: 48 }));
+      }));
+      menu.classList.remove('oculto');
+    }
+    txt.addEventListener('input', function () { sel = 0; pintar(); });
+    txt.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== txt) cerrar(); }, 150); });
+    txt.addEventListener('keydown', function (e) {
+      if (!opciones.length || menu.classList.contains('oculto')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : opciones.length - 1)) % opciones.length; pintar(); }
+      else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); elegir(opciones[sel]); }
+      else if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+    }, true);
+  }
+
   /* ---------------- conversación ---------------- */
   function pintarChat(a, cuerpo, pie) {
     var lista = h('div.chat'), sug = h('div.sugerencias');
@@ -1065,6 +1104,7 @@
     if (conversar) conversar.addEventListener('mousedown', function (e) { e.preventDefault(); });
     var barra = h('div.redactar-barra', adj.boton, selector, h('span.redactar-hueco'), esperan, conversar, parar, enviar);
     var redactar = h('div.redactar.pildora', h('div.redactar-caja', txt, barra));
+    if (esSecretaria) arroba(a, txt, redactar);
     accion();
     /* grabar: la franja reemplaza al campo; al mandar, se transcribe en la compu y sale como «(nota de voz) …» */
     function grabar() {
