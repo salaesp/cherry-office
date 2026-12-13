@@ -1449,6 +1449,8 @@ textarea.campo.skill-contenido { font-family: ui-monospace, SFMono-Regular, Menl
 .equipo .seccion-ui.plegada .persona:not(.con-aviso) { display: none; }
 .equipo .seccion-ui.plegada:not(.con-sin-leer) > .caja { display: none; }
 .equipo .persona.con-aviso .persona-nombre { font-weight: 700; }
+/* en la lista de charlas de una persona, la que te respondió y no viste: en negrita con el punto (nav.js filaLista) */
+.fila.charla.sin-leer .fila-tit { font-weight: 700; }
 /* la lista del equipo: «Nombre · rol» en un renglón (el rol en gris, se corta con «…») y abajo lo último con la hora */
 .equipo .persona > .fila-txt > .persona-nombre { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .equipo .persona-cargo { font-weight: 400; color: var(--tenue); }

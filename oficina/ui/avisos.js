@@ -27,14 +27,16 @@ App.Avisos = (function () {
   }
   function guardado(a) { return /^a\d+$/.test(a.id) || /^flujo:/.test(a.id); }
 
-  /* con el panel de ese agente (o de esa reunión) abierto, ya se está viendo: se marca solo */
+  /* con el panel de ese agente (o de esa reunión) abierto, ya se está viendo: se marca solo. Una respuesta, solo si es en
+     la charla que tenés abierta: si respondió en otra, queda sin leer (el punto en esa charla de la lista) */
   function filtrar(avs) {
     var abierto = App.Agente && App.Agente.actual && App.Agente.actual();
     var panel = App.modoDerecho && App.modoDerecho() === 'agente';
     var reunion = App.Reunion && App.Reunion.abierta && App.Reunion.abierta();
     return avs.filter(function (a) {
       if (reunion && a.tipo === 'reunion' && a.ref === reunion) { App.api.post('/api/avisos/visto', { id: a.id }).catch(function () {}); return false; }
-      if (panel && abierto && a.agente === abierto && guardado(a) && (a.tipo === 'respuesta' || a.tipo === 'error')) { visto({ agente: abierto }); return false; }
+      if (panel && abierto && a.agente === abierto && guardado(a) && (a.tipo === 'respuesta' || a.tipo === 'error')
+        && !(a.tipo === 'respuesta' && a.ref && App.Agente.sesion && a.ref !== App.Agente.sesion(abierto))) { visto({ agente: abierto }); return false; }
       return true;
     });
   }
@@ -73,6 +75,13 @@ App.Avisos = (function () {
       if (App.Nav && App.Nav.ladoPersona) App.Nav.ladoPersona(el);
     });
     if (App.ordenarEquipo) App.ordenarEquipo();
+    /* y en la lista de charlas de la persona abierta, el punto va en la charla que respondió */
+    if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
+  }
+  /* la charla de `agente` que te respondió y no viste: {sid, t (ms)} o null */
+  function charlaSinLeer(agente) {
+    var a = lista.filter(function (x) { return x.tipo === 'respuesta' && x.agente === agente && x.ref; })[0];
+    return a ? { sid: String(a.ref), t: (a.creado || 0) * 1000 } : null;
   }
 
   /* El banner sobre la oficina se fue: lo que te necesita está en la Bandeja (y su número en el riel). Queda la función
@@ -100,6 +109,13 @@ App.Avisos = (function () {
     if (a.tipo === 'espera') { visto({ id: a.id }); if (App.Parte && App.Parte.abrirEspera) App.Parte.abrirEspera(a.ref); return; }
     if (a.tipo === 'charla' || a.tipo === 'proyecto') { visto({ id: a.id }); if (a.agente && a.ref && App.Agente.abrirSesion) App.Agente.abrirSesion(a.agente, a.ref); return; }
     if (a.tipo === 'pendiente') { visto({ id: a.id }); if (App.Reunion.ver && a.ref) App.Reunion.ver(a.ref); else App.Reunion.abrir(); return; }
+    /* «te respondió»: la charla donde respondió (no la que tenías abierta con esa persona) */
+    if (a.tipo === 'respuesta' && a.ref && a.agente && App.agente(a.agente) && App.Agente.abrirSesion) {
+      App.Agente.abrirSesion(a.agente, a.ref);
+      if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.agente);
+      visto({ agente: a.agente });
+      return;
+    }
     if (a.agente && App.agente(a.agente)) {
       App.Agente.abrir(a.agente, 'chat');
       if (App.Oficina.enfocarAgente) App.Oficina.enfocarAgente(a.agente);
@@ -132,7 +148,7 @@ App.Avisos = (function () {
 
   if (App.on) App.on('actividad', function (r) { aplicar(r.avisos || []); });
 
-  return { abrir: abrir, siguiente: siguiente, insignia: insignia, titulo: titulo, marcarEquipo: marcarLateral, vistoAgente: function (id) { return visto({ agente: id }); },
+  return { abrir: abrir, siguiente: siguiente, insignia: insignia, titulo: titulo, marcarEquipo: marcarLateral, vistoAgente: function (id) { return visto({ agente: id }); }, charlaSinLeer: charlaSinLeer,
     // si el aviso todavía no llegó, lo apaga filtrar() cuando llegue (el panel sigue abierto)
     vistoReunion: function (id) { if (lista.some(function (a) { return a.id === 'reunion:' + id; })) visto({ id: 'reunion:' + id }); },
     lista: function () { return lista; } };
