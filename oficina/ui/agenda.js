@@ -165,10 +165,11 @@ App.Agenda = (function () {
       else if (sub) sub.textContent = linea; else el.querySelector('.ag-r-txt').appendChild(h('span.ag-r-sub', linea));
       return el;
     }
-    var hora = cual.sinHora ? false : it.min !== null ? verHora(it.min) : '';
+    /* sin hora, sin el hueco de la hora: el círculo queda al borde, como en «De antes» */
+    var hora = cual.sinHora || it.min === null ? false : verHora(it.min);
     if (it.tipo === 'evento') {
       var e = it.e, hasta = minutos(e.hasta);
-      return renglon({ hora: it.min === null ? '' : hora, marca: h('span.ag-raya'), titulo: e.titulo, clase: 'evento',
+      return renglon({ hora: hora, marca: h('span.ag-raya'), titulo: e.titulo, clase: 'evento',
         sub: [it.min === null ? 'Todo el día' : hasta !== null ? 'hasta ' + verHora(hasta) : '', e.lugar || ''].filter(Boolean).join(' · ') || null,
         title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : '') + (e.con ? ' · con ' + e.con : ''),
         mas: function () { return [itemPreguntar('Sobre «' + e.titulo + '»' + (it.min !== null ? ' de las ' + verHora(it.min) : '') + ': ')]; } });

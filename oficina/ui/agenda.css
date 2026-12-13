@@ -11,13 +11,15 @@
 .ag-lista.h12 { --ag-h: 64px; }
 .ag-r { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 4px; box-sizing: border-box; border-bottom: 1px solid var(--separador); min-width: 0; }
 .ag-lista > .ag-r:last-child { border-bottom: 0; }
-.ag-r.tocable { cursor: pointer; border-radius: var(--r-control); transition: background var(--t-rapida); }
+/* sin esquinas redondeadas: con ellas, la raya de abajo se curva en las puntas */
+.ag-r.tocable { cursor: pointer; transition: background var(--t-rapida); }
 .ag-r.tocable:hover, .ag-r.tocable:focus-visible { background: var(--hover-fila); outline: none; }
 .ag-r-hora { width: var(--ag-h); flex: none; font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ag-r-marca { flex: none; width: 22px; display: inline-flex; align-items: center; justify-content: center; }
 .ag-r-marca .proy-check { margin: 0; }
 .ag-r-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ag-r-tit { font-size: var(--letra-cuerpo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* el título baja a un segundo renglón; recién ahí se corta (el completo, al tocarlo o en su «title») */
+.ag-r-tit { font-size: var(--letra-cuerpo); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ag-r-sub { font-size: var(--letra-bajada); color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-r > .insignia { flex: none; }
 .ag-r-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--suave); }
@@ -32,8 +34,6 @@
 .ag-r.evento .ag-r-sub { color: var(--ok); }
 .ag-r.hecha .ag-r-tit { color: var(--tenue); text-decoration: line-through; }
 .proy-check.ag-cerrando { cursor: default; opacity: .7; }
-/* las tareas de la oficina, más apagadas */
-.ag-oficina .ag-r-tit { color: var(--suave); }
 
 
 /* lo que se pliega: «N atrasadas» (en el resumen del dock) */
