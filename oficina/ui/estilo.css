@@ -163,6 +163,13 @@ html, body, #raiz { margin: 0; height: 100%; background: var(--fondo); color: va
 .arr-barra i { width: 20px; height: 18px; border-radius: 5px; }
 .esq-lista { display: flex; flex-direction: column; padding: 4px 4px 0; }
 .esq-lista .arr-fila:last-child { border-bottom: 0; }
+/* «Actualizando…» (App.actualizando): pastilla chica abajo, sobre la barra de pestañas, mientras se ve lo guardado */
+.actualizando { position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px); z-index: 900; display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; background: var(--panel); color: var(--suave); font-size: 12px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+  opacity: 0; transform: translate(-50%, 6px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.actualizando.ver { opacity: 1; transform: translate(-50%, 0); }
+.actualizando .giro { width: 12px; height: 12px; }
+@media (min-width: 721px) { .actualizando { bottom: 20px; } }
 /* en la compu no hay barra de abajo: el esqueleto queda como una columna al medio */
 @media (min-width: 721px) {
   .arrancando { width: min(100%, 560px); margin: 0 auto; }

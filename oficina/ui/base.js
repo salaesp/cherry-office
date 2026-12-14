@@ -84,18 +84,26 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       return r;
     });
   }
-  /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, la Bandeja): app.js y parte.js
-     dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra. */
-  var COPIA = { '/api/estado': 1, '/api/oficina': 1, '/api/parte': 1, '/api/charlas/pendientes': 1 };
+  /* La copia en el teléfono de lo que se ve primero al abrir (el estado, la oficina, Pendiente y Hecho): app.js, parte.js
+     y entregables.js dibujan con ella al instante y después con lo que llega. Si la oficina ya no está (404/409), se borra.
+     Cada copia guarda cuándo llegó: una de más de un día no se usa (se ve el esqueleto, para no mostrar cosas que ya no
+     son), y mientras se ve una copia sale «Actualizando…» (App.actualizando) hasta que llega lo nuevo. */
+  var COPIA = { '/api/estado': 1, '/api/oficina': 1, '/api/parte': 1, '/api/charlas/pendientes': 1,
+    '/api/entregas?limite=100': 1, '/api/entregas?fijadas=1&limite=50': 1, '/api/biblioteca/entregables?todos=1': 1 };
+  var COPIA_MAX_MS = 24 * 3600 * 1000;
   function guardarCopia(ruta, c) {
     if (!COPIA[ruta]) return;
     try {
-      if (c.status >= 200 && c.status < 300) localStorage.setItem('oficina.copia:' + ruta, c.texto);
+      if (c.status >= 200 && c.status < 300) { localStorage.setItem('oficina.copia:' + ruta, c.texto); localStorage.setItem('oficina.copia-ts:' + ruta, String(Date.now())); }
       else if (c.status === 404 || c.status === 409) localStorage.removeItem('oficina.copia:' + ruta);
     } catch (e) { /* sin lugar o sin localStorage: sin copia */ }
   }
+  /* cuándo se guardó la copia (ms); 0 si no hay o es de antes de que se anotara la hora */
+  function copiaTs(ruta) { try { return Number(localStorage.getItem('oficina.copia-ts:' + ruta)) || 0; } catch (e) { return 0; } }
   function copia(ruta) {
     if (App.nativo && App.nativo.disco) return null;   // la app de escritorio con la oficina en esta compu: no hace falta
+    var ts = copiaTs(ruta);
+    if (ts && Date.now() - ts > COPIA_MAX_MS) return null;   // muy vieja: mejor el esqueleto que algo que ya no es
     try { var t = localStorage.getItem('oficina.copia:' + ruta); return t ? JSON.parse(t) : null; } catch (e) { return null; }
   }
   function qs(o) {
@@ -109,7 +117,7 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     patch: function (r, c) { return pedido('PATCH', r, c); },
     put: function (r, c) { return pedido('PUT', r, c); },
     del: function (r, c) { return pedido('DELETE', r, c); },
-    copia: copia
+    copia: copia, copiaTs: copiaTs
   };
 
   /* ---------------- app nativa (WKWebView) ---------------- */
@@ -879,6 +887,38 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
+  /* «Actualizando…»: una pastilla chica abajo, mientras lo que se ve es la copia guardada y todavía no llegó lo nuevo.
+     App.actualizando.empezar(clave, ts?) / terminar(clave). Sale recién a los 400 ms (si llega antes, ni se ve) y dice de
+     cuándo es lo que se ve si tiene más de 2 minutos. Sin conexión no se queda girando: a los 15 s se va sola. */
+  App.actualizando = (function () {
+    var activos = {}, el = null, reloj = null;
+    function pintar() {
+      var ks = Object.keys(activos);
+      if (!ks.length) { clearTimeout(reloj); reloj = null; if (el) el.classList.remove('ver'); return; }
+      if (reloj || (el && el.classList.contains('ver'))) { if (el) texto(); return; }
+      reloj = setTimeout(function () {
+        reloj = null;
+        if (!Object.keys(activos).length) return;
+        if (!el) { el = h('div.actualizando', { role: 'status' }); document.body.appendChild(el); }
+        texto(); el.classList.add('ver');
+      }, 400);
+    }
+    function texto() {
+      var ts = Object.keys(activos).map(function (k) { return activos[k].ts; }).filter(Boolean);
+      var mas = ts.length ? Math.min.apply(null, ts) : 0;
+      App.vaciar(el).appendChild(h('span.giro'));
+      el.appendChild(h('span', mas && Date.now() - mas > 120000 ? 'Lo de ' + App.hace(mas) + ' · actualizando…' : 'Actualizando…'));
+    }
+    return {
+      empezar: function (k, ts) {
+        if (ts && Date.now() - ts < 30000) return;   // lo guardado es de recién (la precarga): no hace falta avisar
+        if (activos[k]) clearTimeout(activos[k].limite);
+        activos[k] = { ts: ts || 0, limite: setTimeout(function () { App.actualizando.terminar(k); }, 15000) };
+        pintar();
+      },
+      terminar: function (k) { if (!activos[k]) return; clearTimeout(activos[k].limite); delete activos[k]; pintar(); }
+    };
+  })();
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
   /* Mientras llega una lista: filas grises que titilan con la forma de las de verdad (cara, título y bajada), en vez de un
      giro con texto. `n` filas (5); `texto` queda para los lectores de pantalla. Las clases son las del esqueleto de

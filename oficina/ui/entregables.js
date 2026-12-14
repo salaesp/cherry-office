@@ -280,12 +280,29 @@ App.Entregables = (function () {
        deduce acá, así que con uno elegido se piden más para que alcancen */
     function cargar() {
       var n = ++pedido, lim = filtro.tipo ? 500 : limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
+      /* la primera vez desde que se abrió la app: lo que quedó guardado en el teléfono (App.api.copia), con «Actualizando…»
+         hasta que llega lo nuevo. Solo la lista sin filtros, que es la que se guarda */
+      var deCopia = false;
+      if (!previo && JSON.stringify(q) === '{"limite":100}') {
+        var cE = api().copia('/api/entregas?limite=100');
+        if (cE) {
+          deCopia = true; previo = cE; App.recordar.poner(k, cE);
+          if (!App.recordar.ver('hecho-archivos')) { var cA = api().copia('/api/biblioteca/entregables?todos=1'); if (cA) App.recordar.poner('hecho-archivos', cA); }
+          var cF = api().copia('/api/entregas?fijadas=1&limite=50'); if (cF && !fijadasEnt.length) fijadasEnt = cF.entregas || [];
+          App.actualizando.empezar('hecho', api().copiaTs('/api/entregas?limite=100'));
+        }
+      }
       if (!archivos) { var ka = App.recordar.ver('hecho-archivos'); if (ka) archivos = ka.archivos || []; }   // así el primer dibujo ya los trae
+      if (deCopia) pintarFijado();
       if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.esqueleto(7, 'Trayendo lo hecho…'));
       api().get('/api/entregas', q).then(function (r) {
+        if (deCopia) App.actualizando.terminar('hecho');
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
         if (App.recordar.poner(k, r) || !previo) mostrar(r, lim);
-      }).catch(function (e) { if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+      }).catch(function (e) {
+        if (deCopia) App.actualizando.terminar('hecho');
+        if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message));
+      });
       cargarBib();
       cargarFijadas();
       cargarArchivos();

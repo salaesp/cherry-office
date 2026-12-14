@@ -88,10 +88,11 @@ App.Parte = (function () {
     /* con la copia de la última vez (App.api.copia, base.js) la Bandeja se ve al instante; se repinta solo si cambió */
     var cP = conGiro && vista === 'pendientes' ? api().copia('/api/parte') : null, cC = cP ? api().copia('/api/charlas/pendientes') : null;
     var copiaTexto = cP && cC ? JSON.stringify([cP, cC]) : null;
-    if (copiaTexto) pintar(cP, cC);
+    if (copiaTexto) { pintar(cP, cC); App.actualizando.empezar('pendiente', api().copiaTs('/api/parte')); }
     else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.esqueleto(7, 'Trayendo lo que te espera…'))));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
+      if (copiaTexto) App.actualizando.terminar('pendiente');
       if (n !== pedido || !abiertoPanel()) return;
       vigilarJuez(r[1]);
       if (copiaTexto && JSON.stringify(r) === copiaTexto) return;
@@ -101,6 +102,7 @@ App.Parte = (function () {
       pintar(r[0], r[1]);
       if (y) { c = der.querySelector('.der-cuerpo'); if (c) c.scrollTop = y; }
     }).catch(function (e) {
+      if (copiaTexto) App.actualizando.terminar('pendiente');
       if (n !== pedido || !abiertoPanel()) return;
       App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.avisoCaja('error', e.message))));
     });
