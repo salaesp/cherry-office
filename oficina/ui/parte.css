@@ -163,6 +163,9 @@ textarea.prop-mail-edit { display: block; width: 100%; border: 0; border-radius:
 .entregas-buscar .campo:focus { background: var(--panel); border-color: var(--linea-fuerte); }
 .entregas-mas { display: flex; justify-content: center; padding: 0 10px 16px; }
 .entregas-mas:empty { display: none; }
+/* Hecho › Archivos: un archivo que el agente reescribió desde que lo abriste lleva el punto azul junto al título */
+.fila.archivo-cambio .fila-tit::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--info); vertical-align: 1px; }
+.fila.archivo-cambio .fila-sub { color: var(--info); }
 .prop-tag.urg { color: var(--peligro); background: var(--peligro-suave); }
 
 /* «Qué pasó» en Hoy */

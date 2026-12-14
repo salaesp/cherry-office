@@ -10,7 +10,7 @@ App.Entregables = (function () {
   var h = function () { return App.h.apply(null, arguments); };
   var api = function () { return App.api; };
   var sinRevisar = 0, ultimas = [], firma = null;
-  var filtros = { bandeja: { estado: 'sin_revisar', agente: '', origen: '' }, archivos: { estado: '', agente: '', origen: '', tipo: '', q: '' } };
+  var filtros = { bandeja: { estado: 'sin_revisar', agente: '', origen: '' }, archivos: { estado: '', agente: '', origen: '', tipo: '', q: '', vista: 'entregas', tipoArch: '' } };
   var donde = 'bandeja', filtro = filtros.bandeja;
   var recargarArchivo = null;  // con el archivo abierto: vuelve a traer la lista sin rearmar el buscador
   function ponerDonde(d) { donde = d; filtro = filtros[d]; }
@@ -244,6 +244,7 @@ App.Entregables = (function () {
   /* «Hecho» con la lupa en la cabecera (abre el buscador: busca en lo hecho y, aparte, en la biblioteca), «De quién» y
      «Tipo», lo fijado arriba y después «De hoy» y «Antes», de lo más nuevo a lo más viejo. El buscador no se rearma al filtrar ni cuando llega actividad nueva (solo se vuelve a traer la lista) */
   function pintarArchivo() {
+    if (filtro.vista === 'archivos') { pintarArchivosSueltos(); return; }
     var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas'), bib = h('div.entregas-bib'), fijadas = h('div.entregas-fijadas');
     var nFijadas = 0, pedidoFij = 0;
     var lupa = h('button.btn.fantasma.icono.hecho-lupa', { type: 'button', title: 'Buscar en lo hecho', 'aria-label': 'Buscar en lo hecho',
@@ -344,7 +345,134 @@ App.Entregables = (function () {
     function limiteMas() { limite = Math.min(500, limite + 100); cargar(); }
     recargarArchivo = function () { pintarFiltros(); cargar(); };
     App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
-      h('div.entregas-cab', cajaBuscar, filtrosCaja), fijadas, lista, mas, bib)));
+      h('div.entregas-cab', vistaHecho(), cajaBuscar, filtrosCaja), fijadas, lista, mas, bib)));
+    pintarFiltros();
+    cargar();
+  }
+
+  /* «Entregas · Archivos»: arriba de Hecho, para pasar de lo que entregaron a los archivos que guardaron */
+  function vistaHecho() {
+    return App.elegir({ forma: 'segmento', ancho: true, etiqueta: 'Qué ver', valor: filtro.vista || 'entregas',
+      opciones: [{ valor: 'entregas', titulo: 'Entregas' }, { valor: 'archivos', titulo: 'Archivos' }],
+      alCambiar: function (v) { filtro.vista = v; filtro.q = ''; pintarArchivo(); } });
+  }
+
+  /* ---------------- Hecho › Archivos: lo que guardaron los agentes en sus carpetas ----------------
+     Los archivos de archivos/entregables/<agente>/ de todos, lo último que se tocó primero: un artefacto (HTML, SVG,
+     diagrama) que un agente reescribe seguido sube solo arriba con «Actualizado hace…». Lo fijado (en este dispositivo)
+     va primero, y si cambió desde la última vez que lo abriste lleva el punto de nuevo. */
+  var EXT_ARTEFACTO_H = /\.(html?|svg|mmd|mermaid)$/i;
+  var TIPOS_ARCH = [['Artefacto', 'Artefactos', EXT_ARTEFACTO_H], ['Documento', 'Documentos', /\.(md|txt|docx?|odt|rtf|pdf)$/i],
+    ['Planilla', 'Planillas', /\.(csv|tsv|xlsx?|ods)$/i], ['Imagen', 'Imágenes', /\.(png|jpe?g|gif|webp|heic)$/i]];
+  function tipoArchivo(nombre) {
+    for (var i = 0; i < TIPOS_ARCH.length; i++) if (TIPOS_ARCH[i][2].test(nombre)) return TIPOS_ARCH[i][0];
+    return 'Otro';
+  }
+  var CLAVE_FIJOS = 'hecho-archivos-fijos', CLAVE_VISTOS = 'hecho-archivos-vistos';
+  function leerLS(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v || def; } catch (e) { return def; } }
+  function ponerLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin lugar: se pierde */ } }
+  function claveArch(x) { return x.agente + '/' + x.ruta; }
+  function nombreCarpeta(id) { return id === 'reuniones' ? 'Reuniones' : id === 'persona' ? 'Vos' : nombre(id); }
+
+  function pintarArchivosSueltos() {
+    var der = App.dom.derecho, lista = h('div.entregas'), filtrosCaja = h('div'), pedido = 0, ultimo = null;
+    var lupa = h('button.btn.fantasma.icono.hecho-lupa', { type: 'button', title: 'Buscar un archivo', 'aria-label': 'Buscar un archivo',
+      onclick: function () { verBuscar(cajaBuscar.hidden); } }, App.icono('buscar'));
+    var cab = App.cabPanel({ icono: 'libro', titulo: 'Hecho', acciones: [lupa] });
+    var buscar = h('input.campo', { type: 'search', placeholder: 'Buscar por nombre', value: filtro.q || '', 'aria-label': 'Buscar un archivo por nombre' });
+    buscar.addEventListener('input', App.debounce(function () { filtro.q = buscar.value.trim(); if (ultimo) mostrar(ultimo); }, 150));
+    var cajaBuscar = h('div.entregas-buscar', App.icono('buscar'), buscar);
+    cajaBuscar.hidden = !filtro.q;
+    function verBuscar(si) {
+      cajaBuscar.hidden = !si; lupa.classList.toggle('sel', si);
+      if (si) { buscar.focus(); return; }
+      if (filtro.q) { filtro.q = ''; buscar.value = ''; if (ultimo) mostrar(ultimo); }
+    }
+    function pintarFiltros() {
+      var o = App.E.oficina || { agentes: [] };
+      var poner = function (k, v) { return function () { filtro[k] = v; pintarFiltros(); if (ultimo) mostrar(ultimo); }; };
+      var chip = function (texto, elegido, abrir) {
+        return h('button.chip' + (elegido ? '.sel' : ''), { type: 'button', 'aria-haspopup': 'menu', onclick: function (ev) { abrir(ev.currentTarget); } },
+          h('span', texto), h('span', { 'aria-hidden': 'true' }, ' ▾'));
+      };
+      var quien = filtro.agente && filtro.agente !== '__reunion' ? nombreCarpeta(filtro.agente) : '';
+      var chipQuien = chip(quien || 'De quién', !!quien, function (ancla) {
+        var items = [{ texto: 'De todos', icono: quien ? null : 'ok', accion: poner('agente', '') }];
+        o.agentes.forEach(function (a) { items.push({ texto: a.nombre, retrato: a, icono: filtro.agente === a.id ? 'ok' : null, accion: poner('agente', a.id) }); });
+        App.menu(ancla, items);
+      });
+      var t = filtro.tipoArch, plural = t === 'Otro' ? 'Otros' : (TIPOS_ARCH.filter(function (x) { return x[0] === t; })[0] || [])[1];
+      var chipTipo = chip(plural || 'Tipo', !!t, function (ancla) {
+        App.menu(ancla, [{ texto: 'Todos los tipos', icono: t ? null : 'ok', accion: poner('tipoArch', '') }]
+          .concat(TIPOS_ARCH.map(function (x) { return { texto: x[1], icono: t === x[0] ? 'ok' : null, accion: poner('tipoArch', x[0]) }; }))
+          .concat([{ texto: 'Otros', icono: t === 'Otro' ? 'ok' : null, accion: poner('tipoArch', 'Otro') }]));
+      });
+      var quitar = quien || t ? h('button.btn.chico.fantasma', { type: 'button', onclick: function () { filtro.agente = ''; filtro.tipoArch = ''; pintarFiltros(); if (ultimo) mostrar(ultimo); } }, 'Quitar') : null;
+      App.add(App.vaciar(filtrosCaja), h('div.entregas-filtros', chipQuien, chipTipo, quitar));
+    }
+    function cargar() {
+      var n = ++pedido, k = 'hecho-archivos', previo = App.recordar.ver(k);
+      if (previo) { ultimo = previo; mostrar(previo); } else lista.appendChild(App.cargando('Trayendo los archivos…'));
+      api().get('/api/biblioteca/entregables', { todos: 1 }).then(function (r) {
+        if (n !== pedido || !lista.isConnected) return;
+        ultimo = r;
+        if (App.recordar.poner(k, r) || !previo) mostrar(r);
+      }).catch(function (e) { if (n === pedido && !previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
+    }
+    function fila(x, fijos, vistos) {
+      var k = claveArch(x), fijo = fijos.indexOf(k) >= 0, art = EXT_ARTEFACTO_H.test(x.nombre);
+      var cambio = vistos[k] && vistos[k] < x.modificado;
+      var mas = [{ texto: fijo ? 'Dejar de fijar' : 'Fijar', icono: 'fijar', nota: fijo ? null : 'Queda arriba de todo (en este dispositivo)', accion: function () {
+        var f = leerLS(CLAVE_FIJOS, []).filter(function (y) { return y !== k; });
+        if (!fijo) f.unshift(k);
+        ponerLS(CLAVE_FIJOS, f);
+        App.aviso(fijo ? 'Ya no está fijado.' : 'Fijado arriba de todo.');
+        if (ultimo) mostrar(ultimo);
+      } }].concat(App.menuEntregable(x.agente, x) || []);
+      return App.fila({ marca: art ? 'abrir' : tipoArchivo(x.nombre) === 'Imagen' ? 'camara' : tipoArchivo(x.nombre) === 'Planilla' ? 'planilla' : 'parte',
+        titulo: x.nombre, clase: cambio ? 'archivo-cambio' : '', title: x.agente + '/' + x.ruta,
+        sub: nombreCarpeta(x.agente) + ' · ' + (cambio ? 'cambió ' : '') + App.hace(x.modificado), mas: mas,
+        alTocar: function () {
+          var v = leerLS(CLAVE_VISTOS, {});
+          v[k] = x.modificado; ponerLS(CLAVE_VISTOS, v);   // desde ahora, si el agente lo reescribe, lleva «cambió»
+          api().get('/api/biblioteca/entregable', { agente: x.agente, ruta: x.ruta }).then(function (c) {
+            App.abrirContenido(c);
+            if (cambio && ultimo) mostrar(ultimo);
+          }).catch(App.fallo);
+        } });
+    }
+    function mostrar(r) {
+      if (!lista.isConnected) return;
+      var todos = r.archivos || [], q = (filtro.q || '').toLowerCase();
+      var fijos = leerLS(CLAVE_FIJOS, []), vistos = leerLS(CLAVE_VISTOS, {});
+      /* lo fijado se marca visto la primera vez que aparece: desde ahí, un cambio del agente lo avisa */
+      var nuevoVisto = false;
+      todos.forEach(function (x) { var k = claveArch(x); if (fijos.indexOf(k) >= 0 && !vistos[k]) { vistos[k] = x.modificado; nuevoVisto = true; } });
+      if (nuevoVisto) ponerLS(CLAVE_VISTOS, vistos);
+      var es = todos.filter(function (x) {
+        if (filtro.agente && filtro.agente !== '__reunion' && x.agente !== filtro.agente) return false;
+        if (filtro.tipoArch && tipoArchivo(x.nombre) !== filtro.tipoArch) return false;
+        return !q || (x.nombre + ' ' + x.ruta).toLowerCase().indexOf(q) >= 0;
+      });
+      App.vaciar(lista);
+      if (!es.length) {
+        lista.appendChild(q ? App.vacio('buscar', 'No encontré «' + filtro.q + '»', 'Probá con otra palabra.')
+          : filtro.agente || filtro.tipoArch ? App.vacio('carpeta', 'Nada con ese filtro', 'Probá con otro o tocá «Quitar».')
+          : App.vacio('carpeta', 'Todavía no guardaron archivos', 'Lo que los agentes dejan en su carpeta (informes, páginas, planillas) aparece acá, lo último que cambió arriba.'));
+        return;
+      }
+      var arriba = es.filter(function (x) { return fijos.indexOf(claveArch(x)) >= 0; })
+        .sort(function (a, b) { return fijos.indexOf(claveArch(a)) - fijos.indexOf(claveArch(b)); });
+      var resto = es.filter(function (x) { return fijos.indexOf(claveArch(x)) < 0; });
+      if (arriba.length) lista.appendChild(App.seccion('Fijado', App.caja(arriba.map(function (x) { return fila(x, fijos, vistos); }))));
+      var hoy = [], antes = [];
+      resto.forEach(function (x) { (tituloDia(x.modificado) === 'Hoy' ? hoy : antes).push(x); });
+      if (hoy.length) lista.appendChild(App.seccion('Cambiaron hoy', App.caja(hoy.map(function (x) { return fila(x, fijos, vistos); }))));
+      if (antes.length) lista.appendChild(App.seccion('Antes', App.caja(antes.map(function (x) { return fila(x, fijos, vistos); }))));
+    }
+    recargarArchivo = function () { cargar(); };
+    App.add(App.vaciar(der), cab, h('div.der-cuerpo', h('div.cuerpo-panel',
+      h('div.entregas-cab', vistaHecho(), cajaBuscar, filtrosCaja), lista)));
     pintarFiltros();
     cargar();
   }
