@@ -719,7 +719,7 @@ App.Ajustes = (function () {
   }
   /* General: lo de la oficina y, plegado al pie, exportar, mudanza y borrar (lo que antes era «Avanzado») */
   function generalYAvanzado(crear) {
-    juntar('General', [function (c) { App.editarOficina(c); }, pixelAjustes, islaAjustes, function (c) {
+    juntar('General', [function (c) { App.editarOficina(c); }, pixelAjustes, islaAjustes, iconosAjustes, function (c) {
       var hj = c({});
       var adentro = bloques();
       hj.cuerpo.appendChild(h('details.aj-detalle', h('summary', 'Exportar, mudanza, tiempos y borrar'), adentro));
@@ -766,6 +766,22 @@ App.Ajustes = (function () {
       caja.appendChild(grupo(null, filas, 'Vale en esta compu.'));
     }
     App.nativo.isla('leer').then(function (cfg) { if (cfg && (cfg.plataforma === 'darwin' || cfg.plataforma === 'win32')) pintar(cfg); });
+  }
+  /* Mac: el ícono de la app en el Dock, en la barra de menú o en los dos (desktop/src/iconos.ts). Lo guarda la app en la
+     compu. Sin app, en Windows o en una versión vieja de la app, nada. */
+  function iconosAjustes(c) {
+    if (!App.nativo.hay || !App.nativo.iconos) return;
+    App.nativo.iconos('leer').then(function (cfg) {
+      if (!cfg) return;
+      var hj = c({});
+      var textos = { ambos: 'El ícono va en el Dock y en la barra de menú.', dock: 'El ícono va solo en el Dock.',
+        barra: 'El ícono va solo en la barra de menú. Para abrir la ventana, tocalo ahí.' };
+      hj.cuerpo.appendChild(grupo(null, [App.ajuste('Ícono de Oficina', 'Dónde se ve la app mientras está abierta.', App.elegir({
+        forma: 'segmento', valor: cfg.donde, etiqueta: 'Ícono de Oficina',
+        opciones: [{ valor: 'ambos', titulo: 'Los dos' }, { valor: 'dock', titulo: 'Solo el Dock' }, { valor: 'barra', titulo: 'Solo la barra' }],
+        alCambiar: function (v) { App.nativo.iconos('guardar', v).then(function (r) { if (r) App.guardado(textos[r.donde]); }); }
+      }))], 'Vale en esta compu.'));
+    });
   }
   /* Sistema: Fecha y hora y, en la versión web, Actualizar (la versión y los cambios nuevos, a la vista) */
   function sistema(crear) {

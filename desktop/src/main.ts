@@ -2,7 +2,8 @@
 // Reemplazó a la app Swift de Mac (hasta la 0.7):
 // - La página se sirve por el esquema hq://app/ (estáticos en lista blanca y /api/* al router, en proceso: sin puerto).
 // - El front habla con la app por `window.webkit.messageHandlers.hq.postMessage` (lo expone el preload).
-// - Cerrar la ventana no cierra la app: queda en la bandeja (Windows) o en el Dock y la barra de menú (Mac).
+// - Cerrar la ventana no cierra la app: queda en la bandeja (Windows) o en el Dock y la barra de menú (Mac; se puede
+//   dejar en uno solo: Ajustes › General, iconos.ts).
 // - Dos modos (se elige la primera vez, __conectar.html): la oficina corre acá (backend en proceso) o la app se conecta a
 //   una oficina remota y reenvía /api/* con el token del dispositivo (remoto.ts, docs/plan-oficina-remota.md).
 import { spawn } from 'node:child_process'
@@ -27,6 +28,7 @@ import { leerEnlace } from './enlace.js'
 import { AvisosRemotos, type AvisoRemoto } from './avisos-remotos.js'
 import { Isla } from './isla.js'
 import { hashValido } from './isla-forma.js'
+import { cargarDondeIcono, conBarra, conDock, guardarDondeIcono, leerDondeIcono, type DondeIcono } from './iconos.js'
 import { borrarToken, guardarModo, leerModo, leerToken, OficinaRemota, vincular, type Modo, type Problema } from './remoto.js'
 import onboardingHTML from './onboarding.html'
 import conectarHTML from './conectar.html'
@@ -61,6 +63,8 @@ let avisosRemotos: AvisosRemotos | undefined
 let problema: { problema: Problema; detalle?: string } | undefined
 let ventana: BrowserWindow | undefined
 let bandeja: Tray | undefined
+/** Mac: el ícono en el Dock, en la barra de menú o en los dos (Ajustes › General; iconos.ts) */
+let dondeIcono: DondeIcono = 'ambos'
 let saliendo = false
 let refrescarBandeja: (() => Promise<void>) | undefined
 let celular: AccesoCelular | undefined
@@ -131,7 +135,9 @@ async function arrancar() {
     backend.avisos.on('aviso', notificar)
   }
   armarMenu()
-  if (modo !== 'elegir') armarBandeja()
+  if (esMac) dondeIcono = cargarDondeIcono(app.getPath('userData'))
+  if (esMac && !conDock(dondeIcono)) app.dock?.hide()
+  if (modo !== 'elegir' && (!esMac || conBarra(dondeIcono))) armarBandeja()
   await crearVentana()
   if (modo !== 'elegir') {
     isla = new Isla({
@@ -301,7 +307,21 @@ function mostrar() {
   if (!ventana) return
   if (ventana.isMinimized()) ventana.restore()
   ventana.show()
+  // sin ícono en el Dock la app no pasa sola al frente
+  if (esMac && !conDock(dondeIcono)) app.focus({ steal: true })
   ventana.focus()
+}
+
+/** Mac: saca o pone el ícono del Dock y el de la barra de menú; la ventana abierta queda abierta y al frente. */
+async function ponerDondeIcono(d: DondeIcono) {
+  dondeIcono = d
+  guardarDondeIcono(app.getPath('userData'), d)
+  const abierta = !!ventana?.isVisible()
+  if (conDock(d)) await app.dock?.show()
+  else app.dock?.hide()
+  if (conBarra(d)) { if (modo !== 'elegir') armarBandeja() }
+  else { bandeja?.destroy(); bandeja = undefined }
+  if (abierta) mostrar()
 }
 
 function ejecutarEnPagina(js: string) {
@@ -357,6 +377,11 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
       // Ajustes › General: la isla de arriba (Mac) o el panel de la bandeja (Windows)
       if (!isla) return null
       return { ...(o.hacer === 'guardar' ? isla.cambiar(o.cambio) : isla.config()), plataforma: process.platform }
+    case 'iconos':
+      // Ajustes › General (solo Mac): el ícono en el Dock, en la barra de menú o en los dos
+      if (!esMac) return null
+      if (o.hacer === 'guardar') await ponerDondeIcono(leerDondeIcono({ donde: o.donde }))
+      return { donde: dondeIcono }
     case 'insignia':
       insignia(typeof o.n === 'number' ? Math.max(0, Math.floor(o.n)) : 0)
       return null
@@ -625,7 +650,9 @@ function iconoBandeja(): Electron.NativeImage {
   return img.isEmpty() ? icono(esMac ? 18 : 16) : img
 }
 
+let bandejaAlDia = false
 function armarBandeja() {
+  if (bandeja) return
   const img = iconoBandeja()
   if (img.isEmpty()) return
   if (esMac) img.setTemplateImage(false)
@@ -637,6 +664,9 @@ function armarBandeja() {
   const actualizar = async () => bandeja?.setContextMenu(await menuBandeja())
   refrescarBandeja = actualizar
   void actualizar()
+  // se arma una vez aunque la bandeja se saque y se vuelva a poner (Ajustes › General en Mac)
+  if (bandejaAlDia) return
+  bandejaAlDia = true
   setInterval(() => void actualizar(), 60_000)
   backend?.avisos.on('aviso', () => void actualizar())
 }

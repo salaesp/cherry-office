@@ -171,6 +171,15 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
           .then(function (r) { return r && typeof r === 'object' ? r : undefined; });
       } catch (e) { return Promise.resolve(undefined); }
     },
+    /* Mac: dónde se ve el ícono de la app (desktop/src/iconos.ts): hacer = 'leer' | 'guardar' (con `donde`:
+       'ambos' | 'barra' | 'dock') → {donde}; undefined sin app, en Windows o en una versión sin esto */
+    iconos: function (hacer, donde) {
+      if (!puente) return Promise.resolve(undefined);
+      try {
+        return Promise.resolve(puente.postMessage({ accion: 'iconos', hacer: hacer || 'leer', donde: donde || undefined }))
+          .then(function (r) { return r && typeof r === 'object' && r.donde ? r : undefined; });
+      } catch (e) { return Promise.resolve(undefined); }
+    },
     elegirCarpeta: function (titulo, inicio, crear) {
       if (!puente) return Promise.resolve(undefined);
       try {
