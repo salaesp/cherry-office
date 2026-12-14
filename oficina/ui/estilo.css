@@ -1109,12 +1109,6 @@ button.adjunto:hover { background: var(--panel-2); }
 .detalles-btn[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
 .menu-charlas { width: 300px; max-width: calc(100vw - 16px); }
 .menu-charlas .menu-item:first-child { font-weight: 600; }
-/* volviste a una charla vieja: ¿seguimos acá o empezamos otra? */
-.aviso-vieja { align-self: stretch; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2);
-  display: flex; flex-direction: column; gap: 8px; font-size: calc(13px + var(--mas-letra)); }
-.aviso-vieja p { margin: 0; color: var(--suave); }
-.aviso-vieja p b { color: var(--texto); font-weight: 600; }
-.aviso-vieja-acc { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* columna de detalles */
 .relacionado > .der-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
@@ -1556,9 +1550,14 @@ details.hilo-origen summary::-webkit-details-marker { display: none; }
 details.hilo-origen summary::after { content: ' ›'; }
 details.hilo-origen[open] summary::after { content: ' ⌄'; }
 .hilo-pedido { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relleno); color: var(--suave); font-weight: 400; text-align: left; white-space: pre-wrap; }
-/* «Hablar»: mientras se ve si lo nuevo es otro tema */
+/* después de una pausa: mientras se ve si lo nuevo es otro tema, y la pregunta si lo es (fuera de «Hablar») */
 .tema-espera { display: flex; flex-direction: column; gap: 10px; }
 .msg.u.en-espera { opacity: .7; }
 .tema-viendo { align-self: center; margin: 2px 0 4px; font-size: 13px; color: var(--tenue); animation: tema-viendo 1.2s ease-in-out infinite alternate; }
 @keyframes tema-viendo { from { opacity: .45; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tema-viendo { animation: none; } }
+.tema-pregunta { align-self: stretch; margin: 4px 0; padding: 12px 14px; border: 1px solid var(--linea); border-radius: var(--r-caja); background: var(--panel-2);
+  display: flex; flex-direction: column; gap: 10px; font-size: calc(13px + var(--mas-letra)); }
+.tema-pregunta p { margin: 0; color: var(--suave); }
+.tema-pregunta p b { color: var(--texto); font-weight: 600; }
+.tema-pregunta-acc { display: flex; flex-wrap: wrap; gap: 6px; }

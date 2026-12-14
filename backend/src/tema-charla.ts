@@ -1,8 +1,11 @@
-// El tema de «Hablar»: la charla con la secretaría es una sola, partida en temas (una sesión cada uno). Cuando la persona
-// vuelve a escribir después de una pausa de media hora o más, la interfaz pregunta acá si lo nuevo sigue con lo que venían
-// hablando o es otra cosa (`POST /api/charlas/tema`, delegar.ts). Es UNA llamada al modelo rápido por pausa, no por mensaje:
-// lee lo último del tema y el mensaje nuevo, y si es otra cosa le pone un título corto al tema nuevo, que queda guardado
-// (`meta` «tema:<sesión>») y la lista de charlas lo usa como título.
+// El tema de una charla. En «Hablar» la charla con la secretaría es una sola, partida en temas (una sesión cada uno); con
+// los demás agentes (y con ella fuera de Hablar) cada charla es aparte. Cuando la persona vuelve a escribir después de una
+// pausa de media hora o más, la interfaz pregunta acá si lo nuevo sigue con lo que venían hablando o es otra cosa
+// (`POST /api/charlas/tema`, delegar.ts). Es UNA llamada al modelo rápido por pausa, no por mensaje: lee lo último de la
+// charla y el mensaje nuevo, y si es otra cosa le pone un título corto al tema nuevo, que queda guardado (`meta`
+// «tema:<sesión>») y la lista de charlas lo usa como título. En Hablar el tema nuevo arranca solo y el título se guarda en
+// la misma pregunta; en las demás charlas la interfaz lo propone y el título se guarda recién si la persona elige «Nueva
+// charla» (`poner`).
 import { ClaudeError } from './claude-runner.js'
 import { esObjeto } from './json.js'
 import type { Servicios } from './servicios.js'
@@ -10,7 +13,8 @@ import type { Store } from './store.js'
 import { CajaCosto } from './stream.js'
 
 export type DecisionTema = { sigue: boolean; titulo?: string }
-export type PedidoTema = { duenio: string; agente: string; mensajes: { r: string; t: string }[]; texto: string }
+/** `rol`: el del agente, para las charlas que no son con la secretaría en Hablar (sin `rol`, es Hablar). */
+export type PedidoTema = { duenio: string; agente: string; rol?: string; mensajes: { r: string; t: string }[]; texto: string }
 
 const recorte = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
@@ -26,7 +30,9 @@ export const TemaCharla = {
     const charla = p.mensajes.slice(-TemaCharla.mensajes)
       .map((m) => `${m.r === 'u' ? quien : p.agente}: ${recorte(m.t.replace(/\s+/g, ' ').trim(), TemaCharla.largoMensaje)}`).join('\n\n')
     return [
-      `${quien} charla con ${p.agente}, su secretaria, en una sola conversación que se parte en temas. Pasó un rato sin hablar y ${quien} escribió algo nuevo.`,
+      p.rol === undefined
+        ? `${quien} charla con ${p.agente}, su secretaria, en una sola conversación que se parte en temas. Pasó un rato sin hablar y ${quien} escribió algo nuevo.`
+        : `${quien} charla con ${p.agente}${p.rol.trim() ? ` (${recorte(p.rol.trim(), 80)})` : ''}. Pasó un rato sin hablar y ${quien} escribió algo nuevo: si es otro tema, le vamos a proponer empezar una charla aparte.`,
       'Decidí si el mensaje nuevo sigue con lo que venían hablando o es otro tema. No uses herramientas ni leas archivos.',
       '',
       '## Lo último que venían hablando',
@@ -60,11 +66,11 @@ export const TemaCharla = {
     return store.meta('tema:' + sid) || undefined
   },
   ponerTitulo(store: Store, sid: string, titulo: string) {
-    store.fijarMeta('tema:' + sid, titulo)
+    store.fijarMeta('tema:' + sid, recorte(titulo.replace(/\s+/g, ' ').trim(), TemaCharla.largoTitulo))
   },
 
   /** Le pregunta al modelo rápido. Lanza si no pudo o no se entendió (la interfaz decide sola por el tiempo). Lo que gasta
-   *  se anota a la secretaría, como «tema». */
+   *  se anota al agente de la charla, como «tema». */
   async decidir(s: Servicios, oficina: string, agenteId: string, sid: string, p: PedidoTema): Promise<DecisionTema> {
     const caja = new CajaCosto()
     let t: string

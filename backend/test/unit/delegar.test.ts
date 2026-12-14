@@ -519,6 +519,26 @@ describe('el tema de «Hablar»', () => {
     expect(ses.find((s: any) => s.session === S1).titulo).toBe('¿con qué se pega un rompecabezas?')
   })
 
+  test('fuera de Hablar: el prompt dice el rol, el título no se guarda solo y se pone con «poner» al elegir «Nueva charla»', async () => {
+    const { sb, b, chat } = await preparar()
+    await chat('¿con qué se pega un rompecabezas?')
+    const antes = sb.llamadas.length
+    const otro = await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', session: S1, nueva: S2, texto: 'acordame de comprar PAN', hablar: false })
+    expect(otro.obj).toEqual({ sigue: false, titulo: 'Comprar pan' })
+    const prompt = sb.llamadas[antes]!.at(-1)!
+    expect(prompt).not.toContain('su secretaria')
+    expect(prompt).toContain('charla aparte')
+    await chat('acordame de comprar PAN', { session: S2 })
+    let ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('acordame de comprar PAN')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: S2, titulo: 'Comprar pan' })).obj).toEqual({ ok: true })
+    ses = (await llamar(b, 'GET', '/api/sesiones', undefined, { agent: 'marce' })).obj.sesiones
+    expect(ses.find((s: any) => s.session === S2).titulo).toBe('Comprar pan')
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: 'x', titulo: 'a' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'nadie', poner: true, nueva: S2, titulo: 'a' })).status).toBe(400)
+    expect((await llamar(b, 'POST', '/api/charlas/tema', { agent: 'marce', poner: true, nueva: S2, titulo: ' ' })).status).toBe(400)
+  })
+
   test('un tema vacío sigue sin preguntar; datos de más o de menos, 400; si el modelo no contesta algo que se entienda, 502', async () => {
     const { sb, b, chat } = await preparar()
     const antes = sb.llamadas.length

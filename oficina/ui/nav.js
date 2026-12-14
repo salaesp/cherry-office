@@ -659,10 +659,11 @@ App.Nav = (function () {
     return preguntando;
   }
   /* mandaste un mensaje: si es la primera de esa charla, va a la lista ya (con tu mensaje de título) */
-  function anotarCharla(agente, sid, texto) {
+  /* `tit`: el título que le puso el modelo al tema nuevo (agente.js), si lo tiene; si no, lo primero que se dijo */
+  function anotarCharla(agente, sid, texto, tit) {
     if (!sid || (sesiones || []).some(function (s) { return s.session === sid; })) return;
     var t = (texto || '').replace(/\s+/g, ' ').trim();
-    var s = { session: sid, agente: agente, titulo: t, ultimo: t, de: 'u', ts: Date.now() / 1000, n: 1 };
+    var s = { session: sid, agente: agente, titulo: tit || t, ultimo: t, de: 'u', ts: Date.now() / 1000, n: 1 };
     pendientes[sid] = s;
     if (sesiones) sesiones.unshift(s);
   }

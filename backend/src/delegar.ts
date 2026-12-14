@@ -971,12 +971,20 @@ export class DelegarRouter implements SubRouter {
       dec.marcarVistoJuez(act.carpeta)
       return [200, { ok: true }]
     }
-    // «Hablar» después de una pausa: ¿lo nuevo sigue con el tema o es otro? (tema-charla.ts). Si es otro y viene `nueva`
-    // (la sesión que va a usar la interfaz), el título queda guardado para ella
+    // Después de una pausa: ¿lo nuevo sigue con el tema o es otro? (tema-charla.ts). En «Hablar» (`hablar`), si es otro y
+    // viene `nueva` (la sesión que va a usar la interfaz), el título queda guardado para ella. En las demás charlas la
+    // interfaz lo propone, y si la persona elige «Nueva charla» guarda el título con `poner` (nueva + titulo)
     if (p === base + '/tema') {
       if (method !== 'POST') return no405
       const b = objeto(body)
       const agente = typeof b.agent === 'string' ? b.agent : ''
+      if (b.poner === true) {
+        const nueva = typeof b.nueva === 'string' ? b.nueva.toLowerCase() : ''
+        const titulo = typeof b.titulo === 'string' ? b.titulo.trim() : ''
+        if (!act.oficina.agentes.some((a) => a.id === agente) || !uuidValido(nueva) || titulo === '') throw new ErrorAPI(400, 'Faltan datos para el título.')
+        TemaCharla.ponerTitulo(this.s.store, nueva, titulo)
+        return [200, { ok: true }]
+      }
       const sid = typeof b.session === 'string' ? b.session.toLowerCase() : ''
       const nueva = typeof b.nueva === 'string' ? b.nueva.toLowerCase() : ''
       const texto = typeof b.texto === 'string' ? b.texto : ''
@@ -985,8 +993,9 @@ export class DelegarRouter implements SubRouter {
       const mensajes = this.s.store.mensajes(sid, 40).filter((m) => !m.e && m.t.trim() !== '').map((m) => ({ r: m.r, t: m.t }))
       if (mensajes.length === 0) return [200, { sigue: true }]
       try {
-        const r = await TemaCharla.decidir(this.s, act.carpeta, agente, sid, { duenio: act.oficina.duenio, agente: de.nombre, mensajes, texto })
-        if (!r.sigue && r.titulo && nueva !== '') TemaCharla.ponerTitulo(this.s.store, nueva, r.titulo)
+        const hablar = b.hablar !== false   // sin `hablar`, como antes: Hablar
+        const r = await TemaCharla.decidir(this.s, act.carpeta, agente, sid, { duenio: act.oficina.duenio, agente: de.nombre, ...(hablar ? {} : { rol: de.rol }), mensajes, texto })
+        if (hablar && !r.sigue && r.titulo && nueva !== '') TemaCharla.ponerTitulo(this.s.store, nueva, r.titulo)
         return [200, r]
       } catch (e) {
         throw new ErrorAPI(502, e instanceof Error ? e.message : 'No se pudo ver el tema.')
