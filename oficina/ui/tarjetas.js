@@ -97,13 +97,50 @@ App.Tarjetas = (function () {
     var linea = t.tePregunta ? nombre(t.para) + ' te hace una pregunta'
       : (t.estado === 'hecha' && t.soloConfirmar && !t.entrega ? 'Confirmó que lo hizo' : PLEGADA[t.estado])
       + (t.estado === 'fallida' && t.error ? ' · ' + t.error : '') + ' · ' + nombre(t.para);
-    var ent = t.entrega ? h('button.btn.chico' + (t.estado === 'hecha' ? '.primario' : ''), { type: 'button',
+    var cara = a.avatar ? App.retratoImg(a, 'retrato-mini', 48) : h('span.tj-ico', App.icono('flecha'));
+    var txt = h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.tePregunta ? h('i.tj-pl-punto') : t.estado === 'corriendo' ? h('span.giro') : null, linea));
+    /* listo y con entrega: lo que entregó se lee ahí mismo, debajo del renglón (sin ir al hilo ni a la Bandeja) */
+    if (t.estado === 'hecha' && t.entrega && !t.tePregunta) return enLinea(t, cara, txt, abrir);
+    var ent = t.entrega ? h('button.btn.chico', { type: 'button',
       onclick: function (ev) { ev.stopPropagation(); App.Entregables.abrir(t.entrega); } }, 'Ver') : null;
     return h('div.tj-plegada.' + t.estado + (t.tePregunta ? '.te-pregunta' : ''), { role: t.hilo ? 'button' : null, tabindex: t.hilo ? '0' : null, title: t.hilo ? 'Abrir el hilo con ' + nombre(t.para) : '',
       onclick: abrir, onkeydown: function (ev) { if (ev.key === 'Enter') abrir(); } },
-      a.avatar ? App.retratoImg(a, 'retrato-mini', 48) : h('span.tj-ico', App.icono('flecha')),
-      h('span.tj-pl-txt', h('span.tj-pl-nom', t.nombre), h('span.tj-pl-est', t.tePregunta ? h('i.tj-pl-punto') : t.estado === 'corriendo' ? h('span.giro') : null, linea)),
-      ent, t.hilo ? App.icono('derecha') : null);
+      cara, txt, ent, t.hilo ? App.icono('derecha') : null);
+  }
+
+  /* el texto de cada entrega ya traída (no cambia una vez entregada) y qué tarjetas se abrieron enteras: la charla se
+     redibuja seguido y no tiene que volver a pedirla ni cerrarse sola */
+  var textos = {}, enteras = {};
+  function traerEntrega(id) {
+    if (!textos[id]) textos[id] = App.api.get('/api/entregas/' + id).then(function (r) { return r.entrega || {}; })
+      .catch(function (e) { delete textos[id]; throw e; });
+    return textos[id];
+  }
+  function enLinea(t, cara, txt, abrirHilo) {
+    var doc = h('div.tj-ent-doc', App.cargando ? App.cargando('Trayendo lo que entregó…') : 'Trayendo lo que entregó…');
+    var caja = h('div.tj-ent' + (enteras[t.id] ? '.entera' : ''));
+    var seguir = h('button.enlace.tj-ent-seguir', { type: 'button', hidden: true, onclick: function () {
+      enteras[t.id] = !enteras[t.id];
+      caja.classList.toggle('entera', !!enteras[t.id]);
+      seguir.textContent = enteras[t.id] ? 'Mostrar menos' : 'Seguir leyendo';
+    } }, enteras[t.id] ? 'Mostrar menos' : 'Seguir leyendo');
+    var pie = h('div.tj-ent-pie', seguir, h('span.tj-ent-esp'),
+      h('button.enlace', { type: 'button', onclick: function () { App.Entregables.abrir(t.entrega); } }, 'Abrir entera'),
+      t.hilo ? h('button.enlace', { type: 'button', onclick: abrirHilo }, 'Charla con ' + nombre(t.para)) : null);
+    App.add(caja, doc, pie);
+    traerEntrega(t.entrega).then(function (e) {
+      var md = App.htmlSeguro(h('div.md-doc.lectura'), App.markdown(e.texto || (e.archivos && e.archivos.length ? 'Dejó ' + (e.archivos.length === 1 ? 'un archivo' : e.archivos.length + ' archivos') + '.' : '(sin texto)')));
+      App.add(App.vaciar(doc), md);
+      /* «Seguir leyendo» solo si el texto no entra en lo que se ve plegado */
+      var medir = function (n) {
+        if (!doc.isConnected) { if (n < 20) requestAnimationFrame(function () { medir(n + 1); }); return; }
+        seguir.hidden = !enteras[t.id] && doc.scrollHeight <= doc.clientHeight + 2;
+      };
+      requestAnimationFrame(function () { medir(0); });
+    }).catch(function () {
+      App.add(App.vaciar(doc), h('div.tj-nota', 'No se pudo traer lo que entregó.'));
+    });
+    return h('div.tj-plegada.hecha.con-ent', h('div.tj-pl-fila', cara, txt), caja);
   }
   function delegacion(t, op) {
     op = op || {};
