@@ -307,7 +307,7 @@ App.Isla = (function () {
   }
   /* la copia de la charla de Hablar (la manda la ventana grande, isla-puente.js; solo lo que pasó desde que le hablaste desde
      acá), con sus botones: tocarlos acá los toca allá. No se muestra entera: escribiendo, tu último pedido en un renglón y lo que
-     te contestó (cortado, con «Ver más»); en la llamada, un subtítulo con la última frase. Para ver todo, «Ver la charla». */
+     te contestó (cortado, con «Ver más»); en la llamada, un subtítulo con la última frase. Para ver todo, «Ver la charla»; «Nueva charla» deja esta y lo próximo arranca otra en Hablar (isla-puente.js). */
   var espejo = null, verMas = false;
   function armarEspejo() {
     if (espejo) return;
@@ -383,7 +383,7 @@ App.Isla = (function () {
     var seguir = h('div.isla-seguir',
       h('button.rep-link', { type: 'button', onclick: function () { abrirApp('#/hablar'); } }, 'Ver la charla'),
       mas,
-      h('button.rep-link', { type: 'button', onclick: function () { cerrarCharla(); if (campo) campo.focus(); } }, 'Cerrar charla'));
+      h('button.rep-link', { type: 'button', title: 'Lo próximo que le pidas arranca una charla nueva', onclick: function () { cerrarCharla(); if (campo) campo.focus(); } }, 'Nueva charla'));
     // lo que armó, siempre a la vista aunque la respuesta esté cortada
     var arts = verMas ? [] : espejo.querySelectorAll('.artefacto-tarjeta');
     var art = arts.length ? artefacto(arts[arts.length - 1]) : null;
