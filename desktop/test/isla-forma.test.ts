@@ -1,7 +1,7 @@
 // Dónde va la isla y cómo (src/isla-forma.ts). Correr: npm test
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { ALTO, ANCHO, cambiarConfigIsla, hashValido, leerConfigIsla, lugarEn, rectIsla, rectPanel } from '../src/isla-forma.js'
+import { ALTO, ANCHO, cambiarConfigIsla, hashValido, leerConfigIsla, lugarEn, ordenValida, paraIsla, rectIsla, rectPanel } from '../src/isla-forma.js'
 
 const macbook = { id: 1, internal: true, bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 37, width: 1512, height: 945 } }
 const monitor = { id: 2, internal: false, bounds: { x: 1512, y: -200, width: 2560, height: 1440 }, workArea: { x: 1512, y: -176, width: 2560, height: 1416 } }
@@ -59,5 +59,37 @@ describe('isla', () => {
     assert.equal(hashValido('javascript:alert(1)'), false)
     assert.equal(hashValido('#/x"); alert(1)'), false)
     assert.equal(hashValido(undefined), false)
+  })
+})
+
+describe('las órdenes de la isla a Hablar', () => {
+  test('mandar lleva texto, no vacío ni enorme', () => {
+    assert.deepEqual(ordenValida({ hacer: 'mandar', texto: 'hola' }), { hacer: 'mandar', texto: 'hola' })
+    assert.equal(ordenValida({ hacer: 'mandar', texto: '   ' }), null)
+    assert.equal(ordenValida({ hacer: 'mandar', texto: 'x'.repeat(8001) }), null)
+    assert.equal(ordenValida({ hacer: 'mandar', texto: 3 }), null)
+  })
+  test('las de la llamada no llevan nada más; lo que sobra se cae', () => {
+    for (const hacer of ['llamar', 'terminar', 'interrumpir', 'estado']) assert.deepEqual(ordenValida({ hacer, js: 'alert(1)' }), { hacer })
+    assert.deepEqual(ordenValida({ hacer: 'mirar', si: 1 }), { hacer: 'mirar', si: true })
+  })
+  test('clic sólo con un número; lo desconocido, nada', () => {
+    assert.deepEqual(ordenValida({ hacer: 'clic', id: '12' }), { hacer: 'clic', id: '12' })
+    assert.equal(ordenValida({ hacer: 'clic', id: '1"]); alert(1)' }), null)
+    assert.equal(ordenValida({ hacer: 'eval' }), null)
+    assert.equal(ordenValida(null), null)
+  })
+})
+
+describe('lo que Hablar le cuenta a la isla', () => {
+  test('la copia de la charla pasa con tope', () => {
+    assert.deepEqual(paraIsla({ tipo: 'espejo', html: '<div class="msg">hola</div>', otra: 1 }), { tipo: 'espejo', html: '<div class="msg">hola</div>' })
+    assert.equal(paraIsla({ tipo: 'espejo', html: 'x'.repeat(500_001) }), null)
+  })
+  test('la llamada: estado conocido, texto corto, nivel entre 0 y 1', () => {
+    assert.deepEqual(paraIsla({ tipo: 'llamada', estado: 'hablando', texto: 'y'.repeat(900), nivel: 4, interrumpible: true }),
+      { tipo: 'llamada', estado: 'hablando', texto: 'y'.repeat(500), nivel: 1, interrumpible: true })
+    assert.deepEqual(paraIsla({ tipo: 'llamada', estado: 'cualquiera', nivel: NaN }), { tipo: 'llamada' })
+    assert.equal(paraIsla({ tipo: 'otro' }), null)
   })
 })

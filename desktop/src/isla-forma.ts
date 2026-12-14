@@ -90,3 +90,44 @@ export function cambiarConfigIsla(c: ConfigIsla, cambio: unknown): ConfigIsla {
 export function hashValido(h: unknown): h is string {
   return typeof h === 'string' && h.length < 300 && /^#\/[\w\-./%]*$/.test(h)
 }
+
+/** Lo que la isla le pide a la ventana grande (oficina/ui/isla-puente.js), ya revisado: solo esas órdenes, con un texto acotado. */
+export type OrdenIsla =
+  | { hacer: 'mandar'; texto: string }
+  | { hacer: 'llamar' | 'terminar' | 'interrumpir' | 'estado' }
+  | { hacer: 'mirar'; si: boolean }
+  | { hacer: 'clic'; id: string }
+
+export function ordenValida(o: unknown): OrdenIsla | null {
+  if (!o || typeof o !== 'object') return null
+  const m = o as Record<string, unknown>
+  switch (m.hacer) {
+    case 'mandar':
+      return typeof m.texto === 'string' && m.texto.trim() && m.texto.length <= 8000 ? { hacer: 'mandar', texto: m.texto } : null
+    case 'llamar': case 'terminar': case 'interrumpir': case 'estado':
+      return { hacer: m.hacer }
+    case 'mirar':
+      return { hacer: 'mirar', si: !!m.si }
+    case 'clic':
+      return typeof m.id === 'string' && /^\d{1,9}$/.test(m.id) ? { hacer: 'clic', id: m.id } : null
+    default:
+      return null
+  }
+}
+
+/** Lo que la ventana grande le cuenta a la isla (la llamada y la copia de la charla de Hablar): se pasa tal cual, con tope. */
+export function paraIsla(m: unknown): Record<string, unknown> | null {
+  if (!m || typeof m !== 'object') return null
+  const o = m as Record<string, unknown>
+  if (o.tipo === 'espejo') return typeof o.html === 'string' && o.html.length <= 500_000 ? { tipo: 'espejo', html: o.html } : null
+  if (o.tipo === 'llamada') {
+    const r: Record<string, unknown> = { tipo: 'llamada' }
+    if (typeof o.estado === 'string' && /^(escuchando|pensando|hablando|pausa|fin|error)$/.test(o.estado)) r.estado = o.estado
+    if (typeof o.texto === 'string') r.texto = o.texto.slice(0, 500)
+    if (typeof o.nivel === 'number' && Number.isFinite(o.nivel)) r.nivel = Math.max(0, Math.min(1, o.nivel))
+    if (typeof o.habla === 'boolean') r.habla = o.habla
+    if (typeof o.interrumpible === 'boolean') r.interrumpible = o.interrumpible
+    return r
+  }
+  return null
+}

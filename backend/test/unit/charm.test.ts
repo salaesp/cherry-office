@@ -364,6 +364,17 @@ describe('charm: el texto, el audio y el firmware', () => {
     expect(agendaDeHoy({}, 0, 0)).toEqual([])
   })
 
+  test('agendaDeHoy: una tarea con inicio y fin que también sale en el calendario va una sola vez, como tarea', () => {
+    const ag = {
+      eventos: [{ dia: '2026-12-14', hora: '14:45', hasta: '15:15', titulo: 'Escribirle a seba para ir  a la casa' }, { dia: '2026-12-14', hora: '16:00', titulo: 'Dentista' }],
+      tareas: [{ titulo: 'Escribirle a Seba para ir a la casa', dia: '2026-12-14', hora: '14:45', id: 'j0' }, { titulo: 'Dentista', dia: '2026-12-15', hora: '16:00', id: 'x' }],
+    }
+    expect(agendaDeHoy(ag, Date.parse('2026-12-14T16:00:00Z'), -180)).toEqual([
+      { hora: '14:45', texto: 'Escribirle a Seba para ir a la casa', tipo: 'tarea' }, { hora: '16:00', texto: 'Dentista', tipo: 'evento' }])
+    // mientras se cierra la tarea, el bloque del calendario tampoco aparece
+    expect(agendaDeHoy({ ...ag, tareas: [{ ...ag.tareas[0], cerrando: true }] }, Date.parse('2026-12-14T16:00:00Z'), -180)).toEqual([{ hora: '16:00', texto: 'Dentista', tipo: 'evento' }])
+  })
+
   test('agendaDeHoy: tus tareas de Google Tasks, como en la Bandeja (lo vencido y lo de hoy primero, las de hora a su hora)', () => {
     const ag = {
       eventos: [{ dia: '2026-12-11', hora: '06:30', hasta: '08:30', titulo: 'Gimnasio' }, { dia: '2026-12-11', titulo: '🎂 JuanMa' }, { dia: '2026-12-11', hora: '10:00', hasta: '11:00', titulo: 'Baño Rafa' }],

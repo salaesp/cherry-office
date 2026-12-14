@@ -147,6 +147,12 @@ async function arrancar() {
         if (hash) ejecutarEnPagina(`location.hash = ${JSON.stringify(hash)}`)
       },
       bandeja: () => bandeja?.getBounds(),
+      // Hablar vive en la ventana grande (aunque esté escondida): oficina/ui/isla-puente.js
+      orden: (o) => {
+        // la llamada corre en esta ventana aunque esté escondida: mientras dure, sin frenar sus relojes ni su audio
+        if (o.hacer === 'llamar') ventana?.webContents.setBackgroundThrottling(false)
+        ejecutarEnPagina(`window.App && App.IslaPuente && App.IslaPuente.orden(${JSON.stringify(o)})`)
+      },
     })
     isla.iniciar()
   }
@@ -376,6 +382,14 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
     case 'isla':
       // Ajustes › General: la isla de arriba (Mac) o el panel de la bandeja (Windows)
       if (!isla) return null
+      // la ventana grande le cuenta a la isla cómo va la llamada de voz y lo que se ve en Hablar (isla-puente.js)
+      if (o.hacer === 'aIsla') {
+        const m = o.m as Record<string, unknown> | undefined
+        if (m?.tipo === 'llamada' && (m.estado === 'fin' || m.estado === 'error')) ventana.webContents.setBackgroundThrottling(true)
+        else if (m?.tipo === 'llamada' && typeof m.estado === 'string') ventana.webContents.setBackgroundThrottling(false)
+        isla.aPagina(m)
+        return true
+      }
       return { ...(o.hacer === 'guardar' ? isla.cambiar(o.cambio) : isla.config()), plataforma: process.platform }
     case 'iconos':
       // Ajustes › General (solo Mac): el ícono en el Dock, en la barra de menú o en los dos

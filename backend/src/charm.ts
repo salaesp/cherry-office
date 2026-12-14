@@ -543,9 +543,14 @@ export function agendaDeHoy(agenda: Obj, ahoraMs: number, zonaMin: number, max =
   const esHora = (x: unknown): x is string => typeof x === 'string' && /^\d{2}:\d{2}$/.test(x)
   const hora = (x: string) => x.replace(/^0/, '')
   const esDia = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
-  const eventos = (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto).filter((e) => e.dia === hoy && typeof e.titulo === 'string' && e.titulo.trim())
-  const tareas = (Array.isArray(agenda.tareas) ? agenda.tareas : []).filter(esObjeto)
-    .filter((t) => typeof t.titulo === 'string' && t.titulo.trim() && !t.cerrando && esDia(t.dia) && t.dia <= hoy)
+  const todas = (Array.isArray(agenda.tareas) ? agenda.tareas : []).filter(esObjeto).filter((t) => typeof t.titulo === 'string' && t.titulo.trim())
+  const tareas = todas.filter((t) => !t.cerrando && esDia(t.dia) && t.dia <= hoy)
+  // una tarea de Google Tasks con hora de inicio y de fin también sale en el calendario como bloque: un evento y una tarea con
+  // el mismo nombre a la misma hora son lo mismo, va una sola fila, la de la tarea (como en la agenda de la app, agenda.js)
+  const norm = (x: unknown) => String(x).toLowerCase().replace(/\s+/g, ' ').trim()
+  const esTarea = (e: Obj) => esHora(e.hora) && todas.some((t) => t.dia === hoy && t.hora === e.hora && norm(t.titulo) === norm(e.titulo))
+  const eventos = (Array.isArray(agenda.eventos) ? agenda.eventos : []).filter(esObjeto)
+    .filter((e) => e.dia === hoy && typeof e.titulo === 'string' && e.titulo.trim() && !esTarea(e))
   // para hoy, sin hora: lo vencido primero (lo más viejo arriba), lo de hoy y los eventos de todo el día
   const vencidas = tareas.filter((t) => (t.dia as string) < hoy).sort((a, b) => String(a.dia).localeCompare(String(b.dia)))
     .map((t): FilaAgendaCharm => ({ hora: t.dia === ayer ? 'Ayer' : `${Number(String(t.dia).slice(8))}/${Number(String(t.dia).slice(5, 7))}`, texto: String(t.titulo), tipo: 'tarea' }))
