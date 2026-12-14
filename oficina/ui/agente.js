@@ -500,12 +500,12 @@
   function abrirEsperan(id) {
     if (listaEsp) listaEsp.cerrar();
     if (!botonEsp || botonEsp.id !== id) return;
-    var cuerpo = h('div.esperan-cuerpo'), tit = h('b');
-    var e = { id: id, cuerpo: cuerpo, tit: tit };
+    var cuerpo = h('div.esperan-cuerpo'), tit = h('b'), pieEsp = h('div.esperan-pie', { hidden: true });
+    var e = { id: id, cuerpo: cuerpo, tit: tit, pie: pieEsp };
     if (esCompu()) {
       var pie = botonEsp.el.closest('.pie-chat') || botonEsp.el.parentNode;
       var pop = h('div.esperan-pop', { role: 'dialog' }, h('div.esperan-cab', tit,
-        h('button.btn.fantasma.icono', { title: 'Cerrar', onclick: function () { e.cerrar(); } }, App.icono('cerrar'))), cuerpo);
+        h('button.btn.fantasma.icono', { title: 'Cerrar', onclick: function () { e.cerrar(); } }, App.icono('cerrar'))), cuerpo, pieEsp);
       var fuera = function (ev) { if (!pop.contains(ev.target) && !botonEsp.el.contains(ev.target)) e.cerrar(); };
       /* Escape cierra solo la lista, no la charla */
       var tecla = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); e.cerrar(); } };
@@ -520,6 +520,7 @@
     } else {
       var hj = App.hoja({ titulo: '', ancho: 420, sinPie: true, alCerrar: function () { if (listaEsp === e) { listaEsp = null; actualizarAvisos(id); } } });
       hj.cuerpo.appendChild(cuerpo);
+      hj.cuerpo.appendChild(pieEsp);
       e.tit = { set textContent(t) { hj.titulo(t); } };
       e.cerrar = function () { if (listaEsp === e) { listaEsp = null; hj.cerrar(); actualizarAvisos(id); } };
     }
@@ -534,6 +535,7 @@
     var n = cuantasEsperan(id);
     e.tit.textContent = txtEspera(n);
     var cuerpo = App.vaciar(e.cuerpo);
+    llenarPieEsperan(e);
     permisosDe(id).forEach(function (p) { cuerpo.appendChild(App.Permisos.tarjeta(p)); });
     quePendientes(id).forEach(function (x) {
       var clave = claveDe(x);
@@ -548,6 +550,63 @@
       cuerpo.appendChild(el);
       cuerpo.appendChild(h('button.tj-ir', { type: 'button', onclick: function () { e.cerrar(); irA(id, clave); } }, 'Ver en la charla'));
     });
+  }
+
+  /* ---- «Aprobar todo»: con 2 o más cosas que se aprueban de un toque, una franja abajo de la lista. Pide confirmar ahí mismo
+     con lo que va a pasar; los mails quedan como borrador y los permisos son «Permitir una vez». Las preguntas y lo que
+     necesita algo tuyo quedan en la lista (App.Tarjetas.pasosAprobar dice qué entra) ---- */
+  function pasosEsperan(id) {
+    var op = opTarjeta(id), pasos = [];
+    permisosDe(id).forEach(function (p) {
+      var a = App.agente(p.agente);
+      pasos.push({ n: 1, texto: 'Se le permite a ' + (a ? a.nombre : 'el agente') + ', por esta vez' + (p.descripcion ? ': ' + p.descripcion : ''),
+        hacer: function () { return App.Permisos.responder(p, 'una_vez'); } });
+    });
+    quePendientes(id).forEach(function (x) { pasos = pasos.concat(App.Tarjetas.pasosAprobar ? App.Tarjetas.pasosAprobar(x, op) : []); });
+    return pasos;
+  }
+  function sumaPasos(pasos) { return pasos.reduce(function (s, p) { return s + p.n; }, 0); }
+  function llenarPieEsperan(e) {
+    var pie = App.vaciar(e.pie), id = e.id;
+    if (e.aprobando) {
+      pie.hidden = false; pie.classList.add('conf');
+      App.add(pie, h('div.esperan-que', h('b', 'Aprobando…'), ' ' + e.hechos + ' de ' + e.pasos.length));
+      return;
+    }
+    var pasos = e.confirmando ? e.pasos : pasosEsperan(id), n = sumaPasos(pasos);
+    pie.hidden = n < 2;
+    pie.classList.toggle('conf', !!e.confirmando);
+    if (n < 2) { e.confirmando = false; return; }
+    if (!e.confirmando) {
+      var quedan = Math.max(0, cuantasEsperan(id) - n), hayMail = pasos.some(function (p) { return /^Se guarda como borrador/.test(p.texto); });
+      App.add(pie, h('div.esperan-que', quedan ? (quedan === 1 ? 'Queda 1 que necesita algo tuyo.' : 'Quedan ' + quedan + ' que necesitan algo tuyo.')
+          : hayMail ? 'Los mails quedan como borrador.' : 'Todo lo de arriba.'),
+        h('button.btn.primario', { type: 'button', onclick: function () {
+          e.confirmando = true; e.pasos = pasos; llenarPieEsperan(e);
+          var b = e.pie.querySelector('.esperan-conf-bs .primario'); if (b) b.focus();
+        } }, App.icono('ok'), 'Aprobar las ' + n));
+      return;
+    }
+    var si = h('button.btn.primario', { type: 'button', onclick: function () { aprobarTodo(e); } }, 'Sí, aprobar las ' + n);
+    App.add(pie, h('div.esperan-que', h('b', '¿Aprobar las ' + n + '?'), ' Se hacen ya:', h('ul', pasos.map(function (p) { return h('li', p.texto); }))),
+      h('div.esperan-conf-bs',
+        h('button.btn', { type: 'button', onclick: function () { e.confirmando = false; e.pasos = null; llenarPieEsperan(e); } }, 'Cancelar'), si));
+    si.focus();
+  }
+  /* de a uno, en orden: si una falla, su aviso sale y se sigue con las demás */
+  function aprobarTodo(e) {
+    var pasos = e.pasos || [], mal = 0;
+    e.aprobando = true; e.confirmando = false; e.hechos = 0;
+    llenarPieEsperan(e);
+    pasos.reduce(function (cadena, p) {
+      return cadena.then(function () { return Promise.resolve().then(p.hacer).catch(function () { mal++; }); })
+        .then(function () { e.hechos++; if (e.aprobando && listaEsp === e) llenarPieEsperan(e); });
+    }, Promise.resolve()).then(function () {
+      e.aprobando = false; e.pasos = null;
+      if (mal) App.aviso(mal === 1 ? 'Una no se pudo aprobar: quedó en la lista.' : mal + ' no se pudieron aprobar: quedaron en la lista.', true);
+      else App.aviso('Listo: se aprobó todo.');
+      return cargarTarjetas(e.id).then(function () { repintar(e.id); });
+    }).catch(function () {}).then(function () { if (listaEsp === e) llenarEsperan(e.id); });
   }
 
   /* ---- «Ver detalle» de la propuesta: al costado como un archivo (en el celular, una hoja), solo si se pide. Se

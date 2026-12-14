@@ -343,3 +343,18 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-ent.corta .tj-ent-seguir { display: none; }
 .tj-plegada.te-pregunta .tj-pl-est { color: var(--aviso); font-weight: 600; }
 .tj-pl-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); flex: none; }
+/* «Aprobar todo» (agente.js): franja fija abajo de la lista; al confirmar, lo que va a pasar en un renglón por cosa */
+.esperan-pie { position: sticky; bottom: -10px; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 10px -10px -10px; padding: 10px 12px;
+  background: var(--panel-2); border-top: 1px solid var(--linea); border-radius: 0 0 var(--r-hoja) var(--r-hoja); }
+.esperan-pie[hidden] { display: none; }
+.esperan-pie.conf { flex-wrap: wrap; background: var(--aviso-suave); }
+.esperan-que { flex: 1; min-width: 0; font-size: calc(12px + var(--mas-letra)); color: var(--suave); line-height: 1.4; }
+.esperan-pie.conf .esperan-que { color: var(--texto); }
+.esperan-que ul { margin: 4px 0 0; padding-left: 18px; color: var(--suave); }
+.esperan-que li { overflow-wrap: anywhere; }
+.esperan-pie > .btn.primario { flex: none; }
+.esperan-conf-bs { display: flex; gap: 8px; justify-content: flex-end; width: 100%; }
+/* en el celular (hoja): el botón ancho, al alcance del pulgar */
+.hoja .esperan-pie { bottom: -16px; margin: 0 -16px -16px; border-radius: 0; padding: 12px 16px; flex-wrap: wrap; }
+.hoja .esperan-pie > .btn.primario, .hoja .esperan-conf-bs > .btn { flex: 1; height: 40px; }
+.hoja .esperan-pie:not(.conf) .esperan-que { flex-basis: 100%; }
