@@ -4,7 +4,8 @@
    - orden(o), que llega de la isla (main.ts lo ejecuta acá):
        mandar {texto}: lo escribe en Hablar y lo manda.
        llamar: arranca la conversación de voz de Hablar (conversacion.js). terminar / interrumpir: la manejan.
-       mirar {si}: empezar o dejar de mandarle a la isla lo que se ve en la charla.
+       mirar {si}: empezar o dejar de mandarle a la isla lo que se ve en la charla. Dejar de mirar es «Nueva charla» en la isla:
+         lo próximo que llegue desde la isla arranca un tema nuevo en Hablar.
        clic {id}: tocar acá el botón que se tocó en la copia de la isla.
    - A la isla le llega (por main.ts): {tipo:'llamada', estado, texto?, nivel?, interrumpible?} y {tipo:'espejo', html}.
    El espejo son los últimos mensajes de la charla de Hablar, tal cual se ven, sin lo que no se puede copiar (visores, videos):
@@ -18,6 +19,29 @@ App.IslaPuente = (function () {
   var ULTIMOS = 8;            // mensajes de la charla que van a la isla
   var TOPE = 400000;          // bytes del espejo, como mucho
   var mirando = false, obs = null, reloj = 0, firma = '', nClic = 0, enLlamada = false;
+  /* desde dónde copiar: lo último que había en la charla cuando le hablaste desde la isla (lo de antes no va), y cuántos
+     mensajes había, por si la charla se volvió a dibujar y ese nodo ya no está. Se olvida al cerrar la charla en la isla. */
+  var desde = null, desdeN = 0, marcado = false;
+  /* «Nueva charla» en la isla (llega como mirar {si:false}): lo próximo que le pidas desde la isla arranca un tema nuevo en
+     Hablar, como «Empezar un tema nuevo» del «⋯», sin esperar la pausa de media hora. La de antes queda arriba. */
+  var nuevaPend = false;
+  function temaNuevo() {
+    if (!nuevaPend) return Promise.resolve();
+    nuevaPend = false;
+    var sec = App.secretaria && App.secretaria();
+    if (!sec || !App.Agente || !App.Agente.nueva) return Promise.resolve();
+    App.Agente.nueva(sec.id);
+    // Hablar se vuelve a dibujar: se espera a que esté su campo de nuevo
+    return new Promise(function (ok) { setTimeout(ok, 150); }).then(irAHablar);
+  }
+  function marcar() {
+    if (mirando && marcado) return;   // ya hablaban: sigue la misma
+    marcado = true;
+    var l = listaHablar(), hs = l ? hijos(l) : [];
+    desde = hs.length ? hs[hs.length - 1] : null;
+    desdeN = hs.length;
+  }
+  function hijos(l) { return Array.prototype.slice.call(l.children).filter(function (n) { return !n.matches('.chat-intro, .sugerencias'); }); }
 
   function aIsla(m) { try { puente.postMessage({ accion: 'isla', hacer: 'aIsla', m: m }); } catch (e) {} }
 
@@ -45,9 +69,10 @@ App.IslaPuente = (function () {
   }
 
   function mandar(texto) {
-    return irAHablar().then(function (red) {
+    return irAHablar().then(temaNuevo).then(irAHablar).then(function (red) {
       var txt = red.querySelector('textarea');
       if (!txt) throw new Error('No encontré el campo de Hablar.');
+      marcar();
       txt.value = texto;
       txt.dispatchEvent(new Event('input', { bubbles: true }));
       txt.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -57,8 +82,9 @@ App.IslaPuente = (function () {
 
   function llamar() {
     if (!App.Conversacion || !App.Conversacion.arrancar) { aIsla({ tipo: 'llamada', estado: 'error', texto: 'Esta versión no puede conversar por voz.' }); return; }
-    irAHablar().then(function (red) {
+    irAHablar().then(temaNuevo).then(irAHablar).then(function (red) {
       var sec = App.secretaria && App.secretaria();
+      marcar();
       if (!sec || !App.Conversacion.arrancar(sec, red)) {
         aIsla({ tipo: 'llamada', estado: 'error', texto: 'Para conversar, elegí con qué habla ' + (sec ? sec.nombre : 'la secretaría') + ' en Ajustes › Voz.' });
         return;
@@ -73,9 +99,11 @@ App.IslaPuente = (function () {
   function espejo() {
     var lista = listaHablar();
     if (!lista) return '';
-    var hijos = Array.prototype.slice.call(lista.children).filter(function (n) { return !n.matches('.chat-intro, .sugerencias'); }).slice(-ULTIMOS);
+    var todos = hijos(lista);
+    var i = desde ? todos.indexOf(desde) : -1;
+    var nuevos = i >= 0 ? todos.slice(i + 1) : desdeN && todos.length >= desdeN ? todos.slice(desdeN) : todos;
     var caja = document.createElement('div');
-    hijos.forEach(function (n) {
+    nuevos.slice(-ULTIMOS).forEach(function (n) {
       Array.prototype.forEach.call(n.querySelectorAll(TOCABLE), function (b) { if (!b.dataset.islaClic) b.dataset.islaClic = String(++nClic); });
       var c = n.cloneNode(true);
       Array.prototype.forEach.call(c.querySelectorAll('iframe, video'), function (f) {
@@ -106,7 +134,7 @@ App.IslaPuente = (function () {
   function mirar(si) {
     mirando = !!si || enLlamada;
     if (obs) { obs.disconnect(); obs = null; }
-    if (!mirando) return;
+    if (!mirando) { if (!si) nuevaPend = true; desde = null; desdeN = 0; marcado = false; return; }
     firma = '';
     pedirEspejo();
     obs = new MutationObserver(pedirEspejo);
