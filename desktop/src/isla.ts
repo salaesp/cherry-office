@@ -11,8 +11,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent } from 'electron'
 import {
-  cambiarConfigIsla, hashValido, leerConfigIsla, lugarEn, rectIsla, rectPanel,
-  type ConfigIsla, type Lugar, type Pantalla, type Rect,
+  cambiarConfigIsla, hashValido, leerConfigIsla, lugarEn, ordenValida, paraIsla, rectIsla, rectPanel,
+  type ConfigIsla, type Lugar, type OrdenIsla, type Pantalla, type Rect,
 } from './isla-forma.js'
 
 const esMac = process.platform === 'darwin'
@@ -28,6 +28,8 @@ export type OpcionesIsla = {
   abrirApp: (hash?: string) => void
   /** el ícono de la bandeja (Windows: el panel abre arriba de él) */
   bandeja: () => Rect | undefined
+  /** le pasa a la ventana grande lo que se pide desde la isla (Hablar: mandar, la llamada de voz, la copia de la charla) */
+  orden: (o: OrdenIsla) => void
 }
 
 export class Isla {
@@ -63,7 +65,7 @@ export class Isla {
     if (!this.cfg.prendida || (!esMac && process.platform !== 'win32')) return
     if (!this.ventana) this.crear()
     if (!globalShortcut.isRegistered(ATAJO)) {
-      try { globalShortcut.register(ATAJO, () => this.alternar()) } catch { /* otra app ya lo usa: queda el ícono */ }
+      try { globalShortcut.register(ATAJO, () => this.atajo()) } catch { /* otra app ya lo usa: queda el ícono */ }
     }
     if (!this.reloj) {
       // la barra de menú que se esconde (pantalla completa) y, con «donde está el mouse», la pantalla, no avisan: se miran
@@ -90,11 +92,28 @@ export class Isla {
   /** ¿Está prendida? (Windows: el clic en el ícono de la bandeja abre el panel en vez de la ventana grande) */
   activa(): boolean { return this.cfg.prendida && !!this.ventana }
 
+  /** ⌥ Espacio: abre o cierra la isla; dos veces seguidas, arranca a hablar con la secretaría (la llamada de voz) */
+  private atajo() {
+    const ahora = Date.now()
+    const doble = ahora - this.ultimoAtajo < 450
+    this.ultimoAtajo = doble ? 0 : ahora
+    if (doble) { this.alternarA(true); this.enviar({ tipo: 'llamar' }); return }
+    this.alternar()
+  }
+  private ultimoAtajo = 0
+
+  /** Lo que manda la ventana grande para la isla (oficina/ui/isla-puente.js, vía main.ts) */
+  aPagina(m: unknown) {
+    const o = paraIsla(m)
+    if (o) this.enviar(o)
+  }
+
   /** El ícono de la bandeja (Windows) o ⌥ Espacio: abre la isla con el cursor en el campo; si ya está abierta, la cierra. */
-  alternar(desdeBandeja = false) {
+  alternar(desdeBandeja = false) { this.alternarA(false, desdeBandeja) }
+  private alternarA(abrir: boolean, desdeBandeja = false) {
     const v = this.ventana
     if (!v || v.isDestroyed()) return
-    if (this.abierta && v.isFocused()) { this.enviar({ tipo: 'cerrar' }); return }
+    if (!abrir && this.abierta && v.isFocused()) { this.enviar({ tipo: 'cerrar' }); return }
     if (desdeBandeja && Date.now() - this.cerradaEn < 400) return
     if (!esMac) {
       const pant = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
@@ -192,6 +211,11 @@ export class Isla {
         // tocó el campo de escribir: la isla recibe el teclado (sin traer al frente la ventana grande)
         v.focus()
         break
+      case 'orden': {
+        const orden = ordenValida(o.orden)
+        if (orden) this.op.orden(orden)
+        break
+      }
       case 'app':
         this.op.abrirApp(hashValido(o.hash) ? o.hash : undefined)
         this.enviar({ tipo: 'cerrar' })
