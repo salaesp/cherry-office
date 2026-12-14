@@ -116,28 +116,34 @@ App.Tarjetas = (function () {
       .catch(function (e) { delete textos[id]; throw e; });
     return textos[id];
   }
+  /* opción B de los bocetos: siempre se ve el principio del texto; «Leer todo» lo despliega y recién ahí aparecen «Abrir
+     entera» y «Charla con …». Si el texto entra entero, los enlaces van directo. */
   function enLinea(t, cara, txt, abrirHilo) {
-    var doc = h('div.tj-ent-doc', App.cargando ? App.cargando('Trayendo lo que entregó…') : 'Trayendo lo que entregó…');
+    var doc = h('div.tj-ent-doc', App.cargando('Trayendo lo que entregó…'));
     var caja = h('div.tj-ent' + (enteras[t.id] ? '.entera' : ''));
+    var etiqueta = h('span', enteras[t.id] ? 'Mostrar menos' : 'Leer todo');
     var seguir = h('button.enlace.tj-ent-seguir', { type: 'button', hidden: true, onclick: function () {
       enteras[t.id] = !enteras[t.id];
       caja.classList.toggle('entera', !!enteras[t.id]);
-      seguir.textContent = enteras[t.id] ? 'Mostrar menos' : 'Seguir leyendo';
-    } }, enteras[t.id] ? 'Mostrar menos' : 'Seguir leyendo');
-    var pie = h('div.tj-ent-pie', seguir, h('span.tj-ent-esp'),
+      etiqueta.textContent = enteras[t.id] ? 'Mostrar menos' : 'Leer todo';
+    } }, etiqueta, App.icono('abajo'));
+    var enlaces = h('span.tj-ent-enlaces',
       h('button.enlace', { type: 'button', onclick: function () { App.Entregables.abrir(t.entrega); } }, 'Abrir entera'),
       t.hilo ? h('button.enlace', { type: 'button', onclick: abrirHilo }, 'Charla con ' + nombre(t.para)) : null);
-    App.add(caja, doc, pie);
+    App.add(caja, doc, h('div.tj-ent-pie', seguir, h('span.tj-ent-esp'), enlaces));
     traerEntrega(t.entrega).then(function (e) {
       var md = App.htmlSeguro(h('div.md-doc.lectura'), App.markdown(e.texto || (e.archivos && e.archivos.length ? 'Dejó ' + (e.archivos.length === 1 ? 'un archivo' : e.archivos.length + ' archivos') + '.' : '(sin texto)')));
       App.add(App.vaciar(doc), md);
-      /* «Seguir leyendo» solo si el texto no entra en lo que se ve plegado */
+      /* ¿entra en el vistazo? sin «Leer todo» y con los enlaces a la vista */
       var medir = function (n) {
         if (!doc.isConnected) { if (n < 20) requestAnimationFrame(function () { medir(n + 1); }); return; }
-        seguir.hidden = !enteras[t.id] && doc.scrollHeight <= doc.clientHeight + 2;
+        var corta = !caja.classList.contains('entera') && doc.scrollHeight <= doc.clientHeight + 2;
+        caja.classList.toggle('corta', corta);
+        seguir.hidden = corta;
       };
       requestAnimationFrame(function () { medir(0); });
     }).catch(function () {
+      caja.classList.add('corta');
       App.add(App.vaciar(doc), h('div.tj-nota', 'No se pudo traer lo que entregó.'));
     });
     return h('div.tj-plegada.hecha.con-ent', h('div.tj-pl-fila', cara, txt), caja);
