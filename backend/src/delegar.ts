@@ -757,7 +757,7 @@ export class HerramientasDelegar implements MCPHerramientas {
         properties: {
           agente: { type: 'string', description: 'id o nombre del colega' },
           nombre: { type: 'string', description: `título corto, de 3 a 8 palabras (máximo ${L.maxNombre} caracteres)` },
-          consigna: { type: 'string', description: 'qué tiene que hacer, para qué, con qué datos o archivos y qué entregar: quien la lee no vio la charla' },
+          consigna: { type: 'string', description: 'qué tiene que hacer, para qué, con qué datos o archivos y qué entregar: quien la lee no vio la charla. Contá QUÉ hay que hacer o cargar, no qué herramientas de conector llamar; y no pongas «no hace falta reconfirmar»: lo que escribe en un conector el colega lo propone y la persona lo aprueba' },
           ...(conPersona ? { explicito: { type: 'boolean', description: 'true si la persona pidió que lo haga otro; false si lo deducís vos' } } : {}),
           soloConfirmar: { type: 'boolean', description: 'opcional: true si de lo que hace solo te hace falta saber que lo hizo (anotar, registrar, cargar un dato): confirma con un ok y no deja texto de entrega, salvo una nota si ve algo para sugerir' },
           cuando: { type: 'string', description: 'opcional: para más adelante, «AAAA-MM-DDTHH:MM» (hora local)' },

@@ -176,6 +176,10 @@ export const Dependencias = {
   herramientasMCP: () => Dependencias.nombresMCP.map((n) => 'mcp__hq__' + n),
 }
 
+/** Va junto a «usá proponer_accion» en las instrucciones: las de actuar nunca se llaman directo, ni con un pedido explícito
+ *  (un encargo que dice «ya lo pidió, no hace falta reconfirmar» igual pasa por la propuesta). */
+export const reglaActuar = 'Esas herramientas no las llamás directo nunca, aunque el pedido sea explícito o diga que no hace falta reconfirmar: lo que pidan escribir lo proponés con proponer_accion (una propuesta por cosa). No digas que no tenés acceso o que no podés escribir: proponelo. Si una acción depende de algo que todavía no existe (por ejemplo, un gasto compartido con un amigo que hay que crear primero), proponé la primera y contá qué queda para después.'
+
 export const Acciones = {
   herramientaPropuesta: 'mcp__hq__proponer_accion',
   /** Herramientas de actuar que el agente tiene asignadas (nombres completos). */
@@ -421,7 +425,7 @@ export const Instrucciones = {
     if (todos) {
       const nombres = conectores.map((x) => titulos[x.servidor] ? `${titulos[x.servidor]} (${x.servidor})` : x.servidor)
       if (nombres.length > 0) c.push('Tenés todos los conectores de la cuenta: ' + nombres.join(', ') + '. Leer y buscar, libre.')
-      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
+      if (conectores.some((x) => x.actuar.length > 0)) c.push(`Para actuar con ellos (mandar, crear, publicar, borrar) usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo). ` + reglaActuar)
     }
     // un MCP agregado se nombra como lo llamó la persona, con el servidor para reconocer sus herramientas
     const cual = (x: { servidor: string }, h: string[]) => titulos[x.servidor] ? `${titulos[x.servidor]} (servidor ${x.servidor}: ${h.map(cortoHerramienta).join(', ')})` : `${x.servidor} (${h.map(cortoHerramienta).join(', ')})`
@@ -430,7 +434,7 @@ export const Instrucciones = {
     const actuan = todos ? [] : conectores.filter((x) => x.actuar.length > 0)
     if (actuan.length > 0) {
       c.push('Para actuar con ' + actuan.map((x) => cual(x, x.actuar)).join('; ')
-        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo).`)
+        + ` usá la herramienta proponer_accion: ${jefe} la aprueba y recién ahí se ejecuta (si el juez de la oficina está activo, lo que no hace falta preguntar se hace solo). ` + reglaActuar)
     }
     if (c.length > 0) secciones.push('## Conectores\n' + c.join('\n'))
 
