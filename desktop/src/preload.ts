@@ -12,3 +12,11 @@ contextBridge.exposeInMainWorld('webkit', {
 // remota (main.ts lo pasa como argumento: la oficina está en otra máquina, docs/plan-oficina-remota.md).
 const url = process.argv.find((a) => a.startsWith('--oficina-url='))?.slice('--oficina-url='.length)
 contextBridge.exposeInMainWorld('oficinaApp', { plataforma: process.platform, remoto: process.argv.includes('--oficina-remoto'), ...(url ? { url } : {}) })
+
+// La isla (isla.ts, oficina/isla.html): dónde está (notch o barra de menú), abrir y cerrar, y adónde va el mouse.
+if (process.argv.includes('--isla')) {
+  contextBridge.exposeInMainWorld('oficinaIsla', {
+    decir: (m: unknown) => ipcRenderer.send('isla', m),
+    escuchar: (f: (m: unknown) => void) => { ipcRenderer.on('isla', (_e, m) => f(m)) },
+  })
+}

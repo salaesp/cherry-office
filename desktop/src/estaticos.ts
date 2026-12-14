@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { mime } from '../../backend/src/servidor-dev.js'
 
-// manifest.webmanifest, sw.js e iconos/: la oficina instalable en el celular (docs/plan-celular.md)
-const estaticos = new Set(['index.html', 'logo-prospera.svg', 'manifest.webmanifest', 'sw.js'])
+// manifest.webmanifest, sw.js e iconos/: la oficina instalable en el celular (docs/plan-celular.md); isla.html: la isla de
+// la app de escritorio (desktop/src/isla.ts)
+const estaticos = new Set(['index.html', 'isla.html', 'logo-prospera.svg', 'manifest.webmanifest', 'sw.js'])
 
 export type Raices = { ui: string; vendor: string }
 

@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
-  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray,
+  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray,
   type IpcMainInvokeEvent, type MenuItemConstructorOptions,
 } from 'electron'
 import { createBackend, type Backend } from '../../backend/src/backend.js'
@@ -25,6 +25,8 @@ import { hostWhatsApp } from './whatsapp.js'
 import { hostSecretos } from './secretos.js'
 import { leerEnlace } from './enlace.js'
 import { AvisosRemotos, type AvisoRemoto } from './avisos-remotos.js'
+import { Isla } from './isla.js'
+import { hashValido } from './isla-forma.js'
 import { borrarToken, guardarModo, leerModo, leerToken, OficinaRemota, vincular, type Modo, type Problema } from './remoto.js'
 import onboardingHTML from './onboarding.html'
 import conectarHTML from './conectar.html'
@@ -62,6 +64,8 @@ let bandeja: Tray | undefined
 let saliendo = false
 let refrescarBandeja: (() => Promise<void>) | undefined
 let celular: AccesoCelular | undefined
+/** La isla de arriba (Mac) o el panel de la bandeja (Windows): isla.ts */
+let isla: Isla | undefined
 
 // MARK: - arranque
 
@@ -129,6 +133,17 @@ async function arrancar() {
   armarMenu()
   if (modo !== 'elegir') armarBandeja()
   await crearVentana()
+  if (modo !== 'elegir') {
+    isla = new Isla({
+      carpeta: app.getPath('userData'), preload: path.join(__dirname, 'preload.cjs'), origen: ORIGEN,
+      abrirApp: (hash) => {
+        mostrar()
+        if (hash) ejecutarEnPagina(`location.hash = ${JSON.stringify(hash)}`)
+      },
+      bandeja: () => bandeja?.getBounds(),
+    })
+    isla.iniciar()
+  }
   actualizaciones.iniciar({
     ventana: () => ventana,
     alCambiar: () => {
@@ -147,6 +162,8 @@ async function arrancar() {
     e.preventDefault()
     saliendo = true
     avisosRemotos?.parar()
+    isla?.parar()
+    globalShortcut.unregisterAll()
     void Promise.resolve(celular?.cerrar()).catch(() => {}).then(() => backend?.shutdown()).finally(() => {
       // con una actualización bajada, electron-updater lanza el instalador y cierra la app; por las dudas, salida forzada
       if (actualizaciones.instalarAlSalir()) setTimeout(() => app.exit(0), 5_000)
@@ -336,6 +353,10 @@ async function mensaje(ev: IpcMainInvokeEvent, m: unknown): Promise<unknown> {
       if (typeof o.texto !== 'string' || o.texto.length > 20_000_000) return false
       clipboard.writeText(o.texto)
       return true
+    case 'isla':
+      // Ajustes › General: la isla de arriba (Mac) o el panel de la bandeja (Windows)
+      if (!isla) return null
+      return { ...(o.hacer === 'guardar' ? isla.cambiar(o.cambio) : isla.config()), plataforma: process.platform }
     case 'insignia':
       insignia(typeof o.n === 'number' ? Math.max(0, Math.floor(o.n)) : 0)
       return null
@@ -499,7 +520,7 @@ function notificarRemoto(a: AvisoRemoto) {
     // la url viene armada para la web (`/?movil=1#/bandeja/hoy`): adentro de la app alcanza con la parte de después del #
     const i = (a.url ?? '').indexOf('#')
     const hash = i >= 0 ? a.url!.slice(i) : ''
-    if (/^#\/[\w\-./%]*$/.test(hash)) ejecutarEnPagina(`location.hash = ${JSON.stringify(hash)}`)
+    if (hashValido(hash)) ejecutarEnPagina(`location.hash = ${JSON.stringify(hash)}`)
   })
   n.on('action', (_e, indice) => {
     const b = botones[indice]
@@ -610,7 +631,8 @@ function armarBandeja() {
   if (esMac) img.setTemplateImage(false)
   bandeja = new Tray(img)
   bandeja.setToolTip('Oficina')
-  if (esWindows) bandeja.on('click', () => mostrar())
+  // con la isla prendida, el clic abre su panel (lo de ahora y pedirle algo); si no, la ventana grande
+  if (esWindows) bandeja.on('click', () => { if (isla?.activa()) isla.alternar(true); else mostrar() })
   // el menú se arma al abrirlo, con las entregas y las próximas tareas al día
   const actualizar = async () => bandeja?.setContextMenu(await menuBandeja())
   refrescarBandeja = actualizar

@@ -1,6 +1,6 @@
 // El charm (ESP32 con pantalla táctil y micrófonos; firmware/charm/): le habla a la secretaría de la oficina y muestra lo que te espera.
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
-//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (ver `inicio`): la hora de la oficina, la agenda de
+//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (con `de=isla`, la isla de la app de escritorio: no cuenta como un charm despierto) (ver `inicio`): la hora de la oficina, la agenda de
 //                                       hoy (tus tareas de Google Tasks y lo que queda del calendario, ver `agendaDeHoy`), lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
 //                                       `desde`, si hay firmware más nuevo y qué está haciendo ella (`haciendo`: pensando, leyendo, escribiendo…, o el
 //                                       globo de la herramienta si tiene uno propio: agenda, mensaje, plata, telefono, alcelu; ver ActividadRegistro.globo)
@@ -430,7 +430,8 @@ export class Charm implements SubRouter {
 
   /** Lo que el charm muestra: todo junto, para que pregunte una sola vez cada tanto. */
   private async inicio(q: Query): Promise<Obj> {
-    this.visto = this.ahora()
+    // la isla de la app de escritorio (oficina/ui/isla.js) usa lo mismo, pero no es un charm: no lo da por despierto
+    if (q.de !== 'isla') this.visto = this.ahora()
     const desde = Number(q.desde) || 0
     const [tarjetas, agenda, recordar] = await Promise.all([
       this.tarjetas().catch(() => []),

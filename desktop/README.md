@@ -13,6 +13,11 @@ La app de Oficina en Mac y Windows: una carcasa Electron alrededor del backend T
   la primera vez se elige «Usar en esta compu» o «Conectarme a una oficina»; en remoto no se crea el backend local y
   `/api/*` se reenvía con el token del dispositivo (cifrado con `safeStorage`); los avisos llegan como en la app de Android
   (`/api/push/nativo/esperar`). Se cambia desde el menú de la app.
+- `src/isla.ts`, `src/isla-forma.ts`, `../oficina/isla.html`, `../oficina/ui/isla.js`: la isla. En Mac, una pastilla negra
+  pegada al notch (o en el centro de la barra de menú, sin notch o en un monitor) que baja al pasar el mouse o con
+  ⌥ Espacio con lo que te espera, quién trabaja, lo que sigue hoy y un campo para pedirle algo a la secretaría (lo mismo
+  que el charm: `/api/charm/*`). En Windows es un panel que abre desde el ícono de la bandeja o con Alt + Espacio. Se
+  prende y se elige la pantalla en Ajustes › General (`isla.json` en la carpeta de Electron).
 - `scripts/build.mjs`: esbuild a `dist/` (el backend va adentro); con `--recursos` arma `build/recursos/oficina`.
 
 ```bash
@@ -28,7 +33,7 @@ La versión de las releases sale de `package.json` (`version`).
 (el edificio pixel, dibujado celda por celda en el script).
 
 ## Datos
-El modo (`modo.json`: local, remoto o elegir) y el token de la oficina remota (`remoto-token.bin`, cifrado) van en la
+La isla (`isla.json`: prendida y en qué pantalla), el modo (`modo.json`: local, remoto o elegir) y el token de la oficina remota (`remoto-token.bin`, cifrado) van en la
 carpeta de Electron (abajo). Quien actualiza con datos de la oficina local queda en modo local sin que se le pregunte.
 
 Los mismos que usaba la app Swift de Mac hasta la 0.7, así que actualizar no pierde nada: en Mac,

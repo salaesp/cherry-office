@@ -18,8 +18,9 @@ import type { Duplex } from 'node:stream'
 
 /** La biblioteca sube archivos en base64 dentro del JSON (25 MB → ~34 MB). */
 export const maxCuerpo = 40 * 1024 * 1024
-// manifest.webmanifest, sw.js e iconos/: la oficina instalable en el celular (docs/plan-celular.md)
-const estaticos = new Set(['index.html', 'logo-prospera.svg', 'manifest.webmanifest', 'sw.js'])
+// manifest.webmanifest, sw.js e iconos/: la oficina instalable en el celular (docs/plan-celular.md); isla.html: la isla de
+// la app de escritorio (desktop/src/isla.ts)
+const estaticos = new Set(['index.html', 'isla.html', 'logo-prospera.svg', 'manifest.webmanifest', 'sw.js'])
 const comunes = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 
 export type OpcionesServidor = {

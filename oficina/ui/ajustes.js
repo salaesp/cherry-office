@@ -719,12 +719,42 @@ App.Ajustes = (function () {
   }
   /* General: lo de la oficina y, plegado al pie, exportar, mudanza y borrar (lo que antes era «Avanzado») */
   function generalYAvanzado(crear) {
-    juntar('General', [function (c) { App.editarOficina(c); }, function (c) {
+    juntar('General', [function (c) { App.editarOficina(c); }, islaAjustes, function (c) {
       var hj = c({});
       var adentro = bloques();
       hj.cuerpo.appendChild(h('details.aj-detalle', h('summary', 'Exportar, mudanza, tiempos y borrar'), adentro));
       avanzado(function () { return { enVentana: true, cuerpo: adentro, pie: hj.pie, titulo: function () {}, cerrar: hj.cerrar, empujar: hj.empujar }; });
     }])(crear);
+  }
+  /* La isla de la app de escritorio (desktop/src/isla.ts): en Mac, prenderla y en qué pantalla va; en Windows, el panel
+     de la bandeja. Lo guarda la app (isla.json en la compu), no la oficina: vale solo en esta compu. Sin app, nada. */
+  function islaAjustes(c) {
+    if (!App.nativo.hay || !App.nativo.isla) return;
+    var hj = c({});
+    var caja = h('div');
+    hj.cuerpo.appendChild(caja);
+    function guardar(cambio, texto) {
+      App.nativo.isla('guardar', cambio).then(function (r) { if (r) { pintar(r); App.guardado(texto); } });
+    }
+    function pintar(cfg) {
+      App.vaciar(caja);
+      var mac = cfg.plataforma === 'darwin';
+      var filas = [App.ajuste(mac ? 'Isla arriba' : 'Panel de la bandeja',
+        mac ? 'En el notch o en el centro de la barra de menú: lo que te espera y un campo para pedirle algo. ⌥ Espacio la abre.'
+          : 'El ícono de la bandeja abre lo que te espera y un campo para pedirle algo. Alt + Espacio lo abre. Apagado, abre la app.',
+        App.interruptor(cfg.prendida, function (si) {
+          guardar({ prendida: si }, si ? (mac ? 'La isla quedó prendida.' : 'El panel quedó prendido.') : (mac ? 'La isla quedó apagada.' : 'El panel quedó apagado.'));
+        }, mac ? 'Isla arriba' : 'Panel de la bandeja'))];
+      if (mac && cfg.prendida) {
+        filas.push(App.ajuste('En qué pantalla', 'Con un monitor conectado.', App.elegir({
+          forma: 'segmento', valor: cfg.pantalla, etiqueta: 'En qué pantalla',
+          opciones: [{ valor: 'principal', titulo: 'La principal' }, { valor: 'mouse', titulo: 'Donde está el mouse' }],
+          alCambiar: function (v) { guardar({ pantalla: v }, v === 'mouse' ? 'La isla va donde está el mouse.' : 'La isla va en la pantalla principal.'); }
+        })));
+      }
+      caja.appendChild(grupo(null, filas, 'Vale en esta compu.'));
+    }
+    App.nativo.isla('leer').then(function (cfg) { if (cfg && (cfg.plataforma === 'darwin' || cfg.plataforma === 'win32')) pintar(cfg); });
   }
   /* Sistema: Fecha y hora y, en la versión web, Actualizar (la versión y los cambios nuevos, a la vista) */
   function sistema(crear) {

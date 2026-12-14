@@ -144,6 +144,9 @@ describe('charm: inicio y tarjetas', () => {
     const t = { ms: Date.parse('2026-12-10T13:42:00Z') }
     const charm = new Charm({ cara: () => undefined, transcribir: async () => '', secretaria: () => undefined, chat: async () => ({ status: 200, json: Buffer.from('{}') }), ahora: () => t.ms })
     expect(charm.activo()).toBe(false)
+    // la isla de la app de escritorio mira lo mismo, pero no es un charm
+    await charm.handle('GET', '/api/charm/inicio', { de: 'isla' })
+    expect(charm.activo()).toBe(false)
     await charm.handle('GET', '/api/charm/inicio', {})
     expect(charm.activo()).toBe(true)
     charm.recibir([permiso, { titulo: 'Te respondió', texto: '*Listo*', url: '/', tag: 'respuesta-1' }])

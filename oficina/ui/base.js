@@ -161,6 +161,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       if (!puente) return Promise.resolve(undefined);
       try { return Promise.resolve(puente.postMessage({ accion: 'celular', hacer: hacer || 'estado' })); } catch (e) { return Promise.reject(e); }
     },
+    /* la isla de arriba (Mac) o el panel de la bandeja (Windows), desktop/src/isla.ts: hacer = 'leer' | 'guardar' (con
+       `cambio`: {prendida?, pantalla?: 'principal' | 'mouse'}) → {prendida, pantalla, plataforma}; undefined sin app o en
+       una versión sin isla */
+    isla: function (hacer, cambio) {
+      if (!puente) return Promise.resolve(undefined);
+      try {
+        return Promise.resolve(puente.postMessage({ accion: 'isla', hacer: hacer || 'leer', cambio: cambio || undefined }))
+          .then(function (r) { return r && typeof r === 'object' ? r : undefined; });
+      } catch (e) { return Promise.resolve(undefined); }
+    },
     elegirCarpeta: function (titulo, inicio, crear) {
       if (!puente) return Promise.resolve(undefined);
       try {

@@ -87,7 +87,7 @@ if (process.argv.includes('--recursos')) {
   copiar('')
   // la app no tiene el clon con git: lo que entró a la oficina va armado (el corcho de Novedades, tools/novedades.mjs)
   escribirNovedades(repo, path.join(dest, 'novedades.json'))
-  const deben = ['index.html', 'ui/base.js', 'ui/app.js', 'ui/pixel/oficina-pixel.js', 'vendor/poppins.css', 'vendor/LICENSE-Poppins-OFL.txt']
+  const deben = ['index.html', 'isla.html', 'ui/isla.js', 'ui/base.js', 'ui/app.js', 'ui/pixel/oficina-pixel.js', 'vendor/poppins.css', 'vendor/LICENSE-Poppins-OFL.txt']
   for (const f of deben) if (!fs.existsSync(path.join(dest, f))) throw new Error(`Falta en los recursos: oficina/${f}`)
   console.log(`recursos: ${dest}`)
 }
