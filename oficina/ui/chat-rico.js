@@ -447,7 +447,9 @@
   /* plegado arriba de una respuesta terminada */
   function pasosPlegados(pasos) {
     if (!pasos || !pasos.some(function (p) { return p.t !== 'archivo'; })) return null;
-    return h('details.pasos', h('summary', resumenPasos(pasos)), listaPasos(pasos));
+    /* la flecha es el ícono de la app (el mismo que las filas que se abren) y gira al abrir; el texto va aparte para que,
+       si baja a dos renglones, la flecha quede a la altura del primero */
+    return h('details.pasos', h('summary', h('span.pasos-flecha', App.icono('flecha')), h('span.pasos-res', resumenPasos(pasos))), listaPasos(pasos));
   }
 
   /* tarjetas de los archivos que escribió (únicos, en orden); las imágenes con miniatura */

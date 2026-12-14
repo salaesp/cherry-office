@@ -42,17 +42,23 @@
 .hoja-imagen .hoja-cuerpo { display: flex; align-items: center; justify-content: center; padding: 8px; }
 .imagen-grande { max-width: 100%; max-height: 100%; object-fit: contain; }
 
-/* pasos del agente */
-details.pasos { align-self: flex-start; width: 100%; max-width: 88%; box-sizing: border-box; min-width: 0; font-size: calc(12px + var(--mas-letra)); color: var(--suave); margin-bottom: -4px; }
-details.pasos > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-control); border: 1px solid transparent; color: var(--tenue); transition: background var(--t-rapida) ease, color var(--t-rapida) ease, border-color var(--t-rapida) ease; }
-details.pasos > summary:hover { background: var(--panel); border-color: var(--linea); color: var(--suave); }
+/* pasos del agente. display: block a propósito: la regla genérica .pasos de estilo.css (flex en fila) ponía el resumen y
+   la lista uno al lado del otro y los apretaba */
+details.pasos { display: block; align-self: flex-start; width: 100%; max-width: 88%; box-sizing: border-box; min-width: 0; font-size: calc(12px + var(--mas-letra)); color: var(--suave); margin-bottom: -4px; }
+details.pasos > summary { cursor: pointer; list-style: none; display: inline-flex; max-width: 100%; box-sizing: border-box; align-items: flex-start; gap: 4px; padding: 4px 10px 4px 6px; border-radius: var(--r-control); border: 1px solid transparent; color: var(--tenue); transition: background var(--t-rapida) ease, color var(--t-rapida) ease, border-color var(--t-rapida) ease; }
+@media (hover: hover) { details.pasos > summary:hover { background: var(--panel); border-color: var(--linea); color: var(--suave); } }
 details.pasos[open] > summary { color: var(--suave); margin-bottom: 2px; }
 details.pasos > summary::-webkit-details-marker { display: none; }
-details.pasos > summary::before { content: '▸'; font-size: calc(11px + var(--mas-letra)); opacity: .7; }
-details.pasos[open] > summary::before { content: '▾'; }
+details.pasos > summary .pasos-flecha { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: calc(1.4em); color: var(--tenue); transition: transform var(--t-rapida) ease; }
+details.pasos > summary .pasos-flecha svg { width: 14px; height: 14px; }
+details.pasos[open] > summary .pasos-flecha { transform: rotate(90deg); }
+details.pasos > summary .pasos-res { min-width: 0; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { details.pasos > summary .pasos-flecha { transition: none; } }
 details.pasos .pasos-lista { margin: 4px 0 2px 10px; padding-left: 12px; border-left: 2px solid var(--linea); }
 .pasos-lista { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .paso-herr { display: flex; align-items: baseline; gap: 6px; font-size: calc(12px + var(--mas-letra)); color: var(--suave); min-width: 0; overflow: hidden; }
+/* el verbo en un renglón (si es muy largo se corta él también); el que cede primero es el objetivo */
+.paso-herr > span:not(.paso-punto):not(.paso-obj) { flex: 0 0 auto; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .paso-punto { width: 6px; height: 6px; border-radius: 50%; background: var(--tenue); flex: none; transform: translateY(-1px); }
 .paso-obj { font-family: ui-monospace, Menlo, monospace; font-size: calc(12px + var(--mas-letra)); color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .paso-texto { color: var(--texto); font-size: calc(13px + var(--mas-letra)); }

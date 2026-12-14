@@ -321,5 +321,25 @@ details.tj-cambio[open] > .tj-cambio-fila > svg { transform: rotate(90deg); }
 .tj-opciones.chips .tj-opcion b { font-weight: 500; }
 .tj-elegiste { display: flex; align-items: center; gap: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
 .tj-elegiste svg { width: 14px; height: 14px; flex: none; }
+.tj-plegada.con-ent { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; cursor: default; }
+.tj-plegada.con-ent:hover { background: var(--panel); }
+.tj-pl-fila { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tj-ent { padding-top: 10px; border-top: 1px solid var(--linea); }
+.tj-ent-doc { max-height: 5.4em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.tj-ent.entera .tj-ent-doc, .tj-ent.corta .tj-ent-doc { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.tj-ent-doc .md-doc { font-size: calc(14px + var(--mas-letra)); line-height: 1.55; }
+.tj-ent-doc .md-doc > :first-child { margin-top: 0; }
+.tj-ent-doc .md-doc h1, .tj-ent-doc .md-doc h2, .tj-ent-doc .md-doc h3 { font-size: calc(15px + var(--mas-letra)); margin: 12px 0 4px; }
+.tj-ent-pie { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: calc(13px + var(--mas-letra)); color: var(--suave); }
+.tj-ent-pie .enlace { color: var(--suave); }
+.tj-ent-pie .tj-ent-seguir { color: var(--texto); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.tj-ent-seguir svg { width: 15px; height: 15px; transition: transform .15s; }
+.tj-ent.entera .tj-ent-seguir svg { transform: rotate(180deg); }
+.tj-ent.entera .tj-ent-seguir { text-decoration: underline; }
+.tj-ent-enlaces { display: none; gap: 14px; }
+.tj-ent.entera .tj-ent-enlaces, .tj-ent.corta .tj-ent-enlaces { display: inline-flex; }
+.tj-ent-pie .enlace { white-space: nowrap; }
+.tj-ent-esp { flex: 1; }
+.tj-ent.corta .tj-ent-seguir { display: none; }
 .tj-plegada.te-pregunta .tj-pl-est { color: var(--aviso); font-weight: 600; }
 .tj-pl-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); flex: none; }
