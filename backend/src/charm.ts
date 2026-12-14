@@ -1,6 +1,6 @@
 // El charm (ESP32 con pantalla táctil y micrófonos; firmware/charm/): le habla a la secretaría de la oficina y muestra lo que te espera.
 //   GET  /api/charm/estado            → {ok, secretaria: nombre | null}: para comprobar la conexión y mostrar con quién habla
-//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (con `de=isla`, la isla de la app de escritorio: no cuenta como un charm despierto) (ver `inicio`): la hora de la oficina, la agenda de
+//   GET  /api/charm/inicio?desde=<n>  → lo que muestra el charm (con `de=isla`, la isla de la app de escritorio: no cuenta como un charm despierto y suma `leer` y `ir`, ver `paraIsla`) (ver `inicio`): la hora de la oficina, la agenda de
 //                                       hoy (tus tareas de Google Tasks y lo que queda del calendario, ver `agendaDeHoy`), lo que te espera (tarjetas), cuánto hay «Para recordar», los avisos nuevos desde el número
 //                                       `desde`, si hay firmware más nuevo y qué está haciendo ella (`haciendo`: pensando, leyendo, escribiendo…, o el
 //                                       globo de la herramienta si tiene uno propio: agenda, mensaje, plata, telefono, alcelu; ver ActividadRegistro.globo)
@@ -414,6 +414,22 @@ export class Charm implements SubRouter {
     return ms.filter((m) => m.botones?.length && paraElCharm(m)).sort((x, y) => orden(x) - orden(y)).slice(0, maxTarjetas).map(aTarjeta)
   }
 
+  /** Lo que la isla de la app de escritorio suma a `inicio`: adónde lleva cada tarjeta (`ir`: la ruta de la app) y lo que
+   *  hay «para leer» (lo que dejaron, las respuestas sin leer), que el charm no muestra. */
+  private async paraIsla(): Promise<Obj> {
+    const a = this.d.avisos?.()
+    if (!a) return {}
+    const ms = await a.actuales()
+    const ir = (m: Mensaje) => { const i = (m.url ?? '').indexOf('#'); const h = i >= 0 ? m.url.slice(i) : ''; return /^#\/[\w\-./%]*$/.test(h) ? h : '' }
+    const ires: Obj = {}
+    for (const m of ms) if (m.botones?.length && paraElCharm(m) && ir(m)) ires[m.tag] = ir(m)
+    const leer = ms.filter((m) => !paraElCharm(m)).slice(0, maxTarjetas).map((m) => ({
+      id: m.tag, rotulo: recortar(m.agente?.nombre ?? '', 24), titulo: recortar(paraPantalla(m.titulo), 90),
+      texto: recortar(paraPantalla(m.texto ?? ''), 140), ...(ir(m) ? { ir: ir(m) } : {}),
+    }))
+    return { ir: ires, leer }
+  }
+
   /** «Para recordar»: lo pendiente, para decidirlo desde el charm de a uno. */
   private async recordar(): Promise<Obj> {
     if (!this.d.aprendizajes) throw new ErrorAPI(503, 'Esta oficina no propone qué recordar.')
@@ -443,7 +459,9 @@ export class Charm implements SubRouter {
     const proximo = agenda ? proximoDeAgenda(agenda, ahora, zona) : undefined
     const f = this.d.firmware?.leer()
     const haciendo = this.d.haciendo?.()
+    const isla = q.de === 'isla' ? await this.paraIsla().catch(() => ({})) : {}
     return {
+      ...isla,
       secretaria: this.d.secretaria()?.nombre ?? null,
       ahora: Math.floor(ahora / 1000), zona,
       ...(proximo ? { proximo } : {}),   // los charms de antes de la 3.0
