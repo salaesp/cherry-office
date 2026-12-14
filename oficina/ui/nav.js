@@ -613,6 +613,7 @@ App.Nav = (function () {
      de que respondió (avisos.js lo marca con .con-aviso). */
   var preguntan = {};
   var esperanEn = {};   // sesión -> true si tiene algo que espera a la persona (para la lista de charlas)
+  var esperas = {};     // sesión -> {cosas: [{t}|{a}|{c}], desde (s)}: lo que espera ahí, como lo arma tarjetas.js
   function pintarUltimos() {
     var eq = App.dom && App.dom.equipo; if (!eq || !sesiones) return;
     var ultima = {};
@@ -660,12 +661,21 @@ App.Nav = (function () {
     if (Date.now() - preguntadoEn < 2000) return Promise.resolve();
     preguntadoEn = Date.now();
     preguntando = api().get('/api/charlas/pendientes').then(function (r) {
-      preguntan = {}; esperanEn = {};
-      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; });
-      (r.acciones || []).forEach(function (x) { if (x.sid) esperanEn[x.sid] = true; });
-      (r.cambios || []).forEach(function (g) { if (g.session) esperanEn[g.session] = true; });
+      preguntan = {}; esperanEn = {}; esperas = {};
+      /* Hablar en hilos (agente.js): lo que espera en cada charla, para el rojo «Te espera» y sus botones */
+      var poner = function (sid, x, cuando) {
+        if (!sid) return;
+        var e = esperas[sid] || (esperas[sid] = { cosas: [], desde: 0 });
+        e.cosas.push(x);
+        var t = cuando ? Date.parse(cuando) / 1000 : 0;
+        if (t && (!e.desde || t < e.desde)) e.desde = t;
+      };
+      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; poner(t.session, { t: t }, t.creado); });
+      (r.acciones || []).forEach(function (x) { if (x.sid) esperanEn[x.sid] = true; poner(x.sid, { a: x }, x.creada); });
+      (r.cambios || []).forEach(function (g) { if (g.session) esperanEn[g.session] = true; poner(g.session, { c: g.tarjetas || [] }, null); });
       pintarUltimos();
       if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');
+      if (App.Agente && App.Agente.alCambiarNuevos) App.Agente.alCambiarNuevos();
     }).catch(function () {}).then(function () { preguntando = null; preguntadoEn = Date.now(); });
     return preguntando;
   }
@@ -1188,6 +1198,8 @@ App.Nav = (function () {
     charlasDe: function (id) { return sesiones ? charlasDe(id) : null; }, cargarCharlas: cargarSesiones, tituloDe: titulo,
     /* «Hablar en hilos» (agente.js): todas las charlas, de todos, son los hilos de Hablar */
     todasLasSesiones: function () { return sesiones ? sesiones.slice() : null; },
+    esperasDe: function (sid) { return esperas[sid] || null; },
+    refrescarEsperas: function () { preguntadoEn = 0; return cargarPreguntas(); },
     todasLasCharlas: todasLasCharlas, ultimaCharla: ultimaCharla, origenCharla: origenCharla, marcarEspera: marcarEspera, tituloCharla: tituloCharla, tsCharla: tsCharla, menuCharlas: menuCharlas, acomodar: acomodar
   };
 })();

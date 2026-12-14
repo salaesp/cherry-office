@@ -200,3 +200,22 @@ details.buen-dia-dia[open] > summary { margin-bottom: 4px; }
 .hilo-lado > .hilo-cuerpo { flex: 1; min-height: 0; overflow-y: auto; }
 .hilo-lado > .hilo-pie { flex: none; padding: 8px 12px 12px; }
 .hilo-lado .cab-marca.retrato { width: 32px; height: 32px; border-radius: 50%; }
+/* lo que te espera (rojo) y la pastilla de arriba */
+.hilo-item { display: flex; flex-direction: column; }
+.hilo-item.espera { background: color-mix(in srgb, #c8432f 7%, transparent); border-radius: 12px; }
+.hilo-fila-n.te-espera { color: #c8432f; font-weight: 600; }
+.punto-espera { width: 8px; height: 8px; border-radius: 50%; background: #c8432f; flex: none; }
+@media (prefers-color-scheme: dark) { .hilo-fila-n.te-espera { color: #f07a66; } .punto-espera { background: #f07a66; } }
+.hilo-espera { padding: 0 12px 10px 54px; display: flex; flex-direction: column; gap: 6px; }
+.hilo-espera > .tj { margin: 0; }
+.hilo-espera-mas { align-self: flex-start; font-size: calc(13px + var(--mas-letra)); }
+.hablar-tab-n.rojo { background: #c8432f; }
+.hilos-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hilos-cab.rojo { color: #c8432f; }
+.hilos-cab.azul { color: var(--info); }
+.hilos-cab:not(:first-child) { margin-top: 14px; }
+.hilos-pastilla-fila { position: sticky; top: 8px; height: 0; z-index: 3; display: flex; justify-content: center; overflow: visible; }
+.hilos-pastilla { font: inherit; font-size: calc(13px + var(--mas-letra)); height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--info); color: #fff;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
+.hilos-pastilla span { font-weight: 400; opacity: .85; }
+.hilos-pastilla.oculto { display: none; }
