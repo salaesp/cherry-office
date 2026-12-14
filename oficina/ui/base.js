@@ -2034,6 +2034,45 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
     }));
   };
 
+  /* Las fotos que mandaste, grandes dentro de tu burbuja (como WhatsApp): una sola, ancha; varias, de a dos y hasta cuatro,
+     la última con «+N». `items`: [{nombre, ruta}] (guardadas en la oficina) o [{nombre, src}] (recién mandadas, todavía sin
+     ruta) o [{nombre}] (solo el nombre). Devuelve {fotos, otros}: la grilla (o null) y los chips del resto de los archivos. */
+  var ADJ_SE_VE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;   // heic no lo dibuja el navegador: va como chip
+  App.Adjuntos.galeria = function (items) {
+    items = items || [];
+    var fotos = items.filter(function (i) { return ADJ_SE_VE.test(i.nombre || '') && (i.ruta || i.src); });
+    var otros = items.filter(function (i) { return fotos.indexOf(i) < 0; });
+    var conRuta = otros.filter(function (i) { return i.ruta; }).map(function (i) { return i.ruta; });
+    var sinRuta = otros.filter(function (i) { return !i.ruta; });
+    var chips = conRuta.length ? App.Adjuntos.chips(conRuta) : null;
+    if (sinRuta.length) {
+      chips = chips || h('div.adjuntos');
+      sinRuta.forEach(function (i) { chips.appendChild(h('div.adjunto', App.icono('clip'), h('span', i.nombre))); });
+    }
+    if (!fotos.length) return { fotos: null, otros: chips };
+    var MAX = 4, ven = fotos.slice(0, MAX), resto = fotos.length - ven.length;
+    var grilla = h('div.adj-fotos.n' + Math.min(ven.length, 4));
+    ven.forEach(function (f, k) {
+      var img = h('img', { alt: f.nombre });
+      var celda = h('button.adj-foto', { type: 'button', title: f.nombre, 'aria-label': 'Ver ' + f.nombre, onclick: function (e) {
+        e.stopPropagation();
+        if (img.src && App.ChatRico) App.ChatRico.verImagen(img.src, f.nombre, f.ruta);
+      } }, img, k === ven.length - 1 && resto > 0 ? h('span.adj-foto-mas', '+' + resto) : null);
+      img.addEventListener('error', function () { celda.classList.add('sin-vista'); celda.appendChild(h('span.adj-foto-nom', App.icono('clip'), f.nombre)); });
+      if (f.src) img.src = f.src;
+      else if (App.ChatRico && App.ChatRico.cargarImagen) App.ChatRico.cargarImagen(f.ruta).then(function (src) { img.src = src; }, function () { img.dispatchEvent(new Event('error')); });
+      grilla.appendChild(celda);
+    });
+    return { fotos: grilla, otros: chips };
+  };
+  /* para un mensaje recién mandado: las fotos que leyó el campo de adjuntos ({nombre, base64}), como {nombre, src} */
+  var ADJ_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
+  App.Adjuntos.fotosLeidas = function (leidos) {
+    return (leidos || []).filter(function (a) { return ADJ_SE_VE.test(a.nombre || ''); }).map(function (a) {
+      return { nombre: a.nombre, src: 'data:' + ADJ_MIME[a.nombre.split('.').pop().toLowerCase()] + ';base64,' + a.base64 };
+    });
+  };
+
   /* imagen de retrato con carga diferida. Al pasar el mouse dice quién es y qué hace (donde se ve la cara sola) */
   App.retratoImg = function (agente, clase, tam) {
     var img = h('img.' + (clase || 'retrato'), { alt: '' });
