@@ -77,6 +77,10 @@
     pointer-events: none; opacity: 0; translate: 0 4px; transition: opacity var(--t-rapida), translate var(--t-rapida); visibility: hidden; }
   .globo-dock.visible { opacity: 1; translate: 0 0; visibility: visible; }
   .globo-dock::after { content: ''; position: absolute; top: 100%; left: var(--flecha, 50%); margin-left: -6px; border: 6px solid transparent; border-top-color: var(--texto); }
+  /* sin la oficina pixel, a la derecha del botón de la barra lateral (dock.js ubicar) y la flechita apuntando a la izquierda */
+  .globo-dock.al-costado { translate: -4px 0; }
+  .globo-dock.al-costado.visible { translate: 0 0; }
+  .globo-dock.al-costado::after { top: var(--flecha, 50%); left: auto; right: 100%; margin: -6px 0 0; border-top-color: transparent; border-right-color: var(--texto); }
   .globo-dock b { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; white-space: nowrap; }
   .globo-dock kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: var(--r-chico);
     border: 1px solid color-mix(in srgb, var(--fondo) 35%, transparent); color: inherit; opacity: .85; }
@@ -233,8 +237,66 @@
 .relacionado .fila-tit > svg { width: 13px; height: 13px; color: var(--tenue); vertical-align: -2px; margin-right: 4px; }
 
 /* ---------------- sin la oficina pixel (App.pixel, Ajustes › General) ----------------
-   La maqueta, su rótulo y la pista no se ven: la ventana queda sola sobre el fondo, y no hay nada detrás que cerrar. */
+   La maqueta, su rótulo y la pista no se ven, y la app se arma como una app de escritorio de tres columnas (como Mail o
+   Notas; boceto E del lienzo «Sin la oficina pixel: usar el espacio»): a la izquierda una barra lateral de alto completo
+   con las secciones (el mismo riel que en la oficina es el dock), al medio la lista de la sección y a la derecha lo
+   abierto, a lo ancho. No hay tarjeta flotante, ni barra fina con la ruta, ni nada detrás que cerrar.
+   Debajo de 1000 px la barra lateral queda solo con los íconos (el nombre va en el globo). nav.js (acomodar) no la hace
+   flotar; hoy.js no sube la lista de Hoy (Pendiente abre la Bandeja); dock.js pone el globo al costado. */
 html.sin-pixel:not(.modo-movil) .vista { background: var(--fondo); }
 html.sin-pixel:not(.modo-movil) .lienzo, html.sin-pixel:not(.modo-movil) .marca, html.sin-pixel:not(.modo-movil) .pista,
 html.sin-pixel:not(.modo-movil) .carga-oficina { display: none !important; }
 html.sin-pixel:not(.modo-movil) .ventana-cerrar { display: none; }
+@media (min-width: 721px) {
+  html.sin-pixel:not(.modo-movil) { --lateral: 212px; --dock-v: 0px; }
+  /* la barra lateral: el riel, vertical y pegado a la izquierda */
+  html.sin-pixel:not(.modo-movil) .riel { left: 0; top: 0; bottom: 0; width: var(--lateral); max-width: none; transform: none;
+    flex-direction: column; align-items: stretch; gap: 1px; padding: 14px 10px 12px; overflow: hidden auto;
+    background: var(--panel-2); border: 0; border-right: 1px solid var(--linea); border-radius: 0; box-shadow: none; }
+  html.sin-pixel:not(.modo-movil) .riel-item, html.sin-pixel:not(.modo-movil) .riel-nuevo {
+    flex-direction: row; justify-content: flex-start; flex: none; width: auto; min-width: 0; height: 34px; padding: 0 10px; gap: 10px; border-radius: var(--r-control); position: relative; }
+  html.sin-pixel:not(.modo-movil) .riel-item > span:not(.insignia), html.sin-pixel:not(.modo-movil) .riel-nuevo > span {
+    font-size: calc(13px + var(--mas-letra)); font-weight: 500; color: var(--texto); overflow: hidden; text-overflow: ellipsis; }
+  html.sin-pixel:not(.modo-movil) .riel-item.sel > span:not(.insignia) { font-weight: 600; }
+  html.sin-pixel:not(.modo-movil) .riel-item svg, html.sin-pixel:not(.modo-movil) .riel-nuevo svg { width: 18px; height: 18px; flex: none; color: var(--suave); }
+  html.sin-pixel:not(.modo-movil) .riel-item.sel { background: var(--seleccion); }
+  html.sin-pixel:not(.modo-movil) .riel-item.sel svg { color: var(--texto); }
+  html.sin-pixel:not(.modo-movil) .riel-item:hover:not(.sel), html.sin-pixel:not(.modo-movil) .riel-nuevo:hover { background: var(--hover-fila); }
+  /* el número de lo que espera, a la derecha de la fila (como los contadores de Mail); los puntos, a la derecha también */
+  html.sin-pixel:not(.modo-movil) .riel-item .insignia { position: static; margin-left: auto; flex: none; }
+  html.sin-pixel:not(.modo-movil) .riel-item .insignia.ok:not(.oculto), html.sin-pixel:not(.modo-movil) .riel-item .insignia.info { position: static; margin-left: auto; }
+  /* «Nuevo» arriba, separado de las secciones; las rayitas pasan a ser horizontales */
+  html.sin-pixel:not(.modo-movil) .riel-nuevo { margin-bottom: 4px; }
+  html.sin-pixel:not(.modo-movil) .riel-div { width: auto; height: 1px; margin: 8px 10px; }
+  /* la secretaría no va en la barra: Hablar es su charla, y el micrófono está en el campo de escribir */
+  html.sin-pixel:not(.modo-movil) .riel-sec { display: none; }
+  /* abajo de todo: el uso, Buscar y Ajustes */
+  html.sin-pixel:not(.modo-movil) .riel-sep { flex: 1; width: auto; height: auto; min-height: 12px; margin: 0; background: none; }
+  html.sin-pixel:not(.modo-movil) .riel .btn.uso { flex: none; width: auto; height: 34px; padding: 0 10px; justify-content: flex-start; }
+  html.sin-pixel:not(.modo-movil) .riel .btn.uso .uso-mini { width: 100%; max-width: 120px; }
+
+  /* la ventana ocupa todo lo que queda a la derecha de la barra lateral: sin tarjeta y sin la barra fina de arriba */
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .ventana,
+  html.sin-pixel:not(.modo-movil) .app.en-seccion.panel-flotante .ventana { top: 0; bottom: 0; left: var(--lateral); right: 0; margin: 0;
+    width: auto; max-width: none; height: auto; padding-top: 0; border: 0; border-radius: 0; box-shadow: none; translate: none;
+    --lista-v: var(--lista); --panel-max: calc(100cqw - var(--lateral) - var(--lista-v)); }
+  html.sin-pixel:not(.modo-movil) .app.lista-plegada .ventana { --lista-v: 0px; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .ventana-barra { display: none; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .ventana > .lista-col { background: var(--panel); border-right-color: var(--linea);
+    -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.sin-pixel:not(.modo-movil) .app.lista-plegada.lista-ver .ventana > .lista-col { top: 0; }
+  /* lo abierto llena el resto; lo que se lee de corrido sigue en una columna cómoda, centrada */
+  html.sin-pixel:not(.modo-movil) .app.en-seccion { --ancho-lectura: 760px; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .ventana > .derecho.abierto,
+  html.sin-pixel:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]) { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: auto; }
+}
+@media (min-width: 721px) and (max-width: 999px) {
+  html.sin-pixel:not(.modo-movil) { --lateral: 60px; }
+  html.sin-pixel:not(.modo-movil) .riel { padding-left: 8px; padding-right: 8px; }
+  html.sin-pixel:not(.modo-movil) .riel-item, html.sin-pixel:not(.modo-movil) .riel-nuevo { justify-content: center; padding: 0; height: 40px; }
+  html.sin-pixel:not(.modo-movil) .riel-item > span:not(.insignia), html.sin-pixel:not(.modo-movil) .riel-nuevo > span { display: none; }
+  html.sin-pixel:not(.modo-movil) .riel-item .insignia { position: absolute; top: 2px; right: 2px; margin: 0; }
+  html.sin-pixel:not(.modo-movil) .riel-div { margin: 8px 4px; }
+  html.sin-pixel:not(.modo-movil) .riel .btn.uso { justify-content: center; padding: 0 4px; }
+}

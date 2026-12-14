@@ -19,7 +19,8 @@ App.Hoy = (function () {
   var datos = { parte: null, pend: null }, pedido = 0, ultimo = 0, espera = null;
 
   function nombre(id) { var a = App.agente && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
-  function cabe() { return !App.movil && !App.angosto(); }   // el dock (dock.css): desde 721 px
+  /* el dock (dock.css): desde 721 px. Sin la oficina pixel el riel es la barra lateral: Pendiente abre la Bandeja */
+  function cabe() { return !App.movil && !App.angosto() && !(App.pixel && !App.pixel.ver()); }
   function visible() { return !!pop && pop.classList.contains('abierta') && cabe(); }
   function enBandeja() { var app = App.dom && App.dom.app; return !!app && app.getAttribute('data-seccion') === 'bandeja'; }
 

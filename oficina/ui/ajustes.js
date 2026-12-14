@@ -733,6 +733,7 @@ App.Ajustes = (function () {
     var sw = App.interruptor(App.pixel.ver(), function (si) {
       App.pixel.poner(si);
       if (App.Oficina && App.Oficina.pausar) App.Oficina.pausar(!si);
+      window.dispatchEvent(new Event('resize'));   // la ventana cambia de forma (nav.js acomodar, dock.css)
       App.guardado(si ? 'La oficina pixel queda de fondo.' : 'Sin la oficina pixel: la app abre en Hablar.');
     }, 'Mostrar la oficina pixel');
     hj.cuerpo.appendChild(grupo(null, [App.ajuste('Mostrar la oficina pixel', 'El edificio con el equipo trabajando, de fondo. Apagado, la app abre en Hablar.', sw)], 'Vale en esta compu.'));

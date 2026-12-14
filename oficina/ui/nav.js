@@ -269,6 +269,13 @@ App.Nav = (function () {
         flota = true;
         if (!der || !der.hasAttribute('data-visor-grande')) plegar = libre < LIBRE && app.classList.contains('con-detalle');
       }
+      /* sin la oficina pixel la ventana es la app entera (dock.css): no flota; la lista se pliega solo con el archivo
+         agrandado o si lo abierto quedaría más angosto que una charla */
+      if (enSec && App.pixel && !App.pixel.ver()) {
+        flota = false;
+        var lc = ven.querySelector(':scope > .lista-col'), lw = lc ? lc.offsetWidth : 0;
+        plegar = !!(der && der.hasAttribute('data-visor-grande')) || (app.classList.contains('con-detalle') && ven.offsetWidth - lw < 520);
+      }
       app.classList.toggle('lista-plegada', plegar);
       app.classList.toggle('lista-ver', plegar && lista);
       app.classList.toggle('panel-flotante', flota);

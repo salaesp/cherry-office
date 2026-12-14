@@ -90,9 +90,19 @@ App.Dock = (function () {
     g.classList.add('visible');
     ubicar(el);
   }
-  /* arriba del botón, centrado; se corre para no salirse de la pantalla y la flechita sigue apuntando al botón */
+  /* arriba del botón, centrado; se corre para no salirse de la pantalla y la flechita sigue apuntando al botón.
+     Sin la oficina pixel el riel es la barra lateral (dock.css): el globo va a la derecha del botón. */
   function ubicar(el) {
     var r = el.getBoundingClientRect(), g = globo, ancho = g.offsetWidth, alto = g.offsetHeight;
+    var costado = document.documentElement.classList.contains('sin-pixel');
+    g.classList.toggle('al-costado', costado);
+    if (costado) {
+      var y = Math.max(8, Math.min(window.innerHeight - alto - 8, r.top + r.height / 2 - alto / 2));
+      g.style.left = Math.round(r.right + 12) + 'px';
+      g.style.top = Math.round(y) + 'px';
+      g.style.setProperty('--flecha', Math.round(r.top + r.height / 2 - y) + 'px');
+      return;
+    }
     var cx = r.left + r.width / 2, x = Math.max(8, Math.min(window.innerWidth - ancho - 8, cx - ancho / 2));
     g.style.left = Math.round(x) + 'px';
     g.style.top = Math.round(r.top - alto - 12) + 'px';
