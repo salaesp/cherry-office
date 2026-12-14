@@ -290,6 +290,22 @@ html.sin-pixel:not(.modo-movil) .ventana-cerrar { display: none; }
   html.sin-pixel:not(.modo-movil) .app.en-seccion .ventana > .derecho.abierto,
   html.sin-pixel:not(.modo-movil) .app.en-seccion[data-ancho] .ventana > .derecho.abierto:not([data-visor]) { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
   html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho.con-relacionado[data-visor][data-visor-grande] { width: auto; }
+  /* Pendiente (parte.js) no es algo que se lee de corrido: es la lista y, al lado, el detalle de lo elegido. Con los 760 px
+     de lectura quedaban las dos columnas apretadas en el centro (el detalle cortado) y blanco a los costados: sin nada
+     elegido va a un ancho cómodo para la lista y la agenda; con algo elegido, a lo ancho, como Mail: la lista a la
+     izquierda y el detalle en el resto, con su texto a la medida de lectura */
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho[data-modo="parte"] { --ancho-lectura: 1180px; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho[data-modo="parte"]:has(> .der-cuerpo.band-fijo) { --ancho-lectura: none; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho[data-modo="parte"] > .der-cab { padding-left: 28px; padding-right: 28px; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho[data-modo="parte"] .band-cuerpo { padding-left: 28px; padding-right: 0; }
+  html.sin-pixel:not(.modo-movil) .app.en-seccion .derecho[data-modo="parte"] .band-cuerpo:not(:has(.con-det)) { padding-right: 28px; }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det > .band-det-col { --ancho-lectura: 760px; }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det .det-cab, html.sin-pixel:not(.modo-movil) .band-dos.con-det .det-cuerpo > * { width: 100%; max-width: var(--ancho-lectura); margin-left: auto; margin-right: auto; }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det .det-cab, html.sin-pixel:not(.modo-movil) .band-dos.con-det .det-cuerpo { padding-left: 32px; padding-right: 32px; }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det .band-det > .der-pie { margin-left: 0; padding-left: 24px; padding-right: 28px; }
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det .band-det.det-entrega > .der-cab,
+  html.sin-pixel:not(.modo-movil) .band-dos.con-det .band-det.det-entrega > .der-cuerpo > .cuerpo-panel { padding-right: 28px; }
   /* Hablar (nav.js hablarTresColumnas): sin hilos no hay columna del medio; con hilos, la columna del medio es la lista
      de hilos (agente.js pintarHilosLista) y el hilo abierto ocupa el centro, en lugar del canal */
   html.sin-pixel:not(.modo-movil) .app.hablar-solo .ventana > .lista-col { display: none; }
