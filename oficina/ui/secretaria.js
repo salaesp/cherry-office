@@ -213,7 +213,10 @@
       /* Hablar en hilos (lienzo «Hablar: Clara te escribe…», paso 2): apagado de entrada. Es otra forma de ver las mismas
          charlas: apagarlo deja Hablar como estaba */
       App.add(caja, A.grupo('Hablar', [
-        App.ajuste('Hablar en hilos', cfg.hilos ? 'Cada tema, y cada charla con alguien del equipo, es un hilo: los anteriores quedan plegados en Hablar' : 'Hablar como hasta ahora: los temas anteriores, enteros arriba',
+        /* Hablar como canal (lienzo «Hablar como Slack: todas las interacciones»): pisa a «Hablar en hilos» */
+        App.ajuste('Hablar como canal', cfg.canal ? 'Un canal de toda la oficina, como un grupo de Slack: cada cosa es un mensaje y su charla cuelga debajo como hilo' : 'Hablar es la charla con ' + (App.secretaria() ? App.secretaria().nombre : 'la secretaría'),
+          App.interruptor(!!cfg.canal, function (si) { guardar({ canal: si }, si ? 'Hablar es ahora un canal con hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar como canal')),
+        cfg.canal ? null : App.ajuste('Hablar en hilos', cfg.hilos ? 'Cada tema, y cada charla con alguien del equipo, es un hilo: los anteriores quedan plegados en Hablar' : 'Hablar como hasta ahora: los temas anteriores, enteros arriba',
           App.interruptor(!!cfg.hilos, function (si) { guardar({ hilos: si }, si ? 'Hablar muestra las charlas como hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar en hilos')),
         /* pasos 3 a 5: cada uno se apaga solo y deja esa parte como estaba */
         App.ajuste('Entregas de los agentes', cfg.entregas ? 'Lo que termina cada uno llega a Hablar como tarjeta, con su cara y sus botones (y sigue en Hecho)' : 'Lo que terminan los agentes está solo en Hecho',
@@ -221,7 +224,7 @@
         App.ajuste('Juntar varias cosas en un mensaje', cfg.tanda ? 'Lo que se junta mientras no mirás llega en una sola tanda, y los avisos del celu esperan a que termine tu reunión del calendario' : 'Cada cosa llega por su lado, cuando aparece',
           App.interruptor(!!cfg.tanda, function (si) { guardar({ tanda: si }, si ? 'Lo que se junte llega en una tanda.' : 'Cada cosa llega por su lado.'); }, 'Juntar varias cosas en un mensaje')),
         App.ajuste('Pendiente solo con lo que espera', cfg.soloEspera ? 'Lo que es solo para leer queda en su hilo de Hablar, sin renglón en Pendiente' : 'Pendiente muestra también lo que es para leer',
-          App.interruptor(!!cfg.soloEspera, function (si) { guardar({ soloEspera: si }, si ? 'Pendiente queda solo con lo que espera.' : 'Pendiente vuelve a mostrar lo para leer.'); }, 'Pendiente solo con lo que espera'))]));
+          App.interruptor(!!cfg.soloEspera, function (si) { guardar({ soloEspera: si }, si ? 'Pendiente queda solo con lo que espera.' : 'Pendiente vuelve a mostrar lo para leer.'); }, 'Pendiente solo con lo que espera'))].filter(Boolean)));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));

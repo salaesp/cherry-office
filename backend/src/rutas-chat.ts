@@ -258,6 +258,8 @@ export function rutasChat(d: DepsChat): RutaNucleo {
       sesiones: store.sesiones(act.carpeta, agente).filter((s) => ids.has(s.agente) && !privadas.has(s.sid)).map((s) => ({
         // el título que le puso el modelo al tema de «Hablar» (tema-charla.ts), si tiene; si no, lo primero que se dijo
         session: s.sid, agente: s.agente, titulo: TemaCharla.titulo(store, s.sid) ?? recortar(s.primero, 400), ultimo: recortar(s.ultimo, 400), de: s.rol, ts: s.ts, n: s.n,
+        // para Hablar como canal: cuándo empezó y su primer mensaje (de quien sea), que hace de mensaje del canal
+        inicio: s.inicio ?? s.ts, abre: recortar(s.abre ?? s.primero, 600), abreDe: s.abreRol === 'u' ? 'u' : 'a',
       })),
     }]
   }

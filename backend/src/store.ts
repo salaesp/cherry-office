@@ -280,11 +280,15 @@ export class Store {
         (SELECT texto FROM mensajes m WHERE m.sid=s.id ORDER BY m.id DESC LIMIT 1) AS ultimo,
         (SELECT rol FROM mensajes m WHERE m.sid=s.id ORDER BY m.id DESC LIMIT 1) AS rol,
         (SELECT MAX(ts) FROM mensajes m WHERE m.sid=s.id) AS ts,
-        (SELECT COUNT(*) FROM mensajes m WHERE m.sid=s.id) AS n
+        (SELECT COUNT(*) FROM mensajes m WHERE m.sid=s.id) AS n,
+        (SELECT MIN(ts) FROM mensajes m WHERE m.sid=s.id) AS inicio,
+        (SELECT texto FROM mensajes m WHERE m.sid=s.id ORDER BY m.id LIMIT 1) AS abre,
+        (SELECT rol FROM mensajes m WHERE m.sid=s.id ORDER BY m.id LIMIT 1) AS abre_rol
       FROM sesiones s
       WHERE s.oficina=? AND s.tarea=0 ${agente !== undefined ? 'AND s.agente=?' : ''} AND EXISTS (SELECT 1 FROM mensajes m WHERE m.sid=s.id)
       ORDER BY ts DESC LIMIT ?`, p)
-      .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), primero: txt(f.primero), ultimo: txt(f.ultimo), rol: txt(f.rol), ts: num(f.ts), n: num(f.n) }))
+      .map((f) => ({ sid: txt(f.id), agente: txt(f.agente), primero: txt(f.primero), ultimo: txt(f.ultimo), rol: txt(f.rol), ts: num(f.ts), n: num(f.n),
+        inicio: num(f.inicio), abre: txt(f.abre), abreRol: txt(f.abre_rol) }))
   }
 
   /** Charlas de la oficina (las de `sesiones`, sin límite) cuyo último mensaje es anterior a `antes` (segundos epoch): las
@@ -354,5 +358,5 @@ export class Store {
 }
 
 export type Mensaje = { r: string; t: string; e: boolean }
-export type ResumenSesion = { sid: string; agente: string; primero: string; ultimo: string; rol: string; ts: number; n: number }
+export type ResumenSesion = { sid: string; agente: string; primero: string; ultimo: string; rol: string; ts: number; n: number; inicio?: number; abre?: string; abreRol?: string }
 export type SesionDeTarea = { sid: string; agente: string; tarea: string; estado: string; ultimo: string; rol: string; ts: number; n: number }

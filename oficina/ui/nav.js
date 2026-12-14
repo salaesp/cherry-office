@@ -219,7 +219,7 @@ App.Nav = (function () {
     if (cara) cara.classList.toggle('sel', boton === 'hablar');
     if (App.dom && App.dom.app) App.dom.app.classList.toggle('en-hablar', boton === 'hablar');
     /* tres columnas: al pasar entre Hablar y Equipo (la misma sección) cambia lo que va en la columna del medio */
-    var tres = hablarTresColumnas(), conHilos = tres && !!(App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos());
+    var tres = hablarTresColumnas(), conHilos = tres && !!(App.Agente && App.Agente.hilosEnLista && App.Agente.hilosEnLista());
     var forma = tres ? (conHilos ? 'hilos' : 'solo') : '';
     if (App.dom && App.dom.app) {
       App.dom.app.classList.toggle('hablar-solo', forma === 'solo');
@@ -588,7 +588,7 @@ App.Nav = (function () {
   function pintarLista() {
     var col = lista(); if (!col) return;
     if (hablarTresColumnas()) {
-      if (App.Agente && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos()) App.Agente.pintarHilosLista(col); else App.vaciar(col);
+      if (App.Agente && App.Agente.hilosEnLista && App.Agente.hilosEnLista()) App.Agente.pintarHilosLista(col); else App.vaciar(col);
       return;
     }
     if (seccion === 'bandeja') pintarBandeja(col);

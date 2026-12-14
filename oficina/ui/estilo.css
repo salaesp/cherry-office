@@ -881,7 +881,8 @@ button.adjunto:hover { background: var(--panel-2); }
 .cuenta b:empty::before { content: '·'; color: var(--tenue); }
 @media (max-width: 720px) {
   .derecho.lado-movil > .relacionado { display: flex; flex-direction: column; position: absolute; inset: 0; z-index: 4; min-height: 0;
-    background: var(--panel); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; box-shadow: var(--sombra-alta); }
+    background: var(--panel); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; box-shadow: var(--sombra-alta); }  /* el hilo de Hablar (con su campo para contestar) no queda debajo de la barra de abajo */
+  .app.en-seccion .derecho.lado-movil > .relacionado.hilo-lado { bottom: var(--alto-pestanas, 0px); }
 }
 @media (min-width: 1180px) {
   .app.en-seccion .derecho.con-relacionado { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr) auto; }

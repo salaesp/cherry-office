@@ -79,6 +79,9 @@ export type SecretariaCfg = {
   /** Hablar en hilos (paso 2): Hablar junta todas las charlas, cada tema y cada charla con otro agente es un hilo. Solo se
    *  guarda prendido; apagado de entrada. No cambia ninguna charla: es otra forma de verlas. */
   hilos?: boolean
+  /** Hablar como canal (lienzo «Hablar como Slack: todas las interacciones»): Hablar es un canal de toda la oficina, cada
+   *  charla es un mensaje con su hilo debajo, como en Slack. Solo se guarda prendido; apagado de entrada. Pisa a `hilos`. */
+  canal?: boolean
   /** Entregas de los agentes (paso 3): lo que termina cada uno se ve en Hablar como tarjeta con su cara y sus botones
    *  (sigue en Hecho). Apagado de entrada. */
   entregas?: boolean
@@ -203,7 +206,7 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
   }
   return {
     agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}),
-    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}), ...(v.hilos === true ? { hilos: true } : {}),
+    resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}), ...(v.hilos === true ? { hilos: true } : {}), ...(v.canal === true ? { canal: true } : {}),
     ...(v.entregas === true ? { entregas: true } : {}), ...(v.tanda === true ? { tanda: true } : {}), ...(v.soloEspera === true ? { soloEspera: true } : {}),
   }
 }
@@ -1783,6 +1786,7 @@ export class SecretariaRouter implements SubRouter {
         reglas: b.reglas ?? previa?.reglas,
         enHablar: b.enHablar ?? previa?.enHablar,
         hilos: b.hilos ?? previa?.hilos,
+        canal: b.canal ?? previa?.canal,
         entregas: b.entregas ?? previa?.entregas,
         tanda: b.tanda ?? previa?.tanda,
         soloEspera: b.soloEspera ?? previa?.soloEspera,

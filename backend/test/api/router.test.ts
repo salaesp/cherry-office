@@ -178,7 +178,10 @@ describe('Router', () => {
     expect(ss.map((s) => s.session)).toEqual([U.a, U.b])
     expect(ss[0]).toMatchObject({ agente: 'betty', titulo: 'primera charla con betty', ultimo: 'hola betty', de: 'a', n: 4 })
     expect(typeof ss[0]!.ts).toBe('number')
-    expect(Object.keys(ss[0]!).sort()).toEqual(['agente', 'de', 'n', 'session', 'titulo', 'ts', 'ultimo'])
+    expect(Object.keys(ss[0]!).sort()).toEqual(['abre', 'abreDe', 'agente', 'de', 'inicio', 'n', 'session', 'titulo', 'ts', 'ultimo'])
+    // Hablar como canal: el primer mensaje (de quien sea) y cuándo empezó
+    expect(ss[0]).toMatchObject({ abre: 'primera charla con betty', abreDe: 'u' })
+    expect(ss[0]!.inicio as number).toBeLessThanOrEqual(ss[0]!.ts as number)
   })
 
   test('sesiones: ?agent= filtra; agente desconocido -> 400; títulos largos se recortan', async () => {

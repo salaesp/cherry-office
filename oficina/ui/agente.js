@@ -16,7 +16,10 @@
   var CLAVE_DETALLES = 'oficina.charla.detalles';
   function detallesAbiertos() { try { return localStorage.getItem(CLAVE_DETALLES) === '1'; } catch (e) { return false; } }
   function guardarDetalles(v) { try { localStorage.setItem(CLAVE_DETALLES, v ? '1' : '0'); } catch (e) { /* sin almacenamiento */ } }
-  function conColumna() { return lado !== 'detalles' || !!visor || detallesAbiertos(); }
+  /* en el canal (Hablar como canal) la columna del costado es para el hilo abierto (o lo que pidas): los detalles de la
+     secretaría no se abren solos */
+  function conColumna() { return lado !== 'detalles' || !!visor || (detallesAbiertos() && !canalAca()); }
+  function canalAca() { var a = actual && App.agente(actual); return !!(a && canalPrendido() && enHablar(a) && !hiloDe(a)); }
   var ladoMovil = false;   // celular: la columna de detalles abierta encima de la charla
   /* un archivo abierto al costado de la charla, en vez de en una hoja flotante: {caja, obj}. Si entra va como tercera
      columna (charla · detalles · archivo); si no, ocupa el lugar de la columna de detalles */
@@ -1100,7 +1103,7 @@
      nada, Equipo sigue mostrando las de cada uno y apagarlo deja Hablar como estaba. */
   function hilosPrendido() {
     var c = App.E && App.E.oficina && App.E.oficina.secretaria;
-    return !!(c && c.hilos);
+    return !!(c && (c.hilos || c.canal));
   }
   var hilosVista = 'canal';   // 'canal' | 'hilos': la pestaña de arriba de Hablar
   var hiloLado = null;        // {agente, sid, msgs, esperando, error}: el hilo abierto al costado (compu) o encima (celular)
@@ -1177,7 +1180,8 @@
     } }, 'Ahora no');
   }
   function tituloHilo(s) {
-    var t = temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
+    /* la que empezó un agente no tiene título propio (sale de lo primero que dijiste): va su primer mensaje */
+    var t = temaTitulo[s.session] || (!s.titulo && s.abre ? textoPlano(s.abre, 90) : '') || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
     t = String(t).replace(/\s+/g, ' ').trim();
     return t.length > 70 ? t.slice(0, 68).trim() + '…' : t || 'Charla';
   }
@@ -1249,7 +1253,7 @@
   /* Sin la oficina pixel (tres columnas, dock.css), la lista de hilos va en la columna del medio de Hablar (nav.js
      pintarLista), con el canal fijo arriba, y el hilo abierto ocupa el centro en lugar del canal: no van las pestañas
      «Canal · Hilos» (lienzo «Sin la oficina pixel: usar el espacio», opción 3) */
-  function hilosEnColumna() { return esCompu() && !App.movil && !!(App.pixel && !App.pixel.ver()) && hilosPrendido(); }
+  function hilosEnColumna() { return esCompu() && !App.movil && !!(App.pixel && !App.pixel.ver()) && hilosPrendido() && !canalPrendido(); }
   function pintarHilosLista(col) {
     var sec = App.secretaria && App.secretaria();
     if (!sec) { App.vaciar(col); return; }
@@ -1315,14 +1319,14 @@
     if (!App.agente(agente) || !sid) return;
     var sec = App.secretaria && App.secretaria();
     /* el tema de ahora no es un hilo aparte: es el canal */
-    if (sec && agente === sec.id && sid === sesiones[agente]) { if (hiloLado) cerrarHilo(); if (hilosVista !== 'canal') { hilosVista = 'canal'; pintar(); } return; }
+    if (!canalPrendido() && sec && agente === sec.id && sid === sesiones[agente]) { if (hiloLado) cerrarHilo(); if (hilosVista !== 'canal') { hilosVista = 'canal'; pintar(); } return; }
     hiloLado = { agente: agente, sid: sid, msgs: null, esperando: false, error: '' };
     verLado('hilo');
     marcarFilaAbierta();
     traerHilo();
   }
   function marcarFilaAbierta() {
-    Array.prototype.forEach.call(document.querySelectorAll('.derecho .hilo-fila[data-sid], .hilos-col .hilo-fila[data-sid]'), function (el) {
+    Array.prototype.forEach.call(document.querySelectorAll('.derecho .hilo-fila[data-sid], .hilos-col .hilo-fila[data-sid], .derecho .canal-msg[data-sid]'), function (el) {
       el.classList.toggle('abierto', !!(hiloLado && hiloLado.sid === el.getAttribute('data-sid')));
     });
     var canal = document.querySelector('.hilos-col .hilo-canal'); if (canal) canal.classList.toggle('abierto', !hiloLado);
@@ -1373,7 +1377,7 @@
     var sec = App.secretaria && App.secretaria(), esSec = !!(sec && sec.id === ag.id);
     var sub = 'Hilo · con ' + ag.nombre + (!esSec && ag.rol ? ', ' + ag.rol : '');
     var mas = function () {
-      return [esSec
+      return [esSec && !canalPrendido()
         ? { texto: 'Seguir este tema en el canal', icono: 'atras', nota: 'pasa a ser el tema de ahora', accion: function () {
           var sid = y.sid; sinPreguntar[sid] = true; cerrarHilo(); App.Agente.abrirSesion(ag.id, sid);
         } }
@@ -1412,6 +1416,249 @@
     hiloDom = { lista: lista, cuerpo: cuerpo };
     setTimeout(pintarHilo, 0);
     if (esCompu()) setTimeout(function () { if (txt.isConnected) txt.focus(); }, 0);
+    return caja;
+  }
+  /* ---------- «Hablar como canal» (Ajustes › Secretaría; lienzo «Hablar como canal») ----------
+     Hablar es un canal de toda la oficina, como un grupo de Slack: cada charla (con la secretaría o con cualquiera del
+     equipo) es UN mensaje del canal, puesto en el momento en que empezó y con su primer mensaje; la conversación cuelga
+     debajo como hilo («3 respuestas · última 9:15»). Rojo: algo te espera, con sus botones ahí mismo. Azul: te respondió y
+     no lo viste. Tocarlo abre el hilo al costado (compu) o encima (celular), con su campo para contestar. Escribir en el
+     canal arranca un hilo nuevo: sin @ con la secretaría, con «@Nombre» con esa persona; la respuesta asoma debajo en
+     dos renglones. Nada se migra: son las mismas charlas de siempre, y apagarlo deja Hablar como estaba. */
+  function canalPrendido() { var c = App.E && App.E.oficina && App.E.oficina.secretaria; return !!(c && c.canal); }
+  var CANAL_N = 60, canalN = CANAL_N;
+  var canalLocal = {};   // sid -> la charla que mandaste desde el canal, hasta que llega con la lista de charlas
+  var canalDom = null;   // {cuerpo, lista, pildora}
+  var CANAL_VISTO = 'hq-canal-entendido';
+  function inicioDe(s) { return s.inicio || s.ts || 0; }
+  function textoPlano(t, max) {
+    var sp = App.Adjuntos && App.Adjuntos.separar ? App.Adjuntos.separar(t || '').texto : (t || '');
+    var vz = App.Grabadora ? App.Grabadora.partir(sp) : { texto: sp };
+    var x = String(vz.texto || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim();
+    return x.length > max ? x.slice(0, max - 1).trim() + '…' : x;
+  }
+  /* las charlas del canal: todas las de la oficina con alguien que sigue estando, más las que acabás de mandar, por
+     cuándo empezaron (la más nueva abajo) */
+  function charlasCanal(id) {
+    var todas = todosLosHilos(id);
+    if (!todas) return null;
+    var hay = {};
+    todas.forEach(function (s) { hay[s.session] = true; });
+    Object.keys(canalLocal).forEach(function (sid) { if (hay[sid]) delete canalLocal[sid]; });
+    return todas.concat(Object.keys(canalLocal).map(function (k) { return canalLocal[k]; }).filter(function (s) { return App.agente(s.agente); }))
+      .sort(function (x, y) { return inicioDe(x) - inicioDe(y); });
+  }
+  function diaCanal(ts) {
+    var d = new Date(ts * 1000), hoy = new Date();
+    var dias = Math.round((new Date(hoy.toDateString()) - new Date(d.toDateString())) / 86400000);
+    if (dias <= 0) return 'Hoy';
+    if (dias === 1) return 'Ayer';
+    var t = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function horaCanal(ts) { return ts ? new Date(ts * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : ''; }
+  function caraVos() { return h('span.canal-vos', { 'aria-hidden': 'true' }, 'Vos'); }
+  function trabajandoEn(s) { return !!(enCurso[s.agente] && corriendo[s.agente] === s.session); }
+  /* un mensaje del canal: quién lo empezó, cuándo, el primer mensaje y, debajo, el hilo */
+  function msgCanal(s, sec) {
+    var ag = App.agente(s.agente); if (!ag) return null;
+    var vos = s.abreDe ? s.abreDe === 'u' : s.de === 'u' && (s.n || 1) <= 1;
+    var espera = esperaDe(s), nuevo = !espera && hiloSinLeer(s), corre = trabajandoEn(s);
+    var resp = Math.max(0, (s.n || 1) - 1), abierto = !!(hiloLado && hiloLado.sid === s.session);
+    var abrir = function () { abrirHiloLado(s.agente, s.session); };
+    var texto = textoPlano(s.abre || s.titulo || s.ultimo, 600) || (vos ? 'Charla con archivos' : '…');
+    var aOtro = vos && sec && ag.id !== sec.id;
+    var cab = h('div.canal-cab', h('b', vos ? 'Vos' : ag.nombre), !vos && ag.rol && (!sec || ag.id !== sec.id) ? h('span.canal-rol', ag.rol) : null,
+      h('span.canal-hora', horaCanal(inicioDe(s))));
+    var cuerpoM = h('button.canal-txt', { type: 'button', title: 'Abrir el hilo', onclick: abrir }, aOtro ? h('span.canal-arroba', '@' + ag.nombre + ' ') : null, texto);
+    /* lo último que dijo quien contesta, en dos renglones, así una pregunta corta no obliga a abrir el hilo */
+    var asoma = vos && resp && s.de === 'a' && s.ultimo && !espera
+      ? h('button.canal-asoma', { type: 'button', onclick: abrir, title: 'Abrir el hilo' }, App.retratoImg(ag, 'retrato', 40),
+        h('span.canal-asoma-txt', h('b', ag.nombre + ' '), textoPlano(s.ultimo, 400)))
+      : null;
+    var ult = s.ts && resp ? ' · última ' + cuandoTema(s.ts).replace(/^Hoy /, '').replace(/^Ayer/, 'ayer') : '';
+    var linea = corre ? h('span.canal-rs.trabaja', h('span.giro'), ag.nombre + ' está trabajando…')
+      : espera ? h('span.canal-rs.rojo', h('i'), 'Te espera desde ' + desdeCorto(desdeEspera(s)).replace(/^las /, ''), resp ? h('small', ' · ' + resp + (resp === 1 ? ' respuesta' : ' respuestas')) : null)
+      : nuevo ? h('span.canal-rs.azul', h('i'), 'Respuesta nueva', h('small', ' · ' + cuandoTema(desdeSinLeer(s))))
+      : resp ? h('span.canal-rs', (resp === 1 ? '1 respuesta' : resp + ' respuestas'), h('small', ult))
+      : h('span.canal-rs.gris', 'Contestar en el hilo');
+    return h('div.canal-msg' + (espera ? '.espera' : '') + (nuevo ? '.sin-leer' : '') + (abierto ? '.abierto' : ''), { 'data-sid': s.session },
+      vos ? caraVos() : App.retratoImg(ag, 'retrato canal-cara', 64),
+      h('div.canal-col', cab, cuerpoM, asoma,
+        espera ? bloqueEspera(s, espera) : null,
+        h('button.canal-hilo', { type: 'button', onclick: abrir, 'aria-label': 'Abrir el hilo con ' + ag.nombre }, linea)));
+  }
+  /* la primera vez: la secretaría explica el cambio, con «Entendido» y «Volver a como estaba» */
+  function bienvenidaCanal(sec) {
+    try { if (localStorage.getItem(CANAL_VISTO) === '1') return null; } catch (e) { return null; }
+    var caja = h('div.canal-msg.canal-intro', App.retratoImg(sec, 'retrato canal-cara', 64),
+      h('div.canal-col', h('div.canal-cab', h('b', sec.nombre), h('span.canal-hora', 'Ahora')),
+        h('div.canal-tarjeta', h('b', 'Hablar ahora es un canal, como un grupo'),
+          h('p', 'Lo que te escribe cualquiera del equipo aparece acá, en orden. Cada cosa tiene su hilo abajo: tocalo para seguir esa charla.'),
+          h('p', 'Escribí sin @ y te contesto yo; con @ le hablás a otro. Tus charlas de antes están arriba, cada una por su primer mensaje.'),
+          h('div.buen-dia-chips',
+            h('button.chip', { type: 'button', onclick: function () { try { localStorage.setItem(CANAL_VISTO, '1'); } catch (e) {} caja.remove(); } }, 'Entendido'),
+            h('button.chip', { type: 'button', onclick: function (ev) {
+              ev.currentTarget.disabled = true;
+              api.put('/api/secretaria', { canal: false }).then(function () {
+                App.aviso('Hablar vuelve a como estaba. Lo podés prender de nuevo en Ajustes › Secretaría.');
+                return App.recargarOficina ? App.recargarOficina() : null;
+              }).then(function () { pintar(); }).catch(App.fallo);
+            } }, 'Volver a como estaba')))));
+    return caja;
+  }
+  function itemsCanal(a) {
+    var c = hablarCtl && hablarCtl.id === a.id && hablarCtl.redactar.isConnected ? hablarCtl : null;
+    return [
+      { texto: 'Buscar en las charlas', icono: 'buscar', accion: function () { verLado('charlas'); } },
+      { texto: 'Ajustes de Hablar', icono: 'deslizadores', nota: 'Ajustes › Secretaría', accion: function () { if (App.Ajustes) App.Ajustes.abrir('secretaria'); } },
+      c ? { texto: 'Modelo y esfuerzo', icono: 'deslizadores', accion: function () { c.selector.abrirEn(c.redactar); } } : null
+    ].filter(Boolean);
+  }
+  function genteCanal(sec) {
+    var ag = ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) { return x.id !== sec.id; }).map(function (x) { return x.nombre; });
+    var todos = [sec.nombre].concat(ag);
+    return todos.length > 4 ? todos.slice(0, 3).join(', ') + ' y ' + (todos.length - 3) + ' más, y vos' : todos.join(', ') + ' y vos';
+  }
+  function pintarPanelCanal(a, cuerpo, pie, compu) {
+    var der = App.dom.derecho;
+    var lupa = h('button.btn.fantasma.icono.hablar-lupa', { type: 'button', title: 'Buscar en las charlas', 'aria-label': 'Buscar en las charlas',
+      onclick: function () { verLado('charlas'); } }, App.icono('buscar'));
+    var cab = App.cabPanel({ clase: 'agente-cab.hablar-cab.canal-cab', titulo: '# oficina', sub: genteCanal(a), sinVolver: true,
+      acciones: [lupa], mas: function () { return itemsCanal(a); } });
+    if (hiloPedido) {
+      var hp = hiloPedido; hiloPedido = null;
+      setTimeout(function () { if (actual === a.id && enHablar(a)) abrirHiloLado(hp.agente, hp.sid); }, 0);
+    }
+    hilosVista = 'canal';
+    der.classList.add('hablar-hilos'); der.classList.add('hablar-canal');
+    App.add(App.vaciar(der), cab, cuerpo, pie);
+    if (compu && App.Nav && App.Nav.enSeccion()) {
+      der.setAttribute('data-charla-compu', '');
+      if (conColumna()) { der.classList.add('con-relacionado'); ponerColumnas(a); } else der.classList.remove('con-relacionado');
+      pintarCanal(a, cuerpo, pie);
+      return;
+    }
+    der.classList.remove('con-relacionado');
+    pintarCanal(a, cuerpo, pie);
+    if (ladoMovil) ponerColumnas(a);
+  }
+  function pintarCanal(a, cuerpo, pie) {
+    cuerpo.classList.add('canal-cuerpo');
+    var lista = h('div.canal'), pildora = h('button.canal-pildora.oculto', { type: 'button' });
+    App.add(cuerpo, pildora, lista);
+    canalDom = { cuerpo: cuerpo, lista: lista, pildora: pildora, id: a.id };
+    var primera = true;
+    function render() {
+      if (!lista.isConnected && !primera) return;
+      var abajo = primera || cuerpo.scrollHeight - cuerpo.scrollTop - cuerpo.clientHeight < 80, arriba = cuerpo.scrollTop;
+      App.vaciar(lista);
+      var todas = charlasCanal(a.id);
+      if (!todas) { lista.appendChild(App.cargando('Trayendo el canal…')); return; }
+      if (todas.length > canalN) {
+        lista.appendChild(h('div.tema-mas', h('button.btn.chico.fantasma', { type: 'button', onclick: function () { canalN += CANAL_N; render(); } },
+          'Ver lo anterior · ' + (todas.length - canalN))));
+      }
+      var dia = '';
+      todas.slice(-canalN).forEach(function (s) {
+        var d = diaCanal(inicioDe(s));
+        if (d !== dia) { dia = d; lista.appendChild(h('div.canal-dia', h('span', d))); }
+        var el = msgCanal(s, a); if (el) lista.appendChild(el);
+      });
+      var bv = bienvenidaCanal(a);
+      if (bv) { if (dia !== 'Hoy') lista.appendChild(h('div.canal-dia', h('span', 'Hoy'))); lista.appendChild(bv); }
+      if (!todas.length && !bv) lista.appendChild(h('div.ayuda.canal-vacio', 'Todavía no hay nada en el canal. Escribí abajo: sin @ te contesta ' + a.nombre + '; con @ elegís a quién.'));
+      if (abajo) cuerpo.scrollTop = cuerpo.scrollHeight; else cuerpo.scrollTop = arriba;
+      primera = false;
+      setTimeout(pildoraCanal, 0);
+    }
+    repintarChat = { id: a.id, fn: render };
+    cuerpo.addEventListener('scroll', pildoraCanal, { passive: true });
+    render();
+    setTimeout(function () { if (cuerpo.isConnected) cuerpo.scrollTop = cuerpo.scrollHeight; }, 0);
+    pie.classList.add('pie-chat');
+    pie.appendChild(redactarCanal(a, render));
+    refrescarEsperas();
+  }
+  /* «↑ 2 nuevos · 1 te espera»: lo rojo o azul que quedó arriba, fuera de la vista; tocándola, va al primero */
+  function pildoraCanal() {
+    var d = canalDom; if (!d || !d.cuerpo.isConnected) return;
+    var tope = d.cuerpo.getBoundingClientRect().top, rojos = 0, azules = 0, primero = null;
+    Array.prototype.forEach.call(d.lista.querySelectorAll('.canal-msg.espera, .canal-msg.sin-leer'), function (el) {
+      if (el.getBoundingClientRect().bottom > tope + 8) return;
+      if (!primero) primero = el;
+      if (el.classList.contains('espera')) rojos++; else azules++;
+    });
+    var p = d.pildora;
+    if (!primero) { p.classList.add('oculto'); return; }
+    App.vaciar(p).appendChild(document.createTextNode('↑ ' + [azules ? (azules === 1 ? '1 nuevo' : azules + ' nuevos') : '', rojos ? (rojos === 1 ? '1 te espera' : rojos + ' te esperan') : ''].filter(Boolean).join(' · ')));
+    p.classList.toggle('rojo', !!rojos);
+    p.onclick = function () { primero.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    p.classList.remove('oculto');
+  }
+  /* el campo del canal: cada mensaje arranca un hilo nuevo, con la secretaría o, con «@Nombre», con esa persona */
+  function sinTildes(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function destinoCanal(sec, texto) {
+    var m = /^@(\S+)\s+([\s\S]+)$/.exec(texto.trim());
+    if (!m) return { ag: sec, texto: texto.trim() };
+    var q = sinTildes(m[1]);
+    var ag = ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) { return sinTildes(x.nombre) === q || sinTildes(x.id) === q; })[0]
+      || ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) { return sinTildes(x.nombre).indexOf(q) === 0; })[0];
+    return ag ? { ag: ag, texto: m[2].trim() } : { ag: sec, texto: texto.trim() };
+  }
+  function redactarCanal(sec, render) {
+    var txt = h('textarea.campo', { rows: 1, maxlength: 60000, placeholder: esCompu() ? 'Escribí en el canal… (con @ le hablás a alguien; si no, te contesta ' + sec.nombre + ')' : 'Escribí en el canal… (@ para elegir a quién)',
+      'aria-label': 'Escribir en el canal' });
+    var enviar = h('button.btn.primario.icono.redactar-accion', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar',
+      onmousedown: function (e) { e.preventDefault(); }, onclick: function () { mandarCanal(); } }, App.icono('flechaArriba'));
+    var menu = h('div.arroba.oculto', { role: 'listbox' }), sel = 0, opciones = [];
+    function ajustarAlto() { txt.style.height = 'auto'; txt.style.height = Math.min(180, txt.scrollHeight + 2) + 'px'; }
+    if (borradores['canal']) { txt.value = borradores['canal']; setTimeout(ajustarAlto, 0); }
+    function mandarCanal() {
+      var t = txt.value.trim(); if (!t) return;
+      var d = destinoCanal(sec, t); if (!d.texto) return;
+      txt.value = ''; borradores['canal'] = ''; ajustarAlto(); cerrarMenu();
+      var sid = App.uuid(), ahora = Date.now() / 1000;
+      canalLocal[sid] = { session: sid, agente: d.ag.id, inicio: ahora, ts: ahora, abre: d.texto, abreDe: 'u', de: 'u', n: 1, titulo: d.texto };
+      tocada[sid] = ahora;
+      mandar(d.ag.id, d.texto, function () {
+        var ya = function () { var x = App.agente(actual); if (x && enHablar(x) && canalPrendido()) repintar(x.id); };
+        if (App.Nav.cargarCharlas) App.Nav.cargarCharlas().then(ya, ya); else ya();
+      }, sid);
+      render();
+      if (canalDom) canalDom.cuerpo.scrollTop = canalDom.cuerpo.scrollHeight;
+    }
+    /* «@»: el equipo, para elegir a quién le hablás; queda «@Nombre » escrito y seguís */
+    function partes() { var m = /^@(\S*)$/.exec(txt.value); return m ? sinTildes(m[1]) : null; }
+    function cerrarMenu() { menu.classList.add('oculto'); opciones = []; }
+    function elegir(ag) { txt.value = '@' + ag.nombre + ' '; cerrarMenu(); txt.focus(); ajustarAlto(); }
+    function pintarMenu() {
+      var q = partes();
+      if (q === null) return cerrarMenu();
+      opciones = ((App.E.oficina && App.E.oficina.agentes) || []).filter(function (x) {
+        return !q || sinTildes(x.nombre).indexOf(q) === 0 || sinTildes(x.id).indexOf(q) === 0 || sinTildes(x.rol).indexOf(q) >= 0;
+      }).slice(0, 7);
+      if (!opciones.length) return cerrarMenu();
+      sel = Math.min(sel, opciones.length - 1);
+      App.add(App.vaciar(menu), h('div.arroba-cab', 'Elegí a quién le hablás (sin @ te contesta ' + sec.nombre + ')'), opciones.map(function (x, i) {
+        return h('button.arroba-op' + (i === sel ? '.sel' : ''), { type: 'button', role: 'option',
+          onmousedown: function (e) { e.preventDefault(); }, onclick: function () { elegir(x); } }, App.persona(x, { tam: 48 }));
+      }));
+      menu.classList.remove('oculto');
+    }
+    txt.addEventListener('input', function () { borradores['canal'] = txt.value; sel = 0; pintarMenu(); ajustarAlto(); });
+    txt.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== txt) cerrarMenu(); }, 150); });
+    txt.addEventListener('keydown', function (e) {
+      if (opciones.length && !menu.classList.contains('oculto')) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : opciones.length - 1)) % opciones.length; pintarMenu(); return; }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); elegir(opciones[sel]); return; }
+        if (e.key === 'Escape') { e.preventDefault(); cerrarMenu(); return; }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !App.tactil()) { e.preventDefault(); mandarCanal(); }
+    });
+    var caja = h('div.redactar.pildora.redactar-hablar.con-arroba.canal-redactar', menu,
+      h('div.redactar-caja', txt, h('div.redactar-barra', h('span.redactar-hueco'), enviar)));
+    if (esCompu()) setTimeout(function () { if (txt.isConnected && !hiloLado) txt.focus(); }, 0);
     return caja;
   }
   /* ---------- el buen día en Hablar (lienzo «Hablar: Clara te escribe con acciones embebidas», paso 1) ----------
@@ -1618,7 +1865,7 @@
     var cuerpo = h('div.der-cuerpo'), pie = h('div.der-pie');
     var der = App.dom.derecho;
     der.removeAttribute('data-lado'); der.removeAttribute('data-visor'); der.removeAttribute('data-visor-angosto'); der.removeAttribute('data-visor-grande'); der.classList.remove('lado-movil');
-    der.removeAttribute('data-charla-compu');
+    der.removeAttribute('data-charla-compu'); der.classList.remove('hablar-canal');
     if (pestana === 'chat') {
       var compu = esCompu();
       hiloValido(a);
@@ -1639,6 +1886,7 @@
          las charlas viejas y el «⋯» (tema nuevo, modelo, voz y lo de siempre). Sin cara, sin elegir charla y sin ✕: es un
          lugar de la barra, no una ventana */
       var hilo = hiloDe(a);
+      if (!hilo && enHablar(a) && canalPrendido()) { pintarPanelCanal(a, cuerpo, pie, compu); return; }
       var cab = hilo
         ? App.cabPanel({ clase: 'agente-cab.hilo-cab', titulo: hilo.titulo || ('Con ' + a.nombre), sub: 'Con ' + a.nombre + (a.rol ? ' · ' + a.rol : ''),
           volver: { texto: 'Hablar', accion: volverAHablar, titulo: 'Volver a Hablar' }, mas: function () { return itemsCharla(a); } })
@@ -3533,6 +3781,8 @@
     /* Hablar en hilos: si está prendido; abrir un hilo en Hablar (la ruta #/hablar/hilo/…, nav.js); el hilo abierto al
        costado (avisos.js no lo deja como sin leer); y avisar que cambió lo que tiene algo nuevo */
     hilosPrendidos: hilosPrendido,
+    hilosEnLista: function () { return hilosPrendido() && !canalPrendido(); },
+    canalPrendido: canalPrendido,
     pintarHilosLista: pintarHilosLista,
     abrirHiloEnHablar: function (agente, sid) {
       var a = App.agente(actual);

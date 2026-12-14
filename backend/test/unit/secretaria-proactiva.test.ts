@@ -32,6 +32,10 @@ describe('configuración proactiva', () => {
     expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty('hilos')
     expect(decodificarSecretaria({ ...base, hilos: false }, o, ['whatsapp'])).not.toHaveProperty('hilos')
     expect(decodificarSecretaria({ ...base, hilos: true }, o, ['whatsapp']).hilos).toBe(true)
+    // Hablar como canal: lo mismo
+    expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty('canal')
+    expect(decodificarSecretaria({ ...base, canal: false }, o, ['whatsapp'])).not.toHaveProperty('canal')
+    expect(decodificarSecretaria({ ...base, canal: true }, o, ['whatsapp']).canal).toBe(true)
     // los pasos 3 a 5: lo mismo, cada uno por su lado
     for (const k of ['entregas', 'tanda', 'soloEspera'] as const) {
       expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty(k)

@@ -316,11 +316,14 @@ html.sin-pixel:not(.modo-movil) .ventana-cerrar { display: none; }
   html.sin-pixel:not(.modo-movil) .hilos-col .hilo-fila-rol { display: none; }
   html.sin-pixel:not(.modo-movil) .hilos-col .hilo-fila-cuando { margin-left: auto; }
   html.sin-pixel:not(.modo-movil) .hilos-col .hilos-cab { margin: 10px 10px 2px; }
-  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho.con-relacionado:has(> .hilo-lado) { display: flex; flex-direction: column; }
-  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho.con-relacionado:has(> .hilo-lado) > :not(.hilo-lado) { display: none; }
-  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho.con-relacionado > .hilo-lado { flex: 1; min-height: 0; border-left: 0; background: var(--panel); }
-  html.sin-pixel:not(.modo-movil) .app.en-hablar .hilo-lado > .hilo-cuerpo > .hilo-chat,
-  html.sin-pixel:not(.modo-movil) .app.en-hablar .hilo-lado > .hilo-pie > * { max-width: var(--ancho-lectura); margin-left: auto; margin-right: auto; }
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho:not(.hablar-canal).con-relacionado:has(> .hilo-lado) { display: flex; flex-direction: column; }
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho:not(.hablar-canal).con-relacionado:has(> .hilo-lado) > :not(.hilo-lado) { display: none; }
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho:not(.hablar-canal).con-relacionado > .hilo-lado { flex: 1; min-height: 0; border-left: 0; background: var(--panel); }
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho:not(.hablar-canal) > .hilo-lado > .hilo-cuerpo > .hilo-chat,
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho:not(.hablar-canal) > .hilo-lado > .hilo-pie > * { max-width: var(--ancho-lectura); margin-left: auto; margin-right: auto; }
+  /* «Hablar como canal»: el hilo va al costado del canal, como en Slack (el canal sigue a la vista, angosto) */
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho.hablar-canal.con-relacionado { --det: min(440px, 42%); }
+  html.sin-pixel:not(.modo-movil) .app.en-hablar .derecho.hablar-canal.con-relacionado > .hilo-lado { background: var(--panel); }
 }
 @media (min-width: 721px) and (max-width: 999px) {
   html.sin-pixel:not(.modo-movil) { --lateral: 60px; }
