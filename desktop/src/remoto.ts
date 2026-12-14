@@ -20,6 +20,18 @@ function cifrado(): boolean {
   return safeStorage.isEncryptionAvailable()
 }
 
+/** Por qué no se pudo vincular sin llavero. En Mac casi siempre es que macOS preguntó por el Llavero y se negó (o el
+ *  permiso quedó de una versión anterior: la firma ad-hoc cambia en cada versión), y Chromium no vuelve a preguntar hasta
+ *  reabrir la app. */
+function sinLlavero(): string {
+  if (process.platform === 'darwin') {
+    return `No pude usar el Llavero de macOS para guardar el acceso. Cerrá ${app.getName()} del todo (⌘Q), abrila de nuevo y, ` +
+      `cuando macOS pregunte por «${app.getName()} Safe Storage», poné la contraseña de tu Mac y tocá «Permitir siempre». ` +
+      `Si no pregunta: en Acceso a Llaveros buscá «${app.getName()} Safe Storage» › Control de acceso y agregá ${app.getName()}.`
+  }
+  return 'Este sistema no ofrece dónde guardar el acceso cifrado (llavero), así que no puedo vincular la app.'
+}
+
 const archivoModo = (carpeta: string) => path.join(carpeta, 'modo.json')
 const archivoToken = (carpeta: string) => path.join(carpeta, 'remoto-token.bin')
 
@@ -68,7 +80,7 @@ const json = (status: number, o: unknown) => ({ status, cuerpo: Buffer.from(JSON
 
 /** Canjea el código por el token del dispositivo y lo guarda (cifrado) junto con la dirección. */
 export async function vincular(carpeta: string, url: string, codigo: string): Promise<{ ok: true } | { error: string }> {
-  if (!cifrado()) return { error: 'Este sistema no ofrece dónde guardar el acceso cifrado (llavero), así que no puedo vincular la app.' }
+  if (!cifrado()) return { error: sinLlavero() }
   let r: Response
   try {
     r = await net.fetch(`${url}/api/dispositivos/canjear`, {
