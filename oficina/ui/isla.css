@@ -133,3 +133,65 @@ html.isla-doc body { -webkit-user-select: none; user-select: none; cursor: defau
 .isla .rep-link { border: 0; background: none; padding: 0; font: inherit; color: var(--m-acento); cursor: pointer; }
 .isla .rep-link:hover { text-decoration: underline; }
 .isla-pie kbd { font: inherit; font-weight: 600; color: var(--m-texto); }
+
+/* ---------------- la llamada de voz ----------------
+   Mientras hablan, la charla cae desde el ítem de la barra (una sola pieza con él) o crece desde el notch (negra, como una llamada
+   en el iPhone). El campo de escribir no está: se habla. */
+.isla.en-llamada .isla-redactar { display: none; }
+.isla-ondas { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.isla-ondas i { width: 3px; height: 4px; border-radius: 2px; background: #34c759; transition: height 90ms linear; }
+.isla-ondas.habla i { animation: isla-ondas .9s ease-in-out infinite; }
+.isla-ondas.habla i:nth-child(2) { animation-delay: .12s; } .isla-ondas.habla i:nth-child(3) { animation-delay: .24s; }
+.isla-ondas.habla i:nth-child(4) { animation-delay: .36s; } .isla-ondas.habla i:nth-child(5) { animation-delay: .48s; }
+.isla-ondas.quieta i { background: currentColor; opacity: .4; }
+@keyframes isla-ondas { 0%, 100% { height: 4px; } 50% { height: 13px; } }
+.isla-tiempo { font-variant-numeric: tabular-nums; opacity: .6; font-weight: 400; }
+.isla-cortar { width: 18px; height: 18px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #ff3b30; color: #fff; cursor: pointer; }
+.isla-cortar svg { width: 10px; height: 10px; stroke-width: 3; }
+.en-llamada .isla-puntos i { background: currentColor; }
+.isla-pastilla.en-llamada.en-barra { padding: 0 3px 0 5px; gap: 7px; background: var(--barra-marca); }
+/* abierta: el ítem se estira al ancho de lo que cae y los dos son una pieza */
+.isla.en-llamada.abierta .isla-pastilla.en-barra:not(.sola) { width: var(--isla-ancho) !important; justify-content: flex-start; padding: 0 6px 0 9px;
+  background: var(--m-fondo); color: var(--m-texto); border-radius: 8px 8px 0 0; box-shadow: 0 0 0 .5px var(--m-borde); }
+.isla.en-llamada.abierta .isla-pastilla.en-barra .isla-tiempo { margin-left: auto; }
+.isla.en-llamada.es-barra .isla-panel { margin-top: calc(var(--isla-alto) - 1px); border-radius: 0 0 14px 14px; }
+.isla.en-llamada.es-barra .isla-panel, .isla.en-llamada.es-notch .isla-panel { animation: isla-caer .22s cubic-bezier(.3,.7,.2,1); transform-origin: top center; }
+@keyframes isla-caer { from { opacity: 0; transform: scaleY(.6); } to { opacity: 1; transform: none; } }
+/* en el notch: crece negra desde él */
+.isla.en-llamada.es-notch .isla-panel { margin-top: calc(var(--isla-alto) - 1px); border-radius: 0 0 24px 24px; background: #000; color: #f2f2f4;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .4); --m-texto: rgba(255,255,255,.92); --m-suave: rgba(255,255,255,.55); --m-grupo: rgba(255,255,255,.08);
+  --m-acento: #0a84ff; --m-boton: rgba(255,255,255,.16); --m-boton-borde: transparent;
+    --fondo: #19191b; --panel: #232326; --panel-2: #1e1e21; --linea: #333337; --linea-fuerte: #45454a; --separador: rgba(255, 255, 255, .10);
+    --texto: #f1f1f2; --suave: #a3a3a8; --tenue: #75757b; --acento: #f1f1f2; --sobre-acento: #1b1b1d;
+    --relleno: rgba(235, 235, 245, .10); --relleno-hover: rgba(235, 235, 245, .16); --seleccion: rgba(235, 235, 245, .13);
+    --hover-fila: rgba(235, 235, 245, .06); --pulgar: #5a5a5f; --burbuja: #2e2e32; --burbuja-yo: #3a5778; --sobre-burbuja-yo: #ffffff; --foco: rgba(255, 255, 255, .2);
+    --switch-on: #30d158;
+    --ok: #6cbf80; --ok-suave: #1c3023; --aviso: #e0a84a; --aviso-suave: #352a18; --peligro: #e0675d; --peligro-suave: #3a2220;
+    --info: #7fb0ea; --info-suave: #1f2b3a;
+    --hoja: #6cc78f; --hoja-suave: #19301f; --mail: #e79a74; --mail-suave: #3a2720; --wa: #6cc495; --wa-suave: #1c3127;
+    --tj-flujo: #7cc79a; --tj-crea: #6cc3ca;
+    --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .35);
+    --sombra-alta: 0 2px 6px rgba(0, 0, 0, .35), 0 24px 60px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  color-scheme: dark; }
+.isla.en-llamada.es-notch.abierta .isla-pastilla.en-notch { border-radius: 0; }
+/* el pie de la llamada: cómo va, Interrumpir, Seguir en la app (y, sin ítem de barra, la cara, las ondas y Terminar) */
+.isla-llamada-pie { display: flex; align-items: center; gap: 10px; width: 100%; flex-wrap: wrap; }
+.isla-llamada-cab { display: flex; align-items: center; gap: 7px; width: 100%; color: var(--m-texto); font-size: 13px; margin-bottom: 4px; }
+.isla-llamada-cab .isla-tiempo { margin-left: auto; }
+.isla-llamada-estado { color: var(--m-suave); }
+.isla-llamada-pie .rep-link { margin-left: auto; }
+.isla .btn.chico.isla-terminar { background: #ff3b30; color: #fff; box-shadow: none; }
+.isla.en-llamada .isla-pie { padding-top: 8px; }
+
+/* ---------------- la copia de la charla de Hablar ----------------
+   Llega tal cual se ve en la app (las burbujas, las fotos, las tarjetas, las opciones): acá, en chico */
+.isla-espejo { display: flex; flex-direction: column; gap: 7px; padding: 0; font-size: 13px; line-height: 1.4; }
+.isla-espejo .msg { max-width: 92%; padding: 6px 11px; border-radius: 15px; font-size: 13px; }
+.isla-espejo .msg.a { white-space: normal; max-height: none; }
+.isla-espejo img { max-width: 100%; height: auto; border-radius: 8px; }
+.isla-espejo .chat-fotos img, .isla-espejo .tira-fotos img { max-height: 90px; width: auto; }
+.isla-espejo pre { max-height: 160px; overflow: auto; }
+.isla-espejo .btn { font-size: 12px; }
+.isla-espejo .isla-afuera { padding: 8px 10px; border-radius: 8px; background: var(--m-campo); color: var(--m-suave); font-size: 12px; }
+.isla-espejo [data-isla-clic] { cursor: pointer; }

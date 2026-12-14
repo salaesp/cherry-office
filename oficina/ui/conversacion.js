@@ -26,6 +26,10 @@ App.Conversacion = (function () {
   var OTRO_RELLENO = 9000;   // ms sin decir nada antes de otro relleno
   var RELLENOS = ['Dale, ya lo veo.', 'Sigo con esto, un momento.', 'Ya casi lo tengo.'];
   var activa = null;        // la conversación en curso: {a, el, redactar, terminar}
+  /* quien quiera saber cómo va la llamada (la isla de la app de escritorio, isla-puente.js): fn({estado, texto, nivel?, habla?}).
+     estado: escuchando | pensando | hablando | pausa | fin */
+  var oyente = null, ultimoNivel = 0;
+  function contar(o) { if (oyente) { try { oyente(o); } catch (e) {} } }
 
   function icono() {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -60,6 +64,7 @@ App.Conversacion = (function () {
       el: el,
       poner: function (e, texto) {
         el.dataset.estado = e;
+        contar({ estado: e, texto: texto });
         detener.title = texto + ' · Tocá para terminar';
         lector.textContent = texto;
         if (e !== 'escuchando') pts.forEach(function (p) { p.style.height = ''; });
@@ -70,6 +75,8 @@ App.Conversacion = (function () {
       },
       nivel: function (v, habla) {
         var k = Math.min(1, Math.sqrt(Math.max(0, v)) * 1.6);
+        var ahora = Date.now();
+        if (oyente && ahora - ultimoNivel > 90) { ultimoNivel = ahora; contar({ nivel: k, habla: !!habla }); }
         [0.6, 1, 0.6].forEach(function (f, i) { pts[i].style.height = (5 + k * f * 11).toFixed(1) + 'px'; });
         detener.classList.toggle('habla', !!habla);
       }
@@ -84,6 +91,7 @@ App.Conversacion = (function () {
   }
   function sacar(el, redactar) {
     el.remove();
+    contar({ estado: 'fin', texto: '' });
     if (!redactar) return;
     redactar.classList.remove('conversando');
     var conv = redactar.querySelector('.redactar-conversar');
@@ -931,5 +939,21 @@ App.Conversacion = (function () {
     }).catch(function (e) { if (vivo) poner('pausa', (e && e.message) || 'No pude conectar.'); });
   }
 
-  return { boton: boton, montar: montar, frases: frases, restante: restante };
+  /* para manejarla desde afuera (la isla): arrancar con la secretaría en el campo de Hablar, cortar, interrumpir */
+  function desdeAfuera(a, redactar) {
+    if (vozLista()) { arrancar(a, redactar); return true; }
+    return false;
+  }
+  function interrumpir() {
+    var b = activa && activa.el.querySelector('.conv-seguir');
+    if (b && !b.classList.contains('oculto')) { b.click(); return true; }
+    return false;
+  }
+
+  return { boton: boton, montar: montar, frases: frases, restante: restante,
+    arrancar: desdeAfuera, terminar: function () { if (activa) activa.terminar(); }, interrumpir: interrumpir,
+    activa: function () { return !!activa; },
+    /* el estado de ahora, para quien recién empieza a escuchar */
+    estado: function () { return activa ? { estado: activa.el.dataset.estado || 'escuchando', interrumpible: !!activa.el.querySelector('.conv-seguir') } : { estado: 'fin' }; },
+    alCambiar: function (fn) { oyente = fn; } };
 })();
