@@ -11,6 +11,15 @@ export function largo(s: string): number {
   return n
 }
 
+/** ¿Tiene más de `n` grafemas? Lo mismo que `largo(s) > n`, pero corta apenas pasa `n` (y sin contar nada si las unidades
+ *  UTF-16 no llegan, porque un grafema ocupa al menos una): con textos largos es mucho más barato. */
+export function masLargoQue(s: string, n: number): boolean {
+  if (s.length <= n) return false
+  let i = 0
+  for (const _ of segmentador.segment(s)) if (++i > n) return true
+  return false
+}
+
 /** Los primeros `n` grafemas (`String.prefix(n)` de Swift). */
 export function prefijo(s: string, n: number): string {
   let out = ''

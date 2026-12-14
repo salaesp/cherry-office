@@ -7,7 +7,7 @@ import type { Avisos } from './avisos.js'
 import type { Obj } from './json.js'
 import { num, txt, type Fila, type SQLValor } from './sqlite.js'
 import type { Store } from './store.js'
-import { largo, prefijo } from './validar.js'
+import { largo, masLargoQue, prefijo } from './validar.js'
 
 export const estadosEntrega = ['sin_revisar', 'revisada', 'cambios']
 
@@ -63,8 +63,11 @@ export const TextoEntrega = {
    *  viñetas seguidas se separan con «·». */
   resumen(t: string): string {
     const partes: string[] = []
-    let viniaAntes = false
+    let viniaAntes = false, unidades = 0, revisarEn = 1000
+    const final = (ps: string[]) => unaLinea(ps.join('')).replace(/\s+/g, ' ')
     for (const crudo of t.split(/\r\n|\n/)) {
+      // con lo juntado ya pasa de 281 grafemas, lo que sigue no cambia los primeros 279: no hace falta recorrer el resto
+      if (unidades > revisarEn) { if (masLargoQue(final(partes), 281)) break; revisarEn = unidades * 2 }
       if (crudo.trim() === '') continue
       const titulo = /^\s*#{1,6}\s+/.test(crudo)
       const vinieta = /^\s*([-*•]|\d+[.)])\s+/.test(crudo)
@@ -72,10 +75,11 @@ export const TextoEntrega = {
       if (l === '') continue
       if (titulo && !/[:.?!]$/.test(l)) l += ':'
       partes.push((partes.length ? (vinieta && viniaAntes ? ' · ' : ' ') : '') + l)
+      unidades += l.length
       viniaAntes = vinieta
     }
-    const s = unaLinea(partes.join('')).replace(/\s+/g, ' ')
-    return largo(s) > 280 ? prefijo(s, 279) + '…' : s
+    const s = final(partes)
+    return masLargoQue(s, 280) ? prefijo(s, 279) + '…' : s
   },
   /** Título corto a partir de un pedido de chat. */
   titulo(t: string): string {
@@ -97,7 +101,7 @@ export function entregaJSON(e: Entrega): Obj {
     revisada: e.revisada === undefined ? null : iso(e.revisada), fijada: e.fijada !== undefined, padre: e.padre ?? null, costo: e.costo ?? null,
     notas: e.notas ?? [], retoques: (e.retoques ?? []).map((r) => ({ archivo: r.archivo, ts: iso(r.ts) })),
     // los reportes de la secretaría y las importaciones tienen formato fijo: la lista arma su tarjeta con el principio
-    ...(e.origen === 'secretaria' || e.origen === 'importacion' ? { adelanto: largo(e.texto) > 3000 ? prefijo(e.texto, 3000) : e.texto } : {}),
+    ...(e.origen === 'secretaria' || e.origen === 'importacion' ? { adelanto: masLargoQue(e.texto, 3000) ? prefijo(e.texto, 3000) : e.texto } : {}),
   }
 }
 export const entregaJSONCompleto = (e: Entrega): Obj => ({ ...entregaJSON(e), texto: e.texto })

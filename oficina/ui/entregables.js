@@ -251,7 +251,7 @@ App.Entregables = (function () {
   function pintarArchivo() {
     var der = App.dom.derecho, lista = h('div.entregas'), mas = h('div.entregas-mas'), bib = h('div.entregas-bib'), fijadas = h('div.entregas-fijadas');
     var vivas = h('div.hecho-vivas'), nFijadas = 0, pedidoFij = 0, pedidoArch = 0;
-    var archivos = null, ultimaR = null, ultimoLim = 100, fijadasEnt = [];   // los archivos de las carpetas y lo último que se mostró
+    var archivos = null, ultimaR = null, ultimoLim = 100, fijadasEnt = [], visibles = 50;   // visibles: filas que se dibujan (el resto, con «Ver más»)   // los archivos de las carpetas y lo último que se mostró
     var repintar = function () { pintarFijado(); if (ultimaR) mostrar(ultimaR, ultimoLim); };
     var lupa = h('button.btn.fantasma.icono.hecho-lupa', { type: 'button', title: 'Buscar en lo hecho', 'aria-label': 'Buscar en lo hecho',
       onclick: function () { verBuscar(!cajaBuscar.hidden ? false : true); } }, App.icono('buscar'));
@@ -261,7 +261,7 @@ App.Entregables = (function () {
     buscar.addEventListener('input', App.debounce(function () {
       var v = buscar.value.trim();
       if (v === filtro.q) return;
-      filtro.q = v; limite = 100; cargar();
+      filtro.q = v; limite = 100; visibles = 50; cargar();
     }, 200));
     /* el buscador sale con la lupa (o abierto si ya había una búsqueda); al cerrarlo se borra lo buscado */
     var cajaBuscar = h('div.entregas-buscar', App.icono('buscar'), buscar);
@@ -270,16 +270,17 @@ App.Entregables = (function () {
       cajaBuscar.hidden = !si;
       lupa.classList.toggle('sel', si);
       if (si) { buscar.focus(); return; }
-      if (filtro.q) { filtro.q = ''; buscar.value = ''; limite = 100; cargar(); }
+      if (filtro.q) { filtro.q = ''; buscar.value = ''; limite = 100; visibles = 50; cargar(); }
     }
     function pintarFiltros() {
-      App.add(App.vaciar(filtrosCaja), barraHecho(function () { limite = 100; pintarFiltros(); cargar(); }));
+      App.add(App.vaciar(filtrosCaja), barraHecho(function () { limite = 100; visibles = 50; pintarFiltros(); cargar(); }));
     }
     var hayFiltro = function () { return !!(filtro.agente || filtro.tipo); };
     /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió. El tipo se
        deduce acá, así que con uno elegido se piden más para que alcancen */
     function cargar() {
       var n = ++pedido, lim = filtro.tipo ? 500 : limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
+      if (!archivos) { var ka = App.recordar.ver('hecho-archivos'); if (ka) archivos = ka.archivos || []; }   // así el primer dibujo ya los trae
       if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo lo hecho…'));
       api().get('/api/entregas', q).then(function (r) {
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
@@ -292,7 +293,7 @@ App.Entregables = (function () {
     /* los archivos de las carpetas de todos (sin pedirlos de nuevo si no cambió nada) */
     function cargarArchivos() {
       var n = ++pedidoArch, k = 'hecho-archivos', previo = App.recordar.ver(k);
-      if (previo && !archivos) { archivos = previo.archivos || []; repintar(); }
+      if (previo && !archivos) { archivos = previo.archivos || []; repintar(); }   // (normalmente ya los puso cargar)
       api().get('/api/biblioteca/entregables', { todos: 1 }).then(function (r) {
         if (n !== pedidoArch || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
         var cambio = App.recordar.poner(k, r) || !previo;
@@ -362,6 +363,19 @@ App.Entregables = (function () {
         return (!sinFiltro || fijos.indexOf(relArch(x)) < 0) && (!desde || x.modificado >= desde);
       });
       hechos = es.length + sueltos.length;
+      /* se dibujan las primeras `visibles` (entregas y archivos juntos, por fecha): dibujar cientos de filas es lo que
+         más tarda en el celular. «Ver más» suma otras 50, y cuando se acaban las traídas pide más entregas */
+      var quedan = 0;
+      if (hechos > visibles) {
+        var fechas = es.map(function (e) { return e.creada; }).concat(sueltos.map(function (x) { return x.modificado; }))
+          .sort(function (a, b) { return new Date(b) - new Date(a); });
+        var corte = new Date(fechas[visibles - 1]).getTime();
+        var antes = es.length;
+        es = es.filter(function (e) { return new Date(e.creada).getTime() >= corte; });
+        sueltos = sueltos.filter(function (x) { return new Date(x.modificado).getTime() >= corte; });
+        quedan = hechos - es.length - sueltos.length;
+        if (antes !== es.length) hayMas = false;   // todavía hay entregas traídas sin dibujar: «Ver más» las muestra sin pedir
+      }
       App.vaciar(mas);
       if (!es.length && !sueltos.length) {
         App.vaciar(lista);
@@ -370,7 +384,10 @@ App.Entregables = (function () {
         return;
       }
       pintarTarjetas(lista, es, cargar, { porDia: true, conTipo: true, archivos: sueltos, filaArchivo: function (x) { return filaArchivo(x, repintar); } });
-      if (hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () { limiteMas(); } }, 'Ver más'));
+      if (quedan || hayMas) mas.appendChild(h('button.btn', { type: 'button', onclick: function () {
+        visibles += 50;
+        if (quedan) mostrar(ultimaR, ultimoLim); else limiteMas();
+      } }, 'Ver más'));
     }
     function mostrarVacio() {
       if (nFijadas && !filtro.q && !hayFiltro()) return;   // hay fijadas arriba: no hace falta decir que no hay nada
@@ -468,15 +485,19 @@ App.Entregables = (function () {
     });
   }
 
-  /* el título del día para la lista por día: Hoy, Ayer, el día de la semana (esta semana) o la fecha */
+  /* el título del día para la lista por día: Hoy, Ayer, el día de la semana (esta semana) o la fecha. Los formateadores se
+     arman una sola vez: toLocaleDateString arma uno nuevo en cada llamada, y con cientos de filas era lo que más tardaba */
+  var FMT_DIA = {};
+  function fmtDia(clave, op) { return FMT_DIA[clave] || (FMT_DIA[clave] = new Intl.DateTimeFormat('es', op)); }
+  function cero(x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); }
+  function esHoy(iso) { return cero(new Date(iso)) >= cero(new Date()); }
   function tituloDia(iso) {
     var d = new Date(iso), hoy = new Date();
-    var cero = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
     var dias = Math.round((cero(hoy) - cero(d)) / 86400000);
     if (dias <= 0) return 'Hoy';
     if (dias === 1) return 'Ayer';
-    var t = dias < 7 ? d.toLocaleDateString('es', { weekday: 'long' })
-      : d.toLocaleDateString('es', d.getFullYear() === hoy.getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+    var t = dias < 7 ? fmtDia('semana', { weekday: 'long' }).format(d)
+      : d.getFullYear() === hoy.getFullYear() ? fmtDia('fecha', { day: 'numeric', month: 'long' }).format(d) : fmtDia('anio', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
@@ -511,7 +532,7 @@ App.Entregables = (function () {
       var seccion = null, caja = null, diaVa = null, debe = null;
       var soltar = function () { if (debe) filasReportes(debe, porEntrega, alCambiar, op).forEach(function (f) { caja.appendChild(f); }); debe = null; };
       orden.forEach(function (x) {
-        var e = x[2], t = tituloDia(e.creada) === 'Hoy' ? 'De hoy' : 'Antes';
+        var e = x[2], t = esHoy(e.creada) ? 'De hoy' : 'Antes';
         if (dia(e) !== diaVa) { soltar(); diaVa = dia(e); }
         if (t !== seccion) { seccion = t; caja = App.caja([]); cont.appendChild(App.seccion(t, caja)); }
         if (e.archivoSuelto) { caja.appendChild(op.filaArchivo(e.archivoSuelto)); return; }
