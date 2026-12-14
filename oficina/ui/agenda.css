@@ -73,3 +73,12 @@
 .ag-dia-tit { margin: 10px 4px 0; font-size: var(--letra-bajada); font-weight: 600; color: var(--tenue); }
 .ag-mas { margin: 6px 4px 0; }
 .ag-pendiente > .ag-rot:first-child, .ag-pendiente > .ag-sigue:first-child { margin-top: 4px; }
+
+/* la hora a la derecha (lienzo, «C2»): cuándo empieza y, debajo en gris, cuándo termina; lo que no tiene hora, arriba en
+   «Todo el día», con su círculo en la misma columna que los de abajo (el recuadro sale un poco hacia afuera) */
+.ag-r-horas { flex: none; align-self: center; display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.ag-r-horas b { font-weight: 500; color: var(--texto); }
+.ag-r-horas i { font-style: normal; color: var(--tenue); }
+.ag-todo-dia { margin: 4px -8px 8px; padding: 2px 8px; border-radius: var(--r-caja); background: var(--panel); box-shadow: var(--anillo); }
+.ag-todo-dia-tit { padding: 8px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--tenue); }
+.ag-todo-dia .ag-r { border-bottom: 0; }

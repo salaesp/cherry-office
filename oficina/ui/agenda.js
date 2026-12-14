@@ -96,6 +96,15 @@ App.Agenda = (function () {
     (datos.proyectos || []).filter(activo).forEach(function (p) {
       (p.hitosConFecha || []).forEach(function (x) { if (x.fecha === clave) out.push({ tipo: 'hito', p: p, x: x, f: clave, min: null }); });
     });
+    /* un evento y una tarea tuya con el mismo nombre a la misma hora son lo mismo cargado en dos lados: una sola fila (la del
+       evento, con el círculo de la tarea para cerrarla) */
+    var norm = function (t) { return String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+    out.forEach(function (it) {
+      if (it.tipo !== 'evento' || it.min === null) return;
+      var par = out.filter(function (x) { return x.tipo === 'tuya' && !x.junto && x.min === it.min && norm(x.t.titulo) === norm(it.e.titulo); })[0];
+      if (par) { par.junto = true; it.tarea = par.t; }
+    });
+    out = out.filter(function (x) { return !x.junto; });
     var orden = { evento: 0, tuya: 1, asunto: 2, hito: 3 };
     return out.sort(function (a, b) {
       if ((a.min === null) !== (b.min === null)) return a.min === null ? -1 : 1;
@@ -131,7 +140,7 @@ App.Agenda = (function () {
     return f === ymd(ayer) ? 'ayer' : fechaCorta(f);
   }
   /* un renglón: la hora (o nada), la marca, el título, a la derecha una sola cosa y, solo si hace falta, una bajada.
-     op: {hora, marca, titulo, sub, der, alTocar, title, clase} */
+     op: {hora, marca, titulo, sub, der, horas: [empieza, termina?] (a la derecha, una arriba de la otra), alTocar, title, clase} */
   function renglon(op) {
     var tocar = op.alTocar || null;
     var el = h('div.ag-r' + (op.clase ? '.' + op.clase : '') + (tocar ? '.tocable' : ''), {
@@ -140,7 +149,8 @@ App.Agenda = (function () {
       op.hora === false ? null : h('span.ag-r-hora', op.hora || ''),
       h('span.ag-r-marca', op.marca),
       h('span.ag-r-txt', h('span.ag-r-tit', op.titulo), op.sub ? h('span.ag-r-sub', op.sub) : null),
-      op.der || null);
+      op.der || null,
+      op.horas ? h('span.ag-r-horas', h('b', op.horas[0]), op.horas[1] ? h('i', op.horas[1]) : null) : null);
     /* mantener apretado (o clic derecho): su menú, armado al abrirlo (App.mantener) */
     if (op.mas) App.mantener(el, function () { return op.mas(el); }, { titulo: op.titulo });
     return el;
@@ -161,22 +171,26 @@ App.Agenda = (function () {
     if (cual.sigue) {
       var el = renglonDe(it, { clave: cual.clave, sinHora: true });
       var sub = el.querySelector('.ag-r-sub'), linea = [it.min !== null ? verHora(it.min) : '', fuente(it)].filter(Boolean).join(' · ');
-      if (it.tipo === 'evento' && sub) sub.textContent = [verHora(it.min), sub.textContent].filter(Boolean).join(' · ');
+      var hastaE = it.tipo === 'evento' ? minutos(it.e.hasta) : null;
+      if (it.tipo === 'evento' && sub) sub.textContent = [verHora(it.min) + (hastaE !== null && hastaE > it.min ? ' a ' + verHora(hastaE) : ''), sub.textContent].filter(Boolean).join(' · ');
+      else if (it.tipo === 'evento' && it.min !== null) el.querySelector('.ag-r-txt').appendChild(h('span.ag-r-sub', verHora(it.min) + (hastaE !== null && hastaE > it.min ? ' a ' + verHora(hastaE) : '')));
       else if (sub) sub.textContent = linea; else el.querySelector('.ag-r-txt').appendChild(h('span.ag-r-sub', linea));
       return el;
     }
-    /* sin hora, sin el hueco de la hora: el círculo queda al borde, como en «De antes» */
-    var hora = cual.sinHora || it.min === null ? false : verHora(it.min);
+    /* la hora no va en una columna a la izquierda: el círculo o la raya quedan siempre al borde y la hora (y, en un evento,
+       hasta cuándo) va a la derecha, una arriba de la otra (lienzo, «C2») */
+    var hora = false, horas = cual.sinHora || it.min === null ? null : [verHora(it.min)];
     if (it.tipo === 'evento') {
-      var e = it.e, hasta = minutos(e.hasta);
-      return renglon({ hora: hora, marca: h('span.ag-raya'), titulo: e.titulo, clase: 'evento',
-        sub: [it.min === null ? 'Todo el día' : hasta !== null ? 'hasta ' + verHora(hasta) : '', e.lugar || ''].filter(Boolean).join(' · ') || null,
+      var e = it.e, hasta = minutos(e.hasta), tt = it.tarea;
+      if (horas && hasta !== null && hasta > it.min) horas.push(verHora(hasta));
+      return renglon({ hora: hora, horas: horas, marca: tt ? circuloTuya(tt) : h('span.ag-raya'), titulo: e.titulo, clase: 'evento' + (tt && tt.cerrando ? '.hecha' : ''),
+        sub: [e.lugar || '', tt ? 'calendario y tareas' : ''].filter(Boolean).join(' · ') || null,
         title: 'Calendario · ' + e.titulo + (e.lugar ? ' · ' + e.lugar : '') + (e.con ? ' · con ' + e.con : ''),
         mas: function () { return [itemPreguntar('Sobre «' + e.titulo + '»' + (it.min !== null ? ' de las ' + verHora(it.min) : '') + ': ')]; } });
     }
     if (it.tipo === 'tuya') {
       var t = it.t, cu = cual.atrasada ? [vence(it.f, cual.clave), it.min !== null ? verHora(it.min) : ''].filter(Boolean).join(' ') : '';
-      return renglon({ hora: hora, marca: circuloTuya(t), titulo: t.titulo, clase: t.cerrando ? 'hecha' : '',
+      return renglon({ hora: hora, horas: horas, marca: circuloTuya(t), titulo: t.titulo, clase: t.cerrando ? 'hecha' : '',
         sub: cual.atrasada ? ['Google Tasks', cu].filter(Boolean).join(' · ') : null,
         title: t.titulo + ' · Google Tasks' + (t.id ? ' · abrir' : ''),
         alTocar: t.id ? function () { window.open('https://tasks.google.com/task/' + encodeURIComponent(t.id), '_blank', 'noopener'); } : null,
@@ -188,7 +202,7 @@ App.Agenda = (function () {
     if (it.tipo === 'asunto') {
       var s = it.t, a = App.agente(s.agente) || { id: s.agente, nombre: s.agente }, M = App.MemoriaAgente, c = M && M.compromiso(s);
       var desde = cual.atrasada ? (c && c.tipo === 'deben' ? 'desde el ' + fechaCorta(it.f) : vence(it.f, cual.clave)) : '';
-      return renglon({ hora: hora, titulo: s.titulo,
+      return renglon({ hora: hora, horas: horas, titulo: s.titulo,
         marca: circulo(s.titulo, function () { return api().post('/api/secretaria/memoria/tema', { slug: s.slug, estado: 'resuelto' }); }),
         der: c && M.insigniaCompromiso ? M.insigniaCompromiso(c) : null,
         sub: cual.atrasada ? [desde, c ? c.texto : s.proximo || ''].filter(Boolean).join(' · ') || null : null,
@@ -201,7 +215,7 @@ App.Agenda = (function () {
     }
     var p = it.p, x = it.x;
     var marcar = function () { return api().patch('/api/proyectos/' + encodeURIComponent(p.slug) + '/hitos/' + x.i, { hecho: true, esperado: x.texto }); };
-    return renglon({ hora: hora, marca: circulo(x.texto, marcar, '.aviso'), titulo: x.texto,
+    return renglon({ hora: hora, horas: horas, marca: circulo(x.texto, marcar, '.aviso'), titulo: x.texto,
       sub: cual.atrasada ? ['Hito de «' + p.titulo + '»', vence(it.f, cual.clave)].filter(Boolean).join(' · ') : null,
       title: 'Hito de «' + p.titulo + '»',
       alTocar: function () { App.Nav.ir('#/trabajo/proyectos/' + encodeURIComponent(p.slug)); },
@@ -268,8 +282,17 @@ App.Agenda = (function () {
     var clave = ymd(fecha), hoy = clave === ymd(new Date()), ahora = ahoraMin();
     var cosas = delDia(fecha).filter(function (it) { return !saltear || claveDe(it) !== saltear; });
     return cosas.filter(function (it) { return it.min === null; })
-      .concat(cosas.filter(function (it) { return it.min !== null && (!hoy || fin(it) > ahora); }))
-      .map(function (it) { return renglonDe(it, { clave: clave }); });
+      .concat(cosas.filter(function (it) { return it.min !== null && (!hoy || fin(it) > ahora); }));
+  }
+  /* un día: lo que no tiene hora, arriba en un recuadro «Todo el día» (su círculo en la misma columna que los de abajo);
+     después lo que tiene hora, en orden */
+  function bloquesDia(cosas, clave) {
+    var sin = cosas.filter(function (it) { return it.min === null; }), con = cosas.filter(function (it) { return it.min !== null; });
+    var fila = function (it) { return renglonDe(it, { clave: clave }); };
+    return [
+      sin.length ? h('div.ag-todo-dia', h('div.ag-todo-dia-tit', 'Todo el día'), h('div.ag-lista', sin.map(fila))) : null,
+      con.length ? h('div.ag-lista', con.map(fila)) : null
+    ].filter(Boolean);
   }
   /* «N atrasadas»: plegado muestra de qué se trata; abierto, cada una con cuándo vencía */
   function bloqueAtrasadas(clave) {
@@ -316,7 +339,7 @@ App.Agenda = (function () {
       var sigue = loQueSigue(hoyF);
       if (sigue) hijos.push(bloqueSigue(sigue, clave));
       var filas = listaDelDia(hoyF, sigue ? claveDe(sigue) : null);
-      if (filas.length) { if (sigue) hijos.push(rot('Después')); hijos.push(lista(filas)); }
+      if (filas.length) { if (sigue) hijos.push(rot('Después')); hijos.push(bloquesDia(filas, clave)); }
       if (at.length) {
         var vis = verAtrasadas ? at : at.slice(0, MAX_ANTES);
         hijos.push(rot('De antes'), lista(deAntes(vis)));
@@ -326,19 +349,19 @@ App.Agenda = (function () {
       if (rutinas.length) hijos.push(rot('La oficina hoy'), lista(rutinas.map(renglonRutina), '.ag-oficina'));
       var fm = fechaDia(1), man = delDia(fm);
       if (man.length) {
-        hijos.push(rot('Mañana'), lista(man.slice(0, MAX_MANANA).map(function (it) { return renglonDe(it, { clave: ymd(fm) }); })));
+        hijos.push(rot('Mañana'), bloquesDia(man.slice(0, MAX_MANANA), ymd(fm)));
         if (man.length > MAX_MANANA) hijos.push(h('button.enlace.ag-mas', { type: 'button', onclick: function () { if (alPedirTodo) alPedirTodo(); } },
           'Y ' + (man.length - MAX_MANANA) + ' más'));
       }
     } else {
       if (at.length) hijos.push(rot('Se te pasó'), lista(deAntes(at)));
       var hoyFilas = listaDelDia(hoyF, null);
-      if (hoyFilas.length) hijos.push(rot('Hoy'), lista(hoyFilas));
+      if (hoyFilas.length) hijos.push(rot('Hoy'), bloquesDia(hoyFilas, clave));
       if (rutinas.length) hijos.push(rot('Hoy · la oficina'), lista(rutinas.map(renglonRutina), '.ag-oficina'));
       var viene = [];
       for (var n = 1; n < DIAS; n++) {
         var f = fechaDia(n), cosas = delDia(f);
-        if (cosas.length) viene.push(h('div.ag-dia-tit', etiquetaDia(f, n)), lista(cosas.map(function (it) { return renglonDe(it, { clave: ymd(f) }); })));
+        if (cosas.length) viene.push(h('div.ag-dia-tit', etiquetaDia(f, n)), bloquesDia(cosas, ymd(f)));
       }
       if (viene.length) hijos.push(rot('Lo que viene'), viene);
       var sueltas = sinFecha();
@@ -357,7 +380,7 @@ App.Agenda = (function () {
     if (sigue) hijos.push(bloqueSigue(sigue, clave));
     var filas = listaDelDia(fecha, sigue ? claveDe(sigue) : null);
     if (sigue && filas.length) hijos.push(h('div.ag-rot', 'Después'));
-    if (filas.length) hijos.push(h('div.ag-lista' + (App.formatoHora && App.formatoHora() === '12' ? '.h12' : ''), filas));
+    if (filas.length) hijos.push(bloquesDia(filas, clave));
     else if (!sigue) hijos.push(h('div.ag-nada', 'Nada más para hoy.'));
     var atr = bloqueAtrasadas(clave);
     if (atr) hijos.push(h('div.ag-rot', 'De antes'), atr);
