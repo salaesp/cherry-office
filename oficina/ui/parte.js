@@ -89,7 +89,7 @@ App.Parte = (function () {
     var cP = conGiro && vista === 'pendientes' ? api().copia('/api/parte') : null, cC = cP ? api().copia('/api/charlas/pendientes') : null;
     var copiaTexto = cP && cC ? JSON.stringify([cP, cC]) : null;
     if (copiaTexto) pintar(cP, cC);
-    else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.cargando('Trayendo lo que te espera…'))));
+    else if (conGiro) App.add(App.vaciar(der), cabecera(''), h('div.der-cuerpo', h('div.cuerpo-panel', App.esqueleto(7, 'Trayendo lo que te espera…'))));
     var pend = api().get('/api/charlas/pendientes').catch(function () { return { tarjetas: [], acciones: [] }; });
     Promise.all([api().get('/api/parte'), pend]).then(function (r) {
       if (n !== pedido || !abiertoPanel()) return;

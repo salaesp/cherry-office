@@ -938,7 +938,7 @@ App.Nav = (function () {
       if (actual && vis.indexOf(actual) < 0) vis.push(actual);
       vis.forEach(function (s) { filas.push(s.tarea ? filaDeTarea(id, s, s === actual) : filaCharla(id, s, s === actual)); });
       if (filas.length) charlas.appendChild(App.caja(filas));
-      else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.cargando());
+      else charlas.appendChild(sesiones ? vacioLado('Todavía no charlaron.') : App.esqueleto(3, 'Trayendo las charlas…'));
       /* las que se ven, por detrás: al tocarlas ya están (después de lo que pide la charla abierta) */
       var aPre = vis.map(function (s) { return s.session; });
       setTimeout(function () { if (App.Agente.precargar) App.Agente.precargar(id, aPre); }, 600);
@@ -972,7 +972,7 @@ App.Nav = (function () {
     var guardado = ladoCache[id] || (ladoCache[id] = {});
     function alDia(clave, cont, traer, pintar) {
       var previo = guardado[clave];
-      if (previo) pintar(previo.lista); else cont.appendChild(App.cargando());
+      if (previo) pintar(previo.lista); else cont.appendChild(App.esqueleto(3));
       traer().then(function (lista) {
         var js = JSON.stringify(lista);
         if (previo && previo.js === js) return;

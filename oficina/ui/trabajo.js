@@ -45,7 +45,7 @@ App.Trabajo = (function () {
     if (!abiertoPanel()) return;
     clearTimeout(sondeo);
     var n = ++pedido, der = App.dom.derecho;
-    if (conGiro || !datos) App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', App.cargando('Trayendo el trabajo…')));
+    if (conGiro || !datos) App.add(App.vaciar(der), cabecera(), h('div.der-cuerpo', App.esqueleto(6, 'Trayendo el trabajo…')));
     Promise.all([
       api().get('/api/tareas').then(function (r) { return r.tareas || []; }),
       api().get('/api/flujos/corridas', { estado: 'abiertas', limite: 100 }).then(function (r) { return r.corridas || []; }).catch(function () { return []; }),

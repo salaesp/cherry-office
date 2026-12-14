@@ -126,7 +126,7 @@ App.Hoy = (function () {
      agenda (agenda.js: tus eventos, tus tareas, los hitos y las tareas de la oficina a su hora); y su pie */
   var trabajando = null, items = [], itemsTrab = [];
   function llenar(cont) {
-    if (!datos.parte) { App.add(App.vaciar(cont), App.cargando('Trayendo lo de hoy…')); trabajando = null; return; }
+    if (!datos.parte) { App.add(App.vaciar(cont), App.esqueleto(5, 'Trayendo lo de hoy…')); trabajando = null; return; }
     var conAgenda = !!App.Agenda;
     var g = App.Parte.grupos(datos.parte, datos.pend, { unPermiso: true, max: 4, sinMasTarde: conAgenda, alCambiar: function () { traer(true); }, alElegir: alElegir });
     trabajando = g.trabajando; items = g.items; itemsTrab = g.itemsTrabajando;

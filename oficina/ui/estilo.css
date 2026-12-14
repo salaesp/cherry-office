@@ -128,10 +128,46 @@
 @media (min-width: 2400px) { :root { --charla: 680px; --escritorio: 960px; --escritorio-ancho: 1440px; } }
 * { box-sizing: border-box; }
 html, body, #raiz { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); }
-/* el ícono mientras cargan los scripts (index.html): aparece de a poco, así en una carga rápida ni se nota */
-.arrancando { height: 100%; display: grid; place-items: center; }
-.arrancando img { width: 72px; height: 72px; border-radius: 18px; opacity: 0; animation: arrancando .3s ease-out .15s forwards; }
-@keyframes arrancando { to { opacity: .9; } }
+/* ---- esqueleto: bloques grises que titilan mientras llega lo de verdad ----
+   El de arranque (index.html, «arrancando»): la pantalla con su título, filas (o burbujas en Hablar) y la barra de abajo,
+   mientras cargan los scripts. App.esqueleto (base.js) hace las filas dentro de la app, mientras llega una lista. */
+.esq { display: block; background: var(--relleno); border-radius: 6px; position: relative; overflow: hidden; }
+.esq::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--panel) 55%, transparent), transparent); animation: esq-brillo 1.3s ease-in-out infinite; }
+@keyframes esq-brillo { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .esq::after { animation: none; } .esq { animation: esq-latido 1.6s ease-in-out infinite; } }
+@keyframes esq-latido { 50% { opacity: .55; } }
+.arrancando { height: 100%; display: flex; flex-direction: column; padding: max(env(safe-area-inset-top), 0px) 0 0; animation: arr-entra .2s ease-out; }
+@keyframes arr-entra { from { opacity: 0; } }
+.arr-cab { padding: 12px 20px 6px; min-height: 54px; }
+.arr-titulo { font-size: 28px; font-weight: 700; letter-spacing: -.4px; }
+.arr-seg { width: 120px; height: 30px; margin: 8px 20px 6px; border-radius: var(--r-control, 9px); }
+.arr-lista { padding: 14px 16px 0; display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+.arr-fila { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: .5px solid var(--separador); }
+.arr-cara { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.arr-txt { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.arr-l1 { height: 12px; width: 72%; } .arr-l1.c { width: 54%; }
+.arr-l2 { height: 10px; width: 40%; opacity: .7; } .arr-l2.c { width: 28%; }
+.arr-charla { display: none; flex: 1; flex-direction: column; gap: 14px; padding: 18px 16px 0; overflow: hidden; }
+.arr-burbuja { height: 58px; width: 68%; border-radius: 18px; }
+.arr-burbuja.yo { align-self: flex-end; width: 52%; height: 40px; } .arr-burbuja.yo.c { width: 38%; }
+.arr-burbuja.larga { height: 96px; width: 80%; }
+.arr-escribir { margin-top: auto; margin-bottom: 14px; height: 46px; border-radius: 23px; }
+.arrancando[data-l="hablar"] .arr-lista, .arrancando[data-l="charla"] .arr-lista { display: none; }
+.arrancando[data-l="hablar"] .arr-charla, .arrancando[data-l="charla"] .arr-charla { display: flex; }
+.arrancando:not([data-l="bandeja"]) .arr-seg { display: none; }
+.arr-barra { display: flex; justify-content: space-around; margin: 0 12px max(12px, env(safe-area-inset-bottom)); padding: 10px 0 8px; border-radius: 28px;
+  background: var(--panel); box-shadow: 0 2px 12px rgba(0, 0, 0, .08); color: var(--tenue); font-size: 11px; }
+.arr-barra span { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 60px; }
+.arr-barra span.sel { color: var(--texto); font-weight: 600; }
+.arr-barra i { width: 20px; height: 18px; border-radius: 5px; }
+.esq-lista { display: flex; flex-direction: column; padding: 4px 4px 0; }
+.esq-lista .arr-fila:last-child { border-bottom: 0; }
+/* en la compu no hay barra de abajo: el esqueleto queda como una columna al medio */
+@media (min-width: 721px) {
+  .arrancando { width: min(100%, 560px); margin: 0 auto; }
+  .arr-barra { display: none; }
+}
 body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; }

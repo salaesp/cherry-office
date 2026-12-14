@@ -880,6 +880,16 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
   App.cargando = function (texto) { return h('div.vacio.cargando', h('span.giro'), texto ? h('span', texto) : null); };
+  /* Mientras llega una lista: filas grises que titilan con la forma de las de verdad (cara, título y bajada), en vez de un
+     giro con texto. `n` filas (5); `texto` queda para los lectores de pantalla. Las clases son las del esqueleto de
+     arranque (estilo.css, «esqueleto»). */
+  App.esqueleto = function (n, texto) {
+    var filas = [];
+    for (var i = 0; i < (n || 5); i++) {
+      filas.push(h('div.arr-fila', h('span.esq.arr-cara'), h('span.arr-txt', h('span.esq.arr-l1' + (i % 2 ? '.c' : '')), h('span.esq.arr-l2' + (i % 3 === 2 ? '.c' : '')))));
+    }
+    return h('div.esq-lista', { role: 'status', 'aria-label': texto || 'Cargando…' }, filas);
+  };
   /* Lo último que se trajo de cada lista o pantalla, para no volver a «cargando» cada vez que se entra: se pinta lo
      guardado al instante, se pide de nuevo y se repinta solo si cambió. `poner` devuelve si cambió (o si no había nada). */
   App.recordar = (function () {

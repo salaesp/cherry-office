@@ -199,7 +199,7 @@ App.Entregables = (function () {
         lista)));
     /* lo último que se vio con este filtro se pinta al instante; al llegar lo nuevo se repinta solo si cambió */
     var q = consulta(100), k = 'entregas:' + JSON.stringify(q), previo = App.recordar.ver(k);
-    if (previo) mostrar(previo); else lista.appendChild(App.cargando('Trayendo las entregas…'));
+    if (previo) mostrar(previo); else lista.appendChild(App.esqueleto(6, 'Trayendo las entregas…'));
     api().get('/api/entregas', q).then(function (r) {
       if (App.recordar.poner(k, r) && lista.isConnected) mostrar(r);
     }).catch(function (e) { if (!previo) App.vaciar(lista).appendChild(App.avisoCaja('error', e.message)); });
@@ -281,7 +281,7 @@ App.Entregables = (function () {
     function cargar() {
       var n = ++pedido, lim = filtro.tipo ? 500 : limite, q = consulta(lim), k = 'entregas-todas:' + JSON.stringify(q), previo = App.recordar.ver(k);
       if (!archivos) { var ka = App.recordar.ver('hecho-archivos'); if (ka) archivos = ka.archivos || []; }   // así el primer dibujo ya los trae
-      if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.cargando('Trayendo lo hecho…'));
+      if (previo) mostrar(previo, lim); else if (!lista.firstChild) lista.appendChild(App.esqueleto(7, 'Trayendo lo hecho…'));
       api().get('/api/entregas', q).then(function (r) {
         if (n !== pedido || !abiertoPanel() || abierta !== null || donde !== 'archivos') return;
         if (App.recordar.poner(k, r) || !previo) mostrar(r, lim);
@@ -347,7 +347,7 @@ App.Entregables = (function () {
     /* buscando y sin nada en ningún lado: un solo aviso, no uno por sección */
     function sinNada() {
       if (!filtro.q || hechos || enBib) return;
-      if (lista.querySelector('.cargando')) return;
+      if (lista.querySelector('.cargando, .esq-lista')) return;
       App.vaciar(lista).appendChild(App.vacio('buscar', 'No encontré nada con «' + filtro.q + '»', 'Probá con otra palabra.'));
     }
     function mostrar(r, limite) {
