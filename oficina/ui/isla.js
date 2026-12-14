@@ -130,11 +130,11 @@ App.Isla = (function () {
   function caraChica(a, tam) { return a ? App.retratoImg(a, 'isla-cara', tam || 40) : h('span.isla-cara.vacia'); }
   function pintarPastilla() {
     var n = tarjetas().length, t = trabajando().length, l = paraLeer().length, sec = secretaria();
-    var izq = null, der = null, texto = null;
+    var izq = null, der = null, texto = null, uno = false;
     if (hablando()) {
       izq = caraChica(sec);
       der = h('span.isla-puntos', h('i'), h('i'), h('i'));   // puntos de escribir: nada de ondas, que parecen voz
-      texto = (sec ? sec.nombre : 'La secretaría') + (charla.haciendo ? ' está en eso' : ' te está respondiendo');
+      texto = (sec ? sec.nombre : 'La secretaría') + (charla.haciendo ? ' está en eso' : ' te responde');
     } else if (n) {
       izq = t ? h('span.giro.isla-giro') : caraChica(sec);
       der = h('span.isla-cuenta', String(n));
@@ -142,7 +142,10 @@ App.Isla = (function () {
     } else if (t) {
       izq = h('span.giro.isla-giro');
       der = h('span.isla-num', String(t));
-      texto = 'trabajando';
+      // en la barra, si es uno solo, con su nombre: «Tomás está trabajando»
+      var tr0 = trabajando()[0];
+      uno = t === 1;
+      texto = uno ? (agente(tr0.id) || { nombre: tr0.id }).nombre + ' está trabajando' : 'trabajando';
     } else if (l) {
       izq = caraChica(sec);
       der = h('span.isla-cuenta.leer', String(l));
@@ -150,9 +153,9 @@ App.Isla = (function () {
     }
     var notch = lugar.forma === 'notch';
     var vacia = !izq && !der;
-    pastilla.className = 'isla-pastilla ' + (notch ? 'en-notch' : 'en-barra') + (vacia ? ' vacia' : '') + (n ? ' espera' : '');
-    pastilla.style.height = (notch ? lugar.alto : Math.max(20, lugar.alto - 4)) + 'px';
-    pastilla.style.top = notch ? '0' : '2px';
+    pastilla.className = 'isla-pastilla ' + (notch ? 'en-notch' : 'en-barra') + (vacia ? ' vacia' : '') + (n ? ' espera' : '') + (!notch && !lugar.barra ? ' sola' : '');
+    pastilla.style.height = (notch ? lugar.alto : Math.max(20, lugar.alto - 2)) + 'px';
+    pastilla.style.top = notch ? '0' : '1px';
     if (notch) pastilla.style.width = (NOTCH + (vacia ? 0 : 84)) + 'px';
     else pastilla.style.width = '';
     // con la barra de menú escondida (pantalla completa), solo si algo te espera
@@ -162,7 +165,7 @@ App.Isla = (function () {
       App.add(pastilla, h('span.isla-ala.izq', izq), h('span.isla-hueco'), h('span.isla-ala.der', der));
     } else {
       // quieta: la cara y el nombre (sola, la cara se perdía en la barra)
-      App.add(pastilla, izq || caraChica(sec, 40), h('span.isla-texto', texto ? (der && !hablando() ? [der, ' ', texto] : texto) : (sec ? sec.nombre : '')),
+      App.add(pastilla, izq || caraChica(sec, 48), h('span.isla-texto', texto ? (der && !hablando() && !uno ? [der, ' ', texto] : texto) : (sec ? sec.nombre : '')),
         hablando() ? der : null);
     }
   }
