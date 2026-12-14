@@ -670,8 +670,9 @@ App.Nav = (function () {
         var t = cuando ? Date.parse(cuando) / 1000 : 0;
         if (t && (!e.desde || t < e.desde)) e.desde = t;
       };
-      (r.tarjetas || []).forEach(function (t) { if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; poner(t.session, { t: t }, t.creado); });
-      (r.acciones || []).forEach(function (x) { if (x.sid) esperanEn[x.sid] = true; poner(x.sid, { a: x }, x.creada); });
+      /* «Ahora no» (pospuesta): hasta mañana no se marca en ningún lado; Pendiente lo deja en «Para mañana» */
+      (r.tarjetas || []).forEach(function (t) { if (t.pospuesta) return; if (t.tipo === 'pregunta' && t.agente) preguntan[t.agente] = true; if (t.session) esperanEn[t.session] = true; poner(t.session, { t: t }, t.creado); });
+      (r.acciones || []).forEach(function (x) { if (x.pospuesta) return; if (x.sid) esperanEn[x.sid] = true; poner(x.sid, { a: x }, x.creada); });
       (r.cambios || []).forEach(function (g) { if (g.session) esperanEn[g.session] = true; poner(g.session, { c: g.tarjetas || [] }, null); });
       pintarUltimos();
       if (App.Agente && App.Agente.repintarLado) App.Agente.repintarLado('charlas');

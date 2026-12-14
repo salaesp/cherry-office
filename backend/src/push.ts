@@ -235,6 +235,23 @@ export function enSilencio(s: { desde: number; hasta: number } | undefined, ahor
   return s.desde < s.hasta ? m >= s.desde && m < s.hasta : m >= s.desde || m < s.hasta
 }
 
+/** Juntar varias cosas (paso 4): si ahora estás en un evento con hora del calendario (de los que guardó la secretaría en
+ *  la agenda), hasta cuándo (ms). Lo que no es de hoy, los de todo el día y los ya terminados no cuentan. */
+export function reunionAhora(agenda: Obj | undefined, ahora: Date): number | undefined {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const hoy = `${ahora.getFullYear()}-${pad(ahora.getMonth() + 1)}-${pad(ahora.getDate())}`
+  const m = ahora.getHours() * 60 + ahora.getMinutes()
+  let hasta: number | undefined
+  for (const e of (Array.isArray(agenda?.eventos) ? agenda.eventos : []) as Obj[]) {
+    if (e.dia !== hoy) continue
+    const d = minutos(e.hora), h = minutos(e.hasta)
+    if (d === undefined || h === undefined || h <= d || m < d || m >= h) continue
+    const fin = new Date(ahora); fin.setHours(Math.floor(h / 60), h % 60, 0, 0)
+    hasta = Math.max(hasta ?? 0, fin.getTime())
+  }
+  return hasta
+}
+
 const corridaDe = (x: unknown): number | undefined => typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : typeof x === 'number' && Number.isInteger(x) ? x : undefined
 
 /** Actividad (lo que devuelve /api/actividad) → lo que merece aviso, con una clave estable para no repetirlo. */
@@ -377,6 +394,10 @@ export class AvisosPush {
   private sonaronHoy = { dia: '', tags: new Set<string>() }
   /** lo que llegó a cada teléfono durante su no molestar: sale junto al terminar (por endpoint, por tag) */
   private enSilencioGuardado = new Map<string, Map<string, Mensaje>>()
+  /** Juntar varias cosas (Ajustes › Secretaría, paso 4): mientras dura la reunión del calendario que tenés ahora, lo que
+   *  llega se guarda como en el no molestar y sale junto al terminar. Se mira cada minuto. */
+  private reunionHasta = 0
+  private reunionMirada = 0
   /** la última vez que la app dijo que la estás usando (cualquier pantalla: compu o celular) */
   private presencia = 0
   /** Lo que está pasando ahora (en-curso.ts) y su versión: la app de Android lo muestra como Live Updates. */
@@ -629,7 +650,7 @@ export class AvisosPush {
     }
     for (const s of [...this.subs]) {
       const guardado = this.enSilencioGuardado.get(s.endpoint)
-      if (enSilencio(s.silencio, fecha)) {
+      if (enSilencio(s.silencio, fecha) || this.reunionHasta > ahora) {
         if (!lista.length) continue
         const g = guardado ?? new Map<string, Mensaje>()
         for (const m of lista) juntar(g, m)
@@ -737,15 +758,23 @@ export class AvisosPush {
       void leer('/api/uso-claude').then((u) => { this.uso = u.disponible ? u : undefined }, () => {})
     }
     if (this.uso) ex.uso = this.uso
+    // juntar varias cosas: ¿estás en una reunión del calendario? (aparte, sin esperarlo, como el uso del plan)
+    if (Date.now() - this.reunionMirada > 60_000) {
+      this.reunionMirada = Date.now()
+      void (async () => {
+        const a = await leer('/api/secretaria/avisos')
+        this.reunionHasta = a.tanda === true ? reunionAhora(await leer('/api/agenda'), new Date(this.op.reloj?.() ?? Date.now())) ?? 0 : 0
+      })().catch(() => {})
+    }
     if ((Number(act.entregasSinRevisar) || 0) > 0) ex.entregas = ((await leer('/api/entregas', { estado: 'sin_revisar', limite: '10' })).entregas ?? []) as Obj[]
     if ((Number(act.teEsperan) || 0) > 0) {
       const p = await leer('/api/charlas/pendientes')
-      ex.preguntas = (p.tarjetas ?? []) as Obj[]
+      ex.preguntas = ((p.tarjetas ?? []) as Obj[]).filter((t) => !t.pospuesta)   // «Ahora no»: no suena hasta mañana
       ex.cambios = (Array.isArray(p.cambios) ? p.cambios : []) as Obj[]
     }
     // con entregas, lo de la secretaría: sus avisos y las horas de su reporte (las de las tandas de lo para leer)
     if ((ex.entregas ?? []).length) {
-      const a = await leer('/api/secretaria/avisos')
+      const a = await leer('/api/secretaria/avisos'); if (process.env.DBG) console.log('AVISOS', JSON.stringify(a), Date.now())
       const horas = Array.isArray(a.horas) ? a.horas.filter((h): h is string => minutos(h) !== undefined) : []
       ex.secretaria = { agente: typeof a.agente === 'string' ? a.agente : null, propuestas: typeof a.propuestas === 'string' ? a.propuestas : 'momento',
         silenciosas: Array.isArray(a.silenciosas) ? a.silenciosas.map(Number) : [], horas, tope: Number(a.tope) || 0, ...(a.enHablar === true ? { enHablar: true } : {}) }

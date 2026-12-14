@@ -79,6 +79,15 @@ export type SecretariaCfg = {
   /** Hablar en hilos (paso 2): Hablar junta todas las charlas, cada tema y cada charla con otro agente es un hilo. Solo se
    *  guarda prendido; apagado de entrada. No cambia ninguna charla: es otra forma de verlas. */
   hilos?: boolean
+  /** Entregas de los agentes (paso 3): lo que termina cada uno se ve en Hablar como tarjeta con su cara y sus botones
+   *  (sigue en Hecho). Apagado de entrada. */
+  entregas?: boolean
+  /** Juntar varias cosas (paso 4): lo que te espera y llegó mientras no mirabas va en una sola tanda de Clara, y los
+   *  avisos del celu esperan a que termine la reunión del calendario que tenés ahora. Apagado de entrada. */
+  tanda?: boolean
+  /** Pendiente solo con lo que espera (paso 5): lo que es solo para leer deja de tener renglón en Pendiente (queda en su
+   *  hilo de Hablar). Apagado de entrada. */
+  soloEspera?: boolean
 }
 export const resumenPorDefecto = '08:30'
 export const topePorDefecto = 5
@@ -195,6 +204,7 @@ export function decodificarSecretaria(v: unknown, o: Oficina, ids: string[]): Se
   return {
     agente, activa: v.activa !== false, ...(franja ? { franja } : {}), reporteVacio: v.reporteVacio === true, reporte, fuentes, ...(v.propuestas === 'reporte' ? { propuestas: 'reporte' as const } : {}),
     resumen, antes: v.antes !== false, estilo: v.estilo !== false, estiloDe, tope, reglas, ...(v.enHablar === true ? { enHablar: true } : {}), ...(v.hilos === true ? { hilos: true } : {}),
+    ...(v.entregas === true ? { entregas: true } : {}), ...(v.tanda === true ? { tanda: true } : {}), ...(v.soloEspera === true ? { soloEspera: true } : {}),
   }
 }
 
@@ -1773,6 +1783,9 @@ export class SecretariaRouter implements SubRouter {
         reglas: b.reglas ?? previa?.reglas,
         enHablar: b.enHablar ?? previa?.enHablar,
         hilos: b.hilos ?? previa?.hilos,
+        entregas: b.entregas ?? previa?.entregas,
+        tanda: b.tanda ?? previa?.tanda,
+        soloEspera: b.soloEspera ?? previa?.soloEspera,
       }
       const cfg = decodificarSecretaria(nueva, act.oficina, this.sec.ids)
       // los chats que se eligen acá quedan elegidos también en Ajustes › Conectores › WhatsApp (se guardan desde ahora)
@@ -1839,7 +1852,7 @@ export class SecretariaRouter implements SubRouter {
       const cfg = this.sec.cfg(act.oficina)
       // horas: las del reporte, que son también las de las tandas de lo para leer en los avisos (push.ts)
       return [200, { agente: cfg?.agente ?? null, propuestas: cfg?.propuestas ?? 'momento', silenciosas: this.sec.store.entregasSilenciosas(act.carpeta),
-        horas: cfg?.activa ? cfg.reporte.horas : [], tope: cfg?.tope ?? 0, enHablar: !!cfg?.enHablar }]
+        horas: cfg?.activa ? cfg.reporte.horas : [], tope: cfg?.tope ?? 0, enHablar: !!cfg?.enHablar, tanda: !!cfg?.tanda }]
     }
     if (p === '/api/secretaria/no-urgente') {
       if (method !== 'POST') return no405

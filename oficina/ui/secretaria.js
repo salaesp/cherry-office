@@ -214,7 +214,14 @@
          charlas: apagarlo deja Hablar como estaba */
       App.add(caja, A.grupo('Hablar', [
         App.ajuste('Hablar en hilos', cfg.hilos ? 'Cada tema, y cada charla con alguien del equipo, es un hilo: los anteriores quedan plegados en Hablar' : 'Hablar como hasta ahora: los temas anteriores, enteros arriba',
-          App.interruptor(!!cfg.hilos, function (si) { guardar({ hilos: si }, si ? 'Hablar muestra las charlas como hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar en hilos'))]));
+          App.interruptor(!!cfg.hilos, function (si) { guardar({ hilos: si }, si ? 'Hablar muestra las charlas como hilos.' : 'Hablar vuelve a como estaba.'); }, 'Hablar en hilos')),
+        /* pasos 3 a 5: cada uno se apaga solo y deja esa parte como estaba */
+        App.ajuste('Entregas de los agentes', cfg.entregas ? 'Lo que termina cada uno llega a Hablar como tarjeta, con su cara y sus botones (y sigue en Hecho)' : 'Lo que terminan los agentes está solo en Hecho',
+          App.interruptor(!!cfg.entregas, function (si) { guardar({ entregas: si }, si ? 'Las entregas llegan también a Hablar.' : 'Las entregas quedan solo en Hecho.'); }, 'Entregas de los agentes')),
+        App.ajuste('Juntar varias cosas en un mensaje', cfg.tanda ? 'Lo que se junta mientras no mirás llega en una sola tanda, y los avisos del celu esperan a que termine tu reunión del calendario' : 'Cada cosa llega por su lado, cuando aparece',
+          App.interruptor(!!cfg.tanda, function (si) { guardar({ tanda: si }, si ? 'Lo que se junte llega en una tanda.' : 'Cada cosa llega por su lado.'); }, 'Juntar varias cosas en un mensaje')),
+        App.ajuste('Pendiente solo con lo que espera', cfg.soloEspera ? 'Lo que es solo para leer queda en su hilo de Hablar, sin renglón en Pendiente' : 'Pendiente muestra también lo que es para leer',
+          App.interruptor(!!cfg.soloEspera, function (si) { guardar({ soloEspera: si }, si ? 'Pendiente queda solo con lo que espera.' : 'Pendiente vuelve a mostrar lo para leer.'); }, 'Pendiente solo con lo que espera'))]));
 
       /* memoria privada de la secretaría (secretaria-memoria.js) */
       if (App.SecretariaMemoria) App.add(caja, App.SecretariaMemoria.bloque(true, hj));

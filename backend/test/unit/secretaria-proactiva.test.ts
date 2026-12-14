@@ -32,6 +32,12 @@ describe('configuración proactiva', () => {
     expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty('hilos')
     expect(decodificarSecretaria({ ...base, hilos: false }, o, ['whatsapp'])).not.toHaveProperty('hilos')
     expect(decodificarSecretaria({ ...base, hilos: true }, o, ['whatsapp']).hilos).toBe(true)
+    // los pasos 3 a 5: lo mismo, cada uno por su lado
+    for (const k of ['entregas', 'tanda', 'soloEspera'] as const) {
+      expect(decodificarSecretaria(base, o, ['whatsapp'])).not.toHaveProperty(k)
+      expect(decodificarSecretaria({ ...base, [k]: false }, o, ['whatsapp'])).not.toHaveProperty(k)
+      expect(decodificarSecretaria({ ...base, [k]: true }, o, ['whatsapp'])[k]).toBe(true)
+    }
     for (const tope of [-1, 51, 2.5, 'x']) expect(() => decodificarSecretaria({ ...base, tope }, o, ['whatsapp'])).toThrow(/por día/)
     for (const reglas of ['x', [{ tipo: 'otra', texto: 'a' }], [{ tipo: 'urgente', texto: '' }], [{ tipo: 'urgente', texto: 'x'.repeat(301) }], Array.from({ length: 31 }, () => ({ tipo: 'callar', texto: 'a' }))]) {
       expect(() => decodificarSecretaria({ ...base, reglas }, o, ['whatsapp'])).toThrow(/regla/i)
@@ -208,5 +214,13 @@ describe('resumen de la mañana', () => {
     expect(conHilos.enHablar).toBeUndefined()
     await llamar(b, 'PUT', '/api/secretaria', { hilos: false })
     expect((await llamar(b, 'GET', '/api/secretaria')).obj.config.hilos).toBeUndefined()
+    // los pasos 3 a 5, y la tanda la ven los avisos
+    await llamar(b, 'PUT', '/api/secretaria', { entregas: true, tanda: true })
+    await llamar(b, 'PUT', '/api/secretaria', { soloEspera: true })
+    expect((await llamar(b, 'GET', '/api/secretaria')).obj.config).toMatchObject({ entregas: true, tanda: true, soloEspera: true })
+    expect((await llamar(b, 'GET', '/api/secretaria/avisos')).obj.tanda).toBe(true)
+    await llamar(b, 'PUT', '/api/secretaria', { tanda: false })
+    expect((await llamar(b, 'GET', '/api/secretaria/avisos')).obj.tanda).toBe(false)
+    expect((await llamar(b, 'GET', '/api/secretaria')).obj.config).toMatchObject({ entregas: true, soloEspera: true })
   })
 })

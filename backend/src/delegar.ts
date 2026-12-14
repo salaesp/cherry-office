@@ -118,7 +118,23 @@ export class TarjetasStore {
     );
     CREATE INDEX IF NOT EXISTS charla_res_sid ON charla_res(sid, id);
     CREATE INDEX IF NOT EXISTS charla_res_oficina ON charla_res(oficina, estado);
+    CREATE TABLE IF NOT EXISTS charla_pospuestas (
+        oficina TEXT NOT NULL,
+        clave TEXT NOT NULL,
+        hasta REAL NOT NULL,
+        PRIMARY KEY (oficina, clave)
+    );
     `)
+  }
+
+  /** «Ahora no»: lo que te espera (una tarjeta `t<id>` o una propuesta de acción `a<id>`) deja de marcarse hasta `hasta`
+   *  (segundos): no se pinta en rojo, no suena y Pendiente lo deja en «Para mañana». Lo vencido se olvida al leer. */
+  posponer(oficina: string, clave: string, hasta: number) {
+    this.db.run('INSERT OR REPLACE INTO charla_pospuestas (oficina, clave, hasta) VALUES (?,?,?)', [oficina, clave, hasta])
+  }
+  pospuestas(oficina: string, ahora = Date.now() / 1000): Map<string, number> {
+    this.db.run('DELETE FROM charla_pospuestas WHERE hasta <= ?', [ahora])
+    return new Map(this.db.query('SELECT clave, hasta FROM charla_pospuestas WHERE oficina=?', [oficina]).map((f) => [txt(f.clave), num(f.hasta)]))
   }
 
   private static de(f: Fila): Tarjeta {
@@ -626,8 +642,10 @@ export class Delegaciones {
       if (d.tarjeta !== undefined) porque.tarjetas.set(d.tarjeta, pq)
       else if (d.accion !== undefined) porque.acciones.set(d.accion, pq)
     }
-    return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}), ...(porque.tarjetas.get(t.id) ?? {}) })),
-      acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}), ...(porque.acciones.get(a.id) ?? {}) })),
+    const pos = this.store.pospuestas(oficina)
+    const hasta = (clave: string) => { const h = pos.get(clave); return h !== undefined ? { pospuesta: new Date(h * 1000).toISOString() } : {} }
+    return { tarjetas: tarjetas.map((t) => ({ ...this.json(t), ...(mira?.tarjetas.has(t.id) ? { juezMira: true } : {}), ...(porque.tarjetas.get(t.id) ?? {}), ...hasta('t' + t.id) })),
+      acciones: acciones.map((a) => ({ ...accionJSON(a), ...(mira?.acciones.has(a.id) ? { juezMira: true } : {}), ...(porque.acciones.get(a.id) ?? {}), ...hasta('a' + a.id) })),
       juezPensando: (mira?.tarjetas.size ?? 0) + (mira?.acciones.size ?? 0) > 0,
       // lo que el juez dejó pasar y todavía no miraste: un solo renglón «para leer» que abre «Lo que decidió el juez»
       juez: this.juezSinLeer(oficina),
@@ -702,7 +720,8 @@ export class Delegaciones {
       + (aprendizajesDe(this.s)?.datos.pendientes(oficina).length ?? 0)
     const rv = paraRevisar(this.s, oficina)
     const revisar = rv.choques + (rv.propuesta ? 1 : 0) + (rv.limpieza ? 1 : 0) + rv.documentos + rv.respuestas + rv.sabeDe
-    return this.esperando(oficina).length + cambiosPendientes(this.s, oficina).length + (paraMemoria + revisar > 0 ? 1 : 0)
+    const pos = this.store.pospuestas(oficina)
+    return this.esperando(oficina).filter((t) => !pos.has('t' + t.id)).length + cambiosPendientes(this.s, oficina).length + (paraMemoria + revisar > 0 ? 1 : 0)
   }
 
   /** Las charlas que tienen algo esperando a la persona (las mismas que la lista marca «Te espera»). */
@@ -958,6 +977,22 @@ export class DelegarRouter implements SubRouter {
     if (p === base + '/pendientes') {
       if (method !== 'GET') return no405
       return [200, this.d.pendientesJSON(act.carpeta)]
+    }
+    // «Ahora no» de lo que te espera: {tarjeta | accion, hasta?: ISO} (sin `hasta`, mañana a las 9 de la mañana, hora local);
+    // `{…, volver: true}` lo deshace
+    if (p === base + '/posponer') {
+      if (method !== 'POST') return no405
+      const b = objeto(body)
+      const id = Number(b.tarjeta ?? b.accion)
+      if (!Number.isInteger(id) || id <= 0) throw new ErrorAPI(400, 'Falta qué posponer.')
+      const clave = (b.tarjeta !== undefined ? 't' : 'a') + id
+      if (b.volver === true) { this.d.store.posponer(act.carpeta, clave, 0); this.d.store.pospuestas(act.carpeta); return [200, { ok: true }] }
+      let hasta: number
+      if (typeof b.hasta === 'string' && !isNaN(Date.parse(b.hasta))) hasta = Date.parse(b.hasta) / 1000
+      else { const m = new Date(); m.setDate(m.getDate() + 1); m.setHours(9, 0, 0, 0); hasta = m.getTime() / 1000 }
+      if (hasta <= Date.now() / 1000 || hasta > Date.now() / 1000 + 30 * 86400) throw new ErrorAPI(400, 'Esa fecha no sirve.')
+      this.d.store.posponer(act.carpeta, clave, hasta)
+      return [200, { ok: true, hasta: new Date(hasta * 1000).toISOString() }]
     }
     if (p === base + '/juez') {
       if (method !== 'GET') return no405

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { Obj } from '../../src/json.js'
-import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, pasoHora, queAvisar, varios, type Mensaje } from '../../src/push.js'
+import { AvisosPush, ClavesVapid, cambios, cifrar, enSilencio, pasoHora, queAvisar, reunionAhora, varios, type Mensaje } from '../../src/push.js'
 
 const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, n: number) =>
   createHmac('sha256', createHmac('sha256', sal).update(ikm).digest()).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, n)
@@ -79,6 +79,22 @@ describe('push', () => {
     expect(enSilencio(s, a(8))).toBe(false)
     expect(enSilencio({ desde: 13 * 60, hasta: 14 * 60 }, a(13, 10))).toBe(true)
     expect(enSilencio(undefined, a(3))).toBe(false)
+  })
+
+  test('juntar varias cosas: la reunión del calendario que tenés ahora, hasta cuándo', () => {
+    const ahora = new Date(2026, 11, 14, 16, 40)
+    const hoy = '2026-12-14'
+    const ag = { eventos: [
+      { dia: hoy, hora: '16:30', hasta: '17:15', titulo: 'Weekly' },
+      { dia: hoy, hora: '16:00', hasta: '16:45', titulo: 'Otra' },
+      { dia: hoy, titulo: 'Todo el día' },
+      { dia: '2026-12-15', hora: '16:00', hasta: '18:00', titulo: 'Mañana' },
+      { dia: hoy, hora: '17:30', hasta: '18:00', titulo: 'Después' },
+    ] }
+    expect(reunionAhora(ag, ahora)).toBe(new Date(2026, 11, 14, 17, 15).getTime())
+    expect(reunionAhora(ag, new Date(2026, 11, 14, 17, 15))).toBeUndefined()
+    expect(reunionAhora({ eventos: [{ dia: hoy, titulo: 'Todo el día' }] }, ahora)).toBeUndefined()
+    expect(reunionAhora(undefined, ahora)).toBeUndefined()
   })
 
   test('mira la actividad: la primera vez no avisa, después solo lo nuevo; un 410 borra la suscripción', async () => {

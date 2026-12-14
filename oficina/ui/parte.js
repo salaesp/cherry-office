@@ -127,7 +127,9 @@ App.Parte = (function () {
   function perms() { return App.Permisos && App.Permisos.pendientes ? App.Permisos.pendientes() : []; }
   function nombre(id) { var a = id && App.agente(id); return a ? a.nombre : App.humano.quien(id || 'persona'); }
   function aCharla(agente, sid) {
-    if (agente && sid) App.Agente.abrirSesion(agente, sid);
+    /* con Hablar en hilos, cada cosa lleva a su hilo (al costado en la compu, a pantalla completa en el celu) */
+    if (agente && sid && App.Agente.hilosPrendidos && App.Agente.hilosPrendidos() && App.agente(agente)) App.Nav.ir('#/hablar/hilo/' + encodeURIComponent(agente) + '/' + encodeURIComponent(sid));
+    else if (agente && sid) App.Agente.abrirSesion(agente, sid);
     else if (agente && App.agente(agente)) App.Agente.abrir(agente, 'chat');
   }
   /* los avisos que no piden nada: la respuesta va como «sin leer» en Equipo; las novedades de una charla, para leer */
@@ -142,7 +144,7 @@ App.Parte = (function () {
     return 'leer';
   }
   function cuenta(p, pend) {
-    p = p || {}; pend = pend || {};
+    p = p || {}; pend = sinPospuestas(pend);
     var sf = sinFlujos(p, pend), conAccion = {};
     (pend.acciones || []).forEach(function (a) { if (a.entrega) conAccion[a.entrega] = true; });
     var memoria = (pend.deAfuera || []).length + (pend.paraCompartir || []).length + (pend.deCharlas || []).length + revisar(pend).total ? 1 : 0;
@@ -183,6 +185,16 @@ App.Parte = (function () {
   var contestadas = {};
   function contestada(clave) { var c = contestadas[clave]; if (c && Date.now() - c > 60000) { delete contestadas[clave]; return false; } return !!c; }
   function corridaDeEntrega(e) { var m = /^flujo:(\d+):/.exec(String((e && e.ref) || '')); return m ? m[1] : null; }
+  /* «Ahora no» (agente.js): lo pospuesto no espera hasta mañana: sale de la lista y de la cuenta, y va en «Para mañana» */
+  function sinPospuestas(pend) {
+    pend = pend || {};
+    if (!(pend.tarjetas || []).some(pos) && !(pend.acciones || []).some(pos)) return pend;
+    return Object.assign({}, pend, { tarjetas: (pend.tarjetas || []).filter(noPos), acciones: (pend.acciones || []).filter(noPos),
+      pospuestas: (pend.tarjetas || []).filter(pos).map(function (t) { return { t: t }; }).concat((pend.acciones || []).filter(pos).map(function (a) { return { a: a }; })) });
+  }
+  function pos(x) { return !!x.pospuesta; }
+  function noPos(x) { return !x.pospuesta; }
+  function soloEspera() { var c = App.E && App.E.oficina && App.E.oficina.secretaria; return !!(c && c.soloEspera); }
   function sinFlujos(p, pend) {
     var ab = flujosAbiertos(p), sids = charlasDeFlujos(p);
     return {
@@ -466,7 +478,7 @@ App.Parte = (function () {
      «Más tarde», sinMasTarde (con tu agenda a la vista, que ya muestra las tareas a su hora), alCambiar: qué repintar al
      resolver una entrega, botonesVacio}. Devuelve {nodos, n, trabajando}. */
   function grupos(p, pend, op) {
-    op = op || {}; p = p || {}; pend = pend || {};
+    op = op || {}; p = p || {}; pend = sinPospuestas(pend);
     var n = cuenta(p, pend), out = [], ps = perms();
     if (ps.length && App.Permisos && App.Permisos.tarjeta) {
       var vis = op.unPermiso ? ps.slice(0, 1) : ps;
@@ -477,8 +489,18 @@ App.Parte = (function () {
     var cx = op.alElegir ? { elegir: op.alElegir, items: [] } : null;
     var sug = [], esperan = filasEsperan(p, pend, op.alCambiar, cx, sug);
     var ent = filasEntregas(p, pend, op.alCambiar, cx);
-    var fj = filaJuez(pend), filas = esperan.concat(ent.espera, ent.leer, fj ? [fj] : []);
+    /* Pendiente solo con lo que espera (Ajustes › Secretaría, paso 5): lo que es solo para leer queda en su hilo de Hablar */
+    var solo = soloEspera(), fj = solo ? null : filaJuez(pend), filas = esperan.concat(ent.espera, solo ? [] : ent.leer, fj ? [fj] : []);
     if (filas.length) out.push(h('div.rg-lista', filas));
+    if (solo && (ent.leer.length || filaJuez(pend))) out.push(h('p.pend-nota', 'Lo que es solo para leer (un reporte, una respuesta) está en ',
+      h('button.enlace', { type: 'button', onclick: function () { App.Nav.ir('#/hablar'); } }, 'Hablar'), ', en su hilo.'));
+    /* lo que dejaste para mañana con «Ahora no»: en gris, tocarlo lo abre igual */
+    var mna = (pend.pospuestas || []).map(function (x) {
+      var o = x.t || x.a, quien = b(nombre(o.agente));
+      return renglon({ marca: App.agente(o.agente) || 'reloj', frase: x.t ? [quien, x.t.tipo === 'pregunta' ? ' te pregunta: ' : ' te propone: ', x.t.texto || x.t.nombre || ''] : [quien, ' te propone: ', x.a.resumen || 'una acción'],
+        cuandoTxt: 'mañana', alTocar: function () { aCharla(o.agente, x.t ? x.t.session : x.a.sid); } });
+    });
+    if (mna.length) out.push(App.seccion('Para mañana', h('div.rg-lista.rg-manana', mna), { cuenta: String(mna.length) }));
     /* lo que la secretaría propone hacer por su cuenta, aparte y con el porqué (bocetos: Sugerencias) */
     var sec = App.secretaria && App.secretaria();
     if (sug.length) out.push(App.seccion((sec ? sec.nombre : 'La secretaría') + ' sugiere', h('div.rg-lista.rg-sugiere', sug), { cuenta: String(sug.length) }));

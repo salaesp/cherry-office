@@ -1156,8 +1156,25 @@
       el = x.t ? App.Tarjetas.de(x.t, op) : x.a ? App.Tarjetas.accion(x.a, op) : x.c ? App.Tarjetas.cambios(x.c, op) : null;
     } catch (err) { el = null; }
     var mas = e.cosas.length - 1;
-    return h('div.hilo-espera', el, mas > 0 ? h('button.enlace.hilo-espera-mas', { type: 'button', onclick: function () { abrirHiloLado(s.agente, s.session); } },
-      'Y ' + (mas === 1 ? 'una cosa más' : mas + ' cosas más') + ' en el hilo ›') : null);
+    return h('div.hilo-espera', el, h('div.hilo-espera-pie',
+      botonAhoraNo(x),
+      mas > 0 ? h('button.enlace.hilo-espera-mas', { type: 'button', onclick: function () { abrirHiloLado(s.agente, s.session); } },
+        'Y ' + (mas === 1 ? 'una cosa más' : mas + ' cosas más') + ' en el hilo ›') : null));
+  }
+  /* «Ahora no»: lo que te espera deja de estar en rojo hasta mañana a las 9 (no suena, y en Pendiente pasa a «Para
+     mañana»). Siempre con «Deshacer». Los cambios en la oficina no tienen: se aprueban o se descartan */
+  function botonAhoraNo(x) {
+    var cuerpo = x.t ? { tarjeta: x.t.id } : x.a ? { accion: x.a.id } : null;
+    if (!cuerpo) return null;
+    return h('button.enlace.ahora-no', { type: 'button', title: 'Te lo vuelvo a mostrar mañana a la mañana', onclick: function (ev) {
+      var b = ev.currentTarget; b.disabled = true;
+      App.api.post('/api/charlas/posponer', cuerpo).then(function () {
+        App.aviso('Te lo vuelvo a mostrar mañana', false, { texto: 'Deshacer', fn: function () {
+          App.api.post('/api/charlas/posponer', Object.assign({ volver: true }, cuerpo)).then(alHacerAlgo).catch(App.fallo);
+        } });
+        alHacerAlgo();
+      }).catch(function (err) { b.disabled = false; App.fallo(err); });
+    } }, 'Ahora no');
   }
   function tituloHilo(s) {
     var t = temaTitulo[s.session] || (App.Nav.tituloDe ? App.Nav.tituloDe(s) : s.titulo) || '';
@@ -1433,6 +1450,100 @@
     caja.appendChild(pie);
     return caja;
   }
+  /* ---------------- Entregas de los agentes (Ajustes › Secretaría, paso 3) ----------------
+     Lo que termina cada agente (una tarea, un encargo, un reporte) se ve en Hablar en su lugar en el tiempo, como mensaje
+     de quien lo hizo con una tarjeta: título, el principio y «también en Hecho», con «Abrir» y «Listo» (y «Responder en el
+     hilo» si salió de una charla). Sigue en Hecho como siempre. Las de una charla ya se ven en su charla, y el buen día
+     tiene su propio bloque: esas no van. Se ven las sin revisar y las de los últimos 3 días */
+  var entregasH = { lista: null, t: 0, trayendo: false };
+  function entregasPrendido() { var c = App.E && App.E.oficina && App.E.oficina.secretaria; return !!(c && c.entregas); }
+  function entregasHablar(id) {
+    if (!entregasH.trayendo && Date.now() - entregasH.t > 60000) {
+      entregasH.trayendo = true;
+      api.get('/api/entregas', { limite: 40 }).then(function (r) {
+        var corte = Date.now() - 3 * 86400000;
+        var l = (r.entregas || []).filter(function (e) {
+          if (e.origen === 'chat' || !App.agente(e.agente) || (App.Propuestas.esResumen && App.Propuestas.esResumen(e))) return false;
+          return e.estado === 'sin_revisar' || new Date(e.creada).getTime() > corte;
+        });
+        var firma = function (x) { return (x || []).map(function (e) { return e.id + e.estado; }).join(','); };
+        var cambio = firma(l) !== firma(entregasH.lista);
+        entregasH = { lista: l, t: Date.now(), trayendo: false };
+        if (cambio) repintar(id);
+      }).catch(function () { entregasH.trayendo = false; entregasH.t = Date.now(); });
+    }
+    return (entregasH.lista || []).slice().sort(function (x, y) { return new Date(x.creada) - new Date(y.creada); });
+  }
+  if (App.on) App.on('escritura', function (d) { if (d && /^\/api\/entregas\//.test(d.ruta || '')) entregasH.t = 0; });
+  function bloqueEntrega(e) {
+    var ag = App.agente(e.agente), ts = new Date(e.creada).getTime() / 1000, abierta = e.estado === 'sin_revisar';
+    var arch = (e.archivos || []).length, princ = String(e.resumen || e.adelanto || '').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim();
+    if (princ.length > 160) princ = princ.slice(0, 158).trim() + '…';
+    var listo = function (ev) {
+      ev.currentTarget.disabled = true;
+      api.post('/api/entregas/' + e.id + '/revisada', {}).then(function () {
+        e.estado = 'revisada'; if (App.Actividad) App.Actividad.ya(); repintar(actual);
+      }).catch(function (err) { App.fallo(err); repintar(actual); });
+    };
+    var abrir = function () { App.Nav.ir('#/hecho/' + e.id); };
+    return h('div.entrega-hablar' + (abierta ? '.sin-leer' : ''), { 'data-entrega': e.id },
+      h('div.msg-quien', App.retratoImg(ag, 'retrato', 48), h('span', ag.nombre), ag.rol ? h('span.msg-quien-rol', ag.rol) : null, h('span.msg-quien-hora', cuandoTema(ts))),
+      h('div.msg.a', 'Terminé «' + (e.titulo || 'lo que me pediste') + '».'),
+      h('button.entrega-tarjeta', { type: 'button', onclick: abrir, title: 'Abrir «' + (e.titulo || 'la entrega') + '»' },
+        h('span.entrega-tarjeta-ico', App.icono(arch ? 'carpeta' : 'bandeja')),
+        h('span.entrega-tarjeta-txt', h('b', e.titulo || 'Entrega'), princ ? h('span', princ) : null,
+          h('small', (arch ? (arch === 1 ? '1 archivo' : arch + ' archivos') + ' · ' : '') + 'también en Hecho'))),
+      h('div.buen-dia-chips',
+        h('button.chip', { type: 'button', onclick: abrir }, 'Abrir'),
+        abierta ? h('button.chip', { type: 'button', onclick: listo }, 'Listo') : h('span.buen-dia-nota', 'Ya lo viste'),
+        e.sid && hilosPrendido() ? h('button.enlace.entrega-hilo', { type: 'button', onclick: function () { abrirHiloLado(e.agente, e.sid); } }, 'Responder en el hilo ›') : null));
+  }
+
+  /* ---------------- Juntar varias cosas (Ajustes › Secretaría, paso 4) ----------------
+     Lo que te empezó a esperar mientras no mirabas Hablar llega en UNA tanda de la secretaría al final del canal: «Mientras
+     no estabas se juntaron 3 cosas:», cada una con la cara chica de quien pregunta, sus botones, «Ahora no» e «Ir al hilo».
+     Lo resuelto sale de la tanda (queda en su hilo). Con una sola cosa no hay tanda: alcanza con el rojo de su hilo. Los
+     avisos del celu esperan a que termine la reunión del calendario (push.ts) */
+  var TANDA_CLAVE = 'hq-hablar-visto', tandaDesde = null;
+  function tandaPrendida() { var c = App.E && App.E.oficina && App.E.oficina.secretaria; return !!(c && c.tanda); }
+  function marcaTanda() {
+    if (tandaDesde === null) {
+      try { tandaDesde = Number(localStorage.getItem(TANDA_CLAVE)) || 0; } catch (e) { tandaDesde = 0; }
+    }
+    try { localStorage.setItem(TANDA_CLAVE, String(Math.floor(Date.now() / 1000))); } catch (e) {}
+    return tandaDesde;
+  }
+  /* las cosas de la tanda: [{s, x, t}] (la charla, la tarjeta o propuesta, y desde cuándo espera) */
+  function cosasTanda(id) {
+    if (!tandaPrendida()) return [];
+    var desde = marcaTanda(), todas = todosLosHilos(id) || [], out = [];
+    todas.forEach(function (s) {
+      var e = esperaDe(s); if (!e) return;
+      e.cosas.forEach(function (x) {
+        var o = x.t || x.a; if (!o) return;
+        var t = Date.parse(o.creado || o.creada || '') / 1000 || 0;
+        if (t > desde) out.push({ s: s, x: x, t: t });
+      });
+    });
+    return out.length >= 2 ? out.sort(function (p, q) { return p.t - q.t; }) : [];
+  }
+  function bloqueTanda(cosas) {
+    var sec = App.secretaria && App.secretaria(); if (!sec) return null;
+    var op = { alCambiar: alHacerAlgo };
+    var n = cosas.length, t = cosas[cosas.length - 1].t;
+    return h('div.tanda', separadorTema(t, ''), quienHabla(sec),
+      h('div.msg.a', 'Mientras no estabas se ' + (n === 1 ? 'juntó una cosa:' : 'juntaron ' + n + ' cosas:')),
+      h('div.tanda-items', cosas.map(function (c) {
+        var ag = App.agente(c.s.agente), el = null;
+        try { el = c.x.t ? App.Tarjetas.de(c.x.t, op) : App.Tarjetas.accion(c.x.a, op); } catch (err) { el = null; }
+        return h('div.tanda-item',
+          h('div.tanda-quien', App.retratoImg(ag, 'retrato', 40), h('b', ag.nombre), ag.rol && ag.id !== sec.id ? h('span', ag.rol) : null),
+          el,
+          h('div.hilo-espera-pie', botonAhoraNo(c.x),
+            hilosPrendido() ? h('button.enlace.hilo-espera-mas', { type: 'button', onclick: function () { abrirHiloLado(c.s.agente, c.s.session); } }, 'Ir al hilo ›') : null));
+      })));
+  }
+
   /* el título de la charla abierta es un botón: abre el menú con «Nueva charla» y las últimas charlas
      (bocetos/nueva-charla.html, B). Igual en la compu y en el celular. */
   function tituloMenu(a) {
@@ -1708,7 +1819,7 @@
     function deArriba() {
       if (!pastillaFila || !pastillaFila.isConnected) return [];
       var tope = cuerpo.getBoundingClientRect().top + 8;
-      return Array.prototype.filter.call(lista.querySelectorAll('.hilo-item.espera, .hilo-item.sin-leer'), function (el) { return el.getBoundingClientRect().top < tope; });
+      return Array.prototype.filter.call(lista.querySelectorAll('.hilo-item.espera:not(.en-tanda), .hilo-item.sin-leer'), function (el) { return el.getBoundingClientRect().top < tope; });
     }
     function revisarPastilla() {
       if (!pastillaFila || !pastillaFila.isConnected) return;
@@ -1748,8 +1859,22 @@
       /* el buen día de hoy, en su lugar en el tiempo: antes del primer tema que se movió después */
       var bd = hablar && buenDiaPrendido() ? buenDiaDeHoy(a.id) : null, bdTs = bd ? new Date(bd.creada).getTime() / 1000 : 0, bdPuesto = false;
       var ponerBuenDia = function () { if (bd && !bdPuesto) { bdPuesto = true; lista.appendChild(bloqueBuenDia(a, bd, pedirDesdeAviso)); } };
-      pv.lista.forEach(function (s) { if (bd && (s.ts || 0) > bdTs) ponerBuenDia(); var f = hilos ? filaHilo(s) : bloquePrevia(a, s); if (f) lista.appendChild(f); });
+      /* paso 3: las entregas de los agentes, cada una en su lugar en el tiempo; paso 4: lo de la tanda no se repite en su fila */
+      var ents = hablar && entregasPrendido() ? entregasHablar(a.id) : [], ie = 0;
+      var tanda = hablar ? cosasTanda(a.id) : [], enTanda = {};
+      tanda.forEach(function (c) { enTanda[c.s.session] = true; });
+      var ponerEntregas = function (hasta) {
+        while (ie < ents.length && (hasta === undefined || new Date(ents[ie].creada).getTime() / 1000 <= hasta)) lista.appendChild(bloqueEntrega(ents[ie++]));
+      };
+      pv.lista.forEach(function (s) {
+        if (bd && (s.ts || 0) > bdTs) ponerBuenDia();
+        ponerEntregas(s.ts || 0);
+        var f = hilos ? filaHilo(s, null, !!enTanda[s.session]) : bloquePrevia(a, s); if (!f) return;
+        if (enTanda[s.session]) f.classList.add('en-tanda');   // sus botones están en la tanda de abajo: la pastilla no lo cuenta
+        lista.appendChild(f);
+      });
       if (bd && msgs.length && (ultimoMovimiento(a.id) || 0) > bdTs) ponerBuenDia();
+      ponerEntregas(msgs.length ? (ultimoMovimiento(a.id) || 0) : undefined);
       if (hablar && msgs.length) {
         var tit = temaTitulo[sesiones[a.id]] || (App.Nav.tituloCharla ? App.Nav.tituloCharla(a.id) : '');
         if (!tit || tit === 'Nueva charla') { var pri = msgs.filter(function (m) { return m.r === 'u'; })[0]; tit = pri ? App.Adjuntos.separar(pri.t).texto : ''; }
@@ -1788,6 +1913,8 @@
         }
       });
       ponerBuenDia();
+      ponerEntregas();
+      if (tanda.length) App.add(lista, bloqueTanda(tanda));
       if ((sueltas[a.id] || []).length) App.add(lista, tarjetasEl(sueltas[a.id], a.id, true));
       pintarEsperas(a.id);
       /* las opciones para elegir de una respuesta (```opciones) y lo que mande una página: van a esta charla */
@@ -1835,7 +1962,8 @@
       }
       if ((colas[a.id] || []).length) lista.appendChild(bloqueCola(a));
       cuerpo.scrollTop = cuerpo.scrollHeight;
-      if (hilos) { refrescarEsperas(); ponerPastilla(); }
+      if (hilos || (hablar && tandaPrendida())) refrescarEsperas();
+      if (hilos) ponerPastilla();
       /* con el agente trabajando se puede seguir escribiendo (queda en cola) y aparece «Detener» */
       var ocup = !!enCurso[a.id], otra = ocup && !corriendoAca(a.id);   // otra: está respondiendo en otra charla
       if (!modoMic()) enviar.title = mira ? 'Podés escribir cuando ' + a.nombre + ' termine' : otra ? a.nombre + ' está respondiendo otra charla: esto sale cuando termine' : ocup ? 'Dejar en cola (Enter): sale cuando ' + a.nombre + ' termine' : 'Enviar (Enter · Mayús+Enter para otra línea)';
