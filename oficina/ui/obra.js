@@ -140,7 +140,7 @@ App.Obra = (function () {
     r.grande.textContent = 'Oficina ' + e.actual.version;
     r.inaugSub.textContent = cuantos ? plural(cuantos) : 'Ya está al día';
     setTimeout(function () { r.inaug.classList.add('ver'); }, 700);
-    setTimeout(function () { location.reload(); }, 3600);
+    setTimeout(function () { App.recargarFresca(); }, 3600);
   }
   function falla(u) {
     clearTimeout(espera); clearInterval(reloj);

@@ -3,7 +3,11 @@
      así `actualizar.sh` o una versión nueva de la app de escritorio se ven al recargar, sin quedar pegado a JS viejo;
    - sin conexión, en vez del error del navegador, muestra la última copia o una pantalla que explica qué pasa.
    /api/* no se toca nunca: va directo a la red.
-   Excepción: un .js o .css pedido con ?v=<hash> (index.html se lo pone a cada uno según su contenido, servidor-dev.ts) no cambia
+   Excepción 1: la página misma (index.html, al abrir la app): se pide a la red, pero si en 200 ms no contestó y hay una
+   copia, se arranca con la copia y lo que llega de la red se guarda para la próxima vez. Por Tailscale, esa ida y vuelta
+   era lo primero que se esperaba al abrir, antes de ver nada. Una recarga que tiene que ver lo nuevo sí o sí (después de
+   una actualización, obra.js) avisa antes con el mensaje «fresca» y espera a la red.
+   Excepción 2: un .js o .css pedido con ?v=<hash> (index.html se lo pone a cada uno según su contenido, servidor-dev.ts) no cambia
    nunca, así que sale directo de la copia guardada, sin esperar a la red; al cambiar el archivo cambia el ?v y se baja de nuevo.
    Además (fase 3) muestra los avisos push que manda la oficina (backend/src/push.ts) y, al tocarlos, abre la app en lo
    que corresponde; un permiso se puede contestar desde el aviso (Permitir / No) donde el sistema muestra botones. */
@@ -80,6 +84,38 @@ function versionado(req, url) {
   });
 }
 
+/* «fresca»: la próxima vez que se abra la página, esperar a la red (la manda App.recargarFresca antes de recargar) */
+var frescaHasta = 0;
+self.addEventListener('message', function (ev) { if (ev.data === 'fresca') frescaHasta = Date.now() + 20000; });
+
+function guardarYDevolver(req, res) {
+  if (res.ok) { var copia = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copia); }); }
+  /* con la app de escritorio cerrada, `tailscale serve` contesta 502: es lo mismo que no tener conexión */
+  if (res.status >= 502 && res.status <= 504) throw new Error('sin oficina');
+  return res;
+}
+function deLaCopia(req) {
+  return caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(function (r) {
+    if (r) return r;
+    if (req.mode === 'navigate') return new Response(SIN_RED, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    return Response.error();
+  });
+}
+/* la página al abrir: la red si contesta en 200 ms; si no, la copia (y la red, cuando llegue, queda guardada) */
+function pagina(req, ev) {
+  var red = fetch(req).then(function (res) { return guardarYDevolver(req, res); });
+  ev.waitUntil(red.catch(function () {}));
+  if (Date.now() < frescaHasta) { frescaHasta = 0; return red.catch(function () { return deLaCopia(req); }); }
+  return new Promise(function (res) {
+    var listo = false;
+    var usar = function (r) { if (!listo) { listo = true; res(r); } };
+    var reloj = setTimeout(function () {
+      caches.match(req, { ignoreSearch: true }).then(function (c) { if (c) usar(c); });
+    }, 200);
+    red.then(function (r) { clearTimeout(reloj); usar(r); }, function () { clearTimeout(reloj); deLaCopia(req).then(usar); });
+  });
+}
+
 self.addEventListener('fetch', function (ev) {
   var req = ev.request;
   if (req.method === 'POST' && new URL(req.url).pathname === '/compartir') { ev.respondWith(recibirCompartido(req)); return; }
@@ -87,18 +123,8 @@ self.addEventListener('fetch', function (ev) {
   var url = new URL(req.url);
   if (url.pathname.indexOf('/api/') === 0 || !deLaInterfaz(url)) return;
   if (url.searchParams.has('v') && url.pathname.indexOf('/ui/') === 0) { ev.respondWith(versionado(req, url)); return; }
-  ev.respondWith(fetch(req).then(function (res) {
-    if (res.ok) { var copia = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copia); }); }
-    /* con la app de escritorio cerrada, `tailscale serve` contesta 502: es lo mismo que no tener conexión */
-    if (res.status >= 502 && res.status <= 504) throw new Error('sin oficina');
-    return res;
-  }).catch(function () {
-    return caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(function (r) {
-      if (r) return r;
-      if (req.mode === 'navigate') return new Response(SIN_RED, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-      return Response.error();
-    });
-  }));
+  if (req.mode === 'navigate') { ev.respondWith(pagina(req, ev)); return; }
+  ev.respondWith(fetch(req).then(function (res) { return guardarYDevolver(req, res); }).catch(function () { return deLaCopia(req); }));
 });
 
 /* ---------------- avisos push ----------------

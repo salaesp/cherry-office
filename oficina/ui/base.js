@@ -887,6 +887,13 @@ App.E = { estado: null, carpeta: null, oficina: null, ocupados: {}, reunion: nul
       nota ? h('div.grupo-form-nota.ayuda', nota) : null);
   };
   /* Cargando con palabras: qué se está trayendo, no un giro suelto */
+  /* Recargar la página con lo nuevo sí o sí (después de una actualización): el service worker (sw.js) abre la página con
+     la copia guardada si la red tarda, así que antes se le avisa que esta vez espere a la red. */
+  App.recargarFresca = function () {
+    var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (sw) { try { sw.postMessage('fresca'); } catch (e) { /* sin service worker: recarga normal */ } }
+    setTimeout(function () { location.reload(); }, sw ? 60 : 0);
+  };
   /* «Actualizando…»: una pastilla chica abajo, mientras lo que se ve es la copia guardada y todavía no llegó lo nuevo.
      App.actualizando.empezar(clave, ts?) / terminar(clave). Sale recién a los 400 ms (si llega antes, ni se ve) y dice de
      cuándo es lo que se ve si tiene más de 2 minutos. Sin conexión no se queda girando: a los 15 s se va sola. */
