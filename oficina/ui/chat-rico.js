@@ -176,6 +176,24 @@
     }).catch(fallo);
   }
 
+  /* la vista previa de un artefacto de la oficina (Hecho, lo fijado): el mismo iframe aislado, para dibujarlo en chico */
+  function vistaPrevia(rel) {
+    var t = EXT_ARTEFACTO[ext(rel)];
+    if (!t) return Promise.reject(new Error('sin vista'));
+    var empaquetada = t === 'html'
+      ? App.api.get('/api/oficina/vista', { ruta: rel }).then(function (r) { return r.vista && r.vista.html; }, function () { return null; })
+      : Promise.resolve(null);
+    return Promise.all([App.api.get('/api/oficina/archivo', { ruta: rel }), empaquetada]).then(function (rs) {
+      var codigo = rs[1] || rs[0].texto;
+      if (typeof codigo !== 'string') throw new Error('sin vista');
+      var f = iframe(t, codigo);
+      f.classList.add('previa-marco');
+      f.setAttribute('tabindex', '-1');
+      f.setAttribute('aria-hidden', 'true');
+      return f;
+    });
+  }
+
   /* ---------------- hidratar el HTML de App.markdown ---------------- */
   var LENGUAJES_ARTEFACTO = { html: 'html', htm: 'html', svg: 'svg', mermaid: 'mermaid', mmd: 'mermaid' };
   function tipoDeBloque(lang, codigo) {
@@ -449,7 +467,7 @@
   }
 
   App.ChatRico = {
-    hidratar: hidratar, relOficina: relOficina, verArtefacto: verArtefacto, verImagen: verImagen, abrirArchivo: abrirArchivo,
+    hidratar: hidratar, relOficina: relOficina, verArtefacto: verArtefacto, verImagen: verImagen, abrirArchivo: abrirArchivo, vistaPrevia: vistaPrevia,
     pasosPlegados: pasosPlegados, tarjetasArchivos: tarjetasArchivos, burbujaVivo: burbujaVivo, actualizarVivo: actualizarVivo, pasoEnCurso: pasoEnCurso, documento: documento
   };
 })();
